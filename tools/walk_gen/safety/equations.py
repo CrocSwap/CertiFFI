@@ -41,6 +41,11 @@ class Projections:
                 return f"({self._chain(k, f[2])} {op} {f[3] << (12*f[4])}#64)"
             if row.tag == "orr" and f[0] and f[1] == f[3] == 0 and f[4] == 31 and f[2] < 31:
                 return self._chain(k, f[2])
+            access = memory(row)
+            if access is not None:
+                rn, _, _, _, wb = access
+                if rn == r and wb is not None:
+                    return f"({self._chain(k, rn)} + {wb % (1 << 64)}#64)"
             raise ValueError(f"unsupported projection of register {r} at word {k}")
         return self._root(r)
 
@@ -60,10 +65,22 @@ class Projections:
             raise ValueError("invalid local projection")
         return self._chain(i, j)
 
+    def _unchanged(self, i, j):
+        """Skip opaque instruction results when only other registers changed."""
+        if j == 31 or any(j in writes(self.rows[k]) for k in range(self.start, i)):
+            return None
+        names = [self.gpr(k+1).lstrip("(").split()[0] for k in range(self.start, i)
+                 if self.gpr(k+1) != self.gpr(k)]
+        if not names:
+            return None
+        terms = ", ".join(names + ["Vector.getElem_setIfInBounds_ne"])
+        return (f"(show {self.gpr(i)}[{j}] = {self.g}[{j}] from by "
+                f"simp (disch := decide +kernel) only [{terms}])")
+
     def local_eq(self, i, j):
         rhs = self.local(i, j)
         lhs = self.states[i][1] if j == 31 else f"{self.gpr(i)}[{j}]"
-        return self._proof(i, lhs, rhs, rhs)
+        return self._unchanged(i, j) or self._proof(i, lhs, rhs, rhs)
 
     def _offset(self, i, lhs, expr, chain):
         if (expr is None or expr.width != 64 or expr.stride or expr.source != "root"
@@ -107,7 +124,8 @@ class Projections:
         return self._offset(i, self.states[i][1], self._value(i, 31), self._chain(i, 31))
 
     def reg(self, i, src, j):
-        return self._proof(i, f"{self.gpr(i)}[{j}]", self._root(src), self._chain(i, j))
+        direct = self._unchanged(i, j) if src == j else None
+        return direct or self._proof(i, f"{self.gpr(i)}[{j}]", self._root(src), self._chain(i, j))
 
     def address(self, i):
         access = self.steps[i].access

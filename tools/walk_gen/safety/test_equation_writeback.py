@@ -1,0 +1,42 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Writeback is a base update, not the contents of a load."""
+import unittest
+
+from ..emit_block import render_blocks
+from ..render import EmitConfig, Span
+from .equations import projections
+from .test_transfer import listing
+from .transfer import trace
+
+
+def project(*ops):
+    rows = listing(*ops, 0xd65f03c0)
+    captured = {}
+    n = len(rows)
+    render_blocks(EmitConfig("Test.Gen", "Test.Gen"),
+                  Span("Writeback", "writeback", n, n, "T", "t", ""),
+                  0, rows, snapshot_steps=captured)
+    return projections(rows, trace(rows), captured[0])
+
+
+class WritebackTest(unittest.TestCase):
+    def test_pair(self):
+        eq = project(0xa9bf7bfd, 0xa8c17bfd)
+        self.assertEqual(eq.local(1, 31), f"(sp + {2**64 - 16}#64)")
+        self.assertEqual(eq.local(2, 31), f"((sp + {2**64 - 16}#64) + 16#64)")
+        with self.assertRaises(ValueError):
+            eq.local(2, 30)
+
+    def test_post_index_gpr(self):
+        eq = project(0xf8408462)
+        self.assertEqual(eq.local(1, 3), "(g[3] + 8#64)")
+        with self.assertRaises(ValueError):
+            eq.local(1, 2)
+
+    def test_independent_adds(self):
+        eq = project(0x910183e0, 0x910183e1, 0x910103e2)
+        untouched = eq.local_eq(3, 28)
+        self.assertIn("Vector.getElem_setIfInBounds_ne", untouched)
+        self.assertNotIn("addSubImmU_val64", untouched)
+        self.assertNotIn("Vector.getElem_setIfInBounds_ne", eq.local_eq(3, 2))
+        self.assertEqual(eq.reg(3, 28, 28), untouched)
