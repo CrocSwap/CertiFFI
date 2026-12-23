@@ -146,6 +146,25 @@ certify Demo.combine (src : roTable U @ x0 fixed 1) (t : roTable U8 @ x1 fixed 2
 
 The concrete witness constructs both lists from one memory image. It checks each full range and applies the certificate to that initial state.
 
+### A table of 32-bit words
+
+A 256-entry table of 32-bit words occupies 1,024 bytes. Mask the index to
+eight bits and scale it by four in the load. The model uses the element
+index directly. For input `0x1ff`, entry 255 occupies bytes 1020 through 1023.
+
+```lean
+abbrev U := BitVec 64
+abbrev U32 := BitVec 32
+layout Demo from image using AAPCS64
+
+def lookupWord (t : List U32) (x : U) : U :=
+  (t[(x &&& 255#64).toNat]?.getD 0).setWidth 64
+
+certify Demo.lookup32 (t : roTable U32 @ x1 fixed 256) (x : U @ x0)
+  returns x0 frame 0 keeps abi
+  models lookupWord
+```
+
 ## Read-only arrays of records
 
 Declare the row stride and field offsets in bytes. The layout gives the model a row type with named projections. For example, this model sums the signed amounts of transactions with a matching account number, wrapping at 64 bits.
