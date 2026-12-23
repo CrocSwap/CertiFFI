@@ -5,6 +5,7 @@ With count = i + 1 + k all addresses, cursors and counts are identities of
 BitVec 64 in i, k and the entry registers, so no addressing idiom has its own
 proof. The memory argument is StoreLoop.Mapped, the value argument StoreLoop.Low.
 """
+import re
 from textwrap import indent
 
 from .array_fold import _update
@@ -14,9 +15,6 @@ from .map_plan import (_advanced, _array, _atom, _entry, _loaded, _tests, _trans
                        analyze)
 from .map_value import low
 from .scalar import operation
-
-RING = "(try simp only [StoreLoop.lane, BitVec.ofNat_add, BitVec.ofNat_mul, BitVec.shiftLeft_eq_mul_twoPow{}]{})"
-
 
 def result_term(plan, prefix="xs."):
     """What the author's model must equal, as a term over the request."""
@@ -136,7 +134,8 @@ theorem Input.output (inp : Input E s xs) {{V : Bytes}} (mem : Memory s xs xs.co
 class _Walk:
     """Emit the facts of one path in execution order."""
 
-    def __init__(self, plan, path):
+    def __init__(self, plan, path, lemmas):
+        self.lemmas = lemmas
         self.plan, self.path, self.p, self.a = plan, path, plan.program, plan.interface
         self.body = path.kind in ("back", "exit")
         self.names, self.lines, self.loads = ["origin"], [], []
@@ -158,10 +157,31 @@ class _Walk:
                  f"  simp (disch := decide +kernel) only [{rules}]")
         return name
 
-    def ring(self, *rewrites, extra=""):
-        rewrite = ", ".join(rewrites)
-        return f"rw [{rewrite}] <;> {RING.format(', cnt' + extra, '')} <;> grind" if rewrites else (
-            f"{RING.format(', cnt' + extra, '')} <;> grind")
+    def ring(self, left, right, given=None):
+        """Prove left = right over words, apart from the path context. Return its application."""
+        a = self.a
+        roots = {"dest s": a.dst.reg, **{f"source{x.index} s": x.reg for x in a.sources}}
+
+        def plain(text):
+            for name, reg in roots.items():
+                text = text.replace(name, f"r{reg}")
+            return re.sub(r"s\.regs\.gpr\[(\d+)\]", r"r\1", text).replace("xs.count", "n")
+        total = f"BitVec.ofNat 64 ({f'{a.size} * ' if a.end else ''}{self.count})"
+        count = plain(f"s.regs.gpr[{a.bound}] = " + ("dest s + " if a.end else "") + total)
+        goal = f"{plain(left)} = {plain(right)}"
+        same = f" (same : {plain(given[0])} = {plain(given[1])})" if given else ""
+        text = " ".join((count, goal, same))
+        regs = sorted({int(x) for x in re.findall(r"\br(\d+)\b", text)})
+        nats = [x for x in ("i", "k", "n") if re.search(rf"\b{x}\b", text)]
+        name = f"ring{len(self.lemmas)}"
+        at = " at cnt same ⊢" if given else " at cnt ⊢"
+        self.lemmas.append(
+            f"private theorem {name} ({' '.join(f'r{x}' for x in regs)} : BitVec 64)"
+            + (f" ({' '.join(nats)} : Nat)" if nats else "") + f"\n    (cnt : {count}){same} :\n    {goal} := by\n"
+            f"  (try simp only [StoreLoop.lane, BitVec.ofNat_add, BitVec.ofNat_mul, Scalar.shiftFactor,\n"
+            f"    Nat.reducePow]{at}) <;> grind")
+        actual = [f"s.regs.gpr[{x}]" for x in regs] + [{"n": "xs.count"}.get(x, x) for x in nats]
+        return f"({name} {' '.join(actual)} cnt{' same' if given else ''})"
 
     def start(self):
         a, plan, kind = self.a, self.plan, self.path.kind
@@ -199,13 +219,12 @@ class _Walk:
         root = "dest s" if own else f"source{array.index} s"
         g, size = f"{self.prev}.g", a.size
         address, loc = effective(row, self.prev), f"StoreLoop.lane ({root}) {size} {self.index}"
-        base = self.read(w.base, f"base{j}")
-        self.add(f"have loc{j} : {address} = {loc} := by")
+        base, at = self.read(w.base, f"base{j}"), self.state[w.base].raw
         if w.index is None:
             tail = "" if access(row)[4] is not None else " + 0#64"
-            self.add(f"  change {g}[{w.base}]{tail} = _", f"  {self.ring(base)}")
+            self.add(f"have loc{j} : {address} = {loc} := by", f"  change {g}[{w.base}]{tail} = _",
+                     f"  rw [{base}]; exact {self.ring(_atom(at) + tail, loc)}")
         else:
-            self.lines.pop()
             index = self.read(w.index, f"index{j}")
             self.add(f"have loc{j} : {address} = {loc} := by")
             scaled = row.tag not in ("ldrbReg", "strbReg")
@@ -218,7 +237,8 @@ class _Walk:
                          "  rw [offset]", f"  change {g}[{w.base}] + _ = _")
             else:
                 self.add(f"  change {g}[{w.base}] + {g}[{w.index}] = _")
-            self.add(f"  {self.ring(base, index)}")
+            step = _atom(self.state[w.index].raw) + (f" <<< ({shift} : Nat)" if scaled else "")
+            self.add(f"  rw [{base}, {index}]; exact {self.ring(f'{_atom(at)} + ({step})', loc)}")
         aligned = "inp.aligned" if own else f"inp.aligned{array.index}"
         choice = [x.index for x in a.sources]
         side = "rfl"
@@ -270,13 +290,12 @@ class _Walk:
         self.add(f"have eq{j} : {nxt}.g = {update} := rfl")
         self.stored = True
 
-    def unequal(self, left, right, step):
+    def unequal(self, left, right, step, terms):
         """Two terms that differ by a positive multiple of the stride."""
         left_, right_ = f"left{self.j}", f"right{self.j}"
+        zero = self.ring(f"BitVec.ofNat 64 ({step} * {self.left})", "0#64", terms)
         return [f"  have differ : {left} ≠ {right} := by", "    intro same", f"    rw [{left_}, {right_}] at same",
-                f"    have zero : BitVec.ofNat 64 ({step} * {self.left}) = 0#64 := by",
-                f"      {RING.format(', cnt', ' at same ⊢')} <;> grind",
-                "    have size := congrArg BitVec.toNat zero",
+                f"    have size := congrArg BitVec.toNat {zero}",
                 "    rw [BitVec.toNat_ofNat, BitVec.toNat_ofNat] at size", "    omega"]
 
     def guard(self, j):
@@ -292,7 +311,7 @@ class _Walk:
             value = self.read(r, f"left{j}")
             self.add(f"have guard{j} : {shown} = {truth} := by",
                      f"  have term : {prev}.g[{r}] = BitVec.ofNat 64 {self.left} := by",
-                     f"    {self.ring(value)}",
+                     f"    exact {value}.trans {self.ring(self.state[r].raw, f'BitVec.ofNat 64 {self.left}')}",
                      f"  have n : {prev}.g[{r}].toNat = {self.left} := by",
                      "    rw [term, BitVec.toNat_ofNat] <;> omega",
                      f"  have zero := Loop.zero64 _ {r} (by decide) n",
@@ -314,6 +333,7 @@ class _Walk:
             self.add(f"  refine ⟨(KitL1.addSubImmU true {fields} {regs}).2, rfl, ?_⟩")
             self.read(rn, f"left{j}", src, names, state)
             self.add(f"have right{j} : {right} = {right} := rfl")
+            terms = state[rn].raw, right
             rule = f"Counter.subsImm64 {fields} {regs} rfl"
         else:
             rm, rn = f[2], f[4]
@@ -321,15 +341,17 @@ class _Walk:
             self.add(f"  refine ⟨(AddSubShift.result true true ⟨1,0,{rm},0,{rn},31⟩ (KitL1.onGpr {g})).2, rfl, ?_⟩")
             self.read(rn, f"left{j}", src, names, state)
             self.read(rm, f"right{j}", src, names, state)
+            terms = state[rn].raw, state[rm].raw
             rule = f"Loop.cmpZero {g} {rm} {rn} (by decide) (by decide)"
             if tag in (2, 3):
                 index = "(i+1)" if self.body else "0"
                 pointer = p.skeleton.kind == "pointer-end"
                 root, size = "(dest s)" if pointer else "0#64", step
-                self.add(f"have now : {g}[{rn}] = {root} + BitVec.ofNat 64 ({size} * {index}) := by",
-                         f"  {self.ring(f'left{j}')}",
+                now = f"{root} + BitVec.ofNat 64 ({size} * {index})"
+                limit = f"{root} + BitVec.ofNat 64 ({size} * {self.count})"
+                self.add(f"have now : {g}[{rn}] = {now} := left{j}.trans {self.ring(terms[0], now)}",
                          f"have limit : {right} = {root} + BitVec.ofNat 64 ({size} * xs.count) := by",
-                         f"  {self.ring(f'right{j}', extra=', total')}",
+                         f"  rw [right{j}, total]; exact {self.ring(terms[1], limit)}",
                          f"have ordered : {g}[{rn}].toNat ≤ {right}.toNat := by", "  rw [now, limit]",
                          f"  exact Loop.cursorLe {root} {size} (by omega) (by "
                          + ("exact inp.low" if pointer else "change 0 + _ ≤ _; omega") + ")")
@@ -339,11 +361,11 @@ class _Walk:
         self.add(f"  have test := Loop.{flag} ({rule})",
                  f"  change _ = {'!' if tag & 1 else ''}({left} == {right}) at test")
         if done:
-            self.add(f"  have equal : {left} = {right} := by", f"    rw [left{j}, right{j}] <;> "
-                     f"{RING.format(', cnt', '')} <;> grind",
+            self.add(f"  have equal : {left} = {right} := by",
+                     f"    rw [left{j}, right{j}]; exact {self.ring(*terms)}",
                      f"  have answer : ({left} == {right}) = true := beq_iff_eq.mpr equal")
         else:
-            self.add(*self.unequal(left, right, step),
+            self.add(*self.unequal(left, right, step, terms),
                      f"  have answer : ({left} == {right}) = false := beq_false_of_ne differ")
         self.add("  rw [test, answer] <;> rfl")
 
@@ -410,7 +432,7 @@ class _Walk:
             if not h.stride:
                 self.add(f"  exact {name}")
             elif self.body:
-                self.add(f"  rw [{name}] <;> {RING.format('', '')} <;> grind")
+                self.add(f"  exact {name}.trans {self.ring(self.state[h.reg].raw, goal)}")
             else:
                 self.add(f"  rw [{name}, Nat.mul_zero, "
                          f"{'BitVec.add_zero' if h.stride > 0 else 'BitVec.sub_zero'}]")
@@ -421,17 +443,18 @@ class _Walk:
 
 
 def _proof(plan):
-    p = plan.program
+    p, lemmas = plan.program, []
 
     def choose(kind, _):
         path, = (x for x in p.paths if x.kind == kind)
         edge = {"skip": "hzero", "enter": "hpos"}.get(kind, "hi")
 
         def arm(lemma, actual):
-            return f"have edge := {edge}\n" + _Walk(plan, path).run(lemma, actual)
+            return f"have edge := {edge}\n" + _Walk(plan, path, lemmas).run(lemma, actual)
         return Arm(p.paths.index(path), arm)
     joined = join(p, "Head s xs", "xs.count", choose, "Done s xs")
-    return _types(plan) + f"""
+    return _types(plan) + "\n" + "\n\n".join(lemmas) + f"""
+
 def cost (xs : Request) := {joined.cost}
 
 theorem prove {{img : Image}} (l : Loaded img plan E) (good : E.Safe) (det : CodeDet E.code)
