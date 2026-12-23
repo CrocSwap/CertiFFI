@@ -56,7 +56,8 @@ class Interface:
 
 
 def declared(source):
-    return bool(re.search(rf"\(\s*{_IDENT}\s*:\s*roTable\b", _headers(source)))
+    return bool(re.search(rf"(?m)^[ \t]*certify\s+{_IDENT}\.{_IDENT}\s*"
+                          rf"\(\s*{_IDENT}\s*:\s*roTable\b", _headers(source)))
 
 
 def interfaces(source):
@@ -80,3 +81,54 @@ def interfaces(source):
     result = int(m["result"][1:])
     require(result < 18, "expected a result below x18")
     return layout, {symbols[0]: Interface(args, words, result, 32 if m["word"] else 64)}
+
+
+def footprint(tables):
+    """Return aligned offsets, number of bytes checked, and pages for the witness."""
+    offsets = []
+    end = checked = 0
+    for table in tables:
+        start = (end + 7) // 8 * 8
+        offsets.append(start)
+        length = table.size * table.extent
+        end = start + length
+        checked += length
+    return offsets, checked, (end + 4095) // 4096
+
+
+TABLE = "CertiFFI.Card.Entry.CallSafety.Table"
+
+
+def emit(abi, steps, keep):
+    """Grant reads of exactly the fixed lists. No pointer may stand for a scalar."""
+    from .typed_spec import project
+    args = [f".ro {a.bits} {a.reg} (.fixed {a.extent})" for a in abi.tables]
+    args.extend(f".scalar {a.bits} {a.reg}" for a in abi.scalars)
+    scope = " ∨\n  ".join(f"{TABLE}.scope s.regs.gpr[{a.reg}] {a.size} {a.extent} p"
+                          for a in abi.tables)
+    binders = " ".join(f"({a.name} : {a.type})" for a in abi.tables)
+    grants = "".join(f"{TABLE}.Input s s.regs.gpr[{a.reg}] {a.size} {a.extent} {a.name} →\n    "
+                     for a in abi.tables)
+    values = [a.name for a in abi.tables]
+    values.extend(project(f"s.regs.gpr[{a.reg}]", a.bits) for a in abi.scalars)
+    result = project(f"g[{abi.result}]", abi.result_bits)
+    return f"""def abi : Certify.ValueShape := ⟨[{', '.join(args)}], {abi.result}, 0⟩
+abbrev steps : Nat := {steps}
+
+def dataScope (s : State) (p : BitVec 64) : Prop :=
+  {scope}
+
+def Same (s : State) (g : Vector (BitVec 64) 31) : Prop :=
+  ∀ j (hj : j < 31), {keep} ≤ j → g[j] = s.regs.gpr[j]
+
+def Done (s : State) (acc : BitVec {abi.result_bits}) (u : State) : Prop :=
+  ∃ g : Vector (BitVec 64) 31, atState s g s.regs.SP_EL0 none (initial s).V u ∧
+    Same s g ∧ {result} = acc
+
+def Spec (img : Image) (shape : Certify.ValueShape) (f : {abi.domain}) : Prop :=
+  shape = abi ∧ ∀ (plan : AccessPlan) (E : Env) (s : State) {binders},
+    Loaded img plan E → E.Safe → CodeDet E.code → At E (site img 0) s →
+    {grants}E.ret.toNat < 2^55 → s.regs.gpr[30] = E.ret →
+    ∃ dst, Run E steps s dst ∧ Recorded plan E (dataScope s) steps s dst ∧
+      dst.regs._PC = E.ret ∧ Done s (f {' '.join(values)}) dst
+"""

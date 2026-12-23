@@ -12,7 +12,7 @@ import re
 import subprocess
 import time
 
-from . import certification, linked, record_spec, typed_spec, value_loop, value_trace, write_spec
+from . import certification, linked, record_spec, table_spec, typed_spec, value_loop, value_trace, write_spec
 from .compose import Gap
 from ..encodings import require
 
@@ -58,7 +58,7 @@ def declared_shape(abi):
     Lists are constructor applications of Certify, or typed lists. Nothing here
     comes from the generated modules.
     """
-    if isinstance(abi, value_loop.ValueInterface):
+    if isinstance(abi, (value_loop.ValueInterface, table_spec.Interface)):
         return abi.shape()
     if isinstance(abi, record_spec.RecordInterface):
         fields = [["RecordField.mk", name, ty, off]
@@ -106,12 +106,16 @@ def _signed_word(fn, model):
 
 
 def form(text):
+    if table_spec.declared(text):
+        return "table"
     if value_loop.declared(text):
         return "values"
     return "record" if record_spec.declared(text) else write_spec.form(text)
 
 
 def interfaces_for(text, kind):
+    if kind == "table":
+        return table_spec.interfaces(text)
     if kind == "values":
         return value_loop.interfaces(text)
     if kind == "record":
@@ -143,6 +147,13 @@ def author(text, ns, attempt):
         if kind == "values":
             rendered += ("\n    by\n      constructor\n      all_goals intros\n"
                          f"      all_goals first | rfl | omega | (simp [{match[1]}] <;> omega) | skip\n")
+            return rendered, layout, name, arr
+        if kind == "table":
+            table = table_spec.TABLE
+            rendered += (f"\n    by simp (disch := first | omega | (simp only [*]; first | "
+                         f"exact {table}.mask_lt _ _ (by decide) | exact {table}.width_lt _ (by decide) "
+                         f"| decide)) only [{layout}.{name}.tableValue, {match[1]}, List.getElem?_eq_getElem, "
+                         f"Option.getD_some, dite_eq_left, {table}.low_index, BitVec.xor_comm]\n")
             return rendered, layout, name, arr
         if kind == "overlap":
             store = "CertiFFI.Card.Entry.CallSafety.StoreLoop"
@@ -189,7 +200,7 @@ def author(text, ns, attempt):
 def check_reading(text, reading):
     """The declaration found by text search must be the one Lean's parser found."""
     masked = typed_spec._headers(text)
-    header = {"record": record_spec._HEADER, "byte": write_spec._HEADER, "overlap": write_spec._OVERLAP,
+    header = {"table": table_spec._HEADER, "record": record_spec._HEADER, "byte": write_spec._HEADER, "overlap": write_spec._OVERLAP,
               "fixed": write_spec._FIXED}.get(form(text), typed_spec._ABI)
     layout = record_spec._LAYOUT if form(text) == "record" else typed_spec._LAYOUT
     for key, pattern in (("certify", header), ("layout", layout)):
@@ -281,6 +292,10 @@ def _summary(report):
         example = "empty and singleton arrays" if array else "one scalar input"
         if report["abi"] == "values":
             example = ("empty and singleton arrays" if array else "zero and nonzero scalar inputs")
+        if report["abi"] == "table":
+            example = "one concrete entry with all fixed tables"
+            grant = (" Each fixed table must be readable at its declared extent, aligned to "
+                     "the element size and end at or below 2^55.")
         if report["abi"] == "record":
             example = "empty, matching and nonmatching record arrays"
             grant = (" Every declared field must be readable. The base must be aligned to the "
@@ -401,6 +416,13 @@ def run_case(elf, source_file, attempt, out, ns, gen, result):
         kind = form(text)
         result.update(symbol=name, layout=layout, abi=kind or ("array" if arr else "scalar"))
 
+        if kind == "table":
+            _, roles = table_spec.interfaces(text)
+            _, count, pages = table_spec.footprint(roles[name].tables)
+            result["table_bytes"], result["table_pages"] = count, pages
+            print(f"Fixed tables: the concrete witness checks {count} bytes on {pages} pages.",
+                  file=sys.stderr, flush=True)
+
         def put(module, data):
             file = gen.joinpath(*module.split(".")).with_suffix(".lean")
             file.parent.mkdir(parents=True, exist_ok=True)
@@ -464,7 +486,7 @@ def run_case(elf, source_file, attempt, out, ns, gen, result):
                 "the library changes how the author file is read")
         build("Gen.Witnesses")
         result["stage"] = "acceptance"
-        kinds = {"record": ("empty", "match", "miss"), "fixed": ("fixed",), "overlap": ("empty", "one", "overlap")}.get(
+        kinds = {"table": ("table",), "record": ("empty", "match", "miss"), "fixed": ("fixed",), "overlap": ("empty", "one", "overlap")}.get(
             kind, ("empty", "one") if arr else ("scalar",))
         _, interfaces = interfaces_for(text, kind)
         if kind == "values":
