@@ -126,7 +126,7 @@ def emit(row, plans, specs, *, interior=False):
         pre = (f"Standalone.{child}.Input env z s₀ x" if leaf == "bytes"
                else f"Standalone.{child}.Input z s₀ x s₀")
         post = f"Standalone.{child}.Result z s₀ x mid"
-        same = (" ∧ (∀ q, Untagged q → el0ReadByte? d q = el0ReadByte? u q)"
+        same = (" ∧ (∀ q, CertiFFI.Card.Rules.Release.Export.KitMem.Untagged q → el0ReadByte? d q = el0ReadByte? u q)"
                 if leaf == "read" else "")
         finish = f"({finish} ∧ RetPost mid d CalleeFrame.retX30Fields{same})"
     else:
