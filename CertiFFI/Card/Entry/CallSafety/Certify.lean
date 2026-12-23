@@ -21,9 +21,8 @@ end CertiFFI.Card.Entry.CallSafety.Certify
 end
 
 public meta section
-namespace CertiFFI
+namespace CertiFFI.Card.Entry.CallSafety.Certify
 open Lean
-open Card.Entry.CallSafety.Certify
 
 private def registerNumber (reg : Ident) : MacroM (TSyntax `num) := do
   let name := reg.getId.toString
@@ -74,5 +73,5 @@ scoped macro "certify" fn:ident "(" xs:ident ":" &"roArray" ty:ident "@"
       all_goals intros
       ($proof:tacticSeq))
 
-end CertiFFI
+end CertiFFI.Card.Entry.CallSafety.Certify
 end

@@ -74,7 +74,7 @@ theorem prove (img : Image) (shape : Certify.Shape) (f : BitVec 64 → BitVec 64
 
 end Demo.bump
 
-open CertiFFI
+open scoped CertiFFI.Card.Entry.CallSafety.Certify
 layout Demo from image using AAPCS64
 
 def bump (x : BitVec 64) := x + 1

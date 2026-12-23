@@ -48,7 +48,7 @@ theorem prove (img : Image) (shape : Certify.Shape) (f : List (BitVec 64) → Bi
 end CertiFFI.Programs.DemoProbe.Function.Demo.total
 
 namespace CertiFFI.Programs.DemoProbe.Function
-open CertiFFI
+open scoped CertiFFI.Card.Entry.CallSafety.Certify
 
 def total (xs : List U) : U := xs.foldl (· + ·) 0
 certify Demo.total (xs : roArray U @ x0 length x1) returns x0 frame 0 keeps abi
