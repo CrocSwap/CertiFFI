@@ -27,14 +27,13 @@ theorem segment_memory_of_eq {O : OSContract} {D : DeploymentConstraints O}
       IsaWitness.Release.Export.ReadReadyView.NormalLeaf (seeReset p) va) ∧
     ResidentX base pa pb p := by
   have regs := envChain_regs chain
-  have reset : (seeReset p).regs = (seeReset a).regs :=
-    congrArg (Register.SEE.set (-1)) regs
+  have reset := regs.seeReset
   have memory : (seeReset p).mem = (seeReset a).mem := mem
-  have v := viewKeep_sameRegs reset memory
-  have raw := viewKeep_sameRegs regs mem
+  have v := PendFacts.viewKeep_of_pend reset memory
+  have raw := PendFacts.viewKeep_of_pend regs mem
   have be : LdstKit.BigEnd.bigEndPre (seeReset a).regs :=
     ⟨entry.run.el0, entry.run.aarch64, entry.chip.noAArch32Above, entry.chip.aa64el0⟩
-  refine ⟨dataMemoryBacked_sameRegs reset memory be entry.os.dataBacked,
+  refine ⟨PendFacts.dataBacked_of_pend reset memory be entry.os.dataBacked,
     v.sep entry.rdd, ?_, ?_, fun j hj => raw.fetch _ (resident.2 j hj)⟩
   · rintro va ⟨i, hi, rfl | rfl⟩ h
     · rw [v.readByte] at h
@@ -74,7 +73,9 @@ theorem segEnds_memory {O : OSContract} {real : Type} [Sail.SailReal real]
     have prev := (segEnds_positions allMain ends).2.1
     have current : InWindowS main s0 seq i0 ret i :=
       ⟨lo, fun j s start before hs => win.2 j s start (by omega) hs⟩
-    have el0 : a.regs.PSTATE.EL = 0#2 := by rw [← envChain_regs chain]; exact el
+    have el0 : a.regs.PSTATE.EL = 0#2 := by
+      obtain ⟨_, regs⟩ := envChain_regs chain
+      rw [regs] at el; exact el
     obtain ⟨entry, resident⟩ := prior a current prev el0
     exact segment_memory_of_eq entry resident chain mem
   · exact changed mem

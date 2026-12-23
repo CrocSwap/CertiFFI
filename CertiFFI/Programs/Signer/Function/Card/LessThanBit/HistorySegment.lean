@@ -51,12 +51,15 @@ theorem segEnds_predT
   have prev := (segEnds_positions mainStep ends).2.1
   have current : InWindowS main s0 seq i0 ret i :=
     ⟨lo, fun j s start before hs => win.2 j s start (by omega) hs⟩
-  have el0 : a.regs.PSTATE.EL = 0#2 := by rw [← envChain_regs chain]; exact el
+  have el0 : a.regs.PSTATE.EL = 0#2 := by
+    obtain ⟨_, regs⟩ := envChain_regs chain
+    rw [regs] at el; exact el
   have entry := prior a current prev el0
   refine ⟨EntryTransfer.at_segment entry chain ram rdd leafA leafB, resident, ?_⟩
   by_cases same : ka = kb ∧ b.mem = a.mem
   · obtain ⟨rfl, hm⟩ := same
-    exact viewKept_same ⟨(envChain_regs chain).symm, hm.symm⟩
+    rw [PendFacts.userSide_of_pend (envChain_regs chain) hm]
+    exact viewKept_same ⟨rfl, rfl⟩
   · obtain ⟨lazy, rseq, sep⟩ := changed (by
       by_cases eq : ka = kb
       · exact .inr fun hm => same ⟨eq, hm⟩

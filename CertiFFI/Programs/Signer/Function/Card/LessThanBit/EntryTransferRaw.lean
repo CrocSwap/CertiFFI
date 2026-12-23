@@ -26,7 +26,8 @@ private theorem before_wake {vvar vdso : VA}
         EntryStep real u.pre a ∧ (linuxOS vvar vdso fa).Event u.pre a k (tidOf main) (.block ka) := by
   obtain ⟨_, _, ⟨steps, _⟩, ⟨first, start, cycle, regs⟩, thread, _, _, level⟩ := run
   obtain ⟨own, _, _, _, _, above, _⟩ := wake
-  rw [envChain_regs chain] at above
+  obtain ⟨_, preRegs⟩ := envChain_regs chain
+  rw [preRegs] at above
   rcases ends with ⟨_, _, rfl, _⟩ |
       ⟨m, n, u, v, seg, hu, ou, hv, ov, iv, after, rfl, _⟩
   · rw [← regs] at above
@@ -48,7 +49,7 @@ private theorem before_wake {vvar vdso : VA}
     rw [kind] at action
     obtain ⟨⟨k, l, hk, hl, law⟩, _⟩ := action
     cases Option.some.inj (hl.symm.trans after)
-    rcases law with kernel | priorWake | env
+    rcases law with kernel | priorWake | (env | env)
     · obtain ⟨_, _, _, _, _, _, t, enter, result, _⟩ := kernel
       rcases result with resume | ⟨event, same⟩
       · exact absurd (event_resume resume).1.1 above
@@ -57,6 +58,7 @@ private theorem before_wake {vvar vdso : VA}
       exact ⟨m, u, k, positive, seg, hu, thread _ _ hu, ou, rfl, hk, hl, enter, event⟩
     · obtain ⟨_, _, _, _, _, _, _, _, _, _, ret, _⟩ := priorWake
       exact absurd (returnAs_resume ret).1.1 above
+    · exact absurd (ou.symm.trans env.1) (by decide)
     · exact absurd (ou.symm.trans env.1) (by decide)
 
 /-- Bind a successor EL0 view to its raw action. Keep the actual cycle
@@ -116,7 +118,7 @@ theorem prior_action {vvar vdso : VA}
     right
     subst t
     rw [← mainEq]
-    rcases law with kernel | wake | env
+    rcases law with kernel | wake | (env | env)
     · refine ⟨.inl kernel, ?_⟩
       obtain ⟨_, _, _, _, _, _, u, enter, result, _⟩ := kernel
       rcases result with resume | ⟨_, eq⟩
@@ -128,6 +130,7 @@ theorem prior_action {vvar vdso : VA}
         exact before_wake run atStep idx ends chain wake
       obtain ⟨_, _, _, _, _, _, _, _, _, _, ret, _⟩ := wake
       exact returnAs_resume ret
+    · exact absurd (own.symm.trans env.1) (by decide)
     · exact absurd (own.symm.trans env.1) (by decide)
 
 /-- A suffix from a selected projection cycle cannot begin with a wake,

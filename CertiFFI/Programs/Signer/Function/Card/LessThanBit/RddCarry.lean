@@ -53,6 +53,9 @@ theorem rdd_of_envChain {O : OSContract} {D : DeploymentConstraints O} {tid : O.
   induction hc with
   | done hr => rw [← hr.1]; exact hel
   | env hr _ hq _ _ ih => apply ih; rw [hq, ← hr.1]; exact hel
+  | arrive hr ha _ ih =>
+    obtain ⟨_, rfl⟩ := ha
+    exact ih (by rw [hr.1] at hel; exact hel)
 
 /-- Linux resumes at EL0, where the card's system guarantee applies. -/
 theorem rdd_of_resume {vvar vdso : VA}
