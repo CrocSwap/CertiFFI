@@ -206,6 +206,7 @@ def sources(functions, specs, census, first_row):
     import call_ready
     import call_loop_ready
     import call_loop_child
+    import call_loop
     import call_visit
     import call_read
     import call_interior
@@ -248,6 +249,7 @@ def sources(functions, specs, census, first_row):
             add(f"Guard{c}_{word}", call_guard.emit(data, row, registered))
             add(f"Ready{c}", call_loop_ready.emit(c, data, row))
             add(f"LoopChild{c}_{word}", call_loop_child.emit(row, schedules, specs))
+            add(f"Loop{c}_{word}", call_loop.emit(data, row, keeps[c], schedules, specs))
     linked = {spec.symbol for spec in joint.FIELD} | joint.FIELD_CHAINS.keys()
     for c in initial:
         plan = schedules[specs[c].symbol]
@@ -260,6 +262,7 @@ def sources(functions, specs, census, first_row):
             call = loop.calls[0]
             add(f"Ready{c}", call_loop_ready.emit(c, data, rows[c, call]))
             add(f"LoopChild{c}_{call}", call_loop_child.emit(rows[c, call], schedules, specs))
+            add(f"Loop{c}_{call}", call_loop.emit(data, rows[c, call], keeps[c], schedules, specs))
             continue
         add(f"Ready{c}", call_ready.emit(c, data, rows[c, word]))
         add(f"Visit{c}_{word}", call_visit.emit(rows[c, word], schedules, specs))
