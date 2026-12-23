@@ -226,7 +226,7 @@ certify Unit.f (a : U32 @ x3) (b : U32 @ x2) returns U32 @ x1 frame 0 keeps abi
             self.assertIsNone(matrix.reordered(line, names))
 
     def test_names_that_read_like_expressions(self):
-        for name in ("«x + 2»", "«x+2»", "«a b»"):
+        for name in ("«x + 2»", "«x+2»", "«a b»", "«256»"):
             with self.assertRaisesRegex(ValueError, "line 2: the name .* reads like an expression"):
                 matrix.visible(f"def f := 1\ncertify Demo.f ({name} : U @ x0)")
         matrix.visible("certify Demo.«_ZN3foo17h.1$» (x : U @ x0)")

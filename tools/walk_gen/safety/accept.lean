@@ -585,10 +585,17 @@ def Reading.source? (r : Reading) (decl : Name) : Option (Name × Syntax) := Id.
     n := n.getPrefix
   return none
 
-/-- The alternatives of all matches, except in proofs. -/
-partial def alternatives (stx : Syntax) : Array Syntax :=
+/-- The patterns of all matches, of `if let` and of `matches`, except in proofs. -/
+partial def patternsOf (stx : Syntax) : Array Syntax :=
   if stx.isOfKind ``Term.byTactic then #[] else
-    (if stx.isOfKind ``Term.matchAlt then #[stx] else #[]) ++ stx.getArgs.flatMap alternatives
+    let args := stx.getArgs
+    let here := if stx.isOfKind ``Term.matchAlt then #[stx[1]]
+      else if notation? stx.getKind then
+        match args.findIdx? fun a => a matches .atom _ "let" | .atom _ "matches" with
+        | some i => #[stx[i+1]]
+        | none => #[]
+      else #[]
+    here ++ args.flatMap patternsOf
 
 /-- The numbers in a pattern. Lean unfolds `n + 256` on Nat, so that 256 is gone for a good reason. -/
 partial def patternNumbers (stx : Syntax) : Array Syntax :=
@@ -600,8 +607,8 @@ partial def patternNumbers (stx : Syntax) : Array Syntax :=
 def wrapped (r : Reading) (kept : Array Usual.Patterns) : Option Refusal := Id.run do
   for (name, stx) in r.decls do
     let kept := kept.filter fun p => (r.source? p.decl).any (·.1 == name)
-    for alt in alternatives stx do
-      for s in patternNumbers alt[1] do
+    for pattern in patternsOf stx do
+      for s in patternNumbers pattern do
         let some n := s.isNatLit? | continue
         if kept.any (·.numbers.contains n) then continue
         for (m, size, name) in kept.flatMap (·.words) do
@@ -659,6 +666,7 @@ def misleading (env : Environment) (new : Std.HashMap Name ConstantInfo) (r : Re
       if let some (_, stx) := r.source? ci.name then
         return some ⟨stx[1][1].getPos?.getD 0, s!"{ci.name} hides {lib} of the library, and the model " ++
           "uses it. A reader would take it for the library's. Choose another name"⟩
+      return some ⟨0, s!"cannot find the declaration of {ci.name}"⟩
   return none
 
 def parameters : Expr → List String

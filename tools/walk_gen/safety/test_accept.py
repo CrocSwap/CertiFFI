@@ -434,6 +434,8 @@ def all (x : U) : U :=
             ("U8", "match x with | 7 => 1 | 300 => 300 | _ => 0", "300 does not fit BitVec 8, it would mean 44"),
             ("U8", "match x.toNat, x with | 256, 256#8 => 1 | _, _ => match x with | 257 => 1 | _ => 0",
              "257 does not fit BitVec 8, it would mean 1"),
+            ("U8", "if let 256 := x then 1 else 0", "256 does not fit BitVec 8, it would mean 0"),
+            ("U8", "if x matches 7 | 257 then 1 else 0", "257 does not fit BitVec 8, it would mean 1"),
             ("U16", "if x < 65536 then 1 else 0", "65536 does not fit BitVec 16"),
             ("U32", "if x < 4294967296 then 1 else 0", "4294967296 does not fit BitVec 32"),
             ("U", "if x < 18446744073709551616 then 1 else 0", "18446744073709551616 does not fit BitVec 64"),
@@ -445,6 +447,7 @@ def all (x : U) : U :=
             ("U", "x &&& -1 ^^^ ~~~0"), ("U", "2 ^ 63 + x"), ("U", "if x >>> 64 = 0 then 1 else 0"),
             ("U8", "if x.toNat < 256 then 1 else 0"), ("U8", "if x.toNat < 300 then 1 else 0"),
             ("U8", "if x.toNat < 2 ^ 64 then 1 else 0"), ("U8", "BitVec.ofNat 64 (x.toNat + 2 ^ 64)"),
+            ("U8", "if let 255 := x then 256 else 0"), ("U8", "if x matches 0 | 255 then 256 else 0"),
             ("U8", "x.setWidth 64 + 256"), ("U8", "match x with | 255 => 256 | 0 => 1 | _ => 0"),
             ("U8", "match x.toNat, x with | n + 256, 0 => BitVec.ofNat 64 n | _, _ => 0"),
             ("U8", "match x with | 0 => if h : x.toNat < 9 then BitVec.ofNat 64 (⟨x.toNat, by exact "

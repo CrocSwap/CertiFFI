@@ -40,7 +40,7 @@ BLANK = set("\u115f\u1160\u2800\u3164\uffa0")
 def visible(text):
     """Refuse characters that a reader cannot see, or that alter how others are shown."""
     for number, line in enumerate(re.split(r"\r?\n", text), 1):
-        quoted = re.search(r"«[^»]*[^\w.$»][^»]*»", line)
+        quoted = re.search(r"«(?:\d[^»]*|[^»]*[^\w.$»][^»]*)»", line)
         require(not quoted, f"author file line {number}: the name {quoted and quoted[0]} reads like an expression")
         for c in line:
             kind = unicodedata.category(c)
