@@ -11,6 +11,12 @@ def bind_child(row, callee, roots, *, index="i", dynamic_count="n"):
     ref = f"row{row['caller']}_{row['word']}"
     if row["count"] is None:
         ref = f"({ref} {dynamic_count})"
+
+    def argument(pos):
+        # A symbolic trip count does not affect the arity of the argument list.
+        proof = f"change {pos} < {len(row['args'])}; decide" if row["count"] is None else "decide"
+        return f"{ref}.args[{pos}]'(by {proof})"
+
     projected = {}
     require(len(row["windows"]) == len(spec.buffers) and
             len(row["args"]) == len(spec.buffers) + len(spec.scalars) and
@@ -53,7 +59,7 @@ def bind_child(row, callee, roots, *, index="i", dynamic_count="n"):
                 f"  have bound{pos} : {index} < {count} := ready.args.1",
                 f"  have {fit} : {delta} + {b.size} ≤ {src['size']} := by omega",
                 f"  have reg{pos} : u.regs.gpr[{b.reg}] = {data[-1]} := by",
-                f"    obtain ⟨_,bind⟩ := ready.args.2.2.2 ({ref}.args[{pos}]'(by decide)) (List.getElem_mem ..)",
+                f"    obtain ⟨_,bind⟩ := ready.args.2.2.2 ({argument(pos)}) (List.getElem_mem ..)",
                 f"    change u.regs.gpr[{b.reg}] = {base} + BitVec.ofInt 64 (0 + {stride} * ({index} : Int)) at bind",
                 "    rw [← BitVec.ofInt_natCast, Int.natCast_mul]",
                 "    rw [Int.zero_add] at bind",
@@ -72,7 +78,7 @@ def bind_child(row, callee, roots, *, index="i", dynamic_count="n"):
         data.append(f"{src['base']} + {off}#64")
         steps.extend([
             f"  have raw{pos} : u.regs.gpr[{b.reg}] = {root} + BitVec.ofInt 64 ({a['off']}) := by",
-            f"    obtain ⟨_,bind⟩ := ready.args.2.2.2 ({ref}.args[{pos}]'(by decide)) (List.getElem_mem ..)",
+            f"    obtain ⟨_,bind⟩ := ready.args.2.2.2 ({argument(pos)}) (List.getElem_mem ..)",
             *([f"    change u.regs.gpr[{b.reg}] = {root} + BitVec.ofInt 64 ({a['off']} + 0 * ({index} : Int)) at bind",
                "    rw [Int.zero_mul, Int.add_zero] at bind"] if row["count"] != 1 else []),
             "    exact bind",
@@ -107,7 +113,7 @@ def bind_child(row, callee, roots, *, index="i", dynamic_count="n"):
         steps.extend([
             f"  have scalar{j} : v.regs.gpr[{j}]{project} = {value}#{bits} := by",
             f"    rw [Standalone.arg bp {j} (by decide) (p := u.regs.gpr[{j}]) rfl]",
-            f"    obtain ⟨_,bind⟩ := ready.args.2.2.2 ({ref}.args[{pos}]'(by decide)) (List.getElem_mem ..)",
+            f"    obtain ⟨_,bind⟩ := ready.args.2.2.2 ({argument(pos)}) (List.getElem_mem ..)",
             "    exact bind"])
         fields.append(f"scalar{j}")
     for left, right, rule in pairs(spec):
