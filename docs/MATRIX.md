@@ -329,7 +329,7 @@ Each example below is a separate author file. Replace the symbol after `Demo.` w
 
 ### Element by element
 
-Use this form for loops that compute each destination element from the elements at the same index and from scalar arguments, `dst[i] := f(dst[i], a[i], b[i], scalars)`. It covers updates in place, copies, fills and combinations of two arrays. Elements have 8, 16, 32 or 64 bits, the same width in all arrays. The loop may count up or down, with an index or with moving pointers.
+Use this form for loops that compute each destination element from the elements at the same index and from scalar arguments, `dst[i] := f(dst[i], a[i], b[i], scalars)`. It covers updates in place, copies, fills and combinations of two arrays. Each array can have 8, 16, 32 or 64 bits per element. Use `disjoint` for any source whose element width differs from the destination’s. The loop may count up or down, with an index or with moving pointers.
 
 ```lean
 abbrev U8 := BitVec 8
@@ -373,9 +373,23 @@ certify Demo.copy_words (dst : woArray U32 @ x0 length x2) (src : roArray U32 @ 
   models copyWords
 ```
 
+To widen bytes to 32-bit words, both arrays use the same element count in X2.
+For a count of three, the caller supplies three readable bytes and twelve
+writable bytes. The byte values 128 and 255 become the words 128 and 255.
+
+```lean
+layout Demo from image using AAPCS64
+def move (_ : Nat) (xs : List (BitVec 8)) := xs.map (BitVec.setWidth 32)
+certify Demo.resize (dst : woArray BitVec 32 @ x0 length x2) (src : roArray BitVec 8 @ x1 length x2)
+  returns void disjoint dst src frame 0 keeps abi models move
+```
+
+For the reverse conversion, swap the element widths and use `BitVec.setWidth 8`.
+Only the low byte remains, so 256 becomes 0 and 511 becomes 255.
+
 The value goal compares your model with `List.replicate count c`, `xs.map f` or `List.zipWith f a b`, where `f` is the operation that the code applies to one element. With three inputs it is `List.zipWith` over the first array and the zip of the other two. For each pair `p` in that zip, use `p.fst` for the second input and `p.snd` for the third. The checker rejects numeric projections such as `p.1` and `p.2` in a model. Lists and scalars in the goal have the names from your header. With no input list, the goal binds `count` separately. Otherwise the count is the length of the first input list. `e0`, `e1` and `e2` are elements of the first, second and third argument.
 
-Each relation compares one source with the destination. The two sources may overlap each other. A source may share the destination's base under `disjointOrSame` if the loop reads each original element before writing it. Neither relation allows a partial overlap with the destination.
+Each relation compares one source with the destination. The two sources may overlap each other. A source may share the destination's base under `disjointOrSame` if the element widths match and the loop reads each original element before writing it. Neither relation allows a partial overlap with the destination.
 
 This example fills X2 bytes at the address in X0 with the low byte of X1. It returns the original address in X0.
 
