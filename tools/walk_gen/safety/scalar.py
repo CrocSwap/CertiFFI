@@ -188,6 +188,9 @@ def _reduce(program, interface, index, taken):
 
             if taken is not None:
                 # Give the kernel a separate declaration for each conversion.
+                if dest == "NZCV":
+                    proof.insert(start, f"  change _ = {expr}")
+                    start += 1
                 proof[start:] = ["  as_aux_lemma =>", *["  " + line for line in proof[start:]]]
 
         if step.flags_out:
@@ -305,7 +308,7 @@ def reduction(rows, interface, program):
             _finish(rows, interface, program, index, proof, "agreement",
                     "by unfold steps; rw [edge] <;> rfl")
             body.extend([f"| {taken} =>", "  unfold scalarValue at agreement",
-                         "  rw [edge] at agreement", indent("\n".join(proof), "  ")])
+                         "  simp only [edge, Bool.false_eq_true, if_false, if_true] at agreement", indent("\n".join(proof), "  ")])
         prefix, needed = selector
         predicate = _definition("branchTaken", inputs, needed, prefix, "Bool")
         regs = " ".join(f"s.regs.gpr[{r}]" for r in inputs)
