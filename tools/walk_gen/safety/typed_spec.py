@@ -275,6 +275,13 @@ def _check_listing(rows, interface):
 
 
 @dataclass(frozen=True)
+class BranchCost:
+    """A scalar selector and its exact step count in the initial state."""
+    prelude: str
+    expr: str
+
+
+@dataclass(frozen=True)
 class InputCost:
     """Generated exact count including RET, with xs bound to the entire input."""
     expr: str
@@ -307,13 +314,18 @@ def emit(rows, interface: Interface, *, steps=None):
     keep = preserve_from(rows)
     src, dst = interface.input, interface.result
     if interface.length is None:
-        require(all(r.flow == "next" for r in rows[:-1]) and rows[-1].tag == "ret",
-                "expected a straight-line scalar")
-        require(steps is None or str(steps) == str(len(rows)), "stale scalar step count")
+        if isinstance(steps, BranchCost):
+            require(any(r.tag == "condBranch" for r in rows), "missing scalar branch")
+            cost = steps.prelude + f"\n\nabbrev steps (s : State) : Nat := {steps.expr}"
+            cycles = "(steps s)"
+        else:
+            require(all(r.flow == "next" for r in rows[:-1]) and rows[-1].tag == "ret",
+                    "expected a straight-line scalar")
+            require(steps is None or str(steps) == str(len(rows)), "stale scalar step count")
+            cost, cycles = f"abbrev steps : Nat := {len(rows)}", "steps"
         length, inputs = "none", ""
-        cost = f"abbrev steps : Nat := {len(rows)}"
         domain, binder, grant = interface.scalar_type, "", ""
-        cycles, scope = "steps", "(fun _ => False)"
+        scope = "(fun _ => False)"
         arg = interface.model_args(f"s.regs.gpr[{r}]" for r in interface.inputs)
     else:
         length = f"some {interface.length}"

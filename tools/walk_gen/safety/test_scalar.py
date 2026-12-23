@@ -4,7 +4,7 @@ from dataclasses import replace
 import unittest
 
 from .compose import Gap, compose
-from .scalar import emit, operation
+from .scalar import emit, operation, reduction
 from .test_transfer import listing
 from .typed_spec import Interface
 
@@ -220,3 +220,37 @@ class ScalarTest(unittest.TestCase):
                      0x910007c0, 0x910007e0, 0xd65f03c0):
             with self.subTest(word=hex(word)), self.assertRaises(ValueError):
                 render(word)
+
+    def test_conditional_shared_return(self):
+        # CMP, B.GT, ADD, RET, SUB, B back to RET.
+        rows = listing(0xf100001f, 0x5400006c, 0x91000400, 0xd65f03c0,
+                       0xd1000400, 0x17fffffe)
+        abi = Interface(0, 0)
+        cost, proof = reduction(rows, abi, compose(rows, inputs=abi.scalar_inputs))
+        self.assertIn("condHolds 12#4 f0", cost.prelude)
+        self.assertEqual(cost.expr, "if branchTaken s.regs.gpr[0] then 5 else 4")
+        self.assertEqual(proof.count("Finish.atRet (i := 3)"), 2)
+        self.assertIn("path0.after5", proof)
+        self.assertIn("path1.after2", proof)
+        self.assertEqual(proof.count("apply Vector.ext"), 2)
+
+    def test_conditional_distinct_returns(self):
+        # Intervening NOP preserves the comparison. One arm returns the input.
+        rows = listing(0xf100001f, 0xd503201f, 0x54000061, 0x91000400,
+                       0xd65f03c0, 0xd65f03c0)
+        abi = Interface(0, 0, input_bits=(32,), result_bits=32)
+        cost, proof = reduction(rows, abi, compose(rows, inputs=abi.scalar_inputs))
+        self.assertIn("condHolds 1#4 f0", cost.prelude)
+        self.assertIn("then 4 else 5", cost.expr)
+        self.assertIn("Finish.atRet (i := 4)", proof)
+        self.assertIn("Finish.atRet (i := 5)", proof)
+        self.assertEqual(proof.count("= f0 := flags0"), 2)
+        self.assertIn("extractLsb' 0 32", proof)
+
+    def test_branch_requires_reaching_flags(self):
+        with self.assertRaisesRegex(Gap, "NZCV"):
+            render(0x54000040, 0x91000400)
+
+    def test_nested_conditions_unsupported(self):
+        with self.assertRaises(ValueError):
+            render(0xf100001f, 0x54000060, 0x54000041, 0x91000400)
