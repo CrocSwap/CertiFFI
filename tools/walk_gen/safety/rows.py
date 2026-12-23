@@ -1,5 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
 """Produce untrusted affine call candidates. A candidate is never a proof."""
+if __name__ == "__main__":
+    import sys
+    from pathlib import Path
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+    from walk_gen.safety.wire import main
+    raise SystemExit(main())
+
 from dataclasses import asdict
 import re
 
@@ -119,4 +126,3 @@ def emit_row(row, name=None):
     fields = "{caller}, {word}, {target}, {guard}, {count}, {depth}, {sp}".format(**row)
     return (f"def {name} : CertiFFI.Card.Entry.CallSafety.Rows.Row :=\n"
             f"  ⟨{fields},\n    [{args}],\n    [{windows}]⟩\n")
-
