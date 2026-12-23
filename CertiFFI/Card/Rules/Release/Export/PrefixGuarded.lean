@@ -1,7 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import IsaWitness.Release.Export.SveV1.V.Fetch
-public import IsaWitness.UserView.Interface.SveV1.V
 
 public section
 namespace CertiFFI.Card.Rules.Release.Export.PrefixGuarded
