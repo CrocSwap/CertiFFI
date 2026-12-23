@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 """Assemble checked instruction paths for symbols declared in a Lean source."""
-from . import array_fold, linked, scalar, typed_spec, witnesses
+from . import array_fold, linked, scalar, typed_spec, witnesses, write_spec
 from .compose import Gap, compose, scalar_imports
 
 
@@ -13,8 +13,8 @@ def plan(fn, interface):
     return compose(fn.rows, inputs=inputs, count_reg=None if interface.end else bound)
 
 
-def path_source(fn, program):
-    return "\n".join(program.render(path, image_type="Image", base=f"img.{fn.name}PC")
+def path_source(fn, program, *, finish=False):
+    return "\n".join(program.render(path, image_type="Image", base=f"img.{fn.name}PC", finish=finish)
                      for path in program.paths)
 
 
@@ -50,16 +50,20 @@ end {namespace}
 """
 
 
-def _paths(namespace, layout, functions, programs):
+def _paths(namespace, layout, functions, programs, *, finish=False):
     blocks = [linked.emit_image(functions, namespace, layout),
               section(namespace, typed_spec.emit_common())]
     for name, fn in functions.items():
         program = programs[name]
-        blocks.append(section(f"{namespace}.{layout}.{name}", path_source(fn, program)))
+        blocks.append(section(f"{namespace}.{layout}.{name}", path_source(fn, program, finish=finish)))
     imports = ("CertiFFI.Card.Entry.CallSafety." + name for name in
                ("Certify", "LayoutPlan", "Loop", "LoopControl", "TransferOps", "ByteAccess",
                 "Finish", "LoopEnd", "LoopBranch", "LoopArray", "LoadPost", "Return"))
     extra = sorted({name for p in programs.values() for name in scalar_imports(p)})
+    if any(row.tag in ("cbnz", "tbz", "tbnz") for fn in functions.values() for row in fn.rows):
+        extra.append("CertiFFI.Card.Walk.OpStepBranch")
+    if finish:
+        extra.append("CertiFFI.Card.Entry.CallSafety.LoopJoin")
     return module([*imports, *extra], "\n".join(blocks))
 
 
@@ -76,6 +80,9 @@ def _reduction(fn, interface, program):
 
 def generate(elf, source, namespace, *, author_module=None, author_namespace=""):
     """Generate all obligations from one decoding, before writing any files."""
+    if kind := write_spec.form(source):
+        return _generate_written(elf, source, namespace, author_module=author_module,
+                                 author_namespace=author_namespace, form=kind)
     layout, interfaces = typed_spec.interfaces(source, strict=True)
     functions = linked.load_image(elf, interfaces)
     programs = {name: plan(fn, interfaces[name]) for name, fn in functions.items()}
@@ -112,3 +119,56 @@ noncomputable section
 end
 """
     return modules
+
+
+def _generate_written(elf, source, namespace, *, author_module, author_namespace="", form="byte"):
+    """Reduce a single declared output and optionally witness its certificate."""
+    if form == "fixed":
+        from . import fixed_fold as fold, fixed_witnesses as examples
+        stores = ("StoreListWords", "LoopBitfield")
+    elif form == "overlap":
+        from . import add_fold as fold, add_witnesses as examples
+        stores = ("StoreListAdd",)
+    elif form == "byte":
+        from . import write_fold as fold, write_witnesses as examples
+        stores = ("StoreList", "StoreFill")
+    else:
+        raise ValueError("unknown writable interface")
+    layout, interfaces = write_spec.interfaces(source, form)
+    functions = linked.load_image(elf, interfaces)
+    (name, abi), = interfaces.items()
+    fn = functions[name]
+    if form == "fixed":
+        program = compose(fn.rows, inputs={abi.target: "ptr"})
+        dest = fold.Fixed(abi.target, 4, 4)
+    else:
+        inputs = {abi.target: "dst", abi.argument: "arg", abi.length: "n"}
+        program = compose(fn.rows, inputs=inputs, count_reg=abi.length)
+        args = (abi.target, abi.argument, abi.length)
+        dest = fold.Arrays(*args) if form == "overlap" else fold.Destination(*args, abi.constant)
+    plan = fold.analyze(program, dest)
+    paths = _paths(namespace, layout, functions, {name: program}, finish=True)
+    imports = [namespace + ".Gen.Paths"]
+    imports.extend("CertiFFI.Card.Entry.CallSafety." + n for n in
+                   (*stores, "LoopByte", "LoopControl", "LoopScalar"))
+    if form == "fixed":
+        imports.append("CertiFFI.Card.Rules.Release.Export.KitStpW")
+    if form == "overlap" or any(w.index is not None for w in program.windows.values()):
+        imports.append("CertiFFI.Card.Walk.Uxtx")
+    reduction = fold.emit_reduction(plan, abi.lean_abi)
+    image = module(imports, section(f"{namespace}.{layout}.{name}", reduction))
+    if author_module is None:
+        return {"Paths": paths, "Image": image}
+    for part in author_module.split("."):
+        linked._ident(part)
+    proof = examples.emit(fn, plan if form == "fixed" else dest, namespace, layout,
+                          author_namespace=author_namespace)
+    client = f"""/- SPDX-License-Identifier: Apache-2.0 -/
+import CertiFFI.Card.Entry.CallSafety.PlatformOutput
+import {author_module}
+
+noncomputable section
+{proof.rstrip()}
+end
+"""
+    return {"Paths": paths, "Image": image, "Witnesses": client}

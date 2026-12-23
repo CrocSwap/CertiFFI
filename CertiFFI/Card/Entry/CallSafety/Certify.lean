@@ -24,6 +24,37 @@ structure MultiShape where
   frame : Nat
   deriving DecidableEq, Repr
 
+inductive Bound where
+  | length (reg : Nat)
+  | endAt (reg : Nat)
+  | fixed (size : Nat)
+  deriving DecidableEq, Repr
+
+inductive Arg where
+  | scalar (bits reg : Nat)
+  | ro (bits reg : Nat) (bound : Bound)
+  | wo (bits reg : Nat) (bound : Bound)
+  | rw (bits reg : Nat) (bound : Bound)
+  deriving DecidableEq, Repr
+
+inductive Result where
+  | ptr (index reg : Nat)
+  | void
+  deriving DecidableEq, Repr
+
+inductive Relation where
+  | single
+  | disjoint (dest src : Nat)
+  | overlap (dest src : Nat)
+  deriving DecidableEq, Repr
+
+structure WriteShape where
+  args : List Arg
+  result : Result
+  relation : Relation
+  frame : Nat
+  deriving DecidableEq, Repr
+
 abbrev Shape := BoundShape false
 abbrev EndShape := BoundShape true
 
@@ -49,6 +80,11 @@ private def kit (fn : Ident) : MacroM (Ident × Ident × Ident × Ident) := do
   return (mkIdentFrom fn (ns ++ `placement), mkIdentFrom fn (fn.getId ++ `Spec),
     mkIdentFrom fn (fn.getId ++ `prove), mkIdentFrom fn (fn.getId ++ `certified))
 
+private def elementType (ty : Term) (bits : Option (TSyntax `num)) : MacroM Term :=
+  match bits with
+  | some n => `(term| $ty $n)
+  | none => `(term| $ty)
+
 scoped macro "layout" n:ident &"from" img:ident &"using" &"AAPCS64" : command => do
   let placement := mkIdentFrom n (n.getId ++ `placement)
   `(command| noncomputable abbrev $placement := $img)
@@ -71,9 +107,7 @@ macro_rules
           Macro.throwErrorAt result "expected U32 for a narrow result"
         `(term| $result)
     for ty in tys.reverse, width in bits.reverse do
-      let elem ← match width with
-        | some n => `(term| $ty $n)
-        | none => `(term| $ty)
+      let elem ← elementType ty width
       domain ← `(term| $elem → $domain)
     let desc ← if args.size == 1 then do
       let a := args[0]!
@@ -104,11 +138,92 @@ scoped macro "certify" fn:ident "(" xs:ident ":" &"roArray" ty:term:max bits:(nu
     | `length => `(term| (⟨$a,some $l,$b,$frame⟩ : Shape))
     | `endAt => `(term| (⟨$a,some $l,$b,$frame⟩ : EndShape))
     | _ => Macro.throwErrorAt bound "expected length or endAt"
-  let elem ← match bits with
-    | some n => `(term| $ty $n)
-    | none => `(term| $ty)
+  let elem ← elementType ty bits
   `(command| theorem $out : $spec $img $desc ($model : List $elem → Word) := by
       refine $prove $img $desc $model rfl (fun $p => $inv) ?_ ?_ ?_
+      all_goals intros
+      ($proof:tacticSeq))
+
+private def arrayRegisters (target src len : Ident) (frame : TSyntax `num) :
+    MacroM (TSyntax `num × TSyntax `num × TSyntax `num) := do
+  let a ← registerNumber target
+  let b ← registerNumber src
+  let n ← registerNumber len
+  let regs := [a,b,n].map fun r => r.raw.isNatLit?.getD 31
+  unless regs.all (· < 8) && regs.eraseDups.length == 3 && frame.raw.isNatLit? == some 0 do
+    Macro.throwErrorAt target "expected distinct x0 through x7 and frame zero"
+  return (a,b,n)
+
+private def byteCommand (fn dst arg target src len ptr result model : Ident)
+    (outTy inTy : Term) (copy : Bool) (frame : TSyntax `num) (proof : TSyntax `Lean.Parser.Tactic.tacticSeq) :
+    MacroM Command := do
+  let (img,spec,prove,out) ← kit fn
+  unless dst.getId != arg.getId && ptr.getId == dst.getId && result.getId == target.getId do
+    Macro.throwErrorAt ptr "expected distinct arguments and original destination pointer"
+  let (a,b,n) ← arrayRegisters target src len frame
+  let desc ← if copy then
+    `(term| (⟨[.wo 8 $a (.length $n), .ro 8 $b (.length $n)], .ptr 0 $a,
+      .disjoint 0 1, $frame⟩ : WriteShape))
+  else
+    `(term| (⟨[.wo 8 $a (.length $n), .scalar 8 $b], .ptr 0 $a, .single, $frame⟩ : WriteShape))
+  let domain ← if copy then `(term| Nat → List $inTy → List $outTy)
+    else `(term| Nat → $inTy → List $outTy)
+  `(command| theorem $out : $spec $img $desc ($model : $domain) := by
+      refine $prove $img $desc $model rfl ?_
+      all_goals intros
+      ($proof:tacticSeq))
+
+scoped macro "certify" fn:ident "(" dst:ident ":" &"woArray" outTy:term:max w:(num)?
+    "@" target:ident &"length" len:ident ")" "(" arg:ident ":" inTy:term:max b:(num)?
+    "@" src:ident ")" &"returns" &"ptr" ptr:ident "@" result:ident &"frame" frame:num
+    &"keeps" &"abi" "models" model:ident "by" proof:tacticSeq : command => do
+  let outTy ← elementType outTy w
+  let inTy ← elementType inTy b
+  byteCommand fn dst arg target src len ptr result model outTy inTy false frame proof
+
+scoped macro "certify" fn:ident "(" dst:ident ":" &"woArray" outTy:term:max w:(num)?
+    "@" target:ident &"length" len:ident ")" "(" arg:ident ":" &"roArray" inTy:term:max b:(num)?
+    "@" src:ident &"length" count:ident ")" &"returns" &"ptr" ptr:ident "@" result:ident
+    &"disjoint" left:ident right:ident &"frame" frame:num
+    &"keeps" &"abi" "models" model:ident "by" proof:tacticSeq : command => do
+  unless left.getId == dst.getId && right.getId == arg.getId && count.getId == len.getId do
+    Macro.throwErrorAt left "expected shared length and disjoint destination and source"
+  let outTy ← elementType outTy w
+  let inTy ← elementType inTy b
+  byteCommand fn dst arg target src len ptr result model outTy inTy true frame proof
+
+scoped macro "certify" fn:ident "(" dst:ident ":" &"rwArray" outTy:term:max w:(num)?
+    "@" target:ident &"length" len:ident ")" "(" arg:ident ":" &"roArray" inTy:term:max b:(num)?
+    "@" src:ident &"length" count:ident ")" &"returns" &"void"
+    &"overlap" left:ident right:ident &"frame" frame:num
+    &"keeps" &"abi" "models" model:ident "by" proof:tacticSeq : command => do
+  unless dst.getId != arg.getId && left.getId == dst.getId && right.getId == arg.getId &&
+      count.getId == len.getId do
+    Macro.throwErrorAt left "expected shared length and overlap destination and source"
+  let (img,spec,prove,out) ← kit fn
+  let (a,r,n) ← arrayRegisters target src len frame
+  let outTy ← elementType outTy w
+  let inTy ← elementType inTy b
+  let desc ← `(term| (⟨[.rw 32 $a (.length $n), .ro 32 $r (.length $n)],
+    .void, .overlap 0 1, $frame⟩ : WriteShape))
+  let domain ← `(term| (xs : List $outTy) → List ($inTy ⊕ Fin xs.length) → List $outTy)
+  `(command| theorem $out : $spec $img $desc ($model : $domain) := by
+      refine $prove $img $desc $model rfl ?_
+      all_goals intros
+      ($proof:tacticSeq))
+
+scoped macro "certify" fn:ident "(" _dst:ident ":" &"rwArray" ty:term:max bits:(num)?
+    "@" target:ident &"fixed" count:num ")" &"returns" &"void" &"frame" frame:num
+    &"keeps" &"abi" "models" model:ident "by" proof:tacticSeq : command => do
+  let (img,spec,prove,out) ← kit fn
+  let a ← registerNumber target
+  unless a.raw.isNatLit?.getD 31 < 8 && count.raw.isNatLit? == some 4 &&
+      frame.raw.isNatLit? == some 0 do
+    Macro.throwErrorAt target "expected x0 through x7, fixed 4 and frame zero"
+  let elem ← elementType ty bits
+  let desc ← `(term| (⟨[.rw 32 $a (.fixed $count)], .void, .single, $frame⟩ : WriteShape))
+  `(command| theorem $out : $spec $img $desc ($model : List $elem → List $elem) := by
+      refine $prove $img $desc $model rfl ?_
       all_goals intros
       ($proof:tacticSeq))
 

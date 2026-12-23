@@ -17,11 +17,12 @@ structure Mapping where
   tabs : List (Nat × Nat)
   slots : List (Nat × BitVec 64)
   pages : List Nat
+  prefixes : List Nat
 
 /-- A node is a translation level and a virtual page prefix. Each prefix
 gets one physical frame, including the root at address zero. -/
-def mapping (sites : List Nat) (data : Nat) : Mapping :=
-  let pages := ((data :: sites).map (· / 4096)).eraseDups
+def mappingFor (sites : List Nat) (data : Nat) (writable : List Nat) : Mapping :=
+  let pages := (((data :: sites).map (· / 4096)) ++ writable).eraseDups
   let layer := fun l : Nat =>
     (pages.map fun p => (l, p / 512^(4-l))).eraseDups
   let tables := [(0,0)] ++ layer 1 ++ layer 2 ++ layer 3
@@ -29,8 +30,10 @@ def mapping (sites : List Nat) (data : Nat) : Mapping :=
   let base := fun p => 4096 * nodes.idxOf p
   let desc := fun (p : Nat × Nat) =>
     (base (p.1-1, p.2/512) + (p.2%512)*8,
-      BitVec.ofNat 64 (base p + if p.1 = 4 then 0x7c3 else 3))
-  ⟨tables.map (fun p => (p.1,base p)), nodes.tail.map desc, pages⟩
+      BitVec.ofNat 64 (base p + if p.1 = 4 then (if p.2 ∈ writable then 0x743 else 0x7c3) else 3))
+  ⟨tables.map (fun p => (p.1,base p)), nodes.tail.map desc, pages, nodes.map Prod.snd⟩
+
+def mapping (sites : List Nat) (data : Nat) := mappingFor sites data []
 
 namespace Mapping
 variable (m : Mapping)

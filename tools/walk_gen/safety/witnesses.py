@@ -51,16 +51,8 @@ def _image(functions):
     return sites, "\n".join(chunks)
 
 
-def _shared(sites, chunks, data, stop):
+def _payload(sites, chunks, data):
     tail = f"if i = {data} then 7 else 0" if data else "0"
-    separate = ""
-    if data:
-        separate = f"""
-theorem separated : ∀ pc ∈ sites, pc + 4 ≤ {data} ∨ {data} + 8 ≤ pc := by
-  have ok : (sites.all fun i => decide (i + 4 ≤ {data} ∨ {data} + 8 ≤ i)) = true := by
-    decide +kernel
-  simpa only [List.all_eq_true, decide_eq_true_eq] using ok
-"""
     return f"""def part (ws : List (BitVec 32)) (j : Nat) : BitVec 8 :=
   (ws[j/4]?.getD 0).extractLsb' (8 * (j%4)) 8
 
@@ -70,7 +62,19 @@ def page (i : Nat) : BitVec 8 :=
 
 def sites : List Nat := {sites}
 
-def mapping := Platform.Linked.mapping sites {data}
+"""
+
+
+def _shared(sites, chunks, data, stop):
+    separate = ""
+    if data:
+        separate = f"""
+theorem separated : ∀ pc ∈ sites, pc + 4 ≤ {data} ∨ {data} + 8 ≤ pc := by
+  have ok : (sites.all fun i => decide (i + 4 ≤ {data} ∨ {data} + 8 ≤ i)) = true := by
+    decide +kernel
+  simpa only [List.all_eq_true, decide_eq_true_eq] using ok
+"""
+    return f"""{_payload(sites, chunks, data)}def mapping := Platform.Linked.mapping sites {data}
 abbrev stopPC := {stop:#x}#64
 abbrev machine := Platform.Linked.imageEnv page sites stopPC
 
