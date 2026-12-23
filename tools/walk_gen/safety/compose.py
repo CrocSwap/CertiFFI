@@ -85,7 +85,10 @@ def scalar_imports(program):
     """Additional timed rules needed by this listing."""
     extra = {"csneg", "lslv", "asrv", "rorv"}
     tags = {step.tag for block in program.blocks for step in block.steps}
+    from .local_steps import LocalLoop
     imports = []
+    if isinstance(program.skeleton, LocalLoop):
+        imports.append("CertiFFI.Card.Entry.CallSafety.TransferOps")
     if "nop" in tags:
         imports.append("CertiFFI.Card.Walk.OpStepNop")
     if tags & extra:
@@ -125,7 +128,7 @@ def _check_scalar(row):
             raise ValueError("shift exceeds 32-bit operand")
 
 
-def _step(i, row):
+def _step(i, row, *, frame=False):
     mem = memory(row)
     t = row.tag
     entry = TABLE.get(t)
@@ -149,7 +152,7 @@ def _step(i, row):
     elif entry.mode == "memory":
         if mem is None:
             raise ValueError("missing memory addressing rule")
-        loop_memory.access(row)
+        loop_memory.access(row, frame=frame)
         rule = "loop_memory.step"
     else:
         _check_scalar(row)
@@ -201,6 +204,8 @@ def compose(rows, skeleton=None, *, entry=0, inputs=None, count_reg=None, value_
             windows = loop_window.windows(rows, skeleton, count_reg=count_reg, paths=paths) if skeleton else {}
     except ValueError as exc:
         raise Gap(entry, rows[entry].tag, "control", exc) from exc
+    # Only a framed function passes the entry SP as an input.
+    frame = inputs is not None and 31 in inputs
     reached = sorted({i for path in paths for i in path.words})
     steps = {}
     leaders = {entry}
@@ -209,7 +214,7 @@ def compose(rows, skeleton=None, *, entry=0, inputs=None, count_reg=None, value_
     for i in reached:
         row = rows[i]
         try:
-            steps[i] = _step(i, row)
+            steps[i] = _step(i, row, frame=frame)
         except (ValueError, NotImplementedError) as exc:
             raise Gap(i, row.tag, "step", exc, paths=(p for p in paths if i in p.words)) from exc
         if row.flow != "next":

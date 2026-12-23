@@ -116,7 +116,9 @@ def _function(data, name, extent, segments):
         require(row.flow not in ("call", "indirect") and
                 all(0 <= j < len(rows) for j in row.targets),
                 f"unsupported control edge: {name}[{i}]")
-    widths = tuple(access[1] if (access := memory(row)) else 1 for row in rows)
+    # A pre-indexed pair on SP is checked for 16 bytes. Other accesses are checked per lane.
+    widths = tuple(1 if (access := memory(row)) is None else
+                   16 if row.tag == "stpPre" else access[1] for row in rows)
     return Function(name, pc, words, rows, widths)
 
 

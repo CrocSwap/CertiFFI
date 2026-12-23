@@ -6,7 +6,7 @@ Use Python 3 and the pinned Lean toolchain in the root of a clean CertiFFI check
 
 ## Choose a header
 
-Each row shows the arguments and return clause after `certify Demo.symbol`. Use the names of your arguments and the registers from the function. Add `frame 0 keeps abi`, the loop clause where shown, and `models NAME`. A matching header lets the checker try the instructions.
+Each row shows the arguments and return clause after `certify Demo.symbol`. Use the names of your arguments and the registers from the function. Add `frame 0 keeps abi` (for a scalar function that stores below SP, see [Stack frames](#stack-frames)), the loop clause where shown, and `models NAME`. A matching header lets the checker try the instructions.
 
 | Operation | Arguments and return clause | Loop clause |
 | --- | --- | --- |
@@ -53,14 +53,14 @@ A pass applies only to direct calls, on processors and systems that meet the con
 | ELF | Static little-endian AArch64 ELF64 executable. Give the symbol an explicit nonzero size in the symbol table. Its bytes must lie in executable text and in one matching executable load segment. No unresolved text relocations. No other load segment may replace the function's code, or change its permissions, on a page they share. The checker applies both rules for each of the page sizes 4, 16 and 64 KiB that can map the image, whatever alignment the segments declare. At least one must be able to map it. Some executables linked for 4 KiB pages fail because a larger supported mapping can replace the code or its permissions. Use the default AArch64 linker layout. Do not link with `-N`, `-n` or a `max-page-size` below 64 KiB. |
 | Link address | Four-byte aligned instructions. Concrete examples use a 48-bit virtual address space. Text can start at `0x80000000` and cross page boundaries. |
 | Layout | One `layout Demo from image using AAPCS64` line and one `certify Demo.symbol` declaration. Match the symbol exactly. You can split the header across lines. |
-| Registers | Use X0 through X17 for a single argument, array bounds and the result. For two to eight scalar arguments use distinct registers in X0 through X7. Usually the result is in X0. Frame zero, X18 through X30 and SP preserved. Return with RET X30. |
-| Scalar | For [value-dependent loops](#value-dependent-loops), give the carried values, invariant and measure. Otherwise use a straight path or one conditional branch (`B.cond`, `CBZ` or `CBNZ`) with two acyclic paths. Together the paths must cover every word. They may share a return or use separate returns. Supply one to eight scalar arguments in model order. Use U8, U16, U32 or U (W also denotes 64 bits), or spell out BitVec 8, 16, 32 or 64. Each operation must have a supported value reduction. No memory access. |
+| Registers | Use X0 through X17 for a single argument, array bounds and the result. For two to eight scalar arguments use distinct registers in X0 through X7. Usually the result is in X0. X18 through X30 and SP preserved. Return with RET X30. A frame of zero means no stack use. For scalars that spill, see [Stack frames](#stack-frames). |
+| Scalar | For [value-dependent loops](#value-dependent-loops), give the carried values, invariant and measure. Otherwise use a straight path or one conditional branch (`B.cond`, `CBZ` or `CBNZ`) with two acyclic paths. Together the paths must cover every word. They may share a return or use separate returns. Supply one to eight scalar arguments in model order. Use U8, U16, U32 or U (W also denotes 64 bits), or spell out BitVec 8, 16, 32 or 64. Each operation must have a supported value reduction. No memory access outside the function's own [stack frame](#stack-frames). |
 | Read-only reduction | One read-only array. Give the pointer and a distinct register holding either an element count (`length`) or the address just past the final element (`endAt`). Match the actual load width. Use U8, U16 or U32 for 8, 16 or 32 bits and U or W for 64 bits. The parser rejects unknown element names. Define the chosen abbreviation in your file or give the explicit BitVec type. Arrays require a word result. |
 | Search | One or two read-only arrays read side by side, with a loop that may leave at the first element where a test holds. No loop clause. See [Searches that stop early](#searches-that-stop-early). |
 | Reduction loop | One literal-initialized accumulator. Empty input must return the seed. Each body path reads one element, advances one element and updates the accumulator. The checker needs proofs for the empty, entry, back and exit paths. |
 | Control flow | The checker decodes every word, including unreachable padding. Branch and fallthrough targets stay inside the declared symbol. A trailing NOP after RET can therefore fail. |
 
-A valid header alone does not guarantee that the instructions are supported. Common gaps include a value kept in a register across a whole loop, such as the constant in a saturating sum, a second conditional branch in a scalar and an unsupported loop guard. Even a recognized load can leave a generated proof gap, as seen with one byte XOR loop. Stores outside the supported array forms, stack frames and calls need additional contracts. BR and BLR require a proven target set. The checker excludes SB, MRS, MSR and immediate MSR without a DIT/SSBS envelope. Pre-indexed LDP lacks a recorded step. For unscaled byte stores (`STURB`), see [Element by element](#element-by-element). Each executed NOP (HINT #0) costs one step and preserves the flags. A branch that skips padding incurs no steps for the skipped words. The overlapping add and fixed four-word emitters do not support executed NOPs.
+A valid header alone does not guarantee that the instructions are supported. Common gaps include a value kept in a register across a whole loop, such as the constant in a saturating sum, a second conditional branch in a scalar and an unsupported loop guard. Even a recognized load can leave a generated proof gap, as seen with one byte XOR loop. Stores outside the supported array forms, stack frames of functions with arrays or value loops, and calls need additional contracts. BR and BLR require a proven target set. The checker excludes SB, MRS, MSR and immediate MSR without a DIT/SSBS envelope. Pre-indexed LDP lacks a recorded step. For unscaled byte stores (`STURB`), see [Element by element](#element-by-element). Each executed NOP (HINT #0) costs one step and preserves the flags. A branch that skips padding incurs no steps for the skipped words. The overlapping add and fixed four-word emitters do not support executed NOPs.
 
 ### Loops that run a pointer up to an end pointer
 
@@ -514,6 +514,30 @@ certify Demo.diff (x : U @ x2) (y : U @ x0) returns x0 frame 0 keeps abi
   models difference
 ```
 
+### Stack frames
+
+A scalar function may save registers or spill values below SP. Declare the largest number of bytes it uses there, a multiple of 16.
+
+```lean
+def mixed (x y : U) := (x ^^^ y) + (y <<< 3)
+certify Demo.mix (x : U @ x0) (y : U @ x1) returns x0 frame 16 keeps abi
+  models mixed
+```
+
+The model never mentions the stack. A spilled value is the same value when it is loaded again. If the number does not match the listing, the checker reports the number of bytes the function uses.
+
+| The caller provides | The function promises |
+| --- | --- |
+| SP a multiple of 16, at least the frame size and at most 2^55, the same address limit as for arrays | SP and X18 through X30 have their entry values |
+| Readable and writable ordinary (non-device) memory in exactly those bytes below SP, separate from the code, readable by the program at one address only, apart from tagged forms, and holding no page-table entries | No byte outside those stack bytes changes |
+| Nothing about the contents of those bytes | Their contents on return are not specified |
+
+**The function need not clear the frame.** Spilled values, including secrets, can remain in memory below SP after return. A pass does not show that they are erased.
+
+Supported accesses are full 64-bit registers at a fixed offset: `STR`, `LDR`, `STP` and `LDP` with an SP base, `STP` with pre-index, `LDP` with post-index, and `ADD` or `SUB` of a constant on SP. Every load must follow a store to the same slot on every path. The checker rejects 32-bit or vector spills, a frame pointer (`ADD X29, SP, #0`), pre-index `STR`, post-index `LDR` and any other address taken from SP. Compilers often save X30 alone with `STR X30, [SP, #-16]!` and `LDR X30, [SP], #16`. That pair is not supported yet.
+
+An index register on the stack is supported in one listing only: a loop fills two 64-bit slots with X1 or with the loop counter, and one load then reads the slot chosen by bit 0 of X0. It needs `frame 16`, 64-bit arguments in X0 and X1 and the result in X0. The checker rejects every other indexed stack access, including other array sizes.
+
 ### Comparisons
 
 ```lean
@@ -566,7 +590,7 @@ certify Demo.first (x : U32 @ x0) (y : BitVec 8 @ x1) returns U32 @ x0 frame 0 k
   models first
 ```
 
-The model sees only the declared low bits. The value proof must work for every choice of upper input bits, even on an unused argument. For example, passing X0 through unchanged cannot establish that an 8-bit input was zero-extended to 32 bits. The result form `returns U32 @ x0` constrains the low 32 bits of X0. Use `returns x0` for all 64 bits. Both forms preserve X18 through X30, SP and the memory view. A word result can give a stronger guarantee when the function writes only the result register.
+The model sees only the declared low bits. The value proof must work for every choice of upper input bits, even on an unused argument. For example, passing X0 through unchanged cannot establish that an 8-bit input was zero-extended to 32 bits. The result form `returns U32 @ x0` constrains the low 32 bits of X0. Use `returns x0` for all 64 bits. Both forms preserve X18 through X30, SP and the memory view, except for the bytes of a declared [stack frame](#stack-frames). A word result can give a stronger guarantee when the function writes only the result register.
 
 ### Count matching words
 
@@ -673,7 +697,7 @@ The equality behind the last step is `(x + 15) &&& 18446744073709551600 = BitVec
 
 For a scalar result, the declared bits of the result register hold the model's value. A `ptr` result returns the original destination pointer, or for a search the address of the matching element. An unsuccessful search returns the end pointer or null, as declared. A `void` result places no model value in a register.
 
-The run preserves SP, X18 through X30 and every other promised register. It reads data only inside the declared arrays or fixed tables. Stores can target only the declared destination. At return, the destination holds the model's output. In the untagged EL0 byte view, every byte outside that destination is unchanged. With no destination the whole view is unchanged. The array guarantee covers every length that meets the assumptions.
+The run preserves SP, X18 through X30 and every other promised register. It reads data only inside the declared arrays, fixed tables or stack frame. Stores can target only the declared destination or stack frame. At return, the destination holds the model's output. In the untagged EL0 byte view, every byte outside that destination is unchanged. With no destination the whole view is unchanged. A function with a stack frame may also change the bytes of that frame, and no others. The array guarantee covers every length that meets the assumptions.
 
 The pass message names three conditions on the loaded code.
 
@@ -689,6 +713,7 @@ The pass message names three conditions on the loaded code.
 - **Fixed tables.** Each list has the declared number of elements. Every element must be readable, the base aligned to the element width and the exclusive end at most 2^55. Overlapping tables must agree on the shared bytes.
 - **Written memory.** Every byte the function may write is ordinary (non-device) memory, separate from the code. It is readable by the program at one address only, apart from tagged forms of that address. The written memory holds no page-table entries. For example, a buffer that is also mapped at a second address is outside this guarantee.
 - **Written arrays.** Every declared element of the destination is writable, and holds the listed values under `rwArray`. Each source is readable, holds its listed values and is placed as its `disjoint` or `disjointOrSame` clause says. Each pointer is aligned to its own array's element size. For an overlapping add both arrays are initialized and four-byte aligned, and the model receives a source word that lies inside the destination as an index. Any overlap is allowed, forward or backward. For `fixed 4` the 16 bytes are initialized, four-byte aligned and end at or below 2^55.
+- **Stack frame.** For `frame N` with N above zero, SP is a multiple of 16, at least N and at most 2^55. The N bytes below SP are readable, and they are written memory as described above.
 - **Arithmetic and widths.** Addition on `BitVec w` wraps modulo 2^w. For example, a `BitVec 32` sum wraps modulo 2^32. The model sees only the low bits declared for each scalar input. The proof covers every possible value of the remaining upper bits. The result guarantee likewise covers the declared width.
 - **Libraries.** The CertiFFI, IsaWitness and OSWitness modules in this checkout are taken as built by Lake.
 

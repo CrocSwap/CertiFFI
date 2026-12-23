@@ -42,7 +42,9 @@ def _effect(rows, i, before, index_bound):
     if mem and mem[0] == 31:
         _, width, lanes, disp, wb = mem
         if disp is None:
-            if (index_bound is None or tag not in ("ldrReg", "strReg") or
+            if index_bound is None:
+                raise ValueError("only the two-slot fill and lookup listing is supported for an indexed SP access")
+            if (tag not in ("ldrReg", "strReg") or
                     f[0] != 1 or f[1] == 31 or f[2:5] != (3, 1, 31)):
                 raise ValueError("indexed SP access needs a bound")
             bound = index_bound(rows, i)

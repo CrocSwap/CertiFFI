@@ -9,6 +9,7 @@ import re
 
 from ..encodings import decode, require
 from .compose import ENCODINGS
+from .frame_saved import analyze
 from .transfer import memory, writes
 
 
@@ -154,7 +155,9 @@ class Interface:
             require(self.input != self.length, "pointer and bound must be distinct")
         require(all(type(j) is int and 0 <= j < 18 for j in regs),
                 "expected caller registers below X18")
-        require(type(self.frame) is int and self.frame == 0, "expected a frameless interface")
+        require(type(self.frame) is int and self.frame >= 0 and self.frame % 16 == 0,
+                "expected a frame in multiples of 16 bytes")
+        require(self.frame == 0 or self.length is None, "a stack frame needs a scalar interface")
 
 
 def project(value, bits):
@@ -222,7 +225,8 @@ def header_error(text):
     if "returns" not in header:
         return "returns clause missing. Expected returns x0 or returns U32 @ x0."
     if not re.search(r"\bframe [0-9]+ keeps abi\b", header):
-        return "frame or keeps clause unsupported. Expected frame 0 keeps abi."
+        return ("frame or keeps clause unsupported. Expected frame 0 keeps abi. A scalar function that "
+                "stores below SP needs its size in bytes, for example frame 16 keeps abi. See Stack frames in the guide.")
     return ("scalar argument or returns clause unsupported. Expected (x : U @ x0) returns x0 "
             "or (x : U32 @ x0) returns U32 @ x0.")
 
@@ -267,9 +271,17 @@ def words(source, symbol):
     return {name: bits for name, bits in widths.items() if bits < 64}
 
 
-def preserve_from(rows):
-    """First register of the preserved suffix, including platform X18 and LR."""
+def preserve_from(rows, frame=0):
+    """First register of the preserved suffix, including platform X18 and LR.
+
+    With a frame, SP and X19 through X30 may change before every return
+    restores them. That is checked on the listing here and proved in Lean.
+    """
     changed = frozenset().union(*(writes(row) for row in rows))
+    if frame:
+        analyze(rows, frame)
+        require(18 not in changed, "write to platform register X18")
+        changed = frozenset(r for r in changed if r < 18)
     require(all(0 <= r < 18 for r in changed), "write to platform, callee-save, link or stack")
     return max(changed, default=-1) + 1
 
@@ -319,7 +331,7 @@ abbrev dataScope (s : State) (xs : List (BitVec {8 * size})) := scope {ptr} xs.l
 
 def exact_scalar(rows, interface):
     """Retain the stronger scalar snapshot whenever only the result can change."""
-    return (interface.length is None and interface.result_bits == 64
+    return (interface.length is None and interface.result_bits == 64 and not interface.frame
             and all(writes(row) <= {interface.result} for row in rows))
 
 
@@ -335,7 +347,7 @@ def _check_listing(rows, interface):
         else:
             require(row.flow != "call" and all(0 <= j < len(rows) for j in row.targets),
                     f"unsupported control edge at word {i}")
-        if memory(row):
+        if memory(row) and not getattr(interface, "frame", 0):
             require(interface.length is not None and row.tag.startswith("ld"),
                     f"access outside read-only interface at word {i}")
     require(returns, "missing RET X30")
@@ -378,7 +390,7 @@ def emit(rows, interface: Interface, *, steps=None):
     """
     rows = tuple(rows)
     _check_listing(rows, interface)
-    keep = preserve_from(rows)
+    keep = preserve_from(rows, interface.frame)
     src, dst = interface.input, interface.result
     if interface.length is None:
         if isinstance(steps, BranchCost):
@@ -401,12 +413,24 @@ def emit(rows, interface: Interface, *, steps=None):
         cost, cycles = _array_cost(steps, domain)
         binder, grant = f" (xs : {domain})", "Input s xs → "
         scope, arg = "(dataScope s xs)", "xs"
-    abi = f"{src}, {length}, {dst}, 0"
+    frame = ""
+    if interface.frame:
+        # The caller lends exactly this span. Nothing is assumed about its contents.
+        frame = f"""abbrev bottom (s : State) : BitVec 64 := s.regs.SP_EL0 - BitVec.ofNat 64 abi.frame
+
+abbrev stackScope (s : State) : BitVec 64 → Prop := KitMem.InFootX (bottom s) abi.frame
+
+"""
+        scope = "(stackScope s)"
+        grant = """ByteBudget E s (bottom s) abi.frame →
+    (abi.frame ≤ s.regs.SP_EL0.toNat ∧ s.regs.SP_EL0.toNat ≤ 2^55 ∧ s.regs.SP_EL0.toNat % 16 = 0) →
+    """
+    abi = f"{src}, {length}, {dst}, {interface.frame}"
     if interface.parameters:
         abi = f"{src}, {interface.length}, {list(interface.parameters)}, {dst}, 0"
         arg += "".join(f" s.regs.gpr[{r}]" for r in interface.parameters)
     elif interface.extra_inputs:
-        abi = f"{list(interface.inputs)}, {dst}, 0"
+        abi = f"{list(interface.inputs)}, {dst}, {interface.frame}"
     if interface.length is not None:
         domain = interface.array_type
     if exact_scalar(rows, interface):
@@ -414,6 +438,13 @@ def emit(rows, interface: Interface, *, steps=None):
   {{ initial s with g := s.regs.gpr.setIfInBounds {dst} value }}
 
 abbrev Done (s : State) (value : BitVec 64) := atSnap s (result s value)
+"""
+    elif interface.frame:
+        result = f"""/-- Outside the frame every byte is unchanged. Inside it the contents are open. -/
+def Done (s : State) (acc : BitVec {interface.result_bits}) (u : State) : Prop :=
+  ∃ (g : Vector (BitVec 64) 31) (V : Bytes), atState s g s.regs.SP_EL0 none V u ∧
+    Same s g ∧ Versions.Effect (initial s).V V (bottom s) abi.frame ∧
+    {project(f"g[{dst}]", interface.result_bits)} = acc
 """
     else:
         result = f"""def Done (s : State) (acc : BitVec {interface.result_bits}) (u : State) : Prop :=
@@ -424,7 +455,7 @@ abbrev Done (s : State) (value : BitVec 64) := atSnap s (result s value)
 
 {cost}
 
-{inputs}def Same (s : State) (g : Vector (BitVec 64) 31) : Prop :=
+{inputs}{frame}def Same (s : State) (g : Vector (BitVec 64) 31) : Prop :=
   ∀ j (hj : j < 31), {keep} ≤ j → g[j] = s.regs.gpr[j]
 
 {result}

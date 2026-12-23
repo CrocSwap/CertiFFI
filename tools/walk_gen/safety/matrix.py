@@ -16,6 +16,7 @@ from . import (certification, exit_spec, linked, map_spec, map_witnesses, record
                typed_spec, value_loop, value_tactic, value_trace, write_spec)
 from .certification import form
 from .compose import Gap
+from .local_dispatch import witness_kinds
 from ..encodings import require
 
 CERTIFY = "CertiFFI.Card.Entry.CallSafety.Certify"
@@ -331,6 +332,8 @@ def _summary(report):
         grant = (" The array must be readable, aligned to its element size and bounded "
                  "as declared, with exclusive end at most 2^55." + bound) if array else ""
         example = "empty and singleton arrays" if array else "one scalar input"
+        if report.get("witnesses", 1) == 2:
+            example = "two scalar inputs, one for each stack slot"
         if report["abi"] == "values":
             example = ("empty and singleton arrays" if array else "zero and nonzero scalar inputs")
         if report["abi"] == "table":
@@ -365,6 +368,16 @@ def _summary(report):
                      "ordinary (non-device) memory, separate from the code. Every written byte must be "
                      "readable by the program at one address only, apart from tagged forms, and hold no "
                      "page-table entries.")
+        size = report.get("frame", 0)
+        if size:
+            # The frame field of the accepted declaration fixes every number here.
+            grant = (f" The {size} bytes below SP must be readable and writable, ordinary (non-device) memory, "
+                     "separate from the code. Each of them must be readable by the program at one address only, "
+                     "apart from tagged forms, and hold no page-table entries. SP must be a multiple of 16, at least "
+                     f"{size} and at most 2^55. Nothing is assumed about the contents of those bytes. "
+                     "The function restores SP and X18 through X30. It changes no byte outside those "
+                     f"{size} stack bytes, whose contents on return are not specified. It need not clear them, "
+                     "so spilled values, including secrets, can remain there.")
         count = ("Run and Recorded share a step count. This gives no formula or timing guarantee.\n"
                  if report["abi"] == "values" else "")
         return (f"PASS  {theorem}\n"
@@ -533,6 +546,10 @@ def run_case(elf, source_file, attempt, out, ns, gen, result):
                 raise
             return decision(log)
 
+        if kind is None and not arr:
+            _, interfaces = interfaces_for(text, kind)
+            result["frame"] = interfaces[name].frame
+
         # Both the conditional proof and its concrete uses must be generatable
         # before we ask Lake for the first dependency, even on a cold checkout.
         result["stage"] = "generate"
@@ -589,6 +606,9 @@ def run_case(elf, source_file, attempt, out, ns, gen, result):
             kinds = interfaces[name].cases
         elif kind == "map":
             kinds = map_witnesses.kinds(interfaces[name])
+        elif kind is None and not arr:
+            kinds = witness_kinds(linked.load_image(elf, [name])[name].rows, interfaces[name])
+            result["witnesses"] = len(kinds)
         shape = json.dumps(declared_shape(interfaces[name]))
         accepted = ask("acceptance", "accept", ns, layout, name, reading["model"], shape,
                        *(k+"Case" for k in kinds))

@@ -18,8 +18,11 @@ def _extended(row):
     return row.tag in EXTENDED or (row.tag == "ldrbReg" and row.fields[1:3] != (3, 0))
 
 
-def access(row):
-    """Validate execution operands and return base, bytes, register, offset and writeback."""
+def access(row, *, frame=False):
+    """Validate execution operands and return base, bytes, register, offset and writeback.
+
+    Only a declared frame permits a fixed offset from SP. Its proof supplies the SP alignment.
+    """
     if row.tag not in SUPPORTED:
         raise Unsupported(f"no recorded scalar step for {row.tag}")
     rn, size, (rt,), off, wb = memory(row)
@@ -30,7 +33,8 @@ def access(row):
     if row.tag == "ldrhPost":
         return rn, size, rt, off, wb
     zero = rt == 31 and row.tag in ("strPost", "strU", "strbU", "strbPost")
-    if (rn == 31 and row.tag != "ldrReg") or (rt == 31 and not zero):
+    slot = frame and size == 8 and row.tag in ("ldrU", "strU", "ldur", "stur")
+    if (rn == 31 and row.tag != "ldrReg" and not slot) or (rt == 31 and not zero):
         raise Unsupported(f"{row.tag} needs an ordinary base and data register")
     if off is None:
         rm, opt, shift = row.fields[-5:-2]
@@ -50,7 +54,7 @@ def _index(row):
 
 def effective(row, pre):
     """Address of this access, before any writeback."""
-    rn, _, _, off, wb = access(row)
+    rn, _, _, off, wb = access(row, frame=True)
     base = f"baseOf ({pre}).g ({pre}).sp {rn}"
     if wb is not None:
         return f"({base})"
@@ -69,7 +73,7 @@ def _check_data(row, data):
 
 def result(row, pre, address, data=None):
     """Produce a StateSnap term, preserving flags and untouched live bytes."""
-    rn, size, rt, _, wb = access(row)
+    rn, size, rt, _, wb = access(row, frame=True)
     _check_data(row, data)
     if row.tag == "sturb":
         fields = "⟨" + ",".join(map(str, row.fields)) + "⟩"
@@ -103,7 +107,7 @@ def step(row, word, *, pre, post, address, addr_eq, span, perm, data=None,
     address equality, SpanAt and ReadOK or WriteNormalOK. The named post
     must match result() definitionally. No permission follows from decoding.
     """
-    rn, size, _, off, wb = access(row)
+    rn, size, _, off, wb = access(row, frame=True)
     _check_data(row, data)
     write = data is None
     fields = "⟨" + ",".join(map(str, row.fields)) + "⟩"

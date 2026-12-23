@@ -1,7 +1,37 @@
 # SPDX-License-Identifier: Apache-2.0
 """Render recorded, snapshot-indexed contracts up to a loop head or RET."""
+import re
+
 from ..emit_block import _fields_ctor
 from .compose import Gap, scalar, FLAG_READERS
+from .transfer import memory
+
+
+def spills(program):
+    """True for a loop-free program that stores through SP."""
+    return (all(path.returns for path in program.paths) and
+            any(step.access and memory(program.rows[step.word])[0] == 31 and
+                program.rows[step.word].tag.startswith("st")
+                for block in program.blocks for step in block.steps))
+
+
+def isolate(i, target, prev, needs, rhs, proof, scope, state, at, snap, *, fields):
+    """Prove one step for any earlier state, then apply it.
+
+    Comparing two concrete states would unfold every field, also both memories.
+    A register step (fields) returns its fields, so reduce the goal to fields as well.
+    """
+    from textwrap import indent
+    names = "".join(" "+need[1:].split()[0] for need in needs)
+    binders = "".join("\n      "+need for need in needs)
+    after = f"(by dsimp only [atSnap]; exact s{i})" if fields else f"s{i}"
+    return f"""  have part{i} (a : StateSnap){binders} :
+      RecordedContractN plan E {scope} 1 (site img {i}) (site img {target})
+        (atSnap s a) (atSnap s ({rhs})) := by
+    intro u cur snap
+{indent(proof.strip(chr(10)), "  ")}
+    exact ⟨v{i},r{i},a{i},{after},h{i}⟩
+  obtain ⟨v{i},r{i},a{i},s{i},h{i}⟩ := part{i} {prev}{names} {state} {at} {snap}"""
 
 
 def register(i, row, pre, scope, state, at, snap, *, need_flags=False):
@@ -112,17 +142,22 @@ def render(program, path, *, scope, pre, post, image_type, base, names_only=Fals
     state, at, snap = "u", "cur", "snap"
     run = log = None
     concrete = False
+    split = spills(program)
     for i in path.words[:path.before_ret]:
         row = rows[i]
         step = steps[i]
         name = f"after{i}"
+        outer = None
+        if split:
+            outer = prev, state, at, snap, len(needs)
+            prev, state, at, snap = "a", "u", "cur", "snap"
         if step.rule == "loop_pair.render":
             if row.tag == "stpPre":
                 concrete = False
             from . import loop_pair
             values = [f"lo{i}", f"hi{i}"] if row.tag.startswith("ld") else []
             loads.extend(values)
-            new = f"({name} img {pre}{''.join(' '+d for d in loads)})"
+            new = "_after" if outer else f"({name} img {pre}{''.join(' '+d for d in loads)})"
             data, required, rhs, proof = loop_pair.render(i, row, prev, new, scope)
             args += "".join(f" ({d} : BitVec {bits})" for d, bits in data)
             needs.extend(required)
@@ -143,7 +178,7 @@ def render(program, path, *, scope, pre, post, image_type, base, names_only=Fals
             if rn == 31:
                 needs.append(f"(stack{i} : stackOK {prev}.sp 31)")
             rhs = loop_memory.result(row, prev, address, data=data)
-            new = f"({name} img {pre} {' '.join(loads)})"
+            new = "_after" if outer else f"({name} img {pre} {' '.join(loads)})"
             proof = loop_memory.step(row, i, pre=prev, post=new, address=address,
                                      addr_eq="rfl", span=f"span{i}", perm=f"perm{i}",
                                      data=data, scope=scope, name=f"mem{i}", stack=f"stack{i}")
@@ -153,6 +188,9 @@ def render(program, path, *, scope, pre, post, image_type, base, names_only=Fals
             if need_flags:
                 needs.append(f"(flags{i} : {prev}.fl = some ({prev}.fl.getD 0#4))")
             rhs, proof = register(i, row, prev, scope, state, at, snap, need_flags=need_flags)
+            from .local_steps import LocalLoop, normalize_setup
+            if isinstance(program.skeleton, LocalLoop) and i < program.skeleton.head:
+                rhs, proof = normalize_setup(i, row, prev, rhs, proof)
             concrete = concrete or step.flags_in or step.flags_out
         else:
             if i not in edges:
@@ -161,6 +199,12 @@ def render(program, path, *, scope, pre, post, image_type, base, names_only=Fals
             needs.extend(required)
             if row.tag in ("cbz", "cbnz", "tbz", "tbnz", "jump"):
                 concrete = False
+        if outer:
+            prev, state, at, snap, count = outer
+            proof = isolate(i, edges.get(i, i+1), prev, needs[count:], rhs,
+                            proof.replace("_after", f"({rhs})"), scope, state, at, snap,
+                            fields=not step.access and row.flow == "next")
+            rhs, *needs[count:] = (re.sub(r"\ba\b", lambda _: prev, text) for text in (rhs, *needs[count:]))
         # Even the first step can read the PC via snapRegs.
         binders = args if "img" in rhs else args.replace("(img :", "(_img :", 1)
         definitions.append(f"def {name} {binders} : StateSnap :=\n  {rhs}")
