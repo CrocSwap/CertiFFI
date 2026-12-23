@@ -317,7 +317,7 @@ Write the condition on the values. `a < b` and `a ≤ b` compare unsigned number
 | signed overflow | `BitVec.saddOverflow a b`, `BitVec.ssubOverflow a b` |
 | two conditions in a row (CCMP) | `(…) ∧ (…)`, `(…) ∨ (…)` |
 
-Pass 1 splits the cases on both sides and closes them by linear arithmetic. Minimum, maximum, clamping, sign, absolute value and saturating sums normally need no proof. A property such as "x is a power of two" can leave an equation about bits, for example `x ≠ 0 ∧ x &&& (x - 1) = 0`, which is then a statement for you to prove. In array code the same forms appear for the current element and the value so far.
+Pass 1 tries to split the cases on both sides and close them by linear arithmetic. Minimum, maximum, clamping, sign, absolute value and saturating sums normally need no handwritten proof. A property such as "x is a power of two" can leave an equation about bits, for example `x ≠ 0 ∧ x &&& (x - 1) = 0`, which is then a statement for you to prove. In array code the same forms appear for the current element and the value so far.
 
 #### A worked comparison
 
@@ -335,9 +335,9 @@ Pass 1 stops and prints what is left:
 ⊢ (if pay ≤ total then total - pay else 0#64) = if pay ≤ total then total - pay else 1#64
 ```
 
-The left side is the program and the right side is the model. Compare them branch by branch. Here the branches for `total < pay` return 0 and 1, so the model is wrong and no proof can help. With `else 0` the run passes without a proof. A condition may also be written the other way round, such as `if total < pay then 0 else total - pay`. Pass 1 matches the two forms itself.
+The left side is the program and the right side is the model. Compare them branch by branch. Here the branches for `total < pay` return 0 and 1, so the model is wrong and no proof can help. With `else 0` the default tactic proves this example. A condition may also be written the other way round, such as `if total < pay then 0 else total - pay`. Pass 1 matches the two forms itself.
 
-A goal can also be true and still remain. For `if ∃ k : Fin 64, x.toNat = 2 ^ k.val then 1 else 0` and a compiled power-of-two test, the left condition is `¬x = 0#64 ∧ x &&& x - 1#64 = 0#64`. That equivalence is a fact about numbers. Prove it as a theorem before `certify` and use it in pass 2.
+A goal can also be true and still remain. For `if ∃ k : Fin 64, x.toNat = 2 ^ k.val then 1 else 0` and a compiled power-of-two test, the left condition is `¬x = 0#64 ∧ x &&& (x - 1#64) = 0#64`. That equivalence is a fact about numbers. Prove it as a theorem before `certify` and use it in pass 2.
 
 After ADCS and SBCS only equality, sign, carry and signed `<`/`≥` have such a form. The checker stops with `no value form of condition` for the others.
 

@@ -3,7 +3,7 @@
 
 A producer of NZCV is remembered with its operands. A later select, conditional
 comparison, carry input or branch then reads an ordinary proposition, for example
-`x1 ≤ x0` for CMP X0, X1 followed by LS. The equalities are the lemmas of
+`x0 ≤ x1` for CMP X0, X1 followed by LS. The equalities are the lemmas of
 CallSafety/CompareValue.lean. A combination without a lemma is refused.
 """
 from dataclasses import dataclass
