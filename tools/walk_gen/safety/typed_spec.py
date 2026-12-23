@@ -110,9 +110,19 @@ class Interface:
 
     @property
     def shape(self):
+        if self.parameters:
+            return "Certify.WordArrayShape"
         if self.extra_inputs:
             return "Certify.MultiShape"
         return "Certify.EndShape" if self.end else "Certify.Shape"
+
+    @property
+    def parameters(self):
+        return self.extra_inputs if self.length is not None else ()
+
+    @property
+    def array_type(self):
+        return f"List (BitVec {8 * self.width}) → " + "BitVec 64 → " * len(self.parameters) + "BitVec 64"
 
     def __post_init__(self):
         require(type(self.end) is bool and (not self.end or self.length is not None),
@@ -127,9 +137,14 @@ class Interface:
                 and type(self.result_bits) is int and self.result_bits in (32, 64),
                 "invalid scalar widths")
         if self.length is not None:
-            require(self.input_bits == (64,) and self.result_bits == 64,
-                    "array requires full-width pointer and word result")
-        if self.extra_inputs:
+            require(self.input_bits == (64,) * len(self.inputs) and self.result_bits == 64,
+                    "roArray scalar and result clauses require full words, e.g. (v : U @ x2) returns x0")
+        if self.parameters:
+            regs = (*self.inputs, self.length)
+            require(not self.end, "roArray with scalar arguments needs length xN instead of endAt xN")
+            require(all(type(r) is int and 0 <= r < 8 for r in regs) and len(set(regs)) == len(regs),
+                    "roArray pointer, length and scalar argument registers must be distinct X0 through X7")
+        elif self.extra_inputs:
             require(self.length is None and all(type(r) is int and 0 <= r < 8 for r in self.inputs)
                     and len(set(self.inputs)) == len(self.inputs),
                     "multiple scalar arguments require distinct X0 through X7")
@@ -162,13 +177,54 @@ def _bits(element, array=False):
 def _check_model(m, tail):
     if m["view"]:
         loop = re.match(rf"\s*loop\s+{m['name']}\.prefix\s+{_IDENT}\s*=>\s*", tail)
-        require(loop, f"expected loop {m['name']}.prefix before models")
+        require(loop, f"expected loop {m['name']}.prefix before models, or no loop clause for a search "
+                      "that may stop early")
         tail = tail[loop.end():]
         model = re.search(r"\bmodels\b", tail)
         require(model and tail[:model.start()].strip(), "expected an invariant and models")
         tail = tail[model.start():]
     require(re.match(rf"\s*models\s+{_IDENT}(?:\.{_IDENT})*\b", tail),
             "expected models after header (loop only for roArray)")
+
+
+def header_error(text):
+    """Explain a rejected declaration without reclassifying its memory grant."""
+    line = re.search(r"(?ms)^[ \t]*certify\b.*?(?=\bmodels\b|\Z)", text)
+    if not line:
+        return "certify clause missing. Expected certify Layout.symbol (x : U @ x0) returns x0 frame 0 keeps abi"
+    header = " ".join(line[0].split())
+    views = re.findall(rf"\(\s*{_IDENT}\s*:\s*(?:(roArray|woArray|rwArray)\s+)?", header)
+    if "woArray" in views:
+        if len(views) == 1:
+            return ("woArray destination has no source or value argument. The nearest fill form is "
+                    "(dst : woArray U8 @ x0 length x2) (v : U8 @ x1) returns ptr dst @ x0. "
+                    "It requires a byte value register and a pointer result, so cannot describe a constant word fill.")
+        return ("woArray return or source clause unsupported. Expected a byte source of the same length "
+                "and returns ptr dst @ x0 disjoint dst src, or a U8 value and returns ptr dst @ x0 "
+                "when dst is in x0.")
+    if "rwArray" in views:
+        if len(views) == 1:
+            return ("rwArray bound or source clause unsupported. A single destination requires "
+                    "(dst : rwArray U32 @ x0 fixed 4) returns void. Variable length updates require "
+                    "a second roArray U32 of the same length.")
+        relation = "disjoint" if re.search(r"\bdisjoint\b", header) else "source or return"
+        return (f"rwArray {relation} clause unsupported. The nearest variable update uses rwArray U32 "
+                "and roArray U32 with the same length register and returns void overlap dst src. "
+                "Byte updates need a different contract.")
+    if "roArray" in views:
+        if views[0] != "roArray":
+            return ("roArray argument order unsupported. Put the array first in the header and model, "
+                    "for example (xs : roArray U @ x0 length x1) (v : U @ x2) returns x0.")
+        return ("roArray argument or returns clause unsupported. Expected (xs : roArray U @ x0 length x1) "
+                "followed by optional word arguments, returns x0 frame 0 keeps abi and loop xs.prefix. "
+                "A search that may stop early takes one or two arrays and has no loop clause. A second "
+                "array uses the same length register, or sameLength xs after an endAt bound.")
+    if "returns" not in header:
+        return "returns clause missing. Expected returns x0 or returns U32 @ x0."
+    if not re.search(r"\bframe [0-9]+ keeps abi\b", header):
+        return "frame or keeps clause unsupported. Expected frame 0 keeps abi."
+    return ("scalar argument or returns clause unsupported. Expected (x : U @ x0) returns x0 "
+            "or (x : U32 @ x0) returns U32 @ x0.")
 
 
 def interfaces(source: str, *, strict=False) -> tuple[str, dict[str, Interface]]:
@@ -186,7 +242,7 @@ def interfaces(source: str, *, strict=False) -> tuple[str, dict[str, Interface]]
         bits = _bits(m["element"], array=bool(length))
         width = bits // 8 if length else 8
         require(not m["ret"] or m["ret"] == "U32", "expected returns xN or returns U32 @ xN")
-        widths = (64,) if length else (bits, *(_bits(ty) for _, ty, _ in more))
+        widths = (64 if length else bits, *(_bits(ty) for _, ty, _ in more))
         result[m["symbol"]] = Interface(
             int(m["input"][1:]), int(m["result"][1:]),
             None if length is None else int(length[1:]), int(m["frame"]),
@@ -196,7 +252,8 @@ def interfaces(source: str, *, strict=False) -> tuple[str, dict[str, Interface]]
         if strict:
             stop = matches[i + 1].start() if i + 1 < len(matches) else len(masked)
             _check_model(m, masked[m.end():stop])
-    require(tuple(result) == symbols, "unsupported certification header")
+    if tuple(result) != symbols:
+        raise ValueError(header_error(masked))
     return layout, result
 
 
@@ -275,6 +332,13 @@ def _check_listing(rows, interface):
 
 
 @dataclass(frozen=True)
+class BranchCost:
+    """A scalar selector and its exact step count in the initial state."""
+    prelude: str
+    expr: str
+
+
+@dataclass(frozen=True)
 class InputCost:
     """Generated exact count including RET, with xs bound to the entire input."""
     expr: str
@@ -307,13 +371,18 @@ def emit(rows, interface: Interface, *, steps=None):
     keep = preserve_from(rows)
     src, dst = interface.input, interface.result
     if interface.length is None:
-        require(all(r.flow == "next" for r in rows[:-1]) and rows[-1].tag == "ret",
-                "expected a straight-line scalar")
-        require(steps is None or str(steps) == str(len(rows)), "stale scalar step count")
+        if isinstance(steps, BranchCost):
+            require(any(r.tag == "condBranch" for r in rows), "missing scalar branch")
+            cost = steps.prelude + f"\n\nabbrev steps (s : State) : Nat := {steps.expr}"
+            cycles = "(steps s)"
+        else:
+            require(all(r.flow == "next" for r in rows[:-1]) and rows[-1].tag == "ret",
+                    "expected a straight-line scalar")
+            require(steps is None or str(steps) == str(len(rows)), "stale scalar step count")
+            cost, cycles = f"abbrev steps : Nat := {len(rows)}", "steps"
         length, inputs = "none", ""
-        cost = f"abbrev steps : Nat := {len(rows)}"
         domain, binder, grant = interface.scalar_type, "", ""
-        cycles, scope = "steps", "(fun _ => False)"
+        scope = "(fun _ => False)"
         arg = interface.model_args(f"s.regs.gpr[{r}]" for r in interface.inputs)
     else:
         length = f"some {interface.length}"
@@ -323,10 +392,13 @@ def emit(rows, interface: Interface, *, steps=None):
         binder, grant = f" (xs : {domain})", "Input s xs → "
         scope, arg = "(dataScope s xs)", "xs"
     abi = f"{src}, {length}, {dst}, 0"
-    if interface.extra_inputs:
+    if interface.parameters:
+        abi = f"{src}, {interface.length}, {list(interface.parameters)}, {dst}, 0"
+        arg += "".join(f" s.regs.gpr[{r}]" for r in interface.parameters)
+    elif interface.extra_inputs:
         abi = f"{list(interface.inputs)}, {dst}, 0"
     if interface.length is not None:
-        domain += " → BitVec 64"
+        domain = interface.array_type
     if exact_scalar(rows, interface):
         result = f"""def result (s : State) (value : BitVec 64) : StateSnap :=
   {{ initial s with g := s.regs.gpr.setIfInBounds {dst} value }}

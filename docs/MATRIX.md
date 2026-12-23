@@ -4,6 +4,22 @@
 
 Use Python 3 and the pinned Lean toolchain in the root of a clean CertiFFI checkout. Keep your ELF, author file and output outside the checkout. Set `FROZEN` to the supplied full commit hash and `D` to the absolute path of your input directory.
 
+## Choose a header
+
+Each row shows the arguments and return clause after `certify Demo.symbol`. Use the names of your arguments and the registers from the function. Add `frame 0 keeps abi`, the prefix invariant where shown, and `models NAME`. A matching header lets the checker try the instructions.
+
+| Operation | Arguments and return clause | Prefix invariant |
+| --- | --- | --- |
+| One to eight scalars | `(a : U @ x0) (b : U @ x1) returns x0` or `returns U32 @ x0` | None |
+| Read-only array | `(xs : roArray U @ x0 length x1) returns x0` or use `endAt x1` | `loop xs.prefix p => f p` |
+| Read-only array with word arguments | `(xs : roArray U @ x0 length x1) (v : U @ x2) returns x0` | `loop xs.prefix p => f p v` |
+| Records with selector | `(rows : roArray Row @ x0 length x1) (k : U32 @ x2) returns x0` | Declare Row in the layout |
+| Compare or search, may stop early | `(a : roArray U8 @ x0 length x2) (b : roArray U8 @ x1 length x2) returns U32 @ x0`. One or two arrays, then scalars. See [Searches that stop early](#searches-that-stop-early) | None. Leave out the `loop` clause |
+| Copy bytes | `(dst : woArray U8 @ x0 length x2) (src : roArray U8 @ x1 length x2) returns ptr dst @ x0 disjoint dst src` | None |
+| Fill bytes | `(dst : woArray U8 @ x0 length x2) (v : U8 @ x1) returns ptr dst @ x0` | None |
+| Add words in place | `(dst : rwArray U32 @ x0 length x2) (src : roArray U32 @ x1 length x2) returns void overlap dst src` | None |
+| Update four words | `(dst : rwArray U32 @ x0 fixed 4) returns void` | None |
+
 ## Try a word sum
 
 Save this file as `Total.lean` for a function whose ELF symbol is `total`. The tool adds the imports. The prefix equation describes the accumulator after the first part of the array has been consumed.
@@ -23,27 +39,48 @@ PYTHONPATH=tools python3 -B -m walk_gen.safety.matrix \
   --out "$D/total-pass1" --pass 1
 ```
 
-Run one command at a time. Each output directory must be new. The runner keeps evidence there and removes its temporary Lean source directory. If an earlier run with the same author file was interrupted, the next run moves the leftover generated sources into `interrupted/` in the new output directory. It refuses to move tracked files, links or unexpected entries.
+Run one command at a time per checkout. If Git rewrites a pinned dependency URL to a canonical local directory, the runner records that local spelling in `mirrors.json` and passes it to Lake with `--packages`. This keeps the Git revision and avoids repeated writes to a shared remote configuration. Each output directory must be new. The runner keeps evidence there and removes its temporary Lean source directory. If an earlier run with the same author file was interrupted, the next run moves the leftover generated sources into `interrupted/` in the new output directory. It refuses to move tracked files, links or unexpected entries.
 
 ## Accepted inputs
 
 | Part | What to supply |
 | --- | --- |
-| ELF | Static little-endian AArch64 ELF64 executable. Give the symbol an explicit nonzero size in the symbol table. Its bytes must lie in executable text and in one matching executable load segment. No unresolved text relocations. |
+| ELF | Static little-endian AArch64 ELF64 executable. Give the symbol an explicit nonzero size in the symbol table. Its bytes must lie in executable text and in one matching executable load segment. No unresolved text relocations. No other load segment may replace the function's code, or change its permissions, on a page they share. The checker applies both rules for each of the page sizes 4, 16 and 64 KiB that can map the image, whatever alignment the segments declare. At least one must be able to map it. Some executables linked for 4 KiB pages fail because a larger supported mapping can replace the code or its permissions. Use the default AArch64 linker layout. Do not link with `-N`, `-n` or a `max-page-size` below 64 KiB. |
 | Link address | Four-byte aligned instructions. Concrete examples use a 48-bit virtual address space. Text can start at `0x80000000` and cross page boundaries. |
 | Layout | One `layout Demo from image using AAPCS64` line and one `certify Demo.symbol` declaration. Match the symbol exactly. You can split the header across lines. |
 | Registers | Use X0 through X17 for a single argument, array bounds and the result. For two to eight scalar arguments use distinct registers in X0 through X7. Usually the result is in X0. Frame zero, X18 through X30 and SP preserved. Return with RET X30. |
-| Scalar | A single straight path through all words. Supply one to eight scalar arguments in model order. Use U8, U16, U32 or U (W also denotes 64 bits), or spell out BitVec 8, 16, 32 or 64. Each operation must have a supported value reduction. No memory access. |
+| Scalar | A straight path or one conditional `B.cond` with two acyclic paths. Together the paths must cover every word. They may share a return or use separate returns. Supply one to eight scalar arguments in model order. Use U8, U16, U32 or U (W also denotes 64 bits), or spell out BitVec 8, 16, 32 or 64. Each operation must have a supported value reduction. No memory access. |
 | Read-only reduction | One read-only array. Give the pointer and a distinct register holding either an element count (`length`) or the address just past the final element (`endAt`). Match the actual load width. Use U8, U16 or U32 for 8, 16 or 32 bits and U or W for 64 bits. The parser rejects unknown element names. Define the chosen abbreviation in your file or give the explicit BitVec type. Arrays require a word result. |
 | Search | One or two read-only arrays read side by side, with a loop that may leave at the first element where a test holds. No loop clause. See [Searches that stop early](#searches-that-stop-early). |
 | Reduction loop | One literal-initialized accumulator. Empty input must return the seed. Each body path reads one element, advances one element and updates the accumulator. The checker needs proofs for the empty, entry, back and exit paths. |
 | Control flow | The checker decodes every word, including unreachable padding. Branch and fallthrough targets stay inside the declared symbol. A trailing NOP after RET can therefore fail. |
 
-A valid header alone does not guarantee that the instructions are supported. Common gaps include a comparison feeding CSET or CSEL, a conditional increment (CINC), a second comparison inside a loop and an unsupported loop guard. Even a recognized load can leave a generated proof gap, as seen with one byte XOR loop. Stores outside the supported array forms, stack frames and calls need additional contracts. BR and BLR require a proven target set. The checker excludes SB, MRS, MSR and immediate MSR without a DIT/SSBS envelope. Pre-indexed LDP lacks a recorded step. Reached STURB also fails the recorded checks. Each executed NOP (HINT #0) costs one step and preserves the flags. A branch that skips padding incurs no steps for the skipped words. The overlapping add and fixed four-word emitters do not support executed NOPs.
+A valid header alone does not guarantee that the instructions are supported. Common gaps include a conditional increment (CINC) on unsupported flags, a second comparison inside a loop and an unsupported loop guard. Even a recognized load can leave a generated proof gap, as seen with one byte XOR loop. Stores outside the supported array forms, stack frames and calls need additional contracts. BR and BLR require a proven target set. The checker excludes SB, MRS, MSR and immediate MSR without a DIT/SSBS envelope. Pre-indexed LDP lacks a recorded step. Reached STURB also fails the recorded checks. Each executed NOP (HINT #0) costs one step and preserves the flags. A branch that skips padding incurs no steps for the skipped words. The overlapping add and fixed four-word emitters do not support executed NOPs.
+
+## Read-only arrays of records
+
+Declare the row stride and field offsets in bytes. The layout gives the model a row type with named projections. For example, this model sums the signed amounts of transactions with a matching account number, wrapping at 64 bits.
+
+```lean
+layout Demo from image using AAPCS64
+  record Transaction stride 16 [account : U32 @ 0, amount : I64 @ 8]
+
+def balance (xs : List Transaction) (k : BitVec 32) : BitVec 64 :=
+  xs.foldl (fun acc d => if d.account == k then acc + d.amount else acc) 0
+
+certify Demo.balanceFor (rows : roArray Transaction @ x0 length x1)
+  (k : U32 @ x2) returns x0 frame 0 keeps abi models balance
+```
+
+Use distinct argument registers in X0 through X7 for the pointer, count and selector. The function must return a word in X0. The supported loop compares a 32-bit field for equality with the low 32 bits of the selector and folds a single accumulator. The comparison controls which fields the code reads and how many instructions it executes. Pass one tries to prove the entire fold equal to your model. On pass two you can prove the equality for arbitrary rows and selector after `models balance by`.
+
+List distinct fields in increasing offset order. Each field must fit in its row without overlap. Use U8, U16, U32, U64 or the signed forms I8, I16, I32, I64. Each field exposes its bits as a `BitVec` of that width. For a signed amount the high bit is the sign bit. Use `signExtend` for signed widening and `setWidth` for unsigned widening. The signedness in the header identifies the representation. It does not insert conversions into your arithmetic.
+
+Every offset and the stride must be multiples of the corresponding field size. Padding is allowed. Concrete examples use a row of at most 4096 bytes. The checker compares each named projection and each generated byte-offset projection with the field's position in the declaration, even when two fields have the same width.
 
 ## Searches that stop early
 
-Use this form for a loop that reads one element of each array per visit and leaves at the first element where a test on the data holds, or when the count is used up. Examples are comparing two buffers, finding a value, and testing whether all or any elements satisfy a condition. Leave out the `loop` clause. There is no invariant to supply.
+Use this form for a loop that reads one element of each array per visit and leaves at the first element where a test on the data holds, or when the count is used up. Examples are comparing two buffers, finding a value, and testing whether all or any elements satisfy a condition. Leave out the `loop` clause. There is no invariant to supply. A read-only array header with no `loop` clause always selects this form. Totals, counts and other reductions need `loop xs.prefix p => ...`.
 
 ```lean
 abbrev U8 := BitVec 8
@@ -68,10 +105,12 @@ The checker leaves one goal about lists. For this function, from each of six com
 
 | Part | What to supply |
 | --- | --- |
-| Arrays | One or two arrays of U8, U16, U32 or U elements, listed first. Two counted arrays name the same length register. An end pointer is given on the first array with `endAt`. The second array then says `sameLength a`, where `a` is the name of the first. Both arrays must be readable over the full length, even past the element where the loop stops. |
+| Arrays | One or two arrays of U8, U16, U32 or U elements, listed first. Two counted arrays name the same length register. An end pointer is given on the first array with `endAt`. The second array then says `sameLength a`, where `a` is the name of the first. Each array must be readable over its full length, as explained below. |
 | Scalars | Any scalar arguments follow the arrays. Declare their types as usual. The test and the result must not depend on register bits above the declared width. |
 | Result | `returns U32 @ x0` or `returns I32 @ x0` for the low 32 bits, `returns x0` for 64 bits. Both 32-bit names denote `BitVec 32`. Define the one you use. Use `BitVec.toInt` in the model to speak about a signed value, or `BitVec.ofInt 32` to return an integer such as `x.toNat - y.toNat`. |
 | Returned pointer | `returns ptr a @ x0` if the function returns the address of the element it found, or the end of array `a` if there is none. The model gives the position as a `Nat`, with the length for a missing value. `returns ptr a @ x0 or null` is the form with a null pointer. The model then gives an `Option Nat`. |
+
+**Readable to full length even past the exit.** The caller must guarantee that every declared element of each array is mapped and readable, including the elements after the one where the loop stops. The function does not read those elements. The theorem still assumes them, because its lists `a` and `b` give a value to every element. A caller that passes a length larger than the memory it owns, relying on an early match, is not covered. For example, `memchr(p, c, SIZE_MAX)` on a terminated string is outside the contract. Pass the real length, or a shorter one that is known to contain the match.
 
 A position with a sentinel for a missing value:
 
@@ -103,7 +142,7 @@ certify Demo.equal (a : roArray U32 @ x0 endAt x1) (b : roArray U32 @ x2 sameLen
   models equal
 ```
 
-The certificate states the exact number of steps as a function of the first index where the test holds. The examples run an empty input, an input that leaves at its second element and an input that is read to the end.
+The certificate states the exact number of steps as a function of the first index where the test holds. The time therefore depends on the data.
 
 The checker refuses, with the instruction and path: running totals next to the search, stores, more than one data test per visit, more than two exits, tests of the sign of a difference, tests that depend on the position, steps of more than one element and 32-bit counts. It also refuses a returned address that is neither the matching element nor the declared end or null. A post-indexed halfword load (LDRH with writeback) has no recorded step yet.
 
@@ -174,6 +213,16 @@ certify Demo.o12 (p : rwArray U32 @ x0 fixed 4) returns void frame 0 keeps abi
   models quarter
 ```
 
+## What an author file may contain
+
+Use `def`, `abbrev`, `theorem`, `namespace`, `section`, `end`, `open`, comments, one layout line and one `certify` line. Everything else stops the run before the function is built, with the line that caused it. This covers options, macros, notation, attributes, instances, axioms, `sorry`, `native_decide`, imports, `#` commands, modifiers other than `noncomputable` and characters that a reader cannot see. Use the plain form `open NAME`, for a namespace of your own file or one of Nat, Bool, Prod, Option and `CertiFFI.Card.Entry.CallSafety.Scalar`. Other library namespaces switch on notation or instances. Choose new names for your own namespaces, also in names such as `Mine.lemma`. Put `layout` and `certify` outside every namespace.
+
+The checker can accept names with look-alike letters from different scripts. For example, Cyrillic `а` (U+0430) and Latin `a` (U+0061) can look identical. Check names carefully when reviewing a model. Using ASCII names helps avoid this ambiguity.
+
+Definitions can use `∃ x : T, P x` in propositions. The same checks apply inside the binder type and body. Definitions use ordinary terms such as application, `fun`, `let`, `match`, `if` and the usual operators. Local instances (`letI`, `haveI`, instance binders), `@`, named arguments and `do` are refused. After Lean has read the model, the checker also looks up every instance in it again, without your file. It must find the same one, so `+` and `2` keep their usual meaning.
+
+The model must be a definition in your file. It cannot use anything generated from the program, such as `Demo.bump.scalarValue`, since the claim would then only say that the code computes what it computes. Pass-2 proofs may mention those names. They follow the same rules as the rest of the file, so they cannot use `set_option ... in`, attributes or `structure`.
+
 ## More author files
 
 Start each file with the same `abbrev U` and `layout` lines as above. Choose one of the following bodies. Models can share the symbol's basename. Qualify namespaced models and make the type abbreviations visible.
@@ -206,6 +255,20 @@ certify Demo.first (x : U32 @ x0) (y : BitVec 8 @ x1) returns U32 @ x0 frame 0 k
 ```
 
 The model sees only the declared low bits. The value proof must work for every choice of upper input bits, even on an unused argument. For example, passing X0 through unchanged cannot establish that an 8-bit input was zero-extended to 32 bits. The result form `returns U32 @ x0` constrains the low 32 bits of X0. Use `returns x0` for all 64 bits. Both forms preserve X18 through X30, SP and the memory view. A word result can give a stronger guarantee when the function writes only the result register.
+
+### Count matching words
+
+Put the array first in the header and the model. Follow it with one or more 64-bit word arguments. The pointer, length and scalar registers must be distinct and in X0 through X7. This form requires a full traversal and the code must leave each scalar argument register unchanged. The proof checks every possible argument value.
+
+```lean
+abbrev U := BitVec 64
+layout Demo from image using AAPCS64
+def occurrences (xs : List U) (v : U) : U := BitVec.ofNat 64 (xs.count v)
+certify Demo.frequency (xs : roArray U @ x0 length x1) (v : U @ x2)
+  returns x0 frame 0 keeps abi
+  loop xs.prefix p => occurrences p v
+  models occurrences
+```
 
 ### Bytes
 
@@ -292,22 +355,48 @@ certify Demo.round_up16 (x : U @ x0) returns x0 frame 0 keeps abi
 
 The equality behind the last step is `(x + 15) &&& 18446744073709551600 = BitVec.ofNat 64 (16 * ((x.toNat + 15) / 16))`. The lemmas show how the mask implements a shift right and back, then relate those shifts to division and multiplication.
 
+## What a pass means and assumes
+
+**The result.** For every starting state that meets the assumptions below, there is a run from the first instruction to the return address in X30. The proof gives the exact step count for that starting state. Different inputs can take different paths and different numbers of steps. A pass gives no constant-time guarantee.
+
+For a scalar result, the declared bits of the result register hold the model's value. A `ptr` result returns the original destination pointer, or for a search the address of the element at the model's position. A `void` result places no model value in a register.
+
+The run preserves SP, X18 through X30 and every other promised register. It reads data only inside the declared arrays. Without a written array it leaves readable user memory unchanged. With one, the destination holds your model's output, every other byte is unchanged and there is no other write. The array guarantee covers every length that meets the assumptions.
+
+The pass message names three conditions on the loaded code.
+
+- A **matching access plan** gives the checked operation and access width at each instruction address.
+- **Safe** means instruction addresses are in the allowed region, differ from the return address and end at or below 2^55, with code bytes protected from writes including through tagged addresses.
+- **CodeDet** means each instruction address has only one possible instruction word.
+
+**What it assumes.** Your caller and system must provide these. The checker does not test them for you.
+
+- **A run exists.** The theorem describes one uninterrupted run, starting with no interrupt pending. It says nothing about a run that is interrupted, or about signals and other threads.
+- **Entry by a direct call.** The branch type BTYPE is 0 at entry. A call through a function pointer (`BLR`) can set another value and is then not covered.
+- **User mode with ordinary memory.** The processor is at EL0 with a well-formed address translation. The code is loaded at the ELF's link address with exactly the checked bytes, ends at or below 2^55, does not contain the return address and is not writable, including through tagged addresses. The return address is below 2^55.
+- **Arrays.** For a variable-length array the bound register holds the element count, or the end address with `endAt`. The pointer is aligned to the element size (the largest field size for records), even for an empty array. The array ends at or below 2^55. For an array with read permission, every declared element is readable, including elements after an early exit. For records every declared field must be readable and the low-address bound includes padding.
+- **Written arrays.** Every declared element of the destination is writable. For a copy the spans are disjoint, and the source holds its initial bytes. For an overlapping add both arrays are initialized and four-byte aligned, and the model receives a source word that lies inside the destination as an index. Any overlap is allowed, forward or backward. For `fixed 4` the 16 bytes are initialized and four-byte aligned.
+- **Arithmetic and widths.** Addition on `BitVec w` wraps modulo 2^w. For example, a `BitVec 32` sum wraps modulo 2^32. The model sees only the low bits declared for each scalar input. The proof covers every possible value of the remaining upper bits. The result guarantee likewise covers the declared width.
+- **Libraries.** The CertiFFI, IsaWitness and OSWitness modules in this checkout are taken as built by Lake.
+
+The examples show that the assumptions can hold together. They run one scalar input, or an empty array and an array with one element. A record fold runs the empty case and two single-row cases with matching and nonmatching selectors. An overlapping add also runs three words with live reads, and the fixed case runs one four-word array. A search runs an empty input, one that stops at its second element and one that is read to the end.
+
 ## Reading the result
 
-The command succeeds only after Lean checks the conditional certificate, concrete executions and the imported theorems' axiom inventories. Read `result.json` for the stage, timings and evidence files.
+Exit code zero is the only sign of success. `result.json` then has status `pass` and an `accepted` entry with the theorem, the model and the axioms. After any failure there is no such entry, even if Lean had already built the author file.
 
-For each starting state, access plan and environment that satisfy the premises, Lean proves there is a run to the return address. The function must be loaded at the declared addresses with a valid entry state and access plan. `Safe` places code in the allowed region. Every instruction starts away from the return target and ends at or below 2^55. All four bytes and their tagged aliases are protected from permitted writes. `CodeDet` means each code address has a unique instruction word. X30 must hold the return address below 2^55. A read-only array must be readable, aligned to the element size and have a nonwrapping exclusive end at most 2^55. For writes, supply the permissions and initial values described above. The caller supplies any declared length or end address. The run gives the stated result, preserves the promised registers and has the specified step count and recorded accesses.
-
-The witnesses show that these assumptions can actually hold together. The checker constructs one scalar execution, or empty and singleton runs for variable-length arrays. A search has an empty, an early and a full run. Overlap also has a three-word example with live reads. The fixed case uses one four-word run. These examples do not establish that a particular deployment or caller satisfies the assumptions.
+The last step does not rely on the author file's own Lean session. A separate program reads the compiled modules of this run and sends every definition and proof in them to a new Lean kernel. It writes down the expected statement itself, with your model's name and the registers, bounds and overlap relation of your `certify` line, and asks the kernel whether the certificate proves exactly that. It collects the axioms from the same data and allows only `propext`, `Classical.choice` and `Quot.sound`. This step checks the proofs again. In tests of functions that write arrays, the final check took 1.8 to 4 minutes. It maps several GB of library files and needs about 3 GB of memory of its own. If the run ends without a message, look for an out-of-memory stop.
 
 | Where it stopped | Meaning and next step |
 | --- | --- |
 | Inventory | Check the full commit, tracked changes, input files and output location. |
 | Declaration | Check the layout, argument types, distinct registers, frame and proof syntax for the selected pass. |
+| Author syntax | The message gives the line that is not allowed. See "What an author file may contain". |
 | Generation (ELF or symbol) | Check architecture, static linkage, symbol name and size, section flags, mapping and relocations. |
 | Generation | Read `reason` in `result.json`. A structured gap also identifies the instruction, phase and any available paths. Match access width and bound to the listing. Report unsupported instructions or control flow with that path. |
 | Witness generation | The concrete placement or example inputs cannot be constructed. Check the reported address interval and layout. |
 | Toolchain | Check the pinned versions using `lake --version` and `lean --version`. |
 | Gen.Paths or Gen.Image | Check the log for a build problem or a generated proof gap. Save the log and generated Lean for the tool owner. |
 | Author | Read the compact error or `Author.log`. Check the model first. For a true residual equality try a pure pass-2 proof. |
-| Gen.Witnesses or axiom probe | No complete certificate was accepted. Keep the output directory and report the failing command. |
+| Model | The message names an instance in the model that is not the library's. Remove the local instance, or define the operation as a function and call it by name. |
+| Gen.Witnesses or acceptance | No certificate was accepted. Read `reason`. If it names your model, remove what the model takes from the generated program. Otherwise keep the output directory and report the failing command. |

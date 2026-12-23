@@ -558,7 +558,9 @@ def emit_reduction(plan):
     binders = " ".join(f"{{{v} : List (BitVec {8*a.width})}}" for v, a in zip(s.lists, s.arrays))
     order = ("enter", "back", "stop", "last") if plan.headed else ("skip", "enter", "back", "stop", "last")
     paths = "\n".join(_visit(plan, kind) for kind in order)
+    # A path uses a small part of this. Proofs about another program then fail early.
     return f"""set_option linter.unusedVariables false
+set_option maxHeartbeats 400000
 
 {_types(plan)}
 section

@@ -98,6 +98,8 @@ def _inputs(pc, abi, data):
     for reg, raw, _ in assignments:
         regs = f"({regs}.setIfInBounds {reg} {raw})"
     if array:
+        for i, r in enumerate(abi.parameters):
+            regs = f"({regs}.setIfInBounds {r} {7+i})"
         bound = f"({data} + {abi.width} * n)" if abi.end else "n"
         regs = f"({regs}.setIfInBounds {abi.length} (BitVec.ofNat 64 {bound}))"
     binder, arg = (" (n : Nat)", " n") if array else ("", "")
@@ -131,18 +133,19 @@ theorem oneInput : Input (start 1) [7] := by
 """
 
 
-def _run(cert, kind, abi):
+def _run(cert, kind, abi, branched=False):
     if kind == "scalar":
-        domain, cost = abi.scalar_type, "steps"
+        domain, cost = abi.scalar_type, "(steps start)" if branched else "steps"
         arg = " ".join(str(value) for _, _, value in _examples(abi))
         state, entry, grant, xs = "start", "entered", "", ""
         scope = "(fun _ => False)"
     else:
         n, arg = (0, "[]") if kind == "empty" else (1, "[7]")
-        domain, cost = f"List (BitVec {8 * abi.width}) → BitVec 64", f"(costFor {arg})"
+        domain, cost = abi.array_type, f"(costFor {arg})"
         state, entry = f"(start {n})", f"(entered {n})"
         grant, xs = f"{kind}Input ", f" {arg}"
         scope = f"(dataScope {state} {arg})"
+        arg += "".join(f" {7+i}" for i, _ in enumerate(abi.parameters))
     return f"""namespace {kind}Case
 
 def Result {{model : {domain}}} (_ : Spec image abi model) : Prop :=
@@ -170,7 +173,8 @@ def _function(fn, abi, namespace, layout, data, author_namespace):
     if abi.length is not None:
         pieces.append(_array(fn.pc, data, abi.width))
     kinds = ("scalar",) if abi.length is None else ("empty", "one")
-    pieces.extend(_run(cert, kind, abi) for kind in kinds)
+    branched = abi.length is None and any(r.tag == "condBranch" for r in fn.rows)
+    pieces.extend(_run(cert, kind, abi, branched) for kind in kinds)
     pieces.append(f"end {fn.name}\n")
     return "\n".join(pieces)
 

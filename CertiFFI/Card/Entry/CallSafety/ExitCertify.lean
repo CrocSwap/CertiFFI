@@ -1,7 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Card.Entry.CallSafety.Certify
-public import CertiFFI.Card.Entry.CallSafety.LoopExit
 public meta import CertiFFI.Card.Entry.CallSafety.Certify
 
 /-! Interface of a search over one or two read-only arrays. The remaining goal
@@ -135,13 +134,15 @@ private def exitCommand (fn : Ident) (arrays : Array (Ident × Term × Term))
       $start:tactic
       ($proof:tacticSeq))
 
-scoped syntax "certify" ident
+/-! A record fold has the same tokens as a search with one word argument. Only modules for
+searches import this file, so the search reading takes precedence here. -/
+scoped syntax (priority := high) "certify" ident
   "(" ident ":" &"roArray" term:max (num)? "@" ident ident ident ")"
   ("(" ident ":" term:max (num)? "@" ident ")")*
   &"returns" exit_result &"frame" num &"keeps" &"abi"
   "models" ident "by" tacticSeq : command
 
-scoped syntax "certify" ident
+scoped syntax (priority := high) "certify" ident
   "(" ident ":" &"roArray" term:max (num)? "@" ident ident ident ")"
   "(" ident ":" &"roArray" term:max (num)? "@" ident ident ident ")"
   ("(" ident ":" term:max (num)? "@" ident ")")*

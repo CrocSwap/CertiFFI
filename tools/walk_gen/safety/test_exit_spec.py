@@ -5,7 +5,7 @@ import unittest
 
 from .exit_spec import interfaces, matches
 from .exit_witnesses import emit
-from .matrix import author, summary
+from .matrix import author, check_reading, declared_shape, form, interfaces_for, summary
 from .test_exit_fold import countdown, find, plan, search
 
 HEAD = "layout Demo from image using AAPCS64\ncertify Demo.f "
@@ -43,6 +43,37 @@ class HeaderTests(unittest.TestCase):
         self.assertFalse(matches(HEAD + "(xs : roArray U @ x0 length x1) returns x0 frame 0 keeps abi\n"
                                  "  loop xs.prefix p => g p\n  models g"))
 
+    def test_acceptance_states_the_header(self):
+        for args, tail, items, result in [
+                (PAIR, TAIL, [["ExitArg.array", 0, ["ExitBound.length", 2]],
+                              ["ExitArg.array", 1, ["ExitBound.length", 2]]], ["ExitResult.value", 0]),
+                ("(a : roArray U32 @ x0 endAt x1) (b : roArray U32 @ x2 sameLength a) (k : U8 @ x3)",
+                 TAIL.replace("U32 @ x0", "ptr b @ x0 or null"),
+                 [["ExitArg.array", 0, ["ExitBound.endAt", 1]], ["ExitArg.array", 2, ["ExitBound.sameLength", 0]],
+                  ["ExitArg.scalar", 3]], ["ExitResult.pointerOrNull", 1, 0])]:
+            text = HEAD + args + tail
+            abi = interfaces_for(text, form(text))[1]["f"]
+            self.assertEqual(declared_shape(abi), ["ExitShape.mk", ["list", "ExitArg", *items], result, 0])
+            reading = {"layout": "layoutDemofromimageusingAAPCS64",
+                       "certify": "".join(("certify Demo.f " + args + tail).split()).split("models")[0]}
+            check_reading(text, reading)
+            with self.assertRaisesRegex(ValueError, "different certify line"):
+                check_reading(text, {**reading, "certify": reading["certify"].replace("x1", "x4")})
+
+    def test_neighbouring_forms(self):
+        word = "(xs : roArray U32 @ x0 length x1) (k : U32 @ x2) returns x0 frame 0 keeps abi"
+        self.assertEqual(form(HEAD + word + " models g"), "search")
+        # The same tokens after a record layout select the record fold.
+        self.assertEqual(form("layout Demo from image using AAPCS64 record Row stride 4 [k : U32 @ 0]\n"
+                              "certify Demo.f " + word.replace("U32 @ x0", "Row @ x0") + " models g"), "record")
+        # Any loop clause leaves the search form, also one that names loop values.
+        for loop in ("loop xs.prefix p => g p k", "loop (lo hi) invariant (True) decreases (hi - lo)"):
+            self.assertIsNone(form(HEAD + word + " " + loop + " models g"))
+        with self.assertRaisesRegex(ValueError, "no loop clause for a search"):
+            author(HEAD + word.replace("U32", "U") + " loop p models g", "Test", 1)
+        with self.assertRaisesRegex(ValueError, "search that may stop early takes one or two arrays"):
+            author(HEAD + PAIR + " returns U8 @ y0 frame 0 keeps abi models g", "Test", 1)
+
     def test_refused_headers(self):
         for args, tail in [
                 (PAIR.replace("length x2) (b", "length x3) (b"), TAIL),
@@ -67,9 +98,10 @@ class HeaderTests(unittest.TestCase):
         self.assertTrue(source.endswith("exact proof"))
 
     def test_summary(self):
-        text = summary(dict(status="pass", stage="complete", abi="search", layout="Demo", symbol="f"))
+        text = summary(dict(status="pass", stage="complete", abi="search", layout="Demo", symbol="f",
+                            accepted={"model": "g"}))
         self.assertIn("empty input, an early exit and a full scan", text)
-        self.assertIn("one or two readable arrays", text)
+        self.assertIn("readable over its full length, even past", text)
 
     def test_examples(self):
         fn = SimpleNamespace(name="f", pc=0x210120, words=(0,) * 10, rows=(0,) * 10, widths=(1,) * 10)

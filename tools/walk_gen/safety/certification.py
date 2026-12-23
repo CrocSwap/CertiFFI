@@ -1,15 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
 """Assemble checked instruction paths for symbols declared in a Lean source."""
-from . import array_fold, exit_spec, linked, scalar, typed_spec, witnesses, write_spec
+from . import (array_fold, exit_spec, linked, record_spec, scalar, typed_spec, witnesses,
+               write_spec)
 from .compose import Gap, compose, scalar_imports
 
 
 def plan(fn, interface):
     ptr, bound = interface.input, interface.length
+    if isinstance(interface, record_spec.RecordInterface):
+        return compose(fn.rows, inputs={ptr: "ptr", bound: "n", interface.selector: "key"},
+                       count_reg=bound)
     if bound is None:
         return compose(fn.rows, inputs=interface.scalar_inputs)
     # An end pointer remains an address term in the access window.
     inputs = {ptr: "ptr", bound: "limit" if interface.end else "n"}
+    inputs.update({r: f"arg{r}" for r in interface.parameters})
     return compose(fn.rows, inputs=inputs, count_reg=None if interface.end else bound)
 
 
@@ -69,11 +74,12 @@ def _paths(namespace, layout, functions, programs, *, finish=False):
 
 def _reduction(fn, interface, program):
     if interface.length is None:
-        spec = typed_spec.emit(fn.rows, interface)
-        proof = scalar.emit(fn.rows, interface, program)
+        steps, proof = scalar.reduction(fn.rows, interface, program)
+        spec = typed_spec.emit(fn.rows, interface, steps=steps)
     else:
         fold = array_fold.analyze(program, interface)
-        spec = typed_spec.emit(fn.rows, interface, steps=fold.steps)
+        view = record_spec if isinstance(interface, record_spec.RecordInterface) else typed_spec
+        spec = view.emit(fn.rows, interface, steps=fold.steps)
         proof = array_fold.emit(fold)
     return spec + "\n" + proof
 
@@ -83,13 +89,15 @@ def generate(elf, source, namespace, *, author_module=None, author_namespace="")
     if kind := write_spec.form(source):
         return _generate_written(elf, source, namespace, author_module=author_module,
                                  author_namespace=author_namespace, form=kind)
-    if exit_spec.matches(source):
+    record = record_spec.declared(source)
+    if not record and exit_spec.matches(source):
         return _generate_search(elf, source, namespace, author_module=author_module,
                                 author_namespace=author_namespace)
-    layout, interfaces = typed_spec.interfaces(source, strict=True)
+    layout, interfaces = (record_spec.interfaces(source) if record else
+                          typed_spec.interfaces(source, strict=True))
     functions = linked.load_image(elf, interfaces)
     programs = {name: plan(fn, interfaces[name]) for name, fn in functions.items()}
-    paths = _paths(namespace, layout, functions, programs)
+    paths = _paths(namespace, layout, functions, programs, finish=record)
     reductions = []
     for name, fn in functions.items():
         program = programs[name]
@@ -102,6 +110,10 @@ def generate(elf, source, namespace, *, author_module=None, author_namespace="")
         reductions.append(section(f"{namespace}.{layout}.{name}", body))
     imports = [namespace + ".Gen.Paths", "CertiFFI.Card.Entry.CallSafety.LoopScalar",
                "CertiFFI.Card.Entry.CallSafety.LoopFold"]
+    if record:
+        imports.append("CertiFFI.Card.Entry.CallSafety.LoopCompare")
+    if any(a.length is None and a.result_bits == 32 for a in interfaces.values()):
+        imports.append("CertiFFI.Card.Entry.CallSafety.SignedValue")
     if any(w.index is not None for p in programs.values() for w in p.windows.values()):
         imports.append("CertiFFI.Card.Walk.Uxtx")
     image = module(imports,
@@ -111,8 +123,14 @@ def generate(elf, source, namespace, *, author_module=None, author_namespace="")
         # The public author file uses ordinary Lean imports. Its client must too.
         for part in author_module.split("."):
             linked._ident(part)
-        body = witnesses.emit_witnesses(functions, interfaces, namespace, layout,
-                                         author_namespace=author_namespace)
+        if record:
+            from . import record_witnesses
+            (name, abi), = interfaces.items()
+            tag = array_fold.analyze(programs[name], abi).view.tag
+            body = record_witnesses.emit(functions[name], abi, tag, namespace, layout, author_namespace)
+        else:
+            body = witnesses.emit_witnesses(functions, interfaces, namespace, layout,
+                                            author_namespace=author_namespace)
         modules["Witnesses"] = f"""/- SPDX-License-Identifier: Apache-2.0 -/
 import CertiFFI.Card.Entry.CallSafety.PlatformEntry
 import {author_module}

@@ -390,3 +390,40 @@ class RecordFoldTests(unittest.TestCase):
                        dict(selector=12), dict(input=4), dict(result=10)):
             with self.subTest(change=change), self.assertRaises(ValueError):
                 analyze(self.program, replace(self.interface, **change))
+
+    def variant(self, end, *, seed=1, reverse=False, advance_first=False):
+        # Keep tag at offset four and vary both the comparison direction and
+        # the register holding the live count. No instruction addresses in the ABI.
+        left, right = (2, 6) if reverse else (6, 2)
+        compare = ("subsShift", 1, 0, 1, 0, 9, 31)
+        tick = ("addImm", 1, 9, 9, 1, 0)
+        advance = ("addImm", 1, 3, 3, 16, 0)
+        if end:
+            init = ("addShift", 1, 0, 1, 4, 3, 5)
+            latch = [advance, ("subsShift", 1, 0, 3, 0, 5, 31)]
+        else:
+            init = ("movz", 1, 0, seed, 9)
+            latch = [tick, compare, advance] if advance_first else [compare, tick, advance]
+        body = [("ldrU", 0, 1, 3, 6), ("subsShift", 0, 0, right, 0, left, 31),
+                ("condBranch", 4, 1), ("ldrU", 0, 0, 3, 7), ("ldrU", 1, 1, 3, 8),
+                ("madd", 1, 7, 0, 8, 0), *latch]
+        rows = listing(("orr", 1, 0, 0, 0, 31, 3), ("movz", 1, 0, 0, 0),
+                       ("cbz", 1, len(body)+3, 1), init, *body,
+                       ("condBranch", -len(body), 1 if end else 3), ("ret", 30))
+        return compose(rows, inputs=self.program.inputs, count_reg=1)
+
+    def test_end_and_selector_order(self):
+        for reverse in (True, False):
+            plan = analyze(self.variant(True, reverse=reverse), self.interface)
+            self.assertEqual(plan.view.tag, 4)
+            proof = emit(plan)
+            self.assertIn("Loop.cursorEqSized", proof)
+            self.assertEqual("have swapped" in proof, reverse)
+
+    def test_count_origin_and_compare_snapshot(self):
+        plan = analyze(self.variant(False), self.interface)
+        self.assertEqual(plan.view.index_origin, 1)
+        self.assertIn("Loop.cmpOrdered", emit(plan))
+        for seed, early in ((0, False), (1, True), (2, False)):
+            with self.subTest(seed=seed, early=early), self.assertRaises(ValueError):
+                analyze(self.variant(False, seed=seed, advance_first=early), self.interface)

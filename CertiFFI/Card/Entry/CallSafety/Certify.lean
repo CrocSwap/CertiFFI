@@ -18,6 +18,14 @@ structure BoundShape (endAt : Bool) where
   frame : Nat
   deriving DecidableEq, Repr
 
+structure WordArrayShape where
+  input : Nat
+  length : Nat
+  parameters : List Nat
+  result : Nat
+  frame : Nat
+  deriving DecidableEq, Repr
+
 structure MultiShape where
   inputs : List Nat
   result : Nat
@@ -46,6 +54,23 @@ inductive Relation where
   | single
   | disjoint (dest src : Nat)
   | overlap (dest src : Nat)
+  deriving DecidableEq, Repr
+
+structure RecordField where
+  label : String
+  kind : String
+  offset : Nat
+  deriving DecidableEq, Repr
+
+structure RecordShape where
+  input : Nat
+  length : Nat
+  selector : Nat
+  result : Nat
+  frame : Nat
+  stride : Nat
+  row : String
+  fields : List RecordField
   deriving DecidableEq, Repr
 
 structure WriteShape where
@@ -144,6 +169,37 @@ scoped macro "certify" fn:ident "(" xs:ident ":" &"roArray" ty:term:max bits:(nu
       all_goals intros
       ($proof:tacticSeq))
 
+scoped syntax "certify" ident "(" ident ":" &"roArray" term:max (num)? "@"
+  ident &"length" ident ")" ("(" ident ":" term:max (num)? "@" ident ")")+
+  &"returns" ident &"frame" num &"keeps" &"abi"
+  &"loop" ident ident "=>" term "models" ident "by" tacticSeq : command
+
+macro_rules
+  | `(command| certify $fn:ident ($xs:ident : roArray $ty:term $[$bits:num]? @
+      $input:ident length $len:ident) $[($vs:ident : $tys:term $[$widths:num]? @ $rs:ident)]*
+      returns $result:ident frame $frame:num keeps abi loop $view:ident $p:ident => $inv:term
+      models $model:ident by $proof:tacticSeq) => do
+    unless view.getId == xs.getId ++ `prefix do
+      Macro.throwErrorAt view "expected the consumed prefix of the array argument"
+    let (img,spec,prove,out) ← kit fn
+    let a ← registerNumber input
+    let l ← registerNumber len
+    let b ← registerNumber result
+    let regs ← rs.mapM registerNumber
+    let ids := (#[a,l] ++ regs).toList.map fun x => x.raw.isNatLit?.getD 31
+    unless ids.all (· < 8) && ids.eraseDups.length == ids.length do
+      Macro.throwErrorAt fn "expected distinct pointer, length and scalar registers in x0 through x7"
+    let mut tail ← `(term| Word)
+    for t in tys.reverse, w in widths.reverse do
+      let v ← elementType t w
+      tail ← `(term| $v → $tail)
+    let elem ← elementType ty bits
+    let desc ← `(term| (⟨$a,$l,[$regs,*],$b,$frame⟩ : WordArrayShape))
+    `(command| theorem $out : $spec $img $desc ($model : List $elem → $tail) := by
+        refine $prove $img $desc $model rfl (fun $vs:ident* $p => $inv) ?_ ?_ ?_
+        all_goals intros
+        ($proof:tacticSeq))
+
 private def arrayRegisters (target src len : Ident) (frame : TSyntax `num) :
     MacroM (TSyntax `num × TSyntax `num × TSyntax `num) := do
   let a ← registerNumber target
@@ -153,6 +209,59 @@ private def arrayRegisters (target src len : Ident) (frame : TSyntax `num) :
   unless regs.all (· < 8) && regs.eraseDups.length == 3 && frame.raw.isNatLit? == some 0 do
     Macro.throwErrorAt target "expected distinct x0 through x7 and frame zero"
   return (a,b,n)
+
+/-- The declaration and the machine proof use the same ordered byte layout.
+The author projections depend only on products, never on generated code. -/
+scoped syntax "layout" ident &"from" ident &"using" &"AAPCS64" &"record" ident
+  &"stride" num "[" (ident ":" ident "@" num),+ "]" : command
+
+macro_rules
+  | `(command| layout $n:ident from $img:ident using AAPCS64 record $row:ident
+      stride $stride:num [$[$names:ident : $tys:ident @ $offs:num],*]) => do
+    let placement := mkIdentFrom n (n.getId ++ `placement)
+    let abi := mkIdentFrom row (row.getId ++ `recordABI)
+    let mut desc : Array Term := #[]
+    let mut types : Array Term := #[]
+    let mut projections : Array Syntax := #[]
+    let mut tail ← `(term| x)
+    for name in names, ty in tys, off in offs, i in [:names.size] do
+      let label := Syntax.mkStrLit name.getId.toString
+      let kind := ty.getId.toString
+      let signedTy := Syntax.mkStrLit kind
+      unless ["U8","I8","U16","I16","U32","I32","U64","I64"].contains kind do
+        Macro.throwErrorAt ty "expected a signed or unsigned field of 8, 16, 32 or 64 bits"
+      let bits := Syntax.mkNatLit ((kind.drop 1).toString.toNat?.getD 0)
+      desc := desc.push (← `(term| (⟨$label, $signedTy, $off⟩ : RecordField)))
+      let t ← `(term| BitVec $bits)
+      types := types.push t
+      let proj := mkIdentFrom name (row.getId ++ name.getId)
+      let val ← if i + 1 == names.size then pure tail else `(term| Prod.fst $tail)
+      projections := projections.push (← `(command| abbrev $proj (x : $row) : $t := $val)).raw
+      tail ← `(term| Prod.snd $tail)
+    let some last := types.back? | Macro.throwErrorAt row "expected a field"
+    let mut dom := last
+    for t in types.pop.reverse do dom ← `(term| Prod $t $dom)
+    let pos ← `(command| noncomputable abbrev $placement := $img)
+    let view ← `(command| abbrev $row := $dom)
+    let shape ← `(command| abbrev $abi : Nat × List RecordField := ($stride, [$desc,*]))
+    return mkNullNode (#[pos.raw, view.raw, shape.raw] ++ projections)
+
+scoped macro "certify" fn:ident "(" _rows:ident ":" &"roArray" row:ident "@"
+    input:ident &"length" len:ident ")" "(" _key:ident ":" &"U32" "@" sel:ident ")"
+    &"returns" result:ident &"frame" frame:num &"keeps" &"abi"
+    "models" model:ident "by" proof:tacticSeq : command => do
+  let (img,spec,prove,out) ← kit fn
+  let (a,k,l) ← arrayRegisters input sel len frame
+  let b ← registerNumber result
+  unless b.raw.isNatLit? == some 0 do
+    Macro.throwErrorAt result "expected x0"
+  let abi := mkIdentFrom row (row.getId ++ `recordABI)
+  let label := Syntax.mkStrLit row.getId.toString
+  let desc ← `(term| (⟨$a,$l,$k,$b,$frame,Prod.fst $abi,$label,Prod.snd $abi⟩ : RecordShape))
+  `(command| theorem $out : $spec $img $desc ($model : List $row → BitVec 32 → Word) := by
+      refine $prove $img $desc $model rfl ?_
+      intro xs key
+      ($proof:tacticSeq))
 
 private def byteCommand (fn dst arg target src len ptr result model : Ident)
     (outTy inTy : Term) (copy : Bool) (frame : TSyntax `num) (proof : TSyntax `Lean.Parser.Tactic.tacticSeq) :

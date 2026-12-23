@@ -74,6 +74,19 @@ class Search:
         return f"⟨[{', '.join(args)}], {result}, 0⟩"
 
     @property
+    def declared(self):
+        """The same interface as constructors, for the acceptance step to state on its own."""
+        bound = ["ExitBound.endAt" if self.end else "ExitBound.length", self.bound]
+        other = ["ExitBound.sameLength", 0] if self.same else bound
+        args = [["ExitArg.array", a.reg, b] for a, b in zip(self.arrays, (bound, other))]
+        args += [["ExitArg.scalar", k.reg] for k in self.scalars]
+        result = ["ExitResult.value", self.result]
+        if self.pointer is not None:
+            kind = "pointerOrNull" if self.null else "pointer"
+            result = [f"ExitResult.{kind}", self.pointer, self.result]
+        return ["ExitShape.mk", ["list", "ExitArg", *args], result, 0]
+
+    @property
     def range(self):
         if self.pointer is None:
             return f"BitVec {self.result_bits}"
@@ -96,6 +109,49 @@ class Search:
         parts = [f"List (BitVec {8 * a.width})" for a in self.arrays]
         parts += [f"BitVec {k.bits}" for k in self.scalars]
         return " → ".join([*parts, self.range])
+
+
+def tactic(search, model):
+    """Compare the two list functions directly, then by recursion on the elements."""
+    ex = "CertiFFI.Card.Entry.CallSafety.Exit"
+    step = (f"{model}, {ex}.first{'2' if len(search.arrays) == 2 else ''}, List.findIdx_cons, "
+            f"{ex}.ofDiff, BitVec.slt_iff_toInt_lt, BitVec.sle_iff_toInt_le, "
+            "BitVec.lt_def, BitVec.le_def")
+    whole = (f"{model}, List.findIdx?_eq_guard_findIdx_lt, List.idxOf, Option.guard, "
+             "BitVec.add_comm, BitVec.xor_comm")
+    nil = f"first | rfl | (simp [{step}]; done)"
+    cons = f"""first
+          | (simp_all [{step}]; done)
+          | (simp_all [{step}] <;> grind)
+          | (simp_all [{step}] <;> split <;> simp_all <;> grind)"""
+    if len(search.arrays) == 2:
+        a, b = (x.name for x in search.arrays)
+        induct = f"""(induction {a} generalizing {b} with
+         | nil => cases {b} with
+           | nil => {nil}
+           | cons _ _ => cases same
+         | cons _ _ ih => cases {b} with
+           | nil => cases same
+           | cons _ _ =>
+             have same := Nat.succ.inj same
+             have ih := ih _ same
+             {cons.replace(chr(10), chr(10) + "   ")})"""
+    else:
+        a, = (x.name for x in search.arrays)
+        induct = f"""(induction {a} with
+         | nil => {nil}
+         | cons _ _ ih =>
+          {cons})"""
+    # The last alternative leaves the original equation for the author to read.
+    return f"""
+    by
+      first
+      | rfl
+      | {induct}
+      | (simp [{whole}]; done)
+      | (simp [{whole}] <;> grind)
+      | skip
+"""
 
 
 def matches(source):

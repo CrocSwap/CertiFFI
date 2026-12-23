@@ -4,6 +4,7 @@ import argparse
 import fcntl
 import shutil
 import sys
+import unicodedata
 from hashlib import sha256
 import json
 from pathlib import Path
@@ -11,11 +12,14 @@ import re
 import subprocess
 import time
 
-from . import certification, exit_spec, typed_spec, write_spec
+from . import certification, exit_spec, record_spec, typed_spec, write_spec
 from .compose import Gap
 from ..encodings import require
 
-STD = {"propext", "Classical.choice", "Quot.sound"}
+CERTIFY = "CertiFFI.Card.Entry.CallSafety.Certify"
+# The search header has a module of its own. Both declare syntax in the namespace above.
+READERS = {"search": "CertiFFI.Card.Entry.CallSafety.ExitCertify"}
+ACCEPT = Path(__file__).with_name("accept.lean")
 
 
 def digest(path):
@@ -26,84 +30,120 @@ def write_json(path, data):
     path.write_text(json.dumps(data, indent=2, sort_keys=True) + "\n")
 
 
-def contract(text):
-    """Name the array contract of a header, or None for the scalar and prefix forms."""
+# Default-ignorable or blank characters that Unicode does not class as marks or controls.
+BLANK = set("\u115f\u1160\u2800\u3164\uffa0")
+
+
+def visible(text):
+    """Refuse characters that a reader cannot see, or that alter how others are shown."""
+    for number, line in enumerate(re.split(r"\r?\n", text), 1):
+        for c in line:
+            kind = unicodedata.category(c)
+            require(c == " " or not (kind[0] in "CMZ" or c in BLANK),
+                    f"author file line {number}: unusual invisible character U+{ord(c):04X}")
+
+
+def preamble(ns, *, budget=False):
+    """Lines before the author's text. The budget matches that of the generated modules."""
+    return (f"import {ns}.Gen.Image\nopen CertiFFI {ns}\n"
+            f"open scoped {CERTIFY}\n" + "set_option maxHeartbeats 2000000\n" * budget)
+
+
+def offset(rendered, text):
+    """Byte position of the author's own text."""
+    return len(rendered[:rendered.index(text)].encode())
+
+
+def declared_shape(abi):
+    """The declared interface, for the checker to state on its own.
+
+    Lists are constructor applications of Certify, or typed lists. Nothing here
+    comes from the generated modules.
+    """
+    if isinstance(abi, record_spec.RecordInterface):
+        fields = [["RecordField.mk", name, ty, off]
+                  for (name, ty), (off, _) in zip(abi.labels, abi.fields, strict=True)]
+        return ["RecordShape.mk", abi.input, abi.length, abi.selector, abi.result, 0,
+                abi.stride, abi.row, ["list", "RecordField", *fields]]
+    if isinstance(abi, exit_spec.Search):
+        return abi.declared
+    if isinstance(abi, write_spec.ByteOutput):
+        bound = ["Bound.length", abi.length]
+        source = (["Arg.scalar", 8, abi.argument] if abi.constant else
+                  ["Arg.ro", 8, abi.argument, bound])
+        relation = ["Relation.single"] if abi.constant else ["Relation.disjoint", 0, 1]
+        args, result = [["Arg.wo", 8, abi.target, bound], source], ["Result.ptr", 0, abi.target]
+    elif isinstance(abi, write_spec.Overlap32):
+        bound = ["Bound.length", abi.length]
+        args = [["Arg.rw", 32, abi.target, bound], ["Arg.ro", 32, abi.argument, bound]]
+        result, relation = ["Result.void"], ["Relation.overlap", 0, 1]
+    elif isinstance(abi, write_spec.Fixed32):
+        args = [["Arg.rw", 32, abi.target, ["Bound.fixed", 4]]]
+        result, relation = ["Result.void"], ["Relation.single"]
+    elif abi.parameters:
+        return ["WordArrayShape.mk", abi.input, abi.length,
+                ["list", "Nat", *abi.parameters], abi.result, abi.frame]
+    elif abi.extra_inputs:
+        return ["MultiShape.mk", ["list", "Nat", *abi.inputs], abi.result, abi.frame]
+    else:
+        bound = ["none"] if abi.length is None else ["some", abi.length]
+        return ["BoundShape.mk", abi.end, abi.input, bound, abi.result, abi.frame]
+    return ["WriteShape.mk", ["list", "Arg", *args], result, relation, 0]
+
+
+def _signed_word(fn, model):
+    """Normalize the low word before broad simp can reorder the signed sum."""
+    ns = "CertiFFI.Card.Entry.CallSafety.SignedValue"
+    lemmas = ("narrow", "signMask", "lowChoose", "lt64", "overflow32", "ge64", "gt64",
+              "signedLow", "extend")
+    rules = ", ".join(f"{ns}.{lemma}" for lemma in lemmas)
+    # Branch helpers exist only for a split path. Any residual goal backtracks
+    # to the regular scalar tactic, including the original pass-two diagnostic.
+    return (f"first | (unfold {fn}.scalarValue; "
+            f"(try unfold {fn}.branchTaken {fn}.onTaken {fn}.onFall); "
+            f"simp only [{model}, {rules}, apply_ite (BitVec.setWidth 32), "
+            "BitVec.setWidth_setWidth_of_le _ (by decide : 32 ≤ 64), BitVec.setWidth_eq, "
+            "ite_not, BitVec.zero_or, decide_eq_true_eq] <;> "
+            f"first | exact {ns}.overflowClamp _ _ | exact {ns}.wideClamp _ _) | ")
+
+
+def form(text):
+    if record_spec.declared(text):
+        return "record"
     return "search" if exit_spec.matches(text) else write_spec.form(text)
 
 
-def search_tactic(search, model):
-    """Compare the two list functions directly, then by recursion on the elements."""
-    ex = "CertiFFI.Card.Entry.CallSafety.Exit"
-    step = (f"{model}, {ex}.first{'2' if len(search.arrays) == 2 else ''}, List.findIdx_cons, "
-            f"{ex}.ofDiff, BitVec.slt_iff_toInt_lt, BitVec.sle_iff_toInt_le, "
-            "BitVec.lt_def, BitVec.le_def")
-    whole = (f"{model}, List.findIdx?_eq_guard_findIdx_lt, List.idxOf, Option.guard, "
-             "BitVec.add_comm, BitVec.xor_comm")
-    nil = f"first | rfl | (simp [{step}]; done)"
-    cons = f"""first
-          | (simp_all [{step}]; done)
-          | (simp_all [{step}] <;> grind)
-          | (simp_all [{step}] <;> split <;> simp_all <;> grind)"""
-    if len(search.arrays) == 2:
-        a, b = (x.name for x in search.arrays)
-        induct = f"""(induction {a} generalizing {b} with
-         | nil => cases {b} with
-           | nil => {nil}
-           | cons _ _ => cases same
-         | cons _ _ ih => cases {b} with
-           | nil => cases same
-           | cons _ _ =>
-             have same := Nat.succ.inj same
-             have ih := ih _ same
-             {cons.replace(chr(10), chr(10) + "   ")})"""
-    else:
-        a, = (x.name for x in search.arrays)
-        induct = f"""(induction {a} with
-         | nil => {nil}
-         | cons _ _ ih =>
-          {cons})"""
-    # The last alternative leaves the original equation for the author to read.
-    return f"""
-    by
-      first
-      | rfl
-      | {induct}
-      | (simp [{whole}]; done)
-      | (simp [{whole}] <;> grind)
-      | skip
-"""
+def interfaces_for(text, kind):
+    if kind == "record":
+        return record_spec.interfaces(text)
+    if kind == "search":
+        return exit_spec.interfaces(text)
+    if kind:
+        return write_spec.interfaces(text, kind)
+    return typed_spec.interfaces(text, strict=True)
 
 
 def author(text, ns, attempt):
     """Keep the author's text intact between imports and the pass-one tactic."""
-    kind = contract(text)
-    if kind == "search":
-        layout, interfaces = exit_spec.interfaces(text)
-    elif kind:
-        layout, interfaces = write_spec.interfaces(text, kind)
-    else:
-        layout, interfaces = typed_spec.interfaces(text, strict=True)
+    visible(text)
+    kind = form(text)
+    layout, interfaces = interfaces_for(text, kind)
     require(len(interfaces) == 1, "declare exactly one function")
     name, = interfaces
     arr = kind is not None or interfaces[name].length is not None
-    rendered = f"import {ns}.Gen.Image\nopen CertiFFI {ns}\nopen scoped CertiFFI.Card.Entry.CallSafety.Certify\n"
-    if kind == "fixed" and attempt == 1:
-        # Match the generated module's budget for simplifying the four full expressions.
-        rendered += "set_option maxHeartbeats 2000000\n"
-    if kind == "search" and attempt == 1:
-        # The default proof offers lemmas for every kind of exit test.
-        rendered += "set_option linter.unusedSimpArgs false\n"
-    rendered += text
+    rendered = preamble(ns, budget=kind == "fixed" and attempt == 1) + text
     masked = typed_spec._headers(text).rstrip()
     require(re.search(rf"(?m)^[ \t]*layout[ \t]+{re.escape(layout)}[ \t]+from[ \t]+"
-                      rf"(?:{re.escape(ns)}\.)?image[ \t]+using[ \t]+AAPCS64[ \t]*\r?$", masked),
+                      rf"(?:{re.escape(ns)}\.)?image[ \t]+using[ \t]+AAPCS64[ \t]*(?:\r?$|(?=record\b))", masked),
             f"expected layout {layout} from image using AAPCS64")
     if attempt == 1:
         match = re.search(r"\bmodels\s+([A-Za-z_][A-Za-z_0-9.]*)$", masked)
         require(match, "pass 1 ends at models NAME without by")
         if kind == "search":
-            return rendered + search_tactic(interfaces[name], match[1]), layout, name, arr
+            return rendered + exit_spec.tactic(interfaces[name], match[1]), layout, name, arr
         rules = match[1] + ", List.foldl_append, BitVec.xor_comm, BitVec.add_comm, BitVec.mul_comm"
+        if kind is None and interfaces[name].parameters:
+            rules += ", List.count_append, List.count_cons, BitVec.ofNat_add"
         if kind == "overlap":
             store = "CertiFFI.Card.Entry.CallSafety.StoreLoop"
             rules += f", {store}.forward32, {store}.update32, {store}.load32"
@@ -119,30 +159,60 @@ def author(text, ns, attempt):
             rules += ", CertiFFI.Card.Walk.WordResult.low_widen"
             rules += f", {scalar}.shiftFactor, BitVec.or_comm"
         start = "first | rfl | " if arr else ""
+        if not arr and interfaces[name].result_bits == 32:
+            start = _signed_word(f"{layout}.{name}", match[1])
         # Failed grind reports a contradiction goal. Backtrack so the author
         # sees the simplified value equality instead. Lean still checks closure.
         finish = "" if arr else " <;> first | rfl | grind only | skip"
+        if kind is None and interfaces[name].parameters:
+            finish = " <;> first | (split <;> simp_all) | skip"
+        if kind == "record":
+            # Compare steps pointwise. Unfold both sets of projections before
+            # orienting commutative products, so field names cannot affect order.
+            fn = f"{layout}.{name}"
+            a = interfaces[name]
+            projections = [f"{fn}.Record.f{off}, {a.row}.{label}"
+                           for (off, _), (label, _) in zip(a.fields, a.labels, strict=True)]
+            steps = ", ".join([f"{fn}.update", *projections, "BitVec.mul_comm", "BitVec.add_comm"])
+            rules = f"{fn}.model, {match[1]}"
+            finish = f" <;> congr 1 <;> funext acc d <;> simp only [{steps}]"
         if kind == "overlap":
             finish = " <;> congr 1 <;> funext acc pair <;> rcases pair with ⟨v | j, i⟩ <;> rfl"
-        rendered += f"\n    by all_goals {start}simp [{rules}]{finish}\n"
+        simplify = "simp only" if kind == "record" else "simp"
+        rendered += f"\n    by all_goals {start}{simplify} [{rules}]{finish}\n"
     else:
         require(re.search(r"\bmodels\s+[A-Za-z_][A-Za-z_0-9.]*\s+by\b", masked),
                 "pass 2 requires models NAME by ...")
     return rendered, layout, name, arr
 
 
-def check_probes(log, names):
-    found = {}
-    disclosures = re.compile(
-        r"^'([^'\n]+)'\s+(?:depends on axioms:\s*\[([^\]]*)\]|does not depend on any axioms)[ \t]*$",
-        re.MULTILINE)
-    for match in disclosures.finditer(log):
-        name, items = match.groups()
-        require(name not in found, f"duplicate theorem: {name}")
-        found[name] = sorted(x.strip() for x in items.split(",")) if items else []
-    require(set(found) == set(names), f"unexpected theorem inventory: {found}")
-    require(all(set(x) <= STD for x in found.values()), f"unexpected axioms: {found}")
-    return found
+def check_reading(text, reading):
+    """The declaration found by text search must be the one Lean's parser found."""
+    masked = typed_spec._headers(text)
+    header = {"record": record_spec._HEADER, "byte": write_spec._HEADER, "overlap": write_spec._OVERLAP,
+              "fixed": write_spec._FIXED, "search": exit_spec._HEADER}.get(form(text), typed_spec._ABI)
+    layout = record_spec._LAYOUT if form(text) == "record" else typed_spec._LAYOUT
+    for key, pattern in (("certify", header), ("layout", layout)):
+        # A writable header is matched together with its models clause.
+        ours = [re.sub(r"\s+", "", re.match(r"(?s).*\bkeeps\s+abi\b|.*", m[0])[0])
+                for m in pattern.finditer(masked)]
+        require(ours == [reading[key]], f"Lean reads a different {key} line: {reading[key]}")
+
+
+def decision(log):
+    """The last line of the checker is its answer. Anything else is a failure."""
+    lines = log.strip().splitlines()
+    try:
+        answer = json.loads(lines[-1]) if lines else None
+    except json.JSONDecodeError:
+        answer = None
+    if not isinstance(answer, dict):
+        raise RuntimeError("the checker gave no answer")
+    if "refused" in answer:
+        raise ValueError(f"author file line {answer['line']}: {answer['refused']}\n"
+                         f"    {answer['text'].strip()}")
+    require("failed" not in answer, answer.get("failed"))
+    return answer
 
 
 def author_errors(log):
@@ -189,25 +259,36 @@ def summary(report):
         grant = (" The array must be readable, aligned to its element size and bounded "
                  "as declared, with exclusive end at most 2^55.") if array else ""
         example = "empty and singleton arrays" if array else "one scalar input"
-        if report["abi"] in ("byte", "overlap", "fixed", "search"):
+        if report["abi"] == "record":
+            example = "empty, matching and nonmatching record arrays"
+            grant = (" Every declared field must be readable. The base must be aligned to the "
+                     "largest field size and the full span including padding must end at or below 2^55.")
+        if report["abi"] == "search":
+            example = "empty input, an early exit and a full scan"
+            grant = (" Every declared array must be readable over its full length, even past the element "
+                     "where the loop stops. Each must be aligned to its element size, with exclusive end "
+                     "at most 2^55.")
+        if report["abi"] in ("byte", "overlap", "fixed"):
             example, grant = {
                 "byte": ("empty and singleton arrays", "a writable destination and, for copy, "
                          "a disjoint readable source of equal length"),
                 "overlap": ("empty, singleton and overlapping arrays", "a read/write destination "
                             "and readable source with equal word counts and live reads on overlap"),
                 "fixed": ("one four-word update", "four initialized read/write words"),
-                "search": ("empty input, an early exit and a full scan", "one or two readable "
-                           "arrays of the declared length"),
             }[report["abi"]]
             grant = f" The entry requires {grant}, with the alignment and bounds in the input contract."
         return (f"PASS  {theorem}\n"
+                f"Model: {report['accepted']['model']}, as defined in the author file.\n"
                 "For every valid entry with the declared code loaded, a matching access plan "
                 "and X30 set to a return "
                 "address below 2^55, there is a run to that address with the model result, "
                 "promised register preservation, step count and recorded accesses.\n"
+                "A matching access plan gives the checked operation and access width at each instruction address.\n"
                 "Safe requires code in the allowed region, separate from the return target, "
-                "ending at or below 2^55 and protected from writes including tagged aliases. "
-                "CodeDet requires a unique instruction at each code address." + grant +
+                "ending at or below 2^55 and protected from writes including tagged aliases.\n"
+                "CodeDet requires a unique instruction at each code address.\n"
+                "Entry assumes an uninterrupted EL0 direct call with ordinary mapped memory and "
+                "a return address below 2^55." + grant +
                 f"\nConcrete witnesses checked for {example}.")
     if status == "command_failed":
         if stage == "Author":
@@ -222,6 +303,9 @@ def summary(report):
                        if report.get("generated_error") else
                        f"Build failed in {stage}. Check for a toolchain or resource failure.")
             return message + f" Report {stage}.log to the tool owner. A pass-2 proof cannot fix this."
+    if stage == "author syntax" and status == "invalid":
+        return ("The author file may contain only def, abbrev, theorem, namespace, section, open, "
+                "comments, one layout line and one certify line.\n" + report["reason"])
     prefix = "Tool limit or unsupported input" if status == "gap" else "Check failed"
     return f"{prefix} at {stage}. {report.get('reason', '')}"
 
@@ -252,13 +336,51 @@ def record_command(out, key, args, report):
     return text
 
 
+def local_mirrors(out, report, root=Path(".")):
+    """Avoid rewriting an already pinned Git remote expanded by url.*.insteadOf.
+
+    Lake compares the manifest URL to 'git remote get-url' before checking HEAD.
+    Override only that spelling, keeping Git materialization and the exact pin.
+    """
+    manifest = json.loads((root / "lake-manifest.json").read_text())
+    packages = root / manifest.get("packagesDir", ".lake/packages")
+    entries = []
+    for entry in manifest["packages"]:
+        if entry["type"] != "git":
+            continue
+        repo = packages / entry["name"]
+        if not (repo / ".git").exists():
+            continue
+
+        def git(*args):
+            return subprocess.check_output(["git", "-C", str(repo), *args],
+                                           stderr=subprocess.DEVNULL, text=True).strip()
+        try:
+            if git("config", "--get", "remote.origin.url") != entry["url"]:
+                continue
+            url = git("remote", "get-url", "origin")
+            path = Path(url)
+            if (url == entry["url"] or not path.is_absolute() or not path.is_dir()
+                    or str(path.resolve()) != url or git("rev-parse", "HEAD") != entry["rev"]):
+                continue
+        except subprocess.CalledProcessError:
+            continue
+        entries.append(dict(entry, url=url))
+    if not entries:
+        return ["lake"]
+    target = out / "mirrors.json"
+    write_json(target, {"schemaVersion": manifest["version"], "packages": entries})
+    report["mirrors"] = digest(target)
+    return ["lake", "--packages=" + str(target)]
+
+
 def run_case(elf, source_file, attempt, out, ns, gen, result):
     try:
         text = source_file.read_bytes().decode("utf-8")
         result["author_lines"] = len(text.splitlines())
         result["stage"] = "declaration"
         source, layout, name, arr = author(text, ns, attempt)
-        kind = contract(text)
+        kind = form(text)
         result.update(symbol=name, layout=layout, abi=kind or ("array" if arr else "scalar"))
 
         def put(module, data):
@@ -271,16 +393,17 @@ def run_case(elf, source_file, attempt, out, ns, gen, result):
 
         def build(module):
             result["stage"] = module
-            record_command(out, module, ["lake", "build", ns+"."+module], result)
+            record_command(out, module, [*lake, "build", ns+"."+module], result)
 
-        def probe(key, module, names):
-            result["stage"] = key
-            path = out / (key+".lean")
-            path.write_text("import "+ns+"."+module+"\n"+"".join(
-                "#print axioms "+n+"\n" for n in names))
-            log = record_command(out, key, ["lake", "env", "lean", "-j1",
-                                           "-EhasSorry", str(path)], result)
-            result["axioms"][key] = check_probes(log, names)
+        def ask(key, *args):
+            """Run the checker as a program. It never elaborates the author's file."""
+            command = [*lake, "env", "lean", "-j1", "--run", str(ACCEPT), *args]
+            try:
+                log = record_command(out, key, command, result)
+            except RuntimeError:
+                decision((out / (key+".log")).read_text(errors="replace"))
+                raise
+            return decision(log)
 
         # Both the conditional proof and its concrete uses must be generatable
         # before we ask Lake for the first dependency, even on a cold checkout.
@@ -295,16 +418,38 @@ def run_case(elf, source_file, attempt, out, ns, gen, result):
         result["stage"] = "toolchain"
         for tool in ("lake", "lean"):
             record_command(out, tool, [tool, "--version"], result)
-        for module in ("Gen.Paths", "Gen.Image", "Author"):
+        lake = local_mirrors(out, result)
+        # The parser needs only the small module that declares layout and certify.
+        result["stage"] = "author syntax"
+        start = str(offset(source, text))
+        rendered = str((out / "Author.lean").resolve())
+        record_command(out, "Certify", [*lake, "build", READERS.get(kind, CERTIFY)], result)
+        reading = ask("syntax", "syntax", rendered, start, READERS.get(kind, CERTIFY))
+        check_reading(text, reading)
+        for module in ("Gen.Paths", "Gen.Image"):
             build(module)
-        probe("certificate", "Author", [f"{layout}.{name}.certified"])
+        build("Author")
+        # Read the words again with the library's notation, and inspect the elaborated model.
+        result["stage"] = "model"
+        require(ask("model", "model", rendered, start, ns) == reading,
+                "the library changes how the author file is read")
         build("Gen.Witnesses")
-        kinds = {"fixed": ("fixed",), "overlap": ("empty", "one", "overlap"),
+        result["stage"] = "acceptance"
+        kinds = {"record": ("empty", "match", "miss"), "fixed": ("fixed",), "overlap": ("empty", "one", "overlap"),
                  "search": ("empty", "early", "full")}.get(
             kind, ("empty", "one") if arr else ("scalar",))
-        probe("concrete", "Gen.Witnesses",
-              [f"{ns}.Concrete.{name}.{k}Case.witnessed" for k in kinds])
-        result.update(stage="complete", status="pass")
+        _, interfaces = interfaces_for(text, kind)
+        shape = json.dumps(declared_shape(interfaces[name]))
+        accepted = ask("acceptance", "accept", ns, layout, name, reading["model"], shape,
+                       *(k+"Case" for k in kinds))
+        if "mirrors" in result:
+            require(digest(out / "mirrors.json") == result["mirrors"], "local mirror options changed")
+        require(accepted["model"] == reading["model"], "unexpected model")
+        theorems = {f"{layout}.{name}.certified",
+                    *(f"{ns}.Concrete.{name}.{k}Case.witnessed" for k in kinds)}
+        require(set(accepted["theorems"]) == theorems, "unexpected theorem inventory")
+        accepted["interface"] = reading["certify"]
+        result.update(stage="complete", status="pass", accepted=accepted)
     except RuntimeError as exc:
         result.update(status="command_failed", reason=str(exc))
     except (ValueError, NotImplementedError) as exc:
@@ -365,7 +510,7 @@ def main():
     require(not out.is_relative_to(Path.cwd()), "keep evidence outside the checkout")
     out.mkdir(parents=True, exist_ok=False)
     result = dict(argv=sys.argv, python=sys.version, attempt=opts.attempt, commands={},
-                  sources={}, axioms={}, stage="inventory", status="error")
+                  sources={}, stage="inventory", status="error")
     owned = False
     lock = Path("lakefile.toml").open("rb")
     try:
@@ -399,6 +544,10 @@ def main():
                 if child.is_dir() and not any(child.iterdir()):
                     child.rmdir()
         lock.close()
+        if result["status"] != "pass":
+            # A late failure must not leave an entry that reads like a certificate.
+            result.pop("accepted", None)
+            (out/"acceptance.log").unlink(missing_ok=True)
         write_json(out/"result.json", result)
     print(summary(result))
     return int(result["status"] != "pass")
