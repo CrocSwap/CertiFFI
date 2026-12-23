@@ -2,6 +2,7 @@
 """Instantiate linked caller rows, returns and separation at every incoming BL."""
 from .cli import camel_name
 from .encodings import require
+from .record_sites import plain_guard
 
 
 def generate(program, kernel, out, selected):
@@ -50,7 +51,7 @@ def generate(program, kernel, out, selected):
                           "theorem row {c : PlanContext} (hc : c.base = Shared.base) :",
                           f"    Gen.Width.access c pc = some (.bl {imm},8) :=",
                           f"  placedRow hc mem{part} {i} (by decide)", "",
-                          f"theorem plain : (words {i}).extractLsb' 12 20 ≠ 0xD69F0#20 := by decide +kernel",
+                          f"theorem plain : {plain_guard(f'(words {i})')} := by decide +kernel",
                           "theorem low : (pc + 4#64).toNat < 2^55 := by decide +kernel",
                           f"theorem back (a : {program.image_args}) : RetSite (env a) (target {last}) (pc + 4#64) :=",
                           f"  ⟨{key}.code (a := a) {key}Place {last} (by decide),⟨_,resume a⟩,low⟩", "",

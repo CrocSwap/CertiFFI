@@ -6,6 +6,10 @@ import re
 from .function_entry import _camel_name, require
 
 
+def plain_guard(word: str) -> str:
+    return f"{word}.extractLsb' 12 20 ≠ 0xD69F0#20"
+
+
 def _once(src, old, new):
     require(src.count(old) == 1, "missing or ambiguous site step: " + old[:48])
     return src.replace(old, new)
@@ -16,8 +20,8 @@ def _through(src):
     src = _once(src, "theorem through ", """theorem recorded_through {plan : AccessPlan} {scope : BitVec 64 → Prop}
     {d r : Nat} """)
     src = _once(src, """(bl : Link E pc start imm)
-    (target : E.code start w) (low : start.toNat < 2^55)""", """(site : BlSite E pc start w imm)
-    (callRow : plan pc = some (.bl imm,d)) (plain : w.extractLsb' 12 20 ≠ 0xD69F0#20)
+    (target : E.code start w) (low : start.toNat < 2^55)""", f"""(site : BlSite E pc start w imm)
+    (callRow : plan pc = some (.bl imm,d)) (plain : {plain_guard('w')})
     (retRow : plan finish = some (.ret retX30Fields,r))""")
     src = _once(src, "apply Walk.OpStep.call good det bl target low",
                 "apply RecordedContract.snapshotCall good det site callRow plain")
