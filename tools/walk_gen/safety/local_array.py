@@ -87,6 +87,27 @@ class Plan:
     sites: dict[int, Site]
     before: dict[int, frozenset[int]]
 
+    def offsets(self, word):
+        """Entry-SP offsets that this instruction can touch."""
+        site = self.sites[word]
+        return range(8 * site.first - self.array.back,
+                     8 * (site.last + 1) - self.array.back, 8)
+
+    def slot_facts(self, word, slots):
+        """Keep scalar origins only for definitely initialized cells.
+
+        The fallthrough of a filling loop can establish initialized words
+        without knowing their entry-register identities. Preserve unrelated
+        scalar facts outside this array.
+        """
+        lo = -self.array.back
+        hi = lo + 8 * self.array.count
+        result = {p: v for p, v in slots.items() if p < lo or p >= hi}
+        for cell in self.before[word]:
+            p = lo + 8 * cell
+            result[p] = slots.get(p)
+        return result
+
     def prefix(self, word):
         end = 0
         while end in self.before[word]:
@@ -153,3 +174,14 @@ def analyze(rows, frame, array):
                 before[j] = merged
                 pending.append(j)
     return Plan(array, sites, before)
+
+
+def infer_locals(rows, frame):
+    """Treat a leaf's stack words as one sparse layout for indexed accesses.
+
+    SP changes select different subranges. The transfer checks each live
+    allocation and never creates facts for untouched words.
+    """
+    if not any(a.bound is not None for a in frame.accesses.values()):
+        return None
+    return analyze(rows, frame, Array(frame.size, frame.size // 8))
