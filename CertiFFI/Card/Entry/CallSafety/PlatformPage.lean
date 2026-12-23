@@ -91,7 +91,7 @@ theorem readByte (ro : d.writable = false) (i : Nat) (hi : i < 136) :
   have chk := checkAt i hi h
   simp only [okByte, Bool.and_eq_true] at chk
   obtain ⟨⟨hr,hf⟩,_⟩ := chk
-  rw [mem, walk ro h, walk ro h]
+  simp only [mem, Option.bind_eq_bind, Option.bind_some, walk ro h]
   rcases eq : okResult (translate c W11.byte ⟨false, true, false, true⟩ (BitVec.ofNat 64 i))
       with _ | ⟨pa,u⟩
   · rw [eq] at hr; cases hr
