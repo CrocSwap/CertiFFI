@@ -7,7 +7,7 @@ reported arithmetic and path obligations. This module never proves a run.
 from dataclasses import dataclass
 
 from .transfer import memory, writes, writes_flags
-from .loop_stop import comparison
+from .loop_stop import comparison, cursor_order
 
 
 @dataclass(frozen=True)
@@ -237,6 +237,7 @@ def _bound(rows, paths, exits, steps, fixed):
         # Normalize to the condition for continuing around the loop.
         if rows[i].targets[0] == dst:
             cond ^= 1
+        cond, a, b = cursor_order(cond, a, b)
         for r, other in ((a, b), (b, a)):
             if r not in steps or (other is not None and other not in fixed):
                 continue
@@ -331,6 +332,8 @@ def discover(rows, entry=0):
         before, _ = _walk(rows, prefix[:prefix.index(k)])
         left, right = before[a], before[b] if b is not None else (imm, ())
         bypass_code = code ^ int(rows[guard].targets[1] == bypass)
+        if b is not None:
+            bypass_code, left, right = cursor_order(bypass_code, left, right)
         if bypass_code == 2 and bound is not None:
             _need(left == start and right == initial[bound] and length != (0, ()),
                   "ordered bypass must compare the original cursor and limit")

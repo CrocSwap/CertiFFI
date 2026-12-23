@@ -66,6 +66,26 @@ theorem cmpOrdered (g : Vector (BitVec 64) 31) (rm rn : BitVec 5)
   rw [BitVec.shiftLeft_zero, WordResult.read64 g rn hn, WordResult.read64 g rm hm]
   exact orderedCarry _ _ ordered
 
+/-- CMP end, cursor sets HI precisely before the endpoint. The order
+comes from the no-wrap span at the comparison, including the last visit. -/
+theorem cmpHigher (g : Vector (BitVec 64) 31) (rm rn : BitVec 5)
+    (hm : rm.toNat < 31) (hn : rn.toNat < 31)
+    (ordered : g[rm.toNat].toNat ≤ g[rn.toNat].toNat) :
+    condHolds 8#4 (AddSubShift.result true true ⟨1,0,rm,0,rn,31⟩ (KitL1.onGpr g)).2 =
+      !(g[rn.toNat] == g[rm.toNat]) := by
+  change condHolds 8#4 (FlagValue.arithmetic true (KitL1.rd64G rn g)
+    (KitL1.rd64G rm g <<< (0 : Nat))) = _
+  rw [BitVec.shiftLeft_zero, WordResult.read64 g rn hn, WordResult.read64 g rm hm,
+    FlagValue.hi64]
+  apply Bool.eq_iff_iff.mpr
+  simp only [decide_eq_true_eq, BitVec.lt_def, Bool.not_eq_true', beq_eq_false_iff_ne,
+    Ne, ← BitVec.toNat_inj]
+  omega
+
+theorem lsOfHigher {fl : BitVec 4} {b : Bool} (high : condHolds 8#4 fl = !b) :
+    condHolds 9#4 fl = b := by
+  rw [FlagValue.ls, high, Bool.not_not]
+
 theorem hsFlag {fl : BitVec 4} {b : Bool}
     (h : Sail.BitVec.extractLsb fl 1 1 = BitVec.ofBool b) :
     condHolds 2#4 fl = b := by
