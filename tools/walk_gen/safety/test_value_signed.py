@@ -4,7 +4,7 @@ from types import SimpleNamespace
 import unittest
 
 from ..compose_cases import listing as code
-from . import (certification, value_bounds, value_goals, value_link, value_loop, value_segment,
+from . import (certification, linked, value_bounds, value_goals, value_link, value_loop, value_segment,
                value_spec, value_trace, value_visit)
 from .compose import Gap
 from .test_loop_paths import ret
@@ -28,7 +28,20 @@ def select(code_, unsigned=False):
                 ("orr", 1, 0, 5, 0, 31, 0), ret)
 
 
+def bottom(guard=("subsImm", 1, 31, 1, 0, 0), skip=13, latch=1):
+    """GCC -O1: a signed guard against the empty array, then a bottom test for the last index."""
+    return code(("orr", 1, 0, 0, 0, 31, 3), ("movz", 1, 0, 0, 0), guard, ("condBranch", 7, skip),
+                ("ldrReg", 1, 0, 3, 1, 3, 2), ("cbz", 1, 5, 2), ("addImm", 1, 0, 0, 1, 0),
+                ("subsShift", 1, 0, 0, 0, 1, 31), ("condBranch", -4, latch),
+                ("orr", 1, 0, 1, 0, 31, 0), ret)
+
+
 ARRAY = value_loop.ValueInterface((("xs", 64, 0, 1),), 3, ("i",), "True", "i")
+
+
+def modules(rows, abi=ARRAY):
+    fn = linked.Function("f", 0x2000, tuple(row.word for row in rows), tuple(rows), (1,) * len(rows))
+    return certification.value_modules("Test", "Demo", fn, abi, certification.plan(fn, abi))
 
 
 def build(rows, abi=ARRAY):
@@ -40,6 +53,8 @@ def build(rows, abi=ARRAY):
 
 class SignedOrder(unittest.TestCase):
     def test_branch_polarity_and_operand_order(self):
+        # The last two continue while i ≤ length and read one element too far.
+        # Their text is checked here. Lean rejects their read, as it must.
         left, right = "(BitVec.ofNat 64 v0).toInt", "(BitVec.ofNat 64 a0.length).toInt"
         for exit_code, swap, test, taken in ((10, False, f"({left} < {right})", False),
                                              (13, True, f"({left} < {right})", False),
@@ -83,17 +98,74 @@ class SignedOrder(unittest.TestCase):
         self.assertIn("ValueSigned.ge (.inl rfl) ?_ ?_", text)
         self.assertIn("BitVec.toInt_eq_toNat_cond", text)
 
-    def test_unsigned_output_is_unchanged(self):
-        """No signed decision: no signed rule, import or tactic in any module."""
-        fn = SimpleNamespace(name="f", rows=scan(exit_code=2), pc=0x1000,
-                             words=tuple(r.word for r in scan(exit_code=2)))
-        program, plan, em = build(fn.rows)
+    def test_unsigned_program_has_no_signed_text(self):
+        """No signed decision: no signed rule, import or tactic in the module."""
+        program, plan, em = build(scan(exit_code=2))
         self.assertFalse(value_trace.signed(plan))
+        image = modules(scan(exit_code=2))["Image"]
+        for word in ("toInt", "ValueSigned", "order2", "Values]"):
+            self.assertNotIn(word, image)
+        self.assertEqual(value_bounds.candidates(em), [])
+        signed = modules(scan())["Image"]
+        self.assertIn("import CertiFFI.Card.Entry.CallSafety.ValueSigned\n", signed)
+        self.assertEqual(signed.count("import CertiFFI.Card.Entry.CallSafety.ValueSigned"), 1)
+
+    def test_head_tested_index_stays_below_the_length(self):
+        """The read is proved from the generated bound, not from the author's invariant."""
+        for exit_code, swap in ((10, False), (13, True)):
+            program, plan, em = build(scan(exit_code, swap=swap))
+            self.assertEqual(value_bounds.candidates(em), ["v0 ≤ a0.length"])
+            closure = value_bounds.emit(em)
+            self.assertEqual(closure.count("(try simp only [Values, BitVec.toInt_eq_toNat_cond, BitVec.toNat_ofNat] at *)"), 2)
+            self.assertIn("simp only [Values, BitVec.toInt_eq_toNat_cond", value_bounds.safety(em))
+        # A nonzero start or a comparison with a scalar proposes nothing.
+        rows = list(scan())
+        program, plan, em = build(code(("movz", 1, 0, 1, 3), *[tuple([r.tag, *r.fields]) for r in rows[1:]]))
+        self.assertEqual(value_bounds.candidates(em), [])
+
+    def test_narrow_width_in_every_order(self):
+        """Text only: the fixture's counter has no bound, so its module is not a Lean case."""
+        abi = value_loop.ValueInterface((("xs", 32, 0, 1), ("k", 32, 2, None)), 0,
+                                        ("i", "n"), "True", "xs.length - i")
+        x, k = "(BitVec.ofNat 32 (a0[v0]?.getD 0).toNat).toInt", "(BitVec.ofNat 32 a1.toNat).toInt"
+        for cond, test, shown in ((10, f"({x} < {k})", "(xs[i] <ₛ32 k)"), (11, f"({x} < {k})", "(xs[i] <ₛ32 k)"),
+                                  (12, f"({k} < {x})", "(k <ₛ32 xs[i])"), (13, f"({k} < {x})", "(k <ₛ32 xs[i])")):
+            with self.subTest(cond=cond):
+                program, plan, em = build(select(cond), abi)
+                self.assertIn(test, em.emit())
+                self.assertNotIn("BitVec.ofNat 64 (a0", em.emit())
+                rule = ("ge", "lt", "gt", "le")[cond - 10]
+                si = value_spec.Interface(em)
+                text = "\n".join(value_segment.segment(si, s) for s in plan.body)
+                self.assertIn(f"ValueSigned.{rule} (.inl rfl) ?_ ?_", text)
+                preview = value_trace.preview(program, abi, plan)
+                self.assertTrue(any(shown in e.guard for e in preview.edges), [e.guard for e in preview.edges])
+
+    def test_constant_guard_and_equality_latch(self):
+        abi = value_loop.ValueInterface((("xs", 64, 0, 1),), 0, ("i",), "True", "xs.length - i")
+        program, plan, em = build(bottom(), abi)
+        visit = em.emit()
+        self.assertIn("if ((BitVec.ofNat 64 0).toInt < (BitVec.ofNat 64 a0.length).toInt) then (.inr", visit)
+        self.assertIn("(if (a0.length = (v0 + 1)) then (.inl a0.length", visit)
+        # The read needs the index strictly inside, from the guard and the latch.
+        self.assertEqual(value_bounds.candidates(em), ["v0 < a0.length"])
+        self.assertIn("simp only [Values, BitVec.toInt_eq_toNat_cond", value_bounds.emit(em))
         si = value_spec.Interface(em)
-        text = "\n".join([em.emit(), value_bounds.emit(em), value_bounds.safety(em), value_goals.emit(em),
-                          *(value_segment.segment(si, s) for s in (plan.entry, *plan.bypass, *plan.body))])
-        for word in ("toInt", "ValueSigned", "order2"):
-            self.assertNotIn(word, text)
+        text = "\n".join(value_segment.segment(si, s) for s in (plan.entry, *plan.bypass, *plan.body))
+        self.assertIn("ValueSigned.le (.inr rfl) ?_ ?_", text)
+        self.assertIn("ValueSigned.ne (.inr rfl) ?_ ?_", text)
+        self.assertIn("FlagValue.arithmetic true z1.g[1] 0#64", text)
+        self.assertIn("(stack : BitVec 64)", text)
+        self.assertIn("simp only [bound, Values] at hb", text)
+        self.assertRegex(text, r"condHolds 1#4 \(z\d+\.fl\.getD 0#4\) = \(!decide \(a0\.length = \(v0 \+ 1\)\)\)")
+        self.assertIn("import CertiFFI.Card.Entry.CallSafety.ValueSigned\n", modules(bottom(), abi)["Image"])
+
+    def test_constant_compare_shapes(self):
+        abi = value_loop.ValueInterface((("xs", 64, 0, 1),), 0, ("i",), "True", "xs.length - i")
+        # SUBS with a result register and a comparison of the stack pointer have no value form.
+        for guard in (("subsImm", 1, 4, 1, 0, 0), ("subsImm", 1, 31, 31, 0, 0)):
+            with self.subTest(guard=guard), self.assertRaises(ValueError):
+                build(bottom(guard), abi)
 
     def test_other_conditions_stay_refused(self):
         for bad in (4, 5, 6, 7):

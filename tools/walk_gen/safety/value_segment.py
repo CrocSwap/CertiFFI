@@ -25,6 +25,12 @@ def compare(i, row, prev, nxt):
     g = f"{prev}.g"
     # Proving a change of representation after substituting a full snapshot
     # can normalize every earlier load. Prove it once on arbitrary GPRs.
+    if row.tag == "subsImm":
+        expr, proof = flag_value.nzcv(i, row, "baseRegs", {j: f"baseRegs[{j}]" for j in range(31)},
+                                      flags=None, sp="stack")
+        return f"""have fl{i} : {nxt}.fl.getD 0#4 = {expr.replace('baseRegs', g)} := by
+  have project (baseRegs : Vector (BitVec 64) 31) (stack : BitVec 64) := {proof}
+  exact project {g} {prev}.sp"""
     expr, proof = flag_value.nzcv(i, row, "baseRegs",
                                   {j: f"baseRegs[{j}]" for j in range(31)}, flags=None)
     return f"""have fl{i} : {nxt}.fl.getD 0#4 = {expr.replace('baseRegs', g)} := by
@@ -42,15 +48,15 @@ def finish(names, loads, order=False):
 
 
 def comparison(bits, code, g, fl, source, test, simp, tail):
-    if code not in (2, 3, 8, 9, 10, 11, 12, 13):
+    if code not in (0, 1, 2, 3, 8, 9, 10, 11, 12, 13):
         raise ValueError("unsupported register comparison")
-    invert = code in (2, 9, 10, 13)
+    invert = code in (1, 2, 9, 10, 13)
     result = f"decide {test}"
     if invert:
         result = f"!decide {test}"
-    if code >= 10:
+    if code >= 10 or code < 2:
         # Each operand is the register interpretation at the comparison.
-        rule = ("ge", "lt", "gt", "le")[code - 10]
+        rule = {0: "eq", 1: "ne", 10: "ge", 11: "lt", 12: "gt", 13: "le"}[code]
         return f"""have pred{g} : condHolds {code}#4 ({fl}.fl.getD 0#4) = ({result}) := by
   change condHolds {code}#4 ({source[1]}.fl.getD 0#4) = _
   rw [fl{source[0]}]
@@ -98,7 +104,9 @@ def segment(si, s):
         facts = [f"reg{r}" for r in sk.carried + sk.stable]
         lines += [f"rintro u start ⟨g,snap,kept,{','.join(facts)}⟩",
                   "let t : StateSnap := { initial s with g := g }",
-                  "have origin : t.g = g := rfl", "simp only [bound] at hb"]
+                  "have origin : t.g = g := rfl",
+                  # omega reads a single carried value at type Nat, not at the abbreviation.
+                  "simp only [bound, Values] at hb" if order else "simp only [bound] at hb"]
         names.extend(facts)
     else:
         lines += ["intro u start snap", "let t := initial s", "have origin : t.g = s.regs.gpr := rfl"]
@@ -155,7 +163,7 @@ have perm{i} : ReadOK s {prev}.V ({addr}) {size} d{i} := by
         # Keep the recorded snapshot opaque during instruction reduction.
         nxt = f"z{i}"
         lines.append(f"let {nxt} := {ns}.after{i} img t{suffix}")
-        if tag == "subsShift":
+        if tag in ("subsShift", "subsImm"):
             lines.append(compare(i, row, prev, nxt))
             flags = (i, nxt)
         if tag in ("csinc", "csel", "condBranch"):

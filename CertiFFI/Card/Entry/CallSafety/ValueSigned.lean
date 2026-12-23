@@ -2,7 +2,7 @@
 module
 public import CertiFFI.Card.Entry.CallSafety.CompareValue
 
-/-! Signed conditions after CMP, over the natural-number reading of both operands.
+/-! Equality and signed conditions after CMP, over the natural-number reading of both operands.
 
 A value loop reads each register as a natural number. A signed test keeps the
 machine meaning: the two numbers are compared as two's-complement values of the
@@ -14,6 +14,20 @@ open CertiFFI.Card.Rules.Release.Export
 open IsaWitness.Forms.Impl IsaWitness.Forms.Impl.Forms
 open FlagValue
 set_option autoImplicit false
+
+theorem eq {w : Nat} (hw : CompareValue.Width w) {x y : BitVec w} {a b : Nat}
+    (hx : x.toNat = a) (hy : y.toNat = b) :
+    condHolds 0#4 (arithmetic true x y) = decide (a = b) := by
+  subst hx hy
+  rw [CompareValue.sub_eq hw x y, decide_eq_decide]
+  exact BitVec.toNat_inj.symm
+
+theorem ne {w : Nat} (hw : CompareValue.Width w) {x y : BitVec w} {a b : Nat}
+    (hx : x.toNat = a) (hy : y.toNat = b) :
+    condHolds 1#4 (arithmetic true x y) = !decide (a = b) := by
+  subst hx hy
+  rw [CompareValue.sub_ne hw x y, ← decide_not, decide_eq_decide]
+  exact not_congr BitVec.toNat_inj.symm
 
 theorem lt {w : Nat} (hw : CompareValue.Width w) {x y : BitVec w} {a b : Nat}
     (hx : x.toNat = a) (hy : y.toNat = b) :
