@@ -54,6 +54,7 @@ class Plan:
     inferred: frozenset
     deltas: tuple
     call_words: frozenset
+    rows: tuple
 
 
 def _root(expr):
@@ -148,7 +149,8 @@ def analyze(rows, trace, *, calls, frame, keeps):
     inferred = frozenset.intersection(*exits) if exits else frozenset()
     deltas = tuple((_sp(step.before), _sp(step.after)) for step in trace)
     return Plan(tuple(before), tuple(after), tuple(needs), tuple(gaps), inferred,
-                deltas, frozenset(i for i, row in enumerate(rows) if row.tag == "bl"))
+                deltas, frozenset(i for i, row in enumerate(rows) if row.tag == "bl"),
+                tuple(rows))
 
 
 @dataclass(frozen=True)
@@ -352,14 +354,14 @@ def resume(plan, prior, word, *, live, equations, writes=(), exclude=None,
            entry="a", snap="t"):
     """Transport a projected live map across a single ordinary block.
 
-    The block starts with the returned snapshot. Its local equations must
+    The block starts with the returned or control-flow snapshot. Local equations must
     be about that snapshot. Store address proofs normalize to entry roots.
     """
     from .versions import preserve
-    if (prior not in plan.call_words or not prior < word < len(plan.before)
+    if (not 0 <= prior < word < len(plan.before)
             or any(prior < i < word for i in plan.call_words)
             or equations.start != prior + 1 or max(equations.states) != word):
-        raise ValueError("expected one ordinary block after the call")
+        raise ValueError("expected one complete ordinary block")
     history = tuple(writes)
     expected = [i for i in range(prior + 1, word)
                 if equations.steps[i].access and equations.steps[i].access.write]
@@ -409,7 +411,7 @@ def resumed_address(plan, prior, word, *, live, equations, entry="a"):
     """Rebase an immediate access through a retained copy of a buffer pointer."""
     from ..record_segments import _terms
     from .transfer import memory
-    if prior not in plan.call_words or equations.start != prior + 1:
+    if not 0 <= prior < word < len(plan.before) or equations.start != prior + 1:
         raise ValueError("expected a resumed block")
     access = equations.steps[word].access
     if access is None:
@@ -430,3 +432,27 @@ def resumed_address(plan, prior, word, *, live, equations, entry="a"):
                     f"exact congrArg (fun x => x + BitVec.ofInt 64 ({off})) "
                     f"(Eq.trans ({equations.local_eq(word, rn)}) ({proof})) }})")
     raise ValueError("no retained copy of buffer pointer")
+
+
+def initial(plan, word, *, snapshots, steps, roots, entry="a", snap="t"):
+    """Build the entry block's pre-call map from its exact symbolic snapshots."""
+    from .equations import projections
+    eq = projections(plan.rows, steps, snapshots)
+    if eq.start != 0 or max(eq.states) != word:
+        raise ValueError("expected the complete first block")
+    return establish_block(plan, word, sp=eq.sp(word), reg=eq.reg, gpr=eq.gpr,
+                           writes=block_stores(snapshots, steps, eq.address),
+                           exclude=buffer_exclusion(roots), entry=entry, snap=snap)
+
+
+def between(plan, prior, word, *, snapshots, steps, roots, live, entry="a", snap="t"):
+    """Carry the returned live map to the end of an ordinary segment."""
+    from .equations import projections
+    eq = projections(plan.rows, steps, snapshots)
+
+    def address(i):
+        return resumed_address(plan, prior, i, live=live, equations=eq, entry=entry)
+
+    return resume(plan, prior, word, live=live, equations=eq,
+                  writes=block_stores(snapshots, steps, address),
+                  exclude=buffer_exclusion(roots), entry=entry, snap=snap)
