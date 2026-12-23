@@ -13,6 +13,16 @@ def prologue(spec):
     return f"{PROGRAM.card}.Standalone.{_camel_name(spec.symbol)}Prologue"
 
 
+def fill_steps(snapshots):
+    """Expose the block's memory updates before applying the patch lemma."""
+    writes = [post[-1] for _, _, pre, post in snapshots if pre[-1] != post[-1]]
+    if not writes:
+        return ""
+    names = " ".join(view.lstrip("(").split()[0] for view in reversed(writes))
+    return (f"    change Standalone.Filled P {writes[-1]}\n"
+            f"    unfold {names}\n" + "    apply Standalone.Filled.patchAt\n" * len(writes))
+
+
 def emit(caller, plan, *, replay=None):
     spec = plan.spec
     block = plan.blocks[0]
@@ -48,8 +58,7 @@ open IsaWitness.Forms.Impl IsaWitness.Forms.Impl.Forms
 """
         body = replay.block(0, address=eq.address, sp=eq.sp, code=f"{entry}.Live.code code",
                             at_pc="initial.cursor", initial="initial.snap", plan="EnvelopePlan.access c")
-        patches = sum(x.access is not None and x.access.write for x in replay.steps[:word])
-        fill = "    apply Standalone.Filled.patchAt\n" * patches
+        fill = fill_steps(replay.snapshots[0])
         proof = f"""  let base := Shared.base {listing}
   let g := s.regs.gpr
   let sp := s.regs.SP_EL0
