@@ -1,0 +1,37 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Local register equations across copies and opaque register writes."""
+import unittest
+
+from .test_equation_writeback import project
+
+
+class ProjectionPaths(unittest.TestCase):
+    def test_copy_across_unrelated_result(self):
+        p = project(0xaa0103e3, 0xca020000)
+        self.assertEqual(p.local(2, 3), "g[1]")
+        self.assertIn("Transfer.copyX", p.reg(2, 1, 3))
+        self.assertIn("Vector.getElem_setIfInBounds_ne", p.local_eq(2, 3))
+        with self.assertRaises(ValueError):
+            p.local(2, 0)
+
+    def test_add_from_stack(self):
+        p = project(0x910043e2, 0xca020000)
+        self.assertEqual(p.local(2, 2), "(sp + 16#64)")
+        self.assertIn("Transfer.addSP", p.local_eq(2, 2))
+
+    def test_page(self):
+        p = project(0x90000004, 0x91004084, 0xaa0103e3)
+        eq = p.page(3, 4, "layout", "address")
+        self.assertIn("(layout).finish", eq)
+        self.assertIn("(layout).machine", eq)
+        for word, reg in [(1, 4), (3, 3), (3, 31)]:
+            with self.assertRaises(ValueError):
+                p.page(word, reg, "layout", "address")
+        stale = project(0x90000004, 0x91004084, 0xaa0103e4)
+        with self.assertRaises(ValueError):
+            stale.page(3, 4, "layout", "address")
+
+    def test_zero_extended_move(self):
+        p = project(0x12800001)
+        self.assertEqual(p.local(1, 1), "4294967295#64")
+        self.assertEqual(p.local_eq(1, 1), p.immediate(1, 1, 64))

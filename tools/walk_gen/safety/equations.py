@@ -95,11 +95,12 @@ class Projections:
             if not (row.tag == "orr" and f[0] and f[1] == f[3] == 0 and f[4] == 31 and f[2] < 31):
                 return None
             lines.append(f"rw [{name}, Vector.getElem_setIfInBounds (by decide), "
-                         "if_pos (by decide +kernel), Transfer.copyX _ _ _ (by decide)]")
+                         "ite_eq_left (by decide +kernel), Transfer.copyX _ _ _ (by decide)]")
             r = f[2]
             copied = True
         if not copied:
             return None
+        lines[-1] += " <;> rfl"
         return (f"(show {self.gpr(i)}[{j}] = {self._root(r)} from by "
                 + "; ".join(lines) + ")")
 
@@ -125,7 +126,7 @@ class Projections:
         g, sp = self.states[k-1][:2]
         tail += [f"rw [{low}, Vector.getElem_setIfInBounds_self (by decide)]",
                  f"apply ({proof}).finish {self.gpr(k)} {self.states[k][1]}",
-                 f"rw [{page}, Vector.getElem_setIfInBounds (by decide), if_pos (by decide +kernel)]",
+                 f"rw [{page}, Vector.getElem_setIfInBounds (by decide), ite_eq_left (by decide +kernel)]",
                  f"exact ({proof}).machine {g} {sp}"]
         return f"(show {self.gpr(i)}[{j}] = {addr} from by " + "; ".join(tail) + ")"
 

@@ -87,7 +87,13 @@ def memory(row):
         width = 4 << sf
         disp = imm*width if t.endswith("U") else signed(imm, 9)
         lanes = (rt,)
-    elif t == "ldrReg":
+    elif t in ("ldrbReg", "strbReg"):
+        _, _, _, rn, rt = f
+        return rn, 1, (rt,), None, None
+    elif t == "sturb":
+        imm, rn, rt = f
+        return rn, 1, (rt,), signed(imm, 9), None
+    elif t in ("ldrReg", "strReg"):
         sf, _, _, _, rn, rt = f
         return rn, 4 << sf, (rt,), None, None
     else:
@@ -137,7 +143,7 @@ def _constant(k, width=64):
 
 
 def _index(f, regs, size):
-    _, rm, option, shift, _, _ = f
+    rm, option, shift, _, _ = f[-5:]
     x = regs[rm] if rm != 31 else _constant(0)
     bits = {2: 32, 3: 64, 6: 32, 7: 64}.get(option)
     if not bits or not x or x.width < bits or x.source != "constant" or x.stride:
@@ -155,7 +161,7 @@ def _step(i, row, state, preserved):
     mem = memory(row)
     if mem:
         rn, width, lanes, disp, wb = mem
-        if t == "ldrReg":
+        if disp is None:
             disp = _index(f, old, width)
         access = Access(_offset(old[rn], disp), width*len(lanes),
                         t.startswith("st"), width, lanes)
