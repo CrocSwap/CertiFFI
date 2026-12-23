@@ -1,0 +1,206 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Read declared functions from a single linked little-endian AArch64 image."""
+from dataclasses import dataclass
+from pathlib import Path
+import re
+import struct
+
+from ..encodings import Row, decode, require
+from ..render import cases, operand
+from .transfer import memory
+
+
+@dataclass(frozen=True)
+class Function:
+    name: str
+    pc: int
+    words: tuple[int, ...]
+    rows: tuple[Row, ...]
+    widths: tuple[int, ...]
+
+
+def _ident(name):
+    require(isinstance(name, str) and name != "_" and re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", name),
+            f"unsupported identifier {name!r}")
+    return name
+
+
+def _slice(data, start, size):
+    require(start + size <= len(data), "truncated ELF range")
+    return data[start:start + size]
+
+
+def _tables(data):
+    require(data[:7] == b"\x7fELF\x02\x01\x01", "expected little-endian ELF64")
+    header = struct.unpack("<HHIQQQIHHHHHH", _slice(data, 16, 48))
+    typ, machine, version, _, ph, sh, _, ehsize, ps, pn, ss, sn, _ = header
+    require((typ, machine, version) == (2, 183, 1), "expected linked AArch64 executable")
+    require((ehsize, ps, ss) == (64, 56, 64) and pn and sn, "invalid ELF tables")
+    sections = list(struct.iter_unpack("<IIQQQQIIQQ", _slice(data, sh, ss * sn)))
+    segments = []
+    for kind, flags, off, va, _, size, memsz, align in struct.iter_unpack(
+            "<IIQQQQQQ", _slice(data, ph, ps * pn)):
+        require(kind not in (2, 3), "expected static ELF without runtime relocation")
+        if kind == 1:
+            require(size <= memsz and off + size <= len(data) and va + memsz <= 2**64,
+                    "invalid load segment")
+            require(align <= 1 or (align & (align - 1) == 0 and (va - off) % align == 0),
+                    "incongruent load segment")
+            segments.append((va, va + memsz, va + size, off, flags))
+    for _, kind, _, _, _, size, _, target, _, _ in sections:
+        if kind in (4, 9, 19) and size:
+            require(0 < target < sn and not sections[target][2] & 4,
+                    "unresolved text relocation")
+    return sections, segments
+
+
+def _symbols(data, sections, wanted):
+    found = {}
+    for _, kind, _, _, off, size, link, _, _, stride in sections:
+        if kind != 2:  # SHT_SYMTAB. Dynamic symbols may mirror the same definitions.
+            continue
+        require(stride == 24 and size % stride == 0, "invalid symbol table")
+        require(link < len(sections) and sections[link][1] == 3, "missing string table")
+        strings = _slice(data, *sections[link][4:6])
+        for pos, info, _, idx, pc, length in struct.iter_unpack(
+                "<IBBHQQ", _slice(data, off, size)):
+            end = strings.find(b"\0", pos)
+            require(end >= 0, "invalid symbol name")
+            name = strings[pos:end].decode("ascii", errors="replace")
+            if name not in wanted or not idx:
+                continue
+            require(name not in found, f"ambiguous symbol {name}")
+            require(info & 15 == 2 and idx < len(sections), f"not a function: {name}")
+            found[name] = pc, length, sections[idx]
+    return found
+
+
+def _page_row(name, i, word):
+    # Diagnose unsupported envelopes and calls before the generic CFG checks.
+    from .compose import ENCODINGS, Gap
+    from .step_table import TABLE
+    row = decode(name, i, word, ENCODINGS, allow_dit_sys=True)
+    if row.tag in ("br", "blr"):
+        raise Gap(i, row.tag, "control", "indirect transfer needs a proven target set")
+    entry = TABLE.get(row.tag)
+    if entry is None:
+        raise Gap(i, row.tag, "step", "no recorded step theorem")
+    if entry.mode == "system":
+        raise Gap(i, row.tag, "step", "system step requires DIT/SSBS envelope")
+    if entry.mode == "call":
+        raise Gap(i, row.tag, "control", "call requires a callee contract")
+    return row
+
+
+def _function(data, name, extent, segments):
+    pc, size, section = extent
+    _, kind, flags, va, off, length, *_ = section
+    end = pc + size
+    require(size and (pc | size) % 4 == 0 and end <= 2**55, f"invalid extent: {name}")
+    require(kind == 1 and flags & 6 == 6 and va <= pc and end <= va + length,
+            f"outside executable section: {name}")
+    hits = [s for s in segments if s[0] < end and pc < s[1]]
+    require(len(hits) == 1, f"missing or ambiguous mapping: {name}")
+    base, _, limit, start, perms = hits[0]
+    file = off + pc - va
+    require(perms & 1 and base <= pc and end <= limit and file == start + pc - base,
+            f"outside executable mapping: {name}")
+    words = tuple(w for w, in struct.iter_unpack("<I", _slice(data, file, size)))
+    rows = tuple(_page_row(name, i, w) for i, w in enumerate(words))
+    require(any(row.tag == "ret" for row in rows), f"missing RET: {name}")
+    for i, row in enumerate(rows):
+        if row.tag == "ret":
+            require(row.fields == (30,), f"expected RET X30: {name}[{i}]")
+            continue
+        require(row.flow not in ("call", "indirect") and
+                all(0 <= j < len(rows) for j in row.targets),
+                f"unsupported control edge: {name}[{i}]")
+    widths = tuple(access[1] if (access := memory(row)) else 1 for row in rows)
+    return Function(name, pc, words, rows, widths)
+
+
+def load_image(path, symbols):
+    """Resolve static function symbols in declaration order, independent of ELF order."""
+    names = tuple(_ident(name) for name in symbols)
+    require(names and len(names) == len(set(names)), "empty or duplicate declarations")
+    data = Path(path).read_bytes()
+    sections, segments = _tables(data)
+    found = _symbols(data, sections, set(names))
+    missing = set(names) - found.keys()
+    require(not missing, f"unresolved symbols: {sorted(missing)}")
+    spans = sorted((pc, pc + size) for pc, size, _ in found.values())
+    require(all(a[1] <= b[0] for a, b in zip(spans, spans[1:])), "overlapping functions")
+    return {name: _function(data, name, found[name], segments) for name in names}
+
+
+def manifest(functions):
+    return {name: {"pc": fn.pc, "words": list(fn.words),
+                   "returns": [fn.pc + 4*i for i, row in enumerate(fn.rows) if row.tag == "ret"]}
+            for name, fn in functions.items()}
+
+
+def _listing(fn, layout):
+    scope = f"{layout}.{_ident(fn.name)}"
+    ops = cases("ops", "Listing.Op", [operand(row) for row in fn.rows]).rstrip()
+    words = ", ".join(f"{word:#010x}" for word in fn.words)
+    widths = "".join(f"if i = {i} then {w} else "
+                     for i, w in enumerate(fn.widths) if w != 1)
+    arg = "i" if widths else "_"
+    field = f"{fn.name}PC"
+    return f"""namespace {scope}
+
+{ops}
+
+def listing : Listing.Text where
+  entry := 0
+  count := {len(fn.rows)}
+  words i := (ops i).encode
+  op := ops
+  flow i := (ops i).indices i
+
+theorem decoded : (List.range listing.count).map listing.words = [{words}] := by
+  decide +kernel
+
+def width ({arg} : Nat) : Nat := {widths}1
+abbrev site (img : Image) := Layout.pc img.{field} listing
+abbrev Loaded (img : Image) (plan : AccessPlan) (E : Env) :=
+  Layout.Placed plan E img.{field} listing width
+
+def accessPlan := Layout.plan (fun _ => image.{field}) (fun _ => width) [listing]
+
+theorem loaded {{E : Env}}
+    (h : ∀ i < listing.count, E.code (site image i) (listing.words i)) :
+    Loaded image accessPlan E :=
+  Layout.placed (base := fun _ => image.{field}) (width := fun _ => width)
+    (ts := [listing]) (by decide +kernel) (by simp) h (by decide +kernel)
+
+end {scope}
+"""
+
+
+def emit_image(functions, namespace, layout):
+    """Emit the body of a module importing CallSafety.LayoutPlan and Return."""
+    for component in namespace.split("."):
+        _ident(component)
+    _ident(layout)
+    require(functions and all(key == fn.name for key, fn in functions.items()),
+            "inconsistent function names")
+    fields = "\n".join(f"  {fn.name}PC : BitVec 64" for fn in functions.values())
+    pcs = ", ".join(hex(fn.pc) for fn in functions.values())
+    listings = "\n".join(_listing(fn, layout) for fn in functions.values())
+    return f"""namespace {namespace}
+open CertiFFI.Card.Entry CertiFFI.Card.Entry.CallSafety
+open CertiFFI.Card.Walk CertiFFI.Card.Walk.Region CertiFFI.Card.Walk.OpStep
+open CertiFFI.Card.Walk.CalleeFrame CertiFFI.Card.Rules.Release.Export
+set_option autoImplicit false
+set_option maxRecDepth 16000
+set_option maxHeartbeats 2000000
+
+structure Image where
+{fields}
+
+def image : Image := ⟨{pcs}⟩
+
+{listings}
+end {namespace}
+"""

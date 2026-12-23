@@ -34,13 +34,22 @@ theorem neFlag {fl : BitVec 4} {b : Bool}
   rw [h]
   cases b <;> rfl
 
+theorem cursorEqSized (p : BitVec 64) (size : Nat) (hs : 0 < size)
+    {i n : Nat} (hi : i ≤ n) (lo : p.toNat + size * n ≤ 2^55) :
+    (p + BitVec.ofNat 64 (size * i) == p + BitVec.ofNat 64 (size * n)) = (i == n) := by
+  apply Bool.eq_iff_iff.mpr
+  rw [beq_iff_eq, beq_iff_eq]
+  refine ⟨fun eq => ?_, fun eq => by rw [eq]⟩
+  rw [← BitVec.toNat_inj, BitVec.toNat_add, BitVec.toNat_add,
+      BitVec.toNat_ofNat, BitVec.toNat_ofNat] at eq
+  have := Nat.mul_le_mul_left size hi
+  apply Nat.eq_of_mul_eq_mul_left hs
+  omega
+
 theorem cursorEq (p : BitVec 64) {i n : Nat} (hi : i ≤ n)
     (lo : p.toNat + 8 * n ≤ 2^55) :
-    (p + BitVec.ofNat 64 (8 * i) == p + BitVec.ofNat 64 (8 * n)) = (i == n) := by
-  apply Bool.eq_iff_iff.mpr
-  rw [beq_iff_eq, beq_iff_eq, ← BitVec.toNat_inj, BitVec.toNat_add, BitVec.toNat_add,
-      BitVec.toNat_ofNat, BitVec.toNat_ofNat]
-  omega
+    (p + BitVec.ofNat 64 (8 * i) == p + BitVec.ofNat 64 (8 * n)) = (i == n) :=
+  cursorEqSized p 8 (by decide) hi lo
 
 end CertiFFI.Card.Entry.CallSafety.Loop
 end

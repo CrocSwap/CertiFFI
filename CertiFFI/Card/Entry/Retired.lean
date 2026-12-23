@@ -2,6 +2,7 @@
 module
 public import CertiFFI.Card.Entry.Site
 public import CertiFFI.Card.Walk.Listing
+public import CertiFFI.Card.Walk.OpStepLoadReg
 public import CertiFFI.Card.Interrupt.Allowed
 
 @[expose] public noncomputable section
@@ -15,19 +16,29 @@ open IsaWitness.Std.UserView CertiFFI.Card.Rules.Release.Export
 open KitMem S3RebuildCfg SvebM1b CycleKeepsUser
 set_option autoImplicit false
 
+/-- Address operands are interpreted on the incoming register vector. -/
+inductive AccessIndex where
+  | reg (rm : BitVec 5)
+  | extended (rm : BitVec 5) (opt : BitVec 3) (shift : Nat)
+
+def AccessIndex.offset (ix : AccessIndex) (g : Vector (BitVec 64) 31) : VA :=
+  match ix with
+  | .reg rm => KitL1.rd64G rm g
+  | .extended rm opt shift => regOffsetG rm opt shift g
+
 structure Access where
   rn : BitVec 5
   offset : BitVec 64
   size : Nat
   write : Bool
-  /-- When present, read this X register in the pre-state instead of the immediate offset. -/
-  indexReg : Option (BitVec 5) := none
+  /-- An indexed address uses the incoming register and its encoded extension instead of an immediate. -/
+  index : Option AccessIndex := none
 
 def Access.addr (d : Access) (s : State) : VA :=
   baseOf s.regs.gpr s.regs.SP_EL0 d.rn +
-    match d.indexReg with
+    match d.index with
     | none => d.offset
-    | some rm => KitL1.rd64G rm s.regs.gpr
+    | some ix => ix.offset s.regs.gpr
 
 /-- Unsupported forms are distinct from instructions without a data access. -/
 inductive Shape where
@@ -38,10 +49,40 @@ inductive Shape where
 def indexedByte (rn rm rt : BitVec 5) (opt : BitVec 3) (scale : BitVec 1)
     (write : Bool) : Shape :=
   if opt = 3#3 ∧ scale = 0#1 ∧ rn.toNat ≠ 31 ∧ rm.toNat < 31 ∧ rt.toNat ≠ 31 then
-    .memory ⟨rn,0,1,write,some rm⟩
+    .memory ⟨rn,0,1,write,some (.reg rm)⟩
   else .unsupported
 
 def shape : Listing.Op → Shape
+  | .ldrhReg x => .memory ⟨x.Rn,0,
+      IsaWitness.Forms.Impl.LdstKit.dbytes (LoadStore.LdrhReg.dsz x),false,some (.extended x.Rm x.opt (LoadStore.LdrhReg.shiftOf x))⟩
+  | .ldrsbReg x => .memory ⟨x.Rn,0,
+      IsaWitness.Forms.Impl.LdstKit.dbytes (LoadStore.LdrsbReg.dsz x),false,some (.extended x.Rm x.opt (LoadStore.LdrsbReg.shiftOf x))⟩
+  | .ldrshReg x => .memory ⟨x.Rn,0,
+      IsaWitness.Forms.Impl.LdstKit.dbytes (LoadStore.LdrshReg.dsz x),false,some (.extended x.Rm x.opt (LoadStore.LdrshReg.shiftOf x))⟩
+  | .ldrswReg x => .memory ⟨x.Rn,0,
+      IsaWitness.Forms.Impl.LdstKit.dbytes (LoadStore.LdrswReg.dsz x),false,some (.extended x.Rm x.opt (LoadStore.LdrswReg.shiftOf x))⟩
+  | .strhReg x => .memory ⟨x.Rn,0,
+      IsaWitness.Forms.Impl.LdstKit.dbytes (LoadStore.StrhReg.dsz x),true,some (.extended x.Rm x.opt (LoadStore.StrhReg.shiftOf x))⟩
+  | .strReg x => .memory ⟨x.Rn,0,
+      IsaWitness.Forms.Impl.LdstKit.dbytes (LoadStore.StrReg.dsz x),true,some (.extended x.Rm x.opt (LoadStore.StrReg.shiftOf x))⟩
+  | .sturb x => .memory ⟨x.Rn,LoadStore.Sturb.offset x,
+      IsaWitness.Forms.Impl.LdstKit.dbytes (LoadStore.Sturb.dsz x),true,none⟩
+  | .ldrsbU x => .memory ⟨x.Rn,LoadStore.LdrsbImmU.offset x,
+      IsaWitness.Forms.Impl.LdstKit.dbytes (LoadStore.LdrsbImmU.dsz x),false,none⟩
+  | .ldrshU x => .memory ⟨x.Rn,LoadStore.LdrshImmU.offset x,
+      IsaWitness.Forms.Impl.LdstKit.dbytes (LoadStore.LdrshImmU.dsz x),false,none⟩
+  | .ldrswU x => .memory ⟨x.Rn,LoadStore.LdrswImmU.offset x,
+      IsaWitness.Forms.Impl.LdstKit.dbytes (LoadStore.LdrswImmU.dsz x),false,none⟩
+  | .ldursb x => .memory ⟨x.Rn,LoadStore.Ldursb.offset x,
+      IsaWitness.Forms.Impl.LdstKit.dbytes (LoadStore.Ldursb.dsz x),false,none⟩
+  | .ldursh x => .memory ⟨x.Rn,LoadStore.Ldursh.offset x,
+      IsaWitness.Forms.Impl.LdstKit.dbytes (LoadStore.Ldursh.dsz x),false,none⟩
+  | .ldursw x => .memory ⟨x.Rn,LoadStore.Ldursw.offset x,
+      IsaWitness.Forms.Impl.LdstKit.dbytes (LoadStore.Ldursw.dsz x),false,none⟩
+  | .ldrReg x => .memory ⟨x.Rn,0,IsaWitness.Forms.Impl.LdstKit.dbytes (LoadStore.LdrReg.dsz x),
+      false,some (.extended x.Rm x.opt (LoadStore.LdrReg.shiftOf x))⟩
+  | .stur x => .memory ⟨x.Rn,LoadStore.Stur.offset x,
+      IsaWitness.Forms.Impl.LdstKit.dbytes (LoadStore.Stur.dsz x),true,none⟩
   | .ldrbReg x => indexedByte x.Rn x.Rm x.Rt x.opt x.S false
   | .strbReg x => indexedByte x.Rn x.Rm x.Rt x.opt x.S true
   -- Post-indexed instructions access the old base. The encoded offset
@@ -56,13 +97,20 @@ def shape : Listing.Op → Shape
       2 * IsaWitness.Forms.Impl.LdstKit.dbytes (LoadStore.StpPost.dsz x),true,none⟩
   | .ldur x => .memory ⟨x.Rn,LoadStore.Ldur.offset x,
       IsaWitness.Forms.Impl.LdstKit.dbytes (LoadStore.Ldur.dsz x),false,none⟩
+  | .ldrhU x => .memory ⟨x.Rn,LoadStore.LdrhImmU.offset x,2,false,none⟩
+  | .strhU x => .memory ⟨x.Rn,LoadStore.StrhImmU.offset x,2,true,none⟩
   | .ldrbU x => .memory ⟨x.Rn,LoadStore.LdrbImmU.offset x,1,false,none⟩
   | .strbU x => .memory ⟨x.Rn,LoadStore.StrbImmU.offset x,1,true,none⟩
   | .stpPre x => .memory ⟨x.Rn,LoadStore.StpPre.offset x,
       2 * IsaWitness.Forms.Impl.LdstKit.dbytes (LoadStore.StpPre.dsz x),true,none⟩
   | .ldpPost x => .memory ⟨x.Rn,0,
       2 * IsaWitness.Forms.Impl.LdstKit.dbytes (LoadStore.LdpPost.dsz x),false,none⟩
+  | .lslv _ | .asrv _ | .rorv _ | .csneg _ => .noData
+  | .cbnz _ | .tbz _ | .tbnz _ => .noData
+  | .addExtend _ | .subsExtend _ | .umaddl _ | .smaddl _ | .msub _ | .adr _ | .nop
+  | .ccmpReg _ | .ccmpImm _ | .ccmnImm _ => .noData
   | .adc _ | .sbc _ | .sbcs _ | .addShift _ | .subsShift _ | .addsImm _
+  | .rbit _ | .andsImm _ => .noData
   | .andsShift _ | .bfm _ | .csel _ | .csinv _ | .eorImm _ | .extr _ | .lsrv _
   | .madd _ | .orn _ | .orrImm _ | .rev _ | .umulh _ => .noData
   | .movk _ | .movn _ | .addsShift _ | .adcs _ | .sbfm _ => .noData

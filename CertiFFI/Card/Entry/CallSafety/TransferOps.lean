@@ -47,6 +47,13 @@ theorem loadX (d : Word) :
   rw [KitLoad.castWidth_same]
   exact BitVec.eq_of_toNat_eq (KitLoad.loadVal_x_zx (by decide) d)
 
+theorem loadW {bits : Nat} (d : BitVec bits) (h : bits ≤ 32) :
+    LdstKit.loadVal bits 32 false (Sail.BitVec.castWidth d) = d.setWidth 64 := by
+  apply BitVec.eq_of_toNat_eq
+  rw [KitLoad.castWidth_same, KitLoad.loadVal_w_zx h, BitVec.toNat_setWidth]
+  have bound : d.toNat < 2^64 := Nat.lt_of_lt_of_le d.isLt (Nat.pow_le_pow_right (by decide) (by omega))
+  exact (Nat.mod_eq_of_lt bound).symm
+
 abbrev postG (rt rn : BitVec 5) (d cursor stride : Word) :=
   (g.setIfInBounds rt.toNat (LdstKit.loadVal 64 64 false (Sail.BitVec.castWidth d))).setIfInBounds
     rn.toNat (cursor + stride)

@@ -1,0 +1,98 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Record both lanes of a pair with one permission over their combined span."""
+from ..emit_block import _fields_ctor
+from .loop_skeleton import Unsupported
+from .transfer import memory
+
+
+TAGS = frozenset(("ldp", "stp", "ldpPost", "stpPre", "stpPost"))
+
+
+def access(row):
+    t = row.tag
+    rn, lane, regs, off, wb = memory(row)
+    if t not in TAGS or (t in ("ldpPost", "stpPre") and rn != 31):
+        raise Unsupported(f"{t} needs a supported pair base")
+    if wb is not None and lane != 8:
+        raise Unsupported(f"{t} needs 64-bit writeback lanes")
+    if t.startswith("ld") and 31 in regs:
+        raise Unsupported(f"{t} needs ordinary load destinations")
+    return rn, lane, regs, off, wb
+
+
+def alignment(row):
+    return 16 if row.tag == "stpPre" else access(row)[1]
+
+
+def render(i, row, pre, post, scope):
+    """Return new data binders, required facts, outgoing snapshot and one recorded step."""
+    rn, lane, (rt, rt2), off, wb = access(row)
+    tag = row.tag
+    wr = tag.startswith("st")
+    bits, size = 8*lane, 2*lane
+    g, sp, fl, view = (f"{pre}.{k}" for k in ("g", "sp", "fl", "V"))
+    base = sp if rn == 31 else f"(baseOf {g} {sp} {rn})"
+    post_index = tag.endswith("Post")
+    offset = f"BitVec.ofInt 64 ({off})"
+    if tag == "stpPre":
+        offset = f"LoadStore.StpPre.offset {_fields_ctor(row)}"
+    address = base if post_index else f"({base} + {offset})"
+    addr_eq = f"(BitVec.add_zero {base})" if post_index else "rfl"
+    data = [] if wr else [(f"lo{i}", bits), (f"hi{i}", bits)]
+    word = "X" if lane == 8 else "W"
+    method = {"ldp": f"Ldp{word}", "stp": f"Stp{word}Half", "stpPre": "StpPre",
+              "stpPost": "StpPost", "ldpPost": "LdpPostFlags"}[tag]
+    needs = [f"(span{i} : SpanAt {scope} {address} {size} {alignment(row)})"]
+    stack = "(by intro h; contradiction)"
+    if rn == 31:
+        stack = f"stack{i}"
+        needs.append(f"({stack} : stackOK {sp} 31)")
+    concrete_sp = f"({stack} rfl)"
+    params = "" if tag == "ldpPost" else f" (b := {address})"
+    if wr:
+        needs.append(f"(perm{i} : WriteNormalOK E s {address} {size})")
+        recorded = f"perm{i}"
+        side = f"rfl (by decide) rfl rfl {stack} perm{i}.toWriteOK" if tag == "stpPre" else (
+            f"rfl (by decide) rfl {stack} perm{i}")
+        side += f" (beq_iff_eq.mpr span{i}.aligned)"
+        if tag != "stpPre":
+            le = "KitStp.stpLE" if lane == 8 else "KitStp.stpLEW"
+            store = "IsaWitness.Forms.Impl.LdstKit.storeData"
+            view = (f"patch {view} {address} {size} (fun j => "
+                    f"({le} ({store} {bits} {rt} (KitL1.onGpr {g})) "
+                    f"({store} {bits} {rt2} (KitL1.onGpr {g}))).extractLsb' (8 * j) 8)")
+    else:
+        params += f" (lo := lo{i}) (hi := hi{i})"
+        pair = "SvebM1b.pair16" if lane == 8 else "Pair32.pair8"
+        value = f"({pair} lo{i} hi{i})"
+        needs.append(f"(perm{i} : ReadOK s {view} {address} {size} {value})")
+        recorded = f"⟨rfl,{value},perm{i}⟩"
+        side = (f"rfl (by decide) (by decide) rfl (by decide) (by decide) {concrete_sp} perm{i}"
+                if tag == "ldpPost" else f"rfl (by decide) (by decide) (by decide) rfl {stack} perm{i}")
+        for r, name in ((rt, f"lo{i}"), (rt2, f"hi{i}")):
+            val = name if lane == 8 else f"(Sail.BitVec.zeroExtend {name} 64)"
+            g = f"({g}.setIfInBounds {r} {val})"
+    if post_index:
+        updated = f"({base} + BitVec.ofInt 64 ({wb}))"
+        if rn == 31:
+            sp = updated
+        else:
+            g = f"({g}.setIfInBounds {rn} {updated})"
+    if tag == "stpPre":
+        result = f"ByteAccess.savePair {pre} {_fields_ctor(row)} {address}"
+        call = f"ByteAccess.savePairTimed good det (s := s) (a := {pre})"
+    else:
+        result = f"⟨{g}, {sp}, {fl}, {view}⟩"
+        call = (f"step{method}Timed good det (s₀ := s) (g := {pre}.g) "
+                f"(sp := {pre}.sp) (fl := {pre}.fl) (V := {pre}.V)")
+    proof = f"""  have mem{i}Timed := {call}{params}
+    {_fields_ctor(row)} (l.code {i} (by decide)) (l.code {i+1} (by decide))
+    (continues_of_ok (by decide +kernel)) (by decide +kernel)
+    (by simp [Layout.pc, BitVec.add_assoc]) (by decide +kernel) rfl {side}
+  have mem{i} := ByteAccess.recordAt (scope := {scope}) (s := s)
+    (a := {pre}) (z := {post}) (rn := {rn}) (ix := none) (wr := {str(wr).lower()})
+    (size := {size}) (off := {offset}) (b := {address})
+    (l.planAt {i} (by decide)) det (l.code {i} (by decide))
+    (continues_of_ok (by decide +kernel)) (by decide +kernel) rfl
+    {addr_eq} {stack} (by decide) span{i} {recorded} mem{i}Timed"""
+    return data, needs, result, proof

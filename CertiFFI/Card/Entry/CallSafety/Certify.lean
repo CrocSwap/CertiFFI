@@ -10,12 +10,16 @@ namespace CertiFFI.Card.Entry.CallSafety.Certify
 
 abbrev Word := BitVec 64
 
-structure Shape where
+/-- An endpoint and a count in the same register are different interfaces. -/
+structure BoundShape (endAt : Bool) where
   input : Nat
-  lengthReg : Option Nat
+  boundReg : Option Nat
   result : Nat
   frame : Nat
   deriving DecidableEq, Repr
+
+abbrev Shape := BoundShape false
+abbrev EndShape := BoundShape true
 
 end CertiFFI.Card.Entry.CallSafety.Certify
 end
@@ -56,7 +60,7 @@ scoped macro "certify" fn:ident "(" x:ident ":" ty:ident "@" input:ident ")"
       ($proof:tacticSeq))
 
 scoped macro "certify" fn:ident "(" xs:ident ":" &"roArray" ty:ident "@"
-    input:ident &"length" len:ident ")" &"returns" result:ident &"frame" frame:num
+    input:ident bound:ident len:ident ")" &"returns" result:ident &"frame" frame:num
     &"keeps" &"abi" &"loop" view:ident p:ident "=>" inv:term
     "models" model:ident "by" proof:tacticSeq : command => do
   unless view.getId == xs.getId ++ `prefix do
@@ -66,8 +70,11 @@ scoped macro "certify" fn:ident "(" xs:ident ":" &"roArray" ty:ident "@"
   let l ← registerNumber len
   let b ← registerNumber result
   if a.raw.isNatLit? == l.raw.isNatLit? then
-    Macro.throwErrorAt len "the length and array require distinct input registers"
-  let desc ← `(term| (⟨$a,some $l,$b,$frame⟩ : Shape))
+    Macro.throwErrorAt len "the bound and array require distinct input registers"
+  let desc ← match bound.getId with
+    | `length => `(term| (⟨$a,some $l,$b,$frame⟩ : Shape))
+    | `endAt => `(term| (⟨$a,some $l,$b,$frame⟩ : EndShape))
+    | _ => Macro.throwErrorAt bound "expected length or endAt"
   `(command| theorem $out : $spec $img $desc ($model : List $ty → Word) := by
       refine $prove $img $desc $model rfl (fun $p => $inv) ?_ ?_ ?_
       all_goals intros

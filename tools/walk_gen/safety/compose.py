@@ -1,0 +1,240 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Plan the recorded paths of a decoded function, independently of its model."""
+from dataclasses import dataclass
+from ..encodings import decode
+from ..ct1 import decode_bitmasks_valid
+from ..kernel_encodings import ALL_ENCODINGS
+from ..emit_block import _emit_step_info
+from . import loop_memory, loop_pair, loop_paths, loop_window
+from .loop_skeleton import discover, Unsupported
+from .transfer import memory
+from .step_table import TABLE
+
+ENCODINGS = tuple(ALL_ENCODINGS)
+
+
+class Gap(ValueError):
+    def __init__(self, word, tag, phase, reason, *, paths=()):
+        self.word, self.tag, self.phase = word, tag, phase
+        self.reason, self.paths = str(reason), tuple(paths)
+        detail = ""
+        if self.paths:
+            def label(path):
+                words = " → ".join(map(str, path.words))
+                return f"{path.kind} path [{words}]"
+            detail = " (" + ", ".join(map(label, self.paths)) + ")"
+        super().__init__(f"word {word} {tag} [{phase}]: {reason}{detail}")
+
+    def on_paths(self, paths):
+        return Gap(self.word, self.tag, self.phase, self.reason, paths=paths)
+
+
+@dataclass(frozen=True)
+class Step:
+    word: int
+    tag: str
+    reads: frozenset
+    writes: frozenset
+    flags_in: bool
+    flags_out: bool
+    access: tuple | None
+    rule: str
+
+
+@dataclass(frozen=True)
+class Block:
+    start: int
+    words: tuple
+    steps: tuple
+    successors: tuple
+
+    @property
+    def cost(self):
+        return len(self.words)
+
+
+@dataclass(frozen=True)
+class Program:
+    rows: tuple
+    skeleton: object
+    blocks: tuple
+    paths: tuple
+    windows: dict
+    writes: frozenset
+    returns: tuple
+    inputs: dict | None
+
+    def arguments(self, path):
+        """Positional names following the initial snapshot in pathN.body."""
+        from .compose_render import render
+        return render(self, path, scope="P", pre="t", post="out",
+                      image_type="BitVec 64", base="img", names_only=True)
+
+    def render(self, path, *, scope="P", pre="t", post="out", image_type="BitVec 64", base="img", finish=False):
+        from .compose_render import render
+        if path not in self.paths:
+            raise ValueError("path does not belong to this program")
+        return render(self, path, scope=scope, pre=pre, post=post, image_type=image_type, base=base, finish=finish)
+
+
+FLAG_READERS = frozenset(tag for tag, entry in TABLE.items()
+                         if entry.flags_in and entry.mode in ("scalar", "compare"))
+
+
+def scalar_imports(program):
+    """Additional timed rules needed by this listing."""
+    extra = {"csneg", "lslv", "asrv", "rorv"}
+    tags = {step.tag for block in program.blocks for step in block.steps}
+    imports = []
+    if tags & extra:
+        imports.append("CertiFFI.Card.Walk.OpStepShiftSelect")
+    if tags & {"rbit", "andsImm"}:
+        imports.append("CertiFFI.Card.Walk.OpStepLogic")
+    return tuple(imports)
+
+
+def scalar(i, row, pre):
+    concrete = row.tag in FLAG_READERS
+    flags = f"({pre}.fl.getD 0#4)" if concrete else pre+".fl"
+    return _emit_step_info(0, i, row, pre+".g", pre+".sp", flags, concrete, pre+".V", placed=True)
+
+
+def _check_scalar(row):
+    """Reject unsupported operands before building a Timed step application."""
+    t, f = row.tag, row.fields
+    if t in ("andImm", "orrImm", "eorImm", "andsImm"):
+        sf, n, _, imms, _, rd = f
+        if rd == 31 and t != "andsImm":
+            raise ValueError("logical immediate step requires Rd < 31")
+        if not decode_bitmasks_valid(n, imms, bool(sf)):
+            raise ValueError("reserved logical immediate mask")
+    if t in ("bfm", "sbfm", "ubfm", "extr"):
+        sf, n, r, s, _, _ = f
+        # EXTR has Rm in place of immr. Its shift still fits the operand.
+        if sf != n or (not sf and (s >= 32 or (t != "extr" and r >= 32))):
+            raise ValueError("reserved bitfield or extract width")
+    if t in ("movz", "movk", "movn") and not f[0] and f[1] >= 2:
+        raise ValueError("wide move exceeds 32-bit destination")
+    arithmetic = t in ("addShift", "subShift", "addsShift", "subsShift")
+    if arithmetic and f[1] == 3:
+        raise ValueError("reserved add/sub shift")
+    if arithmetic or t in ("orr", "bic", "orn", "andShift", "eorShift", "andsShift"):
+        if not f[0] and f[3] >= 32:
+            raise ValueError("shift exceeds 32-bit operand")
+
+
+def _step(i, row):
+    mem = memory(row)
+    t = row.tag
+    entry = TABLE.get(t)
+    if entry is None:
+        raise ValueError(f"no recorded step theorem for {t}")
+    # HINT #0 has a timed step, but its form cannot satisfy Retired.nr.
+    if t == "sturb":
+        raise ValueError("STURB recorded proof exceeds kernel memory budget")
+    if entry.mode == "nop":
+        raise ValueError("NOP (HINT #0) fails Retired.nr (NonRaiserWord)")
+    if entry.mode == "system":
+        raise ValueError("system step requires DIT/SSBS envelope")
+    if entry.mode == "call":
+        raise ValueError("unsupported control transfer without callee contract")
+    if entry.mode == "control":
+        rule = {"cbnz": "stepCbnzTimed", "tbz": "stepTbzTimed", "tbnz": "stepTbnzTimed",
+                "cbz": "Loop.guardStep", "condBranch": "Loop.latch",
+                "jump": "Recorded.jump", "ret": "Finish.atRet"}.get(t)
+        if row.flow == "branch" and len(set(row.targets)) != 2:
+            raise ValueError("coincident successors need a proof covering both guard values")
+        if not rule or (t == "ret" and row.fields != (30,)):
+            raise ValueError("unsupported control transfer")
+    elif entry.mode == "memory" and t in loop_pair.TAGS:
+        loop_pair.access(row)
+        rule = "loop_pair.render"
+    elif entry.mode == "memory":
+        if mem is None:
+            raise ValueError("missing memory addressing rule")
+        loop_memory.access(row)
+        rule = "loop_memory.step"
+    else:
+        _check_scalar(row)
+    reads = entry.reads(row, mem)
+    if row.flow == "next" and not mem:
+        rule = scalar(i, row, "t")["step"]("ok", i+1).split()[0] + "Timed"
+        if rule.removesuffix("Timed") not in entry.rules:
+            raise ValueError(f"unexpected recorded rule {rule} for {t}")
+    return Step(i, t, reads, entry.writes(row, mem),
+                entry.flags_in, entry.flags_out, mem, rule)
+
+
+def compose(rows, skeleton=None, *, entry=0, inputs=None, count_reg=None):
+    rows = tuple(rows)
+    if not 0 <= entry < len(rows):
+        raise Gap(entry, "entry", "decode", "outside listing")
+    for i, row in enumerate(rows):
+        try:
+            if row is None or decode("input", i, row.word, ENCODINGS) != row:
+                raise ValueError("missing or stale decoded row")
+        except ValueError as exc:
+            raise Gap(i, getattr(row, "tag", "?"), "decode", exc) from exc
+    try:
+        if skeleton is None:
+            try:
+                paths = loop_paths.paths(rows, entry=entry)
+            except Unsupported:
+                skeleton = discover(rows, entry)
+        if skeleton is not None:
+            if skeleton != discover(rows, entry):
+                raise ValueError("stale loop skeleton")
+            paths = loop_paths.paths(rows, skeleton, entry)
+        windows = loop_window.windows(rows, skeleton, count_reg=count_reg, paths=paths) if skeleton else {}
+    except ValueError as exc:
+        raise Gap(entry, rows[entry].tag, "control", exc) from exc
+    reached = sorted({i for path in paths for i in path.words})
+    steps = {}
+    leaders = {entry}
+    if skeleton:
+        leaders.add(skeleton.head)
+    for i in reached:
+        row = rows[i]
+        try:
+            steps[i] = _step(i, row)
+        except (ValueError, NotImplementedError) as exc:
+            raise Gap(i, row.tag, "step", exc, paths=(p for p in paths if i in p.words)) from exc
+        if row.flow != "next":
+            leaders.update(row.targets)
+    blocks = []
+    for start in sorted(leaders):
+        end = start
+        while rows[end].flow == "next" and end+1 not in leaders:
+            end += 1
+        words = tuple(range(start, end+1))
+        blocks.append(Block(start, words, tuple(steps[i] for i in words), rows[end].targets))
+    if inputs is not None:
+        # All header live-ins must be defined along every entering path.
+        def check(path, available):
+            live = set(available)
+            for i in path.words:
+                missing = steps[i].reads - live
+                if missing:
+                    raise Gap(i, rows[i].tag, "input", f"unbound registers {sorted(missing)}",
+                              paths=(path,))
+                if steps[i].flags_in and "NZCV" not in live:
+                    raise Gap(i, rows[i].tag, "input", "unbound NZCV flags", paths=(path,))
+                # guardStep and Recorded.jump deliberately forget prior flags.
+                if rows[i].tag in ("cbz", "cbnz", "tbz", "tbnz", "jump", "stpPre"):
+                    live.discard("NZCV")
+                elif steps[i].flags_out:
+                    live.add("NZCV")
+                live.update(steps[i].writes)
+            return live
+        initial = set(inputs) | {30}
+        states = [check(path, initial) for path in paths if path.kind == "enter"]
+        header = set.intersection(*states) if states else initial
+        # A live-in must also survive every possible previous visit.
+        for path in paths:
+            if path.kind == "back":
+                header = header.intersection(check(path, header))
+        for path in paths:
+            check(path, header if path.kind in ("back", "exit") else initial)
+    return Program(rows, skeleton, tuple(blocks), paths, windows,
+                   frozenset().union(*(s.writes for s in steps.values())),
+                   tuple(i for i in reached if rows[i].tag == "ret"), inputs)

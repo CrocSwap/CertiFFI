@@ -1,5 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import CertiFFI.Card.Entry.CallSafety.FlagValue
+public import CertiFFI.Card.Entry.CallSafety.LoopBitfield
 public import CertiFFI.Card.Entry.CallSafety.TransferOps
 public import CertiFFI.Card.Rules.Release.Export.KitL1BitfieldVal
 
@@ -22,7 +24,7 @@ theorem written {r j : Nat} (hj : j < 31) (same : r = j) (x : BitVec 64) :
 
 theorem kept {r j : Nat} (hj : j < 31) (diff : r ≠ j) (x : BitVec 64) :
     (g.setIfInBounds r x)[j] = g[j] := by
-  simp [Vector.getElem_setIfInBounds, diff, Ne.symm diff]
+  simp [diff]
 
 theorem xorX (rm rn rd : BitVec 5) (hm : rm.toNat < 31) (hn : rn.toNat < 31) :
     (LogicalShift.result .LogicalOp_EOR false
@@ -46,6 +48,88 @@ theorem subX (pc sp : BitVec 64) (rd rn : BitVec 5) (imm : BitVec 12)
   simp only [KitL1.op64U, dite_eq_left hn]
   rfl
 
+theorem zeroW (rd : BitVec 5) :
+    KitL1.moveWideG .MoveWideOp_Z ⟨0,0,0,rd⟩ g = 0#64 := by
+  change KitL1.moveWideG .MoveWideOp_Z ⟨0,0,0,0⟩ (Vector.replicate 31 0) = 0#64
+  decide +kernel
+
+theorem zeroOrr (sf : BitVec 1) (rd : BitVec 5) :
+    (LogicalShift.result .LogicalOp_ORR false
+      (LogicalShift.Orr.operands ⟨sf,0,31,0,31,rd⟩) (KitL1.onGpr g)).1 = 0#64 := by
+  have casesSf : ∀ x : BitVec 1, x = 0 ∨ x = 1 := by decide
+  rcases casesSf sf with h | h <;> subst sf
+  · change (LogicalShift.result .LogicalOp_ORR false
+      (LogicalShift.Orr.operands ⟨0,0,31,0,31,0⟩) (KitL1.onGpr (Vector.replicate 31 0))).1 = 0#64
+    decide +kernel
+  · change (LogicalShift.result .LogicalOp_ORR false
+      (LogicalShift.Orr.operands ⟨1,0,31,0,31,0⟩) (KitL1.onGpr (Vector.replicate 31 0))).1 = 0#64
+    decide +kernel
+
+theorem andX (rm rn rd : BitVec 5) (hm : rm.toNat < 31) (hn : rn.toNat < 31) :
+    (LogicalShift.result .LogicalOp_AND false
+      (LogicalShift.And.operands ⟨1,0,rm,0,rn,rd⟩) (KitL1.onGpr g)).1 =
+      g[rn.toNat] &&& g[rm.toNat] := by
+  change (KitL1.rd64G rn g &&& (KitL1.rd64G rm g <<< (0 : Nat))) = _
+  rw [BitVec.shiftLeft_zero, WordResult.read64 g rn hn, WordResult.read64 g rm hm]
+
+theorem orX (rm rn rd : BitVec 5) (hm : rm.toNat < 31) (hn : rn.toNat < 31) :
+    (LogicalShift.result .LogicalOp_ORR false
+      (LogicalShift.Orr.operands ⟨1,0,rm,0,rn,rd⟩) (KitL1.onGpr g)).1 =
+      g[rn.toNat] ||| g[rm.toNat] := by
+  change (KitL1.rd64G rn g ||| (KitL1.rd64G rm g <<< (0 : Nat))) = _
+  rw [BitVec.shiftLeft_zero, WordResult.read64 g rn hn, WordResult.read64 g rm hm]
+
+theorem addLslX (rm rn rd : BitVec 5) (k : BitVec 6)
+    (hm : rm.toNat < 31) (hn : rn.toNat < 31) :
+    (AddSubShift.result false false ⟨1,0,rm,k,rn,rd⟩ (KitL1.onGpr g)).1 =
+      g[rn.toNat] + (g[rm.toNat] <<< k.toNat) := by
+  change (ArmFull.Functions.AddWithCarry (KitL1.rd64G rn g)
+    (AddSubImm.opnd2 false (KitL1.rd64G rm g <<< k.toNat)) (AddSubImm.cin false)).1 = _
+  rw [KitL1.awc_add64, WordResult.read64 g rn hn, WordResult.read64 g rm hm]
+
+theorem subLslX (rm rn rd : BitVec 5) (k : BitVec 6)
+    (hm : rm.toNat < 31) (hn : rn.toNat < 31) :
+    (AddSubShift.result false true ⟨1,0,rm,k,rn,rd⟩ (KitL1.onGpr g)).1 =
+      g[rn.toNat] - (g[rm.toNat] <<< k.toNat) := by
+  change (ArmFull.Functions.AddWithCarry (KitL1.rd64G rn g)
+    (AddSubImm.opnd2 true (KitL1.rd64G rm g <<< k.toNat)) (AddSubImm.cin true)).1 = _
+  rw [KitL1.awc_sub64, WordResult.read64 g rn hn, WordResult.read64 g rm hm]
+
+theorem subRegX (rm rn rd : BitVec 5) (hm : rm.toNat < 31) (hn : rn.toNat < 31) :
+    (AddSubShift.result false true ⟨1,0,rm,0,rn,rd⟩ (KitL1.onGpr g)).1 =
+      g[rn.toNat] - g[rm.toNat] := by
+  simpa using subLslX g rm rn rd 0 hm hn
+
+private theorem lowWord (n : Nat) :
+    ArmFull.Functions.integer_subrange (n : Int) 63 0 = BitVec.ofNat 64 n := by
+  apply BitVec.eq_of_toNat_eq
+  change (BitVec.extractLsb' 0 64 (BitVec.ofInt 65 (n : Int))).toNat = (BitVec.ofNat 64 n).toNat
+  rw [BitVec.ofInt_natCast]
+  simp only [BitVec.extractLsb', BitVec.toNat_ofNat, Nat.shiftRight_zero]
+  rw [Nat.mod_mod_of_dvd _ (show 2 ^ 64 ∣ 2 ^ 65 from ⟨2, by decide⟩)]
+
+private theorem maddValue (rm ra rn rd : BitVec 5) :
+    mulVal (Multiply.Madd.op ⟨1,rm,ra,rn,rd⟩) (Multiply.Madd.operands ⟨1,rm,ra,rn,rd⟩) g =
+      KitL1.rd64G ra g + KitL1.rd64G rn g * KitL1.rd64G rm g := by
+  change ArmFull.Functions.integer_subrange
+      (((KitL1.rd64G ra g).toNat : Int) + ((KitL1.rd64G rn g).toNat : Int) *
+        ((KitL1.rd64G rm g).toNat : Int)) 63 0 = _
+  rw [← Int.natCast_mul, ← Int.natCast_add, lowWord]
+  apply BitVec.eq_of_toNat_eq
+  rw [BitVec.toNat_ofNat, BitVec.toNat_add, BitVec.toNat_mul, Nat.add_mod_mod]
+
+theorem maddX (rm ra rn rd : BitVec 5)
+    (hm : rm.toNat < 31) (ha : ra.toNat < 31) (hn : rn.toNat < 31) :
+    mulVal (Multiply.Madd.op ⟨1,rm,ra,rn,rd⟩) (Multiply.Madd.operands ⟨1,rm,ra,rn,rd⟩) g =
+      g[ra.toNat] + g[rn.toNat] * g[rm.toNat] := by
+  rw [maddValue, WordResult.read64 g ra ha, WordResult.read64 g rn hn, WordResult.read64 g rm hm]
+
+theorem mulX (rm rn rd : BitVec 5) (hm : rm.toNat < 31) (hn : rn.toNat < 31) :
+    mulVal (Multiply.Madd.op ⟨1,rm,31,rn,rd⟩) (Multiply.Madd.operands ⟨1,rm,31,rn,rd⟩) g =
+      g[rn.toNat] * g[rm.toNat] := by
+  rw [maddValue, WordResult.read64 g rn hn, WordResult.read64 g rm hm,
+    show KitL1.rd64G 31 g = 0#64 by rfl, BitVec.zero_add]
+
 theorem lsrX (rn rd : BitVec 5) (r : BitVec 6) (wm tm : BitVec 64)
     (hn : rn.toNat < 31) (ht : tm = KitL1.lowMask64 (64 - r.toNat))
     (hw : wm &&& tm = tm) :
@@ -64,11 +148,11 @@ theorem equalityBit (a b : BitVec 64) (ha : a.toNat < 2^63) (hb : b.toNat < 2^63
   by_cases same : a = b
   · subst a
     rw [BitVec.xor_self, show (0#64 : BitVec 64) - 1#64 = BitVec.allOnes 64 by rfl,
-      BitVec.allOnes_and, beq_self_eq_true, if_pos rfl]
+      BitVec.allOnes_and, beq_self_eq_true, ite_eq_left rfl]
     apply BitVec.eq_of_toNat_eq
     rw [BitVec.toNat_ushiftRight, BitVec.toNat_not, BitVec.toNat_ofNat]
     omega
-  · rw [beq_false_of_ne same, if_neg (by decide)]
+  · rw [beq_false_of_ne same, ite_eq_right (by decide)]
     have nz : (a ^^^ b).toNat ≠ 0 := by
       intro h
       exact same (BitVec.xor_eq_zero_iff.mp (BitVec.eq_of_toNat_eq h))
@@ -83,6 +167,43 @@ theorem equalityBit (a b : BitVec 64) (ha : a.toNat < 2^63) (hb : b.toNat < 2^63
     have le : ((a ^^^ b) - 1#64).toNat &&& (~~~b).toNat ≤ ((a ^^^ b) - 1#64).toNat :=
       Nat.and_le_left
     omega
+
+/-- Normalize a masked result at the width that contains all retained bits. -/
+def maskedWord (x : BitVec 32) (m : BitVec 64) : BitVec 64 :=
+  (x &&& m.setWidth 32).setWidth 64
+
+theorem mask_low (x m : BitVec 64) (h : m.toNat < 4294967296) :
+    x &&& m = maskedWord (WordResult.low x) m := by
+  have bound : (x &&& m) < BitVec.twoPow 64 32 := by
+    rw [BitVec.lt_def, BitVec.toNat_twoPow_of_lt (by decide), BitVec.toNat_and]
+    exact Nat.lt_of_le_of_lt Nat.and_le_right h
+  have eq := BitVec.setWidth_setWidth_eq_self bound
+  rw [BitVec.setWidth_and] at eq
+  exact eq.symm
+
+theorem low_sub (x y : BitVec 64) :
+    WordResult.low (x - y) = WordResult.low x - WordResult.low y := by
+  change (x - y).setWidth 32 = x.setWidth 32 - y.setWidth 32
+  apply BitVec.eq_of_toNat_eq
+  simp only [BitVec.toNat_setWidth, BitVec.toNat_sub]
+  have := y.isLt
+  omega
+
+theorem low_or (x y : BitVec 64) :
+    WordResult.low (x ||| y) = WordResult.low x ||| WordResult.low y := by
+  change (x ||| y).setWidth 32 = x.setWidth 32 ||| y.setWidth 32
+  exact BitVec.setWidth_or
+
+theorem low_const (n : Nat) :
+    WordResult.low (BitVec.ofNat 64 n) = BitVec.ofNat 32 n := by
+  exact BitVec.setWidth_ofNat_of_le (show 32 ≤ 64 by decide) n
+
+theorem shiftFactor {w : Nat} (x : BitVec w) (n : Nat) :
+    x <<< n = x * BitVec.ofNat w (2 ^ n) := by
+  rw [BitVec.shiftLeft_eq_mul_twoPow]
+  congr 1
+  apply BitVec.eq_of_toNat_eq
+  rw [BitVec.toNat_twoPow, BitVec.toNat_ofNat]
 
 end CertiFFI.Card.Entry.CallSafety.Scalar
 end

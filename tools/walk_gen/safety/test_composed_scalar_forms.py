@@ -1,0 +1,87 @@
+# SPDX-License-Identifier: Apache-2.0
+"""The recorded scalar step must agree with its actual pre-state dependencies."""
+import unittest
+
+from ..compose_cases import listing
+from .compose import compose, Gap
+from .compose_listing import emit
+
+
+class ScalarForms(unittest.TestCase):
+    def check_form(self, op, reads, writes, method, *, flags_in=False, flags_out=False):
+        rows = listing(op, ("ret", 30))
+        inputs = dict.fromkeys(reads, "x")
+        if flags_in:
+            inputs["NZCV"] = "flags"
+        program = compose(rows, inputs=inputs)
+        step = program.blocks[0].steps[0]
+        self.assertEqual((step.reads, step.writes), (set(reads), set(writes)))
+        self.assertEqual((step.flags_in, step.flags_out), (flags_in, flags_out))
+        self.assertIsNone(step.access)
+        self.assertEqual(step.rule, "step" + method + "Timed")
+        source = emit(program, "ScalarForms", finish=False)
+        self.assertIn(step.rule + " good det", source)
+        self.assertIn("Recorded.noData", source)
+        for key in inputs:
+            with self.assertRaisesRegex(Gap, "unbound"):
+                compose(rows, inputs={k: v for k, v in inputs.items() if k != key})
+        return source
+
+    def test_extended_register_roles(self):
+        for sf in (0, 1):
+            for opt in range(8):
+                with self.subTest(sf=sf, opt=opt):
+                    self.check_form(("addExtend", sf, 31, opt, 4, 31, 31), [31], [31], "AddExtendSp")
+                    self.check_form(("addExtend", sf, 9, opt, 0, 31, 9), [31, 9], [9], "AddExtendGpr")
+                    self.check_form(("subsExtend", sf, 31, opt, 1, 31, 31), [31], [],
+                                    "SubsExtend", flags_out=True)
+                    self.check_form(("subsExtend", sf, 4, opt, 2, 7, 5), [4, 7], [5],
+                                    "SubsExtend", flags_out=True)
+
+    def test_multiply(self):
+        for tag, prefix in (("smaddl", ()), ("umaddl", ()), ("msub", (0,)), ("msub", (1,))):
+            self.check_form((tag, *prefix, 4, 6, 2, 4), [4, 6, 2], [4], tag.capitalize())
+            self.check_form((tag, *prefix, 31, 31, 2, 31), [2], [], tag.capitalize())
+
+    def test_adr(self):
+        self.check_form(("adr", 3, -1, 31), [], [], "Adr")
+        self.check_form(("adr", 1, 7, 6), [], [6], "Adr")
+
+    def test_nop_recorded_gap(self):
+        padding = compose(listing(("ret", 30), ("nop",)))
+        self.assertEqual(padding.paths[0].words, (0,))
+        with self.assertRaisesRegex(Gap, "NonRaiserWord") as ctx:
+            compose(listing(("nop",), ("ret", 30)))
+        self.assertEqual((ctx.exception.word, ctx.exception.tag), (0, "nop"))
+
+    def test_conditional_comparison(self):
+        for tag in ("ccmpImm", "ccmnImm", "ccmpReg"):
+            for sf in (0, 1):
+                for rn in (5, 31):
+                    rs = ([rn] if rn != 31 else []) + ([9] if tag == "ccmpReg" else [])
+                    self.check_form((tag, sf, 9, 3, rn, 11), rs, [], tag[0].upper()+tag[1:],
+                                    flags_in=True, flags_out=True)
+
+    def test_register_branches(self):
+        ret = ("ret", 30)
+        for tag, bits in (("cbnz", (1,)), ("tbz", (0, 31)), ("tbnz", (1, 31))):
+            for rt in (9, 31):
+                inputs = {rt: "r"} if rt < 31 else {}
+                rows = listing(("adr", 0, 0, 31), (tag, *bits, 2, rt), ("adr", 0, 0, 31), ret)
+                program = compose(rows, inputs=inputs)
+                step = program.blocks[0].steps[1]
+                self.assertEqual(step.reads, set(inputs))
+                self.assertFalse(step.writes or step.flags_in or step.flags_out or step.access)
+                self.assertEqual(len(program.paths), 2)
+                for path in program.paths:
+                    source = program.render(path)
+                    target = dict(path.edges)[1]
+                    self.assertIn("step"+tag.capitalize()+"Timed good det", source)
+                    self.assertIn(f"(l.code {target} (by decide))", source)
+                    self.assertIn(f" = {str(target == 3).lower()})", source)
+                    self.assertIn("step1 v0 a0 s0", source)
+                    self.assertIn("with fl := none", source)
+                    self.assertIn("guard1 : " + ("tbzIsZero" if tag == "tbz" else "(!"), source)
+                rows = listing((tag, *bits, 2, rt), ("adr", 0, 0, 31), ("ccmpImm", 1, 0, 1, 31, 0), ret)
+                with self.assertRaisesRegex(Gap, "unbound NZCV"):
+                    compose(rows, inputs={**inputs, "NZCV": "fl"})

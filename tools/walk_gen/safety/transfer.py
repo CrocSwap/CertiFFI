@@ -8,6 +8,7 @@ from dataclasses import dataclass, replace
 from typing import Optional
 
 from ..encodings import signed
+from .step_table import TABLE
 
 
 @dataclass(frozen=True)
@@ -65,8 +66,8 @@ def args(step, regs):
 
 
 def writes_flags(row):
-    return row.tag in ("addsImm", "subsImm", "addsShift", "subsShift", "adcs",
-                       "sbcs", "andsImm", "andsShift", "bl", "msr", "msrImm")
+    entry = TABLE.get(row.tag)
+    return entry.flags_out if entry else False
 
 
 # Indexed signed loads select the destination width separately from the
@@ -96,6 +97,12 @@ def memory(row):
     elif t in _INDEX_BYTES:
         rn, rt = f[-2:]
         return rn, _INDEX_BYTES[t], (rt,), None, None
+    elif t in ("ldrsbU", "ldrshU", "ldrswU", "ldursb", "ldursh", "ldursw"):
+        imm, rn, rt = f[-3:]
+        kind = t[-2] if t.endswith("U") else t[-1]
+        width = {"b": 1, "h": 2, "w": 4}[kind]
+        disp = imm*width if t.endswith("U") else signed(imm, 9)
+        lanes = (rt,)
     elif t == "sturb":
         imm, rn, rt = f
         return rn, 1, (rt,), signed(imm, 9), None
@@ -113,29 +120,14 @@ def memory(row):
 
 
 def writes(row, *, preserved=()):
-    t, f = row.tag, row.fields
-    if t == "bl":
-        return (frozenset(range(32)) - set(preserved)) | {30}
-    if t in ("jump", "ret", "cbz", "cbnz", "condBranch", "msr", "msrImm", "sb"):
-        return frozenset()
-    mem = memory(row)
-    if mem:
-        rn, _, lanes, _, wb = mem
-        out = set(lanes) - {31} if t.startswith("ld") else set()
-        if wb is not None:
-            out.add(rn)
-        return frozenset(out)
-    if t in ("addImm", "subImm", "addsImm", "subsImm"):
-        rd = f[1]
-    elif t in ("orn bic andShift orr subShift subsShift addShift ubfm andsImm "
-               "andImm movz adrp csinc mrs addsShift adc adcs sbc sbcs madd umulh "
-               "sbfm bfm extr csel csinv csneg eorShift eorImm orrImm andsShift "
-               "rev rbit lslv lsrv asrv rorv movk movn").split():
-        rd = f[-1]
-    else:
-        raise ValueError(f"unsupported transfer {t}")
-    return frozenset({rd} if rd != 31 or t in ("addImm", "subImm", "andImm",
-                                                "orrImm", "eorImm") else ())
+    entry = TABLE.get(row.tag)
+    if entry:
+        return entry.writes(row, memory(row), preserved)
+    # Transfer analysis also handles forms without a recorded theorem.
+    if row.tag == "ldpPre":
+        rn, _, lanes, _, _ = memory(row)
+        return frozenset((set(lanes) - {31}) | {rn})
+    raise ValueError(f"unsupported transfer {row.tag}")
 
 
 def _offset(x, k, width=64):

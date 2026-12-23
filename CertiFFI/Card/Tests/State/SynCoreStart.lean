@@ -7,7 +7,7 @@ public import CertiFFI.Card.Rules.Release.Export.S3RebuildStart
 /-!
 # Single-transfer entry facts
 
-Establish the start conditions and fetch scope at PC 0x48 for arbitrary fixture inputs.
+Establish the start conditions at the original address and at other low entry PCs.
 -/
 
 @[expose] public noncomputable section
@@ -76,6 +76,28 @@ theorem regime : runVal (TranslationRegime EL0) stS = some .Regime_EL20 := by
 theorem tge : _get_HCR_EL2_Type_TGE (Register.HCR_EL2.get stS.regs) = 1#1 := by input_decide
 theorem irq : _get_SCR_EL3_Type_IRQ (Register.SCR_EL3.get stS.regs) = 0#1 := by input_decide
 
+namespace Placed
+variable (entry : BitVec 64)
+
+theorem reset : seeReset (state entry) = state entry := by
+  have h : (state entry).regs.bank_Int .SEE = -1 := by input_decide
+  have e : Register.SEE.set (-1) (state entry).regs = (state entry).regs := by
+    simp only [Register.SEE, Regs.ref_Int_set]
+    rw [← h, IsaWitness.Std.UserView.LocAlg.regmap_set_self]
+  unfold seeReset
+  rw [e]
+
+theorem entryRun : CertiFFI.Card.Rules.Release.Export.S3RebuildStart.EntryRun (state entry) :=
+  ⟨el, by input_decide, by input_decide, by input_decide, bttNotReset, il⟩
+
+theorem userP : CertiFFI.Card.Rules.Release.Export.CycleKeepsUserOk.userP (state entry) := by
+  unfold CertiFFI.Card.Rules.Release.Export.CycleKeepsUserOk.userP
+  input_decide
+
+theorem emu : ModelEmulatorOff (state entry) := by unfold ModelEmulatorOff; input_decide
+
+end Placed
+
 private def goodAlt (alt : Translate.Alt) : Bool :=
   alt.update.isNone && match alt.outcome with
     | .ok pa _ _ _ => pa == 0x20048
@@ -96,61 +118,75 @@ private def isIFetch : AccessType → Bool
   | .AccessType_IFETCH => true
   | _ => false
 
+namespace Placed
+variable (entry : BitVec 64)
+
 private abbrev Conj (cc : Translate.Cfg) (aa : AccessDescriptor) : Prop :=
   ((translate cc byteC (accessOf aa true) 0x48#64).alts.all goodAlt = true) ∧
   ((translate cc byteC (accessOf aa true) 0x48#64).residuals.isEmpty = true) ∧
   (isIFetch aa.acctype = true) ∧
-  (runVal (AlignmentEnforced ()) stS = some false) ∧
-  (runVal (AArch64_S1Enabled cc.regime aa.acctype) stS = some true) ∧
+  (runVal (AlignmentEnforced ()) (state entry) = some false) ∧
+  (runVal (AArch64_S1Enabled cc.regime aa.acctype) (state entry) = some true) ∧
   (isSomeNS (some aa.ss) = true) ∧
-  (isSomeNS (runVal (CurrentSecurityState ()) stS) = true) ∧
-  (runVal (AArch64_GenerateDebugExceptions ()) stS = some true ∨ runVal
-      (AArch64_GenerateDebugExceptions ()) stS = some false) ∧
-  (runVal (HaltOnBreakpointOrWatchpoint ()) stS = some false) ∧
-  (_get_MDSCR_EL1_Type_MDE (Register.MDSCR_EL1.get stS.regs) = 0#1) ∧
+  (isSomeNS (runVal (CurrentSecurityState ()) (state entry)) = true) ∧
+  (runVal (AArch64_GenerateDebugExceptions ()) (state entry) = some true ∨ runVal
+      (AArch64_GenerateDebugExceptions ()) (state entry) = some false) ∧
+  (runVal (HaltOnBreakpointOrWatchpoint ()) (state entry) = some false) ∧
+  (_get_MDSCR_EL1_Type_MDE (Register.MDSCR_EL1.get (state entry).regs) = 0#1) ∧
   (aa.el = EL0) ∧
   (aa.transactional = false ∧ aa.nonfault = false ∧ aa.firstfault = false ∧ aa.ls64 = false ∧
       aa.tagaccess = false ∧ aa.a32lsmd = false) ∧
-  Register.SEE.get stS.regs < 0 ∧ featureAt stS.regs .FEAT_LS64 = false
+  Register.SEE.get (state entry).regs < 0 ∧ featureAt (state entry).regs .FEAT_LS64 = false
 
 private def check : Option Translate.Cfg → Option AccessDescriptor → Bool
-  | some cc, some aa => decide (Conj cc aa ∧ cc.oaBits < 56)
+  | some cc, some aa => decide (Conj entry cc aa ∧ cc.oaBits < 56)
   | _, _ => false
 
-private theorem checked : check (cfgAt stS 0x48#64) (ifetchAcc stS) = true := by
-  rw [cfgBase]
+private theorem checked : check entry (cfgAt (state entry) 0x48#64) (ifetchAcc (state entry)) = true := by
+  rw [cfgAt_state, cfgBase]
   cases d with | mk _ _ _ w => cases w <;> input_decide
 
 private theorem fetchScope {c : Translate.Cfg} {acc : AccessDescriptor}
-    (hc : cfgAt stS 0x48#64 = some c) (h : Conj c acc) :
-    InScope stS 0x48#64 acc c := by
+    (hc : cfgAt (state entry) entry = some c) (h : Conj entry c acc) :
+    InScope (state entry) entry acc c := by
   obtain ⟨_, _, kind, _, onS1, ss, ns, gen, halt, mde, el, plain, _⟩ := h
   have secure : acc.ss = .SS_NonSecure := Option.some.inj (eq_of_isSomeNS ss)
-  refine ⟨hc, el, secure, .inr (.inl ?_), plain, onS1, rfl, rfl, chip.aa64el0,
-    chip.noAArch32Above, ?_, rfl, ⟨?_, halt⟩, ?_⟩
+  refine ⟨hc, el, secure, .inr (.inl ?_), plain, onS1, rfl, rfl, (chip entry).aa64el0,
+    (chip entry).noAArch32Above, ?_, rfl, ⟨?_, halt⟩, ?_⟩
   · cases e : acc.acctype <;> rw [e] at kind <;> first | rfl | cases kind
   · rw [secure]; exact eq_of_isSomeNS ns
   · rcases gen with g | g
     · exact ⟨true, g, .inr mde⟩
     · exact ⟨false, g, .inr mde⟩
   · intro a ha i hi
+    rw [cfgAt_state] at hc
+    rw [memOf_state] at ha
     obtain ⟨l, hl, _, bound, _⟩ := chain_reads (layout _ c hc) _ _ a ha
     unfold CertiFFI.Card.Tests.State.W11.tbM at bound
-    obtain ⟨present, mmio⟩ := backed (a + i) (by omega)
+    have hb : BackedRam (state entry) (a + i) := (backed_state entry _).mpr (backed _ (by omega))
+    obtain ⟨present, mmio⟩ := hb
     simpa only [isMMIO, Bool.or_eq_false_iff, beq_eq_false_iff_ne] using And.intro present mmio
 
 /-- The entry's fetch configuration: in scope at the PC, output size below 56 bits. -/
-theorem cfg0 : ∃ (c : Translate.Cfg) (acc : AccessDescriptor), ifetchAcc stS = some acc ∧
-    Translate.InScope stS stS.regs._PC acc c ∧ c.oaBits < 56 := by
-  have h := checked
-  cases hc : cfgAt stS 0x48#64 <;> rw [hc] at h
+theorem cfg0
+    (half : cfgAt (state entry) entry = cfgAt (state entry) 0x48#64) : ∃ (c : Translate.Cfg) (acc : AccessDescriptor), ifetchAcc (state entry) = some acc ∧
+    Translate.InScope (state entry) (state entry).regs._PC acc c ∧ c.oaBits < 56 := by
+  have h := checked entry
+  cases hc : cfgAt (state entry) 0x48#64 <;> rw [hc] at h
   · cases h
   rename_i c
-  cases ha : ifetchAcc stS <;> rw [ha] at h
+  cases ha : ifetchAcc (state entry) <;> rw [ha] at h
   · cases h
   rename_i acc
-  have facts : Conj c acc ∧ c.oaBits < 56 := of_decide_eq_true h
-  exact ⟨c, acc, rfl, by rw [pc]; exact fetchScope hc facts.1, facts.2⟩
+  have facts : Conj entry c acc ∧ c.oaBits < 56 := of_decide_eq_true h
+  exact ⟨c, acc, rfl, fetchScope entry (half.trans hc) facts.1, facts.2⟩
+
+end Placed
+
+theorem cfg0 : ∃ (c : Translate.Cfg) (acc : AccessDescriptor), ifetchAcc stS = some acc ∧
+    Translate.InScope stS stS.regs._PC acc c ∧ c.oaBits < 56 := by
+  rw [← Placed.origin]
+  exact Placed.cfg0 _ rfl
 
 /-- Every walk read of every VA hits backed RAM (the table pages). -/
 private theorem readsBacked (va : BitVec 64) (c : Cfg) (hc : cfgAt stS va = some c) (acc : Access) :
@@ -163,11 +199,15 @@ private theorem readsBacked (va : BitVec 64) (c : Cfg) (hc : cfgAt stS va = some
 
 /-- **D-READDESCDISJ at `stS`.** Every EL0-readable PA lies in the code page, above every walk
 read (the table pages). -/
-theorem readDescDisjoint : IsaWitness.Cycle.Proof.User.Translation.ReadDescDisjoint stS := by
+theorem Placed.readDescDisjoint (entry : BitVec 64) :
+    IsaWitness.Cycle.Proof.User.Translation.ReadDescDisjoint (Placed.state entry) := by
   intro x y c pa hc hp a ha i hi
+  rw [Placed.cfgAt_state] at hc
+  rw [Placed.memOf_state] at ha
   obtain ⟨l, hl, _, bound, _⟩ := chain_reads (layout y c hc) _ _ a ha
   unfold CertiFFI.Card.Tests.State.W11.tbM at bound
   unfold el0ReadPA? at hp
+  rw [Placed.cfgAt_state, Placed.memOf_state] at hp
   cases hx : cfgAt stS x with
   | none => rw [hx] at hp; cases hp
   | some d =>
@@ -183,6 +223,10 @@ theorem readDescDisjoint : IsaWitness.Cycle.Proof.User.Translation.ReadDescDisjo
       have hpage := chain_ok_page (layout x d hx) hm rfl
       omega
     · cases hp
+
+theorem readDescDisjoint : IsaWitness.Cycle.Proof.User.Translation.ReadDescDisjoint stS := by
+  rw [← Placed.origin]
+  exact Placed.readDescDisjoint _
 
 end B
 end CertiFFI.Card.Rules.Release.Export.SynCore

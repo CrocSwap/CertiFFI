@@ -1,0 +1,217 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Render recorded, snapshot-indexed contracts up to a loop head or RET."""
+from ..emit_block import _fields_ctor
+from .compose import Gap, scalar, FLAG_READERS
+
+
+def register(i, row, pre, scope, state, at, snap, *, need_flags=False):
+    info = scalar(i, row, pre)
+    rhs = [info[k+"_rhs"] or pre+"."+k for k in ("g", "sp", "fl", "V")]
+    if info["fl_rhs"]:
+        rhs[2] = f"some ({rhs[2]})"
+    fl = pre + ".fl"
+    setup = ""
+    if row.tag in FLAG_READERS:
+        fl = f"({pre}.fl.getD 0#4)"
+        if not info["fl_rhs"]:
+            rhs[2] = f"some {fl}"
+        if need_flags:
+            setup = f"""  have ready{i} : atState s {pre}.g {pre}.sp (some {fl}) {pre}.V {state} := by
+    have before : atState s {pre}.g {pre}.sp {pre}.fl {pre}.V {state} := {snap}
+    rw [flags{i}] at before
+    exact before
+"""
+            snap = f"ready{i}"
+    term = info["step"]("ok", i+1)
+    rule, args = term.split(" good det ", 1)
+    proof = f"""  have step{i} := {rule}Timed good det (s₀ := s) (g := {pre}.g)
+    (sp := {pre}.sp) (fl := {fl}) (V := {pre}.V) {args}
+  obtain ⟨v{i},_,r{i},a{i},s{i}⟩ := step{i} {state} {at} {snap}
+  have h{i} := Recorded.noData (P := {scope}) r{i} det {at} (op := listing.op {i})
+    (l.code {i} (by decide)) (l.planAt {i} (by decide))
+    (by decide +kernel) (by decide +kernel) rfl"""
+    return "⟨"+", ".join(rhs)+"⟩", setup + proof
+
+
+def register_branch(i, row, target, pre, scope, base, state, at, snap):
+    """Use the selected successor for the step and the encoded destination for the low-PC proof."""
+    dest = row.targets[0]
+    imm, rt = row.fields[-2:]
+    if row.tag == "cbnz":
+        test = f"cbzIsZero {row.fields[0]} {rt} {pre}.g"
+        lemma, bits = "bcond_taken_eq", 19
+    else:
+        test = f"tbzIsZero {row.fields[0]} {row.fields[1]} {rt} {pre}.g"
+        lemma, bits = "tbz_taken_eq", 14
+    if row.tag != "tbz":
+        test = f"(!{test})"
+    taken = target == dest
+    need = f"(guard{i} : {test} = {str(taken).lower()})"
+    result = f"exact eq{i}" if taken else "simp [Layout.pc, BitVec.add_assoc]"
+    proof = f"""  have eq{i} : Table.destination (Layout.pc ({base}) listing {i}) {imm}#{bits} = Layout.pc ({base}) listing {dest} :=
+    {lemma} ({base}) listing.entry {i} {dest} {imm} (by decide +kernel)
+  have step{i} := step{row.tag.capitalize()}Timed good det (s₀ := s) (g := {pre}.g)
+    (sp := {pre}.sp) (fl := {pre}.fl) (V := {pre}.V) {_fields_ctor(row)}
+    (l.code {i} (by decide)) (l.code {target} (by decide))
+    (continues_of_ok (by decide +kernel)) (by decide +kernel) (by decide +kernel) rfl
+    (by change (Table.destination (Layout.pc ({base}) listing {i}) {imm}#{bits}).toNat < 2 ^ 55
+        rw [eq{i}]
+        have := good.low _ _ (l.code {dest} (by decide))
+        omega)
+    (by dsimp only; rw [guard{i}]; {result})
+  obtain ⟨v{i},_,r{i},a{i},s{i}⟩ := step{i} {state} {at} {snap}
+  have h{i} := Recorded.noData (P := {scope}) r{i} det {at} (op := listing.op {i})
+    (l.code {i} (by decide)) (l.planAt {i} (by decide))
+    (by decide +kernel) (by decide +kernel) rfl"""
+    return f"{{ {pre} with fl := none }}", [need], proof
+
+
+def branch(i, row, target, pre, scope, base, at, snap, state="u"):
+    if row.tag in ("cbnz", "tbz", "tbnz"):
+        return register_branch(i, row, target, pre, scope, base, state, at, snap)
+    dest = row.targets[0]
+    taken = str(target == dest).lower()
+    fields = _fields_ctor(row)
+    obtain = f"  obtain ⟨v{i},r{i},a{i},s{i},h{i}⟩ :="
+    if row.tag == "jump":
+        imm = row.fields[0]
+        return f"{{ {pre} with fl := none }}", [], f"""  have eq{i} : Table.destination (Layout.pc ({base}) listing {i}) {imm} = Layout.pc ({base}) listing {dest} :=
+    jump_taken_eq ({base}) listing.entry {i} {dest} {imm} (by decide +kernel)
+{obtain} Recorded.jump (P := {scope}) good det {imm}
+    (l.code {i} (by decide)) (l.code {dest} (by decide)) (l.planAt {i} (by decide))
+    (continues_of_ok (by decide +kernel)) (by decide +kernel) (by decide +kernel)
+    (by decide +kernel) (by rw [eq{i}]; have := good.low _ _ (l.code {dest} (by decide)); omega)
+    eq{i} {at} {snap}"""
+    if row.tag == "cbz":
+        sf, _, r = row.fields
+        test = f"cbzIsZero {sf} {r} {pre}.g = {taken}"
+        method, after, extra = "guardStep", f"{{ {pre} with fl := none }}", ""
+    else:
+        cond = row.fields[1]
+        test = f"∃ fl, {pre}.fl = some fl ∧ condHolds {cond} fl = {taken}"
+        method, after, extra = "latch", pre, f"guard{i}.choose_spec.1 "
+    premise = f"guard{i}" if row.tag == "cbz" else f"guard{i}.choose_spec.2"
+    return after, [f"(guard{i} : {test})"], f"""{obtain} Loop.{method} (P := {scope}) (s := s) (t := {pre})
+    l good det {i} {dest} {fields} {taken} rfl (by decide +kernel) {at} {snap} {extra}{premise}"""
+
+
+def render(program, path, *, scope, pre, post, image_type, base, names_only=False, finish=False):
+    index = program.paths.index(path)
+    rows = program.rows
+    edges = dict(path.edges)
+    steps = {s.word: s for block in program.blocks for s in block.steps}
+    stop = path.words[-1] if path.returns else program.skeleton.head
+    start = path.words[0] if path.words else stop
+    definitions, needs, proofs, loads = [], [], [], []
+    args = f"(img : {image_type}) ({pre} : StateSnap)"
+    prev = pre
+    state, at, snap = "u", "cur", "snap"
+    run = log = None
+    concrete = False
+    for i in path.words[:path.before_ret]:
+        row = rows[i]
+        step = steps[i]
+        name = f"after{i}"
+        if step.rule == "loop_pair.render":
+            if row.tag == "stpPre":
+                concrete = False
+            from . import loop_pair
+            values = [f"lo{i}", f"hi{i}"] if row.tag.startswith("ld") else []
+            loads.extend(values)
+            new = f"({name} img {pre}{''.join(' '+d for d in loads)})"
+            data, required, rhs, proof = loop_pair.render(i, row, prev, new, scope)
+            args += "".join(f" ({d} : BitVec {bits})" for d, bits in data)
+            needs.extend(required)
+            proof += f"\n  obtain ⟨v{i},r{i},a{i},s{i},h{i}⟩ := mem{i} {state} {at} {snap}"
+        elif step.access:
+            from . import loop_memory
+            rn, size, lanes, _, _ = step.access
+            data = None
+            address = f"({loop_memory.effective(row, prev)})"
+            if row.tag.startswith("ld"):
+                data = f"d{i}"
+                loads.append(data)
+                args += f" ({data} : BitVec {8*size})"
+                perm = f"ReadOK s {prev}.V {address} {size} {data}"
+            else:
+                perm = f"WriteNormalOK E s {address} {size}"
+            needs += [f"(span{i} : SpanAt {scope} {address} {size} {size})", f"(perm{i} : {perm})"]
+            if rn == 31:
+                needs.append(f"(stack{i} : stackOK {prev}.sp 31)")
+            rhs = loop_memory.result(row, prev, address, data=data)
+            new = f"({name} img {pre} {' '.join(loads)})"
+            proof = loop_memory.step(row, i, pre=prev, post=new, address=address,
+                                     addr_eq="rfl", span=f"span{i}", perm=f"perm{i}",
+                                     data=data, scope=scope, name=f"mem{i}", stack=f"stack{i}")
+            proof = "  " + proof.strip() + f"\n  obtain ⟨v{i},r{i},a{i},s{i},h{i}⟩ := mem{i} {state} {at} {snap}"
+        elif row.flow == "next":
+            need_flags = step.flags_in and not concrete
+            if need_flags:
+                needs.append(f"(flags{i} : {prev}.fl = some ({prev}.fl.getD 0#4))")
+            rhs, proof = register(i, row, prev, scope, state, at, snap, need_flags=need_flags)
+            concrete = concrete or step.flags_in or step.flags_out
+        else:
+            if i not in edges:
+                raise Gap(i, row.tag, "edge", "missing branch decision")
+            rhs, required, proof = branch(i, row, edges[i], prev, scope, base, at, snap, state)
+            needs.extend(required)
+            if row.tag in ("cbz", "cbnz", "tbz", "tbnz", "jump"):
+                concrete = False
+        # Even the first step can read the PC via snapRegs.
+        binders = args if "img" in rhs else args.replace("(img :", "(_img :", 1)
+        definitions.append(f"def {name} {binders} : StateSnap :=\n  {rhs}")
+        prev = f"({name} img {pre}{''.join(' '+d for d in loads)})"
+        proofs.append(proof)
+        state, at, snap = f"v{i}", f"a{i}", f"s{i}"
+        run = f"({run}.append r{i})" if run else f"r{i}"
+        log = f"({log}.append h{i})" if log else f"h{i}"
+    binders = args if prev != pre else args.replace("(img :", "(_img :", 1)
+    definitions.append(f"def {post} {binders} : StateSnap := {prev}")
+    if run:
+        proofs.append(f"  exact ⟨{state},{run},{at},{snap},{log}⟩")
+    else:
+        proofs.append("  exact ⟨u,Run.refl E u,cur,snap,SysRun.refl E u,fun _ k =>\n    ⟨[],[k],[],.nil _ _,rfl,fun _ mem => by cases mem⟩⟩")
+    names = (*loads, *(item[1:].split()[0] for item in needs))
+    if names_only:
+        return names
+    signature = args[args.index(") ")+2:]
+    assumptions = "".join("\n    "+x for x in needs)
+    out = f"({post} img {pre}{''.join(' '+d for d in loads)})"
+    defs = "\n\n".join(definitions)
+    tactics = "\n".join(proofs)
+    terminal = ""
+    if finish and path.returns:
+        from .terminal import emit_exit
+        from textwrap import indent
+        ret = emit_exit(rows, stop, out=out, run="priorRun.append pathRun", cursor="cursor",
+                        snap="result", log="history.append log", saved="saved",
+                        post="project", cost="rfl")
+        params = " ".join((pre, *names))
+        terminal = f"""
+theorem finish {{img : {image_type}}} {{plan : AccessPlan}} {{E : Env}}
+    (l : Loaded img plan E) (good : E.Safe) (det : CodeDet E.code)
+    (s : State) ({scope} : BitVec 64 → Prop) {signature}{assumptions}
+    {{k : Nat}} {{src u : State}} {{Q : State → Prop}}
+    (priorRun : Run E k src u) (history : Recorded plan E {scope} k src u)
+    (atStart : At E (site img {start}) u) (initial : atSnap s {pre} u)
+    (low : E.ret.toNat < 2^55) (lr : s.regs.gpr[30] = E.ret)
+    (saved : {out}.g[30] = s.regs.gpr[30])
+    (project : ∀ dst, atSnap s {out} dst → Q dst) :
+    ∃ dst, Run E (k + {path.cost}) src dst ∧ Recorded plan E {scope} (k + {path.cost}) src dst ∧
+      dst.regs._PC = E.ret ∧ Q dst := by
+  obtain ⟨v,pathRun,cursor,result,log⟩ := body l good det s {scope} {params} u atStart initial
+{indent(ret, "  ")}
+"""
+    return f"""namespace path{index}
+{defs}
+
+theorem body {{img : {image_type}}} {{plan : AccessPlan}} {{E : Env}}
+    (l : Loaded img plan E) (good : E.Safe) (det : CodeDet E.code)
+    (s : State) ({scope} : BitVec 64 → Prop) {signature}{assumptions} :
+    RecordedContractN plan E {scope} {path.before_ret} (site img {start}) (site img {stop})
+      (atSnap s {pre}) (atSnap s {out}) := by
+  intro u cur snap
+{tactics}
+{terminal}
+end path{index}
+"""

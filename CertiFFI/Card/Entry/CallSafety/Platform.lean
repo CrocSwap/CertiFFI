@@ -17,7 +17,7 @@ set_option maxRecDepth 20000
 set_option maxHeartbeats 2000000
 variable [d : SynCore.Input] {n : Nat} {ret : BitVec 64}
 
-theorem fetch (ro : d.writable = false) (hn : n ≤ 8)
+theorem fetch (ro : d.writable = false) (hn : n ≤ 16)
     (stat : ∀ i < n, LineCert.WordStatic (word d i))
     {p : BitVec 64} {w : BitVec 32} (site : (env d n ret).code p w) : FetchAt stS p w := by
   obtain ⟨i,hi,rfl,rfl⟩ := site
@@ -56,7 +56,7 @@ private theorem ready {w : BitVec 32} (ft : FetchAt stS 0x48#64 w) :
     (by rw [seeReset_stS]; exact cfgScope) (by rw [seeReset_stS]; exact emu)
     (by rw [seeReset_stS]; exact SynCore.userP) N (by simp [noLS]) (fun _ _ hw => hw)
 
-theorem initial (ro : d.writable = false) (pos : 0 < n) (hn : n ≤ 8)
+theorem initial (ro : d.writable = false) (pos : 0 < n) (hn : n ≤ 16)
     (stat : ∀ i < n, LineCert.WordStatic (word d i)) :
     At (env d n ret) 0x48#64 (state d) := by
   unfold state

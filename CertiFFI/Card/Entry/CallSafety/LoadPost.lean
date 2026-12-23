@@ -22,7 +22,7 @@ set_option autoImplicit false
 variable {plan : AccessPlan} {scope : VA → Prop} {align : Nat} {E : Env}
   {pc nextPC : VA} {w nextW : BitVec 32}
 
-private theorem one {op : Listing.Op} {P Q : State → Prop}
+theorem one {op : Listing.Op} {P Q : State → Prop}
     (placed : plan pc = some (op,align)) (encoded : op.encode = w)
     (det : CodeDet E.code) (code : E.code pc w) (step : Timed 1 E pc nextPC P Q)
     (row : ∀ p : RunStep, P p.pre → Q p.post → E.code p.pre.regs._PC op.encode →

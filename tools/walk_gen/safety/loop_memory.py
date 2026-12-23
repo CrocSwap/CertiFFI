@@ -1,0 +1,153 @@
+# SPDX-License-Identifier: Apache-2.0
+"""One recorded scalar memory step. No loop or instruction-order assumptions."""
+from ..emit_block import SIGNED_OFFSETS
+from .transfer import memory
+from .loop_skeleton import Unsupported
+
+
+INDEX_LOAD = frozenset(("ldrhReg", "ldrsbReg", "ldrshReg", "ldrswReg"))
+INDEX_STORE = frozenset(("strhReg", "strReg"))
+EXTENDED = INDEX_LOAD | INDEX_STORE
+SIGNED = frozenset(SIGNED_OFFSETS) | {"ldrsbReg", "ldrshReg", "ldrswReg"}
+SUPPORTED = EXTENDED | SIGNED | {"sturb"} | frozenset(("ldrbReg", "strbReg", "ldrbPost", "strbPost", "ldrbU", "strbU",
+                       "ldrhU", "strhU", "ldrU", "strU", "ldur", "stur", "ldrReg", "ldrPost", "strPost"))
+
+
+def access(row):
+    """Validate execution operands and return base, bytes, register, offset and writeback."""
+    if row.tag not in SUPPORTED:
+        raise Unsupported(f"no recorded scalar step for {row.tag}")
+    rn, size, (rt,), off, wb = memory(row)
+    if row.tag in EXTENDED | SIGNED | {"sturb"}:
+        if off is None and row.fields[-4] not in (2, 3, 6, 7):
+            raise Unsupported("reserved register offset")
+        return rn, size, rt, off, wb
+    if rn == 31 or rt == 31:
+        raise Unsupported(f"{row.tag} needs an ordinary base and data register")
+    if off is None:
+        rm, opt, shift = row.fields[-5:-2]
+        if row.tag == "ldrReg":
+            if rm == 31 or opt not in (2, 3, 6, 7):
+                raise Unsupported("ldrReg needs a GPR and a valid extension")
+        elif rm == 31 or opt != 3 or shift:
+            raise Unsupported(f"{row.tag} needs an unscaled full-width GPR index")
+    return rn, size, rt, off, wb
+
+
+def _index(row):
+    rm, opt, scale = row.fields[-5:-2]
+    shift = memory(row)[1].bit_length() - 1 if scale else 0
+    return rm, opt, shift
+
+
+def effective(row, pre):
+    """Address of this access, before any writeback."""
+    rn, _, _, off, wb = access(row)
+    base = f"baseOf ({pre}).g ({pre}).sp {rn}"
+    if wb is not None:
+        return f"({base})"
+    if row.tag == "ldrReg" or row.tag in EXTENDED:
+        rm, opt, shift = _index(row)
+        return f"({base} + regOffsetG {rm} {opt} {shift} ({pre}).g)"
+    delta = (f"KitL1.rd64G {row.fields[0]} ({pre}).g" if off is None else
+             f"BitVec.ofInt 64 ({off})")
+    return f"({base} + {delta})"
+
+
+def _check_data(row, data):
+    if row.tag.startswith("ld") != (data is not None):
+        raise Unsupported(f"{row.tag} needs data exactly for a read")
+
+
+def result(row, pre, address, data=None):
+    """Produce a StateSnap term, preserving flags and untouched live bytes."""
+    rn, size, rt, _, wb = access(row)
+    _check_data(row, data)
+    g, view = f"({pre}).g", f"({pre}).V"
+    kit = "IsaWitness.Forms.Impl.LdstKit"
+    if data is not None:
+        signed = row.tag in SIGNED
+        bits = (64 if size == 4 or row.fields[0] == 0 else 32) if signed else max(32, 8*size)
+        g = (f"({g}.setIfInBounds {rt} ({kit}.loadVal {8*size} {bits} {str(signed).lower()} "
+             f"(Sail.BitVec.castWidth ({data}))))")
+    else:
+        view = (f"patch {view} ({address}) {size} (fun j => "
+                f"(Sail.BitVec.castWidth (m := {size} * 8) "
+                f"({kit}.storeData {8*size} {rt} (KitL1.onGpr {g}))).extractLsb' (8 * j) 8)")
+    if wb is not None:
+        g = f"{g}.setIfInBounds {rn} (({address}) + BitVec.ofInt 64 ({wb}))"
+    return f"(⟨{g}, ({pre}).sp, ({pre}).fl, {view}⟩ : StateSnap)"
+
+
+def step(row, word, *, pre, post, address, addr_eq, span, perm, data=None,
+         anchor="s", placed="l", good="good", det="det", scope="P", name="mem", stack=None):
+    """Render a RecordedContractN from the instruction and reached facts.
+
+    The caller validates the listing, chooses a fresh name, and supplies
+    address equality, SpanAt and ReadOK or WriteNormalOK. The named post
+    must match result() definitionally. No permission follows from decoding.
+    """
+    rn, size, _, off, wb = access(row)
+    _check_data(row, data)
+    write = data is None
+    fields = "⟨" + ",".join(map(str, row.fields)) + "⟩"
+    method = "LdrPostNormal" if row.tag == "ldrPost" else row.tag[0].upper() + row.tag[1:]
+    operand = "" if write else f" ({data})"
+    ix = f"some {row.fields[0]}" if off is None else "none"
+    if rn == 31 and stack is None:
+        raise Unsupported("SP base requires stackOK evidence")
+    hsp = f"({stack})" if rn == 31 else "(by intro h; contradiction)"
+    width = "(by unfold Table.Width; decide)"
+    al = "(Table.alignedByte _)" if size == 1 else f"(beq_iff_eq.mpr ({span}).aligned)"
+    permission = f"({perm}).toWriteOK" if write else f"({perm})"
+    record = "recordAt"
+    if row.tag == "ldrReg" or row.tag in EXTENDED:
+        rm, opt, shift = _index(row)
+        record = "recordIndexed"
+        ix = f"some (.extended {rm} {opt} {shift})"
+        if row.tag == "ldrReg":
+            side = ["(by decide) (by decide) (by decide) (by decide)", f"({addr_eq})"]
+        else:
+            side = ["(by decide)", hsp, f"({addr_eq})"]
+            if row.tag in INDEX_LOAD:
+                method = "IndexedLoad"
+                fields = f"(IndexedRead.{row.tag} {fields})"
+        side += [width, al, permission]
+    elif row.tag in SIGNED_OFFSETS:
+        method = "OffsetLoad"
+        fields = f"(OffsetRead.{row.tag} {fields})"
+        side = [f"({addr_eq})", hsp, width, permission, al]
+    else:
+        side = []
+        if off is None:
+            side.append("(by decide) rfl rfl (by decide) (by decide)")
+        elif wb is not None or not write:
+            side.append("(by decide)")
+        side.append(f"({addr_eq})")
+        if off is not None:
+            side.append(hsp)
+        if size == 2:
+            side.append("(Or.inr (Or.inl rfl))")
+        elif size > 2:
+            size_case = "Or.inl rfl" if size == 4 else "Or.inr (Or.inl rfl)"
+            side.append(f"(Or.inr (Or.inr ({size_case})))")
+        side.append(permission)
+        if size > 1 and row.tag != "ldrPost":
+            side.append(al)
+    recorded = f"({perm})" if write else f"⟨rfl,({data}),({perm})⟩"
+    addr = f"({addr_eq})"
+    if wb is not None:
+        addr = f"((BitVec.add_zero _).trans ({addr_eq} : {effective(row, pre)} = ({address})))"
+    return f"""  have {name}Timed := step{method}Timed ({good}) ({det}) (s₀ := {anchor})
+    (g := ({pre}).g) (sp := ({pre}).sp) (fl := ({pre}).fl) (V := ({pre}).V)
+    (b := {address}) {fields}{operand}
+    (({placed}).code {word} (by decide)) (({placed}).code {word+1} (by decide))
+    (continues_of_ok (by decide +kernel)) (by decide +kernel)
+    (by simp [Layout.pc, BitVec.add_assoc]) (by decide +kernel) rfl
+    {" ".join(side)}
+  have {name} := ByteAccess.{record} (scope := {scope}) (s := {anchor})
+    (a := {pre}) (z := {post}) (rn := {rn}) (ix := {ix}) (wr := {str(write).lower()})
+    (size := {size}) (off := BitVec.ofInt 64 ({off or 0})) (b := {address})
+    (({placed}).planAt {word} (by decide)) ({det}) (({placed}).code {word} (by decide))
+    (continues_of_ok (by decide +kernel)) (by decide +kernel) rfl
+    {addr} {hsp} (by decide) ({span}) {recorded} {name}Timed"""

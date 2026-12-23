@@ -3,11 +3,7 @@
 import unittest
 
 from .safety.loop_skeleton import Unsupported, discover
-from .test_array_shape import fold, listing
-
-
-def compare(a, b):
-    return ("subsShift", 1, 0, b, 0, a, 31)
+from .compose_cases import fold, listing, compare, rotated
 
 
 def end_loop():
@@ -21,16 +17,6 @@ def index_loop():
             ("ldrReg", 1, 5, 3, 1, 2, 3), ("strbPost", 1, 0, 3),
             ("addImm", 1, 5, 5, 1, 0), compare(4, 5),
             ("condBranch", -4, 1), ("ret", 30)]
-
-
-def rotated():
-    # The first trip jumps over the common increment. Both body paths
-    # return to that increment, and one skips the second load.
-    return [("cbz", 1, 9, 4), ("jump", 4),
-            ("subsImm", 1, 4, 4, 1, 0), ("addImm", 1, 2, 2, 16, 0),
-            ("condBranch", 5, 0), ("ldrU", 1, 0, 2, 9),
-            ("cbz", 1, -4, 9), ("ldrU", 1, 1, 2, 8),
-            ("jump", -6), ("ret", 30)]
 
 
 class SkeletonTest(unittest.TestCase):

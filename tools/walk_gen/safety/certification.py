@@ -1,0 +1,113 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Assemble checked instruction paths for symbols declared in a Lean source."""
+from . import array_fold, linked, scalar, typed_spec, witnesses
+from .compose import Gap, compose, scalar_imports
+
+
+def plan(fn, interface):
+    ptr, bound = interface.input, interface.length
+    if bound is None:
+        return compose(fn.rows, inputs={ptr: "x"})
+    # An end pointer remains an address term in the access window.
+    inputs = {ptr: "ptr", bound: "limit" if interface.end else "n"}
+    return compose(fn.rows, inputs=inputs, count_reg=None if interface.end else bound)
+
+
+def path_source(fn, program):
+    return "\n".join(program.render(path, image_type="Image", base=f"img.{fn.name}PC")
+                     for path in program.paths)
+
+
+def module(imports, body):
+    header = "\n".join("public import " + name for name in imports)
+    return f"""/- SPDX-License-Identifier: Apache-2.0 -/
+module
+{header}
+
+@[expose] public noncomputable section
+{body.rstrip()}
+end
+"""
+
+
+def section(namespace, body):
+    return f"""namespace {namespace}
+open CertiFFI.Card.Entry CertiFFI.Card.Entry.CallSafety
+open CertiFFI.Card.Walk CertiFFI.Card.Walk.Region CertiFFI.Card.Walk.OpStep
+open CertiFFI.Card.Walk.CalleeFrame CertiFFI.Card.Rules.Release.Export
+open CertiFFI.Card.Interrupt
+open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.UserView
+open IsaWitness.Forms.Impl IsaWitness.Forms.Impl.Forms
+open OSWitness.Machine
+attribute [local instance] SveV1Closed.step_StepFacts
+set_option autoImplicit false
+set_option maxRecDepth 16000
+set_option maxHeartbeats 2000000
+
+{body.rstrip()}
+
+end {namespace}
+"""
+
+
+def _paths(namespace, layout, functions, programs):
+    blocks = [linked.emit_image(functions, namespace, layout),
+              section(namespace, typed_spec.emit_common())]
+    for name, fn in functions.items():
+        program = programs[name]
+        blocks.append(section(f"{namespace}.{layout}.{name}", path_source(fn, program)))
+    imports = ("CertiFFI.Card.Entry.CallSafety." + name for name in
+               ("Certify", "LayoutPlan", "Loop", "LoopControl", "TransferOps", "ByteAccess",
+                "Finish", "LoopEnd", "LoopBranch", "LoopArray", "LoadPost", "Return"))
+    extra = sorted({name for p in programs.values() for name in scalar_imports(p)})
+    return module([*imports, *extra], "\n".join(blocks))
+
+
+def _reduction(fn, interface, program):
+    if interface.length is None:
+        spec = typed_spec.emit(fn.rows, interface)
+        proof = scalar.emit(fn.rows, interface, program)
+    else:
+        fold = array_fold.analyze(program, interface)
+        spec = typed_spec.emit(fn.rows, interface, steps=fold.steps)
+        proof = array_fold.emit(fold)
+    return spec + "\n" + proof
+
+
+def generate(elf, source, namespace, *, author_module=None):
+    """Generate all obligations from one decoding, before writing any files."""
+    layout, interfaces = typed_spec.interfaces(source)
+    functions = linked.load_image(elf, interfaces)
+    programs = {name: plan(fn, interfaces[name]) for name, fn in functions.items()}
+    paths = _paths(namespace, layout, functions, programs)
+    reductions = []
+    for name, fn in functions.items():
+        program = programs[name]
+        try:
+            body = _reduction(fn, interfaces[name], program)
+        except Gap as gap:
+            if gap.paths:
+                raise
+            raise gap.on_paths(p for p in program.paths if gap.word in p.words) from gap
+        reductions.append(section(f"{namespace}.{layout}.{name}", body))
+    imports = [namespace + ".Gen.Paths", "CertiFFI.Card.Entry.CallSafety.LoopScalar",
+               "CertiFFI.Card.Entry.CallSafety.LoopFold"]
+    if any(w.index is not None for p in programs.values() for w in p.windows.values()):
+        imports.append("CertiFFI.Card.Walk.Uxtx")
+    image = module(imports,
+                   "\n".join(reductions))
+    modules = {"Paths": paths, "Image": image}
+    if author_module is not None:
+        # The public author file uses ordinary Lean imports. Its client must too.
+        for part in author_module.split("."):
+            linked._ident(part)
+        body = witnesses.emit_witnesses(functions, interfaces, namespace, layout)
+        modules["Witnesses"] = f"""/- SPDX-License-Identifier: Apache-2.0 -/
+import CertiFFI.Card.Entry.CallSafety.PlatformEntry
+import {author_module}
+
+noncomputable section
+{body.rstrip()}
+end
+"""
+    return modules

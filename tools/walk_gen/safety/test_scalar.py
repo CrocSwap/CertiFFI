@@ -1,0 +1,143 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Exercise model extraction independently of symbol names or image placement."""
+from dataclasses import replace
+import unittest
+
+from .compose import Gap, compose
+from .scalar import emit, operation
+from .test_transfer import listing
+from .typed_spec import Interface
+
+
+def render(*words, src=0, dst=0):
+    rows = listing(*words, 0xd65f03c0)
+    return emit(rows, Interface(src, dst), compose(rows, inputs={src: "x"}))
+
+
+class ScalarTest(unittest.TestCase):
+    def test_snapshot_arguments(self):
+        row, = listing(0x91001461)
+        expr, lemma = operation(7, row, "t.g", {3: "acc"}, pc="here", sp="t.sp")
+        self.assertEqual(expr, "acc + 5#64")
+        self.assertEqual(lemma, "Transfer.addImm t.g here t.sp 1 3 5 (by decide)")
+
+    def test_binding(self):
+        a, b = render(0x91000400), render(0x91002400)
+        self.assertEqual(a.replace("1#64", "9#64").replace(" 1 (by decide)", " 9 (by decide)"), b)
+        self.assertIn("x + 1#64", a)
+        self.assertIn("path0.body", a)
+        self.assertIn("Finish.atRet (i := 1)", a)
+        self.assertNotIn("namespace path0", a)
+        self.assertIn("apply Vector.ext", a)
+
+    def test_forwarding_and_overwrite(self):
+        # Copy the input, update another register twice, then use both reaching values.
+        text = render(0xaa0003e3, 0x91001461, 0xd1000c22, 0xca030042, 0x8b010040)
+        for expr in ("v0 + 5#64", "v1 - 3#64", "v2 ^^^ v0", "v3 + v1", "Finish.atRet (i := 5)"):
+            self.assertIn(expr, text)
+        self.assertNotIn("apply Vector.ext", text)
+        self.assertEqual(text.count("have write"), 5)
+
+    def test_source_survives_other_writes(self):
+        text = render(0x91000410, 0x91000411)
+        self.assertNotIn("let v", text.split("theorem prove")[0])
+        self.assertEqual(text.count("have write"), 2)
+        self.assertIn("have answer : (path0.after1 img (initial s)).g[0] = x", text)
+        self.assertIn("write1, write0, Vector.getElem_setIfInBounds_ne", text)
+
+    def test_alias_operands(self):
+        text = render(0x8b000000, 0x8a200000)
+        self.assertIn("x + x", text)
+        self.assertIn("v0 &&& ~~~ v0", text)
+        self.assertEqual(text.count("have arg"), 2)
+
+    def test_role_change(self):
+        text = render(0x91001461, src=3, dst=1)
+        self.assertIn("let x := s.regs.gpr[3]", text)
+        self.assertIn(".g[1] = f x", text)
+        with self.assertRaisesRegex(Gap, "unbound"):
+            render(0x91001461)
+        with self.assertRaisesRegex(Gap, "result"):
+            render(0x91001461, src=3)
+
+    def test_repeated_destination(self):
+        text = render(0x91000400, 0xd1000400)
+        self.assertIn("v0 - 1#64", text)
+        self.assertIn("apply Vector.ext", text)
+        self.assertIn("Finish.atRet (i := 2)", text)
+
+    def test_w_and_x_zero(self):
+        for word in (0x52800000, 0x2a1f03e0, 0xd2800000, 0xaa1f03e0):
+            with self.subTest(word=hex(word)):
+                text = render(word)
+                self.assertIn("def scalarValue (_x", text)
+                self.assertIn("let v0 : BitVec 64 := 0#64", text)
+
+    def test_operand_order(self):
+        values = {1: "a", 2: "b", 3: "c"}
+        for word, expected in ((0x8b020020, "a + b"), (0xca020020, "a ^^^ b"),
+                               (0x8a020020, "a &&& b"), (0xaa020020, "a ||| b"),
+                               (0x8b020c20, "a + (b <<< (3 : Nat))"),
+                               (0xcb020020, "a - b"), (0xcb020420, "a - (b <<< (1 : Nat))"),
+                               (0x9b027c20, "a * b"), (0x9b020c20, "c + a * b")):
+            with self.subTest(word=hex(word)):
+                row, = listing(word)
+                self.assertEqual(operation(4, row, "state.g", values)[0], expected)
+
+    def test_immediates_and_shifts(self):
+        for word, expected in (
+                (0x528006a0, "53#64"), (0xd28006a0, "53#64"),
+                (0x92402c20, "a &&& 4095#64"), (0xd27b0020, "a ^^^ 32#64"),
+                (0x321c03e0, "BitVec.setWidth 64 (0#32 ||| 16#32)"),
+                (0xca422420, "a ^^^ (b >>> (9 : Nat))"),
+                (0x8b400400, "x + (x >>> (1 : Nat))"),
+                (0x8a000400, "x &&& (x <<< (1 : Nat))"),
+                (0x0b000000, "BitVec.setWidth 64 ((WordResult.low x) + (WordResult.low x))")):
+            with self.subTest(word=hex(word)):
+                row, = listing(word)
+                expr, _ = operation(4, row, "state.g", {0: "x", 1: "a", 2: "b"})
+                self.assertEqual(expr, expected)
+
+    def test_signed_pc_offsets(self):
+        for word, expected in (
+                (0x10000043, "here + 8#64"),
+                (0xf0ffffe3, f"(Sail.BitVec.updateSubrange here 11 0 0#12) + {(1 << 64) - 4096}#64")):
+            row, = listing(word)
+            self.assertEqual(operation(0, row, "g", {}, pc="here")[0], expected)
+            with self.assertRaises(ValueError):
+                render(word, dst=3)
+
+    def test_multiply_widths(self):
+        for word, expected in (
+                (0x1b007c00, "BitVec.setWidth 64"),
+                (0x9b028c20, "(BitVec.toNat c : Int) - (BitVec.toNat a : Int) * (BitVec.toNat b : Int)"),
+                (0x9b220c20, "(BitVec.toInt (WordResult.low a))"),
+                (0x9ba20c20, "(BitVec.toNat (WordResult.low b) : Int)"),
+                (0x9bc27c20, "127 64")):
+            with self.subTest(word=hex(word)):
+                row, = listing(word)
+                expr, _ = operation(0, row, "g", {0: "x", 1: "a", 2: "b", 3: "c"})
+                self.assertIn(expected, expr)
+
+    def test_extended_sp(self):
+        row, = listing(0x8b22cbe3)
+        expr, _ = operation(0, row, "g", {2: "b"}, sp="base")
+        self.assertEqual(expr, "base + (AddSubExtend.regValue (AddSubExtend.kind 6) 2 b)")
+        with self.assertRaises(ValueError):
+            render(0x8b22cbe3, src=2, dst=3)
+
+    def test_reject_stale_path(self):
+        rows = listing(0x91000400, 0xd65f03c0)
+        p = compose(rows, inputs={0: "x"})
+        for bad in (replace(p, paths=()), replace(p, inputs={1: "x"}),
+                    replace(p, returns=(0,)), replace(p, writes=frozenset())):
+            with self.assertRaisesRegex(ValueError, "stale"):
+                emit(rows, Interface(0, 0), bad)
+        with self.assertRaisesRegex(ValueError, "stale"):
+            emit(listing(0x91002400, 0xd65f03c0), Interface(0, 0), p)
+
+    def test_reject_out_of_scope(self):
+        for word in (0x9100041e, 0x91000412, 0x9100041f, 0xf9400000,
+                     0x910007c0, 0x910007e0, 0xd65f03c0):
+            with self.subTest(word=hex(word)), self.assertRaises(ValueError):
+                render(word)

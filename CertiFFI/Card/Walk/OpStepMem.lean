@@ -86,6 +86,28 @@ theorem ldpView_of_atState {code : Text} {s₀ s : State} {pc : BitVec 64} {w : 
 
 /-! ## Concrete Memory `Op` → `Region.Contract` wrappers -/
 
+theorem stepLdrhUTimed {E : Env} (good : E.Safe) (det : CodeDet E.code)
+    {pc nextPC : BitVec 64} {w nextW : BitVec 32}
+    {s₀ : State} {g : Vector (BitVec 64) 31} {sp : BitVec 64}
+    {fl : Option (BitVec 4)} {V : Bytes} {b : BitVec 64}
+    (x : LdrhImmU.Fields) (d : BitVec (dbytes (LdrhImmU.dsz x) * 8))
+    (mem : E.code pc w) (nextMem : E.code nextPC nextW) (hw : Continues w)
+    (nr : CardNoRetry.NonRaiserWord w = true)
+    (hnext : pc + 4#64 = nextPC)
+    (cf : classifyForm w = some LdrhImmU.form)
+    (enc : LdrhImmU.encode x = w)
+    (rt : x.Rt.toNat ≠ 31)
+    (addr : baseOf g sp x.Rn + LdrhImmU.offset x = b)
+    (hsp : stackOK sp x.Rn)
+    (sz : Table.Width (dbytes (LdrhImmU.dsz x)))
+    (read : ReadOK s₀ V b (dbytes (LdrhImmU.dsz x)) d)
+    (al : Mem.Store.isAligned b (dbytes (LdrhImmU.dsz x)) = true) :
+    Timed 1 E pc nextPC (atState s₀ g sp fl V)
+      (atState s₀ (g.setIfInBounds x.Rt.toNat
+        (loadVal (LdrhImmU.dsz x) (LdrhImmU.regsz x) false (Sail.BitVec.castWidth d))) sp fl V) :=
+  contractOfLoadTimed good det mem nextMem hw hnext fun _ _ cur hSt =>
+    ldrh cur.ready x cf enc rt d (loadView_of_atState cur hw nr hSt addr hsp sz read al)
+
 theorem stepLdrUTimed {E : Env} (good : E.Safe) (det : CodeDet E.code)
     {pc nextPC : BitVec 64} {w nextW : BitVec 32}
     {s₀ : State} {g : Vector (BitVec 64) 31} {sp : BitVec 64}
@@ -172,6 +194,34 @@ theorem stepLdur {E : Env} (good : E.Safe) (det : CodeDet E.code)
         (loadVal (Ldur.dsz x) (Ldur.regsz x) false (Sail.BitVec.castWidth d))) sp fl V) :=
   Timed.forget (stepLdurTimed good det x d mem nextMem hw nr hnext cf enc rt addr hsp sz read al)
 
+theorem stepStrhUTimed {E : Env} (good : E.Safe) (det : CodeDet E.code)
+    {pc nextPC : BitVec 64} {w nextW : BitVec 32}
+    {s₀ : State} {g : Vector (BitVec 64) 31} {sp : BitVec 64}
+    {fl : Option (BitVec 4)} {V : Bytes} {b : BitVec 64}
+    (x : StrhImmU.Fields)
+    (mem : E.code pc w) (nextMem : E.code nextPC nextW) (hw : Continues w)
+    (nr : CardNoRetry.NonRaiserWord w = true)
+    (hnext : pc + 4#64 = nextPC)
+    (cf : classifyForm w = some StrhImmU.form)
+    (enc : StrhImmU.encode x = w)
+    (addr : baseOf g sp x.Rn + StrhImmU.offset x = b)
+    (hsp : stackOK sp x.Rn)
+    (sz : Table.Width (dbytes (StrhImmU.dsz x)))
+    (wr : WriteOK E s₀ b (dbytes (StrhImmU.dsz x)))
+    (al : Mem.Store.isAligned b (dbytes (StrhImmU.dsz x)) = true) :
+    Timed 1 E pc nextPC (atState s₀ g sp fl V)
+      (atState s₀ g sp fl (patch V b (dbytes (StrhImmU.dsz x))
+        (fun j => (Sail.BitVec.castWidth (m := dbytes (StrhImmU.dsz x) * 8)
+          (storeData (StrhImmU.dsz x) x.Rt (KitL1.onGpr g))).extractLsb' (8 * j) 8))) :=
+  contractOfStoreTimed good det mem nextMem hw hnext wr.access.low wr.inW fun s _ cur hSt => by
+    have hva : KitStore.storeVAB x.Rn (StrhImmU.offset x) s.regs = b := by
+      change KitLdpPost.baseVal x.Rn s.regs + StrhImmU.offset x = b
+      rw [baseVal_of_atState hSt, addr]
+    obtain ⟨t, hc, hel, wp⟩ := strhU cur.ready x cf enc
+      (writeGuard_of_atState cur hw nr hSt hva hsp sz wr.access al)
+    rw [hva, storeData_of_atState hSt] at wp
+    exact ⟨t, hc, hel, wp⟩
+
 theorem stepStrUTimed {E : Env} (good : E.Safe) (det : CodeDet E.code)
     {pc nextPC : BitVec 64} {w nextW : BitVec 32}
     {s₀ : State} {g : Vector (BitVec 64) 31} {sp : BitVec 64}
@@ -221,6 +271,34 @@ theorem stepStrU {E : Env} (good : E.Safe) (det : CodeDet E.code)
           (storeData (StrImmU.dsz x) x.Rt (KitL1.onGpr g))).extractLsb' (8 * j) 8))) :=
   Timed.forget (stepStrUTimed good det x mem nextMem hw nr hnext cf enc addr hsp sz wr al)
 
+theorem stepSturTimed {E : Env} (good : E.Safe) (det : CodeDet E.code)
+    {pc nextPC : BitVec 64} {w nextW : BitVec 32}
+    {s₀ : State} {g : Vector (BitVec 64) 31} {sp : BitVec 64}
+    {fl : Option (BitVec 4)} {V : Bytes} {b : BitVec 64}
+    (x : Stur.Fields)
+    (mem : E.code pc w) (nextMem : E.code nextPC nextW) (hw : Continues w)
+    (nr : CardNoRetry.NonRaiserWord w = true)
+    (hnext : pc + 4#64 = nextPC)
+    (cf : classifyForm w = some Stur.form)
+    (enc : Stur.encode x = w)
+    (addr : baseOf g sp x.Rn + Stur.offset x = b)
+    (hsp : stackOK sp x.Rn)
+    (sz : Table.Width (dbytes (Stur.dsz x)))
+    (wr : WriteOK E s₀ b (dbytes (Stur.dsz x)))
+    (al : Mem.Store.isAligned b (dbytes (Stur.dsz x)) = true) :
+    Timed 1 E pc nextPC (atState s₀ g sp fl V)
+      (atState s₀ g sp fl (patch V b (dbytes (Stur.dsz x))
+        (fun j => (Sail.BitVec.castWidth (m := dbytes (Stur.dsz x) * 8)
+          (storeData (Stur.dsz x) x.Rt (KitL1.onGpr g))).extractLsb' (8 * j) 8))) :=
+  contractOfStoreTimed good det mem nextMem hw hnext wr.access.low wr.inW fun s _ cur hSt => by
+    have hva : KitStore.storeVAB x.Rn (Stur.offset x) s.regs = b := by
+      change KitLdpPost.baseVal x.Rn s.regs + Stur.offset x = b
+      rw [baseVal_of_atState hSt, addr]
+    obtain ⟨t, hc, hel, wp⟩ := stur cur.ready x cf enc
+      (writeGuard_of_atState cur hw nr hSt hva hsp sz wr.access al)
+    rw [hva, storeData_of_atState hSt] at wp
+    exact ⟨t, hc, hel, wp⟩
+
 theorem stepStur {E : Env} (good : E.Safe) (det : CodeDet E.code)
     {pc nextPC : BitVec 64} {w nextW : BitVec 32}
     {s₀ : State} {g : Vector (BitVec 64) 31} {sp : BitVec 64}
@@ -240,14 +318,7 @@ theorem stepStur {E : Env} (good : E.Safe) (det : CodeDet E.code)
       (atState s₀ g sp fl (patch V b (dbytes (Stur.dsz x))
         (fun j => (Sail.BitVec.castWidth (m := dbytes (Stur.dsz x) * 8)
           (storeData (Stur.dsz x) x.Rt (KitL1.onGpr g))).extractLsb' (8 * j) 8))) :=
-  contractOfStore good det mem nextMem hw hnext wr.access.low wr.inW fun s _ cur hSt => by
-    have hva : KitStore.storeVAB x.Rn (Stur.offset x) s.regs = b := by
-      change KitLdpPost.baseVal x.Rn s.regs + Stur.offset x = b
-      rw [baseVal_of_atState hSt, addr]
-    obtain ⟨t, hc, hel, wp⟩ := stur cur.ready x cf enc
-      (writeGuard_of_atState cur hw nr hSt hva hsp sz wr.access al)
-    rw [hva, storeData_of_atState hSt] at wp
-    exact ⟨t, hc, hel, wp⟩
+  Timed.forget (stepSturTimed good det x mem nextMem hw nr hnext cf enc addr hsp sz wr al)
 
 theorem stepLdpXTimed {E : Env} (good : E.Safe) (det : CodeDet E.code)
     {pc nextPC : BitVec 64} {w nextW : BitVec 32}

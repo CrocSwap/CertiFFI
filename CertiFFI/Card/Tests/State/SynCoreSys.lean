@@ -111,15 +111,44 @@ theorem total (va : BitVec 64) : (cfgAt stS va).isSome := by
   have h := half va
   cases e : cfgAt stS va <;> simp [e] at h ⊢
 
+/- The caller may choose any entry PC on the initialized code page.
+Only the PC changes. The table walk and physical memory are identical. -/
+namespace Placed
+
+abbrev state (entry : BitVec 64) : State := { stS with regs := { stS.regs with _PC := entry } }
+
+theorem origin : state 0x48#64 = stS := by
+  rw [← pc (d := d)]
+
+variable (entry : BitVec 64)
+
+/-- Prove the frame on a symbolic state before applying it to the initialized RAM. -/
+theorem memOf_state : memOf (state entry) = memOf stS :=
+  (fun s : State => show memOf { s with regs := { s.regs with _PC := entry } } = memOf s from rfl) stS
+
+theorem backed_state (x : Nat) : BackedRam (state entry) x ↔ BackedRam stS x :=
+  (fun s : State => show BackedRam { s with regs := { s.regs with _PC := entry } } x ↔
+    BackedRam s x from Iff.rfl) stS
+
 set_option maxRecDepth 20000 in
-theorem dataBacked : DataMemoryBacked stS := by
-  refine dataMemoryBacked_of_chain stS CertiFFI.Card.Tests.State.W11.tbM CertiFFI.Card.Tests.State.W11.tbM 0x20000 ?_ ?_ ?_ (by decide) ?_ ?_
+theorem cfgAt_state (va : BitVec 64) : cfgAt (state entry) va = cfgAt stS va :=
+  IsaWitness.Release.Export.WalkCongr.cfgAt_eq_of_walkRegsEq_closed
+    (s1 := state entry) (s2 := stS)
+    ⟨rfl, rfl, rfl, rfl, fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl,
+     fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl⟩ va
+
+set_option maxRecDepth 20000 in
+theorem dataBacked : DataMemoryBacked (state entry) := by
+  refine dataMemoryBacked_of_chain (state entry) CertiFFI.Card.Tests.State.W11.tbM CertiFFI.Card.Tests.State.W11.tbM 0x20000 ?_ ?_ ?_ (by decide) ?_ ?_
     (by decide) ?_ ?_
-  · exact total
-  · exact fun va c h => .inr (layout va c h)
+  · intro va; rw [cfgAt_state]; exact total va
+  · intro va c h
+    rw [cfgAt_state] at h
+    rw [memOf_state]
+    exact .inr (layout va c h)
   · intro l hl; unfold CertiFFI.Card.Tests.State.W11.tbM; omega
-  · intro l hl i hi; apply backed; unfold CertiFFI.Card.Tests.State.W11.tbM; omega
-  · intro i hi; apply backed; omega
+  · intro l hl i hi; rw [backed_state]; apply backed; unfold CertiFFI.Card.Tests.State.W11.tbM; omega
+  · intro i hi; rw [backed_state]; apply backed; omega
   · intro l hl; unfold CertiFFI.Card.Tests.State.W11.tbM; omega
   · intro k; input_decide
 
@@ -128,60 +157,60 @@ set_option maxRecDepth 20000
 set_option maxHeartbeats 1800000
 open IsaWitness.Std.Regime IsaWitness.Std.Cycle.Proof IsaWitness.ModelIface.Step.S3DcVa
 
-theorem mair : MairEncodingsWellFormed stS.regs := by
-  have h : ∀ i : Fin 8, MairByteOk stS.regs (IsaWitness.Std.mairByte (Register.MAIR_EL1.get
-      stS.regs) i.val) ∧
-      MairByteOk stS.regs (IsaWitness.Std.mairByte (Register.MAIR_EL2.get stS.regs) i.val) ∧
-      MairByteOk stS.regs (IsaWitness.Std.mairByte (Register.MAIR_EL3.get stS.regs) i.val) := by
+theorem mair : MairEncodingsWellFormed (state entry).regs := by
+  have h : ∀ i : Fin 8, MairByteOk (state entry).regs (IsaWitness.Std.mairByte (Register.MAIR_EL1.get
+      (state entry).regs) i.val) ∧
+      MairByteOk (state entry).regs (IsaWitness.Std.mairByte (Register.MAIR_EL2.get (state entry).regs) i.val) ∧
+      MairByteOk (state entry).regs (IsaWitness.Std.mairByte (Register.MAIR_EL3.get (state entry).regs) i.val) := by
     unfold MairByteOk
     input_decide
   exact fun i hi => h ⟨i, hi⟩
 
-theorem census : CensusReady stS.regs := by
-  have h : DebugResourcesWellFormed stS.regs ∧ PmuCountersWellFormed stS.regs ∧
-      PAMaxWellFormed stS.regs ∧ ZeroBlockWellFormed stS.regs ∧ BrbeRecordsWellFormed stS.regs ∧
-      RmeDependencies stS.regs ∧ Res0WalkWellFormed stS.regs ∧ GptConfigWellFormed stS.regs ∧
-      RealmEL2 stS.regs := by
+theorem census : CensusReady (state entry).regs := by
+  have h : DebugResourcesWellFormed (state entry).regs ∧ PmuCountersWellFormed (state entry).regs ∧
+      PAMaxWellFormed (state entry).regs ∧ ZeroBlockWellFormed (state entry).regs ∧ BrbeRecordsWellFormed (state entry).regs ∧
+      RmeDependencies (state entry).regs ∧ Res0WalkWellFormed (state entry).regs ∧ GptConfigWellFormed (state entry).regs ∧
+      RealmEL2 (state entry).regs := by
     unfold DebugResourcesWellFormed DebugCountOk ZeroBlockWellFormed BrbeRecordsWellFormed
       RmeDependencies Res0WalkWellFormed GptConfigWellFormed RealmEL2
     input_decide
   obtain ⟨a,b,c,d,e,f,g,i,j⟩ := h
-  exact ⟨a,b,c,d,e,f,g,mair,i,j⟩
+  exact ⟨a,b,c,d,e,f,g,(mair entry),i,j⟩
 
-theorem chip : ChipPremises stS := by
-  have h : ImplementationParametersWellFormed stS.regs ∧ SecurityEncodingValid stS.regs ∧
-    CycleInterruptEntryConfig stS.regs ∧ NonSecureCycle stS.regs ∧
-    ( featureAt stS.regs .FEAT_GCS = false →
-    _get_SCR_EL3_Type_GCSEn (Register.SCR_EL3.get stS.regs) = 0#1) ∧
-    ( featureAt stS.regs .FEAT_LS64_V = true ∨ featureAt stS.regs .FEAT_LS64_ACCDATA = true →
-    featureAt stS.regs .FEAT_LS64 = true) ∧
-    ( featureAt stS.regs .FEAT_MTE_STORE_ONLY = false) ∧
-    ( featureAt stS.regs .FEAT_MTE4 = true → featureAt stS.regs .FEAT_PAuth2 = true) ∧
+theorem chip : ChipPremises (state entry) := by
+  have h : ImplementationParametersWellFormed (state entry).regs ∧ SecurityEncodingValid (state entry).regs ∧
+    CycleInterruptEntryConfig (state entry).regs ∧ NonSecureCycle (state entry).regs ∧
+    ( featureAt (state entry).regs .FEAT_GCS = false →
+    _get_SCR_EL3_Type_GCSEn (Register.SCR_EL3.get (state entry).regs) = 0#1) ∧
+    ( featureAt (state entry).regs .FEAT_LS64_V = true ∨ featureAt (state entry).regs .FEAT_LS64_ACCDATA = true →
+    featureAt (state entry).regs .FEAT_LS64 = true) ∧
+    ( featureAt (state entry).regs .FEAT_MTE_STORE_ONLY = false) ∧
+    ( featureAt (state entry).regs .FEAT_MTE4 = true → featureAt (state entry).regs .FEAT_PAuth2 = true) ∧
     (
-    (featureAt stS.regs .FEAT_SME = false →
-      _get_CPTR_EL3_Type_ESM (Register.CPTR_EL3.get stS.regs) = 0#1) ∧
-    (featureAt stS.regs .FEAT_S1PIE = false → featureAt stS.regs .FEAT_S1POE = false →
-      _get_SCR_EL3_Type_PIEn (Register.SCR_EL3.get stS.regs) = 0#1)) := by
+    (featureAt (state entry).regs .FEAT_SME = false →
+      _get_CPTR_EL3_Type_ESM (Register.CPTR_EL3.get (state entry).regs) = 0#1) ∧
+    (featureAt (state entry).regs .FEAT_S1PIE = false → featureAt (state entry).regs .FEAT_S1POE = false →
+      _get_SCR_EL3_Type_PIEn (Register.SCR_EL3.get (state entry).regs) = 0#1)) := by
     unfold CycleInterruptEntryConfig Exception.EntryLivenessConfig Regime.noAArch32Above
       ImplementationParametersWellFormed ValidImplementedVectorLength SecurityEncodingValid
       NonSecureCycle
     input_decide
   obtain ⟨imp, sec, interrupt, ns, g, l, m, p, tr⟩ := h
-  exact ⟨interrupt.1.1, interrupt.1.2.2.1, imp, sec, census, interrupt, ns, g, l, m, p, tr⟩
+  exact ⟨interrupt.1.1, interrupt.1.2.2.1, imp, sec, (census entry), interrupt, ns, g, l, m, p, tr⟩
 
-theorem software : KernelMaintainedCfg stS.regs := by
-  have atoms : ∀ a ∈ kernelMaintainedCfgAtoms, a.holds stS.regs = true := by input_decide
-  refine ⟨atoms, .inr ?_, mair, ?_⟩
+theorem software : KernelMaintainedCfg (state entry).regs := by
+  have atoms : ∀ a ∈ kernelMaintainedCfgAtoms, a.holds (state entry).regs = true := by input_decide
+  refine ⟨atoms, .inr ?_, (mair entry), ?_⟩
   · input_decide
   · unfold EL0E0pd1 EL0E0pd1Of; input_decide
 
-theorem off : Debug.Off stS := by
+theorem off : Debug.Off (state entry) := by
   haveI := SveV1.stepSupplier
-  have user : Debug.UserCtx stS :=
-    ⟨rfl, rfl, chip.noAArch32Above, chip.securityEncoding, chip.aa64el0, census.pmuCounters⟩
+  have user : Debug.UserCtx (state entry) :=
+    ⟨rfl, rfl, (chip entry).noAArch32Above, (chip entry).securityEncoding, (chip entry).aa64el0, (census entry).pmuCounters⟩
   refine ⟨?_, ⟨⟨2#32, ?_, rfl, rfl, .inr rfl⟩, ?_, ?_⟩,
-    IsaWitness.ModelIface.Step.Export.UserDebugRegisters.speOff_of_regs user chip.nonSecure software, rfl,
-    IsaWitness.ModelIface.Step.Export.UserDebugRegisters.brbeOff_of_regs user chip.nonSecure software⟩
+    IsaWitness.ModelIface.Step.Export.UserDebugRegisters.speOff_of_regs user (chip entry).nonSecure (software entry), rfl,
+    IsaWitness.ModelIface.Step.Export.UserDebugRegisters.brbeOff_of_regs user (chip entry).nonSecure (software entry)⟩
   · input_decide
   · intro t h
     refine ⟨t, ?_, rfl, rfl, rfl, rfl⟩
@@ -197,14 +226,48 @@ theorem off : Debug.Off stS := by
     congr 1 <;> input_decide
   · input_decide
 
-theorem memOk : Mem.Store.MemPremises stS := ⟨rfl, rfl, by input_decide⟩
+theorem memOk : Mem.Store.MemPremises (state entry) := ⟨rfl, rfl, by input_decide⟩
 
-theorem cfgScope : CfgScope stS := by unfold CfgScope; input_decide
+theorem cfgScope : CfgScope (state entry) := by unfold CfgScope; input_decide
 
-theorem maintained : OsMaintainedPremises stS := by
-  refine ⟨software, off, ?_, ⟨?_, ?_⟩, ⟨chip.intCfg.1, chip.intCfg.2.2.1, ?_⟩,
-    memOk, ?_, rfl, dataBacked⟩
+theorem maintained : OsMaintainedPremises (state entry) := by
+  refine ⟨(software entry), (off entry), ?_, ⟨?_, ?_⟩, ⟨(chip entry).intCfg.1, (chip entry).intCfg.2.2.1, ?_⟩,
+    (memOk entry), ?_, rfl, (dataBacked entry)⟩
   all_goals first | rfl | input_decide | (unfold PerfUserAccessOff; input_decide)
+
+end Regs
+end Placed
+
+section Regs
+open IsaWitness.Std.Regime IsaWitness.Std.Cycle.Proof IsaWitness.ModelIface.Step.S3DcVa
+
+theorem dataBacked : DataMemoryBacked stS := by
+  rw [← Placed.origin]
+  exact Placed.dataBacked _
+theorem mair : MairEncodingsWellFormed stS.regs := by
+  rw [← Placed.origin]
+  exact Placed.mair _
+theorem census : CensusReady stS.regs := by
+  rw [← Placed.origin]
+  exact Placed.census _
+theorem chip : ChipPremises stS := by
+  rw [← Placed.origin]
+  exact Placed.chip _
+theorem software : KernelMaintainedCfg stS.regs := by
+  rw [← Placed.origin]
+  exact Placed.software _
+theorem off : Debug.Off stS := by
+  rw [← Placed.origin]
+  exact Placed.off _
+theorem memOk : Mem.Store.MemPremises stS := by
+  rw [← Placed.origin]
+  exact Placed.memOk _
+theorem cfgScope : CfgScope stS := by
+  rw [← Placed.origin]
+  exact Placed.cfgScope _
+theorem maintained : OsMaintainedPremises stS := by
+  rw [← Placed.origin]
+  exact Placed.maintained _
 
 end Regs
 

@@ -27,7 +27,7 @@ def env (d : SynCore.Input) (n : Nat) (ret : BitVec 64) : Env where
 
 variable {d : SynCore.Input} {n : Nat} {ret : BitVec 64}
 
-theorem safe (hn : n ≤ 8) (stop : 104 ≤ ret.toNat) : (env d n ret).Safe := by
+theorem safe (hn : n ≤ 16) (stop : 72 + 4 * n ≤ ret.toNat) : (env d n ret).Safe := by
   constructor
   · rintro _ _ ⟨i,hi,rfl,rfl⟩
     change 72 ≤ (BitVec.ofNat 64 (72 + 4 * i)).toNat ∧
@@ -44,7 +44,7 @@ theorem safe (hn : n ≤ 8) (stop : 104 ≤ ret.toNat) : (env d n ret).Safe := b
   · rintro _ _ _ _ _ ⟨_,h,_⟩
     exact h
 
-theorem det (hn : n ≤ 8) : CodeDet (env d n ret).code := by
+theorem det (hn : n ≤ 16) : CodeDet (env d n ret).code := by
   rintro _ _ _ ⟨i,hi,rfl,rfl⟩ ⟨j,hj,eq,rfl⟩
   have h := congrArg BitVec.toNat eq
   simp only [BitVec.toNat_ofNat] at h

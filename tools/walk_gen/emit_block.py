@@ -157,6 +157,7 @@ def _emit_step_info(
     ssbs_expr: str = "ssbs",
     has_msr_imm: bool = False,
     sys_block: bool = False,
+    placed=False,
 ):
     """Describe instruction `i` inside block `k`.
     Returns:
@@ -181,21 +182,33 @@ def _emit_step_info(
     fl_some_out = fl_is_some
 
     def pc_i():
+        if placed:
+            return f"(site img {i})"
         return f"(pcAt base {i})"
 
     def code_i():
+        if placed:
+            return f"(l.code {i} (by decide))"
         return f"(hCode.1 {i} (by decide))" if has_bl else f"(hCode {i} (by decide))"
 
     def code_nxt(nxt: int):
+        if placed:
+            return f"(l.code {nxt} (by decide))"
         return f"(hCode.2 {nxt} (by decide)).choose_spec" if has_bl else f"(hCode {nxt} (by decide))"
 
     def cont_i():
+        if placed:
+            return f"(continues_of_ok (by decide +kernel))"
         return f"(continues_of_all all_word_ok {i} (by decide))"
 
     def nr_i():
+        if placed:
+            return f"(by decide +kernel)"
         return f"(nonRaiser_of_all all_word_ok {i} (by decide))"
 
     def hnext_pf():
+        if placed:
+            return f"(by simp [Layout.pc, BitVec.add_assoc])"
         return "(by simp only [pcAt]; bv_omega)"
 
     dk = "(by decide +kernel)"
@@ -290,6 +303,25 @@ def _emit_step_info(
         step = lambda _ok, nxt, _fn=fn_name: (
             f"{_fn} good det ({ctor}) {code_i()} {code_nxt(nxt)} "
             f"{cont_i()} {nr_i()} {hnext_pf()} {dk} {dk} {dk}"
+        )
+    elif placed and tag == "rbit":
+        rd = f[-1]
+        g_rhs = (f"{g_expr}.setIfInBounds {rd} "
+                 f"(Reversal.Bit.result (Reversal.Rbit.operands {ctor}) (KitL1.onGpr {g_expr}))")
+        step = lambda _ok, nxt: (
+            f"stepRbit good det ({ctor}) {code_i()} {code_nxt(nxt)} "
+            f"{cont_i()} {nr_i()} {hnext_pf()} {dk} {dk}"
+        )
+    elif placed and tag == "andsImm":
+        rn, rd = f[-2:]
+        result = (f"(KitL1.logicalImmG .LogicalOp_AND {_bv(rn, 5)} "
+                  f"((LogicalImm.masks ({ctor} : MaskImmediate.Fields)).get {dk}).1 {g_expr})")
+        g_rhs = f"{g_expr}.setIfInBounds {rd} (Sail.BitVec.zeroExtend {result} 64)"
+        fl_rhs = f"LogicalImm.flags {result}"
+        fl_some_out = True
+        step = lambda _ok, nxt: (
+            f"stepAndsImm good det ({ctor}) {code_i()} {code_nxt(nxt)} "
+            f"{cont_i()} {nr_i()} {hnext_pf()} {dk} {dk} {dk} {dk} {dk}"
         )
     elif tag == "andImm":
         rn, rd = f[4], f[5]
@@ -772,14 +804,16 @@ def _emit_step_info(
             f"stepAndsShift good det ({ctor}) {code_i()} {code_nxt(nxt)} "
             f"{cont_i()} {nr_i()} {hnext_pf()} {dk} {dk} {dk}"
         )
-    elif tag == "lsrv":
+    elif tag in ("lslv", "lsrv", "asrv", "rorv"):
+        form = tag.capitalize()
+        shift = tag[:3].upper()
         rd = f[3]
         g_rhs = (
             f"{g_expr}.setIfInBounds {rd} "
-            f"(VariableShift.result .ShiftType_LSR (VariableShift.Lsrv.operands ({ctor})) (KitL1.onGpr {g_expr}))"
+            f"(VariableShift.result .ShiftType_{shift} (VariableShift.{form}.operands ({ctor})) (KitL1.onGpr {g_expr}))"
         )
         step = lambda ok_acc, nxt: (
-            f"stepLsrv good det ({ctor}) {code_i()} {code_nxt(nxt)} "
+            f"step{form} good det ({ctor}) {code_i()} {code_nxt(nxt)} "
             f"{cont_i()} {nr_i()} {hnext_pf()} {dk} {dk}"
         )
     elif tag in INDEXED_TRANSFERS:
