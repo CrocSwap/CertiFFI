@@ -14,10 +14,6 @@ open CertiFFI.Programs.Signer.Function.Card.EcdsaSign (Bytes)
 open OSWitness.Machine OSWitness.Linux IsaWitness.Std IsaWitness.Std.Cycle
 set_option autoImplicit false
 
-variable {L : CtKernelLayout} {a : CtSignArgs} {img : CtKernelImage}
-  {F : ArmFull.Feature → Bool} {sk msg : Bytes 32} {nd : Option (Bytes 32)}
-  {r : LaunchRecord} {k : LinuxK} {s : State}
-
 /-- X3 always holds its pointer value. Only the optional grant is guarded.
 The upper half of X4 stays unrestricted. -/
 structure RootGrants (L : CtKernelLayout) (a : CtSignArgs) (img : CtKernelImage)
@@ -35,8 +31,12 @@ structure RootGrants (L : CtKernelLayout) (a : CtSignArgs) (img : CtKernelImage)
   sp : s.regs.SP_EL0 = a.sp0
   lr : s.regs.gpr[30] = a.ret
 
+variable {L : CtKernelLayout} {a : CtSignArgs} {img : CtKernelImage}
+  {F : ArmFull.Feature → Bool} {sk msg : Bytes 32} {nd : Option (Bytes 32)}
+  {r : LaunchRecord} {k : LinuxK} {s : State}
+
 theorem rootGrants (x : CtSignX L a img F sk msg nd r k s)
-    (acc : EntryY.AccessOK (ctFullScope L a) k s) : RootGrants L a img s := by
+    (acc : OSWitness.Standard.EntryY.AccessOK (ctFullScope L a) k s) : RootGrants L a img s := by
   have budget := x.stack (E := imageEnv L a img) acc rfl
   have grant {b : VA} {n : Nat} (pos : 0 < n) (cap : n ≤ 4128)
       (span : ∀ j < n, ctDataScope L a (b + BitVec.ofNat 64 j)) : ReadGrant s b n := by
