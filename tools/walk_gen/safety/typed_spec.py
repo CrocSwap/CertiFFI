@@ -225,7 +225,8 @@ def header_error(text):
     if "returns" not in header:
         return "returns clause missing. Expected returns x0 or returns U32 @ x0."
     if not re.search(r"\bframe [0-9]+ keeps abi\b", header):
-        return "frame or keeps clause unsupported. Expected frame 0 keeps abi."
+        return ("frame or keeps clause unsupported. Expected frame 0 keeps abi. A scalar function that "
+                "stores below SP needs its size in bytes, for example frame 16 keeps abi. See Stack frames in the guide.")
     return ("scalar argument or returns clause unsupported. Expected (x : U @ x0) returns x0 "
             "or (x : U32 @ x0) returns U32 @ x0.")
 

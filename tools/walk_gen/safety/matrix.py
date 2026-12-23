@@ -351,11 +351,13 @@ def _summary(report):
         size = report.get("frame", 0)
         if size:
             # The frame field of the accepted declaration fixes every number here.
-            grant = (f" The {size} bytes below SP must be ordinary readable and writable memory, separate "
-                     "from code. SP must be a multiple of 16, at least "
+            grant = (f" The {size} bytes below SP must be ordinary readable and writable memory, not mapped at "
+                     "a second address, and separate from code and page tables. The program cannot read the "
+                     "page tables. SP must be a multiple of 16, at least "
                      f"{size} and at most 2^55. Nothing is assumed about the contents of those bytes. "
-                     "The function restores SP and X18 through X30 and changes no byte outside them. "
-                     "Their contents on return are open.")
+                     "The function restores SP and X18 through X30. It changes no byte outside those "
+                     f"{size} stack bytes, whose contents on return are not specified. It need not clear them, "
+                     "so spilled values, including secrets, can remain there.")
         count = ("Run and Recorded share a step count. This gives no formula or timing guarantee.\n"
                  if report["abi"] == "values" else "")
         return (f"PASS  {theorem}\n"

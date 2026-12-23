@@ -6,7 +6,7 @@ Use Python 3 and the pinned Lean toolchain in the root of a clean CertiFFI check
 
 ## Choose a header
 
-Each row shows the arguments and return clause after `certify Demo.symbol`. Use the names of your arguments and the registers from the function. Add `frame 0 keeps abi`, the loop clause where shown, and `models NAME`. A matching header lets the checker try the instructions.
+Each row shows the arguments and return clause after `certify Demo.symbol`. Use the names of your arguments and the registers from the function. Add `frame 0 keeps abi` (for a scalar function that stores below SP, see [Stack frames](#stack-frames)), the loop clause where shown, and `models NAME`. A matching header lets the checker try the instructions.
 
 | Operation | Arguments and return clause | Loop clause |
 | --- | --- | --- |
@@ -507,15 +507,17 @@ certify Demo.mix (x : U @ x0) (y : U @ x1) returns x0 frame 16 keeps abi
   models mixed
 ```
 
-The model never mentions the stack. A spilled value is the same value when it is loaded again. If the number does not match the listing, the checker reports the number it found.
+The model never mentions the stack. A spilled value is the same value when it is loaded again. If the number does not match the listing, the checker reports the number of bytes the function uses.
 
 | The caller provides | The function promises |
 | --- | --- |
-| SP a multiple of 16, at least the frame size and at most 2^55 | SP and X18 through X30 have their entry values |
-| Ordinary readable and writable memory in exactly those bytes below SP, separate from code | No byte outside them changes |
-| No assumption about their contents | Their contents on return are open |
+| SP a multiple of 16, at least the frame size and at most 2^55, the same address limit as for arrays | SP and X18 through X30 have their entry values |
+| Ordinary readable and writable memory in exactly those bytes below SP, not mapped at a second address, and separate from code and page tables | No byte outside those stack bytes changes |
+| Nothing about the contents of those bytes | Their contents on return are not specified |
 
-Supported accesses are full 64-bit registers at a fixed offset: `STR`, `LDR`, `STP` and `LDP` with an SP base, `STP` with pre-index, `LDP` with post-index, and `ADD` or `SUB` of a constant on SP. Every load must follow a store to the same slot on every path. The checker rejects 32-bit or vector spills, a frame pointer (`ADD X29, SP, #0`), pre-index `STR` and any other address taken from SP.
+**The function need not clear the frame.** Spilled values, including secrets, can remain in memory below SP after return. A pass does not show that they are erased.
+
+Supported accesses are full 64-bit registers at a fixed offset: `STR`, `LDR`, `STP` and `LDP` with an SP base, `STP` with pre-index, `LDP` with post-index, and `ADD` or `SUB` of a constant on SP. Every load must follow a store to the same slot on every path. The checker rejects 32-bit or vector spills, a frame pointer (`ADD X29, SP, #0`), pre-index `STR`, post-index `LDR` and any other address taken from SP. Compilers often save X30 alone with `STR X30, [SP, #-16]!` and `LDR X30, [SP], #16`. That pair is not supported yet.
 
 ### Comparisons
 
@@ -569,7 +571,7 @@ certify Demo.first (x : U32 @ x0) (y : BitVec 8 @ x1) returns U32 @ x0 frame 0 k
   models first
 ```
 
-The model sees only the declared low bits. The value proof must work for every choice of upper input bits, even on an unused argument. For example, passing X0 through unchanged cannot establish that an 8-bit input was zero-extended to 32 bits. The result form `returns U32 @ x0` constrains the low 32 bits of X0. Use `returns x0` for all 64 bits. Both forms preserve X18 through X30, SP and the memory view. A word result can give a stronger guarantee when the function writes only the result register.
+The model sees only the declared low bits. The value proof must work for every choice of upper input bits, even on an unused argument. For example, passing X0 through unchanged cannot establish that an 8-bit input was zero-extended to 32 bits. The result form `returns U32 @ x0` constrains the low 32 bits of X0. Use `returns x0` for all 64 bits. Both forms preserve X18 through X30, SP and the memory view, except for the bytes of a declared [stack frame](#stack-frames). A word result can give a stronger guarantee when the function writes only the result register.
 
 ### Count matching words
 
@@ -676,7 +678,7 @@ The equality behind the last step is `(x + 15) &&& 18446744073709551600 = BitVec
 
 For a scalar result, the declared bits of the result register hold the model's value. A `ptr` result returns the original destination pointer, or for a search the address of the matching element. An unsuccessful search returns the end pointer or null, as declared. A `void` result places no model value in a register.
 
-The run preserves SP, X18 through X30 and every other promised register. It reads data only inside the declared arrays or fixed tables. Stores can target only the declared destination. At return, the destination holds the model's output. In the untagged EL0 byte view, every byte outside that destination is unchanged. With no destination the whole view is unchanged. The array guarantee covers every length that meets the assumptions.
+The run preserves SP, X18 through X30 and every other promised register. It reads data only inside the declared arrays, fixed tables or stack frame. Stores can target only the declared destination or stack frame. At return, the destination holds the model's output. In the untagged EL0 byte view, every byte outside that destination is unchanged. With no destination the whole view is unchanged. A function with a stack frame may also change the bytes of that frame, and no others. The array guarantee covers every length that meets the assumptions.
 
 The pass message names three conditions on the loaded code.
 
@@ -691,6 +693,7 @@ The pass message names three conditions on the loaded code.
 - **Arrays.** For a variable-length array the bound register holds the element count, or the end address with `endAt`. The pointer is aligned to the element size (the largest field size for records), even for an empty array. The array ends at or below 2^55. For an element-wise write, the source bound applies per element. An empty source has no such bound, but its alignment and the destination bound still apply. For an array with read permission, every declared element is readable, including elements after an early exit. For records every declared field must be readable and the low-address bound includes padding.
 - **Fixed tables.** Each list has the declared number of elements. Every element must be readable, the base aligned to the element width and the exclusive end at most 2^55. Overlapping tables must agree on the shared bytes.
 - **Written arrays.** Every declared element of the destination is writable, and holds the listed values under `rwArray`. Each source is readable, holds its listed values and is placed as its `disjoint` or `disjointOrSame` clause says. Each pointer is aligned to its own array's element size. For an overlapping add both arrays are initialized and four-byte aligned, and the model receives a source word that lies inside the destination as an index. Any overlap is allowed, forward or backward. For `fixed 4` the 16 bytes are initialized and four-byte aligned.
+- **Stack frame.** For `frame N` with N above zero, SP is a multiple of 16, at least N and at most 2^55. The N bytes below SP are ordinary readable and writable memory, separate from code and page tables. Apart from tagged forms of the same address, no other address reaches them. The program cannot read the page tables.
 - **Arithmetic and widths.** Addition on `BitVec w` wraps modulo 2^w. For example, a `BitVec 32` sum wraps modulo 2^32. The model sees only the low bits declared for each scalar input. The proof covers every possible value of the remaining upper bits. The result guarantee likewise covers the declared width.
 - **Libraries.** The CertiFFI, IsaWitness and OSWitness modules in this checkout are taken as built by Lake.
 
