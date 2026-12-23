@@ -456,3 +456,116 @@ def between(plan, prior, word, *, snapshots, steps, roots, live, entry="a", snap
     return resume(plan, prior, word, live=live, equations=eq,
                   writes=block_stores(snapshots, steps, address),
                   exclude=buffer_exclusion(roots), entry=entry, snap=snap)
+
+
+def returned(plan, word, *, live, before, after, ret, roots, effects, readonly=None):
+    """Project a return from its actual pre-call and returned atSnap proofs.
+
+    ret supplies .sp and .callee relative to the pre-call state. Its .frame
+    covers two low allocations in order (destination, scratch). For a read
+    with no write effects, supply the separate low-byte equality as readonly.
+    Footprints are at unsigned offsets from the original allocation bases.
+    Derive both low ends from the original allocation proofs.
+    """
+    from .versions import span
+    if word not in plan.call_words or word >= len(plan.after):
+        raise ValueError("expected a call on the selected path")
+    effects = tuple(effects)
+    if len(effects) != (0 if readonly else 2):
+        raise ValueError("expected read-only equality or destination and scratch")
+    stack = roots[0]
+    depth = stack["size"]
+    exclude = buffer_exclusion(roots)
+    post = plan.after[word]
+    mem = f"{_NS}.Preserved.nil"
+    gaps = [n for n in plan.gaps if n.word == word]
+    for b in reversed(post):
+        if b.reg is not None:
+            if not 19 <= b.reg < 30:
+                gaps.append(Need(word, "keep", b.src, None, 0, "not callee-saved", b.reg))
+            continue
+        k = b.off + depth
+        if not 0 <= k <= depth - 8:
+            gaps.append(Need(word, "stack", b.src, b.off, 8, "slot outside stack"))
+            continue
+        valid = (f"{_NS}.stackLow {depth} {k} 8 ({b.off}) ({stack['reg']}) "
+                 f"({stack['span']}).low (by decide)")
+        slot = span(Need(word, "preserve", b.src, b.off, 8, "return").window())
+        bases, bounds, away = [], [], []
+        for e in effects:
+            w = span(e.window)
+            sep = None
+            if w and not w.stride:
+                if w.root:
+                    sep = exclude(e, slot)
+                elif w.off + w.size <= b.off or b.off + 8 <= w.off:
+                    sep = (f"CertiFFI.Card.Entry.CallSafety.Versions.Apart.offset "
+                           f"({w.off}) {w.size} ({b.off}) 8 (by decide)")
+            end = None
+            if sep and w.root:
+                src = roots[w.root]
+                bases.append(f"({_NS}.bufferBase {w.off} ({src['reg']}))")
+                end = (f"{_NS}.bufferLow {src['size']} {w.off} {w.size} "
+                       f"({src['reg']}) ({src['span']}).low (by decide)")
+            elif sep and 0 <= depth + w.off <= depth - w.size:
+                bases.append(f"({_NS}.stackBase {depth} {depth + w.off} ({w.off}) "
+                             f"({stack['reg']}) (by decide))")
+                end = (f"{_NS}.stackLow {depth} {depth + w.off} {w.size} ({w.off}) "
+                       f"({stack['reg']}) ({stack['span']}).low (by decide)")
+            if not end:
+                gaps.append(Need(word, "preserve", b.src, b.off, 8,
+                                 "missing low bound or separation"))
+                break
+            bounds.append(f"({end})")
+            away.append(f"({sep})")
+        if gaps:
+            continue
+        if readonly:
+            same = f"{_NS}.sameRead ({before}) ({after}) ({readonly}) ({valid})"
+        else:
+            args = " ".join(bases + bounds + [f"({valid})"] + away)
+            same = f"{_NS}.sameSlot ({before}) ({after}) ({ret}).frame {args}"
+        mem = f"{_NS}.Preserved.cons (off := {b.off}) ({same}) ({mem})"
+    if gaps:
+        return Projection(None, tuple(gaps))
+    return Projection(f"{_NS}.Live.returned (post := {_list(post)}) ({live}) "
+                      f"({before}) ({after}) ({ret}).sp ({ret}).callee "
+                      f"(by decide +kernel) ({mem})", ())
+
+
+def return_row(plan, row, *, live, before, after, ret, roots, readonly=None,
+               scratch_output=None):
+    """Apply the low-byte frame of a reached, single-output call.
+
+    For an output inside scratch, scratch_output supplies its width at the
+    bottom of the scratch allocation. A read-only leaf instead supplies an
+    equality at every low byte. Both modes must match the return evidence.
+    """
+    from .versions import Effect, Span
+    word = row["word"]
+    if word not in plan.call_words or word >= len(plan.after):
+        raise ValueError("expected a call on the selected path")
+    depth, sp = row["depth"], row["sp"]
+    if not 0 <= depth or sp != plan.deltas[word][0]:
+        raise ValueError("inconsistent child stack")
+    writes = []
+    for w in row["windows"]:
+        if w["mode"] not in ("read", "write", "inoutBuffer"):
+            raise ValueError("unknown access mode")
+        if w["mode"] != "read":
+            if w["guard"]:
+                raise ValueError("expected a resolved write guard")
+            writes.append(Effect(word, w))
+    if scratch_output is not None:
+        if not 0 <= scratch_output <= depth or writes:
+            raise ValueError("invalid scratch output")
+        writes.append(Effect(word, Span(0, sp - depth, 0, scratch_output)))
+    if readonly:
+        if writes or depth:
+            raise ValueError("expected a read-only leaf without scratch")
+    else:
+        if len(writes) != 1:
+            raise ValueError("expected one output in the return frame")
+        writes.append(Effect(word, Span(0, sp - depth, 0, depth)))
+    return returned(plan, word, live=live, before=before, after=after, ret=ret,
+                    roots=roots, effects=writes, readonly=readonly)

@@ -190,3 +190,41 @@ class SavedTests(unittest.TestCase):
         self.assertIn("Live.slotEq (prev) 30 (-8)", out.term)
         with self.assertRaises(ValueError):
             resume(p, 1, 4, live="prev", equations=eq)
+
+    def test_machine_return(self):
+        from .saved import returned
+        from .versions import Span, Effect
+        p = plan(SAVE, BL, LOAD, RET, preserved=(19, 31))
+        args = dict(live="pre", before="h", after="h2", ret="ret",
+                    roots={0: dict(size=128, reg="hs", span="span")})
+        scratch = Effect(1, Span(0, -128, 0, 32))
+        dst = Effect(1, Span(0, -64, 0, 32))
+        ok = returned(p, 1, effects=(dst, scratch), **args)
+        self.assertIn("sameSlot", ok.term)
+        self.assertNotIn(".lr", ok.term)
+        overlap = Effect(1, Span(0, -64, 0, 33))
+        self.assertIsNone(returned(p, 1, effects=(overlap, scratch), **args).term)
+        read = returned(p, 1, effects=(), readonly="same", **args)
+        self.assertIn("sameRead", read.term)
+        with self.assertRaises(ValueError):
+            returned(p, 1, effects=(dst,), **args)
+
+    def test_return_row(self):
+        from .saved import return_row
+        p = plan(SAVE, BL, LOAD, RET, preserved=(19, 31))
+        args = dict(live="pre", before="h", after="h2", ret="ret",
+                    roots={0: dict(size=128, reg="hs", span="span")})
+        row = dict(word=1, sp=-32, depth=32, windows=[])
+        self.assertFalse(return_row(p, row, scratch_output=32, **args).gaps)
+        with self.assertRaises(ValueError):
+            return_row(p, row, readonly="eq", **args)
+        with self.assertRaises(ValueError):
+            return_row(p, row, scratch_output=33, **args)
+        with self.assertRaises(ValueError):
+            return_row(p, dict(row, sp=-16), scratch_output=32, **args)
+        w = dict(root=0, span=dict(off=-32, stride=0, size=1), mode="write", guard=0)
+        row["windows"] = [w]
+        self.assertIsNone(return_row(p, row, **args).term)
+        w["guard"] = 1
+        with self.assertRaises(ValueError):
+            return_row(p, row, **args)
