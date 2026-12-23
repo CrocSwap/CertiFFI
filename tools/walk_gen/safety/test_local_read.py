@@ -101,6 +101,9 @@ class ReachingFillTests(unittest.TestCase):
         rows, _ = program(*loop(), MASK, LOAD)
         source = render_run(rows, "StackSteps")
         for part in ("path0.body", "path1.body", "path2.finish", "Loop.compare64",
+                     "rw [Transfer.zeroX] at s1", "theorem outsideStore",
+                     "OutsideFrame (stackScope s 16) s dst",
+                     "Recorded plan E (stackScope s 16) 14 s dst",
                      "Run E 14 s dst", "Recorded plan E P 14 s dst",
                      "dst.regs.gpr[0] = s.regs.gpr[1]", "dst.regs.SP_EL0 = s.regs.SP_EL0"):
             self.assertIn(part, source)

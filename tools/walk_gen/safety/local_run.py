@@ -123,6 +123,23 @@ theorem restoreSP (img : BitVec 64) (w : StateSnap) (v sp : BitVec 64)
   rw [bot,base,Saved.addr,BitVec.ofInt_neg,BitVec.ofInt_natCast,BitVec.add_neg_eq_sub]
   exact BitVec.sub_add_cancel _ _
 
+theorem outsideStore {P : BitVec 64 → Prop} (img : BitVec 64) (t : StateSnap)
+    (span : SpanAt P (ptr t) 8 8) (q : BitVec 64) (out : ¬ P q) :
+    (path1.out img t).V q = t.V q := by
+  have away : 8 ≤ (q - ptr t).toNat := by
+    by_contra h
+    have hit := span.covers (q - ptr t).toNat (by omega)
+    rw [BitVec.ofNat_toNat, BitVec.setWidth_eq, BitVec.add_comm, BitVec.sub_add_cancel] at hit
+    exact out hit
+  exact Versions.Effect.ofPatch t.V (ptr t) 8
+    (fun j => (Sail.BitVec.castWidth (m := 8 * 8)
+      (IsaWitness.Forms.Impl.LdstKit.storeData 64 1 (KitL1.onGpr t.g))).extractLsb' (8*j) 8)
+    q away
+
+def OutsideFrame (P : BitVec 64 → Prop) (s dst : State) : Prop :=
+  ∀ q, KitMem.Untagged q → ¬ P q →
+    Translate.el0ReadByte? (seeReset dst) q = Translate.el0ReadByte? (seeReset s) q
+
 theorem execute (l : Loaded img plan E) (good : E.Safe) (det : CodeDet E.code)
     (s : State) (P : BitVec 64 → Prop) (a : StateSnap)
     (cur : At E (site img 0) s) (snap : atSnap s a s)
@@ -132,7 +149,7 @@ theorem execute (l : Loaded img plan E) (good : E.Safe) (det : CodeDet E.code)
     (retLow : E.ret.toNat < 2^55) (lr : s.regs.gpr[30] = E.ret) :
     ∃ dst, Run E 14 s dst ∧ Recorded plan E P 14 s dst ∧
       dst.regs._PC = E.ret ∧ dst.regs.gpr[0] = s.regs.gpr[1] ∧
-      dst.regs.SP_EL0 = s.regs.SP_EL0 ∧
+      dst.regs.SP_EL0 = s.regs.SP_EL0 ∧ OutsideFrame P s dst ∧
       ∀ j : Nat, 18 ≤ j → ∀ h : j < 31, dst.regs.gpr[j] = s.regs.gpr[j] := by
   obtain ⟨u,r0,c0,b0,h0⟩ := path0.body l good det s P a s cur snap
   have bot : (path0.out img a).sp = base a.sp 16 := by
@@ -144,7 +161,8 @@ theorem execute (l : Loaded img plan E) (good : E.Safe) (det : CodeDet E.code)
     rfl
   have same : (path0.out img a).g[1] = a.g[1] := by simp [path0.out,path0.after1,path0.after0]
   have saved := keepEntry img a
-  generalize path0.out img a = t at b0 bot zero same saved
+  have entryV : (path0.out img a).V = a.V := rfl
+  generalize path0.out img a = t at b0 bot zero same saved entryV
   have init : Live t.V a.sp 16 16 2 (prefixValues (fun _ => a.g[1]) 0) :=
     start t.V below low (Nat.le_refl _) (by decide)
   obtain ⟨sp0,p0,al0,g0,next,first⟩ :=
@@ -155,7 +173,8 @@ theorem execute (l : Loaded img plan E) (good : E.Safe) (det : CodeDet E.code)
     simpa [path1.out,path1.after5,path1.after4,path1.after3,path1.after2] using same
   have saved1 := keepBack img t
   have bot1 : (path1.out img t).sp = base a.sp 16 := bot
-  generalize path1.out img t = w at b1 next first same1 saved1 bot1
+  have outside0 := outsideStore img t sp0
+  generalize path1.out img t = w at b1 next first same1 saved1 bot1 outside0
   obtain ⟨sp1,p1,al1,g1,_,full⟩ :=
     visit grant cover img w 1 (by decide) bot1 next same1 first
   obtain ⟨sp2,p2,al2⟩ := lookup grant cover img w bot1 full
@@ -169,6 +188,33 @@ theorem execute (l : Loaded img plan E) (good : E.Safe) (det : CodeDet E.code)
   intro dst done
   have restore : z.sp = a.sp := restoreSP img w a.g[1] a.sp bot1
   have result : z.g[0] = a.g[1] := resultWord img w a.g[1]
+  have outside : OutsideFrame P s dst := by
+    intro q hq out
+    rw [done.2.2.2.2 q hq, snap.2.2.2.2 q hq]
+    change (path1.out img w).V q = a.V q
+    rw [outsideStore img w sp1 q out, outside0 q out, entryV]
   rw [done.2.1,done.2.2.1]
-  exact ⟨result.trans (by rw [snap.2.1]), restore.trans snap.2.2.1.symm, preserved⟩
+  exact ⟨result.trans (by rw [snap.2.1]), restore.trans snap.2.2.1.symm, outside, preserved⟩
+"""
+
+_RUN += """
+def stackScope (s : State) (frame : Nat) (q : BitVec 64) : Prop :=
+  KitMem.InFootX (base s.regs.SP_EL0 frame) frame q
+
+theorem framed (l : Loaded img plan E) (good : E.Safe) (det : CodeDet E.code)
+    (s : State) (cur : At E (site img 0) s)
+    (grant : ByteBudget E s (s.regs.SP_EL0 - BitVec.ofNat 64 16) 16)
+    (entry : 16 ≤ s.regs.SP_EL0.toNat ∧ s.regs.SP_EL0.toNat < 2^55 ∧
+      s.regs.SP_EL0.toNat % 16 = 0)
+    (retLow : E.ret.toNat < 2^55) (lr : s.regs.gpr[30] = E.ret) :
+    ∃ dst, Run E 14 s dst ∧ Recorded plan E (stackScope s 16) 14 s dst ∧
+      dst.regs._PC = E.ret ∧ dst.regs.gpr[0] = s.regs.gpr[1] ∧
+      dst.regs.SP_EL0 = s.regs.SP_EL0 ∧ OutsideFrame (stackScope s 16) s dst ∧
+      ∀ j : Nat, 18 ≤ j → ∀ h : j < 31, dst.regs.gpr[j] = s.regs.gpr[j] := by
+  let a : StateSnap := ⟨s.regs.gpr, s.regs.SP_EL0, none, Translate.el0ReadByte? (seeReset s)⟩
+  refine execute l good det s (stackScope s 16) a cur
+    ⟨.refl _, rfl, rfl, trivial, fun _ _ => rfl⟩ entry.1 (Nat.le_of_lt entry.2.1) ?_
+    (fun j hj => ⟨j,hj,rfl⟩) retLow lr
+  rw [base,Saved.addr,BitVec.ofInt_neg,BitVec.ofInt_natCast,BitVec.add_neg_eq_sub]
+  exact grant
 """
