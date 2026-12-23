@@ -40,7 +40,8 @@ theorem stepLdrbRegTimed {E : Env} (good : E.Safe) (det : CodeDet E.code)
       (atState s₀ (g.setIfInBounds x.Rt.toNat
         (loadVal (LdrbReg.dsz x) (LdrbReg.regsz x) false (Sail.BitVec.castWidth d))) sp fl V) :=
   contractOfLoadTimed good det mem nextMem hw hnext fun s _ cur hSt => by
-    have sh : LdrbReg.shiftOf x = 0 := by unfold LdrbReg.shiftOf; rw [scale]; rfl
+    have sh : LdrbReg.shiftOf x = 0 :=
+      congrArg (fun bit : BitVec 1 => if bit = 1#1 then (0 : Nat) else 0) scale
     have offset : regOff x.Rm (AddSubExtend.kind x.opt) (LdrbReg.shiftOf x) (seeReset s).regs =
         KitL1.rd64G x.Rm g := by
       rw [opt, sh, regOff_lsl0, ← hSt.2.1]

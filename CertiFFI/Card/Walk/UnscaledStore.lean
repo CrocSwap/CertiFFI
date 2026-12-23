@@ -263,8 +263,10 @@ theorem strbReg {s : State} {pc : BitVec 64} {w : BitVec 32}
   · intro k hk
     have hD (b : Bool) : StrbReg.D b x =
         LdstKit.regDecode true b [4572,4573,4574] body := by
-      unfold StrbReg.D StrbReg.shiftOf
-      rw [opt, scale]
+      have sh : StrbReg.shiftOf x = 0 :=
+        congrArg (fun bit : BitVec 1 => if bit = 1#1 then (0 : Nat) else 0) scale
+      unfold StrbReg.D
+      rw [opt, sh]
       rfl
     rcases List.mem_cons.mp hk with rfl | h
     · refine ⟨false, ?_⟩
