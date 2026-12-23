@@ -287,7 +287,7 @@ The equality behind the last step is `(x + 15) &&& 18446744073709551600 = BitVec
 
 ## What a pass means and assumes
 
-**The result.** For every starting state that meets the assumptions below, there is a run from the first instruction to the return address in X30. The proof gives the exact step count for that starting state. Different inputs can take different paths and different numbers of steps. A pass gives no constant-time guarantee.
+**The result.** For every starting state that meets the assumptions below, there is a run from the first instruction to the return address in X30. For value loops, the theorem says there is a step count shared by the execution (`Run`) and its trace (`Recorded`). It does not give a formula for that count. Different inputs can take different paths and different numbers of steps. A pass gives no constant-time guarantee.
 
 For a scalar result, the declared bits of the result register hold the model's value. A `ptr` result returns the original destination pointer. A `void` result places no model value in a register.
 
