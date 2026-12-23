@@ -184,7 +184,9 @@ def generate(elf, source, namespace, *, author_module=None, author_namespace="")
         else:
             body = witnesses.emit_witnesses(functions, interfaces, namespace, layout,
                                             author_namespace=author_namespace)
-        modules["Witnesses"] = _witness_module(author_module, body)
+        framed = any(getattr(abi, "frame", 0) for abi in interfaces.values())
+        modules["Witnesses"] = _witness_module(author_module, body,
+                                               platform="PlatformStack" if framed else "PlatformEntry")
     return modules
 
 

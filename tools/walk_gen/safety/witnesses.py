@@ -9,6 +9,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from ..encodings import require
+from . import stack_witness
 from .linked import Function, _ident
 
 if TYPE_CHECKING:
@@ -104,7 +105,7 @@ def _examples(abi):
         yield reg, value if bits == 64 else (1 << 63) + value, value
 
 
-def _inputs(pc, abi, data):
+def _inputs(pc, abi, data, stack=None):
     array = abi.length is not None
     regs = "(Vector.replicate 31 0)"
     assignments = [(abi.input, data, None)] if array else _examples(abi)
@@ -115,13 +116,16 @@ def _inputs(pc, abi, data):
             regs = f"({regs}.setIfInBounds {r} {7+i})"
         bound = f"({data} + {abi.width} * n)" if abi.end else "n"
         regs = f"({regs}.setIfInBounds {abi.length} (BitVec.ofNat 64 {bound}))"
-    return _entry(pc, regs, array)
+    if stack is None:
+        return _entry(pc, regs, array)
+    text = stack.env(abi.frame) + "\n" + _entry(pc, regs, array, sp=stack.sp)
+    return text + ("\n" + stack.grant(pc, abi.frame, array) if abi.frame else "")
 
 
-def _entry(pc, regs, array):
+def _entry(pc, regs, array, *, sp=0x2000):
     binder, arg = (" (n : Nat)", " n") if array else ("", "")
     return f"""abbrev args{binder} : SynCore.Input :=
-  ⟨page, {regs}.setIfInBounds 30 stopPC, 0x2000, false⟩
+  ⟨page, {regs}.setIfInBounds 30 stopPC, {sp:#x}, false⟩
 
 abbrev start{binder} := @Platform.Linked.state (args{arg}) mapping {pc}#64
 
@@ -150,7 +154,8 @@ theorem oneInput : Input (start 1) [7] := by
 """
 
 
-def _run(cert, kind, abi, branched=False):
+def _run(cert, kind, abi, branched=False, stack=None):
+    """A framed contract takes the stack grant and SP bounds right after entry."""
     if kind == "scalar":
         domain, cost = abi.scalar_type, "(steps start)" if branched else "steps"
         arg = " ".join(str(value) for _, _, value in _examples(abi))
@@ -163,6 +168,10 @@ def _run(cert, kind, abi, branched=False):
         grant, xs = f"{kind}Input ", f" {arg}"
         scope = f"(dataScope {state} {arg})"
         arg += "".join(f" {7+i}" for i, _ in enumerate(abi.parameters))
+    safe = "(Platform.Linked.safe checked)" if stack is None else "machineSafe"
+    if stack is not None and abi.frame:
+        frame = "stackByteGrant stackEntry" if kind == "scalar" else f"(stackByteGrant {n}) (stackEntry {n})"
+        entry += " " + frame
     return f"""namespace {kind}Case
 
 def Result {{model : {domain}}} (_ : Spec image abi model) : Prop :=
@@ -172,7 +181,7 @@ def Result {{model : {domain}}} (_ : Spec image abi model) : Prop :=
 
 theorem concrete_run {{model : {domain}}} (h : Spec image abi model) :
     Result h :=
-  h.2 accessPlan machine {state}{xs} loadedHere (Platform.Linked.safe checked)
+  h.2 accessPlan machine {state}{xs} loadedHere {safe}
     (Platform.Linked.det checked) {entry} {grant}stopLow rfl
 
 theorem witnessed : Result {cert} := concrete_run {cert}
@@ -181,7 +190,7 @@ end {kind}Case
 """
 
 
-def _function(fn, abi, namespace, layout, data, author_namespace):
+def _function(fn, abi, namespace, layout, data, author_namespace, stack=None):
     name = f"{layout}.{fn.name}"
     prefix = author_namespace + "." if author_namespace else ""
     cert = f"_root_.{prefix}{name}.certified"
@@ -189,12 +198,12 @@ def _function(fn, abi, namespace, layout, data, author_namespace):
     if isinstance(abi, ValueInterface):
         return _value_function(fn, abi, namespace, name, cert, data)
     pieces = [f"namespace {fn.name}\nopen _root_.{namespace}.{name}\n",
-              _inputs(fn.pc, abi, data)]
+              _inputs(fn.pc, abi, data, stack)]
     if abi.length is not None:
         pieces.append(_array(fn.pc, data, abi.width))
     kinds = ("scalar",) if abi.length is None else ("empty", "one")
     branched = abi.length is None and any(r.tag in ("condBranch", "cbz", "cbnz") for r in fn.rows)
-    pieces.extend(_run(cert, kind, abi, branched) for kind in kinds)
+    pieces.extend(_run(cert, kind, abi, branched, stack) for kind in kinds)
     pieces.append(f"end {fn.name}\n")
     return "\n".join(pieces)
 
@@ -214,8 +223,12 @@ def emit_witnesses(functions: dict[str, Function], interfaces: dict[str, Interfa
     array = any(abi.length is not None for abi in interfaces.values())
     data = _free_word(sites, 256) if array else 0
     stop = _free_word(sites, max(0x3000, data + 8))
-    common = _shared(sites, chunks, data, stop)
-    proofs = "\n".join(_function(fn, interfaces[k], namespace, layout, data, author_namespace)
+    # Value contracts are frameless. One stack serves the deepest frame.
+    size = max(getattr(abi, "frame", 0) for abi in interfaces.values())
+    stack = stack_witness.place(sites, data, stop, size) if size else None
+    common = (_shared(sites, chunks, data, stop) if stack is None else
+              _payload(sites, chunks, data) + stack.shared())
+    proofs = "\n".join(_function(fn, interfaces[k], namespace, layout, data, author_namespace, stack)
                        for k, fn in functions.items())
     return f"""namespace {namespace}.Concrete
 open CertiFFI.Card.Entry CertiFFI.Card.Entry.CallSafety
