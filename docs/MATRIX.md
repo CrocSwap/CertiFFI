@@ -31,14 +31,81 @@ Run one command at a time. Each output directory must be new. The runner keeps e
 | --- | --- |
 | ELF | Static little-endian AArch64 ELF64 executable. Give the symbol an explicit nonzero size in the symbol table. Its bytes must lie in executable text and in one matching executable load segment. No unresolved text relocations. |
 | Link address | Four-byte aligned instructions. Concrete examples use a 48-bit virtual address space. Text can start at `0x80000000` and cross page boundaries. |
-| Layout | One `layout Demo from image using AAPCS64` line and one `certify Demo.symbol` declaration. Match the symbol exactly. Use one line for the header through `keeps abi`. |
+| Layout | One `layout Demo from image using AAPCS64` line and one `certify Demo.symbol` declaration. Match the symbol exactly. You can split the header across lines. |
 | Registers | Use X0 through X17 for a single argument, array bounds and the result. For two to eight scalar arguments use distinct registers in X0 through X7. Usually the result is in X0. Frame zero, X18 through X30 and SP preserved. Return with RET X30. |
 | Scalar | A single straight path through all words. Supply one to eight scalar arguments in model order. Use U8, U16, U32 or U (W also denotes 64 bits), or spell out BitVec 8, 16, 32 or 64. Each operation must have a supported value reduction. No memory access. |
-| Array | One read-only array. Give the pointer and a distinct register holding either an element count (`length`) or the address just past the final element (`endAt`). Match the actual load width. Use U8, U16 or U32 for 8, 16 or 32 bits and U or W for 64 bits. The parser rejects unknown element names. Define the chosen abbreviation in your file or give the explicit BitVec type. Arrays require a word result. |
-| Loop | One literal-initialized accumulator. Empty input must return the seed. Each body path reads one element, advances one element and updates the accumulator. The checker needs proofs for the empty, entry, back and exit paths. |
+| Read-only reduction | One read-only array. Give the pointer and a distinct register holding either an element count (`length`) or the address just past the final element (`endAt`). Match the actual load width. Use U8, U16 or U32 for 8, 16 or 32 bits and U or W for 64 bits. The parser rejects unknown element names. Define the chosen abbreviation in your file or give the explicit BitVec type. Arrays require a word result. |
+| Reduction loop | One literal-initialized accumulator. Empty input must return the seed. Each body path reads one element, advances one element and updates the accumulator. The checker needs proofs for the empty, entry, back and exit paths. |
 | Control flow | Every decoded word counts, even unreachable padding. Branch and fallthrough targets stay inside the declared symbol. A trailing NOP after RET can therefore fail. |
 
-A valid header alone does not guarantee that the instructions are supported. Common gaps include a comparison feeding CSET or CSEL, a conditional increment (CINC), a second comparison inside a loop and an unsupported loop guard. Even a recognized load can leave a generated proof gap, as seen with one byte XOR loop. Stores, stack frames and calls need additional contracts. BR and BLR require a proven target set. The checker excludes SB, MRS, MSR and immediate MSR without a DIT/SSBS envelope. Pre-indexed LDP lacks a recorded step. Reached NOP and STURB also fail the recorded checks.
+A valid header alone does not guarantee that the instructions are supported. Common gaps include a comparison feeding CSET or CSEL, a conditional increment (CINC), a second comparison inside a loop and an unsupported loop guard. Even a recognized load can leave a generated proof gap, as seen with one byte XOR loop. Stores outside the supported array forms, stack frames and calls need additional contracts. BR and BLR require a proven target set. The checker excludes SB, MRS, MSR and immediate MSR without a DIT/SSBS envelope. Pre-indexed LDP lacks a recorded step. Reached NOP and STURB also fail the recorded checks.
+
+## Written arrays
+
+Each example below is a separate author file. Replace the symbol after `Demo.` with the function name in the ELF. Use distinct argument registers X0 through X7 and a zero frame. Counted arrays share one element count. Give every span a nonwrapping exclusive end at most 2^55. The destination needs normal write permission for the declared stores.
+
+### Copy or fill bytes
+
+A `woArray` grants writes without relying on the original contents. Copy reads exactly as many source bytes as the destination can hold. The two spans must be disjoint. The returned pointer equals the original destination, including for empty input.
+
+```lean
+abbrev U8 := BitVec 8
+def copyBytes (_n : Nat) (xs : List U8) := xs
+layout Demo from image using AAPCS64
+certify Demo.o01 (dst : woArray U8 @ x0 length x2) (src : roArray U8 @ x1 length x2)
+  returns ptr dst @ x0 disjoint dst src frame 0 keeps abi
+  models copyBytes
+```
+
+Fill uses the low eight bits of the value register. Its model receives the count and the byte.
+
+```lean
+abbrev U8 := BitVec 8
+def fillBytes (n : Nat) (value : U8) := List.replicate n value
+layout Demo from image using AAPCS64
+certify Demo.o02 (dst : woArray U8 @ x0 length x2) (value : U8 @ x1)
+  returns ptr dst @ x0 frame 0 keeps abi
+  models fillBytes
+```
+
+### Add words in place
+
+Use four-byte aligned pointers to initialized words. Read the source in order. A source word inside the destination is represented by its index, so a later read sees any earlier write. A source word outside it is a literal. For example, with initial memory `[1, 2, 3, 4]`, destination at word 1 and source at word 0, three additions produce `[3, 6, 10]` in the destination.
+
+```lean
+abbrev U32 := BitVec 32
+def addForward (xs : List U32) (ys : List (U32 ⊕ Fin xs.length)) :=
+  ys.zipIdx.foldl (fun acc (src, i) =>
+    let b := match src with
+      | .inl v => v
+      | .inr j => acc[j.val]?.getD 0
+    acc.set i (acc[i]?.getD 0 + b)) xs
+layout Demo from image using AAPCS64
+certify Demo.o04 (a : rwArray U32 @ x0 length x2) (b : roArray U32 @ x1 length x2)
+  returns void overlap a b frame 0 keeps abi
+  models addForward
+```
+
+### Update four words
+
+Use `fixed 4` for an initialized, four-byte aligned array of four 32-bit words. The contract grants four- and eight-byte accesses at word-aligned offsets within the 16 bytes. The value equation only needs to hold for lists of length four.
+
+```lean
+abbrev U32 := BitVec 32
+def quarter (xs : List U32) :=
+  let a := xs[0]?.getD 0 + xs[1]?.getD 0
+  let d := (xs[3]?.getD 0 ^^^ a).rotateLeft 16
+  let c := xs[2]?.getD 0 + d
+  let b := (xs[1]?.getD 0 ^^^ c).rotateLeft 12
+  let a := a + b
+  let d := (d ^^^ a).rotateLeft 8
+  let c := c + d
+  let b := (b ^^^ c).rotateLeft 7
+  [a,b,c,d]
+layout Demo from image using AAPCS64
+certify Demo.o12 (p : rwArray U32 @ x0 fixed 4) returns void frame 0 keeps abi
+  models quarter
+```
 
 ## More author files
 
@@ -162,9 +229,9 @@ The equality behind the last step is `(x + 15) &&& 18446744073709551600 = BitVec
 
 The command succeeds only after Lean checks the conditional certificate, concrete executions and the imported theorems' axiom inventories. Read `result.json` for the stage, timings and evidence files.
 
-For each starting state, access plan and environment that satisfy the premises, Lean proves there is a run to the return address. The function must be loaded at the declared addresses with a valid entry state and access plan. `Safe` places code in the allowed region. Every instruction starts away from the return target and ends at or below 2^55. All four bytes and their tagged aliases are protected from permitted writes. `CodeDet` means each code address has a unique instruction word. X30 must hold the return address below 2^55. An array must be readable, aligned to the element size and have a nonwrapping exclusive end at most 2^55. The caller supplies the declared length or end address. The run gives the stated result, preserves the promised registers and has the specified step count and recorded accesses.
+For each starting state, access plan and environment that satisfy the premises, Lean proves there is a run to the return address. The function must be loaded at the declared addresses with a valid entry state and access plan. `Safe` places code in the allowed region. Every instruction starts away from the return target and ends at or below 2^55. All four bytes and their tagged aliases are protected from permitted writes. `CodeDet` means each code address has a unique instruction word. X30 must hold the return address below 2^55. A read-only array must be readable, aligned to the element size and have a nonwrapping exclusive end at most 2^55. For writes, supply the permissions and initial values described above. The caller supplies any declared length or end address. The run gives the stated result, preserves the promised registers and has the specified step count and recorded accesses.
 
-The witnesses show that these assumptions can actually hold together. The checker constructs a concrete scalar execution or two array executions, one empty and one with the single element 7. These examples do not establish that a particular deployment or caller satisfies the assumptions.
+The witnesses show that these assumptions can actually hold together. The checker constructs one scalar execution, or empty and singleton runs for variable-length arrays. Overlap also has a three-word example with live reads. The fixed case uses one four-word run. These examples do not establish that a particular deployment or caller satisfies the assumptions.
 
 | Where it stopped | Meaning and next step |
 | --- | --- |

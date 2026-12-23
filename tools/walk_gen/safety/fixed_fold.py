@@ -107,14 +107,17 @@ def _body(plan):
             if not step.reads <= values.keys():
                 raise Unsupported(f"unknown arithmetic input at {j}")
             g = f"{prev}.g"
-            expr, lemma = operation(j, row, g, values)
+            # Prove the instruction equation before substituting the path snapshot.
+            # Reducing the entire preceding register history here is exponential.
+            expr, lemma = operation(j, row, "regs", values)
             raw, _ = operation(j, row, g, {r: f"{g}[{r}]" for r in step.reads})
             model.append(f"let z{j} : BitVec 64 := {expr}")
             proof.append(model[-1])
             for r in sorted(step.reads):
                 proof.append(f"have arg{j}_{r} : {g}[{r}] = {values[r]} := by simp [{simp}]")
             proof += [f"have eq{j} : {nxt}.g = {g}.setIfInBounds {rd} z{j} := by",
-                      f"  have h := {lemma}", f"  change _ = {raw} at h"]
+                      f"  have localStep := fun (regs : Vector (BitVec 64) 31) => {lemma}",
+                      f"  have h := localStep {g}", f"  change _ = {raw} at h"]
             proof += [f"  rw [arg{j}_{r}] at h" for r in sorted(step.reads)]
             proof.append(f"  exact congrArg (fun z => {g}.setIfInBounds {rd} z) h")
             values[rd] = f"z{j}"
