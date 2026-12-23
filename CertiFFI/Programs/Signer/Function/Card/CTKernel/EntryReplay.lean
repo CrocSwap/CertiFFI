@@ -2,6 +2,7 @@
 module
 public import CertiFFI.Programs.Signer.Function.Card.CTKernel.EntryRun
 public import CertiFFI.Card.Rules.Release.Export.KitMem
+public import CertiFFI.Card.Walk.FormReplay
 public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.LiveForm
 
 @[expose] public noncomputable section
