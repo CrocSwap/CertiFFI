@@ -108,7 +108,7 @@ def emit(c, data, row, child, *, regs, index, counted):
 
     def lifted(term, root):
         proof = "afterSP" if not root else f"after{root-1}"
-        return f"by refine ({term}).trans ?_; rw [{proof}] <;> bv_omega"
+        return f"by refine ({term}).trans ?_; dsimp only [g, sp]; rw [{proof}] <;> bv_omega"
 
     def address(i):
         return lifted(eq.address(i), steps_local[i-block.start].access.ea.root)
@@ -133,6 +133,7 @@ def emit(c, data, row, child, *, regs, index, counted):
         proof = "afterSP" if not src else f"after{src-1}"
         derived += f"""  have x{j} : t.g[{j}] = {origin(a['root'])} + BitVec.ofInt 64 ({a['off']}) := by
     refine ({eq.local_eq(end, j)}).trans ?_
+    dsimp only [g, sp]
     rw [{proof}] <;> bv_omega
 """
     ready = data.ready(row, sp="afterSP", reg=lambda j, width: f"x{j}")
