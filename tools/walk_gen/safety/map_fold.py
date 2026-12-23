@@ -442,18 +442,39 @@ class _Walk:
         return "\n".join(self.lines)
 
 
+def _edge(plan, path, proof):
+    """One theorem per path keeps every declaration within the same budget."""
+    p, kind = plan.program, path.kind
+    given, before, after = {
+        "skip": ("(hi : xs.count = 0)", "atSnap s (initial s)", None),
+        "enter": ("(hi : 0 < xs.count)", "atSnap s (initial s)", "Head s xs 0"),
+        "back": ("{i : Nat} (hi : i+1 < xs.count)", "Head s xs i", "Head s xs (i+1)"),
+        "exit": ("{i : Nat} (hi : i+1 = xs.count)", "Head s xs i", None)}[kind]
+    start = f"(site img {path.words[0]})"
+    contract = (f"Loop.ReturnedN plan E (dataScope s xs) {path.cost} {start} ({before}) (Done s xs)" if path.returns else
+                f"RecordedContractN plan E (dataScope s xs) {path.cost} {start} (site img {p.skeleton.head})\n"
+                f"      ({before}) ({after})")
+    ends = "    (low : E.ret.toNat < 2^55) (lr : s.regs.gpr[30] = E.ret)\n" if path.returns else ""
+    return f"""theorem {kind}Path {{img : Image}} (l : Loaded img plan E) (good : E.Safe) (det : CodeDet E.code)
+    (inp : Input E s xs)
+{ends}    {given} :
+    {contract} := by
+{indent(proof, "  ")}"""
+
+
 def _proof(plan):
-    p, lemmas = plan.program, []
+    p, lemmas, edges = plan.program, [], []
 
     def choose(kind, _):
         path, = (x for x in p.paths if x.kind == kind)
-        edge = {"skip": "hzero", "enter": "hpos"}.get(kind, "hi")
 
         def arm(lemma, actual):
-            return f"have edge := {edge}\n" + _Walk(plan, path, lemmas).run(lemma, actual)
+            edges.append(_edge(plan, path, _Walk(plan, path, lemmas).run(lemma, actual)))
+            name = {"skip": "hzero", "enter": "hpos"}.get(kind, "hi")
+            return f"exact {kind}Path l good det inp{' low lr' if path.returns else ''} {name}"
         return Arm(p.paths.index(path), arm)
     joined = join(p, "Head s xs", "xs.count", choose, "Done s xs")
-    return _types(plan) + "\n" + "\n\n".join(lemmas) + f"""
+    return _types(plan) + "\n" + "\n\n".join(lemmas + edges) + f"""
 
 def cost (xs : Request) := {joined.cost}
 
