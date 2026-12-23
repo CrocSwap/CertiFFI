@@ -2,8 +2,7 @@
 """One four-word in-place run with initialized bytes and exact access bounds."""
 from .add_witnesses import _each
 from .linked import _ident
-from .witnesses import _image, _payload
-from .write_witnesses import _locations
+from .witnesses import _image, _locations, _payload
 
 
 def emit(fn, plan, namespace, layout, *, author_namespace=""):

@@ -29,15 +29,25 @@ class ArrayParameters(unittest.TestCase):
             with self.subTest(new=new), self.assertRaisesRegex(ValueError, "roArray"):
                 matrix.author(SOURCE.replace(old, new), "Test", 1)
 
+    def test_written_array_headers(self):
+        for header in ("(a : rwArray U8 @ x0 length x2) (b : roArray U8 @ x1 length x2) "
+                       "returns void disjoint a b", "(p : woArray U @ x0 length x1) returns void",
+                       "(p : rwArray U @ x0 length x1) returns void"):
+            with self.subTest(header=header):
+                text = ("layout Demo from image using AAPCS64\ncertify Demo.n "
+                        + header + " frame 0 keeps abi models f\n")
+                self.assertEqual(matrix.form(text), "map")
+                self.assertTrue(matrix.author(text, "Test", 1)[3])
+
     def test_diagnostic(self):
         for header, message in [
             ("(v : U @ x6) (xs : roArray U @ x3 length x5) returns x0", "array first"),
             ("(a : rwArray U8 @ x0 length x2) (b : roArray U8 @ x1 length x2) "
-             "returns void disjoint a b", "disjoint clause"),
+             "returns void", "no relation between a and b"),
             ("(a : rwArray U8 @ x0 length x2) (b : roArray U8 @ x1 length x2) "
-             "returns void overlap a b", "element width"),
-            ("(p : woArray U @ x0 length x1) returns void", "value argument"),
-            ("(p : rwArray U @ x0 length x1) returns void", "bound or source")]:
+             "returns void overlap a b", "32-bit elements only"),
+            ("(p : woArray U @ x0) returns void", "add length"),
+            ("(p : rwArray U @ x0 length x0) returns void", "distinct argument registers")]:
             with self.subTest(header=header), self.assertRaisesRegex(ValueError, message):
                 matrix.author("layout Demo from image using AAPCS64\ncertify Demo.n "
                               + header + " frame 0 keeps abi models f\n", "Test", 1)

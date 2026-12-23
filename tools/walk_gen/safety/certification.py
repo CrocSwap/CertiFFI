@@ -92,9 +92,19 @@ def _reduction(fn, interface, program):
     return spec + "\n" + proof
 
 
+def form(text):
+    """Both readers must recognize pointer-returning searches before writable arrays."""
+    if value_loop.declared(text):
+        return "values"
+    if record_spec.declared(text):
+        return "record"
+    return "search" if exit_spec.matches(text) else write_spec.form(text)
+
+
 def generate(elf, source, namespace, *, author_module=None, author_namespace=""):
     """Generate all obligations from one decoding, before writing any files."""
-    if value_loop.declared(source):
+    kind = form(source)
+    if kind == "values":
         layout, interfaces = value_loop.interfaces(source)
         name, = interfaces
         fn = linked.load_image(elf, interfaces)[name]
@@ -106,13 +116,13 @@ def generate(elf, source, namespace, *, author_module=None, author_namespace="")
                                             author_namespace=author_namespace)
             modules["Witnesses"] = _witness_module(author_module, body)
         return modules
-    if kind := write_spec.form(source):
-        return _generate_written(elf, source, namespace, author_module=author_module,
-                                 author_namespace=author_namespace, form=kind)
-    record = record_spec.declared(source)
-    if not record and exit_spec.matches(source):
+    if kind == "search":
         return _generate_search(elf, source, namespace, author_module=author_module,
                                 author_namespace=author_namespace)
+    record = kind == "record"
+    if kind and not record:
+        return _generate_written(elf, source, namespace, author_module=author_module,
+                                 author_namespace=author_namespace, form=kind)
     layout, interfaces = (record_spec.interfaces(source) if record else
                           typed_spec.interfaces(source, strict=True))
     functions = linked.load_image(elf, interfaces)
@@ -166,7 +176,7 @@ end
 """
 
 
-def _generate_written(elf, source, namespace, *, author_module, author_namespace="", form="byte"):
+def _generate_written(elf, source, namespace, *, author_module, author_namespace="", form):
     """Reduce a single declared output and optionally witness its certificate."""
     if form == "fixed":
         from . import fixed_fold as fold, fixed_witnesses as examples
@@ -174,9 +184,9 @@ def _generate_written(elf, source, namespace, *, author_module, author_namespace
     elif form == "overlap":
         from . import add_fold as fold, add_witnesses as examples
         stores = ("StoreListAdd",)
-    elif form == "byte":
-        from . import write_fold as fold, write_witnesses as examples
-        stores = ("StoreList", "StoreFill")
+    elif form == "map":
+        from . import map_fold as fold, map_witnesses as examples
+        stores = ("StoreMapValue",)
     else:
         raise ValueError("unknown writable interface")
     layout, interfaces = write_spec.interfaces(source, form)
@@ -186,11 +196,14 @@ def _generate_written(elf, source, namespace, *, author_module, author_namespace
     if form == "fixed":
         program = compose(fn.rows, inputs={abi.target: "ptr"})
         dest = fold.Fixed(abi.target, 4, 4)
+    elif form == "map":
+        inputs = {x.reg: f"arg{x.index}" for x in abi.args} | {abi.bound: "limit" if abi.end else "n"}
+        program = compose(fn.rows, inputs=inputs, count_reg=None if abi.end else abi.bound)
+        dest = abi
     else:
         inputs = {abi.target: "dst", abi.argument: "arg", abi.length: "n"}
         program = compose(fn.rows, inputs=inputs, count_reg=abi.length)
-        args = (abi.target, abi.argument, abi.length)
-        dest = fold.Arrays(*args) if form == "overlap" else fold.Destination(*args, abi.constant)
+        dest = fold.Arrays(abi.target, abi.argument, abi.length)
     plan = fold.analyze(program, dest)
     paths = _paths(namespace, layout, functions, {name: program}, finish=True)
     imports = [namespace + ".Gen.Paths"]
@@ -206,7 +219,7 @@ def _generate_written(elf, source, namespace, *, author_module, author_namespace
         return {"Paths": paths, "Image": image}
     for part in author_module.split("."):
         linked._ident(part)
-    proof = examples.emit(fn, plan if form == "fixed" else dest, namespace, layout,
+    proof = examples.emit(fn, dest if form == "overlap" else plan, namespace, layout,
                           author_namespace=author_namespace)
     client = f"""/- SPDX-License-Identifier: Apache-2.0 -/
 import CertiFFI.Card.Entry.CallSafety.PlatformOutput

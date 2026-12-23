@@ -257,10 +257,9 @@ certify Unit.f (a : U32 @ x3) (b : U32 @ x2) returns U32 @ x1 frame 0 keeps abi
         for header, shape in (
                 ("(d : woArray U8 @ x0 length x2) (s : roArray U8 @ x1 length x2) returns ptr d @ x0 "
                  "disjoint d s", [[["Arg.wo", 8, 0, bound], ["Arg.ro", 8, 1, bound]],
-                                  ["Result.ptr", 0, 0], ["Relation.disjoint", 0, 1]]),
+                                  ["Result.ptr", 0, 0], ["Alias.disjoint", 0, 1]]),
                 ("(d : woArray U8 @ x0 length x2) (v : U8 @ x1) returns ptr d @ x0",
-                 [[["Arg.wo", 8, 0, bound], ["Arg.scalar", 8, 1]], ["Result.ptr", 0, 0],
-                  ["Relation.single"]]),
+                 [[["Arg.wo", 8, 0, bound], ["Arg.scalar", 8, 1]], ["Result.ptr", 0, 0]]),
                 ("(d : rwArray U32 @ x0 length x2) (s : roArray U32 @ x1 length x2) returns void "
                  "overlap d s", [[["Arg.rw", 32, 0, bound], ["Arg.ro", 32, 1, bound]],
                                  ["Result.void"], ["Relation.overlap", 0, 1]]),
@@ -271,9 +270,12 @@ certify Unit.f (a : U32 @ x3) (b : U32 @ x2) returns U32 @ x1 frame 0 keeps abi
             with self.subTest(header):
                 kind = write_spec.form(text)
                 abi = write_spec.interfaces(text, kind)[1]["a"]
-                args, result, relation = shape
-                self.assertEqual(declared_shape(abi),
-                                 ["WriteShape.mk", ["list", "Arg", *args], result, relation, 0])
+                args, result, *relation = shape
+                if kind == "map":
+                    name, relation = "MapShape.mk", [["list", "Alias", *relation]]
+                else:
+                    name = "WriteShape.mk"
+                self.assertEqual(declared_shape(abi), [name, ["list", "Arg", *args], result, *relation, 0])
                 line = "".join(f"certify Demo.a {header} frame 0 keeps abi".split())
                 check_reading(text, {"layout": "layoutDemofromimageusingAAPCS64", "certify": line})
                 with self.assertRaises(ValueError):

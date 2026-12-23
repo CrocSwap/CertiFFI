@@ -1,0 +1,227 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Element-wise writes over renamed, reordered and mutated instruction listings."""
+from dataclasses import replace
+import unittest
+
+from ..compose_cases import compare, copy, fill, listing
+from . import map_spec, write_spec
+from .compose import ENCODINGS, Gap, compose
+from .map_fold import analyze, emit_reduction, result_term
+from .map_spec import Map, Operand
+
+
+def program(ops, abi):
+    inputs = {x.reg: f"arg{x.index}" for x in abi.args} | {abi.bound: "n"}
+    return compose(listing(*ops, encodings=ENCODINGS), inputs=inputs,
+                   count_reg=None if abi.end else abi.bound)
+
+
+def plan(ops, abi):
+    return analyze(program(ops, abi), abi)
+
+
+def shape(view, bits, *more, dst=0, bound=2, returns=False, end=False):
+    return Map((Operand(0, view, bits, dst), *more), bound, end, returns)
+
+
+def source(index, bits, reg, same=False):
+    return Operand(index, "ro", bits, reg, same)
+
+
+def xor(buf=0, key=1, n=2, i=3, x=4, y=5):
+    """GCC: a fixed base, a growing index and a comparison with the count."""
+    return [("cbz", 1, 9, n), ("movz", 1, 0, 0, i), ("ldrbReg", i, 3, 0, buf, x), ("ldrbReg", i, 3, 0, key, y),
+            ("eorShift", 0, 0, y, 0, x, x), ("strbReg", i, 3, 0, buf, x), ("addImm", 1, i, i, 1, 0),
+            compare(n, i), ("condBranch", -6, 1), ("ret", 30)]
+
+
+def walk(op, buf=0, n=1, x=8):
+    """Clang: a post-indexed cursor and a falling count."""
+    return [("cbz", 1, 6, n), ("ldrU", 0, 0, buf, x), ("subsImm", 1, n, n, 1, 0), op(x),
+            ("strPost", 0, 4, buf, x), ("condBranch", -4, 1), ("ret", 30)]
+
+
+def falling(p=0, n=1, cell=31):
+    """GCC: store at the decremented count until it is zero."""
+    return [("cbz", 1, 4, n), ("subImm", 1, n, n, 1, 0), ("strReg", 0, n, 3, 1, p, cell),
+            ("cbnz", 1, -2, n), ("ret", 30)]
+
+
+XOR = shape("rw", 8, source(1, 8, 1))
+WALK = shape("rw", 32, bound=1)
+
+
+def seven(x):
+    return ("addImm", 0, x, x, 7, 0)
+
+
+class MapTests(unittest.TestCase):
+    def refuse(self, ops, abi, reason):
+        with self.assertRaisesRegex(Gap, reason):
+            plan(ops, abi)
+
+    def test_values(self):
+        for ops, abi, term, down in (
+                (xor(), XOR, "List.zipWith (fun e0 e1 => e0 ^^^ e1) l0 l1", False),
+                (walk(seven), WALK, "l0.map (fun e0 => e0 + 7#32)", False),
+                (walk(lambda x: ("orn", 0, 0, x, 0, 31, x)), WALK, "l0.map (fun e0 => ~~~e0)", False),
+                (walk(lambda x: ("ubfm", 0, 0, 4, 31, x, x)), WALK, "l0.map (fun e0 => e0 >>> (4 : Nat))", False),
+                (falling(), shape("wo", 32, bound=1), "List.replicate count (0#32 : BitVec 32)", True),
+                (copy(), shape("wo", 8, source(1, 8, 6), dst=7, bound=3, returns=True), "l1", False),
+                (copy(True), shape("wo", 8, source(1, 8, 6), dst=7, bound=3, returns=True), "l1", False),
+                (fill(), shape("wo", 8, Operand(1, "scalar", 8, 3), dst=4, bound=7, returns=True),
+                 "List.replicate count (v1 : BitVec 8)", True)):
+            with self.subTest(term):
+                p = plan(ops, abi)
+                self.assertEqual((result_term(p, ""), p.down), (term, down))
+                text = emit_reduction(p, abi.lean_abi)
+                for part in ("Loop.joinReturn", "StoreLoop.Mapped", "Recorded plan E", "shape = abi",
+                             "WriteNormalOK", "path0.finish", "(value : ∀ "):
+                    self.assertIn(part, text)
+                self.assertNotIn("sorry", text)
+
+    def test_renamed_registers(self):
+        base = plan(xor(), XOR)
+        moved = shape("rw", 8, source(1, 8, 6), dst=5, bound=0)
+        other = plan(xor(5, 6, 0, 9, 11, 12), moved)
+        self.assertEqual((base.result, base.down), (other.result, other.down))
+
+    def test_independent_order(self):
+        for i, j in ((2, 3), (5, 6)):
+            ops = xor()
+            ops[i], ops[j] = ops[j], ops[i]
+            if (i, j) == (2, 3):
+                self.assertEqual(plan(ops, XOR).result, "e0 ^^^ e1")
+            else:
+                # The index moves before the store, so the store hits the next element.
+                self.refuse(ops, XOR, "not element i")
+
+    def test_store_before_load(self):
+        ops = xor()
+        ops[2], ops[5] = ("strbReg", 3, 3, 0, 0, 5), ("ldrbReg", 3, 3, 0, 0, 4)
+        with self.assertRaises(Gap):
+            plan(ops, XOR)
+        # Order matters for a source that may start at the destination, not for a separate one.
+        ops = [("cbz", 1, 9, 2), ("movz", 1, 0, 0, 3), ("ldrbReg", 3, 3, 0, 1, 4), ("strbReg", 3, 3, 0, 0, 4),
+               ("ldrbReg", 3, 3, 0, 1, 5), ("addImm", 1, 3, 3, 1, 0), compare(2, 3), ("condBranch", -5, 1),
+               ("ret", 30), ("ret", 30)]
+        ops[0] = ("cbz", 1, 8, 2)
+        for same in (False, True):
+            abi = shape("wo", 8, source(1, 8, 1, same))
+            if same:
+                self.refuse(ops, abi, "load after the store")
+            else:
+                self.assertEqual(plan(ops, abi).result, "e1")
+
+    def test_wrong_index_or_width(self):
+        ops = falling()
+        ops[2] = ("strReg", 0, 1, 3, 0, 0, 31)
+        self.refuse(ops, shape("wo", 32, bound=1), "not element i")
+        self.refuse(falling(), shape("wo", 64, bound=1), "32-bit access, but the header declares 64-bit")
+        ops = walk(seven)
+        ops[4] = ("strPost", 0, 8, 0, 8)
+        self.refuse(ops, WALK, "not element i")
+
+    def test_count_off_by_one(self):
+        ops = walk(seven)
+        ops[2] = ("subsImm", 1, 1, 1, 2, 0)
+        with self.assertRaises(ValueError):
+            plan(ops, WALK)
+        ops = falling()
+        ops[1], ops[2] = ops[2], ops[1]
+        self.refuse(ops, shape("wo", 32, bound=1), "not element i")
+        ops = xor()
+        ops[1] = ("movz", 1, 0, 1, 3)
+        with self.assertRaises(ValueError):
+            plan(ops, XOR)
+
+    def test_header_must_fit_the_loop(self):
+        self.refuse(xor(), shape("wo", 8, source(1, 8, 1)), "declare it rwArray")
+        self.refuse(xor(), shape("rw", 8, source(1, 8, 0), dst=1), "store into the source array at X0")
+        self.refuse(falling(), shape("rw", 32, bound=1), "declare it woArray")
+        self.refuse(walk(seven), replace(WALK, returns=True), "declare returns void")
+        self.refuse(copy(), shape("wo", 8, source(1, 8, 6), source(2, 8, 5), dst=7, bound=3),
+                    "the source at X5 never reaches the result")
+
+    def test_foreign_values(self):
+        # A running total, the counter itself and unspecified high bits are not elements.
+        ops = walk(lambda x: ("addShift", 0, 0, x, 0, 9, 9))
+        ops = [("movz", 0, 0, 0, 9), ("cbz", 1, 6, 1), *ops[1:4], ("strPost", 0, 4, 0, 9), *ops[5:]]
+        self.refuse(ops, WALK, "from one visit to the next")
+        self.refuse(falling(cell=1), shape("wo", 32, bound=1), "address, a counter")
+        wide = [("cbz", 1, 4, 1), ("subsImm", 1, 1, 1, 1, 0), ("strPost", 0, 4, 0, 2), ("condBranch", -2, 1),
+                ("ret", 30)]
+        for bits, ok in ((8, False), (16, False), (32, True), (64, True)):
+            abi = shape("wo", 32, Operand(1, "scalar", bits, 2), bound=1)
+            if ok:
+                self.assertIn("v1", plan(wide, abi).result.replace("xs.", ""))
+            else:
+                self.refuse(wide, abi, f"above its declared {bits} bits")
+        masked = [("andImm", 0, 0, 0, 7, 2, 2), *wide]
+        abi = shape("wo", 32, Operand(1, "scalar", 8, 2), bound=1)
+        self.assertEqual(plan(masked, abi).result, "BitVec.setWidth 32 xs.v1")
+
+    def test_two_stores(self):
+        ops = falling()
+        ops = [("cbz", 1, 5, 1), *ops[1:3], ops[2], ("cbnz", 1, -3, 1), ("ret", 30)]
+        self.refuse(ops, shape("wo", 32, bound=1), "second store")
+
+    def test_stale_plan(self):
+        p = plan(xor(), XOR)
+        with self.assertRaisesRegex(ValueError, "stale"):
+            emit_reduction(replace(p, down=True), XOR.lean_abi)
+        with self.assertRaisesRegex(ValueError, "disagrees"):
+            emit_reduction(p, XOR.lean_abi.replace(".disjoint", ".disjointOrSame"))
+
+
+XOR_TEXT = """layout Demo from image using AAPCS64
+certify Demo.f (buf : rwArray U8 @ x0 length x2) (key : roArray U8 @ x1 length x2)
+  returns void disjoint buf key frame 0 keeps abi
+  models f
+"""
+
+
+class HeaderTests(unittest.TestCase):
+    def test_dispatch(self):
+        self.assertEqual(write_spec.form(XOR_TEXT), "map")
+        self.assertEqual(write_spec.form(XOR_TEXT.replace("rwArray", "roArray")), "map")
+        text = XOR_TEXT.replace("disjoint", "overlap")
+        self.assertEqual(write_spec.form(text), "overlap")
+        with self.assertRaisesRegex(ValueError, "32-bit elements only.*disjoint buf key"):
+            write_spec.interfaces(text, "overlap")
+
+    def read(self, text):
+        return map_spec.interfaces(text)[1]["f"]
+
+    def test_accepted(self):
+        self.assertEqual(self.read(XOR_TEXT), XOR)
+        self.assertEqual(XOR.lean_abi, "⟨[(.rw 8 0 (.length 2)), (.ro 8 1 (.length 2))], (.void), "
+                         "[(.disjoint 0 1)], 0⟩")
+        both = self.read(XOR_TEXT.replace("disjoint", "disjointOrSame"))
+        self.assertTrue(both.sources[0].same)
+        end = self.read(XOR_TEXT.replace(" (key : roArray U8 @ x1 length x2)", "").replace("disjoint buf key ", "")
+                        .replace("length x2", "endAt x2"))
+        self.assertTrue(end.end)
+
+    def test_refusals_name_the_clause(self):
+        for old, new, reason in (
+                ("disjoint buf key", "", "no relation between buf and key: add disjoint buf key"),
+                ("disjoint buf key", "disjoint key buf", "disjoint key buf: expected the written array buf"),
+                ("disjoint buf key", "overlap buf key", "overlap belongs to the 32-bit form"),
+                ("disjoint buf key", "disjoint buf key disjoint buf key", "second relation for key"),
+                ("roArray U8", "roArray U32", "argument key: 32-bit elements, but buf has 8-bit"),
+                ("roArray", "rwArray", "argument key: only the first array can be written"),
+                ("rwArray", "roArray", "argument buf: list the written array first"),
+                ("x1 length x2", "x1 length x3", "argument key: length x3"),
+                ("x1 length x2", "x1", "argument key: add length"),
+                ("x1", "x0", "distinct argument registers"), ("x1", "x9", "x0 through x7"),
+                ("(key :", "(buf :", "duplicate argument name"),
+                ("returns void", "returns ptr key @ x1", "returns ptr key @ x1: expected ptr buf @ x0"),
+                ("returns void", "returns x0", "Expected returns void"),
+                ("frame 0", "frame 16", "frame 16: expected frame 0"), ("U8", "V8", "unknown array element")):
+            with self.subTest(new=new), self.assertRaisesRegex(ValueError, reason):
+                self.read(XOR_TEXT.replace(old, new))
+
+
+if __name__ == "__main__":
+    unittest.main()

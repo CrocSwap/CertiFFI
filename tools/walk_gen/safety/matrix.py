@@ -12,7 +12,9 @@ import re
 import subprocess
 import time
 
-from . import certification, exit_spec, linked, record_spec, typed_spec, value_loop, value_trace, write_spec
+from . import (certification, exit_spec, linked, map_spec, map_witnesses, record_spec, typed_spec,
+               value_loop, value_trace, write_spec)
+from .certification import form
 from .compose import Gap
 from ..encodings import require
 
@@ -69,13 +71,9 @@ def declared_shape(abi):
                 abi.stride, abi.row, ["list", "RecordField", *fields]]
     if isinstance(abi, exit_spec.Search):
         return abi.declared
-    if isinstance(abi, write_spec.ByteOutput):
-        bound = ["Bound.length", abi.length]
-        source = (["Arg.scalar", 8, abi.argument] if abi.constant else
-                  ["Arg.ro", 8, abi.argument, bound])
-        relation = ["Relation.single"] if abi.constant else ["Relation.disjoint", 0, 1]
-        args, result = [["Arg.wo", 8, abi.target, bound], source], ["Result.ptr", 0, abi.target]
-    elif isinstance(abi, write_spec.Overlap32):
+    if isinstance(abi, map_spec.Map):
+        return abi.terms
+    if isinstance(abi, write_spec.Overlap32):
         bound = ["Bound.length", abi.length]
         args = [["Arg.rw", 32, abi.target, bound], ["Arg.ro", 32, abi.argument, bound]]
         result, relation = ["Result.void"], ["Relation.overlap", 0, 1]
@@ -131,14 +129,6 @@ def _scalar_start(fn, model, words):
               f"(try simp only [{plain}])")
     opened += "".join(f"; (try generalize BitVec.setWidth {bits} {x} = {x})" for x, bits in words.items())
     return f"first | ({opened}; (try simp [{model}, {conditions}]) <;> {CASES}) | ({opened}; "
-
-
-def form(text):
-    if value_loop.declared(text):
-        return "values"
-    if record_spec.declared(text):
-        return "record"
-    return "search" if exit_spec.matches(text) else write_spec.form(text)
 
 
 def interfaces_for(text, kind):
@@ -215,6 +205,13 @@ def author(text, ns, attempt):
             finish = f" <;> congr 1 <;> funext acc d <;> simp only [{steps}]"
         if kind == "overlap":
             finish = " <;> congr 1 <;> funext acc pair <;> rcases pair with ⟨v | j, i⟩ <;> rfl"
+        if kind == "map":
+            # Prefer a closed proof, also element by element. The last attempt leaves the
+            # simplified list equation for the author.
+            more = f"{rules}, List.map_zip_eq_zipWith, Function.curry, List.map_const'"
+            more += ", CertiFFI.Card.Entry.CallSafety.StoreLoop.Low.rotateLeft32"
+            start = (f"first | rfl | (simp [{more}]; done) | (simp only [{match[1]}]; grind) | "
+                     f"(apply List.ext_getElem <;> simp [{more}] <;> grind) | ")
         simplify = "simp only" if kind == "record" else "simp"
         rendered += f"\n    by all_goals {start}{simplify} [{rules}]{finish}\n"
     else:
@@ -226,7 +223,7 @@ def author(text, ns, attempt):
 def check_reading(text, reading):
     """The declaration found by text search must be the one Lean's parser found."""
     masked = typed_spec._headers(text)
-    header = {"record": record_spec._HEADER, "byte": write_spec._HEADER, "overlap": write_spec._OVERLAP,
+    header = {"record": record_spec._HEADER, "map": map_spec.HEADER, "overlap": write_spec._OVERLAP,
               "fixed": write_spec._FIXED, "search": exit_spec._HEADER}.get(form(text), typed_spec._ABI)
     layout = record_spec._LAYOUT if form(text) == "record" else typed_spec._LAYOUT
     for key, pattern in (("certify", header), ("layout", layout)):
@@ -327,10 +324,10 @@ def _summary(report):
             grant = (" Every declared array must be readable over its full length, even past the element "
                      "where the loop stops. Each must be aligned to its element size, with exclusive end "
                      "at most 2^55.")
-        if report["abi"] in ("byte", "overlap", "fixed"):
+        if report["abi"] in ("map", "overlap", "fixed"):
             example, grant = {
-                "byte": ("empty and singleton arrays", "a writable destination and, for copy, "
-                         "a disjoint readable source of equal length"),
+                "map": ("empty and two-element arrays", "a writable destination, its old contents if the header "
+                        "says rwArray, and readable sources of equal length placed as the relations say"),
                 "overlap": ("empty, singleton and overlapping arrays", "a read/write destination "
                             "and readable source with equal word counts and live reads on overlap"),
                 "fixed": ("one four-word update", "four initialized read/write words"),
@@ -515,6 +512,8 @@ def run_case(elf, source_file, attempt, out, ns, gen, result):
         _, interfaces = interfaces_for(text, kind)
         if kind == "values":
             kinds = interfaces[name].cases
+        elif kind == "map":
+            kinds = map_witnesses.kinds(interfaces[name])
         shape = json.dumps(declared_shape(interfaces[name]))
         accepted = ask("acceptance", "accept", ns, layout, name, reading["model"], shape,
                        *(k+"Case" for k in kinds))

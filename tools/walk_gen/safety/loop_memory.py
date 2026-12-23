@@ -24,7 +24,8 @@ def access(row):
         return rn, size, rt, off, wb
     if row.tag == "ldrhPost":
         return rn, size, rt, off, wb
-    if rn == 31 or rt == 31:
+    zero = rt == 31 and row.tag in ("strPost", "strU", "strbU", "strbPost")
+    if rn == 31 or (rt == 31 and not zero):
         raise Unsupported(f"{row.tag} needs an ordinary base and data register")
     if off is None:
         rm, opt, shift = row.fields[-5:-2]

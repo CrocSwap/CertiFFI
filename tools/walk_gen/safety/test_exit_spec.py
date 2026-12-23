@@ -2,6 +2,9 @@
 """Headers of searches, their default proof and their concrete examples."""
 from types import SimpleNamespace
 import unittest
+from unittest.mock import patch
+
+from . import certification
 
 from .exit_spec import interfaces, matches
 from .exit_witnesses import emit
@@ -37,6 +40,14 @@ class HeaderTests(unittest.TestCase):
             self.assertTrue(s.domain.endswith(" → " + model))
         with self.assertRaisesRegex(ValueError, "after ptr"):
             read(PAIR, TAIL.replace("U32 @ x0", "ptr c @ x0"))
+
+    def test_pointer_dispatch(self):
+        for suffix in ("", " or null"):
+            text = HEAD + PAIR + TAIL.replace("U32 @ x0", "ptr a @ x0" + suffix)
+            self.assertEqual(form(text), "search")
+            with patch.object(certification, "_generate_search") as search:
+                certification.generate(None, text, "Test")
+                search.assert_called_once()
 
     def test_other_forms_are_untouched(self):
         self.assertFalse(matches(HEAD + "(x : U @ x0)" + TAIL))
