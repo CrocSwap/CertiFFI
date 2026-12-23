@@ -31,3 +31,19 @@ class ReachingFillTests(unittest.TestCase):
         rows, _ = program(PAIR, MASK, LOAD)
         with self.assertRaisesRegex(Unsupported, "overwrite"):
             reaching_fill(rows, 3)
+
+    def test_render_prefix(self):
+        from .local_read import render_prefix
+        for reg, result in [(1, "v"), (31, "0#64"), (2, "(x &&& 1#64)")]:
+            rows, _ = program(*loop((*STORE[:-1], reg)), MASK, LOAD)
+            proof = render_prefix(rows, 7)
+            self.assertIn(f" 8 {result} := by", proof)
+            self.assertIn("slot sp 16 k", proof)
+            self.assertIn("pushPrefix room", proof)
+            self.assertIn("readPrefix (x &&& 1#64)", proof)
+
+    def test_render_requires_adjacent_mask(self):
+        from .local_read import render_prefix
+        rows, _ = program(*loop(), MASK, MASK, LOAD)
+        with self.assertRaisesRegex(Unsupported, "immediate"):
+            render_prefix(rows, 8)
