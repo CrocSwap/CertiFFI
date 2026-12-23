@@ -100,15 +100,54 @@ def emit(row, plans, specs, *, interior=False):
     dest = "z.stack" if len(bufs) == 1 and bufs[0].mode == "r" else "z.p0"
     pre, post = expand(target.pre), expand(target.post)
     loc = callee.returns[0]
-    placed = "\n      ".join(f"(omit{key}_{ids[item.spec.symbol]} hc Shared.args).planAt"
-                           for item in chain)
+    places = [f"(omit{key}_{ids[item.spec.symbol]} hc Shared.args).planAt"
+                           for item in chain]
+    placed = "\n      ".join(places)
+    # Same two-stage, link-save-only frame supported by emit_field_chain.
+    # Its exact return contract records the frame only. Independently recover
+    # the typed relation on that same run, including in-place output aliases.
+    raw = (len(chain) == 2 and chain[1].depth == 0 and not target.loops
+           and callee.depth == target.frame == 16 and len(bufs) == 3)
+    imports = "public import CertiFFI.Card.Entry.CallSafety.Outcome"
+    if raw:
+        require(len(vals) == 2, "unregistered raw frame relation")
+        nested = _camel_name(chain[1].spec.symbol)
+        imports = ("public import CertiFFI.Card.Entry.CallSafety.Recover\n"
+                   f"public import {PROGRAM.card}.Standalone.{child}Joint")
+        apply = f"""  obtain ⟨d,actual,back,ret,record⟩ :=
+    Standalone.{child}.chainReturn (plan := omitPC (EnvelopePlan.access c) (pc+4#64))
+      Shared.k Standalone.safe Standalone.det (Standalone.linkedCode Shared.args) input clear low fetch
+      {placed}
+      bp atV
+  have outside : Standalone.{child}.Outside z.lr := ⟨clear.here,⟨clear.in{nested}.here⟩⟩
+  have rows : Standalone.{child}.Rows (omitPC (EnvelopePlan.access c) (pc+4#64)) :=
+    ⟨{places[0]},⟨{places[1]}⟩⟩
+  obtain ⟨a,b,entry⟩ := input.input
+  obtain ⟨m,mid,front,atMid,⟨⟨_,lrMid⟩,post⟩,partialLog⟩ :=
+    Standalone.{child}.recover Shared.k input outside low rows a b entry v atV rfl
+  have away : Standalone.{child}.Live.loc {loc} ≠ pc+4#64 := by
+    rw [← lr]
+    exact clear.here {loc} (by decide)
+  have retRow := (ret{t}_{loc} hc Shared.args).omit away
+  rw [lr] at back fetch lrMid
+  obtain ⟨run,last⟩ := Return.recover Shared.k Standalone.safe Standalone.det
+    retRow fetch actual back record front atMid lrMid partialLog
+  exact ⟨d,actual,back,⟨a,b,mid,entry,run,atMid,post,last,ret⟩,record⟩"""
+    else:
+        apply = f"""  obtain ⟨{','.join(vals)},mid,d,entry,run,atMid,post,last,back,ret,record⟩ :=
+    Standalone.{child}.chainResult (plan := omitPC (EnvelopePlan.access c) (pc+4#64))
+      Shared.k Standalone.safe Standalone.det (Standalone.linkedCode Shared.args) input clear low fetch
+      {placed}
+      bp atV
+  rw [lr] at back
+  exact ⟨d,run.append last,back,⟨{','.join(vals)},mid,entry,run,atMid,post,last,ret⟩,record⟩"""
     proof = returned(pre="admitted P z u", relation="result P z u", cost="cost z",
                      entry="enterChild h p mem ready", result="applyChild hc u z rfl",
                      kernel="Shared.k", good="Standalone.safe", det="Standalone.det",
                      call="edge.1")
     return f"""/- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Card.Entry.CallSafety.Outcome
+{imports}
 public import {NS}.{source}
 public import {NS}.Omit{c}
 public import {PROGRAM.card}.Standalone.{child}Chain
@@ -177,13 +216,7 @@ theorem applyChild (hc : c.base = Shared.base) (u : State) (z : Standalone.{chil
   have low : z.lr.toNat < 2^55 := by
     obtain ⟨word,hword⟩ := fetch
     exact Standalone.safe.low _ _ hword
-  obtain ⟨{','.join(vals)},mid,d,entry,run,atMid,post,last,back,ret,record⟩ :=
-    Standalone.{child}.chainResult (plan := omitPC (EnvelopePlan.access c) (pc+4#64))
-      Shared.k Standalone.safe Standalone.det (Standalone.linkedCode Shared.args) input clear low fetch
-      {placed}
-      bp atV
-  rw [lr] at back
-  exact ⟨d,run.append last,back,⟨{','.join(vals)},mid,entry,run,atMid,post,last,ret⟩,record⟩
+{apply}
 
 def Checked (c : CT0Route.Context) (P : VA → Prop) (a : Standalone.{owner}.Args) (s : State) :=
   let z := childArgs a
