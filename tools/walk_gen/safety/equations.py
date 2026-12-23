@@ -79,6 +79,30 @@ class Projections:
     def arg(self, i, j):
         return self._offset(i, f"{self.gpr(i)}[{j}]", self._value(i, j), self._chain(i, j))
 
+    def immediate(self, i, j, width):
+        """Project an immediate write through any later non-writing steps."""
+        if i not in self.states or not 0 <= j < 31 or width not in (32, 64):
+            raise ValueError("invalid immediate projection")
+        for k in range(i-1, self.start-1, -1):
+            row = self.rows[k]
+            if j in writes(row):
+                break
+        else:
+            raise ValueError("no immediate in this segment")
+        if row.tag not in ("movz", "movn"):
+            raise ValueError("register overwritten or nonconstant")
+        sf, hw, imm, rd = row.fields
+        if rd != j or hw >= (2 << sf):
+            raise ValueError("invalid immediate write")
+        value = imm << (16 * hw)
+        if row.tag == "movn":
+            value = ~value
+        value %= 1 << min(width, 32 << sf)
+        lhs = f"{self.gpr(i)}[{j}]" + (".extractLsb' 0 32" if width == 32 else "")
+        rules = (*self.defs[i], "Fin.getElem_fin", "Vector.getElem_setIfInBounds", "↓reduceIte")
+        return (f"(show {lhs} = {value}#{width} from by "
+                f"simp (disch := decide +kernel) only [{', '.join(rules)}] <;> rfl)")
+
     def sp(self, i):
         return self._offset(i, self.states[i][1], self._value(i, 31), self._chain(i, 31))
 
