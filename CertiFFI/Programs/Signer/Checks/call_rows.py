@@ -45,8 +45,16 @@ set_option maxHeartbeats 4000000
     for (c, i), row in sorted(rows.items()):
         if caller == c:
             parts.append(emit_row(row))
-            parts.append(f"""theorem declared{c}_{i} : declared row{c}_{i} := by
-  unfold declared
+            name = f"row{c}_{i}"
+            # Symbol and root declarations are independent of the iteration bound.
+            # Reduce only that proposition to closed data, never the actual row.
+            params = check = ""
+            if row["count"] is None:
+                params = " (n : Nat)"
+                check = f"  change declared ({name} 0)\n"
+                name = f"({name} n)"
+            parts.append(f"""theorem declared{c}_{i}{params} : declared {name} := by
+{check}  unfold declared
   decide +kernel
 """)
     parts.append(f"end {ns}\nend\n")

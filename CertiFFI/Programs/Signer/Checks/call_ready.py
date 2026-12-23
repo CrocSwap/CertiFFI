@@ -16,7 +16,8 @@ def emit(caller, data, row):
     plan = data.plan
     word = plan.blocks[0].end
     require(row["caller"] == caller and row["word"] == word and
-            row["count"] == 1 and row["guard"] == 0, "not a single initial call")
+            row["count"] == 1 and row["guard"] == 0 and
+            all(w["guard"] == 0 for w in row["windows"]), "not an unconditional initial call")
     eq = projections(plan.rows, data.steps, data.snapshots[0])
     terms = equation("eqSP", "t.sp", "sp", row["sp"], eq.sp(word))
     for a in row["args"]:
