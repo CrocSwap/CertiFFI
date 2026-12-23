@@ -97,6 +97,47 @@ certify UnitTest.sum (xs : roArray W @ x0 length x1) returns x0 frame 0 keeps ab
                 Interface(0, 0, **kw)
 
 
+    def test_ordered_inputs_and_low_result(self):
+        src = self.layout + """
+certify UnitTest.f (a : U8 @ x3) (b : BitVec 16 @ x0) (c : (BitVec 32) @ x7)
+  returns U32 @ x1 frame 0 keeps abi
+  models f
+"""
+        _, roles = interfaces(src, strict=True)
+        a = roles["f"]
+        self.assertEqual(a.inputs, (3, 0, 7))
+        self.assertEqual(a.scalar_inputs, {3:"x0", 0:"x1", 7:"x2"})
+        self.assertEqual(a.input_bits, (8, 16, 32))
+        out = emit(listing(("ret", 30)), a)
+        self.assertIn("Certify.MultiShape := ⟨[3, 0, 7], 1, 0⟩", out)
+        self.assertIn("BitVec 8 → BitVec 16 → BitVec 32 → BitVec 32", out)
+        self.assertIn("((g[1]).extractLsb' 0 32) = acc", out)
+        self.assertIn("f ((s.regs.gpr[3]).extractLsb' 0 8)", out)
+        for before, after in (("x7", "x8"), ("x7", "x3"), ("c :", "a :"),
+                              ("returns U32", "returns U8"), ("BitVec 16", "BitVec 13"),
+                              ("models f", "loop a.prefix p => p models f")):
+            with self.assertRaises(ValueError):
+                interfaces(src.replace(before, after), strict=True)
+
+    def test_explicit_width_and_preflight(self):
+        src = self.layout + """
+certify UnitTest.g (ys : roArray U @ x1 length x0) returns x0 frame 0 keeps abi
+  loop ys.prefix p => g p
+  models g by all_goals rfl
+"""
+        for w in (8, 16, 32, 64):
+            for ty in (f"BitVec {w}", f"(BitVec {w})", f"( BitVec  {w} )"):
+                _, roles = interfaces(src.replace("roArray U", "roArray " + ty), strict=True)
+                self.assertEqual(roles["g"].width, w//8)
+        for bad in ("Byte", "U64", "BitVec 24", "BitVec"):
+            with self.assertRaisesRegex(ValueError, "unknown array element"):
+                interfaces(src.replace("roArray U", "roArray " + bad))
+        for bad in ("", "-- loop ys.prefix p => g p", "loop xs.prefix p => g p",
+                    "loop ys.prefix p =>"):
+            with self.assertRaises(ValueError):
+                interfaces(src.replace("loop ys.prefix p => g p", bad), strict=True)
+
+
 class Spec(unittest.TestCase):
     def test_common(self):
         common = emit_common()

@@ -26,7 +26,7 @@ def write_json(path, data):
 
 def author(text, ns, attempt):
     """Keep the author's text intact between imports and the pass-one tactic."""
-    layout, interfaces = typed_spec.interfaces(text)
+    layout, interfaces = typed_spec.interfaces(text, strict=True)
     require(len(interfaces) == 1, "declare exactly one function")
     name, = interfaces
     arr = interfaces[name].length is not None

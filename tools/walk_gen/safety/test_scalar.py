@@ -14,7 +14,86 @@ def render(*words, src=0, dst=0):
     return emit(rows, Interface(src, dst), compose(rows, inputs={src: "x"}))
 
 
+def render_args(regs, *words, dst=0):
+    abi = Interface(regs[0], dst, extra_inputs=regs[1:])
+    rows = listing(*words, 0xd65f03c0)
+    return emit(rows, abi, compose(rows, inputs=abi.scalar_inputs))
+
+
 class ScalarTest(unittest.TestCase):
+    def test_declared_order_and_exact_result(self):
+        # SUB X0, X2, X0 reads both initial values before overwriting X0.
+        text = render_args((2, 0), 0xcb000040)
+        self.assertIn("def scalarValue (x0 x1 : BitVec 64)", text)
+        self.assertIn("let v0 : BitVec 64 := x0 - x1", text)
+        self.assertIn("(shape : Certify.MultiShape) (f : BitVec 64 → BitVec 64 → BitVec 64)", text)
+        self.assertIn("∀ x0 x1, scalarValue x0 x1 = f x0 x1", text)
+        self.assertIn("let x0 := s.regs.gpr[2]", text)
+        self.assertIn("let x1 := s.regs.gpr[0]", text)
+        self.assertIn("answer.trans (value x0 x1)", text)
+        self.assertIn("s.regs.gpr.setIfInBounds 0 (f x0 x1)", text)
+        self.assertIn("apply Vector.ext", text)
+        swapped = render_args((0, 2), 0xcb000040)
+        self.assertIn("let v0 : BitVec 64 := x1 - x0", swapped)
+
+    def test_multiple_reaching_inputs(self):
+        # Update X2, then read the original X7 and the new X2.
+        text = render_args((2, 7), 0x91000442, 0xcb0200e0)
+        self.assertIn("x0 + 1#64", text)
+        self.assertIn("x1 - v0", text)
+        self.assertIn("write0, Vector.getElem_setIfInBounds_ne, x1", text)
+        self.assertIn("Done s (f x0 x1) dst", text)
+        self.assertNotIn("apply Vector.ext", text)
+
+    def test_unused_arguments_stay_in_abi(self):
+        text = render_args((3, 0, 6), 0x91000463)
+        self.assertIn("def scalarValue (_x0 x1 _x2 : BitVec 64)", text)
+        self.assertNotIn("let v0", text.split("theorem prove")[0])
+        self.assertIn("have write0", text)
+        self.assertIn("write0, Vector.getElem_setIfInBounds_ne, x1", text)
+        self.assertIn("Done s (f x0 x1 x2) dst", text)
+        constant = render_args((7, 0), 0xd2800000)
+        self.assertIn("def scalarValue (_x0 _x1 : BitVec 64)", constant)
+
+    def test_all_scalar_argument_counts(self):
+        for arity in range(2, 9):
+            with self.subTest(arity=arity):
+                regs = tuple(reversed(range(arity)))
+                words = [0x8b000000 | (r << 16) for r in range(1, arity)]
+                text = render_args(regs, *words)
+                args = " ".join(f"x{i}" for i in range(arity))
+                self.assertIn(f"def scalarValue ({args} : BitVec 64)", text)
+                self.assertIn(f"∀ {args}, scalarValue {args} = f {args}", text)
+                self.assertEqual(text.count("have write"), arity - 1)
+                for i, reg in enumerate(regs):
+                    self.assertIn(f"let x{i} := s.regs.gpr[{reg}]", text)
+
+    def test_mixed_width_preserves_arbitrary_upper_bits(self):
+        rows = listing(0xcb000040, 0xd65f03c0)
+        abi = Interface(2, 0, extra_inputs=(0,), input_bits=(8, 16), result_bits=32)
+        text = emit(rows, abi, compose(rows, inputs=abi.scalar_inputs))
+        self.assertIn("def scalarValue (x0 x1 : BitVec 64)", text)
+        self.assertIn("∀ x0 x1, ((scalarValue x0 x1).extractLsb' 0 32) = "
+                      "f ((x0).extractLsb' 0 8) ((x1).extractLsb' 0 16)", text)
+        self.assertIn("congrArg (fun z : BitVec 64 => z.extractLsb' 0 32) answer", text)
+        self.assertNotIn("apply Vector.ext", text)
+        wide = emit(rows, replace(abi, result_bits=64), compose(rows, inputs=abi.scalar_inputs))
+        self.assertIn("∀ x0 x1, scalarValue x0 x1 = f ((x0).extractLsb' 0 8)", wide)
+        self.assertIn("apply Vector.ext", wide)
+
+    def test_multi_input_mismatch(self):
+        rows = listing(0xcb000040, 0xd65f03c0)
+        program = compose(rows, inputs={2: "x0", 0: "x1"})
+        with self.assertRaisesRegex(ValueError, "stale"):
+            emit(rows, Interface(0, 0, extra_inputs=(2,)), program)
+        with self.assertRaisesRegex(Gap, "unbound"):
+            render_args((0, 1), 0xcb000040)
+        with self.assertRaisesRegex(Gap, "result"):
+            render_args((0, 2), 0xcb000040, dst=7)
+        for regs in ((0, 0), (0, 8), (8, 0), tuple(range(9))):
+            with self.subTest(regs=regs), self.assertRaises(ValueError):
+                render_args(regs, 0x91000400)
+
     def test_snapshot_arguments(self):
         row, = listing(0x91001461)
         expr, lemma = operation(7, row, "t.g", {3: "acc"}, pc="here", sp="t.sp")

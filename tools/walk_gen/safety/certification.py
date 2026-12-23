@@ -7,7 +7,7 @@ from .compose import Gap, compose, scalar_imports
 def plan(fn, interface):
     ptr, bound = interface.input, interface.length
     if bound is None:
-        return compose(fn.rows, inputs={ptr: "x"})
+        return compose(fn.rows, inputs=interface.scalar_inputs)
     # An end pointer remains an address term in the access window.
     inputs = {ptr: "ptr", bound: "limit" if interface.end else "n"}
     return compose(fn.rows, inputs=inputs, count_reg=None if interface.end else bound)

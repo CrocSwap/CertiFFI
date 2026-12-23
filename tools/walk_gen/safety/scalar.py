@@ -5,7 +5,7 @@ from textwrap import indent
 from .compose import Gap, compose
 from . import bitfield_value, flag_value, scalar_value
 from .terminal import emit_exit
-from .typed_spec import exact_scalar, preserve_from
+from .typed_spec import exact_scalar, preserve_from, project
 
 
 def operation(i, row, g, values, *, sp="s.regs.SP_EL0", pc=None, flags="flags"):
@@ -62,7 +62,7 @@ def _g(k):
     return f"(path0.after{k-1} img (initial s)).g" if k else "s.regs.gpr"
 
 
-def _read(k, reg, last):
+def _read(k, reg, last, inputs):
     """Follow one register to its reaching definition, skipping unrelated writes."""
     j = last.get(reg, -1)
     lines = [f"write{n}" for n in range(k-1, j-1, -1) if n >= 0]
@@ -70,14 +70,15 @@ def _read(k, reg, last):
         return "rfl"
     if k > j + 1:
         lines.append("Vector.getElem_setIfInBounds_ne")
-    lines.append("Vector.getElem_setIfInBounds_self" if j >= 0 else "x")
+    lines.append("Vector.getElem_setIfInBounds_self" if j >= 0 else inputs[reg])
     rules = ", ".join(lines)
     return f"by simp (disch := decide +kernel) only [{rules}]"
 
 
 def _reduce(program, interface):
     steps = [step for block in program.blocks for step in block.steps]
-    values, last = {interface.input: "x"}, {}
+    inputs = interface.scalar_inputs
+    values, last = dict(inputs), {}
     model, proof = [], []
     for step in steps[:-1]:
         i, row = step.word, program.rows[step.word]
@@ -95,7 +96,8 @@ def _reduce(program, interface):
         model.append(f"let v{i} : BitVec 64 := {expr}")
         proof.append(model[-1])
         for reg in sorted(step.reads):
-            proof.append(f"have arg{i}_{reg} : {_g(i)}[{reg}] = {values[reg]} := {_read(i, reg, last)}")
+            proof.append(f"have arg{i}_{reg} : {_g(i)}[{reg}] = {values[reg]} := "
+                         f"{_read(i, reg, last, inputs)}")
         proof.append(f"have write{i} : {_g(i+1)} = {_g(i)}.setIfInBounds {rd} v{i} := by")
         proof.append(f"  have h := {lemma}")
         raw, _ = operation(i, row, _g(i), {r: f"{_g(i)}[{r}]" for r in step.reads})
@@ -117,8 +119,8 @@ def _reduce(program, interface):
             needed.update(step.reads)
     model = [*reversed(live), values[result]]
     proof.append(f"have answer : {_g(len(steps)-1)}[{result}] = {values[result]} := "
-                 f"{_read(len(steps)-1, result, last)}")
-    return model, proof, bool(needed)
+                 f"{_read(len(steps)-1, result, last, inputs)}")
+    return model, proof, needed
 
 
 def emit(rows, interface, program):
@@ -126,12 +128,23 @@ def emit(rows, interface, program):
     rows = tuple(rows)
     if not rows or interface.length is not None or any(r.flow != "next" for r in rows[:-1]):
         raise ValueError("expected a straight-line scalar interface")
-    if program != compose(rows, inputs={interface.input: "x"}):
+    inputs = interface.scalar_inputs
+    if program != compose(rows, inputs=inputs):
         raise ValueError("stale program or mismatched scalar inputs")
     if len(program.paths) != 1 or program.paths[0].words != tuple(range(len(rows))):
         raise ValueError("expected a complete path from entry through return")
     preserve_from(rows)
-    model, proof, uses_input = _reduce(program, interface)
+    model, proof, needed = _reduce(program, interface)
+    # Binder order is part of the ABI, including arguments dead in the pure result.
+    args = " ".join(inputs[reg] for reg in interface.inputs)
+    binders = " ".join(inputs[reg] if reg in needed else "_" + inputs[reg]
+                       for reg in interface.inputs)
+    function_type = interface.scalar_type
+    model_args = interface.model_args(inputs.values())
+    bits = interface.result_bits
+    actual = project(f"scalarValue {args}", bits)
+    answer = "answer" if bits == 64 else "(congrArg (fun z : BitVec 64 => z.extractLsb' 0 32) answer)"
+    initial = [f"let {inputs[reg]} := s.regs.gpr[{reg}]" for reg in interface.inputs]
     n = len(rows) - 1
     out = "path0.out img (initial s)"
     rules = ", ".join([f"write{i}" for i in reversed(range(n))] +
@@ -140,14 +153,15 @@ def emit(rows, interface, program):
     proof.append("  intro j hj hi")
     proof.append(f"  change {_g(n)}[j] = s.regs.gpr[j]")
     proof.append(f"  simp (disch := omega) only [{rules}]" if n else "  rfl")
-    proof.append(f"have val : ({out}).g[{interface.result}] = f x := answer.trans (value x)")
-    proof.append(f"have finish : ∀ dst, atSnap s ({out}) dst → Done s (f x) dst := by")
+    returned = project(f"({out}).g[{interface.result}]", bits)
+    proof.append(f"have val : {returned} = f {model_args} := {answer}.trans (value {args})")
+    proof.append(f"have finish : ∀ dst, atSnap s ({out}) dst → Done s (f {model_args}) dst := by")
     proof.append("  intro dst h")
     if exact_scalar(rows, interface):
         r = interface.result
         proof.extend([
             "  refine ⟨h.1, h.2.1.trans ?_, h.2.2.1, trivial, h.2.2.2.2⟩",
-            f"  change {_g(n)} = s.regs.gpr.setIfInBounds {r} (f x)",
+            f"  change {_g(n)} = s.regs.gpr.setIfInBounds {r} (f {model_args})",
             "  apply Vector.ext",
             "  intro j hj",
             f"  by_cases e : j = {r}",
@@ -160,16 +174,15 @@ def emit(rows, interface, program):
     proof.append(emit_exit(rows, n, out=out, run="pathRun", cursor="cursor", snap="snap",
                            log="log", saved="same 30 (by decide) (by decide)",
                            post="finish", cost="by rfl"))
-    return f"""def scalarValue ({"x" if uses_input else "_x"} : BitVec 64) : BitVec 64 :=
+    return f"""def scalarValue ({binders} : BitVec 64) : BitVec 64 :=
 {indent(chr(10).join(model), '  ')}
 
-theorem prove (img : Image) (shape : Certify.Shape) (f : BitVec 64 → BitVec 64)
-    (fit : shape = abi) (value : ∀ x, scalarValue x = f x) :
+theorem prove (img : Image) (shape : {interface.shape}) (f : {function_type})
+    (fit : shape = abi) (value : ∀ {args}, {actual} = f {model_args}) :
     Spec img shape f := by
   refine ⟨fit, ?_⟩
   intro plan E s l good det start low lr
   obtain ⟨u,pathRun,cursor,snap,log⟩ :=
     path0.body l good det s (fun _ => False) (initial s) s start (startSnap s)
-  let x := s.regs.gpr[{interface.input}]
-{indent(chr(10).join(proof), '  ')}
+{indent(chr(10).join(initial + proof), '  ')}
 """

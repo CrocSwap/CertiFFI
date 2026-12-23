@@ -68,10 +68,13 @@ def declarations(source: str) -> tuple[str, tuple[str, ...]]:
 
 
 _REG = r"x(?:0|[1-9][0-9]*)"
+_TYPE = rf"(?:\(\s*BitVec\s+[0-9]+\s*\)|BitVec\s+[0-9]+|{_IDENT})"
+_MORE = rf"\s*\(\s*({_IDENT})\s*:\s*({_TYPE})\s*@\s*({_REG})\s*\)"
 _ABI = re.compile(
-    rf"(?m)^[ \t]*certify\s+{_IDENT}\.(?P<symbol>{_IDENT})\s*\(\s*{_IDENT}\s*:\s*"
-    rf"(?P<view>roArray\s+)?(?P<element>{_IDENT})\s*@\s*(?P<input>{_REG})"
-    rf"(?:\s+(?P<bound>length|endAt)\s+(?P<length>{_REG}))?\s*\)\s*returns\s+(?P<result>{_REG})"
+    rf"(?m)^[ \t]*certify\s+{_IDENT}\.(?P<symbol>{_IDENT})\s*\(\s*(?P<name>{_IDENT})\s*:\s*"
+    rf"(?P<view>roArray\s+)?(?P<element>{_TYPE})\s*@\s*(?P<input>{_REG})"
+    rf"(?:\s+(?P<bound>length|endAt)\s+(?P<length>{_REG}))?\s*\)"
+    rf"(?P<more>(?:{_MORE})*)\s*returns\s+(?:(?P<ret>{_IDENT})\s*@\s*)?(?P<result>{_REG})"
     r"\s+frame\s+(?P<frame>[0-9]+)\s+keeps\s+abi\b")
 
 
@@ -84,9 +87,31 @@ class Interface:
     frame: int = 0
     end: bool = False
     width: int = 8
+    extra_inputs: tuple[int, ...] = ()
+    input_bits: tuple[int, ...] = ()
+    result_bits: int = 64
+
+    @property
+    def scalar_type(self):
+        return " → ".join(f"BitVec {w}" for w in (*self.input_bits, self.result_bits))
+
+    def model_args(self, args):
+        return " ".join(project(x, w) for x, w in zip(args, self.input_bits, strict=True))
+
+    @property
+    def inputs(self):
+        return (self.input, *self.extra_inputs)
+
+    @property
+    def scalar_inputs(self):
+        require(self.length is None, "expected scalar inputs")
+        return ({r: f"x{i}" for i, r in enumerate(self.inputs)} if self.extra_inputs
+                else {self.input: "x"})
 
     @property
     def shape(self):
+        if self.extra_inputs:
+            return "Certify.MultiShape"
         return "Certify.EndShape" if self.end else "Certify.Shape"
 
     def __post_init__(self):
@@ -94,6 +119,20 @@ class Interface:
                 "endAt requires an array")
         require(type(self.width) is int and self.width in (1, 2, 4, 8) and
                 (self.length is not None or self.width == 8), "unsupported element width")
+        require(type(self.extra_inputs) is tuple, "expected scalar register tuple")
+        if self.input_bits == ():
+            object.__setattr__(self, "input_bits", (64,) * len(self.inputs))
+        require(type(self.input_bits) is tuple and len(self.input_bits) == len(self.inputs)
+                and all(type(w) is int and w in (8, 16, 32, 64) for w in self.input_bits)
+                and type(self.result_bits) is int and self.result_bits in (32, 64),
+                "invalid scalar widths")
+        if self.length is not None:
+            require(self.input_bits == (64,) and self.result_bits == 64,
+                    "array requires full-width pointer and word result")
+        if self.extra_inputs:
+            require(self.length is None and all(type(r) is int and 0 <= r < 8 for r in self.inputs)
+                    and len(set(self.inputs)) == len(self.inputs),
+                    "multiple scalar arguments require distinct X0 through X7")
         regs = [self.input, self.result]
         if self.length is not None:
             regs.append(self.length)
@@ -103,23 +142,60 @@ class Interface:
         require(type(self.frame) is int and self.frame == 0, "expected a frameless interface")
 
 
-def interfaces(source: str) -> tuple[str, dict[str, Interface]]:
+def project(value, bits):
+    """Keep high bits arbitrary in the machine input and observe only the declared width."""
+    return value if bits == 64 else f"(({value}).extractLsb' 0 {bits})"
+
+
+def _bits(element, array=False):
+    spelling = " ".join(element.strip("() ").split())
+    sizes = {"U8": 8, "U16": 16, "U32": 32, "U": 64, "W": 64}
+    sizes.update({f"BitVec {w}": w for w in (8, 16, 32, 64)})
+    if array:
+        require(spelling in sizes,
+                f"unknown array element {element!r}, expected U8, U16, U32, U, W or BitVec width")
+    else:
+        require(spelling in sizes, f"unknown scalar type {element!r}")
+    return sizes[spelling]
+
+
+def _check_model(m, tail):
+    if m["view"]:
+        loop = re.match(rf"\s*loop\s+{m['name']}\.prefix\s+{_IDENT}\s*=>\s*", tail)
+        require(loop, f"expected loop {m['name']}.prefix before models")
+        tail = tail[loop.end():]
+        model = re.search(r"\bmodels\b", tail)
+        require(model and tail[:model.start()].strip(), "expected an invariant and models")
+        tail = tail[model.start():]
+    require(re.match(rf"\s*models\s+{_IDENT}(?:\.{_IDENT})*\b", tail),
+            "expected models after header (loop only for roArray)")
+
+
+def interfaces(source: str, *, strict=False) -> tuple[str, dict[str, Interface]]:
     """Recover page-one argument roles. Lean still elaborates the original file."""
     layout, symbols = declarations(source)
     result = {}
-    for m in _ABI.finditer(_headers(source)):
+    masked = _headers(source)
+    matches = list(_ABI.finditer(masked))
+    for i, m in enumerate(matches):
         length = m["length"]
         require(bool(length) == bool(m["view"]), "only roArray takes a bound")
-        width = 8
-        if length:
-            sizes = {"U8": 1, "U16": 2, "U32": 4, "U": 8, "W": 8}
-            require(m["element"] in sizes,
-                    f"unknown array element {m['element']!r}, expected U8, U16, U32, U or W")
-            width = sizes[m["element"]]
+        more = re.findall(_MORE, m["more"])
+        names = [m["name"], *(name for name, _, _ in more)]
+        require(len(names) == len(set(names)), "duplicate argument name")
+        bits = _bits(m["element"], array=bool(length))
+        width = bits // 8 if length else 8
+        require(not m["ret"] or m["ret"] == "U32", "expected returns xN or returns U32 @ xN")
+        widths = (64,) if length else (bits, *(_bits(ty) for _, ty, _ in more))
         result[m["symbol"]] = Interface(
             int(m["input"][1:]), int(m["result"][1:]),
             None if length is None else int(length[1:]), int(m["frame"]),
-            end=m["bound"] == "endAt", width=width)
+            end=m["bound"] == "endAt", width=width,
+            extra_inputs=tuple(int(reg[1:]) for _, _, reg in more),
+            input_bits=widths, result_bits=32 if m["ret"] else 64)
+        if strict:
+            stop = matches[i + 1].start() if i + 1 < len(matches) else len(masked)
+            _check_model(m, masked[m.end():stop])
     require(tuple(result) == symbols, "unsupported certification header")
     return layout, result
 
@@ -176,7 +252,8 @@ abbrev dataScope (s : State) (xs : List (BitVec {8 * size})) := scope {ptr} xs.l
 
 def exact_scalar(rows, interface):
     """Retain the stronger scalar snapshot whenever only the result can change."""
-    return interface.length is None and all(writes(row) <= {interface.result} for row in rows)
+    return (interface.length is None and interface.result_bits == 64
+            and all(writes(row) <= {interface.result} for row in rows))
 
 
 def _check_listing(rows, interface):
@@ -235,8 +312,9 @@ def emit(rows, interface: Interface, *, steps=None):
         require(steps is None or str(steps) == str(len(rows)), "stale scalar step count")
         length, inputs = "none", ""
         cost = f"abbrev steps : Nat := {len(rows)}"
-        domain, binder, grant = "BitVec 64", "", ""
-        cycles, scope, arg = "steps", "(fun _ => False)", f"s.regs.gpr[{src}]"
+        domain, binder, grant = interface.scalar_type, "", ""
+        cycles, scope = "steps", "(fun _ => False)"
+        arg = interface.model_args(f"s.regs.gpr[{r}]" for r in interface.inputs)
     else:
         length = f"some {interface.length}"
         inputs = _array_input(interface) + "\n"
@@ -244,6 +322,11 @@ def emit(rows, interface: Interface, *, steps=None):
         cost, cycles = _array_cost(steps, domain)
         binder, grant = f" (xs : {domain})", "Input s xs → "
         scope, arg = "(dataScope s xs)", "xs"
+    abi = f"{src}, {length}, {dst}, 0"
+    if interface.extra_inputs:
+        abi = f"{list(interface.inputs)}, {dst}, 0"
+    if interface.length is not None:
+        domain += " → BitVec 64"
     if exact_scalar(rows, interface):
         result = f"""def result (s : State) (value : BitVec 64) : StateSnap :=
   {{ initial s with g := s.regs.gpr.setIfInBounds {dst} value }}
@@ -251,11 +334,11 @@ def emit(rows, interface: Interface, *, steps=None):
 abbrev Done (s : State) (value : BitVec 64) := atSnap s (result s value)
 """
     else:
-        result = f"""def Done (s : State) (acc : BitVec 64) (u : State) : Prop :=
+        result = f"""def Done (s : State) (acc : BitVec {interface.result_bits}) (u : State) : Prop :=
   ∃ g : Vector (BitVec 64) 31, atState s g s.regs.SP_EL0 none (initial s).V u ∧
-    Same s g ∧ g[{dst}] = acc
+    Same s g ∧ {project(f"g[{dst}]", interface.result_bits)} = acc
 """
-    return f"""def abi : {interface.shape} := ⟨{src}, {length}, {dst}, 0⟩
+    return f"""def abi : {interface.shape} := ⟨{abi}⟩
 
 {cost}
 
@@ -263,7 +346,7 @@ abbrev Done (s : State) (value : BitVec 64) := atSnap s (result s value)
   ∀ j (hj : j < 31), {keep} ≤ j → g[j] = s.regs.gpr[j]
 
 {result}
-def Spec (img : Image) (shape : {interface.shape}) (f : {domain} → BitVec 64) : Prop :=
+def Spec (img : Image) (shape : {interface.shape}) (f : {domain}) : Prop :=
   shape = abi ∧ ∀ (plan : AccessPlan) (E : Env) (s : State){binder},
     Loaded img plan E → E.Safe → CodeDet E.code → At E (site img 0) s →
     {grant}E.ret.toNat < 2^55 → s.regs.gpr[30] = E.ret →

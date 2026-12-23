@@ -70,6 +70,12 @@ class MatrixTests(unittest.TestCase):
             (declaration.replace("frame 0", "frame 8"), "declaration", "frameless"),
             (declaration.replace("x : U @ x0", "xs : roArray Mystery @ x0 length x1"),
              "declaration", "unknown array element 'Mystery'"),
+            (declaration.replace("x : U @ x0", "xs : roArray U @ x0 length x1"),
+             "declaration", "expected loop xs.prefix"),
+            (declaration.replace("x : U @ x0", "x : U @ x0) (y : U8 @ x0"),
+             "declaration", "distinct X0"),
+            (declaration.replace("x : U @ x0", "x : U @ x2) (y : U8 @ x0"),
+             "generate", "ELF64"),
             (declaration, "generate", "ELF64"),
         )
         with TemporaryDirectory() as tmp, patch("subprocess.run") as run:

@@ -34,6 +34,15 @@ class WitnessTest(unittest.TestCase):
         self.assertEqual(text.count("concrete_run _root_.Unit.first.certified"), 1)
         self.assertEqual(text.count("concrete_run _root_.Unit.second.certified"), 2)
 
+    def test_scalar_examples(self):
+        role = Interface(4, 0, extra_inputs=(0, 1), input_bits=(8, 64, 32), result_bits=32)
+        text = show([symbol("mix", 12)], {"mix": role})
+        self.assertIn(f"setIfInBounds 4 {2**63 + 128}", text)
+        self.assertIn("setIfInBounds 0 129", text)
+        self.assertIn(f"setIfInBounds 1 {2**63 + 130}", text)
+        self.assertIn("model : BitVec 8 → BitVec 64 → BitVec 32 → BitVec 32", text)
+        self.assertIn("Done start (model 128 129 130) dst", text)
+
     def test_exact_costs(self):
         text = show([symbol("readOne", 12), symbol("copy", 4)],
                     {"copy": Interface(2, 2), "readOne": Interface(0, 0, 1)})

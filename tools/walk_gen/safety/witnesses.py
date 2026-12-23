@@ -80,10 +80,19 @@ theorem stopLow : machine.ret.toNat < 2^55 := by decide +kernel
 {separate}"""
 
 
+def _examples(abi):
+    # Distinct low values in declaration order. Set a high bit on narrow inputs.
+    for i, (reg, bits) in enumerate(zip(abi.inputs, abi.input_bits, strict=True)):
+        value = 128 + i
+        yield reg, value if bits == 64 else (1 << 63) + value, value
+
+
 def _inputs(pc, abi, data):
     array = abi.length is not None
-    value = data if array else 128
-    regs = f"((Vector.replicate 31 0).setIfInBounds {abi.input} {value})"
+    regs = "(Vector.replicate 31 0)"
+    assignments = [(abi.input, data, None)] if array else _examples(abi)
+    for reg, raw, _ in assignments:
+        regs = f"({regs}.setIfInBounds {reg} {raw})"
     if array:
         bound = f"({data} + {abi.width} * n)" if abi.end else "n"
         regs = f"({regs}.setIfInBounds {abi.length} (BitVec.ofNat 64 {bound}))"
@@ -118,25 +127,26 @@ theorem oneInput : Input (start 1) [7] := by
 """
 
 
-def _run(cert, kind, width):
+def _run(cert, kind, abi):
     if kind == "scalar":
-        domain, arg, cost = "BitVec 64", "128", "steps"
+        domain, cost = abi.scalar_type, "steps"
+        arg = " ".join(str(value) for _, _, value in _examples(abi))
         state, entry, grant, xs = "start", "entered", "", ""
         scope = "(fun _ => False)"
     else:
         n, arg = (0, "[]") if kind == "empty" else (1, "[7]")
-        domain, cost = f"List (BitVec {8 * width})", f"(costFor {arg})"
+        domain, cost = f"List (BitVec {8 * abi.width}) → BitVec 64", f"(costFor {arg})"
         state, entry = f"(start {n})", f"(entered {n})"
         grant, xs = f"{kind}Input ", f" {arg}"
         scope = f"(dataScope {state} {arg})"
     return f"""namespace {kind}Case
 
-def Result {{model : {domain} → BitVec 64}} (_ : Spec image abi model) : Prop :=
+def Result {{model : {domain}}} (_ : Spec image abi model) : Prop :=
   ∃ dst, Run machine {cost} {state} dst ∧
     Recorded accessPlan machine {scope} {cost} {state} dst ∧
     dst.regs._PC = machine.ret ∧ Done {state} (model {arg}) dst
 
-theorem concrete_run {{model : {domain} → BitVec 64}} (h : Spec image abi model) :
+theorem concrete_run {{model : {domain}}} (h : Spec image abi model) :
     Result h :=
   h.2 accessPlan machine {state}{xs} loadedHere (Platform.Linked.safe checked)
     (Platform.Linked.det checked) {entry} {grant}stopLow rfl
@@ -155,7 +165,7 @@ def _function(fn, abi, namespace, layout, data):
     if abi.length is not None:
         pieces.append(_array(fn.pc, data, abi.width))
     kinds = ("scalar",) if abi.length is None else ("empty", "one")
-    pieces.extend(_run(cert, kind, abi.width) for kind in kinds)
+    pieces.extend(_run(cert, kind, abi) for kind in kinds)
     pieces.append(f"end {fn.name}\n")
     return "\n".join(pieces)
 
