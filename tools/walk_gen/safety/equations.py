@@ -52,7 +52,18 @@ class Projections:
                  "KitL1.op64U", "snapRegs")
         simp = f"simp (disch := decide +kernel) only [{', '.join(rules)}]"
         return (f"(show {lhs} = {rhs} from by "
-                f"first | rfl | ({simp} <;> change {chain} = {rhs} <;> bv_omega))")
+                f"(try {simp}) <;> change {chain} = {rhs} <;> bv_omega)")
+
+    def local(self, i, j):
+        """The arithmetic expression relative to this block's input snapshot."""
+        if not 0 <= j <= 31 or i not in self.states:
+            raise ValueError("invalid local projection")
+        return self._chain(i, j)
+
+    def local_eq(self, i, j):
+        rhs = self.local(i, j)
+        lhs = self.states[i][1] if j == 31 else f"{self.gpr(i)}[{j}]"
+        return self._proof(i, lhs, rhs, rhs)
 
     def _offset(self, i, lhs, expr, chain):
         if (expr is None or expr.width != 64 or expr.stride or expr.source != "root"
