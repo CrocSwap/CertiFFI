@@ -24,8 +24,10 @@ CertiFFI may be useful if you:
 ## Where it stands
 
 **This is early, active work.** So far there are three results, all about one real signing program compiled for Arm.
-Each covers one function, from its first instruction until it first returns. Each holds when the registers, memory,
-processor and Linux meet the conditions written in the statement.
+Each covers one function, from its first instruction until it first returns. Each applies only on
+an NVIDIA GB10, under a Linux kernel running at EL2 (VHE host mode), not inside a virtual machine, and only in a
+single-threaded process locked down as the signing program is. The registers, memory, processor settings and Linux must
+also meet the conditions written in the statement.
 
 | Function | What is proved |
 |---|---|
@@ -44,6 +46,11 @@ processor and Linux meet the conditions written in the statement.
 - **It isn't a constant-time result**, and it makes no separate promise about how the one-time secret number (the nonce)
   is chosen.
 - **It is about one exact program file**, placed at one fixed address in memory.
+- **It is about one kind of machine.** The conditions name the processor cores of the NVIDIA GB10 and a Linux kernel
+  running at EL2. Other Arm processors and virtual machines are outside the claim.
+- **It is about one kind of process.** The process has a single thread, blocks every signal that can be blocked and runs
+  under the signing program's own system-call filter. It has no device memory mapped, and the function is called
+  directly, not through a pointer or a dynamic-linking stub.
 - **The output is 65 bytes long.** On success, the signature is the first 64, and the claim says nothing about the last
   one. On failure, all 65 are zero.
 
@@ -82,7 +89,7 @@ about the machine appears in the statement itself.
 
 **One limitation first:** a full build currently works only on an NVIDIA GB10 (DGX Spark) running the kernel we pinned,
 because [OSWitness](https://github.com/CrocSwap/OSWitness) records facts from the machine it runs on. Making it portable
-is on our list.
+is on our list. This limit is about building. The claims themselves are also limited to the GB10, as described above.
 
 On a matching machine with Python 3.11 or later:
 

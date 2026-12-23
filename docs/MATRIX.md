@@ -666,6 +666,12 @@ The pass message names three conditions on the loaded code.
 
 **What it assumes.** Your caller and system must provide these. The checker does not test them for you.
 
+> This list is not complete yet. In particular, the program must run directly under a kernel at EL2 (VHE host mode), or at
+> EL1 on a processor without EL2. A program inside a virtual machine is not covered. The function must be entered by a
+> direct call. No device memory may be mapped anywhere in the program's address range, even if the program cannot access
+> it. Written memory must not be mapped at a second
+> address and must be separate from page tables. The full condition is `At` in `CertiFFI/Card/Walk/Region.lean`.
+
 - **Entry state.** No interrupt is pending and BTYPE = 0, as after a direct call. An indirect call with a different BTYPE is outside this guarantee.
 - **User mode with ordinary memory.** The processor is at EL0 with a well-formed address translation. The code is loaded at the ELF's link address with exactly the checked bytes, ends at or below 2^55, does not contain the return address and is not writable, including through tagged addresses. The return address is below 2^55.
 - **Arrays.** For a variable-length array the bound register holds the element count, or the end address with `endAt`. The pointer is aligned to the element size (the largest field size for records), even for an empty array. The array ends at or below 2^55. For an element-wise write, the source bound applies per element. An empty source has no such bound, but its alignment and the destination bound still apply. For an array with read permission, every declared element is readable, including elements after an early exit. For records every declared field must be readable and the low-address bound includes padding.

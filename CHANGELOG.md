@@ -11,6 +11,10 @@
   the function returns, the same result holds at its first return. The proof does not show that
   every interrupted run finishes. The constant-time result still covers only the comparison function.
   [The README](README.md#what-the-signing-claim-covers) explains the entry and machine assumptions.
+- The claims apply only on an NVIDIA GB10 under a Linux kernel running at EL2 (VHE host mode), not inside
+  a virtual machine, in a single-threaded process with the signing program's signal and system-call
+  restrictions, with no device memory mapped, and only when the function is called directly.
+  The theorems of v0.1 already state this. The README did not say it until 2026-12-23.
 - The proofs use IsaWitness v0.18 and OSWitness v0.16.
 - The release checker now recognizes both approved reviewer names, `reviewer-2` and `review-r2b`.
   It still checks that the reviewer matches the recorded verdict and that the evidence matches the binary.
