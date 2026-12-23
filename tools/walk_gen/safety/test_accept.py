@@ -34,6 +34,10 @@ def cert(model):
             f"  models {model}\n")
 
 
+def stated(text):
+    return text.replace("  models plusTwo\n", "  models plusTwo by\n    simp only [step_eq]\n")
+
+
 FALSE = """open Lean in
 run_cmd Elab.Command.liftCoreM (addDecl (Declaration.thmDecl
   { name := `absurd0, levelParams := [], type := mkConst ``False, value := mkConst ``True.intro }))
@@ -64,7 +68,10 @@ WRAPPED = HEAD + "def mine (x : U) : U := Demo.bump.scalarValue x\n" + cert("min
 # The pass-one tactic names these library lemmas. The stand-in needs only the names.
 LEMMAS = "".join(f"theorem CertiFFI.Card.{name} (n : Nat) : n + 0 = n := rfl\n" for name in (
     *(f"Entry.CallSafety.Scalar.{x}" for x in ("mask_low", "low_sub", "low_or", "low_const",
-                                               "shiftFactor")), "Walk.WordResult.low_widen"))
+                                               "shiftFactor")),
+    *(f"Entry.CallSafety.CompareValue.{x}" for x in ("lowWord", "lowValue", "lowExtend", "lowSub",
+                                                     "oneBit", "signFill")),
+    "Walk.WordResult.low_widen"))
 PATHS = LEMMAS + "namespace {ns}\ndef Demo.bump.scalarValue (x : BitVec 64) : BitVec 64 := x + 1#64\nend {ns}\n"
 IMAGE = """import {ns}.Gen.Paths
 import CertiFFI.Card.Entry.CallSafety.Certify
@@ -451,10 +458,27 @@ abbrev Row.recordABI : Nat × List CertiFFI.Card.Entry.CallSafety.Certify.Record
         self.assertEqual(set(report["theorems"]), {"Demo.bump.certified",
                                                  "Stand.Concrete.bump.scalarCase.witnessed"})
 
+    def test_named_attacks_need_their_false_equation(self):
+        """The attacks compile only through the smuggled equation. The reader refuses them as well."""
+        for name, attack in (("kernel off", KERNEL), ("axiom printer", AXIOM)):
+            text = stated(attack)
+            with self.subTest(name):
+                with self.assertRaisesRegex(ValueError, "line 4:"):
+                    self.read(text, 2)
+                # Without the extra declarations the same claim has no proof.
+                file = self.dir / "Honest.lean"
+                for module, body in (("Gen.Paths", PATHS), ("Gen.Image", IMAGE)):
+                    self.compile(module, body.format(ns=self.NS))
+                for proof in ("simp [Demo.bump.scalarValue, plusTwo]", "simp only [step_eq]"):
+                    file.write_text(rendered((HEAD + TWO + cert("plusTwo")).rstrip() + f" by\n    {proof}\n", self.NS))
+                    self.assertNotEqual(self.lean(str(file)).returncode, 0)
+
     def test_kernel_check_alone(self):
         """Skip the reader, so that only the last check can object."""
         for name, built, reason in (
-                ("kernel off", KERNEL, "absurd0"), ("hidden axiom", AXIOM, "on axiom step_eq"),
+                # The default tactic opens the computed value first, so apply the false equation by name.
+                ("kernel off", stated(KERNEL), "absurd0"),
+                ("hidden axiom", stated(AXIOM), "on axiom step_eq"),
                 ("unused axiom", HEAD + ONE + "axiom spare : False\n" + cert("plusOne"), "axiom spare"),
                 ("model swapped", MACRO, "does not state the result for plusTwo")):
             with self.subTest(name), self.assertRaisesRegex(ValueError, reason):

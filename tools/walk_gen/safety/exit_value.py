@@ -741,7 +741,7 @@ class Walk:
         """Select by a data test, or by a count comparison this path decides."""
         sf, rm, cond, rn, rd = row.fields
         prev = self.state
-        inc, inv = flag_value._SELECT[row.tag]
+        inc, inv = flag_value.SELECT[row.tag]
         kind, found, proof = self.condition(i, cond)
         zero = constant(0)
         a, b = (zero if r == 31 else self.need(i, r) for r in (rn, rm))

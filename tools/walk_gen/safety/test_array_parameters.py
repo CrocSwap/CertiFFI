@@ -55,7 +55,7 @@ class ArrayParameters(unittest.TestCase):
                     array_fold.analyze(p, a)
             else:
                 text = array_fold.emit(array_fold.analyze(p, a))
-                self.assertIn("Loop.cmpZero v2.g 6 4", text)
+                self.assertIn("CompareValue.sub_eq (.inr rfl) v2.g[4] v2.g[6]", text)
                 self.assertIn("g[6] = s.regs.gpr[6]", text)
-                self.assertIn("then v3.g[0] else (v3.g[0] + 1#64)", text)
-                self.assertIn("if !((a) == (v6))", text)
+                self.assertIn("then v3.g[0] + 1 else v3.g[0]", text)
+                self.assertIn("if a = v6 then", text)

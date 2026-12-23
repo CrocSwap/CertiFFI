@@ -50,13 +50,13 @@ Run one command at a time per checkout. If Git rewrites a pinned dependency URL 
 | Link address | Four-byte aligned instructions. Concrete examples use a 48-bit virtual address space. Text can start at `0x80000000` and cross page boundaries. |
 | Layout | One `layout Demo from image using AAPCS64` line and one `certify Demo.symbol` declaration. Match the symbol exactly. You can split the header across lines. |
 | Registers | Use X0 through X17 for a single argument, array bounds and the result. For two to eight scalar arguments use distinct registers in X0 through X7. Usually the result is in X0. Frame zero, X18 through X30 and SP preserved. Return with RET X30. |
-| Scalar | For [value-dependent loops](#value-dependent-loops), give the carried values, invariant and measure. Otherwise use a straight path or one conditional `B.cond` with two acyclic paths. Together the paths must cover every word. They may share a return or use separate returns. Supply one to eight scalar arguments in model order. Use U8, U16, U32 or U (W also denotes 64 bits), or spell out BitVec 8, 16, 32 or 64. Each operation must have a supported value reduction. No memory access. |
+| Scalar | For [value-dependent loops](#value-dependent-loops), give the carried values, invariant and measure. Otherwise use a straight path or one conditional branch (`B.cond`, `CBZ` or `CBNZ`) with two acyclic paths. Together the paths must cover every word. They may share a return or use separate returns. Supply one to eight scalar arguments in model order. Use U8, U16, U32 or U (W also denotes 64 bits), or spell out BitVec 8, 16, 32 or 64. Each operation must have a supported value reduction. No memory access. |
 | Read-only reduction | One read-only array. Give the pointer and a distinct register holding either an element count (`length`) or the address just past the final element (`endAt`). Match the actual load width. Use U8, U16 or U32 for 8, 16 or 32 bits and U or W for 64 bits. The parser rejects unknown element names. Define the chosen abbreviation in your file or give the explicit BitVec type. Arrays require a word result. |
 | Search | One or two read-only arrays read side by side, with a loop that may leave at the first element where a test holds. No loop clause. See [Searches that stop early](#searches-that-stop-early). |
 | Reduction loop | One literal-initialized accumulator. Empty input must return the seed. Each body path reads one element, advances one element and updates the accumulator. The checker needs proofs for the empty, entry, back and exit paths. |
 | Control flow | The checker decodes every word, including unreachable padding. Branch and fallthrough targets stay inside the declared symbol. A trailing NOP after RET can therefore fail. |
 
-A valid header alone does not guarantee that the instructions are supported. Common gaps include a conditional increment (CINC) on unsupported flags, a second comparison inside a loop and an unsupported loop guard. Even a recognized load can leave a generated proof gap, as seen with one byte XOR loop. Stores outside the supported array forms, stack frames and calls need additional contracts. BR and BLR require a proven target set. The checker excludes SB, MRS, MSR and immediate MSR without a DIT/SSBS envelope. Pre-indexed LDP lacks a recorded step. Reached STURB also fails the recorded checks. Each executed NOP (HINT #0) costs one step and preserves the flags. A branch that skips padding incurs no steps for the skipped words. The overlapping add and fixed four-word emitters do not support executed NOPs.
+A valid header alone does not guarantee that the instructions are supported. Common gaps include a value kept in a register across a whole loop, such as the constant in a saturating sum, a second conditional branch in a scalar and an unsupported loop guard. Even a recognized load can leave a generated proof gap, as seen with one byte XOR loop. Stores outside the supported array forms, stack frames and calls need additional contracts. BR and BLR require a proven target set. The checker excludes SB, MRS, MSR and immediate MSR without a DIT/SSBS envelope. Pre-indexed LDP lacks a recorded step. Reached STURB also fails the recorded checks. Each executed NOP (HINT #0) costs one step and preserves the flags. A branch that skips padding incurs no steps for the skipped words. The overlapping add and fixed four-word emitters do not support executed NOPs.
 
 ## Read-only arrays of records
 
@@ -296,6 +296,49 @@ def difference (x y : U) := x - y
 certify Demo.diff (x : U @ x2) (y : U @ x0) returns x0 frame 0 keeps abi
   models difference
 ```
+
+### Comparisons
+
+```lean
+def subOrZero (total pay : U) : U := if pay ≤ total then total - pay else 0
+certify Demo.sub_or_zero (total : U @ x0) (pay : U @ x1) returns x0 frame 0 keeps abi
+  models subOrZero
+```
+
+Write the condition on the values. `a < b` and `a ≤ b` compare unsigned numbers, `a.toInt < b.toInt` or `a.slt b` compare signed ones. The checker states the program's comparisons in the same way:
+
+| The program tests | The goal says |
+| --- | --- |
+| unsigned order, equality | `a < b`, `a ≤ b`, `a = b`, `a ≠ b` |
+| signed order, sign of a result | `a.toInt < b.toInt`, `(a - b).toInt < 0` |
+| some bit of a mask | `a &&& m = 0`, `a &&& m ≠ 0` |
+| carry of a sum | `a + b < a` |
+| signed overflow | `BitVec.saddOverflow a b`, `BitVec.ssubOverflow a b` |
+| two conditions in a row (CCMP) | `(…) ∧ (…)`, `(…) ∨ (…)` |
+
+Pass 1 splits the cases on both sides and closes them by linear arithmetic. Minimum, maximum, clamping, sign, absolute value and saturating sums normally need no proof. A property such as "x is a power of two" can leave an equation about bits, for example `x ≠ 0 ∧ x &&& (x - 1) = 0`, which is then a statement for you to prove. In array code the same forms appear for the current element and the value so far.
+
+#### A worked comparison
+
+Suppose the author writes 1 instead of 0 in the last branch:
+
+```lean
+def feeOrOne (total pay : U) : U := if pay ≤ total then total - pay else 1
+certify Demo.sub_or_zero (total : U @ x0) (pay : U @ x1) returns x0 frame 0 keeps abi
+  models feeOrOne
+```
+
+Pass 1 stops and prints what is left:
+
+```text
+⊢ (if pay ≤ total then total - pay else 0#64) = if pay ≤ total then total - pay else 1#64
+```
+
+The left side is the program and the right side is the model. Compare them branch by branch. Here the branches for `total < pay` return 0 and 1, so the model is wrong and no proof can help. With `else 0` the run passes without a proof. A condition may also be written the other way round, such as `if total < pay then 0 else total - pay`. Pass 1 matches the two forms itself.
+
+A goal can also be true and still remain. For `if ∃ k : Fin 64, x.toNat = 2 ^ k.val then 1 else 0` and a compiled power-of-two test, the left condition is `¬x = 0#64 ∧ x &&& x - 1#64 = 0#64`. That equivalence is a fact about numbers. Prove it as a theorem before `certify` and use it in pass 2.
+
+After ADCS and SBCS only equality, sign, carry and signed `<`/`≥` have such a form. The checker stops with `no value form of condition` for the others.
 
 ### Narrow inputs and result
 

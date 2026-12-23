@@ -198,4 +198,36 @@ theorem signWord (v : BitVec 32) (i : Nat) (h : i < 32) :
   rw [ha]
   cases v.getLsbD i <;> decide +kernel
 
+/-- SBFM that ends at the sign bit shifts right and repeats the sign. -/
+theorem signedShift {w : Nat} (x top : BitVec w) (r s : Nat) (hr : r < w) (hs : s + 1 = w)
+    (h : top = BitVec.allOnes w >>> r) :
+    ((if x.getLsbD s then ~~~top else 0#w) ||| (x.rotateRight r &&& top)) = x.sshiftRight r := by
+  subst h
+  have last : x.msb = x.getLsbD s := by
+    rw [BitVec.msb_eq_getLsbD_last, show w - 1 = s by omega]
+  apply BitVec.eq_of_getLsbD_eq
+  intro i hi
+  rw [BitVec.getLsbD_or, BitVec.getLsbD_and, BitVec.getLsbD_sshiftRight, last,
+    BitVec.getLsbD_rotateRight_of_lt hr]
+  by_cases k : i < w - r
+  · have lt : r + i < w := by omega
+    cases x.getLsbD s <;> simp [k, hi, lt, show ¬w ≤ i by omega]
+  · have ge : ¬r + i < w := by omega
+    cases x.getLsbD s <;> simp [k, hi, ge, show ¬w ≤ i by omega]
+
+/-- SBFM without a rotation extends the sign of the low bits. -/
+theorem signedLow {w : Nat} (x top : BitVec w) (s : Nat) (hs : s < w)
+    (h : top = BitVec.allOnes w >>> (w - (s + 1))) :
+    ((if x.getLsbD s then ~~~top else 0#w) ||| (x.rotateRight 0 &&& top)) =
+      (x.setWidth (s + 1)).signExtend w := by
+  subst h
+  apply BitVec.eq_of_getLsbD_eq
+  intro i hi
+  rw [BitVec.getLsbD_or, BitVec.getLsbD_and, BitVec.getLsbD_signExtend,
+    BitVec.getLsbD_rotateRight_of_lt (by omega), BitVec.msb_eq_getLsbD_last]
+  by_cases k : i < s + 1
+  · cases e : x.getLsbD s <;>
+      simp [k, hi, show w - (s + 1) + i < w by omega]
+  · cases e : x.getLsbD s <;> simp [k, hi, e, show ¬w - (s + 1) + i < w by omega]
+
 end CertiFFI.Card.Entry.CallSafety.Scalar

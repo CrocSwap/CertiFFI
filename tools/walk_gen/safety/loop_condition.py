@@ -1,7 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 """Comparison provenance along a single recorded loop path."""
-from dataclasses import dataclass
-
+from . import compare_value, flag_value
 from .compose import Gap
 from .transfer import writes_flags
 
@@ -17,68 +16,57 @@ def producer(rows, path, consumer):
     raise Gap(consumer, rows[consumer].tag, "flags", "missing reaching NZCV definition")
 
 
-@dataclass(frozen=True)
-class ImmediateTest:
-    word: int
-    operand: str
-    immediate: int
-
-    def predicate(self, cond):
-        comparison = f"({self.operand} == {self.immediate}#64)"
-        return comparison if cond == 0 else "!" + comparison
+DATA = ("addsImm", "subsImm", "addsShift", "subsShift", "subsExtend", "andsImm", "andsShift")
 
 
-@dataclass(frozen=True)
-class RegisterTest:
-    word: int
-    left: str
-    right: str
-
-    def predicate(self, cond):
-        comparison = f"({self.left} == {self.right})"
-        return comparison if cond == 0 else "!" + comparison
+def discards(row):
+    """A comparison only writes NZCV."""
+    return row.tag in DATA and row.fields[1 if row.tag.endswith("sImm") and row.tag != "andsImm" else -1] == 31
 
 
-def select(row, predicate, left, right):
-    otherwise = f"({right} + 1#64)" if row.tag == "csinc" else right
-    return f"(if {predicate} then {left} else {otherwise})"
+def operands(row):
+    """Registers read by a comparison. X31 is zero except in the immediate and extended forms."""
+    t, f = row.tag, row.fields
+    if t in ("addsImm", "subsImm"):
+        return (f[2],)
+    if t == "andsImm":
+        return (f[4],)
+    return (f[1] if t == "subsExtend" else f[2], f[4])
 
 
-def select_step(row, i, prev, nxt, comparison, source, producer_row):
+def uses_sp(row):
+    return row.tag in ("addsImm", "subsImm", "subsExtend") and operands(row)[-1] == 31
+
+
+def select_step(row, i, prev, nxt, k, comparison, source):
     """Prove against the flags at the select and the GPRs at the comparison."""
-    _, rm, cond, rn, rd = row.fields
-    fields = producer_row.fields
-    current = f"{prev}.g"
-    flags = f"({prev}.fl.getD 0#4)"
-    if producer_row.tag == "subsShift":
-        cmp_rm, cmp_rn = fields[2], fields[4]
-        test = RegisterTest(comparison, f"{source}.g[{cmp_rn}]", f"{source}.g[{cmp_rm}]")
-        proof = f"Loop.cmpZero {source}.g {cmp_rm} {cmp_rn} (by decide) (by decide)"
-    else:
-        _, _, reg, imm, sh = fields
-        test = ImmediateTest(comparison, f"{source}.g[{reg}]", imm << (12 * sh))
-        regs = f"(snapRegs (site img {comparison}) {source}.g {source}.sp 0#4)"
-        proof = f"Counter.subsImm64 ⟨1,31,{reg},{imm},{sh}⟩ {regs} rfl"
-    predicate = test.predicate(cond)
+    rm, rn, rd = row.fields[1], row.fields[3], row.fields[4]
+    inc, inv = flag_value.SELECT[row.tag]
+    current, flags = f"{prev}.g", f"({prev}.fl.getD 0#4)"
+
+    def registers(gpr):
+        return {r: f"{gpr}[{r}]" for r in range(31)}
+
+    term, rule = flag_value.nzcv(k, comparison, f"{source}.g", registers(f"{source}.g"),
+                                 flags=None, sp=f"{source}.sp")
+    before = compare_value.producer(k, comparison, registers(f"{source}.g"))
+    use = compare_value.use(i, row, registers(current), before)
+    wide = str(bool(row.fields[0])).lower()
+    ops = f"(Conditional.{row.tag.capitalize()}.operands ⟨{', '.join(map(str, row.fields))}⟩)"
+
     def read(r, gpr):
         return "0#64" if r == 31 else f"{gpr}[{r}]"
-    rhs = select(row, predicate, read(rn, current), read(rm, current))
     # Keep the preceding snapshot chain opaque during select reduction.
-    left, right = read(rn, "baseRegs"), read(rm, "baseRegs")
-    abstract = select(row, "b", left, right)
-    method = "eqFlag" if cond == 0 else "neFlag"
-    inc = "true" if row.tag == "csinc" else "false"
-    ctor = ", ".join(map(str, row.fields))
-    ops = f"(Conditional.{row.tag.capitalize()}.operands ⟨{ctor}⟩)"
-    return f"""have pred{i} : condHolds {cond}#4 {flags} = {predicate} := by
-  exact Loop.{method} ({proof})
-have eq{i} : {nxt}.g = {current}.setIfInBounds {rd} {rhs} := by
-  have chooseStep (baseRegs : Vector (BitVec 64) 31) (pc sp : BitVec 64) (fl : BitVec 4)
-      (b : Bool) (pred : condHolds {cond}#4 fl = b) :
-      KitL1.selectU {inc} false {ops} (snapRegs pc baseRegs sp fl) = {abstract} := by
-    have h := FlagValue.select_eq baseRegs pc sp {inc} false {ops} fl
-    change _ = (if condHolds {cond}#4 fl then {left} else Conditional.alter {inc} false {right}) at h
-    rw [pred] at h
-    exact h
-  have chosen := chooseStep {current} (site img {i}) {prev}.sp {flags} _ pred{i}
+    machine = f"KitL1.selectU {inc} {inv} {ops} (snapRegs pc baseRegs sp fl)"
+    chosen = (f"FlagValue.choose {wide} {inc} {inv} {row.fields[2]}#4 fl "
+              f"{read(rn, 'baseRegs')} {read(rm, 'baseRegs')}")
+    return f"""have flags{i} : {flags} = {term} := {rule}
+have test{i} : condHolds {use.cond}#4 {flags} = decide ({use.prop}) :=
+  (congrArg (condHolds {use.cond}#4) flags{i}).trans ({use.proof})
+have eq{i} : {nxt}.g = {current}.setIfInBounds {rd} ({use.expr}) := by
+  have chooseStep (baseRegs : Vector (BitVec 64) 31) (pc sp : BitVec 64) (fl : BitVec 4) :
+      {machine} = {chosen} :=
+    FlagValue.select_eq baseRegs pc sp {inc} {inv} {ops} fl
+  have chosen : _ = {use.expr} :=
+    (chooseStep {current} (site img {i}) {prev}.sp {flags}).trans ({use.rule.format(test=f"test{i}")})
   exact congrArg (fun z => {current}.setIfInBounds {rd} z) chosen"""

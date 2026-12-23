@@ -173,6 +173,29 @@ def multiply(row, g, values):
     return _equation(g, machine, expr, values, [rn, rm, ra])
 
 
+# Bits kept by each extension option, and whether it repeats the sign.
+_KEEP = ((8, False), (16, False), (32, False), (64, False),
+         (8, True), (16, True), (32, True), (64, True))
+
+
+def extension(x, sf, option, shift):
+    """An extended register operand, without the option encoding."""
+    w = 64 if sf else 32
+    keep, signed = _KEEP[option]
+    if keep < w:
+        x = f"(BitVec.{'signExtend' if signed else 'setWidth'} {w} (BitVec.setWidth {keep} {x}))"
+    return f"({x} <<< ({shift} : Nat))" if shift else x
+
+
+def extension_rule(sf, option):
+    keep, signed = _KEEP[option]
+    if keep < (64 if sf else 32):
+        name = ("sxt" if signed else "uxt") + {8: "b", 16: "h", 32: "w"}[keep]
+        width = "" if keep == 32 else "(.inr rfl) " if sf else "(.inl rfl) "
+        return f"CompareValue.{name} {width}(by decide)"
+    return f"CompareValue.lsl{'X' if sf else 'W'} (by decide) _ {option} (by decide)"
+
+
 def extended(row, g, values, sp):
     sf, rm, option, shift, rn, _ = row.fields
     sub = row.tag == "subsExtend"
@@ -188,14 +211,16 @@ def extended(row, g, values, sp):
         return _read(v, rn, sf)
 
     def right(v):
-        return f"(AddSubExtend.regValue (AddSubExtend.kind {option}) {shift} {_read(v, rm, sf)})"
+        return extension(_read(v, rm, sf), sf, option, shift)
 
     def expr(v):
         return _extend(sf, f"{left(v)} {op} {right(v)}")
 
     raw = {r: f"{g}[{r}]" for r in (rn, rm)}
+    coded = f"(AddSubExtend.regValue (AddSubExtend.kind {option}) {shift} {_read(raw, rm, sf)})"
     value = (f"(ArmFull.Functions.AddWithCarry {left(raw)} "
-             f"(AddSubImm.opnd2 {flag} {right(raw)}) (AddSubImm.cin {flag})).1")
+             f"(AddSubImm.opnd2 {flag} {coded}) (AddSubImm.cin {flag})).1")
+    zero = "" if shift else ", BitVec.shiftLeft_zero"
     proof = (f"change {_extend(sf, value)} = _; "
-             f"rw [KitL1.awc_{'sub' if sub else 'add'}{w}] <;> rfl")
+             f"rw [KitL1.awc_{'sub' if sub else 'add'}{w}, {extension_rule(sf, option)}{zero}]")
     return _equation(g, machine, expr, values, [rn, rm], proof)
