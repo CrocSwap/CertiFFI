@@ -204,8 +204,10 @@ def stage(out, files):
 def sources(functions, specs, census, first_row):
     import call_rows
     import call_ready
+    import call_loop_ready
     import call_visit
     import call_read
+    import call_loop_ready
     import call_interior
     import call_guard
     from call_replay import replay
@@ -244,6 +246,7 @@ def sources(functions, specs, census, first_row):
             plan = schedules[specs[c].symbol]
             data = replay(plan, functions[c]["va"], keeps[c], pages[c])
             add(f"Guard{c}_{word}", call_guard.emit(data, row, registered))
+            add(f"Ready{c}", call_loop_ready.emit(c, data, row))
     linked = {spec.symbol for spec in joint.FIELD} | joint.FIELD_CHAINS.keys()
     for c in initial:
         plan = schedules[specs[c].symbol]
@@ -252,7 +255,8 @@ def sources(functions, specs, census, first_row):
         if GEN + f"Prefix{c}.lean" not in files:
             add(f"Prefix{c}", call_prologue.emit(c, plan, replay=data))
         if (c, word) not in census["prefix"]:
-            print(f"open loop at {c}/{word}: requires loop entry register bindings", file=sys.stderr)
+            loop, = [l for l in data.loops if l.head == word]
+            add(f"Ready{c}", call_loop_ready.emit(c, data, rows[c, loop.calls[0]]))
             continue
         add(f"Ready{c}", call_ready.emit(c, data, rows[c, word]))
         add(f"Visit{c}_{word}", call_visit.emit(rows[c, word], schedules, specs))
