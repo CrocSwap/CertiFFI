@@ -8,7 +8,7 @@ open CertiFFI.Card.Walk CertiFFI.Card.Walk.OpStep
 open CertiFFI.Card.Rules.Release.Export
 open CertiFFI.Programs.Signer.Function.CTKernel.ECDSA
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.UserView
-open SvebM1b
+open KitMem SvebM1b IsaWitness.Std.Translate
 attribute [local instance] SveV1Closed.step_StepFacts
 set_option autoImplicit false
 
