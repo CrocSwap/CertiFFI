@@ -1,6 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import IsaWitness.ModelIface.Arch.Export.InstructionFacts.Memory.Internal.PlanLocality
+import IsaWitness.ModelIface.Arch.Export.InstructionFacts.Memory.Internal.PlanLocality
 public import CertiFFI.Card.Bridge.Sail.AbstractRealRat
 public import CertiFFI.Card.Rules.Release.Export.WriteReadyNormalAF
 public import CertiFFI.Card.Rules.Release.Export.WriteReadyViewAF

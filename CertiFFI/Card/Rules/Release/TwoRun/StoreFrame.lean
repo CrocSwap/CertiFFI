@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+import IsaWitness.ModelIface.Arch.Export.InstructionFacts.Memory.Internal.MemSet2D
 public import CertiFFI.Card.Rules.Release.Export.FetchUpdateView
 public import CertiFFI.Card.Rules.Release.Export.WriteReadyNormal
 public import CertiFFI.Card.Rules.Release.Export.KitStpHalf

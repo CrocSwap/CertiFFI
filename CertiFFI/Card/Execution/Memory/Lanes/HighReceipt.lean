@@ -1,6 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import IsaWitness.ModelIface.Arch.Export.InstructionFacts.Memory.Internal.MemReadCross
+import IsaWitness.ModelIface.Arch.Export.InstructionFacts.Memory.Internal.MemReadCross
 public import IsaWitness.ModelIface.Step.Export.InstructionFacts.Decode.Memory.Internal.MemoryLoadTerminal
 public import CertiFFI.Card.Execution.Release.Export.StructureRead
 public import IsaWitness.Release.Export.UserLD2Trace
