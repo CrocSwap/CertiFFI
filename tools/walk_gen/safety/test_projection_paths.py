@@ -50,3 +50,20 @@ class ProjectionPaths(unittest.TestCase):
         text = p.local_eq(2, 3)
         self.assertIn("simp (disch := decide +kernel) only", text)
         self.assertIn("Transfer.copyX", text)
+
+    def test_copied_constant(self):
+        for first, move, dst, value in ((0x52800041, 0xaa0103e2, 2, 2),
+                                        (0x12800001, 0xaa0103e3, 3, 4294967295)):
+            p = project(first, move)
+            self.assertEqual(p.local(2, dst), f"{value}#64")
+            term = p.local_eq(2, dst)
+            self.assertIn("Transfer.copyX", term)
+            self.assertIn(f"= {value}#64", term)
+
+    def test_copied_before_overwrite(self):
+        p = project(0x52800041, 0xaa0103e2, 0x52800061, 0xaa0203e3)
+        self.assertEqual(p.local(4, 3), "2#64")
+        self.assertEqual(p.local(4, 1), "3#64")
+        self.assertEqual(p.local_eq(4, 3).count("Transfer.copyX"), 2)
+        with self.assertRaises(ValueError):
+            project(0x52800041, 0xca020021, 0xaa0103e2).local_eq(3, 2)
