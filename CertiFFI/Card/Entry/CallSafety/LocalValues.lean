@@ -27,6 +27,30 @@ theorem prefixGet (h : i < (prefixValues f k).length) :
     (prefixValues f k)[i] = f i := by
   simp only [prefixValues, List.getElem_map, List.getElem_range]
 
+theorem prefixLookup (h : i < k) :
+    (prefixValues f k)[i]? = some (f i) := by
+  rw [List.getElem?_eq_getElem (by rw [prefixLength]; exact h), prefixGet]
+
+theorem prefixMiss (h : k ≤ i) :
+    (prefixValues f k)[i]? = none := by
+  apply List.getElem?_eq_none
+  rw [prefixLength]
+  exact h
+
+theorem maskedIndex (x m : Word) (h : m.toNat < k) :
+    (x &&& m).toNat < k := by
+  rw [BitVec.toNat_and]
+  exact Nat.lt_of_le_of_lt Nat.and_le_right h
+
+/-- Close pure readback goals using the initialized length or a literal mask. -/
+macro "local_array_value" : tactic =>
+  `(tactic| solve
+    | simp (disch := first | assumption | apply maskedIndex; decide | decide) only
+        [prefixLength, prefixGet, prefixLookup, prefixMiss,
+         BitVec.ofNat_toNat, BitVec.setWidth_eq]
+    | apply maskedIndex; decide
+    | assumption)
+
 variable {V : Bytes} {sp x : Word} {depth back cap : Nat}
 
 theorem Live.pushPrefix (h : Live V sp depth back cap (prefixValues f k))
