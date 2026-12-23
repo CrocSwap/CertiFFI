@@ -105,7 +105,7 @@ def forms : NameSet := .ofList [
   ``Command.declId, ``Command.optDeclSig, ``Command.declSig, ``Command.declValSimple,
   ``Command.declValEqns, ``Term.typeSpec, ``Term.explicitBinder, ``Term.implicitBinder,
   ``Term.app, ``Term.paren, ``Term.typeAscription, ``Term.tuple, ``Term.anonymousCtor,
-  ``Term.hygienicLParen, ``Term.fun, ``Term.basicFun, ``Term.hole, ``Term.cdot, ``Lean.binderIdent, ``Term.proj, ``Term.type, ``Term.sort,
+  ``Term.hygienicLParen, ``Term.fun, ``Term.basicFun, ``Term.hole, ``Term.cdot, ``Lean.binderIdent, ``Term.proj, ``Term.type, ``Term.sort, ``Term.prop,
   ``Term.arrow, ``Term.depArrow, ``Term.forall, ``Term.dotIdent, ``Term.show, ``Term.pipeProj,
   ``Term.let, ``Term.letConfig, ``Term.letDecl, ``Term.letIdDecl, ``Term.letId, ``Term.letPatDecl,
   ``Term.match, ``Term.matchAlts, ``Term.matchAltsWhereDecls, ``Term.matchAlt, ``Term.matchDiscr, ``Term.whereDecls,
