@@ -1,12 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
 """Instantiate a runtime count from the reached CBZ, including the zero branch."""
-from generate import PROGRAM, require
-from walk_gen.ct0 import _camel_name
-from walk_gen.safety.loop_progress import guard_count
-from walk_gen.safety.equations import projections
+from ..encodings import require
+from ..ct0 import _camel_name
+from .loop_progress import guard_count
+from .equations import projections
 
 
-def emit(data, row, registered):
+def emit(program, data, row, registered):
     c, word = row["caller"], row["word"]
     plan = data.plan
     loop, = [l for l in data.loops if word in l.calls]
@@ -15,27 +15,27 @@ def emit(data, row, registered):
     require(block.kind == "cbz" and block.end == guard+1 and block.start == 0 and
             block.branch_target == loop.exit, "expected entry guard")
     require(width == 32, "expected low W count")
+    require([(a.reg, a.bits) for a in plan.spec.scalars] == [(reg, width)],
+            "guard does not test the declared count")
     eq = projections(plan.rows, data.steps, data.snapshots[0])
     out, = [j for j,e in enumerate(data.steps[guard-1].after.regs)
             if 19 <= j < 29 and e and e.root == 1 and e.source == "root" and not e.off]
     count = guard_count(row, loop, "t")
-    actual = f"u.regs.gpr[{reg}]"
-    if width == 32:
-        actual = f"(BitVec.setWidth 32 {actual})"
+    actual = f"(BitVec.setWidth 32 u.regs.gpr[{reg}])"
     fields = ", ".join(map(str, plan.rows[guard].fields))
     name = _camel_name(plan.spec.symbol)
-    live = f"{PROGRAM.card}.Standalone.{name}LivePrefix"
+    live = f"{program.card}.Standalone.{name}LivePrefix"
     require(live.replace(".", "/") + ".lean" in registered, "no registered loaded prefix")
     params = [n for n, _ in data.fields[0][1]]
-    ns = PROGRAM.kernel + ".CallSafety.Gen"
+    ns = program.kernel + ".CallSafety.Gen"
     ident = f"{c}_{word}"
-    listing = f"{PROGRAM.gen}.{name}.listing"
+    listing = f"{program.gen}.{name}.listing"
     owner = f"Standalone.{name}"
     return f"""/- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import {ns}.Rows{c}
 public import {live}
-public import {PROGRAM.card}.Standalone.{name}Live
+public import {program.card}.Standalone.{name}Live
 public import CertiFFI.Card.Entry.CallSafety.LoopBranch
 public import CertiFFI.Card.Entry.CallSafety.TransferOps
 public import CertiFFI.Card.Entry.CallSafety.LoopControl
@@ -47,7 +47,7 @@ open CertiFFI.Card.Entry CertiFFI.Card.Entry.CallSafety
 open CertiFFI.Card.Walk.Region CertiFFI.Card.Walk.OpStep
 open CertiFFI.Card.Rules.Release.Export CertiFFI.Card.Rules.Release.Export.KitMem
 open IsaWitness.Forms.Impl IsaWitness.Forms.Impl.Forms
-open {PROGRAM.card} {PROGRAM.gen}.{name}Blocks
+open {program.card} {program.gen}.{name}Blocks
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.UserView IsaWitness.Std.Translate OSWitness.Machine
 set_option autoImplicit false
 set_option maxRecDepth 40000

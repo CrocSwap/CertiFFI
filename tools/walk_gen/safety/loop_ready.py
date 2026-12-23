@@ -1,13 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
 """Project live loop headers through one call-free segment to an indexed BL."""
-from generate import PROGRAM, require
-from walk_gen.ct0 import _camel_name
-from walk_gen.safety.equations import projections
-from walk_gen.safety.loop_progress import stack_arg
-from walk_gen.safety.loop_scalar import emit_value
+from ..encodings import require
+from ..ct0 import _camel_name
+from .equations import projections
+from .loop_progress import stack_arg
 
 
-def guarded_seed(c, data, loop, carried, name):
+def guarded_seed(owner, c, data, loop, carried, name):
     plan = data.plan
     guard = loop.guard
     begin = guard+1
@@ -25,18 +24,18 @@ def guarded_seed(c, data, loop, carried, name):
     body = data.block(b.idx, address=eq.address, sp=eq.sp, env="env", source="v",
                       at_pc="cursor", initial="moved.snap")
     copy = eq.copy32(end, reg, src)
-    return f"""theorem prefix{c} {{c : CT0Route.Context}} {{P : BitVec 64 → Prop}}
+    return f"""theorem prefix{c} {{c : {owner.context}}} {{P : BitVec 64 → Prop}}
     {{z : Standalone.{name}.Args}} {{s : State}}
     (hc : c.base = Shared.base) (h : Standalone.{name}.Ready env P z s)
     (initial : Return.Prefix env 0 (locate {c} + BitVec.ofNat 64 (4*0)) s (Entries.initialSnap s) s) :
     ∃ n, n = z.x{src}.toNat ∧
       ((n = 0 ∧ ∃ v t, Return.Prefix env {begin} (locate {c} + BitVec.ofNat 64 (4*{loop.exit})) s t v ∧
-        Recorded (EnvelopePlan.access c) env P {begin} s v ∧ Standalone.Mapped P v ∧ Run env {begin} s v) ∨
+        Recorded ({owner.access} c) env P {begin} s v ∧ Standalone.Mapped P v ∧ Run env {begin} s v) ∨
        (0 < n ∧ ∃ v t, Return.Prefix env {end} (locate {c} + BitVec.ofNat 64 (4*{end})) s t v ∧
-        Recorded (EnvelopePlan.access c) env P {end} s v ∧ Standalone.Mapped P v ∧
+        Recorded ({owner.access} c) env P {end} s v ∧ Standalone.Mapped P v ∧
         LoopRegs{c} s n 0 t ∧ Run env {end} s v)) := by
-  let base := Shared.base {PROGRAM.gen}.{name}.listing
-  let plan := EnvelopePlan.access c
+  let base := Shared.base {owner.program.gen}.{name}.listing
+  let plan := {owner.access} c
   have placement := placed{c} hc Shared.args
   have code := Standalone.{name}.Live.codeOfLookup (E := env) placement.code
   have good := Standalone.safe
@@ -69,7 +68,7 @@ def guarded_seed(c, data, loop, carried, name):
 """
 
 
-def fixed_seed(c, data, loop, carried, name):
+def fixed_seed(owner, c, data, loop, carried, name, selector):
     plan = data.plan
     end = loop.head
     eq = projections(plan.rows, data.steps, data.snapshots[0])
@@ -82,15 +81,15 @@ def fixed_seed(c, data, loop, carried, name):
                         and plan.rows[i].fields[-1] == j)
             page = eq.page(end, j, f"page{c}_{pair}", data.roots[e.root]["base"])
             proofs.append(f"by rw [show BitVec.ofNat 64 ({next(a.step for a in loop.updates if a.reg == j)}*0) = 0#64 by rfl, BitVec.add_zero]; exact {page}")
-        elif e.root == 2:
-            proofs.append(f"{eq.reg(end,1,j)}.trans (by simpa using h.scalar1)")
+        elif e.root == selector + 1:
+            proofs.append(f"{eq.reg(end,selector,j)}.trans (by simpa using h.scalar{selector})")
         else:
             proofs.append(eq.reg(end,e.root-1,j))
     body = ",\n    ".join(proofs)
     return f"""theorem seed{c} {{P : BitVec 64 → Prop}} {{z : Standalone.{name}.Args}} {{s : State}}
     (h : Standalone.{name}.Ready env P z s) :
-    LoopRegs{c} s z.x1 0 (snapshot{c} s) := by
-  let base := Shared.base {PROGRAM.gen}.{name}.listing
+    LoopRegs{c} s z.x{selector} 0 (snapshot{c} s) := by
+  let base := Shared.base {owner.program.gen}.{name}.listing
   let g := s.regs.gpr
   let sp := s.regs.SP_EL0
   let fl : Option (BitVec 4) := none
@@ -100,7 +99,7 @@ def fixed_seed(c, data, loop, carried, name):
 """
 
 
-def emit(c, data, row):
+def emit(owner, c, data, row, *, project_value):
     plan = data.plan
     word = row["word"]
     loop, = [l for l in data.loops if word in l.calls]
@@ -110,14 +109,20 @@ def emit(c, data, row):
             and not any(data.fields[b.idx]), "expected unguarded register segment")
     eq = projections(plan.rows, data.steps, data.snapshots[b.idx])
     name = _camel_name(plan.spec.symbol)
-    ns = PROGRAM.kernel + ".CallSafety.Gen"
+    ns = owner.program.kernel + ".CallSafety.Gen"
     dep = f"Guard{c}_{word}" if dynamic else f"Prefix{c}"
     record = "LiveRecord" if dynamic else "Record"
     count = "n" if dynamic else str(loop.count)
+    require(len(plan.spec.scalars) == 1, "expected a single scalar loop input")
+    scalar, = plan.spec.scalars
+    if not dynamic:
+        require(scalar.bits == 64 and 0 < scalar.reg < 31, "expected a full-width selector")
+    selector = scalar.reg
+    argument = f"z.x{selector}"
     row_term = f"(row{c}_{word} n)" if dynamic else f"row{c}_{word}"
-    ctx = f"loopCtx{c}" if dynamic else f"(loopCtx{c} z.x1 i)"
+    ctx = f"loopCtx{c}" if dynamic else f"(loopCtx{c} {argument} i)"
     param = "(n i : Nat)" if dynamic else "(i : Nat)"
-    args = "n i" if dynamic else "z.x1 i"
+    args = "n i" if dynamic else f"{argument} i"
     arg_decl = "(n i : Nat)" if dynamic else "(idx : BitVec 64) (i : Nat)"
     pre = data.steps[loop.head-1].after.regs
     carried = {j: e for j, e in enumerate(pre) if 19 <= j < 29 and e is not None
@@ -142,13 +147,13 @@ def emit(c, data, row):
             require(e.off == a["off"] == 0 and a["stride"] > 0, "expected indexed base")
             value = f"{data.roots[e.root]['base']} + BitVec.ofNat 64 ({a['stride']} * i)"
         else:
-            require(e.source == "root" and e.width == 64 and e.root in (1,2) and not e.off,
+            require(e.source == "root" and e.width == 64 and e.root in (1, selector + 1) and not e.off,
                     "unsupported preserved root")
             value = f"s.regs.gpr[{e.root-1}]"
-            if e.root == 2:
+            if e.root == selector + 1:
                 require(not dynamic, "unexpected index")
                 value = "idx"
-                inputs[j] = ("z.x1", f"regs.r{j}")
+                inputs[j] = (argument, f"regs.r{j}")
         fields.append(f"  r{j} : t.g[{j}] = {value}")
         preserve.append(f"{eq.local_eq(word,j)}.trans regs.r{j}")
     values = "0"
@@ -161,14 +166,8 @@ def emit(c, data, row):
             require(not dynamic and not ctx_decl and not a["stride"] and not a["off"],
                     "expected one computed bit")
             ctx_decl = " (idx : BitVec 64) (i : Nat)"
-            values = "if BitVec.ofNat 64 (i+1) == idx then 1#64 else 0#64"
-            proof, _ = emit_value(plan.rows, data.snapshots[b.idx], j, inputs=inputs)
-            terms += proof + f"""
-  have eqX{j} : t.g[{j}] = ({values.replace('idx','z.x1')}) + BitVec.ofInt 64 (0 + 0 * (i : Int)) := by
-    rw [Int.zero_mul, Int.zero_add, show BitVec.ofInt 64 0 = 0#64 by rfl, BitVec.add_zero]
-    have bound := h.domain1
-    exact scalar.trans (Scalar.equalityBit (BitVec.ofNat 64 (i+1)) z.x1 (by rw [BitVec.toNat_ofNat]; omega) (by omega))
-"""
+            values, proof = project_value(plan.rows, data.snapshots[b.idx], j, inputs, selector)
+            terms += proof
         elif a["source"] == "root" and a["root"] == 0:
             require(not a["stride"], "expected stationary stack")
             terms += f"""  have eqX{j} : t.g[{j}] = s.regs.SP_EL0 + BitVec.ofInt 64 ({a['off']} + 0 * (i : Int)) := by
@@ -181,7 +180,7 @@ def emit(c, data, row):
                     "expected cursor copy")
             terms += f"""  have eqX{j} : t.g[{j}] = {data.roots[a['root']]['base']} + BitVec.ofInt 64 (0 + {a['stride']} * (i : Int)) := by
     rw [Int.zero_add]
-    change t.g[{j}] = firstRow + BitVec.ofInt 64 (({a['stride']} * i : Nat) : Int)
+    change t.g[{j}] = {data.roots[a['root']]['base']} + BitVec.ofInt 64 (({a['stride']} * i : Nat) : Int)
     rw [BitVec.ofInt_natCast]
     exact {eq.local_eq(word,j)}.trans regs.r{src}
 """
@@ -192,17 +191,18 @@ def emit(c, data, row):
                         index="i", bound="hi", dynamic_count="n" if dynamic else None)
     fields = "\n".join(fields)
     preserved = ",\n    ".join(preserve)
-    seed = (guarded_seed if dynamic else fixed_seed)(c, data, loop, carried, name)
-    imports = (f"public import {PROGRAM.kernel}.CallSafety.Entries\n"
-               f"public import {PROGRAM.gen}.{name}LiveRecord1\n") if dynamic else ""
+    seed = (guarded_seed(owner, c, data, loop, carried, name) if dynamic else
+            fixed_seed(owner, c, data, loop, carried, name, selector))
+    imports = (f"public import {owner.program.kernel}.CallSafety.Entries\n"
+               f"public import {owner.program.gen}.{name}LiveRecord1\n") if dynamic else ""
     size = word - b.start
     return f"""/- SPDX-License-Identifier: Apache-2.0 -/
 module
 {imports}public import {ns}.{dep}
 public import {ns}.Rows{c}
-public import {PROGRAM.card}.StoppedPlacement
+public import {owner.program.card}.StoppedPlacement
 public import {ns}.Edge{c}
-public import {PROGRAM.gen}.{name}{record}{b.idx}
+public import {owner.program.gen}.{name}{record}{b.idx}
 public import CertiFFI.Card.Entry.CallSafety.LayoutMachine
 public import CertiFFI.Card.Entry.RecordedLift
 public import CertiFFI.Card.Entry.CallSafety.LoopProgress
@@ -215,8 +215,8 @@ namespace {ns}
 open CertiFFI.Card.Entry CertiFFI.Card.Entry.CallSafety
 open CertiFFI.Card.Walk.Region CertiFFI.Card.Walk.OpStep CertiFFI.Card.Rules.Release.Export KitMem
 open CertiFFI.Card.Interrupt IsaWitness.Forms.Impl IsaWitness.Forms.Impl.Forms
-open {PROGRAM.card} Shared.FunctionEntry
-open {PROGRAM.gen}.{name}Blocks {PROGRAM.gen}.{name}Records
+open {owner.program.card} Shared.FunctionEntry
+open {owner.program.gen}.{name}Blocks {owner.program.gen}.{name}Records
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.UserView IsaWitness.Std.Translate OSWitness.Machine
 set_option autoImplicit false
 set_option maxRecDepth 40000
@@ -227,23 +227,23 @@ abbrev loopCtx{c}{ctx_decl} := context (fun _ => {values}) (fun _ => False)
 structure LoopRegs{c} (s : State) {arg_decl} (t : StateSnap) : Prop where
 {fields}
 
-{seed}theorem ready{c}_{word} {{c : CT0Route.Context}} {{P : BitVec 64 → Prop}}
+{seed}theorem ready{c}_{word} {{c : {owner.context}}} {{P : BitVec 64 → Prop}}
     {{z : Standalone.{name}.Args}} {{s v : State}} {{k : Nat}} {{t₀ : StateSnap}}
     (hc : c.base = Shared.base) (h : Standalone.{name}.Ready env P z s)
     {param} (hi : i < {count})
     (head : Return.Prefix env k (locate {c} + BitVec.ofNat 64 (4 * {b.start})) s t₀ v)
-    (log0 : Recorded (EnvelopePlan.access c) env P k s v)
+    (log0 : Recorded ({owner.access} c) env P k s v)
     (mem0 : Standalone.Mapped P v) (regs : LoopRegs{c} s {args} t₀) :
     ∃ t u, ∃ p : Return.Prefix env (k+{size}) (locate {c} + BitVec.ofNat 64 (4 * {word})) s t u,
-      Recorded (EnvelopePlan.access c) env P (k+{size}) s u ∧ Standalone.Mapped P u ∧
+      Recorded ({owner.access} c) env P (k+{size}) s u ∧ Standalone.Mapped P u ∧
       Assembly.Ready {ctx} {row_term} i p ∧ LoopRegs{c} s {args} t ∧ t.V = t₀.V ∧
-      Recorded (EnvelopePlan.access c) env P {size} v u ∧ Run env {size} v u := by
-  let base := Shared.base {PROGRAM.gen}.{name}.listing
+      Recorded ({owner.access} c) env P {size} v u ∧ Run env {size} v u := by
+  let base := Shared.base {owner.program.gen}.{name}.listing
   let g := t₀.g
   let sp := t₀.sp
   let fl := t₀.fl
   let V := t₀.V
-  let plan := EnvelopePlan.access c
+  let plan := {owner.access} c
   have placement := placed{c} hc Shared.args
   have code := Standalone.{name}.Live.codeOfLookup (E := env) placement.code
   have good := Standalone.safe

@@ -216,14 +216,11 @@ def stage(out, files):
 def sources(functions, specs, census, first_row):
     import call_rows
     import call_ready
-    import call_loop_ready
-    import call_loop_child
     import call_loop
     import call_trial
     import call_visit
     import call_read
     import call_interior
-    import call_guard
     from call_replay import replay
     from call_start import emit_start, plans, projections
     from call_layout import emit
@@ -259,9 +256,9 @@ def sources(functions, specs, census, first_row):
         if row["count"] is None:
             plan = schedules[specs[c].symbol]
             data = replay(plan, functions[c]["va"], keeps[c], pages[c])
-            add(f"Guard{c}_{word}", call_guard.emit(data, row, registered))
-            add(f"Ready{c}", call_loop_ready.emit(c, data, row))
-            add(f"LoopChild{c}_{word}", call_loop_child.emit(row, schedules, specs))
+            add(f"Guard{c}_{word}", call_loop.emit_guard(data, row, registered))
+            add(f"Ready{c}", call_loop.emit_ready(c, data, row))
+            add(f"LoopChild{c}_{word}", call_loop.emit_child(row, schedules, specs))
             add(f"Loop{c}_{word}", call_loop.emit(data, row, keeps[c], schedules, specs))
     linked = {spec.symbol for spec in joint.FIELD} | joint.FIELD_CHAINS.keys()
     for c in initial:
@@ -273,8 +270,8 @@ def sources(functions, specs, census, first_row):
         if (c, word) not in census["prefix"]:
             loop, = [l for l in data.loops if l.head == word]
             call = loop.calls[0]
-            add(f"Ready{c}", call_loop_ready.emit(c, data, rows[c, call]))
-            add(f"LoopChild{c}_{call}", call_loop_child.emit(rows[c, call], schedules, specs))
+            add(f"Ready{c}", call_loop.emit_ready(c, data, rows[c, call]))
+            add(f"LoopChild{c}_{call}", call_loop.emit_child(rows[c, call], schedules, specs))
             add(f"Loop{c}_{call}", call_loop.emit(data, rows[c, call], keeps[c], schedules, specs))
             continue
         add(f"Ready{c}", call_ready.emit(c, data, rows[c, word]))
