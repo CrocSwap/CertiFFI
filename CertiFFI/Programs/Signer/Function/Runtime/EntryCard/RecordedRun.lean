@@ -95,25 +95,60 @@ theorem recordedPhysical (D : DeploymentConstraints r.os) (C : ChipMemConfig)
 theorem recordedPath {t : State} {xs : List RunStep} {ks : List LinuxK} {os : List Source}
     {k l : LinuxK} {u : State} (core : OnCore s)
     (path : PathOf (user r.main) k u xs ks os l t)
-    (cfg : Configured (entryConfig r (SignerFootprint r) (MachineProfile s)) xs ks)
+    (init : entryConfig r (SignerFootprint r) (MachineProfile s) k u)
     (all : Supported (SignerFootprint r)
       (entryConfig r (SignerFootprint r) (MachineProfile s)) k xs) :
     ∃ ls, PathOf (recordedSys r.main atomic).step k u xs ks ls l t ∧ ls.map (·.2) = os := by
   induction path with
   | nil => exact ⟨[],.nil _ _,rfl⟩
   | @cons k k' _ _ _ st o rest ks _ eq step _ ih =>
-    have base := cfg 0 st k rfl rfl
+    have base : entryConfig r (SignerFootprint r) (MachineProfile s) k st.pre := eq.symm ▸ init
     have whole := step
-    obtain ⟨rfl,_,_,_,rfl,_,el,_⟩ := step
+    obtain ⟨rfl,_,_,_,rfl,cy,el,last⟩ := step
     have same : Same (SignerFootprint r) k st.pre k st.pre := ⟨rfl,fun _ _ => rfl⟩
-    have fetch := (all st (.head _)).fetch base k st base (.inl rfl) same.near el
+    have supply := all st (.head _)
+    have fetch := supply.fetch base k st base (.inl rfl) same.near el
+    have next := (supply.cycle base k st base (.inl rfl) same.near cy el last).2.2
     obtain ⟨c,edge⟩ := recordedStep (atomic := atomic) core whole base fetch
-    obtain ⟨ls,tail,labels⟩ := ih (fun i a m x y => cfg (i+1) a m x y)
-      (fun p h => all p (.tail _ h))
+    obtain ⟨ls,tail,labels⟩ := ih next (fun p h => all p (.tail _ h))
     exact ⟨_,.cons eq edge tail,by simp [labels]⟩
 
-/-- The comparator returns on a machine that meets the physical interface, for
-every deployment and memory-model configuration. -/
+/-- From every entry state, on every core, the comparator returns on the
+machine. The kernel edges are arbitrary and the machine does not mention the
+entry state, so this run can follow interruptions at the entry. -/
+theorem comparatorReturns {e : LArgs} (atomic : Edge) (x : XL r e k s) (core : OnCore s)
+    (access : InitialAccess r k s) :
+    ∃ xs ks os t, PathOf (recordedSys r.main atomic).step k s xs ks os k t ∧
+      xs ≠ [] ∧ xs.length ≤ 35 ∧ (∀ o ∈ os, o.2 = .user) ∧ CardReturned e.ret t ∧
+      (∀ st ∈ xs, ¬ CardReturned e.ret st.pre) ∧
+      resultFrame r k s (SignerFootprint r) 0
+        (fun v => v = (e.a.lessThanBit e.b).toBitVec) k t := by
+  obtain ⟨xs,ks,os,t,path,len,done,first,out,_⟩ := lessThanBit r e k s x
+  obtain ⟨_,chip⟩ := core
+  have initial := x.initial chip access
+  have all := (coverage_iff_supported path done first).mp initial.2
+  obtain ⟨ls,real,labels⟩ := recordedPath (atomic := atomic) ⟨_,chip⟩ path initial.1 all
+  have users : ∀ {k u xs ks os l t}, PathOf (user r.main) k u xs ks os l t →
+      ∀ o ∈ os, o = .user := by
+    intro k u xs ks os l t p
+    induction p with
+    | nil => simp
+    | cons _ step _ ih =>
+      intro o h
+      rcases List.mem_cons.mp h with rfl | h
+      · exact step.1
+      · exact ih o h
+  refine ⟨xs,ks,ls,t,real,?_,len,?_,done,first,out⟩
+  · rintro rfl
+    cases path
+    have pc := (CertiFFI.Card.Rules.Release.Export.SvebAbiView.abiView_pc s done.1).symm.trans
+      x.entry.pc
+    exact x.entry.retOut (done.2.symm.trans pc)
+  · intro o h
+    exact users path _ (labels ▸ List.mem_map_of_mem h)
+
+/-- An entry state exists, and there the machine without kernel edges meets the
+physical interface for every deployment and memory-model configuration. -/
 theorem comparatorRecorded :
     ∃ r e k s, (XL r e k s ∧ OnCore s) ∧ InitialAccess r k s ∧
       ∀ (D : DeploymentConstraints r.os) (C : ChipMemConfig),
@@ -123,15 +158,12 @@ theorem comparatorRecorded :
           (∀ st ∈ xs, ¬ CardReturned e.ret st.pre) ∧
           resultFrame r k s (SignerFootprint r) 0
             (fun v => v = (e.a.lessThanBit e.b).toBitVec) k t := by
-  obtain ⟨r,e,k,s,x,access,xs,ks,os,t,path,len,done,first,out,_,all,cfg,_⟩ := comparatorJoint
-  refine ⟨r,e,k,s,x,access,fun D C => ⟨recordedPhysical D C fun _ _ _ _ h => h.elim,?_⟩⟩
-  obtain ⟨ls,real,_⟩ := recordedPath (atomic := fun _ _ _ _ => False) x.2 path cfg all
-  refine ⟨xs,ks,ls,t,real,?_,len,done,first,out⟩
-  rintro rfl
-  cases path
-  have pc := (CertiFFI.Card.Rules.Release.Export.SvebAbiView.abiView_pc s done.1).symm.trans
-    x.1.entry.pc
-  exact x.1.entry.retOut (done.2.symm.trans pc)
+  obtain ⟨r,e,k,s,x,⟨i,chip⟩,access⟩ := entryAccessWitness
+  refine ⟨r,e,k,s,⟨x,i,chip⟩,access,
+    fun D C => ⟨recordedPhysical D C fun _ _ _ _ h => h.elim,?_⟩⟩
+  obtain ⟨xs,ks,os,t,path,some_,len,_,rest⟩ :=
+    comparatorReturns (fun _ _ _ _ => False) x ⟨i,chip⟩ access
+  exact ⟨xs,ks,os,t,path,some_,len,rest⟩
 
 end CertiFFI.Programs.Signer.Runtime.EntryCard
 end
