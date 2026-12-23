@@ -118,8 +118,14 @@ def generate(elf, source, namespace, *, author_module=None, author_namespace="")
         # The public author file uses ordinary Lean imports. Its client must too.
         for part in author_module.split("."):
             linked._ident(part)
-        body = witnesses.emit_witnesses(functions, interfaces, namespace, layout,
-                                         author_namespace=author_namespace)
+        if record:
+            from . import record_witnesses
+            (name, abi), = interfaces.items()
+            tag = array_fold.analyze(programs[name], abi).view.tag
+            body = record_witnesses.emit(functions[name], abi, tag, namespace, layout, author_namespace)
+        else:
+            body = witnesses.emit_witnesses(functions, interfaces, namespace, layout,
+                                            author_namespace=author_namespace)
         modules["Witnesses"] = f"""/- SPDX-License-Identifier: Apache-2.0 -/
 import CertiFFI.Card.Entry.CallSafety.PlatformEntry
 import {author_module}
