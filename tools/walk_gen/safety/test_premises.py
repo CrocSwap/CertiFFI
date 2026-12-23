@@ -31,7 +31,6 @@ from .test_fixed_fold import pairs
 from .test_local_values import LOAD as PICK, MASK, loop, program
 from .test_map_fold import compare, walk, xor
 from .test_scalar_frame import down, restore, save, up
-from .transfer import memory
 
 ROOT = Path(__file__).resolve().parents[3]
 CARD = ROOT / "CertiFFI/Card"
@@ -422,8 +421,7 @@ def generate(header, ops):
         made = test_known_call.KnownCallTests().generate(ops, header)
         return {key: re.sub(r"\bTest\b", "Check", text) for key, text in made.items()}
     rows = listing(*ops, encodings=ENCODINGS) if isinstance(ops[0], tuple) else tuple(ops)
-    widths = tuple(m[1] if (m := memory(row)) else 1 for row in rows)
-    fn = linked.Function("f", 0x80001000, tuple(r.word for r in rows), rows, widths)
+    fn = linked._function("f", 0x80001000, tuple(row.word for row in rows), ())
     with patch.object(linked, "load_image", return_value={"f": fn}):
         return certification.generate(None, text, "Check")
 
