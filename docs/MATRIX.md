@@ -158,11 +158,12 @@ The checker leaves one goal about lists. For this function, from each of six com
 | Part | What to supply |
 | --- | --- |
 | Arrays | One or two arrays of U8, U16, U32 or U elements, listed first. Two counted arrays name the same length register. An end pointer is given on the first array with `endAt`. The second array then says `sameLength a`, where `a` is the name of the first. Each array must be readable over its full length, as explained below. |
+| Registers | Give the array pointers, shared bound and scalar arguments distinct registers in X0 through X7. The result can use any register in X0 through X7. |
 | Scalars | Any scalar arguments follow the arrays. Declare their types as usual. The test and the result must not depend on register bits above the declared width. |
-| Result | `returns U32 @ x0` or `returns I32 @ x0` for the low 32 bits, `returns x0` for 64 bits. Both 32-bit names denote `BitVec 32`. Define the one you use. Use `BitVec.toInt` in the model to speak about a signed value, or `BitVec.ofInt 32` to return an integer such as `x.toNat - y.toNat`. |
-| Returned pointer | `returns ptr a @ x0` if the function returns the address of the element it found, or the end of array `a` if there is none. The model gives the position as a `Nat`, with the length for a missing value. `returns ptr a @ x0 or null` is the form with a null pointer. The model then gives an `Option Nat`. |
+| Result | `returns U32 @ x0` or `returns I32 @ x0` for the low 32 bits, `returns x0` for 64 bits. Both 32-bit names denote `BitVec 32`. Define the one you use. Use `BitVec.toInt` in the model to speak about a signed value, or `BitVec.ofInt 32 (Int.ofNat x.toNat - Int.ofNat y.toNat)` to return a difference that may be negative. |
+| Returned pointer | `returns ptr a @ x0` if the function returns the address of the element it found, or the end of array `a` if there is none. The model gives the position as a `Nat`, with the length for a missing value. `returns ptr a @ x0 or null` is the form with a null pointer. The model then gives an `Option Nat`. A result of `none` maps to zero and `some i` to the address of element `i`. Since the base can be zero, a zero address alone cannot establish a miss. |
 
-**Readable to full length even past the exit.** The caller must guarantee that every declared element of each array is mapped and readable, including the elements after the one where the loop stops. The function does not read those elements. The theorem still assumes them, because its lists `a` and `b` give a value to every element. A caller that passes a length larger than the memory it owns, relying on an early match, is not covered. For example, `memchr(p, c, SIZE_MAX)` on a terminated string is outside the contract. Pass the real length, or a shorter one that is known to contain the match.
+**Readable to full length even past the exit.** The search stops at the first match. The caller must still provide the full readable span of each array. Those spans can overlap. A caller that passes a length larger than the memory it owns, relying on an early match, is not covered. For example, `memchr(p, c, SIZE_MAX)` on a terminated string is outside the contract. Pass the real length, or a shorter one that is known to contain the match.
 
 A position with a sentinel for a missing value:
 
@@ -194,7 +195,7 @@ certify Demo.equal (a : roArray U32 @ x0 endAt x1) (b : roArray U32 @ x2 sameLen
   models equal
 ```
 
-The certificate states the exact number of steps as a function of the first index where the test holds. The time therefore depends on the data.
+The exact instruction count depends on the length and where the search stops. A miss scans the full length. The count can vary with the data. The theorem makes no wall-clock or constant-time claim.
 
 The checker refuses, with the instruction and path: running totals next to the search, stores, more than one data test per visit, more than two exits, tests of the sign of a difference, tests that depend on the position, steps of more than one element and 32-bit counts. It also refuses a returned address that is neither the matching element nor the declared end or null.
 
