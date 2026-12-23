@@ -55,14 +55,14 @@ theorem leaf (h : m.checked = true) (q : Nat) (hq : q ∈ m.leaves) :
   simp only [checked, Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq] at h
   exact h.1.1.2 q hq
 
-private theorem apart (h : m.checked = true) :
+theorem apart (h : m.checked = true) :
     ∀ p ∈ m.tabs, ∀ q ∈ m.leaves, p.2 ≠ q := by
   intro p hp q hq
   have := tab h p hp
   have := leaf h q hq
   omega
 
-private theorem emptyDesc {a : Nat} (al : a % 8 = 0) (absent : a ∉ m.keys) (ee : Bool) :
+theorem emptyDesc {a : Nat} (al : a % 8 = 0) (absent : a ∉ m.keys) (ee : Bool) :
     readDesc m.tableByte ee a = 0#64 := by
   have z : ∀ i < 8, m.tableByte (a + i) = 0#8 := by
     intro i hi
@@ -77,7 +77,7 @@ private theorem emptyDesc {a : Nat} (al : a % 8 = 0) (absent : a ∉ m.keys) (ee
   simp only [List.foldl_cons, List.foldl_nil]
   cases ee <;> rfl
 
-private theorem tableLayout (h : m.checked = true) {c : Cfg} (ok : m.treeOK c = true) :
+theorem tableLayout (h : m.checked = true) {c : Cfg} (ok : m.treeOK c = true) :
     TreeLayoutData c m.tableByte m.tabs m.leaves := by
   simp only [treeOK, Bool.and_eq_true, beq_iff_eq, List.contains_iff_mem, List.all_eq_true,
     Bool.or_eq_true, Bool.not_eq_true', decide_eq_false_iff_not] at ok

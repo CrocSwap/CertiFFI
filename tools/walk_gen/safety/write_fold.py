@@ -29,6 +29,10 @@ class Plan:
     interface: Destination
     cursor: int
 
+    @property
+    def direct(self):
+        return self.interface.constant and self.cursor == self.interface.target
+
 
 def analyze(p, a):
     regs = {a.target, a.argument, a.length}
@@ -64,14 +68,26 @@ def analyze(p, a):
             moved = (row.tag == "orr" and row.fields[:2] == (1, 0) and
                      row.fields[3:5] == (0, 31) and row.fields[2] in live and
                      row.fields[2] < 31 and row.fields[-1] < 31)
+            # A W-register AND by 255 discards only bits above the fill byte.
+            masked = (a.constant and a.argument in live and path.kind in ("enter", "skip") and
+                      row.tag == "andImm" and row.fields == (0, 0, 0, 7, a.argument, a.argument))
             if i in p.windows and p.windows[i].write and row.fields[-1] not in live:
                 raise Unsupported(f"wrong store value at word {i}")
             live.difference_update(step.writes)
-            if moved or (i in p.windows and not p.windows[i].write):
+            if moved or masked or (i in p.windows and not p.windows[i].write):
                 live.add(row.fields[-1])
         if a.constant and path.kind in ("enter", "back") and a.argument not in live:
             raise Unsupported("fill byte lost at loop head")
-    return Plan(p, a, next(w.base for w in p.windows.values() if w.write))
+    plan = Plan(p, a, next(w.base for w in p.windows.values() if w.write))
+    if plan.direct and (sk.kind != "countdown" or
+                        any(w.index != sk.counter for w in p.windows.values()) or
+                        p.rows[sk.test].tag != "cbnz" or
+                        not all(any(p.rows[j].tag == "subImm" and
+                                    p.rows[j].fields == (1, sk.counter, sk.counter, 1, 0)
+                                    for j in path.words) for path in p.paths
+                                if path.kind in ("back", "exit"))):
+        raise Unsupported("descending store must index by the remaining count")
+    return plan
 
 
 def _types(plan):
@@ -84,8 +100,9 @@ def _types(plan):
         begin = "exact StoreLoop.Fill.start inp.low"
         output = "(fun _ => xs.value)"
         view = "by unfold Memory at mem; rw [Nat.sub_self] at mem; exact mem.done"
-        source = "source s"
-        cursor = f"g[{plan.cursor}] = dest s - 1"
+        source = f"WordResult.lowByte (WordResult.low g[{a.argument}]) = xs.value"
+        cursor = (f"g[{sk.counter}] = BitVec.ofNat 64 (xs.length - i)" if plan.direct
+                  else f"g[{plan.cursor}] = dest s - 1")
     else:
         request = """abbrev Request := List (BitVec 8)
 def byte (xs : Request) (i : Nat) := xs[i]?.getD 0"""
@@ -97,12 +114,19 @@ def byte (xs : Request) (i : Nat) := xs[i]?.getD 0"""
   intro i hi
   simpa [addr] using (inp.read i hi).bytes 0 (by decide)"""
         output, view = "(byte xs)", "mem.prefix"
-        source = "source s" if sk.kind == "count-up" else "addr (source s) i"
+        source = f"g[{a.argument}] = " + ("source s" if sk.kind == "count-up" else "addr (source s) i")
         cursor = (f"g[{sk.counter}] = BitVec.ofNat 64 i" if sk.kind == "count-up"
                   else f"g[{plan.cursor}] = addr (dest s) i")
     counter = (f"g[{sk.bound}] = s.regs.gpr[{a.length}]" if sk.kind == "count-up"
                else f"g[{sk.counter}].toNat = xs.length - i")
     return f"""
+private theorem maskByte (x : BitVec 32) :
+    WordResult.lowByte (WordResult.low (x.setWidth 64 &&& 255#64)) = WordResult.lowByte x := by
+  apply BitVec.eq_of_toNat_eq
+  change (x.setWidth 64 &&& 255#64).toNat % 2^32 % 2^8 = x.toNat % 2^8
+  rw [BitVec.toNat_and, BitVec.toNat_setWidth, show (255#64).toNat = 2^8 - 1 by decide, Nat.and_two_pow_sub_one_eq_mod]
+  omega
+
 def initial (s : State) : StateSnap :=
   ⟨s.regs.gpr, s.regs.SP_EL0, none, Translate.el0ReadByte? (seeReset s)⟩
 abbrev dest (s : State) := s.regs.gpr[{a.target}]
@@ -122,7 +146,7 @@ structure Input (E : Env) (s : State) (xs : Request) : Prop where
 abbrev Memory (s : State) (xs : Request) (i : Nat) (V : Bytes) :=
   StoreLoop.{memory}
 
-variable {{img : BitVec 64}} {{plan : AccessPlan}} {{E : Env}} {{s : State}} {{xs : Request}}
+variable {{plan : AccessPlan}} {{E : Env}} {{s : State}} {{xs : Request}}
 
 theorem Input.begin (inp : Input E s xs) : Memory s xs 0 (initial s).V := by
   {begin}
@@ -132,7 +156,7 @@ def Same (s : State) (g : Vector (BitVec 64) 31) : Prop :=
 
 def Head (s : State) (xs : Request) (i : Nat) (u : State) : Prop :=
   ∃ g V, atState s g s.regs.SP_EL0 none V u ∧ Same s g ∧ Memory s xs i V ∧
-    g[{a.target}] = dest s ∧ g[{a.argument}] = {source} ∧ {cursor} ∧ {counter}
+    g[{a.target}] = dest s ∧ {source} ∧ {cursor} ∧ {counter}
 
 def Done (s : State) (xs : Request) (u : State) : Prop :=
   ∃ g V, atState s g s.regs.SP_EL0 none V u ∧ Same s g ∧ g[{a.target}] = dest s ∧
@@ -158,7 +182,9 @@ def _access(plan, j, prev, simp):
     elif row.tag.endswith("U"):
         projection += " + 0#64"
     facts = [f"have loc{j} : {address} = {loc} := by", f"  change {projection} = _"]
-    if a.constant:
+    if plan.direct:
+        facts += [f"  simp [{simp}, hbase, addr]"]
+    elif a.constant:
         facts += [f"  simp [{simp}, hindex, old, addr, BitVec.ofNat_add]",
                   "  rw [BitVec.add_comm (BitVec.ofNat 64 k), ← BitVec.add_assoc, BitVec.sub_add_cancel]"]
     else:
@@ -197,12 +223,52 @@ def _store(plan, j, prev, nxt, simp):
              f"  rw [patchEq,loc{j}]"]
     if plan.interface.constant:
         lines += ["  unfold Memory at mem", "  rw [rem] at mem", "  apply mem.step",
-                  f"  simpa [{simp}, hsrc] using inp.value"]
+                  f"  simpa [{simp}] using hsrc"]
     else:
         lines += ["  apply mem.step hi", f"  have data : {prev}.g[{rt}] = d.setWidth 64 := by",
                   f"    simp [{simp}]", "  rw [data, ← Transfer.loadW d (by decide)]",
                   "  exact WordResult.lowByte_load d"]
     return lines
+
+
+def _control(plan, kind, row, j, edges, prev, simp, cmp, lines):
+    """Discharge a counted edge using the flags from the reached snapshot."""
+    tag, f = row.tag, row.fields
+    if tag == "cbz":
+        test = str(edges[j] == row.targets[0]).lower()
+        branch = "beq_iff_eq.mpr edge" if kind == "skip" else "beq_false_of_ne (Nat.ne_of_gt edge)"
+        lines += [f"have guard{j} : cbzIsZero 1#1 {f[-1]} {prev}.g = {test} := by",
+                  f"  have n : {prev}.g[{f[-1]}].toNat = xs.length := by simpa [{simp}] using inp.len",
+                  f"  exact (Loop.zero64 _ {f[-1]} (by decide) n).trans ({branch})"]
+    elif tag == "cbnz":
+        test = str(edges[j] == row.targets[0]).lower()
+        branch = ("beq_false_of_ne (by omega)" if kind == "back"
+                  else "beq_iff_eq.mpr (by omega)")
+        lines += [f"have guard{j} : (!cbzIsZero 1#1 {f[-1]} {prev}.g) = {test} := by",
+                  f"  have n : {prev}.g[{f[-1]}].toNat = k := by",
+                  f"    simp [{simp}, BitVec.toNat_ofNat]",
+                  "    have := inp.low", "    omega",
+                  f"  rw [Loop.zero64 _ {f[-1]} (by decide) n,",
+                  f"      show (k == 0) = {str(kind != 'back').lower()} from {branch}]",
+                  "  rfl"]
+    elif tag == "subsImm":
+        fields = "⟨" + ",".join(map(str, f)) + "⟩"
+        lines += [f"let x : AddSubImm.Fields := {fields}",
+                  f"let regs := snapRegs (site img {j}) {prev}.g {prev}.sp 0#4",
+                  "have cnt : (KitL1.op64U x.Rn regs).toNat = xs.length - i := by",
+                  f"  change {prev}.g[{f[2]}].toNat = _", f"  simpa [{simp}] using hcount",
+                  "obtain ⟨dec,test⟩ := Loop.countdown64 x regs hi rfl rfl cnt"]
+    elif tag == "subsShift":
+        cmp = (prev, f, simp)
+    elif tag == "condBranch":
+        test = str(edges[j] == row.targets[0]).lower()
+        if cmp:
+            lines += _compare(plan, cmp, kind, prev, j, f[-1], test)
+        else:
+            lines += [f"have guard{j} : ∃ fl, {prev}.fl = some fl ∧ condHolds 1#4 fl = {test} := by",
+                      "  refine ⟨(KitL1.addSubImmU true x regs).2, rfl, ?_⟩",
+                      "  rw [test]; simp [edge]"]
+    return cmp
 
 
 def _edge(plan, path, lemma, actual):
@@ -241,31 +307,15 @@ def _edge(plan, path, lemma, actual):
             lines += _access(plan, j, prev, simp)
             if not p.windows[j].write:
                 args = " d"
-        elif tag == "cbz":
-            test = str(edges[j] == row.targets[0]).lower()
-            branch = "beq_iff_eq.mpr edge" if kind == "skip" else "beq_false_of_ne (Nat.ne_of_gt edge)"
-            lines += [f"have guard{j} : cbzIsZero 1#1 {f[-1]} {prev}.g = {test} := by",
-                      f"  have n : {prev}.g[{f[-1]}].toNat = xs.length := by simpa [{simp}] using inp.len",
-                      f"  exact (Loop.zero64 _ {f[-1]} (by decide) n).trans ({branch})"]
-        elif tag == "subsImm":
-            fields = "⟨" + ",".join(map(str, f)) + "⟩"
-            lines += [f"let x : AddSubImm.Fields := {fields}",
-                      f"let regs := snapRegs (site img {j}) {prev}.g {prev}.sp 0#4",
-                      "have cnt : (KitL1.op64U x.Rn regs).toNat = xs.length - i := by",
-                      f"  change {prev}.g[{f[2]}].toNat = _", f"  simpa [{simp}] using hcount",
-                      "obtain ⟨dec,test⟩ := Loop.countdown64 x regs hi rfl rfl cnt"]
-        elif tag == "subsShift":
-            cmp = (prev, f, simp)
-        elif tag == "condBranch":
-            test = str(edges[j] == row.targets[0]).lower()
-            if cmp:
-                lines += _compare(plan, cmp, kind, prev, j, f[-1], test)
-            else:
-                lines += [f"have guard{j} : ∃ fl, {prev}.fl = some fl ∧ condHolds 1#4 fl = {test} := by",
-                          "  refine ⟨(KitL1.addSubImmU true x regs).2, rfl, ?_⟩",
-                          "  rw [test]; simp [edge]"]
+        else:
+            cmp = _control(plan, kind, row, j, edges, prev, simp, cmp, lines)
         lines.append(f"let {nxt} := {ns}.after{j} img t{args}")
-        if tag.startswith("st"):
+        if plan.direct and tag == "subImm" and body and f[1] == p.skeleton.counter:
+            lines += [_update(row, j, prev, nxt),
+                      f"have remain{j} : {prev}.g[{f[2]}] - 1#64 = BitVec.ofNat 64 k := by",
+                      f"  simp [{simp}, old, BitVec.ofNat_add, BitVec.add_sub_cancel]",
+                      f"rw [remain{j}] at eq{j}"]
+        elif tag.startswith("st"):
             lines += _store(plan, j, prev, nxt, simp)
         else:
             lines.append(_update(row, j, prev, nxt))
@@ -297,7 +347,14 @@ def _edge(plan, path, lemma, actual):
                 index += ", BitVec.ofNat_add"
             elif not a.constant:
                 source = index = simp + ", addr, BitVec.ofNat_add, BitVec.add_assoc"
-            lines += [f"· simp [{source}, hsrc]", f"· simp [{index}, hindex]"]
+            if a.constant:
+                lines += [f"· simpa [{source}] using hsrc"]
+            else:
+                lines += [f"· simp [{source}, hsrc]"]
+            if plan.direct:
+                lines += [f"· simp [{index}, k]"]
+            else:
+                lines += [f"· simp [{index}, hindex]"]
             if up:
                 lines += [f"· simpa [{simp}] using hcount"]
             else:
@@ -305,14 +362,17 @@ def _edge(plan, path, lemma, actual):
         else:
             source = "source" if up or a.constant else "addr,source"
             index = "" if up else (",dest" if a.constant else ",addr,dest")
-            lines += [f"· simp [{simp},{source}]", f"· simp [{simp}{index}]",
+            if a.constant:
+                lines += [f"· simpa [{simp},source,maskByte] using inp.value"]
+            else:
+                lines += [f"· simp [{simp},{source}]"]
+            lines += [f"· simp [{simp}]; rw [← inp.len]; simp" if plan.direct else f"· simp [{simp}{index}]",
                       f"· simp [{simp}]" if up else f"· simpa [{simp}] using inp.len"]
     return "\n".join(lines)
 
 
-def emit(plan, namespace):
+def _proof(plan, image_type):
     p = plan.program
-    source = listing(p, namespace, finish=True)
     def choose(kind, index):
         path, = (x for x in p.paths if x.kind == kind)
         edge = {"skip": "hzero", "enter": "hpos"}.get(kind, "hi")
@@ -320,23 +380,98 @@ def emit(plan, namespace):
             return f"have edge := {edge}\n" + _edge(plan, path, lemma, actual)
         return Arm(p.paths.index(path), arm)
     joined = join(p, "Head s xs", "xs.length", choose, "Done s xs")
-    imports = "".join("import CertiFFI.Card.Entry.CallSafety." + name + "\n"
-                      for name in ("StoreFill", "LoopByte", "LoopScalar", "LoopControl"))
-    text = _types(plan) + f"""
+    if plan.interface.constant:
+        model = "List.replicate xs.length xs.value"
+        close = "StoreLoop.ByteOutput.fill view frame eq"
+    else:
+        model = "xs"
+        close = "StoreLoop.ByteOutput.copy (xs := xs) view frame eq"
+    return _types(plan) + f"""
+theorem Done.output {{u : State}} {{ys : List (BitVec 8)}} (done : Done s xs u)
+    (eq : {model} = ys) :
+    ∃ g V, atState s g s.regs.SP_EL0 none V u ∧ Same s g ∧ g[{plan.interface.target}] = dest s ∧
+      StoreLoop.ByteOutput (initial s).V V (dest s) xs.length ys := by
+  obtain ⟨g,V,snap,saved,base,view,frame⟩ := done
+  exact ⟨g,V,snap,saved,base,{close}⟩
+
 def cost (xs : Request) := {joined.cost}
 
-def Spec (img : BitVec 64) : Prop :=
+def Spec (img : {image_type}) : Prop :=
   ∀ {{plan : AccessPlan}} {{E : Env}} {{s : State}} {{xs : Request}},
     Loaded img plan E → E.Safe → CodeDet E.code → At E (site img 0) s →
     Input E s xs → E.ret.toNat < 2^55 → s.regs.gpr[30] = E.ret →
     ∃ dst, Run E (cost xs) s dst ∧ Recorded plan E (dataScope s xs) (cost xs) s dst ∧
       dst.regs._PC = E.ret ∧ Done s xs dst
 
-theorem prove (img : BitVec 64) : Spec img := by
+theorem prove (img : {image_type}) : Spec img := by
   intro plan E s xs l good det entry inp low lr
   suffices joined : Loop.ReturnedN plan E (dataScope s xs) (cost xs)
       (site img 0) (atSnap s (initial s)) (Done s xs) by
     exact joined s entry ⟨.refl _, rfl, rfl, trivial, fun _ _ => rfl⟩
 {indent(joined.proof, '  ')}
 """
+
+
+def emit(plan, namespace):
+    source = listing(plan.program, namespace, finish=True)
+    imports = "".join("import CertiFFI.Card.Entry.CallSafety." + name + "\n"
+                      for name in ("StoreFill", "StoreList", "LoopByte", "LoopScalar", "LoopControl"))
+    text = _proof(plan, "BitVec 64")
     return imports + source.removesuffix(f"end {namespace}\nend\n") + text + f"end {namespace}\nend\n"
+
+
+def _shape(a):
+    """Derive role, register and bound declarations independently of the author."""
+    bound = f"(.length {a.length})"
+    dst = f".wo 8 {a.target} {bound}"
+    src = f".scalar 8 {a.argument}" if a.constant else f".ro 8 {a.argument} {bound}"
+    relation = ".single" if a.constant else ".disjoint 0 1"
+    return f"⟨[{dst}, {src}], .ptr 0 {a.target}, {relation}, 0⟩"
+
+
+def emit_reduction(plan, lean_abi):
+    """Close the Image proof over the actual linked path lemmas.
+
+    The header supplies intent. Only the independently reconstructed shape
+    enters the theorem. Keep the standalone proof internal to this symbol.
+    """
+    a = plan.interface
+    abi = _shape(a)
+    if "".join(lean_abi.split()) != "".join(abi.split()):
+        raise Unsupported("writable shape disagrees with the byte loop")
+    if plan != analyze(plan.program, a):
+        raise Unsupported("stale byte loop plan")
+    if a.constant:
+        domain = "Nat → BitVec 8 → List (BitVec 8)"
+        goal = "∀ n b, List.replicate n b = f n b"
+        apply = "xs.length xs.value"
+    else:
+        domain = "Nat → List (BitVec 8) → List (BitVec 8)"
+        goal = "∀ src : List (BitVec 8), src = f src.length src"
+        apply = "xs.length xs"
+    eq = f"value {apply}" if a.constant else "value xs"
+    return f"""namespace ByteLoop
+{_proof(plan, "Image")}
+end ByteLoop
+
+def abi : Certify.WriteShape := {abi}
+
+def Spec (img : Image) (shape : Certify.WriteShape) (f : {domain}) : Prop :=
+  shape = abi ∧ ∀ (plan : AccessPlan) (E : Env) (s : State) (xs : ByteLoop.Request),
+    Loaded img plan E → E.Safe → CodeDet E.code → At E (site img 0) s →
+    ByteLoop.Input E s xs → E.ret.toNat < 2^55 → s.regs.gpr[30] = E.ret →
+    ∃ dst, Run E (ByteLoop.cost xs) s dst ∧
+      Recorded plan E (ByteLoop.dataScope s xs) (ByteLoop.cost xs) s dst ∧
+      dst.regs._PC = E.ret ∧
+      ∃ g V, atState s g s.regs.SP_EL0 none V dst ∧ ByteLoop.Same s g ∧
+        g[{a.target}] = ByteLoop.dest s ∧
+        StoreLoop.ByteOutput (ByteLoop.initial s).V V (ByteLoop.dest s) xs.length (f {apply})
+
+theorem prove (img : Image) (shape : Certify.WriteShape) (f : {domain})
+    (fit : shape = abi) (value : {goal}) : Spec img shape f := by
+  refine ⟨fit, ?_⟩
+  intro plan E s xs l good det entry inp low lr
+  obtain ⟨dst, hRun, hLog, hRet, hDone⟩ :=
+    ByteLoop.prove img (xs := xs) l good det entry inp low lr
+  exact ⟨dst, hRun, hLog, hRet, ByteLoop.Done.output hDone ({eq})⟩
+"""
