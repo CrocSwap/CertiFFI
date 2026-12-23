@@ -200,6 +200,7 @@ def emit(c, data, row):
 module
 {imports}public import {ns}.{dep}
 public import {ns}.Rows{c}
+public import {PROGRAM.card}.StoppedPlacement
 public import {ns}.Edge{c}
 public import {PROGRAM.gen}.{name}{record}{b.idx}
 public import CertiFFI.Card.Entry.CallSafety.LayoutMachine
