@@ -30,6 +30,19 @@ def _free_word(sites, start):
     return pos
 
 
+def _locations(sites):
+    """Choose pages outside text for the output, source and return address."""
+    busy = {pc // 4096 for pc in sites}
+    pages = []
+    i = 1
+    while len(pages) < 3:
+        require(i * 4096 < VA_LIMIT, "no free page in the 48-bit witness address space")
+        if i not in busy:
+            pages.append(i * 4096)
+        i += 1
+    return tuple(pages)
+
+
 def _image(functions):
     sites = []
     chunks = []

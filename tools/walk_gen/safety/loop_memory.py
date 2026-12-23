@@ -22,7 +22,8 @@ def access(row):
         if off is None and row.fields[-4] not in (2, 3, 6, 7):
             raise Unsupported("reserved register offset")
         return rn, size, rt, off, wb
-    if rn == 31 or rt == 31:
+    zero = rt == 31 and row.tag in ("strPost", "strU", "strbU", "strbPost")
+    if rn == 31 or (rt == 31 and not zero):
         raise Unsupported(f"{row.tag} needs an ordinary base and data register")
     if off is None:
         rm, opt, shift = row.fields[-5:-2]

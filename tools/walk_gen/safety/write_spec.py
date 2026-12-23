@@ -1,9 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Read bounded write grants, pointer results and explicit overlap roles."""
+"""Choose the form of a written array: overlapping add, fixed update or element-wise write."""
 from dataclasses import dataclass
 import re
 
 from ..encodings import require
+from . import map_spec
 from .typed_spec import _IDENT, _REG, _TYPE, _bits, _headers, declarations
 
 
@@ -18,32 +19,7 @@ def _header(view, result):
         rf"\s+frame\s+0\s+keeps\s+abi\s+models\s+{_IDENT}(?:\.{_IDENT})*\b")
 
 
-_HEADER = _header("woArray",
-                  rf"ptr\s+(?P<ptr>{_IDENT})\s*@\s*(?P<out>{_REG})"
-                  rf"(?:\s+disjoint\s+(?P<left>{_IDENT})\s+(?P<right>{_IDENT}))?")
 _OVERLAP = _header("rwArray", rf"void\s+overlap\s+(?P<left>{_IDENT})\s+(?P<right>{_IDENT})")
-
-
-@dataclass(frozen=True)
-class ByteOutput:
-    target: int
-    argument: int
-    length: int
-    constant: bool
-
-    @property
-    def shape(self):
-        return "Certify.WriteShape"
-
-    @property
-    def lean_abi(self):
-        dst = f".wo 8 {self.target} (.length {self.length})"
-        if self.constant:
-            arg, relation = f".scalar 8 {self.argument}", ".single"
-        else:
-            arg = f".ro 8 {self.argument} (.length {self.length})"
-            relation = ".disjoint 0 1"
-        return f"⟨[{dst}, {arg}], .ptr 0 {self.target}, {relation}, 0⟩"
 
 
 @dataclass(frozen=True)
@@ -84,19 +60,6 @@ def overlapping(source):
     return layout, {m["symbol"]: Overlap32(*regs)}
 
 
-def written(source):
-    layout, m, regs = _roles(source, _HEADER, 8)
-    require(m["ptr"] == m["dst"] and m["out"] == m["target"],
-            "expected return of the original destination in its register")
-    if m["view"]:
-        require(m["bound"] == m["count"], "expected one shared length register")
-        require((m["left"], m["right"]) == (m["dst"], m["arg"]),
-                "expected disjoint destination and source in binder order")
-    else:
-        require(not m["bound"] and not m["left"], "no bound or disjoint clause on fill value")
-    return layout, {m["symbol"]: ByteOutput(*regs, not m["view"])}
-
-
 _FIXED = re.compile(
     rf"(?m)^[ \t]*certify\s+{_IDENT}\.(?P<symbol>{_IDENT})\s*"
     rf"\(\s*{_IDENT}\s*:\s*rwArray\s+(?P<elem>{_TYPE})\s*@\s*"
@@ -129,13 +92,13 @@ def fixed(source):
 
 
 def form(source):
-    """Classify only complete writable headers. The role parser checks all bindings."""
+    """The two special forms match in full. Every other written array is element-wise."""
     text = _headers(source)
-    for pattern, kind in ((_HEADER, "byte"), (_OVERLAP, "overlap"), (_FIXED, "fixed")):
+    for pattern, kind in ((_OVERLAP, "overlap"), (_FIXED, "fixed")):
         if pattern.search(text):
             return kind
-    return None
+    return "map" if map_spec.written(source) else None
 
 
 def interfaces(source, kind):
-    return {"byte": written, "overlap": overlapping, "fixed": fixed}[kind](source)
+    return {"map": map_spec.interfaces, "overlap": overlapping, "fixed": fixed}[kind](source)

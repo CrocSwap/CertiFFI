@@ -55,6 +55,19 @@ structure WriteShape where
   frame : Nat
   deriving DecidableEq, Repr
 
+/-- How each source of an element-wise write lies relative to the destination. -/
+inductive Alias where
+  | disjoint (dest src : Nat)
+  | disjointOrSame (dest src : Nat)
+  deriving DecidableEq, Repr
+
+structure MapShape where
+  args : List Arg
+  result : Result
+  relations : List Alias
+  frame : Nat
+  deriving DecidableEq, Repr
+
 abbrev Shape := BoundShape false
 abbrev EndShape := BoundShape true
 
@@ -154,43 +167,88 @@ private def arrayRegisters (target src len : Ident) (frame : TSyntax `num) :
     Macro.throwErrorAt target "expected distinct x0 through x7 and frame zero"
   return (a,b,n)
 
-private def byteCommand (fn dst arg target src len ptr result model : Ident)
-    (outTy inTy : Term) (copy : Bool) (frame : TSyntax `num) (proof : TSyntax `Lean.Parser.Tactic.tacticSeq) :
-    MacroM Command := do
-  let (img,spec,prove,out) ← kit fn
-  unless dst.getId != arg.getId && ptr.getId == dst.getId && result.getId == target.getId do
-    Macro.throwErrorAt ptr "expected distinct arguments and original destination pointer"
-  let (a,b,n) ← arrayRegisters target src len frame
-  let desc ← if copy then
-    `(term| (⟨[.wo 8 $a (.length $n), .ro 8 $b (.length $n)], .ptr 0 $a,
-      .disjoint 0 1, $frame⟩ : WriteShape))
-  else
-    `(term| (⟨[.wo 8 $a (.length $n), .scalar 8 $b], .ptr 0 $a, .single, $frame⟩ : WriteShape))
-  let domain ← if copy then `(term| Nat → List $inTy → List $outTy)
-    else `(term| Nat → $inTy → List $outTy)
-  `(command| theorem $out : $spec $img $desc ($model : $domain) := by
+syntax mapArg := "(" ident ":" (&"woArray" <|> &"rwArray" <|> &"roArray")? term:max (num)? "@"
+  ident ((&"length" <|> &"endAt") ident)? ")"
+syntax mapRelation := (&"disjointOrSame" <|> &"disjoint") ident ident
+syntax mapResult := &"void" <|> (&"ptr" ident "@" ident)
+
+/-- One written array, listed first, then its sources and scalar operands. -/
+scoped syntax (name := mapCertify) "certify" ident mapArg+ &"returns" mapResult mapRelation*
+  &"frame" num &"keeps" &"abi" "models" ident "by" tacticSeq : command
+
+private def words (stx : Syntax) : List Syntax := Id.run do
+  let mut out := #[]
+  for s in stx.topDown do
+    if s matches .atom .. | .ident .. then out := out.push s
+  return out.toList
+
+/-- The width of an element type, after unfolding the author's abbreviations. -/
+private def elementBits (ty : Term) : Elab.Command.CommandElabM (TSyntax `num) :=
+  Elab.Command.liftTermElabM do
+    let e ← Meta.whnf (← Elab.Term.elabType ty)
+    let some n ← (if e.isAppOfArity ``BitVec 1 then Meta.getNatValue? e.appArg! else pure none)
+      | throwErrorAt ty "expected BitVec 8, 16, 32 or 64"
+    unless [8,16,32,64].contains n do throwErrorAt ty "expected BitVec 8, 16, 32 or 64"
+    return Syntax.mkNatLit n
+
+open Elab Elab.Command in
+@[command_elab mapCertify] def elabMap : CommandElab := fun stx => do
+  let fn : Ident := ⟨stx[1]⟩
+  let (img,spec,prove,out) ← liftMacroM <| kit fn
+  let mut args : Array Term := #[]
+  let mut types : Array Term := #[]
+  let mut names : Array Name := #[]
+  let mut intro : Array Ident := #[]
+  let mut lists := false
+  for a in stx[2].getArgs do
+    let view := (words a[3]).head?.map Syntax.getAtomVal
+    let bits? : Option (TSyntax `num) := if a[5].isNone then none else some ⟨a[5][0]⟩
+    let ty ← liftMacroM <| elementType ⟨a[4]⟩ bits?
+    let b ← elementBits ty
+    let r ← liftMacroM <| registerNumber ⟨a[7]⟩
+    let bound ← match words a[8] with
+      | [] => pure none
+      | [kind, reg] =>
+        let n ← liftMacroM <| registerNumber ⟨reg⟩
+        if kind.getAtomVal == "endAt" then some <$> `(term| .endAt $n) else some <$> `(term| .length $n)
+      | _ => throwErrorAt a "expected length or endAt with one register"
+    let (arg, dom) ← match view, bound with
+      | none, none => pure (← `(term| .scalar $b $r), ty)
+      | some "woArray", some n => pure (← `(term| .wo $b $r $n), ← `(term| Nat))
+      | some "rwArray", some n => pure (← `(term| .rw $b $r $n), ← `(term| List $ty))
+      | some "roArray", some n => pure (← `(term| .ro $b $r $n), ← `(term| List $ty))
+      | _, _ => throwErrorAt a "an array needs length or endAt, a scalar has neither"
+    args := args.push arg
+    types := types.push dom
+    names := names.push a[1].getId
+    unless view == some "woArray" do intro := intro.push ⟨a[1]⟩
+    if view == some "rwArray" || view == some "roArray" then lists := true
+  -- Without any list the value equation starts with the element count.
+  unless lists do intro := #[mkIdent `count] ++ intro
+  let index (id : Syntax) : CommandElabM (TSyntax `num) := do
+    let some i := names.findIdx? (· == id.getId) | throwErrorAt id "not an argument of this function"
+    return Syntax.mkNatLit i
+  let result ← match words stx[4] with
+    | [_] => `(term| .void)
+    | [_, dst, _, reg] => do `(term| .ptr $(← index dst) $(← liftMacroM <| registerNumber ⟨reg⟩))
+    | _ => throwErrorAt stx[4] "expected void or ptr with a register"
+  let relations ← stx[5].getArgs.mapM fun r => do
+    let [kind, dst, src] := words r | throwErrorAt r "expected two array names"
+    let (d, s) := (← index dst, ← index src)
+    if kind.getAtomVal == "disjoint" then `(term| .disjoint $d $s) else `(term| .disjointOrSame $d $s)
+  let frame : TSyntax `num := ⟨stx[7]⟩
+  let model : Ident := ⟨stx[11]⟩
+  let proof : TSyntax ``Parser.Tactic.tacticSeq := ⟨stx[13]⟩
+  let some first := stx[2].getArgs[0]? | throwErrorAt fn "expected a written array first"
+  let elem ← liftMacroM <| elementType ⟨first[4]⟩ (if first[5].isNone then none else some ⟨first[5][0]⟩)
+  let mut domain ← `(term| List $elem)
+  for ty in types.reverse do domain ← `(term| $ty → $domain)
+  let desc ← `(term| (⟨[$args,*], $result, [$relations,*], $frame⟩ : MapShape))
+  elabCommand (← `(command| theorem $out : $spec $img $desc ($model : $domain) := by
       refine $prove $img $desc $model rfl ?_
+      all_goals intro $intro:ident*
       all_goals intros
-      ($proof:tacticSeq))
-
-scoped macro "certify" fn:ident "(" dst:ident ":" &"woArray" outTy:term:max w:(num)?
-    "@" target:ident &"length" len:ident ")" "(" arg:ident ":" inTy:term:max b:(num)?
-    "@" src:ident ")" &"returns" &"ptr" ptr:ident "@" result:ident &"frame" frame:num
-    &"keeps" &"abi" "models" model:ident "by" proof:tacticSeq : command => do
-  let outTy ← elementType outTy w
-  let inTy ← elementType inTy b
-  byteCommand fn dst arg target src len ptr result model outTy inTy false frame proof
-
-scoped macro "certify" fn:ident "(" dst:ident ":" &"woArray" outTy:term:max w:(num)?
-    "@" target:ident &"length" len:ident ")" "(" arg:ident ":" &"roArray" inTy:term:max b:(num)?
-    "@" src:ident &"length" count:ident ")" &"returns" &"ptr" ptr:ident "@" result:ident
-    &"disjoint" left:ident right:ident &"frame" frame:num
-    &"keeps" &"abi" "models" model:ident "by" proof:tacticSeq : command => do
-  unless left.getId == dst.getId && right.getId == arg.getId && count.getId == len.getId do
-    Macro.throwErrorAt left "expected shared length and disjoint destination and source"
-  let outTy ← elementType outTy w
-  let inTy ← elementType inTy b
-  byteCommand fn dst arg target src len ptr result model outTy inTy true frame proof
+      ($proof:tacticSeq)))
 
 scoped macro "certify" fn:ident "(" dst:ident ":" &"rwArray" outTy:term:max w:(num)?
     "@" target:ident &"length" len:ident ")" "(" arg:ident ":" &"roArray" inTy:term:max b:(num)?

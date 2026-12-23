@@ -5,7 +5,8 @@ from unittest.mock import patch
 from ..compose_cases import copy, fill, listing
 from . import certification, linked, matrix
 from .compose import ENCODINGS
-from .write_spec import fixed, overlapping, written
+from .map_spec import interfaces as written
+from .write_spec import fixed, form, overlapping
 
 
 FILL = """layout Demo from image using AAPCS64
@@ -102,6 +103,7 @@ certify Demo.add (dst : rwArray U32 @ x0 length x2) (src : roArray (BitVec 32) @
         self.assertEqual(modules["Witnesses"].count("theorem witnessed"), 3)
         self.assertEqual(abi.lean_abi, "⟨[.rw 32 0 (.length 2), .ro 32 1 (.length 2)], "
                          ".void, .overlap 0 1, 0⟩")
+        self.assertEqual(form(text), "overlap")
         with self.assertRaises(ValueError):
             written(text)
         for old, new in (("rwArray", "woArray"), ("roArray", "rwArray"),
@@ -118,11 +120,11 @@ certify Demo.add (dst : rwArray U32 @ x0 length x2) (src : roArray (BitVec 32) @
             with patch.object(linked, "load_image", return_value={name: fn}):
                 result = certification.generate(None, text, "Group", author_module="Group.Author")
             abi = written(text)[1][name]
-            self.assertIn(f"def abi : Certify.WriteShape := {abi.lean_abi}", result["Image"])
+            self.assertIn(f"def abi : Certify.MapShape := {abi.lean_abi}", result["Image"])
             self.assertIn(".LoopJoin", result["Paths"])
             self.assertIn(f".ptr 0 {idx}", result["Image"])
             self.assertIn("emptyCase", result["Witnesses"])
-            self.assertIn("oneCase", result["Witnesses"])
+            self.assertIn("twoCase", result["Witnesses"])
             self.assertIn("PlatformOutput", result["Witnesses"])
 
     def test_countdown_branch_import(self):
@@ -144,7 +146,7 @@ certify Demo.add (dst : rwArray U32 @ x0 length x2) (src : roArray (BitVec 32) @
 
     def test_invalid_declarations(self):
         for text in (FILL.replace("x4 length", "x3 length"), FILL.replace("x7", "x8"),
-                     FILL.replace("U8", "U16"), FILL.replace("woArray", "rwArray"),
+                     FILL.replace("U8", "U7"),
                      FILL.replace("(v :", "(dst :"), FILL.replace("ptr dst", "ptr v"),
                      FILL.replace("@ x4 frame", "@ x3 frame"), FILL.replace("x3)", "x3 length x7)"),
                      COPY.replace("x6 length x3", "x6 length x4"),

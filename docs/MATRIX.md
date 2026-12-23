@@ -44,29 +44,55 @@ A valid header alone does not guarantee that the instructions are supported. Com
 
 Each example below is a separate author file. Replace the symbol after `Demo.` with the function name in the ELF. Use distinct argument registers X0 through X7 and a zero frame. Counted arrays share one element count. Give every span a nonwrapping exclusive end at most 2^55. The destination needs normal write permission for the declared stores.
 
-### Copy or fill bytes
+### Element by element
 
-A `woArray` grants writes without relying on the original contents. Copy reads exactly as many source bytes as the destination can hold. The two spans must be disjoint. The returned pointer equals the original destination, including for empty input.
-
-```lean
-abbrev U8 := BitVec 8
-def copyBytes (_n : Nat) (xs : List U8) := xs
-layout Demo from image using AAPCS64
-certify Demo.o01 (dst : woArray U8 @ x0 length x2) (src : roArray U8 @ x1 length x2)
-  returns ptr dst @ x0 disjoint dst src frame 0 keeps abi
-  models copyBytes
-```
-
-Fill uses the low eight bits of the value register. Its model receives the count and the byte.
+Use this form for loops that compute each destination element from the elements at the same index and from scalar arguments, `dst[i] := f(dst[i], a[i], b[i], scalars)`. It covers updates in place, copies, fills and combinations of two arrays. Elements have 8, 16, 32 or 64 bits, the same width in all arrays. The loop may count up or down, with an index or with moving pointers.
 
 ```lean
 abbrev U8 := BitVec 8
-def fillBytes (n : Nat) (value : U8) := List.replicate n value
+def xorInto (buf key : List U8) : List U8 := List.zipWith (fun b k => b ^^^ k) buf key
 layout Demo from image using AAPCS64
-certify Demo.o02 (dst : woArray U8 @ x0 length x2) (value : U8 @ x1)
-  returns ptr dst @ x0 frame 0 keeps abi
-  models fillBytes
+certify Demo.xor_into (buf : rwArray U8 @ x0 length x2) (key : roArray U8 @ x1 length x2)
+  returns void disjoint buf key frame 0 keeps abi
+  models xorInto
 ```
+
+| Clause | Meaning |
+| --- | --- |
+| `rwArray` | The written array, listed first, when the loop also reads it. The model receives its original elements. |
+| `woArray` | The written array, listed first, when the loop never reads it. The model receives the element count. |
+| `roArray` | A source, at most two. The model receives its elements. All arrays use the same count register. |
+| `(v : U8 @ x1)` | A scalar argument. The model receives its declared low bits. |
+| `disjoint dst src` | The two arrays share no byte. Give one relation for each source, in the order of the sources. |
+| `disjointOrSame dst src` | The two arrays are disjoint or start at exactly the same address. Use it for functions that callers also run in place. |
+| `returns void`, `returns ptr dst @ x0` | No result, or the original destination pointer. |
+
+A single `rwArray` or `woArray` without sources can use `endAt x1` instead of `length x1`.
+
+This file sets words to zero. A constant needs no argument.
+
+```lean
+abbrev U := BitVec 64
+def zeroWords (n : Nat) : List U := List.replicate n 0
+layout Demo from image using AAPCS64
+certify Demo.zero_words (p : woArray U @ x0 length x1) returns void frame 0 keeps abi
+  models zeroWords
+```
+
+A copy receives the count and the source.
+
+```lean
+abbrev U32 := BitVec 32
+def copyWords (_n : Nat) (xs : List U32) := xs
+layout Demo from image using AAPCS64
+certify Demo.copy_words (dst : woArray U32 @ x0 length x2) (src : roArray U32 @ x1 length x2)
+  returns void disjoint dst src frame 0 keeps abi
+  models copyWords
+```
+
+The value goal compares your model with `List.replicate count c`, `xs.map f` or `List.zipWith f a b`, where `f` is the operation that the code applies to one element. With three inputs it is `List.zipWith` over the first array and the zip of the other two. In that goal lists and scalars have the names of your header and `count` is the element count. `e0`, `e1` and `e2` are elements of the first, second and third argument.
+
+An array under `disjoint` or `disjointOrSame` cannot overlap in part. Vector instructions, 16-bit post-indexed accesses, two stores in one visit and values carried from one element to the next are refused.
 
 ### Add words in place
 
@@ -249,11 +275,11 @@ The run preserves SP, X18 through X30 and every other promised register. It read
 - **Entry by a direct call.** The branch type BTYPE is 0 at entry. A call through a function pointer (`BLR`) can set another value and is then not covered.
 - **User mode with ordinary memory.** The processor is at EL0 with a well-formed address translation. The code is loaded at the ELF's link address with exactly the checked bytes, ends at or below 2^55, does not contain the return address and is not writable, including through tagged addresses. The return address is below 2^55.
 - **Arrays.** For a variable-length array the bound register holds the element count, or the end address with `endAt`. The pointer is aligned to the element size, even for an empty array. The array ends at or below 2^55. For an array with read permission, every declared element is readable, including elements after an early exit.
-- **Written arrays.** Every declared element of the destination is writable. For a copy the spans are disjoint, and the source holds its initial bytes. For an overlapping add both arrays are initialized and four-byte aligned, and the model receives a source word that lies inside the destination as an index. Any overlap is allowed, forward or backward. For `fixed 4` the 16 bytes are initialized and four-byte aligned.
+- **Written arrays.** Every declared element of the destination is writable, and holds the listed values under `rwArray`. Each source is readable, holds its listed values and is placed as its `disjoint` or `disjointOrSame` clause says. The pointers are aligned to the element size. For an overlapping add both arrays are initialized and four-byte aligned, and the model receives a source word that lies inside the destination as an index. Any overlap is allowed, forward or backward. For `fixed 4` the 16 bytes are initialized and four-byte aligned.
 - **Arithmetic and widths.** Addition on `BitVec w` wraps modulo 2^w. For example, a `BitVec 32` sum wraps modulo 2^32. The model sees only the low bits declared for each scalar input. The proof covers every possible value of the remaining upper bits. The result guarantee likewise covers the declared width.
 - **Libraries.** The CertiFFI, IsaWitness and OSWitness modules in this checkout are taken as built by Lake.
 
-The examples show that the assumptions can hold together. They run one scalar input, or an empty array and an array with one element. An overlapping add also runs three words with live reads, and the fixed case runs one four-word array.
+The examples show that the assumptions can hold together. They run one scalar input, or an empty array and an array with one element. An element-wise write runs no element and two elements, and with `disjointOrSame` also two elements in place. An overlapping add also runs three words with live reads, and the fixed case runs one four-word array.
 
 ## Reading the result
 

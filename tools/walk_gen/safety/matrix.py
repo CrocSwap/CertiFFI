@@ -12,7 +12,7 @@ import re
 import subprocess
 import time
 
-from . import certification, typed_spec, write_spec
+from . import certification, map_spec, map_witnesses, typed_spec, write_spec
 from .compose import Gap
 from ..encodings import require
 
@@ -58,13 +58,9 @@ def declared_shape(abi):
     Lists are constructor applications of Certify, or typed lists. Nothing here
     comes from the generated modules.
     """
-    if isinstance(abi, write_spec.ByteOutput):
-        bound = ["Bound.length", abi.length]
-        source = (["Arg.scalar", 8, abi.argument] if abi.constant else
-                  ["Arg.ro", 8, abi.argument, bound])
-        relation = ["Relation.single"] if abi.constant else ["Relation.disjoint", 0, 1]
-        args, result = [["Arg.wo", 8, abi.target, bound], source], ["Result.ptr", 0, abi.target]
-    elif isinstance(abi, write_spec.Overlap32):
+    if isinstance(abi, map_spec.Map):
+        return abi.terms
+    if isinstance(abi, write_spec.Overlap32):
         bound = ["Bound.length", abi.length]
         args = [["Arg.rw", 32, abi.target, bound], ["Arg.ro", 32, abi.argument, bound]]
         result, relation = ["Result.void"], ["Relation.overlap", 0, 1]
@@ -137,6 +133,12 @@ def author(text, ns, attempt):
         finish = "" if arr else " <;> first | rfl | grind only | skip"
         if kind == "overlap":
             finish = " <;> congr 1 <;> funext acc pair <;> rcases pair with ⟨v | j, i⟩ <;> rfl"
+        if kind == "map":
+            # Prefer a closed proof, also element by element. The last attempt leaves the
+            # simplified list equation for the author.
+            more = f"{rules}, List.map_zip_eq_zipWith, Function.curry, List.map_const'"
+            start = (f"first | rfl | (simp [{more}]; done) | (simp only [{match[1]}]; grind) | "
+                     f"(apply List.ext_getElem <;> simp [{more}] <;> grind) | ")
         rendered += f"\n    by all_goals {start}simp [{rules}]{finish}\n"
     else:
         require(re.search(r"\bmodels\s+[A-Za-z_][A-Za-z_0-9.]*\s+by\b", masked),
@@ -147,7 +149,7 @@ def author(text, ns, attempt):
 def check_reading(text, reading):
     """The declaration found by text search must be the one Lean's parser found."""
     masked = typed_spec._headers(text)
-    header = {"byte": write_spec._HEADER, "overlap": write_spec._OVERLAP,
+    header = {"map": map_spec.HEADER, "overlap": write_spec._OVERLAP,
               "fixed": write_spec._FIXED}.get(write_spec.form(text), typed_spec._ABI)
     for key, pattern in (("certify", header), ("layout", typed_spec._LAYOUT)):
         # A writable header is matched together with its models clause.
@@ -216,10 +218,10 @@ def summary(report):
         grant = (" The array must be readable, aligned to its element size and bounded "
                  "as declared, with exclusive end at most 2^55.") if array else ""
         example = "empty and singleton arrays" if array else "one scalar input"
-        if report["abi"] in ("byte", "overlap", "fixed"):
+        if report["abi"] in ("map", "overlap", "fixed"):
             example, grant = {
-                "byte": ("empty and singleton arrays", "a writable destination and, for copy, "
-                         "a disjoint readable source of equal length"),
+                "map": ("empty and two-element arrays", "a writable destination, its old contents if the header "
+                        "says rwArray, and readable sources of equal length placed as the relations say"),
                 "overlap": ("empty, singleton and overlapping arrays", "a read/write destination "
                             "and readable source with equal word counts and live reads on overlap"),
                 "fixed": ("one four-word update", "four initialized read/write words"),
@@ -342,10 +344,12 @@ def run_case(elf, source_file, attempt, out, ns, gen, result):
                 "the library changes how the author file is read")
         build("Gen.Witnesses")
         result["stage"] = "acceptance"
-        kinds = {"fixed": ("fixed",), "overlap": ("empty", "one", "overlap")}.get(
-            kind, ("empty", "one") if arr else ("scalar",))
         _, interfaces = (write_spec.interfaces(text, kind) if kind else
                          typed_spec.interfaces(text, strict=True))
+        kinds = {"fixed": ("fixed",), "overlap": ("empty", "one", "overlap")}.get(
+            kind, ("empty", "one") if arr else ("scalar",))
+        if kind == "map":
+            kinds = map_witnesses.kinds(interfaces[name])
         shape = json.dumps(declared_shape(interfaces[name]))
         accepted = ask("acceptance", "accept", ns, layout, name, reading["model"], shape,
                        *(k+"Case" for k in kinds))

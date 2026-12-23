@@ -123,7 +123,7 @@ end
     return modules
 
 
-def _generate_written(elf, source, namespace, *, author_module, author_namespace="", form="byte"):
+def _generate_written(elf, source, namespace, *, author_module, author_namespace="", form):
     """Reduce a single declared output and optionally witness its certificate."""
     if form == "fixed":
         from . import fixed_fold as fold, fixed_witnesses as examples
@@ -131,9 +131,9 @@ def _generate_written(elf, source, namespace, *, author_module, author_namespace
     elif form == "overlap":
         from . import add_fold as fold, add_witnesses as examples
         stores = ("StoreListAdd",)
-    elif form == "byte":
-        from . import write_fold as fold, write_witnesses as examples
-        stores = ("StoreList", "StoreFill")
+    elif form == "map":
+        from . import map_fold as fold, map_witnesses as examples
+        stores = ("StoreMapValue",)
     else:
         raise ValueError("unknown writable interface")
     layout, interfaces = write_spec.interfaces(source, form)
@@ -143,11 +143,14 @@ def _generate_written(elf, source, namespace, *, author_module, author_namespace
     if form == "fixed":
         program = compose(fn.rows, inputs={abi.target: "ptr"})
         dest = fold.Fixed(abi.target, 4, 4)
+    elif form == "map":
+        inputs = {x.reg: f"arg{x.index}" for x in abi.args} | {abi.bound: "limit" if abi.end else "n"}
+        program = compose(fn.rows, inputs=inputs, count_reg=None if abi.end else abi.bound)
+        dest = abi
     else:
         inputs = {abi.target: "dst", abi.argument: "arg", abi.length: "n"}
         program = compose(fn.rows, inputs=inputs, count_reg=abi.length)
-        args = (abi.target, abi.argument, abi.length)
-        dest = fold.Arrays(*args) if form == "overlap" else fold.Destination(*args, abi.constant)
+        dest = fold.Arrays(abi.target, abi.argument, abi.length)
     plan = fold.analyze(program, dest)
     paths = _paths(namespace, layout, functions, {name: program}, finish=True)
     imports = [namespace + ".Gen.Paths"]
@@ -163,7 +166,7 @@ def _generate_written(elf, source, namespace, *, author_module, author_namespace
         return {"Paths": paths, "Image": image}
     for part in author_module.split("."):
         linked._ident(part)
-    proof = examples.emit(fn, plan if form == "fixed" else dest, namespace, layout,
+    proof = examples.emit(fn, dest if form == "overlap" else plan, namespace, layout,
                           author_namespace=author_namespace)
     client = f"""/- SPDX-License-Identifier: Apache-2.0 -/
 import CertiFFI.Card.Entry.CallSafety.PlatformOutput

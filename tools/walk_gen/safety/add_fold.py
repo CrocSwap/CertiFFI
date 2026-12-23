@@ -3,13 +3,12 @@
 from dataclasses import dataclass
 from textwrap import indent
 
-from .array_fold import _update
+from .array_fold import _compare, _update
 from .compose import compose
 from .compose_listing import emit as listing
 from .loop_join import Arm, emit as join
 from .loop_memory import effective
 from .loop_skeleton import Unsupported
-from .write_fold import _control
 
 
 @dataclass(frozen=True)
@@ -204,6 +203,35 @@ def _access(plan, j, prev, simp):
         facts += [f"let d{j} := {arg}", f"have perm{j} : ReadOK s {prev}.V {address} 4 d{j} := by",
                   f"  rw [loc{j}]; exact {grant}"]
     return facts
+
+
+def _control(plan, kind, row, j, edges, prev, simp, cmp, lines):
+    """Discharge a counted edge using the flags from the reached snapshot."""
+    tag, f = row.tag, row.fields
+    if tag == "cbz":
+        test = str(edges[j] == row.targets[0]).lower()
+        branch = "beq_iff_eq.mpr edge" if kind == "skip" else "beq_false_of_ne (Nat.ne_of_gt edge)"
+        lines += [f"have guard{j} : cbzIsZero 1#1 {f[-1]} {prev}.g = {test} := by",
+                  f"  have n : {prev}.g[{f[-1]}].toNat = xs.length := by simpa [{simp}] using inp.len",
+                  f"  exact (Loop.zero64 _ {f[-1]} (by decide) n).trans ({branch})"]
+    elif tag == "subsImm":
+        fields = "⟨" + ",".join(map(str, f)) + "⟩"
+        lines += [f"let x : AddSubImm.Fields := {fields}",
+                  f"let regs := snapRegs (site img {j}) {prev}.g {prev}.sp 0#4",
+                  "have cnt : (KitL1.op64U x.Rn regs).toNat = xs.length - i := by",
+                  f"  change {prev}.g[{f[2]}].toNat = _", f"  simpa [{simp}] using hcount",
+                  "obtain ⟨dec,test⟩ := Loop.countdown64 x regs hi rfl rfl cnt"]
+    elif tag == "subsShift":
+        cmp = (prev, f, simp)
+    elif tag == "condBranch":
+        test = str(edges[j] == row.targets[0]).lower()
+        if cmp:
+            lines += _compare(plan, cmp, kind, prev, j, f[-1], test)
+        else:
+            lines += [f"have guard{j} : ∃ fl, {prev}.fl = some fl ∧ condHolds 1#4 fl = {test} := by",
+                      "  refine ⟨(KitL1.addSubImmU true x regs).2, rfl, ?_⟩",
+                      "  rw [test]; simp [edge]"]
+    return cmp
 
 
 def _edge(plan, path, lemma, actual):
