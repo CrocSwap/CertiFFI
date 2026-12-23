@@ -63,6 +63,9 @@ certify Text.lookup (x : U @ x0) (v : U @ x1) returns x0 frame 16 keeps abi
         with patch.object(linked, "load_image", return_value={"lookup": fn}):
             mods = certification.generate(None, text, "Example", author_module="Example.Author")
         self.assertIn("stepIndexedLoadTimed", mods["Paths"])
-        self.assertIn("def stackScope", mods["Image"])
+        self.assertIn("abbrev stackScope", mods["Image"])
+        # The common frame contract, with X3 onward unchanged.
+        self.assertIn("abbrev bottom", mods["Image"])
+        self.assertIn("3 ≤ j → g[j] = s.regs.gpr[j]", mods["Image"])
         self.assertIn("Recorded plan E (stackScope s)", mods["Image"])
         self.assertIn("stackByteGrant stackEntry", mods["Witnesses"])
