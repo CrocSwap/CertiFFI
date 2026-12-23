@@ -1,10 +1,10 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Programs.DemoProbe.Total
-public import CertiFFI.Programs.DemoProbe.TotalInputs
+public import CertiFFI.Programs.DemoProbe.Function.Total
+public import CertiFFI.Programs.DemoProbe.Function.TotalInputs
 
 @[expose] public noncomputable section
-namespace CertiFFI.Programs.DemoProbe.Fixture
+namespace CertiFFI.Programs.DemoProbe.Function.Fixture
 open CertiFFI.Card.Entry CertiFFI.Card.Entry.CallSafety
 open CertiFFI.Card.Walk CertiFFI.Card.Walk.Region
 open Demo.total
@@ -29,5 +29,5 @@ theorem oneRun :
     (Platform.state (array 1)) [7] (arrayLoaded 1) (Platform.safe (by decide) (by decide))
     (Platform.det (by decide)) (arrayEntry 1).1 oneInput (by decide +kernel) rfl
 
-end CertiFFI.Programs.DemoProbe.Fixture
+end CertiFFI.Programs.DemoProbe.Function.Fixture
 end

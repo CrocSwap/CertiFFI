@@ -1,10 +1,10 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Programs.DemoProbe.TotalLayout
-public import CertiFFI.Programs.DemoProbe.Inhabited
+public import CertiFFI.Programs.DemoProbe.Function.TotalLayout
+public import CertiFFI.Programs.DemoProbe.Function.Inhabited
 
 @[expose] public noncomputable section
-namespace CertiFFI.Programs.DemoProbe.Fixture
+namespace CertiFFI.Programs.DemoProbe.Function.Fixture
 open CertiFFI.Card.Entry CertiFFI.Card.Entry.CallSafety
 open CertiFFI.Card.Walk CertiFFI.Card.Walk.Region CertiFFI.Card.Walk.OpStep
 open CertiFFI.Card.Rules.Release.Export
@@ -47,5 +47,5 @@ theorem oneInput : Input (Platform.state (array 1)) [7] := by
     rw [SynCore.seeReset_stS (d := array 1), ← BitVec.ofNat_add]
     exact Platform.normalLeaf (d := array 1) rfl _ (by omega)
 
-end CertiFFI.Programs.DemoProbe.Fixture
+end CertiFFI.Programs.DemoProbe.Function.Fixture
 end

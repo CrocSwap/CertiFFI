@@ -1,10 +1,10 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Programs.DemoProbe.Fixture
+public import CertiFFI.Programs.DemoProbe.Function.Fixture
 public import CertiFFI.Card.Entry.CallSafety.Platform
 
 @[expose] public noncomputable section
-namespace CertiFFI.Programs.DemoProbe.Fixture
+namespace CertiFFI.Programs.DemoProbe.Function.Fixture
 open CertiFFI.Card.Entry CertiFFI.Card.Entry.CallSafety
 open CertiFFI.Card.Walk CertiFFI.Card.Walk.Region CertiFFI.Card.Walk.OpStep
 open CertiFFI.Card.Rules.Release.Export
@@ -29,5 +29,5 @@ theorem arrayEntry (n : BitVec 64) :
       (Platform.state (array n)).regs.gpr[30] = 0x3000 :=
   ⟨Platform.initial (d := array n) rfl (by decide) (by decide) (arrayStatic n), rfl, rfl, rfl⟩
 
-end CertiFFI.Programs.DemoProbe.Fixture
+end CertiFFI.Programs.DemoProbe.Function.Fixture
 end

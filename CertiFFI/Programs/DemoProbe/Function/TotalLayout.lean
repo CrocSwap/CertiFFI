@@ -1,6 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Programs.DemoProbe.Bump
+public import CertiFFI.Programs.DemoProbe.Function.Bump
 public import CertiFFI.Card.Entry.CallSafety.LayoutPlan
 public import CertiFFI.Card.Entry.CallSafety.LoopBranch
 public import CertiFFI.Card.Entry.CallSafety.LoopArray
@@ -8,7 +8,7 @@ public import CertiFFI.Card.Entry.CallSafety.LoopControl
 public import CertiFFI.Card.Entry.CallSafety.LoadPost
 
 @[expose] public noncomputable section
-namespace CertiFFI.Programs.DemoProbe.Demo.total
+namespace CertiFFI.Programs.DemoProbe.Function.Demo.total
 open CertiFFI.Card.Entry CertiFFI.Card.Entry.CallSafety
 open CertiFFI.Card.Walk CertiFFI.Card.Walk.Region CertiFFI.Card.Walk.OpStep
 open CertiFFI.Card.Walk.CalleeFrame CertiFFI.Card.Rules.Release.Export
@@ -74,5 +74,5 @@ def Done (s : State) (acc : BitVec 64) (u : State) : Prop :=
   ∃ g : Vector (BitVec 64) 31, atState s g s.regs.SP_EL0 none (initial s).V u ∧
     Same s g ∧ g[0] = acc
 
-end CertiFFI.Programs.DemoProbe.Demo.total
+end CertiFFI.Programs.DemoProbe.Function.Demo.total
 end

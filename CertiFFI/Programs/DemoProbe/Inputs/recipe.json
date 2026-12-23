@@ -1,6 +1,6 @@
 {
   "outputs": [
-    "CertiFFI/Programs/DemoProbe/Gen/ArrayFold.lean",
-    "CertiFFI/Programs/DemoProbe/Gen/ArrayHead.lean"
+    "CertiFFI/Programs/DemoProbe/Function/Gen/ArrayFold.lean",
+    "CertiFFI/Programs/DemoProbe/Function/Gen/ArrayHead.lean"
   ]
 }

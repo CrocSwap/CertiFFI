@@ -5,7 +5,7 @@ public import CertiFFI.Card.Entry.CallSafety.Return
 public import CertiFFI.Card.Entry.CallSafety.TransferOps
 
 @[expose] public noncomputable section
-namespace CertiFFI.Programs.DemoProbe
+namespace CertiFFI.Programs.DemoProbe.Function
 open CertiFFI.Card.Entry CertiFFI.Card.Entry.CallSafety
 open CertiFFI.Card.Walk CertiFFI.Card.Walk.Region CertiFFI.Card.Walk.OpStep
 open CertiFFI.Card.Walk.CalleeFrame CertiFFI.Card.Rules.Release.Export
@@ -82,5 +82,5 @@ abbrev U := BitVec 64
 certify Demo.bump (x : U @ x0) returns x0 frame 0 keeps abi
   models bump by rfl
 
-end CertiFFI.Programs.DemoProbe
+end CertiFFI.Programs.DemoProbe.Function
 end
