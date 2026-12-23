@@ -16,18 +16,8 @@ def render_run(rows, namespace):
         raise Unsupported("expected the two-slot indexed stack regression")
     end = f"end {namespace}\nend\n"
     source = render_steps(rows, 7, namespace).removesuffix(end)
-    start = source.index("  have step1 :=")
-    stop = source.index("end path0", start)
-    move = source[start:stop].replace("(after0 img t)", "m").replace("step1 v0 a0 s0", "step1 v0 a0 mid")
-    source = source[:start] + """  have mid : atSnap s (after0 img t) v0 := by
-    unfold after0
-    exact s0
-  unfold out after1
-  generalize after0 img t = m at mid ⊢
-""" + move + source[stop:]
     _, mask = logical_immediate(rows[6], "(path2.after5 img t).g", {0: "x"})
-    return ("import CertiFFI.Card.Entry.CallSafety.TransferOps\n"
-            "import CertiFFI.Card.Entry.CallSafety.LoopControl\n"
+    return ("import CertiFFI.Card.Entry.CallSafety.LoopControl\n"
             + source + _RUN.replace("MASK_EQ", mask) + end)
 
 
@@ -147,12 +137,10 @@ theorem execute (l : Loaded img plan E) (good : E.Safe) (det : CodeDet E.code)
   obtain ⟨u,r0,c0,b0,h0⟩ := path0.body l good det s P a s cur snap
   have bot : (path0.out img a).sp = base a.sp 16 := by
     dsimp only [path0.out,path0.after1,path0.after0]
-    rw [KitL1.addSubImmU_val64 _ _ _ rfl]
     rw [base,Saved.addr,BitVec.ofInt_neg,BitVec.ofInt_natCast,BitVec.add_neg_eq_sub]
     rfl
   have zero : (path0.out img a).g[2].toNat = 0 := by
     simp only [path0.out,path0.after1,Vector.getElem_setIfInBounds_self]
-    rw [Transfer.zeroX]
     rfl
   have same : (path0.out img a).g[1] = a.g[1] := by simp [path0.out,path0.after1,path0.after0]
   have saved := keepEntry img a

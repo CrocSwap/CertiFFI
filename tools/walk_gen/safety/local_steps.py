@@ -105,3 +105,19 @@ variable {img : BitVec 64} {plan : AccessPlan} {E : Env}
 """
     steps = "".join(_edge(rows, i, loop.depth, loop.count) for i in words)
     return imports + listing + context + steps + end
+
+def normalize_setup(i, row, pre, rhs, proof):
+    """Normalize the stack adjustment and zero counter once at entry.
+
+    Keeping moveWideG and addSubImmU in every later snapshot can cause
+    kernel reduction of the full constant instruction semantics at joins.
+    """
+    if row.tag == "subImm" and row.fields[:3] == (1, 31, 31) and row.fields[4] == 0:
+        depth = row.fields[3]
+        rhs = f"⟨{pre}.g, {pre}.sp - {depth}#64, {pre}.fl, {pre}.V⟩"
+        proof += f"\n  rw [KitL1.addSubImmU_val64 _ _ _ rfl] at s{i}"
+    if row.tag == "movz" and row.fields[:3] == (1, 0, 0):
+        rd = row.fields[3]
+        rhs = f"⟨{pre}.g.setIfInBounds {rd} 0#64, {pre}.sp, {pre}.fl, {pre}.V⟩"
+        proof += f"\n  rw [Transfer.zeroX] at s{i}"
+    return rhs, proof
