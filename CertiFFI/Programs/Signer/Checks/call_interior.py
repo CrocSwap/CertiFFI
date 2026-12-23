@@ -79,7 +79,7 @@ def carry(data, block, word, row, regs):
     return terms, steps
 
 
-def emit(c, data, row, child, *, regs, index):
+def emit(c, data, row, child, *, regs, index, counted):
     plan = data.plan
     first, block = plan.blocks[index-1:index+1]
     name = _camel_name(plan.spec.symbol)
@@ -97,7 +97,7 @@ def emit(c, data, row, child, *, regs, index):
     args = f"Standalone.{name}.Args"
     steps = end - block.start
     values = field_terms(child.spec, child.depth)[2]
-    unpack = ",".join(["_"] * (len(values) + 6) + ["ret"])
+    unpack = ",".join(["_"] * (len(values) + (8 if counted else 6)) + ["ret"])
     old, steps_local = carry(data, block, w, row, regs)
     local = steps_local[-1].after
     eq = projections(plan.rows, data.steps[:block.start] + steps_local, data.snapshots[block.idx])
@@ -132,7 +132,9 @@ def emit(c, data, row, child, *, regs, index):
         extra = f"∃ k₀ t₀, To{c}_{w}.Reached c P a s k₀ t₀ prior ∧ "
         bind, use = "k₀,t₀,prior,history,", "k₀,t₀,history,"
         recover = "  have historyCopy := history\n  obtain ⟨_,_,_,_,priorHeld,_⟩ := historyCopy\n"
-    cost = f"({priorK} + ({prior}.cost ({prior}.childArgs a) + 1))"
+    length = "n" if counted else f"{prior}.cost ({prior}.childArgs a)"
+    param, bind_n, use_n = (" n", "n,", " n") if counted else ("", "", "")
+    cost = f"({priorK} + ({length} + 1))"
     return f"""/- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import {ns}.{prior}
@@ -162,14 +164,14 @@ def Reached (c : CT0Route.Context) (P : BitVec 64 → Prop) (a : {args})
     Recorded (EnvelopePlan.access c) env P k s u ∧
     Standalone.Mapped P u ∧ Assembly.Ready ctx row{c}_{end} 0 p ∧
     Held s u ∧ {prior}.Checked c P a s ∧
-    ∃ prior src dst, {extra}k = {cost} + {steps} ∧
+    ∃ prior{param} src dst, {extra}k = {cost} + {steps} ∧
     ∃ prev : Return.Prefix env {priorK} {prior}.pc s {priorT} prior,
       Recorded (EnvelopePlan.access c) env P {priorK} s prior ∧
       Assembly.Visit {prior}.ctx row{c}_{w} 0 prev (EnvelopePlan.access c) P
-        ({prior}.cost ({prior}.childArgs a) + 1) ({prior}.admitted P ({prior}.childArgs a) prior)
-        (Assembly.Outcome env ({prior}.cost ({prior}.childArgs a))
-          ({prior}.result P ({prior}.childArgs a) prior)) src dst (Assembly.returnedSnap dst) ∧
-      {prior}.result P ({prior}.childArgs a) prior src dst ∧
+        ({length} + 1) ({prior}.admitted P ({prior}.childArgs a) prior)
+        (Assembly.Outcome env ({length})
+          ({prior}.result P ({prior}.childArgs a) prior{use_n})) src dst (Assembly.returnedSnap dst) ∧
+      {prior}.result P ({prior}.childArgs a) prior{use_n} src dst ∧
       Return.Prefix env {cost} ({prior}.pc + 4#64) s (Assembly.returnedSnap dst) dst ∧
       Recorded (EnvelopePlan.access c) env P {cost} s dst ∧
       Recorded (EnvelopePlan.access c) env P {steps} dst u
@@ -180,7 +182,7 @@ theorem reach {{c : CT0Route.Context}} {{P : BitVec 64 → Prop}} {{a : {args}}}
     ∃ k t u, Reached c P a s k t u := by
   have checked := {prior}.check hc h initial
   have copy := checked
-  obtain ⟨{bind}prev,prevLog,src,dst,out,visit,result,view,resumed,complete⟩ := copy
+  obtain ⟨{bind}prev,prevLog,{bind_n}src,dst,out,visit,result,view,resumed,complete⟩ := copy
 {recover}  subst out
   have typed := result
   obtain ⟨{unpack}⟩ := typed
@@ -206,7 +208,7 @@ theorem reach {{c : CT0Route.Context}} {{P : BitVec 64 → Prop}} {{a : {args}}}
 {body}  have log := complete.append record
   have p : Return.Prefix env ({cost} + {steps}) pc s t u := ⟨log.run,cur,snap⟩
 {fill}  have mem := h.memory.atSnapshot snap filled
-{derived}{ready}{preserve}  exact ⟨_,_,_,p,log,mem,ready,held,checked,prior,src,dst,{use}rfl,prev,prevLog,visit,
+{derived}{ready}{preserve}  exact ⟨_,_,_,p,log,mem,ready,held,checked,prior,{bind_n}src,dst,{use}rfl,prev,prevLog,visit,
     result,resumed,complete,record⟩
 
 end {here}

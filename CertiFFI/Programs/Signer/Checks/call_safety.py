@@ -244,7 +244,7 @@ def sources(functions, specs, census, first_row):
             plan = schedules[specs[c].symbol]
             data = replay(plan, functions[c]["va"], keeps[c], pages[c])
             add(f"Guard{c}_{word}", call_guard.emit(data, row, registered))
-    linked = {spec.symbol for spec in joint.FIELD}
+    linked = {spec.symbol for spec in joint.FIELD} | joint.FIELD_CHAINS.keys()
     for c in initial:
         plan = schedules[specs[c].symbol]
         data = replay(plan, functions[c]["va"], keeps[c], pages[c])
@@ -261,7 +261,8 @@ def sources(functions, specs, census, first_row):
                 print(f"open segment {c}/{nxt}: scalar binding", file=sys.stderr)
                 break
             child = schedules[specs[census["edges"][c, word]].symbol]
-            add(f"To{c}_{nxt}", call_interior.emit(c, data, row, child, regs=regs, index=index))
+            add(f"To{c}_{nxt}", call_interior.emit(c, data, row, child, regs=regs, index=index,
+                                                   counted=child.spec.symbol in joint.FIELD_CHAINS))
             target = specs[row["target"]]
             if target.symbol not in linked or target.scalars:
                 print(f"open visit {c}/{nxt}: needs a different child contract", file=sys.stderr)
