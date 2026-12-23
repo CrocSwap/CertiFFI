@@ -313,6 +313,15 @@ def _bounded(text):
     return re.sub(r"((?:\b\w+\.)*\b(?:g|gpr))\[(\d+)\]", r"(\1[\2]'(by decide))", text)
 
 
+def _same_program(p, path):
+    """Stop at once if the imported paths describe other instructions than this plan."""
+    at = ", ".join(map(str, path.words))
+    words = ", ".join(f"{p.rows[i].word:#010x}" for i in path.words)
+    return [f"first | (have listed : [{at}].map listing.words = [{words}] := by decide +kernel",
+            "         clear listed)",
+            '      | fail "the recorded paths belong to another program"']
+
+
 def _visit(plan, kind):
     """One path as a theorem on its boundary states."""
     p, s, w = plan.program, plan.search, plan.walks[kind]
@@ -386,6 +395,8 @@ def _visit(plan, kind):
         contract = f"RecordedContractN plan E {s.scope} {path.cost}"
     head = "\n    ".join(["(l : Loaded img plan E) (good : E.Safe) (det : CodeDet E.code)",
                           f"(inp : Input s {names})", *args])
+    if path.words:
+        lines = [*_same_program(p, path), *lines]
     return f"theorem {kind}Path {head} :\n    {contract}\n      {post} := by\n" + indent(_bounded("\n".join(lines)), "  ") + "\n"
 
 
@@ -558,7 +569,7 @@ def emit_reduction(plan):
     binders = " ".join(f"{{{v} : List (BitVec {8*a.width})}}" for v, a in zip(s.lists, s.arrays))
     order = ("enter", "back", "stop", "last") if plan.headed else ("skip", "enter", "back", "stop", "last")
     paths = "\n".join(_visit(plan, kind) for kind in order)
-    # A path uses a small part of this. Proofs about another program then fail early.
+    # A path uses a small part of this budget.
     return f"""set_option linter.unusedVariables false
 set_option maxHeartbeats 400000
 

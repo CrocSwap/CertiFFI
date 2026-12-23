@@ -212,6 +212,8 @@ class SearchTests(unittest.TestCase):
                      "⟨[.array 0 (.length 2), .array 1 (.length 2)], .value 0, 0⟩"):
             self.assertIn(part, text)
         self.assertNotIn("sorry", text)
+        # Each path first compares its own words with the imported listing.
+        self.assertEqual(text.count("belong to another program"), 5)
         text = emit_reduction(plan(headed(), search()))
         self.assertIn("Exit.headed", text)
         self.assertIn("Exit.headSteps 0 6 8 3 xs.length", text)
