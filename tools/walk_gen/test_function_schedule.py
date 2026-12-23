@@ -46,3 +46,16 @@ class ScheduleTests(unittest.TestCase):
         plan = schedules(self.kernel, {"parent": 0, "child": 32},
                          (spec, replace(self.child, frame=2016)))
         self.assertEqual(plan["parent"].depth, 4128)
+
+    def test_halfword_stack_writeback_at_call(self):
+        from .compose_cases import listing
+        self.kernel.rows = {
+            "parent": listing(("ldrhPost", -16, 31, 1), ("bl", 3),
+                              ("ldrhPost", 16, 31, 2), ("ret", 30)),
+            "child": listing(("subImm", 1, 31, 31, 16, 0),
+                             ("addImm", 1, 31, 31, 16, 0), ("ret", 30))}
+        self.kernel.edges = {("parent", 1): "child"}
+        self.kernel.frames["child"] = 16
+        with self.assertRaisesRegex(ValueError, "unsupported SP writeback"):
+            schedules(self.kernel, {"parent": 0, "child": 16},
+                      (replace(self.parent, loops=()), replace(self.child, frame=16)))
