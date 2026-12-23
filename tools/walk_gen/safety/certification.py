@@ -3,6 +3,7 @@
 from . import (array_fold, exit_spec, linked, record_spec, scalar, table_lookup, table_spec,
                typed_spec, value_loop, witnesses, write_spec)
 from .compose import Gap, compose, scalar_imports
+from . import local_dispatch
 
 
 def plan(fn, interface):
@@ -21,6 +22,8 @@ def plan(fn, interface):
         return compose(fn.rows, inputs={ptr: "ptr", bound: "n", interface.selector: "key"},
                        count_reg=bound)
     if bound is None:
+        if interface.frame:
+            return local_dispatch.plan(fn.rows, interface)
         return compose(fn.rows, inputs=interface.scalar_inputs)
     # An end pointer remains an address term in the access window.
     inputs = {ptr: "ptr", bound: "limit" if interface.end else "n"}
@@ -65,7 +68,7 @@ end {namespace}
 """
 
 
-def _paths(namespace, layout, functions, programs, *, finish=False):
+def _paths(namespace, layout, functions, programs, *, finish=False, framed=False):
     blocks = [linked.emit_image(functions, namespace, layout),
               section(namespace, typed_spec.emit_common())]
     for name, fn in functions.items():
@@ -79,10 +82,17 @@ def _paths(namespace, layout, functions, programs, *, finish=False):
         extra.append("CertiFFI.Card.Walk.OpStepBranch")
     if finish:
         extra.append("CertiFFI.Card.Entry.CallSafety.LoopJoin")
-    return module([*imports, *extra], "\n".join(blocks))
+    if framed:
+        extra.extend("CertiFFI.Card.Walk." + name for name in
+                     ("OpStepBranch", "OpStepCompare", "OpStepScalar", "OpStepSigned", "Uxtx"))
+        extra.extend(["CertiFFI.Card.Entry.CallSafety.LocalAccess",
+                      "CertiFFI.Card.Entry.CallSafety.VersionSnapshots"])
+    return module(list(dict.fromkeys([*imports, *extra])), "\n".join(blocks))
 
 
 def _reduction(fn, interface, program):
+    if interface.length is None and interface.frame:
+        return local_dispatch.scalar_spec() + local_dispatch.reduction(fn.rows, interface, program)
     if interface.length is None:
         steps, proof = scalar.reduction(fn.rows, interface, program)
         spec = typed_spec.emit(fn.rows, interface, steps=steps)
@@ -148,7 +158,8 @@ def generate(elf, source, namespace, *, author_module=None, author_namespace="")
                           typed_spec.interfaces(source, strict=True))
     functions = linked.load_image(elf, interfaces)
     programs = {name: plan(fn, interfaces[name]) for name, fn in functions.items()}
-    paths = _paths(namespace, layout, functions, programs, finish=record)
+    framed = any(getattr(abi, "frame", 0) for abi in interfaces.values())
+    paths = _paths(namespace, layout, functions, programs, finish=record or framed, framed=framed)
     reductions = []
     for name, fn in functions.items():
         program = programs[name]

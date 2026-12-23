@@ -72,3 +72,28 @@ _PROJECT = """  have unchanged : Versions.Effect a.V z.V (base a.sp 16) 16 := by
   intro j hj high
   exact preserved j high hj
 """
+
+
+def scalar_spec():
+    return """
+def abi : Certify.MultiShape := ⟨[0,1], 0, 16⟩
+abbrev steps (_s : State) : Nat := 14
+def stackScope (s : State) (q : BitVec 64) : Prop :=
+  KitMem.InFootX (s.regs.SP_EL0 - BitVec.ofNat 64 abi.frame) abi.frame q
+
+def Same (s : State) (g : Vector (BitVec 64) 31) : Prop :=
+  ∀ j (hj : j < 31), 18 ≤ j → g[j] = s.regs.gpr[j]
+
+def Done (s : State) (acc : BitVec 64) (u : State) : Prop :=
+  ∃ (g : Vector (BitVec 64) 31) (V : Bytes), atState s g s.regs.SP_EL0 none V u ∧
+    Same s g ∧ Versions.Effect (initial s).V V (s.regs.SP_EL0 - BitVec.ofNat 64 abi.frame) abi.frame ∧ g[0] = acc
+
+def Spec (img : Image) (shape : Certify.MultiShape) (f : BitVec 64 → BitVec 64 → BitVec 64) : Prop :=
+  shape = abi ∧ ∀ (plan : AccessPlan) (E : Env) (s : State),
+    Loaded img plan E → E.Safe → CodeDet E.code → At E (site img 0) s →
+    ByteBudget E s (s.regs.SP_EL0 - BitVec.ofNat 64 abi.frame) abi.frame →
+    (abi.frame ≤ s.regs.SP_EL0.toNat ∧ s.regs.SP_EL0.toNat ≤ 2^55 ∧ s.regs.SP_EL0.toNat % 16 = 0) →
+    E.ret.toNat < 2^55 → s.regs.gpr[30] = E.ret →
+    ∃ dst, Run E (steps s) s dst ∧ Recorded plan E (stackScope s) (steps s) s dst ∧
+      dst.regs._PC = E.ret ∧ Done s (f s.regs.gpr[0] s.regs.gpr[1]) dst
+"""

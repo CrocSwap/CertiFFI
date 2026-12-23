@@ -154,7 +154,10 @@ class Interface:
             require(self.input != self.length, "pointer and bound must be distinct")
         require(all(type(j) is int and 0 <= j < 18 for j in regs),
                 "expected caller registers below X18")
-        require(type(self.frame) is int and self.frame == 0, "expected a frameless interface")
+        require(type(self.frame) is int and (self.frame == 0 or
+                (self.frame == 16 and self.length is None and self.inputs == (0, 1)
+                 and self.input_bits == (64, 64) and self.result == 0 and self.result_bits == 64)),
+                "expected a frameless interface or a two-word stack lookup")
 
 
 def project(value, bits):
@@ -377,6 +380,7 @@ def emit(rows, interface: Interface, *, steps=None):
     prove its actual run and recorded length equal to this expression.
     """
     rows = tuple(rows)
+    require(not interface.frame, "use the checked frame reduction for a stack interface")
     _check_listing(rows, interface)
     keep = preserve_from(rows)
     src, dst = interface.input, interface.result
