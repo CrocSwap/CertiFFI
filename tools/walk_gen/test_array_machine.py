@@ -2,6 +2,7 @@
 import unittest
 from dataclasses import replace
 
+from .safety.array_instance import emit_binding
 from .safety.array_machine import emit_entry, emit_iteration
 from .test_array_shape import fold, listing, recognize
 
@@ -28,3 +29,17 @@ class MachineEmission(unittest.TestCase):
                     fn(rows, wrong, preserve_from=12)
             with self.assertRaisesRegex(ValueError, "preserved register"):
                 fn(rows, shape, preserve_from=9)
+
+    def test_reject_counter_branches(self):
+        for subtract, expected in (("subsImm", "condBranch"), ("subImm", "subsImm")):
+            ops = fold()
+            ops[5] = (subtract, 1, 5, 5, 1, 0)
+            ops[6] = ("cbnz", 1, -3, 5)
+            rows = listing(*ops)
+            shape, = recognize(rows)
+            self.assertEqual(shape.counter, 5)
+            for fn in (emit_binding, emit_entry, emit_iteration):
+                kwargs = {"listing": "text"} if fn is emit_binding else {"preserve_from": 10}
+                with self.subTest(subtract=subtract, emitter=fn.__name__):
+                    with self.assertRaisesRegex(ValueError, f"required {expected}"):
+                        fn(rows, shape, **kwargs)
