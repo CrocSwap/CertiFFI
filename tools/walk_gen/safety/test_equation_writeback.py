@@ -51,3 +51,20 @@ class WritebackTest(unittest.TestCase):
         self.assertNotIn("baseOf (b0_g_4", proof)
         other = project(0x910183e0, 0xa9010c22)
         self.assertNotIn("Eq.trans", other.address(1))
+
+    def test_stack_offset_zero_and_post_index(self):
+        eq = project(0x910183e0, 0xa90027e8, 0xa8c17bfd)
+        self.assertIn("+ 0#64) from rfl", eq.address(1))
+        self.assertNotIn("Eq.trans", eq.address(2))
+
+    def test_buffer_offset_uses_unchanged_register(self):
+        eq = project(0x910183e0, 0xa9010c22)
+        self.assertIn("congrArg", eq.address(1))
+        updated = project(0x910183e1, 0xa9010c22)
+        self.assertNotIn("congrArg", updated.address(1))
+
+    def test_skip_pair_before_single_write(self):
+        eq = project(0xaa0003f3, 0x910083fd, 0xa9402808)
+        term = eq.local_eq(3, 19)
+        self.assertEqual(term.count("Vector.getElem_setIfInBounds_ne"), 3)
+        self.assertIn("Transfer.copyX", term)
