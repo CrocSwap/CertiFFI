@@ -39,7 +39,7 @@ public import CertiFFI.Card.Entry.CallSafety.TransferOps
 @[expose] public noncomputable section
 namespace {ns}
 open CertiFFI.Card.Entry.CallSafety CertiFFI.Card.Walk.OpStep
-open CertiFFI.Card.Rules.Release.Export.KitMem
+open CertiFFI.Card.Rules.Release.Export CertiFFI.Card.Rules.Release.Export.KitMem
 open {PROGRAM.card} {PROGRAM.gen}.{name}Blocks
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.UserView IsaWitness.Std.Translate OSWitness.Machine
 set_option autoImplicit false
