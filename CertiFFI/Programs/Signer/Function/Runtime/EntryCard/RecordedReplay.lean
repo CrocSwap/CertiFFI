@@ -23,7 +23,7 @@ variable {plan : AccessPlan} {E : Env} {P : VA → Prop} {n : Nat} {s t : State}
 /-- This projection reuses the exact visit list. No memory premises are added. -/
 theorem recordedRows (log : Recorded plan E P n s t) (main : Nat) (k : LinuxK)
     (decode : ∀ (p : RunStep) (op : Listing.Op) (align : Nat), plan p.pre.regs._PC = some (op,align) →
-      Retired E P p op align → BranchWord op.encode ∨ SiteProof P p op.encode) :
+      Retired E P p op align → OrdinaryRow P p op.encode) :
     ∃ xs ks os, PathOf (cycleEdge main) k s xs ks os k t ∧ xs.length = n ∧
       (∀ p ∈ xs, Within E p) ∧
       ∀ p ∈ xs, ∀ w, Cursor E.code p.pre p.pre.regs._PC w → OrdinaryRow P p w := by
@@ -32,13 +32,13 @@ theorem recordedRows (log : Recorded plan E P n s t) (main : Nat) (k : LinuxK)
   intro p hp w cur
   obtain ⟨_,_,op,align,pc,r⟩ := each p hp
   rw [cursorWordEq (E := E) cur r.cursor]
-  exact ⟨r.plain,r.nr,decode p op align pc r⟩
+  exact decode p op align pc r
 
 /-- The first-return condition identifies all visits and their order without
 assuming the return count. The card certifies its entry instruction separately. -/
 theorem recordedReturningRows (log : Recorded plan E P n s t) (main : Nat) (k : LinuxK)
     (decode : ∀ (p : RunStep) (op : Listing.Op) (align : Nat), plan p.pre.regs._PC = some (op,align) →
-      Retired E P p op align → BranchWord op.encode ∨ SiteProof P p op.encode)
+      Retired E P p op align → OrdinaryRow P p op.encode)
     (stop : t.regs._PC = E.ret) :
     ∀ m u, Run E m s u → u.regs._PC = E.ret →
       ∀ xs ks os, PathOf (cycleEdge main) k s xs ks os k u → xs.length = m →

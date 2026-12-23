@@ -23,7 +23,7 @@ theorem replayCtTableSelect : Prefix CtTableSelect.listing CtTableSelect.count :
 def Dispatch (plan : AccessPlan) :=
   ∀ {E : Env} {P : VA → Prop} (p : RunStep) (op : Listing.Op) (d : Nat),
     plan p.pre.regs._PC = some (op,d) → Retired E P p op d →
-    BranchWord op.encode ∨ SiteProof P p op.encode
+    OrdinaryRow P p op.encode
 
 /-- The generator assigns alignment by word, even for repeated encodings.
 Only the direction from mapped PCs to certified words is needed here. -/

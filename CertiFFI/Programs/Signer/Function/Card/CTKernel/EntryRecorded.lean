@@ -24,7 +24,7 @@ variable {L : CtKernelLayout} {a : CtSignArgs} {img : CtKernelImage}
 def PlanDispatch (plan : AccessPlan) (E : Env) (L : CtKernelLayout) (a : CtSignArgs) : Prop :=
   ∀ (p : RunStep) (op : Listing.Op) (d : Nat), plan p.pre.regs._PC = some (op,d) →
     Retired E (ctFullScope L a) p op d →
-    BranchWord op.encode ∨ SiteProof (ctFullScope L a) p op.encode
+    OrdinaryRow (ctFullScope L a) p op.encode
 
 theorem recordedEntryRows (log : Recorded plan E (ctFullScope L a) n s t)
     (decode : PlanDispatch plan E L a) :

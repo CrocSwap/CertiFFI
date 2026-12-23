@@ -19,7 +19,15 @@ set_option autoImplicit false
 
 def Replayable (op : Listing.Op) (d : Nat := 8) :=
   ∀ {E : Env} {P : VA → Prop} {p : RunStep}, Retired E P p op d →
-    BranchWord op.encode ∨ SiteProof P p op.encode
+    OrdinaryRow P p op.encode
+
+/-- Ordinary Signer plans check the original form-wide condition at each
+concrete word, independently of visit-specific retry evidence. -/
+theorem Replayable.ofWord {op : Listing.Op} {d : Nat}
+    (nr : CertiFFI.Card.Rules.Release.Export.CardNoRetry.NonRaiserWord op.encode = true)
+    (route : ∀ {E : Env} {P : VA → Prop} {p : RunStep}, Retired E P p op d →
+      BranchWord op.encode ∨ SiteProof P p op.encode) : Replayable op d :=
+  fun r => ⟨r.plain, nr, route r⟩
 
 def Prefix (l : Listing.Text) (n : Nat) (align : Nat → Nat := fun _ => 8) :=
   ∀ k < n, Replayable (l.op k) (align k)
@@ -48,6 +56,7 @@ open Lean Meta Elab Tactic
 elab "replay_row" : tactic => withMainContext do
   let_expr Replayable op _ := (← getMainTarget) | throwError "expected Replayable"
   let tag := (← withTransparency .all (whnf op)).getAppFn.constName?.getD .anonymous
+  evalTactic (← `(tactic| refine Replayable.ofWord (by decide +kernel) ?_))
   match tag with
   | ``Listing.Op.csinc | ``Listing.Op.csel | ``Listing.Op.csinv =>
     let sel := tag == ``Listing.Op.csel

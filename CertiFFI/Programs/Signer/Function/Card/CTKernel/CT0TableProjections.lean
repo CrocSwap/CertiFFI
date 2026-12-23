@@ -36,7 +36,7 @@ def ViewsAt (n : Nat) (E : Env) (P : VA → Prop) (plan : AccessPlan) (a : State
 theorem projectAt {n : Nat} (log : Recorded plan E P n a z) (stop : z.regs._PC = E.ret)
     (kernel : LinuxK) (cover : Covered plan)
     (decode : ∀ (p : RunStep) (op : Listing.Op) (d : Nat), plan p.pre.regs._PC = some (op,d) →
-      Retired E P p op d → BranchWord op.encode ∨ SiteProof P p op.encode)
+      Retired E P p op d → OrdinaryRow P p op.encode)
     (init : Setup c.r0 (seeReset a))
     (priv : ∀ q, P q → TagClosed E.writes q →
       Destination (fun pa => ¬ c.sec pa) (seeReset a) q 1) :
@@ -54,7 +54,7 @@ abbrev Views := ViewsAt 1320
 theorem project (log : Recorded plan E P 1320 a z) (stop : z.regs._PC = E.ret)
     (kernel : LinuxK) (cover : Covered plan)
     (decode : ∀ (p : RunStep) (op : Listing.Op) (d : Nat), plan p.pre.regs._PC = some (op,d) →
-      Retired E P p op d → BranchWord op.encode ∨ SiteProof P p op.encode)
+      Retired E P p op d → OrdinaryRow P p op.encode)
     (init : Setup c.r0 (seeReset a))
     (priv : ∀ q, P q → TagClosed E.writes q →
       Destination (fun pa => ¬ c.sec pa) (seeReset a) q 1) :
