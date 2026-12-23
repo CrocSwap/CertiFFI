@@ -60,6 +60,25 @@ Run one command at a time per checkout. If Git rewrites a pinned dependency URL 
 
 A valid header alone does not guarantee that the instructions are supported. Common gaps include a value kept in a register across a whole loop, such as the constant in a saturating sum, a second conditional branch in a scalar and an unsupported loop guard. Even a recognized load can leave a generated proof gap, as seen with one byte XOR loop. Stores outside the supported array forms, stack frames and calls need additional contracts. BR and BLR require a proven target set. The checker excludes SB, MRS, MSR and immediate MSR without a DIT/SSBS envelope. Pre-indexed LDP lacks a recorded step. For unscaled byte stores (`STURB`), see [Element by element](#element-by-element). Each executed NOP (HINT #0) costs one step and preserves the flags. A branch that skips padding incurs no steps for the skipped words. The overlapping add and fixed four-word emitters do not support executed NOPs.
 
+### Loops that run a pointer up to an end pointer
+
+A loop of the form `while (p < end) { ... *p++ ... }` is accepted for reductions over a read-only array and for
+element-by-element writes. Declare the end with `endAt`. The comparison may be written either way round:
+`CMP p, end` with `B.LO` or `B.HS`, as clang and rustc emit it, or `CMP end, p` with `B.HI` or `B.LS`, as GCC 13
+emits it at `-O1` and `-O2`. The entry guard and the loop's closing test may each use either form, and the pointer
+that is read may be a copy of the argument register.
+
+The checker requires all of the following.
+
+- The comparison is a 64-bit comparison of two registers: the advancing pointer and the unchanged end.
+- The pointer advances by exactly the element size, once per element.
+- The header declares the span from the pointer to the end as a whole number of elements that does not wrap.
+
+It rejects a 32-bit or immediate comparison of the pointers, a step different from the element size, an end pointer
+that changes in the loop, the signed conditions `LT`, `GE`, `GT` and `LE` on pointers, and `CMP length, index` with
+`B.HI` or `B.LS` in a loop that counts an index. For an index, use `CMP index, length` with `B.LO` or `B.HS`.
+A countdown loop that ends with `SUBS count, count, #1` and `B.HI` is a different form and is unaffected.
+
 ## Fixed read-only tables
 
 Use `roTable` for straight-line lookups in a caller-supplied list. The number
@@ -389,7 +408,7 @@ certify Demo.resize (dst : woArray BitVec 32 @ x0 length x2) (src : roArray BitV
 For the reverse conversion, swap the element widths and use `BitVec.setWidth 8`.
 Only the low byte remains, so 256 becomes 0 and 511 becomes 255.
 
-The value goal compares your model with `List.replicate count c`, `xs.map f` or `List.zipWith f a b`, where `f` is the operation that the code applies to one element. With three inputs it is `List.zipWith` over the first array and the zip of the other two. For each pair `p` in that zip, use `p.fst` for the second input and `p.snd` for the third. `p.1` and `p.2` mean the same. Lists and scalars in the goal have the names from your header. With no input list, the goal binds `count` separately. Otherwise the count is the length of the first input list. `e0`, `e1` and `e2` are elements of the first, second and third argument.
+The value goal compares your model with `List.replicate count c`, `xs.map f` or `List.zipWith f a b`, where `f` is the operation that the code applies to one element. With three inputs it is `List.zipWith` over the first array and the zip of the other two. For each pair `p` in that zip, use `p.fst` for the second input and `p.snd` for the third. You may also write `p.1` for `p.fst` and `p.2` for `p.snd`. Lists and scalars in the goal have the names from your header. With no input list, the goal binds `count` separately. Otherwise the count is the length of the first input list. `e0`, `e1` and `e2` are elements of the first, second and third argument.
 
 Each relation compares one source with the destination. The two sources may overlap each other. A source may share the destination's base under `disjointOrSame` if the element widths match and the loop reads each original element before writing it. Neither relation allows a partial overlap with the destination.
 
@@ -651,8 +670,8 @@ The pass message names three conditions on the loaded code.
 - **Entry state.** No interrupt is pending and BTYPE = 0, as after a direct call. An indirect call with a different BTYPE is outside this guarantee.
 - **User mode with ordinary memory.** The processor is at EL0 with a well-formed address translation. The code is loaded at the ELF's link address with exactly the checked bytes, ends at or below 2^55, does not contain the return address and is not writable, including through tagged addresses. The return address is below 2^55.
 - **Arrays.** For a variable-length array the bound register holds the element count, or the end address with `endAt`. The pointer is aligned to the element size (the largest field size for records), even for an empty array. The array ends at or below 2^55. For an element-wise write, the source bound applies per element. An empty source has no such bound, but its alignment and the destination bound still apply. For an array with read permission, every declared element is readable, including elements after an early exit. For records every declared field must be readable and the low-address bound includes padding.
-- **Fixed tables.** Each list has the declared number of elements. Every element must be readable, the base aligned to the element width and the exclusive end at most 2^55. Overlapping tables must agree on the shared bytes.
-- **Written arrays.** Every declared element of the destination is writable, and holds the listed values under `rwArray`. Each source is readable, holds its listed values and is placed as its `disjoint` or `disjointOrSame` clause says. The pointers are aligned to the element size. For an overlapping add both arrays are initialized and four-byte aligned, and the model receives a source word that lies inside the destination as an index. Any overlap is allowed, forward or backward. For `fixed 4` the 16 bytes are initialized and four-byte aligned.
+- **Fixed tables.** Each list has the declared number of elements. Every element must be readable and the exclusive end at most 2^55. A 64-bit table whose reads are all unsigned immediate-offset `LDR X` may start at any address. Every other table must be aligned to its element size. Overlapping tables must agree on the shared bytes.
+- **Written arrays.** Every declared element of the destination is writable, and holds the listed values under `rwArray`. Each source is readable, holds its listed values and is placed as its `disjoint` or `disjointOrSame` clause says. Each pointer is aligned to its own array's element size. For an overlapping add both arrays are initialized and four-byte aligned, and the model receives a source word that lies inside the destination as an index. Any overlap is allowed, forward or backward. For `fixed 4` the 16 bytes are initialized and four-byte aligned.
 - **Arithmetic and widths.** Addition on `BitVec w` wraps modulo 2^w. For example, a `BitVec 32` sum wraps modulo 2^32. The model sees only the low bits declared for each scalar input. The proof covers every possible value of the remaining upper bits. The result guarantee likewise covers the declared width.
 - **Libraries.** The CertiFFI, IsaWitness and OSWitness modules in this checkout are taken as built by Lake.
 

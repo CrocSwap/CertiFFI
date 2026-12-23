@@ -183,6 +183,14 @@ certify Unit.f (a : U32 @ x3) (b : U32 @ x2) returns U32 @ x1 frame 0 keeps abi
             self.assertIn("run without interruption", text)
             self.assertNotIn("MATRIX.md", text)
 
+    def test_table_summary_states_the_alignment_exception(self):
+        text = summary(dict(stage="complete", status="pass", layout="Unit", symbol="test",
+                            abi="table", accepted={"model": "f"}))
+        self.assertIn("readable at its declared extent and end at or below 2^55", text)
+        self.assertIn("immediate-offset LDR X may start at any address", text)
+        self.assertIn("Every other table must be aligned to its element size", text)
+        self.assertNotIn("extent, aligned", text)
+
     def test_value_loop_summary(self):
         text = summary(dict(stage="complete", status="pass", layout="Unit", symbol="test",
                             abi="values", accepted={"model": "f"}))
