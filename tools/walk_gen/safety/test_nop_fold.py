@@ -41,3 +41,18 @@ class NopFoldTests(unittest.TestCase):
                           "back": tuple(range(8, 13)), "exit": tuple(range(8, 14))})
         plan = analyze(p, Interface(0, 0, 1))
         self.assertEqual(plan.steps, "Loop.returnCost 4 8 (fun _ => 5) (fun _ => 6) n")
+
+    def test_select_and_back_edge_read_different_comparisons(self):
+        rows = listing(("cbz", 1, 12, 1), ("orr", 1, 0, 0, 0, 31, 2),
+                       ("addShift", 1, 0, 1, 3, 0, 3), ("movz", 1, 0, 0, 0),
+                       ("ldrPost", 1, 8, 2, 1), ("subsImm", 1, 31, 1, 0, 0), ("nop",),
+                       ("csinc", 1, 0, 1, 0, 0), ("subsShift", 1, 0, 3, 0, 2, 31),
+                       ("nop",), ("condBranch", -6, 1), ("ret", 30),
+                       ("orr", 1, 0, 1, 0, 31, 0), ("jump", -2))
+        p = compose(rows, inputs={0: "ptr", 1: "n"}, count_reg=1)
+        self.assertEqual((p.skeleton.comparison, p.skeleton.test), (8, 10))
+        plan = analyze(p, Interface(0, 0, 1))
+        self.assertEqual(plan.update("a", "x"), "(if !((x) == 0#64) then (a) else ((a) + 1#64))")
+        self.assertIn("have pred7", emit(plan))
+        self.assertEqual({edge.kind: edge.cost for edge in p.paths},
+                         {"skip": 4, "enter": 4, "back": 7, "exit": 8})
