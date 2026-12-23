@@ -26,6 +26,25 @@ def _supported(s):
             "entry value overwritten before use")
 
 
+def checked_forms(rows, s):
+    """The proof uses a narrower instruction set than loop discovery."""
+    _supported(s)
+    require(0 <= s.exit < len(rows), "missing exit")
+    forms = {
+        s.cursor_init: ("orr", (1, 0, s.base, 0, 31, s.cursor)),
+        s.init: ("movz", (1, 0, s.zero, s.accumulator)),
+        s.guard: ("cbz", (1, s.zero_target - s.guard, s.counter)),
+        s.load: ("ldrPost", (1, s.stride, s.cursor, s.element)),
+        s.update: ("addShift", (1, 0, s.element, 0, s.accumulator, s.accumulator)),
+        s.decrement: ("subsImm", (1, s.counter, s.counter, 1, 0)),
+        s.latch: ("condBranch", ((s.head - s.latch) % (1 << 19), 1)),
+    }
+    for i, (tag, fields) in forms.items():
+        require((rows[i].tag, rows[i].fields) == (tag, fields),
+                f"word {i} does not match required {tag} form and operands")
+    return forms
+
+
 def head(shape, *, regs, state, accumulator, length, index):
     """Machine component of the consumed-prefix invariant."""
     _supported(shape)
@@ -39,17 +58,9 @@ def head(shape, *, regs, state, accumulator, length, index):
 def emit_binding(rows, shape, *, listing):
     """Lean proof obligations reconstructed from inferred fields, not raw tags."""
     s = shape
-    _supported(s)
-    require(0 <= s.exit < len(rows), "missing exit")
-    ops = {
-        s.cursor_init: f".orr ⟨1,0,{s.base},0,31,{s.cursor}⟩",
-        s.init: f".movz ⟨1,0,{s.zero},{s.accumulator}⟩",
-        s.guard: f".cbz ⟨1,{s.zero_target-s.guard},{s.counter}⟩",
-        s.load: f".ldrPost ⟨1,{s.stride},{s.cursor},{s.element}⟩",
-        s.update: f".addShift ⟨1,0,{s.element},0,{s.accumulator},{s.accumulator}⟩",
-        s.decrement: f".subsImm ⟨1,{s.counter},{s.counter},1,0⟩",
-        s.latch: f".condBranch ⟨{(s.head-s.latch) % (1 << 19)},1⟩",
-    }
+    forms = checked_forms(rows, s)
+    ops = {i: f".{tag} ⟨{','.join(map(str, fields))}⟩"
+           for i, (tag, fields) in forms.items()}
     checks = [f"  have : ({listing}).count = {len(rows)} := by decide +kernel"]
     for i, op in sorted(ops.items()):
         checks.extend([

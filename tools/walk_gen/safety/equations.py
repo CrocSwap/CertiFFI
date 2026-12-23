@@ -225,8 +225,19 @@ class Projections:
         return None
 
     def arg(self, i, j):
-        return self._added(i, j) or self._offset(
-            i, f"{self.gpr(i)}[{j}]", self._value(i, j), self._chain(i, j))
+        added = self._added(i, j)
+        if added:
+            return added
+        lhs, expr, chain = f"{self.gpr(i)}[{j}]", self._value(i, j), self._chain(i, j)
+        # A copied root with zero displacement needs the ORR result theorem
+        # before solving the offset equality, just as in a local projection.
+        if (expr and expr.source == "root" and expr.width == 64 and not expr.stride
+                and not expr.off and 1 <= expr.root <= 31 and chain == self._root(expr.root-1)):
+            copied = self._copy(i, j)
+            if copied:
+                return (f"(show {lhs} = {chain} + BitVec.ofInt 64 (0) from by "
+                        f"rw [{copied}] <;> bv_omega)")
+        return self._offset(i, lhs, expr, chain)
 
     def immediate(self, i, j, width):
         """Project an immediate write through any later non-writing steps."""

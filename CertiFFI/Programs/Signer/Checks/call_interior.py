@@ -5,6 +5,7 @@ from walk_gen.ct0 import _camel_name
 from walk_gen.function_entry import field_terms
 from walk_gen.safety.equations import projections
 from walk_gen.safety.transfer import trace
+from call_prologue import fill_steps
 from call_ready import equation
 
 
@@ -115,9 +116,8 @@ def emit(c, data, row, child, *, regs, index, counted):
 
     body = data.block(block.idx, address=address, sp=lambda i: lifted(eq.sp(i), 0),
                       source="dst", env="env")
-    patches = sum(step.access is not None for step in steps_local)
     fill = "  have filled : Standalone.Filled P t.V := by\n"
-    fill += "    apply Standalone.Filled.patchAt\n" * patches
+    fill += fill_steps(data.snapshots[block.idx])
     fill += "    exact ret.mem.present\n"
     derived = ""
     for a in row["args"]:

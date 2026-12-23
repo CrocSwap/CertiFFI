@@ -75,6 +75,14 @@ class ProjectionPaths(unittest.TestCase):
         self.assertIn("sp + BitVec.ofInt 64 (-24)", term)
         self.assertIn("Vector.getElem_setIfInBounds_ne", term)
 
+    def test_copied_arguments_across_unrelated_add(self):
+        p = project(0xaa0003f4, 0x91010020, 0xaa0103f3)
+        for dst, src in ((19, 1), (20, 0)):
+            term = p.arg(3, dst)
+            self.assertIn(f"= g[{src}] + BitVec.ofInt 64 (0)", term)
+            self.assertIn("Transfer.copyX _", term)
+            self.assertIn("Vector.getElem_setIfInBounds_ne", term)
+
     def test_offset_after_copy(self):
         p = project(0xaa0103e3, 0x91008062)
         term = p.arg(2, 2)
