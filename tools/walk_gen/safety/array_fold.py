@@ -113,6 +113,8 @@ def _propagate(p, path, start, view):
     for i in path.words[:path.before_ret]:
         r = p.rows[i]
         t, f = r.tag, r.fields
+        if t == "nop":
+            continue
         if writes_flags(r):
             flags = None
         if t == "jump":
@@ -412,7 +414,7 @@ def _update(r, i, prev, nxt, data="d"):
     """An equality for one register file, checked against pathN.after<i>."""
     t, f = r.tag, r.fields
     g = f"{prev}.g"
-    if r.flow != "next":
+    if r.flow != "next" or t == "nop":
         value, proof = g, "rfl"
     elif t == "subsShift" or (t == "subsImm" and f[1] == 31):
         return f"""have eq{i} : {nxt}.g = {g} := by
