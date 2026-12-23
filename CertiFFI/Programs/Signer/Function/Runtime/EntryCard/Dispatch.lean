@@ -3,6 +3,7 @@ module
 public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.SiteInputs
 public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.NonRaisers
 public import CertiFFI.Card.Walk.Inverted
+public import CertiFFI.Card.Entry.NopRetry
 
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Runtime.EntryCard
@@ -38,6 +39,9 @@ inductive BranchWord : BitVec 32 → Prop where
   | link {w : BitVec 32} : BL.encode (w.extractLsb' 0 26) = w → BranchWord w
   | ret {w : BitVec 32} : RET.encode ⟨w.extractLsb' 5 5⟩ = w → BranchWord w
   | compare {w : BitVec 32} : CBZ.encode ⟨w.extractLsb' 31 1,w.extractLsb' 5 19,w.extractLsb' 0 5⟩ = w → BranchWord w
+  | compareNonzero {w : BitVec 32} : CBNZ.encode ⟨w.extractLsb' 31 1,w.extractLsb' 5 19,w.extractLsb' 0 5⟩ = w → BranchWord w
+  | bitZero {w : BitVec 32} : TBZ.encode ⟨w.extractLsb' 31 1,w.extractLsb' 19 5,w.extractLsb' 5 14,w.extractLsb' 0 5⟩ = w → BranchWord w
+  | bitNonzero {w : BitVec 32} : TBNZ.encode ⟨w.extractLsb' 31 1,w.extractLsb' 19 5,w.extractLsb' 5 14,w.extractLsb' 0 5⟩ = w → BranchWord w
   | cond {w : BitVec 32} : BCond.encode ⟨w.extractLsb' 5 19,w.extractLsb' 0 4⟩ = w → BranchWord w
 
 theorem ControlWord.split {w : BitVec 32} (h : ControlWord w) : BranchWord w ∨ MrsWord w := by
@@ -67,9 +71,9 @@ structure RowEvidence (P : VA → Prop) (p : RunStep) (w : BitVec 32) : Prop whe
 theorem RowEvidence.ofReady {P : VA → Prop} {p : RunStep} {pc : VA} {w : BitVec 32}
     (ref : Reference P p w) (ready : CertiFFI.Card.Walk.Ready p.pre pc w)
     (clean : CleanSpan p p.pre.regs._PC 4) (bt : p.pre.regs.PSTATE.BTYPE = 0#2)
-    (nr : CardNoRetry.NonRaiserWord w = true)
+    (nr : CertiFFI.Card.Entry.NoRetryWord w)
     (plain : w.extractLsb' 12 20 ≠ 0xD69F0#20) : RowEvidence P p w :=
-  ⟨ref,clean,bt,ready.next,plain,fullInventory,fun _ _ h => h,ready.start,ready.ended nr ref.cycle ref.elPost⟩
+  ⟨ref,clean,bt,ready.next,plain,fullInventory,fun _ _ h => h,ready.start,nr.ended ready bt ref.cycle ref.elPost⟩
 
 def Dispatch (P : VA → Prop) (Config : LinuxK → State → Prop) (k : LinuxK) (entry : State) : Prop :=
   ∀ {p : RunStep} {w : BitVec 32}, RowEvidence P p w →

@@ -15,7 +15,7 @@ set_option autoImplicit false
 /-- Decoder residue for ordinary instructions. The branch decoder has its own
 handler kit. System encodings are outside this pilot. -/
 def OrdinaryRow (P : VA → Prop) (p : RunStep) (w : BitVec 32) : Prop :=
-  w.extractLsb' 12 20 ≠ 0xD69F0#20 ∧ CardNoRetry.NonRaiserWord w = true ∧
+  w.extractLsb' 12 20 ≠ 0xD69F0#20 ∧ NoRetryWord w ∧
     (BranchWord w ∨ SiteProof P p w)
 
 variable {plan : AccessPlan} {E : Env} {P : VA → Prop} {n : Nat} {s t : State}
