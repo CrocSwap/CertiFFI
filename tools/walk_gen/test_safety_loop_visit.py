@@ -121,3 +121,11 @@ class TestJoin(unittest.TestCase):
         c = costs(rows, loop, child_steps={0: 6}, counted=True)
         self.assertEqual(c.first, 7)
         self.assertIsNone(c.length)
+
+    def test_named_visit_schedule(self):
+        body, proof = self.emit(value=None, memory=None, schedule="loopData s")
+        self.assertIn("inv := (facts)", body)
+        self.assertNotIn("∃ acc", body)
+        self.assertIn("loop1Schedule : LoopVisit.Schedule := (loopData s)", proof)
+        with self.assertRaisesRegex(ValueError, "missing"):
+            self.emit(memory=None)
