@@ -17,8 +17,10 @@ def emit(caller, plan, *, replay=None):
     spec = plan.spec
     block = plan.blocks[0]
     word = block.end
-    require(block.start == 0 and block.kind == "fall" and plan.calls and word == plan.calls[0][0],
-            "prologue does not end at first BL")
+    at_loop = replay and any(loop.head == word and plan.calls[0][0] in loop.calls
+                             for loop in replay.loops)
+    require(block.start == 0 and block.kind == "fall" and (word == plan.calls[0][0] or at_loop),
+            "prologue does not end at first BL or loop header")
     ns = PROGRAM.kernel + ".CallSafety.Gen"
     name = _camel_name(spec.symbol)
     entry = f"Standalone.{name}"

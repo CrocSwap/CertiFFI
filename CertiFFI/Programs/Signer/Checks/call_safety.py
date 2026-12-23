@@ -225,16 +225,13 @@ def sources(functions, specs, census, first_row):
 
     add("Context", emit_context(specs))
     schedules = plans(functions, specs, census)
-    initial = []
-    for c in sorted({caller for caller, _ in census["selected"]}):
+    initial = sorted({caller for caller, _ in census["selected"]})
+    for c in initial:
         spec = specs[c]
         projections(spec, schedules[spec.symbol].depth)
         add(f"Start{c}", emit_start(c, spec))
         if call_prologue.prologue(spec).replace(".", "/") + ".lean" in registered:
-            initial.append(c)
             add(f"Prefix{c}", call_prologue.emit(c, schedules[spec.symbol]))
-        elif (c, schedules[spec.symbol].blocks[0].end) in census["prefix"]:
-            initial.append(c)
     rows, gaps = call_rows.infer(functions, specs, census, schedules, first_row)
     for (caller, word), gap in sorted(gaps.items()):
         print(f"unresolved candidate {caller}/{word}: {gap}", file=sys.stderr)
@@ -253,6 +250,9 @@ def sources(functions, specs, census, first_row):
         word = plan.blocks[0].end
         if GEN + f"Prefix{c}.lean" not in files:
             add(f"Prefix{c}", call_prologue.emit(c, plan, replay=data))
+        if (c, word) not in census["prefix"]:
+            print(f"open loop at {c}/{word}: requires loop entry register bindings", file=sys.stderr)
+            continue
         add(f"Ready{c}", call_ready.emit(c, data, rows[c, word]))
         add(f"Visit{c}_{word}", call_visit.emit(rows[c, word], schedules, specs))
         regs = call_interior.residuals(data, rows, c)
