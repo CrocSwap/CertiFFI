@@ -24,13 +24,15 @@ private theorem localStep {st : RunStep} {o : Option CycleObs}
   refine ⟨n,?_⟩
   rw [← n]
   rcases act with ⟨he,_,_,_,_,_,t,entry,event,_⟩ |
-    ⟨he,_,_,_,_,hel,a,b,hs,hw,hr,_⟩ | ⟨he,_,_,_,_,eff,_,_,regs,save,_⟩ |
+    ⟨he,_,_,_,_,hel,a,b,hs,hw,hr,_⟩ |
+    (⟨he,_,_,_,_,eff,_,_,regs,save,_⟩ | ⟨he,record,arrives,_⟩) |
     ⟨he,_,_,_,_,hel,_,⟨a,hs⟩,eq,post,_⟩
   · rcases event with hr | ⟨hb,hp⟩
     · exact .inr ⟨he,.inr (.inl ⟨t,entry,hr⟩)⟩
     · exact .inr ⟨he,.inr (.inr (.inl ⟨t,entry,hb,hp⟩))⟩
   · exact .inr ⟨he,.inr (.inr (.inr ⟨hel,a,hs,.inl ⟨b,hw,hr⟩⟩))⟩
-  · exact .inl ⟨he,eff,regs,save⟩
+  · exact .inl ⟨he,.inl ⟨eff,regs,save⟩⟩
+  · exact .inl ⟨he,.inr ⟨record,arrives⟩⟩
   · exact .inr ⟨he,.inr (.inr (.inr ⟨hel,a,hs,.inr ⟨post,eq⟩⟩))⟩
 
 /-- Direct model interpretation, including the empty path and trailing
