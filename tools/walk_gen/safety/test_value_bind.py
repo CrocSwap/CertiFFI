@@ -4,7 +4,7 @@ import unittest
 from types import SimpleNamespace
 
 from ..compose_cases import listing as code
-from . import certification, value_bounds, value_goals, value_link, value_loop, value_segment, value_spec, value_trace, value_visit
+from . import linked, witnesses, certification, value_bounds, value_goals, value_link, value_loop, value_segment, value_spec, value_trace, value_visit
 from .compose import Gap
 from .test_loop_paths import ret
 from .value_bind import bind
@@ -23,6 +23,13 @@ class Bindings(unittest.TestCase):
             header = value_loop.ValueInterface((("x", 64, 0, None),), acc,
                                                ("rest", "digits"), "True", "rest")
             fn = SimpleNamespace(name="counter", rows=rows)
+            linked_fn = linked.Function(fn.name, 0x2000, tuple(row.word for row in rows),
+                                        tuple(rows), (1,) * len(rows))
+            concrete = witnesses.emit_witnesses({fn.name: linked_fn}, {fn.name: header},
+                                                 "Test", "Demo")
+            self.assertEqual(concrete.count("theorem witnessed"), 2)
+            self.assertIn("(model 0).toNat", concrete)
+            self.assertIn("(model 128).toNat", concrete)
             program = certification.plan(fn, header)
             self.assertEqual(program.skeleton, b)
             visit = value_trace.visits(program, header)

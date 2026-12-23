@@ -102,6 +102,10 @@ def _inputs(pc, abi, data):
             regs = f"({regs}.setIfInBounds {r} {7+i})"
         bound = f"({data} + {abi.width} * n)" if abi.end else "n"
         regs = f"({regs}.setIfInBounds {abi.length} (BitVec.ofNat 64 {bound}))"
+    return _entry(pc, regs, array)
+
+
+def _entry(pc, regs, array):
     binder, arg = (" (n : Nat)", " n") if array else ("", "")
     return f"""abbrev args{binder} : SynCore.Input :=
   ⟨page, {regs}.setIfInBounds 30 stopPC, 0x2000, false⟩
@@ -168,6 +172,9 @@ def _function(fn, abi, namespace, layout, data, author_namespace):
     name = f"{layout}.{fn.name}"
     prefix = author_namespace + "." if author_namespace else ""
     cert = f"_root_.{prefix}{name}.certified"
+    from .value_loop import ValueInterface
+    if isinstance(abi, ValueInterface):
+        return _value_function(fn, abi, namespace, name, cert, data)
     pieces = [f"namespace {fn.name}\nopen _root_.{namespace}.{name}\n",
               _inputs(fn.pc, abi, data)]
     if abi.length is not None:
@@ -210,3 +217,49 @@ set_option maxHeartbeats 2000000
 {proofs}
 end {namespace}.Concrete
 """
+
+def _value_function(fn, abi, namespace, name, cert, data):
+    """Apply the public certificate to concrete initial states. The exact
+    length is existential and shared by the execution and its access record.
+    """
+    array = abi.length is not None
+    types = [f"List (BitVec {bits})" if n is not None else f"BitVec {bits}"
+             for _, bits, _, n in abi.arguments]
+    domain = " → ".join([*types, "BitVec 64"])
+    parts = [f"namespace {fn.name}\nopen _root_.{namespace}.{name}"]
+    for kind in abi.cases:
+        regs = "(Vector.replicate 31 0)"
+        values, grants = [], []
+        count = int(kind != "empty")
+        for i, (_, bits, reg, length) in enumerate(abi.arguments):
+            if length is not None:
+                width = bits // 8
+                regs = f"({regs}.setIfInBounds {length} (BitVec.ofNat 64 n))"
+                raw = data
+                values.append("[7]" if count else "[]")
+                grants.append("oneInput" if count else "emptyInput")
+            else:
+                value = (6 + i + int(kind == "above")) if array else (0 if kind == "zero" else 128 + i)
+                raw = value if bits == 64 else value + (1 << 63)
+                values.append(str(value))
+                grants.append("rfl")
+            regs = f"({regs}.setIfInBounds {reg} {raw})"
+        state = f"(start {count})" if array else "start"
+        entry = f"(entered {count})" if array else "entered"
+        scope = f"(dataScope {state} {values[0]})" if array else "(fun _ => False)"
+        args = " ".join(values)
+        parts.extend([f"namespace {kind}Case", _entry(fn.pc, regs, array)])
+        if array:
+            parts.append(_array(fn.pc, data, width))
+        parts.append(f"""def Result {{model : {domain}}} (_ : Spec image abi model) : Prop :=
+  ∃ n dst, Run machine n {state} dst ∧ Recorded accessPlan machine {scope} n {state} dst ∧
+    dst.regs._PC = machine.ret ∧ Done {state} (model {args}).toNat dst
+
+theorem concrete_run {{model : {domain}}} (h : Spec image abi model) : Result h :=
+  h.2 accessPlan machine {state} {args} loadedHere (Platform.Linked.safe checked)
+    (Platform.Linked.det checked) {entry} {' '.join(grants)} stopLow rfl
+
+theorem witnessed : Result {cert} := concrete_run {cert}
+end {kind}Case""")
+    parts.append(f"end {fn.name}")
+    return "\n".join(parts)

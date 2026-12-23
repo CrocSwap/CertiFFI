@@ -16,6 +16,16 @@ class ValueInterface:
     invariant: str
     measure: str
 
+    @property
+    def length(self):
+        return self.arguments[0][3]
+
+    @property
+    def cases(self):
+        if self.length is None:
+            return ("zero", "scalar")
+        return ("empty", "one", "above") if len(self.arguments) > 1 else ("empty", "one")
+
     def shape(self):
         args = [["Arg.scalar", bits, reg] if length is None else
                 ["Arg.ro", bits, reg, ["Bound.length", length]]

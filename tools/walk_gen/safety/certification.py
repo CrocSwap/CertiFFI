@@ -99,10 +99,12 @@ def generate(elf, source, namespace, *, author_module=None, author_namespace="")
         fn = linked.load_image(elf, interfaces)[name]
         abi = interfaces[name]
         program = plan(fn, abi)
+        modules = value_modules(namespace, layout, fn, abi, program)
         if author_module is not None:
-            raise Gap(program.skeleton.head, "loop", "witness",
-                      "no independent value-loop witnesses yet", paths=program.paths)
-        return value_modules(namespace, layout, fn, abi, program)
+            body = witnesses.emit_witnesses({name: fn}, interfaces, namespace, layout,
+                                            author_namespace=author_namespace)
+            modules["Witnesses"] = _witness_module(author_module, body)
+        return modules
     if kind := write_spec.form(source):
         return _generate_written(elf, source, namespace, author_module=author_module,
                                  author_namespace=author_namespace, form=kind)
@@ -145,7 +147,14 @@ def generate(elf, source, namespace, *, author_module=None, author_namespace="")
         else:
             body = witnesses.emit_witnesses(functions, interfaces, namespace, layout,
                                             author_namespace=author_namespace)
-        modules["Witnesses"] = f"""/- SPDX-License-Identifier: Apache-2.0 -/
+        modules["Witnesses"] = _witness_module(author_module, body)
+    return modules
+
+
+def _witness_module(author_module, body):
+    for part in author_module.split("."):
+        linked._ident(part)
+    return f"""/- SPDX-License-Identifier: Apache-2.0 -/
 import CertiFFI.Card.Entry.CallSafety.PlatformEntry
 import {author_module}
 
@@ -153,7 +162,6 @@ noncomputable section
 {body.rstrip()}
 end
 """
-    return modules
 
 
 def _generate_written(elf, source, namespace, *, author_module, author_namespace="", form="byte"):

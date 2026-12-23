@@ -46,23 +46,35 @@ class ValueHeader(unittest.TestCase):
             with self.subTest(new=new), self.assertRaises(ValueError):
                 matrix.author(SOURCE.replace(old, new, 1), "Test", 1)
 
-    def test_witness_gap(self):
+    def test_witness_inventory(self):
         with TemporaryDirectory() as tmp:
             path = Path(tmp) / "Author.lean"
             path.write_text(SOURCE)
-            report = {}
             rows = listing(("movz", 1, 0, 0, 0), ("cbz", 1, 4, 1),
                            ("addImm", 1, 0, 0, 1, 0), ("subImm", 1, 1, 1, 1, 0),
                            ("jump", -3), ("ret", 30))
             fn = matrix.linked.Function("f", 0x1000, tuple(r.word for r in rows),
                                         tuple(rows), (1,) * len(rows))
             with patch.object(matrix.linked, "load_image", return_value={"f": fn}):
-                matrix.run_case(None, path, 1, None, "Test", None, report)
-            self.assertEqual(report["status"], "gap")
+                source = matrix.author(path.read_text(), "Test", 1)[0]
+                modules = matrix.certification.generate(None, source, "Test", author_module="Test.Author")
+                report = dict(sources={})
+                with patch.object(matrix, "record_command", side_effect=RuntimeError("stop at tools")):
+                    matrix.run_case(None, path, 1, Path(tmp), "Test", Path(tmp) / "render",
+                                    report)
+            proof = modules["Witnesses"]
+            self.assertIn("model [7] 7", proof)
+            self.assertIn("model [7] 8", proof)
+            self.assertIn("model [] 7", proof)
+            self.assertEqual(proof.count("theorem witnessed"), 3)
+            self.assertIn("9223372036854775815", proof)
+            self.assertIn("∃ n dst, Run machine n", proof)
+            self.assertIn("Recorded accessPlan machine", proof)
+            self.assertNotIn("decreases", proof)
+            self.assertEqual(report["status"], "command_failed")
             self.assertIn("loop (lo, hi) initially (0, xs.length)", matrix.summary(report))
             self.assertIn("continue with ((lo + 1), (hi - 1))", report["preview"])
-            self.assertEqual(report["stage"], "witness generation")
-            self.assertEqual(report["gap"]["phase"], "witness")
+            self.assertEqual(report["stage"], "toolchain")
 
 
 class Diagnostics(unittest.TestCase):

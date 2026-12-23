@@ -128,7 +128,7 @@ def author(text, ns, attempt):
     layout, interfaces = interfaces_for(text, kind)
     require(len(interfaces) == 1, "declare exactly one function")
     name, = interfaces
-    arr = kind is not None or interfaces[name].length is not None
+    arr = kind not in (None, "values") or interfaces[name].length is not None
     rendered = preamble(ns, budget=kind == "fixed" and attempt == 1) + text
     masked = typed_spec._headers(text).rstrip()
     require(re.search(rf"(?m)^[ \t]*layout[ \t]+{re.escape(layout)}[ \t]+from[ \t]+"
@@ -267,10 +267,12 @@ def summary(report):
     status, stage = report["status"], report["stage"]
     if status == "pass":
         theorem = f"{report['layout']}.{report['symbol']}.certified"
-        array = report["abi"] == "array"
+        array = report["abi"] == "array" or report.get("value_array", False)
         grant = (" The array must be readable, aligned to its element size and bounded "
                  "as declared, with exclusive end at most 2^55.") if array else ""
         example = "empty and singleton arrays" if array else "one scalar input"
+        if report["abi"] == "values":
+            example = ("empty and singleton arrays" if array else "zero and nonzero scalar inputs")
         if report["abi"] == "record":
             example = "empty, matching and nonmatching record arrays"
             grant = (" Every declared field must be readable. The base must be aligned to the "
@@ -426,6 +428,7 @@ def run_case(elf, source_file, attempt, out, ns, gen, result):
             segments = value_trace.visits(program, abi)
             preview = value_trace.preview(program, abi, segments)
             result["preview"] = preview.render(abi, "")
+            result["value_array"] = arr
             modules = certification.value_modules(ns, layout, fn, abi, program)
         else:
             modules = certification.generate(elf, source, ns)
@@ -458,6 +461,8 @@ def run_case(elf, source_file, attempt, out, ns, gen, result):
         kinds = {"record": ("empty", "match", "miss"), "fixed": ("fixed",), "overlap": ("empty", "one", "overlap")}.get(
             kind, ("empty", "one") if arr else ("scalar",))
         _, interfaces = interfaces_for(text, kind)
+        if kind == "values":
+            kinds = interfaces[name].cases
         shape = json.dumps(declared_shape(interfaces[name]))
         accepted = ask("acceptance", "accept", ns, layout, name, reading["model"], shape,
                        *(k+"Case" for k in kinds))
