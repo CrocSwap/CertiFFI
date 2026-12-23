@@ -96,6 +96,10 @@ class Tail:
         if c.result_bits < a.result_bits:
             gap(f"{site.callee} defines only the low {c.result_bits} bits of x{c.result}. "
                 f"Declare returns U{c.result_bits} @ x{c.result}")
+        try:
+            preserve_from(self.fn.rows[:-1])
+        except ValueError as exc:
+            gap(f"{exc}. A function that keeps abi must leave X18 to X30 and SP unchanged")
         known = set(a.scalar_inputs).union(*(writes(r) for r in self.fn.rows[:-1]))
         for r in c.inputs:
             if r not in known:
@@ -111,8 +115,7 @@ class Tail:
 
     @property
     def keep(self):
-        changed = frozenset().union(*(writes(r) for r in self.fn.rows[:-1]))
-        return max(self.child.keep, max(changed, default=-1) + 1)
+        return max(self.child.keep, preserve_from(self.fn.rows[:-1]))
 
     def contract(self, cost):
         return Contract(self.fn.name, self.interface, False, self.keep, self.child.branched, cost, self.reaches)

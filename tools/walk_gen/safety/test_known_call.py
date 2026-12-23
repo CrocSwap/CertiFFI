@@ -105,6 +105,13 @@ class KnownCallTests(unittest.TestCase):
             with self.subTest(name), self.assertRaisesRegex(Gap, reason) as caught:
                 self.generate({**self.BUMP, "top": (0x1010, words)}, leaf + cert("top", args, result))
             self.assertIn("top", str(caught.exception))
+        for reg in (18, 19, 29, 30):  # movz xN, #1
+            with self.subTest(preserved=reg), self.assertRaisesRegex(Gap, "in top: write to platform, callee-save"):
+                self.generate({**self.BUMP, "top": (0x1010, (0xD2800020 | reg, b(1, 0x1010, 0x1000)))},
+                              leaf + cert("top"))
+        kept = self.generate({**self.BUMP, "top": (0x1010, (0xD2800020 | 17, b(1, 0x1010, 0x1000)))},
+                             leaf + cert("top"))["Image"]
+        self.assertIn("18 ≤ j → g[j] = s.regs.gpr[j]", kept)
         with self.assertRaisesRegex(Gap, "calls bump, which has no certify line"):
             self.generate(self.TAIL, cert("thrice"))
         with self.assertRaisesRegex(Gap, "calls bump, which is certified later"):
