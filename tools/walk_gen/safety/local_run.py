@@ -127,8 +127,9 @@ theorem outsideStore {P : BitVec 64 → Prop} (img : BitVec 64) (t : StateSnap)
     (span : SpanAt P (ptr t) 8 8) (q : BitVec 64) (out : ¬ P q) :
     (path1.out img t).V q = t.V q := by
   have away : 8 ≤ (q - ptr t).toNat := by
-    by_contra h
-    have hit := span.covers (q - ptr t).toNat (by omega)
+    apply Nat.le_of_not_lt
+    intro h
+    have hit := span.covers (q - ptr t).toNat h
     rw [BitVec.ofNat_toNat, BitVec.setWidth_eq, BitVec.add_comm, BitVec.sub_add_cancel] at hit
     exact out hit
   exact Versions.Effect.ofPatch t.V (ptr t) 8
@@ -155,7 +156,6 @@ theorem execute (l : Loaded img plan E) (good : E.Safe) (det : CodeDet E.code)
   have bot : (path0.out img a).sp = base a.sp 16 := by
     dsimp only [path0.out,path0.after1,path0.after0]
     rw [base,Saved.addr,BitVec.ofInt_neg,BitVec.ofInt_natCast,BitVec.add_neg_eq_sub]
-    rfl
   have zero : (path0.out img a).g[2].toNat = 0 := by
     simp only [path0.out,path0.after1,Vector.getElem_setIfInBounds_self]
     rfl
