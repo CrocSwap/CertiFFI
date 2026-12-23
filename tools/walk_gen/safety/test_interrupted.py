@@ -1,0 +1,115 @@
+# SPDX-License-Identifier: Apache-2.0
+"""The statement for interrupted runs is read from the generated Spec."""
+from types import SimpleNamespace
+import unittest
+from unittest.mock import patch
+
+from ..encodings import decode
+from . import interrupted, test_known_call as known
+from .call_graph import calls
+from .compose import ENCODINGS
+from .linked import _function
+from .step_table import TABLE
+
+ADD1, RET, cert = known.ADD1, known.RET, known.cert
+LISTINGS = {**known.KnownCallTests.NESTED, "same": (0x1030, (ADD1, ADD1, RET))}
+TEXT = cert("bump") + cert("thrice") + cert("again", known.KnownCallTests.PAIR) + cert("same")
+
+
+class InterruptedTests(unittest.TestCase):
+    def setUp(self):
+        self.functions = {}
+        self.image = known.KnownCallTests().generate(LISTINGS, TEXT)["Image"]
+        pcs = {n: pc for n, (pc, _) in LISTINGS.items()}
+        entries = {pc: {n} for n, pc in pcs.items()}
+        for n, (pc, words) in LISTINGS.items():
+            rows = [decode(n, i, w, ENCODINGS) for i, w in enumerate(words)]
+            self.functions[n] = _function(n, pc, tuple(words), calls(n, rows, pc, pcs, entries))
+
+    def emit(self, image=None):
+        return interrupted.emit(image or self.image, self.functions, "Test", "Demo", "Test.Author")
+
+    def test_statement(self):
+        text, gaps = self.emit()
+        self.assertEqual(gaps, {})
+        # The author's file is used, not changed. The library brings the signer modules only here.
+        self.assertIn("import CertiFFI.Card.Entry.CallSafety.RetryCalls\nimport Test.Author\n", text)
+        # Without calls no call module is imported.
+        self.functions = {n: self.functions[n] for n in ("bump", "same")}
+        alone = self.emit()[0]
+        self.assertIn("import CertiFFI.Card.Entry.CallSafety.RetryPlan\nimport Test.Author\n", alone)
+        self.assertNotIn("RetryPlan.both", alone)
+        for fn in LISTINGS:
+            self.assertEqual(text.count(f"theorem _root_.Demo.{fn}.interrupted :"), 1)
+            self.assertIn(f"interruptedOf _root_.Demo.{fn}.certified", text)
+        # Same entry conditions and result as Spec, plus the new conditions.
+        self.assertIn("""    Loaded img accessPlan E →
+    E.Safe →
+    CodeDet E.code →
+    At E (site img 0) s →
+    E.ret.toNat < 2^55 →
+    s.regs.gpr[30] = E.ret →
+    (∀ p w, E.code p w → ∀ i < 4, declared (p + BitVec.ofNat 64 i)) →
+    Interrupted.Entry declared kernel s →
+    Interrupted.Outcome launch declared kernel E s (fun dst => Done s (f s.regs.gpr[0]) dst)""", text)
+
+    def test_rows(self):
+        text = self.emit()[0]
+        same = text[text.index("namespace Test.Demo.same\n"):]
+        # Two equal instructions share one proof. Every position has one.
+        self.assertEqual(same.count("by replay_row"), 2)
+        self.assertIn("  | 0, _ => fun h => retry0 h\n  | 1, _ => fun h => retry0 h\n  | 2, _ => fun h => retry1 h\n"
+                      "  | _ + 3, h => absurd h", same)
+
+    def test_calls_join_all_plans(self):
+        text = self.emit()[0]
+        again = text[text.index("namespace Test.Demo.again\n"):text.index("end Test.Demo.again\n")]
+        self.assertIn("Linked img jointPlan E →", again)
+        self.assertNotIn("accessPlan E", again)
+        order = self.image[self.image.index("namespace Test.Demo.again\n"):].split("def jointPlan : AccessPlan := ")[1]
+        order = order.split("\n")[0].replace("KnownCall.both", "RetryPlan.both").replace("accessPlan", "retries")
+        self.assertIn(f"code (fun _ h => h.elim) {order} entry", again)
+
+    def test_missing_form(self):
+        with patch.object(interrupted, "PLAIN", interrupted.PLAIN - {"addImm"}):
+            text, gaps = self.emit()
+        # The message names the function that contains the instruction, also for its callers.
+        self.assertIsNone(text)
+        self.assertEqual({n: (g.function, g.word, g.instruction) for n, g in gaps.items()},
+                         {"bump": ("bump", 0, "addImm"), "thrice": ("bump", 0, "addImm"),
+                          "again": ("bump", 0, "addImm"), "same": ("same", 0, "addImm")})
+        with patch.object(interrupted, "PLAIN", interrupted.PLAIN - {"addShift"}):
+            text, gaps = self.emit()
+        self.assertEqual(set(gaps), {"thrice", "again"})
+        self.assertIn("theorem _root_.Demo.bump.interrupted", text)
+        self.assertNotIn("Demo.thrice", text)
+
+    def test_every_recorded_form_is_listed(self):
+        self.assertFalse(interrupted.PLAIN & interrupted.MEMORY)
+        recorded = {t for t, e in TABLE.items() if e.mode != "system"} - {"br", "blr"}
+        self.assertEqual(recorded, interrupted.PLAIN | interrupted.MEMORY)
+
+    def test_alignment(self):
+        def gap(tag, width, *fields):
+            return interrupted.row_gap(SimpleNamespace(tag=tag, fields=fields), width)
+        self.assertIsNone(gap("ldrU", 1, 1, 3, 1, 0))
+        self.assertIsNone(gap("ldur", 1, 1, 7, 1, 0))
+        self.assertIsNone(gap("strU", 8, 1, 3, 1, 0))
+        self.assertIsNone(gap("stpPre", 16, 1, 126, 30, 31, 29))
+        self.assertIn("8-byte elements at alignment 1", gap("strU", 1, 1, 3, 1, 0))
+        self.assertIn("2-byte elements at alignment 1", gap("ldrhU", 1, 3, 1, 0))
+        self.assertIn("8-byte elements at alignment 4", gap("strReg", 4, 1, 2, 3, 1, 1, 0))
+        self.assertIn("no retry proof", gap("mrs", 1))
+
+    def test_unexpected_spec(self):
+        for old, new in (("    Loaded img plan E → E.Safe →", "    E.Safe → Loaded img plan E →"),
+                         ("(E : Env) (s : State),", "(E : Env) (s : State) (kernel : Nat),"),
+                         ("∃ dst, Run E steps s dst", "∃ dst, Run E 7 s dst"),
+                         ("def Spec (img", "def Spec' (img")):
+            self.assertIn(old, self.image)
+            with self.subTest(new), self.assertRaises(ValueError):
+                self.emit(self.image.replace(old, new))
+
+
+if __name__ == "__main__":
+    unittest.main()

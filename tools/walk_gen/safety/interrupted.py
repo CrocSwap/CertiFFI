@@ -1,0 +1,243 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Generate `f.interrupted` beside `f.certified`.
+
+The statement is read from the generated `Spec`, so it has the same entry conditions
+and the same result for every form. It adds the conditions for interrupted runs.
+The module imports the author's file. The author's file does not change.
+"""
+from dataclasses import dataclass
+import re
+
+from ..encodings import require
+from ..render import operand
+from .certification import section
+from .linked import _ident
+from .transfer import memory
+
+LIBRARY = "CertiFFI.Card.Entry.CallSafety.RetryPlan"
+# Imported only for a function that calls another one.
+CALLS = "CertiFFI.Card.Entry.CallSafety.RetryCalls"
+# The forms with a retry proof in `replay_row`. A form that is not listed is refused by name.
+PLAIN = frozenset("""
+    addImm subImm subsImm addsImm addShift subShift subsShift addsShift addExtend subsExtend addsExtend
+    adc adcs sbc sbcs madd msub umulh umaddl smaddl orn bic andShift orr eorShift andsShift bicsShift
+    andImm andsImm eorImm orrImm ubfm sbfm bfm extr rev rbit lslv lsrv asrv rorv movz movk movn
+    csel csinc csinv csneg ccmpReg ccmpImm ccmnImm adr adrp nop
+    ret condBranch cbz cbnz tbz tbnz jump bl""".split())
+MEMORY = frozenset("""
+    ldp ldpPost stp stpPre stpPost ldrU strU ldrPost strPost ldur stur
+    ldrbU strbU ldrbPost strbPost sturb ldrhU strhU ldrhPost
+    ldrsbU ldrshU ldrswU ldursb ldursh ldursw
+    ldrReg strReg ldrbReg strbReg ldrhReg strhReg ldrsbReg ldrshReg ldrswReg""".split())
+# One load of 4 or 8 bytes is replayed at any alignment. All others need their element size.
+UNALIGNED = frozenset(("ldrU", "ldur"))
+
+
+@dataclass(frozen=True)
+class Missing:
+    """Why there is no interrupted result: one instruction, in this function or one it reaches."""
+    function: str
+    word: int
+    instruction: str
+    reason: str
+
+
+def _reached(fn, functions):
+    """All functions below this one. Only a function with calls needs the call modules."""
+    if not getattr(fn, "calls", ()):
+        return ()
+    from .witnesses import _reached as below
+    return below(fn, functions)
+
+
+def row_gap(row, width):
+    """None if the row has a retry proof at this alignment, else the reason."""
+    if row.tag in PLAIN:
+        return None
+    if row.tag not in MEMORY:
+        return "no retry proof for this instruction"
+    size = memory(row)[1]
+    if width % size == 0 or row.tag in UNALIGNED:
+        return None
+    return f"no retry proof for {size}-byte elements at alignment {width}"
+
+
+def missing(fn, functions):
+    """The first instruction without a retry proof, in the function and all it reaches."""
+    for f in (fn, *(functions[n] for n in _reached(fn, functions))):
+        for i, (row, width) in enumerate(zip(f.rows, f.widths, strict=True)):
+            if (reason := row_gap(row, width)) is not None:
+                return Missing(f.name, i, row.tag, reason)
+    return None
+
+
+SPEC = re.compile(
+    r"^def Spec \(img : (?P<image>[^()]+)\)(?P<shape> \(shape : [^()]+\))? \(f : (?P<domain>[^\n]+)\) : Prop :=\n"
+    r"  (?P<fit>shape = abi ∧ )?∀ \(plan : AccessPlan\) \(E : Env\) \(s : State\)(?P<binders>[^,\n]*),\n"
+    r"(?P<entry>.*?)\n"
+    r"    ∃ (?P<count>n )?dst, Run E (?P<cost>[^\n]+?) s dst ∧\s+"
+    r"Recorded plan E (?P<scope>[^\n]+) (?P=cost) s dst ∧\n"
+    r"\s+dst\.regs\._PC = E\.ret ∧\s+(?P<result>.*?)\n(?=\n|end )", re.M | re.S)
+# These names are bound around the form's own inputs.
+OWN = ("launch", "declared", "kernel")
+# The interrupted statement needs these four, in this order, as the proof uses them by position.
+FIRST = re.compile(r"(?:Loaded|Linked) img plan E\0E\.Safe\0CodeDet E\.code\0At E \(site img 0\) s\Z")
+
+
+def premises(text):
+    """Split `A → B → … →` at the outer arrows."""
+    parts, depth, start = [], 0, 0
+    for i, c in enumerate(text):
+        depth += (c in "([{⟨") - (c in ")]}⟩")
+        require(depth >= 0, "unbalanced entry conditions")
+        if c == "→" and not depth:
+            parts.append(text[start:i].strip())
+            start = i + 1
+    require(depth == 0 and not text[start:].strip() and all(parts), "unexpected entry conditions")
+    return parts
+
+
+@dataclass(frozen=True)
+class Statement:
+    domain: str
+    shaped: bool
+    names: tuple
+    binders: str
+    entry: tuple
+    counted: bool
+    scope: str
+    result: str
+
+
+def statement(body, name):
+    """Read the one public `Spec` of a function. Any other layout is an error of the tool."""
+    found = [m for m in SPEC.finditer(body + "\nend ")]
+    require(len(found) == 1 and len(re.findall(r"^def Spec\b", body, re.M)) >= 1,
+            f"{name}: expected one public Spec")
+    m = found[0]
+    require((m["shape"] is None) == (m["fit"] is None), f"{name}: unexpected interface in Spec")
+    names = tuple(n for group in re.findall(r"\(([^:()]+) :", m["binders"]) for n in group.split())
+    require(not set(OWN) & set(names), f"{name}: an input has a reserved name")
+    entry = tuple(premises(m["entry"]))
+    require(FIRST.match("\0".join(entry[:4])), f"{name}: unexpected first entry conditions")
+    require(m["result"].count("dst"), f"{name}: unexpected result")
+    return Statement(m["domain"], m["shape"] is not None, names, m["binders"].strip(), entry,
+                     m["count"] is not None, m["scope"], m["result"])
+
+
+def _rows(fn):
+    """One proof for each distinct row, and the table that uses them."""
+    seen, proofs, table = {}, [], []
+    for i, (row, width) in enumerate(zip(fn.rows, fn.widths, strict=True)):
+        key = operand(row), width
+        if key not in seen:
+            seen[key] = len(seen)
+            proofs.append(f"theorem retry{seen[key]} : CT0ReplayPlan.Replayable ({key[0]}) {width} := by replay_row")
+        table.append(f"  | {i}, _ => fun h => retry{seen[key]} h")
+    n = len(fn.rows)
+    return "\n".join(proofs) + f"""
+
+theorem rows : ∀ i < listing.count, Interrupted.Retry (listing.op i) (width i)
+{chr(10).join(table)}
+  | _ + {n}, h => absurd h (by simp [listing])
+
+theorem retries : RetryPlan.Retries accessPlan := RetryPlan.ofRows rows
+"""
+
+
+def _function(fn, functions, body, namespace, layout, owner):
+    s = statement(body, fn.name)
+    reached = _reached(fn, functions)
+    plan, retries = "accessPlan", "retries"
+    if reached:
+        # The joint plan lists the caller first, then the functions it reaches.
+        order = re.search(r"^def jointPlan : AccessPlan := (.+)$", body, re.M)
+        require(order, f"{fn.name}: missing joint plan")
+        parts = re.findall(r"[\w.]*accessPlan", order[1])
+        require(parts[0] == "accessPlan" and
+                {p.rsplit(".", 2)[-2] for p in parts[1:]} == set(reached) and len(parts) == len(reached) + 1,
+                f"{fn.name}: unexpected joint plan")
+        plan = "jointPlan"
+        retries = parts[-1].removesuffix("accessPlan") + "retries"
+        for p in reversed(parts[:-1]):
+            retries = f"(RetryPlan.both {p.removesuffix('accessPlan')}retries {retries})"
+    entry = [s.entry[0].replace(" img plan E", f" img {plan} E"), *s.entry[1:]]
+    # A frameless scalar records no data access, so its declared memory is the code alone.
+    data = s.scope != "(fun _ => False)"
+    extra = ["(∀ p w, E.code p w → ∀ i < 4, declared (p + BitVec.ofNat 64 i))",
+             *([f"(∀ v, {s.scope} v → declared v)"] if data else []),
+             "Interrupted.Entry declared kernel s"]
+    arrows = " →\n    ".join([*entry, *extra])
+    binders = f" {s.binders}" if s.binders else ""
+    shape, fit, spec = ((" (shape : " + s_shape(body) + ")", "shape = abi ∧ ", "Spec image shape f") if s.shaped
+                        else ("", "", "Spec image f"))
+    hyps = [f"h{i}" for i in range(len(entry))]
+    take = " ".join(["_", "_", "_", "E", "s", *s.names, *hyps, "code", *(["data"] if data else []), "entry"])
+    given = " ".join([plan, "E", "s", *s.names, *hyps])
+    use = "spec.2" if s.shaped else "spec"
+    lift = (f"Interrupted.lift h1 h3 code {'data' if data else '(fun _ h => h.elim)'} {retries} entry")
+    proof = (f"({use} {given}).elim fun _ h =>\n      {lift} h" if s.counted else
+             f"{lift}\n      ({use} {given})")
+    proof = f"fun {take} =>\n    {proof}"
+    proof = f"⟨spec.1, {proof}⟩" if s.shaped else proof
+    named = "abi " if s.shaped else ""
+    implicit = f"{{shape : {s_shape(body)}}} " if s.shaped else ""
+    return section(f"{namespace}.{layout}.{fn.name}", f"""{_rows(fn)}
+/-- `Spec` for executions that the kernel interrupts. -/
+def InterruptedSpec (img : Image){shape} (f : {s.domain}) : Prop :=
+  {fit}∀ (launch : CertiFFI.Programs.Signer.Runtime.LaunchRecord) (declared : BitVec 64 → Prop)
+    (kernel : OSWitness.Linux.LinuxK) (E : Env) (s : State){binders},
+    {arrows} →
+    Interrupted.Outcome launch declared kernel E s (fun dst => {s.result})
+
+theorem interruptedOf {implicit}{{f : {s.domain}}}
+    (spec : {spec}) : InterruptedSpec image {'shape ' if s.shaped else ''}f :=
+  {proof}
+
+/-- The model is the one of the author's certificate. -/
+def Stated {{model : {s.domain}}} (_ : Spec image {named}model) : Prop :=
+  InterruptedSpec image {named}model
+
+theorem _root_.{owner}{layout}.{fn.name}.interrupted :
+    Stated _root_.{owner}{layout}.{fn.name}.certified :=
+  interruptedOf _root_.{owner}{layout}.{fn.name}.certified
+""").replace("set_option maxRecDepth 16000", "set_option maxRecDepth 40000").replace(
+        "set_option maxHeartbeats 2000000", "set_option maxHeartbeats 4000000").replace(
+        "open CertiFFI.Card.Interrupt\n",
+        "open CertiFFI.Card.Interrupt\nopen CertiFFI.Programs.Signer.Function.Card.CTKernel\n")
+
+
+def s_shape(body):
+    return SPEC.search(body + "\nend ")["shape"].split(" : ", 1)[1].rstrip(")")
+
+
+def _body(image, name):
+    """The part of Gen.Image that belongs to one function."""
+    start, end = f"\nnamespace {name}\n", f"\nend {name}\n"
+    require(image.count(start) == 1 and image.count(end) == 1, f"{name}: missing section in Gen.Image")
+    return image[image.index(start) + len(start):image.index(end)] + "\n"
+
+
+def emit(image, functions, namespace, layout, author_module, *, author_namespace=""):
+    """Return (Lean module or None, {function: Missing}).
+
+    The module has one theorem for each function that is not in the second part.
+    """
+    for part in (*namespace.split("."), layout, *author_module.split("."),
+                 *filter(None, author_namespace.split("."))):
+        _ident(part)
+    gaps = {name: gap for name, fn in functions.items() if (gap := missing(fn, functions)) is not None}
+    owner = author_namespace + "." if author_namespace else ""
+    blocks = [_function(fn, functions, _body(image, f"{namespace}.{layout}.{name}"), namespace, layout, owner)
+              for name, fn in functions.items() if name not in gaps]
+    if not blocks:
+        return None, gaps
+    library = CALLS if any(_reached(fn, functions) for name, fn in functions.items() if name not in gaps) else LIBRARY
+    return f"""/- SPDX-License-Identifier: Apache-2.0 -/
+import {library}
+import {author_module}
+
+noncomputable section
+{chr(10).join(blocks).rstrip()}
+end
+""", gaps

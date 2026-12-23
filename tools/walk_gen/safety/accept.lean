@@ -541,6 +541,8 @@ structure Request where
   interface : Json
   shape : Expr
   cases : List Name
+  /-- The runner announced a result for interrupted executions, so it must be there. -/
+  interrupted : Bool
 
 def requests (text : String) : Except String (List Request) := do
   let items ← (← Json.parse text).getArr?
@@ -550,7 +552,8 @@ def requests (text : String) : Except String (List Request) := do
     return { symbol := (← j.getObjValAs? String "symbol").toName
              model := (← j.getObjValAs? String "model").toName
              interface, shape := ← shapeTerm interface
-             cases := (← cases.toList.mapM (·.getStr?)).map String.toName }
+             cases := (← cases.toList.mapM (·.getStr?)).map String.toName
+             interrupted := ← j.getObjValAs? Bool "interrupted" }
   if out.isEmpty then throw "no certificate requested"
   unless (out.map (·.symbol)).eraseDups.length == out.length do throw "a symbol is requested twice"
   return out
@@ -558,7 +561,8 @@ def requests (text : String) : Except String (List Request) := do
 unsafe def accept (ns layout : Name) (request : String) : IO Json := do
   let asked ← IO.ofExcept (requests request)
   -- Replay. Only modules outside this run are imported.
-  let mods := [ns ++ `Gen.Paths, ns ++ `Gen.Image, ns ++ `Author, ns ++ `Gen.Witnesses]
+  let mods := [ns ++ `Gen.Paths, ns ++ `Gen.Image, ns ++ `Author, ns ++ `Gen.Witnesses] ++
+    if asked.any (·.interrupted) then [ns ++ `Gen.Interrupted] else []
   let mut imports : Array Import := #[]
   let mut new : Std.HashMap Name ConstantInfo := {}
   let mut machine : NameSet := {}
@@ -596,6 +600,8 @@ unsafe def accept (ns layout : Name) (request : String) : IO Json := do
     if (n matches .str _ "certified") && !machine.contains n then
       unless asked.any (fun r => layout ++ r.symbol ++ `certified == n) do
         fail s!"{n} was not requested"
+    if (n matches .str _ "interrupted") && !machine.contains n then
+      fail s!"{n} is declared by the author"
   -- State the results here, and let the new kernel compare them with the finished proofs.
   let mut proofs := []
   let mut certificates := #[]
@@ -608,12 +614,16 @@ unsafe def accept (ns layout : Name) (request : String) : IO Json := do
     let concrete := r.cases.map fun c =>
       let k := ns ++ `Concrete ++ r.symbol ++ c
       (k ++ `witnessed, mkApp2 (mkConst (k ++ `Result)) model (mkConst cert))
-    for (proof, type) in (cert, spec) :: concrete do
+    -- The same model and the same interface as in the certificate.
+    let lifted := if r.interrupted then
+      [(layout ++ r.symbol ++ `interrupted, mkApp3 (mkConst (fn ++ `InterruptedSpec))
+        (mkConst (ns ++ `image)) r.shape model)] else []
+    for (proof, type) in (cert, spec) :: concrete ++ lifted do
       let name := `PageOneAccepted ++ proof
       match env.addDeclCore 0 0 (.thmDecl { name, levelParams := [], type, value := mkConst proof }) none with
       | .ok e => env := e
       | .error _ => fail s!"{proof} does not state the result for {r.model}"
-    proofs := proofs ++ cert :: concrete.map (·.1)
+    proofs := proofs ++ cert :: (concrete ++ lifted).map (·.1)
     certificates := certificates.push (json% { "theorem": $(cert.toString), "model": $(r.model.toString) })
   -- One walk covers all of them. Every axiom in the union must be allowed.
   -- The author's unused lemmas are included, so no `sorry` can sit beside a pass.

@@ -143,8 +143,9 @@ class AcceptTests(unittest.TestCase):
         self.compile("Gen.Witnesses", WITNESSES.format(ns=self.NS))
         return self.ask("bump", model, shape, "scalarCase")
 
-    def ask(self, symbol, model, shape, *cases):
-        request = json.dumps([dict(symbol=symbol, model=model, shape=json.loads(shape), cases=cases)])
+    def ask(self, symbol, model, shape, *cases, interrupted=False):
+        request = json.dumps([dict(symbol=symbol, model=model, shape=json.loads(shape), cases=cases,
+                                   interrupted=interrupted)])
         return decision(self.lean("--run", str(ACCEPT), "accept", self.NS, "Demo", request).stdout)
 
     def meaning(self, built, shown=None):
@@ -520,6 +521,46 @@ abbrev Row.recordABI : Nat × List CertiFFI.Card.Entry.CallSafety.Certify.Record
             with self.subTest(text), self.assertRaisesRegex(ValueError, "line [34]:"):
                 self.read(copy.format(text))
 
+    # A statement that holds for every model and interface, so only the comparison can object.
+    INTERRUPTED = """import Stand.Author
+open CertiFFI.Card.Entry.CallSafety
+namespace Stand.Demo.bump
+def InterruptedSpec (_img : Nat) (shape : Certify.Shape) (f : BitVec 64 → BitVec 64) : Prop :=
+  shape = shape ∧ ∀ x, f x = f x
+{extra}
+theorem _root_.Demo.bump.{name} : InterruptedSpec Stand.image {shape} {model} := {proof}
+end Stand.Demo.bump
+"""
+
+    def lifted(self, author=HEAD + ONE + "def plusTwo (x : U) := x + 2\n" + cert("plusOne"), ask=True, **changes):
+        part = dict(extra="", name="interrupted", shape="abi", model="plusOne", proof="⟨rfl, fun _ => rfl⟩")
+        self.build(author)
+        self.compile("Gen.Witnesses", WITNESSES.format(ns=self.NS))
+        self.compile("Gen.Interrupted", self.INTERRUPTED.format(**part | changes))
+        return self.ask("bump", "plusOne", '["BoundShape.mk", false, 0, ["none"], 0, 0]', "scalarCase",
+                        interrupted=ask)
+
+    def test_interrupted(self):
+        report = self.lifted()
+        self.assertEqual(report["theorems"], ["Demo.bump.certified", "Stand.Concrete.bump.scalarCase.witnessed",
+                                              "Demo.bump.interrupted"])
+        self.assertEqual(report["certificates"], [dict(theorem="Demo.bump.certified", model="plusOne")])
+        # A module that nobody asked for is not read and gives no result.
+        self.assertNotIn("Demo.bump.interrupted", self.lifted(ask=False)["theorems"])
+
+    def test_interrupted_refused(self):
+        # Before the certify line, where the reader allows other declarations.
+        author = HEAD + ONE + "theorem Demo.bump.interrupted : True := trivial\n" + cert("plusOne")
+        for name, reason, changes in (
+                ("other model", "interrupted does not state the result", dict(model="plusTwo")),
+                ("other interface", "interrupted does not state the result", dict(shape="⟨1, none, 0, 0⟩")),
+                ("missing", "interrupted does not state the result", dict(name="spare")),
+                ("axiom", "on axiom Stand.Demo.bump.hole",
+                 dict(extra="axiom hole : False", proof="hole.elim")),
+                ("by the author", "is declared by the author", dict(author=author, name="spare", ask=False))):
+            with self.subTest(name), self.assertRaisesRegex(ValueError, reason):
+                self.lifted(**changes)
+
     def test_model_from_the_program(self):
         with self.assertRaisesRegex(ValueError, "depends on Stand.Demo.bump.scalarValue"):
             self.accept(WRAPPED, "mine")
@@ -553,7 +594,8 @@ end Demo.{fn}
 
     def several(self, *asked):
         shape = ["BoundShape.mk", False, 0, ["none"], 0, 0]
-        request = json.dumps([dict(symbol=fn, model=model, shape=shape, cases=[]) for fn, model in asked])
+        request = json.dumps([dict(symbol=fn, model=model, shape=shape, cases=[], interrupted=False)
+                              for fn, model in asked])
         return decision(self.lean("--run", str(ACCEPT), "accept", self.NS, "Demo", request).stdout)
 
     def test_several_certificates(self):
@@ -584,7 +626,8 @@ run_cmd Elab.Command.liftCoreM do
         both = ("bump", "plusOne"), ("score", "twice")
         self.assertEqual(len(self.several(*both)["certificates"]), 2)
         shape = ["BoundShape.mk", False, 0, ["none"], 0, 0]
-        request = json.dumps([dict(symbol=fn, model=model, shape=shape, cases=[]) for fn, model in both])
+        request = json.dumps([dict(symbol=fn, model=model, shape=shape, cases=[], interrupted=False)
+                              for fn, model in both])
         self.assertNotIn("PANIC", self.lean("--run", str(ACCEPT), "accept", self.NS, "Demo", request).stdout)
 
     def test_reads_several(self):
