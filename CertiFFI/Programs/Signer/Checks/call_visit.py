@@ -2,7 +2,7 @@
 """Specialize registered chain contracts to proved call prefixes."""
 from generate import PROGRAM, require
 from walk_gen.ct0 import _camel_name
-from walk_gen.function_entry import field_terms, pairs
+from walk_gen.function_entry import field_terms
 from field_descriptions import FIELD_CHAINS
 from scalar_descriptions import SCALAR_LEAVES
 from walk_gen.function_chain import chain_children
@@ -10,60 +10,9 @@ from walk_gen.function_field_chain import descent
 from walk_gen.function_field_groups import _shape as grouped_shape
 from walk_gen.safety.visit import returned
 from call_start import projections
+from call_binding import bind_child
 
 NS = PROGRAM.kernel + ".CallSafety.Gen"
-
-
-def _child(row, callee, roots):
-    """Static allocation projections for unconditional pointer arguments."""
-    require(row["guard"] == 0 and row["count"] == 1, "requires an indexed binding")
-    spec, depth = callee.spec, callee.depth
-    require(not spec.scalars and not list(pairs(spec)), "additional child predicates")
-    require(len(row["args"]) == len(row["windows"]) == len(spec.buffers), "pointer count")
-    stack = roots[0]
-    top = stack["size"] + row["sp"]
-    bot = top - depth
-    require(0 <= bot <= top <= stack["size"] and bot % 16 == 0, "child frame")
-    data = [f"z.stack + {bot}#64", "pc + 4#64"]
-    fields = ["by rw [bp.sp,stackEq,BitVec.add_assoc] <;> rfl",
-              "Standalone.link bp p.cursor.1",
-              f"(h.budget.carry path).slice {bot//16} {depth} (by decide)",
-              f"h.frame.subspan {bot} (by decide) rfl (by decide) (by decide)",
-              "mem.jump bp e.run"]
-    steps = [f"  have stackEq := Assembly.atOffset {stack['size']} {top} ({row['sp']}) h.sp ready.args.2.2.1 (by decide)"]
-    for b, window in zip(spec.buffers, row["windows"], strict=True):
-        pos, = [j for j, a in enumerate(row["args"]) if a["reg"] == b.reg]
-        a = row["args"][pos]
-        origin = a["root"]
-        require(a["source"] == "root" and a["width"] == 64 and not a["stride"]
-                and origin in roots and origin < 32 and window["root"] == origin
-                and b.active == "True" and isinstance(b.size, int)
-                and window["span"] == dict(off=a["off"], stride=0, size=b.size),
-                "requires a static register or frame root")
-        src = roots[origin]
-        bias = src["size"] if not origin else 0
-        off = bias + a["off"]
-        require(0 <= off and off + b.size <= src["size"], "outside caller allocation")
-        reg = src["reg"] if not origin else f"({src['reg']}.trans (BitVec.add_zero _).symm)"
-        root = "s.regs.SP_EL0" if not origin else f"s.regs.gpr[{origin-1}]"
-        data.append(f"{src['base']} + {off}#64")
-        steps.extend([
-            f"  have raw{pos} : u.regs.gpr[{b.reg}] = {root} + BitVec.ofInt 64 ({a['off']}) := by",
-            f"    obtain ⟨_,bind⟩ := ready.args.2.2.2 (row{row['caller']}_{row['word']}.args[{pos}]'(by decide)) (by decide)",
-            "    exact bind",
-            f"  have reg{pos} := Assembly.atOffset {bias} {off} ({a['off']}) {reg} raw{pos} (by decide)"])
-        fit = f"(by decide : {off} + {b.size} ≤ {src['size']})"
-        apart = (f"Apart.localSlots h.frame {bot} {off} (u := {depth}) (v := {b.size}) (by decide) {fit} (by decide)"
-                 if not origin else
-                 f"{src['apart']}.subwindows h.frame {src['span']} {bot} {off} (u := {depth}) (v := {b.size}) (by decide) {fit}")
-        fields.extend([f"Standalone.arg bp {b.reg} (by decide) reg{pos}",
-                       f"{src['span']}.subspan {off} {fit} rfl (by decide) (by decide)", apart])
-        if b.writable:
-            require(src["write"], "no write grant")
-            fields.append((f"Standalone.slices (h.budget.carry path) {off} {fit}" if not origin
-                           else f"Standalone.forwardWrite {src['write']} path {off} {fit}"))
-    steps.append("  exact ⟨" + ",\n    ".join(fields) + "⟩")
-    return "⟨" + ", ".join(data) + "⟩", "\n".join(steps)
 
 
 def leaf_mode(plan):
@@ -117,7 +66,7 @@ def emit(row, plans, specs, *, interior=False):
     (Standalone.linkedCode Shared.args) initial
   let z := childArgs a
   have ready := ready{key} h p mem"""
-    zterm, bind = _child(row, callee, projections(caller, parent.depth))
+    zterm, bind = bind_child(row, callee, projections(caller, parent.depth))
     leaf = leaf_mode(callee)
     loc = callee.returns[0]
     finish = "Run env 1 mid d"
