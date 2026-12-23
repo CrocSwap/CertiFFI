@@ -4,6 +4,7 @@ import argparse
 import fcntl
 import shutil
 import sys
+import unicodedata
 from hashlib import sha256
 import json
 from pathlib import Path
@@ -15,7 +16,8 @@ from . import certification, typed_spec, write_spec
 from .compose import Gap
 from ..encodings import require
 
-STD = {"propext", "Classical.choice", "Quot.sound"}
+CERTIFY = "CertiFFI.Card.Entry.CallSafety.Certify"
+ACCEPT = Path(__file__).with_name("accept.lean")
 
 
 def digest(path):
@@ -24,6 +26,57 @@ def digest(path):
 
 def write_json(path, data):
     path.write_text(json.dumps(data, indent=2, sort_keys=True) + "\n")
+
+
+# Default-ignorable or blank characters that Unicode does not class as marks or controls.
+BLANK = set("\u115f\u1160\u2800\u3164\uffa0")
+
+
+def visible(text):
+    """Refuse characters that a reader cannot see, or that alter how others are shown."""
+    for number, line in enumerate(re.split(r"\r?\n", text), 1):
+        for c in line:
+            kind = unicodedata.category(c)
+            require(c == " " or not (kind[0] in "CMZ" or c in BLANK),
+                    f"author file line {number}: unusual invisible character U+{ord(c):04X}")
+
+
+def preamble(ns, *, budget=False):
+    """Lines before the author's text. The budget matches that of the generated modules."""
+    return (f"import {ns}.Gen.Image\nopen CertiFFI {ns}\n"
+            f"open scoped {CERTIFY}\n" + "set_option maxHeartbeats 2000000\n" * budget)
+
+
+def offset(rendered, text):
+    """Byte position of the author's own text."""
+    return len(rendered[:rendered.index(text)].encode())
+
+
+def declared_shape(abi):
+    """The declared interface, for the checker to state on its own.
+
+    Lists are constructor applications of Certify, or typed lists. Nothing here
+    comes from the generated modules.
+    """
+    if isinstance(abi, write_spec.ByteOutput):
+        bound = ["Bound.length", abi.length]
+        source = (["Arg.scalar", 8, abi.argument] if abi.constant else
+                  ["Arg.ro", 8, abi.argument, bound])
+        relation = ["Relation.single"] if abi.constant else ["Relation.disjoint", 0, 1]
+        args, result = [["Arg.wo", 8, abi.target, bound], source], ["Result.ptr", 0, abi.target]
+    elif isinstance(abi, write_spec.Overlap32):
+        bound = ["Bound.length", abi.length]
+        args = [["Arg.rw", 32, abi.target, bound], ["Arg.ro", 32, abi.argument, bound]]
+        result, relation = ["Result.void"], ["Relation.overlap", 0, 1]
+    elif isinstance(abi, write_spec.Fixed32):
+        args = [["Arg.rw", 32, abi.target, ["Bound.fixed", 4]]]
+        result, relation = ["Result.void"], ["Relation.single"]
+    elif abi.extra_inputs:
+        return ["MultiShape.mk", ["list", "Nat", *abi.inputs], abi.result, abi.frame]
+    else:
+        bound = ["none"] if abi.length is None else ["some", abi.length]
+        return ["BoundShape.mk", abi.end, abi.input, bound, abi.result, abi.frame]
+    return ["WriteShape.mk", ["list", "Arg", *args], result, relation, 0]
 
 
 def _signed_word(fn, model):
@@ -44,6 +97,7 @@ def _signed_word(fn, model):
 
 def author(text, ns, attempt):
     """Keep the author's text intact between imports and the pass-one tactic."""
+    visible(text)
     kind = write_spec.form(text)
     if kind:
         layout, interfaces = write_spec.interfaces(text, kind)
@@ -52,11 +106,7 @@ def author(text, ns, attempt):
     require(len(interfaces) == 1, "declare exactly one function")
     name, = interfaces
     arr = kind is not None or interfaces[name].length is not None
-    rendered = f"import {ns}.Gen.Image\nopen CertiFFI {ns}\nopen scoped CertiFFI.Card.Entry.CallSafety.Certify\n"
-    if kind == "fixed" and attempt == 1:
-        # Match the generated module's budget for simplifying the four full expressions.
-        rendered += "set_option maxHeartbeats 2000000\n"
-    rendered += text
+    rendered = preamble(ns, budget=kind == "fixed" and attempt == 1) + text
     masked = typed_spec._headers(text).rstrip()
     require(re.search(rf"(?m)^[ \t]*layout[ \t]+{re.escape(layout)}[ \t]+from[ \t]+"
                       rf"(?:{re.escape(ns)}\.)?image[ \t]+using[ \t]+AAPCS64[ \t]*\r?$", masked),
@@ -94,18 +144,32 @@ def author(text, ns, attempt):
     return rendered, layout, name, arr
 
 
-def check_probes(log, names):
-    found = {}
-    disclosures = re.compile(
-        r"^'([^'\n]+)'\s+(?:depends on axioms:\s*\[([^\]]*)\]|does not depend on any axioms)[ \t]*$",
-        re.MULTILINE)
-    for match in disclosures.finditer(log):
-        name, items = match.groups()
-        require(name not in found, f"duplicate theorem: {name}")
-        found[name] = sorted(x.strip() for x in items.split(",")) if items else []
-    require(set(found) == set(names), f"unexpected theorem inventory: {found}")
-    require(all(set(x) <= STD for x in found.values()), f"unexpected axioms: {found}")
-    return found
+def check_reading(text, reading):
+    """The declaration found by text search must be the one Lean's parser found."""
+    masked = typed_spec._headers(text)
+    header = {"byte": write_spec._HEADER, "overlap": write_spec._OVERLAP,
+              "fixed": write_spec._FIXED}.get(write_spec.form(text), typed_spec._ABI)
+    for key, pattern in (("certify", header), ("layout", typed_spec._LAYOUT)):
+        # A writable header is matched together with its models clause.
+        ours = [re.sub(r"\s+", "", re.match(r"(?s).*\bkeeps\s+abi\b|.*", m[0])[0])
+                for m in pattern.finditer(masked)]
+        require(ours == [reading[key]], f"Lean reads a different {key} line: {reading[key]}")
+
+
+def decision(log):
+    """The last line of the checker is its answer. Anything else is a failure."""
+    lines = log.strip().splitlines()
+    try:
+        answer = json.loads(lines[-1]) if lines else None
+    except json.JSONDecodeError:
+        answer = None
+    if not isinstance(answer, dict):
+        raise RuntimeError("the checker gave no answer")
+    if "refused" in answer:
+        raise ValueError(f"author file line {answer['line']}: {answer['refused']}\n"
+                         f"    {answer['text'].strip()}")
+    require("failed" not in answer, answer.get("failed"))
+    return answer
 
 
 def author_errors(log):
@@ -162,6 +226,7 @@ def summary(report):
             }[report["abi"]]
             grant = f" The entry requires {grant}, with the alignment and bounds in the input contract."
         return (f"PASS  {theorem}\n"
+                f"Model: {report['accepted']['model']}, as defined in the author file.\n"
                 "For every valid entry with the declared code loaded, a matching access plan "
                 "and X30 set to a return "
                 "address below 2^55, there is a run to that address with the model result, "
@@ -169,7 +234,8 @@ def summary(report):
                 "Safe requires code in the allowed region, separate from the return target, "
                 "ending at or below 2^55 and protected from writes including tagged aliases. "
                 "CodeDet requires a unique instruction at each code address." + grant +
-                f"\nConcrete witnesses checked for {example}.")
+                f"\nConcrete witnesses checked for {example}."
+                "\nRead \"What a pass means and assumes\" in docs/MATRIX.md.")
     if status == "command_failed":
         if stage == "Author":
             if report.get("value_goals"):
@@ -183,6 +249,9 @@ def summary(report):
                        if report.get("generated_error") else
                        f"Build failed in {stage}. Check for a toolchain or resource failure.")
             return message + f" Report {stage}.log to the tool owner. A pass-2 proof cannot fix this."
+    if stage == "author syntax" and status == "invalid":
+        return ("The author file may contain only def, abbrev, theorem, namespace, section, open, "
+                "comments, one layout line and one certify line.\n" + report["reason"])
     prefix = "Tool limit or unsupported input" if status == "gap" else "Check failed"
     return f"{prefix} at {stage}. {report.get('reason', '')}"
 
@@ -234,14 +303,15 @@ def run_case(elf, source_file, attempt, out, ns, gen, result):
             result["stage"] = module
             record_command(out, module, ["lake", "build", ns+"."+module], result)
 
-        def probe(key, module, names):
-            result["stage"] = key
-            path = out / (key+".lean")
-            path.write_text("import "+ns+"."+module+"\n"+"".join(
-                "#print axioms "+n+"\n" for n in names))
-            log = record_command(out, key, ["lake", "env", "lean", "-j1",
-                                           "-EhasSorry", str(path)], result)
-            result["axioms"][key] = check_probes(log, names)
+        def ask(key, *args):
+            """Run the checker as a program. It never elaborates the author's file."""
+            command = ["lake", "env", "lean", "-j1", "--run", str(ACCEPT), *args]
+            try:
+                log = record_command(out, key, command, result)
+            except RuntimeError:
+                decision((out / (key+".log")).read_text(errors="replace"))
+                raise
+            return decision(log)
 
         # Both the conditional proof and its concrete uses must be generatable
         # before we ask Lake for the first dependency, even on a cold checkout.
@@ -256,15 +326,35 @@ def run_case(elf, source_file, attempt, out, ns, gen, result):
         result["stage"] = "toolchain"
         for tool in ("lake", "lean"):
             record_command(out, tool, [tool, "--version"], result)
-        for module in ("Gen.Paths", "Gen.Image", "Author"):
+        # The parser needs only the small module that declares layout and certify.
+        result["stage"] = "author syntax"
+        start = str(offset(source, text))
+        rendered = str((out / "Author.lean").resolve())
+        record_command(out, "Certify", ["lake", "build", CERTIFY], result)
+        reading = ask("syntax", "syntax", rendered, start, CERTIFY)
+        check_reading(text, reading)
+        for module in ("Gen.Paths", "Gen.Image"):
             build(module)
-        probe("certificate", "Author", [f"{layout}.{name}.certified"])
+        build("Author")
+        # Read the words again with the library's notation, and inspect the elaborated model.
+        result["stage"] = "model"
+        require(ask("model", "model", rendered, start, ns) == reading,
+                "the library changes how the author file is read")
         build("Gen.Witnesses")
+        result["stage"] = "acceptance"
         kinds = {"fixed": ("fixed",), "overlap": ("empty", "one", "overlap")}.get(
             kind, ("empty", "one") if arr else ("scalar",))
-        probe("concrete", "Gen.Witnesses",
-              [f"{ns}.Concrete.{name}.{k}Case.witnessed" for k in kinds])
-        result.update(stage="complete", status="pass")
+        _, interfaces = (write_spec.interfaces(text, kind) if kind else
+                         typed_spec.interfaces(text, strict=True))
+        shape = json.dumps(declared_shape(interfaces[name]))
+        accepted = ask("acceptance", "accept", ns, layout, name, reading["model"], shape,
+                       *(k+"Case" for k in kinds))
+        require(accepted["model"] == reading["model"], "unexpected model")
+        theorems = {f"{layout}.{name}.certified",
+                    *(f"{ns}.Concrete.{name}.{k}Case.witnessed" for k in kinds)}
+        require(set(accepted["theorems"]) == theorems, "unexpected theorem inventory")
+        accepted["interface"] = reading["certify"]
+        result.update(stage="complete", status="pass", accepted=accepted)
     except RuntimeError as exc:
         result.update(status="command_failed", reason=str(exc))
     except (ValueError, NotImplementedError) as exc:
@@ -325,7 +415,7 @@ def main():
     require(not out.is_relative_to(Path.cwd()), "keep evidence outside the checkout")
     out.mkdir(parents=True, exist_ok=False)
     result = dict(argv=sys.argv, python=sys.version, attempt=opts.attempt, commands={},
-                  sources={}, axioms={}, stage="inventory", status="error")
+                  sources={}, stage="inventory", status="error")
     owned = False
     lock = Path("lakefile.toml").open("rb")
     try:
@@ -359,6 +449,10 @@ def main():
                 if child.is_dir() and not any(child.iterdir()):
                     child.rmdir()
         lock.close()
+        if result["status"] != "pass":
+            # A late failure must not leave an entry that reads like a certificate.
+            result.pop("accepted", None)
+            (out/"acceptance.log").unlink(missing_ok=True)
         write_json(out/"result.json", result)
     print(summary(result))
     return int(result["status"] != "pass")
