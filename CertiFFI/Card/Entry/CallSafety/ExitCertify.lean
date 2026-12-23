@@ -78,31 +78,33 @@ private def exitArray (first : Option (Ident × Ident × Ident)) (reg kind bound
     `(term| ExitArg.array $r (.sameLength 0))
   | _ => Macro.throwErrorAt kind "expected length, endAt or sameLength"
 
-declare_syntax_cat exit_result (behavior := both)
-scoped syntax ident ("@" ident)? : exit_result
-scoped syntax &"ptr" ident "@" ident : exit_result
-scoped syntax &"ptr" ident "@" ident &"or" &"null" : exit_result
-
-private def exitIndex (arrays : Array Ident) (xs : Ident) : MacroM (TSyntax `num) := do
-  let some i := arrays.findIdx? (·.getId == xs.getId)
-    | Macro.throwErrorAt xs "expected the name of an array argument"
-  return Syntax.mkNatLit i
+-- A named parser instead of a syntax category, whose constant would live outside this module.
+syntax exitResult := (&"ptr" ident "@" ident (&"or" &"null")?) <|> (ident ("@" ident)?)
 
 /-- The type of the model's result and its place in the machine state. -/
-private def exitResult (arrays : Array Ident) : TSyntax `exit_result → MacroM (Term × Term)
-  | `(exit_result| $r:ident) => do
-    return (← `(term| Word), ← `(term| ExitResult.value $(← exitRegister r)))
-  | `(exit_result| $ty:ident @ $r:ident) => do
-    unless ty.getId == `U32 || ty.getId == `I32 do
-      Macro.throwErrorAt ty "expected U32 or I32 for a 32-bit result"
-    return (← `(term| $ty), ← `(term| ExitResult.value $(← exitRegister r)))
-  | `(exit_result| ptr $xs:ident @ $r:ident or null) => do
-    return (← `(term| Option Nat),
-      ← `(term| ExitResult.pointerOrNull $(← exitIndex arrays xs) $(← exitRegister r)))
-  | `(exit_result| ptr $xs:ident @ $r:ident) => do
-    return (← `(term| Nat),
-      ← `(term| ExitResult.pointer $(← exitIndex arrays xs) $(← exitRegister r)))
-  | stx => Macro.throwErrorAt stx "unsupported result"
+private def exitResultTerms (arrays : Array Ident) (stx : TSyntax ``exitResult) :
+    MacroM (Term × Term) := do
+  let mut ids : Array Ident := #[]
+  let mut words : Array String := #[]
+  for s in stx.raw.topDown do
+    match s with
+    | .ident .. => ids := ids.push ⟨s⟩
+    | .atom _ w => words := words.push w
+    | _ => pure ()
+  let first : Ident := ids.getD 0 ⟨.missing⟩
+  let last : Ident := ids.getD (ids.size - 1) ⟨.missing⟩
+  let reg ← exitRegister last
+  if words.contains "ptr" then
+    let some i := arrays.findIdx? (·.getId == first.getId)
+      | Macro.throwErrorAt first "expected the name of an array argument"
+    let index := Syntax.mkNatLit i
+    if words.contains "null" then
+      return (← `(term| Option Nat), ← `(term| ExitResult.pointerOrNull $index $reg))
+    return (← `(term| Nat), ← `(term| ExitResult.pointer $index $reg))
+  if ids.size == 1 then return (← `(term| Word), ← `(term| ExitResult.value $reg))
+  unless first.getId == `U32 || first.getId == `I32 do
+    Macro.throwErrorAt first "expected U32 or I32 for a 32-bit result"
+  return (← `(term| $first), ← `(term| ExitResult.value $reg))
 
 private def exitCommand (fn : Ident) (arrays : Array (Ident × Term × Term))
     (names : Array Ident) (tys : Array Term) (widths : Array (Option (TSyntax `num)))
@@ -139,34 +141,34 @@ searches import this file, so the search reading takes precedence here. -/
 scoped syntax (priority := high) "certify" ident
   "(" ident ":" &"roArray" term:max (num)? "@" ident ident ident ")"
   ("(" ident ":" term:max (num)? "@" ident ")")*
-  &"returns" exit_result &"frame" num &"keeps" &"abi"
+  &"returns" exitResult &"frame" num &"keeps" &"abi"
   "models" ident "by" tacticSeq : command
 
 scoped syntax (priority := high) "certify" ident
   "(" ident ":" &"roArray" term:max (num)? "@" ident ident ident ")"
   "(" ident ":" &"roArray" term:max (num)? "@" ident ident ident ")"
   ("(" ident ":" term:max (num)? "@" ident ")")*
-  &"returns" exit_result &"frame" num &"keeps" &"abi"
+  &"returns" exitResult &"frame" num &"keeps" &"abi"
   "models" ident "by" tacticSeq : command
 
 macro_rules
   | `(command| certify $fn:ident
       ($xs:ident : roArray $ty:term $[$w:num]? @ $reg:ident $kind:ident $bound:ident)
       $[($names:ident : $tys:term $[$bits:num]? @ $regs:ident)]*
-      returns $result:exit_result frame $frame:num keeps abi
+      returns $result:exitResult frame $frame:num keeps abi
       models $model:ident by $proof:tacticSeq) => do
     let a ← exitArray none reg kind bound
-    let (range, desc) ← exitResult #[xs] result
+    let (range, desc) ← exitResultTerms #[xs] result
     exitCommand fn #[(xs, ← exitType ty w, a)] names tys bits regs range desc frame model proof
   | `(command| certify $fn:ident
       ($xs:ident : roArray $ty:term $[$w:num]? @ $reg:ident $kind:ident $bound:ident)
       ($ys:ident : roArray $ty':term $[$w':num]? @ $reg':ident $kind':ident $bound':ident)
       $[($names:ident : $tys:term $[$bits:num]? @ $regs:ident)]*
-      returns $result:exit_result frame $frame:num keeps abi
+      returns $result:exitResult frame $frame:num keeps abi
       models $model:ident by $proof:tacticSeq) => do
     let a ← exitArray none reg kind bound
     let b ← exitArray (some (xs, kind, bound)) reg' kind' bound'
-    let (range, desc) ← exitResult #[xs, ys] result
+    let (range, desc) ← exitResultTerms #[xs, ys] result
     exitCommand fn #[(xs, ← exitType ty w, a), (ys, ← exitType ty' w', b)]
       names tys bits regs range desc frame model proof
 
