@@ -568,7 +568,7 @@ uint64_t thrice(uint64_t x) { return bump(3 * x); }
 
 If the model of `thrice` used `x + x` instead of `3 * x`, a goal about the argument of `bump` would remain. The code of `bump` does not appear in it.
 
-The certificate of a caller assumes the code of every function it reaches, and the pass message says so. A called function can itself end in such a call. Two callers can share one called function.
+The certificate of a caller assumes that the code of every function it reaches is loaded, under the same conditions as its own code. The pass message says so. A called function can itself end in such a call. Two callers can share one called function.
 
 Limits, each reported by name with the function and the instruction:
 
