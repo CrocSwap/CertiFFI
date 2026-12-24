@@ -25,7 +25,7 @@ inductive ControlWord : BitVec 32 → Prop where
 
 theorem ControlWord.split {w : BitVec 32} (h : ControlWord w) : BranchWord w ∨ MrsWord w := by
   cases h with
-  | comparator => exact .inl .comparator
+  | comparator => exact .inl (.ret (by decide +kernel))
 
 theorem plainComparator {i : Nat} (hi : i < 35) :
     (words i).extractLsb' 12 20 ≠ 0xD69F0#20 := by

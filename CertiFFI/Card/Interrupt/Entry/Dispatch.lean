@@ -28,7 +28,6 @@ inductive MrsWord : BitVec 32 → Prop where
 
 open IsaWitness.Forms.Impl.Forms.Branch in
 inductive BranchWord : BitVec 32 → Prop where
-  | comparator : BranchWord (words 34)
   | jump {w : BitVec 32} : B.encode (w.extractLsb' 0 26) = w → BranchWord w
   | link {w : BitVec 32} : BL.encode (w.extractLsb' 0 26) = w → BranchWord w
   | ret {w : BitVec 32} : RET.encode ⟨w.extractLsb' 5 5⟩ = w → BranchWord w
