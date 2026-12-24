@@ -12,7 +12,7 @@ from . import compare_value, loop_condition
 from .transfer import writes_flags
 from .loop_paths import zero_registers
 from .loop_join import Arm, Split, select
-from .loop_memory import EXTENDS, SIGNED, access, effective
+from .loop_memory import EXTENDS, SIGNED, SIGNED_POST, access, effective, loaded
 from .loop_stop import REVERSED_ORDER
 from .record_spec import RecordInterface
 from .scalar import operation
@@ -248,7 +248,7 @@ def _propagate(p, path, start, view, comparisons):
                       "expected a full-width index scaled by the element width")
             else:
                 _need(p, i, size == width and off == 0, "unproved effective address")
-            g[f[-1]] = element
+            g[f[-1]] = Value(loaded(r, "{d}")[0])
             if wb is not None:
                 _need(p, i, wb == width, "unproved load writeback")
                 g[w.base] = "advanced"
@@ -493,15 +493,15 @@ def _update(r, i, prev, nxt, data="d", *, decrement=False):
   exact Vector.setIfInBounds_eq_of_size_le (by decide)"""
     elif t.startswith("ld"):
         rn, size, rt, _, wb = access(r)
-        if t in SIGNED:
+        if t in SIGNED - SIGNED_POST:
             raise Gap(i, t, "load", f"the code {EXTENDS}")
         def load(z):
             put = f"{g}.setIfInBounds {rt} {z}"
             if wb is not None:
                 return f"({put}).setIfInBounds {rn} ({g}[{rn}] + {wb}#64)"
             return put
-        value = load(data if size == 8 else f"({data}.setWidth 64)")
-        lemma = f"Transfer.loadX {data}" if size == 8 else f"Transfer.loadW {data} (by decide)"
+        z, lemma = loaded(r, data)
+        value = load(z)
         proof = f"congrArg (fun z => {load('z')}) ({lemma})"
     else:
         rd = f[1] if t in ("addImm", "subImm", "addsImm", "subsImm") else f[-1]

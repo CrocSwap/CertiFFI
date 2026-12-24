@@ -26,6 +26,9 @@ INDEXED = [(30, 1), *BYTE_INDEXED]
 INDEXED_SIGNED = frozenset({"ldrsbReg", "ldrshReg", "ldrswReg"})
 INDEXED_LOADS = INDEXED_SIGNED | {"ldrReg", "ldrbReg", "ldrhReg"}
 INDEXED_TRANSFERS = INDEXED_LOADS | {"strReg", "strbReg", "strhReg"}
+# Post-index loads: tag, bits read, form name and whether the value is sign-extended.
+POST_LOADS = {"ldrbPost": (8, "Ldrb", False), "ldrhPost": (16, "Ldrh", False),
+              "ldrsbPost": (8, "Ldrsb", True), "ldrshPost": (16, "Ldrsh", True), "ldrswPost": (32, "Ldrsw", True)}
 SMALL = [(10, 12), RN, RT]
 COMPARE = [SF, (5, 19), RT]
 INDEX = [(12, 9), RN, RT]
@@ -160,9 +163,9 @@ def decode(symbol, i, word, encodings=ENCODINGS, allow_dit_sys=False):
         require(fields[-4] & 2 != 0, f"reserved register offset at {where}")
     if tag in ("addExtend", "addsExtend", "subsExtend"):
         require(fields[3] <= 4, f"reserved extended shift at {where}")
-    if tag in ("ldrbPost", "ldrhPost", "strbPost"):
+    if tag in POST_LOADS or tag == "strbPost":
         # The writeback must not target the transfer register.
-        require(fields[1] != fields[2] or fields[1] == 31,
+        require(fields[-2] != fields[-1] or fields[-2] == 31,
                 f"writeback overlap at {where}")
     flow, targets = edges(i, tag, fields)
     return Row(word, tag, fields, flow, targets, link=i + 1 if tag == "blr" else None)

@@ -40,6 +40,9 @@ inductive Op where
   | strbU : LoadStore.StrbImmU.Fields → Op
   | ldrbPost : LoadStore.LdrbImmPost.Fields → Op
   | ldrhPost : LoadStore.LdrhImmPost.Fields → Op
+  | ldrsbPost : LoadStore.LdrsbImmPost.Fields → Op
+  | ldrshPost : LoadStore.LdrshImmPost.Fields → Op
+  | ldrswPost : LoadStore.LdrswImmPost.Fields → Op
   | strbPost : LoadStore.StrbImmPost.Fields → Op
   | ldrReg : LoadStore.LdrReg.Fields → Op
   | ldrbReg : LoadStore.LdrbReg.Fields → Op
@@ -147,6 +150,9 @@ def Op.form : Op → Form
   | .strbU _ => LoadStore.StrbImmU.form
   | .ldrbPost _ => LoadStore.LdrbImmPost.form
   | .ldrhPost _ => LoadStore.LdrhImmPost.form
+  | .ldrsbPost _ => LoadStore.LdrsbImmPost.form
+  | .ldrshPost _ => LoadStore.LdrshImmPost.form
+  | .ldrswPost _ => LoadStore.LdrswImmPost.form
   | .strbPost _ => LoadStore.StrbImmPost.form
   | .ldrReg _ => LoadStore.LdrReg.form
   | .ldrbReg _ => LoadStore.LdrbReg.form
@@ -254,6 +260,9 @@ def Op.encode : Op → BitVec 32
   | .strbU x => LoadStore.StrbImmU.encode x
   | .ldrbPost x => LoadStore.LdrbImmPost.encode x
   | .ldrhPost x => LoadStore.LdrhImmPost.encode x
+  | .ldrsbPost x => LoadStore.LdrsbImmPost.encode x
+  | .ldrshPost x => LoadStore.LdrshImmPost.encode x
+  | .ldrswPost x => LoadStore.LdrswImmPost.encode x
   | .strbPost x => LoadStore.StrbImmPost.encode x
   | .ldrReg x => LoadStore.LdrReg.encode x
   | .ldrbReg x => LoadStore.LdrbReg.encode x
@@ -335,15 +344,18 @@ def Op.encode : Op → BitVec 32
   | .blr x => Branch.BLR.encode x
   | .strPre x => LoadStore.StrImmPre.encode x
 
-/-- The byte and halfword post-index forms, whose base register is written back. -/
+/-- The byte, halfword and signed post-index forms, whose base register is written back. -/
 def Op.postIndexed : Op → Bool
-  | .ldrbPost _ | .ldrhPost _ | .strbPost _ => true
+  | .ldrbPost _ | .ldrhPost _ | .ldrsbPost _ | .ldrshPost _ | .ldrswPost _ | .strbPost _ => true
   | _ => false
 
 /-- The writeback register is not the transfer register. Other forms pass. -/
 def Op.writebackSeparate : Op → Bool
   | .ldrbPost x => !LoadStore.LdrbImmPost.overlap x
   | .ldrhPost x => !LoadStore.LdrhImmPost.overlap x
+  | .ldrsbPost x => !LoadStore.LdrsbImmPost.overlap x
+  | .ldrshPost x => !LoadStore.LdrshImmPost.overlap x
+  | .ldrswPost x => !LoadStore.LdrswImmPost.overlap x
   | .strbPost x => !LoadStore.StrbImmPost.overlap x
   | _ => true
 
@@ -356,6 +368,24 @@ theorem Op.load_separate {op : Op} {x : LoadStore.LdrbImmPost.Fields}
 theorem Op.loadHalf_separate {op : Op} {x : LoadStore.LdrhImmPost.Fields}
     (e : op = .ldrhPost x) (h : op.writebackSeparate = true) :
     LoadStore.LdrhImmPost.overlap x = false := by
+  subst e
+  simpa [Op.writebackSeparate] using h
+
+theorem Op.loadSb_separate {op : Op} {x : LoadStore.LdrsbImmPost.Fields}
+    (e : op = .ldrsbPost x) (h : op.writebackSeparate = true) :
+    LoadStore.LdrsbImmPost.overlap x = false := by
+  subst e
+  simpa [Op.writebackSeparate] using h
+
+theorem Op.loadSh_separate {op : Op} {x : LoadStore.LdrshImmPost.Fields}
+    (e : op = .ldrshPost x) (h : op.writebackSeparate = true) :
+    LoadStore.LdrshImmPost.overlap x = false := by
+  subst e
+  simpa [Op.writebackSeparate] using h
+
+theorem Op.loadSw_separate {op : Op} {x : LoadStore.LdrswImmPost.Fields}
+    (e : op = .ldrswPost x) (h : op.writebackSeparate = true) :
+    LoadStore.LdrswImmPost.overlap x = false := by
   subst e
   simpa [Op.writebackSeparate] using h
 

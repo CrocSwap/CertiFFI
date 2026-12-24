@@ -5,7 +5,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Dict, Tuple
 
-from .encodings import require
+from .encodings import POST_LOADS, require
 from .paths import exit_parts, follow, loop_parts
 
 
@@ -279,7 +279,7 @@ def render_byte_loop(cfg: EmitConfig, name: str, data) -> str:
     """Every positive trip count and the writeback checks. A leading
     cbz is a length guard and also gets its zero-length exit."""
     guarded = data[1][0].tag == "cbz"
-    post = [i for i, row in enumerate(data[1]) if row.tag in ("ldrbPost", "ldrhPost", "strbPost")]
+    post = [i for i, row in enumerate(data[1]) if row.tag in (*POST_LOADS, "strbPost")]
     require(post, f"no post-index access in {name}")
     parts = []
     if guarded:

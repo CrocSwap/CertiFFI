@@ -30,8 +30,8 @@ def width(row: Row, alignment: int | None = None) -> int:
         allowed = (8,)
     elif tag in ("ldrbU", "strbU", "ldrbPost", "strbPost"):
         allowed = (1,)
-    elif tag == "ldrhPost":
-        allowed = (2,)
+    elif tag in ("ldrhPost", "ldrsbPost", "ldrshPost", "ldrswPost"):
+        allowed = ({"ldrsbPost": 1, "ldrswPost": 4}.get(tag, 2),)
     elif tag == "ldp":
         allowed = (8, 4, 1) if row.fields[0] else (8,)
     elif tag in ("ldrU", "ldrPost", "ldur"):

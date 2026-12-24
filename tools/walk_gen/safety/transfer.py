@@ -97,9 +97,9 @@ def memory(row):
     elif t in _INDEX_BYTES:
         rn, rt = f[-2:]
         return rn, _INDEX_BYTES[t], (rt,), None, None
-    elif t in ("ldrsbU", "ldrshU", "ldrswU", "ldursb", "ldursh", "ldursw"):
+    elif t in ("ldrsbU", "ldrshU", "ldrswU", "ldursb", "ldursh", "ldursw", "ldrsbPost", "ldrshPost", "ldrswPost"):
         imm, rn, rt = f[-3:]
-        kind = t[-2] if t.endswith("U") else t[-1]
+        kind = t[4] if t.endswith(("U", "Post")) else t[-1]
         width = {"b": 1, "h": 2, "w": 4}[kind]
         disp = imm*width if t.endswith("U") else signed(imm, 9)
         lanes = (rt,)

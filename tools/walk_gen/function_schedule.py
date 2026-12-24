@@ -54,7 +54,7 @@ def _live(rows, edges, peak):
             depth += (1 if tag == "subImm" else -1) * (f[3] << (12 * f[4]))
         elif tag in ("stpPre", "stpPost", "ldpPost", "ldpPre") and f[3] == 31:
             depth -= (8 if f[0] else 4) * (f[1] if f[1] < 64 else f[1] - 128)
-        elif tag in ("strbPost", "ldrbPost", "ldrhPost") and f[1] == 31:
+        elif tag in ("strbPost", "ldrbPost", "ldrhPost", "ldrsbPost", "ldrshPost", "ldrswPost") and f[-2] == 31:
             raise ValueError("unsupported SP writeback")
         if depth < 0 or depth > peak or depth % 16:
             raise ValueError(f"bad SP at {i}")

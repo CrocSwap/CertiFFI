@@ -100,6 +100,7 @@ def _entries():
     memory("stp", "StpW StpX StpWHalf StpXHalf")
     memory("ldpPost", "LdpPost LdpPostFlags")
     memory("stpPost stpPre ldur stur sturb strPost strPre ldrbPost ldrhPost strbPost")
+    memory("ldrsbPost ldrshPost ldrswPost")
     memory("ldrPost", "LdrPost LdrPostNormal")
     memory("ldrU", "LdrU LdrUNormal")
     memory("strU ldrhU strhU ldrbU strbU strReg strhReg")

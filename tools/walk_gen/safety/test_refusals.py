@@ -6,6 +6,8 @@ import unittest
 from unittest.mock import patch
 
 from . import compose, linked, matrix
+from ..encodings import decode
+from ..kernel_encodings import ALL_ENCODINGS
 
 ARRAY = "certify Demo.f (xs : roArray {} @ x0 length x1) returns x0 frame 0 keeps abi\n{}  models m\n"
 FOLD = "  loop xs.prefix p => m p\n"
@@ -68,10 +70,13 @@ class RefusalTests(unittest.TestCase):
         self.assertEqual(matrix.vector("another reason"), "")
 
     def test_signed_post_index(self):
-        # ldrsb x1, [x2], #1; ldrsh x1, [x2], #2; ldrsw x1, [x2], #4; ldrsb w4, [x1, #1]!
-        for word in (0x38801441, 0x78802441, 0xB8804441, 0x38C01C24):
-            self.assertIn("This instruction extends an element with its sign",
-                          matrix.vector(f"unsupported or ambiguous walker form at f[4] {word:#010x}"))
+        # ldrsb x1, [x2], #1; ldrsh x1, [x2], #2; ldrsw x1, [x2], #4; ldrsb w1, [x2], #1 now decode.
+        for word, tag in ((0x38801441, "ldrsbPost"), (0x78802441, "ldrshPost"), (0xB8804441, "ldrswPost"),
+                          (0x38C01441, "ldrsbPost")):
+            self.assertEqual(decode("f", 4, word, ALL_ENCODINGS).tag, tag)
+        # ldrsb w4, [x1, #1]! still does not, and the message says why.
+        self.assertIn("This instruction extends an element with its sign",
+                      matrix.vector("unsupported or ambiguous walker form at f[4] 0x38c01c24"))
         # ldrb w4, [x1], #1; ldr x4, [x1], #8; ldrsb w4, [x1, x3]; ldursb w4, [x1, #1]; ldaddal w1, w2, [x0]
         for word in (0x38401424, 0xF8408424, 0x38E36824, 0x38C01024, 0xB8E10002):
             self.assertEqual(matrix.vector(f"unsupported or ambiguous walker form at f[4] {word:#010x}"), "")

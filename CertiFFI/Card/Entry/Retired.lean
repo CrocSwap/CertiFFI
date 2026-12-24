@@ -94,6 +94,9 @@ def shape : Listing.Op → Shape
   | .strPre x => .memory ⟨x.Rn,LoadStore.StrImmPre.offset x,
       IsaWitness.Forms.Impl.LdstKit.dbytes (LoadStore.StrImmPre.dsz x),true,none⟩
   | .ldrhPost x => .memory ⟨x.Rn,0,2,false,none⟩
+  | .ldrsbPost x => .memory ⟨x.Rn,0,1,false,none⟩
+  | .ldrshPost x => .memory ⟨x.Rn,0,2,false,none⟩
+  | .ldrswPost x => .memory ⟨x.Rn,0,4,false,none⟩
   | .ldrbPost x => .memory ⟨x.Rn,0,1,false,none⟩
   | .strbPost x => .memory ⟨x.Rn,0,1,true,none⟩
   | .stpPost x => .memory ⟨x.Rn,0,

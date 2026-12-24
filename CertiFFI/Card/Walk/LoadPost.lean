@@ -370,5 +370,50 @@ theorem ldrhPost {s : State} {pc : BitVec 64} {w : BitVec 32}
     16 32 false x.Rn x.Rt (LdrhImmPost.offset x) true true
     (KitLoadPost.ldrhPost_shape x hov Rat) d g
 
+/-- **`ldrsb Xt|Wt, [Xn|SP], #imm`** (post-index, no writeback overlap), one line:
+the byte at the base is sign-extended into `regsz` bits of `X[Rt]`, then the base
+advances by the offset. -/
+theorem ldrsbPost {s : State} {pc : BitVec 64} {w : BitVec 32}
+    (r : CertiFFI.Card.Walk.Ready s pc w) (x : LdrsbImmPost.Fields)
+    (cf : classifyForm w = some LdrsbImmPost.form) (enc : LdrsbImmPost.encode x = w)
+    (hov : LdrsbImmPost.overlap x = false) (d : BitVec (dbytes 8 * 8))
+    (g : LoadWbView s w LdrsbImmPost.form.seeIndex 8 x.Rn (baseVal x.Rn s.regs) d) :
+    ∃ t, SailCycleV42 Rat s t ∧ t.regs.PSTATE.EL = 0#2 ∧
+      LoadWbPost s t x.Rt x.Rn (loadVal 8 (LdrsbImmPost.regsz x) true (Sail.BitVec.castWidth d))
+        (baseVal x.Rn s.regs + LdrsbImmPost.offset x) :=
+  loadWb r LdrsbImmPost.data rfl cf x enc LdrsbImmPost.form.seeIndex [4492, 4493, 4494] 4463 4464
+    8 (LdrsbImmPost.regsz x) true x.Rn x.Rt (LdrsbImmPost.offset x) true true
+    (KitLoadPost.ldrsbPost_shape x hov Rat) d g
+
+/-- **`ldrsh Xt|Wt, [Xn|SP], #imm`** (post-index, no writeback overlap), one line:
+the halfword at the base is sign-extended into `regsz` bits of `X[Rt]`, then the base
+advances by the offset. -/
+theorem ldrshPost {s : State} {pc : BitVec 64} {w : BitVec 32}
+    (r : CertiFFI.Card.Walk.Ready s pc w) (x : LdrshImmPost.Fields)
+    (cf : classifyForm w = some LdrshImmPost.form) (enc : LdrshImmPost.encode x = w)
+    (hov : LdrshImmPost.overlap x = false) (d : BitVec (dbytes 16 * 8))
+    (g : LoadWbView s w LdrshImmPost.form.seeIndex 16 x.Rn (baseVal x.Rn s.regs) d) :
+    ∃ t, SailCycleV42 Rat s t ∧ t.regs.PSTATE.EL = 0#2 ∧
+      LoadWbPost s t x.Rt x.Rn (loadVal 16 (LdrshImmPost.regsz x) true (Sail.BitVec.castWidth d))
+        (baseVal x.Rn s.regs + LdrshImmPost.offset x) :=
+  loadWb r LdrshImmPost.data rfl cf x enc LdrshImmPost.form.seeIndex [4501, 4502, 4503] 4463 4464
+    16 (LdrshImmPost.regsz x) true x.Rn x.Rt (LdrshImmPost.offset x) true true
+    (KitLoadPost.ldrshPost_shape x hov Rat) d g
+
+/-- **`ldrsw Xt|Wt, [Xn|SP], #imm`** (post-index, no writeback overlap), one line:
+the word at the base is sign-extended into `regsz` bits of `X[Rt]`, then the base
+advances by the offset. -/
+theorem ldrswPost {s : State} {pc : BitVec 64} {w : BitVec 32}
+    (r : CertiFFI.Card.Walk.Ready s pc w) (x : LdrswImmPost.Fields)
+    (cf : classifyForm w = some LdrswImmPost.form) (enc : LdrswImmPost.encode x = w)
+    (hov : LdrswImmPost.overlap x = false) (d : BitVec (dbytes 32 * 8))
+    (g : LoadWbView s w LdrswImmPost.form.seeIndex 32 x.Rn (baseVal x.Rn s.regs) d) :
+    ∃ t, SailCycleV42 Rat s t ∧ t.regs.PSTATE.EL = 0#2 ∧
+      LoadWbPost s t x.Rt x.Rn (loadVal 32 (LdrswImmPost.regsz x) true (Sail.BitVec.castWidth d))
+        (baseVal x.Rn s.regs + LdrswImmPost.offset x) :=
+  loadWb r LdrswImmPost.data rfl cf x enc LdrswImmPost.form.seeIndex [4510, 4511, 4512] 4463 4464
+    32 (LdrswImmPost.regsz x) true x.Rn x.Rt (LdrswImmPost.offset x) true true
+    (KitLoadPost.ldrswPost_shape x hov Rat) d g
+
 end CertiFFI.Card.Walk
 end

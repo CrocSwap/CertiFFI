@@ -8,7 +8,8 @@ from .loop_skeleton import Unsupported
 INDEX_LOAD = frozenset(("ldrhReg", "ldrsbReg", "ldrshReg", "ldrswReg"))
 INDEX_STORE = frozenset(("strhReg", "strReg"))
 EXTENDED = INDEX_LOAD | INDEX_STORE
-SIGNED = frozenset(SIGNED_OFFSETS) | {"ldrsbReg", "ldrshReg", "ldrswReg"}
+SIGNED_POST = frozenset(("ldrsbPost", "ldrshPost", "ldrswPost"))
+SIGNED = frozenset(SIGNED_OFFSETS) | {"ldrsbReg", "ldrshReg", "ldrswReg"} | SIGNED_POST
 EXTENDS = ("extends an element with its sign. Loops of this form support only loads that extend with zeros, even if the "
            "model extends with the sign. In C this comes from a signed element type, for example int8_t")
 SUPPORTED = EXTENDED | SIGNED | {"sturb"} | frozenset(("ldrbReg", "strbReg", "ldrbPost", "ldrhPost", "strbPost", "ldrbU", "strbU",
@@ -31,11 +32,11 @@ def access(row, *, frame=False):
     if row.tag not in SUPPORTED:
         raise Unsupported(f"no recorded scalar step for {row.tag}")
     rn, size, (rt,), off, wb = memory(row)
-    if row.tag in EXTENDED | SIGNED | {"sturb"}:
+    if row.tag in EXTENDED | SIGNED - SIGNED_POST | {"sturb"}:
         if off is None and row.fields[-4] not in (2, 3, 6, 7):
             raise Unsupported("reserved register offset")
         return rn, size, rt, off, wb
-    if row.tag == "ldrhPost":
+    if row.tag == "ldrhPost" or row.tag in SIGNED_POST:
         return rn, size, rt, off, wb
     zero = rt == 31 and row.tag in ("strPost", "strU", "strbU", "strbPost")
     link = rn == 31 and row.fields == LINK.get(row.tag)
@@ -78,6 +79,22 @@ def effective(row, pre):
 def _check_data(row, data):
     if row.tag.startswith("ld") != (data is not None):
         raise Unsupported(f"{row.tag} needs data exactly for a read")
+
+
+def loaded(row, data):
+    """The 64-bit register value of a load of `data`, and the Transfer lemma that proves it.
+
+    A signed load extends the sign: to 64 bits for LDRSW and for LDRSB and LDRSH into X,
+    to 32 bits with a zero upper half for LDRSB and LDRSH into W.
+    """
+    size = memory(row)[1]
+    if row.tag in SIGNED:
+        if size == 4 or row.fields[0] == 0:
+            return f"({data}.signExtend 64)", f"Transfer.loadSX {data} (by decide)"
+        return f"(({data}.signExtend 32).setWidth 64)", f"Transfer.loadSW {data} (by decide)"
+    if size == 8:
+        return data, f"Transfer.loadX {data}"
+    return f"({data}.setWidth 64)", f"Transfer.loadW {data} (by decide)"
 
 
 def result(row, pre, address, data=None):

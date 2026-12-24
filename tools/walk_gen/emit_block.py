@@ -15,7 +15,7 @@ and emits `<Fn>Blocks.lean` containing, for each basic block `k`:
 from dataclasses import dataclass
 from typing import List, Optional, Tuple
 
-from .encodings import INDEXED_LOADS, INDEXED_SIGNED, INDEXED_TRANSFERS, require_targets, target_gaps
+from .encodings import INDEXED_LOADS, INDEXED_SIGNED, INDEXED_TRANSFERS, POST_LOADS, require_targets, target_gaps
 from .render import EmitConfig, Span, module
 
 
@@ -90,7 +90,7 @@ SUPPORTED_BLOCK_TAGS = frozenset({
     "csel", "csinc", "csinv", "csneg", "ccmpReg", "ccmpImm", "ccmnImm",
     "ldp", "stp", "stpPre", "stpPost", "ldpPost",
     "ldrU", "ldur", "strU", "stur", "ldrPost", "strPost",
-    *SIGNED_OFFSETS, *INDEXED_TRANSFERS, "sturb", "ldrbU", "strbU", "ldrbPost", "ldrhPost", "strbPost",
+    *SIGNED_OFFSETS, *INDEXED_TRANSFERS, *POST_LOADS, "sturb", "ldrbU", "strbU", "strbPost",
     *BLOCK_END_TAGS,
     "nop", "sb", "mrs", "msr", "msrImm",
 })
@@ -911,10 +911,10 @@ def _emit_step_info(
                 f"{cont_i()} {nr_i()} {hnext_pf()} {dk} {dk} rfl {sp_arg} {ok_acc}.hWr_{i}"
             )
         step = _step_strbu
-    elif tag in ("ldrbPost", "ldrhPost"):
-        half = tag == "ldrhPost"
-        bits, form = (16, "Ldrh") if half else (8, "Ldrb")
-        imm9, rn, rt = f
+    elif tag in POST_LOADS:
+        bits, form, sign = POST_LOADS[tag]
+        half = bits > 8
+        imm9, rn, rt = f[-3:]
         d_v = f"d_{i}"
         d_ty = f"BitVec (IsaWitness.Forms.Impl.LdstKit.dbytes {bits} * 8)"
         mem_params.append((d_v, d_ty))
@@ -923,7 +923,9 @@ def _emit_step_info(
         ok_fields.append((f"hRead_{i}", f"ReadOK s₀ {V_expr} {va_expr} {n_expr} {d_v}"))
         if rn == 31:
             ok_fields.append((f"hSp_{i}", f"stackOK {sp_expr} 31#5"))
-        val_expr = f"(IsaWitness.Forms.Impl.LdstKit.loadVal {bits} 32 false (Sail.BitVec.castWidth {d_v}))"
+        regsz = f"(LoadStore.{form}ImmPost.regsz ({ctor}))" if sign else "32"
+        val_expr = (f"(IsaWitness.Forms.Impl.LdstKit.loadVal {bits} {regsz} {str(sign).lower()} "
+                    f"(Sail.BitVec.castWidth {d_v}))")
         upd_addr = f"({va_expr} + LoadStore.{form}ImmPost.offset ({ctor}))"
         if rn == 31:
             g_rhs = f"{g_expr}.setIfInBounds {rt} {val_expr}"
@@ -1010,7 +1012,7 @@ def render_blocks(cfg: EmitConfig, span: Span, pc: int, rows, *, segments=None, 
         imports.append("CertiFFI.Card.Walk.OpStepNop")
     if any(rows[i].tag in ("adr", "addExtend", "addsExtend", "subsExtend", "umaddl", "smaddl", "msub") for i in all_idxs):
         imports.append("CertiFFI.Card.Walk.OpStepScalar")
-    if any(rows[i].tag in SIGNED_OFFSETS for i in all_idxs):
+    if any(rows[i].tag in SIGNED_OFFSETS or POST_LOADS.get(rows[i].tag, (0, 0, False))[2] for i in all_idxs):
         imports.append("CertiFFI.Card.Walk.OpStepSigned")
     if any(rows[i].tag in INDEXED_TRANSFERS or rows[i].tag == "sturb" for i in all_idxs):
         imports.append("CertiFFI.Card.Walk.OpStepIndexed")
@@ -1236,6 +1238,7 @@ def render_blocks(cfg: EmitConfig, span: Span, pc: int, rows, *, segments=None, 
             "stepMadd", "stepUmulh", "stepAndsShift", "stepBicsShift", "stepBfm", "stepBic", "stepEorImm",
             "stepEorReg", "stepExtr", "stepLsrv", "stepOrrImm", "stepAdrp", "stepLdpPost",
             "stepStpPre", "stepLdpW", "stepStpWHalf", "stepLdrPostNormal", "stepLdrbPost", "stepLdrhPost",
+            "stepLdrsbPost", "stepLdrshPost", "stepLdrswPost",
             "stepCcmpReg", "stepCcmpImm", "stepCcmnImm",
             "stepNop", "stepAdr", "stepMsub", "stepUmaddl", "stepSmaddl",
             "stepAddExtendGpr", "stepAddExtendSp", "stepSubsExtend", "stepAddsExtend",

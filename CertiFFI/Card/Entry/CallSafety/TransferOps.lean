@@ -54,6 +54,18 @@ theorem loadW {bits : Nat} (d : BitVec bits) (h : bits ≤ 32) :
   have bound : d.toNat < 2^64 := Nat.lt_of_lt_of_le d.isLt (Nat.pow_le_pow_right (by decide) (by omega))
   exact (Nat.mod_eq_of_lt bound).symm
 
+/-- LDRSB, LDRSH, LDRSW into X: the element is sign-extended to 64 bits. -/
+theorem loadSX {bits r : Nat} (d : BitVec bits) (h : r = 64) :
+    LdstKit.loadVal bits r true (Sail.BitVec.castWidth d) = d.signExtend 64 := by
+  subst h
+  rw [KitLoad.castWidth_same, KitLoad.loadVal_x_sx]
+
+/-- LDRSB, LDRSH into W: sign extension to 32 bits, the upper half is zero. -/
+theorem loadSW {bits r : Nat} (d : BitVec bits) (h : r = 32) :
+    LdstKit.loadVal bits r true (Sail.BitVec.castWidth d) = (d.signExtend 32).setWidth 64 := by
+  subst h
+  rw [KitLoad.castWidth_same, KitLoad.loadVal_w_sx]
+
 abbrev postG (rt rn : BitVec 5) (d cursor stride : Word) :=
   (g.setIfInBounds rt.toNat (LdstKit.loadVal 64 64 false (Sail.BitVec.castWidth d))).setIfInBounds
     rn.toNat (cursor + stride)
