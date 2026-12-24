@@ -15,7 +15,7 @@ import time
 
 from . import (call_graph, certification, elfwords, exit_spec, known_call, linked, map_spec, map_witnesses, record_spec,
                table_spec,
-               typed_spec, value_loop, value_tactic, value_trace, wraps, write_spec)
+               typed_spec, user_text, value_loop, value_tactic, value_trace, wraps, write_spec)
 from . import interrupted as interrupts
 from .loop_memory import EXTENDS
 from .certification import form
@@ -170,12 +170,6 @@ def preamble(ns, *, budget=False):
     """
     return (f"import {ns}.Gen.Image\nopen CertiFFI {ns}\n"
             f"open scoped {CERTIFY}\n" + "set_option maxHeartbeats 2000000\n" * budget)
-
-
-def offset(rendered, text):
-    """Byte position of the author's own text. Tactics may follow each declaration."""
-    first = text[:declarations(text)[0][1]]
-    return len(rendered[:rendered.index(first)].encode())
 
 
 def declared_shape(abi):
@@ -1184,11 +1178,12 @@ def run_case(elf, source_file, attempt, out, ns, gen, result, interrupted=False)
         lake = local_mirrors(out, result)
         # The parser needs only the small module that declares layout and certify.
         result["stage"] = "author syntax"
-        start = str(offset(source, text))
+        start = str(user_text.begin(source.encode(), ns, attempt))
         rendered = str((out / "Author.lean").resolve())
         record_command(out, "Certify", [*lake, "build", READERS.get(kind, CERTIFY)], result)
         reading = ask("syntax", "syntax", rendered, start, READERS.get(kind, CERTIFY))
         check_reading(text, reading)
+        user_text.files(source_file, out, ns, attempt, reading.get("proofs"))
         result["stage"] = "declaration"
         elsewhere = [why for line in reading["certify"] if (why := other_result(text, line))]
         require(not elsewhere, ". ".join(elsewhere) + ".")  # Without this line it is a warning on the pass.
@@ -1206,9 +1201,10 @@ def run_case(elf, source_file, attempt, out, ns, gen, result, interrupted=False)
             # program differs from the model.
             if (kind is None and not arr and len(names) == 1 and attempt == 1 and result.get("value_goals")
                     and only_comparison(out)):
+                second = pass_two(text, ns, certification.cases(elf, text), full_goals(out)).encode()
+                user_text.offered(source_file.read_bytes(), second)
                 result["pass2"] = "Author-pass2.lean"
-                (out / result["pass2"]).write_text(
-                    pass_two(text, ns, certification.cases(elf, text), full_goals(out)), encoding="utf-8")
+                (out / result["pass2"]).write_bytes(second)
             raise
         # Read the words again with the library's notation, and inspect the elaborated model.
         result["stage"] = "model"

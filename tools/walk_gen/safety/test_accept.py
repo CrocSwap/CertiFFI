@@ -14,7 +14,8 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
-from .matrix import ACCEPT, CERTIFY, READERS, author, check_reading, decision, form, offset
+from . import user_text
+from .matrix import ACCEPT, CERTIFY, READERS, author, check_reading, decision, form
 
 ROOT = Path(__file__).resolve().parents[3]
 BUILT = ROOT / ".lake/build/lib/lean"
@@ -126,9 +127,11 @@ class AcceptTests(unittest.TestCase):
         file = self.dir / "read.lean"
         source = author(text, self.NS, attempt)[0]
         file.write_text(source)
-        reading = decision(self.lean("--run", str(ACCEPT), "syntax", str(file), str(offset(source, text)),
+        reading = decision(self.lean("--run", str(ACCEPT), "syntax", str(file), str(user_text.begin(source.encode(), self.NS, attempt)),
                                      READERS.get(form(text), CERTIFY)).stdout)
         check_reading(text, reading)
+        # Every file that a test here accepts is also compared with the text that Lean got.
+        user_text.compiled(text.encode(), source.encode(), self.NS, attempt, reading["proofs"])
         return reading["models"]
 
     def read(self, text, attempt=1):
@@ -173,7 +176,7 @@ class AcceptTests(unittest.TestCase):
         source = rendered(text, self.NS)
         file.write_text(source)
         return decision(self.lean("--run", str(ACCEPT), "model", str(file),
-                                  str(offset(source, text)), self.NS).stdout)
+                                  str(user_text.begin(source.encode(), self.NS, attempt)), self.NS).stdout)
 
     @unittest.skipUnless((BUILT / "CertiFFI/Card/Entry/CallSafety/ValueLoop.olean").is_file(),
                          "build ValueLoop for the induction test")
@@ -1256,9 +1259,10 @@ run_cmd Elab.Command.liftCoreM do
         def read(text, attempt=2):
             source = author(text, self.NS, attempt)[0]
             file.write_text(source)
-            reading = decision(self.lean("--run", str(ACCEPT), "syntax", str(file), str(offset(source, text)),
+            reading = decision(self.lean("--run", str(ACCEPT), "syntax", str(file), str(user_text.begin(source.encode(), self.NS, attempt)),
                                          CERTIFY).stdout)
             check_reading(text, reading)
+            user_text.compiled(text.encode(), source.encode(), self.NS, attempt, reading["proofs"])
             return reading["models"]
         first = self.PAIR.replace(" by\n    rfl", "")
         self.assertEqual(read(self.PAIR), ["plusOne", "twice"])
@@ -1272,6 +1276,26 @@ run_cmd Elab.Command.liftCoreM do
         with self.assertRaisesRegex(ValueError, "a second certify line for Demo.bump"):
             decision(self.lean("--run", str(ACCEPT), "syntax", str(file),
                                str(file.read_text().encode().index(b"abbrev U")), CERTIFY).stdout)
+
+    def test_proof_cannot_hold_a_command(self):
+        """What the tool adds is cut out where Lean ends the proof. A command behind it is not part of the cut."""
+        file, first = self.dir / "read.lean", self.PAIR.replace(" by\n    rfl", "")
+        source = author(first, self.NS, 1)[0]
+
+        def check(changed):
+            file.write_text(changed)
+            reading = decision(self.lean("--run", str(ACCEPT), "syntax", str(file), str(user_text.begin(source.encode(), self.NS, 1)),
+                                         CERTIFY).stdout)
+            user_text.compiled(first.encode(), changed.encode(), self.NS, 1, reading["proofs"])
+            return reading["proofs"]
+        spans = check(source)
+        self.assertEqual(len(spans), 2)
+        for command in ("def h := 1", "open Nat", "set_option maxRecDepth 9", 'notation "q" => 1', "theorem h : True := trivial"):
+            for n, (_, stop) in enumerate(spans):
+                at = len(source.encode()[:stop].decode())
+                with self.subTest(command=command, proof=n), self.assertRaisesRegex(
+                        ValueError, "is not your file with the proofs added|is not allowed|author file line"):
+                    check(source[:at] + "\n" + command + source[at:])
 
 
 if __name__ == "__main__":

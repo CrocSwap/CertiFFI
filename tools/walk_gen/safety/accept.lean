@@ -47,6 +47,8 @@ structure Declared where
   symbol : Name
   certify : String
   model : Name
+  /-- Byte positions of the first and last letter of its `by` block. -/
+  proof : Nat × Nat
 
 structure Reading where
   layout : String := ""
@@ -240,8 +242,10 @@ def certified (stx : Syntax) : M Unit := do
     let model ← resolve stx[i+1]
     for a in stx.getArgs do inner a
     let certify := String.join (text.extract 0 (j+1)).toList
+    let some first := stx[i+2].getPos? | refuse stx "missing by"
+    let some last := stx.getTailPos? | refuse stx "missing proof"
     modify fun s => { s with reading := { s.reading with
-      certs := s.reading.certs.push { symbol, certify, model } } }
+      certs := s.reading.certs.push { symbol, certify, model, proof := (first.byteIdx, last.byteIdx) } } }
   else
     unless s.reading.layout.isEmpty do refuse stx "a second layout line"
     unless (← current).ns.isAnonymous do refuse stx "layout belongs outside every namespace"
@@ -373,6 +377,7 @@ partial def outline : Syntax → String
 def text (r : Reading) : Json :=
   json% { layout: $(r.layout), certify: $(r.certs.map (·.certify)),
           models: $(r.certs.map (·.model.toString)),
+          proofs: $(r.certs.map fun c => [c.proof.1, c.proof.2]),
           tree: $(String.join (r.stxs.toList.map outline)) }
 
 def load (file : System.FilePath) : IO InputContext := do

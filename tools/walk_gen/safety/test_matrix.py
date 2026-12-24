@@ -168,7 +168,7 @@ certify Unit.f (a : U32 @ x0) returns U32 @ x0 frame 0 keeps abi
                 with (patch.object(certification, "generate", return_value={"Image": "", "Witnesses": ""}),
                       patch.object(certification, "cases", return_value={}),
                       patch.object(matrix, "record_command", side_effect=command),
-                      patch.object(matrix, "local_mirrors", return_value=["lake"]), patch.object(matrix, "check_reading"),
+                      patch.object(matrix, "local_mirrors", return_value=["lake"]), patch.object(matrix, "check_reading"), patch.object(matrix.user_text, "files"),
                       patch.object(matrix, "misfit", side_effect=number)):
                     run_case(elf, source, 1, out, "Test", out / "tmp", report)
                 file = out / "Author-pass2.lean"
@@ -289,7 +289,7 @@ certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi
                       patch.object(certification, "cases", return_value={}),
                       patch.object(matrix, "record_command", side_effect=checker),
                       patch.object(matrix, "local_mirrors", return_value=["lake"]),
-                      patch.object(matrix, "check_reading"), patch.object(matrix, "witnessed", return_value=[]),
+                      patch.object(matrix, "check_reading"), patch.object(matrix.user_text, "files"), patch.object(matrix, "witnessed", return_value=[]),
                       patch.object(matrix.linked, "load_image", return_value={"bump": SimpleNamespace(rows=(), calls=())}),
                       patch.object(matrix.elfwords, "read", return_value=("same", {"bump": code}))):
                     run_case(elf, source, 1, out, "Test", out / "tmp", report)
@@ -331,7 +331,7 @@ certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi
                 asked.append(key)
                 return json.dumps({"models": ["plusOne"], "certify": [line]}) if key == "syntax" else ""
             with (patch.object(certification, "generate", return_value={"Image": "", "Witnesses": ""}),
-                  patch.object(certification, "cases", return_value={}), patch.object(matrix, "check_reading"),
+                  patch.object(certification, "cases", return_value={}), patch.object(matrix, "check_reading"), patch.object(matrix.user_text, "files"),
                   patch.object(matrix, "record_command", side_effect=reader),
                   patch.object(matrix, "local_mirrors", return_value=["lake"]),
                   patch.object(matrix.linked, "load_image", return_value={"bump": SimpleNamespace(rows=(), calls=())}),
@@ -724,7 +724,7 @@ certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi
         self.assertEqual((layout, names, arr), ("Demo", ("a", "b"), False))
         # Each declaration gets its own tactic, and no line of the author moves.
         start = source.index("layout Demo")
-        self.assertEqual(matrix.offset(source, text), len(source[:start].encode()))
+        self.assertEqual(matrix.user_text.begin(source.encode(), "Test", 1), len(source[:start].encode()))
         shown = source[start:].splitlines()
         for ours, line in zip(text.splitlines(), shown):
             self.assertTrue(line.startswith(ours), line)
