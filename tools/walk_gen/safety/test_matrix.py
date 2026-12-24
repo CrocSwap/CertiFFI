@@ -278,11 +278,12 @@ certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi
 
         done = ["bump: Scalar, keeps x9 to x30"]
         for code, claims, left, status, reason in (
-                ([4096, [1, 2]], done, [], "pass", None),
+                ([0x401000, [1, 2]], done, [], "pass", None),
                 ("not compared", done, [], "invalid", "not every function was compared"),
-                ([4096, [1, 2]], [], [], "invalid", "the tool did not compare every generated claim"),
-                ([4096, [1, 2]], done, done, "invalid", "the tool did not compare every generated claim"),
-                ([4096, [1, 2]], [], ["bump: this shape has no claim in the library"], "invalid",
+                ([0x7FFC, [1, 2]], done, [], "invalid", "`bump` lies at address 0x7ffc in the program file"),
+                ([0x401000, [1, 2]], [], [], "invalid", "the tool did not compare every generated claim"),
+                ([0x401000, [1, 2]], done, done, "invalid", "the tool did not compare every generated claim"),
+                ([0x401000, [1, 2]], [], ["bump: this shape has no claim in the library"], "invalid",
                  "was not compared with the library, and did not expect that")):
             with self.subTest(code=code, claims=claims, left=left), TemporaryDirectory() as tmp:
                 out = Path(tmp)
@@ -343,7 +344,7 @@ certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi
                       patch.object(matrix, "check_reading"), patch.object(matrix.user_text, "files", return_value="same"),
                       patch.object(matrix, "witnessed", return_value=[]),
                       patch.object(matrix.linked, "load_image", return_value={"bump": SimpleNamespace(rows=(), calls=())}),
-                      patch.object(matrix.elfwords, "read", return_value=("same", {"bump": [4096, [1]]}))):
+                      patch.object(matrix.elfwords, "read", return_value=("same", {"bump": [0x401000, [1]]}))):
                     run_case(elf, source, 1, out, "Test", out / "tmp", report)
                 self.assertEqual((report["stage"], report["status"]), ("acceptance", "invalid"), report.get("reason"))
                 self.assertIn("a function whose claim was not compared with the library", report["reason"])
@@ -386,7 +387,7 @@ certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi
                   patch.object(matrix, "record_command", side_effect=reader),
                   patch.object(matrix, "local_mirrors", return_value=["lake"]),
                   patch.object(matrix.linked, "load_image", return_value={"bump": SimpleNamespace(rows=(), calls=())}),
-                  patch.object(matrix.elfwords, "read", return_value=("same", {"bump": [4096, [1, 2]]}))):
+                  patch.object(matrix.elfwords, "read", return_value=("same", {"bump": [0x401000, [1, 2]]}))):
                 run_case(out / "bump.elf", out / "Input.lean", 1, out, "Test", out / "tmp", report)
         self.assertEqual(asked[-1], "syntax")
         self.assertEqual(summary(report), f"Check failed at declaration. ValueError: author file line 2: {said('x8')}.")
@@ -1134,3 +1135,14 @@ class SameLengthTests(unittest.TestCase):
                 ("certifyDemo.f(a:roArrayU32@x0lengthx1)(k:U32@x2)returnsx0", "")]:
             with self.subTest(line=line):
                 self.assertEqual(self.text(line), want)
+
+
+class LowAddressTests(unittest.TestCase):
+    """Row 25: code below 0x8000 can't run under Linux on the GB10, so no pass speaks of it."""
+
+    def test_words(self):
+        self.assertEqual(matrix.low_address("f", 0x1000), "`f` lies at address 0x1000 in the program file. Linux on our "
+                         "GB10 doesn't let an ordinary program use addresses below 0x8000, so the function can't run "
+                         "there. Link the program at the normal address of your linker")
+        self.assertEqual(matrix.LOWEST, 32768)
+

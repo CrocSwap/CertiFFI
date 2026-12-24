@@ -932,6 +932,16 @@ SHIFTS = ("The code shifts by a number that it gets at run time. The processor u
           "undefined.")
 
 
+# Row 25 (R3 de35): vm.mmap_min_addr is 32768 on the GB10 (measured 19:52Z).
+LOWEST = 0x8000
+
+
+def low_address(fn, address):
+    return (f"`{fn}` lies at address {address:#x} in the program file. Linux on our GB10 doesn't let an ordinary "
+            "program use addresses below 0x8000, so the function can't run there. Link the program at the normal "
+            "address of your linker")
+
+
 def shifts_at_run_time(words):
     """Whether one of the words is LSLV, LSRV or ASRV, in 32 or 64 bits."""
     return any((w & 0x7FE0F000) == 0x1AC02000 and (w >> 10) & 3 != 3 for w in words)
@@ -1551,6 +1561,8 @@ def run_case(elf, source_file, attempt, out, ns, gen, result, interrupted=False)
         require(accepted["code"] == list(names), "not every function was compared with the program file")
         # message-4: the pass names each function with the address that Lean compared (R3 067f).
         result["addresses"] = {fn: code[fn][0] for fn in names}
+        for fn in names:
+            require(code[fn][0] >= LOWEST, low_address(fn, code[fn][0]))
         if any(shifts_at_run_time(code[fn][1]) for fn in names):
             result["shifts"] = True
         compared, left = ([c.split(":")[0] for c in accepted[k]] for k in ("claims", "unclaimed"))
