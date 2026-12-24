@@ -66,6 +66,22 @@ def reordered(certify, parameters):
     return (ours, theirs) if ours != theirs else None
 
 
+def renamed(model, certify, parameters):
+    """Row 23 (runtime-arch/d3552/pass-lines.md no. 4, R3 b779): the places where the certify line and the model use
+    different names, only among arguments of a type that stands there at least twice. Else ""."""
+    header = [(ours, " ".join(t.split()), reg) for ours, t, reg in
+              re.findall(r"\(([^\s():]+)\s*:\s*((?:\([^()]*\)|[^()@])*?)\s*@\s*(x\d+)", certify)]
+    types = [t for _, t, _ in header]
+    pairs = [(ours, t, reg, theirs) for (ours, t, reg), theirs in zip(header, parameters)
+             if ours != theirs and not theirs.startswith("_") and types.count(t) > 1]
+    if not pairs:
+        return ""
+    # An array is named without its register.
+    said = ", ".join(f"`{ours}`{'' if 'Array' in t else f' ({reg.upper()})'} is `{theirs}`" for ours, t, reg, theirs in pairs)
+    return (f"The certify line and `{model}` use different names: {said}. The tool goes by their order, not by their "
+            f"names. Check that {'they mean' if len(pairs) == 1 else 'each pair means'} the same.\n")
+
+
 def other_result(text, certify):
     """What a C caller gets wrong about a certify line, as Lean read it, whose result is not in x0. Else None."""
     line = re.sub(r"\s+", "", certify)
@@ -1211,6 +1227,7 @@ def passed(report):
         f"order {', '.join(theirs)}. Arguments go by position, not by name. Check that this is what you mean.\n"
         for model, ours, theirs in report.get("reordered", ()))
     warning += "".join(f"WARNING: {why}.\n" for why in report.get("unsure", ()))
+    warning += "".join(f"WARNING: {line}" for line in report.get("renamed", ()))
     asked = asked_line(report)
     claim = shown(report["shown"], asked) if "shown" in report else asked
     return (f"PASS  {theorem}\n"
@@ -1604,6 +1621,10 @@ def run_case(elf, source_file, attempt, out, ns, gen, result, interrupted=False)
         result["reordered"] = [(model, *order) for model, certify, names in
                                zip(reading["models"], reading["certify"], parameters, strict=True)
                                if (order := reordered(certify, names))]
+        # Row 23: only where the tool does not warn of another order already.
+        result["renamed"] = [line for model, certify, names in
+                             zip(reading["models"], reading["certify"], parameters, strict=True)
+                             if not reordered(certify, names) and (line := renamed(model, certify, names))]
         build("Gen.Cases")
         build("Gen.Witnesses")
         if "Interrupted" in full:

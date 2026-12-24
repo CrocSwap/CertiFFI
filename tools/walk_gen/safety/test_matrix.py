@@ -1235,3 +1235,30 @@ class SignTests(unittest.TestCase):
         text = matrix.summary(report | {"wraps": found})
         self.assertLess(text.index("NOTES. No wrapping found"), text.index("NOTE  `(x - y).toInt < 0`"))
 
+
+class RenamedTests(unittest.TestCase):
+    """Row 23: names that differ at the same place, among arguments of one type."""
+
+    def test_words(self):
+        line = "certify Demo.copy (src : U @ x0) (n : U @ x1) returns x0 frame 0 keeps abi"
+        self.assertEqual(matrix.renamed("copyModel", line, ["count", "base"]),
+                         "The certify line and `copyModel` use different names: `src` (X0) is `count`, `n` (X1) is `base`. "
+                         "The tool goes by their order, not by their names. Check that each pair means the same.\n")
+        self.assertEqual(matrix.renamed("m", line, ["src", "len"]),
+                         "The certify line and `m` use different names: `n` (X1) is `len`. The tool goes by their order, "
+                         "not by their names. Check that they mean the same.\n")
+        arrays = "certify Demo.f (a : roArray U32 @ x0 length x2) (b : roArray U32 @ x1 length x2) returns x0"
+        self.assertEqual(matrix.renamed("m", arrays, ["xs", "b"]),
+                         "The certify line and `m` use different names: `a` is `xs`. The tool goes by their order, not by "
+                         "their names. Check that they mean the same.\n")
+        # One argument of each type, the same names, or a name that starts with _: nothing.
+        self.assertEqual(matrix.renamed("m", "certify Demo.f (x : U @ x0) (k : U32 @ x1) returns x0", ["a", "b"]), "")
+        self.assertEqual(matrix.renamed("m", line, ["src", "n"]), "")
+        self.assertEqual(matrix.renamed("m", line, ["_x", "n"]), "")
+
+    def test_in_the_message(self):
+        report = dict(stage="complete", status="pass", abi="scalar", renamed=["The certify line and `m` use x.\n"],
+                      accepted={"certificates": [{"theorem": "Demo.f.certified", "model": "f"}], "claims": ["f: Scalar"]})
+        text = matrix.summary(report)
+        self.assertIn("\nWARNING: The certify line and `m` use x.\n" + matrix.DEPENDS, text)
+
