@@ -8,6 +8,7 @@ import shutil
 import subprocess
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 
 from . import elfwords, linked, test_accept
 from .test_accept import BUILT, HEAD, ONE, PACKAGES, READY, cert, rendered
@@ -63,6 +64,33 @@ class ReaderTests(unittest.TestCase):
         for perms in (0, 1, 2, 3, 4, 6, 7):
             with self.subTest(perms=perms), self.assertRaisesRegex(ValueError, "must be readable and executable, and not writable"):
                 self.read(image(perms=perms))
+
+    def test_code_that_can_still_change(self):
+        """The first reader refuses these files as well. Switched off, it would pass them."""
+        far = (6, 0x1400, 0x80000000 + 16 * 4096 + 0x1400, 16, 16, 0x1000)
+        def relocated(kind, target, size=24):
+            data = bytearray(image())
+            for at, value, width in ((4, kind, 4), (32, size, 8), (44, target, 4)):  # in the empty first section
+                data[0x2000 + at:0x2000 + at + width] = value.to_bytes(width, "little")
+            return bytes(data)
+        def segment(kind):
+            data = bytearray(image(second=far))
+            data[64 + 56:64 + 60] = kind.to_bytes(4, "little")
+            return bytes(data)
+        dynamic, moved = "is linked dynamically or as PIE", "has relocations that can change its code"
+        refused = [(segment(2), dynamic), (segment(3), dynamic)]
+        refused += [(relocated(kind, target), moved) for kind in (4, 9, 19) for target in (0, 1, 4)]
+        for number, (data, reason) in enumerate(refused):
+            with self.subTest(number), self.assertRaisesRegex(ValueError, reason):
+                self.read(data)
+            with self.subTest(number, reader="first"), self.assertRaisesRegex(ValueError, "relocation"):
+                linked.load_image(self.path, ["bump"])
+            with self.subTest(number, reader="first, switched off"), patch.object(linked, "require"):
+                self.assertEqual(linked.load_image(self.path, ["bump"])["bump"].words, (ADD1, RET))
+        # An empty table, one for a section without code, and another kind of segment.
+        for data in (relocated(4, 1, size=0), relocated(4, 2), segment(4)):
+            self.assertEqual(self.read(data), (AT, [ADD1, RET]))
+            self.assertEqual(linked.load_image(self.path, ["bump"])["bump"].words, (ADD1, RET))
 
     def test_changed_bytes_and_names(self):
         data = bytearray(image())

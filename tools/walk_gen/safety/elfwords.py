@@ -10,6 +10,9 @@ Linux maps whole pages, so another segment on a page of the function can replace
 out what each page holds in the end. This reader asks for more and needs no such model: each page of the
 function belongs to one loaded segment only, and that segment is readable, executable and not writable.
 
+A dynamic loader, or startup code that applies relocations, can change the code after it is mapped. Such files
+are refused, too.
+
 Both readers trust the symbol table for the address and the size.
 """
 from hashlib import sha256
@@ -48,6 +51,22 @@ def _alone(loads, name, address, size):
             raise ValueError(f"second ELF reader: the load segment of {name} must be readable and executable, and not writable")
 
 
+def _finished(data):
+    """Refuse a file whose code may still be changed after it is mapped."""
+    at, size, count = _number(data, 32, 8), _number(data, 54, 2), _number(data, 56, 2)
+    if any(_number(data, entry, 4) in (2, 3) for entry in range(at, at + size * count, size)):  # DYNAMIC, INTERP
+        raise ValueError("second ELF reader: this program is linked dynamically or as PIE, so its code can change when it "
+                         "starts. Link it with -static and -no-pie")
+    at, size, count = _number(data, 40, 8), _number(data, 58, 2), _number(data, 60, 2)
+    for section in range(at, at + size * count, size):
+        # RELA, REL and RELR. Entries are harmless only if they name a section without code.
+        if _number(data, section + 4, 4) in (4, 9, 19) and _number(data, section + 32, 8):
+            target = _number(data, section + 44, 4)
+            if not 0 < target < count or _number(data, at + size * target + 8, 8) & 4:
+                raise ValueError("second ELF reader: this program file has relocations that can change its code. Link the "
+                                 "program completely, and without --emit-relocs")
+
+
 def _functions(data, wanted):
     """(name, address, size) for every defined function symbol with a wanted name."""
     at, size, count = _number(data, 40, 8), _number(data, 58, 2), _number(data, 60, 2)
@@ -70,6 +89,7 @@ def read(path, names):
     data = Path(path).read_bytes()
     if data[:6] != b"\x7fELF\x02\x01":
         raise ValueError("second ELF reader: expected little-endian ELF64")
+    _finished(data)
     found, loads = {}, list(_loads(data))
     for name, address, size in _functions(data, {name.encode() for name in names}):
         if name in found:
