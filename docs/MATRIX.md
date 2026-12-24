@@ -995,6 +995,18 @@ Some Linux versions have faults that can break a condition of the theorem for an
 - **Wrong vector registers: Linux 6.8.0 to 6.8.11 and 6.9.0 to 6.9.2.** Under special circumstances, a program that moves between processor cores while Linux uses the vector registers itself gets back wrong values in V0 to V31. This matters also for a function that uses no vector instruction, because the theorem promises the low 128 bits of these registers. A way out, as we read the source, is to keep the thread on one core; we have not tested it. Fix: `e92bee9f861b`.
 - **Old data from compressed swap: Linux 6.12 and later, in every version we looked at up to 7.4, if zswap is on.** A page that was overwritten with zeros can come back with its earlier contents. No released version that we looked at has the fix (`bf48a9b4fc64`). Until one does, switch zswap off, or lock the memory: memory that is private, not backed by a file, already used and locked with `mlock` is not swapped out. `cat /sys/module/zswap/parameters/enabled` shows whether zswap is on.
 
+## What the signer's two functions give back
+
+This section is about the comparison and the signing function in the [README](../README.md), not about functions that you check with the tool. If one of them returns and its claim covers the run, these have the same values at the return as at the start:
+
+- the general registers X19 to X29 and the stack pointer SP,
+- the processor settings FPCR, DIT and SSBS,
+- the thread pointers TPIDR_EL0 and TPIDRRO_EL0.
+
+**The claims do not say this for D8 to D15**, although the calling convention demands that a function gives them back. We looked at the instructions of both functions in the program file that [claims.tsv](../CertiFFI/Programs/Signer/Evidence/claims.tsv) names: neither uses a vector or floating-point register. But that is not part of the claims, and after an interruption it is Linux that has to give these registers back.
+
+The claims also don't promise that X30, the flags, FPSR and the other vector registers keep their values. The signing function sets X1 to X18 to zero. For the comparison, the claims don't say which values X1 to X18 have at the return.
+
 ## Reading the result
 
 **If you are an AI agent and use this tool for somebody.** The first sentence of your report says, in the words of the person who asked, whether the function does what they asked: yes, no, only if (name the condition), or not shown. The same paragraph says what the tool has certified, or that it has certified nothing. A pass alone is not a yes. It compares the program with your model, not with the request. If the tool passed, say also that this covers only runs that Linux does not interrupt. If you ran it with `--interrupted` and that passed too, say that interrupted runs are covered only if Linux gives back the registers, the memory and the processor settings after every interruption, and only if the call returns. Say that signal handlers, system calls and debuggers that change registers are not covered, and point to the paragraph INTERRUPTED RUNS of the pass message. In both cases say that the pass assumes conditions at the start of the call that the tool does not test, and point to [What a pass means and assumes](#what-a-pass-means-and-assumes). Name the program file that you checked, with its sha256. If the person uses another file, for example after a new build, or if you changed the function, say in the same paragraph that the pass is not about theirs.

@@ -127,6 +127,9 @@ measured on a GB10.
 | [The same comparison, constant time](CertiFFI/Programs/Signer/Function/Card/EntryCT0Actual.lean) | Change only the two numbers in memory, and every uninterrupted run has a matching run that takes the same path and touches the same addresses. If other memory differs too, or a general register other than X8 to X14, for example because the caller keeps a copy of the numbers there, the claim does not cover the two runs. This covers only runs without interruption. The signing program's own call is not covered (see above) |
 | [ECDSA signing on secp256k1](CertiFFI/Programs/Signer/Function/Card/CTKernel/KernelPageAddress.lean) | When it returns, it has either written a valid 64-byte signature of the given 32-byte message hash, under the given secret key, or reported failure and cleared the output. This covers runs without interruption and runs that Linux pauses only for interrupts from the timer or a device, if Linux gives everything back each time (see above). The only worked example of an interrupted signing run has the interrupts before the first instruction, and it uses one fixed load address. The program may be loaded at any address that is a multiple of 4096, as long as the function's code and tables lie below 2^48. We don't know yet whether a normal start meets all the other conditions (see below). The proof relies on five mathematical facts that we assume rather than prove |
 
+In the runs that the claims cover, both functions also give the caller back the general registers and processor
+settings [listed in the guide](docs/MATRIX.md#what-the-signers-two-functions-give-back).
+
 ### What the signing claim covers
 
 - **The signing function only.** It doesn't cover how the program starts or gets there. It does not hash the message.
