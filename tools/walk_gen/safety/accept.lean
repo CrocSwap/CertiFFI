@@ -21,7 +21,9 @@ This file is run as a program (`lean --run`). It never elaborates the author's t
   a new kernel, on top of the library modules only, and asks that kernel for theorems whose
   statements are written here, with the declared registers, bounds and overlap relation, and
   name the author's model. Axioms are read off those constants. The request is a JSON array with one
-  object per certify line, `{symbol, model, shape, cases}`. Either all of them hold or none counts.
+  object per certify line, `{symbol, model, shape, cases, interrupted}`. Either all of them hold or
+  none counts. The statement for interrupted runs is made here from `Spec`. The one in the generated
+  module is not trusted.
   It reads compiled modules only, not the author's text.
 
 Each command is its own process: a second import in one process cannot share memory with the first.
@@ -737,6 +739,57 @@ def checkProjections (env : Kernel.Environment) (fn : Name) (shape : Json) : IO 
       | .error _ => fail s!"{proj} is not projection {i} of the declared record"
     rest := Expr.proj ``Prod 1 rest
 
+def interruption : Name := `CertiFFI.Card.Entry.Interrupted
+
+/-- State the interrupted result from `spec`, the body of the function's `Spec` for this image,
+interface and model. Its own premises stay, with the plan of this run in place of any plan. After
+them come exactly three: the declared memory holds the code and every recorded access, and
+`Interrupted.Entry`. The end is `Interrupted.Outcome` with the result of `Spec`. The generated
+`InterruptedSpec` is not read here. The kernel compares the finished theorem with this. -/
+def interruptedResult (lib : Environment) (spec plan : Expr) : Except String Expr := do
+  let some known := lib.find? (interruption ++ `Outcome) | throw "the library states no interrupted result"
+  let .forallE _ launchTy (.forallE _ declaredTy (.forallE _ kernelTy _ _) _) _ := known.type
+    | throw "the library states no interrupted result"
+  let var (n : Name) : Expr := mkFVar ⟨`PageOneInterrupted ++ n⟩
+  let (launch, declared, kernel, E, s, count) := (var `launch, var `declared, var `kernel, var `E, var `s, var `count)
+  let (fit, rest) := match spec.getAppFnArgs with
+    | (``And, #[fit, rest]) => (some fit, rest)
+    | _ => (none, spec)
+  let .forallE _ _ (.forallE _ envTy (.forallE _ stateTy rest _) _) _ := rest | throw "unexpected binders"
+  let close (x type e : Expr) (n : Name) := mkForall n .default type (e.abstract #[x])
+  -- The run, below the inputs and premises.
+  let finish (e : Expr) : Except String Expr := do
+    let e := match e.getAppFnArgs with
+      | (``Exists, #[.const ``Nat _, .lam _ _ b _]) => b.instantiate1 count
+      | _ => e
+    let (``Exists, #[_, .lam n ty run bi]) := e.getAppFnArgs | throw "no final state"
+    let (``And, #[_, rest]) := run.getAppFnArgs | throw "no run"
+    let (``And, #[log, rest]) := rest.getAppFnArgs | throw "no record"
+    let (``And, #[_, done]) := rest.getAppFnArgs | throw "no return"
+    let (`CertiFFI.Card.Entry.Recorded, #[_, _, scope, _, _, _]) := log.getAppFnArgs | throw "no record"
+    if done.hasAnyFVar (· == count.fvarId!) then throw "the result depends on the step count"
+    if scope.hasLooseBVars then throw "the accesses depend on the final state"
+    let outcome := mkAppN (mkConst (interruption ++ `Outcome)) #[launch, declared, kernel, E, s, .lam n ty done bi]
+    let entry := mkApp3 (mkConst (interruption ++ `Entry)) declared kernel s
+    let code := mkApp2 (mkConst (interruption ++ `CodeIn)) E declared
+    -- Without data accesses there is nothing to say about them.
+    let data := match scope with
+      | .lam _ _ (.const ``False _) _ => []
+      | _ => [mkApp2 (mkConst (interruption ++ `DataIn)) scope declared]
+    return ([code] ++ data ++ [entry]).foldr (mkForall `h .default) outcome
+  let rec below (depth : Nat) : Expr → Except String Expr
+    | .forallE n ty b bi => return .forallE n ty (← below (depth + 1) b) bi
+    | e => do
+      -- Name the inputs around the run while it is taken apart.
+      let xs := (Array.range depth).map fun i => mkFVar ⟨.num `PageOneInterrupted i⟩
+      return (← finish (e.instantiateRev xs)).abstract xs
+  let rest ← below 0 (rest.instantiateRev #[plan, E, s])
+  let all := close launch launchTy (close declared declaredTy (close kernel kernelTy
+    (close E envTy (close s stateTy rest `s) `E) `kernel) `declared) `launch
+  return match fit with
+    | some fit => mkApp2 (mkConst ``And) fit all
+    | none => all
+
 /-- What the runner asks for one certify line. -/
 structure Request where
   symbol : Name
@@ -765,7 +818,7 @@ unsafe def accept (ns layout : Name) (request : String) : IO Json := do
   let asked ← IO.ofExcept (requests request)
   -- Replay. Only modules outside this run are imported.
   let mods := [ns ++ `Gen.Paths, ns ++ `Gen.Image, ns ++ `Author, ns ++ `Gen.Witnesses] ++
-    if asked.any (·.interrupted) then [ns ++ `Gen.Interrupted] else []
+    if asked.any (·.interrupted) then [ns ++ `Gen.Retry, ns ++ `Gen.Interrupted] else []
   let mut imports : Array Import := #[]
   let mut new : Std.HashMap Name ConstantInfo := {}
   let mut machine : NameSet := {}
@@ -774,6 +827,9 @@ unsafe def accept (ns layout : Name) (request : String) : IO Json := do
     if m == ns ++ `Author then
       unless imps.all fun i => i.module == `Init || i.module == ns ++ `Gen.Image do
         fail "unexpected imports in the author module"
+    -- No name of the author may stand where the interrupted statements are written.
+    if m == ns ++ `Gen.Retry && imps.any fun i => ns.isPrefixOf i.module && i.module != ns ++ `Gen.Image then
+      fail "the interrupted statements are not separate from the author module"
     for i in imps do
       if mods.contains i.module then continue
       if ns.isPrefixOf i.module then fail s!"unexpected module {i.module}"
@@ -818,9 +874,16 @@ unsafe def accept (ns layout : Name) (request : String) : IO Json := do
       let k := ns ++ `Concrete ++ r.symbol ++ c
       (k ++ `witnessed, mkApp2 (mkConst (k ++ `Result)) model (mkConst cert))
     -- The same model and the same interface as in the certificate.
-    let lifted := if r.interrupted then
-      [(layout ++ r.symbol ++ `interrupted, mkApp3 (mkConst (fn ++ `InterruptedSpec))
-        (mkConst (ns ++ `image)) r.shape model)] else []
+    let mut lifted := []
+    if r.interrupted then
+      let some body := new[fn ++ `Spec]?.bind (·.value?) | fail s!"{fn}.Spec is not a definition"
+      let args := match body with
+        | .lam _ _ (.lam _ _ (.lam ..) _) _ => #[mkConst (ns ++ `image), r.shape, model]
+        | _ => #[mkConst (ns ++ `image), model]
+      let plan := if new.contains (fn ++ `jointPlan) then fn ++ `jointPlan else fn ++ `accessPlan
+      match interruptedResult library (body.beta args) (mkConst plan) with
+      | .ok type => lifted := [(layout ++ r.symbol ++ `interrupted, type)]
+      | .error e => fail s!"cannot state the interrupted result from {fn}.Spec: {e}"
     for (proof, type) in (cert, spec) :: concrete ++ lifted do
       let name := `PageOneAccepted ++ proof
       match env.addDeclCore 0 0 (.thmDecl { name, levelParams := [], type, value := mkConst proof }) none with

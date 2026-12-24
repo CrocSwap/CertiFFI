@@ -145,7 +145,7 @@ theorem retries : RetryPlan.Retries accessPlan := RetryPlan.ofRows rows
 """
 
 
-def _function(fn, functions, body, namespace, layout, owner):
+def _function(fn, functions, body, namespace, layout):
     s = statement(body, fn.name)
     reached = _reached(fn, functions)
     plan, retries = "accessPlan", "retries"
@@ -199,10 +199,6 @@ theorem interruptedOf {implicit}{{f : {s.domain}}}
 /-- The model is the one of the author's certificate. -/
 def Stated {{model : {s.domain}}} (_ : Spec image {named}model) : Prop :=
   InterruptedSpec image {named}model
-
-theorem _root_.{owner}{layout}.{fn.name}.interrupted :
-    Stated _root_.{owner}{layout}.{fn.name}.certified :=
-  interruptedOf _root_.{owner}{layout}.{fn.name}.certified
 """).replace("set_option maxRecDepth 16000", "set_option maxRecDepth 40000").replace(
         "set_option maxHeartbeats 2000000", "set_option maxHeartbeats 4000000").replace(
         "open CertiFFI.Card.Interrupt\n",
@@ -220,26 +216,42 @@ def _body(image, name):
     return image[image.index(start) + len(start):image.index(end)] + "\n"
 
 
-def emit(image, functions, namespace, layout, author_module, *, author_namespace=""):
-    """Return (Lean module or None, {function: Missing}).
+def statements(text, layout):
+    """The generated definition of each interrupted statement, for the report."""
+    return {name: body[body.index("def InterruptedSpec "):].split("\n\n", 1)[0]
+            for name, body in re.findall(rf"^namespace {re.escape(layout)}\.(\S+)\n(.*?)^end ", text, re.M | re.S)}
 
-    The module has one theorem for each function that is not in the second part.
+
+def emit(image, functions, namespace, layout, author_module, *, author_namespace=""):
+    """Return ({module: Lean text}, {function: Missing}).
+
+    `Retry` states and proves everything without the author's file, so no name of the author can
+    change what it says. `Interrupted` applies it to each certificate, with full names only.
     """
     for part in (*namespace.split("."), layout, *author_module.split("."),
                  *filter(None, author_namespace.split("."))):
         _ident(part)
     gaps = {name: gap for name, fn in functions.items() if (gap := missing(fn, functions)) is not None}
     owner = author_namespace + "." if author_namespace else ""
-    blocks = [_function(fn, functions, _body(image, f"{namespace}.{layout}.{name}"), namespace, layout, owner)
+    blocks = [_function(fn, functions, _body(image, f"{namespace}.{layout}.{name}"), namespace, layout)
               for name, fn in functions.items() if name not in gaps]
     if not blocks:
-        return None, gaps
+        return {}, gaps
     library = CALLS if any(_reached(fn, functions) for name, fn in functions.items() if name not in gaps) else LIBRARY
-    return f"""/- SPDX-License-Identifier: Apache-2.0 -/
+    retry = f"""/- SPDX-License-Identifier: Apache-2.0 -/
 import {library}
-import {author_module}
+import {namespace}.Gen.Image
 
 noncomputable section
 {chr(10).join(blocks).rstrip()}
 end
-""", gaps
+"""
+    results = "\n".join(f"""theorem _root_.{owner}{layout}.{name}.interrupted :
+    _root_.{namespace}.{layout}.{name}.Stated _root_.{owner}{layout}.{name}.certified :=
+  _root_.{namespace}.{layout}.{name}.interruptedOf _root_.{owner}{layout}.{name}.certified
+""" for name in functions if name not in gaps)
+    return {"Retry": retry, "Interrupted": f"""/- SPDX-License-Identifier: Apache-2.0 -/
+import {namespace}.Gen.Retry
+import {author_module}
+
+{results}"""}, gaps

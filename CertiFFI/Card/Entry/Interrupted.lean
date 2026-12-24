@@ -12,8 +12,8 @@ public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.Physical
 
 A certificate describes one uninterrupted run. `interrupted` extends it to every real execution of
 the same call: if that execution returns, then at its first return the user registers and the
-declared memory are those of the certified run, and no attempted instruction wrote outside the
-declared destination. It does not say that an interrupted call returns.
+declared memory are those of the certified run, and no attempted instruction changed a byte outside
+the declared destination. It does not say that an interrupted call returns.
 -/
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Entry.Interrupted
@@ -64,7 +64,7 @@ structure Physical (r : LaunchRecord) (P : VA → Prop) (D : DeploymentConstrain
       (TagClosed P) (entryControls (MachineProfile s)) k st src l
 
 /-- Every real execution from `s` that returns to `ret` ends, at its first return, with the user
-registers and declared memory of `t`, and writes only inside `W` on the way. -/
+registers and declared memory of `t`, and no instruction changes a byte outside `W` on the way. -/
 def Result (r : LaunchRecord) (P : VA → Prop) (k : LinuxK) (ret : VA) (W : VA → Prop)
     (s t : State) : Prop :=
   ∀ (D : DeploymentConstraints r.os) (M : RealSys) (C : ChipMemConfig), Physical r P D M C s →
@@ -175,6 +175,12 @@ theorem interrupted (good : E.Safe) (clears : E.clears) (atPC : At E pc s)
   intro ys qs ls l u real fetch finish first
   obtain ⟨_, _, _, eq, wrote⟩ := all ys qs ls l u real fetch finish first
   exact ⟨eq, wrote⟩
+
+/-- The declared memory contains the code. -/
+def CodeIn (E : Env) (P : VA → Prop) : Prop := ∀ p w, E.code p w → ∀ i < 4, P (p + BitVec.ofNat 64 i)
+
+/-- The declared memory contains every address that the certificate records. -/
+def DataIn (Q P : VA → Prop) : Prop := ∀ v, Q v → P v
 
 /-- The interrupted form of a certificate whose uninterrupted result is `Done`. There is one final
 state of the certified run, with that result, and every real execution that returns ends in the

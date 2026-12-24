@@ -606,22 +606,66 @@ abbrev Row.recordABI : Nat × List CertiFFI.Card.Entry.CallSafety.Certify.Record
             with self.subTest(text), self.assertRaisesRegex(ValueError, "line [34]:"):
                 self.read(copy.format(text))
 
-    # A statement that holds for every model and interface, so only the comparison can object.
-    INTERRUPTED = """import Stand.Author
-open CertiFFI.Card.Entry.CallSafety
-namespace Stand.Demo.bump
+    # A Spec of the real form. Its premise `False` makes every statement below provable, also the
+    # wrong ones, so only the comparison with `Spec` can object.
+    SPEC = """import {ns}.Gen.Paths
+import CertiFFI.Card.Entry.CallSafety.Certify
+import CertiFFI.Card.Entry.Interrupted
+namespace {ns}
+open CertiFFI.Card.Entry CertiFFI.Card.Entry.CallSafety CertiFFI.Card.Walk CertiFFI.Card.Walk.Region
+open IsaWitness.Std OSWitness.Machine
+def image : Nat := 256
+namespace Demo.bump
+def abi : Certify.Shape := ⟨0, none, 0, 0⟩
+def accessPlan : AccessPlan := fun _ => none
+def dataScope (_ : State) : BitVec 64 → Prop := fun v => v = 0
+def Spec (_img : Nat) (shape : Certify.Shape) (f : BitVec 64 → BitVec 64) : Prop :=
+  shape = abi ∧ ∀ (plan : AccessPlan) (E : Env) (s : State) (n : Nat), n = n → plan 0 = none → False →
+    ∃ dst, Run E n s dst ∧ Recorded plan E {scope} n s dst ∧ dst.regs._PC = E.ret ∧ dst.regs.SP_EL0 = f 0
+theorem prove (img : Nat) (shape : Certify.Shape) (f : BitVec 64 → BitVec 64)
+    (fit : shape = abi) (_ : ∀ x, scalarValue x = f x) : Spec img shape f := ⟨fit, by intros; contradiction⟩
+end Demo.bump
+end {ns}
+"""
+    INTERRUPTED = """import {first}
+import CertiFFI.Card.Entry.Interrupted
+open CertiFFI.Card.Entry CertiFFI.Card.Entry.CallSafety IsaWitness.Std OSWitness.Machine
+open CertiFFI.Card.Walk CertiFFI.Card.Walk.Region
+{before}namespace Stand.Demo.bump
 def InterruptedSpec (_img : Nat) (shape : Certify.Shape) (f : BitVec 64 → BitVec 64) : Prop :=
-  shape = shape ∧ ∀ x, f x = f x
+  {fit} ∧ ∀ (launch : CertiFFI.Programs.Signer.Runtime.LaunchRecord) (declared : BitVec 64 → Prop)
+    (kernel : OSWitness.Linux.LinuxK) (E : Env) (s : State) (n : Nat),
+    {more}n = n → accessPlan 0 = none → False →
+    {code}{data}{entry}Interrupted.Outcome launch declared kernel {env} {start}
+      (fun dst : State => {result})
 {extra}
-theorem _root_.Demo.bump.{name} : InterruptedSpec Stand.image {shape} {model} := {proof}
+theorem all : InterruptedSpec Stand.image {shape} (fun x => {model}) := {proof}
 end Stand.Demo.bump
 """
+    LAST = """import Stand.Gen.Retry
+import Stand.Author
+open CertiFFI.Card.Entry CertiFFI.Card.Entry.CallSafety Stand.Demo.bump
+theorem Demo.bump.{name} : Stand.Demo.bump.InterruptedSpec Stand.image {shape} {last} := Stand.Demo.bump.all
+"""
+    CODE = "(∀ p w, E.code p w → ∀ i < 4, declared (p + BitVec.ofNat 64 i)) → "
 
-    def lifted(self, author=HEAD + ONE + "def plusTwo (x : U) := x + 2\n" + cert("plusOne"), ask=True, **changes):
-        part = dict(extra="", name="interrupted", shape="abi", model="plusOne", proof="⟨rfl, fun _ => rfl⟩")
-        self.build(author)
-        self.compile("Gen.Witnesses", WITNESSES.format(ns=self.NS))
-        self.compile("Gen.Interrupted", self.INTERRUPTED.format(**part | changes))
+    def lifted(self, author=HEAD + ONE + "def plusTwo (x : U) := x + 2\n" + cert("plusOne"), ask=True,
+               scope="(fun _ => False)", **changes):
+        if not (BUILT / "CertiFFI/Card/Entry/Interrupted.olean").is_file():
+            self.skipTest("build CertiFFI.Card.Entry.Interrupted first")
+        part = dict(extra="", before="", name="interrupted", shape="abi", model="x + 1", last="plusOne",
+                    first="Stand.Gen.Image", fit="shape = abi", more="", code=self.CODE, data="", env="E", start="s",
+                    entry="Interrupted.Entry declared kernel s → ", result="dst.regs.SP_EL0 = f 0",
+                    proof="⟨rfl, by intros; contradiction⟩")
+        if getattr(self, "base", None) != (author, scope):
+            self.compile("Gen.Paths", PATHS.format(ns=self.NS))
+            self.compile("Gen.Image", self.SPEC.format(ns=self.NS, scope=scope))
+            self.compile("Author", rendered(author, self.NS))
+            self.compile("Gen.Witnesses", WITNESSES.format(ns=self.NS).replace(
+                "_root_.Demo.bump.certified.2 128", "(rfl : scalarValue 128 = scalarValue 128)"))
+            self.base = author, scope
+        self.compile("Gen.Retry", self.INTERRUPTED.format(**part | changes))
+        self.compile("Gen.Interrupted", self.LAST.format(**part | changes))
         return self.ask("bump", "plusOne", '["BoundShape.mk", false, 0, ["none"], 0, 0]', "scalarCase",
                         interrupted=ask)
 
@@ -630,16 +674,38 @@ end Stand.Demo.bump
         self.assertEqual(report["theorems"], ["Demo.bump.certified", "Stand.Concrete.bump.scalarCase.witnessed",
                                               "Demo.bump.interrupted"])
         self.assertEqual(report["certificates"], [dict(theorem="Demo.bump.certified", model="plusOne")])
+        # With data accesses, one more condition.
+        self.lifted(scope="(dataScope s)", data="(∀ v, dataScope s v → declared v) → ")
         # A module that nobody asked for is not read and gives no result.
         self.assertNotIn("Demo.bump.interrupted", self.lifted(ask=False)["theorems"])
 
     def test_interrupted_refused(self):
         # Before the certify line, where the reader allows other declarations.
         author = HEAD + ONE + "theorem Demo.bump.interrupted : True := trivial\n" + cert("plusOne")
+        other = "interrupted does not state the result"
+        # Lean prefers a full name to one that an `open` shortens. The definitions stand in the module of
+        # the statement here, because one that imports the author's file is refused before.
+        def captured(name, count, value):
+            arguments = "".join(f" {{a{i} : Sort _}} (_ : a{i})" for i in range(count))
+            return dict(before=f"def Interrupted.{name}{arguments} : Prop := {value}\n")
         for name, reason, changes in (
-                ("other model", "interrupted does not state the result", dict(model="plusTwo")),
-                ("other interface", "interrupted does not state the result", dict(shape="⟨1, none, 0, 0⟩")),
-                ("missing", "interrupted does not state the result", dict(name="spare")),
+                ("statement after the author", "not separate from the author module", dict(first="Stand.Author")),
+                ("another Outcome", other, captured("Outcome", 6, "True")),
+                ("another Entry", other, captured("Entry", 3, "False")),
+                ("other model", other, dict(model="x + 2", last="plusTwo")),
+                ("other interface", other, dict(shape="⟨1, none, 0, 0⟩", fit="shape = shape")),
+                ("missing", other, dict(name="spare")),
+                ("no result", other, dict(result="True")),
+                ("another result", other, dict(result="dst.regs.SP_EL0 = f 1")),
+                ("a result about the entry", other, dict(result="s.regs.SP_EL0 = f 0")),
+                ("another return address", other, dict(env="{ E with ret := 0 }")),
+                ("another entry state", other, dict(start="{ s with mem := s.mem }", more="s = s → ")),
+                ("other declared memory", other, dict(entry="Interrupted.Entry (fun _ => False) kernel s → ")),
+                ("one more condition", other, dict(more="(∀ v, declared v) → ")),
+                ("empty condition", other, dict(more="False → ")),
+                ("no condition on the code", other, dict(code="")),
+                ("no condition on the entry", other, dict(entry="")),
+                ("no condition on the data", other, dict(scope="(dataScope s)")),
                 ("axiom", "on axiom Stand.Demo.bump.hole",
                  dict(extra="axiom hole : False", proof="hole.elim")),
                 ("by the author", "is declared by the author", dict(author=author, name="spare", ask=False))):

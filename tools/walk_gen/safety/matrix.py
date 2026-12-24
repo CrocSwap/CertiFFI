@@ -392,15 +392,16 @@ def summary(report):
 
 # The guide holds the full list. `At` in the theorem is the exact condition.
 INTERRUPTED = (
-    "These theorems ask for more than the certificate: a direct call, a GB10 core under Linux at EL2, no other "
-    "thread taking part, no instruction fetched through an address translation that the architecture leaves open, "
-    "and a kernel that gives back the same registers, declared memory and processor settings after every "
-    "interruption. That last point is assumed, not proved. The full conditions are Entry and Physical in "
-    "CertiFFI/Card/Entry/Interrupted.lean and Fetches in "
-    "CertiFFI/Programs/Signer/Function/Runtime/EntryCard/Actual.lean. Under them, every execution that returns "
-    "has, at its first return, the same user registers and declared memory as the certified run, and on the way it "
-    "writes only where the certificate allows. A signal handler on this thread, a debugger that changes registers "
-    "and a system call are not covered. It does not promise that the execution returns.")
+    "for more than the certificate: a direct call, a GB10 core under Linux at EL2, declared memory in "
+    "ordinary RAM with no second mapping of a writable byte, no other thread taking part, no instruction "
+    "fetched through an address translation that the architecture leaves open, and a kernel that gives back "
+    "the same registers, declared memory and processor settings after every interruption. All of these are "
+    "assumed, not proved. The full conditions are Entry and Physical in CertiFFI/Card/Entry/Interrupted.lean "
+    "and Fetches in CertiFFI/Programs/Signer/Function/Runtime/EntryCard/Actual.lean. Under them, every "
+    "execution that returns has, at its first return, the same user registers and declared memory as the "
+    "certified run, and on the way none of its instructions changes a byte outside the area the certificate "
+    "allows. A signal handler on this thread, a debugger that changes registers and a system call are not "
+    "covered. It does not promise that the execution returns.")
 SETUP = ("The processor and system must meet the setup conditions listed in docs/MATRIX.md under "
          "Processor and system setup. For example, the processor must have FEAT_LSE2 and must not "
          "have FEAT_MTE2. The program must run directly under an operating system kernel at EL2 (VHE host "
@@ -478,8 +479,10 @@ def _summary(report):
             f"order {', '.join(theirs)}. Arguments go by position, not by name. Check that this is what you mean.\n"
             for model, ours, theirs in report.get("reordered", ()))
         asked = report.get("interrupted", {"symbols": (), "missing": {}})
-        proved = ", ".join(f"{fn}.interrupted" for fn in asked["symbols"])
-        interrupted = f"INTERRUPTED RUNS: proved for the same models: {proved}. {INTERRUPTED}\n" if proved else ""
+        proved = [f"{fn}.interrupted" for fn in asked["symbols"]]
+        kind, ask = ("model", "This theorem asks") if len(proved) == 1 else ("models", "These theorems ask")
+        interrupted = (f"INTERRUPTED RUNS: proved for the same {kind}: {', '.join(proved)}. {ask} {INTERRUPTED}\n"
+                       if proved else "")
         interrupted += "".join(
             f"NO RESULT FOR INTERRUPTED RUNS of {fn}: word {gap['word']} ({gap['instruction']})"
             f"{'' if gap['function'] == fn else ' in ' + gap['function'] + ', which it reaches'}: {gap['reason']}. "
@@ -725,11 +728,12 @@ def run_case(elf, source_file, attempt, out, ns, gen, result, interrupted=False)
             result["calls"] = True
         if interrupted:
             # Decided before Lean starts. After this, a theorem that is announced must be proved.
-            body, gaps = interrupts.emit(full["Image"], linked.load_image(elf, names), ns, layout, ns+".Author")
+            extra, gaps = interrupts.emit(full["Image"], linked.load_image(elf, names), ns, layout, ns+".Author")
             result["interrupted"] = dict(symbols=[fn for fn in names if fn not in gaps],
                                          missing={fn: vars(gap) for fn, gap in gaps.items()})
-            if body is not None:
-                full["Interrupted"] = body
+            full.update(extra)
+            if extra:
+                result["interrupted"]["statements"] = interrupts.statements(extra["Retry"], f"{ns}.{layout}")
         put("Author", source.encode())
         for key, body in full.items():
             put("Gen."+key, body.encode())
@@ -828,7 +832,7 @@ def prepare_folder(folder, out):
         require(not subprocess.check_output(["git", "ls-files", "-z", "--", str(folder)]),
                 "refusing to move tracked sources")
         allowed = {"Author.lean", "Gen/Paths.lean", "Gen/Image.lean", "Gen/Witnesses.lean",
-                   "Gen/Interrupted.lean"}
+                   "Gen/Retry.lean", "Gen/Interrupted.lean"}
         for path in folder.rglob("*"):
             name = path.relative_to(folder).as_posix()
             require(not path.is_symlink() and ((name == "Gen" and path.is_dir()) or

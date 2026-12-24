@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """The statement for interrupted runs is read from the generated Spec."""
 from types import SimpleNamespace
+import re
 import unittest
 from unittest.mock import patch
 
@@ -26,18 +27,35 @@ class InterruptedTests(unittest.TestCase):
             rows = [decode(n, i, w, ENCODINGS) for i, w in enumerate(words)]
             self.functions[n] = _function(n, pc, tuple(words), calls(n, rows, pc, pcs, entries))
 
-    def emit(self, image=None):
+    def modules(self, image=None):
         return interrupted.emit(image or self.image, self.functions, "Test", "Demo", "Test.Author")
+
+    def emit(self, image=None):
+        """The text of both modules. The first one does not see the author's file."""
+        modules, gaps = self.modules(image)
+        return modules.get("Retry", "") + modules.get("Interrupted", ""), gaps
+
+    def test_only_the_last_step_sees_the_author(self):
+        modules, _ = self.modules()
+        self.assertEqual(list(modules), ["Retry", "Interrupted"])
+        self.assertNotIn("Author", modules["Retry"])
+        self.assertNotIn("certified", modules["Retry"])
+        self.assertIn("\nimport Test.Gen.Image\n", modules["Retry"])
+        last = modules["Interrupted"].split("import Test.Author\n")[1]
+        for name in re.findall(r"[\w.]*\bDemo\.[\w.]+", last):
+            self.assertTrue(name.startswith("_root_."), name)
+        self.assertNotRegex(last, r"\b(open|namespace|def)\b")
+        self.assertEqual(set(interrupted.statements(modules["Retry"], "Test.Demo")), set(LISTINGS))
 
     def test_statement(self):
         text, gaps = self.emit()
         self.assertEqual(gaps, {})
         # The author's file is used, not changed. The library brings the signer modules only here.
-        self.assertIn("import CertiFFI.Card.Entry.CallSafety.RetryCalls\nimport Test.Author\n", text)
+        self.assertIn("import CertiFFI.Card.Entry.CallSafety.RetryCalls\nimport Test.Gen.Image\n", text)
         # Without calls no call module is imported.
         self.functions = {n: self.functions[n] for n in ("bump", "same")}
         alone = self.emit()[0]
-        self.assertIn("import CertiFFI.Card.Entry.CallSafety.RetryPlan\nimport Test.Author\n", alone)
+        self.assertIn("import CertiFFI.Card.Entry.CallSafety.RetryPlan\nimport Test.Gen.Image\n", alone)
         self.assertNotIn("RetryPlan.both", alone)
         for fn in LISTINGS:
             self.assertEqual(text.count(f"theorem _root_.Demo.{fn}.interrupted :"), 1)
@@ -83,7 +101,7 @@ class InterruptedTests(unittest.TestCase):
         with patch.object(interrupted, "PLAIN", interrupted.PLAIN - {"addImm"}):
             text, gaps = self.emit()
         # The message names the function that contains the instruction, also for its callers.
-        self.assertIsNone(text)
+        self.assertEqual(text, "")
         self.assertEqual({n: (g.function, g.word, g.instruction) for n, g in gaps.items()},
                          {"bump": ("bump", 0, "addImm"), "thrice": ("bump", 0, "addImm"),
                           "again": ("bump", 0, "addImm"), "same": ("same", 0, "addImm")})
