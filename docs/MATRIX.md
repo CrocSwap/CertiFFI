@@ -822,6 +822,12 @@ For a scalar result, the declared bits of the result register hold the model's v
 
 The run preserves SP, X18 through X30 and the low 128 bits of V0 through V31. X0 through X17 can change. It reads data only inside the declared arrays, fixed tables or stack frame. Stores can target only the declared destination or stack frame. At return, the destination holds the model's output. In the untagged EL0 byte view, every byte outside that destination is unchanged. With no destination the whole view is unchanged. A function with a stack frame may also change the bytes of that frame, and no others. The array guarantee covers every length that meets the assumptions. The claim says nothing about the condition flags or the upper bits of SVE registers.
 
+The pass message shows the certify line, the model and every definition of yours that it uses, as they stand in the author file. For records it also shows the layout line with the field offsets. Below, it shows how Lean reads each definition, with all brackets. Read both: the result that the certificate promises is what these definitions compute, whatever you meant by them.
+
+For example, `x + y <<< 3` appears as `(x + (y <<< 3))`, because `<<<` binds tighter than `+` in Lean, unlike in C. `(↑n : U)` means that `n` is computed in its own type first, for a plain number in Nat, and then converted to `U`. For matches and recursion only your own text is shown. If the text is longer than 60 lines, the message gives only the names, and `result.json` has the text.
+
+The message warns about an argument that the model never uses. It does not notice one that is used without effect, as in `x * 0`.
+
 The pass message names three conditions on the loaded code.
 
 - A **matching access plan** gives the checked operation at each instruction address and the required alignment for data accesses. The operation determines the byte span. For example, a pair of 32-bit words occupies eight bytes with four-byte alignment.

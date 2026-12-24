@@ -554,6 +554,33 @@ def all (x : U) : U :=
         with self.assertRaisesRegex(ValueError, r"line 3: 256 does not fit .*also in line 4\)"):
             self.meaning(text)
 
+    def test_what_the_message_shows(self):
+        one = "/-- Adds one. -/\ndef plusOne (x : U) : U :=\n  helper x + 1 <<< 0  -- shift first"
+        text = ("abbrev U := BitVec 64\ndef helper (x : U) : U := x\ndef other (x : U) : U := x + 7\n"
+                "theorem helper_eq (x : U) : helper x = x := rfl\n" + one + "\n" + HEAD.split("\n", 1)[1]
+                + cert("plusOne").replace("plusOne\n", "plusOne by\n    simp [Demo.bump.scalarValue, plusOne, helper]\n"))
+        self.build(text)
+        part, = self.answer(text)["shown"]
+        self.assertEqual((part["layout"], part["certify"]), ("", cert("plusOne").strip()))
+        self.assertEqual([d["name"] for d in part["definitions"]], ["U", "helper", "plusOne"])
+        self.assertEqual(part["definitions"][2]["text"], one.removesuffix("  -- shift first"))
+        self.assertEqual([d["printed"] for d in part["definitions"]],
+                         [None, "fun (x : U) => x", "fun (x : U) => ((helper x) + (↑(1 <<< 0) : U))"])
+        self.assertEqual(part["unused"], [])
+        # Matches have compiled names. Their text is shown without a print. Unused parameters are named.
+        self.compile("Gen.Paths", PATHS.replace("x + 1#64", "1#64").format(ns=self.NS))
+        self.compile("Gen.Image", IMAGE.format(ns=self.NS))
+        text = HEAD + """def len : List U → Nat
+  | [] => 0
+  | _ :: xs => len xs + 1
+def fixed (x : U) : U := BitVec.ofNat 64 (len [3])
+""" + cert("fixed").replace("fixed\n", "fixed by\n    intros; rfl\n")
+        self.compile("Author", rendered(text, self.NS))
+        part, = self.answer(text)["shown"]
+        self.assertEqual([(d["name"], d["printed"] is None) for d in part["definitions"]],
+                         [("U", True), ("len", True), ("fixed", False)])
+        self.assertEqual(part["unused"], ["x"])
+
     def test_record_order(self):
         # The model ignores both fields. The certificate alone therefore
         # cannot reveal a transposition of these equal-width projections.

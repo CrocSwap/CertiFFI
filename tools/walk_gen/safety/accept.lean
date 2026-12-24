@@ -15,7 +15,8 @@ This file is run as a program (`lean --run`). It never elaborates the author's t
   supplies. This decides that `+` and `2` in the model mean what they usually mean. It also
   refuses a number that its type cannot hold, such as `256` on eight bits, which would mean 0, and
   a definition that hides a library name of the same spelling. It adds each model's parameter names,
-  and says which numbers it could not compute.
+  says which numbers it could not compute, names the parameters that it never uses and gives what the
+  pass message shows of the file.
 * `numbers FILE START NAMESPACE OLEAN` looks for such numbers only, after the author's proof
   failed. It can explain a failure and never accepts anything.
 * `accept NAMESPACE LAYOUT REQUEST` sends every constant of the run's four modules to
@@ -642,13 +643,23 @@ partial def order (new : Std.HashMap Name ConstantInfo) (root : Name) :
   for n in ci.getUsedConstantsAsSet do order new n
   modify fun (s, a) => (s, a.push ci)
 
+/-- Compiled matches and recursion have names that Lean made. Their print would explain nothing. -/
+def own (value : Expr) : Bool :=
+  value.getUsedConstants.all fun n => !n.isInternalDetail &&
+    !(n matches .str _ "rec" | .str _ "recOn" | .str _ "casesOn" | .str _ "brecOn" | .str _ "fix")
+
+/-- Every operation in brackets, and the type of every conversion and variable. -/
+def brackets (o : Options) : Options :=
+  ((o.setBool `pp.parens true).setBool `pp.coercions.types true).setBool `pp.funBinderTypes true
+
 /-- `env` holds the libraries and the generated modules with their instances. The author's
 definitions join as bare constants, so nothing that the author file registers is in force.
-Return the numbers below the model that do not fit their type, and the patterns. -/
+Return the numbers below the model that do not fit their type, the patterns, and Lean's own print of each
+definition whose value is still in the author's terms. -/
 def usualModel (env : Environment) (new : Std.HashMap Name ConstantInfo) (model : Name) :
-    IO (Array Usual.Misfit × Array Usual.Patterns) := do
+    IO (Array Usual.Misfit × Array Usual.Patterns × Array (Name × String)) := do
   let (_, _, mine) := (order new model).run ({}, #[])
-  let work : MetaM (Array Usual.Misfit × Array Usual.Patterns) := do
+  let work : MetaM (Array Usual.Misfit × Array Usual.Patterns × Array (Name × String)) := do
     for ci in mine do
       let decl ← match ci with
         | .defnInfo v => pure (Declaration.defnDecl v)
@@ -669,7 +680,13 @@ def usualModel (env : Environment) (new : Std.HashMap Name ConstantInfo) (model 
     let kept ← mine.filterMapM fun
       | .defnInfo v => some <$> Usual.patterns new v
       | _ => pure none
-    return (← found.get, kept)
+    let mut printed := #[]
+    for ci in mine do
+      if let .defnInfo v := ci then
+        if own v.value && !v.type.isSort then
+          let text ← withOptions brackets (Meta.ppExpr v.value)
+          printed := printed.push (v.name, text.pretty (width := 110))
+    return (← found.get, kept, printed)
   Prod.fst <$> (work.run').toIO { fileName := "", fileMap := default, maxHeartbeats := 0 } { env }
 
 /-- The author's declaration that `decl` comes from. Lean adds names such as `f.match_1` below `f`. -/
@@ -775,13 +792,42 @@ def parameters : Expr → List String
   | .mdata _ e => parameters e
   | _ => []
 
+/-- Parameters that the value never mentions. One that it mentions without effect, as in `x * 0`, is not found. -/
+def unused : Expr → List String
+  | .lam n _ b bi =>
+    if bi.isExplicit && !b.hasLooseBVar 0 then n.eraseMacroScopes.toString :: unused b else unused b
+  | .mdata _ e => unused e
+  | _ => []
+
+def spelling (stx : Syntax) : String :=
+  ((stx.getSubstring? (withLeading := false) (withTrailing := false)).map (·.toString)).getD ""
+
+/-- What a reader has to check: the layout line if it declares the fields of a record, the certify line up to the
+model, and every definition that the compiled
+model uses, in the words and the order of the file. -/
+def shown (new : Std.HashMap Name ConstantInfo) (r : Reading) (c : Declared) (printed : Array (Name × String)) :
+    Json := Id.run do
+  let (_, _, mine) := (order new c.model).run ({}, #[])
+  let used : NameSet := mine.foldl (init := {}) fun s ci => match ci with
+    | .defnInfo _ => ((r.source? ci.name).map fun d => s.insert d.1).getD s
+    | _ => s
+  let texts : Array Json := (r.decls.filter fun d => used.contains d.1).map fun (n, stx) =>
+    json% { name: $(n.toString), text: $(spelling stx), printed: $((printed.find? (·.1 == n)).map (·.2)) }
+  let line := (r.stxs.find? fun s => s[0] matches .atom _ "certify" && s[1].getId == c.symbol).bind fun s => do
+    let i ← s.getArgs.findIdx? (fun a => a matches .atom _ "models")
+    return spelling (mkNullNode (s.getArgs.extract 0 (i+2)))
+  let layout := (r.stxs.find? fun s => s[0] matches .atom _ "layout" && (leaves s).contains "record").map spelling
+  return json% { layout: $(layout.getD ""), certify: $(line.getD ""), definitions: $texts,
+                 unused: $(((new[c.model]?.bind (·.value?)).map unused).getD []) }
+
 /-- Inspect every model. `consts` are the constants of the compiled author file. -/
 def inspect (ctx : InputContext) (start : Nat) (env : Environment) (r : Reading)
     (consts : Array (Name × ConstantInfo)) : IO Json := do
   let new := .ofList consts.toList
   let mut unsure := #[]
+  let mut parts := #[]
   for c in r.certs do
-    let (misfits, kept) ← usualModel env new c.model
+    let (misfits, kept, printed) ← usualModel env new c.model
     let first := (ctx.fileMap.toPosition ⟨start⟩).line
     unsure := unsure ++ (misfits.filter (!·.sure)).map fun m =>
       let (at_, others) := pointed ctx r m
@@ -790,8 +836,9 @@ def inspect (ctx : InputContext) (start : Nat) (env : Environment) (r : Reading)
     if let some bad := (misfits.find? (·.sure)).map (misplaced ctx start r) <|> wrapped r kept then
       return located ctx start bad
     if let some bad := misleading env new r c.model then return located ctx start bad
+    parts := parts.push (shown new r c printed)
   let names := r.certs.map fun c => ((new[c.model]?.bind (·.value?)).map parameters).getD []
-  return ((text r).setObjVal! "parameters" (toJson names)).setObjVal! "unsure" (toJson unsure.toList.eraseDups)
+  return (((text r).setObjVal! "shown" (toJson parts)).setObjVal! "parameters" (toJson names)).setObjVal! "unsure" (toJson unsure.toList.eraseDups)
 
 /-- The interface that the runner read in the certify line, as constructors of `Certify`. -/
 partial def shapeTerm (j : Json) : Except String Expr := do

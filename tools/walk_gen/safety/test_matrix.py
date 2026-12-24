@@ -325,6 +325,40 @@ certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi
         for names in (["balance", "fee"], ["a", "b"], ["x", "fee"], ["fee"], []):
             self.assertIsNone(matrix.reordered(line, names))
 
+    def test_count_read_as_32_bits(self):
+        line = "layout Demo from image using AAPCS64\ncertify Demo.f (xs : roArray U @ x0 length x1) returns x0 frame 0"
+        says = "The count in x1 is read as 32 bits, but length x1 means all 64 bits. Use size_t for the count."
+        narrow = {"cbz w1": 0x340000E1, "mov w9, w1": 0x2A0103E9, "cmp w1, #1": 0x7100043F,
+                  "add x3, x2, w1, uxtw #3": 0x8B214C43}
+        wide = {"cbz x1": 0xB40000E1, "mov x9, x1": 0xAA0103E9, "cmp x1, #1": 0xF100043F, "add x3, x2, x1, lsl #3": 0x8B010C43}
+        other = [0xAA0003E2, 0xD2800000, 0x52800028]  # mov x2, x0. mov x0, #0. mov w8, #1
+        for name, word in narrow.items():
+            with self.subTest(name):
+                self.assertIn(says, matrix.narrow_count(line, [*other, word]))
+        for name, word in wide.items():
+            with self.subTest(name):
+                self.assertEqual(matrix.narrow_count(line, [*other, word, 0x340000E1]), "")
+        self.assertEqual(matrix.narrow_count(line.replace("length", "endAt"), [0x340000E1]), "")
+
+    def test_what_a_pass_speaks_about(self):
+        line = "certify Demo.f (x : U @ x0) (y : U @ x1) returns x0 frame 0 keeps abi\n  models f"
+        part = dict(layout="", certify=line, unused=[], definitions=[
+            dict(name="U", text="abbrev U := BitVec 64", printed=None),
+            dict(name="f", text="def f (x y : U) : U := x + y <<< 3", printed="fun (x y : U) => (x + (y <<< 3))")])
+        text = matrix.shown([part, part])
+        self.assertEqual(text.count("def f (x y"), 1)
+        self.assertIn("\n      models f\nHow Lean reads your definitions, with all brackets:\n    f := fun (x y : U) => (x + (y <<< 3))\n", text)
+        self.assertNotIn("WARNING", text)
+        fields = "layout Demo from image using AAPCS64\n  record Row stride 16 [key : U32 @ 0, weight : U32 @ 4]"
+        self.assertIn("author file:\n    layout Demo from image using AAPCS64\n      record Row stride 16 [key",
+                      matrix.shown([{**part, "layout": fields}]))
+        self.assertIn("WARNING: `f` never uses its arguments `x`, `y`.", matrix.shown([{**part, "unused": ["x", "y"]}]))
+        long = {**part, "definitions": [dict(name="g", text="def g :=\n" * 60, printed=None)]}
+        self.assertIn("  g\n  The text is longer than 60 lines, so it is not shown here. Read it in result.json", matrix.shown([long]))
+        accepted = {"certificates": [{"theorem": "Demo.f.certified", "model": "f"}]}
+        report = dict(stage="complete", status="pass", layout="Demo", symbol="f", abi="scalar", accepted=accepted, shown=[part])
+        self.assertIn("as defined in the author file.\nWhat this pass speaks about", summary(report))
+
     def test_names_that_read_like_expressions(self):
         for name in ("«x + 2»", "«x+2»", "«a b»", "«256»"):
             with self.assertRaisesRegex(ValueError, "line 2: the name .* reads like an expression"):

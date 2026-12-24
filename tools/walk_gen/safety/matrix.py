@@ -10,6 +10,7 @@ import json
 from pathlib import Path
 import re
 import subprocess
+from textwrap import indent
 import time
 
 from . import (certification, elfwords, exit_spec, known_call, linked, map_spec, map_witnesses, record_spec, table_spec,
@@ -53,6 +54,55 @@ def reordered(certify, parameters):
     header = re.findall(r"\(([^\s():]+):", certify)
     ours, theirs = ([n for n in a if n in b] for a, b in ((header, parameters), (parameters, header)))
     return (ours, theirs) if ours != theirs else None
+
+
+SHOWN = 60  # Lines of the author file in the pass message. The result file has all of them.
+
+
+def shown(parts):
+    """The declarations that a pass speaks about, for the reader to check. `accept.lean` took them from the
+    author file as it was compiled, and Lean's print from the compiled definitions."""
+    definitions = {d["name"]: d for p in parts for d in p["definitions"]}
+    layouts = dict.fromkeys(p["layout"] for p in parts if p["layout"])
+    texts = [*layouts, *(d["text"] for d in definitions.values()), *(p["certify"] for p in parts)]
+    text = "Your claim and your model, as they stand in the author file:\n"
+    if sum(t.count("\n") + 1 for t in texts) > SHOWN:
+        text += ("  " + ", ".join(definitions) + "\n  The text is longer than " + str(SHOWN) + " lines, so it is not "
+                 "shown here. Read it in result.json under \"shown\" before you rely on this pass.\n")
+    else:
+        text += indent("\n".join(texts), "    ") + "\n"
+        prints = [f"{n} := {d['printed']}" for n, d in definitions.items() if d["printed"]]
+        if prints:
+            text += "How Lean reads your definitions, with all brackets:\n" + indent("\n".join(prints), "    ") + "\n"
+    model = [p["certify"].split()[-1] for p in parts]
+    return text + "".join(
+        f"WARNING: `{m}` never uses its argument{'s' if len(p['unused']) > 1 else ''} "
+        f"{', '.join(f'`{a}`' for a in p['unused'])}. "
+        "Check that this is what you mean.\n" for m, p in zip(model, parts) if p["unused"])
+
+
+def narrow_count(text, words):
+    """If the code first reads the declared count register as 32 bits, say so. The C type was too small."""
+    bounds = re.findall(r"\blength\s+x([0-9]+)", typed_spec._headers(text))
+    if len(set(bounds)) != 1:
+        return ""
+    r = int(bounds[0])
+    for w in words:
+        rn, rm = w >> 5 & 31, w >> 16 & 31
+        if w & 0x7E000000 == 0x34000000:  # CBZ and CBNZ
+            read = w & 31 == r
+        elif w & 0x1C000000 == 0x10000000:  # Immediate operand. ADR and wide moves read no register.
+            read = rn == r and w & 0x1F000000 != 0x10000000 and w & 0x1F800000 != 0x12800000
+        else:
+            read = w & 0x0E000000 == 0x0A000000 and r in (rn, rm)
+        if not read:
+            continue
+        extended = w & 0x1F200000 == 0x0B200000 and rm == r and w >> 13 & 3 == 2  # UXTW or SXTW
+        if w >> 31 and not extended:
+            return ""
+        return (f" The count in x{r} is read as 32 bits, but length x{r} means all 64 bits. "
+                "Use size_t for the count.")
+    return ""
 
 
 def preamble(ns, *, budget=False):
@@ -511,7 +561,8 @@ def _summary(report):
         models = ", ".join(c["model"] for c in certificates)
         subject = "Model" if len(certificates) == 1 else "Models in the same order"
         array = report["abi"] == "array" or report.get("value_array", False)
-        bound = " The bound register must hold the element count, or the end address if the header says endAt."
+        bound = (" The bound register must hold the element count in all 64 bits, or the end address if the header "
+                 "says endAt.")
         grant = (" The array must be readable, aligned to its element size and bounded "
                  "as declared, with exclusive end at most 2^55." + bound) if array else ""
         example = "empty and singleton arrays" if array else "one scalar input"
@@ -527,8 +578,8 @@ def _summary(report):
             grant = (" Each fixed table must be readable at its declared extent and end at or "
                      "below 2^55. A 64-bit table read at least once and only by unsigned immediate-offset "
                      "LDR X may start at any address. Every other table must be aligned to its "
-                     "element size. At entry every table must contain "
-                     "its listed values. Overlapping tables must agree on shared bytes.")
+                     "element size. The tables' contents are inputs of the model. The claim holds for "
+                     "any contents and does not say that a table holds particular values. Overlapping tables must agree on shared bytes.")
         if report["abi"] == "record":
             example = "empty, matching and nonmatching record arrays"
             grant = (" Every declared field must be readable. The base must be aligned to the "
@@ -576,9 +627,11 @@ def _summary(report):
         return (f"PASS  {theorem}\n"
                 f"{subject}: {models}, as defined in the author file.\n"
                 f"{warning}"
+                f"{shown(report['shown']) if 'shown' in report else ''}"
                 "For every valid entry with the declared code loaded and a matching access plan, "
                 "there is a run without interruption to the return address in X30 with the model "
-                "result, promised register preservation and recorded accesses.\n"
+                "result and recorded accesses, and with SP, X18 through X30 and the low 128 bits of V0 through V31 "
+                "preserved.\n"
                 + ("For a function that calls another one, the declared code includes the code of every "
                    "function it reaches.\n" if report.get("calls") else "") +
                 f"{count}"
@@ -852,6 +905,7 @@ def run_case(elf, source_file, attempt, out, ns, gen, result):
         # Read the words again with the library's notation, and inspect the elaborated model.
         result["stage"] = "model"
         again = ask("model", "model", rendered, start, ns)
+        result["shown"] = again.pop("shown")
         parameters, result["unsure"] = again.pop("parameters"), again.pop("unsure")
         require(again == reading, "the library changes how the author file is read")
         result["reordered"] = [(model, *order) for model, certify, names in
@@ -895,6 +949,11 @@ def run_case(elf, source_file, attempt, out, ns, gen, result):
         reason = f"{type(exc).__name__}: {exc}"
         if status == "gap":
             reason = f"Generation stopped before checking the value proof. {reason}"
+            if isinstance(exc, Gap) and len(result.get("symbols", ())) == 1:
+                try:
+                    reason += narrow_count(text, elfwords.read(elf, names)[1][name][1])
+                except (OSError, ValueError):
+                    pass  # Only an explanation is missing.
         result.update(status=status, reason=reason)
 
 

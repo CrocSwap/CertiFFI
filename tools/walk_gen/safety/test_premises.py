@@ -48,7 +48,7 @@ LIBRARY = {
 HEAD = "layout Demo from image using AAPCS64\n"
 WRITTEN = ("map", "overlap", "fixed")
 READ = "The array must be readable"
-BOUND = "The bound register must hold the element count, or the end address if the header says endAt"
+BOUND = "The bound register must hold the element count in all 64 bits, or the end address if the header says endAt"
 LOADED = "with the declared code loaded"
 PLAN = "a matching access plan"
 VALID = "For every valid entry"
@@ -74,7 +74,7 @@ COUNT = {"array": BOUND, "values": BOUND, "search": BOUND, "map": BOUND,
          "table": "readable at its declared extent", "record": "The count register must hold the number of records",
          "overlap": "The count register must hold the common word count", "fixed": "four initialized read/write words"}
 BYTES = {"array": READ, "values": READ, "search": "Every declared array must be readable over its full length",
-         "table": "must contain its listed values", "record": "Every declared field must be readable",
+         "table": "The tables' contents are inputs of the model", "record": "Every declared field must be readable",
          "map": "readable sources", "overlap": "readable source"}
 CELLS = {"map": "its old contents if the header says rwArray", "overlap": "Both arrays must be initialized",
          "fixed": "four initialized read/write words"}
