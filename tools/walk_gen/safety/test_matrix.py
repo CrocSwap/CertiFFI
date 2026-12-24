@@ -332,6 +332,17 @@ certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi
             record_command(Path(tmp), "Gen.Image", [sys.executable, "-c", "print('error: Test/Gen/Image.lean:12:0: "
                            "(deterministic) timeout at `whnf`'); raise SystemExit(1)"], report)
         self.assertIn("ran out of its budget", summary(report))
+        # The log also replays old notes of the library. They are not about this module.
+        for word in ("Type mismatch", "(deterministic) timeout at `whnf`"):
+            log = ("info: IsaWitness/Old.lean:10:0: hook threw: (deterministic) timeout at `whnf`\n"
+                   "Old.name\tfail\tmaximum recursion depth has been reached\n"
+                   f"error: Test/Gen/Retry.lean:84:30: {word}\n  h\n"
+                   "info: IsaWitness/Old.lean:11:0: (deterministic) timeout\n")
+            report = dict(stage="Gen.Retry", status="command_failed", commands={})
+            with TemporaryDirectory() as tmp, self.assertRaises(RuntimeError):
+                record_command(Path(tmp), "Gen.Retry", [sys.executable, "-c", f"print({log!r}); raise SystemExit(1)"], report)
+            self.assertEqual("ran out of its budget" in summary(report), "timeout" in word)
+            self.assertEqual("Lean rejected" in summary(report), "timeout" not in word)
         # When these are built, the certificate has compiled. Do not send the user back to its types.
         for stage in ("Gen.Retry", "Gen.Interrupted"):
             text = summary(dict(stage=stage, status="command_failed", generated_error=True))
