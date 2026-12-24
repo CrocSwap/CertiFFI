@@ -3,7 +3,7 @@ module
 public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.Interrupted.Comparator.Landed
 public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.Interrupted.Comparator.HandlerRun
 public import IsaWitness.Release.Export.KernelReturn
-public import IsaWitness.Chip.GB10.MemModel
+public import IsaWitness.Chip.Export.InstructionFacts.GB10.MemModel
 
 /-! The comparator's return, given the fetch of the return instruction. -/
 

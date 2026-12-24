@@ -5,8 +5,6 @@ public import CertiFFI.Card.Interrupt.SameView
 public import CertiFFI.Card.Rules.Release.Export.S3RebuildMem
 public import IsaWitness.ModelIface.Step.Export.UserDebugRegisters
 public import IsaWitness.ModelIface.Step.Export.TwoRunMidSubclass
-public import IsaWitness.Release.Export.BtypeNextCycle
-public import IsaWitness.Std.MemModel.Bridge.WalkDisj.Origins.EdscrRMW
 public import CertiFFI.Card.Rules.Release.Export.CycleKeepsUserOk
 public import CertiFFI.Card.Interrupt.KeepControls
 

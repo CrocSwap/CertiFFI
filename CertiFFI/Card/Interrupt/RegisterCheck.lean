@@ -1,6 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import IsaWitness.ModelIface.Core.Interface.Roots
+public import IsaWitness.ModelIface.Step.Export.MappedWitness
 public meta import Lean.Elab.Tactic
 
 /-! Tactics that leave a comparison of registers to the kernel. -/
