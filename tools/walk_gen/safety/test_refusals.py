@@ -21,6 +21,8 @@ UNROLLED = (0xB4000161, 0xF2400429, 0xAA0003E8, 0x540000C0, 0xAA0003E8, 0x384015
 LOOKUP = (0xB4000261, 0xAA0003E2, 0x8B010004, 0x12800000, 0x90000003, 0x910A2063, 0x91004063, 0x38401441,
           0x4A000021, 0x92400C20, 0xB8607860, 0x4A411001, 0x92400C20, 0xB8607860, 0x4A411000, 0xEB04005F,
           0x54FFFEE1, 0x2A2003E0, 0xD65F03C0, 0x12800000, 0x17FFFFFD)
+# Bytes copied to 32-bit elements, with ldrsb w4, [x1, x3].
+COPY = (0xB40000E2, 0xD2800003, 0x38E36824, 0xB8237804, 0x91000463, 0xEB03005F, 0x54FFFF81, 0xD65F03C0)
 ADRP, RET = 0x90000001, 0xD65F03C0
 
 
@@ -49,6 +51,14 @@ class RefusalTests(unittest.TestCase):
         scalar = "certify Demo.f (x : U @ x0) returns x0 frame 0 keeps abi\n  models m\n"
         self.assertIn("declare it with roTable", self.reason(scalar, ADRP, RET))
         self.assertIn("Often this is a local array", compose.address_reason("addImm"))
+
+    def test_signed_elements(self):
+        # The proof of this form reads every element with zeros above it.
+        copy = ("certify Demo.f (d : woArray U32 @ x0 length x2) (s : roArray U8 @ x1 length x2)\n"
+                "  returns void disjoint d s frame 0 keeps abi\n  models m\n")
+        signed = self.reason(copy, *COPY)
+        self.assertIn("the code extends an element with its sign", signed)
+        self.assertNotIn("its sign", self.reason(copy, *COPY[:2], 0x38636824, *COPY[3:]))  # ldrb w4, [x1, x3]
 
     def test_vector_words(self):
         for word, vector in ((0x6F00E400, True), (0x4EA16C42, True), (0x3DC00000, True), (0xFC408400, True),

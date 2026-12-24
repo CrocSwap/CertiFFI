@@ -139,7 +139,7 @@ class Interface:
                 "invalid scalar widths")
         if self.length is not None:
             require(self.input_bits == (64,) * len(self.inputs) and self.result_bits == 64,
-                    "roArray scalar and result clauses require full words, e.g. (v : U @ x2) returns x0. For a 32-bit "
+                    "roArray scalar and result clauses require 64-bit words, e.g. (v : U @ x2) returns x0. For a 32-bit "
                     "argument declare the whole register, (k : U @ x2), and write k.setWidth 32 in the model. For a "
                     "32-bit result write returns x0 and let the model return a U, for example with setWidth 64")
         if self.parameters:

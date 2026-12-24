@@ -102,7 +102,8 @@ def vector(reason):
     if not word or int(word[1], 16) & 0x0E000000 != 0x0E000000 and int(word[1], 16) & 0x0E000000 != 0x0C000000:
         return ""
     return (". This is a vector or floating-point instruction. Compile without vectorization, for example with -O1, or "
-            "with gcc also with -O2 -fno-tree-vectorize")
+            "with gcc also with -O2 -fno-tree-vectorize. Functions that calculate with floating-point numbers are not "
+            "supported")
 
 
 def narrow_count(text, words):
@@ -693,13 +694,16 @@ def _summary(report):
         if stage in ("Gen.Paths", "Gen.Image", "Gen.Witnesses"):
             if report.get("generated_timeout"):
                 return (f"Tool limit in {stage}. The checker's generated proof ran out of its budget. Often the function "
-                        "has too many instructions for this form. A pass-2 proof cannot fix this.")
-            message = (f"Tool limit in {stage}. Lean rejected the checker's generated proof."
-                       " The certify line may also not fit the code, for example if the code extends an element with "
-                       "its sign and the model without. Check the types and the model first."
-                       if report.get("generated_error") else
-                       f"Build failed in {stage}. Check for a toolchain or resource failure.")
-            return message + f" Report {stage}.log to the tool owner. A pass-2 proof cannot fix this."
+                        "has too many instructions for this form. A pass-2 proof cannot fix this. Try a smaller function "
+                        "or another compiler setting. In one test gcc -O2 passed where clang did not. "
+                        f"Report {stage}.log to the tool owner if that does not help.")
+            if report.get("generated_error"):
+                return (f"Tool limit in {stage}. Lean rejected the checker's generated proof. A pass-2 proof cannot fix "
+                        "this. The types in the certify line may not fit the code. Check them, but change them only if they "
+                        "do not say what you mean. Otherwise the program may be wrong, or it is a limit of the tool. Then "
+                        f"report {stage}.log to the tool owner.")
+            return (f"Build failed in {stage}. Check for a toolchain or resource failure. Report {stage}.log to the tool "
+                    "owner. A pass-2 proof cannot fix this.")
     if stage == "author syntax" and status == "invalid":
         return ("The author file may contain only def, abbrev, theorem, namespace, section, open, "
                 "comments, one layout line and the certify lines.\n" + report["reason"])

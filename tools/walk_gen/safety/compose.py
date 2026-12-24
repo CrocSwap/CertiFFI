@@ -32,10 +32,10 @@ class Gap(ValueError):
 def address_reason(tag):
     """Why a scalar or table function may not take this address."""
     if tag in ("adr", "adrp"):
-        return ("address depends on an undeclared PC or SP. The code takes the address of data in the program file. Often "
+        return ("the code takes the address of data in the program file. Often "
                 "this is a constant table (static const). Pass the table's address as an argument and declare it with "
-                "roTable")
-    return ("address depends on an undeclared PC or SP. The code takes the address of a place on the stack. Often this is a "
+                "roTable. The claim then holds for any contents of the table")
+    return ("the code takes the address of a place on the stack. Often this is a "
             "local array, which is not supported here")
 
 

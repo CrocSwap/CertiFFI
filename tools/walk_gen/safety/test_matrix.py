@@ -301,7 +301,7 @@ certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi
                                f"print({error!r}); raise SystemExit(1)"], report)
             self.assertIn(expected, summary(report))
             self.assertIn("cannot fix", summary(report))
-            self.assertEqual("may also not fit the code" in summary(report), expected == "Tool limit")
+            self.assertEqual("may not fit the code" in summary(report), expected == "Tool limit")
         report = dict(stage="Gen.Image", status="command_failed", commands={})
         with TemporaryDirectory() as tmp, self.assertRaises(RuntimeError):
             record_command(Path(tmp), "Gen.Image", [sys.executable, "-c", "print('error: Test/Gen/Image.lean:12:0: "
