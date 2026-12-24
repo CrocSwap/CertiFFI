@@ -415,7 +415,8 @@ def message(name):
     return matrix.summary(dict(
         stage="complete", status="pass", layout="Demo", symbol="f", abi=kind,
         value_array=name == "values over array", calls=len(names) > 1, frames={"f": size} if size else {},
-        accepted={"certificates": [{"theorem": f"Demo.{n}.certified", "model": n} for n in names]}))
+        accepted={"certificates": [{"theorem": f"Demo.{n}.certified", "model": n} for n in names],
+                  "claims": [f"{n}: compared" for n in names]}))
 
 
 def generate(header, ops):

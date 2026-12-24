@@ -43,7 +43,8 @@ class RecordHeader(unittest.TestCase):
 
     def test_record_summary(self):
         output = matrix.summary(dict(status="pass", stage="complete", abi="record",
-                                     symbol="reduce", layout="Demo", accepted={"certificates": [{"theorem": "Demo.reduce.certified", "model": "total"}]}))
+                                     symbol="reduce", layout="Demo", accepted={"certificates": [{"theorem": "Demo.reduce.certified", "model": "total"}],
+                                                                                   "claims": ["reduce: Record"]}))
         self.assertIn("empty, matching and nonmatching", output)
         self.assertIn("including padding", output)
         self.assertNotIn("one scalar", output)

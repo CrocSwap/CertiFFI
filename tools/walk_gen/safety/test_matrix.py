@@ -569,11 +569,11 @@ certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi
                 self.assertNotIn("second theorem", summary({"stage": stage, "status": "command_failed", why: True}))
         for abi in ("array", "scalar"):
             text = summary(dict(stage="complete", status="pass", layout="Unit", symbol="test", abi=abi,
-                                accepted={"certificates": [{"theorem": "Unit.test.certified", "model": "f"}]}))
+                                accepted={"certificates": [{"theorem": "Unit.test.certified", "model": "f"}], "claims": ["test: compared"]}))
             for fragment in ("Unit.test.certified", "there is a run", "Safe", "CodeDet",
                              "X30", "2^55", "Concrete witnesses", "Model: f"):
                 self.assertIn(fragment, text)
-            self.assertIn(matrix.SPEC, text)  # Also in a report that lost the display.
+            self.assertIn(matrix.AGREES, text)  # Also in a report that lost the display.
             self.assertEqual("readable" in text, abi == "array")
             self.assertIn("required alignment for data accesses", text)
             self.assertIn("operation determines the byte span", text)
@@ -590,7 +590,7 @@ certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi
     def test_table_summary_states_the_alignment_exception(self):
         text = summary(dict(stage="complete", status="pass", layout="Unit", symbol="test",
                             abi="table", accepted={
-                                "certificates": [{"theorem": "Demo.f.certified", "model": "f"}]}))
+                                "certificates": [{"theorem": "Demo.f.certified", "model": "f"}], "claims": ["f: Table"]}))
         self.assertIn("readable at its declared extent and end at or below 2^55", text)
         self.assertIn("read at least once and only by unsigned", text)
         self.assertIn("immediate-offset LDR X may start at any address", text)
@@ -599,13 +599,14 @@ certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi
 
     def test_summary_names_the_code_of_callees(self):
         report = dict(stage="complete", status="pass", abi="scalar", accepted={
-            "certificates": [{"theorem": f"Demo.{n}.certified", "model": n} for n in "fg"]})
+            "certificates": [{"theorem": f"Demo.{n}.certified", "model": n} for n in "fg"], "claims": ["f: compared", "g: compared"]})
         self.assertNotIn("function it reaches", summary(report))
         self.assertIn("includes the code of every function it reaches", summary({**report, "calls": True}))
 
     def test_summary_names_interrupted_results(self):
         report = dict(stage="complete", status="pass", abi="scalar", accepted={
-            "certificates": [{"theorem": f"Demo.{n}.certified", "model": n} for n in "fgh"]})
+            "certificates": [{"theorem": f"Demo.{n}.certified", "model": n} for n in "fgh"],
+            "claims": [f"{n}: Scalar" for n in "fgh"]})
         self.assertNotIn("INTERRUPTED", summary(report))
         gap = dict(function="g", word=0, instruction="0xf81f0ffe, strPre", reason="no retry proof for this instruction")
         text = summary({**report, "interrupted": dict(symbols=["f"], missing={"g": gap, "h": gap})})
@@ -621,20 +622,21 @@ certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi
 
     def test_summary_names_scalar_and_array_witnesses(self):
         report = dict(stage="complete", status="pass", abi="array", scalar_functions=["f"], accepted={
-            "certificates": [{"theorem": f"Demo.{n}.certified", "model": n} for n in "fg"]})
+            "certificates": [{"theorem": f"Demo.{n}.certified", "model": n} for n in "fg"], "claims": ["f: compared", "g: compared"]})
         self.assertIn("singleton arrays, and one input of each scalar function", summary(report))
         self.assertIn("array must be readable", summary(report))
         self.assertNotIn("scalar", summary({**report, "scalar_functions": []}))
 
     def test_summary_names_every_frame(self):
         one = dict(stage="complete", status="pass", abi="scalar", frames={"f": 16}, lookups=["f"], accepted={
-            "certificates": [{"theorem": "Demo.f.certified", "model": "f"}]})
+            "certificates": [{"theorem": "Demo.f.certified", "model": "f"}], "claims": ["f: Scalar"]})
         text = summary(one)
         self.assertIn(" The 16 bytes below SP must be readable and writable", text)
         self.assertIn("checked for two scalar inputs, one for each stack slot.", text)
         self.assertEqual(text.count("page tables that EL0 cannot read"), 1)
         several = one | dict(abi="array", scalar_functions=["f", "g"], frames={"f": 16, "g": 32}, accepted={
-            "certificates": [{"theorem": f"Demo.{n}.certified", "model": n} for n in "fgh"]})
+            "certificates": [{"theorem": f"Demo.{n}.certified", "model": n} for n in "fgh"],
+            "claims": [f"{n}: compared" for n in "fgh"]})
         text = summary(several)
         # A later function without a frame must not hide the conditions of an earlier one.
         self.assertIn(" For f, the 16 bytes below SP must be", text)
@@ -670,39 +672,38 @@ certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi
         part = dict(layout="", certify=line, unused=[], letters=[], definitions=[
             dict(name="U", written="U", type=True, text="abbrev U := BitVec 64", printed=None),
             dict(name="f", written="f", type=False, text="def f (x y : U) : U := x + y <<< 3", printed="fun (x y : U) => (x + (y <<< 3))")])
-        text = matrix.shown([part, part])
+        text = matrix.shown([part, part], matrix.AGREES + "\n")
         self.assertEqual(text.count("def f (x y"), 1)
         self.assertIn("\n      models f\nHow Lean reads your definitions, with all brackets:\n    f := fun (x y : U) => (x + (y <<< 3))\n"
-                      "The exact statement (`Spec`) was written by the generator. Nothing independent compares it yet "
-                      "with your certify line.\n", text)
+                      + matrix.AGREES + "\n", text)
         self.assertNotIn("WARNING", text)
         fields = "layout Demo from image using AAPCS64\n  record Row stride 16 [key : U32 @ 0, weight : U32 @ 4]"
         self.assertIn("author file:\n    layout Demo from image using AAPCS64\n      record Row stride 16 [key",
-                      matrix.shown([{**part, "layout": fields}]))
-        self.assertIn("WARNING: `f` never uses its arguments `x`, `y`.", matrix.shown([{**part, "unused": ["x", "y"]}]))
+                      matrix.shown([{**part, "layout": fields}], ""))
+        self.assertIn("WARNING: `f` never uses its arguments `x`, `y`.", matrix.shown([{**part, "unused": ["x", "y"]}], ""))
         long = {**part, "definitions": [dict(name="g", written="g", type=False, text="def g :=\n" * 60, printed=None)]}
-        self.assertIn("  g\n" + matrix.SPEC + "WARNING: The text is longer than 60 lines, so it is not shown here. Read it in result.json", matrix.shown([long]))
+        self.assertIn("  g\nSPEC\nWARNING: The text is longer than 60 lines, so it is not shown here. Read it in result.json", matrix.shown([long], "SPEC\n"))
         inner = {**part, "letters": ["`ο` has the letter ο (U+03BF)"], "definitions": [
             dict(name="A.k", written="k", type=False, text="def k : U → U\n  | _ => 0", printed=None)]}
-        text = matrix.shown([inner])
-        self.assertLess(text.index(matrix.SPEC), text.index("WARNING"))
+        text = matrix.shown([inner], "SPEC\n")
+        self.assertLess(text.index("SPEC\n"), text.index("WARNING"))
         self.assertIn("\n    A.k:\n    def k : U → U\n", text)
         self.assertIn("WARNING: Lean's reading of `A.k` is not shown", text)
         self.assertIn("WARNING: The name `ο` has the letter ο (U+03BF). It may look like", text)
-        accepted = {"certificates": [{"theorem": "Demo.f.certified", "model": "f"}]}
+        accepted = {"certificates": [{"theorem": "Demo.f.certified", "model": "f"}], "claims": ["f: Scalar"]}
         report = dict(stage="complete", status="pass", layout="Demo", symbol="f", abi="scalar", accepted=accepted, shown=[part])
         self.assertIn("as defined in the author file.\nYour claim and your model", summary(report))
-        self.assertIn(matrix.SPEC, summary(report))
+        self.assertIn(matrix.AGREES, summary(report))
         for abi in ("scalar", "array", "values", "table", "search", "fixed", "map", "overlap", "record"):
             for claims, compared in (([], False), (["g: Array"], False), (["f: Array, keeps x18 to x30"], True)):
                 with self.subTest(abi, claims=claims):
                     case = {**report, "abi": abi, "accepted": {**accepted, "claims": claims}}
-                    self.assertEqual(matrix.SPEC in summary(case), not compared)
-                    self.assertEqual(matrix.AGREES in summary(case), compared)
+                    if not compared:  # Then there is no text of a pass at all.
+                        with self.assertRaisesRegex(ValueError, "every claim compared"):
+                            summary(case)
+                        continue
+                    self.assertIn(matrix.AGREES, summary(case))
                     self.assertNotIn(matrix.SECOND, summary(case))
-                    self.assertNotIn("For f: ", summary(case))
-                    with patch.object(matrix, "COMPARED", frozenset()):
-                        self.assertIn(matrix.SPEC, summary(case))
 
     def test_no_name_is_defined_twice(self):
         """A second constant with the name of a build target replaced it, and only a real run noticed."""
@@ -723,13 +724,12 @@ certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi
         second = " This does not cover the second theorem, about interrupted calls."
         both, one = ["bump: Scalar", "thrice: Scalar"], ["bump: Scalar"]
         self.assertEqual(told(both), claim + "\n")
-        self.assertEqual(told([]), matrix.SPEC)
-        self.assertEqual(told(one), f"For bump: {claim}\nFor thrice: {matrix.SPEC}")
+        for claims, lifted in (([], ()), (one, ()), (one, ["thrice"]), ([], ["bump", "thrice"])):
+            with self.assertRaisesRegex(ValueError, "every claim compared"):
+                told(claims, lifted)
         self.assertEqual(told(both, ["thrice"]), claim + second + "\n")
-        # Without a second theorem, or with one only for the function that was not compared, there is nothing to add.
+        # Without a second theorem there is nothing to add.
         self.assertEqual(told(both, missing=["bump", "thrice"]), claim + "\n")
-        self.assertEqual(told(one, ["thrice"]), told(one))
-        self.assertEqual(told([], ["bump", "thrice"]), matrix.SPEC)
 
     def test_names_that_read_like_expressions(self):
         for name in ("«x + 2»", "«x+2»", "«a b»", "«256»"):
@@ -739,7 +739,8 @@ certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi
 
     def test_value_loop_summary(self):
         text = summary(dict(stage="complete", status="pass", layout="Unit", symbol="test",
-                            abi="values", accepted={"certificates": [{"theorem": "Demo.f.certified", "model": "f"}]}))
+                            abi="values", accepted={"certificates": [{"theorem": "Demo.f.certified", "model": "f"}],
+                                                    "claims": ["f: Values"]}))
         self.assertIn("Run and Recorded share a step count", text)
         self.assertIn("no formula or timing guarantee", text)
 

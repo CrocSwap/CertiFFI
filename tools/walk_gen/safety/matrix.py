@@ -79,11 +79,6 @@ def other_result(text, certify):
 SHOWN = 60  # Lines of the author file in the pass message. The result file has all of them.
 
 
-# Forms whose claim is compared with the library. What a pass says about a function still depends on whether
-# acceptance did compare its claim in this run.
-COMPARED = frozenset(("scalar", "array", "values", "table", "record", "search", "map", "overlap", "fixed"))
-SPEC = ("The exact statement (`Spec`) was written by the generator. Nothing independent compares it yet with your "
-        "certify line.\n")
 AGREES = ("The exact statement (`Spec`) was written by the generator. Lean proved that it gives the library's "
           "claim for this kind of function, with the registers, bounds and overlap of your certify line. The "
           "library's claim does not come from the generator.")
@@ -92,7 +87,7 @@ FIRST_ONLY = ("Only the second theorem, about interrupted calls, failed. Without
               "get the certificate for runs without interruption. It says nothing about interrupted calls.")
 
 
-def shown(parts, spec=SPEC):
+def shown(parts, spec):
     """The declarations that a pass speaks about, for the reader to check. `accept.lean` took them from the
     author file as it was compiled, and Lean's print from the compiled definitions."""
     definitions = {d["name"]: d for p in parts for d in p["definitions"]}
@@ -782,13 +777,10 @@ def uncompared(accepted):
 
 
 def comparison(report):
-    """What the pass says about `Spec`: for each function whether its claim was compared with the library's."""
-    names = [c["theorem"].split(".")[-2] for c in report["accepted"]["certificates"]]
-    left = uncompared(report["accepted"]) if report["abi"] in COMPARED else names
-    done = [fn for fn in names if fn not in left]
-    second = " " + SECOND if set(done) & set(report.get("interrupted", {}).get("symbols", ())) else ""
-    lines = [(done, f"{AGREES}{second}\n"), (left, SPEC)]
-    return "".join((f"For {', '.join(fns)}: " if done and left else "") + line for fns, line in lines if fns)
+    """What the pass says about `Spec`. No pass is reported if a claim was not compared with the library's."""
+    require(not uncompared(report["accepted"]), "a pass needs every claim compared with the library")
+    second = " " + SECOND if report.get("interrupted", {}).get("symbols") else ""
+    return f"{AGREES}{second}\n"
 
 
 def _summary(report):

@@ -124,7 +124,7 @@ class TextTests(unittest.TestCase):
 
     def test_summary_has_the_note_only_after_a_pass(self):
         report = dict(stage="complete", status="pass", layout="Unit", symbol="f", abi="scalar",
-                      accepted=dict(certificates=[dict(theorem="Unit.f.certified", model="f")]),
+                      accepted=dict(certificates=[dict(theorem="Unit.f.certified", model="f")], claims=["f: Scalar"]),
                       wraps=dict(ran=True, inputs=4000, places=[]))
         self.assertIn("No wrapping found", matrix.summary(report))
         self.assertTrue(matrix.summary(report).startswith("PASS"))

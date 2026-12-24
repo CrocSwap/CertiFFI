@@ -95,8 +95,6 @@ abbrev Loaded (img : BitVec 64) (plan : AccessPlan) (E : Env) :=
   Layout.Placed plan E img listing width"""]
     if any(step.tag == "stpPre" for block in program.blocks for step in block.steps):
         source.insert(0, "import CertiFFI.Card.Entry.CallSafety.SavePair")
-    if any(step.tag == "stpPost" for block in program.blocks for step in block.steps):
-        source.insert(0, "import CertiFFI.Card.Walk.OpStepSys")
     source.extend(program.render(path, finish=finish) for path in program.paths)
     source.append(f"end {namespace}\nend")
     if probes:

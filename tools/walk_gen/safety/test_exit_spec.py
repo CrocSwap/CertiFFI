@@ -113,7 +113,7 @@ class HeaderTests(unittest.TestCase):
 
     def test_summary(self):
         text = summary(dict(status="pass", stage="complete", abi="search", layout="Demo", symbol="f",
-                            accepted={"certificates": [{"theorem": "Demo.f.certified", "model": "g"}]}))
+                            accepted={"certificates": [{"theorem": "Demo.f.certified", "model": "g"}], "claims": ["f: Search"]}))
         self.assertIn("empty input, an early exit and a full scan", text)
         self.assertIn("readable over its full length, even past", text)
 

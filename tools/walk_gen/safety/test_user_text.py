@@ -59,8 +59,7 @@ class ImportTests(unittest.TestCase):
                  "Counted LayoutMachine LocalValues LoopCounted LoopProgress LoopReady LoopVisit Outcome Prepare Recover "
                  "Saved Versions Visit")
         other = {f"CertiFFI.Card.Entry.CallSafety.{n}" for n in entry.split()} | {
-            "CertiFFI.Card.Entry.RecordedLift", "CertiFFI.Card.Walk.Continuation", "CertiFFI.Card.Walk.Listing",
-            "CertiFFI.Card.Walk.OpStepSys"}
+            "CertiFFI.Card.Entry.RecordedLift", "CertiFFI.Card.Walk.Continuation", "CertiFFI.Card.Walk.Listing"}
         self.assertGreater(len(written - other), 40)
         self.assertEqual(written - other - allowed, set())
         self.assertEqual(other & allowed, set())
