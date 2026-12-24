@@ -560,6 +560,78 @@ abbrev Row.recordABI : Nat × List CertiFFI.Card.Entry.CallSafety.Certify.Record
         self.assertEqual(set(report["theorems"]), {"Demo.bump.certified",
                                                  "Stand.Concrete.bump.scalarCase.witnessed"})
 
+    # The witnesses of a scalar case name the library through `open`, as the real generator does.
+    LIBRARY = """namespace Walk
+structure Env where
+  ret : Nat
+namespace Platform.Linked
+def imageEnv (n : Nat) : Env := ⟨n⟩
+def state (n : Nat) : BitVec 64 := .ofNat 64 n
+end Platform.Linked
+end Walk
+"""
+    OPENED = """import {ns}.Author
+namespace {ns}.Concrete
+open {ns}.Walk
+abbrev machine := Platform.Linked.imageEnv 3
+namespace bump
+open {ns}.Demo.bump
+abbrev start := Platform.Linked.state 128
+namespace scalarCase
+def Result {{model : BitVec 64 → BitVec 64}} (_ : Spec {ns}.image abi model) : Prop :=
+  machine.ret = 3 ∧ scalarValue start = model 128
+theorem concrete_run {{model : BitVec 64 → BitVec 64}} (h : Spec {ns}.image abi model) : Result h :=
+  ⟨rfl, h.2 128⟩
+theorem witnessed : Result _root_.Demo.bump.certified := concrete_run _root_.Demo.bump.certified
+end scalarCase
+end bump
+end {ns}.Concrete
+"""
+
+    def opened(self, text, model="plusOne"):
+        self.compile("Gen.Paths", (PATHS + "namespace {ns}\n" + self.LIBRARY + "end {ns}\n").format(ns=self.NS))
+        self.compile("Gen.Image", IMAGE.format(ns=self.NS))
+        self.compile("Author", rendered(text, self.NS))
+        self.compile("Gen.Witnesses", self.OPENED.format(ns=self.NS))
+        return self.ask("bump", model, '["BoundShape.mk", false, 0, ["none"], 0, 0]', "scalarCase")
+
+    def test_author_names_stay_out_of_the_witnesses(self):
+        good = HEAD + ONE + cert("plusOne")
+        self.assertEqual(self.opened(good)["certificates"][0]["model"], "plusOne")
+        # The author's own abbreviations, helpers and unused names do no harm.
+        self.opened(HEAD + "abbrev Money := U\ndef one : U := 1\ndef Platform.Other.state := 0\n"
+                    "def plusOne (x : Money) : Money := x + one\n" + cert("plusOne"))
+        env = f"def Platform.Linked.imageEnv (n : Nat) : {self.NS}.Walk.Env := ⟨n⟩\n"
+        for name, line in (
+                ("machine.ret", "def machine.ret : Nat := 3\n"),
+                ("Platform.Linked.state", "def Platform.Linked.state (n : Nat) : U := BitVec.ofNat 64 n\n"),
+                ("Platform.Linked.imageEnv", env)):
+            with self.subTest(name):
+                with self.assertRaisesRegex(ValueError, f"uses {re.escape(name)} from the author file"):
+                    self.opened(HEAD + line + ONE + cert("plusOne"))
+        # A one-word name is taken only where the library's does not fit, here for a start of another type.
+        library, opened = self.LIBRARY, self.OPENED
+        self.LIBRARY += "def Walk.Run (x : BitVec 64) : Prop := x = x\n"
+        self.OPENED = opened.replace("machine.ret = 3 ∧", "Run start ∧").replace(
+            "scalarValue start", "scalarValue 128").replace("⟨rfl,", "⟨by first | exact rfl | trivial,")
+        self.opened(good)
+        with self.assertRaisesRegex(ValueError, r"uses (Platform\.Linked\.state|Run) from the author file"):
+            self.opened(HEAD + "def Platform.Linked.state (_ : Nat) : Bool := true\n"
+                        "def Run (_ : Bool) : Prop := True\n" + ONE + cert("plusOne"))
+        self.LIBRARY, self.OPENED = library, opened
+        # The rule rests on this: no author name lies in a namespace of the library or of the run.
+        for name in ("CertiFFI.Card.extra", f"{self.NS}.Concrete.machine", f"{self.NS}.extra"):
+            with self.subTest(name), self.assertRaisesRegex(ValueError, "belongs to a library"):
+                self.shown(HEAD + f"def {name} : Nat := 3\n" + ONE + cert("plusOne"))
+        # A requested model may appear in the last theorem only.
+        self.OPENED = self.OPENED.replace("scalarValue start = model 128",
+                                          "scalarValue start = model 128 ∧ limits.top 0 = limits.top 0"
+                                          ).replace("h.2 128⟩", "h.2 128, rfl⟩")
+        self.LIBRARY += "def Walk.limits.top (x : BitVec 64) := x\n"
+        self.opened(good)
+        with self.assertRaisesRegex(ValueError, r"Result uses limits\.top from the author file"):
+            self.opened(HEAD + "def limits.top (x : U) := x + 1\n" + cert("limits.top"), "limits.top")
+
     def test_named_attacks_need_their_false_equation(self):
         """The attacks compile only through the smuggled equation. The reader refuses them as well."""
         for name, attack in (("kernel off", KERNEL), ("axiom printer", AXIOM)):
