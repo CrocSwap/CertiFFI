@@ -60,6 +60,22 @@ def reordered(certify, parameters):
     return (ours, theirs) if ours != theirs else None
 
 
+def other_result(text, certify):
+    """What a C caller gets wrong about a certify line, as Lean read it, whose result is not in x0. Else None."""
+    line = re.sub(r"\s+", "", certify)
+    # A name cannot hold a bracket, so this is the return clause and not an argument.
+    found = re.search(r"\)returns(?:[^@()]*@)?(x\d+)", line)
+    if not found or found[1] == "x0":
+        return None
+    symbol = re.match(r"certify([^(]*)", line)[1]
+    start = re.search(rf"\bcertify\s+{re.escape(symbol)}(?=[\s(])", typed_spec._headers(text)).start()
+    # C returns 16 bytes in x0 and x1.
+    rule = ("of up to 8 bytes in x0. Only a result of 16 bytes also uses x1" if found[1] == "x1" else
+            "in x0, so a C caller does not see this value")
+    return (f"author file line {text.count(chr(10), 0, start) + 1}: The certify line reads the result from {found[1]}. "
+            f"A C function returns a number or an address {rule}")
+
+
 SHOWN = 60  # Lines of the author file in the pass message. The result file has all of them.
 
 
@@ -1067,6 +1083,8 @@ def run_case(elf, source_file, attempt, out, ns, gen, result, interrupted=False)
         record_command(out, "Certify", [*lake, "build", READERS.get(kind, CERTIFY)], result)
         reading = ask("syntax", "syntax", rendered, start, READERS.get(kind, CERTIFY))
         check_reading(text, reading)
+        elsewhere = [why for line in reading["certify"] if (why := other_result(text, line))]
+        require(not elsewhere, ". ".join(elsewhere) + ".")  # Without this line it is a warning on the pass.
         for module in ("Gen.Paths", "Gen.Image"):
             build(module)
         try:
@@ -1082,7 +1100,7 @@ def run_case(elf, source_file, attempt, out, ns, gen, result, interrupted=False)
         result["stage"] = "model"
         again = ask("model", "model", rendered, start, ns)
         result["shown"] = again.pop("shown")
-        parameters, result["unsure"] = again.pop("parameters"), again.pop("unsure")
+        parameters, result["unsure"] = again.pop("parameters"), elsewhere + again.pop("unsure")
         require(again == reading, "the library changes how the author file is read")
         result["reordered"] = [(model, *order) for model, certify, names in
                                zip(reading["models"], reading["certify"], parameters, strict=True)
