@@ -38,7 +38,7 @@ theorem ret_bti_witness [IsaWitness.ModelIface.ModelFacts.ForArch]
     ⟨chip, maintained, code good ls, run⟩
   have H := CertiFFI.Card.Execution.Proof.l1CycleStart357S_toS3HypFullG start
   refine ⟨c, acc, H, fun w see s0 ⟨sF, drawn, reach⟩ s' hs' => ?_⟩
-  have hb := site_bti hS4 see H reach rfl
+  have hb := site_bti hS4 see H reach (.inl rfl)
   have : btiFault s' = btiFault { s0 with regs := Register.SEE.set see s0.regs } := by
     unfold btiFault; rw [hs']
   rw [this]; exact hb
