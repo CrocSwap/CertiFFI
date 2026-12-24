@@ -23,6 +23,9 @@ SECONDS = 90
 MEMORY = 9 << 30  # bytes that the run can reserve. Lean uses about half of what it reserves.
 MARK = re.compile(r"--\s*wraps on purpose\b")
 LIMIT = "This is not a proof."
+# M6a (D3968): both notes that name an exact number read the inputs as unsigned (R1 64e8).
+UNSIGNED = ("This reads the numbers as unsigned. If they are signed in your program, such as a C `int`, the exact "
+            "number can be another one.")
 _COMMAND = re.compile(r"(?m)^[ \t]*(def|abbrev|theorem|namespace|section|end|open|layout|certify)\b")
 _RECORD = re.compile(r"\brecord\s+(\w+)\s+stride\s+\w+\s*\[(.*?)\]", re.S)
 _WIDTH = re.compile(r"[UI](8|16|32|64)")
@@ -272,13 +275,12 @@ def _note(p):
         words, exact, left, right = p["facts"]
         return (head + f"Input for which the {_what(p['text'])} wraps: {given}. "
                 f"In the model and in the program the test is {words}. With exact numbers "
-                f"it would compare {left} with {right} and be {exact}.")
+                f"it would compare {left} with {right} and be {exact}. {UNSIGNED}")
     number, word, bits = p["facts"]
     if p["kind"] == "cut":
         return head + f"Input for which the number does not fit in {bits} bits: {given}. {number} becomes {word}."
     return (head + f"Input for which the {_what(p['text'])} wraps: {given}. "
-            f"The exact number is {number}, in {bits} bits it becomes {word}. This reads the numbers as unsigned. "
-            "If they are signed in your program, such as a C `int`, the exact number can be another one.")
+            f"The exact number is {number}, in {bits} bits it becomes {word}. {UNSIGNED}")
 
 
 def message(found):
@@ -326,5 +328,6 @@ def _message(found):
     if not wraps:
         lines.append(f"No {'other ' * bool(quiet or skipped)}wrapping found in + - * ^, `sum` or `BitVec.ofNat`, "
                      f"of the kinds that this check looks for, on {found['inputs']} sample inputs for each model. "
-                     + LIMIT)
+                     + LIMIT + " It does not report every case: for example, not `x + 1` at the largest value, not a "
+                     "number that `setWidth` cuts, and not bits lost by a shift.")
     return "\n".join(lines)
