@@ -14,6 +14,7 @@ import time
 
 from . import (certification, exit_spec, known_call, linked, map_spec, map_witnesses, record_spec, table_spec,
                typed_spec, value_loop, value_tactic, value_trace, write_spec)
+from . import interrupted as interrupts
 from .certification import form
 from .compose import Gap
 from .local_dispatch import witness_kinds
@@ -390,6 +391,17 @@ def summary(report):
 
 
 # The guide holds the full list. `At` in the theorem is the exact condition.
+INTERRUPTED = (
+    "for more than the certificate: a direct call, a GB10 core under Linux at EL2, declared memory in "
+    "ordinary RAM with no second mapping of a writable byte, no other thread taking part, no instruction "
+    "fetched through an address translation that the architecture leaves open, and a kernel that gives back "
+    "the same registers, declared memory and processor settings after every interruption. All of these are "
+    "assumed, not proved. The full conditions are Entry and Physical in CertiFFI/Card/Entry/Interrupted.lean "
+    "and Fetches in CertiFFI/Card/Interrupt/Entry/Actual.lean. Under them, every "
+    "execution that returns has, at its first return, the same user registers and declared memory as the "
+    "certified run, and on the way none of its instructions changes a byte outside the area the certificate "
+    "allows. A signal handler on this thread, a debugger that changes registers and a system call are not "
+    "covered. It does not promise that the execution returns.")
 SETUP = ("The processor and system must meet the setup conditions listed in docs/MATRIX.md under "
          "Processor and system setup. For example, the processor must have FEAT_LSE2 and must not "
          "have FEAT_MTE2. The program must run directly under an operating system kernel at EL2 (VHE host "
@@ -466,9 +478,19 @@ def _summary(report):
             f"WARNING: the header passes {', '.join(ours)} in this order, but {model} names its parameters in the "
             f"order {', '.join(theirs)}. Arguments go by position, not by name. Check that this is what you mean.\n"
             for model, ours, theirs in report.get("reordered", ()))
+        asked = report.get("interrupted", {"symbols": (), "missing": {}})
+        proved = [f"{fn}.interrupted" for fn in asked["symbols"]]
+        kind, ask = ("model", "This theorem asks") if len(proved) == 1 else ("models", "These theorems ask")
+        interrupted = (f"INTERRUPTED RUNS: proved for the same {kind}: {', '.join(proved)}. {ask} {INTERRUPTED}\n"
+                       if proved else "")
+        interrupted += "".join(
+            f"NO RESULT FOR INTERRUPTED RUNS of {fn}: word {gap['word']} ({gap['instruction']})"
+            f"{'' if gap['function'] == fn else ' in ' + gap['function'] + ', which it reaches'}: {gap['reason']}. "
+            "The certificate above covers runs without interruption only.\n"
+            for fn, gap in asked["missing"].items())
         return (f"PASS  {theorem}\n"
                 f"{subject}: {models}, as defined in the author file.\n"
-                f"{warning}"
+                f"{warning}{interrupted}"
                 "For every valid entry with the declared code loaded and a matching access plan, "
                 "there is a run without interruption to the return address in X30 with the model "
                 "result, promised register preservation and recorded accesses.\n"
@@ -500,7 +522,7 @@ def _summary(report):
                              + label)
                 return label + "\n" + report["value_goals"]
             return "Author check failed. See " + report.get("author_errors", "Author.log")
-        if stage in ("Gen.Paths", "Gen.Image", "Gen.Witnesses"):
+        if stage in ("Gen.Paths", "Gen.Image", "Gen.Cases", "Gen.Witnesses", "Gen.Retry", "Gen.Interrupted"):
             message = (f"Tool limit in {stage}. Lean rejected the checker's generated proof."
                        if report.get("generated_error") else
                        f"Build failed in {stage}. Check for a toolchain or resource failure.")
@@ -633,7 +655,7 @@ def witnessed(kind, abi, rows=()):
     return fixed.get(kind) or (witness_kinds(rows, abi) if abi.length is None else ("empty", "one"))
 
 
-def run_case(elf, source_file, attempt, out, ns, gen, result):
+def run_case(elf, source_file, attempt, out, ns, gen, result, interrupted=False):
     try:
         text = source_file.read_bytes().decode("utf-8")
         result["author_lines"] = len(text.splitlines())
@@ -704,6 +726,14 @@ def run_case(elf, source_file, attempt, out, ns, gen, result):
         require(all(full[k] == v for k, v in modules.items()), "nondeterministic generation")
         if kind is None and known_call.LIBRARY in full["Image"]:
             result["calls"] = True
+        if interrupted:
+            # Decided before Lean starts. After this, a theorem that is announced must be proved.
+            extra, gaps = interrupts.emit(full["Image"], linked.load_image(elf, names), ns, layout, ns+".Author")
+            result["interrupted"] = dict(symbols=[fn for fn in names if fn not in gaps],
+                                         missing={fn: vars(gap) for fn, gap in gaps.items()})
+            full.update(extra)
+            if extra:
+                result["interrupted"]["statements"] = interrupts.statements(extra["Retry"], f"{ns}.{layout}")
         put("Author", source.encode())
         for key, body in full.items():
             put("Gen."+key, body.encode())
@@ -737,7 +767,11 @@ def run_case(elf, source_file, attempt, out, ns, gen, result):
         result["reordered"] = [(model, *order) for model, certify, names in
                                zip(reading["models"], reading["certify"], parameters, strict=True)
                                if (order := reordered(certify, names))]
+        build("Gen.Cases")
         build("Gen.Witnesses")
+        if "Interrupted" in full:
+            build("Gen.Retry")
+            build("Gen.Interrupted")
         result["stage"] = "acceptance"
         _, interfaces = interfaces_for(text, kind)
         rows = {}
@@ -745,7 +779,8 @@ def run_case(elf, source_file, attempt, out, ns, gen, result):
             rows = {fn: f.rows for fn, f in linked.load_image(elf, interfaces).items()}
             result["lookups"] = [fn for fn in names if len(witnessed(kind, interfaces[fn], rows[fn])) == 2
                                  and interfaces[fn].length is None]
-        request = [dict(symbol=fn, model=model, shape=declared_shape(interfaces[fn]),
+        lifted = result.get("interrupted", {}).get("symbols", ())
+        request = [dict(symbol=fn, model=model, shape=declared_shape(interfaces[fn]), interrupted=fn in lifted,
                         cases=[k+"Case" for k in witnessed(kind, interfaces[fn], rows.get(fn, ()))])
                    for fn, model in zip(names, reading["models"], strict=True)]
         accepted = ask("acceptance", "accept", ns, layout, json.dumps(request))
@@ -755,7 +790,8 @@ def run_case(elf, source_file, attempt, out, ns, gen, result):
             dict(theorem=f"{layout}.{r['symbol']}.certified", model=r["model"]) for r in request],
             "unexpected certificate or model")
         theorems = {t for r in request for t in (f"{layout}.{r['symbol']}.certified", *(
-            f"{ns}.Concrete.{r['symbol']}.{case}.witnessed" for case in r["cases"]))}
+            f"{ns}.Concrete.{r['symbol']}.{case}.witnessed" for case in r["cases"]),
+            *([f"{layout}.{r['symbol']}.interrupted"] if r["interrupted"] else []))}
         require(set(accepted["theorems"]) == theorems, "unexpected theorem inventory")
         accepted["interface"] = reading["certify"]
         result.update(stage="complete", status="pass", accepted=accepted)
@@ -797,7 +833,8 @@ def prepare_folder(folder, out):
         require(folder.is_dir(), "expected a generated source directory")
         require(not subprocess.check_output(["git", "ls-files", "-z", "--", str(folder)]),
                 "refusing to move tracked sources")
-        allowed = {"Author.lean", "Gen/Paths.lean", "Gen/Image.lean", "Gen/Witnesses.lean"}
+        allowed = {"Author.lean", "Gen/Paths.lean", "Gen/Image.lean", "Gen/Cases.lean", "Gen/Witnesses.lean",
+                   "Gen/Retry.lean", "Gen/Interrupted.lean"}
         for path in folder.rglob("*"):
             name = path.relative_to(folder).as_posix()
             require(not path.is_symlink() and ((name == "Gen" and path.is_dir()) or
@@ -813,6 +850,8 @@ def main():
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--head", required=True)
     parser.add_argument("--pass", dest="attempt", type=int, choices=(1, 2), default=1)
+    parser.add_argument("--interrupted", action="store_true",
+                        help="also prove f.interrupted where every instruction has a retry proof")
     opts = parser.parse_args()
     elf, user, out = opts.elf.resolve(), opts.author.resolve(), opts.out.resolve()
     require(Path("lakefile.toml").is_file(), "run at checkout root")
@@ -837,7 +876,7 @@ def main():
         owned = True
         ns = "CertiFFI.Programs."+top
         result["namespace"] = ns
-        run_case(elf, user, opts.attempt, out, ns, folder, result)
+        run_case(elf, user, opts.attempt, out, ns, folder, result, opts.interrupted)
         for module, expected in result["sources"].items():
             path = folder.joinpath(*module.split(".")).with_suffix(".lean")
             require(digest(path) == digest(out/(module+".lean")) == expected, "generated file changed")

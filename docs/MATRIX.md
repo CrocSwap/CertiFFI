@@ -62,7 +62,7 @@ A pass applies only on processors and systems, and to calls, that meet the condi
 
 A valid header alone does not guarantee that the instructions are supported. Common gaps include a value kept in a register across a whole loop, such as the constant in a saturating sum, a second conditional branch in a scalar and an unsupported loop guard. Even a recognized load can leave a generated proof gap, as seen with one byte XOR loop. Stores outside the supported array forms, stack frames of functions with arrays or value loops, and calls other than a [final direct branch](#several-functions-and-calls-between-them) need additional contracts. BR and BLR require a proven target set. The checker excludes SB, MRS, MSR and immediate MSR without a DIT/SSBS envelope. Pre-indexed LDP lacks a recorded step. For unscaled byte stores (`STURB`), see [Element by element](#element-by-element). Each executed NOP (HINT #0) costs one step and preserves the flags. A branch that skips padding incurs no steps for the skipped words. The overlapping add and fixed four-word emitters do not support executed NOPs.
 
-A constant that does not fit its type would wrap around: for a U8, 256 means 0, so `x < 256` would never be true. The certificate would then be true but say something else than you meant. The tool refuses such a constant and names the line. Write a number in the range of the type, or compare `x.toNat`. The tool checks each constant by itself. It does not check sums such as `200 + 100`, which wrap around in the same way.
+A constant that does not fit its type would wrap around: for a U8, 256 means 0, so `x < 256` would never be true. The certificate would then be true but say something else than you meant. The tool refuses such a constant and names the line. This includes a power of two plain numbers, but not a shift such as `1 <<< 8` or a cast such as `((256 : Nat) : U8)`. Write a number in the range of the type, or compare `x.toNat`. The tool does not check sums such as `200 + 100`, longer expressions, or the cast of a named number, such as `(limit : U8)` after `def limit : Nat := 256`. They can wrap around in the same way. A signed comparison reads the highest bit as the sign: for a U8, `x.slt 128` compares with -128 and is never true. The tool does not warn about it.
 
 Do not give a helper definition the name of a library definition. If you define your own `max` in `namespace Demo`, then `max` in your model means yours, but a reader takes it for the library's. The tool refuses this and names the definition. Choose another name. The model itself may have such a name. The tool accepts a helper that you add to a library's namespace, such as your own `BitVec.umin`. A reader may take it for a library definition, so put it in your own namespace.
 
@@ -498,6 +498,8 @@ Definitions can use `∃ x : T, P x` in propositions. The same checks apply insi
 
 The model must be a definition in your file. It cannot use anything generated from the program, such as `Demo.bump.scalarValue`, since the claim would then only say that the code computes what it computes. Pass-2 proofs may mention those names. They follow the same rules as the rest of the file, so they cannot use `set_option ... in`, attributes or `structure`.
 
+Do not use a full name that the library also uses, such as `machine.ret`. If it replaces the library name in a generated example, the tool refuses the file and names it.
+
 ## More author files
 
 Start each file with the same `abbrev U` and `layout` lines as above. Choose one of the following bodies. Models can share the symbol's basename. Qualify namespaced models and make the type abbreviations visible.
@@ -797,4 +799,4 @@ The last step does not rely on the author file's own Lean session. A separate pr
 | Gen.Paths or Gen.Image | Check the log for a build problem or a generated proof gap. Save the log and generated Lean for the tool owner. |
 | Author | Read the compact error or `Author.log`. Check the model first. For a true residual equality try a pure pass-2 proof. |
 | Model | The message names an instance in the model that is not the library's. Remove the local instance, or define the operation as a function and call it by name. |
-| Gen.Witnesses or acceptance | No certificate was accepted. Read `reason`. If it names your model, remove what the model takes from the generated program. Otherwise keep the output directory and report the failing command. |
+| Gen.Cases, Gen.Witnesses or acceptance | No certificate was accepted. Read `reason`. If it names your model, remove what the model takes from the generated program. Otherwise keep the output directory and report the failing command. |

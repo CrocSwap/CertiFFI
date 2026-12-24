@@ -87,9 +87,9 @@ certify Text.lookup (x : U @ x0) (v : U @ x1) returns x0 frame 16 keeps abi
         self.assertIn("abbrev bottom", mods["Image"])
         self.assertIn("3 ≤ j → g[j] = s.regs.gpr[j]", mods["Image"])
         self.assertIn("Recorded plan E (stackScope s)", mods["Image"])
-        self.assertIn("stackByteGrant stackEntry", mods["Witnesses"])
+        self.assertIn("stackByteGrant stackEntry", mods["Cases"])
         # One run for each index.
         for case, args in (("scalarCase", "model 128 129"), ("oddCase", "model 129 130")):
-            _, body = mods["Witnesses"].split(f"namespace {case}\n")
+            _, body = mods["Cases"].split(f"namespace {case}\n")
             self.assertIn(args, body.split(f"end {case}\n")[0])
-        self.assertEqual(mods["Witnesses"].count("theorem machineSafe"), 1)
+        self.assertEqual(mods["Cases"].count("theorem machineSafe"), 1)

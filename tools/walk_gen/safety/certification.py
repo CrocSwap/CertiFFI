@@ -1,5 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Assemble checked instruction paths for symbols declared in a Lean source."""
+import re
+
 from . import (array_fold, exit_spec, known_call, linked, record_spec, scalar, table_lookup, table_spec,
                typed_spec, value_loop, witnesses, write_spec)
 from .compose import Gap, compose, scalar_imports
@@ -140,7 +142,7 @@ def generate(elf, source, namespace, *, author_module=None, author_namespace="")
             from . import table_witnesses
             witness = table_witnesses.emit(fn, abi, namespace, layout, author_namespace=author_namespace,
                                            byte_bases=table_lookup.byte_bases(program))
-            modules["Witnesses"] = _witness_module(author_module, witness, platform="PlatformTable")
+            modules |= _witness_modules(namespace, author_module, witness, platform="PlatformTable")
         return modules
     if kind == "values":
         layout, interfaces = value_loop.interfaces(source)
@@ -152,7 +154,7 @@ def generate(elf, source, namespace, *, author_module=None, author_namespace="")
         if author_module is not None:
             body = witnesses.emit_witnesses({name: fn}, interfaces, namespace, layout,
                                             author_namespace=author_namespace)
-            modules["Witnesses"] = _witness_module(author_module, body)
+            modules |= _witness_modules(namespace, author_module, body)
         return modules
     if kind == "search":
         return _generate_search(elf, source, namespace, author_module=author_module,
@@ -216,22 +218,51 @@ def generate(elf, source, namespace, *, author_module=None, author_namespace="")
             body = witnesses.emit_witnesses(functions, interfaces, namespace, layout,
                                             author_namespace=author_namespace)
         framed = any(getattr(abi, "frame", 0) for abi in interfaces.values())
-        modules["Witnesses"] = _witness_module(author_module, body,
-                                               platform="PlatformStack" if framed else "PlatformEntry")
+        modules |= _witness_modules(namespace, author_module, body,
+                                    platform="PlatformStack" if framed else "PlatformEntry")
     return modules
 
 
-def _witness_module(author_module, body, *, platform="PlatformEntry"):
+_CASE_LINE = re.compile(r"^(?:namespace (?P<open>\S+)|end (?P<close>\S+)|theorem witnessed : Result "
+                        r"(?P<cert>_root_\.\S+\.certified) :=\s+concrete_run (?P=cert))\n?", re.M)
+
+
+def _witness_modules(namespace, author_module, body, *, platform="PlatformEntry"):
+    """Put the examples in `Cases`, without the author's file, and their last theorems in `Witnesses`.
+
+    Lean prefers a name at the root to one that an `open` shortens. So text that is read after the
+    author's file may only use full names, or the author could decide what it says.
+    """
     for part in author_module.split("."):
         linked._ident(part)
-    return f"""/- SPDX-License-Identifier: Apache-2.0 -/
+    scopes, cases, results, at = [], [], [], 0
+    for m in _CASE_LINE.finditer(body):
+        if m["open"]:
+            scopes.append(m["open"])
+        elif m["close"]:
+            if not scopes or scopes.pop() != m["close"]:
+                raise ValueError("the example module has unbalanced namespaces")
+        else:
+            case = "_root_." + ".".join(scopes)
+            results.append(f"theorem {case}.witnessed : {case}.Result {m['cert']} :=\n"
+                           f"  {case}.concrete_run {m['cert']}\n")
+            cases.append(body[at:m.start()])
+            at = m.end()
+    cases = "".join(cases) + body[at:]
+    if scopes or not results or ".certified" in cases or len(results) != len(re.findall(r"^def Result\b", cases, re.M)):
+        raise ValueError("the examples are not separate from the certificate")
+    return {"Cases": f"""/- SPDX-License-Identifier: Apache-2.0 -/
 import CertiFFI.Card.Entry.CallSafety.{platform}
-import {author_module}
+import {namespace}.Gen.Image
 
 noncomputable section
-{body.rstrip()}
+{cases.rstrip()}
 end
-"""
+""", "Witnesses": f"""/- SPDX-License-Identifier: Apache-2.0 -/
+import {namespace}.Gen.Cases
+import {author_module}
+
+{chr(10).join(results)}"""}
 
 
 def _generate_written(elf, source, namespace, *, author_module, author_namespace="", form):
@@ -279,15 +310,8 @@ def _generate_written(elf, source, namespace, *, author_module, author_namespace
         linked._ident(part)
     proof = examples.emit(fn, dest if form == "overlap" else plan, namespace, layout,
                           author_namespace=author_namespace)
-    client = f"""/- SPDX-License-Identifier: Apache-2.0 -/
-import CertiFFI.Card.Entry.CallSafety.PlatformOutput
-import {author_module}
-
-noncomputable section
-{proof.rstrip()}
-end
-"""
-    return {"Paths": paths, "Image": image, "Witnesses": client}
+    return {"Paths": paths, "Image": image,
+            **_witness_modules(namespace, author_module, proof, platform="PlatformOutput")}
 
 
 def value_modules(namespace, layout, fn, abi, program):
@@ -328,4 +352,4 @@ def _generate_search(elf, source, namespace, *, author_module, author_namespace=
     if author_module is None:
         return {"Paths": paths, "Image": image}
     body = exit_witnesses.emit(fn, plan, namespace, layout, author_namespace=author_namespace)
-    return {"Paths": paths, "Image": image, "Witnesses": _witness_module(author_module, body)}
+    return {"Paths": paths, "Image": image, **_witness_modules(namespace, author_module, body)}

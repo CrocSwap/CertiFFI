@@ -3,6 +3,7 @@
 from contextlib import redirect_stdout
 from io import StringIO
 import os
+import re
 import sys
 import unittest
 from pathlib import Path
@@ -205,6 +206,21 @@ certify Unit.f (a : U32 @ x3) (b : U32 @ x2) returns U32 @ x1 frame 0 keeps abi
         self.assertNotIn("function it reaches", summary(report))
         self.assertIn("includes the code of every function it reaches", summary({**report, "calls": True}))
 
+    def test_summary_names_interrupted_results(self):
+        report = dict(stage="complete", status="pass", abi="scalar", accepted={
+            "certificates": [{"theorem": f"Demo.{n}.certified", "model": n} for n in "fgh"]})
+        self.assertNotIn("INTERRUPTED", summary(report))
+        gap = dict(function="g", word=0, instruction="0xf81f0ffe, strPre", reason="no retry proof for this instruction")
+        text = summary({**report, "interrupted": dict(symbols=["f"], missing={"g": gap, "h": gap})})
+        self.assertIn("INTERRUPTED RUNS: proved for the same model: f.interrupted. This theorem asks for more", text)
+        for condition in ("a direct call", "GB10", "no other thread", "All of these are assumed, not proved", "Entry and Physical in",
+                          "leaves open", "Fetches in", "at its first return", "are not covered", "It does not promise"):
+            self.assertIn(condition, text)
+        for path in re.findall(r"CertiFFI/\S+\.lean", text):
+            self.assertTrue((Path(__file__).parents[3] / path).is_file(), path)
+        self.assertIn("NO RESULT FOR INTERRUPTED RUNS of g: word 0 (0xf81f0ffe, strPre): no retry proof for this", text)
+        self.assertIn("NO RESULT FOR INTERRUPTED RUNS of h: word 0 (0xf81f0ffe, strPre) in g, which it reaches: no", text)
+
     def test_summary_names_scalar_and_array_witnesses(self):
         report = dict(stage="complete", status="pass", abi="array", scalar_functions=["f"], accepted={
             "certificates": [{"theorem": f"Demo.{n}.certified", "model": n} for n in "fg"]})
@@ -392,7 +408,8 @@ certify Unit.f (a : U32 @ x3) (b : U32 @ x2) returns U32 @ x1 frame 0 keeps abi
             self.assertEqual(declared_shape(abi), shape)
 
     def test_late_failure_keeps_no_certificate(self):
-        def passed(elf, user, attempt, out, ns, folder, result):
+        def passed(elf, user, attempt, out, ns, folder, result, interrupted):
+            self.assertIs(interrupted, False)  # Only on request.
             (out / "acceptance.log").write_text('{"theorem":"Demo.a.certified"}')
             result.update(status="pass", stage="complete", accepted={"theorem": "Demo.a.certified"})
         for changed in (False, True):

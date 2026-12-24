@@ -6,6 +6,7 @@ public import CertiFFI.Card.Interrupt.IndexedAddress
 public import CertiFFI.Card.Interrupt.Entry.IndexedSites
 public import CertiFFI.Card.Interrupt.Entry.RegisterSites
 public import CertiFFI.Card.Interrupt.Entry.RecordedReplay
+public import CertiFFI.Card.Interrupt.Entry.StorePreRow
 
 /-! Closed instruction dispatch for the retirement pilot. Read permissions
 and clean spans come from the very step that is being replayed. -/
@@ -183,6 +184,9 @@ elab "replay_row" : tactic => withMainContext do
   | ``Listing.Op.ldrshU | ``Listing.Op.ldrswU | ``Listing.Op.ldursb | ``Listing.Op.ldursh
   | ``Listing.Op.ldursw | ``Listing.Op.stur | ``Listing.Op.sturb =>
     evalTactic (← `(tactic| offset_row))
+  | ``Listing.Op.strPre =>
+    let x ← PrettyPrinter.delab (← withTransparency .all (whnf op)).appArg!
+    evalTactic (← `(tactic| str_pre_row $x))
   | ``Listing.Op.ldrReg | ``Listing.Op.strReg | ``Listing.Op.ldrbReg | ``Listing.Op.strbReg
   | ``Listing.Op.ldrhReg | ``Listing.Op.strhReg | ``Listing.Op.ldrsbReg | ``Listing.Op.ldrshReg
   | ``Listing.Op.ldrswReg => evalTactic (← `(tactic| indexed_row))

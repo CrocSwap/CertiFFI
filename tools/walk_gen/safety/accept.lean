@@ -21,7 +21,9 @@ This file is run as a program (`lean --run`). It never elaborates the author's t
   a new kernel, on top of the library modules only, and asks that kernel for theorems whose
   statements are written here, with the declared registers, bounds and overlap relation, and
   name the author's model. Axioms are read off those constants. The request is a JSON array with one
-  object per certify line, `{symbol, model, shape, cases}`. Either all of them hold or none counts.
+  object per certify line, `{symbol, model, shape, cases, interrupted}`. Either all of them hold or
+  none counts. The statement for interrupted runs is made here from `Spec`. The one in the generated
+  module is not trusted.
   It reads compiled modules only, not the author's text.
 
 Each command is its own process: a second import in one process cannot share memory with the first.
@@ -737,6 +739,57 @@ def checkProjections (env : Kernel.Environment) (fn : Name) (shape : Json) : IO 
       | .error _ => fail s!"{proj} is not projection {i} of the declared record"
     rest := Expr.proj ``Prod 1 rest
 
+def interruption : Name := `CertiFFI.Card.Entry.Interrupted
+
+/-- State the interrupted result from `spec`, the body of the function's `Spec` for this image,
+interface and model. Its own premises stay, with the plan of this run in place of any plan. After
+them come exactly three: the declared memory holds the code and every recorded access, and
+`Interrupted.Entry`. The end is `Interrupted.Outcome` with the result of `Spec`. The generated
+`InterruptedSpec` is not read here. The kernel compares the finished theorem with this. -/
+def interruptedResult (lib : Environment) (spec plan : Expr) : Except String Expr := do
+  let some known := lib.find? (interruption ++ `Outcome) | throw "the library states no interrupted result"
+  let .forallE _ launchTy (.forallE _ declaredTy (.forallE _ kernelTy _ _) _) _ := known.type
+    | throw "the library states no interrupted result"
+  let var (n : Name) : Expr := mkFVar ⟨`PageOneInterrupted ++ n⟩
+  let (launch, declared, kernel, E, s, count) := (var `launch, var `declared, var `kernel, var `E, var `s, var `count)
+  -- Every program that an author file can declare has an interface.
+  let (``And, #[fit, rest]) := spec.getAppFnArgs | throw "no interface"
+  let .forallE _ _ (.forallE _ envTy (.forallE _ stateTy rest _) _) _ := rest | throw "unexpected binders"
+  if [launchTy, declaredTy, kernelTy, envTy, stateTy].any (·.hasLooseBVars) then
+    throw "the type of a binder depends on another binder"
+  let close (x type e : Expr) (n : Name) := mkForall n .default type (e.abstract #[x])
+  -- The run, below the inputs and premises.
+  let finish (e : Expr) : Except String Expr := do
+    let e := match e.getAppFnArgs with
+      | (``Exists, #[.const ``Nat _, .lam _ _ b _]) => b.instantiate1 count
+      | _ => e
+    let (``Exists, #[_, .lam n ty run bi]) := e.getAppFnArgs | throw "no final state"
+    let (``And, #[_, rest]) := run.getAppFnArgs | throw "no run"
+    let (``And, #[log, rest]) := rest.getAppFnArgs | throw "no record"
+    let (``And, #[_, done]) := rest.getAppFnArgs | throw "no return"
+    let (`CertiFFI.Card.Entry.Recorded, #[_, _, scope, _, _, _]) := log.getAppFnArgs | throw "no record"
+    if done.hasAnyFVar (· == count.fvarId!) then throw "the result depends on the step count"
+    if scope.hasAnyFVar (· == count.fvarId!) then throw "the accesses depend on the step count"
+    if scope.hasLooseBVars then throw "the accesses depend on the final state"
+    let outcome := mkAppN (mkConst (interruption ++ `Outcome)) #[launch, declared, kernel, E, s, .lam n ty done bi]
+    let entry := mkApp3 (mkConst (interruption ++ `Entry)) declared kernel s
+    let code := mkApp2 (mkConst (interruption ++ `CodeIn)) E declared
+    -- Without data accesses there is nothing to say about them.
+    let data := match scope with
+      | .lam _ _ (.const ``False _) _ => []
+      | _ => [mkApp2 (mkConst (interruption ++ `DataIn)) scope declared]
+    return ([code] ++ data ++ [entry]).foldr (mkForall `h .default) outcome
+  let rec below (depth : Nat) : Expr → Except String Expr
+    | .forallE n ty b bi => return .forallE n ty (← below (depth + 1) b) bi
+    | e => do
+      -- Name the inputs around the run while it is taken apart.
+      let xs := (Array.range depth).map fun i => mkFVar ⟨.num `PageOneInterrupted i⟩
+      return (← finish (e.instantiateRev xs)).abstract xs
+  let rest ← below 0 (rest.instantiateRev #[plan, E, s])
+  let all := close launch launchTy (close declared declaredTy (close kernel kernelTy
+    (close E envTy (close s stateTy rest `s) `E) `kernel) `declared) `launch
+  return mkApp2 (mkConst ``And) fit all
+
 /-- What the runner asks for one certify line. -/
 structure Request where
   symbol : Name
@@ -744,6 +797,8 @@ structure Request where
   interface : Json
   shape : Expr
   cases : List Name
+  /-- The runner announced a result for interrupted executions, so it must be there. -/
+  interrupted : Bool
 
 def requests (text : String) : Except String (List Request) := do
   let items ← (← Json.parse text).getArr?
@@ -753,23 +808,58 @@ def requests (text : String) : Except String (List Request) := do
     return { symbol := (← j.getObjValAs? String "symbol").toName
              model := (← j.getObjValAs? String "model").toName
              interface, shape := ← shapeTerm interface
-             cases := (← cases.toList.mapM (·.getStr?)).map String.toName }
+             cases := (← cases.toList.mapM (·.getStr?)).map String.toName
+             interrupted := ← j.getObjValAs? Bool "interrupted" }
   if out.isEmpty then throw "no certificate requested"
   unless (out.map (·.symbol)).eraseDups.length == out.length do throw "a symbol is requested twice"
   return out
 
+/-- The generated modules after the author's file, each with the constants of that file that a
+declaration there may use. Only the last theorem of a case speaks of the author's file: it applies
+the general result to the model and the certificate of its own function. -/
+def later (ns layout : Name) (asked : List Request) : List (Name × (Name → List Name)) :=
+  [(ns ++ `Gen.Cases, fun _ => [])] ++
+  [(ns ++ `Gen.Witnesses, fun n =>
+    (asked.find? fun r => r.cases.any fun c => ns ++ `Concrete ++ r.symbol ++ c ++ `witnessed == n).elim []
+      fun r => [r.model, layout ++ r.symbol ++ `certified])] ++
+  if !asked.any (·.interrupted) then [] else
+    [(ns ++ `Gen.Retry, fun _ => []), (ns ++ `Gen.Interrupted, fun n =>
+      (asked.find? fun r => r.interrupted && layout ++ r.symbol ++ `interrupted == n).elim []
+        fun r => [r.model, layout ++ r.symbol ++ `certified])]
+
+/-- Lean looks a dotted name up at the root before it looks in the opened namespaces, so an author's
+`machine.ret` would replace the library's in a later module. Read the type and the value of every
+constant there, helpers included. A constant belongs to the author's file if its module declares it,
+whatever its name. Lean may store a helper lemma of a generated definition there as well. No later
+module is known to use one. If one does, the run is refused and the message names both. -/
+def untouched (author : NameSet) (allowed : Name → List Name)
+    (consts : Array (Name × ConstantInfo)) : IO Unit := do
+  for (n, ci) in consts do
+    for c in ci.getUsedConstantsAsSet.toList do
+      if author.contains c && !(allowed n).contains c then
+        fail (s!"the generated {n} uses {c} from the author file. If you declared {c}, rename it: it hides " ++
+          "a library name. Otherwise report this to the tool owner")
+
 unsafe def accept (ns layout : Name) (request : String) : IO Json := do
   let asked ← IO.ofExcept (requests request)
   -- Replay. Only modules outside this run are imported.
-  let mods := [ns ++ `Gen.Paths, ns ++ `Gen.Image, ns ++ `Author, ns ++ `Gen.Witnesses]
+  let mods := [ns ++ `Gen.Paths, ns ++ `Gen.Image, ns ++ `Author, ns ++ `Gen.Cases, ns ++ `Gen.Witnesses] ++
+    if asked.any (·.interrupted) then [ns ++ `Gen.Retry, ns ++ `Gen.Interrupted] else []
   let mut imports : Array Import := #[]
   let mut new : Std.HashMap Name ConstantInfo := {}
   let mut machine : NameSet := {}
+  let mut written : NameSet := {}
+  let mut parts : List (Name × Array (Name × ConstantInfo)) := []
   for m in mods do
     let (imps, consts) ← constants m
+    parts := (m, consts) :: parts
     if m == ns ++ `Author then
       unless imps.all fun i => i.module == `Init || i.module == ns ++ `Gen.Image do
         fail "unexpected imports in the author module"
+    -- No name of the author may stand where the examples and interrupted statements are written.
+    if [ns ++ `Gen.Cases, ns ++ `Gen.Retry].contains m &&
+        imps.any fun i => ns.isPrefixOf i.module && i.module != ns ++ `Gen.Image then
+      fail s!"{m} is not separate from the author module"
     for i in imps do
       if mods.contains i.module then continue
       if ns.isPrefixOf i.module then fail s!"unexpected module {i.module}"
@@ -777,7 +867,13 @@ unsafe def accept (ns layout : Name) (request : String) : IO Json := do
     for (n, ci) in consts do
       if new.contains n then fail s!"{n} is declared twice"
       new := new.insert n ci
-      unless m == ns ++ `Author do machine := machine.insert n
+      if m == ns ++ `Author then written := written.insert n else machine := machine.insert n
+  -- Every module after the author's file needs a rule. The same constants are replayed below.
+  for m in (mods.dropWhile (· != ns ++ `Author)).drop 1 do
+    let some allowed := (later ns layout asked).lookup m
+      | fail s!"no rule says which names of the author file {m} may use"
+    let some consts := parts.lookup m | fail s!"missing module {m}"
+    untouched written allowed consts
   let library ← importModules imports {}
   let mut env ← library.toKernelEnv.replay new
   -- The model may not be defined through the program it describes.
@@ -799,6 +895,8 @@ unsafe def accept (ns layout : Name) (request : String) : IO Json := do
     if (n matches .str _ "certified") && !machine.contains n then
       unless asked.any (fun r => layout ++ r.symbol ++ `certified == n) do
         fail s!"{n} was not requested"
+    if (n matches .str _ "interrupted") && !machine.contains n then
+      fail s!"{n} is declared by the author"
   -- State the results here, and let the new kernel compare them with the finished proofs.
   let mut proofs := []
   let mut certificates := #[]
@@ -811,12 +909,21 @@ unsafe def accept (ns layout : Name) (request : String) : IO Json := do
     let concrete := r.cases.map fun c =>
       let k := ns ++ `Concrete ++ r.symbol ++ c
       (k ++ `witnessed, mkApp2 (mkConst (k ++ `Result)) model (mkConst cert))
-    for (proof, type) in (cert, spec) :: concrete do
+    -- The same model and the same interface as in the certificate.
+    let mut lifted := []
+    if r.interrupted then
+      let some body := new[fn ++ `Spec]?.bind (·.value?) | fail s!"{fn}.Spec is not a definition"
+      let args := #[mkConst (ns ++ `image), r.shape, model]
+      let plan := if machine.contains (fn ++ `jointPlan) then fn ++ `jointPlan else fn ++ `accessPlan
+      match interruptedResult library (body.beta args) (mkConst plan) with
+      | .ok type => lifted := [(layout ++ r.symbol ++ `interrupted, type)]
+      | .error e => fail s!"cannot state the interrupted result from {fn}.Spec: {e}"
+    for (proof, type) in (cert, spec) :: concrete ++ lifted do
       let name := `PageOneAccepted ++ proof
       match env.addDeclCore 0 0 (.thmDecl { name, levelParams := [], type, value := mkConst proof }) none with
       | .ok e => env := e
       | .error _ => fail s!"{proof} does not state the result for {r.model}"
-    proofs := proofs ++ cert :: concrete.map (·.1)
+    proofs := proofs ++ cert :: (concrete ++ lifted).map (·.1)
     certificates := certificates.push (json% { "theorem": $(cert.toString), "model": $(r.model.toString) })
   -- One walk covers all of them. Every axiom in the union must be allowed.
   -- The author's unused lemmas are included, so no `sorry` can sit beside a pass.

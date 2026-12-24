@@ -68,8 +68,8 @@ class KnownCallTests(unittest.TestCase):
         for name in ("bump", "thrice"):
             self.assertIn(f"_root_.Test.Demo.{name}.Loaded img plan E", again)
         self.assertNotIn("Demo.other", again)
-        self.assertEqual(out["Witnesses"].count("theorem loadedHere : Linked image jointPlan machine"), 3)
-        self.assertEqual(out["Witnesses"].count("theorem loadedHere : Loaded image accessPlan machine"), 1)
+        self.assertEqual(out["Cases"].count("theorem loadedHere : Linked image jointPlan machine"), 3)
+        self.assertEqual(out["Cases"].count("theorem loadedHere : Loaded image accessPlan machine"), 1)
 
     def test_branching_callee(self):
         listings = {"pick": (0x1000, (CBZ, ADD1, RET)), "top": (0x1010, (TRIPLE, b(1, 0x1010, 0x1000)))}
@@ -100,8 +100,8 @@ class KnownCallTests(unittest.TestCase):
                             author_module="Test.Author")
         self.assertIn("import " + known_call.LIBRARY, out["Image"])
         self.assertIn("import CertiFFI.Card.Entry.CallSafety.FrameSlots", out["Image"])
-        self.assertEqual(out["Witnesses"].count("namespace scalarCase"), 4)
-        self.assertEqual(out["Witnesses"].count("namespace oddCase"), 1)
+        self.assertEqual(out["Cases"].count("namespace scalarCase"), 4)
+        self.assertEqual(out["Cases"].count("namespace oddCase"), 1)
         # Alone, each function gets the same proof as in the shared image.
         for name, header in (("pick", framed("pick", self.PAIR)), ("id", framed("id"))):
             alone = self.generate({name: listings[name]}, header)["Image"]

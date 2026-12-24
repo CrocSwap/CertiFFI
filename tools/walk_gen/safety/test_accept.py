@@ -12,6 +12,7 @@ import shutil
 import subprocess
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 
 from .matrix import ACCEPT, CERTIFY, READERS, author, check_reading, decision, form, offset
 
@@ -87,13 +88,17 @@ theorem prove (img : Nat) (shape : Certify.Shape) (f : BitVec 64 → BitVec 64)
 end Demo.bump
 end {ns}
 """
-WITNESSES = """import {ns}.Author
+CASES = """import {ns}.Gen.Image
 namespace {ns}.Concrete.bump.scalarCase
 open {ns}.Demo.bump
 def Result {{model : BitVec 64 → BitVec 64}} (_ : Spec {ns}.image abi model) : Prop :=
   scalarValue 128 = model 128
-theorem witnessed : Result _root_.Demo.bump.certified := _root_.Demo.bump.certified.2 128
 end {ns}.Concrete.bump.scalarCase
+"""
+WITNESSES = """import {ns}.Gen.Cases
+import {ns}.Author
+theorem {ns}.Concrete.bump.scalarCase.witnessed :
+    {ns}.Concrete.bump.scalarCase.Result _root_.Demo.bump.certified := _root_.Demo.bump.certified.2 128
 """
 
 
@@ -140,11 +145,13 @@ class AcceptTests(unittest.TestCase):
 
     def accept(self, built, model, shape='["BoundShape.mk", false, 0, ["none"], 0, 0]'):
         self.build(built)
+        self.compile("Gen.Cases", CASES.format(ns=self.NS))
         self.compile("Gen.Witnesses", WITNESSES.format(ns=self.NS))
         return self.ask("bump", model, shape, "scalarCase")
 
-    def ask(self, symbol, model, shape, *cases):
-        request = json.dumps([dict(symbol=symbol, model=model, shape=json.loads(shape), cases=cases)])
+    def ask(self, symbol, model, shape, *cases, interrupted=False):
+        request = json.dumps([dict(symbol=symbol, model=model, shape=json.loads(shape), cases=cases,
+                                   interrupted=interrupted)])
         return decision(self.lean("--run", str(ACCEPT), "accept", self.NS, "Demo", request).stdout)
 
     def meaning(self, built, shown=None):
@@ -229,17 +236,21 @@ certify Demo.count (x : U @ x0) returns x0 frame 0 keeps abi
         self.compile("Author", rendered(text, self.NS), "-EhasSorry")
         proof = text.rstrip() + " by constructor <;> intros <;> first | rfl | omega\n"
         self.compile("Author", rendered(proof, self.NS), "-EhasSorry")
-        self.compile("Gen.Witnesses", """import Stand.Author
+        self.compile("Gen.Cases", """import Stand.Gen.Image
 namespace Stand.Concrete.count
 open Stand.Demo.count
 """ + "".join(f"""
 namespace {kind}Case
 def Result {{model : Word → Word}} (_ : Spec image shape model) : Prop :=
   ∃ n, Trace {x} (model {x}) n
-theorem witnessed : Result _root_.Demo.count.certified :=
-  _root_.Demo.count.certified.2 {x}
+theorem concrete_run {{model : Word → Word}} (cert : Spec image shape model) : Result cert := cert.2 {x}
 end {kind}Case
 """ for kind, x in (("zero", 0), ("scalar", 128))) + "end Stand.Concrete.count\n")
+        self.compile("Gen.Witnesses", "import Stand.Gen.Cases\nimport Stand.Author\n" + "".join(f"""
+theorem Stand.Concrete.count.{kind}Case.witnessed :
+    Stand.Concrete.count.{kind}Case.Result _root_.Demo.count.certified :=
+  Stand.Concrete.count.{kind}Case.concrete_run _root_.Demo.count.certified
+""" for kind in ("zero", "scalar")))
         from . import matrix, value_loop
         abi = value_loop.interfaces(text)[1]["count"]
         shape = json.dumps(matrix.declared_shape(abi))
@@ -251,7 +262,7 @@ end {kind}Case
             with self.subTest(shape=bad), self.assertRaisesRegex(ValueError, "does not state"):
                 check(bad, *cases)
         with self.assertRaisesRegex(ValueError, "does not state"):
-            check(shape, "missingCase")
+            check(shape, *cases, "missingCase")
         for original, invalid in [("decreases (v)", "decreases (0)"),
                                   ("v ≤ x.toNat", "False"), ("U := 0", "U := 1")]:
             with self.subTest(invalid=invalid):
@@ -546,6 +557,7 @@ abbrev Row.weight (r : Row) := r.1
 abbrev Row.recordABI : Nat × List CertiFFI.Card.Entry.CallSafety.Certify.RecordField :=
   (8, [⟨"tag", "U32", 0⟩, ⟨"weight", "U32", 4⟩])""")
                 self.compile("Author", source)
+                self.compile("Gen.Cases", f"import {self.NS}.Gen.Image")
                 self.compile("Gen.Witnesses", f"import {self.NS}.Author")
                 if swap == "neither":
                     self.assertEqual(self.ask("bump", "zeroFold", shape)["certificates"][0]["model"], "zeroFold")
@@ -558,6 +570,108 @@ abbrev Row.recordABI : Nat × List CertiFFI.Card.Entry.CallSafety.Certify.Record
         self.assertEqual(report["certificates"], [{"theorem": "Demo.bump.certified", "model": "plusOne"}])
         self.assertEqual(set(report["theorems"]), {"Demo.bump.certified",
                                                  "Stand.Concrete.bump.scalarCase.witnessed"})
+
+    # The witnesses of a scalar case name the library through `open`, as the real generator does.
+    LIBRARY = """namespace Walk
+structure Env where
+  ret : Nat
+namespace Platform.Linked
+def imageEnv (n : Nat) : Env := ⟨n⟩
+def state (n : Nat) : BitVec 64 := .ofNat 64 n
+theorem ret (n : Nat) : (imageEnv n).ret = n := rfl
+end Platform.Linked
+end Walk
+"""
+    OPENED = """import {ns}.Author
+namespace {ns}.Concrete
+open {ns}.Walk
+abbrev machine := Platform.Linked.imageEnv 3
+namespace bump
+open {ns}.Demo.bump
+abbrev start := Platform.Linked.state 128
+namespace scalarCase
+def Result {{model : BitVec 64 → BitVec 64}} (_ : Spec {ns}.image abi model) : Prop :=
+  machine.ret = 3 ∧ scalarValue start = model 128
+theorem concrete_run {{model : BitVec 64 → BitVec 64}} (h : Spec {ns}.image abi model) : Result h :=
+  ⟨by exact Platform.Linked.ret 3, h.2 128⟩
+theorem witnessed : Result _root_.Demo.bump.certified := concrete_run _root_.Demo.bump.certified
+end scalarCase
+end bump
+end {ns}.Concrete
+"""
+
+    def opened(self, text, model="plusOne"):
+        self.compile("Gen.Paths", (PATHS + "namespace {ns}\n" + self.LIBRARY + "end {ns}\n").format(ns=self.NS))
+        self.compile("Gen.Image", IMAGE.format(ns=self.NS))
+        self.compile("Author", rendered(text, self.NS))
+        self.compile("Gen.Cases", f"import {self.NS}.Gen.Image\n")
+        # The generator writes this part into Gen.Cases. The check must hold for later modules without that.
+        self.compile("Gen.Witnesses", self.OPENED.format(ns=self.NS))
+        return self.ask("bump", model, '["BoundShape.mk", false, 0, ["none"], 0, 0]', "scalarCase")
+
+    def test_author_names_stay_out_of_the_witnesses(self):
+        good = HEAD + ONE + cert("plusOne")
+        self.assertEqual(self.opened(good)["certificates"][0]["model"], "plusOne")
+        # The author's own abbreviations, helpers and unused names do no harm.
+        self.opened(HEAD + "abbrev Money := U\ndef one : U := 1\ndef Platform.Other.state := 0\n"
+                    "def plusOne (x : Money) : Money := x + one\n" + cert("plusOne"))
+        env = f"def Platform.Linked.imageEnv (n : Nat) : {self.NS}.Walk.Env := ⟨n⟩\n"
+        for name, line in (
+                ("machine.ret", "def machine.ret : Nat := 3\n"),
+                ("Platform.Linked.state", "def Platform.Linked.state (n : Nat) : U := BitVec.ofNat 64 n\n"),
+                ("Platform.Linked.imageEnv", env),
+                # Here only a tactic proof takes the author's name.
+                ("Platform.Linked.ret", "theorem Platform.Linked.ret (n : Nat) : n = n := rfl\n")):
+            with self.subTest(name):
+                with self.assertRaisesRegex(ValueError, f"uses {re.escape(name)} from the author file"):
+                    self.opened(HEAD + line + ONE + cert("plusOne"))
+        # A one-word name is taken only where the library's does not fit, here for a start of another type.
+        library, opened = self.LIBRARY, self.OPENED
+        self.LIBRARY += "def Walk.Run (x : BitVec 64) : Prop := x = x\n"
+        self.OPENED = opened.replace("machine.ret = 3 ∧", "Run start ∧").replace(
+            "scalarValue start", "scalarValue 128").replace(
+            "by exact Platform.Linked.ret 3", "by first | exact rfl | trivial")
+        self.opened(good)
+        with self.assertRaisesRegex(ValueError, r"uses (Platform\.Linked\.state|Run) from the author file"):
+            self.opened(HEAD + "def Platform.Linked.state (_ : Nat) : Bool := true\n"
+                        "def Run (_ : Bool) : Prop := True\n" + ONE + cert("plusOne"))
+        # Only the one-word name is the author's. Lean takes it without an error.
+        self.OPENED = opened.replace("machine.ret = 3 ∧", "Run true ∧").replace(
+            "by exact Platform.Linked.ret 3", "trivial")
+        with self.assertRaisesRegex(ValueError, r"Result uses Run from the author file"):
+            self.opened(HEAD + "def Run (_ : Bool) : Prop := True\n" + ONE + cert("plusOne"))
+        self.LIBRARY, self.OPENED = library, opened
+        # The rule rests on this: no author name lies in a namespace of the library or of the run.
+        for name in ("CertiFFI.Card.extra", f"{self.NS}.Concrete.machine", f"{self.NS}.extra"):
+            with self.subTest(name), self.assertRaisesRegex(ValueError, "belongs to a library"):
+                self.shown(HEAD + f"def {name} : Nat := 3\n" + ONE + cert("plusOne"))
+        # A requested model may appear in the last theorem only.
+        self.OPENED = self.OPENED.replace("scalarValue start = model 128",
+                                          "scalarValue start = model 128 ∧ limits.top 0 = limits.top 0"
+                                          ).replace("h.2 128⟩", "h.2 128, rfl⟩")
+        self.LIBRARY += "def Walk.limits.top (x : BitVec 64) := x\n"
+        self.opened(good)
+        with self.assertRaisesRegex(ValueError, r"Result uses limits\.top from the author file"):
+            self.opened(HEAD + "def limits.top (x : U) := x + 1\n" + cert("limits.top"), "limits.top")
+
+    def test_examples_stay_apart_from_the_author(self):
+        self.build(HEAD + ONE + cert("plusOne"))
+        self.compile("Gen.Cases", "import Stand.Author\n" + CASES.format(ns=self.NS))
+        self.compile("Gen.Witnesses", WITNESSES.format(ns=self.NS))
+        with self.assertRaisesRegex(ValueError, "Gen.Cases is not separate from the author module"):
+            self.ask("bump", "plusOne", '["BoundShape.mk", false, 0, ["none"], 0, 0]', "scalarCase")
+
+    def test_a_later_module_needs_a_names_rule(self):
+        """A generated module after the author file that nobody wrote a rule for."""
+        text = ACCEPT.read_text()
+        copy = self.dir / "norule.lean"
+        for module, end in (("Witnesses", "n =>"), ("Cases", "_ => [])]")):
+            rule = f"[(ns ++ `Gen.{module}, fun {end}"
+            self.assertEqual(text.count(rule), 1)
+            copy.write_text(text.replace(rule, f"[(ns ++ `Gen.Other, fun {end}"))
+            with self.subTest(module), patch(f"{__package__}.test_accept.ACCEPT", copy):
+                with self.assertRaisesRegex(ValueError, f"no rule says which names .* Stand.Gen.{module} may use"):
+                    self.accept(HEAD + ONE + cert("plusOne"), "plusOne")
 
     def test_named_attacks_need_their_false_equation(self):
         """The attacks compile only through the smuggled equation. The reader refuses them as well."""
@@ -581,9 +695,17 @@ abbrev Row.recordABI : Nat × List CertiFFI.Card.Entry.CallSafety.Certify.Record
                 ("kernel off", stated(KERNEL), "absurd0"),
                 ("hidden axiom", stated(AXIOM), "on axiom step_eq"),
                 ("unused axiom", HEAD + ONE + "axiom spare : False\n" + cert("plusOne"), "axiom spare"),
-                ("model swapped", MACRO, "does not state the result for plusTwo")):
+                ("model swapped", MACRO, "witnessed uses plusOne from the author file")):
             with self.subTest(name), self.assertRaisesRegex(ValueError, reason):
                 self.accept(built, "plusOne" if name == "unused axiom" else "plusTwo")
+        # Without examples the names rule has nothing to object to. The kernel still refuses the certificate.
+        self.build(MACRO)
+        self.compile("Gen.Cases", f"import {self.NS}.Gen.Image\n")
+        self.compile("Gen.Witnesses", f"import {self.NS}.Author\n")
+        shape = '["BoundShape.mk", false, 0, ["none"], 0, 0]'
+        with self.assertRaisesRegex(ValueError, "bump.certified does not state the result for plusTwo"):
+            self.ask("bump", "plusTwo", shape)
+        self.assertEqual(self.ask("bump", "plusOne", shape)["theorems"], ["Demo.bump.certified"])
 
     def test_declared_interface_is_stated_apart(self):
         """The kernel compares the certify line itself, not a constant of the generated module."""
@@ -604,6 +726,155 @@ abbrev Row.recordABI : Nat × List CertiFFI.Card.Entry.CallSafety.Certify.Record
                      "local macro \"f\" : term => `(id)\n"):
             with self.subTest(text), self.assertRaisesRegex(ValueError, "line [34]:"):
                 self.read(copy.format(text))
+
+    # A Spec of the real form. Its premise `False` makes every statement below provable, also the
+    # wrong ones, so only the comparison with `Spec` can object.
+    SPEC = """import {ns}.Gen.Paths
+import CertiFFI.Card.Entry.CallSafety.Certify
+import CertiFFI.Card.Entry.Interrupted
+namespace {ns}
+open CertiFFI.Card.Entry CertiFFI.Card.Entry.CallSafety CertiFFI.Card.Walk CertiFFI.Card.Walk.Region
+open IsaWitness.Std OSWitness.Machine
+def image : Nat := 256
+namespace Demo.bump
+def abi : Certify.Shape := ⟨0, none, 0, 0⟩
+def accessPlan : AccessPlan := fun _ => none
+{joint}def dataScope (_ : State) : BitVec 64 → Prop := fun v => v = 0
+def Spec (_img : Nat) (shape : Certify.Shape) (f : BitVec 64 → BitVec 64) : Prop :=
+  {interface}∀ (plan : AccessPlan) (E : Env) (s : State){steps} plan 0 = none → False →
+    ∃ {count}dst, Run E n s dst ∧ Recorded plan E {scope} n s dst ∧ dst.regs._PC = E.ret ∧ dst.regs.SP_EL0 = f 0
+theorem prove (img : Nat) (shape : Certify.Shape) (f : BitVec 64 → BitVec 64)
+    (fit : shape = abi) (_ : ∀ x, scalarValue x = f x) : Spec img shape f := by
+  first | exact ⟨fit, by intros; contradiction⟩ | (intros; contradiction)
+end Demo.bump
+end {ns}
+"""
+    INTERRUPTED = """import {first}
+import CertiFFI.Card.Entry.Interrupted
+open CertiFFI.Card.Entry CertiFFI.Card.Entry.CallSafety IsaWitness.Std OSWitness.Machine
+open CertiFFI.Card.Walk CertiFFI.Card.Walk.Region
+{before}namespace Stand.Demo.bump
+def InterruptedSpec (_img : Nat) (shape : Certify.Shape) (f : BitVec 64 → BitVec 64) : Prop :=
+  {fit} ∧ ∀ (launch : CertiFFI.Card.Interrupt.Entry.Launch) (declared : BitVec 64 → Prop)
+    (kernel : OSWitness.Linux.LinuxK) (E : Env) (s : State){steps}
+    {more}{plan} 0 = none → False →
+    {code}{data}{entry}{outcome} launch declared kernel {env} {start}
+      (fun dst : State => {result})
+{extra}
+theorem all : InterruptedSpec Stand.image {shape} (fun x => {model}) := {proof}
+end Stand.Demo.bump
+"""
+    LAST = """import Stand.Gen.Retry
+import Stand.Author
+open CertiFFI.Card.Entry CertiFFI.Card.Entry.CallSafety Stand.Demo.bump
+theorem Demo.bump.{name} : Stand.Demo.bump.InterruptedSpec Stand.image {shape} {last} := Stand.Demo.bump.all
+"""
+    CODE = "(∀ p w, E.code p w → ∀ i < 4, declared (p + BitVec.ofNat 64 i)) → "
+
+    def lifted(self, author=HEAD + ONE + "def plusTwo (x : U) := x + 2\n" + cert("plusOne"), ask=True,
+               scope="(fun _ => False)", joint="", counted=False,
+               interface="shape = abi ∧ ", **changes):
+        if not (BUILT / "CertiFFI/Card/Entry/Interrupted.olean").is_file():
+            self.skipTest("build CertiFFI.Card.Entry.Interrupted first")
+        part = dict(extra="", before="", name="interrupted", shape="abi", model="x + 1", last="plusOne",
+                    first="Stand.Gen.Image", fit="shape = abi", more="", plan="accessPlan",
+                    outcome="Interrupted.Outcome", steps="," if counted else " (n : Nat), n = n →", code=self.CODE, data="", env="E", start="s",
+                    entry="Interrupted.Entry declared kernel s → ", result="dst.regs.SP_EL0 = f 0",
+                    proof="⟨rfl, by intros; contradiction⟩")
+        if getattr(self, "base", None) != (author, scope, joint, counted, interface):
+            self.compile("Gen.Paths", PATHS.format(ns=self.NS))
+            self.compile("Gen.Image", self.SPEC.format(
+                ns=self.NS, scope=scope, joint=joint, steps=part["steps"], count="n " if counted else "",
+                interface=interface))
+            self.compile("Author", rendered(author, self.NS))
+            self.compile("Gen.Cases", CASES.format(ns=self.NS))
+            self.compile("Gen.Witnesses", WITNESSES.format(ns=self.NS).replace(
+                "_root_.Demo.bump.certified.2 128", "(rfl : Stand.Demo.bump.scalarValue 128 = Stand.Demo.bump.scalarValue 128)"))
+            self.base = author, scope, joint, counted, interface
+        self.compile("Gen.Retry", self.INTERRUPTED.format(**part | changes))
+        self.compile("Gen.Interrupted", self.LAST.format(**part | changes))
+        return self.ask("bump", "plusOne", '["BoundShape.mk", false, 0, ["none"], 0, 0]', "scalarCase",
+                        interrupted=ask)
+
+    def test_interrupted(self):
+        report = self.lifted()
+        self.assertEqual(report["theorems"], ["Demo.bump.certified", "Stand.Concrete.bump.scalarCase.witnessed",
+                                              "Demo.bump.interrupted"])
+        self.assertEqual(report["certificates"], [dict(theorem="Demo.bump.certified", model="plusOne")])
+        # With data accesses, one more condition.
+        self.lifted(scope="(dataScope s)", data="(∀ v, dataScope s v → declared v) → ")
+        # A run whose step count is found, not given.
+        self.lifted(counted=True)
+        # A function with calls is stated with the plan of all functions.
+        # The two plans must differ, or the kernel rightly takes one for the other.
+        joint = "def jointPlan : AccessPlan := fun _ => some (.ldrPost ⟨1, 16, 31, 30⟩, 8)\n"
+        self.lifted(joint=joint, plan="jointPlan")
+        with self.assertRaisesRegex(ValueError, "interrupted does not state the result"):
+            self.lifted(joint=joint)
+        # A module that nobody asked for is not read and gives no result.
+        self.assertNotIn("Demo.bump.interrupted", self.lifted(ask=False)["theorems"])
+
+    def test_interrupted_for_one_of_two(self):
+        self.lifted()
+        body = self.SPEC.format(ns=self.NS, scope="(fun _ => False)", joint="", steps=" (n : Nat), n = n →", count="",
+                                interface="shape = abi ∧ ")
+        start, end = body.index("namespace Demo.bump"), body.index("end Stand\n")
+        score = body[start:end].replace("Demo.bump", "Demo.score").replace(
+            "scalarValue x = f x", "Demo.bump.scalarValue x + x = f x")
+        self.compile("Gen.Image", body[:end] + score + body[end:])
+        self.compile("Author", author(self.PAIR, self.NS, 2)[0])
+        for module in ("Gen.Witnesses", "Gen.Retry", "Gen.Interrupted"):
+            file = self.dir / self.NS / (module.replace(".", "/") + ".lean")
+            self.compile(module, f"import {self.NS}.Author\n" if module == "Gen.Witnesses" else file.read_text())
+        def ask(*asked):
+            shape = ["BoundShape.mk", False, 0, ["none"], 0, 0]
+            request = json.dumps([dict(symbol=fn, model=model, shape=shape, cases=[], interrupted=fn in asked)
+                                  for fn, model in (("bump", "plusOne"), ("score", "twice"))])
+            return decision(self.lean("--run", str(ACCEPT), "accept", self.NS, "Demo", request).stdout)
+        self.assertEqual(ask("bump")["theorems"],
+                         ["Demo.bump.certified", "Demo.bump.interrupted", "Demo.score.certified"])
+        with self.assertRaisesRegex(ValueError, "Demo.score.interrupted does not state the result"):
+            ask("bump", "score")
+
+    def test_interrupted_refused(self):
+        # Before the certify line, where the reader allows other declarations.
+        author = HEAD + ONE + "theorem Demo.bump.interrupted : True := trivial\n" + cert("plusOne")
+        other = "interrupted does not state the result"
+        # Lean prefers a full name to one that an `open` shortens. The definitions stand in the module of
+        # the statement here, because one that imports the author's file is refused before.
+        def captured(name, count, value):
+            arguments = "".join(f" {{a{i} : Sort _}} (_ : a{i})" for i in range(count))
+            return dict(before=f"def Interrupted.{name}{arguments} : Prop := {value}\n")
+        for name, reason, changes in (
+                ("statement after the author", "Retry is not separate from the author module", dict(first="Stand.Author")),
+                ("another Outcome", other, captured("Outcome", 6, "True")),
+                ("another Entry", other, captured("Entry", 3, "False")),
+                ("without the certified run", other, dict(outcome="Weaker", before=
+                 "def Weaker (r : CertiFFI.Card.Interrupt.Entry.Launch) (P : BitVec 64 → Prop)\n"
+                 "    (k : OSWitness.Linux.LinuxK) (E : Env) (s : State) (Done : State → Prop) : Prop :=\n"
+                 "  ∃ dst, dst.regs._PC = E.ret ∧ Done dst ∧ Interrupted.Result r P k E.ret E.writes s dst\n")),
+                ("no interface", "Spec: no interface", dict(interface="", fit="shape = shape")),
+                ("accesses that depend on the step count", "the accesses depend on the step count",
+                 dict(counted=True, scope="(fun _ => n = 0)")),
+                ("other model", other, dict(model="x + 2", last="plusTwo")),
+                ("other interface", other, dict(shape="⟨1, none, 0, 0⟩", fit="shape = shape")),
+                ("missing", other, dict(name="spare")),
+                ("no result", other, dict(result="True")),
+                ("another result", other, dict(result="dst.regs.SP_EL0 = f 1")),
+                ("a result about the entry", other, dict(result="s.regs.SP_EL0 = f 0")),
+                ("another return address", other, dict(env="{ E with ret := 0 }")),
+                ("another entry state", other, dict(start="{ s with mem := s.mem }", more="s = s → ")),
+                ("other declared memory", other, dict(entry="Interrupted.Entry (fun _ => False) kernel s → ")),
+                ("one more condition", other, dict(more="(∀ v, declared v) → ")),
+                ("empty condition", other, dict(more="False → ")),
+                ("no condition on the code", other, dict(code="")),
+                ("no condition on the entry", other, dict(entry="")),
+                ("no condition on the data", other, dict(scope="(dataScope s)")),
+                ("axiom", "on axiom Stand.Demo.bump.hole",
+                 dict(extra="axiom hole : False", proof="hole.elim")),
+                ("by the author", "is declared by the author", dict(author=author, name="spare", ask=False))):
+            with self.subTest(name), self.assertRaisesRegex(ValueError, reason):
+                self.lifted(**changes)
 
     def test_model_from_the_program(self):
         with self.assertRaisesRegex(ValueError, "depends on Stand.Demo.bump.scalarValue"):
@@ -634,11 +905,13 @@ end Demo.{fn}
         for module, body in (("Gen.Paths", PATHS), ("Gen.Image", self.SCORE)):
             self.compile(module, body.format(ns=self.NS))
         self.compile("Author", author(text, self.NS, 2)[0])
+        self.compile("Gen.Cases", f"import {self.NS}.Gen.Image\n")
         self.compile("Gen.Witnesses", f"import {self.NS}.Author\n")
 
     def several(self, *asked):
         shape = ["BoundShape.mk", False, 0, ["none"], 0, 0]
-        request = json.dumps([dict(symbol=fn, model=model, shape=shape, cases=[]) for fn, model in asked])
+        request = json.dumps([dict(symbol=fn, model=model, shape=shape, cases=[], interrupted=False)
+                              for fn, model in asked])
         return decision(self.lean("--run", str(ACCEPT), "accept", self.NS, "Demo", request).stdout)
 
     def test_several_certificates(self):
@@ -669,7 +942,8 @@ run_cmd Elab.Command.liftCoreM do
         both = ("bump", "plusOne"), ("score", "twice")
         self.assertEqual(len(self.several(*both)["certificates"]), 2)
         shape = ["BoundShape.mk", False, 0, ["none"], 0, 0]
-        request = json.dumps([dict(symbol=fn, model=model, shape=shape, cases=[]) for fn, model in both])
+        request = json.dumps([dict(symbol=fn, model=model, shape=shape, cases=[], interrupted=False)
+                              for fn, model in both])
         self.assertNotIn("PANIC", self.lean("--run", str(ACCEPT), "accept", self.NS, "Demo", request).stdout)
 
     def test_reads_several(self):
