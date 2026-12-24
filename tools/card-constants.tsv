@@ -1842,3 +1842,14 @@ IsaWitness.ModelIface.Step.Export.PairRetrySupply.translateData_fault_taken_with
 IsaWitness.ModelIface.Step.Export.ScalarLdpSupply.dataAbort_entry_projection	IsaWitness.ModelIface.Step.Export.ScalarLdpSupply	IsaWitness.ModelIface.Step.Export.ScalarLdpSupply
 IsaWitness.Release.Export.TwoRunCallProfile.Controls.same	IsaWitness.Release.Export.TwoRunCallProfile	IsaWitness.Release.Export.TwoRunCallProfile
 IsaWitness.ModelIface.Step.Export.ReadCrossBytes.memRead2_byteCross_indexed	IsaWitness.ModelIface.Step.Export.ReadCrossBytes	IsaWitness.ModelIface.Step.Export.ReadCrossBytes
+IsaWitness.Release.Export.InterruptTaken.poll_takes	IsaWitness.Release.Export.InterruptTaken	IsaWitness.Release.Export.InterruptTaken
+IsaWitness.Release.Export.KernelReturn.assembled	IsaWitness.Release.Export.KernelReturn	IsaWitness.Release.Export.KernelReturn
+IsaWitness.Release.Export.KernelReturn.returns_of_checks	IsaWitness.Release.Export.KernelReturn	IsaWitness.Release.Export.KernelReturn
+IsaWitness.Release.Export.RecordedCycle.Replayed.conforms	IsaWitness.Release.Export.RecordedCycle	IsaWitness.Release.Export.RecordedCycle
+IsaWitness.Release.Export.RecordedCycle.Replayed.hwISA	IsaWitness.Release.Export.RecordedCycle	IsaWitness.Release.Export.RecordedCycle
+IsaWitness.Release.Export.RecordedCycle.Replayed.ofHwISA	IsaWitness.Release.Export.RecordedCycle	IsaWitness.Release.Export.RecordedCycle
+IsaWitness.Release.Export.RecordedCycle.coveredTTW_of_all	IsaWitness.Release.Export.RecordedCycle	IsaWitness.Release.Export.RecordedCycle
+IsaWitness.Release.Export.RecordedCycle.covered_inRange	IsaWitness.Release.Export.RecordedCycle	IsaWitness.Release.Export.RecordedCycle
+IsaWitness.Release.Export.RecordedCycle.mem_of_machineTop	IsaWitness.Release.Export.RecordedCycle	IsaWitness.Release.Export.RecordedCycle
+IsaWitness.Release.Export.RecordedCycle.side_of_machineTop	IsaWitness.Release.Export.RecordedCycle	IsaWitness.Release.Export.RecordedCycle
+IsaWitness.Std.FetchByBytes.fetch_of_known	IsaWitness.ModelIface.Arch.Export.FetchByBytes	IsaWitness.ModelIface.Arch.Export.FetchByBytes
