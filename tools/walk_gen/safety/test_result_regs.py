@@ -8,7 +8,7 @@ from . import result_regs
 X1 = ("This pass says nothing about X1. If your function returns a single number or address of up to 8 bytes, it "
       "returns nothing in X1. If it returns a struct, a pair, a 128-bit number, or a Rust `Option`, `Result` or "
       "slice, a part of the result can be in X1, and that part is not checked.\n")
-VOID = "This pass says nothing about a return value. If your function returns one, for example a status, it is not checked.\n"
+VOID_LINE = "This pass says nothing about a return value. If your function returns one, for example a status, it is not checked.\n"
 
 
 def report(*interface):
@@ -32,7 +32,7 @@ class Lines(unittest.TestCase):
         self.assertEqual(result_regs.lines(report(self.KEEP)), X1)
 
     def test_void(self):
-        self.assertEqual(result_regs.lines(report(self.VOID)), VOID)
+        self.assertEqual(result_regs.lines(report(self.VOID)), VOID_LINE)
 
     def test_several_of_one_kind_without_names(self):
         self.assertEqual(result_regs.lines(report(self.PAIR, self.KEEP)), X1)
@@ -44,6 +44,30 @@ class Lines(unittest.TestCase):
             "a Rust `Option`, `Result` or slice, a part of the result can be in X1, and that part is not checked.",
             "For `f`: this pass says nothing about a return value. If `f` returns one, for example a status, it is not "
             "checked."])
+
+    # runtime-arch (b57e, attack-a548 verify/33): every form of the guide's table gets its line.
+    FORMS = {
+        "(a : U @ x0) (b : U @ x1) returns x0": X1,
+        "(a : U @ x0) returns U32 @ x0": X1,
+        "(xs : roArray U @ x0 length x1) returns x0": X1,
+        "(xs : roArray U @ x0 endAt x1) returns x0": X1,
+        "(xs : roArray U @ x0 length x1) (v : U @ x2) returns x0": X1,
+        "(lo : U @ x0) (hi : U @ x1) returns x0": X1,
+        "(t : roTable U8 @ x1 fixed 16) (x : U @ x0) returns x0": X1,
+        "(rows : roArray Row @ x0 length x1) (k : U32 @ x2) returns x0": X1,
+        "(a : roArray U8 @ x0 length x2) (b : roArray U8 @ x1 length x2) returns U32 @ x0": X1,
+        "(dst : rwArray U8 @ x0 length x2) (src : roArray U8 @ x1 length x2) returns void disjointOrSame dst src": VOID_LINE,
+        "(dst : woArray U8 @ x0 length x2) (src : roArray U8 @ x1 length x2) returns ptr dst @ x0 disjoint dst src": X1,
+        "(dst : woArray U8 @ x0 length x2) (v : U8 @ x1) returns ptr dst @ x0": X1,
+        "(dst : rwArray U32 @ x0 length x2) (src : roArray U32 @ x1 length x2) returns void overlap dst src": VOID_LINE,
+        "(dst : rwArray U32 @ x0 fixed 4) returns void": VOID_LINE,
+    }
+
+    def test_every_form_of_the_guide(self):
+        for form, line in self.FORMS.items():
+            with self.subTest(form=form):
+                accepted = "".join(f"certify Demo.f {form} frame 0 keeps abi".split())
+                self.assertEqual(result_regs.lines(report(accepted)), line)
 
     def test_another_result_register_has_its_own_message(self):
         self.assertEqual(result_regs.lines(report("certifyDemo.m(x:U@x0)returnsx1")), "")
