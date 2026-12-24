@@ -27,20 +27,20 @@ def callee(names, chosen=False):
                     "Not in all: with them, rustc still made the call from a loop over an array of fixed length, `[u64; 70]`. "
                     f"Second, the source can ask for it: with {name} itself, an initializer such as `= {{0}}`, many fields set to 0 "
                     "in a row, the copy of a large struct or array or, in Rust, fill, copy_from_slice or `for x in array`. These "
-                    "flags do not prevent that. What often works is a loop of your own over an array whose length is an argument, "
-                    f"compiled with these flags. {GUIDE}")
+                    "flags do not prevent that. The tool can often read a loop of your own over an array whose length is an "
+                    f"argument, compiled with these flags. The proof comes after that and can still fail. {GUIDE}")
     for name in ("strlen", "wcslen"):
         if name in names:
             return (f"calls {name}, which has no certify line in this file. This version cannot use one for this library routine. "
                     f"The call often comes from {name} in the source or from a loop that looks for the zero at the end of a text. "
-                    "Such a loop is not supported either, so the compiler flags of the guide do not help. A search with a length "
-                    f"often works: `while (i < n && s[i] != 0) i++;`. {GUIDE}")
+                    "Such a loop is not supported either, so the compiler flags of the guide do not help. The tool can often "
+                    f"read a search with a length: `while (i < n && s[i] != 0) i++;`. {GUIDE}")
     for name in ("memcmp", "bcmp"):
         if name in names:
             return (f"calls {name}, which has no certify line in this file. This version cannot use one for this library routine. "
                     "The call often comes from memcmp in the source or, in Rust, from comparing slices, arrays or texts (==, <, "
-                    "starts_with). The compiler flags of the guide do not prevent that. What often works is a loop of your own "
-                    f"with one length for both arrays. {GUIDE}")
+                    "starts_with). The compiler flags of the guide do not prevent that. The tool can often read a loop of your "
+                    f"own with one length for both arrays. {GUIDE}")
     other = " or ".join(sorted(names))
     if chosen:
         return (f"calls {other}, which the program chooses when it starts (IFUNC, as in glibc). So this file does not say which "
@@ -48,8 +48,8 @@ def callee(names, chosen=False):
     copy = re.fullmatch(r"(\w+?)(\.(isra|constprop|part)\.\d+)+", other)
     if copy:
         return (f"calls {other}, which has no certify line in this file and cannot have one, because of its name. With such a name "
-                f"it is often a copy of {copy[1]} that gcc made with other parameters. Adding all three of {ONE_COPY} to your "
-                f"flags often prevents such copies. Then {copy[1]} needs a certify line before the caller. {GUIDE}")
+                f"it is often a copy of `{copy[1]}` that gcc made with other parameters. Adding all three of {ONE_COPY} to your "
+                f"flags often prevents such copies. Then `{copy[1]}` needs a certify line before the caller. {GUIDE}")
     return (f"calls {other}, which has no certify line in this file. If you wrote this function, add one before the caller. If it "
             "comes from a library such as libc, a certify line often does not help. For the calls that are supported, see "
             '"Several functions and calls between them" in docs/MATRIX.md')

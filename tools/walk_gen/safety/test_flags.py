@@ -78,7 +78,7 @@ class FlagTests(unittest.TestCase):
             with self.subTest(name):
                 text = self.named(name)
                 self.assertIn(f"calls {name}, which has no certify line in this file and cannot have one, because of its name", text)
-                self.assertIn(f"often a copy of both that gcc made with other parameters. Adding all three of {flags.ONE_COPY} to", text)
+                self.assertIn(f"often a copy of `both` that gcc made with other parameters. Adding all three of {flags.ONE_COPY} to", text)
 
     def test_other_functions(self):
         for names in (["strcmp"], ["__memcpy_chk"], ["mine"], ["alias", "other"], ["mine.cold"], ["x.isra"]):
