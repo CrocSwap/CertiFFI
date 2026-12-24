@@ -587,6 +587,55 @@ certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi
             self.assertIn("No device memory may be mapped anywhere in the program's address range, even if the "
                           "program has no permission to access it or the function does not use it.", text)
 
+    def test_pass_names_its_files_and_the_approved_sentences(self):
+        """D, E, text 25, text 33 points 1 and 2 (D3875), each where it applies and nowhere else."""
+        report = dict(stage="complete", status="pass", abi="scalar", accepted={
+            "certificates": [{"theorem": "Demo.f.certified", "model": "f"}],
+            "interface": ["certifyDemo.f(x:U@x0)returnsx0frame0keepsabi"]})
+        text = summary(report)
+        for absent in ("Program file", "The result is in", "unsigned numbers", "with local changes"):
+            self.assertNotIn(absent, text)
+        self.assertIn("V0 through V31 preserved. The certificate says nothing about a call during which another "
+                      "thread, another process or a signal handler changes memory that the function reads or "
+                      "writes.\n", text)
+        self.assertIn(" All pages of the code, arrays, tables and stack frame must already be in memory when the "
+                      "function is entered, and those that it may write must already be writable. Otherwise this "
+                      "pass does not cover the call.\nConcrete witnesses", text)
+        files = dict(elf="demo.elf", elf_sha256="a" * 64, author="demo.lean", author_sha256="b" * 64,
+                     head="c" * 40, local=False)
+        text = summary(report | dict(files=files, unsigned=True))
+        self.assertTrue(text.startswith(
+            "PASS  Demo.f.certified\nProgram file: demo.elf, sha256 " + "a" * 64 + ". Author file: demo.lean, "
+            "sha256 " + "b" * 64 + ". CertiFFI commit " + "c" * 40 + ". This pass is about this program file only. "
+            "If the file that you use has another hash, run the tool again.\nModel: f,"), text[:400])
+        self.assertIn("\nIn your model, `<`, `<=`, `>`, `>=` and `>>>` on words read them as unsigned numbers.\n", text)
+        self.assertIn("CertiFFI commit " + "c" * 40 + ", with local changes. This pass",
+                      summary(report | dict(files=files | dict(local=True))))
+        narrow = report | dict(accepted=report["accepted"] | dict(
+            interface=["certifyDemo.f(x:U32@x0)returnsU32@x0frame0keepsabi"]))
+        self.assertIn("\nThe result is in W0, the low 32 bits of X0. The certificate says nothing about bits 32 to 63 "
+                      "of X0, so don't use them.\n", summary(narrow))
+        two = dict(stage="complete", status="pass", abi="scalar", accepted={
+            "certificates": [{"theorem": f"Demo.{n}.certified", "model": n} for n in "fg"],
+            "interface": ["certifyDemo.f(x:U@x0)returnsx0frame0keepsabi",
+                          "certifyDemo.g(x:U32@x1)returnsU32@x1frame0keepsabi"]})
+        text = summary(two)
+        self.assertIn("\nFor g, the result is in W1, the low 32 bits of X1. The certificate says nothing about bits "
+                      "32 to 63 of X1, so don't use them.\n", text)
+        self.assertEqual(text.count("The result is in") + text.count("the result is in"), 1)
+
+    def test_hint_e_only_for_signs_in_definitions(self):
+        head = "certify Demo.f (a : U @ x0) (b : U @ x1) returns x0 frame 0 keeps abi\n"
+        for body, expected in (("def f (a b : U) : U := if a < b then a else b", True),
+                               ("def f (a b : U) : U := a >>> 3", True),
+                               ("def f (a b : U) : U := if a ≥ b then a else b", True),
+                               ("def f (a b : U) : U := a + b", False),
+                               ("def f (a b : U) : U := if a.toInt < b.toInt then a else b", False),
+                               ("def f (a b : U) : U := a + b -- a < b only in a comment", False),
+                               ("def f (a b : U) : U := [a, b].foldl (fun s x => s + x) 0 |>.rotateLeft 3", False),
+                               ("def f (a b : U) : U := a <<< 2", False)):
+            self.assertEqual(matrix.unsigned(head + body), expected, body)
+
     def test_table_summary_states_the_alignment_exception(self):
         text = summary(dict(stage="complete", status="pass", layout="Unit", symbol="test",
                             abi="table", accepted={
@@ -612,7 +661,10 @@ certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi
         text = summary({**report, "interrupted": dict(symbols=["f"], missing={"g": gap, "h": gap})})
         self.assertIn("INTERRUPTED RUNS: proved under the assumptions below, for the same model: f.interrupted. This theorem "
                       "asks for more", text)
-        for condition in ("a direct call", "GB10", "no other thread", "All of these are assumed, not proved", "Entry and Physical in",
+        self.assertIn("after every interruption. The processor and Linux must behave as our models describe. "
+                      "These and the further conditions in the guide are assumed, not proved. The full", text)
+        self.assertNotIn("must behave as our models describe", summary(report))
+        for condition in ("a direct call", "GB10", "no other thread", "Entry and Physical in",
                           "leaves open", "Fetches in", "at its first return", "are not covered", "It does not promise"):
             self.assertIn(condition, text)
         for path in re.findall(r"CertiFFI/\S+\.lean", text):
@@ -905,7 +957,7 @@ certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi
                 (root / "in.elf").write_bytes(b"")
                 (root / "co/CertiFFI/Programs").mkdir(parents=True)
                 (root / "co/lakefile.toml").write_text("")
-                states = [dict(head="h", tracked_status="", author="a", n=n) for n in (0, int(changed))]
+                states = [dict(head="h", tracked_status="", author="a", elf="e", n=n) for n in (0, int(changed))]
                 argv = ["matrix", "--head", "h", "--elf", str(root/"in.elf"),
                         "--author", str(root/"in.lean"), "--out", str(root/"out")]
                 before = os.getcwd()

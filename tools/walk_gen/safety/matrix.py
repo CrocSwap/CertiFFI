@@ -755,19 +755,70 @@ INTERRUPTED = (
     "for more than the certificate: a direct call, a GB10 core under Linux at EL2, declared memory in "
     "ordinary RAM with no second mapping of a writable byte, no other thread taking part, no instruction "
     "fetched through an address translation that the architecture leaves open, and a kernel that gives back "
-    "the same registers, declared memory and processor settings after every interruption. All of these are "
-    "assumed, not proved. The full conditions are Entry and Physical in CertiFFI/Card/Entry/Interrupted.lean "
+    "the same registers, declared memory and processor settings after every interruption. The processor and "
+    "Linux must behave as our models describe. These and the further conditions in the guide are assumed, not "
+    "proved. The full conditions are Entry and Physical in CertiFFI/Card/Entry/Interrupted.lean "
     "and Fetches in CertiFFI/Card/Interrupt/Entry/Actual.lean. Under them, every "
     "execution that returns has, at its first return, the same user registers (of the vector registers only "
     "the low 128 bits) and declared memory as the certified run, and on the way none of its instructions "
     "changes any byte that the program can read and that lies outside the area the certificate allows. A "
     "signal handler on this thread, a debugger that changes registers and a system call are not covered. It "
     "does not promise that the execution returns. Read \"Interrupted runs\" in docs/MATRIX.md before you rely on it.")
+# Text 33 point 1 (D3875): every pass, beside the memory conditions.
+RESIDENT = ("All pages of the code, arrays, tables and stack frame must already be in memory when the function is "
+            "entered, and those that it may write must already be writable. Otherwise this pass does not cover the call.")
+# Text 25: directly after "... preserved."
+OTHERS = ("The certificate says nothing about a call during which another thread, another process or a signal handler "
+          "changes memory that the function reads or writes.")
+# Hint E: only if the model has one of the signs on words.
+UNSIGNED = "In your model, `<`, `<=`, `>`, `>=` and `>>>` on words read them as unsigned numbers."
 SETUP = ("The processor and system must meet the setup conditions listed in docs/MATRIX.md under "
          "Processor and system setup. For example, the processor must have FEAT_LSE2 and must not "
          "have FEAT_MTE2. The program must run directly under an operating system kernel at EL2 (VHE host "
          "mode). A kernel at EL1 is covered only on a processor without EL2. A program inside a "
          "virtual machine is outside this guarantee.")
+
+
+def files(report):
+    """Text 33 point 2: which files the pass is about. The values are those of before.json."""
+    if "files" not in report:
+        return ""
+    f = report["files"]
+    local = ", with local changes" if f["local"] else ""
+    return (f"Program file: {f['elf']}, sha256 {f['elf_sha256']}. Author file: {f['author']}, sha256 "
+            f"{f['author_sha256']}. CertiFFI commit {f['head']}{local}. This pass is about this program file only. "
+            "If the file that you use has another hash, run the tool again.\n")
+
+
+_NARROW = re.compile(r"^certify(?:\w+\.)*(\w+)\(.*\)returns(?:\w+:)?[UI](8|16|32)@x(\d+)")
+
+
+def narrow(report):
+    """Hint D: one sentence for each result narrower than 64 bits, with its register and bits."""
+    found = [m.groups() for line in report["accepted"].get("interface", ()) if (m := _NARROW.match(line))]
+    several = len(report["accepted"]["certificates"]) > 1
+    return "".join(f"{'For ' + fn + ', t' if several else 'T'}he result is in W{reg}, the low {bits} bits of X{reg}. "
+                   f"The certificate says nothing about bits {bits} to 63 of X{reg}, so don't use them.\n"
+                   for fn, bits, reg in found)
+
+
+def unsigned(text):
+    """Whether hint E applies: a comparison or `>>>` in a definition, read as runtime-arch's count of the 399 files
+    read it (an order sign outside toNat, toInt, lengths and measures, or a shift right)."""
+    code = re.sub(r"--.*", "", re.sub(r"/-.*?-/", "", text, flags=re.S))
+    keep, lines = False, []
+    for line in code.split("\n"):
+        if re.match(r"\s*(def|abbrev)\b", line):
+            keep = True
+        elif re.match(r"\s*(certify|layout|theorem|namespace|end|open|section|record)\b", line):
+            keep = False
+        if keep and line.strip():
+            lines.append(line.strip())
+    plain = [re.sub(r"<\||\|>|>>>|<<<|=>|->|<-", "", line) for line in lines]
+    order = any(re.search(r"[<>≤≥]", s) and not re.search(
+        r"toNat|toInt|slt|sle|length|size|\blo < hi|\bi <|fuel|decreasing|termination|theorem", line)
+        for line, s in zip(lines, plain))
+    return order or any(">>>" in line for line in lines)
 
 
 def uncompared(accepted):
@@ -867,6 +918,7 @@ def _summary(report):
             "The certificate above covers runs without interruption only.\n"
             for fn, gap in asked["missing"].items())
         return (f"PASS  {theorem}\n"
+                f"{files(report)}"
                 f"{subject}: {models}, as defined in the author file.\n"
                 f"{warning}"
                 f"{shown(report['shown'], spec) if 'shown' in report else spec}"
@@ -874,7 +926,9 @@ def _summary(report):
                 "For every valid entry with the declared code loaded and a matching access plan, "
                 "there is a run without interruption to the return address in X30 with the model "
                 "result and recorded accesses, and with SP, X18 through X30 and the low 128 bits of V0 through V31 "
-                "preserved.\n"
+                f"preserved. {OTHERS}\n"
+                f"{narrow(report)}"
+                + (UNSIGNED + "\n" if report.get("unsigned") else "")
                 + ("For a function that calls another one, the declared code includes the code of every "
                    "function it reaches.\n" if report.get("calls") else "") +
                 f"{count}"
@@ -890,7 +944,7 @@ def _summary(report):
                 "A call through a function pointer or a dynamic-linking (PLT) stub is covered only if that "
                 "page is not BTI-guarded. No device memory may be mapped anywhere in the program's "
                 "address range, even if the program has no permission to access it or the function does "
-                "not use it. " + SETUP + grant +
+                "not use it. " + SETUP + grant + " " + RESIDENT +
                 f"\nConcrete witnesses checked for {example}.")
     if status == "command_failed":
         if stage == "Author":
@@ -1384,6 +1438,10 @@ def main():
         before = inventory(elf, user, out, "before")
         require(before["head"] == opts.head and not before["tracked_status"], "wrong or dirty checkout")
         (out/"input.lean").write_bytes(user.read_bytes())
+        result["files"] = dict(elf=elf.name, elf_sha256=before["elf"], author=user.name,
+                               author_sha256=before["author"], head=before["head"],
+                               local=bool(before["tracked_status"]))
+        result["unsigned"] = unsigned(user.read_text())
         key = before["author"]
         top = "Matrix"+sha256(key.encode()).hexdigest()[:20]
         folder = Path("CertiFFI/Programs")/top
