@@ -12,6 +12,11 @@
   as writable. Check older specifications for them.
 - An author file is now refused if one of its names, for example `machine.ret`, replaces a library name in the concrete
   examples that the tool generates. Certificates were not affected. Rename the definition if you see this.
+- The pass message shows your model, every definition of yours that it uses and how Lean reads them. It warns about
+  unused arguments and about signed comparisons with numbers outside the signed range.
+- A second reader takes the address and the instructions from the binary again, and Lean compares them with the
+  generated code.
+- More constants that do not fit their type are refused: shifts, casts, sums, and named or computed constants.
 
 ## v0.1 (2026-12-22)
 
