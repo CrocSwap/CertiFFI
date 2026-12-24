@@ -10,6 +10,7 @@ public import CertiFFI.Card.Rules.Release.Export.CycleKeepsUser
 
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Runtime.EntryCard.Interrupted
+open CertiFFI.Card.Interrupt.Entry CertiFFI.Card.Interrupt.Entry.Interrupted
 open OSWitness.Contract OSWitness.Machine OSWitness.Linux OSWitness.Standard
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Translate IsaWitness.ModelIface.Model
 open IsaWitness.Std.UserView IsaWitness.Std.Cycle.InstrFrame

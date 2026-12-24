@@ -35,7 +35,7 @@ elab "regs_rfl" entry:ident proof:term:max field:ident other:term:max : tactic =
           let motive ← mkLambdaFVars #[k] (← mkEq xk (mkApp y k))
           let minors ← info.ctors.toArray.mapM fun c =>
             if c == special then pure given else mkEqRefl (mkApp x (mkConst c))
-          let body := mkAppN (mkConst (n ++ `casesOn) [levelZero]) (#[motive, k] ++ minors)
+          let body := mkAppN (mkConst (n ++ `casesOn) [Level.zero]) (#[motive, k] ++ minors)
           mkFunExt (← mkLambdaFVars #[k] body)
       else if fields[i]! == field.getId then pure fieldPf else mkEqRefl x
     pf ← mkCongr pf p

@@ -1,9 +1,10 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import IsaWitness.Release.Export.InterruptTaken
-public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.Interrupted.Drift
+public import CertiFFI.Card.Interrupt.Entry.Interrupted.Drift
 public import CertiFFI.Card.Rules.Release.Export.PollVector81
-public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.EntryTransferResume
+public import CertiFFI.Card.Interrupt.SameView
+public import OSWitness.Standard.V1CallLinuxA
 public import IsaWitness.ModelIface.Arch.Export.UserIrqEvents
 public import IsaWitness.ModelIface.Arch.Export.S3Interrupt
 public import IsaWitness.ModelIface.Step.Export.S3SyncEnd
@@ -12,7 +13,7 @@ public import IsaWitness.Release.Export.SveV1.Step
 /-! An interrupt that is pending at EL0 is taken by the next cycle. -/
 
 @[expose] public noncomputable section
-namespace CertiFFI.Programs.Signer.Runtime.EntryCard.Interrupted
+namespace CertiFFI.Card.Interrupt.Entry.Interrupted
 open Sail ArmFull ArmFull.Functions
 open OSWitness.Contract OSWitness.Machine OSWitness.Linux OSWitness.Standard
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Translate IsaWitness.ModelIface.Model
@@ -21,8 +22,6 @@ open IsaWitness.Release.Export.FaultProjection IsaWitness.Release.Export.TwoRunM
 open IsaWitness.Export.S3InterruptRoute
 open CertiFFI.Card.Interrupt CertiFFI.Card.Rules.Release.Export
 open CertiFFI.Card.Entry.Interrupted
-open CertiFFI.Programs.Signer.Runtime (LaunchRecord)
-open CertiFFI.Programs.Signer.Runtime.EntryCard
 attribute [local instance] SveV1Closed.step_StepFacts SveV1Closed.modelFacts_ForArch
 set_option autoImplicit false
 set_option maxRecDepth 40000
@@ -32,7 +31,7 @@ set_option maxHeartbeats 2000000
 def arrive (s : IsaWitness.Std.State) : IsaWitness.Std.State :=
   { s with regs := Register.__GIC_Pending.set (some .InterruptID_CNTV) s.regs }
 
-theorem irq_taken {r : LaunchRecord} {P : VA → Prop} {k : LinuxK} {entry s : IsaWitness.Std.State}
+theorem irq_taken {r : Launch} {P : VA → Prop} {k : LinuxK} {entry s : IsaWitness.Std.State}
     (cfg : entryConfig r P (MachineProfile entry) k s) (el : s.regs.PSTATE.EL = 0#2)
     (bt : s.regs.PSTATE.BTYPE = 0#2) (unmasked : s.regs.PSTATE.I = 0#1) :
     ∃ t, EntryStep Rat (arrive s) t ∧ t.regs.PSTATE.EL ≠ 3#2 ∧
@@ -64,7 +63,7 @@ theorem irq_taken {r : LaunchRecord} {P : VA → Prop} {k : LinuxK} {entry s : I
   have maps' : ∀ v, cfgAt t v = cfgAt s v := fun v =>
     ((maps v).trans (IsaWitness.Std.Leak.AtEL.Irq.cfgAt_seeReset _ v)).trans (drift.cfg v)
   refine ⟨t, ⟨?_, elq, saved.1⟩, target ▸ below ready.irq, entryOf_kind_irq bits, maps', mem,
-    CertiFFI.Programs.Signer.Function.Card.LessThanBit.EntryTransfer.same_view maps' mem regs⟩
+    CertiFFI.Card.Interrupt.same_view maps' mem regs⟩
   exact IsaWitness.Std.SveV1.topLevelOfInterrupt ready.ready.off draw taken
 
-end CertiFFI.Programs.Signer.Runtime.EntryCard.Interrupted
+end CertiFFI.Card.Interrupt.Entry.Interrupted

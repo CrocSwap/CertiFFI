@@ -2,6 +2,7 @@
 module
 public import CertiFFI.Card.Bridge.Release.EntryPhases
 public import CertiFFI.Card.Bridge.Release.Export.WalkCongr
+public import CertiFFI.Card.Interrupt.SameView
 public import CertiFFI.Card.Rules.Release.Export.CT0LdpHcall
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.EntryTransfer
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.Witness
@@ -16,21 +17,7 @@ set_option autoImplicit false
 private theorem mem_pending (u : State) :
     ({ u with regs := Register.BTypeNext.set 1#2 u.regs } : State).mem = u.mem := rfl
 
-theorem same_view {s t : State}
-    (hc : ∀ va, Translate.cfgAt s va = Translate.cfgAt t va)
-    (hm : s.mem = t.mem) (hr : userRegs s = userRegs t) :
-    userSide s = userSide t := by
-  have mm : Translate.memOf s = Translate.memOf t := by unfold Translate.memOf; rw [hm]
-  have maps : userMap s = userMap t := by
-    funext va
-    simp only [userMap, readTranslation, fetchTranslation, IsaWitness.Std.UserTranslation.readTranslation,
-      IsaWitness.Std.UserTranslation.fetchTranslation, Translate.el0ReadPA?, Translate.el0Write?,
-      Translate.el0FetchPA?, hc, mm]
-  have bytes : userMem s = userMem t := by
-    funext va
-    simp only [userMem, Translate.el0ReadByte?, hc, mm, hm]
-  unfold userSide
-  rw [hr, maps, bytes]
+export CertiFFI.Card.Interrupt (same_view)
 
 set_option maxRecDepth 20000 in
 set_option maxHeartbeats 2000000 in

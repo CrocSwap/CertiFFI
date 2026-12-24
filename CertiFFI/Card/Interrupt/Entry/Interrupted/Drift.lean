@@ -1,6 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.YBinding
+public import CertiFFI.Card.Interrupt.Entry.YBinding
 public import CertiFFI.Card.Interrupt.MachineProfile
 public import IsaWitness.ModelIface.Step.Export.DebugOffAgree
 import CertiFFI.Card.Rules.Release.Export.S3RebuildMem
@@ -31,10 +31,9 @@ open IsaWitness.ModelIface.ModelFacts.Model.LocFrame.Alg.Facts (agree_symm agree
 open CertiFFI.Card.Interrupt CertiFFI.Card.Rules.Release.Export
 open CertiFFI.Card.Rules.Release.Export.S3RebuildCfg
 open CertiFFI.Card.Rules.Release.Export.CycleKeepsUser
-open CertiFFI.Programs.Signer.Runtime (LaunchRecord)
-open CertiFFI.Programs.Signer.Runtime.EntryCard
 attribute [local instance] SveV1Closed.step_StepFacts SveV1Closed.modelFacts_ForArch
 attribute [local instance] SveV1Closed.step_S3MemHelpers SveV1.stepSupplier
+open CertiFFI.Card.Interrupt.Entry
 set_option autoImplicit false
 set_option maxRecDepth 40000
 set_option maxHeartbeats 2000000
@@ -73,7 +72,7 @@ theorem Drift.pending (s : State) (i : Option InterruptID) :
   exact agree_of_frames frame (fun w hw => pending_free l hl w (by
     rw [List.mem_singleton] at hw; subst hw; exact .head _)) s.regs l (.head _)
 
-variable {r : LaunchRecord} {P : VA → Prop} {entry s t : State} {k : LinuxK}
+variable {r : Launch} {P : VA → Prop} {entry s t : State} {k : LinuxK}
 
 private theorem Drift.agree (h : Drift s t) {ls : List Loc} (sub : ∀ l ∈ ls, l ∈ settings) :
     Agree ls s.regs t.regs := by

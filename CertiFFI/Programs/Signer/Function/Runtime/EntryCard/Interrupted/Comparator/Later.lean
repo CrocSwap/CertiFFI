@@ -1,7 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.Interrupted.Comparator.Start
-public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.Interrupted.ReturnList
+public import CertiFFI.Card.Interrupt.Entry.Interrupted.ReturnList
 public import CertiFFI.Card.Rules.Release.Export.CardJoinKit
 
 /-! The state after a return is a start state again. -/
@@ -75,7 +75,8 @@ open Forms.LogicalShift S3RebuildStart CycleKeepsUserOk
 open IsaWitness.Release.Export.CodeFetchView (CodeAtPC)
 
 namespace CertiFFI.Programs.Signer.Runtime.EntryCard.Interrupted.Comparator.Later
-open CertiFFI.Programs.Signer.Runtime.EntryCard.Interrupted CertiFFI.Programs.Signer.Runtime.EntryCard.Interrupted.AfterReturn CertiFFI.Programs.Signer.Runtime.EntryCard
+open CertiFFI.Card.Interrupt.Entry CertiFFI.Card.Interrupt.Entry.Interrupted
+open CertiFFI.Programs.Signer.Runtime.EntryCard.Interrupted CertiFFI.Card.Interrupt.Entry.Interrupted.AfterReturn CertiFFI.Programs.Signer.Runtime.EntryCard
 open CertiFFI.Programs.Signer.Runtime (LaunchRecord SignerFootprint)
 open CertiFFI.Programs.Signer.Function.Card.LessThanBit (CardEntryU CardEntryS)
 open CertiFFI.Card.Interrupt CertiFFI.Card.Walk

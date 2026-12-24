@@ -1,6 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.Interrupted.Taken
+public import CertiFFI.Card.Interrupt.Entry.Interrupted.Taken
 public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.Witness
 public import OSWitness.Standard.V1ResumeView
 public import OSWitness.Standard.V1CallLinuxA
@@ -9,6 +9,7 @@ public import OSWitness.Standard.V1CallLinuxA
 
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Runtime.EntryCard.Interrupted
+open CertiFFI.Card.Interrupt.Entry CertiFFI.Card.Interrupt.Entry.Interrupted
 open OSWitness.Contract OSWitness.Machine OSWitness.Linux OSWitness.Standard OSWitness.Deploy
 open OSWitness.Standard.V1ProcessFrame (Source)
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Translate IsaWitness.Std.MemModel.Bridge

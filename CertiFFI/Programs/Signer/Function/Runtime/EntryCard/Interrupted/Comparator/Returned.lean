@@ -9,6 +9,7 @@ public import IsaWitness.Chip.GB10.MemModel
 
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Runtime.EntryCard.Interrupted.Comparator.Returned
+open CertiFFI.Card.Interrupt.Entry CertiFFI.Card.Interrupt.Entry.Interrupted
 open IsaWitness.Std (featureAt haltedAt)
 open CertiFFI.Programs.Signer.Runtime.EntryCard.Interrupted IsaWitness.Release.Export.KernelReturn CertiFFI.Programs.Signer.Runtime.EntryCard.Interrupted.Comparator.Start CertiFFI.Programs.Signer.Runtime.EntryCard.Interrupted.Comparator.Landed
 open CertiFFI.Programs.Signer.Runtime.EntryCard.Interrupted.Comparator.HandlerRun (userR landed handlerRegs)

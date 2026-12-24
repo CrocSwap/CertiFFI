@@ -10,7 +10,8 @@ public import CertiFFI.Card.Interrupt.Counted
 
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Runtime.EntryCard.Interrupted.Comparator.Landed
-open CertiFFI.Programs.Signer.Runtime.EntryCard.Interrupted CertiFFI.Programs.Signer.Runtime.EntryCard.Interrupted.AfterReturn CertiFFI.Programs.Signer.Runtime.EntryCard.Interrupted.Comparator.Repeated CertiFFI.Programs.Signer.Runtime.EntryCard.Interrupted.Comparator.Start
+open CertiFFI.Card.Interrupt.Entry CertiFFI.Card.Interrupt.Entry.Interrupted
+open CertiFFI.Programs.Signer.Runtime.EntryCard.Interrupted CertiFFI.Card.Interrupt.Entry.Interrupted.AfterReturn CertiFFI.Programs.Signer.Runtime.EntryCard.Interrupted.Comparator.Repeated CertiFFI.Programs.Signer.Runtime.EntryCard.Interrupted.Comparator.Start
 open OSWitness.Contract OSWitness.Machine OSWitness.Linux OSWitness.Standard OSWitness.Deploy
 open OSWitness.Standard.SealStep OSWitness.Deploy.MemLink OSWitness.Standard.SealHardware
 open IsaWitness.Std (State)

@@ -1,6 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.Interrupted.Handled
+public import CertiFFI.Card.Interrupt.Entry.Interrupted.Taken
 public import IsaWitness.Release.Export.TwoRunSeeReset
 public import CertiFFI.Card.Interrupt.FetchAt
 public import CertiFFI.Card.Rules.Release.Export.S3RebuildMem
@@ -10,7 +10,7 @@ public import CertiFFI.Card.Rules.Release.Export.CycleKeepsUser
 /-! The fetch that is under way when the interrupt arrives. -/
 
 @[expose] public noncomputable section
-namespace CertiFFI.Programs.Signer.Runtime.EntryCard.Interrupted
+namespace CertiFFI.Card.Interrupt.Entry.Interrupted
 open OSWitness.Contract OSWitness.Machine OSWitness.Linux OSWitness.Standard
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Translate IsaWitness.ModelIface.Model
 open IsaWitness.Std.UserView IsaWitness.Std.Cycle.InstrFrame
@@ -19,10 +19,6 @@ open IsaWitness.Release.Export.TwoRunSeeReset (ifetchAcc_seeReset cfgAt_seeReset
 open CertiFFI.Card.Interrupt CertiFFI.Card.Rules.Release.Export
 open CertiFFI.Card.Rules.Release.Export.S3RebuildCfg
 open CertiFFI.Card.Rules.Release.Export.CycleKeepsUser
-open CertiFFI.Programs.Signer.Runtime.EntryCard
-open CertiFFI.Programs.Signer.Runtime.Seal CertiFFI.Programs.Signer.Runtime.Seal.ProgramWitness
-open CertiFFI.Programs.Signer.Runtime.Seal.ArchWitness
-open CertiFFI.Programs.Signer.Runtime.Seal.Evidence CertiFFI.Programs.Signer.Runtime.Seal.Evidence.Join
 attribute [local instance] SveV1Closed.step_StepFacts SveV1Closed.modelFacts_ForArch
 attribute [local instance] SveV1Closed.step_S3MemHelpers
 set_option autoImplicit false
@@ -31,7 +27,7 @@ set_option maxHeartbeats 2000000
 
 /-- Where the interrupt is taken, the interrupted instruction's fetch has no open choice, if it had
 none before the interrupt arrived. -/
-theorem fetch_arrived {P : VA → Prop} {k : LinuxK} {r : CertiFFI.Programs.Signer.Runtime.LaunchRecord}
+theorem fetch_arrived {P : VA → Prop} {k : LinuxK} {r : Launch}
     {entry s : IsaWitness.Std.State}
     (cfg : entryConfig r P (MachineProfile entry) k s) (el : s.regs.PSTATE.EL = 0#2)
     (aligned : s.regs._PC.toNat % 4 = 0) (code : ∀ i < 4, P (s.regs._PC + BitVec.ofNat 64 i))
@@ -54,4 +50,4 @@ theorem fetch_arrived {P : VA → Prop} {k : LinuxK} {r : CertiFFI.Programs.Sign
   | mapped h _ _ => exact h.cfg
   | fault _ _ h _ _ => exact h.cfg
 
-end CertiFFI.Programs.Signer.Runtime.EntryCard.Interrupted
+end CertiFFI.Card.Interrupt.Entry.Interrupted

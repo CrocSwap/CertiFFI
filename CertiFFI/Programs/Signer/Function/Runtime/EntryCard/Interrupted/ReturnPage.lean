@@ -8,6 +8,7 @@ public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.Callees.FreeOb
 
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Runtime.EntryCard.Interrupted.ReturnPage
+open CertiFFI.Card.Interrupt.Entry CertiFFI.Card.Interrupt.Entry.Interrupted
 open Sail ArmFull ArmFull.Functions
 open CertiFFI.Programs.Signer.Runtime.Seal CertiFFI.Programs.Signer.Runtime.Seal.ArchWitness
 abbrev Mm := Std.ExtHashMap Nat (BitVec 8)

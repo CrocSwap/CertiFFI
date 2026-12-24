@@ -9,6 +9,7 @@ public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.Interrupted.Co
 
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Runtime.EntryCard.Interrupted.Comparator.ReturnFetch
+open CertiFFI.Card.Interrupt.Entry CertiFFI.Card.Interrupt.Entry.Interrupted
 set_option autoImplicit false
 open CertiFFI.Programs.Signer.Runtime.EntryCard.Interrupted.ReturnPage
 open Sail ArmFull ArmFull.Functions

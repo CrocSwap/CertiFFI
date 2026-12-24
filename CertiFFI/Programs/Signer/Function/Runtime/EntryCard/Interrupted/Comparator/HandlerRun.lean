@@ -10,11 +10,12 @@ The kernel computes them; the general registers and the stack pointer stay varia
 
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Runtime.EntryCard.Interrupted.Comparator.HandlerRun
+open CertiFFI.Card.Interrupt.Entry CertiFFI.Card.Interrupt.Entry.Interrupted
 open IsaWitness.Release.Export.KernelReturn (handler ran after countersOff Checked)
 open Sail Sail.ConcurrencyInterfaceV1 ArmFull ArmFull.Functions
 open CertiFFI.Programs.Signer.Runtime.Seal CertiFFI.Programs.Signer.Runtime.Seal.ArchWitness
 open CertiFFI.Programs.Signer.Runtime.EntryCard
-open CertiFFI.Programs.Signer.Runtime.EntryCard.Interrupted.AfterReturn (written)
+open CertiFFI.Card.Interrupt.Entry.Interrupted.AfterReturn (written)
 set_option maxRecDepth 100000
 set_option maxHeartbeats 4000000
 abbrev St := IsaWitness.Std.State

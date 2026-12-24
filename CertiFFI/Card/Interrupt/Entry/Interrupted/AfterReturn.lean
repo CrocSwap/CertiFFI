@@ -1,7 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.Interrupted.Drift
-public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.EntryTransferResume
+public import CertiFFI.Card.Interrupt.Entry.Interrupted.Drift
+public import CertiFFI.Card.Interrupt.SameView
 public import CertiFFI.Card.Rules.Release.Export.S3RebuildMem
 public import IsaWitness.ModelIface.Step.Export.UserDebugRegisters
 public import IsaWitness.ModelIface.Step.Export.TwoRunMidSubclass
@@ -13,7 +13,7 @@ public import CertiFFI.Card.Interrupt.KeepControls
 /-! What the state after the kernel's return instruction keeps. -/
 
 @[expose] public noncomputable section
-namespace CertiFFI.Programs.Signer.Runtime.EntryCard.Interrupted.AfterReturn
+namespace CertiFFI.Card.Interrupt.Entry.Interrupted.AfterReturn
 open OSWitness.Contract OSWitness.Machine OSWitness.Linux OSWitness.Standard
 open Sail ArmFull ArmFull.Functions
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Translate IsaWitness.ModelIface.Model
@@ -24,8 +24,6 @@ open IsaWitness.ModelIface.ModelFacts.Model.LocFrame.Alg.Facts (agree_symm agree
 open CertiFFI.Card.Interrupt CertiFFI.Card.Rules.Release.Export
 open CertiFFI.Card.Rules.Release.Export.S3RebuildCfg
 open CertiFFI.Card.Rules.Release.Export.CycleKeepsUser
-open CertiFFI.Programs.Signer.Runtime (LaunchRecord)
-open CertiFFI.Programs.Signer.Runtime.EntryCard
 attribute [local instance] SveV1Closed.step_StepFacts SveV1Closed.modelFacts_ForArch
 attribute [local instance] SveV1Closed.step_S3MemHelpers SveV1.stepSupplier
 set_option autoImplicit false
@@ -46,7 +44,7 @@ structure Returned (s t : State) : Prop where
   next : Register.BTypeNext.get t.regs = 0#2
   spe : EL0.SpeOff t
 
-variable {r : LaunchRecord} {P : VA → Prop} {entry s t : State} {k : LinuxK}
+variable {r : Launch} {P : VA → Prop} {entry s t : State} {k : LinuxK}
 
 theorem Returned.sub (h : Returned s t) {ls : List Loc} (sub : ∀ l ∈ ls, l ∈ kept) :
     Agree ls s.regs t.regs := fun l hl => h.agree l (sub l hl)
@@ -323,7 +321,7 @@ theorem Returned.access {F : VA → Prop} (h : Returned s t) (a : EntryY.AccessO
       rw [mo]; exact a.tables v p lo ((tr v p).mp got) y c ((e y).symm.trans hc) }
 
 theorem Returned.side (h : Returned s t) : userSide t = userSide s :=
-  CertiFFI.Programs.Signer.Function.Card.LessThanBit.EntryTransfer.same_view h.cfg h.mem h.user
+  CertiFFI.Card.Interrupt.same_view h.cfg h.mem h.user
 
 theorem Returned.config (h : Returned s t) (el : s.regs.PSTATE.EL = 0#2)
     (c : entryConfig r P (MachineProfile entry) k s) :
@@ -333,4 +331,4 @@ theorem Returned.config (h : Returned s t) (el : s.regs.PSTATE.EL = 0#2)
   rw [ite_eq_left (h.el.trans el)]
   exact ⟨⟨h.el0 c.1.1, h.profile c.1.2⟩, h.access c.2⟩
 
-end CertiFFI.Programs.Signer.Runtime.EntryCard.Interrupted.AfterReturn
+end CertiFFI.Card.Interrupt.Entry.Interrupted.AfterReturn

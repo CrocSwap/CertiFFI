@@ -8,6 +8,7 @@ public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.Witness
 
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Runtime.EntryCard.Interrupted.Comparator.Repeated
+open CertiFFI.Card.Interrupt.Entry CertiFFI.Card.Interrupt.Entry.Interrupted
 open OSWitness.Contract OSWitness.Machine OSWitness.Linux OSWitness.Standard OSWitness.Deploy
 open OSWitness.Standard.V1ProcessFrame (Source)
 open IsaWitness.Std (State)

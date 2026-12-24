@@ -1,11 +1,11 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.Interrupted.AfterReturn
+public import CertiFFI.Card.Interrupt.Entry.Interrupted.AfterReturn
 
 /-! From the list of registers that a return cycle writes to what the state after it keeps. -/
 
 @[expose] public noncomputable section
-namespace CertiFFI.Programs.Signer.Runtime.EntryCard.Interrupted.AfterReturn
+namespace CertiFFI.Card.Interrupt.Entry.Interrupted.AfterReturn
 open OSWitness.Contract OSWitness.Machine OSWitness.Linux OSWitness.Standard
 open Sail ArmFull ArmFull.Functions
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Translate IsaWitness.ModelIface.Model
@@ -16,8 +16,6 @@ open IsaWitness.ModelIface.ModelFacts.Model.LocFrame.Alg.Facts (agree_symm agree
 open CertiFFI.Card.Interrupt CertiFFI.Card.Rules.Release.Export
 open CertiFFI.Card.Rules.Release.Export.S3RebuildCfg
 open CertiFFI.Card.Rules.Release.Export.CycleKeepsUser
-open CertiFFI.Programs.Signer.Runtime (LaunchRecord)
-open CertiFFI.Programs.Signer.Runtime.EntryCard
 attribute [local instance] SveV1Closed.step_StepFacts SveV1Closed.modelFacts_ForArch
 attribute [local instance] SveV1Closed.step_S3MemHelpers SveV1.stepSupplier
 set_option autoImplicit false
@@ -269,7 +267,7 @@ theorem resume_of_pieces {u v q f m x t : State} {drawn : __InstrEnc × BitVec 3
   ⟨⟨drawn, v, pc, q, f, m, x, h1, h2, h3, h4, h5, fun h hh => by rw [h6] at hh; cases hh⟩, whole, el⟩
 
 /-- Everything the round asks of the state after the return, from the register list alone. -/
-theorem clauses {r : LaunchRecord} {P : VA → Prop} {entry s t : State} {k : LinuxK} {b : Regs}
+theorem clauses {r : Launch} {P : VA → Prop} {entry s t : State} {k : LinuxK} {b : Regs}
     {elr spsr sp : BitVec 64} (el : s.regs.PSTATE.EL = 0#2) (mem : t.mem = s.mem)
     (tags : t.tags = s.tags) (base : Base s b)
     (regs : t.regs = written b elr spsr sp (debugPipe b))
@@ -290,4 +288,4 @@ theorem clauses {r : LaunchRecord} {P : VA → Prop} {entry s t : State} {k : Li
     se.wide _ (show Bank_BitVec_64.APDBKeyLo_EL1 ≠ _ by decide) (by decide),
     se.wide _ (show Bank_BitVec_64.APGAKeyHi_EL1 ≠ _ by decide) (by decide),
     se.wide _ (show Bank_BitVec_64.APGAKeyLo_EL1 ≠ _ by decide) (by decide)]
-end CertiFFI.Programs.Signer.Runtime.EntryCard.Interrupted.AfterReturn
+end CertiFFI.Card.Interrupt.Entry.Interrupted.AfterReturn
