@@ -175,6 +175,15 @@ class LeanTests(unittest.TestCase):
                      "if a = limit then -1 else a", "a + 1", "if a &&& (a - 1) = 0 then 1 else 0"):
             self.assertEqual(self.look(f"def f (a b limit : U) : U := {body}"), [], body)
 
+    def test_wraps_below_a_division_a_carry_test_and_a_let(self):
+        """Cases R1 found: the wrap of a + b below / 2, of a product inside a carry test, and of b - 1 named by a let."""
+        for body in ("(a + b) / 2 + 1", "if (a + b) / 2 ≤ limit then 1 else 0", "if a + b * limit < a then 0 else 1",
+                     "let last := b - 1\n  if a < last then 1 else 0"):
+            self.assertTrue(self.look(f"def f (a b limit : U) : U :=\n  {body}"), body)
+        # x + -1 means x - 1: no wrap for a in both readings at once.
+        for body in ("a + -1", "-1 + a"):
+            self.assertEqual(self.look(f"def f (a b limit : U) : U := {body}"), [], body)
+
     def test_comparison_reads_every_number_as_unsigned(self):
         """The guide says so: x + 1 at the largest value is silent as a value, but not in a comparison."""
         place, = self.look("def f (a b limit : U) : U := if a + 1 ≤ b then 1 else 0")

@@ -53,17 +53,18 @@ opaque note {α : Type} [Inhabited α] (at_ : Site) (kind : String) (facts : Uni
 syntax (name := arith) "wraps_arith% " num num term:max : term
 syntax (name := order) "wraps_order% " num num term:max term:max term:max : term
 
-/-- One tree for Lean's own elaborator, so that numerals get their type as usual. -/
+/-- One tree for Lean's own elaborator, so that numerals get their type as usual. The operands of
+`/ % &&& ||| ^^^` stay as written: a `+ - * ^` below them is watched as a place of its own. -/
 partial def whole (s : Syntax) : MacroM Term := do
   match s with
   | `($a + $b) => `(binop% HAdd.hAdd $(← whole a) $(← whole b))
   | `($a - $b) => `(binop% HSub.hSub $(← whole a) $(← whole b))
   | `($a * $b) => `(binop% HMul.hMul $(← whole a) $(← whole b))
-  | `($a / $b) => `(binop% HDiv.hDiv $(← whole a) $(← whole b))
-  | `($a % $b) => `(binop% HMod.hMod $(← whole a) $(← whole b))
-  | `($a &&& $b) => `(binop% HAnd.hAnd $(← whole a) $(← whole b))
-  | `($a ||| $b) => `(binop% HOr.hOr $(← whole a) $(← whole b))
-  | `($a ^^^ $b) => `(binop% HXor.hXor $(← whole a) $(← whole b))
+  | `($a / $b) => `(binop% HDiv.hDiv $a $b)
+  | `($a % $b) => `(binop% HMod.hMod $a $b)
+  | `($a &&& $b) => `(binop% HAnd.hAnd $a $b)
+  | `($a ||| $b) => `(binop% HOr.hOr $a $b)
+  | `($a ^^^ $b) => `(binop% HXor.hXor $a $b)
   | `($a ^ $b) => `(rightact% HPow.hPow $(← whole a) $b)
   | `(($a)) => `(($(← whole a)))
   | _ => return ⟨s⟩
@@ -88,6 +89,14 @@ def isArith (e : Expr) : Bool := (arith? e).isSome
 
 def isNumeral (e : Expr) : Bool := e.consumeMData.isAppOf ``OfNat.ofNat
 
+/-- The number `c` of a written `-c`. -/
+def negated? (e : Expr) : Option Expr :=
+  match e.consumeMData.getAppFnArgs with
+  | (``Neg.neg, #[_, _, x]) => match x.consumeMData.getAppFnArgs with
+    | (``OfNat.ofNat, #[_, n, _]) => some n
+    | _ => none
+  | _ => none
+
 def total {w : Nat} (signed : Bool) (xs : List (BitVec w)) : Int :=
   xs.foldl (fun s x => s + if signed then x.toInt else Int.ofNat x.toNat) 0
 
@@ -95,6 +104,10 @@ def total {w : Nat} (signed : Bool) (xs : List (BitVec w)) : Int :=
 partial def exact (signed : Bool) (e : Expr) : MetaM Expr := do
   let e := e.consumeMData
   if let some (op, a, b) := arith? e then
+    -- `x + -1` means `x - 1`, also where `-1` is the word of all ones.
+    if op == ``HAdd.hAdd then
+      if let some c := negated? b then return ← mkAppM ``HSub.hSub #[← exact signed a, ← mkAppM ``Int.ofNat #[c]]
+      if let some c := negated? a then return ← mkAppM ``HSub.hSub #[← exact signed b, ← mkAppM ``Int.ofNat #[c]]
     return ← mkAppM op #[← exact signed a, ← if op == ``HPow.hPow then pure b else exact signed b]
   match e.getAppFnArgs with
   | (``Neg.neg, #[_, _, a]) =>
@@ -159,6 +172,22 @@ def isTest (side other : Expr) : Bool :=
   | some (``HSub.hSub, _, b) => isNumeral b && isNumeral other
   | _ => false
 
+/-- A name that a `let` gave a value stands here for that value, without its own watch. -/
+def unlet (e : Expr) : MetaM Expr := do
+  let mut e := e.consumeMData
+  if let .fvar id := e then
+    if let some v := (← id.getDecl).value? then e := v.consumeMData
+  if e.isAppOfArity ``value 6 then e := e.getArg! 3
+  return e
+
+/-- In a carry or range test the top operation wraps on purpose. Its operands are still watched. -/
+def inside (first last side other : Expr) : MetaM Expr := do
+  let side := side.consumeMData
+  let some (_, x, y) := arith? side | return side
+  let x' ← if x == other then pure x else watch first last x
+  let y' ← if y == other || isNumeral y then pure y else watch first last y
+  return side.replace fun s => if s == x then some x' else if s == y then some y' else none
+
 @[term_elab order] def elabOrder : TermElab := fun stx type? => do
   let (first, last) := spot stx
   let rel : Ident := ⟨now stx[3]⟩
@@ -167,7 +196,11 @@ def isTest (side other : Expr) : Bool :=
   settled stx type? (do elabTerm (← `(binrel% $rel $l $r)) none) fun e => do
   let #[type, inst, a, b] := e.getAppArgs | return e
   unless ← isWord type do return e
-  if isTest a b || isTest b a || !(isArith a.consumeMData || isArith b.consumeMData) then return e
+  let a ← unlet a
+  let b ← unlet b
+  if isTest a b || isTest b a then
+    return mkAppN e.getAppFn #[type, inst, ← inside first last a b, ← inside first last b a]
+  if !(isArith a || isArith b) then return e
   let x ← exact false a
   let y ← exact false b
   let words ← mkAppOptM ``Decidable.decide
