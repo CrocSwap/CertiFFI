@@ -315,6 +315,19 @@ certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi
                                "print(\"error: Test/Gen/Witnesses.lean:1:0: no\"); raise SystemExit(1)"], report)
             self.assertIn(f"author file line {line}: your definition has the name machine.ret, and the checker uses"
                           if line else "Tool limit", summary(report))
+        for text, line in (("def Demo.f.scalarValue (x : U) : U := x\n", 2), ("namespace Demo.f\ntheorem body : 1 = 1 := rfl\nend Demo.f\n", None),
+                           ("namespace Demo\nnamespace f.path0\ntheorem body : 1 = 1 := rfl\nend f.path0\nend Demo\n", 4),
+                           ("def scalarValue (x : U) : U := x\n", None), ("def Demo.g.scalarValue (x : U) : U := x\n", None)):
+            report = dict(stage="Author", status="command_failed", commands={}, attempt=1)
+            with self.subTest(text), TemporaryDirectory() as tmp, self.assertRaises(RuntimeError):
+                (Path(tmp) / "input.lean").write_text(head + text + tail)
+                (Path(tmp) / "Gen.Paths.lean").write_text("namespace X.M1.Demo.f\nnamespace path0\ntheorem body {img} : A := b\n"
+                                                          "end path0\nend X.M1.Demo.f\n")
+                (Path(tmp) / "Gen.Image.lean").write_text("namespace X.M1.Demo.f\ndef scalarValue (x : U) : U := x\nend X.M1.Demo.f\n")
+                record_command(Path(tmp), "Author", [sys.executable, "-c",
+                               "print(\"error: Test/Author.lean:1:0: no\"); raise SystemExit(1)"], report)
+            self.assertIn(f"author file line {line}: your definition has the name Demo.f." if line else
+                          "Author check failed. See Author-errors.txt", summary(report))
 
     def test_summary_distinguishes_tool_failure_and_certificates(self):
         for error, expected in (("error: Test/Gen/Image.lean:12:0: unsolved goals", "Tool limit"),

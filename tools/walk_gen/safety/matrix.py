@@ -588,13 +588,9 @@ def program_value(out, errors):
     return f"{name}:\n{value.strip()}" if value else None
 
 
-def taken_name(out):
-    """The first definition of the author's whose name the failed witnesses use for one of the library's."""
-    author, witnesses = out / "input.lean", out / "Gen.Witnesses.lean"
-    if not author.is_file() or not witnesses.is_file():
-        return None
-    text, used, scopes = typed_spec._headers(author.read_text()), witnesses.read_text(), []
-    models = {m.split(".")[-1] for m in re.findall(r"\bmodels\s+([\w.]+)", text)}
+def defined(text):
+    """The line, the last name as written and the full name of every definition in a text without comments."""
+    scopes = []
     for number, line in enumerate(text.split("\n"), 1):
         m = re.match(r"\s*(namespace|section|end|def|abbrev|theorem)\b[ \t]*([\w.]*)", line)
         if not m:
@@ -604,12 +600,26 @@ def taken_name(out):
         elif m[1] in ("namespace", "section"):
             scopes.append(m[2] if m[1] == "namespace" else "")
         else:
-            name = ".".join(filter(None, [*scopes, m[2]]))
-            if "." in name and m[2].split(".")[-1] not in models and re.search(
-                    rf"(?<![\w.]){re.escape(name)}(?!\w)", used):
-                return (f"author file line {number}: your definition has the name {name}, and the checker uses the same "
-                        "name from the library. This is probably why the check failed. Choose another name. If that does "
-                        "not help, report Gen.Witnesses.log to the tool owner")
+            yield number, m[2].split(".")[-1], ".".join(filter(None, [*scopes, m[2]]))
+
+
+def taken_name(out, key):
+    """The first definition of the author's whose name the failed witnesses use too. If the author file itself failed:
+    whose name the generator gave to a part of a certified function."""
+    author, generated = out / "input.lean", [out / f"{k}.lean" for k in
+                                             (("Gen.Paths", "Gen.Image") if key == "Author" else (key,))]
+    if not author.is_file() or not all(f.is_file() for f in generated):
+        return None
+    text, used = typed_spec._headers(author.read_text()), [f.read_text() for f in generated]
+    models = {m.split(".")[-1] for m in re.findall(r"\bmodels\s+([\w.]+)", text)}
+    symbols = tuple(s + "." for s in re.findall(r"\bcertify\s+([\w.]+)", text))
+    parts = [full for body in used for _, _, full in defined(body)] if key == "Author" else []
+    for number, last, name in defined(text):
+        if (name.startswith(symbols) and any(p.endswith("." + name) for p in parts) if key == "Author" else
+                "." in name and last not in models and re.search(rf"(?<![\w.]){re.escape(name)}(?!\w)", used[0])):
+            return (f"author file line {number}: your definition has the name {name}, and the checker uses the same "
+                    "name itself. This is probably why the check failed. Choose another name. If that does not help, "
+                    "report this to the tool owner")
     return None
 
 
@@ -768,6 +778,8 @@ def _summary(report):
                 f"\nConcrete witnesses checked for {example}.")
     if status == "command_failed":
         if stage == "Author":
+            if report.get("taken_name"):
+                return f"Check failed at {stage}. {report['taken_name']}"
             if report.get("value_goals"):
                 label = ("Value goal for pass 2. Check the model or supply a pure proof."
                          if report["attempt"] == 1 else
@@ -822,8 +834,8 @@ def record_command(out, key, args, report):
             errors = module_errors(text, key.replace(".", "/") + ".lean")
             report["generated_error"] = bool(errors)
             report["generated_timeout"] = exhausted(errors)
-            if key == "Gen.Witnesses" and report["generated_error"] and (taken := taken_name(out)):
-                report["taken_name"] = taken
+        if (key == "Gen.Witnesses" and report["generated_error"] or key == "Author") and (taken := taken_name(out, key)):
+            report["taken_name"] = taken
         if key in ("Author", "Goals") and (detail := author_errors(text)):
             note = out / f"{key}-errors.txt"
             note.write_text(detail + "\n", encoding="utf-8")
