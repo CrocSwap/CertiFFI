@@ -859,6 +859,27 @@ def narrow(report):
                    for fn, bits, reg in found)
 
 
+# M1 (D3968, R3 last-words.md): a plain 64-bit argument may be a pointer in the source. U, W and BitVec 64 are the
+# 64-bit scalar types of the certify line (typed_spec._bits); arrays, `ptr` results and narrow types are not meant.
+_PLAIN = re.compile(r"\((\w+):(?:U|W|\(?BitVec64\)?)@x\d+\)")
+
+
+def pointers(report):
+    """M1: one line for each function with plain 64-bit arguments, or ""."""
+    lines = report["accepted"].get("interface", ())
+    several = len(report["accepted"]["certificates"]) > 1
+    out = ""
+    for line in lines:
+        names = [f"`{name}`" for name in _PLAIN.findall(line)]
+        if not names:
+            continue
+        who = names[0] if len(names) == 1 else "one of " + ", ".join(names[:-1]) + " and " + names[-1]
+        head = f"For `{re.match(r'certify(?:\w+\.)*(\w+)', line)[1]}`: " if several else ""
+        out += (f"{head}If {who} is a pointer in your function, this pass is about the address, not about what is "
+                "stored there.\n")
+    return out
+
+
 def unsigned(text):
     """Hint E, or "": the signs on words in the definitions. Unsigned: an order sign outside toNat, toInt, lengths
     and measures (as runtime-arch's count of the 399 files read it), `/`, `%`, a shift right, `ult`, `ule`, `udiv`
@@ -1020,6 +1041,7 @@ def _summary(report):
                 f"preserved. {OTHERS}\n"
                 f"{narrow(report)}"
                 f"{result_regs.lines(report)}"
+                f"{pointers(report)}"
                 f"{result_regs.narrower(report)}"
                 + (report["unsigned"] + "\n" if report.get("unsigned") else "")
                 + ("For a function that calls another one, the declared code includes the code of every "

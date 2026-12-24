@@ -1057,3 +1057,26 @@ certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi
                     os.chdir(before)
                 self.assertEqual("certified" in (root/"out/result.json").read_text(), not changed)
                 self.assertEqual((root/"out/acceptance.log").exists(), not changed)
+
+
+class PointerTests(unittest.TestCase):
+    """M1: a plain 64-bit argument may be a pointer in the source."""
+
+    def text(self, *lines):
+        return matrix.pointers({"accepted": {"interface": list(lines), "certificates": [{}] * len(lines)}})
+
+    def test_one_several_and_none(self):
+        end = " is a pointer in your function, this pass is about the address, not about what is stored there.\n"
+        self.assertEqual(self.text("certifyDemo.inc(x:U@x0)returnsx0frame0keepsabi"), "If `x`" + end)
+        self.assertEqual(self.text("certifyDemo.f(a:W@x0)(b:BitVec64@x1)returnsx0"), "If one of `a` and `b`" + end)
+        self.assertEqual(self.text("certifyDemo.f(a:U@x0)(b:U@x1)(c:(BitVec64)@x2)returnsx0"),
+                         "If one of `a`, `b` and `c`" + end)
+        self.assertEqual(self.text("certifyDemo.f(a:U32@x0)(b:BitVec8@x1)returnsx0"), "")
+        self.assertEqual(self.text("certifyDemo.f(a:roArrayU@x0lengthx1)returnsx0"), "")
+        self.assertEqual(self.text("certifyDemo.f(a:roArrayU@x0lengthx1)(k:U@x2)returnsx0"), "If `k`" + end)
+
+    def test_several_functions(self):
+        self.assertEqual(self.text("certifyDemo.f(x:U@x0)returnsx0", "certifyDemo.g(y:U32@x0)returnsx0"),
+                         "For `f`: If `x` is a pointer in your function, this pass is about the address, not about "
+                         "what is stored there.\n")
+
