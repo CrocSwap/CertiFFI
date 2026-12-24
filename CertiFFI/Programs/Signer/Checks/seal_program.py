@@ -123,7 +123,7 @@ def generate(img, stage):
     selection(img, stage, "ComparatorText",
               [(f"comparator{i}", text+i, min(size-i, 64)) for i in range(0, size, 64)])
     offset = pair_offset(img)
-    selection(img, stage, "PairText", [("pair", offset, 8)], {"pairOff": offset})
+    selection(img, stage, "PairText", [("pair", offset, 8)], {"moveReturnOff": offset})
     directory = stage / DIRECTORY
     directory.mkdir(parents=True, exist_ok=True)
     with (stage / DIRECTORY.parents[1] / "Defs/SignerPlacement.lean").open("x") as out:
