@@ -5,7 +5,8 @@ public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.Witness
 public import OSWitness.Standard.V1ResumeView
 public import OSWitness.Standard.V1CallLinuxA
 
-/-! The kernel handles the interrupt and returns to a state with the same user side. -/
+/-! The entry of an interrupt and a given return state with the same user side make one allowed kernel
+step. The return state is a premise. What the kernel runs between the two is not modelled here. -/
 
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Runtime.EntryCard.Interrupted
