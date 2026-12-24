@@ -155,8 +155,9 @@ measured on a GB10.
   directly, not through a pointer or a dynamic-linking stub.
 - **It does not cover several threads.** The conditions ask for a single one. The library also contains theorems about
   several threads, but no claim in this README uses them, and we don't offer them as results here. For programs with
-  certain atomic instructions, such as `SWPA`, `SWPL` or `CASA`, they may not hold on a real processor, because our Arm
-  model assumes more ordering than Arm guarantees. This is a known defect, and it is not repaired yet.
+  certain instructions, among them some atomic ones such as `SWPA`, `SWPL` or `CASA` and vector loads of the SVE kind,
+  they may not hold on a real processor, because our Arm model assumes more ordering than Arm guarantees. This is a
+  known defect, and it is not repaired yet.
 - **The output is 65 bytes long.** On success, the signature is the first 64, and the claim says nothing about the last
   one. On failure, all 65 are zero.
 
