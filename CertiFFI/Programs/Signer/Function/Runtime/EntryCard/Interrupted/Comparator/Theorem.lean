@@ -20,7 +20,7 @@ open CertiFFI.Programs.Signer.Runtime.EntryCard
 open CertiFFI.Programs.Signer.Runtime.Seal CertiFFI.Programs.Signer.Runtime.Seal.ProgramWitness CertiFFI.Programs.Signer.Runtime.Seal.ArchWitness
 open CertiFFI.Programs.Signer.Runtime.Seal.Evidence.Join
 open CertiFFI.Programs.Signer.Runtime (SignerFootprint signerD)
-open CertiFFI.Programs.Signer.Function.Card.LessThanBit (CardReturned)
+open CertiFFI.Card.Interrupt.Entry (CardReturned)
 open Sail ArmFull ArmFull.Functions
 set_option autoImplicit false
 set_option maxRecDepth 1000000

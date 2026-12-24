@@ -82,7 +82,7 @@ open Forms.LogicalShift S3RebuildStart CycleKeepsUserOk
 open IsaWitness.Release.Export.CodeFetchView (CodeAtPC)
 
 namespace CertiFFI.Programs.Signer.Runtime.EntryCard.Interrupted
-open CertiFFI.Card.Interrupt.Entry CertiFFI.Card.Interrupt.Entry.Interrupted
+open CertiFFI.Card.Interrupt.Entry
 open CertiFFI.Programs.Signer.Runtime.Seal
 open CertiFFI.Programs.Signer.Runtime.EntryCard
 open CertiFFI.Card.Walk CertiFFI.Card.Interrupt

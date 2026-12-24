@@ -22,7 +22,7 @@ open CertiFFI.Programs.Signer.Runtime.EntryCard
 open CertiFFI.Programs.Signer.Runtime.Seal CertiFFI.Programs.Signer.Runtime.Seal.ProgramWitness CertiFFI.Programs.Signer.Runtime.Seal.ArchWitness
 open CertiFFI.Programs.Signer.Runtime.Seal.Evidence.Join
 open CertiFFI.Programs.Signer.Runtime (SignerFootprint signerD)
-open CertiFFI.Programs.Signer.Function.Card.LessThanBit (CardReturned)
+open CertiFFI.Card.Interrupt.Entry (CardReturned)
 open Sail ArmFull ArmFull.Functions
 set_option autoImplicit false
 set_option maxRecDepth 40000
@@ -57,7 +57,7 @@ theorem written_quiet (r : Regs) (a b c : BitVec 64) (d : BitVec 32) :
     (written r a b c d).«__ThisInstrEnc» = .__A64 := ⟨rfl, rfl, rfl⟩
 
 theorem written_word (r : Regs) (a b c : BitVec 64) (d : BitVec 32) :
-    Register.__ThisInstr.get (written r a b c d) = OSWitness.Machine.eretWord := by
+    Register.__ThisInstr.get (written r a b c d) = IsaWitness.Std.Cycle.eretWord := by
   unfold written
   rfl
 
@@ -107,7 +107,7 @@ theorem moved (h : Landed t) : t ≠ sC := by
   obtain ⟨a,b,c,regs⟩ := h.regs
   have w := written_word sC.regs a b c (debugPipe sC.regs)
   rw [← regs, eq, empty] at w
-  have n : Register.__ThisInstr.get (initial .comparator ∅).regs ≠ OSWitness.Machine.eretWord := by decide +kernel
+  have n : Register.__ThisInstr.get (initial .comparator ∅).regs ≠ IsaWitness.Std.Cycle.eretWord := by decide +kernel
   exact n w
 
 /-- A deployment of the signer: the measured chip, every run admitted. -/

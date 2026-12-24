@@ -57,7 +57,9 @@ theorem irq_taken {r : Launch} {P : VA → Prop} {k : LinuxK} {entry s : IsaWitn
       taken
   have bits := IsaWitness.Std.Exception.receiptBits81 receipt (.inl rfl)
   obtain ⟨saved, maps, mem⟩ := async_projection ready.save ready.ready ready.config ready.host
-    ready.tge ready.irq (.inr ⟨_, _, _, _, draw, taken, rfl⟩)
+    ready.tge ready.irq (by
+      delta AsyncInterruptOutcome IsaWitness.Release.Export.BtypeNextCycle.TopInterrupted
+      exact .inr ⟨_, _, _, _, draw, taken, rfl⟩)
   have regs : userRegs t = userRegs s :=
     ((regsOfSaved elq saved).symm.trans (regsOfReset _)).trans rfl
   have maps' : ∀ v, cfgAt t v = cfgAt s v := fun v =>

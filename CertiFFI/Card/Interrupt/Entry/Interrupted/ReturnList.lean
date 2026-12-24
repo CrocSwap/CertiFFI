@@ -31,12 +31,17 @@ theorem one {l : Loc} {g : Regs → Regs} (fr : Footprint.Frames [l] g)
   agree_of_frames fr (fun w hw => by rw [List.mem_singleton] at hw; subst hw; exact free x hx) r x
     (.head _)
 
-theorem w0 (v : BitVec 64) (r : Regs) : Agree kept r (Register.ELR_EL2.set v r) :=
-  one (l := .bBitVec_64 .ELR_EL2) (g := Register.ELR_EL2.set v) (by intro r; change { r with bank_BitVec_64 := (r.bank_BitVec_64.set .ELR_EL2 v).set .ELR_EL2 (r.bank_BitVec_64 .ELR_EL2) } = r; rw [setBack]) (by decide +kernel) r
+/-- Write `ELR_EL2`. The same function as `Register.ELR_EL2.set`, which is not a card name. -/
+def setElr (v : BitVec 64) (r : Regs) : Regs :=
+  { r with bank_BitVec_64 := r.bank_BitVec_64.set .ELR_EL2 v }
+/-- Write `SP_EL2`. The same function as `Register.SP_EL2.set`, which is not a card name. -/
+def setSp (v : BitVec 64) (r : Regs) : Regs := { r with SP_EL2 := v }
+theorem w0 (v : BitVec 64) (r : Regs) : Agree kept r (setElr v r) :=
+  one (l := .bBitVec_64 .ELR_EL2) (g := setElr v) (by intro r; change { r with bank_BitVec_64 := (r.bank_BitVec_64.set .ELR_EL2 v).set .ELR_EL2 (r.bank_BitVec_64 .ELR_EL2) } = r; rw [setBack]) (by decide +kernel) r
 theorem w1 (v : BitVec 64) (r : Regs) : Agree kept r (Register.SPSR_EL2.set v r) :=
   one (l := .bBitVec_64 .SPSR_EL2) (g := Register.SPSR_EL2.set v) (by intro r; change { r with bank_BitVec_64 := (r.bank_BitVec_64.set .SPSR_EL2 v).set .SPSR_EL2 (r.bank_BitVec_64 .SPSR_EL2) } = r; rw [setBack]) (by decide +kernel) r
-theorem w2 (v : BitVec 64) (r : Regs) : Agree kept r (Register.SP_EL2.set v r) :=
-  one (l := .field .SP_EL2) (g := Register.SP_EL2.set v) (by intro r; rfl) (by decide +kernel) r
+theorem w2 (v : BitVec 64) (r : Regs) : Agree kept r (setSp v r) :=
+  one (l := .field .SP_EL2) (g := setSp v) (by intro r; rfl) (by decide +kernel) r
 theorem w3 (v : BitVec 32) (r : Regs) : Agree kept r (Register._EDSCR.set v r) :=
   one (l := .bBitVec_32 ._EDSCR) (g := Register._EDSCR.set v) (by intro r; change { r with bank_BitVec_32 := (r.bank_BitVec_32.set ._EDSCR v).set ._EDSCR (r.bank_BitVec_32 ._EDSCR) } = r; rw [setBack]) (by decide +kernel) r
 theorem w4 (v : Bool) (r : Regs) : Agree kept r (Register.__BranchTaken.set v r) :=
@@ -68,7 +73,7 @@ theorem w16 (v : BitVec 2) (r : Regs) : Agree kept r (Register.BTypeNext.set v r
 
 /-- `r` after an ERET cycle that started with these EL2 registers. PSTATE and PC are those of `r`. -/
 def written (r : Regs) (elr spsr sp : BitVec 64) (ed : BitVec 32) : Regs :=
-  Register.BTypeNext.set 0#2 (Register.ShouldAdvanceSS.set false (Register.ShouldAdvanceIT.set false (Register.__ExclusiveMonitorSet.set false (Register.__InstructionStep.set false (Register.InGuardedPage.set false (Register.SEE.set 203 (Register.__currentCond.set 0xE#4 (Register.__ThisInstrEnc.set .__A64 (Register.__ThisInstr.set OSWitness.Machine.eretWord (Register.EventRegister.set 1#1 (Register.Branchtypetaken.set .BranchType_ERET (Register.__BranchTaken.set true (Register._EDSCR.set ed (Register.SP_EL2.set sp (Register.SPSR_EL2.set spsr (Register.ELR_EL2.set elr r))))))))))))))))
+  Register.BTypeNext.set 0#2 (Register.ShouldAdvanceSS.set false (Register.ShouldAdvanceIT.set false (Register.__ExclusiveMonitorSet.set false (Register.__InstructionStep.set false (Register.InGuardedPage.set false (Register.SEE.set 203 (Register.__currentCond.set 0xE#4 (Register.__ThisInstrEnc.set .__A64 (Register.__ThisInstr.set IsaWitness.Std.Cycle.eretWord (Register.EventRegister.set 1#1 (Register.Branchtypetaken.set .BranchType_ERET (Register.__BranchTaken.set true (Register._EDSCR.set ed (setSp sp (Register.SPSR_EL2.set spsr (setElr elr r))))))))))))))))
 
 theorem written_agree (r : Regs) (elr spsr sp : BitVec 64) (ed : BitVec 32) :
     Agree kept r (written r elr spsr sp ed) := by
@@ -112,13 +117,13 @@ theorem Sees.trans {a b c : Regs} (h : Sees a b) (g : Sees b c) : Sees a c :=
     g.fc.trans h.fc, g.fs.trans h.fs, g.rw.trans h.rw, g.ro.trans h.ro,
     fun k x y => (g.wide k x y).trans (h.wide k x y)⟩
 
-theorem s0 (v : BitVec 64) (r : Regs) : Sees r (Register.ELR_EL2.set v r) :=
+theorem s0 (v : BitVec 64) (r : Regs) : Sees r (setElr v r) :=
   ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun k x _ => by
     change RegMap.set _ _ _ k = _; simp [RegMap.set, x]⟩
 theorem s1 (v : BitVec 64) (r : Regs) : Sees r (Register.SPSR_EL2.set v r) :=
   ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun k _ x => by
     change RegMap.set _ _ _ k = _; simp [RegMap.set, x]⟩
-theorem s2 (v : BitVec 64) (r : Regs) : Sees r (Register.SP_EL2.set v r) :=
+theorem s2 (v : BitVec 64) (r : Regs) : Sees r (setSp v r) :=
   ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun _ _ _ => rfl⟩
 theorem s3 (v : BitVec 32) (r : Regs) : Sees r (Register._EDSCR.set v r) :=
   ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun _ _ _ => rfl⟩
@@ -258,13 +263,14 @@ theorem Returned.ofList {s t : State} {b : Regs} {elr spsr sp : BitVec 64}
 /-- `Resume` from the pieces of the cycle. -/
 theorem resume_of_pieces {u v q f m x t : State} {drawn : __InstrEnc × BitVec 32} {pc : BitVec 64}
     (h1 : IsaWitness.Std.UserView.userPrefix u = .ok drawn v) (h2 : userFetchAddr v = .ok pc q)
-    (h3 : __FetchInstr pc q = .ok (.__A64, OSWitness.Machine.eretWord) f)
-    (h4 : userMid .__A64 OSWitness.Machine.eretWord f = .ok () m)
-    (h5 : (__DecodeExecute (real := Rat) .__A64 OSWitness.Machine.eretWord : SailM Unit) m = .ok () x)
+    (h3 : __FetchInstr pc q = .ok (.__A64, IsaWitness.Std.Cycle.eretWord) f)
+    (h4 : userMid .__A64 IsaWitness.Std.Cycle.eretWord f = .ok () m)
+    (h5 : (__DecodeExecute (real := Rat) .__A64 IsaWitness.Std.Cycle.eretWord : SailM Unit) m = .ok () x)
     (h6 : Halted () m = .ok false m)
     (whole : (__InstructionExecute (real := Rat) () : SailM Unit) u = .ok () t)
-    (el : t.regs.PSTATE.EL = 0#2) : Resume Rat u t :=
-  ⟨⟨drawn, v, pc, q, f, m, x, h1, h2, h3, h4, h5, fun h hh => by rw [h6] at hh; cases hh⟩, whole, el⟩
+    (el : t.regs.PSTATE.EL = 0#2) : Resume Rat u t := by
+  delta Resume IsaWitness.Std.Cycle.eretPrefix IsaWitness.Std.Cycle.EretDecoded
+  exact ⟨⟨drawn, v, pc, q, f, m, x, h1, h2, h3, h4, h5, fun h hh => by rw [h6] at hh; cases hh⟩, whole, el⟩
 
 /-- Everything the round asks of the state after the return, from the register list alone. -/
 theorem clauses {r : Launch} {P : VA → Prop} {entry s t : State} {k : LinuxK} {b : Regs}

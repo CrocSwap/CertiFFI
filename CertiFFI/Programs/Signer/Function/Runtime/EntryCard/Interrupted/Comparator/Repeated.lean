@@ -19,7 +19,7 @@ open CertiFFI.Programs.Signer.Runtime.Seal CertiFFI.Programs.Signer.Runtime.Seal
 open CertiFFI.Programs.Signer.Runtime.Seal.ArchWitness
 open CertiFFI.Programs.Signer.Runtime.Seal.Evidence CertiFFI.Programs.Signer.Runtime.Seal.Evidence.Join
 open CertiFFI.Programs.Signer.Runtime (SignerFootprint)
-open CertiFFI.Programs.Signer.Function.Card.LessThanBit (CardReturned)
+open CertiFFI.Card.Interrupt.Entry (CardReturned)
 open CertiFFI.Programs.Signer.Runtime.EntryCard.Interrupted
 open OSWitness.Standard.SealStep OSWitness.Deploy.MemLink OSWitness.Standard.SealHardware
 attribute [local instance] SveV1Closed.step_StepFacts

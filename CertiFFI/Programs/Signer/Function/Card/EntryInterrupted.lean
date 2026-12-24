@@ -15,7 +15,7 @@ open OSWitness.Standard.V1ProcessFrame (Source)
 open OSWitness.Standard.SealHardware IsaWitness.Std.MemModel
 open CertiFFI.Card.Rules.Release.Export.KitMem (TagClosed)
 open CertiFFI.Card.Interrupt
-open CertiFFI.Programs.Signer.Function.Card.LessThanBit (CardReturned)
+open CertiFFI.Card.Interrupt.Entry
 open IsaWitness.Std (State)
 set_option autoImplicit false
 set_option maxRecDepth 40000

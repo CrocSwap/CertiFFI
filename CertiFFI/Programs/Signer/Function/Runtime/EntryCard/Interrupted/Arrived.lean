@@ -39,7 +39,9 @@ theorem arrived {P : VA → Prop} {entry s : IsaWitness.Std.State}
   exact {
     closed := closed P
     action := ⟨rfl, .inr (.inr (.inl (.inr step))), fun _ _ _ _ h => by cases h; rfl⟩
-    source := .inr step
+    source := by
+      delta V1ProcessFrame.Local V1ProcessFrame.ChangedOnly
+      exact .inr step
     interrupt := trivial
     regions := fun _ _ => rfl
     returned := trivial
