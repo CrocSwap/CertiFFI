@@ -48,6 +48,12 @@ def block_proofs():
 
 
 class LongTests(unittest.TestCase):
+    def test_late_constants_are_proved_for_any_registers(self):
+        code = rows(("movz", 1, 0, 9, 1), ("eorShift", 1, 1, 0, 13, 0, 0), ("movz", 1, 0, 10, 1), RET)
+        abi = Interface(0, 0)
+        _, proof = reduction(code, abi, scalar_blocks.program(code, abi.scalar_inputs))
+        self.assertEqual(proof.count("have stepEq := fun (baseRegs"), 1)
+
     def test_word_steps_are_proved_for_any_registers(self):
         steps = {"xor": ("eorShift", 0, 1, 0, 13, 0, 0), "add": ("addShift", 0, 1, 0, 31, 0, 0),
                  "asr": ("sbfm", 0, 0, 2, 31, 0, 0), "field": ("ubfm", 0, 0, 3, 7, 0, 0), "mul": ("madd", 0, 0, 31, 0, 0)}
