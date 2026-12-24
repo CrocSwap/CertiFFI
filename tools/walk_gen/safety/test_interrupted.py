@@ -6,7 +6,7 @@ import unittest
 from unittest.mock import patch
 
 from ..encodings import decode
-from . import interrupted, test_known_call as known
+from . import certification, interrupted, test_known_call as known
 from .call_graph import calls
 from .compose import ENCODINGS
 from .linked import _function
@@ -70,6 +70,24 @@ class InterruptedTests(unittest.TestCase):
     (∀ p w, E.code p w → ∀ i < 4, declared (p + BitVec.ofNat 64 i)) →
     Interrupted.Entry declared kernel s →
     Interrupted.Outcome launch declared kernel E s (fun dst => Done s (f s.regs.gpr[0]) dst)""", text)
+
+    def test_table_at_any_byte_address(self):
+        """A 64-bit table that is read by whole words only may start anywhere, so its loads are listed at alignment 1."""
+        header = "layout Demo from image using AAPCS64\ndef f (t : List (BitVec 64)) := t[1]?.getD 0\n"
+        words = (0xF9400400, RET)  # ldr x0, [x0, #8]
+        fn = _function("f", 0x1000, words, calls("f", [decode("f", i, w, ENCODINGS) for i, w in enumerate(words)],
+                                                 0x1000, {"f": 0x1000}, {0x1000: {"f"}}))
+        self.assertEqual(fn.widths, (8, 1))
+        text = header + ("certify Demo.f (t : roTable (BitVec 64) @ x0 fixed 2) returns x0 frame 0 keeps abi\n"
+                         "  models f\n")
+        with patch.object(certification.linked, "load_image", lambda *_: {"f": fn}):
+            image = certification.generate(None, text, "Test")
+            functions = certification.listings(None, text, ["f"])
+        self.assertIn("def width (_ : Nat) : Nat := 1\n", image["Paths"])
+        self.assertEqual(functions["f"].widths, (1, 1))
+        modules, gaps = interrupted.emit(image["Image"], functions, "Test", "Demo", "Test.Author")
+        self.assertEqual(gaps, {})
+        self.assertIn("Replayable (.ldrU ⟨1, 1, 0, 0⟩) 1 := by replay_row", modules["Retry"])
 
     def test_direct_entry(self):
         """The certificate is used where every step clears the branch type. The statement does not say so."""

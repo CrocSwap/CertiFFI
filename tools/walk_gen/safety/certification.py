@@ -136,6 +136,20 @@ def form(text):
     return "search" if exit_spec.matches(text) else write_spec.form(text)
 
 
+def listings(elf, source, names):
+    """The functions as Gen.Paths lists them, with the alignment that each access requires."""
+    from .matrix import declarations
+    functions = linked.load_image(elf, names)
+    if len(declarations(source)) == 1 and form(source) == "table":
+        from dataclasses import replace
+        (name, abi), = table_spec.interfaces(source)[1].items()
+        fn = functions[name]
+        program = plan(fn, abi)
+        functions[name] = replace(fn, widths=tuple(1 if i in program.byte_aligned_loads else w
+                                                  for i, w in enumerate(fn.widths)))
+    return functions
+
+
 def generate(elf, source, namespace, *, author_module=None, author_namespace=""):
     """Generate all obligations from one decoding, before writing any files."""
     from .matrix import declarations
@@ -143,12 +157,9 @@ def generate(elf, source, namespace, *, author_module=None, author_namespace="")
     if kind == "table":
         layout, interfaces = table_spec.interfaces(source)
         (name, abi), = interfaces.items()
-        functions = linked.load_image(elf, interfaces)
+        functions = listings(elf, source, interfaces)
         fn = functions[name]
         program = plan(fn, abi)
-        from dataclasses import replace
-        functions[name] = replace(fn, widths=tuple(1 if i in program.byte_aligned_loads else w
-                                                  for i, w in enumerate(fn.widths)))
         paths = _paths(namespace, layout, functions, {name: program})
         body = table_lookup.reduction(fn, abi, program)
         image = module([namespace + ".Gen.Paths", "CertiFFI.Card.Entry.CallSafety.LoopScalar",

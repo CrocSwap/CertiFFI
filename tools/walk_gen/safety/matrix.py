@@ -527,23 +527,29 @@ def decision(log):
     return answer
 
 
-def author_errors(log):
-    """Keep the author's diagnostics and multiline goals, without Lake replay."""
+def module_errors(log, file):
+    """The diagnostics of one module and their goals. The log also replays old notes of the library."""
     errors = []
+    file = re.escape(file)
     active = False
     for line in log.splitlines():
         # Lake prefixes the severity. Direct Lean puts it after the position.
         direct = re.match(r"(?:.*/)?[^/]+\.lean:\d+:\d+: (error|warning|info):", line)
         if direct:
-            active = direct[1] == "error" and bool(re.match(r"(?:.*/)?Author\.lean:", line))
+            active = direct[1] == "error" and bool(re.match(rf"(?:.*/)?{file}:", line))
         elif line.startswith("error:"):
-            active = bool(re.match(r"error: (?:.*/)?Author\.lean:\d+:\d+:", line))
+            active = bool(re.match(rf"error: (?:.*/)?{file}:\d+:\d+:", line))
         elif line.startswith(("warning:", "info:", "trace:", "Some required targets",
                               "✖ ", "⚠ ", "✔ ")):
             active = False
         if active:
             errors.append(line)
-    body = "\n".join(errors).strip()
+    return "\n".join(errors).strip()
+
+
+def author_errors(log):
+    """Keep the author's diagnostics and multiline goals, without Lake replay."""
+    body = module_errors(log, "Author.lean")
     if len(body) > 12000:
         body = body[:6000] + "\n… see Author.log for the full diagnostic …\n" + body[-6000:]
     return body
@@ -813,11 +819,9 @@ def record_command(out, key, args, report):
     text = path.read_text(errors="replace")
     if rc:
         if key.startswith("Gen."):
-            path_re = re.escape(key.replace(".", "/") + ".lean")
-            location = rf"(?:.*/)?{path_re}:\d+:\d+:"
-            report["generated_error"] = bool(re.search(
-                rf"^(?:error: {location}|{location} error:)", text, re.MULTILINE))
-            report["generated_timeout"] = report["generated_error"] and exhausted(text)
+            errors = module_errors(text, key.replace(".", "/") + ".lean")
+            report["generated_error"] = bool(errors)
+            report["generated_timeout"] = exhausted(errors)
             if key == "Gen.Witnesses" and report["generated_error"] and (taken := taken_name(out)):
                 report["taken_name"] = taken
         if key in ("Author", "Goals") and (detail := author_errors(text)):
@@ -1007,7 +1011,8 @@ def run_case(elf, source_file, attempt, out, ns, gen, result, interrupted=False)
             result["calls"] = True
         if interrupted:
             # Decided before Lean starts. After this, a theorem that is announced must be proved.
-            extra, gaps = interrupts.emit(full["Image"], linked.load_image(elf, names), ns, layout, ns+".Author")
+            extra, gaps = interrupts.emit(full["Image"], certification.listings(elf, text, names), ns, layout,
+                                         ns+".Author")
             result["interrupted"] = dict(symbols=[fn for fn in names if fn not in gaps],
                                          missing={fn: vars(gap) for fn, gap in gaps.items()})
             full.update(extra)
@@ -1033,7 +1038,7 @@ def run_case(elf, source_file, attempt, out, ns, gen, result, interrupted=False)
             build("Author")
         except RuntimeError:
             if (kind == "values" and attempt == 1 and "value_goals" not in result and
-                    exhausted((out / "Author.log").read_text(errors="replace"))):
+                    exhausted(module_errors((out / "Author.log").read_text(errors="replace"), "Author.lean"))):
                 result["exhausted"] = True
                 show_goals(out, text, ns, lake, result)
             misfit(out, text, source, start, ns, lake, result)
