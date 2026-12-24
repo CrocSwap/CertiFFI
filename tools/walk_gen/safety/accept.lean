@@ -752,9 +752,8 @@ def interruptedResult (lib : Environment) (spec plan : Expr) : Except String Exp
     | throw "the library states no interrupted result"
   let var (n : Name) : Expr := mkFVar ⟨`PageOneInterrupted ++ n⟩
   let (launch, declared, kernel, E, s, count) := (var `launch, var `declared, var `kernel, var `E, var `s, var `count)
-  let (fit, rest) := match spec.getAppFnArgs with
-    | (``And, #[fit, rest]) => (some fit, rest)
-    | _ => (none, spec)
+  -- Every program that an author file can declare has an interface.
+  let (``And, #[fit, rest]) := spec.getAppFnArgs | throw "no interface"
   let .forallE _ _ (.forallE _ envTy (.forallE _ stateTy rest _) _) _ := rest | throw "unexpected binders"
   if [launchTy, declaredTy, kernelTy, envTy, stateTy].any (·.hasLooseBVars) then
     throw "the type of a binder depends on another binder"
@@ -789,9 +788,7 @@ def interruptedResult (lib : Environment) (spec plan : Expr) : Except String Exp
   let rest ← below 0 (rest.instantiateRev #[plan, E, s])
   let all := close launch launchTy (close declared declaredTy (close kernel kernelTy
     (close E envTy (close s stateTy rest `s) `E) `kernel) `declared) `launch
-  return match fit with
-    | some fit => mkApp2 (mkConst ``And) fit all
-    | none => all
+  return mkApp2 (mkConst ``And) fit all
 
 /-- What the runner asks for one certify line. -/
 structure Request where
@@ -821,7 +818,7 @@ def requests (text : String) : Except String (List Request) := do
 declaration there may use. Only the last theorem of a case speaks of the author's file: it applies
 the general result to the model and the certificate of its own function. -/
 def later (ns layout : Name) (asked : List Request) : List (Name × (Name → List Name)) :=
-  [(ns ++ `Gen.Witnesses, fun n =>
+  [(ns ++ `Gen.Cases, fun _ => []), (ns ++ `Gen.Witnesses, fun n =>
     (asked.find? fun r => r.cases.any fun c => ns ++ `Concrete ++ r.symbol ++ c ++ `witnessed == n).elim []
       fun r => [r.model, layout ++ r.symbol ++ `certified])] ++
   if !asked.any (·.interrupted) then [] else
@@ -845,7 +842,7 @@ def untouched (author : NameSet) (allowed : Name → List Name)
 unsafe def accept (ns layout : Name) (request : String) : IO Json := do
   let asked ← IO.ofExcept (requests request)
   -- Replay. Only modules outside this run are imported.
-  let mods := [ns ++ `Gen.Paths, ns ++ `Gen.Image, ns ++ `Author, ns ++ `Gen.Witnesses] ++
+  let mods := [ns ++ `Gen.Paths, ns ++ `Gen.Image, ns ++ `Gen.Cases, ns ++ `Author, ns ++ `Gen.Witnesses] ++
     if asked.any (·.interrupted) then [ns ++ `Gen.Retry, ns ++ `Gen.Interrupted] else []
   let mut imports : Array Import := #[]
   let mut new : Std.HashMap Name ConstantInfo := {}
@@ -858,9 +855,10 @@ unsafe def accept (ns layout : Name) (request : String) : IO Json := do
     if m == ns ++ `Author then
       unless imps.all fun i => i.module == `Init || i.module == ns ++ `Gen.Image do
         fail "unexpected imports in the author module"
-    -- No name of the author may stand where the interrupted statements are written.
-    if m == ns ++ `Gen.Retry && imps.any fun i => ns.isPrefixOf i.module && i.module != ns ++ `Gen.Image then
-      fail "the interrupted statements are not separate from the author module"
+    -- No name of the author may stand where the examples and interrupted statements are written.
+    if [ns ++ `Gen.Cases, ns ++ `Gen.Retry].contains m &&
+        imps.any fun i => ns.isPrefixOf i.module && i.module != ns ++ `Gen.Image then
+      fail s!"{m} is not separate from the author module"
     for i in imps do
       if mods.contains i.module then continue
       if ns.isPrefixOf i.module then fail s!"unexpected module {i.module}"
@@ -912,9 +910,7 @@ unsafe def accept (ns layout : Name) (request : String) : IO Json := do
     let mut lifted := []
     if r.interrupted then
       let some body := new[fn ++ `Spec]?.bind (·.value?) | fail s!"{fn}.Spec is not a definition"
-      let args := match body with
-        | .lam _ _ (.lam _ _ (.lam ..) _) _ => #[mkConst (ns ++ `image), r.shape, model]
-        | _ => #[mkConst (ns ++ `image), model]
+      let args := #[mkConst (ns ++ `image), r.shape, model]
       let plan := if machine.contains (fn ++ `jointPlan) then fn ++ `jointPlan else fn ++ `accessPlan
       match interruptedResult library (body.beta args) (mkConst plan) with
       | .ok type => lifted := [(layout ++ r.symbol ++ `interrupted, type)]

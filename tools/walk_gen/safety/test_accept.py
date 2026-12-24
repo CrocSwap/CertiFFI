@@ -87,13 +87,17 @@ theorem prove (img : Nat) (shape : Certify.Shape) (f : BitVec 64 → BitVec 64)
 end Demo.bump
 end {ns}
 """
-WITNESSES = """import {ns}.Author
+CASES = """import {ns}.Gen.Image
 namespace {ns}.Concrete.bump.scalarCase
 open {ns}.Demo.bump
 def Result {{model : BitVec 64 → BitVec 64}} (_ : Spec {ns}.image abi model) : Prop :=
   scalarValue 128 = model 128
-theorem witnessed : Result _root_.Demo.bump.certified := _root_.Demo.bump.certified.2 128
 end {ns}.Concrete.bump.scalarCase
+"""
+WITNESSES = """import {ns}.Gen.Cases
+import {ns}.Author
+theorem {ns}.Concrete.bump.scalarCase.witnessed :
+    {ns}.Concrete.bump.scalarCase.Result _root_.Demo.bump.certified := _root_.Demo.bump.certified.2 128
 """
 
 
@@ -140,6 +144,7 @@ class AcceptTests(unittest.TestCase):
 
     def accept(self, built, model, shape='["BoundShape.mk", false, 0, ["none"], 0, 0]'):
         self.build(built)
+        self.compile("Gen.Cases", CASES.format(ns=self.NS))
         self.compile("Gen.Witnesses", WITNESSES.format(ns=self.NS))
         return self.ask("bump", model, shape, "scalarCase")
 
@@ -230,6 +235,7 @@ certify Demo.count (x : U @ x0) returns x0 frame 0 keeps abi
         self.compile("Author", rendered(text, self.NS), "-EhasSorry")
         proof = text.rstrip() + " by constructor <;> intros <;> first | rfl | omega\n"
         self.compile("Author", rendered(proof, self.NS), "-EhasSorry")
+        self.compile("Gen.Cases", "import Stand.Gen.Image\n")
         self.compile("Gen.Witnesses", """import Stand.Author
 namespace Stand.Concrete.count
 open Stand.Demo.count
@@ -547,6 +553,7 @@ abbrev Row.weight (r : Row) := r.1
 abbrev Row.recordABI : Nat × List CertiFFI.Card.Entry.CallSafety.Certify.RecordField :=
   (8, [⟨"tag", "U32", 0⟩, ⟨"weight", "U32", 4⟩])""")
                 self.compile("Author", source)
+                self.compile("Gen.Cases", f"import {self.NS}.Gen.Image")
                 self.compile("Gen.Witnesses", f"import {self.NS}.Author")
                 if swap == "neither":
                     self.assertEqual(self.ask("bump", "zeroFold", shape)["certificates"][0]["model"], "zeroFold")
@@ -592,6 +599,8 @@ end {ns}.Concrete
         self.compile("Gen.Paths", (PATHS + "namespace {ns}\n" + self.LIBRARY + "end {ns}\n").format(ns=self.NS))
         self.compile("Gen.Image", IMAGE.format(ns=self.NS))
         self.compile("Author", rendered(text, self.NS))
+        self.compile("Gen.Cases", f"import {self.NS}.Gen.Image\n")
+        # The generator writes this part into Gen.Cases. The check must hold for later modules without that.
         self.compile("Gen.Witnesses", self.OPENED.format(ns=self.NS))
         return self.ask("bump", model, '["BoundShape.mk", false, 0, ["none"], 0, 0]', "scalarCase")
 
@@ -692,10 +701,11 @@ def abi : Certify.Shape := ⟨0, none, 0, 0⟩
 def accessPlan : AccessPlan := fun _ => none
 {joint}def dataScope (_ : State) : BitVec 64 → Prop := fun v => v = 0
 def Spec (_img : Nat) (shape : Certify.Shape) (f : BitVec 64 → BitVec 64) : Prop :=
-  shape = abi ∧ ∀ (plan : AccessPlan) (E : Env) (s : State){steps} plan 0 = none → False →
+  {interface}∀ (plan : AccessPlan) (E : Env) (s : State){steps} plan 0 = none → False →
     ∃ {count}dst, Run E n s dst ∧ Recorded plan E {scope} n s dst ∧ dst.regs._PC = E.ret ∧ dst.regs.SP_EL0 = f 0
 theorem prove (img : Nat) (shape : Certify.Shape) (f : BitVec 64 → BitVec 64)
-    (fit : shape = abi) (_ : ∀ x, scalarValue x = f x) : Spec img shape f := ⟨fit, by intros; contradiction⟩
+    (fit : shape = abi) (_ : ∀ x, scalarValue x = f x) : Spec img shape f := by
+  first | exact ⟨fit, by intros; contradiction⟩ | (intros; contradiction)
 end Demo.bump
 end {ns}
 """
@@ -722,7 +732,8 @@ theorem Demo.bump.{name} : Stand.Demo.bump.InterruptedSpec Stand.image {shape} {
     CODE = "(∀ p w, E.code p w → ∀ i < 4, declared (p + BitVec.ofNat 64 i)) → "
 
     def lifted(self, author=HEAD + ONE + "def plusTwo (x : U) := x + 2\n" + cert("plusOne"), ask=True,
-               scope="(fun _ => False)", joint="", counted=False, **changes):
+               scope="(fun _ => False)", joint="", counted=False,
+               interface="shape = abi ∧ ", **changes):
         if not (BUILT / "CertiFFI/Card/Entry/Interrupted.olean").is_file():
             self.skipTest("build CertiFFI.Card.Entry.Interrupted first")
         part = dict(extra="", before="", name="interrupted", shape="abi", model="x + 1", last="plusOne",
@@ -730,14 +741,16 @@ theorem Demo.bump.{name} : Stand.Demo.bump.InterruptedSpec Stand.image {shape} {
                     outcome="Interrupted.Outcome", steps="," if counted else " (n : Nat), n = n →", code=self.CODE, data="", env="E", start="s",
                     entry="Interrupted.Entry declared kernel s → ", result="dst.regs.SP_EL0 = f 0",
                     proof="⟨rfl, by intros; contradiction⟩")
-        if getattr(self, "base", None) != (author, scope, joint, counted):
+        if getattr(self, "base", None) != (author, scope, joint, counted, interface):
             self.compile("Gen.Paths", PATHS.format(ns=self.NS))
             self.compile("Gen.Image", self.SPEC.format(
-                ns=self.NS, scope=scope, joint=joint, steps=part["steps"], count="n " if counted else ""))
+                ns=self.NS, scope=scope, joint=joint, steps=part["steps"], count="n " if counted else "",
+                interface=interface))
             self.compile("Author", rendered(author, self.NS))
+            self.compile("Gen.Cases", CASES.format(ns=self.NS))
             self.compile("Gen.Witnesses", WITNESSES.format(ns=self.NS).replace(
-                "_root_.Demo.bump.certified.2 128", "(rfl : scalarValue 128 = scalarValue 128)"))
-            self.base = author, scope, joint, counted
+                "_root_.Demo.bump.certified.2 128", "(rfl : Stand.Demo.bump.scalarValue 128 = Stand.Demo.bump.scalarValue 128)"))
+            self.base = author, scope, joint, counted, interface
         self.compile("Gen.Retry", self.INTERRUPTED.format(**part | changes))
         self.compile("Gen.Interrupted", self.LAST.format(**part | changes))
         return self.ask("bump", "plusOne", '["BoundShape.mk", false, 0, ["none"], 0, 0]', "scalarCase",
@@ -762,7 +775,8 @@ theorem Demo.bump.{name} : Stand.Demo.bump.InterruptedSpec Stand.image {shape} {
 
     def test_interrupted_for_one_of_two(self):
         self.lifted()
-        body = self.SPEC.format(ns=self.NS, scope="(fun _ => False)", joint="", steps=" (n : Nat), n = n →", count="")
+        body = self.SPEC.format(ns=self.NS, scope="(fun _ => False)", joint="", steps=" (n : Nat), n = n →", count="",
+                                interface="shape = abi ∧ ")
         start, end = body.index("namespace Demo.bump"), body.index("end Stand\n")
         score = body[start:end].replace("Demo.bump", "Demo.score").replace(
             "scalarValue x = f x", "Demo.bump.scalarValue x + x = f x")
@@ -791,13 +805,14 @@ theorem Demo.bump.{name} : Stand.Demo.bump.InterruptedSpec Stand.image {shape} {
             arguments = "".join(f" {{a{i} : Sort _}} (_ : a{i})" for i in range(count))
             return dict(before=f"def Interrupted.{name}{arguments} : Prop := {value}\n")
         for name, reason, changes in (
-                ("statement after the author", "not separate from the author module", dict(first="Stand.Author")),
+                ("statement after the author", "Retry is not separate from the author module", dict(first="Stand.Author")),
                 ("another Outcome", other, captured("Outcome", 6, "True")),
                 ("another Entry", other, captured("Entry", 3, "False")),
                 ("without the certified run", other, dict(outcome="Weaker", before=
                  "def Weaker (r : CertiFFI.Programs.Signer.Runtime.LaunchRecord) (P : BitVec 64 → Prop)\n"
                  "    (k : OSWitness.Linux.LinuxK) (E : Env) (s : State) (Done : State → Prop) : Prop :=\n"
                  "  ∃ dst, dst.regs._PC = E.ret ∧ Done dst ∧ Interrupted.Result r P k E.ret E.writes s dst\n")),
+                ("no interface", "Spec: no interface", dict(interface="", fit="shape = shape")),
                 ("accesses that depend on the step count", "the accesses depend on the step count",
                  dict(counted=True, scope="(fun _ => n = 0)")),
                 ("other model", other, dict(model="x + 2", last="plusTwo")),
@@ -849,6 +864,7 @@ end Demo.{fn}
         for module, body in (("Gen.Paths", PATHS), ("Gen.Image", self.SCORE)):
             self.compile(module, body.format(ns=self.NS))
         self.compile("Author", author(text, self.NS, 2)[0])
+        self.compile("Gen.Cases", f"import {self.NS}.Gen.Image\n")
         self.compile("Gen.Witnesses", f"import {self.NS}.Author\n")
 
     def several(self, *asked):

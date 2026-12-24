@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
+import re
 import unittest
 from unittest.mock import patch
 
@@ -48,6 +49,11 @@ class WriteHeaders(unittest.TestCase):
             self.assertEqual(base, {k: full[k] for k in base})
             self.assertEqual(full["Witnesses"].count(
                 "concrete_run _root_.Owner.Inner.Demo.move.certified"), 2)
+            # Only the last theorems see the author's file, and they use full names.
+            self.assertNotIn("Owner", full["Cases"])
+            last = full["Witnesses"].split("import Owner.Author\n")[1]
+            self.assertEqual(set(re.findall(r"[\w.]+", last)) - {"theorem"} - {
+                n for n in re.findall(r"[\w.]+", last) if n.startswith("_root_.")}, set())
             with self.assertRaises(ValueError):
                 certification.generate(None, COPY, "Group", author_module="Owner.Author",
                                        author_namespace="Owner..Inner")
@@ -70,9 +76,9 @@ certify Demo.update (dst : rwArray U32 @ x6 fixed 4)
         with patch.object(linked, "load_image", return_value={"update": fn}):
             modules = certification.generate(None, source, "Stage", author_module="Stage.Author")
         self.assertIn("FixedLoop.model xs = f xs", modules["Image"])
-        self.assertIn("setIfInBounds 6 4096", modules["Witnesses"])
-        self.assertIn("req : FixedLoop.Request := [1, 2, 3, 4]", modules["Witnesses"])
-        self.assertEqual(modules["Witnesses"].count("theorem witnessed"), 1)
+        self.assertIn("setIfInBounds 6 4096", modules["Cases"])
+        self.assertIn("req : FixedLoop.Request := [1, 2, 3, 4]", modules["Cases"])
+        self.assertEqual(modules["Witnesses"].count(".witnessed :"), 1)
         self.assertEqual(abi.lean_abi, "⟨[.rw 32 6 (.fixed 4)], .void, .single, 0⟩")
         for old, new in (("rwArray", "woArray"), ("fixed 4", "length x1"),
                          ("fixed 4", "fixed 5"), ("x6", "x8"), ("U32", "U"),
@@ -98,9 +104,9 @@ certify Demo.add (dst : rwArray U32 @ x0 length x2) (src : roArray (BitVec 32) @
         with patch.object(linked, "load_image", return_value={"add": fn}):
             modules = certification.generate(None, text, "Stage", author_module="Stage.Author")
         self.assertIn("StoreLoop.selectors", modules["Image"])
-        self.assertIn("StoreLoop.forward32 req selectors = [3, 6, 10]", modules["Witnesses"])
-        self.assertIn("[.inl 1, .inr ⟨0, by decide⟩, .inr ⟨1, by decide⟩]", modules["Witnesses"])
-        self.assertEqual(modules["Witnesses"].count("theorem witnessed"), 3)
+        self.assertIn("StoreLoop.forward32 req selectors = [3, 6, 10]", modules["Cases"])
+        self.assertIn("[.inl 1, .inr ⟨0, by decide⟩, .inr ⟨1, by decide⟩]", modules["Cases"])
+        self.assertEqual(modules["Witnesses"].count(".witnessed :"), 3)
         self.assertEqual(abi.lean_abi, "⟨[.rw 32 0 (.length 2), .ro 32 1 (.length 2)], "
                          ".void, .overlap 0 1, 0⟩")
         self.assertEqual(form(text), "overlap")
@@ -123,9 +129,9 @@ certify Demo.add (dst : rwArray U32 @ x0 length x2) (src : roArray (BitVec 32) @
             self.assertIn(f"def abi : Certify.MapShape := {abi.lean_abi}", result["Image"])
             self.assertIn(".LoopJoin", result["Paths"])
             self.assertIn(f".ptr 0 {idx}", result["Image"])
-            self.assertIn("emptyCase", result["Witnesses"])
-            self.assertIn("twoCase", result["Witnesses"])
-            self.assertIn("PlatformOutput", result["Witnesses"])
+            self.assertIn("emptyCase", result["Cases"])
+            self.assertIn("twoCase", result["Cases"])
+            self.assertIn("PlatformOutput", result["Cases"])
 
     def test_countdown_branch_import(self):
         rows = listing(("andImm", 0, 0, 0, 7, 3, 3), ("cbz", 1, 4, 7),

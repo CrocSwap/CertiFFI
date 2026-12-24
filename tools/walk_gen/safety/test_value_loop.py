@@ -62,11 +62,11 @@ class ValueHeader(unittest.TestCase):
                 with patch.object(matrix, "record_command", side_effect=RuntimeError("stop at tools")):
                     matrix.run_case(None, path, 1, Path(tmp), "Test", Path(tmp) / "render",
                                     report)
-            proof = modules["Witnesses"]
+            proof = modules["Cases"]
             self.assertIn("model [7] 7", proof)
             self.assertIn("model [7] 8", proof)
             self.assertIn("model [] 7", proof)
-            self.assertEqual(proof.count("theorem witnessed"), 3)
+            self.assertEqual(modules["Witnesses"].count(".witnessed :"), 3)
             self.assertIn("9223372036854775815", proof)
             self.assertIn("∃ n dst, Run machine n", proof)
             self.assertIn("Recorded accessPlan machine", proof)

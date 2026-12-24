@@ -522,7 +522,7 @@ def _summary(report):
                              + label)
                 return label + "\n" + report["value_goals"]
             return "Author check failed. See " + report.get("author_errors", "Author.log")
-        if stage in ("Gen.Paths", "Gen.Image", "Gen.Witnesses"):
+        if stage in ("Gen.Paths", "Gen.Image", "Gen.Cases", "Gen.Witnesses", "Gen.Retry", "Gen.Interrupted"):
             message = (f"Tool limit in {stage}. Lean rejected the checker's generated proof."
                        if report.get("generated_error") else
                        f"Build failed in {stage}. Check for a toolchain or resource failure.")
@@ -767,8 +767,10 @@ def run_case(elf, source_file, attempt, out, ns, gen, result, interrupted=False)
         result["reordered"] = [(model, *order) for model, certify, names in
                                zip(reading["models"], reading["certify"], parameters, strict=True)
                                if (order := reordered(certify, names))]
+        build("Gen.Cases")
         build("Gen.Witnesses")
         if "Interrupted" in full:
+            build("Gen.Retry")
             build("Gen.Interrupted")
         result["stage"] = "acceptance"
         _, interfaces = interfaces_for(text, kind)
@@ -831,7 +833,7 @@ def prepare_folder(folder, out):
         require(folder.is_dir(), "expected a generated source directory")
         require(not subprocess.check_output(["git", "ls-files", "-z", "--", str(folder)]),
                 "refusing to move tracked sources")
-        allowed = {"Author.lean", "Gen/Paths.lean", "Gen/Image.lean", "Gen/Witnesses.lean",
+        allowed = {"Author.lean", "Gen/Paths.lean", "Gen/Image.lean", "Gen/Cases.lean", "Gen/Witnesses.lean",
                    "Gen/Retry.lean", "Gen/Interrupted.lean"}
         for path in folder.rglob("*"):
             name = path.relative_to(folder).as_posix()

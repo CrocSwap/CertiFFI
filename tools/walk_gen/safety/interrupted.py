@@ -72,8 +72,8 @@ def missing(fn, functions):
 
 
 SPEC = re.compile(
-    r"^def Spec \(img : (?P<image>[^()]+)\)(?P<shape> \(shape : [^()]+\))? \(f : (?P<domain>[^\n]+)\) : Prop :=\n"
-    r"  (?P<fit>shape = abi ∧ )?∀ \(plan : AccessPlan\) \(E : Env\) \(s : State\)(?P<binders>[^,\n]*),\n"
+    r"^def Spec \(img : (?P<image>[^()]+)\) \(shape : (?P<shape>[^()]+)\) \(f : (?P<domain>[^\n]+)\) : Prop :=\n"
+    r"  shape = abi ∧ ∀ \(plan : AccessPlan\) \(E : Env\) \(s : State\)(?P<binders>[^,\n]*),\n"
     r"(?P<entry>.*?)\n"
     r"    ∃ (?P<count>n )?dst, Run E (?P<cost>[^\n]+?) s dst ∧\s+"
     r"Recorded plan E (?P<scope>[^\n]+) (?P=cost) s dst ∧\n"
@@ -99,8 +99,8 @@ def premises(text):
 
 @dataclass(frozen=True)
 class Statement:
+    shape: str
     domain: str
-    shaped: bool
     names: tuple
     binders: str
     entry: tuple
@@ -115,13 +115,12 @@ def statement(body, name):
     require(len(found) == 1 and len(re.findall(r"^def Spec\b", body, re.M)) >= 1,
             f"{name}: expected one public Spec")
     m = found[0]
-    require((m["shape"] is None) == (m["fit"] is None), f"{name}: unexpected interface in Spec")
     names = tuple(n for group in re.findall(r"\(([^:()]+) :", m["binders"]) for n in group.split())
     require(not set(OWN) & set(names), f"{name}: an input has a reserved name")
     entry = tuple(premises(m["entry"]))
     require(FIRST.match("\0".join(entry[:4])), f"{name}: unexpected first entry conditions")
     require(m["result"].count("dst"), f"{name}: unexpected result")
-    return Statement(m["domain"], m["shape"] is not None, names, m["binders"].strip(), entry,
+    return Statement(m["shape"], m["domain"], names, m["binders"].strip(), entry,
                      m["count"] is not None, m["scope"], m["result"])
 
 
@@ -169,44 +168,34 @@ def _function(fn, functions, body, namespace, layout):
              "Interrupted.Entry declared kernel s"]
     arrows = " →\n    ".join([*entry, *extra])
     binders = f" {s.binders}" if s.binders else ""
-    shape, fit, spec = ((" (shape : " + s_shape(body) + ")", "shape = abi ∧ ", "Spec image shape f") if s.shaped
-                        else ("", "", "Spec image f"))
     hyps = [f"h{i}" for i in range(len(entry))]
     take = " ".join(["_", "_", "_", "E", "s", *s.names, *hyps, "code", *(["data"] if data else []), "entry"])
     # The certificate is used where every step ends with BTYPE = 0. No condition reads that field.
     given = " ".join([plan, "(Interrupted.cleared E)", "s", *s.names,
                       *(f"(by clear_entry {h})" for h in hyps)])
-    use = "spec.2" if s.shaped else "spec"
     lift = (f"Interrupted.lift h1 h3 code {'data' if data else '(fun _ h => h.elim)'} {retries} entry")
-    proof = (f"({use} {given}).elim fun _ h =>\n      {lift} h" if s.counted else
-             f"{lift}\n      ({use} {given})")
-    proof = f"fun {take} =>\n    {proof}"
-    proof = f"⟨spec.1, {proof}⟩" if s.shaped else proof
-    named = "abi " if s.shaped else ""
-    implicit = f"{{shape : {s_shape(body)}}} " if s.shaped else ""
+    proof = (f"(spec.2 {given}).elim fun _ h =>\n      {lift} h" if s.counted else
+             f"{lift}\n      (spec.2 {given})")
+    proof = f"⟨spec.1, fun {take} =>\n    {proof}⟩"
     return section(f"{namespace}.{layout}.{fn.name}", f"""{_rows(fn)}
 /-- `Spec` for executions that the kernel interrupts. -/
-def InterruptedSpec (img : Image){shape} (f : {s.domain}) : Prop :=
-  {fit}∀ (launch : CertiFFI.Programs.Signer.Runtime.LaunchRecord) (declared : BitVec 64 → Prop)
+def InterruptedSpec (img : Image) (shape : {s.shape}) (f : {s.domain}) : Prop :=
+  shape = abi ∧ ∀ (launch : CertiFFI.Programs.Signer.Runtime.LaunchRecord) (declared : BitVec 64 → Prop)
     (kernel : OSWitness.Linux.LinuxK) (E : Env) (s : State){binders},
     {arrows} →
     Interrupted.Outcome launch declared kernel E s (fun dst => {s.result})
 
-theorem interruptedOf {implicit}{{f : {s.domain}}}
-    (spec : {spec}) : InterruptedSpec image {'shape ' if s.shaped else ''}f :=
+theorem interruptedOf {{shape : {s.shape}}} {{f : {s.domain}}}
+    (spec : Spec image shape f) : InterruptedSpec image shape f :=
   {proof}
 
 /-- The model is the one of the author's certificate. -/
-def Stated {{model : {s.domain}}} (_ : Spec image {named}model) : Prop :=
-  InterruptedSpec image {named}model
+def Stated {{model : {s.domain}}} (_ : Spec image abi model) : Prop :=
+  InterruptedSpec image abi model
 """).replace("set_option maxRecDepth 16000", "set_option maxRecDepth 40000").replace(
         "set_option maxHeartbeats 2000000", "set_option maxHeartbeats 4000000").replace(
         "open CertiFFI.Card.Interrupt\n",
         "open CertiFFI.Card.Interrupt\nopen CertiFFI.Programs.Signer.Function.Card.CTKernel\n")
-
-
-def s_shape(body):
-    return SPEC.search(body + "\nend ")["shape"].split(" : ", 1)[1].rstrip(")")
 
 
 def _body(image, name):
