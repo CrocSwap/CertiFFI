@@ -651,10 +651,11 @@ INTERRUPTED = (
     "the same registers, declared memory and processor settings after every interruption. All of these are "
     "assumed, not proved. The full conditions are Entry and Physical in CertiFFI/Card/Entry/Interrupted.lean "
     "and Fetches in CertiFFI/Card/Interrupt/Entry/Actual.lean. Under them, every "
-    "execution that returns has, at its first return, the same user registers and declared memory as the "
-    "certified run, and on the way none of its instructions changes a byte outside the area the certificate "
-    "allows. A signal handler on this thread, a debugger that changes registers and a system call are not "
-    "covered. It does not promise that the execution returns.")
+    "execution that returns has, at its first return, the same user registers (of the vector registers only "
+    "the low 128 bits) and declared memory as the certified run, and on the way none of its instructions "
+    "changes any byte that the program can read and that lies outside the area the certificate allows. A "
+    "signal handler on this thread, a debugger that changes registers and a system call are not covered. It "
+    "does not promise that the execution returns. Read \"Interrupted runs\" in docs/MATRIX.md before you rely on it.")
 SETUP = ("The processor and system must meet the setup conditions listed in docs/MATRIX.md under "
          "Processor and system setup. For example, the processor must have FEAT_LSE2 and must not "
          "have FEAT_MTE2. The program must run directly under an operating system kernel at EL2 (VHE host "
@@ -743,7 +744,8 @@ def _summary(report):
         asked = report.get("interrupted", {"symbols": (), "missing": {}})
         proved = [f"{fn}.interrupted" for fn in asked["symbols"]]
         kind, ask = ("model", "This theorem asks") if len(proved) == 1 else ("models", "These theorems ask")
-        interrupted = (f"INTERRUPTED RUNS: proved for the same {kind}: {', '.join(proved)}. {ask} {INTERRUPTED}\n"
+        interrupted = (f"INTERRUPTED RUNS: proved under the assumptions below, for the same {kind}: {', '.join(proved)}. "
+                       f"{ask} {INTERRUPTED}\n"
                        if proved else "")
         interrupted += "".join(
             f"NO RESULT FOR INTERRUPTED RUNS of {fn}: word {gap['word']} ({gap['instruction']})"

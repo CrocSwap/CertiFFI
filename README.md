@@ -44,8 +44,9 @@ CertiFFI may be useful if you:
 **This is early, active work.** So far there are three results, all about one real signing program compiled for Arm.
 Each covers one function, from its first instruction until it first returns. Each applies only on
 an NVIDIA GB10, under a Linux kernel running at EL2 (VHE host mode), not inside a virtual machine, and only in a
-single-threaded process locked down as the signing program is. The registers, memory, processor settings and Linux must
-also meet the conditions written in the statement.
+single-threaded process locked down as the signing program is, with no device memory mapped. The function must be called
+directly, not through a pointer or a dynamic-linking stub. The registers, memory, processor settings and Linux must also
+meet the conditions written in the statement.
 
 **For the comparison function, we also claim runs that Linux interrupts.** The formal statements of the other two include
 such runs as well. We don't count that as a result yet, because no worked example shows that all their conditions can hold
@@ -55,8 +56,9 @@ runs without interruption and runs that Linux pauses for page faults, as describ
 This is about interrupts from a device or from the timer that Linux uses to switch between programs. The claim says
 what is true if the function returns. We don't prove that it always does. The claim assumes that Linux gives
 everything back each time: the registers, the memory and the hidden processor settings (see the kind of machine
-below). We haven't proved or measured that about Linux. Hardware errors (SError) and fast interrupts (FIQ) are not
-covered, because the processor model never raises them.
+below). We haven't proved or measured that about Linux. The claim may also not apply if a virtual machine has run on the
+computer since it was started, because it can leave other values in some of these settings. Hardware errors (SError) and
+fast interrupts (FIQ) are not covered, because the processor model never raises them.
 
 We have three small worked examples for this claim. In each of them, all its conditions hold together, for any number of
 interrupts. In the first, the function compares two numbers that are both 0, and the interrupts come before its first
@@ -71,7 +73,7 @@ launch, and nothing in the examples was measured on a GB10.
 
 | Function | What is proved |
 |---|---|
-| [Comparing two 256-bit numbers](CertiFFI/Programs/Signer/Function/Card/EntryResult.lean) | When it returns, the answer is right. This covers runs without interruption and runs that Linux pauses for page faults or for interrupts from the timer or a device |
+| [Comparing two 256-bit numbers: is the first one smaller?](CertiFFI/Programs/Signer/Function/Card/EntryResult.lean) ([conditions](CertiFFI/Programs/Signer/Function/Runtime/EntryCard/Defs.lean), [for interrupted runs also these](CertiFFI/Programs/Signer/Function/Runtime/EntryCard/Physical.lean)) | When it returns, the answer is right. This covers runs without interruption and runs that Linux pauses for page faults or for interrupts from the timer or a device, if Linux gives everything back each time (see above) |
 | [The same comparison, constant time](CertiFFI/Programs/Signer/Function/Card/EntryCT0Actual.lean) | Change only the secrets, and every uninterrupted run has a matching run that takes the same path and touches the same addresses. For runs that Linux pauses only for page faults and that return, only the path through the comparison is guaranteed to match |
 | [ECDSA signing on secp256k1](CertiFFI/Programs/Signer/Function/Card/CTKernel/KernelClaim.lean) | When it returns, it has either written a valid 64-byte signature or reported failure and cleared the output. This covers runs without interruption and runs that Linux pauses only for a page fault. It relies on five mathematical facts that we assume rather than prove |
 
@@ -157,6 +159,8 @@ lake build
   agree that it says the right thing.
 - **The processor and operating system** behave as [IsaWitness](https://github.com/CrocSwap/IsaWitness) and
   [OSWitness](https://github.com/CrocSwap/OSWitness) describe.
+- **For runs that Linux pauses or interrupts:** Linux gives back the registers, the memory and the hidden processor
+  settings each time. We take this from reading its source. Nobody has measured it.
 - **For signing, [five mathematical facts](CertiFFI/Programs/Signer/Evidence/premises.tsv)**: two about the arithmetic
   underneath the curve, two about adding points on it, and one about checking signatures. CertiFFI doesn't prove them, so
   here they count as assumptions.
