@@ -114,6 +114,9 @@ def _words(data, name, extent, segments):
     require(perms & 1 and base <= pc and end <= limit and file == start + pc - base,
             f"outside executable mapping: {name}")
     require(not perms & 2, writable)
+    require(perms & 4, f"the load segment with the code of {name} can be executed but not read. The certificate assumes that "
+            "the program can also read its own code. Link the program so that this segment has the flags R and E in "
+            "`readelf -lW`, for example without --execute-only")
     return tuple(w for w, in struct.iter_unpack("<I", _slice(data, file, size)))
 
 

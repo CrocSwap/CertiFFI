@@ -50,6 +50,10 @@ class LoaderTests(unittest.TestCase):
             with self.subTest(change), self.assertRaisesRegex(ValueError, "code of bump is loaded writable.*without -N"):
                 self.load(image(**change))
 
+    def test_execute_only_code(self):
+        with self.assertRaisesRegex(ValueError, "code of bump can be executed but not read.*flags R and E"):
+            self.load(image(perms=1))
+
     def test_shared_page(self):
         base = 0x80000000
         for name, second, kind in (
