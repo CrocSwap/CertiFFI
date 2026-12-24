@@ -17,7 +17,8 @@
 - **The pass message now gives hints on the meaning of a model.** It names a comparison of a word with 0 that is
   always or never true, such as `a - b < 0`, and the test that was perhaps meant. If a sample input reaches them, it
   also names a subtraction on natural numbers that stops at 0 and the default that `xs[i]!` takes for a missing
-  element. It says whether the comparisons and shifts of your model read words as unsigned or as signed numbers. The
+  element. It does not look at such a subtraction directly in a comparison or in a definition that carries a proof.
+  It says whether the comparisons and shifts of your model read words as unsigned or as signed numbers. The
   hints never change the result of the check.
 - **The tool passed some program files that it should have refused.** In these files a load segment without file bytes
   (`FileSiz` 0 in `readelf -lW`) starts on a page that holds code of the certified function. Linux replaces that page
@@ -71,7 +72,8 @@
   tool accepts has not changed.
 - Constants that do not fit their type are now refused. Check older specifications for them.
 - Helper definitions with the name of a library definition are now refused, and so is code that the program file loads
-  as writable. The tool also refuses code that the program cannot read. Check older specifications for them.
+  as writable. The tool also refuses code that the program cannot read. For the names, check older specifications.
+  For the code, run the tool again on the same program file.
 - A name in an author file that the library uses in another place, for example `machine.ret`, no longer makes the check
   of the generated examples fail. Certificates were not affected. Helper definitions that hide a library name in the
   model are still refused.
