@@ -86,12 +86,12 @@ class Returning:
                 raise _gap(fn, site, f"{site.callee} ends in a direct branch to another function. A caller that "
                                      "continues after it is not supported yet")
             if child.branched:
-                raise _gap(fn, site, f"the step count of {site.callee} depends on its arguments. A caller that "
+                raise _gap(fn, site, f"{site.callee} has a conditional branch. A caller that "
                                      "continues after it is not supported yet")
             c = child.interface
             if set((*c.input_bits, c.result_bits)) != {64}:
                 raise _gap(fn, site, f"{site.callee} is declared with 32-bit words. A caller that continues "
-                                     "after it needs full words, such as (x : U @ x0) returns x0")
+                                     "after it is not supported yet")
         rows = tuple(_overwrite(i, 30) if i in self.sites else
                      _overwrite(i, 29) if frame_pointer(row) else row
                      for i, row in enumerate(fn.rows))
