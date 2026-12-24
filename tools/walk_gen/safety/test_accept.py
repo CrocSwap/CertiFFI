@@ -645,6 +645,17 @@ theorem five : ∃ n : U, n = 5 := ⟨5, rfl⟩
 def size (n : Nat) (h : 0 < n) : U := BitVec.ofNat 64 n
 theorem more : 0 < 3 := by decide
 def used (x : U) : U := x + size 3 more
+namespace C
+def pair : (5 = 5) ∧ True := ⟨rfl, trivial⟩
+end C
+def boxed : PLift (6 = 6) := ⟨rfl⟩
+def alias := boxed
+def get {{n : Nat}} (_ : n = n) : Nat := n
+open C
+def first (x : U) : U := x + BitVec.ofNat 64 (get pair.1)
+def second (x : U) : U := x + BitVec.ofNat 64 (get (alias).down)
+def third (x : U) : U := x + BitVec.ofNat 64 (get (by exact C.pair.left))
+def fourth (x : U) : U := x + BitVec.cast (C.pair.right |> fun _ => rfl) x
 """
         self.build(text + ONE + cert("plusOne"))
         part, = self.answer(text + cert("both"))["shown"]
@@ -654,6 +665,11 @@ def used (x : U) : U := x + size 3 more
         part, = self.answer(text + cert("many"))["shown"]
         printed = part["definitions"][-1]["printed"]
         self.assertEqual((printed.count("+"), "⋯" in printed), (89, False))
+        # Lean keeps the proof and drops the name. The number stands only in the statement.
+        for model, names in (("first", ["C.pair", "get"]), ("second", ["boxed", "alias", "get"]),
+                             ("third", ["C.pair", "get"]), ("fourth", ["C.pair"])):
+            part, = self.answer(text + cert(model))["shown"]
+            self.assertEqual([d["name"] for d in part["definitions"]], ["U", *names, model])
         with self.assertRaisesRegex(ValueError, "the model uses the theorem more"):
             self.shown(text + cert("used"))
 

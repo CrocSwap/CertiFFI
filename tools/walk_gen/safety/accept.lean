@@ -749,9 +749,8 @@ def brackets (o : Options) : Options :=
 definitions join as bare constants, so nothing that the author file registers is in force.
 Return the numbers below the model that do not fit their type, the patterns, and Lean's own print of each
 definition whose value is still in the author's terms. -/
-def usualModel (env : Environment) (new : Std.HashMap Name ConstantInfo) (model : Name) :
+def usualModel (env : Environment) (new : Std.HashMap Name ConstantInfo) (mine : Array ConstantInfo) :
     IO (Array Usual.Misfit × Array Usual.Patterns × Array (Name × String)) := do
-  let (_, _, mine) := (order new model).run ({}, #[])
   let work : MetaM (Array Usual.Misfit × Array Usual.Patterns × Array (Name × String)) := do
     for ci in mine do
       let decl ← match ci with
@@ -793,6 +792,24 @@ def Reading.source? (r : Reading) (decl : Name) : Option (Name × Syntax) := Id.
     if let some d := r.decls.find? (·.1 == n) then return some d
     n := n.getPrefix
   return none
+
+/-- The author's constants that a reader has to see: all below the model, and all below a definition that their texts
+name. Lean can drop such a name. With `t : 5 = 5 ∧ True` it puts the proof in place of `t.1`, and a function can still
+take the 5 from the type of that proof. A local name with the same spelling only shows one definition more. -/
+def below (new : Std.HashMap Name ConstantInfo) (r : Reading) (model : Name) : Array ConstantInfo := Id.run do
+  let mut found := ((order new model).run ({}, #[])).2
+  -- A text names only what stands above it.
+  for (name, stx) in r.decls.reverse do
+    -- Lean shares proofs between definitions, so a proof does not lead back to a text.
+    unless found.2.any fun ci => ci matches .defnInfo _ && (r.source? ci.name).any (·.1 == name) do continue
+    if stx[1].isOfKind ``Command.theorem then continue
+    let mut words : NameSet := {}
+    for s in stx.topDown do
+      if s.isIdent then words := s.getId.components.foldl (·.insert ·) words
+    for (other, text) in r.decls do
+      if !text[1].isOfKind ``Command.theorem && other.components.getLast?.any words.contains then
+        found := ((order new other).run found).2
+  return found.2
 
 /-- The patterns of all matches, of `if let` and of `matches`, except in proofs. -/
 partial def patternsOf (stx : Syntax) : Array Syntax :=
@@ -912,9 +929,8 @@ def hidden (env : Environment) (new : Std.HashMap Name ConstantInfo) (decl : Nam
 
 /-- A definition that the model uses and that hides a library name. The model itself may be called
 like one, as many functions named max or min are, unless another model uses it. -/
-def misleading (env : Environment) (new : Std.HashMap Name ConstantInfo) (r : Reading) (model : Name) :
-    Option Refusal := Id.run do
-  let (_, _, mine) := (order new model).run ({}, #[])
+def misleading (env : Environment) (new : Std.HashMap Name ConstantInfo) (r : Reading) (model : Name)
+    (mine : Array ConstantInfo) : Option Refusal := Id.run do
   for ci in mine do
     unless ci matches .defnInfo _ && ci.name != model do continue
     if let some lib := hidden env new ci.name then
@@ -926,8 +942,7 @@ def misleading (env : Environment) (new : Std.HashMap Name ConstantInfo) (r : Re
 
 /-- The names of theorems of the author do not say what a value is, and the message does not show them. For
 `theorem t : ∃ n : U, n = 5`, the value of `t.choose` stands in the theorem only. -/
-def leaning (new : Std.HashMap Name ConstantInfo) (r : Reading) (model : Name) : Option Refusal := Id.run do
-  let (_, _, mine) := (order new model).run ({}, #[])
+def leaning (r : Reading) (mine : Array ConstantInfo) : Option Refusal := Id.run do
   for ci in mine do
     unless ci matches .thmInfo _ do continue
     if let some (_, stx) := r.decls.find? (·.1 == ci.name) then
@@ -963,11 +978,9 @@ def foreign (stx : Syntax) : List String := Id.run do
   return out.reverse.eraseDups
 
 /-- What a reader has to check: the layout line if it declares the fields of a record, the certify line up to the
-model, and every definition that the compiled
-model uses, in the words and the order of the file. -/
-def shown (new : Std.HashMap Name ConstantInfo) (r : Reading) (c : Declared) (printed : Array (Name × String)) :
-    Json := Id.run do
-  let (_, _, mine) := (order new c.model).run ({}, #[])
+model, and every definition in `below`, in the words and the order of the file. -/
+def shown (new : Std.HashMap Name ConstantInfo) (r : Reading) (c : Declared) (mine : Array ConstantInfo)
+    (printed : Array (Name × String)) : Json := Id.run do
   let used : NameSet := mine.foldl (init := {}) fun s ci => match ci with
     | .defnInfo _ => ((r.source? ci.name).map fun d => s.insert d.1).getD s
     | _ => s
@@ -993,7 +1006,8 @@ def inspect (ctx : InputContext) (start : Nat) (env : Environment) (r : Reading)
   let mut unsure := #[]
   let mut parts := #[]
   for c in r.certs do
-    let (misfits, kept, printed) ← usualModel env new c.model
+    let mine := below new r c.model
+    let (misfits, kept, printed) ← usualModel env new mine
     let first := (ctx.fileMap.toPosition ⟨start⟩).line
     unsure := unsure ++ (misfits.filter (!·.sure)).map fun m =>
       let (at_, others) := pointed ctx r m
@@ -1003,8 +1017,8 @@ def inspect (ctx : InputContext) (start : Nat) (env : Environment) (r : Reading)
     if let some bad := (misfits.find? (·.sure)).map (misplaced ctx start r) <|>
         (patterns.find? (·.sure)).map (·.refusal) then return located ctx start bad
     if let some bad ← typed ctx env patterns then return located ctx start bad
-    if let some bad := misleading env new r c.model <|> leaning new r c.model then return located ctx start bad
-    parts := parts.push (shown new r c printed)
+    if let some bad := misleading env new r c.model mine <|> leaning r mine then return located ctx start bad
+    parts := parts.push (shown new r c mine printed)
   let names := r.certs.map fun c => ((new[c.model]?.bind (·.value?)).map parameters).getD []
   return (((text r).setObjVal! "shown" (toJson parts)).setObjVal! "parameters" (toJson names)).setObjVal! "unsure" (toJson unsure.toList.eraseDups)
 
