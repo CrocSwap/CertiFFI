@@ -92,7 +92,7 @@ theorem takes it at the cycle's start state). -/
 @[expose] def FetchesOK (xs : List RunStep) (os : List Source) : Prop :=
   ∀ (i : Nat) st o, xs[i]? = some st → os[i]? = some o → FetchNeed st o
 
-private theorem FetchesOK.cons {st : RunStep} {o : Source} {xs : List RunStep} {os : List Source}
+theorem FetchesOK.cons {st : RunStep} {o : Source} {xs : List RunStep} {os : List Source}
     (head : FetchNeed st o) (tail : FetchesOK xs os) : FetchesOK (st :: xs) (o :: os) := by
   rintro (_|i) p m hp hm
   · simp only [List.getElem?_cons_zero,Option.some.injEq] at hp hm
@@ -105,7 +105,7 @@ configuration that was threaded through the simulation. -/
 @[expose] def Configured (C : LinuxK → State → Prop) (xs : List RunStep) (ks : List LinuxK) : Prop :=
   ∀ (i : Nat) (st : RunStep) (k : LinuxK), xs[i]? = some st → ks[i]? = some k → C k st.pre
 
-private theorem Configured.cons {C : LinuxK → State → Prop} {st : RunStep}
+theorem Configured.cons {C : LinuxK → State → Prop} {st : RunStep}
     {xs : List RunStep} {l : LinuxK} {ks : List LinuxK}
     (head : C l st.pre) (tail : Configured C xs ks) : Configured C (st :: xs) (l :: ks) := by
   rintro (_|i) p m hp hm

@@ -52,7 +52,7 @@ theorem Mirrors.read (h : Mirrors P s t s.mem m n) (acc : Access P k s)
   exact ex.trans ey.symm
 
 theorem PairMem.clean (h : PairMem P p.pre s r.mem a.mem)
-    (left : Access P k p.pre) (right : Access P l s) (start : Start P k p l s)
+    (left : Access P k p.pre) (right : Access P l s) (start : OpenStart P k p l s)
     (cr : ∀ u, cfgAt r u = cfgAt p.pre u) (ca : ∀ u, cfgAt a u = cfgAt s u)
     (hv : P v) (low : v.toNat < 2^55) (clean : userMem p.pre v = userMem p.post v)
     (rx : el0ReadPA? r v = some x) (ay : el0ReadPA? a v = some y) :

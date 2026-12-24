@@ -50,7 +50,7 @@ elab "str_pre_row " x:term : tactic => withMainContext do
     have span := valid.span
     refine accessSingle StrImmPre.data ($x : StrImmPre.Fields) indexLimits rfl
       (Limits.ofTest (by decide +kernel)) h.short (by decide +kernel) (by decide +kernel)
-      h.kit h.bt (by decide +kernel) (ks := [4522,4523,4524])
+      h.kit h.ref h.act (by decide +kernel) (ks := [4522,4523,4524])
       (q := KitStorePost.storeWbProg 4463 4464 (StrImmPre.dsz $x) ($x : StrImmPre.Fields).Rn
         ($x : StrImmPre.Fields).Rt (StrImmPre.offset $x) false true) (by
           intro c hc

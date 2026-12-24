@@ -33,7 +33,8 @@ structure FollowInput (entry : State) (P : VA → Prop) (controls : State → Pr
   access : EntryY.AccessOK (TagClosed P) l s
   upper : UpperBlocked s
   regime : ∀ v c, cfgAt s v = some c → c.regime = .Regime_EL20
-  save : SaveProfile a
+  save : SaveFeatures a
+  pass : CertiFFI.Card.Walk.Unfaulted a.regs
   fetch : ∃ c acc, FetchHyp (resetSeeV42 s) c acc ∧ CallFacts P a c
   reach : ∃ g da, ReachExec (resetSeeV42 s) g a da w
   off : Debug.Off (resetSeeV42 s)
@@ -53,15 +54,15 @@ def Completed (P : VA → Prop) (tid : Nat) (controls : State → Prop)
   (t.regs.PSTATE.EL = 0#2 ∧ WalkFrame s t ∧ Commit P k p l s t ∧
     EntryY.Config (TagClosed P) tid controls l t) ∨
   (t.regs.PSTATE.EL ≠ 0#2 ∧
-    (WalkFrame p.pre p.post → Access P k p.post → Retry P k p l s t))
+    (WalkFrame p.pre p.post → Access P k p.post → OpenRetry P k p l s t))
 
 theorem followCycle (row : FullResidue entry P p w) (chip : CoreMatches (GB10.core i) entry.regs)
-    (ev : RowEvidence P p w)
+    (ev : OpenEvidence P p w)
     (dec : CertiFFI.Card.Walk.Decoded p.pre p.post w r b form)
     (endOf : RefRun p w r b → EndFrame b p.post ∧ IsaWitness.Std.UserView.BttNotReset b.regs)
     (left : FollowInput entry P controls k p.pre r w)
     (right : FollowInput entry P controls l s a w)
-    (start : Start P k p l s) (mode : TagMode s p.pre) (cy : SailCycleV42 Rat s t) :
+    (start : OpenStart P k p l s) (mode : TagMode s p.pre) (cy : SailCycleV42 Rat s t) :
     Completed P tid controls k p l s t := by
   obtain ⟨c,ar,fr,hr⟩ := left.fetch
   obtain ⟨d,aa,fa,ha⟩ := right.fetch
@@ -71,7 +72,7 @@ theorem followCycle (row : FullResidue entry P p w) (chip : CoreMatches (GB10.co
   have h : CyclePair P k p l s r a :=
     ⟨start,left.access,right.access,left.frame,right.frame,left.upper,right.upper,mode,
       right.regime,right.save,live,frame,it⟩
-  obtain ⟨run,wr,wa,decoded⟩ := followDecode row chip h hr ha left.save fr fa rr ra
+  obtain ⟨run,wr,wa,decoded⟩ := followDecode row chip h hr ha left.save.el left.pass right.pass fr fa rr ra
     left.ctrl right.ctrl left.guard right.guard left.got right.got left.next right.next dec
   exact h.close retireSub ev.ref.el ev.ref.elPost wr wa ev.plain run.done (endOf run).1
     (endOf run).2 right.off ra right.running cy decoded right.preserve

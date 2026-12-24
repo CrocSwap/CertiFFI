@@ -79,7 +79,7 @@ theorem retry0 : Interrupted.Retry (.orr movX) 1 := by
   rw [w]
   refine ⟨by decide +kernel, .inl movNR, .inr ?_⟩
   intro m a _ _ _ _ g _
-  exact (movSite g.kit g.reads g.bt).atInput g.kit a
+  exact movSite g.kit g.reads g.ref g.act
 theorem retry1 : Interrupted.Retry (.ret ⟨30#5⟩) 1 := by
   intro E Q p _
   have w : (Listing.Op.ret ⟨30#5⟩).encode = retWord := by decide +kernel

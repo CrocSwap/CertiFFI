@@ -30,7 +30,7 @@ theorem SiteProof.residue (h : SiteProof P p w) : ReplayResidue P p w := by
 
 theorem BranchWord.residue (row : BranchWord w) : ReplayResidue P p w := by
   intro m a rel stop R ok inputs _ brbe gcs calls
-  exact BranchInputs.site ⟨inputs.kit,inputs.reads,inputs.bt,brbe,gcs,calls⟩ row
+  exact BranchInputs.site ⟨inputs.kit,inputs.reads,inputs.ref,inputs.act,brbe,gcs,calls⟩ row
 
 end CertiFFI.Card.Interrupt.Entry
 end

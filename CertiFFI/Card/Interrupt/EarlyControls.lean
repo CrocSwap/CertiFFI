@@ -60,10 +60,10 @@ theorem ofEntry (chip : ChipPremises s) (os : OsMaintainedPremises s)
     ⟨os.software,os.debugOff,os.catchQuiet,os.cycleReady⟩⟩,run.hnoReset,os.noStep,
     run.hnoIllegal,chip.intCfg,os.syncCfg,chip.nonSecure,tge,irq,dit,ssbs,bti,chip.gcsEnRes0⟩
 
-theorem interrupt (h : EarlyControls s) (bt : s.regs.PSTATE.BTYPE = 0#2)
+theorem interrupt (h : EarlyControls s)
     {v : BitVec 64} (cfg : Translate.cfgAt s v = some c) (host : c.regime = .Regime_EL20) :
     InterruptReady s :=
-  ⟨⟨h.ready.el0,h.dit,h.ssbs,h.bti,bt⟩,⟨h.ready.cfg.debugOff,
+  ⟨⟨h.ready.el0,h.dit,h.ssbs,h.bti⟩,⟨h.ready.cfg.debugOff,
     ⟨h.ready.el0,h.ready.aarch64,h.ready.noAArch32Above,h.ready.securityEncoding,
       h.ready.aa64el0,h.ready.census.pmuCounters⟩,h.ready.cfg.cycleReady,h.noReset⟩,
     h.config,IsaWitness.ModelIface.Step.Export.GprsScope.el20_of_cfgAt cfg host,h.tge,h.irq⟩

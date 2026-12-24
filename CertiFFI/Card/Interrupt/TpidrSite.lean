@@ -45,7 +45,7 @@ theorem relBumps (kit : Kit Rel Stop R replayWrites @okCall) :
     rw [same] at rel1
     exact ih _ _ rel1
 
-theorem ReadyAt.tpidr (kit : Kit Rel Stop R replayWrites @okCall)
+theorem ReadyAt.tpidr {S : List Loc} (kit : Kit Rel Stop S replayWrites @okCall)
     {r ar : Regs} {mem am : Memory} (rt : BitVec 5) (dst : rt.toNat < 31)
     (pr : TpidrProfile r) (pa : TpidrProfile ar)
     (sites : SimdAccess.el2Sites r = SimdAccess.el2Sites ar)
@@ -110,10 +110,10 @@ def tpidrLimits (reads : List Loc) : Limits := ⟨reads,[.branchTargetException,
 
 /-- The site of `mrs Xt, tpidr_el0` at two decoder inputs. -/
 theorem tpidrSite {real : Type} [Sail.SailReal real] {reads : List Loc}
-    (kit : Kit Rel Stop R replayWrites @okCall) (sub : reads ⊆ R)
+    (kit : Kit Rel Stop R replayWrites @okCall) (sub : openReads reads ⊆ R)
     (st : Static (tpidrLimits reads) Mrs.data)
     {m a : State} (rt : BitVec 5) (dst : rt.toNat < 31)
-    (bt : m.regs.PSTATE.BTYPE = 0#2)
+    (ref : CertiFFI.Card.Walk.Unfaulted m.regs) (act : CertiFFI.Card.Walk.Unfaulted a.regs)
     (pr : TpidrProfile m.regs) (pa : TpidrProfile a.regs)
     (sites : SimdAccess.el2Sites m.regs = SimdAccess.el2Sites a.regs)
     (tls : Register.TPIDR_EL0.get m.regs = Register.TPIDR_EL0.get a.regs) :
@@ -121,8 +121,9 @@ theorem tpidrSite {real : Type} [Sail.SailReal real] {reads : List Loc}
   refine ⟨Mrs.form,Mrs.data,tpidrLimits reads,tpidrFields rt,rfl,st,rfl,
     by decide +kernel,by decide +kernel,?_⟩
   intro c hc
-  have small := kit.restrict (S := Mrs.data.reads) fun l hl => sub (st.reads l hl)
-  refine ReadyAt.single small bt (see := Mrs.form.seeIndex) (ks := [])
+  have small := kit.restrict (S := openReads Mrs.data.reads)
+    fun _ hl => sub (openReads_mono st.reads hl)
+  refine ReadyAt.single small ref act (see := Mrs.form.seeIndex) (ks := [])
     (q := Mrs.body false (tpidrFields rt)) ?_ ?_
   · cases hc with
     | head => exact ⟨false,rfl⟩

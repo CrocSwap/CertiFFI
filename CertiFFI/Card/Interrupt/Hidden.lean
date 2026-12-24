@@ -28,7 +28,7 @@ variable {P : VA → Prop} {p : RunStep} {k l : LinuxK} {s r a : State}
 
 theorem ReachFrameAgree (left : ReachFrame (resetSeeV42 p.pre) r c)
     (right : ReachFrame (resetSeeV42 s) a d)
-    (start : Start P k p l s) (el : s.regs.PSTATE.EL = 0#2)
+    (start : OpenStart P k p l s) (el : s.regs.PSTATE.EL = 0#2)
     (ref : p.pre.regs.PSTATE.EL = 0#2)
     (cov : Covered reads)
     (ctrl : Template entry (resetSeeV42 p.pre))
@@ -37,7 +37,8 @@ theorem ReachFrameAgree (left : ReachFrame (resetSeeV42 p.pre) r c)
     (changes : Agree updatedReads r.regs a.regs) :
     Agree reads r.regs a.regs := by
   have early := decoderAgree (ctrl.control cov) (ctrl'.control cov) ref el
-    ((regsOfReset p.pre).trans (start.regs.trans (regsOfReset s).symm))
+    ((congrArg unbranched (regsOfReset p.pre)).trans
+      (start.saved.regs.trans (congrArg unbranched (regsOfReset s)).symm))
   intro x hx
   by_cases u : x ∈ updatedReads
   · exact changes x u
@@ -81,7 +82,7 @@ theorem GuardTemplate.eq {v : VA} (g : GuardTemplate entry s)
 
 theorem startRelated {M : Memory → Memory → Prop}
     (left : ReachFrame (resetSeeV42 p.pre) r c) (right : ReachFrame (resetSeeV42 s) a d)
-    (start : Start P k p l s) (el : s.regs.PSTATE.EL = 0#2)
+    (start : OpenStart P k p l s) (el : s.regs.PSTATE.EL = 0#2)
     (ref : p.pre.regs.PSTATE.EL = 0#2)
     (cov : Covered reads)
     (ctrl : Template entry (resetSeeV42 p.pre))

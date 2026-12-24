@@ -29,7 +29,8 @@ theorem accessSingle {real : Type} [Sail.SailReal real] {r a₀ : State}
     {f : IsaWitness.Std.Form} (d : FormData f) (x : d.Fields) (lim : Limits)
     (data : Export.data f = some d) (st : Static lim d)
     (sub : shortReads ⊆ R) (floor : f.seeFloor = none) (pos : 0 < f.seeIndex)
-    (kit : Kit Rel Stop R replayWrites @okCall) (bt : r.regs.PSTATE.BTYPE = 0#2)
+    (kit : Kit Rel Stop R replayWrites @okCall)
+    (ref : CertiFFI.Card.Walk.Unfaulted r.regs) (act : CertiFFI.Card.Walk.Unfaulted a₀.regs)
     (wr : ∀ l ∈ d.writes, l ∈ accessWrites)
     {ks : List Nat} {q : Prog}
     (eq : ∀ c ∈ d.cases, SingleCase f.seeIndex ks q (c.prog real x))
@@ -42,7 +43,7 @@ theorem accessSingle {real : Type} [Sail.SailReal real] {r a₀ : State}
   refine ⟨f,d,lim,x,data,st,rfl,floor,pos,?_⟩
   intro c hc
   have small := kit.restrict (S := shortReads) fun _ hl => sub hl
-  refine ReadyAt.single small bt (eq c hc) ?_ fun _ hl => shortBti hl
+  refine ReadyAt.single small ref act (eq c hc) ?_
   have w : q.Writes accessWrites := by
     have v := I0.valid f d (by rw [hI0]; exact data)
     have bound := IsaWitness.ModelIface.Core.Export.CardProg.writes_mono wr (v.writes_ok c hc real x)
@@ -59,7 +60,8 @@ theorem accessSite {real : Type} [Sail.SailReal real] {r a₀ : State}
     {f : IsaWitness.Std.Form} (d : FormData f) (x : d.Fields) (lim : Limits)
     (data : Export.data f = some d) (st : Static lim d)
     (sub : shortReads ⊆ R) (floor : f.seeFloor = none) (pos : 0 < f.seeIndex)
-    (kit : Kit Rel Stop R replayWrites @okCall) (bt : r.regs.PSTATE.BTYPE = 0#2)
+    (kit : Kit Rel Stop R replayWrites @okCall)
+    (ref : CertiFFI.Card.Walk.Unfaulted r.regs) (act : CertiFFI.Card.Walk.Unfaulted a₀.regs)
     (wr : ∀ l ∈ d.writes, l ∈ accessWrites)
     {ks : List Nat} {E : IsaWitness.Forms.Impl.BtiStep.ExecSpec d.Fields}
     (eq : d.cases = cases E f.seeIndex ks)
@@ -69,7 +71,7 @@ theorem accessSite {real : Type} [Sail.SailReal real] {r a₀ : State}
     (late : LateCalls (fun s => s = Register.SEE.set f.seeIndex r.regs) r.mem op @allow)
     (shape : AccessProgram (fun s => s = Register.SEE.set f.seeIndex r.regs) @allow op (E.prog x)) :
     SiteAt real Rel Stop R @okCall r a₀ (d.encode x) := by
-  refine accessSingle d x lim data st sub floor pos kit bt wr (ks := ks) ?_ calls late shape
+  refine accessSingle d x lim data st sub floor pos kit ref act wr (ks := ks) ?_ calls late shape
   intro c hc
   rw [eq] at hc
   simp only [cases,List.mem_cons,List.not_mem_nil,or_false] at hc

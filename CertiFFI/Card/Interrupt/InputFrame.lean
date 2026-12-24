@@ -84,7 +84,7 @@ theorem inputOfFetch {c : Cfg} (h : ReachFrame (resetSeeV42 s) t c)
 variable {k : LinuxK} {p : RunStep} {r a : State}
 
 theorem InputFrame.clean (left : InputFrame p.pre r) (right : InputFrame s a)
-    (start : Start P k p l s) (reference : Access P k p.pre) (actual : Access P l s)
+    (start : OpenStart P k p l s) (reference : Access P k p.pre) (actual : Access P l s)
     {v : VA} {x y : Nat} (hv : TagClosed P v) (lo : v.getLsbD 55 = false)
     (clean : userMem p.pre v = userMem p.post v)
     (rx : el0ReadPA? r v = some x) (ay : el0ReadPA? a v = some y) :

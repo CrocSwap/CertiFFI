@@ -58,7 +58,7 @@ def KeepsControls (controls : State → Prop) (s a : State) : Prop :=
 
 structure CyclePair (P : VA → Prop) (k : LinuxK) (p : RunStep) (l : LinuxK)
     (s r a : State) : Prop where
-  start : Start P k p l s
+  start : OpenStart P k p l s
   ref : EntryY.AccessOK (TagClosed P) k p.pre
   act : EntryY.AccessOK (TagClosed P) l s
   left : InputFrame p.pre r
@@ -67,7 +67,7 @@ structure CyclePair (P : VA → Prop) (k : LinuxK) (p : RunStep) (l : LinuxK)
   block : UpperBlocked s
   mode : TagMode s p.pre
   host : ∀ v c, cfgAt s v = some c → c.regime = .Regime_EL20
-  save : SaveProfile a
+  save : SaveFeatures a
   live : CycleExecReady a
   frame : ExecFrame a.regs
   it : Register.ShouldAdvanceIT.get a.regs = false
@@ -89,14 +89,15 @@ theorem CyclePair.close [IsaWitness.ModelIface.ModelFacts.Model.EndOfDecode.Fact
     (t.regs.PSTATE.EL = 0#2 ∧ WalkFrame s t ∧ Commit P k p l s t ∧
       EntryY.Config (TagClosed P) tid controls l t) ∨
     (t.regs.PSTATE.EL ≠ 0#2 ∧
-      (WalkFrame p.pre p.post → Access P k p.post → Retry P k p l s t)) := by
+      (WalkFrame p.pre p.post → Access P k p.post → OpenRetry P k p l s t)) := by
   refine Replay.finish (good := fun t => t.regs.PSTATE.EL = 0#2 ∧ WalkFrame s t ∧
       Commit P k p l s t ∧ EntryY.Config (TagClosed P) tid controls l t)
     (bad := fun t => t.regs.PSTATE.EL ≠ 0#2 ∧
-      (WalkFrame p.pre p.post → Access P k p.post → Retry P k p l s t))
+      (WalkFrame p.pre p.post → Access P k p.post → OpenRetry P k p l s t))
     off reach running top decoded ?_ ?_
   · intro x rel _
-    have same := h.left.regs.symm.trans (h.start.regs.trans h.right.regs)
+    have same := (congrArg unbranched h.left.regs).symm.trans
+      (h.start.saved.regs.trans (congrArg unbranched h.right.regs))
     obtain ⟨_,u,v,ev,done,el,regs,mem,mem',post,kept⟩ :=
       rel.1.retire sub same (h.left.el.trans refEl) last wordR wordA plain
         refEnd refKeep refBtt h.live h.frame h.it
@@ -116,7 +117,7 @@ theorem CyclePair.close [IsaWitness.ModelIface.ModelFacts.Model.EndOfDecode.Fact
   · intro rm am e x rel mem stop _
     obtain ⟨err,v,done,away,regs,right,m⟩ := stop.finish mem h.right h.act.tables h.host h.save h.it refEnd
     exact ⟨err,v,done,away,fun left post =>
-      (m.effect h.act h.block h.mode right left post).retry h.start regs⟩
+      (m.effect h.act h.block h.mode right left post).retry regs⟩
 
 end CertiFFI.Card.Interrupt
 end

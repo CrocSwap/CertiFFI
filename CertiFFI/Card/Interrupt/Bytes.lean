@@ -65,7 +65,7 @@ theorem Access.impact (acc : Access P l s) (frame : ReadFrame s t)
   rw [acc.backed v a hv tr,← value v a hv tr diff]
   exact diff
 
-theorem Access.readback (acc : Access P l s) (start : Start P k p l s)
+theorem Access.readback (acc : Access P l s) (start : OpenStart P k p l s)
     (hv : TagClosed P v) (eq : userMem p.pre v = userMem p.post v) {a : Nat}
     (tr : translated s v a) : s.mem.get? a = content k p.pre v :=
   (acc.backed v a hv tr).symm.trans (start.clean hv eq)

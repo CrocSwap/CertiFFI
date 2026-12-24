@@ -50,7 +50,7 @@ private theorem sysControls {entry s m : State} {c : Translate.Cfg}
 The no-trap condition is needed only at the entry. -/
 theorem decoderSys {P : VA → Prop} {p : RunStep} {k l : LinuxK}
     {s r a entry : State} {c d : Translate.Cfg}
-    (start : Start P k p l s)
+    (start : OpenStart P k p l s)
     (ctrl : Template entry (resetSeeV42 p.pre)) (ctrl' : Template entry (resetSeeV42 s))
     (left : ReachFrame (resetSeeV42 p.pre) r c) (right : ReachFrame (resetSeeV42 s) a d)
     (trap : FgtTpidrOff (seeReset entry).regs) :
@@ -60,7 +60,7 @@ theorem decoderSys {P : VA → Prop} {p : RunStep} {k l : LinuxK}
   obtain ⟨ls,lt⟩ := sysControls ctrl left
   obtain ⟨rs,rt⟩ := sysControls ctrl' right
   refine ⟨ls.trans rs.symm,?_,lt trap,rt trap⟩
-  have user := congrArg OSWitness.Machine.UserRegs.toUserRegs start.regs
+  have user := congrArg OSWitness.Machine.UserRegs.toUserRegs start.saved.regs
   have regs := left.projected.trans (user.trans right.projected.symm)
   exact congrArg UserView.UserRegs.tlsRW regs
 

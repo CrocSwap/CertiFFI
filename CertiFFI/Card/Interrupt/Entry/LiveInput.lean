@@ -31,16 +31,17 @@ variable {P : VA → Prop} {entry s a f : State} {c : Cfg} {acc : AccessDescript
     {w : BitVec 32} {d : __InstrEnc × BitVec 32} {l : LinuxK}
 
 theorem liveInput (pre : entryControls (MachineProfile entry) s)
-    (y : EntryY.AccessOK (TagClosed P) l s) (save : SaveProfile (resetSeeV42 s))
+    (y : EntryY.AccessOK (TagClosed P) l s) (save : SaveFeatures (resetSeeV42 s))
+    (branch : CertiFFI.Card.Walk.BranchOk s)
     (fetch : FetchHyp (resetSeeV42 s) c acc)
     (word : fetchWord? (resetSeeV42 s) s.regs._PC = some w)
     (reach : ReachExec (resetSeeV42 s) f a d w)
     (running : Halted () a = .ok false a)
     (low : s.regs._PC.getLsbD 55 = false) :
     FollowInput entry P (entryControls (MachineProfile entry)) l s a w := by
-  have x := makeInput (entry := entry) ⟨pre.1,pre.2.replay⟩ y save fetch word reach running low
+  have x := makeInput (entry := entry) ⟨pre.1,pre.2.replay⟩ y save branch fetch word reach running low
     pre.2.mmu
-  refine ⟨x.frame,x.access,x.upper,x.regime,x.save,x.fetch,x.reach,x.off,x.running,x.ctrl,
+  refine ⟨x.frame,x.access,x.upper,x.regime,x.save,x.pass,x.fetch,x.reach,x.off,x.running,x.ctrl,
     x.guard,x.got,x.next,?_⟩
   intro z u t k sub btt event done post last walk el
   obtain ⟨e,rep⟩ := x.preserve z u t k sub btt event done post last walk el

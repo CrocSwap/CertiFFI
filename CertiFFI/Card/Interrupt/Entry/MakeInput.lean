@@ -29,23 +29,33 @@ open IsaWitness.Release.Export.TwoRunCallProfile
 variable {P : VA → Prop} {entry s a f : State} {c : Cfg} {acc : AccessDescriptor}
     {w : BitVec 32} {d : __InstrEnc × BitVec 32} {l : LinuxK}
 
-theorem saveOfReach (h : SaveProfile (resetSeeV42 s))
-    (reach : ReachFrame (resetSeeV42 s) a c) : SaveProfile a := by
+theorem saveOfReach (h : SaveFeatures (resetSeeV42 s))
+    (reach : ReachFrame (resetSeeV42 s) a c) : SaveFeatures a := by
   have e := congrArg Regs.FeatureImpl (reach.agree (ls := [.field .FeatureImpl])
     (by decide +kernel) _ (.head _))
   change (resetSeeV42 s).regs.FeatureImpl = a.regs.FeatureImpl at e
-  refine ⟨by rw [reach.pstate]; exact h.el,?_,?_,?_,by rw [reach.pstate]; exact h.zero⟩
+  refine ⟨by rw [reach.pstate]; exact h.el,?_,?_,?_⟩
   · unfold featureAt; rw [← e]; exact h.dit
   · unfold featureAt; rw [← e]; exact h.ssbs
   · unfold featureAt; rw [← e]; exact h.bti
+
+/-- The branch-target check at the cycle start decides the check at the decoder input. -/
+theorem passOfReach (h : CertiFFI.Card.Walk.BranchOk s)
+    (reach : ReachFrame (resetSeeV42 s) a c) : CertiFFI.Card.Walk.Unfaulted a.regs := by
+  rcases h.reset with clear | page
+  · exact .clear (by rw [reach.pstate]; exact clear)
+  · refine .unguarded (reach.guarded.trans ?_)
+    change UserView.fetchGuarded (resetSeeV42 s) (resetSeeV42 s).regs._PC = false
+    unfold UserView.fetchGuarded
+    exact congrArg (fun o : Option Bool => o.getD false) page
 
 theorem tagOfProfiles {t : State} (x : ReplayProfile entry s) (y : ReplayProfile entry t) :
     TagMode s t := fun v c d lo a b =>
   (x.2.2.2.2.1 v c lo a).trans (y.2.2.2.2.1 v d lo b).symm
 
 theorem makeInput (pre : entryControls (ReplayProfile entry) s)
-    (y : EntryY.AccessOK (TagClosed P) l s) (save : SaveProfile (resetSeeV42 s))
-    (fetch : FetchHyp (resetSeeV42 s) c acc)
+    (y : EntryY.AccessOK (TagClosed P) l s) (save : SaveFeatures (resetSeeV42 s))
+    (branch : CertiFFI.Card.Walk.BranchOk s) (fetch : FetchHyp (resetSeeV42 s) c acc)
     (word : fetchWord? (resetSeeV42 s) s.regs._PC = some w)
     (reach : ReachExec (resetSeeV42 s) f a d w)
     (running : Halted () a = .ok false a)
@@ -71,7 +81,7 @@ theorem makeInput (pre : entryControls (ReplayProfile entry) s)
   have inp := inputOfFetch frame tr save.el y.tables
   obtain ⟨_,ef,it⟩ := IsaWitness.Release.Export.TwoRunReplayReady.start fetch reach
   obtain ⟨tpl,gp,upper,regime,_,next⟩ := pre.2
-  exact ⟨inp,y,upper,regime,saveOfReach save frame,⟨c,acc,fetch,
+  exact ⟨inp,y,upper,regime,saveOfReach save frame,passOfReach branch frame,⟨c,acc,fetch,
     callFactsOfInput inp y upper controls backed ((frame.control _).trans tr) low⟩,⟨f,d,reach⟩,fetch.exec.1.off,running,
     tpl,gp,word,next,pre.2.keeps pre.1 frame ef it⟩
 

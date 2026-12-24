@@ -17,7 +17,6 @@ inductive Visible : Loc → Prop where
   | pc : Visible (.field ._PC)
   | sp : Visible (.field .SP_EL0)
   | flags : Visible .nzcv
-  | btype : Visible (.pstate .BTYPE)
   | dit : Visible (.pstate .DIT)
   | ssbs : Visible (.pstate .SSBS)
   | il : Visible (.pstate .IL)
@@ -29,11 +28,11 @@ def ControlAt (reads : List Loc) (base : Regs) (s : State) : Prop :=
 variable {s t : State} {l : Loc}
 
 theorem Visible.copy (v : Visible l) (el : s.regs.PSTATE.EL = 0#2)
-    (el' : t.regs.PSTATE.EL = 0#2) (h : userRegs s = userRegs t) :
+    (el' : t.regs.PSTATE.EL = 0#2) (h : unbranched (userRegs s) = unbranched (userRegs t)) :
     l.copy s.regs t.regs = t.regs := by
-  simp only [userRegs,UserView.projRegs,el,el',beq_self_eq_true,↓reduceIte,
+  simp only [unbranched,userRegs,UserView.projRegs,el,el',beq_self_eq_true,↓reduceIte,
     OSWitness.Machine.UserRegs.mk.injEq,UserView.UserRegs.mk.injEq] at h
-  obtain ⟨⟨pc,sp,gpr,_,_,_,_,_,n,z,c,vf⟩,dit,ssbs,bt,il⟩ := h
+  obtain ⟨⟨pc,sp,gpr,_,_,_,_,_,n,z,c,vf⟩,dit,ssbs,_,il⟩ := h
   cases v with
   | gpr i =>
     have e : s.regs.gpr[i] = t.regs.gpr[i] := congrFun gpr i
@@ -41,7 +40,6 @@ theorem Visible.copy (v : Visible l) (el : s.regs.PSTATE.EL = 0#2)
   | pc => simp [Loc.copy,pc]
   | sp => simp [Loc.copy,sp]
   | flags => simp [Loc.copy,n,z,c,vf]
-  | btype => simp [Loc.copy,PField.get,PField.set,bt]
   | dit => simp [Loc.copy,PField.get,PField.set,dit]
   | ssbs => simp [Loc.copy,PField.get,PField.set,ssbs]
   | il => simp [Loc.copy,PField.get,PField.set,il]
@@ -52,7 +50,7 @@ theorem Visible.copy (v : Visible l) (el : s.regs.PSTATE.EL = 0#2)
 theorem decoderAgree {reads : List Loc} {base : Regs}
     (r : ControlAt reads base s) (a : ControlAt reads base t)
     (el : s.regs.PSTATE.EL = 0#2) (el' : t.regs.PSTATE.EL = 0#2)
-    (regs : userRegs s = userRegs t) : Agree reads s.regs t.regs := by
+    (regs : unbranched (userRegs s) = unbranched (userRegs t)) : Agree reads s.regs t.regs := by
   intro x hx
   by_cases vis : Visible x
   · exact vis.copy el el' regs

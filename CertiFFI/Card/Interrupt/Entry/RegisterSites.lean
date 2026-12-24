@@ -92,9 +92,9 @@ private def operands (w : Nat) : TacticM (Name × List (Nat × Nat) × Bool) := 
     return (name,shift,false)
 
 /-- Select an integer decoder and check its closed operands, both case programs
-and every write. The result is over arbitrary decoder inputs with BTYPE zero. -/
-elab "register_site " kit:ident ", " sub:ident ", " bt:ident : tactic => withMainContext do
-  let_expr Site _ _ _ _ _ _ _ word := (← getMainTarget) | throwError "expected a replay Site"
+and every write. The result is over arbitrary decoder inputs without a branch-target fault. Their BTYPE may differ. -/
+elab "register_site " kit:ident ", " sub:ident ", " ref:ident ", " act:ident : tactic => withMainContext do
+  let_expr SiteAt _ _ _ _ _ _ _ _ word := (← getMainTarget) | throwError "expected a replay SiteAt"
   let w ← closedNat (mkApp2 (mkConst ``BitVec.toNat) (mkNatLit 32) word)
   let (name,layout,guarded) ← operands w
   let root := `IsaWitness.Forms.Impl.Forms ++ name
@@ -107,35 +107,38 @@ elab "register_site " kit:ident ", " sub:ident ", " bt:ident : tactic => withMai
   let x ← `(term| ($args : $ty))
   let step ← if guarded then
       `(tactic| (
-        apply Ready.guarded small $bt (by decide +kernel) _ hc (x := $x)
+        apply ReadyAt.guarded small $ref $act (by decide +kernel) _ hc (x := $x)
         simp only [IsaWitness.Forms.Impl.Forms.Bitfield.execSpec,
           IsaWitness.Forms.Impl.Forms.LogicalImm.execSpec,
           IsaWitness.Forms.Impl.Forms.Bitfield.execProg,
           IsaWitness.Forms.Impl.Forms.LogicalImm.execProg]
         split
-        · exact Ready.fault
+        · exact ReadyAt.fault
         split
-        · exact Ready.fault
-        apply Direct.ready))
+        · exact ReadyAt.fault
+        apply ReadyAt.directOpen small))
     else if name.getPrefix == `AddSubExtend then
       -- The encoded shift is checked before the first register is read.
       `(tactic| (
-        apply Ready.atCases small $bt _ hc (x := $x)
+        apply ReadyAt.atCases small $ref $act _ hc (x := $x)
         simp only [IsaWitness.Forms.Impl.Forms.AddSubExtend.execSpec,
           IsaWitness.Forms.Impl.Forms.AddSubExtend.execProg]
         split
-        · exact Ready.fault
-        apply Direct.ready))
-    else `(tactic| (apply Ready.atCases small $bt _ hc (x := $x); apply Direct.ready))
+        · exact ReadyAt.fault
+        apply ReadyAt.directOpen small))
+    else `(tactic| (apply ReadyAt.atCases small $ref $act _ hc (x := $x); apply ReadyAt.directOpen small))
   evalTactic (← `(tactic| (
     have st : Static regLimits $data := Limits.ofTest (by decide +kernel)
-    refine ⟨_,$data,regLimits,$x,rfl,st,$sub,by decide +kernel,
+    refine ⟨_,$data,regLimits,$x,rfl,st,by decide +kernel,
       by decide +kernel,by decide +kernel,?_⟩
     intro c hc
-    have small := ($kit).restrict (S := ($data).reads) fun l hl => $sub (st.reads l hl)
+    have small := ($kit).restrict (S := openReads ($data).reads)
+      fun l hl => $sub (openReads_mono st.reads hl)
     $step:tactic
-    repeat' first | apply Direct.done | apply Direct.bump | apply Direct.set
-                  | apply Direct.test | decide +kernel)))
+    repeat' first | apply Direct.done | apply Direct.bump
+                  | apply Direct.setUser | apply Direct.set
+                  | apply Direct.test | exact fun _ _ => rfl | exact fun _ _ _ => rfl
+                  | decide +kernel)))
 
 end CertiFFI.Card.Interrupt.Entry
 end

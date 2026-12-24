@@ -16,7 +16,7 @@ theorem systemInput {entry s m f : State} {i : Fin 20} {c : Translate.Cfg}
     {acc : AccessDescriptor} {drawn : __InstrEnc × BitVec 32} {w : BitVec 32}
     (chip : CoreMatches (GB10.core i) entry.regs)
     (tpl : Template entry s) (fetch : FetchHyp s c acc)
-    (reach : ReachExec s f m drawn w) (bt : m.regs.PSTATE.BTYPE = 0#2) :
+    (reach : ReachExec s f m drawn w) (pass : Unfaulted m.regs) :
     SysOp.Enabled m := by
   have frame := reachFrame fetch reach
   have early :=
@@ -31,7 +31,7 @@ theorem systemInput {entry s m f : State} {i : Fin 20} {c : Translate.Cfg}
   have on : ∀ j : Fin 20, (GB10.core j).implemented .FEAT_SB = some true ∧
       (GB10.core j).implemented .FEAT_DIT = some true ∧
       (GB10.core j).implemented .FEAT_SSBS = some true := by decide +kernel
-  refine ⟨bt,frame.ready.1.user,(decoderFeatures chip tpl frame).2.2.2,?_,?_,?_,decoderReady fetch reach⟩
+  refine ⟨pass,frame.ready.1.user,(decoderFeatures chip tpl frame).2.2.2,?_,?_,?_,decoderReady fetch reach⟩
   · rw [feat]; exact chip.2.2 _ _ (on i).1
   · rw [feat]; exact chip.2.2 _ _ (on i).2.1
   · rw [feat]; exact chip.2.2 _ _ (on i).2.2

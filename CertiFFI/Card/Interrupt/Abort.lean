@@ -80,10 +80,10 @@ private theorem readFaultWalk {alt : Alt} {ac : IsaWitness.Std.Translate.Access}
         (hMF := SveV1Closed.modelFacts_ForArch) c.ee s.mem u) (y+j)
 
 theorem finishDataAbort {flag : Bool} (h : AbortedAt s c acc flag v t) (mode : flag = true ∨ acc.write = false) (tables : Tables s)
-    (host : c.regime = .Regime_EL20) (save : SaveProfile s)
+    (host : c.regime = .Regime_EL20) (save : SaveFeatures s)
     (it : Register.ShouldAdvanceIT.get s.regs = false)
     (enc : s.regs.__ThisInstrEnc = .__A64) :
-    ∃ u, userEnd t = .ok () u ∧ SavedAt s u ∧ WalkFrame s u ∧
+    ∃ u, userEnd t = .ok () u ∧ SavedOrClear s u ∧ WalkFrame s u ∧
       ∀ q, UserByte s q → u.mem.get? q = s.mem.get? q := by
   obtain ⟨scope,gpr,ready,frame,witness,projection⟩ := h
   have data : (acc.acctype == .AccessType_IFETCH) = false := by rw [gpr]; rfl
@@ -105,7 +105,7 @@ theorem finishDataAbort {flag : Bool} (h : AbortedAt s c acc flag v t) (mode : f
     cases same
     exact readFaultWalk scope.cfg rd chosen ctl (bytes.trans mem) present
   obtain ⟨u,done,proj⟩ := IsaWitness.ModelIface.Step.Export.CardAbort.abortUserProjection_through_userEnd projection it enc
-  refine ⟨u,done,of_abort save proj,?_,?_⟩
+  refine ⟨u,done,of_abort_orClear save proj,?_,?_⟩
   · obtain ⟨_,it',enc',spe,ss⟩ := projection
     obtain ⟨z,⟨endEq,eoi,_,_⟩,_⟩ :=
       Step.S3SyncEnd.Facts.syncEnd_of_epilogueReady t spe ss (it'.trans it)

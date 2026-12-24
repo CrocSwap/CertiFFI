@@ -26,11 +26,6 @@ variable {rr aa : Regs} (kit : Kit Rel Stop R replayWrites @okCall)
     (calls : BranchCalls Rel rr aa) (ref : BranchRegs rr r) (act : BranchRegs aa ar)
 include kit
 
-theorem ReadyAt.direct {p : Prog} (h : Direct p) : ReadyAt Rel Stop R am ar mem r p := by
-  refine ⟨?_,fun _ s t _ _ err => (noThrow h.tail s t err).elim⟩
-  intro rd fr _ s a t g _ rel step
-  exact run kit (h.fits (I := fun _ => True)) rd fr h.writes s a t trivial rel step
-
 include calls ref act
 
 theorem ReadyAt.spe {tg : BitVec 64} {bt : BranchType} {c tk : Bool} {p : Prog}

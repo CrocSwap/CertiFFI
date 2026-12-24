@@ -56,7 +56,7 @@ theorem fetchPAByte (dis : FetchSeparated s) (lo : v.getLsbD 55 = false)
       · simp only [walk,Option.bind_some,need,io,Bool.not_false,↓reduceIte] at read
         exact unchanged.symm.trans read
 
-theorem Access.fetchSame (a : Access P l s) (start : Start P k p l s)
+theorem Access.fetchSame (a : Access P l s) (start : OpenStart P k p l s)
     (sep : FetchSeparated s) (hv : TagClosed P v) (lo : v.getLsbD 55 = false)
     (clean : userMem p.pre v = userMem p.post v)
     (ref : el0ReadByte? (Cycle.seeReset p.pre) v = some b)
@@ -73,7 +73,7 @@ def CodeClean (p : RunStep) : Prop :=
     userMem p.post (p.pre.regs._PC + BitVec.ofNat 64 i)
 
 theorem Reference.fetchWord (h : Reference P p w) (a : Access P l s)
-    (start : Start P k p l s) (sep : FetchSeparated s) (clean : CodeClean p)
+    (start : OpenStart P k p l s) (sep : FetchSeparated s) (clean : CodeClean p)
     {word : BitVec 32} (fetch : fetchWord? s p.pre.regs._PC = some word) : word = w := by
   obtain ⟨b0,b1,b2,b3,eq,r0,r1,r2,r3,_⟩ := h.code
   unfold fetchWord? at fetch

@@ -48,7 +48,7 @@ def updatedReads : List Loc :=
 
 def userFields : List Loc :=
   (List.finRange 31).map Loc.gpr ++ [.field ._PC,.field .SP_EL0,.nzcv,
-    .pstate .BTYPE,.pstate .DIT,.pstate .SSBS,.pstate .IL,.pstate .EL]
+    .pstate .DIT,.pstate .SSBS,.pstate .IL,.pstate .EL]
 
 theorem userVisible {x : Loc} (h : x ∈ userFields) : Visible x := by
   simp only [userFields,List.mem_append,List.mem_map,List.mem_cons,List.not_mem_nil,

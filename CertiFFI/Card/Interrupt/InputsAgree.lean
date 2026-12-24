@@ -31,7 +31,7 @@ theorem inputsAgree {f g : State} {ar aa : AccessDescriptor}
     (hr : FetchHyp (resetSeeV42 p.pre) c ar) (ha : FetchHyp (resetSeeV42 s) d aa)
     (rr : ReachExec (resetSeeV42 p.pre) f r dr w)
     (ra : ReachExec (resetSeeV42 s) g a da w)
-    (start : Start P k p l s) (el : s.regs.PSTATE.EL = 0#2) (ref : p.pre.regs.PSTATE.EL = 0#2)
+    (start : OpenStart P k p l s) (el : s.regs.PSTATE.EL = 0#2) (ref : p.pre.regs.PSTATE.EL = 0#2)
     (ctrl : Template entry (resetSeeV42 p.pre)) (ctrl' : Template entry (resetSeeV42 s))
     (gp : GuardTemplate entry p.pre) (gp' : GuardTemplate entry s)
     (got : fetchWord? (resetSeeV42 p.pre) p.pre.regs._PC = some w)

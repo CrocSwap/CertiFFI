@@ -39,12 +39,12 @@ theorem Effect.bytes (h : Effect P k p l s t) (v : VA) (hv : TagClosed P v) :
   obtain ⟨a,pa,diff⟩ := h.frame v lo eq
   exact .inr ((h.visible v a hv pa diff).trans (h.value v a hv (.inl pa) diff))
 
-theorem Effect.retry (h : Effect P k p l s t) (start : Start P k p l s)
-    (regs : userRegs s = userRegs t) : Retry P k p l s t :=
-  ⟨start.regs.trans regs,h.bytes,h.impact⟩
+theorem Effect.retry (h : Effect P k p l s t)
+    (regs : Saved s t) : OpenRetry P k p l s t :=
+  ⟨regs,h.bytes,h.impact⟩
 
 /-- Only reference writes can require an additional output proof. -/
-theorem Effect.commit (h : Effect P k p l s t) (start : Start P k p l s)
+theorem Effect.commit (h : Effect P k p l s t) (start : OpenStart P k p l s)
     (regs : userRegs p.post = userRegs t)
     (installed : ∀ v, TagClosed P v → userMem p.pre v ≠ userMem p.post v →
       content l t v = content k p.post v) : Commit P k p l s t := by
@@ -55,7 +55,7 @@ theorem Effect.commit (h : Effect P k p l s t) (start : Start P k p l s)
     · exact done.symm
   · exact (installed v hv eq).symm
 
-theorem Effect.readOnly (h : Effect P k p l s t) (start : Start P k p l s)
+theorem Effect.readOnly (h : Effect P k p l s t) (start : OpenStart P k p l s)
     (regs : userRegs p.post = userRegs t)
     (ref : ∀ v, TagClosed P v → userMem p.pre v = userMem p.post v) :
     Commit P k p l s t :=

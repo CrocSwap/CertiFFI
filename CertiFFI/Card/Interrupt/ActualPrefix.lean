@@ -25,7 +25,7 @@ set_option maxRecDepth 20000
 variable {P : VA → Prop} {k l : LinuxK} {p : RunStep} {s t : State}
 
 theorem Reference.actualPrefix {w : BitVec 32} (ref : Reference P p w)
-    (start : Start P k p l s) (el : s.regs.PSTATE.EL = 0#2)
+    (start : OpenStart P k p l s) (el : s.regs.PSTATE.EL = 0#2)
     (a : Access P l s) (clean : CodeClean p) (sep : FetchSeparated s)
     (ready : FetchReadyAt (resetSeeV42 s))
     (stage : DecodeExecFault Rat (resetSeeV42 s) t ∨ NormalInstrCommit Rat (resetSeeV42 s) t) :

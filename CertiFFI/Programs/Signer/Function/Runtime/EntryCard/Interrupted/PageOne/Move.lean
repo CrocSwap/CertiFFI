@@ -92,13 +92,13 @@ theorem movNR : CardNoRetry.NonRaiserWord movWord = true := by decide +kernel
 
 section
 open CertiFFI.Card.Interrupt.Replay
-variable {real : Type} [Sail.SailReal real] {m : State} {Rel : State → State → Prop}
+variable {real : Type} [Sail.SailReal real] {m a : State} {Rel : State → State → Prop}
   {Stop : State → State → State → exception → State → Prop}
   {R : List Loc} {okCall : {α : Type} → State → Call α → Prop}
-theorem movSite (kit : Kit Rel Stop R replayWrites @okCall) (sub : decoderReads ⊆ R)
-    (bt : m.regs.PSTATE.BTYPE = 0#2) :
-    CertiFFI.Card.Interrupt.Replay.Site real Rel Stop R @okCall m movWord := by
-  register_site kit, sub, bt
+theorem movSite (kit : Kit Rel Stop R replayWrites @okCall) (sub : openReads decoderReads ⊆ R)
+    (ref : CertiFFI.Card.Walk.Unfaulted m.regs) (act : CertiFFI.Card.Walk.Unfaulted a.regs) :
+    CertiFFI.Card.Interrupt.Replay.SiteAt real Rel Stop R @okCall m a movWord := by
+  register_site kit, sub, ref, act
 end
 
 theorem byteReset (s : State) (v : BitVec 64) : el0ReadByte? (seeReset s) v = el0ReadByte? s v :=
@@ -150,7 +150,7 @@ theorem movCycle {P : VA → Prop} {e s : State} {k : LinuxK} {i : Fin 20} {tid 
     RowEvidence.ofReady ref h.ready clean h.bt (.inl movNR) (by decide +kernel)
   have site : SiteProof P p movWord := by
     intro m a _ _ _ _ g _
-    exact (movSite g.kit g.reads g.bt).atInput g.kit a
+    exact movSite g.kit g.reads g.ref g.act
   have form := liveForm (tid := tid) (k := k) (entry := e) ev (.inl (.inl site.residue)) chip
   have cfg : EntryY.Config (TagClosed P) tid (entryControls (MachineProfile e)) k s := by
     unfold EntryY.Config

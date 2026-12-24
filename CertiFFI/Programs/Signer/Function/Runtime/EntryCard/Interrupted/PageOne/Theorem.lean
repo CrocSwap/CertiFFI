@@ -121,7 +121,6 @@ theorem entryHolds : Interrupted.Entry P kernel sB where
     have hc : CertiFFI.Card.Interrupt.Entry.HostCfg (seeReset sB) := by
       rw [sB_mk]; exact host _
     rw [sB_reset] at hc; exact hc
-  direct := sB_bt
   access := sB_access
 
 /-- The conditions of page one on the machine, from the shared construction. -/

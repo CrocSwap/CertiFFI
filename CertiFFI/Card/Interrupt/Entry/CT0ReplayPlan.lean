@@ -21,6 +21,41 @@ def Replayable (op : Listing.Op) (d : Nat := 8) :=
   ∀ {E : Env} {P : VA → Prop} {p : RunStep}, Retired E P p op d →
     OrdinaryRow P p op.encode
 
+open IsaWitness.Forms.Impl.Forms.Conditional in
+/-- No conditional instruction looks at BTYPE. Proved once with variable operands: on a concrete
+word the kernel would compute the flags of both register files. -/
+theorem conditionalBlind (op : Operation) (x : Operands) : BtypeFree (execProg op x) := by
+  have sample (t : Bool) : BtypeFree (sampleProg t) := by cases t <;> btype_program
+  have gpr (b : BitVec 2) (r : ArmFull.Regs) (n : BitVec 5) :
+      IsaWitness.Forms.Impl.Forms.AddSubShift.rd64 n (setBtype b r) =
+        IsaWitness.Forms.Impl.Forms.AddSubShift.rd64 n r := rfl
+  have gpr32 (b : BitVec 2) (r : ArmFull.Regs) (n : BitVec 5) :
+      IsaWitness.Forms.Impl.Forms.AddSubShift.rd32 n (setBtype b r) =
+        IsaWitness.Forms.Impl.Forms.AddSubShift.rd32 n r := rfl
+  have branch (t : Bool) : BtypeFree (branchProg op t x) := by
+    refine .setRegs (fun _ _ _ => rfl) (fun b _ r => ?_) ?_ (sample t)
+    · cases op with
+      | select i v =>
+        have e : selectValue i v t x (setBtype b r) = selectValue i v t x r := by
+          simp only [selectValue,gpr,gpr32]
+        simp only [update,e]
+        unfold IsaWitness.Forms.Impl.Forms.AddSubShift.writeX64
+        split <;> rfl
+      | compareReg u =>
+        have e : compareValue false u t x (setBtype b r) = compareValue false u t x r := by
+          simp only [compareValue,gpr,gpr32]
+        simp only [update,e]; rfl
+      | compareImm u =>
+        have e : compareValue true u t x (setBtype b r) = compareValue true u t x r := by
+          simp only [compareValue,gpr,gpr32]
+        simp only [update,e]; rfl
+    · cases op <;> simp only [footprint]
+      · split <;> simp
+      all_goals simp
+  cases op <;>
+    exact .bump (by first | exact .test (fun _ _ => rfl) (branch true) (branch false)
+                          | exact .bump (.test (fun _ _ => rfl) (branch true) (branch false)))
+
 /-- Ordinary plans check the original form-wide condition at each
 concrete word, independently of visit-specific retry evidence. -/
 theorem Replayable.ofWord {op : Listing.Op} {d : Nat}
@@ -38,13 +73,14 @@ theorem nopReplayable {d : Nat} : Replayable .nop d := by
   intro E P p r
   refine ⟨r.plain,.inr rfl,.inr ?_⟩
   intro m a rel stop R ok h _
-  apply Site.atInput _ h.kit a
   have st : Static nopLimits System.Hint.data := Limits.ofTest (by decide +kernel)
-  refine ⟨_,System.Hint.data,nopLimits,⟨0#4,0#3,by decide +kernel⟩,rfl,st,h.reads,rfl,
+  refine ⟨_,System.Hint.data,nopLimits,⟨0#4,0#3,by decide +kernel⟩,rfl,st,rfl,
     by decide +kernel,by decide +kernel,?_⟩
   intro c hc
-  have kit := h.kit.restrict (S := System.Hint.data.reads) fun l hl => h.reads (st.reads l hl)
-  refine Ready.single kit h.bt (see := System.Hint.form.seeIndex) (ks := [4018]) ?_ Direct.done.ready
+  have kit := h.kit.restrict (S := openReads System.Hint.data.reads)
+    fun l hl => h.reads (openReads_mono st.reads hl)
+  refine ReadyAt.single kit h.ref h.act (see := System.Hint.form.seeIndex) (ks := [4018]) ?_
+    (.directOpen kit Direct.done)
   rcases List.mem_cons.1 hc with rfl | hc
   · exact ⟨false,rfl⟩
   rcases List.mem_cons.1 hc with rfl | hc
@@ -138,8 +174,9 @@ elab "replay_row" : tactic => withMainContext do
       refine ⟨_,$data,regLimits,($x : $ty),rfl,st,rfl,
         by decide +kernel,by decide +kernel,?_⟩
       intro c hc
-      have kit := h.kit.restrict (S := ($data).reads) fun l hl => h.reads (st.reads l hl)
-      refine ReadyAt.single kit h.bt (see := ($form).seeIndex) (ks := [])
+      have kit := h.kit.restrict (S := openReads ($data).reads)
+        fun l hl => h.reads (openReads_mono st.reads hl)
+      refine ReadyAt.single kit h.ref h.act (see := ($form).seeIndex) (ks := [])
         (q := execProg $operation ($operands $x)) ?_ ?_
       · cases hc with
         | head => exact ⟨false,rfl⟩
@@ -147,6 +184,7 @@ elab "replay_row" : tactic => withMainContext do
           cases rest with
           | head => exact ⟨true,rfl⟩
           | tail _ more => cases more
+      refine ReadyAt.opened (conditionalBlind _ _) ?_
       apply ReadyAt.bumpsOf kit
       apply ReadyAt.test kit
       all_goals apply ReadyAt.idleSample kit
@@ -197,9 +235,9 @@ elab "replay_row" : tactic => withMainContext do
       intro m a rel stop R ok h _
       have kit := h.kit
       have sub := h.reads
-      have bt := h.bt
-      apply Site.atInput _ kit a
-      register_site kit, sub, bt)))
+      have ref := h.ref
+      have act := h.act
+      register_site kit, sub, ref, act)))
 
 elab "replay_prefix" : tactic => withMainContext do
   let_expr Prefix _ count _ := (← getMainTarget) | throwError "expected Prefix"
