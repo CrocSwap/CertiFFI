@@ -24,6 +24,12 @@
   check that the low bits of its model are what the caller needs.
 - The pass message now says in its second line that a pass covers only calls without an interrupt, a page fault
   or a signal. That was always so. Before, it stood in a long sentence further down.
+- **The tool now accepts `returns U8` and `returns U16` for scalar functions** that return a type of 8 or 16 bits, such
+  as `uint8_t` or `bool`. Before, only a claim about 32 or 64 bits was possible. With `returns x0`, a pass for a
+  `uint8_t` function can promise 300 where the caller sees 44. If you have a pass for a scalar function that returns 8
+  or 16 bits, check it, and certify the function again with the right width. For loops over arrays, tables and searches
+  there is no such clause; there the caller sees only the low 8 or 16 bits of the certified value. The pass message now
+  warns about this.
 - The note on wrapping numbers now says that it reads the numbers as unsigned. Before, it only called a number "the
   exact number". For signed numbers, such as a C `int`, that number could be wrong, and it could even be the wrong
   result of the function itself. No pass was wrong. If you relied on such a note for signed numbers, look at the

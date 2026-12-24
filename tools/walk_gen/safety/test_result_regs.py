@@ -93,6 +93,14 @@ class SeenBitsTests(unittest.TestCase):
                          "For `f`: if " + result_regs.FEWER + result_regs.FEWER_USE + "\n"
                          "For `g`: if " + result_regs.FEWER + "\n")
 
+    def test_a_callee_gets_no_hint(self):
+        """A function that another one calls with `bl` can't have a narrow result yet. The warning stays."""
+        report = self.report(self.PLAIN.format("low"), self.PLAIN.format("top"))
+        report["bl_targets"] = ["low"]
+        self.assertEqual(result_regs.narrower(report),
+                         "For `top`: if " + result_regs.FEWER + result_regs.FEWER_USE + "\n"
+                         "For `low`: if " + result_regs.FEWER + "\n")
+
     def test_no_line(self):
         for clause in ("void", "ptrdst@x0", "U32@x0"):
             with self.subTest(clause):
@@ -100,11 +108,11 @@ class SeenBitsTests(unittest.TestCase):
                 self.assertEqual(result_regs.narrower(self.report(line)), "")
 
     def test_w0(self):
-        for args, abi in (("(x:U@x0)", "scalar"), ("(a:roArrayU8@x0lengthx2)", "search"),
-                          ("(t:roTableU8@x1fixed16)(x:U@x0)", "table")):
+        for args, abi, tail in (("(x:U@x0)", "scalar", result_regs.BYTES_USE), ("(a:roArrayU8@x0lengthx2)", "search", ""),
+                                ("(t:roTableU8@x1fixed16)(x:U@x0)", "table", "")):
             with self.subTest(abi):
                 text = matrix.narrow(self.report(f"certifyDemo.f{args}returnsU32@x0frame0keepsabi", abi=abi))
-                self.assertTrue(text.endswith("another field can be there. " + result_regs.BYTES + "\n"), text)
+                self.assertTrue(text.endswith("another field can be there. " + result_regs.BYTES + tail + "\n"), text)
 
 
 if __name__ == "__main__":

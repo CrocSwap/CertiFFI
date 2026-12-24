@@ -14,16 +14,35 @@ _SCALAR = re.compile(r"^certify(?:\w+\.)*(\w+)\((?!.*:(?:ro|rw|wo)(?:Array|Table
 _WORD = re.compile(r"^certify(?:\w+\.)*(\w+)\(.*\)returnsx\d+frame")
 FEWER = ("the return type in your source has fewer than 64 bits, such as `int` or `uint8_t`, the caller sees only its "
          "low bits: for `uint8_t`, a certified 300 is 44.")
-FEWER_USE = " For 32 bits you can use `returns U32`."
+FEWER_USE = " Then use `returns U32`, `returns U16` or `returns U8`."
 BYTES = ("If its return type has 8 or 16 bits, such as `uint8_t`, the caller sees only its low bits: "
          "for `uint8_t`, a certified 300 is 44.")
+BYTES_USE = " Then use `returns U16` or `returns U8`."
+BYTE = ("If its return type has only 8 bits, such as `uint8_t`, the caller sees only the low 8 bits: "
+        "a certified 300 is 44. Then use `returns U8`.")
+
+
+def wider(bits, reg):
+    """What a caller reads if its return type has more bits than the clause (reader no. 31, R3 633d)."""
+    kinds, clauses = {"8": ("`uint16_t` or `int`", "`returns U16`, `returns U32` or "),
+                      "16": ("`int` or a pointer", "`returns U32` or "),
+                      "32": ("`uint64_t` or a pointer", "")}[bits]
+    return (f"If your return type has more than {bits} bits, such as {kinds}, the caller reads bits that this pass has "
+            f"not checked. Then use {clauses}`returns x{reg}`.")
+
+
+def seen(bits, hint):
+    """What the caller of a function with `returns U<bits>` sees if its return type is still smaller."""
+    return {"32": " " + BYTES + BYTES_USE * hint, "16": " " + BYTE}.get(bits, "")
 
 
 def scalars(report):
-    """The functions of a pass whose arguments are all plain values, and that have no value loop."""
+    """The functions of a pass that may say `returns U32`, `U16` or `U8`: all arguments are plain values, there is no
+    value loop, and no function of the pass calls them with `bl` (known_return refuses a narrow result there)."""
     if report.get("abi") == "values":
         return set()
-    return {m[1] for line in report["accepted"].get("interface", ()) if (m := _SCALAR.match(line))}
+    return {m[1] for line in report["accepted"].get("interface", ()) if (m := _SCALAR.match(line))
+            } - set(report.get("bl_targets", ()))
 
 
 def narrower(report):

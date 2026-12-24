@@ -12,7 +12,7 @@ Each row shows the arguments and return clause after `certify Demo.symbol`. Use 
 
 | Operation | Arguments and return clause | Loop clause |
 | --- | --- | --- |
-| One to eight scalars | `(a : U @ x0) (b : U @ x1) returns x0` or `returns U32 @ x0` | None |
+| One to eight scalars | `(a : U @ x0) (b : U @ x1) returns x0`, or `returns U32 @ x0`, `returns U16 @ x0` or `returns U8 @ x0` for a [narrow result](#narrow-results) | None |
 | Read-only array | `(xs : roArray U @ x0 length x1) returns x0` or use `endAt x1` | `loop xs.prefix p => f p` |
 | Read-only array with 64-bit word arguments | `(xs : roArray U @ x0 length x1) (v : U @ x2) returns x0` | `loop xs.prefix p => f p v` |
 | [Value-dependent loop](#value-dependent-loops) | Scalar arguments, optionally preceded by one counted read-only array, then `returns x0` | `loop (lo hi) invariant (…)` followed by `decreases (…)` |
@@ -820,9 +820,19 @@ certify Demo.first (x : U32 @ x0) (y : BitVec 8 @ x1) returns U32 @ x0 frame 0 k
   models first
 ```
 
-The model sees only the declared low bits. The value proof must work for every choice of upper input bits, even on an unused argument. For example, passing X0 through unchanged cannot establish that an 8-bit input was zero-extended to 32 bits. The result form `returns U32 @ x0` constrains the low 32 bits of X0. Use `returns x0` for all 64 bits. Both forms preserve X18 through X30, SP and the memory view, except for the bytes of a declared [stack frame](#stack-frames). A word result can give a stronger guarantee when the function writes only the result register.
+The model sees only the declared low bits. The value proof must work for every choice of upper input bits, even on an unused argument. For example, passing X0 through unchanged cannot establish that an 8-bit input was zero-extended to 32 bits. The result form `returns U32 @ x0` constrains the low 32 bits of X0, `returns U16 @ x0` the low 16 and `returns U8 @ x0` the low 8. Use `returns x0` for all 64 bits. All four forms preserve X18 through X30, SP and the memory view, except for the bytes of a declared [stack frame](#stack-frames). A word result can give a stronger guarantee when the function writes only the result register.
 
-The tool can't see the return type in your source, so choose the clause that fits it: `returns U32` for `int` or `uint32_t`. For `uint8_t`, `uint16_t` or `bool` there is no such clause yet. Write `returns U32` and check that the low 8 or 16 bits of the model are what the caller needs: for `uint8_t`, a certified 300 is 44.
+#### Narrow results
+
+The tool can't see the return type in your source, so choose the clause that fits it: `returns U32` for `int` or `uint32_t`, `returns U16` or `returns U8` for smaller ones.
+
+Don't choose a clause that is narrower than the return type: the caller then reads bits that the pass has not checked.
+
+8 and 16 bits are possible only for scalar functions. For a loop over an array write `returns x0`; the C caller then sees only the low 8 or 16 bits of the certified value. For a function with a table or a search write `returns x0` or `returns U32 @ x0`. There, too, the C caller of a `uint8_t` or `uint16_t` function sees only the low 8 or 16 bits.
+
+For an `int8_t` or `int16_t` result use `returns U8` or `returns U16`. The model then gives the same bits: -1 is 255 in 8 bits.
+
+For a C or Rust `bool`, use `returns U8` and let the model give only 0 or 1, for example `if x < y then 1 else 0`. The pass says that the low 8 bits of X0 are the model's value. It does not check that this value is 0 or 1. If the model can give another number, the caller may misread it.
 
 ### Count matching words
 

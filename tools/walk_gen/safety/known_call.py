@@ -246,7 +246,10 @@ def reduction(t):
     snap = scalar_path._snap(0, path.words, n) + ".g" if n else "s.regs.gpr"
     done = ("⟨_, done, fun j hj hi => Vector.getElem_setIfInBounds_ne _ (by omega), "
             f"Vector.getElem_setIfInBounds_self _⟩" if child.exact else "done")
-    final = f"congrArg (fun z => {project('z', a.result_bits)}) " if a.result_bits < 64 and c.result_bits == 64 else ""
+    final = f"congrArg (fun z => {project('z', a.result_bits)}) " if a.result_bits < c.result_bits else ""
+    if a.result_bits < c.result_bits < 64:
+        # The low bits of the low bits of a register are its low bits.
+        final = f"(BitVec.extractLsb'_extractLsb'_of_le (by decide)).symm.trans <| {final}"
     body = [
         "obtain ⟨u,pathRun,cursor,snap,log⟩ :=",
         "  path0.body l0 good det s (fun _ => False) (initial s) s start (startSnap s)",

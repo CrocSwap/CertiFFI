@@ -149,8 +149,8 @@ macro_rules
     let mut domain ← match dest with
       | none => `(term| Word)
       | some _ =>
-        unless result.getId == `U32 do
-          Macro.throwErrorAt result "expected U32 for a narrow result"
+        unless [`U8, `U16, `U32].contains result.getId do
+          Macro.throwErrorAt result "expected U8, U16 or U32 for a narrow result"
         `(term| $result)
     for ty in tys.reverse, width in bits.reverse do
       let elem ← elementType ty width

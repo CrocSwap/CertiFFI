@@ -612,7 +612,7 @@ certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi
             "certificates": [{"theorem": "Demo.f.certified", "model": "f"}], "claims": ["f: Scalar"],
             "interface": ["certifyDemo.f(x:U@x0)returnsx0frame0keepsabi"]})
         text = summary(report)
-        for absent in ("Program file", "The result is in", "unsigned numbers", "with local changes"):
+        for absent in ("Program file", "This pass checks only", "unsigned numbers", "with local changes"):
             self.assertNotIn(absent, text)
         self.assertIn("V0 to V31 preserved.\n", text)
         self.assertIn("\n- No other thread, other process or signal handler changes memory that the function reads or "
@@ -645,17 +645,21 @@ certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi
                       summary(report | dict(files=files | dict(local=True))))
         narrow = report | dict(accepted=report["accepted"] | dict(
             interface=["certifyDemo.f(x:U32@x0)returnsU32@x0frame0keepsabi"]))
-        self.assertIn("\nThe result is in W0, the low 32 bits of X0. Bits 32 to 63 of X0 are not checked. "
-                      "If your function returns a small struct, another field can be there. " + result_regs.BYTES + "\n", summary(narrow))
+        self.assertIn("\nThis pass checks only W0, the low 32 bits of X0. Bits 32 to 63 of X0 are not checked. "
+                      + result_regs.wider("32", "0") + " "
+                      "If your function returns a small struct, another field can be there. " + result_regs.BYTES
+                      + result_regs.BYTES_USE + "\n", summary(narrow))
         two = dict(stage="complete", status="pass", abi="scalar", accepted={
             "certificates": [{"theorem": f"Demo.{n}.certified", "model": n} for n in "fg"],
             "claims": ["f: Scalar", "g: Scalar"],
             "interface": ["certifyDemo.f(x:U@x0)returnsx0frame0keepsabi",
                           "certifyDemo.g(x:U32@x1)returnsU32@x1frame0keepsabi"]})
         text = summary(two)
-        self.assertIn("\nFor g, the result is in W1, the low 32 bits of X1. Bits 32 to 63 of X1 are not checked. "
-                      "If your function returns a small struct, another field can be there. " + result_regs.BYTES + "\n", text)
-        self.assertEqual(text.count("The result is in") + text.count("the result is in"), 1)
+        self.assertIn("\nFor g, this pass checks only W1, the low 32 bits of X1. Bits 32 to 63 of X1 are not checked. "
+                      + result_regs.wider("32", "1") + " "
+                      "If your function returns a small struct, another field can be there. " + result_regs.BYTES
+                      + result_regs.BYTES_USE + "\n", text)
+        self.assertEqual(text.count("his pass checks only"), 1)
 
     def test_hint_e_only_for_signs_in_definitions(self):
         head = "certify Demo.f (a : U @ x0) (b : U @ x1) returns x0 frame 0 keeps abi\n"

@@ -644,6 +644,32 @@ def author_errors(log):
     return body
 
 
+def wrong_type(detail, models):
+    """If the type of a model does not fit the certify line: (model, its type, the type that is needed). Else None.
+
+    Lean then goes on with a hole in place of the model, so the goals after this error say nothing.
+    """
+    m = re.search(r"(?:Application type|: Type) mismatch(?:: The argument)?\n  (\S+)\nhas type\n((?:  .*\n)+)"
+                  r"but is expected to have type\n((?:  .*(?:\n|$))+)", detail)
+    return [" ".join(part.split()) for part in m.groups()] if m and m[1] in models else None
+
+
+def other_widths(has, needs, text):
+    """The names in the type of a model that the author file defines as a BitVec of another width than the one needed
+    there: [(name, width)]. For example `abbrev U8 := BitVec 32`."""
+    code = re.sub(r"--.*", "", re.sub(r"/-.*?-/", "", text, flags=re.S))
+    widths = {m[1]: int(m[2]) for m in re.finditer(r"(?m)^\s*(?:abbrev|def)\s+(\w+)\s*(?::\s*Type\s*)?:=\s*\(?BitVec\s+(\d+)\)?\s*$", code)}
+    def parts(kind):
+        return [part.strip(" ()") for part in kind.split("→")]
+    def width(part):
+        m = re.fullmatch(r"BitVec\s+(\d+)", part)
+        return int(m[1]) if m else widths.get(part)
+    if len(parts(has)) != len(parts(needs)):
+        return []
+    return list(dict.fromkeys((mine, widths[mine]) for mine, other in zip(parts(has), parts(needs))
+                              if mine in widths and width(other) not in (None, widths[mine])))
+
+
 def value_goals(detail):
     """Only print remaining goals, without elaborator traces or context dumps."""
     goals = []
@@ -929,11 +955,11 @@ _NARROW = re.compile(r"^certify(?:\w+\.)*(\w+)\(.*\)returns(?:\w+:)?[UI](8|16|32
 def narrow(report):
     """Hint D: one line for each result narrower than 64 bits, with its register and bits, and what a caller sees."""
     found = [m.groups() for line in report["accepted"].get("interface", ()) if (m := _NARROW.match(line))]
-    several = len(report["accepted"]["certificates"]) > 1
-    return "".join(f"{'For ' + fn + ', t' if several else 'T'}he result is in {f'W{reg}, ' * (bits == '32')}the low {bits} bits of X{reg}. "
-                   f"Bits {bits} to 63 of X{reg} are not checked. "
+    several, scalars = len(report["accepted"]["certificates"]) > 1, result_regs.scalars(report)
+    return "".join(f"{'For ' + fn + ', t' if several else 'T'}his pass checks only {f'W{reg}, ' * (bits == '32')}the low {bits} bits of X{reg}. "
+                   f"Bits {bits} to 63 of X{reg} are not checked. {result_regs.wider(bits, reg)} "
                    "If your function returns a small struct, another field can be there."
-                   + (" " + result_regs.BYTES if bits == "32" else "") + "\n"
+                   + result_regs.seen(bits, fn in scalars) + "\n"
                    for fn, bits, reg in found)
 
 
@@ -1438,6 +1464,14 @@ def _summary(report):
             taken = report.get("taken_name")
             # Beside an open goal the name is only a second possible cause, so the goal stays in front.
             also = "\nAlso: " + taken.replace("This is probably why", "This may be why") if taken else ""
+            if report.get("wrong_type"):
+                model, has, needs = report["wrong_type"]
+                return (f"The type of the model {model} does not fit the certify line. It is {has}, and the certify line needs "
+                        f"{needs}. " + "".join(f"In your file, `{name}` stands for `BitVec {bits}`. "
+                                               for name, bits in report.get("other_widths", ())) +
+                        "Look first which width your function really returns, then change the certify line or the "
+                        "model. If you cut the result in the model, for example with setWidth 8, the certificate is about the "
+                        "cut value: 300 becomes 44. Check that this is what was asked for." + also)
             if report.get("value_goals"):
                 label = ("Value goal for pass 2. Check the model or supply a pure proof."
                          if report["attempt"] == 1 else
@@ -1507,7 +1541,11 @@ def record_command(out, key, args, report):
             note.write_text(detail + "\n", encoding="utf-8")
             report["author_errors"] = note.name
             extract = loop_goals if report.get("abi") == "values" else value_goals
-            if "unsolved goals" in detail and (goals := extract(detail)):
+            text = (out / "input.lean").read_text() if (out / "input.lean").is_file() else ""
+            models = re.findall(r"\bmodels\s+(\S+)", text)
+            if key == "Author" and (wrong := wrong_type(detail, models)):
+                report["wrong_type"], report["other_widths"] = wrong, other_widths(*wrong[1:], text)
+            elif "unsolved goals" in detail and (goals := extract(detail)):
                 report["value_goals"] = goals
             elif "maximum number of heartbeats" in detail and report.get("abi") == "scalar":
                 report["undecided"] = True
@@ -1821,6 +1859,7 @@ def run_case(elf, source_file, attempt, out, ns, gen, result, interrupted=False)
             record_command(out, "Claim", [*lake, "build", CLAIM], result)
         if scalars:
             called = {fn: f.calls for fn, f in linked.load_image(elf, interfaces).items()}
+            result["bl_targets"] = sorted({call.callee for calls in called.values() for call in calls if not call.tail})
         for item in request:
             if item["symbol"] in scalars:
                 a = interfaces[item["symbol"]]

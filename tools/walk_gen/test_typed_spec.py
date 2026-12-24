@@ -114,7 +114,7 @@ certify UnitTest.f (a : U8 @ x3) (b : BitVec 16 @ x0) (c : (BitVec 32) @ x7)
         self.assertIn("((g[1]).extractLsb' 0 32) = acc", out)
         self.assertIn("f ((s.regs.gpr[3]).extractLsb' 0 8)", out)
         for before, after in (("x7", "x8"), ("x7", "x3"), ("c :", "a :"),
-                              ("returns U32", "returns U8"), ("BitVec 16", "BitVec 13"),
+                              ("returns U32", "returns U13"), ("BitVec 16", "BitVec 13"),
                               ("models f", "loop a.prefix p => p models f")):
             with self.assertRaises(ValueError):
                 interfaces(src.replace(before, after), strict=True)

@@ -15,7 +15,7 @@ from .compose import ENCODINGS, Gap, compose
 from .frame_saved import analyze
 from .scalar_frame import Slots, bounded, frame_pointer
 from .transfer import writes
-from .typed_spec import emit as statement, project
+from .typed_spec import emit as statement, narrowed, project
 
 LIBRARY = "CertiFFI.Card.Entry.CallSafety.KnownReturn"
 RET = known_call.RET
@@ -278,7 +278,7 @@ def _known(interface, exact, calls):
     first = "a0" if calls else "away"
     args = interface.model_args([f"s.regs.gpr[{x}]" for x in interface.inputs])
     left = project(f"raw {_regs(interface, 's')}", bits)
-    lifted = "stopped.2" if bits == 64 else "congrArg (fun z : BitVec 64 => z.extractLsb' 0 32) stopped.2"
+    lifted = narrowed("stopped.2", bits)
     target = " (target : Target img)" if calls else ""
     scope = "stackScope s" if interface.frame else "fun _ => False"
     return f"""theorem Done.value {{s u : State}} {{acc : BitVec {bits}}} (h : Done s acc u) :
@@ -375,7 +375,7 @@ theorem run {common}
     certs = "\n    ".join(f"({t.model[n]}Cert : {t.path(n)}.Spec img {t.path(n)}.abi {t.model[n]} := by "
                           f"exact _root_.{t.layout}.{n}.certified)" for n in t.callees)
     actual = project(f"scalarValue {' '.join(fs)} {values}", a.result_bits)
-    result = "val" if a.result_bits == 64 else "(congrArg (fun z : BitVec 64 => z.extractLsb' 0 32) val)"
+    result = narrowed("val", a.result_bits)
     prove = f"""/-- The certificates of the callees are found by name. Their models replace
 {', '.join(f'`{f}`' for f in fs)} in the value goal. -/
 theorem prove (img : Image) (shape : {a.shape}) (f : {a.scalar_type}) {implicit}
