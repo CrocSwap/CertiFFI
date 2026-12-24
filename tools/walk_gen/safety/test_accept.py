@@ -314,7 +314,8 @@ theorem Stand.Concrete.count.{kind}Case.witnessed :
     def test_refused_with_line(self):
         for name, text, line in (
                 ("kernel off", KERNEL, 4), ("axiom printer", AXIOM, 4), ("macro", MACRO, 3),
-                ("notation", NOTATION, 3), ("generated model", SELF, 4)):
+                ("notation", NOTATION, 3), ("generated model", SELF, 4),
+                ("fixpoint", HEAD + ONE + "def f (x : U) : Option U := f x\npartial_fixpoint\n" + cert("plusOne"), 5)):
             with self.subTest(name), self.assertRaisesRegex(ValueError, f"line {line}:"):
                 self.read(text)
         for extra in ("set_option maxRecDepth 9 ", "instance : OfNat U 2 := ⟨1#64⟩",
@@ -324,7 +325,6 @@ theorem Stand.Concrete.count.{kind}Case.witnessed :
                       "partial def f (x : U) : U := f x", "private def f (x : U) := x",
                       "noncomputable def f (x : U) := x", "/-- Doc. -/ noncomputable abbrev f : U := 5",
                       "noncomputable section", "open Classical", "set_option compiler.small 0",
-                      "def f (x : U) : Option U := f x\npartial_fixpoint",
                       "opaque f : U → U", "run_cmd pure ()", "#eval 1", "#exit", "import Lean",
                       "open Lean", "open Nat (succ)", "open scoped BitVec", "open Nat in def f := 1",
                       "mutual def f := 1 end", "structure S where", "example : True := trivial",
