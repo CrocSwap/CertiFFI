@@ -53,7 +53,7 @@ A pass applies only on processors and systems, and to calls, that meet the condi
 | ELF | Static little-endian AArch64 ELF64 executable. Give the symbol an explicit nonzero size in the symbol table. Its bytes must lie in executable text and in one matching executable load segment. No unresolved text relocations. No other load segment may replace the function's code, or change its permissions, on a page they share. The checker applies both rules for each of the page sizes 4, 16 and 64 KiB that can map the image, whatever alignment the segments declare. At least one must be able to map it. Some executables linked for 4 KiB pages fail because a larger supported mapping can replace the code or its permissions. Use the default AArch64 linker layout. Do not link with `-N`, `-n` or a `max-page-size` below 64 KiB. |
 | Link address | Four-byte aligned instructions. Concrete examples use a 48-bit virtual address space. Text can start at `0x80000000` and cross page boundaries. Do not link the code at address 0. Systems normally map nothing there, so the certificate would speak about a placement that does not normally happen. |
 | Layout | One `layout Demo from image using AAPCS64` line and one or more `certify Demo.symbol` declarations (see [Several functions](#several-functions-and-calls-between-them)). Match each symbol exactly. You can split the header across lines. |
-| Registers | Use X0 through X17 for a single argument, array bounds and the result. For two to eight scalar arguments use distinct registers in X0 through X7. Usually the result is in X0. X18 through X30 and SP preserved. Return with RET X30. A frame of zero means no stack use. For scalars that spill, see [Stack frames](#stack-frames). |
+| Registers | Use X0 through X17 for a single argument and array bounds. The result must be in X0. For two to eight scalar arguments use distinct registers in X0 through X7. X18 through X30 and SP preserved. Return with RET X30. A frame of zero means no stack use. For scalars that spill, see [Stack frames](#stack-frames). |
 | Scalar | For [value-dependent loops](#value-dependent-loops), give the carried values, invariant and measure. Otherwise use any control flow without a cycle: `B.cond`, `CBZ`, `CBNZ`, `TBZ`, `TBNZ` and `B`, nested or in a row, with early returns and shared code, within the limits listed under Several branches. See [Several branches](#several-branches). Every word must be reachable. A function with a stack frame may have one conditional branch (`B.cond`, `CBZ` or `CBNZ`) and no other control flow. Supply one to eight scalar arguments in model order. Use U8, U16, U32 or U (W also denotes 64 bits), or spell out BitVec 8, 16, 32 or 64. Each operation must have a supported value reduction. No memory access outside the function's own [stack frame](#stack-frames). |
 | Read-only reduction | One read-only array. Give the pointer and a distinct register holding either an element count (`length`) or the address just past the final element (`endAt`). Match the actual load width. Use U8, U16 or U32 for 8, 16 or 32 bits and U or W for 64 bits. The parser rejects unknown element names. Define the chosen abbreviation in your file or give the explicit BitVec type. Arrays require a word result. |
 | Search | One or two read-only arrays read side by side, with a loop that may leave at the first element where a test holds. No loop clause. See [Searches that stop early](#searches-that-stop-early). |
@@ -100,7 +100,7 @@ Use `roTable` for straight-line lookups in a caller-supplied list. The number
 after `fixed` is a positive element count and takes no register. Put all tables first,
 followed by scalar arguments. The model receives them in that order. Give
 each input a distinct register in X0 through X7. Return a word or the low
-32 bits in X0 through X17.
+32 bits in X0.
 
 The tables' contents are inputs of the model. The claim holds for any contents
 and does not say that a table holds particular values.
@@ -237,7 +237,7 @@ Every offset and the stride must be multiples of the corresponding field size. P
 
 Use distinct registers X0 through X7 for every input, even a single argument.
 An optional read-only array must come first. Its pointer and count each take
-a register. Use `length` for the count. Return a word in X0 through X17.
+a register. Use `length` for the count. Return a word in X0.
 
 For supported instruction sequences the runner displays
 the candidate initial values, guards, updates and returns recovered from
@@ -343,7 +343,7 @@ The checker leaves one goal about lists. For this function, from each of six com
 | Part | What to supply |
 | --- | --- |
 | Arrays | One or two arrays of U8, U16, U32 or U elements, listed first. Two counted arrays name the same length register. An end pointer is given on the first array with `endAt`. The second array then says `sameLength a`, where `a` is the name of the first. Each array must be readable over its full length, as explained below. |
-| Registers | Give the array pointers, shared bound and scalar arguments distinct registers in X0 through X7. The result can use any register in X0 through X7. |
+| Registers | Give the array pointers, shared bound and scalar arguments distinct registers in X0 through X7. The result must be in X0. |
 | Scalars | Any scalar arguments follow the arrays. Declare their types as usual. The test and the result must not depend on register bits above the declared width. |
 | Result | `returns U32 @ x0` or `returns I32 @ x0` for the low 32 bits, `returns x0` for 64 bits. Both 32-bit names denote `BitVec 32`. Define the one you use. Use `BitVec.toInt` in the model to speak about a signed value, or `BitVec.ofInt 32 (Int.ofNat x.toNat - Int.ofNat y.toNat)` to return a difference that may be negative. |
 | Returned pointer | `returns ptr a @ x0` if the function returns the address of the element it found, or the end of array `a` if there is none. The model gives the position as a `Nat`, with the length for a missing value. `returns ptr a @ x0 or null` is the form with a null pointer. The model then gives an `Option Nat`. A result of `none` maps to zero and `some i` to the address of element `i`. Since the base can be zero, a zero address alone cannot establish a miss. |
@@ -418,7 +418,7 @@ certify Demo.xor_into (buf : rwArray U8 @ x0 length x2) (key : roArray U8 @ x1 l
 | `(v : U8 @ x1)` | A scalar argument. The model receives its declared low bits. |
 | `disjoint dst src` | The two arrays share no byte. Give one relation for each source, in the order of the sources. |
 | `disjointOrSame dst src` | The two arrays are disjoint or start at exactly the same address. Use it for functions that callers also run in place. |
-| `returns void`, `returns ptr dst @ x0` | No register result, or the original destination pointer in its original register. Use the register declared for `dst`, which can differ from X0. |
+| `returns void`, `returns ptr dst @ x0` | No register result, or the original destination pointer in its original register. Here `dst` must be declared in X0. |
 
 A single `rwArray` or `woArray` without sources can use `endAt x1` instead of `length x1`.
 
