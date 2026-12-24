@@ -25,7 +25,7 @@ PLAIN = frozenset("""
     csel csinc csinv csneg ccmpReg ccmpImm ccmnImm adr adrp nop
     ret condBranch cbz cbnz tbz tbnz jump bl""".split())
 MEMORY = frozenset("""
-    ldp ldpPost stp stpPre stpPost ldrU strU ldrPost strPost ldur stur
+    ldp ldpPost stp stpPre stpPost ldrU strU ldrPost strPost strPre ldur stur
     ldrbU strbU ldrbPost strbPost sturb ldrhU strhU ldrhPost
     ldrsbU ldrshU ldrswU ldursb ldursh ldursw
     ldrReg strReg ldrbReg strbReg ldrhReg strhReg ldrsbReg ldrshReg ldrswReg""".split())

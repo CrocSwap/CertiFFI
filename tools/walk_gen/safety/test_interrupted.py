@@ -96,10 +96,7 @@ class InterruptedTests(unittest.TestCase):
     def test_every_recorded_form_is_listed(self):
         self.assertFalse(interrupted.PLAIN & interrupted.MEMORY)
         recorded = {t for t, e in TABLE.items() if e.mode != "system"} - {"br", "blr"}
-        # STR X30, [SP, #-16]! has a step theorem but no case in `replay_row`.
-        self.assertEqual(recorded - {"strPre"}, interrupted.PLAIN | interrupted.MEMORY)
-        self.assertEqual("no retry proof for this instruction",
-                         interrupted.row_gap(SimpleNamespace(tag="strPre", fields=(1, 496, 31, 30)), 16))
+        self.assertEqual(recorded, interrupted.PLAIN | interrupted.MEMORY)
 
     def test_alignment(self):
         def gap(tag, width, *fields):
@@ -108,6 +105,8 @@ class InterruptedTests(unittest.TestCase):
         self.assertIsNone(gap("ldur", 1, 1, 7, 1, 0))
         self.assertIsNone(gap("strU", 8, 1, 3, 1, 0))
         self.assertIsNone(gap("stpPre", 16, 1, 126, 30, 31, 29))
+        self.assertIsNone(gap("strPre", 8, 1, 496, 31, 30))  # STR X30, [SP, #-16]!
+        self.assertIn("8-byte elements at alignment 4", gap("strPre", 4, 1, 496, 31, 30))
         self.assertIn("8-byte elements at alignment 1", gap("strU", 1, 1, 3, 1, 0))
         self.assertIn("2-byte elements at alignment 1", gap("ldrhU", 1, 3, 1, 0))
         self.assertIn("8-byte elements at alignment 4", gap("strReg", 4, 1, 2, 3, 1, 1, 0))

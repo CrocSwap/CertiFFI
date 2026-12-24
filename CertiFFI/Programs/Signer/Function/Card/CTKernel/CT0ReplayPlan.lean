@@ -6,6 +6,7 @@ public import CertiFFI.Card.Interrupt.IndexedAddress
 public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.IndexedSites
 public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.RegisterSites
 public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.RecordedReplay
+public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.StorePreRow
 public import CertiFFI.Programs.Signer.Function.CTKernel.Gen.CtFeNorm
 public import CertiFFI.Programs.Signer.Function.CTKernel.Gen.CtFeIsZero
 
@@ -185,6 +186,9 @@ elab "replay_row" : tactic => withMainContext do
   | ``Listing.Op.ldrshU | ``Listing.Op.ldrswU | ``Listing.Op.ldursb | ``Listing.Op.ldursh
   | ``Listing.Op.ldursw | ``Listing.Op.stur | ``Listing.Op.sturb =>
     evalTactic (← `(tactic| offset_row))
+  | ``Listing.Op.strPre =>
+    let x ← PrettyPrinter.delab (← withTransparency .all (whnf op)).appArg!
+    evalTactic (← `(tactic| str_pre_row $x))
   | ``Listing.Op.ldrReg | ``Listing.Op.strReg | ``Listing.Op.ldrbReg | ``Listing.Op.strbReg
   | ``Listing.Op.ldrhReg | ``Listing.Op.strhReg | ``Listing.Op.ldrsbReg | ``Listing.Op.ldrshReg
   | ``Listing.Op.ldrswReg => evalTactic (← `(tactic| indexed_row))
