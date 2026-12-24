@@ -210,7 +210,7 @@ certify Unit.f (a : U32 @ x3) (b : U32 @ x2) returns U32 @ x1 frame 0 keeps abi
         report = dict(stage="complete", status="pass", abi="scalar", accepted={
             "certificates": [{"theorem": f"Demo.{n}.certified", "model": n} for n in "fgh"]})
         self.assertNotIn("INTERRUPTED", summary(report))
-        gap = dict(function="g", word=0, instruction="strPre", reason="no retry proof for this instruction")
+        gap = dict(function="g", word=0, instruction="0xf81f0ffe, strPre", reason="no retry proof for this instruction")
         text = summary({**report, "interrupted": dict(symbols=["f"], missing={"g": gap, "h": gap})})
         self.assertIn("INTERRUPTED RUNS: proved for the same model: f.interrupted. This theorem asks for more", text)
         for condition in ("a direct call", "GB10", "no other thread", "All of these are assumed, not proved", "Entry and Physical in",
@@ -218,8 +218,8 @@ certify Unit.f (a : U32 @ x3) (b : U32 @ x2) returns U32 @ x1 frame 0 keeps abi
             self.assertIn(condition, text)
         for path in re.findall(r"CertiFFI/\S+\.lean", text):
             self.assertTrue((Path(__file__).parents[3] / path).is_file(), path)
-        self.assertIn("NO RESULT FOR INTERRUPTED RUNS of g: word 0 (strPre): no retry proof for this", text)
-        self.assertIn("NO RESULT FOR INTERRUPTED RUNS of h: word 0 (strPre) in g, which it reaches: no", text)
+        self.assertIn("NO RESULT FOR INTERRUPTED RUNS of g: word 0 (0xf81f0ffe, strPre): no retry proof for this", text)
+        self.assertIn("NO RESULT FOR INTERRUPTED RUNS of h: word 0 (0xf81f0ffe, strPre) in g, which it reaches: no", text)
 
     def test_summary_names_scalar_and_array_witnesses(self):
         report = dict(stage="complete", status="pass", abi="array", scalar_functions=["f"], accepted={

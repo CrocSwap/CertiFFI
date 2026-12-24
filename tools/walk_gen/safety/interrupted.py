@@ -3,7 +3,7 @@
 
 The statement is read from the generated `Spec`, so it has the same entry conditions
 and the same result for every form. It adds the conditions for interrupted runs.
-The module imports the author's file. The author's file does not change.
+`Gen.Interrupted` imports the author's file, `Gen.Retry` does not. The author's file does not change.
 """
 from dataclasses import dataclass
 import re
@@ -67,7 +67,7 @@ def missing(fn, functions):
     for f in (fn, *(functions[n] for n in _reached(fn, functions))):
         for i, (row, width) in enumerate(zip(f.rows, f.widths, strict=True)):
             if (reason := row_gap(row, width)) is not None:
-                return Missing(f.name, i, row.tag, reason)
+                return Missing(f.name, i, f"{f.words[i]:#010x}, {row.tag}", reason)
     return None
 
 

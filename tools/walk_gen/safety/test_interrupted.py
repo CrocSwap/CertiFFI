@@ -102,9 +102,11 @@ class InterruptedTests(unittest.TestCase):
             text, gaps = self.emit()
         # The message names the function that contains the instruction, also for its callers.
         self.assertEqual(text, "")
-        self.assertEqual({n: (g.function, g.word, g.instruction) for n, g in gaps.items()},
+        self.assertEqual({n: (g.function, g.word, g.instruction.split(", ")[1]) for n, g in gaps.items()},
                          {"bump": ("bump", 0, "addImm"), "thrice": ("bump", 0, "addImm"),
                           "again": ("bump", 0, "addImm"), "same": ("same", 0, "addImm")})
+        # A user can look up the word itself in a listing.
+        self.assertEqual(gaps["again"].instruction, f"{self.functions['bump'].words[0]:#010x}, addImm")
         with patch.object(interrupted, "PLAIN", interrupted.PLAIN - {"addShift"}):
             text, gaps = self.emit()
         self.assertEqual(set(gaps), {"thrice", "again"})
