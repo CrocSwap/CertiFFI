@@ -1,3 +1,4 @@
+import ast
 import json
 import re
 import unittest
@@ -28,6 +29,34 @@ def proofs(copy, count):
     return found
 
 
+class ImportTests(unittest.TestCase):
+    def test_list_has_what_the_generator_writes(self):
+        """A new import in the generator needs a line in accept.lean, and a look at the notations it brings."""
+        here = Path(__file__).parent
+        library = here.parents[2] / "CertiFFI/Card/Entry/CallSafety"
+        body = re.search(r"def libraryImports : List Name :=\n(.*?)\n\n", (here / "accept.lean").read_text(), re.S)[1]
+        entry, walk, rest = body.split("].map")
+        allowed = {f"CertiFFI.Card.Entry.CallSafety.{n}" for n in re.findall(r'"(\w+)"', entry)}
+        allowed |= {f"CertiFFI.Card.Walk.{n}" for n in re.findall(r'"(\w+)"', walk)}
+        allowed |= set(re.findall(r"`(CertiFFI[\w.]+KitStpW)", rest))
+        for name in allowed:
+            self.assertTrue((here.parents[2] / (name.replace(".", "/") + ".lean")).is_file(), name)
+        written = set()
+        for file in ("certification.py", "compose.py", "local_dispatch.py", "known_call.py", "known_return.py"):
+            if not (here / file).is_file():
+                continue
+            for node in ast.walk(ast.parse((here / file).read_text())):
+                if isinstance(node, ast.Constant) and isinstance(node.value, str):
+                    if re.fullmatch(r"CertiFFI(\.\w+)+", node.value):
+                        written.add(node.value)
+                    elif re.fullmatch(r"[A-Z]\w+", node.value) and (library / f"{node.value}.lean").is_file():
+                        written.add(f"CertiFFI.Card.Entry.CallSafety.{node.value}")
+        # These are for the module with the examples, which comes after the author's file.
+        late = {f"CertiFFI.Card.Entry.CallSafety.Platform{n}" for n in ("Entry", "Output", "Stack", "Table")}
+        self.assertGreater(len(written - late), 20)
+        self.assertEqual(written - late - allowed, set())
+
+
 class UserTextTests(unittest.TestCase):
     def check(self, text, change=lambda s: s, attempt=1, cases=None, spans=None):
         copy = change(matrix.author(text, "Test", attempt, cases)[0]).encode()
@@ -46,7 +75,7 @@ class UserTextTests(unittest.TestCase):
                 with self.subTest(text=text, cases=cases):
                     self.check(text, cases=cases)
                     copy = matrix.author(text, "Test", 1, cases)[0].encode()
-                    self.assertTrue(copy.startswith(text[:20].encode(), user_text.begin(copy, "Test", 1)))
+                    self.assertTrue(copy.startswith(text[:20].encode(), user_text.begin(text.encode(), copy, "Test", 1)))
 
     def test_one_change(self):
         """A number, a name, a comment, a line more and a line less, in the first, the second and the only function."""
@@ -111,6 +140,24 @@ class UserTextTests(unittest.TestCase):
         report = dict(stage="copy of the author file", status="invalid", reason=why)
         self.assertEqual(matrix.summary(report), f"Check failed at copy of the author file. {why}")
 
+    def test_file_begins_with_the_line_of_the_tool(self):
+        """R1's case. The line belongs to the user if the tool did not add one of its own."""
+        text = user_text.BUDGET.decode() + ONE
+        head = len(user_text.HEAD.format("Test"))
+        for added in (0, 1):
+            copy = user_text.HEAD.format("Test") + user_text.BUDGET.decode() * added + text + "\n    by rfl\n"
+            with self.subTest(added=added):
+                self.assertEqual(user_text.begin(text.encode(), copy.encode(), "Test", 1),
+                                 head + len(user_text.BUDGET) * added)
+                user_text.compiled(text.encode(), copy.encode(), "Test", 1, proofs(copy.encode(), 1))
+                bad = copy.replace("x + 4", "x + 7").encode()
+                with self.assertRaisesRegex(ValueError, "line 4 differs"):
+                    user_text.compiled(text.encode(), bad, "Test", 1, proofs(bad, 1))
+        # A line that the tool added and the user does not have is the tool's, a second one is a fault.
+        copy = (user_text.HEAD.format("Test") + user_text.BUDGET.decode() * 2 + ONE + "\n    by rfl\n").encode()
+        with self.assertRaisesRegex(ValueError, "line 1 differs"):
+            user_text.compiled(ONE.encode(), copy, "Test", 1, proofs(copy, 1))
+
     def test_pass_two(self):
         text = ONE + " by\n  rfl\n"
         self.check(text, attempt=2)
@@ -118,13 +165,31 @@ class UserTextTests(unittest.TestCase):
         self.refused("line 7 differs", text, lambda s: s.replace("rfl\n", "rfl\n  skip\n"), attempt=2)
 
     def test_file_for_pass_two(self):
+        head = user_text.HEAD.format("Test")
+
+        def spans(copy):
+            """Lean ends the proof before the comment on the goal, or before the next command."""
+            start = copy.index(b"models f by") + len(b"models f ")
+            ends = [copy.find(s, start) for s in (b"\n  -- Prove", b"\ndef h", b"\nopen Nat")]
+            return [(start, min(e for e in ends if e > 0))]
         for text in (ONE, ONE + "\n", ONE + "\n-- by hand\n", ONE.replace("\n", "\r\n") + "\r\n"):
-            copy = matrix.pass_two(text, "Test", {}, "⊢ a = b")
+            copy = head + matrix.pass_two(text, "Test", {}, "⊢ a = b")
+            lf = copy.replace("\r\n", "\n")
             with self.subTest(text=text):
-                user_text.offered(text.encode(), copy.encode())
-                for old, new in (("x + 4", "x + 7"), ("A comment", "No comment"), ("models f", "models g")):
-                    with self.assertRaisesRegex(ValueError, "does not contain your text unchanged.*fault of the tool"):
-                        user_text.offered(text.encode(), copy.replace(old, new, 1).encode())
+                user_text.offered(text.encode(), copy.encode(), "Test", spans(lf.encode()))
+                for old, new, why in (
+                        ("x + 4", "x + 7", "your text unchanged: line 3"), ("A comment", "No comment", "unchanged: line 1"),
+                        ("def f", "open Nat\ndef f", "unchanged: line 3"),
+                        ("\n  -- Prove", "\ndef h := 1\n  -- Prove", "contains more"),
+                        ("⊢ a = b\n", "⊢ a = b\nopen Nat\n", "contains more"),
+                        ("\n  -- These", "\ndef h := 1\n  -- These", "contains more|your text unchanged")):
+                    self.assertIn(old, lf)
+                    bad = lf.replace(old, new, 1).encode()
+                    with self.assertRaisesRegex(ValueError, f"pass 2 .*({why}).*fault of the tool"):
+                        user_text.offered(text.encode(), bad, "Test", spans(bad))
+                for wrong in ([], spans(lf.encode()) * 2):
+                    with self.assertRaisesRegex(ValueError, "exactly one proof.*fault of the tool"):
+                        user_text.offered(text.encode(), copy.encode(), "Test", wrong)
 
 
 if __name__ == "__main__":

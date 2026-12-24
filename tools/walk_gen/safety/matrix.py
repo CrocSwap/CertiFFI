@@ -1178,7 +1178,7 @@ def run_case(elf, source_file, attempt, out, ns, gen, result, interrupted=False)
         lake = local_mirrors(out, result)
         # The parser needs only the small module that declares layout and certify.
         result["stage"] = "author syntax"
-        start = str(user_text.begin(source.encode(), ns, attempt))
+        start = str(user_text.begin(text.encode(), source.encode(), ns, attempt))
         rendered = str((out / "Author.lean").resolve())
         record_command(out, "Certify", [*lake, "build", READERS.get(kind, CERTIFY)], result)
         reading = ask("syntax", "syntax", rendered, start, READERS.get(kind, CERTIFY))
@@ -1204,7 +1204,18 @@ def run_case(elf, source_file, attempt, out, ns, gen, result, interrupted=False)
             if (kind is None and not arr and len(names) == 1 and attempt == 1 and result.get("value_goals")
                     and only_comparison(out)):
                 second = pass_two(text, ns, certification.cases(elf, text), full_goals(out)).encode()
-                user_text.offered(source_file.read_bytes(), second)
+                whole = user_text.HEAD.format(ns).encode() + second
+                (out / "pass2.lean").write_bytes(whole)
+                try:
+                    spans = ask("pass2", "syntax", str((out / "pass2.lean").resolve()),
+                                str(user_text.begin(text.encode(), whole, ns, 2)), CERTIFY)["proofs"]
+                except (RuntimeError, ValueError):
+                    spans = []  # Lean cannot read the file. The next line says whose fault this is.
+                try:
+                    user_text.offered(source_file.read_bytes(), whole, ns, spans)
+                except ValueError:
+                    result["stage"] = "file for pass 2"
+                    raise
                 result["pass2"] = "Author-pass2.lean"
                 (out / result["pass2"]).write_bytes(second)
             raise

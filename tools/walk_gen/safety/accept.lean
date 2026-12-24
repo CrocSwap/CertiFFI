@@ -407,7 +407,7 @@ unsafe def constants (mod : Name) : IO (Array Import × Array (Name × ConstantI
 
 /-- The author's file imports generated modules. A notation, a macro or an instance there could change what the
 author's text means. So a generated module may only add to these extensions of Lean, and any other one refuses the
-run. The list was measured on 822 modules of every kind of function. `sizeOfOnly` treats instances. -/
+run. The list was measured on 822 modules, some of older versions. `sizeOfOnly` treats instances. -/
 def harmless : List String := [
   -- Compiled code, and what the compiler notes about it. A model is compared in the kernel, not run.
   "Lean.Compiler.LCNF.UnreachableBranches.functionSummariesExt", "Lean.Compiler.LCNF.baseExt",
@@ -422,17 +422,33 @@ def harmless : List String := [
   "_private.Lean.Compiler.MetaAttr.0.Lean.declMetaExt", "_private.Lean.Compiler.MetaAttr.0.Lean.metaExt",
   -- Help for proofs. It can make a proof fail or succeed, and the kernel checks every proof.
   "Lean.Meta.Grind.grindExt", "Lean.Meta.simpExtension", "Lean.Meta.congrKindsExt", "Lean.backwardDefeqAttr",
+  -- `reducibilityCore` has only definitions of the module itself. Lean keeps others in `reducibilityExtra`.
   "Lean.defeqAttr", "reducibilityCore",
   -- Facts about structures and matches of the module itself.
   "Lean.Meta.Match.Extension.extension", "Lean.auxRecExt", "Lean.noConfusionExt", "Lean.projectionFnInfoExt",
   "_private.Lean.Structure.0.Lean.structureExt",
-  -- Names. A name that hides one of the author's or of the library is found elsewhere in this file.
+  -- Names. They can lead the author's text only to a constant of the generated module itself. `accept` refuses a
+  -- model that reaches one, in a type or in a value ("which was generated from the program"), and it writes the
+  -- statement itself, so nothing else of a certify line gets into the certificate.
   "Lean.protectedExt", "_private.Lean.Namespace.0.Lean.namespacesExt",
   "_private.Lean.OriginalConstKind.0.Lean.privateConstKindsExt",
   -- Notes for editors, linters and the build, and the axioms, which are counted here again.
   "Lean.Linter.lintLogExt", "Lean.Meta.completionBlackListExt", "Lean.declRangeExt", "Lean.deprecatedModuleExt",
   "Lean.docStringExt", "_private.Lean.Compiler.ModPkgExt.0.Lean.modPkgExt",
   "_private.Lean.ExtraModUses.0.Lean.extraModUses", "_private.Lean.Util.CollectAxioms.0.Lean.exportedAxiomsExt"]
+
+/-- The library modules that `Gen.Paths` and `Gen.Image` may import. The author's file sees all of them, with their
+notations. `test_user_text` compares the list with the generator. -/
+def libraryImports : List Name :=
+  (["BranchValue", "ByteAccess", "Certify", "ExitCertify", "Finish", "FlagValue", "FrameSlots", "KnownCall",
+    "LayoutPlan", "LoadPost", "LocalAccess", "Loop", "LoopArray", "LoopBitfield", "LoopBranch", "LoopByte",
+    "LoopCompare", "LoopControl", "LoopEnd", "LoopExit", "LoopExitValue", "LoopFold", "LoopJoin", "LoopScalar",
+    "Return", "SavePair", "StoreListAdd", "StoreListWords", "StoreMapValue",
+    "Table", "TransferOps", "ValueJoin", "ValueSigned", "VersionSnapshots"].map
+      (`CertiFFI.Card.Entry.CallSafety ++ Name.mkSimple ·)) ++
+  (["OpStepBranch", "OpStepCompare", "OpStepLogic", "OpStepNop", "OpStepPre", "OpStepScalar", "OpStepShiftSelect",
+    "OpStepSigned", "Uxtx"].map (`CertiFFI.Card.Walk ++ Name.mkSimple ·)) ++
+  [`CertiFFI.Card.Rules.Release.Export.KitStpW, `Init]
 
 /-- Lean itself adds an instance of `SizeOf` for each structure. No other instance is allowed. -/
 unsafe def sizeOfOnly (consts : Std.HashMap Name ConstantInfo) (entry : EnvExtensionEntry) : Bool :=
@@ -443,9 +459,13 @@ unsafe def sizeOfOnly (consts : Std.HashMap Name ConstantInfo) (entry : EnvExten
     ((consts[n]?.map (·.type.getForallBody.isAppOf ``SizeOf)).getD false)
   | none => false
 
-unsafe def checkEntries (mod : Name) : IO Unit := do
+unsafe def checkEntries (ns mod : Name) : IO Unit := do
   let file ← findOLean mod
-  let (_, consts) ← constantsIn file
+  let (imports, consts) ← constantsIn file
+  for i in imports do
+    unless libraryImports.contains i.module || mod == ns ++ `Gen.Image && i.module == ns ++ `Gen.Paths do
+      throw <| .userError <| s!"the generated module {mod.componentsRev.head!} imports a module that this tool does not " ++
+        s!"allow there ({i.module}). This is a fault of the tool, not of your file. Report this to the tool owner"
   let consts := .ofList consts.toList
   for (data, _) in ← readModuleDataParts (← layers file) do
     for (ext, entries) in data.entries do
@@ -2069,7 +2089,7 @@ def untouched (author : NameSet) (allowed : Name → List Name)
 unsafe def accept (ns layout : Name) (request : String) : IO Json := do
   let asked ← IO.ofExcept (requests request)
   -- The author's file sees these two, and what they add to Lean was in force while it was read.
-  for m in [ns ++ `Gen.Paths, ns ++ `Gen.Image] do checkEntries m
+  for m in [ns ++ `Gen.Paths, ns ++ `Gen.Image] do checkEntries ns m
   -- Replay. Only modules outside this run are imported.
   let mods := [ns ++ `Gen.Paths, ns ++ `Gen.Image, ns ++ `Author, ns ++ `Gen.Cases, ns ++ `Gen.Witnesses] ++
     if asked.any (·.interrupted) then [ns ++ `Gen.Retry, ns ++ `Gen.Interrupted] else []

@@ -44,19 +44,21 @@ def files(path, out, ns, attempt, proofs):
     return digest
 
 
-def begin(copy, ns, attempt):
-    """Where the user's text begins in the file that Lean compiles."""
+def begin(user, copy, ns, attempt):
+    """Where the user's text begins in the file that Lean compiles. The user's file can start with the same line
+    that the tool adds for its proofs."""
     head = HEAD.format(ns).encode()
     if not copy.startswith(head):
         _refuse(f"{WHAT}: the first lines, which the tool writes itself, are not as expected")
-    return len(head) + len(BUDGET) * (attempt == 1 and copy.startswith(BUDGET, len(head)))
+    own = user.startswith(BUDGET) and not copy.startswith(BUDGET * 2, len(head))
+    return len(head) + len(BUDGET) * (attempt == 1 and copy.startswith(BUDGET, len(head)) and not own)
 
 
 def compiled(user, copy, ns, attempt, proofs):
     """`user` and `copy` are the bytes of both files. `proofs` has the first and last byte position of each
     `by` block of a certify line in the copy."""
     user, copy = _lf(user), _lf(copy)
-    at = begin(copy, ns, attempt)
+    at = begin(user, copy, ns, attempt)
     if attempt == 2:
         return _same(user, copy[at:], WHAT)
     kept = []
@@ -73,11 +75,17 @@ def compiled(user, copy, ns, attempt, proofs):
     _same(user, b"".join(kept) + copy[at:], WHAT)
 
 
-def offered(user, copy):
-    """The file for pass 2 is the user's file with ` by` after the certify line, and then the proof."""
+def offered(user, copy, ns, proofs):
+    """The file for pass 2 is the user's file with ` by` after the certify line, and then the proof. The user gives
+    it back as their own, so nothing else may stand in it. Only comments may follow the proof."""
     user, copy = _lf(user).rstrip(), _lf(copy)
-    same = next((i for i, (a, b) in enumerate(zip(user, copy)) if a != b), min(len(user), len(copy)))
-    # The user's text can go on with the same letters as ` by`.
-    if not any(copy.startswith(b" by" + user[i:] + b"\n", i) for i in range(max(0, same - 3), same + 1)):
-        _same(user, copy[:len(user)], "the file that the tool wrote for pass 2 does not contain your text unchanged")
-        _refuse("the file that the tool wrote for pass 2 does not contain your text unchanged")
+    at, what = begin(user, copy, ns, 2), "the file that the tool wrote for pass 2"
+    if len(proofs) != 1:
+        _refuse(f"{what} does not have exactly one proof")
+    (start, stop), = proofs
+    rest = user[max(0, start - 1 - at):]
+    _same(user, copy[at:start - 1] + copy[start + 2:start + 2 + len(rest)], f"{what} does not contain your text unchanged")
+    if (copy[start - 1:start + 2] != b" by" or not copy.startswith(b"\n", start + 2 + len(rest))
+            or stop < start + 2 + len(rest)
+            or any(line.strip() and not line.lstrip().startswith(b"--") for line in copy[stop:].split(b"\n"))):
+        _refuse(f"{what} contains more than your text and one proof")

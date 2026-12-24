@@ -148,6 +148,10 @@ certify Unit.f (a : U32 @ x0) returns U32 @ x0 frame 0 keeps abi
             def command(out, key, command, report):
                 if key == "syntax":
                     return '{"certify": []}'
+                if key == "pass2":
+                    copy = (out / "pass2.lean").read_bytes()
+                    start = copy.index(b"models twice by") + len(b"models twice ")
+                    return json.dumps({"proofs": [[start, copy.index(b"\n  -- Prove what")]]})
                 if key != "Author":
                     return ""
                 lines = (out / "Author.lean").read_text().splitlines()
@@ -724,7 +728,7 @@ certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi
         self.assertEqual((layout, names, arr), ("Demo", ("a", "b"), False))
         # Each declaration gets its own tactic, and no line of the author moves.
         start = source.index("layout Demo")
-        self.assertEqual(matrix.user_text.begin(source.encode(), "Test", 1), len(source[:start].encode()))
+        self.assertEqual(matrix.user_text.begin(text.encode(), source.encode(), "Test", 1), len(source[:start].encode()))
         shown = source[start:].splitlines()
         for ours, line in zip(text.splitlines(), shown):
             self.assertTrue(line.startswith(ours), line)
