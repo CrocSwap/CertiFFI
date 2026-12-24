@@ -10,6 +10,10 @@
   without an error. We have not run that case. The tool now refuses every file in which another load segment touches a
   page with code of the function, also some harmless ones. If you have an older pass, run the tool again on the same
   file.
+- A `certify` line must now give the result in X0. A result in another register is refused, because a C caller does not
+  look for it there. The tool also refuses a name in a `certify` line if Lean takes it for one of your definitions and
+  a reader could take it for another one. The theorems were true, but they could say something else than a reader
+  thought. If you have an older pass, run the tool again.
 - In OSWitness an interrupt may now become pending, or replace one that is waiting, between any two steps of the
   thread. These trust statements use the same step, so they now also speak about runs with such interrupts:
   `Deploy.TrustV0`, `Deploy.Trust`, `Deploy.MemLink.TrustLink`, `Deploy.MemLink.TrustFrom`,
@@ -69,6 +73,10 @@
   with a page fault. The theorems have not changed.
 - Addition of 2026-12-24: the results about the comparison don't cover the call that the signing program
   itself makes, because it comes before the program has locked itself down. The README did not say so.
+- Addition of 2026-12-24: if a virtual machine has run on the computer since it was started, it is possible
+  that none of the three results applies, not even to a run without interruption. It can leave a value in
+  MAIR_EL1, a hidden setting of the processor, that the conditions don't allow. The theorems have always
+  had this condition. The README did not say so.
 - The proofs use IsaWitness v0.18 and OSWitness v0.16.
 - The release checker now recognizes both approved reviewer names, `reviewer-2` and `review-r2b`.
   It still checks that the reviewer matches the recorded verdict and that the evidence matches the binary.

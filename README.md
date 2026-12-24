@@ -41,7 +41,8 @@ CertiFFI may be useful if you:
 - **ship cryptography, wallets or signing software** and want assurance about the binary, not only the source;
 - **depend on hand-written assembly or an optimizing compiler**, and don't want to take either on faith;
 - **audit or certify security-critical code** and want claims that a computer can recheck;
-- **do verification research** and want a worked example that goes all the way from mathematics to a real chip.
+- **do verification research** and want to see how far a proof can go today from the mathematics towards a real chip,
+  and what is still missing.
 
 ## Where it stands
 
@@ -93,8 +94,12 @@ two different numbers, and the two values that the first instruction has loaded 
 
 The example for signing uses the secret keys 1 and 2, a message hash of 32 zero bytes and no extra data. The interrupts
 come before the first instruction, and then the function runs to its end without another one. So it doesn't show that
-the conditions can also hold when an interrupt comes while the function is signing. It doesn't say whether the function
-reports success or failure. Its result rests on the same five mathematical facts as the signing claim.
+the conditions can also hold when an interrupt comes while the function is signing. This gap matters. In our one
+measurement, on a slow core and with a debugger attached, a signing call took about 1 millisecond, and the timer
+interrupted that core about 1000 times a second. That is about one timer interrupt for each call, so we expect most
+calls to be interrupted while they sign. We have not counted the interrupts within a call, and we have not measured a
+call without a debugger or on a fast core. The example doesn't say whether the function reports success or failure. Its
+result rests on the same five mathematical facts as the signing claim.
 
 The fifth example is for the comparison and has one page fault and no interrupts. The function compares 0 with 0. After
 the start, the page with both numbers is taken away. The first instruction reads from this page, so it faults. In the
@@ -105,10 +110,10 @@ from the fault to the return. No example has more than one page fault, a page fa
 function's code, or page faults and interrupts together.
 
 The examples for the comparison don't show that the conditions can also hold when an interrupt comes later in the
-function. In the four examples with interrupts, a single return instruction stands in for the Linux kernel. In those
-for the comparison it does not touch the two loaded values, so the examples don't test how Linux saves and restores
-registers. The machine and the starting states are built by hand. They are not the signing program's real launch, and
-nothing in the examples was measured on a GB10.
+function. In the four examples with interrupts, a single return instruction stands in for the Linux kernel. It does not
+change the function's general registers, so no example tests how Linux saves and restores them. The machine and the
+starting states are built by hand. They are not the signing program's real launch, and nothing in the examples was
+measured on a GB10.
 
 | Function | What is proved |
 |---|---|
