@@ -291,7 +291,12 @@ def _helpers(text):
 SPLIT = 256
 
 
-def _scalar_start(fn, model, words):
+def _low(words, keep):
+    """Name the low bits of each narrow argument. A pass-2 proof also keeps the equation."""
+    return [(x, bits, f"(try generalize {f'low_{x} : ' * keep}BitVec.setWidth {bits} {x} = {x})") for x, bits in words.items()]
+
+
+def _scalar_start(fn, model, words, short=False):
     """Compare the values case by case, before broad simp can reorder them.
 
     A residual goal backtracks to the regular scalar tactic, which also prints it.
@@ -304,19 +309,22 @@ def _scalar_start(fn, model, words):
         conditions += f", {NARROW}"
     opened = (f"unfold {fn}.scalarValue; (try unfold {fn}.branchTaken {fn}.onTaken {fn}.onFall); "
               f"(try simp only [{plain}])")
-    opened += "".join(f"; (try generalize BitVec.setWidth {bits} {x} = {x})" for x, bits in words.items())
+    opened += "".join(f"; {name}" for _, _, name in _low(words, short))
+    if short:
+        return f"({opened}; "
     first = f"{opened}; (try simp [{model}, {conditions}])"
     return f"first | ({first} <;> {CASES}) | ({first} <;> {ONE_BIT} <;> {CASES}) | ({opened}; "
 
 
-def _scalar(fn, model, words, rules, hidden, cases=1, *, helpers=(), types=()):
+def _scalar(fn, model, words, rules, hidden, cases=1, *, helpers=(), types=(), short=False):
     """Compare the values case by case, before broad simp can reorder them.
 
     The low bits of a register that holds a narrow argument get the name of that
     argument. The upper bits do not occur in a goal that can be proved. The last
     alternative always succeeds and leaves the goal that the author sees, without
     the names of the library in it. A failed grind reports a contradiction goal, so
-    it backtracks to the simplified equality. Lean still checks closure.
+    it backtracks to the simplified equality. Lean still checks closure. The short
+    form only has the steps that lead to that goal.
     """
     plain, conditions = PLAIN + ", " + BITS, CONDITIONS
     if words:
@@ -326,13 +334,15 @@ def _scalar(fn, model, words, rules, hidden, cases=1, *, helpers=(), types=()):
         conditions += f", {NARROW}"
     model = ", ".join([model, *helpers])
     named = "".join(f"; (try simp only [{BRANCH}.lowTest {bits} {x} _ (by decide), {LITERALS}])"
-                    f"; (try generalize BitVec.setWidth {bits} {x} = {x})" for x, bits in words.items())
+                    f"; {name}" for x, bits, name in _low(words, short))
     opened = f"unfold {fn}.scalarValue; (try simp only [{plain}]){named}"
     steps = f"unfold {fn}.scalarValue; simp (config := {{zeta := false}}) only [{model}, {CHAIN}, {PLAIN}]"
     # Equal values only share a name if their types are spelled alike.
     plainly = "".join(f"; (try unfold {ty})" for ty in types)
     chain = (f"{steps} <;> ((try skip){named}{plainly}; (try extract_lets); (try clear_value *); "
              "first | with_reducible rfl | (simp only [BitVec.add_comm, BitVec.mul_comm]; done))")
+    if short:
+        return f"({steps}{named})" if cases > SPLIT else f"({opened}; (try simp [{rules}]))"
     if cases > SPLIT:
         return f"first | ({chain}) | ({steps}{named})"
     return (f"first | ({chain}) | ({opened}; (try simp [{model}, {conditions}]) <;> "
@@ -463,7 +473,7 @@ def _author(text, ns, attempt, cases=None, *, short=False):
             rules += f", {scalar}.shiftFactor, BitVec.or_comm, {CONDITIONS}"
             tactic = _scalar(f"{layout}.{name}", match[1], typed_spec.words(text, name),
                              rules, hidden, cases[name], helpers=[n for n in _helpers(text) if n != match[1]],
-                             types=_names(text, "abbrev"))
+                             types=_names(text, "abbrev"), short=short)
             return rendered + f"\n    by all_goals {tactic}\n", layout, name, arr
         if not arr:
             scalar = "CertiFFI.Card.Entry.CallSafety.Scalar"
@@ -472,10 +482,10 @@ def _author(text, ns, attempt, cases=None, *, short=False):
             rules += ", CertiFFI.Card.Walk.WordResult.low_widen"
             rules += f", {scalar}.shiftFactor, BitVec.or_comm, {CONDITIONS}"
         if not arr:
-            start = _scalar_start(f"{layout}.{name}", match[1], typed_spec.words(text, name))
+            start = _scalar_start(f"{layout}.{name}", match[1], typed_spec.words(text, name), short)
         # Failed grind reports a contradiction goal. Backtrack so the author
         # sees the simplified value equality instead. Lean still checks closure.
-        finish = "" if arr else " <;> first | rfl | grind only | skip)"
+        finish = "" if arr else ")" if short else " <;> first | rfl | grind only | skip)"
         if kind is None and interfaces[name].parameters:
             finish = " <;> first | (split <;> simp_all) | skip"
         if kind == "record":
@@ -585,6 +595,26 @@ def value_goals(detail):
     return "\n".join(goals)
 
 
+def _declaration_at(text, line):
+    """The kind and name of the last declaration that starts at or above a line."""
+    above = "\n".join(typed_spec._headers(text).split("\n")[:line])
+    names = re.findall(r"(?m)^\s*(?:noncomputable\s+)?(certify|def|abbrev|theorem)\s+([A-Za-z_][\w.]*)", above)
+    return names[-1] if names else (None, None)
+
+
+def only_comparison(out):
+    """Whether every error of the author's file is one of its certify line, none of an own lemma."""
+    errors = module_errors((out / "Author.log").read_text(errors="replace"), "Author.lean")
+    lines = re.findall(r"(?m)^(?:error: )?(?:.*/)?Author\.lean:(\d+):\d+:", errors)
+    text = (out / "Author.lean").read_text()
+    return bool(lines) and all(_declaration_at(text, int(n))[0] == "certify" for n in lines)
+
+
+def full_goals(out):
+    """The goals of the comparison. The message shortens long ones, the file for pass 2 must not."""
+    return value_goals(module_errors((out / "Author.log").read_text(errors="replace"), "Author.lean"))
+
+
 def program_value(out, errors):
     """The function whose comparison was not decided, with its computed value as a definition.
 
@@ -594,11 +624,9 @@ def program_value(out, errors):
     author, image = out / "Author.lean", out / "Gen.Image.lean"
     if not at or not author.is_file() or not image.is_file():
         return None
-    above = "\n".join(typed_spec._headers(author.read_text()).split("\n")[:int(at[1])])
-    names = re.findall(r"(?m)^\s*(?:noncomputable\s+)?(certify|def|abbrev|theorem)\s+([A-Za-z_][\w.]*)", above)
-    if not names or names[-1][0] != "certify":
+    kind, name = _declaration_at(author.read_text(), int(at[1]))
+    if kind != "certify":
         return None
-    name = names[-1][1]
     own = re.search(rf"(?ms)^namespace \S+\.{re.escape(name)}$(.*?)(?=^namespace |\Z)", image.read_text())
     value = own and next((x for x in own[1].split("\n\n") if x.lstrip().startswith("def scalarValue ")), None)
     return f"{name}:\n{value.strip()}" if value else None
@@ -608,7 +636,7 @@ def defined(text):
     """The line, the last name as written and the full name of every definition in a text without comments."""
     scopes = []
     for number, line in enumerate(text.split("\n"), 1):
-        m = re.match(r"\s*(namespace|section|end|def|abbrev|theorem)\b[ \t]*([\w.]*)", line)
+        m = re.match(r"\s*(namespace|section|end|def|abbrev|theorem)\b[ \t]*([\w.'!?]*)", line)
         if not m:
             continue
         if m[1] == "end":
@@ -617,6 +645,44 @@ def defined(text):
             scopes.append(m[2] if m[1] == "namespace" else "")
         else:
             yield number, m[2].split(".")[-1], ".".join(filter(None, [*scopes, m[2]]))
+
+
+def opened(text):
+    """The namespaces that are open at the end of a text without comments."""
+    scopes = [[]]
+    for m in re.finditer(r"(?m)^\s*(namespace|section|end|open)\b([^\n(]*)", text):
+        if m[1] == "open":
+            scopes[-1] += re.split(r"\s(?:in|hiding|renaming)\b", m[2])[0].split()
+        elif m[1] == "end":
+            del scopes[max(1, len(scopes) - 1):]
+        else:
+            scopes.append([])
+    return [name for scope in scopes for name in scope]
+
+
+def other_reading(text):
+    """A name in a certify line that Lean reads as another one than a reader does. Else None.
+
+    The certificate of Demo.f is the theorem Demo.f.certified, so Lean first looks for `g` as Demo.f.g and Demo.g.
+    """
+    text = typed_spec._headers(text)
+    word = r"(?<![\w.'!?])[^\W\d][\w.'!?]*"
+    for line in re.finditer(rf"\bcertify\s+({word})(.*?)\bmodels\s+({word})", text, re.DOTALL):
+        before = text[:line.start()]
+        lines = {full: number for number, _, full in defined(before)}
+        parts = line[1].split(".")
+        scopes = [".".join(parts[:n]) for n in range(len(parts), 0, -1)]
+        # The name of an argument is new. A type only counts if the author wrote it without a namespace too.
+        names = [(m.start() + line.start(2), m[0]) for m in re.finditer(rf"(?<!\()(?<!\(\s){word}", line[2]) if m[0] in lines]
+        for at, name in [*names, (line.start(3), line[3])]:
+            full = next((f"{s}.{name}" for s in scopes if f"{s}.{name}" in lines), None)
+            # Without a second definition that a reader could mean, the checker itself decides.
+            if full and {name, *(f"{o}.{name}" for o in opened(before))} & {*lines} - {full}:
+                return (f"author file line {text.count(chr(10), 0, at) + 1}: Lean reads the name {name} in this certify line as "
+                        f"your {full} from line {lines[full]}, and a reader could take it for another "
+                        f"definition. Decide which one you mean. Then rename your {full}, and in this line write the name of "
+                        "the one you mean")
+    return None
 
 
 def taken_name(out, key):
@@ -808,7 +874,11 @@ def _summary(report):
                 if report.get("exhausted"):
                     label = ("The default proof ran out of its budget. A shorter one leaves these goals.\n"
                              + label)
-                return label + "\n" + report["value_goals"] + also
+                more = (f"\n{report['pass2']} in the output folder is your file for pass 2. It starts where pass 1 stopped. "
+                        "Look first whether each goal above can be true for every input. Then put its proof at the end of the "
+                        "file and run it with --pass 2 and a new output folder."
+                        if report.get("pass2") else "")
+                return label + "\n" + report["value_goals"] + more + also
             if report.get("program_value"):
                 return ("The comparison with the model did not finish. Check the model against the value "
                         "that the program computes, or supply a proof in pass 2.\n" + report["program_value"] + also)
@@ -933,6 +1003,19 @@ def show_goals(out, text, ns, lake, report):
         pass
 
 
+def pass_two(text, ns, cases, goals):
+    """The author's file for pass 2: the steps that lead to the shown goal, then a gap for its proof."""
+    source, *_ = author(text, ns, 1, cases, short=True)
+    end = len(typed_spec._headers(text).rstrip())
+    steps = source[source.index(text) + len(text):].strip().removeprefix("by ")
+    shown = "\n".join("  --   " + line for line in goals.splitlines())
+    return (f"{text[:end]} by{text[end:].rstrip()}\n"
+            f"  -- These steps lead to what pass 1 showed. Keep them.\n  {steps}\n"
+            "  -- Prove what is shown below. If it is false for some input, look at the facts that Lean lists above the\n"
+            "  -- goal when you run this file: they may exclude this input. If they do not, no proof exists: the program\n"
+            f"  -- does something else than your file says. Find out why before you change anything.\n{shown}\n")
+
+
 def misfit(out, text, source, start, ns, lake, report):
     """A number too large for its type can be why a proof failed. If so, name it.
 
@@ -996,6 +1079,7 @@ def run_case(elf, source_file, attempt, out, ns, gen, result, interrupted=False)
         result["author_lines"] = len(text.splitlines())
         result["stage"] = "declaration"
         source, layout, names, arr = author(text, ns, attempt)
+        require(not (why := other_reading(text)), why)
         name = names[-1]
         kind = form(text) if len(names) == 1 else None
         # `abi` selects the conditions in the summary. With several functions these are
@@ -1100,6 +1184,13 @@ def run_case(elf, source_file, attempt, out, ns, gen, result, interrupted=False)
                 result["exhausted"] = True
                 show_goals(out, text, ns, lake, result)
             misfit(out, text, source, start, ns, lake, result)
+            # Not if a number does not fit its type, or if a lemma of the author is open: the file says that the
+            # program differs from the model.
+            if (kind is None and not arr and len(names) == 1 and attempt == 1 and result.get("value_goals")
+                    and only_comparison(out)):
+                result["pass2"] = "Author-pass2.lean"
+                (out / result["pass2"]).write_text(
+                    pass_two(text, ns, certification.cases(elf, text), full_goals(out)), encoding="utf-8")
             raise
         # Read the words again with the library's notation, and inspect the elaborated model.
         result["stage"] = "model"
