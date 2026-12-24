@@ -171,6 +171,7 @@ certify Unit.f (a : U32 @ x0) returns U32 @ x0 frame 0 keeps abi
                 report = {"sources": {}, "commands": {}}
                 with (patch.object(certification, "generate", return_value={"Image": "", "Witnesses": ""}),
                       patch.object(certification, "cases", return_value={}),
+                      patch.object(certification, "divided", return_value={}),
                       patch.object(matrix, "record_command", side_effect=command),
                       patch.object(matrix, "local_mirrors", return_value=["lake"]), patch.object(matrix, "check_reading"), patch.object(matrix.user_text, "files", return_value="same"),
                       patch.object(matrix, "misfit", side_effect=number)):
@@ -427,7 +428,8 @@ certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi
             report = {"sources": {}, "commands": {}}
             with patch.object(certification, "generate",
                               side_effect=[{}, ValueError("no room for data")]), \
-                    patch.object(certification, "cases", return_value={}):
+                    patch.object(certification, "cases", return_value={}), \
+                    patch.object(certification, "divided", return_value=set()):
                 run_case(elf, source, 1, out, "Test", out/"tmp", report)
             self.assertEqual(report["stage"], "witness generation")
             self.assertEqual(report["status"], "gap")

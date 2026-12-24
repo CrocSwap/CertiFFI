@@ -13,9 +13,9 @@ import subprocess
 from textwrap import indent
 import time
 
-from . import (flags, call_graph, certification, elfwords, exit_spec, known_call, linked, map_spec, map_witnesses, record_spec,
-               request_text, result_regs, table_spec, typed_spec, user_text, value_loop, value_tactic, value_trace,
-               wraps, write_spec)
+from . import (call_graph, certification, divide_value, elfwords, exit_spec, flags, known_call, linked, map_spec,
+               map_witnesses, record_spec, request_text, result_regs, table_spec, typed_spec, user_text, value_loop,
+               value_tactic, value_trace, wraps, write_spec)
 from . import interrupted as interrupts
 from .loop_memory import EXTENDS_PRE
 from .certification import form
@@ -353,6 +353,17 @@ def _scalar(fn, model, words, rules, hidden, cases=1, *, helpers=(), types=(), s
             f"| ({opened}; (try simp [{rules}]) <;> first | rfl | grind only | skip)")
 
 
+def _divided(fn, model, text, name, regular, closing, short=False):
+    """The steps for a function that may divide by a constant, before the regular ones."""
+    words = typed_spec.words(text, name)
+    plain = f"{PLAIN}, {NARROW}" if set(words.values()) & {8, 16} else PLAIN
+    model = ", ".join([model, *(n for n in _helpers(text) if n != model)])
+    hidden = not _names(text, "def")  # In a section or a namespace.
+    if short:
+        return f"({divide_value.steps(fn, model, plain, words, keep=True)})"
+    return divide_value.tactic(fn, model, plain, words, regular, closing, hidden)
+
+
 def interfaces_for(text, kind):
     if kind == "table":
         return table_spec.interfaces(text)
@@ -390,7 +401,7 @@ def declarations(text):
     return views
 
 
-def author(text, ns, attempt, cases=None, *, short=False):
+def author(text, ns, attempt, cases=None, *, short=False, divided={}):
     """Render the file. With several declarations each one is read on its own.
 
     cases maps each function that is proved block by block to its combinations of decisions.
@@ -398,7 +409,7 @@ def author(text, ns, attempt, cases=None, *, short=False):
     """
     views = declarations(text)
     if len(views) == 1:
-        source, layout, name, arr = _author(text, ns, attempt, cases, short=short)
+        source, layout, name, arr = _author(text, ns, attempt, cases, short=short, divided=divided)
         return source, layout, (name,), arr
     visible(text)
     require(all(form(view) is None for view, _ in views),
@@ -415,7 +426,7 @@ def author(text, ns, attempt, cases=None, *, short=False):
         require(attempt == 2 or not re.match(r"\s*by\b", masked[end:]), "pass 1 ends at models NAME without by")
         # In pass 1 a view must end at `models NAME`, as a file with one declaration does.
         shown = view[:end] if attempt == 1 else view
-        source, layout, name, arr = _author(shown, ns, attempt, cases, short=short)
+        source, layout, name, arr = _author(shown, ns, attempt, cases, short=short, divided=divided)
         require(name not in names, f"duplicate certification of {name}")
         names.append(name)
         arrays.append(arr)
@@ -438,7 +449,7 @@ def _unproved(names):
             f"Without one: {', '.join(names)}. Write `models NAME by ...` on each certify line")
 
 
-def _author(text, ns, attempt, cases=None, *, short=False):
+def _author(text, ns, attempt, cases=None, *, short=False, divided={}):
     """Keep the author's text intact between imports and the pass-one tactic."""
     visible(text)
     kind = form(text)
@@ -489,6 +500,8 @@ def _author(text, ns, attempt, cases=None, *, short=False):
             tactic = _scalar(f"{layout}.{name}", match[1], typed_spec.words(text, name),
                              rules, hidden, cases[name], helpers=[n for n in _helpers(text) if n != match[1]],
                              types=_names(text, "abbrev"), short=short)
+            if name in divided and cases[name] <= SPLIT:
+                tactic = _divided(f"{layout}.{name}", match[1], text, name, tactic, divided[name], short)
             return rendered + f"\n    by all_goals {tactic}\n", layout, name, arr
         if not arr:
             scalar = "CertiFFI.Card.Entry.CallSafety.Scalar"
@@ -523,7 +536,10 @@ def _author(text, ns, attempt, cases=None, *, short=False):
             start = (f"first | rfl | (simp [{more}]; done) | (simp only [{match[1]}]; grind) | "
                      f"(apply List.ext_getElem <;> simp [{more}] <;> grind) | ")
         simplify = "simp only" if kind == "record" else "simp"
-        rendered += f"\n    by all_goals {start}{simplify} [{rules}]{finish}\n"
+        tactic = f"{start}{simplify} [{rules}]{finish}"
+        if not arr and name in divided:
+            tactic = _divided(f"{layout}.{name}", match[1], text, name, tactic, divided[name], short)
+        rendered += f"\n    by all_goals {tactic}\n"
     else:
         require(_PROVED.search(masked), _unproved([name]))
     return rendered, layout, name, arr
@@ -1153,9 +1169,9 @@ def show_goals(out, text, ns, lake, report):
         pass
 
 
-def pass_two(text, ns, cases, goals):
+def pass_two(text, ns, cases, goals, divided={}):
     """The author's file for pass 2: the steps that lead to the shown goal, then a gap for its proof."""
-    source, *_ = author(text, ns, 1, cases, short=True)
+    source, *_ = author(text, ns, 1, cases, short=True, divided=divided)
     end = len(typed_spec._headers(text).rstrip())
     steps = source[source.index(text) + len(text):].strip().removeprefix("by ")
     shown = "\n".join("  --   " + line for line in goals.splitlines())
@@ -1280,7 +1296,8 @@ def run_case(elf, source_file, attempt, out, ns, gen, result, interrupted=False)
 
         if kind is None and attempt == 1:
             result["stage"] = "generate"
-            source, *_ = author(text, ns, attempt, certification.cases(elf, text))
+            source, *_ = author(text, ns, attempt, certification.cases(elf, text),
+                                 divided=certification.divided(elf, text))
         # Both the conditional proof and its concrete uses must be generatable
         # before we ask Lake for the first dependency, even on a cold checkout.
         result["stage"] = "generate"
@@ -1344,7 +1361,8 @@ def run_case(elf, source_file, attempt, out, ns, gen, result, interrupted=False)
             # program differs from the model.
             if (kind is None and not arr and len(names) == 1 and attempt == 1 and result.get("value_goals")
                     and only_comparison(out)):
-                second = pass_two(text, ns, certification.cases(elf, text), full_goals(out)).encode()
+                second = pass_two(text, ns, certification.cases(elf, text), full_goals(out),
+                                  certification.divided(elf, text)).encode()
                 whole = user_text.HEAD.format(ns).encode() + second
                 (out / "pass2.lean").write_bytes(whole)
                 try:
