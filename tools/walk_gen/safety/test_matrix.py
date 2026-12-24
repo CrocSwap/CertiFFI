@@ -168,7 +168,7 @@ certify Unit.f (a : U32 @ x0) returns U32 @ x0 frame 0 keeps abi
                 with (patch.object(certification, "generate", return_value={"Image": "", "Witnesses": ""}),
                       patch.object(certification, "cases", return_value={}),
                       patch.object(matrix, "record_command", side_effect=command),
-                      patch.object(matrix, "local_mirrors", return_value=["lake"]), patch.object(matrix, "check_reading"), patch.object(matrix.user_text, "files"),
+                      patch.object(matrix, "local_mirrors", return_value=["lake"]), patch.object(matrix, "check_reading"), patch.object(matrix.user_text, "files", return_value="same"),
                       patch.object(matrix, "misfit", side_effect=number)):
                     run_case(elf, source, 1, out, "Test", out / "tmp", report)
                 file = out / "Author-pass2.lean"
@@ -289,7 +289,7 @@ certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi
                       patch.object(certification, "cases", return_value={}),
                       patch.object(matrix, "record_command", side_effect=checker),
                       patch.object(matrix, "local_mirrors", return_value=["lake"]),
-                      patch.object(matrix, "check_reading"), patch.object(matrix.user_text, "files"), patch.object(matrix, "witnessed", return_value=[]),
+                      patch.object(matrix, "check_reading"), patch.object(matrix.user_text, "files", return_value="same"), patch.object(matrix, "witnessed", return_value=[]),
                       patch.object(matrix.linked, "load_image", return_value={"bump": SimpleNamespace(rows=(), calls=())}),
                       patch.object(matrix.elfwords, "read", return_value=("same", {"bump": code}))):
                     run_case(elf, source, 1, out, "Test", out / "tmp", report)
@@ -331,7 +331,7 @@ certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi
                 asked.append(key)
                 return json.dumps({"models": ["plusOne"], "certify": [line]}) if key == "syntax" else ""
             with (patch.object(certification, "generate", return_value={"Image": "", "Witnesses": ""}),
-                  patch.object(certification, "cases", return_value={}), patch.object(matrix, "check_reading"), patch.object(matrix.user_text, "files"),
+                  patch.object(certification, "cases", return_value={}), patch.object(matrix, "check_reading"), patch.object(matrix.user_text, "files", return_value="same"),
                   patch.object(matrix, "record_command", side_effect=reader),
                   patch.object(matrix, "local_mirrors", return_value=["lake"]),
                   patch.object(matrix.linked, "load_image", return_value={"bump": SimpleNamespace(rows=(), calls=())}),
@@ -840,7 +840,7 @@ certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi
         def passed(elf, user, attempt, out, ns, folder, result, interrupted):
             self.assertIs(interrupted, False)  # Only on request.
             (out / "acceptance.log").write_text('{"theorem":"Demo.a.certified"}')
-            result.update(status="pass", stage="complete", accepted={"theorem": "Demo.a.certified"}, proofs=[])
+            result.update(status="pass", stage="complete", accepted={"theorem": "Demo.a.certified"}, proofs=[], author="same")
         for changed in (False, True):
             with self.subTest(changed=changed), TemporaryDirectory() as tmp:
                 root = Path(tmp)
@@ -857,7 +857,7 @@ certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi
                     with patch.object(matrix, "inventory", side_effect=states), \
                             patch.object(matrix, "run_case", passed), \
                             patch.object(matrix, "summary", return_value=""), \
-                            patch.object(matrix.user_text, "files") as compared, \
+                            patch.object(matrix.user_text, "files", return_value="same") as compared, \
                             patch.object(sys, "argv", argv), redirect_stdout(StringIO()):
                         self.assertEqual(main(), int(changed))
                     # The path is the one of the command line.

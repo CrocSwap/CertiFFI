@@ -1184,7 +1184,7 @@ def run_case(elf, source_file, attempt, out, ns, gen, result, interrupted=False)
         reading = ask("syntax", "syntax", rendered, start, READERS.get(kind, CERTIFY))
         check_reading(text, reading)
         result["proofs"] = reading.get("proofs")
-        user_text.files(source_file, out, ns, attempt, result["proofs"])
+        result["author"] = user_text.files(source_file, out, ns, attempt, result["proofs"])
         result["stage"] = "declaration"
         elsewhere = [why for line in reading["certify"] if (why := other_result(text, line))]
         require(not elsewhere, ". ".join(elsewhere) + ".")  # Without this line it is a warning on the pass.
@@ -1363,7 +1363,8 @@ def main():
             require(digest(path) == digest(out/(module+".lean")) == expected, "generated file changed")
         if result["status"] == "pass":
             # Once more with the path of the command line, whatever run_case did with its own.
-            user_text.files(opts.author, out, ns, opts.attempt, result["proofs"])
+            require(user_text.files(opts.author, out, ns, opts.attempt, result["proofs"]) == result["author"],
+                    "the author file changed")
         require(inventory(elf, user, out, "after") == before, "source or inputs changed")
         if note and result["status"] == "pass":
             result["wraps"] = note()

@@ -33,12 +33,15 @@ def _lf(data):
 
 def files(path, out, ns, attempt, proofs):
     """Read the user's own file again. `out` holds the run's copy of it, the digest from the start of the run and
-    the file that Lean compiles."""
-    user, digest = path.read_bytes(), json.loads((out / "before.json").read_text())["author"]
+    the file that Lean compiles. Returns the digest of the bytes that were compared, for `result.json`."""
+    user = path.read_bytes()
+    digest = json.loads((out / "before.json").read_text())["author"]
     if not sha256(user).hexdigest() == digest == sha256((out / "input.lean").read_bytes()).hexdigest():
         raise ValueError("your file changed during the run, or the tool did not keep it as it was. Run it again "
-                         "and leave the file alone until the end. If this message comes back, report it to the tool owner")
+                         "and leave the file alone until the end. If this message comes back, report it to the tool "
+                         "owner")
     compiled(user, (out / "Author.lean").read_bytes(), ns, attempt, proofs)
+    return digest
 
 
 def begin(copy, ns, attempt):

@@ -64,7 +64,8 @@ class UserTextTests(unittest.TestCase):
         self.refused("line 5 differs|line 6 differs", ONE, lambda s: s + "def h := 1\n")
 
     def test_head(self):
-        self.refused("the first lines, which the tool writes itself", ONE, lambda s: s.replace("open CertiFFI", "open Other CertiFFI", 1))
+        self.refused("the first lines, which the tool writes itself", ONE,
+                     lambda s: s.replace("open CertiFFI", "open Other CertiFFI", 1))
         self.refused("line 1 differs", ONE, lambda s: s.replace("Certify\n", "Certify\nopen Nat\n", 1))
 
     def test_proof_places(self):
@@ -93,7 +94,7 @@ class UserTextTests(unittest.TestCase):
                 (out / "before.json").write_text(json.dumps({"author": first}))
                 with self.subTest(mine=mine == ONE, run=run == ONE, first=first == digest):
                     if same:
-                        user_text.files(user, out, "Test", 1, proofs(copy, 1))
+                        self.assertEqual(user_text.files(user, out, "Test", 1, proofs(copy, 1)), digest)
                     else:
                         with self.assertRaisesRegex(ValueError, "your file changed during the run"):
                             user_text.files(user, out, "Test", 1, proofs(copy, 1))
