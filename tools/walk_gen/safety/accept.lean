@@ -744,19 +744,63 @@ structure Request where
   interface : Json
   shape : Expr
   cases : List Name
+  /-- Address and instruction words from the second ELF reader. -/
+  code : Option (Nat × List Nat)
 
 def requests (text : String) : Except String (List Request) := do
   let items ← (← Json.parse text).getArr?
   let out ← items.toList.mapM fun j => do
     let interface ← j.getObjVal? "shape"
     let cases ← (← j.getObjVal? "cases").getArr?
+    let code ← match j.getObjVal? "code" with
+      | .error _ => pure none
+      | .ok c => do
+        let [address, words] := (← c.getArr?).toList | throw "invalid code entry"
+        pure (some (← address.getNat?, (← (← words.getArr?).mapM (·.getNat?)).toList))
     return { symbol := (← j.getObjValAs? String "symbol").toName
              model := (← j.getObjValAs? String "model").toName
              interface, shape := ← shapeTerm interface
-             cases := (← cases.toList.mapM (·.getStr?)).map String.toName }
+             cases := (← cases.toList.mapM (·.getStr?)).map String.toName, code }
   if out.isEmpty then throw "no certificate requested"
   unless (out.map (·.symbol)).eraseDups.length == out.length do throw "a symbol is requested twice"
   return out
+
+/-- The address and the instructions of one function in the generated image, against those that the
+second ELF reader found. The statements are written here, from the request, and the kernel computes both
+sides. No generated theorem is used: a false axiom could stand behind it. This says which bytes `image` and `listing` hold. It does not say that `Spec` uses them. -/
+def sameCode (env : Kernel.Environment) (ns fn symbol : Name) (address : Nat) (words : List Nat) : IO Unit := do
+  let bits (w n : Nat) := mkApp2 (mkConst ``BitVec.ofNat) (mkRawNatLit w) (mkRawNatLit n)
+  let word := mkApp (mkConst ``BitVec) (mkRawNatLit 32)
+  let listing := mkConst (fn ++ `listing)
+  let text (field : Name) := mkApp (mkConst (`CertiFFI.Card.Walk.Listing.Text ++ field)) listing
+  let pc := mkApp (mkConst (ns ++ `Image ++ Name.mkSimple s!"{symbol}PC")) (mkConst (ns ++ `image))
+  let list := words.foldr (fun w l => mkApp3 (mkConst ``List.cons [0]) word (bits 32 w) l)
+    (mkApp (mkConst ``List.nil [0]) word)
+  let all := mkApp4 (mkConst ``List.map [0, 0]) (mkConst ``Nat) word (text `words)
+    (mkApp (mkConst ``List.range) (text `count))
+  let address := (s!"address of {symbol}", mkApp (mkConst ``BitVec) (mkRawNatLit 64), pc, bits 64 address,
+    mkApp2 (mkConst ``Eq.refl [1]) (mkApp (mkConst ``BitVec) (mkRawNatLit 64)) pc)
+  let lists := mkApp (mkConst ``List [0]) word
+  let same := mkApp3 (mkConst ``Eq [1]) lists all list
+  let test := mkApp4 (mkConst ``instDecidableEqList [0]) word
+    (mkApp (mkConst ``instDecidableEqBitVec) (mkRawNatLit 32)) all list
+  let words := (s!"instructions of {symbol}", lists, all, list, mkApp3 (mkConst ``of_decide_eq_true) same test
+    (mkApp2 (mkConst ``Eq.refl [1]) (mkConst ``Bool) (mkConst ``true)))
+  for (what, type, left, right, value) in [address, words] do
+    let type := mkApp3 (mkConst ``Eq [1]) type left right
+    match env.addDeclCore 0 0 (.thmDecl { name := `PageOneCode, levelParams := [], type, value }) none with
+    | .ok _ => pure ()
+    | .error _ => fail (s!"the {what} in the generated image and in the program file differ. " ++
+        "Report this to the tool owner")
+
+/-- The functions of the generated image, by the fields of its structure. -/
+def imageFields (new : Std.HashMap Name ConstantInfo) (ns : Name) : List Name :=
+  match new[ns ++ `Image ++ `mk]? with
+  | some (.ctorInfo c) => go c.type
+  | _ => []
+where go : Expr → List Name
+  | .forallE n _ b _ => n :: go b
+  | _ => []
 
 /-- The generated modules after the author's file, each with the constants of that file that a
 declaration there may use. Only the last theorem of a case speaks of the author's file: it applies
@@ -830,11 +874,15 @@ unsafe def accept (ns layout : Name) (request : String) : IO Json := do
       unless asked.any (fun r => layout ++ r.symbol ++ `certified == n) do
         fail s!"{n} was not requested"
   -- State the results here, and let the new kernel compare them with the finished proofs.
+  if asked.any (·.code.isSome) then
+    unless imageFields new ns == asked.map (fun r => Name.mkSimple s!"{r.symbol}PC") do
+      fail "the generated image holds other functions than the request. Report this to the tool owner"
   let mut proofs := []
   let mut certificates := #[]
   for r in asked do
     let fn := ns ++ layout ++ r.symbol
     checkProjections env fn r.interface
+    if let some (address, words) := r.code then sameCode env ns fn r.symbol address words
     let cert := layout ++ r.symbol ++ `certified
     let model := mkConst r.model
     let spec := mkApp3 (mkConst (fn ++ `Spec)) (mkConst (ns ++ `image)) r.shape model
@@ -860,7 +908,8 @@ unsafe def accept (ns layout : Name) (request : String) : IO Json := do
       fail s!"the certificate, its witnesses or the author file depend on axiom {x}"
   return .mkObj [("certificates", toJson certificates), ("replayed", new.size),
     ("theorems", toJson (proofs.map (·.toString))), ("constants", below),
-    ("axioms", toJson (axioms.map (·.toString)))]
+    ("axioms", toJson (axioms.map (·.toString))),
+    ("code", toJson ((asked.filter (·.code.isSome)).map (·.symbol.toString)))]
 
 unsafe def main (args : List String) : IO UInt32 := do
   initSearchPath (← findSysroot)

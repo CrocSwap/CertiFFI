@@ -1,0 +1,129 @@
+# SPDX-License-Identifier: Apache-2.0
+"""The second ELF reader, and the kernel comparison of its words with the generated image."""
+import ast
+import json
+from pathlib import Path
+import re
+import shutil
+import subprocess
+from tempfile import TemporaryDirectory
+import unittest
+
+from . import elfwords, linked, test_accept
+from .test_accept import BUILT, HEAD, ONE, READY, ROOT, cert, rendered
+from .matrix import ACCEPT, decision
+from .test_loader import ADD1, ADD2, RET, image
+
+PACKAGES = [p for d in (ROOT / ".lake/packages").glob("*") for p in
+            (d / ".lake/build/lib/lean", d / "model/.lake/build/lib/lean") if p.is_dir()]
+
+DUMP = next(filter(None, map(shutil.which, ("aarch64-linux-gnu-objdump", "llvm-objdump"))), None)
+AT = 0x80000200
+
+
+class ReaderTests(unittest.TestCase):
+    def setUp(self):
+        tmp = TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.path = Path(tmp.name) / "image.elf"
+
+    def read(self, data):
+        self.path.write_bytes(data)
+        return elfwords.read(self.path, ["bump"])[1]["bump"]
+
+    def test_shares_no_code_with_the_generator(self):
+        tree = ast.parse(Path(elfwords.__file__).read_text())
+        names = {n.module for n in ast.walk(tree) if isinstance(n, ast.ImportFrom)}
+        self.assertEqual(names, {"hashlib", "pathlib"})
+        self.assertFalse([n for n in ast.walk(tree) if isinstance(n, ast.Import)])
+
+    def test_both_readers_agree(self):
+        self.assertEqual(self.read(image()), (AT, [ADD1, RET]))
+        fn = linked.load_image(self.path, ["bump"])["bump"]
+        self.assertEqual((fn.pc, list(fn.words)), (AT, [ADD1, RET]))
+
+    def test_changed_bytes_and_names(self):
+        data = bytearray(image())
+        data[0x200:0x204] = ADD2.to_bytes(4, "little")
+        self.assertEqual(self.read(bytes(data)), (AT, [ADD2, RET]))
+        with self.assertRaisesRegex(ValueError, "missing"):
+            elfwords.read(self.path, ["bump", "other"])
+        for data in (b"", b"\x7fELF\x01\x01", image()[:0x2100]):
+            with self.subTest(size=len(data)), self.assertRaises(ValueError):
+                self.read(data)
+
+    @unittest.skipUnless(DUMP, "needs an AArch64 objdump")
+    def test_against_objdump(self):
+        data = bytearray(image())
+        data[62:64] = (3).to_bytes(2, "little")  # objdump wants a section name table
+        address, words = self.read(bytes(data))
+        text = subprocess.run([DUMP, "-d", str(self.path)], text=True, capture_output=True, check=True).stdout
+        rows = re.findall(r"(?m)^\s*([0-9a-f]+):\s+([0-9a-f]{8})\s", text)
+        self.assertEqual([(int(a, 16), int(w, 16)) for a, w in rows],
+                         [(address + 4*i, w) for i, w in enumerate(words)])
+
+
+IMAGE = """import {ns}.Gen.Paths
+import CertiFFI.Card.Entry.CallSafety.Certify
+namespace {ns}
+open CertiFFI.Card.Entry.CallSafety
+namespace Demo.bump
+def abi : Certify.Shape := ⟨0, none, 0, 0⟩
+def scalarValue (x : BitVec 64) : BitVec 64 := x + 1#64
+def Spec (_img : Image) (shape : Certify.Shape) (f : BitVec 64 → BitVec 64) : Prop :=
+  shape = abi ∧ ∀ x, scalarValue x = f x
+theorem prove (img : Image) (shape : Certify.Shape) (f : BitVec 64 → BitVec 64)
+    (fit : shape = abi) (value : ∀ x, scalarValue x = f x) : Spec img shape f := ⟨fit, value⟩
+end Demo.bump
+end {ns}
+"""
+
+
+@unittest.skipUnless(READY and PACKAGES, "build CertiFFI.Card.Entry.CallSafety.ExitCertify first")
+class CodeTests(unittest.TestCase):
+    """The image as the generator writes it, compared with a request that may differ."""
+    NS, _base = "Stand", test_accept.AcceptTests
+    lean, compile = _base.lean, _base.compile
+
+    def setUp(self):
+        self._base.setUp(self)
+        self.env["LEAN_PATH"] = ":".join(map(str, (self.dir, BUILT, *PACKAGES)))
+
+    def ask(self, *code, symbol="bump"):
+        item = dict(symbol=symbol, model="plusOne", shape=["BoundShape.mk", False, 0, ["none"], 0, 0], cases=[])
+        if code:
+            item["code"] = code
+        return decision(self.lean("--run", str(ACCEPT), "accept", self.NS, "Demo", json.dumps([item])).stdout)
+
+    def test_code_is_compared_in_the_kernel(self):
+        fn = linked._function("bump", AT, (ADD1, RET), ())
+        def build(functions, change=lambda text: text):
+            self.compile("Gen.Paths", "import CertiFFI.Card.Entry.CallSafety.LayoutPlan\n"
+                         "import CertiFFI.Card.Entry.CallSafety.Return\n\nnoncomputable section\n"
+                         + change(linked.emit_image(functions, self.NS, "Demo")) + "\nend\n")
+            self.compile("Gen.Image", IMAGE.format(ns=self.NS))
+            self.compile("Author", rendered(HEAD + ONE + cert("plusOne"), self.NS))
+            self.compile("Gen.Witnesses", f"import {self.NS}.Author\n")
+        build({"bump": fn})
+        self.assertEqual(self.ask(AT, [ADD1, RET])["code"], ["bump"])
+        self.assertEqual(self.ask()["code"], [])
+        for name, code, reason in (
+                ("word", (AT, [ADD2, RET]), "instructions of bump"),
+                ("address", (AT + 4, [ADD1, RET]), "address of bump"),
+                ("one word less", (AT, [ADD1]), "instructions of bump"),
+                ("one word more", (AT, [ADD1, RET, RET]), "instructions of bump")):
+            with self.subTest(name), self.assertRaisesRegex(ValueError, reason):
+                self.ask(*code)
+        # The listing holds other code, and a false axiom in the generated file says that it does not.
+        def lie(text):
+            changed, count = re.subn(r"theorem decoded : (.*) = \[.*\] := by\n  decide \+kernel",
+                                     rf"axiom decoded : \1 = [{ADD1:#x}, {RET:#x}]", text)
+            self.assertEqual(count, 1)
+            return changed
+        build({"bump": linked._function("bump", AT, (ADD2, RET), ())}, lie)
+        with self.assertRaisesRegex(ValueError, "instructions of bump"):
+            self.ask(AT, [ADD1, RET])
+        # A function of the image that the request does not name.
+        build({"bump": fn, "other": linked._function("other", AT + 8, (ADD2, RET), ())})
+        with self.assertRaisesRegex(ValueError, "other functions than the request"):
+            self.ask(AT, [ADD1, RET])

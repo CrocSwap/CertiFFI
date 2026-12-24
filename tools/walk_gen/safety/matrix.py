@@ -12,7 +12,7 @@ import re
 import subprocess
 import time
 
-from . import (certification, exit_spec, known_call, linked, map_spec, map_witnesses, record_spec, table_spec,
+from . import (certification, elfwords, exit_spec, known_call, linked, map_spec, map_witnesses, record_spec, table_spec,
                typed_spec, value_loop, value_tactic, value_trace, write_spec)
 from .certification import form
 from .compose import Gap
@@ -867,7 +867,13 @@ def run_case(elf, source_file, attempt, out, ns, gen, result):
         request = [dict(symbol=fn, model=model, shape=declared_shape(interfaces[fn]),
                         cases=[k+"Case" for k in witnessed(kind, interfaces[fn], rows.get(fn, ()))])
                    for fn, model in zip(names, reading["models"], strict=True)]
+        # Read the program file again with a reader of its own, and let the kernel compare.
+        seen, code = elfwords.read(elf, names)
+        require(seen == json.loads((out / "before.json").read_text())["elf"], "the program file changed")
+        for item in request:
+            item["code"] = code[item["symbol"]]
         accepted = ask("acceptance", "accept", ns, layout, json.dumps(request))
+        require(accepted["code"] == list(names), "not every function was compared with the program file")
         if "mirrors" in result:
             require(digest(out / "mirrors.json") == result["mirrors"], "local mirror options changed")
         require(accepted["certificates"] == [
