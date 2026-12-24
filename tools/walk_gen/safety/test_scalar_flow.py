@@ -13,7 +13,7 @@ from unittest.mock import patch
 
 from ..compose_cases import listing
 from . import certification, matrix, scalar_blocks, scalar_path
-from .compose import ENCODINGS, Gap
+from .compose import ENCODINGS, Gap, compose
 from .scalar import reduction
 from .scalar_flow import budget, cases
 from .typed_spec import Interface
@@ -45,6 +45,26 @@ def value(text):
 def block_proofs():
     """Use the block proofs also where the path proofs would do."""
     return patch.object(scalar_path, "covers", return_value=False)
+
+
+class LongTests(unittest.TestCase):
+    def test_long_functions_get_a_larger_budget(self):
+        for n, line in ((20, ""), (21, "set_option maxHeartbeats 2205000 in\n"),
+                        (40, "set_option maxHeartbeats 8000000 in\n")):
+            code = rows(*[add(0, 0, 1)] * (n - 1), RET)
+            abi = Interface(0, 0)
+            _, proof = reduction(code, abi, scalar_blocks.program(code, abi.scalar_inputs))
+            self.assertIn("\n\n" + line + "theorem prove ", proof)
+            self.assertEqual(proof.count("maxHeartbeats"), len(line) > 0)
+
+    def test_one_branch(self):
+        abi = Interface(0, 0)
+        for n, line in ((20, ""), (21, "set_option maxHeartbeats 2205000 in\n")):
+            code = rows(compare(0, 0), branch(12, 3), *[add(0, 0, 1)] * (n - 3), RET)
+            _, proof = reduction(code, abi, compose(code, inputs=abi.scalar_inputs))
+            self.assertIn("def onTaken", proof)
+            self.assertIn("\n\n" + line + "theorem prove ", proof)
+            self.assertEqual(proof.count("maxHeartbeats"), len(line) > 0)
 
 
 class FlowTests(unittest.TestCase):
