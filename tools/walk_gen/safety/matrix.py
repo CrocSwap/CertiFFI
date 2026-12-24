@@ -376,6 +376,11 @@ def author(text, ns, attempt, cases=None, *, short=False):
     require(all(form(view) is None for view, _ in views),
             "several certify lines are supported for scalar functions and read-only reductions")
     masked = typed_spec._headers(text)
+    if attempt == 2:
+        # Look right after each header: in a view, the `by` of the next function could follow.
+        missing = [typed_spec.declarations(view)[1][0] for view, end in views
+                   if not re.match(r"\s+by\b", masked[end:])]
+        require(not missing, _unproved(missing))
     names, arrays, pieces, at = [], [], [], 0
     budget = attempt == 1 and bool(cases)
     for view, end in views:
@@ -395,6 +400,14 @@ def author(text, ns, attempt, cases=None, *, short=False):
     require(attempt == 2 or not masked[views[-1][1]:].strip(), "pass 1 ends at models NAME without by")
     typed_spec.interfaces(text, strict=True)
     return preamble(ns, budget=budget) + "".join(pieces) + text[at:], layout, tuple(names), any(arrays)
+
+
+_PROVED = re.compile(r"\bmodels\s+[A-Za-z_][A-Za-z_0-9.]*\s+by\b")
+
+
+def _unproved(names):
+    return (f"pass 2 needs a proof for every function, also for one that passed in pass 1. "
+            f"Without one: {', '.join(names)}. Write `models NAME by ...` on each certify line")
 
 
 def _author(text, ns, attempt, cases=None, *, short=False):
@@ -484,8 +497,7 @@ def _author(text, ns, attempt, cases=None, *, short=False):
         simplify = "simp only" if kind == "record" else "simp"
         rendered += f"\n    by all_goals {start}{simplify} [{rules}]{finish}\n"
     else:
-        require(re.search(r"\bmodels\s+[A-Za-z_][A-Za-z_0-9.]*\s+by\b", masked),
-                "pass 2 requires models NAME by ...")
+        require(_PROVED.search(masked), _unproved([name]))
     return rendered, layout, name, arr
 
 

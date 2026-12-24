@@ -1,0 +1,156 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Functions that call certified functions and continue afterwards."""
+import unittest
+
+from .compose import Gap
+from .test_known_call import ADD1, CBZ, RET, SPILL, TRIPLE, KnownCallTests, b, cert
+from .test_local_values import LOAD as LOOKUP, MASK, loop as fill, program
+
+SAVE, LOAD = 0xA9BF7BFD, 0xA8C17BFD      # stp x29, x30, [sp, #-16]!   ldp x29, x30, [sp], #16
+FP = 0x910003FD                          # mov x29, sp
+SAVE2, LOAD2 = 0xA9BE7BFD, 0xA8C27BFD    # the same with 32 bytes
+PUT, GET = 0xA90153F3, 0xA94153F3        # stp / ldp x19, x20, [sp, #16]
+KEEP, NEXT = 0xAA0103F3, 0xAA0003F4      # mov x19, x1    mov x20, x0
+SECOND, SUM = 0xAA1303E0, 0x8B000280     # mov x0, x19    add x0, x20, x0
+BUMP = {"bump": (0x1000, (ADD1, RET))}
+PAIR = "(x : U @ x0) (y : U @ x1)"
+
+
+def framed(name, size, *args, **kw):
+    return cert(name, *args, **kw).replace("frame 0", f"frame {size}")
+
+
+def once(pc, first=TRIPLE, target=0x1000):
+    return pc, (SAVE, FP, first, b(3, pc, target, link=True), LOAD, RET)
+
+
+class KnownReturnTests(unittest.TestCase):
+    generate = KnownCallTests.generate
+
+    def image(self, listings, text):
+        return self.generate(listings, text, author_module="Test.Author")["Image"]
+
+    def section(self, image, name):
+        return image[image.index(f"namespace Test.Demo.{name}\n"):image.index(f"end Test.Demo.{name}\n")]
+
+    def test_callee_writes_a_preserved_register(self):
+        listings = {"bump": (0x1000, (0xD2800033, RET)), "top": once(0x1010)}  # movz x19, #1
+        with self.assertRaisesRegex(ValueError, r"in bump: word 0 \(movz\) writes X19\. .*declared frame"):
+            self.image(listings, cert("bump") + framed("top", 16))
+
+    def test_once_and_nested(self):
+        listings = {**BUMP, "thrice": once(0x1010), "again": once(0x1040, 0xCB000020, 0x1010)}
+        text = cert("bump") + framed("thrice", 16) + framed("again", 32, PAIR)
+        image = self.image(listings, text)
+        thrice, again = self.section(image, "thrice"), self.section(image, "again")
+        self.assertIn("let v3 : BitVec 64 := child (v2)", thrice)
+        self.assertIn("abbrev steps : Nat := 6 + (2)", thrice)
+        self.assertIn("abbrev steps : Nat := 6 + (6 + (2))", again)
+        # The author's file sees neither the call nor the stack: the certificate is found by name.
+        self.assertIn(":= by exact _root_.Demo.thrice.certified)", again)
+        self.assertIn(":= by exact _root_.Test.Demo.again.inImage)", again)
+        # Lean does not take x[i]'h as an argument without brackets.
+        self.assertNotRegex(again, r"(raw|child) [^\s(]\S*\[\d+\]'")
+        # Run and Recorded share one step count, as in every other Spec.
+        self.assertIn("∃ dst, Run E steps s dst ∧ Recorded plan E (stackScope s) steps s dst ∧\n"
+                      "      dst.regs._PC = E.ret ∧ Done s (f s.regs.gpr[0] s.regs.gpr[1]) dst", again)
+        # The callee gets the lower 16 of the 32 bytes, and its own condition on the image.
+        self.assertIn("(b := (bottom s + BitVec.ofNat 64 (16*0))) (size := 16)", again)
+        self.assertIn("_root_.Test.Demo.thrice.Target img ∧", again)
+        self.assertIn("_root_.Test.Demo.bump.Loaded img plan E", again)
+        self.assertNotIn("theorem known", again)
+        self.assertEqual(image.count("theorem known "), 2)
+
+    def test_twice_with_a_value_kept_across_the_call(self):
+        pc = 0x1010
+        words = (SAVE2, FP, PUT, KEEP, b(4, pc, 0x1000, link=True), NEXT, SECOND, b(7, pc, 0x1000, link=True),
+                 SUM, GET, LOAD2, RET)
+        top = self.section(self.image({**BUMP, "top": (pc, words)}, cert("bump") + framed("top", 32, PAIR)), "top")
+        value = top[top.index("def scalarValue"):top.index("/-- The code of")]
+        self.assertIn("let v4 : BitVec 64 := child (x0)", value)
+        self.assertRegex(value, r"let v7 : BitVec 64 := child \((x1|v\d)\)")
+        self.assertRegex(value, r"v[45] \+ v7")
+        # One certificate serves both calls. Each call has its own return address.
+        self.assertEqual(top.count("childCert :"), 1)
+        self.assertIn("Away img (site img 5)", top)
+        self.assertIn("Away img (site img 8)", top)
+        # The value in x19 crosses the first call by the callee's register promise.
+        self.assertRegex(top, r"have arg6_19 .*kept4")
+
+    def test_two_callees(self):
+        listings = {**BUMP, "half": (0x1008, (TRIPLE, RET)),
+                    "top": (0x1010, (SAVE, b(1, 0x1010, 0x1000, link=True), b(2, 0x1010, 0x1008, link=True), LOAD, RET))}
+        top = self.section(self.image(listings, cert("bump") + cert("half") + framed("top", 16)), "top")
+        self.assertIn("let v2 : BitVec 64 := child1 (v1)", top)
+        self.assertIn("(child0 : BitVec 64 → BitVec 64) (child1 : BitVec 64 → BitVec 64)", top)
+
+    def test_refused(self):
+        pc = 0x1010
+        call = b(1, pc, 0x1000, link=True)
+        leaf = cert("bump")
+        for name, words, size, reason in (
+                ("clobbered link register", (ADD1, call, RET), 0, "in top: x30 missing its entry value. A call overwrites"),
+                ("link register saved too late", (0xD10043FF, call, 0xF90007FE, 0xF94007FE, 0x910043FF, RET), 16,
+                 "in top: x30 missing its entry value"),
+                ("too little stack", once(pc)[1], 0, "in top: the function and its callees use 16 bytes below SP, "
+                                                     "the header says 0. Write frame 16"),
+                ("wrong target", (SAVE, b(1, pc, 0x1004, link=True), LOAD, RET), 16, "0x1004 is not the entry"),
+                ("reads a lost register", (SAVE, call, 0xAA0103E0, LOAD, RET), 16, "in top: reads x1, which bump may have changed"),
+                ("missing argument", (SAVE, call, LOAD, RET), 16, None),
+                ("branch", (SAVE, call, CBZ, ADD1, LOAD, RET), 16, "must be straight-line for now"),
+                ("tail call after a call", (SAVE, call, LOAD, b(3, pc, 0x1000)), 16, "cannot end in a direct branch"),
+                ("changes a kept register", (SAVE, 0xD2800033, b(2, pc, 0x1000, link=True), LOAD, RET), 16, "x19 missing its entry value"),
+                ("result is a stack address", (SAVE, FP, b(2, pc, 0x1000, link=True), 0xAA1D03E0, LOAD, RET), 16,
+                 "depends on the address of the stack")):
+            with self.subTest(name):
+                args = "(x : U @ x3)" if reason is None else "(x : U @ x0)"
+                with self.assertRaisesRegex(Gap, reason or "bump reads x0, which is neither an argument nor computed"):
+                    self.image({**BUMP, "top": (pc, words)}, leaf + framed("top", size, args))
+
+    def test_refused_callees(self):
+        narrow = cert("bump", "(x : U32 @ x0)", "U32 @ x0")
+        with self.assertRaisesRegex(Gap, "in top: bump is declared with 32-bit words"):
+            self.image({**BUMP, "top": once(0x1010)}, narrow + framed("top", 16))
+        with self.assertRaisesRegex(Gap, "the step count of pick depends on its arguments"):
+            self.image({"pick": (0x1000, (CBZ, ADD1, RET)), "top": once(0x1010)}, cert("pick") + framed("top", 16))
+        tail = {**BUMP, "mid": (0x1008, (b(0, 0x1008, 0x1000),)), "top": once(0x1010, target=0x1008)}
+        with self.assertRaisesRegex(Gap, "mid ends in a direct branch to another function"):
+            self.image(tail, cert("bump") + cert("mid") + framed("top", 16))
+        with self.assertRaisesRegex(Gap, "use 32 bytes below SP, the header says 16. Write frame 32"):
+            self.image({**BUMP, "thrice": once(0x1010), "again": once(0x1040, target=0x1010)},
+                       cert("bump") + framed("thrice", 16) + framed("again", 16))
+
+        lookup = tuple(r.word for r in program(*fill(), MASK, LOOKUP)[0])
+        end = 0x1000 + 4 * len(lookup)
+        with self.assertRaisesRegex(Gap, "in top: pick looks up a table on its stack"):
+            self.image({"pick": (0x1000, lookup), "top": (end, (SAVE, b(1, end, 0x1000, link=True), LOAD, RET))},
+                       framed("pick", 16, PAIR) + framed("top", 32, PAIR))
+
+        # Two branches. The function alone is certified, but no caller may continue after it.
+        listings = {"pick": (0x1000, (0xB4000060, 0xB4000041, ADD1, RET)), "top": once(0x1020)}
+        self.image({"pick": listings["pick"]}, cert("pick", PAIR))
+        with self.assertRaisesRegex(Gap, "pick has more control flow than one conditional branch"):
+            self.image(listings, cert("pick", PAIR) + framed("top", 16, PAIR))
+
+    def test_examples_use_the_declared_step_count(self):
+        """A call is no branch: `steps` stays a number, also in the examples."""
+        listings = {**BUMP, "thrice": once(0x1010), "again": once(0x1040, target=0x1010)}
+        made = self.generate(listings, cert("bump") + framed("thrice", 16) + framed("again", 32),
+                             author_module="Test.Author")
+        self.assertEqual(made["Image"].count("abbrev steps : Nat :="), 3)
+        self.assertNotIn("steps start)", made["Cases"])
+        self.assertEqual(made["Cases"].count("Run machine steps start dst"), 3)
+
+    def test_callee_with_its_own_frame(self):
+        listings = {"id": (0x1000, SPILL), "top": (0x1020, (SAVE, b(1, 0x1020, 0x1000, link=True), LOAD, RET))}
+        top = self.section(self.image(listings, framed("id", 16) + framed("top", 32)), "top")
+        # The callee's 16 bytes lie below the 16 that the caller uses.
+        self.assertIn("(b := (bottom s + BitVec.ofNat 64 (16*0))) (size := 16)", top)
+        with self.assertRaisesRegex(Gap, "use 32 bytes below SP, the header says 16. Write frame 32"):
+            self.image(listings, framed("id", 16) + framed("top", 16))
+
+
+del KnownCallTests  # Run its tests in their own module only.
+
+if __name__ == "__main__":
+    unittest.main()

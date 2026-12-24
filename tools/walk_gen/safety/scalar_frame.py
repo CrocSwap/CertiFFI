@@ -9,7 +9,7 @@ import re
 
 from . import loop_pair
 from ..emit_block import _fields_ctor
-from .compose import Gap
+from .compose import Gap, scalar as register_step
 from .frame import infer
 from .frame_saved import analyze
 from .transfer import memory, writes
@@ -26,6 +26,11 @@ def opened(post, *facts):
 
 def adjusts_sp(row):
     return row.tag in ("addImm", "subImm") and row.fields[:3] == (1, 31, 31)
+
+
+def frame_pointer(row):
+    """mov x29, sp. The copy is saved and restored like any register. It never forms an address here."""
+    return row.tag == "addImm" and row.fields == (1, 29, 31, 0, 0)
 
 
 def entry(reg):
@@ -63,13 +68,17 @@ def bounded(text):
 
 
 class Slots:
-    def __init__(self, rows, size):
-        self.plan, _ = analyze(rows, size)
+    def __init__(self, rows, size, plan=None):
+        self.plan = plan or analyze(rows, size)[0]
         self.size = size
         self.snaps = ["(initial s)"]
         self.loads = ""
         self.arguments = {}
         self.slots = {}
+        # A call starts a new path at an opaque snapshot.
+        self.base, self.start_at = self.snaps[0], ("s", "start", "(startSnap s)")
+        self.run = self.log = None
+        self.lost = set()
 
     def begin(self, index, words, values, read):
         self.index, self.words, self.values, self.read = index, words, values, read
@@ -80,6 +89,8 @@ class Slots:
     def _value(self, reg):
         if reg == 31:
             return "0#64"
+        if reg in self.lost and reg not in self.values:
+            raise Gap(self.at, "spill", "call", f"x{reg} is saved after a call that may have changed it")
         value = self.values.get(reg, entry(reg))
         return value if value.isidentifier() else f"({value})"
 
@@ -140,6 +151,7 @@ class Slots:
 
     def step(self, i, word, row, mem):
         """Facts at the snapshot after this instruction, and any reloaded registers."""
+        self.at = word
         pre = self.snaps[i]
         access = self.plan.accesses.get(word)
         if mem and (access is None or access.bound is not None or access.width != 8):
@@ -155,7 +167,8 @@ class Slots:
                 self.arguments[name] = value
                 self.loads += f" {value}"
                 loaded.append((reg, value))
-        post = f"(path{self.index}.after{word} img (initial s){self.loads})"
+                self.lost.discard(reg)
+        post = f"(path{self.index}.after{word} img {self.base}{self.loads})"
         self.snaps.append(post)
         g = pre + ".g" if i else "s.regs.gpr"
         depth = self.plan.depth[word]
@@ -182,6 +195,14 @@ class Slots:
         self.slots = {k: v for k, v in self.slots.items() if k >= self.size - after}
         if not (access and access.store):
             lines += self._carry(i, pre, post)
+        if frame_pointer(row):
+            written = register_step(i, row, pre)["g_rhs"]
+            head = f"{pre}.g.setIfInBounds 29 "
+            if not written.startswith(head):
+                raise Gap(word, row.tag, "spill", "unexpected form of the frame pointer step")
+            lines += [f"have write{i} : {post}.g = {written} :=", f"  {opened(post)}"]
+            self.lost.discard(29)
+            return lines, [(29, written[len(head):])]
         if access or adjusts_sp(row):
             target = g
             for reg, value in loaded:
@@ -220,20 +241,45 @@ class Slots:
         slots = " ".join(f"slot{i}_{k + 8*j}" for j in range(lanes))
         return [*lines, f"have perm{word} := FrameSlots.{rule} grant {SMALL} loc{i} {slots}"]
 
+    def segment(self, program, names):
+        """Run the path from its first snapshot to the next call or the RET."""
+        given = " ".join(self.arguments.get(name, name) for name in program.arguments(program.paths[self.index]))
+        state = " ".join(self.start_at)
+        return [f"obtain ⟨{names}⟩ :=",
+                f"  path{self.index}.body l good det s (stackScope s) {self.base} {given} {state}"]
+
+    def resume(self, i, below, size):
+        """Carry SP, the slots and the outside bytes over a call at snapshot i.
+
+        The callee used `size` bytes from offset `below`. The new path starts at snapshot i+1.
+        """
+        new = f"w{i}"
+        self.snaps.append(new)
+        k = self.size - self.plan.depth[self.words[i]]
+        self.slots = {at: value for at, value in self.slots.items() if at >= k}
+        lines = [f"have sp{i+1} : {new}.sp = {self._place(k)} := same{i}.trans sp{i}"]
+        for at, value in self.slots.items():
+            lines += self._slot(i+1, at, value, new,
+                                f"KnownReturn.slot (j := {below // 16}) (m := {size}) slot{i}_{at} change{i} {SMALL} {SMALL}")
+        lines += [f"have mem{i+1} : Versions.Effect (initial s).V {new}.V (bottom s) {self.size} :=",
+                  f"  KnownReturn.outside (j := {below // 16}) (m := {size}) mem{i} change{i} {SMALL}"]
+        self.index += 1
+        self.base, self.loads, self.start_at = new, "", (f"dst{i}", f"at{i}", f"snap{i}")
+        return lines
+
     def finish(self, program, n):
         """Run the path with the collected facts. Then state what the caller gets back."""
-        names = program.arguments(program.paths[self.index])
-        given = " ".join(self.arguments.get(name, name) for name in names)
         end = self.snaps[n]
-        return ["obtain ⟨u,pathRun,cursor,snap,log⟩ :=",
-                f"  path{self.index}.body l good det s (stackScope s) (initial s) {given} s start (startSnap s)",
+        joined = [] if self.run is None else [f"have pathRun := {self.run}.append pathRun",
+                                              f"have log := {self.log}.append log"]
+        return [*self.segment(program, "u,pathRun,cursor,snap,log"), *joined,
                 f"have spEnd : {end}.sp = s.regs.SP_EL0 := sp{n}.trans (FrameSlots.top _ _).symm",
                 f"have memEnd := mem{n}"]
 
-    def restored(self, rows):
+    def restored(self, rows, calls=()):
         """Cases for the registers whose entry values came back from the frame."""
         n = len(self.words) - 1
-        changed = sorted({r for i in self.words for r in writes(rows[i]) if 18 < r < 31})
+        changed = sorted({r for i in self.words for r in ({30} if i in calls else writes(rows[i])) if 18 < r < 31})
         lines = []
         for r in changed:
             # The analysis found every one of these restored on this path.
