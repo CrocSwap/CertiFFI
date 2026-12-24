@@ -1042,9 +1042,9 @@ def _summary(report):
             # The certificate and its examples are built before these two.
             weaker = "\n" + FIRST_ONLY if stage in ("Gen.Retry", "Gen.Interrupted") else ""
             if report.get("generated_timeout"):
-                return (f"Tool limit in {stage}. The checker's generated proof ran out of its budget. Often the function "
-                        "has too many instructions for this form. A pass-2 proof cannot fix this. Try a smaller function "
-                        "or another compiler setting. In one test gcc -O2 passed where clang did not. "
+                return (f"Tool limit in {stage}. The checker's generated proof ran out of its budget. A long function "
+                        "can cause this. So can certain instructions, even in a short function. A pass-2 proof cannot fix "
+                        "this. Try a smaller function or another compiler setting. In one test gcc -O2 passed where clang did not. "
                         f"Report {stage}.log to the tool owner if that does not help." + weaker)
             if report.get("generated_error"):
                 if stage in ("Gen.Retry", "Gen.Interrupted"):

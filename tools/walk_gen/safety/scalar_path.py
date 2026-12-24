@@ -184,8 +184,9 @@ def _reduce(program, interface, index, taken, frame=None, outputs=None, calls=No
             arguments.clear()
             proof.append(f"have {target} := by")
             start = len(proof)
-            if taken is not None:
+            if taken is not None or "BitVec.setWidth 32" in raw:
                 # Check instruction conversion independently of the full snapshot chain.
+                # With W registers in it, Lean would reduce all steps before this one.
                 abstract = {r: f"baseRegs[{r}]" for r in step.reads}
                 sp = _at(i) + ".sp" if i else "s.regs.SP_EL0"
                 rhs, rule = reduce(word, row, "baseRegs", abstract, flags="fl", sp=sp)
