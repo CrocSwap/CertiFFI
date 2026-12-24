@@ -12,6 +12,8 @@
   as writable. Check older specifications for them.
 - An author file is now refused if one of its names, for example `machine.ret`, replaces a library name in the concrete
   examples that the tool generates. Certificates were not affected. Rename the definition if you see this.
+- For the comparison function, we now also claim runs that a timer or device interrupt stops, if the function returns.
+  The README says what is assumed and what the worked example shows.
 
 ## v0.1 (2026-12-22)
 

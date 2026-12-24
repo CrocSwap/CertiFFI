@@ -744,7 +744,7 @@ The equality behind the last step is `(x + 15) &&& 18446744073709551600 = BitVec
 
 ## What a pass means and assumes
 
-**The result.** For every starting state that meets the assumptions below, there is an uninterrupted run from the first instruction to the return address in X30. The theorem makes no claim about interrupted runs, signals or other threads. For value loops, the theorem says there is a step count shared by the execution (`Run`) and its trace (`Recorded`). It does not give a formula for that count. Different inputs can take different paths and different numbers of steps. A pass gives no constant-time guarantee.
+**The result.** For every starting state that meets the assumptions below, there is an uninterrupted run from the first instruction to the return address in X30. The theorem makes no claim about interrupted runs, signals or other threads. For timer and device interrupts and page faults, see [Interrupted runs](#interrupted-runs). For value loops, the theorem says there is a step count shared by the execution (`Run`) and its trace (`Recorded`). It does not give a formula for that count. Different inputs can take different paths and different numbers of steps. A pass gives no constant-time guarantee.
 
 For a scalar result, the declared bits of the result register hold the model's value. A `ptr` result returns the original destination pointer, or for a search the address of the matching element. An unsuccessful search returns the end pointer or null, as declared. A `void` result places no model value in a register.
 
@@ -783,6 +783,38 @@ The pass message names three conditions on the loaded code.
 The exact condition is `At` in CertiFFI/Card/Walk/Region.lean and the definitions it uses.
 
 The examples show that the assumptions can hold together. For a straight-line scalar function they run one input. An array reduction runs on an empty array and a singleton. [Value-dependent loops](#value-dependent-loops) have separate cases for scalar and array inputs. A record fold runs the empty case and two single-row cases with matching and nonmatching selectors. For an element-wise write the examples use empty and two-element arrays. With `disjointOrSame` they also test a two-element update in place. An overlapping add runs three words with live reads, and the fixed case runs one four-word array. A search runs an empty input, one that stops at its second element and one that is read to the end.
+
+## Interrupted runs
+
+With `--interrupted` the tool also writes a second theorem for each function, `f.interrupted`. It is about a function that is called directly, on a GB10 running Linux at EL2. Under the conditions below, however often a timer or device interrupt or a page fault stops the call, if it returns, then at its first return it has the certified result: the same registers and the same contents of its code, arrays, tables and stack as the run without interruptions. On the way, no instruction of the function changes a byte outside the area that the certificate lets it write.
+
+"The same registers" are X0 through X30, SP, PC, the condition flags, DIT, SSBS, BTYPE, IL, FPCR, FPSR, the thread pointers and the low 128 bits of V0 through V31. The upper parts of the SVE registers are not promised. "Changes a byte" is about values: storing the value that is already there does not count.
+
+The theorem does not say that an interrupted call always returns. It says nothing about time, about memory outside the declared parts, about hardware errors (SError) or fast interrupts (FIQ), or about interrupted calls through a function pointer or a PLT stub.
+
+If the tool can't write this theorem for a function, the pass message says so and names the instruction. The certificate for runs without interruption still holds.
+
+**What it assumes.** Everything that `f.certified` assumes must hold at entry. Everything under "Processor and system setup" applies, at entry and again after every interruption. In addition:
+
+- **The models fit the real machine.** The processor runs each instruction as the Arm model describes and orders memory accesses as the Arm memory model allows. Between the function's instructions, Linux does only what our kernel model describes. `f.certified` is a statement about the model alone. This theorem is about real executions, so it needs these assumptions as well.
+- **Direct call.** BTYPE = 0 at entry, also where `f.certified` allows a function pointer or a PLT stub.
+- **A GB10 as we recorded it.** The core and its firmware have the settings that we recorded for the GB10. The full list is `ChipPremises` in the Lean files.
+- **Memory.** The declared memory is the code, arrays, tables and stack. No byte of it can be reached through a second address if either address is writable, apart from tagged forms. No byte that the program can reach is part of a page table in use.
+- **Only ordinary RAM in the whole process.** This holds at entry and during the call, for every page mapped in the program's address range, also one that the program may not access. A process with a device mapped anywhere, such as GPU or driver memory, is outside this theorem.
+- **Instruction fetch.** The processor never fetches an instruction of the function through a page-table entry for which the Arm architecture leaves the behaviour open. For this, the code must lie in an ordinary executable mapping (program file, library, or normal memory), not in a device mapping, and nobody changes its protection during the call.
+- **Linux gives everything back.** After every interruption the function continues with the same registers, the same contents and permissions of the declared memory and the same hidden processor settings as before. This is an assumption: it rests on reading the Linux source, and nobody has measured it. In particular, the thread must not move to a core where the hidden settings differ. The GB10 has two kinds of core, and we haven't compared all of these settings between them.
+- **Page tables.** The proof reads the current page tables on every access, also after an interruption. It does not model outdated TLB entries, for example when the kernel has just changed a mapping.
+
+The exact conditions are `Entry` and `Physical` in `CertiFFI/Card/Entry/Interrupted.lean` and `Fetches` in `CertiFFI/Card/Interrupt/Entry/Actual.lean`.
+
+**What you must make sure of during the call.**
+
+- The process has only this one thread. No signal handler runs on it, nobody traces it, and no uprobe, hardware breakpoint or watchpoint is set on it.
+- Nobody else writes the declared memory: no other process, and no asynchronous read or device transfer that is still running into it. No file mapped there is overwritten in place.
+- The call is not inside a restartable sequence (rseq), and the declared memory does not contain the thread's rseq area.
+- Nobody unmaps, re-protects or truncates the declared memory or its file. It was not given up with `MADV_FREE` and left unwritten since, and it is not in a `userfaultfd` range.
+
+**A worked example.** We have one worked example for a small function; in it, all these conditions hold together, for any number of interruptions. It is `mov x0, x1; ret`, a function of two instructions that returns its second argument and uses no arrays, tables or stack; every interruption comes between the two. The example shows that the conditions don't contradict each other. It does not show that they can hold for a function that uses arrays, tables or a stack frame, or in a run with page faults. It also does not show that a real Linux system meets them: the machine in it is constructed by hand, not measured on a GB10. Its page tables and its description of the Linux process were first built for the signing program. A single return instruction (`ERET`), placed on a page the program can read, stands in for the whole Linux kernel, and from the second interruption on, the kernel gives back the same state each time. The README describes a second example, for the signer's comparator. It is built from the same parts, so the two are not independent: a mistake in those parts would sit in both.
 
 ## Reading the result
 
