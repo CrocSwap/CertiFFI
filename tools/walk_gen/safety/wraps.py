@@ -204,9 +204,13 @@ def _proposal(sign, word, left, never):
                     "and run the tool again. Choose by what was asked for, not by what passes. "
                     f"`{other}` is a different test: it looks at the sign of the wrapped difference, and that can be "
                     "wrong when the exact difference does not fit.")
-    text = f" If you meant a signed test, write `{_signed(sign, word, left)}` and run the tool again."
-    what = _what(f" {inner} ")
-    if what != "arithmetic" or "<<<" in inner:
+    text = f" If `{inner}` itself is the signed number that you mean, write `{_signed(sign, word, left)}` and run the tool again."
+    # The sign at the top: what stands in ( ) or [ ] is no sum of the word itself (HB-3).
+    top = inner
+    while (bare := re.sub(r"\([^()]*\)|\[[^\[\]]*\]", "", top)) != top:
+        top = bare
+    what = _what(f" {top} ")
+    if what != "arithmetic" or "<<<" in top:
         what = "result" if what in ("arithmetic", "power") else what
         text += (f" That test looks at the sign of the wrapped {what}, and that can be wrong when the exact {what} "
                  "does not fit.")
@@ -295,11 +299,12 @@ def _message(found):
                           for p in found["places"] if p["marked"])
     lines, count = [], {}
     for p in loud:
-        count[p["model"]] = count.get(p["model"], 0) + 1
-        if count[p["model"]] <= SHOWN:
+        key = p["model"], p["kind"] in HINTS
+        count[key] = count.get(key, 0) + 1
+        if count[key] <= SHOWN:
             lines.append(_note(p))
-    lines += [f"NOTE  {n - SHOWN} more place{'s' * (n - SHOWN > 1)} in `{model}`. "
-              'See "wraps" in result.json.' for model, n in count.items() if n > SHOWN]
+    lines += [f"NOTE  {n - SHOWN} more {'hint' if hint else 'place'}{'s' * (n - SHOWN > 1)} in `{model}`. "
+              'See "wraps" in result.json.' for (model, hint), n in count.items() if n > SHOWN]
     # Each range test that the check skips, at most SHOWN for each definition (NW-1, D3883).
     count = {}
     for p in skipped:

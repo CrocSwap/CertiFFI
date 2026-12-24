@@ -97,6 +97,12 @@ class TextTests(unittest.TestCase):
         self.assertIn("would compare 12 with 2 and be false", text)
         self.assertIn("-- wraps on purpose", text)
         self.assertIn("3 more places in `f`", wraps.message(found | dict(places=[place] * 6)))
+        # HB-1: hints are counted apart, so they are not hidden behind wraps.
+        hint = place | dict(kind="zero", facts=["false", "<", "a", "1"], text="a < 0")
+        text = wraps.message(found | dict(places=[place] * 4 + [hint] * 5))
+        self.assertEqual(text.count("is never true"), 3)
+        self.assertIn("1 more place in `f`", text)
+        self.assertIn("2 more hints in `f`", text)
         silent = wraps.message(found | dict(places=[]))
         self.assertIn("No wrapping found in + - * ^, `sum` or `BitVec.ofNat`, of the kinds that this check "
                       "looks for, on 4000 sample inputs", silent)
@@ -272,8 +278,8 @@ class LeanTests(unittest.TestCase):
             return wraps.message(dict(ran=True, inputs=1, places=[place]))
         for body, words in (
                 ("if a < 0 then 1 else 0", "NOTE  `a < 0` in f, line 5, is never true, because `<` reads words as "
-                 "unsigned numbers. This pass is about the model with that meaning. If you meant a signed test, "
-                 "write `a.toInt < 0` and run the tool again."),
+                 "unsigned numbers. This pass is about the model with that meaning. If `a` itself is the "
+                 "signed number that you mean, write `a.toInt < 0` and run the tool again."),
                 ("if a >= 0 then 1 else 0", "is always true, because `>=` reads words as unsigned numbers"),
                 ("if 0 > a + b then 1 else 0", "write `0 > (a + b).toInt` and run the tool again. That test looks "
                  "at the sign of the wrapped sum, and that can be wrong when the exact sum does not fit."),
@@ -295,14 +301,20 @@ class LeanTests(unittest.TestCase):
                 # R1: sign and word come from Lean's reading, not from the first sign in the text.
                 ("if a <<< 1 < 0 then 1 else 0", "write `(a <<< 1).toInt < 0`"),
                 ("if a >>> 63 >= 0 then 1 else 0", "because `>=` reads words as unsigned numbers. This pass is about "
-                 "the model with that meaning. If you meant a signed test, write `(a >>> 63).toInt >= 0`"),
+                 "the model with that meaning. If `a >>> 63` itself is the signed number that you mean, write "
+                 "`(a >>> 63).toInt >= 0` and run the tool again.\nNo wrapping"),
                 ("if (if a < b then a else b) < 0 then 1 else 0", "write `(if a < b then a else b).toInt < 0`"),
-                ("if a < 0#64 then 1 else 0", "write `a.toInt < 0` and run")):
+                ("if a < 0#64 then 1 else 0", "write `a.toInt < 0` and run"),
+                # HB-3: a name of its own gets the condition and no limit; a sign in brackets is not the top sign.
+                ("let d := a - b\n  if d < 0 then 1 else 0", "If `d` itself is the signed number that you mean, write "
+                 "`d.toInt < 0` and run the tool again.\nNo wrapping"),
+                ("if (a + b) / 2 < 0 then 1 else 0", "write `((a + b) / 2).toInt < 0` and run the tool again.\nNo")):
             # A wrap in the test is named beside the hint (RV-15); the hint alone says that none was found.
             place, = [p for p in self.look(f"def f (a b limit : U) : U := {body}") if p["kind"] == "zero"]
             self.assertIn(words, note(place))
             self.assertIn("No wrapping found", note(place))
-            self.assertEqual("That test looks at" in note(place), any(s in body for s in (" + ", " * ", "<<<")), body)
+            top = body.replace("(a + b) / 2", "")
+            self.assertEqual("That test looks at" in note(place), any(s in top for s in (" + ", " * ", "<<<")), body)
         # R1: each written `-` has its own place, so the note quotes the subtraction and not the whole sum.
         for body in ("a.toNat - b.toNat + limit.toNat", "(a.toNat - b.toNat) * 2"):
             found = self.look(f"def f (a b limit : U) : U := BitVec.ofNat 64 ({body})")
@@ -338,9 +350,10 @@ class LeanTests(unittest.TestCase):
     def test_hint_a_keeps_the_wrap_and_the_mark_keeps_the_hints(self):
         """D3911. RV-15: hint A stands beside the comparison with exact numbers, so a wrap in the test is still
         named. RV-6: a mark `wraps on purpose` silences wraps, not the hints."""
-        for body, operand in (("if a - b < 0 then 1 else 0", "a - b < 0"), ("if 0 > a + b then 1 else 0", "0 > a + b")):
+        for body, kinds in (("if a - b < 0 then 1 else 0", ["decide", "zero"]),
+                            ("if 0 > a + b then 1 else 0", ["value", "zero"])):
             found = self.look(f"def f (a b limit : U) : U := {body}")
-            self.assertEqual(sorted(p["kind"] for p in found), ["decide", "zero"], body)
+            self.assertEqual(sorted(p["kind"] for p in found), kinds, body)
             text = wraps.message(dict(ran=True, inputs=1, places=found))
             self.assertIn("is never true", text)
             self.assertNotIn("No wrapping found", text)

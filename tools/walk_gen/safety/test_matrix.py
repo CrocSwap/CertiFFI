@@ -609,8 +609,8 @@ certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi
             "sha256 " + "b" * 64 + ". CertiFFI commit " + "c" * 40 + ". This pass is about this program file only. "
             "If the file that you use has another hash, run the tool again.\nModel: f,"), text[:400])
         self.assertIn("\nIn your model, `>>>` on words treats them as unsigned numbers: the word with all bits set is "
-                      "the largest number, not -1. The tool can't know whether signed numbers were asked for. The "
-                      "signed form is `a.sshiftRight n`.\n", text)
+                      "the largest number, not -1. The tool can't know whether signed numbers were asked for. For the "
+                      "signed forms, see the table in docs/MATRIX.md, section \"Comparisons\".\n", text)
         self.assertIn("CertiFFI commit " + "c" * 40 + ", with local changes. This pass",
                       summary(report | dict(files=files | dict(local=True))))
         narrow = report | dict(accepted=report["accepted"] | dict(
@@ -631,26 +631,27 @@ certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi
         head = "certify Demo.f (a : U @ x0) (b : U @ x1) returns x0 frame 0 keeps abi\n"
         none = ""
         unsigned = ("In your model, `<` on words treats them as unsigned numbers: the word with all bits set is the "
-                    "largest number, not -1. The tool can't know whether signed numbers were asked for. The signed "
-                    "form is `a.slt b`.")
+                    "largest number, not -1. The tool can't know whether signed numbers were asked for. For the signed "
+                    "forms, see the table in docs/MATRIX.md, section \"Comparisons\".")
         for body, expected in (("def f (a b : U) : U := if a < b then a else b", unsigned),
                                ("def f (a b : U) : U := a >>> 3", "In your model, `>>>` on words treats them"),
                                ("def f (a b : U) : U := if a ≥ b && a < 5 then a else b >>> 1",
                                 "In your model, `<`, `≥` and `>>>` on words treat them as unsigned numbers: the word "
                                 "with all bits set is the largest number, not -1. The tool can't know whether signed "
-                                "numbers were asked for. The signed forms are `a.slt b`, `b.sle a` and "
-                                "`a.sshiftRight n`."),
+                                "numbers were asked for. For the signed forms, see the table in docs/MATRIX.md, section \"Comparisons\"."),
                                ("def f (a b : U) : U := if a.slt b then a else b",
                                 "In your model, `slt` treats words as signed numbers: the word with all bits set is "
                                 "-1, not the largest number. The tool can't know whether unsigned numbers were asked "
-                                "for. The unsigned form is `a < b`."),
+                                "for. For the unsigned forms, see the table in docs/MATRIX.md, section \"Comparisons\"."),
                                ("def f (a b : U) : U := if a.slt b then a else b\ndef g (a b : U) : U := "
                                 "if a < b then a else b",
                                 "In your model, `<` treats words as unsigned numbers and `slt` as signed ones. The "
                                 "word with all bits set is the largest number for the first and -1 for the second. "
-                                "The tool can't know which was asked for at each place."),
+                                "The tool can't know which was asked for at each place. Both forms are in the table in docs/MATRIX.md, section \"Comparisons\"."),
                                ("def f (a b : U) : U := if a.toInt < b.toInt then a else b",
                                 "In your model, `toInt` treats words as signed numbers"),
+                               # HB-5: the operands in the other order get no form that swaps them.
+                               ("def f (a b : U) : U := if b < a then a else b", unsigned),
                                ("def f (a b : U) : U := a + b", none),
                                ("def f (a b : U) : U := a + b -- a < b only in a comment", none),
                                ("def f (a b : U) : U := [a, b].foldl (fun s x => s + x) 0 |>.rotateLeft 3", none),
