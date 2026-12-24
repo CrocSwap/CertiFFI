@@ -481,8 +481,12 @@ def analyze(program, interface):
     return Plan(p, a, paths, acc, cursor, values, joins, steps, view, comparisons, empty_count, indexed, literal)
 
 
-def _update(r, i, prev, nxt, data="d", *, decrement=False):
-    """An equality for one register file, checked against pathN.after<i>."""
+def _update(r, i, prev, nxt, data="d", *, decrement=False, signed=False):
+    """An equality for one register file, checked against pathN.after<i>.
+
+    With `signed`, a load that extends the sign and advances the pointer is accepted.
+    Only the array fold sets it. Its other users still refuse such loads.
+    """
     t, f = r.tag, r.fields
     g = f"{prev}.g"
     if r.flow != "next" or t == "nop":
@@ -493,7 +497,7 @@ def _update(r, i, prev, nxt, data="d", *, decrement=False):
   exact Vector.setIfInBounds_eq_of_size_le (by decide)"""
     elif t.startswith("ld"):
         rn, size, rt, _, wb = access(r)
-        if t in SIGNED - SIGNED_POST:
+        if t in SIGNED and not (signed and t in SIGNED_POST):
             raise Gap(i, t, "load", f"the code {EXTENDS}")
         def load(z):
             put = f"{g}.setIfInBounds {rt} {z}"
@@ -812,7 +816,7 @@ def _edge(plan, path, guard):
             source = f"v{path.words[pos-1]}" if pos else "t"
             lines.append(loop_condition.select_step(r, j, prev, nxt, k, p.rows[k], source))
         else:
-            lines.append(_update(r, j, prev, nxt, data, decrement=_decrements(p, r)))
+            lines.append(_update(r, j, prev, nxt, data, decrement=_decrements(p, r), signed=True))
         names.append(f"eq{j}")
         written.update(effects[j].writes)
         prev = nxt
