@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **The pass message now says which part of a result it does not check.** Some functions return a part of their
+  result in X1. In C these are a struct of more than 8 bytes and a 128-bit number. In Rust it is common: `Option`,
+  `Result` and pairs of numbers often come back in X0 and X1, even if they are small. For an `Option<u64>`, X0 says
+  whether there is a value, and X1 holds the value. A pass with `returns x0` speaks about X0 only, and a pass with
+  `returns void` about no return value. Before, the message did not say so. The theorem was true for what it says.
+  If you have such a pass, don't rely on it for the other part. The tool can't certify that part yet; running it
+  again only makes the message say so.
 - **Every pass and every refusal now shows the request.** Put the words of the person who asked for the function at
   the top of the author file, each line after `--|`. The tool prints them and does not compare the model with them.
   Without them the message says `REQUEST: NONE RECORDED`, and a pass still counts.

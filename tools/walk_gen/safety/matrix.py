@@ -14,8 +14,8 @@ from textwrap import indent
 import time
 
 from . import (flags, call_graph, certification, elfwords, exit_spec, known_call, linked, map_spec, map_witnesses, record_spec,
-               request_text, table_spec, typed_spec, user_text, value_loop, value_tactic, value_trace, wraps,
-               write_spec)
+               request_text, result_regs, table_spec, typed_spec, user_text, value_loop, value_tactic, value_trace,
+               wraps, write_spec)
 from . import interrupted as interrupts
 from .loop_memory import EXTENDS_PRE
 from .certification import form
@@ -971,6 +971,7 @@ def _summary(report):
                 "result and recorded accesses, and with SP, X18 through X30 and the low 128 bits of V0 through V31 "
                 f"preserved. {OTHERS}\n"
                 f"{narrow(report)}"
+                f"{result_regs.lines(report)}"
                 + (report["unsigned"] + "\n" if report.get("unsigned") else "")
                 + ("For a function that calls another one, the declared code includes the code of every "
                    "function it reaches.\n" if report.get("calls") else "") +

@@ -1,0 +1,53 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Row 59 (D3949, R3 4242): every pass says which part of a result it does not check."""
+
+import unittest
+
+from . import result_regs
+
+X1 = ("This pass says nothing about X1. If your function returns a single number or address of up to 8 bytes, it "
+      "returns nothing in X1. If it returns a struct, a pair, a 128-bit number, or a Rust `Option`, `Result` or "
+      "slice, a part of the result can be in X1, and that part is not checked.\n")
+VOID = "This pass says nothing about a return value. If your function returns one, for example a status, it is not checked.\n"
+
+
+def report(*interface):
+    return {"accepted": {"interface": list(interface)}}
+
+
+class Lines(unittest.TestCase):
+    PAIR = "certifyDemo.pair(a:U@x0)returnsx0frame0keepsabi"
+    KEEP = "certifyDemo.keep(a:U@x0)(b:U@x1)returnsx0frame0keepsabi"
+    VOID = "certifyDemo.f(d:rwArrayU32@x0fixed4)returnsvoid"
+
+    def test_results(self):
+        self.assertEqual(result_regs.results([self.PAIR, self.VOID, "certifyDemo.g(d:woArrayU8@x0lengthx2)(v:U8@x1)returnsptrd@x0",
+                                              "certifyDemo.h(x:U32@x0)returnsU32@x0", "certifyDemo.m(x:U@x0)returnsx1",
+                                              "certifyDemo.k(x:U@x0)returnsr@x0"]),
+                         {"pair": 0, "f": None, "g": 0, "h": 0, "m": 1, "k": 0})
+
+    def test_every_pass_with_the_result_in_x0(self):
+        # Also when the code never writes X1, as keep(a, b) = {a + 1, b} with `add x0, x0, #1; ret` (R1 3304).
+        self.assertEqual(result_regs.lines(report(self.PAIR)), X1)
+        self.assertEqual(result_regs.lines(report(self.KEEP)), X1)
+
+    def test_void(self):
+        self.assertEqual(result_regs.lines(report(self.VOID)), VOID)
+
+    def test_several_of_one_kind_without_names(self):
+        self.assertEqual(result_regs.lines(report(self.PAIR, self.KEEP)), X1)
+
+    def test_several_kinds_name_their_functions(self):
+        self.assertEqual(result_regs.lines(report(self.PAIR, self.KEEP, self.VOID)).splitlines(), [
+            "For `pair` and `keep`: this pass says nothing about X1. If such a function returns a single number or "
+            "address of up to 8 bytes, it returns nothing in X1. If it returns a struct, a pair, a 128-bit number, or "
+            "a Rust `Option`, `Result` or slice, a part of the result can be in X1, and that part is not checked.",
+            "For `f`: this pass says nothing about a return value. If `f` returns one, for example a status, it is not "
+            "checked."])
+
+    def test_another_result_register_has_its_own_message(self):
+        self.assertEqual(result_regs.lines(report("certifyDemo.m(x:U@x0)returnsx1")), "")
+
+
+if __name__ == "__main__":
+    unittest.main()
