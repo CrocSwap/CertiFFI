@@ -10,6 +10,7 @@ from hashlib import sha256
 import os
 from pathlib import Path
 import re
+import resource
 import signal
 import subprocess
 
@@ -19,6 +20,7 @@ RULES = Path(__file__).with_name("wraps.lean")
 COUNT = 4000   # sample inputs for each model
 SHOWN = 3      # notes for each definition
 SECONDS = 90
+MEMORY = 9 << 30  # bytes that the run can reserve. Lean uses about half of what it reserves.
 MARK = re.compile(r"--\s*wraps on purpose\b")
 LIMIT = "This is not a proof."
 _COMMAND = re.compile(r"(?m)^[ \t]*(def|abbrev|theorem|namespace|section|end|open|layout|certify)\b")
@@ -102,12 +104,21 @@ def places(log, text, start):
     return sorted(result, key=lambda p: (order.index(p["kind"]), p["line"], p["text"]))
 
 
+def _limit():
+    """Lean checks -M while it interprets, but not inside a compiled function of its library. `List.range` of a large
+    number would take all memory of the computer."""
+    hard = resource.getrlimit(resource.RLIMIT_DATA)[1]
+    limit = MEMORY if hard == resource.RLIM_INFINITY else min(MEMORY, hard)
+    resource.setrlimit(resource.RLIMIT_DATA, (limit, limit))
+
+
 def _run(args, log):
     """Standard output only. The author's `dbgTrace` writes to the error output, which goes to the log.
 
     `lake` starts Lean as a child, so a run that takes too long is ended as a group."""
     with log.open("wb") as errors:
-        process = subprocess.Popen(args, stdout=subprocess.PIPE, stderr=errors, start_new_session=True)
+        process = subprocess.Popen(args, stdout=subprocess.PIPE, stderr=errors, start_new_session=True,
+                                   preexec_fn=_limit)
         try:
             output, _ = process.communicate(timeout=SECONDS)
         except BaseException:

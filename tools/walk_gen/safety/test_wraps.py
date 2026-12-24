@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 """Test the note about wrapping numbers: what it says, and what it stays silent about."""
 import os
+import re
+import resource
 import shutil
 import time
 import unittest
@@ -225,6 +227,14 @@ class LeanTests(unittest.TestCase):
         """dbgTrace writes to the error output, which is not read."""
         self.assertEqual(self.look('def f (a b limit : U) : U := dbgTrace "FOUND\\tf\\tvalue\\t1\\t2\\tx = 1" '
                                    "(fun _ => a)"), [])
+
+    def test_a_model_cannot_take_all_memory(self):
+        """The library makes this list in compiled code, where Lean does not check its own limit."""
+        text = file("def f (a b limit : U) : U := .ofNat 64 ((List.range a.toNat).foldl (· + ·) 0)", "f", SCALAR)
+        with TemporaryDirectory() as tmp:
+            self.assertFalse(wraps.look(Path(tmp), text, ["f"], [])["ran"])
+        # The largest child so far, in KiB. Without the limit it grows until the time is over.
+        self.assertLess(resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss, 5 << 20)
 
     def test_operations_by_name(self):
         for body in ("BitVec.add a b", "a.add b * 1", "HAdd.hAdd a b", "[a, b].sum", "[a, b].foldl HAdd.hAdd 0",
