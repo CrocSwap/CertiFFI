@@ -83,8 +83,12 @@ def places(log, text, start):
             key = kind, int(first) - start, int(last) - start
             if kind == "skip":
                 # The name and the number in `x - c`, as written. `x - 0` never wraps.
-                xf, xl, cf, cl = (int(x) - start for x in facts[1:5])
-                facts = [facts[0], " ".join(raw[xf:xl].decode().split()), raw[cf:cl].decode().strip()]
+                if facts[1] == "-1":
+                    # Named by a `let`: the parts as Lean shows them.
+                    facts = [facts[0], " ".join(facts[2].split()), facts[4].strip()]
+                else:
+                    xf, xl, cf, cl = (int(x) - start for x in facts[1:5])
+                    facts = [facts[0], " ".join(raw[xf:xl].decode().split()), raw[cf:cl].decode().strip()]
                 if re.fullmatch(r"0+(x0+)?(#\d+)?", facts[2]):
                     continue
             if 0 <= key[1] < key[2] <= len(raw) and (key not in best or len(facts[0]) < len(best[key][0])):

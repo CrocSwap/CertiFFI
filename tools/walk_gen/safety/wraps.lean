@@ -188,6 +188,11 @@ def inside (first last side other : Expr) : MetaM Expr := do
   let y' ← if y == other || isNumeral y then pure y else watch first last y
   return side.replace fun s => if s == x then some x' else if s == y then some y' else none
 
+/-- The written operand below brackets. -/
+partial def written (s : Syntax) : Syntax :=
+  if s.isOfKind ``Parser.Term.paren then written s[1]
+  else s
+
 @[term_elab order] def elabOrder : TermElab := fun stx type? => do
   let (first, last) := spot stx
   let rel : Ident := ⟨now stx[3]⟩
@@ -200,10 +205,16 @@ def inside (first last side other : Expr) : MetaM Expr := do
   let b ← unlet b
   if isTest a b || isTest b a then
     -- A range test with written numbers is skipped. Its place is named, whatever the sample inputs (NW-1).
-    let s := if isTest a b then stx[4] else stx[5]
+    let s := written (if isTest a b then stx[4] else stx[5])
+    let head := s!"FOUND\t-\tskip\t{stx[1].isNatLit?.getD 0}\t{stx[2].isNatLit?.getD 0}\t"
     if s.isOfKind `«term_-_» then
       let span (x : Syntax) := s!"{(x.getPos?.map (·.byteIdx)).getD 0}\t{(x.getTailPos?.map (·.byteIdx)).getD 0}"
-      IO.println s!"FOUND\t-\tskip\t{stx[1].isNatLit?.getD 0}\t{stx[2].isNatLit?.getD 0}\t\t{span s[0]}\t{span s[2]}"
+      IO.println s!"{head}\t{span s[0]}\t{span s[2]}"
+    else if let some (``HSub.hSub, x, c) := arith? (if isTest a b then a else b) then
+      -- `x - c` named by a `let`: the place of the comparison, with the parts as Lean shows them.
+      let shown (e : Expr) : TermElabM String := do
+        return (toString (← ppExpr e)).replace "\n" " "
+      IO.println s!"{head}\t-1\t{← shown x}\t-1\t{← shown c}"
     return mkAppN e.getAppFn #[type, inst, ← inside first last a b, ← inside first last b a]
   if !(isArith a || isArith b) then return e
   let x ← exact false a

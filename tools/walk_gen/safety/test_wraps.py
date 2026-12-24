@@ -196,6 +196,13 @@ class LeanTests(unittest.TestCase):
         self.assertEqual(self.look("def f (a b limit : U) : U := if a - 0 >= 5 then 1 else 0"), [])
         place, = self.look("def f (a b limit : U) : U := if a - 48 <= 9 then 1 else 0 -- wraps on purpose")
         self.assertEqual((place["kind"], place["marked"]), ("skip", False))
+        # Through brackets and a `let` name (R1 1395): the let at the comparison, with the parts as Lean shows them.
+        for body, shown, line in (("if (a - 100) >= 50 then 1 else 0", "(a - 100) >= 50", 6),
+                                  ("let d := a - 100\n  if d >= 50 then 1 else 0", "d >= 50", 7)):
+            place, = self.look(f"def f (a b limit : U) : U :=\n  {body}")
+            text = wraps.message(dict(ran=True, inputs=1, places=[place]))
+            self.assertIn(f"Not checked: `{shown}` in f, line {line}. This form is often a range test that wraps on "
+                          "purpose. For `a` below 100 the difference wraps.", text)
         # At most three for each definition, then how many more.
         body = "def f (a b limit : U) : U :=\n" + "".join(
             f"  if a - {c} >= 9 then {c} else\n" for c in (10, 20, 30, 40, 50)) + "  0"
