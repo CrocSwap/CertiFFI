@@ -137,6 +137,17 @@ class TextTests(unittest.TestCase):
             else:
                 self.fail("the child of lake is still there")
 
+    def test_the_rules_stay_out_of_every_certificate(self):
+        """The noting functions are implemented_by, which is fine only where nothing is proved. So the rules
+        are run on their own after a pass, and no certified module may import them."""
+        root = Path(wraps.__file__).resolve().parents[3]
+        self.assertEqual(wraps.RULES.resolve().relative_to(root).parts[0], "tools")
+        lakefile = (root / "lakefile.toml").read_text()
+        self.assertTrue(re.findall(r"(?m)^globs = \[\"([^\"]+)\"", lakefile))
+        self.assertTrue(all(g.startswith("CertiFFI.") for g in re.findall(r"(?m)^globs = \[\"([^\"]+)\"", lakefile)))
+        imports = re.compile(r"(?m)^\s*(?:public\s+)?(?:meta\s+)?import\s+(?:all\s+)?[\w.]*\bWraps\b")
+        self.assertEqual([p for p in (root / "CertiFFI").rglob("*.lean") if imports.search(p.read_text())], [])
+
     def test_summary_has_the_note_only_after_a_pass(self):
         report = dict(stage="complete", status="pass", layout="Unit", symbol="f", abi="scalar",
                       accepted=dict(certificates=[dict(theorem="Unit.f.certified", model="f")], claims=["f: Scalar"]),
@@ -203,12 +214,10 @@ class LeanTests(unittest.TestCase):
             self.assertIn(f"Not checked: `{test}` in f, line 5. This form is often a range test that wraps on "
                           f"purpose. For `balance` below {c} the difference wraps. Check that you mean this.\n"
                           "No other wrapping found in + - * ^", text)
-        # A name that is not plain stays as written, between backticks; x - 0 gets no note; a mark keeps the note.
+        # A name that is not plain stays as written, between backticks; x - 0 gets no note.
         place, = self.look("def g (x : U) : U := x\ndef f (a b limit : U) : U := if g a - 100 >= 50 then 1 else 0")
         self.assertIn("For `g a` below 100 the difference wraps.", wraps.message(dict(ran=True, inputs=1, places=[place])))
         self.assertEqual(self.look("def f (a b limit : U) : U := if a - 0 >= 5 then 1 else 0"), [])
-        place, = self.look("def f (a b limit : U) : U := if a - 48 <= 9 then 1 else 0 -- wraps on purpose")
-        self.assertEqual((place["kind"], place["marked"]), ("skip", False))
         # Through brackets and a `let` name (R1 1395): the let at the comparison, with the parts as Lean shows them.
         for body, shown, line in (("if (a - 100) >= 50 then 1 else 0", "(a - 100) >= 50", 6),
                                   ("let d := a - 100\n  if d >= 50 then 1 else 0", "d >= 50", 7)):
@@ -233,7 +242,6 @@ class LeanTests(unittest.TestCase):
         text = wraps.message(dict(ran=True, inputs=1, places=found))
         self.assertEqual(text.count("Not checked:"), 3)
         self.assertIn("\n2 more like this in result.json.\n", text)
-        # With a name instead of a number the check compares as before; a plain test is silent.
         self.assertEqual([p["kind"] for p in self.look("def f (a b limit : U) : U := if a - b > 0 then 1 else 0")],
                          ["decide"])
         self.assertEqual(self.look("def f (a b limit : U) : U := if a > 100 then 1 else 0"), [])
@@ -243,9 +251,145 @@ class LeanTests(unittest.TestCase):
         for body in ("(a + b) / 2 + 1", "if (a + b) / 2 ≤ limit then 1 else 0", "if a + b * limit < a then 0 else 1",
                      "let last := b - 1\n  if a < last then 1 else 0"):
             self.assertTrue(self.look(f"def f (a b limit : U) : U :=\n  {body}"), body)
+        # A chain of let names, and in a carry or range test the place of the operand that wraps.
+        self.assertTrue(self.look("def f (a b limit : U) : U :=\n  let x := b - 1\n  let y := x\n  if a < y then 1 else 0"))
+        for body, operand in (("if a + b * limit < a then 0 else 1", "b * limit"),
+                              ("if a * b - 48 ≤ 9 then 1 else 0", "a * b")):
+            found = self.look(f"def f (a b limit : U) : U := {body}")
+            place, = [p for p in found if p["kind"] != "skip"]
+            self.assertEqual((place["kind"], place["text"]), ("value", operand), body)
+            # A range test with written numbers is also named as not checked (NW-1).
+            self.assertEqual([p["kind"] for p in found if p["kind"] == "skip"], ["skip"] * ("48" in body), body)
         # x + -1 means x - 1: no wrap for a in both readings at once.
         for body in ("a + -1", "-1 + a"):
             self.assertEqual(self.look(f"def f (a b limit : U) : U := {body}"), [], body)
+
+    def test_hints_in_the_approved_words(self):
+        """Hints A, B and C (Doug D3846). They are no wrapping numbers: the last line still says none was found."""
+        def note(place):
+            return wraps.message(dict(ran=True, inputs=1, places=[place]))
+        for body, words in (
+                ("if a < 0 then 1 else 0", "NOTE  `a < 0` in f, line 5, is never true, because `<` reads words as "
+                 "unsigned numbers. This pass is about the model with that meaning. If you meant a signed test, "
+                 "write `a.toInt < 0` and run the tool again."),
+                ("if a >= 0 then 1 else 0", "is always true, because `>=` reads words as unsigned numbers"),
+                ("if 0 > a + b then 1 else 0", "write `0 > (a + b).toInt` and run the tool again"),
+                ("if 0 ≤ b then 1 else 0", "is always true, because `≤` reads"),
+                # R1: sign and word come from Lean's reading, not from the first sign in the text.
+                ("if a <<< 1 < 0 then 1 else 0", "write `(a <<< 1).toInt < 0`"),
+                ("if a >>> 63 >= 0 then 1 else 0", "because `>=` reads words as unsigned numbers. This pass is about "
+                 "the model with that meaning. If you meant a signed test, write `(a >>> 63).toInt >= 0`"),
+                ("if (if a < b then a else b) < 0 then 1 else 0", "write `(if a < b then a else b).toInt < 0`"),
+                ("if a < 0#64 then 1 else 0", "write `a.toInt < 0` and run")):
+            place, = self.look(f"def f (a b limit : U) : U := {body}")
+            self.assertEqual(place["kind"], "zero", body)
+            self.assertIn(words, note(place))
+            self.assertIn("No wrapping found", note(place))
+        # R1: each written `-` has its own place, so the note quotes the subtraction and not the whole sum.
+        for body in ("a.toNat - b.toNat + limit.toNat", "(a.toNat - b.toNat) * 2"):
+            found = self.look(f"def f (a b limit : U) : U := BitVec.ofNat 64 ({body})")
+            self.assertEqual([p["text"] for p in found if p["kind"] == "floor"], ["a.toNat - b.toNat"], body)
+        texts = [p["text"] for p in self.look("def f (a b limit : U) : U := BitVec.ofNat 64 "
+                                                "(a.toNat - b.toNat - limit.toNat)")]
+        self.assertIn("a.toNat - b.toNat - limit.toNat", texts)
+        self.assertTrue(set(texts) <= {"a.toNat - b.toNat", "a.toNat - b.toNat - limit.toNat"}, texts)
+        place, = self.look("def f (a b limit : U) : U := BitVec.ofNat 64 (a.toNat - b.toNat)")
+        a, b = (int(x.split(" = ")[1]) for x in place["input"].split(", ")[:2])
+        self.assertEqual((place["kind"], place["facts"]), ("floor", [str(a - b)]))
+        self.assertIn(f"NOTE  `a.toNat - b.toNat` in f, line 5. For some inputs the second number is larger, for "
+                      f"example {place['input']}. On natural numbers the result is then 0, not {a - b}, and this pass "
+                      "is about the model with that 0. Is that what you want?", note(place))
+        for body, d in (("xs[40]!", "0"), ("(xs[40]?).getD 7", "7"), ("xs.getD 40 9", "9")):
+            place, = self.look(f"def f (xs : List U) : U := {body}", header=LIST)
+            self.assertEqual((place["kind"], place["facts"]), ("default", [d]), body)
+            self.assertIn(f". For some inputs there is no such element, for example {place['input']}. The model then "
+                          f"uses {d}, and this pass is about the model with that {d}. Is that what you want?", note(place))
+        # No hint where nothing is missing or nothing stops at 0, and none for an option of the model's own.
+        for body in ("if a > 0 then 1 else 0", "BitVec.ofNat 64 (a.toNat + b.toNat - b.toNat)",
+                     "(if a = b then some a else none).getD limit"):
+            self.assertEqual([p["kind"] for p in self.look(f"def f (a b limit : U) : U := {body}")], [], body)
+
+    def test_proofs_of_termination_see_plain_numbers(self):
+        """A measure with a subtraction, and a recursive call on n - 1: the rules leave their proofs working."""
+        body = ("def up (i n : Nat) (a : U) : U := if i < n then up (i + 1) n (a ^^^ 1) else a\n"
+                "termination_by n - i\n"
+                "def down (n : Nat) (a : U) : U := if h : n = 0 then a else down (n - 1) (a ^^^ 3)\n"
+                "def f (a b limit : U) : U := up 0 (limit.toNat % 8) (down (b.toNat % 8) a)")
+        self.assertEqual(self.look(body), [])
+
+    def test_hint_a_keeps_the_wrap_and_the_mark_keeps_the_hints(self):
+        """D3911. RV-15: hint A stands beside the comparison with exact numbers, so a wrap in the test is still
+        named. RV-6: a mark `wraps on purpose` silences wraps, not the hints."""
+        for body, operand in (("if a - b < 0 then 1 else 0", "a - b < 0"), ("if 0 > a + b then 1 else 0", "0 > a + b")):
+            found = self.look(f"def f (a b limit : U) : U := {body}")
+            self.assertEqual(sorted(p["kind"] for p in found), ["decide", "zero"], body)
+            text = wraps.message(dict(ran=True, inputs=1, places=found))
+            self.assertIn("is never true", text)
+            self.assertNotIn("No wrapping found", text)
+        body = ("def f (a b limit : U) : U := -- wraps on purpose\n"
+                "  if a < 0 then 1\n"
+                "  else a + b")
+        found = self.look(body)
+        text = wraps.message(dict(ran=True, inputs=1, places=found))
+        self.assertIn("`a < 0` in f, line 6, is never true", text)
+        self.assertIn("Marked by the author as `wraps on purpose`: f line 7.", text)
+
+    def test_quotes_in_a_definition_with_a_proof_and_without_hint_b(self):
+        """R1 1395: in a definition with a proof, and in the run without hint B, each note quotes its own text on
+        its own line, and a range test is still named."""
+        proof = "(if h : a.toNat < 5 then 1 else 2)"
+        force = "\ndef g (a : U) : U := let k : Fin (5 - 1) := 3; a ^^^ BitVec.ofNat 64 k.val"
+        for extra, b in (("", True), (force, False)):
+            for test, sign in (("a + b < 0", "<"), ("0 > a - b", ">"), ("a + b <= limit", None),
+                               ("a - 100 >= 50", None)):
+                line = f"  if {test} then {proof} else 0"
+                with TemporaryDirectory() as tmp:
+                    found = wraps.look(Path(tmp), file(f"def f (a b limit : U) : U :=\n{line}{extra}", "f", SCALAR),
+                                       ("f",), [])
+                self.assertEqual((found["ran"], found["hint_b"]), (True, b), test)
+                self.assertTrue(found["places"], test)
+                for p in found["places"]:
+                    self.assertEqual((p["model"], p["line"]), ("f", 6), (test, p))
+                    self.assertIn(p["text"], line, (test, p))
+                    if p["kind"] == "zero":
+                        self.assertEqual(p["facts"][1], sign, test)
+                text = wraps.message(dict(ran=True, inputs=1, places=found["places"]))
+                if "100" in test:
+                    self.assertIn("Not checked: `a - 100 >= 50` in f, line 6.", text)
+
+    def test_hint_b_stays_out_of_a_definition_with_a_proof(self):
+        """A search whose decreasing_by reads the body's own `hi - lo` (from a stored author file): hint B would
+        hide the subtraction from omega. Outside such a definition hint B still speaks."""
+        body = ("def seek (xs : List U) (k : U) (lo hi : Nat) : Nat :=\n"
+                "  if lo < hi then\n"
+                "    let m := lo + (hi - lo) / 2\n"
+                "    if (xs[m]?.getD 0).toNat < k.toNat then seek xs k (m+1) hi else seek xs k lo m\n"
+                "  else lo\n"
+                "termination_by hi - lo\n"
+                "decreasing_by all_goals omega\n"
+                "def f (a b limit : U) : U := BitVec.ofNat 64 (seek [a, b] limit 0 2)")
+        self.assertTrue({p["kind"] for p in self.look(body)} <= {"default"})
+        self.assertEqual([p["kind"] for p in self.look("def f (a b limit : U) : U := BitVec.ofNat 64 (a.toNat - b.toNat)")],
+                         ["floor"])
+
+    def test_safe_indexes_still_run(self):
+        """R1's ordinary ways to write a safe index ran before hint B; they still run, with or without a proof."""
+        for body in ("if h : a.toNat < xs.length - 1 then xs[a.toNat + 1] else 0",
+                     "if h : 0 < xs.length then xs[xs.length - 1] else 0",
+                     "if h : 0 < xs.length then xs[xs.length - 1]'(by omega) else 0",
+                     "if h : a.toNat < xs.length then xs[xs.length - 1 - a.toNat]'(by omega) else 0",
+                     "(List.finRange (xs.length - 1)).foldl (fun s i => s ^^^ xs[i.val]'(by omega)) 0"):
+            found = self.look(f"def f (xs : List U) (a : U) : U := {body}",
+                              header="(xs : roArray U @ x0 length x1) (a : U @ x2) returns x0 frame 0 keeps abi")
+            self.assertEqual([p["kind"] for p in found if p["kind"] == "floor"], [], body)
+
+    def test_a_program_that_fails_with_hint_b_runs_without_it(self):
+        """Lean must reduce `5 - 1` to find `NeZero` for the literal; with hint B it cannot, so the rules run once more."""
+        with TemporaryDirectory() as tmp:
+            text = file("def f (a b limit : U) : U := let k : Fin (5 - 1) := 3; a ^^^ BitVec.ofNat 64 k.val",
+                        "f", SCALAR)
+            found = wraps.look(Path(tmp), text, ("f",), [])
+        self.assertEqual((found["ran"], found["hint_b"]), (True, False))
 
     def test_comparison_reads_every_number_as_unsigned(self):
         """The guide says so: x + 1 at the largest value is silent as a value, but not in a comparison."""

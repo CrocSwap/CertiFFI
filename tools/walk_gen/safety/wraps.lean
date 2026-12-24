@@ -50,7 +50,37 @@ opaque note {α : Type} [Inhabited α] (at_ : Site) (kind : String) (facts : Uni
   if n < 2 ^ w then BitVec.ofNat w n else
     note ⟨first, last⟩ "cut" (fun _ => #[toString n, toString (n % 2 ^ w), toString w]) (BitVec.ofNat w n)
 
+/-- Hint A: on words `<` and `≥` read unsigned numbers, so `x < 0` is never true and `x ≥ 0` always. -/
+-- Hint A stands beside the test, not in its place: `v` is the test as the rest of the rules read it, so that a
+-- wrap inside it is still compared with exact numbers (RV-15, D3911).
+@[noinline] def zero (first last : Nat) (answer : Bool) (word lf ll rf rl : Nat) (v : Bool) : Bool :=
+  note ⟨first, last⟩ "zero" (fun _ => #[toString answer, toString word, toString lf, toString ll, toString rf,
+    toString rl]) v
+
+/-- Hint B: a subtraction on natural numbers stops at 0. A proof sees `a - b` (`floor_eq`). -/
+def floorImpl (first last a b : Nat) : Nat :=
+  if a < b then note ⟨first, last⟩ "floor" (fun _ => #[toString ((a : Int) - b)]) (a - b) else a - b
+@[implemented_by floorImpl] def floor (first last a b : Nat) : Nat := a - b
+@[simp] theorem floor_eq (first last a b : Nat) : floor first last a b = a - b := rfl
+
+/-- How a hint shows a default element. -/
+class Shown (α : Type) where
+  text : α → String
+instance {w : Nat} : Shown (BitVec w) := ⟨fun x => toString x.toNat⟩
+instance : Shown Nat := ⟨toString⟩
+instance : Shown Int := ⟨toString⟩
+
+/-- Hint C: the model takes its own default for an element that does not exist. -/
+def missedImpl {α : Type} [Shown α] (first last : Nat) (o : Option α) (d : α) : α :=
+  match o with
+  | some x => x
+  | none => @note α ⟨d⟩ ⟨first, last⟩ "default" (fun _ => #[Shown.text d]) d
+@[implemented_by missedImpl] def missed {α : Type} [Shown α] (first last : Nat) (o : Option α) (d : α) : α :=
+  o.getD d
+
 syntax (name := arith) "wraps_arith% " num num term:max : term
+/-- The same in a definition that carries a proof: words only, no hint B, so that the proof sees `a - b`. -/
+syntax (name := plainword) "wraps_word% " num num term:max : term
 syntax (name := order) "wraps_order% " num num term:max term:max term:max : term
 
 /-- One tree for Lean's own elaborator, so that numerals get their type as usual. The operands of
@@ -89,6 +119,54 @@ def isArith (e : Expr) : Bool := (arith? e).isSome
 
 def isNumeral (e : Expr) : Bool := e.consumeMData.isAppOf ``OfNat.ofNat
 
+partial def isZero (e : Expr) : Bool :=
+  match e.consumeMData.getAppFnArgs with
+  | (``OfNat.ofNat, #[_, n, _]) => n.rawNatLit? == some 0 || n.nat? == some 0
+  | (``BitVec.ofNat, #[_, n]) => n.rawNatLit? == some 0 || n.nat? == some 0 || isZero n
+  | (``cut, #[_, _, _, n]) => n.rawNatLit? == some 0 || n.nat? == some 0 || isZero n
+  | _ => false
+
+def isNat (type : Expr) : MetaM Bool := return (← whnfR type).isConstOf ``Nat
+
+/-- The place of a piece of the author's text. -/
+def place (x : Syntax) : Expr × Expr :=
+  (mkNatLit ((x.getPos?.map (·.byteIdx)).getD 0), mkNatLit ((x.getTailPos?.map (·.byteIdx)).getD 0))
+
+/-- Every written `a - b` of a tree on natural numbers, watched where it stops at 0 (hint B), each at its own
+place: the syntax `s` is read together with the tree. Where the two part, only the top is watched. -/
+partial def floors (s : Syntax) (first last : Expr) (e : Expr) : MetaM Expr := do
+  let s := if s.isOfKind ``Parser.Term.paren then s[1] else s
+  let e := e.consumeMData
+  unless (e.isAppOfArity ``HSub.hSub 6 || e.isAppOfArity ``HAdd.hAdd 6 || e.isAppOfArity ``HMul.hMul 6)
+      && e.getAppArgs[0]!.isConstOf ``Nat do return e
+  let args := e.getAppArgs
+  let same := (e.isAppOf ``HSub.hSub && s.isOfKind `«term_-_») || (e.isAppOf ``HAdd.hAdd && s.isOfKind `«term_+_»)
+    || (e.isAppOf ``HMul.hMul && s.isOfKind `«term_*_»)
+  let (a, b) ← if same then do
+      let inner (x : Syntax) := if x.isOfKind ``Parser.Term.paren then x[1] else x
+      let ((af, al), (bf, bl)) := (place (inner s[0]), place (inner s[2]))
+      pure (← floors s[0] af al args[4]!, ← floors s[2] bf bl args[5]!)
+    else pure (args[4]!, args[5]!)
+  if e.isAppOf ``HSub.hSub then return ← mkAppM ``floor #[first, last, a, b]
+  return mkAppN e.getAppFn (args[0...4] ++ #[a, b])
+
+/-- `xs.getD i d`, `xs[i]?.getD d` and `xs[i]!` with the model's default for a missing element (hint C). -/
+def defaulted? (first last : Expr) (e : Expr) : MetaM (Option Expr) := do
+  try
+    match e.getAppFnArgs with
+    | (``Option.getD, #[_, o, d]) =>
+      unless o.consumeMData.isAppOf ``GetElem?.getElem? do return none
+      return some (← mkAppM ``missed #[first, last, o, d])
+    | (``List.getD, #[_, xs, i, d]) | (``Array.getD, #[_, xs, i, d]) =>
+      return some (← mkAppM ``missed #[first, last, ← mkAppM ``GetElem?.getElem? #[xs, i], d])
+    | (``GetElem?.getElem!, args) =>
+      let #[coll, idx, elem, valid, inst, _, xs, i] := args | return none
+      unless idx.isConstOf ``Nat do return none
+      let o ← mkAppOptM ``GetElem?.getElem? #[coll, idx, elem, valid, inst, xs, i]
+      return some (← mkAppM ``missed #[first, last, o, ← mkAppOptM ``Inhabited.default #[elem, none]])
+    | _ => return none
+  catch _ => return none
+
 /-- The number `c` of a written `-c`. -/
 def negated? (e : Expr) : Option Expr :=
   match e.consumeMData.getAppFnArgs with
@@ -119,16 +197,19 @@ partial def exact (signed : Bool) (e : Expr) : MetaM Expr := do
   if signed then mkAppM ``BitVec.toInt #[e] else mkAppM ``Int.ofNat #[← mkAppM ``BitVec.toNat #[e]]
 
 /-- Watch the largest `+ - * ^` trees, also below division and the bit operators. -/
-partial def watch (first last : Expr) (e : Expr) : MetaM Expr := do
+partial def watch (first last : Expr) (e : Expr) (nat : Bool := true) (src : Syntax := .missing) : MetaM Expr := do
   let e := e.consumeMData
+  if let some d ← defaulted? first last e then return d
   if isArith e || e.isAppOfArity ``List.sum 4 then
-    unless ← isWord (← inferType e) do return e
+    let type ← inferType e
+    if ← isNat type then return ← if nat then floors src first last e else pure e
+    unless ← isWord type do return e
     return ← mkAppM ``value #[first, last, e, ← exact false e, ← exact true e]
   if let (``BitVec.ofNat, #[w, n]) := e.getAppFnArgs then
     return ← mkAppM ``cut #[first, last, w, n]
   if [``HAnd.hAnd, ``HOr.hOr, ``HXor.hXor, ``HDiv.hDiv, ``HMod.hMod].any (e.isAppOfArity · 6) then
     let args := e.getAppArgs
-    return mkAppN e.getAppFn (args[0...4] ++ #[← watch first last args[4]!, ← watch first last args[5]!])
+    return mkAppN e.getAppFn (args[0...4] ++ #[← watch first last args[4]! nat, ← watch first last args[5]! nat])
   return e
 
 /-- Marks a term that was put off. -/
@@ -155,15 +236,23 @@ def settled (stx : Syntax) (type? : Option Expr) (term : TermElabM Expr) (go : E
 def spot (stx : Syntax) : Expr × Expr :=
   (mkNatLit (stx[1].isNatLit?.getD 0), mkNatLit (stx[2].isNatLit?.getD 0))
 
-@[term_elab arith] def elabArith : TermElab := fun stx type? => do
+def arithWith (nat : Bool) : TermElab := fun stx type? => do
   let (first, last) := spot stx
   let s := now stx[3]
   -- A call and a name go to Lean's own elaborator. A macro below would send them back here.
   let term := if s.isOfKind ``Parser.Term.app then elabApp s type?
     else if s.isOfKind ``Parser.Term.proj then elabProj s type?
     else if s.isIdent then elabIdent s type?
+    else if s.isOfKind `«term__[_]_!» then do
+      -- `xs[i]!` as Lean's own macro writes it. Its parts: xs, (no space), [, i, ], (no space), !.
+      let args := s.getArgs
+      let k := (args.findIdx? (·.isToken "[")).getD 2
+      elabTerm (← `(getElem! $(⟨args[0]!⟩) $(⟨args[k + 1]!⟩))) type?
     else do elabTerm (← liftMacroM (whole s)) type?
-  settled stx type? term fun e => watch first last e
+  settled stx type? term fun e => watch first last e nat s
+
+@[term_elab arith] def elabArith : TermElab := arithWith true
+@[term_elab plainword] def elabWord : TermElab := arithWith false
 
 /-- `a + b < a` asks for a carry and `x - 48 ≤ 9` for a range. Both rely on wrapping. -/
 def isTest (side other : Expr) : Bool :=
@@ -173,21 +262,13 @@ def isTest (side other : Expr) : Bool :=
   | _ => false
 
 /-- A name that a `let` gave a value stands here for that value, without its own watch, also
-through a chain of such names (R1). -/
+through a chain of such names. -/
 partial def unlet (e : Expr) : MetaM Expr := do
   let e := e.consumeMData
   if e.isAppOfArity ``value 6 then return ← unlet (e.getArg! 3)
   if let .fvar id := e then
     if let some v := (← id.getDecl).value? then return ← unlet v
   return e
-
-/-- In a carry or range test the top operation wraps on purpose. Its operands are still watched. -/
-def inside (first last side other : Expr) : MetaM Expr := do
-  let side := side.consumeMData
-  let some (_, x, y) := arith? side | return side
-  let x' ← if x == other then pure x else watch first last x
-  let y' ← if y == other || isNumeral y then pure y else watch first last y
-  return side.replace fun s => if s == x then some x' else if s == y then some y' else none
 
 /-- The author's term again, without the watches of this file, for a note that quotes a part of it (R1). -/
 def authored (e : Expr) : MetaM Expr :=
@@ -197,12 +278,34 @@ def authored (e : Expr) : MetaM Expr :=
     if s.isAppOfArity ``Eq 3 && (s.getArg! 1).isAppOfArity ``decided 6 then
       let w := (s.getArg! 1).getArg! 2
       if w.isAppOfArity ``Decidable.decide 2 then return .done (w.getArg! 0)
+    if s.isAppOfArity ``floor 4 then return .done (← mkAppM ``HSub.hSub #[s.getArg! 2, s.getArg! 3])
+    if s.isAppOfArity ``missed 6 then return .done (← mkAppM ``Option.getD #[s.getArg! 4, s.getArg! 5])
+    if s.isAppOfArity ``Eq 3 && (s.getArg! 1).isAppOfArity ``zero 9 then
+      let v := (s.getArg! 1).getArg! 8
+      if v.isAppOfArity ``Decidable.decide 2 then return .done (v.getArg! 0)
     return .continue)
 
-/-- The written operand below brackets. -/
+/-- The written operand below brackets and the words-only form of a definition with a proof. -/
 partial def written (s : Syntax) : Syntax :=
   if s.isOfKind ``Parser.Term.paren then written s[1]
+  else if s.isOfKind ``plainword then written s[3]
   else s
+
+/-- Where a written `a + b` or `a - b` has its two operands. Otherwise both are the place of the test. -/
+partial def operands (s : Syntax) (first last : Expr) : (Expr × Expr) × (Expr × Expr) :=
+  let s := written s
+  if s.isOfKind `«term_+_» || s.isOfKind `«term_-_» then (place s[0], place s[2])
+  else ((first, last), (first, last))
+
+/-- In a carry or range test the top operation wraps on purpose. Its operands are still watched, each
+at its own place, so that a note shows the operand that its numbers belong to. -/
+def inside (places : (Expr × Expr) × (Expr × Expr)) (side other : Expr) : MetaM Expr := do
+  let side := side.consumeMData
+  let some (_, x, y) := arith? side | return side
+  let ((xf, xl), (yf, yl)) := places
+  let x' ← if x == other then pure x else watch xf xl x
+  let y' ← if y == other || isNumeral y then pure y else watch yf yl y
+  return side.replace fun s => if s == x then some x' else if s == y then some y' else none
 
 @[term_elab order] def elabOrder : TermElab := fun stx type? => do
   let (first, last) := spot stx
@@ -212,28 +315,41 @@ partial def written (s : Syntax) : Syntax :=
   settled stx type? (do elabTerm (← `(binrel% $rel $l $r)) none) fun e => do
   let #[type, inst, a, b] := e.getAppArgs | return e
   unless ← isWord type do return e
-  let a ← unlet a
-  let b ← unlet b
-  if isTest a b || isTest b a then
-    -- A range test with written numbers is skipped. Its place is named, whatever the sample inputs (NW-1).
-    let s := written (if isTest a b then stx[4] else stx[5])
-    let head := s!"FOUND\t-\tskip\t{stx[1].isNatLit?.getD 0}\t{stx[2].isNatLit?.getD 0}\t"
-    if s.isOfKind `«term_-_» then
-      let span (x : Syntax) := s!"{(x.getPos?.map (·.byteIdx)).getD 0}\t{(x.getTailPos?.map (·.byteIdx)).getD 0}"
-      IO.println s!"{head}\t{span s[0]}\t{span s[2]}"
-    else if let some (``HSub.hSub, x, c) := arith? (if isTest a b then a else b) then
-      -- `x - c` named by a `let`: the place of the comparison, with the parts as Lean shows them.
-      let shown (e : Expr) : TermElabM String := do
-        return (toString (← ppExpr (← authored e))).replace "\n" " "
-      IO.println s!"{head}\t-1\t{← shown x}\t-1\t{← shown c}"
-    return mkAppN e.getAppFn #[type, inst, ← inside first last a b, ← inside first last b a]
-  if !(isArith a || isArith b) then return e
-  let x ← exact false a
-  let y ← exact false b
-  let words ← mkAppOptM ``Decidable.decide
-    #[mkAppN e.getAppFn #[type, inst, ← watch first last a, ← watch first last b], none]
-  let numbers ← mkAppOptM ``Decidable.decide #[← mkAppM e.getAppFn.constName! #[x, y], none]
-  mkEq (← mkAppM ``decided #[first, last, words, numbers, x, y]) (mkConst ``Bool.true)
+  let rel := e.getAppFn.constName!
+  -- `0#64` and a watched `0` count as 0 too.
+  let za := isZero (← instantiateMVars (← unlet a))
+  let zb := isZero (← instantiateMVars (← unlet b))
+  let rest : TermElabM Expr := do
+    let a ← unlet a
+    let b ← unlet b
+    if isTest a b || isTest b a then
+      -- A range test with written numbers is skipped. Its place is named, whatever the sample inputs (NW-1).
+      let s := written (if isTest a b then stx[4] else stx[5])
+      let head := s!"FOUND\t-\tskip\t{stx[1].isNatLit?.getD 0}\t{stx[2].isNatLit?.getD 0}\t"
+      if s.isOfKind `«term_-_» then
+        let span (x : Syntax) := s!"{(x.getPos?.map (·.byteIdx)).getD 0}\t{(x.getTailPos?.map (·.byteIdx)).getD 0}"
+        IO.println s!"{head}\t{span s[0]}\t{span s[2]}"
+      else if let some (``HSub.hSub, x, c) := arith? (if isTest a b then a else b) then
+        -- `x - c` named by a `let`: the place of the comparison, with the parts as Lean shows them.
+        let shown (e : Expr) : TermElabM String := do
+          return (toString (← ppExpr (← authored e))).replace "\n" " "
+        IO.println s!"{head}\t-1\t{← shown x}\t-1\t{← shown c}"
+      return mkAppN e.getAppFn #[type, inst, ← inside (operands stx[4] first last) a b,
+        ← inside (operands stx[5] first last) b a]
+    if !(isArith a || isArith b) then return e
+    let x ← exact false a
+    let y ← exact false b
+    let words ← mkAppOptM ``Decidable.decide
+      #[mkAppN e.getAppFn #[type, inst, ← watch first last a, ← watch first last b], none]
+    let numbers ← mkAppOptM ``Decidable.decide #[← mkAppM e.getAppFn.constName! #[x, y], none]
+    mkEq (← mkAppM ``decided #[first, last, words, numbers, x, y]) (mkConst ``Bool.true)
+  let test ← rest
+  unless ((rel == ``LT.lt || rel == ``GE.ge) && zb) || ((rel == ``GT.gt || rel == ``LE.le) && za) do return test
+  let ((lf, ll), (rf, rl)) := (place stx[4], place stx[5])
+  let word := mkNatLit (if zb then 1 else 0)
+  let v ← mkAppOptM ``Decidable.decide #[test, none]
+  mkEq (← mkAppM ``zero #[first, last, toExpr (rel == ``GE.ge || rel == ``LE.le), word, lf, ll, rf, rl, v])
+    (mkConst ``Bool.true)
 
 def ends (s : Syntax) : TSyntax `num × TSyntax `num :=
   let nat (p : Option String.Pos.Raw) := Syntax.mkNatLit ((p.map (·.byteIdx)).getD 0)
@@ -362,7 +478,7 @@ elab "wraps_report " f:ident "[" own:num,* "]" "[" sizes:num,* "]" count:num : c
   let (i, j) := ends s; `(wraps_arith% $i $j ($(⟨s⟩)))
 
 /-- Operations that the author wrote by name. Other functions with such a name pass unchanged. -/
-def named : List String := ["add", "sub", "mul", "hAdd", "hSub", "hMul", "ofNat", "sum"]
+def named : List String := ["add", "sub", "mul", "hAdd", "hSub", "hMul", "ofNat", "sum", "getD"]
 
 partial def lastName (s : Syntax) : String :=
   if s.isIdent then match s.getId.eraseMacroScopes with | .str _ n => n | _ => ""
@@ -388,20 +504,53 @@ partial def lastName (s : Syntax) : String :=
     Macro.throwUnsupported
   `(fun x y => wraps_arith% $i $j ($(⟨s⟩) x y))
 
-/-- In a pattern `n + 1` is not arithmetic. Give it to Lean as it is. -/
-partial def plain (inPattern : Bool) (s : Syntax) : MacroM Syntax := do
+/-- In `termination_by` and `decreasing_by` nothing is watched: a proof there must see plain numbers. -/
+partial def bare (s : Syntax) : MacroM Syntax := do
   match s with
   | .node info kind args =>
-    if kind == ``Lean.Parser.Term.matchAlt then
-      return .node info kind #[args[0]!, ← plain true args[1]!, args[2]!, ← plain inPattern args[3]!]
-    if inPattern && kind == `«term_+_» then
-      return ← `(binop% HAdd.hAdd $(⟨← plain true args[0]!⟩) $(⟨← plain true args[2]!⟩))
-    return .node info kind (← args.mapM (plain inPattern))
+    let args ← args.mapM bare
+    if kind == `«term_+_» then return ← `(binop% HAdd.hAdd $(⟨args[0]!⟩) $(⟨args[2]!⟩))
+    if kind == `«term_-_» then return ← `(binop% HSub.hSub $(⟨args[0]!⟩) $(⟨args[2]!⟩))
+    if kind == `«term_*_» then return ← `(binop% HMul.hMul $(⟨args[0]!⟩) $(⟨args[2]!⟩))
+    return .node info kind args
   | _ => return s
 
+/-- In a pattern `n + 1` is not arithmetic. Give it to Lean as it is. -/
+partial def plain (inPattern : Bool) (word : Bool) (s : Syntax) : MacroM Syntax := do
+  match s with
+  | .node info kind args =>
+    if kind == ``Lean.Parser.Termination.suffix then return ← bare s
+    if kind == ``plainword then return s
+    if kind == ``Lean.Parser.Term.matchAlt then
+      return .node info kind #[args[0]!, ← plain true word args[1]!, args[2]!, ← plain inPattern word args[3]!]
+    if inPattern && kind == `«term_+_» then
+      return ← `(binop% HAdd.hAdd $(⟨← plain true word args[0]!⟩) $(⟨← plain true word args[2]!⟩))
+    if word && [`«term_+_», `«term_-_», `«term_*_»].contains kind then
+      let (i, j) := ends s
+      -- The new node has the place of the operand, not of the whole definition (R1 1395).
+      return ← withRef s `(wraps_word% $i $j ($(⟨.node info kind (← args.mapM (plain inPattern word))⟩)))
+    return .node info kind (← args.mapM (plain inPattern word))
+  | _ => return s
+
+/-- A definition that carries a proof: `by`, a dependent `if h :`, `xs[i]'h`, `termination_by` or
+`decreasing_by`. Hint B stays out of it, so that its proofs see plain numbers. -/
+partial def proves (s : Syntax) : Bool :=
+  match s with
+  | .node _ kind args =>
+    kind == ``Lean.Parser.Term.byTactic || kind == `termDepIfThenElse || kind == `«term__[_]'_» ||
+      (kind == ``Lean.Parser.Termination.suffix && args.any (·.getNumArgs > 0)) || args.any proves
+  | _ => false
+
+/-- wraps.py sets this to false for a second run when the program does not compile with hint B. -/
+def hintB : Bool := true
+
 @[macro Lean.Parser.Command.declaration] def declaration : Macro := fun s => do
-  let t ← plain false s
+  let t ← plain false (proves s || !hintB) s
   if t == s then Macro.throwUnsupported
   return t
+
+/-- `xs[i]!` takes a default for a missing element (hint C). Last, so that the rules above keep `a[i]!`. -/
+@[macro «term__[_]_!»] def bang : Macro := fun s => do
+  let (i, j) := ends s; `(wraps_arith% $i $j $(⟨s⟩))
 
 end Wraps

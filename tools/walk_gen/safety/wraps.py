@@ -43,7 +43,7 @@ def _blank(text):
     return "".join(c if c in "\r\n" else " " * len(c.encode()) for c in text)
 
 
-def program(text, models):
+def program(text, models, hint_b=True):
     """The Lean text to run, and the byte position at which the author's text starts in it."""
     code = _headers(text)
     starts = [(m.start(), m[1]) for m in _COMMAND.finditer(code)] + [(len(text), "")]
@@ -61,6 +61,9 @@ def program(text, models):
                                                   re.sub(r"\bBitVec\s+\d+", "", code[start:stop]))}
     own = ", ".join(map(str, sorted(numbers - {0, 1})[:20]))
     head = RULES.read_text() + records
+    if not hint_b:
+        head = head.replace("def hintB : Bool := true", "def hintB : Bool := false")
+        assert "def hintB : Bool := false" in head
     runs = "".join(f"wraps_report {model} [{own}] [{', '.join(map(str, size))}] {COUNT}\n"
                    for model, size in zip(models, sizes, strict=True))
     return head + "".join(body) + "\n" + runs, len(head.encode())
@@ -82,7 +85,7 @@ def places(log, text, start):
             _, _, kind, first, last, *facts = line.split("\t")
             key = kind, int(first) - start, int(last) - start
             if kind == "skip":
-                # The name and the number in `x - c`, as written. `x - 0` never wraps.
+                # The number and the name in `x - c`, as written.
                 if facts[1] == "-1":
                     # Named by a `let`: the parts as Lean shows them.
                     facts = [facts[0], " ".join(facts[2].split()), facts[4].strip()]
@@ -90,7 +93,13 @@ def places(log, text, start):
                     xf, xl, cf, cl = (int(x) - start for x in facts[1:5])
                     facts = [facts[0], " ".join(raw[xf:xl].decode().split()), raw[cf:cl].decode().strip()]
                 if re.fullmatch(r"0+(x0+)?(#\d+)?", facts[2]):
-                    continue
+                    continue  # `x - 0` never wraps.
+            if kind == "zero":
+                # The answer, the sign between the operands and the word, all from Lean's own reading.
+                answer, word, *ends = facts[1:]
+                lf, ll, rf, rl = (int(x) - start for x in ends)
+                facts = [facts[0], answer, raw[ll:rf].decode().strip(),
+                         raw[lf:ll].decode() if word == "1" else raw[rf:rl].decode(), word]
             if 0 <= key[1] < key[2] <= len(raw) and (key not in best or len(facts[0]) < len(best[key][0])):
                 best[key] = facts
     result = []
@@ -100,11 +109,11 @@ def places(log, text, start):
         name, head = _name(raw, first, code)
         top = raw[:first].count(b"\n")
         span = range(top, raw[:last].count(b"\n") + 1)
-        # A mark answers a wrap; a test that the check did not judge stays named.
-        marked = kind != "skip" and any(MARK.search(lines[i]) for i in (head, *span) if i < len(lines))
+        # A mark silences wraps only; a hint is about meaning and stays (RV-6, D3911).
+        marked = kind not in HINTS and any(MARK.search(lines[i]) for i in (head, *span) if i < len(lines))
         result.append(dict(kind=kind, model=name, line=top + 1, input=shown.strip(), facts=facts, marked=marked,
                            text=" ".join(raw[first:last].decode().split())))
-    order = ("decide", "cut", "value", "skip")
+    order = ("decide", "cut", "value", *HINTS)
     return sorted(result, key=lambda p: (order.index(p["kind"]), p["line"], p["text"]))
 
 
@@ -135,16 +144,20 @@ def _run(args, log):
 def look(out, text, models, lake):
     """Run the rules. Every failure is reported as "not run" and changes nothing else."""
     try:
-        source, start = program(text, models)
-        path = out / "Wraps.lean"
-        path.write_text(source)
-        args = [*lake, "env", "lean", "-j1", "-M4096", str(path.resolve())]
-        code, log = _run(args, out / "wraps.err.log")
-        (out / "wraps.log").write_text(log)
-        done = {line.split("\t")[1] for line in log.splitlines() if line.startswith("DONE\t")}
-        if code or done != set(models):
+        for hint_b in (True, False):
+            # Hint B can hide a subtraction from a proof (omega); then once more without it.
+            source, start = program(text, models, hint_b)
+            path = out / "Wraps.lean"
+            path.write_text(source)
+            args = [*lake, "env", "lean", "-j1", "-M4096", str(path.resolve())]
+            code, log = _run(args, out / "wraps.err.log")
+            (out / "wraps.log").write_text(log)
+            done = {line.split("\t")[1] for line in log.splitlines() if line.startswith("DONE\t")}
+            if not code and done == set(models):
+                break
+        else:
             return dict(ran=False, reason="see wraps.log")
-        return dict(ran=True, inputs=COUNT, sha256=sha256(source.encode()).hexdigest(),
+        return dict(ran=True, inputs=COUNT, sha256=sha256(source.encode()).hexdigest(), hint_b=hint_b,
                     places=places(log, text, start))
     except Exception as exc:  # A note must never cost the author a certificate.
         return dict(ran=False, reason=type(exc).__name__)
@@ -159,14 +172,50 @@ def _what(text):
     return names[signs.pop()] if len(signs) == 1 else "arithmetic"
 
 
+# Hints on the meaning of a model (Doug D3846, words as approved). They are not wrapping numbers.
+HINTS = ("zero", "floor", "default", "skip")
+
+
+def _signed(sign, word, left):
+    """The same test on `toInt`, as the hint for `x < 0` proposes it; `left` says the word is on the left."""
+    word = " ".join(word.split())
+    whole = word.startswith("(") and _closes(word) == len(word) - 1
+    word = word if whole or re.fullmatch(r"[\w.\x27]+", word) else f"({word})"
+    return f"{word}.toInt {sign} 0" if left else f"0 {sign} {word}.toInt"
+
+
+def _closes(text):
+    """Where the bracket that opens the text closes."""
+    depth = 0
+    for i, c in enumerate(text):
+        depth += (c == "(") - (c == ")")
+        if depth == 0:
+            return i
+    return -1
+
+
 def _note(p):
     shown = p["text"] if len(p["text"]) <= 60 else p["text"][:57] + "..."
     head = f"NOTE  `{shown}` in {p['model']}, line {p['line']}. "
     given = p["input"] if len(p["input"]) <= 200 else p["input"][:197] + "..."
+    if p["kind"] == "zero":
+        answer, sign, word, side = p["facts"]
+        signed = _signed(sign, word, side == "1")
+        never = answer == "false"
+        return (f"NOTE  `{shown}` in {p['model']}, line {p['line']}, is {'never' if never else 'always'} true, "
+                f"because `{sign}` reads words as unsigned numbers. This pass is about the model with that meaning. "
+                f"If you meant a signed test, write `{signed}` and run the tool again.")
     if p["kind"] == "skip":
         x, c = p["facts"]
         return (f"Not checked: `{shown}` in {p['model']}, line {p['line']}. This form is often a range test that wraps "
                 f"on purpose. For `{x}` below {c} the difference wraps. Check that you mean this.")
+    if p["kind"] == "floor":
+        return (head + f"For some inputs the second number is larger, for example {given}. On natural numbers the "
+                f"result is then 0, not {p['facts'][0]}, and this pass is about the model with that 0. "
+                "Is that what you want?")
+    if p["kind"] == "default":
+        return (head + f"For some inputs there is no such element, for example {given}. The model then uses "
+                f"{p['facts'][0]}, and this pass is about the model with that {p['facts'][0]}. Is that what you want?")
     if p["kind"] == "decide":
         words, exact, left, right = p["facts"]
         return (head + f"Input for which the {_what(p['text'])} wraps: {given}. "
@@ -203,13 +252,6 @@ def _message(found):
             lines.append(_note(p))
     lines += [f"NOTE  {n - SHOWN} more place{'s' * (n - SHOWN > 1)} in `{model}`. "
               'See "wraps" in result.json.' for model, n in count.items() if n > SHOWN]
-    if loud:
-        lines.insert(0, "NOTE  Numbers wrap in the model as they do in the program. The certificate covers that too.")
-        lines.append("If this is meant, write `-- wraps on purpose` on the line, "
-                     "or on the line of the def for all of it. "
-                     f"Only {found['inputs']} sample inputs were tried for each model. There may be more such places.")
-    if quiet:
-        lines.append(f"NOTE  Marked by the author as `wraps on purpose`: {', '.join(quiet)}.")
     # Each range test that the check skips, at most SHOWN for each definition (NW-1, D3883).
     count = {}
     for p in skipped:
@@ -217,7 +259,15 @@ def _message(found):
         if count[p["model"]] <= SHOWN:
             lines.append(_note(p))
     lines += [f"{n - SHOWN} more like this in result.json." for n in count.values() if n > SHOWN]
-    if not loud:
+    wraps = [p for p in loud if p["kind"] not in HINTS]
+    if wraps:
+        lines.insert(0, "NOTE  Numbers wrap in the model as they do in the program. The certificate covers that too.")
+        lines.append("If this is meant, write `-- wraps on purpose` on the line, "
+                     "or on the line of the def for all of it. "
+                     f"Only {found['inputs']} sample inputs were tried for each model. There may be more such places.")
+    if quiet:
+        lines.append(f"NOTE  Marked by the author as `wraps on purpose`: {', '.join(quiet)}.")
+    if not wraps:
         lines.append(f"No {'other ' * bool(quiet or skipped)}wrapping found in + - * ^, `sum` or `BitVec.ofNat`, "
                      f"of the kinds that this check looks for, on {found['inputs']} sample inputs for each model. "
                      + LIMIT)
