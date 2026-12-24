@@ -29,7 +29,7 @@ def Decoded (real : Type) [SailReal real] (Rel : State → State → Prop)
 theorem decode {real : Type} [SailReal real] (kit : Kit Rel Stop R W okCall) {f : Form} (d : FormData f)
     (lawless : d.lawful = false) (step : d.Step) {c : Case d.Fields} (hc : c ∈ d.cases)
     (x : d.Fields) {I : State → Prop}
-    (fits : Fits Rel Stop okCall I (c.prog real x)) (reads : (c.prog real x).Reads R)
+    (fits : Fits Rel Stop okCall I (c.prog real x)) (reads : HostReads R (c.prog real x))
     (frames : (c.prog real x).FramesOK) (writes : (c.prog real x).Writes W)
     {r a r' : State} (inv : I r) (rel : Rel r a)
     (readyR : UserReady f r) (ctxR : c.ctx.Holds r.regs)

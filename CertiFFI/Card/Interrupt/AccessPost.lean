@@ -44,7 +44,7 @@ theorem AccessProgram.writePost
     AccessProgram R @allow .MemOp_STORE
       (KitStorePost.storeWbProg l₁ l₂ dsz n t off true tc) := by
   refine .bump (.bump (.descriptor (.base sp ?_) fun _ => ShortReads.base _ fun _ =>
-    .peek (fun _ _ h => ShortReads.data _ _ h) fun _ =>
+    .peek (fun _ _ h => ShortReads.data _ _ h.same) fun _ =>
       .call (fun _ _ _ => rfl) fun _ => ShortReads.writeback _ _ _))
   intro r hr
   exact .peek (fun _ _ => .call (mem r hr _) (fun _ => AccessTail.writeback _ _ _))

@@ -72,6 +72,19 @@ theorem RegPair.update (h : RegPair obs W r₀ a₀ r a) (closed : ClosedWrites 
     · exact .inl (Facts.agree_trans kept (Facts.agree_of_frames (fr a) away a.regs))
     · exact .inr (agreeFramesPair (fr r) (fr a) away paired)
 
+/-- The writes of a program leave EL2 in control. -/
+theorem Keeps.host {W : List Loc} {r t : Regs} (h : Keeps W r t)
+    (away : ∀ l ∈ [Loc.field .FeatureImpl,.bBitVec_64 .SCR_EL3,.bBitVec_64 .HCR_EL2],
+      ∀ w ∈ W, w.overlaps l = false) (on : hostOn r = true) : hostOn t = true := by
+  have one (l : Loc) (hl : l ∈ [Loc.field .FeatureImpl,.bBitVec_64 .SCR_EL3,.bBitVec_64 .HCR_EL2]) :=
+    h l (away l hl) l (.head _)
+  have a := congrArg Regs.FeatureImpl (one _ (.head _))
+  have b := congrArg (fun q : Regs => q.bank_BitVec_64 .SCR_EL3) (one _ (.tail _ (.head _)))
+  have c := congrArg (fun q : Regs => q.bank_BitVec_64 .HCR_EL2) (one _ (.tail _ (.tail _ (.head _))))
+  rw [← hostOn_congr (by simpa [Loc.copy] using a) (by simpa [Loc.copy,RegMap.set] using b)
+    (by simpa [Loc.copy,RegMap.set] using c)]
+  exact on
+
 abbrev Memory := Std.ExtHashMap Nat (BitVec 8)
 
 def Related (obs W : List Loc) (r₀ a₀ : Regs) (M : Memory → Memory → Prop)
@@ -81,12 +94,13 @@ theorem replayKit {M : Memory → Memory → Prop}
     {Stop : State → State → State → exception → State → Prop}
     {okCall : {α : Type} → State → Call α → Prop}
     (sub : ∀ l ∈ R, l ∈ obs) (closed : ClosedWrites obs W)
+    (left : ∀ r, Keeps W r₀ r → hostOn r = true) (right : ∀ a, Keeps W a₀ a → hostOn a = true)
     (call : ∀ {α : Type} (c : Call α) (r a : State) v r', okCall r c →
       Related obs W r₀ a₀ M r a → c.run r = .ok v r' →
       (∃ a', c.run a = .ok v a' ∧ Related obs W r₀ a₀ M r' a' ∧ a'.mem = a.mem) ∨
         ∃ e a', c.run a = .error (.User e) a' ∧ ∀ final, Stop r final a e a') :
     Replay.Kit (Related obs W r₀ a₀ M) Stop R W okCall := by
-  refine ⟨fun _ _ h l hl => h.1.agree l (sub l hl),?_,?_,?_,call⟩
+  refine ⟨fun _ _ h => ⟨fun l hl => h.1.agree l (sub l hl),left _ h.1.left,right _ h.1.right⟩,?_,?_,?_,call⟩
   · intro g fp r a fr bound same h
     exact ⟨h.1.update closed fr bound same,h.2⟩
   · intro site r a label r' h eq

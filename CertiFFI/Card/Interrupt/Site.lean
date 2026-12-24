@@ -15,7 +15,7 @@ variable {Rel : State → State → Prop}
 
 theorem Kit.restrict (kit : Kit Rel Stop R replayWrites @okCall)
     {S : List Loc} (sub : ∀ l ∈ S, l ∈ R) : Kit Rel Stop S replayWrites @okCall :=
-  { kit with agree := fun r a h l hl => kit.agree r a h l (sub l hl) }
+  { kit with agree := fun r a h => (kit.agree r a h).sub sub }
 
 /-- Residue for a word at the reference decoder input. -/
 def Site (real : Type) [Sail.SailReal real] (Rel : State → State → Prop)
@@ -39,7 +39,7 @@ theorem Site.decoded {real : Type} [Sail.SailReal real] {r a t : State} {w : Bit
   obtain ⟨step,c,hc,cr,ca,rd,fr,_,_,_,safe⟩ := st.select (real := real) data x rr feat
   have h := all c hc
   exact decode (kit.restrict fun l hl => sub (st.reads l hl)) d st.plain step hc x
-    (h.fits rd fr safe) rd fr h.writes rfl rel rr cr ra ca ref
+    (h.fits (.of rd) fr safe) (.of rd) fr h.writes rfl rel rr cr ra ca ref
 
 open Sail ArmFull ArmFull.Functions in
 theorem Site.late {real : Type} [Sail.SailReal real] {r : State} {w : BitVec 32}

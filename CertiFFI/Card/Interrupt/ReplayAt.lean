@@ -22,7 +22,7 @@ structure ReadyAt (Rel : State → State → Prop)
     (Stop : State → State → State → exception → State → Prop)
     (R : List Loc) (am : Memory) (ar : Regs)
     (mem : Memory) (r : Regs) (p : Prog) : Prop where
-  fits : p.Reads R → p.FramesOK → p.DrawsSafe →
+  fits : HostReads R p → p.FramesOK → p.DrawsSafe →
     FromInputs Rel Stop mem am r ar p
   late : p.DrawsSafe → Late (fun x => x = r) mem p
 
@@ -44,6 +44,12 @@ theorem ReadyAt.bumpsOf {S : List Loc} (kit : Kit Rel Stop S replayWrites @okCal
     cases rd with | bump rd =>
     cases fr with | bump fr =>
     exact FromInputs.bump kit (ih.fits rd fr safe)
+
+/-- A program that does not look at the EL1 registers need not agree on them. -/
+theorem ReadyAt.blind {ls : List Loc} (apart : Apart ls) {r : Regs} {p : Prog} (b : Blind p)
+    (h : ReadyAt Rel Stop (ls.filter fun l => decide (l ∉ guestFields)) am ar mem r p) :
+    ReadyAt Rel Stop ls am ar mem r p :=
+  ⟨fun rd => h.fits (b.reads apart rd),h.late⟩
 
 theorem ReadyAt.single {S : List Loc} (kit : Kit Rel Stop S replayWrites @okCall)
     {r : Regs} {p q : Prog} {see : Int} {ks : List Nat}
@@ -69,7 +75,7 @@ theorem ReadyAt.single {S : List Loc} (kit : Kit Rel Stop S replayWrites @okCall
       have zero : s.regs.PSTATE.BTYPE = 0#2 := by rw [g]; exact bt
       have no : btiFault s = false := by simp [btiFault,zero]
       have zeroA : a.regs.PSTATE.BTYPE = 0#2 := by
-        have e := kit.agree s a rel (.pstate .BTYPE)
+        have e := (kit.agree s a rel).same (.pstate .BTYPE)
           (bti _ (by simp [IsaWitness.Forms.Impl.BtiStep.btiReads]))
         have same : s.regs.PSTATE.BTYPE = a.regs.PSTATE.BTYPE := by
           simpa [Loc.copy,PField.set,PField.get] using congrArg (fun q : Regs => q.PSTATE.BTYPE) e
@@ -139,7 +145,7 @@ theorem SiteAt.decoded {real : Type} [Sail.SailReal real] {r a t : State} {w : B
   rw [step c hc real x _ r rr cr] at ref
   unfold Decoded
   rw [step c hc real x _ a ra ca]
-  exact h.fits rd fr safe r a t rfl ⟨rfl,rfl,rfl⟩ rel ref
+  exact h.fits (.of rd) fr safe r a t rfl ⟨rfl,rfl,rfl⟩ rel ref
 
 open Sail ArmFull ArmFull.Functions in
 theorem SiteAt.late {real : Type} [Sail.SailReal real] {r a : State} {w : BitVec 32}

@@ -23,7 +23,7 @@ theorem AccessProgram.writeOffset {off : BitVec 64} {l₁ l₂ : Nat} {tc : Bool
     AccessProgram R @allow .MemOp_STORE
       (storeProg l₁ l₂ dsz n t off false false false false tc) := by
   refine .bump (.bump (.descriptor (.base sp ?_) fun _ => ShortReads.base _ fun _ =>
-    .peek (fun _ _ h => ShortReads.data _ _ h) fun _ => .call (fun _ _ _ => rfl) fun _ => ShortReads.spe))
+    .peek (fun _ _ h => ShortReads.data _ _ h.same) fun _ => .call (fun _ _ _ => rfl) fun _ => ShortReads.spe))
   intro r hr
   exact .peek (fun _ _ => .call (mem r hr _) (fun _ => AccessTail.spe))
 
@@ -34,9 +34,9 @@ theorem AccessProgram.writeIndexed {rm : BitVec 5} {ext : ExtendType} {sh : Nat}
         (baseVal n r + (SingleMode.reg rm ext sh).offset r') (dbytes dsz) a v)) :
     AccessProgram R @allow .MemOp_STORE
       (storeSingleProg (.reg rm ext sh) dsz n t) := by
-  refine .peek (fun _ _ h => ShortReads.x _ h) (fun r' hr' => .bumps _ (.bump (.bump
+  refine .peek (fun _ _ h => ShortReads.x _ h.same) (fun r' hr' => .bumps _ (.bump (.bump
     (.descriptor (.base sp ?_) fun _ => ShortReads.base _ fun _ =>
-    .peek (fun _ _ h => ShortReads.data _ _ h) fun _ => .call (fun _ _ _ => rfl) fun _ => ShortReads.spe))))
+    .peek (fun _ _ h => ShortReads.data _ _ h.same) fun _ => .call (fun _ _ _ => rfl) fun _ => ShortReads.spe))))
   intro r hr
   exact .peek (fun _ _ => .call (mem r hr r' hr' _) (fun _ => AccessTail.spe))
 

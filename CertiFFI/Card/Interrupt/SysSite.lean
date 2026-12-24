@@ -66,7 +66,7 @@ theorem SysSiteAt.decoded {real : Type} [Sail.SailReal real] {r a t : State} {w 
   rw [step c hc real x _ r rr cr] at ref
   unfold Decoded
   rw [step c hc real x _ a ra ca]
-  exact h.fits rd fr safe r a t rfl ⟨rfl,rfl,rfl⟩ rel ref
+  exact h.fits (.of rd) fr safe r a t rfl ⟨rfl,rfl,rfl⟩ rel ref
 
 open Sail ArmFull ArmFull.Functions in
 theorem SysSiteAt.late {real : Type} [Sail.SailReal real] {r a : State} {w : BitVec 32}

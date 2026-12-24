@@ -1,10 +1,11 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import IsaWitness.Base.Interface.FormSchema
+public import CertiFFI.Card.Interrupt.HostReads
 
 /-! Follow one successful reference run of an effect program from a related
-actual state. Register functions see the agreed locations only, so both runs
-take the same branches and make the same calls. A call of the actual run may
+actual state. Register functions see the agreed locations only, with EL2 in control on both sides,
+so both runs take the same branches and make the same calls. A call of the actual run may
 end in an exception that the reference did not take. -/
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Interrupt.Replay
@@ -63,7 +64,7 @@ reference state at the call. Register updates stay within `W`. -/
 structure Kit (Rel : State → State → Prop)
     (Stop : State → State → State → exception → State → Prop)
     (R W : List Loc) (okCall : {α : Type} → State → Call α → Prop) : Prop where
-  agree : ∀ r a, Rel r a → Agree R r.regs a.regs
+  agree : ∀ r a, Rel r a → HostAgree R r.regs a.regs
   setRegs : ∀ (g : State → Regs → Regs) (fp : Footprint) (r a : State),
     (∀ s, fp.Frames (g s)) → (∀ l ∈ fp, l ∈ W) → Agree fp (g r r.regs) (g a a.regs) →
     Rel r a →
@@ -159,7 +160,7 @@ theorem skipRun : ∀ (ks : List Nat) (a : State), ∃ b, skipSites ks a = .ok (
 
 theorem run (kit : Kit Rel Stop R W okCall) {I : State → Prop} {p : Prog}
     (fits : Fits Rel Stop okCall I p) :
-    p.Reads R → p.FramesOK → p.Writes W → Follows Rel Stop I p := by
+    HostReads R p → p.FramesOK → p.Writes W → Follows Rel Stop I p := by
   induction fits with
   | done =>
     intro _ _ _ r a r' _ rel h

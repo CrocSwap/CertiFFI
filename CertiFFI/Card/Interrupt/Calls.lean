@@ -2,6 +2,8 @@
 module
 public import CertiFFI.Card.Interrupt.Mid
 public import CertiFFI.Card.Interrupt.ReadWrite
+public import CertiFFI.Card.Interrupt.HostReads
+import CertiFFI.Card.Bridge.ModelIface.Step.EntryRegime
 public import IsaWitness.Release.Export.TwoRunCallStart
 public import IsaWitness.ModelIface.Step.Export.InstructionFacts.Frame.Internal.SeeScope
 
@@ -30,6 +32,58 @@ structure CallFacts (P : VA → Prop) (s : State) (c : Cfg) : Prop where
   write : ∀ v, TagClosed P v → WriteBacked s v 1
 
 variable {P : VA → Prop} {s : State} {c : Cfg} {v : VA} {n al : Nat}
+
+open IsaWitness.Std.Regime IsaWitness.Std.Leak.WalkRegime ArmFull ArmFull.Functions in
+/-- EL2 is in control wherever the memory calls run. -/
+theorem CallFacts.host (h : CallFacts P s c) : hostOn s.regs = true := by
+  obtain ⟨_,f⟩ := IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.Facts.Facts.cfgAt_facts
+    (hMF := SveV1Closed.modelFacts_ForArch) (h.cfg 0#64 (by decide))
+  have reg := f.regime
+  rw [CertiFFI.Card.Bridge.ModelIface.Step.EntryRegime.runVal_regime s h.controls.rme,
+    h.controls.regime] at reg
+  have on : host0R s.regs = true := by
+    unfold regimeV at reg
+    cases sec : secV s.regs.PSTATE.EL s.regs with
+    | none => simp [sec] at reg
+    | some v =>
+      simp only [sec,Option.map_some,Option.some.injEq] at reg
+      split at reg
+      · cases reg
+      · split at reg
+        · assumption
+        · cases reg
+  obtain ⟨_,no2,no3⟩ := h.controls.ready.1.user.noAArch32Above
+  unfold host0R at on
+  simp only [Bool.and_eq_true] at on
+  obtain ⟨⟨⟨vhe,_⟩,en⟩,bits⟩ := on
+  have two : IsaWitness.Std.featureAt s.regs .FEAT_AA64EL2 = true := by
+    unfold el2EnabledR haveEL at en
+    cases x : IsaWitness.Std.featureAt s.regs .FEAT_AA64EL2
+    · simp [x,no2,show (EL2 == EL0) = false by decide,show (EL2 == EL1) = false by decide] at en
+    · rfl
+  have wide : haveAArch64 s.regs = true := by unfold haveAArch64; simp [two]
+  have el2 : IsaWitness.Forms.Impl.SimdAccess.el2At s.regs = true := by
+    unfold el2EnabledR haveEL scrGen at en
+    simp only [show (EL2 == EL0) = false by decide,show (EL2 == EL1) = false by decide,
+      show (EL3 == EL0) = false by decide,show (EL3 == EL1) = false by decide,
+      show (EL3 == EL2) = false by decide,beq_self_eq_true,Bool.or_false,Bool.false_eq_true,
+      two,no2,no3,wide,↓reduceIte] at en
+    unfold IsaWitness.Forms.Impl.SimdAccess.el2At IsaWitness.Forms.Impl.SimdAccess.hasEL2
+      IsaWitness.Forms.Impl.SimdAccess.hasEL3 IsaWitness.Forms.Impl.SimdAccess.nonSecure
+      IsaWitness.Forms.Impl.SimdAccess.secureEL2 IsaWitness.Forms.Impl.SimdAccess.secureEL2Allowed
+    cases three : IsaWitness.Std.featureAt s.regs .FEAT_AA64EL3
+    · simp [two]
+    · simp only [three,Bool.not_true,Bool.false_eq_true,↓reduceIte] at en
+      split at en
+      · rename_i ns
+        simp only [two,Bool.not_true,Bool.true_and,Bool.false_or,Bool.or_eq_true]
+        exact .inl ns
+      · simp only [Bool.and_eq_true] at en
+        simp only [two,Bool.not_true,Bool.true_and,Bool.false_or,Bool.or_eq_true,Bool.and_eq_true]
+        exact .inr ⟨en.1.1,en.2⟩
+  unfold hostOn
+  rw [vhe,el2]
+  exact bits
 
 theorem SpanAt.base (sp : SpanAt P v n al) (pos : 0 < n) : TagClosed P v := by
   have h := sp.tagged pos

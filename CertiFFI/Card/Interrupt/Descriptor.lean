@@ -80,10 +80,10 @@ theorem body {U : List Loc} (kit : Kit Rel Stop R U okCall) {G : Regs → Prop}
     (paired : ∀ {α : Type} (m : AccessDescriptor → Mem.Call α), allow m →
       PairedAt Rel (TailStop Stop) G rm am ar ref act m)
     (pureTail : ∀ p, post p → PureTail p)
-    (rest : ∀ p, post p → p.Reads R → p.FramesOK → p.Writes W →
+    (rest : ∀ p, post p → HostReads R p → p.FramesOK → p.Writes W →
       Follows Rel Stop (fun _ => True) p)
     {K : AccessDescriptor → Prog} (shape : DescriptorBody G @allow post K) :
-    (K act).Reads R → (K act).FramesOK → (K act).Writes W → ∀ r a r', G r.regs → Inputs rm am ar r a → Rel r a → (K ref).run r = .ok () r' →
+    HostReads R (K act) → (K act).FramesOK → (K act).Writes W → ∀ r a r', G r.regs → Inputs rm am ar r a → Rel r a → (K ref).run r = .ok () r' →
       Ends Rel Stop (K act) r' a := by
   induction shape with
   | @bump site k _ ih =>
@@ -217,9 +217,9 @@ theorem chosen (kit : Kit Rel Stop R W okCall) {I : State → Prop} {G : Regs �
     (paired : ∀ v w, D v w → ∀ {α : Type} (m : AccessDescriptor → Mem.Call α), allow m →
       Paired Rel (TailStop Stop) G v w m)
     (pureTail : ∀ p, post p → PureTail p)
-    (rest : ∀ p, post p → p.Reads R → p.FramesOK → p.Writes W →
+    (rest : ∀ p, post p → HostReads R p → p.FramesOK → p.Writes W →
       Follows Rel Stop (fun _ => True) p)
-    (shape : DescriptorBody G @allow post K) (reads : (Prog.choose site u K).Reads R)
+    (shape : DescriptorBody G @allow post K) (reads : HostReads R (.choose site u K))
     (frames : (Prog.choose site u K).FramesOK) (writes : (Prog.choose site u K).Writes W) :
     Follows Rel Stop I (.choose site u K) := by
   intro r a r' inv rel h

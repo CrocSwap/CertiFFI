@@ -24,7 +24,7 @@ structure Ready (Rel : State → State → Prop)
     (R : List Loc) (okCall : {α : Type} → State → Call α → Prop)
     (mem : Memory) (r : Regs) (p : Prog) : Prop where
   writes : p.Writes replayWrites
-  fits : p.Reads R → p.FramesOK → p.DrawsSafe →
+  fits : HostReads R p → p.FramesOK → p.DrawsSafe →
     Fits Rel Stop okCall (fun s => s.regs = r) p
   late : p.DrawsSafe → Late (fun x => x = r) mem p
 

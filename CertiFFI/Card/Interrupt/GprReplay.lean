@@ -88,7 +88,7 @@ theorem pureRegisterTail {p : Prog} (post : RegisterTail p) : PureTail p := by
 theorem followTail (kit : Kit Rel Stop R replayWrites okCall)
     (idle : ∀ r a, Rel r a → Register.SPESampleInFlight.get r.regs = false)
     {p : Prog} (post : AccessTail p) :
-    p.Reads R → p.FramesOK → Follows Rel Stop (fun _ => True) p := by
+    HostReads R p → p.FramesOK → Follows Rel Stop (fun _ => True) p := by
   induction post with
   | spe =>
     intro reads _ r a t _ rel h
@@ -145,7 +145,7 @@ theorem followTail (kit : Kit Rel Stop R replayWrites okCall)
 
 theorem gpr (kit : Kit Rel Stop shortReads replayWrites okCall) (calls : GprCalls Rel Stop rm am rr ar op @allow)
     {tc : Bool} {k : AccessDescriptor → Prog} (shape : DescriptorBody (fun x => x = rr) @allow AccessTail k)
-    (rd : ∀ D, (k D).Reads shortReads)
+    (rd : ∀ D, HostReads shortReads (k D))
     (fr : (accGPRProg op false false tc k).FramesOK)
     (wr : (accGPRProg op false false tc k).Writes accessWrites)
     (safe : (accGPRProg op false false tc k).DrawsSafe) :
