@@ -491,6 +491,7 @@ def touched(old, top, more=None):                          # modules whose sourc
     if {"lakefile.toml", "lake-manifest.json", "lean-toolchain"} & set(d): return set(src)
     if more is not None and any(f and not f.endswith((".lean", ".md")) and not f.startswith(("tools/", "docs/")) for f in d): return set(src)   # perhaps read by a module
     todo = [m for m in src if m in (more or ()) or not fits(top, m)] + [f[:-5] for f in d if f.endswith(".lean")]; seen = set(todo)
+    if more is not None: todo = [m for m in todo if m in more]   # own build: importers of a changed module stay candidates, lake compares their input hashes; not so for readers of files
     while todo:
         for m in up[todo.pop()]:
             if m not in seen: seen.add(m); todo.append(m)
