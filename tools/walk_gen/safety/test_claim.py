@@ -98,7 +98,7 @@ class ClaimTests(unittest.TestCase):
         fns = {n: linked._function(n, pc, words, calls[n]) for n, (pc, words) in bodies.items()}
         self.compile("Gen.Paths", "import CertiFFI.Card.Entry.CallSafety.LayoutPlan\n"
                      "import CertiFFI.Card.Entry.CallSafety.Return\nimport CertiFFI.Card.Entry.CallSafety.Certify\n"
-                     "import CertiFFI.Card.Entry.CallSafety.Versions\n"
+                     "import CertiFFI.Card.Entry.CallSafety.VersionSnapshots\n"
                      "\nnoncomputable section\n" + linked.emit_image(fns, self.NS, "Demo") + "\nend\n")
         names = SimpleNamespace(root=self.NS, layout="Demo", reaches=("bump",))
         texts = {"bump": typed_spec.emit(fns["bump"].rows, typed_spec.Interface(0, 0)),
