@@ -8,6 +8,7 @@ so no step looks at `TCR_EL1`. -/
 namespace CertiFFI.Card.Interrupt
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Forms
 open IsaWitness.Forms.Impl.Forms.Branch
+open IsaWitness.Std.Regime (bit55)
 set_option autoImplicit false
 set_option maxRecDepth 40000
 
@@ -16,15 +17,29 @@ namespace Blind
 private theorem kept (l : Loc) (r : Regs) : l.copy r r = r :=
   IsaWitness.ModelIface.ModelFacts.Model.LocFrame.Restore.Facts.agree_refl (l := l) (r := r) l (.head _)
 
+/-- Under a kernel at EL2 the choice about the top byte reads bits of `TCR_EL2` only. -/
+private theorem topByte (r : Regs) (target : BitVec 64) (host : hostOn r = true) :
+    usesTopByte r target =
+      ((if bit55 target then Sail.BitVec.extractLsb (Register.TCR_EL2.get r) 38 38
+          else Sail.BitVec.extractLsb (Register.TCR_EL2.get r) 37 37) == 1#1 &&
+        (!featureAt r .FEAT_PAuth ||
+          (if bit55 target then Sail.BitVec.extractLsb (Register.TCR_EL2.get r) 52 52
+            else Sail.BitVec.extractLsb (Register.TCR_EL2.get r) 51 51) == 0#1)) := by
+  let pick (on : Bool) : Bool :=
+    let tcr := if on then Register.TCR_EL2.get r else Register.TCR_EL1.get r
+    (if on then (if bit55 target then Sail.BitVec.extractLsb tcr 38 38 else Sail.BitVec.extractLsb tcr 37 37)
+      else (if bit55 target then Sail.BitVec.extractLsb tcr 38 38 else Sail.BitVec.extractLsb tcr 37 37)) == 1#1 &&
+      (!featureAt r .FEAT_PAuth ||
+        (if on then (if bit55 target then Sail.BitVec.extractLsb tcr 52 52 else Sail.BitVec.extractLsb tcr 51 51)
+          else (if bit55 target then Sail.BitVec.extractLsb tcr 52 52 else Sail.BitVec.extractLsb tcr 51 51)) == 0#1)
+  exact (show usesTopByte r target = pick (hostOn r) from rfl).trans (congrArg pick host)
+
 theorem address (r : Regs) (v w target : BitVec 64) (host : hostOn r = true) :
     normalizedAddress (guestSet v w r) target = normalizedAddress r target := by
-  have at' (q : Regs) (on : hostOn q = true) : IsaWitness.Forms.Impl.SimdAccess.hostAt q = true := on
-  have a := at' r host
-  have b := at' (guestSet v w r) ((hostOn_guestSet v w r).trans host)
-  have t : Register.TCR_EL2.get (guestSet v w r) = Register.TCR_EL2.get r := rfl
-  have f : featureAt (guestSet v w r) .FEAT_PAuth = featureAt r .FEAT_PAuth := rfl
-  unfold normalizedAddress usesTopByte
-  simp only [a,b,t,f,↓reduceIte]
+  have same : usesTopByte (guestSet v w r) target = usesTopByte r target :=
+    (topByte _ target ((hostOn_guestSet v w r).trans host)).trans (topByte r target host).symm
+  unfold normalizedAddress
+  rw [same]
 
 theorem target (addr : BitVec 64) : Blind (writeTarget addr) := by
   refine .setRegs (fun _ _ _ _ _ _ _ _ l hl => ?_) .done

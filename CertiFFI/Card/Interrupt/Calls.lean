@@ -39,7 +39,7 @@ theorem CallFacts.host (h : CallFacts P s c) : hostOn s.regs = true := by
   obtain ⟨_,f⟩ := IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.Facts.Facts.cfgAt_facts
     (hMF := SveV1Closed.modelFacts_ForArch) (h.cfg 0#64 (by decide))
   have reg := f.regime
-  rw [CertiFFI.Card.Bridge.ModelIface.Step.EntryRegime.runVal_regime s h.controls.rme,
+  rw [CertiFFI.Card.Bridge.ModelIface.Step.EntryRegime.runVal_regime s h.controls.ready.2.1,
     h.controls.regime] at reg
   have on : host0R s.regs = true := by
     unfold regimeV at reg
