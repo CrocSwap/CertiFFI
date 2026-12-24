@@ -84,11 +84,10 @@ returns. We don't prove that it always does. They assume that Linux gives everyt
 memory and the hidden processor settings (see the kind of machine below). We haven't proved or measured that about
 Linux. They also assume that the processor never fetches an instruction of the function through a page-table entry for
 which the Arm architecture leaves the behaviour open. If a virtual machine has run on the computer since it was
-started, it is possible that none of the three results applies, not even to a run without interruption. It can leave a
-value in MAIR_EL1, a hidden setting of the processor, that our conditions don't allow. For runs that Linux interrupts
-or pauses, more settings count. They must be the same after every interruption as before, and a virtual machine may be
-able to change some of them. We haven't checked every other setting that it can change. Hardware errors (SError) and
-fast interrupts (FIQ) are not covered, because the processor model never raises them.
+started, it is possible that none of the three results applies, not even to a run without interruption (see [What you
+still have to trust](#what-you-still-have-to-trust)). For runs that Linux interrupts or pauses, more settings count.
+They must be the same after every interruption as before, and a virtual machine may be able to change some of them.
+Hardware errors (SError) and fast interrupts (FIQ) are not covered, because the processor model never raises them.
 
 For runs that Linux interrupts or pauses, we have five small worked examples. Four have interrupts: three for the
 comparison and one for signing. Each of the three results also has an example without an interruption. In each of the
@@ -184,9 +183,10 @@ settings [listed in the guide](docs/MATRIX.md#what-the-signers-two-functions-giv
 - **It does not cover several threads.** The conditions ask for a single one. The library also contains theorems about
   several threads, but no claim in this README uses them, and we don't offer them as results here. For programs with
   certain instructions, among them some atomic ones such as `SWPA`, `SWPL` or `CASA` and vector loads of the SVE kind,
-  they may not hold on a real processor, because our Arm model assumes more ordering than Arm guarantees. The same is
-  true for theorems about several threads that contain steps of Linux, if several threads, or Linux and another thread,
-  use the same memory at the same time. These are known defects, and they are not repaired yet.
+  they may not hold on a real processor. The same is true for theorems about several threads that contain steps of
+  Linux, if several threads, or Linux and another thread, use the same memory at the same time. These are known
+  defects, and they are not repaired yet. For the one in our Arm model, see [What you still have to
+  trust](#what-you-still-have-to-trust).
 - **The output is 65 bytes long.** On success, the first 64 are the signature: r and then s, 32 bytes each, highest byte
   first. This is not the DER form. The last one is the recovery byte, a number from 0 to 3. Some formats expect 27 more.
   On failure, all 65 are zero. The function returns 1 in X0 for success and 0 for failure.
@@ -216,8 +216,8 @@ least these points are open:
   the function's memory. That Linux keeps to them is our reading of its source.
 - **Cached pages of the program file.** No other process may be able to invalidate them. We have no evidence yet that
   this holds, see "Cached address translations" below.
-- **A known fault in our Linux version.** It can change the memory of any program, see "Cached address translations"
-  below. We assume that it does not happen.
+- **A known fault in our Linux version.** It can change the memory of any program, see "Faults in Linux" below. We
+  assume that it does not happen.
 - **Fetching instructions.** The processor must fetch the same code that is in memory. We saw that the code in memory
   was that of the file. For the fetching itself we have an argument from Linux's source, not a proof.
 - **The system-call filter.** One filter was installed, but we have not compared its bytes in the running program with
@@ -317,15 +317,13 @@ us.
   Linux's source, not a proof.
 - **Faults in the chip.** Real processors have faults that our Arm model doesn't have. For at least two that Arm has
   published (X925 3273600 and A725 3711914) we don't know whether the firmware of our machine protects against them.
-- **Faults in Linux.** Some versions have [known faults](docs/MATRIX.md#linux-versions-with-known-faults) that can
-  break our conditions. The version that we use has two of those listed there. One needs a setting that is off on our
-  machine (zswap). We assume that the other one does not happen.
-- **Virtual machines that ran before.** They can leave settings behind that our conditions don't allow. We have not
-  checked every setting.
-- **A known defect in our Arm model.** It assumes more order between memory accesses than Arm guarantees. This matters
-  most for theorems about several threads, and none of our three results and no pass uses those. For a single thread it
-  matters if Linux, a device or another process uses the same memory at the same time, or if this memory, or memory
-  close beside it, is also mapped in another way, for example uncached. We assume that neither happens.
+- **Virtual machines that ran before.** They can leave settings behind that our conditions don't allow, for example a
+  value in MAIR_EL1, a hidden setting of the processor. We have not checked every other setting that they can change.
+- **A known defect in our Arm model.** It assumes more order between memory accesses than Arm guarantees. It is not
+  repaired yet. This matters most for theorems about several threads, and none of our three results and no pass uses
+  those. For a single thread it matters if Linux, a device or another process uses the same memory at the same time, or
+  if this memory, or memory close beside it, is also mapped in another way, for example uncached. We assume that
+  neither happens.
 - **Root and other privileged programs.** They can change the program's memory. We assume that they don't.
 - **Where the assumptions are listed.** Those that we track have a row each, with the evidence that we have: for Linux
   and the GB10 in [OSWitness](https://github.com/CrocSwap/OSWitness) (deploy/hosts/gb10/premises.tsv), for the Arm
@@ -338,12 +336,14 @@ us.
   version we use lacks some later fixes, so we assume it only for a program that does not call
   `madvise(MADV_DONTNEED)`, and only if no other process can invalidate the cached pages of a file that the program
   maps privately. Its own program file is such a file. For the signing program we have no evidence yet for the second
-  condition. No condition on the program helps against one more fault: when Linux frees a page table, the version that
-  we use can leave an outdated copy in the processor. Another program can trigger this, and then the memory of any
-  program can change without that program doing it. It needs special circumstances, and we do not know how often it
-  happens. Later versions of Linux have the fix, for this machine 7.0.0-1028.29. We assume that it does not happen, and
-  we have not looked for signs of it. We take all this from reading Linux's source and have not measured it. All three
-  results and every pass of the tool rest on it.
+  condition. One more fault of our Linux version breaks this assumption, and no condition on the program helps against
+  it, see "Faults in Linux". We take all this from reading Linux's source and have not measured it. All three results
+  and every pass of the tool rest on it.
+- **Faults in Linux.** Some versions have [known faults](docs/MATRIX.md#linux-versions-with-known-faults) that can
+  break our conditions. The version that we use has two of those listed there. One needs a setting that is off on our
+  machine (zswap). The other one can change the memory of any program, without that program doing it. Another program
+  can trigger this. It needs special circumstances, and we don't know how often it happens. We assume that it does not
+  happen, and we have not looked for signs of it. For this machine Linux 7.0.0-1028.29 has the fix.
 - **For runs of the comparison function that Linux pauses or interrupts, and runs of the signing function that Linux
   interrupts:** Linux gives back the registers, the memory and the hidden processor settings each time. We take this
   from reading its source. Nobody has measured it.
