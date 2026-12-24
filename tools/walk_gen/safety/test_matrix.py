@@ -304,6 +304,50 @@ certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi
                 if reason:
                     self.assertIn(reason, report["reason"])
 
+    def test_no_claim_stays_uncompared(self):
+        """The request forgets to ask for a claim, of an array or of a scalar function. Then nothing compares it."""
+        array = ("layout Demo from image using AAPCS64\ndef total (xs : List (BitVec 64)) : BitVec 64 := 0\n"
+                 "certify Demo.bump (xs : roArray U @ x0 length x1) returns x0 frame 0 keeps abi\n"
+                 "  loop xs.prefix p => total p\n  models total\n")
+        scalar = ("layout Demo from image using AAPCS64\ndef total (x : BitVec 64) : BitVec 64 := x + 1\n"
+                  "certify Demo.bump (x : U @ x0) returns x0 frame 0 keeps abi\n  models total\n")
+        for text in (array, scalar):
+            reading = {"models": ["total"], "certify": ["certify"], "proofs": []}
+            asked = []
+
+            def checker(out, key, command, result):
+                if key == "syntax":
+                    return json.dumps(reading)
+                if key == "model":
+                    return json.dumps({**reading, "shown": [], "parameters": [["x"]], "unsure": []})
+                if key != "acceptance":
+                    return ""
+                asked.extend(json.loads(command[-1]))
+                return json.dumps({"code": ["bump"], "claims": [], "unclaimed": ["bump: other form"],
+                                   "certificates": [{"theorem": "Demo.bump.certified", "model": "total"}],
+                                   "theorems": ["Demo.bump.certified"]})
+            with self.subTest(text=text), TemporaryDirectory() as tmp:
+                out = Path(tmp)
+                elf, source = out / "bump.elf", out / "Input.lean"
+                elf.write_bytes(b"")
+                source.write_text(text)
+                (out / "before.json").write_text('{"elf": "same"}')
+                (out / "Author.log").write_text("")
+                report = {"sources": {}, "commands": {}}
+                with (patch.object(certification, "generate", return_value={"Image": "", "Witnesses": ""}),
+                      patch.object(certification, "cases", return_value={}),
+                      patch.object(matrix, "claim_request", return_value=(set(), {})),
+                      patch.object(matrix, "record_command", side_effect=checker),
+                      patch.object(matrix, "local_mirrors", return_value=["lake"]), patch.object(matrix, "other_result", return_value=None),
+                      patch.object(matrix, "check_reading"), patch.object(matrix.user_text, "files", return_value="same"),
+                      patch.object(matrix, "witnessed", return_value=[]),
+                      patch.object(matrix.linked, "load_image", return_value={"bump": SimpleNamespace(rows=(), calls=())}),
+                      patch.object(matrix.elfwords, "read", return_value=("same", {"bump": [4096, [1]]}))):
+                    run_case(elf, source, 1, out, "Test", out / "tmp", report)
+                self.assertEqual((report["stage"], report["status"]), ("acceptance", "invalid"), report.get("reason"))
+                self.assertIn("a function whose claim was not compared with the library", report["reason"])
+                self.assertFalse({"scalar", "widths"} & set(asked[0]))
+
     def test_a_result_outside_x0(self):
         """A certificate about a scratch register is true, but its reader takes it for the result of the C function."""
         def said(reg):

@@ -1299,8 +1299,8 @@ def run_case(elf, source_file, attempt, out, ns, gen, result, interrupted=False)
         require(sorted(compared + left) == sorted(names) and [fn for fn in names if fn in compared] == compared,
                 "the tool did not compare every generated claim with the library. This is a fault of the tool, not of "
                 "your file. Report this to the tool owner")
-        # A form without a claim in the library still passes, and the pass message says so.
-        require(not scalars & set(left), "the tool found a function whose claim was not compared with the library, and "
+        # Every form has a claim in the library. If the request forgets one, the run must not pass.
+        require(not left, "the tool found a function whose claim was not compared with the library, and "
                 "did not expect that. Report this to the tool owner")
         if "mirrors" in result:
             require(digest(out / "mirrors.json") == result["mirrors"], "local mirror options changed")
