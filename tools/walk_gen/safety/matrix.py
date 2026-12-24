@@ -1142,8 +1142,8 @@ def run_case(elf, source_file, attempt, out, ns, gen, result, interrupted=False)
         require(set(accepted["theorems"]) == theorems, "unexpected theorem inventory")
         accepted["interface"] = reading["certify"]
         result.update(stage="complete", status="pass", accepted=accepted)
-        # The verdict stands. This only tells the author where numbers wrap.
-        result["wraps"] = wraps.look(out, text, reading["models"], lake)
+        # `main` calls this after its last check. It only tells the author where numbers wrap.
+        return lambda: wraps.look(out, text, reading["models"], lake)
     except RuntimeError as exc:
         result.update(status="command_failed", reason=str(exc))
     except (ValueError, NotImplementedError) as exc:
@@ -1230,11 +1230,13 @@ def main():
         owned = True
         ns = "CertiFFI.Programs."+top
         result["namespace"] = ns
-        run_case(elf, user, opts.attempt, out, ns, folder, result, opts.interrupted)
+        note = run_case(elf, user, opts.attempt, out, ns, folder, result, opts.interrupted)
         for module, expected in result["sources"].items():
             path = folder.joinpath(*module.split(".")).with_suffix(".lean")
             require(digest(path) == digest(out/(module+".lean")) == expected, "generated file changed")
         require(inventory(elf, user, out, "after") == before, "source or inputs changed")
+        if note and result["status"] == "pass":
+            result["wraps"] = note()
     except Exception as exc:
         result.update(status="error", reason=f"{type(exc).__name__}: {exc}")
     finally:

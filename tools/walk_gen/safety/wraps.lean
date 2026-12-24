@@ -64,36 +64,55 @@ partial def whole (s : Syntax) : MacroM Term := do
   | `($a &&& $b) => `(binop% HAnd.hAnd $(← whole a) $(← whole b))
   | `($a ||| $b) => `(binop% HOr.hOr $(← whole a) $(← whole b))
   | `($a ^^^ $b) => `(binop% HXor.hXor $(← whole a) $(← whole b))
+  | `($a ^ $b) => `(rightact% HPow.hPow $(← whole a) $b)
   | `(($a)) => `(($(← whole a)))
   | _ => return ⟨s⟩
 
 def isWord (type : Expr) : MetaM Bool := return (← whnfR type).isAppOfArity ``BitVec 1
 
-def isArith (e : Expr) : Bool :=
-  [``HAdd.hAdd, ``HSub.hSub, ``HMul.hMul].any (e.isAppOfArity · 6)
+/-- The operator and the two sides, also if the author wrote the operation by name. A power counts
+if its exponent is a small number. -/
+def arith? (e : Expr) : Option (Name × Expr × Expr) :=
+  match e.consumeMData.getAppFnArgs with
+  | (``HAdd.hAdd, #[_, _, _, _, a, b]) | (``Add.add, #[_, _, a, b]) | (``BitVec.add, #[_, a, b]) =>
+    some (``HAdd.hAdd, a, b)
+  | (``HSub.hSub, #[_, _, _, _, a, b]) | (``Sub.sub, #[_, _, a, b]) | (``BitVec.sub, #[_, a, b]) =>
+    some (``HSub.hSub, a, b)
+  | (``HMul.hMul, #[_, _, _, _, a, b]) | (``Mul.mul, #[_, _, a, b]) | (``BitVec.mul, #[_, a, b]) =>
+    some (``HMul.hMul, a, b)
+  | (``HPow.hPow, #[_, _, _, _, a, n]) =>
+    if (n.nat?.getD 65) ≤ 64 then some (``HPow.hPow, a, n) else none
+  | _ => none
+
+def isArith (e : Expr) : Bool := (arith? e).isSome
 
 def isNumeral (e : Expr) : Bool := e.consumeMData.isAppOf ``OfNat.ofNat
 
-/-- The exact number of a `+ - *` tree. `signed` says how its leaves are read. -/
+def total {w : Nat} (signed : Bool) (xs : List (BitVec w)) : Int :=
+  xs.foldl (fun s x => s + if signed then x.toInt else Int.ofNat x.toNat) 0
+
+/-- The exact number of a `+ - * ^` tree. `signed` says how its leaves are read. -/
 partial def exact (signed : Bool) (e : Expr) : MetaM Expr := do
   let e := e.consumeMData
-  if isArith e then
-    let args := e.getAppArgs
-    return ← mkAppM e.getAppFn.constName! #[← exact signed args[4]!, ← exact signed args[5]!]
+  if let some (op, a, b) := arith? e then
+    return ← mkAppM op #[← exact signed a, ← if op == ``HPow.hPow then pure b else exact signed b]
   match e.getAppFnArgs with
   | (``Neg.neg, #[_, _, a]) =>
     -- `-1` on its own is the usual way to write the word of all ones.
     if signed || !isNumeral a then return ← mkAppM ``Neg.neg #[← exact signed a]
   | (``OfNat.ofNat, #[_, n, _]) => return ← mkAppM ``Int.ofNat #[n]
+  | (``List.sum, #[_, _, _, xs]) => return ← mkAppM ``total #[toExpr signed, xs]
   | _ => pure ()
   if signed then mkAppM ``BitVec.toInt #[e] else mkAppM ``Int.ofNat #[← mkAppM ``BitVec.toNat #[e]]
 
-/-- Watch the largest `+ - *` trees, also below division and the bit operators. -/
+/-- Watch the largest `+ - * ^` trees, also below division and the bit operators. -/
 partial def watch (first last : Expr) (e : Expr) : MetaM Expr := do
   let e := e.consumeMData
-  if isArith e then
+  if isArith e || e.isAppOfArity ``List.sum 4 then
     unless ← isWord (← inferType e) do return e
     return ← mkAppM ``value #[first, last, e, ← exact false e, ← exact true e]
+  if let (``BitVec.ofNat, #[w, n]) := e.getAppFnArgs then
+    return ← mkAppM ``cut #[first, last, w, n]
   if [``HAnd.hAnd, ``HOr.hOr, ``HXor.hXor, ``HDiv.hDiv, ``HMod.hMod].any (e.isAppOfArity · 6) then
     let args := e.getAppArgs
     return mkAppN e.getAppFn (args[0...4] ++ #[← watch first last args[4]!, ← watch first last args[5]!])
@@ -125,13 +144,19 @@ def spot (stx : Syntax) : Expr × Expr :=
 
 @[term_elab arith] def elabArith : TermElab := fun stx type? => do
   let (first, last) := spot stx
-  settled stx type? (do elabTerm (← liftMacroM (whole (now stx[3]))) type?) fun e => watch first last e
+  let s := now stx[3]
+  -- A call and a name go to Lean's own elaborator. A macro below would send them back here.
+  let term := if s.isOfKind ``Parser.Term.app then elabApp s type?
+    else if s.isOfKind ``Parser.Term.proj then elabProj s type?
+    else if s.isIdent then elabIdent s type?
+    else do elabTerm (← liftMacroM (whole s)) type?
+  settled stx type? term fun e => watch first last e
 
 /-- `a + b < a` asks for a carry and `x - 48 ≤ 9` for a range. Both rely on wrapping. -/
 def isTest (side other : Expr) : Bool :=
-  match side.consumeMData.getAppFnArgs with
-  | (``HAdd.hAdd, #[_, _, _, _, a, b]) => a == other || b == other
-  | (``HSub.hSub, #[_, _, _, _, _, b]) => isNumeral b && isNumeral other
+  match arith? side with
+  | some (``HAdd.hAdd, a, b) => a == other || b == other
+  | some (``HSub.hSub, _, b) => isNumeral b && isNumeral other
   | _ => false
 
 @[term_elab order] def elabOrder : TermElab := fun stx type? => do
@@ -273,11 +298,35 @@ elab "wraps_report " f:ident "[" own:num,* "]" "[" sizes:num,* "]" count:num : c
   let (i, j) := ends s; `(wraps_order% $i $j GT.gt $(⟨s[0]⟩) $(⟨s[2]⟩))
 @[macro «term_≥_»] def ge : Macro := fun s => do
   let (i, j) := ends s; `(wraps_order% $i $j GE.ge $(⟨s[0]⟩) $(⟨s[2]⟩))
-@[macro Lean.Parser.Term.app] def ofNat : Macro := fun s => do
-  let args := s[1].getArgs
-  unless s[0].isIdent && s[0].getId.eraseMacroScopes.getString! == "ofNat" && args.size == 2 do Macro.throwUnsupported
-  unless (← Macro.resolveGlobalName s[0].getId).contains (`BitVec.ofNat, []) do Macro.throwUnsupported
-  let (i, j) := ends s; `(Wraps.cut $i $j $(⟨args[0]!⟩) $(⟨args[1]!⟩))
+@[macro «term_^_»] def pow : Macro := fun s => do
+  let (i, j) := ends s; `(wraps_arith% $i $j ($(⟨s⟩)))
+
+/-- Operations that the author wrote by name. Other functions with such a name pass unchanged. -/
+def named : List String := ["add", "sub", "mul", "hAdd", "hSub", "hMul", "ofNat", "sum"]
+
+partial def lastName (s : Syntax) : String :=
+  if s.isIdent then match s.getId.eraseMacroScopes with | .str _ n => n | _ => ""
+  else if s.isOfKind ``Parser.Term.proj then lastName s[2]
+  else if s.isOfKind ``Parser.Term.dotIdent then lastName s[1]
+  else ""
+
+@[macro Lean.Parser.Term.app] def call : Macro := fun s => do
+  unless named.contains (lastName s[0]) do Macro.throwUnsupported
+  let (i, j) := ends s; `(wraps_arith% $i $j $(⟨s⟩))
+@[macro Lean.Parser.Term.proj] def proj : Macro := fun s => do
+  unless lastName s == "sum" do Macro.throwUnsupported
+  let (i, j) := ends s; `(wraps_arith% $i $j $(⟨s⟩))
+/-- `xs.sum`, and an operator that is itself an argument, as in `xs.foldl HAdd.hAdd 0`. -/
+@[macro ident] def ident : Macro := fun s => do
+  let n := lastName s
+  unless named.contains n do Macro.throwUnsupported
+  let (i, j) := ends s
+  if n == "sum" then return ← `(wraps_arith% $i $j $(⟨s⟩))
+  let known := [``HAdd.hAdd, ``HSub.hSub, ``HMul.hMul, ``Add.add, ``Sub.sub, ``Mul.mul,
+    ``BitVec.add, ``BitVec.sub, ``BitVec.mul]
+  unless (← Macro.resolveGlobalName s.getId).any (fun (c, rest) => known.contains c && rest.isEmpty) do
+    Macro.throwUnsupported
+  `(fun x y => wraps_arith% $i $j ($(⟨s⟩) x y))
 
 /-- In a pattern `n + 1` is not arithmetic. Give it to Lean as it is. -/
 partial def plain (inPattern : Bool) (s : Syntax) : MacroM Syntax := do

@@ -7,8 +7,10 @@ and compares words with exact numbers. It cannot change the verdict, and finding
 is not a proof.
 """
 from hashlib import sha256
+import os
 from pathlib import Path
 import re
+import signal
 import subprocess
 
 from .typed_spec import _headers
@@ -93,6 +95,21 @@ def places(log, text, start):
     return sorted(result, key=lambda p: (order.index(p["kind"]), p["line"], p["text"]))
 
 
+def _run(args, log):
+    """Standard output only. The author's `dbgTrace` writes to the error output, which goes to the log.
+
+    `lake` starts Lean as a child, so a run that takes too long is ended as a group."""
+    with log.open("wb") as errors:
+        process = subprocess.Popen(args, stdout=subprocess.PIPE, stderr=errors, start_new_session=True)
+        try:
+            output, _ = process.communicate(timeout=SECONDS)
+        except BaseException:
+            os.killpg(process.pid, signal.SIGKILL)
+            process.communicate()
+            raise
+    return process.returncode, output.decode(errors="replace")
+
+
 def look(out, text, models, lake):
     """Run the rules. Every failure is reported as "not run" and changes nothing else."""
     try:
@@ -100,11 +117,10 @@ def look(out, text, models, lake):
         path = out / "Wraps.lean"
         path.write_text(source)
         args = [*lake, "env", "lean", "-j1", "-M4096", str(path.resolve())]
-        run = subprocess.run(args, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=SECONDS)
-        log = run.stdout.decode(errors="replace")
+        code, log = _run(args, out / "wraps.err.log")
         (out / "wraps.log").write_text(log)
         done = {line.split("\t")[1] for line in log.splitlines() if line.startswith("DONE\t")}
-        if run.returncode or done != set(models):
+        if code or done != set(models):
             return dict(ran=False, reason="see wraps.log")
         return dict(ran=True, inputs=COUNT, sha256=sha256(source.encode()).hexdigest(),
                     places=places(log, text, start))
@@ -114,8 +130,11 @@ def look(out, text, models, lake):
 
 def _what(text):
     """Name the operation when there is only one."""
-    signs = set(re.findall(r"(?<=\s)[-+*](?=\s)", text))
-    return {"+": "sum", "-": "difference", "*": "product"}[signs.pop()] if len(signs) == 1 else "arithmetic"
+    signs = set(re.findall(r"(?<=\s)[-+*^](?=\s)", text))
+    if not signs and re.search(r"\bsum\b", text):
+        return "sum"
+    names = {"+": "sum", "-": "difference", "*": "product", "^": "power"}
+    return names[signs.pop()] if len(signs) == 1 else "arithmetic"
 
 
 def _note(p):
@@ -124,17 +143,25 @@ def _note(p):
     given = p["input"] if len(p["input"]) <= 200 else p["input"][:197] + "..."
     if p["kind"] == "decide":
         words, exact, left, right = p["facts"]
-        return (head + f"Input for which the {_what(p['text'])} wraps: {given}. The test is {words} on words. "
-                f"With exact numbers it compares {left} with {right} and is {exact}.")
+        return (head + f"Input for which the {_what(p['text'])} wraps: {given}. "
+                f"In the model and in the program the test is {words}. With exact numbers "
+                f"it would compare {left} with {right} and be {exact}.")
     number, word, bits = p["facts"]
     if p["kind"] == "cut":
         return head + f"Input for which the number does not fit in {bits} bits: {given}. {number} becomes {word}."
     return (head + f"Input for which the {_what(p['text'])} wraps: {given}. "
-            f"The exact number is {number}, the {bits}-bit word is {word}.")
+            f"The exact number is {number}, in {bits} bits it becomes {word}.")
 
 
 def message(found):
-    """The lines after PASS."""
+    """The lines after PASS. Whatever `found` holds, this returns a text."""
+    try:
+        return _message(found)
+    except Exception as exc:
+        return _message(dict(ran=False, reason=type(exc).__name__))
+
+
+def _message(found):
     if not found["ran"]:
         return (f"NOTE  The check for wrapping numbers did not run ({found['reason']}). "
                 "The certificate does not depend on it.")
@@ -147,8 +174,8 @@ def message(found):
         count[p["model"]] = count.get(p["model"], 0) + 1
         if count[p["model"]] <= SHOWN:
             lines.append(_note(p))
-    lines += [f"NOTE  {n - SHOWN} more in {model}. See wraps in result.json."
-              for model, n in count.items() if n > SHOWN]
+    lines += [f"NOTE  {n - SHOWN} more place{'s' * (n - SHOWN > 1)} in `{model}`. "
+              'See "wraps" in result.json.' for model, n in count.items() if n > SHOWN]
     if loud:
         lines.insert(0, "NOTE  Numbers wrap in the model as they do in the program. The certificate covers that too.")
         lines.append("If this is meant, write `-- wraps on purpose` on the line, "
@@ -157,6 +184,7 @@ def message(found):
     if quiet:
         lines.append(f"NOTE  Marked by the author as `wraps on purpose`: {', '.join(quiet)}.")
     if not loud:
-        lines.append(f"No {'other ' * bool(quiet)}wrapping found on {found['inputs']} sample inputs for each model. "
+        lines.append(f"No {'other ' * bool(quiet)}wrapping found in + - * ^, `sum` or `BitVec.ofNat`, "
+                     f"of the kinds that this check looks for, on {found['inputs']} sample inputs for each model. "
                      + LIMIT)
     return "\n".join(lines)

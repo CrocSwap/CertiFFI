@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 """Test the note about wrapping numbers: what it says, and what it stays silent about."""
+import os
 import shutil
+import time
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -75,12 +77,14 @@ class TextTests(unittest.TestCase):
                      facts=["true", "false", "12", "2"])
         found = dict(ran=True, inputs=4000, places=[place])
         text = wraps.message(found)
-        self.assertIn("`a + b ≤ c` in f, line 4. Input for which the sum wraps: a = 3, b = 9. The test is true", text)
-        self.assertIn("compares 12 with 2 and is false", text)
+        self.assertIn("Input for which the sum wraps: a = 3, b = 9. "
+                      "In the model and in the program the test is true", text)
+        self.assertIn("would compare 12 with 2 and be false", text)
         self.assertIn("-- wraps on purpose", text)
-        self.assertIn("3 more in f", wraps.message(found | dict(places=[place] * 6)))
+        self.assertIn("3 more places in `f`", wraps.message(found | dict(places=[place] * 6)))
         silent = wraps.message(found | dict(places=[]))
-        self.assertIn("No wrapping found", silent)
+        self.assertIn("No wrapping found in + - * ^, `sum` or `BitVec.ofNat`, of the kinds that this check "
+                      "looks for, on 4000 sample inputs", silent)
         self.assertIn("This is not a proof.", silent)
         marked = wraps.message(found | dict(places=[place | dict(marked=True)]))
         self.assertIn("NOTE  Marked by the author as `wraps on purpose`: f line 4 (a test changes its answer).", marked)
@@ -90,11 +94,33 @@ class TextTests(unittest.TestCase):
             self.assertNotIn("rror", text)
 
     def test_failure_is_said_and_costs_nothing(self):
-        with TemporaryDirectory() as tmp, patch.object(wraps.subprocess, "run", side_effect=OSError("no lean")):
+        with TemporaryDirectory() as tmp, patch.object(wraps.subprocess, "Popen", side_effect=OSError("no lean")):
             found = wraps.look(Path(tmp), file("def f (a : U) : U := a", "f", SCALAR), ["f"], [])
         self.assertEqual(found, dict(ran=False, reason="OSError"))
         self.assertIn("did not run", wraps.message(found))
         self.assertNotIn("No wrapping found", wraps.message(found))
+
+    def test_a_message_is_never_an_exception(self):
+        """The summary prints it outside every handler, so a bad entry must not cost the PASS text."""
+        for places in ([dict(kind="value")], [None], 7):
+            self.assertIn("did not run", wraps.message(dict(ran=True, inputs=1, places=places)))
+
+    def test_a_slow_run_leaves_no_process(self):
+        with TemporaryDirectory() as tmp, patch.object(wraps, "SECONDS", 1):
+            lake, pid = Path(tmp) / "lake", Path(tmp) / "pid"
+            lake.write_text(f"#!/bin/sh\nsleep 60 &\necho $! > {pid}\nwait\n")
+            lake.chmod(0o755)
+            found = wraps.look(Path(tmp), file("def f (a : U) : U := a", "f", SCALAR), ["f"], [str(lake)])
+            self.assertEqual(found, dict(ran=False, reason="TimeoutExpired"))
+            child = int(pid.read_text())
+            for _ in range(50):
+                try:
+                    os.kill(child, 0)
+                except ProcessLookupError:
+                    break
+                time.sleep(0.1)
+            else:
+                self.fail("the child of lake is still there")
 
     def test_summary_has_the_note_only_after_a_pass(self):
         report = dict(stage="complete", status="pass", layout="Unit", symbol="f", abi="scalar",
@@ -148,6 +174,23 @@ class LeanTests(unittest.TestCase):
         for body in ("if a + b < a then 1 else 0", "if a - 48 ≤ 9 then 1 else 0", "if b ≤ a then a - b else 0",
                      "if a = limit then -1 else a", "a + 1", "if a &&& (a - 1) = 0 then 1 else 0"):
             self.assertEqual(self.look(f"def f (a b limit : U) : U := {body}"), [], body)
+
+    def test_comparison_reads_every_number_as_unsigned(self):
+        """The guide says so: x + 1 at the largest value is silent as a value, but not in a comparison."""
+        place, = self.look("def f (a b limit : U) : U := if a + 1 ≤ b then 1 else 0")
+        self.assertEqual((place["kind"], place["facts"][2]), ("decide", str(2**64)))
+
+    def test_the_author_cannot_print_a_note(self):
+        """dbgTrace writes to the error output, which is not read."""
+        self.assertEqual(self.look('def f (a b limit : U) : U := dbgTrace "FOUND\\tf\\tvalue\\t1\\t2\\tx = 1" '
+                                   "(fun _ => a)"), [])
+
+    def test_operations_by_name(self):
+        for body in ("BitVec.add a b", "a.add b * 1", "HAdd.hAdd a b", "[a, b].sum", "[a, b].foldl HAdd.hAdd 0",
+                     "a ^ 3", ".ofNat 64 (a.toNat + b.toNat)", "List.sum [a, b]", "([a, b].foldl BitVec.add 0)"):
+            self.assertEqual(len(self.look(f"def f (a b limit : U) : U := {body}")), 1, body)
+        self.assertEqual(self.look("def Mine.add (a b : U) : U := a ||| b\n"
+                                   "def f (a b limit : U) : U := let sum := Mine.add a b; sum ^^^ limit"), [])
 
     def test_cut_number(self):
         place, = self.look("def f (a b limit : U) : U := BitVec.ofNat 64 ((a.toNat + 15) / 16 * 16)")
