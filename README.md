@@ -163,8 +163,9 @@ measured on a GB10.
 - **It does not cover several threads.** The conditions ask for a single one. The library also contains theorems about
   several threads, but no claim in this README uses them, and we don't offer them as results here. For programs with
   certain instructions, among them some atomic ones such as `SWPA`, `SWPL` or `CASA` and vector loads of the SVE kind,
-  they may not hold on a real processor, because our Arm model assumes more ordering than Arm guarantees. This is a
-  known defect, and it is not repaired yet.
+  they may not hold on a real processor, because our Arm model assumes more ordering than Arm guarantees. The same is
+  true for theorems about several threads that contain steps of Linux, if several threads, or Linux and another thread,
+  use the same memory at the same time. These are known defects, and they are not repaired yet.
 - **The output is 65 bytes long.** On success, the signature is the first 64, and the claim says nothing about the last
   one. On failure, all 65 are zero.
 
@@ -190,6 +191,8 @@ the claim covers. For the program's second signing call, the one with the real k
   signing.
 - **What else Linux does.** Our model allows Linux only certain steps while the function runs, for example no change to
   the function's memory. That Linux keeps to them is our reading of its source.
+- **A known fault in our Linux version.** It can change the memory of any program, see "Cached address translations"
+  below. We assume that it does not happen.
 - **Fetching instructions.** The processor must fetch the same code that is in memory. We saw that the code in memory
   was that of the file. For the fetching itself we have an argument from Linux's source, not a proof.
 - **The system-call filter.** One filter was installed, but we have not compared its bytes in the running program with
@@ -271,8 +274,12 @@ lake build
   version we use lacks some later fixes, so we assume it only for a program that does not call
   `madvise(MADV_DONTNEED)`, and only if no other process can invalidate the cached pages of a file that the program
   maps privately. Its own program file is such a file. For the signing program we have no evidence yet for the second
-  condition. We take all this from reading Linux's source and have not measured it. All three results and every pass of
-  the tool rest on it.
+  condition. No condition on the program helps against one more fault: when Linux frees a page table, the version that
+  we use can leave an outdated copy in the processor. Another program can trigger this, and then the memory of any
+  program can change without that program doing it. It needs special circumstances, and we do not know how often it
+  happens. Later versions of Linux have the fix, for this machine 7.0.0-1028.29. We assume that it does not happen, and
+  we have not looked for signs of it. We take all this from reading Linux's source and have not measured it. All three
+  results and every pass of the tool rest on it.
 - **For runs of the comparison function that Linux pauses or interrupts, and runs of the signing function that Linux
   interrupts:** Linux gives back the registers, the memory and the hidden processor settings each time. We take this
   from reading its source. Nobody has measured it.
