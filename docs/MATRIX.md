@@ -894,6 +894,21 @@ certify Demo.round_up16 (x : U @ x0) returns x0 frame 0 keeps abi
 
 The equality behind the last step is `(x + 15) &&& 18446744073709551600 = BitVec.ofNat 64 (16 * ((x.toNat + 15) / 16))`. The lemmas show how the mask implements a shift right and back, then relate those shifts to division and multiplication.
 
+## The request
+
+Put the words of the person who asked for the function at the top of the author file, from line 1 on, each line after `--|`:
+
+```text
+--| max2 must return the larger of two unsigned 64-bit numbers.
+--| It is used for buffer sizes, so please check the big values too.
+```
+
+Copy the words as they are, all messages in their order, also corrections. Don't shorten them, translate them or replace them with your own words. If the function was your own idea, begin with the line `--| The author's own idea:` and write below it what the function must do, before you write the model. Lines without this first line claim to quote somebody. Your own reading of the request belongs in ordinary comments. Every pass and every refusal prints these lines. If they would take more than 100 lines there, the message says so instead and shows none of them. `result.json` always holds all of them under `request`. A character that a reader can't see, for example a tab, appears as its code, such as `\u{9}`.
+
+**The tool does not check the request.** It does not compare the model with these lines. It also can't know who wrote them, when, or what is missing. If you asked for the function, compare them with what you wrote. If you got the result from someone else, ask for the original. A request that the author of the model has reworded can fit a wrong model perfectly.
+
+Without such lines the message says `REQUEST: NONE RECORDED`, and a pass still counts. The words also stand in the copies of the author file in the output folder. If they are private, write the single line `--| WITHHELD`, and give them to your reader in another way.
+
 ## What a pass means and assumes
 
 **The result.** For every starting state that meets the assumptions below, there is an uninterrupted run from the first instruction to the return address in X30. The theorem makes no claim about interrupted runs, signals or other threads. For timer and device interrupts and page faults, see [Interrupted runs](#interrupted-runs). For value loops, the theorem says there is a step count shared by the execution (`Run`) and its trace (`Recorded`). It does not give a formula for that count. Different inputs can take different paths and different numbers of steps. A pass gives no constant-time guarantee.

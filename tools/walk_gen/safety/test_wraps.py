@@ -66,6 +66,19 @@ class TextTests(unittest.TestCase):
         place, = wraps.places(f"FOUND\tf\tvalue\t{start+at}\t{start+at+5}\ta = 1\t9\t1\t3\nDONE\tf\t1", text, start)
         self.assertEqual((place["model"], place["line"], place["text"]), ("f", 9, "a + b"))
 
+    def test_the_request_does_not_move_a_mark(self):
+        """Characters that Python reads as the end of a line and Lean does not. `a + 7` is marked and `a + 1` is not."""
+        for c in ("", "\u2028", "\u2028\u2028", "\x85", "\x0c", "\x0b", "\x1c"):
+            text = f"--| x{c}y -- wraps on purpose{c}\n" + file(
+                "def g (a : U) : U := a + 7 -- wraps on purpose\ndef h (a : U) : U := a\ndef f (a : U) : U := a + 1",
+                "f", "(a : U @ x0) returns x0")
+            found = {}
+            for value in (b"a + 7", b"a + 1"):
+                at = text.encode().index(value)
+                place, = wraps.places(f"FOUND\tf\tvalue\t{at}\t{at+5}\ta = 1\t9\t1\t3\nDONE\tf\t1", text, 0)
+                found[value] = place["marked"]
+            self.assertEqual(found, {b"a + 7": True, b"a + 1": False}, repr(c))
+
     def test_table_sizes_and_numbers(self):
         text = file("def f (s : List U) (t : List U8) (x : U) : U := x + 0x10 * 7", "f",
                     "(s : roTable U @ x0 fixed 1) (t : roTable (BitVec 8) @ x1 fixed 256) (x : U @ x2) returns x0")

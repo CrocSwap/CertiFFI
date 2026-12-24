@@ -14,8 +14,8 @@ from textwrap import indent
 import time
 
 from . import (flags, call_graph, certification, elfwords, exit_spec, known_call, linked, map_spec, map_witnesses, record_spec,
-               table_spec,
-               typed_spec, user_text, value_loop, value_tactic, value_trace, wraps, write_spec)
+               request_text, table_spec, typed_spec, user_text, value_loop, value_tactic, value_trace, wraps,
+               write_spec)
 from . import interrupted as interrupts
 from .loop_memory import EXTENDS_PRE
 from .certification import form
@@ -44,7 +44,13 @@ BLANK = set("\u115f\u1160\u2800\u3164\uffa0")
 
 def visible(text):
     """Refuse characters that a reader cannot see, or that alter how others are shown."""
+    # The request keeps every character. The message shows such a one as its code. Only a single \r is refused there
+    # too: Python reads it as the end of a line and Lean does not, so later lines would get a wrong number.
+    top = request_text.height(text)
     for number, line in enumerate(re.split(r"\r?\n", text), 1):
+        if number <= top:
+            require("\r" not in line, f"author file line {number}: unusual invisible character U+000D")
+            continue
         quoted = re.search(r"«(?:\d[^»]*|[^»]*[^\w.$»][^»]*)»", line)
         require(not quoted, f"author file line {number}: the name {quoted and quoted[0]} reads like an expression")
         for c in line:
@@ -745,6 +751,8 @@ def summary(report):
     result = _summary(report)
     if report["status"] == "pass" and "wraps" in report:
         result += "\n" + wraps.message(report["wraps"])
+    if report["status"] != "pass" and "request" in report:
+        result += "\n" + request_text.block(report["request"], False).rstrip("\n")
     if report.get("preview"):
         label = "Value loop" if report["status"] == "pass" else "Candidate value loop (unproved)"
         return f"{label}\n{report['preview']}\n{result}"
@@ -923,6 +931,7 @@ def _summary(report):
             for fn, gap in asked["missing"].items())
         return (f"PASS  {theorem}\n"
                 f"{files(report)}"
+                f"{request_text.block(report['request'], True) if 'request' in report else ''}"
                 f"{subject}: {models}, as defined in the author file.\n"
                 f"{warning}"
                 f"{shown(report['shown'], spec) if 'shown' in report else spec}"
@@ -1169,8 +1178,11 @@ def claim_request(kind, interfaces, names):
 def run_case(elf, source_file, attempt, out, ns, gen, result, interrupted=False):
     try:
         text = source_file.read_bytes().decode("utf-8")
-        result["author_lines"] = len(text.splitlines())
+        result["author_lines"] = text.count("\n") + (not text.endswith("\n"))
         result["stage"] = "declaration"
+        line = request_text.misplaced(text)
+        require(not line, f"author file line {line}: a line with {request_text.MARK} belongs to the request, and the "
+                "request stands at the top of the file, from line 1 on and without a gap")
         source, layout, names, arr = author(text, ns, attempt)
         require(not (why := other_reading(text)), why)
         name = names[-1]
@@ -1438,13 +1450,16 @@ def main():
     owned = False
     lock = Path("lakefile.toml").open("rb")
     try:
+        # First of all, so that every refusal shows the request. `user_text.files` compares this copy after the run.
+        words = user.read_bytes() if user.is_file() else None
+        result["request"] = request_text.read(words)
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
             raise RuntimeError("another matrix run is active in this checkout") from None
         before = inventory(elf, user, out, "before")
         require(before["head"] == opts.head and not before["tracked_status"], "wrong or dirty checkout")
-        (out/"input.lean").write_bytes(user.read_bytes())
+        (out/"input.lean").write_bytes(words)
         result["files"] = dict(elf=elf.name, elf_sha256=before["elf"], author=user.name,
                                author_sha256=before["author"], head=before["head"],
                                local=bool(before["tracked_status"]))

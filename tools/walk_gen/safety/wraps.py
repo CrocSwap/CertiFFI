@@ -75,7 +75,7 @@ def _name(raw, first, code):
 
 def places(log, text, start):
     """The places in the author's text, decisions first. A decision covers the values inside it."""
-    raw, code, lines = text.encode(), _headers(text), text.splitlines()
+    raw, code, lines = text.encode(), _headers(text), text.split("\n")
     best = {}
     for line in log.splitlines():
         if line.startswith("FOUND\t"):
