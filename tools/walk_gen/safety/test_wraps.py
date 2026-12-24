@@ -1,9 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
 """Test the note about wrapping numbers: what it says, and what it stays silent about."""
+import json
 import os
 import re
 import resource
 import shutil
+import subprocess
+import sys
 import time
 import unittest
 from pathlib import Path
@@ -449,10 +452,18 @@ class LeanTests(unittest.TestCase):
     def test_a_model_cannot_take_all_memory(self):
         """The library makes this list in compiled code, where Lean does not check its own limit."""
         text = file("def f (a b limit : U) : U := .ofNat 64 ((List.range a.toNat).foldl (· + ·) 0)", "f", SCALAR)
-        with TemporaryDirectory() as tmp:
-            self.assertFalse(wraps.look(Path(tmp), text, ["f"], [])["ran"])
-        # The largest child so far, in KiB. Without the limit it grows until the time is over.
-        self.assertLess(resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss, 5 << 20)
+        # A Python process of its own, so that its largest child is this Lean run and no earlier test's (linecert
+        # ef3a: RUSAGE_CHILDREN of the test process counts every Lean before it).
+        probe = ("import json, resource, sys\nfrom pathlib import Path\nfrom tempfile import TemporaryDirectory\n"
+                 "from walk_gen.safety import wraps\nwith TemporaryDirectory() as tmp:\n"
+                 "    ran = wraps.look(Path(tmp), sys.stdin.read(), ['f'], [])['ran']\n"
+                 "print(json.dumps([ran, resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss]))\n")
+        done = subprocess.run([sys.executable, "-c", probe], input=text, capture_output=True, text=True, check=True,
+                              cwd=Path(__file__).resolve().parents[2])
+        ran, largest = json.loads(done.stdout.splitlines()[-1])
+        self.assertFalse(ran)
+        # The largest child, in KiB. Without the limit it grows until the time is over.
+        self.assertLess(largest, 5 << 20)
 
     def test_operations_by_name(self):
         for body in ("BitVec.add a b", "a.add b * 1", "HAdd.hAdd a b", "[a, b].sum", "[a, b].foldl HAdd.hAdd 0",
