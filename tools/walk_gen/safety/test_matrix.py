@@ -265,8 +265,8 @@ certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi
                   patch.object(matrix.linked, "load_image", return_value={"bump": SimpleNamespace(rows=(), calls=())}),
                   patch.object(matrix.elfwords, "read", return_value=("same", {"bump": [4096, [1, 2]]}))):
                 run_case(out / "bump.elf", out / "Input.lean", 1, out, "Test", out / "tmp", report)
-        self.assertEqual((report["stage"], asked[-1]), ("author syntax", "syntax"))
-        self.assertIn("author file line 2: " + said("x8") + ".", report["reason"])
+        self.assertEqual(asked[-1], "syntax")
+        self.assertEqual(summary(report), f"Check failed at declaration. ValueError: author file line 2: {said('x8')}.")
 
     def test_preflight_before_toolchain(self):
         declaration = ("layout Demo from image using AAPCS64\n"

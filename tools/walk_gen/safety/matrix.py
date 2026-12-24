@@ -1083,6 +1083,7 @@ def run_case(elf, source_file, attempt, out, ns, gen, result, interrupted=False)
         record_command(out, "Certify", [*lake, "build", READERS.get(kind, CERTIFY)], result)
         reading = ask("syntax", "syntax", rendered, start, READERS.get(kind, CERTIFY))
         check_reading(text, reading)
+        result["stage"] = "declaration"
         elsewhere = [why for line in reading["certify"] if (why := other_result(text, line))]
         require(not elsewhere, ". ".join(elsewhere) + ".")  # Without this line it is a warning on the pass.
         for module in ("Gen.Paths", "Gen.Image"):
