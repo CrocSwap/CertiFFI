@@ -302,12 +302,19 @@ certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi
                                f"print({error!r}); raise SystemExit(1)"], report)
             self.assertIn(expected, summary(report))
             self.assertIn("cannot fix", summary(report))
+            self.assertEqual("may not fit the code" in summary(report), expected == "Tool limit")
+        report = dict(stage="Gen.Image", status="command_failed", commands={})
+        with TemporaryDirectory() as tmp, self.assertRaises(RuntimeError):
+            record_command(Path(tmp), "Gen.Image", [sys.executable, "-c", "print('error: Test/Gen/Image.lean:12:0: "
+                           "(deterministic) timeout at `whnf`'); raise SystemExit(1)"], report)
+        self.assertIn("ran out of its budget", summary(report))
         for abi in ("array", "scalar"):
             text = summary(dict(stage="complete", status="pass", layout="Unit", symbol="test", abi=abi,
                                 accepted={"certificates": [{"theorem": "Unit.test.certified", "model": "f"}]}))
             for fragment in ("Unit.test.certified", "there is a run", "Safe", "CodeDet",
                              "X30", "2^55", "Concrete witnesses", "Model: f"):
                 self.assertIn(fragment, text)
+            self.assertIn(matrix.SPEC, text)  # Also in a report that lost the display.
             self.assertEqual("readable" in text, abi == "array")
             self.assertIn("required alignment for data accesses", text)
             self.assertIn("operation determines the byte span", text)

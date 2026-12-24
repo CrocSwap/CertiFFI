@@ -9,6 +9,8 @@ INDEX_LOAD = frozenset(("ldrhReg", "ldrsbReg", "ldrshReg", "ldrswReg"))
 INDEX_STORE = frozenset(("strhReg", "strReg"))
 EXTENDED = INDEX_LOAD | INDEX_STORE
 SIGNED = frozenset(SIGNED_OFFSETS) | {"ldrsbReg", "ldrshReg", "ldrswReg"}
+EXTENDS = ("extends an element with its sign. Loops of this form support only loads that extend with zeros, even if the "
+           "model extends with the sign. In C this comes from a signed element type, for example int8_t")
 SUPPORTED = EXTENDED | SIGNED | {"sturb"} | frozenset(("ldrbReg", "strbReg", "ldrbPost", "ldrhPost", "strbPost", "ldrbU", "strbU",
                        "ldrhU", "strhU", "ldrU", "strU", "ldur", "stur", "ldrReg", "ldrPost", "strPost", "strPre"))
 # The common prologue and epilogue of a function that saves only its return address.

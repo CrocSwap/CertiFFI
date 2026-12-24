@@ -4,7 +4,7 @@ from dataclasses import dataclass
 import re
 from textwrap import indent
 
-from .compose import Gap
+from .compose import Gap, address_reason
 from . import bitfield_value, compare_value, flag_value, scalar_blocks as blocks, scalar_value
 from .loop_paths import Segment
 from .terminal import emit_exit
@@ -206,7 +206,7 @@ def reduce(program, index, words, entry):
         if row.tag in ("adr", "adrp") or (
                 row.tag in ("addImm", "subImm", "addsImm", "subsImm") and row.fields[2] == 31
                 or row.tag in ("addExtend", "addsExtend", "subsExtend") and row.fields[4] == 31):
-            raise Gap(word, step.tag, "model", "address depends on an undeclared PC or SP")
+            raise Gap(word, step.tag, "model", address_reason(step.tag))
         operands = dict(values)
         missing = step.reads - values.keys()
         if missing:

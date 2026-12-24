@@ -7,7 +7,7 @@ block by block, see scalar_flow.
 """
 from textwrap import indent
 
-from .compose import Gap, compose
+from .compose import Gap, address_reason, compose
 from . import bitfield_value, compare_value, flag_value, scalar_value
 from .scalar import _live, operation
 from .scalar_frame import Slots, adjusts_sp, bounded, compose_inputs
@@ -130,7 +130,7 @@ def _reduce(program, interface, index, taken, frame=None, outputs=None):
         if row.tag in ("adr", "adrp") or (
                 row.tag in ("addImm", "subImm", "addsImm", "subsImm") and row.fields[2] == 31
                 or row.tag in ("addExtend", "addsExtend", "subsExtend") and row.fields[4] == 31):
-            raise Gap(word, step.tag, "model", "address depends on an undeclared PC or SP")
+            raise Gap(word, step.tag, "model", address_reason(step.tag))
         operands = dict(values)
         missing = step.reads - values.keys()
         if missing:
