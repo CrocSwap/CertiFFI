@@ -4,7 +4,7 @@ public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.Joint
 public import CertiFFI.Card.Replayed.Cycle
 public import CertiFFI.Card.Interrupt.Entry.LiveForm
 import CertiFFI.Card.Interrupt.Entry.ReferenceFetch
-import IsaWitness.Release.Export.TwoRunSeeReset
+import CertiFFI.Card.Bridge.Release.Export.TwoRunSeeReset
 
 /-! Machines whose user cycles are recorded Sail cycles. Kernel edges are a
 parameter, so an interrupted run uses the same construction. The comparator's

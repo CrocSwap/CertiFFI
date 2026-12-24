@@ -1,6 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import IsaWitness.ModelIface.Step.Export.MappedWitness
+public import CertiFFI.Card.Interrupt.RegisterCheck
 public import CertiFFI.Programs.Signer.Function.Runtime.SealWitness.Arch.Slots
 public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.Callees.FreeObjState
 

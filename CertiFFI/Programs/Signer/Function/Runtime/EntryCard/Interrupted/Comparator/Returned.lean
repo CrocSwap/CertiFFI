@@ -2,8 +2,8 @@
 module
 public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.Interrupted.Comparator.Landed
 public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.Interrupted.Comparator.HandlerRun
-public import IsaWitness.Release.Export.KernelReturn
-public import IsaWitness.Chip.Export.InstructionFacts.GB10.MemModel
+public import CertiFFI.Card.Bridge.Release.Export.KernelReturn
+public import CertiFFI.Card.Bridge.Std.MemModel.Variant
 
 /-! The comparator's return, given the fetch of the return instruction. -/
 

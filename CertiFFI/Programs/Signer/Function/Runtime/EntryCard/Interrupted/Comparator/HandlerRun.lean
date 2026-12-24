@@ -1,9 +1,8 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Card.Interrupt.RegisterCheck
-public import IsaWitness.Release.Export.KernelReturn
+public import CertiFFI.Card.Bridge.Release.Export.KernelReturn
 public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.Interrupted.Comparator.Landed
-public import IsaWitness.Cycle.Interface.CycleStmt
 
 /-! The return instruction's handler and the end of the cycle on the comparator's registers.
 The kernel computes them; the general registers and the stack pointer stay variables. -/
