@@ -1317,6 +1317,16 @@ run_cmd Elab.Command.liftCoreM do
                     self.assertNotEqual(changed, copy)
                     check(changed)
 
+    def test_generated_name_in_a_type(self):
+        """A generated module can lead the author's text to a name of its own. The model then depends on it."""
+        self.compile("Gen.Paths", PATHS.format(ns=self.NS))
+        self.compile("Gen.Image", IMAGE.format(ns=self.NS) + f"abbrev {self.NS}.W := BitVec 64\n")
+        self.compile("Author", rendered(HEAD + "def plusOne (x : W) : U := (x : BitVec 64) + 1\n" + cert("plusOne"), self.NS))
+        self.compile("Gen.Cases", CASES.format(ns=self.NS))
+        self.compile("Gen.Witnesses", WITNESSES.format(ns=self.NS))
+        with self.assertRaisesRegex(ValueError, r"depends on .*W, which was generated from the program"):
+            self.ask("bump", "plusOne", '["BoundShape.mk", false, 0, ["none"], 0, 0]', "scalarCase")
+
     def test_generated_modules_add_no_syntax(self):
         """The author's file imports them. Whatever changes how a text is read must refuse the run."""
         shape = '["BoundShape.mk", false, 0, ["none"], 0, 0]'
@@ -1357,13 +1367,6 @@ run_cmd Elab.Command.liftCoreM do
                 with self.subTest(module=module, name=name), self.assertRaisesRegex(
                         ValueError, rf"{module[4:]} imports a module that this tool does not allow there \({name}\).*fault of the tool"):
                     self.ask("bump", "plusOne", shape, "scalarCase")
-        # A generated name in the type of the author's definition.
-        self.compile("Gen.Paths", PATHS.format(ns=self.NS))
-        self.compile("Gen.Image", IMAGE.format(ns=self.NS) + f"abbrev {self.NS}.W := BitVec 64\n")
-        self.compile("Author", author(HEAD + "def plusOne (x : W) : U := (x : BitVec 64) + 1\n" + cert("plusOne"), self.NS, 1)[0])
-        with self.assertRaisesRegex(ValueError, r"depends on .*W, which was generated from the program"):
-            self.ask("bump", "plusOne", shape, "scalarCase")
-        (self.dir / self.NS / "Author.olean").unlink()
         # Lean's own instance for a structure passes this check. The run then misses the author's module.
         with self.assertRaisesRegex(ValueError, "Author"):
             ask(image="structure Demo.Request where\n  low : BitVec 64\n")
