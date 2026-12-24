@@ -4,6 +4,7 @@ import re
 
 from ..emit_block import _fields_ctor
 from .compose import Gap, scalar, FLAG_READERS
+from .loop_paths import Segment
 from .transfer import memory
 
 
@@ -100,7 +101,14 @@ def register_branch(i, row, target, pre, scope, base, state, at, snap):
     return f"{{ {pre} with fl := none }}", [need], proof
 
 
-def branch(i, row, target, pre, scope, base, at, snap, state="u"):
+def branch_check(i, row):
+    """Both outcomes of B.cond and CBZ need the same checked displacement. State it once."""
+    imm = row.fields[0 if row.tag == "condBranch" else 1]
+    return (f"theorem edge{i} : Loop.edgeOK listing {i} {row.targets[0]} {imm}#19 = true := by\n"
+            "  decide +kernel\n")
+
+
+def branch(i, row, target, pre, scope, base, at, snap, state="u", checked=False):
     if row.tag in ("cbnz", "tbz", "tbnz"):
         return register_branch(i, row, target, pre, scope, base, state, at, snap)
     dest = row.targets[0]
@@ -126,7 +134,7 @@ def branch(i, row, target, pre, scope, base, at, snap, state="u"):
         method, after, extra = "latch", pre, f"guard{i}.choose_spec.1 "
     premise = f"guard{i}" if row.tag == "cbz" else f"guard{i}.choose_spec.2"
     return after, [f"(guard{i} : {test})"], f"""{obtain} Loop.{method} (P := {scope}) (s := s) (t := {pre})
-    l good det {i} {dest} {fields} {taken} rfl (by decide +kernel) {at} {snap} {extra}{premise}"""
+    l good det {i} {dest} {fields} {taken} rfl {f"edge{i}" if checked else "(by decide +kernel)"} {at} {snap} {extra}{premise}"""
 
 
 def render(program, path, *, scope, pre, post, image_type, base, names_only=False, finish=False):
@@ -134,7 +142,8 @@ def render(program, path, *, scope, pre, post, image_type, base, names_only=Fals
     rows = program.rows
     edges = dict(path.edges)
     steps = {s.word: s for block in program.blocks for s in block.steps}
-    stop = path.words[-1] if path.returns else program.skeleton.head
+    stop = (path.stop if isinstance(path, Segment) else
+            path.words[-1] if path.returns else program.skeleton.head)
     start = path.words[0] if path.words else stop
     definitions, needs, proofs, loads = [], [], [], []
     args = f"(img : {image_type}) ({pre} : StateSnap)"
@@ -198,7 +207,8 @@ def render(program, path, *, scope, pre, post, image_type, base, names_only=Fals
         else:
             if i not in edges:
                 raise Gap(i, row.tag, "edge", "missing branch decision")
-            rhs, required, proof = branch(i, row, edges[i], prev, scope, base, at, snap, state)
+            rhs, required, proof = branch(i, row, edges[i], prev, scope, base, at, snap, state,
+                                         checked=isinstance(path, Segment))
             needs.extend(required)
             if row.tag in ("cbz", "cbnz", "tbz", "tbnz", "jump"):
                 concrete = False

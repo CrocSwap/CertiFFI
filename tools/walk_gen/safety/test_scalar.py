@@ -2,7 +2,9 @@
 """Exercise model extraction independently of symbol names or image placement."""
 from dataclasses import replace
 import unittest
+from unittest.mock import patch
 
+from . import scalar_path
 from .compose import Gap, compose
 from .scalar import emit, operation, reduction
 from .test_transfer import listing
@@ -257,3 +259,11 @@ class ScalarTest(unittest.TestCase):
     def test_nested_conditions_unsupported(self):
         with self.assertRaises(ValueError):
             render(0xf100001f, 0x54000060, 0x54000041, 0x91000400)
+
+    def test_constant_built_in_halves(self):
+        # MOVZ W1, #0x86a0; MOVK W1, #1, LSL 16; ADD X0, X0, X1
+        with patch.object(scalar_path, "covers", return_value=False):
+            text = render(0x5290d401, 0x72a00021, 0x8b010000)
+        self.assertIn("let v2 : BitVec 64 := x + 100000#64", text)
+        self.assertIn("setIfInBounds 1 100000#64", text)
+        self.assertIn("by decide +kernel", text)

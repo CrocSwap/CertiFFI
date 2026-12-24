@@ -16,10 +16,10 @@ CertiFFI has three parts, and each is as important as the others.
 1. **The foundation.** A description in Lean of what Arm instructions, memory and Linux do, and the theorems built on
    it.
 2. **The generator.** It reads the binary and your description of what a function should compute. From them it writes
-   the exact claim and most or all of the proof. Lean checks every proof, so a wrong proof can't slip through. But
-   nothing independent checks yet that the claim says what it should, or that the address and the machine code in it
-   were copied correctly from your binary. Read the claim and compare the code with your binary, or trust the
-   generator for this part.
+   the exact claim and most or all of the proof. Lean checks every proof, so a wrong proof can't slip through. A
+   second program reads the address and the machine code from your binary again, and Lean checks that they agree with
+   the generator's copy. But nothing independent checks yet that the claim says what it should. Read the claim, or
+   trust the generator for this part.
 3. **Protection against misleading claims.** A proof can be correct and still say something else than you think. For
    example, `x < 256` on an 8-bit number is never true, because 256 wraps around to 0. The tool refuses this and other
    traps that we know how to detect, and the guide names more.

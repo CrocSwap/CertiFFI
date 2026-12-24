@@ -14,7 +14,9 @@ This file is run as a program (`lean --run`). It never elaborates the author's t
   every definition of the author's below it: each instance must be the one the library alone
   supplies. This decides that `+` and `2` in the model mean what they usually mean. It also
   refuses a number that its type cannot hold, such as `256` on eight bits, which would mean 0, and
-  a definition that hides a library name of the same spelling. It adds each model's parameter names.
+  a definition that hides a library name of the same spelling. It adds each model's parameter names,
+  says which numbers it could not compute or are out of range in a signed comparison, names the parameters that it never uses and gives what the
+  pass message shows of the file.
 * `numbers FILE START NAMESPACE OLEAN` looks for such numbers only, after the author's proof
   failed. It can explain a failure and never accepts anything.
 * `accept NAMESPACE LAYOUT REQUEST` sends every constant of the run's four modules to
@@ -456,36 +458,182 @@ def size? (type : Expr) : MetaM (Option (Nat × String)) := do
 /-- A number that its type cannot hold. Lean takes the remainder without a word. -/
 structure Misfit where
   decl : Name
-  base : Option Nat  -- Of a power.
-  number : Nat  -- What to look for in the text. In a power, the exponent.
+  base : Option (SyntaxNodeKind × Nat)  -- Of a power or a shift.
+  number : Nat  -- What to look for in the text. In a power, the exponent. In a shift, the distance.
   why : String
+  sure : Bool  -- Refuse. Otherwise warn.
 
 def advice (size : Nat) : String := s!"Write a number below {size} or compare x.toNat"
 
-def unfit (n size : Nat) (name : String) : String :=
-  s!"{n} does not fit {name}, it would mean {n % size}. {advice size}"
+/-- On eight bits `-1` is as clear as 255 and `-128` as 128. Below that no reading gives the number in the text. -/
+def fits (n : Int) (size : Nat) : Bool := -(size / 2 : Nat) ≤ n && n < size
 
-/-- `256` or `256#8` on eight bits, or a power of two plain numbers. -/
-def misfit? (decl : Name) (e : Expr) : MetaM (Option Misfit) := do
-  let plain (n : Nat) (type : Expr) := do
+def unfit (n : Int) (size : Nat) (name : String) : String :=
+  s!"{n} does not fit {name}, it would mean {n % size}. " ++
+    if n < 0 then s!"Write a number from -{size / 2} to {size - 1}" else advice size
+
+/-- Also `256#8`, as an operand. -/
+def literal? (e : Expr) : Option Nat :=
+  number? e <|> match e.consumeMData.getAppFnArgs with
+    | (``BitVec.ofNat, #[_, n]) => number? n
+    | _ => none
+
+/-- A plain number, or a power or left shift of two, that `type` cannot hold. -/
+def tooLarge? (decl : Name) (type e : Expr) : MetaM (Option Misfit) := do
+  if let some n := number? e then
     let some (size, name) ← size? type | return none
     if n < size then return none
-    return some ⟨decl, none, n, unfit n size name⟩
+    return some ⟨decl, none, n, unfit n size name, true⟩
+  let (sign, kind, b, n) ← match e.consumeMData.getAppFnArgs with
+    | (``HPow.hPow, #[_, _, _, _, b, n]) => pure ("^", ``«term_^_», b, n)
+    | (``HShiftLeft.hShiftLeft, #[_, _, _, _, b, n]) => pure ("<<<", ``«term_<<<_», b, n)
+    | _ => return none
+  let (some b, some n) := (literal? b, literal? n) | return none
+  let some (size, name) ← size? type | return none
+  -- From log2 size + 1 on, every power of a base above one and every shift of a positive number is too large.
+  let k := min n (size.log2 + 1)
+  if (if sign == "^" then b ^ k else b * 2 ^ k) < size then return none
+  return some ⟨decl, some (kind, b), n, s!"{b} {sign} {n} does not fit {name} and would wrap around. " ++
+    s!"{advice size}. For all bits set write -1", true⟩
+
+/-- `e` with the values of its `let` variables, if no other variable is left. -/
+def ground? (e : Expr) : MetaM (Option Expr) := do
+  let mut e := e
+  for _ in [0:16] do
+    unless e.hasFVar do break
+    let lctx ← getLCtx
+    e := e.replace fun
+      | .fvar x => (lctx.find? x).bind (·.value?)
+      | _ => none
+  return if e.hasFVar || e.hasLooseBVars then none else some e
+
+/-- Run a computation of Lean, but not for long. -/
+def limited (work : MetaM (Option α)) : MetaM (Option α) :=
+  withTheReader Core.Context (fun c => { c with maxHeartbeats := 20000 * 1000, maxRecDepth := 2000 }) <|
+    withCurrHeartbeats <| withOptions (·.set `exponentiation.threshold (4096 : Nat)) do
+      tryCatchRuntimeEx work fun _ => return none
+
+/-- Which branch a condition without variables takes, with a proof for it. -/
+def decided? (c inst : Expr) : MetaM (Option (Bool × Expr)) := do
+  let (some c, some inst) := (← ground? c, ← ground? inst) | return none
+  let bool := mkConst ``Bool
+  limited do match ← withTransparency .all <| whnf (mkApp2 (mkConst ``Decidable.decide) c inst) with
+    | .const ``Bool.true _ =>
+      return some (true, mkApp3 (mkConst ``of_decide_eq_true) c inst (mkApp2 (mkConst ``Eq.refl [1]) bool (mkConst ``true)))
+    | .const ``Bool.false _ =>
+      return some (false, mkApp3 (mkConst ``of_decide_eq_false) c inst (mkApp2 (mkConst ``Eq.refl [1]) bool (mkConst ``false)))
+    | _ => return none
+
+/-- The value of a term on Nat or Int without variables, such as `LIMIT` or `4 * LIMIT + 1`.
+Names and `let` are unfolded. `some none` if this needs more than the limits here. -/
+def closed? (e : Expr) : MetaM (Option (Option Int)) := do
+  let some e ← ground? e | return none
+  let reduce (e : Expr) := return (← whnfD e).consumeMData
+  let value : MetaM (Option Int) := do
+    match ← reduce e with
+    | .lit (.natVal n) => return some (n : Int)
+    | .const ``Nat.zero _ => return some 0
+    | .app (.const ``Int.ofNat _) n => return (← reduce n).rawNatLit?.map Int.ofNat
+    | .app (.const ``Int.negSucc _) n => return (← reduce n).rawNatLit?.map Int.negSucc
+    | _ => return none
+  return some (← limited value)
+
+/-- A number that is converted to `type` and does not fit, however the text spells it. -/
+def valued? (decl : Name) (type e : Expr) : MetaM (Option Misfit) := do
+  let some (size, name) ← size? type | return none
+  let some n ← closed? e | return none
+  let some n := n
+    | return some ⟨decl, none, 0, s!"`{decl}` converts a number to {name}, but computing it here is too costly. " ++
+        s!"Check that it is below {size}", false⟩
+  if fits n size then return none
+  return some ⟨decl, none, n.natAbs, s!"a number here has the value {n}. {unfit n size name}", true⟩
+
+/-- `(256#16).setWidth 8`. The number may fit as signed, as in `(-1 : U16).setWidth 8`. -/
+def narrowed? (decl : Name) (from_ to e : Expr) : MetaM (Option Misfit) := do
+  let word := mkApp (mkConst ``BitVec)
+  let (some (large, _), some (small, _)) := (← size? (word from_), ← size? (word to)) | return none
+  if large ≤ small then return none
+  if let some (some n) ← closed? (mkApp2 (mkConst ``BitVec.toInt) from_ e) then
+    if fits n small then return none
+  valued? decl (word to) (mkApp2 (mkConst ``BitVec.toNat) from_ e)
+
+/-- What `200 + 56` gives without wrapping, for plain numbers joined by plus, minus and times. -/
+partial def whole? (e : Expr) : Option Int := do
+  if let some n := literal? e then return n
+  match e.consumeMData.getAppFnArgs with
+  | (``Neg.neg, #[_, _, a]) => return -(← whole? a)
+  | (``HAdd.hAdd, #[_, _, _, _, a, b]) => return (← whole? a) + (← whole? b)
+  | (``HSub.hSub, #[_, _, _, _, a, b]) => return (← whole? a) - (← whole? b)
+  | (``HMul.hMul, #[_, _, _, _, a, b]) => return (← whole? a) * (← whole? b)
+  | _ => none
+
+/-- `200 + 56` or `-200` on eight bits. -/
+def calculated? (decl : Name) (type e : Expr) : MetaM (Option Misfit) := do
+  let some v := whole? e | return none
+  let some (size, name) ← size? type | return none
+  if fits v size then return none
+  return some ⟨decl, none, v.natAbs, s!"this calculation gives {v}. {unfit v size name}", true⟩
+
+/-- `BitVec.shiftLeft 1 8` or `BitVec.twoPow 8 8` on eight bits. -/
+def shifted? (decl : Name) (type : Expr) (a n : Option Nat) : MetaM (Option Misfit) := do
+  let (some a, some n) := (a, n) | return none
+  let some (size, name) ← size? type | return none
+  if a * 2 ^ min n (size.log2 + 1) < size then return none
+  return some ⟨decl, none, n, s!"{a} shifted left by {n} does not fit {name} and would wrap around. {advice size}", true⟩
+
+/-- A constant on a word type that Lean would wrap: `256`, `256#8`, `2 ^ 8` or `1 <<< 8` on eight bits,
+or one of them converted from Nat or Int. Lean reads `1 <<< 8` on Nat and converts the result, unless
+the text gives the type of the 1. A number converted from Nat or Int may also be named or computed. -/
+def misfit? (decl : Name) (e : Expr) : MetaM (Option Misfit) := do
+  let check := tooLarge? decl
+  let convert (type e : Expr) (inner := e) := do
+    -- A plain negative number is reported with its sign.
+    if inner == e || (number? inner).isNone then if let some m ← check type inner then return some m
+    valued? decl type e
+  let positive (e : Expr) := match e.consumeMData.getAppFnArgs with
+    | (``Neg.neg, #[_, _, e]) => e
+    | _ => e
   match e.getAppFnArgs with
-  | (``OfNat.ofNat, #[type, n, _]) =>
-    let some n := n.consumeMData.rawNatLit? | return none
-    plain n type
-  | (``BitVec.ofNat, #[w, n]) =>
-    let some n := number? n | return none
-    plain n (mkApp (mkConst ``BitVec) w)
-  | (``HPow.hPow, #[type, _, _, _, b, n]) =>
-    let (some b, some n) := (number? b, number? n) | return none
-    let some (size, name) ← size? type | return none
-    -- From exponent log2 size + 1 on, every base above one is too large.
-    if b ^ min n (size.log2 + 1) < size then return none
-    return some ⟨decl, some b, n, s!"{b} ^ {n} does not fit {name} and would wrap around. " ++
-      s!"{advice size}. For all bits set write -1"⟩
+  | (``OfNat.ofNat, #[type, _, _]) | (``HPow.hPow, #[_, _, type, _, _, _])
+  | (``HShiftLeft.hShiftLeft, #[_, _, type, _, _, _]) => check type e
+  | (``Neg.neg, #[type, _, _]) | (``HAdd.hAdd, #[_, _, type, _, _, _]) | (``HSub.hSub, #[_, _, type, _, _, _])
+  | (``HMul.hMul, #[_, _, type, _, _, _]) => calculated? decl type e
+  | (``BitVec.shiftLeft, #[w, a, n]) => shifted? decl (mkApp (mkConst ``BitVec) w) (literal? a) (number? n)
+  | (``BitVec.twoPow, #[w, n]) => shifted? decl (mkApp (mkConst ``BitVec) w) (some 1) (number? n)
+  | (``BitVec.setWidth, #[w, v, x]) | (``BitVec.truncate, #[w, v, x]) | (``BitVec.zeroExtend, #[w, v, x]) =>
+    narrowed? decl w v x
+  | (``UInt8.ofNat, #[n]) => convert (mkConst ``UInt8) n
+  | (``UInt16.ofNat, #[n]) => convert (mkConst ``UInt16) n
+  | (``UInt32.ofNat, #[n]) => convert (mkConst ``UInt32) n
+  | (``UInt64.ofNat, #[n]) => convert (mkConst ``UInt64) n
+  | (``BitVec.ofNat, #[w, n]) => convert (mkApp (mkConst ``BitVec) w) n
+  | (``BitVec.ofInt, #[w, n]) => convert (mkApp (mkConst ``BitVec) w) n (positive n)
+  | (``Nat.cast, #[type, _, n]) => convert type n
+  | (``Int.cast, #[type, _, n]) => convert type n (positive n)
   | _ => return none
+
+/-- A signed comparison with a number outside the signed range. On eight bits `x.slt 128` compares with -128, and
+`x.toInt < 128` always holds. The first can be meant, as in `x.slt 0x80#8`, so this is a warning. -/
+def signed? (decl : Name) (e : Expr) : Option Misfit := do
+  let whole (e : Expr) : Option Int := match e.consumeMData.getAppFnArgs with
+    | (``Neg.neg, #[_, _, e]) => (number? e).map fun n => -(n : Int)
+    | _ => (number? e).map Int.ofNat
+  let bits (e : Expr) : Option Nat := match e.consumeMData.getAppFnArgs with
+    | (``BitVec.toInt, #[w, _]) => number? w
+    | _ => none
+  match e.getAppFnArgs with
+  | (``BitVec.slt, #[w, a, b]) | (``BitVec.sle, #[w, a, b]) =>
+    let w ← number? w
+    let n ← [a, b].findSome? fun x => (literal? x).filter fun n => 2 ^ (w - 1) ≤ n && n < 2 ^ w
+    return ⟨decl, none, n, s!"{n} counts as {(n : Int) - 2 ^ w} in this signed comparison on BitVec {w}. " ++
+      "Check that this is what you mean", false⟩
+  | (``LT.lt, #[_, _, a, b]) | (``LE.le, #[_, _, a, b]) | (``GT.gt, #[_, _, a, b]) | (``GE.ge, #[_, _, a, b]) =>
+    let (w, n) ← (do return (← bits a, ← whole b)) <|> (do return (← bits b, ← whole a))
+    let top : Int := 2 ^ (w - 1)
+    guard (n ≥ top || n < -top)
+    return ⟨decl, none, n.natAbs, s!"toInt on BitVec {w} lies between {-top} and {top - 1}, so the comparison with " ++
+      s!"{n} always gives the same answer. Check that this is what you mean", false⟩
+  | _ => none
 
 /-- What Lean kept of the patterns that one definition matches on. -/
 structure Patterns where
@@ -509,9 +657,24 @@ def patterns (new : Std.HashMap Name ConstantInfo) (v : DefinitionVal) : MetaM P
             found.modify fun p => { p with words := p.words.push (n, size, name) }
   found.get
 
-/-- Visit everything that can contribute to a value. Proofs cannot. -/
-partial def visit (decl : Name) (found : IO.Ref (Array Misfit)) (e : Expr) : MetaM Unit := do
-  let visit := visit decl found
+/-- Lean made this value from a match or a recursion. -/
+def recursive (value : Expr) : Bool :=
+  value.getUsedConstants.any fun
+    | .str _ "rec" | .str _ "recOn" | .str _ "brecOn" | .str _ "fix" => true
+    | _ => false
+
+/-- Whether a call passes on a number without variables. -/
+def passesNumber (args : Array Expr) : MetaM Bool := args.anyM fun a => do
+  if a.isSort || (← isProof a) then return false
+  let type ← whnf (← inferType a)
+  unless type.isConstOf ``Nat || type.isConstOf ``Int || (← size? type).isSome do return false
+  return (← ground? a).isSome
+
+/-- Visit everything that can contribute to a value. Proofs cannot. A call of a function in `mine` with a number,
+such as `toU8 256`, is also visited with the number in place. `left` bounds such calls. -/
+partial def visit (mine : NameSet) (left : IO.Ref Nat) (decl : Name) (found : IO.Ref (Array Misfit))
+    (e : Expr) (called := false) : MetaM Unit := do
+  let visit (e : Expr) := visit mine left decl found e called
   match e with
   | .mdata _ e => visit e
   | .proj s _ b => if isClass (← getEnv) s then usual b else visit b
@@ -527,6 +690,29 @@ partial def visit (decl : Name) (found : IO.Ref (Array Misfit)) (e : Expr) : Met
   | .app .. =>
     if let some m ← misfit? decl e then found.modify (·.push m)
     let f := e.getAppFn
+    if called then
+      -- With the number in place, one branch may be dead.
+      match e.getAppFnArgs with
+      | (``ite, #[_, c, inst, a, b]) =>
+        if let some (yes, _) ← decided? c inst then
+          visit c
+          return ← visit (if yes then a else b)
+      | (``dite, #[_, c, inst, a, b]) =>
+        if let some (yes, h) ← decided? c inst then
+          visit c
+          return ← visit ((if yes then a else b).beta #[h])
+      | _ => pure ()
+    if let .const g us := f then
+      if mine.contains g then
+        if let some (.defnInfo v) := (← getEnv).find? g then
+          if !recursive v.value && (← passesNumber e.getAppArgs) then
+            match ← left.get with
+            | 0 => found.modify (·.push ⟨decl, none, 0, s!"`{decl}` calls too many functions with numbers to follow " ++
+                "them all here. Check that these numbers fit their types", false⟩)
+            | n + 1 =>
+              left.set n
+              Usual.visit mine left decl found
+                ((v.value.instantiateLevelParams v.levelParams us).beta e.getAppArgs) true
     visit f
     let mut type ← inferType f
     for arg in e.getAppArgs do
@@ -549,13 +735,23 @@ partial def order (new : Std.HashMap Name ConstantInfo) (root : Name) :
   for n in ci.getUsedConstantsAsSet do order new n
   modify fun (s, a) => (s, a.push ci)
 
+/-- Compiled matches and recursion have names that Lean made. Their print would explain nothing. -/
+def own (value : Expr) : Bool :=
+  value.getUsedConstants.all fun n => !n.isInternalDetail &&
+    !(n matches .str _ "rec" | .str _ "recOn" | .str _ "casesOn" | .str _ "brecOn" | .str _ "fix")
+
+/-- Every operation in brackets, and the type of every conversion and variable. Nothing is cut except proofs. -/
+def brackets (o : Options) : Options :=
+  ((((o.setBool `pp.parens true).setBool `pp.deepTerms true).set `pp.maxSteps (10000000 : Nat)).setBool `pp.coercions.types true).setBool `pp.funBinderTypes true
+
 /-- `env` holds the libraries and the generated modules with their instances. The author's
 definitions join as bare constants, so nothing that the author file registers is in force.
-Return the numbers below the model that do not fit their type, and the patterns. -/
+Return the numbers below the model that do not fit their type, the patterns, and Lean's own print of each
+definition whose value is still in the author's terms. -/
 def usualModel (env : Environment) (new : Std.HashMap Name ConstantInfo) (model : Name) :
-    IO (Array Usual.Misfit × Array Usual.Patterns) := do
+    IO (Array Usual.Misfit × Array Usual.Patterns × Array (Name × String)) := do
   let (_, _, mine) := (order new model).run ({}, #[])
-  let work : MetaM (Array Usual.Misfit × Array Usual.Patterns) := do
+  let work : MetaM (Array Usual.Misfit × Array Usual.Patterns × Array (Name × String)) := do
     for ci in mine do
       let decl ← match ci with
         | .defnInfo v => pure (Declaration.defnDecl v)
@@ -567,16 +763,26 @@ def usualModel (env : Environment) (new : Std.HashMap Name ConstantInfo) (model 
       if let .defnInfo v := ci then
         if v.hints matches .abbrev then setReducibleAttribute v.name
     let found ← IO.mkRef #[]
+    let names : NameSet := mine.foldl (fun s ci => s.insert ci.name) {}
     for ci in mine do
       if let .defnInfo v := ci then
         try
-          Usual.visit v.name found v.type
-          Usual.visit v.name found v.value
+          let left ← IO.mkRef 1000
+          Usual.visit names left v.name found v.type
+          Usual.visit names left v.name found v.value
+          v.value.forEach fun e => do
+            if let some m := Usual.signed? v.name e then found.modify (·.push m)
         catch e => throwError "definition {v.name} does not have its usual meaning: {e.toMessageData}"
     let kept ← mine.filterMapM fun
       | .defnInfo v => some <$> Usual.patterns new v
       | _ => pure none
-    return (← found.get, kept)
+    let mut printed := #[]
+    for ci in mine do
+      if let .defnInfo v := ci then
+        if own v.value && !v.type.isSort then
+          let text ← withOptions brackets (Meta.ppExpr v.value)
+          printed := printed.push (v.name, text.pretty (width := 110))
+    return (← found.get, kept, printed)
   Prod.fst <$> (work.run').toIO { fileName := "", fileMap := default, maxHeartbeats := 0 } { env }
 
 /-- The author's declaration that `decl` comes from. Lean adds names such as `f.match_1` below `f`. -/
@@ -618,6 +824,12 @@ def wrapped (r : Reading) (kept : Array Usual.Patterns) : Option Refusal := Id.r
             return some ⟨s.getPos?.getD 0, Usual.unfit n size name⟩
   return none
 
+/-- The number that an operand spells: `1`, `1#8`, `(1)` or `(1 : U8)`. -/
+partial def spelled? (s : Syntax) : Option Nat :=
+  if s.isOfKind ``Term.paren || s.isOfKind ``Term.typeAscription then spelled? s[1]
+  else if s.isOfKind ``BitVec.«term__#__» then s[0].isNatLit?
+  else s.isNatLit?
+
 /-- Point to a misfit in the text. Elaborated terms have no position, so look for the number in the
 declaration. If they stand in several lines, name them all. -/
 def pointed (ctx : InputContext) (r : Reading) (m : Usual.Misfit) : Refusal × List Nat := Id.run do
@@ -626,7 +838,7 @@ def pointed (ctx : InputContext) (r : Reading) (m : Usual.Misfit) : Refusal × L
   for s in stx.topDown do
     let hit := match m.base with
       | none => s.isOfKind numLitKind && s.isNatLit? == some m.number
-      | some b => s.isOfKind ``«term_^_» && s[0].isNatLit? == some b && s[2].isNatLit? == some m.number
+      | some (kind, b) => s.isOfKind kind && spelled? s[0] == some b && spelled? s[2] == some m.number
     if hit then
       if let some p := s.getPos? then spots := spots.push p
   let lines := (spots.toList.map fun p => (ctx.fileMap.toPosition p).line).eraseDups
@@ -671,22 +883,87 @@ def misleading (env : Environment) (new : Std.HashMap Name ConstantInfo) (r : Re
       return some ⟨0, s!"cannot find the declaration of {ci.name}"⟩
   return none
 
+/-- The names of theorems of the author do not say what a value is, and the message does not show them. For
+`theorem t : ∃ n : U, n = 5`, the value of `t.choose` stands in the theorem only. -/
+def leaning (new : Std.HashMap Name ConstantInfo) (r : Reading) (model : Name) : Option Refusal := Id.run do
+  let (_, _, mine) := (order new model).run ({}, #[])
+  for ci in mine do
+    unless ci matches .thmInfo _ do continue
+    if let some (_, stx) := r.decls.find? (·.1 == ci.name) then
+      return some ⟨stx[1][1].getPos?.getD 0, s!"the model uses the theorem {ci.name}. The pass message shows only " ++
+        "definitions, so a reader could not see what the model takes from it. Use definitions only"⟩
+  return none
+
 def parameters : Expr → List String
   | .lam n _ b bi => if bi.isExplicit then n.eraseMacroScopes.toString :: parameters b else parameters b
   | .mdata _ e => parameters e
   | _ => []
 
+/-- Parameters that the value never mentions. One that it mentions without effect, as in `x * 0`, is not found. -/
+def unused : Expr → List String
+  | .lam n _ b bi =>
+    if bi.isExplicit && !b.hasLooseBVar 0 then n.eraseMacroScopes.toString :: unused b else unused b
+  | .mdata _ e => unused e
+  | _ => []
+
+def spelling (stx : Syntax) : String :=
+  ((stx.getSubstring? (withLeading := false) (withTrailing := false)).map (·.toString)).getD ""
+
+/-- Names with a letter outside ASCII. A Greek ο looks like an o. Subscripts are fine. -/
+def foreign (stx : Syntax) : List String := Id.run do
+  let mut out := []
+  for s in stx.topDown do
+    unless s.isIdent do continue
+    let name := s.getId.eraseMacroScopes.toString
+    for c in name.toList do
+      if c.val > 127 && !(0x2080 ≤ c.val && c.val ≤ 0x209C) && !"«»✝".contains c then
+        let code := (String.ofList (Nat.toDigits 16 c.toNat)).toUpper
+        out := s!"`{name}` has the letter {c} (U+{"".pushn '0' (4 - code.length)}{code})" :: out
+  return out.reverse.eraseDups
+
+/-- What a reader has to check: the layout line if it declares the fields of a record, the certify line up to the
+model, and every definition that the compiled
+model uses, in the words and the order of the file. -/
+def shown (new : Std.HashMap Name ConstantInfo) (r : Reading) (c : Declared) (printed : Array (Name × String)) :
+    Json := Id.run do
+  let (_, _, mine) := (order new c.model).run ({}, #[])
+  let used : NameSet := mine.foldl (init := {}) fun s ci => match ci with
+    | .defnInfo _ => ((r.source? ci.name).map fun d => s.insert d.1).getD s
+    | _ => s
+  let texts : Array Json := (r.decls.filter fun d => used.contains d.1).map fun (n, stx) =>
+    -- A type has no print, because its text says it all.
+    let type := (new[n]?.map (·.type.getForallBody.isSort)).getD false
+    json% { name: $(n.toString), written: $(stx[1][1][0].getId.toString), text: $(spelling stx),
+            printed: $((printed.find? (·.1 == n)).map (·.2)), type: $type }
+  let line? := (r.stxs.find? fun s => s[0] matches .atom _ "certify" && s[1].getId == c.symbol).bind fun s => do
+    let i ← s.getArgs.findIdx? (fun a => a matches .atom _ "models")
+    return mkNullNode (s.getArgs.extract 0 (i+2))
+  let line := line?.map spelling
+  let letters := ((line?.map foreign).getD [] ++
+    ((r.decls.filter fun d => used.contains d.1).toList.flatMap fun d => foreign d.2)).eraseDups
+  let layout := (r.stxs.find? fun s => s[0] matches .atom _ "layout" && (leaves s).contains "record").map spelling
+  return json% { layout: $(layout.getD ""), certify: $(line.getD ""), definitions: $texts, letters: $letters,
+                 unused: $(((new[c.model]?.bind (·.value?)).map unused).getD []) }
+
 /-- Inspect every model. `consts` are the constants of the compiled author file. -/
 def inspect (ctx : InputContext) (start : Nat) (env : Environment) (r : Reading)
     (consts : Array (Name × ConstantInfo)) : IO Json := do
   let new := .ofList consts.toList
+  let mut unsure := #[]
+  let mut parts := #[]
   for c in r.certs do
-    let (misfits, kept) ← usualModel env new c.model
-    if let some bad := misfits[0]?.map (misplaced ctx start r) <|> wrapped r kept then
+    let (misfits, kept, printed) ← usualModel env new c.model
+    let first := (ctx.fileMap.toPosition ⟨start⟩).line
+    unsure := unsure ++ (misfits.filter (!·.sure)).map fun m =>
+      let (at_, others) := pointed ctx r m
+      let lines := ((ctx.fileMap.toPosition at_.pos).line :: others).map fun l => toString (l + 1 - first)
+      s!"line {" or ".intercalate lines}: {m.why}"
+    if let some bad := (misfits.find? (·.sure)).map (misplaced ctx start r) <|> wrapped r kept then
       return located ctx start bad
-    if let some bad := misleading env new r c.model then return located ctx start bad
+    if let some bad := misleading env new r c.model <|> leaning new r c.model then return located ctx start bad
+    parts := parts.push (shown new r c printed)
   let names := r.certs.map fun c => ((new[c.model]?.bind (·.value?)).map parameters).getD []
-  return (text r).setObjVal! "parameters" (toJson names)
+  return (((text r).setObjVal! "shown" (toJson parts)).setObjVal! "parameters" (toJson names)).setObjVal! "unsure" (toJson unsure.toList.eraseDups)
 
 /-- The interface that the runner read in the certify line, as constructors of `Certify`. -/
 partial def shapeTerm (j : Json) : Except String Expr := do
@@ -799,20 +1076,72 @@ structure Request where
   cases : List Name
   /-- The runner announced a result for interrupted executions, so it must be there. -/
   interrupted : Bool
+  /-- Address and instruction words from the second ELF reader. `none` only if the request says "not compared". -/
+  code : Option (Nat × List Nat)
 
 def requests (text : String) : Except String (List Request) := do
   let items ← (← Json.parse text).getArr?
   let out ← items.toList.mapM fun j => do
     let interface ← j.getObjVal? "shape"
     let cases ← (← j.getObjVal? "cases").getArr?
+    let code ← match j.getObjVal? "code" with
+      | .error _ => throw "the request does not say which code the program file holds"
+      | .ok (.str "not compared") => pure none
+      | .ok c => do
+        let [address, words] := (← c.getArr?).toList | throw "invalid code entry"
+        pure (some (← address.getNat?, (← (← words.getArr?).mapM (·.getNat?)).toList))
     return { symbol := (← j.getObjValAs? String "symbol").toName
              model := (← j.getObjValAs? String "model").toName
              interface, shape := ← shapeTerm interface
-             cases := (← cases.toList.mapM (·.getStr?)).map String.toName
+             cases := (← cases.toList.mapM (·.getStr?)).map String.toName, code
              interrupted := ← j.getObjValAs? Bool "interrupted" }
   if out.isEmpty then throw "no certificate requested"
   unless (out.map (·.symbol)).eraseDups.length == out.length do throw "a symbol is requested twice"
   return out
+
+/-- The address and the instructions of one function in the generated image, against those that the
+second ELF reader found. The statements are written here, from the request, and the kernel computes both
+sides. No generated theorem is used: a false axiom could stand behind it. This says which bytes `image` and `listing` hold. It does not say that `Spec` uses them. -/
+def sameCode (env : Kernel.Environment) (ns fn symbol : Name) (address : Nat) (words : List Nat) : IO Unit := do
+  let bits (w n : Nat) := mkApp2 (mkConst ``BitVec.ofNat) (mkRawNatLit w) (mkRawNatLit n)
+  let word := mkApp (mkConst ``BitVec) (mkRawNatLit 32)
+  let listing := mkConst (fn ++ `listing)
+  let text (field : Name) := mkApp (mkConst (`CertiFFI.Card.Walk.Listing.Text ++ field)) listing
+  -- The claim enters at the image's address plus the entry of the listing, so compare the sum.
+  let pc := mkApp3 (mkConst `CertiFFI.Card.Entry.CallSafety.Layout.pc)
+    (mkApp (mkConst (ns ++ `Image ++ Name.mkSimple s!"{symbol}PC")) (mkConst (ns ++ `image))) listing (mkRawNatLit 0)
+  let list := words.foldr (fun w l => mkApp3 (mkConst ``List.cons [0]) word (bits 32 w) l)
+    (mkApp (mkConst ``List.nil [0]) word)
+  let all := mkApp4 (mkConst ``List.map [0, 0]) (mkConst ``Nat) word (text `words)
+    (mkApp (mkConst ``List.range) (text `count))
+  let differ (what : String) := s!"the {what} of {symbol} in the generated image and in the program file differ"
+  let address := (differ "address", mkApp (mkConst ``BitVec) (mkRawNatLit 64), pc, bits 64 address,
+    mkApp2 (mkConst ``Eq.refl [1]) (mkApp (mkConst ``BitVec) (mkRawNatLit 64)) pc)
+  let lists := mkApp (mkConst ``List [0]) word
+  let same := mkApp3 (mkConst ``Eq [1]) lists all list
+  let test := mkApp4 (mkConst ``instDecidableEqList [0]) word
+    (mkApp (mkConst ``instDecidableEqBitVec) (mkRawNatLit 32)) all list
+  let words := (differ "instructions", lists, all, list, mkApp3 (mkConst ``of_decide_eq_true) same test
+    (mkApp2 (mkConst ``Eq.refl [1]) (mkConst ``Bool) (mkConst ``true)))
+  -- The caller must supply that every row fits its word. If one does not, the claim says nothing.
+  let yes := mkConst ``true
+  let rows := (s!"a decoded row of {symbol} in the generated image does not fit its word", mkConst ``Bool,
+    mkApp2 (mkConst `CertiFFI.Card.Entry.CallSafety.Layout.rowsOK) listing (mkConst (fn ++ `width)), yes,
+    mkApp2 (mkConst ``Eq.refl [1]) (mkConst ``Bool) yes)
+  for (what, type, left, right, value) in [address, words, rows] do
+    let type := mkApp3 (mkConst ``Eq [1]) type left right
+    match env.addDeclCore 0 0 (.thmDecl { name := `PageOneCode, levelParams := [], type, value }) none with
+    | .ok _ => pure ()
+    | .error _ => fail (s!"{what}. Report this to the tool owner")
+
+/-- The functions of the generated image, by the fields of its structure. -/
+def imageFields (new : Std.HashMap Name ConstantInfo) (ns : Name) : List Name :=
+  match new[ns ++ `Image ++ `mk]? with
+  | some (.ctorInfo c) => go c.type
+  | _ => []
+where go : Expr → List Name
+  | .forallE n _ b _ => n :: go b
+  | _ => []
 
 /-- The generated modules after the author's file, each with the constants of that file that a
 declaration there may use. Only the last theorem of a case speaks of the author's file: it applies
@@ -898,11 +1227,15 @@ unsafe def accept (ns layout : Name) (request : String) : IO Json := do
     if (n matches .str _ "interrupted") && !machine.contains n then
       fail s!"{n} is declared by the author"
   -- State the results here, and let the new kernel compare them with the finished proofs.
+  if asked.any (·.code.isSome) then
+    unless imageFields new ns == asked.map (fun r => Name.mkSimple s!"{r.symbol}PC") do
+      fail "the generated image holds other functions than the request. Report this to the tool owner"
   let mut proofs := []
   let mut certificates := #[]
   for r in asked do
     let fn := ns ++ layout ++ r.symbol
     checkProjections env fn r.interface
+    if let some (address, words) := r.code then sameCode env ns fn r.symbol address words
     let cert := layout ++ r.symbol ++ `certified
     let model := mkConst r.model
     let spec := mkApp3 (mkConst (fn ++ `Spec)) (mkConst (ns ++ `image)) r.shape model
@@ -937,7 +1270,8 @@ unsafe def accept (ns layout : Name) (request : String) : IO Json := do
       fail s!"the certificate, its witnesses or the author file depend on axiom {x}"
   return .mkObj [("certificates", toJson certificates), ("replayed", new.size),
     ("theorems", toJson (proofs.map (·.toString))), ("constants", below),
-    ("axioms", toJson (axioms.map (·.toString)))]
+    ("axioms", toJson (axioms.map (·.toString))),
+    ("code", toJson ((asked.filter (·.code.isSome)).map (·.symbol.toString)))]
 
 unsafe def main (args : List String) : IO UInt32 := do
   initSearchPath (← findSysroot)

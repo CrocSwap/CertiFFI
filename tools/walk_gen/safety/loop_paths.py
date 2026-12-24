@@ -29,6 +29,12 @@ class Path:
         return self.cost - int(self.returns)
 
 
+@dataclass(frozen=True)
+class Segment(Path):
+    """Part of a routine without loops, up to the word that runs next."""
+    stop: int
+
+
 def paths(rows, skeleton=None, entry=0):
     """Split at the head. Never cross another cycle or guess an indirect edge."""
     head = None if skeleton is None else skeleton.head

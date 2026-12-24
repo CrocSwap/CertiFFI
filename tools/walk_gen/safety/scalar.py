@@ -1,17 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
 """Connect a composed scalar execution to a scalar model and RET."""
+from dataclasses import dataclass
 import re
 from textwrap import indent
 
-from .compose import Gap, compose
-from . import bitfield_value, compare_value, flag_value, scalar_value
-from .scalar_frame import Slots, adjusts_sp, bounded, compose_inputs
+from .compose import Gap
+from . import bitfield_value, compare_value, flag_value, scalar_blocks as blocks, scalar_value
+from .loop_paths import Segment
 from .terminal import emit_exit
-from .typed_spec import BranchCost, exact_scalar, preserve_from, project
-
-
-# Branches that may select one of two scalar paths.
-BRANCHES = ("condBranch", "cbz", "cbnz")
+from .typed_spec import exact_scalar, preserve_from, project
 
 
 def operation(i, row, g, values, *, sp="s.regs.SP_EL0", pc=None, flags="flags"):
@@ -64,27 +61,33 @@ def operation(i, row, g, values, *, sp="s.regs.SP_EL0", pc=None, flags="flags"):
     raise Gap(i, t, "model", "missing register value reduction")
 
 
-def _read(k, reg, last, inputs, *, pairs=False):
+def _read(k, reg, last, inputs, here="rfl"):
     """Follow one register to its reaching definition, skipping unrelated writes.
 
-    With pairs, the reaching load may set another register after this one.
+    here proves the equation if nothing was executed yet.
     """
     j = last.get(reg, -1)
     lines = [f"write{n}" for n in range(k-1, j-1, -1) if n >= 0]
     if not lines:
-        return "rfl"
-    if k > j + 1 or pairs:
+        return here
+    if k > j + 1:
         lines.append("Vector.getElem_setIfInBounds_ne")
-    if j >= 0:
-        lines.append("Vector.getElem_setIfInBounds_self")
-    elif reg in inputs:
-        lines.append(inputs[reg])
+    lines.append("Vector.getElem_setIfInBounds_self" if j >= 0 else inputs[reg])
     rules = ", ".join(lines)
     return f"by simp (disch := decide +kernel) only [{rules}]"
 
 
 def _names(expr):
-    return set(re.findall(r"\b(?:v\d+|x\d*)\b", expr))
+    return set(re.findall(r"\b(?:[vy]\d+|x\d*)\b", expr))
+
+
+def _constant(row, values):
+    """The value of a constant that is built in two halves."""
+    if row.tag != "movk" or not re.fullmatch(r"\d+#64", values.get(row.fields[-1], "")):
+        return None
+    sf, hw, imm, rd = row.fields
+    old = int(values[rd].split("#")[0]) % (1 << (64 if sf else 32))
+    return f"{old & ~(0xffff << 16 * hw) | imm << 16 * hw}#64"
 
 
 def _live(model, result):
@@ -98,90 +101,103 @@ def _live(model, result):
     return list(reversed(live)), needed
 
 
-def _snap(index, words, k):
-    return f"(path{index}.after{words[k-1]} img (initial s))"
+def _place(name, value, text):
+    """Put a value where its name is used once, if a reader does not lose a useful name."""
+    if text == name:
+        return value
+    amount = value.startswith("if ") and value.endswith(" else 0#64")
+    if len(re.findall(rf"\b{name}\b", text)) != 1 or not (amount or text.startswith("if ")):
+        return None
+    side = re.search(rf"\b(?:then|else) {name}(?: else\b|$)", text) and not value.startswith("if ")
+    return re.sub(rf"\b{name}\b", lambda _: value if side else f"({value})", text)
 
 
-def _reduce(program, interface, index, taken, frame=None, outputs=None):
-    """Follow one path. `outputs` asks for other registers than the declared result."""
-    words = program.paths[index].words
+def shorten(model, result):
+    """Leave out the names that serve a single side of an `if`, or an amount that may be zero."""
+    lines, needed = _live(model, result)
+    texts = {name: text for name, line, text in model if line in lines}
+    for name, value in list(texts.items()):
+        value = texts[name]
+        users = [n for n, text in texts.items() if name in _names(text)]
+        if users:
+            text = _place(name, value, texts[users[0]]) if len(users) == 1 and name not in _names(result) else None
+            if text is not None:
+                texts[users[0]] = text
+                del texts[name]
+        elif (text := _place(name, value, result)) is not None:
+            result = text
+            del texts[name]
+    return [f"let {name} : BitVec 64 := {text}" for name, text in texts.items()], result, needed
+
+
+@dataclass(frozen=True)
+class Entry:
+    """What is known before the first of a run of instructions.
+
+    values maps registers to Lean atoms, and rules to the simp rule that reads
+    them. flags describes the last instruction that wrote NZCV. A block of a
+    branching function starts in an arbitrary snapshot with file g.
+    """
+    values: dict
+    rules: dict
+    start: str = "(initial s)"
+    g: str = "s.regs.gpr"
+    flags: object = None
+    block: bool = False
+
+
+@dataclass(frozen=True)
+class NZCV:
+    """The instruction that wrote NZCV, its operands and the value of the flags."""
+    word: int
+    compared: object
+    lets: tuple
+
+    @property
+    def term(self):
+        return "(" + "; ".join([*self.lets, f"f{self.word}"]) + ")"
+
+
+@dataclass(frozen=True)
+class Reduced:
+    """The values after a run of instructions, with the proof that they are reached."""
+    model: list
+    proof: list
+    values: dict
+    last: dict
+    flags: object
+    out: str
+    g: str
+
+    def read(self, reg, rules, n):
+        return _read(n, reg, self.last, rules, rules.get(reg))
+
+
+def reduce(program, index, words, entry):
+    """Name each value that is computed and prove that the registers hold it."""
+    start, inblock = entry.start, entry.block
     lookup = {step.word: step for block in program.blocks for step in block.steps}
-    steps = [lookup[word] for word in words]
 
-    def _reg(k, reg):
-        return _read(k, reg, last, inputs, pairs=frame is not None)
-
-    def _at(k):
-        return frame.snaps[k] if frame else _snap(index, words, k)
+    def snap(k):
+        return f"(path{index}.after{words[k-1]} img {start})" if k else start
 
     def _g(k):
-        return _at(k) + ".g" if k else "s.regs.gpr"
+        return snap(k) + ".g" if k else entry.g
 
     def _flags(k):
-        return f"({_at(k)}.fl.getD 0#4)"
+        return f"({snap(k)}.fl.getD 0#4)"
 
-    selector = None
-    inputs = interface.scalar_inputs
-    values, last = dict(inputs), {}
-    producer = before = None
+    inputs = entry.rules
+    values, last = dict(entry.values), {}
+    nzcv = entry.flags
     model, proof = [], []
-    if frame:
-        frame.begin(index, words, values, _reg)
-        proof.extend(frame.start())
-    for i, step in enumerate(steps[:-1]):
-        word, row = step.word, program.rows[step.word]
-        if frame:
-            lines, loaded = frame.step(i, word, row, step.access)
-            proof.extend(lines)
-            for reg, value in loaded:
-                last[reg] = i
-                if value is None:
-                    # An entry value came back. It is not an operand of the model.
-                    values.pop(reg, None)
-                else:
-                    values[reg] = value
-            if step.access or adjusts_sp(row):
-                if row.tag == "stpPre":
-                    producer = before = None
-                continue
-        if row.tag == "condBranch":
-            if producer is None:
-                raise Gap(word, step.tag, "model", "missing incoming NZCV")
-            cond = row.fields[-1]
-            prop, test = before.condition(cond)
-            prefix, needed = _live(model, prop)
-            selector = prefix + [f"decide ({prop})"], needed
-            fl = _at(i) + ".fl"
-            guard = [
-                f"have guard{word} : ∃ fl, {fl} = some fl ∧ condHolds {cond} fl = {taken} := by",
-                f"  refine ⟨{_flags(i)}, rfl, ?_⟩",
-                f"  have incoming : {_flags(i)} = f{producer} := flags{producer}",
-                "  rw [incoming]",
-                f"  have test : condHolds {cond}#4 f{producer} = decide ({prop}) := {test}",
-                "  exact test.trans edge"]
-        elif row.tag in ("cbz", "cbnz"):
-            sf, reg = row.fields[0], row.fields[-1]
-            if reg not in values:
-                raise Gap(word, step.tag, "model", f"undeclared operands [{reg}]")
-            prop = f"{scalar_value._read(values, reg, sf)} {'=' if row.tag == 'cbz' else '≠'} 0#{64 if sf else 32}"
-            prefix, needed = _live(model, prop)
-            selector = prefix + [f"decide ({prop})"], needed
-            zero = f"cbzIsZero {sf}#1 {reg} {_g(i)}"
-            guard = [
-                f"have guard{word} : {zero if row.tag == 'cbz' else f'(!{zero})'} = {taken} := by",
-                f"  have operand : {_g(i)}[{reg}] = {values[reg]} := {_reg(i, reg)}",
-                f"  exact (CompareValue.{row.tag}{'X' if sf else 'W'} _ {reg} (by decide) operand).trans edge"]
-            producer = before = None
-        if row.tag in BRANCHES and frame:
-            proof.extend(guard)
-        elif row.tag in BRANCHES:
-            proof.extend([
-                *guard,
-                "obtain ⟨u,pathRun,cursor,snap,log⟩ :=",
-                f"  path{index}.body l good det s (fun _ => False) (initial s) guard{word} s start (startSnap s)"])
-        if row.tag in ("nop", "jump", *BRANCHES):
+    for i, word in enumerate(words):
+        step, row = lookup[word], program.rows[word]
+        producer = None if nzcv is None else nzcv.word
+        before = None if nzcv is None else nzcv.compared
+        if row.tag in ("nop", "jump"):
             if row.tag == "jump":
-                producer = before = None
+                nzcv = None
             # Keep the visit in the path and leave reaching definitions intact.
             proof.append(f"have write{i} : {_g(i+1)} = {_g(i)} := rfl")
             continue
@@ -202,7 +218,8 @@ def _reduce(program, interface, index, taken, frame=None, outputs=None):
         raw_values = {r: f"{_g(i)}[{r}]" for r in step.reads}
         arguments = []
         for reg in sorted(step.reads):
-            arguments.append(f"have arg{i}_{reg} : {_g(i)}[{reg}] = {values[reg]} := {_reg(i, reg)}")
+            arguments.append(f"have arg{i}_{reg} : {_g(i)}[{reg}] = {values[reg]} := "
+                             + _read(i, reg, last, inputs, inputs.get(reg) if inblock else "rfl"))
         if step.flags_in:
             arguments.append(f"have incoming{i} : {raw_flags} = {flags} := flags{producer}")
 
@@ -215,26 +232,27 @@ def _reduce(program, interface, index, taken, frame=None, outputs=None):
 
         # Both outputs read the same pre-state, even for ADCS writing a source.
 
-        # Inside a frame the current SP is not the entry SP.
-        here = {"sp": _at(i) + ".sp"} if frame else {}
-
-        def output(reduce, dest, name, width, target):
-            expr, _ = reduce(word, row, _g(i), values, flags=flags, **here)
-            shown = reading.expr if reading and dest != "NZCV" else expr
-            raw, lemma = reduce(word, row, _g(i), raw_values, flags=raw_flags, **here)
+        def output(rule_for, dest, name, width, target):
+            expr, _ = rule_for(word, row, _g(i), values, flags=flags)
+            constant = _constant(row, values) if dest != "NZCV" else None
+            shown = constant or (reading.expr if reading and dest != "NZCV" else expr)
+            raw, lemma = rule_for(word, row, _g(i), raw_values, flags=raw_flags)
             line = f"let {name} : BitVec {width} := {shown}"
-            proof.append(line)
-            if dest != "NZCV":
-                model.append((name, line, shown))
+            if dest != "NZCV" and re.fullmatch(r"\w+|\d+#64", shown):
+                name = shown  # A copy or a constant needs no name of its own.
+            else:
+                proof.append(line)
+                if dest != "NZCV":
+                    model.append((name, line, shown))
             proof.extend(arguments)
             arguments.clear()
-            proof.append(f"have {target} := by")
+            proof.append(f"have {target.format(name)} := by")
             start = len(proof)
-            if taken is not None:
+            if inblock:
                 # Check instruction conversion independently of the full snapshot chain.
                 abstract = {r: f"baseRegs[{r}]" for r in step.reads}
-                sp = _at(i) + ".sp" if i else "s.regs.SP_EL0"
-                rhs, rule = reduce(word, row, "baseRegs", abstract, flags="fl", sp=sp)
+                sp = snap(i) + ".sp" if i else "s.regs.SP_EL0"
+                rhs, rule = rule_for(word, row, "baseRegs", abstract, flags="fl", sp=sp)
                 bind = " (fl : BitVec 4)" if step.flags_in else ""
                 arg = f" {raw_flags}" if step.flags_in else ""
                 proof.extend([
@@ -247,73 +265,64 @@ def _reduce(program, interface, index, taken, frame=None, outputs=None):
             for reg in sorted(step.reads):
                 proof.append(f"  rw [arg{i}_{reg}] at h")
             if step.flags_in:
-                term, _ = reduce(word, row, _g(i), values, flags="fl")
+                term, _ = rule_for(word, row, _g(i), values, flags="fl")
                 proof.append(f"  have hv := h.trans (congrArg (fun fl => {term}) incoming{i})")
             value = "hv" if step.flags_in else "h"
             if shown != expr:
-                proof.append(f"  have plain : _ = {shown} := hv.trans ({reading.rule.format(test=f'test{i}')})")
+                rule = "by decide +kernel" if constant else reading.rule.format(test=f"test{i}")
+                proof.append(f"  have plain : _ = {shown} := {value}.trans ({rule})")
                 value = "plain"
             if dest == "NZCV":
                 proof.append(f"  exact {value}")
             else:
                 proof.append(f"  exact congrArg (fun z => {_g(i)}.setIfInBounds {dest} z) {value}")
 
-            if taken is not None:
+            if inblock:
                 # Give the kernel a separate declaration for each conversion.
                 if dest == "NZCV":
                     proof.insert(start, f"  change _ = {expr}")
                     start += 1
                 proof[start:] = ["  as_aux_lemma =>", *["  " + line for line in proof[start:]]]
+            return name, line
 
         if step.flags_out:
-            output(flag_value.nzcv, "NZCV", f"f{i}", 4, f"flags{i} : {_flags(i+1)} = f{i}")
+            _, line = output(flag_value.nzcv, "NZCV", f"f{word if inblock else i}", 4,
+                             f"flags{word if inblock else i} : {_flags(i+1)} = {{}}")
         if step.writes:
             rd, = step.writes
-            output(operation, rd, f"v{i}", 64,
-                   f"write{i} : {_g(i+1)} = {_g(i)}.setIfInBounds {rd} v{i}")
-            values[rd], last[rd] = f"v{i}", i
+            values[rd], _ = output(operation, rd, f"v{word if inblock else i}", 64,
+                                   f"write{i} : {_g(i+1)} = {_g(i)}.setIfInBounds {rd} {{}}")
+            last[rd] = i
         else:
             # A comparison writes the zero register. A conditional one writes no register.
             kept = ("rfl" if row.tag in ("ccmpImm", "ccmnImm", "ccmpReg") else
                     "Vector.setIfInBounds_eq_of_size_le (i := 31) (by decide)")
             proof.append(f"have write{i} : {_g(i+1)} = {_g(i)} := {kept}")
         if step.flags_out:
-            producer, before = i, compare_value.producer(word, row, operands, before)
-    if outputs is not None:
-        for reg in outputs:
-            if reg not in values:
-                raise Gap(steps[-1].word, steps[-1].tag, "call", f"argument register x{reg} has no known value")
-        live, needed = _live(model, " ".join(values[reg] for reg in outputs))
-        proof.extend(f"have answer{reg} : {_g(len(steps)-1)}[{reg}] = {values[reg]} := "
-                     f"{_reg(len(steps)-1, reg)}" for reg in outputs)
-        return live, proof, needed, {reg: values[reg] for reg in outputs}
-    result = interface.result
-    if frame:
-        proof.extend(frame.finish(program, len(steps)-1))
-    if result not in values:
-        raise Gap(len(steps)-1, "ret", "model", "undeclared result register")
-    model, needed = _live(model, values[result])
-    model.append(values[result])
-    proof.append(f"have answer : {_g(len(steps)-1)}[{result}] = {values[result]} := "
-                 f"{_reg(len(steps)-1, result)}")
-    return model, proof, needed, selector
+            earlier = nzcv.lets if step.flags_in else ()
+            nzcv = NZCV(word if inblock else i, compare_value.producer(word, row, operands, before),
+                        (*earlier, line))
+    n = len(words)
+    return Reduced(model, proof, values, last, nzcv, snap(n), _g(n))
 
 
-def _finish(rows, interface, program, index, proof, agreement, cost, frame=None):
-    words = program.paths[index].words
+def rewrites(n):
+    """Simp rules that skip the first n writes when reading another register."""
+    return ", ".join([f"write{i}" for i in reversed(range(n))] + ["Vector.getElem_setIfInBounds_ne"])
+
+
+def _finish(rows, interface, program, reduced, agreement):
+    """Close a straight line at its RET, before the values meet the author's model."""
+    words = program.paths[0].words
     n = len(words) - 1
-    out = f"path{index}.out img (initial s)" + (frame.loads if frame else "")
-    g = (frame.snaps[n] if frame else _snap(index, words, n)) + ".g" if n else "s.regs.gpr"
+    out, g, proof = "path0.out img (initial s)", reduced.g, reduced.proof
     model_args = interface.model_args(interface.scalar_inputs.values())
     bits = interface.result_bits
     answer = "answer" if bits == 64 else "(congrArg (fun z : BitVec 64 => z.extractLsb' 0 32) answer)"
-    rules = ", ".join([f"write{i}" for i in reversed(range(n))] +
-                      ["Vector.getElem_setIfInBounds_ne"])
+    rules = rewrites(n)
     proof.append(f"have same : Same s ({out}).g := by")
     proof.append("  intro j hj hi")
     proof.append(f"  change {g}[j] = s.regs.gpr[j]")
-    if frame:
-        proof.extend(frame.restored(rows))
     proof.append(f"  simp (disch := omega) only [{rules}]" if n else "  rfl")
     returned = project(f"({out}).g[{interface.result}]", bits)
     proof.append(f"have val : {returned} = f {model_args} := {answer}.trans {agreement}")
@@ -331,89 +340,58 @@ def _finish(rows, interface, program, index, proof, agreement, cost, frame=None)
             "    rw [Vector.getElem_setIfInBounds_self]",
             "    exact val",
             f"  · simp (disch := omega) only [{rules}]"])
-    elif frame:
-        proof.append("  exact ⟨_, _, ⟨h.1,h.2.1,h.2.2.1.trans spEnd,trivial,h.2.2.2.2⟩,same,memEnd,val⟩")
     else:
         proof.append("  exact ⟨_, ⟨h.1,h.2.1,h.2.2.1,trivial,h.2.2.2.2⟩,same,val⟩")
     proof.append(emit_exit(rows, words[-1], out=out, run="pathRun", cursor="cursor", snap="snap",
                            log="log", saved="same 30 (by decide) (by decide)",
-                           post="finish", cost=cost))
+                           post="finish", cost="by rfl"))
+    return proof
 
 
-def _definition(name, inputs, needed, model, width="BitVec 64"):
-    binders = " ".join(x if x in needed else "_" + x for x in inputs.values())
-    return f"def {name} ({binders} : BitVec 64) : {width} :=\n" + indent("\n".join(model), "  ")
+def definition(name, inputs, needed, model, width="BitVec 64"):
+    binders = " ".join(x if x in needed else "_" + x for x in inputs)
+    binders = f" ({binders} : BitVec 64)" if binders else ""
+    return f"def {name}{binders} : {width} :=\n" + indent("\n".join(model), "  ")
 
 
 def reduction(rows, interface, program):
     """Return the exact input-dependent cost (if needed) and scalar proof."""
     rows = tuple(rows)
     inputs = interface.scalar_inputs
-    if not rows or interface.length is not None or program != compose(rows, inputs=compose_inputs(rows, interface)):
+    from . import scalar_path
+    if scalar_path.covers(rows, interface) and not any(isinstance(p, Segment) for p in program.paths):
+        return scalar_path.reduction(rows, interface, program)
+    if not rows or interface.length is not None or program != blocks.program(rows, inputs):
         raise ValueError("stale program or mismatched scalar inputs")
-    preserve_from(rows, interface.frame)
+    preserve_from(rows)
+    if blocks.branched(rows):
+        from .scalar_flow import Flow
+        return Flow(rows, interface, program).emit()
     args = " ".join(inputs.values())
-    function_type = interface.scalar_type
     model_args = interface.model_args(inputs.values())
     actual = project(f"scalarValue {args}", interface.result_bits)
-    initial = [f"let {x} := s.regs.gpr[{reg}]" for reg, x in inputs.items()]
-    theorem = f"""theorem prove (img : Image) (shape : {interface.shape}) (f : {function_type})
+    theorem = f"""theorem prove (img : Image) (shape : {interface.shape}) (f : {interface.scalar_type})
     (fit : shape = abi) (value : ∀ {args}, {actual} = f {model_args}) :
     Spec img shape f := by
   refine ⟨fit, ?_⟩
-  intro plan E s l good det start {"grant _entry " if interface.frame else ""}low lr
+  intro plan E s l good det start low lr
 """
-
-    def slots():
-        return Slots(rows, interface.frame) if interface.frame else None
-
-    if len(program.paths) == 1 and all(r.flow == "next" for r in rows[:-1]):
-        frame = slots()
-        model, proof, needed, _ = _reduce(program, interface, 0, None, frame)
-        _finish(rows, interface, program, 0, proof, f"(value {args})", "by rfl", frame)
-        entry = [] if frame else [
-            "obtain ⟨u,pathRun,cursor,snap,log⟩ :=",
-            "  path0.body l good det s (fun _ => False) (initial s) s start (startSnap s)"]
-        body = [*entry, *initial, *proof]
-        definition = _definition("scalarValue", inputs, needed, model)
-        cost = None
-    else:
-        branches = [i for i, r in enumerate(rows) if r.tag in BRANCHES]
-        if (program.skeleton or len(program.paths) != 2 or len(branches) != 1
-                or any(r.flow != "next" and r.tag not in ("jump", "ret", *BRANCHES) for r in rows)
-                or {i for p in program.paths for i in p.words} != set(range(len(rows)))):
-            raise ValueError("expected a straight-line scalar or one conditional branch")
-        branch, = branches
-        arms = {}
-        for index, path in enumerate(program.paths):
-            target = dict(path.edges)[branch]
-            taken = str(target == rows[branch].targets[0]).lower()
-            arms[taken] = index, len(path.words)
-        if set(arms) != {"true", "false"}:
-            raise ValueError("expected both outcomes of conditional branch")
-        body = [*initial, f"have agreement := value {args}", f"cases edge : branchTaken {args} with"]
-        definitions = []
-        for taken in ("false", "true"):
-            index, count = arms[taken]
-            frame = slots()
-            model, proof, needed, selector = _reduce(program, interface, index, taken, frame)
-            name = "onTaken" if taken == "true" else "onFall"
-            definitions.append(_definition(name, inputs, needed, model))
-            _finish(rows, interface, program, index, proof, "agreement",
-                    "by unfold steps; rw [edge] <;> rfl", frame)
-            body.extend([f"| {taken} =>", "  unfold scalarValue at agreement",
-                         "  simp only [edge, Bool.false_eq_true, if_false, if_true] at agreement", indent("\n".join(proof), "  ")])
-        prefix, needed = selector
-        predicate = _definition("branchTaken", inputs, needed, prefix, "Bool")
-        regs = " ".join(f"s.regs.gpr[{r}]" for r in inputs)
-        cost = BranchCost(predicate, f"if branchTaken {regs} then {arms['true'][1]} else {arms['false'][1]}")
-        definitions.append(_definition("scalarValue", inputs, set(inputs.values()),
-                           [f"if branchTaken {args} then onTaken {args} else onFall {args}"]))
-        definition = "\n\n".join(definitions)
-    text = indent("\n".join(body), "  ")
-    if interface.frame:
-        text = bounded(text)
-    return cost, definition + "\n\n" + theorem + text + "\n"
+    words = program.paths[0].words[:-1]
+    reduced = reduce(program, 0, words, Entry(inputs, inputs))
+    result = interface.result
+    if result not in reduced.values:
+        raise Gap(len(words), "ret", "model", "undeclared result register")
+    answer = reduced.values[result]
+    _, needed = _live(reduced.model, answer)
+    reduced.proof.append(f"have answer : {reduced.g}[{result}] = {answer} := "
+                         f"{_read(len(words), result, reduced.last, inputs)}")
+    body = ["obtain ⟨u,pathRun,cursor,snap,log⟩ :=",
+            "  path0.body l good det s (fun _ => False) (initial s) s start (startSnap s)",
+            *(f"let {x} := s.regs.gpr[{reg}]" for reg, x in inputs.items()),
+            *_finish(rows, interface, program, reduced, f"(value {args})")]
+    model, shown, _ = shorten(reduced.model, answer)
+    text = definition("scalarValue", inputs.values(), needed, [*model, shown])
+    return None, text + "\n\n" + theorem + indent("\n".join(body), "  ") + "\n"
 
 
 def emit(rows, interface, program):

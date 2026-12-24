@@ -12,7 +12,7 @@ Each row shows the arguments and return clause after `certify Demo.symbol`. Use 
 | --- | --- | --- |
 | One to eight scalars | `(a : U @ x0) (b : U @ x1) returns x0` or `returns U32 @ x0` | None |
 | Read-only array | `(xs : roArray U @ x0 length x1) returns x0` or use `endAt x1` | `loop xs.prefix p => f p` |
-| Read-only array with word arguments | `(xs : roArray U @ x0 length x1) (v : U @ x2) returns x0` | `loop xs.prefix p => f p v` |
+| Read-only array with 64-bit word arguments | `(xs : roArray U @ x0 length x1) (v : U @ x2) returns x0` | `loop xs.prefix p => f p v` |
 | [Value-dependent loop](#value-dependent-loops) | Scalar arguments, optionally preceded by one counted read-only array, then `returns x0` | `loop (lo hi) invariant (…)` followed by `decreases (…)` |
 | [Fixed table](#fixed-read-only-tables) | `(t : roTable U8 @ x1 fixed 16) (x : U @ x0) returns x0` | None |
 | Records with selector | `(rows : roArray Row @ x0 length x1) (k : U32 @ x2) returns x0` | Declare Row in the layout |
@@ -54,17 +54,24 @@ A pass applies only on processors and systems, and to calls, that meet the condi
 | Link address | Four-byte aligned instructions. Concrete examples use a 48-bit virtual address space. Text can start at `0x80000000` and cross page boundaries. Do not link the code at address 0. Systems normally map nothing there, so the certificate would speak about a placement that does not normally happen. |
 | Layout | One `layout Demo from image using AAPCS64` line and one or more `certify Demo.symbol` declarations (see [Several functions](#several-functions-and-calls-between-them)). Match each symbol exactly. You can split the header across lines. |
 | Registers | Use X0 through X17 for a single argument, array bounds and the result. For two to eight scalar arguments use distinct registers in X0 through X7. Usually the result is in X0. X18 through X30 and SP preserved. Return with RET X30. A frame of zero means no stack use. For scalars that spill, see [Stack frames](#stack-frames). |
-| Scalar | For [value-dependent loops](#value-dependent-loops), give the carried values, invariant and measure. Otherwise use a straight path or one conditional branch (`B.cond`, `CBZ` or `CBNZ`) with two acyclic paths. Together the paths must cover every word. They may share a return or use separate returns. Supply one to eight scalar arguments in model order. Use U8, U16, U32 or U (W also denotes 64 bits), or spell out BitVec 8, 16, 32 or 64. Each operation must have a supported value reduction. No memory access outside the function's own [stack frame](#stack-frames). |
+| Scalar | For [value-dependent loops](#value-dependent-loops), give the carried values, invariant and measure. Otherwise use any control flow without a cycle: `B.cond`, `CBZ`, `CBNZ`, `TBZ`, `TBNZ` and `B`, nested or in a row, with early returns and shared code, within the limits listed under Several branches. See [Several branches](#several-branches). Every word must be reachable. A function with a stack frame may have one conditional branch (`B.cond`, `CBZ` or `CBNZ`) and no other control flow. Supply one to eight scalar arguments in model order. Use U8, U16, U32 or U (W also denotes 64 bits), or spell out BitVec 8, 16, 32 or 64. Each operation must have a supported value reduction. No memory access outside the function's own [stack frame](#stack-frames). |
 | Read-only reduction | One read-only array. Give the pointer and a distinct register holding either an element count (`length`) or the address just past the final element (`endAt`). Match the actual load width. Use U8, U16 or U32 for 8, 16 or 32 bits and U or W for 64 bits. The parser rejects unknown element names. Define the chosen abbreviation in your file or give the explicit BitVec type. Arrays require a word result. |
 | Search | One or two read-only arrays read side by side, with a loop that may leave at the first element where a test holds. No loop clause. See [Searches that stop early](#searches-that-stop-early). |
 | Reduction loop | One literal-initialized accumulator. Empty input must return the seed. Each body path reads one element, advances one element and updates the accumulator. The checker needs proofs for the empty, entry, back and exit paths. |
 | Control flow | The checker decodes every word, including unreachable padding. Branch and fallthrough targets stay inside the declared symbol. A trailing NOP after RET can therefore fail. |
 
-A valid header alone does not guarantee that the instructions are supported. Common gaps include a value kept in a register across a whole loop, such as the constant in a saturating sum, a second conditional branch in a scalar and an unsupported loop guard. Even a recognized load can leave a generated proof gap, as seen with one byte XOR loop. Stores outside the supported array forms, stack frames of functions with arrays or value loops, and calls other than a [final direct branch](#several-functions-and-calls-between-them) need additional contracts. BR and BLR require a proven target set. The checker excludes SB, MRS, MSR and immediate MSR without a DIT/SSBS envelope. Pre-indexed LDP lacks a recorded step. For unscaled byte stores (`STURB`), see [Element by element](#element-by-element). Each executed NOP (HINT #0) costs one step and preserves the flags. A branch that skips padding incurs no steps for the skipped words. The overlapping add and fixed four-word emitters do not support executed NOPs.
+A valid header alone does not guarantee that the instructions are supported. Common gaps include a conditional branch on the data in a reduction loop beyond a zero test, a loop inside a scalar without a `loop` clause and an unsupported loop guard. In a reduction loop, a register that keeps a constant or a value computed before the loop, such as the limit in a saturating sum, is supported. A reduction is refused when the compiler loads only a part of each element, as clang does with `LDRB` for a count of the 64-bit elements that have some bit of a small mask set. Even a recognized load can leave a generated proof gap, as seen with one byte XOR loop. Stores outside the supported array forms, stack frames of functions with arrays or value loops, and calls other than a [final direct branch](#several-functions-and-calls-between-them) need additional contracts. BR and BLR require a proven target set. The checker excludes SB, MRS, MSR and immediate MSR without a DIT/SSBS envelope. Pre-indexed LDP lacks a recorded step. For unscaled byte stores (`STURB`), see [Element by element](#element-by-element). Each executed NOP (HINT #0) costs one step and preserves the flags. A branch that skips padding incurs no steps for the skipped words. The overlapping add and fixed four-word emitters do not support executed NOPs.
 
-A constant that does not fit its type would wrap around: for a U8, 256 means 0, so `x < 256` would never be true. The certificate would then be true but say something else than you meant. The tool refuses such a constant and names the line. This includes a power of two plain numbers, but not a shift such as `1 <<< 8` or a cast such as `((256 : Nat) : U8)`. Write a number in the range of the type, or compare `x.toNat`. The tool does not check sums such as `200 + 100`, longer expressions, or the cast of a named number, such as `(limit : U8)` after `def limit : Nat := 256`. They can wrap around in the same way. A signed comparison reads the highest bit as the sign: for a U8, `x.slt 128` compares with -128 and is never true. The tool does not warn about it.
+- **Constant tables in the program.** A `static const` table is stored in the program and addressed with `ADRP`. A function that reads one is refused. Pass the table's address in a register and declare it as a `roTable` argument, see [Fixed read-only tables](#fixed-read-only-tables).
+- **Vector instructions.** At `-O2` compilers often use vector instructions for loops over arrays. Every loop form refuses them, in some cases with the message "ambiguous walker form". Compile the function with `-O1`, or with gcc also with `-O2 -fno-tree-vectorize`. The certificate then covers that build and not the vectorized one.
 
-Do not give a helper definition the name of a library definition. If you define your own `max` in `namespace Demo`, then `max` in your model means yours, but a reader takes it for the library's. The tool refuses this and names the definition. Choose another name. The model itself may have such a name. The tool accepts a helper that you add to a library's namespace, such as your own `BitVec.umin`. A reader may take it for a library definition, so put it in your own namespace.
+A constant that does not fit its type would wrap around: for a U8, 256 means 0, so `x < 256` would never be true. The certificate would then be true but say something else than you meant. The tool refuses such a constant and names the line. This includes a power or left shift of two plain numbers, such as `2 ^ 8` or `1 <<< 8`, a sum, difference or product of plain numbers, such as `200 + 56`, and a constant converted by a cast, `BitVec.ofNat`, `BitVec.ofInt` or `UInt8.ofNat`, also a named or computed one such as `BitVec.ofNat 8 LIMIT`. A number that the model passes directly to a function of yours is followed into that function: with `def toU8 (n : Nat) : U8 := BitVec.ofNat 8 n`, `toU8 256` is refused. So is a constant that `setWidth` cuts, such as `(256#16).setWidth 8`. A negative number may go down to half the range: for a U8, `-128` is accepted and `-200` is refused. Write a number in the range of the type, or compare `x.toNat`. If you want the remainder, write it: `BitVec.ofNat 8 (LIMIT % 256)`. If a constant is too costly to compute, the pass message warns.
+
+The tool does not check calculations on the word type with named numbers or arguments: with `def a : U8 := 200`, `a + 100` is 44. It does not follow a number through a match, a recursion, a pair, a function defined by `let` or a function that takes a function, such as `List.map`. It also misses a number that a function of yours chooses by a `Bool` argument. There can be more such cases, so check the numbers in the pass message yourself.
+
+A signed comparison reads the highest bit as the sign: for a U8, `x.slt 128` compares with -128 and is never true. The pass message warns when a signed comparison (`slt`, `sle`, or `<`, `≤`, `>`, `≥` with `toInt`) uses a written number outside the signed range. This includes `x.toInt < 128`, which always holds. It does not warn about `x.toInt = 128`, which never holds, or about a named number.
+
+Do not give a helper definition the name of a library definition. If you define your own `max` in `namespace Demo`, then `max` in your model means yours, but a reader takes it for the library's. The tool refuses this and names the definition. Choose another name. The model itself may have such a name. The tool also refuses a helper that you add directly to a library's namespace, such as your own `BitVec.umin`. It accepts one in a namespace of yours that repeats the library's name, such as `Bank.BitVec.umin`. Inside `namespace Bank` you can write it as `BitVec.umin`, and a reader may take it for a library definition. So do not repeat library names in your own namespaces.
 
 ### Loops that run a pointer up to an end pointer
 
@@ -278,7 +285,7 @@ proofs. Missing bindings or unproved reads are generator gaps.
 
 A value loop may test a 64-bit register with `CBZ` or `CBNZ`. The 32-bit forms (`CBZ W0`, as compilers emit for a test of a 32-bit element) are refused.
 
-**Signed tests.** A loop may test its values with the signed conditions `LT`, `GE`, `GT` and `LE`, in a branch or in a 64-bit `CSEL`/`CSINC`, after `CMP` of two registers or `CMP` with a constant. A 64-bit `CMP` may use carried values. A 32-bit `CMP` may use only elements of a 32-bit array, 32-bit scalar arguments and constants. A loop with a 32-bit counter, such as `int i` compared in a W register, is refused. The carried names still bind natural numbers. The preview prints a signed test as `lo <ₛ hi`, or `<ₛ32` at 32 bits. The goals state it as `(BitVec.ofNat 64 lo).toInt < (BitVec.ofNat 64 hi).toInt`, which compares the two numbers as two's-complement values and assumes nothing about their range. At 32 bits the goal uses `BitVec.ofNat 32`. In your proof, `simp only [BitVec.toInt_eq_toNat_cond, BitVec.toNat_ofNat] at *` turns such a hypothesis into a form that `omega` decides. For an array element or a scalar argument, `simp only [BitVec.ofNat_toNat, BitVec.setWidth_eq] at *` gives `x.toInt < k.toInt`. The branches `B.EQ` and `B.NE` after such a `CMP` are accepted too, so a counted loop such as `for (long i = 0; i < n; i++)` may end with an equality test. A `SUBS` with a constant that also keeps its result, and comparisons of SP, are not accepted.
+**Signed tests.** A loop may test its values with the signed conditions `LT`, `GE`, `GT` and `LE`, in a branch or in a 64-bit `CSEL`/`CSINC`, after `CMP` of two registers or `CMP` with a constant. A 64-bit `CMP` may use carried values. A 32-bit `CMP` may use only elements of a 32-bit array, 32-bit scalar arguments and constants. A loop with a 32-bit counter, such as `int i` compared in a W register, is refused. The carried names still bind natural numbers. The preview prints a signed test as `lo <ₛ hi`, or `<ₛ32` at 32 bits. The goals state it as `(BitVec.ofNat 64 lo).toInt < (BitVec.ofNat 64 hi).toInt`, which compares the two numbers as two's-complement values and assumes nothing about their range. At 32 bits the goal uses `BitVec.ofNat 32`. In your proof, `simp only [BitVec.toInt_eq_toNat_cond, BitVec.toNat_ofNat] at *` turns such a hypothesis into a form that `omega` decides. For an array element or a scalar argument, `simp only [BitVec.ofNat_toNat, BitVec.setWidth_eq] at *` gives `x.toInt < k.toInt`. The branches `B.EQ` and `B.NE` after such a `CMP` are accepted too, so a counted loop such as `for (long i = 0; i < n; i++)` may end with an equality test. In a value loop, a bound that the program computes from the length before the loop and then keeps in a register, such as `n - 1`, is refused. A `SUBS` with a constant that also keeps its result, and comparisons of SP, are not accepted.
 
 **What pass 1 proves.** You supply the model, the invariant and the measure. Pass 1 then tries to prove the obligations by unfolding the functions of your file. This closes loops whose invariant says that the function gives the same result from the current values as from the start, as in `Demo.locate` above. Write that function by direct recursion with `termination_by`, or as a call to a helper that takes a step bound as its last argument:
 
@@ -289,7 +296,23 @@ def search (xs : List U32) (k : U32) (lo hi : Nat) : Nat :=
 
 The helper must match on the bound with the cases `| 0 =>` and `| fuel + 1 =>`. In the call, give the other arguments as plain names and put the bound in one pair of parentheses, with none inside. Pass 1 does not recognise other forms and leaves the obligation open.
 
-If an obligation remains, first check the invariant and the measure, then prove it in pass 2.
+If an obligation remains, first check the invariant and the measure, then prove it in pass 2. There the proof starts with one goal, `Demo.NAME.Goals ...`, a structure with one field for each obligation. Split it with `constructor` before anything else. The names that pass 1 printed, such as `preserveP2`, are not available before that, and obligations that pass 1 had closed appear again.
+
+This is the end of an accepted author file for `lower_bound`, the same kind of search as `Demo.locate` above. Its model `lowerBound` plays the part of `answer`. `emptyCase`, `keeps`, `smaller` and `finish` are theorems about `search` that stand before `certify` in the file.
+
+```lean
+  models lowerBound by
+    all_goals constructor
+    all_goals intros
+    all_goals try first
+      | exact emptyCase _ _ (by assumption) (by assumption)
+      | exact keeps _ _ _ _ (by assumption) (by assumption)
+      | exact smaller _ _ _ _ (by assumption)
+      | exact finish _ _ _ _ (by assumption) (by assumption) (by assumption) (by assumption)
+      | omega
+```
+
+To see the exact statements to prove, run pass 2 once with only the first two lines of the proof. Lean then lists every open goal with its hypotheses.
 
 ## Searches that stop early
 
@@ -375,7 +398,7 @@ Each example below is a separate author file. Replace the symbol after `Demo.` w
 
 ### Element by element
 
-Use this form for loops that compute each destination element from the elements at the same index and from scalar arguments, `dst[i] := f(dst[i], a[i], b[i], scalars)`. It covers updates in place, copies, fills and combinations of two arrays. Each array can have 8, 16, 32 or 64 bits per element. Use `disjoint` for any source whose element width differs from the destination’s. The loop may count up or down, with an index or with moving pointers.
+Use this form for loops that compute each destination element from the elements at the same index and from scalar arguments, `dst[i] := f(dst[i], a[i], b[i], scalars)`. It covers updates in place, copies, fills and combinations of two arrays. Each array can have 8, 16, 32 or 64 bits per element. Use `disjoint` for any source whose element width differs from the destination’s. The loop may count up or down, with an index or with moving pointers. The count must be in elements. Compilers, rustc above all, also turn a loop over a slice into one that counts the remaining bytes (`LSL` of the length, then `SUBS` with the element size). That form is refused with "no common termination comparison against a stable bound".
 
 ```lean
 abbrev U8 := BitVec 8
@@ -450,7 +473,7 @@ certify Demo.o02 (dst : woArray U8 @ x0 length x2) (value : U8 @ x1)
 
 In this descending loop, the cursor is the destination plus the remaining count. The unscaled byte store (`STURB`) uses offset −1 from that cursor. Here `B.HI` continues when the old count exceeds one. For a count of three, the loop writes offsets 2, 1 and 0 in that order. A zero count skips the store.
 
-This form excludes vector instructions, 16-bit post-indexed stores, two stores in one visit and values carried from one element to the next.
+This form excludes 16-bit post-indexed stores, two stores in one visit and values carried from one element to the next.
 
 ### Add words in place
 
@@ -540,12 +563,14 @@ The model never mentions the stack. A spilled value is the same value when it is
 | The caller provides | The function promises |
 | --- | --- |
 | SP a multiple of 16, at least the frame size and at most 2^55, the same address limit as for arrays | SP and X18 through X30 have their entry values |
-| Readable and writable ordinary (non-device) memory in exactly those bytes below SP, separate from the code, readable by the program at one address only, apart from tagged forms, and holding no page-table entries | No byte outside those stack bytes changes |
+| Readable and writable ordinary (non-device) memory in exactly those bytes below SP, separate from the code, readable by the program at one address only, apart from tagged forms, and holding no page-table entries. As for all memory, the program must not be able to read its page tables. | No byte outside those stack bytes changes |
 | Nothing about the contents of those bytes | Their contents on return are not specified |
 
 **The function need not clear the frame.** Spilled values, including secrets, can remain in memory below SP after return. A pass does not show that they are erased.
 
 Supported accesses are full 64-bit registers at a fixed offset: `STR`, `LDR`, `STP` and `LDP` with an SP base, `STP` with pre-index, `LDP` with post-index, and `ADD` or `SUB` of a constant on SP. `STR X30, [SP, #-16]!` and `LDR X30, [SP], #16`, which save X30 alone, are supported too. The pair alone needs `frame 16`. The function still cannot call another one with `BL`. Every load must follow a store to the same slot on every path. The checker rejects 32-bit or vector spills, a frame pointer (`ADD X29, SP, #0`), every other pre-index `STR` or post-index `LDR` on SP and any other address taken from SP.
+
+A function with a stack frame may have one conditional branch (`B.cond`, `CBZ` or `CBNZ`) and no other control flow.
 
 An index register on the stack is supported in one listing only: a loop fills two 64-bit slots with X1 or with the loop counter, and one load then reads the slot chosen by bit 0 of X0. It needs `frame 16`, 64-bit arguments in X0 and X1 and the result in X0. The checker rejects every other indexed stack access, including other array sizes.
 
@@ -579,7 +604,7 @@ uint64_t thrice(uint64_t x) { return bump(3 * x); }
 
 If the model of `thrice` used `x + x` instead of `3 * x`, a goal about the argument of `bump` would remain. The code of `bump` does not appear in it.
 
-The certificate of a caller assumes that the code of every function it reaches is loaded, under the same conditions as its own code. The pass message says so. A called function can itself end in such a call. Two callers can share one called function.
+The caller's certificate is about the program file that contains both functions. The certificate of a caller assumes that the code of every function it reaches is loaded, under the same conditions as its own code. The pass message says so. A called function can itself end in such a call. Two callers can share one called function.
 
 Limits, each reported by name with the function and the instruction:
 
@@ -603,12 +628,59 @@ Write the condition on the values. `a < b` and `a ≤ b` compare unsigned number
 | --- | --- |
 | unsigned order, equality | `a < b`, `a ≤ b`, `a = b`, `a ≠ b` |
 | signed order, sign of a result | `a.toInt < b.toInt`, `(a - b).toInt < 0` |
-| some bit of a mask | `a &&& m = 0`, `a &&& m ≠ 0` |
+| some bit of a mask, one bit (TBZ, TBNZ) | `a &&& m = 0`, `a &&& m ≠ 0` |
+| the top bit (TBZ, TBNZ) | `a.toInt < 0`, `0 ≤ a.toInt` |
+| one bit of a constant word (a compiled `switch`) | `n = 11 ∨ n = 9 ∨ …` |
 | carry of a sum | `a + b < a` |
 | signed overflow | `BitVec.saddOverflow a b`, `BitVec.ssubOverflow a b` |
 | two conditions in a row (CCMP) | `(…) ∧ (…)`, `(…) ∨ (…)` |
 
 Pass 1 tries to split the cases on both sides and close them by linear arithmetic. Minimum, maximum, clamping, sign, absolute value and saturating sums normally need no handwritten proof. A property such as "x is a power of two" can leave an equation about bits, for example `x ≠ 0 ∧ x &&& (x - 1) = 0`, which is then a statement for you to prove. In array code the same forms appear for the current element and the value so far.
+
+After `TBZ` or `TBNZ` the model can test a bit as `x &&& 8 ≠ 0`, `x.getLsbD 3`, `x[3]` or `x / 8 % 2 = 1`, and the low bit as `x % 2 = 1`.
+
+#### Several branches
+
+This section is about functions without a stack frame that have more than one conditional branch, that use `TBZ` or `TBNZ`, or that have a jump but no conditional branch. The value follows the decisions of the program. Brackets with early returns become a nested `if`:
+
+```lean
+def fee (a : U) : U :=
+  if a < 1000 then 10 else if a < 5000 then 25 else if a < 20000 then a / 64
+  else if a < 100000 then a / 128 + 50 else 900
+certify Demo.fee (a : U @ x0) returns x0 frame 0 keeps abi
+  models fee
+```
+
+From `gcc -O2` the goal is as follows, with the program on the left. Pass 1 closes it.
+
+```text
+⊢ (if a ≤ 999#64 then 10#64
+    else
+      if a ≤ 4999#64 then 25#64
+      else if a ≤ 19999#64 then a >>> 6 else if a ≤ 99999#64 then 50#64 + a >>> 7 else 900#64) =
+    if a < 1000#64 then 10#64
+    else
+      if a < 5000#64 then 25#64
+      else if a < 20000#64 then a / 64#64 else if a < 100000#64 then 50#64 + a / 128#64 else 900#64
+```
+
+Where two sides of a branch meet again, each register that differs gets a name and one `if`:
+
+```text
+let y0 := if 800 < x then x - a else x
+let y1 := if 700 < y0 then y0 - a else y0
+y1 * b
+```
+
+So steps in a row add up, although the number of paths doubles with each one. From `gcc -O2`, pass 1 closes a chain of such steps when the model takes the same steps with `let`. It tries to do so also when the model computes the same intermediate values in another order. If the model is organized differently it tries to compare the cases, for up to 256 combinations of decisions. This can still run out of time, for example when `gcc -O2` copies code into both sides of a branch. If the model joins many conditions with `∨` and pass 1 leaves a goal, the model may still be right. Write the conditions as nested ifs, in the order in which the program tests them, or prove the goal in pass 2. For example, `if a ∨ b then 1 else 0` becomes `if a then 1 else if b then 1 else 0`. Beyond 256 the remaining goal shows both chains with `have`. If a comparison takes too long, the message shows the value that the program computes, to compare by eye or for pass 2. A function whose sides share code after an early exit repeats that code in the value. The checker stops with `too many paths share code` if the value would be longer than 20000 characters.
+
+Pass 1 unfolds the definitions that the model calls, for example `clamp` in `clamp x lo hi * 3 + 1`. It unfolds them only if they are in the same file and the file has no `namespace` or `section`. A recursive definition stays closed.
+
+The exact instruction count is stated as `stepsN`, one function for each block of code.
+
+The checker refuses a comparison whose flags are read after two different comparisons meet, flags read after `CBZ`, `CBNZ`, `TBZ`, `TBNZ` or `B`, a register that is set on only one of the ways to its reader, and unreachable instructions. `SUB` with an extended register is not decoded.
+
+All other functions have a simpler proof, and what this section says about pass 1 does not apply to them. For them pass 1 looks at every combination of the conditions. Each `CSEL` or `CSINC` with its own condition doubles their number, and so does the branch. With many in a row, as `clang` makes them from a chain of `if`, pass 1 can run out of time. Then use pass 2. In one test with ten conditions in a row, the tool stopped earlier, with `Tool limit in Gen.Image`. Then pass 2 does not help. The same program compiled with `gcc -O2` passed.
 
 #### A worked comparison
 
@@ -645,7 +717,7 @@ The model sees only the declared low bits. The value proof must work for every c
 
 ### Count matching words
 
-Put the array first in the header and the model. Follow it with one or more 64-bit word arguments. The pointer, length and scalar registers must be distinct and in X0 through X7. This form requires a full traversal and the code must leave each scalar argument register unchanged. The proof checks every possible argument value.
+Put the array first in the header and the model. Follow it with one or more 64-bit word arguments. The pointer, length and scalar registers must be distinct and in X0 through X7. This form requires a full traversal and the code must leave each scalar argument register unchanged. The proof checks every possible argument value. Searches and value loops also accept narrower scalars.
 
 ```lean
 abbrev U := BitVec 64
@@ -750,6 +822,12 @@ For a scalar result, the declared bits of the result register hold the model's v
 
 The run preserves SP, X18 through X30 and the low 128 bits of V0 through V31. X0 through X17 can change. It reads data only inside the declared arrays, fixed tables or stack frame. Stores can target only the declared destination or stack frame. At return, the destination holds the model's output. In the untagged EL0 byte view, every byte outside that destination is unchanged. With no destination the whole view is unchanged. A function with a stack frame may also change the bytes of that frame, and no others. The array guarantee covers every length that meets the assumptions. The claim says nothing about the condition flags or the upper bits of SVE registers.
 
+The pass message shows the certify line, the model and every definition of yours that it uses, as they stand in the author file. For records it also shows the layout line with the field offsets. Below, it shows how Lean reads each definition, with all brackets. Read both: the result that the certificate promises is what these definitions compute, whatever you meant by them.
+
+For example, `x + y <<< 3` appears as `(x + (y <<< 3))`, because `<<<` binds tighter than `+` in Lean, unlike in C. `(↑n : U)` means that `n` is computed in its own type first, for a plain number in Nat, and then converted to `U`. `⋯` stands for a proof. For matches and recursion only your own text is shown, and the message warns about it. If the text is longer than 60 lines, the message gives only the names and a warning, and `result.json` has the text. A definition inside a namespace has its full name in front.
+
+The message warns about an argument that the model never uses. It does not notice one that is used without effect, as in `x * 0`. It also warns about names with letters outside ASCII, because a Greek `ο` looks like an `o`. A model may not use a theorem of yours, because the message shows only definitions. The proof after `by` may.
+
 The pass message names three conditions on the loaded code.
 
 - A **matching access plan** gives the checked operation at each instruction address and the required alignment for data accesses. The operation determines the byte span. For example, a pair of 32-bit words occupies eight bytes with four-byte alignment.
@@ -821,7 +899,7 @@ The exact conditions are `Entry` and `Physical` in `CertiFFI/Card/Entry/Interrup
 
 Exit code zero is the only sign of success. `result.json` then has status `pass` and an `accepted` entry with the theorem, the model and the axioms. After any failure there is no such entry, even if Lean had already built the author file.
 
-The last step does not rely on the author file's own Lean session. A separate program reads the compiled modules of this run and sends every definition and proof in them to a new Lean kernel. It writes down the expected statement itself, with your model's name and the registers, bounds and overlap relation of your `certify` line, and asks the kernel whether the certificate proves exactly that. The definition of that statement (`Spec`) and the copy of your code (`image`) come from the generator. Nothing independent compares them yet with your `certify` line and your binary. It collects the axioms from the same data and allows only `propext`, `Classical.choice` and `Quot.sound`. This step checks the proofs again. In tests of functions that write arrays, the final check took 1.8 to 4 minutes. It maps several GB of library files and needs about 3 GB of memory of its own. If the run ends without a message, look for an out-of-memory stop.
+The last step does not rely on the author file's own Lean session. A separate program reads the compiled modules of this run and sends every definition and proof in them to a new Lean kernel. It writes down the expected statement itself, with your model's name and the registers, bounds and overlap relation of your `certify` line, and asks the kernel whether the certificate proves exactly that. The definition of that statement, `Spec`, comes from the generator. Nothing independent compares it yet with your `certify` line. You find it in `Gen.Image.lean` in the output directory. The address and the instructions are compared: a second reader, which shares no code with the generator, takes them from your binary again, and the kernel checks that both readings agree. Both readers trust the binary's symbol table for the address and size of the function. The program also collects the axioms from the same data and allows only `propext`, `Classical.choice` and `Quot.sound`. This step checks the proofs again. In tests of functions that write arrays, the final check took 1.8 to 4 minutes. It maps several GB of library files and needs about 3 GB of memory of its own. If the run ends without a message, look for an out-of-memory stop.
 
 | Where it stopped | Meaning and next step |
 | --- | --- |

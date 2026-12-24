@@ -16,6 +16,7 @@ from .loop_memory import access, effective
 from .loop_stop import REVERSED_ORDER
 from .record_spec import RecordInterface
 from .scalar import operation
+from .scalar_value import mask_value
 from .terminal import emit_exit
 from .typed_spec import InputCost
 
@@ -44,6 +45,9 @@ class View:
     tag: int | None = None
     index_origin: int = 0
     parameters: tuple[int, ...] = ()
+    # Registers that no visit changes, with their value: arguments, constants and
+    # whatever is computed from these before the loop.
+    kept: tuple[tuple[int, str], ...] = ()
 
     @property
     def record(self):
@@ -103,6 +107,20 @@ def _decrements(p, row):
     sk = p.skeleton
     return (sk.kind == "countdown" and p.rows[sk.test].tag == "cbnz"
             and row.tag == "subImm" and row.fields == (1, sk.counter, sk.counter, 1, 0))
+
+
+def _constant(row, g):
+    """The value of a constant set by MOVN, a bit mask, or MOVK over a known half."""
+    t, f = row.tag, row.fields
+    if t == "movn":
+        sf, hw, imm, _ = f
+        return (imm << 16 * hw) ^ ((1 << (64 if sf else 32)) - 1)
+    if t == "orrImm" and f[4] == 31:
+        return mask_value(*f[:4])
+    if t == "movk" and type(g.get(f[-1])) is int:
+        sf, hw, imm, rd = f
+        return g[rd] % (1 << (64 if sf else 32)) & ~(0xffff << 16 * hw) | imm << 16 * hw
+    return None
 
 
 def _effects(p, path, start, view, comparisons):
@@ -206,6 +224,8 @@ def _propagate(p, path, start, view, comparisons):
             sf, hw, imm, rd = f
             _need(p, i, hw < (4 if sf else 2), "invalid wide move shift")
             g[rd] = imm << (16 * hw)
+        elif path.kind in ("skip", "enter") and (constant := _constant(r, g)) is not None:
+            g[f[-1]] = constant
         elif i in p.windows and view.record:
             w = p.windows[i]
             _, size, _, off, wb = access(r)
@@ -372,16 +392,19 @@ def analyze(program, interface):
     _need(p, sk.head, seed.get(cursor) == ("biased" if view.bias else "pointer"),
           "unproved initial cursor", path=entries["enter"])
     # Identify the live accumulator independently of the bypass value.
-    live, written = set(), set()
+    live, written, body_reads = set(), set(), set()
     effects = {s.word: s for b in p.blocks for s in b.steps}
     for path in p.paths:
-        if path.kind != "back":
+        if path.kind not in ("back", "exit"):
             continue
-        local = set()
+        local, reads = set(), set()
         for i in path.words:
-            live.update(effects[i].reads - local)
+            reads.update(effects[i].reads - local)
             local.update(effects[i].writes)
-        written.update(local)
+        body_reads.update(reads)
+        if path.kind == "back":
+            live.update(reads)
+            written.update(local)
     accumulators = [r for r in live & written if r != sk.counter and isinstance(seed.get(r), int)]
     _need(p, sk.head, len(accumulators) == 1, "no unique literal-initialized loop-carried value",
           path=entries["enter"])
@@ -410,6 +433,11 @@ def analyze(program, interface):
               "unknown index or limit")
         incoming.update({sk.counter: "index", sk.bound: "length"})
         advance = {sk.counter: "next", sk.bound: "length"}
+    kept = {r: v for r, v in ((r, seed.get(r)) for r in body_reads - written - incoming.keys())
+            if type(v) is int or isinstance(v, Value)}
+    kept = {r: v if isinstance(v, Value) else Value(f"{v}#64") for r, v in sorted(kept.items())}
+    incoming.update(kept)
+    view = replace(view, kept=tuple((r, v.expr) for r, v in {**args, **kept}.items()))
     paths = {(kind, None): edge for kind, edge in entries.items()}
     values = {}
     for path in p.paths:
@@ -671,7 +699,7 @@ def _edge(plan, path, guard):
     cmp = None
     if body:
         counter = "⟨hindex,hcount⟩" if sk.kind == "count-up" else "hcount"
-        key = "hkey," if plan.view.record else "".join(f"harg{r}," for r in plan.view.parameters)
+        key = "hkey," * plan.view.record + "".join(f"harg{r}," for r, _ in plan.view.kept)
         lines = [f"rintro u start ⟨g,snap,kept,hacc,{key}{counter},hptr⟩",
                  "have hi : i < xs.length := by omega",
                  "let d := xs[i]",
@@ -798,7 +826,7 @@ def _edge(plan, path, guard):
     reg = a.result if path.returns else acc
     value = plan.values[kind, guard].apply("acc", "d") if body else f"{plan.seed}#64"
     lines.append(f"have value : {prev}.g[{reg}] = {value} := by")
-    facts = ["hacc", *(f"harg{r}" for r in plan.view.parameters)] if body else []
+    facts = ["hacc", *(f"harg{r}" for r, _ in plan.view.kept)] if body else []
     if kind == "skip" and plan.empty_count:
         lines += [f"  have emptyCount : s.regs.gpr[{a.length}] = 0#64 := by",
                   "    apply BitVec.eq_of_toNat_eq", "    rw [inp.len, edge]", "    rfl"]
@@ -821,13 +849,15 @@ def _edge(plan, path, guard):
                                    snap="result", log="log", saved="saved 30 (by decide) (by decide)",
                                    post=post, cost="rfl"))
     else:
-        more = "?_," if plan.view.record else "?_," * len(plan.view.parameters)
+        more = "?_," * (plan.view.record + len(plan.view.kept))
         lines += [f"refine ⟨v,pathRun,stop,⟨{prev}.g,{weak},saved,value,{more}?_,?_⟩,log⟩"]
         simp = ", ".join(names)
         if plan.view.record:
             lines.append(f"· simpa [{simp}] using hkey" if body else f"· simp [{simp}]")
-        for r in plan.view.parameters:
-            lines.append(f"· simpa [{simp}] using harg{r}" if body else f"· simp [{simp}]")
+        for r, _ in plan.view.kept:
+            lines.append(f"· simpa [{simp}] using harg{r}" if body else
+                         f"· simp [{simp}]" if r in plan.view.parameters else
+                         f"· first | (simp [{simp}]; done) | (simp [{simp}]; decide +kernel)")
         lines += _control(plan, body, simp)
         if plan.indexed:
             lines.append(f"· simpa [{simp}] using hptr" if body else f"· simp [{simp}]")
@@ -892,11 +922,12 @@ def emit(plan):
     length = "_n" if p.skeleton.kind == "count-up" else "n"
     domain, ty = plan.view.domain, plan.view.element_type
     hit = plan.view.predicate() if plan.early else f"(fun _ : {ty} => false)"
-    selector = "".join(f"g[{r}] = s.regs.gpr[{r}] ∧ " for r in plan.view.parameters)
+    kept = "".join(f"g[{r}] = {value} ∧ " for r, value in plan.view.kept)
+    selector = kept
     extra = bias = ""
     image = "Image"
     if plan.view.record:
-        selector = f"g[{a.selector}] = s.regs.gpr[{a.selector}] ∧ "
+        selector = f"g[{a.selector}] = s.regs.gpr[{a.selector}] ∧ {kept}"
         extra = " {key : BitVec 32}"
         bias = f" + {plan.view.bias}#64"
         if not a.labels:

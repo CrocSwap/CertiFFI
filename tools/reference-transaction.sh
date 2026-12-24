@@ -7,9 +7,9 @@
 #  0b. a PASS stamp of the new commit's own tools/landcheck for that commit (Doug D2452; below the lock checks).
 #  1. a registered git worktree whose HEAD is the new commit, clean (no modified or untracked files),
 #     with every git package (lake-manifest.json) its own checkout at the pinned rev, clean;
-#  2. `lake build <every lean_lib>` run HERE, by the hook, in that worktree: fleet-land.slice, 48 GiB, 4 threads,
-#     normal priority on the reserved land cores (D994), 600 s cap (Doug D2188; raised from 300 s by Doug D2449 2026-12-18). A build that fails or
-#     exceeds 600 s refuses the land. The hook's own log and wall time feed C-time.
+#  2. `lake build <every lean_lib>` run HERE, by the hook, in that worktree: fleet-land.slice, 48 GiB, 8 threads,
+#     normal priority on the reserved land cores (D994), 7200 s runaway cap. A build that fails or
+#     exceeds it refuses the land. The hook's own log and wall time feed C-time.
 #     WARM SEED (Doug D2188): the build starts from the hook's OWN output for the current master, i.e.
 #     the .lake/build of the last land this hook admitted, saved at admission under
 #     $GIT_COMMON_DIR/phasec-seed/<sha>/build with the sha256 of its file manifest in
@@ -49,14 +49,41 @@
 # Deleting master is refused. Fail-closed: anything unexpected refuses. Every decision is appended to
 # $GIT_COMMON_DIR/phasec-land.log (the hook log). It guards against mistakes, not a security boundary
 # (core.hooksPath or a direct ref edit skips it).
-[ "$1" = prepared ] || exit 0
+# EARLY BUILD (Doug D3669, option A; draft): `/abs/path/reference-transaction prebuild <commit>` runs the checks before the
+# build and the build itself for exactly that commit, in the hook's own tree, and moves nothing.
+#   Tree: the path in $GIT_COMMON_DIR/phasec-prep.path, a registered worktree with the marker .lake/phasec-prep-owned; the
+#   hook alone checks it out, links its packages to the sealed stores and runs prebuild.py. phasec-prep.lock guards it.
+#   A result that is not landed yet is never thrown away silently: another commit needs `prebuild --replace <commit>`.
+#   Result: $GIT_COMMON_DIR/phasec-ready/<commit>/{build,key,wall,build.log}, hashes in phasec-ready.pin (written last);
+#   key = old master, lock, package store rows, toolchain. The land of exactly that commit with exactly that key starts from a copy that must hash to the
+#   pin; lake still checks every module against the sources and every gate runs on it. Anything else: the normal build.
+#   Trust: like the warm seed. The files belong to the user of every agent, so only rules keep others from writing them.
+# NIGHTLY REBUILD: `... rebuild` builds current master in the same tree from nothing into phasec-night; tools/night-compare.py
+# compares it with the seed. Refused while an early build waits for its land; a land stops it (scope phasec-night-<hash of the repo path>).
+pre=""; replace=""; stored=""
+night_unit() { echo "phasec-night-$(realpath -- "$(git rev-parse --git-common-dir)" | sha256sum | cut -c1-8)"; }   # one name per repo
+case ${1:-} in
+  prebuild|rebuild)
+    unset $(git rev-parse --local-env-vars)   # R1 F1: a caller's GIT_DIR would turn every `git -C <tree>` below to another tree
+    [[ $0 == /* ]] && cd "$(dirname -- "$0")/.." && [ "$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null)" = "$(pwd -P)" ] ||
+      { echo "call this hook by its absolute path <repo>/.git/hooks/reference-transaction" >&2; exit 2; }   # the repo is the hook's, not the caller's
+    [ "${2:-}" != --replace ] || { replace=1; set -- "$1" "${3:-}"; }
+    pre=1; [ "$1" = prebuild ] || { pre=night; set -- rebuild "$(git rev-parse -q --verify refs/heads/master)"; }
+    [[ ${2:-} =~ ^[0-9a-f]{40}$ ]] || { echo "usage: reference-transaction prebuild [--replace] <full commit id> | rebuild" >&2; exit 2; }
+    [ "$pre" = night ] || [ "$2" != "$(git rev-parse -q --verify refs/heads/master)" ] || { echo "$2 is master already, nothing to build ahead" >&2; exit 2; }
+    exec <<< "$(git rev-parse --verify refs/heads/master) $2 refs/heads/master" || exit 1 ;;
+  prepared) ;;
+  *) exit 0 ;;
+esac
 # D2718: keep the whole land (including semantic checks) under the fleet cap.
-if [[ $(</proc/self/cgroup) != */fleet.slice/fleet-land.slice/* ]]; then
+cg=$(</proc/self/cgroup); nu=$(night_unit); unit=(); [ "$pre" != night ] || unit=(--unit=$nu)   # so that a land can stop all of it
+if [[ $cg != */fleet.slice/fleet-land.slice/* || ( $pre == night && $cg != */$nu.scope* ) ]]; then
   # Only protected refs need a land scope. Replay the complete transaction.
   records=$(cat) || exit 1
   if [[ $records == *" refs/heads/master"* ]]; then
     hook=$(realpath -- "$0") || exit 1
-    exec systemd-run --user --scope --quiet --slice=fleet-land.slice /bin/bash "$hook" "$@" <<< "$records" || exit 1
+    [ -z "$replace" ] || set -- "$1" --replace "$2"
+    exec systemd-run --user --scope --quiet "${unit[@]}" --slice=fleet-land.slice /bin/bash "$hook" "$@" <<< "$records" || exit 1
   fi
   exec <<< "$records" || exit 1
 fi
@@ -64,7 +91,7 @@ z=0000000000000000000000000000000000000000
 lake=$(command -v lake || echo "$HOME/.elan/bin/lake")
 common=$(git rev-parse --git-common-dir)
 logf="${PHASEC_LAND_LOG:-$common/phasec-land.log}"   # override only for tests
-say() { echo "phasec: $*" >&2; echo "$(date -u +%FT%TZ) $*" >> "$logf"; }
+say() { local m="${pre:+[early build, no land] }$*"; echo "phasec: $m" >&2; echo "$(date -u +%FT%TZ) $m" >> "$logf"; }
 landcheck_ok() {  # $1 = new commit, $2 = git common dir: Doug D2452, the new commit's own tools/landcheck --verify
   # (an untrusted prefilter; the build and every gate still run). Prints the reason; rc 0 iff a valid PASS stamp.
   local lc; lc=$(mktemp) || { echo "landcheck: mktemp failed"; return 1; }
@@ -87,6 +114,8 @@ for p in json.load(open(os.path.join(w, "lake-manifest.json")))["packages"]:
 ' "$1"
 }
 pkg_links() {  # $1 = worktree, $2 = git common dir: package files that are not the package's own
+  # Lake reads this file unasked and lets it point a package to any folder; git does not show it (R2, Doug D3669)
+  if [ -e "$1/.lake/package-overrides.json" ] || [ -L "$1/.lake/package-overrides.json" ]; then echo "$1/.lake/package-overrides.json exists: it replaces packages of the manifest"; return 0; fi
   # (sve-v r4/r5, rule 6; shared store: sve-v + sve-c, Doug D-?). Prints the violations; empty = ok.
   python3 -I -c '
 import hashlib, json, os, subprocess, sys
@@ -239,14 +268,17 @@ seed_manifest() {  # $1 = a build dir: sha256 of its file manifest; empty if it 
   [ -z "$(find "$1" ! -type f ! -type d -print -quit)" ] || return 0
   (cd "$1" && find . -type f -print0 | LC_ALL=C sort -z | xargs -0 -r sha256sum) | sha256sum | cut -d" " -f1
 }
-seed_restore() {  # $1 = worktree, $2 = current master, $3 = git common dir; prints "warm <sha>" or "cold: <why>"
-  local pin="$3/phasec-seed.pin" s h d got
+extra_hash() { cat -- "$1/key" "$1/wall" "$1/build.log" 2>/dev/null | sha256sum | cut -d" " -f1; }
+seed_restore() {  # $1 = worktree, $2 = current master, $3 = git common dir, $4 = store (default phasec-seed); prints "warm <sha>" or "cold: <why>"
+  local store=${4:-phasec-seed} pin s h x d got; pin="$3/$store.pin"
   rm -rf -- "$1/.lake/build"
   [ -s "$pin" ] || { echo "cold: no seed pin"; return 0; }
-  read -r s h < "$pin"
+  read -r s h x < "$pin"
   [ "$s" = "$2" ] || { echo "cold: the seed is for ${s:0:12}, master is ${2:0:12} (stale)"; return 0; }
-  d="$3/phasec-seed/$s/build"
+  d="$3/$store/$s/build"
   [ -d "$d" ] || { echo "cold: no seed directory for ${s:0:12}"; return 0; }
+  [ "$store" != phasec-ready ] || [ -n "$x" ] || { echo "cold: the pin of the early build has no hash of its key and log (foreign)"; return 0; }
+  [ -z "$x" ] || [ "$x" = "$(extra_hash "$3/$store/$s")" ] || { echo "cold: key or build log of ${s:0:12} do not hash to the pin"; return 0; }
   mkdir -p "$1/.lake" && cp -a -- "$d" "$1/.lake/build" && chmod -R u+w "$1/.lake/build" \
     || { rm -rf -- "$1/.lake/build"; echo "cold: copying the seed failed"; return 0; }
   got=$(seed_manifest "$1/.lake/build")    # the copy that lake will use, not the seed, is verified
@@ -268,7 +300,7 @@ seed_restore() {  # $1 = worktree, $2 = current master, $3 = git common dir; pri
   echo "warm ${s:0:12} (pruned $n orphan files)"
 }
 seed_save() {  # $1 = worktree, $2 = admitted commit, $3 = git common dir, $4 = manifest taken right after the build
-  local root="$3/phasec-seed" tmp h prev x
+  local store=${5:-phasec-seed} root tmp h prev x e=""; root="$3/$store"
   [ -n "${4:-}" ] || { echo "not seeded: no post-build manifest"; return 0; }
   mkdir -p "$root" || { echo "not seeded: cannot create $root"; return 0; }
   tmp=$(mktemp -d "$root/.tmp.XXXXXX") || { echo "not seeded: mktemp failed"; return 0; }
@@ -276,9 +308,13 @@ seed_save() {  # $1 = worktree, $2 = admitted commit, $3 = git common dir, $4 = 
   h=$(seed_manifest "$tmp/build")
   if [ -z "$h" ]; then chmod -R u+w "$tmp"; rm -rf -- "$tmp"; echo "not seeded: the build holds links or special files"; return 0; fi
   if [ "$h" != "$4" ]; then chmod -R u+w "$tmp"; rm -rf -- "$tmp"; echo "not seeded: .lake/build changed after the build (burn-3 MED-1)"; return 0; fi
+  if [ -n "${6:-}" ]; then   # $6 = directory with key, wall and build.log of an early build
+    cp -- "$6/key" "$6/wall" "$6/build.log" "$tmp/" || { chmod -R u+w "$tmp"; rm -rf -- "$tmp"; echo "not seeded: key or log missing"; return 0; }
+    e=" $(extra_hash "$tmp")"
+  fi
   chmod -R a-w "$tmp/build"
   [ -e "$root/$2" ] && { chmod -R u+w "$root/$2"; rm -rf -- "$root/$2"; }
-  mv -- "$tmp" "$root/$2" && echo "$2 $h" > "$3/phasec-seed.pin.tmp" && mv -- "$3/phasec-seed.pin.tmp" "$3/phasec-seed.pin" \
+  mv -- "$tmp" "$root/$2" && echo "$2 $h$e" > "$3/$store.pin.tmp" && mv -- "$3/$store.pin.tmp" "$3/$store.pin" \
     || { echo "not seeded: install failed"; return 0; }
   for x in "$root"/*; do   # keep only this seed (sha-named dirs and stale .tmp dirs of this root)
     [ "$x" = "$root/$2" ] && continue
@@ -287,6 +323,85 @@ seed_save() {  # $1 = worktree, $2 = admitted commit, $3 = git common dir, $4 = 
   for x in "$root"/.tmp.*; do [ -e "$x" ] && { chmod -R u+w "$x"; rm -rf -- "$x"; }; done
   echo "seeded ${2:0:12}"
 }
+prep_path() {  # $1 = git common dir: the hook's own tree for early builds; empty = none, or not one this hook may use
+  local p; read -r p 2>/dev/null < "$1/phasec-prep.path" || return 0
+  [[ $p == /* ]] && [ "$(realpath -e -- "$p" 2>/dev/null)" = "$p" ] && [ -f "$p/.lake/phasec-prep-owned" ] && [ ! -L "$p/.lake" ] || return 0
+  [ "$(git -C "$p" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)" = "$(realpath -- "$1")" ] &&
+    [ "$(git -C "$p" rev-parse --show-toplevel)" = "$p" ] &&
+    [ "$(git -C "$p" rev-parse --path-format=absolute --git-dir)" != "$(realpath -- "$1")" ] &&   # never the main checkout
+    ! git -C "$p" symbolic-ref -q HEAD > /dev/null && echo "$p"                                    # never a branch
+}
+ready_key() {  # $1 = old master, $2 = worktree, $3 = git common dir: what an early build depends on besides its commit
+  python3 -I -c '
+import hashlib, json, sys
+old, w, c = sys.argv[1:]
+h = lambda b: hashlib.sha256(b).hexdigest()
+pk = [(p["name"], p["rev"]) for p in json.load(open(w + "/lake-manifest.json"))["packages"] if p.get("type") == "git"]
+rows = [l for l in open(open(c + "/phasec-pkgreg.sha256").read().split()[1]).read().splitlines()[1:] if tuple(l.split("\t")[:2]) in pk]
+assert len(rows) == len(pk)
+print(old, h(open(w + "/tools/lock.tsv", "rb").read()), h("\n".join(sorted(rows)).encode()), h(open(w + "/lean-toolchain", "rb").read()))
+' "$1" "$2" "$3" 2>/dev/null
+}
+prep_checkout() {  # $1 = the hook's tree, $2 = commit, $3 = git common dir: make it a clean tree of that commit; prints why not
+  [ -n "$1" ] || { echo "no usable tree in phasec-prep.path"; return 0; }
+  python3 -I -c '
+import json, os, shutil, subprocess, sys
+w, new, common = sys.argv[1:]
+def git(d, *a): return subprocess.run(["git", "-C", d, *a], check=True, capture_output=True, text=True).stdout.strip()
+git(w, "reset", "-q", "--hard"); git(w, "checkout", "-q", "--detach", new); git(w, "clean", "-ffdxq", "-e", "/.lake")
+reg = open(open(common + "/phasec-pkgreg.sha256").read().split()[1]).read().splitlines()[1:]
+rows = {(r[0], r[1]): r[2] for r in (l.split("\t") for l in reg)}
+for x in os.scandir(w + "/.lake"):                       # nothing old stays, only the marker of this tree
+    if x.name != "phasec-prep-owned": shutil.rmtree(x.path) if x.is_dir(follow_symlinks=False) else os.unlink(x.path)
+base = w + "/.lake/packages"; os.makedirs(base)
+for p in json.load(open(w + "/lake-manifest.json"))["packages"]:
+    if p.get("type") != "git": continue
+    st = rows.get((p["name"], p["rev"])); d = base + "/" + p["name"]
+    if st is None: sys.exit(print("package %s %s has no registered sealed store" % (p["name"], p["rev"][:12])))
+    subprocess.run(["git", "clone", "-q", "--shared", "--no-checkout", st, d], check=True, capture_output=True)
+    with open(d + "/.git/info/exclude", "a") as f: f.write("/.lake\n/model/.lake\n")
+    git(d, "checkout", "-q", "--detach", p["rev"]); git(d, "remote", "set-url", "origin", p["url"])
+    for x in [".lake"] + (["model/.lake"] if os.path.isdir(d + "/model") else []): os.symlink(st + "/" + x, d + "/" + x)
+r = subprocess.run([sys.executable, "-I", "-B", w + "/tools/prebuild.py"], cwd=w, capture_output=True, text=True, timeout=900)
+if r.returncode: print("prebuild.py rc %d: %s" % (r.returncode, (r.stdout + r.stderr).strip()[-300:]))
+elif git(w, "status", "--porcelain"): print("the tree is not clean after prebuild.py")
+' "$1" "$2" "$3" 2>&1 | tail -3
+}
+unlanded() {  # $1 = git common dir: the commit of an early build that master does not contain; empty = none
+  local s; read -r s _ 2>/dev/null < "$1/phasec-ready.pin" || return 0
+  git merge-base --is-ancestor "$s" refs/heads/master 2>/dev/null || echo "$s"
+}
+disk_bad() {  # $1 = git common dir, $2 = copies still to come: print why the disk is too full; empty = ok
+  local size free min=${PHASEC_FREE_MIN_GIB:-240}; [[ $min =~ ^[0-9]+$ ]] && [ "$min" -ge 200 ] || min=200   # never below the fleet rule
+  size=$(du -sk --apparent-size "$1/phasec-seed" 2>/dev/null | cut -f1); free=$(df -k --output=avail "$1" | tail -1)
+  free=$(( (free - $2 * ${size:-0}) / 1048576 )); [ "$free" -ge "$min" ] || echo "only $free GiB would be free after all copies, need $min"
+}
+post_bad() {  # what changed in $w, its packages or the lock since the checks before the build; empty = nothing
+  local post="" l2 k2
+  [ -z "$(git -C "$w" status --porcelain 2>/dev/null)" ] && [ "$(git -C "$w" rev-parse HEAD)" = "$new" ] || post="worktree changed"
+  pkgs_ok "$w" || post="$post${post:+; }packages not at their pinned revs or not clean"
+  l2=$(lock_rows_ok "$new"); [ -n "$l2" ] && post="$post${post:+; }lock: $l2"
+  k2=$(pkg_links "$w" "$common"); [ -n "$k2" ] && post="$post${post:+; }$k2"
+  echo "$post"
+}
+if [ -n "$pre" ]; then
+  exec 8>"$common/phasec-prep.lock"; flock -n 8 || { say "early build of $2 not started: the early build tree is in use"; exit 1; }
+  prep=$(prep_path "$common"); have=$(unlanded "$common"); why=""
+  if [ "$pre" != night ] && [ "$have" = "$2" ] && [ -z "$replace" ]; then   # a stamp or a reader may be using it
+    say "early build of $2 is there already (prebuild --replace $2 builds it again)"; exit 2
+  fi
+  if [ -n "$have" ] && { [ "$pre" = night ] || [ -z "$replace" ]; }; then why="the early build of $have waits for its land (prebuild --replace <commit> throws it away)"; fi
+  if [ -z "$why" ]; then   # an old result goes before the build, so its copies never add up
+    store=phasec-ready; [ "$pre" != night ] || store=phasec-night
+    rm -f -- "$common/$store.pin"; [ ! -d "$common/$store" ] || { chmod -R u+w "$common/$store"; rm -rf -- "$common/$store"; }
+    [ -z "$prep" ] || rm -rf -- "$prep/.lake/build"
+    why=$(disk_bad "$common" 3)   # still to come: this build, its stored copy, the next seed
+  fi
+  if [ -z "$why" ]; then
+    why=$(prep_checkout "$prep" "$2" "$common" </dev/null)
+  fi
+  [ -z "$why" ] || { say "early build of $2 not started: $why"; exit 1; }
+fi
 rc=0
 while read -r old new ref; do
   [ "$ref" = refs/heads/master ] || continue
@@ -302,12 +417,22 @@ while read -r old new ref; do
     esac
     say "deleting master is refused"; rc=1; continue
   fi
-  [ "$new" = "$(git rev-parse -q --verify refs/heads/master 2>/dev/null)" ] && continue
-  w=""
+  [ "$pre" != night ] && [ "$new" = "$(git rev-parse -q --verify refs/heads/master 2>/dev/null)" ] && continue
+  [ -n "$pre" ] || systemctl --user stop $nu-lake.scope $nu.scope 2>/dev/null   # a land goes before the nightly rebuild
+  w=""; prep=$(prep_path "$common")
+  # the hook's own tree first; its lock is held until this land ends, so no early build can change it meanwhile
+  if [ -n "$prep" ] && { [ -n "$pre" ] || { exec 8>"$common/phasec-prep.lock" && flock -w 60 8; }; } &&
+     [ "$(git -C "$prep" rev-parse HEAD 2>/dev/null)" = "$new" ] && [ -z "$(git -C "$prep" status --porcelain 2>/dev/null)" ] && pkgs_ok "$prep"; then w=$prep; fi
+  [ -n "$w$pre" ] || exec 8>&-
+  only=""; [ -n "$pre" ] || only=${PHASEC_REQUIRE_PREBUILT:-}   # the lander's wish: this land from the early build or not at all
+  if [ -n "$only" ] && [ -z "$w" ]; then   # before any other tree is chosen or changed
+    say "master -> $new REFUSED: PHASEC_REQUIRE_PREBUILT is set, but the hook's own tree is busy, missing, not clean or not at this commit"; rc=1; continue
+  fi
   while read -r key val; do
     case $key in
       worktree) cand=$val ;;
-      HEAD) if [ "$val" = "$new" ] && [ -z "$(git -C "$cand" status --porcelain 2>/dev/null)" ] && pkgs_ok "$cand"; then
+      HEAD) [ -z "$w$pre" ] && [ "$cand" != "$prep" ] || continue
+            if [ "$val" = "$new" ] && [ -z "$(git -C "$cand" status --porcelain 2>/dev/null)" ] && pkgs_ok "$cand"; then
               w=$cand; break; fi ;;
     esac
   done < <(git worktree list --porcelain)
@@ -321,7 +446,9 @@ while read -r old new ref; do
   if [ ! -s "$pin" ]; then
     say "master -> $new REFUSED: no lock pin $pin (integrator: write sha256 of the approved tools/lock.tsv)"; rc=1; continue
   fi
-  if [ "$have" != "$(cut -d" " -f1 "$pin")" ]; then
+  if [ -n "$pre" ] && [ "$have" != "$(cut -d" " -f1 "$pin")" ]; then
+    say "$new: its tools/lock.tsv is not the pinned one yet; the land will require the pin"
+  elif [ "$have" != "$(cut -d" " -f1 "$pin")" ]; then
     # name the locked files whose rows differ from the current master's lock (sve-v r1)
     changed=$(diff <(git show "$old:tools/lock.tsv" 2>/dev/null | sort) <(git show "$new:tools/lock.tsv" 2>/dev/null | sort) \
       | grep -E "^[<>]" | cut -f2 | sort -u | tr "\n" " ")
@@ -335,7 +462,8 @@ while read -r old new ref; do
   fi
   # Doug D2452: the lander ran tools/landcheck on this exact commit and it passed (the cheap checks, before the
   # build). Its code is the new commit's, pinned by the lock rows checked just above.
-  if ! lcwhy=$(landcheck_ok "$new" "$common"); then
+  if [ -n "$pre" ]; then lcwhy="early build, no land: the stamp is checked at the land"
+  elif ! lcwhy=$(landcheck_ok "$new" "$common"); then
     say "master -> $new REFUSED: $lcwhy (run tools/landcheck <branch> first)"; rc=1; continue
   fi
   say "master -> $new $lcwhy"
@@ -376,11 +504,31 @@ PY
   case $w in /*) [ -f "$w/lakefile.toml" ] && [ -f "$w/tools/gates.py" ] && rm -rf -- "$w/.lake/build" ;;
     *) say "master -> $new REFUSED: worktree path '$w' is not absolute"; case $t in /tmp/phasec-gate.*) rm -rf -- "$t" ;; esac; rc=1; continue ;; esac
   # Doug D2188 (b): start from the verified seed of the current master's admitted build, if any
-  seed=$(seed_restore "$w" "$old" "$common")
+  key=$(ready_key "$old" "$w" "$common"); seed="cold: this is the early build"
+  if [ -z "$pre" ]; then
+    # key, wall and log are used from a copy that hashes to the pin; the stored ones may be replaced meanwhile
+    x="$common/phasec-ready/$new"; mkdir "$t/ready"; cp -- "$x/key" "$x/wall" "$x/build.log" "$t/ready/" 2>/dev/null
+    read -r _ rh rx 2>/dev/null < "$common/phasec-ready.pin" || rx=""
+    if [ -n "$key" ] && [ -n "$rx" ] && [ "$rx" = "$(extra_hash "$t/ready")" ] && [ "$key" = "$(cat "$t/ready/key")" ]; then seed=$(seed_restore "$w" "$new" "$common" phasec-ready)
+    else seed="cold: none stored, or master, lock, packages or toolchain changed since"; fi
+  fi
+  case $seed in
+    warm*) seed="prebuilt${seed#warm}"; echo "---- early build of $new used: manifest $rh" >> "$logf" ;;
+    *) [ -n "$pre" ] || echo "---- no early build for $new: $seed" >> "$logf"
+       if [ "$pre" = night ]; then rm -rf -- "$w/.lake/build"; seed="cold: nightly full rebuild"; elif [ -n "$only" ]; then :; else seed=$(seed_restore "$w" "$old" "$common"); fi ;;
+  esac
   echo "---- seed for $new: $seed" >> "$logf"
+  case $seed in prebuilt*) from=prebuilt ;; warm*) from=seed ;; *) from=cold ;; esac
+  say "$new: build starts from $from, tree $w"
+  if [ -n "$only" ] && [ $from != prebuilt ]; then
+    say "master -> $new REFUSED: PHASEC_REQUIRE_PREBUILT is set and there is no usable early build (${seed})"; case $t in /tmp/phasec-gate.*) rm -rf -- "$t" ;; esac; rc=1; continue
+  fi
   s0=$(date +%s.%N)
-  (cd "$w" && systemd-run --user --scope --quiet --slice=fleet-land.slice -p MemoryMax=48G \
-      taskset -c 0-9,15-19 env LAKE_ARTIFACT_CACHE=false LEAN_NUM_THREADS=8 timeout 7200 "$lake" build $libs) > "$blog" 2>&1
+  mask=0-9,15-19; mem=48G; how=()
+  [ -z "$pre" ] || { mask=5-9,17-19; mem=32G; }                      # early and nightly builds leave the land cores 0,1 free
+  [ "$pre" != night ] || how=(--unit=$nu-lake --nice=19)
+  (cd "$w" && systemd-run --user --scope --quiet "${how[@]}" --slice=fleet-land.slice -p MemoryMax=$mem \
+      taskset -c $mask env LAKE_ARTIFACT_CACHE=false LEAN_NUM_THREADS=8 timeout 7200 "$lake" build $libs) > "$blog" 2>&1
   brc=$?
   [ $brc -ne 0 ] || find "$w/.lake/build" -type f -name "*.setup.json" -delete   # Lake only writes these (Doug D3605)
   bman=$( [ $brc -eq 0 ] && seed_manifest "$w/.lake/build")   # burn-3 MED-1: before the gates run
@@ -394,22 +542,42 @@ PY
     fi
     case $t in /tmp/phasec-gate.*) rm -rf -- "$t" ;; esac; rc=1; continue
   fi
-  if ! out=$(CF_REGEN_INPUTS="$CF_REGEN_INPUTS" python3 -I "$t/tools/gates.py" --root "$w" --base "$old" --build-log "$blog" --build-wall "$wall" 2>&1); then
+  ctlog=$blog; ctwall=$wall
+  if [ $from = prebuilt ]; then   # C-time (report only) gets the early build's log and time too
+    ctlog="$t/ctime.log"; cat "$t/ready/build.log" "$blog" > "$ctlog"
+    ctwall=$(python3 -c "import sys; print(f'{float(sys.argv[1]) + float(sys.argv[2]):.1f}')" "$(cat "$t/ready/wall")" "$wall")
+  fi
+  if [ -n "$pre" ]; then
+    post=$(post_bad); [ "$(git rev-parse -q --verify refs/heads/master)" = "$old" ] || post="$post${post:+; }master moved"
+    [ -n "$key" ] && [ "$key" = "$(ready_key "$old" "$w" "$common")" ] || post="$post${post:+; }no key, or lock, packages or toolchain changed"
+    if [ -n "$post" ]; then say "early build of $new NOT stored: $post"; rc=1
+    else
+      store=phasec-ready; [ "$pre" != night ] || store=phasec-night
+      echo "$key" > "$t/key" && echo "$wall" > "$t/wall" && [ -s "$t/key" ] && [ -s "$t/wall" ] && [ -s "$blog" ] || rm -f -- "$t/key"   # then not stored
+      ready=$(seed_save "$w" "$new" "$common" "$bman" "$store" "$t")
+      say "early build of $new (build ${wall}s, ${seed%% *}): $ready, manifest $bman"; case $ready in seeded*) stored=1 ;; *) rc=1 ;; esac
+    fi
+    case $t in /tmp/phasec-gate.*) rm -rf -- "$t" ;; esac; continue
+  fi
+  if ! out=$(CF_REGEN_INPUTS="$CF_REGEN_INPUTS" python3 -I "$t/tools/gates.py" --root "$w" --base "$old" --build-log "$ctlog" --build-wall "$ctwall" 2>&1); then
     say "master -> $new REFUSED: gates failed (root $w)"; echo "$out" >&2; echo "$out" >> "$logf"; rc=1
   else
     # burn-3 S1: the checks above ran before the build; re-run them after the build and gates, so a
     # package or tree changed meanwhile (any change bumps a ctime or the git state) refuses this land
-    post=""
-    [ -z "$(git -C "$w" status --porcelain 2>/dev/null)" ] && [ "$(git -C "$w" rev-parse HEAD)" = "$new" ] || post="worktree changed"
-    pkgs_ok "$w" || post="$post${post:+; }packages not at their pinned revs or not clean"
-    l2=$(lock_rows_ok "$new"); [ -n "$l2" ] && post="$post${post:+; }lock: $l2"
-    k2=$(pkg_links "$w" "$common"); [ -n "$k2" ] && post="$post${post:+; }$k2"
+    post=$(post_bad)
     if [ -n "$post" ]; then
       say "master -> $new REFUSED: changed during the land (post-build re-check): $post"; echo "$out" >> "$logf"; rc=1
     else
-      say "master -> $new admitted (build ${wall}s, ${seed%% *}); $(seed_save "$w" "$new" "$common" "$bman")"; echo "$out" >> "$logf"
+      saved=$(seed_save "$w" "$new" "$common" "$bman")
+      say "master -> $new admitted (build ${wall}s, ${seed%% *}); $saved"; echo "$out" >> "$logf"
+      # the early build is the seed now: drop it, but only under the tree's lock; otherwise the next early build does
+      x="$common/phasec-ready/$new"
+      if [ "$w" = "$prep" ] && [[ $saved == seeded* ]] && [ -d "$x" ] && [ "$(cut -d" " -f1 "$common/phasec-ready.pin" 2>/dev/null)" = "$new" ]; then
+        rm -f -- "$common/phasec-ready.pin"; chmod -R u+w "$x"; rm -rf -- "$x"
+      fi
     fi
   fi
   case $t in /tmp/phasec-gate.*) rm -rf -- "$t" ;; esac
 done
+[ -z "$pre" ] || [ -n "$stored" ] || rc=1   # rc 0 of an early or nightly build means: stored
 exit $rc

@@ -72,6 +72,9 @@ LEMMAS = "".join(f"theorem CertiFFI.Card.{name} (n : Nat) : n + 0 = n := rfl\n" 
                                                "shiftFactor")),
     *(f"Entry.CallSafety.CompareValue.{x}" for x in ("lowWord", "lowValue", "lowExtend", "lowSub",
                                                      "oneBit", "signFill")),
+    *(f"Entry.CallSafety.BranchValue.{x}" for x in ("shiftedOne", "shiftedMask", "listBits", "fieldValue",
+                                                    "maskValue", "getBit", "lowCount", "subIf",
+                                                    "addIf")),
     "Walk.WordResult.low_widen"))
 PATHS = LEMMAS + "namespace {ns}\ndef Demo.bump.scalarValue (x : BitVec 64) : BitVec 64 := x + 1#64\nend {ns}\n"
 IMAGE = """import {ns}.Gen.Paths
@@ -151,7 +154,7 @@ class AcceptTests(unittest.TestCase):
 
     def ask(self, symbol, model, shape, *cases, interrupted=False):
         request = json.dumps([dict(symbol=symbol, model=model, shape=json.loads(shape), cases=cases,
-                                   interrupted=interrupted)])
+                                   interrupted=interrupted, code="not compared")])
         return decision(self.lean("--run", str(ACCEPT), "accept", self.NS, "Demo", request).stdout)
 
     def meaning(self, built, shown=None):
@@ -450,8 +453,54 @@ def all (x : U) : U :=
             ("U16", "if x < 65536 then 1 else 0", "65536 does not fit BitVec 16"),
             ("U32", "if x < 4294967296 then 1 else 0", "4294967296 does not fit BitVec 32"),
             ("U", "if x < 18446744073709551616 then 1 else 0", "18446744073709551616 does not fit BitVec 64"),
-            ("U", "if x < 2 ^ 64 then 1 else 0", r"2 \^ 64 does not fit BitVec 64"))
+            ("U", "if x < 2 ^ 64 then 1 else 0", r"2 \^ 64 does not fit BitVec 64"),
+            # Lean shifts on Nat first, unless the text gives the type of the left number.
+            ("U8", "if x < 1 <<< 8 then 1 else 0", "1 <<< 8 does not fit BitVec 8 and would wrap around. " + advice),
+            ("U8", "if x < (1 : U8) <<< 8 then 1 else 0", "1 <<< 8 does not fit BitVec 8"),
+            ("U8", "if x < 1#8 <<< 8 then 1 else 0", "1 <<< 8 does not fit BitVec 8"),
+            ("U8", "if x < 3 <<< 7 then 1 else 0", "3 <<< 7 does not fit BitVec 8"),
+            ("U32", "if x < 0xFF00 <<< 17 then 1 else 0", "65280 <<< 17 does not fit BitVec 32"),
+            ("U", "if x < 1 <<< 5000 then 1 else 0", "1 <<< 5000 does not fit BitVec 64"),
+            ("U8", "if x < ((256 : Nat) : U8) then 1 else 0", "256 does not fit BitVec 8, it would mean 0. " + advice),
+            ("U8", "if x < (300 : Nat) then 1 else 0", "300 does not fit BitVec 8, it would mean 44"),
+            ("U8", "if x < ((2 ^ 8 : Nat) : U8) then 1 else 0", r"2 \^ 8 does not fit BitVec 8"),
+            ("U8", "if x < ((256 : Int) : U8) then 1 else 0", "256 does not fit BitVec 8, it would mean 0"),
+            ("U8", "if x < BitVec.shiftLeft 1 8 then 1 else 0", "1 shifted left by 8 does not fit BitVec 8"),
+            ("U8", "if x < BitVec.twoPow 8 8 then 1 else 0", "1 shifted left by 8 does not fit BitVec 8"),
+            ("U8", "if x < (UInt8.ofNat 256).toBitVec then 1 else 0", "256 does not fit UInt8, it would mean 0"),
+            ("U8", "if x < -200 then 1 else 0", "this calculation gives -200. -200 does not fit BitVec 8, it would mean 56. "
+             "Write a number from -128 to 255"),
+            ("U8", "if x < 0 - 200 then 1 else 0", "this calculation gives -200. -200 does not fit BitVec 8"),
+            ("U8", "if x < BitVec.ofInt 8 (-200) then 1 else 0", "a number here has the value -200. -200 does not fit BitVec 8"),
+            ("U8", "if x < ((-129 : Int) : U8) then 1 else 0", "a number here has the value -129. -129 does not fit BitVec 8"),
+            ("U8", "if x < BitVec.ofInt 8 (-(LIMIT : Int) + 100) then 1 else 0", "a number here has the value -156", 1),
+            # The number stands in the call, the conversion in the function.
+            ("U8", "if x < toU8 256 then 1 else 0", "256 does not fit BitVec 8, it would mean 0"),
+            ("U8", "let n := 256; if x < toU8 n then 1 else 0", "a number here has the value 256. 256 does not fit"),
+            ("U8", "if x < again (limit 3) then 1 else 0", "a number here has the value 385. 385 does not fit", 1),
+            ("U8", "if x < capped 300 + toU8 257 then 1 else 0", "257 does not fit BitVec 8, it would mean 1"),
+            ("U8", "if x < (256#16).setWidth 8 then 1 else 0", "a number here has the value 256. 256 does not fit BitVec 8"),
+            ("U8", "if x < low 300 then 1 else 0", "a number here has the value 300. 300 does not fit BitVec 8, it would mean 44"),
+            ("U8", "if x < 200 + 56 then 1 else 0", "this calculation gives 256. 256 does not fit BitVec 8, it would mean 0", 1),
+            ("U8", "if x < 2 * 3 * 50#8 then 1 else 0", "this calculation gives 300. 300 does not fit BitVec 8", 1),
+            ("U8", "if x < BitVec.ofNat 8 LIMIT then 1 else 0", "a number here has the value 256. 256 does not fit BitVec 8, it would mean 0", 1),
+            ("U8", "if x < (LIMIT : U8) then 1 else 0", "a number here has the value 256. 256 does not fit BitVec 8", 1),
+            ("U8", "if x < (limit 3 : U8) then 1 else 0", "a number here has the value 384. 384 does not fit BitVec 8, it would mean 128", 1),
+            ("U8", "let n := 200; if x < BitVec.ofNat 8 (n + 100) then 1 else 0", "a number here has the value 300. 300 does not fit BitVec 8", 1),
+            ("U8", "if x < BitVec.ofInt 8 (-(LIMIT : Int) - 1) then 1 else 0", "a number here has the value -257. -257 does not fit BitVec 8", 1),
+            ("U8", "if x < ((-300 : Int) : U8) then 1 else 0", "a number here has the value -300. -300 does not fit BitVec 8, it would mean 212"),
+            ("U8", "if x < BitVec.ofInt 8 256 then 1 else 0", "256 does not fit BitVec 8"),
+            ("U8", "if x < BitVec.ofNat 8 (1 <<< 8) then 1 else 0", "1 <<< 8 does not fit BitVec 8"))
         allowed = (
+            ("U8", "if x < toU8 255 then 1 else 0"), ("U8", "if x < capped 256 then 1 else 0"),
+            ("U8", "(toU8 (x.toNat + 256)).setWidth 64"), ("U8", "if x < (-1 : U16).setWidth 8 then 1 else 0"),
+            ("U8", "((x.setWidth 16).setWidth 8).setWidth 64"), ("U8", "if x < low 200 then 1 else 0"),
+            ("U8", "if x < BitVec.twoPow 8 7 + (UInt8.ofNat 9).toBitVec then 1 else 0"),
+            ("U8", "if x < 200 + 55 then 1 else 0"), ("U8", "if x = 0 - 1 then 1 else 0"),
+            ("U8", "if x = -128 then 1 else 0"), ("U8", "if x = BitVec.ofInt 8 (-128) then 1 else 0"),
+            ("U8", "if x < BitVec.ofNat 8 (LIMIT % 256) then 1 else 0"), ("U8", "if x < (LIMIT - 1 : Nat) then 1 else 0"),
+            ("U16", "if x < (limit 3 : U16) then 1 else 0"), ("U8", "BitVec.ofNat 64 (x.toNat + LIMIT)"),
+            ("U8", "BitVec.ofNat 8 (x.toNat + LIMIT) |>.setWidth 64"), ("U8", "if x < slow 4000000 then 1 else 0"),
             ("U8", "if x < 255 then 1 else 0"), ("U8", "if x ≤ 0xff#8 then 1 else 0"),
             ("U16", "if x < 65535 then 1 else 0"), ("U32", "if x < 4294967295 then 1 else 0"),
             ("U", "if x < 18446744073709551615 then 1 else 0"), ("U", "x &&& 18446744073709551600#64"),
@@ -464,21 +513,35 @@ def all (x : U) : U :=
             ("U8", "match x with | 0 => if h : x.toNat < 9 then BitVec.ofNat 64 (⟨x.toNat, by exact "
              "(match x.toNat, h with | 256, h => h | _, h => h)⟩ : Fin 9).val else 0 | _ => 1"),
             ("U8", "match x.toNat, x with | 256, 0 => 1 | 300, 44 => 2 | n + 2, _ => 3 | _, _ => 0"),
+            ("U8", "if x < 1 <<< 7 then 1 else 0"), ("U8", "if x < 1#8 <<< 7 then 1 else 0"),
+            ("U8", "if x < 0 <<< 9 then 1 else 0"), ("U8", "if x.toNat < 1 <<< 8 then 1 else 0"),
+            ("U32", "if x < 0xFF00 <<< 8 then 1 else 0"), ("U32", "if x < 0xFFFF <<< 16 then 1 else 0"),
+            ("U", "x ^^^ 1 <<< 63"), ("U", "x &&& -1 <<< 4"), ("U", "x * 0x9E3779B97F4A7C15"), ("U", "x <<< 65"),
+            ("U8", "if x < ((255 : Nat) : U8) then 1 else 0"), ("U8", "if x = ((-1 : Int) : U8) then 1 else 0"),
+            ("U8", "if x = BitVec.ofInt 8 (-1) then 1 else 0"), ("U8", "BitVec.ofInt 64 (Int.ofNat x.toNat - 256)"),
             # Numbers in a proof cannot change what the model says.
             ("U8", "if h : x.toNat < 9 then BitVec.ofNat 64 "
              "(⟨x.toNat, by have : (256 : U8) = 0 := (by decide); omega⟩ : Fin 9).val else 0"))
         text = HEAD + "abbrev U8 := BitVec 8\nabbrev U16 := BitVec 16\nabbrev U32 := BitVec 32\n"
+        text += ("abbrev LIMIT : Nat := 256\ndef limit (n : Nat) : Nat := n * LIMIT / 2\n"
+                 "def toU8 (n : Nat) : U8 := BitVec.ofNat 8 n\ndef again (n : Nat) : U8 := toU8 (n + 1)\n"
+                 "def capped (n : Nat) : U8 := if n < 256 then toU8 n else 255\ndef low (x : U16) : U8 := x.setWidth 8\n"
+                 "def slow : Nat → Nat\n  | 0 => 0\n  | n + 1 => slow n\n")
         lines = {}
-        for i, (ty, term, *_) in enumerate((*refused, *allowed)):
-            lines[i] = text.count("\n") + 2
+        for i, (ty, term, *rest) in enumerate((*refused, *allowed)):
+            # A named or computed number does not stand in the text. The declaration does.
+            lines[i] = text.count("\n") + (1 if rest[1:] else 2)
             text += f"def f{i} (x : {ty}) : U :=\n  {term}\n"
         every = " + ".join(f"f{i} (x.setWidth _)" for i in range(len(refused), len(lines)))
         text += f"def every (x : U) : U := {every}\n"
         self.build(text + ONE + cert("plusOne"))
-        for i, (_, term, why) in enumerate(refused):
+        for i, (_, term, why, *_) in enumerate(refused):
             with self.subTest(term), self.assertRaisesRegex(ValueError, f"line {lines[i]}: {why}"):
                 self.shown(text + cert(f"f{i}"))
-        self.assertEqual(self.shown(text + cert("every")), "every")
+        answer = self.answer(text + cert("every"))
+        self.assertEqual(answer["models"], ["every"])
+        self.assertRegex(" ".join(answer["unsure"]), r"^line \d+: `f\d+` converts a number to BitVec 8, but computing it "
+                         r"here is too costly. Check that it is below 256$")
 
     def test_names_that_hide_the_library(self):
         text = (HEAD + "abbrev Money := U\nnamespace Bank\n"
@@ -511,6 +574,86 @@ def all (x : U) : U :=
                 + cert("plusOne").replace("plusOne\n", "plusOne by\n    simp [Demo.bump.scalarValue, plusOne]\n"))
         with self.assertRaisesRegex(ValueError, r"line 3: 256 does not fit .*also in line 4\)"):
             self.meaning(text)
+
+    def test_signed_comparisons_out_of_range(self):
+        text = HEAD + """def small (x : BitVec 8) (y : BitVec 32) : Bool :=
+  x.slt 128 ||
+  (255#8).sle x ||
+  decide (x.toInt < 128) ||
+  decide (-200 ≤ x.toInt) ||
+  x.slt 127 || y.slt 128 || decide (y.toInt > -100) || decide (x.toInt < y.toInt) || x.slt (-1) || x.ult 200
+def plusOne (x : U) : U := if small (x.setWidth 8) (x.setWidth 32) then x + 1 else x + 1
+""" + cert("plusOne").replace("plusOne\n", "plusOne by\n    simp [Demo.bump.scalarValue, plusOne]\n")
+        self.build(text)
+        found = self.answer(text)["unsure"]
+        self.assertEqual([w.split(". ")[0] for w in found], [
+            "line 4 or 6 or 8: 128 counts as -128 in this signed comparison on BitVec 8",
+            "line 5: 255 counts as -1 in this signed comparison on BitVec 8",
+            "line 4 or 6 or 8: toInt on BitVec 8 lies between -128 and 127, so the comparison with 128 always gives the same answer",
+            "line 7 or 8: toInt on BitVec 8 lies between -128 and 127, so the comparison with -200 always gives the same answer"])
+
+    def test_what_the_message_shows(self):
+        one = "/-- Adds one. -/\ndef plusOne (x : U) : U :=\n  helper x + 1 <<< 0  -- shift first"
+        text = ("abbrev U := BitVec 64\ndef helper (x : U) : U := x\ndef other (x : U) : U := x + 7\n"
+                "theorem helper_eq (x : U) : helper x = x := rfl\n" + one + "\n" + HEAD.split("\n", 1)[1]
+                + cert("plusOne").replace("plusOne\n", "plusOne by\n    simp [Demo.bump.scalarValue, plusOne, helper]\n"))
+        self.build(text)
+        part, = self.answer(text)["shown"]
+        self.assertEqual((part["layout"], part["certify"]), ("", cert("plusOne").strip()))
+        self.assertEqual([d["name"] for d in part["definitions"]], ["U", "helper", "plusOne"])
+        self.assertEqual(part["definitions"][2]["text"], one.removesuffix("  -- shift first"))
+        self.assertEqual([d["printed"] for d in part["definitions"]],
+                         [None, "fun (x : U) => x", "fun (x : U) => ((helper x) + (↑(1 <<< 0) : U))"])
+        self.assertEqual(part["unused"], [])
+        # Matches have compiled names. Their text is shown without a print. Unused parameters are named.
+        self.compile("Gen.Paths", PATHS.replace("x + 1#64", "1#64").format(ns=self.NS))
+        self.compile("Gen.Image", IMAGE.format(ns=self.NS))
+        text = HEAD + """def len : List U → Nat
+  | [] => 0
+  | _ :: xs => len xs + 1
+def fixed (x : U) : U := BitVec.ofNat 64 (len [3])
+""" + cert("fixed").replace("fixed\n", "fixed by\n    intros; rfl\n")
+        self.compile("Author", rendered(text, self.NS))
+        part, = self.answer(text)["shown"]
+        self.assertEqual([(d["name"], d["printed"] is None) for d in part["definitions"]],
+                         [("U", True), ("len", True), ("fixed", False)])
+        self.assertEqual([d["type"] for d in part["definitions"]], [True, False, False])
+        self.assertEqual((part["unused"], part["letters"]), (["x"], []))
+
+    def test_what_a_reader_cannot_see(self):
+        many = " + ".join(["x"] * 90)
+        text = HEAD + f"""namespace A
+def k (y : U) : U := y
+end A
+namespace B
+def k (y : U) : U := y + 1
+end B
+def sum (ο x₁ : U) : U := ο + x₁
+def both (x : U) : U := A.k x + B.k x + sum x 1
+def many (x : U) : U := {many}
+theorem five : ∃ n : U, n = 5 := ⟨5, rfl⟩
+noncomputable def c : U := five.choose
+noncomputable def hides (x : U) : U := x + c
+def size (n : Nat) (h : 0 < n) : U := BitVec.ofNat 64 n
+theorem more : 0 < 3 := by decide
+def used (x : U) : U := x + size 3 more
+"""
+        self.build(text + ONE + cert("plusOne"))
+        part, = self.answer(text + cert("both"))["shown"]
+        self.assertEqual([(d["name"], d["written"]) for d in part["definitions"]],
+                         [("U", "U"), ("A.k", "k"), ("B.k", "k"), ("sum", "sum"), ("both", "both")])
+        self.assertEqual(part["letters"], ["`ο` has the letter ο (U+03BF)"])
+        part, = self.answer(text + cert("many"))["shown"]
+        printed = part["definitions"][-1]["printed"]
+        self.assertEqual((printed.count("+"), "⋯" in printed), (89, False))
+        for model, theorem in (("hides", "five"), ("used", "more")):
+            with self.assertRaisesRegex(ValueError, f"the model uses the theorem {theorem}"):
+                self.shown(text + cert(model))
+
+    def test_a_request_must_speak_of_the_code(self):
+        item = dict(symbol="bump", model="plusOne", shape=["BoundShape.mk", False, 0, ["none"], 0, 0], cases=[])
+        with self.assertRaisesRegex(ValueError, "does not say which code the program file holds"):
+            decision(self.lean("--run", str(ACCEPT), "accept", self.NS, "Demo", json.dumps([item])).stdout)
 
     def test_record_order(self):
         # The model ignores both fields. The certificate alone therefore
@@ -920,7 +1063,7 @@ end Demo.{fn}
 
     def several(self, *asked):
         shape = ["BoundShape.mk", False, 0, ["none"], 0, 0]
-        request = json.dumps([dict(symbol=fn, model=model, shape=shape, cases=[], interrupted=False)
+        request = json.dumps([dict(symbol=fn, model=model, shape=shape, cases=[], interrupted=False, code="not compared")
                               for fn, model in asked])
         return decision(self.lean("--run", str(ACCEPT), "accept", self.NS, "Demo", request).stdout)
 
@@ -952,7 +1095,7 @@ run_cmd Elab.Command.liftCoreM do
         both = ("bump", "plusOne"), ("score", "twice")
         self.assertEqual(len(self.several(*both)["certificates"]), 2)
         shape = ["BoundShape.mk", False, 0, ["none"], 0, 0]
-        request = json.dumps([dict(symbol=fn, model=model, shape=shape, cases=[], interrupted=False)
+        request = json.dumps([dict(symbol=fn, model=model, shape=shape, cases=[], interrupted=False, code="not compared")
                               for fn, model in both])
         self.assertNotIn("PANIC", self.lean("--run", str(ACCEPT), "accept", self.NS, "Demo", request).stdout)
 

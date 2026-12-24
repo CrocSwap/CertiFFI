@@ -2,11 +2,13 @@
 """Test the public command contract on synthetic declarations and probe logs."""
 from contextlib import redirect_stdout
 from io import StringIO
+import json
 import os
 import re
 import sys
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
@@ -38,6 +40,94 @@ certify Unit.f (a : U32 @ x3) (b : U32 @ x2) returns U32 @ x1 frame 0 keeps abi
         wide = author(source.replace("U32", "U").replace("BitVec 32", "BitVec 64")
                       .replace("returns U @", "returns"), "Test", 1)[0]
         self.assertNotIn("generalize", wide)
+
+    def test_word_reduction_in_block_proofs(self):
+        source = """abbrev U32 := BitVec 32
+layout Unit from image using AAPCS64
+certify Unit.f (a : U32 @ x3) (b : U32 @ x2) returns U32 @ x1 frame 0 keeps abi
+  models calculate"""
+        first = author(source, "Test", 1, {"f": 1})[0]
+        self.assertIn(source, first)
+        # A chain of updates is matched first, then the cases, then the goal is shown.
+        _, chain, cases, *shown = first.split(" | (unfold Unit.f.scalarValue;")
+        self.assertTrue(chain.startswith(" simp (config := {zeta := false}) only [calculate, "))
+        self.assertIn("extract_lets", chain)
+        self.assertEqual(len(shown), 2)
+        self.assertIn("Scalar.mask_low", shown[0])
+        self.assertNotIn("Scalar.mask_low", shown[1])
+        self.assertTrue(shown[1].rstrip().endswith("skip)"))
+        # The low halves become the declared words before any tactic compares the values.
+        for word in ("a", "b"):
+            self.assertEqual(first.count(f"(try generalize BitVec.setWidth 32 {word} = {word})"), 4)
+        for rule in ("CompareValue.lowWord", "CompareValue.oneBit", "CompareValue.signFill",
+                     "BranchValue.listBits", "BranchValue.maskValue", "bv_omega"):
+            self.assertIn(rule, cases)
+        self.assertNotIn("BitVec.add_comm", cases)
+        self.assertEqual(first.count("set_option maxHeartbeats 2000000\n"), 1)
+        self.assertNotIn("maxHeartbeats", author(source, "Test", 1, {})[0])
+        self.assertNotIn("CompareValue.", author(source + " by rfl", "Test", 2)[0])
+        wide = author(source.replace("U32", "U").replace("BitVec 32", "BitVec 64")
+                      .replace("returns U @", "returns"), "Test", 1, {"f": 1})[0]
+        self.assertNotIn("generalize", wide)
+
+    def test_many_cases(self):
+        """A long chain is matched step by step. If that fails the author sees the chain."""
+        source = ("layout Unit from image using AAPCS64\n"
+                  "certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi\n  models steps\n")
+        self.assertIn("(repeat' split)", author(source, "Test", 1, {"f": matrix.SPLIT})[0])
+        text = author(source, "Test", 1, {"f": matrix.SPLIT + 1})[0]
+        self.assertNotIn("split", text)
+        self.assertEqual(text.count("zeta := false"), 2)
+        self.assertNotIn("zeta := false", text.replace("{zeta := false}", ""))
+
+    def test_undecided_comparison_shows_the_program(self):
+        """The message shows the value of the function that failed, or none."""
+        def value(k):
+            return f"def scalarValue (x : BitVec 64) : BitVec 64 :=\n  x + {k}#64"
+        source = ("/- the comment\ncertify Demo.other -/\n"
+                  "certify Demo.f (x : U @ x0) returns x0\n  models one by simp\n"
+                  "certify Demo.g (x : U @ x0) returns x0\n  models two\n    by simp\n")
+        image = "".join(f"namespace Test.Demo.{f}\nopen A\n\nabbrev steps := 2\n\n{value(k)}\n\n"
+                        f"theorem prove : True := trivial\n\nend Test.Demo.{f}\n\n" for k, f in ((1, "f"), (2, "g")))
+
+        def message(place, text=source):
+            with TemporaryDirectory() as tmp:
+                out = Path(tmp)
+                (out / "Author.lean").write_text(text)
+                (out / "Gen.Image.lean").write_text(image)
+                log = place + "(deterministic) timeout at `whnf`, maximum number of heartbeats (200000) has been reached"
+                report = {"commands": {}, "abi": "scalar", "status": "command_failed", "stage": "Author", "attempt": 1}
+                with self.assertRaises(RuntimeError):
+                    record_command(out, "Author", [sys.executable, "-c", f"import sys; print({log!r}); sys.exit(1)"],
+                                   report)
+                return summary(report)
+        for place, name, k in (("Author.lean:4:16: error: ", "f", 1), ("error: Test/Author.lean:7:7: ", "g", 2)):
+            text = message(place)
+            self.assertIn("did not finish", text)
+            self.assertTrue(text.endswith(f"Demo.{name}:\n{value(k)}"), text)
+        for text in (message("Author.lean:8:0: error: ", source + "theorem late : True := by simp\n"),
+                     message("Author.lean:1:0: error: "), message("Author.lean:4:0: error: ", source.replace("Demo.f", "Demo.h"))):
+            self.assertIn("did not finish", text)
+            self.assertNotIn("scalarValue", text)
+
+    def test_helper_definitions(self):
+        source = """abbrev U := BitVec 64
+layout Unit from image using AAPCS64
+def clamp (x : U) : U := if x > 9 then 9 else x
+theorem small (x : U) : clamp x ≤ 9 := by unfold clamp; grind
+def scaled (x : U) : U := clamp x * 3
+certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi
+  models scaled"""
+        self.assertIn("only [scaled, clamp, ", author(source, "Test", 1, {"f": 1})[0])
+        recursive = source.replace("def scaled", "def power (x : U) : Nat → U\n  | 0 => 1\n  | n + 1 => power x n * x\ndef scaled")
+        self.assertIn("only [scaled, clamp, gt_iff_lt", author(recursive, "Test", 1, {"f": 1})[0])
+        mutual = source.replace("def scaled", "mutual\ndef even (n : Nat) : Bool := if n = 0 then true else odd (n-1)\n"
+                                "def odd (n : Nat) : Bool := if n = 0 then false else even (n-1)\nend\ndef scaled")
+        self.assertIn("only [scaled, clamp, gt_iff_lt", author(mutual, "Test", 1, {"f": 1})[0])
+        self.assertNotIn("small,", author(source, "Test", 1, {"f": 1})[0].split("models scaled")[1])
+        self.assertIn("(try unfold U); (try extract_lets)", author(source, "Test", 1, {"f": 1})[0])
+        hidden = source.replace("def clamp", "namespace A\ndef clamp").replace("theorem", "end A\ntheorem")
+        self.assertIn("only [scaled, gt_iff_lt", author(hidden, "Test", 1, {"f": 1})[0])
 
     def test_author(self):
         for array in (True, False):
@@ -86,6 +176,46 @@ certify Unit.f (a : U32 @ x3) (b : U32 @ x2) returns U32 @ x1 frame 0 keeps abi
         self.assertIn("skip path [0 → 3 → 4]", report["reason"])
         self.assertEqual(report["gap"]["paths"], [{"kind": "skip", "words": [0, 3, 4]}])
 
+    def test_every_function_must_be_compared(self):
+        """accept.lean allows a request that says "not compared". A real run must never pass with one."""
+        text = ("layout Demo from image using AAPCS64\n"
+                "certify Demo.bump (x : U @ x0) returns x0 frame 0 keeps abi\n  models plusOne\n")
+        reading = {"models": ["plusOne"], "certify": ["certify Demo.bump (x : U @ x0) returns x0 frame 0 keeps abi"]}
+
+        def checker(out, key, command, result):
+            if key == "syntax":
+                return json.dumps(reading)
+            if key == "model":
+                return json.dumps({**reading, "shown": [], "parameters": [["x"]], "unsure": []})
+            if key != "acceptance":
+                return ""
+            asked = json.loads(command[-1])
+            return json.dumps({"code": [r["symbol"] for r in asked if r["code"] != "not compared"],
+                               "certificates": [{"theorem": "Demo.bump.certified", "model": "plusOne"}],
+                               "theorems": ["Demo.bump.certified"]})
+
+        for code, status, reason in (([4096, [1, 2]], "pass", None),
+                                     ("not compared", "invalid", "not every function was compared")):
+            with self.subTest(code=code), TemporaryDirectory() as tmp:
+                out = Path(tmp)
+                elf, source = out / "bump.elf", out / "Input.lean"
+                elf.write_bytes(b"")
+                source.write_text(text)
+                (out / "before.json").write_text('{"elf": "same"}')
+                report = {"sources": {}, "commands": {}}
+                with (patch.object(certification, "generate", return_value={"Image": "", "Witnesses": ""}),
+                      patch.object(certification, "cases", return_value={}),
+                      patch.object(matrix, "record_command", side_effect=checker),
+                      patch.object(matrix, "local_mirrors", return_value=["lake"]),
+                      patch.object(matrix, "check_reading"), patch.object(matrix, "witnessed", return_value=[]),
+                      patch.object(matrix.linked, "load_image", return_value={"bump": SimpleNamespace(rows=())}),
+                      patch.object(matrix.elfwords, "read", return_value=("same", {"bump": code}))):
+                    run_case(elf, source, 1, out, "Test", out / "tmp", report)
+                self.assertEqual((report["stage"], report["status"]), ("complete" if status == "pass" else "acceptance", status),
+                                 report.get("reason"))
+                if reason:
+                    self.assertIn(reason, report["reason"])
+
     def test_preflight_before_toolchain(self):
         declaration = ("layout Demo from image using AAPCS64\n"
                        "certify Demo.bump (x : U @ x0) returns x0 frame 0 keeps abi\n"
@@ -122,7 +252,8 @@ certify Unit.f (a : U32 @ x3) (b : U32 @ x2) returns U32 @ x1 frame 0 keeps abi
             source.write_text(declaration)
             report = {"sources": {}, "commands": {}}
             with patch.object(certification, "generate",
-                              side_effect=[{}, ValueError("no room for data")]):
+                              side_effect=[{}, ValueError("no room for data")]), \
+                    patch.object(certification, "cases", return_value={}):
                 run_case(elf, source, 1, out, "Test", out/"tmp", report)
             self.assertEqual(report["stage"], "witness generation")
             self.assertEqual(report["status"], "gap")
@@ -251,6 +382,52 @@ certify Unit.f (a : U32 @ x3) (b : U32 @ x2) returns U32 @ x1 frame 0 keeps abi
         self.assertEqual(matrix.reordered(line, ["fee", "balance"]), (["balance", "fee"], ["fee", "balance"]))
         for names in (["balance", "fee"], ["a", "b"], ["x", "fee"], ["fee"], []):
             self.assertIsNone(matrix.reordered(line, names))
+
+    def test_count_read_as_32_bits(self):
+        line = "layout Demo from image using AAPCS64\ncertify Demo.f (xs : roArray U @ x0 length x1) returns x0 frame 0"
+        says = "The count in x1 seems to be read as 32 bits, but length x1 means all 64 bits. Use size_t for the count."
+        narrow = {"cbz w1": 0x340000E1, "mov w9, w1": 0x2A0103E9, "cmp w1, #1": 0x7100043F,
+                  "add x3, x2, w1, uxtw #3": 0x8B214C43}
+        wide = {"cbz x1": 0xB40000E1, "mov x9, x1": 0xAA0103E9, "cmp x1, #1": 0xF100043F, "add x3, x2, x1, lsl #3": 0x8B010C43}
+        other = [0xAA0003E2, 0xD2800000, 0x52800028]  # mov x2, x0. mov x0, #0. mov w8, #1
+        for name, word in narrow.items():
+            with self.subTest(name):
+                self.assertIn(says, matrix.narrow_count(line, [*other, word]))
+        for name, word in wide.items():
+            with self.subTest(name):
+                self.assertEqual(matrix.narrow_count(line, [*other, word, 0x340000E1]), "")
+        self.assertEqual(matrix.narrow_count(line.replace("length", "endAt"), [0x340000E1]), "")
+
+    def test_what_a_pass_speaks_about(self):
+        line = "certify Demo.f (x : U @ x0) (y : U @ x1) returns x0 frame 0 keeps abi\n  models f"
+        part = dict(layout="", certify=line, unused=[], letters=[], definitions=[
+            dict(name="U", written="U", type=True, text="abbrev U := BitVec 64", printed=None),
+            dict(name="f", written="f", type=False, text="def f (x y : U) : U := x + y <<< 3", printed="fun (x y : U) => (x + (y <<< 3))")])
+        text = matrix.shown([part, part])
+        self.assertEqual(text.count("def f (x y"), 1)
+        self.assertIn("\n      models f\nHow Lean reads your definitions, with all brackets:\n    f := fun (x y : U) => (x + (y <<< 3))\n"
+                      "The exact statement (`Spec`) was written by the generator. Nothing independent compares it yet "
+                      "with your certify line.\n", text)
+        self.assertNotIn("WARNING", text)
+        fields = "layout Demo from image using AAPCS64\n  record Row stride 16 [key : U32 @ 0, weight : U32 @ 4]"
+        self.assertIn("author file:\n    layout Demo from image using AAPCS64\n      record Row stride 16 [key",
+                      matrix.shown([{**part, "layout": fields}]))
+        self.assertIn("WARNING: `f` never uses its arguments `x`, `y`.", matrix.shown([{**part, "unused": ["x", "y"]}]))
+        long = {**part, "definitions": [dict(name="g", written="g", type=False, text="def g :=\n" * 60, printed=None)]}
+        self.assertIn("  g\n" + matrix.SPEC + "WARNING: The text is longer than 60 lines, so it is not shown here. Read it in result.json", matrix.shown([long]))
+        inner = {**part, "letters": ["`ο` has the letter ο (U+03BF)"], "definitions": [
+            dict(name="A.k", written="k", type=False, text="def k : U → U\n  | _ => 0", printed=None)]}
+        text = matrix.shown([inner])
+        self.assertLess(text.index(matrix.SPEC), text.index("WARNING"))
+        self.assertIn("\n    A.k:\n    def k : U → U\n", text)
+        self.assertIn("WARNING: Lean's reading of `A.k` is not shown", text)
+        self.assertIn("WARNING: The name `ο` has the letter ο (U+03BF). It may look like", text)
+        accepted = {"certificates": [{"theorem": "Demo.f.certified", "model": "f"}]}
+        report = dict(stage="complete", status="pass", layout="Demo", symbol="f", abi="scalar", accepted=accepted, shown=[part])
+        self.assertIn("as defined in the author file.\nYour claim and your model", summary(report))
+        self.assertIn(matrix.SPEC, summary(report))
+        with patch.object(matrix, "COMPARED", {"scalar"}):
+            self.assertNotIn(matrix.SPEC, summary(report))
 
     def test_names_that_read_like_expressions(self):
         for name in ("«x + 2»", "«x+2»", "«a b»", "«256»"):

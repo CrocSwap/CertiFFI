@@ -10,7 +10,7 @@ import re
 from textwrap import indent
 
 from ..encodings import decode
-from . import scalar
+from . import scalar_blocks, scalar_path
 from .compose import ENCODINGS, Gap, compose
 from .scalar_frame import compose_inputs
 from .transfer import writes
@@ -57,7 +57,10 @@ def planned(fn):
 
 def plan(fn, interface):
     rows = planned(fn)
-    return compose(rows, inputs=compose_inputs(rows, interface))
+    inputs = compose_inputs(rows, interface)
+    if fn.calls or scalar_path.covers(rows, interface):
+        return compose(rows, inputs=inputs)
+    return scalar_blocks.program(rows, inputs)
 
 
 def refuse_frames(fn, interfaces):
@@ -71,7 +74,7 @@ def refuse_frames(fn, interfaces):
 
 
 def _qualify(prefix, expr):
-    return re.sub(r"(?<![\w.])(branchTaken|arg\d+)\b", rf"{prefix}.\1", expr)
+    return re.sub(r"(?<![\w.])(branchTaken|arg\d+|steps\d+)\b", rf"{prefix}.\1", expr)
 
 
 def _at(expr, state):
@@ -202,7 +205,7 @@ def reduction(t):
     n = len(t.fn.rows) - 1
     path, = program.paths
     xs = list(a.scalar_inputs.values())
-    model, proof, needed, values = scalar._reduce(program, a, 0, None, outputs=c.inputs)
+    model, proof, needed, values = scalar_path._reduce(program, a, 0, None, outputs=c.inputs)
     word = call(t.fn).word
     g = "child"  # A symbol name could clash with a proof variable.
     args = " ".join(project(values[r], w) if w < 64 else f"({values[r]})"
@@ -219,11 +222,13 @@ def reduction(t):
             r = int(m[1])
             return f"(arg{r} {regs})"
         for r in c.inputs:
-            live, used = scalar._live([(ln.split()[1], ln, ln) for ln in model], values[r])
+            live, used = scalar_path._live([(ln.split()[1], ln, ln) for ln in model], values[r])
             definitions.append(f"def arg{r} ({_binders(xs, used)} : BitVec 64) : BitVec 64 :=\n"
                                + indent("\n".join([*live, values[r]]), "  "))
         cost = f"{n + 1} + (" + re.sub(r"s\.regs\.gpr\[(\d+)\]", argument, _qualify(cn, child.cost)) + ")"
     cycles, spec = _spec(t, cost)
+    # The count may depend on some of the arguments only.
+    counted = [r for r in c.inputs if f"s.regs.gpr[{r}]" in child.cost]
     out = "(path0.out img (initial s))"
     names = [f"l{i}" for i in range(len(t.reaches) + 1)]
     below = {name: f"l{i+1}" for i, name in enumerate(t.reaches)}
@@ -231,7 +236,7 @@ def reduction(t):
              ["⟨" + ", ".join([below[child.name], *(below[x] for x in child.reaches)]) + "⟩"])[0]
     entry = below[child.name]
     writes_ = ", ".join([f"write{i}" for i in reversed(range(n))] + ["Vector.getElem_setIfInBounds_ne"])
-    snap = scalar._snap(0, path.words, n) + ".g" if n else "s.regs.gpr"
+    snap = scalar_path._snap(0, path.words, n) + ".g" if n else "s.regs.gpr"
     done = ("⟨_, done, fun j hj hi => Vector.getElem_setIfInBounds_ne _ (by omega), "
             f"Vector.getElem_setIfInBounds_self _⟩" if child.exact else "done")
     final = f"congrArg (fun z => {project('z', a.result_bits)}) " if a.result_bits < 64 and c.result_bits == 64 else ""
@@ -251,7 +256,8 @@ def reduction(t):
         *(f"have value{r} : v.regs.gpr[{r}] = {values[r]} := by\n  rw [regs]\n  exact answer{r}" for r in c.inputs),
         f"have cost : {n} + 1 + {cn}.steps{' v' if child.branched else ''} = {cycles.replace('(', '').replace(')', '')} := by",
         *([f"  change {n} + 1 + ({_at(_qualify(cn, child.cost), 'v')}) = _",
-           "  rw [" + ", ".join(f"value{r}" for r in c.inputs) + "]", "  rfl"] if child.branched else ["  rfl"]),
+           *(["  rw [" + ", ".join(f"value{r}" for r in counted) + "]"] if counted else []), "  rfl"]
+          if child.branched else ["  rfl"]),
         f"obtain ⟨g,final,kept,result⟩ : ∃ g : Vector (BitVec 64) 31,",
         "    atState v g v.regs.SP_EL0 none (initial v).V dst ∧",
         f"    (∀ j (hj : j < 31), {child.keep} ≤ j → g[j] = v.regs.gpr[j]) ∧",

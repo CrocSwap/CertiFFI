@@ -77,6 +77,32 @@ class FoldTests(unittest.TestCase):
                 self.assertEqual(text.count("have emptyCount"), 1)
                 self.assertIn(f"emptyCount : s.regs.gpr[{count}] = 0#64", text)
 
+    def test_constant_kept_in_a_register(self):
+        def loop(setup, *extra, write=9, reg=5):
+            rows = listing(("cbz", 1, len(setup) + len(extra) + 9, 1), ("movz", 1, 0, 0, 7), *setup,
+                           ("ldrPost", 1, 8, 0, 4), ("andShift", 1, 0, reg, 0, 4, write), *extra,
+                           ("addShift", 1, 0, write, 0, 7, 7), ("subsImm", 1, 1, 1, 1, 0),
+                           ("condBranch", -4 - len(extra), 1), ("orr", 1, 0, 7, 0, 31, 0), ("ret", 30),
+                           ("movz", 1, 0, 0, 0), ("ret", 30))
+            return compose(rows, inputs={0: "ptr", 1: "n"}, count_reg=1)
+        for setup, value in (([("movz", 1, 0, 77, 5)], 77),
+                             ([("movz", 1, 0, 0x5678, 5), ("movk", 1, 1, 0x1234, 5)], 0x12345678),
+                             ([("movn", 1, 0, 0, 5)], 2**64 - 1), ([("movn", 0, 0, 1, 5)], 2**32 - 2),
+                             ([("movz", 1, 0, 77, 6), ("orr", 1, 0, 6, 0, 31, 5)], 77)):
+            with self.subTest(value=value):
+                plan = analyze(loop(setup), ABI)
+                self.assertEqual(plan.view.kept, ((5, f"{value}#64"),))
+                self.assertEqual(plan.update("s", "x"), f"s + (x &&& {value}#64)")
+                text = emit(plan)
+                self.assertIn(f"g[7] = acc ∧ g[5] = {value}#64 ∧ g[1].toNat = n - i", text)
+                self.assertEqual(text.count("using harg5"), 1)
+        # A register that a visit changes is not constant. Its first value cannot be used.
+        with self.assertRaisesRegex(ValueError, "literal-initialized"):
+            analyze(loop([("movz", 1, 0, 77, 5)], ("addImm", 1, 5, 5, 1, 0)), ABI)
+        # Nor is a register that no path sets.
+        with self.assertRaises(ValueError):
+            analyze(loop([], reg=6), ABI)
+
     def test_reject_nonzero_or_clobbered_bypass(self):
         for src in (6, 5):
             ret = ("orr", 1, 0, src, 0, 31, 2)

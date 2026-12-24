@@ -17,6 +17,7 @@ NOT CHECKED:
 - Whether a phrase explains its condition well. That needs a reader.
 """
 from pathlib import Path
+from hashlib import sha256
 import re
 import unittest
 from unittest.mock import patch
@@ -47,7 +48,7 @@ LIBRARY = {
 HEAD = "layout Demo from image using AAPCS64\n"
 WRITTEN = ("map", "overlap", "fixed")
 READ = "The array must be readable"
-BOUND = "The bound register must hold the element count, or the end address if the header says endAt"
+BOUND = "The bound register must hold the element count in all 64 bits, or the end address if the header says endAt"
 LOADED = "with the declared code loaded"
 PLAN = "a matching access plan"
 VALID = "For every valid entry"
@@ -73,7 +74,7 @@ COUNT = {"array": BOUND, "values": BOUND, "search": BOUND, "map": BOUND,
          "table": "readable at its declared extent", "record": "The count register must hold the number of records",
          "overlap": "The count register must hold the common word count", "fixed": "four initialized read/write words"}
 BYTES = {"array": READ, "values": READ, "search": "Every declared array must be readable over its full length",
-         "table": "must contain its listed values", "record": "Every declared field must be readable",
+         "table": "The tables' contents are inputs of the model", "record": "Every declared field must be readable",
          "map": "readable sources", "overlap": "readable source"}
 CELLS = {"map": "its old contents if the header says rwArray", "overlap": "Both arrays must be initialized",
          "fixed": "four initialized read/write words"}
@@ -453,12 +454,26 @@ SPILL = [down, ("addShift", 1, 0, 1, 0, 0, 0), ("strU", 1, 1, 31, 0), ("movz", 1
          ("ldrU", 1, 1, 31, 0), up, ("ret", 30)]
 CALLS = test_known_call.KnownCallTests.NESTED
 CALLS = {"bump": CALLS["bump"], "thrice": CALLS["thrice"], "f": CALLS["again"]}
+PAIR_OF_WORDS = "certify Demo.f (x : U @ x0) (y : U @ x1) returns x0" + KEEP + "models f\n"
+
+
+def selects(n):
+    """Add one to X1 for each of n limits below X0, and return it."""
+    return [op for k in range(n) for op in (("subsImm", 1, 31, 0, k + 1, 0), ("csinc", 1, 1, 8, 1, 1))] + [
+        ("orr", 1, 0, 1, 0, 31, 0), ("ret", 30)]
+
+
 # name: (form, certify line, listing)
 SHAPES = {
     "scalar": ("scalar", "certify Demo.f (x : U @ x0) returns x0" + KEEP + "models f\n",
                [("addImm", 1, 0, 0, 1, 0), ("ret", 30)]),
     "two scalars": ("scalar", "certify Demo.f (x : U @ x2) (y : U @ x0) returns x0" + KEEP + "models f\n",
                     [("subShift", 1, 0, 0, 0, 2, 0), ("ret", 30)]),
+    "several branches": ("scalar", "certify Demo.f (x : U @ x0) (y : U @ x1) returns x0" + KEEP + "models f\n",
+                         [("cbz", 1, 4, 0), ("tbnz", 0, 3, 3, 1), ("addImm", 1, 0, 0, 1, 0), ("ret", 30),
+                          ("addImm", 1, 0, 1, 2, 0), ("ret", 30)]),
+    "branch and selects": ("scalar", PAIR_OF_WORDS, [("cbz", 1, 2, 0), ("addImm", 1, 1, 1, 5, 0), *selects(3)]),
+    "selects": ("scalar", PAIR_OF_WORDS, selects(4)),
     "saved pair": ("scalar", "certify Demo.f (x : U @ x0) returns x0" + FRAMED, [save, restore, ("ret", 30)]),
     "spill": ("scalar", "certify Demo.f (x : U @ x0) (y : U @ x1) returns x0" + FRAMED, SPILL),
     "stack lookup": ("scalar", "certify Demo.f (x : U @ x0) (y : U @ x1) returns x0" + FRAMED,
@@ -519,6 +534,49 @@ class PremiseTests(unittest.TestCase):
                 self.assertEqual(missing(self.made[name], name, message(name)), [],
                                  "Read each premise, name it in matrix._summary and docs/MATRIX.md, "
                                  "then list its exact text here with that phrase.")
+
+    def test_statement_text_with_selects(self):
+        """The statement that was published before the block proofs, letter by letter."""
+        branch = "def branchTaken (x0 _x1 : BitVec 64) : Bool :=\n  decide (x0 = 0#64)\n\n"
+        count = "abbrev steps (s : State) : Nat := if branchTaken s.regs.gpr[0] s.regs.gpr[1] then 9 else 10"
+        for shape, prelude, total, steps in (("branch and selects", branch, count, "(steps s)"),
+                                             ("selects", "", "abbrev steps : Nat := 10", "steps")):
+            text = generate(*SHAPES[shape][1:])["Image"]
+            text = text[text.index("def abi "):]
+            self.assertTrue(text.startswith(f"""def abi : Certify.MultiShape := ⟨[0, 1], 0, 0⟩
+
+{prelude}{total}
+
+def Same (s : State) (g : Vector (BitVec 64) 31) : Prop :=
+  ∀ j (hj : j < 31), 2 ≤ j → g[j] = s.regs.gpr[j]
+
+def Done (s : State) (acc : BitVec 64) (u : State) : Prop :=
+  ∃ g : Vector (BitVec 64) 31, atState s g s.regs.SP_EL0 none (initial s).V u ∧
+    Same s g ∧ g[0] = acc
+
+def Spec (img : Image) (shape : Certify.MultiShape) (f : BitVec 64 → BitVec 64 → BitVec 64) : Prop :=
+  shape = abi ∧ ∀ (plan : AccessPlan) (E : Env) (s : State),
+    Loaded img plan E → E.Safe → CodeDet E.code → At E (site img 0) s →
+    E.ret.toNat < 2^55 → s.regs.gpr[30] = E.ret →
+    ∃ dst, Run E {steps} s dst ∧ Recorded plan E (fun _ => False) {steps} s dst ∧
+      dst.regs._PC = E.ret ∧ Done s (f s.regs.gpr[0] s.regs.gpr[1]) dst
+
+"""), text[:1800])
+
+    def test_statements_before_the_block_proofs(self):
+        """Statement and count of 27 shapes with zero to eight selects, as they were before the block proofs."""
+        end = selects(0)
+        texts = []
+        for n in range(9):
+            steps = selects(n)[:-2]
+            for ops in ([*steps, *end], [("cbz", 1, 2, 0), ("addImm", 1, 1, 1, 5, 0), *steps, *end],
+                        [("subsImm", 1, 31, 0, 7, 0), ("condBranch", 2*n + 2, 8), *steps, ("addImm", 1, 1, 1, 5, 0), *end]):
+                text = generate(PAIR_OF_WORDS, ops)["Image"]
+                spec = text[text.index("def abi "):]
+                proved = text[text.index("theorem prove "):]
+                texts += [spec[:spec.index("\n\n", spec.index("def Spec "))], proved[:proved.index(":= by")]]
+        self.assertEqual(sha256("\n".join(texts).encode()).hexdigest(),
+                         "cfcc9236da81dcb771856dc6ea847c1b1b75d4ee4cd56c9effc40928137a3665")
 
     def test_every_listed_premise_exists(self):
         for name, (kind, header, _) in SHAPES.items():
