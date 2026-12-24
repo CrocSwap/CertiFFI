@@ -498,6 +498,8 @@ Definitions can use `∃ x : T, P x` in propositions. The same checks apply insi
 
 The model must be a definition in your file. It cannot use anything generated from the program, such as `Demo.bump.scalarValue`, since the claim would then only say that the code computes what it computes. Pass-2 proofs may mention those names. They follow the same rules as the rest of the file, so they cannot use `set_option ... in`, attributes or `structure`.
 
+Do not use a full name that the library also uses, such as `machine.ret`. If it replaces the library name in a generated example, the tool refuses the file and names it.
+
 ## More author files
 
 Start each file with the same `abbrev U` and `layout` lines as above. Choose one of the following bodies. Models can share the symbol's basename. Qualify namespaced models and make the type abbreviations visible.
