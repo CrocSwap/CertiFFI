@@ -177,7 +177,7 @@ class AcceptTests(unittest.TestCase):
         source = rendered(text, self.NS)
         file.write_text(source)
         return decision(self.lean("--run", str(ACCEPT), "model", str(file),
-                                  str(user_text.begin(text.encode(), source.encode(), self.NS, attempt)), self.NS).stdout)
+                                  str(user_text.begin(text.encode(), source.encode(), self.NS, 1)), self.NS).stdout)
 
     @unittest.skipUnless((BUILT / "CertiFFI/Card/Entry/CallSafety/ValueLoop.olean").is_file(),
                          "build ValueLoop for the induction test")
@@ -797,6 +797,19 @@ def cash (x : BitVec 32) : BitVec 32 := x
         self.build(local)
         with self.assertRaisesRegex(ValueError, "line 3: the name Demo.bump.extra " + begins):
             self.shown(local)
+
+    def test_equations_of_generated_definitions(self):
+        """A proof in the author's file makes Lean add `Demo.bump.scalarValue.eq_1` to this file. It is not the
+        author's name. Good tables and loops of fixed length were refused for it on ea164c17."""
+        text = HEAD + ONE + ("theorem value (x : U) : Demo.bump.scalarValue x = x + 1 := by simp only [Demo.bump.scalarValue]; rfl\n"
+                             "theorem same (x : U) : plusOne x = x + 1 := by simp only [plusOne]\n") + cert("plusOne")
+        self.build(text)
+        file = self.dir / "names.lean"
+        file.write_text(f"import {self.NS}.Author\nopen Lean in\nrun_meta do\n  let env ← getEnv\n"
+                        f"  let at? := env.getModuleIdxFor? `{self.NS}.Demo.bump.scalarValue.eq_1\n"
+                        "  logInfo m!\"{at?.map fun i => env.header.moduleNames[i.toNat]!}\"\n")
+        self.assertIn(f"{self.NS}.Author", self.lean(str(file)).stdout)
+        self.assertEqual(self.shown(text), "plusOne")
 
     def test_certificate_uses_the_generated_theorem(self):
         # Without the reader, Lean takes the author's theorem for the generated one. The certificate shows it.

@@ -1240,9 +1240,11 @@ def inspect (ctx : InputContext) (start : Nat) (env : Environment) (r : Reading)
   for (name, _) in consts do
     let name := (privateToUserName? name).getD name
     if r.certs.any fun c => (c.symbol ++ `certified).isPrefixOf name then continue
+    -- Lean also puts equations of generated definitions here, such as `Demo.f.value.eq_1`. No text of the author's
+    -- file has them. Every definition and theorem of the author is in `decls`.
+    let some (_, stx) := r.source? name | continue
     if let some why := reserved r name then
-      let from_ := (r.decls.find? (·.1.isPrefixOf name)).bind (·.2[1][1].getPos?)
-      return located ctx start ⟨from_.getD ⟨start⟩, why⟩
+      return located ctx start ⟨stx[1][1].getPos?.getD ⟨start⟩, why⟩
   let mut unsure := #[]
   let mut parts := #[]
   for c in r.certs do
