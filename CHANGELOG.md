@@ -7,6 +7,9 @@
   `Deploy.TrustV0`, `Deploy.Trust`, `Deploy.MemLink.TrustLink`, `Deploy.MemLink.TrustFrom`,
   `Deploy.MemLink.TrustLinkFrom`, `Standard.SealStep.AdequateKernel` and `Standard.SealStep.AdequateObs`. Their Lean
   text is the same; what they mean is wider.
+- Constants that do not fit their type are now refused. Check older specifications for them.
+- Helper definitions with the name of a library definition are now refused, and so is code that the program file loads
+  as writable. Check older specifications for them.
 
 ## v0.1 (2026-12-22)
 
