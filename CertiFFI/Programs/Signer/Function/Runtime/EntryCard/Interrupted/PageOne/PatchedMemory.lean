@@ -128,14 +128,14 @@ theorem map (v : BitVec 64) : userMap t v = userMap s v := by
     unfold readTranslation UserTranslation.readTranslation
     rw [h.cfg]
     cases e : cfgAt s v with
-    | none => simp only [Option.map_none, Option.bind_eq_bind, Option.bind_none]
-    | some c => simp only [Option.map_some, Option.bind_eq_bind, Option.bind_some, h.tr v c _ e]
+    | none => simp only [Option.map_none]
+    | some c => simp only [Option.map_some, h.tr v c _ e]
   have f : fetchTranslation t v = fetchTranslation s v := by
     unfold fetchTranslation UserTranslation.fetchTranslation
     rw [h.cfg]
     cases e : cfgAt s v with
-    | none => simp only [Option.map_none, Option.bind_eq_bind, Option.bind_none]
-    | some c => simp only [Option.map_some, Option.bind_eq_bind, Option.bind_some, h.tr v c _ e]
+    | none => simp only [Option.map_none]
+    | some c => simp only [Option.map_some, h.tr v c _ e]
   unfold userMap
   rw [r, f, h.readPA, h.fetchPA, h.write]
 theorem translated {v : VA} {p : Nat} : EntryY.translated t v p ↔ EntryY.translated s v p := by

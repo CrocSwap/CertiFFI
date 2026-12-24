@@ -154,7 +154,8 @@ theorem afterMov : (∃ t, SailCycleV42 Rat sB t) ∧ ∀ t, SailCycleV42 Rat sB
       by
       simpa [Loc.copy] using h.symm
     exact k.trans z
-  exact { at1 := next, mem := mem, cfg := cfg, pc := next.ready.atPC, start := atFetch next.ready, debug := dbg
+  exact { at1 := next, mem := mem, cfg := cfg, pc := next.ready.atPC, start := atFetch next.ready
+          debug := dbg
           irqOpen := (keepsI startAt.ready movAvoidsI post.cycle).trans
             (by rw [sB_regs]; exact spsrI)
           gpr := by rw [← movValue]; exact post.out.2.1
