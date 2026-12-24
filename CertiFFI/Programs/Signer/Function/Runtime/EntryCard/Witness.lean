@@ -98,8 +98,8 @@ theorem compEnv : Environment record (SignerFootprint record) kernel compState :
     intro i hi
     exact (compMem (four ⟨i,hi⟩).1).trans (congrArg some (four ⟨i,hi⟩).2)
   have pending : QuietPend compState.regs := by unfold QuietPend; decide +kernel
-  exact ⟨rfl,pending,proc.policy.1,proc.policy.2.2.2.1,proc.filter,proc.policy.2.2.2.2,
-    proc.mode,quietAt (fun i hi => (compMem (zeros ⟨i,hi⟩).1).trans (congrArg some (zeros ⟨i,hi⟩).2)),
+  exact ⟨rfl,pending,proc.policy.1,proc.policy.2.2.2.1,proc.filter,
+    proc.mode.1,quietAt (fun i hi => (compMem (zeros ⟨i,hi⟩).1).trans (congrArg some (zeros ⟨i,hi⟩).2)),
     isolated,proc.registered,flags,proc.tagged⟩
 
 theorem compCore : CoreMatches (GB10.core witnessPe) compState.regs := by

@@ -307,7 +307,7 @@ theorem ready : ∃ e, XL record e kernel sC ∧ OnCore sC ∧ InitialAccess rec
   have v := x.env
   have env : Environment record (SignerFootprint record) kernel sC :=
     ⟨by rw [sC_regs]; exact v.level, by rw [sC_regs]; exact v.pending, v.threads, v.signals, v.filter,
-      v.installed, v.mode, quietAt zero, v.isolated, v.registered, flags, v.tagged⟩
+      v.mode, quietAt zero, v.isolated, v.registered, flags, v.tagged⟩
   refine ⟨e,⟨env,x.footprint,x.left,x.right,x.link,?_,ent,?_,
     CertiFFI.Programs.Signer.Function.Card.LessThanBit.EntryTransfer.resident_of_entry ent⟩,on,
     same.access access,pa,pb,ret⟩

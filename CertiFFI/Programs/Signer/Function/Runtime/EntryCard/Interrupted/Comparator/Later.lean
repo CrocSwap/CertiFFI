@@ -198,7 +198,7 @@ theorem ready (h : Returned s t) (w : Rest s t) (p : MachineProfile entry s) (x 
   rw [← side] at ent
   have m : userMem t = userMem s := congrArg UserSide.mem side
   refine ⟨⟨⟨h.el.trans v.level, ⟨w.idle, .inl p'.early.tge⟩, v.threads, v.signals, v.filter,
-      v.installed, v.mode, by rw [side]; exact v.quiet, v.isolated, v.registered,
+      v.mode, by rw [side]; exact v.quiet, v.isolated, v.registered,
       by rw [m]; exact v.flags, v.tagged⟩, x.footprint, x.left, x.right, x.link,
       by rw [side]; exact x.stack, ent, sys h w x.system at_ p',
       CertiFFI.Programs.Signer.Function.Card.LessThanBit.EntryTransfer.resident_of_entry ent⟩,

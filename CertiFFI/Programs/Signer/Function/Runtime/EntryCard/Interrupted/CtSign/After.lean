@@ -169,7 +169,7 @@ theorem ready (h : Returned s t) (w : Rest s t) (see : Sees s.regs t.regs)
   have side := h.side
   have m : userMem t = userMem s := congrArg UserSide.mem side
   exact ⟨⟨⟨h.el.trans v.level, ⟨w.idle, .inl p'.early.tge⟩, v.threads, v.signals, v.filter,
-      v.installed, v.mode, by rw [side]; exact v.quiet, v.isolated, v.registered,
+      v.mode, by rw [side]; exact v.quiet, v.isolated, v.registered,
       by rw [m]; exact v.flags, v.tagged⟩, user h see x.user, system h w see x.system x.user.pc p',
       resident h x.resident⟩,
     Comparator.Later.core h w on, h.access access⟩

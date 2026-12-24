@@ -243,7 +243,7 @@ theorem env : Environment record (ctFullScope Shared.layout Shared.args) kernel 
   have e := Shared.env i
   have q := e.quiet
   have z := quietAt (critical i)
-  exact ⟨e.level,e.pending,e.threads,e.signals,e.filter,e.installed,e.mode,
+  exact ⟨e.level,e.pending,e.threads,e.signals,e.filter,e.mode,
     ⟨q.handled,q.single,fun a ha => ⟨(z.rseq a ha).1,(q.rseq a ha).2⟩,q.low,q.lazy⟩,
     e.isolated,e.registered,
     ProcessChecks.zeroRead _ _ _ (zeros i 16 4 (by unfold mapped Card.Entry.Buffer.contains; decide +kernel)),
