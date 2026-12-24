@@ -576,7 +576,9 @@ def taken_name(out):
             name = ".".join(filter(None, [*scopes, m[2]]))
             if "." in name and m[2].split(".")[-1] not in models and re.search(
                     rf"(?<![\w.]){re.escape(name)}(?!\w)", used):
-                return f"author file line {number}: The checker uses the name {name} of the library. Choose another name"
+                return (f"author file line {number}: your definition has the name {name}, and the checker uses the same "
+                        "name from the library. This is probably why the check failed. Choose another name. If that does "
+                        "not help, report Gen.Witnesses.log to the tool owner")
     return None
 
 

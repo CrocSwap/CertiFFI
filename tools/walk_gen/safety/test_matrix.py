@@ -302,7 +302,7 @@ certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi
                 (Path(tmp) / "Gen.Witnesses.lean").write_text("theorem a : f claim = machine.ret.toNat := rfl\n")
                 record_command(Path(tmp), "Gen.Witnesses", [sys.executable, "-c",
                                "print(\"error: Test/Gen/Witnesses.lean:1:0: no\"); raise SystemExit(1)"], report)
-            self.assertIn(f"author file line {line}: The checker uses the name machine.ret of the library. Choose another name"
+            self.assertIn(f"author file line {line}: your definition has the name machine.ret, and the checker uses"
                           if line else "Tool limit", summary(report))
 
     def test_summary_distinguishes_tool_failure_and_certificates(self):
