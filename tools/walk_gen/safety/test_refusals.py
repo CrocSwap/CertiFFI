@@ -99,6 +99,24 @@ class RefusalTests(unittest.TestCase):
         for word in (0x38401424, 0xF8408424, 0x38E36824, 0x38C01024, 0xB8E10002, 0xB8C01441, 0xB8C01C41):
             self.assertEqual(matrix.vector(f"unsupported or ambiguous walker form at f[4] {word:#010x}"), "")
 
+    def test_certify_line_without_its_first_bracket(self):
+        """D3929: three of 35 author files of tasks-745b broke the line before the first bracket."""
+        from . import typed_spec
+        head = "layout Demo from image using AAPCS64\n"
+        with self.assertRaises(Exception) as caught:
+            typed_spec.declarations(head + "certify Demo.f\n  (x : U @ x0) returns x0 frame 0 keeps abi\n")
+        self.assertIn("the certify line has no argument. Put the first one on the same line, as in `certify Demo.f "
+                      "(x : U @ x0) ...`. You can break the line after its first bracket. A function without arguments "
+                      "is not supported.", str(caught.exception))
+        with self.assertRaises(Exception) as caught:
+            typed_spec.declarations(head + "certify Demo.count returns U @ x0 frame 0 keeps abi\n")
+        self.assertIn("as in `certify Demo.count (x : U @ x0) ...`", str(caught.exception))
+        with self.assertRaises(Exception) as caught:
+            typed_spec.declarations(head + "certify Other.f (x : U @ x0) returns x0 frame 0 keeps abi\n")
+        self.assertIn("expected a function of the declared layout", str(caught.exception))
+        self.assertEqual(typed_spec.declarations(head + "certify Demo.f (x : U @ x0)\n  returns x0 frame 0 keeps abi\n"),
+                         ("Demo", ("f",)))
+
     def test_declarations(self):
         self.assertIn("(k : U @ x2), and write k.setWidth 32", self.reason(
             "certify Demo.f (xs : roArray U32 @ x0 length x1) (k : U32 @ x2) returns x0 frame 0 keeps abi\n"

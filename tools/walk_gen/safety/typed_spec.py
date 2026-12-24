@@ -60,6 +60,12 @@ def declarations(source: str) -> tuple[str, tuple[str, ...]]:
             layout = header[1]
         elif re.match(r"certify\b", line):
             header = _CERTIFY.match(line)
+            # A line break before the first bracket: the guide forbids it, so say that and not the layout (D3929).
+            named = re.match(rf"certify\s+({_IDENT}\.{_IDENT})", line)
+            name = named[1] if named else "Demo.f"
+            require(header or "(" in line, f"the certify line has no argument. Put the first one on the same line, as "
+                    f"in `certify {name} (x : U @ x0) ...`. You can break the line after its first bracket. A function "
+                    "without arguments is not supported.")
             require(header and header[1] == layout, "expected a function of the declared layout")
             symbol = header[2]
             require(symbol not in symbols, f"duplicate certification of {symbol}")
