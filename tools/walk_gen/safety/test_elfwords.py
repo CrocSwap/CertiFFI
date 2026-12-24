@@ -87,7 +87,8 @@ class CodeTests(unittest.TestCase):
         self.env["LEAN_PATH"] = ":".join(map(str, (self.dir, BUILT, *PACKAGES)))
 
     def ask(self, *code, symbol="bump"):
-        item = dict(symbol=symbol, model="plusOne", shape=["BoundShape.mk", False, 0, ["none"], 0, 0], cases=[])
+        item = dict(symbol=symbol, model="plusOne", shape=["BoundShape.mk", False, 0, ["none"], 0, 0], cases=[],
+                    interrupted=False)
         item["code"] = code or "not compared"
         return decision(self.lean("--run", str(ACCEPT), "accept", self.NS, "Demo", json.dumps([item])).stdout)
 
@@ -98,6 +99,7 @@ class CodeTests(unittest.TestCase):
                          "import CertiFFI.Card.Entry.CallSafety.Return\n\nnoncomputable section\n"
                          + change(linked.emit_image(functions, self.NS, "Demo")) + "\nend\n")
             self.compile("Gen.Image", IMAGE.format(ns=self.NS))
+            self.compile("Gen.Cases", f"import {self.NS}.Gen.Image\n")
             self.compile("Author", rendered(HEAD + ONE + cert("plusOne"), self.NS))
             self.compile("Gen.Witnesses", f"import {self.NS}.Author\n")
         build({"bump": fn})
