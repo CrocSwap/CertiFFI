@@ -128,7 +128,7 @@ def shown(parts, spec):
 def vector(reason):
     """A word that no form can decode is often a vector instruction. The class is in bits 25 to 28.
 
-    The other frequent one is LDRSB, LDRSH or LDRSW that moves the pointer before it reads.
+    Other frequent ones are divisions, and LDRSB, LDRSH or LDRSW that moves the pointer before it reads.
     The post-index form decodes, so only the pre-index form reaches this test.
     """
     word = re.search(r"walker form at \S+ (0x[0-9a-f]{8})$", reason)
@@ -136,6 +136,12 @@ def vector(reason):
     # Bits 11:10 = 11 is the pre-index form. LDRSW (size 2) with bit 22 set is unallocated.
     if bits & 0x3FA00C00 == 0x38800C00 and bits >> 30 != 3 and not (bits >> 30 == 2 and bits >> 22 & 1):
         return f". This instruction {EXTENDS_PRE}"
+    if bits & 0x7FE0F800 == 0x1AC00800:  # UDIV, SDIV
+        return ". This instruction divides by a value in a register. The tool does not support that yet"
+    if bits & 0xFFE0FC00 == 0x9B407C00:  # SMULH
+        return (". This instruction gives the upper half of a signed 64-bit product. The tool does not support it yet. "
+                "Compilers often use it to divide a signed 64-bit number by a constant. The tool supports such a "
+                "division only if the constant is a power of two")
     if bits & 0x0C000000 != 0x0C000000:
         return ""
     return f". {flags.VECTOR}"
