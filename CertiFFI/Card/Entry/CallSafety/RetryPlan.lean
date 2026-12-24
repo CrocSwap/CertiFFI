@@ -38,6 +38,21 @@ theorem ofRows {base : BitVec 64} {t : Listing.Text} {width : Nat → Nat}
   obtain rfl := List.mem_singleton.mp mem
   exact rows i hi
 
+/-- A row that is retried at alignment 8 is retried at alignment 16. The save of a register pair is
+listed at 16, because SP is checked for 16 bytes. Its two stores need 8. -/
+theorem ofHalf {op : Listing.Op} (half : Interrupt.Entry.CT0ReplayPlan.Replayable op 8) :
+    Interrupt.Entry.CT0ReplayPlan.Replayable op 16 := by
+  intro E P p r
+  refine half (E := E) ⟨r.code, r.cursor, r.plain, r.nr, ?_⟩
+  have access := r.access
+  revert access
+  cases shape op with
+  | unsupported => exact id
+  | noData => exact id
+  | memory d =>
+    exact fun v => ⟨v.stack, by decide,
+      ⟨v.span.low, by have := v.span.aligned; omega, v.span.covers⟩, v.permission⟩
+
 /-! ### Entry conditions at `Interrupted.cleared E`
 
 The certificate is used at `cleared E`. No entry condition reads `E.clears`, so each carries over. -/

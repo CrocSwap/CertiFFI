@@ -131,7 +131,9 @@ def _rows(fn):
         key = operand(row), width
         if key not in seen:
             seen[key] = len(seen)
-            proofs.append(f"theorem retry{seen[key]} : CT0ReplayPlan.Replayable ({key[0]}) {width} := by replay_row")
+            # The save of a pair is listed at 16 bytes for SP. `replay_row` proves it at 8.
+            proof = "RetryPlan.ofHalf (by replay_row)" if row.tag == "stpPre" and width == 16 else "by replay_row"
+            proofs.append(f"theorem retry{seen[key]} : CT0ReplayPlan.Replayable ({key[0]}) {width} := {proof}")
         table.append(f"  | {i}, _ => fun h => retry{seen[key]} h")
     n = len(fn.rows)
     return "\n".join(proofs) + f"""
