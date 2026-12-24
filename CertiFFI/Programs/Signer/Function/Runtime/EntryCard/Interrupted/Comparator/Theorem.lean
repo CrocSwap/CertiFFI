@@ -27,15 +27,16 @@ set_option maxRecDepth 1000000
 set_option maxHeartbeats 4000000
 theorem fetchOk : FetchOk g0 sp0 memC := CertiFFI.Programs.Signer.Runtime.EntryCard.Interrupted.Comparator.ReturnFetch.fetchOk
 
-/-- The comparator of the signer, interrupted `n` times for every `n`, on one machine, with a real
-return `t` from the kernel. The interrupts come at its entry, before the first instruction. The kernel
+/-- The comparator of the signer, interrupted `n` times for every `n`, on one machine. `t` is a state that
+a real return from the kernel reaches. The statement does not say that the interrupt steps of the runs
+end in `t`. The interrupts come at its entry, before the first instruction. The kernel
 code is artificial: one return instruction, no handler. The start is one concrete state built for this
 example. Both inputs are the number 0, read from memory, so the comparator answers 0. The deployment
 is the signer's on the GB10, but with an empty program path, an empty buffer list and every run
 admitted, so it is not the signer's real launch. -/
 theorem comparatorInterruptedN : ∃ t, Landed t ∧
     t ≠ sC ∧ ∃ e : LArgs, e.pa = comparatorArg0 ∧ e.pb = comparatorArg1 ∧ e.ret = entry ∧
-      XL record e kernel sC ∧ OnCore sC ∧
+      XL record e kernel sC ∧ OnCore sC ∧ InitialAccess record kernel sC ∧
       e.a = CertiFFI.Programs.Signer.Runtime.EntryCard.Interrupted.Comparator.Inputs.zeroWords ∧ e.b = CertiFFI.Programs.Signer.Runtime.EntryCard.Interrupted.Comparator.Inputs.zeroWords ∧
       ∃ M : RealSys, Physical record (deployed features) M
         IsaWitness.Chip.GB10.MemModel.gb10MemConfig sC ∧ ∀ n,

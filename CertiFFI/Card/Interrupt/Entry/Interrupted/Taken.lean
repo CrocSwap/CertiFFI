@@ -10,7 +10,8 @@ public import IsaWitness.ModelIface.Arch.Export.S3Interrupt
 public import IsaWitness.ModelIface.Step.Export.S3SyncEnd
 public import IsaWitness.Release.Export.SveV1.Step
 
-/-! An interrupt that is pending at EL0 is taken by the next cycle. -/
+/-! An interrupt that is pending at EL0 can be taken by the next cycle, if interrupts are not masked,
+`BTYPE` is 0 and the machine profile holds. -/
 
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Interrupt.Entry.Interrupted

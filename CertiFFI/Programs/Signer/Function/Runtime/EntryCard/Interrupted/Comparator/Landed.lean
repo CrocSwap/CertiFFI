@@ -119,7 +119,7 @@ at its entry, before the first instruction: `n` times an interrupt arrives, the 
 the kernel returns. The kernel code is artificial: one return instruction, no handler. -/
 theorem comparator (F : Feature → Bool) (C : ChipMemConfig) (h : Landed t) :
     t ≠ sC ∧ ∃ e : LArgs, e.pa = comparatorArg0 ∧ e.pb = comparatorArg1 ∧ e.ret = entry ∧
-      XL record e kernel sC ∧ OnCore sC ∧
+      XL record e kernel sC ∧ OnCore sC ∧ InitialAccess record kernel sC ∧
       e.a = CertiFFI.Programs.Signer.Runtime.EntryCard.Interrupted.Comparator.Inputs.zeroWords ∧ e.b = CertiFFI.Programs.Signer.Runtime.EntryCard.Interrupted.Comparator.Inputs.zeroWords ∧
       ∃ M : RealSys, Physical record (deployed F) M C sC ∧ ∀ n,
         ∃ xs ks ls u, RealPath M kernel sC xs ks ls kernel u ∧ Fetches xs ls ∧
@@ -134,7 +134,7 @@ theorem comparator (F : Feature → Bool) (C : ChipMemConfig) (h : Landed t) :
   obtain ⟨e,x,on,access,pa,pb,ret⟩ := CertiFFI.Programs.Signer.Runtime.EntryCard.Interrupted.Comparator.Start.ready
   obtain ⟨za,zb⟩ := CertiFFI.Programs.Signer.Runtime.EntryCard.Interrupted.Comparator.Inputs.inputs x pa pb
   obtain ⟨M,phys,all⟩ := oneMachine (deployed F) C ⟨x,on,access⟩ opened (back ⟨x,on,access⟩ h)
-  refine ⟨moved h, e, pa, pb, ret, x, on, za, zb, M, phys, fun n => ?_⟩
+  refine ⟨moved h, e, pa, pb, ret, x, on, access, za, zb, M, phys, fun n => ?_⟩
   obtain ⟨xs,ks,ls,u,path,fetch,count,⟨es,us,len,user,eq⟩,level,rest⟩ := all n
   exact ⟨xs,ks,ls,u,path,fetch,count,⟨us,user,⟨es,len,by simpa using eq⟩,level⟩,rest⟩
 

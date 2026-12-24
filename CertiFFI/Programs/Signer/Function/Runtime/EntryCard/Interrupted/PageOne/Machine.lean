@@ -118,7 +118,8 @@ structure Open (s : State) : Prop where
   map : userMap s = userMap state
   zero : ∀ i < 8, userMem s (ProcessChecks.base + 8 + BitVec.ofNat 64 i) = some 0
 
-/-- THE OPEN INPUT: what the return from the kernel leaves in `t`, for the interrupted `s`. -/
+/-- What the return from the kernel leaves in `t`, for the interrupted `s`. `backOf` proves it for the
+example. -/
 structure Back (s t : State) : Prop where
   resume : ∃ u, Resume Rat u t
   view : userSide t = userSide s
