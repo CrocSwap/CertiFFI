@@ -1172,3 +1172,30 @@ class PieceTests(unittest.TestCase):
         # A number with the type Nat is no name: the comparison is still on words.
         self.assertIn("`<` on words", matrix.unsigned("def claim (x : U8) : U := if x < ((256 : Nat) : U8) then 0 else 1"))
 
+
+class HighRegisterTests(unittest.TestCase):
+    """Row 68: C passes nothing in X8 to X17."""
+
+    def text(self, *lines):
+        return matrix.high_registers({"accepted": {"interface": list(lines), "certificates": [{}] * len(lines)}})
+
+    def test_words(self):
+        end = " there: it uses X0 to X7. So if C calls this function, this pass does not say which result it gets for its arguments.\n"
+        self.assertEqual(self.text("certifyDemo.f(x:U@x9)returnsx0frame0keepsabi"),
+                         "WARNING: The certify line reads `x` from X9. A call from C passes no argument" + end)
+        self.assertEqual(self.text("certifyDemo.f(x:U@x9)(y:(BitVec64)@x10)returnsx0"),
+                         "WARNING: The certify line reads `x` from X9 and `y` from X10. A call from C passes no arguments" + end)
+        self.assertEqual(self.text("certifyDemo.f(a:roArrayU@x0lengthx8)returnsx0"),
+                         "WARNING: The certify line reads the length of `a` from X8. A call from C passes no argument" + end)
+        self.assertEqual(self.text("certifyDemo.f(a:roArrayU@x0endAtx1)(k:U32@x7)returnsx0", "certifyDemo.g(x:U@x18)returnsx0"), "")
+        self.assertEqual(self.text("certifyDemo.f(x:U@x0)returnsx0", "certifyDemo.g(x:U@x17)returnsx0"),
+                         "WARNING: For `g`: the certify line reads `x` from X17. A call from C passes no argument" + end)
+
+    def test_above_the_claim(self):
+        report = dict(stage="complete", status="pass", abi="scalar", accepted={
+            "certificates": [{"theorem": "Demo.f.certified", "model": "f"}], "claims": ["f: Scalar"],
+            "interface": ["certifyDemo.f(x:U@x9)returnsx0frame0keepsabi"]})
+        text = matrix.summary(report)
+        self.assertIn("WARNING: The certify line reads `x` from X9.", text)
+        self.assertLess(text.index("WARNING: The certify line"), text.index("The tool does not check that this model"))
+

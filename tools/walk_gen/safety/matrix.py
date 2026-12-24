@@ -942,6 +942,32 @@ def low_address(fn, address):
             "address of your linker")
 
 
+# Row 68 (R3 7a54): an argument, an array pointer or a length that the certify line reads from X8 to X17.
+_REGISTERS = re.compile(r"\((\w+):(?:\([^()]*\)|[^()@])*@x(\d+)(?:(length|endAt)x(\d+))?")
+
+
+def high_registers(report):
+    """Row 68: a warning for each certify line that reads something from X8 to X17, where C passes nothing."""
+    lines = report["accepted"].get("interface", ())
+    several = len(report["accepted"]["certificates"]) > 1
+    out = ""
+    for line in lines:
+        read = []
+        for name, reg, kind, bound in _REGISTERS.findall(line):
+            if 8 <= int(reg) <= 17:
+                read.append(f"`{name}` from X{reg}")
+            if kind and 8 <= int(bound) <= 17:
+                read.append(f"the {'length' if kind == 'length' else 'end'} of `{name}` from X{bound}")
+        if not read:
+            continue
+        head = f"For `{re.match(r'certify(?:\w+\.)*(\w+)', line)[1]}`: t" if several else "T"
+        both = read[0] if len(read) == 1 else ", ".join(read[:-1]) + " and " + read[-1]
+        out += (f"WARNING: {head}he certify line reads {both}. A call from C passes no "
+                f"argument{'s' if len(read) > 1 else ''} there: it uses X0 to X7. So if C calls this function, this "
+                "pass does not say which result it gets for its arguments.\n")
+    return out
+
+
 def shifts_at_run_time(words):
     """Whether one of the words is LSLV, LSRV or ASRV, in 32 or 64 bits."""
     return any((w & 0x7FE0F000) == 0x1AC02000 and (w >> 10) & 3 != 3 for w in words)
@@ -1154,6 +1180,7 @@ def passed(report):
             f"{result_regs.lines(report)}"
             f"{files(report)}"
             f"{asked_block(report)}"
+            f"{high_registers(report)}"
             f"{claim}"
             f"{warning}"
             f"{DEPENDS}\n"
