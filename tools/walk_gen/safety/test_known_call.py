@@ -123,7 +123,7 @@ class KnownCallTests(unittest.TestCase):
         leaf = cert("bump")
         for name, words, args, result, reason in (
                 ("continues", (b(0, 0x1010, 0x1000, link=True), RET), "(x : U @ x0)", "x0",
-                 "in top: calls bump and continues afterwards. BL overwrites X30"),
+                 "in top: x30 missing its entry value. A call overwrites X30"),
                 ("other result", (b(0, 0x1010, 0x1000),), "(x : U @ x0)", "x1",
                  "bump returns in x0, but this function declares x1"),
                 ("missing argument", (b(0, 0x1010, 0x1000),), "(x : U @ x3)", "x0",
@@ -152,7 +152,7 @@ class KnownCallTests(unittest.TestCase):
             self.generate({**self.BUMP, "top": (0x1020, (*spill["id"][1][:-1], b(4, 0x1020, 0x1000)))},
                           leaf + cert("top").replace("frame 0", "frame 16"))
         for reg in (18, 19, 29, 30):  # movz xN, #1
-            with self.subTest(preserved=reg), self.assertRaisesRegex(Gap, "in top: write to platform, callee-save"):
+            with self.subTest(preserved=reg), self.assertRaisesRegex(Gap, rf"in top: word 0 \(movz\) writes X{reg}\. "):
                 self.generate({**self.BUMP, "top": (0x1010, (0xD2800020 | reg, b(1, 0x1010, 0x1000)))},
                               leaf + cert("top"))
         kept = self.generate({**self.BUMP, "top": (0x1010, (0xD2800020 | 17, b(1, 0x1010, 0x1000)))},

@@ -1504,14 +1504,17 @@ def scalarClaim (env : Kernel.Environment) (ns layout : Name) (asked : List Requ
   if frame == 0 && resultBits == 64 && reaches.isEmpty then
     let exact := declared <| mkAppN (mkConst (claim ++ `Exact)) #[own, num result, steps, value]
     if holds (refl type spec) type spec exact then return "Exact"
+  let form := if frame == 0 then "Scalar" else if reaches.isEmpty then "Frame" else "Calls"
   for kept in [:19] do  -- x18 to x30 belong to the caller or the platform, so 18 is the largest.
     let body := if frame == 0 then
         mkAppN (mkConst (claim ++ `Scalar)) #[num resultBits, own, others, num kept, num result, steps, value]
+      else if !reaches.isEmpty then
+        mkAppN (mkConst (claim ++ `Calls)) #[num resultBits, own, others, num kept, num result, num frame, steps, value]
       else mkAppN (mkConst (claim ++ `Frame)) #[num resultBits, own, num kept, num result, num frame, steps, value]
     if holds (refl type spec) type spec (declared body) then
       let with_ := if reaches.isEmpty then "" else
         s!", with {", ".intercalate (reaches.map (·.toString))} loaded"
-      return s!"{if frame == 0 then "Scalar" else "Frame"}, keeps x{kept} to x30{with_}"
+      return s!"{form}, keeps x{kept} to x30{with_}"
   fail (s!"the generated claim of {r.symbol} is not the scalar claim of the library. " ++
     "Report this to the tool owner")
 

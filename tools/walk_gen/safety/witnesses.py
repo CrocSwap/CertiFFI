@@ -232,7 +232,7 @@ def _function(fn, abi, namespace, layout, data, author_namespace, functions, sta
     local = abi.length is None and local_dispatch.selects(fn.rows, abi)
     kinds = local_dispatch.witness_kinds(fn.rows, abi) if abi.length is None else ("empty", "one")
     branched = abi.length is None and (local or any(
-        r.flow != "next" for f in (fn, *(functions[n] for n in reaches)) for r in f.rows[:-1]))
+        r.flow != "next" and r.tag != "bl" for f in (fn, *(functions[n] for n in reaches)) for r in f.rows[:-1]))
     plan = "jointPlan" if reaches else "accessPlan"
     pieces.extend(_run(cert, kind, abi, branched, stack, plan, pc=fn.pc) for kind in kinds)
     pieces.append(f"end {fn.name}\n")

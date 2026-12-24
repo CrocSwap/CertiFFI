@@ -5,13 +5,14 @@ This is for a straight line or one conditional branch, with or without a stack
 frame, and for the path up to a tail call. Any other control flow is proved
 block by block, see scalar_flow.
 """
+from dataclasses import replace
 from textwrap import indent
 
 from .compose import Gap, address_reason, compose
 from . import bitfield_value, compare_value, flag_value, scalar_value
 from .scalar import _live, operation
 from .scalar_flow import budget
-from .scalar_frame import Slots, adjusts_sp, bounded, compose_inputs
+from .scalar_frame import Slots, adjusts_sp, bounded, compose_inputs, frame_pointer
 from .terminal import emit_exit
 from .typed_spec import BranchCost, exact_scalar, preserve_from, project
 
@@ -20,20 +21,22 @@ from .typed_spec import BranchCost, exact_scalar, preserve_from, project
 BRANCHES = ("condBranch", "cbz", "cbnz")
 
 
-def _read(k, reg, last, inputs, *, pairs=False):
+def _read(k, reg, last, inputs, *, pairs=False, calls=()):
     """Follow one register to its reaching definition, skipping unrelated writes.
 
     With pairs, the reaching load may set another register after this one.
+    `calls` are the steps that run a callee, which may only change registers it need not keep.
     """
     j = last.get(reg, -1)
-    lines = [f"write{n}" for n in range(k-1, j-1, -1) if n >= 0]
+    lines = [(f"returned{n}" if n == j else f"kept{n}") if n in calls else f"write{n}"
+             for n in range(k-1, j-1, -1) if n >= 0]
     if not lines:
         return "rfl"
     if k > j + 1 or pairs:
         lines.append("Vector.getElem_setIfInBounds_ne")
-    if j >= 0:
+    if j >= 0 and j not in calls:
         lines.append("Vector.getElem_setIfInBounds_self")
-    elif reg in inputs:
+    elif j < 0 and reg in inputs:
         lines.append(inputs[reg])
     rules = ", ".join(lines)
     return f"by simp (disch := decide +kernel) only [{rules}]"
@@ -43,14 +46,18 @@ def _snap(index, words, k):
     return f"(path{index}.after{words[k-1]} img (initial s))"
 
 
-def _reduce(program, interface, index, taken, frame=None, outputs=None):
-    """Follow one path. `outputs` asks for other registers than the declared result."""
-    words = program.paths[index].words
+def _reduce(program, interface, index, taken, frame=None, outputs=None, calls=None):
+    """Follow one path. `outputs` asks for other registers than the declared result.
+
+    With `calls` the paths of the program follow each other, with a call after each but the last.
+    """
+    words = calls.words if calls else program.paths[index].words
+    crossed = calls.steps if calls else ()
     lookup = {step.word: step for block in program.blocks for step in block.steps}
     steps = [lookup[word] for word in words]
 
     def _reg(k, reg):
-        return _read(k, reg, last, inputs, pairs=frame is not None)
+        return _read(k, reg, last, inputs, pairs=frame is not None, calls=crossed)
 
     def _at(k):
         return frame.snaps[k] if frame else _snap(index, words, k)
@@ -71,6 +78,12 @@ def _reduce(program, interface, index, taken, frame=None, outputs=None):
         proof.extend(frame.start())
     for i, step in enumerate(steps[:-1]):
         word, row = step.word, program.rows[step.word]
+        if i in crossed:
+            proof.extend(calls.cross(program, frame, i, model, values, last, _reg))
+            producer = before = None
+            continue
+        if calls:
+            calls.reads(step, values, frame)
         if frame:
             lines, loaded = frame.step(i, word, row, step.access)
             proof.extend(lines)
@@ -81,7 +94,7 @@ def _reduce(program, interface, index, taken, frame=None, outputs=None):
                     values.pop(reg, None)
                 else:
                     values[reg] = value
-            if step.access or adjusts_sp(row):
+            if step.access or adjusts_sp(row) or frame_pointer(row):
                 if row.tag == "stpPre":
                     producer = before = None
                 continue
@@ -240,24 +253,30 @@ def _reduce(program, interface, index, taken, frame=None, outputs=None):
     return model, proof, needed, selector
 
 
-def _finish(rows, interface, program, index, proof, agreement, cost, frame=None):
-    words = program.paths[index].words
+def _finish(rows, interface, program, index, proof, agreement, cost, frame=None, *, before=False, calls=None):
+    words = calls.words if calls else program.paths[index].words
+    crossed = calls.steps if calls else ()
     n = len(words) - 1
-    out = f"path{index}.out img (initial s)" + (frame.loads if frame else "")
+    out = f"path{frame.index}.out img {frame.base}{frame.loads}" if frame else f"path{index}.out img (initial s)"
     g = (frame.snaps[n] if frame else _snap(index, words, n)) + ".g" if n else "s.regs.gpr"
     model_args = interface.model_args(interface.scalar_inputs.values())
     bits = interface.result_bits
     answer = "answer" if bits == 64 else "(congrArg (fun z : BitVec 64 => z.extractLsb' 0 32) answer)"
-    rules = ", ".join([f"write{i}" for i in reversed(range(n))] +
+    rules = ", ".join([f"kept{i}" if i in crossed else f"write{i}" for i in reversed(range(n))] +
                       ["Vector.getElem_setIfInBounds_ne"])
     proof.append(f"have same : Same s ({out}).g := by")
     proof.append("  intro j hj hi")
     proof.append(f"  change {g}[j] = s.regs.gpr[j]")
     if frame:
-        proof.extend(frame.restored(rows))
+        proof.extend(frame.restored(rows, [words[i] for i in crossed]))
     proof.append(f"  simp (disch := omega) only [{rules}]" if n else "  rfl")
     returned = project(f"({out}).g[{interface.result}]", bits)
     proof.append(f"have val : {returned} = f {model_args} := {answer}.trans {agreement}")
+    if before:
+        sp, effect = ("snap.2.2.1.trans spEnd", "memEnd") if frame else ("snap.2.2.1", "fun _ _ => rfl")
+        proof.append(f"exact ⟨site img {words[-1]}, {'_' if calls else n}, u, _, _, Layout.checkedRet l (by decide +kernel), {cost},\n"
+                     f"  pathRun, log, cursor, ⟨snap.1,snap.2.1,{sp},trivial,snap.2.2.2.2⟩, {effect}, same, val⟩")
+        return
     proof.append(f"have finish : ∀ dst, atSnap s ({out}) dst → Done s (f {model_args}) dst := by")
     proof.append("  intro dst h")
     if exact_scalar(rows, interface):
@@ -286,8 +305,30 @@ def _definition(name, inputs, needed, model, width="BitVec 64"):
     return f"def {name} ({binders} : BitVec 64) : {width} :=\n" + indent("\n".join(model), "  ")
 
 
-def reduction(rows, interface, program):
-    """Return the exact input-dependent cost (if needed) and scalar proof."""
+def before_theorem(interface, branched):
+    """State the run up to the RET, by the raw 64-bit registers."""
+    args = " ".join(interface.scalar_inputs.values())
+    regs = " ".join(f"s.regs.gpr[{r}]" for r in interface.inputs)
+    grant = ("\n    (grant : ByteBudget E s (bottom s) abi.frame) (sub : ∀ q, stackScope s q → scope q)"
+             if interface.frame else "")
+    widen = f"  suffices stops : KnownReturn.Stops plan E (stackScope s) _ s _ _ _ from stops.widen sub\n" if interface.frame else ""
+    return f"""theorem before {{img : Image}} {{f : {' → '.join(['BitVec 64'] * (len(interface.inputs) + 1))}}}
+    (value : ∀ {args}, scalarValue {args} = f {args}) {{plan : AccessPlan}} {{E : Env}} {{s : State}}
+    {{scope : BitVec 64 → Prop}} (l : Loaded img plan E) (good : E.Safe) (det : CodeDet E.code)
+    (start : At E (site img 0) s){grant} :
+    KnownReturn.Stops plan E scope {'(steps s)' if branched else 'steps'} s
+      (s.regs.SP_EL0 - BitVec.ofNat 64 abi.frame) abi.frame (Kept s (f {regs})) := by
+{widen}"""
+
+
+def reduction(rows, interface, program, *, before=False):
+    """Return the exact input-dependent cost (if needed) and scalar proof.
+
+    With `before`, return only the theorem that ends at the RET, for a caller that
+    continues afterwards. It uses the definitions of the scalar proof.
+    """
+    declared, interface = interface, (replace(interface, input_bits=(64,) * len(interface.inputs), result_bits=64)
+                                      if before else interface)
     rows = tuple(rows)
     inputs = interface.scalar_inputs
     if not rows or interface.length is not None or program != compose(rows, inputs=compose_inputs(rows, interface)):
@@ -311,7 +352,7 @@ def reduction(rows, interface, program):
     if len(program.paths) == 1 and all(r.flow == "next" for r in rows[:-1]):
         frame = slots()
         model, proof, needed, _ = _reduce(program, interface, 0, None, frame)
-        _finish(rows, interface, program, 0, proof, f"(value {args})", "by rfl", frame)
+        _finish(rows, interface, program, 0, proof, f"(value {args})", "by rfl", frame, before=before)
         entry = [] if frame else [
             "obtain ⟨u,pathRun,cursor,snap,log⟩ :=",
             "  path0.body l good det s (fun _ => False) (initial s) s start (startSnap s)"]
@@ -343,7 +384,7 @@ def reduction(rows, interface, program):
             name = "onTaken" if taken == "true" else "onFall"
             definitions.append(_definition(name, inputs, needed, model))
             _finish(rows, interface, program, index, proof, "agreement",
-                    "by unfold steps; rw [edge] <;> rfl", frame)
+                    "by unfold steps; rw [edge] <;> rfl", frame, before=before)
             body.extend([f"| {taken} =>", "  unfold scalarValue at agreement",
                          "  simp only [edge, Bool.false_eq_true, if_false, if_true] at agreement", indent("\n".join(proof), "  ")])
         prefix, needed = selector
@@ -354,12 +395,14 @@ def reduction(rows, interface, program):
                            [f"if branchTaken {args} then onTaken {args} else onFall {args}"]))
         definition = "\n\n".join(definitions)
     text = indent("\n".join(body), "  ")
+    # One theorem holds all instructions, so it needs the limit of a block of this length.
+    limit = "" if interface.frame else budget(len(rows))
     if interface.frame:
         text = bounded(text)
-    else:
-        # One theorem holds all instructions, so it needs the limit of a block of this length.
-        theorem = budget(len(rows)) + theorem
-    return cost, definition + "\n\n" + theorem + text + "\n"
+    if before:
+        theorem = before_theorem(declared, cost is not None)
+        return cost, limit + theorem + text.replace("(fun _ => False)", "scope") + "\n"
+    return cost, definition + "\n\n" + limit + theorem + text + "\n"
 
 
 def covers(rows, interface):

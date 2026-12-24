@@ -282,9 +282,13 @@ def preserve_from(rows, frame=0):
     changed = frozenset().union(*(writes(row) for row in rows))
     if frame:
         analyze(rows, frame)
-        require(18 not in changed, "write to platform register X18")
+    for i, row in enumerate(rows):
+        for r in sorted(writes(row)):
+            require(r < 18 or frame and r != 18, f"word {i} ({row.tag}) writes {'SP' if r == 31 else f'X{r}'}. "
+                    "A function that keeps abi must " + ("leave X18 unchanged" if frame else
+                    "leave X18 to X30 and SP unchanged, or save and restore them in a declared frame"))
+    if frame:
         changed = frozenset(r for r in changed if r < 18)
-    require(all(0 <= r < 18 for r in changed), "write to platform, callee-save, link or stack")
     return max(changed, default=-1) + 1
 
 
@@ -383,19 +387,24 @@ abbrev costFor (xs : {domain}) := steps {arg}"""
     return (prelude + "\n\n" if prelude else "") + defs, f"(steps {arg})"
 
 
-def emit(rows, interface: Interface, *, steps=None):
+def emit(rows, interface: Interface, *, steps=None, keep=None):
     """State the contract inside a linked function namespace.
 
     For non-linear control, the consumer provides a Lean cost expression
     including RET. Use a string over n or InputCost over xs. Every exit still has to
     prove its actual run and recorded length equal to this expression.
+    A function with calls passes `steps` and `keep`, which include its callees.
     """
     rows = tuple(rows)
-    _check_listing(rows, interface)
-    keep = preserve_from(rows, interface.frame)
+    linked = keep is not None
+    if not linked:
+        _check_listing(rows, interface)
+        keep = preserve_from(rows, interface.frame)
     src, dst = interface.input, interface.result
     if interface.length is None:
-        if isinstance(steps, BranchCost):
+        if linked:
+            cost, cycles = f"abbrev steps : Nat := {steps}", "steps"
+        elif isinstance(steps, BranchCost):
             require(any(r.flow != "next" for r in rows[:-1]), "missing scalar branch")
             cost = steps.prelude + f"\n\nabbrev steps (s : State) : Nat := {steps.expr}"
             cycles = "(steps s)"
@@ -435,7 +444,7 @@ abbrev stackScope (s : State) : BitVec 64 → Prop := KitMem.InFootX (bottom s) 
         abi = f"{list(interface.inputs)}, {dst}, {interface.frame}"
     if interface.length is not None:
         domain = interface.array_type
-    if exact_scalar(rows, interface):
+    if not linked and exact_scalar(rows, interface):
         result = f"""def result (s : State) (value : BitVec 64) : StateSnap :=
   {{ initial s with g := s.regs.gpr.setIfInBounds {dst} value }}
 
@@ -463,7 +472,7 @@ def Done (s : State) (acc : BitVec {interface.result_bits}) (u : State) : Prop :
 {result}
 def Spec (img : Image) (shape : {interface.shape}) (f : {domain}) : Prop :=
   shape = abi ∧ ∀ (plan : AccessPlan) (E : Env) (s : State){binder},
-    Loaded img plan E → E.Safe → CodeDet E.code → At E (site img 0) s →
+    {'Linked' if linked else 'Loaded'} img plan E → E.Safe → CodeDet E.code → At E (site img 0) s →
     {grant}E.ret.toNat < 2^55 → s.regs.gpr[30] = E.ret →
     ∃ dst, Run E {cycles} s dst ∧ Recorded plan E {scope} {cycles} s dst ∧
       dst.regs._PC = E.ret ∧ Done s (f {arg}) dst

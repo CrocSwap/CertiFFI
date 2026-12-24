@@ -44,6 +44,7 @@
   generated code.
 - More constants that do not fit their type are refused: shifts, casts, sums of written numbers, and many named or
   computed constants. The guide says which cases the tool does not check.
+- A function may now call certified functions with `bl` and continue afterwards. The guide lists the rules.
 
 ## v0.1 (2026-12-22)
 

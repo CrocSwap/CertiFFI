@@ -6,7 +6,7 @@ import unittest
 from unittest.mock import patch
 
 from ..encodings import decode
-from . import certification, interrupted, test_known_call as known
+from . import certification, interrupted, test_known_call as known, test_known_return as returning
 from .call_graph import calls
 from .compose import ENCODINGS
 from .linked import _function
@@ -17,15 +17,20 @@ LISTINGS = {**known.KnownCallTests.NESTED, "same": (0x1030, (ADD1, ADD1, RET))}
 TEXT = cert("bump") + cert("thrice") + cert("again", known.KnownCallTests.PAIR) + cert("same")
 
 
+def functions(listings):
+    pcs = {n: pc for n, (pc, _) in listings.items()}
+    entries = {pc: {n} for n, pc in pcs.items()}
+    out = {}
+    for n, (pc, words) in listings.items():
+        rows = [decode(n, i, w, ENCODINGS) for i, w in enumerate(words)]
+        out[n] = _function(n, pc, tuple(words), calls(n, rows, pc, pcs, entries))
+    return out
+
+
 class InterruptedTests(unittest.TestCase):
     def setUp(self):
-        self.functions = {}
+        self.functions = functions(LISTINGS)
         self.image = known.KnownCallTests().generate(LISTINGS, TEXT)["Image"]
-        pcs = {n: pc for n, (pc, _) in LISTINGS.items()}
-        entries = {pc: {n} for n, pc in pcs.items()}
-        for n, (pc, words) in LISTINGS.items():
-            rows = [decode(n, i, w, ENCODINGS) for i, w in enumerate(words)]
-            self.functions[n] = _function(n, pc, tuple(words), calls(n, rows, pc, pcs, entries))
 
     def modules(self, image=None):
         return interrupted.emit(image or self.image, self.functions, "Test", "Demo", "Test.Author")
@@ -167,6 +172,20 @@ class InterruptedTests(unittest.TestCase):
         self.assertIn("2-byte elements at alignment 1", gap("ldrhU", 1, 3, 1, 0))
         self.assertIn("8-byte elements at alignment 4", gap("strReg", 4, 1, 2, 3, 1, 1, 0))
         self.assertIn("no retry proof", gap("mrs", 1))
+
+    def test_call_that_returns(self):
+        # The caller continues after its BL. Both ways to save X30 have a retry proof.
+        link = (0xF81F0FFE, returning.TRIPLE, returning.b(2, 0x1010, 0x1000, link=True), 0xF84107FE, RET)
+        for name, top in (("pair", returning.once(0x1010)), ("x30 alone", (0x1010, link))):
+            with self.subTest(name):
+                listings = {**returning.BUMP, "top": top}
+                image = returning.KnownReturnTests().image(listings, cert("bump") + returning.framed("top", 16))
+                modules, gaps = interrupted.emit(image, functions(listings), "Test", "Demo", "Test.Author")
+                text = modules["Retry"] + modules["Interrupted"]
+                self.assertIn("theorem _root_.Demo.bump.interrupted", text)
+                self.assertEqual(gaps, {})
+                self.assertIn("theorem _root_.Demo.top.interrupted", text)
+                self.assertIn("RetryPlan.both retries _root_.Test.Demo.bump.retries", text)
 
     def test_unexpected_spec(self):
         for old, new in (("    Loaded img plan E → E.Safe →", "    E.Safe → Loaded img plan E →"),

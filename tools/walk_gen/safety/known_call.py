@@ -30,6 +30,7 @@ class Contract:
     branched: bool     # The step count depends on the entry registers.
     cost: str          # Lean expression over s.regs.gpr[r].
     reaches: tuple     # All functions below it, callees first, without itself.
+    tail: bool = False # It ends in a branch, so its last RET is in another function.
 
 
 def call(fn):
@@ -115,7 +116,7 @@ class Tail:
         try:
             preserve_from(self.fn.rows[:-1])
         except ValueError as exc:
-            gap(f"{exc}. A function that keeps abi must leave X18 to X30 and SP unchanged")
+            gap(exc)
         known = set(a.scalar_inputs).union(*(writes(r) for r in self.fn.rows[:-1]))
         for r in c.inputs:
             if r not in known:
@@ -134,7 +135,17 @@ class Tail:
         return max(self.child.keep, preserve_from(self.fn.rows[:-1]))
 
     def contract(self, cost):
-        return Contract(self.fn.name, self.interface, False, self.keep, self.child.branched, cost, self.reaches)
+        return Contract(self.fn.name, self.interface, False, self.keep, self.child.branched, cost, self.reaches, True)
+
+
+def linked_definition(t):
+    """The premise about the code: this function and every function it reaches."""
+    loaded = " ∧\n    ".join(["Loaded img plan E", *(f"_root_.{t.root}.{t.layout}.{n}.Loaded img plan E"
+                                                      for n in t.reaches)])
+    return f"""/-- The code of this function and of every function it reaches. -/
+def Linked (img : Image) (plan : AccessPlan) (E : Env) : Prop :=
+    {loaded}
+"""
 
 
 def _spec(t, cost):
@@ -144,16 +155,11 @@ def _spec(t, cost):
     shape = (f"{list(a.inputs)}, {a.result}, 0" if a.extra_inputs else f"{a.input}, none, {a.result}, 0")
     cycles = "(steps s)" if t.child.branched else "steps"
     binder = " (s : State)" if t.child.branched else ""
-    loaded = " ∧\n    ".join(["Loaded img plan E", *(f"_root_.{t.root}.{t.layout}.{n}.Loaded img plan E"
-                                                      for n in t.reaches)])
     return cycles, f"""def abi : {a.shape} := ⟨{shape}⟩
 
 abbrev steps{binder} : Nat := {cost}
 
-/-- The code of this function and of every function it reaches. -/
-def Linked (img : Image) (plan : AccessPlan) (E : Env) : Prop :=
-    {loaded}
-
+{linked_definition(t)}
 def Same (s : State) (g : Vector (BitVec 64) 31) : Prop :=
   ∀ j (hj : j < 31), {t.keep} ≤ j → g[j] = s.regs.gpr[j]
 
