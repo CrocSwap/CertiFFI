@@ -205,6 +205,16 @@ certify Unit.f (a : U32 @ x3) (b : U32 @ x2) returns U32 @ x1 frame 0 keeps abi
         self.assertNotIn("function it reaches", summary(report))
         self.assertIn("includes the code of every function it reaches", summary({**report, "calls": True}))
 
+    def test_summary_names_interrupted_results(self):
+        report = dict(stage="complete", status="pass", abi="scalar", accepted={
+            "certificates": [{"theorem": f"Demo.{n}.certified", "model": n} for n in "fgh"]})
+        self.assertNotIn("INTERRUPTED", summary(report))
+        gap = dict(function="g", word=0, instruction="strPre", reason="no retry proof for this instruction")
+        text = summary({**report, "interrupted": dict(symbols=["f"], missing={"g": gap, "h": gap})})
+        self.assertIn("INTERRUPTED RUNS: f.interrupted is proved for the same model", text)
+        self.assertIn("NO RESULT FOR INTERRUPTED RUNS of g: word 0 (strPre): no retry proof for this", text)
+        self.assertIn("NO RESULT FOR INTERRUPTED RUNS of h: word 0 (strPre) in g, which it reaches: no", text)
+
     def test_summary_names_scalar_and_array_witnesses(self):
         report = dict(stage="complete", status="pass", abi="array", scalar_functions=["f"], accepted={
             "certificates": [{"theorem": f"Demo.{n}.certified", "model": n} for n in "fg"]})

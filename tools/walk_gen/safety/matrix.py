@@ -467,9 +467,19 @@ def _summary(report):
             f"WARNING: the header passes {', '.join(ours)} in this order, but {model} names its parameters in the "
             f"order {', '.join(theirs)}. Arguments go by position, not by name. Check that this is what you mean.\n"
             for model, ours, theirs in report.get("reordered", ()))
+        asked = report.get("interrupted", {"symbols": (), "missing": {}})
+        interrupted = "".join(
+            f"INTERRUPTED RUNS: {fn}.interrupted is proved for the same model. Under its own entry conditions, "
+            "every execution with interrupts that returns ends with the same user registers and declared memory "
+            "as the certified run. It does not promise that the execution returns.\n"
+            for fn in asked["symbols"]) + "".join(
+            f"NO RESULT FOR INTERRUPTED RUNS of {fn}: word {gap['word']} ({gap['instruction']})"
+            f"{'' if gap['function'] == fn else ' in ' + gap['function'] + ', which it reaches'}: {gap['reason']}. "
+            "The certificate above covers runs without interruption only.\n"
+            for fn, gap in asked["missing"].items())
         return (f"PASS  {theorem}\n"
                 f"{subject}: {models}, as defined in the author file.\n"
-                f"{warning}"
+                f"{warning}{interrupted}"
                 "For every valid entry with the declared code loaded and a matching access plan, "
                 "there is a run without interruption to the return address in X30 with the model "
                 "result, promised register preservation and recorded accesses.\n"
