@@ -57,7 +57,7 @@ theorem written_quiet (r : Regs) (a b c : BitVec 64) (d : BitVec 32) :
     (written r a b c d).«__ThisInstrEnc» = .__A64 := ⟨rfl, rfl, rfl⟩
 
 theorem written_word (r : Regs) (a b c : BitVec 64) (d : BitVec 32) :
-    Register.__ThisInstr.get (written r a b c d) = OSWitness.Machine.eretWord := by
+    Register.__ThisInstr.get (written r a b c d) = IsaWitness.Std.Cycle.eretWord := by
   unfold written
   rfl
 
@@ -107,7 +107,7 @@ theorem moved (h : Landed t) : t ≠ sC := by
   obtain ⟨a,b,c,regs⟩ := h.regs
   have w := written_word sC.regs a b c (debugPipe sC.regs)
   rw [← regs, eq, empty] at w
-  have n : Register.__ThisInstr.get (initial .comparator ∅).regs ≠ OSWitness.Machine.eretWord := by decide +kernel
+  have n : Register.__ThisInstr.get (initial .comparator ∅).regs ≠ IsaWitness.Std.Cycle.eretWord := by decide +kernel
   exact n w
 
 /-- A deployment of the signer: the measured chip, every run admitted. -/

@@ -38,7 +38,7 @@ def handlerRegs (g : Vector (BitVec 64) 31) (sp pc : BitVec 64) (b : Bool) : Reg
     30 29 (BitVec.slice (piped u) 29 2)) u
   let q := Register.ShouldAdvanceSS.set true (Register.ShouldAdvanceIT.set false (Register._EDSCR.set (piped u) r1))
   let f := Register.InGuardedPage.set b q
-  Register.SEE.set 203 (Register.__currentCond.set 0xE#4 (Register.__ThisInstr.set OSWitness.Machine.eretWord
+  Register.SEE.set 203 (Register.__currentCond.set 0xE#4 (Register.__ThisInstr.set IsaWitness.Std.Cycle.eretWord
     (Register.__ThisInstrEnc.set .__A64 (Register.__ExclusiveMonitorSet.set false
       (Register.__BranchTaken.set false f)))))
 def mid (g : Vector (BitVec 64) 31) (sp pc : BitVec 64) (m : St) (b : Bool) :=
