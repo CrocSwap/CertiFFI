@@ -203,6 +203,15 @@ class LeanTests(unittest.TestCase):
             text = wraps.message(dict(ran=True, inputs=1, places=[place]))
             self.assertIn(f"Not checked: `{shown}` in f, line {line}. This form is often a range test that wraps on "
                           "purpose. For `a` below 100 the difference wraps.", text)
+        # The parts as the author wrote them, not the watches of the check; a chain of names (R1 1e1b).
+        for body, x in (("let d := (a + b) / 2 - 100\n  if d >= 50 then 1 else 0", "(a + b) / 2"),
+                        ("let d := (if a < b + 1 then a else b) - 100\n  if d >= 50 then 1 else 0",
+                         "if a < b + 1 then a else b"),
+                        ("let d := a - 100\n  let e := d\n  if e >= 50 then 1 else 0", "a")):
+            found = self.look(f"def f (a b limit : U) : U :=\n  {body}")
+            text = wraps.message(dict(ran=True, inputs=1, places=found))
+            self.assertNotIn("Wraps.", text)
+            self.assertIn(f"For `{x}` below 100 the difference wraps.", text)
         # At most three for each definition, then how many more.
         body = "def f (a b limit : U) : U :=\n" + "".join(
             f"  if a - {c} >= 9 then {c} else\n" for c in (10, 20, 30, 40, 50)) + "  0"

@@ -172,12 +172,13 @@ def isTest (side other : Expr) : Bool :=
   | some (``HSub.hSub, _, b) => isNumeral b && isNumeral other
   | _ => false
 
-/-- A name that a `let` gave a value stands here for that value, without its own watch. -/
-def unlet (e : Expr) : MetaM Expr := do
-  let mut e := e.consumeMData
+/-- A name that a `let` gave a value stands here for that value, without its own watch, also
+through a chain of such names (R1). -/
+partial def unlet (e : Expr) : MetaM Expr := do
+  let e := e.consumeMData
+  if e.isAppOfArity ``value 6 then return ← unlet (e.getArg! 3)
   if let .fvar id := e then
-    if let some v := (← id.getDecl).value? then e := v.consumeMData
-  if e.isAppOfArity ``value 6 then e := e.getArg! 3
+    if let some v := (← id.getDecl).value? then return ← unlet v
   return e
 
 /-- In a carry or range test the top operation wraps on purpose. Its operands are still watched. -/
@@ -187,6 +188,16 @@ def inside (first last side other : Expr) : MetaM Expr := do
   let x' ← if x == other then pure x else watch first last x
   let y' ← if y == other || isNumeral y then pure y else watch first last y
   return side.replace fun s => if s == x then some x' else if s == y then some y' else none
+
+/-- The author's term again, without the watches of this file, for a note that quotes a part of it (R1). -/
+def authored (e : Expr) : MetaM Expr :=
+  Meta.transform e (post := fun s => do
+    if s.isAppOfArity ``value 6 then return .done (s.getArg! 3)
+    if s.isAppOfArity ``cut 4 then return .done (mkApp2 (mkConst ``BitVec.ofNat) (s.getArg! 2) (s.getArg! 3))
+    if s.isAppOfArity ``Eq 3 && (s.getArg! 1).isAppOfArity ``decided 6 then
+      let w := (s.getArg! 1).getArg! 2
+      if w.isAppOfArity ``Decidable.decide 2 then return .done (w.getArg! 0)
+    return .continue)
 
 /-- The written operand below brackets. -/
 partial def written (s : Syntax) : Syntax :=
@@ -213,7 +224,7 @@ partial def written (s : Syntax) : Syntax :=
     else if let some (``HSub.hSub, x, c) := arith? (if isTest a b then a else b) then
       -- `x - c` named by a `let`: the place of the comparison, with the parts as Lean shows them.
       let shown (e : Expr) : TermElabM String := do
-        return (toString (← ppExpr e)).replace "\n" " "
+        return (toString (← ppExpr (← authored e))).replace "\n" " "
       IO.println s!"{head}\t-1\t{← shown x}\t-1\t{← shown c}"
     return mkAppN e.getAppFn #[type, inst, ← inside first last a b, ← inside first last b a]
   if !(isArith a || isArith b) then return e
