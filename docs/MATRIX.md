@@ -2,6 +2,8 @@
 
 **One first run took about 15 minutes.** Allow time for dependencies on a cold Lake cache. Before invoking Lake, the runner parses the header, checks the ELF and generates source for the function and its concrete examples. Lean still has to check the proofs. Keep the build products for later runs.
 
+These are single tests on a GB10, not limits. The longest function without a branch and without loads that passed has 60 instructions. It took 14 minutes and 9 GB of memory, so a computer with 8 GB is not enough for it. With one branch, 30 instructions passed. With loads from a table, the automatic proof stopped at about 20 instructions. With a proof by hand, 38 and 59 passed.
+
 Use Python 3 and the pinned Lean toolchain in the root of a clean CertiFFI checkout. Keep your ELF, author file and output outside the checkout. Set `FROZEN` to the supplied full commit hash and `D` to the absolute path of your input directory.
 
 ## Choose a header
@@ -77,8 +79,6 @@ A model can also wrap on some inputs only. In `if a + b ≤ limit then 1 else 0`
 The note is a help and not a proof. If it finds nothing, numbers can still wrap on an input that the samples miss. The message shows at most three places of each definition, and result.json has all of them. Some wraps are not reported even if a sample meets them. Outside a comparison with `<`, `≤`, `>` or `≥` these are `x + 1` at the largest value and any other result that is right when you read the numbers as signed, or right when you read them as unsigned. In a comparison these are two common tests that use wrapping: `a + b < a`, and a range test with constants such as `x - 48 ≤ 9`. The check also does not look at bits lost by a shift, by `setWidth`, by `BitVec.ofInt` or by a cast such as `(n : U8)`, at a power whose exponent is not a written number up to 64, at a negation by itself, at `Nat` subtraction that stops at 0, at an operation written with `|>.`, at one passed on without all its arguments, such as `.add` or `BitVec.mul 3`, or at the arithmetic inside library functions other than `List.sum`. The samples are the same in every run, so running it again finds nothing new.
 
 Do not give a helper definition the name of a library definition. If you define your own `max` in `namespace Demo`, then `max` in your model means yours, but a reader takes it for the library's. The tool refuses this and names the definition. Choose another name. The model itself may have such a name. The tool also refuses a helper that you add directly to a library's namespace, such as your own `BitVec.umin`. It accepts one in a namespace of yours that repeats the library's name, such as `Bank.BitVec.umin`. Inside `namespace Bank` you can write it as `BitVec.umin`, and a reader may take it for a library definition. So do not repeat library names in your own namespaces.
-
-These are single tests on a GB10, not limits. The longest function without a branch and without loads that passed has 60 instructions. It took 14 minutes and 9 GB of memory, so a computer with 8 GB is not enough for it. With one branch, 30 instructions passed. With loads from a table, the automatic proof stopped at about 20 instructions. With a proof by hand, 38 and 59 passed.
 
 ### Loops that run a pointer up to an end pointer
 
