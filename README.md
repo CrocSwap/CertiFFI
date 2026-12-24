@@ -7,7 +7,8 @@ operating system are taken on trust. But nobody runs source code. What runs is a
 an operating system that interrupts it whenever it likes.
 
 CertiFFI proves things about that binary. It takes the actual Arm instructions in the file you ship and shows, in
-[Lean](https://lean-lang.org), that running them gives the right answer.
+[Lean](https://lean-lang.org), that running them gives the right answer under conditions that are part of each
+statement. Today these conditions are narrow (see [Where it stands](#where-it-stands)).
 
 ## Three parts
 
