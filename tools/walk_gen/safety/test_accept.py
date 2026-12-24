@@ -302,6 +302,17 @@ end {kind}Case
         with self.assertRaisesRegex(ValueError, "'axiom' is not allowed"):
             self.read(text.replace("def f", "axiom g : False\ndef f"))
 
+    def test_types_in_brackets(self):
+        array = "(a : roArray (BitVec {}) @ x0 length x1) returns U32 @ x0"
+        for line in (*(array.format(n) for n in (8, 16, 32, 64)),
+                     "(a : roArray (BitVec 32) @ x0 length x1) (k : (BitVec 32) @ x2) returns U32 @ x0",
+                     "(a : roArray (BitVec 32) @ x0 endAt x1) (b : roArray (BitVec 32) @ x2 sameLength a) returns U32 @ x0",
+                     "(d : woArray (BitVec 8) @ x0 length x2) (a : roArray (BitVec 8) @ x1 length x2) returns void disjoint d a",
+                     "(d : rwArray (BitVec 32) @ x0 fixed 4) returns void", "(x : (BitVec 64) @ x0) returns x0"):
+            with self.subTest(line):
+                text = HEAD + ONE + f"abbrev U32 := BitVec 32\ncertify Demo.a {line} frame 0 keeps abi\n  models plusOne\n"
+                self.assertEqual(self.read(text), "plusOne")
+
     def test_refused_with_line(self):
         for name, text, line in (
                 ("kernel off", KERNEL, 4), ("axiom printer", AXIOM, 4), ("macro", MACRO, 3),
@@ -553,6 +564,15 @@ def all (x : U) : U :=
         self.assertRegex(" ".join(answer["unsure"]), r"^line \d+: `f\d+` converts a number to BitVec 8, but computing it "
                          r"here is too costly. Check that it is below 256$")
 
+    def test_a_doubtful_number_in_a_namespace(self):
+        text = (HEAD + "namespace A\ndef f (x : BitVec 8) : U := (match x with | 0 => 1 | _ => 0) + match x.toNat with | 256 => 1 | _ => 0\n"
+                "def g (x : U) : U := f (x.setWidth 8)\nend A\n")
+        self.build(text + ONE + cert("plusOne"))
+        self.assertEqual(self.shown(text + cert("A.g")), "A.g")
+        # The compiled file and the text differ here. A second reading with an error never excuses a number.
+        with self.assertRaisesRegex(ValueError, "differently a second time. Report this to the tool owner"):
+            self.shown(text.replace("A\ndef f", "A\ndef e : U := nothing\ndef f") + cert("A.g"))
+
     def test_names_that_hide_the_library(self):
         text = (HEAD + "abbrev Money := U\nnamespace Bank\n"
                 "def BitVec.ofNat (w _n : Nat) : BitVec w := (0 : BitVec w)\n"
@@ -656,6 +676,20 @@ def first (x : U) : U := x + BitVec.ofNat 64 (get pair.1)
 def second (x : U) : U := x + BitVec.ofNat 64 (get (alias).down)
 def third (x : U) : U := x + BitVec.ofNat 64 (get (by exact C.pair.left))
 def fourth (x : U) : U := x + BitVec.cast (C.pair.right |> fun _ => rfl) x
+-- Lean shares proofs of one statement, so the compiled models below hold no name of a theorem.
+def decoy : Nat := get (by rfl : 7 = 7)
+theorem seven : (7 = 7) ∧ True := ⟨rfl, trivial⟩
+def named (x : U) : U := x + BitVec.ofNat 64 (get seven.1)
+def exact (x : U) : U := x + BitVec.ofNat 64 (get (by exact seven.1))
+def have_ (x : U) : U := x + BitVec.ofNat 64 (get (by have := seven.1; assumption))
+def solved (x : U) : U := x + BitVec.ofNat 64 (get (by solve_by_elim [seven.1]))
+def eight : 8 = 8 := rfl
+def search (x : U) : U := x + BitVec.ofNat 64 (get (by exact? : 8 = 8))
+-- Lean shares matches too. The model `good` has nothing to do with `wrong`.
+def wrong (x : BitVec 8) : U := match x with | 256 => 1 | _ => 0
+def good (x : U) : U := match x.setWidth 8 with | 0 => 1 | _ => 0
+abbrev U32 := BitVec 32
+def cash (x : BitVec 32) : BitVec 32 := x
 """
         self.build(text + ONE + cert("plusOne"))
         part, = self.answer(text + cert("both"))["shown"]
@@ -670,6 +704,15 @@ def fourth (x : U) : U := x + BitVec.cast (C.pair.right |> fun _ => rfl) x
                              ("third", ["C.pair", "get"]), ("fourth", ["C.pair"])):
             part, = self.answer(text + cert(model))["shown"]
             self.assertEqual([d["name"] for d in part["definitions"]], ["U", *names, model])
+        for model in ("named", "exact", "have_", "solved"):
+            with self.subTest(model), self.assertRaisesRegex(ValueError, "the model uses the theorem seven"):
+                self.shown(text + cert(model))
+        # A tactic found `eight`. The statement stands in the text of the model.
+        self.assertEqual([d["name"] for d in self.answer(text + cert("search"))["shown"][0]["definitions"]],
+                         ["U", "get", "eight", "search"])
+        self.assertEqual(self.shown(text + cert("good")), "good")
+        part, = self.answer(text + cert("cash").replace("x : U @ x0) returns x0", "x : U32 @ x0) returns U32 @ x0"))["shown"]
+        self.assertEqual([d["name"] for d in part["definitions"]], ["U32", "cash"])
         with self.assertRaisesRegex(ValueError, "the model uses the theorem more"):
             self.shown(text + cert("used"))
 
