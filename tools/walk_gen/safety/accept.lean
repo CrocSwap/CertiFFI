@@ -3,7 +3,8 @@ import Lean
 
 /-! Decide what an author file may say, and whether its finished certificate counts.
 
-This file is run as a program (`lean --run`). It never elaborates the author's text.
+This file is run as a program (`lean --run`). It elaborates the author's text only to explain a doubtful number in a
+pattern (`typed`), after it has read the whole file, and only to refuse it.
 
 * `syntax FILE START MODULE` parses the rendered author file with the parsers of the given
   module and refuses everything except plain definitions, theorems, namespaces, `open`,
@@ -202,7 +203,8 @@ def leaves (stx : Syntax) : Array String := Id.run do
   for s in stx.topDown do
     match s with
     | .atom _ v => out := out.push v
-    | .ident _ _ v _ => out := out.push v.toString
+    -- An opening bracket can hold a name without letters, for hygiene.
+    | .ident _ _ v _ => unless v.isAnonymous do out := out.push v.toString
     | _ => pure ()
   return out
 
@@ -750,9 +752,8 @@ def brackets (o : Options) : Options :=
 definitions join as bare constants, so nothing that the author file registers is in force.
 Return the numbers below the model that do not fit their type, the patterns, and Lean's own print of each
 definition whose value is still in the author's terms. -/
-def usualModel (env : Environment) (new : Std.HashMap Name ConstantInfo) (model : Name) :
+def usualModel (env : Environment) (new : Std.HashMap Name ConstantInfo) (mine : Array ConstantInfo) :
     IO (Array Usual.Misfit × Array Usual.Patterns × Array (Name × String)) := do
-  let (_, _, mine) := (order new model).run ({}, #[])
   let work : MetaM (Array Usual.Misfit × Array Usual.Patterns × Array (Name × String)) := do
     for ci in mine do
       let decl ← match ci with
@@ -795,6 +796,45 @@ def Reading.source? (r : Reading) (decl : Name) : Option (Name × Syntax) := Id.
     n := n.getPrefix
   return none
 
+def isTheorem (stx : Syntax) : Bool := stx[1].isOfKind ``Command.theorem
+
+/-- All parts of all names in a text. -/
+def nameParts (stx : Syntax) : NameSet := Id.run do
+  let mut out : NameSet := {}
+  for s in stx.topDown do
+    if s.isIdent then out := s.getId.components.foldl (·.insert ·) out
+  return out
+
+def mentions (parts : NameSet) (decl : Name) : Bool := decl.components.getLast?.any parts.contains
+
+/-- What a pass shows beside the definitions: the certify line up to the model, and a layout line with a record. -/
+def lines (r : Reading) (c : Declared) : Option Syntax × Option Syntax :=
+  ((r.stxs.find? fun s => s[0] matches .atom _ "certify" && s[1].getId == c.symbol).bind fun s => do
+      let i ← s.getArgs.findIdx? (fun a => a matches .atom _ "models")
+      return mkNullNode (s.getArgs.extract 0 (i+2)),
+    r.stxs.find? fun s => s[0] matches .atom _ "layout" && (leaves s).contains "record")
+
+/-- The author's constants that a reader has to see, and the parts of the names in the texts shown: all constants
+below the model, and all below a definition that one of these texts names. Lean can drop such a name. With
+`t : 5 = 5 ∧ True` it puts the proof in place of `t.1`, and a function can still take the 5 from the type of that proof.
+A local name with the same spelling only shows one definition more. -/
+def below (new : Std.HashMap Name ConstantInfo) (r : Reading) (c : Declared) : Array ConstantInfo × NameSet := Id.run do
+  let mut found := ((order new c.model).run ({}, #[])).2
+  let mut parts : NameSet := {}
+  let (line, layout) := lines r c
+  let texts := r.decls.reverse.map fun (n, stx) => (some n, stx)
+  -- A text names only what stands above it. The two lines can name everything.
+  for (name?, stx) in (line.toArray ++ layout.toArray).map (none, ·) ++ texts do
+    if let some name := name? then
+      -- Lean shares compiled matches and proofs between definitions, so they do not lead back to a text.
+      unless !isTheorem stx && found.2.any fun ci => ci matches .defnInfo _ && !ci.name.isInternalDetail &&
+        (r.source? ci.name).any (·.1 == name) do continue
+    let here := nameParts stx
+    parts := here.foldl (·.insert ·) parts
+    for (other, text) in r.decls do
+      if !isTheorem text && mentions here other then found := ((order new other).run found).2
+  return (found.2, parts)
+
 /-- The patterns of all matches, of `if let` and of `matches`, except in proofs. -/
 partial def patternsOf (stx : Syntax) : Array Syntax :=
   if stx.isOfKind ``Term.byTactic then #[] else
@@ -813,17 +853,64 @@ partial def patternNumbers (stx : Syntax) : Array Syntax :=
   else if stx.isOfKind ``«term_+_» then patternNumbers stx[0]
   else stx.getArgs.flatMap patternNumbers
 
-/-- A number written in a pattern that Lean did not keep, while it kept its remainder. -/
-def wrapped (r : Reading) (kept : Array Usual.Patterns) : Option Refusal := Id.run do
+/-- A number written in a pattern, while Lean kept its remainder. -/
+structure Wrapped where
+  refusal : Refusal
+  number : Nat
+  /-- Its place in the text, and the place of its pattern. -/
+  spot : Lean.Syntax.Range
+  pattern : Lean.Syntax.Range
+  /-- Where its declaration ends. -/
+  stop : String.Pos.Raw
+  /-- No match of the declaration kept the number itself. -/
+  sure : Bool
+
+def wrapped (r : Reading) (kept : Array Usual.Patterns) : Array Wrapped := Id.run do
+  let mut out := #[]
   for (name, stx) in r.decls do
     let kept := kept.filter fun p => (r.source? p.decl).any (·.1 == name)
     for pattern in patternsOf stx do
       for s in patternNumbers pattern do
         let some n := s.isNatLit? | continue
-        if kept.any (·.numbers.contains n) then continue
-        for (m, size, name) in kept.flatMap (·.words) do
-          if n ≥ size && n % size == m then
-            return some ⟨s.getPos?.getD 0, Usual.unfit n size name⟩
+        let some (_, size, name) := (kept.flatMap (·.words)).find? fun (m, size, _) => n ≥ size && n % size == m
+          | continue
+        let some spot := s.getRange? | continue
+        out := out.push { refusal := ⟨spot.start, Usual.unfit n size name⟩, number := n, spot
+                          pattern := pattern.getRange?.getD spot, stop := stx.getTailPos?.getD spot.stop
+                          sure := !kept.any (·.numbers.contains n) }
+  return out
+
+/-- One match kept 256 and another kept 0. Compiled matches have no place in the text, so elaborate the file again up
+to these declarations, and take the type that Lean gives the number at its own place, or the word around it as in
+`256#8`. `env` is what the author file imports, and `read` has let every command through. Nothing but these types is
+used afterwards. An error, or a number without a complete type, stops the run. -/
+def typed (ctx : InputContext) (env : Environment) (doubts : Array Wrapped) : IO (Option Refusal) := do
+  let some last := (doubts.map (·.stop.byteIdx)).max? | return none
+  let ctx := mkInputContext (String.Pos.Raw.extract ctx.inputString 0 ⟨last⟩) ctx.fileName
+  let (_, start, _) ← parseHeader ctx
+  let state := (← Elab.IO.processCommands ctx start
+    { Elab.Command.mkState env with infoState.enabled := true }).commandState
+  let fault := IO.userError ("the tool reads the author file a second time to check the numbers " ++
+    "in patterns, and this second reading failed. Report this to the tool owner")
+  if state.messages.toList.any fun m => m.severity == .error && ctx.fileMap.ofPosition m.pos < ⟨last⟩ then throw fault
+  let trees := state.infoState.trees.toArray.map (·.substitute state.infoState.assignment)
+  for d in doubts do
+    let mut known := false
+    for t in trees do
+      let around ← t.foldInfoM (init := #[]) fun c i (out : Array (Bool × Option (Nat × String))) => do
+        let .ofTermInfo i := i | return out
+        let some here := i.stx.getRange? | return out
+        unless here.start ≤ d.spot.start && d.spot.stop ≤ here.stop &&
+            d.pattern.start ≤ here.start && here.stop ≤ d.pattern.stop do return out
+        c.runMetaM i.lctx do
+          try
+            let type ← instantiateMVars (← Meta.inferType i.expr)
+            return out.push (i.stx.isOfKind numLitKind && !type.hasExprMVar, ← Usual.size? type)
+          catch _ => return out
+      known := known || around.any (·.1)
+      if let some (size, name) := (around.filterMap (·.2)).find? (d.number ≥ ·.1) then
+        return some { d.refusal with why := Usual.unfit d.number size name }
+    unless known do throw fault
   return none
 
 /-- The number that an operand spells: `1`, `1#8`, `(1)` or `(1 : U8)`. -/
@@ -873,9 +960,8 @@ def hidden (env : Environment) (new : Std.HashMap Name ConstantInfo) (decl : Nam
 
 /-- A definition that the model uses and that hides a library name. The model itself may be called
 like one, as many functions named max or min are, unless another model uses it. -/
-def misleading (env : Environment) (new : Std.HashMap Name ConstantInfo) (r : Reading) (model : Name) :
-    Option Refusal := Id.run do
-  let (_, _, mine) := (order new model).run ({}, #[])
+def misleading (env : Environment) (new : Std.HashMap Name ConstantInfo) (r : Reading) (model : Name)
+    (mine : Array ConstantInfo) : Option Refusal := Id.run do
   for ci in mine do
     unless ci matches .defnInfo _ && ci.name != model do continue
     if let some lib := hidden env new ci.name then
@@ -886,13 +972,12 @@ def misleading (env : Environment) (new : Std.HashMap Name ConstantInfo) (r : Re
   return none
 
 /-- The names of theorems of the author do not say what a value is, and the message does not show them. For
-`theorem t : ∃ n : U, n = 5`, the value of `t.choose` stands in the theorem only. -/
-def leaning (new : Std.HashMap Name ConstantInfo) (r : Reading) (model : Name) : Option Refusal := Id.run do
-  let (_, _, mine) := (order new model).run ({}, #[])
-  for ci in mine do
-    unless ci matches .thmInfo _ do continue
-    if let some (_, stx) := r.decls.find? (·.1 == ci.name) then
-      return some ⟨stx[1][1].getPos?.getD 0, s!"the model uses the theorem {ci.name}. The pass message shows only " ++
+`theorem t : ∃ n : U, n = 5`, the value of `t.choose` stands in the theorem only. Lean can take a proof of the same
+statement from another definition, so the names in the texts count too. -/
+def leaning (r : Reading) (mine : Array ConstantInfo) (parts : NameSet) : Option Refusal := Id.run do
+  for (name, stx) in r.decls do
+    if isTheorem stx && mentions parts name || mine.any (fun ci => ci.name == name && ci matches .thmInfo _) then
+      return some ⟨stx[1][1].getPos?.getD 0, s!"the model uses the theorem {name}. The pass message shows only " ++
         "definitions, so a reader could not see what the model takes from it. Use definitions only"⟩
   return none
 
@@ -924,11 +1009,9 @@ def foreign (stx : Syntax) : List String := Id.run do
   return out.reverse.eraseDups
 
 /-- What a reader has to check: the layout line if it declares the fields of a record, the certify line up to the
-model, and every definition that the compiled
-model uses, in the words and the order of the file. -/
-def shown (new : Std.HashMap Name ConstantInfo) (r : Reading) (c : Declared) (printed : Array (Name × String)) :
-    Json := Id.run do
-  let (_, _, mine) := (order new c.model).run ({}, #[])
+model, and every definition in `below`, in the words and the order of the file. -/
+def shown (new : Std.HashMap Name ConstantInfo) (r : Reading) (c : Declared) (mine : Array ConstantInfo)
+    (printed : Array (Name × String)) : Json := Id.run do
   let used : NameSet := mine.foldl (init := {}) fun s ci => match ci with
     | .defnInfo _ => ((r.source? ci.name).map fun d => s.insert d.1).getD s
     | _ => s
@@ -937,13 +1020,11 @@ def shown (new : Std.HashMap Name ConstantInfo) (r : Reading) (c : Declared) (pr
     let type := (new[n]?.map (·.type.getForallBody.isSort)).getD false
     json% { name: $(n.toString), written: $(stx[1][1][0].getId.toString), text: $(spelling stx),
             printed: $((printed.find? (·.1 == n)).map (·.2)), type: $type }
-  let line? := (r.stxs.find? fun s => s[0] matches .atom _ "certify" && s[1].getId == c.symbol).bind fun s => do
-    let i ← s.getArgs.findIdx? (fun a => a matches .atom _ "models")
-    return mkNullNode (s.getArgs.extract 0 (i+2))
+  let (line?, layout?) := lines r c
   let line := line?.map spelling
   let letters := ((line?.map foreign).getD [] ++
     ((r.decls.filter fun d => used.contains d.1).toList.flatMap fun d => foreign d.2)).eraseDups
-  let layout := (r.stxs.find? fun s => s[0] matches .atom _ "layout" && (leaves s).contains "record").map spelling
+  let layout := layout?.map spelling
   return json% { layout: $(layout.getD ""), certify: $(line.getD ""), definitions: $texts, letters: $letters,
                  unused: $(((new[c.model]?.bind (·.value?)).map unused).getD []) }
 
@@ -954,16 +1035,19 @@ def inspect (ctx : InputContext) (start : Nat) (env : Environment) (r : Reading)
   let mut unsure := #[]
   let mut parts := #[]
   for c in r.certs do
-    let (misfits, kept, printed) ← usualModel env new c.model
+    let (mine, said) := below new r c
+    let (misfits, kept, printed) ← usualModel env new mine
     let first := (ctx.fileMap.toPosition ⟨start⟩).line
     unsure := unsure ++ (misfits.filter (!·.sure)).map fun m =>
       let (at_, others) := pointed ctx r m
       let lines := ((ctx.fileMap.toPosition at_.pos).line :: others).map fun l => toString (l + 1 - first)
       s!"line {" or ".intercalate lines}: {m.why}"
-    if let some bad := (misfits.find? (·.sure)).map (misplaced ctx start r) <|> wrapped r kept then
-      return located ctx start bad
-    if let some bad := misleading env new r c.model <|> leaning new r c.model then return located ctx start bad
-    parts := parts.push (shown new r c printed)
+    let patterns := wrapped r kept
+    if let some bad := (misfits.find? (·.sure)).map (misplaced ctx start r) <|>
+        (patterns.find? (·.sure)).map (·.refusal) then return located ctx start bad
+    if let some bad ← typed ctx env patterns then return located ctx start bad
+    if let some bad := misleading env new r c.model mine <|> leaning r mine said then return located ctx start bad
+    parts := parts.push (shown new r c mine printed)
   let names := r.certs.map fun c => ((new[c.model]?.bind (·.value?)).map parameters).getD []
   return (((text r).setObjVal! "shown" (toJson parts)).setObjVal! "parameters" (toJson names)).setObjVal! "unsure" (toJson unsure.toList.eraseDups)
 

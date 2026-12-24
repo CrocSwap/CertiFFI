@@ -300,6 +300,20 @@ certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi
             self.assertNotIn("more noise", console.getvalue())
             self.assertIn("Unsolved author goal", summary({**report, "attempt": 2}))
 
+    def test_a_name_of_the_library_is_not_a_fault_of_the_tool(self):
+        head, tail = "abbrev U := BitVec 64\n", "def claim (x : U) : U := x\ncertify Demo.f (x : U @ x0) returns x0\n  models claim\n"
+        for text, line in (("def machine.ret : U := 8\n", 2), ("namespace machine\n/- def -/\ndef ret : U := 8\nend machine\n", 4),
+                           ("def Mine.ret : U := 8\nnamespace A\nend A\ndef ret : U := 8\n", None),
+                           ("-- def machine.ret : U := 8\n", None)):
+            report = dict(stage="Gen.Witnesses", status="command_failed", commands={})
+            with self.subTest(text), TemporaryDirectory() as tmp, self.assertRaises(RuntimeError):
+                (Path(tmp) / "input.lean").write_text(head + text + tail)
+                (Path(tmp) / "Gen.Witnesses.lean").write_text("theorem a : f claim = machine.ret.toNat := rfl\n")
+                record_command(Path(tmp), "Gen.Witnesses", [sys.executable, "-c",
+                               "print(\"error: Test/Gen/Witnesses.lean:1:0: no\"); raise SystemExit(1)"], report)
+            self.assertIn(f"author file line {line}: your definition has the name machine.ret, and the checker uses"
+                          if line else "Tool limit", summary(report))
+
     def test_summary_distinguishes_tool_failure_and_certificates(self):
         for error, expected in (("error: Test/Gen/Image.lean:12:0: unsolved goals", "Tool limit"),
                                 ("Test/Gen/Image.lean:12:0: error: unknown identifier", "Tool limit"),

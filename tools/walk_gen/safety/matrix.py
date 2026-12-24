@@ -561,6 +561,31 @@ def program_value(out, errors):
     return f"{name}:\n{value.strip()}" if value else None
 
 
+def taken_name(out):
+    """The first definition of the author's whose name the failed witnesses use for one of the library's."""
+    author, witnesses = out / "input.lean", out / "Gen.Witnesses.lean"
+    if not author.is_file() or not witnesses.is_file():
+        return None
+    text, used, scopes = typed_spec._headers(author.read_text()), witnesses.read_text(), []
+    models = {m.split(".")[-1] for m in re.findall(r"\bmodels\s+([\w.]+)", text)}
+    for number, line in enumerate(text.split("\n"), 1):
+        m = re.match(r"\s*(namespace|section|end|def|abbrev|theorem)\b[ \t]*([\w.]*)", line)
+        if not m:
+            continue
+        if m[1] == "end":
+            del scopes[-1:]
+        elif m[1] in ("namespace", "section"):
+            scopes.append(m[2] if m[1] == "namespace" else "")
+        else:
+            name = ".".join(filter(None, [*scopes, m[2]]))
+            if "." in name and m[2].split(".")[-1] not in models and re.search(
+                    rf"(?<![\w.]){re.escape(name)}(?!\w)", used):
+                return (f"author file line {number}: your definition has the name {name}, and the checker uses the same "
+                        "name from the library. This is probably why the check failed. Choose another name. If that does "
+                        "not help, report Gen.Witnesses.log to the tool owner")
+    return None
+
+
 def loop_goals(detail):
     """Keep the named pure fields of the generator's value obligation structure."""
     fields = []
@@ -732,6 +757,8 @@ def _summary(report):
                         "pass 2. See " + report["author_errors"])
             return "Author check failed. See " + report.get("author_errors", "Author.log")
         if stage in ("Gen.Paths", "Gen.Image", "Gen.Cases", "Gen.Witnesses", "Gen.Retry", "Gen.Interrupted"):
+            if report.get("taken_name"):
+                return f"Check failed at {stage}. {report['taken_name']}"
             if report.get("generated_timeout"):
                 return (f"Tool limit in {stage}. The checker's generated proof ran out of its budget. Often the function "
                         "has too many instructions for this form. A pass-2 proof cannot fix this. Try a smaller function "
@@ -770,6 +797,8 @@ def record_command(out, key, args, report):
             report["generated_error"] = bool(re.search(
                 rf"^(?:error: {location}|{location} error:)", text, re.MULTILINE))
             report["generated_timeout"] = report["generated_error"] and exhausted(text)
+            if key == "Gen.Witnesses" and report["generated_error"] and (taken := taken_name(out)):
+                report["taken_name"] = taken
         if key in ("Author", "Goals") and (detail := author_errors(text)):
             note = out / f"{key}-errors.txt"
             note.write_text(detail + "\n", encoding="utf-8")

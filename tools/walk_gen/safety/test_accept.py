@@ -311,6 +311,17 @@ theorem Stand.Concrete.count.{kind}Case.witnessed :
         with self.assertRaisesRegex(ValueError, "'axiom' is not allowed"):
             self.read(text.replace("def f", "axiom g : False\ndef f"))
 
+    def test_types_in_brackets(self):
+        array = "(a : roArray (BitVec {}) @ x0 length x1) returns U32 @ x0"
+        for line in (*(array.format(n) for n in (8, 16, 32, 64)),
+                     "(a : roArray (BitVec 32) @ x0 length x1) (k : (BitVec 32) @ x2) returns U32 @ x0",
+                     "(a : roArray (BitVec 32) @ x0 endAt x1) (b : roArray (BitVec 32) @ x2 sameLength a) returns U32 @ x0",
+                     "(d : woArray (BitVec 8) @ x0 length x2) (a : roArray (BitVec 8) @ x1 length x2) returns void disjoint d a",
+                     "(d : rwArray (BitVec 32) @ x0 fixed 4) returns void", "(x : (BitVec 64) @ x0) returns x0"):
+            with self.subTest(line):
+                text = HEAD + ONE + f"abbrev U32 := BitVec 32\ncertify Demo.a {line} frame 0 keeps abi\n  models plusOne\n"
+                self.assertEqual(self.read(text), "plusOne")
+
     def test_refused_with_line(self):
         for name, text, line in (
                 ("kernel off", KERNEL, 4), ("axiom printer", AXIOM, 4), ("macro", MACRO, 3),
@@ -327,7 +338,7 @@ theorem Stand.Concrete.count.{kind}Case.witnessed :
                       "noncomputable section", "open Classical", "set_option compiler.small 0",
                       "opaque f : U → U", "run_cmd pure ()", "#eval 1", "#exit", "import Lean",
                       "open Lean", "open Nat (succ)", "open scoped BitVec", "open Nat in def f := 1",
-                      "mutual def f := 1 end", "structure S where", "example : True := trivial",
+                      "mutual def f := 1 end", "alias f := plusOne", "structure S where", "example : True := trivial",
                       "initialize pure ()", "namespace Lean.Parser", "def Lean.Parser.f := 1",
                       "def f : U := by run_tac pure ()", "def f : U := by_elab pure (.lit (.natVal 1))",
                       "theorem t : True := by set_option maxRecDepth 9 in trivial",
@@ -453,6 +464,19 @@ def all (x : U) : U :=
              "257 does not fit BitVec 8, it would mean 1"),
             ("U8", "if let 256 := x then 1 else 0", "256 does not fit BitVec 8, it would mean 0"),
             ("U8", "if x matches 7 | 257 then 1 else 0", "257 does not fit BitVec 8, it would mean 1"),
+            # Another match keeps the same number for a good reason, before or after.
+            ("U8", "(match x with | 256 => 1 | _ => 0) + (match x.toNat with | 256 => 0 | _ => 0)",
+             "256 does not fit BitVec 8, it would mean 0. " + advice),
+            ("U8", "(match x.toNat with | 256 => 0 | _ => 0) + (match x with | 0 => 1 | _ => 0) + "
+             "match x with | 256 => 1 | _ => 0", "256 does not fit BitVec 8"),
+            ("U8", "(match x.toNat with | 256 => 0 | _ => 0) + match x with | 256#8 => 1 | _ => 0", "256 does not fit BitVec 8"),
+            ("U8", "(match x.toNat with | 256 => 0 | _ => 0) + match x with | .ofNat 8 256 => 1 | _ => 0", "256 does not fit"),
+            ("U8", "(match x.toNat with | 256 => 0 | _ => 0) + match x with | (256 : U8) => 1 | _ => 0", "256 does not fit"),
+            ("U8", "if let 256 := x then 1 else if let 256 := x.toNat then 1 else 0", "256 does not fit BitVec 8"),
+            ("U8", "if x matches 7 | 256 then 1 else if x.toNat matches 256 then 1 else 0", "256 does not fit BitVec 8"),
+            ("U8", "match x.toNat, some x with | 256, _ => 1 | _, some 256 => 2 | _, _ => 0", "256 does not fit BitVec 8"),
+            ("U8", "match (x, x.toNat) with | (256, 256) => 1 | _ => 0", "256 does not fit BitVec 8"),
+            ("U8", "(fun | 256 => 1 | _ => (0 : U)) x + match x.toNat with | 256 => 0 | _ => 0", "256 does not fit BitVec 8"),
             ("U16", "if x < 65536 then 1 else 0", "65536 does not fit BitVec 16"),
             ("U32", "if x < 4294967296 then 1 else 0", "4294967296 does not fit BitVec 32"),
             ("U", "if x < 18446744073709551616 then 1 else 0", "18446744073709551616 does not fit BitVec 64"),
@@ -516,6 +540,9 @@ def all (x : U) : U :=
             ("U8", "match x with | 0 => if h : x.toNat < 9 then BitVec.ofNat 64 (⟨x.toNat, by exact "
              "(match x.toNat, h with | 256, h => h | _, h => h)⟩ : Fin 9).val else 0 | _ => 1"),
             ("U8", "match x.toNat, x with | 256, 0 => 1 | 300, 44 => 2 | n + 2, _ => 3 | _, _ => 0"),
+            ("U8", "(match x with | 0 => 1 | _ => 0) + (match x.toNat with | 256 => 1 | _ => 0)"),
+            ("U8", "(match x with | 0 => 1 | _ => 0) + (match x.setWidth 16 with | 256#16 => 1 | 512 => 2 | _ => 0)"),
+            ("U8", "match (x, x.toNat) with | (0, 256) => 1 | (255, n + 256) => BitVec.ofNat 64 n | _ => 0"),
             ("U8", "if x < 1 <<< 7 then 1 else 0"), ("U8", "if x < 1#8 <<< 7 then 1 else 0"),
             ("U8", "if x < 0 <<< 9 then 1 else 0"), ("U8", "if x.toNat < 1 <<< 8 then 1 else 0"),
             ("U32", "if x < 0xFF00 <<< 8 then 1 else 0"), ("U32", "if x < 0xFFFF <<< 16 then 1 else 0"),
@@ -545,6 +572,15 @@ def all (x : U) : U :=
         self.assertEqual(answer["models"], ["every"])
         self.assertRegex(" ".join(answer["unsure"]), r"^line \d+: `f\d+` converts a number to BitVec 8, but computing it "
                          r"here is too costly. Check that it is below 256$")
+
+    def test_a_doubtful_number_in_a_namespace(self):
+        text = (HEAD + "namespace A\ndef f (x : BitVec 8) : U := (match x with | 0 => 1 | _ => 0) + match x.toNat with | 256 => 1 | _ => 0\n"
+                "def g (x : U) : U := f (x.setWidth 8)\nend A\n")
+        self.build(text + ONE + cert("plusOne"))
+        self.assertEqual(self.shown(text + cert("A.g")), "A.g")
+        # The compiled file and the text differ here. A second reading with an error never excuses a number.
+        with self.assertRaisesRegex(ValueError, "second reading failed. Report this to the tool owner"):
+            self.shown(text.replace("A\ndef f", "A\ndef e : U := nothing\ndef f") + cert("A.g"))
 
     def test_names_that_hide_the_library(self):
         text = (HEAD + "abbrev Money := U\nnamespace Bank\n"
@@ -638,6 +674,31 @@ theorem five : ∃ n : U, n = 5 := ⟨5, rfl⟩
 def size (n : Nat) (h : 0 < n) : U := BitVec.ofNat 64 n
 theorem more : 0 < 3 := by decide
 def used (x : U) : U := x + size 3 more
+namespace C
+def pair : (5 = 5) ∧ True := ⟨rfl, trivial⟩
+end C
+def boxed : PLift (6 = 6) := ⟨rfl⟩
+def alias := boxed
+def get {{n : Nat}} (_ : n = n) : Nat := n
+open C
+def first (x : U) : U := x + BitVec.ofNat 64 (get pair.1)
+def second (x : U) : U := x + BitVec.ofNat 64 (get (alias).down)
+def third (x : U) : U := x + BitVec.ofNat 64 (get (by exact C.pair.left))
+def fourth (x : U) : U := x + BitVec.cast (C.pair.right |> fun _ => rfl) x
+-- Lean shares proofs of one statement, so the compiled models below hold no name of a theorem.
+def decoy : Nat := get (by rfl : 7 = 7)
+theorem seven : (7 = 7) ∧ True := ⟨rfl, trivial⟩
+def named (x : U) : U := x + BitVec.ofNat 64 (get seven.1)
+def exact (x : U) : U := x + BitVec.ofNat 64 (get (by exact seven.1))
+def have_ (x : U) : U := x + BitVec.ofNat 64 (get (by have := seven.1; assumption))
+def solved (x : U) : U := x + BitVec.ofNat 64 (get (by solve_by_elim [seven.1]))
+def eight : 8 = 8 := rfl
+def search (x : U) : U := x + BitVec.ofNat 64 (get (by exact? : 8 = 8))
+-- Lean shares matches too. The model `good` has nothing to do with `wrong`.
+def wrong (x : BitVec 8) : U := match x with | 256 => 1 | _ => 0
+def good (x : U) : U := match x.setWidth 8 with | 0 => 1 | _ => 0
+abbrev U32 := BitVec 32
+def cash (x : BitVec 32) : BitVec 32 := x
 """
         self.build(text + ONE + cert("plusOne"))
         part, = self.answer(text + cert("both"))["shown"]
@@ -647,6 +708,22 @@ def used (x : U) : U := x + size 3 more
         part, = self.answer(text + cert("many"))["shown"]
         printed = part["definitions"][-1]["printed"]
         self.assertEqual((printed.count("+"), "⋯" in printed), (89, False))
+        # Lean keeps the proof and drops the name. The number stands only in the statement.
+        for model, names in (("first", ["C.pair", "get"]), ("second", ["boxed", "alias", "get"]),
+                             ("third", ["C.pair", "get"]), ("fourth", ["C.pair"])):
+            part, = self.answer(text + cert(model))["shown"]
+            self.assertEqual([d["name"] for d in part["definitions"]], ["U", *names, model])
+        for model in ("named", "exact", "have_", "solved"):
+            with self.subTest(model), self.assertRaisesRegex(ValueError, "the model uses the theorem seven"):
+                self.shown(text + cert(model))
+        # A tactic found `eight`. The statement stands in the text of the model.
+        self.assertEqual([d["name"] for d in self.answer(text + cert("search"))["shown"][0]["definitions"]],
+                         ["U", "get", "eight", "search"])
+        self.assertEqual(self.shown(text + cert("good")), "good")
+        # A proof in pass 2 may name a theorem. It says nothing about what the model is.
+        self.assertEqual(self.shown(text + cert("good").replace("good\n", "good by\n    exact absurd seven.1 (by simp [more])\n")), "good")
+        part, = self.answer(text + cert("cash").replace("x : U @ x0) returns x0", "x : U32 @ x0) returns U32 @ x0"))["shown"]
+        self.assertEqual([d["name"] for d in part["definitions"]], ["U32", "cash"])
         with self.assertRaisesRegex(ValueError, "the model uses the theorem more"):
             self.shown(text + cert("used"))
 
