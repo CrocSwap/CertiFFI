@@ -12,6 +12,7 @@ import shutil
 import subprocess
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 
 from .matrix import ACCEPT, CERTIFY, READERS, author, check_reading, decision, form, offset
 
@@ -644,6 +645,17 @@ end {ns}.Concrete
         self.opened(good)
         with self.assertRaisesRegex(ValueError, r"Result uses limits\.top from the author file"):
             self.opened(HEAD + "def limits.top (x : U) := x + 1\n" + cert("limits.top"), "limits.top")
+
+    def test_a_later_module_needs_a_names_rule(self):
+        """A generated module after the author file that nobody wrote a rule for."""
+        text = ACCEPT.read_text()
+        rule = "[(ns ++ `Gen.Witnesses, fun n =>"
+        self.assertEqual(text.count(rule), 1)
+        copy = self.dir / "norule.lean"
+        copy.write_text(text.replace(rule, "[(ns ++ `Gen.Other, fun n =>"))
+        with patch(f"{__package__}.test_accept.ACCEPT", copy):
+            with self.assertRaisesRegex(ValueError, "no rule says which names .* Stand.Gen.Witnesses may use"):
+                self.accept(HEAD + ONE + cert("plusOne"), "plusOne")
 
     def test_named_attacks_need_their_false_equation(self):
         """The attacks compile only through the smuggled equation. The reader refuses them as well."""
