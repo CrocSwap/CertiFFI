@@ -814,6 +814,16 @@ def lines (r : Reading) (c : Declared) : Option Syntax × Option Syntax :=
       return mkNullNode (s.getArgs.extract 0 (i+2)),
     r.stxs.find? fun s => s[0] matches .atom _ "layout" && (leaves s).contains "record")
 
+/-- The arguments of a certify line without the name that stands before each colon. That name is new, so it does not
+speak of a definition or a theorem. This goes by the place and never into a term, where `(t : T)` can use a theorem. -/
+partial def unnamed (stx : Syntax) : Syntax :=
+  if stx.isOfKind nullKind || stx.isOfKind groupKind || stx.getKind matches .str _ "mapArg" then
+    let args := stx.getArgs
+    stx.setArgs <| args.mapIdx fun i a =>
+      if a.isIdent && i > 0 && args[i-1]? matches some (.atom _ "(") && args[i+1]? matches some (.atom _ ":")
+      then .missing else unnamed a
+  else stx
+
 /-- The author's constants that a reader has to see, and the parts of the names in the texts shown: all constants
 below the model, and all below a definition that one of these texts names. Lean can drop such a name. With
 `t : 5 = 5 ∧ True` it puts the proof in place of `t.1`, and a function can still take the 5 from the type of that proof.
@@ -822,6 +832,8 @@ def below (new : Std.HashMap Name ConstantInfo) (r : Reading) (c : Declared) : A
   let mut found := ((order new c.model).run ({}, #[])).2
   let mut parts : NameSet := {}
   let (line, layout) := lines r c
+  -- The symbol names a function of the file with the machine code.
+  let line := line.map fun s => unnamed (s.setArg 1 .missing)
   let texts := r.decls.reverse.map fun (n, stx) => (some n, stx)
   -- A text names only what stands above it. The two lines can name everything.
   for (name?, stx) in (line.toArray ++ layout.toArray).map (none, ·) ++ texts do

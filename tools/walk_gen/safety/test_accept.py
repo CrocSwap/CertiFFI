@@ -728,6 +728,17 @@ def cash (x : BitVec 32) : BitVec 32 := x
         self.assertEqual([d["name"] for d in part["definitions"]], ["U32", "cash"])
         with self.assertRaisesRegex(ValueError, "the model uses the theorem more"):
             self.shown(text + cert("used"))
+        # The symbol and the arguments are new names. A definition or a theorem called the same is not meant.
+        line = cert("good").replace("Demo.bump", "Demo.more").replace("x : U @", "seven : U @")
+        self.assertIn("certify Demo.more (seven : U @ x0)", line)
+        plain, part = (self.answer(text + x)["shown"][0]["definitions"] for x in (cert("good"), line))
+        self.assertEqual(part, plain)
+        array = ("certify Demo.more (d : rwArray U @ x0 length x2) (seven : U @ x1) returns void frame 0 keeps abi\n"
+                 "  models good\n")
+        self.assertEqual(self.shown(text + array), "good")
+        # In every other place of the line a name still counts, also when an argument has it.
+        part, = self.answer(text + cert("cash").replace("x : U @ x0) returns x0", "U32 : U32 @ x0) returns x0"))["shown"]
+        self.assertEqual([d["name"] for d in part["definitions"]], ["U32", "cash"])
 
     def test_no_value_comes_out_of_a_fact(self):
         # Our reader refuses the word `noncomputable`, and Lean compiles none of these without it.
