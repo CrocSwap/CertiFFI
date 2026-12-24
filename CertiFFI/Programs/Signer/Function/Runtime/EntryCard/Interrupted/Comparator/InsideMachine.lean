@@ -197,30 +197,6 @@ theorem one (D : DeploymentConstraints record.os) (init : ComparatorReady record
     rw [BitVec.add_assoc, ← BitVec.ofNat_add]
   rw [q]; exact f
 
-/-- The kernel steps of `n` rounds. -/
-theorem sources {r : LaunchRecord} {D : DeploymentConstraints r.os} {P : VA → Prop}
-    {controls Ready : State → Prop} {k : LinuxK} {n : Nat} {s t : State}
-    {steps : List (RunStep × V1ProcessFrame.Source)} (h : Rounds r D P controls Ready k n s steps t) :
-    ∃ es : List State, es.length = n ∧
-      steps.map (·.2) = es.flatMap fun e => [.environment, .entry e] :=
-  Repeated.sources h
-
-/-- After each entry step of the rounds the processor is back at EL0. -/
-theorem levels {D : DeploymentConstraints record.os} {n : Nat} {p q : State}
-    {steps : List (RunStep × V1ProcessFrame.Source)}
-    (h : Rounds record D (SignerFootprint record) (entryControls (MachineProfile s))
-    (Here e s v a0 a1 a2 a3 b0 b1 b2 b3 g) kernel n p steps q) :
-    ∀ a ∈ steps, ∀ x, a.2 = .entry x → a.1.post.regs.PSTATE.EL = 0#2 := by
-  induction h with
-  | done => simp
-  | @round _ _ _ _ _ _ _ _ one _ ih =>
-    intro a mem x eq
-    rcases List.mem_cons.mp mem with rfl | mem
-    · cases eq
-    rcases List.mem_cons.mp mem with rfl | mem
-    · exact (congrArg (fun z : State => z.regs.PSTATE.EL) one.stop).trans (level one.again.line)
-    · exact ih a mem x eq
-
 /-- One machine, on which the comparator is interrupted `n` times after its first instruction, for
 every `n`, given one return `t` to that place. The first step ends in `v`, and every interrupt step
 ends in `t`. -/
@@ -245,135 +221,39 @@ theorem oneMachine (D : DeploymentConstraints record.os) (C : ChipMemConfig)
   have h1 := h0.again b
   obtain ⟨x, round⟩ := one D init h0 b
   obtain ⟨y, more⟩ := one D init h1 b.again
-  let edges : List (RunStep × V1ProcessFrame.Source) := [(arrival v, .environment), (handled v t, .entry x),
-    (arrival t, .environment), (handled t t, .entry y)]
-  let Ready := Here e s v a0 a1 a2 a3 b0 b1 b2 b3 g
-  have stay : ∀ n, ∃ steps, (∀ a ∈ steps, a ∈ edges) ∧
-      Rounds record D (SignerFootprint record) (entryControls (MachineProfile s)) Ready kernel
-        n t steps t := by
-    intro n
-    induction n with
-    | zero => exact ⟨[], by simp, .done t⟩
-    | succ n ih =>
-      obtain ⟨steps, sub, rs⟩ := ih
-      refine ⟨_, ?_, .round more rs⟩
-      intro a mem
-      rcases List.mem_cons.mp mem with rfl | mem
-      · simp [edges]
-      rcases List.mem_cons.mp mem with rfl | mem
-      · simp [edges]
-      · exact sub a mem
-  have any : ∀ n, ∃ w steps, (∀ a ∈ steps, a ∈ edges) ∧
-      Rounds record D (SignerFootprint record) (entryControls (MachineProfile s)) Ready kernel
-        n v steps w := by
-    intro n
-    cases n with
-    | zero => exact ⟨v, [], by simp, .done v⟩
-    | succ n =>
-      obtain ⟨steps, sub, rs⟩ := stay n
-      refine ⟨t, _, ?_, .round round rs⟩
-      intro a mem
-      rcases List.mem_cons.mp mem with rfl | mem
-      · simp [edges]
-      rcases List.mem_cons.mp mem with rfl | mem
-      · simp [edges]
-      · exact sub a mem
-  have phys : Physical record D (recordedSys record.main (edgesOf kernel edges)) C s := by
-    apply recordedPhysical D C
-    rintro a st src c ⟨rfl, rfl, mem⟩
-    simp only [edges, List.mem_cons, List.not_mem_nil, or_false, Prod.mk.injEq] at mem
-    rcases mem with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
-    · exact round.arrived
-    · exact round.handled
-    · exact more.arrived
-    · exact more.handled
+  obtain ⟨atomic, machine, all⟩ := RoundMachine.machine round more
+  have m := machine C
+  have phys : Physical record D (recordedSys record.main atomic) C s :=
+    ⟨m.shape, m.isa, m.labels, m.c2, m.single, m.y⟩
   refine ⟨_, phys, fun n => ?_⟩
-  obtain ⟨w, steps, sub, rounds⟩ := any n
-  have hw : Ready w := rounds.ready h0
-  obtain ⟨ps, _, _, z, ref, done, first, all⟩ := half.rest
+  obtain ⟨steps, w, rounds, _, edges, ends⟩ := all n
+  have hw := rounds.ready h0
+  obtain ⟨ps, _, _, z, ref, done, first, sup⟩ := half.rest
   obtain ⟨ys, qs, ms, u, path, users, cleans, ret, before⟩ :=
-    goesOn (atomic := edgesOf kernel edges) half.outside half.low init.2.1 ref done first all
+    goesOn (atomic := atomic) half.outside half.low init.2.1 ref done first sup
       half.config hw.config hw.same (.inr ⟨1, by decide, hw.pc, hw.line, hw.quiet⟩)
-  obtain ⟨ks, middle⟩ := rounds.before (M := recordedSys record.main (edgesOf kernel edges))
-    (fun a mem => .inr ⟨rfl, rfl, rfl, sub a mem⟩) path
-  obtain ⟨c, st, pre, post, edge⟩ := half.edge (edgesOf kernel edges)
-  rw [← post] at middle
-  have whole := PathOf.cons pre edge middle
-  have out : ∀ q, Ready q → q.regs._PC ≠ g.x30 := fun q hq eq =>
+  obtain ⟨c, st, pre, post, edge⟩ := half.edge atomic
+  have out : ∀ q, Here e s v a0 a1 a2 a3 b0 b1 b2 b3 g q → q.regs._PC ≠ g.x30 := fun q hq eq =>
     half.outside ⟨1, by decide, eq.symm.trans hq.pc⟩
-  rw [half.link] at out ret before
   have notYet := half.notYet
-  rw [half.link] at notYet
-  have early : ∀ q ∈ st :: (steps.map (·.1) ++ ys), ¬ CardReturned e.ret q.pre := by
-    intro q mem
-    rcases List.mem_cons.mp mem with rfl | mem
-    · rw [pre]; exact notYet
-    rcases List.mem_append.mp mem with mem | mem
-    · obtain ⟨a, at_, rfl⟩ := List.mem_map.mp mem
-      exact rounds.waiting out h0 a at_
-    · exact before q mem
-  have fetch : Fetches (st :: (steps.map (·.1) ++ ys))
-      ((some c, .user) :: (steps.map (fun a => (none, a.2)) ++ ms)) := by
-    intro i q label pos obs
-    cases i with
-    | zero =>
-      simp only [List.getElem?_cons_zero, Option.some.injEq] at pos
-      subst pos
-      intro _
-      rw [pre]; exact half.ready
-    | succ i =>
-      simp only [List.getElem?_cons_succ] at pos obs
-      by_cases lt : i < steps.length
-      · rw [List.getElem?_append_left (by simpa using lt)] at pos obs
-        simp only [List.getElem?_map, List.getElem?_eq_getElem lt, Option.map_some,
-          Option.some.injEq] at pos obs
-        subst pos obs
-        exact rounds.fetches _ (List.getElem_mem lt)
-      · rw [List.getElem?_append_right (by simpa using Nat.le_of_not_lt lt)] at pos
-        exact fun _ => cleans q (List.mem_of_getElem? pos)
+  rw [half.link] at out ret before notYet
+  have stop : RealPath (recordedSys record.main atomic) kernel st.post [] [kernel] [] kernel v :=
+    post ▸ PathOf.nil _ _
+  have front : RoundMachine.Part (recordedSys record.main atomic) kernel e.ret s [st]
+      [(some c, .user)] v :=
+    ⟨⟨_, .cons pre edge stop⟩, by simp, by simpa [pre] using half.ready,
+      by simpa [pre] using notYet⟩
+  obtain ⟨zs, os, rfl, rfl, ⟨ks, whole⟩, fetch, count, marks, only, early⟩ :=
+    RoundMachine.assembly front rounds edges h0 (fun _ h => level h.line) out
+      ⟨⟨_, path⟩, users, cleans, before⟩
   obtain ⟨_, _, _, _, _, _, _, _, _, _, results⟩ :=
     ((comparatorResult record kernel s e ⟨init.1, init.2.1⟩ init.2.2).actual _ D C phys).1
   obtain ⟨seen, _, _, result, still⟩ := results _ _ _ _ _ whole fetch ret early
-  have plain : ∀ o ∈ ms.map Prod.snd, o = .user := by
-    intro o mem
-    obtain ⟨a, at_, rfl⟩ := List.mem_map.mp mem
-    exact users a at_
-  have labels : ((some c, V1ProcessFrame.Source.user) :: (steps.map (fun a => ((none : Option CycleObs), a.2)) ++
-      ms)).map Prod.snd = .user :: (steps.map (·.2) ++ ms.map Prod.snd) := by simp
-  refine ⟨_, _, _, u, whole, fetch, ?_, ⟨ms.map Prod.snd, plain, ?_⟩, ret, ⟨st, rfl, pre, post⟩, ?_,
-    early, seen, result, still⟩
-  · rw [labels]
-    have count := rounds.count ys _ plain
-    unfold arrivals at count ⊢
-    simpa using count
-  · rw [labels]
-    obtain ⟨es, len, eq⟩ := InsideMachine.sources rounds
-    refine ⟨⟨es, len, by simp [eq]⟩, ?_⟩
-    intro a mem x' eq'
-    simp only [List.zip_cons_cons, List.mem_cons] at mem
-    rcases mem with rfl | mem
-    · cases eq'
-    rw [List.zip_append (by simp), List.zip_map', List.map_id'] at mem
-    rcases List.mem_append.mp mem with mem | mem
-    · exact InsideMachine.levels rounds a mem x' eq'
-    · have := plain a.2 (List.of_mem_zip mem).2
-      rw [this] at eq'; cases eq'
-  · rw [labels]
-    intro a mem x' eq'
-    simp only [List.zip_cons_cons, List.mem_cons] at mem
-    rcases mem with rfl | mem
-    · cases eq'
-    rw [List.zip_append (by simp), List.zip_map', List.map_id'] at mem
-    rcases List.mem_append.mp mem with mem | mem
-    · have at_ := sub a mem
-      simp only [edges, List.mem_cons, List.not_mem_nil, or_false] at at_
-      rcases at_ with rfl | rfl | rfl | rfl
-      · cases eq'
-      · rfl
-      · cases eq'
-      · rfl
-    · have := plain a.2 (List.of_mem_zip mem).2
-      rw [this] at eq'; cases eq'
+  refine ⟨_, _, _, u, whole, fetch, count, ⟨ms.map Prod.snd, ?_, marks⟩, ret,
+    ⟨st, rfl, pre, post⟩, fun a mem x eq => ends a (only a mem x eq) x eq, early, seen, result, still⟩
+  intro o mem
+  obtain ⟨a, at_, rfl⟩ := List.mem_map.mp mem
+  exact users a at_
 
 end CertiFFI.Programs.Signer.Runtime.EntryCard.Interrupted.Comparator.InsideMachine
 end
