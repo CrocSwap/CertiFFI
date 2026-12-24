@@ -789,6 +789,28 @@ A goal can also be true and still remain. For `if ∃ k : Fin 64, x.toNat = 2 ^ 
 
 After ADCS and SBCS only equality, sign, carry and signed `<`/`≥` have such a form. The checker stops with `no value form of condition` for the others.
 
+### Division by a constant
+
+```lean
+abbrev U32 := BitVec 32
+layout Demo from image using AAPCS64
+def tenth (a : U32) : U32 := a / 10
+certify Demo.tenth (a : U32 @ x0) returns U32 @ x0 frame 0 keeps abi
+  models tenth
+```
+
+Compilers often replace a division by a constant with a multiplication and a shift. Write the division in the model. Pass 1 turns the program's multiplication back into a division. `a / 10` and `a % 10` are unsigned. For signed values write `a.sdiv 10` and `a.srem 10`, which round toward zero as C does.
+
+If the program divides by 10 and the model by 11, the goal `a / 10#32 = a / 11#32` remains. The left side comes from the program, the right side from the model.
+
+Limits:
+
+- Pass 1 does this only in functions without array arguments.
+- Signed 64-bit division works only for powers of two. For other divisors, compilers normally use the instruction SMULH. The tool refuses it, and pass 2 cannot help.
+- For some divisors pass 1 can't finish the proof, although the model is right. Known cases are 2147483647 and, with Clang, -6 and the remainder of a byte, for example `a % 7`. By our calculation, -12, -24 and so on are also affected with Clang, and roughly 4 in 100 of the 32-bit divisors above about 100000.
+
+In the cases of the last point, pass 1 prints a goal that it could not prove. The goal contains a multiplication and a shift where your model has a division. First check that the divisor in your model is the one in your source code. If it is, the goal has to be proved in pass 2. We haven't done that for any of these divisors yet, so it may be hard. If the divisor in your model is wrong, the proof can't succeed, in pass 1 or in pass 2.
+
 ### Narrow inputs and result
 
 ```lean
