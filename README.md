@@ -95,24 +95,28 @@ still have to trust](#what-you-still-have-to-trust)). For runs that Linux interr
 They must be the same after every interruption as before, and a virtual machine may be able to change some of them.
 Hardware errors (SError) and fast interrupts (FIQ) are not covered, because the processor model never raises them.
 
-For runs that Linux interrupts or pauses, we have five small worked examples. Four have interrupts: three for the
-comparison and one for signing. Each of the three results also has an example without an interruption. In each of the
-four with interrupts, all conditions on the machine, the start and Linux hold together, for any number of interrupts.
-In the first, the function compares two numbers that are both 0, and the interrupts come before its first instruction.
-In the next two, they come between its first and second instruction. One of these compares 0 with 0 again. The other
+For runs that Linux interrupts or pauses, we have six small worked examples. Five have interrupts: three for the
+comparison and two for signing. Each of the three results also has an example without an interruption. In each of the
+five with interrupts, all conditions on the machine, the start and Linux hold together, for any number of interrupts. In
+the first, the function compares two numbers that are both 0, and the interrupts come before its first instruction. In
+the next two, they come between its first and second instruction. One of these compares 0 with 0 again. The other
 compares two different numbers, and the two values that the first instruction has loaded are still there after the
 interrupts.
 
-The signing example among these four uses the secret keys 1 and 2, a message hash of 32 zero bytes and no extra data.
-The interrupts come before the first instruction, and then the function runs to its end without another one. So it
-doesn't show that the conditions can also hold when an interrupt comes while the function is signing. This gap matters.
-In our one measurement, on a slow core and with a debugger attached, a signing call took about 1 millisecond, and the
-timer interrupted that core about 1000 times a second. That is about one timer interrupt for each call, so we expect
-most calls to be interrupted while they sign. We have not counted the interrupts within a call, and we have not
-measured a call without a debugger or on a fast core. The example doesn't say whether the function reports success or
-failure. Its result rests on the same five mathematical facts as the signing claim.
+The two signing examples use the secret keys 1 and 2, a message hash of 32 zero bytes and no extra data. In the first,
+the interrupts come before the first instruction. In the second, they come at one place near its end: the function
+already has its result, a signature that it has checked or a failure, but has not yet begun to clear its scratch memory.
+After the interrupts, the function runs to its end without another one. Neither example shows that the conditions can
+also hold when an interrupt comes while the function is still computing the signature. This gap matters. In our one
+measurement, on a slow core and with a debugger attached, a signing call took about 1 millisecond, and the timer
+interrupted that core about 1000 times a second. That is about one timer interrupt for each call, so we expect most
+calls to be interrupted while they sign. We have not counted the interrupts within a call, and we have not measured a
+call without a debugger or on a fast core. The examples don't say whether the function reports success or failure. Their
+results rest on the same five mathematical facts as the signing claim. For the second example, we also use these facts
+to show that the function gets as far as the interrupts. So for this example, that the conditions hold together also
+rests on these facts.
 
-The fifth example is for the comparison and has one page fault and no interrupts. The function compares 0 with 0. After
+The sixth example is for the comparison and has one page fault and no interrupts. The function compares 0 with 0. After
 the start, the page with both numbers is taken away. The first instruction reads from this page, so it faults. In the
 next step the page is back, and the function continues at the same instruction and returns the right answer. All
 conditions of the claim hold together there too. But the example contains no kernel code that takes the page away or
@@ -121,7 +125,7 @@ from the fault to the return. No example has more than one page fault, a page fa
 function's code, or page faults and interrupts together.
 
 The examples for the comparison don't show that the conditions can also hold when an interrupt comes later in the
-function. In the four examples with interrupts, a single return instruction stands in for the Linux kernel. It does not
+function. In the five examples with interrupts, a single return instruction stands in for the Linux kernel. It does not
 change the function's general registers, so no example tests how Linux saves and restores them. The machine and the
 starting states are built by hand. They are not the signing program's real launch, and nothing in the examples was
 measured on a GB10.
@@ -130,7 +134,7 @@ measured on a GB10.
 |---|---|
 | [Comparing two 256-bit numbers: is the first one smaller?](CertiFFI/Programs/Signer/Function/Card/EntryResult.lean) ([conditions](CertiFFI/Programs/Signer/Function/Runtime/EntryCard/Defs.lean), [for interrupted runs also these](CertiFFI/Programs/Signer/Function/Runtime/EntryCard/Physical.lean)) | When it returns, the answer is right. This covers runs without interruption and runs that Linux pauses for page faults or for interrupts from the timer or a device, if Linux gives everything back each time (see above). We don't know whether the signing program's own call meets all conditions (see above) |
 | [The same comparison, constant time](CertiFFI/Programs/Signer/Function/Card/EntryCT0Actual.lean) | Change only the two numbers in memory, and every uninterrupted run has a matching run that takes the same path and touches the same addresses. If other memory differs too, or a general register other than X8 to X14, for example because the caller keeps a copy of the numbers there, the claim does not cover the two runs. This covers only runs without interruption. We don't know whether the signing program's own call meets all conditions (see above) |
-| [ECDSA signing on secp256k1](CertiFFI/Programs/Signer/Function/Card/CTKernel/KernelPageAddress.lean) ([exact outcome](CertiFFI/Programs/Signer/Function/Card/CTKernel/KernelExact.lean)) | When it returns, it has either written a valid 64-byte signature of the given 32-byte message hash, under the given secret key, or reported failure and cleared the output. If it returns, it reports success exactly when the secret key is valid and the first usable one among the first 256 one-time numbers (nonces) of our Lean model of RFC 6979 passes the function's own final check; the 65 bytes are then the signature made with that number and its recovery byte. This covers runs without interruption and runs that Linux pauses only for interrupts from the timer or a device, if Linux gives everything back each time (see above). The only worked example of an interrupted signing run has the interrupts before the first instruction, and it uses one fixed load address. The program may be loaded at any address that is a multiple of 4096, as long as the function's code and tables lie below 2^48. We don't know yet whether a normal start meets all the other conditions (see below). The proof relies on five mathematical facts that we assume rather than prove. One of them is that a signature which passes the function's own final check is valid |
+| [ECDSA signing on secp256k1](CertiFFI/Programs/Signer/Function/Card/CTKernel/KernelPageAddress.lean) ([exact outcome](CertiFFI/Programs/Signer/Function/Card/CTKernel/KernelExact.lean)) | When it returns, it has either written a valid 64-byte signature of the given 32-byte message hash, under the given secret key, or reported failure and cleared the output. If it returns, it reports success exactly when the secret key is valid and the first usable one among the first 256 one-time numbers (nonces) of our Lean model of RFC 6979 passes the function's own final check; the 65 bytes are then the signature made with that number and its recovery byte. This covers runs without interruption and runs that Linux pauses only for interrupts from the timer or a device, if Linux gives everything back each time (see above). We have two worked examples of interrupted signing runs. The interrupts come before the first instruction or after the result is computed, not during the computation, and both examples use one fixed load address. The program may be loaded at any address that is a multiple of 4096, as long as the function's code and tables lie below 2^48. We don't know yet whether a normal start meets all the other conditions (see below). The proof relies on five mathematical facts that we assume rather than prove. One of them is that a signature which passes the function's own final check is valid |
 
 In the runs that the claims cover, both functions also give the caller back the general registers and processor
 settings [listed in the guide](docs/MATRIX.md#what-the-signers-two-functions-give-back).
@@ -138,12 +142,13 @@ settings [listed in the guide](docs/MATRIX.md#what-the-signers-two-functions-giv
 ### What the signing claim covers
 
 - **The signing function only.** It doesn't cover how the program starts or gets there. It does not hash the message.
-- **It covers interrupted runs only if they return.** If Linux pauses the function only for interrupts from the timer
-  or a device, and it returns after that, the result above holds, if Linux gives everything back each time. We don't
-  claim anything yet for a run with a page fault. We don't prove that an interrupted run always returns. Our only
-  worked example of an interrupted signing run has the interrupts before the first instruction and none while the
-  function is signing. Without interruptions, we prove that there is a run that returns. The proof also gives a limit
-  for its number of steps, but that limit is so large that it says nothing about time.
+- **It covers interrupted runs only if they return.** If Linux pauses the function only for interrupts from the timer or
+  a device, and it returns after that, the result above holds, if Linux gives everything back each time. We don't claim
+  anything yet for a run with a page fault. We don't prove that an interrupted run always returns. We have two worked
+  examples of an interrupted signing run: one with the interrupts before the first instruction, one with them after the
+  result is computed and before the scratch memory is cleared. We have none with an interrupt during the computation.
+  Without interruptions, we prove that there is a run that returns. The proof also gives a limit for its number of
+  steps, but that limit is so large that it says nothing about time.
 - **When it succeeds, and when not.** The claim looks at the first 256 one-time numbers (nonces) of our Lean model of
   RFC 6979 for this key, message hash and extra data, in order. A number is usable if it lies between 1 and n−1, k·G is
   not the point at infinity, and r and s are not 0. If the function returns, it reports success exactly when the key is
@@ -176,7 +181,7 @@ settings [listed in the guide](docs/MATRIX.md#what-the-signers-two-functions-giv
   and 2 was only computed in Python.
 - **It is about one exact program file** ([claims.tsv](CertiFFI/Programs/Signer/Evidence/claims.tsv) names it). It may
   be loaded at any address that is a multiple of 4096, as long as the function's code and tables lie below 2^48. Linux
-  normally picks such an address at random. Our worked example with interrupts uses one fixed address. For a second
+  normally picks such an address at random. Our worked examples with interrupts use one fixed address. For a second
   address, which Linux chose in a start that we recorded, we have a starting state built by hand that meets all our
   conditions on the start of the call. It is not the recorded state, and it says nothing about the conditions for
   interrupted runs.
@@ -219,8 +224,8 @@ least these points are open:
 - **A waiting interrupt.** The claim asks that no interrupt is waiting when the function starts, and that can't be seen
   from outside.
 - **Interruptions.** Linux must give back registers, memory and settings each time. We have only read this in its
-  source. We expect most signing calls to be interrupted, and we have no worked example with an interrupt during
-  signing.
+  source. We expect most signing calls to be interrupted, and we have no worked example with an interrupt during the
+  computation of the signature.
 - **What else Linux does.** Our model allows Linux only certain steps while the function runs, for example no change to
   the function's memory. That Linux keeps to them is our reading of its source.
 - **Cached pages of the program file.** No other process may be able to invalidate them. We have no evidence yet that

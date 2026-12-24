@@ -98,6 +98,8 @@
 - For signing, we now also claim runs that a timer or device interrupt stops, if the function returns. A new worked
   example shows that the conditions can hold together, for two test keys, with interrupts before the first instruction.
   The README says what is assumed and what the example does not show.
+- A second worked example for signing. Here the interrupts come near the end, after the function has computed its result
+  and before it clears its scratch memory. We still have no example with an interrupt during the computation.
 - With `--interrupted` the tool also tries to prove a second theorem for each function, about calls that a timer or device
   interrupt or a page fault stops. It says what is true if the function returns. The guide says what it assumes and what it
   does not cover.
