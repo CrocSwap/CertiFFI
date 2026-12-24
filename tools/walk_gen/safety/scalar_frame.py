@@ -78,7 +78,7 @@ class Slots:
         # A call starts a new path at an opaque snapshot.
         self.base, self.start_at = self.snaps[0], ("s", "start", "(startSnap s)")
         self.run = self.log = None
-        self.lost = set()
+        self.lost = {}  # register: the word of the call that lost it
 
     def begin(self, index, words, values, read):
         self.index, self.words, self.values, self.read = index, words, values, read
@@ -167,7 +167,7 @@ class Slots:
                 self.arguments[name] = value
                 self.loads += f" {value}"
                 loaded.append((reg, value))
-                self.lost.discard(reg)
+                self.lost.pop(reg, None)
         post = f"(path{self.index}.after{word} img {self.base}{self.loads})"
         self.snaps.append(post)
         g = pre + ".g" if i else "s.regs.gpr"
@@ -201,7 +201,7 @@ class Slots:
             if not written.startswith(head):
                 raise Gap(word, row.tag, "spill", "unexpected form of the frame pointer step")
             lines += [f"have write{i} : {post}.g = {written} :=", f"  {opened(post)}"]
-            self.lost.discard(29)
+            self.lost.pop(29, None)
             return lines, [(29, written[len(head):])]
         if access or adjusts_sp(row):
             target = g

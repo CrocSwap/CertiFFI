@@ -168,10 +168,13 @@ class Returning:
         """After a call only preserved registers and the result have a known value."""
         for r in sorted(step.reads - {31}):
             if r not in values and not (step.access and r >= 18):
-                last = max((w for w in self.steps if w < step.word), default=None)
-                raise Gap(step.word, step.tag, "call", f"in {self.fn.name}: reads x{r}, which " +
-                          ("is neither an argument nor computed here" if last is None else
-                           f"{self.sites[last].callee} may have changed"))
+                raise Gap(step.word, step.tag, "call", f"in {self.fn.name}: reads x{r}, which {self.unknown(r, frame)}")
+
+    def unknown(self, reg, frame):
+        """Why a register has no known value: the call that lost it, or nobody has set it."""
+        if reg in frame.lost:
+            return f"{self.sites[frame.lost[reg]].callee} may have changed"
+        return "is neither an argument nor computed here"
 
     def cross(self, program, frame, i, model, values, last, read):
         """Lines that run the path up to call i, the call, and then describe the new snapshot."""
@@ -181,7 +184,7 @@ class Returning:
         below, pre = k - size, frame.snaps[i]
         for r in c.inputs:
             if r not in values:
-                raise _gap(self.fn, site, f"{child.name} reads x{r}, which is neither an argument nor computed here")
+                raise _gap(self.fn, site, f"{child.name} reads x{r}, which {self.unknown(r, frame)}")
         g = pre + ".g" if i else "s.regs.gpr"
         given = " ".join(f"(entry{i}.regs.gpr[{r}])" for r in c.inputs)  # Lean reads x[i]'h as an argument only in brackets.
         args = " ".join(f"({values[r]})" for r in c.inputs)
@@ -227,12 +230,13 @@ class Returning:
         model.append((f"v{i}", f"let v{i} : BitVec 64 := {f} {args}", args))
         # Everything the callee need not keep is now unknown, and X30 is the return address.
         for r in (*range(child.keep), 30):
+            if r in values or r not in frame.lost:
+                frame.lost[r] = site.word
             values.pop(r, None)
             last.pop(r, None)
-            frame.lost.add(r)
         values[c.result] = f"v{i}"
         last[c.result] = i
-        frame.lost.discard(c.result)
+        frame.lost.pop(c.result, None)
         lines += frame.resume(i, below, size)
         frame.run, frame.log = f"run{i}", f"log{i}"
         return lines

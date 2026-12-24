@@ -95,7 +95,10 @@ class KnownReturnTests(unittest.TestCase):
                 ("too little stack", once(pc)[1], 0, "in top: the function and its callees use 16 bytes below SP, "
                                                      "the header says 0. Write frame 16"),
                 ("wrong target", (SAVE, b(1, pc, 0x1004, link=True), LOAD, RET), 16, "0x1004 is not the entry"),
-                ("reads a lost register", (SAVE, call, 0xAA0103E0, LOAD, RET), 16, "in top: reads x1, which bump may have changed"),
+                ("reads a register that nobody has set", (SAVE, call, 0xAA0103E0, LOAD, RET), 16,
+                 "in top: reads x1, which is neither an argument nor computed here"),
+                ("the same above X17", (SAVE, call, 0xAA1403E0, LOAD, RET), 16,
+                 "in top: reads x20, which is neither an argument nor computed here"),
                 ("missing argument", (SAVE, call, LOAD, RET), 16, None),
                 ("branch", (SAVE, call, CBZ, ADD1, LOAD, RET), 16, "must be straight-line for now"),
                 ("tail call after a call", (SAVE, call, LOAD, b(3, pc, 0x1000)), 16, "cannot end in a direct branch"),
@@ -106,6 +109,24 @@ class KnownReturnTests(unittest.TestCase):
                 args = "(x : U @ x3)" if reason is None else "(x : U @ x0)"
                 with self.assertRaisesRegex(Gap, reason or "bump reads x0, which is neither an argument nor computed"):
                     self.image({**BUMP, "top": (pc, words)}, leaf + framed("top", size, args))
+
+    def test_lost_registers_name_the_call(self):
+        """bump writes X0 only, wide also writes X5. The message names the call that lost the register."""
+        wide = {**BUMP, "wide": (0x1008, (0xD2800005, ADD1, RET)), "five": (0x1014, (0xAA0503E0, RET))}
+        certs = cert("bump") + cert("wide") + cert("five", "(x : U @ x5)")
+        pc, args = 0x1020, "(x : U @ x0) (y : U @ x5)"
+        first, second, use = b(1, pc, 0x1008, link=True), b(2, pc, 0x1000, link=True), 0xAA0503E0  # mov x0, x5
+        for words, reason in (
+                ((SAVE, first, use, LOAD, RET), "in top: reads x5, which wide may have changed"),
+                ((SAVE, first, second, use, LOAD, RET), "in top: reads x5, which wide may have changed"),
+                ((SAVE, first, b(2, pc, 0x1008, link=True), use, LOAD, RET), "in top: reads x5, which wide may have changed"),
+                ((SAVE, first, b(2, pc, 0x1014, link=True), LOAD, RET), "in top: five reads x5, which wide may have changed"),
+                ((SAVE, first, 0xAA0903E0, LOAD, RET), "in top: reads x9, which is neither an argument nor computed here")):
+            with self.subTest(reason), self.assertRaisesRegex(Gap, reason):
+                self.image({**wide, "top": (pc, words)}, certs + framed("top", 16, args))
+        # A register that the callee keeps is still known.
+        kept = {**wide, "top": (pc, (SAVE, b(1, pc, 0x1000, link=True), use, LOAD, RET))}
+        self.image(kept, certs + framed("top", 16, args))
 
     def test_refused_callees(self):
         narrow = cert("bump", "(x : U32 @ x0)", "U32 @ x0")

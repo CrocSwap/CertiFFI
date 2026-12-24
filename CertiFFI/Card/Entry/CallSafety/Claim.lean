@@ -109,8 +109,9 @@ def Frame (bits : Nat) (f : Code) (kept result frame : Nat)
 
 /-- Like `Frame`, for a function that calls others and goes on after each call. The code of every function that it
 `reaches` must be loaded, too. `frame` counts the bytes below the stack pointer that this function and the functions
-below it use together, and `steps` counts the instructions of all of them. The callees do not appear in the result:
-`value` is the model of this function alone. -/
+below it use together. Afterwards these bytes can hold anything, also numbers that the callees worked with. `steps`
+counts the instructions of all of them. The callees do not appear in the result: `value` is the model of this function
+alone. -/
 def Calls (bits : Nat) (f : Code) (reaches : List Code) (kept result frame : Nat)
     (steps : State → Nat) (value : State → BitVec bits) : Prop :=
   ∀ (plan : AccessPlan) (E : Env) (s : State), Called f reaches plan E s <|
