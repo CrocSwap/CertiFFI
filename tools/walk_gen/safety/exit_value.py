@@ -139,6 +139,15 @@ def compare(cond, a, b, width):
             extra = f"congrArg not ({extra})"
         return inner[0], f"({proof}).trans (({extra}).trans ({tail}))"
     signed = [x[4] for x in (left, right) if len(x) > 4 and x[4]]
+    if len(signed) == 1 and signed[0][2] == width and rel in ("eq", "ne", "slt", "sle"):
+        # A narrow value with the sign extended, and a written number that the narrow width holds with its sign,
+        # for example TBNZ on bit 31 of an extended int8_t. Lean reads c#width as signExtend of the narrow number.
+        term, bits = signed[0][:2]
+        const = (right if left[4:] and left[4] else left)[2]
+        half = 2 ** (bits - 1)
+        if const is not None and (const < half or 2 ** width - half <= const < 2 ** width):
+            narrow = f"{const % 2 ** bits}#{bits}"
+            signed = [x[4] if len(x) > 4 and x[4] else (narrow, bits, width) for x in (left, right)]
     if len(signed) == 2 and signed[0][1] == signed[1][1] and rel in ("eq", "ne", "slt", "sle"):
         # Both sides are narrow values with the sign extended: test the narrow values.
         l, r = signed[0][0], signed[1][0]
@@ -752,7 +761,8 @@ class Walk:
         fact = self.fact(r)
         k = 32 * high + low
         width = 64 if high else 32
-        text, elem = self.operand(r, width)[:2]
+        text, elem, *rest = self.operand(r, width)
+        selem = rest[2] if len(rest) > 2 else None
         _, rules = low32(v)
         if high:
             rules = []
@@ -765,6 +775,10 @@ class Walk:
         if k + 1 == bits:
             proof = f"({proof}).trans (Exit.bitSign {text} {k} rfl)"
             test = Test("slt", text, f"0#{bits}")
+            if selem and selem[2] == bits:
+                # The sign of an element widened with its sign is the sign of the element.
+                proof = f"({proof}).trans (Exit.sltSigned (by decide) {selem[0]} 0#{selem[1]})"
+                test = Test("slt", selem[0], f"0#{selem[1]}")
         negate = row.tag == "tbnz"
         machine = f"tbzIsZero {high} {low} {r} {prev}.g"
         seen = truth == negate  # the bit is set on this path
