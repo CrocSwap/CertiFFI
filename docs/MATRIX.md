@@ -665,7 +665,7 @@ Rules for a function that uses `bl`:
 | F ends in a direct branch to another function | Not supported yet for a function that is called with `bl`. |
 | a function that continues after one call cannot end in a direct branch to another function yet | See the last rule. |
 | a function that continues after a call must be straight-line for now | The caller has a branch or a loop. Not supported yet. |
-| F is declared with 32-bit words | Not supported yet for a function that is called with `bl`. |
+| F has an argument or a result narrower than 64 bits | Not supported yet for a function that is called with `bl`. |
 | F looks up a table on its stack | Not supported yet for a function that is called with `bl`. |
 | the result depends on the address of the stack | Not supported. |
 

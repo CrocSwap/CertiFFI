@@ -90,8 +90,8 @@ class Returning:
                                      "continues after it is not supported yet")
             c = child.interface
             if set((*c.input_bits, c.result_bits)) != {64}:
-                raise _gap(fn, site, f"{site.callee} is declared with 32-bit words. A caller that continues "
-                                     "after it is not supported yet")
+                raise _gap(fn, site, f"{site.callee} has an argument or a result narrower than 64 bits. "
+                                     "Calling such a function with bl is not supported yet")
         rows = tuple(_overwrite(i, 30) if i in self.sites else
                      _overwrite(i, 29) if frame_pointer(row) else row
                      for i, row in enumerate(fn.rows))

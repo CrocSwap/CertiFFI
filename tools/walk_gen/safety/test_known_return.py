@@ -130,7 +130,7 @@ class KnownReturnTests(unittest.TestCase):
 
     def test_refused_callees(self):
         narrow = cert("bump", "(x : U32 @ x0)", "U32 @ x0")
-        with self.assertRaisesRegex(Gap, "in top: bump is declared with 32-bit words. A caller that continues after it is not supported yet"):
+        with self.assertRaisesRegex(Gap, "in top: bump has an argument or a result narrower than 64 bits. Calling such a function with bl is not supported yet"):
             self.image({**BUMP, "top": once(0x1010)}, narrow + framed("top", 16))
         with self.assertRaisesRegex(Gap, "pick has a conditional branch"):
             self.image({"pick": (0x1000, (CBZ, ADD1, RET)), "top": once(0x1010)}, cert("pick") + framed("top", 16))

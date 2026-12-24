@@ -139,16 +139,16 @@ class KnownCallTests(unittest.TestCase):
                  "top": (0x1020, (ADD1, b(1, 0x1020, 0x1000)))}
         framed = cert("id").replace("frame 0", "frame 16")
         self.generate({"id": spill["id"]}, framed)
-        with self.assertRaisesRegex(Gap, "in top: id declares frame 16. Calls between functions with a stack"):
+        with self.assertRaisesRegex(Gap, "in top: id declares frame 16. A final branch to or from a function with a stack"):
             self.generate(spill, framed + cert("top"))
         rows, _ = program(*fill(), MASK, LOAD)
         lookup = tuple(r.word for r in rows)
         both = cert("pick", self.PAIR).replace("frame 0", "frame 16")
         end = 0x1000 + 4 * len(lookup)
-        with self.assertRaisesRegex(Gap, "in top: pick declares frame 16. Calls between functions with a stack"):
+        with self.assertRaisesRegex(Gap, "in top: pick declares frame 16. A final branch to or from a function with a stack"):
             self.generate({"pick": (0x1000, lookup), "top": (end, (b(0, end, 0x1000),))},
                           both + cert("top", self.PAIR))
-        with self.assertRaisesRegex(Gap, "in top: top declares frame 16. Calls between functions with a stack"):
+        with self.assertRaisesRegex(Gap, "in top: top declares frame 16. A final branch to or from a function with a stack"):
             self.generate({**self.BUMP, "top": (0x1020, (*spill["id"][1][:-1], b(4, 0x1020, 0x1000)))},
                           leaf + cert("top").replace("frame 0", "frame 16"))
         for reg in (18, 19, 29, 30):  # movz xN, #1

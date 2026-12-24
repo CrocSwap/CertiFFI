@@ -71,7 +71,8 @@ def refuse_frames(fn, interfaces):
         frame = getattr(interfaces[name], "frame", 0)
         if frame:
             raise Gap(site.word, site.tag, "call", f"in {fn.name}: {name} declares frame {frame}. "
-                      "Calls between functions with a stack frame are not supported yet")
+                      "A final branch to or from a function with a stack frame is not supported yet. "
+                      "Some calls with bl can be certified. With GCC or Clang, -fno-optimize-sibling-calls can help")
 
 
 def _qualify(prefix, expr):
