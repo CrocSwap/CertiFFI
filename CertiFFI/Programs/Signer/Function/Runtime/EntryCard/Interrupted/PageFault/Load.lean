@@ -105,8 +105,11 @@ theorem finish {s sF sX st tE t : State} {c d : Cfg} {acc : AccessDescriptor}
       (IsaWitness.ModelIface.Step.S3Undef.Facts.see_cfgAt sX see v)
   have walk : WalkFrame s st := inp.walks.retarget cfgS mst
   have cfgD : cfgAt s va = some d := (walk.cfg va).symm.trans abort.1.cfg
-  have saveX : SaveProfile sX := saveOfReach (s := s) (by rw [rs]; exact save)
-    (by rw [rs]; exact frame)
+  have frameX := frame
+  rw [← rs] at frameX
+  have featX : SaveFeatures sX := saveOfReach (s := s) (by rw [rs]; exact save.features) frameX
+  have saveX : SaveProfile sX :=
+    ⟨featX.el,featX.dit,featX.ssbs,featX.bti,by rw [frame.pstate]; exact save.zero⟩
   have saveS : SaveProfile st := by
     constructor <;> rw [est]
     · exact saveX.el
@@ -116,7 +119,7 @@ theorem finish {s sF sX st tE t : State} {c d : Cfg} {acc : AccessDescriptor}
     · exact saveX.zero
   obtain ⟨-, -, it⟩ := IsaWitness.Release.Export.TwoRunReplayReady.start F reach
   obtain ⟨u, done, proj, after, -⟩ := finishDataAbort abort (.inl rfl) (walk.tables tables)
-    (host _ _ cfgD) saveS (by rw [est]; exact it) abort.2.2.2.1.2
+    (host _ _ cfgD) saveS.features (by rw [est]; exact it) abort.2.2.2.1.2
   have same : u = t := by rw [hend.1] at done; cases done; rfl
   subst same
   have memE : tE.mem = st.mem := by
@@ -135,7 +138,8 @@ theorem finish {s sF sX st tE t : State} {c d : Cfg} {acc : AccessDescriptor}
       unfold OSWitness.Machine.userRegs projRegs
       rw [est]
       rfl
-    exact (inp.regs.trans e).trans (regsOfSaved saveS.el proj)
+    exact (inp.regs.trans e).trans
+      ((regsOfSaved saveS.el proj).exact ((btype_of_el saveS.el).trans saveS.zero))
   have chipS : MatchesChipFull gb10 st.regs := by
     rw [est]
     exact (IsaWitness.Std.SveV1.reachedMatch F chip reach).1
