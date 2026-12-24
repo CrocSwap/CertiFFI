@@ -59,16 +59,18 @@ def pairExtra (d : Nat) (s : State) : Listing.Op → Prop
 
 private theorem advance {op : Listing.Op} {r0 : Regs} (h : Retired E P p op align)
     (m : memCheck op.encode = true) (cyc : UserCycle Rat fullInventory p.pre p.post)
-    (init : Setup r0 (seeReset p.pre)) (ag : Agree g4Locs (seeReset p.pre).regs p.post.regs) :
+    (init : Setup r0 (seeReset p.pre))
+    (zero : p.post.regs.PSTATE.BTYPE = 0#2) (ag : Agree g4Locs (seeReset p.pre).regs p.post.regs) :
     Setup r0 (seeReset p.post) := by
   have av := memAvoidOfCheck m (w := op.encode) rfl
   exact init.step h.cursor.ready (CardJoinKit.formAvoidsOkPL_append_drop av) cyc
-    (CT0Frames.walkStep h.cursor.ready av (fun _ a => a) ag cyc init.walk)
+    (CT0Frames.walkStep h.cursor.ready av (fun _ a => a) ag cyc init.walk) zero
 
 theorem pairStep {op : Listing.Op} (point : Point) (ok : pairCheck align op = true)
     (h : Retired E P p op align) (priv : StorePrivate c P p.pre op)
     (extra : pairExtra align p.pre op)
-    (cyc : UserCycle Rat fullInventory p.pre p.post) (init : Setup c.r0 (seeReset p.pre)) :
+    (cyc : UserCycle Rat fullInventory p.pre p.post) (init : Setup c.r0 (seeReset p.pre))
+    (zero : p.post.regs.PSTATE.BTYPE = 0#2) :
     (rule point op).view c E p.pre ∧ Setup c.r0 (seeReset p.post) := by
   unfold pairCheck at ok
   split at ok
@@ -77,17 +79,17 @@ theorem pairStep {op : Listing.Op} (point : Point) (ok : pairCheck align op = tr
     obtain ⟨m,cf,ov,md⟩ := ok
     rcases md with ⟨sf,rfl⟩|⟨sf,rt,rt2⟩
     · exact ⟨retiredLdpW h sf ov (extra.2 sf),
-        advance h m cyc init (CT0AccessFrame.narrowAgree h sf ov cf cyc)⟩
+        advance h m cyc init zero (CT0AccessFrame.narrowAgree h sf ov cf cyc)⟩
     have grant : align = 8 ∨ LdpExact.NormalEvents := by
       by_cases ha : align = 8
       · exact .inl ha
       exact .inr (extra.1 sf ha)
-    exact ⟨retiredLdp h sf ov grant,setupLdp h sf ov cf rt rt2 (memAvoidOfCheck m rfl) cyc init⟩
+    exact ⟨retiredLdp h sf ov grant,setupLdp h sf ov cf rt rt2 (memAvoidOfCheck m rfl) cyc init zero⟩
   · rename_i x
     simp only [Bool.and_eq_true,decide_eq_true_eq] at ok
     obtain ⟨m,cf,ov,md⟩ := ok
     rcases md with ⟨sf,rfl⟩|⟨sf,rfl⟩
-    · refine ⟨retiredStpW h ⟨sf,ov⟩ (extra sf) priv,advance h m cyc init ?_⟩
+    · refine ⟨retiredStpW h ⟨sf,ov⟩ (extra sf) priv,advance h m cyc init zero ?_⟩
       let y := PairIndex.offset x
       have len : PairIndex.len y = 8 := by
         simp only [PairIndex.len,y,PairIndex.offset,StpOffset.dsz,sf]
@@ -98,11 +100,11 @@ theorem pairStep {op : Listing.Op} (point : Point) (ok : pairCheck align op = tr
       rw [len]
       simp only [CertiFFI.Card.Entry.shape,accessAt,y,PairIndex.offset,StpOffset.dsz,sf]
       rfl
-    exact retiredStp point h priv sf ov cf (memAvoidOfCheck m rfl) cyc init
+    exact retiredStp point h priv sf ov cf (memAvoidOfCheck m rfl) cyc init zero
   · rename_i x
     simp only [Bool.and_eq_true,decide_eq_true_eq] at ok
     obtain ⟨m,cf,rfl,cond⟩ := ok
-    refine ⟨retiredStpPostView h cond priv,advance h m cyc init ?_⟩
+    refine ⟨retiredStpPostView h cond priv,advance h m cyc init zero ?_⟩
     let y := PairIndex.post x
     have len : PairIndex.len y = 16 := by
       simp only [PairIndex.len,y,PairIndex.post,StpPost.dsz,cond.1,↓reduceIte]
@@ -130,13 +132,14 @@ theorem recordedStep {op : Listing.Op} (point : Point) (ok : recordedCheck align
     (h : Retired E P p op align) (priv : StorePrivate c P p.pre op)
     (extra : ExtraAt align p.pre op)
     (branch : ∀ x, op = .condBranch x → Fixed point p.pre)
-    (cyc : UserCycle Rat fullInventory p.pre p.post) (init : Setup c.r0 (seeReset p.pre)) :
+    (cyc : UserCycle Rat fullInventory p.pre p.post) (init : Setup c.r0 (seeReset p.pre))
+    (zero : p.post.regs.PSTATE.BTYPE = 0#2) :
     (rule point op).view c E p.pre ∧ Setup c.r0 (seeReset p.post) := by
   simp only [recordedCheck,Bool.or_eq_true,Bool.and_eq_true] at ok
   rcases ok with (ok|ok)|⟨ok,md⟩
-  · exact scalarStep point ok h priv extra.1 cyc init
-  · exact pairStep point ok h priv extra.2 cyc init
-  refine pilotStep point ok ?_ priv branch cyc init
+  · exact scalarStep point ok h priv extra.1 cyc init zero
+  · exact pairStep point ok h priv extra.2 cyc init zero
+  refine pilotStep point ok ?_ priv branch cyc init zero
   split at md
   · rename_i e
     refine ⟨h.code,h.cursor,h.plain,h.nr,?_⟩

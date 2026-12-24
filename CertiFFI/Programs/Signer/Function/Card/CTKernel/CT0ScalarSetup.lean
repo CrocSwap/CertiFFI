@@ -49,7 +49,8 @@ theorem setupReadAt {op : Listing.Op} {r0 : Regs} (x : ScalarIndex.Op)
     (size : n x = 1 ∨ n x = 2 ∨ n x = 4 ∨ n x = 8)
     (cf : classifyForm op.encode = some x.form)
     (m : memCheck op.encode = true)
-    (cyc : UserCycle Rat fullInventory p.pre p.post) (init : Setup r0 (seeReset p.pre)) :
+    (cyc : UserCycle Rat fullInventory p.pre p.post) (init : Setup r0 (seeReset p.pre))
+    (zero : p.post.regs.PSTATE.BTYPE = 0#2) :
     Setup r0 (seeReset p.post) := by
   let d := accessAt x (n x) false
   have a : d.Valid E P p align := by
@@ -69,7 +70,7 @@ theorem setupReadAt {op : Listing.Op} {r0 : Regs} (x : ScalarIndex.Op)
     rcases size with u|u|u|u <;> unfold n at u <;> simp [u]
   have ag := CT0AccessFrame.loadAgree r cf full shape no site cyc
   exact init.step r (CardJoinKit.formAvoidsOkPL_append_drop av) cyc
-    (CT0Frames.walkStep r av (fun _ a => a) ag cyc init.walk)
+    (CT0Frames.walkStep r av (fun _ a => a) ag cyc init.walk) zero
 
 theorem setupWriteAt {op : Listing.Op} {r0 : Regs} (x : ScalarIndex.Op)
     (h : Retired E P p op (n x))
@@ -81,7 +82,8 @@ theorem setupWriteAt {op : Listing.Op} {r0 : Regs} (x : ScalarIndex.Op)
     (size : n x = 1 ∨ n x = 2 ∨ n x = 4 ∨ n x = 8)
     (cf : classifyForm op.encode = some x.form)
     (m : memCheck op.encode = true)
-    (cyc : UserCycle Rat fullInventory p.pre p.post) (init : Setup r0 (seeReset p.pre)) :
+    (cyc : UserCycle Rat fullInventory p.pre p.post) (init : Setup r0 (seeReset p.pre))
+    (zero : p.post.regs.PSTATE.BTYPE = 0#2) :
     Setup r0 (seeReset p.post) := by
   let d := accessAt x (n x) true
   have a : d.Valid E P p (n x) := by
@@ -103,7 +105,7 @@ theorem setupWriteAt {op : Listing.Op} {r0 : Regs} (x : ScalarIndex.Op)
     rcases size with u|u|u|u <;> unfold n at u <;> simp [u]
   have ag := CT0AccessFrame.storeAgree r cf full shape no site cyc
   exact init.step r (CardJoinKit.formAvoidsOkPL_append_drop av) cyc
-    (CT0Frames.walkStep r av (fun _ a => a) ag cyc init.walk)
+    (CT0Frames.walkStep r av (fun _ a => a) ag cyc init.walk) zero
 
 def scalarCheck (d : Nat) : Listing.Op → Bool
   | .ldur x => memCheck (Ldur.encode x) && decide (
@@ -155,7 +157,8 @@ private theorem readMode {d len : Nat} (md : d = len ∨ len = 4)
 theorem scalarStep {op : Listing.Op} (point : Point) (ok : scalarCheck align op = true)
     (h : Retired E P p op align) (priv : StorePrivate c P p.pre op)
     (events : scalarEvents align op)
-    (cyc : UserCycle Rat fullInventory p.pre p.post) (init : Setup c.r0 (seeReset p.pre)) :
+    (cyc : UserCycle Rat fullInventory p.pre p.post) (init : Setup c.r0 (seeReset p.pre))
+    (zero : p.post.regs.PSTATE.BTYPE = 0#2) :
     (rule point op).view c E p.pre ∧ Setup c.r0 (seeReset p.post) := by
   unfold scalarCheck at ok
   split at ok
@@ -165,20 +168,20 @@ theorem scalarStep {op : Listing.Op} (point : Point) (ok : scalarCheck align op 
     refine ⟨retiredLdur (c := c) h (readMode md events),?_⟩
     exact setupReadAt (Read.ldur x) h rfl rfl rfl (Read.ldurShape x)
       (by intro he; cases he)
-      (by simp only [n,Read.ldur,Ldur.dsz]; split <;> decide +kernel) cf m cyc init
+      (by simp only [n,Read.ldur,Ldur.dsz]; split <;> decide +kernel) cf m cyc init zero
   · rename_i x
     simp only [Bool.and_eq_true,decide_eq_true_eq] at ok
     obtain ⟨m,cf,md⟩ := ok
     refine ⟨retiredLdr (c := c) h (readMode md events),?_⟩
     exact setupReadAt (Read.ldr x) h rfl rfl rfl (Read.ldrShape x)
       (by intro he; cases he)
-      (by simp only [n,Read.ldr,LdrImmU.dsz]; split <;> decide +kernel) cf m cyc init
+      (by simp only [n,Read.ldr,LdrImmU.dsz]; split <;> decide +kernel) cf m cyc init zero
   · rename_i x
     simp only [Bool.and_eq_true,decide_eq_true_eq] at ok
     obtain ⟨m,cf,ov,md⟩ := ok
     refine ⟨retiredLdrPost (c := c) h ov (readMode md events),?_⟩
     exact setupReadAt (Read.ldrPost x) h rfl rfl rfl (Read.ldrPostShape x ov.1)
-      (fun _ => ov.2) (by simp only [n,Read.ldrPost,LdrImmPost.dsz]; split <;> decide +kernel) cf m cyc init
+      (fun _ => ov.2) (by simp only [n,Read.ldrPost,LdrImmPost.dsz]; split <;> decide +kernel) cf m cyc init zero
   · rename_i x
     simp only [Bool.and_eq_true,decide_eq_true_eq] at ok
     obtain ⟨m,cf,rfl⟩ := ok
@@ -186,7 +189,7 @@ theorem scalarStep {op : Listing.Op} (point : Point) (ok : scalarCheck align op 
     have size : n (Read.ldrbU x) = 1 := by
       change IsaWitness.Forms.Impl.LdstKit.dbytes 8 = 1; decide +kernel
     exact setupReadAt (Read.ldrbU x) h (by rw [size]; rfl) rfl rfl (Read.ldrbUShape x)
-      (by intro he; cases he) (Or.inl size) cf m cyc init
+      (by intro he; cases he) (Or.inl size) cf m cyc init zero
   · rename_i x
     simp only [Bool.and_eq_true,decide_eq_true_eq] at ok
     obtain ⟨m,cf,ov,rfl⟩ := ok
@@ -194,20 +197,20 @@ theorem scalarStep {op : Listing.Op} (point : Point) (ok : scalarCheck align op 
     have size : n (Read.ldrb x) = 1 := by
       change IsaWitness.Forms.Impl.LdstKit.dbytes 8 = 1; decide +kernel
     exact setupReadAt (Read.ldrb x) h (by rw [size]; rfl) rfl rfl (Read.ldrbShape x ov.1)
-      (fun _ => ov.2) (Or.inl size) cf m cyc init
+      (fun _ => ov.2) (Or.inl size) cf m cyc init zero
   · rename_i x
     simp only [Bool.and_eq_true,decide_eq_true_eq] at ok
     obtain ⟨m,cf,rfl⟩ := ok
     refine ⟨retiredStr (c := c) h (priv _ rfl rfl),?_⟩
     exact setupWriteAt (Write.str x) h rfl rfl rfl (Write.strShape x)
       (by intro he; cases he)
-      (by simp only [n,Write.str,StrImmU.dsz]; split <;> decide +kernel) cf m cyc init
+      (by simp only [n,Write.str,StrImmU.dsz]; split <;> decide +kernel) cf m cyc init zero
   · rename_i x
     simp only [Bool.and_eq_true,decide_eq_true_eq] at ok
     obtain ⟨m,cf,ov,rfl⟩ := ok
     refine ⟨retiredStrPost (c := c) h ov priv,?_⟩
     exact setupWriteAt (Write.strPost x) h rfl rfl rfl (Write.strPostShape x ov.1)
-      (fun _ => ov.2) (by simp only [n,Write.strPost,StrImmPost.dsz]; split <;> decide +kernel) cf m cyc init
+      (fun _ => ov.2) (by simp only [n,Write.strPost,StrImmPost.dsz]; split <;> decide +kernel) cf m cyc init zero
   · rename_i x
     simp only [Bool.and_eq_true,decide_eq_true_eq] at ok
     obtain ⟨m,cf,rfl⟩ := ok
@@ -216,7 +219,7 @@ theorem scalarStep {op : Listing.Op} (point : Point) (ok : scalarCheck align op 
       change IsaWitness.Forms.Impl.LdstKit.dbytes 8 = 1; decide +kernel
     rw [← size] at h
     exact setupWriteAt (strbOp x) h (by rw [size]; rfl) rfl rfl (strbShape x)
-      (by intro he; cases he) (Or.inl size) cf m cyc init
+      (by intro he; cases he) (Or.inl size) cf m cyc init zero
   · rename_i x
     simp only [Bool.and_eq_true,decide_eq_true_eq] at ok
     obtain ⟨m,cf,ov,rfl⟩ := ok
@@ -225,7 +228,7 @@ theorem scalarStep {op : Listing.Op} (point : Point) (ok : scalarCheck align op 
       change IsaWitness.Forms.Impl.LdstKit.dbytes 8 = 1; decide +kernel
     rw [← size] at h
     exact setupWriteAt (Write.strb x) h (by rw [size]; rfl) rfl rfl (Write.strbShape x ov.1)
-      (fun _ => ov.2) (Or.inl size) cf m cyc init
+      (fun _ => ov.2) (Or.inl size) cf m cyc init zero
   · cases ok
 
 end CertiFFI.Programs.Signer.Function.Card.CTKernel.CT0Decode

@@ -21,7 +21,7 @@ open CertiFFI.Programs.Signer.Function.Card.LessThanBit (WalkBaseM)
 open CertiFFI.Programs.Signer.Function.Card.CTKernel.CT0KernelEnv
 open CertiFFI.Programs.Signer.Function.CTKernel.Gen
 open CtScCmovBlocks
-open CT0ScIsZero (Setup extraFor AuthorityFor PairSource ImageAt physicalOfImageAt authorityFor_cursor same_run sourceOfRead unsnoc)
+open CT0ScIsZero (Setup zeroStep extraFor AuthorityFor PairSource ImageAt physicalOfImageAt authorityFor_cursor same_run sourceOfRead unsnoc)
 open CertiFFI.Card.Rules.Release.TwoRun.LdpReadOk (ldpVA)
 set_option autoImplicit false
 attribute [local instance] SveV1Closed.missingSysValid SveV1Closed.step_StepFacts
@@ -109,6 +109,12 @@ structure Entry (E : Env) (base retPC : BitVec 64) (sec : Nat → Prop) (r0 : Re
   src : a.regs.gpr[1].toNat % 8 = 0
   image : ImageAt sec (pcAt base) count (seeReset a)
 
+/-- Every instruction before the return leaves the branch type alone. -/
+theorem continuesAt (k : Nat) (hk : k < 21) : CertiFFI.Card.Walk.Continues (words k) :=
+  CertiFFI.Card.Walk.OpStep.continues_of_ok (List.all_eq_true.mp
+    (show (List.range 21).all (fun k => CertiFFI.Card.Walk.OpStep.wordContinuesOk (words k)) = true by decide +kernel)
+    k (List.mem_range.mpr hk))
+
 theorem prefixSetup {E : Env} (good : E.Safe) (det : CodeDet E.code)
     {base retPC : BitVec 64} (code : CodeAt E base)
     {r0 : Regs} {sec : Nat → Prop} {a s : State} (h : Entry E base retPC sec r0 a)
@@ -133,6 +139,7 @@ theorem prefixSetup {E : Env} (good : E.Safe) (det : CodeDet E.code)
           by decide +kernel, drop, cur.bt, fun e => by revert e; simp [fields, CT0ReadLeaf.fields,
             listing, operands], view⟩
       exact hu.step cur.ready drop last (walkStep cur.ready av (fun _ h => h) ag last hu.walk)
+        (zeroStep cur.ready (continuesAt k (by omega)) last)
     by_cases hs : store k
     · obtain ⟨wr, al, _⟩ := stores hs
       have av := memAvoid k (by unfold store at hs; omega)
@@ -143,9 +150,11 @@ theorem prefixSetup {E : Env} (good : E.Safe) (det : CodeDet E.code)
         all_goals rcases hs with rfl|rfl <;> decide +kernel
       exact hu.step cur.ready (CardJoinKit.formAvoidsOkPL_append_drop av) last
         (walkStep cur.ready av (fun _ h => h) ag last hu.walk)
+        (zeroStep cur.ready (continuesAt k (by omega)) last)
     · have av := regAvoid k (by unfold store at hs; unfold load at hl; omega)
       exact hu.step cur.ready (CardJoinKit.formAvoidsOkPL_append_drop av) last
         (walkRegStep cur.ready av last hu.walk)
+        (zeroStep cur.ready (continuesAt k (by omega)) last)
 
 theorem authority {E : Env} (good : E.Safe) (det : CodeDet E.code)
     {base retPC : BitVec 64} (code : CodeAt E base) {r0 : Regs} {sec : Nat → Prop}
@@ -157,7 +166,7 @@ theorem authority {E : Env} (good : E.Safe) (det : CodeDet E.code)
   obtain ⟨reg, cur, ld, st⟩ := prefixFacts good det code hk h.start h.dest h.src run
   have setup := prefixSetup good det code h hk run
   have p := physicalOfImageAt (s := seeReset s) hk cur.ready.atPC (h.image.transport reg.walk)
-    setup.walk setup.ic setup.gcs setup.enc
+    setup.walk setup.ic setup.gcs setup.enc setup.zero
   refine ⟨authorityFor_cursor (E := E) cur p (fun hl => (ld hl).1), ?_⟩
   intro hs
   exact storeSite cur (by rcases hs with rfl|rfl <;> decide +kernel) (st hs).1 (st hs).2.1

@@ -23,7 +23,7 @@ open CertiFFI.Programs.Signer.Function.Card.LessThanBit (WalkBaseM)
 open CertiFFI.Programs.Signer.Function.Card.CTKernel.CT0KernelEnv
 open CertiFFI.Programs.Signer.Function.CTKernel.Gen
 open CtScIsHighBlocks
-open CT0ScIsZero (Setup extraFor AuthorityFor PairSource ImageAt physicalOfImageAt authorityFor_cursor same_run sourceOfRead unsnoc)
+open CT0ScIsZero (Setup zeroStep extraFor AuthorityFor PairSource ImageAt physicalOfImageAt authorityFor_cursor same_run sourceOfRead unsnoc)
 open CertiFFI.Card.Rules.Release.TwoRun.LdpReadOk (ldpVA)
 set_option autoImplicit false
 
@@ -91,6 +91,12 @@ theorem prefixFacts {E : Env} (good : E.Safe) (det : CodeDet E.code)
     omega
 
 
+/-- Every instruction before the return leaves the branch type alone. -/
+theorem continuesAt (k : Nat) (hk : k < 27) : CertiFFI.Card.Walk.Continues (CtScIsHigh.words k) :=
+  CertiFFI.Card.Walk.OpStep.continues_of_ok (List.all_eq_true.mp
+    (show (List.range 27).all (fun k => CertiFFI.Card.Walk.OpStep.wordContinuesOk (CtScIsHigh.words k)) = true by decide +kernel)
+    k (List.mem_range.mpr hk))
+
 theorem prefixSetup {E : Env} (good : E.Safe) (det : CodeDet E.code)
     {base retPC : BitVec 64} (code : CodeAt E base)
     {r0 : Regs} {k : Nat} (hk : k < CtScIsHigh.count) {a s : State}
@@ -116,9 +122,11 @@ theorem prefixSetup {E : Env} (good : E.Safe) (det : CodeDet E.code)
           by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel,
           by decide +kernel, drop, cur.bt, fun h => by change (0 : Nat) = 31 at h; contradiction, view⟩
       exact hu.step cur.ready drop last (walkStep cur.ready av (fun _ h => h) ag last hu.walk)
+        (zeroStep cur.ready (continuesAt k (by omega)) last)
     · have av := regAvoid k (by omega) (fun e => hl (.inl e)) (fun e => hl (.inr e))
       exact hu.step cur.ready (CardJoinKit.formAvoidsOkPL_append_drop av) last
         (walkRegStep cur.ready av last hu.walk)
+        (zeroStep cur.ready (continuesAt k (by omega)) last)
 
 structure Entry (E : Env) (base retPC : BitVec 64) (sec : Nat → Prop) (r0 : Regs) (a : State) : Prop where
   start : Start E base retPC a
@@ -138,7 +146,7 @@ def highCert (E : Env) (good : E.Safe) (det : CodeDet E.code)
   obtain ⟨reg, cur, ld⟩ := prefixFacts good det code hk h.start h.aligned run
   have setup := prefixSetup good det code hk h.start h.setup h.aligned run
   have p := physicalOfImageAt (s := seeReset s) hk cur.ready.atPC (h.image.transport reg.walk)
-    setup.walk setup.ic setup.gcs setup.enc
+    setup.walk setup.ic setup.gcs setup.enc setup.zero
   exact authorityFor_cursor (E := E) cur p (fun hl => (ld hl).1)
 
 end CertiFFI.Programs.Signer.Function.Card.CTKernel.CT0ScIsHigh

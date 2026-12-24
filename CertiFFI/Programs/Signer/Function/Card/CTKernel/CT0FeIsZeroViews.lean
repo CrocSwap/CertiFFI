@@ -111,8 +111,21 @@ theorem Views.auth (v : Views E c k s) (cur : Cursor E.code s pc (instr imm k))
     exact dst
   exact coreAuth _ cur p
 
+theorem continuesAt {imm : BitVec 26} (bl : CertiFFI.Card.Walk.Continues (CT0Bl.word imm)) {k : Nat}
+    (hk : k < 18) : CertiFFI.Card.Walk.Continues (instr imm k) := by
+  by_cases h : k = 8
+  · subst h
+    exact bl
+  rw [instr,ite_eq_right h]
+  have all : (List.range 18).all (fun k =>
+      decide (k = 8) || CertiFFI.Card.Walk.OpStep.wordContinuesOk (CtFeIsZero.words k)) = true := by
+    decide +kernel
+  have ok := List.all_eq_true.mp all k (List.mem_range.mpr hk)
+  simp only [h,decide_false,Bool.false_or] at ok
+  exact CertiFFI.Card.Walk.OpStep.continues_of_ok ok
+
 theorem Views.advance (v : Views E c k s) (hk : k < 18)
-    (bl : Clear (CT0Bl.word imm)) (hu : Setup c.r0 (seeReset s))
+    (bl : Clear (CT0Bl.word imm)) (go : CertiFFI.Card.Walk.Continues (CT0Bl.word imm)) (hu : Setup c.r0 (seeReset s))
     (cur : Cursor E.code s pc (instr imm k)) (last : UserCycle Rat fullInventory s t) :
     Setup c.r0 (seeReset t) := by
   by_cases hl : readAt k
@@ -124,6 +137,7 @@ theorem Views.advance (v : Views E c k s) (hk : k < 18)
     have ag := pairAgreeBase (x := loadOp k) (lo := lo) (hi := hi) cur.ready
       ⟨cf,enc,sf,ov,rt,rt2,nr,drop,cur.bt,sp,view⟩ last
     exact hu.step cur.ready drop last (walkStep cur.ready av (fun _ h => h) ag last hu.walk)
+      (zeroStep cur.ready (continuesAt go hk) last)
   by_cases hs : writeAt k
   · obtain ⟨sp,wr,al,_⟩ := v.write hs
     have av := memClear imm (.inr hs)
@@ -133,9 +147,11 @@ theorem Views.advance (v : Views E c k s) (hk : k < 18)
     have ag := storeAgree cur.ready cf enc sf ov site last
     exact hu.step cur.ready (CardJoinKit.formAvoidsOkPL_append_drop av) last
       (walkStep cur.ready av (fun _ h => h) ag last hu.walk)
+      (zeroStep cur.ready (continuesAt go hk) last)
   have av := regClear bl hk hl hs
   exact hu.step cur.ready (CardJoinKit.formAvoidsOkPL_append_drop av) last
     (walkRegStep cur.ready av last hu.walk)
+      (zeroStep cur.ready (continuesAt go hk) last)
 
 end CertiFFI.Programs.Signer.Function.Card.CTKernel.CT0FeIsZero
 end
