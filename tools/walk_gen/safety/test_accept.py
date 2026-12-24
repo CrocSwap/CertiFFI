@@ -792,17 +792,31 @@ def cash (x : BitVec 32) : BitVec 32 := x
             with self.subTest(text), self.assertRaisesRegex(ValueError, "line 4: the name Demo.bump.prove " + begins
                                                             if "namespace" in text else "line 3: the name Demo.bump.prove"):
                 self.read(HEAD + text + ONE + cert("plusOne"))
-        local = HEAD + "def Demo (x : U) : U := x\n  where bump.prove : True := trivial\n" + ONE + cert("plusOne")
+        local = HEAD + "def Demo (x : U) : U := x\n  where bump.extra : True := trivial\n" + ONE + cert("plusOne")
         self.assertEqual(self.read(local), "plusOne")
         self.build(local)
-        with self.assertRaisesRegex(ValueError, "line 3: the name Demo.bump.prove " + begins):
+        with self.assertRaisesRegex(ValueError, "line 3: the name Demo.bump.extra " + begins):
             self.shown(local)
+
+    def test_certificate_uses_the_generated_theorem(self):
         # Without the reader, Lean takes the author's theorem for the generated one. The certificate shows it.
         own = ("theorem Demo.bump.prove (img) (shape) (f : U → U) (fit : shape = Stand.Demo.bump.abi)\n"
                "    (value : ∀ x, Stand.Demo.bump.scalarValue x = f x) : Stand.Demo.bump.Spec img shape f :=\n"
                "  Stand.Demo.bump.prove img shape f fit value\n")
         with self.assertRaisesRegex(ValueError, "proof of Demo.bump.certified does not use the theorem Stand.Demo.bump.prove"):
             self.accept(HEAD + own + ONE + cert("plusOne"), "plusOne")
+        # The head of the proof stays the same, whatever the author's proof begins with.
+        for proof in ("have h : x = x := rfl\n    let y := x\n    rfl", "simp [Demo.bump.scalarValue, plusOne]",
+                      "revert x\n    exact fun _ => rfl", "calc\n      Demo.bump.scalarValue x = x + 1 := rfl\n      _ = plusOne x := rfl"):
+            with self.subTest(proof):
+                text = (HEAD + ONE + cert("plusOne")).rstrip() + f" by\n    {proof}\n"
+                self.assertIn("Demo.bump.certified", self.accept(text, "plusOne")["theorems"])
+        good = rendered(HEAD + ONE + cert("plusOne"), self.NS)
+        self.compile("Author", good[:good.index("certify ")] + "axiom Demo.bump.certified : "
+                     "Stand.Demo.bump.Spec Demo.placement Stand.Demo.bump.abi plusOne\n")
+        self.compile("Gen.Witnesses", WITNESSES.format(ns=self.NS))
+        with self.assertRaisesRegex(ValueError, "finds no proof in Demo.bump.certified. This is a fault of the tool, not of your file. Report"):
+            self.ask("bump", "plusOne", '["BoundShape.mk", false, 0, ["none"], 0, 0]', "scalarCase")
 
     def test_lean_warns_about_names_in_patterns(self):
         text = HEAD + """inductive K | nil | b
@@ -869,6 +883,14 @@ def steps (x : U) : U := go x.toNat where
 def match_1 (x : U) : U := match x, x + 1 with | LIMIT, 0 => 1 | _, _ => 0
 def _hidden (x : U) : U := x + (by exact 5)
 def eq_1 (x : U) : U := _hidden x
+namespace holder
+def foo (x : U) : U := _go x x where _go : U → U → U | LIMIT, 0 => 1 | _, _ => 0
+end holder
+namespace holder.foo
+def user (x : U) : U := _go x x
+end holder.foo
+open holder.foo
+def viaLocal (x : U) : U := user x
 def honest (x : U) : U := fine x + constructors x + dotted x + numbers x + pairs x + byIf x + proof x + nested x + steps x
 """
         self.build(text + ONE + cert("plusOne"))
@@ -879,6 +901,7 @@ def honest (x : U) : U := fine x + constructors x + dotted x + numbers x + pairs
                 ("iflet", "iflet", "LIMIT", "your definition LIMIT"), ("matches_", "matches_", "LIMIT", "your definition LIMIT"),
                 ("viaEquations", "equations", "LIMIT", "your definition LIMIT"),
                 ("match_1", "match_1", "LIMIT", "your definition LIMIT"),
+                ("viaLocal", "foo", "LIMIT", "your definition LIMIT"),
                 ("library", "library", "max", "the library's Max.max"),
                 ("Demo3.opened", "opened", "pred", "the library's Nat.pred")):
             with self.subTest(model):

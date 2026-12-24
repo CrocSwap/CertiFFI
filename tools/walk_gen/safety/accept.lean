@@ -897,17 +897,19 @@ def Reading.source? (r : Reading) (decl : Name) : Option (Name × Syntax) := Id.
 
 def isTheorem (stx : Syntax) : Bool := stx[1].isOfKind ``Command.theorem
 
-/-- Is this compiled definition the one that the author wrote as `name`, or a local one in its text? Lean shares compiled
-matches and proofs between definitions, so these do not lead back to a text. The author may use such names, too. -/
-def Reading.wrote (r : Reading) (name : Name) (ci : ConstantInfo) : Bool :=
-  ci matches .defnInfo _ && (ci.name == name || !ci.name.isInternalDetail && (r.source? ci.name).any (·.1 == name))
-
 /-- All parts of all names in a text. -/
 def nameParts (stx : Syntax) : NameSet := Id.run do
   let mut out : NameSet := {}
   for s in stx.topDown do
     if s.isIdent then out := s.getId.components.foldl (·.insert ·) out
   return out
+
+/-- Is this compiled definition the one that the author wrote as `name`, or a local one in its text? Lean shares compiled
+matches and proofs between definitions, so these do not lead back to a text. The author may use such names, too, and
+then they stand in the text. -/
+def Reading.wrote (r : Reading) (name : Name) (ci : ConstantInfo) : Bool :=
+  ci matches .defnInfo _ && (r.source? ci.name).any fun (n, stx) => n == name && (ci.name == name ||
+    !ci.name.isInternalDetail || ci.name.components.getLast?.any (nameParts stx).contains)
 
 def mentions (parts : NameSet) (decl : Name) : Bool := decl.components.getLast?.any parts.contains
 
@@ -2292,7 +2294,11 @@ unsafe def accept (ns layout : Name) (request : String) : IO Json := do
     -- says, for instance that a position is in the array. Another theorem of this name would not ask for it.
     -- A proof of any other form is refused. A missing certificate is reported below.
     if let some cert := new[layout ++ r.symbol ++ `certified]? then
-      unless cert.value?.any (·.consumeMData.getAppFn.consumeMData.isConstOf (fn ++ `prove)) do
+      -- Lean gives the proof of a theorem only with this option.
+      let some proof := cert.value? (allowOpaque := true)
+        | fail (s!"the tool finds no proof in {layout ++ r.symbol ++ `certified}. This is a fault of the tool, " ++
+          "not of your file. Report this to the tool owner")
+      unless proof.consumeMData.getAppFn.consumeMData.isConstOf (fn ++ `prove) do
         fail (s!"the proof of {layout ++ r.symbol ++ `certified} does not use the theorem {fn ++ `prove} that the tool " ++
           "generated for it. If a theorem of yours has a name that ends in `prove`, choose another name and run the " ++
           "tool again. Otherwise report this to the tool owner")
