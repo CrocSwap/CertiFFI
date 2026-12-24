@@ -1574,9 +1574,13 @@ run_cmd Elab.Command.liftCoreM do
                      + PATHS.format(ns=self.NS))
         with self.assertRaisesRegex(ValueError, r"Paths imports a module that this tool does not allow there \(Lean"):
             self.ask("bump", "plusOne", shape, "scalarCase")
-        # Lean's own instance for a structure passes this check. The run then misses the author's module.
-        with self.assertRaisesRegex(ValueError, "Author"):
-            ask(image="structure Demo.Request where\n  low : BitVec 64\n")
+        # A structure brings an instance that Lean writes itself. This is allowed, and a good certificate passes.
+        self.compile("Gen.Paths", PATHS.format(ns=self.NS))
+        self.compile("Gen.Image", IMAGE.format(ns=self.NS) + "structure Demo.Request where\n  low : BitVec 64\n")
+        self.compile("Author", rendered(HEAD + ONE + cert("plusOne"), self.NS))
+        self.compile("Gen.Cases", CASES.format(ns=self.NS))
+        self.compile("Gen.Witnesses", WITNESSES.format(ns=self.NS))
+        self.assertEqual(self.ask("bump", "plusOne", shape, "scalarCase")["theorems"][:1], ["Demo.bump.certified"])
 
 
 if __name__ == "__main__":
