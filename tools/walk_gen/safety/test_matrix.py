@@ -1199,3 +1199,39 @@ class HighRegisterTests(unittest.TestCase):
         self.assertIn("WARNING: The certify line reads `x` from X9.", text)
         self.assertLess(text.index("WARNING: The certify line"), text.index("The tool does not check that this model"))
 
+
+class SignTests(unittest.TestCase):
+    """Row 52: the sign of a wrapped difference (R3 7a54)."""
+
+    def test_words(self):
+        text = ("abbrev U32 := BitVec 32\n-- a comment with (x - y).toInt < 0\n"
+                "def f (x y : U32) : U32 := if (x - y).toInt < 0 then 1 else 0\n"
+                "def g (x y : BitVec 8) : Bool := 0 ≤ (x - y).toInt\n"
+                "def h (t : U) (u : U) : Bool := (t.amount - u).toInt < 0\n"
+                "theorem k (x y : U) : (x - y).toInt < 0 := sorry\n")
+        self.assertEqual(matrix.sign_notes(text), [
+            "NOTE  `(x - y).toInt < 0` in f, line 3, looks at the sign of the wrapped difference. If the difference does "
+            "not fit, this is not the same as \"x is less than y\": for x = -2147483648 and y = 1 it is false. This pass is "
+            "about the model with that meaning. If you meant the comparison of two signed numbers, write `x.toInt < "
+            "y.toInt` and run the tool again.",
+            "NOTE  `0 ≤ (x - y).toInt` in g, line 4, looks at the sign of the wrapped difference. If the difference does "
+            "not fit, this is not the same as \"x is not less than y\": for x = -128 and y = 1 it is true. This pass is "
+            "about the model with that meaning. If you meant the comparison of two signed numbers, write `y.toInt ≤ "
+            "x.toInt` and run the tool again.",
+            "NOTE  `(t.amount - u).toInt < 0` in h, line 5, looks at the sign of the wrapped difference. If the difference "
+            "does not fit, this is not the same as \"t.amount is less than u\". This pass is about the model with that "
+            "meaning. If you meant the comparison of two signed numbers, compare them directly with `toInt` on both "
+            "sides and run the tool again."])
+        for other in ("(x - y).slt 0", "0 > (x - y).toInt", "(x - y).toInt >= 0"):
+            self.assertEqual(len(matrix.sign_notes(f"def f (x y : U) : Bool := {other}")), 1, other)
+        for none in ("x.toInt < y.toInt", "(x - y).toInt < 5", "(x - y).toNat < 0", "(x + y).toInt < 0"):
+            self.assertEqual(matrix.sign_notes(f"def f (x y : U) : Bool := {none}"), [], none)
+
+    def test_under_notes(self):
+        report = dict(stage="complete", status="pass", abi="scalar", signs=["NOTE  `(x - y).toInt < 0` in f, line 3, looks"],
+                      accepted={"certificates": [{"theorem": "Demo.f.certified", "model": "f"}], "claims": ["f: Scalar"]})
+        self.assertIn("\nNOTES. `(x - y).toInt < 0` in f, line 3, looks\n" + matrix.TIME, matrix.summary(report))
+        found = {"ran": True, "inputs": 4000, "places": [], "quiet": [], "skipped": []}
+        text = matrix.summary(report | {"wraps": found})
+        self.assertLess(text.index("NOTES. No wrapping found"), text.index("NOTE  `(x - y).toInt < 0`"))
+

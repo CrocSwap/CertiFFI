@@ -1014,6 +1014,45 @@ _NATURAL = re.compile(r"\.(toNat|toInt|length|size)\b|\bfuel\b")
 _NAT_NAMES = re.compile(r"\(((?:[^\W\d][\w']*\s+)*[^\W\d][\w']*)\s*:\s*(?:Nat|ℕ)\s*\)")
 
 
+# Row 52 (R3 7a54, boss D4016): the sign of a wrapped difference, built like hint A.
+_OPERAND = r"([\w'.]+)"
+_DIFF = rf"\(\s*{_OPERAND}\s*-\s*{_OPERAND}\s*\)"
+_LESS = re.compile(rf"{_DIFF}\.toInt\s*<\s*0\b|\b0\s*>\s*{_DIFF}\.toInt|{_DIFF}\.slt\s+0\b")
+_NOT_LESS = re.compile(rf"\b0\s*(?:≤|<=)\s*{_DIFF}\.toInt|{_DIFF}\.toInt\s*(?:≥|>=)\s*0\b")
+_WIDTHS = {"U8": 8, "U16": 16, "U32": 32, "U": 64, "W": 64, "BitVec 8": 8, "BitVec 16": 16, "BitVec 32": 32,
+           "BitVec 64": 64}
+
+
+def sign_notes(text):
+    """Row 52: one NOTE for each comparison of the sign of a difference with 0, in the definitions of the author file."""
+    code = re.sub(r"--.*", "", re.sub(r"/-.*?-/", lambda m: "\n" * m[0].count("\n"), text, flags=re.S))
+    out, model, types = [], None, {}
+    for number, line in enumerate(code.split("\n"), 1):
+        if m := re.match(r"\s*(?:def|abbrev)\s+([\w'.]+)", line):
+            model, types = m[1], {}
+        elif re.match(r"\s*(certify|layout|theorem|namespace|end|open|section|record)\b", line):
+            model = None
+        if model is None:
+            continue
+        for names, kind in re.findall(r"\(([\w'\s]+):\s*(U8|U16|U32|U|W|BitVec\s+(?:8|16|32|64))\s*\)", line):
+            types |= dict.fromkeys(names.split(), _WIDTHS[" ".join(kind.split())])
+        for rule, less in ((_LESS, True), (_NOT_LESS, False)):
+            for m in rule.finditer(line):
+                x, y = [g for g in m.groups() if g][:2]
+                plain = all(re.fullmatch(r"[\w']+", v) for v in (x, y))
+                meant = f'"{x} is {"" if less else "not "}less than {y}"'
+                width = types.get(x) if plain and types.get(x) == types.get(y) else None
+                example = (f": for {x} = {-(1 << (width - 1))} and {y} = 1 it is {'false' if less else 'true'}"
+                           if width else "")
+                proposal = ((f"write `{x}.toInt < {y}.toInt`" if less else f"write `{y}.toInt ≤ {x}.toInt`") if plain
+                            else "compare them directly with `toInt` on both sides")
+                out.append(f"NOTE  `{m[0]}` in {model}, line {number}, looks at the sign of the wrapped difference. If "
+                           f"the difference does not fit, this is not the same as {meant}{example}. This pass is about "
+                           f"the model with that meaning. If you meant the comparison of two signed numbers, {proposal} "
+                           "and run the tool again.")
+    return out
+
+
 def unsigned(text):
     """Hint E, or "": the signs on words in the definitions. Unsigned: an order sign in a piece of a comparison without
     natural numbers, `/` and `%` in a piece without `toInt`, a shift right, `ult`, `ule`, `udiv` and `umod`. Signed:
@@ -1155,10 +1194,11 @@ def interrupted_runs(report):
 
 def notes(report):
     """NOTES: the wrapping note, under one heading (message-4)."""
+    signs = "".join(line + "\n" for line in report.get("signs", ()))
     if "wraps" not in report:
-        return ""
+        return ("NOTES. " + signs[len("NOTE  "):]) if signs else ""
     text = wraps.message(report["wraps"])
-    return "NOTES. " + (text[len("NOTE  "):] if text.startswith("NOTE  ") else text) + "\n"
+    return "NOTES. " + (text[len("NOTE  "):] if text.startswith("NOTE  ") else text) + "\n" + signs
 
 
 def passed(report):
@@ -1711,6 +1751,7 @@ def main():
                                author_sha256=before["author"], head=before["head"],
                                local=bool(before["tracked_status"]))
         result["unsigned"] = unsigned(user.read_text())
+        result["signs"] = sign_notes(user.read_text())
         key = before["author"]
         top = "Matrix"+sha256(key.encode()).hexdigest()[:20]
         folder = Path("CertiFFI/Programs")/top
