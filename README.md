@@ -31,9 +31,9 @@ also meet the conditions written in the statement.
 
 **None of the three covers an ordinary interrupt that arrives while the function is running**, such as the timer that
 Linux uses to switch between programs. On a normal system that can happen in any run, and for such a run we claim
-nothing yet. Pauses for page faults are covered, as described below. The formal statements now include such runs. We
-don't count that as a result yet: this release has no worked example showing that all their conditions can hold in such
-a run.
+nothing yet. The formal statements now include such runs. We don't count that as a result yet: this release has no
+worked example showing that all their conditions can hold in such a run. Pauses for page faults are covered, as
+described below.
 
 | Function | What is proved |
 |---|---|
