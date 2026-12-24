@@ -188,11 +188,13 @@ def declId (stx : Syntax) : M Name := do
   modify fun s => { s with spaces := spaces s.spaces name.getPrefix }
   return name
 
+/-- Only a doc comment. Lean demands `noncomputable` where a value comes out of a fact by choice, as in `t.1.choose`
+for `t : (∃ n : U, n = 5) ∧ True`. Lean then puts the proof in place of `t`, so neither the compiled model nor the pass
+message would name `t`, and a reader could not see the 5. -/
 def modifiers (stx : Syntax) : M Unit := do
-  -- Doc comment, attributes, visibility, protected, meta or noncomputable, unsafe, partial.
   for i in [1:stx.getNumArgs] do
     let arg := stx[i]
-    unless arg.isNone || arg[0].isOfKind ``Command.noncomputable do
+    unless arg.isNone do
       refuse arg s!"modifier '{(arg.getHead?.map (·.getAtomVal)).getD ""}' is not allowed"
 
 def leaves (stx : Syntax) : Array String := Id.run do
