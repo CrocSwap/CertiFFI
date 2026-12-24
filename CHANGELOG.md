@@ -40,6 +40,10 @@
   longer lost, for example in a definition whose name contains a letter such as `é`. The theorems were true for the
   models as Lean reads them. If you have an older pass, run the tool again. If a file is refused now, look at that line:
   your model may say something else than you thought.
+- **The tool now refuses a helper with a dot in its name,** such as `where foo.go`. Before, it could take such a helper
+  for a part of another definition and then not check its text. A misleading definition in the helper, of a kind that
+  the tool refuses elsewhere, went unnoticed. The theorem was true for the model as Lean reads it. If your author file
+  has such a helper, don't rely on an older pass: rename the helper and run the tool again.
 - **A theorem in the author file could take the place of one that the tool generates.** This happened if its name
   contained the name of the certified function, for example `Demo.find.prove`. In our test, a search then passed
   although its model gives a wrong position. We have not tried this with every other form. The theorem was true and

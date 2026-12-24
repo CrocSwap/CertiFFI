@@ -1030,6 +1030,32 @@ def honest (x : U) : U := list [x] + shared x x + pair x x + proofs x + fine x +
         # Lean itself uses the same compiled match again. This says nothing about the author's text.
         self.assertEqual(self.shown(text + cert("shared")), "shared")
 
+    def test_a_helper_with_a_dot_in_its_name(self):
+        """The tester's case. The helper looked like the compiled match of `holder.foo`, and no check read its pattern."""
+        text = (HEAD + "def LIMIT : U := 100\ndef holder.foo (x : U) : U := x\nnamespace holder.foo\n"
+                "def other (x : U) : U := x\nend holder.foo\ndef holder (x : U) : U := NAME x true\n"
+                "HOW NAME : U → Bool → U | FIRST, true => FIRST + 3 | _, _ => 0\nopen holder.foo\n"
+                "def f (x _y : U) : U := USED x true\n")
+
+        def file(how, name, used, first):
+            body = text.replace("USED", used).replace("HOW", how).replace("NAME", name).replace("FIRST", first)
+            return body + ONE + cert("plusOne"), body + cert("f")
+        for name in ("foo.match_1", "foo.go"):
+            with self.subTest(name):
+                built, asked = file("where", name, name.split(".")[1], "LIMIT")
+                self.build(built)
+                with self.assertRaisesRegex(ValueError, f"line 9: the helper `{name}` has a dot in its name"):
+                    self.shown(asked)
+        # Also in a definition that the model does not use. Only `where` makes a helper, `let rec` is not supported.
+        body = (HEAD + "namespace N\ndef g (x : U) : U := foo.go x\nwhere foo.go (z : U) : U := z\nend N\n"
+                "def f (x _y : U) : U := x\n")
+        self.build(body + ONE + cert("plusOne"))
+        with self.assertRaisesRegex(ValueError, "line 5: the helper `foo.go` has a dot in its name"):
+            self.shown(body + cert("f"))
+        built, asked = file("where", "go", "holder.go", "z")
+        self.build(built)
+        self.assertEqual(self.shown(asked), "f")
+
     def test_known_gaps_of_the_guide(self):
         """These files pass although a reader can take them for something else; the guide and the CHANGELOG say so.
 

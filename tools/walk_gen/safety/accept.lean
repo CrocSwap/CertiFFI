@@ -1061,6 +1061,19 @@ def renamed (env : Environment) (r : Reading) (shown : Array (Name × Syntax)) :
         return some ⟨at_, s!"in this pattern, {n}{fits}the library's {k}. {instead}"⟩
   return none
 
+/-- A `where` helper `foo.match_1` of `holder` becomes `holder.foo.match_1`. Below another definition
+`holder.foo`, `source?` would take it for a part of that one, and no check would read the helper's own text. -/
+def dotted (r : Reading) : Option Refusal := Id.run do
+  for (_, stx) in r.decls do
+    for s in stx.topDown do
+      unless s.isOfKind ``Term.letRecDecl do continue
+      let some id := s[2].find? (·.isIdent) | continue
+      let n := id.getId.eraseMacroScopes
+      unless n.isAtomic do
+        return some ⟨id.getPos?.getD 0, s!"the helper `{n}` has a dot in its name, so the tool could take it for a " ++
+          "part of another definition. Choose a name without a dot"⟩
+  return none
+
 /-- The tactic blocks of a definition, without those inside another one and without termination proofs. `‹T›` is one. -/
 partial def blocks (stx : Syntax) : Array Syntax :=
   if stx.isOfKind ``Term.byTactic || stx.isOfKind ``«term‹_›» then #[stx]
@@ -1322,6 +1335,7 @@ def inspect (ctx : InputContext) (start : Nat) (env : Environment) (r : Reading)
     let some (_, stx) := r.source? name | continue
     if let some why := reserved r name then
       return located ctx start ⟨stx[1][1].getPos?.getD ⟨start⟩, why⟩
+  if let some bad := dotted r then return located ctx start bad
   let mut unsure := #[]
   let mut parts := #[]
   for c in r.certs do
