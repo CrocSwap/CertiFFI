@@ -82,7 +82,8 @@ SHOWN = 60  # Lines of the author file in the pass message. The result file has 
 AGREES = ("The exact statement (`Spec`) was written by the generator. Lean proved that it gives the library's "
           "claim for this kind of function, with the registers, bounds and overlap of your certify line. The "
           "library's claim does not come from the generator.")
-SECOND = "This does not cover the second theorem, about interrupted calls."
+# R3 17a8 (2): the model under PASS was judged by nobody.
+UNJUDGED = "The tool does not check that this model is what was asked for. Compare the two yourself.\n"
 FIRST_ONLY = ("Only the second theorem, about interrupted calls, failed. Without `--interrupted` you may still "
               "get the certificate for runs without interruption. It says nothing about interrupted calls.")
 
@@ -97,14 +98,14 @@ def shown(parts, spec):
                          for d in definitions.values()), *(p["certify"] for p in parts)]
     text = "Your claim and your model, as they stand in the author file:\n"
     if sum(t.count("\n") + 1 for t in texts) > SHOWN:
-        text += ("    " + ", ".join(definitions) + "\n" + spec + "WARNING: The text is longer than " + str(SHOWN) + " lines, so it is not "
+        text += ("    " + ", ".join(definitions) + "\n" + UNJUDGED + spec + "WARNING: The text is longer than " + str(SHOWN) + " lines, so it is not "
                  "shown here. Read it in result.json under \"shown\" before you rely on this pass.\n")
     else:
         text += indent("\n".join(texts), "    ") + "\n"
         prints = [f"{n} := {d['printed']}" for n, d in definitions.items() if d["printed"]]
         if prints:
             text += "How Lean reads your definitions, with all brackets:\n" + indent("\n".join(prints), "    ") + "\n"
-        text += spec
+        text += UNJUDGED + spec
     model = [p["certify"].split()[-1] for p in parts]
     compiled = [f"`{n}`" for n, d in definitions.items() if not d["printed"] and not d["type"]]
     if compiled:
@@ -830,8 +831,7 @@ def uncompared(accepted):
 def comparison(report):
     """What the pass says about `Spec`. No pass is reported if a claim was not compared with the library's."""
     require(not uncompared(report["accepted"]), "a pass needs every claim compared with the library")
-    second = " " + SECOND if report.get("interrupted", {}).get("symbols") else ""
-    return f"{AGREES}{second}\n"
+    return f"{AGREES}\n"
 
 
 def _summary(report):
@@ -909,9 +909,13 @@ def _summary(report):
         asked = report.get("interrupted", {"symbols": (), "missing": {}})
         proved = [f"{fn}.interrupted" for fn in asked["symbols"]]
         kind, ask = ("model", "This theorem asks") if len(proved) == 1 else ("models", "These theorems ask")
-        interrupted = (f"INTERRUPTED RUNS: proved under the assumptions below, for the same {kind}: {', '.join(proved)}. "
-                       f"{ask} {INTERRUPTED}\n"
-                       if proved else "")
+        head = (f"a second theorem, {proved[0]}, compares interrupted executions with the certified run. It is "
+                "proved only under the assumptions below. Its statement is built from the exact statement above, but "
+                "it is not itself compared with a claim of the library." if len(proved) == 1 else
+                f"second theorems, {', '.join(proved)}, compare interrupted executions with the certified runs. They "
+                "are proved only under the assumptions below. Their statements are built from the exact statements "
+                "above, but they are not themselves compared with a claim of the library.")
+        interrupted = f"INTERRUPTED RUNS: {head} {ask} {INTERRUPTED}\n" if proved else ""
         interrupted += "".join(
             f"NO RESULT FOR INTERRUPTED RUNS of {fn}: word {gap['word']} ({gap['instruction']})"
             f"{'' if gap['function'] == fn else ' in ' + gap['function'] + ', which it reaches'}: {gap['reason']}. "
@@ -923,7 +927,8 @@ def _summary(report):
                 f"{warning}"
                 f"{shown(report['shown'], spec) if 'shown' in report else spec}"
                 f"{interrupted}"
-                "For every valid entry with the declared code loaded and a matching access plan, "
+                "For every entry that meets the conditions below, with the declared code loaded and a matching "
+                "access plan, "
                 "there is a run without interruption to the return address in X30 with the model "
                 "result and recorded accesses, and with SP, X18 through X30 and the low 128 bits of V0 through V31 "
                 f"preserved. {OTHERS}\n"
@@ -945,7 +950,9 @@ def _summary(report):
                 "page is not BTI-guarded. No device memory may be mapped anywhere in the program's "
                 "address range, even if the program has no permission to access it or the function does "
                 "not use it. " + SETUP + grant + " " + RESIDENT +
-                f"\nConcrete witnesses checked for {example}.")
+                f"\nLean also checked, for {example}, that a starting state in our model can meet all conditions of "
+                "the certificate at the same time. This is not a test of your program."
+                + (" It does not cover the additional assumptions for interrupted runs." if proved else ""))
     if status == "command_failed":
         if stage == "Author":
             taken = report.get("taken_name")

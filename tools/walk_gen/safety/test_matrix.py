@@ -571,7 +571,7 @@ certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi
             text = summary(dict(stage="complete", status="pass", layout="Unit", symbol="test", abi=abi,
                                 accepted={"certificates": [{"theorem": "Unit.test.certified", "model": "f"}], "claims": ["test: compared"]}))
             for fragment in ("Unit.test.certified", "there is a run", "Safe", "CodeDet",
-                             "X30", "2^55", "Concrete witnesses", "Model: f"):
+                             "X30", "2^55", "Lean also checked, for ", "Model: f"):
                 self.assertIn(fragment, text)
             self.assertIn(matrix.AGREES, text)  # Also in a report that lost the display.
             self.assertEqual("readable" in text, abi == "array")
@@ -600,7 +600,7 @@ certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi
                       "writes.\n", text)
         self.assertIn(" All pages of the code, arrays, tables and stack frame must already be in memory when the "
                       "function is entered, and those that it may write must already be writable. Otherwise this "
-                      "pass does not cover the call.\nConcrete witnesses", text)
+                      "pass does not cover the call.\nLean also checked, for ", text)
         files = dict(elf="demo.elf", elf_sha256="a" * 64, author="demo.lean", author_sha256="b" * 64,
                      head="c" * 40, local=False)
         text = summary(report | dict(files=files, unsigned=True))
@@ -659,11 +659,16 @@ certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi
         self.assertNotIn("INTERRUPTED", summary(report))
         gap = dict(function="g", word=0, instruction="0xf81f0ffe, strPre", reason="no retry proof for this instruction")
         text = summary({**report, "interrupted": dict(symbols=["f"], missing={"g": gap, "h": gap})})
-        self.assertIn("INTERRUPTED RUNS: proved under the assumptions below, for the same model: f.interrupted. This theorem "
+        self.assertIn("INTERRUPTED RUNS: a second theorem, f.interrupted, compares interrupted executions with the "
+                      "certified run. It is proved only under the assumptions below. Its statement is built from the "
+                      "exact statement above, but it is not itself compared with a claim of the library. This theorem "
                       "asks for more", text)
         self.assertIn("after every interruption. The processor and Linux must behave as our models describe. "
                       "These and the further conditions in the guide are assumed, not proved. The full", text)
         self.assertNotIn("must behave as our models describe", summary(report))
+        self.assertIn("at the same time. This is not a test of your program. It does not cover the additional "
+                      "assumptions for interrupted runs.", text)
+        self.assertTrue(summary(report).endswith("This is not a test of your program."))
         for condition in ("a direct call", "GB10", "no other thread", "Entry and Physical in",
                           "leaves open", "Fetches in", "at its first return", "are not covered", "It does not promise"):
             self.assertIn(condition, text)
@@ -684,7 +689,7 @@ certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi
             "certificates": [{"theorem": "Demo.f.certified", "model": "f"}], "claims": ["f: Scalar"]})
         text = summary(one)
         self.assertIn(" The 16 bytes below SP must be readable and writable", text)
-        self.assertIn("checked for two scalar inputs, one for each stack slot.", text)
+        self.assertIn("for two scalar inputs, one for each stack slot, that a starting state", text)
         self.assertEqual(text.count("page tables that EL0 cannot read"), 1)
         several = one | dict(abi="array", scalar_functions=["f", "g"], frames={"f": 16, "g": 32}, accepted={
             "certificates": [{"theorem": f"Demo.{n}.certified", "model": n} for n in "fgh"],
@@ -727,14 +732,14 @@ certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi
         text = matrix.shown([part, part], matrix.AGREES + "\n")
         self.assertEqual(text.count("def f (x y"), 1)
         self.assertIn("\n      models f\nHow Lean reads your definitions, with all brackets:\n    f := fun (x y : U) => (x + (y <<< 3))\n"
-                      + matrix.AGREES + "\n", text)
+                      + matrix.UNJUDGED + matrix.AGREES + "\n", text)
         self.assertNotIn("WARNING", text)
         fields = "layout Demo from image using AAPCS64\n  record Row stride 16 [key : U32 @ 0, weight : U32 @ 4]"
         self.assertIn("author file:\n    layout Demo from image using AAPCS64\n      record Row stride 16 [key",
                       matrix.shown([{**part, "layout": fields}], ""))
         self.assertIn("WARNING: `f` never uses its arguments `x`, `y`.", matrix.shown([{**part, "unused": ["x", "y"]}], ""))
         long = {**part, "definitions": [dict(name="g", written="g", type=False, text="def g :=\n" * 60, printed=None)]}
-        self.assertIn("  g\nSPEC\nWARNING: The text is longer than 60 lines, so it is not shown here. Read it in result.json", matrix.shown([long], "SPEC\n"))
+        self.assertIn("  g\n" + matrix.UNJUDGED + "SPEC\nWARNING: The text is longer than 60 lines, so it is not shown here. Read it in result.json", matrix.shown([long], "SPEC\n"))
         inner = {**part, "letters": ["`ο` has the letter ο (U+03BF)"], "definitions": [
             dict(name="A.k", written="k", type=False, text="def k : U → U\n  | _ => 0", printed=None)]}
         text = matrix.shown([inner], "SPEC\n")
@@ -755,7 +760,7 @@ certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi
                             summary(case)
                         continue
                     self.assertIn(matrix.AGREES, summary(case))
-                    self.assertNotIn(matrix.SECOND, summary(case))
+                    self.assertNotIn("This does not cover the second theorem", summary(case))
 
     def test_no_name_is_defined_twice(self):
         """A second constant with the name of a build target replaced it, and only a real run noticed."""
@@ -773,13 +778,13 @@ certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi
         claim = ("The exact statement (`Spec`) was written by the generator. Lean proved that it gives the library's claim "
                  "for this kind of function, with the registers, bounds and overlap of your certify line. The library's "
                  "claim does not come from the generator.")
-        second = " This does not cover the second theorem, about interrupted calls."
         both, one = ["bump: Scalar", "thrice: Scalar"], ["bump: Scalar"]
         self.assertEqual(told(both), claim + "\n")
         for claims, lifted in (([], ()), (one, ()), (one, ["thrice"]), ([], ["bump", "thrice"])):
             with self.assertRaisesRegex(ValueError, "every claim compared"):
                 told(claims, lifted)
-        self.assertEqual(told(both, ["thrice"]), claim + second + "\n")
+        # The second theorem is named in its own head now (R3 17a8), not after the claim.
+        self.assertEqual(told(both, ["thrice"]), claim + "\n")
         # Without a second theorem there is nothing to add.
         self.assertEqual(told(both, missing=["bump", "thrice"]), claim + "\n")
 
