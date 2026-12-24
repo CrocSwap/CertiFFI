@@ -10,12 +10,9 @@ from tempfile import TemporaryDirectory
 import unittest
 
 from . import elfwords, linked, test_accept
-from .test_accept import BUILT, HEAD, ONE, READY, ROOT, cert, rendered
+from .test_accept import BUILT, HEAD, ONE, PACKAGES, READY, cert, rendered
 from .matrix import ACCEPT, decision
 from .test_loader import ADD1, ADD2, RET, image
-
-PACKAGES = [p for d in (ROOT / ".lake/packages").glob("*") for p in
-            (d / ".lake/build/lib/lean", d / "model/.lake/build/lib/lean") if p.is_dir()]
 
 DUMP = next(filter(None, map(shutil.which, ("aarch64-linux-gnu-objdump", "llvm-objdump"))), None)
 AT = 0x80000200

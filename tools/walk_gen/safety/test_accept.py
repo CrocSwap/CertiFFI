@@ -18,6 +18,8 @@ from .matrix import ACCEPT, CERTIFY, READERS, author, check_reading, decision, f
 
 ROOT = Path(__file__).resolve().parents[3]
 BUILT = ROOT / ".lake/build/lib/lean"
+PACKAGES = [p for d in (ROOT / ".lake/packages").glob("*") for p in
+            (d / ".lake/build/lib/lean", d / "model/.lake/build/lib/lean") if p.is_dir()]
 READY = shutil.which("lean") and all((BUILT / (m.replace(".", "/") + ".olean")).is_file()
                                      for m in (CERTIFY, *READERS.values()))
 
@@ -113,7 +115,7 @@ class AcceptTests(unittest.TestCase):
         tmp = TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.dir = Path(tmp.name)
-        self.env = {**os.environ, "LEAN_PATH": f"{self.dir}:{BUILT}"}
+        self.env = {**os.environ, "LEAN_PATH": ":".join(map(str, (self.dir, BUILT, *PACKAGES)))}
 
     def lean(self, *args):
         return subprocess.run(["lean", "-j1", *args], env=self.env, cwd=ROOT, text=True,
