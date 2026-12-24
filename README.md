@@ -177,10 +177,10 @@ settings [listed in the guide](docs/MATRIX.md#what-the-signers-two-functions-giv
 - **It does not cover several threads.** The conditions ask for a single one. The library also contains theorems about
   several threads, but no claim in this README uses them, and we don't offer them as results here. For programs with
   certain instructions, among them some atomic ones such as `SWPA`, `SWPL` or `CASA` and vector loads of the SVE kind,
-  they may not hold on a real processor. The same is true for theorems about several threads that contain steps of
-  Linux, if several threads, or Linux and another thread, use the same memory at the same time. These are known
-  defects, and they are not repaired yet. For the one in our Arm model, see [What you still have to
-  trust](#what-you-still-have-to-trust).
+  they may not hold on a real processor, because our Arm model assumes more ordering than Arm guarantees (see [What you
+  still have to trust](#what-you-still-have-to-trust)). The same is true for theorems about several threads that
+  contain steps of Linux, if several threads, or Linux and another thread, use the same memory at the same time. That
+  comes from our own steps for Linux. Both are known defects, and they are not repaired yet.
 - **The output is 65 bytes long.** On success, the first 64 are the signature: r and then s, 32 bytes each, highest
   byte first. This is not the DER form. The claim says nothing about the last byte, so don't rely on it. On failure,
   all 65 are zero. The function returns 1 in X0 for success and 0 for failure.
@@ -263,7 +263,7 @@ our model can't be part of a statement. See [What you still have to trust](#what
 **One limitation first:** a full build currently works only on an NVIDIA GB10 (DGX Spark) running the kernel we pinned,
 because [OSWitness](https://github.com/CrocSwap/OSWitness) records facts from the machine it runs on. Making it
 portable is on our list. This limit is about building. Our three results are also limited to the GB10, as described
-above. A pass on your own function is not, but it has its own [conditions on the processor and the
+above. A pass on your own function is not limited to the GB10, but it has its own [conditions on the processor and the
 system](docs/MATRIX.md#what-a-pass-means-and-assumes). The second theorem, with `--interrupted`, is again only for the
 GB10.
 
@@ -285,8 +285,8 @@ lake build
 This list brings together what our three results and every pass of the tool rest on and what we can't check or have not
 checked. Unless an item says otherwise, it holds for all of them. On top of it, each statement has its own conditions,
 for example on the caller; they stand in the statement and, for a pass, in the
-[guide](docs/MATRIX.md#what-a-pass-means-and-assumes). The list may not be complete. If you miss something, please tell
-us.
+[guide](docs/MATRIX.md#what-a-pass-means-and-assumes). Where an item speaks about our machine or our version of Linux,
+check your own if you use another one. The list may not be complete. If you miss something, please tell us.
 
 - **Lean's proof checker** and its three standard axioms.
 - **The specification.** A proof shows that code matches its description. Someone still has to read the description and
@@ -334,9 +334,10 @@ us.
   machine (zswap). The other one can change the memory of any program, without that program doing it. Another program
   can trigger this. It needs special circumstances, and we don't know how often it happens. We assume that it does not
   happen, and we have not looked for signs of it. For this machine Linux 7.0.0-1028.29 has the fix.
-- **For runs of the comparison function that Linux pauses or interrupts, and runs of the signing function that Linux
-  interrupts:** Linux gives back the registers, the memory and the hidden processor settings each time. We take this
-  from reading its source. Nobody has measured it.
+- **For runs that Linux interrupts or pauses:** Linux gives back the registers, the memory and the hidden processor
+  settings each time. This concerns the comparison function, the signing function (interrupts only) and the second
+  theorem of a pass with `--interrupted`. We take it from reading Linux's source. Nobody has measured it. These
+  theorems also need the processor and Linux to behave between two instructions as our models describe.
 - **For signing, [five mathematical facts](CertiFFI/Programs/Signer/Evidence/premises.tsv)** (the rows that start with
   M-SECP): two about the arithmetic underneath the curve, two about adding points on it, and one about checking
   signatures: that a signature which passes the function's own final check is valid. We prove that the function makes
