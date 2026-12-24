@@ -922,6 +922,18 @@ def pointers(report):
     return out
 
 
+# M8 (H3.3, R3 last-words.md): LSLV, LSRV and ASRV, the shifts by a register (data processing, two sources). RORV is
+# left out: the last two sentences speak of shifts, not rotations.
+SHIFTS = ("The code shifts by a number that it gets at run time. The processor uses only the remainder of this number "
+          "after division by the width, 32 or 64. So a shift by the full width changes nothing. In C such a shift is "
+          "undefined.")
+
+
+def shifts_at_run_time(words):
+    """Whether one of the words is LSLV, LSRV or ASRV, in 32 or 64 bits."""
+    return any((w & 0x7FE0F000) == 0x1AC02000 and (w >> 10) & 3 != 3 for w in words)
+
+
 def unsigned(text):
     """Hint E, or "": the signs on words in the definitions. Unsigned: an order sign outside toNat, toInt, lengths
     and measures (as runtime-arch's count of the 399 files read it), `/`, `%`, a shift right, `ult`, `ule`, `udiv`
@@ -1088,6 +1100,7 @@ def passed(report):
             f"{DEPENDS}\n"
             f"{pointers(report)}"
             + (report["unsigned"] + "\n" if report.get("unsigned") else "")
+            + (SHIFTS + "\n" if report.get("shifts") else "")
             + f"{notes(report)}"
             f"{TIME}\n"
             f"WHAT IS PROVED: for every call that meets the conditions, there is a run without interruption to the "
@@ -1502,6 +1515,8 @@ def run_case(elf, source_file, attempt, out, ns, gen, result, interrupted=False)
         require(accepted["code"] == list(names), "not every function was compared with the program file")
         # message-4: the pass names each function with the address that Lean compared (R3 067f).
         result["addresses"] = {fn: code[fn][0] for fn in names}
+        if any(shifts_at_run_time(code[fn][1]) for fn in names):
+            result["shifts"] = True
         compared, left = ([c.split(":")[0] for c in accepted[k]] for k in ("claims", "unclaimed"))
         require(sorted(compared + left) == sorted(names) and [fn for fn in names if fn in compared] == compared,
                 "the tool did not compare every generated claim with the library. This is a fault of the tool, not of "

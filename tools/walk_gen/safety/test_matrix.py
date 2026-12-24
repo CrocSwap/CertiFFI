@@ -1081,3 +1081,22 @@ class PointerTests(unittest.TestCase):
                          "For `f`: If `x` is a pointer in your function, this pass is about the address, not about "
                          "what is stored there.\n")
 
+
+class ShiftTests(unittest.TestCase):
+    """M8: a shift by a number that the code gets at run time."""
+
+    def test_which_words(self):
+        for word in (0x9AC22020, 0x1AC22020, 0x9AC22420, 0x1AC22820):  # lslv x, lslv w, lsrv x, asrv w
+            self.assertTrue(matrix.shifts_at_run_time([0xD503201F, word]), hex(word))
+        for word in (0x9AC22C20, 0x9AC20820, 0xD37DF000, 0xD65F03C0):  # rorv, udiv, lsl #3 (ubfm), ret
+            self.assertFalse(matrix.shifts_at_run_time([word]), hex(word))
+
+    def test_in_the_message(self):
+        report = dict(stage="complete", status="pass", abi="scalar", accepted={
+            "certificates": [{"theorem": "Demo.f.certified", "model": "f"}], "claims": ["f: Scalar"]})
+        self.assertNotIn(matrix.SHIFTS, matrix.summary(report))
+        text = matrix.summary(report | dict(shifts=True))
+        self.assertEqual(text.count(matrix.SHIFTS), 1)
+        self.assertLess(text.index(matrix.DEPENDS), text.index(matrix.SHIFTS))
+        self.assertLess(text.index(matrix.SHIFTS), text.index(matrix.TIME))
+
