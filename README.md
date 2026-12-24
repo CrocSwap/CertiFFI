@@ -58,11 +58,16 @@ everything back each time: the registers, the memory and the hidden processor se
 below). We haven't proved or measured that about Linux. Hardware errors (SError) and fast interrupts (FIQ) are not
 covered, because the processor model never raises them.
 
-We have one worked example for this claim, in which all its conditions hold together. It is a small one: it compares two
-numbers that are both 0, the interrupts come before the function's first instruction, and a single return instruction stands
-in for the Linux kernel. So the example doesn't show yet that the conditions can also hold when an interrupt comes between
-two instructions of the function. The machine and the starting state in it are built by hand. They are not the signing
-program's real launch, and nothing in the example was measured on a GB10.
+We have three small worked examples for this claim. In each of them, all its conditions hold together, for any number of
+interrupts. In the first, the function compares two numbers that are both 0, and the interrupts come before its first
+instruction. In the other two, they come between its first and second instruction. One of these compares 0 with 0 again.
+The other compares two different numbers, and the two values that the first instruction has loaded are still there after
+the interrupts.
+
+The examples don't show that the conditions can also hold when an interrupt comes later in the function. A single return
+instruction stands in for the Linux kernel. It does not touch these values, so the examples don't test how Linux saves
+and restores registers. The machine and the starting states are built by hand. They are not the signing program's real
+launch, and nothing in the examples was measured on a GB10.
 
 | Function | What is proved |
 |---|---|
