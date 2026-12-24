@@ -15,7 +15,7 @@ import time
 
 from . import (call_graph, certification, elfwords, exit_spec, known_call, linked, map_spec, map_witnesses, record_spec,
                table_spec,
-               typed_spec, value_loop, value_tactic, value_trace, write_spec)
+               typed_spec, value_loop, value_tactic, value_trace, wraps, write_spec)
 from . import interrupted as interrupts
 from .loop_memory import EXTENDS
 from .certification import form
@@ -637,6 +637,8 @@ def loop_goals(detail):
 
 def summary(report):
     result = _summary(report)
+    if report["status"] == "pass" and "wraps" in report:
+        result += "\n" + wraps.message(report["wraps"])
     if report.get("preview"):
         label = "Value loop" if report["status"] == "pass" else "Candidate value loop (unproved)"
         return f"{label}\n{report['preview']}\n{result}"
@@ -1140,6 +1142,8 @@ def run_case(elf, source_file, attempt, out, ns, gen, result, interrupted=False)
         require(set(accepted["theorems"]) == theorems, "unexpected theorem inventory")
         accepted["interface"] = reading["certify"]
         result.update(stage="complete", status="pass", accepted=accepted)
+        # The verdict stands. This only tells the author where numbers wrap.
+        result["wraps"] = wraps.look(out, text, reading["models"], lake)
     except RuntimeError as exc:
         result.update(status="command_failed", reason=str(exc))
     except (ValueError, NotImplementedError) as exc:

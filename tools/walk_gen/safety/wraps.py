@@ -1,0 +1,162 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Tell the author where the arithmetic of an accepted model wraps.
+
+A certificate also holds where numbers wrap, because model and program wrap alike.
+This step runs after acceptance. It evaluates the author's definitions on sample inputs
+and compares words with exact numbers. It cannot change the verdict, and finding nothing
+is not a proof.
+"""
+from hashlib import sha256
+from pathlib import Path
+import re
+import subprocess
+
+from .typed_spec import _headers
+
+RULES = Path(__file__).with_name("wraps.lean")
+COUNT = 4000   # sample inputs for each model
+SHOWN = 3      # notes for each definition
+SECONDS = 90
+MARK = re.compile(r"--\s*wraps on purpose\b")
+LIMIT = "This is not a proof."
+_COMMAND = re.compile(r"(?m)^[ \t]*(def|abbrev|theorem|namespace|section|end|open|layout|certify)\b")
+_RECORD = re.compile(r"\brecord\s+(\w+)\s+stride\s+\w+\s*\[(.*?)\]", re.S)
+_WIDTH = re.compile(r"[UI](8|16|32|64)")
+
+
+def _record(name, body):
+    """The row type that the layout line declares, with its samples."""
+    fields = [(f, f"BitVec {m[1]}" if (m := _WIDTH.fullmatch(ty)) else ty)
+              for f, ty in re.findall(r"(\w+)\s*:\s*([^@,\]]+?)\s*@", body)]
+    draws = ", ".join("← Wraps.Sample.draw s" for _ in fields)
+    texts = ", ".join(f"{f} {{Wraps.Sample.text r.{f}}}" for f, _ in fields)
+    return (f"structure {name} where\n" + "".join(f"  {f} : {ty}\n" for f, ty in fields) +
+            f'instance : Wraps.Sample {name} := ⟨fun s => return ⟨{draws}⟩, fun r => s!"({texts})"⟩\n')
+
+
+def _blank(text):
+    """Spaces of the same length in bytes, so that every place keeps its position."""
+    return "".join(c if c in "\r\n" else " " * len(c.encode()) for c in text)
+
+
+def program(text, models):
+    """The Lean text to run, and the byte position at which the author's text starts in it."""
+    code = _headers(text)
+    starts = [(m.start(), m[1]) for m in _COMMAND.finditer(code)] + [(len(text), "")]
+    records = "".join(_record(*m) for m in _RECORD.findall(code))
+    body, sizes, numbers = [text[:starts[0][0]]], [], set()
+    for (start, word), (stop, _) in zip(starts, starts[1:]):
+        part = text[start:stop]
+        body.append(_blank(part) if word in ("theorem", "layout", "certify") else part)
+        if word == "certify":
+            # A destination that is only written is no argument of the model.
+            args = re.findall(r":\s*(?:ro|rw)(?:Array|Table)\b([^()]*(?:\([^()]*\)[^()]*)*)\)", code[start:stop])
+            sizes.append([int(m[1]) if (m := re.search(r"\bfixed\s+(\d+)", a)) else 0 for a in args])
+        elif word in ("def", "abbrev"):
+            numbers |= {int(n, 0) for n in re.findall(r"(?<![\w.])(0x[0-9a-fA-F]+|0|[1-9]\d*)(?!\w)",
+                                                  re.sub(r"\bBitVec\s+\d+", "", code[start:stop]))}
+    own = ", ".join(map(str, sorted(numbers - {0, 1})[:20]))
+    head = RULES.read_text() + records
+    runs = "".join(f"wraps_report {model} [{own}] [{', '.join(map(str, size))}] {COUNT}\n"
+                   for model, size in zip(models, sizes, strict=True))
+    return head + "".join(body) + "\n" + runs, len(head.encode())
+
+
+def _name(raw, first, code):
+    """The definition around a byte position, and the line that starts it."""
+    before = raw[:first].decode()
+    found = [m for m in re.finditer(r"(?m)^[ \t]*(?:def|abbrev)\s+(\S+)", code[:len(before)])]
+    return (found[-1][1], code.count("\n", 0, found[-1].start(1))) if found else ("the model", 0)
+
+
+def places(log, text, start):
+    """The places in the author's text, decisions first. A decision covers the values inside it."""
+    raw, code, lines = text.encode(), _headers(text), text.splitlines()
+    best = {}
+    for line in log.splitlines():
+        if line.startswith("FOUND\t"):
+            _, _, kind, first, last, *facts = line.split("\t")
+            key = kind, int(first) - start, int(last) - start
+            if 0 <= key[1] < key[2] <= len(raw) and (key not in best or len(facts[0]) < len(best[key][0])):
+                best[key] = facts
+    result = []
+    for (kind, first, last), (shown, *facts) in best.items():
+        if kind == "value" and any(k == "decide" and a <= first and last <= b for k, a, b in best):
+            continue
+        name, head = _name(raw, first, code)
+        top = raw[:first].count(b"\n")
+        span = range(top, raw[:last].count(b"\n") + 1)
+        marked = any(MARK.search(lines[i]) for i in (head, *span) if i < len(lines))
+        result.append(dict(kind=kind, model=name, line=top + 1, input=shown.strip(), facts=facts, marked=marked,
+                           text=" ".join(raw[first:last].decode().split())))
+    order = ("decide", "cut", "value")
+    return sorted(result, key=lambda p: (order.index(p["kind"]), p["line"], p["text"]))
+
+
+def look(out, text, models, lake):
+    """Run the rules. Every failure is reported as "not run" and changes nothing else."""
+    try:
+        source, start = program(text, models)
+        path = out / "Wraps.lean"
+        path.write_text(source)
+        args = [*lake, "env", "lean", "-j1", "-M4096", str(path.resolve())]
+        run = subprocess.run(args, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=SECONDS)
+        log = run.stdout.decode(errors="replace")
+        (out / "wraps.log").write_text(log)
+        done = {line.split("\t")[1] for line in log.splitlines() if line.startswith("DONE\t")}
+        if run.returncode or done != set(models):
+            return dict(ran=False, reason="see wraps.log")
+        return dict(ran=True, inputs=COUNT, sha256=sha256(source.encode()).hexdigest(),
+                    places=places(log, text, start))
+    except Exception as exc:  # A note must never cost the author a certificate.
+        return dict(ran=False, reason=type(exc).__name__)
+
+
+def _what(text):
+    """Name the operation when there is only one."""
+    signs = set(re.findall(r"(?<=\s)[-+*](?=\s)", text))
+    return {"+": "sum", "-": "difference", "*": "product"}[signs.pop()] if len(signs) == 1 else "arithmetic"
+
+
+def _note(p):
+    shown = p["text"] if len(p["text"]) <= 60 else p["text"][:57] + "..."
+    head = f"NOTE  `{shown}` in {p['model']}, line {p['line']}. "
+    given = p["input"] if len(p["input"]) <= 200 else p["input"][:197] + "..."
+    if p["kind"] == "decide":
+        words, exact, left, right = p["facts"]
+        return (head + f"Input for which the {_what(p['text'])} wraps: {given}. The test is {words} on words. "
+                f"With exact numbers it compares {left} with {right} and is {exact}.")
+    number, word, bits = p["facts"]
+    if p["kind"] == "cut":
+        return head + f"Input for which the number does not fit in {bits} bits: {given}. {number} becomes {word}."
+    return (head + f"Input for which the {_what(p['text'])} wraps: {given}. "
+            f"The exact number is {number}, the {bits}-bit word is {word}.")
+
+
+def message(found):
+    """The lines after PASS."""
+    if not found["ran"]:
+        return (f"NOTE  The check for wrapping numbers did not run ({found['reason']}). "
+                "The certificate does not depend on it.")
+    loud = [p for p in found["places"] if not p["marked"]]
+    # A marked place stays visible, with its line. A test that changes its answer is named as such.
+    quiet = dict.fromkeys(f"{p['model']} line {p['line']}" + " (a test changes its answer)" * (p["kind"] == "decide")
+                          for p in found["places"] if p["marked"])
+    lines, count = [], {}
+    for p in loud:
+        count[p["model"]] = count.get(p["model"], 0) + 1
+        if count[p["model"]] <= SHOWN:
+            lines.append(_note(p))
+    lines += [f"NOTE  {n - SHOWN} more in {model}. See wraps in result.json."
+              for model, n in count.items() if n > SHOWN]
+    if loud:
+        lines.insert(0, "NOTE  Numbers wrap in the model as they do in the program. The certificate covers that too.")
+        lines.append("If this is meant, write `-- wraps on purpose` on the line, "
+                     "or on the line of the def for all of it. "
+                     f"Only {found['inputs']} sample inputs were tried for each model. There may be more such places.")
+    if quiet:
+        lines.append(f"NOTE  Marked by the author as `wraps on purpose`: {', '.join(quiet)}.")
+    if not loud:
+        lines.append(f"No {'other ' * bool(quiet)}wrapping found on {found['inputs']} sample inputs for each model. "
+                     + LIMIT)
+    return "\n".join(lines)
