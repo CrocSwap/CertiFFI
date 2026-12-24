@@ -106,6 +106,15 @@ class InterruptedTests(unittest.TestCase):
         self.assertIn("  | 0, _ => fun h => retry0 h\n  | 1, _ => fun h => retry0 h\n  | 2, _ => fun h => retry1 h\n"
                       "  | _ + 3, h => absurd h", same)
 
+    def test_saved_pair(self):
+        """The save of a register pair is listed at 16 bytes. Its retry proof is made at 8."""
+        words = (0xA9BF7BFD, 0xA8C17BFD, RET)  # stp x29, x30, [sp, #-16]!; ldp x29, x30, [sp], #16
+        fn = _function("f", 0x1000, words, ())
+        self.assertEqual(fn.widths, (16, 8, 1))
+        text = interrupted._rows(fn)
+        self.assertIn("Replayable (.stpPre ⟨1, 126, 30, 31, 29⟩) 16 := RetryPlan.ofHalf (by replay_row)", text)
+        self.assertIn("Replayable (.ldpPost ⟨1, 2, 30, 31, 29⟩) 8 := by replay_row", text)
+
     def test_calls_join_all_plans(self):
         text = self.emit()[0]
         again = text[text.index("namespace Test.Demo.again\n"):text.index("end Test.Demo.again\n")]
