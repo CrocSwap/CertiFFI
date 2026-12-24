@@ -1367,6 +1367,11 @@ run_cmd Elab.Command.liftCoreM do
                 with self.subTest(module=module, name=name), self.assertRaisesRegex(
                         ValueError, rf"{module[4:]} imports a module that this tool does not allow there \({name}\).*fault of the tool"):
                     self.ask("bump", "plusOne", shape, "scalarCase")
+        # An import that the module does not hand on, as in the files with `module` that the generator writes.
+        self.compile("Gen.Paths", "module\npublic import Init\nimport Lean.Elab.Command\n@[expose] public section\n"
+                     + PATHS.format(ns=self.NS))
+        with self.assertRaisesRegex(ValueError, r"Paths imports a module that this tool does not allow there \(Lean"):
+            self.ask("bump", "plusOne", shape, "scalarCase")
         # Lean's own instance for a structure passes this check. The run then misses the author's module.
         with self.assertRaisesRegex(ValueError, "Author"):
             ask(image="structure Demo.Request where\n  low : BitVec 64\n")

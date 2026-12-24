@@ -42,19 +42,28 @@ class ImportTests(unittest.TestCase):
         for name in allowed:
             self.assertTrue((here.parents[2] / (name.replace(".", "/") + ".lean")).is_file(), name)
         written = set()
-        for file in ("certification.py", "compose.py", "local_dispatch.py", "known_call.py", "known_return.py"):
-            if not (here / file).is_file():
+        for file in sorted(here.glob("*.py")):
+            if file.name.startswith("test_"):
                 continue
-            for node in ast.walk(ast.parse((here / file).read_text())):
+            for node in ast.walk(ast.parse(file.read_text())):
                 if isinstance(node, ast.Constant) and isinstance(node.value, str):
-                    if re.fullmatch(r"CertiFFI(\.\w+)+", node.value):
-                        written.add(node.value)
-                    elif re.fullmatch(r"[A-Z]\w+", node.value) and (library / f"{node.value}.lean").is_file():
-                        written.add(f"CertiFFI.Card.Entry.CallSafety.{node.value}")
-        # These are for the module with the examples, which comes after the author's file.
-        late = {f"CertiFFI.Card.Entry.CallSafety.Platform{n}" for n in ("Entry", "Output", "Stack", "Table")}
-        self.assertGreater(len(written - late), 20)
-        self.assertEqual(written - late - allowed, set())
+                    names = re.findall(r"^(?:import )?(CertiFFI(?:\.\w+)+)$", node.value, re.M)
+                    names += re.findall(r"import (CertiFFI(?:\.\w+)+)", node.value)
+                    if re.fullmatch(r"[A-Z]\w+", node.value):
+                        names.append(f"CertiFFI.Card.Entry.CallSafety.{node.value}")
+                    written |= {n for n in names if (here.parents[2] / (n.replace(".", "/") + ".lean")).is_file()}
+        # Modules that no generated Paths or Image imports: those of the examples and of interrupted runs, which come
+        # after the author's file, those of the checker, and those of the generators for the signer and for examples
+        # that stand alone.
+        entry = ("PlatformEntry PlatformOutput PlatformStack PlatformTable RetryCalls RetryPlan Claim CompareValue "
+                 "Counted LayoutMachine LocalValues LoopCounted LoopProgress LoopReady LoopVisit Outcome Prepare Recover "
+                 "Saved Versions Visit")
+        other = {f"CertiFFI.Card.Entry.CallSafety.{n}" for n in entry.split()} | {
+            "CertiFFI.Card.Entry.RecordedLift", "CertiFFI.Card.Walk.Continuation", "CertiFFI.Card.Walk.Listing",
+            "CertiFFI.Card.Walk.OpStepSys"}
+        self.assertGreater(len(written - other), 40)
+        self.assertEqual(written - other - allowed, set())
+        self.assertEqual(other & allowed, set())
 
 
 class UserTextTests(unittest.TestCase):

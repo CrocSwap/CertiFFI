@@ -407,7 +407,7 @@ unsafe def constants (mod : Name) : IO (Array Import × Array (Name × ConstantI
 
 /-- The author's file imports generated modules. A notation, a macro or an instance there could change what the
 author's text means. So a generated module may only add to these extensions of Lean, and any other one refuses the
-run. The list was measured on 822 modules, some of older versions. `sizeOfOnly` treats instances. -/
+run. `sizeOfOnly` treats instances. -/
 def harmless : List String := [
   -- Compiled code, and what the compiler notes about it. A model is compared in the kernel, not run.
   "Lean.Compiler.LCNF.UnreachableBranches.functionSummariesExt", "Lean.Compiler.LCNF.baseExt",
@@ -441,7 +441,7 @@ def harmless : List String := [
 notations. `test_user_text` compares the list with the generator. -/
 def libraryImports : List Name :=
   (["BranchValue", "ByteAccess", "Certify", "ExitCertify", "Finish", "FlagValue", "FrameSlots", "KnownCall",
-    "LayoutPlan", "LoadPost", "LocalAccess", "Loop", "LoopArray", "LoopBitfield", "LoopBranch", "LoopByte",
+    "KnownReturn", "LayoutPlan", "LoadPost", "LocalAccess", "Loop", "LoopArray", "LoopBitfield", "LoopBranch", "LoopByte",
     "LoopCompare", "LoopControl", "LoopEnd", "LoopExit", "LoopExitValue", "LoopFold", "LoopJoin", "LoopScalar",
     "Return", "SavePair", "StoreListAdd", "StoreListWords", "StoreMapValue",
     "Table", "TransferOps", "ValueJoin", "ValueSigned", "VersionSnapshots"].map

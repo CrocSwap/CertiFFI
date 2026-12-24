@@ -43,9 +43,9 @@ def call(fn):
         return Gap(site.word, site.tag, "call", f"in {fn.name}: {reason}")
     for site in fn.calls:
         if not site.tail:
-            raise gap(site, f"calls {site.callee} and continues afterwards. BL overwrites X30, so the "
-                            "caller needs a stack frame. This is not supported yet. "
-                            "A direct branch in place of the last call is supported")
+            raise gap(site, f"the function calls {site.callee} with bl, and the tool did not choose a proof for "
+                            "this call. "
+                            "This is a fault of the tool, not of your file. Report this to the tool owner")
     if len(fn.calls) > 1 or first.word != len(fn.rows) - 1 or any(r.flow != "next" for r in fn.rows[:-1]):
         raise gap(first, f"the branch to {first.callee} must be the only exit of a straight-line function")
     return first
