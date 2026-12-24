@@ -4,6 +4,7 @@ public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.Interrupted.Pa
 public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.Interrupted.PageOne.Listing
 public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.Interrupted.PageOne.Return
 public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.Interrupted.Filled
+public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.Interrupted.RoundMachine
 public import CertiFFI.Card.Interrupt.Counted
 public import CertiFFI.Programs.Signer.Function.Card.EntryInterrupted
 
@@ -247,32 +248,6 @@ theorem away {pc : BitVec 64} {w : BitVec 32} {s : State} (h : At P sB s kernel 
 
 open CertiFFI.Card.Interrupt (Interrupts)
 
-theorem sources {n : Nat} {D : DeploymentConstraints record.os} {s t : State}
-    {steps : List (RunStep × V1ProcessFrame.Source)}
-    (h : Rounds record D P controls Ready1 kernel n s steps t) :
-    ∃ es : List State, es.length = n ∧
-      steps.map (·.2) = es.flatMap (fun e => [.environment, .entry e]) := by
-  induction h with
-  | done => exact ⟨[], rfl, rfl⟩
-  | @round _ _ _ _ _ _ e _ _ _ ih =>
-    obtain ⟨es, len, eq⟩ := ih
-    exact ⟨e :: es, by simp [len], by simp [eq]⟩
-
-theorem landings {n : Nat} {D : DeploymentConstraints record.os} {s t : State}
-    {steps : List (RunStep × V1ProcessFrame.Source)}
-    (h : Rounds record D P controls Ready1 kernel n s steps t) :
-    ∀ a ∈ steps, ∀ e, a.2 = .entry e → a.1.post.regs.PSTATE.EL = 0#2 := by
-  induction h with
-  | done => intro a mem; cases mem
-  | round one _ ih =>
-    intro a mem e src
-    rcases List.mem_cons.mp mem with rfl | mem
-    · cases src
-    rcases List.mem_cons.mp mem with rfl | mem
-    · change (_ : RunStep).post.regs.PSTATE.EL = 0#2
-      rw [one.stop]; exact one.again.stand.ready.el
-    · exact ih a mem e src
-
 /-- The first step after the rounds' start begins in their start state. -/
 theorem begins {n : Nat} {D : DeploymentConstraints record.os} {s t : State}
     {steps : List (RunStep × V1ProcessFrame.Source)}
@@ -281,104 +256,6 @@ theorem begins {n : Nat} {D : DeploymentConstraints record.os} {s t : State}
   cases h with
   | done => rfl
   | round one _ => exact congrArg some one.start
-
-/-- A run of the pair with `n` interrupts between the two instructions. -/
-theorem onMachine {n : Nat} {s1 t w : State} {D : DeploymentConstraints record.os}
-    {steps : List (RunStep × V1ProcessFrame.Source)} (atomic : Edge)
-    (mov : SailCycleV42 Rat sB s1) (inside : ∀ a ∈ steps, atomic kernel a.1 a.2 kernel)
-    (rounds : Rounds record D P controls Ready1 kernel n s1 steps t)
-    (ends : ∀ a ∈ steps, ∀ e, a.2 = .entry e → a.1.post = w) :
-    ∃ xs ks ls u, RealPath (recordedSys record.main atomic) kernel sB xs ks ls kernel u ∧
-      Fetches xs ls ∧ arrivals xs (ls.map Prod.snd) = n ∧
-        Interrupts n [.user] [.user] xs (ls.map Prod.snd) ∧ CardReturned entry u ∧
-      (∀ st ∈ xs, ¬ CardReturned entry st.pre) ∧ u.regs.gpr[0] = 42#64 ∧
-        xs[1]?.map RunStep.pre = some s1 ∧
-        ∀ a ∈ List.zip xs (ls.map Prod.snd), ∀ e, a.2 = .entry e → a.1.post = w := by
-  have a := afterMov.2 s1 mov
-  have init := (openMov a).ready
-  have last := rounds.ready init
-  obtain ⟨c, first⟩ := movEdge (atomic := atomic) mov a
-  obtain ⟨u, d, ret, done, value⟩ := retEdge (atomic := atomic) last
-  obtain ⟨ks, mid⟩ := rounds.before (M := recordedSys record.main atomic)
-    (fun x mem => .inr ⟨rfl,inside x mem⟩)
-    (.cons (st := step t u) rfl ret (.nil kernel u))
-  have whole := OSWitness.Standard.SealStep.PathOf.cons (st := step sB s1) rfl first mid
-  have out : ∀ v, Ready1 v → v.regs._PC ≠ entry := fun v h => away h.stand (by decide +kernel)
-  refine ⟨_,_,_,u,whole,?_,?_,?_,done,?_,value,begins rounds u,?_⟩
-  · intro i st label pos obs
-    cases i with
-    | zero =>
-      simp only [List.getElem?_cons_zero, Option.some.injEq] at pos
-      subst pos
-      exact fun _ => atFetch startAt.ready
-    | succ i =>
-      simp only [List.getElem?_cons_succ] at pos obs
-      by_cases lt : i < steps.length
-      · rw [List.getElem?_append_left (by simpa using lt)] at pos obs
-        simp only [List.getElem?_map, List.getElem?_eq_getElem lt, Option.map_some,
-          Option.some.injEq] at pos obs
-        subst pos obs
-        exact rounds.fetches _ (List.getElem_mem lt)
-      · rw [List.getElem?_append_right (by simpa using Nat.le_of_not_lt lt)] at pos
-        have mem := List.mem_of_getElem? pos
-        simp only [List.mem_singleton] at mem
-        subst mem
-        exact fun _ => atFetch last.stand.ready
-  · have labels : (((some c : Option CycleObs),V1ProcessFrame.Source.user) ::
-        (steps.map (fun a =>
-          ((none : Option CycleObs),a.2)) ++ [(some d,V1ProcessFrame.Source.user)])).map Prod.snd =
-        V1ProcessFrame.Source.user :: (steps.map (·.2) ++ [V1ProcessFrame.Source.user]) := by simp
-    rw [labels]
-    have count := rounds.count [step t u] [V1ProcessFrame.Source.user] (by simp)
-    unfold arrivals at count ⊢
-    simpa using count
-  · obtain ⟨es, len, eq⟩ := sources rounds
-    refine ⟨⟨es, len, by simp [← eq, Function.comp_def]⟩, ?_⟩
-    have z : ∀ l : List (RunStep × V1ProcessFrame.Source),
-      List.zip (l.map (·.1)) (l.map (·.2)) = l := by
-      intro l
-      induction l with
-      | nil => rfl
-      | cons a l ih => simp only [List.map_cons, List.zip_cons_cons, ih]
-    have labels : (((some c : Option CycleObs),V1ProcessFrame.Source.user) ::
-        (steps.map (fun a =>
-          ((none : Option CycleObs),a.2)) ++ [(some d,V1ProcessFrame.Source.user)])).map Prod.snd =
-        V1ProcessFrame.Source.user :: (steps.map (·.2) ++ [V1ProcessFrame.Source.user]) := by simp
-    rw [labels, List.zip_cons_cons, List.zip_append (by simp), z]
-    intro x mem e src
-    rcases List.mem_cons.mp mem with rfl | mem
-    · cases src
-    rcases List.mem_append.mp mem with mem | mem
-    · exact landings rounds x mem e src
-    · simp only [List.zip_cons_cons, List.zip_nil_right, List.mem_singleton] at mem
-      subst mem; cases src
-  · intro st mem back
-    rcases List.mem_cons.mp mem with rfl | mem
-    · exact away startAt (by decide +kernel) back.2
-    rcases List.mem_append.mp mem with mem | mem
-    · obtain ⟨x,at_,rfl⟩ := List.mem_map.mp mem
-      exact rounds.waiting out init x at_ back
-    · simp only [List.mem_singleton] at mem
-      subst mem
-      exact out _ last back.2
-  · have z : ∀ l : List (RunStep × V1ProcessFrame.Source),
-    List.zip (l.map (·.1)) (l.map (·.2)) = l := by
-      intro l
-      induction l with
-      | nil => rfl
-      | cons a l ih => simp only [List.map_cons, List.zip_cons_cons, ih]
-    have labels : (((some c : Option CycleObs),V1ProcessFrame.Source.user) ::
-        (steps.map (fun a =>
-          ((none : Option CycleObs),a.2)) ++ [(some d,V1ProcessFrame.Source.user)])).map Prod.snd =
-        V1ProcessFrame.Source.user :: (steps.map (·.2) ++ [V1ProcessFrame.Source.user]) := by simp
-    rw [labels, List.zip_cons_cons, List.zip_append (by simp), z]
-    intro x mem e src
-    rcases List.mem_cons.mp mem with rfl | mem
-    · cases src
-    rcases List.mem_append.mp mem with mem | mem
-    · exact ends x mem e src
-    · simp only [List.zip_cons_cons, List.zip_nil_right, List.mem_singleton] at mem
-      subst mem; cases src
 
 /-- ONE machine, on which the pair is interrupted any number of times and returns. -/
 theorem joint {s1 t : State} (D : DeploymentConstraints record.os) (C : ChipMemConfig)
@@ -390,57 +267,31 @@ theorem joint {s1 t : State} (D : DeploymentConstraints record.os) (C : ChipMemC
         (∀ st ∈ xs, ¬ CardReturned entry st.pre) ∧ u.regs.gpr[0] = 42#64 ∧
         xs[1]?.map RunStep.pre = some s1 ∧
         ∀ a ∈ List.zip xs (ls.map Prod.snd), ∀ e, a.2 = .entry e → a.1.post = t := by
-  have o := openMov (afterMov.2 s1 mov)
+  have a := afterMov.2 s1 mov
+  have o := openMov a
   obtain ⟨x,first⟩ := one D o b
   obtain ⟨y,next⟩ := one D (o.back b) b.same
-  let edges : List (RunStep × V1ProcessFrame.Source) :=
-    [(arrival s1,.environment),(handled s1 t,.entry x),
-    (arrival t,.environment),(handled t t,.entry y)]
-  have stay : ∀ n, ∃ steps, (∀ a ∈ steps, a ∈ edges) ∧
-      Rounds record D P controls Ready1 kernel n t steps t := by
-    intro n
-    induction n with
-    | zero => exact ⟨[],by simp,.done t⟩
-    | succ n ih =>
-      obtain ⟨steps,sub,rs⟩ := ih
-      refine ⟨_,?_,.round next rs⟩
-      intro a mem
-      rcases List.mem_cons.mp mem with rfl | mem
-      · simp [edges]
-      rcases List.mem_cons.mp mem with rfl | mem
-      · simp [edges]
-      · exact sub a mem
-  have phys : Machine record D P controls (recordedSys record.main (edgesOf kernel edges)) C := by
-    apply recordedMachine C
-    rintro a st src c ⟨rfl,rfl,mem⟩
-    simp only [edges, List.mem_cons, List.not_mem_nil, or_false, Prod.mk.injEq] at mem
-    rcases mem with ⟨rfl,rfl⟩ | ⟨rfl,rfl⟩ | ⟨rfl,rfl⟩ | ⟨rfl,rfl⟩
-    · exact first.arrived
-    · exact first.handled
-    · exact next.arrived
-    · exact next.handled
-  have ends : ∀ a ∈ edges, ∀ e, a.2 = .entry e → a.1.post = t := by
-    intro a mem e src
-    simp only [edges, List.mem_cons, List.not_mem_nil, or_false] at mem
-    rcases mem with rfl | rfl | rfl | rfl
-    · cases src
-    · rfl
-    · cases src
-    · rfl
-  refine ⟨_,phys,fun n => ?_⟩
-  cases n with
-  | zero => exact onMachine (D := D) _ mov (steps := []) (by simp) (.done s1) (by simp)
-  | succ n =>
-    obtain ⟨steps,sub,rs⟩ := stay n
-    have sub' : ∀ a ∈ (arrival s1,V1ProcessFrame.Source.environment) ::
-      (handled s1 t,.entry x) :: steps,
-        a ∈ edges := by
-      intro a mem
-      rcases List.mem_cons.mp mem with rfl | mem
-      · simp [edges]
-      rcases List.mem_cons.mp mem with rfl | mem
-      · simp [edges]
-      · exact sub a mem
-    exact onMachine _ mov (fun a mem => ⟨rfl,rfl,sub' a mem⟩) (.round first rs) (fun a mem => ends a
-      (sub' a mem))
+  obtain ⟨atomic,machine,all⟩ := RoundMachine.machine first next
+  refine ⟨_,machine C,fun n => ?_⟩
+  obtain ⟨steps,w,rounds,_,edges,ends⟩ := all n
+  have last := rounds.ready o.ready
+  obtain ⟨c,start⟩ := movEdge (atomic := atomic) mov a
+  obtain ⟨u,d,ret,done,value⟩ := retEdge (atomic := atomic) last
+  have out : ∀ v, Ready1 v → v.regs._PC ≠ entry := fun v h => away h.stand (by decide +kernel)
+  have front : RoundMachine.Part (recordedSys record.main atomic) kernel entry sB [step sB s1]
+      [(some c,.user)] s1 := by
+    refine ⟨⟨_,.cons rfl start (.nil _ _)⟩,by simp,fun st mem => ?_,fun st mem => ?_⟩ <;>
+      cases List.mem_singleton.mp mem
+    · exact atFetch startAt.ready
+    · exact fun back => away startAt (by decide +kernel) back.2
+  have rest : RoundMachine.Part (recordedSys record.main atomic) kernel entry w [step w u]
+      [(some d,.user)] u := by
+    refine ⟨⟨_,.cons rfl ret (.nil _ _)⟩,by simp,fun st mem => ?_,fun st mem => ?_⟩ <;>
+      cases List.mem_singleton.mp mem
+    · exact atFetch last.stand.ready
+    · exact fun back => out _ last back.2
+  obtain ⟨_,_,rfl,rfl,⟨_,whole⟩,fetch,count,marks,only,early⟩ :=
+    RoundMachine.assembly front rounds edges o.ready (fun _ h => h.stand.ready.el) out rest
+  exact ⟨_,_,_,u,whole,fetch,count,marks,done,early,value,begins rounds u,
+    fun x mem e eq => ends x (only x mem e eq) e eq⟩
 end CertiFFI.Programs.Signer.Runtime.EntryCard.Interrupted.PageOne
