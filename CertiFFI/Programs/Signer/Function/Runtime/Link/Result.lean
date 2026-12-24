@@ -3,6 +3,7 @@ module
 public import CertiFFI.Programs.Signer.Function.Runtime.Link.ExercisePath
 public section
 namespace CertiFFI.Programs.Signer.Runtime.Seal.Paths.Generated
+open CertiFFI.Card.Interrupt.Entry (CardReturned)
 open Sail OSWitness.Machine OSWitness.Contract OSWitness.Deploy OSWitness.Linux OSWitness.Standard
 open OSWitness.Standard.SealStep OSWitness.Deploy.MemLink
 open IsaWitness.Std IsaWitness.Std.MemModel.Bridge

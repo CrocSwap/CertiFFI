@@ -70,9 +70,9 @@ private theorem bound {l : Listing.Text} (mem : l ∈ deck) (i : Nat) (hi : i < 
 def emit_replay(sym):
     n = _camel_name(sym)
     text = lean_header().replace(f"public import {program().card}.WindowFacts",
-                          f"public import {program().card}.CT0ReplayPlan\npublic import {program().card}.Standalone.{n}Joint")
+                          f"public import CertiFFI.Card.Interrupt.Entry.CT0ReplayPlan\npublic import {program().card}.Standalone.{n}Joint")
     return text + f"""namespace {program().card}.Standalone.Deck
-open CT0ReplayPlan
+open CertiFFI.Card.Interrupt.Entry.CT0ReplayPlan
 theorem replay{n} : Prefix {n}.listing {n}.count := by replay_prefix
 end {program().card}.Standalone.Deck
 end
@@ -87,7 +87,7 @@ def emit_dispatch(plans):
                           "\n".join("public import " + i for i in imports))
     text += f"""
 namespace {program().card}.Standalone.Deck
-open CT0Route CT0ReplayPlan
+open CT0Route CertiFFI.Card.Interrupt.Entry.CT0ReplayPlan {program().card}.CT0ReplayPlan
 
 theorem replay (c : Context) : Dispatch (accessPlan c) := by
   apply dispatch

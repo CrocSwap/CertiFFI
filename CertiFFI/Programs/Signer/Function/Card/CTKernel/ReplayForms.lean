@@ -1,11 +1,12 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Programs.Signer.Function.Card.CTKernel.CT0ReplayPlan
+public import CertiFFI.Card.Interrupt.Entry.CT0ReplayPlan
 
 /-! One concrete encoding of each register, branch and conditional form, in
 both widths where they exist. All proofs come from `replay_row`. -/
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.Card.CTKernel.CT0ReplayPlan
+open CertiFFI.Card.Interrupt.Entry.CT0ReplayPlan
 open CertiFFI.Card.Walk
 set_option autoImplicit false
 set_option maxRecDepth 40000

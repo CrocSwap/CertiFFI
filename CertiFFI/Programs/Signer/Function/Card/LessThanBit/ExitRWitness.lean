@@ -30,6 +30,7 @@ count it as a v1 citation (reviewer-2 LOW).
 set_option autoImplicit false
 
 namespace CertiFFI.Programs.Signer.Function.Card.LessThanBit.ExitRWitness
+open CertiFFI.Card.Interrupt.Entry (HostCfg)
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.UserView
 open CertiFFI.Card.Rules.Release.Export
 open OSWitness.Contract IsaWitness.Release.Export CertiFFI.Card.Rules.Release.Export.CardExitHcr

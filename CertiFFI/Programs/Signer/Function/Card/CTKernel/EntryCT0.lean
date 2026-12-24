@@ -31,6 +31,7 @@ Relational constant-time entry card for the 40-function CT signing kernel rooted
 
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.Card.CTKernel.EntryCT0
+open CertiFFI.Card.Interrupt.Entry
 open OSWitness.Contract OSWitness.Machine OSWitness.Linux OSWitness.Deploy
 open OSWitness.Standard OSWitness.Standard.SealStep OSWitness.Standard.SealHardware
 open OSWitness.Deploy.MemLink
@@ -42,7 +43,6 @@ open CertiFFI.Card.Rules.Release.TwoRun (CT0ClaimV)
 open CertiFFI.Card.Walk.CT1Lift (CT1KernelCert)
 open CertiFFI.Card.Walk.CT0Step (CT0FnCert)
 open CertiFFI.Programs.Signer.Function.Card.EcdsaSign (Bytes)
-open CertiFFI.Programs.Signer.Function.Card.LessThanBit (CardReturned)
 open CertiFFI.Programs.Signer.Runtime (LaunchRecord)
 open CertiFFI.Programs.Signer.Runtime.EntryCard
 open CertiFFI.Programs.Signer.Runtime.EntryCard.CT0 (retiredAt progPCs RealFirst UserFirst CommitAt CMatch progPCs_of_cmatch simulateC)

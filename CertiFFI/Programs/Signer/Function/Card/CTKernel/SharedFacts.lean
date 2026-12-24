@@ -6,6 +6,7 @@ public import CertiFFI.Programs.Signer.Function.Card.CTKernel.SharedViews
 the two buffer overlays determine all addresses and bytes used below. -/
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.Card.CTKernel.Shared
+open CertiFFI.Card.Interrupt.Entry
 open ArmFull ArmFull.Functions
 open OSWitness.Contract OSWitness.Machine OSWitness.Linux OSWitness.Deploy
 open OSWitness.Deploy.MemLink

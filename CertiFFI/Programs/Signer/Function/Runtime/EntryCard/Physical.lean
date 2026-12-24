@@ -2,9 +2,11 @@
 module
 public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.Initial
 public import CertiFFI.Card.Interrupt.FetchOffGICDefs
+public import CertiFFI.Card.Interrupt.Entry.OnCore
 
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Runtime.EntryCard
+open CertiFFI.Card.Interrupt.Entry
 open OSWitness.Contract OSWitness.Machine OSWitness.Linux OSWitness.Deploy
 open OSWitness.Standard OSWitness.Standard.SealStep OSWitness.Deploy.MemLink
 open OSWitness.Standard.SealHardware IsaWitness.Std.MemModel
@@ -15,9 +17,6 @@ set_option autoImplicit false
 set_option maxRecDepth 40000
 
 open IsaWitness.Chip
-
-/-- The core and the program entry describe one register file. -/
-def OnCore (s : State) : Prop := ∃ i : Fin 20, CoreMatches (GB10.core i) s.regs
 
 /-- One fixed profile for this invocation, including at every restoration. -/
 def Live (r : LaunchRecord) (D : DeploymentConstraints r.os) (M : RealSys)

@@ -6,6 +6,7 @@ public import CertiFFI.Programs.Signer.Function.CTKernel.ECDSA.AttemptReach
 
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.CTKernel.ECDSA.Inner.A
+open CertiFFI.Card.Interrupt.Entry
 open CertiFFI.Programs.Signer.Function.Card.EcdsaSign
 open CertiFFI.Math.Limbs4 Scalar.Math EC CertiFFI.Math.WeierstrassJac FE
 open CertiFFI.Card Walk.OpStep Walk.Region

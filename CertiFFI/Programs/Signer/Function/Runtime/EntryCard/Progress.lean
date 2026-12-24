@@ -1,13 +1,15 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.Visits
+public import CertiFFI.Card.Interrupt.Entry.Visits
 public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.Defs
 public import CertiFFI.Programs.Signer.Function.Card.PublicInverseLoop.ComparatorReturn
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBitFrame
 public import CertiFFI.Programs.Signer.Function.SpecProof.Proofs
+public import CertiFFI.Programs.Signer.Function.Runtime.Defs.Launch
 
 public section
 namespace CertiFFI.Programs.Signer.Runtime.EntryCard
+open CertiFFI.Card.Interrupt.Entry
 open OSWitness.Contract OSWitness.Machine OSWitness.Linux
 open CertiFFI.Programs.Signer.Function.Card.LessThanBit
 open CertiFFI.Programs.Signer.Function.Card.PublicInverseLoop

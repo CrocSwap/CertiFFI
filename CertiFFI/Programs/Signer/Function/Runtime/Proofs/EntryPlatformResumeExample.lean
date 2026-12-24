@@ -8,6 +8,7 @@ public import OSWitness.Deploy.V1
 
 public section
 namespace CertiFFI.Programs.Signer.Runtime.T3
+open CertiFFI.Card.Interrupt.Entry (HostCfg)
 open CertiFFI.Programs.Signer.Function.Card.LessThanBit
 open CertiFFI.Card.OS.Standard.V1Witness CertiFFI.Card.OS.Standard.V1W11M
 open OSWitness.Machine OSWitness.Deploy OSWitness.Contract OSWitness.Standard OSWitness.Linux

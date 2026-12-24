@@ -21,6 +21,7 @@ open OSWitness.Machine OSWitness.Contract OSWitness.Deploy OSWitness.Standard
 open CertiFFI.Card.OS.Standard.V1Join
 
 namespace CertiFFI.Programs.Signer.Function.Card.LessThanBit
+open CertiFFI.Card.Interrupt.Entry (HostCfg)
 set_option linter.unusedSectionVars false
 set_option autoImplicit false
 

@@ -5,6 +5,7 @@ public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.EntryPlatformAl
 
 public section
 namespace CertiFFI.Programs.Signer.Runtime.T3
+open CertiFFI.Card.Interrupt.Entry (HostCfg)
 open CertiFFI.Programs.Signer.Function.Card.LessThanBit
 open CertiFFI.Card.Rules.Release.Export.OsMaintainedSeeReset
 open CertiFFI.Card.Rules.Release.Export.S3RebuildCfg

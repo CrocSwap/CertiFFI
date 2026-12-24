@@ -7,6 +7,7 @@ public import CertiFFI.Programs.Signer.Function.Runtime.Defs.T3Never
 public section
 set_option autoImplicit false
 namespace CertiFFI.Programs.Signer.Runtime.Reached
+open CertiFFI.Card.Interrupt.Entry (CardReturned)
 open OSWitness.Machine OSWitness.Contract OSWitness.Deploy OSWitness.Standard
 open CertiFFI.Programs.Signer.Function.Card.LessThanBit
 open IsaWitness.Std (State)

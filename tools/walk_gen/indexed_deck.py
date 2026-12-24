@@ -111,8 +111,8 @@ def emit_indexed_deck(widths):
 
 def emit_indexed_replay(sym):
     n = _camel_name(sym)
-    return _header(program().card+".CT0ReplayPlan", f"{program().card}.Standalone.{n}IndexedRows") + f"""
-open CT0ReplayPlan
+    return _header("CertiFFI.Card.Interrupt.Entry.CT0ReplayPlan", f"{program().card}.Standalone.{n}IndexedRows") + f"""
+open CertiFFI.Card.Interrupt.Entry.CT0ReplayPlan
 theorem replay{n} : Prefix {n}.listing {n}.count width{n} := by replay_prefix
 """ + _end()
 
@@ -125,8 +125,8 @@ def emit_indexed_dispatch(widths):
 
 
 def _dispatch(names):
-    text = """
-open CT0Route CT0ReplayPlan
+    text = f"""
+open CT0Route CertiFFI.Card.Interrupt.Entry.CT0ReplayPlan {program().card}.CT0ReplayPlan
 
 theorem prefixes : ∀ l ∈ texts, Prefix l l.count (width l) := by
   intro l mem
