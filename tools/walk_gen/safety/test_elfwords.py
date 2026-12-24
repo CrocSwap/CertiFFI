@@ -39,6 +39,31 @@ class ReaderTests(unittest.TestCase):
         fn = linked.load_image(self.path, ["bump"])["bump"]
         self.assertEqual((fn.pc, list(fn.words)), (AT, [ADD1, RET]))
 
+    def test_no_other_segment_on_the_pages(self):
+        base, shares = 0x80000000, "bump shares a {}-byte page with another load segment"
+        for name, second, page in (
+                ("later file page", (5, 0x1400, base+0x400, 16, 16, 0x1000), 4096),
+                ("the same bytes and permissions", (5, 0x400, base+0x400, 16, 16, 0x1000), 4096),
+                ("ends inside the page", (6, 0x1f00, base-0x100, 0, 0x200, 0x1000), 4096),
+                ("no file bytes, starts inside the page", (6, 0x400, base+0x400, 0, 64, 0x1000), 4096),
+                ("the same, executable, other file page", (5, 0x1400, base+0x400, 0, 64, 0x1000), 4096),
+                ("the same, empty", (5, 0x1400, base+0x400, 0, 0, 0x1000), 4096),
+                ("the same 16 KiB page", (6, 0x1010, base+0x1010, 0, 64, 0x1000), 16384),
+                ("the same 64 KiB page", (6, 0x1010, base+0x8010, 0, 64, 0x1000), 65536)):
+            hint = r"\. Link with -z max-page-size=65536" if page > 4096 else ""
+            with self.subTest(name), self.assertRaisesRegex(ValueError, shares.format(page) + hint + "$"):
+                self.read(image(second=second))
+        for name, second in (
+                ("data far away", (6, 0x1400, base + 16 * 4096 + 0x1400, 16, 0x8000, 0x1000)),
+                ("no file bytes, far away", (6, 0x123, base + 16 * 4096 + 0x1450, 0, 64, 1)),
+                ("empty, at the start of the page", (5, 0x1000, base, 0, 0, 0x1000)),
+                ("larger pages cannot map it", (6, 0x1010, base+0x2010, 16, 16, 0x1000))):
+            with self.subTest(name):
+                self.assertEqual(self.read(image(second=second)), (AT, [ADD1, RET]))
+        for perms in (4, 6, 7):
+            with self.subTest(perms=perms), self.assertRaisesRegex(ValueError, "writable or not executable"):
+                self.read(image(perms=perms))
+
     def test_changed_bytes_and_names(self):
         data = bytearray(image())
         data[0x200:0x204] = ADD2.to_bytes(4, "little")

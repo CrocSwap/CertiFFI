@@ -6,8 +6,11 @@ true and speak of other code. This reader shares no code with it, and must not i
 function by its symbol and takes the file bytes of the one loaded segment that holds all of it, where
 `linked` starts from the sections. `accept.lean` compares both readings in the kernel.
 
-Both readers trust the symbol table for the address and the size. Segments that overlap in part, page
-rounding and permissions are checked only by `linked` and `loader`.
+Linux maps whole pages, so another segment on a page of the function can replace its code. `loader` works
+out what each page holds in the end. This reader asks for more and needs no such model: each page of the
+function belongs to one loaded segment only, and that segment is executable and not writable.
+
+Both readers trust the symbol table for the address and the size.
 """
 from hashlib import sha256
 from pathlib import Path
@@ -20,11 +23,29 @@ def _number(data, at, size):
 
 
 def _loads(data):
-    """The loaded parts of the file, as (address, file offset, size)."""
+    """The loaded parts of the file, as (address, file offset, size in the file, size in memory, flags)."""
     at, size, count = _number(data, 32, 8), _number(data, 54, 2), _number(data, 56, 2)
     for entry in range(at, at + size * count, size):
         if _number(data, entry, 4) == 1:
-            yield _number(data, entry + 16, 8), _number(data, entry + 8, 8), _number(data, entry + 32, 8)
+            yield (_number(data, entry + 16, 8), _number(data, entry + 8, 8), _number(data, entry + 32, 8),
+                   _number(data, entry + 40, 8), _number(data, entry + 4, 4))
+
+
+def _alone(loads, name, address, size):
+    """Refuse a function that shares a page with another loaded segment, or whose own can be written or not run."""
+    for page in (4096, 16384, 65536):
+        # Larger pages cannot map a segment whose address and file offset differ within a page.
+        if page > 4096 and any(length and (start - offset) % page for start, offset, length, _, _ in loads):
+            continue
+        first, last = address // page, (address + size - 1) // page
+        # A segment takes every page it touches. One without any bytes still takes the page it starts inside.
+        owners = [flags for start, _, length, memory, flags in loads
+                  if start // page <= last and -(-(start + max(length, memory)) // page) > first]
+        if len(owners) != 1:
+            raise ValueError(f"second ELF reader: {name} shares a {page}-byte page with another load segment" +
+                             (". Link with -z max-page-size=65536" if page > 4096 else ""))
+        if owners[0] & 3 != 1:
+            raise ValueError(f"second ELF reader: the load segment of {name} is writable or not executable")
 
 
 def _functions(data, wanted):
@@ -49,14 +70,15 @@ def read(path, names):
     data = Path(path).read_bytes()
     if data[:6] != b"\x7fELF\x02\x01":
         raise ValueError("second ELF reader: expected little-endian ELF64")
-    found = {}
+    found, loads = {}, list(_loads(data))
     for name, address, size in _functions(data, {name.encode() for name in names}):
         if name in found:
             raise ValueError(f"second ELF reader: two functions named {name}")
-        parts = [offset + address - start for start, offset, length in _loads(data)
+        parts = [offset + address - start for start, offset, length, _, _ in loads
                  if start <= address and address + size <= start + length]
         if len(parts) != 1 or size == 0 or size % 4:
             raise ValueError(f"second ELF reader: no single loaded extent for {name}")
+        _alone(loads, name, address, size)
         found[name] = address, [_number(data, parts[0] + i, 4) for i in range(0, size, 4)]
     if found.keys() != set(names):
         raise ValueError(f"second ELF reader: missing {sorted(set(names) - found.keys())}")
