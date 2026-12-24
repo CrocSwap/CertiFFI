@@ -1069,6 +1069,26 @@ def interruptedResult (lib : Environment) (spec plan : Expr) : Except String Exp
     (close E envTy (close s stateTy rest `s) `E) `kernel) `declared) `launch
   return mkApp2 (mkConst ``And) fit all
 
+/-- The premise of an interrupted result, as `interruptedResult` states it, that names the access plan. It is
+returned as a function of the environment `E`. The certificate holds for every plan, the interrupted result for this
+one alone: if the premise could not hold, the result would say nothing. -/
+def planPremise (type : Expr) (plan : Name) : Except String Expr := do
+  let var (i : Nat) : FVarId := ⟨.num `PageOnePlan i⟩
+  let names (e : Expr) := (e.find? (·.isConstOf plan)).isSome
+  let rec premises (depth : Nat) (found : List Expr) : Expr → List Expr × Expr
+    | .forallE _ ty b _ =>
+      let ty := ty.instantiateRev ((Array.range depth).map (mkFVar <| var ·))
+      premises (depth + 1) (if names ty then ty :: found else found) b
+    | e => (found, e)
+  let (``And, #[_, all]) := type.getAppFnArgs | throw "no interface"
+  let (found, result) := premises 0 [] all
+  if names result then throw "the result names the access plan"
+  let [premise] := found | throw "not one premise names the access plan"
+  -- After `launch`, `declared` and `kernel`.
+  let E := var 3
+  if premise.hasAnyFVar (· != E) then throw "the premise on the access plan depends on more than the environment"
+  return premise.abstract #[mkFVar E]
+
 /-- What the caller says about the widths, which some shapes do not contain. The kernel compares them. -/
 structure Widths where
   form : String
@@ -1123,6 +1143,30 @@ def requests (text : String) : Except String (List Request) := do
   if out.isEmpty then throw "no certificate requested"
   unless (out.map (·.symbol)).eraseDups.length == out.length do throw "a symbol is requested twice"
   return out
+
+/-- What must hold for the premise of `planPremise`: if the instructions of these functions lie in memory at their addresses, it is
+true. The statement is written here. Only functions of the request can occur. Where the request holds the code,
+`sameCode` compared the same listing with the program file. `uses` are the hypotheses of the generated proof. They only
+select the functions and their order. -/
+def planStatement (ns layout : Name) (asked : List Request) (uses : Expr) (premise : Expr) : Expr :=
+  let nat := mkConst ``Nat
+  let env := mkConst `CertiFFI.Card.Walk.Region.Env
+  let E := mkFVar ⟨`PageOnePlan.E⟩
+  let inMemory (r : Request) : Expr :=
+    let listing := mkConst (ns ++ layout ++ r.symbol ++ `listing)
+    let text (field : Name) := mkApp (mkConst (`CertiFFI.Card.Walk.Listing.Text ++ field)) listing
+    let base := mkApp (mkConst (ns ++ `Image ++ Name.mkSimple s!"{r.symbol}PC")) (mkConst (ns ++ `image))
+    mkForall `i .default nat <|
+      mkForall `h .default (mkApp4 (mkConst ``LT.lt [0]) nat (mkConst ``instLTNat) (mkBVar 0) (text `count)) <|
+        mkApp3 (mkConst `CertiFFI.Card.Walk.Region.Env.code) E
+          (mkApp3 (mkConst `CertiFFI.Card.Entry.CallSafety.Layout.pc) base listing (mkBVar 1))
+          (mkApp (text `words) (mkBVar 1))
+  let rec functions : Expr → List Request
+    | .forallE _ ty b _ =>
+      (asked.find? fun r => (ty.find? (·.isConstOf (ns ++ layout ++ r.symbol ++ `listing))).isSome).toList ++ functions b
+    | _ => []
+  let body := (functions uses).foldr (fun r rest => mkForall `h .default (inMemory r) rest) (premise.instantiate1 E)
+  mkForall `E .default env (body.abstract #[E])
 
 /-- The address and the instructions of one function in the generated image, against those that the
 second ELF reader found. The statements are written here, from the request, and the kernel computes both
@@ -1898,6 +1942,8 @@ unsafe def accept (ns layout : Name) (request : String) : IO Json := do
     unless imageFields new ns == asked.map (fun r => Name.mkSimple s!"{r.symbol}PC") do
       fail "the generated image holds other functions than the request. Report this to the tool owner"
   let mut proofs := []
+  -- That the premise on the access plan of an interrupted result can hold. Only their axioms count below.
+  let mut plans := []
   let mut certificates := #[]
   let mut claims := #[]
   -- Functions whose claim is the generator's text and was compared with nothing.
@@ -1930,7 +1976,21 @@ unsafe def accept (ns layout : Name) (request : String) : IO Json := do
       let args := #[mkConst (ns ++ `image), r.shape, model]
       let plan := if machine.contains (fn ++ `jointPlan) then fn ++ `jointPlan else fn ++ `accessPlan
       match interruptedResult library (body.beta args) (mkConst plan) with
-      | .ok type => lifted := [(layout ++ r.symbol ++ `interrupted, type)]
+      | .ok type =>
+        lifted := [(layout ++ r.symbol ++ `interrupted, type)]
+        let premise ← match planPremise type plan with
+          | .ok e => pure e
+          | .error e => fail s!"cannot check the access plan of {r.symbol}: {e}. Report this to the tool owner"
+        let proof := fn ++ if plan == fn ++ `jointPlan then `linked else `loaded
+        let name := `PageOneLoaded ++ proof
+        let some shown := if machine.contains proof then new[proof]? else none
+          | fail s!"{proof} is missing. Report this to the tool owner"
+        let type := planStatement ns layout asked shown.type premise
+        match env.addDeclCore 0 0 (.thmDecl { name, levelParams := [], type, value := mkConst proof }) none with
+        | .ok e => env := e
+        | .error _ => fail (s!"the access plan in the interrupted result of {r.symbol} is not shown to be the one of its " ++
+            "code. Report this to the tool owner")
+        plans := name :: plans
       | .error e => fail s!"cannot state the interrupted result from {fn}.Spec: {e}"
     for (proof, type) in (cert, spec) :: concrete ++ lifted do
       let name := `PageOneAccepted ++ proof
@@ -1943,7 +2003,7 @@ unsafe def accept (ns layout : Name) (request : String) : IO Json := do
   -- The author's unused lemmas are included, so no `sorry` can sit beside a pass.
   let mine := new.fold (init := []) fun l n ci =>
     if machine.contains n || ci.isUnsafe || ci.isPartial then l else n :: l
-  let (axioms, below) ← match axiomsBelow env (proofs.map (`PageOneAccepted ++ ·) ++ mine) with
+  let (axioms, below) ← match axiomsBelow env (proofs.map (`PageOneAccepted ++ ·) ++ plans ++ mine) with
     | .ok r => pure r
     | .error e => fail e
   for x in axioms do

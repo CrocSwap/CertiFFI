@@ -921,8 +921,8 @@ open IsaWitness.Std OSWitness.Machine
 def image : Nat := 256
 namespace Demo.bump
 def abi : Certify.Shape := ⟨0, none, 0, 0⟩
-def accessPlan : AccessPlan := fun _ => none
-{joint}def dataScope (_ : State) : BitVec 64 → Prop := fun v => v = 0
+def accessPlan : AccessPlan := {access}
+{loaded}{joint}def dataScope (_ : State) : BitVec 64 → Prop := fun v => v = 0
 def Spec (_img : Nat) (shape : Certify.Shape) (f : BitVec 64 → BitVec 64) : Prop :=
   {interface}∀ (plan : AccessPlan) (E : Env) (s : State){steps} plan 0 = none → False →
     ∃ {count}dst, Run E n s dst ∧ Recorded plan E {scope} n s dst ∧ dst.regs._PC = E.ret ∧ dst.regs.SP_EL0 = f 0
@@ -952,11 +952,13 @@ import Stand.Author
 open CertiFFI.Card.Entry CertiFFI.Card.Entry.CallSafety Stand.Demo.bump
 theorem Demo.bump.{name} : Stand.Demo.bump.InterruptedSpec Stand.image {shape} {last} := Stand.Demo.bump.all
 """
+    LOADED = "theorem loaded {E : Env} : accessPlan 0 = none := rfl\n"
+    ROW = "some (.ldrPost ⟨1, 16, 31, 30⟩, 8)"
     CODE = "(∀ p w, E.code p w → ∀ i < 4, declared (p + BitVec.ofNat 64 i)) → "
 
     def lifted(self, author=HEAD + ONE + "def plusTwo (x : U) := x + 2\n" + cert("plusOne"), ask=True,
                scope="(fun _ => False)", joint="", counted=False,
-               interface="shape = abi ∧ ", **changes):
+               interface="shape = abi ∧ ", access="fun _ => none", loaded=LOADED, **changes):
         if not (BUILT / "CertiFFI/Card/Entry/Interrupted.olean").is_file():
             self.skipTest("build CertiFFI.Card.Entry.Interrupted first")
         part = dict(extra="", before="", name="interrupted", shape="abi", model="x + 1", last="plusOne",
@@ -964,16 +966,16 @@ theorem Demo.bump.{name} : Stand.Demo.bump.InterruptedSpec Stand.image {shape} {
                     outcome="Interrupted.Outcome", steps="," if counted else " (n : Nat), n = n →", code=self.CODE, data="", env="E", start="s",
                     entry="Interrupted.Entry declared kernel s → ", result="dst.regs.SP_EL0 = f 0",
                     proof="⟨rfl, by intros; contradiction⟩")
-        if getattr(self, "base", None) != (author, scope, joint, counted, interface):
+        if getattr(self, "base", None) != (author, scope, joint, counted, interface, access, loaded):
             self.compile("Gen.Paths", PATHS.format(ns=self.NS))
             self.compile("Gen.Image", self.SPEC.format(
                 ns=self.NS, scope=scope, joint=joint, steps=part["steps"], count="n " if counted else "",
-                interface=interface))
+                interface=interface, access=access, loaded=loaded))
             self.compile("Author", rendered(author, self.NS))
             self.compile("Gen.Cases", CASES.format(ns=self.NS))
             self.compile("Gen.Witnesses", WITNESSES.format(ns=self.NS).replace(
                 "_root_.Demo.bump.certified.2 128", "(rfl : Stand.Demo.bump.scalarValue 128 = Stand.Demo.bump.scalarValue 128)"))
-            self.base = author, scope, joint, counted, interface
+            self.base = author, scope, joint, counted, interface, access, loaded
         self.compile("Gen.Retry", self.INTERRUPTED.format(**part | changes))
         self.compile("Gen.Interrupted", self.LAST.format(**part | changes))
         return self.ask("bump", "plusOne", '["BoundShape.mk", false, 0, ["none"], 0, 0]', "scalarCase",
@@ -989,18 +991,37 @@ theorem Demo.bump.{name} : Stand.Demo.bump.InterruptedSpec Stand.image {shape} {
         # A run whose step count is found, not given.
         self.lifted(counted=True)
         # A function with calls is stated with the plan of all functions.
-        # The two plans must differ, or the kernel rightly takes one for the other.
-        joint = "def jointPlan : AccessPlan := fun _ => some (.ldrPost ⟨1, 16, 31, 30⟩, 8)\n"
+        # The two plans must differ, or the kernel rightly takes one for the other. So this one does not compute.
+        joint = (f"noncomputable def jointPlan : AccessPlan := fun p => @ite _ (p = 0) (Classical.propDecidable _) none ({self.ROW})\n"
+                 "theorem linked {E : Env} : jointPlan 0 = none := if_pos rfl\n")
         self.lifted(joint=joint, plan="jointPlan")
         with self.assertRaisesRegex(ValueError, "interrupted does not state the result"):
             self.lifted(joint=joint)
         # A module that nobody asked for is not read and gives no result.
         self.assertNotIn("Demo.bump.interrupted", self.lifted(ask=False)["theorems"])
 
+    def test_interrupted_for_a_plan_that_fits(self):
+        """The interrupted result names one access plan. Its premise is that the code is loaded with this plan. With a
+        plan of another program nothing could meet it, and the result would hold without saying anything."""
+        wrong, not_shown = f"fun _ => {self.ROW}", "is not shown to be the one of its code"
+        self.lifted()
+        for name, reason, changes in (
+                ("no proof", "Demo.bump.loaded is missing", dict(access=wrong, loaded="")),
+                ("proof of something else", not_shown, dict(access=wrong, loaded="theorem loaded {E : Env} : True := trivial\n")),
+                ("what to prove as a hypothesis", not_shown, dict(access=wrong, loaded=
+                 "theorem loaded {E : Env} (h : accessPlan 0 = none) : accessPlan 0 = none := h\n")),
+                ("axiom", "on axiom Stand.Demo.bump.loaded", dict(access=wrong, loaded=
+                 "axiom loaded {E : Env} : accessPlan 0 = none\n")),
+                ("the plan of all functions", not_shown, dict(plan="jointPlan", joint=
+                 f"def jointPlan : AccessPlan := {wrong}\n"
+                 "theorem linked {E : Env} : accessPlan 0 = none := rfl\n"))):
+            with self.subTest(name), self.assertRaisesRegex(ValueError, reason):
+                self.lifted(**changes)
+
     def test_interrupted_for_one_of_two(self):
         self.lifted()
         body = self.SPEC.format(ns=self.NS, scope="(fun _ => False)", joint="", steps=" (n : Nat), n = n →", count="",
-                                interface="shape = abi ∧ ")
+                                interface="shape = abi ∧ ", access="fun _ => none", loaded=self.LOADED)
         start, end = body.index("namespace Demo.bump"), body.index("end Stand\n")
         score = body[start:end].replace("Demo.bump", "Demo.score").replace(
             "scalarValue x = f x", "Demo.bump.scalarValue x + x = f x")
