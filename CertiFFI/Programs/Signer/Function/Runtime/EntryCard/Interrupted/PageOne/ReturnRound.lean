@@ -117,11 +117,11 @@ theorem evalPending (s : State) : (evalRegs s).bank_Option_InterruptID .__GIC_Pe
   exact (congrArg (fun r : Regs => r.bank_Option_InterruptID .__GIC_Pending)
     (fixedRegs (memoryOf .seal))).trans noPending
 theorem o0 (v : BitVec 64) (r : Regs) :
-    (Register.ELR_EL2.set v r).bank_Option_InterruptID = r.bank_Option_InterruptID := rfl
+    (AfterReturn.setElr v r).bank_Option_InterruptID = r.bank_Option_InterruptID := rfl
 theorem o1 (v : BitVec 64) (r : Regs) :
     (Register.SPSR_EL2.set v r).bank_Option_InterruptID = r.bank_Option_InterruptID := rfl
 theorem o2 (v : BitVec 64) (r : Regs) :
-    (Register.SP_EL2.set v r).bank_Option_InterruptID = r.bank_Option_InterruptID := rfl
+    (AfterReturn.setSp v r).bank_Option_InterruptID = r.bank_Option_InterruptID := rfl
 theorem o3 (v : BitVec 32) (r : Regs) :
     (Register._EDSCR.set v r).bank_Option_InterruptID = r.bank_Option_InterruptID := rfl
 theorem o4 (v : Bool) (r : Regs) :
