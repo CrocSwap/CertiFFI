@@ -418,7 +418,7 @@ certify Demo.xor_into (buf : rwArray U8 @ x0 length x2) (key : roArray U8 @ x1 l
 | `(v : U8 @ x1)` | A scalar argument. The model receives its declared low bits. |
 | `disjoint dst src` | The two arrays share no byte. Give one relation for each source, in the order of the sources. |
 | `disjointOrSame dst src` | The two arrays are disjoint or start at exactly the same address. Use it for functions that callers also run in place. |
-| `returns void`, `returns ptr dst @ x0` | No register result, or the original destination pointer in its original register. Here `dst` must be declared in X0. |
+| `returns void`, `returns ptr dst @ x0` | No register result, or the original destination pointer in its original register. For `returns ptr dst`, `dst` must be declared in X0. |
 
 A single `rwArray` or `woArray` without sources can use `endAt x1` instead of `length x1`.
 
@@ -610,7 +610,7 @@ The caller's certificate is about the program file that contains both functions.
 Limits, each reported by name with the function and the instruction:
 
 - The caller is straight-line code, and the branch is its only exit. The called function may contain comparisons.
-- Both functions take register words and return a word in the same register, with `frame 0` and no use of the stack. A function with a [stack frame](#stack-frames) can be certified in the same file, but it cannot take part in a call.
+- Both functions take register words and return a word in X0, with `frame 0` and no use of the stack. A function with a [stack frame](#stack-frames) can be certified in the same file, but it cannot take part in a call.
 - A caller that continues after the call (`bl`) is not supported yet. At `-O1`, GCC often compiles a final call this way. Try `-O2`.
 - The caller must leave X18 to X30 and SP unchanged, like every function that keeps `abi`.
 - Recursion, calls through a register and calls to a function without a `certify` line stop the run.
