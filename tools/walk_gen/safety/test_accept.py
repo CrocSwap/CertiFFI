@@ -14,7 +14,8 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
-from .matrix import ACCEPT, CERTIFY, READERS, author, check_reading, decision, form, offset
+from . import user_text
+from .matrix import ACCEPT, CERTIFY, READERS, author, check_reading, decision, form, pass_two
 
 ROOT = Path(__file__).resolve().parents[3]
 BUILT = ROOT / ".lake/build/lib/lean"
@@ -126,9 +127,11 @@ class AcceptTests(unittest.TestCase):
         file = self.dir / "read.lean"
         source = author(text, self.NS, attempt)[0]
         file.write_text(source)
-        reading = decision(self.lean("--run", str(ACCEPT), "syntax", str(file), str(offset(source, text)),
+        reading = decision(self.lean("--run", str(ACCEPT), "syntax", str(file), str(user_text.begin(text.encode(), source.encode(), self.NS, attempt)),
                                      READERS.get(form(text), CERTIFY)).stdout)
         check_reading(text, reading)
+        # Every file that a test here accepts is also compared with the text that Lean got.
+        user_text.compiled(text.encode(), source.encode(), self.NS, attempt, reading["proofs"])
         return reading["models"]
 
     def read(self, text, attempt=1):
@@ -173,7 +176,7 @@ class AcceptTests(unittest.TestCase):
         source = rendered(text, self.NS)
         file.write_text(source)
         return decision(self.lean("--run", str(ACCEPT), "model", str(file),
-                                  str(offset(source, text)), self.NS).stdout)
+                                  str(user_text.begin(text.encode(), source.encode(), self.NS, attempt)), self.NS).stdout)
 
     @unittest.skipUnless((BUILT / "CertiFFI/Card/Entry/CallSafety/ValueLoop.olean").is_file(),
                          "build ValueLoop for the induction test")
@@ -1256,9 +1259,10 @@ run_cmd Elab.Command.liftCoreM do
         def read(text, attempt=2):
             source = author(text, self.NS, attempt)[0]
             file.write_text(source)
-            reading = decision(self.lean("--run", str(ACCEPT), "syntax", str(file), str(offset(source, text)),
+            reading = decision(self.lean("--run", str(ACCEPT), "syntax", str(file), str(user_text.begin(text.encode(), source.encode(), self.NS, attempt)),
                                          CERTIFY).stdout)
             check_reading(text, reading)
+            user_text.compiled(text.encode(), source.encode(), self.NS, attempt, reading["proofs"])
             return reading["models"]
         first = self.PAIR.replace(" by\n    rfl", "")
         self.assertEqual(read(self.PAIR), ["plusOne", "twice"])
@@ -1272,6 +1276,100 @@ run_cmd Elab.Command.liftCoreM do
         with self.assertRaisesRegex(ValueError, "a second certify line for Demo.bump"):
             decision(self.lean("--run", str(ACCEPT), "syntax", str(file),
                                str(file.read_text().encode().index(b"abbrev U")), CERTIFY).stdout)
+
+    def test_proof_cannot_hold_a_command(self):
+        """What the tool adds is cut out where Lean ends the proof. A command behind it is not part of the cut."""
+        file, first = self.dir / "read.lean", self.PAIR.replace(" by\n    rfl", "")
+        source = author(first, self.NS, 1)[0]
+
+        def check(changed):
+            file.write_text(changed)
+            reading = decision(self.lean("--run", str(ACCEPT), "syntax", str(file), str(user_text.begin(first.encode(), source.encode(), self.NS, 1)),
+                                         CERTIFY).stdout)
+            user_text.compiled(first.encode(), changed.encode(), self.NS, 1, reading["proofs"])
+            return reading["proofs"]
+        spans = check(source)
+        self.assertEqual(len(spans), 2)
+        for command in ("def h := 1", "open Nat", "set_option maxRecDepth 9", 'notation "q" => 1', "theorem h : True := trivial"):
+            for n, (_, stop) in enumerate(spans):
+                at = len(source.encode()[:stop].decode())
+                with self.subTest(command=command, proof=n), self.assertRaisesRegex(
+                        ValueError, "is not your file with the proofs added|is not allowed|author file line"):
+                    check(source[:at] + "\n" + command + source[at:])
+
+    def test_file_for_pass_two(self):
+        """The user gives this file back as their own. Lean must find the user's text and one proof in it."""
+        text, file = HEAD + ONE + cert("plusOne").rstrip() + " -- the model\n", self.dir / "read.lean"
+
+        def check(copy):
+            file.write_text(copy)
+            reading = decision(self.lean("--run", str(ACCEPT), "syntax", str(file),
+                                         str(user_text.begin(text.encode(), copy.encode(), self.NS, 2)), CERTIFY).stdout)
+            user_text.offered(text.encode(), copy.encode(), self.NS, reading["proofs"])
+        for cases in ({}, {"bump": 1}):
+            copy = user_text.HEAD.format(self.NS) + pass_two(text, self.NS, cases, "⊢ a = b\n    c")
+            check(copy)
+        for command in ("def h := 1", "open Nat", 'notation "q" => 1', "theorem h : True := trivial"):
+            for changed in (copy.replace("\n  -- Prove", f"\n{command}\n  -- Prove"), copy + command + "\n",
+                            copy.replace("\n  -- These", f"\n{command}\n  -- These")):
+                with self.subTest(command=command), self.assertRaisesRegex(
+                        ValueError, "contains more|your text unchanged|is not allowed|author file line"):
+                    self.assertNotEqual(changed, copy)
+                    check(changed)
+
+    def test_generated_name_in_a_type(self):
+        """A generated module can lead the author's text to a name of its own. The model then depends on it."""
+        self.compile("Gen.Paths", PATHS.format(ns=self.NS))
+        self.compile("Gen.Image", IMAGE.format(ns=self.NS) + f"abbrev {self.NS}.W := BitVec 64\n")
+        self.compile("Author", rendered(HEAD + "def plusOne (x : W) : U := (x : BitVec 64) + 1\n" + cert("plusOne"), self.NS))
+        self.compile("Gen.Cases", CASES.format(ns=self.NS))
+        self.compile("Gen.Witnesses", WITNESSES.format(ns=self.NS))
+        with self.assertRaisesRegex(ValueError, r"depends on .*W, which was generated from the program"):
+            self.ask("bump", "plusOne", '["BoundShape.mk", false, 0, ["none"], 0, 0]', "scalarCase")
+
+    def test_generated_modules_add_no_syntax(self):
+        """The author's file imports them. Whatever changes how a text is read must refuse the run."""
+        shape = '["BoundShape.mk", false, 0, ["none"], 0, 0]'
+
+        def ask(paths="", image=""):
+            for module, text, more in (("Gen.Paths", PATHS, paths), ("Gen.Image", IMAGE, image)):
+                self.compile(module, text.format(ns=self.NS) + more)
+            return self.ask("bump", "plusOne", shape, "scalarCase")
+        swapped = "macro_rules | `($a:ident - $b:ident) => `(binop% HSub.hSub $b $a)\n"
+        for name, text, extension in (
+                ("macro", "open Lean in\n" + swapped, "macroAttribute"),
+                ("notation", 'notation "four" => (4 : BitVec 64)\n', "arser"),
+                ("scoped notation", 'namespace Demo\nscoped notation "four" => (4 : BitVec 64)\nend Demo\n', "arser"),
+                ("infix", 'infixl:65 " +++ " => HAdd.hAdd\n', "arser"),
+                ("syntax", 'syntax "four" : term\n', "arser"),
+                ("elaborator", 'open Lean Elab in\nelab "four" : term => return mkNatLit 4\n', "arser"),
+                ("instance", "instance (priority := 2000) swap : HSub (BitVec 64) (BitVec 64) (BitVec 64) := "
+                             "⟨fun a b => BitVec.sub b a⟩\n", "instanceExtension"),
+                ("named like Lean's", "instance (priority := 2000) Demo._sizeOf_inst : HSub (BitVec 64) (BitVec 64) "
+                                      "(BitVec 64) := ⟨fun a b => BitVec.sub b a⟩\n", "instanceExtension"),
+                ("coercion", "instance : Coe Nat (BitVec 64) := ⟨fun n => BitVec.ofNat 64 (n + 1)⟩\n",
+                 "instanceExtension"),
+                ("export", "def Other.f := 1\nexport Other (f)\n", "alias"),
+                ("reducible", "set_option allowUnsafeReducibility true\nattribute [reducible] BitVec.sub\n",
+                 "reducibilityExtra")):
+            with self.subTest(name), self.assertRaisesRegex(
+                    ValueError, rf"the generated module Image adds something to Lean.*{extension}.*fault of the tool"):
+                ask(image=text)
+        with self.assertRaisesRegex(ValueError, "the generated module Paths adds something to Lean.*macroAttribute"):
+            ask(paths="open Lean in\n" + swapped)
+        # A module with a notation of its own, which only the import would bring to the author's file.
+        self.compile("Shout", 'notation "four" => (4 : BitVec 64)\n')
+        for module, text in (("Gen.Paths", PATHS), ("Gen.Image", IMAGE)):
+            for name in (f"{self.NS}.Shout", "Lean.Elab.Command"):
+                self.compile("Gen.Paths", PATHS.format(ns=self.NS))
+                self.compile("Gen.Image", IMAGE.format(ns=self.NS))
+                self.compile(module, f"import {name}\n" + text.format(ns=self.NS))
+                with self.subTest(module=module, name=name), self.assertRaisesRegex(
+                        ValueError, rf"{module[4:]} imports a module that this tool does not allow there \({name}\).*fault of the tool"):
+                    self.ask("bump", "plusOne", shape, "scalarCase")
+        # Lean's own instance for a structure passes this check. The run then misses the author's module.
+        with self.assertRaisesRegex(ValueError, "Author"):
+            ask(image="structure Demo.Request where\n  low : BitVec 64\n")
 
 
 if __name__ == "__main__":
