@@ -572,6 +572,7 @@ def _summary(report):
             f"WARNING: the header passes {', '.join(ours)} in this order, but {model} names its parameters in the "
             f"order {', '.join(theirs)}. Arguments go by position, not by name. Check that this is what you mean.\n"
             for model, ours, theirs in report.get("reordered", ()))
+        warning += "".join(f"WARNING: {why}.\n" for why in report.get("unsure", ()))
         return (f"PASS  {theorem}\n"
                 f"{subject}: {models}, as defined in the author file.\n"
                 f"{warning}"
@@ -851,7 +852,7 @@ def run_case(elf, source_file, attempt, out, ns, gen, result):
         # Read the words again with the library's notation, and inspect the elaborated model.
         result["stage"] = "model"
         again = ask("model", "model", rendered, start, ns)
-        parameters = again.pop("parameters")
+        parameters, result["unsure"] = again.pop("parameters"), again.pop("unsure")
         require(again == reading, "the library changes how the author file is read")
         result["reordered"] = [(model, *order) for model, certify, names in
                                zip(reading["models"], reading["certify"], parameters, strict=True)

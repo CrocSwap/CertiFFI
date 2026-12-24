@@ -444,8 +444,44 @@ def all (x : U) : U :=
             ("U16", "if x < 65536 then 1 else 0", "65536 does not fit BitVec 16"),
             ("U32", "if x < 4294967296 then 1 else 0", "4294967296 does not fit BitVec 32"),
             ("U", "if x < 18446744073709551616 then 1 else 0", "18446744073709551616 does not fit BitVec 64"),
-            ("U", "if x < 2 ^ 64 then 1 else 0", r"2 \^ 64 does not fit BitVec 64"))
+            ("U", "if x < 2 ^ 64 then 1 else 0", r"2 \^ 64 does not fit BitVec 64"),
+            # Lean shifts on Nat first, unless the text gives the type of the left number.
+            ("U8", "if x < 1 <<< 8 then 1 else 0", "1 <<< 8 does not fit BitVec 8 and would wrap around. " + advice),
+            ("U8", "if x < (1 : U8) <<< 8 then 1 else 0", "1 <<< 8 does not fit BitVec 8"),
+            ("U8", "if x < 1#8 <<< 8 then 1 else 0", "1 <<< 8 does not fit BitVec 8"),
+            ("U8", "if x < 3 <<< 7 then 1 else 0", "3 <<< 7 does not fit BitVec 8"),
+            ("U32", "if x < 0xFF00 <<< 17 then 1 else 0", "65280 <<< 17 does not fit BitVec 32"),
+            ("U", "if x < 1 <<< 5000 then 1 else 0", "1 <<< 5000 does not fit BitVec 64"),
+            ("U8", "if x < ((256 : Nat) : U8) then 1 else 0", "256 does not fit BitVec 8, it would mean 0. " + advice),
+            ("U8", "if x < (300 : Nat) then 1 else 0", "300 does not fit BitVec 8, it would mean 44"),
+            ("U8", "if x < ((2 ^ 8 : Nat) : U8) then 1 else 0", r"2 \^ 8 does not fit BitVec 8"),
+            ("U8", "if x < ((256 : Int) : U8) then 1 else 0", "256 does not fit BitVec 8, it would mean 0"),
+            ("U8", "if x < BitVec.shiftLeft 1 8 then 1 else 0", "1 shifted left by 8 does not fit BitVec 8"),
+            ("U8", "if x < BitVec.twoPow 8 8 then 1 else 0", "1 shifted left by 8 does not fit BitVec 8"),
+            ("U8", "if x < (UInt8.ofNat 256).toBitVec then 1 else 0", "256 does not fit UInt8, it would mean 0"),
+            ("U8", "if x < -200 then 1 else 0", "this calculation gives -200. -200 does not fit BitVec 8, it would mean 56. "
+             "Write a number from -128 to 255"),
+            ("U8", "if x < 0 - 200 then 1 else 0", "this calculation gives -200. -200 does not fit BitVec 8"),
+            ("U8", "if x < BitVec.ofInt 8 (-200) then 1 else 0", "a number here has the value -200. -200 does not fit BitVec 8"),
+            ("U8", "if x < ((-129 : Int) : U8) then 1 else 0", "a number here has the value -129. -129 does not fit BitVec 8"),
+            ("U8", "if x < BitVec.ofInt 8 (-(LIMIT : Int) + 100) then 1 else 0", "a number here has the value -156", 1),
+            ("U8", "if x < 200 + 56 then 1 else 0", "this calculation gives 256. 256 does not fit BitVec 8, it would mean 0", 1),
+            ("U8", "if x < 2 * 3 * 50#8 then 1 else 0", "this calculation gives 300. 300 does not fit BitVec 8", 1),
+            ("U8", "if x < BitVec.ofNat 8 LIMIT then 1 else 0", "a number here has the value 256. 256 does not fit BitVec 8, it would mean 0", 1),
+            ("U8", "if x < (LIMIT : U8) then 1 else 0", "a number here has the value 256. 256 does not fit BitVec 8", 1),
+            ("U8", "if x < (limit 3 : U8) then 1 else 0", "a number here has the value 384. 384 does not fit BitVec 8, it would mean 128", 1),
+            ("U8", "let n := 200; if x < BitVec.ofNat 8 (n + 100) then 1 else 0", "a number here has the value 300. 300 does not fit BitVec 8", 1),
+            ("U8", "if x < BitVec.ofInt 8 (-(LIMIT : Int) - 1) then 1 else 0", "a number here has the value -257. -257 does not fit BitVec 8", 1),
+            ("U8", "if x < ((-300 : Int) : U8) then 1 else 0", "300 does not fit BitVec 8"),
+            ("U8", "if x < BitVec.ofInt 8 256 then 1 else 0", "256 does not fit BitVec 8"),
+            ("U8", "if x < BitVec.ofNat 8 (1 <<< 8) then 1 else 0", "1 <<< 8 does not fit BitVec 8"))
         allowed = (
+            ("U8", "if x < BitVec.twoPow 8 7 + (UInt8.ofNat 9).toBitVec then 1 else 0"),
+            ("U8", "if x < 200 + 55 then 1 else 0"), ("U8", "if x = 0 - 1 then 1 else 0"),
+            ("U8", "if x = -128 then 1 else 0"), ("U8", "if x = BitVec.ofInt 8 (-128) then 1 else 0"),
+            ("U8", "if x < BitVec.ofNat 8 (LIMIT % 256) then 1 else 0"), ("U8", "if x < (LIMIT - 1 : Nat) then 1 else 0"),
+            ("U16", "if x < (limit 3 : U16) then 1 else 0"), ("U8", "BitVec.ofNat 64 (x.toNat + LIMIT)"),
+            ("U8", "BitVec.ofNat 8 (x.toNat + LIMIT) |>.setWidth 64"), ("U8", "if x < slow 4000000 then 1 else 0"),
             ("U8", "if x < 255 then 1 else 0"), ("U8", "if x ≤ 0xff#8 then 1 else 0"),
             ("U16", "if x < 65535 then 1 else 0"), ("U32", "if x < 4294967295 then 1 else 0"),
             ("U", "if x < 18446744073709551615 then 1 else 0"), ("U", "x &&& 18446744073709551600#64"),
@@ -458,21 +494,33 @@ def all (x : U) : U :=
             ("U8", "match x with | 0 => if h : x.toNat < 9 then BitVec.ofNat 64 (⟨x.toNat, by exact "
              "(match x.toNat, h with | 256, h => h | _, h => h)⟩ : Fin 9).val else 0 | _ => 1"),
             ("U8", "match x.toNat, x with | 256, 0 => 1 | 300, 44 => 2 | n + 2, _ => 3 | _, _ => 0"),
+            ("U8", "if x < 1 <<< 7 then 1 else 0"), ("U8", "if x < 1#8 <<< 7 then 1 else 0"),
+            ("U8", "if x < 0 <<< 9 then 1 else 0"), ("U8", "if x.toNat < 1 <<< 8 then 1 else 0"),
+            ("U32", "if x < 0xFF00 <<< 8 then 1 else 0"), ("U32", "if x < 0xFFFF <<< 16 then 1 else 0"),
+            ("U", "x ^^^ 1 <<< 63"), ("U", "x &&& -1 <<< 4"), ("U", "x * 0x9E3779B97F4A7C15"), ("U", "x <<< 65"),
+            ("U8", "if x < ((255 : Nat) : U8) then 1 else 0"), ("U8", "if x = ((-1 : Int) : U8) then 1 else 0"),
+            ("U8", "if x = BitVec.ofInt 8 (-1) then 1 else 0"), ("U8", "BitVec.ofInt 64 (Int.ofNat x.toNat - 256)"),
             # Numbers in a proof cannot change what the model says.
             ("U8", "if h : x.toNat < 9 then BitVec.ofNat 64 "
              "(⟨x.toNat, by have : (256 : U8) = 0 := (by decide); omega⟩ : Fin 9).val else 0"))
         text = HEAD + "abbrev U8 := BitVec 8\nabbrev U16 := BitVec 16\nabbrev U32 := BitVec 32\n"
+        text += ("abbrev LIMIT : Nat := 256\ndef limit (n : Nat) : Nat := n * LIMIT / 2\n"
+                 "def slow : Nat → Nat\n  | 0 => 0\n  | n + 1 => slow n\n")
         lines = {}
-        for i, (ty, term, *_) in enumerate((*refused, *allowed)):
-            lines[i] = text.count("\n") + 2
+        for i, (ty, term, *rest) in enumerate((*refused, *allowed)):
+            # A named or computed number does not stand in the text. The declaration does.
+            lines[i] = text.count("\n") + (1 if rest[1:] else 2)
             text += f"def f{i} (x : {ty}) : U :=\n  {term}\n"
         every = " + ".join(f"f{i} (x.setWidth _)" for i in range(len(refused), len(lines)))
         text += f"def every (x : U) : U := {every}\n"
         self.build(text + ONE + cert("plusOne"))
-        for i, (_, term, why) in enumerate(refused):
+        for i, (_, term, why, *_) in enumerate(refused):
             with self.subTest(term), self.assertRaisesRegex(ValueError, f"line {lines[i]}: {why}"):
                 self.shown(text + cert(f"f{i}"))
-        self.assertEqual(self.shown(text + cert("every")), "every")
+        answer = self.answer(text + cert("every"))
+        self.assertEqual(answer["models"], ["every"])
+        self.assertRegex(" ".join(answer["unsure"]), r"^line \d+: `f\d+` converts a number to BitVec 8, but computing it "
+                         r"here is too costly. Check that it is below 256$")
 
     def test_names_that_hide_the_library(self):
         text = (HEAD + "abbrev Money := U\nnamespace Bank\n"

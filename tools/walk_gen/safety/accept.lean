@@ -14,7 +14,8 @@ This file is run as a program (`lean --run`). It never elaborates the author's t
   every definition of the author's below it: each instance must be the one the library alone
   supplies. This decides that `+` and `2` in the model mean what they usually mean. It also
   refuses a number that its type cannot hold, such as `256` on eight bits, which would mean 0, and
-  a definition that hides a library name of the same spelling. It adds each model's parameter names.
+  a definition that hides a library name of the same spelling. It adds each model's parameter names,
+  and says which numbers it could not compute.
 * `numbers FILE START NAMESPACE OLEAN` looks for such numbers only, after the author's proof
   failed. It can explain a failure and never accepts anything.
 * `accept NAMESPACE LAYOUT REQUEST` sends every constant of the run's four modules to
@@ -454,35 +455,129 @@ def size? (type : Expr) : MetaM (Option (Nat × String)) := do
 /-- A number that its type cannot hold. Lean takes the remainder without a word. -/
 structure Misfit where
   decl : Name
-  base : Option Nat  -- Of a power.
-  number : Nat  -- What to look for in the text. In a power, the exponent.
+  base : Option (SyntaxNodeKind × Nat)  -- Of a power or a shift.
+  number : Nat  -- What to look for in the text. In a power, the exponent. In a shift, the distance.
   why : String
+  sure : Bool  -- Refuse. Otherwise warn.
 
 def advice (size : Nat) : String := s!"Write a number below {size} or compare x.toNat"
 
-def unfit (n size : Nat) (name : String) : String :=
-  s!"{n} does not fit {name}, it would mean {n % size}. {advice size}"
+/-- On eight bits `-1` is as clear as 255 and `-128` as 128. Below that no reading gives the number in the text. -/
+def fits (n : Int) (size : Nat) : Bool := -(size / 2 : Nat) ≤ n && n < size
 
-/-- `256` or `256#8` on eight bits, or a power of two plain numbers. -/
-def misfit? (decl : Name) (e : Expr) : MetaM (Option Misfit) := do
-  let plain (n : Nat) (type : Expr) := do
+def unfit (n : Int) (size : Nat) (name : String) : String :=
+  s!"{n} does not fit {name}, it would mean {n % size}. " ++
+    if n < 0 then s!"Write a number from -{size / 2} to {size - 1}" else advice size
+
+/-- Also `256#8`, as an operand. -/
+def literal? (e : Expr) : Option Nat :=
+  number? e <|> match e.consumeMData.getAppFnArgs with
+    | (``BitVec.ofNat, #[_, n]) => number? n
+    | _ => none
+
+/-- A plain number, or a power or left shift of two, that `type` cannot hold. -/
+def tooLarge? (decl : Name) (type e : Expr) : MetaM (Option Misfit) := do
+  if let some n := number? e then
     let some (size, name) ← size? type | return none
     if n < size then return none
-    return some ⟨decl, none, n, unfit n size name⟩
+    return some ⟨decl, none, n, unfit n size name, true⟩
+  let (sign, kind, b, n) ← match e.consumeMData.getAppFnArgs with
+    | (``HPow.hPow, #[_, _, _, _, b, n]) => pure ("^", ``«term_^_», b, n)
+    | (``HShiftLeft.hShiftLeft, #[_, _, _, _, b, n]) => pure ("<<<", ``«term_<<<_», b, n)
+    | _ => return none
+  let (some b, some n) := (literal? b, literal? n) | return none
+  let some (size, name) ← size? type | return none
+  -- From log2 size + 1 on, every power of a base above one and every shift of a positive number is too large.
+  let k := min n (size.log2 + 1)
+  if (if sign == "^" then b ^ k else b * 2 ^ k) < size then return none
+  return some ⟨decl, some (kind, b), n, s!"{b} {sign} {n} does not fit {name} and would wrap around. " ++
+    s!"{advice size}. For all bits set write -1", true⟩
+
+/-- The value of a term on Nat or Int without variables, such as `LIMIT` or `4 * LIMIT + 1`.
+Names and `let` are unfolded. `some none` if this needs more than the limits here. -/
+def closed? (e : Expr) : MetaM (Option (Option Int)) := do
+  let mut e := e
+  for _ in [0:16] do
+    unless e.hasFVar do break
+    let lctx ← getLCtx
+    e := e.replace fun
+      | .fvar x => (lctx.find? x).bind (·.value?)
+      | _ => none
+  if e.hasFVar || e.hasLooseBVars then return none
+  let reduce (e : Expr) := return (← whnfD e).consumeMData
+  let value : MetaM (Option Int) := do
+    match ← reduce e with
+    | .lit (.natVal n) => return some (n : Int)
+    | .const ``Nat.zero _ => return some 0
+    | .app (.const ``Int.ofNat _) n => return (← reduce n).rawNatLit?.map Int.ofNat
+    | .app (.const ``Int.negSucc _) n => return (← reduce n).rawNatLit?.map Int.negSucc
+    | _ => return none
+  let n ← withTheReader Core.Context (fun c =>
+      { c with maxHeartbeats := 20000 * 1000, maxRecDepth := 2000 }) <|
+    withCurrHeartbeats <| withOptions (·.set `exponentiation.threshold (4096 : Nat)) do
+      tryCatchRuntimeEx value fun _ => return none
+  return some n
+
+/-- A number that is converted to `type` and does not fit, however the text spells it. -/
+def valued? (decl : Name) (type e : Expr) : MetaM (Option Misfit) := do
+  let some (size, name) ← size? type | return none
+  let some n ← closed? e | return none
+  let some n := n
+    | return some ⟨decl, none, 0, s!"`{decl}` converts a number to {name}, but computing it here is too costly. " ++
+        s!"Check that it is below {size}", false⟩
+  if fits n size then return none
+  return some ⟨decl, none, n.natAbs, s!"a number here has the value {n}. {unfit n size name}", true⟩
+
+/-- What `200 + 56` gives without wrapping, for plain numbers joined by plus, minus and times. -/
+partial def whole? (e : Expr) : Option Int := do
+  if let some n := literal? e then return n
+  match e.consumeMData.getAppFnArgs with
+  | (``Neg.neg, #[_, _, a]) => return -(← whole? a)
+  | (``HAdd.hAdd, #[_, _, _, _, a, b]) => return (← whole? a) + (← whole? b)
+  | (``HSub.hSub, #[_, _, _, _, a, b]) => return (← whole? a) - (← whole? b)
+  | (``HMul.hMul, #[_, _, _, _, a, b]) => return (← whole? a) * (← whole? b)
+  | _ => none
+
+/-- `200 + 56` or `-200` on eight bits. -/
+def calculated? (decl : Name) (type e : Expr) : MetaM (Option Misfit) := do
+  let some v := whole? e | return none
+  let some (size, name) ← size? type | return none
+  if fits v size then return none
+  return some ⟨decl, none, v.natAbs, s!"this calculation gives {v}. {unfit v size name}", true⟩
+
+/-- `BitVec.shiftLeft 1 8` or `BitVec.twoPow 8 8` on eight bits. -/
+def shifted? (decl : Name) (type : Expr) (a n : Option Nat) : MetaM (Option Misfit) := do
+  let (some a, some n) := (a, n) | return none
+  let some (size, name) ← size? type | return none
+  if a * 2 ^ min n (size.log2 + 1) < size then return none
+  return some ⟨decl, none, n, s!"{a} shifted left by {n} does not fit {name} and would wrap around. {advice size}", true⟩
+
+/-- A constant on a word type that Lean would wrap: `256`, `256#8`, `2 ^ 8` or `1 <<< 8` on eight bits,
+or one of them converted from Nat or Int. Lean reads `1 <<< 8` on Nat and converts the result, unless
+the text gives the type of the 1. A number converted from Nat or Int may also be named or computed. -/
+def misfit? (decl : Name) (e : Expr) : MetaM (Option Misfit) := do
+  let check := tooLarge? decl
+  let convert (type e : Expr) (inner := e) := do
+    if let some m ← check type inner then return some m
+    valued? decl type e
+  let positive (e : Expr) := match e.consumeMData.getAppFnArgs with
+    | (``Neg.neg, #[_, _, e]) => e
+    | _ => e
   match e.getAppFnArgs with
-  | (``OfNat.ofNat, #[type, n, _]) =>
-    let some n := n.consumeMData.rawNatLit? | return none
-    plain n type
-  | (``BitVec.ofNat, #[w, n]) =>
-    let some n := number? n | return none
-    plain n (mkApp (mkConst ``BitVec) w)
-  | (``HPow.hPow, #[type, _, _, _, b, n]) =>
-    let (some b, some n) := (number? b, number? n) | return none
-    let some (size, name) ← size? type | return none
-    -- From exponent log2 size + 1 on, every base above one is too large.
-    if b ^ min n (size.log2 + 1) < size then return none
-    return some ⟨decl, some b, n, s!"{b} ^ {n} does not fit {name} and would wrap around. " ++
-      s!"{advice size}. For all bits set write -1"⟩
+  | (``OfNat.ofNat, #[type, _, _]) | (``HPow.hPow, #[_, _, type, _, _, _])
+  | (``HShiftLeft.hShiftLeft, #[_, _, type, _, _, _]) => check type e
+  | (``Neg.neg, #[type, _, _]) | (``HAdd.hAdd, #[_, _, type, _, _, _]) | (``HSub.hSub, #[_, _, type, _, _, _])
+  | (``HMul.hMul, #[_, _, type, _, _, _]) => calculated? decl type e
+  | (``BitVec.shiftLeft, #[w, a, n]) => shifted? decl (mkApp (mkConst ``BitVec) w) (literal? a) (number? n)
+  | (``BitVec.twoPow, #[w, n]) => shifted? decl (mkApp (mkConst ``BitVec) w) (some 1) (number? n)
+  | (``UInt8.ofNat, #[n]) => convert (mkConst ``UInt8) n
+  | (``UInt16.ofNat, #[n]) => convert (mkConst ``UInt16) n
+  | (``UInt32.ofNat, #[n]) => convert (mkConst ``UInt32) n
+  | (``UInt64.ofNat, #[n]) => convert (mkConst ``UInt64) n
+  | (``BitVec.ofNat, #[w, n]) => convert (mkApp (mkConst ``BitVec) w) n
+  | (``BitVec.ofInt, #[w, n]) => convert (mkApp (mkConst ``BitVec) w) n (positive n)
+  | (``Nat.cast, #[type, _, n]) => convert type n
+  | (``Int.cast, #[type, _, n]) => convert type n (positive n)
   | _ => return none
 
 /-- What Lean kept of the patterns that one definition matches on. -/
@@ -616,6 +711,12 @@ def wrapped (r : Reading) (kept : Array Usual.Patterns) : Option Refusal := Id.r
             return some ⟨s.getPos?.getD 0, Usual.unfit n size name⟩
   return none
 
+/-- The number that an operand spells: `1`, `1#8`, `(1)` or `(1 : U8)`. -/
+partial def spelled? (s : Syntax) : Option Nat :=
+  if s.isOfKind ``Term.paren || s.isOfKind ``Term.typeAscription then spelled? s[1]
+  else if s.isOfKind ``BitVec.«term__#__» then s[0].isNatLit?
+  else s.isNatLit?
+
 /-- Point to a misfit in the text. Elaborated terms have no position, so look for the number in the
 declaration. If they stand in several lines, name them all. -/
 def pointed (ctx : InputContext) (r : Reading) (m : Usual.Misfit) : Refusal × List Nat := Id.run do
@@ -624,7 +725,7 @@ def pointed (ctx : InputContext) (r : Reading) (m : Usual.Misfit) : Refusal × L
   for s in stx.topDown do
     let hit := match m.base with
       | none => s.isOfKind numLitKind && s.isNatLit? == some m.number
-      | some b => s.isOfKind ``«term_^_» && s[0].isNatLit? == some b && s[2].isNatLit? == some m.number
+      | some (kind, b) => s.isOfKind kind && spelled? s[0] == some b && spelled? s[2] == some m.number
     if hit then
       if let some p := s.getPos? then spots := spots.push p
   let lines := (spots.toList.map fun p => (ctx.fileMap.toPosition p).line).eraseDups
@@ -678,13 +779,19 @@ def parameters : Expr → List String
 def inspect (ctx : InputContext) (start : Nat) (env : Environment) (r : Reading)
     (consts : Array (Name × ConstantInfo)) : IO Json := do
   let new := .ofList consts.toList
+  let mut unsure := #[]
   for c in r.certs do
     let (misfits, kept) ← usualModel env new c.model
-    if let some bad := misfits[0]?.map (misplaced ctx start r) <|> wrapped r kept then
+    let first := (ctx.fileMap.toPosition ⟨start⟩).line
+    unsure := unsure ++ (misfits.filter (!·.sure)).map fun m =>
+      let (at_, others) := pointed ctx r m
+      let lines := ((ctx.fileMap.toPosition at_.pos).line :: others).map fun l => toString (l + 1 - first)
+      s!"line {" or ".intercalate lines}: {m.why}"
+    if let some bad := (misfits.find? (·.sure)).map (misplaced ctx start r) <|> wrapped r kept then
       return located ctx start bad
     if let some bad := misleading env new r c.model then return located ctx start bad
   let names := r.certs.map fun c => ((new[c.model]?.bind (·.value?)).map parameters).getD []
-  return (text r).setObjVal! "parameters" (toJson names)
+  return ((text r).setObjVal! "parameters" (toJson names)).setObjVal! "unsure" (toJson unsure.toList.eraseDups)
 
 /-- The interface that the runner read in the certify line, as constructors of `Certify`. -/
 partial def shapeTerm (j : Json) : Except String Expr := do
