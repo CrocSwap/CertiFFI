@@ -16,7 +16,7 @@ from . import certification, typed_spec, write_spec
 from .compose import Gap
 from .loop_paths import Path as Segment
 from . import matrix
-from .matrix import (author, author_errors, check_reading, decision, declared_shape, main, record_command,
+from .matrix import (author, author_errors, check_reading, decision, declared_shape, main, other_reading, record_command,
                      run_case, summary)
 
 
@@ -372,6 +372,25 @@ certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi
             self.assertNotIn("Author.lean", console.getvalue())
             self.assertNotIn("more noise", console.getvalue())
             self.assertIn("Unsolved author goal", summary({**report, "attempt": 2}))
+
+    def test_a_name_with_two_readings_in_the_certify_line(self):
+        head, line = "abbrev U := BitVec 64\n", "certify Demo.f (x : U @ x0) returns x0\n  models "
+        for text, model, where, full in (
+                ("def g : U := 1\ndef Demo.g : U := 2\n", "g", (5, 3), "Demo.g"),
+                ("def f : U := 1\ntheorem Demo.f : 1 = 1 := rfl\n", "f", (5, 3), "Demo.f"),
+                ("def g : U := 1\nnamespace Demo.f\ndef g : U := 2\nend Demo.f\n", "g", (7, 4), "Demo.f.g"),
+                ("def A.g : U := 1\nopen A\ndef Demo.g : U := 2\n", "g", (6, 4), "Demo.g"),
+                ("def Demo.U := 1\ndef g : U := 1\n", "g", (4, 2), "Demo.U"),
+                ("def g : U := 1\ndef Demo.g' : U := 2\n", "g", None, None),
+                ("def g : U := 1\n-- def Demo.g : U := 2\n", "g", None, None),
+                ("def g : U := 1\ndef Demo.h : U := 2\ndef Other.g : U := 2\n", "g", None, None),
+                ("def Demo.g : U := 2\ndef g : U := 1\n", "Demo.g", None, None),
+                ("def x : U := 1\ndef Demo.x : U := 1\ndef g : U := 1\n", "g", None, None)):
+            with self.subTest(text):
+                why = other_reading(head + text + line + model + "\n")
+                name = full and full.split(".")[-1]
+                self.assertEqual(why, full and f"author file line {where[0]}: Lean reads the name {name} in this certify line as "
+                                 f"your {full} from line {where[1]}, and a reader could take it for another one. Rename your {full}")
 
     def test_a_name_of_the_library_is_not_a_fault_of_the_tool(self):
         head, tail = "abbrev U := BitVec 64\n", "def claim (x : U) : U := x\ncertify Demo.f (x : U @ x0) returns x0\n  models claim\n"

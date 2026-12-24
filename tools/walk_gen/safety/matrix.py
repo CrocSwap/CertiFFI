@@ -620,7 +620,7 @@ def defined(text):
     """The line, the last name as written and the full name of every definition in a text without comments."""
     scopes = []
     for number, line in enumerate(text.split("\n"), 1):
-        m = re.match(r"\s*(namespace|section|end|def|abbrev|theorem)\b[ \t]*([\w.]*)", line)
+        m = re.match(r"\s*(namespace|section|end|def|abbrev|theorem)\b[ \t]*([\w.'!?]*)", line)
         if not m:
             continue
         if m[1] == "end":
@@ -629,6 +629,26 @@ def defined(text):
             scopes.append(m[2] if m[1] == "namespace" else "")
         else:
             yield number, m[2].split(".")[-1], ".".join(filter(None, [*scopes, m[2]]))
+
+
+def other_reading(text):
+    """A name in a certify line that Lean reads as another one than a reader does. Else None.
+
+    The certificate of Demo.f is the theorem Demo.f.certified, so Lean first looks for `g` as Demo.f.g and Demo.g.
+    """
+    text = typed_spec._headers(text)
+    lines = {full: number for number, _, full in defined(text)}
+    word = r"(?<![\w.'!?])[^\W\d][\w.'!?]*"
+    for line in re.finditer(rf"\bcertify\s+({word})(.*?)\bmodels\s+({word})", text, re.DOTALL):
+        parts = line[1].split(".")
+        scopes = [".".join(parts[:n]) for n in range(len(parts), 0, -1)]
+        # The name of an argument is new. A type only counts if the author wrote it without a namespace too.
+        names = [(m.start() + line.start(2), m[0]) for m in re.finditer(rf"(?<!\()(?<!\(\s){word}", line[2]) if m[0] in lines]
+        for at, name in [*names, (line.start(3), line[3])]:
+            if full := next((f"{s}.{name}" for s in scopes if f"{s}.{name}" in lines), None):
+                return (f"author file line {text.count(chr(10), 0, at) + 1}: Lean reads the name {name} in this certify line as "
+                        f"your {full} from line {lines[full]}, and a reader could take it for another one. Rename your {full}")
+    return None
 
 
 def taken_name(out, key):
@@ -1023,6 +1043,7 @@ def run_case(elf, source_file, attempt, out, ns, gen, result, interrupted=False)
         result["author_lines"] = len(text.splitlines())
         result["stage"] = "declaration"
         source, layout, names, arr = author(text, ns, attempt)
+        require(not (why := other_reading(text)), why)
         name = names[-1]
         kind = form(text) if len(names) == 1 else None
         # `abi` selects the conditions in the summary. With several functions these are
