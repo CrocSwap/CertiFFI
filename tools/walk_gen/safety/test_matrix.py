@@ -390,7 +390,8 @@ certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi
                 why = other_reading(head + text + line + model + "\n")
                 name = full and full.split(".")[-1]
                 self.assertEqual(why, full and f"author file line {where[0]}: Lean reads the name {name} in this certify line as "
-                                 f"your {full} from line {where[1]}, and a reader could take it for another one. Rename your {full}")
+                                 f"your {full} from line {where[1]}, and a reader could take it for another definition. "
+                                 f"Decide which one you mean. Then rename your {full}, and in this line write the name of the one you mean")
 
     def test_a_name_of_the_library_is_not_a_fault_of_the_tool(self):
         head, tail = "abbrev U := BitVec 64\n", "def claim (x : U) : U := x\ncertify Demo.f (x : U @ x0) returns x0\n  models claim\n"

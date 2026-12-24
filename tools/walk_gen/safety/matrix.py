@@ -647,7 +647,9 @@ def other_reading(text):
         for at, name in [*names, (line.start(3), line[3])]:
             if full := next((f"{s}.{name}" for s in scopes if f"{s}.{name}" in lines), None):
                 return (f"author file line {text.count(chr(10), 0, at) + 1}: Lean reads the name {name} in this certify line as "
-                        f"your {full} from line {lines[full]}, and a reader could take it for another one. Rename your {full}")
+                        f"your {full} from line {lines[full]}, and a reader could take it for another "
+                        f"definition. Decide which one you mean. Then rename your {full}, and in this line write the name of "
+                        "the one you mean")
     return None
 
 
