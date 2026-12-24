@@ -1,6 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Card.Interrupt.OriginTop
+public import CertiFFI.Card.Interrupt.ProfileEntry
 public import CertiFFI.Card.Entry.RecordedScope
 public import CertiFFI.Card.Interrupt.Entry.Visits
 public import CertiFFI.Card.Interrupt.Entry.LiveForm
