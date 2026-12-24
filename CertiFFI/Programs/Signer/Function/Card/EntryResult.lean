@@ -4,6 +4,7 @@ public import CertiFFI.Programs.Signer.Function.Card.EntryStoreless
 
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Runtime.EntryCard
+open CertiFFI.Card.Interrupt.Entry
 open OSWitness.Contract OSWitness.Machine OSWitness.Linux OSWitness.Deploy
 open OSWitness.Standard.SealStep OSWitness.Standard.SealHardware OSWitness.Deploy.MemLink
 open CertiFFI.Card.Interrupt IsaWitness.Chip IsaWitness.Std
@@ -16,7 +17,6 @@ open IsaWitness.Std.MemModel.Bridge IsaWitness.Std.MemModel.Bridge.WalkDisj
 open IsaWitness.Std.MemModel.Bridge.WalkDisj.Origins
 open CertiFFI.Card.Rules.Release.Export.KitMem (TagClosed)
 
-open CertiFFI.Programs.Signer.Function.Card.LessThanBit (CardReturned)
 
 /-! D2775 option A. Claim review separately exercises the nested guards on the model run. Only the entry is exercised by the stock
 generator. The uninterrupted result follows directly from X. Within each

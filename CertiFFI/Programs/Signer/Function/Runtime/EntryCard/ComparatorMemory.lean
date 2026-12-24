@@ -1,10 +1,11 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.ComparatorSites
-public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.MemorySites
+public import CertiFFI.Card.Interrupt.Entry.MemorySites
 
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Runtime.EntryCard
+open CertiFFI.Card.Interrupt.Entry
 open CertiFFI.Card.Interrupt CertiFFI.Card.Interrupt.Replay
 open IsaWitness.Std IsaWitness.ModelIface.Model
 open OSWitness.Machine

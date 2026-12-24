@@ -18,6 +18,7 @@ open IsaWitness.Release.Export CertiFFI.Card.Rules.Release.Export.SveV1Closed
 open Sail ArmFull ArmFull.Functions
 attribute [local instance] SveV1Closed.missingSysValid
 namespace CertiFFI.Programs.Signer.Function.Card.LessThanBit.ExitRWitnessB
+open CertiFFI.Card.Interrupt.Entry (HostCfg)
 open CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbFaultWitness CertiFFI.Programs.Signer.Function.Evidence.Release.Export.D2049.IrqwV2fKit
 
 private theorem backed (base : BitVec 64) : FetchBacked base stF := by

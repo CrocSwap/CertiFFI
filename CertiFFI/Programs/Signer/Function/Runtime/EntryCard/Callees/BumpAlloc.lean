@@ -8,6 +8,7 @@ for `lean_alloc_small_object_core(unsigned sz)` in `signer_alloc.c`, plus bridge
 
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Runtime.EntryCard.Callees
+open CertiFFI.Card.Interrupt.Entry
 open OSWitness.Standard OSWitness.Linux OSWitness.Contract OSWitness.Machine
 open OSWitness.Standard.SealStep
 open CertiFFI.Card.Rules.Release.Export

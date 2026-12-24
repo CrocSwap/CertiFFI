@@ -17,6 +17,7 @@ open IsaWitness.Release.Export CertiFFI.Card.Rules.Release.Export.SveV1Closed
 open Sail ArmFull ArmFull.Functions
 attribute [local instance] SveV1Closed.missingSysValid
 namespace CertiFFI.Programs.Signer.Function.Card.LessThanBit.ExitRWitnessC
+open CertiFFI.Card.Interrupt.Entry (HostCfg)
 open CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbData
 
 private theorem left : LimbR stS 0 limbA 0 0 0 := by

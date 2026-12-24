@@ -6,6 +6,7 @@ public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.Callees.FreeOb
 
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Runtime.EntryCard.E2.Witness
+open CertiFFI.Card.Interrupt.Entry
 open Seal Seal.ProgramWitness Seal.ArchWitness Seal.Evidence Seal.Evidence.Join
 open CertiFFI.Card.Rules.Release.Export
 open CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary

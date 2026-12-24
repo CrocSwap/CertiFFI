@@ -6,6 +6,7 @@ public import CertiFFI.Card.Interrupt.OriginTop
 
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Runtime.EntryCard
+open CertiFFI.Card.Interrupt.Entry
 open OSWitness.Contract OSWitness.Machine OSWitness.Linux OSWitness.Deploy
 open OSWitness.Standard OSWitness.Standard.SealStep OSWitness.Deploy.MemLink
 open OSWitness.Standard.SealHardware IsaWitness.Std.MemModel

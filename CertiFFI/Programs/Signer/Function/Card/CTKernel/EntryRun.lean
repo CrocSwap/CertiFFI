@@ -3,10 +3,12 @@ module
 public import CertiFFI.Card.Walk.ReplayBound
 public import CertiFFI.Programs.Signer.Function.Card.CTKernel.EntryAccess
 public import CertiFFI.Card.Interrupt.OriginTop
-public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.Visits
+public import CertiFFI.Card.Interrupt.Entry.Visits
+public import CertiFFI.Programs.Signer.Function.Runtime.Defs.Launch
 
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.Card.CTKernel
+open CertiFFI.Card.Interrupt.Entry
 open OSWitness.Contract OSWitness.Machine OSWitness.Linux OSWitness.Standard
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Translate IsaWitness.Std.UserView
 open CertiFFI.Card.Interrupt CertiFFI.Card.Walk.FirstReturn
@@ -21,7 +23,6 @@ open OSWitness.Deploy OSWitness.Standard.SealStep OSWitness.Standard.SealHardwar
 open IsaWitness.Std.MemModel IsaWitness.Std.MemModel.Bridge
 open IsaWitness.Std.MemModel.Bridge.WalkDisj IsaWitness.Std.MemModel.Bridge.WalkDisj.Origins
 open CertiFFI.Programs.Signer.Function.Card.EcdsaSign
-open CertiFFI.Programs.Signer.Function.Card.LessThanBit (CardReturned)
 attribute [local instance] SveV1Closed.step_StepFacts
 set_option autoImplicit false
 set_option maxRecDepth 20000

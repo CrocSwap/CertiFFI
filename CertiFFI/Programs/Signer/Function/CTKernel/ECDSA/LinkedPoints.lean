@@ -9,6 +9,7 @@ public import CertiFFI.Programs.Signer.Function.CTKernel.ECDSA.LinkedRows
 /-! The attempt and verification calls share the same loaded generator rows. -/
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.CTKernel.ECDSA.Linked
+open CertiFFI.Card.Interrupt.Entry
 open CertiFFI.Card Walk.OpStep Walk.Region
 set_option autoImplicit false
 set_option maxRecDepth 8192

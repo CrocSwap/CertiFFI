@@ -9,6 +9,7 @@ public import CertiFFI.Programs.Signer.Function.CTKernel.ECDSA.LinkedRead
 state and the same access premise as the envelope walk. -/
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.CTKernel.ECDSA.Linked
+open CertiFFI.Card.Interrupt.Entry
 open CertiFFI.Card Walk.OpStep Walk.Region
 set_option autoImplicit false
 set_option maxRecDepth 8192

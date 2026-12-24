@@ -8,6 +8,7 @@ entry. The prefix ends immediately before the BL, at the very state from
 which the witnessed Next invocation starts. -/
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.Card.CTKernel.Nonce
+open CertiFFI.Card.Interrupt.Entry
 open CertiFFI.Card Walk.OpStep Walk.Region
 open CertiFFI.Programs.Signer.Function.CTKernel
 open ECDSA ECDSA.Envelope

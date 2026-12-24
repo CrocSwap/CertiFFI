@@ -1,11 +1,13 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.LiveForm
+public import CertiFFI.Card.Interrupt.Entry.LiveForm
 public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.FullCoverage
 public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.Returns
+public import CertiFFI.Programs.Signer.Function.Runtime.Defs.Launch
 
 public section
 namespace CertiFFI.Programs.Signer.Runtime.EntryCard
+open CertiFFI.Card.Interrupt.Entry
 open OSWitness.Contract OSWitness.Machine OSWitness.Linux OSWitness.Deploy
 open OSWitness.Standard.SealStep OSWitness.Standard.SealHardware OSWitness.Deploy.MemLink
 open CertiFFI.Card.Interrupt IsaWitness.Chip IsaWitness.Std

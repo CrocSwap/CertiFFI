@@ -13,6 +13,7 @@ limb byte of `a` changed in place: a memory-only edit on a writable data page, c
 `Step.Hop` (the D2712 pattern), so every entry fact transfers. -/
 public section
 namespace CertiFFI.Programs.Signer.Runtime.EntryCard.CT0
+open CertiFFI.Card.Interrupt.Entry
 open Seal Seal.ProgramWitness Seal.ArchWitness Seal.Evidence Seal.Evidence.Join
 open CertiFFI.Programs.Signer.Runtime.SealWitness.Path
 open CertiFFI.Programs.Signer.Function.Card.LessThanBit

@@ -28,7 +28,7 @@ open CertiFFI.Card.Bridge.Cycle.MemoryCover
 open CertiFFI.Card.Execution.Assumptions
 open CertiFFI.Card.OS.Standard
 open CertiFFI.Card.Rules.Release.Export.KitMem (TagClosed)
-open CertiFFI.Programs.Signer.Function.Card.LessThanBit (HostCfg)
+open CertiFFI.Card.Interrupt.Entry (HostCfg)
 set_option autoImplicit false
 
 /-- Linked ELF bounds for the CT signing kernel (`ct_kernel/`). -/

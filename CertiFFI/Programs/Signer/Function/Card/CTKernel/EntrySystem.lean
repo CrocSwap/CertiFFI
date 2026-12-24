@@ -5,6 +5,7 @@ public import CertiFFI.Programs.Signer.Function.Card.CTKernel.EntrySites
 
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.Card.CTKernel
+open CertiFFI.Card.Interrupt.Entry
 open OSWitness.Machine OSWitness.Linux OSWitness.Standard.SealStep
 open IsaWitness.Std (State)
 open CertiFFI.Card.Walk CertiFFI.Card.Walk.Region

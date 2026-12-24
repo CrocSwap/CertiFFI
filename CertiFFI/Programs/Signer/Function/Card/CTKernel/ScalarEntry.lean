@@ -5,6 +5,7 @@ public import CertiFFI.Programs.Signer.Function.CTKernel.ECDSA.LinkedE1
 
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.Card.CTKernel
+open CertiFFI.Card.Interrupt.Entry
 open CertiFFI.Programs.Signer.Function.CTKernel
 open ECDSA Gen.CtEcdsaSignEnvelopeBlocks
 open CertiFFI.Programs.Signer.Function.Card.EcdsaSign

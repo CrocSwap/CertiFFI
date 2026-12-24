@@ -15,6 +15,7 @@ first return is `start + 4j` for `j < 35`, which the two X entries share (D2795)
 
 @[expose] public section
 namespace CertiFFI.Programs.Signer.Runtime.EntryCard.CT0
+open CertiFFI.Card.Interrupt.Entry
 open OSWitness.Contract OSWitness.Machine OSWitness.Linux OSWitness.Deploy
 open OSWitness.Standard OSWitness.Standard.SealStep OSWitness.Deploy.MemLink
 open OSWitness.Standard.SealHardware

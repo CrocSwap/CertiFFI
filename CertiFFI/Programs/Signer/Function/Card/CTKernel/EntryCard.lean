@@ -13,6 +13,7 @@ public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.Returns
 Statement + E1 bridge + `realTransfer` lifting lemma (claim card first; proofs attach in Phase 2e). -/
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.Card.CTKernel
+open CertiFFI.Card.Interrupt.Entry
 open ArmFull ArmFull.Functions
 open OSWitness.Contract OSWitness.Machine OSWitness.Linux OSWitness.Deploy
 open OSWitness.Standard OSWitness.Standard.SealStep OSWitness.Standard.SealHardware
@@ -23,7 +24,6 @@ open CertiFFI.Card.Contract
 open CertiFFI.Card.Interrupt
 open CertiFFI.Card.Rules.Release.Export.KitMem (TagClosed)
 open CertiFFI.Programs.Signer.Function.Card.EcdsaSign
-open CertiFFI.Programs.Signer.Function.Card.LessThanBit (CardReturned)
 open CertiFFI.Programs.Signer.Runtime (LaunchRecord)
 open CertiFFI.Programs.Signer.Runtime.EntryCard
 set_option autoImplicit false

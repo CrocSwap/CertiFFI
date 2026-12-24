@@ -5,6 +5,7 @@ public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.EnvJoin
 
 public section
 namespace CertiFFI.Programs.Signer.Function.Card.LessThanBit.History
+open CertiFFI.Card.Interrupt.Entry (CardReturned)
 open IsaWitness.Std (State)
 open OSWitness.Standard OSWitness.Contract OSWitness.Machine OSWitness.Linux
 open OSWitness.Deploy OSWitness.Deploy.MemLink

@@ -1,14 +1,15 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.Transfer
+public import CertiFFI.Card.Interrupt.Entry.Transfer
 public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.Progress
+public import CertiFFI.Programs.Signer.Function.Runtime.Defs.Launch
 
 public section
 namespace CertiFFI.Programs.Signer.Runtime.EntryCard
+open CertiFFI.Card.Interrupt.Entry
 open OSWitness.Contract OSWitness.Machine OSWitness.Linux OSWitness.Deploy
 open OSWitness.Standard.V1ProcessFrame (Source)
 open OSWitness.Standard.SealStep (PathOf)
-open CertiFFI.Programs.Signer.Function.Card.LessThanBit (CardReturned)
 open CertiFFI.Card.Rules.Release.Export.KitMem (TagClosed)
 open IsaWitness.Std (State)
 set_option autoImplicit false
