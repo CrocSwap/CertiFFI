@@ -13,7 +13,8 @@
 - An author file is now refused if one of its names, for example `machine.ret`, replaces a library name in the concrete
   examples that the tool generates. Certificates were not affected. Rename the definition if you see this.
 - For the comparison function, we now also claim runs that a timer or device interrupt stops, if the function returns.
-  The README says what is assumed and what the worked example shows.
+  The README says what is assumed and what the worked examples show.
+- Two more worked examples for the comparison function, with interrupts after its first instruction.
 - With `--interrupted` the tool also tries to prove a second theorem for each function, about calls that a timer or device
   interrupt or a page fault stops. It says what is true if the function returns. The guide says what it assumes and what it
   does not cover.
