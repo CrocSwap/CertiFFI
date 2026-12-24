@@ -79,11 +79,17 @@ def other_result(text, certify):
 SHOWN = 60  # Lines of the author file in the pass message. The result file has all of them.
 
 
-# Forms whose claim is compared with the library. `summary` leaves the next sentence out for them, if acceptance
-# did compare the claim of every function of the run. Empty: the sentence stays, whatever was compared.
-COMPARED = frozenset()
+# Forms whose claim is compared with the library. What a pass says about a function still depends on whether
+# acceptance did compare its claim in this run.
+COMPARED = frozenset(("scalar", "array", "values", "table", "record", "search", "map", "overlap", "fixed"))
 SPEC = ("The exact statement (`Spec`) was written by the generator. Nothing independent compares it yet with your "
         "certify line.\n")
+CLAIM = ("The exact statement (`Spec`) was written by the generator. Lean proved that it gives the library's "
+         "claim for this kind of function, with the registers, bounds and overlap of your certify line. The "
+         "library's claim does not come from the generator.")
+SECOND = "This does not cover the second theorem, about interrupted calls."
+FIRST_ONLY = ("Only the second theorem, about interrupted calls, failed. Without `--interrupted` you may still "
+              "get the certificate for runs without interruption. It says nothing about interrupted calls.")
 
 
 def shown(parts, spec=SPEC):
@@ -753,6 +759,16 @@ def uncompared(accepted):
     return [fn for c in accepted["certificates"] if (fn := c["theorem"].split(".")[-2]) not in done]
 
 
+def comparison(report):
+    """What the pass says about `Spec`: for each function whether its claim was compared with the library's."""
+    names = [c["theorem"].split(".")[-2] for c in report["accepted"]["certificates"]]
+    left = uncompared(report["accepted"]) if report["abi"] in COMPARED else names
+    done = [fn for fn in names if fn not in left]
+    second = " " + SECOND if set(done) & set(report.get("interrupted", {}).get("symbols", ())) else ""
+    lines = [(done, f"{CLAIM}{second}\n"), (left, SPEC)]
+    return "".join((f"For {', '.join(fns)}: " if done and left else "") + line for fns, line in lines if fns)
+
+
 def _summary(report):
     status, stage = report["status"], report["stage"]
     if status == "pass":
@@ -824,7 +840,7 @@ def _summary(report):
             f"order {', '.join(theirs)}. Arguments go by position, not by name. Check that this is what you mean.\n"
             for model, ours, theirs in report.get("reordered", ()))
         warning += "".join(f"WARNING: {why}.\n" for why in report.get("unsure", ()))
-        spec = "" if report["abi"] in COMPARED and not uncompared(report["accepted"]) else SPEC
+        spec = comparison(report)
         asked = report.get("interrupted", {"symbols": (), "missing": {}})
         proved = [f"{fn}.interrupted" for fn in asked["symbols"]]
         kind, ask = ("model", "This theorem asks") if len(proved) == 1 else ("models", "These theorems ask")
@@ -891,16 +907,18 @@ def _summary(report):
         if stage in ("Gen.Paths", "Gen.Image", "Gen.Cases", "Gen.Witnesses", "Gen.Retry", "Gen.Interrupted"):
             if report.get("taken_name"):
                 return f"Check failed at {stage}. {report['taken_name']}"
+            # The certificate and its examples are built before these two.
+            weaker = "\n" + FIRST_ONLY if stage in ("Gen.Retry", "Gen.Interrupted") else ""
             if report.get("generated_timeout"):
                 return (f"Tool limit in {stage}. The checker's generated proof ran out of its budget. Often the function "
                         "has too many instructions for this form. A pass-2 proof cannot fix this. Try a smaller function "
                         "or another compiler setting. In one test gcc -O2 passed where clang did not. "
-                        f"Report {stage}.log to the tool owner if that does not help.")
+                        f"Report {stage}.log to the tool owner if that does not help." + weaker)
             if report.get("generated_error"):
                 if stage in ("Gen.Retry", "Gen.Interrupted"):
                     # The certificate and its examples have compiled, so the types fit the code.
                     return (f"Tool limit in {stage}. Lean rejected the checker's generated proof. A pass-2 proof cannot "
-                            f"fix this. Report {stage}.log to the tool owner.")
+                            f"fix this. Report {stage}.log to the tool owner." + weaker)
                 return (f"Tool limit in {stage}. Lean rejected the checker's generated proof. A pass-2 proof cannot fix "
                         "this. The types in the certify line may not fit the code. Check them, but change them only if they "
                         "do not say what you mean. Otherwise the program may be wrong, or it is a limit of the tool. Then "

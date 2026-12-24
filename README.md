@@ -18,8 +18,11 @@ CertiFFI has three parts, and each is as important as the others.
 2. **The generator.** It reads the binary and your description of what a function should compute. From them it writes
    the exact claim and most or all of the proof. Lean checks every proof, so a wrong proof can't slip through. A
    second program reads the address and the machine code from your binary again, and Lean checks that they agree with
-   the generator's copy. But nothing independent checks yet that the claim says what it should. Read the claim, or
-   trust the generator for this part.
+   the generator's copy. Lean also checks that the generated claim gives the claim that our library states for this
+   kind of function. The library's claims do not come from the generator. Read them once: together with your
+   description they say what a pass means. This does not cover the theorem about interrupted runs that the tool writes
+   with `--interrupted`. That theorem is built from the compared statement, but it is not itself compared with a claim
+   of our library.
 3. **Protection against misleading claims.** A proof can be correct and still say something else than you think. For
    example, `x < 256` on an 8-bit number is never true, because 256 wraps around to 0. The tool refuses this and other
    traps that we know how to detect, and the guide names more.

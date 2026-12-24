@@ -146,7 +146,7 @@ certify Unit.f (a : U32 @ x0) returns U32 @ x0 frame 0 keeps abi
         def run(*places, number=None, goal="⊢ goal = "):
             def command(out, key, command, report):
                 if key == "syntax":
-                    return "{}"
+                    return '{"certify": []}'
                 if key != "Author":
                     return ""
                 lines = (out / "Author.lean").read_text().splitlines()
@@ -509,6 +509,13 @@ certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi
             self.assertIn(f"Report {stage}.log", text)
             self.assertNotIn("may not fit the code", text)
             self.assertNotIn("program may be wrong", text)
+            for why in ("generated_error", "generated_timeout"):
+                self.assertTrue(summary({"stage": stage, "status": "command_failed", why: True}).endswith(
+                    "\nOnly the second theorem, about interrupted calls, failed. Without `--interrupted` you may still get "
+                    "the certificate for runs without interruption. It says nothing about interrupted calls."))
+        for stage in ("Gen.Paths", "Gen.Image", "Gen.Cases", "Gen.Witnesses"):
+            for why in ("generated_error", "generated_timeout"):
+                self.assertNotIn("second theorem", summary({"stage": stage, "status": "command_failed", why: True}))
         for abi in ("array", "scalar"):
             text = summary(dict(stage="complete", status="pass", layout="Unit", symbol="test", abi=abi,
                                 accepted={"certificates": [{"theorem": "Unit.test.certified", "model": "f"}]}))
@@ -639,10 +646,32 @@ certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi
             for claims, compared in (([], False), (["g: Array"], False), (["f: Array, keeps x18 to x30"], True)):
                 with self.subTest(abi, claims=claims):
                     case = {**report, "abi": abi, "accepted": {**accepted, "claims": claims}}
-                    self.assertIn(matrix.SPEC, summary(case))  # The sentence stays for every form.
-                    # The switch would leave it out, but only for a claim that acceptance did compare.
-                    with patch.object(matrix, "COMPARED", {abi}):
-                        self.assertEqual(matrix.SPEC in summary(case), not compared)
+                    self.assertEqual(matrix.SPEC in summary(case), not compared)
+                    self.assertEqual(matrix.CLAIM in summary(case), compared)
+                    self.assertNotIn(matrix.SECOND, summary(case))
+                    self.assertNotIn("For f: ", summary(case))
+                    with patch.object(matrix, "COMPARED", frozenset()):
+                        self.assertIn(matrix.SPEC, summary(case))
+
+    def test_which_claims_were_compared(self):
+        def told(claims, lifted=(), missing=()):
+            accepted = {"certificates": [{"theorem": f"Demo.{n}.certified", "model": n} for n in ("bump", "thrice")],
+                        "claims": claims}
+            return matrix.comparison(dict(abi="scalar", accepted=accepted, interrupted=dict(symbols=lifted, missing=missing)))
+
+        claim = ("The exact statement (`Spec`) was written by the generator. Lean proved that it gives the library's claim "
+                 "for this kind of function, with the registers, bounds and overlap of your certify line. The library's "
+                 "claim does not come from the generator.")
+        second = " This does not cover the second theorem, about interrupted calls."
+        both, one = ["bump: Scalar", "thrice: Scalar"], ["bump: Scalar"]
+        self.assertEqual(told(both), claim + "\n")
+        self.assertEqual(told([]), matrix.SPEC)
+        self.assertEqual(told(one), f"For bump: {claim}\nFor thrice: {matrix.SPEC}")
+        self.assertEqual(told(both, ["thrice"]), claim + second + "\n")
+        # Without a second theorem, or with one only for the function that was not compared, there is nothing to add.
+        self.assertEqual(told(both, missing=["bump", "thrice"]), claim + "\n")
+        self.assertEqual(told(one, ["thrice"]), told(one))
+        self.assertEqual(told([], ["bump", "thrice"]), matrix.SPEC)
 
     def test_names_that_read_like_expressions(self):
         for name in ("«x + 2»", "«x+2»", "«a b»", "«256»"):
