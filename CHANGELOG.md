@@ -105,6 +105,12 @@
   tables lie below 2^48. Before, it held for one fixed address, which a normal start does not have. The limit of 2^48
   is not new, and the other conditions are the same as before. We don't know yet whether a normal start meets all of
   them; the README lists what is open.
+- **The signing claim now says exactly when signing succeeds and which signature it writes.** New theorem
+  `ctSignPageAddressExact`, beside `ctSignPageAddress`, with the same conditions. It adds: if the function returns,
+  success exactly when the key is valid and the first usable one among the first 256 nonces of our Lean model of RFC
+  6979 passes the final check, and then the 65 output bytes, the recovery byte included, are the signature made with
+  that nonce. Before, the claim allowed any usable one of the first 256 nonces, so a function that chose among them
+  could meet it. `ctSignPageAddress` and its text are unchanged. The proof adds only new files.
 
 ## v0.1 (2026-12-22)
 

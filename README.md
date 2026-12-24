@@ -125,7 +125,7 @@ measured on a GB10.
 |---|---|
 | [Comparing two 256-bit numbers: is the first one smaller?](CertiFFI/Programs/Signer/Function/Card/EntryResult.lean) ([conditions](CertiFFI/Programs/Signer/Function/Runtime/EntryCard/Defs.lean), [for interrupted runs also these](CertiFFI/Programs/Signer/Function/Runtime/EntryCard/Physical.lean)) | When it returns, the answer is right. This covers runs without interruption and runs that Linux pauses for page faults or for interrupts from the timer or a device, if Linux gives everything back each time (see above). The signing program's own call is not covered (see above) |
 | [The same comparison, constant time](CertiFFI/Programs/Signer/Function/Card/EntryCT0Actual.lean) | Change only the two numbers in memory, and every uninterrupted run has a matching run that takes the same path and touches the same addresses. If other memory differs too, or a general register other than X8 to X14, for example because the caller keeps a copy of the numbers there, the claim does not cover the two runs. This covers only runs without interruption. The signing program's own call is not covered (see above) |
-| [ECDSA signing on secp256k1](CertiFFI/Programs/Signer/Function/Card/CTKernel/KernelPageAddress.lean) | When it returns, it has either written a valid 64-byte signature of the given 32-byte message hash, under the given secret key, or reported failure and cleared the output. This covers runs without interruption and runs that Linux pauses only for interrupts from the timer or a device, if Linux gives everything back each time (see above). The only worked example of an interrupted signing run has the interrupts before the first instruction, and it uses one fixed load address. The program may be loaded at any address that is a multiple of 4096, as long as the function's code and tables lie below 2^48. We don't know yet whether a normal start meets all the other conditions (see below). The proof relies on five mathematical facts that we assume rather than prove |
+| [ECDSA signing on secp256k1](CertiFFI/Programs/Signer/Function/Card/CTKernel/KernelPageAddress.lean) ([exact outcome](CertiFFI/Programs/Signer/Function/Card/CTKernel/KernelExact.lean)) | When it returns, it has either written a valid 64-byte signature of the given 32-byte message hash, under the given secret key, or reported failure and cleared the output. If it returns, it reports success exactly when the secret key is valid and the first usable one among the first 256 one-time numbers (nonces) of our Lean model of RFC 6979 passes the function's own final check; the 65 bytes are then the signature made with that number and its recovery byte. This covers runs without interruption and runs that Linux pauses only for interrupts from the timer or a device, if Linux gives everything back each time (see above). The only worked example of an interrupted signing run has the interrupts before the first instruction, and it uses one fixed load address. The program may be loaded at any address that is a multiple of 4096, as long as the function's code and tables lie below 2^48. We don't know yet whether a normal start meets all the other conditions (see below). The proof relies on five mathematical facts that we assume rather than prove |
 
 In the runs that the claims cover, both functions also give the caller back the general registers and processor
 settings [listed in the guide](docs/MATRIX.md#what-the-signers-two-functions-give-back).
@@ -139,8 +139,15 @@ settings [listed in the guide](docs/MATRIX.md#what-the-signers-two-functions-giv
   worked example of an interrupted signing run has the interrupts before the first instruction and none while the
   function is signing. Without interruptions, we prove that there is a run that returns. The proof also gives a limit
   for its number of steps, but that limit is so large that it says nothing about time.
-- **It doesn't promise success.** The function may report failure, and we don't say when. If it reports success, the
-  secret key was in the valid range.
+- **When it succeeds, and when not.** The claim looks at the first 256 one-time numbers (nonces) of our Lean model of
+  RFC 6979 for this key, message hash and extra data, in order. A number is usable if it lies between 1 and n−1, k·G is
+  not the point at infinity, and r and s are not 0. If the function returns, it reports success exactly when the key is
+  valid and the first usable number among these 256 passes the function's own final check of the signature. Then the 65
+  bytes are r, s (low s) and the recovery byte made with that number. Otherwise it reports failure: the key was invalid,
+  or the first usable number failed the final check, or none of the 256 was usable. The return value and the output are
+  the same in all three cases. So for a run that returns, X0 and all 65 bytes are fixed by the key, the hash and the
+  extra data alone; timing, other registers and the stack are not part of that. We don't prove that the final check
+  never fails, and we give no chance of failure.
 - **"Valid" has an exact meaning.** The signature passes the ECDSA check of the standard SEC 1 (section 4.1.4), from
   the 32-byte hash on, for the public key that belongs to the given secret key. In addition, its second part, s, is at
   most half the group order. The function neither takes nor returns a public key. If the secret key in memory is not
@@ -156,12 +163,11 @@ settings [listed in the guide](docs/MATRIX.md#what-the-signers-two-functions-giv
 - **It isn't a constant-time result.** The claim is about the output. It doesn't say that nothing else gives away
   something about the secret key, for example the running time or what is left in registers that the function doesn't
   clear.
-- **It doesn't promise that the one-time secret number (the nonce) is chosen well.** The statement says only that the
-  signature of a successful run belongs to one of the first 256 candidates of our Lean model of RFC 6979, for this key,
-  this hash and the extra data, if there is any. The model always uses HMAC-SHA256. The statement doesn't say that it
-  is the first usable candidate, which RFC 6979 demands. So a program could meet our claim and still choose among the
-  candidates in a way that gives the key away after many signatures. This is a gap in the claim, not a fault that we
-  found in the program.
+- **The one-time secret number (the nonce) is fixed.** On success, it is the first usable one among the first 256
+  candidates of our Lean model of RFC 6979, not merely one of them. The model always uses HMAC-SHA256, without an
+  algorithm tag, also if the message was hashed with something else. Our Lean model and the standard were compared by
+  script, not by proof. No Lean example shows a run that ends in success: that the first candidate succeeds for keys 1
+  and 2 was only computed in Python.
 - **It is about one exact program file** ([claims.tsv](CertiFFI/Programs/Signer/Evidence/claims.tsv) names it). It may
   be loaded at any address that is a multiple of 4096, as long as the function's code and tables lie below 2^48. Linux
   normally picks such an address at random. Our worked example with interrupts uses one fixed address. For a second
@@ -181,9 +187,9 @@ settings [listed in the guide](docs/MATRIX.md#what-the-signers-two-functions-giv
   they may not hold on a real processor, because our Arm model assumes more ordering than Arm guarantees. The same is
   true for theorems about several threads that contain steps of Linux, if several threads, or Linux and another thread,
   use the same memory at the same time. These are known defects, and they are not repaired yet.
-- **The output is 65 bytes long.** On success, the first 64 are the signature: r and then s, 32 bytes each, highest
-  byte first. This is not the DER form. The claim says nothing about the last byte, so don't rely on it. On failure,
-  all 65 are zero. The function returns 1 in X0 for success and 0 for failure.
+- **The output is 65 bytes long.** On success, the first 64 are the signature: r and then s, 32 bytes each, highest byte
+  first. This is not the DER form. The last one is the recovery byte, a number from 0 to 3. Some formats expect 27 more.
+  On failure, all 65 are zero. The function returns 1 in X0 for success and 0 for failure.
 
 For the full details, see the [theorem](CertiFFI/Programs/Signer/Function/Card/CTKernel/KernelPageAddress.lean) and its
 [conditions](CertiFFI/Programs/Signer/Function/Card/CTKernel/EntryCard.lean),
@@ -245,6 +251,7 @@ Our aim is for step 2 to do nearly all the work, so that each new program is muc
 
 ```lean
 import CertiFFI.Programs.Signer.Function.Card.EntryResult
+import CertiFFI.Programs.Signer.Function.Card.CTKernel.ExactSign
 open CertiFFI.Programs.Signer.Runtime.EntryCard
 
 #check @comparatorResult
@@ -252,9 +259,12 @@ open CertiFFI.Programs.Signer.Runtime.EntryCard
 #print ComparatorResult
 #print axioms comparatorResult
 -- depends on axioms: [propext, Classical.choice, Quot.sound]
+
+#check @CertiFFI.Programs.Signer.Function.Card.CTKernel.ctSignPageAddressExact
 ```
 
-This prints what the comparison proof says and which axioms it uses. It rests on Lean's three standard axioms, with nothing skipped. What it assumes
+This prints what the comparison proof says, which axioms it uses, and the statement of the exact signing claim. The
+comparison proof rests on Lean's three standard axioms, with nothing skipped. What it assumes
 about the machine appears in the statement itself.
 
 ## Try it
