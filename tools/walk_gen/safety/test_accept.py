@@ -236,18 +236,21 @@ certify Demo.count (x : U @ x0) returns x0 frame 0 keeps abi
         self.compile("Author", rendered(text, self.NS), "-EhasSorry")
         proof = text.rstrip() + " by constructor <;> intros <;> first | rfl | omega\n"
         self.compile("Author", rendered(proof, self.NS), "-EhasSorry")
-        self.compile("Gen.Cases", "import Stand.Gen.Image\n")
-        self.compile("Gen.Witnesses", """import Stand.Author
+        self.compile("Gen.Cases", """import Stand.Gen.Image
 namespace Stand.Concrete.count
 open Stand.Demo.count
 """ + "".join(f"""
 namespace {kind}Case
 def Result {{model : Word → Word}} (_ : Spec image shape model) : Prop :=
   ∃ n, Trace {x} (model {x}) n
-theorem witnessed : Result _root_.Demo.count.certified :=
-  _root_.Demo.count.certified.2 {x}
+theorem concrete_run {{model : Word → Word}} (cert : Spec image shape model) : Result cert := cert.2 {x}
 end {kind}Case
 """ for kind, x in (("zero", 0), ("scalar", 128))) + "end Stand.Concrete.count\n")
+        self.compile("Gen.Witnesses", "import Stand.Gen.Cases\nimport Stand.Author\n" + "".join(f"""
+theorem Stand.Concrete.count.{kind}Case.witnessed :
+    Stand.Concrete.count.{kind}Case.Result _root_.Demo.count.certified :=
+  Stand.Concrete.count.{kind}Case.concrete_run _root_.Demo.count.certified
+""" for kind in ("zero", "scalar")))
         from . import matrix, value_loop
         abi = value_loop.interfaces(text)[1]["count"]
         shape = json.dumps(matrix.declared_shape(abi))
@@ -259,7 +262,7 @@ end {kind}Case
             with self.subTest(shape=bad), self.assertRaisesRegex(ValueError, "does not state"):
                 check(bad, *cases)
         with self.assertRaisesRegex(ValueError, "does not state"):
-            check(shape, "missingCase")
+            check(shape, *cases, "missingCase")
         for original, invalid in [("decreases (v)", "decreases (0)"),
                                   ("v ≤ x.toNat", "False"), ("U := 0", "U := 1")]:
             with self.subTest(invalid=invalid):
@@ -687,9 +690,17 @@ end {ns}.Concrete
                 ("kernel off", stated(KERNEL), "absurd0"),
                 ("hidden axiom", stated(AXIOM), "on axiom step_eq"),
                 ("unused axiom", HEAD + ONE + "axiom spare : False\n" + cert("plusOne"), "axiom spare"),
-                ("model swapped", MACRO, "does not state the result for plusTwo")):
+                ("model swapped", MACRO, "witnessed uses plusOne from the author file")):
             with self.subTest(name), self.assertRaisesRegex(ValueError, reason):
                 self.accept(built, "plusOne" if name == "unused axiom" else "plusTwo")
+        # Without examples the names rule has nothing to object to. The kernel still refuses the certificate.
+        self.build(MACRO)
+        self.compile("Gen.Cases", f"import {self.NS}.Gen.Image\n")
+        self.compile("Gen.Witnesses", f"import {self.NS}.Author\n")
+        shape = '["BoundShape.mk", false, 0, ["none"], 0, 0]'
+        with self.assertRaisesRegex(ValueError, "bump.certified does not state the result for plusTwo"):
+            self.ask("bump", "plusTwo", shape)
+        self.assertEqual(self.ask("bump", "plusOne", shape)["theorems"], ["Demo.bump.certified"])
 
     def test_declared_interface_is_stated_apart(self):
         """The kernel compares the certify line itself, not a constant of the generated module."""
