@@ -70,6 +70,10 @@
 - The claims about interrupted runs ask for less: Linux no longer has to give back two hidden processor settings,
   SCTLR_EL1 and TCR_EL1, unchanged. With a kernel at EL2 they don't control the program, but a virtual machine can
   change them. The claims may still not apply after a virtual machine has run. The README and the guide say why.
+- The signing result now holds for every load address that is a multiple of 4096, as long as the function's code and
+  tables lie below 2^48. Before, it held for one fixed address, which a normal start does not have. The limit of 2^48
+  is not new, and the other conditions are the same as before. We don't know yet whether a normal start meets all of
+  them; the README lists what is open.
 
 ## v0.1 (2026-12-22)
 

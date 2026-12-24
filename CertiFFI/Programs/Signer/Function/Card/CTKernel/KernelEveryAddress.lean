@@ -13,7 +13,8 @@ open OSWitness.Machine OSWitness.Linux OSWitness.Standard
 open IsaWitness.Std IsaWitness.Std.Cycle
 
 /-- The signing statement for every load address. It differs from `ctSignKernel` only in the layout: the program may be loaded at
-any address that is a multiple of 4096. That the program lies below 2^48 is already a condition of
+any address that is a multiple of 4096. That the function's code, tables, stack area, inputs and output lie
+below 2^48 is already a condition of
 `CtSignX`, for the old statement as well.
 
 `base` is not `r.base`: neither this statement nor `ctSignKernel` uses the field `base` of the launch record. -/

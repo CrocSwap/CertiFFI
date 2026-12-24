@@ -26,3 +26,6 @@ CertiFFI.Programs.Signer.Function.Card.CTKernel.EnvelopeRows.recordedContract	In
 CertiFFI.Programs.Signer.Function.Card.CTKernel.EnvelopeRows.signResult	Internal signing proof in EnvelopeJoin. No separate claim.
 CertiFFI.Programs.Signer.Function.Card.CTKernel.EnvelopeRows.recordedResult	Internal signing proof in EnvelopeResult. No separate claim.
 CertiFFI.Programs.Signer.Function.Card.CTKernel.EnvelopeRows.recordedExercise	Internal signing proof in EnvelopeResult. No separate claim.
+CertiFFI.Programs.Signer.Function.Card.CTKernel.ctSignEveryAddress	Same claim as ctSignPageAddress, with the address and its condition as two arguments. No separate claim.
+CertiFFI.Programs.Signer.Function.Card.CTKernel.ctSignKernel	Special case of ctSignPageAddress, at the fixed load address of the example with interrupts. No separate claim.
+CertiFFI.Programs.Signer.Function.Card.CTKernel.CtSignX.result	Internal step from one finished walk to the signing result. No separate claim.
