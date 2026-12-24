@@ -38,6 +38,8 @@ def mapped(data, loads, page, pc, size):
         if filesz:
             low = va // page * page
             paint(low, _up(end, page), perms, off - (va - low))
+        else:  # Linux replaces the whole page that holds va, also when the segment is empty.
+            paint(va // page * page, _up(va + memsz, page), perms)
         if memsz > filesz:
             if filesz and perms & 2:  # The rest of a writable last page is cleared.
                 paint(end, _up(end, page), perms)

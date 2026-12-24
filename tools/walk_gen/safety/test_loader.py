@@ -57,6 +57,10 @@ class LoaderTests(unittest.TestCase):
                 ("alignment is not trusted", (5, 0x1400, base+0x400, 16, 16, 1), "replaces"),
                 ("cleared tail", (6, 0x100, base+0x100, 16, 32, 0x1000), "replaces"),
                 ("anonymous pages", (6, 0x1f00, base-0x100, 0, 0x200, 0x1000), "replaces"),
+                ("no file bytes, starts inside the page", (6, 0x400, base+0x400, 0, 64, 0x1000), "replaces"),
+                ("the same, executable, other file page", (5, 0x1400, base+0x400, 0, 64, 0x1000), "replaces"),
+                ("the same, empty", (5, 0x1400, base+0x400, 0, 0, 0x1000), "replaces"),
+                ("no file bytes, same 16 KiB page", (6, 0x1010, base+0x1010, 0, 64, 0x1000), "replaces.*16384-byte"),
                 ("not executable", (4, 0x400, base+0x400, 16, 16, 0x1000), "permissions"),
                 ("writable", (7, 0x400, base+0x400, 16, 16, 0x1000), "permissions")):
             with self.subTest(name), self.assertRaisesRegex(ValueError, kind):
@@ -67,6 +71,8 @@ class LoaderTests(unittest.TestCase):
             self.load(image(0x80000008, align=8))
         # A segment without file bytes needs no congruent offset.
         self.assertEqual(self.load(image(second=(6, 0x123, 0x80011450, 0, 64, 1))), (ADD1, RET))
+        # An empty segment at the start of a page takes no page.
+        self.assertEqual(self.load(image(second=(5, 0x1000, 0x80000000, 0, 0, 0x1000))), (ADD1, RET))
 
     def test_larger_granule(self):
         # Distinct 4 KiB pages can share a 16 KiB page.
