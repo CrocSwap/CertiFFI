@@ -55,6 +55,9 @@
 - More constants that do not fit their type are refused: shifts, casts, sums of written numbers, and many named or
   computed constants. The guide says which cases the tool does not check.
 - A function may now call certified functions with `bl` and continue afterwards. The guide lists the rules.
+- The claims about interrupted runs ask for less: Linux no longer has to give back two hidden processor settings,
+  SCTLR_EL1 and TCR_EL1, unchanged. With a kernel at EL2 they don't control the program, but a virtual machine can
+  change them. The claims may still not apply after a virtual machine has run. The README and the guide say why.
 
 ## v0.1 (2026-12-22)
 

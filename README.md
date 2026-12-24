@@ -82,9 +82,9 @@ Linux. They also assume that the processor never fetches an instruction of the f
 which the Arm architecture leaves the behaviour open. If a virtual machine has run on the computer since it was
 started, it is possible that none of the three results applies, not even to a run without interruption. It can leave a
 value in MAIR_EL1, a hidden setting of the processor, that our conditions don't allow. For runs that Linux interrupts
-or pauses, more settings count, among them SCTLR_EL1 and TCR_EL1. They must be the same after every interruption as
-before, and a virtual machine can change some of them. We haven't checked every other setting that it can change.
-Hardware errors (SError) and fast interrupts (FIQ) are not covered, because the processor model never raises them.
+or pauses, more settings count. They must be the same after every interruption as before, and a virtual machine may be
+able to change some of them. We haven't checked every other setting that it can change. Hardware errors (SError) and
+fast interrupts (FIQ) are not covered, because the processor model never raises them.
 
 We have five small worked examples. Four have interrupts: three for the comparison and one for signing. In each of
 these four, all conditions on the machine, the start and Linux hold together, for any number of interrupts. In the
