@@ -55,16 +55,16 @@ def _finished(data):
     """Refuse a file whose code may still be changed after it is mapped."""
     at, size, count = _number(data, 32, 8), _number(data, 54, 2), _number(data, 56, 2)
     if any(_number(data, entry, 4) in (2, 3) for entry in range(at, at + size * count, size)):  # DYNAMIC, INTERP
-        raise ValueError("second ELF reader: this program is linked dynamically or as PIE, so its code can change when it "
-                         "starts. Link it with -static and -no-pie")
+        raise ValueError("second ELF reader: this program is linked dynamically or as PIE, so its code or its "
+                         "address can still change when it is loaded. Link it with -static and -no-pie")
     at, size, count = _number(data, 40, 8), _number(data, 58, 2), _number(data, 60, 2)
     for section in range(at, at + size * count, size):
         # RELA, REL and RELR. Entries are harmless only if they name a section without code.
         if _number(data, section + 4, 4) in (4, 9, 19) and _number(data, section + 32, 8):
             target = _number(data, section + 44, 4)
             if not 0 < target < count or _number(data, at + size * target + 8, 8) & 4:
-                raise ValueError("second ELF reader: this program file has relocations that can change its code. Link the "
-                                 "program completely, and without --emit-relocs")
+                raise ValueError("second ELF reader: this program file still has relocations for its code, so the code "
+                                 "may not be final. Link the program completely, and without --emit-relocs")
 
 
 def _functions(data, wanted):

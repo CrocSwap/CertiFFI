@@ -77,7 +77,7 @@ class ReaderTests(unittest.TestCase):
             data = bytearray(image(second=far))
             data[64 + 56:64 + 60] = kind.to_bytes(4, "little")
             return bytes(data)
-        dynamic, moved = "is linked dynamically or as PIE", "has relocations that can change its code"
+        dynamic, moved = "is linked dynamically or as PIE", "still has relocations for its code"
         refused = [(segment(2), dynamic), (segment(3), dynamic)]
         refused += [(relocated(kind, target), moved) for kind in (4, 9, 19) for target in (0, 1, 4)]
         for number, (data, reason) in enumerate(refused):
@@ -87,6 +87,11 @@ class ReaderTests(unittest.TestCase):
                 linked.load_image(self.path, ["bump"])
             with self.subTest(number, reader="first, switched off"), patch.object(linked, "require"):
                 self.assertEqual(linked.load_image(self.path, ["bump"])["bump"].words, (ADD1, RET))
+        # An object file has no program headers.
+        data = bytearray(image())
+        data[56:58] = bytes(2)
+        with self.assertRaisesRegex(ValueError, "no single loaded extent for bump"):
+            self.read(bytes(data))
         # An empty table, one for a section without code, and another kind of segment.
         for data in (relocated(4, 1, size=0), relocated(4, 2), segment(4)):
             self.assertEqual(self.read(data), (AT, [ADD1, RET]))
