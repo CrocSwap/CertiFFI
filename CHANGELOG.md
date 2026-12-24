@@ -10,8 +10,9 @@
 - Constants that do not fit their type are now refused. Check older specifications for them.
 - Helper definitions with the name of a library definition are now refused, and so is code that the program file loads
   as writable. Check older specifications for them.
-- An author file is now refused if one of its names, for example `machine.ret`, replaces a library name in the concrete
-  examples that the tool generates. Certificates were not affected. Rename the definition if you see this.
+- A name in an author file that the library uses in another place, for example `machine.ret`, no longer makes the check
+  of the generated examples fail. Certificates were not affected. Helper definitions that hide a library name in the
+  model are still refused.
 - For the comparison function, we now also claim runs that a timer or device interrupt stops, if the function returns.
   The README says what is assumed and what the worked examples show.
 - Two more worked examples for the comparison function, with interrupts after its first instruction.
@@ -42,6 +43,12 @@
 - Correction of 2026-12-23: no claim of v0.1 covers a timer or device interrupt that arrives while the
   function is running. The README had said that the results hold even if Linux interrupts the function.
   The theorems have not changed.
+- Addition of 2026-12-24: the signing result holds only if the program is loaded at one fixed address. Linux
+  normally loads it at a random address. The theorem has always said this. The README named a fixed address,
+  but not what follows from it.
+- Change of 2026-12-24: v0.1 claimed its results also for runs that Linux pauses only for page faults. We no
+  longer count that as a result, for any of the three, because no worked example contains a page fault. The
+  theorems have not changed.
 - The proofs use IsaWitness v0.18 and OSWitness v0.16.
 - The release checker now recognizes both approved reviewer names, `reviewer-2` and `review-r2b`.
   It still checks that the reviewer matches the recorded verdict and that the evidence matches the binary.
