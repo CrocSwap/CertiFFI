@@ -153,6 +153,10 @@ measured on a GB10.
 - **It is about one kind of process.** The process has a single thread, blocks every signal that can be blocked and runs
   under the signing program's own system-call filter. It has no device memory mapped, and the function is called
   directly, not through a pointer or a dynamic-linking stub.
+- **It does not cover several threads.** The library also contains theorems about several threads, but no claim in this
+  README uses them. Do not rely on them for programs with atomic instructions such as `SWPA`, `SWPL` or `CASA`. For some
+  of these instructions, our Arm model assumes more ordering than Arm guarantees. This is a known defect, and it is not
+  repaired yet.
 - **The output is 65 bytes long.** On success, the signature is the first 64, and the claim says nothing about the last
   one. On failure, all 65 are zero.
 
