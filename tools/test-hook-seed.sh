@@ -7,7 +7,7 @@ set -u
 L=$(git -C "$(dirname "$0")" rev-parse --show-toplevel) && [ -n "$L" ] && [ -f "$L/tools/reference-transaction.sh" ] || { echo "test-hook-seed: cannot find the worktree; refusing"; exit 2; }
 T=$(mktemp -d /tmp/test-hook-seed.XXXXXX) && [ -n "$T" ] && [ -d "$T" ] || { echo "test-hook-seed: mktemp failed"; exit 2; }
 echo $$ > "$T/.test-hook-seed-owned"
-for f in seed_manifest seed_restore seed_save; do source <(sed -n "/^$f()/,/^}/p" "$L/tools/reference-transaction.sh"); done
+for f in wipe seed_manifest seed_restore seed_save; do source <(sed -n "/^$f()/,/^}/p" "$L/tools/reference-transaction.sh"); done
 C=$T/common; W=$T/w; mkdir -p $C $W/.lake/build/lib/lean/A $W/A; echo src > $W/A/X.lean
 A=1111111111111111111111111111111111111111; B=2222222222222222222222222222222222222222
 echo olean > $W/.lake/build/lib/lean/A/X.olean; echo trace > $W/.lake/build/lib/lean/A/X.trace
