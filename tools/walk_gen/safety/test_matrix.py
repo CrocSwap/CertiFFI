@@ -272,10 +272,21 @@ certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi
             self.assertIn("run without interruption", text)
             self.assertIn("setup conditions listed in docs/MATRIX.md", text)
             self.assertIn("inside a virtual machine is outside this guarantee", text)
-            self.assertIn("as after a direct call. A call through a function pointer or a dynamic-linking "
-                          "(PLT) stub is outside this guarantee.", text)
+            self.assertIn("BTYPE = 0, as after a direct call, or a first instruction on a page that is not "
+                          "BTI-guarded. A call through a function pointer or a dynamic-linking (PLT) stub is "
+                          "covered only if that page is not BTI-guarded.", text)
             self.assertIn("No device memory may be mapped anywhere in the program's address range, even if the "
                           "program has no permission to access it or the function does not use it.", text)
+
+    def test_table_summary_states_the_alignment_exception(self):
+        text = summary(dict(stage="complete", status="pass", layout="Unit", symbol="test",
+                            abi="table", accepted={
+                                "certificates": [{"theorem": "Demo.f.certified", "model": "f"}]}))
+        self.assertIn("readable at its declared extent and end at or below 2^55", text)
+        self.assertIn("read at least once and only by unsigned", text)
+        self.assertIn("immediate-offset LDR X may start at any address", text)
+        self.assertIn("Every other table must be aligned to its element size", text)
+        self.assertNotIn("extent, aligned", text)
 
     def test_summary_names_the_code_of_callees(self):
         report = dict(stage="complete", status="pass", abi="scalar", accepted={
@@ -307,6 +318,18 @@ certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi
         self.assertIn("array must be readable", text)
         self.assertIn("one input of each scalar function, and a second input of f so that both", text)
         self.assertNotIn("below SP", summary(several | dict(frames={})))
+
+    def test_parameters_in_another_order(self):
+        line = "certifyDemo.minus(balance:U@x0)(fee:U@x1)returnsx0frame0keepsabi"
+        self.assertEqual(matrix.reordered(line, ["fee", "balance"]), (["balance", "fee"], ["fee", "balance"]))
+        for names in (["balance", "fee"], ["a", "b"], ["x", "fee"], ["fee"], []):
+            self.assertIsNone(matrix.reordered(line, names))
+
+    def test_names_that_read_like_expressions(self):
+        for name in ("«x + 2»", "«x+2»", "«a b»", "«256»"):
+            with self.assertRaisesRegex(ValueError, "line 2: the name .* reads like an expression"):
+                matrix.visible(f"def f := 1\ncertify Demo.f ({name} : U @ x0)")
+        matrix.visible("certify Demo.«_ZN3foo17h.1$» (x : U @ x0)")
 
     def test_value_loop_summary(self):
         text = summary(dict(stage="complete", status="pass", layout="Unit", symbol="test",

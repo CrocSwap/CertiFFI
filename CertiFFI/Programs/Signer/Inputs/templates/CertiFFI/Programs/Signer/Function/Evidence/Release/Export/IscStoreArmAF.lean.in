@@ -192,7 +192,7 @@ theorem storeU_arm_af0 (real : Type) [SailReal real] [SailReal.Laws real] :
     IscStoreArm.strX (by decide +kernel) 64 0#5 8#5 0x140#64 (by rw [← hoff]; rfl)
     IsaWitness.Release.Export.DrawsPure.pure_AccessDescriptor
     (fun s0 ⟨sF, drawn, reach⟩ => by
-      refine ⟨SvebM1b.site_bti hS4 _ H reach IscVarW.btype, fun h => absurd h (by decide), ?_⟩
+      refine ⟨SvebM1b.site_bti hS4 _ H reach (.inl IscVarW.btype), fun h => absurd h (by decide), ?_⟩
       intro st D hr hm
       obtain ⟨-, -, hg⟩ := SvebM1b.site_view hCL hS4 H reach readDescDisjoint hr hm
       have hbase : KitStore.storeVAB 0#5 0x140#64 st.regs = 0x140#64 := by

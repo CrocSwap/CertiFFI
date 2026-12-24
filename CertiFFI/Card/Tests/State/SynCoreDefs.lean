@@ -14,6 +14,8 @@ class Input where
   gpr : Vector (BitVec 64) 31
   sp : BitVec 64
   writable : Bool
+  /-- `PSTATE.BTYPE` at entry: 2 after a call through a register, 0 after a direct call. -/
+  btype : BitVec 2 := 0#2
 
 variable [d : Input]
 open Input (pageByte)
@@ -32,7 +34,7 @@ def stS : State :=
       gpr := d.gpr
       bank_BitVec_64 := (W11.st.regs.bank_BitVec_64.set .CTR_EL0 OSWitness.Generated.el0.ctr).set .CNTFRQ_EL0
         OSWitness.Generated.el0.cntfrq
-      PSTATE := { W11.st.regs.PSTATE with SSBS := 1#1 } }
+      PSTATE := { W11.st.regs.PSTATE with SSBS := 1#1, BTYPE := d.btype } }
     mem := W11.ram.foldl (fun m x => m.insert x (byteC x)) ∅ }
 
 end CertiFFI.Card.Rules.Release.Export.SynCore

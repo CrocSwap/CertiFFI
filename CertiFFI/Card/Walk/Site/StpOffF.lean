@@ -81,7 +81,7 @@ theorem stpOffStepF (k : Nat) (x : IsaWitness.Forms.Impl.Forms.LoadStore.StpOffs
     (hx : IsaWitness.Forms.Impl.Forms.LoadStore.StpOffset.encode x = words k)
     (hsf : x.sf = 1#1) (hov : IsaWitness.Forms.Impl.Forms.LoadStore.StpOffset.ovST x = false)
     (hsl : ∀ u, Site k u → siteStpOff (words k) x u)
-    (hR : Ready I hI (real := real) inv words Site k (seeReset s))
+    (hR : StepReady I hI (real := real) inv words Site k (seeReset s))
     (hcyc : UserCycle real inv s t)
     (sep : IsaWitness.Cycle.Proof.User.Translation.ReadDescDisjoint (seeReset s))
     (hna : WriteNoAlias (seeReset s) (KitLdpPost.baseVal x.Rn s.regs +
@@ -135,7 +135,7 @@ theorem stpOffKeep (k : Nat) (x : IsaWitness.Forms.Impl.Forms.LoadStore.StpOffse
     (hx : IsaWitness.Forms.Impl.Forms.LoadStore.StpOffset.encode x = words k)
     (hsf : x.sf = 1#1) (hov : IsaWitness.Forms.Impl.Forms.LoadStore.StpOffset.ovST x = false)
     (hsl : ∀ u, Site k u → siteStpOff (words k) x u)
-    (hR : Ready I hI (real := real) inv words Site k (seeReset s))
+    (hR : StepReady I hI (real := real) inv words Site k (seeReset s))
     (hcyc : UserCycle real inv s t) :
     (∀ i : Fin 32, (t.regs._Z[i]).extractLsb' 0 128 = (s.regs._Z[i]).extractLsb' 0 128) ∧
       ExtraKept s.regs t.regs := by
@@ -173,7 +173,7 @@ theorem stpOffFlags (k : Nat) (x : IsaWitness.Forms.Impl.Forms.LoadStore.StpOffs
     (hx : IsaWitness.Forms.Impl.Forms.LoadStore.StpOffset.encode x = words k)
     (hsf : x.sf = 1#1) (hov : IsaWitness.Forms.Impl.Forms.LoadStore.StpOffset.ovST x = false)
     (hsl : ∀ u, Site k u → siteStpOff (words k) x u)
-    (hR : Ready I hI (real := real) inv words Site k (seeReset s))
+    (hR : StepReady I hI (real := real) inv words Site k (seeReset s))
     (hcyc : UserCycle real inv s t) :
     t.regs.PSTATE.N = s.regs.PSTATE.N ∧ t.regs.PSTATE.Z = s.regs.PSTATE.Z ∧
       t.regs.PSTATE.C = s.regs.PSTATE.C ∧ t.regs.PSTATE.V = s.regs.PSTATE.V := by

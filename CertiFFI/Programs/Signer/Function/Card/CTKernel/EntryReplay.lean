@@ -2,6 +2,7 @@
 module
 public import CertiFFI.Programs.Signer.Function.Card.CTKernel.EntryRun
 public import CertiFFI.Card.Rules.Release.Export.KitMem
+public import CertiFFI.Card.Walk.FormReplay
 public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.LiveForm
 
 @[expose] public noncomputable section
@@ -39,16 +40,17 @@ theorem CtSignDisjoint.codeClear (d : CtSignDisjoint L a)
 /-- Convert region confinement to the instruction-side replay conditions.
 Only the decoder and data accesses remain specific to each visited site. -/
 theorem entryForms_of_sites (core : OnCore s) (dis : CtSignDisjoint L a)
+    (clears : E.clears) (start : s.regs.PSTATE.BTYPE = 0#2)
     (w : E.writes = ctWriteScope a)
     (rx : ∀ pc, E.region pc → ∀ i < 4, ctCodeScope L (pc + BitVec.ofNat 64 i))
     (sites : ∀ xs ks os t, PathOf (cycleEdge r.main) k s xs ks os k t →
       (∀ p ∈ xs, Within E p) → ∀ p ∈ xs, cycleEdge r.main k p .user k →
       ∀ word, Cursor E.code p.pre p.pre.regs._PC word →
-      CardNoRetry.NonRaiserWord word = true ∧ word.extractLsb' 12 20 ≠ 0xD69F0#20 ∧
+      CertiFFI.Card.Entry.NoRetryWord word ∧ word.extractLsb' 12 20 ≠ 0xD69F0#20 ∧
         FullResidue s (ctFullScope L a) p word) :
     EntryForms r L a E k s := by
   intro xs ks os t path each p hp edge
-  obtain ⟨_,region,own,word,cur⟩ := each p hp
+  obtain ⟨_,region,own,word,cur,_⟩ := each p hp
   have code := rx _ region
   have lo := dis.low_half _ (.inl (code 0 (by decide)))
   simp at lo
@@ -59,7 +61,8 @@ theorem entryForms_of_sites (core : OnCore s) (dis : CtSignDisjoint L a)
     exact (own _ (ref.byteLow hi) (by rw [w]; exact dis.codeClear (code i hi))).symm
   obtain ⟨nr,plain,row⟩ := sites xs ks os t path each p hp edge word cur
   obtain ⟨_,chip⟩ := core
-  exact liveForm (RowEvidence.ofReady ref cur.ready clean cur.bt nr plain) row chip
+  exact liveForm (RowEvidence.ofReady ref cur.ready clean
+    (clearBefore path clears start each p hp) nr plain) row chip
 
 end CertiFFI.Programs.Signer.Function.Card.CTKernel
 end

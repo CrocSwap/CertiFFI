@@ -163,7 +163,8 @@ theorem Region.SysRun.ofStep {E : Env} {s t : State} {pc : BitVec 64} {w : BitVe
     (agree : Agree rebuildLocs (seeReset s).regs (seeReset t).regs)
     (extra : ExtraKeptNoDitSsbs s.regs t.regs)
     (vec : ∀ r : Fin 32, (t.regs._Z[r]).extractLsb' 0 128 = (s.regs._Z[r]).extractLsb' 0 128)
-    (frame : OwnWritesView s t (TagClosed E.writes)) :
+    (frame : OwnWritesView s t (TagClosed E.writes))
+    (clear : E.clears → t.regs.PSTATE.BTYPE = 0#2) :
     Region.SysRun E 1 s t := by
   refine ⟨?_, walk, agree, extra, vec, frame⟩
   intro main k
@@ -174,7 +175,7 @@ theorem Region.SysRun.ofStep {E : Env} {s t : State} {pc : BitVec 64} {w : BitVe
   intro x hx
   cases List.mem_singleton.mp hx
   exact ⟨atPC.symm ▸ good.miss pc w mem, atPC.symm ▸ good.region pc w mem,
-    frame, w, atPC.symm ▸ cur⟩
+    frame, w, atPC.symm ▸ cur, clear⟩
 
 /-- Generic post-state bundle for a non-memory system instruction, including `Agree rebuildLocs`
 and `PSTATE.BTYPE = 0#2` directly (without requiring `FormAvoidsOkPL`). -/
@@ -458,7 +459,7 @@ theorem Region.stepSysNoWriteOfPost {E : Env} (good : E.Safe) {pc nextPC : BitVe
   have walk : Walks (seeReset s) (seeReset t) := .snoc (.snoc (.refl _) h1) h2
   have hfr : OwnWritesView s t (TagClosed E.writes) := fun q lo _ => by
     rw [← Site.el0ReadByte_seeReset s]; exact post.frame q lo
-  exact ⟨Region.SysRun.ofStep good mem atPC cur cyc walk hAg post.extra post.vec hfr,
+  exact ⟨Region.SysRun.ofStep good mem atPC cur cyc walk hAg post.extra post.vec hfr (fun _ => post.btype),
     hp, nextW, nextMem, cur'⟩
 
 private theorem feat_reach {canon : InventoryWitnesses} {u sX : State} {sF : State}
@@ -687,7 +688,7 @@ theorem nopStep {s : State} {pc : BitVec 64} {w : BitVec 32}
     (r : Ready s pc w)
     (enc : IsaWitness.Forms.Impl.Forms.System.Hint.encode ⟨0#4, 0#3, by decide +kernel⟩ = w)
     (ne : w.extractLsb' 12 20 ≠ eretTop)
-    (bt : s.regs.PSTATE.BTYPE = 0#2)
+    (bt : BranchOk s)
     (sep : IsaWitness.Cycle.Proof.User.Translation.ReadDescDisjoint (seeReset s)) :
     ∃ t, SysPost s t s.regs.gpr s.regs.PSTATE.DIT s.regs.PSTATE.SSBS := by
   subst w
@@ -716,7 +717,7 @@ theorem sbStep {s : State} {pc : BitVec 64} {w : BitVec 32}
     (cf : classifyForm w = some IsaWitness.Forms.Impl.Forms.System.Sb.form)
     (enc : IsaWitness.Forms.Impl.Forms.System.Sb.encode () = w)
     (ne : w.extractLsb' 12 20 ≠ eretTop)
-    (bt : s.regs.PSTATE.BTYPE = 0#2)
+    (bt : BranchOk s)
     (hsb : featureAt s.regs .FEAT_SB = true)
     (sep : IsaWitness.Cycle.Proof.User.Translation.ReadDescDisjoint (seeReset s)) :
     ∃ t, SysPost s t s.regs.gpr s.regs.PSTATE.DIT s.regs.PSTATE.SSBS := by
@@ -758,7 +759,7 @@ theorem mrsDitStep {s : State} {pc : BitVec 64} {w : BitVec 32} (rt : BitVec 5)
     (cf : classifyForm w = some Mrs.form)
     (enc : Mrs.encode ⟨1, 3, 4, 2, 5, rt⟩ = w)
     (ne : w.extractLsb' 12 20 ≠ eretTop)
-    (bt : s.regs.PSTATE.BTYPE = 0#2)
+    (bt : BranchOk s)
     (sep : IsaWitness.Cycle.Proof.User.Translation.ReadDescDisjoint (seeReset s)) :
     ∃ t, SysPost s t
       (if rt.toNat < 31 then s.regs.gpr.setIfInBounds rt.toNat (0#39 +++ s.regs.PSTATE.DIT +++ 0#24) else s.regs.gpr)
@@ -817,7 +818,7 @@ theorem msrImmDitStep {s : State} {pc : BitVec 64} {w : BitVec 32} (crm : BitVec
     (cf : classifyForm w = some MsrImmediate.form)
     (enc : MsrImmediate.rawEncode ⟨3, crm, 2⟩ = w)
     (ne : w.extractLsb' 12 20 ≠ eretTop)
-    (bt : s.regs.PSTATE.BTYPE = 0#2)
+    (bt : BranchOk s)
     (hdit : featureAt s.regs .FEAT_DIT = true)
     (sep : IsaWitness.Cycle.Proof.User.Translation.ReadDescDisjoint (seeReset s)) :
     ∃ t, SysPost s t s.regs.gpr (BitVec.access crm 0) s.regs.PSTATE.SSBS := by
@@ -862,7 +863,7 @@ theorem msrImmSsbsStep {s : State} {pc : BitVec 64} {w : BitVec 32} (crm : BitVe
     (cf : classifyForm w = some MsrImmediate.form)
     (enc : MsrImmediate.rawEncode ⟨3, crm, 1⟩ = w)
     (ne : w.extractLsb' 12 20 ≠ eretTop)
-    (bt : s.regs.PSTATE.BTYPE = 0#2)
+    (bt : BranchOk s)
     (hssbs : featureAt s.regs .FEAT_SSBS = true)
     (sep : IsaWitness.Cycle.Proof.User.Translation.ReadDescDisjoint (seeReset s)) :
     ∃ t, SysPost s t s.regs.gpr s.regs.PSTATE.DIT (BitVec.access crm 0) := by
@@ -907,7 +908,7 @@ theorem msrDitStep {s : State} {pc : BitVec 64} {w : BitVec 32} (rt : BitVec 5)
     (cf : classifyForm w = some Msr.form)
     (enc : Msr.encode ⟨1, 3, 4, 2, 5, rt⟩ = w)
     (ne : w.extractLsb' 12 20 ≠ eretTop)
-    (bt : s.regs.PSTATE.BTYPE = 0#2)
+    (bt : BranchOk s)
     (sep : IsaWitness.Cycle.Proof.User.Translation.ReadDescDisjoint (seeReset s)) :
     ∃ t, SysPost s t s.regs.gpr
       (BitVec.setWidth 1 (BitVec.join1 [BitVec.access (IsaWitness.Forms.Impl.Forms.AddSubShift.rd64 rt s.regs) 24]))

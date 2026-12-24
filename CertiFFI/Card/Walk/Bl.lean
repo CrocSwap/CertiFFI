@@ -82,7 +82,7 @@ structure BlGuard (s : State) (w : BitVec 32) (x : BitVec 26) : Prop where
   enc : BL.encode x = w
   nr : CardNoRetry.NonRaiserWord w = true
   av : FormAvoidsOkPL @scallPT userPcall fullInventory rebuildAvoid w
-  bt : s.regs.PSTATE.BTYPE = 0#2
+  bt : BranchOk s
   sep : IsaWitness.Cycle.Proof.User.Translation.ReadDescDisjoint (seeReset s)
   low : (BL.target x s.regs).toNat < 2 ^ 55
 

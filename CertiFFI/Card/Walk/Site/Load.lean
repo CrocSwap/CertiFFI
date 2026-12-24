@@ -174,7 +174,7 @@ theorem ldpPostStepR (k : Nat) (x : IsaWitness.Forms.Impl.Forms.LoadStore.LdpPos
     (hne : IsaWitness.Forms.Impl.Forms.LoadStore.LdpPost.ovLDP x = false)
     (hRt : x.Rt.toNat ≠ 31) (hRt2 : x.Rt2.toNat ≠ 31)
     (hsl : ∀ u, Site k u → siteLdpPost (words k) x (lo u) (hi u) u)
-    (hR : Ready I hI (real := real) inv words Site k (seeReset s))
+    (hR : StepReady I hI (real := real) inv words Site k (seeReset s))
     (hcyc : UserCycle real inv s t)
     (sep : IsaWitness.Cycle.Proof.User.Translation.ReadDescDisjoint (seeReset s))
     (hcfg : ∀ q, Translate.cfgAt t q = Translate.cfgAt (seeReset s) q) :

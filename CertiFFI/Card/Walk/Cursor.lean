@@ -74,7 +74,7 @@ abbrev Text := BitVec 64 → BitVec 32 → Prop
 structure Cursor (code : Text) (s : State) (pc : BitVec 64) (w : BitVec 32) : Prop where
   ready : Ready s pc w
   small : Small s
-  bt : s.regs.PSTATE.BTYPE = 0#2
+  bt : BranchOk s
   sep : IsaWitness.Cycle.Proof.User.Translation.ReadDescDisjoint (seeReset s)
   image : ∀ p v, code p v → FetchAt s p v
 
@@ -112,7 +112,7 @@ theorem Cursor.advanceWithBti {code : Text} {s t : State} {pc p : BitVec 64} {w 
     (av : FormAvoidsOkPL @scallPT userPcall fullInventory rebuildAvoid w)
     (cyc : UserCycle Rat fullInventory s t)
     (hp : t.regs._PC = p) (half : p.getLsbD 55 = pc.getLsbD 55)
-    (bt : t.regs.PSTATE.BTYPE = 0#2) (next : code p v)
+    (bt : BranchOk t) (next : code p v)
     (frame : ∀ q b, code q b → ∀ i < 4,
       el0ReadByte? t (q + BitVec.ofNat 64 i) = el0ReadByte? (seeReset s) (q + BitVec.ofNat 64 i)) :
     Cursor code t p v ∧ Walks (seeReset s) (seeReset t) := by

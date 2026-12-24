@@ -14,6 +14,16 @@ set_option maxHeartbeats 3500000
 
 open Forms.LoadStore IsaWitness.Forms.Impl.LdstKit
 
+theorem ldrNormal {s : State} {pc : BitVec 64} {w : BitVec 32}
+    (r : Ready s pc w) (x : LdrImmU.Fields) (cf : classifyForm w = some LdrImmU.form)
+    (enc : LdrImmU.encode x = w) (rt : x.Rt.toNat ≠ 31)
+    (d : BitVec (dbytes (LdrImmU.dsz x) * 8))
+    (g : LoadNormalView s w LdrImmU.form.seeIndex (LdrImmU.dsz x) x.Rn (LdrImmU.offset x) d) :
+    ∃ t, SailCycleV42 Rat s t ∧ t.regs.PSTATE.EL = 0#2 ∧
+      LoadPost s t x.Rt (loadVal (LdrImmU.dsz x) (LdrImmU.regsz x) false (Sail.BitVec.castWidth d)) :=
+  loadUNormal r LdrImmU.data rfl cf LdrImmU.execSpec _ _ rfl x enc (LdrImmU.dsz x) (LdrImmU.regsz x)
+    false x.Rn x.Rt (LdrImmU.offset x) rfl rt d g
+
 theorem ldr {s : State} {pc : BitVec 64} {w : BitVec 32}
     (r : Ready s pc w) (x : LdrImmU.Fields) (cf : classifyForm w = some LdrImmU.form)
     (enc : LdrImmU.encode x = w) (rt : x.Rt.toNat ≠ 31)
@@ -21,8 +31,7 @@ theorem ldr {s : State} {pc : BitVec 64} {w : BitVec 32}
     (g : LoadView s w LdrImmU.form.seeIndex (LdrImmU.dsz x) x.Rn (LdrImmU.offset x) d) :
     ∃ t, SailCycleV42 Rat s t ∧ t.regs.PSTATE.EL = 0#2 ∧
       LoadPost s t x.Rt (loadVal (LdrImmU.dsz x) (LdrImmU.regsz x) false (Sail.BitVec.castWidth d)) :=
-  loadU r LdrImmU.data rfl cf LdrImmU.execSpec _ _ rfl x enc (LdrImmU.dsz x) (LdrImmU.regsz x)
-    false x.Rn x.Rt (LdrImmU.offset x) rfl rt d g
+  ldrNormal r x cf enc rt d g.toLoadNormalView
 
 theorem ldrb {s : State} {pc : BitVec 64} {w : BitVec 32}
     (r : Ready s pc w) (x : LdrbImmU.Fields) (cf : classifyForm w = some LdrbImmU.form)

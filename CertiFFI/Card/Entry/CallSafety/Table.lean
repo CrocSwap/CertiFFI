@@ -79,13 +79,29 @@ theorem uxtx_addr (base x : BitVec 64) (sh : Nat) (hs : sh ≤ 3) :
     IsaWitness.ModelIface.Decode.Export.KitExtendM.regValue_uxtx sh (by omega) x
   rw [off, shift_addr]
 
-structure Input (s : State) (base : BitVec 64) (size extent : Nat)
+structure InputAt (s : State) (base : BitVec 64) (size extent alignment : Nat)
     (xs : List (BitVec (size * 8))) : Prop where
   len : xs.length = extent
   low : base.toNat + size * extent ≤ 2^55
-  aligned : base.toNat % size = 0
+  aligned : base.toNat % alignment = 0
   read : ∀ i (hi : i < xs.length),
     ReadOK s (Translate.el0ReadByte? (seeReset s)) (addr base size i) size xs[i]
+
+abbrev Input (s : State) (base : BitVec 64) (size extent : Nat) :=
+  InputAt s base size extent size
+
+/-- Element spacing is independent of the caller's base alignment. -/
+theorem InputAt.byteSpan {s : State} {base : BitVec 64} {size extent alignment i : Nat}
+    {xs : List (BitVec (size * 8))} {P : BitVec 64 → Prop}
+    (inp : InputAt s base size extent alignment xs) (hi : i < xs.length)
+    (cover : ∀ p, scope base size extent p → P p) :
+    SpanAt P (addr base size i) size 1 := by
+  have whole : SpanAt P base (size * extent) alignment :=
+    ⟨inp.low, inp.aligned, fun j hj => cover _ ⟨j, hj, rfl⟩⟩
+  have fit : size * i + size ≤ size * extent := by
+    rw [← Nat.mul_succ, ← inp.len]
+    exact Nat.mul_le_mul_left _ hi
+  exact whole.narrow _ fit rfl (Nat.mod_one _)
 
 theorem Input.span {s : State} {base : BitVec 64} {size extent i : Nat}
     {xs : List (BitVec (size * 8))} {P : BitVec 64 → Prop}

@@ -33,6 +33,9 @@ theorem envPC {O : OSContract} {D : DeploymentConstraints O} {tid : O.Tid}
     exact (by decide : (0#64 : BitVec 64) ≠ 1) after
   | env eq _ regs _ _ ih =>
     exact ih (by rw [regs, ← eq.1, before]) after
+  | arrive eq arrives _ ih =>
+    obtain ⟨_, rfl⟩ := arrives
+    exact ih (by rw [eq.1] at before; exact before) after
 
 end Control
 

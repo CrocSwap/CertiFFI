@@ -81,7 +81,7 @@ structure LdpPostGuard (s : State) (w : BitVec 32) (x : LdpPost.Fields) (lo hi :
   rt2 : x.Rt2.toNat ≠ 31
   nr : CardNoRetry.NonRaiserWord w = true
   av : FormAvoidsOkPL @scallPT userPcall fullInventory rebuildAvoid w
-  bt : s.regs.PSTATE.BTYPE = 0#2
+  bt : BranchOk s
   oa : ∀ c, cfgAt (seeReset s) s.regs._PC = some c → c.oaBits < 56
   sp : (s.regs.SP_EL0 != Align_bits s.regs.SP_EL0 16) = false
   view : LineCert.LdpView s.regs.SP_EL0 lo hi (seeReset s)
@@ -118,7 +118,7 @@ theorem ldpPost {s : State} {pc : BitVec 64} {w : BitVec 32} {x : LdpPost.Fields
     intro q
     rw [← IsaWitness.Std.Leak.AtEL.Irq.cfgAt_seeReset t q]
     exact (h2.2 q).trans (h1.2 q)
-  have rd := r.line (site := LineCert.siteLdpPost w x lo hi) site g.bt g.oa
+  have rd := r.line (site := LineCert.siteLdpPost w x lo hi) site
   obtain ⟨hp, hg, hsp, hf⟩ := ldpPostStepR I₀ rfl fullInventory
     (fun _ => w) (fun _ => LineCert.siteLdpPost w x lo hi)
     IsaWitness.Export.C2.cfgAtControlLocal IsaWitness.Export.S4.s4_fetchInstr

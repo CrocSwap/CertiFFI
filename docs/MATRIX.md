@@ -44,14 +44,14 @@ PYTHONPATH=tools python3 -B -m walk_gen.safety.matrix \
 
 Run one command at a time per checkout. If Git rewrites a pinned dependency URL to a canonical local directory, the runner records that local spelling in `mirrors.json` and passes it to Lake with `--packages`. This keeps the Git revision and avoids repeated writes to a shared remote configuration. Each output directory must be new. The runner keeps evidence there and removes its temporary Lean source directory. If an earlier run with the same author file was interrupted, the next run moves the leftover generated sources into `interrupted/` in the new output directory. It refuses to move tracked files, links or unexpected entries.
 
-A pass applies only to direct calls, on processors and systems that meet the conditions under [What a pass means and assumes](#what-a-pass-means-and-assumes). For example, programs inside a virtual machine are not covered.
+A pass applies only on processors and systems, and to calls, that meet the conditions under [What a pass means and assumes](#what-a-pass-means-and-assumes). For example, programs inside a virtual machine are not covered.
 
 ## Accepted inputs
 
 | Part | What to supply |
 | --- | --- |
 | ELF | Static little-endian AArch64 ELF64 executable. Give the symbol an explicit nonzero size in the symbol table. Its bytes must lie in executable text and in one matching executable load segment. No unresolved text relocations. No other load segment may replace the function's code, or change its permissions, on a page they share. The checker applies both rules for each of the page sizes 4, 16 and 64 KiB that can map the image, whatever alignment the segments declare. At least one must be able to map it. Some executables linked for 4 KiB pages fail because a larger supported mapping can replace the code or its permissions. Use the default AArch64 linker layout. Do not link with `-N`, `-n` or a `max-page-size` below 64 KiB. |
-| Link address | Four-byte aligned instructions. Concrete examples use a 48-bit virtual address space. Text can start at `0x80000000` and cross page boundaries. |
+| Link address | Four-byte aligned instructions. Concrete examples use a 48-bit virtual address space. Text can start at `0x80000000` and cross page boundaries. Do not link the code at address 0. Systems normally map nothing there, so the certificate would speak about a placement that does not normally happen. |
 | Layout | One `layout Demo from image using AAPCS64` line and one or more `certify Demo.symbol` declarations (see [Several functions](#several-functions-and-calls-between-them)). Match each symbol exactly. You can split the header across lines. |
 | Registers | Use X0 through X17 for a single argument, array bounds and the result. For two to eight scalar arguments use distinct registers in X0 through X7. Usually the result is in X0. X18 through X30 and SP preserved. Return with RET X30. A frame of zero means no stack use. For scalars that spill, see [Stack frames](#stack-frames). |
 | Scalar | For [value-dependent loops](#value-dependent-loops), give the carried values, invariant and measure. Otherwise use any control flow without a cycle: `B.cond`, `CBZ`, `CBNZ`, `TBZ`, `TBNZ` and `B`, nested or in a row, with early returns and shared code. See [Several branches](#several-branches). Every word must be reachable. A function with a stack frame may have one conditional branch (`B.cond`, `CBZ` or `CBNZ`) and no other control flow. Supply one to eight scalar arguments in model order. Use U8, U16, U32 or U (W also denotes 64 bits), or spell out BitVec 8, 16, 32 or 64. Each operation must have a supported value reduction. No memory access outside the function's own [stack frame](#stack-frames). |
@@ -64,6 +64,10 @@ A valid header alone does not guarantee that the instructions are supported. Com
 
 - **Constant tables in the program.** A `static const` table is stored in the program and addressed with `ADRP`. A function that reads one is refused. Pass the table's address in a register and declare it as a `roTable` argument, see [Fixed read-only tables](#fixed-read-only-tables).
 - **Vector instructions.** At `-O2` compilers often use vector instructions for loops over arrays. Every loop form refuses them, in some cases with the message "ambiguous walker form". Compile the function with `-O1`, or with gcc also with `-O2 -fno-tree-vectorize`. The certificate then covers that build and not the vectorized one.
+
+A constant that does not fit its type would wrap around: for a U8, 256 means 0, so `x < 256` would never be true. The certificate would then be true but say something else than you meant. The tool refuses such a constant and names the line. This includes a power of two plain numbers, but not a shift such as `1 <<< 8` or a cast such as `((256 : Nat) : U8)`. Write a number in the range of the type, or compare `x.toNat`. The tool does not check sums such as `200 + 100`, longer expressions, or the cast of a named number, such as `(limit : U8)` after `def limit : Nat := 256`. They can wrap around in the same way. A signed comparison reads the highest bit as the sign: for a U8, `x.slt 128` compares with -128 and is never true. The tool does not warn about it.
+
+Do not give a helper definition the name of a library definition. If you define your own `max` in `namespace Demo`, then `max` in your model means yours, but a reader takes it for the library's. The tool refuses this and names the definition. Choose another name. The model itself may have such a name. The tool accepts a helper that you add to a library's namespace, such as your own `BitVec.umin`. A reader may take it for a library definition, so put it in your own namespace.
 
 ### Loops that run a pointer up to an end pointer
 
@@ -93,15 +97,20 @@ followed by scalar arguments. The model receives them in that order. Give
 each input a distinct register in X0 through X7. Return a word or the low
 32 bits in X0 through X17.
 
-Each table must start at an address aligned to its element width and end
-at or below 2^55. The caller supplies a readable span for the full table.
+The tables' contents are inputs of the model. The claim holds for any contents
+and does not say that a table holds particular values.
+
+A 64-bit table read at least once and only by unsigned immediate-offset `LDR X` instructions
+may start at any byte address. Other tables require natural element alignment.
+Each table ends at or below 2^55. The caller supplies readable normal memory
+for the full table.
 Tables may overlap if the values agree on shared bytes.
 
 Before starting Lean, the checker reports how many bytes it will check and
 how many 4 KiB pages it will use for the concrete witness. For example, a
-4,097-byte table needs two pages. The witness packs tables at eight-byte
-boundaries in one contiguous region below 2^48, clear of the code and return
-address. The byte count excludes padding between tables. The page count
+4,097-byte table needs two pages. The witness packs tables in one contiguous
+region below 2^48, clear of the code and return address. When space permits,
+it places a byte-aligned 64-bit table so the first word crosses a 16-byte boundary. The byte count excludes padding between tables. The page count
 includes it. If no such region fits, generation stops. This placement applies
 only to the witness. The certificate uses the caller's readable spans above.
 
@@ -161,7 +170,7 @@ The instructions must also establish the index bound. For example, masking X0 by
 
 ### Reading from two regions
 
-For an aligned little-endian word in X0's input region and a byte table at X1, the first load supplies the index for the second. With source word `0x0102` and entry 2 equal to 7, the result is `0x0105`.
+For a little-endian word in X0's input region and a byte table at X1, the first load supplies the index for the second. With source word `0x0102` and entry 2 equal to 7, the result is `0x0105`.
 
 ```lean
 abbrev U := BitVec 64
@@ -511,6 +520,8 @@ Definitions can use `∃ x : T, P x` in propositions. The same checks apply insi
 
 The model must be a definition in your file. It cannot use anything generated from the program, such as `Demo.bump.scalarValue`, since the claim would then only say that the code computes what it computes. Pass-2 proofs may mention those names. They follow the same rules as the rest of the file, so they cannot use `set_option ... in`, attributes or `structure`.
 
+Do not use a full name that the library also uses, such as `machine.ret`. If it replaces the library name in a generated example, the tool refuses the file and names it.
+
 ## More author files
 
 Start each file with the same `abbrev U` and `layout` lines as above. Choose one of the following bodies. Models can share the symbol's basename. Qualify namespaced models and make the type abbreviations visible.
@@ -553,7 +564,7 @@ The model never mentions the stack. A spilled value is the same value when it is
 
 **The function need not clear the frame.** Spilled values, including secrets, can remain in memory below SP after return. A pass does not show that they are erased.
 
-Supported accesses are full 64-bit registers at a fixed offset: `STR`, `LDR`, `STP` and `LDP` with an SP base, `STP` with pre-index, `LDP` with post-index, and `ADD` or `SUB` of a constant on SP. Every load must follow a store to the same slot on every path. The checker rejects 32-bit or vector spills, a frame pointer (`ADD X29, SP, #0`), pre-index `STR`, post-index `LDR` and any other address taken from SP. Compilers often save X30 alone with `STR X30, [SP, #-16]!` and `LDR X30, [SP], #16`. That pair is not supported yet.
+Supported accesses are full 64-bit registers at a fixed offset: `STR`, `LDR`, `STP` and `LDP` with an SP base, `STP` with pre-index, `LDP` with post-index, and `ADD` or `SUB` of a constant on SP. `STR X30, [SP, #-16]!` and `LDR X30, [SP], #16`, which save X30 alone, are supported too. The pair alone needs `frame 16`. The function still cannot call another one with `BL`. Every load must follow a store to the same slot on every path. The checker rejects 32-bit or vector spills, a frame pointer (`ADD X29, SP, #0`), every other pre-index `STR` or post-index `LDR` on SP and any other address taken from SP.
 
 A function with a stack frame may have one conditional branch (`B.cond`, `CBZ` or `CBNZ`) and no other control flow.
 
@@ -805,7 +816,7 @@ The equality behind the last step is `(x + 15) &&& 18446744073709551600 = BitVec
 
 For a scalar result, the declared bits of the result register hold the model's value. A `ptr` result returns the original destination pointer, or for a search the address of the matching element. An unsuccessful search returns the end pointer or null, as declared. A `void` result places no model value in a register.
 
-The run preserves SP, X18 through X30 and every other promised register. It reads data only inside the declared arrays, fixed tables or stack frame. Stores can target only the declared destination or stack frame. At return, the destination holds the model's output. In the untagged EL0 byte view, every byte outside that destination is unchanged. With no destination the whole view is unchanged. A function with a stack frame may also change the bytes of that frame, and no others. The array guarantee covers every length that meets the assumptions.
+The run preserves SP, X18 through X30 and the low 128 bits of V0 through V31. X0 through X17 can change. It reads data only inside the declared arrays, fixed tables or stack frame. Stores can target only the declared destination or stack frame. At return, the destination holds the model's output. In the untagged EL0 byte view, every byte outside that destination is unchanged. With no destination the whole view is unchanged. A function with a stack frame may also change the bytes of that frame, and no others. The array guarantee covers every length that meets the assumptions. The claim says nothing about the condition flags or the upper bits of SVE registers.
 
 The pass message names three conditions on the loaded code.
 
@@ -815,10 +826,10 @@ The pass message names three conditions on the loaded code.
 
 **What it assumes.** Your caller and system must provide these. The checker does not test them for you.
 
-- **Entry state.** No interrupt is pending and BTYPE = 0. The function is entered by a direct call. A call through a function pointer or a dynamic-linking (PLT) stub is outside this guarantee, even if the function starts with a `bti` instruction.
+- **Entry state.** No interrupt is pending. The function is entered by a direct call, or by a call through a function pointer or a dynamic-linking (PLT) stub if its first instruction is on a page that is not BTI-guarded. In terms of the processor: BTYPE = 0, or the page is not guarded. Linux and the loader guard the code pages of a program or shared library only if that file was built for BTI (`readelf -n` on that file shows the BTI property), or if the program itself asks for it with PROT_BTI. An indirect call to a function on a guarded page is outside this guarantee, even if the function starts with a `bti` instruction.
 - **User mode with ordinary memory.** The processor is at EL0 with a well-formed address translation. The code is loaded at the ELF's link address with exactly the checked bytes, ends at or below 2^55, does not contain the return address and is not writable, including through tagged addresses. The code is readable as well as executable. The return address is below 2^55. Physical addresses have fewer than 56 bits. The program cannot read the page tables, and they share no 4 KiB page with memory it can write.
-- **Arrays.** For a variable-length array the bound register holds the element count, or the end address with `endAt`. The pointer is aligned to the element size (the largest field size for records), even for an empty array. The array ends at or below 2^55. For an element-wise write, the source bound applies per element. An empty source has no such bound, but its alignment and the destination bound still apply. For an array with read permission, every declared element is readable, including elements after an early exit. For records every declared field must be readable and the low-address bound includes padding.
-- **Fixed tables.** Each list has the declared number of elements. Every element must be readable, the base aligned to the element width and the exclusive end at most 2^55. Overlapping tables must agree on the shared bytes.
+- **Arrays.** For a variable-length array the bound register holds the element count, or the end address with `endAt`. The count is the whole 64-bit register, also if the C parameter is a 32-bit type such as `unsigned int`. The calling convention does not clear the upper half, so your caller must. The tool usually stops on code that reads only the lower half, so use `size_t` for the count. The pointer is aligned to the element size (the largest field size for records), even for an empty array. The array ends at or below 2^55. For an element-wise write, the source bound applies per element. An empty source has no such bound, but its alignment and the destination bound still apply. For an array with read permission, every declared element is readable, including elements after an early exit. For records every declared field must be readable and the low-address bound includes padding.
+- **Fixed tables.** Each list has the declared number of elements. Every element must be readable and the exclusive end at most 2^55. A 64-bit table read at least once and only by unsigned immediate-offset `LDR X` may start at any address. Every other table must be aligned to its element size. Overlapping tables must agree on the shared bytes.
 - **Written memory.** Every byte the function may write is ordinary (non-device) memory, separate from the code. It is readable by the program at one address only, apart from tagged forms of that address. The written memory holds no page-table entries. For example, a buffer that is also mapped at a second address is outside this guarantee.
 - **Written arrays.** Every declared element of the destination is writable, and holds the listed values under `rwArray`. Each source is readable, holds its listed values and is placed as its `disjoint` or `disjointOrSame` clause says. Each pointer is aligned to its own array's element size. For an overlapping add both arrays are initialized and four-byte aligned, and the model receives a source word that lies inside the destination as an index. Any overlap is allowed, forward or backward. For `fixed 4` the 16 bytes are initialized, four-byte aligned and end at or below 2^55.
 - **Stack frame.** For `frame N` with N above zero, SP is a multiple of 16, at least N and at most 2^55. The N bytes below SP are readable, and they are written memory as described above.
@@ -845,7 +856,7 @@ The examples show that the assumptions can hold together. For a straight-line sc
 
 Exit code zero is the only sign of success. `result.json` then has status `pass` and an `accepted` entry with the theorem, the model and the axioms. After any failure there is no such entry, even if Lean had already built the author file.
 
-The last step does not rely on the author file's own Lean session. A separate program reads the compiled modules of this run and sends every definition and proof in them to a new Lean kernel. It writes down the expected statement itself, with your model's name and the registers, bounds and overlap relation of your `certify` line, and asks the kernel whether the certificate proves exactly that. It collects the axioms from the same data and allows only `propext`, `Classical.choice` and `Quot.sound`. This step checks the proofs again. In tests of functions that write arrays, the final check took 1.8 to 4 minutes. It maps several GB of library files and needs about 3 GB of memory of its own. If the run ends without a message, look for an out-of-memory stop.
+The last step does not rely on the author file's own Lean session. A separate program reads the compiled modules of this run and sends every definition and proof in them to a new Lean kernel. It writes down the expected statement itself, with your model's name and the registers, bounds and overlap relation of your `certify` line, and asks the kernel whether the certificate proves exactly that. The definition of that statement (`Spec`) and the copy of your code (`image`) come from the generator. Nothing independent compares them yet with your `certify` line and your binary. It collects the axioms from the same data and allows only `propext`, `Classical.choice` and `Quot.sound`. This step checks the proofs again. In tests of functions that write arrays, the final check took 1.8 to 4 minutes. It maps several GB of library files and needs about 3 GB of memory of its own. If the run ends without a message, look for an out-of-memory stop.
 
 | Where it stopped | Meaning and next step |
 | --- | --- |

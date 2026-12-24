@@ -33,7 +33,7 @@ def ViewsAt (n : Nat) (E : Env) (P : VA → Prop) (plan : AccessPlan) (a : State
       Retired E P p op d ∧ Setup c.r0 (seeReset s) ∧
       ∀ q : Point, (∀ x, op = .condBranch x → Fixed q s) → (rule q op).view c E s
 
-theorem projectAt {n : Nat} (log : Recorded plan E P n a z) (stop : z.regs._PC = E.ret)
+theorem projectAt {n : Nat} (clears : E.clears) (log : Recorded plan E P n a z) (stop : z.regs._PC = E.ret)
     (kernel : LinuxK) (cover : Covered plan)
     (decode : ∀ (p : RunStep) (op : Listing.Op) (d : Nat), plan p.pre.regs._PC = some (op,d) →
       Retired E P p op d → OrdinaryRow P p op.encode)
@@ -44,14 +44,14 @@ theorem projectAt {n : Nat} (log : Recorded plan E P n a z) (stop : z.regs._PC =
   refine ⟨fun main k => recordedReturningRows log main k decode stop,?_⟩
   intro j lt s t pre cyc
   have proj := Project.ofPlan kernel log cover priv
-  have before := CT0Recorded.setup kernel log proj init (Nat.le_of_lt lt) pre
-  obtain ⟨p,op,d,rfl,rfl,pc,h⟩ := log.lookupCycle kernel lt pre cyc
+  have before := CT0Recorded.setup kernel clears log proj init (Nat.le_of_lt lt) pre
+  obtain ⟨p,op,d,rfl,rfl,pc,h,zero⟩ := CT0Recorded.lookupZero kernel clears log lt pre cyc
   exact ⟨p,op,d,rfl,rfl,pc,h,before,fun q br =>
-    (proj p op d j lt pre pc h cyc before q br).1⟩
+    (proj p op d j lt pre pc h cyc before zero q br).1⟩
 
 abbrev Views := ViewsAt 1320
 
-theorem project (log : Recorded plan E P 1320 a z) (stop : z.regs._PC = E.ret)
+theorem project (clears : E.clears) (log : Recorded plan E P 1320 a z) (stop : z.regs._PC = E.ret)
     (kernel : LinuxK) (cover : Covered plan)
     (decode : ∀ (p : RunStep) (op : Listing.Op) (d : Nat), plan p.pre.regs._PC = some (op,d) →
       Retired E P p op d → OrdinaryRow P p op.encode)
@@ -59,7 +59,7 @@ theorem project (log : Recorded plan E P 1320 a z) (stop : z.regs._PC = E.ret)
     (priv : ∀ q, P q → TagClosed E.writes q →
       Destination (fun pa => ¬ c.sec pa) (seeReset a) q 1) :
     (∀ main k, ReturningRows E P a main k) ∧ Views E P plan a c :=
-  projectAt log stop kernel cover decode init priv
+  projectAt clears log stop kernel cover decode init priv
 
 end CertiFFI.Programs.Signer.Function.Card.CTKernel.TableRecorded
 end

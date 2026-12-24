@@ -172,7 +172,7 @@ theorem storeWb {s : State} {pc : BitVec 64} {w : BitVec 32} (r : Ready s pc w)
           (dbytes dsz) = true := by
     have hspA : Rn.toNat = 31 →
       ((seeReset s).regs.SP_EL0 != Align_bits (seeReset s).regs.SP_EL0 16) = false := g.sp
-    have hbt : (seeReset s).regs.PSTATE.BTYPE = 0#2 := g.bt
+    have hbt : BranchOk (seeReset s) := g.bt
     have hw : ∀ i < dbytes dsz, (el0Write? (seeReset s)
         (accessAt post (baseVal Rn (seeReset s).regs) off + BitVec.ofNat 64 i)).isSome := g.wr
     have hal : IsaWitness.Std.Mem.Store.isAligned

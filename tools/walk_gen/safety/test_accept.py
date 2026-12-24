@@ -12,6 +12,7 @@ import shutil
 import subprocess
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 
 from .matrix import ACCEPT, CERTIFY, READERS, author, check_reading, decision, form, offset
 
@@ -153,12 +154,18 @@ class AcceptTests(unittest.TestCase):
     def meaning(self, built, shown=None):
         """Inspect the compiled model. Show the reader another text to test this step alone."""
         self.build(built)
+        return self.shown(shown or built)
+
+    def shown(self, text):
+        return self.answer(text)["models"][0]
+
+    def answer(self, text):
+        """Inspect a model of the file built last."""
         file = self.dir / "shown.lean"
-        source = rendered(shown or built, self.NS)
+        source = rendered(text, self.NS)
         file.write_text(source)
         return decision(self.lean("--run", str(ACCEPT), "model", str(file),
-                                  str(offset(source, shown or built)),
-                                  self.NS).stdout)["models"][0]
+                                  str(offset(source, text)), self.NS).stdout)
 
     @unittest.skipUnless((BUILT / "CertiFFI/Card/Entry/CallSafety/ValueLoop.olean").is_file(),
                          "build ValueLoop for the induction test")
@@ -233,8 +240,9 @@ open Stand.Demo.count
 namespace {kind}Case
 def Result {{model : Word → Word}} (_ : Spec image shape model) : Prop :=
   ∃ n, Trace {x} (model {x}) n
+theorem concrete_run {{model : Word → Word}} (h : Spec image shape model) : Result h := h.2 {x}
 theorem witnessed : Result _root_.Demo.count.certified :=
-  _root_.Demo.count.certified.2 {x}
+  concrete_run _root_.Demo.count.certified
 end {kind}Case
 """ for kind, x in (("zero", 0), ("scalar", 128))) + "end Stand.Concrete.count\n")
         from . import matrix, value_loop
@@ -248,7 +256,7 @@ end {kind}Case
             with self.subTest(shape=bad), self.assertRaisesRegex(ValueError, "does not state"):
                 check(bad, *cases)
         with self.assertRaisesRegex(ValueError, "does not state"):
-            check(shape, "missingCase")
+            check(shape, *cases, "missingCase")
         for original, invalid in [("decreases (v)", "decreases (0)"),
                                   ("v ≤ x.toNat", "False"), ("U := 0", "U := 1")]:
             with self.subTest(invalid=invalid):
@@ -419,6 +427,85 @@ def all (x : U) : U :=
 """ + cert("all").replace("models all\n", "models all by\n    simp [Demo.bump.scalarValue, all, word_eq]\n")
         self.assertEqual(self.meaning(text), "all")
 
+    def test_numbers_that_do_not_fit(self):
+        advice = "Write a number below 256 or compare x.toNat"
+        refused = (
+            ("U8", "if x < 256 then 1 else 0", "256 does not fit BitVec 8, it would mean 0. " + advice),
+            ("U8", "if x < 300 then 1 else 0", "300 does not fit BitVec 8, it would mean 44"),
+            ("U8", "if x < 0x1_00 then 1 else 0", "256 does not fit BitVec 8"),
+            ("U8", "if x = 256#8 then 1 else 0", "256 does not fit BitVec 8"),
+            ("U8", "if x = BitVec.ofNat 8 256 then 1 else 0", "256 does not fit BitVec 8"),
+            ("U8", "if (3 : Fin 3) = 1 then 1 else x.setWidth 64", "3 does not fit Fin 3, it would mean 0"),
+            ("U8", "match x with | 7 => 1 | 300 => 300 | _ => 0", "300 does not fit BitVec 8, it would mean 44"),
+            ("U8", "match x.toNat, x with | 256, 256#8 => 1 | _, _ => match x with | 257 => 1 | _ => 0",
+             "257 does not fit BitVec 8, it would mean 1"),
+            ("U8", "if let 256 := x then 1 else 0", "256 does not fit BitVec 8, it would mean 0"),
+            ("U8", "if x matches 7 | 257 then 1 else 0", "257 does not fit BitVec 8, it would mean 1"),
+            ("U16", "if x < 65536 then 1 else 0", "65536 does not fit BitVec 16"),
+            ("U32", "if x < 4294967296 then 1 else 0", "4294967296 does not fit BitVec 32"),
+            ("U", "if x < 18446744073709551616 then 1 else 0", "18446744073709551616 does not fit BitVec 64"),
+            ("U", "if x < 2 ^ 64 then 1 else 0", r"2 \^ 64 does not fit BitVec 64"))
+        allowed = (
+            ("U8", "if x < 255 then 1 else 0"), ("U8", "if x ≤ 0xff#8 then 1 else 0"),
+            ("U16", "if x < 65535 then 1 else 0"), ("U32", "if x < 4294967295 then 1 else 0"),
+            ("U", "if x < 18446744073709551615 then 1 else 0"), ("U", "x &&& 18446744073709551600#64"),
+            ("U", "x &&& -1 ^^^ ~~~0"), ("U", "2 ^ 63 + x"), ("U", "if x >>> 64 = 0 then 1 else 0"),
+            ("U8", "if x.toNat < 256 then 1 else 0"), ("U8", "if x.toNat < 300 then 1 else 0"),
+            ("U8", "if x.toNat < 2 ^ 64 then 1 else 0"), ("U8", "BitVec.ofNat 64 (x.toNat + 2 ^ 64)"),
+            ("U8", "if let 255 := x then 256 else 0"), ("U8", "if x matches 0 | 255 then 256 else 0"),
+            ("U8", "x.setWidth 64 + 256"), ("U8", "match x with | 255 => 256 | 0 => 1 | _ => 0"),
+            ("U8", "match x.toNat, x with | n + 256, 0 => BitVec.ofNat 64 n | _, _ => 0"),
+            ("U8", "match x with | 0 => if h : x.toNat < 9 then BitVec.ofNat 64 (⟨x.toNat, by exact "
+             "(match x.toNat, h with | 256, h => h | _, h => h)⟩ : Fin 9).val else 0 | _ => 1"),
+            ("U8", "match x.toNat, x with | 256, 0 => 1 | 300, 44 => 2 | n + 2, _ => 3 | _, _ => 0"),
+            # Numbers in a proof cannot change what the model says.
+            ("U8", "if h : x.toNat < 9 then BitVec.ofNat 64 "
+             "(⟨x.toNat, by have : (256 : U8) = 0 := (by decide); omega⟩ : Fin 9).val else 0"))
+        text = HEAD + "abbrev U8 := BitVec 8\nabbrev U16 := BitVec 16\nabbrev U32 := BitVec 32\n"
+        lines = {}
+        for i, (ty, term, *_) in enumerate((*refused, *allowed)):
+            lines[i] = text.count("\n") + 2
+            text += f"def f{i} (x : {ty}) : U :=\n  {term}\n"
+        every = " + ".join(f"f{i} (x.setWidth _)" for i in range(len(refused), len(lines)))
+        text += f"def every (x : U) : U := {every}\n"
+        self.build(text + ONE + cert("plusOne"))
+        for i, (_, term, why) in enumerate(refused):
+            with self.subTest(term), self.assertRaisesRegex(ValueError, f"line {lines[i]}: {why}"):
+                self.shown(text + cert(f"f{i}"))
+        self.assertEqual(self.shown(text + cert("every")), "every")
+
+    def test_names_that_hide_the_library(self):
+        text = (HEAD + "abbrev Money := U\nnamespace Bank\n"
+                "def BitVec.ofNat (w _n : Nat) : BitVec w := (0 : BitVec w)\n"
+                "def max (x y : U) : U := x + y\n"
+                "def _root_.Money.toNat (_x : Money) : Nat := 0\n"
+                "def limit (x : U) : U := x + 1\n"
+                "def one (x : U) : U := BitVec.ofNat 64 (x.toNat + 1)\n"
+                "def two (x : U) : U := max x 1\n"
+                "def three (x : Money) : U := if x.toNat = 0 then 1 else 0\n"
+                "def four (first second : U) : U := limit (first - second)\n"
+                "end Bank\n")
+        self.build(text + ONE + cert("plusOne"))
+        for model, line, why in (
+                ("one", 5, "Bank.BitVec.ofNat hides BitVec.ofNat of the library, and the model uses it"),
+                ("two", 6, "Bank.max hides max of the library"),
+                ("three", 7, "Money.toNat hides BitVec.toNat of the library")):
+            with self.subTest(model), self.assertRaisesRegex(ValueError, f"line {line}: {why}"):
+                self.shown(text + cert(f"Bank.{model}"))
+        # The model itself may be called like a library definition.
+        self.assertEqual(self.shown(text + cert("Bank.max")), "Bank.max")
+        # `four` hides nothing. The three names above do not matter to it.
+        answer = self.answer(text + cert("Bank.four"))
+        self.assertEqual((answer["models"], answer["parameters"]), (["Bank.four"], [["first", "second"]]))
+
+    def test_numbers_in_two_lines(self):
+        text = (HEAD + "def small (x : BitVec 8) (n : Nat) : U := if n = 256 then 1 else\n"
+                "  if x < 256 then 1 else 0\n"
+                "def plusOne (x : U) : U := x + 1 + 0 * small (x.setWidth 8) 3\n"
+                + cert("plusOne").replace("plusOne\n", "plusOne by\n    simp [Demo.bump.scalarValue, plusOne]\n"))
+        with self.assertRaisesRegex(ValueError, r"line 3: 256 does not fit .*also in line 4\)"):
+            self.meaning(text)
+
     def test_record_order(self):
         # The model ignores both fields. The certificate alone therefore
         # cannot reveal a transposition of these equal-width projections.
@@ -477,6 +564,98 @@ abbrev Row.recordABI : Nat × List CertiFFI.Card.Entry.CallSafety.Certify.Record
         self.assertEqual(set(report["theorems"]), {"Demo.bump.certified",
                                                  "Stand.Concrete.bump.scalarCase.witnessed"})
 
+    # The witnesses of a scalar case name the library through `open`, as the real generator does.
+    LIBRARY = """namespace Walk
+structure Env where
+  ret : Nat
+namespace Platform.Linked
+def imageEnv (n : Nat) : Env := ⟨n⟩
+def state (n : Nat) : BitVec 64 := .ofNat 64 n
+theorem ret (n : Nat) : (imageEnv n).ret = n := rfl
+end Platform.Linked
+end Walk
+"""
+    OPENED = """import {ns}.Author
+namespace {ns}.Concrete
+open {ns}.Walk
+abbrev machine := Platform.Linked.imageEnv 3
+namespace bump
+open {ns}.Demo.bump
+abbrev start := Platform.Linked.state 128
+namespace scalarCase
+def Result {{model : BitVec 64 → BitVec 64}} (_ : Spec {ns}.image abi model) : Prop :=
+  machine.ret = 3 ∧ scalarValue start = model 128
+theorem concrete_run {{model : BitVec 64 → BitVec 64}} (h : Spec {ns}.image abi model) : Result h :=
+  ⟨by exact Platform.Linked.ret 3, h.2 128⟩
+theorem witnessed : Result _root_.Demo.bump.certified := concrete_run _root_.Demo.bump.certified
+end scalarCase
+end bump
+end {ns}.Concrete
+"""
+
+    def opened(self, text, model="plusOne"):
+        self.compile("Gen.Paths", (PATHS + "namespace {ns}\n" + self.LIBRARY + "end {ns}\n").format(ns=self.NS))
+        self.compile("Gen.Image", IMAGE.format(ns=self.NS))
+        self.compile("Author", rendered(text, self.NS))
+        self.compile("Gen.Witnesses", self.OPENED.format(ns=self.NS))
+        return self.ask("bump", model, '["BoundShape.mk", false, 0, ["none"], 0, 0]', "scalarCase")
+
+    def test_author_names_stay_out_of_the_witnesses(self):
+        good = HEAD + ONE + cert("plusOne")
+        self.assertEqual(self.opened(good)["certificates"][0]["model"], "plusOne")
+        # The author's own abbreviations, helpers and unused names do no harm.
+        self.opened(HEAD + "abbrev Money := U\ndef one : U := 1\ndef Platform.Other.state := 0\n"
+                    "def plusOne (x : Money) : Money := x + one\n" + cert("plusOne"))
+        env = f"def Platform.Linked.imageEnv (n : Nat) : {self.NS}.Walk.Env := ⟨n⟩\n"
+        for name, line in (
+                ("machine.ret", "def machine.ret : Nat := 3\n"),
+                ("Platform.Linked.state", "def Platform.Linked.state (n : Nat) : U := BitVec.ofNat 64 n\n"),
+                ("Platform.Linked.imageEnv", env),
+                # Here only a tactic proof takes the author's name.
+                ("Platform.Linked.ret", "theorem Platform.Linked.ret (n : Nat) : n = n := rfl\n")):
+            with self.subTest(name):
+                with self.assertRaisesRegex(ValueError, f"uses {re.escape(name)} from the author file"):
+                    self.opened(HEAD + line + ONE + cert("plusOne"))
+        # A one-word name is taken only where the library's does not fit, here for a start of another type.
+        library, opened = self.LIBRARY, self.OPENED
+        self.LIBRARY += "def Walk.Run (x : BitVec 64) : Prop := x = x\n"
+        self.OPENED = opened.replace("machine.ret = 3 ∧", "Run start ∧").replace(
+            "scalarValue start", "scalarValue 128").replace(
+            "by exact Platform.Linked.ret 3", "by first | exact rfl | trivial")
+        self.opened(good)
+        with self.assertRaisesRegex(ValueError, r"uses (Platform\.Linked\.state|Run) from the author file"):
+            self.opened(HEAD + "def Platform.Linked.state (_ : Nat) : Bool := true\n"
+                        "def Run (_ : Bool) : Prop := True\n" + ONE + cert("plusOne"))
+        # Only the one-word name is the author's. Lean takes it without an error.
+        self.OPENED = opened.replace("machine.ret = 3 ∧", "Run true ∧").replace(
+            "by exact Platform.Linked.ret 3", "trivial")
+        with self.assertRaisesRegex(ValueError, r"Result uses Run from the author file"):
+            self.opened(HEAD + "def Run (_ : Bool) : Prop := True\n" + ONE + cert("plusOne"))
+        self.LIBRARY, self.OPENED = library, opened
+        # The rule rests on this: no author name lies in a namespace of the library or of the run.
+        for name in ("CertiFFI.Card.extra", f"{self.NS}.Concrete.machine", f"{self.NS}.extra"):
+            with self.subTest(name), self.assertRaisesRegex(ValueError, "belongs to a library"):
+                self.shown(HEAD + f"def {name} : Nat := 3\n" + ONE + cert("plusOne"))
+        # A requested model may appear in the last theorem only.
+        self.OPENED = self.OPENED.replace("scalarValue start = model 128",
+                                          "scalarValue start = model 128 ∧ limits.top 0 = limits.top 0"
+                                          ).replace("h.2 128⟩", "h.2 128, rfl⟩")
+        self.LIBRARY += "def Walk.limits.top (x : BitVec 64) := x\n"
+        self.opened(good)
+        with self.assertRaisesRegex(ValueError, r"Result uses limits\.top from the author file"):
+            self.opened(HEAD + "def limits.top (x : U) := x + 1\n" + cert("limits.top"), "limits.top")
+
+    def test_a_later_module_needs_a_names_rule(self):
+        """A generated module after the author file that nobody wrote a rule for."""
+        text = ACCEPT.read_text()
+        rule = "[(ns ++ `Gen.Witnesses, fun n =>"
+        self.assertEqual(text.count(rule), 1)
+        copy = self.dir / "norule.lean"
+        copy.write_text(text.replace(rule, "[(ns ++ `Gen.Other, fun n =>"))
+        with patch(f"{__package__}.test_accept.ACCEPT", copy):
+            with self.assertRaisesRegex(ValueError, "no rule says which names .* Stand.Gen.Witnesses may use"):
+                self.accept(HEAD + ONE + cert("plusOne"), "plusOne")
+
     def test_named_attacks_need_their_false_equation(self):
         """The attacks compile only through the smuggled equation. The reader refuses them as well."""
         for name, attack in (("kernel off", KERNEL), ("axiom printer", AXIOM)):
@@ -499,9 +678,16 @@ abbrev Row.recordABI : Nat × List CertiFFI.Card.Entry.CallSafety.Certify.Record
                 ("kernel off", stated(KERNEL), "absurd0"),
                 ("hidden axiom", stated(AXIOM), "on axiom step_eq"),
                 ("unused axiom", HEAD + ONE + "axiom spare : False\n" + cert("plusOne"), "axiom spare"),
-                ("model swapped", MACRO, "does not state the result for plusTwo")):
+                ("model swapped", MACRO, "witnessed uses plusOne from the author file")):
             with self.subTest(name), self.assertRaisesRegex(ValueError, reason):
                 self.accept(built, "plusOne" if name == "unused axiom" else "plusTwo")
+        # Without a concrete run the names rule has no objection. The kernel still refuses the swap.
+        self.build(MACRO)
+        self.compile("Gen.Witnesses", f"import {self.NS}.Author\n")
+        shape = '["BoundShape.mk", false, 0, ["none"], 0, 0]'
+        with self.assertRaisesRegex(ValueError, "certified does not state the result for plusTwo"):
+            self.ask("bump", "plusTwo", shape)
+        self.assertEqual(self.ask("bump", "plusOne", shape)["theorems"], ["Demo.bump.certified"])
 
     def test_declared_interface_is_stated_apart(self):
         """The kernel compares the certify line itself, not a constant of the generated module."""

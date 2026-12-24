@@ -63,6 +63,7 @@ class Program:
     writes: frozenset
     returns: tuple
     inputs: dict | None
+    byte_aligned_loads: frozenset[int] = frozenset()
 
     def arguments(self, path):
         """Positional names following the initial snapshot in pathN.body."""
@@ -95,6 +96,8 @@ def scalar_imports(program):
         imports.append("CertiFFI.Card.Walk.OpStepShiftSelect")
     if tags & {"rbit", "andsImm"}:
         imports.append("CertiFFI.Card.Walk.OpStepLogic")
+    if "strPre" in tags:
+        imports.append("CertiFFI.Card.Walk.OpStepPre")
     return tuple(imports)
 
 

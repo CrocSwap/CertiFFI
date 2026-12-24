@@ -49,9 +49,14 @@ theorem round (r : LaunchRecord) (k : LinuxK) (i : UInt32) (hi : i.toNat < 256)
     site.image req site.ret bl resume low rfl x atX hx
   obtain ⟨o,obs⟩ := observation (r := r) (k := k) run atX atY
   obtain ⟨first,actual,latest⟩ := cycle obs
+  have zero : x.regs.PSTATE.BTYPE = 0#2 := by
+    refine pre.zeroAfter r.main k trivial ?_
+    rw [atPC.1,atX.1]
+    unfold pcAt
+    bv_omega
   have took : (next r a).step (c.a.state i.toNat) (k,x) (k,y) (Drbg.next (c.a.state i.toNat)) o :=
     ⟨nextCall base c tab i.toNat v,setupNext base v,u,tab.shaBase,imm,n,dis,rfl,site.image,site.ret,bl,rfl,rfl,req,
-      atX,hx,run,obs,atY,hy,post,post.data,post.state⟩
+      atX,zero,hx,run,obs,atY,hy,post,post.data,post.state⟩
   rw [advance] at atY
   exact ⟨m,x,y,o,pre,atX,⟨by omega,_,took,rfl⟩,first,actual,latest,atY,u,nextPost h post,hy⟩
 

@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+import IsaWitness.ModelIface.Arch.Export.InstructionFacts.Memory.Internal.MemReadCross
 public import CertiFFI.Card.Execution.Release.Export.TripleMemoryDefs
 public import CertiFFI.Card.Execution.Release.Export.TripleVector
 public import CertiFFI.Card.Execution.Release.Export.LaneTripleStartScope

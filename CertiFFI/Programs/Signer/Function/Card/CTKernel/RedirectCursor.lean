@@ -175,7 +175,7 @@ theorem CtSignX.atRedirect (x : CtSignX L a img F sk msg nd r k s)
   have N : NextWordFacts fullInventory u (img 0) (img 1) (img 2) (img 3) :=
     ⟨facts.cfg0,ft.aligned,code,cls,l,i,e,k,retry⟩
   refine ⟨rfl,w,site,⟨rfl,facts.run.el0,x.env.pending,h.btypeNext,ft.aligned,
-    ⟨_,_,_,_,eq,code⟩,fun j hj => hi.backed hj,?_⟩,?_,h.btype,hop.rdd h.rdd,
+    ⟨_,_,_,_,eq,code⟩,fun j hj => hi.backed hj,?_⟩,?_,.inl h.btype,hop.rdd h.rdd,
     fun _ _ placed => redirectFetch p g sp (x.fetch text placed)⟩
   · rw [← eq]
     exact S3RebuildStart.start_of_entry facts.chip facts.os facts.run facts.cfgScope facts.emu

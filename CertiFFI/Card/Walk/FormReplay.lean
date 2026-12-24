@@ -155,13 +155,46 @@ theorem Sites.onPath (a : Sites E main k Q n s t)
   rw [sameSteps path other (len.trans size.symm)]
   exact h
 
+/-- A run that starts with `BTYPE = 0` has it before every step, if its steps clear it. -/
+theorem clearBefore (path : PathOf (cycleEdge main) k s xs ks os l t) (clears : E.clears)
+    (start : s.regs.PSTATE.BTYPE = 0#2) (each : ∀ p ∈ xs, Within E p) :
+    ∀ p ∈ xs, p.pre.regs.PSTATE.BTYPE = 0#2 := by
+  induction path with
+  | nil => intro p hp; cases hp
+  | cons pre _ _ ih =>
+    intro q hq
+    obtain ⟨_,_,_,_,_,clear⟩ := each _ List.mem_cons_self
+    rcases List.mem_cons.mp hq with rfl | h
+    · rw [pre]; exact start
+    · exact ih (clear clears) (fun r hr => each r (List.mem_cons_of_mem _ hr)) q h
+
+private theorem clearEnd (path : PathOf (cycleEdge main) k s xs ks os l t) (clears : E.clears)
+    (each : ∀ p ∈ xs, Within E p) (start : xs = [] → s.regs.PSTATE.BTYPE = 0#2) :
+    t.regs.PSTATE.BTYPE = 0#2 := by
+  induction path with
+  | nil => exact start rfl
+  | cons _ _ _ ih =>
+    obtain ⟨_,_,_,_,_,clear⟩ := each _ List.mem_cons_self
+    exact ih (fun r hr => each r (List.mem_cons_of_mem _ hr)) (fun _ => clear clears)
+
+/-- A run that moves the PC ends with `BTYPE = 0`, if its steps clear it. -/
+theorem Run.zeroAfter (run : Run E n s t) (main : Nat) (k : LinuxK) (clears : E.clears)
+    (move : s.regs._PC ≠ t.regs._PC) : t.regs.PSTATE.BTYPE = 0#2 := by
+  obtain ⟨xs,ks,os,path,_,each⟩ := run.path main k
+  refine clearEnd path clears each fun e => ?_
+  subst e
+  cases path
+  exact absurd rfl move
+
 /-- The frame and reference cycle discharge the instruction fetch obligations.
 The decoder consumes the very same cursor and site evidence, including for system words. -/
 theorem Sites.forms (a : Sites E main k Q n s t)
     (code : ∀ pc, E.region pc → pc.toNat + 4 ≤ 2 ^ 55 ∧
       ∀ i < 4, P (pc + BitVec.ofNat 64 i) ∧ ¬ TagClosed E.writes (pc + BitVec.ofNat 64 i))
     (decode : ∀ p w, Reference P p w → CleanSpan p p.pre.regs._PC 4 →
-      Cursor E.code p.pre p.pre.regs._PC w → Q p w → Form P Config k p)
+      Cursor E.code p.pre p.pre.regs._PC w → p.pre.regs.PSTATE.BTYPE = 0#2 → Q p w →
+      Form P Config k p)
+    (clears : E.clears) (start : s.regs.PSTATE.BTYPE = 0#2)
     (path : PathOf (cycleEdge main) k s xs ks os k t) (len : xs.length = n)
     (each : ∀ p ∈ xs, Within E p) :
     ∀ p ∈ xs, cycleEdge main k p .user k → Form P Config k p := by
@@ -169,7 +202,7 @@ theorem Sites.forms (a : Sites E main k Q n s t)
   obtain ⟨w,cur,q⟩ := a.onPath path len p hp
   obtain ⟨low,bytes⟩ := code _ (each p hp).2.1
   have ref : Reference P p w := Reference.ofReady cur.ready edge low (fun i hi => (bytes i hi).1)
-  apply decode p w ref _ cur q
+  apply decode p w ref _ cur (clearBefore path clears start each p hp) q
   intro i hi
   exact ((each p hp).2.2.1 _ (ref.byteLow hi) (bytes i hi).2).symm
 

@@ -24,6 +24,7 @@ private theorem chain {O : OSContract} {A B : DeploymentConstraints O}
   | env eq step regs saved _ ih =>
     rw [same] at step
     exact .env eq step regs saved ih
+  | arrive eq arrives _ ih => exact .arrive eq arrives ih
 
 theorem Never.OK.pre (h : n.OK a) (E : RealRun → Prop) :
     CertiFFI.Programs.Signer.Function.Card.LessThanBit.SeqViewV1Data a.r.os Rat (a.deploy E)

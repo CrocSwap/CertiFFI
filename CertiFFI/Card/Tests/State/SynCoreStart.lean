@@ -144,7 +144,7 @@ private def check : Option Translate.Cfg → Option AccessDescriptor → Bool
 
 private theorem checked : check entry (cfgAt (state entry) 0x48#64) (ifetchAcc (state entry)) = true := by
   rw [cfgAt_state, cfgBase]
-  cases d with | mk _ _ _ w => cases w <;> input_decide
+  cases d with | mk _ _ _ w _ => cases w <;> input_decide
 
 private theorem fetchScope {c : Translate.Cfg} {acc : AccessDescriptor}
     (hc : cfgAt (state entry) entry = some c) (h : Conj entry c acc) :

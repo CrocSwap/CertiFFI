@@ -4,6 +4,9 @@ public import CertiFFI.Card.Tests.State.SynCoreSysDefs
 public import CertiFFI.Card.Execution.Assumptions.Premises
 import IsaWitness.Base.Tools.InputDecide
 import IsaWitness.Release.Export.WalkCongr
+import CertiFFI.Card.Bridge.ModelIface.Step.Export.C2
+import CertiFFI.Card.Rules.Release.Export.SveV1Closed
+import IsaWitness.ModelIface.Core.Export.ModelFacts
 public import CertiFFI.Card.Tests.State.SynCore
 public import CertiFFI.Card.Tests.State.W11.Debug
 import IsaWitness.Release.Export.SveV1.Step
@@ -56,12 +59,28 @@ private theorem readDesc_zero (m : PhysMem) (ee : Bool) (a : Nat) (h : ∀ i < 8
     h 3 (by decide), h 4 (by decide), h 5 (by decide), h 6 (by decide), h 7 (by decide)]
   cases ee <;> rfl
 
+omit d in
+/-- The translation controls do not contain `BTYPE`. -/
+private theorem cfg_btype (s : State) (b : BitVec 2) (va : BitVec 64) :
+    cfgAt { s with regs := { s.regs with PSTATE := { s.regs.PSTATE with BTYPE := b } } } va =
+      cfgAt s va := by
+  haveI := CertiFFI.Card.Rules.Release.Export.SveV1Closed.step_StepFacts
+  refine CertiFFI.Card.Bridge.ModelIface.Step.Export.C2.cfgAtControlLocal s _ va fun l hl => ?_
+  have free : (IsaWitness.Std.ArchFacts.translationControlLocs.all fun l =>
+      !(Loc.pstate .BTYPE).overlaps l) = true := by decide +kernel
+  have apart : (Loc.pstate .BTYPE).overlaps l = false := by
+    simpa using List.all_eq_true.1 free l hl
+  exact IsaWitness.Std.Loc.copy_frame (.pstate .BTYPE) l apart
+    { s.regs with PSTATE := { s.regs.PSTATE with BTYPE := b } } s.regs l (List.mem_singleton.2 rfl)
+
 set_option maxRecDepth 20000 in
 theorem cfgBase (va : BitVec 64) : cfgAt stS va = cfgAt base va :=
-  IsaWitness.Release.Export.WalkCongr.cfgAt_eq_of_walkRegsEq_closed
-    (s1 := stS) (s2 := base)
-    ⟨rfl, rfl, rfl, rfl, fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl,
-     fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl⟩ va
+  (cfg_btype stS 0#2 va).symm.trans
+    (IsaWitness.Release.Export.WalkCongr.cfgAt_eq_of_walkRegsEq_closed
+      (s1 := { stS with regs := { stS.regs with PSTATE := { stS.regs.PSTATE with BTYPE := 0#2 } } })
+      (s2 := base)
+      ⟨rfl, rfl, rfl, rfl, fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl,
+       fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl⟩ va)
 
 private def works (c : Cfg) : Bool :=
   chainOk byteC c
@@ -72,7 +91,7 @@ private theorem both :
     (cfgAt stS 0#64).any works = true ∧
     (cfgAt stS 0xFFFF000000000000#64).any works = true := by
   rw [cfgBase, cfgBase]
-  cases d with | mk _ _ _ w => cases w <;> input_decide
+  cases d with | mk _ _ _ w _ => cases w <;> input_decide
 
 private theorem half (va : BitVec 64) : (cfgAt stS va).any works = true := by
   rcases IsaWitness.ModelIface.Arch.Export.InstructionFacts.Fetch.L3A.ChainReadOnly.halves stS va with h | h <;> rw [h]

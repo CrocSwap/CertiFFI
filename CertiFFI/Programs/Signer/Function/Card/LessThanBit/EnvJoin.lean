@@ -17,6 +17,7 @@ open CertiFFI.Card.Rules.Release.Export.CardCycle CertiFFI.Card.Rules.Release.Ex
 open CertiFFI.Card.Rules.Release.Export.CardNoRetryG
 open OSWitness.Machine OSWitness.Contract OSWitness.Deploy OSWitness.Standard
 open CertiFFI.Card.OS.Standard.V1Join
+open CertiFFI.Card.Rules.Release.Export.SvebEnvRebuild (SamePend)
 
 namespace CertiFFI.Programs.Signer.Function.Card.LessThanBit
 set_option linter.unusedSectionVars false
@@ -24,10 +25,13 @@ set_option autoImplicit false
 
 /-- An environment chain keeps the registers (`SameRM` at each link, `q'.regs = q.regs`). -/
 theorem envChain_regs {O : OSContract} {D : DeploymentConstraints O} {tid : O.Tid} {k k' : O.K}
-    {s p : State} (h : EnvChain O D tid k s k' p) : p.regs = s.regs := by
+    {s p : State} (h : EnvChain O D tid k s k' p) : CertiFFI.Card.Rules.Release.Export.SvebEnvRebuild.SamePend s.regs p.regs := by
   induction h with
-  | done h => exact h.1.symm
-  | env h1 _ hq _ _ ih => exact ih.trans (hq.trans h1.1.symm)
+  | done h => exact .of_eq h.1.symm
+  | env h1 _ hq _ _ ih => exact (SamePend.of_eq (hq.trans h1.1.symm)).trans ih
+  | arrive h1 ha _ ih =>
+    obtain ⟨i, rfl⟩ := ha
+    exact ((SamePend.of_eq h1.1.symm).trans ⟨some i, rfl⟩).trans ih
 
 variable {Q : ∀ {α : Type}, State → Call α → Prop} {V : Prog → Prop}
   (I : IsaWitness.Forms.Api.Instance Q V) (hI : I.data = IsaWitness.Forms.Export.data)
@@ -94,7 +98,7 @@ theorem card_body_env {O : OSContract} {F : VA → Prop} {k kp : O.K} {s p : Sta
     (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs)
     (body : BodyXV I hI inv (XView base g0.x0 g0.x1 a0 a1 a2 a3 b0 b1 b2 b3)
       a0 a1 a2 a3 b0 b1 b2 b3 base g0 s)
-    (hreg : p.regs = s.regs)
+    (hreg : CertiFFI.Card.Rules.Release.Export.SvebEnvRebuild.SamePend s.regs p.regs)
     (hFc : ∀ va, InFc base g0.x0 g0.x1 va → F va)
     (hV : ViewKept O F k (userSide s) kp (userSide p))
     (hR : ResidentX base g0.x0 g0.x1 p)
@@ -126,7 +130,7 @@ theorem card_body_env {O : OSContract} {F : VA → Prop} {k kp : O.K} {s p : Sta
   have hinv : ∀ f, f ∉ ls64Forms → (IsaWitness.Release.Export.FormInventory.fullInventory f).isSome →
       (inv f).isSome := by
     subst hfull; exact Words.invNoLs64_of_full
-  refine ⟨⟨j, hj, by rw [hreg]; exact hpc, ?_, hXp⟩, hS.host⟩
+  refine ⟨⟨j, hj, by obtain ⟨_, h⟩ := hreg; rw [h]; exact hpc, ?_, hXp⟩, hS.host⟩
   exact card_envInv I hI inv hCL hS4 hP hClean hDraws a0 a1 a2 a3 b0 b1 b2 b3 base g0 hinv j hj
     s p hI' hpc hreg hXp hS.os.dataBacked hS.cfg0
 
@@ -158,7 +162,8 @@ theorem card_hEnv {vvar vdso : VA}
   have hel : p.regs.PSTATE.EL = 0#2 := by
     obtain ⟨⟨_, _, _, hI', _⟩, _⟩ := body
     obtain ⟨-, -, -, -, -, -, -, hel, -⟩ := hI'.2
-    rw [hreg]
+    obtain ⟨_, h⟩ := hreg
+    rw [h]
     exact hel
   obtain ⟨hS, hR, hV, hQ⟩ := hW hel
   exact ⟨hQ, card_body_env I hI inv hCL hS4 hP hClean hDraws base hfull

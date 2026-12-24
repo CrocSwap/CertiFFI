@@ -76,7 +76,7 @@ private theorem byteC_tables (x : Nat) (h : x < 0x20000) (h0 : x ≠ 0x3000) : b
 
 theorem pc : stS.regs._PC = 0x48#64 := by input_decide
 theorem el : stS.regs.PSTATE.EL = 0#2 := by input_decide
-theorem btype : stS.regs.PSTATE.BTYPE = 0#2 := by input_decide
+theorem btype : stS.regs.PSTATE.BTYPE = d.btype := rfl
 theorem il : stS.regs.PSTATE.IL = 0#1 := by input_decide
 theorem btypeNext : Register.BTypeNext.get stS.regs = 0#2 := by input_decide
 theorem ssbs : stS.regs.PSTATE.SSBS = 1#1 := by input_decide

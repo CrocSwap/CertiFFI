@@ -81,7 +81,9 @@ theorem cycle_prefix {vvar vdso : VA}
         EntryTransfer.prior_action run view pos el
       subst s
       have old := levels i a (by omega) (by omega) ha
-      have pre : st.pre.regs.PSTATE.EL = 0#2 := by rwa [envChain_regs chain]
+      have pre : st.pre.regs.PSTATE.EL = 0#2 := by
+        obtain ⟨_, regs⟩ := envChain_regs chain
+        rw [regs]; exact old
       have action : (cyc seq j st ∧ b = l) ∨
           DirectResume (linuxOS vvar vdso fa) real (tidOf main) l b st := by
         rcases act with ⟨_, cycle, _, same⟩ | ⟨kernel | ⟨wake, _⟩, _⟩

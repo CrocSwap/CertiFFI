@@ -55,7 +55,9 @@ theorem stepAdvance {E : Env} (good : E.Safe) {pc nextPC : BitVec 64} {w nextW :
     rw [el0ReadByte_seeReset]
     exact eq
   obtain ⟨cur', walk⟩ := cur.advance hw cyc hp half nextMem codeFrame
-  exact ⟨Run.ofStep good mem atPC cur cyc walk agree extra vec frame, hp, nextW, nextMem, cur'⟩
+  obtain ⟨_, _, _, B⟩ := cur.ready.start
+  exact ⟨Run.ofStep good mem atPC cur cyc walk agree extra vec frame
+    (fun _ => (next_btype_s3 B hw.av hw.ne cyc).trans cur.ready.next), hp, nextW, nextMem, cur'⟩
 
 /-- Convenience `OwnWritesView` builder for any read-only / register-only instruction. -/
 theorem ownWrites_of_noWrite {W : BitVec 64 → Prop} {s t : State}

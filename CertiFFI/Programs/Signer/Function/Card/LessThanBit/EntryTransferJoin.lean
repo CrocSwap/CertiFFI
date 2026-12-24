@@ -30,12 +30,8 @@ theorem at_segment {O : OSContract} {D : DeploymentConstraints O} {tid : O.Tid}
     CardEntryS base pa pb b := by
   obtain ⟨chip, host, scope, emu, user, tlb⟩ := EntryPlatformEndpoint.atPre prior chain
   obtain ⟨run, next, enc⟩ := at_pre prior chain
-  have regs : (seeReset b).regs = (seeReset a).regs :=
-    congrArg (Register.SEE.set (-1)) (envChain_regs chain)
-  have dbg := CertiFFI.Card.Bridge.ModelIface.Step.Export.DebugOffRegs.debugOff_of_regs
-    regs prior.os.debugOff
-  have os := CertiFFI.Card.Execution.Std.Release.OsMaintainedPremises.of_regs_eq
-    prior.os regs prior.run.el0 dbg ram
+  have os := PendFacts.os_of_pend (envChain_regs chain).seeReset prior.os
+    (EntryPlatformEndpoint.kept_of_entry prior) prior.chip.nonSecure ram
   exact ⟨rdd, leafA, leafB, walks_of_ram ram base, host, chip.chip, os, run, scope, emu, user,
     cfg_of_entry chip.chip os run,
     next, chip.feat, chip.featOff, tlb, enc⟩

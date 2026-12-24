@@ -80,7 +80,7 @@ theorem mrs {s : State} {pc : BitVec 64} {w : BitVec 32}
     (enc : Mrs.encode (Step.tpidrFields rt) = w) (dst : rt.toNat < 31)
     (nr : CardNoRetry.NonRaiserWord w = true)
     (ne : w.extractLsb' 12 20 ≠ eretTop)
-    (bt : s.regs.PSTATE.BTYPE = 0#2) (fg : Step.FgtTpidrOff (seeReset s).regs)
+    (bt : BranchOk s) (fg : Step.FgtTpidrOff (seeReset s).regs)
     (sep : IsaWitness.Cycle.Proof.User.Translation.ReadDescDisjoint (seeReset s)) :
     ∃ t, SailCycleV42 Rat s t ∧ t.regs.PSTATE.EL = 0#2 ∧
       LoadPost s t rt (Register.TPIDR_EL0.get s.regs) ∧

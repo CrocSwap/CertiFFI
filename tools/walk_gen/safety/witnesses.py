@@ -138,7 +138,7 @@ def _loaded(reaches):
 def _entry(pc, regs, array, *, sp=0x2000, reaches=()):
     binder, arg = (" (n : Nat)", " n") if array else ("", "")
     return f"""abbrev args{binder} : SynCore.Input :=
-  ⟨page, {regs}.setIfInBounds 30 stopPC, {sp:#x}, false⟩
+  ⟨page, {regs}.setIfInBounds 30 stopPC, {sp:#x}, false, 2#2⟩
 
 abbrev start{binder} := @Platform.Linked.state (args{arg}) mapping {pc}#64
 

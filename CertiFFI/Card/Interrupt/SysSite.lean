@@ -37,10 +37,10 @@ variable {Rel : State → State → Prop}
 /-- `SiteAt` over the full table. -/
 def SysSiteAt (real : Type) [Sail.SailReal real] (Rel : State → State → Prop)
     (Stop : State → State → State → exception → State → Prop)
-    (R : List Loc) (_okCall : {α : Type} → State → Call α → Prop)
+    (_R : List Loc) (_okCall : {α : Type} → State → Call α → Prop)
     (r a : State) (w : BitVec 32) : Prop :=
   ∃ (f : IsaWitness.Std.Form) (d : FormData f) (lim : Limits) (x : d.Fields),
-    IsaWitness.Forms.Export.Inventory.fullData f = some d ∧ Static lim d ∧ lim.reads ⊆ R ∧
+    IsaWitness.Forms.Export.Inventory.fullData f = some d ∧ Static lim d ∧
     d.encode x = w ∧ f.seeFloor = none ∧ 0 < f.seeIndex ∧
     ∀ c ∈ d.cases, ReadyAt Rel Stop d.reads a.mem a.regs r.mem r.regs (c.prog real x)
 
@@ -58,7 +58,7 @@ theorem SysSiteAt.decoded {real : Type} [Sail.SailReal real] {r a t : State} {w 
     (ready : ∀ f : IsaWitness.Std.Form, f.seeFloor = none → 0 < f.seeIndex → UserReady f r ∧ UserReady f a)
     (ref : (__DecodeA64 (real := real) r.regs._PC.toNat w : SailM Unit) r = .ok () t) :
     Decoded real Rel Stop w t a := by
-  obtain ⟨f,d,lim,x,data,st,sub,rfl,floor,pos,all⟩ := site
+  obtain ⟨f,d,lim,x,data,st,rfl,floor,pos,all⟩ := site
   obtain ⟨rr,ra⟩ := ready f floor pos
   obtain ⟨step,c,hc,cr,ca,rd,fr,_,_,_,safe⟩ := st.selectFull (real := real) data x rr feat
   have h := all c hc
@@ -74,7 +74,7 @@ theorem SysSiteAt.late {real : Type} [Sail.SailReal real] {r a : State} {w : Bit
     (ready : ∀ f : IsaWitness.Std.Form, f.seeFloor = none → 0 < f.seeIndex → UserReady f r)
     (t : State) (err : (__DecodeA64 (real := real) r.regs._PC.toNat w : SailM Unit) r =
       .error (.User (.Error_ExceptionTaken ())) t) : t.regs.PSTATE.EL ≠ 0#2 := by
-  obtain ⟨f,d,lim,x,data,st,_,rfl,floor,pos,all⟩ := site
+  obtain ⟨f,d,lim,x,data,st,rfl,floor,pos,all⟩ := site
   have rr := ready f floor pos
   obtain ⟨step,c,hc,cr,_,_,_,_,_,_,safe⟩ := st.selectFull (real := real) (t := r) data x rr rfl
   simp only [FormData.Step,st.plain,Bool.false_eq_true,↓reduceIte] at step

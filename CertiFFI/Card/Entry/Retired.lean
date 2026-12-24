@@ -91,6 +91,8 @@ def shape : Listing.Op → Shape
       IsaWitness.Forms.Impl.LdstKit.dbytes (LoadStore.LdrImmPost.dsz x),false,none⟩
   | .strPost x => .memory ⟨x.Rn,0,
       IsaWitness.Forms.Impl.LdstKit.dbytes (LoadStore.StrImmPost.dsz x),true,none⟩
+  | .strPre x => .memory ⟨x.Rn,LoadStore.StrImmPre.offset x,
+      IsaWitness.Forms.Impl.LdstKit.dbytes (LoadStore.StrImmPre.dsz x),true,none⟩
   | .ldrhPost x => .memory ⟨x.Rn,0,2,false,none⟩
   | .ldrbPost x => .memory ⟨x.Rn,0,1,false,none⟩
   | .strbPost x => .memory ⟨x.Rn,0,1,true,none⟩

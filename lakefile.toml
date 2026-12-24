@@ -12,7 +12,7 @@ rev = "11e140731e0eb16e72ea9ac21b1a29952cf80769"
 [[require]]
 name = "OSWitness"
 git = "https://github.com/CrocSwap/OSWitness.git"
-rev = "55ea644bba1c6fddc42c25fe21065744fb315e2a"
+rev = "ce9292ae47b50b6031b789011ae67810dc8dd0d5"
 
 [[lean_lib]]
 name = "CertiFFI.Abi"

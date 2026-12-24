@@ -40,11 +40,11 @@ both consumers. The CT0 setup follows the actual transition. -/
 theorem Leaf.project (leaf : Leaf op) (rec : Retired E P p op align) :
     SiteProof P p op.encode ∧
       ∀ (point : Point) (c : Context), UserCycle Rat fullInventory p.pre p.post →
-        Setup c.r0 (seeReset p.pre) →
+        Setup c.r0 (seeReset p.pre) → p.post.regs.PSTATE.BTYPE = 0#2 →
         (rule point op).view c E p.pre ∧ Setup c.r0 (seeReset p.post) := by
   refine ⟨leaf.replay P p,?_⟩
-  intro point c cyc init
-  refine pilotStep point leaf.check (atPilotAlign rec (.inr leaf.noData)) ?_ ?_ cyc init
+  intro point c cyc init zero
+  refine pilotStep point leaf.check (atPilotAlign rec (.inr leaf.noData)) ?_ ?_ cyc init zero
   · intro d hd
     rw [leaf.noData] at hd
     cases hd

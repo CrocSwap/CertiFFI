@@ -214,10 +214,10 @@ theorem Project.ofPlan (kernel : LinuxK) (log : Recorded plan E P n a z)
     (privateByte : ∀ q, P q → TagClosed E.writes q →
       Destination (fun pa => ¬ c.sec pa) (seeReset a) q 1) :
     Project plan E P c a n := by
-  intro p op d j hj pre pc retired cyc setup point branch
+  intro p op d j hj pre pc retired cyc setup zero point branch
   obtain ⟨check,align⟩ := cover _ _ _ pc
   have priv := StorePrivate.ofRecorded kernel log hj pre retired privateByte
-  exact pilotStep point check (atPilotAlign retired align) priv branch cyc setup
+  exact pilotStep point check (atPilotAlign retired align) priv branch cyc setup zero
 
 end CertiFFI.Programs.Signer.Function.Card.CTKernel.CT0Recorded
 end

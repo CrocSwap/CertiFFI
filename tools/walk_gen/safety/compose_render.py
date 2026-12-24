@@ -183,14 +183,17 @@ def render(program, path, *, scope, pre, post, image_type, base, names_only=Fals
                 perm = f"ReadOK s {prev}.V {address} {size} {data}"
             else:
                 perm = f"WriteNormalOK E s {address} {size}"
-            needs += [f"(span{i} : SpanAt {scope} {address} {size} {size})", f"(perm{i} : {perm})"]
+            byte_aligned = i in program.byte_aligned_loads
+            alignment = 1 if byte_aligned else size
+            needs += [f"(span{i} : SpanAt {scope} {address} {size} {alignment})", f"(perm{i} : {perm})"]
             if rn == 31:
                 needs.append(f"(stack{i} : stackOK {prev}.sp 31)")
             rhs = loop_memory.result(row, prev, address, data=data)
             new = "_after" if outer else f"({name} img {pre} {' '.join(loads)})"
             proof = loop_memory.step(row, i, pre=prev, post=new, address=address,
                                      addr_eq="rfl", span=f"span{i}", perm=f"perm{i}",
-                                     data=data, scope=scope, name=f"mem{i}", stack=f"stack{i}")
+                                     data=data, scope=scope, name=f"mem{i}", stack=f"stack{i}",
+                                     byte_aligned=byte_aligned)
             proof = "  " + proof.strip() + f"\n  obtain ⟨v{i},r{i},a{i},s{i},h{i}⟩ := mem{i} {state} {at} {snap}"
         elif row.flow == "next":
             need_flags = step.flags_in and not concrete

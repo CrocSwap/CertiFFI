@@ -56,7 +56,8 @@ theorem ReferenceCalls.late {G : Regs → Prop} {mem : Memory} {P : VA → Prop}
   | store value size span =>
     obtain ⟨profile, ram⟩ := f.store size span tc v
     exact lateWrite profile (accGPR0_store false tc v s.regs) value ram run
-  | load4 span _ => exact (f.word span tc v).late run
+  | load4 span _ => exact (f.single (.inl rfl) span tc v).late run
+  | load8 span _ => exact (f.single (.inr rfl) span tc v).late run
   | @loadPairAny va _ span _ =>
     by_cases align : va.toNat % 8 = 0
     · exact latePair f (.inr rfl) ⟨span.low,align,span.covers⟩ tc v run

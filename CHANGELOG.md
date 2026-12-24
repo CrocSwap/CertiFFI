@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+- In OSWitness an interrupt may now become pending, or replace one that is waiting, between any two steps of the
+  thread. These trust statements use the same step, so they now also speak about runs with such interrupts:
+  `Deploy.TrustV0`, `Deploy.Trust`, `Deploy.MemLink.TrustLink`, `Deploy.MemLink.TrustFrom`,
+  `Deploy.MemLink.TrustLinkFrom`, `Standard.SealStep.AdequateKernel` and `Standard.SealStep.AdequateObs`. Their Lean
+  text is the same; what they mean is wider.
+- Constants that do not fit their type are now refused. Check older specifications for them.
+- Helper definitions with the name of a library definition are now refused, and so is code that the program file loads
+  as writable. Check older specifications for them.
+- An author file is now refused if one of its names, for example `machine.ret`, replaces a library name in the concrete
+  examples that the tool generates. Certificates were not affected. Rename the definition if you see this.
+
 ## v0.1 (2026-12-22)
 
 - The walk generator now reads the namespace, entry point and symbols from each program’s profile.

@@ -130,7 +130,7 @@ theorem visit (v : (path c).visit a k y n) :
   obtain ⟨reg,cur,ss⟩ := x.snapshot d hk ok h.1.atPC st r
   rw [pc]
   exact ⟨_,_,_,x.timedPrefix d hk ok,h.1.atPC,st,h.1.image,
-    h.1.atAge x (callerBL x word) hk r,fun _ => (d.views x ok f reg cur ss).decode hk _⟩
+    h.1.atAge x (callerBL x word) (callerGo x word) hk r,fun _ => (d.views x ok f reg cur ss).decode hk _⟩
 
 end CertiFFI.Programs.Signer.Function.Card.CTKernel.CT0FeIsZero
 end

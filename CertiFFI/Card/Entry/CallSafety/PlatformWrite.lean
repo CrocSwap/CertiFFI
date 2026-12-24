@@ -109,7 +109,7 @@ private theorem ready {w : BitVec 32} (ft : FetchAt stS 0x48#64 w) :
     (by rw [seeReset_stS]; exact SynCore.userP) N (by simp [noLS]) (fun _ _ hw => hw)
 
 theorem initial (rwPage : d.writable = true) (pos : 0 < n) (hn : n ≤ 15)
-    (stat : ∀ i < n, LineCert.WordStatic (word d i)) :
+    (stat : ∀ i < n, LineCert.WordStatic (word d i)) (zero : d.btype = 0#2) :
     At (env d n ret) 0x48#64 (state d) := by
   unfold state
   have first : (env d n ret).code 0x48#64 (word d 0) := code d ret 0 pos
@@ -121,7 +121,7 @@ theorem initial (rwPage : d.writable = true) (pos : 0 < n) (hn : n ≤ 15)
     rw [scope.cfg] at hc
     cases hc
     exact small
-  · exact btype
+  · exact .inl (btype.trans zero)
   · rw [seeReset_stS]
     exact readDescDisjoint
 

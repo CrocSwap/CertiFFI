@@ -71,7 +71,7 @@ structure RegGuard (s : State) (w : BitVec 32) : Prop where
   small : Small s
   nr : CardNoRetry.NonRaiserWord w = true
   av : FormAvoidsOkPL @scallPT userPcall fullInventory rebuildAvoid w
-  bt : s.regs.PSTATE.BTYPE = 0#2
+  bt : BranchOk s
   sep : IsaWitness.Cycle.Proof.User.Translation.ReadDescDisjoint (seeReset s)
 
 structure RegPost (s t : State) (w : BitVec 32) (d : Nat) (v : BitVec 64) (fl : BitVec 4) : Prop where
@@ -124,7 +124,7 @@ theorem regForm {s : State} {pc : BitVec 64} {w : BitVec 32} (r : Ready s pc w)
     intro q
     rw [← IsaWitness.Std.Leak.AtEL.Irq.cfgAt_seeReset t q]
     exact (h2.2 q).trans (h1.2 q)
-  have rd := r.line (site := LineCert.siteReg w) site g.bt g.small
+  have rd := r.line (site := LineCert.siteReg w) site
   have out := Step.nzcvStep I₀ rfl fullInventory (fun _ => w) (fun _ => LineCert.siteReg w)
     IsaWitness.Export.C2.cfgAtControlLocal IsaWitness.Export.S4.s4_fetchInstr
     ⟨IsaWitness.Export.CallNoSee.primNoSee_call

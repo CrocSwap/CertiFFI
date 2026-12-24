@@ -2,6 +2,7 @@
 module
 public import CertiFFI.Programs.Signer.Function.Runtime.Proofs.KernelSeal
 public import CertiFFI.Card.Rules.Release.Export.OsMaintainedSeeReset
+public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.PendFacts
 public import CertiFFI.Card.Execution.Memory.Translation.AsyncMaintained
 public import CertiFFI.Card.Bridge.ModelIface.Step.Export.DebugOffRegs
 
@@ -14,6 +15,7 @@ open CertiFFI.Card.Rules.Release.Export.OsMaintainedSeeReset
 open CertiFFI.Card.Rules.Release.Export.SveV1Closed
 open OSWitness.Machine OSWitness.Deploy OSWitness.Contract OSWitness.Standard OSWitness.Linux
 open IsaWitness.Std IsaWitness.Std.Release IsaWitness.Std.Cycle IsaWitness.Std.UserView
+open CertiFFI.Card.Rules.Release.Export.SvebEnvRebuild (SamePend)
 
 attribute [local instance] step_StepFacts step_S3ExecSet modelFacts_ForArch modelFacts_Add_PairReads
 variable {vvar vdso : OSWitness.Machine.VA}
@@ -24,12 +26,12 @@ variable {vvar vdso : OSWitness.Machine.VA}
 /-- Changes to residency or stored bytes need not preserve the entire
 kernel record. They do preserve all six fields of the deployment seal. -/
 theorem seal_env_fields {L : Launcher} (chain : EnvChain (linuxOS vvar vdso fa) D tid k s kp p) :
-    p.regs = s.regs ∧ kp.mlockedAll = k.mlockedAll ∧ kp.stackReserve = k.stackReserve ∧
+    SamePend s.regs p.regs ∧ kp.mlockedAll = k.mlockedAll ∧ kp.stackReserve = k.stackReserve ∧
     (SealedK L tid k → SealedK L tid kp) := by
   induction chain with
-  | done h => exact ⟨h.1.symm, rfl, rfl, id⟩
+  | done h => exact ⟨.of_eq h.1.symm, rfl, rfl, id⟩
   | env h he hq _ _ ih =>
-    refine ⟨ih.1.trans (hq.trans h.1.symm), ?_⟩
+    refine ⟨(SamePend.of_eq (hq.trans h.1.symm)).trans ih.1, ?_⟩
     obtain ⟨_, lock, stack, hseal⟩ := ih
     rcases D.envNamed _ _ _ _ _ he with
       ⟨hk, _⟩ | ⟨hk, _⟩ | ⟨⟨_, _, hk, _⟩, _⟩ | ⟨⟨_, _, hk, _⟩, _⟩ | ⟨hk, _⟩ | ⟨hk, _⟩
@@ -37,9 +39,12 @@ theorem seal_env_fields {L : Launcher} (chain : EnvChain (linuxOS vvar vdso fa) 
       rw [hk] at lock stack hseal
       exact ⟨lock, stack, fun hs => hseal
         ⟨hs.filter, hs.nnp, hs.dump, hs.single, hs.handlers, hs.locked⟩⟩
+  | arrive h arrives _ ih =>
+    obtain ⟨i, rfl⟩ := arrives
+    exact ⟨((SamePend.of_eq h.1.symm).trans ⟨some i, rfl⟩).trans ih.1, ih.2⟩
 
 theorem seal_env {L : Launcher} (chain : EnvChain (linuxOS vvar vdso fa) D tid k s kp p)
-    : p.regs = s.regs ∧ (SealedK L tid k → SealedK L tid kp) := by
+    : SamePend s.regs p.regs ∧ (SealedK L tid k → SealedK L tid kp) := by
   have h := seal_env_fields (L := L) chain
   exact ⟨h.1, h.2.2.2⟩
 
@@ -54,14 +59,12 @@ theorem os_resume (d : DeploymentConstraints (linuxOS vvar vdso fa))
     OsMaintainedPremises (seeReset s) :=
   osMaintained_seeReset (d.maintains s k tid inv quiet ⟨cpu, placed, here⟩ off) be user ns
 
-/-- B2 to B3. A register-preserving environment chain may still change
+/-- B2 to B3. An environment chain keeps the registers except the pending interrupt and may change
 memory. Demand backing at the new endpoint rather than reusing old RAM. -/
 theorem os_env (chain : EnvChain (linuxOS vvar vdso fa) D tid k s kp p)
-    (os : OsMaintainedPremises (seeReset s)) (el : s.regs.PSTATE.EL = 0#2)
+    (os : OsMaintainedPremises (seeReset s)) (kept : CycleReadyKept (seeReset s))
+    (ns : NonSecureCycle (seeReset s).regs)
     (ram : DataMemoryBacked (seeReset p)) : OsMaintainedPremises (seeReset p) := by
-  have regs : (seeReset p).regs = (seeReset s).regs := by
-    simp only [seeReset, (seal_env (L := sealLauncher) chain).1]
-  have dbg := CertiFFI.Card.Bridge.ModelIface.Step.Export.DebugOffRegs.debugOff_of_regs regs os.debugOff
-  exact CertiFFI.Card.Execution.Std.Release.OsMaintainedPremises.of_regs_eq os regs el dbg ram
+  exact PendFacts.os_of_pend (seal_env (L := sealLauncher) chain).1.seeReset os kept ns ram
 
 end CertiFFI.Programs.Signer.Runtime.T3

@@ -9,6 +9,24 @@ an operating system that interrupts it whenever it likes.
 CertiFFI proves things about that binary. It takes the actual Arm instructions in the file you ship and shows, in
 [Lean](https://lean-lang.org), that running them gives the right answer.
 
+## Three parts
+
+CertiFFI has three parts, and each is as important as the others.
+
+1. **The foundation.** A description in Lean of what Arm instructions, memory and Linux do, and the theorems built on
+   it.
+2. **The generator.** It reads the binary and your description of what a function should compute. From them it writes
+   the exact claim and most or all of the proof. Lean checks every proof, so a wrong proof can't slip through. But
+   nothing independent checks yet that the claim says what it should, or that the address and the machine code in it
+   were copied correctly from your binary. Read the claim and compare the code with your binary, or trust the
+   generator for this part.
+3. **Protection against misleading claims.** A proof can be correct and still say something else than you think. For
+   example, `x < 256` on an 8-bit number is never true, because 256 wraps around to 0. The tool refuses this and other
+   traps that we know how to detect, and the guide names more.
+
+The third part has a limit. The tool can't check that your description says what you meant. Somebody still has to read
+it.
+
 ## Why you might care
 
 For most software, tests and code review are enough. For some, one wrong instruction means a forged signature, a leaked
@@ -31,7 +49,9 @@ also meet the conditions written in the statement.
 
 **None of the three covers an ordinary interrupt that arrives while the function is running**, such as the timer that
 Linux uses to switch between programs. On a normal system that can happen in any run, and for such a run we claim
-nothing yet. Pauses for page faults are covered, as described below.
+nothing yet. The formal statements now include such runs. We don't count that as a result yet: this release has no
+worked example showing that all their conditions can hold in such a run. Pauses for page faults are covered, as
+described below.
 
 | Function | What is proved |
 |---|---|
@@ -53,7 +73,9 @@ nothing yet. Pauses for page faults are covered, as described below.
   is chosen.
 - **It is about one exact program file**, placed at one fixed address in memory.
 - **It is about one kind of machine.** The conditions name the processor cores of the NVIDIA GB10 and a Linux kernel
-  running at EL2. Other Arm processors and virtual machines are outside the claim.
+  running at EL2. Other Arm processors and virtual machines are outside the claim. If Linux pauses the function, the
+  claims cover the run only if the function continues with the same hidden processor settings as before. The GB10 has two
+  kinds of core, and we haven't compared all of these settings between them.
 - **It is about one kind of process.** The process has a single thread, blocks every signal that can be blocked and runs
   under the signing program's own system-call filter. It has no device memory mapped, and the function is called
   directly, not through a pointer or a dynamic-linking stub.

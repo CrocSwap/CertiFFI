@@ -78,7 +78,7 @@ local instance : IsaWitness.ModelIface.Arch.ArchFacts.Memory.Internal.StoreLocal
 structure WriteGuard (s : State) (w : BitVec 32) (rn : BitVec 5) (va : BitVec 64) (n : Nat) : Prop where
   nr : CardNoRetry.NonRaiserWord w = true
   av : FormAvoidsOkPL @scallPT userPcall fullInventory rebuildAvoid w
-  bt : s.regs.PSTATE.BTYPE = 0#2
+  bt : BranchOk s
   oa : ∀ c, cfgAt (seeReset s) s.regs._PC = some c → c.oaBits < 56
   sep : IsaWitness.Cycle.Proof.User.Translation.ReadDescDisjoint (seeReset s)
   na : WriteNoAlias (seeReset s) va n
@@ -124,7 +124,7 @@ theorem storeU {s : State} {pc : BitVec 64} {w : BitVec 32} (r : Ready s pc w)
     intro q
     rw [← IsaWitness.Std.Leak.AtEL.Irq.cfgAt_seeReset t q]
     exact (h2.2 q).trans (h1.2 q)
-  have rd := r.line (site := LineCert.siteStoreUB w see sz rn off) site g.bt g.oa
+  have rd := r.line (site := LineCert.siteStoreUB w see sz rn off) site
   obtain ⟨hp, hg, hk, hf, hb⟩ := storeStepB I₀ rfl fullInventory
     (fun _ => w) (fun _ => LineCert.siteStoreUB w see sz rn off)
     IsaWitness.Export.C2.cfgAtControlLocal IsaWitness.Export.S4.s4_fetchInstr

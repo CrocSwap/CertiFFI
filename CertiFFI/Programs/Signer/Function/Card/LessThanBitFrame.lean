@@ -188,9 +188,9 @@ theorem card_viewFrame {vvar vdso : VA}
       exact hcont va hF hlo)
     (fun a0 a1 a2 a3 b0 b1 b2 b3 g0 s0 kE k s kp p hB ⟨hpres, hcont, _⟩ he hP => by
       have hels := el0_of_bodyXVF I hI inv hB
-      have hreg := envChain_regs he
+      obtain ⟨_, hreg⟩ := envChain_regs he
       have help : p.regs.PSTATE.EL = 0#2 := by rw [hreg]; exact hels
-      exact ⟨presV1_trans hpres (presV1_of_regFrameV1 hels (regFrameV1_of_eq hreg)),
+      exact ⟨presV1_trans hpres (presV1_of_regFrameV1 hels (by rw [hreg]; exact regFrameV1_refl _)),
         fun va hF hlo => ((hP help).2.2.2.2 va hF).trans (hcont va hF hlo),
         fun _ => (hP help).1.feat⟩)
     sealOff x ys ks hlen hT

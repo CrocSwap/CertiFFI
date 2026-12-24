@@ -267,7 +267,7 @@ omit hP hClean hDraws in
 theorem siteLdpPost_of_view {canon : InventoryWitnesses} {u : State} {c : Translate.Cfg}
     {acc : AccessDescriptor} (x : Forms.LoadStore.LdpPost.Fields) (lo hi : BitVec 64)
     (w : BitVec 32)
-    (H : S3HypFullG canon inv u c acc) (hbt : u.regs.PSTATE.BTYPE = 0#2)
+    (H : S3HypFullG canon inv u c acc) (hbt : Walk.BranchOk u)
     (hspA : x.Rn.toNat = 31 →
       (u.regs.SP_EL0 != ArmFull.Functions.Align_bits u.regs.SP_EL0 16) = false)
     (hv : LdpView (KitLdpPost.baseVal x.Rn u.regs) lo hi u) :
@@ -305,7 +305,7 @@ tag-check flag `tc x` and the SP alignment check). -/
 theorem siteLdpB_of_view {canon : InventoryWitnesses} {u : State} {c : Translate.Cfg}
     {acc : AccessDescriptor} (x : Forms.LoadStore.LdpOffset.Fields) (lo hi : BitVec 64)
     (w : BitVec 32)
-    (H : S3HypFullG canon inv u c acc) (hbt : u.regs.PSTATE.BTYPE = 0#2)
+    (H : S3HypFullG canon inv u c acc) (hbt : Walk.BranchOk u)
     (hspA : x.Rn.toNat = 31 →
       (u.regs.SP_EL0 != ArmFull.Functions.Align_bits u.regs.SP_EL0 16) = false)
     (hv : LdpView (KitLdpPost.baseVal x.Rn u.regs + Forms.LoadStore.LdpOffset.offset x) lo hi

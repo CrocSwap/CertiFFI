@@ -10,17 +10,17 @@ open OSWitness.Contract OSWitness.Deploy OSWitness.Standard
 open CertiFFI.Card.Rules.Release.Export
 set_option autoImplicit false
 
-/-- The T fields alone depend only on registers. This does not transport any
+/-- The T fields alone depend only on registers, and not on the pending interrupt. This does not transport any
 translation, descriptor, backing, residency or view fact across the segment. -/
-theorem of_regs {a b : State} (eq : b.regs = a.regs)
+theorem of_regs {a b : State} (pend : SvebEnvRebuild.SamePend a.regs b.regs)
     (run : S3RebuildStart.EntryRun (seeReset a))
     (next : Register.BTypeNext.get (seeReset a).regs = 0#2)
     (enc : a.regs.«__ThisInstrEnc» ≠ .__T16) :
     S3RebuildStart.EntryRun (seeReset b) ∧
       Register.BTypeNext.get (seeReset b).regs = 0#2 ∧ b.regs.«__ThisInstrEnc» ≠ .__T16 := by
-  have reset : (seeReset b).regs = (seeReset a).regs :=
-    congrArg (Register.SEE.set (-1)) eq
-  refine ⟨⟨?_, ?_, ?_, ?_, ?_, ?_⟩, ?_, eq ▸ enc⟩
+  obtain ⟨_, reset⟩ := pend.seeReset
+  obtain ⟨_, eq⟩ := pend
+  refine ⟨⟨?_, ?_, ?_, ?_, ?_, ?_⟩, ?_, by rw [eq]; exact enc⟩
   all_goals rw [reset]
   exact run.el0
   exact run.aarch64

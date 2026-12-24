@@ -32,7 +32,7 @@ system-instruction witness supplied by its leaf. Both use the same cursor. -/
 def EntrySite (s : State) (L : CtKernelLayout) (a : CtSignArgs)
     (system : RunStep → BitVec 32 → Prop) (p : RunStep) (w : BitVec 32) : Prop :=
   w.extractLsb' 12 20 ≠ 0xD69F0#20 ∧
-    ((CardNoRetry.NonRaiserWord w = true ∧ FullResidue s (ctFullScope L a) p w) ∨ system p w)
+    ((CertiFFI.Card.Entry.NoRetryWord w ∧ FullResidue s (ctFullScope L a) p w) ∨ system p w)
 
 /-- Site certificates have the same endpoints and length as the returning run. -/
 def ReturnSites (r : LaunchRecord) (L : CtKernelLayout) (a : CtSignArgs)
@@ -42,22 +42,23 @@ def ReturnSites (r : LaunchRecord) (L : CtKernelLayout) (a : CtSignArgs)
 
 theorem ReturnSites.forms (sites : ReturnSites r L a (imageEnv L a img) k s system)
     (core : OnCore s) (dis : CtSignDisjoint L a)
+    (start : s.regs.PSTATE.BTYPE = 0#2)
     (special : ∀ p w, Reference (ctFullScope L a) p w → CleanSpan p p.pre.regs._PC 4 →
-      Cursor (imageEnv L a img).code p.pre p.pre.regs._PC w →
+      Cursor (imageEnv L a img).code p.pre p.pre.regs._PC w → p.pre.regs.PSTATE.BTYPE = 0#2 →
       w.extractLsb' 12 20 ≠ 0xD69F0#20 → system p w →
       Form (ctFullScope L a) (entryConfig r (ctFullScope L a) (MachineProfile s)) k p) :
     ReturnForms r L a (imageEnv L a img) k s := by
   intro n t run ret xs ks os path len each
-  refine (sites n t run ret).forms ?_ ?_ path len each
+  refine (sites n t run ret).forms ?_ ?_ trivial start path len each
   · intro pc region
     have low := dis.low_half _ (.inl (region 0 (by decide)))
     simp at low
     exact ⟨by omega,fun i hi => ⟨⟨_,.inl (region i hi),rfl⟩,dis.codeClear (region i hi)⟩⟩
-  · rintro p w ref clean cur ⟨plain,ev⟩
+  · rintro p w ref clean cur bt ⟨plain,ev⟩
     rcases ev with ⟨nr,residue⟩ | sys
     · obtain ⟨_,chip⟩ := core
-      exact liveForm (RowEvidence.ofReady ref cur.ready clean cur.bt nr plain) residue chip
-    · exact special p w ref clean cur plain sys
+      exact liveForm (RowEvidence.ofReady ref cur.ready clean bt nr plain) residue chip
+    · exact special p w ref clean cur bt plain sys
 
 end CertiFFI.Programs.Signer.Function.Card.CTKernel
 end

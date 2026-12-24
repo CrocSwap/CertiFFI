@@ -46,7 +46,7 @@ def _case(fn, abi, layout, dst, src, kind, xs, ys):
     return f"""namespace {kind}Case
 abbrev args : SynCore.Input :=
   ⟨page, ((((Vector.replicate 31 0).setIfInBounds {abi.target} {dst}).setIfInBounds
-    {abi.source} {src}).setIfInBounds {abi.length} {n}).setIfInBounds 30 stopPC, 0x2000, false⟩
+    {abi.source} {src}).setIfInBounds {abi.length} {n}).setIfInBounds 30 stopPC, 0x2000, false, 2#2⟩
 abbrev start := @Platform.Linked.state args mapping {fn.pc}#64
 abbrev req : WordLoop.Request := {xs}
 abbrev selectors : List (StoreLoop.Source32 req.length) := {selectors}

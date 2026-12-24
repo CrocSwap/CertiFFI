@@ -4,11 +4,13 @@ public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.HistoryCycles
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.EnvQuiet
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.SuffixBody
 public import OSWitness.Standard.V1Call
+public import OSWitness.Deploy.ArrivalView
 
 /-!
 # View preservation on the signer's raw environment segments
 
-A raw environment action carries EnvStepSC, which excludes peer writes.
+A raw environment action carries EnvStepSC, which excludes peer writes, or is an arriving
+interrupt, which the program does not see.
 An arbitrary EnvChain admits peer writes and is insufficient here. Follow
 the kernel's current vvar regions and their top-byte aliases.
 -/
@@ -143,8 +145,11 @@ theorem kernel_at_cycle_prefix {i0 i : Nat} {Q : LinuxK → Prop}
         cases Option.some.inj (hj.symm.trans ht)
         exact env
       rw [eq] at lo hi
-      obtain ⟨b, hb, _, _, _, _, _, _, sc, _⟩ := raw_env run hj env hk
+      obtain ⟨b, hb, step⟩ := raw_env run hj env hk
       cases Option.some.inj (hl.symm.trans hb)
+      rcases step with ⟨_, _, _, _, _, _, sc, _⟩ | ⟨_, record, _⟩
+      rotate_left
+      · rw [record]; exact ih _ hk lo hi
       rw [hn] at sc
       obtain ⟨reg, lazy⟩ := envSC_kernel sc
       exact stable _ _ reg lazy (ih _ hk lo hi)
@@ -204,11 +209,19 @@ private theorem viewKept_interval
     have bound := (List.getElem?_eq_some_iff.mp ht).choose
     have hu : seq[m]? = some seq[m] := List.getElem?_eq_some_iff.mpr ⟨by omega, rfl⟩
     have same := before _ hu
-    obtain ⟨l, hl, _, _, _, _, _, _, sc, _, regs, _⟩ :=
-      raw_env run hu (env.2 m _ (Nat.le_refl _) lt hu) first
-    rw [run.2.2.2.2.1 _ _ hu] at sc
-    obtain ⟨registration, subset⟩ := envSC_kernel sc
-    have kept := viewKept_envSC sc regs lazy rseq sep
+    obtain ⟨l, hl, step⟩ := raw_env run hu (env.2 m _ (Nat.le_refl _) lt hu) first
+    have facts : l.rseqReg (tidOf main) = k.rseqReg (tidOf main) ∧
+        (∀ va, l.lazyFree va → k.lazyFree va) ∧
+        ViewKept (linuxOS vvar vdso fa) F k (userSide seq[m].pre) l (userSide seq[m].post) := by
+      rcases step with ⟨_, _, _, _, _, _, sc, _, regs, _⟩ | ⟨_, record, arrives, _⟩
+      · rw [run.2.2.2.2.1 _ _ hu] at sc
+        obtain ⟨registration, subset⟩ := envSC_kernel sc
+        exact ⟨registration, subset, viewKept_envSC sc regs lazy rseq sep⟩
+      · subst record
+        refine ⟨rfl, fun _ h => h, ?_⟩
+        rw [arrives.userSide]
+        exact viewKept_same ⟨rfl, rfl⟩
+    obtain ⟨registration, subset, kept⟩ := facts
     have regions : l.regions = k.regions := funext kept.2.1
     have sep' : ∀ va, F va → ∀ w, VvarByte l w → ¬ TagAlias w va := by
       simp only [VvarByte, regions]

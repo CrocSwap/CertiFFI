@@ -29,7 +29,7 @@ class WitnessTest(unittest.TestCase):
         self.assertIn("(List.range' 1 1)", text)
         self.assertIn("mapping.outputOK 8176 16", text)
         self.assertIn("abbrev machine := Platform.Linked.outputEnv page sites stopPC 8176 16", text)
-        self.assertIn("setIfInBounds 30 stopPC, 0x2000, false⟩", text)
+        self.assertIn("setIfInBounds 30 stopPC, 0x2000, false, 2#2⟩", text)
         self.assertIn("entered stackByteGrant stackEntry stopLow rfl", text)
         self.assertIn("loadedHere machineSafe", text)
         self.assertIn("Recorded accessPlan machine (stackScope start) steps start dst", text)
@@ -45,7 +45,7 @@ class WitnessTest(unittest.TestCase):
                     {"walk": Interface(0, 0, 1), "spill": framed(Interface(0, 0), 16)})
         self.assertIn("outputEnv page sites stopPC 20480 0", text)
         self.assertIn("(entered 1) oneInput stopLow rfl", text)
-        self.assertEqual(text.count("0x5000, false⟩"), 2)
+        self.assertEqual(text.count("0x5000, false, 2#2⟩"), 2)
 
     def test_mixed_frames_share_one_stack(self):
         text = show([symbol("plain", 32), symbol("small", 64), symbol("deep", 96)],
@@ -57,7 +57,7 @@ class WitnessTest(unittest.TestCase):
             self.assertIn(f"outputEnv page sites stopPC {base} {size}", text)
         self.assertEqual(text.count("theorem stackByteGrant"), 2)
         self.assertEqual(text.count("Recorded accessPlan machine (fun _ => False)"), 1)
-        self.assertEqual(text.count("setIfInBounds 30 stopPC, 0x2000, false⟩"), 3)
+        self.assertEqual(text.count("setIfInBounds 30 stopPC, 0x2000, false, 2#2⟩"), 3)
 
     def test_sparse_and_reordered(self):
         text = show([symbol("second", 260), symbol("first", 32)],

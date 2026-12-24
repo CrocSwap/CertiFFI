@@ -40,10 +40,19 @@ BLANK = set("\u115f\u1160\u2800\u3164\uffa0")
 def visible(text):
     """Refuse characters that a reader cannot see, or that alter how others are shown."""
     for number, line in enumerate(re.split(r"\r?\n", text), 1):
+        quoted = re.search(r"«(?:\d[^»]*|[^»]*[^\w.$»][^»]*)»", line)
+        require(not quoted, f"author file line {number}: the name {quoted and quoted[0]} reads like an expression")
         for c in line:
             kind = unicodedata.category(c)
             require(c == " " or not (kind[0] in "CMZ" or c in BLANK),
                     f"author file line {number}: unusual invisible character U+{ord(c):04X}")
+
+
+def reordered(certify, parameters):
+    """Names that the header and the model share, if they stand in another order. Else None."""
+    header = re.findall(r"\(([^\s():]+):", certify)
+    ours, theirs = ([n for n in a if n in b] for a, b in ((header, parameters), (parameters, header)))
+    return (ours, theirs) if ours != theirs else None
 
 
 def preamble(ns, *, budget=False):
@@ -515,8 +524,10 @@ def _summary(report):
             example = ("empty and singleton arrays" if array else "zero and nonzero scalar inputs")
         if report["abi"] == "table":
             example = "one concrete entry with all fixed tables"
-            grant = (" Each fixed table must be readable at its declared extent, aligned to "
-                     "the element size and end at or below 2^55. At entry every table must contain "
+            grant = (" Each fixed table must be readable at its declared extent and end at or "
+                     "below 2^55. A 64-bit table read at least once and only by unsigned immediate-offset "
+                     "LDR X may start at any address. Every other table must be aligned to its "
+                     "element size. At entry every table must contain "
                      "its listed values. Overlapping tables must agree on shared bytes.")
         if report["abi"] == "record":
             example = "empty, matching and nonmatching record arrays"
@@ -557,8 +568,13 @@ def _summary(report):
                       "so spilled values, including secrets, can remain there.")
         count = ("Run and Recorded share a step count. This gives no formula or timing guarantee.\n"
                  if report["abi"] == "values" else "")
+        warning = "".join(
+            f"WARNING: the header passes {', '.join(ours)} in this order, but {model} names its parameters in the "
+            f"order {', '.join(theirs)}. Arguments go by position, not by name. Check that this is what you mean.\n"
+            for model, ours, theirs in report.get("reordered", ()))
         return (f"PASS  {theorem}\n"
                 f"{subject}: {models}, as defined in the author file.\n"
+                f"{warning}"
                 "For every valid entry with the declared code loaded and a matching access plan, "
                 "there is a run without interruption to the return address in X30 with the model "
                 "result, promised register preservation and recorded accesses.\n"
@@ -572,9 +588,10 @@ def _summary(report):
                 "CodeDet requires a unique instruction at each code address.\n"
                 "Entry requires EL0, ordinary memory with well-formed address translation, page tables "
                 "that EL0 cannot read and that share no 4 KiB page with memory it can write, physical "
-                "addresses of fewer than 56 bits, no pending interrupt, X30 below 2^55 and BTYPE = 0, "
-                "as after a direct call. A call through a function pointer or a dynamic-linking (PLT) stub "
-                "is outside this guarantee. No device memory may be mapped anywhere in the program's "
+                "addresses of fewer than 56 bits, no pending interrupt, X30 below 2^55 and either "
+                "BTYPE = 0, as after a direct call, or a first instruction on a page that is not BTI-guarded. "
+                "A call through a function pointer or a dynamic-linking (PLT) stub is covered only if that "
+                "page is not BTI-guarded. No device memory may be mapped anywhere in the program's "
                 "address range, even if the program has no permission to access it or the function does "
                 "not use it. " + SETUP + grant +
                 f"\nConcrete witnesses checked for {example}.")
@@ -695,6 +712,32 @@ def show_goals(out, text, ns, lake, report):
         pass
 
 
+def misfit(out, text, source, start, ns, lake, report):
+    """A number too large for its type can be why a proof failed. If so, name it.
+
+    The run has failed already. This elaborates the definitions above the first certify line.
+    """
+    first = _DECLARATION.search(typed_spec._headers(text)).start()
+    if not re.search(r"\d{3}|0[xX]|\^", text[:first]):
+        return  # No number above 99, so do not spend the time.
+    copy = out / "numbers" / "Author.lean"
+    copy.parent.mkdir()
+    copy.write_text(source[:source.index(text[:first]) + first], encoding="utf-8")
+    olean = copy.with_suffix(".olean").resolve()
+    command = [*lake, "env", "lean", "-j1"]
+    try:
+        record_command(out, "Definitions", [*command, f"--root={olean.parent}", "-o", str(olean),
+                                            str(copy.resolve())], report)
+        record_command(out, "numbers", [*command, "--run", str(ACCEPT), "numbers",
+                                        str((out / "Author.lean").resolve()), start, ns, str(olean)], report)
+    except RuntimeError:
+        log = out / "numbers.log"
+        answer = log.read_text(errors="replace").strip().splitlines()[-1:] if log.is_file() else []
+        if answer and answer[0].startswith('{"') and '"refused"' in answer[0]:
+            report["stage"] = "model"
+            decision(answer[0])
+
+
 def witnessed(kind, abi, rows=()):
     """The concrete uses that the generated witness module proves for one function."""
     if kind == "values":
@@ -803,11 +846,16 @@ def run_case(elf, source_file, attempt, out, ns, gen, result):
                     exhausted((out / "Author.log").read_text(errors="replace"))):
                 result["exhausted"] = True
                 show_goals(out, text, ns, lake, result)
+            misfit(out, text, source, start, ns, lake, result)
             raise
         # Read the words again with the library's notation, and inspect the elaborated model.
         result["stage"] = "model"
-        require(ask("model", "model", rendered, start, ns) == reading,
-                "the library changes how the author file is read")
+        again = ask("model", "model", rendered, start, ns)
+        parameters = again.pop("parameters")
+        require(again == reading, "the library changes how the author file is read")
+        result["reordered"] = [(model, *order) for model, certify, names in
+                               zip(reading["models"], reading["certify"], parameters, strict=True)
+                               if (order := reordered(certify, names))]
         build("Gen.Witnesses")
         result["stage"] = "acceptance"
         _, interfaces = interfaces_for(text, kind)
