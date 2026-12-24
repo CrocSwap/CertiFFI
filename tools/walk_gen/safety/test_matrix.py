@@ -212,9 +212,9 @@ certify Unit.f (a : U32 @ x3) (b : U32 @ x2) returns U32 @ x1 frame 0 keeps abi
         self.assertNotIn("INTERRUPTED", summary(report))
         gap = dict(function="g", word=0, instruction="strPre", reason="no retry proof for this instruction")
         text = summary({**report, "interrupted": dict(symbols=["f"], missing={"g": gap, "h": gap})})
-        self.assertIn("INTERRUPTED RUNS: f.interrupted is proved for the same model. ", text)
-        for condition in ("a direct call", "GB10", "a single thread", "assumed, not proved", "Entry and Physical in",
-                          "Fetches in", "at its first return", "are not covered", "It does not promise"):
+        self.assertIn("INTERRUPTED RUNS: proved for the same models: f.interrupted. These", text)
+        for condition in ("a direct call", "GB10", "no other thread", "assumed, not proved", "Entry and Physical in",
+                          "leaves open", "Fetches in", "at its first return", "are not covered", "It does not promise"):
             self.assertIn(condition, text)
         for path in re.findall(r"CertiFFI/\S+\.lean", text):
             self.assertTrue((Path(__file__).parents[3] / path).is_file(), path)

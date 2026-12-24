@@ -391,8 +391,16 @@ def summary(report):
 
 
 # The guide holds the full list. `At` in the theorem is the exact condition.
-INTERRUPTED = ("Entry and Physical in CertiFFI/Card/Entry/Interrupted.lean and Fetches in "
-               "CertiFFI/Programs/Signer/Function/Runtime/EntryCard/Actual.lean")
+INTERRUPTED = (
+    "These theorems ask for more than the certificate: a direct call, a GB10 core under Linux at EL2, no other "
+    "thread taking part, no instruction fetched through an address translation that the architecture leaves open, "
+    "and a kernel that gives back the same registers, declared memory and processor settings after every "
+    "interruption. That last point is assumed, not proved. The full conditions are Entry and Physical in "
+    "CertiFFI/Card/Entry/Interrupted.lean and Fetches in "
+    "CertiFFI/Programs/Signer/Function/Runtime/EntryCard/Actual.lean. Under them, every execution that returns "
+    "has, at its first return, the same user registers and declared memory as the certified run, and on the way it "
+    "writes only where the certificate allows. A signal handler on this thread, a debugger that changes registers "
+    "and a system call are not covered. It does not promise that the execution returns.")
 SETUP = ("The processor and system must meet the setup conditions listed in docs/MATRIX.md under "
          "Processor and system setup. For example, the processor must have FEAT_LSE2 and must not "
          "have FEAT_MTE2. The program must run directly under an operating system kernel at EL2 (VHE host "
@@ -470,16 +478,8 @@ def _summary(report):
             f"order {', '.join(theirs)}. Arguments go by position, not by name. Check that this is what you mean.\n"
             for model, ours, theirs in report.get("reordered", ()))
         asked = report.get("interrupted", {"symbols": (), "missing": {}})
-        proved = [f"{fn}.interrupted" for fn in asked["symbols"]]
-        interrupted = "" if not proved else (
-            f"INTERRUPTED RUNS: {', '.join(proved)} {'is' if len(proved) == 1 else 'are'} proved for the same "
-            f"model{'' if len(proved) == 1 else 's'}. This asks for more than the certificate: a direct call, a GB10 "
-            "core under Linux at EL2, a single thread, and a kernel that gives back the same registers, declared "
-            "memory and processor settings after every interruption. That last point is assumed, not proved. "
-            f"The full conditions are {INTERRUPTED}. Under them, every execution that returns has, at its first "
-            "return, the same user registers and declared memory as the certified run, and on the way it writes "
-            "only where the certificate allows. A signal handler on this thread, a debugger that changes registers "
-            "and a system call are not covered. It does not promise that the execution returns.\n")
+        proved = ", ".join(f"{fn}.interrupted" for fn in asked["symbols"])
+        interrupted = f"INTERRUPTED RUNS: proved for the same models: {proved}. {INTERRUPTED}\n" if proved else ""
         interrupted += "".join(
             f"NO RESULT FOR INTERRUPTED RUNS of {fn}: word {gap['word']} ({gap['instruction']})"
             f"{'' if gap['function'] == fn else ' in ' + gap['function'] + ', which it reaches'}: {gap['reason']}. "
