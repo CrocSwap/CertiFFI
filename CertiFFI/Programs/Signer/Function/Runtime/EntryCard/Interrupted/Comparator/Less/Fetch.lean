@@ -15,7 +15,6 @@ set_option autoImplicit false
 open CertiFFI.Programs.Signer.Runtime.EntryCard.Interrupted.ReturnPage
 open CertiFFI.Programs.Signer.Runtime.EntryCard.Interrupted.KernelFetch
 open Sail ArmFull ArmFull.Functions
-open CertiFFI.Programs.Signer.Runtime.EntryCard.Interrupted.Comparator.Start (memC)
 open CertiFFI.Programs.Signer.Runtime.EntryCard.Interrupted.Comparator.Less.Start CertiFFI.Programs.Signer.Runtime.EntryCard.Interrupted.Comparator.InsideReturned
 open CertiFFI.Programs.Signer.Runtime.EntryCard.Interrupted.Comparator.Returned (g0 sp0)
 set_option maxRecDepth 1000000

@@ -11,8 +11,8 @@ open CertiFFI.Card.Interrupt.Entry CertiFFI.Card.Interrupt.Entry.Interrupted
 namespace CertiFFI.Programs.Signer.Runtime.EntryCard.Interrupted.PageOne.ReturnFetch
 open Sail ArmFull ArmFull.Functions
 open CertiFFI.Programs.Signer.Runtime.EntryCard.Interrupted.ReturnPage (patchR holdsBoot)
-open CertiFFI.Programs.Signer.Runtime.EntryCard.Interrupted.KernelFetch hiding fetched
-open CertiFFI.Programs.Signer.Runtime.EntryCard.Interrupted.PageOne.Kernel (ra fetched)
+open CertiFFI.Programs.Signer.Runtime.EntryCard.Interrupted.KernelFetch
+open CertiFFI.Programs.Signer.Runtime.EntryCard.Interrupted.PageOne.Kernel (ra)
 abbrev uu := PageOne.Kernel.u
 set_option maxRecDepth 1000000
 set_option maxHeartbeats 4000000
@@ -40,7 +40,7 @@ theorem step : (q mem).regs.bank_Bool .__InstructionStep = false := by krfl
 /-- The fetch of the return instruction succeeds on every memory with these 36 bytes. -/
 theorem all {m : PageOne.Kernel.Mm} (hyp : Holds m) : PageOne.FetchOk gS spS m := by
   refine every (fun h => ⟨?_⟩) hyp
-  obtain ⟨f, eqn, regs, kept⟩ := KernelFetch.fetched h rfl good same two step
+  obtain ⟨f, eqn, regs, kept⟩ := fetched h rfl good same two step
   exact ⟨f, (q_eq mem) ▸ eqn, regs.trans (by rw [q_eq]; rfl), kept⟩
 theorem fetchOk : PageOne.FetchOk gS spS memS := all hyp
 end CertiFFI.Programs.Signer.Runtime.EntryCard.Interrupted.PageOne.ReturnFetch

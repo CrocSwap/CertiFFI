@@ -72,16 +72,17 @@ theorem fetched {m : Mm} {s : St} (hyp : Holds m) (start : s.mem = m)
     rfl
 
 /-- A memory with the 36 bytes for which `Q` is false, if there is one. The kernel of Lean computes the
-fetch only on a closed term, not on a variable, so an example computes it on this memory. Nothing about
-it is known except the 36 bytes. -/
+fetch only on a closed term, not on a variable, so an example computes it on this memory. If there is
+none, it is an arbitrary memory. So the 36 bytes are not a fact about it: `every` supplies them as a
+hypothesis. -/
 def pick (Q : Mm → Prop) : Mm := Classical.epsilon fun m => Holds m ∧ ¬ Q m
 
 /-- What holds for the picked memory holds for every memory with the 36 bytes. -/
 theorem every {Q : Mm → Prop} (one : Holds (pick Q) → Q (pick Q)) {m : Mm} (hyp : Holds m) : Q m := by
   apply Classical.byContradiction
   intro no
-  have some : ∃ m, Holds m ∧ ¬ Q m := ⟨m, hyp, no⟩
-  have bad : Holds (pick Q) ∧ ¬ Q (pick Q) := Classical.epsilon_spec some
+  have failing : ∃ m, Holds m ∧ ¬ Q m := ⟨m, hyp, no⟩
+  have bad : Holds (pick Q) ∧ ¬ Q (pick Q) := Classical.epsilon_spec failing
   exact bad.2 (one bad.1)
 end CertiFFI.Programs.Signer.Runtime.EntryCard.Interrupted.KernelFetch
 end

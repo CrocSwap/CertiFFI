@@ -3,7 +3,6 @@ module
 public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.Interrupted.KernelFetch
 public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.Interrupted.Comparator.Returned
 public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.Interrupted.ReturnMemory
-public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.Interrupted.Comparator.HandlerRun
 
 /-! The fetch of the return instruction, computed from the 36 bytes it reads. -/
 
