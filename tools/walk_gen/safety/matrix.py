@@ -131,7 +131,8 @@ def vector(reason):
     """
     word = re.search(r"walker form at \S+ (0x[0-9a-f]{8})$", reason)
     bits = int(word[1], 16) if word else 0
-    if bits & 0x3FA00400 == 0x38800400 and bits >> 30 != 3:
+    # Bits 11:10 = 11 is the pre-index form. LDRSW (size 2) with bit 22 set is unallocated.
+    if bits & 0x3FA00C00 == 0x38800C00 and bits >> 30 != 3 and not (bits >> 30 == 2 and bits >> 22 & 1):
         return f". This instruction {EXTENDS_PRE}"
     if bits & 0x0C000000 != 0x0C000000:
         return ""

@@ -79,7 +79,8 @@ class RefusalTests(unittest.TestCase):
         self.assertIn("This instruction extends an element with its sign and moves the pointer before", pre)
         self.assertNotIn("only loads that extend with zeros", pre)
         # ldrb w4, [x1], #1; ldr x4, [x1], #8; ldrsb w4, [x1, x3]; ldursb w4, [x1, #1]; ldaddal w1, w2, [x0]
-        for word in (0x38401424, 0xF8408424, 0x38E36824, 0x38C01024, 0xB8E10002):
+        # and, as R2 found, the unallocated LDRSW with bit 22 set, post- and pre-index: 0xB8C01441, 0xB8C01C41.
+        for word in (0x38401424, 0xF8408424, 0x38E36824, 0x38C01024, 0xB8E10002, 0xB8C01441, 0xB8C01C41):
             self.assertEqual(matrix.vector(f"unsupported or ambiguous walker form at f[4] {word:#010x}"), "")
 
     def test_declarations(self):
