@@ -2140,6 +2140,9 @@ IsaWitness.Release.Export.CodeFetchView.codeWord	IsaWitness.Release.Interface.In
 IsaWitness.Release.Export.FormInventory.fullInstance	IsaWitness.Release.Export.FormInventory
 IsaWitness.Release.Export.FormInventory.fullInventory	IsaWitness.Release.Export.FormInventory
 IsaWitness.Release.Export.Gb10Ram.ranges	IsaWitness.Release.Export.Gb10Ram
+IsaWitness.Release.Export.KernelReturn.Like	IsaWitness.Release.Export.KernelReturn
+IsaWitness.Release.Export.KernelReturn.atFetch	IsaWitness.Release.Export.KernelReturn
+IsaWitness.Release.Export.KernelReturn.piped	IsaWitness.Release.Export.KernelReturn
 IsaWitness.Release.Instruction.Lanes.DataEntry	IsaWitness.Release.Instruction.Lanes.ReadTerminalDefs
 IsaWitness.Release.Instruction.Lanes.ld3SplitFields	IsaWitness.Release.Instruction.Lanes.LaneSplitClassPort
 IsaWitness.Release.KeyedSys.mrsBody.match_1	IsaWitness.Release.Export.KeyedSys
@@ -2508,3 +2511,4 @@ IsaWitness.Release.Export.TwoRunReachExec.ReachFrame	IsaWitness.Release.Export.T
 IsaWitness.Release.Export.TwoRunReachExec.pipeValue	IsaWitness.Release.Export.TwoRunReachExec
 IsaWitness.Release.Export.TwoRunReachExec.reachFp	IsaWitness.Release.Export.TwoRunReachExec
 IsaWitness.Release.Export.TwoRunReplayReady.integerWrites	IsaWitness.Release.Export.TwoRunReplayReady
+IsaWitness.Std.Cycle.eretWord	IsaWitness.Cycle.Interface.MachinePrimitives
