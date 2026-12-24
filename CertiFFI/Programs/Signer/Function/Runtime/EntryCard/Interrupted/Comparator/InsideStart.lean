@@ -228,15 +228,17 @@ end
 
 /-- The comparator of the signer, interrupted `n` times for every `n` after its first instruction,
 on one machine. `v` is the state after that instruction: the first step of the run ends in `v`. `t`
-is a real return from the kernel to it, and every interrupt step of the run ends in `t`. After the
-interrupts the comparator runs its other instructions and gives its result. The kernel code is
-artificial: one return instruction, no handler. The start is one concrete state built for this
-example. Both inputs are the number 0, read from memory, so the comparator answers 0. The two
-registers the first instruction loads were 0 before and are 0 after, so among the general registers
-and the PC only the PC changes: the example does not show that freshly loaded values survive the
-interrupt. What the kernel runs between taking the interrupt and the return is not part of the
-statement. The deployment is the signer's on the GB10, but with an empty program path, an empty
-buffer list and every run admitted, so it is not the signer's real launch. -/
+is the state after a real return from the kernel to the same place in the program, and every interrupt
+step of the run ends in `t`. After the interrupts the comparator runs its other instructions and gives
+its result.
+
+The kernel code is artificial: one return instruction, no handler. The statement does not say what the
+kernel runs between taking the interrupt and the return. The start is one concrete state built for this
+example. Both inputs are the number 0, read from memory, so the comparator answers 0. The two registers
+that the first instruction loads were 0 before and are 0 after (this is not in the statement). So among
+the general registers and the PC only the PC changes: the example does not show that freshly loaded
+values survive the interrupt. The deployment is the signer's on the GB10, but with an empty program
+path, an empty buffer list and every run admitted, so it is not the signer's real launch. -/
 theorem comparatorInterruptedInside : ∃ v t, SailCycleV42 Rat sC v ∧ v.regs._PC = pc1 ∧
     Return v t ∧ t ≠ v ∧ ∃ e : LArgs, e.pa = comparatorArg0 ∧ e.pb = comparatorArg1 ∧ e.ret = entry ∧
       XL record e kernel sC ∧ OnCore sC ∧ InitialAccess record kernel sC ∧

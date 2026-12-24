@@ -2,7 +2,6 @@
 module
 public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.Interrupted.PageOne.Landed
 public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.Interrupted.PageOne.ReturnFetch
-public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.Interrupted.PageOne.Alike
 
 /-! The kernel's return, with no hypothesis left. -/
 

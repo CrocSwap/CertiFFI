@@ -208,31 +208,29 @@ theorem eretDeclared : ∀ j < 4, P (0x510800#64 + BitVec.ofNat 64 j) := by
     ((0x510800#64 + BitVec.ofNat 64 j).toNat < 0x50000000)) = true := by decide +kernel
   exact of_decide_eq_true (List.all_eq_true.mp b j (List.mem_range.mpr hj))
 
-/-- `sB` meets the entry conditions, with X1 = 42. There is one machine that
-meets every condition of the claim. On it, for every `n`, `mov x0, x1; ret` is interrupted `n` times
-between its two instructions and returns; the end agrees with the end `dst` of the uninterrupted run
-of both instructions from `sB`, which is in the statement, and X0 is the X1 of the call.
+/-- `sB` meets the entry conditions, with X1 = 42.
 
-`s1` and `t` are states of this run: the step after `mov` begins in `s1`,
-    and every interrupt step ends in
-`t`. So the first interrupt changes the machine's state
-    (`t ≠ s1`) and not the user's side of it. From the
-second interrupt on, the return leaves the same state `t` that the interrupt met.
+There is one machine that meets every condition of the claim. On it, for every `n`, `mov x0, x1; ret`
+is interrupted `n` times between its two instructions and returns. The end agrees with `dst`, and X0 is
+the X1 of the call. Here `dst` is the end of the uninterrupted run of both instructions from `sB`. That
+run is in the statement.
 
-`P` is the signer's declared memory `SignerFootprint record`
-`P`, `record`, `kernel` and `sB` are the
+`s1` and `t` are states of this run. The step after `mov` begins in `s1`, and every interrupt step ends
+in `t`. So the first interrupt changes the machine's state (`t ≠ s1`) and not the user's side of it.
+From the second interrupt on, the return leaves the same state `t` that the interrupt met.
+
+`P` is the signer's declared memory `SignerFootprint record`. `P`, `record`, `kernel` and `sB` are the
 same terms in the entry conditions, in the machine, in the runs and in the final comparison.
-The four ERET bytes at 0x510800 lie INSIDE `P` (`eretDeclared`): the program may read them,
-    and they are
-part of `sB`. `Interrupted.Entry` (`entryHolds`) contains `AccessOK` for `P` and the kernel at `sB`,
-    that
+
+The four ERET bytes at 0x510800 lie INSIDE `P` (`eretDeclared`): the program may read them, and they are
+part of `sB`. `Interrupted.Entry` (`entryHolds`) contains `AccessOK` for `P` and the kernel at `sB`. That
 is for the memory with these bytes (`sB_access`, true for every declared set).
 
-Artificial: the four added bytes, which are not in the shipped program
-no interrupt handler, only entry
-and return; the clearing of the pending interrupt is
-chosen
-the deployment `D₀` admits every run, with an empty program path and an empty buffer list. -/
+Artificial:
+- the four added bytes, which are not in the shipped program;
+- there is no interrupt handler, only entry and return;
+- the clearing of the pending interrupt is chosen;
+- the deployment `D₀` admits every run, with an empty program path and an empty buffer list. -/
 theorem interrupted :
     Interrupted.Entry P kernel sB ∧ sB.regs._PC = pcA ∧ sB.regs.gpr[1] = 42#64 ∧
     ∃ s1 t : State, SailCycleV42 Rat sB s1 ∧ t ≠ s1 ∧ userSide t = userSide s1 ∧

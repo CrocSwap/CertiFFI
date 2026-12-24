@@ -1,7 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.Interrupted.ResumeInvariant
-public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.Interrupted.QuietMemory
 public import CertiFFI.Card.Interrupt.Entry.Interrupted.FetchArrived
 public import CertiFFI.Card.Rules.Release.Export.S3RebuildMem
 public import CertiFFI.Card.Rules.Release.Export.S3RebuildCfg
