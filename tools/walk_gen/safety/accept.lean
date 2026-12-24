@@ -3,7 +3,8 @@ import Lean
 
 /-! Decide what an author file may say, and whether its finished certificate counts.
 
-This file is run as a program (`lean --run`). It never elaborates the author's text.
+This file is run as a program (`lean --run`). It elaborates the author's text only to explain a doubtful number in a
+pattern (`typed`), after it has read the whole file, and only to refuse it.
 
 * `syntax FILE START MODULE` parses the rendered author file with the parsers of the given
   module and refuses everything except plain definitions, theorems, namespaces, `open`,
@@ -811,17 +812,57 @@ partial def patternNumbers (stx : Syntax) : Array Syntax :=
   else if stx.isOfKind ``«term_+_» then patternNumbers stx[0]
   else stx.getArgs.flatMap patternNumbers
 
-/-- A number written in a pattern that Lean did not keep, while it kept its remainder. -/
-def wrapped (r : Reading) (kept : Array Usual.Patterns) : Option Refusal := Id.run do
+/-- A number written in a pattern, while Lean kept its remainder. -/
+structure Wrapped where
+  refusal : Refusal
+  number : Nat
+  /-- Its place in the text, and the place of its pattern. -/
+  spot : Lean.Syntax.Range
+  pattern : Lean.Syntax.Range
+  /-- Where its declaration ends. -/
+  stop : String.Pos.Raw
+  /-- No match of the declaration kept the number itself. -/
+  sure : Bool
+
+def wrapped (r : Reading) (kept : Array Usual.Patterns) : Array Wrapped := Id.run do
+  let mut out := #[]
   for (name, stx) in r.decls do
     let kept := kept.filter fun p => (r.source? p.decl).any (·.1 == name)
     for pattern in patternsOf stx do
       for s in patternNumbers pattern do
         let some n := s.isNatLit? | continue
-        if kept.any (·.numbers.contains n) then continue
-        for (m, size, name) in kept.flatMap (·.words) do
-          if n ≥ size && n % size == m then
-            return some ⟨s.getPos?.getD 0, Usual.unfit n size name⟩
+        let some (_, size, name) := (kept.flatMap (·.words)).find? fun (m, size, _) => n ≥ size && n % size == m
+          | continue
+        let some spot := s.getRange? | continue
+        out := out.push { refusal := ⟨spot.start, Usual.unfit n size name⟩, number := n, spot
+                          pattern := pattern.getRange?.getD spot, stop := (stx.getTailPos?).getD spot.stop
+                          sure := !kept.any (·.numbers.contains n) }
+  return out
+
+/-- One match kept 256 and another kept 0. Compiled matches have no place in the text, so elaborate the file again up
+to these declarations, and take the type that Lean gives the number at its own place, or the word around it as in
+`256#8`. A number without a type there is refused too. -/
+def typed (ctx : InputContext) (env : Environment) (doubts : Array Wrapped) : IO (Option Refusal) := do
+  let some last := (doubts.map (·.stop.byteIdx)).max? | return none
+  let ctx := mkInputContext (String.Pos.Raw.extract ctx.inputString 0 ⟨last⟩) ctx.fileName
+  let (_, start, _) ← parseHeader ctx
+  let state := (← Elab.IO.processCommands ctx start
+    { Elab.Command.mkState env with infoState.enabled := true }).commandState.infoState
+  let trees := state.trees.toArray.map (·.substitute state.assignment)
+  for d in doubts do
+    let mut known := false
+    for t in trees do
+      let sizes ← t.foldInfoM (init := #[]) fun c i (out : Array (Option (Nat × String))) => do
+        let .ofTermInfo i := i | return out
+        let some here := i.stx.getRange? | return out
+        unless here.start ≤ d.spot.start && d.spot.stop ≤ here.stop &&
+            d.pattern.start ≤ here.start && here.stop ≤ d.pattern.stop do return out
+        return out.push (← c.runMetaM i.lctx do
+          try Usual.size? (← instantiateMVars (← Meta.inferType i.expr)) catch _ => return none)
+      known := known || !sizes.isEmpty
+      if let some (size, name) := (sizes.filterMap id).find? (d.number ≥ ·.1) then
+        return some { d.refusal with why := Usual.unfit d.number size name }
+    unless known do return some d.refusal
   return none
 
 /-- The number that an operand spells: `1`, `1#8`, `(1)` or `(1 : U8)`. -/
@@ -958,8 +999,10 @@ def inspect (ctx : InputContext) (start : Nat) (env : Environment) (r : Reading)
       let (at_, others) := pointed ctx r m
       let lines := ((ctx.fileMap.toPosition at_.pos).line :: others).map fun l => toString (l + 1 - first)
       s!"line {" or ".intercalate lines}: {m.why}"
-    if let some bad := (misfits.find? (·.sure)).map (misplaced ctx start r) <|> wrapped r kept then
-      return located ctx start bad
+    let patterns := wrapped r kept
+    if let some bad := (misfits.find? (·.sure)).map (misplaced ctx start r) <|>
+        (patterns.find? (·.sure)).map (·.refusal) then return located ctx start bad
+    if let some bad ← typed ctx env patterns then return located ctx start bad
     if let some bad := misleading env new r c.model <|> leaning new r c.model then return located ctx start bad
     parts := parts.push (shown new r c printed)
   let names := r.certs.map fun c => ((new[c.model]?.bind (·.value?)).map parameters).getD []
