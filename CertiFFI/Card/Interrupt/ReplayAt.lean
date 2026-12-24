@@ -68,7 +68,13 @@ theorem ReadyAt.single {S : List Loc} (kit : Kit Rel Stop S replayWrites @okCall
       intro s a t g inp rel run
       have zero : s.regs.PSTATE.BTYPE = 0#2 := by rw [g]; exact bt
       have no : btiFault s = false := by simp [btiFault,zero]
-      have noA := (IsaWitness.Forms.Impl.BtiStep.btiFault_agree bti s a (kit.agree s a rel)).symm.trans no
+      have zeroA : a.regs.PSTATE.BTYPE = 0#2 := by
+        have e := kit.agree s a rel (.pstate .BTYPE)
+          (bti _ (by simp [IsaWitness.Forms.Impl.BtiStep.btiReads]))
+        have same : s.regs.PSTATE.BTYPE = a.regs.PSTATE.BTYPE := by
+          simpa [Loc.copy,PField.set,PField.get] using congrArg (fun q : Regs => q.PSTATE.BTYPE) e
+        exact same.symm.trans zero
+      have noA : btiFault a = false := by simp [btiFault,zeroA]
       change (Prog.test btiFault _ q).run s = _ at run
       rw [IsaWitness.Std.Prog.run_test,no,ite_eq_right (by decide)] at run
       unfold Ends eodW
@@ -87,7 +93,11 @@ theorem ReadyAt.single {S : List Loc} (kit : Kit Rel Stop S replayWrites @okCall
   cases fr with | setRegs frame fr =>
   intro s a t g inp rel run
   have rel1 := kit.setRegs (fun _ => Register.SEE.set see) _ s a frame (by decide +kernel)
-    (IsaWitness.Forms.Impl.BtiStep.see_agree see s.regs a.regs) rel
+    (by
+      intro l hl
+      simp only [IsaWitness.Forms.Impl.BtiStep.seeFootprint,List.mem_singleton] at hl
+      subst hl
+      simp [Loc.copy,Register.SEE]) rel
   exact hb.fits rd fr safe {s with regs := Register.SEE.set see s.regs}
     {a with regs := Register.SEE.set see a.regs} t (congrArg (Register.SEE.set see) g)
     ⟨inp.left,inp.right,congrArg (Register.SEE.set see) inp.regs⟩ rel1 run

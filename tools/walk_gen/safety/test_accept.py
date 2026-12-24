@@ -745,7 +745,7 @@ def Spec (_img : Nat) (shape : Certify.Shape) (f : BitVec 64 → BitVec 64) : Pr
     ∃ {count}dst, Run E n s dst ∧ Recorded plan E {scope} n s dst ∧ dst.regs._PC = E.ret ∧ dst.regs.SP_EL0 = f 0
 theorem prove (img : Nat) (shape : Certify.Shape) (f : BitVec 64 → BitVec 64)
     (fit : shape = abi) (_ : ∀ x, scalarValue x = f x) : Spec img shape f := by
-  first | exact ⟨fit, by intros; contradiction⟩ | (intros; contradiction)
+  first | exact ⟨fit, by intros; contradiction⟩ | (unfold Spec; intros; contradiction)
 end Demo.bump
 end {ns}
 """
@@ -856,9 +856,9 @@ theorem Demo.bump.{name} : Stand.Demo.bump.InterruptedSpec Stand.image {shape} {
                 ("no interface", "Spec: no interface", dict(interface="", fit="shape = shape")),
                 ("accesses that depend on the step count", "the accesses depend on the step count",
                  dict(counted=True, scope="(fun _ => n = 0)")),
-                ("other model", other, dict(model="x + 2", last="plusTwo")),
+                ("other model", "interrupted uses plusTwo from the author file", dict(model="x + 2", last="plusTwo")),
                 ("other interface", other, dict(shape="⟨1, none, 0, 0⟩", fit="shape = shape")),
-                ("missing", other, dict(name="spare")),
+                ("missing", "spare uses plusOne from the author file", dict(name="spare")),
                 ("no result", other, dict(result="True")),
                 ("another result", other, dict(result="dst.regs.SP_EL0 = f 1")),
                 ("a result about the entry", other, dict(result="s.regs.SP_EL0 = f 0")),
@@ -875,6 +875,16 @@ theorem Demo.bump.{name} : Stand.Demo.bump.InterruptedSpec Stand.image {shape} {
                 ("by the author", "is declared by the author", dict(author=author, name="spare", ask=False))):
             with self.subTest(name), self.assertRaisesRegex(ValueError, reason):
                 self.lifted(**changes)
+        # The kernel refuses these two as well when the names rule does not speak first.
+        rule = "    untouched written allowed consts\n"
+        text = ACCEPT.read_text()
+        self.assertEqual(text.count(rule), 1)
+        copy = self.dir / "nonames.lean"
+        copy.write_text(text.replace(rule, "    discard <| pure (allowed, consts)\n"))
+        with patch(f"{__package__}.test_accept.ACCEPT", copy):
+            for changes in (dict(model="x + 2", last="plusTwo"), dict(name="spare")):
+                with self.subTest(changes), self.assertRaisesRegex(ValueError, other):
+                    self.lifted(**changes)
 
     def test_model_from_the_program(self):
         with self.assertRaisesRegex(ValueError, "depends on Stand.Demo.bump.scalarValue"):

@@ -1235,7 +1235,6 @@ IsaWitness.Std.Mem.Store.StorePost.before	IsaWitness.ModelIface.Arch.Memory.Inte
 IsaWitness.Std.Mem.Store.SvebM1b.readCallPlan	IsaWitness.ModelIface.Arch.Export.SvebReadPlan	IsaWitness.ModelIface.Arch.Export.SvebReadPlan
 IsaWitness.Std.Mem.Store.addInt_natCast	IsaWitness.ModelIface.Arch.Memory.Internal.StorePair	IsaWitness.ModelIface.Arch.Export.InstructionFacts.Memory.Internal.StorePair
 IsaWitness.Std.Mem.Store.alignBits16_toNat	IsaWitness.ModelIface.Arch.Memory.Defs.StorePairAlign	IsaWitness.ModelIface.Arch.Export.InstructionFacts.Memory.Internal.StorePair
-IsaWitness.Std.Mem.Store.alignmentEnforced_det	IsaWitness.ModelIface.Arch.Memory.Internal.StoreUnaligned	IsaWitness.ModelIface.Arch.Export.InstructionFacts.Memory.Internal.StoreUnaligned
 IsaWitness.Std.Mem.Store.applyUpdate_get?_keep	IsaWitness.ModelIface.Arch.Export.UserReadPlanView	IsaWitness.ModelIface.Arch.Export.UserReadPlanView
 IsaWitness.Std.Mem.Store.applyUpdate_isSome	IsaWitness.ModelIface.Arch.Memory.Internal.StorePair	IsaWitness.ModelIface.Arch.Export.InstructionFacts.Memory.Internal.StorePair
 IsaWitness.Std.Mem.Store.extractLsb'_castWidth	IsaWitness.ModelIface.Arch.Memory.Internal.StoreProof	IsaWitness.ModelIface.Arch.Export.InstructionFacts.Memory.Internal.StoreProof
@@ -1262,7 +1261,6 @@ IsaWitness.Std.Mem.Store.readSecond_quantity	IsaWitness.ModelIface.Arch.Memory.I
 IsaWitness.Std.Mem.Store.readTranslate_aligned_irrel	IsaWitness.ModelIface.Arch.Export.UserReadPlanView	IsaWitness.ModelIface.Arch.Export.UserReadPlanView
 IsaWitness.Std.Mem.Store.readUpdate_in_reads	IsaWitness.ModelIface.Arch.Export.UserReadPlanView	IsaWitness.ModelIface.Arch.Export.UserReadPlanView
 IsaWitness.Std.Mem.Store.regsReadPair_model	IsaWitness.ModelIface.Arch.Export.UserReadRegs	IsaWitness.ModelIface.Arch.Export.UserReadRegs
-IsaWitness.Std.Mem.Store.runVal_regs	IsaWitness.ModelIface.Arch.Memory.Internal.StorePair	IsaWitness.ModelIface.Arch.Export.InstructionFacts.Memory.Internal.StorePair
 IsaWitness.Std.Mem.Store.storeAcc_of_data	IsaWitness.ModelIface.Arch.Memory.Internal.MemSet2D	IsaWitness.ModelIface.Arch.Export.InstructionFacts.Memory.Internal.MemSet2D
 IsaWitness.Std.Mem.Store.storeFold_outside_data	IsaWitness.ModelIface.Arch.Memory.Internal.PlanLocality	IsaWitness.ModelIface.Arch.Export.InstructionFacts.Memory.Internal.PlanLocality
 IsaWitness.Std.Mem.Store.storePairQ_regs	IsaWitness.ModelIface.Arch.Memory.Internal.StorePairQRegs	IsaWitness.ModelIface.Arch.Export.InstructionFacts.Memory.Internal.StorePairQRegs

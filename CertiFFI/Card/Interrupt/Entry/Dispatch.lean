@@ -34,7 +34,7 @@ inductive BranchWord : BitVec 32 → Prop where
   | compare {w : BitVec 32} : CBZ.encode ⟨w.extractLsb' 31 1,w.extractLsb' 5 19,w.extractLsb' 0 5⟩ = w → BranchWord w
   | compareNonzero {w : BitVec 32} : CBNZ.encode ⟨w.extractLsb' 31 1,w.extractLsb' 5 19,w.extractLsb' 0 5⟩ = w → BranchWord w
   | bitZero {w : BitVec 32} : TBZ.encode ⟨w.extractLsb' 31 1,w.extractLsb' 19 5,w.extractLsb' 5 14,w.extractLsb' 0 5⟩ = w → BranchWord w
-  | bitNonzero {w : BitVec 32} : TBNZ.encode ⟨w.extractLsb' 31 1,w.extractLsb' 19 5,w.extractLsb' 5 14,w.extractLsb' 0 5⟩ = w → BranchWord w
+  | bitNonzero {w : BitVec 32} : TBNZ.data.encode ⟨w.extractLsb' 31 1,w.extractLsb' 19 5,w.extractLsb' 5 14,w.extractLsb' 0 5⟩ = w → BranchWord w
   | cond {w : BitVec 32} : BCond.encode ⟨w.extractLsb' 5 19,w.extractLsb' 0 4⟩ = w → BranchWord w
 
 structure RowEvidence (P : VA → Prop) (p : RunStep) (w : BitVec 32) : Prop where
