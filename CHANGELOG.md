@@ -14,6 +14,9 @@
   examples that the tool generates. Certificates were not affected. Rename the definition if you see this.
 - For the comparison function, we now also claim runs that a timer or device interrupt stops, if the function returns.
   The README says what is assumed and what the worked example shows.
+- With `--interrupted` the tool also tries to prove a second theorem for each function, about calls that a timer or device
+  interrupt or a page fault stops. It says what is true if the function returns. The guide says what it assumes and what it
+  does not cover.
 - The pass message shows your model, every definition of yours that it uses and how Lean reads them. It warns about
   unused arguments and about signed comparisons with numbers outside the signed range.
 - A second reader takes the address and the instructions from the binary again, and Lean compares them with the
