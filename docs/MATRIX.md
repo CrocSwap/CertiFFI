@@ -94,6 +94,9 @@ followed by scalar arguments. The model receives them in that order. Give
 each input a distinct register in X0 through X7. Return a word or the low
 32 bits in X0 through X17.
 
+The tables' contents are inputs of the model. The claim holds for any contents
+and does not say that a table holds particular values.
+
 A 64-bit table read at least once and only by unsigned immediate-offset `LDR X` instructions
 may start at any byte address. Other tables require natural element alignment.
 Each table ends at or below 2^55. The caller supplies readable normal memory
@@ -745,7 +748,7 @@ The equality behind the last step is `(x + 15) &&& 18446744073709551600 = BitVec
 
 For a scalar result, the declared bits of the result register hold the model's value. A `ptr` result returns the original destination pointer, or for a search the address of the matching element. An unsuccessful search returns the end pointer or null, as declared. A `void` result places no model value in a register.
 
-The run preserves SP, X18 through X30 and every other promised register. It reads data only inside the declared arrays, fixed tables or stack frame. Stores can target only the declared destination or stack frame. At return, the destination holds the model's output. In the untagged EL0 byte view, every byte outside that destination is unchanged. With no destination the whole view is unchanged. A function with a stack frame may also change the bytes of that frame, and no others. The array guarantee covers every length that meets the assumptions.
+The run preserves SP, X18 through X30 and the low 128 bits of V0 through V31. X0 through X17 can change. It reads data only inside the declared arrays, fixed tables or stack frame. Stores can target only the declared destination or stack frame. At return, the destination holds the model's output. In the untagged EL0 byte view, every byte outside that destination is unchanged. With no destination the whole view is unchanged. A function with a stack frame may also change the bytes of that frame, and no others. The array guarantee covers every length that meets the assumptions. The claim says nothing about the condition flags or the upper bits of SVE registers.
 
 The pass message names three conditions on the loaded code.
 
