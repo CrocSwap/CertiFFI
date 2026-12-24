@@ -7,7 +7,8 @@
 - The note on wrapping numbers now says that it reads the numbers as unsigned. Before, it only called a number "the
   exact number". For signed numbers, such as a C `int`, that number could be wrong, and it could even be the wrong
   result of the function itself. No pass was wrong. If you relied on such a note for signed numbers, look at the
-  case again.
+  case again. When it finds nothing, it now names some cases that it does not report, such as `x + 1` at the
+  largest value.
 - **The pass message now says which part of a result it does not check.** Some functions return a part of their
   result in X1. In C these are a struct of more than 8 bytes and a 128-bit number. In Rust it is common: `Option`,
   `Result` and pairs of numbers often come back in X0 and X1, even if they are small. For an `Option<u64>`, X0 says

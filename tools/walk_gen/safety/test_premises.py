@@ -220,7 +220,7 @@ def declared(kind, header):
                  (f"{count} = Exit.elem {size} (base0 s) xs.length" if rule == "endAt"
                   else f"{count}.toNat = xs.length"): COUNT}
         if len(arrays) == 2:
-            facts["xs.length = ys.length"] = "If two arrays are declared, they must have equal length"
+            facts["xs.length = ys.length"] = "must both have the number of elements in"
         for i, (name, (_, w, *_)) in enumerate(zip(names, arrays)):
             facts |= {f"(base{i} s).toNat + {w} * xs.length ≤ 2^55": limit, f"(base{i} s).toNat % {w} = 0": ALIGNED,
                       f"i < {name}.length ⊢ ReadOK s (initial s).V (Exit.elem {w} (base{i} s) i) {w} {name}[i]": BYTES}
@@ -416,7 +416,8 @@ def message(name):
         stage="complete", status="pass", layout="Demo", symbol="f", abi=kind,
         value_array=name == "values over array", calls=len(names) > 1, frames={"f": size} if size else {},
         accepted={"certificates": [{"theorem": f"Demo.{n}.certified", "model": n} for n in names],
-                  "claims": [f"{n}: compared" for n in names]}))
+                  "claims": [f"{n}: compared" for n in names],
+                  "interface": [re.sub(r"\s", "", line) for line in header.split("\n") if line.startswith("certify")]}))
 
 
 def generate(header, ops):

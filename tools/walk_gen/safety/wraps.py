@@ -317,7 +317,9 @@ def _message(found):
     lines += [f"{n - SHOWN} more like this in result.json." for n in count.values() if n > SHOWN]
     wraps = [p for p in loud if p["kind"] not in HINTS]
     if wraps:
-        lines.insert(0, "NOTE  Numbers wrap in the model as they do in the program. The certificate covers that too.")
+        # M5 (D3968, R3 last-words.md).
+        lines.insert(0, "NOTE  Numbers wrap in the model. The pass promises the wrapped value. If the program also keeps "
+                        "the upper part, as for a 128-bit product, this pass says nothing about that part.")
         # Under a hint, "this" would be read as the hint; the mark answers wraps only (R3 7123).
         lines.append("If the wrapping is meant, write `-- wraps on purpose` on the line, "
                      "or on the line of the def for all of it. "
