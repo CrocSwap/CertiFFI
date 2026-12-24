@@ -264,14 +264,18 @@ open CertiFFI.Programs.Signer.Runtime.EntryCard
 ```
 
 This prints what the comparison proof says, which axioms it uses, and the statement of the exact signing claim. The
-comparison proof rests on Lean's three standard axioms, with nothing skipped. What it assumes
-about the machine appears in the statement itself.
+comparison proof rests on Lean's three standard axioms, with nothing skipped. What it assumes about the machine appears
+in the statement itself. That the real machine behaves like our model can't be part of a statement. See
+[What you still have to trust](#what-you-still-have-to-trust).
 
 ## Try it
 
 **One limitation first:** a full build currently works only on an NVIDIA GB10 (DGX Spark) running the kernel we pinned,
-because [OSWitness](https://github.com/CrocSwap/OSWitness) records facts from the machine it runs on. Making it portable
-is on our list. This limit is about building. The claims themselves are also limited to the GB10, as described above.
+because [OSWitness](https://github.com/CrocSwap/OSWitness) records facts from the machine it runs on. Making it
+portable is on our list. This limit is about building. Our three results are also limited to the GB10, as described
+above. A pass on your own function is not, but it has its own [conditions on the processor and the
+system](docs/MATRIX.md#what-a-pass-means-and-assumes). The second theorem, with `--interrupted`, is again only for the
+GB10.
 
 On a matching machine with Python 3.11 or later:
 
@@ -288,14 +292,45 @@ lake build
 
 ## What you still have to trust
 
+This list brings together what our three results and every pass of the tool rest on and what we can't check or have not
+checked. Unless an item says otherwise, it holds for all of them. On top of it, each statement has its own conditions,
+for example on the caller; they stand in the statement and, for a pass, in the
+[guide](docs/MATRIX.md#what-a-pass-means-and-assumes). The list may not be complete. If you miss something, please tell
+us.
+
 - **Lean's proof checker** and its three standard axioms.
 - **The specification.** A proof shows that code matches its description. Someone still has to read the description and
   agree that it says the right thing.
 - **Our Python scripts.** Lean does not read the program file itself. Python scripts check the file's SHA-256 and copy
   its code and tables into Lean. If they copied wrong bytes, the theorem would be about other code. For a pass of the
-  tool, a second script reads the address and the code again, and Lean compares the two copies.
+  tool, a second script reads the address and the code again, and Lean compares the two copies. The function's address
+  and size come from the file's symbol table. Our own programs also decide what the message says. Lean checks the
+  proofs, not the message.
 - **The processor and operating system** behave as [IsaWitness](https://github.com/CrocSwap/IsaWitness) and
   [OSWitness](https://github.com/CrocSwap/OSWitness) describe.
+- **Hidden settings.** The conditions name settings of the processor that only Linux or the firmware can read. Your
+  program can't check them, and some of them we have not read ourselves.
+- **The moment of the call.** No interrupt may be waiting when the function starts, and all its memory must be in RAM.
+  A program can't see the first. It can prepare the second by using and locking its memory, but the tool does not check
+  that.
+- **Fetching instructions.** The processor must run the code that is in memory. For this we have an argument from
+  Linux's source, not a proof.
+- **Faults in the chip.** Real processors have faults that our Arm model doesn't have. For at least two that Arm has
+  published (X925 3273600 and A725 3711914) we don't know whether the firmware of our machine protects against them.
+- **Faults in Linux.** Some versions have [known faults](docs/MATRIX.md#linux-versions-with-known-faults) that can
+  break our conditions. The version that we use has two of those listed there. One needs a setting that is off on our
+  machine (zswap). We assume that the other one does not happen.
+- **Virtual machines that ran before.** They can leave settings behind that our conditions don't allow. We have not
+  checked every setting.
+- **A known defect in our Arm model.** It assumes more order between memory accesses than Arm guarantees. This matters
+  most for theorems about several threads, and none of our three results and no pass uses those. For a single thread it
+  matters if Linux, a device or another process uses the same memory at the same time, or if this memory, or memory
+  close beside it, is also mapped in another way, for example uncached. We assume that neither happens.
+- **Root and other privileged programs.** They can change the program's memory. We assume that they don't.
+- **Where the assumptions are listed.** Those that we track have a row each, with the evidence that we have: for Linux
+  and the GB10 in [OSWitness](https://github.com/CrocSwap/OSWitness) (deploy/hosts/gb10/premises.tsv), for the Arm
+  model in [IsaWitness](https://github.com/CrocSwap/IsaWitness) (premises.tsv), and for the signing program
+  [here](CertiFFI/Programs/Signer/Evidence/premises.tsv).
 - **Cached address translations.** Our model reads the page tables on every memory access. A real processor keeps
   copies of earlier translations. We assume that such a copy gives the program the same bytes as the current page
   tables would, and never more permissions. If it gives fewer, the access faults and is repeated. That counts as a page
