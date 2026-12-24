@@ -114,6 +114,14 @@ class TextTests(unittest.TestCase):
         for text in (silent, marked, wraps.message(found)):
             self.assertNotIn("rror", text)
 
+    def test_the_exact_number_is_read_as_unsigned(self):
+        """M6a (D3968, R3 78e0): for a C `int` the exact number of the note can be another one."""
+        place = dict(kind="value", model="f", line=3, input="a = [1], b = [2147483649]", marked=False, text="a - b",
+                     facts=["-2147483648", "2147483648", "32"])
+        self.assertIn("The exact number is -2147483648, in 32 bits it becomes 2147483648. This reads the numbers as "
+                      "unsigned. If they are signed in your program, such as a C `int`, the exact number can be "
+                      "another one.", wraps.message(dict(ran=True, inputs=4000, places=[place])))
+
     def test_failure_is_said_and_costs_nothing(self):
         with TemporaryDirectory() as tmp, patch.object(wraps.subprocess, "Popen", side_effect=OSError("no lean")):
             found = wraps.look(Path(tmp), file("def f (a : U) : U := a", "f", SCALAR), ["f"], [])

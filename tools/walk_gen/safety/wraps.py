@@ -277,7 +277,8 @@ def _note(p):
     if p["kind"] == "cut":
         return head + f"Input for which the number does not fit in {bits} bits: {given}. {number} becomes {word}."
     return (head + f"Input for which the {_what(p['text'])} wraps: {given}. "
-            f"The exact number is {number}, in {bits} bits it becomes {word}.")
+            f"The exact number is {number}, in {bits} bits it becomes {word}. This reads the numbers as unsigned. "
+            "If they are signed in your program, such as a C `int`, the exact number can be another one.")
 
 
 def message(found):
