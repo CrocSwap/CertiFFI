@@ -980,30 +980,43 @@ def same_length(report):
     return out
 
 
+# D4010/D4016 (R3 bb4e): an order sign counts in its own piece of a line, cut at the connectives, `if`, `then`, `else`,
+# `:=` and commas. A piece is left out if it shows natural numbers: .toNat, .toInt, .length, .size, fuel, or, directly
+# beside the order sign, a name that the same definition declares as Nat.
+_PIECES = re.compile(r"∧|∨|&&|\|\||\bif\b|\bthen\b|\belse\b|:=|,")
+_NATURAL = re.compile(r"\.(toNat|toInt|length|size)\b|\bfuel\b")
+_NAT_NAMES = re.compile(r"\(((?:[^\W\d][\w']*\s+)*[^\W\d][\w']*)\s*:\s*(?:Nat|ℕ)\s*\)")
+
+
 def unsigned(text):
-    """Hint E, or "": the signs on words in the definitions. Unsigned: an order sign outside toNat, toInt, lengths
-    and measures (as runtime-arch's count of the 399 files read it), `/`, `%`, a shift right, `ult`, `ule`, `udiv`
-    and `umod`. Signed: `slt`, `sle`, `toInt`, `sshiftRight`, `sdiv`, `srem`, `smod`."""
+    """Hint E, or "": the signs on words in the definitions. Unsigned: an order sign in a piece of a comparison without
+    natural numbers, `/` and `%` in a piece without `toInt`, a shift right, `ult`, `ule`, `udiv` and `umod`. Signed:
+    `slt`, `sle`, `toInt`, `sshiftRight`, `sdiv`, `srem`, `smod`."""
     code = re.sub(r"--.*", "", re.sub(r"/-.*?-/", "", text, flags=re.S))
-    keep, lines = False, []
+    keep, lines, nat = False, [], set()
     for line in code.split("\n"):
         if re.match(r"\s*(def|abbrev)\b", line):
-            keep = True
+            keep, nat = True, set()
         elif re.match(r"\s*(certify|layout|theorem|namespace|end|open|section|record)\b", line):
             keep = False
         if keep and line.strip():
-            lines.append(line.strip())
-    plain = [re.sub(r"<\||\|>|>>>|<<<|=>|->|<-", "", line) for line in lines]
+            for m in _NAT_NAMES.finditer(line):
+                nat |= set(m[1].split())
+            lines.append((line.strip(), frozenset(nat)))
     found = set()
-    for line, s in zip(lines, plain):
-        if not re.search(r"toNat|toInt|length|size|\blo < hi|\bi <|fuel|decreasing|termination|theorem",
-                         line):
-            found.update(re.findall(r"<=|>=|≤|≥|<|>", s))
-        found.update(">>>" for _ in re.findall(">>>", line))
-        for piece in re.split(r"\bif\b|\bthen\b|\belse\b|:=|;|,|∧|∨|&&|\|\|", s):
-            if not re.search(r"toInt|decreasing_by|termination_by", piece):
+    for line, natural in lines:
+        if not re.search(r"\b(decreasing_by|termination_by|theorem)\b", line):
+            for piece in _PIECES.split(line.replace("|||", " ")):
+                # D4035, R1 0014: `/` and `%` before the natural numbers' `continue`, so `a.toNat / 10` keeps its hint.
                 # `/\` and `\/` are not divisions; half of a list's length is not a question of signs.
-                found.update(re.findall(r"(?<![/\\])/(?![/\\])|%", re.sub(r"\.(?:length|size)\)*\s*[/%]", "", piece)))
+                if "toInt" not in piece:
+                    found.update(re.findall(r"(?<![/\\])/(?![/\\])|%", re.sub(r"\.(?:length|size)\)*\s*[/%]", "", piece)))
+                if _NATURAL.search(piece) or any(re.search(
+                        rf"(?<![\w.']){re.escape(n)}\s*(?:<=|>=|≤|≥|<|>)|(?:<=|>=|≤|≥|<|>)\s*{re.escape(n)}(?![\w'])",
+                        piece) for n in natural):
+                    continue
+                found.update(re.findall(r"<=|>=|≤|≥|<|>", re.sub(r"<\||\|>|>>>|<<<|=>|->|<-", "", piece)))
+        found.update(">>>" for _ in re.findall(">>>", line))
         found.update(re.findall(r"\b(ult|ule|udiv|umod|slt|sle|toInt|sshiftRight|sdiv|srem|smod)\b", line))
     u = [x for x in _UNSIGNED if x in found]
     s = [x for x in _SIGNED if x in found]

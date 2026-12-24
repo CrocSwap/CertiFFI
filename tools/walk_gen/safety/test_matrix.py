@@ -1146,3 +1146,29 @@ class LowAddressTests(unittest.TestCase):
                          "there. Link the program at the normal address of your linker")
         self.assertEqual(matrix.LOWEST, 32768)
 
+
+class PieceTests(unittest.TestCase):
+    """D4010/D4016 (R3 bb4e): the hint on `<` looks at the comparison itself, not at the whole line."""
+
+    def test_pieces(self):
+        hinted = "`<` on words means unsigned numbers"
+        for body in (
+                # R3's binary search (srt): fuel stands behind the comparison.
+                "def steps (xs : List U32) (k : U32) (lo hi : Nat) : Nat → Nat\n  | 0 => lo\n"
+                "  | fuel + 1 => if xs[lo]?.getD 0 < k then steps xs k (lo + 1) hi fuel else lo",
+                "def f (i n : U) (xs : List U) : U := if i < n ∧ xs.length > 0 then 1 else 0",
+                "def blocks (len blocksize : U) : U := if len.toNat > 9 then 0 else if len < blocksize then 1 else 2",
+                "def pay (balance price : U) : Bool := balance.toNat ≥ 1 && price < balance",
+                "def fee (size rate floor : U) : U := if size * rate < floor then floor else size * rate"):
+            with self.subTest(body):
+                self.assertIn(hinted, matrix.unsigned(body))
+        for body in (
+                "def f (lo hi : Nat) (x : U) : U := if lo < hi then x else 0",
+                "def g (xs : List U) (i : Nat) : U := if i < xs.length then 1 else 0",
+                "def h (x : U) : U := if x.toNat < 5 then 1 else 0",
+                "def k (x : U) : Nat → U\n  | 0 => x\n  | fuel + 1 => if fuel < 3 then x else k x fuel"):
+            with self.subTest(body):
+                self.assertNotIn(hinted, matrix.unsigned(body))
+        # A number with the type Nat is no name: the comparison is still on words.
+        self.assertIn("`<` on words", matrix.unsigned("def claim (x : U8) : U := if x < ((256 : Nat) : U8) then 0 else 1"))
+
