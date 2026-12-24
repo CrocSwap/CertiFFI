@@ -655,13 +655,17 @@ IsaWitness.Forms.Export.CardEncode	route	Import only, no vocabulary or citation 
 IsaWitness.ModelIface.Core.Export.CardProg	route	Import only, no vocabulary or citation grant
 IsaWitness.ModelIface.Step.Export.CardAbort	route	Import only, no vocabulary or citation grant
 IsaWitness.ModelIface.Arch.Export.CardArch	route	Import only, no vocabulary or citation grant
+IsaWitness.ModelIface.Arch.Export.FetchByBytes	route	Import only, no vocabulary or citation grant
 IsaWitness.ModelIface.Arch.Export.InstructionFacts.Translate.Internal.IgpCongr.OpenInst	route	Import only, no vocabulary or citation grant (D2837: openIgpFacts for OriginsTop)
 IsaWitness.Release.Export.OriginsTop	route	Import only, no vocabulary or citation grant (D2837: D2758 machineTop_hwISA_origins)
 IsaWitness.Release.Export.TwoRunFaultProjection	route	Import only, no vocabulary or citation grant
 IsaWitness.Release.Export.TwoRunCallProfile	route	Import only, no vocabulary or citation grant
 IsaWitness.Chip.Interface.DeploymentProfile	defs	D2921: IsaWitness.Chip.GB10.cpuIds for gb10IdView_sample
 IsaWitness.Release.Export.Gb10Ram	route	Import only, no vocabulary or citation grant (D2921: Gb10Memory consumer)
+IsaWitness.Release.Export.InterruptTaken	route	Import only, no vocabulary or citation grant
+IsaWitness.Release.Export.KernelReturn	route	Import only, no vocabulary or citation grant
 IsaWitness.Release.Export.ModelRamFrame	route	Import only, no vocabulary or citation grant (D2921: Gb10Memory consumer)
+IsaWitness.Release.Export.RecordedCycle	route	Import only, no vocabulary or citation grant
 IsaWitness.Release.Export.TwoRunMemReadAlignedWH	route	Import only, no vocabulary or citation grant
 IsaWitness.Release.Export.TwoRunMemReadUnalignedWH	route	Import only, no vocabulary or citation grant
 IsaWitness.Release.Export.TwoRunMemWriteWH	route	Import only, no vocabulary or citation grant
