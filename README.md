@@ -89,12 +89,14 @@ has taken away since the function started. At the start of the comparison, its c
 If a page is missing already then, the claim does not cover the run. The claims say what is true if the function
 returns. We don't prove that it always does. They assume that Linux gives everything back each time: the registers, the
 memory and the hidden processor settings (see the kind of machine below). We haven't proved or measured that about
-Linux. They also assume that the processor never fetches an instruction of the function through a page-table entry for
-which the Arm architecture leaves the behaviour open. If a virtual machine has run on the computer since it was
-started, it is possible that none of the three results applies, not even to a run without interruption (see [What you
-still have to trust](#what-you-still-have-to-trust)). For runs that Linux interrupts or pauses, more settings count.
-They must be the same after every interruption as before, and a virtual machine may be able to change some of them.
-Hardware errors (SError) and fast interrupts (FIQ) are not covered, because the processor model never raises them.
+Linux. They also assume something that Arm does not promise about loads and stores that are stopped halfway (see [What
+you still have to trust](#what-you-still-have-to-trust)). They also assume that the processor never fetches an
+instruction of the function through a page-table entry for which the Arm architecture leaves the behaviour open. If a
+virtual machine has run on the computer since it was started, it is possible that none of the three results applies, not
+even to a run without interruption (see [What you still have to trust](#what-you-still-have-to-trust)). For runs that
+Linux interrupts or pauses, more settings count. They must be the same after every interruption as before, and a virtual
+machine may be able to change some of them. Hardware errors (SError) and fast interrupts (FIQ) are not covered, because
+the processor model never raises them.
 
 For runs that Linux interrupts or pauses, we have six small worked examples. Five have interrupts: three for the
 comparison and two for signing. Each of the three results also has an example without an interruption. In each of the
@@ -373,6 +375,10 @@ check your own if you use another one. The list may not be complete. If you miss
   settings each time. This concerns the comparison function, the signing function (interrupts only) and the second
   theorem of a pass with `--interrupted`. We take it from reading Linux's source. Nobody has measured it. These
   theorems also need the processor and Linux to behave between two instructions as our models describe.
+- **Loads and stores that are stopped halfway.** We assume that an interrupt never stops a load or store halfway. If a
+  page fault does, we assume that its target registers still hold their old values, and that each byte it writes holds
+  its old or its new value. Arm does not promise this. The instruction runs again afterwards. This concerns the same
+  functions and theorems as the item before.
 - **For signing, [five mathematical facts](CertiFFI/Programs/Signer/Evidence/premises.tsv)** (the rows that start with
   M-SECP): two about the arithmetic underneath the curve, two about adding points on it, and one about checking
   signatures: that a signature which passes the function's own final check is valid. We prove that the function makes
