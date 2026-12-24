@@ -141,9 +141,18 @@ class InterruptedTests(unittest.TestCase):
         self.assertNotIn("Demo.thrice", text)
 
     def test_every_recorded_form_is_listed(self):
-        self.assertFalse(interrupted.PLAIN & interrupted.MEMORY)
+        plain, memory, none = interrupted.PLAIN, interrupted.MEMORY, interrupted.NO_RETRY
+        self.assertFalse(plain & memory or plain & none or memory & none)
         recorded = {t for t, e in TABLE.items() if e.mode != "system"} - {"br", "blr"}
-        self.assertEqual(recorded, interrupted.PLAIN | interrupted.MEMORY)
+        self.assertEqual(recorded, plain | memory | none)
+
+    def test_forms_without_retry_proof_are_refused(self):
+        self.assertEqual(interrupted.NO_RETRY, {"ldrsbPost", "ldrshPost", "ldrswPost"})
+        for tag in interrupted.NO_RETRY:
+            for width in (1, 2, 4, 8, 16):
+                with self.subTest(tag=tag, width=width):
+                    self.assertEqual(interrupted.row_gap(SimpleNamespace(tag=tag, fields=(0, 1, 2, 3)), width),
+                                     "no retry proof for this instruction")
 
     def test_alignment(self):
         def gap(tag, width, *fields):

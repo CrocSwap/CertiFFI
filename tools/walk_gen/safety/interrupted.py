@@ -29,6 +29,8 @@ MEMORY = frozenset("""
     ldrbU strbU ldrbPost strbPost sturb ldrhU strhU ldrhPost
     ldrsbU ldrshU ldrswU ldursb ldursh ldursw
     ldrReg strReg ldrbReg strbReg ldrhReg strhReg ldrsbReg ldrshReg ldrswReg""".split())
+# Recorded forms without a retry proof yet, refused by name on purpose: the signed loads that advance the pointer.
+NO_RETRY = frozenset(("ldrsbPost", "ldrshPost", "ldrswPost"))
 # One load of 4 or 8 bytes is replayed at any alignment. All others need their element size.
 UNALIGNED = frozenset(("ldrU", "ldur"))
 
