@@ -526,6 +526,12 @@ certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi
         self.assertIn("generalize BitVec.setWidth 32 y = y", source)
         proved = self.TWO.format(" by\n    rfl")
         self.assertTrue(author(proved, "Test", 2)[0].endswith(proved))
+        # The message names each function without a proof, wherever it stands.
+        first = proved.replace(" by\n    rfl", "", 1)
+        last = "".join(proved.rsplit(" by\n    rfl", 1))
+        for bad, missing in ((text, "a, b"), (first, "a"), (last, "b")):
+            with self.subTest(missing), self.assertRaisesRegex(ValueError, rf"Without one: {missing}\. Write"):
+                author(bad, "Test", 2)
         for attempt, bad in ((2, text), (1, proved), (2, proved.replace("models g by", "models g"))):
             with self.subTest(attempt), self.assertRaises(ValueError):
                 author(bad, "Test", attempt)
