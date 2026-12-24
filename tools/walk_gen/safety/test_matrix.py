@@ -590,7 +590,7 @@ certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi
     def test_pass_names_its_files_and_the_approved_sentences(self):
         """D, E, text 25, text 33 points 1 and 2 (D3875), each where it applies and nowhere else."""
         report = dict(stage="complete", status="pass", abi="scalar", accepted={
-            "certificates": [{"theorem": "Demo.f.certified", "model": "f"}],
+            "certificates": [{"theorem": "Demo.f.certified", "model": "f"}], "claims": ["f: Scalar"],
             "interface": ["certifyDemo.f(x:U@x0)returnsx0frame0keepsabi"]})
         text = summary(report)
         for absent in ("Program file", "The result is in", "unsigned numbers", "with local changes"):
@@ -617,6 +617,7 @@ certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi
                       "of X0, so don't use them.\n", summary(narrow))
         two = dict(stage="complete", status="pass", abi="scalar", accepted={
             "certificates": [{"theorem": f"Demo.{n}.certified", "model": n} for n in "fg"],
+            "claims": ["f: Scalar", "g: Scalar"],
             "interface": ["certifyDemo.f(x:U@x0)returnsx0frame0keepsabi",
                           "certifyDemo.g(x:U32@x1)returnsU32@x1frame0keepsabi"]})
         text = summary(two)
