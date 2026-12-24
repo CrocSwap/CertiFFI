@@ -17,6 +17,7 @@ from unittest.mock import patch
 from . import user_text
 from .matrix import (ACCEPT, CERTIFY, READERS, author, check_reading, decision, form, pass_two,
                      unread_names)
+from .test_user_text import proofs
 
 ROOT = Path(__file__).resolve().parents[3]
 BUILT = ROOT / ".lake/build/lib/lean"
@@ -187,7 +188,7 @@ class AcceptTests(unittest.TestCase):
         self.compile("Gen.Paths", "namespace Stand\ndef marker := 0\nend Stand\n")
         self.compile("Gen.Image", """import Stand.Gen.Paths
 import CertiFFI.Card.Entry.CallSafety.Certify
-import CertiFFI.Card.Entry.CallSafety.ValueLoop
+import CertiFFI.Card.Entry.CallSafety.ValueJoin
 namespace Stand
 open CertiFFI.Card.Entry.CallSafety
 def image := 0
@@ -843,9 +844,8 @@ theorem one (h : 1 = 1) : True := trivial
         source, file = rendered(text, self.NS), self.dir / "Author.lean"
         file.write_text(source)
         log = self.lean(str(file)).stdout
-        reading = decision(self.lean("--run", str(ACCEPT), "syntax", str(file), str(user_text.begin(
-            text.encode(), source.encode(), self.NS, 1)), CERTIFY).stdout)
-        place = user_text.lines(text.encode(), source.encode(), self.NS, 1, reading["proofs"])
+        # The checker does not allow `inductive`, so it cannot say where the added proofs stand.
+        place = user_text.lines(text.encode(), source.encode(), self.NS, 1, proofs(source.encode(), text.count("certify ")))
         with self.assertRaises(ValueError) as caught:
             unread_names(log, text, place)
         self.assertEqual(str(caught.exception).split("\n")[0], "author file line 4: in this pattern, nil fits every value, "
@@ -1194,7 +1194,7 @@ end {ns}.Concrete
     # wrong ones, so only the comparison with `Spec` can object.
     SPEC = """import {ns}.Gen.Paths
 import CertiFFI.Card.Entry.CallSafety.Certify
-import CertiFFI.Card.Entry.Interrupted
+import CertiFFI.Card.Entry.CallSafety.LayoutPlan
 namespace {ns}
 open CertiFFI.Card.Entry CertiFFI.Card.Entry.CallSafety CertiFFI.Card.Walk CertiFFI.Card.Walk.Region
 open IsaWitness.Std OSWitness.Machine
@@ -1569,11 +1569,6 @@ run_cmd Elab.Command.liftCoreM do
                 with self.subTest(module=module, name=name), self.assertRaisesRegex(
                         ValueError, rf"{module[4:]} imports a module that this tool does not allow there \({name}\).*fault of the tool"):
                     self.ask("bump", "plusOne", shape, "scalarCase")
-        # An import that the module does not hand on, as in the files with `module` that the generator writes.
-        self.compile("Gen.Paths", "module\npublic import Init\nimport Lean.Elab.Command\n@[expose] public section\n"
-                     + PATHS.format(ns=self.NS))
-        with self.assertRaisesRegex(ValueError, r"Paths imports a module that this tool does not allow there \(Lean"):
-            self.ask("bump", "plusOne", shape, "scalarCase")
         # A structure brings an instance that Lean writes itself. This is allowed, and a good certificate passes.
         self.compile("Gen.Paths", PATHS.format(ns=self.NS))
         self.compile("Gen.Image", IMAGE.format(ns=self.NS) + "structure Demo.Request where\n  low : BitVec 64\n")
@@ -1581,6 +1576,12 @@ run_cmd Elab.Command.liftCoreM do
         self.compile("Gen.Cases", CASES.format(ns=self.NS))
         self.compile("Gen.Witnesses", WITNESSES.format(ns=self.NS))
         self.assertEqual(self.ask("bump", "plusOne", shape, "scalarCase")["theorems"][:1], ["Demo.bump.certified"])
+        # An import that the module does not hand on, as in the files with `module` that the generator writes.
+        # Lean writes more files for it, and they would not fit a later module of this name. So it comes last.
+        self.compile("Gen.Paths", "module\npublic import Init\nimport Lean.Elab.Command\n@[expose] public section\n"
+                     + PATHS.format(ns=self.NS))
+        with self.assertRaisesRegex(ValueError, r"Paths imports a module that this tool does not allow there \(Lean"):
+            self.ask("bump", "plusOne", shape, "scalarCase")
 
 
 if __name__ == "__main__":
