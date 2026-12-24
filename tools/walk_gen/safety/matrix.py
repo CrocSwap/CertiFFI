@@ -1183,6 +1183,7 @@ def run_case(elf, source_file, attempt, out, ns, gen, result, interrupted=False)
         record_command(out, "Certify", [*lake, "build", READERS.get(kind, CERTIFY)], result)
         reading = ask("syntax", "syntax", rendered, start, READERS.get(kind, CERTIFY))
         check_reading(text, reading)
+        result["stage"] = "copy of the author file"
         result["proofs"] = reading.get("proofs")
         result["author"] = user_text.files(source_file, out, ns, attempt, result["proofs"])
         result["stage"] = "declaration"

@@ -106,6 +106,11 @@ class UserTextTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "line 4 differs.*fault of the tool"):
             user_text.compiled(ONE.encode(), copy, "Test", 1, proofs(copy, 1))
 
+    def test_message_names_the_fault_only(self):
+        why = "ValueError: the file that Lean compiles is not your file"
+        report = dict(stage="copy of the author file", status="invalid", reason=why)
+        self.assertEqual(matrix.summary(report), f"Check failed at copy of the author file. {why}")
+
     def test_pass_two(self):
         text = ONE + " by\n  rfl\n"
         self.check(text, attempt=2)
