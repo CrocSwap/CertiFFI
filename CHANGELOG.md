@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **The tool passed some program files that it should have refused.** In these files a load segment without file bytes
+  (`FileSiz` 0 in `readelf -lW`) starts on a page that holds code of the certified function. Linux replaces that page
+  when it loads the file, so the code that we checked is no longer there. The theorem itself is true, but it assumes
+  that the checked code is in memory, and here it is not. On our GB10 such a program crashed. From the source of older
+  Linux versions, such as 6.6.0, we expect that it can also run other instructions there and give a wrong result
+  without an error. We have not run that case. The tool now refuses every file in which another load segment touches a
+  page with code of the function, also some harmless ones. If you have an older pass, run the tool again on the same
+  file.
 - In OSWitness an interrupt may now become pending, or replace one that is waiting, between any two steps of the
   thread. These trust statements use the same step, so they now also speak about runs with such interrupts:
   `Deploy.TrustV0`, `Deploy.Trust`, `Deploy.MemLink.TrustLink`, `Deploy.MemLink.TrustFrom`,
