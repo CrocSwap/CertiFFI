@@ -2460,6 +2460,7 @@
     "CertiFFI/Programs/Signer/Function/Runtime/SealWitness/Program/KernelText4.lean",
     "CertiFFI/Programs/Signer/Function/Runtime/SealWitness/Program/KernelText5.lean",
     "CertiFFI/Programs/Signer/Function/Runtime/SealWitness/Program/ModulusData.lean",
+    "CertiFFI/Programs/Signer/Function/Runtime/SealWitness/Program/PairText.lean",
     "CertiFFI/Programs/Signer/Function/Runtime/SealWitness/Program/Pins.lean",
     "CertiFFI/Programs/Signer/Function/Runtime/SealWitness/Program/Relative.lean",
     "CertiFFI/Programs/Signer/Function/Runtime/SealWitness/Program/ScalarHeader.lean",

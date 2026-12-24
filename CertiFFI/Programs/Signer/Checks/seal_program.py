@@ -122,6 +122,8 @@ def generate(img, stage):
         raise ValueError("unexpected comparator extent")
     selection(img, stage, "ComparatorText",
               [(f"comparator{i}", text+i, min(size-i, 64)) for i in range(0, size, 64)])
+    offset = pair_offset(img)
+    selection(img, stage, "PairText", [("pair", offset, 8)], {"pairOff": offset})
     directory = stage / DIRECTORY
     directory.mkdir(parents=True, exist_ok=True)
     with (stage / DIRECTORY.parents[1] / "Defs/SignerPlacement.lean").open("x") as out:
@@ -168,6 +170,17 @@ def width_modules(img):
             lines.extend(["", f"end {ns}", "end", ""])
             yield name, "\n".join(lines)
             previous = name
+
+
+def pair_offset(img):
+    """The one `mov x0, x1; ret` in a C++ library function of the image, for the interrupt example."""
+    start, size, _ = img.sym("_ZNKSt3__15ctypeIwE8do_widenEPKcS3_Pw")
+    if start % 4 or size % 4:
+        raise ValueError("unexpected function extent")
+    code = img.read(start, size)
+    pair = struct.pack("<II", 0xaa0103e0, 0xd65f03c0)
+    offset, = [start + i for i in range(0, size - 7, 4) if code[i:i+8] == pair]
+    return offset
 
 
 def pins(img, fields):
@@ -223,8 +236,8 @@ def _select_chunk(i, j, contents):
     return buf
 
 
-def selection(img, stage, module, requests):
-    """Emit kernel-checked ELF slices. Request offsets are pre-bias VAs."""
+def selection(img, stage, module, requests, offsets=None):
+    """Emit kernel-checked ELF slices. Request offsets are pre-bias VAs; `offsets` names some of them."""
     import re
     if not re.fullmatch(r"[A-Z][a-zA-Z0-9_]*", module):
         raise ValueError("invalid selection module")
@@ -234,6 +247,7 @@ def selection(img, stage, module, requests):
              "", "@[expose] public noncomputable section", f"namespace {ns}",
              "open SignerImage", "set_option autoImplicit false", "set_option maxRecDepth 8000",
              "set_option maxHeartbeats 3500000"]
+    lines.extend(f"def {name} : Nat := {value}" for name, value in (offsets or {}).items())
     seen = set()
     for name, offset, n in requests:
         if not re.fullmatch(r"[a-zA-Z][a-zA-Z0-9_]*", name) or name in seen or not 0 < n <= 64:
