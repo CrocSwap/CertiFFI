@@ -12,6 +12,14 @@ SIGNED_POST = frozenset(("ldrsbPost", "ldrshPost", "ldrswPost"))
 SIGNED = frozenset(SIGNED_OFFSETS) | {"ldrsbReg", "ldrshReg", "ldrswReg"} | SIGNED_POST
 EXTENDS = ("extends an element with its sign. Loops of this form support only loads that extend with zeros, even if the "
            "model extends with the sign. In C this comes from a signed element type, for example int8_t")
+# The array fold accepts LDRSB, LDRSH and LDRSW that advance the pointer (R3, D3781).
+EXTENDS_FOLD = ("extends an element with its sign, and the load does not advance the pointer. A loop of this form "
+                "supports such a load only if it also advances the pointer (post-index). In C this comes from a "
+                "signed element type, for example int8_t")
+# A signed load that moves the pointer before it reads (pre-index) decodes nowhere.
+EXTENDS_PRE = ("extends an element with its sign and moves the pointer before it reads (pre-index). This form is not "
+               "supported. A sum or a search over the same elements is supported if the load advances the pointer "
+               "after it reads (post-index). In C this comes from a signed element type, for example int8_t")
 SUPPORTED = EXTENDED | SIGNED | {"sturb"} | frozenset(("ldrbReg", "strbReg", "ldrbPost", "ldrhPost", "strbPost", "ldrbU", "strbU",
                        "ldrhU", "strhU", "ldrU", "strU", "ldur", "stur", "ldrReg", "ldrPost", "strPost", "strPre"))
 # The common prologue and epilogue of a function that saves only its return address.

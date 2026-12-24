@@ -12,7 +12,7 @@ from . import compare_value, loop_condition
 from .transfer import writes_flags
 from .loop_paths import zero_registers
 from .loop_join import Arm, Split, select
-from .loop_memory import EXTENDS, SIGNED, SIGNED_POST, access, effective, loaded
+from .loop_memory import EXTENDS, EXTENDS_FOLD, SIGNED, SIGNED_POST, access, effective, loaded
 from .loop_stop import REVERSED_ORDER
 from .record_spec import RecordInterface
 from .scalar import operation
@@ -498,7 +498,7 @@ def _update(r, i, prev, nxt, data="d", *, decrement=False, signed=False):
     elif t.startswith("ld"):
         rn, size, rt, _, wb = access(r)
         if t in SIGNED and not (signed and t in SIGNED_POST):
-            raise Gap(i, t, "load", f"the code {EXTENDS}")
+            raise Gap(i, t, "load", f"the code {EXTENDS_FOLD if signed else EXTENDS}")
         def load(z):
             put = f"{g}.setIfInBounds {rt} {z}"
             if wb is not None:

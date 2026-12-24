@@ -75,8 +75,9 @@ class RefusalTests(unittest.TestCase):
                           (0x38C01441, "ldrsbPost")):
             self.assertEqual(decode("f", 4, word, ALL_ENCODINGS).tag, tag)
         # ldrsb w4, [x1, #1]! still does not, and the message says why.
-        self.assertIn("This instruction extends an element with its sign",
-                      matrix.vector("unsupported or ambiguous walker form at f[4] 0x38c01c24"))
+        pre = matrix.vector("unsupported or ambiguous walker form at f[4] 0x38c01c24")
+        self.assertIn("This instruction extends an element with its sign and moves the pointer before", pre)
+        self.assertNotIn("only loads that extend with zeros", pre)
         # ldrb w4, [x1], #1; ldr x4, [x1], #8; ldrsb w4, [x1, x3]; ldursb w4, [x1, #1]; ldaddal w1, w2, [x0]
         for word in (0x38401424, 0xF8408424, 0x38E36824, 0x38C01024, 0xB8E10002):
             self.assertEqual(matrix.vector(f"unsupported or ambiguous walker form at f[4] {word:#010x}"), "")

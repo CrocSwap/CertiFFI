@@ -17,7 +17,7 @@ from . import (call_graph, certification, elfwords, exit_spec, known_call, linke
                table_spec,
                typed_spec, value_loop, value_tactic, value_trace, wraps, write_spec)
 from . import interrupted as interrupts
-from .loop_memory import EXTENDS
+from .loop_memory import EXTENDS_PRE
 from .certification import form
 from .compose import Gap
 from .local_dispatch import witness_kinds
@@ -126,12 +126,13 @@ def shown(parts, spec=SPEC):
 def vector(reason):
     """A word that no form can decode is often a vector instruction. The class is in bits 25 to 28.
 
-    The other frequent one is LDRSB, LDRSH or LDRSW that also advances the pointer.
+    The other frequent one is LDRSB, LDRSH or LDRSW that moves the pointer before it reads.
+    The post-index form decodes, so only the pre-index form reaches this test.
     """
     word = re.search(r"walker form at \S+ (0x[0-9a-f]{8})$", reason)
     bits = int(word[1], 16) if word else 0
     if bits & 0x3FA00400 == 0x38800400 and bits >> 30 != 3:
-        return f". This instruction {EXTENDS}"
+        return f". This instruction {EXTENDS_PRE}"
     if bits & 0x0C000000 != 0x0C000000:
         return ""
     return (". This is a vector or floating-point instruction. Compile without vectorization, for example with -O1, or "
