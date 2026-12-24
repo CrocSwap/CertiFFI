@@ -53,7 +53,8 @@ def _text(kind, who):
     if kind == "x0":
         return ("this pass says nothing about X1. If " + who + " returns a single number or address of up to 8 bytes, "
                 "it returns nothing in X1. If it returns a struct, a pair, a 128-bit number, or a Rust `Option`, "
-                "`Result` or slice, a part of the result can be in X1, and that part is not checked.")
+                "`Result` or slice, a part of the result can be in X1. This tool can't check that part. Check it in another way, "
+                "such as a test.")
     return f"this pass says nothing about a return value. If {who} returns one, for example a status, it is not checked."
 
 

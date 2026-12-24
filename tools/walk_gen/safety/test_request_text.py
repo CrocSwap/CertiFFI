@@ -84,8 +84,10 @@ class BlockTests(unittest.TestCase):
     def test_every_pass_and_every_refusal_shows_it(self):
         found = read("--| Return the larger one.\n" + FILE)
         text = matrix.summary(PASS | dict(request=found))
-        self.assertTrue(text.startswith("PASS  Demo.f.certified\n" + matrix.uninterrupted(PASS) + "REQUEST, as it stands"))
-        self.assertLess(text.index("  | Return the larger one."), text.index("Model: f"))
+        # message-4: the recorded request stands directly above the claim, and no line on it follows the model.
+        self.assertIn("  | Return the larger one.\n", text)
+        self.assertLess(text.index("  | Return the larger one."), text.index(matrix.DEPENDS))
+        self.assertNotIn("Compare the two yourself", text)
         for report in (dict(status="error", stage="inventory", reason="wrong or dirty checkout"),
                        dict(status="gap", stage="generate", reason="unsupported"),
                        dict(status="invalid", stage="author syntax", reason="line 1"),
@@ -95,7 +97,11 @@ class BlockTests(unittest.TestCase):
             self.assertFalse(text.startswith("REQUEST"))
             self.assertTrue(text.endswith("\n  | Return the larger one."), text)
             self.assertIn("NONE RECORDED. This message does not", matrix.summary(report | dict(request=read(FILE))))
-        self.assertIn("NONE RECORDED. This pass does not", matrix.summary(PASS | dict(request=read(FILE))))
+        none = matrix.summary(PASS | dict(request=read(FILE)))
+        self.assertIn("The tool does not check that this model is what was asked for. REQUEST: NONE RECORDED. If "
+                      "somebody asked for this function, put their words, unchanged, at the top of the author file, "
+                      "each line after --|.\n", none)
+        self.assertNotIn("This pass does not show", none)
 
 
 if __name__ == "__main__":

@@ -572,22 +572,20 @@ certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi
         for abi in ("array", "scalar"):
             text = summary(dict(stage="complete", status="pass", layout="Unit", symbol="test", abi=abi,
                                 accepted={"certificates": [{"theorem": "Unit.test.certified", "model": "f"}], "claims": ["test: compared"]}))
-            for fragment in ("Unit.test.certified", "there is a run", "Safe", "CodeDet",
-                             "X30", "2^55", "Lean also checked, for ", "Model: f"):
-                self.assertIn(fragment, text)
-            self.assertIn(matrix.AGREES, text)  # Also in a report that lost the display.
+            # message-4: the order of the parts, each once.
+            parts = ["PASS  Unit.test.certified\n", matrix.PLACES, matrix.DEPENDS, matrix.TIME,
+                     "WHAT IS PROVED: for every call that meets the conditions, there is a run without interruption "
+                     "to the return address in X30 with the model result, and with SP, X18 to X30 and the low 128 bits "
+                     "of V0 to V31 preserved.\n", matrix.UNCHECKED, *(f"- {b}" for b in matrix.BULLETS)]
+            places = [text.index(part) for part in parts]
+            self.assertEqual(places, sorted(places))
+            for part in parts:
+                self.assertEqual(text.count(part), 1, part)
             self.assertEqual("readable" in text, abi == "array")
-            self.assertIn("required alignment for data accesses", text)
-            self.assertIn("operation determines the byte span", text)
-            self.assertIn("BTYPE = 0", text)
-            self.assertIn("run without interruption", text)
-            self.assertIn("setup conditions listed in docs/MATRIX.md", text)
-            self.assertIn("inside a virtual machine is outside this guarantee", text)
-            self.assertIn("BTYPE = 0, as after a direct call, or a first instruction on a page that is not "
-                          "BTI-guarded. A call through a function pointer or a dynamic-linking (PLT) stub is "
-                          "covered only if that page is not BTI-guarded.", text)
-            self.assertIn("No device memory may be mapped anywhere in the program's address range, even if the "
-                          "program has no permission to access it or the function does not use it.", text)
+            self.assertTrue(text.endswith(matrix.BULLETS[-1]))
+            for gone in ("The exact statement (`Spec`)", "Safe requires", "CodeDet", "Lean also checked", "Model: f",
+                         "access plan", "setup conditions listed"):
+                self.assertNotIn(gone, text)
 
     def test_the_line_under_pass_in_its_four_cases(self):
         """D3958, R3 6278: right under PASS, what a pass covers as to interrupts."""
@@ -595,7 +593,8 @@ certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi
                  "signal.")
         self.assertEqual(matrix.uninterrupted({}),
                          f"This pass covers only {first} On Linux an interrupt can come at any time. With "
-                         "`--interrupted` the tool also tries to prove what holds then.\n")
+                         "`--interrupted` the tool also tries to prove what holds after interrupts and page faults, "
+                         "but not after signals.\n")
         self.assertEqual(matrix.uninterrupted({"interrupted": {"symbols": ["f", "g"], "missing": {}}}),
                          f"The certificate covers only {first} For interrupts and page faults, see INTERRUPTED RUNS "
                          "below.\n")
@@ -614,25 +613,33 @@ certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi
         text = summary(report)
         for absent in ("Program file", "The result is in", "unsigned numbers", "with local changes"):
             self.assertNotIn(absent, text)
-        self.assertIn("V0 through V31 preserved. The certificate says nothing about a call during which another "
-                      "thread, another process or a signal handler changes memory that the function reads or "
+        self.assertIn("V0 to V31 preserved.\n", text)
+        self.assertIn("\n- No other thread, other process or signal handler changes memory that the function reads or "
                       "writes.\n", text)
-        self.assertIn(" All pages of the code, arrays, tables and stack frame must already be in memory when the "
-                      "function is entered, and those that it may write must already be writable. Otherwise this "
-                      "pass does not cover the call.\nLean also checked, for ", text)
+        self.assertIn("\n- All pages of the code, and of the arrays, tables and stack frame that the certify line "
+                      "declares, must already be in memory when the function is entered, and those that it may write "
+                      "must already be writable.\n", text)
         files = dict(elf="demo.elf", elf_sha256="a" * 64, author="demo.lean", author_sha256="b" * 64,
                      head="c" * 40, local=False)
         text = summary(report | dict(files=files, unsigned=matrix.unsigned("def f (a b : U) : U := a >>> 1")))
-        self.assertTrue(text.startswith(
-            "PASS  Demo.f.certified\nThis pass covers only calls that run from the first instruction to the return "
-            "without an interrupt, a page fault or a signal. On Linux an interrupt can come at any time. With "
-            "`--interrupted` the tool also tries to prove what holds then.\nProgram file: demo.elf, sha256 " + "a" * 64 + ". Author file: demo.lean, "
-            "sha256 " + "b" * 64 + ". CertiFFI commit " + "c" * 40 + ". This pass is about this program file only. "
-            "If the file that you use has another hash, run the tool again.\nModel: f,"), text[:400])
+        self.assertTrue(text.startswith("PASS  Demo.f.certified\n" + matrix.uninterrupted({}) + matrix.PLACES + "\n"),
+                        text[:400])
+        about = ("\nThis pass is about the function `f`{} in demo.elf (sha256 " + "a" * 64 + "). It does not cover "
+                 "another build, or copies of `f` that the compiler put into other functions. If the file that you use "
+                 "has another hash, or if you now have a newer commit of CertiFFI, run the tool again.\nAuthor file: "
+                 "demo.lean, sha256 " + "b" * 64 + ".\nCertiFFI commit " + "c" * 40 + ".\nThe tool does not check")
+        self.assertIn(about.format(""), text)
+        self.assertIn(about.format(" at 0x400870"), summary(report | dict(files=files, addresses={"f": 0x400870})))
+        three = report | dict(files=files, addresses={"f": 16, "g": 32}, accepted=report["accepted"] | dict(
+            certificates=[{"theorem": f"Demo.{n}.certified", "model": n} for n in "fgh"],
+            claims=[f"{n}: Scalar" for n in "fgh"]))
+        self.assertIn("This pass is about the functions `f` at 0x10, `g` at 0x20 and `h` in demo.elf (sha256 "
+                      + "a" * 64 + "). It does not cover another build, or copies of these functions that the compiler "
+                      "put into other functions.", summary(three))
         self.assertIn("\n`>>>` on words means unsigned numbers: the word with all bits set is "
                       "the largest number, not -1. The tool can't know whether signed numbers were asked for. For the "
                       "signed forms, see docs/MATRIX.md, section \"Comparisons\".\n", text)
-        self.assertIn("CertiFFI commit " + "c" * 40 + ", with local changes. This pass",
+        self.assertIn("CertiFFI commit " + "c" * 40 + ", with local changes.\n",
                       summary(report | dict(files=files | dict(local=True))))
         narrow = report | dict(accepted=report["accepted"] | dict(
             interface=["certifyDemo.f(x:U32@x0)returnsU32@x0frame0keepsabi"]))
@@ -743,9 +750,9 @@ certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi
         self.assertIn("after every interruption. The processor and Linux must behave as our models describe. "
                       "These and the further conditions in the guide are assumed, not proved. The full", text)
         self.assertNotIn("must behave as our models describe", summary(report))
-        self.assertIn("at the same time. This is not a test of your program. It does not cover the additional "
-                      "assumptions for interrupted runs.", text)
-        self.assertTrue(summary(report).endswith("This is not a test of your program."))
+        self.assertLess(text.index("WHAT IS PROVED"), text.index("INTERRUPTED RUNS: a second"))
+        self.assertLess(text.index("NO RESULT FOR INTERRUPTED RUNS of h"), text.index(matrix.UNCHECKED))
+        self.assertTrue(summary(report).endswith(matrix.BULLETS[-1]))
         for condition in ("a direct call", "GB10", "no other thread", "Entry and Physical in",
                           "leaves open", "Fetches in", "at its first return", "are not covered", "It does not promise"):
             self.assertIn(condition, text)
@@ -757,27 +764,24 @@ certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi
     def test_summary_names_scalar_and_array_witnesses(self):
         report = dict(stage="complete", status="pass", abi="array", scalar_functions=["f"], accepted={
             "certificates": [{"theorem": f"Demo.{n}.certified", "model": n} for n in "fg"], "claims": ["f: compared", "g: compared"]})
-        self.assertIn("singleton arrays, and one input of each scalar function", summary(report))
-        self.assertIn("array must be readable", summary(report))
+        self.assertIn("\n- The array must be readable, aligned to its element size", summary(report))
         self.assertNotIn("scalar", summary({**report, "scalar_functions": []}))
 
     def test_summary_names_every_frame(self):
         one = dict(stage="complete", status="pass", abi="scalar", frames={"f": 16}, lookups=["f"], accepted={
             "certificates": [{"theorem": "Demo.f.certified", "model": "f"}], "claims": ["f: Scalar"]})
         text = summary(one)
-        self.assertIn(" The 16 bytes below SP must be readable and writable", text)
-        self.assertIn("for two scalar inputs, one for each stack slot, that a starting state", text)
-        self.assertEqual(text.count("page tables that EL0 cannot read"), 1)
+        self.assertIn("\n- The 16 bytes below SP must be readable and writable", text)
+        self.assertIn("so spilled values, including secrets, can remain there.\n- All pages", text)
         several = one | dict(abi="array", scalar_functions=["f", "g"], frames={"f": 16, "g": 32}, accepted={
             "certificates": [{"theorem": f"Demo.{n}.certified", "model": n} for n in "fgh"],
             "claims": [f"{n}: compared" for n in "fgh"]})
         text = summary(several)
         # A later function without a frame must not hide the conditions of an earlier one.
-        self.assertIn(" For f, the 16 bytes below SP must be", text)
-        self.assertIn(" For g, the 32 bytes below SP must be", text)
+        self.assertIn("\n- For f, the 16 bytes below SP must be", text)
+        self.assertIn("\n- For g, the 32 bytes below SP must be", text)
         self.assertIn("at least 32 and at most 2^55", text)
-        self.assertIn("array must be readable", text)
-        self.assertIn("one input of each scalar function, and a second input of f so that both", text)
+        self.assertIn("\n- The array must be readable", text)
         self.assertNotIn("below SP", summary(several | dict(frames={})))
 
     def test_parameters_in_another_order(self):
@@ -806,17 +810,17 @@ certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi
         part = dict(layout="", certify=line, unused=[], letters=[], definitions=[
             dict(name="U", written="U", type=True, text="abbrev U := BitVec 64", printed=None),
             dict(name="f", written="f", type=False, text="def f (x y : U) : U := x + y <<< 3", printed="fun (x y : U) => (x + (y <<< 3))")])
-        text = matrix.shown([part, part], matrix.AGREES + "\n")
+        text = matrix.shown([part, part], matrix.UNJUDGED)
         self.assertEqual(text.count("def f (x y"), 1)
         self.assertIn("\n      models f\nHow Lean reads your definitions, with all brackets:\n    f := fun (x y : U) => (x + (y <<< 3))\n"
-                      + matrix.UNJUDGED + matrix.AGREES + "\n", text)
+                      + matrix.UNJUDGED, text)
         self.assertNotIn("WARNING", text)
         fields = "layout Demo from image using AAPCS64\n  record Row stride 16 [key : U32 @ 0, weight : U32 @ 4]"
         self.assertIn("author file:\n    layout Demo from image using AAPCS64\n      record Row stride 16 [key",
                       matrix.shown([{**part, "layout": fields}], ""))
         self.assertIn("WARNING: `f` never uses its arguments `x`, `y`.", matrix.shown([{**part, "unused": ["x", "y"]}], ""))
         long = {**part, "definitions": [dict(name="g", written="g", type=False, text="def g :=\n" * 60, printed=None)]}
-        self.assertIn("  g\n" + matrix.UNJUDGED + "SPEC\nWARNING: The text is longer than 60 lines, so it is not shown here. Read it in result.json", matrix.shown([long], "SPEC\n"))
+        self.assertIn("  g\nSPEC\nWARNING: The text is longer than 60 lines, so it is not shown here. Read it in result.json", matrix.shown([long], "SPEC\n"))
         inner = {**part, "letters": ["`ο` has the letter ο (U+03BF)"], "definitions": [
             dict(name="A.k", written="k", type=False, text="def k : U → U\n  | _ => 0", printed=None)]}
         text = matrix.shown([inner], "SPEC\n")
@@ -826,8 +830,8 @@ certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi
         self.assertIn("WARNING: The name `ο` has the letter ο (U+03BF). It may look like", text)
         accepted = {"certificates": [{"theorem": "Demo.f.certified", "model": "f"}], "claims": ["f: Scalar"]}
         report = dict(stage="complete", status="pass", layout="Demo", symbol="f", abi="scalar", accepted=accepted, shown=[part])
-        self.assertIn("as defined in the author file.\nYour claim and your model", summary(report))
-        self.assertIn(matrix.AGREES, summary(report))
+        self.assertIn(matrix.PLACES + "\nYOUR CLAIM AND YOUR MODEL", summary(report))
+        self.assertNotIn("The exact statement (`Spec`)", summary(report))
         for abi in ("scalar", "array", "values", "table", "search", "fixed", "map", "overlap", "record"):
             for claims, compared in (([], False), (["g: Array"], False), (["f: Array, keeps x18 to x30"], True)):
                 with self.subTest(abi, claims=claims):
@@ -836,7 +840,7 @@ certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi
                         with self.assertRaisesRegex(ValueError, "every claim compared"):
                             summary(case)
                         continue
-                    self.assertIn(matrix.AGREES, summary(case))
+                    self.assertIn(matrix.UNCHECKED, summary(case))
                     self.assertNotIn("This does not cover the second theorem", summary(case))
 
     def test_no_name_is_defined_twice(self):
@@ -852,18 +856,15 @@ certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi
                         "claims": claims}
             return matrix.comparison(dict(abi="scalar", accepted=accepted, interrupted=dict(symbols=lifted, missing=missing)))
 
-        claim = ("The exact statement (`Spec`) was written by the generator. Lean proved that it gives the library's claim "
-                 "for this kind of function, with the registers, bounds and overlap of your certify line. The library's "
-                 "claim does not come from the generator.")
         both, one = ["bump: Scalar", "thrice: Scalar"], ["bump: Scalar"]
-        self.assertEqual(told(both), claim + "\n")
+        self.assertIsNone(told(both))  # message-4: only the check, no sentence of its own.
         for claims, lifted in (([], ()), (one, ()), (one, ["thrice"]), ([], ["bump", "thrice"])):
             with self.assertRaisesRegex(ValueError, "every claim compared"):
                 told(claims, lifted)
         # The second theorem is named in its own head now (R3 17a8), not after the claim.
-        self.assertEqual(told(both, ["thrice"]), claim + "\n")
+        self.assertIsNone(told(both, ["thrice"]))
         # Without a second theorem there is nothing to add.
-        self.assertEqual(told(both, missing=["bump", "thrice"]), claim + "\n")
+        self.assertIsNone(told(both, missing=["bump", "thrice"]))
 
     def test_names_that_read_like_expressions(self):
         for name in ("«x + 2»", "«x+2»", "«a b»", "«256»"):
@@ -875,8 +876,8 @@ certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi
         text = summary(dict(stage="complete", status="pass", layout="Unit", symbol="test",
                             abi="values", accepted={"certificates": [{"theorem": "Demo.f.certified", "model": "f"}],
                                                     "claims": ["f: Values"]}))
-        self.assertIn("Run and Recorded share a step count", text)
-        self.assertIn("no formula or timing guarantee", text)
+        self.assertNotIn("Run and Recorded share a step count", text)
+        self.assertIn(matrix.TIME, text)
 
     def test_checker_answers(self):
         self.assertEqual(decision('info: noise\n{"model":"f"}\n'), {"model": "f"})

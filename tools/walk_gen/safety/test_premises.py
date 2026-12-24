@@ -51,9 +51,9 @@ READ = "The array must be readable"
 BOUND = "The bound register must hold the element count in all 64 bits, or the end address if the header says endAt"
 LOADED = "with the declared code loaded"
 PLAN = "a matching access plan"
-VALID = "For every entry that meets the conditions below"
+VALID = "for every call that meets the conditions"
 SAFE = "Safe requires code in the allowed region"
-POINTER = "must meet the setup conditions listed in docs/MATRIX.md under Processor and system setup"
+POINTER = 'read "What a pass means and assumes" in docs/MATRIX.md'
 ONCE = "readable by the program at one address only, apart from tagged forms"
 TABLES = "hold no page-table entries"
 REACHED = "the declared code includes the code of every function it reaches"
@@ -102,7 +102,7 @@ COMMON = {text: phrase for phrase, texts in {
     "Entry requires EL0": ["s.regs.PSTATE.EL = 0#2"],
     "no pending interrupt": ["QuietPend s.regs"],
     "BTYPE = 0": ["Register.BTypeNext.get (seeReset s).regs = 0#2"],
-    "BTYPE = 0, as after a direct call, or a first instruction on a page that is not BTI-guarded": ["BranchOk s"],
+    "covered only if the first page of the function is not BTI-guarded": ["BranchOk s"],
     "well-formed address translation": ["i < 4 ⊢ Step.FetchBacked (seeReset s) (pc + BitVec.ofNat 64 i)"],
     POINTER: ["S3Rebuild.Start Rat fullInventory s c acc w f", "CfgScope (seeReset s)", "userP (seeReset s)",
               "S3HypFullG IsaWitness.Release.Export.FormInventory.fullInventory inv (seeReset s) c acc",
@@ -113,10 +113,39 @@ COMMON = {text: phrase for phrase, texts in {
     "X30 below 2^55": ["E.ret.toNat < 2^55"],
     "to the return address in X30": ["s.regs.gpr[30] = E.ret"],
 }.items() for text in texts}
+# message-4 (R3 067f and 2eb2, boss D3990): these phrases of the old message stand only in the guide's section
+# "What a pass means and assumes", in the guide's own words. Every other premise must be named in the message.
+GUIDE_ONLY = {
+    LOADED: "The code is loaded at the ELF's link address with exactly the checked bytes",
+    PLAN: "A **matching access plan** gives the checked operation at each instruction address",
+    SAFE: "**Safe** means instruction addresses are in the allowed region",
+    "separate from the return target": "differ from the return address and end at or below 2^55",
+    "ending at or below 2^55 and protected": "differ from the return address and end at or below 2^55",
+    "protected from writes including tagged aliases":
+        "with code bytes protected from writes including through tagged addresses",
+    "CodeDet requires a unique instruction at each code address":
+        "**CodeDet** means each instruction address has only one possible instruction word",
+    "Entry requires EL0": "The processor is at EL0 with a well-formed address translation",
+    "well-formed address translation": "The processor is at EL0 with a well-formed address translation",
+    "no pending interrupt": "No interrupt is pending",
+    "BTYPE = 0": "BTYPE = 0, or the page is not guarded",
+    UNREADABLE: "The program cannot read the page tables, and they share no 4 KiB page with memory it can write",
+    "physical addresses of fewer than 56 bits": "Physical addresses have fewer than 56 bits",
+    "X30 below 2^55": "The return address is below 2^55"}
+
+
+def guide_section():
+    """The section that CONDITIONS names, with its whitespace made single."""
+    text = (ROOT / "docs/MATRIX.md").read_text()
+    start = text.index("## What a pass means and assumes")
+    end = text.find("\n## ", start + 5)
+    return " ".join(text[start:end if end > 0 else None].split())
+
+
 NORMAL = "j < n ⊢ IsaWitness.Release.Export.ReadReadyView.NormalLeaf (seeReset s₀) (b + BitVec.ofNat 64 j)"
 # Conditions of every load and of every store, for the bytes at b or va.
 LOAD = {"j < n ⊢ V (b + BitVec.ofNat 64 j) = some (d.extractLsb' (8 * j) 8)": BYTES,
-        NORMAL: "ordinary memory", "b.toNat + n ≤ 2 ^ 55": LOW}
+        NORMAL: "No device memory, such as GPU memory, is mapped anywhere in the process", "b.toNat + n ≤ 2 ^ 55": LOW}
 # What every written byte needs, for the bytes at b or va.
 ALIAS = {
     "WriteNoAlias (seeReset s) b n": ONCE,
@@ -402,7 +431,10 @@ def missing(modules, name, text):
             phrase = known.get(premise, "")
             if isinstance(phrase, dict):
                 phrase = phrase[kind]
-            if phrase is not MODEL and (not phrase or phrase not in text):
+            if phrase is MODEL:
+                continue
+            where, look = (guide_section(), GUIDE_ONLY[phrase]) if phrase in GUIDE_ONLY else (text, phrase)
+            if not phrase or look not in where:
                 bad.append(premise)
     return list(dict.fromkeys(bad))
 
@@ -713,7 +745,7 @@ def Spec (img : Image) (shape : Certify.MultiShape) (f : BitVec 64 → BitVec 64
         for name, (kind, header, _) in SHAPES.items():
             text = message(name)
             framed, calls = FRAMED in header, header.count("certify ") > 1
-            phrases = [POINTER, "page tables that EL0 cannot read"]
+            phrases = [POINTER, VALID]
             phrases += [ONCE, TABLES] if kind in WRITTEN or framed else []
             phrases += ["SP must be a multiple of 16", "at least 16 and at most 2^55", "separate from the code",
                         "The 16 bytes below SP must be readable and writable"] if framed else []
@@ -725,10 +757,21 @@ def Spec (img : Image) (shape : Certify.MultiShape) (f : BitVec 64 → BitVec 64
             if kind not in WRITTEN and not framed:
                 self.assertNotIn(ONCE, text)
 
-    def test_guide_has_the_setup_section(self):
-        file, section = re.search(r"listed in (\S+) under ([^.]+)\.", matrix.SETUP).groups()
-        self.assertTrue(re.search(rf"(?m)^(?:#+ |[-*] )?(?:\*\*)?{section}\b", (ROOT / file).read_text()),
-                        f"{file} has no section {section!r}")
+    def test_guide_has_the_section_of_conditions(self):
+        self.assertIn(f"read {matrix.SECTION} in docs/MATRIX.md", matrix.UNCHECKED)
+        self.assertIn(f"## {matrix.SECTION.strip(chr(34))}", (ROOT / "docs/MATRIX.md").read_text())
+
+    def test_each_guide_phrase_stands_in_the_section(self):
+        """The fixed list keeps its mesh: each phrase once in the section, and a premise whose phrase is lost there
+        is reported."""
+        section = guide_section()
+        for old, phrase in GUIDE_ONLY.items():
+            with self.subTest(phrase=phrase):
+                self.assertEqual(section.count(phrase), 1)
+        name = "scalar"
+        lost = GUIDE_ONLY["no pending interrupt"]
+        with patch(f"{__name__}.guide_section", lambda: section.replace(lost, "")):
+            self.assertEqual(missing(self.made[name], name, message(name)), ["QuietPend s.regs"])
 
 
 if __name__ == "__main__":

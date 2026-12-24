@@ -107,12 +107,13 @@ class TextTests(unittest.TestCase):
         silent = wraps.message(found | dict(places=[]))
         self.assertIn("No wrapping found in + - * ^, `sum` or `BitVec.ofNat`, of the kinds that this check "
                       "looks for, on 4000 sample inputs", silent)
-        self.assertIn("This is not a proof. It does not report every case: for example, not `x + 1` at the largest "
-                      "value, not `x - 100` for an `x` below 100 (the result is then a very large number), not a number that "
-                      "`setWidth` cuts, and not bits lost by a shift.", silent)
+        self.assertIn("This note is not a proof. It does not report every case: for example, not `x + 1` at the "
+                      "largest value, not `x - 100` for an `x` below 100 (the result is then a very large number), not a "
+                      "number that `setWidth` cuts, and not bits lost by a shift. The certificate "
+                      "itself covers every input, also those for which the model wraps.", silent)
         marked = wraps.message(found | dict(places=[place | dict(marked=True)]))
         self.assertIn("NOTE  Marked by the author as `wraps on purpose`: f line 4 (a test changes its answer).", marked)
-        self.assertIn("This is not a proof.", marked)
+        self.assertIn("This note is not a proof.", marked)
         self.assertNotIn("Input for which", marked)
         for text in (silent, marked, wraps.message(found)):
             self.assertNotIn("rror", text)

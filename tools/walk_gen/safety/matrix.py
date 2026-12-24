@@ -85,33 +85,31 @@ def other_result(text, certify):
 SHOWN = 60  # Lines of the author file in the pass message. The result file has all of them.
 
 
-AGREES = ("The exact statement (`Spec`) was written by the generator. Lean proved that it gives the library's "
-          "claim for this kind of function, with the registers, bounds and overlap of your certify line. The "
-          "library's claim does not come from the generator.")
 # R3 17a8 (2): the model under PASS was judged by nobody.
 UNJUDGED = "The tool does not check that this model is what was asked for. Compare the two yourself.\n"
 FIRST_ONLY = ("Only the second theorem, about interrupted calls, failed. Without `--interrupted` you may still "
               "get the certificate for runs without interruption. It says nothing about interrupted calls.")
 
 
-def shown(parts, spec):
+def shown(parts, asked):
     """The declarations that a pass speaks about, for the reader to check. `accept.lean` took them from the
-    author file as it was compiled, and Lean's print from the compiled definitions."""
+    author file as it was compiled, and Lean's print from the compiled definitions. `asked` is the line on the
+    request that follows the model (asked_line)."""
     definitions = {d["name"]: d for p in parts for d in p["definitions"]}
     layouts = dict.fromkeys(p["layout"] for p in parts if p["layout"])
     # A definition inside a namespace gets its full name in front.
     texts = [*layouts, *(d["text"] if d["name"] == d["written"] else f"{d['name']}:\n{d['text']}"
                          for d in definitions.values()), *(p["certify"] for p in parts)]
-    text = "Your claim and your model, as they stand in the author file:\n"
+    text = "YOUR CLAIM AND YOUR MODEL, as they stand in the author file:\n"
     if sum(t.count("\n") + 1 for t in texts) > SHOWN:
-        text += ("    " + ", ".join(definitions) + "\n" + UNJUDGED + spec + "WARNING: The text is longer than " + str(SHOWN) + " lines, so it is not "
+        text += ("    " + ", ".join(definitions) + "\n" + asked + "WARNING: The text is longer than " + str(SHOWN) + " lines, so it is not "
                  "shown here. Read it in result.json under \"shown\" before you rely on this pass.\n")
     else:
         text += indent("\n".join(texts), "    ") + "\n"
         prints = [f"{n} := {d['printed']}" for n, d in definitions.items() if d["printed"]]
         if prints:
             text += "How Lean reads your definitions, with all brackets:\n" + indent("\n".join(prints), "    ") + "\n"
-        text += UNJUDGED + spec
+        text += asked
     model = [p["certify"].split()[-1] for p in parts]
     compiled = [f"`{n}`" for n, d in definitions.items() if not d["printed"] and not d["type"]]
     if compiled:
@@ -771,8 +769,6 @@ def loop_goals(detail):
 
 def summary(report):
     result = _summary(report)
-    if report["status"] == "pass" and "wraps" in report:
-        result += "\n" + wraps.message(report["wraps"])
     if report["status"] != "pass" and "request" in report:
         result += "\n" + request_text.block(report["request"], False).rstrip("\n")
     if report.get("preview"):
@@ -795,12 +791,6 @@ INTERRUPTED = (
     "changes any byte that the program can read and that lies outside the area the certificate allows. A "
     "signal handler on this thread, a debugger that changes registers and a system call are not covered. It "
     "does not promise that the execution returns. Read \"Interrupted runs\" in docs/MATRIX.md before you rely on it.")
-# Text 33 point 1 (D3875): every pass, beside the memory conditions.
-RESIDENT = ("All pages of the code, arrays, tables and stack frame must already be in memory when the function is "
-            "entered, and those that it may write must already be writable. Otherwise this pass does not cover the call.")
-# Text 25: directly after "... preserved."
-OTHERS = ("The certificate says nothing about a call during which another thread, another process or a signal handler "
-          "changes memory that the function reads or writes.")
 # Hint E: only if the model has one of the signs on words.
 # Hint E (D3914, R3's words; D3922): each sign on words, and where the other reading stands. No form of our own: a
 # text search does not know the operands, and a copied `a.slt b` for `b < a` turns a maximum into a minimum (HB-5).
@@ -810,11 +800,50 @@ OTHERS = ("The certificate says nothing about a call during which another thread
 _UNSIGNED = ("<", "<=", "≤", ">", ">=", "≥", "/", "%", ">>>", "ult", "ule", "udiv", "umod")
 _SIGNED = ("slt", "sle", "toInt", "sshiftRight", "sdiv", "srem", "smod")
 _TABLE = 'docs/MATRIX.md, section "Comparisons"'
-SETUP = ("The processor and system must meet the setup conditions listed in docs/MATRIX.md under "
-         "Processor and system setup. For example, the processor must have FEAT_LSE2 and must not "
-         "have FEAT_MTE2. The program must run directly under an operating system kernel at EL2 (VHE host "
-         "mode). A kernel at EL1 is covered only on a processor without EL2. A program inside a "
-         "virtual machine is outside this guarantee.")
+# message-4 (R3 d3959/message-4-*.txt, D3979, D3990), line 3 and the fixed bullets of CONDITIONS. The section named
+# in CONDITIONS holds the certificate's other conditions (test_premises.GUIDE_ONLY).
+PLACES = ("This pass does not cover a program in a virtual machine, as on many rented servers, or a processor without "
+          "FEAT_LSE2 or with FEAT_MTE2. More conditions are below.")
+DEPENDS = ("The part of the result that this pass checks depends only on the arguments in the certify line. If your "
+           "function has another argument, or another part of one, that has no effect on it. Check that this is what "
+           "was asked for.")
+TIME = "This pass says nothing about time. It does not show that the function is constant-time."
+SECTION = '"What a pass means and assumes"'
+UNCHECKED = f"CONDITIONS, not checked by the tool. Only a selection: read {SECTION} in docs/MATRIX.md."
+BULLETS = (
+    "All pages of the code, and of the arrays, tables and stack frame that the certify line declares, must already be "
+    "in memory when the function is entered, and those that it may write must already be writable.",
+    "No other thread, other process or signal handler changes memory that the function reads or writes.",
+    "The function is called directly. A call through a function pointer or a PLT stub is covered only if the first "
+    "page of the function is not BTI-guarded.",
+    "No device memory, such as GPU memory, is mapped anywhere in the process, even if the function doesn't use it.",
+    "The program runs directly under a kernel at EL2. The guide lists more conditions on processor and kernel.")
+
+
+def preserved(report):
+    """What a call keeps, in one place (sve-b 64e8: the vector land gives its own ending here)."""
+    return "SP, X18 to X30 and the low 128 bits of V0 to V31"
+
+
+def asked_line(report):
+    """What follows the model about the request (R3 notes.md, 21:10Z). A recorded request stands above the claim and
+    says by itself that it was not compared, so then nothing follows."""
+    status = report.get("request", {}).get("status")
+    if status == "missing":
+        return ("The tool does not check that this model is what was asked for. REQUEST: NONE RECORDED. If somebody "
+                f"asked for this function, put their words, unchanged, at the top of the author file, each line after "
+                f"{request_text.MARK}.\n")
+    if status in (None, "withheld", "unreadable"):
+        return UNJUDGED
+    return ""
+
+
+def asked_block(report):
+    """A recorded, withheld or unreadable request, directly above the claim."""
+    found = report.get("request")
+    return request_text.block(found, True) if found and found["status"] != "missing" else ""
+
+
 
 
 def uninterrupted(report):
@@ -822,8 +851,9 @@ def uninterrupted(report):
     without = ("calls that run from the first instruction to the return without an interrupt, a page fault or a "
                "signal.")
     if "interrupted" not in report:
+        # message-4 (D3979): what `--interrupted` covers, and that signals stay out.
         return (f"This pass covers only {without} On Linux an interrupt can come at any time. With `--interrupted` "
-                "the tool also tries to prove what holds then.\n")
+                "the tool also tries to prove what holds after interrupts and page faults, but not after signals.\n")
     asked = report["interrupted"]
     if not asked.get("symbols"):
         return (f"This pass covers only {without} On Linux an interrupt can come at any time. The tool found no "
@@ -835,14 +865,26 @@ def uninterrupted(report):
 
 
 def files(report):
-    """Text 33 point 2: which files the pass is about. The values are those of before.json."""
+    """Text 33 point 2 in message-4's words (R3 067f): which functions, at which addresses, in which files. The
+    addresses are those that the certificates use: run_case gave them to accept.lean, and Lean compared them."""
     if "files" not in report:
         return ""
     f = report["files"]
+    at = report.get("addresses", {})
+    functions = [c["theorem"].split(".")[-2] for c in report["accepted"]["certificates"]]
+    named = [f"`{fn}`" + (f" at {at[fn]:#x}" if fn in at else "") for fn in functions]
+    if len(functions) == 1:
+        about = f"the function {named[0]}"
+        copies = f"copies of `{functions[0]}`"
+    else:
+        about = "the functions " + ", ".join(named[:-1]) + " and " + named[-1]
+        copies = "copies of these functions"
     local = ", with local changes" if f["local"] else ""
-    return (f"Program file: {f['elf']}, sha256 {f['elf_sha256']}. Author file: {f['author']}, sha256 "
-            f"{f['author_sha256']}. CertiFFI commit {f['head']}{local}. This pass is about this program file only. "
-            "If the file that you use has another hash, run the tool again.\n")
+    return (f"This pass is about {about} in {f['elf']} (sha256 {f['elf_sha256']}). It does not cover another build, "
+            f"or {copies} that the compiler put into other functions. If the file that you use has another hash, or "
+            "if you now have a newer commit of CertiFFI, run the tool again.\n"
+            f"Author file: {f['author']}, sha256 {f['author_sha256']}.\n"
+            f"CertiFFI commit {f['head']}{local}.\n")
 
 
 _NARROW = re.compile(r"^certify(?:\w+\.)*(\w+)\(.*\)returns(?:\w+:)?[UI](8|16|32)@x(\d+)")
@@ -934,135 +976,132 @@ def uncompared(accepted):
 
 
 def comparison(report):
-    """What the pass says about `Spec`. No pass is reported if a claim was not compared with the library's."""
+    """No pass is reported if a claim was not compared with the library's. Since message-4 the message no longer
+    says so in a sentence of its own."""
     require(not uncompared(report["accepted"]), "a pass needs every claim compared with the library")
-    return f"{AGREES}\n"
+
+
+def conditions(report):
+    """The bullets of CONDITIONS: the form's own conditions in today's words (R3 067f), one for each stack frame, and
+    the fixed ones."""
+    certificates = report["accepted"]["certificates"]
+    array = report["abi"] == "array" or report.get("value_array", False)
+    bound = (" The bound register must hold the element count in all 64 bits, or the end address if the header "
+             "says endAt.")
+    grant = ("The array must be readable, aligned to its element size and bounded "
+             "as declared, with exclusive end at most 2^55." + bound) if array else ""
+    if report["abi"] == "table":
+        grant = ("Each fixed table must be readable at its declared extent and end at or "
+                 "below 2^55. A 64-bit table read at least once and only by unsigned immediate-offset "
+                 "LDR X may start at any address. Every other table must be aligned to its "
+                 "element size. The tables' contents are inputs of the model. The claim holds for "
+                 "any contents and does not say that a table holds particular values. Overlapping tables must agree "
+                 "on shared bytes.")
+    if report["abi"] == "record":
+        grant = ("Every declared field must be readable. The base must be aligned to the "
+                 "largest field size and the full span including padding must end at or below 2^55. "
+                 "The count register must hold the number of records.")
+    if report["abi"] == "search":
+        grant = ("Every declared array must be readable over its full length, even past the element "
+                 "where the loop stops. Each must be aligned to its element size, with exclusive end "
+                 "at most 2^55." + bound + " If two arrays are declared, they must have equal length.")
+    if report["abi"] in ("map", "overlap", "fixed"):
+        what, inputs = {
+            "map": ("a writable destination, its old contents if the header "
+                    "says rwArray, and readable sources of equal length placed as the relations say",
+                    bound + " All arrays have that many elements. Each pointer must be aligned to its "
+                    "own element size. The destination, and every source element, must end at or below 2^55."),
+            "overlap": ("a read/write destination "
+                        "and readable source with equal word counts and live reads on overlap",
+                        " The count register must hold the common word count. Both arrays must be "
+                        "initialized, four-byte aligned and end at or below 2^55."),
+            "fixed": ("four initialized read/write words",
+                      " The four words must be four-byte aligned and end at or below 2^55."),
+        }[report["abi"]]
+        grant = (f"The entry requires {what}.{inputs} Every destination byte must be writable, "
+                 "ordinary (non-device) memory, separate from the code. Every written byte must be "
+                 "readable by the program at one address only, apart from tagged forms, and hold no "
+                 "page-table entries.")
+    bullets = [grant] if grant else []
+    for fn, size in report.get("frames", {}).items():
+        # The frame field of the accepted declaration fixes every number here.
+        head = "The" if len(certificates) == 1 else f"For {fn}, the"
+        bullets.append(
+            f"{head} {size} bytes below SP must be readable and writable, ordinary (non-device) memory, "
+            "separate from the code. Each of them must be readable by the program at one address only, "
+            "apart from tagged forms, and hold no page-table entries. SP must be a multiple of 16, at least "
+            f"{size} and at most 2^55. Nothing is assumed about the contents of those bytes. "
+            "The function restores SP and X18 through X30. It changes no byte outside those "
+            f"{size} stack bytes, whose contents on return are not specified. It need not clear them, "
+            "so spilled values, including secrets, can remain there.")
+    return UNCHECKED + "\n" + "".join(f"- {b}\n" for b in [*bullets, *BULLETS])
+
+
+def interrupted_runs(report):
+    """INTERRUPTED RUNS and NO RESULT FOR INTERRUPTED RUNS, as before message-4."""
+    asked = report.get("interrupted", {"symbols": (), "missing": {}})
+    proved = [f"{fn}.interrupted" for fn in asked["symbols"]]
+    ask = "This theorem asks" if len(proved) == 1 else "These theorems ask"
+    head = (f"a second theorem, {proved[0]}, compares interrupted executions with the certified run. It is "
+            "proved only under the assumptions below. Its statement is built from the exact statement above, but "
+            "it is not itself compared with a claim of the library." if len(proved) == 1 else
+            f"second theorems, {', '.join(proved)}, compare interrupted executions with the certified runs. They "
+            "are proved only under the assumptions below. Their statements are built from the exact statements "
+            "above, but they are not themselves compared with a claim of the library.")
+    text = f"INTERRUPTED RUNS: {head} {ask} {INTERRUPTED}\n" if proved else ""
+    return text + "".join(
+        f"NO RESULT FOR INTERRUPTED RUNS of {fn}: word {gap['word']} ({gap['instruction']})"
+        f"{'' if gap['function'] == fn else ' in ' + gap['function'] + ', which it reaches'}: {gap['reason']}. "
+        "The certificate above covers runs without interruption only.\n"
+        for fn, gap in asked["missing"].items())
+
+
+def notes(report):
+    """NOTES: the wrapping note, under one heading (message-4)."""
+    if "wraps" not in report:
+        return ""
+    text = wraps.message(report["wraps"])
+    return "NOTES. " + (text[len("NOTE  "):] if text.startswith("NOTE  ") else text) + "\n"
+
+
+def passed(report):
+    """The pass message in message-4's order (R3 d3959/message-4-*.txt, notes.md; D3979, D3990)."""
+    certificates = report["accepted"]["certificates"]
+    theorem = "\nPASS  ".join(c["theorem"] for c in certificates)
+    comparison(report)  # No pass without every claim compared with the library's.
+    warning = "".join(
+        f"WARNING: the header passes {', '.join(ours)} in this order, but {model} names its parameters in the "
+        f"order {', '.join(theirs)}. Arguments go by position, not by name. Check that this is what you mean.\n"
+        for model, ours, theirs in report.get("reordered", ()))
+    warning += "".join(f"WARNING: {why}.\n" for why in report.get("unsure", ()))
+    asked = asked_line(report)
+    claim = shown(report["shown"], asked) if "shown" in report else asked
+    return (f"PASS  {theorem}\n"
+            f"{uninterrupted(report)}"
+            f"{PLACES}\n"
+            f"{narrow(report)}"
+            f"{result_regs.lines(report)}"
+            f"{files(report)}"
+            f"{asked_block(report)}"
+            f"{claim}"
+            f"{warning}"
+            f"{DEPENDS}\n"
+            f"{pointers(report)}"
+            + (report["unsigned"] + "\n" if report.get("unsigned") else "")
+            + f"{notes(report)}"
+            f"{TIME}\n"
+            f"WHAT IS PROVED: for every call that meets the conditions, there is a run without interruption to the "
+            f"return address in X30 with the model result, and with {preserved(report)} preserved.\n"
+            + ("For a function that calls another one, the declared code includes the code of every "
+               "function it reaches.\n" if report.get("calls") else "")
+            + f"{interrupted_runs(report)}"
+            f"{conditions(report)}").rstrip("\n")
 
 
 def _summary(report):
     status, stage = report["status"], report["stage"]
     if status == "pass":
-        certificates = report["accepted"]["certificates"]
-        theorem = "\nPASS  ".join(c["theorem"] for c in certificates)
-        models = ", ".join(c["model"] for c in certificates)
-        subject = "Model" if len(certificates) == 1 else "Models in the same order"
-        array = report["abi"] == "array" or report.get("value_array", False)
-        bound = (" The bound register must hold the element count in all 64 bits, or the end address if the header "
-                 "says endAt.")
-        grant = (" The array must be readable, aligned to its element size and bounded "
-                 "as declared, with exclusive end at most 2^55." + bound) if array else ""
-        example = "empty and singleton arrays" if array else "one scalar input"
-        if array and report.get("scalar_functions"):
-            example = "empty and singleton arrays, and one input of each scalar function"
-        for fn in report.get("lookups", ()):
-            example = ("two scalar inputs, one for each stack slot" if len(certificates) == 1 else
-                       f"{example}, and a second input of {fn} so that both of its stack slots are read")
-        if report["abi"] == "values":
-            example = ("empty and singleton arrays" if array else "zero and nonzero scalar inputs")
-        if report["abi"] == "table":
-            example = "one concrete entry with all fixed tables"
-            grant = (" Each fixed table must be readable at its declared extent and end at or "
-                     "below 2^55. A 64-bit table read at least once and only by unsigned immediate-offset "
-                     "LDR X may start at any address. Every other table must be aligned to its "
-                     "element size. The tables' contents are inputs of the model. The claim holds for "
-                     "any contents and does not say that a table holds particular values. Overlapping tables must agree on shared bytes.")
-        if report["abi"] == "record":
-            example = "empty, matching and nonmatching record arrays"
-            grant = (" Every declared field must be readable. The base must be aligned to the "
-                     "largest field size and the full span including padding must end at or below 2^55. "
-                     "The count register must hold the number of records.")
-        if report["abi"] == "search":
-            example = "empty input, an early exit and a full scan"
-            grant = (" Every declared array must be readable over its full length, even past the element "
-                     "where the loop stops. Each must be aligned to its element size, with exclusive end "
-                     "at most 2^55." + bound + " If two arrays are declared, they must have equal length.")
-        if report["abi"] in ("map", "overlap", "fixed"):
-            example, grant, inputs = {
-                "map": ("empty and two-element arrays", "a writable destination, its old contents if the header "
-                        "says rwArray, and readable sources of equal length placed as the relations say",
-                        bound + " All arrays have that many elements. Each pointer must be aligned to its "
-                        "own element size. The destination, and every source element, must end at or below 2^55."),
-                "overlap": ("empty, singleton and overlapping arrays", "a read/write destination "
-                            "and readable source with equal word counts and live reads on overlap",
-                            " The count register must hold the common word count. Both arrays must be "
-                            "initialized, four-byte aligned and end at or below 2^55."),
-                "fixed": ("one four-word update", "four initialized read/write words",
-                          " The four words must be four-byte aligned and end at or below 2^55."),
-            }[report["abi"]]
-            grant = (f" The entry requires {grant}.{inputs} Every destination byte must be writable, "
-                     "ordinary (non-device) memory, separate from the code. Every written byte must be "
-                     "readable by the program at one address only, apart from tagged forms, and hold no "
-                     "page-table entries.")
-        for fn, size in report.get("frames", {}).items():
-            # The frame field of the accepted declaration fixes every number here.
-            head = "The" if len(certificates) == 1 else f"For {fn}, the"
-            grant += (f" {head} {size} bytes below SP must be readable and writable, ordinary (non-device) memory, "
-                      "separate from the code. Each of them must be readable by the program at one address only, "
-                      "apart from tagged forms, and hold no page-table entries. SP must be a multiple of 16, at least "
-                      f"{size} and at most 2^55. Nothing is assumed about the contents of those bytes. "
-                      "The function restores SP and X18 through X30. It changes no byte outside those "
-                      f"{size} stack bytes, whose contents on return are not specified. It need not clear them, "
-                      "so spilled values, including secrets, can remain there.")
-        count = ("Run and Recorded share a step count. This gives no formula or timing guarantee.\n"
-                 if report["abi"] == "values" else "")
-        warning = "".join(
-            f"WARNING: the header passes {', '.join(ours)} in this order, but {model} names its parameters in the "
-            f"order {', '.join(theirs)}. Arguments go by position, not by name. Check that this is what you mean.\n"
-            for model, ours, theirs in report.get("reordered", ()))
-        warning += "".join(f"WARNING: {why}.\n" for why in report.get("unsure", ()))
-        spec = comparison(report)
-        asked = report.get("interrupted", {"symbols": (), "missing": {}})
-        proved = [f"{fn}.interrupted" for fn in asked["symbols"]]
-        kind, ask = ("model", "This theorem asks") if len(proved) == 1 else ("models", "These theorems ask")
-        head = (f"a second theorem, {proved[0]}, compares interrupted executions with the certified run. It is "
-                "proved only under the assumptions below. Its statement is built from the exact statement above, but "
-                "it is not itself compared with a claim of the library." if len(proved) == 1 else
-                f"second theorems, {', '.join(proved)}, compare interrupted executions with the certified runs. They "
-                "are proved only under the assumptions below. Their statements are built from the exact statements "
-                "above, but they are not themselves compared with a claim of the library.")
-        interrupted = f"INTERRUPTED RUNS: {head} {ask} {INTERRUPTED}\n" if proved else ""
-        interrupted += "".join(
-            f"NO RESULT FOR INTERRUPTED RUNS of {fn}: word {gap['word']} ({gap['instruction']})"
-            f"{'' if gap['function'] == fn else ' in ' + gap['function'] + ', which it reaches'}: {gap['reason']}. "
-            "The certificate above covers runs without interruption only.\n"
-            for fn, gap in asked["missing"].items())
-        return (f"PASS  {theorem}\n"
-                f"{uninterrupted(report)}"
-                f"{files(report)}"
-                f"{request_text.block(report['request'], True) if 'request' in report else ''}"
-                f"{subject}: {models}, as defined in the author file.\n"
-                f"{warning}"
-                f"{shown(report['shown'], spec) if 'shown' in report else spec}"
-                f"{interrupted}"
-                "For every entry that meets the conditions below, with the declared code loaded and a matching "
-                "access plan, "
-                "there is a run without interruption to the return address in X30 with the model "
-                "result and recorded accesses, and with SP, X18 through X30 and the low 128 bits of V0 through V31 "
-                f"preserved. {OTHERS}\n"
-                f"{narrow(report)}"
-                f"{result_regs.lines(report)}"
-                f"{pointers(report)}"
-                f"{result_regs.narrower(report)}"
-                + (report["unsigned"] + "\n" if report.get("unsigned") else "")
-                + ("For a function that calls another one, the declared code includes the code of every "
-                   "function it reaches.\n" if report.get("calls") else "") +
-                f"{count}"
-                "A matching access plan gives the checked operation at each instruction address "
-                "and the required alignment for data accesses. The operation determines the byte span.\n"
-                "Safe requires code in the allowed region, separate from the return target, "
-                "ending at or below 2^55 and protected from writes including tagged aliases.\n"
-                "CodeDet requires a unique instruction at each code address.\n"
-                "Entry requires EL0, ordinary memory with well-formed address translation, page tables "
-                "that EL0 cannot read and that share no 4 KiB page with memory it can write, physical "
-                "addresses of fewer than 56 bits, no pending interrupt, X30 below 2^55 and either "
-                "BTYPE = 0, as after a direct call, or a first instruction on a page that is not BTI-guarded. "
-                "A call through a function pointer or a dynamic-linking (PLT) stub is covered only if that "
-                "page is not BTI-guarded. No device memory may be mapped anywhere in the program's "
-                "address range, even if the program has no permission to access it or the function does "
-                "not use it. " + SETUP + grant + " " + RESIDENT +
-                f"\nLean also checked, for {example}, that a starting state in our model can meet all conditions of "
-                "the certificate at the same time. This is not a test of your program."
-                + (" It does not cover the additional assumptions for interrupted runs." if proved else ""))
+        return passed(report)
     if status == "command_failed":
         if stage == "Author":
             taken = report.get("taken_name")
@@ -1461,6 +1500,8 @@ def run_case(elf, source_file, attempt, out, ns, gen, result, interrupted=False)
             item["code"] = code[item["symbol"]]
         accepted = ask("acceptance", "accept", ns, layout, json.dumps(request))
         require(accepted["code"] == list(names), "not every function was compared with the program file")
+        # message-4: the pass names each function with the address that Lean compared (R3 067f).
+        result["addresses"] = {fn: code[fn][0] for fn in names}
         compared, left = ([c.split(":")[0] for c in accepted[k]] for k in ("claims", "unclaimed"))
         require(sorted(compared + left) == sorted(names) and [fn for fn in names if fn in compared] == compared,
                 "the tool did not compare every generated claim with the library. This is a fault of the tool, not of "

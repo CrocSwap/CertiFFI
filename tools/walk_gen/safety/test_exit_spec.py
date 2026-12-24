@@ -114,8 +114,9 @@ class HeaderTests(unittest.TestCase):
     def test_summary(self):
         text = summary(dict(status="pass", stage="complete", abi="search", layout="Demo", symbol="f",
                             accepted={"certificates": [{"theorem": "Demo.f.certified", "model": "g"}], "claims": ["f: Search"]}))
-        self.assertIn("empty input, an early exit and a full scan", text)
-        self.assertIn("readable over its full length, even past", text)
+        # message-4 names no witness inputs; the form's conditions are a bullet of CONDITIONS.
+        self.assertNotIn("Lean also checked", text)
+        self.assertIn("\n- Every declared array must be readable over its full length, even past", text)
 
     def test_examples(self):
         fn = SimpleNamespace(name="f", pc=4096, words=(0,) * 10, rows=(0,) * 10, widths=(1,) * 10)
