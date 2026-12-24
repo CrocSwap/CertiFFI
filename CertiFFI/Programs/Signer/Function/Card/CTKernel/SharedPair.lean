@@ -7,6 +7,7 @@ public import CertiFFI.Programs.Signer.Function.Card.CTKernel.CT0KernelEnv
 public arguments and choice streams. The final byte of the key differs. -/
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.Card.CTKernel.Shared
+open CertiFFI.Card.Interrupt.Entry
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Leak IsaWitness.Std.TwoRun
 open IsaWitness.Release.Export.FormInventory (fullInventory)
 open CertiFFI.Grades CertiFFI.Card.Rules.Std.Cycle

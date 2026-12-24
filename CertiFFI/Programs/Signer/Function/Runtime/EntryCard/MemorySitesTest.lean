@@ -1,11 +1,12 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.IndexedSites
+public import CertiFFI.Card.Interrupt.Entry.IndexedSites
 
 /-! Register offset, unscaled and post-indexed loads have overlapping high
 opcode bits. Exercise the full site proof, including the address used. -/
 section
 namespace CertiFFI.Programs.Signer.Runtime.EntryCard
+open CertiFFI.Card.Interrupt.Entry
 open CertiFFI.Card.Interrupt CertiFFI.Card.Interrupt.Replay
 open IsaWitness.Forms.Impl.Forms.AddSubExtend (regValue kind)
 open IsaWitness.Std OSWitness.Machine

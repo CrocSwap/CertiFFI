@@ -10,6 +10,7 @@ import CertiFFI.Card.Bridge.Release.Export.SveV1.Step
 
 public section
 namespace CertiFFI.Programs.Signer.Function.Card.LessThanBit.EntryPlatformEndpoint
+open CertiFFI.Card.Interrupt.Entry (HostCfg)
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.UserView
 open OSWitness.Contract OSWitness.Deploy OSWitness.Standard
 open CertiFFI.Card.Rules.Release.Export

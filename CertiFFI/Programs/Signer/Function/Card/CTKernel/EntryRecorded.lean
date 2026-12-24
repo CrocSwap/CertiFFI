@@ -1,13 +1,14 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Programs.Signer.Function.Card.CTKernel.EntrySystem
-public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.RecordedReplay
+public import CertiFFI.Card.Interrupt.Entry.RecordedReplay
 
 /-! Project complete returning visits into the functional card. The initial
 instruction is included. Ordinary recorded segments can be concatenated with
 system segments before matching against any first-return walk. -/
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.Card.CTKernel
+open CertiFFI.Card.Interrupt.Entry
 open OSWitness.Contract OSWitness.Machine OSWitness.Linux OSWitness.Standard.SealStep
 open IsaWitness.Std (State)
 open CertiFFI.Card.Walk CertiFFI.Card.Walk.Region

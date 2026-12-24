@@ -26,6 +26,7 @@ DEFINITIONS ONLY (phase C1). Nothing here is cited; the claims about it are OPEN
 set_option autoImplicit false
 
 namespace CertiFFI.Programs.Signer.Function.Deploy
+open CertiFFI.Card.Interrupt.Entry (HostCfg)
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.UserView
 open OSWitness.Machine OSWitness.Contract OSWitness.Standard OSWitness.Deploy
 open CertiFFI.Programs.Signer.Function.Card.LessThanBit

@@ -1,10 +1,12 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Programs.Signer.Function.Card.CTKernel.CT0ReplayPlan
+public import CertiFFI.Card.Interrupt.Entry.CT0ReplayPlan
 public import CertiFFI.Programs.Signer.Function.Card.CTKernel.CT0RecordedPlacement
 
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.Card.CTKernel.CT0ReplayPlan
+open CertiFFI.Card.Interrupt.Entry
+open CertiFFI.Card.Interrupt.Entry.CT0ReplayPlan
 open CertiFFI.Programs.Signer.Runtime.EntryCard
 open CertiFFI.Programs.Signer.Function.CTKernel.Gen
 open CertiFFI.Card.Walk CertiFFI.Card.Walk.Region CertiFFI.Card.Entry

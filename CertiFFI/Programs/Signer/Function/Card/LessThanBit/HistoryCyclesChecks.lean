@@ -3,6 +3,7 @@ module
 import CertiFFI.Programs.Signer.Function.Card.LessThanBit.HistoryCycles
 
 namespace CertiFFI.Programs.Signer.Function.Card.LessThanBit.History
+open CertiFFI.Card.Interrupt.Entry (CardReturned)
 open OSWitness.Deploy OSWitness.Deploy.MemLink OSWitness.Linux
 open OSWitness.Contract OSWitness.Machine OSWitness.Standard
 open IsaWitness.Std (State)

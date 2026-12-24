@@ -7,9 +7,9 @@ public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.Witness
 This does not assume a physical realization of the reference path. -/
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Runtime.EntryCard
+open CertiFFI.Card.Interrupt.Entry
 open OSWitness.Contract OSWitness.Machine OSWitness.Linux OSWitness.Deploy
 open OSWitness.Standard.SealStep OSWitness.Standard.V1ProcessFrame
-open CertiFFI.Programs.Signer.Function.Card.LessThanBit (CardReturned)
 open CertiFFI.Card.Interrupt
 open IsaWitness.Std (State)
 set_option autoImplicit false

@@ -8,6 +8,7 @@ public import CertiFFI.Programs.Signer.Function.Card.CTKernel.EntryPlacementWitn
 The E1 mathematical premises stay explicit. No replay or final return is assumed. -/
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.CTKernel.ECDSA.Linked
+open CertiFFI.Card.Interrupt.Entry
 open CertiFFI.Card Walk.OpStep Walk.Region
 open CertiFFI.Programs.Signer.Function.Card.CTKernel
 open CertiFFI.Programs.Signer.Function.Card.EcdsaSign
