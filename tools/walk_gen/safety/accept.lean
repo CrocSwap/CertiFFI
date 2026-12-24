@@ -393,10 +393,14 @@ partial def outline : Syntax → String
   | .ident _ _ v _ => " " ++ v.toString.quote
   | .missing => " ?"
 
+def isTheorem (stx : Syntax) : Bool := stx[1].isOfKind ``Command.theorem
+
 def text (r : Reading) : Json :=
   json% { layout: $(r.layout), certify: $(r.certs.map (·.certify)),
           models: $(r.certs.map (·.model.toString)),
           proofs: $(r.certs.map fun c => [c.proof.1, c.proof.2]),
+          theorems: $((r.stxs.filter fun s => isTheorem s || s[0] matches .atom _ "certify").filterMap fun s =>
+            s.getRange?.map fun a => [a.start.byteIdx, a.stop.byteIdx]),
           tree: $(String.join (r.stxs.toList.map outline)) }
 
 def load (file : System.FilePath) : IO InputContext := do
@@ -895,8 +899,6 @@ def Reading.source? (r : Reading) (decl : Name) : Option (Name × Syntax) := Id.
     n := n.getPrefix
   return none
 
-def isTheorem (stx : Syntax) : Bool := stx[1].isOfKind ``Command.theorem
-
 /-- All parts of all names in a text. -/
 def nameParts (stx : Syntax) : NameSet := Id.run do
   let mut out : NameSet := {}
@@ -1005,16 +1007,47 @@ partial def patternNames (stx : Syntax) : Array Syntax :=
   else if stx.isOfKind ``Term.typeAscription then patternNames stx[1]
   else stx.getArgs.flatMap patternNames
 
-/-- The author's definitions among these constants, with their texts. -/
-def written (r : Reading) (mine : Array ConstantInfo) : Array (Name × Syntax) :=
-  r.decls.filter fun (name, stx) => !isTheorem stx && mine.any (r.wrote name)
+/-- The parts of a pair that is written as one. -/
+partial def components (stx : Syntax) : Array Syntax :=
+  if stx.isOfKind ``Term.paren then components stx[1]
+  else if stx.isOfKind ``Term.tuple && stx[1].getNumArgs == 3 then #[stx[1][0]] ++ stx[1][2].getSepArgs
+  else #[stx]
+
+/-- The patterns of `patternsOf`, one for each value that is matched, with the text of this value. The equations of a
+function name no value. -/
+partial def matched (stx : Syntax) : Array (Syntax × Option Syntax) :=
+  if stx.isOfKind ``Term.byTactic then #[] else
+    let args := stx.getArgs
+    let split (pattern value : Syntax) : Array (Syntax × Option Syntax) :=
+      let (ps, vs) := (components pattern, components value)
+      if ps.size == vs.size then ps.zip (vs.map some) else #[(pattern, some value)]
+    let alternatives (alt : Syntax) := alt[1].getSepArgs.map (·.getSepArgs)
+    if stx.isOfKind ``Term.match then
+      let values := stx[3].getSepArgs.map (·[1])
+      let alts := stx[5][0].getArgs
+      alts.flatMap (fun alt => (alternatives alt).flatMap fun ps => (ps.zip values).flatMap fun (p, v) => split p v) ++
+        (values ++ alts.map (·[3])).flatMap matched
+    else
+      let here := if stx.isOfKind ``Term.matchAlt then (alternatives stx).flatten.map (·, none)
+        else if notation? stx.getKind then
+          match args.findIdx? fun a => a matches .atom _ "let" | .atom _ "matches" with
+          | some i => if args[i]! matches .atom _ "let" then split stx[i+1] stx[i+3] else split stx[i+1] stx[i-1]
+          | none => #[]
+        else #[]
+      here ++ args.flatMap matched
+
+/-- The author's definitions among these constants, with their texts. Also one whose compiled match the author uses by
+hand, as `match_1` below `open f`: then this name stands in one of the shown texts, whose names are `said`. -/
+def written (r : Reading) (mine : Array ConstantInfo) (said : NameSet) : Array (Name × Syntax) :=
+  r.decls.filter fun (name, stx) => !isTheorem stx && mine.any fun ci => r.wrote name ci ||
+    (ci matches .defnInfo _ && mentions said ci.name && (r.source? ci.name).any (·.1 == name))
 
 /-- In a pattern, a name of one part is a new variable that fits every value, unless it is a constructor. So
 `| LIMIT, 0 => 1` holds for every first number, also below `def LIMIT := 100`, which the message shows beside it. -/
-def renamed (env : Environment) (r : Reading) (mine : Array ConstantInfo) : Option Refusal := Id.run do
+def renamed (env : Environment) (r : Reading) (shown : Array (Name × Syntax)) : Option Refusal := Id.run do
   let fits := " fits every value, because Lean takes it for a new variable. It does not mean "
   let instead := "Write the value itself, or compare with `if`"
-  for (_, stx) in written r mine do
+  for (_, stx) in shown do
     for id in (patternsOf stx).flatMap patternNames do
       let n := id.getId.eraseMacroScopes
       unless n.isAtomic do continue
@@ -1042,6 +1075,35 @@ def again (ctx : InputContext) (env : Environment) (last : Nat) (fault : IO.Erro
     { Elab.Command.mkState env with infoState.enabled := true }).commandState
   if state.messages.toList.any fun m => m.severity == .error && ctx.fileMap.ofPosition m.pos < ⟨last⟩ then throw fault
   return state.infoState.trees.toArray.map (·.substitute state.infoState.assignment)
+
+/-- A name in a pattern is new, also where an argument, a `let` or a `where` helper has this name already. So
+`match x, y with | limit, 0 => limit` gives `x`, below an argument `limit`. Lean knows the older name at this place.
+`match xs with | x :: xs` names a part of the same value, which is fine. In the equations of a function no value is
+named, and `| x :: xs, acc` below an argument `xs` is common, so there this is only a doubt. -/
+def repeated (trees : Array Elab.InfoTree) (shown : Array (Name × Syntax)) : IO (Option Refusal × Array Refusal) := do
+  let mut doubts := #[]
+  for (_, stx) in shown do
+    for (pattern, value?) in matched stx do
+      for id in patternNames pattern do
+        let n := id.getId.eraseMacroScopes
+        let some spot := id.getRange? | continue
+        if n.isAtomic && (n.toString (escape := false)).contains '.' then
+          return (some ⟨spot.start, s!"in this pattern, `{n}` is a new variable that fits every value. It does not mean " ++
+            "something that you defined. Write the value itself, or compare with `if`"⟩, #[])
+        if value?.any fun v => v.isIdent && v.getId.eraseMacroScopes == n then continue
+        let mut older := false
+        for t in trees do
+          older := older || (← t.foldInfoM (init := false) fun _ i (out : Bool) => return out || match i with
+            | .ofTermInfo i => i.isBinder && i.expr.isFVar && i.stx.getRange? == some spot &&
+                i.lctx.any fun d => d.userName == n && d.fvarId != i.expr.fvarId!
+            | _ => false)
+        unless older do continue
+        let why := s!"in this pattern, `{n}` is a new variable that fits every value. It is not the `{n}` that you " ++
+          "already have there"
+        if value?.isSome then
+          return (some ⟨spot.start, s!"{why}. If you mean that one, compare with `if`. Otherwise choose another name"⟩, #[])
+        doubts := doubts.push ⟨spot.start, s!"{why}. Check that you mean this"⟩
+  return (none, doubts)
 
 /-- One match kept 256 and another kept 0. Compiled matches have no place in the text, so elaborate the file again up
 to these declarations, and take the type that Lean gives the number at its own place, or the word around it as in
@@ -1073,16 +1135,19 @@ def typed (ctx : InputContext) (env : Environment) (doubts : Array Wrapped) : IO
 
 /-- A tactic block may prove something, but not choose a value: `by first | exact cap x | exact x` is `x` when the first
 does not fit, and the message shows `cap`. Lean says at the place of the block whether its type is a proposition. -/
-def chosen (ctx : InputContext) (env : Environment) (r : Reading) (mine : Array ConstantInfo) : IO (Option Refusal) := do
-  let shown := written r mine
+def chosen (trees : Array Elab.InfoTree) (shown : Array (Name × Syntax)) : IO (Option Refusal) := do
   let found := shown.flatMap fun (_, stx) => (blocks stx).filterMap (·.getRange?)
-  let some last := (shown.filterMap fun (_, stx) =>
-    if (blocks stx).isEmpty then none else stx.getTailPos?.map (·.byteIdx)).max? | return none
-  let trees ← again ctx env last <| IO.userError ("the tool reads the author file a second time to check the " ++
-    "tactic blocks in definitions, and this second reading failed. Report this to the tool owner")
+  -- A tactic can also fill a value that is still open in a local name: `let y : U := _`, and later `exact (rfl : y = x)`.
+  -- An open proof is fine.
+  let closed (e : Expr) : MetaM Bool := do
+    (← Meta.getMVars (← instantiateMVars e)).allM fun m => do Meta.isProp (← m.getType)
   let isProof (type : Expr) : MetaM Bool := do
     let type ← instantiateMVars type
-    return !type.hasExprMVar && (← Meta.isProp type)
+    if type.hasExprMVar || !(← Meta.isProp type) then return false
+    for d in ← getLCtx do
+      unless d.isImplementationDetail do
+        unless (← closed d.type) && (← (d.value? (allowNondep := true)).elim (pure true) closed) do return false
+    return true
   for block in found do
     -- The size of each place inside the block, and whether all goals there, or the term, are propositions.
     let mut seen : Array (Nat × Bool) := #[]
@@ -1108,8 +1173,20 @@ def chosen (ctx : InputContext) (env : Environment) (r : Reading) (mine : Array 
     let proofs := (seen.filter (·.1 == widest)).map (·.2)
     if proofs.isEmpty || proofs.contains false then
       return some ⟨block.start, "here Lean chooses a value with a tactic (`by` or `‹ ›`), and the pass message " ++
-        "would not show which one. Write the value itself. In a definition, a tactic may only prove something"⟩
+        "would not show which one. Write the value itself. In a definition, a tactic may only prove something, " ++
+        "and it may not fix a value that you left open before, for example with `_`"⟩
   return none
+
+/-- What only a second reading of the author's text tells about the definitions that the message shows. -/
+def reread (ctx : InputContext) (env : Environment) (shown : Array (Name × Syntax)) :
+    IO (Option Refusal × Array Refusal) := do
+  let some last := (shown.filterMap fun (_, stx) =>
+    if (blocks stx).isEmpty && (patternsOf stx).all (patternNames · |>.isEmpty) then none
+    else stx.getTailPos?.map (·.byteIdx)).max? | return (none, #[])
+  let trees ← again ctx env last <| IO.userError ("the tool reads the author file a second time to check the " ++
+    "patterns and tactic blocks in definitions, and this second reading failed. Report this to the tool owner")
+  let (bad, doubts) ← repeated trees shown
+  return (bad <|> (← chosen trees shown), doubts)
 
 /-- The number that an operand spells: `1`, `1#8`, `(1)` or `(1 : U8)`. -/
 partial def spelled? (s : Syntax) : Option Nat :=
@@ -1259,9 +1336,12 @@ def inspect (ctx : InputContext) (start : Nat) (env : Environment) (r : Reading)
     if let some bad := (misfits.find? (·.sure)).map (misplaced ctx start r) <|>
         (patterns.find? (·.sure)).map (·.refusal) then return located ctx start bad
     if let some bad ← typed ctx env patterns then return located ctx start bad
-    if let some bad := renamed env r mine then return located ctx start bad
+    let texts := written r mine said
+    if let some bad := renamed env r texts then return located ctx start bad
     if let some bad := misleading env new r c.model mine <|> leaning r mine said then return located ctx start bad
-    if let some bad ← chosen ctx env r mine then return located ctx start bad
+    let (bad, doubts) ← reread ctx env texts
+    if let some bad := bad then return located ctx start bad
+    unsure := unsure ++ doubts.map fun d => s!"line {(ctx.fileMap.toPosition d.pos).line + 1 - first}: {d.why}"
     parts := parts.push (shown new r c mine printed)
   let names := r.certs.map fun c => ((new[c.model]?.bind (·.value?)).map parameters).getD []
   return (((text r).setObjVal! "shown" (toJson parts)).setObjVal! "parameters" (toJson names)).setObjVal! "unsure" (toJson unsure.toList.eraseDups)

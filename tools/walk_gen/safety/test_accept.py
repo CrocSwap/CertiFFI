@@ -844,8 +844,10 @@ theorem one (h : 1 = 1) : True := trivial
         source, file = rendered(text, self.NS), self.dir / "Author.lean"
         file.write_text(source)
         log = self.lean(str(file)).stdout
-        # The checker does not allow `inductive`, so it cannot say where the added proofs stand.
-        place = user_text.lines(text.encode(), source.encode(), self.NS, 1, proofs(source.encode(), text.count("certify ")))
+        # The checker does not allow `inductive`, so it cannot say where the proofs and the theorem stand.
+        start = source.encode().index(b"theorem one")
+        place = user_text.lines(text.encode(), source.encode(), self.NS, 1, proofs(source.encode(), text.count("certify ")),
+                                [(start, source.encode().index(b"\n", start))])
         with self.assertRaises(ValueError) as caught:
             unread_names(log, text, place)
         self.assertEqual(str(caught.exception).split("\n")[0], "author file line 4: in this pattern, nil fits every value, "
@@ -855,6 +857,31 @@ theorem one (h : 1 = 1) : True := trivial
             f"author file line {line}: the name {name} is not used here. In a pattern, such a name fits every value. "
             "Check that you mean this" for line, name in ((4, "nil"), (5, "z"),
                                                           (text[:text.index("def last")].count("\n") + 1, "y"))], log)
+
+    def test_lean_warnings_behind_every_name(self):
+        """Lean says where a theorem stands. A search in the text missed `été`, `«below»` and a second one in a line."""
+        self.build(HEAD + ONE + cert("plusOne"))
+        body = " (x y : U) : U := match compare x.toNat 100, y with | lt, 0 => 1 | _, _ => 0\n"
+        for before, name, bad in (("theorem start : True := trivial\n", "«below»", True), ("", "été", True),
+                                  ("theorem start : True := trivial\n", "été", True),
+                                  ("theorem start : True := trivial ", "below", True),
+                                  ("", "theorem été (h : 1 = 1) : True := trivial\n", False),
+                                  ("", "theorem «two» (h : 1 = 1) : True := trivial\n", False)):
+            with self.subTest(before + name):
+                text = HEAD + ONE + before + (f"def {name}{body}" if bad else name) + cert("plusOne")
+                source, file = rendered(text, self.NS), self.dir / "Author.lean"
+                file.write_text(source)
+                log = self.lean(str(file)).stdout
+                self.assertIn("is not explicitly referenced", log)
+                reading = decision(self.lean("--run", str(ACCEPT), "syntax", str(file), str(user_text.begin(
+                    text.encode(), source.encode(), self.NS, 1)), CERTIFY).stdout)
+                place = user_text.lines(text.encode(), source.encode(), self.NS, 1, reading["proofs"], reading["theorems"])
+                if bad:
+                    with self.assertRaisesRegex(ValueError, r"line \d: in this pattern, lt fits every value, .* "
+                                                r"constructor Ordering\.lt\. Write \.lt"):
+                        unread_names(log, text, place)
+                else:
+                    self.assertEqual(unread_names(log, text, place), [])
 
     def test_what_a_pattern_and_a_tactic_hide(self):
         """Both files passed on 3c957f75. The message showed a LIMIT and a cap that the model does not use."""
@@ -893,7 +920,7 @@ def steps (x : U) : U := go x.toNat where
   go (n : Nat) : U := if h : n = 0 then 0 else go (n - 1) + 1
   termination_by n
   decreasing_by omega
-def match_1 (x : U) : U := match x, x + 1 with | LIMIT, 0 => 1 | _, _ => 0
+def match_1 (x : U) : U := match x, x + 1 with | LIMIT, 8 => 1 | _, _ => 0
 def _hidden (x : U) : U := x + (by exact 5)
 def eq_1 (x : U) : U := _hidden x
 namespace holder
@@ -904,7 +931,44 @@ def user (x : U) : U := _go x x
 end holder.foo
 open holder.foo
 def viaLocal (x : U) : U := user x
-def honest (x : U) : U := fine x + constructors x + dotted x + numbers x + pairs x + byIf x + proof x + nested x + steps x
+def shared (x y : U) : U := match x, y with | z, 0 => z | _, _ => 0
+def argument (x bound y : U) : U := match x, y with | bound, 0 => bound | _, _ => bound
+def byLet (x y : U) : U := let limit2 : U := 100; match x, y with | limit2, 0 => limit2 | _, _ => limit2
+def byWhere (x y : U) : U := match x, y with | most, 0 => most | _, _ => most where most : U := 100
+def ifArgument (x limit3 : U) : U := if let (limit3, 0) := (x, limit3) then limit3 else 0
+def matchesArgument (x limit3 : U) : U := if (x, limit3) matches (limit3, 0) then limit3 else 0
+def swapped (x limit3 : U) : U := match x, limit3 with | limit3, 0 => limit3 | _, y => y
+def under (x y : U) : U := match some (x + y) with | some x => x | none => 0
+def quoted (x y : U) : U := match x, y with | «Demo2.limit», 0 => «Demo2.limit» | _, _ => Demo2.limit
+def hole (x y : U) : U := match y with
+  | 0 => 0
+  | _ =>
+    let amount : U := _
+    let _checked : amount = amount := by first | exact (rfl : amount = (cap (x.setWidth 32) : U32)) | exact (rfl : amount = x)
+    amount
+def same {v : U} : U := v
+def implicit (x y : U) : U := match y with
+  | 0 => 0
+  | _ =>
+    let amount : U := same
+    let _checked : amount = amount := by exact (rfl : amount = x)
+    amount
+def assumption (x : U) : U :=
+  let amount : U := _
+  let _start : x = x := rfl
+  let _checked : amount = amount := ‹amount = amount›
+  amount
+def list (xs : List U) : U := match xs with | [] => 0 | x :: xs => x + list xs
+def pair (x y : U) : U := match (x, y) with | (x, y) => x + y
+def proofs (x : U) : U :=
+  let h : x.toNat % 9 < 9 := by exact Nat.mod_lt _ (by decide)
+  let k : x.toNat % 9 < 10 := by exact Nat.lt_succ_of_lt h
+  BitVec.ofNat 64 (⟨x.toNat % 9, by exact k⟩ : Fin 10).val
+def helper (xs : List U) : U := go xs 0 where
+  go : List U → U → U
+    | [], acc => acc
+    | x :: xs, acc => go xs (acc + x)
+def honest (x : U) : U := list [x] + shared x x + pair x x + proofs x + fine x + constructors x + dotted x + numbers x + pairs x + byIf x + proof x + nested x + steps x
 """
         self.build(text + ONE + cert("plusOne"))
         lines = {line.split()[1]: i for i, line in enumerate(text.splitlines(), 1) if line.startswith("def ")}
@@ -926,9 +990,62 @@ def honest (x : U) : U := fine x + constructors x + dotted x + numbers x + pairs
         for model, place in (("tactic", "tactic"), ("assumed", "assumed"), ("viaHelped", "helped"), ("eq_1", "_hidden")):
             with self.subTest(model), self.assertRaisesRegex(
                     ValueError, f"line {lines[place]}: here Lean chooses a value with a tactic .`by` or `‹ ›`., and the pass "
-                    "message would not show which one. Write the value itself. In a definition, a tactic may only prove something"):
+                    "message would not show which one. Write the value itself. In a definition, a tactic may only prove something, "
+                    "and it may not fix a value that you left open before, for example with `_`"):
                 self.shown(text + cert(model))
+        for model, name in (("argument", "bound"), ("byLet", "limit2"), ("byWhere", "most"), ("ifArgument", "limit3"),
+                            ("matchesArgument", "limit3"), ("swapped", "limit3"), ("under", "x")):
+            with self.subTest(model):
+                with self.assertRaises(ValueError) as caught:
+                    self.shown(text + cert(model))
+                self.assertIn(f"line {lines[model]}: in this pattern, `{name}` is a new variable that fits every value. It is "
+                              f"not the `{name}` that you already have there. If you mean that one, compare with `if`. "
+                              "Otherwise choose another name\n",
+                              str(caught.exception))
+        with self.assertRaisesRegex(ValueError, f"line {lines['quoted']}: in this pattern, `«Demo2.limit»` is a new variable"):
+            self.shown(text + cert("quoted"))
+        for model, below in (("hole", 5), ("implicit", 5), ("assumption", 3)):
+            with self.subTest(model), self.assertRaisesRegex(
+                    ValueError, f"line {lines[model] + below - (model != 'assumption' and 1)}: here Lean chooses a value"):
+                self.shown(text + cert(model))
+        self.assertEqual(self.answer(text + cert("honest"))["unsure"], [])
+        self.assertEqual(self.answer(text + cert("helper"))["unsure"], [
+            f"line {lines['helper'] + 3}: in this pattern, `xs` is a new variable that fits every value. It is not the `xs` "
+            "that you already have there. Check that you mean this"])
         self.assertEqual(self.shown(text + cert("honest")), "honest")
+
+    def test_a_compiled_match_used_by_hand(self):
+        """R1's case. The text shown has `| LIMIT, 0`, and the model used the match that Lean had compiled from it."""
+        hand = "(fun _ _ => U) x y (fun _ => 1) (fun _ _ => 0)\n"
+        text = (HEAD + "def LIMIT : U := 100\nnamespace holder\n"
+                "def foo (x y : U) : U := match x, y with | LIMIT, 0 => 1 | _, _ => 0\nend holder\n"
+                "def full (x y : U) : U := holder.foo.match_1 " + hand + "namespace holder.foo\n"
+                "def inside (x y : U) : U := match_1 " + hand + "end holder.foo\nopen holder.foo\n"
+                "def opened (x y : U) : U := match_1 " + hand + "def via (x y : U) : U := inside x y\n"
+                "def shared (x y : U) : U := match x, y with | z, 0 => z | _, _ => 0\n")
+        self.build(text + ONE + cert("plusOne"))
+        for model in ("full", "holder.foo.inside", "opened", "via"):
+            with self.subTest(model), self.assertRaisesRegex(ValueError, "line 5: in this pattern, LIMIT fits every value"):
+                self.shown(text + cert(model))
+        # Lean itself uses the same compiled match again. This says nothing about the author's text.
+        self.assertEqual(self.shown(text + cert("shared")), "shared")
+
+    def test_known_gaps_of_the_guide(self):
+        """These files pass although a reader can take them for something else; the guide and the CHANGELOG say so.
+
+        If you close a gap, this test fails. Then take out the sentences on `xs[i]`, or on `let (a, b)` and `fun (a, b)`, too.
+        """
+        text = (HEAD + "def LIMIT : U := 100\ndef cap (x : U) : U := if x < 100 then x else 100\n"
+                "def index (x y : U) : U := match y with\n  | 0 => 0\n  | _ =>\n    let _second : 0 < 2 := by decide\n"
+                "    let i : Nat := _\n    [x, cap x][i]\n"
+                "def same {n : Nat} : Nat := n\ndef implicit (x y : U) : U := match y with\n  | 0 => 0\n  | _ =>\n"
+                "    let _second : 0 < 2 := by decide\n    let i : Nat := same\n    [x, cap x][i]\n"
+                "def pair (x y : U) : U :=\n  let (a, LIMIT) := (x, y)\n  if a = LIMIT then 1 else 0\n"
+                "def fits (x y : U) : U := (fun (a, LIMIT) => if a = LIMIT then 1 else 0 : U × U → U) (x, y)\n")
+        self.build(text + ONE + cert("plusOne"))
+        for model in ("index", "implicit", "pair", "fits"):
+            with self.subTest(model):
+                self.assertEqual(self.shown(text + cert(model)), model)
 
     def test_no_value_comes_out_of_a_fact(self):
         # Our reader refuses the word `noncomputable`, and Lean compiles none of these without it.

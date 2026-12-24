@@ -23,6 +23,15 @@
   fits every value, even if the file defines `LIMIT`. And a tactic could choose the value of a definition, without the
   pass message showing which one. The theorems were true, but they said something else than a reader would think. If you
   have an older pass, run the tool again.
+- **The tool now refuses more of these misleading definitions.** A name in a pattern of `match`, `if let` or `matches`
+  may not repeat the name of an argument, a `let` or a `where` helper, unless the match is on that variable itself. In
+  the equations of a function and after `fun |`, the tool only warns. It does not check the names in `let (a, b) := ...`
+  and `fun (a, b) => ...`. A `by` or `‹ ›` in your text may not fill in a value that was left open before, as in `let y
+  : U := _`. The tool still misses an open value that Lean fills by itself, for example while it proves that an index is
+  in range. The guide says what to look for. And Lean's warning that a name in a pattern looks like a constructor is no
+  longer lost, for example in a definition whose name contains a letter such as `é`. The theorems were true for the
+  models as Lean reads them. If you have an older pass, run the tool again. If a file is refused now, look at that line:
+  your model may say something else than you thought.
 - **A theorem in the author file could take the place of one that the tool generates.** This happened if its name
   contained the name of the certified function, for example `Demo.find.prove`. In our test, a search then passed
   although its model gives a wrong position. We have not tried this with every other form. The theorem was true and

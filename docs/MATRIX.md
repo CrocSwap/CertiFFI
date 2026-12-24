@@ -908,7 +908,14 @@ For example, `x + y <<< 3` appears as `(x + (y <<< 3))`, because `<<<` binds tig
 
 The message warns about an argument that the model never uses. It does not notice one that is used without effect, as in `x * 0`. It also warns about names with letters outside ASCII, because a Greek `ο` looks like an `o`. A model may not use a theorem of yours, because the message shows only definitions. The proof after `by` may.
 
-In a pattern, a plain name such as `LIMIT` is a new variable that fits every value, even if your file defines `LIMIT`. Write the number, or use `if x = LIMIT`. For a constructor write the dot, as in `.nil`. The tool refuses such a name if it is also a definition of your file or of the library, and warns about a name that is not used. A tactic may prove something in a definition, but it may not choose a value, because the pass message would not show which one.
+In a pattern, a plain name such as `LIMIT` is a new variable that fits every value, even if your file defines `LIMIT`. This also holds for the name of an argument, of a `let` or of a `where` helper. Write the number, or use `if x = LIMIT`. For a constructor write the dot, as in `.nil`. What the tool does about such a name:
+- **The name of a definition of your file or of the library:** it refuses the name in `match`, `if let`, `matches`, in the equations of a function and after `fun |`.
+- **The name of an argument, a `let` or a helper:** it refuses the name in `match`, `if let` and `matches`, unless the match is on that variable, as in `match xs with | x :: xs => ...`. There the new `xs` is the rest of the list. In equations, as in `| x :: xs, acc => ...`, and after `fun |` it only warns.
+- **`let (a, b) := ...` and `fun (a, b) => ...`:** it does not check these names. Check them yourself.
+
+The tool also warns about a name that is not used, unless it starts with `_`.
+
+A tactic in your text (`by` or `‹ ›`) may prove something in a definition, but it may not choose a value, also not one that you left open before, as in `let y : U := _`. The pass message would not show which one. The tool does not check the proofs that Lean adds by itself, for example for an index such as `xs[i]`. Such a proof can also fill an open value. So do not leave a value open in a model: do not write `_` for it, and do not use a helper with an implicit argument that Lean can't take from the other arguments, such as `def same {n : Nat} : Nat := n`. Where the pass message shows how Lean reads a definition, you can see the value there. Where it says that Lean's reading is not shown, look for open values in the text yourself.
 
 The pass message names three conditions on the loaded code.
 

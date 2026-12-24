@@ -609,12 +609,12 @@ def value_goals(detail):
 
 def unread_names(log, text, place):
     """Lean's warnings on names in the author's definitions. One that looks like a constructor is refused.
-    `place` gives the line in the author's file, see `user_text.lines`."""
+    `place` gives the line in the author's file, and None for a theorem or a certify line, see `user_text.lines`."""
     found, wanted = [], text.split("\n")
     for m in re.finditer(r"(?m)^(?:warning: )?(?:.*/)?Author\.lean:(\d+):(\d+): (?:warning: )?(?:Variable name `(.+?)` is "
                          r"not explicitly referenced|Local variable '(.+?)' resembles constructor '(.+?)')", log):
         line = place(int(m[1]), int(m[2]))
-        if line is None or _declaration_at(text, line)[0] not in ("def", "abbrev"):
+        if line is None:
             continue
         require(m[3], f"author file line {line}: in this pattern, {m[4]} fits every value, because Lean takes it for a new "
                 f"variable. It does not mean the constructor {m[5]}. Write .{m[4]}\n    {wanted[line - 1].strip()}")
@@ -1253,7 +1253,7 @@ def run_case(elf, source_file, attempt, out, ns, gen, result, interrupted=False)
         result["shown"] = again.pop("shown")
         parameters, result["unsure"] = again.pop("parameters"), elsewhere + again.pop("unsure")
         result["unsure"] += unread_names((out / "Author.log").read_text(errors="replace"), text, user_text.lines(
-            text.encode(), source.encode(), ns, attempt, result["proofs"]))
+            text.encode(), source.encode(), ns, attempt, result["proofs"], reading["theorems"]))
         require(again == reading, "the library changes how the author file is read")
         result["reordered"] = [(model, *order) for model, certify, names in
                                zip(reading["models"], reading["certify"], parameters, strict=True)

@@ -260,7 +260,7 @@ certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi
         text = ("layout Demo from image using AAPCS64\n"
                 "certify Demo.bump (x : U @ x0) returns x0 frame 0 keeps abi\n  models plusOne\n")
         reading = {"models": ["plusOne"], "certify": ["certify Demo.bump (x : U @ x0) returns x0 frame 0 keeps abi"],
-                   "proofs": []}
+                   "proofs": [], "theorems": []}
 
         def checker(out, key, command, result):
             if key == "syntax":
@@ -312,7 +312,7 @@ certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi
         scalar = ("layout Demo from image using AAPCS64\ndef total (x : BitVec 64) : BitVec 64 := x + 1\n"
                   "certify Demo.bump (x : U @ x0) returns x0 frame 0 keeps abi\n  models total\n")
         for text in (array, scalar):
-            reading = {"models": ["total"], "certify": ["certify"], "proofs": []}
+            reading = {"models": ["total"], "certify": ["certify"], "proofs": [], "theorems": []}
             asked = []
 
             def checker(out, key, command, result):

@@ -59,9 +59,10 @@ def _around(i, proofs):
     return (b"\n    ", b"\n") if i == len(proofs) else (b" ", b"")
 
 
-def lines(user, copy, ns, attempt, proofs):
+def lines(user, copy, ns, attempt, proofs, skipped=()):
     """From a place in the file that Lean compiles, as its messages name it, to the line in the user's file. The
-    result is None for the head and for a proof that the tool added. Only for files that `compiled` has passed."""
+    result is None for the head, for a proof that the tool added and for the `skipped` byte ranges of the copy. Only
+    for files that `compiled` has passed."""
     user, copy = _lf(user), _lf(copy)
     at, rows = begin(user, copy, ns, attempt), copy.split(b"\n")
     added = []
@@ -71,7 +72,7 @@ def lines(user, copy, ns, attempt, proofs):
 
     def line(number, column):
         place = sum(len(row) + 1 for row in rows[:number - 1]) + len(rows[number - 1].decode()[:column].encode())
-        if place < at or any(a <= place < b for a, b in added):
+        if place < at or any(a <= place < b for a, b in (*added, *skipped)):
             return None
         return 1 + copy.count(b"\n", at, place) - sum(copy.count(b"\n", a, b) for a, b in added if b <= place)
     return line
