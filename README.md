@@ -65,9 +65,9 @@ that this program does not make.
 
 The program calls the signing function twice: first as a trial with a fixed test key, before it has locked itself down,
 and then with the real key. Our conditions exclude the first call for the same reason. We don't know whether the second
-call meets all of them. We found none that it breaks, but several we could not check. [What we don't
-know](#what-we-dont-know-about-the-real-signing-call) lists them. We saw these calls in the program's code and in test
-runs.
+call meets all of them. Among those that we could check, we found none that it breaks. Several we could not check.
+[What we don't know](#what-we-dont-know-about-the-real-signing-call) lists those that we know of. We saw these calls in
+the program's code and in test runs.
 
 **For the comparison function and for signing, we also claim runs that Linux interrupts. For the comparison function
 only, we also claim runs that Linux pauses for page faults.** We don't claim runs with a page fault for signing,
@@ -170,8 +170,8 @@ settings [listed in the guide](docs/MATRIX.md#what-the-signers-two-functions-giv
   interrupted runs.
 - **It is about one kind of machine.** The conditions name the processor cores of the NVIDIA GB10 and a Linux kernel
   running at EL2. Other Arm processors and virtual machines are outside the claim. If Linux pauses the comparison or
-  the signing function, its claim covers the run only if the function continues with the same hidden processor settings
-  as before. The GB10 has two kinds of core, and we haven't compared all of these settings between them.
+  the signing function, its claim covers the run only if the hidden processor settings that the claim compares are the
+  same as before. The GB10 has two kinds of core, and we haven't compared all of these settings between them.
 - **It is about one kind of process.** The process has a single thread, blocks every signal that can be blocked and runs
   under the signing program's own system-call filter. It has no device memory mapped, and the function is called
   directly, not through a pointer or a dynamic-linking stub.
@@ -194,8 +194,9 @@ For the full details, see the [theorem](CertiFFI/Programs/Signer/Function/Card/C
 
 We watched the signing program on our GB10, started normally from a shell, with a debugger attached and only on a slow
 core. A debugger can change the run, and the claim excludes runs in which a debugger has set hardware breakpoints. In
-every run in which we watched the signing call itself, ours had set some. So we have not watched a signing call that
-the claim covers. For the program's second signing call, the one with the real key, at least these points are open:
+every run in which we watched the signing call itself, our debugger had set hardware breakpoints. So we have not
+watched a signing call that the claim covers. For the program's second signing call, the one with the real key, at
+least these points are open:
 - **Hidden processor settings.** We have not read the settings for address translation, traps, debugging and profiling
   at the moment of the call.
 - **Firmware settings.** Some settings belong to the firmware. Nobody but the firmware can read them on this machine.
@@ -207,6 +208,8 @@ the claim covers. For the program's second signing call, the one with the real k
   signing.
 - **What else Linux does.** Our model allows Linux only certain steps while the function runs, for example no change to
   the function's memory. That Linux keeps to them is our reading of its source.
+- **Cached pages of the program file.** No other process may be able to invalidate them. We have no evidence yet that
+  this holds, see "Cached address translations" below.
 - **A known fault in our Linux version.** It can change the memory of any program, see "Cached address translations"
   below. We assume that it does not happen.
 - **Fetching instructions.** The processor must fetch the same code that is in memory. We saw that the code in memory
