@@ -45,11 +45,22 @@ CertiFFI may be useful if you:
 ## Where it stands
 
 **This is early, active work.** So far there are three results, all about one real signing program compiled for Arm.
-Each covers one function, from its first instruction until it first returns. Each applies only on
-an NVIDIA GB10, under a Linux kernel running at EL2 (VHE host mode), not inside a virtual machine, and only in a
-single-threaded process locked down as the signing program is, with no device memory mapped. The function must be called
-directly, not through a pointer or a dynamic-linking stub. The registers, memory, processor settings and Linux must also
-meet the conditions written in the statement.
+Each covers one function, from its first instruction until it first returns. Each applies only on an NVIDIA GB10, under
+a Linux kernel running at EL2 (VHE host mode), not inside a virtual machine, and only in a single-threaded process
+locked down exactly as the signing program is, with its system-call filter and no other, and with no device memory
+mapped. The function must be called directly, not through a pointer or a dynamic-linking stub. No interrupt may be
+waiting when it starts. One that arrives after that, even before the first instruction, is allowed for the comparison
+and for signing, but not for the constant-time result. The registers, memory, processor settings and Linux must also
+meet the conditions written in the statement. All of the function's code and tables, and all memory that it may read or
+write, must already be in RAM when it starts. If a page is still missing then, for example a stack page that was never
+used, the claim does not cover the run.
+
+**None of the three results covers yet what the signing program does when you start it normally.** The program calls
+the comparison once, while it starts up. Only later does it lock itself down, and our conditions demand that. So the
+two results about the comparison describe a call that this program does not make. It calls the signing function twice:
+first as a trial with a fixed test key, before it has locked itself down, and then with the real key. Our conditions
+exclude the first call for the same reason. They exclude the second because of the load address (see below). We saw
+these calls in the program's code and in test runs.
 
 **For the comparison function and for signing, we also claim runs that Linux interrupts. For the comparison function
 only, we also claim runs that Linux pauses for page faults.** We don't claim runs with a page fault for signing,
@@ -64,9 +75,13 @@ has taken away since the function started. At the start of the comparison, its c
 If a page is missing already then, the claim does not cover the run. The claims say what is true if the function
 returns. We don't prove that it always does. They assume that Linux gives everything back each time: the registers, the
 memory and the hidden processor settings (see the kind of machine below). We haven't proved or measured that about
-Linux. The claims may also not apply if a virtual machine has run on the computer since it was started, because it can
-leave other values in some of these settings. Hardware errors (SError) and fast interrupts (FIQ) are not covered,
-because the processor model never raises them.
+Linux. They also assume that the processor never fetches an instruction of the function through a page-table entry for
+which the Arm architecture leaves the behaviour open. If a virtual machine has run on the computer since it was
+started, it is possible that none of the three results applies, not even to a run without interruption. It can leave a
+value in MAIR_EL1, a hidden setting of the processor, that our conditions don't allow. For runs that Linux interrupts
+or pauses, more settings count, among them SCTLR_EL1 and TCR_EL1. They must be the same after every interruption as
+before, and a virtual machine can change some of them. We haven't checked every other setting that it can change.
+Hardware errors (SError) and fast interrupts (FIQ) are not covered, because the processor model never raises them.
 
 We have five small worked examples. Four have interrupts: three for the comparison and one for signing. In each of
 these four, all conditions on the machine, the start and Linux hold together, for any number of interrupts. In the
@@ -95,8 +110,8 @@ nothing in the examples was measured on a GB10.
 
 | Function | What is proved |
 |---|---|
-| [Comparing two 256-bit numbers: is the first one smaller?](CertiFFI/Programs/Signer/Function/Card/EntryResult.lean) ([conditions](CertiFFI/Programs/Signer/Function/Runtime/EntryCard/Defs.lean), [for interrupted runs also these](CertiFFI/Programs/Signer/Function/Runtime/EntryCard/Physical.lean)) | When it returns, the answer is right. This covers runs without interruption and runs that Linux pauses for page faults or for interrupts from the timer or a device, if Linux gives everything back each time (see above) |
-| [The same comparison, constant time](CertiFFI/Programs/Signer/Function/Card/EntryCT0Actual.lean) | Change only the secrets, and every uninterrupted run has a matching run that takes the same path and touches the same addresses. This covers only runs without interruption |
+| [Comparing two 256-bit numbers: is the first one smaller?](CertiFFI/Programs/Signer/Function/Card/EntryResult.lean) ([conditions](CertiFFI/Programs/Signer/Function/Runtime/EntryCard/Defs.lean), [for interrupted runs also these](CertiFFI/Programs/Signer/Function/Runtime/EntryCard/Physical.lean)) | When it returns, the answer is right. This covers runs without interruption and runs that Linux pauses for page faults or for interrupts from the timer or a device, if Linux gives everything back each time (see above). The signing program's own call is not covered (see above) |
+| [The same comparison, constant time](CertiFFI/Programs/Signer/Function/Card/EntryCT0Actual.lean) | Change only the two numbers in memory, and every uninterrupted run has a matching run that takes the same path and touches the same addresses. If other memory differs too, for example because the caller keeps a copy of the numbers, the claim does not cover the two runs. This covers only runs without interruption. The signing program's own call is not covered (see above) |
 | [ECDSA signing on secp256k1](CertiFFI/Programs/Signer/Function/Card/CTKernel/KernelClaim.lean) | When it returns, it has either written a valid 64-byte signature of the given 32-byte message hash, under the given secret key, or reported failure and cleared the output. This covers runs without interruption and runs that Linux pauses only for interrupts from the timer or a device, if Linux gives everything back each time (see above). The only worked example for signing has the interrupts before the first instruction. The proof is for one fixed load address, which an ordinary start does not have (see below). It relies on five mathematical facts that we assume rather than prove |
 
 ### What the signing claim covers
@@ -109,9 +124,10 @@ nothing in the examples was measured on a GB10.
   Without interruptions, we prove there is a run that returns within a fixed number of steps.
 - **It doesn't promise success.** The function may report failure, and we don't say when. If it reports success, the
   secret key was in the valid range.
-- **The caller has duties.** The output (65 bytes) and the 4,128 bytes of stack below the stack pointer must not overlap
-  each other, the inputs or the program. All addresses lie below 2^48. The processor flag SSBS is 1, and no interrupt is
-  waiting when the function starts.
+- **The caller has duties.** The output (65 bytes) and the 4,128 bytes of stack below the stack pointer must not
+  overlap each other, the inputs or the program. All addresses lie below 2^48. The program's code and tables, the
+  inputs, the output and these 4,128 bytes of stack must all be in RAM when the function starts, and the output and the
+  stack must be writable. The processor flag SSBS is 1, and no interrupt is waiting when the function starts.
 - **It cleans up after itself.** Whether signing succeeds or fails, it clears its 4 KiB of scratch memory and registers
   x1 to x18. This does not cover copies that Linux makes of registers or memory if it pauses the function.
 - **It isn't a constant-time result**, and it makes no separate promise about how the one-time secret number (the nonce)
@@ -200,8 +216,10 @@ lake build
   the function's own final check is valid. We prove that the function makes this check and reports success only if it
   passes. CertiFFI doesn't prove the five facts, so here they count as assumptions.
 
-The constant-time result covers only the comparison, and only runs without interruption. It
-doesn't rule out leaks through power use, speculation or the chip's own prediction hardware.
+The constant-time result covers only the comparison, and only runs without interruption. It doesn't rule out leaks
+through power use, speculation or the chip's own prediction hardware. It doesn't require the processor's constant-time
+mode (DIT), and it says nothing about how long a single instruction takes. In our test runs this mode was off when the
+program called the comparison.
 
 ## The bigger picture
 

@@ -54,7 +54,9 @@
   but not what follows from it.
 - Change of 2026-12-24: v0.1 claimed its results also for runs that Linux pauses only for page faults.
   We no longer count that as a result of v0.1, for any of the three, because v0.1 has no worked example
-  with a page fault. The theorems have not changed.
+  with a page fault. The theorems have not changed. The results about the comparison don't cover the
+  call that the signing program itself makes, because it comes before the program has locked itself
+  down. The README did not say so.
 - The proofs use IsaWitness v0.18 and OSWitness v0.16.
 - The release checker now recognizes both approved reviewer names, `reviewer-2` and `review-r2b`.
   It still checks that the reviewer matches the recorded verdict and that the evidence matches the binary.
