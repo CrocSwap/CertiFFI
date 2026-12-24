@@ -1,5 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Propose structural bounds. Lean must check entry and every successor."""
+import re
+
 from .value_trace import SIGNED_FORM, SIGNED_LT, signed, var, lit
 
 
@@ -8,6 +10,29 @@ def parts(x):
     if x.op not in ("lit", "var"):
         for arg in x.args:
             yield from parts(arg)
+
+
+def unbounded_sums(em, bounds):
+    """The pairs (lo, hi) of carried values that are added where nothing says anything about lo.
+
+    The range goal of such a sum is false for a large lo, so without a further bound the function
+    cannot pass. A wrong guess here costs nothing. Only pairs with a test lo < hi in the loop count.
+    """
+    values = [var(label) for label in em.abi.values]
+    tests = {t.predicate.args for s in em.plan.body for t in s.tests if t.taken and t.predicate.op == "<"}
+    pairs = []
+    for s in em.plan.body:
+        words = em.program.paths[s.index].words
+        for word, _, x in s.writes:
+            if x.op != "+" or not all(y in values for y in x.args):
+                continue
+            known = [y for t in s.tests if words.index(t.word) < words.index(word) for y in parts(t.predicate)]
+            for lo, hi in (x.args, x.args[::-1]):
+                name = rf"\bv{values.index(lo)}\b"
+                if (lo != hi and lo not in known and (lo, hi) in tests
+                        and not any(re.search(name, bound) for bound in bounds) and (lo, hi) not in pairs):
+                    pairs.append((lo, hi))
+    return pairs
 
 
 def candidates(em):
@@ -64,6 +89,11 @@ def candidates(em):
                 if initial[j] == lit(0) and any(x.op == "+" and x.args == (other, lit(1))
                                                  for x in terms):
                     bounds.append(f"v{i} + v{j} ≤ {em.term(init)}")
+    # A sum of both ends may be computed before the test lo < hi.
+    for lo, hi in unbounded_sums(em, bounds):
+        i, j = values.index(hi), values.index(lo)
+        if initial[i] in arrays and initial[j] == lit(0):
+            bounds.append(f"v{j} ≤ v{i}")
     return bounds
 
 

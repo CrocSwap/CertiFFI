@@ -5,6 +5,7 @@ import unittest
 from types import SimpleNamespace
 
 from ..compose_cases import listing as code
+from ..encodings import decode
 from . import linked, witnesses, certification, value_bounds, value_goals, value_link, value_loop, value_segment, value_spec, value_trace, value_visit
 from .compose import Gap
 from .test_loop_paths import ret
@@ -63,6 +64,37 @@ class Bindings(unittest.TestCase):
                                                                  ("i",), "True", "i"))
             self.assertEqual({p.kind: p.cost for p in b.paths},
                              {"enter": 3, "skip": 4, "back": 3, "exit": 4})
+
+    def test_sum_before_the_test_needs_ordered_ends(self):
+        # for (;;) { s = lo + hi; if (lo >= hi) return s; if (xs[lo] == t) hi = lo; else lo++; }
+        words = (0xd2800003, 0x14000005, 0xb8637804, 0x6b02009f, 0x540000e1, 0xaa0303e1, 0x8b030025, 0xeb03003f,
+                 0x54ffff48, 0xaa0503e0, 0xd65f03c0, 0x91000463, 0x17fffffa)
+        header = value_loop.ValueInterface((("xs", 32, 0, 1), ("t", 32, 2, None)), 0, ("lo", "hi"), "True", "hi - lo")
+        for test, expected in ((0x54ffff48, ["v1 ≤ a0.length", "v0 ≤ v1"]),  # b.hi
+                               (0x54ffff41, ["v1 ≤ a0.length"])):  # b.ne says nothing about the order
+            with self.subTest(test=hex(test)):
+                rows = [decode("ends", i, test if i == 8 else word) for i, word in enumerate(words)]
+                program = certification.plan(SimpleNamespace(name="ends", rows=rows), header)
+                em = value_visit.Emitter(program, header, value_trace.visits(program, header))
+                self.assertEqual(value_bounds.candidates(em), expected)
+                self.assertIn("(v1 + v0) < 2^64", value_bounds.safety(em))
+
+    def test_no_order_of_the_ends_if_the_sum_is_bounded(self):
+        # while (lo < hi) { if (xs[lo] == t) return lo + hi; hi /= 2; lo++; } ends with hi < lo for five elements.
+        half = (0xd2800003, 0x14000006, 0xb8637804, 0x6b02009f, 0x540000e0, 0xd341fc21, 0x91000463, 0xeb01007f,
+                 0x54ffff43, 0xd2800000, 0xd65f03c0, 0x8b010060, 0xd65f03c0)
+        # The same with hi--. The sum comes after the test, so its goal has lo < hi as a premise.
+        meet = (0xd2800003, 0x14000006, 0xb8637804, 0x6b02009f, 0x540000e0, 0xd1000421, 0x91000463, 0xeb01007f,
+                 0x54ffff43, 0xd2800000, 0xd65f03c0, 0x8b010060, 0xd65f03c0)
+        header = value_loop.ValueInterface((("xs", 32, 0, 1), ("t", 32, 2, None)), 0, ("hi", "lo"), "True", "hi")
+        for words, count in ((half, 2), (meet, 1)):
+            with self.subTest(words=len(words), count=count):
+                rows = [decode("ends", i, word) for i, word in enumerate(words)]
+                program = certification.plan(SimpleNamespace(name="ends", rows=rows), header)
+                em = value_visit.Emitter(program, header, value_trace.visits(program, header))
+                bounds = value_bounds.candidates(em)
+                self.assertEqual(len(bounds), count, bounds)
+                self.assertFalse(any(re.fullmatch(r"v\d ≤ v\d", bound) for bound in bounds), bounds)
 
     def test_missing_path_bindings(self):
         for role, dest, source, values, path in [
