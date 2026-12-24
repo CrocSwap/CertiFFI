@@ -9,6 +9,24 @@ an operating system that interrupts it whenever it likes.
 CertiFFI proves things about that binary. It takes the actual Arm instructions in the file you ship and shows, in
 [Lean](https://lean-lang.org), that running them gives the right answer.
 
+## Three parts
+
+CertiFFI has three parts, and each is as important as the others.
+
+1. **The foundation.** A description in Lean of what Arm instructions, memory and Linux do, and the theorems built on
+   it.
+2. **The generator.** It reads the binary and your description of what a function should compute. From them it writes
+   the exact claim and most or all of the proof. Lean checks every proof, so a wrong proof can't slip through. But
+   nothing independent checks yet that the claim says what it should, or that the address and the machine code in it
+   were copied correctly from your binary. Read the claim and compare the code with your binary, or trust the
+   generator for this part.
+3. **Protection against misleading claims.** A proof can be correct and still say something else than you think. For
+   example, `x < 256` on an 8-bit number is never true, because 256 wraps around to 0. The tool refuses this and other
+   traps that we know how to detect, and the guide names more.
+
+The third part has a limit. The tool can't check that your description says what you meant. Somebody still has to read
+it.
+
 ## Why you might care
 
 For most software, tests and code review are enough. For some, one wrong instruction means a forged signature, a leaked
