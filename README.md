@@ -107,14 +107,16 @@ The two signing examples use the secret keys 1 and 2, a message hash of 32 zero 
 the interrupts come before the first instruction. In the second, they come at one place near its end: the function
 already has its result, a signature that it has checked or a failure, but has not yet begun to clear its scratch memory.
 After the interrupts, the function runs to its end without another one. Neither example shows that the conditions can
-also hold when an interrupt comes while the function is still computing the signature. This gap matters. In our one
-measurement, on a slow core and with a debugger attached, a signing call took about 1 millisecond, and the timer
-interrupted that core about 1000 times a second. That is about one timer interrupt for each call, so we expect most
-calls to be interrupted while they sign. We have not counted the interrupts within a call, and we have not measured a
-call without a debugger or on a fast core. The examples don't say whether the function reports success or failure. Their
-results rest on the same five mathematical facts as the signing claim. For the second example, we also use these facts
-to show that the function gets as far as the interrupts. So for this example, that the conditions hold together also
-rests on these facts.
+also hold when an interrupt comes while the function is still computing the signature. This gap matters. We counted
+interrupts in 600 starts of the signing program, 300 on one slow core and 300 on one fast core. A small observer of our
+own stopped the program before and after its second signing call, but not during it. The time between the two stops, a
+little longer than the call itself, was usually about 0.75 milliseconds on the slow core and 0.45 on the fast one. In
+451 of the 600 runs Linux counted at least one interrupt in this time, nearly always from the timer. Some of these come
+from the counting itself: in a very short stretch without a signing call, Linux counted at least one interrupt in 173 of
+600 runs. That is far fewer than 451, so we expect that many calls are interrupted while they sign. The examples don't
+say whether the function reports success or failure. Their results rest on the same five mathematical facts as the
+signing claim. For the second example, we also use these facts to show that the function gets as far as the interrupts.
+So for this example, that the conditions hold together also rests on these facts.
 
 The sixth example is for the comparison and has one page fault and no interrupts. The function compares 0 with 0. After
 the start, the page with both numbers is taken away. The first instruction reads from this page, so it faults. In the
@@ -150,14 +152,14 @@ settings [listed in the guide](docs/MATRIX.md#what-the-signers-two-functions-giv
   Without interruptions, we prove that there is a run that returns. The proof also gives a limit for its number of
   steps, but that limit is so large that it says nothing about time.
 - **When it succeeds, and when not.** The claim looks at the first 256 one-time numbers (nonces) of our Lean model of
-  RFC 6979 for this key, message hash and extra data, in order. A number is usable if it lies between 1 and n−1, k·G is
-  not the point at infinity, and r and s are not 0. If the function returns, it reports success exactly when the key is
-  valid and the first usable number among these 256 passes the function's own final check of the signature. Then the 65
-  bytes are r, s (low s) and the recovery byte made with that number. Otherwise it reports failure: the key was invalid,
-  or the first usable number failed the final check, or none of the 256 was usable. The return value and the output are
-  the same in all three cases. So for a run that returns, X0 and all 65 bytes are fixed by the key, the hash and the
-  extra data alone; timing, other registers and the stack are not part of that. We don't prove that the final check
-  never fails, and we give no chance of failure.
+  RFC 6979 for this key, message hash and extra data, in order. A number k is usable if it lies between 1 and n−1, k·G
+  is not the point at infinity, and r and s are not 0. If the function returns, it reports success exactly when the key
+  is valid and the first usable number among these 256 passes the function's own final check of the signature. Then the
+  65 bytes are r, s (low s) and the recovery byte made with that number. Otherwise it reports failure: the key was
+  invalid, or the first usable number failed the final check, or none of the 256 was usable. The return value and the
+  output are the same in all three cases. So for a run that returns, X0 and all 65 bytes are fixed by the key, the hash
+  and the extra data alone. We don't claim this for the running time, for other registers or for the stack. We don't
+  prove that the final check never fails, and we give no chance of failure.
 - **"Valid" has an exact meaning.** The signature passes the ECDSA check of the standard SEC 1 (section 4.1.4), from the
   32-byte hash on, for the public key that belongs to the given secret key. In addition, its second part, s, is at most
   half the group order. That every signature which passes the function's own final check meets both is one of the five
@@ -178,7 +180,7 @@ settings [listed in the guide](docs/MATRIX.md#what-the-signers-two-functions-giv
   candidates of our Lean model of RFC 6979, not merely one of them. The model always uses HMAC-SHA256, without an
   algorithm tag, also if the message was hashed with something else. Our Lean model and the standard were compared by
   script, not by proof. No Lean example shows a run that ends in success: that the first candidate succeeds for keys 1
-  and 2 was only computed in Python.
+  and 2, with a hash of 32 zero bytes and no extra data, was only computed in Python.
 - **It is about one exact program file** ([claims.tsv](CertiFFI/Programs/Signer/Evidence/claims.tsv) names it). It may
   be loaded at any address that is a multiple of 4096, as long as the function's code and tables lie below 2^48. Linux
   normally picks such an address at random. Our worked examples with interrupts use one fixed address. For a second
@@ -203,7 +205,8 @@ settings [listed in the guide](docs/MATRIX.md#what-the-signers-two-functions-giv
   comes from our own steps for Linux. Both are known defects, and they are not repaired yet.
 - **The output is 65 bytes long.** On success, the first 64 are the signature: r and then s, 32 bytes each, highest byte
   first. This is not the DER form. The last one is the recovery byte, a number from 0 to 3. Some formats expect 27 more.
-  On failure, all 65 are zero. The function returns 1 in X0 for success and 0 for failure.
+  We have not proved that this byte leads back to the right public key, and the function's own final check does not look
+  at it. On failure, all 65 are zero. The function returns 1 in X0 for success and 0 for failure.
 
 For the full details, see the [theorem](CertiFFI/Programs/Signer/Function/Card/CTKernel/KernelPageAddress.lean) and its
 [conditions](CertiFFI/Programs/Signer/Function/Card/CTKernel/EntryCard.lean),
@@ -212,11 +215,14 @@ For the full details, see the [theorem](CertiFFI/Programs/Signer/Function/Card/C
 
 ### What we don't know about the real signing call
 
-We watched the signing program on our GB10, started normally from a shell, with a debugger attached and only on a slow
-core. A debugger can change the run, and the claim excludes runs in which a debugger has set hardware breakpoints. In
-every run in which we watched the signing call itself, our debugger had set hardware breakpoints. So we have not
-watched a signing call that the claim covers. For the program's second signing call, the one with the real key, at
-least these points are open:
+We watched the signing program on our GB10, started normally from a shell. At first we used a debugger, on slow cores
+only. In every run in which we watched the signing call itself that way, the debugger had set hardware breakpoints, and
+the claim excludes such runs. Later we watched 600 starts, on one slow core and one fast core, with the observer
+described above. It uses the same interface of Linux as a debugger (ptrace), but it sets no breakpoints, and it stops
+the program only at system calls. The signing call makes none. In all 600 runs Linux counted no page fault during the
+call, and in 149 it counted no interrupt either. This does not show that the claim covers any of these calls: we can't
+check all of its conditions. The observer can also change the timing. For the program's second signing call, the one
+with the real key, at least these points are open:
 - **Hidden processor settings.** We have not read the settings for address translation, traps, debugging and profiling
   at the moment of the call.
 - **Firmware settings.** Some settings belong to the firmware. Nobody but the firmware can read them on this machine.
@@ -224,7 +230,7 @@ least these points are open:
 - **A waiting interrupt.** The claim asks that no interrupt is waiting when the function starts, and that can't be seen
   from outside.
 - **Interruptions.** Linux must give back registers, memory and settings each time. We have only read this in its
-  source. We expect most signing calls to be interrupted, and we have no worked example with an interrupt during the
+  source. We expect many signing calls to be interrupted, and we have no worked example with an interrupt during the
   computation of the signature.
 - **What else Linux does.** Our model allows Linux only certain steps while the function runs, for example no change to
   the function's memory. That Linux keeps to them is our reading of its source.
@@ -235,7 +241,8 @@ least these points are open:
 - **Fetching instructions.** The processor must fetch the same code that is in memory. We saw that the code in memory
   was that of the file. For the fetching itself we have an argument from Linux's source, not a proof.
 - **Memory mapped twice or marked as free.** We saw no sign of either, but did not check every page.
-- **Fast cores.** The claim asks that the processor flag SSBS is 1. We saw this only on a slow core.
+- **The other cores.** The claim asks that the processor flag SSBS is 1. We saw this on one fast core and on slow cores,
+  but not on all 20 cores of the machine.
 - **Faults in the chip.** The processor must behave as our Arm model says. For two faults that Arm has published (X925
   3273600 and A725 3711914) we don't know whether this machine's firmware protects against them.
 
