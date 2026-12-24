@@ -20,7 +20,8 @@ set_option autoImplicit false
   Thread.CoveredTTW Thread.armCls c.trace.log ∧ ∀ e ∈ c.trace.log, Thread.InRange e
 
 /-- Write a completed Sail cycle as a trace. `HwISA` is shown only for the trace built here from the
-Sail run, not for a real machine. -/
+Sail run, not for a real machine. `single` is chosen by the caller and not checked: it fills the
+trace field `singleThreaded`, which stays a premise about a real machine. -/
 theorem record {real : Type} [Sail.SailReal real] {s t : State} (h : SailCycleV42 real s t)
     (single : Prop)
     (side : Side Thread.armCls s.mem s.mem (t.events.toList.drop s.events.size))
