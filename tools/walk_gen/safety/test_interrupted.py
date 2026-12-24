@@ -96,7 +96,10 @@ class InterruptedTests(unittest.TestCase):
     def test_every_recorded_form_is_listed(self):
         self.assertFalse(interrupted.PLAIN & interrupted.MEMORY)
         recorded = {t for t, e in TABLE.items() if e.mode != "system"} - {"br", "blr"}
-        self.assertEqual(recorded, interrupted.PLAIN | interrupted.MEMORY)
+        # STR X30, [SP, #-16]! has a step theorem but no case in `replay_row`.
+        self.assertEqual(recorded - {"strPre"}, interrupted.PLAIN | interrupted.MEMORY)
+        self.assertEqual("no retry proof for this instruction",
+                         interrupted.row_gap(SimpleNamespace(tag="strPre", fields=(1, 496, 31, 30)), 16))
 
     def test_alignment(self):
         def gap(tag, width, *fields):
