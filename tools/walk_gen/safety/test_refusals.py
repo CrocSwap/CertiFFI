@@ -25,6 +25,9 @@ LOOKUP = (0xB4000261, 0xAA0003E2, 0x8B010004, 0x12800000, 0x90000003, 0x910A2063
           0x54FFFEE1, 0x2A2003E0, 0xD65F03C0, 0x12800000, 0x17FFFFFD)
 # Bytes copied to 32-bit elements, with ldrsb w4, [x1, x3].
 COPY = (0xB40000E2, 0xD2800003, 0x38E36824, 0xB8237804, 0x91000463, 0xEB03005F, 0x54FFFF81, 0xD65F03C0)
+# gcc 13.3 -O1: the sum of the 32-bit field scale over the records whose tag is k, with ldrsw x1, [x3, #4] at word 11.
+RECORD = (0xB40001C1, 0xAA0003E3, 0x8B011004, 0xD2800000, 0x14000004, 0x91004063, 0xEB04007F, 0x54000100, 0xB9400061,
+          0x6B02003F, 0x54FFFF61, 0xB9800461, 0x8B010000, 0x17FFFFF8, 0xD2800000, 0xD65F03C0)
 ADRP, RET = 0x90000001, 0xD65F03C0
 
 
@@ -61,6 +64,19 @@ class RefusalTests(unittest.TestCase):
         signed = self.reason(copy, *COPY)
         self.assertIn("the code extends an element with its sign", signed)
         self.assertNotIn("its sign", self.reason(copy, *COPY[:2], 0x38636824, *COPY[3:]))  # ldrb w4, [x1, x3]
+
+    def test_signed_record_field(self):
+        # A loop over records refuses every load that advances the pointer, so it gets no advice to use one (R1).
+        layout = ("layout Demo from image using AAPCS64\n"
+                  "  record Pair stride 16 [tag : U32 @ 0, scale : U32 @ 4, value : I64 @ 8]\n")
+        certify = ("certify Demo.f (rows : roArray Pair @ x0 length x1)\n"
+                   "  (k : U32 @ x2) returns x0 frame 0 keeps abi models total\n")
+        signed = self.reason(certify, *RECORD, layout=layout)
+        self.assertIn("Loops of this form support only loads that extend with zeros", signed)
+        self.assertNotIn("post-index", signed)
+        # The same loop with ldr x1, [x3, #8], the unsigned load of value, is not refused at all.
+        self.assertEqual(self.reason(certify, *RECORD[:11], 0xF9400461, *RECORD[12:], layout=layout),
+                         "nothing was refused")
 
     def test_vector_words(self):
         for word, vector in ((0x6F00E400, True), (0x4EA16C42, True), (0x3DC00000, True), (0xFC408400, True),

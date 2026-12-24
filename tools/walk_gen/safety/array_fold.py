@@ -816,7 +816,8 @@ def _edge(plan, path, guard):
             source = f"v{path.words[pos-1]}" if pos else "t"
             lines.append(loop_condition.select_step(r, j, prev, nxt, k, p.rows[k], source))
         else:
-            lines.append(_update(r, j, prev, nxt, data, decrement=_decrements(p, r), signed=True))
+            lines.append(_update(r, j, prev, nxt, data, decrement=_decrements(p, r),
+                                 signed=not plan.view.record))
         names.append(f"eq{j}")
         written.update(effects[j].writes)
         prev = nxt
