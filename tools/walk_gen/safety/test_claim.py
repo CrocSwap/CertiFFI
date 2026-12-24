@@ -3,9 +3,10 @@
 import json
 import re
 import unittest
+from unittest import mock
 
-from . import linked, test_accept, test_elfwords, typed_spec
-from .matrix import ACCEPT, decision
+from . import linked, test_accept, test_elfwords, test_premises, typed_spec
+from .matrix import ACCEPT, claim_request, decision, declared_shape, form, interfaces_for
 from .test_accept import BUILT, HEAD, ONE, READY, cert, rendered
 
 CLAIM = BUILT / "CertiFFI/Card/Entry/CallSafety/Claim.olean"
@@ -145,6 +146,111 @@ class ClaimTests(unittest.TestCase):
         for name, old, new in (("size", "low : ", "low : True ∨ "), ("reads", "ReadOK s (init", "True ∨ ReadOK s (init")):
             with self.subTest(name), self.assertRaisesRegex(ValueError, "asks more of the caller"):
                 self.array(lambda text: text.replace(old, new))
+
+
+# Every definition of the library, with functions of `test_premises.SHAPES` that must be compared with it.
+FORMS = {
+    "Array": ("array", "array to end", "array and scalar", "search with key", "search to end"),
+    "TwoArrays": ("search",),
+    "ArrayLoop": ("values over array",),
+    "NumberLoop": ("values",),
+    "Tables": ("table", "table at any address"),
+    "InPlace": ("fixed",),
+    "Overlap": ("overlap",),
+    "Records": ("record",),
+    "Writes": ("fill", "fill to end", "copy", "mixed widths"),
+    "Updates": ("update", "combine", "combine in place"),
+}
+COMPARE = """import accepting
+open Lean PageOne in
+unsafe def main (args : List String) : IO Unit := do
+  let [asked, root] := args | return
+  initSearchPath (← findSysroot)
+  searchPathRef.modify (System.FilePath.mk root :: ·)
+  let env := (← importModules #[{ module := `Check.Gen.Image }, { module := `CertiFFI.Card.Entry.CallSafety.Claim }]
+    {} 0).toKernelEnv
+  for j in ← IO.ofExcept (Json.parse asked >>= (·.getArr?)) do
+    let [r] ← IO.ofExcept (requests (Json.arr #[j]).compress) | return
+    let some w := r.widths | return
+    match ← (impliedClaim env `Check `Demo r w).toBaseIO with
+    | .ok s => IO.println s!"compared: {s}"
+    | .error e => IO.println s!"{if toString e == noClaim r then "not compared" else "refused"}: {e}"
+"""
+
+
+def without_theorems(text):
+    """The comparison reads definitions only."""
+    return "".join(part for part in re.split(r"(?m)^(?=\S)", text)
+                   if not re.match(r"(@\[[^\]]*\] *)?(private |protected )*theorem\b", part))
+
+
+class FormTests(unittest.TestCase):
+    def test_every_form_has_an_example(self):
+        """A form that is new in the generator needs a line in FORMS."""
+        named = {name for names in FORMS.values() for name in names}
+        self.assertEqual(named, {name for name, (kind, _, _) in test_premises.SHAPES.items() if kind != "scalar"})
+
+
+@unittest.skipUnless(READY and CLAIM.is_file() and test_elfwords.PACKAGES,
+                     "build CertiFFI.Card.Entry.CallSafety.Claim first")
+class ComparedTests(unittest.TestCase):
+    """Every form is compared with its definition. None may end as "not compared" unnoticed."""
+    NS, _base = "Check", test_accept.AcceptTests
+    lean, compile = _base.lean, _base.compile
+    setUp = test_elfwords.CodeTests.setUp
+
+    def compare(self, name, *changes):
+        """The answers for one function: for the runner's request, then for each changed request."""
+        _, header, ops = test_premises.SHAPES[name]
+        modules = test_premises.generate(header, ops)
+        for module in ("Paths", "Image"):
+            self.compile(f"Gen.{module}", without_theorems(modules[module]))
+        text = test_premises.HEAD + header
+        kind = form(text)
+        _, interfaces = interfaces_for(text, kind)
+        _, widths = claim_request(kind, interfaces, list(interfaces))
+        rows = test_premises.listing(*ops, encodings=test_premises.ENCODINGS) if isinstance(ops[0], tuple) else ops
+        asked = dict(symbol="f", model="f", shape=declared_shape(interfaces["f"]), cases=[], interrupted=False,
+                     code=[0x80001000, [row.word for row in rows]], widths=widths["f"])
+        if not (self.dir / "accepting.olean").is_file():
+            text = ACCEPT.read_text()
+            (self.dir / "accepting.lean").write_text(text[:text.rindex("unsafe def main := ")])
+            run = self.lean(f"--root={self.dir}", "-o", str(self.dir / "accepting.olean"), str(self.dir / "accepting.lean"))
+            self.assertEqual(run.returncode, 0, run.stdout)
+            (self.dir / "compare.lean").write_text(COMPARE)
+        run = self.lean("--run", str(self.dir / "compare.lean"),
+                        json.dumps([asked, *(change(asked) for change in changes)]), str(self.dir))
+        self.assertEqual(run.returncode, 0, run.stdout)
+        return run.stdout.splitlines()
+
+    def test_forms(self):
+        def other(**new):
+            return lambda asked: {**asked, "widths": [new.get(k, v) for k, v in zip(
+                ("form", "sizes", "bits", "keys"), asked["widths"], strict=True)]}
+        for claim, names in FORMS.items():
+            for name in names:
+                with self.subTest(name):
+                    kind = "map" if claim != "Updates" and claim != "Writes" else "record"
+                    right, *wrong = self.compare(name, other(form=kind), other(form="new"), other(sizes=[8, 8, 8]),
+                                                 other(keys=[64, 64, 64]))
+                    self.assertRegex(right, f"^compared: {claim}, keeps x")
+                    self.assertEqual(right.endswith("may have any address"), name == "table at any address")
+                    self.assertEqual(len(wrong), 4)
+                    for answer in wrong:
+                        self.assertRegex(answer, "^refused: f: the request does not fit the shape")
+
+    def test_aligned_tables(self):
+        """The code may leave out the alignment of an access only where the table may start at any byte."""
+        made = test_premises.generate
+
+        def aligned(header, ops):
+            modules = made(header, ops)
+            changed, count = re.subn(r"(InputAt \S+ .*? 8 4) 1 ", r"\1 8 ", without_theorems(modules["Image"]))
+            self.assertGreater(count, 0)
+            return {**modules, "Image": changed}
+        with mock.patch.object(test_premises, "generate", aligned):
+            answer, = self.compare("table at any address")
+        self.assertRegex(answer, "^refused: f: the generated code states another alignment")
 
 
 if __name__ == "__main__":

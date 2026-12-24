@@ -935,6 +935,26 @@ def witnessed(kind, abi, rows=()):
     return fixed.get(kind) or (witness_kinds(rows, abi) if abi.length is None else ("empty", "one"))
 
 
+def claim_request(kind, interfaces, names):
+    """What acceptance needs to compare the claims: the scalar functions, and form and widths of all others."""
+    # The claim of a scalar function must be the definition that the library has for it.
+    scalars = {fn for fn in names if kind is None and interfaces[fn].length is None}
+    # Any other function must give the claim of the library for its form. Not every shape contains the bytes of
+    # an element, the bits of the result and the bits of the numbers, so they go with it.
+    widths = {}
+    for fn in names:
+        a = interfaces[fn]
+        if kind is None and fn not in scalars:
+            widths[fn] = ("array", [a.width], 64, [])
+        elif kind == "search":
+            widths[fn] = (kind, [x.width for x in a.arrays], a.result_bits, [x.bits for x in a.scalars])
+        elif kind == "table":
+            widths[fn] = (kind, [], a.result_bits, [])
+        elif kind in ("values", "fixed", "map", "overlap", "record"):
+            widths[fn] = ("loop" if kind == "values" else kind, [], 64, [])
+    return scalars, widths
+
+
 def run_case(elf, source_file, attempt, out, ns, gen, result, interrupted=False):
     try:
         text = source_file.read_bytes().decode("utf-8")
@@ -1068,21 +1088,7 @@ def run_case(elf, source_file, attempt, out, ns, gen, result, interrupted=False)
         request = [dict(symbol=fn, model=model, shape=declared_shape(interfaces[fn]), interrupted=fn in lifted,
                         cases=[k+"Case" for k in witnessed(kind, interfaces[fn], rows.get(fn, ()))])
                    for fn, model in zip(names, reading["models"], strict=True)]
-        # The claim of a scalar function must be the definition that the library has for it.
-        scalars = {fn for fn in names if kind is None and interfaces[fn].length is None}
-        # Any other function must give the claim of the library for its form. Not every shape contains the bytes of
-        # an element, the bits of the result and the bits of the numbers, so they go with it.
-        widths = {}
-        for fn in names:
-            a = interfaces[fn]
-            if kind is None and fn not in scalars:
-                widths[fn] = ("array", [a.width], 64, [])
-            elif kind == "search":
-                widths[fn] = (kind, [x.width for x in a.arrays], a.result_bits, [x.bits for x in a.scalars])
-            elif kind == "table":
-                widths[fn] = (kind, [], a.result_bits, [])
-            elif kind in ("values", "fixed", "map", "overlap", "record"):
-                widths[fn] = ("loop" if kind == "values" else kind, [], 64, [])
+        scalars, widths = claim_request(kind, interfaces, names)
         if scalars or widths:
             record_command(out, "Claim", [*lake, "build", CLAIM], result)
         if scalars:

@@ -1464,8 +1464,34 @@ structure Goal where
   note : String := ""
 
 /-- What `impliedClaim` says of a shape for which the library has no claim. It depends on the certify line alone,
-never on the generated text. Such a function is reported as not compared; every other error refuses the run. -/
+never on the generated text or on the rest of the request (see `fits`). Such a function is reported as not
+compared; every other error refuses the run. -/
 def noClaim (r : Request) : String := s!"{r.symbol}: this shape has no claim in the library"
+
+/-- Do form and widths of the request belong to this shape? If not, the request is wrong, and the run is refused.
+It must not end as a shape without a claim. -/
+def fits (w : Widths) (shape : List Json) : Bool :=
+  let mentions (s : String) := shape.any fun j => (j.compress.splitOn s!"\"{s}\"").length > 1
+  let plain := w.sizes.isEmpty && w.keys.isEmpty && w.bits == 64
+  match w.form, shape with
+  | "array", .str head :: _ =>
+    (head == "BoundShape.mk" || head == "WordArrayShape.mk") && w.sizes.length == 1 && w.keys.isEmpty && w.bits == 64
+  | "search", [.str "ExitShape.mk", args, answer, _] =>
+    match listShape args with
+    | .error _ => false
+    | .ok args =>
+      let count (kind : String) := (args.filter fun | .arr a => a[0]? == some (.str kind) | _ => false).length
+      count "ExitArg.array" == w.sizes.length && count "ExitArg.scalar" == w.keys.length &&
+        match answer with
+        | .arr a => a[0]? == some (.str "ExitResult.value") || w.bits == 64
+        | _ => false
+  | "table", .str "ValueShape.mk" :: _ => mentions "Bound.fixed" && w.sizes.isEmpty && w.keys.isEmpty
+  | "loop", .str "ValueShape.mk" :: _ => !mentions "Bound.fixed" && plain
+  | "fixed", .str "WriteShape.mk" :: _ => !mentions "Relation.overlap" && plain
+  | "overlap", .str "WriteShape.mk" :: _ => mentions "Relation.overlap" && plain
+  | "record", .str "RecordShape.mk" :: _ => plain
+  | "map", .str "MapShape.mk" :: _ => plain
+  | _, _ => false
 
 /-- `Spec` implies a definition of `Claim.lean`, for every model. `Spec` often has structures of its own for the
 caller's part, so the two are not equal. The kernel checks a short proof instead: the caller's part in the library
@@ -1486,10 +1512,12 @@ def impliedClaim (env : Kernel.Environment) (ns layout : Name) (r : Request) (w 
     (env.addDeclCore 0 0 (.thmDecl { name := `PageOneClaim, levelParams := [], type, value }) none).toBool
   let own := lib `Code.mk #[mkApp2 (mkConst ``BitVec.ofNat) (num 64) (num address), mkConst (fn ++ `listing),
     mkConst (fn ++ `width)]
-  let aligned := mkConst (claim ++ if w.form == "table" then `Code.alignedTables else `Code.aligned)
-  unless adds (mkApp3 (mkConst ``Eq [1]) bool (mkApp aligned own) (truth true))
-      (mkApp2 (mkConst ``Eq.refl [1]) bool (truth true)) do
-    fail s!"{r.symbol}: the generated code states another alignment than its instructions need. Report this to the tool owner"
+  -- Only a table that may start at any byte allows an access without alignment.
+  let checkAligned (anyAddress : Bool) : IO Unit := do
+    let aligned := mkConst (claim ++ if anyAddress then `Code.alignedTables else `Code.aligned)
+    unless adds (mkApp3 (mkConst ``Eq [1]) bool (mkApp aligned own) (truth true))
+        (mkApp2 (mkConst ``Eq.refl [1]) bool (truth true)) do
+      fail s!"{r.symbol}: the generated code states another alignment than its instructions need. Report this to the tool owner"
   -- The types of plan, environment and state, as the library has them.
   let some (.defnInfo called) := env.find? (claim ++ `Called) | fail "the library has no Claim.Called. Report this to the tool owner"
   let some (planType, envType, state) := callTypes called.type | fail "unexpected form of Claim.Called. Report this to the tool owner"
@@ -1521,6 +1549,9 @@ def impliedClaim (env : Kernel.Environment) (ns layout : Name) (r : Request) (w 
     | some x => pure x
     | none => fail s!"{r.symbol} has no step count. Report this to the tool owner"
   let shape ← ofJson (r.interface.getArr?.map (·.toList))
+  unless fits w shape do
+    fail s!"{r.symbol}: the request does not fit the shape of the certify line. Report this to the tool owner"
+  unless w.form == "table" do checkAligned false
   -- The first array of a function that only reads: its condition in the library, and the one in `Spec`.
   let elements (size ptr : Nat) (ends : Bool) (bound : Nat) (s xs : Expr) :=
     lib `Elements #[num size, num ptr, truth ends, num bound, s, xs]
@@ -1655,6 +1686,7 @@ def impliedClaim (env : Kernel.Environment) (ns layout : Name) (r : Request) (w 
       let tables := (tables.zip aligns).map fun ((reg, size, count), align) => (reg, size, count, align)
       unless tables.all fun (_, size, _, align) => align == 1 || align == size do
         fail s!"{r.symbol}: unexpected alignment of a table. Report this to the tool owner"
+      checkAligned (tables.any fun (_, size, _, align) => align != size)
       let one := mkConst (claim ++ `Fixed)
       let these := tables.foldr (fun (reg, size, count, align) l => mkApp3 (mkConst ``List.cons [0]) one
         (lib `Fixed.mk #[num reg, num size, num count, num align]) l) (mkApp (mkConst ``List.nil [0]) one)
