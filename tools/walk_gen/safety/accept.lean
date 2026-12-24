@@ -385,19 +385,74 @@ def load (file : System.FilePath) : IO InputContext := do
 
 /-! ## A new kernel -/
 
-/-- The most private part of a module contains all its constants, with proofs. -/
-unsafe def constantsIn (file : System.FilePath) : IO (Array Import × Array (Name × ConstantInfo)) := do
+/-- The files of a compiled module, from the public to the most private one. -/
+def layers (file : System.FilePath) : IO (Array System.FilePath) := do
   let mut files := #[file]
   for level in [OLeanLevel.server, OLeanLevel.private] do
     let part := level.adjustFileName file
     if ← part.pathExists then files := files.push part
-  let parts ← readModuleDataParts files
+  return files
+
+/-- The most private part of a module contains all its constants, with proofs. -/
+unsafe def constantsIn (file : System.FilePath) : IO (Array Import × Array (Name × ConstantInfo)) := do
+  let parts ← readModuleDataParts (← layers file)
   let some (first, _) := parts[0]? | throw <| .userError s!"no data in {file}"
   let some (last, _) := parts.back? | throw <| .userError s!"no data in {file}"
   return (first.imports, last.constNames.zip last.constants)
 
 unsafe def constants (mod : Name) : IO (Array Import × Array (Name × ConstantInfo)) := do
   constantsIn (← findOLean mod)
+
+/-! ## What the generated modules may add to Lean -/
+
+/-- The author's file imports generated modules. A notation, a macro or an instance there could change what the
+author's text means. So a generated module may only add to these extensions of Lean, and any other one refuses the
+run. The list was measured on 822 modules of every kind of function. `sizeOfOnly` treats instances. -/
+def harmless : List String := [
+  -- Compiled code, and what the compiler notes about it. A model is compared in the kernel, not run.
+  "Lean.Compiler.LCNF.UnreachableBranches.functionSummariesExt", "Lean.Compiler.LCNF.baseExt",
+  "Lean.Compiler.LCNF.impureSigExt", "Lean.Compiler.LCNF.monoExt", "Lean.Compiler.LCNF.monoTypeExt",
+  "Lean.Compiler.inlineAttrs", "Lean.IR.declMapExt", "Lean.noncomputableExt",
+  "_private.Lean.Compiler.LCNF.MonoTypes.0.Lean.Compiler.LCNF.trivialStructureInfoExt",
+  "_private.Lean.Compiler.LCNF.Specialize.0.Lean.Compiler.LCNF.Specialize.specCacheExt",
+  "_private.Lean.Compiler.LCNF.ToImpureType.0.Lean.Compiler.LCNF.ctorLayoutExt",
+  "_private.Lean.Compiler.LCNF.ToImpureType.0.Lean.Compiler.LCNF.impureTrivialStructureInfoExt",
+  "_private.Lean.Compiler.LCNF.ToImpureType.0.Lean.Compiler.LCNF.impureTypeExt",
+  -- Which definitions may run while Lean reads a file. Without an entry for a macro or an elaborator none does.
+  "_private.Lean.Compiler.MetaAttr.0.Lean.declMetaExt", "_private.Lean.Compiler.MetaAttr.0.Lean.metaExt",
+  -- Help for proofs. It can make a proof fail or succeed, and the kernel checks every proof.
+  "Lean.Meta.Grind.grindExt", "Lean.Meta.simpExtension", "Lean.Meta.congrKindsExt", "Lean.backwardDefeqAttr",
+  "Lean.defeqAttr", "reducibilityCore",
+  -- Facts about structures and matches of the module itself.
+  "Lean.Meta.Match.Extension.extension", "Lean.auxRecExt", "Lean.noConfusionExt", "Lean.projectionFnInfoExt",
+  "_private.Lean.Structure.0.Lean.structureExt",
+  -- Names. A name that hides one of the author's or of the library is found elsewhere in this file.
+  "Lean.protectedExt", "_private.Lean.Namespace.0.Lean.namespacesExt",
+  "_private.Lean.OriginalConstKind.0.Lean.privateConstKindsExt",
+  -- Notes for editors, linters and the build, and the axioms, which are counted here again.
+  "Lean.Linter.lintLogExt", "Lean.Meta.completionBlackListExt", "Lean.declRangeExt", "Lean.deprecatedModuleExt",
+  "Lean.docStringExt", "_private.Lean.Compiler.ModPkgExt.0.Lean.modPkgExt",
+  "_private.Lean.ExtraModUses.0.Lean.extraModUses", "_private.Lean.Util.CollectAxioms.0.Lean.exportedAxiomsExt"]
+
+/-- Lean itself adds an instance of `SizeOf` for each structure. No other instance is allowed. -/
+unsafe def sizeOfOnly (consts : Std.HashMap Name ConstantInfo) (entry : EnvExtensionEntry) : Bool :=
+  let e := match (unsafeCast entry : ScopedEnvExtension.Entry Meta.InstanceEntry) with
+    | .global e | .scoped _ e => e
+  match e.globalName? with
+  | some n => (n matches .str _ "_sizeOf_inst") &&
+    ((consts[n]?.map (·.type.getForallBody.isAppOf ``SizeOf)).getD false)
+  | none => false
+
+unsafe def checkEntries (mod : Name) : IO Unit := do
+  let file ← findOLean mod
+  let (_, consts) ← constantsIn file
+  let consts := .ofList consts.toList
+  for (data, _) in ← readModuleDataParts (← layers file) do
+    for (ext, entries) in data.entries do
+      if entries.isEmpty || harmless.contains ext.toString then continue
+      if ext == ``Meta.instanceExtension && entries.all (sizeOfOnly consts) then continue
+      throw <| .userError <| s!"the generated module {mod.componentsRev.head!} adds something to Lean that could " ++
+        s!"change how your file is read ({ext}). This is a fault of the tool, not of your file. Report this to the tool owner"
 
 /-- Axioms below some constants, read from the kernel environment itself. -/
 def axiomsBelow (env : Kernel.Environment) (roots : List Name) : Except String (Array Name × Nat) := do
@@ -2013,6 +2068,8 @@ def untouched (author : NameSet) (allowed : Name → List Name)
 
 unsafe def accept (ns layout : Name) (request : String) : IO Json := do
   let asked ← IO.ofExcept (requests request)
+  -- The author's file sees these two, and what they add to Lean was in force while it was read.
+  for m in [ns ++ `Gen.Paths, ns ++ `Gen.Image] do checkEntries m
   -- Replay. Only modules outside this run are imported.
   let mods := [ns ++ `Gen.Paths, ns ++ `Gen.Image, ns ++ `Author, ns ++ `Gen.Cases, ns ++ `Gen.Witnesses] ++
     if asked.any (·.interrupted) then [ns ++ `Gen.Retry, ns ++ `Gen.Interrupted] else []

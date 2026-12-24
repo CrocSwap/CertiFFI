@@ -1297,6 +1297,38 @@ run_cmd Elab.Command.liftCoreM do
                         ValueError, "is not your file with the proofs added|is not allowed|author file line"):
                     check(source[:at] + "\n" + command + source[at:])
 
+    def test_generated_modules_add_no_syntax(self):
+        """The author's file imports them. Whatever changes how a text is read must refuse the run."""
+        shape = '["BoundShape.mk", false, 0, ["none"], 0, 0]'
+
+        def ask(paths="", image=""):
+            for module, text, more in (("Gen.Paths", PATHS, paths), ("Gen.Image", IMAGE, image)):
+                self.compile(module, text.format(ns=self.NS) + more)
+            return self.ask("bump", "plusOne", shape, "scalarCase")
+        swapped = "macro_rules | `($a:ident - $b:ident) => `(binop% HSub.hSub $b $a)\n"
+        for name, text, extension in (
+                ("macro", "open Lean in\n" + swapped, "macroAttribute"),
+                ("notation", 'notation "four" => (4 : BitVec 64)\n', "arser"),
+                ("scoped notation", 'namespace Demo\nscoped notation "four" => (4 : BitVec 64)\nend Demo\n', "arser"),
+                ("infix", 'infixl:65 " +++ " => HAdd.hAdd\n', "arser"),
+                ("syntax", 'syntax "four" : term\n', "arser"),
+                ("elaborator", 'open Lean Elab in\nelab "four" : term => return mkNatLit 4\n', "arser"),
+                ("instance", "instance (priority := 2000) swap : HSub (BitVec 64) (BitVec 64) (BitVec 64) := "
+                             "⟨fun a b => BitVec.sub b a⟩\n", "instanceExtension"),
+                ("named like Lean's", "instance (priority := 2000) Demo._sizeOf_inst : HSub (BitVec 64) (BitVec 64) "
+                                      "(BitVec 64) := ⟨fun a b => BitVec.sub b a⟩\n", "instanceExtension"),
+                ("coercion", "instance : Coe Nat (BitVec 64) := ⟨fun n => BitVec.ofNat 64 (n + 1)⟩\n",
+                 "instanceExtension"),
+                ("export", "def Other.f := 1\nexport Other (f)\n", "alias")):
+            with self.subTest(name), self.assertRaisesRegex(
+                    ValueError, rf"the generated module Image adds something to Lean.*{extension}.*fault of the tool"):
+                ask(image=text)
+        with self.assertRaisesRegex(ValueError, "the generated module Paths adds something to Lean.*macroAttribute"):
+            ask(paths="open Lean in\n" + swapped)
+        # Lean's own instance for a structure passes this check. The run then misses the author's module.
+        with self.assertRaisesRegex(ValueError, "Author"):
+            ask(image="structure Demo.Request where\n  low : BitVec 64\n")
+
 
 if __name__ == "__main__":
     unittest.main()
