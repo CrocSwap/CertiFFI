@@ -5,6 +5,7 @@ public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.CT0EntryWitness
 
 public section
 namespace CertiFFI.Programs.Signer.Function.Card.LessThanBit.EntryTransfer
+open CertiFFI.Card.Interrupt.Entry (CardReturned)
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.UserView
 open IsaWitness.Std.Cycle.InstrFrame IsaWitness.Std.Cycle.Proof IsaWitness.Std.Release
 open CertiFFI.Card.Rules.Release.Export

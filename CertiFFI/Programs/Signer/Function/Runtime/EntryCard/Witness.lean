@@ -18,6 +18,7 @@ route). Also exports reusable `compState`, `compMem`, `compEnv`, `compImage`, an
 for `EntryCT0Witness`, `E2.WrapperWitness`, and `CTKernel.EntryWitness`. -/
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Runtime.EntryCard
+open CertiFFI.Card.Interrupt.Entry
 open Seal Seal.ProgramWitness Seal.ArchWitness Seal.Evidence Seal.Evidence.Join
 open CertiFFI.Programs.Signer.Function.Card.LessThanBit
 open CertiFFI.Card.Rules.Release.Export

@@ -4,6 +4,7 @@ public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.FullResidue
 
 public section
 namespace CertiFFI.Programs.Signer.Runtime.EntryCard
+open CertiFFI.Card.Interrupt.Entry
 open OSWitness.Contract OSWitness.Machine OSWitness.Linux
 open IsaWitness.Std (State)
 set_option autoImplicit false

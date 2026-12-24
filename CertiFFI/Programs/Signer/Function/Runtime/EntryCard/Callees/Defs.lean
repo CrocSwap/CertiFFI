@@ -11,6 +11,7 @@ callees. The cut is the callee's first instruction. Nothing here mentions
 a later state in an entry predicate. -/
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Runtime.EntryCard.Callees
+open CertiFFI.Card.Interrupt.Entry
 open OSWitness.Standard OSWitness.Linux OSWitness.Contract OSWitness.Machine OSWitness.Deploy
 open OSWitness.Standard.SealStep
 open CertiFFI.Programs.Signer.Function.Card.LessThanBit

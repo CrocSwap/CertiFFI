@@ -19,6 +19,7 @@ user-content `PSTATE` bits that the baseline pins (`DIT`, `TCO`, `SSBS`) are equ
 @[expose] public section
 
 namespace CertiFFI.Programs.Signer.Runtime.EntryCard.CT0
+open CertiFFI.Card.Interrupt.Entry
 open IsaWitness.Std (State)
 open IsaWitness.Std.Leak (userContentOf UserContentRegsEq)
 open CertiFFI.Programs.Signer.Function.Card.LessThanBit (WalkBase walkOff64 pinPS)
@@ -57,7 +58,6 @@ open OSWitness.Linux (LinuxK)
 open OSWitness.Standard.SealStep (PathOf)
 open CertiFFI.Card.Rules.Std.Cycle (RunG)
 open IsaWitness.Std.Cycle (UserCycle)
-open CertiFFI.Programs.Signer.Function.Card.LessThanBit (CardReturned)
 
 theorem runG_end_el {inv : IsaWitness.Std.Cycle.InventoryWitnesses} {n : Nat} {u z : State}
     (run : RunG (UserCycle Rat inv) n u z) (el : u.regs.PSTATE.EL = 0#2) :

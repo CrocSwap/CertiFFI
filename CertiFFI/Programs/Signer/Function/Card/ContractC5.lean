@@ -17,6 +17,7 @@ public section
 set_option autoImplicit false
 
 namespace CertiFFI.Programs.Signer.Function.Card.ContractC5
+open CertiFFI.Card.Interrupt.Entry (HostCfg)
 open CertiFFI.Card.Execution.Assumptions
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.UserView
 open IsaWitness.Std.Release OSWitness.Machine OSWitness.Contract OSWitness.Standard OSWitness.Deploy

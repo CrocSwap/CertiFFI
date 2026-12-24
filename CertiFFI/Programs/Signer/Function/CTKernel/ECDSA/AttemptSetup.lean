@@ -3,6 +3,7 @@ module
 public import CertiFFI.Programs.Signer.Function.CTKernel.ECDSA.AttemptAccepted
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.CTKernel.ECDSA.Inner.A
+open CertiFFI.Card.Interrupt.Entry
 open CertiFFI.Programs.Signer.Function.Card.EcdsaSign
 open CertiFFI.Math.Limbs4 Scalar.Math EC CertiFFI.Math.WeierstrassJac FE
 set_option autoImplicit false

@@ -24,6 +24,7 @@ The `stQ` entry facts are private copies of `ExitRWitness`'s (that file is edite
 set_option autoImplicit false
 
 namespace CertiFFI.Programs.Signer.Function.Card.LessThanBit.NextRWitness
+open CertiFFI.Card.Interrupt.Entry (HostCfg)
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.UserView
 open CertiFFI.Card.Rules.Release.Export
 open OSWitness.Contract IsaWitness.Release.Export CertiFFI.Card.Rules.Release.Export.CardExitHcr

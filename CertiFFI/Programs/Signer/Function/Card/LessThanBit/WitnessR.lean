@@ -34,6 +34,7 @@ The IsaWitness-level part of the A2 witness (Doug D2100; surge): the state facts
 set_option autoImplicit false
 
 namespace CertiFFI.Programs.Signer.Function.Card.LessThanBit.WitnessR
+open CertiFFI.Card.Interrupt.Entry (HostCfg)
 open CertiFFI.Card.Rules.Std.UserView.Abi
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.UserView IsaWitness.Std.UserView.Abi
 open OSWitness.Machine OSWitness.Contract OSWitness.Standard

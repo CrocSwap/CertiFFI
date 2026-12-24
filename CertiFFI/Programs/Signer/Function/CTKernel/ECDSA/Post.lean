@@ -7,6 +7,7 @@ public import CertiFFI.Programs.Signer.Function.Card.CTKernel.EntryCard
 One logical-content preservation fact supplies both E1 and the card frame. -/
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.CTKernel.ECDSA
+open CertiFFI.Card.Interrupt.Entry
 open CertiFFI.Programs.Signer.Function.Card.EcdsaSign
 open CertiFFI.Programs.Signer.Function.Card.CTKernel
 open CertiFFI.Programs.Signer.Runtime (LaunchRecord)

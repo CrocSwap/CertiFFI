@@ -1,6 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.RegisterSites
+public import CertiFFI.Card.Interrupt.Entry.RegisterSites
 public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.Dispatch
 public import CertiFFI.Programs.Signer.Function.Card.CTKernel.CT0RetiredPrivacy
 public import CertiFFI.Programs.Signer.Function.CTKernel.Gen.CtFeNorm
@@ -9,6 +9,7 @@ public import CertiFFI.Programs.Signer.Function.CTKernel.Gen.CtGeCmov
 /-! Joint replay and CT0 rules for register operations in the two pilot callees. -/
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.Card.CTKernel.CT0RegisterPilot
+open CertiFFI.Card.Interrupt.Entry
 open CertiFFI.Card.Interrupt CertiFFI.Card.Interrupt.Replay
 open CertiFFI.Programs.Signer.Runtime.EntryCard
 open CertiFFI.Card.Entry CertiFFI.Card.Walk CertiFFI.Card.Walk.Region

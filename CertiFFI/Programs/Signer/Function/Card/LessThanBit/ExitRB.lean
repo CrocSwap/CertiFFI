@@ -50,6 +50,7 @@ set_option autoImplicit false
 set_option linter.unusedSectionVars false
 
 namespace CertiFFI.Programs.Signer.Function.Card.LessThanBit.ExitRB
+open CertiFFI.Card.Interrupt.Entry (HostCfg)
 open CertiFFI.Programs.Signer.Function.Card.LessThanBit CertiFFI.Programs.Signer.Function.Card.LessThanBit.Progress
 open IsaWitness.Forms.Impl.Forms.LoadStore
 
