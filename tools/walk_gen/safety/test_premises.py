@@ -49,7 +49,7 @@ HEAD = "layout Demo from image using AAPCS64\n"
 WRITTEN = ("map", "overlap", "fixed")
 READ = "The array must be readable"
 BOUND = "The bound register must hold the element count in all 64 bits, or the end address if the header says endAt"
-LOADED = "with the declared code loaded"
+LOADED = "with exactly the bytes in the file"
 PLAN = "a matching access plan"
 VALID = "for every call that meets the conditions"
 SAFE = "Safe requires code in the allowed region"
@@ -93,15 +93,16 @@ COMMON = {text: phrase for phrase, texts in {
     PLAN: ["i < t.count ⊢ plan (pc base t i) = some (t.op i, width i)", "i < t.count ⊢ 0 < width i",
            "i < t.count ⊢ t.ValidAt i"],
     SAFE: ["E.Safe", "E.code p w ⊢ E.region p"],
-    "separate from the return target": ["E.code p w ⊢ p ≠ E.ret"],
-    "ending at or below 2^55 and protected": ["E.code p w ⊢ p.toNat + 4 ≤ 2 ^ 55"],
-    "protected from writes including tagged aliases":
+    "does not contain the return address": ["E.code p w ⊢ p ≠ E.ret"],
+    "It ends at or below 2^55": ["E.code p w ⊢ p.toNat + 4 ≤ 2 ^ 55"],
+    "does not overlap the code, also not through a tagged address":
         ["E.code p w, j < 4 ⊢ ¬ TagClosed E.writes (p + BitVec.ofNat 64 j)"],
     "CodeDet requires a unique instruction at each code address": ["CodeDet E.code"],
     VALID: ["At E (site img 0) s", "s.regs._PC = pc", "Cursor E.code s pc w", "Ready s pc w"],
     "Entry requires EL0": ["s.regs.PSTATE.EL = 0#2"],
     "no pending interrupt": ["QuietPend s.regs"],
-    "BTYPE = 0": ["Register.BTypeNext.get (seeReset s).regs = 0#2"],
+    # A direct call gives BTYPE = 0 (R3 4d53): the bullet in the message is stronger than the premise.
+    "The function is called directly": ["Register.BTypeNext.get (seeReset s).regs = 0#2"],
     "covered only if the first page of the function is not BTI-guarded": ["BranchOk s"],
     "well-formed address translation": ["i < 4 ⊢ Step.FetchBacked (seeReset s) (pc + BitVec.ofNat 64 i)"],
     POINTER: ["S3Rebuild.Start Rat fullInventory s c acc w f", "CfgScope (seeReset s)", "userP (seeReset s)",
@@ -116,19 +117,13 @@ COMMON = {text: phrase for phrase, texts in {
 # message-4 (R3 067f and 2eb2, boss D3990): these phrases of the old message stand only in the guide's section
 # "What a pass means and assumes", in the guide's own words. Every other premise must be named in the message.
 GUIDE_ONLY = {
-    LOADED: "The code is loaded at the ELF's link address with exactly the checked bytes",
     PLAN: "A **matching access plan** gives the checked operation at each instruction address",
     SAFE: "**Safe** means instruction addresses are in the allowed region",
-    "separate from the return target": "differ from the return address and end at or below 2^55",
-    "ending at or below 2^55 and protected": "differ from the return address and end at or below 2^55",
-    "protected from writes including tagged aliases":
-        "with code bytes protected from writes including through tagged addresses",
     "CodeDet requires a unique instruction at each code address":
         "**CodeDet** means each instruction address has only one possible instruction word",
     "Entry requires EL0": "The processor is at EL0 with a well-formed address translation",
     "well-formed address translation": "The processor is at EL0 with a well-formed address translation",
     "no pending interrupt": "No interrupt is pending",
-    "BTYPE = 0": "BTYPE = 0, or the page is not guarded",
     UNREADABLE: "The program cannot read the page tables, and they share no 4 KiB page with memory it can write",
     "physical addresses of fewer than 56 bits": "Physical addresses have fewer than 56 bits",
     "X30 below 2^55": "The return address is below 2^55"}
@@ -801,4 +796,14 @@ class TimeTests(unittest.TestCase):
 
 
 PASSES = dict(stage="complete", status="pass", layout="Demo", symbol="f")
+
+
+class NineTests(unittest.TestCase):
+    """D3990, D4023: only these nine conditions stand in the guide alone; any other must be named in the message."""
+
+    def test_the_list_is_fixed(self):
+        self.assertEqual(set(GUIDE_ONLY), {
+            PLAN, SAFE, "CodeDet requires a unique instruction at each code address", "Entry requires EL0",
+            "well-formed address translation", "no pending interrupt", UNREADABLE,
+            "physical addresses of fewer than 56 bits", "X30 below 2^55"})
 

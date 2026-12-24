@@ -997,6 +997,12 @@ The exact statement of a pass is called `Spec`. The generator writes it. Lean pr
 
 The exact condition is `At` in CertiFFI/Card/Walk/Region.lean and the definitions it uses.
 
+**What we assume beside the theorem.** The theorem does not ask for these three points, because our model does not contain Arm's rules for them.
+
+- **Memory type.** Every page that the function uses is normal cached memory that all cores share (Write-Back, Inner Shareable), and so is every other mapping of it, also Linux's own. Memory that a device driver hands out is often not of this kind.
+- **Code that the program loaded itself.** If the program itself put the code into memory, for example with its own loader or unpacker, it must have called `__builtin___clear_cache` on it before the call.
+- **Page tables and system registers.** Linux follows Arm's rules for them, for example for the Contiguous bit, for tables that several cores share, and for changes to them. We know of one fault against this, see [Linux versions with known faults](#linux-versions-with-known-faults). We assume that it does not happen.
+
 The examples show that the assumptions can hold together. For a straight-line scalar function they run one input. An array reduction runs on an empty array and a singleton. [Value-dependent loops](#value-dependent-loops) have separate cases for scalar and array inputs. A record fold runs the empty case and two single-row cases with matching and nonmatching selectors. For an element-wise write the examples use empty and two-element arrays. With `disjointOrSame` they also test a two-element update in place. An overlapping add runs three words with live reads, and the fixed case runs one four-word array. A search runs an empty input, one that stops at its second element and one that is read to the end.
 
 ## Interrupted runs

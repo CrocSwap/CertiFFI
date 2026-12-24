@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- **The pass message has a new order and no longer lists every condition.** First it says what the pass does not cover
+  and which part of the result it does not check. Then come the program file with the address of the function, your
+  claim and your model, hints, what is proved, and a selection of the conditions. The full list is in the guide, under
+  "What a pass means and assumes". No condition has changed.
+- The pass message has new hints: an argument that may be a pointer, an argument that is read from X8 to X17, where a
+  C call passes none, different names in the certify line and in the model, the sign of a difference, as in
+  `(x - y).toInt < 0`, and a shift by a number that is known only at run time. The hint that `<` compares unsigned
+  numbers was missing for some models, for example some searches; it now comes there too. The hints don't change the
+  result of the check.
+- The tool now refuses a function at an address below 0x8000. Linux on our GB10 doesn't let an ordinary program use
+  such addresses, so the function can't run there.
 - **Pass 1 can now prove many divisions by a constant,** such as `a / 10` and `a % 10`, although compilers replace
   them with a multiplication and a shift. The guide has a new section, "Division by a constant", with the limits.
 - **The pass message now warns if the caller may see fewer bits than the certificate covers.** The tool can't see the

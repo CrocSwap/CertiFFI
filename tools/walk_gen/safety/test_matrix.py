@@ -746,7 +746,7 @@ certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi
         text = summary({**report, "interrupted": dict(symbols=["f"], missing={"g": gap, "h": gap})})
         self.assertIn("INTERRUPTED RUNS: a second theorem, f.interrupted, compares interrupted executions with the "
                       "certified run. It is proved only under the assumptions below. Its statement is built from the "
-                      "exact statement above, but it is not itself compared with a claim of the library. This theorem "
+                      "exact statement of the certificate, but it is not itself compared with a claim of the library. This theorem "
                       "asks for more", text)
         self.assertIn("after every interruption. The processor and Linux must behave as our models describe. "
                       "These and the further conditions in the guide are assumed, not proved. The full", text)
@@ -773,7 +773,7 @@ certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi
             "certificates": [{"theorem": "Demo.f.certified", "model": "f"}], "claims": ["f: Scalar"]})
         text = summary(one)
         self.assertIn("\n- The 16 bytes below SP must be readable and writable", text)
-        self.assertIn("so spilled values, including secrets, can remain there.\n- All pages", text)
+        self.assertIn("so spilled values, including secrets, can remain there.\n- The code of the function", text)
         several = one | dict(abi="array", scalar_functions=["f", "g"], frames={"f": 16, "g": 32}, accepted={
             "certificates": [{"theorem": f"Demo.{n}.certified", "model": n} for n in "fgh"],
             "claims": [f"{n}: compared" for n in "fgh"]})
@@ -819,7 +819,8 @@ certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi
         fields = "layout Demo from image using AAPCS64\n  record Row stride 16 [key : U32 @ 0, weight : U32 @ 4]"
         self.assertIn("author file:\n    layout Demo from image using AAPCS64\n      record Row stride 16 [key",
                       matrix.shown([{**part, "layout": fields}], ""))
-        self.assertIn("WARNING: `f` never uses its arguments `x`, `y`.", matrix.shown([{**part, "unused": ["x", "y"]}], ""))
+        self.assertIn("WARNING: `f` never uses its arguments `x`, `y`.", matrix.shown_warnings([{**part, "unused": ["x", "y"]}]))
+        self.assertNotIn("never uses", matrix.shown([{**part, "unused": ["x", "y"]}], ""))
         long = {**part, "definitions": [dict(name="g", written="g", type=False, text="def g :=\n" * 60, printed=None)]}
         self.assertIn("  g\nSPEC\nWARNING: The text is longer than 60 lines, so it is not shown here. Read it in result.json", matrix.shown([long], "SPEC\n"))
         inner = {**part, "letters": ["`ο` has the letter ο (U+03BF)"], "definitions": [
@@ -828,7 +829,8 @@ certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi
         self.assertLess(text.index("SPEC\n"), text.index("WARNING"))
         self.assertIn("\n    A.k:\n    def k : U → U\n", text)
         self.assertIn("WARNING: Lean's reading of `A.k` is not shown", text)
-        self.assertIn("WARNING: The name `ο` has the letter ο (U+03BF). It may look like", text)
+        self.assertIn("WARNING: The name `ο` has the letter ο (U+03BF). It may look like", matrix.shown_warnings([inner]))
+        self.assertNotIn("WARNING: The name", text)
         accepted = {"certificates": [{"theorem": "Demo.f.certified", "model": "f"}], "claims": ["f: Scalar"]}
         report = dict(stage="complete", status="pass", layout="Demo", symbol="f", abi="scalar", accepted=accepted, shown=[part])
         self.assertIn(matrix.PLACES + "\nYOUR CLAIM AND YOUR MODEL", summary(report))
@@ -1222,6 +1224,16 @@ class SignTests(unittest.TestCase):
             "does not fit, this is not the same as \"t.amount is less than u\". This pass is about the model with that "
             "meaning. If you meant the comparison of two signed numbers, compare them directly with `toInt` on both "
             "sides and run the tool again."])
+        # R3 1bf7: a written number without .toInt, if it fits the type; else the general form.
+        def advice(body):
+            return re.search(r"two signed numbers, (.*) and run", matrix.sign_notes(body)[0])[1]
+        self.assertEqual(advice("def f (x : U32) : Bool := (x - 100).toInt < 0"), "write `x.toInt < 100`")
+        self.assertEqual(advice("def f (x : U32) : Bool := 0 ≤ (x - 0x10).toInt"), "write `0x10 ≤ x.toInt`")
+        self.assertNotIn("for x =", matrix.sign_notes("def f (x : U32) : Bool := (x - 100).toInt < 0")[0])
+        self.assertEqual(advice("def f (x : U32) : Bool := (5 - x).toInt < 0"), "write `5 < x.toInt`")
+        for body in ("def f (x : U8) : Bool := (x - 200).toInt < 0", "def f (x : Nat) : Bool := (x - 100).toInt < 0",
+                     "def f (x : U32) : Bool := (x - 100#32).toInt < 0"):
+            self.assertEqual(advice(body), "compare them directly with `toInt` on both sides", body)
         for other in ("(x - y).slt 0", "0 > (x - y).toInt", "(x - y).toInt >= 0"):
             self.assertEqual(len(matrix.sign_notes(f"def f (x y : U) : Bool := {other}")), 1, other)
         for none in ("x.toInt < y.toInt", "(x - y).toInt < 5", "(x - y).toNat < 0", "(x + y).toInt < 0"):
@@ -1260,5 +1272,55 @@ class RenamedTests(unittest.TestCase):
         report = dict(stage="complete", status="pass", abi="scalar", renamed=["The certify line and `m` use x.\n"],
                       accepted={"certificates": [{"theorem": "Demo.f.certified", "model": "f"}], "claims": ["f: Scalar"]})
         text = matrix.summary(report)
-        self.assertIn("\nWARNING: The certify line and `m` use x.\n" + matrix.DEPENDS, text)
+        self.assertIn("\nWARNING: The certify line and `m` use x.\n", text)
+        self.assertLess(text.index("WARNING: The certify line and"), text.index("The tool does not check that this model"))
+
+
+class WarningPlaceTests(unittest.TestCase):
+    """R3 1bf7: every warning about the names and arguments stands above the recorded request and the claim."""
+
+    def test_order(self):
+        part = dict(layout="", certify="certify Demo.f (x : U @ x9) returns x0 frame 0 keeps abi\n  models f",
+                    unused=["x"], letters=["`ο` has the letter ο (U+03BF)"], definitions=[
+                        dict(name="f", written="f", type=False, text="def f (x : U) : U := 0", printed=None)])
+        report = dict(stage="complete", status="pass", abi="scalar", shown=[part],
+                      reordered=[("f", ["a", "b"], ["b", "a"])], unsure=["unsure"], renamed=["The certify line and x.\n"],
+                      request={"status": "found", "checked": False, "text": "Return 0."},
+                      files=dict(elf="f.elf", elf_sha256="a" * 64, author="f.lean", author_sha256="b" * 64, head="c" * 40,
+                                 local=False), addresses={"f": 0x400000},
+                      accepted={"certificates": [{"theorem": "Demo.f.certified", "model": "f"}], "claims": ["f: Scalar"],
+                                "interface": ["certifyDemo.f(x:U@x9)returnsx0frame0keepsabi"]})
+        text = matrix.summary(report)
+        places = [text.index(s) for s in ("CertiFFI commit", "WARNING: The certify line reads", "WARNING: the header passes",
+                                          "WARNING: unsure", "WARNING: The certify line and x", "WARNING: The name",
+                                          "never uses its argument", "REQUEST, as it stands", "YOUR CLAIM AND YOUR MODEL",
+                                          "WARNING: Lean's reading of `f`", matrix.DEPENDS)]
+        self.assertEqual(places, sorted(places))
+
+
+class NarrowerTests(unittest.TestCase):
+    """R1 a747: the line on short return types (row 61) stands in the pass message."""
+
+    def test_in_the_message(self):
+        report = dict(stage="complete", status="pass", abi="scalar", accepted={
+            "certificates": [{"theorem": "Demo.f.certified", "model": "f"}], "claims": ["f: Scalar"],
+            "interface": ["certifyDemo.f(x:U@x0)returnsx0frame0keepsabi"]})
+        line = result_regs.narrower(report)
+        self.assertIn("for `uint8_t`, a certified 300 is 44", line)
+        text = matrix.summary(report)
+        self.assertEqual(text.count(line), 1)
+        self.assertLess(text.index(result_regs.lines(report)), text.index(line))
+
+
+class LongTextTests(unittest.TestCase):
+    """R3 c08a: over 60 lines the message still says which definition is the model."""
+
+    def test_model_named(self):
+        part = dict(layout="", certify="certify Demo.f (x : U @ x0) returns x0 frame 0 keeps abi\n  models f", unused=[],
+                    letters=[], definitions=[dict(name="g", written="g", type=False, text="def g :=\n" * 60, printed=None)])
+        self.assertIn("YOUR CLAIM AND YOUR MODEL, as they stand in the author file:\nModel: f, as defined in the author "
+                      "file.\n    g\n", matrix.shown([part], ""))
+        other = dict(part, certify=part["certify"].replace("models f", "models h"))
+        self.assertIn("Models in the same order: f, h, as defined in the author file.", matrix.shown([part, other], ""))
+        self.assertNotIn("Model: f", matrix.shown([dict(part, definitions=[])], ""))
 

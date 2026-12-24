@@ -118,6 +118,9 @@ def shown(parts, asked):
                          for d in definitions.values()), *(p["certify"] for p in parts)]
     text = "YOUR CLAIM AND YOUR MODEL, as they stand in the author file:\n"
     if sum(t.count("\n") + 1 for t in texts) > SHOWN:
+        model = [p["certify"].split()[-1] for p in parts]
+        text += ((f"Model: {model[0]}" if len(model) == 1 else f"Models in the same order: {', '.join(model)}")
+                 + ", as defined in the author file.\n")
         text += ("    " + ", ".join(definitions) + "\n" + asked + "WARNING: The text is longer than " + str(SHOWN) + " lines, so it is not "
                  "shown here. Read it in result.json under \"shown\" before you rely on this pass.\n")
     else:
@@ -134,8 +137,15 @@ def shown(parts, asked):
     if compiled:
         text += (f"WARNING: Lean's reading of {', '.join(compiled)} is not shown, because Lean rewrites a match or a "
                  "recursion. Read your own text of it.\n")
-    for name in dict.fromkeys(l for p in parts for l in p["letters"]):
-        text += f"WARNING: The name {name}. It may look like another letter. Check that you mean this name.\n"
+    return text
+
+
+def shown_warnings(parts):
+    """The warnings about the names and arguments of the shown text. They stand above the request and the claim
+    (R3 1bf7, notes.md)."""
+    model = [p["certify"].split()[-1] for p in parts]
+    text = "".join(f"WARNING: The name {name}. It may look like another letter. Check that you mean this name.\n"
+                   for name in dict.fromkeys(l for p in parts for l in p["letters"]))
     return text + "".join(
         f"WARNING: `{m}` never uses its argument{'s' if len(p['unused']) > 1 else ''} "
         f"{', '.join(f'`{a}`' for a in p['unused'])}. "
@@ -830,6 +840,10 @@ TIME = "This pass says nothing about time. It does not show that the function is
 SECTION = '"What a pass means and assumes"'
 UNCHECKED = f"CONDITIONS, not checked by the tool. Only a selection: read {SECTION} in docs/MATRIX.md."
 BULLETS = (
+    "The code of the function, and of every function that it calls, is in memory at the address in the file, with "
+    "exactly the bytes in the file, so without patches or software breakpoints. It ends at or below 2^55 and does not "
+    "contain the return address. What the function may write, such as an array or its stack frame, does not overlap "
+    "the code, also not through a tagged address.",
     "All pages of the code, and of the arrays, tables and stack frame that the certify line declares, must already be "
     "in memory when the function is entered, and those that it may write must already be writable.",
     "No other thread, other process or signal handler changes memory that the function reads or writes.",
@@ -1031,7 +1045,7 @@ _NAT_NAMES = re.compile(r"\(((?:[^\W\d][\w']*\s+)*[^\W\d][\w']*)\s*:\s*(?:Nat|�
 
 
 # Row 52 (R3 7a54, boss D4016): the sign of a wrapped difference, built like hint A.
-_OPERAND = r"([\w'.]+)"
+_OPERAND = r"([\w'.#]+)"
 _DIFF = rf"\(\s*{_OPERAND}\s*-\s*{_OPERAND}\s*\)"
 _LESS = re.compile(rf"{_DIFF}\.toInt\s*<\s*0\b|\b0\s*>\s*{_DIFF}\.toInt|{_DIFF}\.slt\s+0\b")
 _NOT_LESS = re.compile(rf"\b0\s*(?:≤|<=)\s*{_DIFF}\.toInt|{_DIFF}\.toInt\s*(?:≥|>=)\s*0\b")
@@ -1057,10 +1071,17 @@ def sign_notes(text):
                 x, y = [g for g in m.groups() if g][:2]
                 plain = all(re.fullmatch(r"[\w']+", v) for v in (x, y))
                 meant = f'"{x} is {"" if less else "not "}less than {y}"'
-                width = types.get(x) if plain and types.get(x) == types.get(y) else None
+                # R3 1bf7: a written number stays as it is, without .toInt, if it fits the signed range of the type.
+                numbers = {v: int(v, 0) for v in (x, y) if re.fullmatch(r"\d+|0[xX][0-9a-fA-F]+", v)}
+                width = next((types[v] for v in (x, y) if v not in numbers and v in types), None)
+                if numbers and not (width and all(-(1 << (width - 1)) <= n < 1 << (width - 1) for n in numbers.values())):
+                    plain = False
+                if any(v not in numbers and types.get(v) != width for v in (x, y)):
+                    width = None
+                side = {v: v if v in numbers else f"{v}.toInt" for v in (x, y)}
                 example = (f": for {x} = {-(1 << (width - 1))} and {y} = 1 it is {'false' if less else 'true'}"
-                           if width else "")
-                proposal = ((f"write `{x}.toInt < {y}.toInt`" if less else f"write `{y}.toInt ≤ {x}.toInt`") if plain
+                           if width and plain and not numbers else "")
+                proposal = ((f"write `{side[x]} < {side[y]}`" if less else f"write `{side[y]} ≤ {side[x]}`") if plain
                             else "compare them directly with `toInt` on both sides")
                 out.append(f"NOTE  `{m[0]}` in {model}, line {number}, looks at the sign of the wrapped difference. If "
                            f"the difference does not fit, this is not the same as {meant}{example}. This pass is about "
@@ -1195,11 +1216,11 @@ def interrupted_runs(report):
     proved = [f"{fn}.interrupted" for fn in asked["symbols"]]
     ask = "This theorem asks" if len(proved) == 1 else "These theorems ask"
     head = (f"a second theorem, {proved[0]}, compares interrupted executions with the certified run. It is "
-            "proved only under the assumptions below. Its statement is built from the exact statement above, but "
+            "proved only under the assumptions below. Its statement is built from the exact statement of the certificate, but "
             "it is not itself compared with a claim of the library." if len(proved) == 1 else
             f"second theorems, {', '.join(proved)}, compare interrupted executions with the certified runs. They "
             "are proved only under the assumptions below. Their statements are built from the exact statements "
-            "above, but they are not themselves compared with a claim of the library.")
+            "of the certificates, but they are not themselves compared with a claim of the library.")
     text = f"INTERRUPTED RUNS: {head} {ask} {INTERRUPTED}\n" if proved else ""
     return text + "".join(
         f"NO RESULT FOR INTERRUPTED RUNS of {fn}: word {gap['word']} ({gap['instruction']})"
@@ -1228,6 +1249,8 @@ def passed(report):
         for model, ours, theirs in report.get("reordered", ()))
     warning += "".join(f"WARNING: {why}.\n" for why in report.get("unsure", ()))
     warning += "".join(f"WARNING: {line}" for line in report.get("renamed", ()))
+    if "shown" in report:
+        warning += shown_warnings(report["shown"])
     asked = asked_line(report)
     claim = shown(report["shown"], asked) if "shown" in report else asked
     return (f"PASS  {theorem}\n"
@@ -1235,11 +1258,12 @@ def passed(report):
             f"{PLACES}\n"
             f"{narrow(report)}"
             f"{result_regs.lines(report)}"
+            f"{result_regs.narrower(report)}"
             f"{files(report)}"
-            f"{asked_block(report)}"
             f"{high_registers(report)}"
-            f"{claim}"
             f"{warning}"
+            f"{asked_block(report)}"
+            f"{claim}"
             f"{DEPENDS}\n"
             f"{pointers(report)}"
             + (report["unsigned"] + "\n" if report.get("unsigned") else "")
