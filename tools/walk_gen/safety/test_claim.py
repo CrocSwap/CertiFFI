@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """The generated claim of a scalar function against the definition of the library."""
 import json
+import re
 import unittest
 
 from . import linked, test_accept, test_elfwords, typed_spec
@@ -16,6 +17,18 @@ open CertiFFI.Card.Walk CertiFFI.Card.Walk.Region CertiFFI.Card.Walk.OpStep
 open CertiFFI.Card.Walk.CalleeFrame CertiFFI.Card.Rules.Release.Export
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.UserView
 """
+
+
+class AlignTests(unittest.TestCase):
+    def test_no_access_counts_as_none(self):
+        """`align` names every instruction. An access to more than one byte must not stand among those with 1."""
+        root = ACCEPT.parents[3] / "CertiFFI/Card"
+        accesses = re.findall(r"^  \| (\w+) : LoadStore\.", (root / "Walk/Listing.lean").read_text(), re.M)
+        self.assertGreater(len(accesses), 30)
+        text = (root / "Entry/CallSafety/Claim.lean").read_text()
+        single, none = text[text.index("  -- One byte.\n"):text.index("where\n  /-- The size bit")].split("  -- No access to data.\n")
+        self.assertFalse([x for x in re.findall(r"\.(\w+)", single) if not re.match(r"(ld|st)u?rs?b", x)])
+        self.assertFalse(set(accesses) & set(re.findall(r"\.(\w+)", none)))
 
 
 @unittest.skipUnless(READY and CLAIM.is_file() and test_elfwords.PACKAGES,
@@ -71,6 +84,65 @@ class ClaimTests(unittest.TestCase):
             with self.subTest(name):
                 self.refused("is not the scalar claim", SCALAR, replaced(old, new))
         self.refused("is not the scalar claim", SCALAR, bits=(32,))
+
+    def array(self, change=lambda text: text, size=8, end=False):
+        """A function that returns 0 for every array. Its listing does not read, and the claim may still name the array."""
+        words = (0xD2800000, RET)  # mov x0, #0
+        fn = linked._function("bump", AT, words, ())
+        abi = typed_spec.Interface(0, 0, length=1, end=end)
+        self.compile("Gen.Paths", "import CertiFFI.Card.Entry.CallSafety.LayoutPlan\n"
+                     "import CertiFFI.Card.Entry.CallSafety.Return\nimport CertiFFI.Card.Entry.CallSafety.Certify\n"
+                     "\nnoncomputable section\n" + linked.emit_image({"bump": fn}, self.NS, "Demo") + "\nend\n")
+        text = typed_spec.emit_common() + "\n" + typed_spec.emit(fn.rows, abi, steps="2")
+        start, stop = text.index("theorem Input.span"), text.index("abbrev dataScope")
+        spec = change(text[:start] + text[stop:])  # a proof about Input, which some changes below would break
+        kind = "EndShape" if end else "Shape"
+        self.compile("Gen.Image", f"import {self.NS}.Gen.Paths\nnoncomputable section\n"
+                     f"namespace {self.NS}.Demo.bump\n{OPENS}{spec}\n"
+                     f"axiom prove (img : Image) (shape : Certify.{kind}) (f : List (BitVec 64) → BitVec 64) :\n"
+                     f"    Spec img shape f\nend {self.NS}.Demo.bump\nend\n")
+        shape = ["BoundShape.mk", end, 0, ["some", 1], 0, 0]
+        self.compile("Author", f"import {self.NS}.Gen.Image\ndef zero (_ : List (BitVec 64)) : BitVec 64 := 0\n"
+                     f"namespace Demo.bump\ntheorem certified : {self.NS}.Demo.bump.Spec {self.NS}.image "
+                     f"⟨0, some 1, 0, 0⟩ zero := {self.NS}.Demo.bump.prove _ _ _\nend Demo.bump\n")
+        self.compile("Gen.Witnesses", f"import {self.NS}.Author\n")
+        request = dict(symbol="bump", model="zero", shape=shape, cases=[], interrupted=False, code=[AT, words], widths=["array", [size], 64, []])
+        return decision(self.lean("--run", str(ACCEPT), "accept", self.NS, "Demo", json.dumps([request])).stdout)
+
+    def test_right_arrays(self):
+        for end in (False, True):
+            with self.subTest(end=end), self.assertRaisesRegex(ValueError, "depend on axiom .*prove"):
+                self.array(end=end)
+
+    def test_other_arrays(self):
+        read = "ReadOK s (initial s).V (addr s.regs.gpr[0] i) 8 xs[i]"
+        for name, old, new in (
+                ("value not stated", " ∧ g[0] = acc\n", " ∧ acc = acc\n"),
+                ("registers not kept", "1 ≤ j →", "19 ≤ j →"),
+                ("model of another list", "Done s (f xs)", "Done s (f xs.tail)"),
+                ("condition in a field", "low : ", "low : s.regs.gpr[5] = 0 ∧ "),
+                ("field added", "structure Input (s : State) (xs : List (BitVec 64)) : Prop where\n",
+                 "structure Input (s : State) (xs : List (BitVec 64)) : Prop where\n  more : s.regs.gpr[5] = 0\n"),
+                ("only the empty array", f"    {read}", f"    {read} ∧ xs.length = 0"),
+                ("stricter alignment", "% 8 = 0\n  read", "% 16 = 0\n  read"),
+                ("premise added", "    Input s xs →", "    s.regs.gpr[5] = 0 → Input s xs →"),
+                ("premise on the return", "E.ret.toNat < 2^55 →", "E.ret.toNat < 2^54 →"),
+                ("return not stated", "dst.regs._PC = E.ret ∧", "E.ret = E.ret ∧"),
+                ("access behind the array", "∃ i < 8 * n,", "∃ i < 8 * n + 8,"),
+                ("claim is True", "  shape = abi ∧ ∀ (plan", "  True ∨ shape = abi ∧ ∀ (plan")):
+            def change(text):
+                self.assertEqual(text.count(old), 1, old)
+                return text.replace(old, new)
+            with self.subTest(name), self.assertRaisesRegex(ValueError, "does not give the claim|unexpected fields|asks more of"):
+                self.array(change)
+        with self.assertRaisesRegex(ValueError, "asks more of the caller|does not give the claim"):
+            self.array(size=4)
+
+    def test_library_asks_no_more(self):
+        """A condition of the library that no caller can meet would end here too: the examples meet the generated one."""
+        for name, old, new in (("size", "low : ", "low : True ∨ "), ("reads", "ReadOK s (init", "True ∨ ReadOK s (init")):
+            with self.subTest(name), self.assertRaisesRegex(ValueError, "asks more of the caller"):
+                self.array(lambda text: text.replace(old, new))
 
 
 if __name__ == "__main__":

@@ -177,7 +177,8 @@ certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi
         self.assertEqual(report["gap"]["paths"], [{"kind": "skip", "words": [0, 3, 4]}])
 
     def test_every_function_must_be_compared(self):
-        """accept.lean allows a request that says "not compared". A real run must never pass with one."""
+        """accept.lean allows a request that says "not compared". A real run must never pass with one, nor with a
+        function whose claim was not compared with the library."""
         text = ("layout Demo from image using AAPCS64\n"
                 "certify Demo.bump (x : U @ x0) returns x0 frame 0 keeps abi\n  models plusOne\n")
         reading = {"models": ["plusOne"], "certify": ["certify Demo.bump (x : U @ x0) returns x0 frame 0 keeps abi"]}
@@ -191,12 +192,19 @@ certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi
                 return ""
             asked = json.loads(command[-1])
             return json.dumps({"code": [r["symbol"] for r in asked if r["code"] != "not compared"],
+                               "claims": claims, "unclaimed": left,
                                "certificates": [{"theorem": "Demo.bump.certified", "model": "plusOne"}],
                                "theorems": ["Demo.bump.certified"]})
 
-        for code, status, reason in (([4096, [1, 2]], "pass", None),
-                                     ("not compared", "invalid", "not every function was compared")):
-            with self.subTest(code=code), TemporaryDirectory() as tmp:
+        done = ["bump: Scalar, keeps x9 to x30"]
+        for code, claims, left, status, reason in (
+                ([4096, [1, 2]], done, [], "pass", None),
+                ("not compared", done, [], "invalid", "not every function was compared"),
+                ([4096, [1, 2]], [], [], "invalid", "the tool did not compare every generated claim"),
+                ([4096, [1, 2]], done, done, "invalid", "the tool did not compare every generated claim"),
+                ([4096, [1, 2]], [], ["bump: this shape has no claim in the library"], "invalid",
+                 "was not compared with the library, and did not expect that")):
+            with self.subTest(code=code, claims=claims, left=left), TemporaryDirectory() as tmp:
                 out = Path(tmp)
                 elf, source = out / "bump.elf", out / "Input.lean"
                 elf.write_bytes(b"")
@@ -208,7 +216,7 @@ certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi
                       patch.object(matrix, "record_command", side_effect=checker),
                       patch.object(matrix, "local_mirrors", return_value=["lake"]),
                       patch.object(matrix, "check_reading"), patch.object(matrix, "witnessed", return_value=[]),
-                      patch.object(matrix.linked, "load_image", return_value={"bump": SimpleNamespace(rows=())}),
+                      patch.object(matrix.linked, "load_image", return_value={"bump": SimpleNamespace(rows=(), calls=())}),
                       patch.object(matrix.elfwords, "read", return_value=("same", {"bump": code}))):
                     run_case(elf, source, 1, out, "Test", out / "tmp", report)
                 self.assertEqual((report["stage"], report["status"]), ("complete" if status == "pass" else "acceptance", status),
@@ -440,8 +448,14 @@ certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi
         report = dict(stage="complete", status="pass", layout="Demo", symbol="f", abi="scalar", accepted=accepted, shown=[part])
         self.assertIn("as defined in the author file.\nYour claim and your model", summary(report))
         self.assertIn(matrix.SPEC, summary(report))
-        with patch.object(matrix, "COMPARED", {"scalar"}):
-            self.assertNotIn(matrix.SPEC, summary(report))
+        for abi in ("scalar", "array", "values", "table", "search", "fixed", "map", "overlap", "record"):
+            for claims, compared in (([], False), (["g: Array"], False), (["f: Array, keeps x18 to x30"], True)):
+                with self.subTest(abi, claims=claims):
+                    case = {**report, "abi": abi, "accepted": {**accepted, "claims": claims}}
+                    self.assertIn(matrix.SPEC, summary(case))  # The sentence stays for every form.
+                    # The switch would leave it out, but only for a claim that acceptance did compare.
+                    with patch.object(matrix, "COMPARED", {abi}):
+                        self.assertEqual(matrix.SPEC in summary(case), not compared)
 
     def test_names_that_read_like_expressions(self):
         for name in ("«x + 2»", "«x+2»", "«a b»", "«256»"):

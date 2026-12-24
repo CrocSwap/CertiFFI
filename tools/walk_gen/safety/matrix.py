@@ -63,7 +63,8 @@ def reordered(certify, parameters):
 SHOWN = 60  # Lines of the author file in the pass message. The result file has all of them.
 
 
-# Forms whose claim is compared with the library. `summary` leaves the next sentence out for them.
+# Forms whose claim is compared with the library. `summary` leaves the next sentence out for them, if acceptance
+# did compare the claim of every function of the run. Empty: the sentence stays, whatever was compared.
 COMPARED = frozenset()
 SPEC = ("The exact statement (`Spec`) was written by the generator. Nothing independent compares it yet with your "
         "certify line.\n")
@@ -599,6 +600,12 @@ SETUP = ("The processor and system must meet the setup conditions listed in docs
          "virtual machine is outside this guarantee.")
 
 
+def uncompared(accepted):
+    """The functions whose claim acceptance did not name as compared with the library in this run."""
+    done = {line.split(":")[0] for line in accepted.get("claims", ())}
+    return [fn for c in accepted["certificates"] if (fn := c["theorem"].split(".")[-2]) not in done]
+
+
 def _summary(report):
     status, stage = report["status"], report["stage"]
     if status == "pass":
@@ -670,6 +677,7 @@ def _summary(report):
             f"order {', '.join(theirs)}. Arguments go by position, not by name. Check that this is what you mean.\n"
             for model, ours, theirs in report.get("reordered", ()))
         warning += "".join(f"WARNING: {why}.\n" for why in report.get("unsure", ()))
+        spec = "" if report["abi"] in COMPARED and not uncompared(report["accepted"]) else SPEC
         asked = report.get("interrupted", {"symbols": (), "missing": {}})
         proved = [f"{fn}.interrupted" for fn in asked["symbols"]]
         kind, ask = ("model", "This theorem asks") if len(proved) == 1 else ("models", "These theorems ask")
@@ -683,7 +691,7 @@ def _summary(report):
         return (f"PASS  {theorem}\n"
                 f"{subject}: {models}, as defined in the author file.\n"
                 f"{warning}"
-                f"{shown(report['shown'], '' if report['abi'] in COMPARED else SPEC) if 'shown' in report else SPEC}"
+                f"{shown(report['shown'], spec) if 'shown' in report else spec}"
                 f"{interrupted}"
                 "For every valid entry with the declared code loaded and a matching access plan, "
                 "there is a run without interruption to the return address in X30 with the model "
@@ -1007,14 +1015,30 @@ def run_case(elf, source_file, attempt, out, ns, gen, result, interrupted=False)
                    for fn, model in zip(names, reading["models"], strict=True)]
         # The claim of a scalar function must be the definition that the library has for it.
         scalars = {fn for fn in names if kind is None and interfaces[fn].length is None}
-        if scalars:
+        # Any other function must give the claim of the library for its form. Not every shape contains the bytes of
+        # an element, the bits of the result and the bits of the numbers, so they go with it.
+        widths = {}
+        for fn in names:
+            a = interfaces[fn]
+            if kind is None and fn not in scalars:
+                widths[fn] = ("array", [a.width], 64, [])
+            elif kind == "search":
+                widths[fn] = (kind, [x.width for x in a.arrays], a.result_bits, [x.bits for x in a.scalars])
+            elif kind == "table":
+                widths[fn] = (kind, [], a.result_bits, [])
+            elif kind in ("values", "fixed", "map", "overlap", "record"):
+                widths[fn] = ("loop" if kind == "values" else kind, [], 64, [])
+        if scalars or widths:
             record_command(out, "Claim", [*lake, "build", CLAIM], result)
+        if scalars:
             called = {fn: f.calls for fn, f in linked.load_image(elf, interfaces).items()}
         for item in request:
             if item["symbol"] in scalars:
                 a = interfaces[item["symbol"]]
                 item["scalar"] = dict(bits=a.input_bits, result=a.result_bits,
                                       reaches=call_graph.reaches(called, item["symbol"]))
+            elif item["symbol"] in widths:
+                item["widths"] = widths[item["symbol"]]
         # Read the program file again with a reader of its own, and let the kernel compare.
         seen, code = elfwords.read(elf, names)
         require(seen == json.loads((out / "before.json").read_text())["elf"], "the program file changed")
@@ -1022,8 +1046,13 @@ def run_case(elf, source_file, attempt, out, ns, gen, result, interrupted=False)
             item["code"] = code[item["symbol"]]
         accepted = ask("acceptance", "accept", ns, layout, json.dumps(request))
         require(accepted["code"] == list(names), "not every function was compared with the program file")
-        require([c.split(":")[0] for c in accepted["claims"]] == [fn for fn in names if fn in scalars],
-                "not every scalar claim was compared with the library")
+        compared, left = ([c.split(":")[0] for c in accepted[k]] for k in ("claims", "unclaimed"))
+        require(sorted(compared + left) == sorted(names) and [fn for fn in names if fn in compared] == compared,
+                "the tool did not compare every generated claim with the library. This is a fault of the tool, not of "
+                "your file. Report this to the tool owner")
+        # A form without a claim in the library still passes, and the pass message says so.
+        require(not scalars & set(left), "the tool found a function whose claim was not compared with the library, and "
+                "did not expect that. Report this to the tool owner")
         if "mirrors" in result:
             require(digest(out / "mirrors.json") == result["mirrors"], "local mirror options changed")
         require(accepted["certificates"] == [

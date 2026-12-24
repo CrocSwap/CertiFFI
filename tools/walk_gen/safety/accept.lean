@@ -1069,6 +1069,13 @@ def interruptedResult (lib : Environment) (spec plan : Expr) : Except String Exp
     (close E envTy (close s stateTy rest `s) `E) `kernel) `declared) `launch
   return mkApp2 (mkConst ``And) fit all
 
+/-- What the caller says about the widths, which some shapes do not contain. The kernel compares them. -/
+structure Widths where
+  form : String
+  sizes : List Nat
+  bits : Nat
+  keys : List Nat
+
 /-- What the runner asks for one certify line. -/
 structure Request where
   symbol : Name
@@ -1082,6 +1089,8 @@ structure Request where
   code : Option (Nat × List Nat)
   /-- For a scalar function: bits of the arguments, bits of the result, functions that it reaches. -/
   scalar : Option (List Nat × Nat × List Name)
+  /-- For a function with arrays, tables or a value loop. -/
+  widths : Option Widths
 
 def requests (text : String) : Except String (List Request) := do
   let items ← (← Json.parse text).getArr?
@@ -1104,7 +1113,13 @@ def requests (text : String) : Except String (List Request) := do
              model := (← j.getObjValAs? String "model").toName
              interface, shape := ← shapeTerm interface
              cases := (← cases.toList.mapM (·.getStr?)).map String.toName, code, scalar
-             interrupted := ← j.getObjValAs? Bool "interrupted" }
+             interrupted := ← j.getObjValAs? Bool "interrupted"
+             widths := ← match j.getObjVal? "widths" with
+               | .error _ => pure none
+               | .ok c => do
+                 let [form, sizes, bits, keys] := (← c.getArr?).toList | throw "invalid widths entry"
+                 let numbers (x : Json) := do (← x.getArr?).toList.mapM (·.getNat?)
+                 pure (some ⟨← form.getStr?, ← numbers sizes, ← bits.getNat?, ← numbers keys⟩) }
   if out.isEmpty then throw "no certificate requested"
   unless (out.map (·.symbol)).eraseDups.length == out.length do throw "a symbol is requested twice"
   return out
@@ -1144,10 +1159,57 @@ def sameCode (env : Kernel.Environment) (ns fn symbol : Name) (address : Nat) (w
     | .ok _ => pure ()
     | .error _ => fail (s!"{what}. Report this to the tool owner")
 
+def listShape (items : Json) : Except String (List Json) := do
+  return ((← items.getArr?).extract 2 (← items.getArr?).size).toList
+
+/-- What a declared shape names: registers with an argument, with a length or an end, with the result, and the
+bits of numbers and elements. The definitions in `Claim.lean` say nothing useful about a register above x30, a
+number without bits, or two arguments in one register. -/
+structure Named where
+  arguments : List Nat := []
+  bounds : List Nat := []
+  results : List Nat := []
+  bits : List Nat := []
+
+def Named.join (a b : Named) : Named :=
+  ⟨a.arguments ++ b.arguments, a.bounds ++ b.bounds, a.results ++ b.results, a.bits ++ b.bits⟩
+
+partial def named (shape : Json) : Except String Named := do
+  let all (xs : List Json) := do return (← xs.mapM named).foldl Named.join {}
+  let nat (x : Json) := x.getNat?
+  match (← shape.getArr?).toList with
+  | [.str "BoundShape.mk", _, input, bound, result, _] =>
+    let bounds ← match bound with
+      | .arr #[.str "some", b] => pure [← nat b]
+      | _ => pure []
+    return { arguments := [← nat input], bounds, results := [← nat result] }
+  | [.str "WordArrayShape.mk", input, bound, more, result, _] =>
+    return { arguments := (← nat input) :: (← (← listShape more).mapM nat), bounds := [← nat bound]
+             results := [← nat result] }
+  | [.str "MultiShape.mk", inputs, result, _] =>
+    return { arguments := ← (← listShape inputs).mapM nat, results := [← nat result] }
+  | .str "RecordShape.mk" :: input :: bound :: key :: result :: _ =>
+    return { arguments := [← nat input, ← nat key], bounds := [← nat bound], results := [← nat result] }
+  | [.str "ValueShape.mk", args, result, _] =>
+    return (← all (← listShape args)).join { results := [← nat result] }
+  | [.str "WriteShape.mk", args, result, _, _] | [.str "MapShape.mk", args, result, _, _]
+  | [.str "ExitShape.mk", args, result, _] => return (← all (← listShape args)).join (← named result)
+  | [.str "Arg.scalar", bits, r] => return { arguments := [← nat r], bits := [← nat bits] }
+  | [.str "Arg.ro", bits, r, bound] | [.str "Arg.wo", bits, r, bound] | [.str "Arg.rw", bits, r, bound] =>
+    return (← named bound).join { arguments := [← nat r], bits := [← nat bits] }
+  | [.str "ExitArg.scalar", r] => return { arguments := [← nat r] }
+  | [.str "ExitArg.array", r, bound] => return (← named bound).join { arguments := [← nat r] }
+  | [.str "Bound.length", r] | [.str "Bound.endAt", r] | [.str "ExitBound.length", r]
+  | [.str "ExitBound.endAt", r] => return { bounds := [← nat r] }
+  | [.str "Bound.fixed", _] | [.str "ExitBound.sameLength", _] | [.str "Result.void"] => return {}
+  | [.str "Result.ptr", _, r] | [.str "ExitResult.value", r] | [.str "ExitResult.pointer", _, r]
+  | [.str "ExitResult.pointerOrNull", _, r] => return { results := [← nat r] }
+  | _ => throw "a shape with an unknown part. Report this to the tool owner"
+
 /-- Input registers, result register, frame and type of a declared scalar shape. -/
 def scalarShape (interface : Json) : Except String (List Nat × Nat × Nat × Expr) := do
   match (← interface.getArr?).toList with
-  | [.str "BoundShape.mk", .bool false, input, _, result, frame] =>
+  | [.str "BoundShape.mk", .bool false, input, .arr #[.str "none"], result, frame] =>
     return ([← input.getNat?], ← result.getNat?, ← frame.getNat?,
       mkApp (mkConst (certifyKinds ++ `BoundShape)) (mkConst ``false))
   | [.str "MultiShape.mk", inputs, result, frame] =>
@@ -1155,13 +1217,33 @@ def scalarShape (interface : Json) : Except String (List Nat × Nat × Nat × Ex
     return (inputs.toList, ← result.getNat?, ← frame.getNat?, mkConst (certifyKinds ++ `MultiShape))
   | _ => throw "not a scalar shape"
 
+/-- Is this the declared shape of a scalar function? Read from the shape, not from what the caller says. -/
+def isScalar (interface : Json) : Bool :=
+  match interface with
+  | .arr #[.str "BoundShape.mk", _, _, .arr #[.str "none"], _, _] => true
+  | .arr items => items[0]? == some (.str "MultiShape.mk")
+  | _ => false
+
+/-- See `Named`. The runner refuses all of this at the `certify` line. This is a second look at the request. -/
+def checkNamed (r : Request) : IO Unit := do
+  let n ← IO.ofExcept (named r.interface)
+  let own := "Report this to the tool owner"
+  unless (n.arguments ++ n.bounds ++ n.results).all (· < 31) do fail s!"{r.symbol}: a register above x30. {own}"
+  -- Two arrays may share a length. An argument has a register of its own.
+  let used := n.arguments ++ n.bounds.eraseDups
+  unless used.eraseDups.length == used.length do fail s!"{r.symbol}: two arguments in one register. {own}"
+  let scalar := (r.scalar.map fun (bits, result, _) => result :: bits).getD []
+  let (sizes, bits) := (r.widths.map fun w => (w.sizes, w.bits :: w.keys)).getD ([], [])
+  unless (n.bits ++ scalar ++ bits).all [8, 16, 32, 64].contains && sizes.all [1, 2, 4, 8].contains do
+    fail s!"{r.symbol}: a number or an element of an unknown size. {own}"
+
 /-- `Spec` of a scalar function is a definition of `Claim.lean`, filled in here. The kernel compares. The
 answer names the definition and the first register that is kept. No constant of the author's file occurs. -/
 def scalarClaim (env : Kernel.Environment) (ns layout : Name) (asked : List Request) (r : Request)
     (bits : List Nat) (resultBits : Nat) (reaches : List Name) : IO String := do
   let claim : Name := `CertiFFI.Card.Entry.CallSafety.Claim
   let (inputs, result, frame, shapeType) ← IO.ofExcept (scalarShape r.interface)
-  unless inputs.length == bits.length do fail s!"{r.symbol}: a width for every argument is needed"
+  unless inputs.length == bits.length do fail s!"{r.symbol}: a width for every argument is needed. Report this to the tool owner"
   let word (n : Nat) := mkApp (mkConst ``BitVec) (mkRawNatLit n)
   let holds (e : Expr) (type left right : Expr) : Bool :=
     let type := mkApp3 (mkConst ``Eq [1]) type left right
@@ -1169,23 +1251,26 @@ def scalarClaim (env : Kernel.Environment) (ns layout : Name) (asked : List Requ
   let refl (type e : Expr) := mkApp2 (mkConst ``Eq.refl [1]) type e
   let code (symbol : Name) : IO Expr := do
     let some (address, _) := (asked.find? (·.symbol == symbol)).bind (·.code)
-      | fail s!"the code of {symbol} was not compared with the program file"
+      | fail s!"the code of {symbol} was not compared with the program file. Report this to the tool owner"
     let fn := ns ++ layout ++ symbol
-    return mkApp3 (mkConst (claim ++ `Code.mk)) (mkApp2 (mkConst ``BitVec.ofNat) (mkRawNatLit 64) (mkRawNatLit address))
+    let pc := mkApp2 (mkConst ``BitVec.ofNat) (mkRawNatLit 64) (mkRawNatLit address)
+    let made := mkApp3 (mkConst (claim ++ `Code.mk)) pc
       (mkConst (fn ++ `listing)) (mkConst (fn ++ `width))
+    let bool := mkConst ``Bool
+    let yes := mkConst ``true
+    -- Also for the functions that it reaches: they need not be scalar themselves.
+    unless holds (refl bool yes) bool (mkApp (mkConst (claim ++ `Code.aligned)) made) yes do
+      fail s!"{symbol}: the generated code states another alignment than its instructions need. Report this to the tool owner"
+    return made
   let own ← code r.symbol
-  let bool := mkConst ``Bool
-  let yes := mkConst ``true
-  unless holds (refl bool yes) bool (mkApp (mkConst (claim ++ `Code.aligned)) own) yes do
-    fail s!"{r.symbol}: the generated code states another alignment than its instructions need"
   let codeType := mkConst (claim ++ `Code)
   let others ← reaches.mapM code
   let others := others.foldr (mkApp3 (mkConst ``List.cons [0]) codeType) (mkApp (mkConst ``List.nil [0]) codeType)
   -- The type of machine states, as `Claim.arg` has it.
-  let some (.defnInfo arg) := env.find? (claim ++ `arg) | fail "the library has no Claim.arg"
-  let .forallE _ _ (.forallE _ state _ _) _ := arg.type | fail "unexpected type of Claim.arg"
+  let some (.defnInfo arg) := env.find? (claim ++ `arg) | fail "the library has no Claim.arg. Report this to the tool owner"
+  let .forallE _ _ (.forallE _ state _ _) _ := arg.type | fail "unexpected type of Claim.arg. Report this to the tool owner"
   let steps := mkConst (ns ++ layout ++ r.symbol ++ `steps)
-  let some stepsInfo := env.find? (ns ++ layout ++ r.symbol ++ `steps) | fail s!"{r.symbol} has no step count"
+  let some stepsInfo := env.find? (ns ++ layout ++ r.symbol ++ `steps) | fail s!"{r.symbol} has no step count. Report this to the tool owner"
   let steps := if stepsInfo.type.isConstOf ``Nat then mkLambda `s .default state steps else steps
   let domain := bits.foldr (fun w rest => mkForall `x .default (word w) rest) (word resultBits)
   -- Below, variable 0 is the state, 1 the model and 2 the shape.
@@ -1204,9 +1289,515 @@ def scalarClaim (env : Kernel.Environment) (ns layout : Name) (asked : List Requ
         mkAppN (mkConst (claim ++ `Scalar)) #[num resultBits, own, others, num kept, num result, steps, value]
       else mkAppN (mkConst (claim ++ `Frame)) #[num resultBits, own, num kept, num result, num frame, steps, value]
     if holds (refl type spec) type spec (declared body) then
-      return s!"{if frame == 0 then "Scalar" else "Frame"}, keeps x{kept} to x30"
+      let with_ := if reaches.isEmpty then "" else
+        s!", with {", ".intercalate (reaches.map (·.toString))} loaded"
+      return s!"{if frame == 0 then "Scalar" else "Frame"}, keeps x{kept} to x30{with_}"
   fail (s!"the generated claim of {r.symbol} is not the scalar claim of the library. " ++
     "Report this to the tool owner")
+
+/-- Pointer, end or count, its register, further arguments, result, frame of a declared array. -/
+def arrayShape (interface : Json) : Except String (Nat × Bool × Nat × List Nat × Nat × Nat) := do
+  match (← interface.getArr?).toList with
+  | [.str "BoundShape.mk", .bool ends, input, .arr #[.str "some", bound], result, frame] =>
+    return (← input.getNat?, ends, ← bound.getNat?, [], ← result.getNat?, ← frame.getNat?)
+  | [.str "WordArrayShape.mk", input, bound, more, result, frame] =>
+    let more ← ((← more.getArr?).extract 2 (← more.getArr?).size).mapM (·.getNat?)
+    return (← input.getNat?, false, ← bound.getNat?, more.toList, ← result.getNat?, ← frame.getNat?)
+  | _ => throw "not an array shape"
+
+/-- `λ` or `∀` with a named variable. -/
+def under (bind : Name → BinderInfo → Expr → Expr → Expr) (name : Name) (type : Expr) (body : Expr → Expr) : Expr :=
+  bind name .default type ((body (.fvar ⟨name⟩)).abstract #[.fvar ⟨name⟩])
+
+abbrev Bind := Name → Expr → (Expr → Expr) → Expr
+
+/-- A form of functions: the claim of the library for a model, and why `Spec` gives it. -/
+structure Goal where
+  name : Name
+  /-- The type of the model. -/
+  domain : Expr
+  /-- First kept register and model. -/
+  claim : Nat → Expr → Expr
+  /-- First kept register, model, plan, environment and state. The last argument is `Spec` for these: it takes
+  the contents and the conditions of `Spec`. -/
+  proof : Nat → Expr → Expr → Expr → Expr → (Array Expr → Array Expr → Expr) → Expr
+  note : String := ""
+
+/-- What `impliedClaim` says of a shape for which the library has no claim. It depends on the certify line alone,
+never on the generated text. Such a function is reported as not compared; every other error refuses the run. -/
+def noClaim (r : Request) : String := s!"{r.symbol}: this shape has no claim in the library"
+
+/-- `Spec` implies a definition of `Claim.lean`, for every model. `Spec` often has structures of its own for the
+caller's part, so the two are not equal. The kernel checks a short proof instead: the caller's part in the library
+gives the one in `Spec`, field by field, and the rest is equal. It also checks the other direction for the
+caller's part. The examples of `Gen.Witnesses` meet the one in `Spec`. So the library asks no more, and a caller
+can meet it. -/
+def impliedClaim (env : Kernel.Environment) (ns layout : Name) (r : Request) (w : Widths) : IO String := do
+  let library : Name := `CertiFFI.Card.Entry.CallSafety
+  let claim := library ++ `Claim
+  let lib (n : Name) (args : Array Expr) := mkAppN (mkConst (claim ++ n)) args
+  let unknown := noClaim r
+  let some (address, _) := r.code | fail s!"the code of {r.symbol} was not compared with the program file. Report this to the tool owner"
+  let fn := ns ++ layout ++ r.symbol
+  let num := mkRawNatLit
+  let bool := mkConst ``Bool
+  let truth (b : Bool) := mkConst (if b then ``true else ``false)
+  let adds (type value : Expr) : Bool :=
+    (env.addDeclCore 0 0 (.thmDecl { name := `PageOneClaim, levelParams := [], type, value }) none).toBool
+  let own := lib `Code.mk #[mkApp2 (mkConst ``BitVec.ofNat) (num 64) (num address), mkConst (fn ++ `listing),
+    mkConst (fn ++ `width)]
+  let aligned := mkConst (claim ++ if w.form == "table" then `Code.alignedTables else `Code.aligned)
+  unless adds (mkApp3 (mkConst ``Eq [1]) bool (mkApp aligned own) (truth true))
+      (mkApp2 (mkConst ``Eq.refl [1]) bool (truth true)) do
+    fail s!"{r.symbol}: the generated code states another alignment than its instructions need. Report this to the tool owner"
+  -- The types of plan, environment and state, as the library has them.
+  let some (.defnInfo called) := env.find? (claim ++ `Called) | fail "the library has no Claim.Called. Report this to the tool owner"
+  let some (planType, envType, state) := callTypes called.type | fail "unexpected form of Claim.Called. Report this to the tool owner"
+  let some (.defnInfo spec) := env.find? (fn ++ `Spec) | fail s!"{r.symbol} has no Spec. Report this to the tool owner"
+  let nat := mkConst ``Nat
+  let word (n : Nat) := mkApp (mkConst ``BitVec) (num n)
+  let listOf (t : Expr) := mkApp (mkConst ``List [0]) t
+  let contents (size : Nat) := listOf (word (size * 8))
+  let length (bits : Nat) (xs : Expr) := mkApp2 (mkConst ``List.length [0]) (word bits) xs
+  let arg (bits : Nat) (s : Expr) (reg : Nat) := lib `arg #[num bits, s, num reg]
+  let lam : Bind := under mkLambda
+  let all : Bind := under mkForall
+  let arrows (types : List Expr) (last : Expr) := types.foldr (fun t rest => mkForall `x .default t rest) last
+  let fields (type : Name) (n : Nat) (h : Expr) := (Array.range n).map fun i => Expr.proj type i h
+  let ofJson {α : Type} (x : Except String α) : IO α := IO.ofExcept x
+  -- The other direction for the caller's part. `pick` takes the type and the proof.
+  let noMore (body : Bind → (Expr → Expr → Expr) → Expr) : IO Unit := do
+    unless adds (body all fun type _ => type) (body lam fun _ proof => proof) do
+      fail (s!"{r.symbol}: the library asks more of the caller than the generated claim. " ++
+        "Report this to the tool owner")
+  let input (name : Name) (params count : Nat) : IO Expr := do
+    let some (.ctorInfo c) := env.find? (name ++ `mk) | fail s!"{r.symbol} has no {name}. Report this to the tool owner"
+    unless c.numParams == params && c.numFields == count do fail s!"{r.symbol}: unexpected fields of Input. Report this to the tool owner"
+    return mkConst c.name
+  let steps ← match env.find? (fn ++ `steps) with
+    | some info => pure (some (mkConst (fn ++ `steps), info.type))
+    | none => pure none
+  let counted : IO (Expr × Expr) := match steps with
+    | some x => pure x
+    | none => fail s!"{r.symbol} has no step count. Report this to the tool owner"
+  let shape ← ofJson (r.interface.getArr?.map (·.toList))
+  -- The first array of a function that only reads: its condition in the library, and the one in `Spec`.
+  let elements (size ptr : Nat) (ends : Bool) (bound : Nat) (s xs : Expr) :=
+    lib `Elements #[num size, num ptr, truth ends, num bound, s, xs]
+  let elementsMk (size ptr : Nat) (ends : Bool) (bound : Nat) (s xs : Expr) (proofs : Array Expr) :=
+    lib `Elements.mk (#[num size, num ptr, truth ends, num bound, s, xs] ++ proofs)
+  let own1 (size ptr : Nat) (ends : Bool) (bound : Nat) : IO (Expr → Expr → Expr → Expr) := do
+    let made ← input (fn ++ `Input) 2 4
+    noMore fun bind pick => bind `s state fun s => bind `xs (contents size) fun xs =>
+      bind `input (mkApp2 (mkConst (fn ++ `Input)) s xs) fun h =>
+        pick (elements size ptr ends bound s xs)
+          (elementsMk size ptr ends bound s xs (fields (fn ++ `Input) 4 h))
+    return fun s xs h => mkAppN made (#[s, xs] ++ fields (claim ++ `Elements) 4 h)
+  let refl (bits : Nat) (s : Expr) (reg : Nat) := mkApp2 (mkConst ``Eq.refl [1]) (word bits) (arg bits s reg)
+  let number : Json → Except String (Nat × Nat)
+    | .arr #[.str "Arg.scalar", bits, reg] => do return (← bits.getNat?, ← reg.getNat?)
+    | _ => throw unknown
+  let goal : Goal ← match w.form, shape with
+    | "array", [.str "BoundShape.mk", .bool ends, ptr, .arr #[.str "some", bound], result, .num 0] =>
+      let (ptr, bound, result) ← ofJson do return (← ptr.getNat?, ← bound.getNat?, ← result.getNat?)
+      arrayGoal lib num truth word contents length lam own state counted own1 arrows arg elements
+        (w.sizes.headD 0) ptr ends bound [] result
+    | "array", [.str "WordArrayShape.mk", ptr, bound, more, result, .num 0] =>
+      let (ptr, bound, result) ← ofJson do return (← ptr.getNat?, ← bound.getNat?, ← result.getNat?)
+      let more ← ofJson do (← listShape more).mapM (·.getNat?)
+      arrayGoal lib num truth word contents length lam own state counted own1 arrows arg elements
+        (w.sizes.headD 0) ptr false bound more result
+    | "search", [.str "ExitShape.mk", args, answer, .num 0] =>
+      let args ← ofJson (listShape args)
+      let arrays := args.filterMap fun
+        | .arr #[.str "ExitArg.array", reg, .arr #[.str kind, bound]] => some (reg, kind, bound)
+        | _ => none
+      let keys ← ofJson <| (args.drop arrays.length).mapM fun
+        | .arr #[.str "ExitArg.scalar", reg] => reg.getNat?
+        | _ => throw unknown
+      unless keys.length == w.keys.length && arrays.length == w.sizes.length do fail unknown
+      let keys := w.keys.zip keys
+      let (c, _) ← counted
+      let numbers (s : Expr) := (keys.map fun (bits, reg) => arg bits s reg).toArray
+      let index (kind : Nat) (name : Name) (range : Expr) (at_ result : Json) :
+          Except String (Expr × Nat × (Expr → Expr → Expr)) := do
+        let i ← at_.getNat?
+        let some (reg, _) := arrays[i]? | throw unknown
+        let some size := w.sizes[i]? | throw unknown
+        let reg ← reg.getNat?
+        unless kind == w.bits do throw unknown
+        return (range, ← result.getNat?, fun s v => lib name #[num size, num reg, s, v])
+      let read : Except String (Expr × Nat × (Expr → Expr → Expr)) := match answer with
+        | .arr #[.str "ExitResult.value", result] => do
+          return (word w.bits, ← result.getNat?, fun _ v => v)
+        | .arr #[.str "ExitResult.pointer", i, result] => index 64 `element nat i result
+        | .arr #[.str "ExitResult.pointerOrNull", i, result] =>
+          index 64 `found (mkApp (mkConst ``Option [0]) nat) i result
+        | _ => throw unknown
+      let (range, result, wrap) ← ofJson read
+      let keyTypes := keys.map fun (bits, _) => word bits
+      match arrays, w.sizes with
+      | [(ptr, kind, bound)], [size] =>
+        let (ptr, bound) ← ofJson do return (← ptr.getNat?, ← bound.getNat?)
+        let ends := kind == "ExitBound.endAt"
+        unless ends || kind == "ExitBound.length" do fail unknown
+        let made ← own1 size ptr ends bound
+        let count := lam `s state fun s => lam `xs (contents size) fun xs => mkAppN (mkApp c xs) (numbers s)
+        let value (f : Expr) := lam `s state fun s => lam `xs (contents size) fun xs =>
+          wrap s (mkAppN (mkApp f xs) (numbers s))
+        pure { name := `Array, domain := arrows (contents size :: keyTypes) range
+               claim := fun kept f => lib `Array #[num size, own, num ptr, truth ends, num bound, num w.bits,
+                 num kept, num result, count, value f]
+               proof := fun _ _ _ _ s use => lam `xs (contents size) fun xs =>
+                 lam `h (elements size ptr ends bound s xs) fun h => use #[xs] #[made s xs h] }
+      | [(ptr, kind, bound), (ptr', kind', _)], [size, size'] =>
+        let (ptr, bound, ptr') ← ofJson do return (← ptr.getNat?, ← bound.getNat?, ← ptr'.getNat?)
+        let ends := kind == "ExitBound.endAt"
+        unless (ends || kind == "ExitBound.length") && (kind' == kind || kind' == "ExitBound.sameLength") do
+          fail unknown
+        let made ← input (fn ++ `Input) 3 8
+        let beside (s xs ys : Expr) := lib `Beside #[num size', num ptr', length (size * 8) xs, s, ys]
+        -- Fields of `Input`: count, same, then low, aligned and read of either array.
+        noMore fun bind pick => bind `s state fun s => bind `xs (contents size) fun xs =>
+          bind `ys (contents size') fun ys => bind `h (mkApp3 (mkConst (fn ++ `Input)) s xs ys) fun h =>
+            let p (i : Nat) := Expr.proj (fn ++ `Input) i h
+            let a := elements size ptr ends bound s xs
+            let b := beside s xs ys
+            pick (mkApp2 (mkConst ``And) a b) (mkApp4 (mkConst ``And.intro) a b
+              (elementsMk size ptr ends bound s xs #[p 0, p 2, p 3, p 4])
+              (lib `Beside.mk #[num size', num ptr', length (size * 8) xs, s, ys, p 1, p 5, p 6, p 7]))
+        let two (body : Expr → Expr → Expr → Expr) := lam `s state fun s => lam `xs (contents size) fun xs =>
+          lam `ys (contents size') fun ys => body s xs ys
+        pure { name := `TwoArrays, domain := arrows (contents size :: contents size' :: keyTypes) range
+               claim := fun kept f => lib `TwoArrays #[num size, own, num ptr, truth ends, num bound, num size',
+                 num ptr', num w.bits, num kept, num result,
+                 two fun s xs ys => mkAppN (mkApp2 c xs ys) (numbers s),
+                 two fun s xs ys => wrap s (mkAppN (mkApp2 f xs ys) (numbers s))]
+               proof := fun _ _ _ _ s use => lam `xs (contents size) fun xs =>
+                 lam `h (elements size ptr ends bound s xs) fun h => lam `ys (contents size') fun ys =>
+                 lam `k (beside s xs ys) fun k =>
+                   let p := fields (claim ++ `Elements) 4 h
+                   let q := fields (claim ++ `Beside) 4 k
+                   use #[xs, ys] #[mkAppN made (#[s, xs, ys, p[0]!, q[0]!] ++ p.extract 1 4 ++ q.extract 1 4)] }
+      | _, _ => fail unknown
+    | "loop", [.str "ValueShape.mk", args, result, .num 0] =>
+      let result ← ofJson result.getNat?
+      match ← ofJson (listShape args) with
+      | .arr #[.str "Arg.ro", bits, ptr, .arr #[.str "Bound.length", bound]] :: rest =>
+        let (size, ptr, bound) ← ofJson do return ((← bits.getNat?) / 8, ← ptr.getNat?, ← bound.getNat?)
+        let rest ← ofJson (rest.mapM number)
+        let made ← own1 size ptr false bound
+        let numbers (s : Expr) := (rest.map fun (bits, reg) => arg bits s reg).toArray
+        pure { name := `ArrayLoop, domain := arrows (contents size :: rest.map (word ·.1)) (word 64)
+               claim := fun kept f => lib `ArrayLoop #[num size, own, num ptr, num bound, num kept, num result,
+                 lam `s state fun s => lam `xs (contents size) fun xs => mkAppN (mkApp f xs) (numbers s)]
+               proof := fun _ _ _ _ s use => lam `xs (contents size) fun xs =>
+                 lam `h (elements size ptr false bound s xs) fun h =>
+                   use (#[xs] ++ numbers s) (#[made s xs h] ++ (rest.map fun (b, reg) => refl b s reg)) }
+      | args =>
+        let args ← ofJson (args.mapM number)
+        let numbers (s : Expr) := (args.map fun (bits, reg) => arg bits s reg).toArray
+        pure { name := `NumberLoop, domain := arrows (args.map (word ·.1)) (word 64)
+               claim := fun kept f => lib `NumberLoop #[own, num kept, num result,
+                 lam `s state fun s => mkAppN f (numbers s)]
+               proof := fun _ _ _ _ s use => use (numbers s) (args.map fun (b, reg) => refl b s reg).toArray }
+    | "table", [.str "ValueShape.mk", args, result, .num 0] =>
+      let result ← ofJson result.getNat?
+      let args ← ofJson (listShape args)
+      let tables ← ofJson <| args.filterMapM fun
+        | .arr #[.str "Arg.ro", bits, reg, .arr #[.str "Bound.fixed", count]] => do
+          return some (← reg.getNat?, (← bits.getNat?) / 8, ← count.getNat?)
+        | _ => pure none
+      let numbers ← ofJson ((args.drop tables.length).mapM number)
+      -- The alignment is read from `Spec`. The kernel checks it with the rest, and the answer names it.
+      let aligns := alignments (library ++ `Table) spec.value
+      unless aligns.length == tables.length do fail s!"{r.symbol}: a table without a condition. Report this to the tool owner"
+      let tables := (tables.zip aligns).map fun ((reg, size, count), align) => (reg, size, count, align)
+      unless tables.all fun (_, size, _, align) => align == 1 || align == size do
+        fail s!"{r.symbol}: unexpected alignment of a table. Report this to the tool owner"
+      let one := mkConst (claim ++ `Fixed)
+      let these := tables.foldr (fun (reg, size, count, align) l => mkApp3 (mkConst ``List.cons [0]) one
+        (lib `Fixed.mk #[num reg, num size, num count, num align]) l) (mkApp (mkConst ``List.nil [0]) one)
+      let (c, _) ← counted
+      let rec overTables (body : Array Expr → Expr) : List (Nat × Nat × Nat × Nat) → Array Expr → Expr
+        | [], xs => body xs
+        | (reg, size, _, _) :: rest, xs => lam (.num `xs reg) (contents size) fun x => overTables body rest (xs.push x)
+      let rec given (s : Expr) (use : Array Expr → Array Expr → Expr) :
+          List (Nat × Nat × Nat × Nat) → Array Expr → Array Expr → Expr
+        | [], xs, hs => use xs hs
+        | (reg, size, count, align) :: rest, xs, hs => lam (.num `xs reg) (contents size) fun x =>
+          lam (.num `h reg) (mkAppN (mkConst (library ++ `Table ++ `InputAt))
+            #[s, arg 64 s reg, num size, num count, num align, x]) fun h => given s use rest (xs.push x) (hs.push h)
+      pure { name := `Tables
+             domain := arrows (tables.map (contents ·.2.1) ++ numbers.map (word ·.1)) (word w.bits)
+             claim := fun kept f => lib `Tables #[num w.bits, own, these, num kept, num result, c,
+               lam `s state fun s => overTables (fun xs => mkAppN (mkAppN f xs)
+                 (numbers.map fun (bits, reg) => arg bits s reg).toArray) tables #[]]
+             proof := fun _ _ _ _ s use => given s use tables #[] #[]
+             note := String.join (tables.map fun (reg, size, _, align) =>
+               if align == size then "" else s!", x{reg} may have any address") }
+    | "fixed", [.str "WriteShape.mk", args, .arr #[.str "Result.void"], .arr #[.str "Relation.single"], .num 0] =>
+      let [.arr #[.str "Arg.rw", .num 32, ptr, .arr #[.str "Bound.fixed", count]]] ← ofJson (listShape args)
+        | fail unknown
+      let (ptr, count) ← ofJson do return (← ptr.getNat?, ← count.getNat?)
+      let some n := runSteps spec.value | fail s!"{r.symbol} has no step count. Report this to the tool owner"
+      let name := fn ++ `FixedLoop.Input
+      let made ← input name 3 5
+      let given (e s xs : Expr) := lib `FourBytes #[num count, num ptr, e, s, xs]
+      noMore fun bind pick => bind `E envType fun e => bind `s state fun s => bind `xs (contents 4) fun xs =>
+        bind `h (mkApp3 (mkConst name) e s xs) fun h => pick (given e s xs)
+          (lib `FourBytes.mk (#[num count, num ptr, e, s, xs] ++ fields name 5 h))
+      pure { name := `InPlace, domain := arrows [contents 4] (contents 4)
+             claim := fun kept f => lib `InPlace #[num count, own, num ptr, num kept, n, f]
+             proof := fun _ _ _ e s use => lam `xs (contents 4) fun xs => lam `h (given e s xs) fun h =>
+               use #[xs] #[mkAppN made (#[e, s, xs] ++ fields (claim ++ `FourBytes) 5 h)] }
+    | "overlap", [.str "WriteShape.mk", args, .arr #[.str "Result.void"],
+        .arr #[.str "Relation.overlap", .num 0, .num 1], .num 0] =>
+      let [.arr #[.str "Arg.rw", .num 32, ptr, .arr #[.str "Bound.length", bound]],
+           .arr #[.str "Arg.ro", .num 32, src, .arr #[.str "Bound.length", bound']]] ← ofJson (listShape args)
+        | fail unknown
+      let (ptr, src, bound, bound') ← ofJson do
+        return (← ptr.getNat?, ← src.getNat?, ← bound.getNat?, ← bound'.getNat?)
+      unless bound == bound' do fail unknown
+      let name := fn ++ `WordLoop.Input
+      let made ← input name 3 9
+      let given (e s xs : Expr) := lib `Overlapping #[num ptr, num src, num bound, e, s, xs]
+      noMore fun bind pick => bind `E envType fun e => bind `s state fun s => bind `xs (contents 4) fun xs =>
+        bind `h (mkApp3 (mkConst name) e s xs) fun h => pick (given e s xs)
+          (lib `Overlapping.mk (#[num ptr, num src, num bound, e, s, xs] ++ fields name 9 h))
+      let choice (xs : Expr) := listOf (mkApp (mkConst (library ++ `StoreLoop.Source32)) (length 32 xs))
+      pure { name := `Overlap
+             domain := all `xs (contents 4) fun xs => arrows [choice xs] (contents 4)
+             claim := fun kept f => lib `Overlap #[own, num ptr, num src, num bound, num kept,
+               mkConst (fn ++ `WordLoop.cost), f]
+             proof := fun _ _ _ e s use => lam `xs (contents 4) fun xs => lam `h (given e s xs) fun h =>
+               use #[xs] #[mkAppN made (#[e, s, xs] ++ fields (claim ++ `Overlapping) 9 h)] }
+    | "record", [.str "RecordShape.mk", ptr, bound, key, result, .num 0, size, .str _, fs] =>
+      let (ptr, bound, key, result, size) ← ofJson do
+        return (← ptr.getNat?, ← bound.getNat?, ← key.getNat?, ← result.getNat?, ← size.getNat?)
+      let fs : List (Nat × Nat) ← ofJson <| (← ofJson (listShape fs)).mapM fun
+        | .arr #[.str "RecordField.mk", _, .str type, offset] => do
+          let some bits := (type.drop 1).toNat? | throw unknown
+          return (← offset.getNat?, bits / 8)
+        | _ => throw unknown
+      let align := num (fs.foldl (fun a f => max a f.2) 1)
+      let field := mkConst (claim ++ `Field)
+      let one (f : Nat × Nat) := lib `Field.mk #[num f.1, num f.2]
+      let these := fs.foldr (fun f l => mkApp3 (mkConst ``List.cons [0]) field (one f) l)
+        (mkApp (mkConst ``List.nil [0]) field)
+      let row := lib `Row #[these]
+      let made ← input (fn ++ `Input) 3 (4 + fs.length)
+      let given (s xs : Expr) := lib `RecordArray #[num size, align, these, num ptr, num bound, s, xs]
+      -- Fields of `Input`: count, low, aligned, the number in the register, and one read for each field.
+      let rec glue (s xs h : Expr) (at_ : Nat) (get : Expr) : List (Nat × Nat) → Expr
+        | f :: g :: more =>
+          let rest := more.foldr (fun f l => mkApp3 (mkConst ``List.cons [0]) field (one f) l)
+            (mkApp (mkConst ``List.nil [0]) field)
+          lib `ReadsFields.cons #[row, num size, num ptr, s, xs, one f, one g, rest, get, Expr.proj (fn ++ `Input) at_ h,
+            glue s xs h (at_ + 1) (lam `x row fun x => Expr.proj ``Prod 1 (mkApp get x).headBeta) (g :: more)]
+        | _ => Expr.proj (fn ++ `Input) at_ h
+      noMore fun bind pick => bind `s state fun s => bind `xs (listOf row) fun xs => bind `key (word 32) fun k =>
+        bind `h (mkApp3 (mkConst (fn ++ `Input)) s xs k) fun h => pick (given s xs)
+          (lib `RecordArray.mk (#[num size, align, these, num ptr, num bound, s, xs] ++
+            #[Expr.proj (fn ++ `Input) 0 h, Expr.proj (fn ++ `Input) 1 h, Expr.proj (fn ++ `Input) 2 h,
+              glue s xs h 4 (lam `x row id) fs]))
+      let (c, _) ← counted
+      let over (f : Expr) := lam `s state fun s => lam `xs (listOf row) fun xs => mkApp2 f xs (arg 32 s key)
+      pure { name := `Records, domain := arrows [listOf row, word 32] (word 64)
+             claim := fun kept f => lib `Records #[num size, align, these, own, num ptr, num bound, num kept,
+               num result, over c, over f]
+             proof := fun _ _ _ _ s use => lam `xs (listOf row) fun xs => lam `h (given s xs) fun h =>
+               let p := fields (claim ++ `RecordArray) 4 h
+               let reads := (List.range fs.length).map fun i =>
+                 let tail := i.repeat (fun e => Expr.proj ``And 1 e) p[3]!
+                 if i + 1 < fs.length then Expr.proj ``And 0 tail else tail
+               use #[xs, arg 32 s key] #[mkAppN made (#[s, xs, arg 32 s key] ++ p.extract 0 3 ++
+                 #[refl 32 s key] ++ reads.toArray)] }
+    | "map", [.str "MapShape.mk", args, answer, relations, .num 0] =>
+      let args ← ofJson (listShape args)
+      let some (.arr #[.str view, bits, ptr, .arr #[.str kind, bound]]) := args.head? | fail unknown
+      let (size, ptr, bound) ← ofJson do return ((← bits.getNat?) / 8, ← ptr.getNat?, ← bound.getNat?)
+      let update := view == "Arg.rw"
+      let ends := kind == "Bound.endAt"
+      unless (update || view == "Arg.wo") && (ends || kind == "Bound.length") do fail unknown
+      let back ← match answer with
+        | .arr #[.str "Result.void"] => pure false
+        | .arr #[.str "Result.ptr", .num 0, reg] => do
+          unless (← ofJson reg.getNat?) == ptr do fail unknown
+          pure true
+        | _ => fail unknown
+      let relations ← ofJson (listShape relations)
+      -- The arguments behind the destination: a number, or a source with register, bytes and whether it may be the destination.
+      let mut rest : List (Sum (Nat × Nat) (Nat × Nat × Bool)) := []
+      for (a, i) in (args.drop 1).zipIdx 1 do
+        rest := rest ++ [← match a with
+          | .arr #[.str "Arg.ro", bits, reg, .arr #[.str k, b]] => do
+            unless k == kind && (← ofJson b.getNat?) == bound do fail unknown
+            let same ← match relations.filter fun | .arr #[_, _, n] => n == .num i | _ => false with
+              | [.arr #[.str "Alias.disjoint", .num 0, _]] => pure false
+              | [.arr #[.str "Alias.disjointOrSame", .num 0, _]] => pure true
+              | _ => fail unknown
+            ofJson do return .inr (← reg.getNat?, (← bits.getNat?) / 8, same)
+          | a => .inl <$> ofJson (number a)]
+      let sources := rest.filterMap fun | .inr x => some x | _ => none
+      let numbers := rest.filterMap fun | .inl x => some x | _ => none
+      let source := mkConst (claim ++ `Source)
+      let sourceMk (t : Nat × Nat × Bool) := lib `Source.mk #[num t.1, num t.2.1, truth t.2.2]
+      let these := sources.foldr (fun t l => mkApp3 (mkConst ``List.cons [0]) source (sourceMk t) l)
+        (mkApp (mkConst ``List.nil [0]) source)
+      let name := fn ++ `MapLoop.Input
+      let lists := sources.length + if update then 1 else 0
+      let made ← input name 3 (4 + (lists - 1) + (if update then 1 else 0) + 3 * sources.length + numbers.length)
+      let request (n s : Expr) (xs : List Expr) := mkAppN (mkConst (fn ++ `MapLoop.Request.mk)) <|
+        (if xs.isEmpty then #[n] else xs.toArray) ++ (numbers.map fun (b, reg) => arg b s reg).toArray
+      let destination (e s n : Expr) := lib `Destination #[num size, num ptr, truth ends, num bound, e, s, n]
+      let readable (s n : Expr) (t : Nat × Nat × Bool) (xs : Expr) :=
+        lib `Readable #[num size, num ptr, n, sourceMk t, s, xs]
+      let words (s xs : Expr) := mkApp4 (mkConst (library ++ `StoreLoop.Words)) (lib `memory #[s]) (arg 64 s ptr)
+        (num size) xs
+      -- The model with its arguments in the order of the header.
+      let model (f n s : Expr) (xs : List Expr) : Expr := Id.run do
+        let mut left := xs
+        let mut out := f
+        if update then
+          out := mkApp out left.head!
+          left := left.tail!
+        else out := mkApp out n
+        for a in rest do
+          match a with
+          | .inl (b, reg) => out := mkApp out (arg b s reg)
+          | .inr _ =>
+            out := mkApp out left.head!
+            left := left.tail!
+        return out
+      let cost (n s : Expr) (xs : List Expr) := mkApp (mkConst (fn ++ `MapLoop.cost)) (request n s xs)
+      let final (kept : Nat) (f p e s n : Expr) (xs : List Expr) := lib `Fills #[p, e, s,
+        lib `touched #[num size, num ptr, n, these, s], num size, num ptr, truth back, num kept, n, cost n s xs,
+        model f n s xs]
+      -- `Input` from the parts. Its fields: count, low, aligned, the lengths of all lists but the first, the old
+      -- contents, then apart, aligned and read of each source, the numbers, and write.
+      let whole (e s n t : Expr) (old : Option Expr) (xs : List Expr) (rs : List Expr) :=
+        let d := fields (claim ++ `Destination) 4 t
+        let part (i : Nat) (h : Expr) := Expr.proj (claim ++ `Readable) i h
+        mkAppN made <| #[e, s, request n s xs, d[0]!, d[1]!, d[2]!] ++
+          ((if update then rs else rs.drop 1).map (part 0)).toArray ++ old.toArray ++
+          (rs.flatMap fun h => [part 1 h, part 2 h, part 3 h]).toArray ++
+          (numbers.map fun (b, reg) => refl b s reg).toArray ++ #[d[3]!]
+      -- Binders for sources with `n` elements and their conditions.
+      let rec over (bind : Bind) (s n : Expr) (body : List Expr → List Expr → Expr) :
+          List (Nat × Nat × Bool) → List Expr → List Expr → Expr
+        | [], xs, hs => body xs hs
+        | t :: ts, xs, hs => bind (.num `xs t.1) (contents t.2.1) fun x => bind (.num `h t.1) (readable s n t x) fun h =>
+          over bind s n body ts (xs ++ [x]) (hs ++ [h])
+      let atLength (size : Nat) (xs n h p proof : Expr) := lib `atLength #[word (size * 8), xs, n, h, p, proof]
+      let types := (if update then contents size else nat) :: rest.map fun
+        | .inl (b, _) => word b
+        | .inr (_, size, _) => contents size
+      let contentsOver (body : Expr → Expr → List Expr → Expr) := lam `s state fun s => lam `n nat fun n =>
+        let rec go : List Nat → List Expr → Expr
+          | [], xs => body s n xs
+          | size :: more, xs => lam (.num `ys xs.length) (contents size) fun x => go more (xs ++ [x])
+        go ((if update then [size] else []) ++ sources.map (·.2.1)) []
+      -- The other direction: `Input` gives the condition of the destination and of every source.
+      let q := mkConst (fn ++ `MapLoop.Request)
+      let get (i : Nat) (x : Expr) := Expr.proj (fn ++ `MapLoop.Request) i x
+      let from_ := 3 + (lists - 1) + if update then 1 else 0
+      let last := from_ + 3 * sources.length + numbers.length
+      let count (x : Expr) := if lists == 0 then get 0 x else
+        length ((if update then size else (sources.head?.map (·.2.1)).getD 0) * 8) (get 0 x)
+      noMore fun bind pick => bind `E envType fun e => bind `s state fun s => bind `x q fun x =>
+        bind `h (mkApp3 (mkConst name) e s x) fun h => pick (destination e s (count x))
+          (lib `Destination.mk #[num size, num ptr, truth ends, num bound, e, s, count x,
+            Expr.proj name 0 h, Expr.proj name 1 h, Expr.proj name 2 h, Expr.proj name last h])
+      for (t, i) in sources.zipIdx do
+        let at_ := i + if update then 1 else 0
+        noMore fun bind pick => bind `E envType fun e => bind `s state fun s => bind `x q fun x =>
+          bind `h (mkApp3 (mkConst name) e s x) fun h => pick (readable s (count x) t (get at_ x))
+            (lib `Readable.mk #[num size, num ptr, count x, sourceMk t, s, get at_ x,
+              if at_ == 0 then mkApp2 (mkConst ``Eq.refl [1]) nat (count x) else Expr.proj name (2 + at_) h,
+              Expr.proj name (from_ + 3 * i) h, Expr.proj name (from_ + 3 * i + 1) h,
+              Expr.proj name (from_ + 3 * i + 2) h])
+      let form := if update then `Updates else `Writes
+      pure { name := form, domain := arrows types (contents size)
+             claim := fun kept f => lib form #[num size, own, num ptr, truth ends, num bound, truth back, these,
+               num kept, contentsOver fun s n xs => cost n s xs, contentsOver fun s n xs => model f n s xs]
+             proof := fun kept f p e s use => lam `n nat fun n => lam `t (destination e s n) fun t =>
+               let direct (n t : Expr) (old : Option Expr) (xs hs : List Expr) :=
+                 use #[request n s xs] #[whole e s n t old xs hs]
+               if update then
+                 lam `old (contents size) fun old =>
+                 lam `len (mkApp3 (mkConst ``Eq [1]) nat (length (size * 8) old) n) fun len =>
+                   let goal := lam `m nat fun m => all `u (destination e s m) fun _ => all `v (words s old) fun _ =>
+                     over all s m (fun xs _ => final kept f p e s m xs) sources [old] []
+                   let m := length (size * 8) old
+                   mkApp (atLength size old n len goal <| lam `u (destination e s m) fun u =>
+                     lam `v (words s old) fun v => over lam s m (direct m u (some v)) sources [old] []) t
+               else match sources with
+                 | [] => direct n t none [] []
+                 | a :: more => lam `first (contents a.2.1) fun x => lam `have_ (readable s n a x) fun h =>
+                   let goal := lam `m nat fun m => all `u (destination e s m) fun _ => all `v (readable s m a x) fun _ =>
+                     over all s m (fun xs _ => final kept f p e s m xs) more [x] []
+                   let m := length (a.2.1 * 8) x
+                   mkApp2 (atLength a.2.1 x n (Expr.proj (claim ++ `Readable) 0 h) goal <|
+                     lam `u (destination e s m) fun u => lam `v (readable s m a x) fun v =>
+                       over lam s m (direct m u none) more [x] [v]) t h }
+    | _, _ => fail unknown
+  let specFor (f : Expr) := mkApp3 (mkConst (fn ++ `Spec)) (mkConst (ns ++ `image)) r.shape f
+  let region := `CertiFFI.Card.Walk.Region
+  let code := mkConst (claim ++ `Code)
+  let codes := mkApp3 (mkConst ``List.cons [0]) code own (mkApp (mkConst ``List.nil [0]) code)
+  let entry := mkApp3 (mkConst (library ++ `Layout.pc)) (lib `Code.pc #[own]) (lib `Code.text #[own]) (num 0)
+  for kept in [:19] do
+    let type := all `f goal.domain fun f => all `spec (specFor f) fun _ => goal.claim kept f
+    let proof := lam `f goal.domain fun f => lam `spec (specFor f) fun h => lam `plan planType fun p =>
+      lam `E envType fun e => lam `s state fun s => lam `loaded (lib `Loaded #[p, e, codes]) fun l =>
+      lam `safe (mkApp (mkConst (region ++ `Env.Safe)) e) fun a =>
+      lam `det (mkApp (mkConst `CertiFFI.Card.Walk.OpStep.CodeDet) (mkApp (mkConst (region ++ `Env.code)) e)) fun d =>
+      lam `at (mkApp3 (mkConst (region ++ `At)) e entry s) fun b =>
+        goal.proof kept f p e s fun args conditions =>
+          mkAppN (Expr.proj ``And 1 h) (#[p, e, s] ++ args ++ #[l, a, d, b] ++ conditions)
+    if adds type proof then return s!"{goal.name}, keeps x{kept} to x30{goal.note}"
+  fail (s!"the generated claim of {r.symbol} does not give the claim of the library for its form. " ++
+    "Report this to the tool owner")
+where
+  callTypes : Expr → Option (Expr × Expr × Expr)
+    | .forallE _ _ (.forallE _ _ (.forallE _ plan (.forallE _ environment (.forallE _ state _ _) _) _) _) _ =>
+      some (plan, environment, state)
+    | _ => none
+  natural : Expr → Option Nat
+    | .lit (.natVal n) => some n
+    | .app (.app (.app (.const ``OfNat.ofNat _) _) (.lit (.natVal n))) _ => some n
+    | _ => none
+  /-- The alignments of the tables, in the order of `Spec`. -/
+  alignments (table : Name) : Expr → List Nat
+    | .lam _ _ b _ => alignments table b
+    | .app (.app (.const ``And _) _) b => alignments table b
+    | .forallE _ t b _ =>
+      let args := t.getAppArgs
+      let here := if t.isAppOf (table ++ `InputAt) then args[4]?.bind natural
+        else if t.isAppOf (table ++ `Input) then args[2]?.bind natural else none
+      here.toList ++ alignments table b
+    | _ => []
+  /-- The number of steps that `Spec` writes out. -/
+  runSteps (e : Expr) : Option Expr :=
+    (e.find? fun x => x.isAppOfArity `CertiFFI.Card.Walk.Region.Run 4).bind fun x =>
+      (natural x.getAppArgs[1]!).map mkRawNatLit
+  arrayGoal (lib : Name → Array Expr → Expr) (num : Nat → Expr) (truth : Bool → Expr) (word contents : Nat → Expr)
+      (length : Nat → Expr → Expr) (lam : Bind) (own state : Expr) (counted : IO (Expr × Expr))
+      (own1 : Nat → Nat → Bool → Nat → IO (Expr → Expr → Expr → Expr)) (arrows : List Expr → Expr → Expr)
+      (arg : Nat → Expr → Nat → Expr) (elements : Nat → Nat → Bool → Nat → Expr → Expr → Expr)
+      (size ptr : Nat) (ends : Bool) (bound : Nat) (more : List Nat) (result : Nat) : IO Goal := do
+    let made ← own1 size ptr ends bound
+    let (c, type) ← counted
+    let byLength := type matches .forallE _ (.const ``Nat _) _ _
+    let count := lam `s state fun _ => lam `xs (contents size) fun xs =>
+      mkApp c (if byLength then length (size * 8) xs else xs)
+    return { name := `Array, domain := arrows (contents size :: more.map fun _ => word 64) (word 64)
+             claim := fun kept f => lib `Array #[num size, own, num ptr, truth ends, num bound, num 64, num kept,
+               num result, count, lam `s state fun s => lam `xs (contents size) fun xs =>
+                 mkAppN (mkApp f xs) (more.map fun reg => arg 64 s reg).toArray]
+             proof := fun _ _ _ _ s use => lam `xs (contents size) fun xs =>
+               lam `h (elements size ptr ends bound s xs) fun h => use #[xs] #[made s xs h] }
 
 /-- The functions of the generated image, by the fields of its structure. -/
 def imageFields (new : Std.HashMap Name ConstantInfo) (ns : Name) : List Name :=
@@ -1277,7 +1868,7 @@ unsafe def accept (ns layout : Name) (request : String) : IO Json := do
       | fail s!"no rule says which names of the author file {m} may use"
     let some consts := parts.lookup m | fail s!"missing module {m}"
     untouched written allowed consts
-  if asked.any (·.scalar.isSome) then
+  if asked.any fun r => r.scalar.isSome || r.widths.isSome then
     imports := imports.push { module := `CertiFFI.Card.Entry.CallSafety.Claim }
   let library ← importModules imports {}
   let mut env ← library.toKernelEnv.replay new
@@ -1309,12 +1900,23 @@ unsafe def accept (ns layout : Name) (request : String) : IO Json := do
   let mut proofs := []
   let mut certificates := #[]
   let mut claims := #[]
+  -- Functions whose claim is the generator's text and was compared with nothing.
+  let mut unclaimed := #[]
   for r in asked do
     let fn := ns ++ layout ++ r.symbol
     checkProjections env fn r.interface
     if let some (address, words) := r.code then sameCode env ns fn r.symbol address words
+    checkNamed r
     if let some (bits, result, reaches) := r.scalar then
       claims := claims.push s!"{r.symbol}: {← scalarClaim env ns layout asked r bits result reaches}"
+    else if let some w := r.widths then
+      match ← (impliedClaim env ns layout r w).toBaseIO with
+      | .ok form => claims := claims.push s!"{r.symbol}: {form}"
+      | .error e =>
+        unless toString e == noClaim r do throw e
+        unclaimed := unclaimed.push (noClaim r)
+    else
+      unclaimed := unclaimed.push s!"{r.symbol}: {if isScalar r.interface then "scalar" else "other form"}"
     let cert := layout ++ r.symbol ++ `certified
     let model := mkConst r.model
     let spec := mkApp3 (mkConst (fn ++ `Spec)) (mkConst (ns ++ `image)) r.shape model
@@ -1350,7 +1952,7 @@ unsafe def accept (ns layout : Name) (request : String) : IO Json := do
   return .mkObj [("certificates", toJson certificates), ("replayed", new.size),
     ("theorems", toJson (proofs.map (·.toString))), ("constants", below),
     ("axioms", toJson (axioms.map (·.toString))),
-    ("claims", toJson claims),
+    ("claims", toJson claims), ("unclaimed", toJson unclaimed),
     ("code", toJson ((asked.filter (·.code.isSome)).map (·.symbol.toString)))]
 
 unsafe def main (args : List String) : IO UInt32 := do
