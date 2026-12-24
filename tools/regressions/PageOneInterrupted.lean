@@ -9,8 +9,8 @@ nothing about that function, and the signer has no function called `plain`.
 
 What it checks: the certificate of the example, generated once more for that address, has premises that
 hold in one state of the signer machine, and real executions exist from there with every number of
-interrupts, all of which end as the certificate says. Only the first interrupt changes the machine
-state.
+interrupts, all of which end as the certificate says. In these executions only the first interrupt
+changes the machine state. That is a property of the constructed runs, not part of the statement below.
 -/
 import CertiFFI.Programs.PageOne.Function.Gen.Interrupted
 import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.Interrupted.PageOne.Example.Gen.Interrupted
