@@ -866,7 +866,7 @@ def summary(report):
 
 # The guide holds the full list. `At` in the theorem is the exact condition.
 INTERRUPTED = (
-    "for more than the certificate: a direct call, a GB10 core under Linux at EL2, declared memory in "
+    "for more than the certificate: a GB10 core under Linux at EL2, declared memory in "
     "ordinary RAM with no second mapping of a writable byte, no other thread taking part, no instruction "
     "fetched through an address translation that the architecture leaves open, and a kernel that gives back "
     "the same registers, declared memory and processor settings after every interruption. The processor and "

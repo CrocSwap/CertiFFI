@@ -773,9 +773,10 @@ certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi
         self.assertLess(text.index("WHAT IS PROVED"), text.index("INTERRUPTED RUNS: a second"))
         self.assertLess(text.index("NO RESULT FOR INTERRUPTED RUNS of h"), text.index(matrix.UNCHECKED))
         self.assertTrue(summary(report).endswith(matrix.BULLETS[-1]))
-        for condition in ("a direct call", "GB10", "no other thread", "Entry and Physical in",
+        for condition in ("GB10", "no other thread", "Entry and Physical in",
                           "leaves open", "Fetches in", "at its first return", "are not covered", "It does not promise"):
             self.assertIn(condition, text)
+        self.assertNotIn("for more than the certificate: a direct call", text)
         for path in re.findall(r"CertiFFI/\S+\.lean", text):
             self.assertTrue((Path(__file__).parents[3] / path).is_file(), path)
         self.assertIn("NO RESULT FOR INTERRUPTED RUNS of g: word 0 (0xf81f0ffe, strPre): no retry proof for this", text)
