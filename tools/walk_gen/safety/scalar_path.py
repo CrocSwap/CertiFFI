@@ -10,6 +10,7 @@ from textwrap import indent
 from .compose import Gap, address_reason, compose
 from . import bitfield_value, compare_value, flag_value, scalar_value
 from .scalar import _live, operation
+from .scalar_flow import budget
 from .scalar_frame import Slots, adjusts_sp, bounded, compose_inputs
 from .terminal import emit_exit
 from .typed_spec import BranchCost, exact_scalar, preserve_from, project
@@ -355,6 +356,9 @@ def reduction(rows, interface, program):
     text = indent("\n".join(body), "  ")
     if interface.frame:
         text = bounded(text)
+    else:
+        # One theorem holds all instructions, so it needs the limit of a block of this length.
+        theorem = budget(len(rows)) + theorem
     return cost, definition + "\n\n" + theorem + text + "\n"
 
 
