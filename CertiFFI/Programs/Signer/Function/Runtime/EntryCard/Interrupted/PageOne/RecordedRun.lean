@@ -12,6 +12,7 @@ public import CertiFFI.Card.Entry.CallSafety.LoopScalar
 /-! The uninterrupted run of the pair, recorded step by step, and the retry of both instructions. -/
 
 @[expose] public noncomputable section
+open CertiFFI.Card.Interrupt.Entry CertiFFI.Card.Interrupt.Entry.Interrupted
 open CertiFFI.Card.Entry CertiFFI.Card.Entry.CallSafety
 open CertiFFI.Card.Walk CertiFFI.Card.Walk.Region CertiFFI.Card.Walk.OpStep
 open CertiFFI.Card.Walk.CalleeFrame CertiFFI.Card.Rules.Release.Export

@@ -5,6 +5,7 @@ public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.Interrupted.Pa
 /-! The registers after the fetch do not depend on the memory, and profiling is off. -/
 
 @[expose] public noncomputable section
+open CertiFFI.Card.Interrupt.Entry CertiFFI.Card.Interrupt.Entry.Interrupted
 namespace CertiFFI.Programs.Signer.Runtime.EntryCard.Interrupted.PageOne.Kernel
 open CertiFFI.Programs.Signer.Runtime.Seal CertiFFI.Programs.Signer.Runtime.Seal.ArchWitness
 open Sail Sail.ConcurrencyInterfaceV1 ArmFull ArmFull.Functions

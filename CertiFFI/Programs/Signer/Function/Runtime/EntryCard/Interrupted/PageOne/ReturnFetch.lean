@@ -1,12 +1,13 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import IsaWitness.ModelIface.Arch.Export.FetchByBytes
+public import CertiFFI.Card.Bridge.ModelIface.Arch.Export.FetchByBytes
 public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.Interrupted.PageOne.Landed
 public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.Interrupted.ReturnMemory
 
 /-! The fetch of the kernel's return instruction, computed from the 36 bytes it reads. -/
 
 @[expose] public noncomputable section
+open CertiFFI.Card.Interrupt.Entry CertiFFI.Card.Interrupt.Entry.Interrupted
 namespace CertiFFI.Programs.Signer.Runtime.EntryCard.Interrupted.PageOne.ReturnFetch
 open Sail ArmFull ArmFull.Functions
 open CertiFFI.Programs.Signer.Runtime.EntryCard.Interrupted.ReturnPage (patchR byteR ramR Hyp

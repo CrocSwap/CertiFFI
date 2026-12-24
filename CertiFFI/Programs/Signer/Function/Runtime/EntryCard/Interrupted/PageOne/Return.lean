@@ -4,11 +4,12 @@ public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.Interrupted.Pa
 public import CertiFFI.Card.Walk.Ret
 public import CertiFFI.Card.Walk.CallFrames
 public import CertiFFI.Card.Walk.TerminalRet
-public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.ReplayResidue
+public import CertiFFI.Card.Interrupt.Entry.ReplayResidue
 
 /-! The cycle `ret` from any state that is ready for it. -/
 
 @[expose] public noncomputable section
+open CertiFFI.Card.Interrupt.Entry CertiFFI.Card.Interrupt.Entry.Interrupted
 
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof IsaWitness.Std.UserView
 open IsaWitness.ModelIface.Model IsaWitness.Std.Release IsaWitness.Std.Translate

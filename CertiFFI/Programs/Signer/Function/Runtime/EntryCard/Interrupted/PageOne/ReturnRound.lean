@@ -7,6 +7,7 @@ public import CertiFFI.Card.Entry.CallSafety.Static
 /-! What the state after the return offers, from the evaluated result alone. -/
 
 @[expose] public noncomputable section
+open CertiFFI.Card.Interrupt.Entry CertiFFI.Card.Interrupt.Entry.Interrupted
 
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof IsaWitness.Std.UserView
 open IsaWitness.ModelIface.Model IsaWitness.Std.Release IsaWitness.Std.Translate

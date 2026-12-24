@@ -1,12 +1,13 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.Interrupted.ReturnList
+public import CertiFFI.Card.Interrupt.Entry.Interrupted.ReturnList
 public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.Interrupted.PageOne.Again
 
 /-! The returned state is a second start. -/
 
 @[expose] public noncomputable section
-namespace CertiFFI.Programs.Signer.Runtime.EntryCard.Interrupted.AfterReturn
+open CertiFFI.Card.Interrupt.Entry CertiFFI.Card.Interrupt.Entry.Interrupted
+namespace CertiFFI.Card.Interrupt.Entry.Interrupted.AfterReturn
 open OSWitness.Contract OSWitness.Machine OSWitness.Linux OSWitness.Standard
 open Sail ArmFull ArmFull.Functions
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Translate IsaWitness.ModelIface.Model
@@ -30,4 +31,4 @@ theorem Returned.alike {s t : State} (h : Returned s t) (pc : t.regs._PC = s.reg
     (idle : Register.__GIC_Pending.get t.regs = none) : PageOne.Alike s t :=
   ⟨h.rebuild, pc, h.mem, h.tags, idle⟩
 
-end CertiFFI.Programs.Signer.Runtime.EntryCard.Interrupted.AfterReturn
+end CertiFFI.Card.Interrupt.Entry.Interrupted.AfterReturn

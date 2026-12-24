@@ -4,11 +4,12 @@ public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.Interrupted.Pa
 public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.Interrupted.PageOne.ReturnRound
 public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.Interrupted.PageOne.RecordedRun
 public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.Interrupted.PageOne.ReturnCycle
-public import IsaWitness.Chip.Export.InstructionData.GB10.MemModel
+public import CertiFFI.Card.Bridge.Std.MemModel.Variant
 
 /-! The pair `mov x0, x1; ret`, interrupted any number of times between its instructions. -/
 
 @[expose] public noncomputable section
+open CertiFFI.Card.Interrupt.Entry CertiFFI.Card.Interrupt.Entry.Interrupted
 
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof IsaWitness.Std.UserView
 open IsaWitness.ModelIface.Model IsaWitness.Std.Release IsaWitness.Std.Translate
@@ -244,7 +245,7 @@ theorem interrupted :
         arrivals xs (ls.map Prod.snd) = n ∧ Interrupts n [.user] [.user] xs (ls.map Prod.snd) ∧
         CardReturned entry u ∧ (∀ st ∈ xs, ¬ CardReturned entry st.pre) ∧
           u.regs.gpr[0] = sB.regs.gpr[1] ∧
-        CertiFFI.Programs.Signer.Runtime.EntryCard.Same P kernel dst kernel u ∧
+        CertiFFI.Card.Interrupt.Entry.Same P kernel dst kernel u ∧
         attempts (fun _ _ => False) xs (ls.map Prod.snd) ∧
         xs[1]?.map RunStep.pre = some s1 ∧
         ∀ a ∈ List.zip xs (ls.map Prod.snd), ∀ e, a.2 = .entry e → a.1.post = t := by

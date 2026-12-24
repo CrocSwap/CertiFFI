@@ -1,12 +1,13 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.Interrupted.PageOne.AfterMove
-public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.Interrupted.ReturnList
+public import CertiFFI.Card.Interrupt.Entry.Interrupted.ReturnList
 public import CertiFFI.Card.Rules.Release.Export.TwoRunCycleKeep
 
 /-! The memory facts of the state after `mov x0, x1`. -/
 
 @[expose] public noncomputable section
+open CertiFFI.Card.Interrupt.Entry CertiFFI.Card.Interrupt.Entry.Interrupted
 
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof IsaWitness.Std.UserView
 open IsaWitness.ModelIface.Model IsaWitness.Std.Release IsaWitness.Std.Translate
