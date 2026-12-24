@@ -782,3 +782,23 @@ def Spec (img : Image) (shape : Certify.MultiShape) (f : BitVec 64 → BitVec 64
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TimeTests(unittest.TestCase):
+    """D4008 (B1): the line on time stands in every pass, whatever the form: a key comparison can leave early."""
+
+    def test_every_form(self):
+        self.assertEqual(len({kind for kind, _, _ in SHAPES.values()}), 9)
+        for name in SHAPES:
+            plain = message(name)
+            interrupted = matrix.summary(PASSES | dict(
+                abi=SHAPES[name][0], interrupted=dict(symbols=["f"], missing={}),
+                accepted=dict(certificates=[{"theorem": "Demo.f.certified", "model": "f"}], claims=["f: compared"])))
+            for text in (plain, interrupted):
+                with self.subTest(name, interrupted=text is interrupted):
+                    self.assertEqual(text.count(matrix.TIME), 1)
+                    self.assertLess(text.index(matrix.TIME), text.index("WHAT IS PROVED"))
+
+
+PASSES = dict(stage="complete", status="pass", layout="Demo", symbol="f")
+
