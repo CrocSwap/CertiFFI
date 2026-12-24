@@ -1,6 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Card.Rules.Release.Export.Replayed
+public import IsaWitness.Release.Export.RecordedCycle
 public import OSWitness.Deploy.MemLink.Interface
 public import CertiFFI.Card.FetchOnly.Recorded
 public section
@@ -28,7 +28,7 @@ theorem record {real : Type} [Sail.SailReal real] {s t : State} (h : SailCycleV4
       c.trace.log = t.events.toList.drop s.events.size ∧ Recorded real single c := by
   unfold SailCycleV42 at h
   obtain ⟨tr,hm,hl,hs,_,hw⟩ :=
-    CertiFFI.Card.Rules.Std.MemModel.Bridge.Replayed.hwISA h side single
+    IsaWitness.Release.Export.RecordedCycle.Replayed.hwISA h side single
   refine ⟨⟨tr,s,t⟩,?_,rfl,hl,hs,?_,?_,?_⟩
   · change {s with mem := tr.mem} = s
     rw [hm]
@@ -49,7 +49,7 @@ theorem record {real : Type} [Sail.SailReal real] {s t : State} (h : SailCycleV4
 theorem conforms {real : Type} [Sail.SailReal real] {single : Prop} (C : ChipMemConfig)
     (Obs : CycleObs → Prop) (h : ∀ c, Obs c → Recorded real single c) :
     Conformance.ConformsTraceV2 C (fun tr => ∃ c, Obs c ∧ tr = toIface c.trace) := by
-  apply CertiFFI.Card.Rules.Std.MemModel.Bridge.Replayed.conforms
+  apply IsaWitness.Release.Export.RecordedCycle.Replayed.conforms
   rintro tr ⟨c,hc,rfl⟩
   have r := h c hc
   exact ⟨c.trace,rfl,.ofHwISA r.2.1,r.2.2.2.1,r.2.2.2.2⟩
@@ -58,6 +58,6 @@ theorem conforms {real : Type} [Sail.SailReal real] {single : Prop} (C : ChipMem
 theorem Recorded.ofFetchOnly {real : Type} [Sail.SailReal real] {single : Prop} {c : CycleObs}
     (h : CertiFFI.Card.FetchOnly.Recorded real single c) : Recorded real single c :=
   ⟨h.1,h.2.1,h.2.2.1,
-    Thread.coveredTTW_of_covered (fun e he => (h.2.2.2 e he).2.covered),
+    IsaWitness.Release.Export.RecordedCycle.coveredTTW_of_all (fun e he => (h.2.2.2 e he).2.covered),
     fun e he => (h.2.2.2 e he).1⟩
 end CertiFFI.Card.Replayed
