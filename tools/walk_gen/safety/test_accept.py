@@ -649,13 +649,14 @@ end {ns}.Concrete
     def test_a_later_module_needs_a_names_rule(self):
         """A generated module after the author file that nobody wrote a rule for."""
         text = ACCEPT.read_text()
-        rule = "[(ns ++ `Gen.Witnesses, fun n =>"
-        self.assertEqual(text.count(rule), 1)
         copy = self.dir / "norule.lean"
-        copy.write_text(text.replace(rule, "[(ns ++ `Gen.Other, fun n =>"))
-        with patch(f"{__package__}.test_accept.ACCEPT", copy):
-            with self.assertRaisesRegex(ValueError, "no rule says which names .* Stand.Gen.Witnesses may use"):
-                self.accept(HEAD + ONE + cert("plusOne"), "plusOne")
+        for module, end in (("Witnesses", "n =>"), ("Cases", "_ => [])]")):
+            rule = f"[(ns ++ `Gen.{module}, fun {end}"
+            self.assertEqual(text.count(rule), 1)
+            copy.write_text(text.replace(rule, f"[(ns ++ `Gen.Other, fun {end}"))
+            with self.subTest(module), patch(f"{__package__}.test_accept.ACCEPT", copy):
+                with self.assertRaisesRegex(ValueError, f"no rule says which names .* Stand.Gen.{module} may use"):
+                    self.accept(HEAD + ONE + cert("plusOne"), "plusOne")
 
     def test_named_attacks_need_their_false_equation(self):
         """The attacks compile only through the smuggled equation. The reader refuses them as well."""

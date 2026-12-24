@@ -818,7 +818,8 @@ def requests (text : String) : Except String (List Request) := do
 declaration there may use. Only the last theorem of a case speaks of the author's file: it applies
 the general result to the model and the certificate of its own function. -/
 def later (ns layout : Name) (asked : List Request) : List (Name × (Name → List Name)) :=
-  [(ns ++ `Gen.Cases, fun _ => []), (ns ++ `Gen.Witnesses, fun n =>
+  [(ns ++ `Gen.Cases, fun _ => [])] ++
+  [(ns ++ `Gen.Witnesses, fun n =>
     (asked.find? fun r => r.cases.any fun c => ns ++ `Concrete ++ r.symbol ++ c ++ `witnessed == n).elim []
       fun r => [r.model, layout ++ r.symbol ++ `certified])] ++
   if !asked.any (·.interrupted) then [] else
@@ -842,7 +843,7 @@ def untouched (author : NameSet) (allowed : Name → List Name)
 unsafe def accept (ns layout : Name) (request : String) : IO Json := do
   let asked ← IO.ofExcept (requests request)
   -- Replay. Only modules outside this run are imported.
-  let mods := [ns ++ `Gen.Paths, ns ++ `Gen.Image, ns ++ `Gen.Cases, ns ++ `Author, ns ++ `Gen.Witnesses] ++
+  let mods := [ns ++ `Gen.Paths, ns ++ `Gen.Image, ns ++ `Author, ns ++ `Gen.Cases, ns ++ `Gen.Witnesses] ++
     if asked.any (·.interrupted) then [ns ++ `Gen.Retry, ns ++ `Gen.Interrupted] else []
   let mut imports : Array Import := #[]
   let mut new : Std.HashMap Name ConstantInfo := {}
