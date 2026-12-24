@@ -249,7 +249,7 @@ def _witness_modules(namespace, author_module, body, *, platform="PlatformEntry"
             cases.append(body[at:m.start()])
             at = m.end()
     cases = "".join(cases) + body[at:]
-    if scopes or not results or ".certified" in cases:
+    if scopes or not results or ".certified" in cases or len(results) != len(re.findall(r"^def Result\b", cases, re.M)):
         raise ValueError("the examples are not separate from the certificate")
     return {"Cases": f"""/- SPDX-License-Identifier: Apache-2.0 -/
 import CertiFFI.Card.Entry.CallSafety.{platform}

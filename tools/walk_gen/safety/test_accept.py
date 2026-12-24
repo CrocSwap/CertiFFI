@@ -646,6 +646,13 @@ end {ns}.Concrete
         with self.assertRaisesRegex(ValueError, r"Result uses limits\.top from the author file"):
             self.opened(HEAD + "def limits.top (x : U) := x + 1\n" + cert("limits.top"), "limits.top")
 
+    def test_examples_stay_apart_from_the_author(self):
+        self.build(HEAD + ONE + cert("plusOne"))
+        self.compile("Gen.Cases", "import Stand.Author\n" + CASES.format(ns=self.NS))
+        self.compile("Gen.Witnesses", WITNESSES.format(ns=self.NS))
+        with self.assertRaisesRegex(ValueError, "Gen.Cases is not separate from the author module"):
+            self.ask("bump", "plusOne", '["BoundShape.mk", false, 0, ["none"], 0, 0]', "scalarCase")
+
     def test_a_later_module_needs_a_names_rule(self):
         """A generated module after the author file that nobody wrote a rule for."""
         text = ACCEPT.read_text()
@@ -783,7 +790,8 @@ theorem Demo.bump.{name} : Stand.Demo.bump.InterruptedSpec Stand.image {shape} {
         # A run whose step count is found, not given.
         self.lifted(counted=True)
         # A function with calls is stated with the plan of all functions.
-        joint = "def jointPlan : AccessPlan := fun _ => none\n"
+        # The two plans must differ, or the kernel rightly takes one for the other.
+        joint = "def jointPlan : AccessPlan := fun _ => some (.ldrPost ⟨1, 16, 31, 30⟩, 8)\n"
         self.lifted(joint=joint, plan="jointPlan")
         with self.assertRaisesRegex(ValueError, "interrupted does not state the result"):
             self.lifted(joint=joint)
