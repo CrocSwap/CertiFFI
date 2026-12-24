@@ -406,11 +406,12 @@ def align : Listing.Op → Nat
   | .ldrU x => register x.v | .ldrPost x => register x.v | .ldrReg x => register x.v | .ldur x => register x.v
   | .strU x => register x.v | .strPre x => register x.v | .strPost x => register x.v
   | .strReg x => register x.v | .stur x => register x.v
-  | .ldrswU _ | .ldrswReg _ | .ldursw _ => 4
-  | .ldrhU _ | .ldrhPost _ | .ldrhReg _ | .ldrshU _ | .ldrshReg _ | .ldursh _ | .strhU _ | .strhReg _ => 2
+  | .ldrswU _ | .ldrswReg _ | .ldursw _ | .ldrswPost _ => 4
+  | .ldrhU _ | .ldrhPost _ | .ldrhReg _ | .ldrshU _ | .ldrshPost _ | .ldrshReg _ | .ldursh _ | .strhU _ | .strhReg _
+      => 2
   -- One byte.
   | .ldrbU _ | .strbU _ | .ldrbPost _ | .strbPost _ | .ldrbReg _ | .ldrsbReg _ | .strbReg _ | .ldrsbU _
-  | .ldursb _ | .sturb _ => 1
+  | .ldursb _ | .ldrsbPost _ | .sturb _ => 1
   -- No access to data.
   | .orn _ | .bic _ | .andShift _ | .orr _ | .subShift _ | .subsShift _ | .addShift _ | .ubfm _ | .andsImm _
   | .andImm _ | .ret _ | .condBranch _ | .addImm _ | .subsImm _ | .subImm _ | .movz _ | .bl _ | .jump _
