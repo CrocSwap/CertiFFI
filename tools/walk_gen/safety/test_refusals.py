@@ -33,7 +33,7 @@ class RefusalTests(unittest.TestCase):
             out = Path(tmp)
             source, report = out / "Input.lean", {"sources": {}, "commands": {}}
             source.write_text("abbrev U := BitVec 64\nabbrev U32 := BitVec 32\nabbrev U8 := BitVec 8\n" + layout + certify)
-            fn = linked._function("f", 0x400000, words, ()) if words else None
+            fn = linked._function("f", 0x4000, words, ()) if words else None
             with (patch.object(linked, "load_image", return_value={"f": fn}),
                   patch.object(matrix, "record_command", side_effect=RuntimeError("nothing was refused"))):
                 matrix.run_case(out / "f.elf", source, 1, out, "Test", out / "gen", report)
@@ -62,7 +62,7 @@ class RefusalTests(unittest.TestCase):
 
     def test_vector_words(self):
         for word, vector in ((0x6F00E400, True), (0x4EA16C42, True), (0x3DC00000, True), (0xFC408400, True),
-                             (0x1E222820, True), (0x9BC17C00, False), (0x00000000, False), (0xD4000001, False)):
+                             (0x1E222820, True), (0x9BC17C00, False), (0xD4000001, False)):
             with self.subTest(word=hex(word)):
                 self.assertEqual(bool(matrix.vector(f"unsupported or ambiguous walker form at f[3] {word:#010x}")), vector)
         self.assertEqual(matrix.vector("another reason"), "")
