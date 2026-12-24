@@ -839,6 +839,8 @@ For example, `x + y <<< 3` appears as `(x + (y <<< 3))`, because `<<<` binds tig
 
 The message warns about an argument that the model never uses. It does not notice one that is used without effect, as in `x * 0`. It also warns about names with letters outside ASCII, because a Greek `ο` looks like an `o`. A model may not use a theorem of yours, because the message shows only definitions. The proof after `by` may.
 
+In a pattern, a plain name such as `LIMIT` is a new variable that fits every value, even if your file defines `LIMIT`. Write the number, or use `if x = LIMIT`. For a constructor write the dot, as in `.nil`. The tool refuses such a name if it is also a definition of your file or of the library, and warns about a name that is not used. A tactic may prove something in a definition, but it may not choose a value, because the pass message would not show which one.
+
 The pass message names three conditions on the loaded code.
 
 - A **matching access plan** gives the checked operation at each instruction address and the required alignment for data accesses. The operation determines the byte span. For example, a pair of 32-bit words occupies eight bytes with four-byte alignment.

@@ -132,11 +132,12 @@ class ClaimTests(unittest.TestCase):
                 ("premise on the return", "E.ret.toNat < 2^55 →", "E.ret.toNat < 2^54 →"),
                 ("return not stated", "dst.regs._PC = E.ret ∧", "E.ret = E.ret ∧"),
                 ("access behind the array", "∃ i < 8 * n,", "∃ i < 8 * n + 8,"),
+                ("another shape", "⟨0, some 1, 0, 0⟩", "⟨0, some 1, 0, 1⟩"),
                 ("claim is True", "  shape = abi ∧ ∀ (plan", "  True ∨ shape = abi ∧ ∀ (plan")):
             def change(text):
                 self.assertEqual(text.count(old), 1, old)
                 return text.replace(old, new)
-            with self.subTest(name), self.assertRaisesRegex(ValueError, "does not give the claim|unexpected fields|asks more of"):
+            with self.subTest(name), self.assertRaisesRegex(ValueError, "does not give the claim|unexpected fields|asks more of|another shape"):
                 self.array(change)
         with self.assertRaisesRegex(ValueError, "asks more of the caller|does not give the claim"):
             self.array(size=4)

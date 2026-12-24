@@ -7,6 +7,10 @@
   `Deploy.TrustV0`, `Deploy.Trust`, `Deploy.MemLink.TrustLink`, `Deploy.MemLink.TrustFrom`,
   `Deploy.MemLink.TrustLinkFrom`, `Standard.SealStep.AdequateKernel` and `Standard.SealStep.AdequateObs`. Their Lean
   text is the same; what they mean is wider.
+- **Two kinds of misleading definitions are now refused.** In a pattern, a name such as `LIMIT` is a new variable that
+  fits every value, even if the file defines `LIMIT`. And a tactic could choose the value of a definition, without the
+  pass message showing which one. The theorems were true, but they said something else than a reader would think. If you
+  have an older pass, run the tool again.
 - Constants that do not fit their type are now refused. Check older specifications for them.
 - Helper definitions with the name of a library definition are now refused, and so is code that the program file loads
   as writable. Check older specifications for them.

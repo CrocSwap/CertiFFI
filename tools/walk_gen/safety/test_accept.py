@@ -14,7 +14,7 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
-from .matrix import ACCEPT, CERTIFY, READERS, author, check_reading, decision, form, offset
+from .matrix import ACCEPT, CERTIFY, READERS, author, check_reading, decision, form, offset, unread_names
 
 ROOT = Path(__file__).resolve().parents[3]
 BUILT = ROOT / ".lake/build/lib/lean"
@@ -353,6 +353,11 @@ theorem Stand.Concrete.count.{kind}Case.witnessed :
                       "-- \u200b", "-- \u00a0", "-- \u3164", "-- \u034f", "-- \U000e0041", "-- \t"):
             with self.subTest(extra), self.assertRaisesRegex(ValueError, "line 4:"):
                 self.read(HEAD + ONE + extra + "\n" + cert("plusOne"))
+        for word, more in (("noncomputable", ". With this word a value could be chosen from a proof, and the pass message would "
+                            "not show it. Write the value itself."), ("private", "")):
+            with self.assertRaises(ValueError) as caught:
+                self.read(HEAD + ONE + f"{word} def f (x : U) := x\n" + cert("plusOne"))
+            self.assertIn(f"modifier '{word}' is not allowed{more}\n", f"{caught.exception}\n")
         # Text search takes the quoted quote for a string. Lean does not.
         hidden = "def q := '\"'\n" + cert("plusOne").strip() + " by simp [plusOne]\ndef r := '\"'\n"
         with self.assertRaises(ValueError):
@@ -716,7 +721,7 @@ def cash (x : BitVec 32) : BitVec 32 := x
             part, = self.answer(text + cert(model))["shown"]
             self.assertEqual([d["name"] for d in part["definitions"]], ["U", *names, model])
         for model in ("named", "exact", "have_", "solved"):
-            with self.subTest(model), self.assertRaisesRegex(ValueError, "the model uses the theorem seven"):
+            with self.subTest(model), self.assertRaisesRegex(ValueError, "contains the name seven, and seven is a theorem of this file"):
                 self.shown(text + cert(model))
         # A tactic found `eight`. The statement stands in the text of the model.
         self.assertEqual([d["name"] for d in self.answer(text + cert("search"))["shown"][0]["definitions"]],
@@ -726,7 +731,10 @@ def cash (x : BitVec 32) : BitVec 32 := x
         self.assertEqual(self.shown(text + cert("good").replace("good\n", "good by\n    exact absurd seven.1 (by simp [more])\n")), "good")
         part, = self.answer(text + cert("cash").replace("x : U @ x0) returns x0", "x : U32 @ x0) returns U32 @ x0"))["shown"]
         self.assertEqual([d["name"] for d in part["definitions"]], ["U32", "cash"])
-        with self.assertRaisesRegex(ValueError, "the model uses the theorem more"):
+        with self.assertRaisesRegex(ValueError, "the text of the model or of the certify line contains the name more, and more is a "
+                                    "theorem of this file. The pass message shows only definitions, so a reader could not see "
+                                    "what the model takes from it. Use definitions only. If you mean something else with this "
+                                    "name, rename the theorem"):
             self.shown(text + cert("used"))
         # The symbol and the arguments are new names. A definition or a theorem called the same is not meant.
         line = cert("good").replace("Demo.bump", "Demo.more").replace("x : U @", "seven : U @")
@@ -739,6 +747,96 @@ def cash (x : BitVec 32) : BitVec 32 := x
         # In every other place of the line a name still counts, also when an argument has it.
         part, = self.answer(text + cert("cash").replace("x : U @ x0) returns x0", "U32 : U32 @ x0) returns x0"))["shown"]
         self.assertEqual([d["name"] for d in part["definitions"]], ["U32", "cash"])
+
+    def test_sections(self):
+        one = "section\nopen Nat\ndef plusOne (x : U) := x + 1\nend\n"
+        for text in (one, "section A\nsection\nend\n" + ONE + "end A\n"):
+            self.assertEqual(self.read(HEAD + text + cert("plusOne")), "plusOne")
+        for text in ("section A\nend\n", "section\nend A\n", "section A\nend B\n"):
+            with self.subTest(text), self.assertRaisesRegex(ValueError, "end does not match the innermost scope"):
+                self.read(HEAD + ONE + text + cert("plusOne"))
+
+    def test_lean_warns_about_names_in_patterns(self):
+        text = HEAD + """inductive K | nil | b
+def ctor (k : K) (y : U) : U := match k, y with | nil, 0 => 1 | _, _ => 0
+def first (x y : U) : U := match x, y with | z, 0 => 1 | _, _ => 0
+def fine (x : U) : U := match some x, x.toNat with | .none, _ => 0 | .some y, n + 1 => y + BitVec.ofNat 64 n | _, 0 => 7
+theorem one (h : 1 = 1) : True := trivial
+""" + ONE + cert("plusOne") + "def last (x y : U) : U := x\n"
+        self.build(text)
+        source, file = rendered(text, self.NS), self.dir / "Author.lean"
+        file.write_text(source)
+        log = self.lean(str(file)).stdout
+        with self.assertRaises(ValueError) as caught:
+            unread_names(log, source, text)
+        self.assertEqual(str(caught.exception).split("\n")[0], "author file line 4: in this pattern, nil fits every value, "
+                         "because Lean takes it for a new variable. It does not mean the constructor K.nil. Write .nil")
+        log = "\n".join(line for line in log.splitlines() if "resembles" not in line)
+        self.assertEqual(unread_names(log, source, text), [
+            f"author file line {line}: the name {name} is not used here. In a pattern, such a name fits every value. "
+            "Check that you mean this" for line, name in ((4, "nil"), (5, "z"), (text.count("\n"), "y"))], log)
+
+    def test_what_a_pattern_and_a_tactic_hide(self):
+        """Both files passed on 3c957f75. The message showed a LIMIT and a cap that the model does not use."""
+        text = HEAD + """abbrev U32 := BitVec 32
+def LIMIT : U := 100
+def cap (x : U32) : U32 := if x < 100 then x else 100
+namespace Demo2
+def limit : U := 7
+end Demo2
+def named (x : U) : U := match x, x + 1 with | LIMIT, 0 => 1 | _, _ => 0
+def used (x : U) : U := match x, x + 1 with | LIMIT, 0 => LIMIT | _, _ => 0
+def inner (x : U) : U := match x, x + 1 with | limit, 0 => 1 | _, _ => 0
+def some_ (x : U) : U := match some x, x with | some LIMIT, 0 => 1 | _, _ => 0
+def iflet (x : U) : U := if let (LIMIT, 0) := (x, x) then 1 else 0
+def matches_ (x : U) : U := if (x, x) matches (LIMIT, 0) then 1 else 0
+def equations : U → U → U | LIMIT, 0 => 1 | _, _ => 0
+def viaEquations (x : U) : U := equations x x
+def library (x : U) : U := match x, x + 1 with | max, 0 => 1 | _, _ => 0
+namespace Demo3
+open Nat
+def opened (x : U) : U := match x, x + 1 with | pred, 0 => 1 | _, _ => 0
+end Demo3
+def tactic (x : U) : U := match x with | 0 => 0 | _ => by first | exact cap x | exact x
+def assumed (x : U) : U := match x with | 0 => 0 | _ => ‹U›
+def helped (x : U) : U := x + (by exact 5)
+def viaHelped (x : U) : U := helped x
+def fine (x : U) : U := match x, x + 1 with | y, 0 => y | _, z => z
+def constructors (x : U) : U := match some x, x == 0 with | none, _ => 0 | some y, true => y | _, false => 1
+def dotted (x : U) : U := match some x with | .none => 0 | .some y => y
+def numbers (x : U) : U := match x.toNat, x with | 0, _ => 0 | 7, 255#64 => 1 | n + 1, _ => BitVec.ofNat 64 n
+def pairs (x : U) : U := match (x, x + 1) with | (fst, snd) => fst + snd
+def byIf (x : U) : U := if x = LIMIT then 1 else 0
+def proof (x : U) : U := BitVec.ofNat 64 (⟨x.toNat % 9, by exact Nat.mod_lt _ (by simp)⟩ : Fin 9).val
+def nested (x : U) : U := BitVec.ofNat 64 (⟨x.toNat % 9, by exact Nat.mod_lt _ (by decide)⟩ : Fin 9).val
+def steps (x : U) : U := go x.toNat where
+  go (n : Nat) : U := if h : n = 0 then 0 else go (n - 1) + 1
+  termination_by n
+  decreasing_by omega
+"""
+        self.build(text + ONE + cert("plusOne"))
+        lines = {line.split()[1]: i for i, line in enumerate(text.splitlines(), 1) if line.startswith("def ")}
+        for model, place, name, meant in (
+                ("named", "named", "LIMIT", "your definition LIMIT"), ("used", "used", "LIMIT", "your definition LIMIT"),
+                ("inner", "inner", "limit", "your definition Demo2.limit"), ("some_", "some_", "LIMIT", "your definition LIMIT"),
+                ("iflet", "iflet", "LIMIT", "your definition LIMIT"), ("matches_", "matches_", "LIMIT", "your definition LIMIT"),
+                ("viaEquations", "equations", "LIMIT", "your definition LIMIT"),
+                ("library", "library", "max", "the library's Max.max"),
+                ("Demo3.opened", "opened", "pred", "the library's Nat.pred")):
+            with self.subTest(model):
+                with self.assertRaises(ValueError) as caught:
+                    self.shown(text + cert(model))
+                self.assertIn(f"line {lines[place]}: in this pattern, {name} fits every value, because Lean takes it for a "
+                              f"new variable. It does not mean {meant}. Write the value itself, or compare with `if`\n",
+                              str(caught.exception))
+        for model, place in (("tactic", "tactic"), ("assumed", "assumed"), ("viaHelped", "helped")):
+            with self.subTest(model), self.assertRaisesRegex(
+                    ValueError, f"line {lines[place]}: here Lean chooses a value with a tactic .`by` or `‹ ›`., and the pass "
+                    "message would not show which one. Write the value itself. In a definition, a tactic may only prove something"):
+                self.shown(text + cert(model))
+        for model in ("fine", "constructors", "dotted", "numbers", "pairs", "byIf", "proof", "nested", "steps"):
+            with self.subTest(model):
+                self.assertEqual(self.shown(text + cert(model)), model)
 
     def test_no_value_comes_out_of_a_fact(self):
         # Our reader refuses the word `noncomputable`, and Lean compiles none of these without it.

@@ -55,6 +55,8 @@ structure Reading where
   stxs : Array Syntax := #[]
   /-- Definitions and theorems with their full names. -/
   decls : Array (Name × Syntax) := #[]
+  /-- Every namespace that the author opens somewhere. -/
+  opens : List Name := []
 
 structure Scope where
   ns : Name := .anonymous
@@ -196,7 +198,10 @@ def modifiers (stx : Syntax) : M Unit := do
   for i in [1:stx.getNumArgs] do
     let arg := stx[i]
     unless arg.isNone do
-      refuse arg s!"modifier '{(arg.getHead?.map (·.getAtomVal)).getD ""}' is not allowed"
+      let word := (arg.getHead?.map (·.getAtomVal)).getD ""
+      refuse arg <| s!"modifier '{word}' is not allowed" ++ if word != "noncomputable" then "" else
+        ". With this word a value could be chosen from a proof, and the pass message " ++
+        "would not show it. Write the value itself."
 
 def leaves (stx : Syntax) : Array String := Id.run do
   let mut out := #[]
@@ -272,7 +277,7 @@ def command (stx : Syntax) : M Unit := do
       spaces := spaces s.spaces ns, scopes := { ns, label := id } :: s.scopes }
   else if kind == ``Command.section then
     unless stx[0].getArgs.all (·.isNone) do refuse stx[0] "section modifiers are not allowed"
-    let label := if stx[1].isNone then none else some stx[1][0].getId
+    let label := if stx[2].isNone then none else some stx[2][0].getId
     let here ← current
     modify fun s => { s with scopes := { ns := here.ns, label } :: s.scopes }
   else if kind == ``Command.end then
@@ -287,7 +292,8 @@ def command (stx : Syntax) : M Unit := do
     for id in stx[1][0].getArgs do
       let found ← opened id
       modify fun s => match s.scopes with
-        | top :: rest => { s with scopes := { top with opens := found ++ top.opens } :: rest }
+        | top :: rest => { s with scopes := { top with opens := found ++ top.opens } :: rest,
+                                  reading.opens := found ++ s.reading.opens }
         | [] => s
   else if kind == ``Command.in then
     refuse stx "'... in' before a command is not allowed"
@@ -892,20 +898,63 @@ def wrapped (r : Reading) (kept : Array Usual.Patterns) : Array Wrapped := Id.ru
                           sure := !kept.any (·.numbers.contains n) }
   return out
 
+/-- Names that stand alone in a pattern. A name with arguments, as in `some x`, is a constructor, or Lean refuses it. -/
+partial def patternNames (stx : Syntax) : Array Syntax :=
+  if stx.isIdent then #[stx]
+  else if stx.isOfKind ``Term.dotIdent then #[]
+  else if stx.isOfKind ``Term.app then patternNames stx[1]
+  else if stx.isOfKind ``Term.typeAscription then patternNames stx[1]
+  else stx.getArgs.flatMap patternNames
+
+/-- The author's definitions among these constants, with their texts. Lean shares compiled matches and proofs between
+definitions, so they do not lead back to a text. -/
+def written (r : Reading) (mine : Array ConstantInfo) : Array (Name × Syntax) :=
+  r.decls.filter fun (name, stx) => !isTheorem stx && mine.any fun ci =>
+    ci matches .defnInfo _ && !ci.name.isInternalDetail && (r.source? ci.name).any (·.1 == name)
+
+/-- In a pattern, a name of one part is a new variable that fits every value, unless it is a constructor. So
+`| LIMIT, 0 => 1` holds for every first number, also below `def LIMIT := 100`, which the message shows beside it. -/
+def renamed (env : Environment) (r : Reading) (mine : Array ConstantInfo) : Option Refusal := Id.run do
+  let fits := " fits every value, because Lean takes it for a new variable. It does not mean "
+  let instead := "Write the value itself, or compare with `if`"
+  for (_, stx) in written r mine do
+    for id in (patternsOf stx).flatMap patternNames do
+      let n := id.getId.eraseMacroScopes
+      unless n.isAtomic do continue
+      let at_ := id.getPos?.getD 0
+      if let some (own, _) := r.decls.find? fun (d, s) => !isTheorem s && d.components.getLast? == some n then
+        return some ⟨at_, s!"in this pattern, {n}{fits}your definition {own}. {instead}"⟩
+      let known := (.anonymous :: `CertiFFI :: r.opens).map (· ++ n) |>.filter env.contains
+      let known := known ++ getAliases env n (skipProtected := false)
+      if known.any fun k => env.find? k matches some (.ctorInfo _) | some (.thmInfo _) then continue
+      if let some k := known.head? then
+        return some ⟨at_, s!"in this pattern, {n}{fits}the library's {k}. {instead}"⟩
+  return none
+
+/-- The tactic blocks of a definition, without those inside another one and without termination proofs. `‹T›` is one. -/
+partial def blocks (stx : Syntax) : Array Syntax :=
+  if stx.isOfKind ``Term.byTactic || stx.isOfKind ``«term‹_›» then #[stx]
+  else if stx.isOfKind ``Termination.suffix then #[]
+  else stx.getArgs.flatMap blocks
+
+/-- Elaborate the author file again up to the byte `last`, for what Lean knows about places in the text. -/
+def again (ctx : InputContext) (env : Environment) (last : Nat) (fault : IO.Error) : IO (Array Elab.InfoTree) := do
+  let ctx := mkInputContext (String.Pos.Raw.extract ctx.inputString 0 ⟨last⟩) ctx.fileName
+  let (_, start, _) ← parseHeader ctx
+  let state := (← Elab.IO.processCommands ctx start
+    { Elab.Command.mkState env with infoState.enabled := true }).commandState
+  if state.messages.toList.any fun m => m.severity == .error && ctx.fileMap.ofPosition m.pos < ⟨last⟩ then throw fault
+  return state.infoState.trees.toArray.map (·.substitute state.infoState.assignment)
+
 /-- One match kept 256 and another kept 0. Compiled matches have no place in the text, so elaborate the file again up
 to these declarations, and take the type that Lean gives the number at its own place, or the word around it as in
 `256#8`. `env` is what the author file imports, and `read` has let every command through. Nothing but these types is
 used afterwards. An error, or a number without a complete type, stops the run. -/
 def typed (ctx : InputContext) (env : Environment) (doubts : Array Wrapped) : IO (Option Refusal) := do
   let some last := (doubts.map (·.stop.byteIdx)).max? | return none
-  let ctx := mkInputContext (String.Pos.Raw.extract ctx.inputString 0 ⟨last⟩) ctx.fileName
-  let (_, start, _) ← parseHeader ctx
-  let state := (← Elab.IO.processCommands ctx start
-    { Elab.Command.mkState env with infoState.enabled := true }).commandState
   let fault := IO.userError ("the tool reads the author file a second time to check the numbers " ++
     "in patterns, and this second reading failed. Report this to the tool owner")
-  if state.messages.toList.any fun m => m.severity == .error && ctx.fileMap.ofPosition m.pos < ⟨last⟩ then throw fault
-  let trees := state.infoState.trees.toArray.map (·.substitute state.infoState.assignment)
+  let trees ← again ctx env last fault
   for d in doubts do
     let mut known := false
     for t in trees do
@@ -923,6 +972,46 @@ def typed (ctx : InputContext) (env : Environment) (doubts : Array Wrapped) : IO
       if let some (size, name) := (around.filterMap (·.2)).find? (d.number ≥ ·.1) then
         return some { d.refusal with why := Usual.unfit d.number size name }
     unless known do throw fault
+  return none
+
+/-- A tactic block may prove something, but not choose a value: `by first | exact cap x | exact x` is `x` when the first
+does not fit, and the message shows `cap`. Lean says at the place of the block whether its type is a proposition. -/
+def chosen (ctx : InputContext) (env : Environment) (r : Reading) (mine : Array ConstantInfo) : IO (Option Refusal) := do
+  let shown := written r mine
+  let found := shown.flatMap fun (_, stx) => (blocks stx).filterMap (·.getRange?)
+  let some last := (shown.filterMap fun (_, stx) =>
+    if (blocks stx).isEmpty then none else stx.getTailPos?.map (·.byteIdx)).max? | return none
+  let trees ← again ctx env last <| IO.userError ("the tool reads the author file a second time to check the " ++
+    "tactic blocks in definitions, and this second reading failed. Report this to the tool owner")
+  let isProof (type : Expr) : MetaM Bool := do
+    let type ← instantiateMVars type
+    return !type.hasExprMVar && (← Meta.isProp type)
+  for block in found do
+    -- The size of each place inside the block, and whether all goals there, or the term, are propositions.
+    let mut seen : Array (Nat × Bool) := #[]
+    for t in trees do
+      seen := seen ++ (← t.foldInfoM (init := #[]) fun c i (out : Array (Nat × Bool)) => do
+        let some here := i.stx.getRange? | return out
+        unless block.start ≤ here.start && here.stop ≤ block.stop do return out
+        let size := here.stop.byteIdx - here.start.byteIdx
+        match i with
+        | .ofTacticInfo i =>
+          let goals : List MVarId := i.goalsBefore
+          if goals.isEmpty then return out
+          let proof ← { c with mctx := i.mctxBefore }.runMetaM {} <| goals.allM fun (g : MVarId) => g.withContext do
+            try isProof (← g.getType) catch _ => return false
+          return out.push (size, proof)
+        | .ofTermInfo i =>
+          unless here.start == block.start && here.stop == block.stop do return out
+          return out.push (size, ← c.runMetaM i.lctx do
+            try isProof (← Meta.inferType i.expr) catch _ => return false)
+        | _ => return out)
+    -- The largest place is the block itself or its first tactics. Values inside a proof do not matter.
+    let widest := seen.foldl (max · ·.1) 0
+    let proofs := (seen.filter (·.1 == widest)).map (·.2)
+    if proofs.isEmpty || proofs.contains false then
+      return some ⟨block.start, "here Lean chooses a value with a tactic (`by` or `‹ ›`), and the pass message " ++
+        "would not show which one. Write the value itself. In a definition, a tactic may only prove something"⟩
   return none
 
 /-- The number that an operand spells: `1`, `1#8`, `(1)` or `(1 : U8)`. -/
@@ -988,7 +1077,13 @@ def misleading (env : Environment) (new : Std.HashMap Name ConstantInfo) (r : Re
 statement from another definition, so the names in the texts count too. -/
 def leaning (r : Reading) (mine : Array ConstantInfo) (parts : NameSet) : Option Refusal := Id.run do
   for (name, stx) in r.decls do
-    if isTheorem stx && mentions parts name || mine.any (fun ci => ci.name == name && ci matches .thmInfo _) then
+    if isTheorem stx && mentions parts name then
+      return some ⟨stx[1][1].getPos?.getD 0, "the text of the model or of the certify line contains the name " ++
+        s!"{name}, and {name} is a theorem of this file. " ++
+        "The pass message shows only definitions, so a reader could not see what the model takes from it. " ++
+        "Use definitions only. If you mean something else with this name, rename the theorem"⟩
+    -- Not in any text, but the compiled model has it.
+    if mine.any (fun ci => ci.name == name && ci matches .thmInfo _) then
       return some ⟨stx[1][1].getPos?.getD 0, s!"the model uses the theorem {name}. The pass message shows only " ++
         "definitions, so a reader could not see what the model takes from it. Use definitions only"⟩
   return none
@@ -1058,6 +1153,8 @@ def inspect (ctx : InputContext) (start : Nat) (env : Environment) (r : Reading)
     if let some bad := (misfits.find? (·.sure)).map (misplaced ctx start r) <|>
         (patterns.find? (·.sure)).map (·.refusal) then return located ctx start bad
     if let some bad ← typed ctx env patterns then return located ctx start bad
+    if let some bad := renamed env r mine then return located ctx start bad
+    if let some bad ← chosen ctx env r mine then return located ctx start bad
     if let some bad := misleading env new r c.model mine <|> leaning r mine said then return located ctx start bad
     parts := parts.push (shown new r c mine printed)
   let names := r.certs.map fun c => ((new[c.model]?.bind (·.value?)).map parameters).getD []
@@ -1914,6 +2011,12 @@ def impliedClaim (env : Kernel.Environment) (ns layout : Name) (r : Request) (w 
                      lam `u (destination e s m) fun u => lam `v (readable s m a x) fun v =>
                        over lam s m (direct m u none) more [x] [v]) t h }
     | _, _ => fail unknown
+  -- `Spec` begins with `shape = abi`. For any other shape it is false, and the library's claim would follow from it.
+  let some (.defnInfo abi) := env.find? (fn ++ `abi) | fail s!"{r.symbol} has no abi. Report this to the tool owner"
+  unless adds (mkApp3 (mkConst ``Eq [1]) abi.type r.shape (mkConst abi.name))
+      (mkApp2 (mkConst ``Eq.refl [1]) abi.type r.shape) do
+    fail (s!"{r.symbol}: the generated claim is about another shape than the certify line. " ++
+      "Report this to the tool owner")
   let specFor (f : Expr) := mkApp3 (mkConst (fn ++ `Spec)) (mkConst (ns ++ `image)) r.shape f
   let region := `CertiFFI.Card.Walk.Region
   let code := mkConst (claim ++ `Code)

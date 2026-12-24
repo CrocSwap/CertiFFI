@@ -603,6 +603,27 @@ def value_goals(detail):
     return "\n".join(goals)
 
 
+def unread_names(log, source, text):
+    """Lean's warnings on names in the author's definitions. One that looks like a constructor is refused."""
+    # Only whole lines are put before the author's text and after its declarations.
+    lines, at, found = {}, 0, []
+    wanted = text.split("\n")
+    for number, line in enumerate(source.split("\n"), 1):
+        if at < len(wanted) and line == wanted[at]:
+            at += 1
+            lines[number] = at
+    for m in re.finditer(r"(?m)^(?:warning: )?(?:.*/)?Author\.lean:(\d+):\d+: (?:warning: )?(?:Variable name `(.+?)` is "
+                         r"not explicitly referenced|Local variable '(.+?)' resembles constructor '(.+?)')", log):
+        line = lines.get(int(m[1]), 0)
+        if _declaration_at(text, line)[0] not in ("def", "abbrev"):
+            continue
+        require(m[2], f"author file line {line}: in this pattern, {m[3]} fits every value, because Lean takes it for a new "
+                f"variable. It does not mean the constructor {m[4]}. Write .{m[3]}\n    {wanted[line - 1].strip()}")
+        found.append(f"author file line {line}: the name {m[2]} is not used here. In a pattern, such a name fits every "
+                     "value. Check that you mean this")
+    return list(dict.fromkeys(found))
+
+
 def _declaration_at(text, line):
     """The kind and name of the last declaration that starts at or above a line."""
     above = "\n".join(typed_spec._headers(text).split("\n")[:line])
@@ -1217,6 +1238,7 @@ def run_case(elf, source_file, attempt, out, ns, gen, result, interrupted=False)
         again = ask("model", "model", rendered, start, ns)
         result["shown"] = again.pop("shown")
         parameters, result["unsure"] = again.pop("parameters"), elsewhere + again.pop("unsure")
+        result["unsure"] += unread_names((out / "Author.log").read_text(errors="replace"), source, text)
         require(again == reading, "the library changes how the author file is read")
         result["reordered"] = [(model, *order) for model, certify, names in
                                zip(reading["models"], reading["certify"], parameters, strict=True)
