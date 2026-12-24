@@ -8,7 +8,7 @@ function by its symbol and takes the file bytes of the one loaded segment that h
 
 Linux maps whole pages, so another segment on a page of the function can replace its code. `loader` works
 out what each page holds in the end. This reader asks for more and needs no such model: each page of the
-function belongs to one loaded segment only, and that segment is executable and not writable.
+function belongs to one loaded segment only, and that segment is readable, executable and not writable.
 
 Both readers trust the symbol table for the address and the size.
 """
@@ -32,7 +32,7 @@ def _loads(data):
 
 
 def _alone(loads, name, address, size):
-    """Refuse a function that shares a page with another loaded segment, or whose own can be written or not run."""
+    """Refuse a function that shares a page with another loaded segment, or whose own cannot be read or run, or can be written."""
     for page in (4096, 16384, 65536):
         # Larger pages cannot map a segment whose address and file offset differ within a page.
         if page > 4096 and any(length and (start - offset) % page for start, offset, length, _, _ in loads):
@@ -44,8 +44,8 @@ def _alone(loads, name, address, size):
         if len(owners) != 1:
             raise ValueError(f"second ELF reader: {name} shares a {page}-byte page with another load segment" +
                              (". Link with -z max-page-size=65536" if page > 4096 else ""))
-        if owners[0] & 3 != 1:
-            raise ValueError(f"second ELF reader: the load segment of {name} is writable or not executable")
+        if owners[0] & 7 != 5:
+            raise ValueError(f"second ELF reader: the load segment of {name} must be readable and executable, and not writable")
 
 
 def _functions(data, wanted):

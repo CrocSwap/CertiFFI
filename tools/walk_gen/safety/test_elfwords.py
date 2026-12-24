@@ -60,8 +60,8 @@ class ReaderTests(unittest.TestCase):
                 ("larger pages cannot map it", (6, 0x1010, base+0x2010, 16, 16, 0x1000))):
             with self.subTest(name):
                 self.assertEqual(self.read(image(second=second)), (AT, [ADD1, RET]))
-        for perms in (4, 6, 7):
-            with self.subTest(perms=perms), self.assertRaisesRegex(ValueError, "writable or not executable"):
+        for perms in (0, 1, 2, 3, 4, 6, 7):
+            with self.subTest(perms=perms), self.assertRaisesRegex(ValueError, "must be readable and executable, and not writable"):
                 self.read(image(perms=perms))
 
     def test_changed_bytes_and_names(self):
