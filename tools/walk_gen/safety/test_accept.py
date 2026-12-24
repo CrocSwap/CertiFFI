@@ -288,7 +288,7 @@ end {kind}Case
                 models = re.findall(r"models (\w+)", text)
                 self.assertEqual(len(models), len(re.findall(r"(?m)^certify ", text)))
                 self.assertEqual(self.readings(text, attempt), models)
-        named = (HEAD + "namespace Mine\n/-- Doc. -/\nnoncomputable def f (x : U) := x + 1\n"
+        named = (HEAD + "namespace Mine\n/-- Doc. -/\ndef f (x : U) := x + 1\n"
                  "theorem same (x : U) : f x = x + 1 := by\n  unfold f; rfl\nend Mine\n")
         self.assertEqual(self.read(named + cert("Mine.f")), "Mine.f")
         self.assertEqual(self.read(named + "open Mine Nat\n" + cert("f")), "Mine.f")
@@ -313,6 +313,9 @@ end {kind}Case
                       "infixl:65 \" +++ \" => HAdd.hAdd", "syntax \"q\" : term",
                       "@[implemented_by plusOne] def f (x : U) := x", "unsafe def f (x : U) := x",
                       "partial def f (x : U) : U := f x", "private def f (x : U) := x",
+                      "noncomputable def f (x : U) := x", "/-- Doc. -/ noncomputable abbrev f : U := 5",
+                      "noncomputable section", "open Classical", "set_option compiler.small 0",
+                      "def f (x : U) : Option U := f x\npartial_fixpoint",
                       "opaque f : U → U", "run_cmd pure ()", "#eval 1", "#exit", "import Lean",
                       "open Lean", "open Nat (succ)", "open scoped BitVec", "open Nat in def f := 1",
                       "mutual def f := 1 end", "structure S where", "example : True := trivial",
@@ -623,8 +626,6 @@ def sum (ο x₁ : U) : U := ο + x₁
 def both (x : U) : U := A.k x + B.k x + sum x 1
 def many (x : U) : U := {many}
 theorem five : ∃ n : U, n = 5 := ⟨5, rfl⟩
-noncomputable def c : U := five.choose
-noncomputable def hides (x : U) : U := x + c
 def size (n : Nat) (h : 0 < n) : U := BitVec.ofNat 64 n
 theorem more : 0 < 3 := by decide
 def used (x : U) : U := x + size 3 more
@@ -637,9 +638,48 @@ def used (x : U) : U := x + size 3 more
         part, = self.answer(text + cert("many"))["shown"]
         printed = part["definitions"][-1]["printed"]
         self.assertEqual((printed.count("+"), "⋯" in printed), (89, False))
-        for model, theorem in (("hides", "five"), ("used", "more")):
-            with self.assertRaisesRegex(ValueError, f"the model uses the theorem {theorem}"):
-                self.shown(text + cert(model))
+        with self.assertRaisesRegex(ValueError, "the model uses the theorem more"):
+            self.shown(text + cert("used"))
+
+    def test_no_value_comes_out_of_a_fact(self):
+        # Our reader refuses the word `noncomputable`, and Lean compiles none of these without it.
+        facts = """theorem thm : ∃ n : U, n = 5 := ⟨5, rfl⟩
+def fact : ∃ n : U, n = 5 := ⟨5, rfl⟩
+abbrev short : ∃ n : U, n = 5 := ⟨5, rfl⟩
+def Says : Prop := ∃ n : U, n = 5
+def named : Says := ⟨5, rfl⟩
+def both : (∃ n : U, n = 5) ∧ True := ⟨⟨5, rfl⟩, trivial⟩
+def given (m : U) : ∃ n : U, n = m := ⟨m, rfl⟩
+def lifted : PLift (∃ n : U, n = 5) := ⟨⟨5, rfl⟩⟩
+def pair : PProd Nat (∃ n : U, n = 5) := ⟨0, ⟨5, rfl⟩⟩
+def sub : {n : U // ∃ k : U, k = n + 5} := ⟨0, ⟨5, rfl⟩⟩
+def some : Nonempty {n : U // n = 5} := ⟨⟨5, rfl⟩⟩
+theorem width : ∃ n : Nat, n = 64 := ⟨64, rfl⟩
+def size {n : Nat} (_ : BitVec n) : Nat := n
+def Wide : Type := BitVec width.choose
+def Is (x : U) : Prop := x = fact.choose
+def isFive (x : U) : Decidable (Is x) := decidable_of_iff (x = 5) (by unfold Is; rw [fact.choose_spec])
+def one (x : U) : U := match isFive x with | .isTrue _ => 1 | .isFalse _ => 0
+"""  # Lean compiles the last four. A type and a proposition compute nothing, and `isFive` computes `x = 5` as written.
+        values = ("thm.choose", "fact.choose", "short.choose", "named.choose", "both.1.choose", "(given 5).choose",
+                  "lifted.down.choose", "pair.2.choose", "sub.property.choose", "Classical.choose fact",
+                  "(Classical.choice some).val", "(Classical.indefiniteDescription _ fact).val",
+                  "Classical.epsilon (fun n : U => n = 5)", "(⟨5, rfl⟩ : ∃ n : U, n = 5).choose",
+                  "(let h : ∃ n : U, n = 5 := ⟨5, rfl⟩; h.choose)", "(by exact fact.choose)",
+                  "(let y : U := fact.choose; y)", "h where h : U := fact.choose",
+                  "(0 : BitVec width.choose).setWidth 64", "BitVec.ofNat 64 (size (0 : BitVec width.choose))",
+                  "(match Classical.propDecidable (∃ n : U, n = x) with | .isTrue _ => 1 | .isFalse _ => 0)",
+                  "@Classical.ofNonempty U ⟨5⟩", "(Classical.inhabited_of_nonempty ⟨x⟩).default",
+                  "(if 0 < 1 then 5 else fact.choose)")
+        text = HEAD + facts + "".join(f"def v{i} (x : U) : U := x + {v}\n" for i, v in enumerate(values))
+        file = self.dir / "Facts.lean"
+        file.write_text(text.replace("layout Demo from image using AAPCS64\n", ""))
+        found = re.findall(r"Facts\.lean:(\d+):\d+: error(?:\(([\w.]+)\))?", self.lean(str(file)).stdout)
+        first = len((HEAD + facts).splitlines())  # One line is left out above.
+        self.assertEqual(sorted(set(found), key=lambda x: int(x[0])),
+                         [(str(first + i), "lean.dependsOnNoncomputable") for i in range(len(values))])
+        with self.assertRaisesRegex(ValueError, "model fact.choose is not a definition in this file"):
+            self.read(HEAD + facts + cert("fact.choose"))
 
     def test_a_request_must_speak_of_the_code(self):
         item = dict(symbol="bump", model="plusOne", shape=["BoundShape.mk", False, 0, ["none"], 0, 0], cases=[])
