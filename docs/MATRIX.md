@@ -44,7 +44,7 @@ PYTHONPATH=tools python3 -B -m walk_gen.safety.matrix \
 
 Run one command at a time per checkout. If Git rewrites a pinned dependency URL to a canonical local directory, the runner records that local spelling in `mirrors.json` and passes it to Lake with `--packages`. This keeps the Git revision and avoids repeated writes to a shared remote configuration. Each output directory must be new. The runner keeps evidence there and removes its temporary Lean source directory. If an earlier run with the same author file was interrupted, the next run moves the leftover generated sources into `interrupted/` in the new output directory. It refuses to move tracked files, links or unexpected entries.
 
-A pass applies only to direct calls, on processors and systems that meet the conditions under [What a pass means and assumes](#what-a-pass-means-and-assumes). For example, programs inside a virtual machine are not covered.
+A pass applies only on processors and systems, and to calls, that meet the conditions under [What a pass means and assumes](#what-a-pass-means-and-assumes). For example, programs inside a virtual machine are not covered.
 
 ## Accepted inputs
 
