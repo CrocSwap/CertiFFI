@@ -24,6 +24,7 @@
 - A second reader takes the address and the instructions from the binary again, and Lean compares them with the
   generated code.
 - More constants that do not fit their type are refused: shifts, casts, sums, and named or computed constants.
+- A function may now call certified functions with `bl` and continue afterwards. The guide lists the rules.
 
 ## v0.1 (2026-12-22)
 

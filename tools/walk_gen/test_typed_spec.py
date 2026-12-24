@@ -173,7 +173,8 @@ class Spec(unittest.TestCase):
     def test_unsupported_word(self):
         abi = Interface(0, 0)
         for reg in (18, 19, 29, 30, 31):
-            with self.assertRaisesRegex(ValueError, "write to"):
+            name = "SP" if reg == 31 else f"X{reg}"
+            with self.assertRaisesRegex(ValueError, rf"word 0 \(addImm\) writes {name}\. "):
                 emit(listing(("addImm", 1, reg, 0, 1, 0), ("ret", 30)), abi)
         with self.assertRaisesRegex(ValueError, "RET X30"):
             emit(listing(("ret", 3)), abi)

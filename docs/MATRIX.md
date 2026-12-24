@@ -60,7 +60,7 @@ A pass applies only on processors and systems, and to calls, that meet the condi
 | Reduction loop | One literal-initialized accumulator. Empty input must return the seed. Each body path reads one element, advances one element and updates the accumulator. The checker needs proofs for the empty, entry, back and exit paths. |
 | Control flow | The checker decodes every word, including unreachable padding. Branch and fallthrough targets stay inside the declared symbol. A trailing NOP after RET can therefore fail. |
 
-A valid header alone does not guarantee that the instructions are supported. Common gaps include a conditional branch on the data in a reduction loop beyond a zero test, a loop inside a scalar without a `loop` clause and an unsupported loop guard. In a reduction loop, a register that keeps a constant or a value computed before the loop, such as the limit in a saturating sum, is supported. A reduction is refused when the compiler loads only a part of each element, as clang does with `LDRB` for a count of the 64-bit elements that have some bit of a small mask set. Even a recognized load can leave a generated proof gap, as seen with one byte XOR loop. Stores outside the supported array forms, stack frames of functions with arrays or value loops, and calls other than a [final direct branch](#several-functions-and-calls-between-them) need additional contracts. BR and BLR require a proven target set. The checker excludes SB, MRS, MSR and immediate MSR without a DIT/SSBS envelope. Pre-indexed LDP lacks a recorded step. For unscaled byte stores (`STURB`), see [Element by element](#element-by-element). Each executed NOP (HINT #0) costs one step and preserves the flags. A branch that skips padding incurs no steps for the skipped words. The overlapping add and fixed four-word emitters do not support executed NOPs.
+A valid header alone does not guarantee that the instructions are supported. Common gaps include a conditional branch on the data in a reduction loop beyond a zero test, a loop inside a scalar without a `loop` clause and an unsupported loop guard. In a reduction loop, a register that keeps a constant or a value computed before the loop, such as the limit in a saturating sum, is supported. A reduction is refused when the compiler loads only a part of each element, as clang does with `LDRB` for a count of the 64-bit elements that have some bit of a small mask set. Even a recognized load can leave a generated proof gap, as seen with one byte XOR loop. Stores outside the supported array forms, stack frames of functions with arrays or value loops, and calls other than those [described here](#several-functions-and-calls-between-them) need additional contracts. BR and BLR require a proven target set. The checker excludes SB, MRS, MSR and immediate MSR without a DIT/SSBS envelope. Pre-indexed LDP lacks a recorded step. For unscaled byte stores (`STURB`), see [Element by element](#element-by-element). Each executed NOP (HINT #0) costs one step and preserves the flags. A branch that skips padding incurs no steps for the skipped words. The overlapping add and fixed four-word emitters do not support executed NOPs.
 
 - **Constant tables in the program.** A `static const` table is stored in the program and addressed with `ADRP`. A function that reads one is refused. Pass the table's address in a register and declare it as a `roTable` argument, see [Fixed read-only tables](#fixed-read-only-tables).
 - **Vector instructions.** At `-O2` compilers often use vector instructions for loops over arrays. Every loop form refuses them, in some cases with the message "ambiguous walker form". Compile the function with `-O1`, or with gcc also with `-O2 -fno-tree-vectorize`. The certificate then covers that build and not the vectorized one.
@@ -573,7 +573,7 @@ The model never mentions the stack. A spilled value is the same value when it is
 
 **The function need not clear the frame.** Spilled values, including secrets, can remain in memory below SP after return. A pass does not show that they are erased.
 
-Supported accesses are full 64-bit registers at a fixed offset: `STR`, `LDR`, `STP` and `LDP` with an SP base, `STP` with pre-index, `LDP` with post-index, and `ADD` or `SUB` of a constant on SP. `STR X30, [SP, #-16]!` and `LDR X30, [SP], #16`, which save X30 alone, are supported too. The pair alone needs `frame 16`. The function still cannot call another one with `BL`. Every load must follow a store to the same slot on every path. The checker rejects 32-bit or vector spills, a frame pointer (`ADD X29, SP, #0`), every other pre-index `STR` or post-index `LDR` on SP and any other address taken from SP.
+Supported accesses are full 64-bit registers at a fixed offset: `STR`, `LDR`, `STP` and `LDP` with an SP base, `STP` with pre-index, `LDP` with post-index, and `ADD` or `SUB` of a constant on SP. `STR X30, [SP, #-16]!` and `LDR X30, [SP], #16`, which save X30 alone, are supported too. The pair alone needs `frame 16`. A function that calls another one with `BL` has its own rules, see [Several functions and calls between them](#several-functions-and-calls-between-them). Every load must follow a store to the same slot on every path. The checker rejects 32-bit or vector spills, a frame pointer (`ADD X29, SP, #0`) in a function without `BL`, every other pre-index `STR` or post-index `LDR` on SP and any other address taken from SP.
 
 A function with a stack frame may have one conditional branch (`B.cond`, `CBZ` or `CBNZ`) and no other control flow.
 
@@ -611,13 +611,55 @@ If the model of `thrice` used `x + x` instead of `3 * x`, a goal about the argum
 
 The caller's certificate is about the program file that contains both functions. The certificate of a caller assumes that the code of every function it reaches is loaded, under the same conditions as its own code. The pass message says so. A called function can itself end in such a call. Two callers can share one called function.
 
-Limits, each reported by name with the function and the instruction:
+Limits of a call by a final branch, each reported by name with the function and the instruction:
 
 - The caller is straight-line code, and the branch is its only exit. The called function may contain comparisons.
-- Both functions take register words and return a word in X0, with `frame 0` and no use of the stack. A function with a [stack frame](#stack-frames) can be certified in the same file, but it cannot take part in a call.
-- A caller that continues after the call (`bl`) is not supported yet. At `-O1`, GCC often compiles a final call this way. Try `-O2`.
+- Both functions take register words and return a word in X0, with `frame 0` and no use of the stack. A function with a [stack frame](#stack-frames) can be certified in the same file, but it cannot take part in such a final call. It can be called with `bl`, see below.
+- A caller that continues after the call (`bl`) has its own rules, see below. At `-O1`, GCC often compiles a final call this way.
 - The caller must leave X18 to X30 and SP unchanged, like every function that keeps `abi`.
 - Recursion, calls through a register and calls to a function without a `certify` line stop the run.
+
+**Calls in the middle of a function.** A function may also call certified functions with `bl` and continue afterwards. Put the `certify` lines of the called functions first. Each one appears in the value goal as its model:
+
+```lean
+def bump (x : U) : U := x + 1
+
+certify Demo.bump (x : U @ x0) returns x0 frame 0 keeps abi
+  models bump
+
+def once (x : U) : U := bump (3 * x) ^^^ 5
+
+certify Demo.once (x : U @ x0) returns x0 frame 16 keeps abi
+  models once
+```
+
+`once` must save X30, because `bl` overwrites it. So it has a stack frame. The number after `frame` counts the bytes below SP at entry that the function **and the functions it calls** use together. At each call, add what the function has on the stack there and the `frame` of the called function. The largest sum counts, or its own frame if that is larger. If the number is wrong, the message gives the right one. The caller of `once` must provide that much stack. The stack bytes of the called functions are not cleared either. `--interrupted` can be used for these functions, too.
+
+Rules for a function that uses `bl`:
+
+- The code between the calls is straight-line. A called function has no conditional branch either. CSEL and CSET are fine.
+- All arguments and results of the called functions are full 64-bit words.
+- The function restores X30 before `ret`, and keeps X19 to X29 and SP like every function with `keeps abi`. It does not write X18. It may set up a frame pointer with `mov x29, sp`.
+- After a call, the function reads only the result and registers that the called function keeps. The checker counts every register from X0 up to the highest one below X18 that the called function, or a function below it, writes as changed, also one that it does not write itself. GCC sometimes knows better and keeps a value in such a register. Then the checker stops although the program is right. The option `-fno-ipa-ra` can help.
+- The result may not depend on the address of the stack.
+- A called function may have its own frame and may itself use `bl`. It may not end in a final branch to another function.
+- A function that uses `bl` may not itself end in a final branch. GCC and Clang do this at `-O2` when the last call comes at the end. The option `-fno-optimize-sibling-calls` can help.
+
+| Message | What it means |
+| --- | --- |
+| the function and its callees use N bytes below SP, the header says M | Write `frame N`. The caller must then provide N bytes. |
+| x30 missing its entry value | A call overwrites X30, and the function does not save and restore it. Check the listing. |
+| reads xN, which F may have changed | The checker knows the value of xN after the call only if F and the functions below it write no register from xN up to X17. The compiler may have relied on more, see above. Hand-written assembly may also break the calling convention. |
+| reads xN, which is neither an argument nor computed here | An argument is missing in the header, or the code reads a register that nobody has set. |
+| xN is saved after a call that may have changed it | The function must save the register before the call. |
+| F has a conditional branch | Not supported yet for a function that is called with `bl`. A comparison compiled to CSEL or CSET is no branch and is fine. |
+| F has more control flow than one conditional branch | Not supported yet for a function that is called with `bl`. |
+| F ends in a direct branch to another function | Not supported yet for a function that is called with `bl`. |
+| a function that continues after one call cannot end in a direct branch to another function yet | See the last rule. |
+| a function that continues after a call must be straight-line for now | The caller has a branch or a loop. Not supported yet. |
+| F is declared with 32-bit words | Not supported yet for a function that is called with `bl`. |
+| F looks up a table on its stack | Not supported yet for a function that is called with `bl`. |
+| the result depends on the address of the stack | Not supported. |
 
 ### Comparisons
 

@@ -107,6 +107,21 @@ def Frame (bits : Nat) (f : Code) (kept result frame : Nat)
       ∃ g V, atState s g s.regs.SP_EL0 none V t ∧ Kept kept s g ∧
         Versions.Effect (memory s) V bottom frame ∧ reg bits g result = value s
 
+/-- Like `Frame`, for a function that calls others and goes on after each call. The code of every function that it
+`reaches` must be loaded, too. `frame` counts the bytes below the stack pointer that this function and the functions
+below it use together. Afterwards these bytes can hold anything, also numbers that the callees worked with. `steps`
+counts the instructions of all of them. The callees do not appear in the result: `value` is the model of this function
+alone. -/
+def Calls (bits : Nat) (f : Code) (reaches : List Code) (kept result frame : Nat)
+    (steps : State → Nat) (value : State → BitVec bits) : Prop :=
+  ∀ (plan : AccessPlan) (E : Env) (s : State), Called f reaches plan E s <|
+    let bottom := s.regs.SP_EL0 - BitVec.ofNat 64 frame
+    ByteBudget E s bottom frame →
+    (frame ≤ s.regs.SP_EL0.toNat ∧ s.regs.SP_EL0.toNat ≤ 2^55 ∧ s.regs.SP_EL0.toNat % 16 = 0) →
+    Returns plan E s (KitMem.InFootX bottom frame) (steps s) fun t =>
+      ∃ g V, atState s g s.regs.SP_EL0 none V t ∧ Kept kept s g ∧
+        Versions.Effect (memory s) V bottom frame ∧ reg bits g result = value s
+
 /-- `n` bytes from `base` on. -/
 def bytes (base : BitVec 64) (n : Nat) (p : BitVec 64) : Prop := ∃ i < n, p = base + BitVec.ofNat 64 i
 

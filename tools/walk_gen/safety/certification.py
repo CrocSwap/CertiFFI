@@ -2,8 +2,8 @@
 """Assemble checked instruction paths for symbols declared in a Lean source."""
 import re
 
-from . import (array_fold, exit_spec, known_call, linked, record_spec, scalar, scalar_flow, scalar_path, table_lookup,
-               table_spec, typed_spec, value_loop, witnesses, write_spec)
+from . import (array_fold, exit_spec, known_call, known_return, linked, record_spec, scalar, scalar_flow, scalar_path,
+               table_lookup, table_spec, typed_spec, value_loop, witnesses, write_spec)
 from .compose import Gap, compose, scalar_imports
 from . import local_dispatch
 from .compose_render import branch_check
@@ -28,7 +28,7 @@ def plan(fn, interface):
     if bound is None:
         if local_dispatch.selects(fn.rows, interface):
             return local_dispatch.plan(fn.rows, interface)
-        return known_call.plan(fn, interface)
+        return (known_return if known_return.returns(fn) else known_call).plan(fn, interface)
     # An end pointer remains an address term in the access window.
     inputs = {ptr: "ptr", bound: "limit" if interface.end else "n"}
     inputs.update({r: f"arg{r}" for r in interface.parameters})
@@ -199,10 +199,19 @@ def generate(elf, source, namespace, *, author_module=None, author_namespace="")
              if local_dispatch.selects(fn.rows, interfaces[name])}
     paths = _paths(namespace, layout, functions, programs, finish=record, local=local)
     reductions, contracts = [], {}
+    # Callees that return to a certified caller. They get more theorems.
+    called = {call.callee for fn in functions.values() for call in fn.calls if not call.tail}
     for name, fn in functions.items():
         program = programs[name]
         try:
-            if fn.calls:
+            if known_return.returns(fn):
+                for site in fn.calls:
+                    if site.callee in local:
+                        raise Gap(site.word, site.tag, "call", f"in {name}: {site.callee} looks up a table on its "
+                                  "stack. A caller that continues after such a function is not supported yet")
+                contracts[name], body = known_return.reduction(
+                    known_return.Returning(fn, interfaces[name], contracts, namespace, layout, program), name in called)
+            elif fn.calls:
                 known_call.refuse_frames(fn, interfaces)
                 child = contracts.get(fn.calls[0].callee)
                 if child is None:
@@ -215,10 +224,14 @@ def generate(elf, source, namespace, *, author_module=None, author_namespace="")
                 if interfaces[name].length is None and name not in local:
                     contracts[name] = known_call.leaf(fn, interfaces[name],
                                                       scalar.reduction(fn.rows, interfaces[name], program)[0])
+                    if name in called:
+                        body += "\n" + known_return.leaf(fn, interfaces[name], program, contracts[name])
         except Gap as gap:
             if gap.paths:
                 raise
             raise gap.on_paths(p for p in program.paths if gap.word in p.words) from gap
+        except ValueError as exc:
+            raise ValueError(f"in {name}: {exc}") from exc
         reductions.append(section(f"{namespace}.{layout}.{name}", body))
     imports = [namespace + ".Gen.Paths", "CertiFFI.Card.Entry.CallSafety.LoopScalar",
                "CertiFFI.Card.Entry.CallSafety.LoopFold"]
@@ -226,6 +239,8 @@ def generate(elf, source, namespace, *, author_module=None, author_namespace="")
         imports.append("CertiFFI.Card.Entry.CallSafety.BranchValue")
     if any(fn.calls for fn in functions.values()):
         imports.append(known_call.LIBRARY)
+    if called:
+        imports.append(known_return.LIBRARY)
     if record:
         imports.append("CertiFFI.Card.Entry.CallSafety.LoopCompare")
     if any(getattr(abi, "frame", 0) for abi in interfaces.values()):
