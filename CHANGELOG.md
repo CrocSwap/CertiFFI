@@ -126,8 +126,9 @@
   that nonce. Before, the claim allowed any usable one of the first 256 nonces, so a function that chose among them
   could meet it. `ctSignPageAddress` and its text are unchanged. The proof adds only new files.
 - The three results no longer ask that the signing program's system-call filter is installed and that the process is
-  barred from gaining new privileges. The proofs never used these two conditions. So the results can now also apply to
-  calls that the program makes before it locks itself down. We have not shown that they do.
+  barred from gaining new privileges. The proofs never used these two conditions. So these two conditions no longer
+  exclude the calls that the program makes before it locks itself down. All other conditions stay, for example that
+  everything the function needs is in RAM. We have not shown that these calls meet them.
 
 ## v0.1 (2026-12-22)
 
@@ -155,9 +156,9 @@
 - Change of 2026-12-24: v0.1 claimed its results also for runs that Linux pauses only for page faults.
   We no longer count that as a result of v0.1, for any of the three, because v0.1 has no worked example
   with a page fault. The theorems have not changed.
-- Addition of 2026-12-24: the v0.1 results about the comparison did not cover the call that the signing program
-  itself makes, because it comes before the program has locked itself down, and v0.1 asked for that. The
-  README did not say so.
+- Addition of 2026-12-24: the v0.1 results about the comparison did not cover the call that the signing program itself
+  makes, because it comes before the program has locked itself down, and v0.1 asked for that. The README did not say so.
+  For the same reason the v0.1 signing result did not cover the program's first signing call, a trial with a test key.
 - Addition of 2026-12-24: if a virtual machine has run on the computer since it was started, it is possible
   that none of the three results applies, not even to a run without interruption. It can leave a value in
   MAIR_EL1, a hidden setting of the processor, that the conditions don't allow. The theorems have always

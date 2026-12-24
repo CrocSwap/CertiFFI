@@ -72,8 +72,9 @@ and then with the real key. We don't know whether these two calls meet all our c
 check, we found none that they break. Several we could not check. The program locks its memory only after the first
 call, the trial, and we found nothing else that makes sure that the pages the trial needs are in RAM then. In the same
 12 test runs they were. [What we don't know](#what-we-dont-know-about-the-real-signing-call) lists those that we know of
-for the second call. The same points are open for the trial, and also whether its pages are in RAM. We saw these calls
-in the program's code and in test runs.
+for the second call. The same points are open for the trial, and also whether its pages are in RAM. We compared the code
+and tables in memory with the file only at the second call, not at the trial. We saw these calls in the program's code
+and in test runs.
 
 **For the comparison function and for signing, we also claim runs that Linux interrupts. For the comparison function
 only, we also claim runs that Linux pauses for page faults.** We don't claim runs with a page fault for signing,
@@ -343,11 +344,16 @@ check your own if you use another one. The list may not be complete. If you miss
   those. For a single thread it matters if Linux, a device or another process uses the same memory at the same time, or
   if this memory, or memory close beside it, is also mapped in another way, for example uncached. We assume that
   neither happens.
-- **Root and other privileged programs.** They can change the program's memory. We assume that they don't.
+- **Other programs.** Root and other privileged programs can change the program's memory. Depending on the system's
+  settings, an ordinary program of the same user can do it too, for example a debugger or the program that started it.
+  We assume that none of them does.
 - **Where the assumptions are listed.** Those that we track have a row each, with the evidence that we have: for Linux
-  and the GB10 in [OSWitness](https://github.com/CrocSwap/OSWitness) (deploy/hosts/gb10/premises.tsv), for the Arm
-  model in [IsaWitness](https://github.com/CrocSwap/IsaWitness) (premises.tsv), and for the signing program
-  [here](CertiFFI/Programs/Signer/Evidence/premises.tsv).
+  and the GB10 in [OSWitness](https://github.com/CrocSwap/OSWitness) (deploy/hosts/gb10/premises.tsv), for the Arm model
+  in [IsaWitness](https://github.com/CrocSwap/IsaWitness) (premises.tsv), and for the signing program in two files:
+  [mathematical facts and processor model](CertiFFI/Programs/Signer/Evidence/premises.tsv) and [the program and its
+  process](CertiFFI/Programs/Signer/Evidence/programs/signer-v2/premises.tsv). The second file was written for the
+  comparison function, and its rows are still marked as pending. Most of them speak about the time after the program has
+  locked itself down. The comparison and the trial signing call come before that.
 - **Cached address translations.** Our model reads the page tables on every memory access. A real processor keeps
   copies of earlier translations. We assume that such a copy gives the program the same bytes as the current page
   tables would, and never more permissions. If it gives fewer, the access faults and is repeated. That counts as a page
