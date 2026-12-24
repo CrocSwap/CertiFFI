@@ -587,6 +587,23 @@ certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi
             self.assertIn("No device memory may be mapped anywhere in the program's address range, even if the "
                           "program has no permission to access it or the function does not use it.", text)
 
+    def test_the_line_under_pass_in_its_four_cases(self):
+        """D3958, R3 6278: right under PASS, what a pass covers as to interrupts."""
+        first = ("calls that run from the first instruction to the return without an interrupt, a page fault or a "
+                 "signal.")
+        self.assertEqual(matrix.uninterrupted({}),
+                         f"This pass covers only {first} On Linux an interrupt can come at any time. With "
+                         "`--interrupted` the tool also tries to prove what holds then.\n")
+        self.assertEqual(matrix.uninterrupted({"interrupted": {"symbols": ["f", "g"], "missing": {}}}),
+                         f"The certificate covers only {first} For interrupts and page faults, see INTERRUPTED RUNS "
+                         "below.\n")
+        self.assertEqual(matrix.uninterrupted({"interrupted": {"symbols": ["f"], "missing": {"g": {}}}}),
+                         f"The certificate covers only {first} For interrupts and page faults, see INTERRUPTED RUNS "
+                         "below. It does not hold for every function: see NO RESULT FOR INTERRUPTED RUNS.\n")
+        self.assertEqual(matrix.uninterrupted({"interrupted": {"symbols": [], "missing": {"f": {}}}}),
+                         f"This pass covers only {first} On Linux an interrupt can come at any time. The tool found "
+                         "no result for such calls, see NO RESULT FOR INTERRUPTED RUNS below.\n")
+
     def test_pass_names_its_files_and_the_approved_sentences(self):
         """D, E, text 25, text 33 points 1 and 2 (D3875), each where it applies and nowhere else."""
         report = dict(stage="complete", status="pass", abi="scalar", accepted={
@@ -605,7 +622,9 @@ certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi
                      head="c" * 40, local=False)
         text = summary(report | dict(files=files, unsigned=matrix.unsigned("def f (a b : U) : U := a >>> 1")))
         self.assertTrue(text.startswith(
-            "PASS  Demo.f.certified\nProgram file: demo.elf, sha256 " + "a" * 64 + ". Author file: demo.lean, "
+            "PASS  Demo.f.certified\nThis pass covers only calls that run from the first instruction to the return "
+            "without an interrupt, a page fault or a signal. On Linux an interrupt can come at any time. With "
+            "`--interrupted` the tool also tries to prove what holds then.\nProgram file: demo.elf, sha256 " + "a" * 64 + ". Author file: demo.lean, "
             "sha256 " + "b" * 64 + ". CertiFFI commit " + "c" * 40 + ". This pass is about this program file only. "
             "If the file that you use has another hash, run the tool again.\nModel: f,"), text[:400])
         self.assertIn("\n`>>>` on words means unsigned numbers: the word with all bits set is "

@@ -84,7 +84,7 @@ class BlockTests(unittest.TestCase):
     def test_every_pass_and_every_refusal_shows_it(self):
         found = read("--| Return the larger one.\n" + FILE)
         text = matrix.summary(PASS | dict(request=found))
-        self.assertTrue(text.startswith("PASS  Demo.f.certified\nREQUEST, as it stands"))
+        self.assertTrue(text.startswith("PASS  Demo.f.certified\n" + matrix.uninterrupted(PASS) + "REQUEST, as it stands"))
         self.assertLess(text.index("  | Return the larger one."), text.index("Model: f"))
         for report in (dict(status="error", stage="inventory", reason="wrong or dirty checkout"),
                        dict(status="gap", stage="generate", reason="unsupported"),

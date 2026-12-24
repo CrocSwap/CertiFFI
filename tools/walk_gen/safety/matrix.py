@@ -793,6 +793,23 @@ SETUP = ("The processor and system must meet the setup conditions listed in docs
          "virtual machine is outside this guarantee.")
 
 
+def uninterrupted(report):
+    """The line right under PASS (D3958, R3 6278): a pass covers only calls without an interrupt."""
+    without = ("calls that run from the first instruction to the return without an interrupt, a page fault or a "
+               "signal.")
+    if "interrupted" not in report:
+        return (f"This pass covers only {without} On Linux an interrupt can come at any time. With `--interrupted` "
+                "the tool also tries to prove what holds then.\n")
+    asked = report["interrupted"]
+    if not asked.get("symbols"):
+        return (f"This pass covers only {without} On Linux an interrupt can come at any time. The tool found no "
+                "result for such calls, see NO RESULT FOR INTERRUPTED RUNS below.\n")
+    line = (f"The certificate covers only {without} For interrupts and page faults, see INTERRUPTED RUNS below.")
+    if asked.get("missing"):
+        line += " It does not hold for every function: see NO RESULT FOR INTERRUPTED RUNS."
+    return line + "\n"
+
+
 def files(report):
     """Text 33 point 2: which files the pass is about. The values are those of before.json."""
     if "files" not in report:
@@ -959,6 +976,7 @@ def _summary(report):
             "The certificate above covers runs without interruption only.\n"
             for fn, gap in asked["missing"].items())
         return (f"PASS  {theorem}\n"
+                f"{uninterrupted(report)}"
                 f"{files(report)}"
                 f"{request_text.block(report['request'], True) if 'request' in report else ''}"
                 f"{subject}: {models}, as defined in the author file.\n"

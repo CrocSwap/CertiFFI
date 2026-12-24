@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The pass message now says in its second line that a pass covers only calls without an interrupt, a page fault
+  or a signal. That was always so. Before, it stood in a long sentence further down.
 - **The pass message now says which part of a result it does not check.** Some functions return a part of their
   result in X1. In C these are a struct of more than 8 bytes and a 128-bit number. In Rust it is common: `Option`,
   `Result` and pairs of numbers often come back in X0 and X1, even if they are small. For an `Option<u64>`, X0 says
