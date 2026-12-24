@@ -4,9 +4,12 @@ public import CertiFFI.Card.Replayed.Record
 public import CertiFFI.Card.Interrupt.OriginTop
 import OSWitness.Standard.V1TraceShape
 public section
-/-! Every completed EL0 cycle has a recorded hardware trace. The start state
-supplies the control settings, table separation and the fetch address. Nothing
-is asked about the instruction or its memory accesses. -/
+/-! Every completed EL0 cycle of the Sail model can be written in the format of a hardware trace.
+The start state supplies the control settings, table separation and the fetch address. Nothing is
+asked about the instruction or its memory accesses.
+
+The trace is built from the Sail run. That a real machine produces it is not proved: `HwISA` of a
+real machine stays a premise. -/
 namespace CertiFFI.Card.Replayed
 open IsaWitness.Std.MemModel IsaWitness.Std.MemModel.Bridge
 open IsaWitness.Std.MemModel.Bridge.WalkDisj IsaWitness.Std.MemModel.Bridge.WalkDisj.Origins
