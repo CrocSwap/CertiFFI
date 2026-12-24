@@ -6,6 +6,7 @@
     "CertiFFI/Programs/DemoProbe/Function/Far/Gen/Entry.lean",
     "CertiFFI/Programs/DemoProbe/Function/Far/Gen/EntryRecordedRegion.lean",
     "CertiFFI/Programs/DemoProbe/Function/Far/Gen/Leaf.lean",
+    "CertiFFI/Programs/DemoProbe/Function/Gen/Cases.lean",
     "CertiFFI/Programs/DemoProbe/Function/Gen/Image.lean",
     "CertiFFI/Programs/DemoProbe/Function/Gen/Paths.lean",
     "CertiFFI/Programs/DemoProbe/Function/Gen/Witnesses.lean",
