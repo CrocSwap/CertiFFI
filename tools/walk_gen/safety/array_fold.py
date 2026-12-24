@@ -12,7 +12,7 @@ from . import compare_value, loop_condition
 from .transfer import writes_flags
 from .loop_paths import zero_registers
 from .loop_join import Arm, Split, select
-from .loop_memory import SIGNED, access, effective
+from .loop_memory import EXTENDS, SIGNED, access, effective
 from .loop_stop import REVERSED_ORDER
 from .record_spec import RecordInterface
 from .scalar import operation
@@ -494,9 +494,7 @@ def _update(r, i, prev, nxt, data="d", *, decrement=False):
     elif t.startswith("ld"):
         rn, size, rt, _, wb = access(r)
         if t in SIGNED:
-            raise Gap(i, t, "load", "the code extends an element with its sign. Loops of this form support only loads that "
-                      "extend with zeros, also if the model extends with the sign. In C this comes from a signed element "
-                      "type, for example int8_t")
+            raise Gap(i, t, "load", f"the code {EXTENDS}")
         def load(z):
             put = f"{g}.setIfInBounds {rt} {z}"
             if wb is not None:

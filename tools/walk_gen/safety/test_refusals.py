@@ -67,6 +67,15 @@ class RefusalTests(unittest.TestCase):
                 self.assertEqual(bool(matrix.vector(f"unsupported or ambiguous walker form at f[3] {word:#010x}")), vector)
         self.assertEqual(matrix.vector("another reason"), "")
 
+    def test_signed_post_index(self):
+        # ldrsb x1, [x2], #1; ldrsh x1, [x2], #2; ldrsw x1, [x2], #4; ldrsb w4, [x1, #1]!
+        for word in (0x38801441, 0x78802441, 0xB8804441, 0x38C01C24):
+            self.assertIn("This instruction extends an element with its sign",
+                          matrix.vector(f"unsupported or ambiguous walker form at f[4] {word:#010x}"))
+        # ldrb w4, [x1], #1; ldr x4, [x1], #8; ldrsb w4, [x1, x3]; ldursb w4, [x1, #1]; ldaddal w1, w2, [x0]
+        for word in (0x38401424, 0xF8408424, 0x38E36824, 0x38C01024, 0xB8E10002):
+            self.assertEqual(matrix.vector(f"unsupported or ambiguous walker form at f[4] {word:#010x}"), "")
+
     def test_declarations(self):
         self.assertIn("(k : U @ x2), and write k.setWidth 32", self.reason(
             "certify Demo.f (xs : roArray U32 @ x0 length x1) (k : U32 @ x2) returns x0 frame 0 keeps abi\n"
