@@ -226,6 +226,48 @@ certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi
                 if reason:
                     self.assertIn(reason, report["reason"])
 
+    def test_a_result_outside_x0(self):
+        """A certificate about a scratch register is true, but its reader takes it for the result of the C function."""
+        def said(reg):
+            return (f"The certify line reads the result from {reg}. A C function returns a number or an address " +
+                    ("of up to 8 bytes in x0. Only a result of 16 bytes also uses x1" if reg == "x1" else
+                     "in x0, so a C caller does not see this value"))
+        two = "certify Demo.a (x : U @ x1) returns x0 frame 0 keeps abi\n  models f\n"
+        for clause, reg in (("(a : U32 @ x0) (b : U32 @ x1) returns U32 @ x8", "x8"), ("(x : U @ x0) returns x1", "x1"),
+                            ("(x : U @ x0)\n  returns\n  U32 @\n  x10", "x10"),
+                            ("(xs : roArray U @ x2 length x3) returns ptr xs @ x2 or null", "x2"),
+                            ("(d : woArray U8 @ x4 length x2) (v : U8 @ x1) returns ptr d @ x4", "x4"),
+                            ("(d : woArray U8 @ x4 length x2) (s : roArray U8 @ x1 length x2) returns ptr d @ x4 disjoint d s", "x4"),
+                            ("(returns : U @ x5) returns x0", None), ("(x : U32 @ x8) returns U32 @ x0", None),
+                            ("(xs : roArray U @ x2 length x3) returns ptr xs @ x0 or null", None),
+                            ("(x1 : rwArray U32 @ x3 fixed 4) returns void", None),
+                            ("(x1 : rwArray U8 @ x3 length x2) (x2 : roArray U8 @ x1 length x2) returns void disjoint x1 x2", None)):
+            line = f"certify Demo.ab {clause} frame 0 keeps abi"
+            text = f"-- certify Demo.ab (\nlayout Demo from image using AAPCS64\n{two}{line}\n  models f\n"
+            with self.subTest(clause):
+                self.assertEqual(matrix.other_result(text, "".join(line.split())),
+                                 reg and "author file line 5: " + said(reg))
+        line = "certify Demo.bump (x : U @ x0) returns x8 frame 0 keeps abi"
+        with TemporaryDirectory() as tmp:
+            out = Path(tmp)
+            (out / "bump.elf").write_bytes(b"")
+            (out / "Input.lean").write_text(f"layout Demo from image using AAPCS64\n{line}\n  models plusOne\n")
+            (out / "before.json").write_text('{"elf": "same"}')
+            report, asked = {"sources": {}, "commands": {}}, []
+
+            def reader(out, key, command, result):
+                asked.append(key)
+                return json.dumps({"models": ["plusOne"], "certify": [line]}) if key == "syntax" else ""
+            with (patch.object(certification, "generate", return_value={"Image": "", "Witnesses": ""}),
+                  patch.object(certification, "cases", return_value={}), patch.object(matrix, "check_reading"),
+                  patch.object(matrix, "record_command", side_effect=reader),
+                  patch.object(matrix, "local_mirrors", return_value=["lake"]),
+                  patch.object(matrix.linked, "load_image", return_value={"bump": SimpleNamespace(rows=(), calls=())}),
+                  patch.object(matrix.elfwords, "read", return_value=("same", {"bump": [4096, [1, 2]]}))):
+                run_case(out / "bump.elf", out / "Input.lean", 1, out, "Test", out / "tmp", report)
+        self.assertEqual(asked[-1], "syntax")
+        self.assertEqual(summary(report), f"Check failed at declaration. ValueError: author file line 2: {said('x8')}.")
+
     def test_preflight_before_toolchain(self):
         declaration = ("layout Demo from image using AAPCS64\n"
                        "certify Demo.bump (x : U @ x0) returns x0 frame 0 keeps abi\n"
