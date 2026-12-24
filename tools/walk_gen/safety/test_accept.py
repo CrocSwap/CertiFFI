@@ -971,8 +971,8 @@ theorem Demo.bump.{name} : Stand.Demo.bump.InterruptedSpec Stand.image {shape} {
             self.compile(module, f"import {self.NS}.Author\n" if module == "Gen.Witnesses" else file.read_text())
         def ask(*asked):
             shape = ["BoundShape.mk", False, 0, ["none"], 0, 0]
-            request = json.dumps([dict(symbol=fn, model=model, shape=shape, cases=[], interrupted=fn in asked)
-                                  for fn, model in (("bump", "plusOne"), ("score", "twice"))])
+            request = json.dumps([dict(symbol=fn, model=model, shape=shape, cases=[], interrupted=fn in asked,
+                                       code="not compared") for fn, model in (("bump", "plusOne"), ("score", "twice"))])
             return decision(self.lean("--run", str(ACCEPT), "accept", self.NS, "Demo", request).stdout)
         self.assertEqual(ask("bump")["theorems"],
                          ["Demo.bump.certified", "Demo.bump.interrupted", "Demo.score.certified"])
