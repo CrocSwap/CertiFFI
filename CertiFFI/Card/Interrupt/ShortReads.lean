@@ -14,7 +14,7 @@ open IsaWitness.Std IsaWitness.ModelIface.Model
 open IsaWitness.Forms.Impl IsaWitness.Forms.Impl.LdstKit
 open IsaWitness.Forms.Impl.SimdAccess
 open IsaWitness.ModelIface
-open IsaWitness.Forms.Impl.Forms.AddSubShift (rd64 writeX64 set_after)
+open IsaWitness.Forms.Impl.Forms.AddSubShift (rd64 writeX64)
 set_option autoImplicit false
 set_option maxRecDepth 40000
 
@@ -64,14 +64,33 @@ private theorem sctlr1 (h : Agree shortReads r r') :
 private theorem sctlr2 (h : Agree shortReads r r') :
     Register.SCTLR_EL2.get r = Register.SCTLR_EL2.get r' := bank h .SCTLR_EL2 (by decide +kernel)
 
+/-! The regime checks written out, so that the proofs below need only public names. -/
+private def el2List (r : Regs) : List Nat :=
+  if hasEL2 r && hasEL3 r then
+    if !nonSecure r && secureEL2 r then [490, 490, 487, 488] else [490]
+  else []
+
+private def hostList (r : Regs) : List Nat :=
+  if featureAt r .FEAT_VHE then
+    (if hasEL3 r then [490, 487, 488] else [487, 488]) ++ el2List r
+  else []
+
+private def hostOn (r : Regs) : Bool := featureAt r .FEAT_VHE && el2At r && hostBits r
+
 theorem sites (h : Agree shortReads r r') : regime0Sites r = regime0Sites r' := by
   have f : featureAt r = featureAt r' := funext (feature h)
-  unfold regime0Sites hostSites el2Sites hasEL2 hasEL3 nonSecure secureEL2
+  have e : ∀ q, regime0Sites q = (if hasEL3 q then [490, 487, 488] else []) ++ hostList q :=
+    fun _ => rfl
+  rw [e,e]
+  unfold hostList el2List hasEL2 hasEL3 nonSecure secureEL2
   rw [f,scr h]
 
 theorem control (h : Agree shortReads r r') : sctlr0 r = sctlr0 r' := by
   have f : featureAt r = featureAt r' := funext (feature h)
-  unfold sctlr0 hostAt hostBits el2At hasEL2 hasEL3 nonSecure secureEL2 secureEL2Allowed
+  have e : ∀ q, sctlr0 q = if hostOn q then Register.SCTLR_EL2.get q else Register.SCTLR_EL1.get q :=
+    fun _ => rfl
+  rw [e,e]
+  unfold hostOn hostBits el2At hasEL2 hasEL3 nonSecure secureEL2 secureEL2Allowed
   rw [f,scr h,hcr h,sctlr1 h,sctlr2 h]
 
 theorem x (n : BitVec 5) (h : Agree shortReads r r') : rd64 n r = rd64 n r' := by
@@ -95,6 +114,13 @@ theorem spe : speTail.Reads shortReads := by
   rcases hl with rfl | rfl | rfl <;>
     simp [Loc.copy,speGPR,hs]
 
+private theorem setTwice (v : Vector (BitVec 64) 31) (i : Nat) (a : BitVec 64) (h : i < 31) :
+    (v.setIfInBounds i a).set i a h = v.setIfInBounds i a := by
+  ext j hj
+  by_cases e : i = j
+  · subst e; simp [Vector.getElem_set, Vector.getElem_setIfInBounds]
+  · simp [Vector.getElem_set, Vector.getElem_setIfInBounds, e]
+
 theorem setX (d : BitVec 5) (v : BitVec 64) (hk : k.Reads shortReads) :
     (IsaWitness.Forms.Impl.LdstKit.setX d v k).Reads shortReads := by
   refine .setRegs (fun _ _ _ _ _ _ => ?_) hk
@@ -105,7 +131,7 @@ theorem setX (d : BitVec 5) (v : BitVec 64) (hk : k.Reads shortReads) :
     have ne : d.toNat ≠ 31 := by omega
     simp only [List.mem_singleton] at hl
     subst l
-    simp [writeX64,ne,Loc.copy,set_after]
+    simp [writeX64,ne,Loc.copy,setTwice]
   · simp at hl
 
 theorem writeback (n : BitVec 5) (wb : Bool) (a : BitVec 64) :

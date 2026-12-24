@@ -114,7 +114,7 @@ private theorem bitZero {w : BitVec 32}
   exact ReadyAt.bitTest small h.calls (.see _) (.see _) h.brbe _ _ _ _ _
 
 private theorem bitNonzero {w : BitVec 32}
-    (enc : TBNZ.encode (⟨w.extractLsb' 31 1,w.extractLsb' 19 5,w.extractLsb' 5 14,w.extractLsb' 0 5⟩) = w) :
+    (enc : TBNZ.data.encode (⟨w.extractLsb' 31 1,w.extractLsb' 19 5,w.extractLsb' 5 14,w.extractLsb' 0 5⟩) = w) :
     SiteAt Rat Rel Stop R @okCall m a w := by
   let x : TBNZ.Fields := ⟨w.extractLsb' 31 1,w.extractLsb' 19 5,w.extractLsb' 5 14,w.extractLsb' 0 5⟩
   conv => rhs; rw [← enc]
