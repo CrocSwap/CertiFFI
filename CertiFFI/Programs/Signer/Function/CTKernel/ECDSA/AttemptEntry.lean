@@ -22,8 +22,10 @@ open CertiFFI.Programs.Signer.Runtime (LaunchRecord)
 open CertiFFI.Programs.Signer.Runtime.EntryCard
 open Linked Gen.CtEcdsaSignInnerBlocks
 
+variable [CertiFFI.Programs.Signer.Function.Card.CTKernel.Load]
+
 theorem witnessSymbols (a : CtSignArgs) :
-    SymbolsAt (imageEnv witnessLayout a witnessImage) witnessLayout.textBase where
+    SymbolsAt (imageEnv Load.layout a witnessImage) Load.layout.textBase where
   toSymbolsAt := V.witnessSymbols a
   add := fromSymbol (unit := scalarUnit) Symbols.ctScAdd (by decide +kernel)
   neg := fromSymbol (unit := scalarUnit) Symbols.ctScNeg (by decide +kernel)
@@ -36,9 +38,9 @@ variable {hp : Secp.CoprimeP} {cl : Secp.Closed hp} {ha : Secp.Assoc hp}
 
 include hf in
 theorem entryAttempt (ctx : Bytes 200)
-    (x : CtSignX witnessLayout a witnessImage F sk msg nd r k s) :
-    Attempted (imageEnv witnessLayout a witnessImage) (innerBase witnessLayout)
-      ((entryCall s (Secp.spec hp cl ha hs) ctx sk msg nd).inner (envBase witnessLayout)) := by
+    (x : CtSignX Load.layout a witnessImage F sk msg nd r k s) :
+    Attempted (imageEnv Load.layout a witnessImage) (innerBase Load.layout)
+      ((entryCall s (Secp.spec hp cl ha hs) ctx sk msg nd).inner (envBase Load.layout)) := by
   rw [innerLocation]
   exact attempt hp cl ha hs
     (machine (witnessCode x.system.disjoint) (witnessSymbols a) hp hf)
@@ -46,9 +48,9 @@ theorem entryAttempt (ctx : Bytes 200)
 
 include hf in
 theorem entryBodies (ctx : Bytes 200)
-    (x : CtSignX witnessLayout a witnessImage F sk msg nd r k s) :
-    Bodies (imageEnv witnessLayout a witnessImage) (innerBase witnessLayout)
-      ((entryCall s (Secp.spec hp cl ha hs) ctx sk msg nd).inner (envBase witnessLayout)) :=
+    (x : CtSignX Load.layout a witnessImage F sk msg nd r k s) :
+    Bodies (imageEnv Load.layout a witnessImage) (innerBase Load.layout)
+      ((entryCall s (Secp.spec hp cl ha hs) ctx sk msg nd).inner (envBase Load.layout)) :=
   ⟨entryAttempt hf hs ctx x,V.entryVerify hf hs ctx x⟩
 
 end CertiFFI.Programs.Signer.Function.CTKernel.ECDSA.Inner.A

@@ -3,6 +3,7 @@ module
 public import CertiFFI.Programs.Signer.Function.CTKernel.ECDSA.AttemptReach
 
 @[expose] public noncomputable section
+attribute [local instance] CertiFFI.Programs.Signer.Function.Card.CTKernel.Load.signed
 namespace CertiFFI.Programs.Signer.Function.CTKernel.ECDSA.Inner.A
 open CertiFFI.Card.Interrupt.Entry
 open CertiFFI.Programs.Signer.Function.Card.EcdsaSign
@@ -67,11 +68,10 @@ theorem entryInverse {hp : Secp.CoprimeP} {cl : Secp.Closed hp} {ha : Secp.Assoc
   obtain ⟨imm,bl⟩ := pr.links.attempt
   have enter : Contract E pc (A.start base) (atSnap s v) (atSnap s (linked pc v)) :=
     stepBl pr.image.good pr.image.det imm bl.code pr.links.attemptEntry bl.continues bl.safe
-      bl.form rfl (by rw [bl.dest]; exact pr.links.attemptLow) bl.dest
+      bl.form rfl (Nat.lt_of_le_of_lt (Nat.le_of_eq (congrArg BitVec.toNat bl.dest)) pr.links.attemptLow) bl.dest
   have mach : Machine E base (witnessLayout.textBase + scalarUnit)
       (witnessLayout.textBase + V.pointUnit) (witnessLayout.textBase + V.fieldUnit) := by
-    unfold base
-    rw [innerLocation]
+    rw [show base = witnessLayout.textBase + innerUnit from innerLocation]
     exact machine (witnessCode x.system.disjoint) (witnessSymbols a) hp hf
   have body := toInverse mach (V.secpCurve hp cl ha) access h
     (generatorView (V.generator (entryPoints (Secp.spec hp cl ha hs) ctx x)) h)

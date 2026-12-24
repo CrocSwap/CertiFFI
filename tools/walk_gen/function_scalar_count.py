@@ -83,7 +83,7 @@ def Result (z : Args) (s₀ : State) (a : Limbs4) : State → Prop :=
   obtain ⟨a,ra⟩ := readPair h.memory h.span1
 {OUTPUT}  have pr : ∀ i < {end}, omitPC plan (Live.loc {end}) (Live.loc i) = some ({name}.operands i,8) := by
     intro i hi
-    have ne := (by decide +kernel : ∀ j : Fin {end}, Live.loc j.val ≠ Live.loc {end}) ⟨i,hi⟩
+    have ne := (by by_distance : ∀ j : Fin {end}, Live.loc j.val ≠ Live.loc {end}) ⟨i,hi⟩
     exact (omitPC_away plan ne).trans (rows i (Nat.lt_trans hi (by decide)))
   have childRows : Standalone.{c}.Placed (omitPC plan (Live.loc {end})) := by
     intro i hi
@@ -99,7 +99,7 @@ def Result (z : Args) (s₀ : State) (a : Limbs4) : State → Prop :=
       exact Live.childClear_{c} _ (by decide)
     obtain ⟨_,_,b,t,_,r,_,_,last,out,ret,log⟩ :=
       Standalone.{c}.liveReturn k good det code ready ok
-        (show (pc_{pc} + 4#64).toNat < 2^55 by decide +kernel)
+        (show (pc_{pc} + 4#64).toNat < 2^55 by by_address)
         ⟨_,code _ _ continuation_{pc}⟩ childRows jump atY
     exact ⟨t,r.append last,out,ret,log⟩) start
   have bot : sp + (-{depth}#64) = z.stack := by unfold sp; rw [h.sp]; bv_omega
@@ -110,7 +110,7 @@ def Result (z : Args) (s₀ : State) (a : Limbs4) : State → Prop :=
     (stopAt_safe good _) (stopAt_det det _) s₀ (base {name}.listing) (base {c}.listing)
     {imm}#26 (clear.code code) (clear.in{c}.code code)
     (code.stoppedBl bl_{pc} (clear.here {pc} (by decide)) (clear.in{c}.here 0 (by decide)))
-    (by decide +kernel) (by decide +kernel) (by decide +kernel)
+    (by by_address) (by by_address) (by by_address)
     g sp none V z.p0 z.p1 z.x2.toNat z.x2.isLt a h.reg0 h.reg1 arg
     (by apply Scalar.{name}.SqrNStackOK.ofBudget; rw [bot]; exact stackStop.mpr h.budget.toStackBudget)
     (by rw [bot]; exact awayData h.apart1 h.frame.low h.span1.low)

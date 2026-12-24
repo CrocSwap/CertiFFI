@@ -23,7 +23,7 @@ theorem World.site{idx} {bind.inputs} {{t : StateSnap}} (h : {bind.invariant}) :
   have hit := ctx.scope.rows {idx} (by decide)
   have branch := ctx.code.bl {incoming}.bl_{idx}
   unfold {incoming}.pc_{idx} at branch
-  have self : base = Shared.base Gen.{name}.listing := ctx.linkedBase
+  have self : base = Shared.base Gen.{name}.listing := ctx.linkedBase.trans (by same_base)
   rw [← ctx.linkedBase, ← self] at branch
   refine ⟨_,_,width{name} {idx},branch,hit,by decide +kernel,?_⟩
   intro u v start snap bp run
@@ -42,7 +42,7 @@ def world(p, owner, child_symbol, subframe, binds, modules, facts):
     reserve = depth - frame
     require(reserve >= subframe > 0, "nested stack footprint")
     imports = [program().kernel + "." + m for m in modules]
-    imports += [program().card + ".MappedWalk", "CertiFFI.Card.Entry.RecordedRecent",
+    imports += [program().card + ".LoadInner", program().card + ".MappedWalk", "CertiFFI.Card.Entry.RecordedRecent",
                 f"{program().card}.Standalone.{name}Scope", f"{program().card}.Standalone.{name}To{child}",
                 f"{program().card}.Standalone.{child}PlacedRegion"]
     text = lean_header().replace(program().card + ".WindowFacts", "\npublic import ".join(imports))

@@ -6,6 +6,7 @@ public import CertiFFI.Programs.Signer.Function.CTKernel.ECDSA.VerifyEntry
 /-! Exercise the verifier at an actual cut of the shared signing path.
 The path prefix and its caller snapshot come from the signing run. -/
 @[expose] public noncomputable section
+attribute [local instance] CertiFFI.Programs.Signer.Function.Card.CTKernel.Load.signed
 namespace CertiFFI.Programs.Signer.Function.CTKernel.ECDSA.Inner.V
 open CertiFFI.Card.Interrupt.Entry
 open CertiFFI.Card Walk.OpStep Walk.Region

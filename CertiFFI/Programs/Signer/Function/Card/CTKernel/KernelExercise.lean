@@ -5,6 +5,7 @@ public import CertiFFI.Programs.Signer.Function.Card.CTKernel.ModelExercise
 import CertiFFI.Card.WitnessType
 
 public section
+attribute [local instance] CertiFFI.Programs.Signer.Function.Card.CTKernel.Load.signed
 namespace CertiFFI.Programs.Signer.Function.Card.CTKernel
 open CertiFFI.Programs.Signer.Function.Card.EcdsaSign
 set_option autoImplicit false
@@ -29,7 +30,8 @@ theorem ctSignKernelExerciseAt (i : Fin 2) :
   refine ⟨⟨enter, access⟩, ?_⟩
   intro hp hf cl ha hs
   refine ModelExercise.exercises hp hf cl ha hs ⟨enter, access, ?_⟩
-  rw [KernelImage.nonce]
+  rw [show Nonce.indexedAt KernelImage.layout Shared.args KernelImage.image Shared.r =
+      Nonce.indexedLoad Shared.r Shared.args from KernelImage.nonce Shared.args Shared.r]
   exact EnvelopeRows.recordedExercise hf hs i
 
 theorem ctSignKernelExercise :

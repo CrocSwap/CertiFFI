@@ -63,12 +63,12 @@ theorem functionalCode {{lr : VA}} (good : E.Safe) (det : OpStep.CodeDet E.code)
   have symbols : InverseSymbols (stopAt E lr) (base {name}.listing - scalarUnit) := by
     constructor <;> unfold ECDSA.Linked.mapped <;> rw [BitVec.sub_add_cancel]
     · exact clear.lookup code
-    · rw [show base {name}.listing = base {sq}.listing by decide +kernel]
+    · rw [show base {name}.listing = base {sq}.listing by by_address]
       exact clear.in{sq}.lookup code
-    · rw [show base {name}.listing = base {mul}.listing by decide +kernel]
+    · rw [show base {name}.listing = base {mul}.listing by by_address]
       exact clear.in{mul}.lookup code
-  rw [show base {mul}.listing = base {name}.listing by decide +kernel,
-      show base {sq}.listing = base {name}.listing by decide +kernel]
+  rw [show base {mul}.listing = base {name}.listing by by_address,
+      show base {sq}.listing = base {name}.listing by by_address]
   simpa only [BitVec.sub_add_cancel] using
     inverseCodeOfSymbols (stopAt_safe good lr) (stopAt_det det lr) symbols
 
@@ -89,7 +89,7 @@ theorem liveReturn {{u : State}} {{imm : BitVec 26}}
   obtain ⟨a,ra⟩ := readPair h.memory h.span1
 {OUTPUT}  have pr : Sequence.Placed (omitPC plan (Live.loc {end})) := by
     intro i hi
-    have ne := (by decide +kernel : ∀ j : Fin {end}, Live.loc j.val ≠ Live.loc {end}) ⟨i,hi⟩
+    have ne := (by by_distance : ∀ j : Fin {end}, Live.loc j.val ≠ Live.loc {end}) ⟨i,hi⟩
     exact (omitPC_away plan ne).trans (rows i (Nat.lt_trans hi (by decide)))
   obtain ⟨m,walk⟩ := Sequence.body k good det code pr{retained}
     s₀ start h

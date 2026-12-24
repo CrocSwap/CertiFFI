@@ -5,6 +5,7 @@ public import CertiFFI.Programs.Signer.Function.Card.CTKernel.NonceStep
 /-! Retain the BL state and its observation when composing a generator round.
 The result is indexed by the same counter as the round's packed input. -/
 @[expose] public noncomputable section
+attribute [local instance] CertiFFI.Programs.Signer.Function.Card.CTKernel.Load.signed
 namespace CertiFFI.Programs.Signer.Function.Card.CTKernel.Nonce
 open CertiFFI.Card Walk.OpStep Walk.Region
 open CertiFFI.Programs.Signer.Function.CTKernel

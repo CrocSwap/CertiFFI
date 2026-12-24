@@ -7,6 +7,7 @@ public import CertiFFI.Programs.Signer.Function.CTKernel.ECDSA.VerifyExercise
 /-! Both shared entries return. Identifying verification inside that run additionally requires
 a path to the setup block at word 108 for the corresponding key and digest. -/
 @[expose] public noncomputable section
+attribute [local instance] CertiFFI.Programs.Signer.Function.Card.CTKernel.Load.signed
 namespace CertiFFI.Programs.Signer.Function.Card.CTKernel.Shared
 open CertiFFI.Programs.Signer.Function.CTKernel.ECDSA
 open OSWitness.Machine IsaWitness.Std CertiFFI.Card.Walk.Region

@@ -5,9 +5,11 @@ public import CertiFFI.Programs.Signer.Function.Card.CTKernel.Gen.CtEcmultGen
 public import CertiFFI.Programs.Signer.Function.CTKernel.EC.Addresses
 public import CertiFFI.Programs.Signer.Function.CTKernel.ECDSA.LinkedData
 public import CertiFFI.Programs.Signer.Function.CTKernel.ECDSA.LinkedRows
+public import CertiFFI.Programs.Signer.Function.Card.CTKernel.LoadTable
 
 /-! The attempt and verification calls share the same loaded generator rows. -/
 @[expose] public noncomputable section
+variable [CertiFFI.Programs.Signer.Function.Card.CTKernel.Load]
 namespace CertiFFI.Programs.Signer.Function.CTKernel.ECDSA.Linked
 open CertiFFI.Card.Interrupt.Entry
 open CertiFFI.Card Walk.OpStep Walk.Region
@@ -27,10 +29,18 @@ open CertiFFI.Programs.Signer.Runtime.EntryCard
 open EC IsaWitness.Std.Translate
 open CertiFFI.Programs.Signer.Runtime.Seal.ProgramWitness
 
-def pointBase := witnessLayout.textBase +
+theorem firstPoint_aligned : firstPoint.toNat % 8 = 0 := by
+  have g : CertiFFI.Programs.Signer.Facts.ct.gTable < 2^23 ∧ CertiFFI.Programs.Signer.Facts.ct.gTable % 8 = 0 := by decide +kernel
+  have := Load.page
+  have := Load.data
+  show (BitVec.ofNat 64 (Load.bias + CertiFFI.Programs.Signer.Facts.ct.gTable) + 72#64).toNat % 8 = 0
+  rw [BitVec.toNat_add, BitVec.toNat_ofNat, BitVec.toNat_ofNat]
+  omega
+
+abbrev pointBase := Load.layout.textBase +
   (BitVec.ofNat 64 Symbols.ctEcmultGenOff - Gen.CtEcmultGen.entry)
 
-theorem pointLocation : EC.tableAddress pointBase = firstPoint := by decide +kernel
+theorem pointLocation : EC.tableAddress pointBase = firstPoint := LoadTable.pointTable
 
 structure PointsAt (c : Inner.Call) (b : BitVec 64) : Prop where
   data : TableData c.s₀ (EC.tableAddress b)
@@ -58,11 +68,11 @@ theorem points (c : Envelope.Call) (base b : BitVec 64)
 theorem entryPoints {a : CtSignArgs} {F : ArmFull.Feature → Bool}
     {sk msg : Bytes 32} {nd : Option (Bytes 32)} {r : LaunchRecord} {k : LinuxK} {s : State}
     (es : EcdsaSpec) (ctx : Bytes 200)
-    (x : CtSignX witnessLayout a witnessImage F sk msg nd r k s) :
-    PointsAt ((entryCall s es ctx sk msg nd).inner (envBase witnessLayout)) pointBase := by
+    (x : CtSignX Load.layout a witnessImage F sk msg nd r k s) :
+    PointsAt ((entryCall s es ctx sk msg nd).inner (envBase Load.layout)) pointBase := by
   apply points _ _ _ x.system.disjoint x.user.sp rfl pointLocation
   rw [pointLocation]
-  exact pointTable x rfl (by decide +kernel) virtualByte (fun _ _ => rfl) deployedRow
+  exact pointTable x rfl firstPoint_aligned loadedByte (fun i _ => loadedByte_at i) deployedRow
 
 end CertiFFI.Programs.Signer.Function.CTKernel.ECDSA.Linked
 end

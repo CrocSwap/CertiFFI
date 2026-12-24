@@ -67,7 +67,7 @@ def width (l : Listing.Text) : Nat → Nat :=
 
 def access (c : Context) := planAt c width texts
 
-theorem separated : ranges Shared.base texts = true := by decide +kernel
+theorem separated : ranges Shared.base texts = true := by by_distance
 
 theorem bound {c : Context} (hc : c.base = Shared.base)
     {l : Listing.Text} (mem : l ∈ texts) :
@@ -172,7 +172,7 @@ theorem included : texts ⊆ Indexed.texts := by
   repeat' apply And.intro
   all_goals simp only [Indexed.texts, List.mem_cons, eq_self, or_true, true_or]
 
-theorem separated : ranges Shared.base texts = true := by decide +kernel
+theorem separated : ranges Shared.base texts = true := by by_distance
 
 theorem bound {{c : Context}} (hc : c.base = Shared.base)
     {{l : Listing.Text}} (mem : l ∈ texts) :

@@ -64,6 +64,9 @@ def _branch(parent, target, idx, pcs, end):
     if idx == "i":
         split = "    have which : " + " ∨ ".join(f"i = {i}" for i in pcs) + " := by omega\n"
         split += "    rcases which with " + " | ".join("rfl" for _ in pcs) + "\n"
+    clears = "".join(f"""    · exact {live}.clearAt (Shared.base Gen.{parent}.listing + Gen.{parent}.listing.entry
+        + BitVec.ofNat 64 {4*(i+1)}) (by decide +kernel)
+""" for i in pcs)
     # Supply the word and displacement via the linked BL before elaborating the rows.
     proof = "".join(f"""    · have e := world.code.bl {inc}.bl_{i}
       exact ⟨_,_,_,e,scope.rows {i} (by decide),by decide +kernel⟩
@@ -72,20 +75,18 @@ def _branch(parent, target, idx, pcs, end):
   have nextEq : {call} + 4#64 = resumePC := (nextPC base {idx}).symm
   have linkedBase : base = Shared.base Gen.{parent}.listing := by
     rw [world.linkedBase]
-    decide +kernel
+    same_base
   have scalarBase : sc = Shared.base Gen.{target}.listing := by
-    exact hsc.trans (show Shared.base Gen.{program().listing('scalar_base')}.listing = Shared.base Gen.{target}.listing by decide +kernel)
+    exact hsc.trans (show Shared.base Gen.{program().listing('scalar_base')}.listing = Shared.base Gen.{target}.listing by by_distance)
   have branch : ∃ w imm d, CalleeFrame.BlSite E ({call}) ({live}.loc 0) w imm ∧
       plan ({call}) = some (.bl imm,d) ∧ w.extractLsb' 12 20 ≠ 0xD69F0#20 := by
     have rowsHere := scope.rows
     rw [linkedBase] at rowsHere ⊢
 {split}{proof.replace('scope.rows', 'rowsHere')}  obtain ⟨word,imm,align,blSite,blRow,plain⟩ := branch
   have clear : {live}.Clear resumePC := by
-    apply {live}.clearAt
     unfold resumePC
     rw [linkedBase]
-{split}    all_goals decide +kernel
-  have rows : Standalone.{target}.Placed plan := by
+{split}{clears}  have rows : Standalone.{target}.Placed plan := by
     rw [world.common]
     exact Standalone.{target}.placedIndexed world.placed
   have countOK : {int(idx)+1 if idx.isdigit() else 'i+1'} < Gen.{parent}.count := by
@@ -176,7 +177,7 @@ def _walk(child, end):
     out = f"""    have placed : ∀ i < {end}, omitPC plan ({live}.loc {end}) ({live}.loc i) =
         some (Gen.{name}.operands i,{width}) := by
       intro i hi
-      have ne := (by decide +kernel : ∀ j : Fin {end}, {live}.loc j.val ≠ {live}.loc {end}) ⟨i,hi⟩
+      have ne := (by by_distance : ∀ j : Fin {end}, {live}.loc j.val ≠ {live}.loc {end}) ⟨i,hi⟩
       exact (omitPC_away plan ne).trans (rows i (Nat.lt_trans hi (by decide)))
 """
     if child.calls:
@@ -351,8 +352,8 @@ def _code(target, key):
         return f"""  have codeAt : Scalar.{target}.Code (stopAt E resumePC) sc sc sc := by
     rw [scalarBase]
     have code := Standalone.{target}.functionalCode im.good im.det world.code clear
-    rw [show Shared.base Gen.{program().listing('multiply')}.listing = Shared.base Gen.{target}.listing by decide +kernel,
-        show Shared.base Gen.{program().listing('square_n')}.listing = Shared.base Gen.{target}.listing by decide +kernel] at code
+    rw [show Shared.base Gen.{program().listing('multiply')}.listing = Shared.base Gen.{target}.listing by by_distance,
+        show Shared.base Gen.{program().listing('square_n')}.listing = Shared.base Gen.{target}.listing by by_distance] at code
     exact code
 """
     if key in ("negateCall", "highCall"):

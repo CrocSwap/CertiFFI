@@ -20,7 +20,7 @@ theorem recorded_{method} (k : LinuxK) (im : Image E base)
       (holds ctx.parent ({method.capitalize()}d c t)) := by
   have branch := ctx.code.bl {inc}.bl_{i}
   unfold {inc}.pc_{i} at branch
-  have self : base = Shared.base Gen.{name}.listing := ctx.linkedBase
+  have self : base = Shared.base Gen.{name}.listing := ctx.linkedBase.trans (by same_base)
   rw [← self] at branch
   let lr := pcAt base {i} + 4#64
   have next : pcAt base {i+1} = lr := by
@@ -39,7 +39,7 @@ theorem recorded_{method} (k : LinuxK) (im : Image E base)
     (h.sp.trans ctx.sp)
     {bind}
     before s st hs bp step
-{leaf_walk(leaf, i)}  have outArg := ready.reg0
+{leaf_walk(leaf, i, name)}  have outArg := ready.reg0
   have inArg := ready.reg1
   rw [snap.2.1] at outArg inArg
   have dst : t.g[0] = z.p0 := by simpa [linked] using outArg

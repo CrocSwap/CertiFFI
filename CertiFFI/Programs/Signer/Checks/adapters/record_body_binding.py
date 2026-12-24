@@ -35,8 +35,8 @@ def _tracked(sources, key):
 
 
 _GRANTS = {
-    "scalar": ("hsc", "sc", "by unfold BodyEnv.scalar; decide +kernel"),
-    "point": ("hb", "b", "by unfold BodyEnv.point; decide +kernel"),
+    "scalar": ("hsc", "sc", "by unfold BodyEnv.scalar; same_base"),
+    "point": ("hb", "b", "by unfold BodyEnv.point; same_base"),
     "key": ("hk", "c.init.g[1]", "rfl"),
     "msg": ("hm", "c.init.g[2]", "rfl"),
     "sp": ("hsp", "c.sp", "rfl"),
@@ -99,10 +99,10 @@ def _project(sources, binding):
 def _entry_head(decl, key):
     decl = _once(decl, f"theorem {key} ", f"theorem recorded_{key} {{route : CT0Route.Context}} "
                  "(hc : route.base = Shared.base)\n    ")
-    entry = "(x : CtSignX witnessLayout a witnessImage F sk msg nd r k s)"
+    entry = "(x : CtSignX Load.layout a witnessImage F sk msg nd r k s)"
     return _once(decl, entry + " :", entry + """
-    (p : Permissions (imageEnv witnessLayout a witnessImage)
-      ((entryCall s (Secp.spec hp cl ha hs) ctx sk msg nd).inner (envBase witnessLayout))) :""")
+    (p : Permissions (imageEnv Load.layout a witnessImage)
+      ((entryCall s (Secp.spec hp cl ha hs) ctx sk msg nd).inner (envBase Load.layout))) :""")
 
 
 def _entry(sources, binding, pred, expected_ns):
@@ -110,9 +110,9 @@ def _entry(sources, binding, pred, expected_ns):
     require(ns == expected_ns, "entry and body namespaces differ")
     name = _camel_name(binding.symbol)
     decl = _entry_head(decl, binding.entry)
-    decl = _once(decl, f"{pred} (imageEnv witnessLayout a witnessImage)",
-                 f"Recorded{pred} (Indexed.access route) (imageEnv witnessLayout a witnessImage)\n"
-                 "      (ctDataScope witnessLayout a)")
+    decl = _once(decl, f"{pred} (imageEnv Load.layout a witnessImage)",
+                 f"Recorded{pred} (Indexed.access route) (imageEnv Load.layout a witnessImage)\n"
+                 "      (ctDataScope Load.layout a)")
     args = ["scope", "world"]
     for _, _, value in _GRANTS.values():
         args.append(value if value == "rfl" else f"({value})")
@@ -120,16 +120,16 @@ def _entry(sources, binding, pred, expected_ns):
     return pre + "\n" + _once(decl, step, f"""  let grant := LocalFrame.ofEntry hc (Secp.spec hp cl ha hs) ctx x p
   let world := BodyEnv.ofFrame k grant
   have scope := Gen.{name}RecordedBlocks.Scope.ofIndexed hc grant.stores
-    (by decide +kernel : Shared.base Gen.{name}.listing = witnessLayout.textBase + innerUnit)
+    (by same_base : Shared.base Gen.{name}.listing = Load.layout.textBase + innerUnit)
   exact recorded_{binding.projection} hp cl ha hs {' '.join(args)}""") + f"\nend {ns}\n"
 
 
 def _pair(spec):
     pre, decl, ns = _tracked(spec.sources, spec.pair)
     decl = _entry_head(decl, spec.pair)
-    decl = _once(decl, "Bodies (imageEnv witnessLayout a witnessImage)",
-                 "RecordedBodies (Indexed.access route) (imageEnv witnessLayout a witnessImage)\n"
-                 "      (ctDataScope witnessLayout a)")
+    decl = _once(decl, "Bodies (imageEnv Load.layout a witnessImage)",
+                 "RecordedBodies (Indexed.access route) (imageEnv Load.layout a witnessImage)\n"
+                 "      (ctDataScope Load.layout a)")
     for b in spec.bodies:
         decl = _once(decl, f"{b.entry} hf hs ctx x", f"recorded_{b.entry} hf hs hc ctx x p")
     return f"{pre}\n{decl}\nend {ns}\n"
@@ -148,7 +148,7 @@ def emit_body_binding(plan, spec, children, sites):
             and len(set(targets)) == len(targets), "body bindings disagree with linked sites")
     ns = program().kernel + "." + children.owner
     name = _camel_name(plan.spec.symbol)
-    imports = [program().kernel + "." + m for m in spec.sources]
+    imports = [program().kernel + "." + m for m in spec.sources] + [program().card + ".LoadInner"]
     imports += [program().card + ".Standalone." + name + "EntryReturn", program().card + ".Standalone.BodyEnv"]
     imports += [program().card + ".Standalone." + _camel_name(child) + "Snapshot" for child in targets]
     text = "/- SPDX-License-Identifier: Apache-2.0 -/\nmodule\n"
@@ -162,12 +162,19 @@ set_option autoImplicit false
 set_option maxRecDepth 20000
 set_option maxHeartbeats 2000000
 
+private theorem tableSmall :
+    decide (witnessLayout.gTableOff + 72 < 2^23 ∧ 1080 < 2^23) = true := by decide +kernel
+
+private theorem tableAligned :
+    decide (witnessLayout.gTableOff + 72 < 2^23 ∧
+      (Facts.ct.gTable + (witnessLayout.gTableOff + 72)) % 8 = 0) = true := by decide +kernel
+
 def BodyEnv.ofFrame {{plan : AccessPlan}} {{a : CtSignArgs}} {{c : Call}} {{tab : Table}}
     (k : LinuxK)
-    (g : LocalFrame plan (imageEnv witnessLayout a witnessImage) (ctDataScope witnessLayout a)
-      (innerBase witnessLayout) Linked.scalarBase c tab) :
-    BodyEnv plan (imageEnv witnessLayout a witnessImage) (ctDataScope witnessLayout a) c.s₀
-      (witnessLayout.textBase + Linked.innerUnit) where
+    (g : LocalFrame plan (imageEnv Load.layout a witnessImage) (ctDataScope Load.layout a)
+      (innerBase Load.layout) Linked.scalarBase c tab) :
+    BodyEnv plan (imageEnv Load.layout a witnessImage) (ctDataScope Load.layout a) c.s₀
+      (Load.layout.textBase + Linked.innerUnit) where
   index := g.index
   placed := g.placed
   common := g.common
@@ -178,10 +185,10 @@ def BodyEnv.ofFrame {{plan : AccessPlan}} {{a : CtSignArgs}} {{c : Call}} {{tab 
   sep := g.sep
   stores := g.stores
   table := by
-    refine ⟨by decide +kernel, by decide +kernel, ?_⟩
+    refine ⟨Shared.constantLow tableSmall, Shared.constantAligned tableAligned, ?_⟩
     intro i hi
-    refine .inl ⟨witnessLayout.gTableOff + 72 + i, ?_, ?_⟩
-    · have fit := witnessLayout.gTable_in
+    refine .inl ⟨Load.layout.gTableOff + 72 + i, ?_, ?_⟩
+    · have fit := Load.layout.gTable_in
       omega
     · rw [BitVec.add_assoc, ← BitVec.ofNat_add]
   sp := c.sp

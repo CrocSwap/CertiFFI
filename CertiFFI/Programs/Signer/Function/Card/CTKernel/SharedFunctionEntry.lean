@@ -18,6 +18,8 @@ open EntryCT0 CT0Route CT0ScIsZero
 set_option autoImplicit false
 set_option maxRecDepth 40000
 
+attribute [local instance] Load.signed
+
 structure FunctionEntry (ret : VA := args.ret) where
   pc : VA
   sp : VA
@@ -26,8 +28,8 @@ structure FunctionEntry (ret : VA := args.ret) where
   lr : gpr[30] = ret
 
 namespace FunctionEntry
-abbrev env := imageEnv layout args image
-def scope (q : VA) := ctInnerStack (args.sp0 - 32#64) q ∨ ctRodataScope layout q
+abbrev env [Load] := imageEnv Load.layout args image
+def scope [Load] (q : VA) := ctInnerStack (args.sp0 - 32#64) q ∨ ctRodataScope Load.layout q
 
 variable {ret : VA} (e : FunctionEntry ret) (i : Fin 2)
 

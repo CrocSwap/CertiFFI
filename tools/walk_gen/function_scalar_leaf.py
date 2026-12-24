@@ -181,7 +181,7 @@ theorem liveReturn {{u : State}} {{imm : BitVec 26}}
     refine leafExact (base {name}.listing) good det (Live.code code) ?_ s₀ start h
     intro i hi
     have ne : Live.loc i ≠ Live.loc {end} :=
-      (by decide +kernel : ∀ j : Fin {end}, Live.loc j.val ≠ Live.loc {end}) ⟨i,hi⟩
+      (by by_distance : ∀ j : Fin {end}, Live.loc j.val ≠ Live.loc {end}) ⟨i,hi⟩
     exact (omitPC_away plan ne).trans (rows i (Nat.lt_trans hi (by decide)))
 """
     for i in slots:

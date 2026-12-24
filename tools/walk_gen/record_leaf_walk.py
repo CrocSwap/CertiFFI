@@ -3,21 +3,21 @@
 from .function_entry import _camel_name, require
 
 
-def leaf_walk(leaf, i):
+def leaf_walk(leaf, i, parent):
     child = _camel_name(leaf.spec.symbol)
     end, = leaf.returns
     require(not leaf.calls and not leaf.depth, "expected direct leaf")
     return f"""  have clear : Live.Clear lr := by
-    apply Live.clearAt
     unfold lr
     rw [self]
-    decide +kernel
+    exact Live.clearAt (Shared.base Gen.{parent}.listing + Gen.{parent}.listing.entry
+      + BitVec.ofNat 64 {4*i} + BitVec.ofNat 64 4) (by decide +kernel)
   have rows : {child}.Placed plan := ctx.common.symm ▸ {child}.placedIndexed ctx.placed
   have placed : ∀ j < {end}, omitPC plan (Live.loc {end}) (Live.loc j) =
       some (Gen.{child}.operands j,Indexed.width{child} j) := by
     intro j hj
     have ne : Live.loc j ≠ Live.loc {end} :=
-      (by decide +kernel : ∀ x : Fin {end}, Live.loc x.val ≠ Live.loc {end}) ⟨j,hj⟩
+      (by by_distance : ∀ x : Fin {end}, Live.loc x.val ≠ Live.loc {end}) ⟨j,hj⟩
     exact (omitPC_away plan ne).trans (rows j (Nat.lt_trans hj (by decide)))
   obtain ⟨b,run,cur,⟨_,link⟩,log⟩ := {child}.leafExact
     (Shared.base Gen.{child}.listing) im.good im.det (Live.code ctx.code) placed s atS ready

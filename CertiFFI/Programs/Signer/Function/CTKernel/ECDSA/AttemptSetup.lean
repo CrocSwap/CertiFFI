@@ -2,6 +2,7 @@
 module
 public import CertiFFI.Programs.Signer.Function.CTKernel.ECDSA.AttemptAccepted
 @[expose] public noncomputable section
+attribute [local instance] CertiFFI.Programs.Signer.Function.Card.CTKernel.Load.signed
 namespace CertiFFI.Programs.Signer.Function.CTKernel.ECDSA.Inner.A
 open CertiFFI.Card.Interrupt.Entry
 open CertiFFI.Programs.Signer.Function.Card.EcdsaSign

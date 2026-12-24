@@ -98,7 +98,7 @@ theorem internalResult {{E : Env}} {{P : VA → Prop}} {{z : Args}} {{u s₀ : S
       (stopAt_safe good _) (stopAt_det det _) (base {name}.listing) (base {target}.listing)
       {args} _ _ s₀ {lookup}
       (clear.in{target}.lookup code) (code.stoppedBl bl_{pc} (clear.here {pc} (by decide))
-        (clear.in{target}.here 0 (by decide))) (by decide +kernel) {apart}) ?_
+        (clear.in{target}.here 0 (by decide))) (by by_address) {apart}) ?_
     · intro t x
       {before}
     · intro t x
@@ -108,7 +108,7 @@ theorem internalResult {{E : Env}} {{P : VA → Prop}} {{z : Args}} {{u s₀ : S
     apply Sequence.body k good det code
     · intro i hi
       have sep : Live.loc i ≠ Live.loc {end} :=
-        (by decide +kernel : ∀ j : Fin {end}, Live.loc j.val ≠ Live.loc {end}) ⟨i,hi⟩
+        (by by_distance : ∀ j : Fin {end}, Live.loc j.val ≠ Live.loc {end}) ⟨i,hi⟩
       exact (omitPC_away plan sep).trans (rows i (Nat.lt_trans hi (by decide)))
     · intro i hi
       exact (omitPC_away plan ((Live.childClear_{target} {end} (by decide)).here i hi)).trans (child i hi)

@@ -20,7 +20,7 @@ def emit_placement(plan, plans):
     names = [_camel_name(p.spec.symbol) for p in chain]
     name = names[0]
     ns = f"{program().card}.Standalone.{name}"
-    imports = [f"{program().card}.StoppedPlacement", f"{program().gen}.{name}Blocks", f"{program().card}.Standalone.{name}Entry"]
+    imports = [f"{program().card}.StoppedPlacement", f"{program().card}.LoadOffset", f"{program().gen}.{name}Blocks", f"{program().card}.Standalone.{name}Entry"]
     members = [f"  here : ∀ i < {name}.count, loc i ≠ lr"]
     away = ["fun i hi => Standalone.safe.miss _ _ (placed i hi)"]
     if plan.calls:
@@ -57,8 +57,8 @@ theorem Outside.lookup (clear : Outside lr) (i : Nat) (hi : i < {name}.count) :
     (stopAt env lr).code (loc i) ({name}.words i) :=
   ⟨placed i hi,clear.here i hi⟩
 
-theorem textLow : (base {name}.listing + {name}.entry).toNat + 4 * {name}.count ≤ 2^55 := by
-  decide +kernel
+theorem textLow : (base {name}.listing + {name}.entry).toNat + 4 * {name}.count ≤ 2^55 :=
+  Shared.textLow _ (by decide +kernel)
 """
     if plan.calls:
         text += f"""
@@ -69,7 +69,7 @@ theorem childOutside_{pc} : Standalone.{child}.Outside (pc_{pc} + 4#64) := by
                 text += "  refine ⟨?_,?_⟩\n"
             else:
                 text += "  refine ⟨?_⟩\n"
-            text += f"  · exact outsideText _ _ _ Standalone.{sub}.textLow (by decide +kernel)\n"
+            text += f"  · exact outsideText _ _ _ Standalone.{sub}.textLow (by by_address)\n"
         text += f"""
 theorem Outside.bl (clear : Outside lr) :
     BlSite (stopAt env lr) (loc {pc}) (Standalone.{child}.loc 0)
@@ -80,7 +80,7 @@ theorem Outside.resume (clear : Outside lr) :
     (stopAt env lr).code (loc {pc+1}) ({name}.words {pc+1}) :=
   clear.lookup {pc+1} (by decide)
 
-theorem resumeLow : (loc {pc+1}).toNat < 2^55 := by decide +kernel
+theorem resumeLow : (loc {pc+1}).toNat < 2^55 := by by_address
 """
     return text + _functional(plan, chain, names) + f"\nend {ns}\nend\n"
 

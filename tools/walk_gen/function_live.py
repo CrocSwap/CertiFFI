@@ -41,7 +41,8 @@ open CertiFFI.Card.Entry
 abbrev origin := base {name}.listing + {name}.entry
 abbrev loc (i : Nat) := origin + BitVec.ofNat 64 (4 * i)
 
-theorem low : origin.toNat + 4 * {name}.count ≤ 2^55 := by decide +kernel
+theorem low : origin.toNat + 4 * {name}.count ≤ 2^55 :=
+  Shared.textLow {name}.listing (by decide +kernel)
 
 structure Clear (stop : VA) : Prop where
   here : ∀ i < {name}.count, loc i ≠ stop
@@ -77,7 +78,7 @@ theorem Clear.code (clear : Clear stop) (h : LinkedCode E) :
 """
     for sym in order:
         c = _camel_name(sym)
-        args = [f"separateText Standalone.{c}.Live.low low (by decide +kernel) j hj"]
+        args = [f"separateText Standalone.{c}.Live.low low (Shared.textApart {c}.listing {name}.listing (by decide +kernel)) j hj"]
         args += [f"childClear_{_camel_name(k)} j hj" for k in _children(plans[sym])]
         text += f"""
 theorem childClear_{c} (j : Nat) (hj : j < {name}.count) :
@@ -97,19 +98,20 @@ def emit_clear(plan, plans):
     name = _camel_name(order[-1])
     ns = f"{program().card}.Standalone.{name}"
     hdr = lean_header().replace(f"{program().card}.WindowFacts", ns+"Live")
-    terms = ["stop.toNat + 4 ≤ 2^55"]
+    terms = ["k < 2^23"]
     names = ["bound"]
     proofs = []
     for sym in order:
         c = _camel_name(sym)
-        origin = f"Standalone.{c}.Live.origin.toNat"
-        terms.append(f"({origin} + 4 * {c}.count ≤ stop.toNat ∨ stop.toNat + 4 ≤ {origin})")
+        origin = f"Shared.locate {c}.listing"
+        terms.append(f"({origin} + 4 * {c}.listing.count ≤ k ∨ k + 4 ≤ {origin})")
         names.append("away" + c)
         children = ", ".join("ok" + _camel_name(k) for k in _children(plans[sym]))
         proofs.append(f"""  have ok{c} : Standalone.{c}.Live.Clear stop := by
     refine ⟨?_{", " + children if children else ""}⟩
     simpa only [show BitVec.ofNat 64 (4 * 0) = 0#64 from rfl, BitVec.add_zero] using
-      (separateText (y := stop) (n := 1) Standalone.{c}.Live.low bound away{c} 0 (by decide))""")
+      (separateText (y := stop) (n := 1) Standalone.{c}.Live.low
+        (Shared.Offset.low4 bound) (Shared.Offset.apart {c}.listing bound away{c}) 0 (by decide))""")
     # Each range contributes one And, one Or and two comparisons to
     # Decidable synthesis, in addition to the initial address bound.
     size = 1 + 4 * len(order)
@@ -118,10 +120,10 @@ def emit_clear(plan, plans):
     return hdr + f"""
 namespace {ns}.Live
 
-{scope}def outside (stop : VA) : Bool :=
+{scope}def outside (k : Nat) : Bool :=
   decide (""" + " ∧\n    ".join(terms) + f""")
 
-{scope}theorem clearAt (stop : VA) (h : outside stop = true) : Clear stop := by
+{scope}theorem clearAt (stop : VA) {{k : Nat}} [Shared.Offset stop k] (h : outside k = true) : Clear stop := by
   unfold outside at h
   obtain ⟨{','.join(names)}⟩ := of_decide_eq_true h
 """ + "\n".join(proofs) + f"""

@@ -78,7 +78,7 @@ _TABLE_SCOPE = LoopScope(
     imports=(_EC + ".TableSelect",), opens=(_EC,),
     binders=(("s₀", "State"), ("tbl", "Nat → EC.GeVal")),
     bindings=(("outPtr", "z.p0"), ("idx", "z.x1"),
-              ("tblPtr", f"layout.rodataBase + BitVec.ofNat 64 ({_TABLE.rodata_offset})")),
+              ("tblPtr", f"Load.layout.rodataBase + BitVec.ofNat 64 ({_TABLE.rodata_offset.replace('layout.', 'Load.layout.')})")),
     ascending=True)
 _TABLE_PRE = "EC.TableSelectPre E base tblPtr tbl geCmovStack geCmovPre outPtr s"
 TABLE = FunctionSpec(

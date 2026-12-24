@@ -110,7 +110,7 @@ theorem Rows.restrict {{lr : VA}} (rows : Rows plan) (clear : Outside lr) :
     intro addr row hit
     unfold body at hit
     split at hit
-    · contradiction
+    · cases hit
     exact hit
   exact RecordedContract.withFunctional k Standalone.safe Standalone.det (placed {end} (by decide))
     (clear.here 0 (by decide)) (clear.here {end} (by decide)) low (by simp [body]) embed walk

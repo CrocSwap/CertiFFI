@@ -16,7 +16,7 @@ open CT0Recorded CT0Route CT0Decode CertiFFI.Card.Entry
 def deck : List Listing.Text := [{','.join(n+'.listing' for n in names)}]
 def accessPlan (c : Context) : AccessPlan := planFor c (fun _ => 8) deck
 
-theorem separated : ranges Shared.base deck = true := by decide +kernel
+theorem separated : ranges Shared.base deck = true := by by_distance
 
 private def supports (op : Listing.Op) : Bool :=
   match CertiFFI.Card.Entry.shape op with

@@ -23,13 +23,14 @@ def emit_entry_return(plan, parent, children, edges):
     require(sites and all(re.fullmatch(r"[A-Z]\w*Site", key) for key in sites),
             "missing program projection for local children")
     args = " ".join("pr." + key[:-4].lower() for key in sites)
-    locs = " ".join("(by decide +kernel)" for pc in targets if pc not in local)
+    locs = " ".join("(by same_base)" for pc in targets if pc not in local)
     return f"""/- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import {program().card}.Standalone.{name}Sites
 public import {program().card}.Standalone.{name}EntryGrant
 public import {program().card}.EntryPlacementWitness
 public import {program().card}.LiveMapping
+public import {program().card}.LoadInner
 public import {program().kernel}.ECDSA.LinkedE1
 
 @[expose] public noncomputable section
@@ -54,31 +55,31 @@ theorem recorded_atEntry {{hp : Secp.CoprimeP}} {{cl : Secp.Closed hp}} {{ha : S
     {{a : CtSignArgs}} {{F : ArmFull.Feature → Bool}} {{sk msg : Bytes 32}} {{nd : Option (Bytes 32)}}
     {{r : LaunchRecord}} {{k : LinuxK}} {{s : State}} {{route : CT0Route.Context}}
     (hc : route.base = Shared.base) (ctx : Bytes 200)
-    (x : CtSignX witnessLayout a witnessImage F sk msg nd r k s)
-    (core : OnCore s) (acc : EntryY.AccessOK (ctFullScope witnessLayout a) k s) :
-    let c := (entryCall s (Secp.spec hp cl ha hs) ctx sk msg nd).inner (envBase witnessLayout)
-    let E := imageEnv witnessLayout a witnessImage
-    let P := ctDataScope witnessLayout a
+    (x : CtSignX Load.layout a witnessImage F sk msg nd r k s)
+    (core : OnCore s) (acc : EntryY.AccessOK (ctFullScope Load.layout a) k s) :
+    let c := (entryCall s (Secp.spec hp cl ha hs) ctx sk msg nd).inner (envBase Load.layout)
+    let E := imageEnv Load.layout a witnessImage
+    let P := ctDataScope Load.layout a
     let plan := Indexed.access route
     Start E c → Permissions E c →
-    RecordedBodies plan E P (innerBase witnessLayout) c →
-    RecordedContract plan E (ctFullScope witnessLayout a)
-      (Gen.{name}Blocks.pcAt (innerBase witnessLayout) 0) (pcAt (envBase witnessLayout) {resume})
+    RecordedBodies plan E P (innerBase Load.layout) c →
+    RecordedContract plan E (ctFullScope Load.layout a)
+      (Gen.{name}Blocks.pcAt (innerBase Load.layout) 0) (pcAt (envBase Load.layout) {resume})
       (atSnap s c.init) (holds s (Post c)) := by
   intro c E P plan start p bodies
   obtain ⟨pr,valid⟩ := Linked.entryE1 hs ctx x core acc
-  have root : Shared.base Gen.{name}.listing = innerBase witnessLayout := by decide +kernel
+  have root : Shared.base Gen.{name}.listing = innerBase Load.layout := by same_base
   let grant := LocalFrame.ofEntry hc (Secp.spec hp cl ha hs) ctx x p
   have scope := Scope.ofIndexed hc grant.stores root
   have children := grant.children k pr.image start p {args}
   have sites := recorded_composed hc grant.code root {locs}
     scope pr.image p pr.links bodies
-  have lr : c.init.g[30] = pcAt (envBase witnessLayout) {resume} := by
+  have lr : c.init.g[30] = pcAt (envBase Load.layout) {resume} := by
     simp [c, Envelope.Call.inner, linked, pcAt] <;> bv_omega
-  have next : E.code (pcAt (envBase witnessLayout) {resume}) (Gen.{outer}.words {resume}) :=
-    witnessPlacement.symbol.code (envPlace witnessLayout) {resume} (by decide)
-  have low : (pcAt (envBase witnessLayout) {resume}).toNat < 2^55 :=
-    witnessPlacement.symbol.low x.system.disjoint (envPlace witnessLayout) {resume} (by decide)
+  have next : E.code (pcAt (envBase Load.layout) {resume}) (Gen.{outer}.words {resume}) :=
+    witnessPlacement.symbol.code (envPlace Load.layout) {resume} (by decide)
+  have low : (pcAt (envBase Load.layout) {resume}).toNat < 2^55 :=
+    witnessPlacement.symbol.low x.system.disjoint (envPlace Load.layout) {resume} (by decide)
   rw [← lr] at next low
   have run := recorded_returns scope grant.frame children pr start p valid sites next low
   rw [lr] at run

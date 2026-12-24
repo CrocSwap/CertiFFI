@@ -20,8 +20,9 @@ class LivePlacementTests(unittest.TestCase):
         self.assertEqual(text.count("have okCtShared"), 1)
         self.assertEqual(text.count("⟨?_, okCtShared⟩"), 2)
         self.assertIn("⟨?_, okCtLeft, okCtRight⟩", text)
-        self.assertIn("stop.toNat + 4 ≤ 2^55", text)
-        self.assertIn("Standalone.CtShared.Live.origin.toNat + 4 * CtShared.count", text)
+        self.assertIn("decide (k < 2^23 ∧", text)
+        self.assertIn("[Shared.Offset stop k] (h : outside k = true) : Clear stop", text)
+        self.assertIn("(Shared.locate CtShared.listing + 4 * CtShared.listing.count ≤ k ∨ k + 4 ≤ Shared.locate CtShared.listing)", text)
         self.assertEqual(emit_live(root, plans).count("theorem childClear_CtShared "), 1)
 
     def test_clear_decision_size_counts_distinct_ranges(self):

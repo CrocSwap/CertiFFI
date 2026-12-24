@@ -1,7 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Programs.Signer.Function.Card.CTKernel.CT0RecordedPlan
-public import CertiFFI.Programs.Signer.Function.Card.CTKernel.SharedPlacement
+public import CertiFFI.Programs.Signer.Function.Card.CTKernel.LoadOffset
 
 /-! The two pilot trees share one concrete plan for replay and CT0.
 Each caller uses its own return sentinel, outside the lookup range. -/
@@ -34,8 +34,11 @@ def listings : List Listing.Text :=
 
 def pilotPlan (c : Context) : AccessPlan := planFor c (fun _ => 8) listings
 
-theorem placedRanges : ranges Shared.base listings = true := by decide +kernel
+open Shared in
+variable [Load] in
+theorem placedRanges : ranges Shared.base listings = true := by by_distance
 
+variable [Load] in
 theorem pilotBound {c u : Context} (hc : c.base = Shared.base) (hu : u.base = c.base)
     {l : Listing.Text} (mem : l ∈ listings) :
     Bound (pilotPlan c) u l (fun _ => 8) := by
@@ -51,15 +54,19 @@ def tableListings : List Listing.Text := [CtGeCmov.listing,CtFeCmov.listing,CtTa
 def zeroPlan (c : Context) : AccessPlan := planFor c (fun _ => 8) zeroListings
 def tablePlan (c : Context) : AccessPlan := planFor c (fun _ => 8) tableListings
 
+open Shared in
+variable [Load] in
 theorem zeroBound {c : Context} (hc : c.base = Shared.base)
     {l : Listing.Text} (mem : l ∈ zeroListings) :
     Bound (zeroPlan c) c l (fun _ => 8) :=
-  planFor_placed (by rw [hc]; decide +kernel) mem
+  planFor_placed (by rw [hc]; by_distance) mem
 
+open Shared in
+variable [Load] in
 theorem tableBound {c : Context} (hc : c.base = Shared.base)
     {l : Listing.Text} (mem : l ∈ tableListings) :
     Bound (tablePlan c) c l (fun _ => 8) :=
-  planFor_placed (by rw [hc]; decide +kernel) mem
+  planFor_placed (by rw [hc]; by_distance) mem
 
 private def supports (op : Listing.Op) : Bool :=
   match CertiFFI.Card.Entry.shape op with

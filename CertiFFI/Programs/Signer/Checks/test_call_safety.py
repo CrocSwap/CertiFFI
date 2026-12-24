@@ -21,7 +21,7 @@ def rejects(fn, reason):
 
 
 def owner_parity(elf, root):
-    from generate import INPUTS, PROGRAM
+    from generate import INPUTS, PROGRAM, place
     from call_safety import emit_family, image
 
     expected = {}
@@ -45,6 +45,7 @@ def owner_parity(elf, root):
             pass
         else:
             raise AssertionError("reused a populated family directory")
+        place(out, GEN)
     actual = {str(p.relative_to(out)): hashlib.sha256(p.read_bytes()).hexdigest()
               for p in out.rglob("*") if p.is_file() and p != marker}
     require(marker.read_bytes() == b"preserve" and actual == expected, "owner source drift")

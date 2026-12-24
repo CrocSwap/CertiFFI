@@ -95,7 +95,7 @@ def attach_limb(ns, name, end, *, output=False, update=False):
       some ({name}.operands i,8) := by
     intro i hi
     have ne : Live.loc i ≠ Live.loc {end} :=
-      (by decide +kernel : ∀ j : Fin {end}, Live.loc j.val ≠ Live.loc {end}) ⟨i,hi⟩
+      (by by_distance : ∀ j : Fin {end}, Live.loc j.val ≠ Live.loc {end}) ⟨i,hi⟩
     exact (omitPC_away plan ne).trans (rows i (Nat.lt_trans hi (by decide)))
   obtain ⟨v,run,cur,⟨mem,link⟩,log,unchanged⟩ :=
     {leaf} (base {name}.listing) good det (Live.code code) placed s₀ start h
@@ -125,7 +125,7 @@ def attach_limb(ns, name, end, *, output=False, update=False):
     text += """  · intro x y hit
     unfold omitPC at hit
     split at hit
-    · contradiction
+    · cases hit
     exact hit
 """
     if output:

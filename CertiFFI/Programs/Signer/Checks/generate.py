@@ -208,6 +208,26 @@ def _render(raw, stage):
         emit_family(img, stage)
 
 
+def place(stage, under=""):
+    """Give the listed modules their load address: every address, or the one of the signed statement.
+
+    `under` limits this to the modules whose path starts with it."""
+    load = PROGRAM.card + ".Load"
+    lines = {"every": f"variable [{load}]", "signed": f"attribute [local instance] {load}.signed"}
+    header = re.compile(r"^((?:@\[expose\] )?public (?:noncomputable )?section\n)", re.M)
+    rows = [row.split("\t") for row in (INPUTS / "load.tsv").read_text(encoding="utf-8").splitlines()]
+    require(rows[0] == ["path", "load"] and rows[1:] == sorted(rows[1:]) and
+            len({row[0] for row in rows}) == len(rows), "bad list of load addresses")
+    for name, kind in rows[1:]:
+        if not name.startswith(under):
+            continue
+        path = stage / name
+        require(kind in lines and path.is_file(), f"bad load address: {name}")
+        text, count = header.subn(lambda m: m[1] + lines[kind] + "\n", path.read_text(encoding="utf-8"))
+        require(count, f"no section for the load address: {name}")
+        path.write_text(text, encoding="utf-8")
+
+
 def check(stage, expected):
     dirs = {d for f in expected for d in Path(f).parents}
     seen = set()
@@ -249,6 +269,7 @@ def main():
         try:
             os.chdir(stage)
             render(raw, stage)
+            place(stage)
         finally:
             os.chdir(cwd)
         check(stage, expected)

@@ -4,6 +4,7 @@ public import CertiFFI.Card.Entry.CallSafety.LayoutPlan
 public import CertiFFI.Programs.Signer.Function.Card.CTKernel.EnvelopePlan
 
 @[expose] public noncomputable section
+attribute [local instance] CertiFFI.Programs.Signer.Function.Card.CTKernel.Load.signed
 namespace CertiFFI.Programs.Signer.Function.CTKernel.CallSafety.Layout
 open CertiFFI.Card.Walk
 open CertiFFI.Card.Entry.CallSafety.Layout

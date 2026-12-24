@@ -6,6 +6,7 @@ public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.Interrupted.Ct
 
 /-! The signer interrupted at its entry: the rounds, and the signer's run to its return. -/
 @[expose] public noncomputable section
+attribute [local instance] CertiFFI.Programs.Signer.Function.Card.CTKernel.Load.signed
 namespace CertiFFI.Programs.Signer.Function.Card.CTKernel.WholeRun
 open CertiFFI.Card.Interrupt.Entry
 open CertiFFI.Card.Walk CertiFFI.Card.Walk.Region

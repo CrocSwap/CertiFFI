@@ -44,5 +44,9 @@ def blockSite {w tw : BitVec 32} {imm : BitVec 26}
     simp only [Branch.BL.target,pc]
     exact h.tgt⟩
 
+/-- The same call, with its target written in another way. -/
+def atTarget {p q q' : VA} (same : q = q') (site : EC.BlSite E p q) : EC.BlSite E p q' :=
+  same ▸ site
+
 end CertiFFI.Programs.Signer.Function.Card.CTKernel.Standalone
 end

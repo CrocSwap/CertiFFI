@@ -11,7 +11,7 @@ public import {program().card}.Standalone.IndexedLayout
 public import {program().card}.LiveMapping
 public import {program().card}.LivePlacement
 public import {program().card}.MappedWalk
-public import {program().card}.EntryPlacement
+public import {program().card}.LoadInner
 public import {program().kernel}.ECDSA.Bodies
 
 @[expose] public noncomputable section
@@ -30,13 +30,13 @@ structure BodyEnv (plan : AccessPlan) (E : Env) (P : VA → Prop) (s : State) (b
   index : CT0Route.Context
   placed : index.base = Shared.base
   common : plan = Indexed.access index
-  linkedBase : base = innerBase witnessLayout
+  linkedBase : base = innerBase Load.layout
   k : LinuxK
   code : LinkedCode E
   memory : Mapped P s
   sep : IsaWitness.Cycle.Proof.User.Translation.ReadDescDisjoint (seeReset s)
   stores : StoreCoverage E P s
-  table : SpanAt P (Shared.layout.rodataBase + BitVec.ofNat 64 (Shared.layout.gTableOff + 72)) 1080 8
+  table : SpanAt P (Load.layout.rodataBase + BitVec.ofNat 64 (Load.layout.gTableOff + 72)) 1080 8
   sp : VA
   key : VA
   msg : VA
@@ -50,12 +50,12 @@ abbrev BodyEnv.scalar (_ : BodyEnv plan E P s base) := Shared.base Gen.{program(
 abbrev BodyEnv.point (_ : BodyEnv plan E P s base) := Shared.base Gen.{program().listing('point_base')}.listing
 abbrev BodyEnv.field (_ : BodyEnv plan E P s base) := Shared.base Gen.{program().listing('field_base')}.listing
 theorem BodyEnv.spantblPtr (w : BodyEnv plan E P s base) :
-    SpanAt P (Shared.layout.rodataBase + BitVec.ofNat 64 (Shared.layout.gTableOff + 72)) 1080 8 := w.table
+    SpanAt P (Load.layout.rodataBase + BitVec.ofNat 64 (Load.layout.gTableOff + 72)) 1080 8 := w.table
 
 theorem BodyEnv.linked (w : BodyEnv plan E P s base) :
     base = Shared.base Gen.{program().listing('sign')}.listing := by
   rw [w.linkedBase]
-  decide +kernel
+  same_base
 
 {_alias("A", "Attempt", "Attempted", "nonce")}
 

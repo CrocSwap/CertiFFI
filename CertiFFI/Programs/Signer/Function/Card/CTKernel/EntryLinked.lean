@@ -4,6 +4,7 @@ public import CertiFFI.Programs.Signer.Function.Card.CTKernel.EntryPlacementWitn
 public import CertiFFI.Programs.Signer.Function.CTKernel.ECDSA.LinkedE1
 
 @[expose] public noncomputable section
+attribute [local instance] CertiFFI.Programs.Signer.Function.Card.CTKernel.Load.signed
 namespace CertiFFI.Programs.Signer.Function.Card.CTKernel
 open CertiFFI.Card.Interrupt.Entry
 open CertiFFI.Programs.Signer.Function.CTKernel.ECDSA

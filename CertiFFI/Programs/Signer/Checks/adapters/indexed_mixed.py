@@ -57,7 +57,7 @@ def access (c : Context) := planAt c Indexed.width texts
 
 theorem width : Indexed.width {name}.listing = fun _ => {align} := rfl
 
-theorem separated : ranges Shared.base texts = true := by decide +kernel
+theorem separated : ranges Shared.base texts = true := by by_distance
 
 theorem included : texts ⊆ AllCT1.allListings := by
   simp only [texts, Indexed.texts, List.cons_subset, List.nil_subset, and_true]
@@ -73,7 +73,7 @@ theorem placed (hc : c.base = Shared.base) : ranges c.base texts = true := by
 even when the invocation context uses its own return sentinel. -/
 theorem atWord (hc : c.base = Shared.base) (hu : u.base = c.base)
     (mem : l ∈ texts) (i : Nat) (hi : i < l.count) (a : CtSignArgs) :
-    (imageEnv witnessLayout a witnessImage).code (u.pc l i) (l.words i) ∧
+    (imageEnv Load.layout a witnessImage).code (u.pc l i) (l.words i) ∧
     access c (u.pc l i) = some (l.op i, Indexed.width l i) := by
   have same : u.pc l i = c.pc l i := by
     simp only [Context.pc, ite_eq_right (Nat.ne_of_lt hi), hu]
@@ -83,7 +83,7 @@ theorem atWord (hc : c.base = Shared.base) (hu : u.base = c.base)
   have known := included mem
   rw [← Shared.complete] at known
   obtain ⟨row,hr,rfl⟩ := List.mem_map.mp known
-  exact row.proof.code (Shared.located row hr) i hi
+  exact (Load.symbol row.proof).code (Shared.located row hr) i hi
 
 variable {{j : Nat}}
 
@@ -104,7 +104,7 @@ theorem omit_eq (hc : c.base = Shared.base) (hj : j < {name}.listing.count) :
 /-- Hiding an envelope stop preserves every linked child instruction. -/
 theorem stoppedWord (hc : c.base = Shared.base) (hj : j < {name}.listing.count)
     (a : CtSignArgs) (l : Listing.Text) (mem : l ∈ Indexed.texts) (i : Nat) (hi : i < l.count) :
-    (stopAt (imageEnv witnessLayout a witnessImage) (c.pc {name}.listing j)).code
+    (stopAt (imageEnv Load.layout a witnessImage) (c.pc {name}.listing j)).code
       (Shared.base l + l.entry + BitVec.ofNat 64 (4 * i)) (l.words i) := by
   have pos : c.pc l i = Shared.base l + l.entry + BitVec.ofNat 64 (4 * i) := by
     rw [Context.pc, ite_eq_right (Nat.ne_of_lt hi), hc]
@@ -236,6 +236,7 @@ public import {program().card}.EnvelopeDispatch
 public import {program().card}.EnvelopePlanDispatch
 public import {program().card}.NonceStep
 public import {program().card}.EntryPlacementWitness
+public import {program().card}.LoadInner
 public import {program().kernel}.ECDSA.LinkedCard
 
 @[expose] public noncomputable section
@@ -258,15 +259,15 @@ open CertiFFI.Card.Walk.FirstReturn
 open {program().result}
 open {program().result} (Bytes)
 
-theorem sharedBase : Shared.base listing = envBase witnessLayout := by decide +kernel
+theorem sharedBase : Shared.base listing = envBase Load.layout := by same_base
 
 /-- Keep ordinary row checks on the child listings. Extend only the actual
 record into the mixed plan, where system slots use separate system steps. -/
 theorem Child.withEnvelope {{layout : CT0Route.Context}} {{ls : List Listing.Text}}
     {{width : Listing.Text → Nat → Nat}} {{c : Envelope.Call}}
-    (child : Child witnessLayout a witnessImage (CT0Recorded.planAt layout width ls) c)
+    (child : Child Load.layout a witnessImage (CT0Recorded.planAt layout width ls) c)
     (apart : CT0Recorded.ranges layout.base (listing :: ls) = true) :
-    Child witnessLayout a witnessImage (CT0Recorded.planAt layout width (listing :: ls)) c :=
+    Child Load.layout a witnessImage (CT0Recorded.planAt layout width (listing :: ls)) c :=
   fun start perms => (child start perms).extend
     (CT0Recorded.planAt_extend apart (List.subset_cons_self listing ls))
 
@@ -279,25 +280,25 @@ def context (a : CtSignArgs) (s : State) : CT0Route.Context :=
 indexed nonce, placement, replay and program use this same invocation. -/
 theorem linkedContract {{F : ArmFull.Feature → Bool}} {{es : EcdsaSpec}}
     {{ctx : Bytes 200}} {{sk msg : Bytes 32}} {{nd : Option (Bytes 32)}}
-    (prepare : CtSignX witnessLayout a witnessImage F sk msg nd r k s → OnCore s →
-      EntryY.AccessOK (ctFullScope witnessLayout a) k s →
-      Child witnessLayout a witnessImage (Standalone.Indexed.access (context a s))
+    (prepare : CtSignX Load.layout a witnessImage F sk msg nd r k s → OnCore s →
+      EntryY.AccessOK (ctFullScope Load.layout a) k s →
+      Child Load.layout a witnessImage (Standalone.Indexed.access (context a s))
         (entryCall s es ctx sk msg nd)) :
-    CtSignContract Replay.limit r witnessLayout a witnessImage F es
-      (nonceRfc6979_as_nonceCallee (Nonce.indexed r a)) ctx sk msg nd k s := by
+    CtSignContract Replay.limit r Load.layout a witnessImage F es
+      (nonceRfc6979_as_nonceCallee (Nonce.indexedLoad r a)) ctx sk msg nd k s := by
   let u := context a s
   have slots : ∀ j < Gen.{name}.count,
-      EnvelopePlan.access u (pcAt (envBase witnessLayout) j) = some (operands j,{align}) := by
+      EnvelopePlan.access u (pcAt (envBase Load.layout) j) = some (operands j,{align}) := by
     intro j hj
     change j < listing.count at hj
     have h := (EnvelopePlan.atWord (c := u) (u := u) (l := listing) rfl rfl
       List.mem_cons_self j hj a).2
     rw [CT0Route.Context.pc, ite_eq_right (Nat.ne_of_lt hj),
-      show u.base listing = envBase witnessLayout from sharedBase, EnvelopePlan.width] at h
+      show u.base listing = envBase Load.layout from sharedBase, EnvelopePlan.width] at h
     exact h
   obtain ⟨place,bl⟩ := placementOfSlots slots
   apply signContract (scalar := Linked.scalarBase) (tab := Linked.table Linked.shaBase)
-    (Nonce.indexed r a) witnessPlacement place bl (fun p op d => EnvelopePlan.dispatch u p op d)
+    (Nonce.indexedLoad r a) witnessPlacement place bl (fun p op d => EnvelopePlan.dispatch u p op d)
   intro x core acc
   exact ⟨Linked.entryProgram es ctx x core acc,
     (prepare x core acc).withEnvelope (EnvelopePlan.placed rfl)⟩
@@ -336,6 +337,8 @@ set_option autoImplicit false
 set_option maxRecDepth 40000
 set_option maxHeartbeats 4000000
 
+section
+variable [Load]
 variable {{hp : Secp.CoprimeP}} {{cl : Secp.Closed hp}} {{ha : Secp.Assoc hp}}
   {{a : CtSignArgs}} {{r : LaunchRecord}} {{k : LinuxK}} {{s : State}} {{F : ArmFull.Feature → Bool}}
   {{sk msg : Bytes 32}} {{nd : Option (Bytes 32)}}
@@ -343,9 +346,9 @@ variable {{hp : Secp.CoprimeP}} {{cl : Secp.Closed hp}} {{ha : Secp.Assoc hp}}
 /-- Both body records use the same entry anchor and ordinary plan. The caller
 supplies the actual start and access proofs after the envelope BL. -/
 theorem recordedChild (hf : Secp.FermatP) (hs : Secp.VerifyKeySound hp cl ha) (ctx : Bytes 200)
-    (x : CtSignX witnessLayout a witnessImage F sk msg nd r k s) (core : OnCore s)
-    (acc : EntryY.AccessOK (ctFullScope witnessLayout a) k s) :
-    Child witnessLayout a witnessImage (Standalone.Indexed.access (context a s))
+    (x : CtSignX Load.layout a witnessImage F sk msg nd r k s) (core : OnCore s)
+    (acc : EntryY.AccessOK (ctFullScope Load.layout a) k s) :
+    Child Load.layout a witnessImage (Standalone.Indexed.access (context a s))
       (entryCall s (Secp.spec hp cl ha hs) ctx sk msg nd) :=
   fun start perms => Inner.recorded_atEntry hs (route := context a s) rfl ctx x core acc
     start perms (Inner.A.recorded_entryBodies hf hs (route := context a s) rfl ctx x perms)
@@ -353,23 +356,29 @@ theorem recordedChild (hf : Secp.FermatP) (hs : Secp.VerifyKeySound hp cl ha) (c
 /-- The mixed join derives both physical and uninterrupted return from this
 child. Replay and ReturnForms use its record after extension to the outer plan. -/
 theorem recordedContract (hf : Secp.FermatP) (hs : Secp.VerifyKeySound hp cl ha) (ctx : Bytes 200) :
-    CtSignContract Replay.limit r witnessLayout a witnessImage F (Secp.spec hp cl ha hs)
-      (nonceRfc6979_as_nonceCallee (Nonce.indexed r a)) ctx sk msg nd k s :=
+    CtSignContract Replay.limit r Load.layout a witnessImage F (Secp.spec hp cl ha hs)
+      (nonceRfc6979_as_nonceCallee (Nonce.indexedLoad r a)) ctx sk msg nd k s :=
   linkedContract (fun x core acc => recordedChild hf hs ctx x core acc)
 
 theorem recordedResult (hf : Secp.FermatP) (hs : Secp.VerifyKeySound hp cl ha) (ctx : Bytes 200)
-    (x : CtSignX witnessLayout a witnessImage F sk msg nd r k s) (core : OnCore s)
-    (acc : EntryY.AccessOK (ctFullScope witnessLayout a) k s) :
-    CtSignResult Replay.limit r witnessLayout a (Secp.spec hp cl ha hs)
-      (nonceRfc6979_as_nonceCallee (Nonce.indexed r a)) ctx sk msg nd k s :=
+    (x : CtSignX Load.layout a witnessImage F sk msg nd r k s) (core : OnCore s)
+    (acc : EntryY.AccessOK (ctFullScope Load.layout a) k s) :
+    CtSignResult Replay.limit r Load.layout a (Secp.spec hp cl ha hs)
+      (nonceRfc6979_as_nonceCallee (Nonce.indexedLoad r a)) ctx sk msg nd k s :=
   recordedContract (F := F) hf hs ctx ⟨x,core⟩ acc
 
+end
+section
+attribute [local instance] Load.signed
+variable {{hp : Secp.CoprimeP}} {{cl : Secp.Closed hp}} {{ha : Secp.Assoc hp}}
+
 theorem recordedExercise (hf : Secp.FermatP) (hs : Secp.VerifyKeySound hp cl ha) (i : Fin 2) :
-    CtSignResult Replay.limit Shared.r Shared.layout Shared.args (Secp.spec hp cl ha hs)
-      (nonceRfc6979_as_nonceCallee (Nonce.indexed Shared.r Shared.args))
+    CtSignResult Replay.limit Shared.r Load.layout Shared.args (Secp.spec hp cl ha hs)
+      (nonceRfc6979_as_nonceCallee (Nonce.indexedLoad Shared.r Shared.args))
       Shared.ctx (Shared.key i) Shared.msg none Shared.k (Shared.state i) :=
   recordedResult hf hs Shared.ctx (Shared.x i) (Shared.core i) (Shared.acc i)
 
+end
 end {ns}
 end
 """

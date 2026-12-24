@@ -17,6 +17,7 @@ open CertiFFI.Card.Rules.Release.Export
 attribute [local instance] SveV1Closed.step_StepFacts
 set_option autoImplicit false
 set_option maxRecDepth 40000
+attribute [local instance] Load.signed
 
 def slot (off : Nat) := args.sp0 - 4128#64 + BitVec.ofNat 64 off
 

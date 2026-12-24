@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import CertiFFI.Programs.Signer.Function.Card.CTKernel.Load
 public import CertiFFI.Programs.Signer.Function.Card.CTKernel.SharedPair
 public import CertiFFI.Programs.Signer.Function.Card.CTKernel.SharedBytes
 public import CertiFFI.Programs.Signer.Function.CTKernel.ECDSA.LinkedWitness
@@ -76,23 +77,50 @@ def locate (t : Text) : Nat :=
 private theorem offsets : symbols.all (fun row => locate row.text == row.off) = true := by
   decide +kernel
 
-def base (t : Text) : BitVec 64 :=
-  layout.textBase + BitVec.ofNat 64 (locate t) - t.entry
+section
+variable [Load]
 
-def deployment : EntryCT2.Layout := ⟨args,base,pa⟩
+/-- Where a listing starts when the program is loaded at the address of `Load`. -/
+def base (t : Text) : BitVec 64 :=
+  Load.textAt + BitVec.ofNat 64 (locate t) - t.entry
 
 theorem located (row : Placed) (h : row ∈ symbols) :
-    base row.text + row.text.entry = layout.textBase + BitVec.ofNat 64 row.off := by
+    base row.text + row.text.entry = Load.textAt + BitVec.ofNat 64 row.off := by
   have eq : locate row.text = row.off := eq_of_beq (List.all_eq_true.mp offsets row h)
   unfold base
   rw [eq, BitVec.sub_add_cancel]
 
+/-- A word of a listing, as a distance from the start of the code. -/
+theorem site (t : Text) (k : Nat) :
+    base t + t.entry + BitVec.ofNat 64 k = Load.textAt + BitVec.ofNat 64 (locate t + k) := by
+  unfold base
+  rw [BitVec.sub_add_cancel, BitVec.add_assoc, ← BitVec.ofNat_add]
+
+theorem siteLow (t : Text) (k : Nat) (h : decide (locate t + k < 2^23) = true) :
+    (base t + t.entry + BitVec.ofNat 64 k).toNat < 2^55 := by
+  rw [site]
+  exact Load.low55 (of_decide_eq_true h)
+
+theorem siteTarget (t u : Text) (k j : Nat) (imm : BitVec 26)
+    (h : decide (CertiFFI.Card.Walk.Table.destination (BitVec.ofNat 64 (locate t + k)) imm =
+      BitVec.ofNat 64 (locate u + j)) = true) :
+    CertiFFI.Card.Walk.Table.destination (base t + t.entry + BitVec.ofNat 64 k) imm =
+      base u + u.entry + BitVec.ofNat 64 j := by
+  rw [site, site]
+  exact Load.destination (of_decide_eq_true h)
+
 theorem code (t : Text) (h : t ∈ AllCT1.allListings) (i : Nat) (hi : i < t.count) :
-    (imageEnv layout args image).code
+    (imageEnv Load.layout args image).code
       (base t + t.entry + BitVec.ofNat 64 (4 * i)) (t.words i) := by
   rw [← complete] at h
   obtain ⟨row,mem,rfl⟩ := List.mem_map.mp h
-  exact row.proof.code (located row mem) i hi
+  exact (Load.symbol row.proof).code (located row mem) i hi
+
+end
+
+attribute [local instance] Load.signed
+
+def deployment : EntryCT2.Layout := ⟨args,base,pa⟩
 
 theorem imageCode {pc : BitVec 64} {w : BitVec 32} (h : (pc,w) ∈ deployment.image) :
     (imageEnv layout args image).code pc w := by

@@ -42,7 +42,7 @@ class FieldChainTests(unittest.TestCase):
         p = Schedule(spec,32,((1,"ct_pair"),(4,"ct_pair")),(),(7,))
         link = FieldGroups("Sites", "permissionStop", ("ct_pair",))
         text = emit_grouped_body(p, self.plans, link)
-        self.assertEqual(text.count("exact placedBLs"), 1)
+        self.assertEqual(text.count("exact Shared.placedGroup CtOuter.listing CtPair.listing"), 1)
         self.assertIn("clear.inCtPair.inCtNormal.lookup code", text)
         self.assertIn("FE.After,permissionStop", text)
         out = emit_grouped_return(p, self.plans, link)

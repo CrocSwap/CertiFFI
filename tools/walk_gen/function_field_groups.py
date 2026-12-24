@@ -40,7 +40,7 @@ def emit_grouped_body(plan, plans, link):
     name = _camel_name(spec.symbol)
     ns = f"{program().card}.Standalone.{name}"
     targets = [_camel_name(s) for s in link.targets]
-    imports = [ns+"Live", ns+"Entry", program().card+".PlacedBL", program().card+".StoppedPlacement",
+    imports = [ns+"Live", ns+"Entry", program().card+".LoadGroup", program().card+".StoppedPlacement",
                f"{program().kernel}.FE.Link"]
     imports += [f"{program().card}.Standalone.{n}Bind{p.calls[0][0]}" for n,p in zip(names,chain) if p.calls]
     body = linked_arguments(plan, chain, names, groups="(groupLinks code clear)")
@@ -49,8 +49,8 @@ def emit_grouped_body(plan, plans, link):
     pre, post = resolve(spec.pre), resolve(spec.post)
     args = " ".join(f"(Standalone.{n}.Live.loc 0)" for n in targets)
     proofs = "".join(f"""
-  · exact placedBLs (clear.lookup code) ⟨_,clear.in{n}.lookup code 0 (by decide)⟩
-      (by decide +kernel) (by decide +kernel)""" for n in targets)
+  · exact Shared.placedGroup {name}.listing {n}.listing (clear.lookup code) ⟨_,clear.in{n}.lookup code 0 (by decide)⟩
+      (by decide +kernel)""" for n in targets)
     return lean_header().replace(program().card+".WindowFacts", "\npublic import ".join(imports)) + f"""
 namespace {ns}
 open CertiFFI.Card.Entry CertiFFI.Math.Limbs4 FE
@@ -95,7 +95,7 @@ def emit_grouped_return(plan, plans, link):
     targets = "".join(f"\n    (rows{c} : Standalone.{c}.Placed plan)" for c in children)
     narrow = "".join(f"""
     · intro i hi
-      have sep := separateText Standalone.{c}.Live.low Live.low (by decide +kernel)
+      have sep := separateText Standalone.{c}.Live.low Live.low (Shared.textApart {c}.listing _ (by decide +kernel))
         {end} (by decide) i hi
       exact (omitPC_away plan sep).trans (rows{c} i hi)""" for c in children)
     return lean_header().replace(program().card+".WindowFacts", "\npublic import ".join(imports)) + f"""
@@ -122,7 +122,7 @@ theorem internalResult {{E : Env}} {{P : VA → Prop}} {{z : Args}} {{u s₀ : S
     apply Sequence.body k good det code
     · intro i hi
       have sep : Live.loc i ≠ Live.loc {end} :=
-        (by decide +kernel : ∀ j : Fin {end}, Live.loc j.val ≠ Live.loc {end}) ⟨i,hi⟩
+        (by by_distance : ∀ j : Fin {end}, Live.loc j.val ≠ Live.loc {end}) ⟨i,hi⟩
       exact (omitPC_away plan sep).trans (rows i (Nat.lt_trans hi (by decide))){narrow}
   have site : RetSite E (Live.loc {end}) z.lr := ⟨Live.lookup code {end} (by decide),cont,low⟩
   exact fieldReturn k good det site (clear.here 0 (by decide)) (clear.here {end} (by decide))

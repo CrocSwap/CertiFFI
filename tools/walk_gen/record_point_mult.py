@@ -52,11 +52,11 @@ def body(parent, child, pc, decl):
         extra = f"""
   have placedTable : b = {ts} := by
     rw [hb]
-    exact (show Shared.base Gen.{program().listing('point_base')}.listing = {ts} by decide +kernel)
+    exact (show Shared.base Gen.{program().listing('point_base')}.listing = {ts} by same_base)
   have addr : tableAddress b =
-      Shared.layout.rodataBase + BitVec.ofNat 64 (Shared.layout.gTableOff + 72) := by
+      Load.layout.rodataBase + BitVec.ofNat 64 (Load.layout.gTableOff + 72) := by
     rw [placedTable]
-    decide +kernel
+    exact Shared.tableAt _ (by decide +kernel)
   have separate := Apart.outside full world.table (by decide) (by decide) (by
     intro j hj
     rw [← addr]

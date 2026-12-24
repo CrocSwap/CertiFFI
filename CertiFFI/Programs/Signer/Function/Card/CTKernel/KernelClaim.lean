@@ -1,8 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Programs.Signer.Function.Card.CTKernel.KernelTransport
-public import CertiFFI.Programs.Signer.Function.Card.CTKernel.KernelInputs
-public import CertiFFI.Programs.Signer.Function.Card.CTKernel.EnvelopeResult
+public import CertiFFI.Programs.Signer.Function.Card.CTKernel.KernelEveryAddress
 
 public section
 namespace CertiFFI.Programs.Signer.Function.Card.CTKernel
@@ -27,10 +25,9 @@ theorem ctSignKernel (hp : Secp.CoprimeP) (hf : Secp.FermatP) (cl : Secp.Closed 
       (Secp.spec hp cl ha hs)
       (nonceRfc6979_as_nonceCallee
         (Nonce.indexedAt KernelImage.layout (KernelInputs.args regs) KernelImage.image r))
-      (Sha.buffer 200 ctx) (Sha.buffer 32 sk) (Sha.buffer 32 msg) (nd.map (Sha.buffer 32)) k s := by
-  rintro ⟨x, core⟩ acc
-  rw [KernelImage.nonce]
-  exact EnvelopeRows.recordedResult hf hs (Sha.buffer 200 ctx) (KernelImage.entry.mp x) core acc
+      (Sha.buffer 200 ctx) (Sha.buffer 32 sk) (Sha.buffer 32 msg) (nd.map (Sha.buffer 32)) k s :=
+  ctSignEveryAddress hp hf cl ha hs (BitVec.ofNat 64 Runtime.Seal.ProgramWitness.bias)
+    (by decide +kernel) r regs F ctx sk msg nd k s
 
 end CertiFFI.Programs.Signer.Function.Card.CTKernel
 end

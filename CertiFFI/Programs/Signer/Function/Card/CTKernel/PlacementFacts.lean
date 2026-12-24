@@ -14,10 +14,10 @@ set_option maxRecDepth 40000
 
 variable {P : VA → Prop} {E : Env} {s t : State} {p q : VA} {a b n m : Nat}
 
-theorem rodata (off n a : Nat) (fit : off+n ≤ layout.rodataLen)
-    (low : (layout.rodataBase + BitVec.ofNat 64 off).toNat + n ≤ 2^55)
-    (aligned : (layout.rodataBase + BitVec.ofNat 64 off).toNat % a = 0) :
-    SpanAt scope (layout.rodataBase + BitVec.ofNat 64 off) n a := by
+theorem rodata [Load] (off n a : Nat) (fit : off+n ≤ Load.layout.rodataLen)
+    (low : (Load.layout.rodataBase + BitVec.ofNat 64 off).toNat + n ≤ 2^55)
+    (aligned : (Load.layout.rodataBase + BitVec.ofNat 64 off).toNat % a = 0) :
+    SpanAt scope (Load.layout.rodataBase + BitVec.ofNat 64 off) n a := by
   refine ⟨low,aligned,?_⟩
   intro j hj
   refine .inr ⟨off+j,by omega,?_⟩

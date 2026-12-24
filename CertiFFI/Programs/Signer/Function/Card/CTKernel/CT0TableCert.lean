@@ -4,6 +4,7 @@ public import CertiFFI.Programs.Signer.Function.Card.CTKernel.CT0TablePayload
 
 /-! Assemble the 1320-cycle table scan using the generated label plan. -/
 @[expose] public noncomputable section
+attribute [local instance] CertiFFI.Programs.Signer.Function.Card.CTKernel.Load.signed
 namespace CertiFFI.Programs.Signer.Function.Card.CTKernel.CT0Table
 open CertiFFI.Card.Walk CertiFFI.Card.Walk.Listing
 open CT0Route CT0Plan CT0LabelPlan CT0KernelEnv CT0ScIsZero CT0Caller

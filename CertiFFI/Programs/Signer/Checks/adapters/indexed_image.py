@@ -34,7 +34,7 @@ def emit_stopped_image(envelope, ordinary, source):
     text = f"""/- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import {ns}
-public import {program().card}.EntryPlacement
+public import {program().card}.LoadInner
 public import {program().kernel}.ECDSA.LinkedWitness
 
 @[expose] public noncomputable section
@@ -49,15 +49,15 @@ set_option maxHeartbeats 4000000
 variable {{c : Context}} {{j : Nat}} {{a : CtSignArgs}}
 
 theorem envelopePC (hc : c.base = Shared.base) (hj : j < listing.count) :
-    c.pc listing j = pcAt (envBase witnessLayout) j := by
+    c.pc listing j = pcAt (envBase Load.layout) j := by
   rw [Context.pc, ite_eq_right (Nat.ne_of_lt hj), hc,
-    show Shared.base listing = envBase witnessLayout by decide +kernel]
+    show Shared.base listing = envBase Load.layout by same_base]
   rfl
 
 theorem stoppedImage (hc : c.base = Shared.base) (hj : j < listing.count)
-    (dis : CtSignDisjoint witnessLayout a) :
-    Image (stopAt (imageEnv witnessLayout a witnessImage) (pcAt (envBase witnessLayout) j))
-      witnessLayout.textBase := by
+    (dis : CtSignDisjoint Load.layout a) :
+    Image (stopAt (imageEnv Load.layout a witnessImage) (pcAt (envBase Load.layout) j))
+      Load.layout.textBase := by
   rw [← envelopePC hc hj]
   constructor
   · exact stopAt_safe (imageEnv_safe dis) _
@@ -65,6 +65,6 @@ theorem stoppedImage (hc : c.base = Shared.base) (hj : j < listing.count)
 """
     for dep, index in members:
         text += f"""  · exact CT0Recorded.mappedOfMember (stoppedWord hc hj a)
-      ⟨Gen.{dep}.listing, List.get_mem Indexed.texts ⟨{index}, by decide⟩, rfl, rfl, rfl, by decide +kernel⟩
+      ⟨Gen.{dep}.listing, List.get_mem Indexed.texts ⟨{index}, by decide⟩, rfl, rfl, rfl, by same_base⟩
 """
     return text + f"\nend {ns}\nend\n"

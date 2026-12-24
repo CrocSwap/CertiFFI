@@ -25,9 +25,11 @@ theorem World.message (msg : Full.Message s₀ init m) (hp : 0 < m.size) :
 
 include ctx in
 theorem World.table {ptr : BitVec 64} {keys : View} (eng : Engine E s₀ base init ptr keys) :
-    ptr = (layout.rodataBase + BitVec.ofNat 64 layout.sha256KOff) + BitVec.ofNat 64 0 := by
-  rw [← eng.relocated Sha.initial init, Compression.relocated, ctx.linkedBase]
-  decide +kernel
+    ptr = (Load.layout.rodataBase + BitVec.ofNat 64 Load.layout.sha256KOff) + BitVec.ofNat 64 0 := by
+  rw [← eng.relocated Sha.initial init, Compression.relocated, ctx.linkedBase,
+    show Compression.tableAddress (Shared.base Gen.CtHmacSha256.listing) = _ from
+      Shared.shaTableAt _ (by decide +kernel)]
+  exact (BitVec.add_zero _).symm
 """
 
 

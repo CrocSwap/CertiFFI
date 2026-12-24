@@ -119,7 +119,7 @@ def _invoke(child, edge, pc):
     inputs = "⟨pre,mR,mA⟩" if move else "mA"
     if child == program().role("add_ge"):
         inputs += " mB hCA hCB"
-    return f"{edge}.site_{pc} hc{laws} linux good det code rfl held {inputs} atV"
+    return f"{edge}.site_{pc} hc{laws} linux good det code (by exact rfl) held {inputs} atV"
 
 
 def _protect(child):

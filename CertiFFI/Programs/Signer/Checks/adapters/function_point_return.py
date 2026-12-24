@@ -42,7 +42,7 @@ theorem chainReturn_{pc} {{E : Env}} {{P : VA → Prop}} {{plan : AccessPlan}}
   obtain ⟨n,t,run,atLR,⟨mapped,result⟩,log⟩ :=
     Standalone.{child}.sameRun (B := {pre}){vals}{params} k good det code
       (by rw [lr]; exact clear_{pc}) away_{pc}{fields}
-      (by rw [lr]; decide +kernel) (by rw [lr]; decide +kernel) (by rw [lr]; exact ⟨_,mem⟩)
+      (by rw [lr]; by_distance) (by rw [lr]; by_distance) (by rw [lr]; exact ⟨_,mem⟩)
       {args}
       (by rw [lr]; exact look) {ready} h {proof} start
   exact ⟨n,t,run,atLR,ReturnsN.ofEC bp mapped h.sp result.2.1 result.2.2,log⟩

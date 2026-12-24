@@ -107,7 +107,7 @@ class BindingTests(unittest.TestCase):
                           Row(0, "condBranch", (), "branch", (1, 6))])
         params, proof, args = pointer_proofs(parent, child, self.rows, 3, 512,
             BasicBlock(1, 1, 3, "fall"), {0: ("table", 0), 20: ("table", 0)})
-        self.assertIn("r.regs.gpr[20] = (layout.rodataBase + BitVec.ofNat 64 (64))", params)
+        self.assertIn("r.regs.gpr[20] = (Load.layout.rodataBase + BitVec.ofNat 64 (64))", params)
         self.assertIn("BitVec.ofNat 64 (0 + 48 * idx0)", proof)
         self.assertNotIn("a.ptable", params)
         self.assertEqual(args, ["x0", "fit0"])

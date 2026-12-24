@@ -13,6 +13,7 @@ open OSWitness.Machine OpStep Region
 attribute [local instance] SveV1Closed.step_StepFacts
 set_option autoImplicit false
 set_option maxRecDepth 40000
+attribute [local instance] Load.signed
 
 structure Mapped (P : VA → Prop) (s : State) : Prop where
   normal : ∀ q, P q → IsaWitness.Release.Export.ReadReadyView.NormalLeaf (seeReset s) q

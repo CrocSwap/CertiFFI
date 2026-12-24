@@ -149,7 +149,7 @@ theorem internalResult {params}
     apply {'LiveLeaf.' if isolated else ''}leaf (base {name}.listing) good det (Live.code code)
     intro i hi
     have sep : Live.loc i ≠ Live.loc {end} :=
-      (by decide +kernel : ∀ j : Fin {end}, Live.loc j.val ≠ Live.loc {end}) ⟨i,hi⟩
+      (by by_distance : ∀ j : Fin {end}, Live.loc j.val ≠ Live.loc {end}) ⟨i,hi⟩
     exact (omitPC_away plan sep).trans (rows i (Nat.lt_trans hi (by decide)))
   exact liveReturn k good det code h clear low cont
       (show plan (Live.loc {end}) = some (.ret retX30Fields,8) from rows {end} (by decide))

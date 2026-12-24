@@ -124,7 +124,7 @@ def emit_local(plan, rows, children, plans, names, bodies):
             intro = bind.args
             prefix = f"  rw [{loc}] at atS ⊢\n  have self := ctx.linkedBase\n"
             proof = _ready(plan, rows, pc, leaf.spec, bind, inputs)
-            proof += leaf_walk(leaf, pc) + _functional(src, bind, leaf)
+            proof += leaf_walk(leaf, pc, name) + _functional(src, bind, leaf)
         proofs.append(f"""
 open {program().card}.Standalone.{child} in
 theorem LocalFrame.body{pc} (ctx : LocalFrame plan E P base {names}) (k : LinuxK)

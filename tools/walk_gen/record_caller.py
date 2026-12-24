@@ -12,7 +12,7 @@ from .record_compose import composition
 def world(name, owner, child, frame, child_frame, calls, buffers):
     total = frame + child_frame
     incoming = f"{name}.Incoming.{child}"
-    imports = [f"{program().card}.LivePlacement", f"{program().card}.Standalone.{name}Scope",
+    imports = [f"{program().card}.LivePlacement", f"{program().card}.LoadInner", f"{program().card}.Standalone.{name}Scope",
                f"{program().card}.Standalone.{child}PlacedRegion",
                f"{program().card}.Standalone.{name}To{child}Windows",
                f"{program().card}.Standalone.{name}To{child}",
@@ -74,6 +74,7 @@ theorem World.site{i} : RecordedSite plan E base {i} := by
   have row := ctx.scope.rows {i} (by decide)
   have link := ctx.code.bl {incoming}.bl_{i}
   rw [ctx.linkedBase] at row ⊢
+  rw [show Shared.base Gen.{child}.listing = Shared.base Gen.{name}.listing by same_base] at link
   exact ⟨_,_,width{name} {i},link,row,by decide +kernel⟩
 """
     return t + f"end {program().kernel}.{owner}\nend\n"

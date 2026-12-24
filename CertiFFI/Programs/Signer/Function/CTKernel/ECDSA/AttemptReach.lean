@@ -3,6 +3,7 @@ module
 public import CertiFFI.Programs.Signer.Function.CTKernel.ECDSA.AttemptEntry
 public import CertiFFI.Programs.Signer.Function.CTKernel.ECDSA.LinkedCandidate
 @[expose] public noncomputable section
+attribute [local instance] CertiFFI.Programs.Signer.Function.Card.CTKernel.Load.signed
 namespace CertiFFI.Programs.Signer.Function.CTKernel.ECDSA.Inner.A
 open CertiFFI.Card.Interrupt.Entry
 open CertiFFI.Programs.Signer.Function.Card.EcdsaSign
@@ -70,7 +71,7 @@ theorem entryFirstAttempt (ctx : Bytes 200)
     ⟨trivial⟩ z at31 snap
   have site := (composed im perm pr.links (entryBodies hf hs ctx x)).attempt _ _ args
   unfold AttemptCall at site
-  rw [show pcAt (innerBase witnessLayout) 35 + 4#64 = pcAt (innerBase witnessLayout) 36 by
+  rw [show pcAt (innerBase Load.layout) 35 + 4#64 = pcAt (innerBase Load.layout) 36 by
     unfold pcAt; bv_omega] at site
   obtain ⟨m,u,run,at36,y,post,hy⟩ := site t at35 ht
   exact ⟨_,m,t,u,setupAttempt base w,run31.append setup.toSysRun,at35,ht,args,access,

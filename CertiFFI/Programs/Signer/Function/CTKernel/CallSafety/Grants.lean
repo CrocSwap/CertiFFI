@@ -4,6 +4,7 @@ public import CertiFFI.Card.Entry.CallSafety.Access
 public import CertiFFI.Programs.Signer.Function.Card.CTKernel.LiveMapping
 
 @[expose] public noncomputable section
+attribute [local instance] CertiFFI.Programs.Signer.Function.Card.CTKernel.Load.signed
 namespace CertiFFI.Programs.Signer.Function.CTKernel.CallSafety.Layout
 open CertiFFI.Card.Walk CertiFFI.Card.Walk.Region CertiFFI.Card.Walk.CalleeFrame
 open CertiFFI.Card.Entry.CallSafety.Access

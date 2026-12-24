@@ -121,5 +121,11 @@ def step (r : LaunchRecord) (a : CtSignArgs) := stepAt witnessLayout (env a) r a
 def next (r : LaunchRecord) (a : CtSignArgs) := nextAt witnessLayout (env a) r a rfl
 def indexed (r : LaunchRecord) (a : CtSignArgs) := Drbg.indexed (next r a)
 
+/-- The same contract for a program at the load address given by `Load`. `indexed` is the one of the example machine. -/
+def indexedLoad [Load] (r : LaunchRecord) (a : CtSignArgs) :=
+  Drbg.indexed (nextAt Load.layout (imageEnv Load.layout a witnessImage) r a rfl)
+
+theorem indexedLoad_signed (r : LaunchRecord) (a : CtSignArgs) : @indexedLoad Load.signed r a = indexed r a := rfl
+
 end CertiFFI.Programs.Signer.Function.Card.CTKernel.Nonce
 end

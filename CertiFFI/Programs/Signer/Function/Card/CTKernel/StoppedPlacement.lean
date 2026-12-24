@@ -13,6 +13,7 @@ open IsaWitness.Std IsaWitness.Std.Cycle OSWitness.Machine
 open Shared.FunctionEntry CertiFFI.Card.Rules.Release.Export
 set_option autoImplicit false
 set_option maxRecDepth 40000
+attribute [local instance] Load.signed
 
 theorem safe : env.Safe := imageEnv_safe (Shared.system 0).disjoint
 theorem det : OpStep.CodeDet env.code := imageEnv_det (Shared.system 0).disjoint

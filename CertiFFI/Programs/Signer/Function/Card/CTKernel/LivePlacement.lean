@@ -2,6 +2,7 @@
 module
 public import CertiFFI.Card.Entry.RecordedAgreement
 public import CertiFFI.Programs.Signer.Function.Card.CTKernel.SharedFunctionEntry
+public import CertiFFI.Programs.Signer.Function.Card.CTKernel.LoadOffset
 
 /-! Reuse linked instruction placement with the admitted call's writes and return PC. -/
 @[expose] public noncomputable section
@@ -10,10 +11,11 @@ open CertiFFI.Card.Walk CertiFFI.Card.Walk.CalleeFrame CertiFFI.Card.Walk.Region
 open CertiFFI.Card.Entry CertiFFI.Card.Interrupt Shared Shared.FunctionEntry
 open IsaWitness.Std OSWitness.Machine
 set_option autoImplicit false
+variable [Load]
 
 def LinkedCode (E : Env) : Prop := ∀ pc w, env.code pc w → E.code pc w
 
-theorem linkedCode (a : CtSignArgs) : LinkedCode (imageEnv layout a image) :=
+theorem linkedCode (a : CtSignArgs) : LinkedCode (imageEnv Load.layout a image) :=
   fun _ _ h => h
 
 variable {E F : Env} {pc target stop : VA} {w : BitVec 32} {imm : BitVec 26}

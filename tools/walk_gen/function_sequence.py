@@ -179,7 +179,7 @@ def _site_return(plan, child, rows, pc, saved, passed, extended, law):
             live = f" h (by rw [bp.gpr, Vector.getElem_set_ne (by decide), reg{rn} {anchor}] <;> decide)"
     args = " compat fermat" if law else ""
     return f"""  obtain ⟨m,t,childRun,back,ret,childLog⟩ :=
-    Incoming.{c}.chainReturn_{pc}{args} k good det code rfl ready{live}
+    Incoming.{c}.chainReturn_{pc}{args} k good det code (by exact rfl) ready{live}
       {passed} bp atV
 """
 

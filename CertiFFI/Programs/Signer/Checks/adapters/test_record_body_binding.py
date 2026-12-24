@@ -20,14 +20,14 @@ theorem result (m : Machine E) :
 
 include hf in
 theorem entryResult (ctx : Bytes 200)
-    (x : CtSignX witnessLayout a witnessImage F sk msg nd r k s) :
-    Success (imageEnv witnessLayout a witnessImage) base c := by
+    (x : CtSignX Load.layout a witnessImage F sk msg nd r k s) :
+    Success (imageEnv Load.layout a witnessImage) base c := by
   exact result hp cl ha hs m
 
 include hf in
 theorem pair (ctx : Bytes 200)
-    (x : CtSignX witnessLayout a witnessImage F sk msg nd r k s) :
-    Bodies (imageEnv witnessLayout a witnessImage) base c :=
+    (x : CtSignX Load.layout a witnessImage F sk msg nd r k s) :
+    Bodies (imageEnv Load.layout a witnessImage) base c :=
   ⟨entryResult hf hs ctx x⟩
 
 end {program().kernel}.Outer.N

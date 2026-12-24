@@ -10,6 +10,7 @@ public import CertiFFI.Programs.Signer.Function.Card.CTKernel.Standalone.CtTable
 /-! Retain the exact standalone entry, its grants and both inhabited machine states.
 These are local caller starts. Reaching a BL requires a further prefix proof. -/
 @[expose] public noncomputable section
+attribute [local instance] CertiFFI.Programs.Signer.Function.Card.CTKernel.Load.signed
 namespace CertiFFI.Programs.Signer.Function.CTKernel.CallSafety.Entries
 open CertiFFI.Card.Entry.CallSafety.Return
 open CertiFFI.Card.Walk.OpStep CertiFFI.Card.Rules.Release.Export.KitMem

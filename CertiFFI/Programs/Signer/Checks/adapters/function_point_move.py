@@ -166,7 +166,7 @@ theorem site_{pc} {{E : Env}} {{P : VA → Prop}} {{ctx : Context}} {{s : State}
     exact code _ _ (Standalone.{name}.textCode {pc+2} (by decide))
 {look}
   exact sameRun{specify} k good det code (by rw [lr]; exact clear_{pc}) away_{pc}
-    (by rw [lr]; decide +kernel) (by rw [lr]; decide +kernel) (by rw [lr]; exact ⟨_,mem⟩)
+    (by rw [lr]; by_distance) (by rw [lr]; by_distance) (by rw [lr]; exact ⟨_,mem⟩)
     (Standalone.{c}.placedIndexed hc) (Standalone.{inner}.placedIndexed hc)
     (by rw [lr]; exact look){ready_arg} h input start
 """

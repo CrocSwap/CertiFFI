@@ -94,7 +94,7 @@ def linked_arguments(plan, chain, names, *, groups=None):
       ({nxt}.here 0 (by decide)))""")
     if chain[0].spec.loops:
         terms.append(f"Standalone.{names[0]}.Live.low")
-    terms.extend("(by decide +kernel)" for _ in sites)
+    terms.extend("(by by_address)" for _ in sites)
     if groups:
         terms.extend(["h.span1.low", "h.span0.low"])
     if off:
@@ -144,7 +144,7 @@ def _walk(chain, names, rows, *, raw=False):
   have localRows : ∀ i < {end}, bodyPlan (Live.loc i) = some ({name}.operands i,8) := by
     intro i hi
     have sep : Live.loc i ≠ Live.loc {end} :=
-      (by decide +kernel : ∀ j : Fin {end}, Live.loc j.val ≠ Live.loc {end}) ⟨i,hi⟩
+      (by by_distance : ∀ j : Fin {end}, Live.loc j.val ≠ Live.loc {end}) ⟨i,hi⟩
     exact (omitPC_away plan sep).trans (rows i (Nat.lt_trans hi (by decide)))
 """
     if not plan.calls:
@@ -156,7 +156,7 @@ def _walk(chain, names, rows, *, raw=False):
     for n in names[1:]:
         text += f"""  have sub{n} : Standalone.{n}.Placed bodyPlan := by
     intro i hi
-    have sep := separateText Standalone.{n}.Live.low Live.low (by decide +kernel)
+    have sep := separateText Standalone.{n}.Live.low Live.low (Shared.textApart {n}.listing _ (by decide +kernel))
       {end} (by decide) i hi
     exact (omitPC_away plan sep).trans (rows{n} i hi)
 """
@@ -169,7 +169,7 @@ def _walk(chain, names, rows, *, raw=False):
     exact Live.childClear_{c} {pc+1} (by decide)
   have resumeLow : (pc_{pc} + 4#64).toNat < 2^55 := by
     rw [resume]
-    decide +kernel
+    by_address
 """
     use = " ".join(f"sub{n}" for n in names[1:])
     call = f"""Standalone.{c}.chainReturn k good det code ready childClear resumeLow
@@ -177,7 +177,8 @@ def _walk(chain, names, rows, *, raw=False):
     if plan.spec.loops:
         return text + f"""  obtain ⟨v,run,cur,post,log⟩ := counted good det code h localRows (by
     intro x y ready bp atV
-    exact {call.replace(chr(10), chr(10)+'  ')}) start
+    have back := {call.replace(chr(10), chr(10)+'  ')}
+    exact back) start
 """
     slot = saved_offset(plan, rows)
     outside = (f"exact (Apart.suffix (off := {slot}) (size := 16) h.apart0 h.frame (by decide)).flip"
@@ -285,7 +286,7 @@ theorem chainReturn {params} :
   · intro a r hit
     unfold bodyPlan omitPC at hit
     split at hit
-    · contradiction
+    · cases hit
     exact hit
 
 end {ns}

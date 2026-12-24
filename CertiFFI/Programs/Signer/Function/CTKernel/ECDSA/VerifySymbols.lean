@@ -5,6 +5,7 @@ public import CertiFFI.Programs.Signer.Function.CTKernel.ECDSA.LinkedWitness
 
 /-! Locate the scalar, point and field symbols used by the verifier. -/
 @[expose] public noncomputable section
+variable [CertiFFI.Programs.Signer.Function.Card.CTKernel.Load]
 namespace CertiFFI.Programs.Signer.Function.CTKernel.ECDSA.Inner.V
 open CertiFFI.Programs.Signer.Function.Card.EcdsaSign
 open CertiFFI.Math.Limbs4 Scalar.Math EC CertiFFI.Math.WeierstrassJac FE
@@ -16,7 +17,7 @@ open Linked Gen
 open CertiFFI.Programs.Signer.Function.Card.CTKernel
 
 theorem witnessSymbols (a : CtSignArgs) :
-    SymbolsAt (imageEnv witnessLayout a witnessImage) witnessLayout.textBase where
+    SymbolsAt (imageEnv Load.layout a witnessImage) Load.layout.textBase where
   points := {
     feNorm := (fromSymbol (unit := fieldUnit) Symbols.ctFeNorm (by decide +kernel))
     feCmov := (fromSymbol (unit := fieldUnit) Symbols.ctFeCmov (by decide +kernel))

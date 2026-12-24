@@ -6,6 +6,7 @@ public import CertiFFI.Programs.Signer.Function.CTKernel.ECDSA.LinkedCandidate
 /-! Both synthesized entries reach the first RFC6979 candidate using the
 loaded image and their own key. The E1 model premises remain hypotheses. -/
 @[expose] public noncomputable section
+attribute [local instance] CertiFFI.Programs.Signer.Function.Card.CTKernel.Load.signed
 namespace CertiFFI.Programs.Signer.Function.Card.CTKernel.Shared
 open CertiFFI.Programs.Signer.Function.CTKernel.ECDSA
 set_option autoImplicit false

@@ -109,7 +109,7 @@ def _route(plan, spec, parent, child, pc, imm, depth):
     block, = [b for b in plan.blocks if b.end == pc]
     require(block.start == loop.head and isinstance(loop.count, int), "expected indexed header")
     tab, = [b for b in plan.spec.buffers if b.rodata_offset]
-    addr = f"(Shared.layout.rodataBase + BitVec.ofNat 64 ({tab.rodata_offset.replace('layout.', 'Shared.layout.')}))"
+    addr = f"(Load.layout.rodataBase + BitVec.ofNat 64 ({tab.rodata_offset.replace('layout.', 'Load.layout.')}))"
     kind = spec.kind
     ns = f"Standalone.{parent}"
     incoming = f"{ns}.Incoming.{child}"
@@ -153,7 +153,8 @@ private def Route.invoke {{E : Env}} {{s₀ : State}} {{base table : VA}}
   have ready := {incoming}.fromLoop_{pc}
     route.ready i hi walk sp cursor (route.ready.memory.walk route.sep walk).present
     atU snap bp step
-  exact ⟨_,rfl,ready⟩
+  refine ⟨_,?_,ready⟩
+  exact rfl
 """
 
 
@@ -271,6 +272,7 @@ module
 public import {program().card}.Standalone.{parent}Direct
 public import {program().card}.Standalone.{parent}Live
 public import {program().kernel}.EC.Addresses
+public import {program().card}.LoadInner
 
 @[expose] public noncomputable section
 namespace {ns}
@@ -300,10 +302,10 @@ def _entry(plan, spec, name):
             "unrecognized indexed functional input")
     depth = plan.depth - plan.spec.frame
     result = plan.spec.post.replace(index.name + ".toNat", "z.x1.toNat").replace(out.name, "z.p0")
-    addr = f"(Shared.layout.rodataBase + BitVec.ofNat 64 ({table.rodata_offset.replace('layout.', 'Shared.layout.')}))"
+    addr = f"(Load.layout.rodataBase + BitVec.ofNat 64 ({table.rodata_offset.replace('layout.', 'Load.layout.')}))"
     return f"""
-theorem linkedAddress : tableAddress (Shared.base Gen.{name}.listing) = {addr} := by
-  decide +kernel
+theorem linkedAddress : tableAddress (Shared.base Gen.{name}.listing) = {addr} :=
+  Shared.tableAt _ (by decide +kernel)
 
 theorem sameRun {{E : Env}} {{s₀ : State}} {{z : {ns}.Args}} {{tbl : Nat → {spec.kind}Val}}
     (hc : deck.base = Shared.base) (linux : LinuxK) (good : E.Safe) (det : CodeDet E.code)

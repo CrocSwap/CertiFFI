@@ -49,29 +49,22 @@ theorem dataBytes (i : Nat) (hi : i < layout.rodataLen) :
 variable {a : CtSignArgs} {r : LaunchRecord} {k : LinuxK} {s : State}
   {F : ArmFull.Feature → Bool} {sk msg : Bytes 32} {nd : Option (Bytes 32)}
 
-private theorem transfer {x y : CtKernelImage}
-    (code : ∀ i < layout.textLen, x.codeByte i = y.codeByte i)
-    (data : ∀ i < layout.rodataLen, x.rodataByte i = y.rodataByte i)
-    (h : CtSignX layout a x F sk msg nd r k s) : CtSignX layout a y F sk msg nd r k s := by
+private theorem transfer {L : CtKernelLayout} {x y : CtKernelImage}
+    (code : ∀ i < L.textLen, x.codeByte i = y.codeByte i)
+    (data : ∀ i < L.rodataLen, x.rodataByte i = y.rodataByte i)
+    (h : CtSignX L a x F sk msg nd r k s) : CtSignX L a y F sk msg nd r k s := by
   have u := h.user
   exact ⟨h.env, ⟨u.pc, u.x0, u.x1, u.x2, u.x3, u.x4, u.sp, u.link, u.el, u.ssbs,
     u.hasNdata_iff, u.skBytes, u.msgBytes, u.ndBytes,
     fun i hi => (u.codeBytes i hi).trans (congrArg some (code i hi)),
     fun i hi => (u.rodataBytes i hi).trans (congrArg some (data i hi))⟩, h.system, h.resident⟩
 
-theorem entry : CtSignX layout a image F sk msg nd r k s ↔
-    CtSignX witnessLayout a witnessImage F sk msg nd r k s :=
-  ⟨transfer textBytes dataBytes,
-   transfer (fun i h => (textBytes i h).symm) (fun i h => (dataBytes i h).symm)⟩
-
-theorem environment (a : CtSignArgs) :
-    imageEnv layout a image = imageEnv layout a witnessImage := by
-  have word (i : Nat) (hi : i + 4 ≤ layout.textLen) :
-      imageWord image i = imageWord witnessImage i := by
+private theorem sameEnvironment {L : CtKernelLayout} {x y : CtKernelImage} (a : CtSignArgs)
+    (code : ∀ i < L.textLen, x.codeByte i = y.codeByte i) : imageEnv L a x = imageEnv L a y := by
+  have word (i : Nat) (hi : i + 4 ≤ L.textLen) : imageWord x i = imageWord y i := by
     unfold imageWord
-    rw [textBytes i (by omega), textBytes (i+1) (by omega),
-        textBytes (i+2) (by omega), textBytes (i+3) (by omega)]
-  have eq : (imageEnv layout a image).code = (imageEnv layout a witnessImage).code := by
+    rw [code i (by omega), code (i+1) (by omega), code (i+2) (by omega), code (i+3) (by omega)]
+  have eq : (imageEnv L a x).code = (imageEnv L a y).code := by
     funext pc w
     apply propext
     constructor
@@ -79,11 +72,23 @@ theorem environment (a : CtSignArgs) :
       exact ⟨st, i, hi, al, atPc, (word i hi).symm.trans bytes⟩
     · rintro ⟨st, i, hi, al, atPc, bytes⟩
       exact ⟨st, i, hi, al, atPc, (word i hi).trans bytes⟩
-  exact congrArg (fun code => { imageEnv layout a image with code := code }) eq
+  exact congrArg (fun code => { imageEnv L a x with code := code }) eq
+
+/-! The lengths of the two extents do not depend on the load address. -/
+variable [Load]
+
+theorem entry : CtSignX Load.layout a image F sk msg nd r k s ↔
+    CtSignX Load.layout a witnessImage F sk msg nd r k s :=
+  ⟨transfer textBytes dataBytes,
+   transfer (fun i h => (textBytes i h).symm) (fun i h => (dataBytes i h).symm)⟩
+
+theorem environment (a : CtSignArgs) :
+    imageEnv Load.layout a image = imageEnv Load.layout a witnessImage :=
+  sameEnvironment a textBytes
 
 theorem nonce (a : CtSignArgs) (r : LaunchRecord) :
-    Nonce.indexedAt layout a image r = Nonce.indexed r a :=
-  Nonce.indexedAt_congr layout a r (environment a)
+    Nonce.indexedAt Load.layout a image r = Nonce.indexedLoad r a :=
+  Nonce.indexedAt_congr Load.layout a r (environment a)
 
 end CertiFFI.Programs.Signer.Function.Card.CTKernel.KernelImage
 end

@@ -4,6 +4,7 @@ public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.Interrupted.Ct
 
 /-! The signer, interrupted any number of times at its entry. -/
 @[expose] public noncomputable section
+attribute [local instance] CertiFFI.Programs.Signer.Function.Card.CTKernel.Load.signed
 namespace CertiFFI.Programs.Signer.Runtime.EntryCard.Interrupted.CtSign
 open CertiFFI.Programs.Signer.Function.Card.CTKernel
 open CertiFFI.Programs.Signer.Function.CTKernel.ECDSA

@@ -22,12 +22,18 @@ def _children(plan, plans):
     return [_camel_name(s) for s in chain_children(plan, plans)]
 
 
-def _site(pc, child, owner=""):
+def _site(pc, child, owner="", shared=True):
+    """One call. `shared` names the target relative to the base of the field functions."""
     prefix = f"Standalone.{owner}." if owner else ""
     away = f"away.in{owner}" if owner else "away"
     c = _camel_name(child)
+    field = c[4:5].lower() + c[5:]
+    norm = program().listing('field_base')
+    target = f"""atTarget (congrArg (fun b => (fieldPCs b).{field})
+        (show Shared.base {c}.listing = Shared.base {norm}.listing by same_base)) <|
+      """ if shared and program().is_field(child) else ""
     return f"""
-    (blockSite (code.stoppedBl {prefix}bl_{pc} ({away}.here {pc} (by decide))
+    ({target}blockSite (code.stoppedBl {prefix}bl_{pc} ({away}.here {pc} (by decide))
         ({away}.in{c}.here 0 (by decide)))
       ({away}.in{c}.lookup code 0 (by decide))
       (resumeStop ⟨_,code _ _ {prefix}continuation_{pc}⟩ (by
@@ -48,7 +54,7 @@ def _point_children(plan, plans):
     dr, = double.returns
     mr, = move.returns
     dbl = ",".join(_site(i,c,d) for i,c in double.calls)
-    moves = "".join(_site(i,c,m) for i,c in move.calls)
+    moves = "".join(_site(i,c,m,shared=False) for i,c in move.calls)
     return f"""  have sg := stopAt_safe good stop
   have sd := stopAt_det det stop
   let nested : GejDoubleSites (stopAt E stop) (Shared.base {d}.listing)
@@ -144,7 +150,7 @@ def emit_point_caller(plan, plans, rows, source, *, keep=True):
     protected = f"(fun q => Untagged q ∧ ¬ InRange z.p0 {size} q ∧ ¬ InStackScratch s.regs.SP_EL0 {plan.depth} q)"
     subst = {"rPtr": "z.p0", "s₀": "s", "P": protected}
     result = re.sub(r"\w+", lambda m: subst.get(m[0],m[0]), spec.post)
-    imports = [ns+"Epilogue", program().card+".StoppedCalls", program().card+".StoppedField",
+    imports = [ns+"Epilogue", program().card+".LoadInner", program().card+".StoppedCalls", program().card+".StoppedField",
                program().function+".CTKernel.EC.AffineBudget", "CertiFFI.Card.Entry.FunctionalAdapter"]
     if binary:
         imports.extend(program().function+".CTKernel.EC."+mod for mod in ("Composition", "AddBudget"))
@@ -222,7 +228,8 @@ private theorem {label}_{pc} : Standalone.{c}.Live.Clear ({addr}) := by
   exact Standalone.{c}.Live.clearAt _ (by decide +kernel)
 """
         text += f"""
-private theorem fields_{pc} : FieldClear (pc_{pc} + 4#64 + 4#64) := by decide +kernel
+private theorem fields_{pc} : FieldClear (pc_{pc} + 4#64 + 4#64) :=
+  fieldClearAt _ (by decide +kernel)
 
 theorem site_{pc} {{E : Env}} {{P : VA → Prop}} {{ctx : Context}} {{s : State}}
     {{z : Standalone.{c}.Args}} {{a : GejVal}}{binder} (hc : ctx.base = Shared.base)
@@ -240,7 +247,7 @@ theorem site_{pc} {{E : Env}} {{P : VA → Prop}} {{ctx : Context}} {{s : State}
 {look}
   exact Standalone.{c}.sameRun (B := {pre}) compat fermat k good det code
     (by rw [lr]; exact clear_{pc}) away_{pc} fields_{pc}
-    (by rw [lr]; decide +kernel) (by rw [lr]; decide +kernel) (by rw [lr]; exact ⟨_,mem⟩)
+    (by rw [lr]; by_distance) (by rw [lr]; by_distance) (by rw [lr]; exact ⟨_,mem⟩)
     {placements}
     (by rw [lr]; exact look) {ready} h input{proofs} start
 """

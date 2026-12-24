@@ -17,7 +17,7 @@ class ReturnTests(TestCase):
 
     def test_same_entry(self):
         src = self.render()
-        self.assertIn("pcAt (envBase witnessLayout) 12", src)
+        self.assertIn("pcAt (envBase Load.layout) 12", src)
         self.assertIn("grant.children k pr.image start p pr.init", src)
         self.assertIn("Scope.ofIndexed hc grant.stores root", src)
         self.assertIn("recorded_returns scope grant.frame children", src)

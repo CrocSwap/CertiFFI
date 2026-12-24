@@ -156,7 +156,7 @@ theorem returned{name} {{ctx : Context}} {{E : Env}} {{P : BitVec 64 → Prop}}
   rintro s start ⟨ready,snap⟩
   obtain ⟨_,_,cur⟩ := start.2
   let r : World (access ctx) E P (Shared.base {listing}) c :=
-    ⟨⟨stores,placed{name} hc⟩,rfl,code,ctx,hc,rfl,a,s,ready,cur.sep,snap,budget⟩
+    ⟨⟨stores,placed{name} hc⟩,(by same_base),code,ctx,hc,rfl,a,s,ready,cur.sep,snap,budget⟩
   obtain ⟨n,t,run,exit,⟨v,post,h⟩,log⟩ :=
     recorded_returns r im hr{arg} ret resume low s start ⟨.refl _,snap.2⟩
   exact ⟨n,t,run,exit,⟨v,post,snap.1.trans h.1,h.2⟩,log⟩
@@ -175,7 +175,8 @@ theorem returned{name} {{ctx : Context}} {{E : Env}} {{P : BitVec 64 → Prop}}
     {{a : {name}.Args}} {{parent : State}} (ready : {name}.Ready E P a parent)
     (snap : atSnap c.s₀ c.init parent)
     (budget : ByteBudget E c.s₀ ({owner}.stack c.init - {n}#64) {n})"""
-        term = f"""recorded_returns ⟨⟨stores,placed{name} hc⟩,rfl,code,placed{c} hc,
+        term = f"""recorded_returns ⟨⟨stores,placed{name} hc⟩,rfl,code,
+    (by rw [show Shared.base Gen.{name}.listing = Shared.base Gen.{c}.listing by same_base]; exact placed{c} hc),
     a,parent,ready,snap,budget⟩ im hr ret resume low"""
     return placed + f"""open {owner} in
 theorem returned{name} {{ctx : Context}} {{E : Env}} {{P : BitVec 64 → Prop}}

@@ -41,8 +41,13 @@ def key(b):
     return b.reg if b.reg is not None else b.name
 
 
+def located(b):
+    """Offsets of constants are fields of the layout at the address of `Load`."""
+    return re.sub(r"\blayout\.", "Load.layout.", b.rodata_offset)
+
+
 def addr(b):
-    return f"a.p{b.reg}" if b.reg is not None else f"(layout.rodataBase + BitVec.ofNat 64 ({b.rodata_offset}))"
+    return f"a.p{b.reg}" if b.reg is not None else f"(Load.layout.rodataBase + BitVec.ofNat 64 ({located(b)}))"
 
 
 def capacity(b):
@@ -147,7 +152,7 @@ def emit_entry(spec, depth, *, with_field=None):
         if b.reg is None:
             require(b.rodata_offset and not dyn and not b.writable, "missing static rodata window")
             pos = p
-            span = f"rodata ({b.rodata_offset}) {cap} {al} (by decide +kernel) (by decide +kernel) (by decide +kernel)"
+            span = f"rodata ({located(b)}) {cap} {al} (by decide +kernel) (by decide +kernel) (by decide +kernel)"
         else:
             off = slots[r]
             pos = f"(slot {off})"
@@ -196,19 +201,28 @@ theorem Ready.write{r} {{E : Env}} {{P : VA → Prop}} {{a : Args}} {{s : State}
     hdr = lean_header().replace(".WindowFacts", ".PlacementFacts")
     if any("SHA.Hmac." in s.domain for s in spec.scalars):
         hdr = hdr.replace("@[expose]", f"public import {program().kernel}.SHA.Hmac\n\n@[expose]")
+    static = any(b.rodata_offset for b in spec.buffers)
     text = hdr + f"""
 namespace {ns}
 open FunctionEntry
 structure Args where
   """ + "\n  ".join(fields) + f"""
 
-structure Ready (E : Env) (P : VA → Prop) (a : Args) (s : State) : Prop where
+{"section" + chr(10) + "variable [Load]" + chr(10) + chr(10) if static else ""}structure Ready (E : Env) (P : VA → Prop) (a : Args) (s : State) : Prop where
   """ + "\n  ".join(p for p, _ in pre) + f"""
 
 {''.join(whole)}
+{'end' + chr(10) + chr(10) if static else ''}section
+variable [Load]
+
 theorem textCode (j : Nat) (hj : j < {name}.count) :
     env.code (base {name}.listing + {name}.entry + BitVec.ofNat 64 (4 * j)) ({name}.words j) :=
   code {name}.listing (by repeat first | exact .head _ | apply List.Mem.tail) j hj
+
+end
+
+section
+attribute [local instance] Load.signed
 
 def site{params} : FunctionEntry lr :=
   ⟨base {name}.listing + {name}.entry + BitVec.ofNat 64 (4 * 0),slot {sp},
@@ -219,14 +233,15 @@ def fixture{params} : Args := ⟨{','.join(values)}⟩
 
 theorem ready{params}{domains} (i : Fin 2) :
     Ready env scope (fixture{args}) {start} := by
-  refine ⟨""" + ",\n    ".join(t for _, t in pre) + "⟩\n"
+  refine ⟨""" + ",\n    ".join(t for _, t in pre) + "⟩\n\nend\n"
     if with_field is None:
         with_field = program().is_field(spec.symbol) and spec.pre
     if with_field:
         text = text.replace("@[expose]", f"public import {program().card}.StoppedPlacement\n\n@[expose]")
         text += "\nopen CertiFFI.Math.Limbs4 FE CertiFFI.Card.Rules.Release.Export.KitMem\n"
-        text += field_input(spec, depth)
-        text += field_entry(spec, depth, sp, slots, params, args, site, start)
+        text += "\nsection\nvariable [Load]\n" + field_input(spec, depth) + "\nend\n"
+        text += "\nsection\nattribute [local instance] Load.signed\n"
+        text += field_entry(spec, depth, sp, slots, params, args, site, start) + "\nend\n"
     return text + f"\nend {ns}\nend\n"
 
 
@@ -569,19 +584,23 @@ def emit_call(caller, callee, rows, pc, child_depth, *, caller_depth=None, batch
         return vals, needs, args
     parameters = "".join(" "+v for v in params)
     arguments = "".join(" "+v for v in actual)
+    # Distances inside the image decide both facts, so they hold at every load address.
+    placed = (f"(Shared.siteLow {dest} (4 * 0) (by decide +kernel)) "
+              f"(Shared.siteTarget {name}.listing {dest} (4 * {pc}) (4 * 0) _ (by decide +kernel))")
     if batch:
         hdr = ""
         site_proof = f"""  exact placedBL {batch} {pc} (by decide) (textCode {pc} (by decide))
-    ⟨_,{target}.textCode 0 (by decide)⟩ (by decide +kernel) (by decide +kernel) (by decide +kernel)"""
+    ⟨_,{target}.textCode 0 (by decide)⟩ (by decide +kernel) {placed}"""
     else:
         site_proof = f"""  exact ⟨textCode {pc} (by decide),
     ⟨_,{target}.textCode 0 (by decide)⟩,continues_of_ok (by decide +kernel),
-    by decide +kernel,by decide +kernel,by decide +kernel,by decide +kernel,by decide +kernel⟩"""
+    by decide +kernel,by decide +kernel,by decide +kernel,{placed.replace('kernel)) (','kernel)),(')}⟩"""
     return hdr + f"""
 namespace {ns}
 open FunctionEntry
+variable [Load]
 
-def pc_{pc} := {origin} + BitVec.ofNat 64 (4 * {pc})
+abbrev pc_{pc} := {origin} + BitVec.ofNat 64 (4 * {pc})
 
 theorem bl_{pc} : BlSite env pc_{pc} (base {dest} + {child}.entry + BitVec.ofNat 64 (4 * 0))
     ({name}.words {pc}) {imm}#26 := by

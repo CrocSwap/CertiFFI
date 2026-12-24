@@ -26,9 +26,9 @@ class EntryTests(TestCase):
         self.assertIn("x.storeCoverage.span wr p.aligned", out)
         self.assertIn("x.user.hasNdata_iff.mpr active", out)
         self.assertIn("LocalFrame (Indexed.access route)", out)
-        self.assertIn("witnessLayout.sha256K_in", out)
-        self.assertIn("loc9 := by decide +kernel", out)
-        self.assertIn("loc12 := by decide +kernel", out)
+        self.assertIn("Load.layout.sha256K_in", out)
+        self.assertIn("loc9 := by first | same_base", out)
+        self.assertIn("loc12 := by first | same_base", out)
         self.assertEqual(out.count("Envelope.innerArg"), 3)
         self.assertNotIn("ctFullScope", out)
 

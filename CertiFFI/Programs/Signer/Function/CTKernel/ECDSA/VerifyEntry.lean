@@ -25,9 +25,11 @@ open CertiFFI.Programs.Signer.Runtime (LaunchRecord)
 open CertiFFI.Programs.Signer.Runtime.EntryCard
 open Linked Gen.CtEcdsaSignInnerBlocks
 
+variable [CertiFFI.Programs.Signer.Function.Card.CTKernel.Load]
+
 theorem generator {c : Call} (p : PointsAt c pointBase) :
-    GeneratorTable c (witnessLayout.textBase + pointUnit) := by
-  rw [show witnessLayout.textBase + pointUnit = pointBase by decide +kernel]
+    GeneratorTable c (Load.layout.textBase + pointUnit) := by
+  rw [show Load.layout.textBase + pointUnit = pointBase from LoadTable.shift (by decide +kernel)]
   exact ⟨p.data,p.sep,p.bytes⟩
 
 variable {hp : Secp.CoprimeP} {cl : Secp.Closed hp} {ha : Secp.Assoc hp}
@@ -37,9 +39,9 @@ variable {hp : Secp.CoprimeP} {cl : Secp.Closed hp} {ha : Secp.Assoc hp}
 
 include hf in
 theorem entryVerify (ctx : Bytes 200)
-    (x : CtSignX witnessLayout a witnessImage F sk msg nd r k s) :
-    Verified (imageEnv witnessLayout a witnessImage) (innerBase witnessLayout)
-      ((entryCall s (Secp.spec hp cl ha hs) ctx sk msg nd).inner (envBase witnessLayout)) := by
+    (x : CtSignX Load.layout a witnessImage F sk msg nd r k s) :
+    Verified (imageEnv Load.layout a witnessImage) (innerBase Load.layout)
+      ((entryCall s (Secp.spec hp cl ha hs) ctx sk msg nd).inner (envBase Load.layout)) := by
   rw [innerLocation]
   exact verifyKey hp cl ha hs
     (machine (witnessCode x.system.disjoint) (witnessSymbols a) hp hf)
@@ -47,13 +49,13 @@ theorem entryVerify (ctx : Bytes 200)
 
 include hf in
 theorem entryVerifyCall (ctx : Bytes 200)
-    (x : CtSignX witnessLayout a witnessImage F sk msg nd r k s)
-    (core : OnCore s) (acc : EntryY.AccessOK (ctFullScope witnessLayout a) k s) :
-    let c := (entryCall s (Secp.spec hp cl ha hs) ctx sk msg nd).inner (envBase witnessLayout)
-    ∀ sig v, VerifyArgs c sig v → VerifyCall (imageEnv witnessLayout a witnessImage)
-      (pcAt (innerBase witnessLayout) 113) c.s₀ c.es c.a sig v := by
+    (x : CtSignX Load.layout a witnessImage F sk msg nd r k s)
+    (core : OnCore s) (acc : EntryY.AccessOK (ctFullScope Load.layout a) k s) :
+    let c := (entryCall s (Secp.spec hp cl ha hs) ctx sk msg nd).inner (envBase Load.layout)
+    ∀ sig v, VerifyArgs c sig v → VerifyCall (imageEnv Load.layout a witnessImage)
+      (pcAt (innerBase Load.layout) 113) c.s₀ c.es c.a sig v := by
   let c := entryCall s (Secp.spec hp cl ha hs) ctx sk msg nd
-  have start : Envelope.Start (imageEnv witnessLayout a witnessImage) c := x.start core acc rfl
+  have start : Envelope.Start (imageEnv Load.layout a witnessImage) c := x.start core acc rfl
   have pr := (entryE1 hs ctx x core acc).1
   exact (entryVerify hf hs ctx x).verifyCall pr.image (Envelope.permissions _ start) pr.links
 

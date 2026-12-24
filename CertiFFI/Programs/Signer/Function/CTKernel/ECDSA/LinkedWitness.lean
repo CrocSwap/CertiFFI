@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import CertiFFI.Programs.Signer.Function.Card.CTKernel.Load
 public import CertiFFI.Programs.Signer.Function.Card.CTKernel.Gen.CtFeCmov
 public import CertiFFI.Programs.Signer.Function.Card.CTKernel.Gen.CtFeNorm
 public import CertiFFI.Programs.Signer.Function.Card.CTKernel.Gen.CtFeIsZero
@@ -65,15 +66,17 @@ theorem placements :
     shaUnit + Gen.CtSha256Compress.entry = BitVec.ofNat 64 Symbols.ctSha256CompressOff := by
   decide +kernel
 
+variable [Load]
+
 theorem fromSymbol {a : CtSignArgs} {unit entry : BitVec 64} {off count : Nat}
     {words : Nat → BitVec 32} (h : ImageSymbol witnessLayout witnessImage off count words)
     (loc : unit + entry = BitVec.ofNat 64 off) :
-    mapped (imageEnv witnessLayout a witnessImage) witnessLayout.textBase unit entry count words :=
-  h.code (base := witnessLayout.textBase + unit) (entry := entry)
+    mapped (imageEnv Load.layout a witnessImage) Load.layout.textBase unit entry count words :=
+  (Load.symbol h).code (base := Load.layout.textBase + unit) (entry := entry)
     (by rw [BitVec.add_assoc,loc])
 
-theorem witnessCode {a : CtSignArgs} (dis : CtSignDisjoint witnessLayout a) :
-    Image (imageEnv witnessLayout a witnessImage) witnessLayout.textBase := by
+theorem witnessCode {a : CtSignArgs} (dis : CtSignDisjoint Load.layout a) :
+    Image (imageEnv Load.layout a witnessImage) Load.layout.textBase := by
   obtain ⟨h0,h1,h2,h3,h4,h5,h6,h7,h8,h9⟩ := placements
   exact ⟨imageEnv_safe dis,imageEnv_det dis,
     fromSymbol Symbols.ctEcdsaSignInner h0,

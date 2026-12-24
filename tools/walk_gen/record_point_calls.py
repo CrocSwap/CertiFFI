@@ -96,8 +96,10 @@ def _site(parent, child, pc, decl):
     data = " ".join(f"({a}.actual (t := linked (pcAt base {pc}) t) st)" for a in args)
     return _ready(child, pc, decl) + f"""  have back : zargs.lr = {inc}.pc_{pc} + 4#64 := by
     dsimp only [zargs]
-    rw [world.linkedBase]
-    decide +kernel
+    rw [show base = Shared.base Gen.{name}.listing from world.linkedBase.trans (by same_base)]
+    show Shared.base Gen.{name}.listing + Gen.{name}.listing.entry + BitVec.ofNat 64 {4*(pc+1)} =
+      Shared.base Gen.{name}.listing + Gen.{name}.listing.entry + BitVec.ofNat 64 {4*pc} + BitVec.ofNat 64 4
+    by_distance
   obtain ⟨count,out,path,exit,⟨_,value,saved,agree⟩,log⟩ :=
     {inc}.site_{pc} world.placed pt.compat pt.fermat world.k im.good im.det world.code
       back ready {data} {' '.join(can)} atZ
@@ -106,7 +108,8 @@ def _site(parent, child, pc, decl):
 """
 
 
-def _bytes(child, pc, decl):
+def _bytes(parent, child, pc, decl):
+    outer = _camel_name(parent.spec.symbol)
     name = _camel_name(child.spec.symbol)
     target = _camel_name(child.calls[0][1])
     end, = child.returns
@@ -117,10 +120,10 @@ def _bytes(child, pc, decl):
     after = after.replace("⟨n,u,r,atU,mem,", "⟨n+1,u,r.append last,atU,mem,").replace("⟩,?_⟩","⟩,?_,log⟩")
     after = after.replace("out.r.low","ready.span0.low").replace("child.low","ready.frame.low")
     return _ready(child, pc, decl) + f"""  have clear : Standalone.{name}.Live.Clear zargs.lr := by
-    apply Standalone.{name}.Live.clearAt
     dsimp only [zargs]
-    rw [world.linkedBase]
-    decide +kernel
+    rw [show base = Shared.base Gen.{outer}.listing from world.linkedBase.trans (by same_base)]
+    exact Standalone.{name}.Live.clearAt (Shared.base Gen.{outer}.listing + Gen.{outer}.listing.entry
+      + BitVec.ofNat 64 {4*(pc+1)}) (by decide +kernel)
   have cont : ∃ w, E.code zargs.lr w := im.code.2 {pc+1} (by decide)
   have low : zargs.lr.toNat < 2^55 := im.low {pc+1} (by decide)
   obtain ⟨n,mid,u,r,cur,out,last,atU,_,log⟩ :=
@@ -171,14 +174,14 @@ def _wrap(parent, rows, plans, key, decl, imports, visited, mult):
             sub = _camel_name(child.calls[0][1])
             imports += [f"{program().card}.Standalone.{target}"+m for m in ("Clear","Placed")]
             imports.append(f"{program().card}.Standalone.{sub}Placed")
-            payload = _bytes(child, pc, decl)
+            payload = _bytes(parent, child, pc, decl)
         else:
             imports.append(f"{program().card}.Standalone.{name}Resume{target}")
             payload = _site(parent, child, pc, decl)
         bound = f"  have small : {pc+1} < Gen.{name}.count := by decide\n" if " small" in payload else ""
         branch = bound + f"""  have branch : BlSite E (pcAt base {pc}) (Standalone.{target}.Live.loc 0)
       (Gen.{name}.words {pc}) {imm}#26 := by
-    rw [show base = Shared.base Gen.{name}.listing by rw [world.linkedBase]; decide +kernel]
+    rw [show base = Shared.base Gen.{name}.listing by rw [world.linkedBase]; same_base]
     exact world.code.bl {origin}.bl_{pc}
   refine recorded_pointCall (i := {pc}) {args}
     {relation[0] if relation else ""} im (by decide) branch (scope.rows {pc} (by decide)) (by decide +kernel)

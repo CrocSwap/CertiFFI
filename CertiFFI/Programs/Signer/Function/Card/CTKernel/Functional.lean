@@ -7,6 +7,7 @@ public import CertiFFI.Programs.Signer.Function.CTKernel.ECDSA.AttemptEntry
 /-! Functional entry with the indexed nonce contract. The replay hypothesis
 ranges over the actual returning run from the specified machine state. -/
 @[expose] public noncomputable section
+attribute [local instance] CertiFFI.Programs.Signer.Function.Card.CTKernel.Load.signed
 namespace CertiFFI.Programs.Signer.Function.Card.CTKernel
 open CertiFFI.Card.Interrupt.Entry
 open CertiFFI.Programs.Signer.Function.CTKernel.ECDSA

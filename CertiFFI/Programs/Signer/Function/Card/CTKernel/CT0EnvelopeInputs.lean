@@ -8,6 +8,7 @@ public import CertiFFI.Programs.Signer.Function.CTKernel.Gen.CtEcdsaSignEnvelope
 /-! Assemble the envelope from reached visits. Three saves use equal payloads.
 The remaining instructions use the ordinary generated label and decode checks. -/
 @[expose] public noncomputable section
+attribute [local instance] CertiFFI.Programs.Signer.Function.Card.CTKernel.Load.signed
 namespace CertiFFI.Programs.Signer.Function.Card.CTKernel.CT0Envelope
 open Sail
 open IsaWitness.ModelIface.Model IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.TwoRun

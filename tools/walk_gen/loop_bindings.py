@@ -171,8 +171,8 @@ private theorem {tag} {{u a : State}} {{g : Vector VA 31}} {{sp : VA}}
   obtain ⟨t,_,run,pos,out⟩ := step{kind}Timed safe det (g := g) (fl := {"none" if cb else "fl"})
     {fields} ({timing.placed} {i} (by decide)) ({timing.placed} {target} (by decide))
     (continues_of_ok (by decide +kernel)) (by decide +kernel)
-    (by decide +kernel) (by decide +kernel) (by decide +kernel)
-    (by simp only [test, ↓reduceIte{"" if taken else ", Bool.false_eq_true"}]; decide +kernel) u cur snap
+    (by by_address) (by by_address) (by by_address)
+    (by simp only [test, ↓reduceIte{"" if taken else ", Bool.false_eq_true"}]; by_address) u cur snap
   exact ⟨t,run,pos,out,Recorded.noData (op := {name}.operands {i}) run det cur
     ({timing.placed} {i} (by decide)) (rows {i} (by decide)) (by decide +kernel) (by decide +kernel) rfl⟩
 """
