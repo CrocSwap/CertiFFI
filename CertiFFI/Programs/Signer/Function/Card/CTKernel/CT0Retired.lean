@@ -85,7 +85,8 @@ theorem setupLdp {x : LdpOffset.Fields} {r0 : Regs}
     (cf : classifyForm (LdpOffset.encode x) = some LdpOffset.form)
     (rt : x.Rt.toNat ≠ 31) (rt2 : x.Rt2.toNat ≠ 31)
     (av : FormAvoidsOkPL @scallPT userPcall fullInventory (rebuildAvoid ++ walkLocs) (LdpOffset.encode x))
-    (cyc : UserCycle Rat fullInventory p.pre p.post) (init : Setup r0 (seeReset p.pre)) :
+    (cyc : UserCycle Rat fullInventory p.pre p.post) (init : Setup r0 (seeReset p.pre))
+    (zero : p.post.regs.PSTATE.BTYPE = 0#2) :
     Setup r0 (seeReset p.post) := by
   let d : Access := ⟨x.Rn,LdpOffset.offset x,16,false,none⟩
   have a := h.access
@@ -100,7 +101,7 @@ theorem setupLdp {x : LdpOffset.Fields} {r0 : Regs}
     ⟨cf,rfl,sf,ov,rt,rt2,h.nr,drop,h.cursor.bt,b.stack,
       h.cursor.sep,data,fun i hi => normal.2 i hi,b.span.low⟩
   have ag := CT0Frames.pairAgreeBase h.cursor.ready guard cyc
-  exact init.step h.cursor.ready drop cyc (CT0Frames.walkStep h.cursor.ready av (fun _ a => a) ag cyc init.walk)
+  exact init.step h.cursor.ready drop cyc (CT0Frames.walkStep h.cursor.ready av (fun _ a => a) ag cyc init.walk) zero
 
 attribute [local instance] SveV1Closed.s3V2Top_Leaves SveV1Closed.s3V2Top_Facts SveV1Closed.arch_ArchFacts_Translate_PropsWalk
 attribute [local instance] SveV1Closed.modelFacts_Kit_Memory_Security SveV1Closed.arch_ArchFacts_Translate
@@ -109,7 +110,8 @@ theorem setupLdr {x : LdrImmU.Fields} {r0 : Regs}
     (h : Retired E P p (.ldrU x) align) (v : x.v = 1#1)
     (cf : classifyForm (LdrImmU.encode x) = some LdrImmU.form)
     (av : FormAvoidsOkPL @scallPT userPcall fullInventory (rebuildAvoid ++ walkLocs) (LdrImmU.encode x))
-    (cyc : UserCycle Rat fullInventory p.pre p.post) (init : Setup r0 (seeReset p.pre)) :
+    (cyc : UserCycle Rat fullInventory p.pre p.post) (init : Setup r0 (seeReset p.pre))
+    (zero : p.post.regs.PSTATE.BTYPE = 0#2) :
     Setup r0 (seeReset p.post) := by
   let d : Access := ⟨x.Rn,LdrImmU.offset x,n (Read.ldr x),false,none⟩
   have a : d.Valid E P p align := h.access
@@ -130,13 +132,14 @@ theorem setupLdr {x : LdrImmU.Fields} {r0 : Regs}
       rw [show LdrImmU.regsz x = 64 by simp [LdrImmU.regsz,v]])
     h.cursor.ready cf rfl rfl site cyc
   exact init.step h.cursor.ready (CardJoinKit.formAvoidsOkPL_append_drop av) cyc
-    (CT0Frames.walkStep h.cursor.ready av (fun _ a => a) ag cyc init.walk)
+    (CT0Frames.walkStep h.cursor.ready av (fun _ a => a) ag cyc init.walk) zero
 
 theorem setupStr {x : StrImmU.Fields} {r0 : Regs}
     (h : Retired E P p (.strU x) (n (Write.str x)))
     (cf : classifyForm (StrImmU.encode x) = some StrImmU.form)
     (av : FormAvoidsOkPL @scallPT userPcall fullInventory (rebuildAvoid ++ walkLocs) (StrImmU.encode x))
-    (cyc : UserCycle Rat fullInventory p.pre p.post) (init : Setup r0 (seeReset p.pre)) :
+    (cyc : UserCycle Rat fullInventory p.pre p.post) (init : Setup r0 (seeReset p.pre))
+    (zero : p.post.regs.PSTATE.BTYPE = 0#2) :
     Setup r0 (seeReset p.post) := by
   let d : Access := ⟨x.Rn,StrImmU.offset x,n (Write.str x),true,none⟩
   have a : d.Valid E P p d.size := h.access
@@ -154,7 +157,7 @@ theorem setupStr {x : StrImmU.Fields} {r0 : Regs}
   have ag := CT0ScalarFrame.storeAgreeBase StrImmU.data x StrImmU.execSpec (StrImmU.dsz x)
     x.Rn x.Rt (StrImmU.offset x) [4525,4526,4527] rfl rfl h.cursor.ready cf rfl rfl site cyc
   exact init.step h.cursor.ready (CardJoinKit.formAvoidsOkPL_append_drop av) cyc
-    (CT0Frames.walkStep h.cursor.ready av (fun _ a => a) ag cyc init.walk)
+    (CT0Frames.walkStep h.cursor.ready av (fun _ a => a) ag cyc init.walk) zero
 
 theorem retiredLdr {x : LdrImmU.Fields}
     (h : Retired E P p (.ldrU x) align)
@@ -270,7 +273,8 @@ theorem retiredStp {x : StpOffset.Fields} (point : Point) (h : Retired E P p (.s
     (sf : x.sf = 1#1) (ov : StpOffset.ovST x = false)
     (cf : classifyForm (StpOffset.encode x) = some StpOffset.form)
     (av : FormAvoidsOkPL @scallPT userPcall fullInventory (rebuildAvoid ++ walkLocs) (StpOffset.encode x))
-    (cyc : UserCycle Rat fullInventory p.pre p.post) (init : Setup c.r0 (seeReset p.pre)) :
+    (cyc : UserCycle Rat fullInventory p.pre p.post) (init : Setup c.r0 (seeReset p.pre))
+    (zero : p.post.regs.PSTATE.BTYPE = 0#2) :
     (rule point (.stp x)).view c E p.pre ∧ Setup c.r0 (seeReset p.post) := by
   let d : Access := ⟨x.Rn,StpOffset.offset x,16,true,none⟩
   have sh : CertiFFI.Card.Entry.shape (.stp x) = .memory d := by
@@ -304,7 +308,7 @@ theorem retiredStp {x : StpOffset.Fields} (point : Point) (h : Retired E P p (.s
     ok.access.wr (b.normalAt (atRetirement h) rfl rfl).2 al b.span.low
   have ag := CT0Frames.storeAgree h.cursor.ready cf rfl sf ov site cyc
   exact init.step h.cursor.ready (CardJoinKit.formAvoidsOkPL_append_drop av) cyc
-    (CT0Frames.walkStep h.cursor.ready av (fun _ a => a) ag cyc init.walk)
+    (CT0Frames.walkStep h.cursor.ready av (fun _ a => a) ag cyc init.walk) zero
 
 theorem retiredStpPre {x : StpPre.Fields} (point : Point) (h : Retired E P p (.stpPre x) 8)
     (priv : StorePrivate c P p.pre (.stpPre x))
@@ -312,7 +316,8 @@ theorem retiredStpPre {x : StpPre.Fields} (point : Point) (h : Retired E P p (.s
     (sp : x.Rn.toNat = 31) (off : (StpPre.offset x).toNat % 16 = 0)
     (cf : classifyForm (StpPre.encode x) = some StpPre.form)
     (av : FormAvoidsOkPL @scallPT userPcall fullInventory (rebuildAvoid ++ walkLocs) (StpPre.encode x))
-    (cyc : UserCycle Rat fullInventory p.pre p.post) (init : Setup c.r0 (seeReset p.pre)) :
+    (cyc : UserCycle Rat fullInventory p.pre p.post) (init : Setup c.r0 (seeReset p.pre))
+    (zero : p.post.regs.PSTATE.BTYPE = 0#2) :
     (rule point (.stpPre x)).view c E p.pre ∧ Setup c.r0 (seeReset p.post) := by
   let d : Access := ⟨x.Rn,StpPre.offset x,16,true,none⟩
   have sh : CertiFFI.Card.Entry.shape (.stpPre x) = .memory d := by
@@ -354,13 +359,14 @@ theorem retiredStpPre {x : StpPre.Fields} (point : Point) (h : Retired E P p (.s
     ok.access.wr full b.span.low
   have ag := CT0Frames.pushAgree h.cursor.ready cf rfl sf ov sp site cyc
   exact init.step h.cursor.ready (CardJoinKit.formAvoidsOkPL_append_drop av) cyc
-    (CT0Frames.walkStep h.cursor.ready av (fun _ a => a) ag cyc init.walk)
+    (CT0Frames.walkStep h.cursor.ready av (fun _ a => a) ag cyc init.walk) zero
 
 theorem retiredLdpPost {x : LdpPost.Fields} (point : Point) (h : Retired E P p (.ldpPost x) 8)
     (sf : x.sf = 1#1) (wb : LdpPost.ovWB x = false) (ov : LdpPost.ovLDP x = false)
     (sp : x.Rn.toNat = 31) (cf : classifyForm (LdpPost.encode x) = some LdpPost.form)
     (av : FormAvoidsOkPL @scallPT userPcall fullInventory (rebuildAvoid ++ walkLocs) (LdpPost.encode x))
-    (cyc : UserCycle Rat fullInventory p.pre p.post) (init : Setup c.r0 (seeReset p.pre)) :
+    (cyc : UserCycle Rat fullInventory p.pre p.post) (init : Setup c.r0 (seeReset p.pre))
+    (zero : p.post.regs.PSTATE.BTYPE = 0#2) :
     (rule point (.ldpPost x)).view c E p.pre ∧ Setup c.r0 (seeReset p.post) := by
   let d : Access := ⟨x.Rn,0,16,false,none⟩
   have a := h.access
@@ -397,41 +403,42 @@ theorem retiredLdpPost {x : LdpPost.Fields} (point : Point) (h : Retired E P p (
     (by rw [← base]; exact ⟨h.cursor.sep,data,fun i hi => normal.2 i hi,b.span.low⟩)
   have ag := CT0Frames.popAgree h.cursor.ready cf rfl sf wb ov sp site cyc
   exact init.step h.cursor.ready (CardJoinKit.formAvoidsOkPL_append_drop av) cyc
-    (CT0Frames.walkStep h.cursor.ready av (fun _ a => a) ag cyc init.walk)
+    (CT0Frames.walkStep h.cursor.ready av (fun _ a => a) ag cyc init.walk) zero
 
 theorem pilotStep {op : Listing.Op} (point : Point) (ok : pilotCheck op = true)
     (h : Retired E P p op (pilotAlign op)) (priv : StorePrivate c P p.pre op)
     (branch : ∀ x, op = .condBranch x → Fixed point p.pre)
-    (cyc : UserCycle Rat fullInventory p.pre p.post) (init : Setup c.r0 (seeReset p.pre)) :
+    (cyc : UserCycle Rat fullInventory p.pre p.post) (init : Setup c.r0 (seeReset p.pre))
+    (zero : p.post.regs.PSTATE.BTYPE = 0#2) :
     (rule point op).view c E p.pre ∧ Setup c.r0 (seeReset p.post) := by
   unfold pilotCheck at ok
   split at ok
   · simp only [Bool.and_eq_true,decide_eq_true_eq] at ok
     obtain ⟨m,sf,ov,cf⟩ := ok
-    exact retiredStp point h priv sf ov cf (memAvoidOfCheck m rfl) cyc init
+    exact retiredStp point h priv sf ov cf (memAvoidOfCheck m rfl) cyc init zero
   · rename_i x
     simp only [Bool.and_eq_true,decide_eq_true_eq] at ok
     obtain ⟨m,sf,ov,cf,rt,rt2⟩ := ok
-    exact ⟨retiredLdp h sf ov (.inl rfl),setupLdp h sf ov cf rt rt2 (memAvoidOfCheck m rfl) cyc init⟩
+    exact ⟨retiredLdp h sf ov (.inl rfl),setupLdp h sf ov cf rt rt2 (memAvoidOfCheck m rfl) cyc init zero⟩
   · rename_i x
     simp only [Bool.and_eq_true,decide_eq_true_eq] at ok
     obtain ⟨m,v,cf⟩ := ok
-    exact ⟨retiredLdr h (.inl rfl),setupLdr h v cf (memAvoidOfCheck m rfl) cyc init⟩
+    exact ⟨retiredLdr h (.inl rfl),setupLdr h v cf (memAvoidOfCheck m rfl) cyc init zero⟩
   · rename_i x
     simp only [Bool.and_eq_true,decide_eq_true_eq] at ok
     obtain ⟨m,cf⟩ := ok
-    exact ⟨retiredStr h (priv _ rfl rfl),setupStr h cf (memAvoidOfCheck m rfl) cyc init⟩
+    exact ⟨retiredStr h (priv _ rfl rfl),setupStr h cf (memAvoidOfCheck m rfl) cyc init zero⟩
   · simp only [Bool.and_eq_true,decide_eq_true_eq] at ok
     obtain ⟨m,sf,ov,sp,off,cf⟩ := ok
-    exact retiredStpPre point h priv sf ov sp off cf (memAvoidOfCheck m rfl) cyc init
+    exact retiredStpPre point h priv sf ov sp off cf (memAvoidOfCheck m rfl) cyc init zero
   · simp only [Bool.and_eq_true,decide_eq_true_eq] at ok
     obtain ⟨m,sf,wb,ov,sp,cf⟩ := ok
-    exact retiredLdpPost point h sf wb ov sp cf (memAvoidOfCheck m rfl) cyc init
+    exact retiredLdpPost point h sf wb ov sp cf (memAvoidOfCheck m rfl) cyc init zero
   · rename_i noStore noPair noRead noWrite noPush noPop
     obtain ⟨plain,reg⟩ := Bool.and_eq_true_iff.mp ok
     have av := regAvoidOfCheck (w := op.encode) reg rfl
     refine ⟨?_,init.step h.cursor.ready (CardJoinKit.formAvoidsOkPL_append_drop av) cyc
-      (CT0Frames.walkRegStep h.cursor.ready av cyc init.walk)⟩
+      (CT0Frames.walkRegStep h.cursor.ready av cyc init.walk) zero⟩
     cases op <;> first
       | exact True.intro
       | exact branch _ rfl

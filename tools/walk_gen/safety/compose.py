@@ -96,6 +96,8 @@ def scalar_imports(program):
         imports.append("CertiFFI.Card.Walk.OpStepShiftSelect")
     if tags & {"rbit", "andsImm"}:
         imports.append("CertiFFI.Card.Walk.OpStepLogic")
+    if "strPre" in tags:
+        imports.append("CertiFFI.Card.Walk.OpStepPre")
     return tuple(imports)
 
 

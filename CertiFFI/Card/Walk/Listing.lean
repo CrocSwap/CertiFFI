@@ -120,6 +120,7 @@ inductive Op where
   | nop : Op
   | br : Branch.BR.Fields → Op
   | blr : Branch.BLR.Fields → Op
+  | strPre : LoadStore.StrImmPre.Fields → Op
 
 def Op.form : Op → Form
   | .ldp _ => LoadStore.LdpOffset.form
@@ -226,6 +227,7 @@ def Op.form : Op → Form
   | .nop => System.Hint.form
   | .br _ => Branch.BR.form
   | .blr _ => Branch.BLR.form
+  | .strPre _ => LoadStore.StrImmPre.form
 
 def Op.encode : Op → BitVec 32
   | .ldp x => LoadStore.LdpOffset.encode x
@@ -331,6 +333,7 @@ def Op.encode : Op → BitVec 32
   | .nop => System.Hint.encode ⟨0#4, 0#3, by decide +kernel⟩
   | .br x => Branch.BR.encode x
   | .blr x => Branch.BLR.encode x
+  | .strPre x => LoadStore.StrImmPre.encode x
 
 /-- The byte and halfword post-index forms, whose base register is written back. -/
 def Op.postIndexed : Op → Bool

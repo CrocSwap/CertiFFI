@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+import IsaWitness.ModelIface.Arch.Export.WriteCallPlan
 public import CertiFFI.Card.Rules.Release.TwoRun.StoreFrame
 public import CertiFFI.Card.Rules.Release.Export.KitStoreExact
 

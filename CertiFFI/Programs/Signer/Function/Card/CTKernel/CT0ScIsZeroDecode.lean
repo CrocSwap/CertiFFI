@@ -550,6 +550,7 @@ structure Physical (sec : Nat → Prop) (r0 : Regs) (u : State) : Prop where
     okResult (translate c (memOf u) fetchAccess u.regs._PC) = some (pa, upd) →
     ∀ i < 4, ¬ sec (pa + i)
   regime : ∀ c : Cfg, cfgAt u u.regs._PC = some c → c.regime = .Regime_EL20
+  zero : u.regs.PSTATE.BTYPE = 0#2
 
 structure PairSource (u : State) (va : BitVec 64) : Prop where
   aligned : va.toNat % 8 = 0
@@ -577,8 +578,8 @@ theorem authorityFor_cursor {sec : Nat → Prop} {r0 : Regs} {x : Forms.LoadStor
     ⟨⟨b0,b1,b2,b3,code,eq⟩, H.ready.cfg.debugOff, ⟨H.ready.el0, H.ready.aarch64,
       H.ready.noAArch32Above, H.ready.securityEncoding, H.ready.aa64el0, H.ready.census.pmuCounters⟩,
       H.intCfg.2.1, cur.ready.quiet, H.syncCfg.2.1, H.hnoReset, H.ready.cfg.cycleReady.edesrZero,
-      p.ic, H.ready.cfg.cycleReady.emulatorOff, H.nonSecure, cur.bt, cur.sep⟩
-  have ax : AluExtra (seeReset s) := ⟨⟨cur.bt, p.gcs⟩, resetValue s,
+      p.ic, H.ready.cfg.cycleReady.emulatorOff, H.nonSecure, p.zero, cur.sep⟩
+  have ax : AluExtra (seeReset s) := ⟨⟨p.zero, p.gcs⟩, resetValue s,
     H.ready.implementationParameters, H.ready.census⟩
   refine ⟨⟨w, p.walk, load_of_core w p.walk ax, ax, ?_, p.enc,
     fun _ => H.intCfg.1.2.2.2.2.2.2.1⟩, fr⟩
@@ -696,9 +697,10 @@ theorem physicalOfImageAt {sec : Nat → Prop} {addr : Nat → BitVec 64} {count
     (h : ImageAt sec addr count s) (walk : WalkBaseM r0 s)
     (ic : featureAt s.regs .FEAT_PMUv3_ICNTR = false)
     (gcs : featureAt s.regs .FEAT_GCS = false)
-    (enc : s.regs.«__ThisInstrEnc» ≠ .__T16) : Physical sec r0 s := by
+    (enc : s.regs.«__ThisInstrEnc» ≠ .__T16) (zero : s.regs.PSTATE.BTYPE = 0#2) :
+    Physical sec r0 s := by
   obtain ⟨c, pa, upd, cfg, reg, ok, pub⟩ := h.image k hk
-  refine ⟨walk, ic, gcs, enc, ?_, ?_, ?_⟩
+  refine ⟨walk, ic, gcs, enc, ?_, ?_, ?_, zero⟩
   · intro va cf acc hc
     rw [LineCert.FetchReadyOfReady.cfgAt_fetchInstrRegs_none] at hc
     exact h.tables va cf acc hc
@@ -723,8 +725,9 @@ theorem physicalOfImage {sec : Nat → Prop} {base : BitVec 64} {s : State} {r0 
     (h : PublicImage sec base s) (walk : WalkBaseM r0 s)
     (ic : featureAt s.regs .FEAT_PMUv3_ICNTR = false)
     (gcs : featureAt s.regs .FEAT_GCS = false)
-    (enc : s.regs.«__ThisInstrEnc» ≠ .__T16) : Physical sec r0 s := by
-  exact physicalOfImageAt hk pc h walk ic gcs enc
+    (enc : s.regs.«__ThisInstrEnc» ≠ .__T16) (zero : s.regs.PSTATE.BTYPE = 0#2) :
+    Physical sec r0 s := by
+  exact physicalOfImageAt hk pc h walk ic gcs enc zero
 
 
 end CertiFFI.Programs.Signer.Function.Card.CTKernel.CT0ScIsZero

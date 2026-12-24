@@ -318,6 +318,8 @@ structure Safe : Prop where
     LdpOffset.tc (p.ld k) = true
   scalar : ∀ k, p.single k → classifyForm (p.txt.words k) = some LdrImmU.form
   write : ∀ k, p.store k → classifyForm (p.txt.words k) = some StrImmU.form
+  /-- No instruction before the return changes the branch type. -/
+  zero : ∀ k, k < p.last → CertiFFI.Card.Walk.Continues (p.txt.words k)
 
 structure Views (E : Env) (sec : Nat → Prop) (k : Nat) (s : State) : Prop where
   read : p.load k → PairSource (seeReset s) (ldpVA (p.ld k) (seeReset s).regs) ∧
@@ -345,6 +347,7 @@ theorem step (check : p.Checked) (safe : p.Safe)
       simp only [rn,↓reduceIte]
       exact view
     exact hu.step cur.ready drop last (walkStep cur.ready av (fun _ h => h) ag last hu.walk)
+      (CT0ScIsZero.zeroStep cur.ready (safe.zero k hk) last)
   by_cases hs : p.store k
   · obtain ⟨al,wr,_⟩ := v.write hs
     have av := safe.mem k (.inr (.inl hs))
@@ -362,6 +365,7 @@ theorem step (check : p.Checked) (safe : p.Safe)
       (check.write k hs).1 rfl site last
     exact hu.step cur.ready (CardJoinKit.formAvoidsOkPL_append_drop av) last
       (walkStep cur.ready av (fun _ h => h) ag last hu.walk)
+      (CT0ScIsZero.zeroStep cur.ready (safe.zero k hk) last)
   by_cases hr : p.single k
   · obtain ⟨_,low,rd,normal⟩ := v.scalar hr
     have av := safe.mem k (.inr (.inr hr))
@@ -379,9 +383,11 @@ theorem step (check : p.Checked) (safe : p.Safe)
       (check.scalar k hr).1 rfl site last
     exact hu.step cur.ready (CardJoinKit.formAvoidsOkPL_append_drop av) last
       (walkStep cur.ready av (fun _ h => h) ag last hu.walk)
+      (CT0ScIsZero.zeroStep cur.ready (safe.zero k hk) last)
   have av := safe.reg k hk hl hs hr
   exact hu.step cur.ready (CardJoinKit.formAvoidsOkPL_append_drop av) last
     (walkRegStep cur.ready av last hu.walk)
+      (CT0ScIsZero.zeroStep cur.ready (safe.zero k hk) last)
 
 structure Entry (E : Env) (pc : Nat → BitVec 64) (sec : Nat → Prop) (r0 : Regs)
     (start : State → Prop) (a : State) : Prop where
@@ -420,7 +426,7 @@ def ofViews [IsaWitness.ModelIface.ModelFacts.Model.LocFrame.Alg.Facts]
       exact p.step check safe (by omega) hu cur v last
   obtain ⟨reg,cur,v⟩ := views k hk a s h.init h.normal h.dest r
   have phys := physicalOfImageAt (s := seeReset s) hk cur.ready.atPC
-    (h.image.transport reg.walk) setup.walk setup.ic setup.gcs setup.enc
+    (h.image.transport reg.walk) setup.walk setup.ic setup.gcs setup.enc setup.zero
   obtain ⟨⟨wc,wb,ex⟩,fr⟩ := authorityFor_cursor (E := E) (mask := p.mask) (x := p.ld k)
     (load := p.load k) (ret := k = p.last) cur phys (fun hl => (v.read hl).1)
   refine ⟨⟨wc,wb,ex,?_,?_⟩,fr⟩

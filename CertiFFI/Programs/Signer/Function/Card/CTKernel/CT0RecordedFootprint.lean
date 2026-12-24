@@ -32,11 +32,11 @@ theorem Project.ofFootprint (kernel : LinuxK) (log : Recorded plan E P n a z)
     (secret : ∀ q, R q → P q → TagClosed E.writes q →
       Destination (fun pa => ¬ c.sec pa) (seeReset a) q 1) :
     Project plan E P c a n := by
-  intro p op d j hj pre pc retired cyc setup point branch
+  intro p op d j hj pre pc retired cyc setup zero point branch
   obtain ⟨check,align⟩ := cover _ _ _ pc
   obtain ⟨_,_,_,_,_,_,_,_,_,_,_,_,_,pos,_,_,walk,_,_⟩ := log.lookupWithWalk 0 kernel hj pre
   rw [pos] at walk
-  refine pilotStep point check (atPilotAlign retired align) ?_ branch cyc setup
+  refine pilotStep point check (atPilotAlign retired align) ?_ branch cyc setup zero
   apply StorePrivate.ofFootprint retired walk
   intro b sh write i hi
   exact secret _ (stores p op d j hj pre pc retired b sh write i hi)

@@ -1,6 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import IsaWitness.ModelIface.Arch.Export.InstructionFacts.Memory.Internal.StoreUnaligned
+import IsaWitness.ModelIface.Arch.Export.InstructionFacts.Memory.Internal.StoreUnaligned
 import IsaWitness.ModelIface.Core.Export.ModelFacts
 public import CertiFFI.Card.Execution.Release.Export.ReadCalls
 public import IsaWitness.ModelIface.Step.Export.InstructionFacts.Decode.Memory.Internal.MemoryLoadTerminal

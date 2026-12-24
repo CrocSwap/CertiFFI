@@ -1,6 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import IsaWitness.ModelIface.Arch.Export.InstructionFacts.Memory.Internal.MemReadPair
+import IsaWitness.ModelIface.Arch.Export.InstructionFacts.Memory.Internal.MemReadPair
 public import CertiFFI.Card.Execution.Release.Export.HalfProgress
 
 @[expose] public noncomputable section

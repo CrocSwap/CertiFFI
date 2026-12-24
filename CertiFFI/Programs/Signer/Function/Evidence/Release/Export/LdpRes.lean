@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+import CertiFFI.Card.Execution.Release.Export.SplitReadFacts
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LdpResDefs
 public import CertiFFI.Card.Execution.Release.Export.FaultQuantity
 public import CertiFFI.Card.Bridge.Release.TwoRun.PairReadScopeAF
@@ -42,6 +43,8 @@ hypotheses (a user cycle ending at EL0). EL2&0 (VHE host) regime only.
 namespace CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LdpRes
 open CertiFFI.Card.Rules.Release.Export
 open IsaWitness.Release IsaWitness.Release.Export
+open CertiFFI.Card.Execution.Release.Export.SplitReadFacts
+  (half_eq premises_of_regs read_alignment no_unaligned_fault)
 set_option autoImplicit false
 
 section ReadResident
@@ -204,16 +207,13 @@ private theorem cross_resident [IsaWitness.ModelIface.ModelFacts.Add.PairReads.F
   have crosses : ¬ inQuantity16 va 16 := fun h => by
     have := _root_.IsaWitness.Std.Mem.Store.inQuantity16_toNat h (by decide) (by decide)
     omega
-  have h8 : readHalf 16 = 8 := by rw [_root_.IsaWitness.Std.Mem.Store.readHalf_eq]
+  have h8 : readHalf 16 = 8 := by rw [half_eq]
   have halfWidth : readHalf 16 = 1 ∨ readHalf 16 = 2 ∨ readHalf 16 = 4 ∨ readHalf 16 = 8 ∨
       readHalf 16 = 16 := by rw [h8]; decide
   have hw : (accessOf acc true).write = false := by rw [view]
   have noFetch : (accessOf acc true).fetch = false := by rw [view]
   have premises {t : State} (regs : t.regs = s.regs) : MemPremises t :=
-    ⟨regs ▸ memory.lse2, regs ▸ memory.noMTE2,
-      (_root_.IsaWitness.Std.Mem.Store.runVal_regs
-        (_root_.IsaWitness.Std.Mem.Store.alignmentEnforced_det s scope.execEL0) regs).trans
-        memory.noAlignCheck⟩
+    premises_of_regs memory scope.execEL0 regs
   -- the backing of one half, from `DataMemoryBacked` at `s`
   have halfBase : ∀ {x : BitVec 64} {c : Cfg}, cfgAt s x = some c → x.toNat % 16 + 8 ≤ 16 →
       ∀ alt ∈ (translate c (memOf s) (accessOf acc true) x).alts, ∀ pa a g p,
@@ -473,10 +473,7 @@ private theorem byte_resident [IsaWitness.ModelIface.ModelFacts.Add.PairReads.Fa
     have : (accessOf acc true).fetch = false := by rw [view]
     exact this
   have premises {t : State} (regs : t.regs = s.regs) : MemPremises t :=
-    ⟨regs ▸ memory.lse2, regs ▸ memory.noMTE2,
-      (_root_.IsaWitness.Std.Mem.Store.runVal_regs
-        (_root_.IsaWitness.Std.Mem.Store.alignmentEnforced_det s scope.execEL0) regs).trans
-        memory.noAlignCheck⟩
+    premises_of_regs memory scope.execEL0 regs
   have monoUpd : ∀ (ee : Bool) (u : Option LeafUpdate) (m : Std.ExtHashMap Nat (BitVec 8)) x,
       (m.get? x).isSome = true → ((applyUpdate ee m u).get? x).isSome = true := by
     intro ee u m x h
@@ -485,7 +482,7 @@ private theorem byte_resident [IsaWitness.ModelIface.ModelFacts.Add.PairReads.Fa
     | some u => exact (isSome_applyUpdate_iff _ _ _ _).mpr (Or.inl h)
   have mis : IsAligned__1 va (if true then Int.toNatChecked ((16 : Int).ediv 2) else (16 : Int))
       = false :=
-    _root_.IsaWitness.Std.Mem.Store.readAlignment (pair := true) (aligned := false)
+    read_alignment (pair := true) (aligned := false)
       (Or.inr (Or.inr (Or.inr (Or.inr rfl)))) (fun _ => Or.inr rfl)
       (by unfold isAligned; simpa using misaligned)
   have crosses : ¬ inQuantity16 va 16 := fun h => by
@@ -495,7 +492,7 @@ private theorem byte_resident [IsaWitness.ModelIface.ModelFacts.Add.PairReads.Fa
     rw [gpr]; rfl
   have raw := memRead2_byteCross_of_guard_with_terminal (terminal := T) scope data
     memory
-    (fun _ frame => IsaWitness.Std.Mem.Store.unalignedFaultsL_run scope data notOrdered memory
+    (fun _ frame => no_unaligned_fault scope data notOrdered memory
       frame.1)
     (Or.inr (Or.inr (Or.inr rfl))) true mis crosses noHalves
     (fun i regs mem => ∀ t' : State, t'.regs = regs → t'.mem = mem →
@@ -635,7 +632,7 @@ private theorem pair_resident [IsaWitness.ModelIface.ModelFacts.Add.PairReads.Fa
     have inq := _root_.IsaWitness.Std.Mem.Store.inQuantity16_toNat hq (by decide) (by decide)
     refine ⟨fun v t hrun => read_resident ready sc (host c sc.cfg) data memory backed rfl
       (Or.inr (Or.inr (Or.inr (Or.inr rfl)))) inq true
-      (_root_.IsaWitness.Std.Mem.Store.readAlignment (pair := true) (aligned := true)
+      (read_alignment (pair := true) (aligned := true)
         (Or.inr (Or.inr (Or.inr (Or.inr rfl))))
         (fun _ => Or.inr rfl) (by simpa using hal)) view hrun,
       fun e t herr => quantity_taken sc data memory backed rfl rfl little view
@@ -646,7 +643,7 @@ private theorem pair_resident [IsaWitness.ModelIface.ModelFacts.Add.PairReads.Fa
         hq (_root_.IsaWitness.Std.Mem.Store.inQuantity16_of h (by decide))
       omega
     have half : ((readHalf 16 : Nat) : Int) = ((16 / 2 : Nat) : Int) := by
-      rw [_root_.IsaWitness.Std.Mem.Store.readHalf_eq]
+      rw [half_eq]
     exact cross_resident sc₁ data memory backed (by simpa using hal) mid rfl little view
       (fun alt h => by rw [half]; exact (hsec alt h).1) entry
 

@@ -12,7 +12,11 @@ This file is run as a program (`lean --run`). It never elaborates the author's t
   with the modules the author file imports after it. Both answers must agree.
 * `model FILE START NAMESPACE` is the second question. It also inspects each elaborated model and
   every definition of the author's below it: each instance must be the one the library alone
-  supplies. This decides that `+` and `2` in the model mean what they usually mean.
+  supplies. This decides that `+` and `2` in the model mean what they usually mean. It also
+  refuses a number that its type cannot hold, such as `256` on eight bits, which would mean 0, and
+  a definition that hides a library name of the same spelling. It adds each model's parameter names.
+* `numbers FILE START NAMESPACE OLEAN` looks for such numbers only, after the author's proof
+  failed. It can explain a failure and never accepts anything.
 * `accept NAMESPACE LAYOUT REQUEST` sends every constant of the run's four modules to
   a new kernel, on top of the library modules only, and asks that kernel for theorems whose
   statements are written here, with the declared registers, bounds and overlap relation, and
@@ -22,7 +26,7 @@ This file is run as a program (`lean --run`). It never elaborates the author's t
 
 Each command is its own process: a second import in one process cannot share memory with the first.
 
-Both commands print one JSON object. A nonzero exit means that nothing was accepted. -/
+All commands print one JSON object. A nonzero exit means that nothing was accepted. -/
 
 open Lean Parser
 open Lean.Meta (MetaM)
@@ -44,6 +48,8 @@ structure Reading where
   /-- The certify lines in file order. -/
   certs : Array Declared := #[]
   stxs : Array Syntax := #[]
+  /-- Definitions and theorems with their full names. -/
+  decls : Array (Name × Syntax) := #[]
 
 structure Scope where
   ns : Name := .anonymous
@@ -248,6 +254,7 @@ def command (stx : Syntax) : M Unit := do
       refuse decl[4] "'deriving' is not allowed"
     for a in decl.getArgs do if isDef then plain a else inner a
     if isDef then modify fun s => { s with defs := s.defs.insert name }
+    modify fun s => { s with reading := { s.reading with decls := s.reading.decls.push (name, stx) } }
   else if kind == ``Command.namespace then
     let id := stx[1].getId
     let here ← current
@@ -366,16 +373,18 @@ def load (file : System.FilePath) : IO InputContext := do
 /-! ## A new kernel -/
 
 /-- The most private part of a module contains all its constants, with proofs. -/
-unsafe def constants (mod : Name) : IO (Array Import × Array (Name × ConstantInfo)) := do
-  let file ← findOLean mod
+unsafe def constantsIn (file : System.FilePath) : IO (Array Import × Array (Name × ConstantInfo)) := do
   let mut files := #[file]
   for level in [OLeanLevel.server, OLeanLevel.private] do
     let part := level.adjustFileName file
     if ← part.pathExists then files := files.push part
   let parts ← readModuleDataParts files
-  let some (first, _) := parts[0]? | throw <| .userError s!"no data for {mod}"
-  let some (last, _) := parts.back? | throw <| .userError s!"no data for {mod}"
+  let some (first, _) := parts[0]? | throw <| .userError s!"no data in {file}"
+  let some (last, _) := parts.back? | throw <| .userError s!"no data in {file}"
   return (first.imports, last.constNames.zip last.constants)
+
+unsafe def constants (mod : Name) : IO (Array Import × Array (Name × ConstantInfo)) := do
+  constantsIn (← findOLean mod)
 
 /-- Axioms below some constants, read from the kernel environment itself. -/
 def axiomsBelow (env : Kernel.Environment) (roots : List Name) : Except String (Array Name × Nat) := do
@@ -422,8 +431,85 @@ def usual (inst : Expr) : MetaM Unit := do
     isDefEq found inst
   unless same do throwError "the instance {inst} of {type} is not the library's"
 
+/-- A plain number, not an expression with a value. -/
+def number? (e : Expr) : Option Nat :=
+  let e := e.consumeMData
+  e.rawNatLit? <|> if e.isAppOfArity ``OfNat.ofNat 3 then e.appFn!.appArg!.consumeMData.rawNatLit? else none
+
+/-- How many values a word type has, if its width is known. -/
+def size? (type : Expr) : MetaM (Option (Nat × String)) := do
+  let type ← whnf type
+  match type.getAppFnArgs with
+  | (``BitVec, #[w]) =>
+    let some w := (← whnf w).rawNatLit? | return none
+    if w > 65536 then return none  -- Do not compute a huge power.
+    return some (2 ^ w, s!"BitVec {w}")
+  | (``Fin, #[n]) => return (← whnf n).rawNatLit?.map fun n => (n, s!"Fin {n}")
+  | (``UInt8, _) => return some (2 ^ 8, "UInt8")
+  | (``UInt16, _) => return some (2 ^ 16, "UInt16")
+  | (``UInt32, _) => return some (2 ^ 32, "UInt32")
+  | (``UInt64, _) => return some (2 ^ 64, "UInt64")
+  | _ => return none
+
+/-- A number that its type cannot hold. Lean takes the remainder without a word. -/
+structure Misfit where
+  decl : Name
+  base : Option Nat  -- Of a power.
+  number : Nat  -- What to look for in the text. In a power, the exponent.
+  why : String
+
+def advice (size : Nat) : String := s!"Write a number below {size} or compare x.toNat"
+
+def unfit (n size : Nat) (name : String) : String :=
+  s!"{n} does not fit {name}, it would mean {n % size}. {advice size}"
+
+/-- `256` or `256#8` on eight bits, or a power of two plain numbers. -/
+def misfit? (decl : Name) (e : Expr) : MetaM (Option Misfit) := do
+  let plain (n : Nat) (type : Expr) := do
+    let some (size, name) ← size? type | return none
+    if n < size then return none
+    return some ⟨decl, none, n, unfit n size name⟩
+  match e.getAppFnArgs with
+  | (``OfNat.ofNat, #[type, n, _]) =>
+    let some n := n.consumeMData.rawNatLit? | return none
+    plain n type
+  | (``BitVec.ofNat, #[w, n]) =>
+    let some n := number? n | return none
+    plain n (mkApp (mkConst ``BitVec) w)
+  | (``HPow.hPow, #[type, _, _, _, b, n]) =>
+    let (some b, some n) := (number? b, number? n) | return none
+    let some (size, name) ← size? type | return none
+    -- From exponent log2 size + 1 on, every base above one is too large.
+    if b ^ min n (size.log2 + 1) < size then return none
+    return some ⟨decl, some b, n, s!"{b} ^ {n} does not fit {name} and would wrap around. " ++
+      s!"{advice size}. For all bits set write -1"⟩
+  | _ => return none
+
+/-- What Lean kept of the patterns that one definition matches on. -/
+structure Patterns where
+  decl : Name
+  words : Array (Nat × Nat × String) := #[]  -- Number, size and name of its type.
+  numbers : Array Nat := #[]
+
+/-- In a pattern `256` on eight bits is 0 already when the definition is made. So read the patterns
+that are left. `wrapped` compares them with the text. -/
+def patterns (new : Std.HashMap Name ConstantInfo) (v : DefinitionVal) : MetaM Patterns := do
+  let found ← IO.mkRef { decl := v.name : Patterns }
+  for m in v.value.getUsedConstants do
+    let .str _ last := m | continue
+    let some ci := new[m]? | continue
+    unless last.startsWith "match_" do continue
+    ci.type.forEach fun e => do
+      if let some n := e.rawNatLit? then found.modify fun p => { p with numbers := p.numbers.push n }
+      if let (``BitVec.ofNat, #[w, n]) := e.getAppFnArgs then
+        unless w.hasLooseBVars do
+          if let (some n, some (size, name)) := (number? n, ← size? (mkApp (mkConst ``BitVec) w)) then
+            found.modify fun p => { p with words := p.words.push (n, size, name) }
+  found.get
+
 /-- Visit everything that can contribute to a value. Proofs cannot. -/
-partial def visit (e : Expr) : MetaM Unit := do
+partial def visit (decl : Name) (found : IO.Ref (Array Misfit)) (e : Expr) : MetaM Unit := do
+  let visit := visit decl found
   match e with
   | .mdata _ e => visit e
   | .proj s _ b => if isClass (← getEnv) s then usual b else visit b
@@ -437,6 +523,7 @@ partial def visit (e : Expr) : MetaM Unit := do
     visit v
     withLetDecl n t v fun x => visit (b.instantiate1 x)
   | .app .. =>
+    if let some m ← misfit? decl e then found.modify (·.push m)
     let f := e.getAppFn
     visit f
     let mut type ← inferType f
@@ -461,10 +548,12 @@ partial def order (new : Std.HashMap Name ConstantInfo) (root : Name) :
   modify fun (s, a) => (s, a.push ci)
 
 /-- `env` holds the libraries and the generated modules with their instances. The author's
-definitions join as bare constants, so nothing that the author file registers is in force. -/
-def usualModel (env : Environment) (new : Std.HashMap Name ConstantInfo) (model : Name) : IO Unit := do
+definitions join as bare constants, so nothing that the author file registers is in force.
+Return the numbers below the model that do not fit their type, and the patterns. -/
+def usualModel (env : Environment) (new : Std.HashMap Name ConstantInfo) (model : Name) :
+    IO (Array Usual.Misfit × Array Usual.Patterns) := do
   let (_, _, mine) := (order new model).run ({}, #[])
-  let work : MetaM Unit := do
+  let work : MetaM (Array Usual.Misfit × Array Usual.Patterns) := do
     for ci in mine do
       let decl ← match ci with
         | .defnInfo v => pure (Declaration.defnDecl v)
@@ -475,13 +564,127 @@ def usualModel (env : Environment) (new : Std.HashMap Name ConstantInfo) (model 
       setEnv env
       if let .defnInfo v := ci then
         if v.hints matches .abbrev then setReducibleAttribute v.name
+    let found ← IO.mkRef #[]
     for ci in mine do
       if let .defnInfo v := ci then
         try
-          Usual.visit v.type
-          Usual.visit v.value
+          Usual.visit v.name found v.type
+          Usual.visit v.name found v.value
         catch e => throwError "definition {v.name} does not have its usual meaning: {e.toMessageData}"
-  discard <| (work.run').toIO { fileName := "", fileMap := default, maxHeartbeats := 0 } { env }
+    let kept ← mine.filterMapM fun
+      | .defnInfo v => some <$> Usual.patterns new v
+      | _ => pure none
+    return (← found.get, kept)
+  Prod.fst <$> (work.run').toIO { fileName := "", fileMap := default, maxHeartbeats := 0 } { env }
+
+/-- The author's declaration that `decl` comes from. Lean adds names such as `f.match_1` below `f`. -/
+def Reading.source? (r : Reading) (decl : Name) : Option (Name × Syntax) := Id.run do
+  let mut n := decl
+  while !n.isAnonymous do
+    if let some d := r.decls.find? (·.1 == n) then return some d
+    n := n.getPrefix
+  return none
+
+/-- The patterns of all matches, of `if let` and of `matches`, except in proofs. -/
+partial def patternsOf (stx : Syntax) : Array Syntax :=
+  if stx.isOfKind ``Term.byTactic then #[] else
+    let args := stx.getArgs
+    let here := if stx.isOfKind ``Term.matchAlt then #[stx[1]]
+      else if notation? stx.getKind then
+        match args.findIdx? fun a => a matches .atom _ "let" | .atom _ "matches" with
+        | some i => #[stx[i+1]]
+        | none => #[]
+      else #[]
+    here ++ args.flatMap patternsOf
+
+/-- The numbers in a pattern. Lean unfolds `n + 256` on Nat, so that 256 is gone for a good reason. -/
+partial def patternNumbers (stx : Syntax) : Array Syntax :=
+  if stx.isOfKind numLitKind then #[stx]
+  else if stx.isOfKind ``«term_+_» then patternNumbers stx[0]
+  else stx.getArgs.flatMap patternNumbers
+
+/-- A number written in a pattern that Lean did not keep, while it kept its remainder. -/
+def wrapped (r : Reading) (kept : Array Usual.Patterns) : Option Refusal := Id.run do
+  for (name, stx) in r.decls do
+    let kept := kept.filter fun p => (r.source? p.decl).any (·.1 == name)
+    for pattern in patternsOf stx do
+      for s in patternNumbers pattern do
+        let some n := s.isNatLit? | continue
+        if kept.any (·.numbers.contains n) then continue
+        for (m, size, name) in kept.flatMap (·.words) do
+          if n ≥ size && n % size == m then
+            return some ⟨s.getPos?.getD 0, Usual.unfit n size name⟩
+  return none
+
+/-- Point to a misfit in the text. Elaborated terms have no position, so look for the number in the
+declaration. If they stand in several lines, name them all. -/
+def pointed (ctx : InputContext) (r : Reading) (m : Usual.Misfit) : Refusal × List Nat := Id.run do
+  let some (_, stx) := r.source? m.decl | return (⟨0, m.why⟩, [])
+  let mut spots := #[]
+  for s in stx.topDown do
+    let hit := match m.base with
+      | none => s.isOfKind numLitKind && s.isNatLit? == some m.number
+      | some b => s.isOfKind ``«term_^_» && s[0].isNatLit? == some b && s[2].isNatLit? == some m.number
+    if hit then
+      if let some p := s.getPos? then spots := spots.push p
+  let lines := (spots.toList.map fun p => (ctx.fileMap.toPosition p).line).eraseDups
+  return (⟨(spots[0]? <|> stx.getPos?).getD 0, m.why⟩, lines.drop 1)
+
+def misplaced (ctx : InputContext) (start : Nat) (r : Reading) (m : Usual.Misfit) : Refusal :=
+  let (refusal, others) := pointed ctx r m
+  let base := (ctx.fileMap.toPosition ⟨start⟩).line - 1
+  let also := if others.isEmpty then "" else
+    s!" (the number is also in line {", ".intercalate (others.map fun l => toString (l - base))})"
+  { refusal with why := refusal.why ++ also }
+
+/-- The library name that a reader would take `decl` for: `BitVec.ofNat` for `Bank.BitVec.ofNat`, or
+for `U.toNat`, where `U` abbreviates a type of `BitVec`, because `x.toNat` then means that one. -/
+def hidden (env : Environment) (new : Std.HashMap Name ConstantInfo) (decl : Name) : Option Name := Id.run do
+  let known (n : Name) := env.contains n || !(getAliases env n (skipProtected := false)).isEmpty
+  let parts := decl.components
+  for i in [1:parts.length] do
+    let rest := (parts.drop i).foldl (· ++ ·) .anonymous
+    if known rest then return some rest
+  -- Each type that the prefix abbreviates.
+  let mut type := decl.getPrefix
+  for _ in [0:new.size] do
+    let some (.defnInfo v) := new[type]? | break
+    let .const head _ := v.value.consumeMData.getAppFn | break
+    type := head
+    let rest := type ++ decl.replacePrefix decl.getPrefix .anonymous
+    if known rest then return some rest
+  return none
+
+/-- A definition that the model uses and that hides a library name. The model itself may be called
+like one, as many functions named max or min are, unless another model uses it. -/
+def misleading (env : Environment) (new : Std.HashMap Name ConstantInfo) (r : Reading) (model : Name) :
+    Option Refusal := Id.run do
+  let (_, _, mine) := (order new model).run ({}, #[])
+  for ci in mine do
+    unless ci matches .defnInfo _ && ci.name != model do continue
+    if let some lib := hidden env new ci.name then
+      if let some (_, stx) := r.source? ci.name then
+        return some ⟨stx[1][1].getPos?.getD 0, s!"{ci.name} hides {lib} of the library, and the model " ++
+          "uses it. A reader would take it for the library's. Choose another name"⟩
+      return some ⟨0, s!"cannot find the declaration of {ci.name}"⟩
+  return none
+
+def parameters : Expr → List String
+  | .lam n _ b bi => if bi.isExplicit then n.eraseMacroScopes.toString :: parameters b else parameters b
+  | .mdata _ e => parameters e
+  | _ => []
+
+/-- Inspect every model. `consts` are the constants of the compiled author file. -/
+def inspect (ctx : InputContext) (start : Nat) (env : Environment) (r : Reading)
+    (consts : Array (Name × ConstantInfo)) : IO Json := do
+  let new := .ofList consts.toList
+  for c in r.certs do
+    let (misfits, kept) ← usualModel env new c.model
+    if let some bad := misfits[0]?.map (misplaced ctx start r) <|> wrapped r kept then
+      return located ctx start bad
+    if let some bad := misleading env new r c.model then return located ctx start bad
+  let names := r.certs.map fun c => ((new[c.model]?.bind (·.value?)).map parameters).getD []
+  return (text r).setObjVal! "parameters" (toJson names)
 
 /-- The interface that the runner read in the certify line, as constructors of `Certify`. -/
 partial def shapeTerm (j : Json) : Except String Expr := do
@@ -655,10 +858,17 @@ unsafe def main (args : List String) : IO UInt32 := do
       | .error r => pure (located ctx start.toNat! r)
       | .ok r =>
         let (_, consts) ← constants (ns.toName ++ `Author)
-        for c in r.certs do usualModel env (.ofList consts.toList) c.model
-        pure (text r)
+        inspect ctx start.toNat! env r consts
+    | ["numbers", file, start, ns, olean] =>
+      -- The author's proof failed. `olean` holds the definitions without the certify lines.
+      let ctx ← load file
+      let env ← pristine (ns.toName ++ `Gen.Image)
+      match ← read env ctx start.toNat! with
+      | .error r => pure (located ctx start.toNat! r)
+      | .ok r =>
+        inspect ctx start.toNat! env r (← constantsIn olean).2
     | ["accept", ns, layout, request] => accept ns.toName layout.toName request
-    | _ => fail "usage: syntax FILE START MODULE | model FILE START NAMESPACE | accept NAMESPACE LAYOUT REQUEST"
+    | _ => fail "usage: syntax FILE START MODULE | model FILE START NAMESPACE | numbers FILE START NAMESPACE OLEAN | accept NAMESPACE LAYOUT REQUEST"
   catch e => pure (json% { failed: $(e.toString) })
   IO.println out.compress
   return if (out.getObjVal? "failed").isOk || (out.getObjVal? "refused").isOk then 1 else 0

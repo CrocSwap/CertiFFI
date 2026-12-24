@@ -43,15 +43,24 @@ structure Setup (r0 : Regs) (u : State) : Prop where
   ic : featureAt u.regs .FEAT_PMUv3_ICNTR = false
   gcs : featureAt u.regs .FEAT_GCS = false
   enc : u.regs.«__ThisInstrEnc» ≠ .__T16
+  zero : u.regs.PSTATE.BTYPE = 0#2
+
+/-- An instruction that does not touch the branch type leaves it at zero. -/
+theorem zeroStep {s t : State} {w : BitVec 32} {pc : BitVec 64}
+    (r : CertiFFI.Card.Walk.Ready s pc w) (hw : CertiFFI.Card.Walk.Continues w)
+    (cyc : UserCycle Rat fullInventory s t) : t.regs.PSTATE.BTYPE = 0#2 := by
+  obtain ⟨_, _, _, B⟩ := r.start
+  exact (SvebM1b.next_btype_s3 B hw.av hw.ne cyc).trans r.next
 
 theorem Setup.step {s t : State} {r0 : Regs} {w : BitVec 32} {pc : BitVec 64}
     (h : Setup r0 (seeReset s)) (r : CertiFFI.Card.Walk.Ready s pc w)
     (av : FormAvoidsOkPL @scallPT userPcall fullInventory rebuildAvoid w)
-    (cyc : UserCycle Rat fullInventory s t) (wb : WalkBaseM r0 (seeReset t)) :
+    (cyc : UserCycle Rat fullInventory s t) (wb : WalkBaseM r0 (seeReset t))
+    (zero : t.regs.PSTATE.BTYPE = 0#2) :
     Setup r0 (seeReset t) := by
   obtain ⟨c, a, f, B⟩ := r.start
   have feat := TwoRunCycleKeep.feat_keep B av cyc
-  refine ⟨wb, (feat _).trans h.ic, (feat _).trans h.gcs, ?_⟩
+  refine ⟨wb, (feat _).trans h.ic, (feat _).trans h.gcs, ?_, zero⟩
   change t.regs.«__ThisInstrEnc» ≠ .__T16
   rw [TwoRunCycleKeep.enc_a64 B av cyc]
   intro he; cases he
@@ -68,6 +77,12 @@ theorem unsnoc {k : Nat} {a s : State}
     | succ e r =>
       obtain ⟨u, front, last⟩ := ih r
       exact ⟨u, .succ e front, last⟩
+
+/-- Every instruction before the return leaves the branch type alone. -/
+theorem continuesAt (k : Nat) (hk : k < 7) : CertiFFI.Card.Walk.Continues (CtScIsZero.words k) :=
+  CertiFFI.Card.Walk.OpStep.continues_of_ok (List.all_eq_true.mp
+    (show (List.range 7).all (fun k => CertiFFI.Card.Walk.OpStep.wordContinuesOk (CtScIsZero.words k)) = true by decide +kernel)
+    k (List.mem_range.mpr hk))
 
 theorem prefixSetup {E : Env} (good : E.Safe) (det : CodeDet E.code)
     {base retPC : BitVec 64} (code : CodeAt E base)
@@ -93,9 +108,11 @@ theorem prefixSetup {E : Env} (good : E.Safe) (det : CodeDet E.code)
           by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel,
           by decide +kernel, drop, cur.bt, fun h => by simp [pairFields] at h, view⟩
       exact hu.step cur.ready drop last (walkStep cur.ready av (fun _ h => h) ag last hu.walk)
+        (zeroStep cur.ready (continuesAt k (by omega)) last)
     · have av := regAvoid k (by omega) (by omega)
       exact hu.step cur.ready (CardJoinKit.formAvoidsOkPL_append_drop av) last
         (walkRegStep cur.ready av last hu.walk)
+        (zeroStep cur.ready (continuesAt k (by omega)) last)
 
 structure Entry (E : Env) (base retPC : BitVec 64) (sec : Nat → Prop) (r0 : Regs) (a : State) : Prop where
   start : scIsZeroStart E base retPC a
@@ -115,7 +132,7 @@ def scIsZeroCert (E : Env) (good : E.Safe) (det : CodeDet E.code)
   obtain ⟨reg, cur, ld⟩ := prefixFacts good det code hk h.start h.aligned run
   have setup := prefixSetup good det code hk h.start h.setup h.aligned run
   have p := physicalOfImage (s := seeReset s) hk cur.ready.atPC (h.image.transport reg.walk)
-    setup.walk setup.ic setup.gcs setup.enc
+    setup.walk setup.ic setup.gcs setup.enc setup.zero
   exact authority_of_cursor hidden (E := E) cur p (fun hl => (ld hl).1)
 
 end CertiFFI.Programs.Signer.Function.Card.CTKernel.CT0ScIsZero

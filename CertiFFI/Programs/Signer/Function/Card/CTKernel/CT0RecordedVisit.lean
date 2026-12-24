@@ -86,7 +86,7 @@ theorem reachedEnd (kernel : LinuxK) (log : Recorded plan E P n a z) {u : State}
 The route still has to establish the PC and, at conditional branches, agreement
 of the flags across the reached states. -/
 theorem recordedVisit {L : Labels} {width : Nat → Nat} {k y : Nat}
-    (kernel : LinuxK) (det : OpStep.CodeDet E.code) (code : E.code (c.pc l k) (l.words k))
+    (kernel : LinuxK) (clears : E.clears) (det : OpStep.CodeDet E.code) (code : E.code (c.pc l k) (l.words k))
     (bound : BoundAt plan c l width) (hk : k < l.count) (lt : j < n)
     (run : ∀ a, I a → ∃ z, Recorded plan E P n a z)
     (proj : ∀ a, I a → Project plan E P c a n)
@@ -103,17 +103,18 @@ theorem recordedVisit {L : Labels} {width : Nat → Nat} {k y : Nat}
     have here := pc u hu
     obtain ⟨a,ha,pre⟩ := hu
     obtain ⟨z,log⟩ := run a ha
-    obtain ⟨_,_,_,p,_,_,_,op,d,_,_,_,_,rfl,edge,_,walk,hit,h⟩ :=
+    obtain ⟨_,_,_,p,_,_,_,op,d,_,_,_,_,rfl,edge,within,walk,hit,h⟩ :=
       log.lookupWithWalk 0 kernel lt pre
+    obtain ⟨_,_,_,_,_,clear⟩ := within
     have placed := bound k hk
     rw [← here] at placed
     obtain ⟨rfl,rfl⟩ := Prod.mk.inj (Option.some.inj (hit.symm.trans placed))
     have cyc := retiredCycle h edge.2.2.2.2.2.1 edge.2.2.2.2.2.2.2
-    have ready := setup kernel log (proj a ha) (init a ha) (Nat.le_of_lt lt) pre
+    have ready := setup kernel clears log (proj a ha) (init a ha) (Nat.le_of_lt lt) pre
     refine ⟨⟨?_,_,cyc⟩,⟨(image a ha).transport walk,ready⟩,?_⟩
     · rw [← here]
       exact ⟨rfl,_,h.code,h.cursor⟩
-    exact (proj a ha p _ _ j lt pre hit h cyc ready _ (branch _ ⟨a,ha,pre⟩)).1
+    exact (proj a ha p _ _ j lt pre hit h cyc ready (clear clears) _ (branch _ ⟨a,ha,pre⟩)).1
   exact visitCursor det code (fun u hu => (facts u hu).1)
     (fun u hu => (facts u hu).2.1) (fun u hu => (facts u hu).2.2)
 
@@ -155,7 +156,7 @@ theorem InTime.loop {i count : Nat} {body : Path c l i i}
 register recovery nor a child certificate is inferred from a memory record. -/
 theorem recordedVisits {L : Labels} {width : Nat → Nat} {payload : Payload}
     {path : Path c l 0 l.count}
-    (kernel : LinuxK) (events : CT0Decode.Events) (det : OpStep.CodeDet E.code)
+    (kernel : LinuxK) (clears : E.clears) (events : CT0Decode.Events) (det : OpStep.CodeDet E.code)
     (code : ∀ k < l.count, E.code (c.pc l k) (l.words k))
     (bound : BoundAt plan c l width)
     (run : ∀ a, I a → ∃ z, Recorded plan E P path.cycles a z ∧ z.regs._PC = c.ret)
@@ -179,7 +180,7 @@ theorem recordedVisits {L : Labels} {width : Nat → Nat} {payload : Payload}
     rw [recover]
     intro j k y m vis
     have hk := (path.edge j k y m vis).1
-    refine recordedVisit kernel det (code k hk) bound hk (time j k y m vis) ?_
+    refine recordedVisit kernel clears det (code k hk) bound hk (time j k y m vis) ?_
       proj init image (pc j k y m vis) ?_
     · intro a ha
       obtain ⟨z,log,_⟩ := run a ha

@@ -92,7 +92,7 @@ theorem linked {c : Context} (hc : c.base = Shared.base) (P : VA → Prop)
     ∃ z, Run env 1320 a z ∧ z.regs._PC = env.ret ∧ Recorded (tablePlan c) env P 1320 a z ∧
       (∀ main k, ReturningRows env P a main k) ∧ Views env P (tablePlan c) a c := by
   obtain ⟨z,r,stop,log⟩ := tableSound (world _ _) (tableCode hc) start pre
-  exact ⟨z,r,stop,log,project log stop Shared.k (tableCovered c) (CT0ReplayPlan.tableReplay c) init priv⟩
+  exact ⟨z,r,stop,log,project trivial log stop Shared.k (tableCovered c) (CT0ReplayPlan.tableReplay c) init priv⟩
 
 end CertiFFI.Programs.Signer.Function.Card.CTKernel.TableRecorded
 end

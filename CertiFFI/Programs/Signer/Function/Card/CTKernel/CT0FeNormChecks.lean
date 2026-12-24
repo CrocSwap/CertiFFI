@@ -117,6 +117,10 @@ theorem safe : leaf.Safe := by
     rcases h with rfl|rfl <;> decide +kernel
   · intro k h
     rcases h with rfl|rfl <;> decide +kernel
+  · intro k hk
+    exact CertiFFI.Card.Walk.OpStep.continues_of_ok (List.all_eq_true.mp
+      (show (List.range 26).all (fun k => CertiFFI.Card.Walk.OpStep.wordContinuesOk (listing.words k)) = true by
+        decide +kernel) k (List.mem_range.mpr hk))
 
 end CertiFFI.Programs.Signer.Function.Card.CTKernel.CT0FeNorm
 end

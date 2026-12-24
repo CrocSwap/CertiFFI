@@ -89,7 +89,7 @@ def memory(row):
         width = 2 if t[3] == "h" else 1
         disp = signed(imm, 9) if t.endswith("Post") else imm*width
         lanes = (rt,)
-    elif t in ("ldrU", "strU", "ldur", "stur", "ldrPost", "strPost"):
+    elif t in ("ldrU", "strU", "ldur", "stur", "ldrPost", "strPost", "strPre"):
         sf, imm, rn, rt = f
         width = 4 << sf
         disp = imm*width if t.endswith("U") else signed(imm, 9)

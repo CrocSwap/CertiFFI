@@ -104,12 +104,16 @@ def _words(data, name, extent, segments):
     require(size and (pc | size) % 4 == 0 and end <= 2**55, f"invalid extent: {name}")
     require(kind == 1 and flags & 6 == 6 and va <= pc and end <= va + length,
             f"outside executable section: {name}")
+    writable = (f"the code of {name} is loaded writable. The certificate assumes code that nobody can write to. "
+                "Link without -N, so that no segment is both writable and executable (RWX)")
+    require(not flags & 1, writable)
     hits = [s for s in segments if s[0] < end and pc < s[1]]
     require(len(hits) == 1, f"missing or ambiguous mapping: {name}")
     base, _, limit, start, perms = hits[0]
     file = off + pc - va
     require(perms & 1 and base <= pc and end <= limit and file == start + pc - base,
             f"outside executable mapping: {name}")
+    require(not perms & 2, writable)
     return tuple(w for w, in struct.iter_unpack("<I", _slice(data, file, size)))
 
 

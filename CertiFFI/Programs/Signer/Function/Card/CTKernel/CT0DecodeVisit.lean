@@ -46,7 +46,7 @@ theorem siteOfPrefix (det : CodeDet E.code)
     Site c (t.op k) p s := by
   obtain ⟨steps,cur,snap⟩ := CT0TimedLeaf.prefixRun det body mem start init run
   have phys := physicalOfImageAt (s := seeReset s) hk cur.ready.atPC
-    (image.transport steps.walk) setup.walk setup.ic setup.gcs setup.enc
+    (image.transport steps.walk) setup.walk setup.ic setup.gcs setup.enc setup.zero
   rw [← enc] at cur
   exact ⟨E,c.pc t k,cur,phys,view snap⟩
 
