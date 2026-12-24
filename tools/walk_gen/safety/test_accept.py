@@ -717,9 +717,12 @@ def cash (x : BitVec 32) : BitVec 32 := x
         self.assertEqual((printed.count("+"), "⋯" in printed), (89, False))
         # Lean keeps the proof and drops the name. The number stands only in the statement.
         for model, names in (("first", ["C.pair", "get"]), ("second", ["boxed", "alias", "get"]),
-                             ("third", ["C.pair", "get"]), ("fourth", ["C.pair"])):
+                             ("fourth", ["C.pair"])):
             part, = self.answer(text + cert(model))["shown"]
             self.assertEqual([d["name"] for d in part["definitions"]], ["U", *names, model])
+        # Here the proof decides which number `get` returns, and a tactic chooses the proof.
+        with self.assertRaisesRegex(ValueError, "here Lean chooses a value with a tactic"):
+            self.shown(text + cert("third"))
         for model in ("named", "exact", "have_", "solved"):
             with self.subTest(model), self.assertRaisesRegex(ValueError, "contains the name seven, and seven is a theorem of this file"):
                 self.shown(text + cert(model))
@@ -756,6 +759,21 @@ def cash (x : BitVec 32) : BitVec 32 := x
             with self.subTest(text), self.assertRaisesRegex(ValueError, "end does not match the innermost scope"):
                 self.read(HEAD + ONE + text + cert("plusOne"))
 
+    def test_names_below_a_certified_function(self):
+        begins = "begins with the name of the certified function Demo.bump. The tool puts its own names there"
+        for name in ("Demo.bump.extra", "Demo.bump.Spec", "Demo.bump.certified", "Demo.bump"):
+            why = (f"the name {name} {begins}" if name != "Demo.bump" else
+                   "Demo.bump is the name of the certified function, and the tool uses it itself")
+            for text in (f"def {name} : U := 7\n" + ONE + cert("plusOne"), ONE + cert("plusOne") +
+                         f"theorem {name} : True := trivial\n" + cert("plusOne").replace("bump", "next")):
+                with self.subTest(text), self.assertRaisesRegex(ValueError, why + ". Choose another name"):
+                    self.read(HEAD + text)
+        with self.assertRaisesRegex(ValueError, "line 4: the name Demo.bump.deep.one " + begins):
+            self.read(HEAD + "namespace Demo.bump.deep\ndef one := 1\nend Demo.bump.deep\n" + ONE + cert("plusOne"))
+        for name in ("Demo.bumpy", "Demo.bump2", "Demo.other", "Mine.Demo.bump.x"):
+            with self.subTest(name):
+                self.assertEqual(self.read(HEAD + f"def {name} : U := 7\n" + ONE + cert("plusOne")), "plusOne")
+
     def test_lean_warns_about_names_in_patterns(self):
         text = HEAD + """inductive K | nil | b
 def ctor (k : K) (y : U) : U := match k, y with | nil, 0 => 1 | _, _ => 0
@@ -763,7 +781,8 @@ def first (x y : U) : U := match x, y with | z, 0 => 1 | _, _ => 0
 def fine (x : U) : U := match some x, x.toNat with | .none, _ => 0 | .some y, n + 1 => y + BitVec.ofNat 64 n | _, 0 => 7
 theorem one (h : 1 = 1) : True := trivial
 """ + ONE + cert("plusOne") + "def last (x y : U) : U := x\n"
-        self.build(text)
+        text += cert("last").replace("Demo.bump", "Demo.next")
+        self.build(HEAD + ONE + cert("plusOne"))  # Nothing was generated for Demo.next. Lean still warns.
         source, file = rendered(text, self.NS), self.dir / "Author.lean"
         file.write_text(source)
         log = self.lean(str(file)).stdout
@@ -774,7 +793,8 @@ theorem one (h : 1 = 1) : True := trivial
         log = "\n".join(line for line in log.splitlines() if "resembles" not in line)
         self.assertEqual(unread_names(log, source, text), [
             f"author file line {line}: the name {name} is not used here. In a pattern, such a name fits every value. "
-            "Check that you mean this" for line, name in ((4, "nil"), (5, "z"), (text.count("\n"), "y"))], log)
+            "Check that you mean this" for line, name in ((4, "nil"), (5, "z"),
+                                                          (text[:text.index("def last")].count("\n") + 1, "y"))], log)
 
     def test_what_a_pattern_and_a_tactic_hide(self):
         """Both files passed on 3c957f75. The message showed a LIMIT and a cap that the model does not use."""
@@ -813,6 +833,7 @@ def steps (x : U) : U := go x.toNat where
   go (n : Nat) : U := if h : n = 0 then 0 else go (n - 1) + 1
   termination_by n
   decreasing_by omega
+def honest (x : U) : U := fine x + constructors x + dotted x + numbers x + pairs x + byIf x + proof x + nested x + steps x
 """
         self.build(text + ONE + cert("plusOne"))
         lines = {line.split()[1]: i for i, line in enumerate(text.splitlines(), 1) if line.startswith("def ")}
@@ -834,9 +855,7 @@ def steps (x : U) : U := go x.toNat where
                     ValueError, f"line {lines[place]}: here Lean chooses a value with a tactic .`by` or `‹ ›`., and the pass "
                     "message would not show which one. Write the value itself. In a definition, a tactic may only prove something"):
                 self.shown(text + cert(model))
-        for model in ("fine", "constructors", "dotted", "numbers", "pairs", "byIf", "proof", "nested", "steps"):
-            with self.subTest(model):
-                self.assertEqual(self.shown(text + cert(model)), model)
+        self.assertEqual(self.shown(text + cert("honest")), "honest")
 
     def test_no_value_comes_out_of_a_fact(self):
         # Our reader refuses the word `noncomputable`, and Lean compiles none of these without it.

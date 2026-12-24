@@ -284,6 +284,7 @@ certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi
                 elf.write_bytes(b"")
                 source.write_text(text)
                 (out / "before.json").write_text('{"elf": "same"}')
+                (out / "Author.log").write_text("")
                 report = {"sources": {}, "commands": {}}
                 with (patch.object(certification, "generate", return_value={"Image": "", "Witnesses": ""}),
                       patch.object(certification, "cases", return_value={}),

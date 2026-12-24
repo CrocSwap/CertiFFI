@@ -354,6 +354,13 @@ def read (env : Environment) (ctx : InputContext) (start : Nat) :
   unless count == 2 || count == 3 do return .error ⟨⟨start⟩, "invalid generated header"⟩
   if st.reading.layout.isEmpty || st.reading.certs.isEmpty then
     return .error ⟨⟨start⟩, "expected one layout line and at least one certify line"⟩
+  -- The generated claim, code and theorems of a function are below its name. The author may add nothing there.
+  for (name, stx) in st.reading.decls do
+    if let some c := st.reading.certs.find? fun c => c.symbol.isPrefixOf name then
+      return .error ⟨stx[1][1].getPos?.getD ⟨start⟩, if c.symbol == name then
+          s!"{name} is the name of the certified function, and the tool uses it itself. Choose another name"
+        else s!"the name {name} begins with the name of the certified function {c.symbol}. " ++
+          "The tool puts its own names there. Choose another name"⟩
   return .ok st.reading
 
 /-- Report positions in the author's own file. -/
@@ -900,7 +907,8 @@ def wrapped (r : Reading) (kept : Array Usual.Patterns) : Array Wrapped := Id.ru
 
 /-- Names that stand alone in a pattern. A name with arguments, as in `some x`, is a constructor, or Lean refuses it. -/
 partial def patternNames (stx : Syntax) : Array Syntax :=
-  if stx.isIdent then #[stx]
+  -- Lean's parser puts an empty name into brackets.
+  if stx.isIdent then (if stx.getId.eraseMacroScopes.isAnonymous then #[] else #[stx])
   else if stx.isOfKind ``Term.dotIdent then #[]
   else if stx.isOfKind ``Term.app then patternNames stx[1]
   else if stx.isOfKind ``Term.typeAscription then patternNames stx[1]
@@ -924,8 +932,8 @@ def renamed (env : Environment) (r : Reading) (mine : Array ConstantInfo) : Opti
       let at_ := id.getPos?.getD 0
       if let some (own, _) := r.decls.find? fun (d, s) => !isTheorem s && d.components.getLast? == some n then
         return some ⟨at_, s!"in this pattern, {n}{fits}your definition {own}. {instead}"⟩
-      let known := (.anonymous :: `CertiFFI :: r.opens).map (· ++ n) |>.filter env.contains
-      let known := known ++ getAliases env n (skipProtected := false)
+      let known := (if env.contains n then [n] else []) ++ getAliases env n (skipProtected := false) ++
+        ((`CertiFFI :: r.opens).map (· ++ n)).filter env.contains
       if known.any fun k => env.find? k matches some (.ctorInfo _) | some (.thmInfo _) then continue
       if let some k := known.head? then
         return some ⟨at_, s!"in this pattern, {n}{fits}the library's {k}. {instead}"⟩
@@ -1154,8 +1162,8 @@ def inspect (ctx : InputContext) (start : Nat) (env : Environment) (r : Reading)
         (patterns.find? (·.sure)).map (·.refusal) then return located ctx start bad
     if let some bad ← typed ctx env patterns then return located ctx start bad
     if let some bad := renamed env r mine then return located ctx start bad
-    if let some bad ← chosen ctx env r mine then return located ctx start bad
     if let some bad := misleading env new r c.model mine <|> leaning r mine said then return located ctx start bad
+    if let some bad ← chosen ctx env r mine then return located ctx start bad
     parts := parts.push (shown new r c mine printed)
   let names := r.certs.map fun c => ((new[c.model]?.bind (·.value?)).map parameters).getD []
   return (((text r).setObjVal! "shown" (toJson parts)).setObjVal! "parameters" (toJson names)).setObjVal! "unsure" (toJson unsure.toList.eraseDups)

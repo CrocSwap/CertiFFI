@@ -605,13 +605,15 @@ def value_goals(detail):
 
 def unread_names(log, source, text):
     """Lean's warnings on names in the author's definitions. One that looks like a constructor is refused."""
-    # Only whole lines are put before the author's text and after its declarations.
+    # Before the author's text there are whole lines. A certify line may get its proof on the same line or below.
     lines, at, found = {}, 0, []
     wanted = text.split("\n")
     for number, line in enumerate(source.split("\n"), 1):
-        if at < len(wanted) and line == wanted[at]:
+        if at < len(wanted) and (line == wanted[at] or wanted[at].strip() and line.startswith(wanted[at].rstrip() + " by ")):
             at += 1
             lines[number] = at
+    require(not "".join(wanted[at:]).strip(), "the tool did not find every line of your file in the file that Lean read. "
+            "Report this to the tool owner")
     for m in re.finditer(r"(?m)^(?:warning: )?(?:.*/)?Author\.lean:(\d+):\d+: (?:warning: )?(?:Variable name `(.+?)` is "
                          r"not explicitly referenced|Local variable '(.+?)' resembles constructor '(.+?)')", log):
         line = lines.get(int(m[1]), 0)
