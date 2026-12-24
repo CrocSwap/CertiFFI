@@ -5,6 +5,11 @@
 - **Every pass and every refusal now shows the request.** Put the words of the person who asked for the function at
   the top of the author file, each line after `--|`. The tool prints them and does not compare the model with them.
   Without them the message says `REQUEST: NONE RECORDED`, and a pass still counts.
+- **The pass message now gives hints on the meaning of a model.** It names a comparison of a word with 0 that is
+  always or never true, such as `a - b < 0`, and the test that was perhaps meant. If a sample input reaches them, it
+  also names a subtraction on natural numbers that stops at 0 and the default that `xs[i]!` takes for a missing
+  element. It says whether the comparisons and shifts of your model read words as unsigned or as signed numbers. The
+  hints never change the result of the check.
 - **The tool passed some program files that it should have refused.** In these files a load segment without file bytes
   (`FileSiz` 0 in `readelf -lW`) starts on a page that holds code of the certified function. Linux replaces that page
   when it loads the file, so the code that we checked is no longer there. The theorem itself is true, but it assumes

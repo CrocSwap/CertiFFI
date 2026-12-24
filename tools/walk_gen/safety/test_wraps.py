@@ -357,6 +357,8 @@ class LeanTests(unittest.TestCase):
             text = wraps.message(dict(ran=True, inputs=1, places=found))
             self.assertIn("is never true", text)
             self.assertNotIn("No wrapping found", text)
+            self.assertIn("If the wrapping is meant, write `-- wraps on purpose` on the line, or on the line of the def "
+                          "for all of it. This does not answer the other notes. Only", text)
         body = ("def f (a b limit : U) : U := -- wraps on purpose\n"
                 "  if a < 0 then 1\n"
                 "  else a + b")

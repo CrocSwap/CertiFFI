@@ -315,9 +315,11 @@ def _message(found):
     wraps = [p for p in loud if p["kind"] not in HINTS]
     if wraps:
         lines.insert(0, "NOTE  Numbers wrap in the model as they do in the program. The certificate covers that too.")
-        lines.append("If this is meant, write `-- wraps on purpose` on the line, "
+        # Under a hint, "this" would be read as the hint; the mark answers wraps only (R3 7123).
+        lines.append("If the wrapping is meant, write `-- wraps on purpose` on the line, "
                      "or on the line of the def for all of it. "
-                     f"Only {found['inputs']} sample inputs were tried for each model. There may be more such places.")
+                     + "This does not answer the other notes. " * any(p["kind"] in HINTS for p in loud)
+                     + f"Only {found['inputs']} sample inputs were tried for each model. There may be more such places.")
     if quiet:
         lines.append(f"NOTE  Marked by the author as `wraps on purpose`: {', '.join(quiet)}.")
     if not wraps:

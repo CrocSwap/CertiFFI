@@ -785,7 +785,7 @@ OTHERS = ("The certificate says nothing about a call during which another thread
 # `/` and `%` are left out: a text search cannot tell words from natural numbers there.
 _UNSIGNED = ("<", "<=", "≤", ">", ">=", "≥", ">>>", "ult", "ule")
 _SIGNED = ("slt", "sle", "toInt", "sshiftRight", "sdiv", "srem")
-_TABLE = 'the table in docs/MATRIX.md, section "Comparisons"'
+_TABLE = 'docs/MATRIX.md, section "Comparisons"'
 SETUP = ("The processor and system must meet the setup conditions listed in docs/MATRIX.md under "
          "Processor and system setup. For example, the processor must have FEAT_LSE2 and must not "
          "have FEAT_MTE2. The program must run directly under an operating system kernel at EL2 (VHE host "
@@ -832,7 +832,7 @@ def unsigned(text):
     plain = [re.sub(r"<\||\|>|>>>|<<<|=>|->|<-", "", line) for line in lines]
     found = set()
     for line, s in zip(lines, plain):
-        if not re.search(r"toNat|toInt|slt|sle|length|size|\blo < hi|\bi <|fuel|decreasing|termination|theorem",
+        if not re.search(r"toNat|toInt|length|size|\blo < hi|\bi <|fuel|decreasing|termination|theorem",
                          line):
             found.update(re.findall(r"<=|>=|≤|≥|<|>", s))
         found.update(">>>" for _ in re.findall(">>>", line))
@@ -845,15 +845,15 @@ def unsigned(text):
         return xs[0] if len(xs) == 1 else ", ".join(xs[:-1]) + " and " + xs[-1]
 
     if u and s:
-        return (f"In your model, {signs(u)} {'treats' if len(u) == 1 else 'treat'} words as unsigned numbers and "
-                f"{signs(s)} as signed ones. The word with all bits set is the largest number for the first and -1 for "
+        return (f"On words, {signs(u)} {'means' if len(u) == 1 else 'mean'} unsigned numbers and "
+                f"{signs(s)} signed ones. The word with all bits set is the largest number for the first and -1 for "
                 f"the second. The tool can't know which was asked for at each place. Both forms are in {_TABLE}.")
     if u:
-        return (f"In your model, {signs(u)} on words {'treats' if len(u) == 1 else 'treat'} them as unsigned numbers: "
+        return (f"{signs(u)} on words {'means' if len(u) == 1 else 'mean'} unsigned numbers: "
                 "the word with all bits set is the largest number, not -1. The tool can't know whether signed numbers "
                 f"were asked for. For the signed forms, see {_TABLE}.")
     if s:
-        return (f"In your model, {signs(s)} {'treats' if len(s) == 1 else 'treat'} words as signed numbers: the word "
+        return (f"{signs(s)} {'means' if len(s) == 1 else 'mean'} signed numbers: the word "
                 "with all bits set is -1, not the largest number. The tool can't know whether unsigned numbers were "
                 f"asked for. For the unsigned forms, see {_TABLE}.")
     return ""
