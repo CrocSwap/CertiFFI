@@ -31,7 +31,9 @@ also meet the conditions written in the statement.
 
 **None of the three covers an ordinary interrupt that arrives while the function is running**, such as the timer that
 Linux uses to switch between programs. On a normal system that can happen in any run, and for such a run we claim
-nothing yet. Pauses for page faults are covered, as described below.
+nothing yet. The formal statements now include such runs. We don't count that as a result yet: this release has no
+worked example showing that all their conditions can hold in such a run. Pauses for page faults are covered, as
+described below.
 
 | Function | What is proved |
 |---|---|
@@ -53,7 +55,9 @@ nothing yet. Pauses for page faults are covered, as described below.
   is chosen.
 - **It is about one exact program file**, placed at one fixed address in memory.
 - **It is about one kind of machine.** The conditions name the processor cores of the NVIDIA GB10 and a Linux kernel
-  running at EL2. Other Arm processors and virtual machines are outside the claim.
+  running at EL2. Other Arm processors and virtual machines are outside the claim. If Linux pauses the function, the
+  claims cover the run only if the function continues with the same hidden processor settings as before. The GB10 has two
+  kinds of core, and we haven't compared all of these settings between them.
 - **It is about one kind of process.** The process has a single thread, blocks every signal that can be blocked and runs
   under the signing program's own system-call filter. It has no device memory mapped, and the function is called
   directly, not through a pointer or a dynamic-linking stub.

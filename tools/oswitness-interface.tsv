@@ -28,3 +28,4 @@ OSWitness.Deploy.IdViewUse	D2921: GB10 ID-view consumer interface
 OSWitness.Standard.V1IdViewFacts	D2921: V1 ID-view facts
 OSWitness.Standard.V1ResumeMaintains	D2921: V1 resume maintenance
 OSWitness.Deploy.LinuxMapAll	D2930: WalkAllRamOn / PagesAllRamOn for Gb10Memory
+OSWitness.Deploy.ArrivalView	D3661: an arriving interrupt changes nothing the program sees

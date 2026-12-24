@@ -163,7 +163,7 @@ def ofNormal [IsaWitness.ModelIface.ModelFacts.Model.LocFrame.Alg.Facts]
         exact p.step check safe (by omega) hu cur v last
     obtain ⟨reg,cur,v⟩ := views k hk a s h.init h.dest r
     have phys := physicalOfImageAt (s := seeReset s) hk cur.ready.atPC
-      (h.image.transport reg.walk) setup.walk setup.ic setup.gcs setup.enc
+      (h.image.transport reg.walk) setup.walk setup.ic setup.gcs setup.enc setup.zero
     exact ⟨cur,phys,v⟩
   by_cases hl : p.load k
   · exact p.normalWord check safe reads sec r0 P k hl E (pc k) advance ready

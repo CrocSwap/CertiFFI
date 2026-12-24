@@ -99,7 +99,7 @@ def _entries():
     memory("ldp", "LdpW LdpX")
     memory("stp", "StpW StpX StpWHalf StpXHalf")
     memory("ldpPost", "LdpPost LdpPostFlags")
-    memory("stpPost stpPre ldur stur sturb strPost ldrbPost ldrhPost strbPost")
+    memory("stpPost stpPre ldur stur sturb strPost strPre ldrbPost ldrhPost strbPost")
     memory("ldrPost", "LdrPost LdrPostNormal")
     memory("ldrU", "LdrU LdrUNormal")
     memory("strU ldrhU strhU ldrbU strbU strReg strhReg")

@@ -43,6 +43,7 @@ structure Site (E : Env) (base retPC : BitVec 64) where
   bl : LinkedCall E (pcAt base 8) (CtFeNormBlocks.pcAt base 0)
   last : E.code (pcAt base 18) 0xd65f03c0#32
   back : ∃ w, E.code retPC w
+  clears : E.clears
 
 variable {E : Env} {base retPC : BitVec 64} {P : State → Prop}
 

@@ -4,7 +4,7 @@ public import CertiFFI.Card.Rules.Release.Export.KitStoreUMemDefs
 public import CertiFFI.Card.Rules.Release.Export.KitStoreU
 public import CertiFFI.Card.Rules.Release.Export.KitMem
 public import CertiFFI.Card.Execution.Release.Export.WriteEntry
-public import IsaWitness.ModelIface.Arch.Export.WriteCallPlan
+import IsaWitness.ModelIface.Arch.Export.WriteCallPlan
 
 /-!
 # `Release.Export.KitStoreUMem`: the planned store's memory effect (Doug D1999; kit L3)

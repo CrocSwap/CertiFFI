@@ -60,11 +60,11 @@ theorem Project.ofRows (kernel : LinuxK) (log : Recorded plan E P n a z)
     (secret : ∀ q, R q → P q → TagClosed E.writes q →
       Destination (fun pa => ¬ c.sec pa) (seeReset a) q 1) :
     Project plan E P c a n := by
-  intro p op d j hj pre pc retired cyc setup point branch
+  intro p op d j hj pre pc retired cyc setup zero point branch
   obtain ⟨_,_,_,_,_,_,_,_,_,_,_,_,_,pos,_,_,walk,_,_⟩ := log.lookupWithWalk 0 kernel hj pre
   rw [pos] at walk
   refine recordedStep point (cover _ _ _ pc) retired ?_
-    (extra p op d j hj pre pc retired) branch cyc setup
+    (extra p op d j hj pre pc retired) branch cyc setup zero
   apply StorePrivate.ofFootprint retired walk
   intro b sh write i hi
   exact secret _ (stores p op d j hj pre pc retired b sh write i hi)

@@ -10,7 +10,9 @@ INDEX_STORE = frozenset(("strhReg", "strReg"))
 EXTENDED = INDEX_LOAD | INDEX_STORE
 SIGNED = frozenset(SIGNED_OFFSETS) | {"ldrsbReg", "ldrshReg", "ldrswReg"}
 SUPPORTED = EXTENDED | SIGNED | {"sturb"} | frozenset(("ldrbReg", "strbReg", "ldrbPost", "ldrhPost", "strbPost", "ldrbU", "strbU",
-                       "ldrhU", "strhU", "ldrU", "strU", "ldur", "stur", "ldrReg", "ldrPost", "strPost"))
+                       "ldrhU", "strhU", "ldrU", "strU", "ldur", "stur", "ldrReg", "ldrPost", "strPost", "strPre"))
+# The common prologue and epilogue of a function that saves only its return address.
+LINK = {"strPre": (1, 496, 31, 30), "ldrPost": (1, 16, 31, 30)}
 
 
 def _extended(row):
@@ -22,6 +24,7 @@ def access(row, *, frame=False):
     """Validate execution operands and return base, bytes, register, offset and writeback.
 
     Only a declared frame permits a fixed offset from SP. Its proof supplies the SP alignment.
+    With SP writeback only the pair in LINK is accepted.
     """
     if row.tag not in SUPPORTED:
         raise Unsupported(f"no recorded scalar step for {row.tag}")
@@ -33,7 +36,11 @@ def access(row, *, frame=False):
     if row.tag == "ldrhPost":
         return rn, size, rt, off, wb
     zero = rt == 31 and row.tag in ("strPost", "strU", "strbU", "strbPost")
-    slot = frame and size == 8 and row.tag in ("ldrU", "strU", "ldur", "stur")
+    link = rn == 31 and row.fields == LINK.get(row.tag)
+    slot = frame and size == 8 and (link or row.tag in ("ldrU", "strU", "ldur", "stur"))
+    if row.tag in LINK and (rn == 31 or row.tag == "strPre") and not (frame and link):
+        need = "is supported on SP only" if row.tag == "strPre" else "needs an ordinary base and data register. On SP it is supported only"
+        raise Unsupported(f"{row.tag} {need} in str x30, [sp, #-16]! or ldr x30, [sp], #16, in a declared frame")
     if (rn == 31 and row.tag != "ldrReg" and not slot) or (rt == 31 and not zero):
         raise Unsupported(f"{row.tag} needs an ordinary base and data register")
     if off is None:
@@ -56,7 +63,7 @@ def effective(row, pre):
     """Address of this access, before any writeback."""
     rn, _, _, off, wb = access(row, frame=True)
     base = f"baseOf ({pre}).g ({pre}).sp {rn}"
-    if wb is not None:
+    if wb is not None and not row.tag.endswith("Pre"):
         return f"({base})"
     if row.tag == "ldrReg" or _extended(row):
         rm, opt, shift = _index(row)
@@ -91,7 +98,8 @@ def result(row, pre, address, data=None):
                 f"({kit}.storeData {8*size} {rt} (KitL1.onGpr {g}))).extractLsb' (8 * j) 8)")
     sp = f"({pre}).sp"
     if wb is not None:
-        updated = f"(({address}) + BitVec.ofInt 64 ({wb}))"
+        # Pre-index writes back the address of the access itself.
+        updated = f"({address})" if row.tag.endswith("Pre") else f"(({address}) + BitVec.ofInt 64 ({wb}))"
         if rn == 31:
             sp = updated
         else:
@@ -171,7 +179,7 @@ def step(row, word, *, pre, post, address, addr_eq, span, perm, data=None,
             side.append(al)
     recorded = f"({perm})" if write else f"⟨rfl,({data}),({perm})⟩"
     addr = f"({addr_eq})"
-    if wb is not None:
+    if wb is not None and not row.tag.endswith("Pre"):
         addr = f"((BitVec.add_zero _).trans ({addr_eq} : {effective(row, pre)} = ({address})))"
     return f"""  have {name}Timed := step{method}Timed ({good}) ({det}) (s₀ := {anchor})
     (g := ({pre}).g) (sp := ({pre}).sp) (fl := ({pre}).fl) (V := ({pre}).V)

@@ -43,7 +43,7 @@ include x word in
 theorem normInput (s : State) (h : reached (invocation E c sp) 9 s) :
     Child E (c.base listing) c s := by
   obtain ⟨_,hu,r⟩ := h
-  exact hu.1.child x (callerBL x word) r
+  exact hu.1.child x (callerBL x word) (callerGo x word) r
 
 variable [IsaWitness.ModelIface.ModelFacts.Model.LocFrame.Alg.Facts]
 

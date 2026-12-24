@@ -57,6 +57,8 @@ structure Safe : Prop where
     CardNoRetry.NonRaiserWord (p.txt.words k) = true ∧ (p.ld k).Rn.toNat ≠ 31 ∧
     LdpOffset.tc (p.ld k) = true
   write : ∀ k, p.store k → classifyForm (p.txt.words k) = some StpOffset.form
+  /-- No instruction before the return changes the branch type. -/
+  zero : ∀ k, k < p.last → CertiFFI.Card.Walk.Continues (p.txt.words k)
 
 structure ViewsWith (Source : State → BitVec 64 → Prop) (E : Env) (sec : Nat → Prop) (k : Nat) (s : State) : Prop where
   read : p.load k → Source (seeReset s) (ldpVA (p.ld k) (seeReset s).regs) ∧
@@ -85,6 +87,7 @@ theorem step {Source : State → BitVec 64 → Prop} (check : p.Checked) (safe :
       simp only [rn,↓reduceIte]
       exact view
     exact hu.step cur.ready drop last (walkStep cur.ready av (fun _ h => h) ag last hu.walk)
+      (CT0ScIsZero.zeroStep cur.ready (safe.zero k hk) last)
   by_cases hs : p.store k
   · obtain ⟨wr,al,_⟩ := v.write hs
     have av := safe.mem k (.inr hs)
@@ -93,9 +96,11 @@ theorem step {Source : State → BitVec 64 → Prop} (check : p.Checked) (safe :
     have ag := storeAgree cur.ready (safe.write k hs) enc sf ov site last
     exact hu.step cur.ready (CardJoinKit.formAvoidsOkPL_append_drop av) last
       (walkStep cur.ready av (fun _ h => h) ag last hu.walk)
+      (CT0ScIsZero.zeroStep cur.ready (safe.zero k hk) last)
   have av := safe.reg k hk hl hs
   exact hu.step cur.ready (CardJoinKit.formAvoidsOkPL_append_drop av) last
     (walkRegStep cur.ready av last hu.walk)
+      (CT0ScIsZero.zeroStep cur.ready (safe.zero k hk) last)
 
 structure Entry (E : Env) (pc : Nat → BitVec 64) (sec : Nat → Prop) (r0 : Regs)
     (start : State → Prop) (a : State) : Prop where
@@ -133,7 +138,7 @@ def ofSubset [IsaWitness.ModelIface.ModelFacts.Model.LocFrame.Alg.Facts]
       exact p.step check safe (by omega) hu cur v last
   obtain ⟨reg,cur,v⟩ := views k hk a s h.init h.dest r
   have phys := physicalOfImageAt (s := seeReset s) hk cur.ready.atPC
-    (h.image.transport reg.walk) setup.walk setup.ic setup.gcs setup.enc
+    (h.image.transport reg.walk) setup.walk setup.ic setup.gcs setup.enc setup.zero
   obtain ⟨⟨wc,wb,ex⟩,fr⟩ := authorityFor_cursor (E := E) (mask := p.mask) (x := p.ld k)
     (load := p.load k) (ret := k = p.last) cur phys (fun hl => (v.read hl).1)
   refine ⟨⟨wc,wb,ex,?_⟩,fr⟩

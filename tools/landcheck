@@ -28,7 +28,7 @@ The scratch worktree is made under <built>/.lake (git-ignored) with --built, els
 Usage:
   tools/landcheck <branch-or-commit> [--built DIR] [--repo DIR] [--stamp-dir DIR] [--work-dir DIR]
   tools/landcheck --verify <commit> [--repo DIR] [--stamp-dir DIR]     (exit 0 iff a valid PASS stamp)"""
-import argparse, hashlib, json, os, re, shutil, subprocess, sys, tempfile, time
+import argparse, hashlib, json, os, re, shutil, signal, subprocess, sys, tempfile, time
 from datetime import datetime, timezone
 
 REPO = "/home/doug/fleet/repos/phasec"
@@ -157,9 +157,19 @@ def run(a):
                 if set(want) - set(names) or set(want) & NOT_HERE:
                     raise ValueError(f"--checks: not runnable here: {', '.join(sorted(set(want) - set(names) | set(want) & NOT_HERE))}")
                 only = ",".join(want)
-                r = subprocess.run([sys.executable, "-I", gates, "--root", root, "--base", master, "--only", only] + extra,
-                                   capture_output=True, text=True, timeout=a.timeout)
-                out = r.stdout + r.stderr
+                # -u and a file: what gates.py printed before a time-out still counts (Doug D3665: a failed stamp
+                # names every failing check)
+                late = False
+                with open(os.path.join(work, "gates.out"), "w+", encoding="utf-8", errors="replace") as f:
+                    p = subprocess.Popen([sys.executable, "-I", "-u", gates, "--root", root, "--base", master, "--only", only] + extra,
+                                         stdout=f, stderr=subprocess.STDOUT, start_new_session=True)
+                    try:
+                        rc = p.wait(timeout=a.timeout)
+                    except subprocess.TimeoutExpired:
+                        late = True; os.killpg(p.pid, signal.SIGKILL); rc = p.wait()
+                    except BaseException:                         # Ctrl-C: the checker has its own session, so end it here (R1)
+                        os.killpg(p.pid, signal.SIGKILL); p.wait(); raise
+                    f.seek(0); out = f.read()
                 cur = None
                 for l in out.splitlines():
                     mm = re.match(r"([GC]-[\w-]+): (OK|FAIL \d+) ", l)
@@ -168,9 +178,20 @@ def run(a):
                     elif cur and l.startswith("  INFO ") and "not run (--no-semantic" in l and "not run" not in checks[cur]:
                         checks[cur] += ", build-dependent part not run"     # never reads as a full pass
                 missing = [n for n in only.split(",") if n not in checks]
-                if r.returncode != 0 or missing:
-                    errors.append(f"gates.py rc {r.returncode}" + (f"; no verdict for {', '.join(missing)}" if missing else ""))
-                    errors += [l for l in out.splitlines() if l.startswith("  ") and not l.startswith("  INFO")][:40]
+                if late:
+                    errors.append(f"gates.py exceeded {a.timeout} s")
+                if rc != 0 or missing:
+                    errors.append(f"gates.py rc {rc}" + (f"; no verdict for {', '.join(missing)}" if missing else ""))
+                    cur, n = None, {}
+                    for l in out.splitlines():                    # at most 40 findings of each check, with its name
+                        mm = re.match(r"([GC]-[\w-]+): (OK|FAIL \d+) ", l)
+                        if mm:
+                            cur = mm.group(1)
+                        elif l.startswith("  ") and not l.startswith("  INFO"):
+                            n[cur] = n.get(cur, 0) + 1
+                            if n[cur] <= 40:
+                                errors.append(f"{cur}: {l.strip()}")
+                    errors += [f"{c}: {k - 40} more findings, see the printed output" for c, k in n.items() if k > 40]
                 print(out, end="")
     except subprocess.TimeoutExpired:
         errors.append(f"{phase} exceeded {a.timeout} s")
@@ -205,7 +226,7 @@ def main():
     ap.add_argument("--stamp-dir", default=STAMPS)
     ap.add_argument("--work-dir", help="parent of the scratch worktree (default: <built>/.lake with --built, "
                     "else the current directory)")
-    ap.add_argument("--timeout", type=int, default=540)
+    ap.add_argument("--timeout", type=int, default=900)   # above gates.py's own 600 s limit of the semantic run
     ap.add_argument("--checks", help="test only (tools/test-gates.py): run just these checks; the stamp records them")
     a = ap.parse_args()
     if a.verify:
