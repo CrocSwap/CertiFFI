@@ -30,7 +30,7 @@ certify Unit.f (a : U32 @ x3) (b : U32 @ x2) returns U32 @ x1 frame 0 keeps abi
         self.assertIn("(try unfold Unit.f.branchTaken Unit.f.onTaken Unit.f.onFall);", first)
         # The low halves become the declared words before either tactic sees the goal.
         for word in ("a", "b"):
-            self.assertEqual(first.count(f"(try generalize BitVec.setWidth 32 {word} = {word})"), 2)
+            self.assertEqual(first.count(f"(try generalize BitVec.setWidth 32 {word} = {word})"), 3)
         for rule in ("lowWord", "oneBit", "signFill"):
             self.assertLess(first.index("CompareValue." + rule), first.index("BitVec.add_comm"))
         self.assertLess(first.index("bv_omega"), first.index("BitVec.add_comm"))
@@ -51,13 +51,15 @@ certify Unit.f (a : U32 @ x3) (b : U32 @ x2) returns U32 @ x1 frame 0 keeps abi
         _, chain, cases, *shown = first.split(" | (unfold Unit.f.scalarValue;")
         self.assertTrue(chain.startswith(" simp (config := {zeta := false}) only [calculate, "))
         self.assertIn("extract_lets", chain)
-        self.assertEqual(len(shown), 2)
+        self.assertEqual(len(shown), 3)
         self.assertIn("Scalar.mask_low", shown[0])
-        self.assertNotIn("Scalar.mask_low", shown[1])
-        self.assertTrue(shown[1].rstrip().endswith("skip)"))
+        # Two values that differ in one bit are tried last, before the goal is shown.
+        self.assertEqual([matrix.ONE_BIT in s for s in (chain, cases, *shown)], [False, False, False, True, False])
+        self.assertNotIn("Scalar.mask_low", shown[2])
+        self.assertTrue(shown[2].rstrip().endswith("skip)"))
         # The low halves become the declared words before any tactic compares the values.
         for word in ("a", "b"):
-            self.assertEqual(first.count(f"(try generalize BitVec.setWidth 32 {word} = {word})"), 4)
+            self.assertEqual(first.count(f"(try generalize BitVec.setWidth 32 {word} = {word})"), 5)
         for rule in ("CompareValue.lowWord", "CompareValue.oneBit", "CompareValue.signFill",
                      "BranchValue.listBits", "BranchValue.maskValue", "bv_omega"):
             self.assertIn(rule, cases)
