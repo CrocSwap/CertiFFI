@@ -300,6 +300,17 @@ def command (stx : Syntax) : M Unit := do
   else
     refuse stx s!"'{(stx.getHead?.map (·.getAtomVal)).getD kind.toString}' is not allowed"
 
+/-- The generated claim, code and theorems of a function are below its name. The author may add nothing there, nor below
+the same name in another namespace: after `open Other`, Lean would also find `Other.Demo.f.prove` for `Demo.f.prove`. -/
+def reserved (r : Reading) (name : Name) : Option String :=
+  let parts := name.components
+  (r.certs.find? fun c => (List.range parts.length).any fun i =>
+      c.symbol.components.isPrefixOf (parts.drop i)).map fun c =>
+    if c.symbol == name then
+      s!"{name} is the name of the certified function, and the tool uses it itself. Choose another name"
+    else s!"the name {name} contains the name of the certified function {c.symbol}. " ++
+      "The tool puts its own names there. Choose another name"
+
 /-- Use the parser state in force at each command, including what `open` and `namespace` add. -/
 def read (env : Environment) (ctx : InputContext) (start : Nat) :
     IO (Except Refusal Reading) := do
@@ -354,13 +365,8 @@ def read (env : Environment) (ctx : InputContext) (start : Nat) :
   unless count == 2 || count == 3 do return .error ⟨⟨start⟩, "invalid generated header"⟩
   if st.reading.layout.isEmpty || st.reading.certs.isEmpty then
     return .error ⟨⟨start⟩, "expected one layout line and at least one certify line"⟩
-  -- The generated claim, code and theorems of a function are below its name. The author may add nothing there.
   for (name, stx) in st.reading.decls do
-    if let some c := st.reading.certs.find? fun c => c.symbol.isPrefixOf name then
-      return .error ⟨stx[1][1].getPos?.getD ⟨start⟩, if c.symbol == name then
-          s!"{name} is the name of the certified function, and the tool uses it itself. Choose another name"
-        else s!"the name {name} begins with the name of the certified function {c.symbol}. " ++
-          "The tool puts its own names there. Choose another name"⟩
+    if let some why := reserved st.reading name then return .error ⟨stx[1][1].getPos?.getD ⟨start⟩, why⟩
   return .ok st.reading
 
 /-- Report positions in the author's own file. -/
@@ -811,6 +817,11 @@ def Reading.source? (r : Reading) (decl : Name) : Option (Name × Syntax) := Id.
 
 def isTheorem (stx : Syntax) : Bool := stx[1].isOfKind ``Command.theorem
 
+/-- Is this compiled definition the one that the author wrote as `name`, or a local one in its text? Lean shares compiled
+matches and proofs between definitions, so these do not lead back to a text. The author may use such names, too. -/
+def Reading.wrote (r : Reading) (name : Name) (ci : ConstantInfo) : Bool :=
+  ci matches .defnInfo _ && (ci.name == name || !ci.name.isInternalDetail && (r.source? ci.name).any (·.1 == name))
+
 /-- All parts of all names in a text. -/
 def nameParts (stx : Syntax) : NameSet := Id.run do
   let mut out : NameSet := {}
@@ -851,9 +862,7 @@ def below (new : Std.HashMap Name ConstantInfo) (r : Reading) (c : Declared) : A
   -- A text names only what stands above it. The two lines can name everything.
   for (name?, stx) in (line.toArray ++ layout.toArray).map (none, ·) ++ texts do
     if let some name := name? then
-      -- Lean shares compiled matches and proofs between definitions, so they do not lead back to a text.
-      unless !isTheorem stx && found.2.any fun ci => ci matches .defnInfo _ && !ci.name.isInternalDetail &&
-        (r.source? ci.name).any (·.1 == name) do continue
+      unless !isTheorem stx && found.2.any (r.wrote name) do continue
     let here := nameParts stx
     parts := here.foldl (·.insert ·) parts
     for (other, text) in r.decls do
@@ -914,11 +923,9 @@ partial def patternNames (stx : Syntax) : Array Syntax :=
   else if stx.isOfKind ``Term.typeAscription then patternNames stx[1]
   else stx.getArgs.flatMap patternNames
 
-/-- The author's definitions among these constants, with their texts. Lean shares compiled matches and proofs between
-definitions, so they do not lead back to a text. -/
+/-- The author's definitions among these constants, with their texts. -/
 def written (r : Reading) (mine : Array ConstantInfo) : Array (Name × Syntax) :=
-  r.decls.filter fun (name, stx) => !isTheorem stx && mine.any fun ci =>
-    ci matches .defnInfo _ && !ci.name.isInternalDetail && (r.source? ci.name).any (·.1 == name)
+  r.decls.filter fun (name, stx) => !isTheorem stx && mine.any (r.wrote name)
 
 /-- In a pattern, a name of one part is a new variable that fits every value, unless it is a constructor. So
 `| LIMIT, 0 => 1` holds for every first number, also below `def LIMIT := 100`, which the message shows beside it. -/
@@ -1147,6 +1154,13 @@ def shown (new : Std.HashMap Name ConstantInfo) (r : Reading) (c : Declared) (mi
 def inspect (ctx : InputContext) (start : Nat) (env : Environment) (r : Reading)
     (consts : Array (Name × ConstantInfo)) : IO Json := do
   let new := .ofList consts.toList
+  -- Once more with the names that Lean declared, such as `Demo.f.g` for a local `f.g` of a definition `Demo`.
+  for (name, _) in consts do
+    let name := (privateToUserName? name).getD name
+    if r.certs.any fun c => (c.symbol ++ `certified).isPrefixOf name then continue
+    if let some why := reserved r name then
+      let from_ := (r.decls.find? (·.1.isPrefixOf name)).bind (·.2[1][1].getPos?)
+      return located ctx start ⟨from_.getD ⟨start⟩, why⟩
   let mut unsure := #[]
   let mut parts := #[]
   for c in r.certs do
@@ -2189,6 +2203,14 @@ unsafe def accept (ns layout : Name) (request : String) : IO Json := do
   let mut unclaimed := #[]
   for r in asked do
     let fn := ns ++ layout ++ r.symbol
+    -- `certify` begins its proof with the generated `prove`, by a short name. That theorem asks for more than `Spec`
+    -- says, for instance that a position is in the array. Another theorem of this name would not ask for it.
+    -- A proof of any other form is refused. A missing certificate is reported below.
+    if let some cert := new[layout ++ r.symbol ++ `certified]? then
+      unless cert.value?.any (·.consumeMData.getAppFn.consumeMData.isConstOf (fn ++ `prove)) do
+        fail (s!"the proof of {layout ++ r.symbol ++ `certified} does not use the theorem {fn ++ `prove} that the tool " ++
+          "generated for it. If a theorem of yours has a name that ends in `prove`, choose another name and run the " ++
+          "tool again. Otherwise report this to the tool owner")
     checkProjections env fn r.interface
     if let some (address, words) := r.code then sameCode env ns fn r.symbol address words
     checkNamed r

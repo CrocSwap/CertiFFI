@@ -760,7 +760,7 @@ def cash (x : BitVec 32) : BitVec 32 := x
                 self.read(HEAD + ONE + text + cert("plusOne"))
 
     def test_names_below_a_certified_function(self):
-        begins = "begins with the name of the certified function Demo.bump. The tool puts its own names there"
+        begins = "contains the name of the certified function Demo.bump. The tool puts its own names there"
         for name in ("Demo.bump.extra", "Demo.bump.Spec", "Demo.bump.certified", "Demo.bump"):
             why = (f"the name {name} {begins}" if name != "Demo.bump" else
                    "Demo.bump is the name of the certified function, and the tool uses it itself")
@@ -770,9 +770,35 @@ def cash (x : BitVec 32) : BitVec 32 := x
                     self.read(HEAD + text)
         with self.assertRaisesRegex(ValueError, "line 4: the name Demo.bump.deep.one " + begins):
             self.read(HEAD + "namespace Demo.bump.deep\ndef one := 1\nend Demo.bump.deep\n" + ONE + cert("plusOne"))
-        for name in ("Demo.bumpy", "Demo.bump2", "Demo.other", "Mine.Demo.bump.x"):
+        for name in ("Mine.Demo.bump.x", "Mine.Demo.bump", "A.B.Demo.bump.prove"):
+            with self.subTest(name), self.assertRaisesRegex(ValueError, f"the name {name} {begins}"):
+                self.read(HEAD + f"theorem {name} : True := trivial\n" + ONE + cert("plusOne"))
+        for text, why in ((HEAD + "private theorem Demo.bump.prove : True := trivial\n" + ONE + cert("plusOne"), "'private' is not"),
+                          (HEAD + "variable (Demo : Nat)\n" + ONE + cert("plusOne"), "'variable' is not"),
+                          (HEAD + ONE + "namespace Other\ntheorem Demo.next.prove : True := trivial\n" + cert("plusOne") +
+                           "end Other\n" + cert("plusOne").replace("bump", "next"), "certify belongs outside")):
+            with self.subTest(text), self.assertRaisesRegex(ValueError, why):
+                self.read(text)
+        for name in ("Demo.bumpy", "Demo.bump2", "Demo.other", "Demo.x.bump", "bump.x"):
             with self.subTest(name):
                 self.assertEqual(self.read(HEAD + f"def {name} : U := 7\n" + ONE + cert("plusOne")), "plusOne")
+        # The same name, declared in other ways. The last one is seen only in the compiled file.
+        for text in ("theorem _root_.Demo.bump.prove : True := trivial\n", "theorem «Demo».«bump».prove : True := trivial\n",
+                     "namespace Demo\ntheorem bump.prove : True := trivial\nend Demo\n"):
+            with self.subTest(text), self.assertRaisesRegex(ValueError, "line 4: the name Demo.bump.prove " + begins
+                                                            if "namespace" in text else "line 3: the name Demo.bump.prove"):
+                self.read(HEAD + text + ONE + cert("plusOne"))
+        local = HEAD + "def Demo (x : U) : U := x\n  where bump.prove : True := trivial\n" + ONE + cert("plusOne")
+        self.assertEqual(self.read(local), "plusOne")
+        self.build(local)
+        with self.assertRaisesRegex(ValueError, "line 3: the name Demo.bump.prove " + begins):
+            self.shown(local)
+        # Without the reader, Lean takes the author's theorem for the generated one. The certificate shows it.
+        own = ("theorem Demo.bump.prove (img) (shape) (f : U → U) (fit : shape = Stand.Demo.bump.abi)\n"
+               "    (value : ∀ x, Stand.Demo.bump.scalarValue x = f x) : Stand.Demo.bump.Spec img shape f :=\n"
+               "  Stand.Demo.bump.prove img shape f fit value\n")
+        with self.assertRaisesRegex(ValueError, "proof of Demo.bump.certified does not use the theorem Stand.Demo.bump.prove"):
+            self.accept(HEAD + own + ONE + cert("plusOne"), "plusOne")
 
     def test_lean_warns_about_names_in_patterns(self):
         text = HEAD + """inductive K | nil | b
@@ -833,6 +859,9 @@ def steps (x : U) : U := go x.toNat where
   go (n : Nat) : U := if h : n = 0 then 0 else go (n - 1) + 1
   termination_by n
   decreasing_by omega
+def match_1 (x : U) : U := match x, x + 1 with | LIMIT, 0 => 1 | _, _ => 0
+def _hidden (x : U) : U := x + (by exact 5)
+def eq_1 (x : U) : U := _hidden x
 def honest (x : U) : U := fine x + constructors x + dotted x + numbers x + pairs x + byIf x + proof x + nested x + steps x
 """
         self.build(text + ONE + cert("plusOne"))
@@ -842,6 +871,7 @@ def honest (x : U) : U := fine x + constructors x + dotted x + numbers x + pairs
                 ("inner", "inner", "limit", "your definition Demo2.limit"), ("some_", "some_", "LIMIT", "your definition LIMIT"),
                 ("iflet", "iflet", "LIMIT", "your definition LIMIT"), ("matches_", "matches_", "LIMIT", "your definition LIMIT"),
                 ("viaEquations", "equations", "LIMIT", "your definition LIMIT"),
+                ("match_1", "match_1", "LIMIT", "your definition LIMIT"),
                 ("library", "library", "max", "the library's Max.max"),
                 ("Demo3.opened", "opened", "pred", "the library's Nat.pred")):
             with self.subTest(model):
@@ -850,7 +880,7 @@ def honest (x : U) : U := fine x + constructors x + dotted x + numbers x + pairs
                 self.assertIn(f"line {lines[place]}: in this pattern, {name} fits every value, because Lean takes it for a "
                               f"new variable. It does not mean {meant}. Write the value itself, or compare with `if`\n",
                               str(caught.exception))
-        for model, place in (("tactic", "tactic"), ("assumed", "assumed"), ("viaHelped", "helped")):
+        for model, place in (("tactic", "tactic"), ("assumed", "assumed"), ("viaHelped", "helped"), ("eq_1", "_hidden")):
             with self.subTest(model), self.assertRaisesRegex(
                     ValueError, f"line {lines[place]}: here Lean chooses a value with a tactic .`by` or `‹ ›`., and the pass "
                     "message would not show which one. Write the value itself. In a definition, a tactic may only prove something"):

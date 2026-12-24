@@ -11,6 +11,12 @@
   fits every value, even if the file defines `LIMIT`. And a tactic could choose the value of a definition, without the
   pass message showing which one. The theorems were true, but they said something else than a reader would think. If you
   have an older pass, run the tool again.
+- **A theorem in the author file could take the place of one that the tool generates.** This happened if its name
+  contained the name of the certified function, for example `Demo.find.prove`. In our test, a search then passed
+  although its model gives a wrong position. We have not tried this with every other form. The theorem was true and
+  the returned address was right, because the wrong position leads to the same 64-bit address. But the model did not
+  say what a reader would think. The tool now refuses such names and checks that each certificate uses the generated
+  theorem. If your file has such a name, do not rely on an older pass. Choose another name and run the tool again.
 - Constants that do not fit their type are now refused. Check older specifications for them.
 - Helper definitions with the name of a library definition are now refused, and so is code that the program file loads
   as writable. Check older specifications for them.
