@@ -113,7 +113,7 @@ nothing in the examples was measured on a GB10.
 | Function | What is proved |
 |---|---|
 | [Comparing two 256-bit numbers: is the first one smaller?](CertiFFI/Programs/Signer/Function/Card/EntryResult.lean) ([conditions](CertiFFI/Programs/Signer/Function/Runtime/EntryCard/Defs.lean), [for interrupted runs also these](CertiFFI/Programs/Signer/Function/Runtime/EntryCard/Physical.lean)) | When it returns, the answer is right. This covers runs without interruption and runs that Linux pauses for page faults or for interrupts from the timer or a device, if Linux gives everything back each time (see above). The signing program's own call is not covered (see above) |
-| [The same comparison, constant time](CertiFFI/Programs/Signer/Function/Card/EntryCT0Actual.lean) | Change only the two numbers in memory, and every uninterrupted run has a matching run that takes the same path and touches the same addresses. If other memory differs too, for example because the caller keeps a copy of the numbers, the claim does not cover the two runs. This covers only runs without interruption. The signing program's own call is not covered (see above) |
+| [The same comparison, constant time](CertiFFI/Programs/Signer/Function/Card/EntryCT0Actual.lean) | Change only the two numbers in memory, and every uninterrupted run has a matching run that takes the same path and touches the same addresses. If other memory differs too, or a general register other than X8 to X14, for example because the caller keeps a copy of the numbers there, the claim does not cover the two runs. This covers only runs without interruption. The signing program's own call is not covered (see above) |
 | [ECDSA signing on secp256k1](CertiFFI/Programs/Signer/Function/Card/CTKernel/KernelClaim.lean) | When it returns, it has either written a valid 64-byte signature of the given 32-byte message hash, under the given secret key, or reported failure and cleared the output. This covers runs without interruption and runs that Linux pauses only for interrupts from the timer or a device, if Linux gives everything back each time (see above). The only worked example for signing has the interrupts before the first instruction. The proof is for one fixed load address, which an ordinary start does not have (see below). It relies on five mathematical facts that we assume rather than prove |
 
 ### What the signing claim covers
@@ -213,15 +213,28 @@ lake build
 - **Lean's proof checker** and its three standard axioms.
 - **The specification.** A proof shows that code matches its description. Someone still has to read the description and
   agree that it says the right thing.
+- **Our Python scripts.** Lean does not read the program file itself. Python scripts check the file's SHA-256 and copy
+  its code and tables into Lean. If they copied wrong bytes, the theorem would be about other code. For a pass of the
+  tool, a second script reads the address and the code again, and Lean compares the two copies.
 - **The processor and operating system** behave as [IsaWitness](https://github.com/CrocSwap/IsaWitness) and
   [OSWitness](https://github.com/CrocSwap/OSWitness) describe.
+- **Cached address translations.** Our model reads the page tables on every memory access. A real processor keeps
+  copies of earlier translations. We assume that such a copy gives the program the same bytes as the current page
+  tables would, and never more permissions. If it gives fewer, the access faults and is repeated. That counts as a page
+  fault, and of our three results only the comparison covers runs with page faults. This depends on Linux. The Linux
+  version we use lacks some later fixes, so we assume it only for a program that does not call
+  `madvise(MADV_DONTNEED)`, and only if no other process can invalidate the cached pages of a file that the program
+  maps privately. Its own program file is such a file. For the signing program we have no evidence yet for the second
+  condition. We take all this from reading Linux's source and have not measured it. All three results and every pass of
+  the tool rest on it.
 - **For runs of the comparison function that Linux pauses or interrupts, and runs of the signing function that Linux
   interrupts:** Linux gives back the registers, the memory and the hidden processor settings each time. We take this
   from reading its source. Nobody has measured it.
-- **For signing, [five mathematical facts](CertiFFI/Programs/Signer/Evidence/premises.tsv)**: two about the arithmetic
-  underneath the curve, two about adding points on it, and one about checking signatures: that a signature which passes
-  the function's own final check is valid. We prove that the function makes this check and reports success only if it
-  passes. CertiFFI doesn't prove the five facts, so here they count as assumptions.
+- **For signing, [five mathematical facts](CertiFFI/Programs/Signer/Evidence/premises.tsv)** (the rows that start with
+  M-SECP): two about the arithmetic underneath the curve, two about adding points on it, and one about checking
+  signatures: that a signature which passes the function's own final check is valid. We prove that the function makes
+  this check and reports success only if it passes. CertiFFI doesn't prove the five facts, so here they count as
+  assumptions.
 
 The constant-time result covers only the comparison, and only runs without interruption. It doesn't rule out leaks
 through power use, speculation or the chip's own prediction hardware. It doesn't require the processor's constant-time
