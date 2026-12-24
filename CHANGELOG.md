@@ -43,7 +43,7 @@
   tool accepts has not changed.
 - Constants that do not fit their type are now refused. Check older specifications for them.
 - Helper definitions with the name of a library definition are now refused, and so is code that the program file loads
-  as writable. Check older specifications for them.
+  as writable. The tool also refuses code that the program cannot read. Check older specifications for them.
 - A name in an author file that the library uses in another place, for example `machine.ret`, no longer makes the check
   of the generated examples fail. Certificates were not affected. Helper definitions that hide a library name in the
   model are still refused.

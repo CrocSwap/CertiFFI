@@ -79,6 +79,12 @@ def places(log, text, start):
         if line.startswith("FOUND\t"):
             _, _, kind, first, last, *facts = line.split("\t")
             key = kind, int(first) - start, int(last) - start
+            if kind == "skip":
+                # The name and the number in `x - c`, as written. `x - 0` never wraps.
+                xf, xl, cf, cl = (int(x) - start for x in facts[1:5])
+                facts = [facts[0], " ".join(raw[xf:xl].decode().split()), raw[cf:cl].decode().strip()]
+                if re.fullmatch(r"0+(x0+)?(#\d+)?", facts[2]):
+                    continue
             if 0 <= key[1] < key[2] <= len(raw) and (key not in best or len(facts[0]) < len(best[key][0])):
                 best[key] = facts
     result = []
@@ -88,10 +94,11 @@ def places(log, text, start):
         name, head = _name(raw, first, code)
         top = raw[:first].count(b"\n")
         span = range(top, raw[:last].count(b"\n") + 1)
-        marked = any(MARK.search(lines[i]) for i in (head, *span) if i < len(lines))
+        # A mark answers a wrap; a test that the check did not judge stays named.
+        marked = kind != "skip" and any(MARK.search(lines[i]) for i in (head, *span) if i < len(lines))
         result.append(dict(kind=kind, model=name, line=top + 1, input=shown.strip(), facts=facts, marked=marked,
                            text=" ".join(raw[first:last].decode().split())))
-    order = ("decide", "cut", "value")
+    order = ("decide", "cut", "value", "skip")
     return sorted(result, key=lambda p: (order.index(p["kind"]), p["line"], p["text"]))
 
 
@@ -141,6 +148,10 @@ def _note(p):
     shown = p["text"] if len(p["text"]) <= 60 else p["text"][:57] + "..."
     head = f"NOTE  `{shown}` in {p['model']}, line {p['line']}. "
     given = p["input"] if len(p["input"]) <= 200 else p["input"][:197] + "..."
+    if p["kind"] == "skip":
+        x, c = p["facts"]
+        return (f"Not checked: `{shown}` in {p['model']}, line {p['line']}. This form is often a range test that wraps "
+                f"on purpose. For `{x}` below {c} the difference wraps. Check that you mean this.")
     if p["kind"] == "decide":
         words, exact, left, right = p["facts"]
         return (head + f"Input for which the {_what(p['text'])} wraps: {given}. "
@@ -165,7 +176,8 @@ def _message(found):
     if not found["ran"]:
         return (f"NOTE  The check for wrapping numbers did not run ({found['reason']}). "
                 "The certificate does not depend on it.")
-    loud = [p for p in found["places"] if not p["marked"]]
+    loud = [p for p in found["places"] if not p["marked"] and p["kind"] != "skip"]
+    skipped = [p for p in found["places"] if p["kind"] == "skip"]
     # A marked place stays visible, with its line. A test that changes its answer is named as such.
     quiet = dict.fromkeys(f"{p['model']} line {p['line']}" + " (a test changes its answer)" * (p["kind"] == "decide")
                           for p in found["places"] if p["marked"])
@@ -183,8 +195,15 @@ def _message(found):
                      f"Only {found['inputs']} sample inputs were tried for each model. There may be more such places.")
     if quiet:
         lines.append(f"NOTE  Marked by the author as `wraps on purpose`: {', '.join(quiet)}.")
+    # Each range test that the check skips, at most SHOWN for each definition (NW-1, D3883).
+    count = {}
+    for p in skipped:
+        count[p["model"]] = count.get(p["model"], 0) + 1
+        if count[p["model"]] <= SHOWN:
+            lines.append(_note(p))
+    lines += [f"{n - SHOWN} more like this in result.json." for n in count.values() if n > SHOWN]
     if not loud:
-        lines.append(f"No {'other ' * bool(quiet)}wrapping found in + - * ^, `sum` or `BitVec.ofNat`, "
+        lines.append(f"No {'other ' * bool(quiet or skipped)}wrapping found in + - * ^, `sum` or `BitVec.ofNat`, "
                      f"of the kinds that this check looks for, on {found['inputs']} sample inputs for each model. "
                      + LIMIT)
     return "\n".join(lines)

@@ -199,6 +199,11 @@ def inside (first last side other : Expr) : MetaM Expr := do
   let a ← unlet a
   let b ← unlet b
   if isTest a b || isTest b a then
+    -- A range test with written numbers is skipped. Its place is named, whatever the sample inputs (NW-1).
+    let s := if isTest a b then stx[4] else stx[5]
+    if s.isOfKind `«term_-_» then
+      let span (x : Syntax) := s!"{(x.getPos?.map (·.byteIdx)).getD 0}\t{(x.getTailPos?.map (·.byteIdx)).getD 0}"
+      IO.println s!"FOUND\t-\tskip\t{stx[1].isNatLit?.getD 0}\t{stx[2].isNatLit?.getD 0}\t\t{span s[0]}\t{span s[2]}"
     return mkAppN e.getAppFn #[type, inst, ← inside first last a b, ← inside first last b a]
   if !(isArith a || isArith b) then return e
   let x ← exact false a

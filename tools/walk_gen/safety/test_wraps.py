@@ -171,9 +171,41 @@ class LeanTests(unittest.TestCase):
             self.assertEqual((place["kind"], place["facts"][1:]), ("value", ["0", "32"]), body)
 
     def test_silent_idioms(self):
-        for body in ("if a + b < a then 1 else 0", "if a - 48 ≤ 9 then 1 else 0", "if b ≤ a then a - b else 0",
+        for body in ("if a + b < a then 1 else 0", "if b ≤ a then a - b else 0",
                      "if a = limit then -1 else a", "a + 1", "if a &&& (a - 1) = 0 then 1 else 0"):
             self.assertEqual(self.look(f"def f (a b limit : U) : U := {body}"), [], body)
+
+    def test_each_skipped_range_test_is_named(self):
+        """NW-1: `x - c` against a written number is not checked, but each such place is named, on both sides
+        and for every sign; with a name instead of a number the check compares as before."""
+        for test in ("balance - 100 >= 50", "balance - 100 > 50", "balance - 100 < 50", "balance - 100 <= 50",
+                     "50 <= balance - 100", "50 > balance - 100", "balance - 48 ≤ 9"):
+            c = test.split(" - ")[1].split()[0]
+            found = self.look(f"def f (balance b limit : U) : U := if {test} then 1 else 0",
+                              header="(balance : U @ x0) (b : U @ x1) (limit : U @ x2) returns x0 frame 0 keeps abi")
+            self.assertEqual([p["kind"] for p in found], ["skip"], test)
+            text = wraps.message(dict(ran=True, inputs=1, places=found))
+            self.assertIn(f"Not checked: `{test}` in f, line 5. This form is often a range test that wraps on "
+                          f"purpose. For `balance` below {c} the difference wraps. Check that you mean this.\n"
+                          "No other wrapping found in + - * ^", text)
+        # A name that is not plain stays as written, between backticks; x - 0 gets no note; a mark keeps the note.
+        place, = self.look("def g (x : U) : U := x\ndef f (a b limit : U) : U := if g a - 100 >= 50 then 1 else 0")
+        self.assertIn("For `g a` below 100 the difference wraps.", wraps.message(dict(ran=True, inputs=1, places=[place])))
+        self.assertEqual(self.look("def f (a b limit : U) : U := if a - 0 >= 5 then 1 else 0"), [])
+        place, = self.look("def f (a b limit : U) : U := if a - 48 <= 9 then 1 else 0 -- wraps on purpose")
+        self.assertEqual((place["kind"], place["marked"]), ("skip", False))
+        # At most three for each definition, then how many more.
+        body = "def f (a b limit : U) : U :=\n" + "".join(
+            f"  if a - {c} >= 9 then {c} else\n" for c in (10, 20, 30, 40, 50)) + "  0"
+        found = self.look(body)
+        self.assertEqual([p["kind"] for p in found], ["skip"] * 5)
+        text = wraps.message(dict(ran=True, inputs=1, places=found))
+        self.assertEqual(text.count("Not checked:"), 3)
+        self.assertIn("\n2 more like this in result.json.\n", text)
+        # With a name instead of a number the check compares as before; a plain test is silent.
+        self.assertEqual([p["kind"] for p in self.look("def f (a b limit : U) : U := if a - b > 0 then 1 else 0")],
+                         ["decide"])
+        self.assertEqual(self.look("def f (a b limit : U) : U := if a > 100 then 1 else 0"), [])
 
     def test_wraps_below_a_division_a_carry_test_and_a_let(self):
         """Cases R1 found: the wrap of a + b below / 2, of a product inside a carry test, and of b - 1 named by a let."""
