@@ -237,8 +237,9 @@ open Stand.Demo.count
 namespace {kind}Case
 def Result {{model : Word → Word}} (_ : Spec image shape model) : Prop :=
   ∃ n, Trace {x} (model {x}) n
+theorem concrete_run {{model : Word → Word}} (h : Spec image shape model) : Result h := h.2 {x}
 theorem witnessed : Result _root_.Demo.count.certified :=
-  _root_.Demo.count.certified.2 {x}
+  concrete_run _root_.Demo.count.certified
 end {kind}Case
 """ for kind, x in (("zero", 0), ("scalar", 128))) + "end Stand.Concrete.count\n")
         from . import matrix, value_loop
@@ -252,7 +253,7 @@ end {kind}Case
             with self.subTest(shape=bad), self.assertRaisesRegex(ValueError, "does not state"):
                 check(bad, *cases)
         with self.assertRaisesRegex(ValueError, "does not state"):
-            check(shape, "missingCase")
+            check(shape, *cases, "missingCase")
         for original, invalid in [("decreases (v)", "decreases (0)"),
                                   ("v ≤ x.toNat", "False"), ("U := 0", "U := 1")]:
             with self.subTest(invalid=invalid):
@@ -674,9 +675,16 @@ end {ns}.Concrete
                 ("kernel off", stated(KERNEL), "absurd0"),
                 ("hidden axiom", stated(AXIOM), "on axiom step_eq"),
                 ("unused axiom", HEAD + ONE + "axiom spare : False\n" + cert("plusOne"), "axiom spare"),
-                ("model swapped", MACRO, "does not state the result for plusTwo")):
+                ("model swapped", MACRO, "witnessed uses plusOne from the author file")):
             with self.subTest(name), self.assertRaisesRegex(ValueError, reason):
                 self.accept(built, "plusOne" if name == "unused axiom" else "plusTwo")
+        # Without a concrete run the names rule has no objection. The kernel still refuses the swap.
+        self.build(MACRO)
+        self.compile("Gen.Witnesses", f"import {self.NS}.Author\n")
+        shape = '["BoundShape.mk", false, 0, ["none"], 0, 0]'
+        with self.assertRaisesRegex(ValueError, "certified does not state the result for plusTwo"):
+            self.ask("bump", "plusTwo", shape)
+        self.assertEqual(self.ask("bump", "plusOne", shape)["theorems"], ["Demo.bump.certified"])
 
     def test_declared_interface_is_stated_apart(self):
         """The kernel compares the certify line itself, not a constant of the generated module."""
