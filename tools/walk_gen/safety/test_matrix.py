@@ -2,10 +2,12 @@
 """Test the public command contract on synthetic declarations and probe logs."""
 from contextlib import redirect_stdout
 from io import StringIO
+import json
 import os
 import sys
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
@@ -172,6 +174,45 @@ certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi
         self.assertIn("before checking the value proof", report["reason"])
         self.assertIn("skip path [0 → 3 → 4]", report["reason"])
         self.assertEqual(report["gap"]["paths"], [{"kind": "skip", "words": [0, 3, 4]}])
+
+    def test_every_function_must_be_compared(self):
+        """accept.lean allows a request that says "not compared". A real run must never pass with one."""
+        text = ("layout Demo from image using AAPCS64\n"
+                "certify Demo.bump (x : U @ x0) returns x0 frame 0 keeps abi\n  models plusOne\n")
+        reading = {"models": ["plusOne"], "certify": ["certify Demo.bump (x : U @ x0) returns x0 frame 0 keeps abi"]}
+
+        def checker(out, key, command, result):
+            if key == "syntax":
+                return json.dumps(reading)
+            if key == "model":
+                return json.dumps({**reading, "shown": [], "parameters": [["x"]], "unsure": []})
+            if key != "acceptance":
+                return ""
+            asked = json.loads(command[-1])
+            return json.dumps({"code": [r["symbol"] for r in asked if r["code"] != "not compared"],
+                               "certificates": [{"theorem": "Demo.bump.certified", "model": "plusOne"}],
+                               "theorems": ["Demo.bump.certified"]})
+
+        for code, status, reason in (([4096, [1, 2]], "pass", None),
+                                     ("not compared", "invalid", "not every function was compared")):
+            with self.subTest(code=code), TemporaryDirectory() as tmp:
+                out = Path(tmp)
+                elf, source = out / "bump.elf", out / "Input.lean"
+                elf.write_bytes(b"")
+                source.write_text(text)
+                (out / "before.json").write_text('{"elf": "same"}')
+                report = {"sources": {}, "commands": {}}
+                with (patch.object(certification, "generate", return_value={"Image": "", "Witnesses": ""}),
+                      patch.object(matrix, "record_command", side_effect=checker),
+                      patch.object(matrix, "local_mirrors", return_value=["lake"]),
+                      patch.object(matrix, "check_reading"), patch.object(matrix, "witnessed", return_value=[]),
+                      patch.object(matrix.linked, "load_image", return_value={"bump": SimpleNamespace(rows=())}),
+                      patch.object(matrix.elfwords, "read", return_value=("same", {"bump": code}))):
+                    run_case(elf, source, 1, out, "Test", out / "tmp", report)
+                self.assertEqual((report["stage"], report["status"]), ("complete" if status == "pass" else "acceptance", status),
+                                 report.get("reason"))
+                if reason:
+                    self.assertIn(reason, report["reason"])
 
     def test_preflight_before_toolchain(self):
         declaration = ("layout Demo from image using AAPCS64\n"
