@@ -574,6 +574,7 @@ structure Env where
 namespace Platform.Linked
 def imageEnv (n : Nat) : Env := ⟨n⟩
 def state (n : Nat) : BitVec 64 := .ofNat 64 n
+theorem ret (n : Nat) : (imageEnv n).ret = n := rfl
 end Platform.Linked
 end Walk
 """
@@ -588,7 +589,7 @@ namespace scalarCase
 def Result {{model : BitVec 64 → BitVec 64}} (_ : Spec {ns}.image abi model) : Prop :=
   machine.ret = 3 ∧ scalarValue start = model 128
 theorem concrete_run {{model : BitVec 64 → BitVec 64}} (h : Spec {ns}.image abi model) : Result h :=
-  ⟨rfl, h.2 128⟩
+  ⟨by exact Platform.Linked.ret 3, h.2 128⟩
 theorem witnessed : Result _root_.Demo.bump.certified := concrete_run _root_.Demo.bump.certified
 end scalarCase
 end bump
@@ -614,7 +615,9 @@ end {ns}.Concrete
         for name, line in (
                 ("machine.ret", "def machine.ret : Nat := 3\n"),
                 ("Platform.Linked.state", "def Platform.Linked.state (n : Nat) : U := BitVec.ofNat 64 n\n"),
-                ("Platform.Linked.imageEnv", env)):
+                ("Platform.Linked.imageEnv", env),
+                # Here only a tactic proof takes the author's name.
+                ("Platform.Linked.ret", "theorem Platform.Linked.ret (n : Nat) : n = n := rfl\n")):
             with self.subTest(name):
                 with self.assertRaisesRegex(ValueError, f"uses {re.escape(name)} from the author file"):
                     self.opened(HEAD + line + ONE + cert("plusOne"))
@@ -622,7 +625,8 @@ end {ns}.Concrete
         library, opened = self.LIBRARY, self.OPENED
         self.LIBRARY += "def Walk.Run (x : BitVec 64) : Prop := x = x\n"
         self.OPENED = opened.replace("machine.ret = 3 ∧", "Run start ∧").replace(
-            "scalarValue start", "scalarValue 128").replace("⟨rfl,", "⟨by first | exact rfl | trivial,")
+            "scalarValue start", "scalarValue 128").replace(
+            "by exact Platform.Linked.ret 3", "by first | exact rfl | trivial")
         self.opened(good)
         with self.assertRaisesRegex(ValueError, r"uses (Platform\.Linked\.state|Run) from the author file"):
             self.opened(HEAD + "def Platform.Linked.state (_ : Nat) : Bool := true\n"
