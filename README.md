@@ -53,7 +53,9 @@ nothing yet. Pauses for page faults are covered, as described below.
   is chosen.
 - **It is about one exact program file**, placed at one fixed address in memory.
 - **It is about one kind of machine.** The conditions name the processor cores of the NVIDIA GB10 and a Linux kernel
-  running at EL2. Other Arm processors and virtual machines are outside the claim.
+  running at EL2. Other Arm processors and virtual machines are outside the claim. If Linux pauses the function, the
+  claims cover the run only if the function continues with the same hidden processor settings as before. The GB10 has two
+  kinds of core, and we haven't compared all of these settings between them.
 - **It is about one kind of process.** The process has a single thread, blocks every signal that can be blocked and runs
   under the signing program's own system-call filter. It has no device memory mapped, and the function is called
   directly, not through a pointer or a dynamic-linking stub.
