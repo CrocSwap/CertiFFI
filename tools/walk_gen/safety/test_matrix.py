@@ -388,23 +388,29 @@ certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi
             dict(name="f", written="f", type=False, text="def f (x y : U) : U := x + y <<< 3", printed="fun (x y : U) => (x + (y <<< 3))")])
         text = matrix.shown([part, part])
         self.assertEqual(text.count("def f (x y"), 1)
-        self.assertIn("\n      models f\nHow Lean reads your definitions, with all brackets:\n    f := fun (x y : U) => (x + (y <<< 3))\n", text)
+        self.assertIn("\n      models f\nHow Lean reads your definitions, with all brackets:\n    f := fun (x y : U) => (x + (y <<< 3))\n"
+                      "The exact statement (`Spec`) was written by the generator. Nothing independent compares it yet "
+                      "with your certify line.\n", text)
         self.assertNotIn("WARNING", text)
         fields = "layout Demo from image using AAPCS64\n  record Row stride 16 [key : U32 @ 0, weight : U32 @ 4]"
         self.assertIn("author file:\n    layout Demo from image using AAPCS64\n      record Row stride 16 [key",
                       matrix.shown([{**part, "layout": fields}]))
         self.assertIn("WARNING: `f` never uses its arguments `x`, `y`.", matrix.shown([{**part, "unused": ["x", "y"]}]))
         long = {**part, "definitions": [dict(name="g", written="g", type=False, text="def g :=\n" * 60, printed=None)]}
-        self.assertIn("  g\nWARNING: The text is longer than 60 lines, so it is not shown here. Read it in result.json", matrix.shown([long]))
+        self.assertIn("  g\n" + matrix.SPEC + "WARNING: The text is longer than 60 lines, so it is not shown here. Read it in result.json", matrix.shown([long]))
         inner = {**part, "letters": ["`ο` has the letter ο (U+03BF)"], "definitions": [
             dict(name="A.k", written="k", type=False, text="def k : U → U\n  | _ => 0", printed=None)]}
         text = matrix.shown([inner])
+        self.assertLess(text.index(matrix.SPEC), text.index("WARNING"))
         self.assertIn("\n    A.k:\n    def k : U → U\n", text)
         self.assertIn("WARNING: Lean's reading of `A.k` is not shown", text)
         self.assertIn("WARNING: The name `ο` has the letter ο (U+03BF). It may look like", text)
         accepted = {"certificates": [{"theorem": "Demo.f.certified", "model": "f"}]}
         report = dict(stage="complete", status="pass", layout="Demo", symbol="f", abi="scalar", accepted=accepted, shown=[part])
         self.assertIn("as defined in the author file.\nYour claim and your model", summary(report))
+        self.assertIn(matrix.SPEC, summary(report))
+        with patch.object(matrix, "COMPARED", {"scalar"}):
+            self.assertNotIn(matrix.SPEC, summary(report))
 
     def test_names_that_read_like_expressions(self):
         for name in ("«x + 2»", "«x+2»", "«a b»", "«256»"):

@@ -59,7 +59,13 @@ def reordered(certify, parameters):
 SHOWN = 60  # Lines of the author file in the pass message. The result file has all of them.
 
 
-def shown(parts):
+# Forms whose claim is compared with the library. `summary` leaves the next sentence out for them.
+COMPARED = frozenset()
+SPEC = ("The exact statement (`Spec`) was written by the generator. Nothing independent compares it yet with your "
+        "certify line.\n")
+
+
+def shown(parts, spec=SPEC):
     """The declarations that a pass speaks about, for the reader to check. `accept.lean` took them from the
     author file as it was compiled, and Lean's print from the compiled definitions."""
     definitions = {d["name"]: d for p in parts for d in p["definitions"]}
@@ -69,13 +75,14 @@ def shown(parts):
                          for d in definitions.values()), *(p["certify"] for p in parts)]
     text = "Your claim and your model, as they stand in the author file:\n"
     if sum(t.count("\n") + 1 for t in texts) > SHOWN:
-        text += ("    " + ", ".join(definitions) + "\nWARNING: The text is longer than " + str(SHOWN) + " lines, so it is not "
+        text += ("    " + ", ".join(definitions) + "\n" + spec + "WARNING: The text is longer than " + str(SHOWN) + " lines, so it is not "
                  "shown here. Read it in result.json under \"shown\" before you rely on this pass.\n")
     else:
         text += indent("\n".join(texts), "    ") + "\n"
         prints = [f"{n} := {d['printed']}" for n, d in definitions.items() if d["printed"]]
         if prints:
             text += "How Lean reads your definitions, with all brackets:\n" + indent("\n".join(prints), "    ") + "\n"
+        text += spec
     model = [p["certify"].split()[-1] for p in parts]
     compiled = [f"`{n}`" for n, d in definitions.items() if not d["printed"] and not d["type"]]
     if compiled:
@@ -635,7 +642,7 @@ def _summary(report):
         return (f"PASS  {theorem}\n"
                 f"{subject}: {models}, as defined in the author file.\n"
                 f"{warning}"
-                f"{shown(report['shown']) if 'shown' in report else ''}"
+                f"{shown(report['shown'], '' if report['abi'] in COMPARED else SPEC) if 'shown' in report else ''}"
                 "For every valid entry with the declared code loaded and a matching access plan, "
                 "there is a run without interruption to the return address in X30 with the model "
                 "result and recorded accesses, and with SP, X18 through X30 and the low 128 bits of V0 through V31 "
