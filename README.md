@@ -130,9 +130,11 @@ nothing in the examples was measured on a GB10.
 - **The caller has duties.** The output (65 bytes) and the 4,128 bytes of stack below the stack pointer must not
   overlap each other, the inputs or the program. All addresses lie below 2^48. The program's code and tables, the
   inputs, the output and these 4,128 bytes of stack must all be in RAM when the function starts, and the output and the
-  stack must be writable. The processor flag SSBS is 1, and no interrupt is waiting when the function starts.
-- **It cleans up after itself.** Whether signing succeeds or fails, it clears its 4 KiB of scratch memory and registers
-  x1 to x18. This does not cover copies that Linux makes of registers or memory if it pauses the function.
+  stack must be writable. The processor flag SSBS is 1, and no interrupt is waiting when the function starts. This list
+  is not complete. The rest is in the conditions linked below.
+- **It clears its scratch memory and some registers.** Whether signing succeeds or fails, it clears its 4 KiB of
+  scratch memory and registers x1 to x18. This does not cover copies that Linux makes of registers or memory if it
+  pauses the function.
 - **It isn't a constant-time result**, and it makes no separate promise about how the one-time secret number (the nonce)
   is chosen.
 - **It is about one exact program file, loaded at one fixed address**, which we chose for the proof
@@ -178,6 +180,8 @@ import CertiFFI.Programs.Signer.Function.Card.EntryResult
 open CertiFFI.Programs.Signer.Runtime.EntryCard
 
 #check @comparatorResult
+#print ComparatorContract
+#print ComparatorResult
 #print axioms comparatorResult
 -- depends on axioms: [propext, Classical.choice, Quot.sound]
 ```

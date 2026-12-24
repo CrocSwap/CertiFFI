@@ -25,11 +25,13 @@
 - With `--interrupted` the tool also tries to prove a second theorem for each function, about calls that a timer or device
   interrupt or a page fault stops. It says what is true if the function returns. The guide says what it assumes and what it
   does not cover.
-- The pass message shows your model, every definition of yours that it uses and how Lean reads them. It warns about
-  unused arguments and about signed comparisons with numbers outside the signed range.
+- The pass message shows your model, every definition of yours that it uses and how Lean reads them. If they are longer
+  than 60 lines together, it shows only the names and says so. It warns about unused arguments and about signed
+  comparisons with numbers outside the signed range.
 - A second reader takes the address and the instructions from the binary again, and Lean compares them with the
   generated code.
-- More constants that do not fit their type are refused: shifts, casts, sums, and named or computed constants.
+- More constants that do not fit their type are refused: shifts, casts, sums of written numbers, and many named or
+  computed constants. The guide says which cases the tool does not check.
 
 ## v0.1 (2026-12-22)
 

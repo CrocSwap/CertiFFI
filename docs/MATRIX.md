@@ -54,15 +54,15 @@ A pass applies only on processors and systems, and to calls, that meet the condi
 | --- | --- |
 | ELF | Static little-endian AArch64 ELF64 executable. Give the symbol an explicit nonzero size in the symbol table. Its bytes must lie in executable text and in one matching executable load segment. No unresolved text relocations. No other load segment may replace the function's code, or change its permissions, on a page they share. The checker applies both rules for each of the page sizes 4, 16 and 64 KiB that can map the image, whatever alignment the segments declare. At least one must be able to map it. Some executables linked for 4 KiB pages fail because a larger supported mapping can replace the code or its permissions. Use the default AArch64 linker layout. Do not link with `-N`, `-n` or a `max-page-size` below 64 KiB. |
 | Link address | Four-byte aligned instructions. Concrete examples use a 48-bit virtual address space. Text can start at `0x80000000` and cross page boundaries. Do not link the code at address 0. Systems normally map nothing there, so the certificate would speak about a placement that does not normally happen. |
-| Layout | One `layout Demo from image using AAPCS64` line and one or more `certify Demo.symbol` declarations (see [Several functions](#several-functions-and-calls-between-them)). Match each symbol exactly. You can split the header across lines. |
+| Layout | One `layout Demo from image using AAPCS64` line and one or more `certify Demo.symbol` declarations (see [Several functions](#several-functions-and-calls-between-them)). Match each symbol exactly. You can split a `certify` header across lines after its first bracket. |
 | Registers | Use X0 through X17 for a single argument and array bounds. The result must be in X0. For two to eight scalar arguments use distinct registers in X0 through X7. X18 through X30 and SP preserved. Return with RET X30. A frame of zero means no stack use. For scalars that spill, see [Stack frames](#stack-frames). |
 | Scalar | For [value-dependent loops](#value-dependent-loops), give the carried values, invariant and measure. Otherwise use any control flow without a cycle: `B.cond`, `CBZ`, `CBNZ`, `TBZ`, `TBNZ` and `B`, nested or in a row, with early returns and shared code, within the limits listed under Several branches. See [Several branches](#several-branches). Every word must be reachable. A function with a stack frame may have one conditional branch (`B.cond`, `CBZ` or `CBNZ`) and no other control flow. Supply one to eight scalar arguments in model order. Use U8, U16, U32 or U (W also denotes 64 bits), or spell out BitVec 8, 16, 32 or 64. Each operation must have a supported value reduction. No memory access outside the function's own [stack frame](#stack-frames). |
-| Read-only reduction | One read-only array. Give the pointer and a distinct register holding either an element count (`length`) or the address just past the final element (`endAt`). Match the actual load width. Use U8, U16 or U32 for 8, 16 or 32 bits and U or W for 64 bits. The parser rejects unknown element names. Define the chosen abbreviation in your file or give the explicit BitVec type. Arrays require a word result. |
+| Read-only reduction | One read-only array. Give the pointer and a distinct register holding either an element count (`length`) or the address just past the final element (`endAt`). Match the actual load width. Use U8, U16 or U32 for 8, 16 or 32 bits and U or W for 64 bits. The parser rejects unknown element names. Define the chosen abbreviation in your file or give the explicit BitVec type. Arrays require a word result. An 8-bit or 16-bit array must be read through a moving pointer. `LDRB` or `LDRH` with a register index is not accepted. |
 | Search | One or two read-only arrays read side by side, with a loop that may leave at the first element where a test holds. No loop clause. See [Searches that stop early](#searches-that-stop-early). |
 | Reduction loop | One literal-initialized accumulator. Empty input must return the seed. Each body path reads one element, advances one element and updates the accumulator. The checker needs proofs for the empty, entry, back and exit paths. |
 | Control flow | The checker decodes every word, including unreachable padding. Branch and fallthrough targets stay inside the declared symbol. A trailing NOP after RET can therefore fail. |
 
-A valid header alone does not guarantee that the instructions are supported. Common gaps include a conditional branch on the data in a reduction loop beyond a zero test, a loop inside a scalar without a `loop` clause and an unsupported loop guard. In a reduction loop, a register that keeps a constant or a value computed before the loop, such as the limit in a saturating sum, is supported. A reduction is refused when the compiler loads only a part of each element, as clang does with `LDRB` for a count of the 64-bit elements that have some bit of a small mask set. Even a recognized load can leave a generated proof gap, as seen with one byte XOR loop. Stores outside the supported array forms, stack frames of functions with arrays or value loops, and calls other than a [final direct branch](#several-functions-and-calls-between-them) need additional contracts. BR and BLR require a proven target set. The checker excludes SB, MRS, MSR and immediate MSR without a DIT/SSBS envelope. Pre-indexed LDP lacks a recorded step. For unscaled byte stores (`STURB`), see [Element by element](#element-by-element). Each executed NOP (HINT #0) costs one step and preserves the flags. A branch that skips padding incurs no steps for the skipped words. The overlapping add and fixed four-word emitters do not support executed NOPs.
+A valid header alone does not guarantee that the instructions are supported. Common gaps include a conditional branch on the data in a reduction loop beyond a zero test, a loop inside a scalar without a `loop` clause and an unsupported loop guard. In a reduction loop, a register that keeps a constant or a value computed before the loop, such as the limit in a saturating sum, is supported. A reduction is refused when the compiler loads only a part of each element, as clang does with `LDRB` for a count of the 64-bit elements that have some bit of a small mask set. Even a recognized load can leave a generated proof gap, as seen with one byte XOR loop. Stores outside the supported array forms, stack frames of functions with arrays or value loops, and calls other than a [final direct branch](#several-functions-and-calls-between-them) need additional contracts. BR and BLR require a proven target set. The checker excludes SB, MRS, MSR and immediate MSR without a DIT/SSBS envelope. Pre-indexed LDP lacks a recorded step. For unscaled byte stores (`STURB`), see [Element by element](#element-by-element). Each executed NOP (HINT #0) costs one step and preserves the flags. A branch that skips padding incurs no steps for the skipped words. The fixed-table, overlapping add and fixed four-word forms do not support executed NOPs.
 
 - **Constant tables in the program.** A `static const` table is stored in the program and addressed with `ADRP`. A function that reads one is refused. Pass the table's address in a register and declare it as a `roTable` argument, see [Fixed read-only tables](#fixed-read-only-tables).
 - **Vector instructions.** At `-O2` compilers often use vector instructions for loops over arrays. Every loop form refuses them, in some cases with the message "ambiguous walker form". Compile the function with `-O1`, or with gcc also with `-O2 -fno-tree-vectorize`. The certificate then covers that build and not the vectorized one.
@@ -98,7 +98,7 @@ The certificate assumes that the end is the start plus a whole number of element
 It rejects a 32-bit or immediate comparison of the pointers, a step different from the element size, an end pointer
 that changes in the loop, the signed conditions `LT`, `GE`, `GT` and `LE` on pointers, and `CMP length, index` with
 `B.HI` or `B.LS` in a loop that counts an index. For an index, use `CMP index, length` with `B.LO` or `B.HS`.
-A countdown loop that ends with `SUBS count, count, #1` and `B.HI` is a different form and is unaffected.
+A countdown loop that compares the old count, `CMP count, #1` with `B.HI`, and has a separate `SUB count, count, #1`, is a different form and is unaffected. After `SUBS count, count, #1` only `B.NE` or `B.EQ` is accepted.
 
 ## Fixed read-only tables
 
@@ -245,6 +245,8 @@ Use distinct registers X0 through X7 for every input, even a single argument.
 An optional read-only array must come first. Its pointer and count each take
 a register. Use `length` for the count. Return a word in X0.
 
+The array must have 32-bit or 64-bit elements, read with `LDR W` or `LDR X` and a scaled register index (`[x0, x3, lsl #3]`). A load that moves the pointer, and instructions such as MUL or AND, are refused.
+
 For supported instruction sequences the runner displays
 the candidate initial values, guards, updates and returns recovered from
 the ELF. Read this preview on both passes. A pass requires a proof for
@@ -284,6 +286,8 @@ if lo < hi ∧ k ≤ xs[m] continue with (lo, m)
 if hi ≤ lo return lo
 ```
 
+The tool's own lines look a little different: it writes the index out in each line and marks a failed test with `¬`.
+
 Both new values use the old pair. The initial invariant is checked on
 entry. Each continuation has a preservation goal and a strict decrease
 goal. Each return, including a bypass, must agree with the model. A return
@@ -301,7 +305,7 @@ def search (xs : List U32) (k : U32) (lo hi : Nat) : Nat :=
   steps xs k lo hi (hi - lo)
 ```
 
-The helper must match on the bound with the cases `| 0 =>` and `| fuel + 1 =>`. In the call, give the other arguments as plain names and put the bound in one pair of parentheses, with none inside. Pass 1 does not recognise other forms and leaves the obligation open.
+The helper must take the bound as an unnamed last argument and match on it directly after its type: `... : Nat → Nat`, then the cases `| 0 =>` and `| fuel + 1 =>`. A helper with a named bound and `match fuel with` is not recognised. In the call, give the other arguments as plain names and put the bound in one pair of parentheses, with none inside. Pass 1 does not recognise other forms and leaves the obligation open.
 
 If an obligation remains, first check the invariant and the measure, then prove it in pass 2. There the proof starts with one goal, `Demo.NAME.Goals ...`, a structure with one field for each obligation. Split it with `constructor` before anything else. The names that pass 1 printed, such as `preserveP2`, are not available before that, and obligations that pass 1 had closed appear again.
 
@@ -397,7 +401,7 @@ certify Demo.equal (a : roArray U32 @ x0 endAt x1) (b : roArray U32 @ x2 sameLen
 
 The exact instruction count depends on the length and where the search stops. A miss scans the full length. The count can vary with the data. The theorem makes no wall-clock or constant-time claim.
 
-The checker refuses, with the instruction and path: running totals next to the search, stores, more than one data test per visit, more than two exits, tests of the sign of a difference, tests that depend on the position, steps of more than one element and 32-bit counts. It also refuses a returned address that is neither the matching element nor the declared end or null.
+The checker refuses these forms. Most messages name the instruction, some only the start of the function: running totals next to the search, stores, more than one data test per visit, more than two exits, tests of the sign of a difference, tests that depend on the position, steps of more than one element and 32-bit counts. It also refuses a returned address that is neither the matching element nor the declared end or null.
 
 ## Written arrays
 
@@ -405,7 +409,7 @@ Each example below is a separate author file. Replace the symbol after `Demo.` w
 
 ### Element by element
 
-Use this form for loops that compute each destination element from the elements at the same index and from scalar arguments, `dst[i] := f(dst[i], a[i], b[i], scalars)`. It covers updates in place, copies, fills and combinations of two arrays. Each array can have 8, 16, 32 or 64 bits per element. Use `disjoint` for any source whose element width differs from the destination’s. The loop may count up or down, with an index or with moving pointers. The count must be in elements. Compilers, rustc above all, also turn a loop over a slice into one that counts the remaining bytes (`LSL` of the length, then `SUBS` with the element size). That form is refused with "no common termination comparison against a stable bound".
+Use this form for loops that compute each destination element from the elements at the same index and from scalar arguments, `dst[i] := f(dst[i], a[i], b[i], scalars)`. The operation may use constants, `+`, `-`, `*`, AND, OR, XOR, NOT, and shifts and rotates by a constant. Conditions (maximum, minimum, clamp), shifts by a variable amount, division and sign extension are not supported. It covers updates in place, copies, fills and combinations of two arrays. Each array can have 8, 16, 32 or 64 bits per element. Use `disjoint` for any source whose element width differs from the destination’s. The loop may count up or down, with an index or with moving pointers. The count must be in elements. Compilers, rustc above all, also turn a loop over a slice into one that counts the remaining bytes (`LSL` of the length, then `SUBS` with the element size). That form is refused with "no comparison that ends the loop against a fixed bound was found".
 
 ```lean
 abbrev U8 := BitVec 8
@@ -613,7 +617,7 @@ If the model of `thrice` used `x + x` instead of `3 * x`, a goal about the argum
 
 The caller's certificate is about the program file that contains both functions. The certificate of a caller assumes that the code of every function it reaches is loaded, under the same conditions as its own code. The pass message says so. A called function can itself end in such a call. Two callers can share one called function.
 
-Limits, each reported by name with the function and the instruction:
+Limits. The tool stops with a message for each of them:
 
 - The caller is straight-line code, and the branch is its only exit. The called function may contain comparisons.
 - Both functions take register words and return a word in X0, with `frame 0` and no use of the stack. A function with a [stack frame](#stack-frames) can be certified in the same file, but it cannot take part in a call.
@@ -770,7 +774,7 @@ certify Demo.poly (xs : roArray U32 @ x0 length x1) returns x0 frame 0 keeps abi
 
 Pass 1 ends at `models NAME`. Do not add lemmas, proofs or simp attributes. The runner tries the default value tactics. A generation gap occurs before the value proof. Adding a lemma cannot fix it.
 
-When Lean reports an unsolved goal, the console can show the remaining expression. In pass 2 this may be a goal inside one of your value lemmas. Look in `Author-errors.txt` for the context when available, or `Author.log` for the full trace. If Lean rejects the proof in `Gen.Image`, the checker generated a faulty proof. Report its log to the tool owner.
+When Lean reports an unsolved goal, the console can show the remaining expression. In pass 2 this may be a goal inside one of your value lemmas. Look in `Author-errors.txt` for the context when available, or `Author.log` for the full trace. If Lean rejects the proof in `Gen.Image`, read the message first. The types in your `certify` line may not fit the code, the program may be wrong, or it is a limit of the tool. In the last case report the log to the tool owner.
 
 ### Array example
 
@@ -858,7 +862,7 @@ The pass message names three conditions on the loaded code.
 
 - **Kernel.** The program runs directly under an operating system kernel at EL2 (VHE host mode). A kernel at EL1 is covered only on a processor without EL2. A program inside a virtual machine is outside this guarantee.
 - **Required features.** The processor has FEAT_LSE2, FEAT_RAS, FEAT_E0PD and EL3.
-- **Excluded features.** It has no AArch32 support at any exception level, and none of FEAT_MTE2, FEAT_MTE_STORE_ONLY, FEAT_SME, FEAT_GCS, FEAT_S1PIE, FEAT_S1POE, FEAT_BRBE, FEAT_PFAR, FEAT_NMI, FEAT_NV2, FEAT_RME and FEAT_TME. Its features are consistent: FEAT_LS64_V and FEAT_LS64_ACCDATA come only with FEAT_LS64, FEAT_MTE4 only with FEAT_PAuth2, and FEAT_D128 only with FEAT_LPA2.
+- **Excluded features.** It has no AArch32 support at any exception level, and none of FEAT_MTE2, FEAT_MTE_STORE_ONLY, FEAT_SME, FEAT_GCS, FEAT_S1PIE, FEAT_S1POE, FEAT_BRBE, FEAT_PFAR, FEAT_NMI, FEAT_NV2, FEAT_RME, FEAT_TME and FEAT_LS64. Its features are consistent: it also has neither FEAT_LS64_V nor FEAT_LS64_ACCDATA, FEAT_MTE4 comes only with FEAT_PAuth2, and FEAT_D128 only with FEAT_LPA2.
 - **Processor state.** The program runs in Non-secure state with little-endian data and with alignment checking off. The illegal-execution bit PSTATE.IL is 0.
 - **Address translation.** Translation is on and uses 64-bit descriptors, a page size the processor implements and a supported address-space size. The program is denied the upper virtual address range (E0PD1 = 1). These translation extensions are not in use: LPA2 addressing, permission indirection, permission overlays, AIE, MTX, PnCH and hardware access flags for table descriptors (HAFT). Linux can turn on HAFT on a processor that has it, so check this on newer processors.
 - **Memory of the whole process.** Every page mapped in the program's address range is ordinary RAM, including pages that the program has no permission to access. One device mapping anywhere in the process, such as GPU registers mapped by a driver library, puts the program outside this guarantee. This also applies to a function that takes only scalar arguments.
@@ -876,7 +880,7 @@ With `--interrupted` the tool also writes a second theorem for each function, `f
 
 "The same registers" are X0 through X30, SP, PC, the condition flags, DIT, SSBS, BTYPE, IL, FPCR, FPSR, the thread pointers and the low 128 bits of V0 through V31. The upper parts of the SVE registers are not promised. "Changes a byte" is about values: storing the value that is already there does not count.
 
-The theorem does not say that an interrupted call always returns. For a call that does not return, it says nothing, also not about what was written. It says nothing about time, about memory outside the declared parts, about hardware errors (SError) or fast interrupts (FIQ), or about interrupted calls through a function pointer or a PLT stub.
+The theorem does not say that an interrupted call always returns. For a call that does not return, it says nothing, also not about what was written. It says nothing about time, about memory outside the declared parts, about hardware errors (SError) or fast interrupts (FIQ), or about interrupted calls through a function pointer or a PLT stub. It does not cover a run in which the function makes a system call.
 
 If the tool can't write this theorem for a function, the pass message says so and names the instruction. The certificate for runs without interruption still holds.
 
@@ -884,7 +888,7 @@ If the tool can't write this theorem for a function, the pass message says so an
 
 - **The models fit the real machine.** The processor runs each instruction as the Arm model describes and orders memory accesses as the Arm memory model allows. Between the function's instructions, Linux does only what our kernel model describes. `f.certified` is a statement about the model alone. This theorem is about real executions, so it needs these assumptions as well.
 - **Direct call.** BTYPE = 0 at entry, also where `f.certified` allows a function pointer or a PLT stub.
-- **A GB10 as we recorded it.** The core and its firmware have the settings that we recorded for the GB10. The full list is `ChipPremises` in the Lean files.
+- **A GB10 as we recorded it.** The core and its firmware have the settings that we recorded for the GB10. They are part of `Entry`, which is named at the end of this list. `ChipPremises` alone is not the full list.
 - **Everything is in memory at the start.** When the function is entered, all pages of its code, arrays, tables and stack frame must be in memory, and the pages that it may write must already be writable. If the function is the first to touch a page, for example a new stack page or a page of a file that is not loaded yet, the theorem does not cover the call. The same holds for a page that Linux copies only when it is first written. The theorem covers page faults only on pages that Linux takes away, or makes read-only, during the call.
 - **Memory.** The declared memory is the code, arrays, tables and stack. No byte of it can be reached through a second address if either address is writable, apart from tagged forms. No byte that the program can reach is part of a page table in use.
 - **Only ordinary RAM in the whole process.** This holds at entry and during the call, for every page mapped in the program's address range, also one that the program may not access. A process with a device mapped anywhere, such as GPU or driver memory, is outside this theorem.
@@ -897,7 +901,7 @@ The exact conditions are `Entry` and `Physical` in `CertiFFI/Card/Entry/Interrup
 **What you must make sure of during the call.**
 
 - The process has only this one thread. No signal handler runs on it, nobody traces it, and no uprobe, hardware breakpoint or watchpoint is set on it.
-- Nobody else writes the declared memory: no other process, and no asynchronous read or device transfer that is still running into it. No file mapped there is overwritten in place.
+- Nobody else changes memory that this process can see, also memory that the function does not use: no other process through shared memory, and no asynchronous read or device transfer that is still running. No file that is mapped in this process is overwritten in place. If something like this happens during the call, the theorem does not cover the call. The page [vvar], in which the kernel keeps the time for every process, does not count.
 - The call is not inside a restartable sequence (rseq), and the declared memory does not contain the thread's rseq area.
 - Nobody unmaps, re-protects or truncates the declared memory or its file. It was not given up with `MADV_FREE` and left unwritten since, and it is not in a `userfaultfd` range.
 - No virtual machine has run on this computer since it was started. A virtual machine can leave other values in some hidden settings of a processor core. They don't change what your program does, but the theorem may then no longer apply.
@@ -923,5 +927,5 @@ The last step does not rely on the author file's own Lean session. A separate pr
 | Toolchain | Check the pinned versions using `lake --version` and `lean --version`. |
 | Gen.Paths or Gen.Image | Check the log for a build problem or a generated proof gap. Save the log and generated Lean for the tool owner. |
 | Author | Read the compact error or `Author.log`. Check the model first. For a true residual equality try a pure pass-2 proof. |
-| Model | The message names an instance in the model that is not the library's. Remove the local instance, or define the operation as a function and call it by name. |
+| Model | The message names what is wrong in the model, for example a number that does not fit its type, a definition with the name of a library definition, or an instance that is not the library's. For an instance: remove it, or define the operation as a function and call it by name. |
 | Gen.Cases, Gen.Witnesses or acceptance | No certificate was accepted. Read `reason`. If it names your model, remove what the model takes from the generated program. Otherwise keep the output directory and report the failing command. |
