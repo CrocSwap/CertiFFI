@@ -101,7 +101,6 @@ open OSWitness.Contract OSWitness.Machine OSWitness.Linux OSWitness.Standard OSW
 open OSWitness.Standard.SealStep OSWitness.Deploy.MemLink OSWitness.Standard.SealHardware
 open IsaWitness.Std.MemModel CertiFFI.Card.Interrupt
 open CertiFFI.Programs.Signer.Runtime.Seal.Evidence
-open CertiFFI.Programs.Signer.Function.Card.LessThanBit (CardReturned)
 
 open CertiFFI.Card.Entry CertiFFI.Card.Entry.CallSafety
 
@@ -119,7 +118,7 @@ theorem entryHolds : Interrupted.Entry P kernel sB where
   «run» := by rw [sB_reset]; exact sB_run
   host := by
     rw [sB_reset]
-    have hc : CertiFFI.Programs.Signer.Function.Card.LessThanBit.HostCfg (seeReset sB) := by
+    have hc : CertiFFI.Card.Interrupt.Entry.HostCfg (seeReset sB) := by
       rw [sB_mk]; exact host _
     rw [sB_reset] at hc; exact hc
   direct := sB_bt

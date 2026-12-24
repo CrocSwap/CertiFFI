@@ -6,7 +6,7 @@ public import CertiFFI.Programs.Signer.Function.Runtime.SealWitness.Evidence.Pro
 /-! The start state with the added bytes meets every entry condition. -/
 
 @[expose] public noncomputable section
-open CertiFFI.Card.Interrupt.Entry CertiFFI.Card.Interrupt.Entry.Interrupted
+open CertiFFI.Card.Interrupt.Entry
 
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof IsaWitness.Std.UserView
 open IsaWitness.ModelIface.Model IsaWitness.Std.Release IsaWitness.Std.Translate
@@ -113,7 +113,7 @@ theorem s0_ssbs : featureAt s0.regs .FEAT_SSBS = true := by decide +kernel
 theorem s0_bti : featureAt s0.regs .FEAT_BTI = true := by decide +kernel
 theorem sB_controls : MemModel.Bridge.EL0.EL0 sB ∧ MachineProfile sB sB := by
   have e : resetSeeV42 sB = sB := sB_reset
-  have hc : CertiFFI.Programs.Signer.Function.Card.LessThanBit.HostCfg (seeReset sB) := by
+  have hc : CertiFFI.Card.Interrupt.Entry.HostCfg (seeReset sB) := by
     rw [sB_mk]; exact host _
   rw [sB_reset] at hc
   exact MachineProfile.ofEntry (s := sB) (e.symm ▸ sB_chip) (e.symm ▸ sB_os) (e.symm ▸ sB_run)

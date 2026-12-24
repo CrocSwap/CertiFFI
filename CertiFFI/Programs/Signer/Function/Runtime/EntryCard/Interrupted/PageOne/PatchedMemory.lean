@@ -5,7 +5,7 @@ public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.Interrupted.Pa
 /-! The start state over a memory with four more bytes maps and reads as before. -/
 
 @[expose] public noncomputable section
-open CertiFFI.Card.Interrupt.Entry CertiFFI.Card.Interrupt.Entry.Interrupted
+open CertiFFI.Card.Interrupt.Entry
 
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof IsaWitness.Std.UserView
 open IsaWitness.ModelIface.Model IsaWitness.Std.Release IsaWitness.Std.Translate

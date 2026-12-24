@@ -9,7 +9,7 @@ nothing is
 claimed about that function. -/
 
 @[expose] public noncomputable section
-open CertiFFI.Card.Interrupt.Entry CertiFFI.Card.Interrupt.Entry.Interrupted
+open CertiFFI.Card.Interrupt.Entry
 namespace CertiFFI.Programs.Signer.Runtime.EntryCard.Interrupted.PageOne
 open CertiFFI.Programs.Signer.Runtime.EntryCard CertiFFI.Programs.Signer.Runtime.EntryCard.Callees
 open CertiFFI.Programs.Signer.Runtime.Seal CertiFFI.Programs.Signer.Runtime.Seal.ProgramWitness

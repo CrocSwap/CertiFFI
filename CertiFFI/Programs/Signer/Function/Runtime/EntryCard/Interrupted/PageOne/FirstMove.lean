@@ -9,7 +9,7 @@ public import CertiFFI.Card.Walk.DirectReady
 /-! The first cycle, `mov x0, x1`, from the start state. -/
 
 @[expose] public noncomputable section
-open CertiFFI.Card.Interrupt.Entry CertiFFI.Card.Interrupt.Entry.Interrupted
+open CertiFFI.Card.Interrupt.Entry
 
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof IsaWitness.Std.UserView
 open IsaWitness.ModelIface.Model IsaWitness.Std.Release IsaWitness.Std.Translate

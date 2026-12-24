@@ -9,7 +9,7 @@ public import CertiFFI.Card.Interrupt.Entry.ReplayResidue
 /-! The cycle `ret` from any state that is ready for it. -/
 
 @[expose] public noncomputable section
-open CertiFFI.Card.Interrupt.Entry CertiFFI.Card.Interrupt.Entry.Interrupted
+open CertiFFI.Card.Interrupt.Entry
 
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof IsaWitness.Std.UserView
 open IsaWitness.ModelIface.Model IsaWitness.Std.Release IsaWitness.Std.Translate

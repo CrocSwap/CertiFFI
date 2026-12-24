@@ -171,6 +171,13 @@ theorem back {ls : List Loc} {a b : Regs} (h : Agree ls a b) : Agree ls b a := f
   IsaWitness.ModelIface.ModelFacts.Model.LocFrame.Alg.Facts.agree_symm (l := l)
     (fun x hx => by rw [List.mem_singleton] at hx; subst hx; exact h x hl) l (.head _)
 
+/-- Writing a register its own value changes nothing. -/
+theorem setSelf {K V : Type} [DecidableEq K] (m : Sail.ConcurrencyInterfaceV1.RegMap K V) (k : K) :
+    m.set k (m k) = m := by
+  funext j
+  by_cases e : j = k
+  · subst e; simp [Sail.ConcurrencyInterfaceV1.RegMap.set]
+  · simp [Sail.ConcurrencyInterfaceV1.RegMap.set, e]
 /-- No setting is a general register. -/
 def plain : Loc → Bool
   | .gpr _ | .z _ | .vlow _ | .p _ => false
@@ -185,7 +192,7 @@ theorem gprFree (r : Regs) (g : Vector (BitVec 64) 31) :
     | (exact Bool.noConfusion p)
     | (rename_i f; cases f <;> rfl)
     | (simp only [Loc.copy]; rw [AfterReturn.setBack])
-    | (simp only [Loc.copy, IsaWitness.Forms.Impl.regmap_set_self])
+    | (simp only [Loc.copy, setSelf])
     | rfl
 
 theorem baseMov (t : State) (ht : SailCycleV42 Rat sB t) : AfterReturn.Base t (evalRegs t) := by

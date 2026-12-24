@@ -21,7 +21,6 @@ namespace CertiFFI.Programs.Signer.Runtime.EntryCard.Interrupted.PageOne.Certifi
 open CertiFFI.Programs.Signer.Runtime.Seal CertiFFI.Programs.Signer.Runtime.EntryCard
 open CertiFFI.Programs.Signer.Runtime.Seal.ArchWitness (entry)
 open CertiFFI.Programs.Signer.Runtime.Seal.Evidence.Join (kernel record)
-open CertiFFI.Programs.Signer.Function.Card.LessThanBit (CardReturned)
 open CertiFFI.Card.Walk CertiFFI.Card.Entry CertiFFI.Card.Interrupt
 open CertiFFI.Card.Interrupt.Entry CertiFFI.Card.Interrupt.Entry.Interrupted
 open IsaWitness.Std (State)

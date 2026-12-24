@@ -28,7 +28,8 @@ set_option maxHeartbeats 2000000
 
 /-- What `At.again` asks. -/
 theorem Returned.alike {s t : State} (h : Returned s t) (pc : t.regs._PC = s.regs._PC)
-    (idle : Register.__GIC_Pending.get t.regs = none) : PageOne.Alike s t :=
+    (idle : Register.__GIC_Pending.get t.regs = none) :
+    CertiFFI.Programs.Signer.Runtime.EntryCard.Interrupted.PageOne.Alike s t :=
   ⟨h.rebuild, pc, h.mem, h.tags, idle⟩
 
 end CertiFFI.Card.Interrupt.Entry.Interrupted.AfterReturn

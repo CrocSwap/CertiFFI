@@ -14,7 +14,7 @@ public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.Interrupted.Pa
 /-! The start state is ready to fetch and run `mov x0, x1`. -/
 
 @[expose] public noncomputable section
-open CertiFFI.Card.Interrupt.Entry CertiFFI.Card.Interrupt.Entry.Interrupted
+open CertiFFI.Card.Interrupt.Entry
 namespace CertiFFI.Programs.Signer.Runtime.EntryCard.Interrupted.PageOne
 open CertiFFI CertiFFI.Programs.Signer.Runtime.Seal
 open CertiFFI.Programs.Signer.Runtime.Seal.ProgramWitness

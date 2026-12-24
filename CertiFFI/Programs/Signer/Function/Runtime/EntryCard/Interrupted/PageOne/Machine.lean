@@ -102,7 +102,6 @@ open OSWitness.Contract OSWitness.Machine OSWitness.Linux OSWitness.Standard OSW
 open OSWitness.Standard.SealStep OSWitness.Deploy.MemLink OSWitness.Standard.SealHardware
 open IsaWitness.Std.MemModel CertiFFI.Card.Interrupt
 open CertiFFI.Programs.Signer.Runtime.Seal.Evidence
-open CertiFFI.Programs.Signer.Function.Card.LessThanBit (CardReturned)
 
 abbrev P : VA → Prop := SignerFootprint record
 abbrev controls : State → Prop := entryControls (MachineProfile sB)
