@@ -84,9 +84,9 @@ SHOWN = 60  # Lines of the author file in the pass message. The result file has 
 COMPARED = frozenset(("scalar", "array", "values", "table", "record", "search", "map", "overlap", "fixed"))
 SPEC = ("The exact statement (`Spec`) was written by the generator. Nothing independent compares it yet with your "
         "certify line.\n")
-CLAIM = ("The exact statement (`Spec`) was written by the generator. Lean proved that it gives the library's "
-         "claim for this kind of function, with the registers, bounds and overlap of your certify line. The "
-         "library's claim does not come from the generator.")
+AGREES = ("The exact statement (`Spec`) was written by the generator. Lean proved that it gives the library's "
+          "claim for this kind of function, with the registers, bounds and overlap of your certify line. The "
+          "library's claim does not come from the generator.")
 SECOND = "This does not cover the second theorem, about interrupted calls."
 FIRST_ONLY = ("Only the second theorem, about interrupted calls, failed. Without `--interrupted` you may still "
               "get the certificate for runs without interruption. It says nothing about interrupted calls.")
@@ -765,7 +765,7 @@ def comparison(report):
     left = uncompared(report["accepted"]) if report["abi"] in COMPARED else names
     done = [fn for fn in names if fn not in left]
     second = " " + SECOND if set(done) & set(report.get("interrupted", {}).get("symbols", ())) else ""
-    lines = [(done, f"{CLAIM}{second}\n"), (left, SPEC)]
+    lines = [(done, f"{AGREES}{second}\n"), (left, SPEC)]
     return "".join((f"For {', '.join(fns)}: " if done and left else "") + line for fns, line in lines if fns)
 
 

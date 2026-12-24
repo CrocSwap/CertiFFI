@@ -2,6 +2,7 @@
 """Test the public command contract on synthetic declarations and probe logs."""
 from contextlib import redirect_stdout
 from io import StringIO
+import ast
 import json
 import os
 import re
@@ -647,11 +648,18 @@ certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi
                 with self.subTest(abi, claims=claims):
                     case = {**report, "abi": abi, "accepted": {**accepted, "claims": claims}}
                     self.assertEqual(matrix.SPEC in summary(case), not compared)
-                    self.assertEqual(matrix.CLAIM in summary(case), compared)
+                    self.assertEqual(matrix.AGREES in summary(case), compared)
                     self.assertNotIn(matrix.SECOND, summary(case))
                     self.assertNotIn("For f: ", summary(case))
                     with patch.object(matrix, "COMPARED", frozenset()):
                         self.assertIn(matrix.SPEC, summary(case))
+
+    def test_no_name_is_defined_twice(self):
+        """A second constant with the name of a build target replaced it, and only a real run noticed."""
+        tree = ast.parse(Path(matrix.__file__).read_text())
+        names = [n for s in tree.body for n in ([s.name] if hasattr(s, "name") else
+                                                [t.id for t in getattr(s, "targets", ()) if isinstance(t, ast.Name)])]
+        self.assertEqual(sorted(n for n in set(names) if names.count(n) > 1), [])
 
     def test_which_claims_were_compared(self):
         def told(claims, lifted=(), missing=()):
