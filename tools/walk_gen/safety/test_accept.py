@@ -690,10 +690,10 @@ def image : Nat := 256
 namespace Demo.bump
 def abi : Certify.Shape := ⟨0, none, 0, 0⟩
 def accessPlan : AccessPlan := fun _ => none
-def dataScope (_ : State) : BitVec 64 → Prop := fun v => v = 0
+{joint}def dataScope (_ : State) : BitVec 64 → Prop := fun v => v = 0
 def Spec (_img : Nat) (shape : Certify.Shape) (f : BitVec 64 → BitVec 64) : Prop :=
-  shape = abi ∧ ∀ (plan : AccessPlan) (E : Env) (s : State) (n : Nat), n = n → plan 0 = none → False →
-    ∃ dst, Run E n s dst ∧ Recorded plan E {scope} n s dst ∧ dst.regs._PC = E.ret ∧ dst.regs.SP_EL0 = f 0
+  shape = abi ∧ ∀ (plan : AccessPlan) (E : Env) (s : State){steps} plan 0 = none → False →
+    ∃ {count}dst, Run E n s dst ∧ Recorded plan E {scope} n s dst ∧ dst.regs._PC = E.ret ∧ dst.regs.SP_EL0 = f 0
 theorem prove (img : Nat) (shape : Certify.Shape) (f : BitVec 64 → BitVec 64)
     (fit : shape = abi) (_ : ∀ x, scalarValue x = f x) : Spec img shape f := ⟨fit, by intros; contradiction⟩
 end Demo.bump
@@ -706,9 +706,9 @@ open CertiFFI.Card.Walk CertiFFI.Card.Walk.Region
 {before}namespace Stand.Demo.bump
 def InterruptedSpec (_img : Nat) (shape : Certify.Shape) (f : BitVec 64 → BitVec 64) : Prop :=
   {fit} ∧ ∀ (launch : CertiFFI.Programs.Signer.Runtime.LaunchRecord) (declared : BitVec 64 → Prop)
-    (kernel : OSWitness.Linux.LinuxK) (E : Env) (s : State) (n : Nat),
-    {more}n = n → accessPlan 0 = none → False →
-    {code}{data}{entry}Interrupted.Outcome launch declared kernel {env} {start}
+    (kernel : OSWitness.Linux.LinuxK) (E : Env) (s : State){steps}
+    {more}{plan} 0 = none → False →
+    {code}{data}{entry}{outcome} launch declared kernel {env} {start}
       (fun dst : State => {result})
 {extra}
 theorem all : InterruptedSpec Stand.image {shape} (fun x => {model}) := {proof}
@@ -722,20 +722,22 @@ theorem Demo.bump.{name} : Stand.Demo.bump.InterruptedSpec Stand.image {shape} {
     CODE = "(∀ p w, E.code p w → ∀ i < 4, declared (p + BitVec.ofNat 64 i)) → "
 
     def lifted(self, author=HEAD + ONE + "def plusTwo (x : U) := x + 2\n" + cert("plusOne"), ask=True,
-               scope="(fun _ => False)", **changes):
+               scope="(fun _ => False)", joint="", counted=False, **changes):
         if not (BUILT / "CertiFFI/Card/Entry/Interrupted.olean").is_file():
             self.skipTest("build CertiFFI.Card.Entry.Interrupted first")
         part = dict(extra="", before="", name="interrupted", shape="abi", model="x + 1", last="plusOne",
-                    first="Stand.Gen.Image", fit="shape = abi", more="", code=self.CODE, data="", env="E", start="s",
+                    first="Stand.Gen.Image", fit="shape = abi", more="", plan="accessPlan",
+                    outcome="Interrupted.Outcome", steps="," if counted else " (n : Nat), n = n →", code=self.CODE, data="", env="E", start="s",
                     entry="Interrupted.Entry declared kernel s → ", result="dst.regs.SP_EL0 = f 0",
                     proof="⟨rfl, by intros; contradiction⟩")
-        if getattr(self, "base", None) != (author, scope):
+        if getattr(self, "base", None) != (author, scope, joint, counted):
             self.compile("Gen.Paths", PATHS.format(ns=self.NS))
-            self.compile("Gen.Image", self.SPEC.format(ns=self.NS, scope=scope))
+            self.compile("Gen.Image", self.SPEC.format(
+                ns=self.NS, scope=scope, joint=joint, steps=part["steps"], count="n " if counted else ""))
             self.compile("Author", rendered(author, self.NS))
             self.compile("Gen.Witnesses", WITNESSES.format(ns=self.NS).replace(
                 "_root_.Demo.bump.certified.2 128", "(rfl : scalarValue 128 = scalarValue 128)"))
-            self.base = author, scope
+            self.base = author, scope, joint, counted
         self.compile("Gen.Retry", self.INTERRUPTED.format(**part | changes))
         self.compile("Gen.Interrupted", self.LAST.format(**part | changes))
         return self.ask("bump", "plusOne", '["BoundShape.mk", false, 0, ["none"], 0, 0]', "scalarCase",
@@ -748,8 +750,36 @@ theorem Demo.bump.{name} : Stand.Demo.bump.InterruptedSpec Stand.image {shape} {
         self.assertEqual(report["certificates"], [dict(theorem="Demo.bump.certified", model="plusOne")])
         # With data accesses, one more condition.
         self.lifted(scope="(dataScope s)", data="(∀ v, dataScope s v → declared v) → ")
+        # A run whose step count is found, not given.
+        self.lifted(counted=True)
+        # A function with calls is stated with the plan of all functions.
+        joint = "def jointPlan : AccessPlan := fun _ => none\n"
+        self.lifted(joint=joint, plan="jointPlan")
+        with self.assertRaisesRegex(ValueError, "interrupted does not state the result"):
+            self.lifted(joint=joint)
         # A module that nobody asked for is not read and gives no result.
         self.assertNotIn("Demo.bump.interrupted", self.lifted(ask=False)["theorems"])
+
+    def test_interrupted_for_one_of_two(self):
+        self.lifted()
+        body = self.SPEC.format(ns=self.NS, scope="(fun _ => False)", joint="", steps=" (n : Nat), n = n →", count="")
+        start, end = body.index("namespace Demo.bump"), body.index("end Stand\n")
+        score = body[start:end].replace("Demo.bump", "Demo.score").replace(
+            "scalarValue x = f x", "Demo.bump.scalarValue x + x = f x")
+        self.compile("Gen.Image", body[:end] + score + body[end:])
+        self.compile("Author", author(self.PAIR, self.NS, 2)[0])
+        for module in ("Gen.Witnesses", "Gen.Retry", "Gen.Interrupted"):
+            file = self.dir / self.NS / (module.replace(".", "/") + ".lean")
+            self.compile(module, f"import {self.NS}.Author\n" if module == "Gen.Witnesses" else file.read_text())
+        def ask(*asked):
+            shape = ["BoundShape.mk", False, 0, ["none"], 0, 0]
+            request = json.dumps([dict(symbol=fn, model=model, shape=shape, cases=[], interrupted=fn in asked)
+                                  for fn, model in (("bump", "plusOne"), ("score", "twice"))])
+            return decision(self.lean("--run", str(ACCEPT), "accept", self.NS, "Demo", request).stdout)
+        self.assertEqual(ask("bump")["theorems"],
+                         ["Demo.bump.certified", "Demo.bump.interrupted", "Demo.score.certified"])
+        with self.assertRaisesRegex(ValueError, "Demo.score.interrupted does not state the result"):
+            ask("bump", "score")
 
     def test_interrupted_refused(self):
         # Before the certify line, where the reader allows other declarations.
@@ -764,6 +794,12 @@ theorem Demo.bump.{name} : Stand.Demo.bump.InterruptedSpec Stand.image {shape} {
                 ("statement after the author", "not separate from the author module", dict(first="Stand.Author")),
                 ("another Outcome", other, captured("Outcome", 6, "True")),
                 ("another Entry", other, captured("Entry", 3, "False")),
+                ("without the certified run", other, dict(outcome="Weaker", before=
+                 "def Weaker (r : CertiFFI.Programs.Signer.Runtime.LaunchRecord) (P : BitVec 64 → Prop)\n"
+                 "    (k : OSWitness.Linux.LinuxK) (E : Env) (s : State) (Done : State → Prop) : Prop :=\n"
+                 "  ∃ dst, dst.regs._PC = E.ret ∧ Done dst ∧ Interrupted.Result r P k E.ret E.writes s dst\n")),
+                ("accesses that depend on the step count", "the accesses depend on the step count",
+                 dict(counted=True, scope="(fun _ => n = 0)")),
                 ("other model", other, dict(model="x + 2", last="plusTwo")),
                 ("other interface", other, dict(shape="⟨1, none, 0, 0⟩", fit="shape = shape")),
                 ("missing", other, dict(name="spare")),

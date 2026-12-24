@@ -184,14 +184,23 @@ def DataIn (Q P : VA → Prop) : Prop := ∀ v, Q v → P v
 
 /-- The interrupted form of a certificate whose uninterrupted result is `Done`. There is one final
 state of the certified run, with that result, and every real execution that returns ends in the
-same user registers and declared memory. -/
+same user registers and declared memory. `Run` is the relation that the certificate itself uses. -/
 def Outcome (r : LaunchRecord) (P : VA → Prop) (k : LinuxK) (E : Env) (s : State)
     (Done : State → Prop) : Prop :=
-  ∃ dst, dst.regs._PC = E.ret ∧ Done dst ∧ Result r P k E.ret E.writes s dst
+  ∃ n dst, Run E n s dst ∧ dst.regs._PC = E.ret ∧ Done dst ∧ Result r P k E.ret E.writes s dst
 
 /-- The same environment with the promise that every step ends with `BTYPE = 0`. Only the steps of
 a run read this field, so the entry conditions for `E` also hold for `cleared E`. -/
 abbrev cleared (E : Env) : Env := { E with clears := True }
+
+/-- `cleared E` only adds a promise about every step, so a run there is a run of `E`. -/
+theorem runOfCleared (run : Run (cleared E) n s t) : Run E n s t :=
+  { run with
+    path := fun main k => by
+      obtain ⟨xs, ks, os, path, len, each⟩ := run.path main k
+      refine ⟨xs, ks, os, path, len, fun p hp => ?_⟩
+      obtain ⟨before, region, own, w, cursor, clear⟩ := each p hp
+      exact ⟨before, region, own, w, cursor, fun _ => clear trivial⟩ }
 
 /-- From a certificate to its interrupted form. The certificate is used at `cleared E`, so the
 result needs no condition on `E.clears`. -/
@@ -201,8 +210,8 @@ theorem lift {Done : State → Prop} (good : E.Safe) (atPC : At E pc s)
     (spec : ∃ dst, Run (cleared E) n s dst ∧ Recorded plan (cleared E) Q n s dst ∧
       dst.regs._PC = E.ret ∧ Done dst) :
     Outcome r P k E s Done := by
-  obtain ⟨dst, _, log, ret, done⟩ := spec
-  exact ⟨dst, ret, done, interrupted (E := cleared E) ⟨good.region, good.miss, good.low, good.clear⟩
+  obtain ⟨dst, run, log, ret, done⟩ := spec
+  exact ⟨n, dst, runOfCleared run, ret, done, interrupted (E := cleared E) ⟨good.region, good.miss, good.low, good.clear⟩
     trivial atPC code data retry entry log ret⟩
 
 end CertiFFI.Card.Entry.Interrupted

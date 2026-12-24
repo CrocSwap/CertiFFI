@@ -756,6 +756,8 @@ def interruptedResult (lib : Environment) (spec plan : Expr) : Except String Exp
     | (``And, #[fit, rest]) => (some fit, rest)
     | _ => (none, spec)
   let .forallE _ _ (.forallE _ envTy (.forallE _ stateTy rest _) _) _ := rest | throw "unexpected binders"
+  if [launchTy, declaredTy, kernelTy, envTy, stateTy].any (·.hasLooseBVars) then
+    throw "the type of a binder depends on another binder"
   let close (x type e : Expr) (n : Name) := mkForall n .default type (e.abstract #[x])
   -- The run, below the inputs and premises.
   let finish (e : Expr) : Except String Expr := do
@@ -768,6 +770,7 @@ def interruptedResult (lib : Environment) (spec plan : Expr) : Except String Exp
     let (``And, #[_, done]) := rest.getAppFnArgs | throw "no return"
     let (`CertiFFI.Card.Entry.Recorded, #[_, _, scope, _, _, _]) := log.getAppFnArgs | throw "no record"
     if done.hasAnyFVar (· == count.fvarId!) then throw "the result depends on the step count"
+    if scope.hasAnyFVar (· == count.fvarId!) then throw "the accesses depend on the step count"
     if scope.hasLooseBVars then throw "the accesses depend on the final state"
     let outcome := mkAppN (mkConst (interruption ++ `Outcome)) #[launch, declared, kernel, E, s, .lam n ty done bi]
     let entry := mkApp3 (mkConst (interruption ++ `Entry)) declared kernel s
@@ -820,7 +823,11 @@ the general result to the model and the certificate of its own function. -/
 def later (ns layout : Name) (asked : List Request) : List (Name × (Name → List Name)) :=
   [(ns ++ `Gen.Witnesses, fun n =>
     (asked.find? fun r => r.cases.any fun c => ns ++ `Concrete ++ r.symbol ++ c ++ `witnessed == n).elim []
-      fun r => [r.model, layout ++ r.symbol ++ `certified])]
+      fun r => [r.model, layout ++ r.symbol ++ `certified])] ++
+  if !asked.any (·.interrupted) then [] else
+    [(ns ++ `Gen.Retry, fun _ => []), (ns ++ `Gen.Interrupted, fun n =>
+      (asked.find? fun r => r.interrupted && layout ++ r.symbol ++ `interrupted == n).elim []
+        fun r => [r.model, layout ++ r.symbol ++ `certified])]
 
 /-- Lean looks a dotted name up at the root before it looks in the opened namespaces, so an author's
 `machine.ret` would replace the library's in a later module. Read the type and the value of every
@@ -908,7 +915,7 @@ unsafe def accept (ns layout : Name) (request : String) : IO Json := do
       let args := match body with
         | .lam _ _ (.lam _ _ (.lam ..) _) _ => #[mkConst (ns ++ `image), r.shape, model]
         | _ => #[mkConst (ns ++ `image), model]
-      let plan := if new.contains (fn ++ `jointPlan) then fn ++ `jointPlan else fn ++ `accessPlan
+      let plan := if machine.contains (fn ++ `jointPlan) then fn ++ `jointPlan else fn ++ `accessPlan
       match interruptedResult library (body.beta args) (mkConst plan) with
       | .ok type => lifted := [(layout ++ r.symbol ++ `interrupted, type)]
       | .error e => fail s!"cannot state the interrupted result from {fn}.Spec: {e}"
