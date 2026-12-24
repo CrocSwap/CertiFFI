@@ -330,6 +330,7 @@ def _message(found):
     if not wraps:
         lines.append(f"No {'other ' * bool(quiet or skipped)}wrapping found in + - * ^, `sum` or `BitVec.ofNat`, "
                      f"of the kinds that this check looks for, on {found['inputs']} sample inputs for each model. "
-                     + LIMIT + " It does not report every case: for example, not `x + 1` at the largest value, not a "
-                     "number that `setWidth` cuts, and not bits lost by a shift.")
+                     + LIMIT + " It does not report every case: for example, not `x + 1` at the largest value, not "
+                     "`x - 100` for an `x` below 100 (the result is then a very large number), not a number that "
+                     "`setWidth` cuts, and not bits lost by a shift.")
     return "\n".join(lines)
