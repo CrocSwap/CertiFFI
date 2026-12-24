@@ -183,10 +183,11 @@ def phasecSemanticRun : CommandElabM PhasecDeps := liftTermElabM <|
     let n := ci.name
     -- Lean places lazily realized equations and sparse recursors under
     -- the original definition. Their references still obey every edge rule.
-    unless phasecOwnerName m n ||
+    -- `<||>` and `<&&>` are lazy; a nested `(← ..)` after `||` or `&&` would run for every declaration.
+    unless (← pure (phasecOwnerName m n ||
         ((isReservedName env n || isSparseCasesOn env n) &&
-         phasecOwnerEdge m (privateToUserName n)) ||
-        (ci.isTheorem && (← phasecEquationOwner env m n)) do
+         phasecOwnerEdge m (privateToUserName n))) <||>
+        (pure ci.isTheorem <&&> phasecEquationOwner env m n)) do
       logInfo m!"SEM C-generic BAD declaration {n} escapes {m}"
     let mut cs := ci.type.getUsedConstants
     if let some v := ci.value? (allowOpaque := true) then cs := cs ++ v.getUsedConstants
@@ -198,7 +199,7 @@ def phasecSemanticRun : CommandElabM PhasecDeps := liftTermElabM <|
     unless phasecUserConst env n do continue
     if m.components.take 2 == [`CertiFFI, `Programs] && phasecHas m "Deploy" && !isPrivateName n then
       logInfo m!"SEM LEDGER {n}"
-    if (phasecHas m "Interface" || phasecHas m "Defs") && (← phasecTypePart env m ci) then continue
+    if (← pure (phasecHas m "Interface" || phasecHas m "Defs") <&&> phasecTypePart env m ci) then continue
     let inst := isInstanceCore env n
     if phasecHas m "Interface" then
       match ci with

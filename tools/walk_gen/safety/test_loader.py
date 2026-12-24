@@ -10,13 +10,13 @@ from .linked import load_image
 ADD1, ADD2, RET = 0x91000400, 0x91000800, 0xD65F03C0
 
 
-def image(base=0x80000000, second=None, *, align=0x1000, other=ADD2):
+def image(base=0x80000000, second=None, *, align=0x1000, other=ADD2, perms=5, section=6):
     """`bump` lies at base+0x200. The file's second page holds `other` at that offset."""
     page = bytearray(0x1000)
     struct.pack_into("<2I", page, 0x200, ADD1, RET)
     twin = bytearray(0x1000)
     struct.pack_into("<2I", twin, 0x200, other, RET)
-    loads = [(5, 0, base, 0x300, 0x300, align)] + ([second] if second else [])
+    loads = [(perms, 0, base, 0x300, 0x300, align)] + ([second] if second else [])
     header = b"\x7fELF\x02\x01\x01" + bytes(9) + struct.pack(
         "<HHIQQQIHHHHHH", 2, 183, 1, base+0x200, 64, 0x2000, 0, 64, 56, len(loads), 64, 4, 0)
     program = b"".join(struct.pack("<IIQQQQQQ", 1, flags, off, va, va, filesz, memsz, al)
@@ -26,7 +26,7 @@ def image(base=0x80000000, second=None, *, align=0x1000, other=ADD2):
     symbols = bytes(24) + struct.pack("<IBBHQQ", 1, 0x12, 0, 1, base+0x200, 8)
     tail = 0x2000 + 4*64
     sections = bytes(64) + b"".join(struct.pack("<IIQQQQIIQQ", *s) for s in (
-        (0, 1, 6, base+0x200, 0x200, 8, 0, 0, 4, 0),
+        (0, 1, section, base+0x200, 0x200, 8, 0, 0, 4, 0),
         (0, 2, 0, 0, tail, len(symbols), 3, 1, 8, 24),
         (0, 3, 0, 0, tail+len(symbols), len(names), 0, 0, 1, 0)))
     return bytes(page + twin) + sections + symbols + names
@@ -44,6 +44,11 @@ class LoaderTests(unittest.TestCase):
         for second in (None, (6, 0x1400, base + 16 * 4096 + 0x1400, 16, 16, 0x1000),
                        (6, 0x1400, base + 16 * 4096 + 0x1400, 16, 0x8000, 0x1000)):
             self.assertEqual(self.load(image(second=second)), (ADD1, RET))
+
+    def test_writable_code(self):
+        for change in (dict(perms=7), dict(section=7)):
+            with self.subTest(change), self.assertRaisesRegex(ValueError, "code of bump is loaded writable.*without -N"):
+                self.load(image(**change))
 
     def test_shared_page(self):
         base = 0x80000000
