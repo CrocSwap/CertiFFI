@@ -64,7 +64,9 @@ structure Machine (r : LaunchRecord) (D : DeploymentConstraints r.os) (P : VA �
   y : ∀ k st src l, M.step k st (none,src) l →
     EntryY.Atomic r.vvar r.vdso r.fa Rat D r.tidOf r.main (TagClosed P) controls k st src l
 
-/-- The recorded machine has every clause once its kernel edges have theirs. -/
+/-- The recorded machine has every clause once its kernel edges have theirs. This shows that the
+clauses can hold together. `single` holds because `recordedSys` sets that field to `True`; for a
+real machine it stays a premise. -/
 theorem recordedMachine (C : ChipMemConfig)
     (y : ∀ k st src l, atomic k st src l →
       EntryY.Atomic r.vvar r.vdso r.fa Rat D r.tidOf r.main (TagClosed P) controls k st src l) :
