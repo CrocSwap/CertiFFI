@@ -53,6 +53,7 @@ class ClaimTests(unittest.TestCase):
                      "    (fit : shape = abi) (value : ∀ x, scalarValue x = f x) : Spec img shape f\n"
                      f"end {self.NS}.Demo.bump\nend\n")
         self.compile("Author", rendered(HEAD + ONE + cert("plusOne"), self.NS))
+        self.compile("Gen.Cases", f"import {self.NS}.Gen.Image\n")
         self.compile("Gen.Witnesses", f"import {self.NS}.Author\n")
         request = dict(symbol="bump", model="plusOne", shape=["BoundShape.mk", False, 0, ["none"], 0, 0], cases=[], interrupted=False,
                        code=[AT, words], scalar=dict(bits=bits, result=result, reaches=[]))
@@ -105,6 +106,7 @@ class ClaimTests(unittest.TestCase):
         self.compile("Author", f"import {self.NS}.Gen.Image\ndef zero (_ : List (BitVec 64)) : BitVec 64 := 0\n"
                      f"namespace Demo.bump\ntheorem certified : {self.NS}.Demo.bump.Spec {self.NS}.image "
                      f"⟨0, some 1, 0, 0⟩ zero := {self.NS}.Demo.bump.prove _ _ _\nend Demo.bump\n")
+        self.compile("Gen.Cases", f"import {self.NS}.Gen.Image\n")
         self.compile("Gen.Witnesses", f"import {self.NS}.Author\n")
         request = dict(symbol="bump", model="zero", shape=shape, cases=[], interrupted=False, code=[AT, words], widths=["array", [size], 64, []])
         return decision(self.lean("--run", str(ACCEPT), "accept", self.NS, "Demo", json.dumps([request])).stdout)
