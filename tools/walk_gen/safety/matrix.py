@@ -109,6 +109,9 @@ def shown(parts, asked):
         prints = [f"{n} := {d['printed']}" for n, d in definitions.items() if d["printed"]]
         if prints:
             text += "How Lean reads your definitions, with all brackets:\n" + indent("\n".join(prints), "    ") + "\n"
+        # Row 67 (R3's words): Lean's print of a `where` helper is not shown.
+        for h in dict.fromkeys(h for d in definitions.values() for h in d.get("helpers", ())):
+            text += f"The helper `{h}` is shown only as you wrote it, not with the brackets as Lean reads them.\n"
         text += asked
     model = [p["certify"].split()[-1] for p in parts]
     compiled = [f"`{n}`" for n, d in definitions.items() if not d["printed"] and not d["type"]]

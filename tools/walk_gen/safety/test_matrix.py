@@ -1082,6 +1082,22 @@ class PointerTests(unittest.TestCase):
                          "what is stored there.\n")
 
 
+class HelperTests(unittest.TestCase):
+    """Row 67: Lean's print of a `where` helper is not shown, and the message says so."""
+
+    def test_named_once(self):
+        f = dict(name="f", written="f", text="def f (x : U) : U := step x\nwhere step (x : U) : U := x + 3",
+                 printed="fun (x : U) => (f.step x)", type=False, helpers=["f.step"])
+        part = dict(layout="", certify="certify Demo.f (x : U @ x0) returns x0 frame 0 keeps abi\n  models f",
+                    definitions=[f], letters=[], unused=[])
+        line = "The helper `f.step` is shown only as you wrote it, not with the brackets as Lean reads them.\n"
+        text = matrix.shown([part, part], "ASKED\n")
+        self.assertEqual(text.count(line), 1)
+        self.assertLess(text.index("    f := fun"), text.index(line))
+        self.assertLess(text.index(line), text.index("ASKED"))
+        self.assertNotIn("The helper", matrix.shown([part | dict(definitions=[f | dict(helpers=[])])], ""))
+
+
 class ShiftTests(unittest.TestCase):
     """M8: a shift by a number that the code gets at run time."""
 

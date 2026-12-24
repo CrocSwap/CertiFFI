@@ -1312,8 +1312,10 @@ def shown (new : Std.HashMap Name ConstantInfo) (r : Reading) (c : Declared) (mi
   let texts : Array Json := (r.decls.filter fun d => used.contains d.1).map fun (n, stx) =>
     -- A type has no print, because its text says it all.
     let type := (new[n]?.map (·.type.getForallBody.isSort)).getD false
+    -- Row 67: a `where` helper has a print of its own, which the message does not show. It is named instead.
+    let helpers := mine.filterMap fun ci => if ci.name != n && r.wrote n ci then some ci.name.toString else none
     json% { name: $(n.toString), written: $(stx[1][1][0].getId.toString), text: $(spelling stx),
-            printed: $((printed.find? (·.1 == n)).map (·.2)), type: $type }
+            printed: $((printed.find? (·.1 == n)).map (·.2)), type: $type, helpers: $helpers }
   let (line?, layout?) := lines r c
   let line := line?.map spelling
   let letters := ((line?.map foreign).getD [] ++
