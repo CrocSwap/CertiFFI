@@ -1,4 +1,11 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
+/- DRAFT DEFINITIONS. DO NOT BUILD A CLAIM ON THEM.
+   Some of these definitions differ from the text of our security-grades standard (v2),
+   others share a gap with that text. We found this by reading, not by a proof in Lean.
+   Some can hold for code that does not have the property.
+   No claim that README.md or docs/MATRIX.md names uses this file. Other modules here do.
+   "Canonical", "closed" and "valid release claim" below refer to earlier reviews, not to a finished definition.
+   Known gaps in this file, perhaps not all: CT_S0 is a pattern check and does not include CT0; the branch-history item accepts only CLRBHB, a no-op on a chip without FEAT_CLRBHB; SSBS = 0 is asked of the states in `inv`, not of every state the run reaches; CT_S1 has no fixed speculation model. -/
 module
 public import CertiFFI.Grades.Interface.CT0
 public import CertiFFI.Grades.Interface.CT1

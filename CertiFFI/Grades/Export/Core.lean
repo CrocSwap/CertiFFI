@@ -16,6 +16,7 @@ public import CertiFFI.Grades.Lift
 # Export Root for `CertiFFI.Grades` (D1634/D1640, Deliverables 1 & 2)
 
 ## Canonical V4 Grade Contracts (HIGH-E..P, MED-3..14, LOW-3..10)
+Drafts, see the notes in Grades/Interface: none of these counts for a claim yet.
 ONLY **`TypedClaimCard` / `ClaimCardV5.Holds*`** (fixing `step := modelCycleStep real`,
 proved deterministic by `modelCycleStep_det` per MED-V1) is a valid release claim;
 bare `CT*_V5` definitions are internal building blocks (or require `CT0V5Det`).

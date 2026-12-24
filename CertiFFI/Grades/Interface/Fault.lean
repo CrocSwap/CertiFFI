@@ -1,4 +1,11 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
+/- DRAFT DEFINITIONS. DO NOT BUILD A CLAIM ON THEM.
+   Some of these definitions differ from the text of our security-grades standard (v2),
+   others share a gap with that text. We found this by reading, not by a proof in Lean.
+   Some can hold for code that does not have the property.
+   No claim that README.md or docs/MATRIX.md names uses this file. Other modules here do.
+   "Canonical", "closed" and "valid release claim" below refer to earlier reviews, not to a finished definition.
+   Known gaps in this file, perhaps not all: FR0 and FR1 can hold without any check in the code; FR2 can hold for ordinary code if `abortPC` is the entry address, and it does not include FR0 or FR1. -/
 module
 public import CertiFFI.Grades.Interface.CT0
 public import CertiFFI.Grades.Interface.CT2
@@ -6,7 +13,7 @@ public import CertiFFI.Grades.Interface.CT2
 /-!
 # FR0 / FR1 Fault-Free Functional Templates & FR2 Single-Fault Model (D1640, [F])
 
-Follows `security-grades-approved.md` verbatim:
+Intended to follow `security-grades-approved.md`; see the note above.
 - `FR0`: independent output check on every return path, correct in the
   **fault-free** model (NOT a fault-model statement).
 - `FR1`: redundancy (key-integrity check before use; duplicated or fail-closed
