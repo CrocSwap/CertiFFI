@@ -7,7 +7,8 @@ public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.Interrupted.Pa
 
 @[expose] public noncomputable section
 open CertiFFI.Card.Interrupt.Entry CertiFFI.Card.Interrupt.Entry.Interrupted
-namespace CertiFFI.Card.Interrupt.Entry.Interrupted.AfterReturn
+namespace CertiFFI.Programs.Signer.Runtime.EntryCard.Interrupted.PageOne
+open CertiFFI.Card.Interrupt.Entry.Interrupted.AfterReturn
 open OSWitness.Contract OSWitness.Machine OSWitness.Linux OSWitness.Standard
 open Sail ArmFull ArmFull.Functions
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Translate IsaWitness.ModelIface.Model
@@ -27,9 +28,9 @@ set_option maxRecDepth 40000
 set_option maxHeartbeats 2000000
 
 /-- What `At.again` asks. -/
-theorem Returned.alike {s t : State} (h : Returned s t) (pc : t.regs._PC = s.regs._PC)
+theorem alike_of_returned {s t : State} (h : AfterReturn.Returned s t) (pc : t.regs._PC = s.regs._PC)
     (idle : Register.__GIC_Pending.get t.regs = none) :
-    CertiFFI.Programs.Signer.Runtime.EntryCard.Interrupted.PageOne.Alike s t :=
+    Alike s t :=
   ⟨h.rebuild, pc, h.mem, h.tags, idle⟩
 
-end CertiFFI.Card.Interrupt.Entry.Interrupted.AfterReturn
+end CertiFFI.Programs.Signer.Runtime.EntryCard.Interrupted.PageOne

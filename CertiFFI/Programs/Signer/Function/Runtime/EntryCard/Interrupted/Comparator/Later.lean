@@ -24,6 +24,7 @@ set_option autoImplicit false
 set_option maxRecDepth 20000
 set_option maxHeartbeats 300000
 open CertiFFI.Programs.Signer.Runtime.Seal.ProgramWitness CertiFFI.Programs.Signer.Runtime.SealWitness.Path
+namespace CertiFFI.Programs.Signer.Runtime.EntryCard.Interrupted.Comparator.Later
 attribute [local instance] SveV1Closed.missingSysValid SveV1Closed.step_StepFacts
 attribute [local instance] IsaWitness.Release.Export.FormInventory.formsOpen
 local notation "I₀" => (IsaWitness.Forms.Export.instance (Q := @CensusEncQV2)
@@ -74,7 +75,6 @@ local instance : IsaWitness.Cycle.Proof.S3V2Top.Facts fullInventory :=
 open Forms.LogicalShift S3RebuildStart CycleKeepsUserOk
 open IsaWitness.Release.Export.CodeFetchView (CodeAtPC)
 
-namespace CertiFFI.Programs.Signer.Runtime.EntryCard.Interrupted.Comparator.Later
 open CertiFFI.Card.Interrupt.Entry CertiFFI.Card.Interrupt.Entry.Interrupted
 open CertiFFI.Programs.Signer.Runtime.EntryCard.Interrupted CertiFFI.Card.Interrupt.Entry.Interrupted.AfterReturn CertiFFI.Programs.Signer.Runtime.EntryCard
 open CertiFFI.Programs.Signer.Runtime (LaunchRecord SignerFootprint)

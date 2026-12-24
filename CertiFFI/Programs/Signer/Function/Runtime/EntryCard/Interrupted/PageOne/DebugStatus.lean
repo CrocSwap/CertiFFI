@@ -24,6 +24,7 @@ set_option maxRecDepth 20000
 set_option maxHeartbeats 3500000
 open CertiFFI.Programs.Signer.Runtime.Seal.ProgramWitness
 open CertiFFI.Programs.Signer.Runtime.SealWitness.Path
+namespace CertiFFI.Programs.Signer.Runtime.EntryCard.Interrupted.PageOne
 attribute [local instance] SveV1Closed.missingSysValid SveV1Closed.step_StepFacts
 attribute [local instance] IsaWitness.Release.Export.FormInventory.formsOpen
 local notation "I₀" => (IsaWitness.Forms.Export.instance (Q := @CensusEncQV2)
@@ -74,7 +75,6 @@ local instance : IsaWitness.Cycle.Proof.S3V2Top.Facts fullInventory :=
 open Forms.LogicalShift S3RebuildStart CycleKeepsUserOk
 open IsaWitness.Release.Export.CodeFetchView (CodeAtPC)
 
-namespace CertiFFI.Programs.Signer.Runtime.EntryCard.Interrupted.PageOne
 theorem mdccsr : s0.regs.bank_BitVec_64 .MDCCSR_EL0 = 0#64 := by decide +kernel
 theorem spsrI : s0.regs.PSTATE.I = 0#1 := by decide +kernel
 end CertiFFI.Programs.Signer.Runtime.EntryCard.Interrupted.PageOne
