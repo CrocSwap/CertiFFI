@@ -94,7 +94,7 @@ def _stub(data, sections, segments, chosen, address):
     adrp, ldr = words[skip:skip + 2]
     if adrp & 0x9F00001F != 0x90000010 or ldr & 0xFFC003FF != 0xF9400211:  # ADRP X16; LDR X17, [X16, #n]
         return ()
-    page = (adrp >> 5 & 0x7FFFF) << 2 | adrp >> 29 & 3
+    page = (adrp >> 5) % 2**19 << 2 | adrp >> 29 & 3
     page -= (page & 1 << 20) << 1
     slot = (address + 4 * skip & ~0xFFF) + (page << 12) + (ldr >> 10 & 0xFFF) * 8
     for _, kind, _, _, off, size, *_ in sections:

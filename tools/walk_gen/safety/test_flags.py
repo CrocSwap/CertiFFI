@@ -15,7 +15,7 @@ ONE = "This version cannot use one for this library routine"
 
 
 def adrp(pages):
-    return 0x90000010 | (pages & 3) << 29 | (pages >> 2 & 0x7FFFF) << 5
+    return 0x90000010 | (pages & 3) << 29 | (pages >> 2) % 2**19 << 5
 
 
 def program(callee=0x300, names=(("memset", 10, 0x500),), stub=None, slot=0x3010, entry=0x500, kind=1032, branch=0x94000000):
