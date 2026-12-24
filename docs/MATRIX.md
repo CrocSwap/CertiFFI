@@ -707,7 +707,8 @@ Write the condition on the values. `a < b` and `a ≤ b` compare unsigned number
 | The program tests | The goal says |
 | --- | --- |
 | unsigned order, equality | `a < b`, `a ≤ b`, `a = b`, `a ≠ b` |
-| signed order, sign of a result | `a.toInt < b.toInt`, `(a - b).toInt < 0` |
+| signed order | `a.toInt < b.toInt`, `a.slt b` |
+| the sign of a wrapped result | `(a - b).toInt < 0` (not the same as `a.slt b` when the difference does not fit) |
 | some bit of a mask, one bit (TBZ, TBNZ) | `a &&& m = 0`, `a &&& m ≠ 0` |
 | the top bit (TBZ, TBNZ) | `a.toInt < 0`, `0 ≤ a.toInt` |
 | one bit of a constant word (a compiled `switch`) | `n = 11 ∨ n = 9 ∨ …` |

@@ -184,6 +184,55 @@ def _signed(sign, word, left):
     return f"{word}.toInt {sign} 0" if left else f"0 {sign} {word}.toInt"
 
 
+def _proposal(sign, word, left, never):
+    """What hint A proposes (D3914, R3's words): for a difference of two simple parts the order itself, for another
+    calculation the signed test with its limit, for a single word the signed test."""
+    word = " ".join(word.split())
+    inner = word[1:-1] if word.startswith("(") and _closes(word) == len(word) - 1 else word
+    parts = _top(inner, " - ")
+    if len(parts) == 2 and all(_simple(x) for x in parts):
+        a, b = parts
+        receiver = a if never else b
+        if not re.match(r"\d", receiver):
+            if never:
+                meant, unsigned, signed, other = (f"{a} is smaller than {b}", f"{a} < {b}", f"{a}.slt {b}",
+                                                  f"({inner}).toInt < 0")
+            else:
+                meant, unsigned, signed, other = (f"{a} is at least {b}", f"{b} ≤ {a}", f"{b}.sle {a}",
+                                                  f"0 ≤ ({inner}).toInt")
+            return (f' If you meant "{meant}", write `{unsigned}` for unsigned numbers or `{signed}` for signed ones, '
+                    "and run the tool again. Choose by what was asked for, not by what passes. "
+                    f"`{other}` is a different test: it looks at the sign of the wrapped difference, and that can be "
+                    "wrong when the exact difference does not fit.")
+    text = f" If you meant a signed test, write `{_signed(sign, word, left)}` and run the tool again."
+    what = _what(f" {inner} ")
+    if what != "arithmetic" or "<<<" in inner:
+        what = "result" if what in ("arithmetic", "power") else what
+        text += (f" That test looks at the sign of the wrapped {what}, and that can be wrong when the exact {what} "
+                 "does not fit.")
+    return text
+
+
+def _top(text, sep):
+    """The parts of the text between `sep` outside of brackets."""
+    parts, depth, start, i = [], 0, 0, 0
+    while i < len(text):
+        depth += (text[i] == "(") - (text[i] == ")")
+        if depth == 0 and text.startswith(sep, i):
+            parts.append(text[start:i])
+            start = i = i + len(sep)
+            continue
+        i += 1
+    return parts + [text[start:]]
+
+
+def _simple(part):
+    """A name, a number, or a bracket without + - * ^."""
+    if re.fullmatch(r"[\w.\x27]+", part):
+        return True
+    return part.startswith("(") and _closes(part) == len(part) - 1 and not re.search(r"[-+*^]", part)
+
+
 def _closes(text):
     """Where the bracket that opens the text closes."""
     depth = 0
@@ -200,11 +249,10 @@ def _note(p):
     given = p["input"] if len(p["input"]) <= 200 else p["input"][:197] + "..."
     if p["kind"] == "zero":
         answer, sign, word, side = p["facts"]
-        signed = _signed(sign, word, side == "1")
         never = answer == "false"
         return (f"NOTE  `{shown}` in {p['model']}, line {p['line']}, is {'never' if never else 'always'} true, "
-                f"because `{sign}` reads words as unsigned numbers. This pass is about the model with that meaning. "
-                f"If you meant a signed test, write `{signed}` and run the tool again.")
+                f"because `{sign}` reads words as unsigned numbers. This pass is about the model with that meaning."
+                + _proposal(sign, word, side == "1", never))
     if p["kind"] == "skip":
         x, c = p["facts"]
         return (f"Not checked: `{shown}` in {p['model']}, line {p['line']}. This form is often a range test that wraps "

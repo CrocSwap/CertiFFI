@@ -234,6 +234,8 @@ class LeanTests(unittest.TestCase):
             text = wraps.message(dict(ran=True, inputs=1, places=found))
             self.assertNotIn("Wraps.", text)
             self.assertIn(f"For `{x}` below 100 the difference wraps.", text)
+        place, = self.look("def f (a b limit : U) : U := if a - 48 <= 9 then 1 else 0 -- wraps on purpose")
+        self.assertEqual((place["kind"], place["marked"]), ("skip", False))
         # At most three for each definition, then how many more.
         body = "def f (a b limit : U) : U :=\n" + "".join(
             f"  if a - {c} >= 9 then {c} else\n" for c in (10, 20, 30, 40, 50)) + "  0"
@@ -273,7 +275,22 @@ class LeanTests(unittest.TestCase):
                  "unsigned numbers. This pass is about the model with that meaning. If you meant a signed test, "
                  "write `a.toInt < 0` and run the tool again."),
                 ("if a >= 0 then 1 else 0", "is always true, because `>=` reads words as unsigned numbers"),
-                ("if 0 > a + b then 1 else 0", "write `0 > (a + b).toInt` and run the tool again"),
+                ("if 0 > a + b then 1 else 0", "write `0 > (a + b).toInt` and run the tool again. That test looks "
+                 "at the sign of the wrapped sum, and that can be wrong when the exact sum does not fit."),
+                # D3914: a difference of two simple parts gets the order itself, both mirrored forms.
+                ("if a - b < 0 then 1 else 0", "is never true, because `<` reads words as unsigned numbers. This "
+                 "pass is about the model with that meaning. If you meant \"a is smaller than b\", write `a < b` "
+                 "for unsigned numbers or `a.slt b` for signed ones, and run the tool again. Choose by what was "
+                 "asked for, not by what passes. `(a - b).toInt < 0` is a different test: it looks at the sign of "
+                 "the wrapped difference, and that can be wrong when the exact difference does not fit."),
+                ("if 0 > a - b then 1 else 0", "If you meant \"a is smaller than b\", write `a < b`"),
+                ("if 0 ≤ a - b then 1 else 0", "is always true, because `≤` reads words as unsigned numbers. This "
+                 "pass is about the model with that meaning. If you meant \"a is at least b\", write `b ≤ a` for "
+                 "unsigned numbers or `b.sle a` for signed ones, and run the tool again. Choose by what was asked "
+                 "for, not by what passes. `0 ≤ (a - b).toInt` is a different test"),
+                ("if a - b >= 0 then 1 else 0", "write `b ≤ a` for unsigned numbers or `b.sle a` for signed ones"),
+                ("if a * b < 0 then 1 else 0", "write `(a * b).toInt < 0` and run the tool again. That test looks at "
+                 "the sign of the wrapped product, and that can be wrong when the exact product does not fit."),
                 ("if 0 ≤ b then 1 else 0", "is always true, because `≤` reads"),
                 # R1: sign and word come from Lean's reading, not from the first sign in the text.
                 ("if a <<< 1 < 0 then 1 else 0", "write `(a <<< 1).toInt < 0`"),
@@ -281,10 +298,11 @@ class LeanTests(unittest.TestCase):
                  "the model with that meaning. If you meant a signed test, write `(a >>> 63).toInt >= 0`"),
                 ("if (if a < b then a else b) < 0 then 1 else 0", "write `(if a < b then a else b).toInt < 0`"),
                 ("if a < 0#64 then 1 else 0", "write `a.toInt < 0` and run")):
-            place, = self.look(f"def f (a b limit : U) : U := {body}")
-            self.assertEqual(place["kind"], "zero", body)
+            # A wrap in the test is named beside the hint (RV-15); the hint alone says that none was found.
+            place, = [p for p in self.look(f"def f (a b limit : U) : U := {body}") if p["kind"] == "zero"]
             self.assertIn(words, note(place))
             self.assertIn("No wrapping found", note(place))
+            self.assertEqual("That test looks at" in note(place), any(s in body for s in (" + ", " * ", "<<<")), body)
         # R1: each written `-` has its own place, so the note quotes the subtraction and not the whole sum.
         for body in ("a.toNat - b.toNat + limit.toNat", "(a.toNat - b.toNat) * 2"):
             found = self.look(f"def f (a b limit : U) : U := BitVec.ofNat 64 ({body})")

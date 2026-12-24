@@ -603,12 +603,14 @@ certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi
                       "pass does not cover the call.\nLean also checked, for ", text)
         files = dict(elf="demo.elf", elf_sha256="a" * 64, author="demo.lean", author_sha256="b" * 64,
                      head="c" * 40, local=False)
-        text = summary(report | dict(files=files, unsigned=True))
+        text = summary(report | dict(files=files, unsigned=matrix.unsigned("def f (a b : U) : U := a >>> 1")))
         self.assertTrue(text.startswith(
             "PASS  Demo.f.certified\nProgram file: demo.elf, sha256 " + "a" * 64 + ". Author file: demo.lean, "
             "sha256 " + "b" * 64 + ". CertiFFI commit " + "c" * 40 + ". This pass is about this program file only. "
             "If the file that you use has another hash, run the tool again.\nModel: f,"), text[:400])
-        self.assertIn("\nIn your model, `<`, `<=`, `>`, `>=` and `>>>` on words read them as unsigned numbers.\n", text)
+        self.assertIn("\nIn your model, `>>>` on words treats them as unsigned numbers: the word with all bits set is "
+                      "the largest number, not -1. The tool can't know whether signed numbers were asked for. The "
+                      "signed form is `a.sshiftRight n`.\n", text)
         self.assertIn("CertiFFI commit " + "c" * 40 + ", with local changes. This pass",
                       summary(report | dict(files=files | dict(local=True))))
         narrow = report | dict(accepted=report["accepted"] | dict(
@@ -627,15 +629,34 @@ certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi
 
     def test_hint_e_only_for_signs_in_definitions(self):
         head = "certify Demo.f (a : U @ x0) (b : U @ x1) returns x0 frame 0 keeps abi\n"
-        for body, expected in (("def f (a b : U) : U := if a < b then a else b", True),
-                               ("def f (a b : U) : U := a >>> 3", True),
-                               ("def f (a b : U) : U := if a ≥ b then a else b", True),
-                               ("def f (a b : U) : U := a + b", False),
-                               ("def f (a b : U) : U := if a.toInt < b.toInt then a else b", False),
-                               ("def f (a b : U) : U := a + b -- a < b only in a comment", False),
-                               ("def f (a b : U) : U := [a, b].foldl (fun s x => s + x) 0 |>.rotateLeft 3", False),
-                               ("def f (a b : U) : U := a <<< 2", False)):
-            self.assertEqual(matrix.unsigned(head + body), expected, body)
+        none = ""
+        unsigned = ("In your model, `<` on words treats them as unsigned numbers: the word with all bits set is the "
+                    "largest number, not -1. The tool can't know whether signed numbers were asked for. The signed "
+                    "form is `a.slt b`.")
+        for body, expected in (("def f (a b : U) : U := if a < b then a else b", unsigned),
+                               ("def f (a b : U) : U := a >>> 3", "In your model, `>>>` on words treats them"),
+                               ("def f (a b : U) : U := if a ≥ b && a < 5 then a else b >>> 1",
+                                "In your model, `<`, `≥` and `>>>` on words treat them as unsigned numbers: the word "
+                                "with all bits set is the largest number, not -1. The tool can't know whether signed "
+                                "numbers were asked for. The signed forms are `a.slt b`, `b.sle a` and "
+                                "`a.sshiftRight n`."),
+                               ("def f (a b : U) : U := if a.slt b then a else b",
+                                "In your model, `slt` treats words as signed numbers: the word with all bits set is "
+                                "-1, not the largest number. The tool can't know whether unsigned numbers were asked "
+                                "for. The unsigned form is `a < b`."),
+                               ("def f (a b : U) : U := if a.slt b then a else b\ndef g (a b : U) : U := "
+                                "if a < b then a else b",
+                                "In your model, `<` treats words as unsigned numbers and `slt` as signed ones. The "
+                                "word with all bits set is the largest number for the first and -1 for the second. "
+                                "The tool can't know which was asked for at each place."),
+                               ("def f (a b : U) : U := if a.toInt < b.toInt then a else b",
+                                "In your model, `toInt` treats words as signed numbers"),
+                               ("def f (a b : U) : U := a + b", none),
+                               ("def f (a b : U) : U := a + b -- a < b only in a comment", none),
+                               ("def f (a b : U) : U := [a, b].foldl (fun s x => s + x) 0 |>.rotateLeft 3", none),
+                               ("def f (a b : U) : U := a <<< 2", none)):
+            text = matrix.unsigned(head + body)
+            self.assertTrue(text.startswith(expected) and bool(text) == bool(expected), (body, text))
 
     def test_table_summary_states_the_alignment_exception(self):
         text = summary(dict(stage="complete", status="pass", layout="Unit", symbol="test",

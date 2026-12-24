@@ -780,7 +780,12 @@ RESIDENT = ("All pages of the code, arrays, tables and stack frame must already 
 OTHERS = ("The certificate says nothing about a call during which another thread, another process or a signal handler "
           "changes memory that the function reads or writes.")
 # Hint E: only if the model has one of the signs on words.
-UNSIGNED = "In your model, `<`, `<=`, `>`, `>=` and `>>>` on words read them as unsigned numbers."
+# Hint E (D3914, R3's words): each sign on words with its other reading. `/` and `%` are left out: a text search
+# cannot tell words from natural numbers there.
+_UNSIGNED = {"<": "a.slt b", "<=": "a.sle b", "≤": "a.sle b", ">": "b.slt a", ">=": "b.sle a", "≥": "b.sle a",
+             ">>>": "a.sshiftRight n", "ult": "a.slt b", "ule": "a.sle b"}
+_SIGNED = {"slt": "a < b", "sle": "a ≤ b", "toInt": "a.toNat", "sshiftRight": "a >>> n", "sdiv": "a / b",
+           "srem": "a % b"}
 SETUP = ("The processor and system must meet the setup conditions listed in docs/MATRIX.md under "
          "Processor and system setup. For example, the processor must have FEAT_LSE2 and must not "
          "have FEAT_MTE2. The program must run directly under an operating system kernel at EL2 (VHE host "
@@ -812,8 +817,9 @@ def narrow(report):
 
 
 def unsigned(text):
-    """Whether hint E applies: a comparison or `>>>` in a definition, read as runtime-arch's count of the 399 files
-    read it (an order sign outside toNat, toInt, lengths and measures, or a shift right)."""
+    """Hint E, or "": the signs on words in the definitions. Unsigned: an order sign outside toNat, toInt, lengths
+    and measures (as runtime-arch's count of the 399 files read it), a shift right, `ult` and `ule`. Signed: `slt`,
+    `sle`, `toInt`, `sshiftRight`, `sdiv`, `srem`."""
     code = re.sub(r"--.*", "", re.sub(r"/-.*?-/", "", text, flags=re.S))
     keep, lines = False, []
     for line in code.split("\n"):
@@ -824,10 +830,37 @@ def unsigned(text):
         if keep and line.strip():
             lines.append(line.strip())
     plain = [re.sub(r"<\||\|>|>>>|<<<|=>|->|<-", "", line) for line in lines]
-    order = any(re.search(r"[<>≤≥]", s) and not re.search(
-        r"toNat|toInt|slt|sle|length|size|\blo < hi|\bi <|fuel|decreasing|termination|theorem", line)
-        for line, s in zip(lines, plain))
-    return order or any(">>>" in line for line in lines)
+    found = set()
+    for line, s in zip(lines, plain):
+        if not re.search(r"toNat|toInt|slt|sle|length|size|\blo < hi|\bi <|fuel|decreasing|termination|theorem",
+                         line):
+            found.update(re.findall(r"<=|>=|≤|≥|<|>", s))
+        found.update(">>>" for _ in re.findall(">>>", line))
+        found.update(re.findall(r"\b(ult|ule|slt|sle|toInt|sshiftRight|sdiv|srem)\b", line))
+    u = [x for x in _UNSIGNED if x in found]
+    s = [x for x in _SIGNED if x in found]
+
+    def signs(xs):
+        xs = [f"`{x}`" for x in xs]
+        return xs[0] if len(xs) == 1 else ", ".join(xs[:-1]) + " and " + xs[-1]
+
+    def forms(table, xs):
+        xs = list(dict.fromkeys(f"`{table[x]}`" for x in xs))
+        return ("form is " if len(xs) == 1 else "forms are ") + (xs[0] if len(xs) == 1 else
+                                                                  ", ".join(xs[:-1]) + " and " + xs[-1])
+    if u and s:
+        return (f"In your model, {signs(u)} {'treats' if len(u) == 1 else 'treat'} words as unsigned numbers and "
+                f"{signs(s)} as signed ones. The word with all bits set is the largest number for the first and -1 for "
+                "the second. The tool can't know which was asked for at each place.")
+    if u:
+        return (f"In your model, {signs(u)} on words {'treats' if len(u) == 1 else 'treat'} them as unsigned numbers: "
+                "the word with all bits set is the largest number, not -1. The tool can't know whether signed numbers "
+                f"were asked for. The signed {forms(_UNSIGNED, u)}.")
+    if s:
+        return (f"In your model, {signs(s)} {'treats' if len(s) == 1 else 'treat'} words as signed numbers: the word "
+                "with all bits set is -1, not the largest number. The tool can't know whether unsigned numbers were "
+                f"asked for. The unsigned {forms(_SIGNED, s)}.")
+    return ""
 
 
 def uncompared(accepted):
@@ -942,7 +975,7 @@ def _summary(report):
                 "result and recorded accesses, and with SP, X18 through X30 and the low 128 bits of V0 through V31 "
                 f"preserved. {OTHERS}\n"
                 f"{narrow(report)}"
-                + (UNSIGNED + "\n" if report.get("unsigned") else "")
+                + (report["unsigned"] + "\n" if report.get("unsigned") else "")
                 + ("For a function that calls another one, the declared code includes the code of every "
                    "function it reaches.\n" if report.get("calls") else "") +
                 f"{count}"
