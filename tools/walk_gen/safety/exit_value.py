@@ -25,6 +25,7 @@ class Val:
     diff: tuple | None = None   # operands of a 32-bit or 64-bit subtraction
     role: tuple | None = None
     raw: int | None = None      # number of an untouched scalar argument
+    selem: tuple | None = None  # (term, bits, width) if this is term with its sign extended to width
 
 
 def constant(c):
@@ -137,6 +138,14 @@ def compare(cond, a, b, width):
         if rel == "ne":
             extra = f"congrArg not ({extra})"
         return inner[0], f"({proof}).trans (({extra}).trans ({tail}))"
+    signed = [x[4] for x in (left, right) if len(x) > 4 and x[4]]
+    if len(signed) == 2 and signed[0][1] == signed[1][1] and rel in ("eq", "ne", "slt", "sle"):
+        # Both sides are narrow values with the sign extended: test the narrow values.
+        l, r = signed[0][0], signed[1][0]
+        lemma = f"Exit.{'eq' if rel in ('eq', 'ne') else rel}Signed (by decide) {l} {r}"
+        if rel == "ne":
+            lemma = f"congrArg not ({lemma})"
+        return Test(rel, l, r), f"({proof}).trans ({lemma})"
     widths = [x[1][1] for x in (left, right) if x[1]]
     if widths and widths[0] < width and rel in ("eq", "ne", "le", "lt"):
         l, r = side(left, widths[0]), side(right, widths[0])
@@ -244,8 +253,8 @@ class Walk:
 
     def load(self, i, row):
         rn, size, rt, off, wb = access(row)
-        if not row.tag.startswith("ld") or row.tag in SIGNED:
-            self.gap(i, "expected an unsigned load from a declared array")
+        if not row.tag.startswith("ld"):
+            self.gap(i, "expected a load from a declared array")
         base = self.need(i, rn)
         fact = self.fact(rn)
         prev, eff = self.state, effective(row, self.state)
@@ -296,7 +305,13 @@ class Walk:
         self.values[f"d{i}"] = item
         self.enter(i)
         lemma = f"Transfer.loadX {item}" if size == 8 else f"Transfer.loadW {item} (by decide)"
-        if size == 8:
+        if row.tag in SIGNED and (size == 4 or row.fields[0] == 0):
+            value = Val(f"(BitVec.signExtend 64 {item})", selem=(item, 8*size, 64))
+            lemma = f"Transfer.loadSX {item} (by decide)"
+        elif row.tag in SIGNED:
+            value = widened(f"(BitVec.signExtend 32 {item})", selem=(item, 8*size, 32))
+            lemma = f"Transfer.loadSW {item} (by decide)"
+        elif size == 8:
             value = Val(item, elem=(item, 64))
         elif size == 4:
             value = widened(item, elem=(item, 32))
@@ -440,7 +455,7 @@ class Walk:
                 rules = [*rules, "BitVec.zero_or"]
         elif m := re.fullmatch(r"(\d+)#64", expr):
             value = constant(int(m[1]))
-        elif mask := self.key_mask(i, row):
+        elif mask := self.key_mask(i, row) or self.key_sign(i, row):
             value, extra = mask
         elif not f[0] and expr.startswith("BitVec.setWidth 64 (") and expr.endswith(")"):
             low = expr.removeprefix("BitVec.setWidth 64 ")
@@ -471,17 +486,43 @@ class Walk:
         proof = f"congrArg (BitVec.setWidth 64) (Exit.keyMask {v.wide} {bits} (by decide))"
         return widened(f"(BitVec.setWidth 32 {key})", elem=(key, bits)), proof
 
+    def key_extended(self, row):
+        """CMP Wn, Wm, SXTB or SXTH where Wm holds a narrow scalar argument of that width."""
+        if row.tag != "subsExtend":
+            return None
+        sf, rm, option, shift, rn, rd = row.fields
+        v = self.regs.get(rm)
+        bits = {4: 8, 5: 16}.get(option)
+        if sf or shift or rd != 31 or rn == 31 or not bits or v is None or v.raw is None:
+            return None
+        return (v.raw, bits) if self.search.scalars[v.raw].bits == bits else None
+
+    def key_sign(self, i, row):
+        """SXTB or SXTH of a narrow scalar argument: its declared low bits with the sign extended."""
+        if row.tag != "sbfm" or row.fields[0]:
+            return None
+        _, _, r, s, rn, _ = row.fields
+        v = self.regs.get(rn)
+        if v is None or v.raw is None or r:
+            return None
+        bits = self.search.scalars[v.raw].bits
+        if bits >= 32 or s + 1 != bits:
+            return None
+        key = f"(key{v.raw} s)"
+        proof = f"Exit.keySign {v.wide} {bits} (by decide)"
+        return widened(f"(BitVec.signExtend 32 {key})", selem=(key, bits, 32)), proof
+
     def operand(self, r, width):
         """Comparison operand as text, element, constant and difference."""
         if r == 31:
-            return (f"0#{width}", None, 0, None)
+            return (f"0#{width}", None, 0, None, None)
         v = self.regs[r]
         if width == 64:
             elem = v.elem if v.elem and v.elem[1] == 64 else None
             if v.raw is not None and self.search.scalars[v.raw].bits == 64:
                 elem = (v.wide, 64)
             diff = v.diff if v.diff and v.low is None else None
-            return (v.wide, elem, v.const, diff)
+            return (v.wide, elem, v.const, diff, v.selem if v.selem and v.selem[2] == 64 else None)
         text, _ = low32(v)
         elem = v.elem
         if v.raw is not None:
@@ -489,7 +530,7 @@ class Walk:
             text = f"(key{v.raw} s)" if bits == 32 else f"(BitVec.setWidth 32 {v.wide})"
             elem = (text, 32) if bits == 32 else None
         const = None if v.const is None else v.const % 2**32
-        return (text, elem, const, v.diff if v.low else None)
+        return (text, elem, const, v.diff if v.low else None, v.selem if v.selem and v.selem[2] == 32 else None)
 
     def difference(self, row, width):
         t, f = row.tag, row.fields
@@ -504,12 +545,19 @@ class Walk:
         t, f = row.tag, row.fields
         width = 64 if f[0] else 32
         machine, lemma, expr, facts, rules = self.substitute(i, row, flag_value.nzcv, flags=None)
+        ext = self.key_extended(row)
+        if ext:
+            rules = [*rules, f"Exit.keyExt _ {ext[1]} (by decide)"]
         end = lemma.index(f" = {machine} by ")
         term = re.sub(r"\bg\b", f"{self.state}.g", re.sub(r"\bsp\b", f"{self.state}.sp", lemma[len("(show "):end]))
         self.lines += self.equation(f"z{i}", machine, lemma, facts, rules)
         if t in ("andsImm", "andsShift"):
             value = expr.removeprefix("FlagValue.logical ")
             return Flags(i, width, term, value)
+        if ext:
+            key = f"(key{ext[0]} s)"
+            b = (f"(BitVec.signExtend 32 {key})", None, None, None, (key, ext[1], 32))
+            return Flags(i, width, term, None, self.operand(f[4], 32), b, None)
         if t not in ("subsImm", "subsShift") or t == "subsShift" and (f[1] or f[3]):
             return Flags(i, width, term, None)
         left = f[2] if t == "subsImm" else f[4]
@@ -704,7 +752,7 @@ class Walk:
         fact = self.fact(r)
         k = 32 * high + low
         width = 64 if high else 32
-        text, elem, _, _ = self.operand(r, width)
+        text, elem = self.operand(r, width)[:2]
         _, rules = low32(v)
         if high:
             rules = []

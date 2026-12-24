@@ -369,5 +369,42 @@ theorem pickW (inc inv : Bool) (c fl : BitVec 4) (a b : BitVec 64) {p : Bool}
         else Conditional.alter inc inv (BitVec.setWidth 32 b)) := by
   subst h; rfl
 
+private theorem toInt_signExtend {w v : Nat} (h : w ≤ v) (x : BitVec w) :
+    (BitVec.signExtend v x).toInt = x.toInt :=
+  BitVec.toInt_signExtend_of_le h
+
+/-- Sign extension keeps equality. -/
+theorem eqSigned {w v : Nat} (h : w ≤ v) (x y : BitVec w) :
+    (BitVec.signExtend v x == BitVec.signExtend v y) = (x == y) := by
+  apply Bool.eq_iff_iff.mpr
+  rw [beq_iff_eq, beq_iff_eq, ← BitVec.toInt_inj, toInt_signExtend h, toInt_signExtend h, BitVec.toInt_inj]
+
+/-- Sign extension keeps the signed order. -/
+theorem sltSigned {w v : Nat} (h : w ≤ v) (x y : BitVec w) :
+    BitVec.slt (BitVec.signExtend v x) (BitVec.signExtend v y) = BitVec.slt x y := by
+  simp only [BitVec.slt, toInt_signExtend h]
+
+theorem sleSigned {w v : Nat} (h : w ≤ v) (x y : BitVec w) :
+    BitVec.sle (BitVec.signExtend v x) (BitVec.signExtend v y) = BitVec.sle x y := by
+  simp only [BitVec.sle, toInt_signExtend h]
+
+/-- An operand extended with SXTB or SXTH from an argument register: its declared low bits. -/
+theorem keyExt (r : BitVec 64) (w : Nat) (hw : w ≤ 32) :
+    BitVec.signExtend 32 (BitVec.setWidth w (BitVec.setWidth 32 r)) =
+      BitVec.signExtend 32 (r.extractLsb' 0 w) := by
+  congr 1
+  apply BitVec.eq_of_toNat_eq
+  rw [BitVec.toNat_setWidth, BitVec.toNat_setWidth, BitVec.extractLsb'_toNat, Nat.shiftRight_zero,
+    Nat.mod_mod_of_dvd _ (Nat.pow_dvd_pow 2 hw)]
+
+/-- SXTB or SXTH of an argument register extends the sign of its declared low bits. -/
+theorem keySign (r : BitVec 64) (w : Nat) (hw : w ≤ 32) :
+    BitVec.setWidth 64 (BitVec.signExtend 32 (BitVec.setWidth w (BitVec.setWidth 32 r))) =
+      BitVec.setWidth 64 (BitVec.signExtend 32 (r.extractLsb' 0 w)) := by
+  congr 2
+  apply BitVec.eq_of_toNat_eq
+  rw [BitVec.toNat_setWidth, BitVec.toNat_setWidth, BitVec.extractLsb'_toNat, Nat.shiftRight_zero,
+    Nat.mod_mod_of_dvd _ (Nat.pow_dvd_pow 2 hw)]
+
 end CertiFFI.Card.Entry.CallSafety.Exit
 end

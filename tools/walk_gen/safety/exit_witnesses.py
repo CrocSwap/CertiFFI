@@ -57,12 +57,24 @@ class _Resize:
         return Bits(x.value, self.width)
 
 
+class _Extend:
+    """`BitVec.signExtend w e`, in the same way."""
+
+    def __init__(self, width):
+        self.width = width
+
+    def __pow__(self, x):
+        sign = x.value >> (x.width - 1) & 1
+        return Bits(x.value - (sign << x.width), self.width)
+
+
 def _evaluator(plan):
     """Evaluate the exit test on candidate inputs. Lean decides the chosen cases again."""
     def translate(text):
         text = _lambda(plan, text, {})
         text = re.sub(r"\((\d+) : Nat\)", r"\1", text)
         text = re.sub(r"BitVec\.setWidth (\d+) ", r"Resize(\1)**", text)
+        text = re.sub(r"BitVec\.signExtend (\d+) ", r"Extend(\1)**", text)
         text = re.sub(r"(\d+)#(\d+)", r"Bits(\1,\2)", text)
         for old, new in (("&&&", "&"), ("|||", "|"), ("^^^", "^"), ("~~~", "~"),
                          ("<<<", "<<"), (">>>", ">>")):
@@ -74,18 +86,18 @@ def _evaluator(plan):
     right = None if plan.hit.rel in ("bit", "nobit") else translate(plan.hit.right)
     if plan.hit.rel in ("bit", "nobit"):
         k = int(plan.hit.right)
-        return lambda values: (eval(left, dict(values, Bits=Bits, Resize=_Resize, __builtins__={}))
+        return lambda values: (eval(left, dict(values, Bits=Bits, Resize=_Resize, Extend=_Extend, __builtins__={}))
                                .value >> k & 1) == (plan.hit.rel == "bit")
     if plan.hit.rel in ("slt", "sle"):
         def order(a, b):
             a, b = ((v ^ 1 << z.width - 1) for v, z in ((a.value, a), (b.value, b)))
             return a < b or plan.hit.rel == "sle" and a == b
-        return lambda values: order(*(eval(side, dict(values, Bits=Bits, Resize=_Resize, __builtins__={}))
+        return lambda values: order(*(eval(side, dict(values, Bits=Bits, Resize=_Resize, Extend=_Extend, __builtins__={}))
                                       for side in (left, right)))
     compare = {"eq": int.__eq__, "ne": int.__ne__, "le": int.__le__, "lt": int.__lt__}[plan.hit.rel]
 
     def hit(values):
-        env = dict(values, Bits=Bits, Resize=_Resize, __builtins__={})
+        env = dict(values, Bits=Bits, Resize=_Resize, Extend=_Extend, __builtins__={})
         return compare(eval(left, env).value, eval(right, env).value)
     return hit
 
