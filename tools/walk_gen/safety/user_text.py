@@ -36,8 +36,8 @@ def files(path, out, ns, attempt, proofs):
     the file that Lean compiles."""
     user, digest = path.read_bytes(), json.loads((out / "before.json").read_text())["author"]
     if not sha256(user).hexdigest() == digest == sha256((out / "input.lean").read_bytes()).hexdigest():
-        raise ValueError("your file changed during the run, or the tool did not keep it as it was. Run it again. "
-                         "If this message comes back, report it to the tool owner")
+        raise ValueError("your file changed during the run, or the tool did not keep it as it was. Run it again "
+                         "and leave the file alone until the end. If this message comes back, report it to the tool owner")
     compiled(user, (out / "Author.lean").read_bytes(), ns, attempt, proofs)
 
 
@@ -45,7 +45,7 @@ def begin(copy, ns, attempt):
     """Where the user's text begins in the file that Lean compiles."""
     head = HEAD.format(ns).encode()
     if not copy.startswith(head):
-        _refuse(f"{WHAT}: it has another head")
+        _refuse(f"{WHAT}: the first lines, which the tool writes itself, are not as expected")
     return len(head) + len(BUDGET) * (attempt == 1 and copy.startswith(BUDGET, len(head)))
 
 
@@ -62,11 +62,11 @@ def compiled(user, copy, ns, attempt, proofs):
         gap, after = (b"\n    ", b"\n") if i == len(proofs) else (b" ", b"")
         if not (at <= start - len(gap) and copy[start - len(gap):start + 2] == gap + b"by"
                 and start < stop and copy.startswith(after, stop)):
-            _refuse(f"{WHAT}: proof {i} is not where it belongs")
+            _refuse(f"{WHAT}: proof {i} is in the wrong place")
         kept.append(copy[at:start - len(gap)])
         at = stop + len(after)
     if not proofs:
-        _refuse(f"{WHAT}: it has no proof")
+        _refuse(f"{WHAT}: it contains no proof")
     _same(user, b"".join(kept) + copy[at:], WHAT)
 
 
@@ -76,5 +76,5 @@ def offered(user, copy):
     same = next((i for i, (a, b) in enumerate(zip(user, copy)) if a != b), min(len(user), len(copy)))
     # The user's text can go on with the same letters as ` by`.
     if not any(copy.startswith(b" by" + user[i:] + b"\n", i) for i in range(max(0, same - 3), same + 1)):
-        _same(user, copy[:len(user)], "the file for pass 2 does not hold your file")
-        _refuse("the file for pass 2 does not hold your file")
+        _same(user, copy[:len(user)], "the file that the tool wrote for pass 2 does not contain your text unchanged")
+        _refuse("the file that the tool wrote for pass 2 does not contain your text unchanged")

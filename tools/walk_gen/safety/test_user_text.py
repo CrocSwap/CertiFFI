@@ -64,7 +64,7 @@ class UserTextTests(unittest.TestCase):
         self.refused("line 5 differs|line 6 differs", ONE, lambda s: s + "def h := 1\n")
 
     def test_head(self):
-        self.refused("another head", ONE, lambda s: s.replace("open CertiFFI", "open Other CertiFFI", 1))
+        self.refused("the first lines, which the tool writes itself", ONE, lambda s: s.replace("open CertiFFI", "open Other CertiFFI", 1))
         self.refused("line 1 differs", ONE, lambda s: s.replace("Certify\n", "Certify\nopen Nat\n", 1))
 
     def test_proof_places(self):
@@ -98,6 +98,13 @@ class UserTextTests(unittest.TestCase):
                         with self.assertRaisesRegex(ValueError, "your file changed during the run"):
                             user_text.files(user, out, "Test", 1, proofs(copy, 1))
 
+    def test_read_wrong_from_the_start(self):
+        """Copy, generator and text search can agree with each other and still not with the user's file."""
+        read = ONE.replace("U @ x0", "U @ x1")
+        copy = matrix.author(read, "Test", 1)[0].encode()
+        with self.assertRaisesRegex(ValueError, "line 4 differs.*fault of the tool"):
+            user_text.compiled(ONE.encode(), copy, "Test", 1, proofs(copy, 1))
+
     def test_pass_two(self):
         text = ONE + " by\n  rfl\n"
         self.check(text, attempt=2)
@@ -110,7 +117,7 @@ class UserTextTests(unittest.TestCase):
             with self.subTest(text=text):
                 user_text.offered(text.encode(), copy.encode())
                 for old, new in (("x + 4", "x + 7"), ("A comment", "No comment"), ("models f", "models g")):
-                    with self.assertRaisesRegex(ValueError, "does not hold your file.*fault of the tool"):
+                    with self.assertRaisesRegex(ValueError, "does not contain your text unchanged.*fault of the tool"):
                         user_text.offered(text.encode(), copy.replace(old, new, 1).encode())
 
 

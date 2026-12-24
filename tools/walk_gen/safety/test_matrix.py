@@ -840,7 +840,7 @@ certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi
         def passed(elf, user, attempt, out, ns, folder, result, interrupted):
             self.assertIs(interrupted, False)  # Only on request.
             (out / "acceptance.log").write_text('{"theorem":"Demo.a.certified"}')
-            result.update(status="pass", stage="complete", accepted={"theorem": "Demo.a.certified"})
+            result.update(status="pass", stage="complete", accepted={"theorem": "Demo.a.certified"}, proofs=[])
         for changed in (False, True):
             with self.subTest(changed=changed), TemporaryDirectory() as tmp:
                 root = Path(tmp)
@@ -857,8 +857,11 @@ certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi
                     with patch.object(matrix, "inventory", side_effect=states), \
                             patch.object(matrix, "run_case", passed), \
                             patch.object(matrix, "summary", return_value=""), \
+                            patch.object(matrix.user_text, "files") as compared, \
                             patch.object(sys, "argv", argv), redirect_stdout(StringIO()):
                         self.assertEqual(main(), int(changed))
+                    # The path is the one of the command line.
+                    self.assertEqual(str(compared.call_args[0][0]), argv[argv.index("--author") + 1])
                 finally:
                     os.chdir(before)
                 self.assertEqual("certified" in (root/"out/result.json").read_text(), not changed)
