@@ -90,11 +90,13 @@ or pauses, more settings count. They must be the same after every interruption a
 able to change some of them. We haven't checked every other setting that it can change. Hardware errors (SError) and
 fast interrupts (FIQ) are not covered, because the processor model never raises them.
 
-We have five small worked examples. Four have interrupts: three for the comparison and one for signing. In each of
-these four, all conditions on the machine, the start and Linux hold together, for any number of interrupts. In the
-first, the function compares two numbers that are both 0, and the interrupts come before its first instruction. In the
-next two, they come between its first and second instruction. One of these compares 0 with 0 again. The other compares
-two different numbers, and the two values that the first instruction has loaded are still there after the interrupts.
+For runs that Linux interrupts or pauses, we have five small worked examples. Four have interrupts: three for the
+comparison and one for signing. Each of the three results also has an example without an interruption. In each of the
+four with interrupts, all conditions on the machine, the start and Linux hold together, for any number of interrupts.
+In the first, the function compares two numbers that are both 0, and the interrupts come before its first instruction.
+In the next two, they come between its first and second instruction. One of these compares 0 with 0 again. The other
+compares two different numbers, and the two values that the first instruction has loaded are still there after the
+interrupts.
 
 The signing example among these four uses the secret keys 1 and 2, a message hash of 32 zero bytes and no extra data.
 The interrupts come before the first instruction, and then the function runs to its end without another one. So it
@@ -132,11 +134,14 @@ measured on a GB10.
   or a device, and it returns after that, the result above holds, if Linux gives everything back each time. We don't
   claim anything yet for a run with a page fault. We don't prove that an interrupted run always returns. Our only
   worked example of an interrupted signing run has the interrupts before the first instruction and none while the
-  function is signing.
-  Without interruptions, we prove that there is a run that returns. The proof also gives a limit for its number of
-  steps, but that limit is so large that it says nothing about time.
+  function is signing. Without interruptions, we prove that there is a run that returns. The proof also gives a limit
+  for its number of steps, but that limit is so large that it says nothing about time.
 - **It doesn't promise success.** The function may report failure, and we don't say when. If it reports success, the
   secret key was in the valid range.
+- **"Valid" has an exact meaning.** The signature passes the ECDSA check of the standard SEC 1 (section 4.1.4), from
+  the 32-byte hash on, for the public key that belongs to the given secret key. In addition, its second part, s, is at
+  most half the group order. The function neither takes nor returns a public key. If the secret key in memory is not
+  the one that the caller means, the signature is valid for that other key.
 - **The caller has duties.** The output (65 bytes) and the 4,128 bytes of stack below the stack pointer must not
   overlap each other, the inputs or the program. All addresses lie below 2^48. The program's code and tables, the
   inputs, the output and these 4,128 bytes of stack must all be in RAM when the function starts, and the output and the
@@ -145,8 +150,15 @@ measured on a GB10.
 - **It clears its scratch memory and some registers.** Whether signing succeeds or fails, it clears its 4 KiB of
   scratch memory and registers x1 to x18. This does not cover copies that Linux makes of registers or memory if it
   pauses the function.
-- **It isn't a constant-time result**, and it makes no separate promise about how the one-time secret number (the nonce)
-  is chosen.
+- **It isn't a constant-time result.** The claim is about the output. It doesn't say that nothing else gives away
+  something about the secret key, for example the running time or what is left in registers that the function doesn't
+  clear.
+- **It doesn't promise that the one-time secret number (the nonce) is chosen well.** The statement says only that the
+  signature of a successful run belongs to one of the first 256 candidates of our Lean model of RFC 6979, for this key,
+  this hash and the extra data, if there is any. The model always uses HMAC-SHA256. The statement doesn't say that it
+  is the first usable candidate, which RFC 6979 demands. So a program could meet our claim and still choose among the
+  candidates in a way that gives the key away after many signatures. This is a gap in the claim, not a fault that we
+  found in the program.
 - **It is about one exact program file** ([claims.tsv](CertiFFI/Programs/Signer/Evidence/claims.tsv) names it). It may
   be loaded at any address that is a multiple of 4096, as long as the function's code and tables lie below 2^48. Linux
   normally picks such an address at random. Our worked example with interrupts uses one fixed address. For a second
@@ -166,8 +178,9 @@ measured on a GB10.
   they may not hold on a real processor, because our Arm model assumes more ordering than Arm guarantees. The same is
   true for theorems about several threads that contain steps of Linux, if several threads, or Linux and another thread,
   use the same memory at the same time. These are known defects, and they are not repaired yet.
-- **The output is 65 bytes long.** On success, the signature is the first 64, and the claim says nothing about the last
-  one. On failure, all 65 are zero.
+- **The output is 65 bytes long.** On success, the first 64 are the signature: r and then s, 32 bytes each, highest
+  byte first. This is not the DER form. The claim says nothing about the last byte, so don't rely on it. On failure,
+  all 65 are zero. The function returns 1 in X0 for success and 0 for failure.
 
 For the full details, see the [theorem](CertiFFI/Programs/Signer/Function/Card/CTKernel/KernelPageAddress.lean) and its
 [conditions](CertiFFI/Programs/Signer/Function/Card/CTKernel/EntryCard.lean),
