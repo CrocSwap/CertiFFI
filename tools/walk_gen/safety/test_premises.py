@@ -207,9 +207,11 @@ def declared(kind, header):
         facts |= stack(size)
     if facts:
         return facts
-    arrays = [(view, 0 if name == "Row" else bits(name) // 8, f"s.regs.gpr[{reg}]", rule, int(size))
+    # `sameLength a` takes the length of the first array.
+    arrays = [(view, 0 if name == "Row" else bits(name) // 8, f"s.regs.gpr[{reg}]", rule, int(size or 0))
               for view, name, reg, rule, size in
-              re.findall(r": (ro|rw|wo)(?:Array|Table) (\w+) @ x(\d+) (length|endAt|fixed) x?(\d+)\)", line)]
+              re.findall(r": (ro|rw|wo)(?:Array|Table) (\w+) @ x(\d+) (?:(length|endAt|fixed) x?(\d+)|sameLength \w+)\)",
+                         line)]
     scalars = [(bits(name), f"s.regs.gpr[{reg}]") for name, reg in re.findall(r": (U\d*) @ x(\d+)\)", line)]
     if not arrays:
         return {f"{reg} = a{i}": MODEL for i, (_, reg) in enumerate(scalars)} if kind == "values" else {}
@@ -249,7 +251,7 @@ def declared(kind, header):
                  (f"{count} = Exit.elem {size} (base0 s) xs.length" if rule == "endAt"
                   else f"{count}.toNat = xs.length"): COUNT}
         if len(arrays) == 2:
-            facts["xs.length = ys.length"] = "If two arrays are declared, they must have equal length"
+            facts["xs.length = ys.length"] = "must both have the number of elements in"
         for i, (name, (_, w, *_)) in enumerate(zip(names, arrays)):
             facts |= {f"(base{i} s).toNat + {w} * xs.length ≤ 2^55": limit, f"(base{i} s).toNat % {w} = 0": ALIGNED,
                       f"i < {name}.length ⊢ ReadOK s (initial s).V (Exit.elem {w} (base{i} s) i) {w} {name}[i]": BYTES}
@@ -448,7 +450,8 @@ def message(name):
         stage="complete", status="pass", layout="Demo", symbol="f", abi=kind,
         value_array=name == "values over array", calls=len(names) > 1, frames={"f": size} if size else {},
         accepted={"certificates": [{"theorem": f"Demo.{n}.certified", "model": n} for n in names],
-                  "claims": [f"{n}: compared" for n in names]}))
+                  "claims": [f"{n}: compared" for n in names],
+                  "interface": [re.sub(r"\s", "", line) for line in header.split("\n") if line.startswith("certify")]}))
 
 
 def generate(header, ops):
@@ -562,6 +565,9 @@ SHAPES = {
                          + KEEP + "models f\n", find_word(False)),
     "search for place or null": ("search", "certify Demo.f (a : roArray U32 @ x0 length x1) (k : U32 @ x2) "
                                  "returns ptr a @ x0 or null" + KEEP + "models f\n", find_word(True)),
+    "search in two of one length": ("search", "certify Demo.f (a : roArray U32 @ x0 length x2) "
+                                   "(b : roArray U32 @ x1 sameLength a) returns ptr a @ x0" + KEEP + "models f\n",
+                                   find_difference(False)),
     "search in two": ("search", "certify Demo.f (a : roArray U32 @ x0 length x2) (b : roArray U32 @ x1 length x2) "
                       "returns ptr a @ x0" + KEEP + "models f\n", find_difference(False)),
     "search in second or null": ("search", "certify Demo.f (a : roArray U32 @ x1 length x2) "

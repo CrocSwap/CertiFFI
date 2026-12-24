@@ -214,7 +214,7 @@ FORMS = {
     "Array": ("array", "array to end", "array and scalar", "search with key"),
     "TwoArrays": ("search",),
     "Search": ("search to end", "search to end or null", "search for place", "search for place or null"),
-    "SearchTwo": ("search in two", "search in second or null"),
+    "SearchTwo": ("search in two", "search in two of one length", "search in second or null"),
     "ArrayLoop": ("values over array",),
     "NumberLoop": ("values",),
     "Tables": ("table", "table at any address"),

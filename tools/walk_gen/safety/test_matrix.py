@@ -1116,3 +1116,21 @@ class ShiftTests(unittest.TestCase):
         self.assertLess(text.index(matrix.DEPENDS), text.index(matrix.SHIFTS))
         self.assertLess(text.index(matrix.SHIFTS), text.index(matrix.TIME))
 
+
+class SameLengthTests(unittest.TestCase):
+    """M3 and R1 0c8c: every search with two arrays names their equal length, also with `sameLength`."""
+
+    def text(self, line):
+        return matrix.same_length({"accepted": {"interface": [line], "certificates": [{}]}})
+
+    def test_every_form_of_two_arrays(self):
+        named = (" `a` and `b` must both have the number of elements in X2. If your function gets a length of its own "
+                 "for each, this pass does not compare them.")
+        for line, want in [
+                ("certifyDemo.f(a:roArrayU32@x0lengthx2)(b:roArrayU32@x1lengthx2)returnsx0", named),
+                ("certifyDemo.f(a:roArrayU32@x0lengthx2)(b:roArrayU32@x1sameLengtha)returnsx0", named),
+                ("certifyDemo.equal(a:roArrayU32@x0endAtx1)(b:roArrayU32@x2sameLengtha)returnsx0", matrix.SAME),
+                ("certifyDemo.f(a:roArrayU32@x0lengthx2)(b:roArrayU32@x1lengthx3)returnsx0", matrix.SAME),
+                ("certifyDemo.f(a:roArrayU32@x0lengthx1)(k:U32@x2)returnsx0", "")]:
+            with self.subTest(line=line):
+                self.assertEqual(self.text(line), want)

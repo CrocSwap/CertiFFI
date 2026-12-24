@@ -937,6 +937,39 @@ def shifts_at_run_time(words):
     return any((w & 0x7FE0F000) == 0x1AC02000 and (w >> 10) & 3 != 3 for w in words)
 
 
+SAME = " If two arrays are declared, they must have equal length."
+_ARRAYS = re.compile(r"\((\w+):\w*Array\w*@x\d+(?:(length|endAt)x(\d+)|sameLength(\w+))\)")
+_ANY_ARRAY = re.compile(r"\(\w+:\w*Array")
+
+
+def same_length(report):
+    """M3 (D3968, R3 last-words.md): two arrays of a search with one length register, named. Without the certify lines,
+    or with endAt, the general sentence stays. Every line with two or more arrays gets one of the two (R1 0c8c)."""
+    lines = report["accepted"].get("interface", ())
+    if not lines:
+        return SAME
+    several = len(report["accepted"]["certificates"]) > 1
+    out = ""
+    for line in lines:
+        arrays = _ARRAYS.findall(line)
+        if len(_ANY_ARRAY.findall(line)) < 2:
+            continue
+        # The first array names the length; each other one has the same register or `sameLength` of an earlier one.
+        first = arrays[0] if arrays else ("", "", "", "")
+        same = (len(arrays) == len(_ANY_ARRAY.findall(line)) and first[1] == "length"
+                and all((kind == "length" and reg == first[2]) or (not kind and other in [a[0] for a in arrays[:i]])
+                        for i, (_, kind, reg, other) in enumerate(arrays[1:], 1)))
+        if not same:
+            out += SAME if SAME not in out else ""
+            continue
+        names = [f"`{name}`" for name, *_ in arrays]
+        both = ", ".join(names[:-1]) + " and " + names[-1]
+        head = f"For {re.match(r'certify(?:\w+\.)*(\w+)', line)[1]}, " if several else ""
+        out += (f" {head}{both} must {'both' if len(names) == 2 else 'all'} have the number of elements in "
+                f"X{first[2]}. If your function gets a length of its own for each, this pass does not compare them.")
+    return out
+
+
 def unsigned(text):
     """Hint E, or "": the signs on words in the definitions. Unsigned: an order sign outside toNat, toInt, lengths
     and measures (as runtime-arch's count of the 399 files read it), `/`, `%`, a shift right, `ult`, `ule`, `udiv`
@@ -1019,7 +1052,7 @@ def conditions(report):
     if report["abi"] == "search":
         grant = ("Every declared array must be readable over its full length, even past the element "
                  "where the loop stops. Each must be aligned to its element size, with exclusive end "
-                 "at most 2^55." + bound + " If two arrays are declared, they must have equal length.")
+                 "at most 2^55." + bound + same_length(report))
     if report["abi"] in ("map", "overlap", "fixed"):
         what, inputs = {
             "map": ("a writable destination, its old contents if the header "
