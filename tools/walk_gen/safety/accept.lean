@@ -802,8 +802,10 @@ unsafe def accept (ns layout : Name) (request : String) : IO Json := do
       if new.contains n then fail s!"{n} is declared twice"
       new := new.insert n ci
       if m == ns ++ `Author then written := written.insert n else machine := machine.insert n
-  -- The same constants are replayed below.
-  for (m, allowed) in later ns layout asked do
+  -- Every module after the author's file needs a rule. The same constants are replayed below.
+  for m in (mods.dropWhile (· != ns ++ `Author)).drop 1 do
+    let some allowed := (later ns layout asked).lookup m
+      | fail s!"no rule says which names of the author file {m} may use"
     let some consts := parts.lookup m | fail s!"missing module {m}"
     untouched written allowed consts
   let library ← importModules imports {}
