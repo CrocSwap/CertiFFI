@@ -6,11 +6,11 @@ public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.Cards
 /-! The D2775 comparator uses the equivalent direct form from D2767.
 The statements retain the architecture proof as an explicit open input. -/
 namespace CertiFFI.Programs.Signer.Runtime.EntryCard
+open CertiFFI.Card.Interrupt.Entry
 open OSWitness.Contract OSWitness.Machine OSWitness.Linux OSWitness.Deploy
 open OSWitness.Standard IsaWitness.Std.UserView
 open OSWitness.Standard.SealStep OSWitness.Standard.SealHardware OSWitness.Deploy.MemLink
 open OSWitness.Standard.V1ProcessFrame (Source)
-open CertiFFI.Programs.Signer.Function.Card.LessThanBit (CardReturned)
 open IsaWitness.Std (State)
 set_option autoImplicit false
 set_option maxRecDepth 40000

@@ -11,6 +11,7 @@ public import CertiFFI.Card.Rules.Release.Export.CardJoinKit
 
 public section
 namespace CertiFFI.Programs.Signer.Function.Card.LessThanBit.EntryTransfer
+open CertiFFI.Card.Interrupt.Entry (HostCfg)
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.UserView IsaWitness.ModelIface.Model
 open IsaWitness.Std.Cycle.InstrFrame IsaWitness.Std.Cycle.Proof IsaWitness.Std.Release
 open CertiFFI.Card.Rules.Release.Export

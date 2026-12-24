@@ -8,9 +8,9 @@ the real system preserve the projected result and logical caller frame.
 The limit on writes at an attempted instruction uses the actual prefix. -/
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Runtime.EntryCard
+open CertiFFI.Card.Interrupt.Entry
 open OSWitness.Contract OSWitness.Machine OSWitness.Linux OSWitness.Deploy
 open OSWitness.Standard.SealStep OSWitness.Standard.SealHardware OSWitness.Deploy.MemLink
-open CertiFFI.Programs.Signer.Function.Card.LessThanBit (CardReturned)
 open IsaWitness.Std (State)
 open IsaWitness.Std.MemModel IsaWitness.Std.MemModel.Bridge
 set_option autoImplicit false
@@ -49,7 +49,7 @@ theorem XL.returns {e : LArgs} (x : XL r e k s)
     (valid : Config k s) (cover : Coverage r.main (SignerFootprint r) Config k s e.ret) :
     Returns r M k s 35 e.ret (fun _ _ => False)
       (resultFrame r k s (SignerFootprint r) 0 (fun v => v = (e.a.lessThanBit e.b).toBitVec)) :=
-  h.returns (lessThanBit r e k s x) valid cover (stable_constant _) (fun _ hv => hv)
+  Inputs.returns h (lessThanBit r e k s x) valid cover (stable_constant _) (fun _ hv => hv)
 
 theorem XL.actual {e : LArgs} (x : XL r e k s)
     (h : Inputs r D M C (SignerFootprint r) Config)

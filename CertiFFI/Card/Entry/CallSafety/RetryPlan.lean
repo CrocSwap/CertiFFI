@@ -3,7 +3,7 @@ module
 public import CertiFFI.Card.Entry.Interrupted
 public import CertiFFI.Card.Entry.CallSafety.LayoutPlan
 public import CertiFFI.Card.Walk.ByteBudget
-public import CertiFFI.Programs.Signer.Function.Card.CTKernel.CT0ReplayPlan
+public import CertiFFI.Card.Interrupt.Entry.CT0ReplayPlan
 
 /-! From one retry proof per listing row to the retry condition on a whole access plan. -/
 @[expose] public section

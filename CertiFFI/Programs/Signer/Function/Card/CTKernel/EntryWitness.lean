@@ -17,6 +17,7 @@ directly on a concrete GB10-shaped state derived from `Seal.ArchWitness.stateOf 
 Zero `sorry`, zero axioms; no execution is claimed here (proofs attach in Phase 2e). -/
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.Card.CTKernel
+open CertiFFI.Card.Interrupt.Entry
 open ArmFull ArmFull.Functions
 open OSWitness.Contract OSWitness.Machine OSWitness.Linux OSWitness.Deploy
 open OSWitness.Deploy.MemLink
@@ -32,7 +33,6 @@ open CertiFFI.Card.OS.Standard
 open CertiFFI.Card.Rules.Release.Export
 open CertiFFI.Card.Rules.Release.Export.KitMem (TagClosed)
 open CertiFFI.Programs.Signer.Function.Card.EcdsaSign
-open CertiFFI.Programs.Signer.Function.Card.LessThanBit (HostCfg)
 open CertiFFI.Programs.Signer.Runtime (LaunchRecord SignerFootprint)
 open CertiFFI.Programs.Signer.Runtime.EntryCard
 open CertiFFI.Programs.Signer.Runtime.Seal.ProgramWitness

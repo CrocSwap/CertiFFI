@@ -15,6 +15,7 @@ public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.Joint
 - Exhibits joint inhabitation on the concrete entry witnesses (`entryAccessWitness`). -/
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Runtime.EntryCard
+open CertiFFI.Card.Interrupt.Entry
 open OSWitness.Contract OSWitness.Machine OSWitness.Linux OSWitness.Deploy
 open OSWitness.Deploy.V1 OSWitness.Standard OSWitness.Standard.V1Cfg
 open OSWitness.Chip (idViewOf)

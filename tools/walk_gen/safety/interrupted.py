@@ -180,7 +180,7 @@ def _function(fn, functions, body, namespace, layout):
     return section(f"{namespace}.{layout}.{fn.name}", f"""{_rows(fn)}
 /-- `Spec` for executions that the kernel interrupts. -/
 def InterruptedSpec (img : Image) (shape : {s.shape}) (f : {s.domain}) : Prop :=
-  shape = abi ∧ ∀ (launch : CertiFFI.Programs.Signer.Runtime.LaunchRecord) (declared : BitVec 64 → Prop)
+  shape = abi ∧ ∀ (launch : CertiFFI.Card.Interrupt.Entry.Launch) (declared : BitVec 64 → Prop)
     (kernel : OSWitness.Linux.LinuxK) (E : Env) (s : State){binders},
     {arrows} →
     Interrupted.Outcome launch declared kernel E s (fun dst => {s.result})
@@ -195,7 +195,7 @@ def Stated {{model : {s.domain}}} (_ : Spec image abi model) : Prop :=
 """).replace("set_option maxRecDepth 16000", "set_option maxRecDepth 40000").replace(
         "set_option maxHeartbeats 2000000", "set_option maxHeartbeats 4000000").replace(
         "open CertiFFI.Card.Interrupt\n",
-        "open CertiFFI.Card.Interrupt\nopen CertiFFI.Programs.Signer.Function.Card.CTKernel\n")
+        "open CertiFFI.Card.Interrupt\nopen CertiFFI.Card.Interrupt.Entry\n")
 
 
 def _body(image, name):

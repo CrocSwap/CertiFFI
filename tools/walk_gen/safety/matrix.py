@@ -397,7 +397,7 @@ INTERRUPTED = (
     "fetched through an address translation that the architecture leaves open, and a kernel that gives back "
     "the same registers, declared memory and processor settings after every interruption. All of these are "
     "assumed, not proved. The full conditions are Entry and Physical in CertiFFI/Card/Entry/Interrupted.lean "
-    "and Fetches in CertiFFI/Programs/Signer/Function/Runtime/EntryCard/Actual.lean. Under them, every "
+    "and Fetches in CertiFFI/Card/Interrupt/Entry/Actual.lean. Under them, every "
     "execution that returns has, at its first return, the same user registers and declared memory as the "
     "certified run, and on the way none of its instructions changes a byte outside the area the certificate "
     "allows. A signal handler on this thread, a debugger that changes registers and a system call are not "

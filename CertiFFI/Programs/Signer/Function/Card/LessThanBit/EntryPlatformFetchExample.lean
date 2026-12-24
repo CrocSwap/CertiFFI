@@ -5,6 +5,7 @@ public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.EntryPlatformEn
 
 public section
 namespace CertiFFI.Programs.Signer.Function.Card.LessThanBit.EntryPlatformEndpoint
+open CertiFFI.Card.Interrupt.Entry (HostCfg)
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.UserView
 open OSWitness.Contract OSWitness.Deploy OSWitness.Standard OSWitness.Machine OSWitness.Linux
 open CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbSealWitness (stS)

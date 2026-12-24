@@ -24,6 +24,7 @@ open CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbData (stS limb
 open CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbFaultWitness (stF)
 open Sail ArmFull ArmFull.Functions
 namespace CertiFFI.Programs.Signer.Function.Card.LessThanBit.ExitRCert
+open CertiFFI.Card.Interrupt.Entry (HostCfg)
 open ExitRB
 set_option autoImplicit false
 set_option maxRecDepth 20000

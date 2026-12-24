@@ -4,6 +4,7 @@ public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.TraceBinding
 
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Runtime.EntryCard
+open CertiFFI.Card.Interrupt.Entry
 open OSWitness.Contract OSWitness.Machine OSWitness.Linux OSWitness.Deploy
 open OSWitness.Standard.SealStep OSWitness.Standard.SealHardware OSWitness.Deploy.MemLink
 open CertiFFI.Card.Interrupt IsaWitness.Chip IsaWitness.Std
@@ -19,7 +20,6 @@ open IsaWitness.Std.MemModel.Bridge IsaWitness.Std.MemModel.Bridge.WalkDisj
 open IsaWitness.Std.MemModel.Bridge.WalkDisj.Origins
 open CertiFFI.Card.Rules.Release.Export.KitMem (TagClosed)
 
-open CertiFFI.Programs.Signer.Function.Card.LessThanBit (CardReturned)
 
 /-- The 35-step bound is for the uninterrupted execution. Every real
 first return also preserves the result and frame, with no own byte changes. -/

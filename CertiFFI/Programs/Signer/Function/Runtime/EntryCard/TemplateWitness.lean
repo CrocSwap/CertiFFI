@@ -3,6 +3,7 @@ module
 public import CertiFFI.Card.Interrupt.Template
 public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.ReadInventory
 public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.Witness
+public import CertiFFI.Card.Interrupt.Entry.TemplateWitness
 
 /-! Capture the controls and guarded-page view on the same state as
 each entry witness. The separate MRS proof does not use FormData. -/
@@ -11,10 +12,6 @@ namespace CertiFFI.Programs.Signer.Runtime.EntryCard
 open CertiFFI.Card.Interrupt
 set_option autoImplicit false
 set_option maxRecDepth 40000
-
-theorem decoderCovered : Covered decoderReads := by
-  unfold Covered
-  decide +kernel
 
 theorem ltbTemplateWitness :
     ∃ r e k s, XL r e k s ∧ Template s s ∧ GuardTemplate s s := by

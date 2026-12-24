@@ -27,6 +27,7 @@ built on the model, so claim review exercises the model run (a) only, which is t
 split as the D2775 reg101 exercise. CT-T and CT-P stay root-only (D2373). -/
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Runtime.EntryCard.CT0
+open CertiFFI.Card.Interrupt.Entry
 open OSWitness.Contract OSWitness.Machine OSWitness.Linux OSWitness.Deploy
 open OSWitness.Standard OSWitness.Standard.SealStep
 open IsaWitness.Std IsaWitness.Std.TwoRun IsaWitness.Std.Leak

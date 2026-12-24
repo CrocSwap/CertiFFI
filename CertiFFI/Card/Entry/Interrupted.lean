@@ -2,10 +2,13 @@
 module
 public import CertiFFI.Card.Interrupt.OriginTop
 public import CertiFFI.Card.Entry.RecordedScope
-public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.Visits
-public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.LiveForm
-public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.RecordedReplay
-public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.Physical
+public import CertiFFI.Card.Interrupt.Entry.Visits
+public import CertiFFI.Card.Interrupt.Entry.LiveForm
+public import CertiFFI.Card.Interrupt.Entry.RecordedReplay
+public import CertiFFI.Card.Interrupt.Entry.Actual
+public import CertiFFI.Card.Interrupt.Entry.HostCfg
+public import CertiFFI.Card.Interrupt.Entry.OnCore
+public import CertiFFI.Card.Interrupt.Entry.TrustVWindow
 
 /-!
 # A certified function gives the same result when the kernel interrupts it
@@ -24,9 +27,7 @@ open IsaWitness.Std.MemModel IsaWitness.Std.MemModel.Bridge IsaWitness.ModelIfac
 open CertiFFI.Card.Walk CertiFFI.Card.Walk.Region CertiFFI.Card.Interrupt
 open CertiFFI.Card.Execution.Assumptions CertiFFI.Card.Rules.Release.Export
 open CertiFFI.Card.Interrupt.Replay KitMem
-open CertiFFI.Programs.Signer.Runtime (LaunchRecord)
-open CertiFFI.Programs.Signer.Runtime.EntryCard
-open CertiFFI.Programs.Signer.Function.Card.LessThanBit (CardReturned HostCfg)
+open CertiFFI.Card.Interrupt.Entry
 attribute [local instance] SveV1Closed.step_StepFacts
 set_option autoImplicit false
 set_option maxRecDepth 20000
@@ -51,7 +52,7 @@ structure Entry (P : VA → Prop) (k : LinuxK) (s : State) : Prop where
 back the same registers, the same bytes and permissions of the declared memory, and the same
 machine settings. A signal handler on this thread, a debugger that changes registers, or a system
 call is not such an interruption. -/
-structure Physical (r : LaunchRecord) (P : VA → Prop) (D : DeploymentConstraints r.os)
+structure Physical (r : Launch) (P : VA → Prop) (D : DeploymentConstraints r.os)
     (M : RealSys) (C : ChipMemConfig) (s : State) : Prop where
   shape : AdequateShape r.main M
   isa : AdequateIsa Rat M
@@ -65,7 +66,7 @@ structure Physical (r : LaunchRecord) (P : VA → Prop) (D : DeploymentConstrain
 
 /-- Every real execution from `s` that returns to `ret` ends, at its first return, with the user
 registers and declared memory of `t`, and no instruction changes a byte outside `W` on the way. -/
-def Result (r : LaunchRecord) (P : VA → Prop) (k : LinuxK) (ret : VA) (W : VA → Prop)
+def Result (r : Launch) (P : VA → Prop) (k : LinuxK) (ret : VA) (W : VA → Prop)
     (s t : State) : Prop :=
   ∀ (D : DeploymentConstraints r.os) (M : RealSys) (C : ChipMemConfig), Physical r P D M C s →
     ∀ xs ks ls l u, RealPath M k s xs ks ls l u → Fetches xs ls →
@@ -76,7 +77,7 @@ def Result (r : LaunchRecord) (P : VA → Prop) (k : LinuxK) (ret : VA) (W : VA 
 def Retry (op : Listing.Op) (align : Nat) : Prop :=
   ∀ {E : Env} {P : VA → Prop} {p : RunStep}, Retired E P p op align → OrdinaryRow P p op.encode
 
-variable {r : LaunchRecord} {P Q : VA → Prop} {plan : AccessPlan} {E : Env} {k : LinuxK}
+variable {r : Launch} {P Q : VA → Prop} {plan : AccessPlan} {E : Env} {k : LinuxK}
   {s t : State} {n : Nat} {pc : VA} {D : DeploymentConstraints r.os} {M : RealSys}
   {C : ChipMemConfig}
 
@@ -185,7 +186,7 @@ def DataIn (Q P : VA → Prop) : Prop := ∀ v, Q v → P v
 /-- The interrupted form of a certificate whose uninterrupted result is `Done`. There is one final
 state of the certified run, with that result, and every real execution that returns ends in the
 same user registers and declared memory. `Run` is the relation that the certificate itself uses. -/
-def Outcome (r : LaunchRecord) (P : VA → Prop) (k : LinuxK) (E : Env) (s : State)
+def Outcome (r : Launch) (P : VA → Prop) (k : LinuxK) (E : Env) (s : State)
     (Done : State → Prop) : Prop :=
   ∃ n dst, Run E n s dst ∧ dst.regs._PC = E.ret ∧ Done dst ∧ Result r P k E.ret E.writes s dst
 

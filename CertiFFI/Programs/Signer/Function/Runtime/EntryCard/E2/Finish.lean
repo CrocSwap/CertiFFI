@@ -7,6 +7,7 @@ is indexed by object, and a failing write may follow positive short writes.
 Neither termination nor successful output is assumed. -/
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Runtime.EntryCard.E2
+open CertiFFI.Card.Interrupt.Entry
 open OSWitness.Machine OSWitness.Contract OSWitness.Linux OSWitness.Deploy
 open OSWitness.Standard OSWitness.Standard.V1ProcessFrame
 open CertiFFI.Card.Contract.Boundary

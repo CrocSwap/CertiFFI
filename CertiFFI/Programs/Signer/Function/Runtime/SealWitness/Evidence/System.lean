@@ -6,6 +6,7 @@ public import CertiFFI.Programs.Signer.Function.Runtime.Link.ExercisePath
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.EntryTransferFramed
 public section
 namespace CertiFFI.Programs.Signer.Runtime.Seal.Evidence.Join
+open CertiFFI.Card.Interrupt.Entry (HostCfg)
 open ProgramWitness ArchWitness OSWitness.Standard OSWitness.Linux OSWitness.Contract OSWitness.Machine
 open OSWitness.Standard.SealHardware OSWitness.Standard.V1ProcessFrame OSWitness.Deploy
 open CertiFFI.Card.OS.Standard.Call IsaWitness.Std OSWitness.Linux.SealK

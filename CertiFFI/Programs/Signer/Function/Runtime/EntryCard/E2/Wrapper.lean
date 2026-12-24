@@ -9,6 +9,7 @@ input. The contracts below are partial correctness obligations on model paths.
 They do not promise a successful OS operation or exclude a failing setup. -/
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Runtime.EntryCard.E2
+open CertiFFI.Card.Interrupt.Entry
 open OSWitness.Machine OSWitness.Contract OSWitness.Linux OSWitness.Deploy
 open OSWitness.Standard OSWitness.Standard.V1ProcessFrame
 open CertiFFI.Card.Contract.Boundary

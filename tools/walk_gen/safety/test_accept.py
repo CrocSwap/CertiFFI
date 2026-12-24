@@ -739,7 +739,7 @@ open CertiFFI.Card.Entry CertiFFI.Card.Entry.CallSafety IsaWitness.Std OSWitness
 open CertiFFI.Card.Walk CertiFFI.Card.Walk.Region
 {before}namespace Stand.Demo.bump
 def InterruptedSpec (_img : Nat) (shape : Certify.Shape) (f : BitVec 64 → BitVec 64) : Prop :=
-  {fit} ∧ ∀ (launch : CertiFFI.Programs.Signer.Runtime.LaunchRecord) (declared : BitVec 64 → Prop)
+  {fit} ∧ ∀ (launch : CertiFFI.Card.Interrupt.Entry.Launch) (declared : BitVec 64 → Prop)
     (kernel : OSWitness.Linux.LinuxK) (E : Env) (s : State){steps}
     {more}{plan} 0 = none → False →
     {code}{data}{entry}{outcome} launch declared kernel {env} {start}
@@ -834,7 +834,7 @@ theorem Demo.bump.{name} : Stand.Demo.bump.InterruptedSpec Stand.image {shape} {
                 ("another Outcome", other, captured("Outcome", 6, "True")),
                 ("another Entry", other, captured("Entry", 3, "False")),
                 ("without the certified run", other, dict(outcome="Weaker", before=
-                 "def Weaker (r : CertiFFI.Programs.Signer.Runtime.LaunchRecord) (P : BitVec 64 → Prop)\n"
+                 "def Weaker (r : CertiFFI.Card.Interrupt.Entry.Launch) (P : BitVec 64 → Prop)\n"
                  "    (k : OSWitness.Linux.LinuxK) (E : Env) (s : State) (Done : State → Prop) : Prop :=\n"
                  "  ∃ dst, dst.regs._PC = E.ret ∧ Done dst ∧ Interrupted.Result r P k E.ret E.writes s dst\n")),
                 ("no interface", "Spec: no interface", dict(interface="", fit="shape = shape")),

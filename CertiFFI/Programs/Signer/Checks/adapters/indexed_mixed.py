@@ -124,7 +124,7 @@ def _replay(name, call, ret):
     return f"""/- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import {program().gen}.{name}Blocks
-public import {program().card}.CT0ReplayPlan
+public import CertiFFI.Card.Interrupt.Entry.CT0ReplayPlan
 
 @[expose] public noncomputable section
 namespace {program().card}.EnvelopeRows
@@ -137,7 +137,7 @@ set_option maxRecDepth 20000
 set_option maxHeartbeats 1800000
 
 
-open CT0ReplayPlan
+open CertiFFI.Card.Interrupt.Entry.CT0ReplayPlan
 
 private def excluded (j : Nat) : Bool :=
   match shape (operands j) with
@@ -211,7 +211,7 @@ public import {program().card}.Standalone.IndexedDispatch
 @[expose] public noncomputable section
 namespace {program().card}.EnvelopePlan
 open CertiFFI.Card.Walk
-open CT0ReplayPlan CT0Route Standalone
+open CertiFFI.Card.Interrupt.Entry.CT0ReplayPlan {program().card}.CT0ReplayPlan CT0Route Standalone
 set_option autoImplicit false
 
 theorem prefixes : ∀ l ∈ texts, Prefix l l.count (Indexed.width l) := by
@@ -252,6 +252,7 @@ variable {{a : CtSignArgs}} {{r : LaunchRecord}} {{k : LinuxK}} {{s : State}}
 
 open OSWitness.Standard.SealStep OSWitness.Standard.SealHardware OSWitness.Deploy.MemLink
 open {program().runtime}.EntryCard
+open CertiFFI.Card.Interrupt.Entry
 open OSWitness.Contract OSWitness.Standard
 open CertiFFI.Card.Walk.FirstReturn
 open {program().result}
@@ -327,6 +328,7 @@ open {program().result}
 open {program().result} (Bytes)
 open {program().runtime} (LaunchRecord)
 open {program().runtime}.EntryCard
+open CertiFFI.Card.Interrupt.Entry
 open OSWitness.Standard.SealStep OSWitness.Standard.SealHardware OSWitness.Deploy.MemLink
 open OSWitness.Machine OSWitness.Linux OSWitness.Contract OSWitness.Standard
 open IsaWitness.Std IsaWitness.Std.Cycle

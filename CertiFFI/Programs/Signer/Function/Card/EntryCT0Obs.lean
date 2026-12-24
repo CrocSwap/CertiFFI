@@ -1,7 +1,8 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Programs.Signer.Function.Card.EntryCT0
-public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.Simulation
+public import CertiFFI.Card.Interrupt.Entry.Simulation
+public import CertiFFI.Programs.Signer.Function.Runtime.Defs.Launch
 
 /-! # CT0 (b), step B2: retirements of an actual path
 
@@ -13,11 +14,11 @@ then turns a per-commit PC fact into the whole path's retired-PC sequence. -/
 
 public section
 namespace CertiFFI.Programs.Signer.Runtime.EntryCard.CT0
+open CertiFFI.Card.Interrupt.Entry
 open OSWitness.Contract OSWitness.Machine OSWitness.Linux OSWitness.Deploy
 open OSWitness.Standard OSWitness.Standard.SealStep OSWitness.Deploy.MemLink
 open OSWitness.Standard.V1ProcessFrame (Source)
 open OSWitness.Standard.SealStep (PathOf)
-open CertiFFI.Programs.Signer.Function.Card.LessThanBit (CardReturned)
 open IsaWitness.Std (State)
 set_option autoImplicit false
 

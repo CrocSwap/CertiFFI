@@ -8,6 +8,7 @@ public import CertiFFI.Programs.Signer.Function.CTKernel.ECDSA.AttemptEntry
 ranges over the actual returning run from the specified machine state. -/
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.Card.CTKernel
+open CertiFFI.Card.Interrupt.Entry
 open CertiFFI.Programs.Signer.Function.CTKernel.ECDSA
 open CertiFFI.Programs.Signer.Function.Card.EcdsaSign
 open CertiFFI.Programs.Signer.Function.Card.EcdsaSign (Bytes)

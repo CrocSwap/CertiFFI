@@ -6,6 +6,7 @@ public import CertiFFI.Card.Entry.RecordedContract
 
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.Card.CTKernel.EnvelopeRows
+open CertiFFI.Card.Interrupt.Entry
 open CertiFFI.Card.Walk CertiFFI.Card.Walk.Region CertiFFI.Card.Walk.OpStep
 open CertiFFI.Card.Walk.CalleeFrame CertiFFI.Card.Entry CertiFFI.Card.Interrupt
 open CertiFFI.Card.Rules.Release.Export
