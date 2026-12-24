@@ -308,6 +308,13 @@ certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi
             record_command(Path(tmp), "Gen.Image", [sys.executable, "-c", "print('error: Test/Gen/Image.lean:12:0: "
                            "(deterministic) timeout at `whnf`'); raise SystemExit(1)"], report)
         self.assertIn("ran out of its budget", summary(report))
+        # When these are built, the certificate has compiled. Do not send the user back to its types.
+        for stage in ("Gen.Retry", "Gen.Interrupted"):
+            text = summary(dict(stage=stage, status="command_failed", generated_error=True))
+            self.assertIn("rejected the checker's generated proof", text)
+            self.assertIn(f"Report {stage}.log", text)
+            self.assertNotIn("may not fit the code", text)
+            self.assertNotIn("program may be wrong", text)
         for abi in ("array", "scalar"):
             text = summary(dict(stage="complete", status="pass", layout="Unit", symbol="test", abi=abi,
                                 accepted={"certificates": [{"theorem": "Unit.test.certified", "model": "f"}]}))

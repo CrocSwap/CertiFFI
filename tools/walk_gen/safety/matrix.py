@@ -728,6 +728,10 @@ def _summary(report):
                         "or another compiler setting. In one test gcc -O2 passed where clang did not. "
                         f"Report {stage}.log to the tool owner if that does not help.")
             if report.get("generated_error"):
+                if stage in ("Gen.Retry", "Gen.Interrupted"):
+                    # The certificate and its examples have compiled, so the types fit the code.
+                    return (f"Tool limit in {stage}. Lean rejected the checker's generated proof. A pass-2 proof cannot "
+                            f"fix this. Report {stage}.log to the tool owner.")
                 return (f"Tool limit in {stage}. Lean rejected the checker's generated proof. A pass-2 proof cannot fix "
                         "this. The types in the certify line may not fit the code. Check them, but change them only if they "
                         "do not say what you mean. Otherwise the program may be wrong, or it is a limit of the tool. Then "
