@@ -778,8 +778,9 @@ def _summary(report):
                 f"\nConcrete witnesses checked for {example}.")
     if status == "command_failed":
         if stage == "Author":
-            if report.get("taken_name"):
-                return f"Check failed at {stage}. {report['taken_name']}"
+            taken = report.get("taken_name")
+            # Beside an open goal the name is only a second possible cause, so the goal stays in front.
+            also = "\nAlso: " + taken.replace("This is probably why", "This may be why") if taken else ""
             if report.get("value_goals"):
                 label = ("Value goal for pass 2. Check the model or supply a pure proof."
                          if report["attempt"] == 1 else
@@ -787,13 +788,15 @@ def _summary(report):
                 if report.get("exhausted"):
                     label = ("The default proof ran out of its budget. A shorter one leaves these goals.\n"
                              + label)
-                return label + "\n" + report["value_goals"]
+                return label + "\n" + report["value_goals"] + also
             if report.get("program_value"):
                 return ("The comparison with the model did not finish. Check the model against the value "
-                        "that the program computes, or supply a proof in pass 2.\n" + report["program_value"])
+                        "that the program computes, or supply a proof in pass 2.\n" + report["program_value"] + also)
             if report.get("undecided"):
                 return ("The comparison with the model did not finish. Check the model, or supply a proof in "
-                        "pass 2. See " + report["author_errors"])
+                        "pass 2. See " + report["author_errors"] + also)
+            if taken:
+                return f"Check failed at {stage}. {taken}"
             return "Author check failed. See " + report.get("author_errors", "Author.log")
         if stage in ("Gen.Paths", "Gen.Image", "Gen.Cases", "Gen.Witnesses", "Gen.Retry", "Gen.Interrupted"):
             if report.get("taken_name"):

@@ -328,6 +328,11 @@ certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi
                                "print(\"error: Test/Author.lean:1:0: no\"); raise SystemExit(1)"], report)
             self.assertIn(f"author file line {line}: your definition has the name Demo.f." if line else
                           "Author check failed. See Author-errors.txt", summary(report))
+            for known in (dict(value_goals="x + 2 = x + 1"), dict(program_value="x + 2"), dict(undecided=True)):
+                without = summary({**report, **known, "taken_name": None})
+                self.assertNotIn("Also", without)
+                self.assertEqual(summary({**report, **known}), without + (
+                    "\nAlso: " + report["taken_name"].replace("is probably", "may be") if line else ""))
 
     def test_summary_distinguishes_tool_failure_and_certificates(self):
         for error, expected in (("error: Test/Gen/Image.lean:12:0: unsolved goals", "Tool limit"),
