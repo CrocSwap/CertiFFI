@@ -54,6 +54,29 @@ def begin(user, copy, ns, attempt):
     return len(head) + len(BUDGET) * (attempt == 1 and copy.startswith(BUDGET, len(head)) and not own)
 
 
+def _around(i, proofs):
+    """The tool puts one blank before a proof, and a new line before and after the last one."""
+    return (b"\n    ", b"\n") if i == len(proofs) else (b" ", b"")
+
+
+def lines(user, copy, ns, attempt, proofs):
+    """From a place in the file that Lean compiles, as its messages name it, to the line in the user's file. The
+    result is None for the head and for a proof that the tool added. Only for files that `compiled` has passed."""
+    user, copy = _lf(user), _lf(copy)
+    at, rows = begin(user, copy, ns, attempt), copy.split(b"\n")
+    added = []
+    for i, (start, stop) in enumerate(proofs if attempt == 1 else (), 1):
+        gap, after = _around(i, proofs)
+        added.append((start - len(gap), stop + len(after)))
+
+    def line(number, column):
+        place = sum(len(row) + 1 for row in rows[:number - 1]) + len(rows[number - 1].decode()[:column].encode())
+        if place < at or any(a <= place < b for a, b in added):
+            return None
+        return 1 + copy.count(b"\n", at, place) - sum(copy.count(b"\n", a, b) for a, b in added if b <= place)
+    return line
+
+
 def compiled(user, copy, ns, attempt, proofs):
     """`user` and `copy` are the bytes of both files. `proofs` has the first and last byte position of each
     `by` block of a certify line in the copy."""
@@ -63,8 +86,7 @@ def compiled(user, copy, ns, attempt, proofs):
         return _same(user, copy[at:], WHAT)
     kept = []
     for i, (start, stop) in enumerate(proofs, 1):
-        # The tool puts one blank before a proof, and a new line before and after the last one.
-        gap, after = (b"\n    ", b"\n") if i == len(proofs) else (b" ", b"")
+        gap, after = _around(i, proofs)
         if not (at <= start - len(gap) and copy[start - len(gap):start + 2] == gap + b"by"
                 and start < stop and copy.startswith(after, stop)):
             _refuse(f"{WHAT}: proof {i} is in the wrong place")

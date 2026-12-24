@@ -816,12 +816,15 @@ theorem one (h : 1 = 1) : True := trivial
         source, file = rendered(text, self.NS), self.dir / "Author.lean"
         file.write_text(source)
         log = self.lean(str(file)).stdout
+        reading = decision(self.lean("--run", str(ACCEPT), "syntax", str(file), str(user_text.begin(
+            text.encode(), source.encode(), self.NS, 1)), CERTIFY).stdout)
+        place = user_text.lines(text.encode(), source.encode(), self.NS, 1, reading["proofs"])
         with self.assertRaises(ValueError) as caught:
-            unread_names(log, source, text)
+            unread_names(log, text, place)
         self.assertEqual(str(caught.exception).split("\n")[0], "author file line 4: in this pattern, nil fits every value, "
                          "because Lean takes it for a new variable. It does not mean the constructor K.nil. Write .nil")
         log = "\n".join(line for line in log.splitlines() if "resembles" not in line)
-        self.assertEqual(unread_names(log, source, text), [
+        self.assertEqual(unread_names(log, text, place), [
             f"author file line {line}: the name {name} is not used here. In a pattern, such a name fits every value. "
             "Check that you mean this" for line, name in ((4, "nil"), (5, "z"),
                                                           (text[:text.index("def last")].count("\n") + 1, "y"))], log)
@@ -1444,6 +1447,21 @@ run_cmd Elab.Command.liftCoreM do
                 with self.subTest(command=command, proof=n), self.assertRaisesRegex(
                         ValueError, "is not your file with the proofs added|is not allowed|author file line"):
                     check(source[:at] + "\n" + command + source[at:])
+
+    def test_comment_behind_models(self):
+        """R1's cases. Lean must end the proof before the comment, and each line must keep its number."""
+        for one, two in ((" -- first", ""), ("-- first", ""), (" /- first -/", ""), ("", " -- last"), (" -- a", " -- b")):
+            text = (HEAD + ONE + cert("plusOne").rstrip() + one + "\n" + TWO
+                    + cert("plusTwo").replace("bump", "next").rstrip() + two + "\n")
+            source = author(text, self.NS, 1)[0]
+            with self.subTest(one=one, two=two):
+                self.assertEqual(self.readings(text), ["plusOne", "plusTwo"])
+                reading = decision(self.lean("--run", str(ACCEPT), "syntax", str(self.dir / "read.lean"), str(user_text.begin(
+                    text.encode(), source.encode(), self.NS, 1)), CERTIFY).stdout)
+                place = user_text.lines(text.encode(), source.encode(), self.NS, 1, reading["proofs"])
+                for start in ("def plusOne", "def plusTwo", "  models plusOne", "  models plusTwo"):
+                    row = next(i for i, line in enumerate(source.split("\n"), 1) if line.startswith(start))
+                    self.assertEqual(place(row, 4), 1 + text[:text.index(start)].count("\n"), start)
 
     def test_file_for_pass_two(self):
         """The user gives this file back as their own. Lean must find the user's text and one proof in it."""

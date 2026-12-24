@@ -259,7 +259,8 @@ certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi
         function whose claim was not compared with the library."""
         text = ("layout Demo from image using AAPCS64\n"
                 "certify Demo.bump (x : U @ x0) returns x0 frame 0 keeps abi\n  models plusOne\n")
-        reading = {"models": ["plusOne"], "certify": ["certify Demo.bump (x : U @ x0) returns x0 frame 0 keeps abi"]}
+        reading = {"models": ["plusOne"], "certify": ["certify Demo.bump (x : U @ x0) returns x0 frame 0 keeps abi"],
+                   "proofs": []}
 
         def checker(out, key, command, result):
             if key == "syntax":

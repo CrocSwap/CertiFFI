@@ -149,6 +149,32 @@ class UserTextTests(unittest.TestCase):
         report = dict(stage="copy of the author file", status="invalid", reason=why)
         self.assertEqual(matrix.summary(report), f"Check failed at copy of the author file. {why}")
 
+    def test_line_of_a_message(self):
+        """Lean names a line of the copy. R1's cases have a comment behind a models clause."""
+        plain = TWO.replace("-- Between both.\n", "").replace("-- The end.\n", "")
+        for one, two in (("", ""), (" -- first", ""), ("-- first", ""), (" /- first -/", ""), ("", " -- last"),
+                         (" -- «é» first", " -- last")):
+            text = plain.replace("models f\n", f"models f{one}\n").replace("models g\n", f"models g{two}\n") + "def h := 1\n"
+            copy = matrix.author(text.replace("def h := 1\n", ""), "Test", 1)[0] + "def h := 1\n"
+            raw, spans = copy.encode(), []
+            for name, note in ((b"models f", one.encode()), (b"models g", two.encode())):
+                start = raw.index(b"by", raw.index(name) + len(name))
+                line = raw.index(b"\n", start)
+                spans.append((start, raw.index(note, start) if note and note in raw[start:line] else line))
+            with self.subTest(one=one, two=two):
+                place = user_text.lines(text.encode(), raw, "Test", 1, spans)
+                rows = copy.split("\n")
+                for want in ("-- A comment", "def f", "  models f", "def g", "certify Demo.b", "  models g", "def h"):
+                    row = next(i for i, x in enumerate(rows, 1) if x.startswith(want))
+                    mine = next(i for i, x in enumerate(text.split("\n"), 1) if x.startswith(want))
+                    self.assertEqual(place(row, 2), mine, want)
+                self.assertIsNone(place(1, 0))
+                row = next(i for i, x in enumerate(rows, 1) if x.startswith("  models f"))
+                self.assertIsNone(place(row, len("  models f by ")))
+        text = ONE + " by\n  rfl\n"
+        place = user_text.lines(text.encode(), matrix.author(text, "Test", 2)[0].encode(), "Test", 2, [[1, 2]])
+        self.assertEqual([place(4, 0), place(9, 2)], [1, 6])
+
     def test_file_begins_with_the_line_of_the_tool(self):
         """R1's case. The line belongs to the user if the tool did not add one of its own."""
         text = user_text.BUDGET.decode() + ONE
