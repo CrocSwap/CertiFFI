@@ -1,7 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 """Generate the synthetic seal program's relative relocations from the verified signer ELF."""
 from pathlib import Path
-import runpy
 import struct
 
 DIRECTORY = Path("CertiFFI/Programs/Signer/Function/Runtime/SealWitness/Program")
@@ -187,10 +186,9 @@ def pair_offset(img):
 
 def page_one_example(stage, entry):
     """The example of the page-one program with its certificate, at the address `entry` of this image."""
-    path = Path(__file__).resolve().parents[2] / "PageOne/Checks/generate.py"
-    example = runpy.run_path(str(path))
+    from walk_gen.safety.small_example import modules
     prefix = "CertiFFI.Programs.Signer.Function.Runtime.EntryCard.Interrupted.PageOne.Example"
-    for name, text in example["modules"](entry, prefix).items():
+    for name, text in modules(entry, prefix).items():
         out = stage.joinpath(*prefix.split(".")) / (name + ".lean")
         out.parent.mkdir(parents=True, exist_ok=True)
         with out.open("x", encoding="utf-8") as f:
