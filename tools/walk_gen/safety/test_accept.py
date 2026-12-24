@@ -329,7 +329,7 @@ end {kind}Case
                       "def f (x : U) : Option U := f x\npartial_fixpoint",
                       "opaque f : U → U", "run_cmd pure ()", "#eval 1", "#exit", "import Lean",
                       "open Lean", "open Nat (succ)", "open scoped BitVec", "open Nat in def f := 1",
-                      "mutual def f := 1 end", "structure S where", "example : True := trivial",
+                      "mutual def f := 1 end", "alias f := plusOne", "structure S where", "example : True := trivial",
                       "initialize pure ()", "namespace Lean.Parser", "def Lean.Parser.f := 1",
                       "def f : U := by run_tac pure ()", "def f : U := by_elab pure (.lit (.natVal 1))",
                       "theorem t : True := by set_option maxRecDepth 9 in trivial",
@@ -570,7 +570,7 @@ def all (x : U) : U :=
         self.build(text + ONE + cert("plusOne"))
         self.assertEqual(self.shown(text + cert("A.g")), "A.g")
         # The compiled file and the text differ here. A second reading with an error never excuses a number.
-        with self.assertRaisesRegex(ValueError, "differently a second time. Report this to the tool owner"):
+        with self.assertRaisesRegex(ValueError, "second reading failed. Report this to the tool owner"):
             self.shown(text.replace("A\ndef f", "A\ndef e : U := nothing\ndef f") + cert("A.g"))
 
     def test_names_that_hide_the_library(self):
@@ -711,6 +711,8 @@ def cash (x : BitVec 32) : BitVec 32 := x
         self.assertEqual([d["name"] for d in self.answer(text + cert("search"))["shown"][0]["definitions"]],
                          ["U", "get", "eight", "search"])
         self.assertEqual(self.shown(text + cert("good")), "good")
+        # A proof in pass 2 may name a theorem. It says nothing about what the model is.
+        self.assertEqual(self.shown(text + cert("good").replace("good\n", "good by\n    exact absurd seven.1 (by simp [more])\n")), "good")
         part, = self.answer(text + cert("cash").replace("x : U @ x0) returns x0", "x : U32 @ x0) returns U32 @ x0"))["shown"]
         self.assertEqual([d["name"] for d in part["definitions"]], ["U32", "cash"])
         with self.assertRaisesRegex(ValueError, "the model uses the theorem more"):

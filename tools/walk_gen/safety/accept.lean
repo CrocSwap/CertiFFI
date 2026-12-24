@@ -888,7 +888,8 @@ def typed (ctx : InputContext) (env : Environment) (doubts : Array Wrapped) : IO
   let (_, start, _) ← parseHeader ctx
   let state := (← Elab.IO.processCommands ctx start
     { Elab.Command.mkState env with infoState.enabled := true }).commandState
-  let fault := IO.userError "Lean reads the author file differently a second time. Report this to the tool owner"
+  let fault := IO.userError ("the tool reads the author file a second time to check the numbers " ++
+    "in patterns, and this second reading failed. Report this to the tool owner")
   if state.messages.toList.any fun m => m.severity == .error && ctx.fileMap.ofPosition m.pos < ⟨last⟩ then throw fault
   let trees := state.infoState.trees.toArray.map (·.substitute state.infoState.assignment)
   for d in doubts do
@@ -973,7 +974,7 @@ def misleading (env : Environment) (new : Std.HashMap Name ConstantInfo) (r : Re
 statement from another definition, so the names in the texts count too. -/
 def leaning (r : Reading) (mine : Array ConstantInfo) (parts : NameSet) : Option Refusal := Id.run do
   for (name, stx) in r.decls do
-    if isTheorem stx && (mentions parts name || mine.any (·.name == name)) then
+    if isTheorem stx && mentions parts name || mine.any (fun ci => ci.name == name && ci matches .thmInfo _) then
       return some ⟨stx[1][1].getPos?.getD 0, s!"the model uses the theorem {name}. The pass message shows only " ++
         "definitions, so a reader could not see what the model takes from it. Use definitions only"⟩
   return none
