@@ -32,8 +32,8 @@ theorem comparatorCard {e : LArgs} (entry : XL r e k s ∧ OnCore s)
       ∀ (i : Nat) st o, xs[i]? = some st → (ls.map Prod.snd)[i]? = some o →
         ∀ v, ¬ delta st o v := by
   have live := system.bind entry.2
-  obtain ⟨x,_,chip⟩ := entry
-  obtain ⟨cfg,cover⟩ := x.initial chip access
+  obtain ⟨x,core⟩ := entry
+  obtain ⟨cfg,cover⟩ := x.initial core.facts access
   refine ⟨x.returns live cfg cover,?_⟩
   intro xs ks ls l t path fetch done first
   exact (x.actual live cfg cover path fetch done first).2.2

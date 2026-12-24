@@ -26,9 +26,8 @@ theorem Physical.bind (h : Physical r D M C s) (core : OnCore s) :
     Live r D M C s := by
   apply h.live
   intro c isa controls tables fetch
-  obtain ⟨_,chip⟩ := core
   obtain ⟨_,hw,_⟩ := isa
-  have ctl := controls.2.origins chip controls.1
+  have ctl := controls.2.origins core.facts controls.1
   obtain ⟨data,walk⟩ := machineTopOrigins hw ctl tables fetch
   exact ⟨data,walk⟩
 

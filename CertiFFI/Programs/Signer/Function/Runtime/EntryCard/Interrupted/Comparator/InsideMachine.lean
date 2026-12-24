@@ -86,8 +86,7 @@ theorem halfway {r : LaunchRecord} {e : LArgs} {k : LinuxK} {s : State}
       e.b.w0.toBitVec e.b.w1.toBitVec e.b.w2.toBitVec e.b.w3.toBitVec g := by
   obtain ⟨x, core, access⟩ := init
   obtain ⟨xs, ks, os, t, path, _, done, first, _, _⟩ := lessThanBit r e k s x
-  obtain ⟨i, chip⟩ := id core
-  have initial := x.initial chip access
+  have initial := x.initial core.facts access
   have all := (coverage_iff_supported path done first).mp initial.2
   obtain ⟨a, b, pa, pb, ret⟩ := e
   obtain ⟨env, _, _, _, al, _, entry, sys, _⟩ := x

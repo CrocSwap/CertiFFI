@@ -68,8 +68,7 @@ theorem btype (r : ComparatorReady record e kernel s) : s.regs.PSTATE.BTYPE = 0#
 
 theorem config (p : MachineProfile entry s) (r : ComparatorReady record e kernel s) :
     entryConfig record (SignerFootprint record) (MachineProfile entry) kernel s := by
-  obtain ⟨_,chip⟩ := r.2.1
-  have h := (r.1.initial chip r.2.2).1
+  have h := (r.1.initial r.2.1.facts r.2.2).1
   unfold entryConfig EntryY.Config at h ⊢
   rw [ite_eq_left r.1.env.level] at h ⊢
   exact ⟨⟨h.1.1,p⟩,h.2⟩
@@ -114,8 +113,7 @@ theorem interrupted (D : DeploymentConstraints record.os) (C : ChipMemConfig)
         resultFrame record kernel s (SignerFootprint record) 0
           (fun v => v = (e.a.lessThanBit e.b).toBitVec) kernel u ∧
         noDelta xs (ls.map Prod.snd) := by
-  obtain ⟨_,chip⟩ := r.2.1
-  have h := (r.1.initial chip r.2.2).1
+  have h := (r.1.initial r.2.1.facts r.2.2).1
   unfold entryConfig EntryY.Config at h
   rw [ite_eq_left r.1.env.level] at h
   obtain ⟨_,all⟩ := rounds D b o h.1.2 r
@@ -138,8 +136,7 @@ theorem oneMachine (D : DeploymentConstraints record.os) (C : ChipMemConfig)
         resultFrame record kernel s (SignerFootprint record) 0
           (fun v => v = (e.a.lessThanBit e.b).toBitVec) kernel u ∧
         noDelta xs (ls.map Prod.snd) := by
-  obtain ⟨_,chip⟩ := r.2.1
-  have h := (r.1.initial chip r.2.2).1
+  have h := (r.1.initial r.2.1.facts r.2.2).1
   unfold entryConfig EntryY.Config at h
   rw [ite_eq_left r.1.env.level] at h
   obtain ⟨x,first⟩ := one D o h.1.2 r b

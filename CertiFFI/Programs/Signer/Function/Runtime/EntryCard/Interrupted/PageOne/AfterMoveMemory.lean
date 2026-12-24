@@ -149,7 +149,7 @@ theorem bits4 (n z c v : BitVec 1) :
 
 theorem mild (t : State) (ht : SailCycleV42 Rat sB t) : Mild t := by
   obtain ⟨s1, cyc, next, post⟩ := movCycle (tid :=
-    0) startAt sB_ret startCore (fun j hj => covers j (by omega))
+    0) startAt sB_ret startFacts (fun j hj => covers j (by omega))
   have e : s1 = t := by
     unfold SailCycleV42 at cyc ht
     rw [cyc] at ht
@@ -212,7 +212,7 @@ theorem baseMov (t : State) (ht : SailCycleV42 Rat sB t) : AfterReturn.Base t (e
     intro l hl
     rcases List.mem_append.mp hl with h | h
     · obtain ⟨s1, cyc, next, post⟩ := movCycle (tid :=
-      0) startAt sB_ret startCore (fun j hj => covers j (by omega))
+      0) startAt sB_ret startFacts (fun j hj => covers j (by omega))
       have e : s1 = t := by
         unfold SailCycleV42 at cyc ht
         rw [cyc] at ht

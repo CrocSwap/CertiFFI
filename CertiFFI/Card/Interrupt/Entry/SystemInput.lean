@@ -12,9 +12,9 @@ open ArmFull
 set_option autoImplicit false
 set_option maxRecDepth 30000
 
-theorem systemInput {entry s m f : State} {i : Fin 20} {c : Translate.Cfg}
+theorem systemInput {entry s m f : State} {c : Translate.Cfg}
     {acc : AccessDescriptor} {drawn : __InstrEnc × BitVec 32} {w : BitVec 32}
-    (chip : CoreMatches (GB10.core i) entry.regs)
+    (facts : CoreFacts entry.regs)
     (tpl : Template entry s) (fetch : FetchHyp s c acc)
     (reach : ReachExec s f m drawn w) (pass : Unfaulted m.regs) :
     SysOp.Enabled m := by
@@ -28,13 +28,10 @@ theorem systemInput {entry s m f : State} {i : Fin 20} {c : Translate.Cfg}
   have feat (x : Feature) : featureAt m.regs x = featureAt entry.regs x := by
     unfold featureAt
     rw [← late,early]
-  have on : ∀ j : Fin 20, (GB10.core j).implemented .FEAT_SB = some true ∧
-      (GB10.core j).implemented .FEAT_DIT = some true ∧
-      (GB10.core j).implemented .FEAT_SSBS = some true := by decide +kernel
-  refine ⟨pass,frame.ready.1.user,(decoderFeatures chip tpl frame).2.2.2,?_,?_,?_,decoderReady fetch reach⟩
-  · rw [feat]; exact chip.2.2 _ _ (on i).1
-  · rw [feat]; exact chip.2.2 _ _ (on i).2.1
-  · rw [feat]; exact chip.2.2 _ _ (on i).2.2
+  refine ⟨pass,frame.ready.1.user,(decoderFeatures facts tpl frame).2.2.2,?_,?_,?_,decoderReady fetch reach⟩
+  · rw [feat]; exact facts.get (f := .FEAT_SB) (v := true) (by simp [claimRows])
+  · rw [feat]; exact facts.get (f := .FEAT_DIT) (v := true) (by simp [claimRows])
+  · rw [feat]; exact facts.get (f := .FEAT_SSBS) (v := true) (by simp [claimRows])
 
 end CertiFFI.Card.Interrupt.Entry
 end

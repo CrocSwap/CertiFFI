@@ -103,9 +103,8 @@ theorem Physical.inputs (h : Physical r P D M C s) (core : OnCore s) :
   apply inputsOfY h.shape h.isa (fun _ _ _ _ step => (h.y _ _ _ _ step).action)
     h.observations h.c2 h.single (fun _ p => p.replay.2.2.1) _ h.y
   intro c isa controls tables fetch
-  obtain ⟨_, chip⟩ := core
   obtain ⟨_, hw, _⟩ := isa
-  obtain ⟨data, walk⟩ := machineTopOrigins hw (controls.2.origins chip controls.1) tables fetch
+  obtain ⟨data, walk⟩ := machineTopOrigins hw (controls.2.origins core.facts controls.1) tables fetch
   exact ⟨data, walk⟩
 
 theorem Entry.config (x : Entry P k s) (atPC : At E pc s) :
@@ -167,7 +166,6 @@ theorem interrupted (good : E.Safe) (clears : E.clears) (atPC : At E pc s)
     rcases site with branch | other
     · exact branch.residue
     · exact SiteProof.residue other
-  obtain ⟨_, chip⟩ := entry.core
   have config := entry.config (r := r) atPC
   cases path with
   | nil =>
@@ -185,9 +183,10 @@ theorem interrupted (good : E.Safe) (clears : E.clears) (atPC : At E pc s)
       obtain ⟨_, ev, row⟩ := evidence q (List.mem_cons_of_mem p hq) (edgeOfMem rest q hq)
       have bt := clearBefore rest clears zero
         (fun a ha => inside a (List.mem_cons_of_mem p ha)) q hq
-      exact supplyOfForm (liveForm (tid := r.tidOf r.main) ⟨ev, bt⟩ row chip)
+      exact supplyOfForm (liveForm (tid := r.tidOf r.main) ⟨ev, bt⟩ row entry.core.facts)
     intro ys qs ls l u real fetch finish before
-    exact pointerTransfer (phy.inputs entry.core) step rest done first (liveOpenForm ev row chip)
+    exact pointerTransfer (phy.inputs entry.core) step rest done first
+      (liveOpenForm ev row entry.core.facts)
       supply config writes real fetch finish before
 
 /-- The declared memory contains the code. -/

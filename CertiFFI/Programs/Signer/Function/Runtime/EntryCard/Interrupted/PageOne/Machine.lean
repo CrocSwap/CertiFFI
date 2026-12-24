@@ -212,7 +212,7 @@ theorem edge {atomic : Edge} {s u : State} {pc : BitVec 64} {w : BitVec 32}
   have ev : RowEvidence P (step s u) w :=
     RowEvidence.ofReady ref h.ready (fun j _ => bytes _) h.bt (.inl nr) plain
   have form := liveForm (tid := record.tidOf record.main) (k := kernel) (entry :=
-    sB) ev (row ev) startCore
+    sB) ev (row ev) startFacts
   have cfg := configOf h
   have off := (form cfg kernel s cfg (.inl rfl) ⟨rfl, fun _ _ => .inl rfl⟩ h.ready.el).1
   exact recordedStep (P := P) ⟨_,startCore⟩ e cfg off
@@ -234,7 +234,7 @@ theorem retEdge {atomic : Edge} {s : State} (h : Ready1 s) :
     intro i hi
     have h := covers (4 + i) (by omega)
     rw [BitVec.ofNat_add, ← BitVec.add_assoc] at h; exact h
-  obtain ⟨u, cyc, el, pc, gpr, _, _, post⟩ := retCycle (tid := 0) h.stand startCore cov h.link
+  obtain ⟨u, cyc, el, pc, gpr, _, _, post⟩ := retCycle (tid := 0) h.stand startFacts cov h.link
   have row : BranchWord retWord := .ret (by decide +kernel)
   obtain ⟨c, st⟩ := edge (atomic := atomic) h.stand cyc el
     (fun v => ((post.frame v).trans (byteReset s v)).symm) retNR (by decide +kernel)

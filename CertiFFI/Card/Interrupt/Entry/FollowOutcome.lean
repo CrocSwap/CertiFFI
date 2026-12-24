@@ -27,12 +27,12 @@ variable {P : VA → Prop} {k l : LinuxK} {p : RunStep} {s r a : State} {c d : C
   [IsaWitness.ModelIface.Arch.UserEntryFlags.Facts] [IsaWitness.ModelIface.Arch.UserEntryVlow.Facts]
 
 
-variable {entry t : State} {w : BitVec 32} {i : Fin 20}
+variable {entry t : State} {w : BitVec 32}
     {controls : State → Prop} {tid : Nat}
 
 /-- The reference cycle returns to EL0. Replay that cycle against itself
 to recover its final walks before interpreting a partial actual store. -/
-theorem followOutcome (row : FullResidue entry P p w) (chip : CoreMatches (GB10.core i) entry.regs)
+theorem followOutcome (row : FullResidue entry P p w) (facts : CoreFacts entry.regs)
     (ev : OpenEvidence P p w)
     (left : ∀ r : State, (∃ f dr, ReachExec (resetSeeV42 p.pre) f r dr w) →
       Halted () r = .ok false r → FollowInput entry P controls k p.pre r w)
@@ -47,13 +47,13 @@ theorem followOutcome (row : FullResidue entry P p w) (chip : CoreMatches (GB10.
       intro v c d _ x y
       cases Option.some.inj (x.symm.trans y)
       rfl
-    rcases followCycle (tid := tid) row chip ev dec (fun run => fin run.decode) ref ref
+    rcases followCycle (tid := tid) row facts ev dec (fun run => fin run.decode) ref ref
       same tags ev.ref.cycle with ⟨el,walk,_,cfg⟩ | ⟨away,_⟩
     · unfold EntryY.Config at cfg
       rw [ite_eq_left el] at cfg
       exact ⟨walk,accessOfY cfg.2⟩
     · exact (away ev.ref.elPost).elim
-  rcases followCycle (tid := tid) row chip ev dec (fun run => fin run.decode) ref right
+  rcases followCycle (tid := tid) row facts ev dec (fun run => fin run.decode) ref right
     start mode cy with ⟨_,_,commit,cfg⟩ | ⟨away,retry⟩
   · exact .of_commit commit (fun _ => cfg)
   · exact .of_retry away (retry post.1 post.2)

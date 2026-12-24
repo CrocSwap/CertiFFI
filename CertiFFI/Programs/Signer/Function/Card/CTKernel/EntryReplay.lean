@@ -62,9 +62,8 @@ theorem entryForms_of_sites (core : OnCore s) (dis : CtSignDisjoint L a)
     intro i hi
     exact (own _ (ref.byteLow hi) (by rw [w]; exact dis.codeClear (code i hi))).symm
   obtain ⟨nr,plain,row⟩ := sites xs ks os t path each p hp edge word cur
-  obtain ⟨_,chip⟩ := core
   exact liveForm (RowEvidence.ofReady ref cur.ready clean
-    (clearBefore path clears start each p hp) nr plain) row chip
+    (clearBefore path clears start each p hp) nr plain) row core.facts
 
 end CertiFFI.Programs.Signer.Function.Card.CTKernel
 end

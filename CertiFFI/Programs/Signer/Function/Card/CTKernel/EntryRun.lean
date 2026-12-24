@@ -83,9 +83,8 @@ theorem CtSignPhysical.bind (h : CtSignPhysical r L a D M C s) (core : OnCore s)
   apply inputsOfY h.shape h.isa (fun _ _ _ _ step => (h.y _ _ _ _ step).action)
     h.observations h.c2 h.single (fun _ p => p.replay.2.2.1)
   · intro c isa controls tables fetch
-    obtain ⟨_,chip⟩ := core
     obtain ⟨_,hw,_⟩ := isa
-    have ctl := controls.2.origins chip controls.1
+    have ctl := controls.2.origins core.facts controls.1
     obtain ⟨data,walk⟩ := machineTopOrigins hw ctl tables fetch
     exact ⟨data,walk⟩
   · rw [scope_idem]

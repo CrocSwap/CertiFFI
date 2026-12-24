@@ -41,7 +41,6 @@ theorem recordedStep (core : OnCore s) (step : user r.main k st .user l)
     ∃ c, (recordedSys r.main atomic).step k st (some c, .user) l := by
   have whole := step
   obtain ⟨_,_,_,_,_,cy,el,_⟩ := step
-  obtain ⟨_,chip⟩ := core
   unfold entryConfig EntryY.Config at cfg
   rw [ite_eq_left el] at cfg
   obtain ⟨⟨base,profile⟩,access⟩ := cfg
@@ -50,7 +49,7 @@ theorem recordedStep (core : OnCore s) (step : user r.main k st .user l)
     have lo := profile.replay.2.2.1.low (v := x) (p := pa) (.inl read)
     exact access.tables x pa lo (.inl read) y d tr ⟨false,true,false,true⟩
   obtain ⟨c,start,post,mem,rec⟩ :=
-    CertiFFI.Card.Replayed.cycle cy base (profile.origins chip base) disj fetch True
+    CertiFFI.Card.Replayed.cycle cy base (profile.origins core.facts base) disj fetch True
   exact ⟨c,.inl ⟨c,rfl,whole,start,post,mem,rec⟩⟩
 
 /-- The clauses of a physical interface, for any declared memory and controls. -/
@@ -213,8 +212,7 @@ theorem comparatorFetches {e : LArgs} (x : XL r e k s) (core : OnCore s)
     {os : List Source} (path : PathOf (user r.main) k s xs ks os k t)
     (done : CardReturned e.ret t) (first : ∀ p ∈ xs, ¬ CardReturned e.ret p.pre) :
     ∀ p ∈ xs, NoResidual.AtFetch p.pre := by
-  obtain ⟨_,chip⟩ := core
-  have initial := x.initial chip access
+  have initial := x.initial core.facts access
   have base := visited path initial.1 ((coverage_iff_supported path done first).mp initial.2)
   intro p mem
   let cfg : LinuxK → State → Prop := fun l u =>
@@ -224,7 +222,7 @@ theorem comparatorFetches {e : LArgs} (x : XL r e k s) (core : OnCore s)
     apply x.coverageOfFull
     intro q w ev row _ pre l u valid clean start el
     obtain ⟨off,out⟩ :=
-      liveForm (tid := r.tidOf r.main) ev row chip pre.1 l u valid.1 clean start el
+      liveForm (tid := r.tidOf r.main) ev row core.facts pre.1 l u valid.1 clean start el
     have got : NoResidual.AtFetch p.pre := by
       rcases valid.2 with at_ | got
       · rcases clean with same | got
@@ -261,10 +259,9 @@ theorem comparatorReturns {e : LArgs} (atomic : Edge) (x : XL r e k s) (core : O
       resultFrame r k s (SignerFootprint r) 0
         (fun v => v = (e.a.lessThanBit e.b).toBitVec) k t := by
   obtain ⟨xs,ks,os,t,path,len,done,first,out,_⟩ := lessThanBit r e k s x
-  obtain ⟨_,chip⟩ := core
-  have initial := x.initial chip access
+  have initial := x.initial core.facts access
   have all := (coverage_iff_supported path done first).mp initial.2
-  obtain ⟨ls,real,labels⟩ := recordedPath (atomic := atomic) ⟨_,chip⟩ path initial.1 all
+  obtain ⟨ls,real,labels⟩ := recordedPath (atomic := atomic) core path initial.1 all
   have users : ∀ {k u xs ks os l t}, PathOf (user r.main) k u xs ks os l t →
       ∀ o ∈ os, o = .user := by
     intro k u xs ks os l t p
@@ -276,7 +273,7 @@ theorem comparatorReturns {e : LArgs} (atomic : Edge) (x : XL r e k s) (core : O
       · exact step.1
       · exact ih o h
   refine ⟨xs,ks,ls,t,real,?_,len,?_,
-    comparatorFetches x ⟨_,chip⟩ access path done first,done,first,out⟩
+    comparatorFetches x core access path done first,done,first,out⟩
   · rintro rfl
     cases path
     have pc := (CertiFFI.Card.Rules.Release.Export.SvebAbiView.abiView_pc s done.1).symm.trans

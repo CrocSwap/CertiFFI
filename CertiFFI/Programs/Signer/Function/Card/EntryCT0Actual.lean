@@ -43,8 +43,8 @@ theorem sidePCs {e : LArgs} {k : LinuxK} {s : State} {M : RealSys}
     progPCs xs ls = (List.range 35).map
       (fun j => ltbImg.start r.base + BitVec.ofNat 64 (4 * j)) := by
   have live := phys.bind x.2
-  obtain ⟨xl, _, chip⟩ := x
-  obtain ⟨cfg, cover⟩ := xl.initial chip access
+  obtain ⟨xl, core⟩ := x
+  obtain ⟨cfg, cover⟩ := xl.initial core.facts access
   obtain ⟨ks, l, t, path, fetch, done, first⟩ := rf
   have actual := live.project path fetch
   obtain ⟨ps, rk, ro, z, ref, -, ret, early, -⟩ := lessThanBit r e k s xl

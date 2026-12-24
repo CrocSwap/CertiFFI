@@ -124,9 +124,9 @@ structure At (P : VA → Prop) (e s : State) (k : LinuxK) (pc : BitVec 64) (w : 
   profile : MachineProfile e s
   access : EntryY.AccessOK (TagClosed P) k s
 
-theorem movCycle {P : VA → Prop} {e s : State} {k : LinuxK} {i : Fin 20} {tid : Nat}
+theorem movCycle {P : VA → Prop} {e s : State} {k : LinuxK} {tid : Nat}
     (h : At P e s k pcA movWord) (next : FetchAt s (pcA + 4#64) retWord)
-    (chip : CoreMatches (GB10.core i) e.regs)
+    (facts : CoreFacts e.regs)
     (covers : ∀ j < 4, P (pcA + BitVec.ofNat 64 j)) :
     ∃ t, SailCycleV42 Rat s t ∧ At P e t k (pcA + 4#64) retWord ∧
       RegPost s t movWord 0 (orrValue s movX) (KitL1.userNZCV (projRegs s)) := by
@@ -151,7 +151,7 @@ theorem movCycle {P : VA → Prop} {e s : State} {k : LinuxK} {i : Fin 20} {tid 
   have site : SiteProof P p movWord := by
     intro m a _ _ _ _ g _
     exact movSite g.kit g.reads g.ref g.act
-  have form := liveForm (tid := tid) (k := k) (entry := e) ev (.inl (.inl site.residue)) chip
+  have form := liveForm (tid := tid) (k := k) (entry := e) ev (.inl (.inl site.residue)) facts
   have cfg : EntryY.Config (TagClosed P) tid (entryControls (MachineProfile e)) k s := by
     unfold EntryY.Config
     rw [ite_eq_left h.ready.el]

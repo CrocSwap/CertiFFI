@@ -33,8 +33,7 @@ theorem ReturnSites.systemForms
     (core : OnCore s) (dis : CtSignDisjoint L a) (start : s.regs.PSTATE.BTYPE = 0#2) :
     ReturnForms r L a (imageEnv L a img) k s := by
   apply sites.forms core dis start
-  obtain ⟨_,chip⟩ := core
-  exact fun _ _ => liveSystemForm chip
+  exact fun _ _ => liveSystemForm core.facts
 
 end CertiFFI.Programs.Signer.Function.Card.CTKernel
 end

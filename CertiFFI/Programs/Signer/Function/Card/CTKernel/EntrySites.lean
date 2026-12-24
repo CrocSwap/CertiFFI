@@ -57,8 +57,7 @@ theorem ReturnSites.forms (sites : ReturnSites r L a (imageEnv L a img) k s syst
     exact ⟨by omega,fun i hi => ⟨⟨_,.inl (region i hi),rfl⟩,dis.codeClear (region i hi)⟩⟩
   · rintro p w ref clean cur bt ⟨plain,ev⟩
     rcases ev with ⟨nr,residue⟩ | sys
-    · obtain ⟨_,chip⟩ := core
-      exact liveForm (RowEvidence.ofReady ref cur.ready clean bt nr plain) residue chip
+    · exact liveForm (RowEvidence.ofReady ref cur.ready clean bt nr plain) residue core.facts
     · exact special p w ref clean cur bt plain sys
 
 end CertiFFI.Programs.Signer.Function.Card.CTKernel

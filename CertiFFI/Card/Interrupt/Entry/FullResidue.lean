@@ -30,19 +30,19 @@ variable {entry : State} {P : VA → Prop} {Config : LinuxK → State → Prop} 
 theorem OrdinaryResidue.site {p : RunStep} {w : BitVec 32} {m a s : State} {l : LinuxK}
     {Rel : State → State → Prop} {Stop : State → State → State → exception → State → Prop}
     {R : List Loc} {okCall : {α : Type} → State → Call α → Prop}
-    {i : Fin 20} {c d : Translate.Cfg}
+    {c d : Translate.Cfg}
     (row : OrdinaryResidue entry P p w)
     (inputs : SiteInputs P p m a Rel Stop R @okCall)
     (branch : BranchCalls Rel m.regs a.regs)
-    (chip : CoreMatches (GB10.core i) entry.regs) (start : OpenStart P k p l s)
+    (facts : CoreFacts entry.regs) (start : OpenStart P k p l s)
     (ctrl : Template entry (resetSeeV42 p.pre)) (ctrl' : Template entry (resetSeeV42 s))
     (left : ReachFrame (resetSeeV42 p.pre) m c) (right : ReachFrame (resetSeeV42 s) a d) :
     SysSiteAt Rat Rel Stop R @okCall m a w := by
-  obtain ⟨idle,brbe,gcs,tme⟩ := decoderFeatures chip ctrl left
+  obtain ⟨idle,brbe,gcs,tme⟩ := decoderFeatures facts ctrl left
   rcases row with plain | ⟨word,trap⟩
   · exact (plain inputs idle brbe gcs branch).full
   obtain ⟨sites,tls,ft,ft'⟩ := decoderSys start ctrl ctrl' left right trap
-  have tme' := (decoderFeatures chip ctrl' right).2.2.2
+  have tme' := (decoderFeatures facts ctrl' right).2.2.2
   have u := left.ready.1.user
   have v := right.ready.1.user
   exact mrsSite inputs.kit inputs.reads word inputs.ref inputs.act
