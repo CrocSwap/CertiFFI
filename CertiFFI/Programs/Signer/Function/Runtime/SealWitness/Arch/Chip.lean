@@ -7,6 +7,7 @@ public import CertiFFI.Card.Bridge.Chip.Interface.GB10
 
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Runtime.Seal.ArchWitness
+open CertiFFI.Card.Interrupt.Entry (HostCfg)
 variable {bt : ProgramWitness.Boot}
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.ModelIface.Model
 open IsaWitness.Std.Regime

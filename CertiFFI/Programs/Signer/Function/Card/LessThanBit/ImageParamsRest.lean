@@ -7,6 +7,7 @@ public import CertiFFI.Card.Rules.Release.Export.CycleKeepsUserOk
 
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.Card.LessThanBit
+open CertiFFI.Card.Interrupt.Entry (HostCfg)
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.UserView CertiFFI.Card.Execution.Assumptions
 set_option autoImplicit false
 

@@ -6,6 +6,7 @@ public import CertiFFI.Programs.Signer.Function.CTKernel.ECDSA.EnvelopeContract
 
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.Card.CTKernel
+open CertiFFI.Card.Interrupt.Entry
 open OSWitness.Standard.SealStep OSWitness.Standard.SealHardware OSWitness.Deploy.MemLink
 open OSWitness.Contract OSWitness.Machine OSWitness.Linux OSWitness.Standard
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Translate IsaWitness.Std.UserView

@@ -2,7 +2,7 @@
 module
 public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.Interrupted.ResumeInvariant
 public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.Interrupted.QuietMemory
-public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.Interrupted.FetchArrived
+public import CertiFFI.Card.Interrupt.Entry.Interrupted.FetchArrived
 public import CertiFFI.Card.Rules.Release.Export.S3RebuildMem
 public import CertiFFI.Card.Rules.Release.Export.S3RebuildCfg
 public import CertiFFI.Card.Rules.Release.Export.CycleKeepsUser
@@ -11,6 +11,7 @@ public import CertiFFI.Card.Rules.Release.Export.CycleKeepsUser
 
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Runtime.EntryCard.Interrupted
+open CertiFFI.Card.Interrupt.Entry CertiFFI.Card.Interrupt.Entry.Interrupted
 open OSWitness.Contract OSWitness.Machine OSWitness.Linux OSWitness.Standard
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Translate IsaWitness.ModelIface.Model
 open IsaWitness.Std.UserView IsaWitness.Std.Cycle.InstrFrame

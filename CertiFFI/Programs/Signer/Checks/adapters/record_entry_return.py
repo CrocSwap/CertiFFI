@@ -41,6 +41,7 @@ open {program().result} (Bytes)
 open {program().kernel}.Gen.{name}RecordedBlocks (Scope)
 open {program().runtime} (LaunchRecord)
 open {program().runtime}.EntryCard
+open CertiFFI.Card.Interrupt.Entry
 open OSWitness.Standard.SealStep OSWitness.Standard.SealHardware OSWitness.Deploy.MemLink
 open OSWitness.Machine OSWitness.Linux OSWitness.Standard IsaWitness.Std IsaWitness.Std.Cycle
 open Gen.{outer}Blocks

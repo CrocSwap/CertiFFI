@@ -7,6 +7,7 @@ public import CertiFFI.Programs.Signer.Function.CTKernel.ECDSA.VerifyEntry
 The path prefix and its caller snapshot come from the signing run. -/
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.CTKernel.ECDSA.Inner.V
+open CertiFFI.Card.Interrupt.Entry
 open CertiFFI.Card Walk.OpStep Walk.Region
 open CertiFFI.Programs.Signer.Function.Card.CTKernel
 open CertiFFI.Programs.Signer.Function.Card.EcdsaSign

@@ -38,6 +38,7 @@ The 21-instruction fast path (`0..20`):
 
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Runtime.EntryCard.Callees
+open CertiFFI.Card.Interrupt.Entry
 abbrev arenaSizeBV : BitVec 64 := BitVec.ofNat 64 CertiFFI.Programs.Signer.Facts.signerArenaSize
 open OSWitness.Standard OSWitness.Linux OSWitness.Contract OSWitness.Machine
 open OSWitness.Standard.SealStep

@@ -2,13 +2,14 @@
 module
 public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.Interrupted.Comparator.Landed
 public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.Interrupted.Comparator.HandlerRun
-public import IsaWitness.Release.Export.KernelReturn
-public import IsaWitness.Chip.GB10.MemModel
+public import CertiFFI.Card.Bridge.Release.Export.KernelReturn
+public import CertiFFI.Card.Bridge.Std.MemModel.Variant
 
 /-! The comparator's return, given the fetch of the return instruction. -/
 
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Runtime.EntryCard.Interrupted.Comparator.Returned
+open CertiFFI.Card.Interrupt.Entry CertiFFI.Card.Interrupt.Entry.Interrupted
 open IsaWitness.Std (featureAt haltedAt)
 open CertiFFI.Programs.Signer.Runtime.EntryCard.Interrupted IsaWitness.Release.Export.KernelReturn CertiFFI.Programs.Signer.Runtime.EntryCard.Interrupted.Comparator.Start CertiFFI.Programs.Signer.Runtime.EntryCard.Interrupted.Comparator.Landed
 open CertiFFI.Programs.Signer.Runtime.EntryCard.Interrupted.Comparator.HandlerRun (userR landed handlerRegs)

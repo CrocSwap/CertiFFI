@@ -1,8 +1,8 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.LiveForm
+public import CertiFFI.Card.Interrupt.Entry.LiveForm
 public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.Initial
-public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.RegisterSites
+public import CertiFFI.Card.Interrupt.Entry.RegisterSites
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.EntryPlatformAlignment
 public import CertiFFI.Card.Rules.Release.Export.CT0Frame
 public import CertiFFI.Card.Rules.Release.Export.SveV1Closed
@@ -82,6 +82,7 @@ open Forms.LogicalShift S3RebuildStart CycleKeepsUserOk
 open IsaWitness.Release.Export.CodeFetchView (CodeAtPC)
 
 namespace CertiFFI.Programs.Signer.Runtime.EntryCard.Interrupted
+open CertiFFI.Card.Interrupt.Entry CertiFFI.Card.Interrupt.Entry.Interrupted
 open CertiFFI.Programs.Signer.Runtime.Seal
 open CertiFFI.Programs.Signer.Runtime.EntryCard
 open CertiFFI.Card.Walk CertiFFI.Card.Interrupt

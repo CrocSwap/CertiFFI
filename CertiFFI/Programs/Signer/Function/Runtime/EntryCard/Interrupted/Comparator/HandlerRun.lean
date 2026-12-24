@@ -1,20 +1,20 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Card.Interrupt.RegisterCheck
-public import IsaWitness.Release.Export.KernelReturn
+public import CertiFFI.Card.Bridge.Release.Export.KernelReturn
 public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.Interrupted.Comparator.Landed
-public import IsaWitness.Cycle.Interface.CycleStmt
 
 /-! The return instruction's handler and the end of the cycle on the comparator's registers.
 The kernel computes them; the general registers and the stack pointer stay variables. -/
 
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Runtime.EntryCard.Interrupted.Comparator.HandlerRun
+open CertiFFI.Card.Interrupt.Entry CertiFFI.Card.Interrupt.Entry.Interrupted
 open IsaWitness.Release.Export.KernelReturn (handler ran after countersOff Checked)
 open Sail Sail.ConcurrencyInterfaceV1 ArmFull ArmFull.Functions
 open CertiFFI.Programs.Signer.Runtime.Seal CertiFFI.Programs.Signer.Runtime.Seal.ArchWitness
 open CertiFFI.Programs.Signer.Runtime.EntryCard
-open CertiFFI.Programs.Signer.Runtime.EntryCard.Interrupted.AfterReturn (written)
+open CertiFFI.Card.Interrupt.Entry.Interrupted.AfterReturn (written)
 set_option maxRecDepth 100000
 set_option maxHeartbeats 4000000
 abbrev St := IsaWitness.Std.State

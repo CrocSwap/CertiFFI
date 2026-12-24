@@ -50,6 +50,7 @@ quantified on its own (burn-3 MED-1 on S1a; the M1 binding gap).
 set_option autoImplicit false
 
 namespace CertiFFI.Programs.Signer.Function.Card.LessThanBit
+open CertiFFI.Card.Interrupt.Entry (CardReturned)
 open CertiFFI.Card.OS.MemLink
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.UserView
 open CertiFFI.Card.Rules.Std.UserView.Abi

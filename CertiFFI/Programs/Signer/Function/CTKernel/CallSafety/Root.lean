@@ -5,6 +5,7 @@ public import CertiFFI.Programs.Signer.Function.Card.CTKernel.EntryAccess
 
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.CTKernel.CallSafety.Layout
+open CertiFFI.Card.Interrupt.Entry
 open CertiFFI.Card.Walk.CalleeFrame
 open CertiFFI.Card.Entry.CallSafety.Access
 open CertiFFI.Programs.Signer.Function.Card.CTKernel

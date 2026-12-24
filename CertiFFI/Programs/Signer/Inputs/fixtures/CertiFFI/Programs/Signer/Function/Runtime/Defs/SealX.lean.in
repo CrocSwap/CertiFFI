@@ -7,6 +7,7 @@ public import CertiFFI.Card.Bridge.Release.EntryReady
 
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Runtime.Seal
+open CertiFFI.Card.Interrupt.Entry (HostCfg)
 open OSWitness.Standard OSWitness.Linux OSWitness.Contract OSWitness.Machine
 open OSWitness.Standard.SealHardware OSWitness.Standard.V1ProcessFrame OSWitness.Deploy
 open CertiFFI.Programs.Signer.Function.Card.LessThanBit CertiFFI.Card.Runtime

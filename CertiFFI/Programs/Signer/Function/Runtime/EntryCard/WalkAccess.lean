@@ -9,6 +9,7 @@ public import CertiFFI.Card.Rules.Release.Export.SvebCycleTaken
 
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Runtime.EntryCard
+open CertiFFI.Card.Interrupt.Entry
 open Seal Seal.ProgramWitness Seal.ArchWitness Seal.Evidence.Join
 open OSWitness.Standard OSWitness.Linux OSWitness.Contract OSWitness.Machine
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Translate

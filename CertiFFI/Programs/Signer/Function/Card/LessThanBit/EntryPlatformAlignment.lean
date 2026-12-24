@@ -6,6 +6,7 @@ import CertiFFI.Card.Bridge.Release.Export.SveV1.Step
 
 public section
 namespace CertiFFI.Programs.Signer.Function.Card.LessThanBit.EntryPlatform
+open CertiFFI.Card.Interrupt.Entry (HostCfg)
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Regime IsaWitness.ModelIface.Model
 open IsaWitness.Chip IsaWitness.Chip.GB10 ArmFull.Functions
 open CertiFFI.Programs.Signer.Function.Deploy

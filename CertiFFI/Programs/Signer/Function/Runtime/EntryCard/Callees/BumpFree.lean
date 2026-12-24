@@ -14,6 +14,7 @@ addresses are pinned here; after the batched signer repin, each symbol instantia
 `bumpFreeProgress` with its concrete VA. -/
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Runtime.EntryCard.Callees
+open CertiFFI.Card.Interrupt.Entry
 open OSWitness.Standard OSWitness.Linux OSWitness.Contract OSWitness.Machine
 open CertiFFI.Card.Rules.Release.Export
 open CertiFFI.Card.Rules.Release.Export.CalleeSummary (AbiFrame)

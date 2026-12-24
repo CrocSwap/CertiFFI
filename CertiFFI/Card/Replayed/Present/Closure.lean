@@ -1,6 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import IsaWitness.Std.MemModel.Bridge.ReadLogged
+public import IsaWitness.Std.MemModel.Bridge.Export.Core
 public noncomputable section
 /-! Closure rules for a property of Sail programs that a user-exception handler
 keeps. Copied from IsaWitness `Std/MemModel/Bridge/Closure.lean`. The one change

@@ -6,6 +6,7 @@ public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.Interrupted.Re
 
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Runtime.EntryCard.Interrupted.ReturnPage
+open CertiFFI.Card.Interrupt.Entry CertiFFI.Card.Interrupt.Entry.Interrupted
 open CertiFFI.Programs.Signer.Runtime.Seal CertiFFI.Programs.Signer.Runtime.Seal.ArchWitness
 def patchR (m : Mm) : Mm := (((m.insert 0x400510800 0xe0#8).insert 0x400510801 0x03#8).insert 0x400510802 0x9f#8).insert 0x400510803 0xd6#8
 theorem slot0 : slot 0 = 0x500001003#64 := by decide +kernel

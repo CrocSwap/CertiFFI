@@ -4,6 +4,7 @@ public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.Actual
 
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Runtime.EntryCard
+open CertiFFI.Card.Interrupt.Entry
 open OSWitness.Contract OSWitness.Machine OSWitness.Linux OSWitness.Deploy
 open OSWitness.Standard.SealStep OSWitness.Standard.SealHardware OSWitness.Deploy.MemLink
 open OSWitness.Standard.V1ProcessFrame (Source)

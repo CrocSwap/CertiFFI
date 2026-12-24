@@ -7,6 +7,7 @@ public import CertiFFI.Programs.Signer.Function.CTKernel.ECDSA.LinkedE1
 /-! Discharge the verification half of sign_inner at the loaded signing entry. -/
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.CTKernel.ECDSA.Inner.V
+open CertiFFI.Card.Interrupt.Entry
 open CertiFFI.Programs.Signer.Function.Card.EcdsaSign
 open CertiFFI.Math.Limbs4 Scalar.Math EC CertiFFI.Math.WeierstrassJac FE
 set_option autoImplicit false

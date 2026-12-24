@@ -2,10 +2,11 @@
 module
 public import CertiFFI.Programs.Signer.Function.Card.CTKernel.CT0TableRun
 public import CertiFFI.Programs.Signer.Function.Card.CTKernel.CT0RecordedPlan
-public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.RecordedReplay
+public import CertiFFI.Card.Interrupt.Entry.RecordedReplay
 
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.Card.CTKernel.TableRecorded
+open CertiFFI.Card.Interrupt.Entry
 open CertiFFI.Card.Walk CertiFFI.Card.Walk.Region CertiFFI.Card.Entry
 open CertiFFI.Card.Rules.Release.Export.KitMem
 open CertiFFI.Card.Rules.Release.TwoRun.StoreFrame

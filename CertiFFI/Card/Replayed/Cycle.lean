@@ -5,7 +5,6 @@ public import CertiFFI.Card.Interrupt.OriginTop
 public import CertiFFI.Card.Replayed.Present.Rules
 import CertiFFI.Card.Replayed.Present.Export
 import IsaWitness.Std.MemModel.Bridge.Export.Core
-import IsaWitness.Std.MemModel.Bridge.InRange.Export
 import OSWitness.Standard.V1TraceShape
 public section
 /-! Every completed EL0 cycle has a recorded hardware trace. The start state
