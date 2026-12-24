@@ -6,6 +6,7 @@ from textwrap import indent
 from ..encodings import require
 from . import loop_memory, scalar, scalar_value, table_spec
 from .compose import Gap, address_reason, compose
+from .scalar_flow import budget
 from .table_spec import TABLE
 from .terminal import emit_exit
 from .typed_spec import preserve_from, project
@@ -242,7 +243,7 @@ def reduction(fn, abi, program):
 def tableValue {params} : BitVec {abi.result_bits} :=
 {indent(chr(10).join(model), "  ")}
 
-theorem prove (img : Image) (shape : Certify.ValueShape) (f : {abi.domain})
+{budget(len(rows))}theorem prove (img : Image) (shape : Certify.ValueShape) (f : {abi.domain})
     (fit : shape = abi)
     (value : ∀ {params}, tableValue {names} {lengths} = {applied}) :
     Spec img shape f := by

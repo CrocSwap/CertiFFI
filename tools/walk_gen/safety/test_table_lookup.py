@@ -24,6 +24,13 @@ def render(header, *ops):
 
 
 class TableLookup(unittest.TestCase):
+    def test_long_functions_get_a_larger_budget(self):
+        header = "(a : roTable U @ x0 fixed 1)"
+        for n, line in ((20, ""), (21, "set_option maxHeartbeats 2205000 in\n")):
+            text = render(header, ("ldrU", 1, 0, 0, 0), *[("addImm", 1, 0, 0, 1, 0)] * (n - 2))
+            self.assertIn("\n\n" + line + "theorem prove ", text)
+            self.assertEqual(text.count("maxHeartbeats"), len(line) > 0)
+
     def test_two_regions_and_aliasing_destinations(self):
         header = "(a : roTable U @ x0 fixed 1) (b : roTable U8 @ x1 fixed 256)"
         body = render(header, ("ldrU", 1, 0, 0, 0), MASK, ("ldrbReg", 2, 3, 0, 1, 1),
