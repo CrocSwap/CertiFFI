@@ -16,6 +16,12 @@
 - For the comparison function, we now also claim runs that a timer or device interrupt stops, if the function returns.
   The README says what is assumed and what the worked examples show.
 - Two more worked examples for the comparison function, with interrupts after its first instruction.
+- For the comparison function, we claim runs that Linux pauses for page faults again. A worked example with one page
+  fault now shows that all conditions can hold together. The README says what the example does not show. For the
+  constant-time result and the signing result, nothing changes about page faults.
+- For signing, we now also claim runs that a timer or device interrupt stops, if the function returns. A new worked
+  example shows that the conditions can hold together, for two test keys, with interrupts before the first instruction.
+  The README says what is assumed and what the example does not show.
 - With `--interrupted` the tool also tries to prove a second theorem for each function, about calls that a timer or device
   interrupt or a page fault stops. It says what is true if the function returns. The guide says what it assumes and what it
   does not cover.
