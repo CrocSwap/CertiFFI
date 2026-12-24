@@ -78,7 +78,7 @@ open Forms.LogicalShift S3RebuildStart CycleKeepsUserOk
 open IsaWitness.Release.Export.CodeFetchView (CodeAtPC)
 
 namespace CertiFFI.Programs.Signer.Runtime.EntryCard.Interrupted.Comparator.Start
-open CertiFFI.Card.Interrupt.Entry CertiFFI.Card.Interrupt.Entry.Interrupted
+open CertiFFI.Card.Interrupt.Entry
 open CertiFFI.Programs.Signer.Runtime.EntryCard.Interrupted CertiFFI.Programs.Signer.Runtime.EntryCard
 open CertiFFI.Programs.Signer.Runtime (LaunchRecord SignerFootprint)
 open CertiFFI.Programs.Signer.Runtime.Seal CertiFFI.Programs.Signer.Runtime.Seal.ArchWitness
@@ -171,7 +171,7 @@ theorem osC : OsMaintainedPremises (seeReset sC) := by rw [sC_reset]; exact main
 theorem runC : S3RebuildStart.EntryRun (seeReset sC) := by rw [sC_reset]; exact entryRun memC
 
 theorem controls : MemModel.Bridge.EL0.EL0 sC ∧ MachineProfile sC sC := by
-  have h : CertiFFI.Programs.Signer.Function.Card.LessThanBit.HostCfg (seeReset sC) := host memC
+  have h : CertiFFI.Card.Interrupt.Entry.HostCfg (seeReset sC) := host memC
   have f := (chip (bt := .comparator) memC).feat
   have bti : featureAt (initial .comparator ∅).regs .FEAT_BTI = true := by decide +kernel
   exact MachineProfile.ofEntry (s := sC) chipC osC runC h.1 h.2.1 h.2.2 f.1 f.2

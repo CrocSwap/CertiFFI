@@ -17,7 +17,7 @@ open OSWitness.Standard.V1ProcessFrame (Source)
 open OSWitness.Standard.SealHardware IsaWitness.Std.MemModel
 open CertiFFI.Card.Rules.Release.Export.KitMem (TagClosed)
 open CertiFFI.Card.Interrupt IsaWitness.Std.MemModel.Bridge
-open CertiFFI.Programs.Signer.Function.Card.LessThanBit (CardReturned)
+open CertiFFI.Card.Interrupt.Entry
 open CertiFFI.Card.Replayed (Recorded)
 open IsaWitness.Std (State)
 set_option autoImplicit false
@@ -226,7 +226,7 @@ theorem comparatorFetches {e : LArgs} (x : XL r e k s) (core : OnCore s)
     have got : NoResidual.AtFetch p.pre := by
       rcases valid.2 with at_ | got
       · rcases clean with same | got
-        · rw [← at_, same]; exact ev.atFetch
+        · rw [← at_, same]; exact RowEvidence.atFetch ev
         · rw [← at_]; exact got
       · exact got
     refine ⟨off,fun t cy => ?_⟩
