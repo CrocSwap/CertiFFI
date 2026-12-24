@@ -758,6 +758,27 @@ def requests (text : String) : Except String (List Request) := do
   unless (out.map (·.symbol)).eraseDups.length == out.length do throw "a symbol is requested twice"
   return out
 
+/-- The generated modules after the author's file, each with the constants of that file that a
+declaration there may use. Only the last theorem of a case speaks of the author's file: it applies
+the general result to the model and the certificate of its own function. -/
+def later (ns layout : Name) (asked : List Request) : List (Name × (Name → List Name)) :=
+  [(ns ++ `Gen.Witnesses, fun n =>
+    (asked.find? fun r => r.cases.any fun c => ns ++ `Concrete ++ r.symbol ++ c ++ `witnessed == n).elim []
+      fun r => [r.model, layout ++ r.symbol ++ `certified])]
+
+/-- Lean looks a dotted name up at the root before it looks in the opened namespaces, so an author's
+`machine.ret` would replace the library's in a later module. Read the type and the value of every
+constant there, helpers included. A constant belongs to the author's file if its module declares it,
+whatever its name. Lean may store a helper lemma of a generated definition there as well. No later
+module is known to use one. If one does, the run is refused and the message names both. -/
+def untouched (author : NameSet) (allowed : Name → List Name)
+    (consts : Array (Name × ConstantInfo)) : IO Unit := do
+  for (n, ci) in consts do
+    for c in ci.getUsedConstantsAsSet.toList do
+      if author.contains c && !(allowed n).contains c then
+        fail (s!"the generated {n} uses {c} from the author file. If you declared {c}, rename it: it hides " ++
+          "a library name. Otherwise report this to the tool owner")
+
 unsafe def accept (ns layout : Name) (request : String) : IO Json := do
   let asked ← IO.ofExcept (requests request)
   -- Replay. Only modules outside this run are imported.
@@ -765,8 +786,11 @@ unsafe def accept (ns layout : Name) (request : String) : IO Json := do
   let mut imports : Array Import := #[]
   let mut new : Std.HashMap Name ConstantInfo := {}
   let mut machine : NameSet := {}
+  let mut written : NameSet := {}
+  let mut parts : List (Name × Array (Name × ConstantInfo)) := []
   for m in mods do
     let (imps, consts) ← constants m
+    parts := (m, consts) :: parts
     if m == ns ++ `Author then
       unless imps.all fun i => i.module == `Init || i.module == ns ++ `Gen.Image do
         fail "unexpected imports in the author module"
@@ -777,7 +801,11 @@ unsafe def accept (ns layout : Name) (request : String) : IO Json := do
     for (n, ci) in consts do
       if new.contains n then fail s!"{n} is declared twice"
       new := new.insert n ci
-      unless m == ns ++ `Author do machine := machine.insert n
+      if m == ns ++ `Author then written := written.insert n else machine := machine.insert n
+  -- The same constants are replayed below.
+  for (m, allowed) in later ns layout asked do
+    let some consts := parts.lookup m | fail s!"missing module {m}"
+    untouched written allowed consts
   let library ← importModules imports {}
   let mut env ← library.toKernelEnv.replay new
   -- The model may not be defined through the program it describes.
