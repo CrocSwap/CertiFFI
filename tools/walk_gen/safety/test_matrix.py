@@ -203,6 +203,7 @@ certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi
                 (out / "before.json").write_text('{"elf": "same"}')
                 report = {"sources": {}, "commands": {}}
                 with (patch.object(certification, "generate", return_value={"Image": "", "Witnesses": ""}),
+                      patch.object(certification, "cases", return_value={}),
                       patch.object(matrix, "record_command", side_effect=checker),
                       patch.object(matrix, "local_mirrors", return_value=["lake"]),
                       patch.object(matrix, "check_reading"), patch.object(matrix, "witnessed", return_value=[]),
