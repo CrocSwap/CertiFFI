@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **The pass message now warns if the caller may see fewer bits than the certificate covers.** The tool can't see the
+  return type in your source. With `returns x0`, the caller of an `int` function sees only the low 32 bits of the
+  certified value, and a pass for a `uint8_t` function can promise 300 where the caller sees 44. The theorem was true,
+  but the message did not say so. If you have a pass for a function that returns fewer bits than its return clause says,
+  check it.
 - The pass message now says in its second line that a pass covers only calls without an interrupt, a page fault
   or a signal. That was always so. Before, it stood in a long sentence further down.
 - The note on wrapping numbers now says that it reads the numbers as unsigned. Before, it only called a number "the

@@ -847,11 +847,13 @@ _NARROW = re.compile(r"^certify(?:\w+\.)*(\w+)\(.*\)returns(?:\w+:)?[UI](8|16|32
 
 
 def narrow(report):
-    """Hint D: one sentence for each result narrower than 64 bits, with its register and bits."""
+    """Hint D: one line for each result narrower than 64 bits, with its register and bits, and what a caller sees."""
     found = [m.groups() for line in report["accepted"].get("interface", ()) if (m := _NARROW.match(line))]
     several = len(report["accepted"]["certificates"]) > 1
-    return "".join(f"{'For ' + fn + ', t' if several else 'T'}he result is in W{reg}, the low {bits} bits of X{reg}. "
-                   f"The certificate says nothing about bits {bits} to 63 of X{reg}, so don't use them.\n"
+    return "".join(f"{'For ' + fn + ', t' if several else 'T'}he result is in {f'W{reg}, ' * (bits == '32')}the low {bits} bits of X{reg}. "
+                   f"Bits {bits} to 63 of X{reg} are not checked. "
+                   "If your function returns a small struct, another field can be there."
+                   + (" " + result_regs.BYTES if bits == "32" else "") + "\n"
                    for fn, bits, reg in found)
 
 
@@ -1039,6 +1041,7 @@ def _summary(report):
                 f"preserved. {OTHERS}\n"
                 f"{narrow(report)}"
                 f"{result_regs.lines(report)}"
+                f"{result_regs.narrower(report)}"
                 + (report["unsigned"] + "\n" if report.get("unsigned") else "")
                 + ("For a function that calls another one, the declared code includes the code of every "
                    "function it reaches.\n" if report.get("calls") else "") +

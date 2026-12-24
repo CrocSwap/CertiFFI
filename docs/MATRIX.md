@@ -822,6 +822,8 @@ certify Demo.first (x : U32 @ x0) (y : BitVec 8 @ x1) returns U32 @ x0 frame 0 k
 
 The model sees only the declared low bits. The value proof must work for every choice of upper input bits, even on an unused argument. For example, passing X0 through unchanged cannot establish that an 8-bit input was zero-extended to 32 bits. The result form `returns U32 @ x0` constrains the low 32 bits of X0. Use `returns x0` for all 64 bits. Both forms preserve X18 through X30, SP and the memory view, except for the bytes of a declared [stack frame](#stack-frames). A word result can give a stronger guarantee when the function writes only the result register.
 
+The tool can't see the return type in your source, so choose the clause that fits it: `returns U32` for `int` or `uint32_t`.
+
 ### Count matching words
 
 Put the array first in the header and the model. Follow it with one or more 64-bit word arguments. The pointer, length and scalar registers must be distinct and in X0 through X7. This form requires a full traversal and the code must leave each scalar argument register unchanged. The proof checks every possible argument value. Searches and value loops also accept narrower scalars.
