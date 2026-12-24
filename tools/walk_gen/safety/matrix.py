@@ -857,33 +857,6 @@ def narrow(report):
                    for fn, bits, reg in found)
 
 
-SAME = " If two arrays are declared, they must have equal length."
-_ARRAYS = re.compile(r"\((\w+):\w*Array\w*@x\d+(length|endAt)x(\d+)\)")
-
-
-def same_length(report):
-    """M3 (D3968, R3 last-words.md): two arrays of a search with one length register, named. Without the certify lines,
-    or with endAt, the general sentence stays."""
-    lines = report["accepted"].get("interface", ())
-    if not lines:
-        return SAME
-    several = len(report["accepted"]["certificates"]) > 1
-    out = ""
-    for line in lines:
-        arrays = _ARRAYS.findall(line)
-        if len(arrays) < 2:
-            continue
-        if any(kind != "length" for _, kind, _ in arrays) or len({reg for *_, reg in arrays}) != 1:
-            out += SAME if SAME not in out else ""
-            continue
-        names = [f"`{name}`" for name, *_ in arrays]
-        both = ", ".join(names[:-1]) + " and " + names[-1]
-        head = f"For {re.match(r'certify(?:\w+\.)*(\w+)', line)[1]}, " if several else ""
-        out += (f" {head}{both} must {'both' if len(names) == 2 else 'all'} have the number of elements in "
-                f"X{arrays[0][2]}. If your function gets a length of its own for each, this pass does not compare them.")
-    return out
-
-
 def unsigned(text):
     """Hint E, or "": the signs on words in the definitions. Unsigned: an order sign outside toNat, toInt, lengths
     and measures (as runtime-arch's count of the 399 files read it), a shift right, `ult` and `ule`. Signed: `slt`,
@@ -975,7 +948,7 @@ def _summary(report):
             example = "empty input, an early exit and a full scan"
             grant = (" Every declared array must be readable over its full length, even past the element "
                      "where the loop stops. Each must be aligned to its element size, with exclusive end "
-                     "at most 2^55." + bound + same_length(report))
+                     "at most 2^55." + bound + " If two arrays are declared, they must have equal length.")
         if report["abi"] in ("map", "overlap", "fixed"):
             example, grant, inputs = {
                 "map": ("empty and two-element arrays", "a writable destination, its old contents if the header "
