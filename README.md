@@ -55,7 +55,8 @@ waiting when it starts. One that arrives after that, even before the first instr
 and for signing, but not for the constant-time result. The registers, memory, processor settings and Linux must also
 meet the conditions written in the statement. All of the function's code and tables, and all memory that it may read or
 write, must already be in RAM when it starts. If a page is still missing then, for example a stack page that was never
-used, the claim does not cover the run.
+used, the claim does not cover the run. These are the conditions of our three results. A pass on a function of your own
+has its own list, in the [guide](docs/MATRIX.md#what-a-pass-means-and-assumes).
 
 **None of the three results covers yet what the signing program does when you start it normally.** The program calls
 the comparison once, while it starts up. Only later does it lock itself down, and our conditions demand that. So the
