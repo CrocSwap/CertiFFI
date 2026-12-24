@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Generate the synthetic seal program's relative relocations from the verified signer ELF."""
 from pathlib import Path
+import runpy
 import struct
 
 DIRECTORY = Path("CertiFFI/Programs/Signer/Function/Runtime/SealWitness/Program")
@@ -124,6 +125,7 @@ def generate(img, stage):
               [(f"comparator{i}", text+i, min(size-i, 64)) for i in range(0, size, 64)])
     offset = pair_offset(img)
     selection(img, stage, "PairText", [("pair", offset, 8)], {"moveReturnOff": offset})
+    page_one_example(stage, BIAS + offset)
     directory = stage / DIRECTORY
     directory.mkdir(parents=True, exist_ok=True)
     with (stage / DIRECTORY.parents[1] / "Defs/SignerPlacement.lean").open("x") as out:
@@ -181,6 +183,18 @@ def pair_offset(img):
     pair = struct.pack("<II", 0xaa0103e0, 0xd65f03c0)
     offset, = [start + i for i in range(0, size - 7, 4) if code[i:i+8] == pair]
     return offset
+
+
+def page_one_example(stage, entry):
+    """The example of the page-one program with its certificate, at the address `entry` of this image."""
+    path = Path(__file__).resolve().parents[2] / "PageOne/Checks/generate.py"
+    example = runpy.run_path(str(path))
+    prefix = "CertiFFI.Programs.Signer.Function.Runtime.EntryCard.Interrupted.PageOne.Example"
+    for name, text in example["modules"](entry, prefix).items():
+        out = stage.joinpath(*prefix.split(".")) / (name + ".lean")
+        out.parent.mkdir(parents=True, exist_ok=True)
+        with out.open("x", encoding="utf-8") as f:
+            f.write(text)
 
 
 def pins(img, fields):

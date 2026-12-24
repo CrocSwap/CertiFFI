@@ -376,3 +376,11 @@
 /Function/Card/CTKernel/EnvelopePlanDispatch.lean
 /Function/Card/CTKernel/EnvelopeLinked.lean
 /Function/Card/CTKernel/EnvelopeResult.lean
+/Function/Runtime/SealWitness/Program/PairText.lean
+/Function/Runtime/EntryCard/Interrupted/PageOne/Example/Demo.lean
+/Function/Runtime/EntryCard/Interrupted/PageOne/Example/Gen/Cases.lean
+/Function/Runtime/EntryCard/Interrupted/PageOne/Example/Gen/Image.lean
+/Function/Runtime/EntryCard/Interrupted/PageOne/Example/Gen/Interrupted.lean
+/Function/Runtime/EntryCard/Interrupted/PageOne/Example/Gen/Paths.lean
+/Function/Runtime/EntryCard/Interrupted/PageOne/Example/Gen/Retry.lean
+/Function/Runtime/EntryCard/Interrupted/PageOne/Example/Gen/Witnesses.lean
