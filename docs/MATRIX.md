@@ -661,7 +661,7 @@ Rules for a function that uses `bl`:
 | reads xN, which is neither an argument nor computed here | An argument is missing in the header, or the code reads a register that nobody has set. |
 | xN is saved after a call that may have changed it | The function must save the register before the call. |
 | F has a conditional branch | Not supported yet for a function that is called with `bl`. A comparison compiled to CSEL or CSET is no branch and is fine. |
-| F has more control flow than one conditional branch | Not supported yet for a function that is called with `bl`. |
+| F has more control flow than one conditional branch | Not supported yet for a function that is called with `bl`. Such a function may have no conditional branch at all. |
 | F ends in a direct branch to another function | Not supported yet for a function that is called with `bl`. |
 | a function that continues after one call cannot end in a direct branch to another function yet | See the last rule. |
 | a function that continues after a call must be straight-line for now | The caller has a branch or a loop. Not supported yet. |
