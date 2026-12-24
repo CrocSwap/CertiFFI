@@ -13,7 +13,8 @@ import subprocess
 from textwrap import indent
 import time
 
-from . import (certification, elfwords, exit_spec, known_call, linked, map_spec, map_witnesses, record_spec, table_spec,
+from . import (call_graph, certification, elfwords, exit_spec, known_call, linked, map_spec, map_witnesses, record_spec,
+               table_spec,
                typed_spec, value_loop, value_tactic, value_trace, write_spec)
 from . import interrupted as interrupts
 from .loop_memory import EXTENDS
@@ -22,6 +23,7 @@ from .compose import Gap
 from .local_dispatch import witness_kinds
 from ..encodings import require
 
+CLAIM = "CertiFFI.Card.Entry.CallSafety.Claim"
 CERTIFY = "CertiFFI.Card.Entry.CallSafety.Certify"
 # The search header has a module of its own. Both declare syntax in the namespace above.
 READERS = {"search": "CertiFFI.Card.Entry.CallSafety.ExitCertify"}
@@ -1003,6 +1005,16 @@ def run_case(elf, source_file, attempt, out, ns, gen, result, interrupted=False)
         request = [dict(symbol=fn, model=model, shape=declared_shape(interfaces[fn]), interrupted=fn in lifted,
                         cases=[k+"Case" for k in witnessed(kind, interfaces[fn], rows.get(fn, ()))])
                    for fn, model in zip(names, reading["models"], strict=True)]
+        # The claim of a scalar function must be the definition that the library has for it.
+        scalars = {fn for fn in names if kind is None and interfaces[fn].length is None}
+        if scalars:
+            record_command(out, "Claim", [*lake, "build", CLAIM], result)
+            called = {fn: f.calls for fn, f in linked.load_image(elf, interfaces).items()}
+        for item in request:
+            if item["symbol"] in scalars:
+                a = interfaces[item["symbol"]]
+                item["scalar"] = dict(bits=a.input_bits, result=a.result_bits,
+                                      reaches=call_graph.reaches(called, item["symbol"]))
         # Read the program file again with a reader of its own, and let the kernel compare.
         seen, code = elfwords.read(elf, names)
         require(seen == json.loads((out / "before.json").read_text())["elf"], "the program file changed")
@@ -1010,6 +1022,8 @@ def run_case(elf, source_file, attempt, out, ns, gen, result, interrupted=False)
             item["code"] = code[item["symbol"]]
         accepted = ask("acceptance", "accept", ns, layout, json.dumps(request))
         require(accepted["code"] == list(names), "not every function was compared with the program file")
+        require([c.split(":")[0] for c in accepted["claims"]] == [fn for fn in names if fn in scalars],
+                "not every scalar claim was compared with the library")
         if "mirrors" in result:
             require(digest(out / "mirrors.json") == result["mirrors"], "local mirror options changed")
         require(accepted["certificates"] == [

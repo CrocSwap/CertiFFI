@@ -86,3 +86,11 @@ def check(graph):
             if position[call.callee] > position[name]:
                 raise _gap(name, call.word, call.tag, f"calls {call.callee}, which is certified later. "
                                                       f"Move the certify line of {call.callee} before {name}")
+
+
+def reaches(calls, name):
+    """The functions that `name` reaches, the deepest first, as known_call lists them."""
+    found = []
+    for site in calls[name]:
+        found += [x for x in (*reaches(calls, site.callee), site.callee) if x not in found]
+    return found

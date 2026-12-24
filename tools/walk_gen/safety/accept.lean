@@ -1080,6 +1080,8 @@ structure Request where
   interrupted : Bool
   /-- Address and instruction words from the second ELF reader. `none` only if the request says "not compared". -/
   code : Option (Nat × List Nat)
+  /-- For a scalar function: bits of the arguments, bits of the result, functions that it reaches. -/
+  scalar : Option (List Nat × Nat × List Name)
 
 def requests (text : String) : Except String (List Request) := do
   let items ← (← Json.parse text).getArr?
@@ -1092,10 +1094,16 @@ def requests (text : String) : Except String (List Request) := do
       | .ok c => do
         let [address, words] := (← c.getArr?).toList | throw "invalid code entry"
         pure (some (← address.getNat?, (← (← words.getArr?).mapM (·.getNat?)).toList))
+    let scalar ← match j.getObjVal? "scalar" with
+      | .error _ => pure none
+      | .ok c => do
+        let numbers ← (← (← c.getObjVal? "bits").getArr?).mapM (·.getNat?)
+        let reaches ← (← (← c.getObjVal? "reaches").getArr?).mapM (·.getStr?)
+        pure (some (numbers.toList, ← c.getObjValAs? Nat "result", reaches.toList.map String.toName))
     return { symbol := (← j.getObjValAs? String "symbol").toName
              model := (← j.getObjValAs? String "model").toName
              interface, shape := ← shapeTerm interface
-             cases := (← cases.toList.mapM (·.getStr?)).map String.toName, code
+             cases := (← cases.toList.mapM (·.getStr?)).map String.toName, code, scalar
              interrupted := ← j.getObjValAs? Bool "interrupted" }
   if out.isEmpty then throw "no certificate requested"
   unless (out.map (·.symbol)).eraseDups.length == out.length do throw "a symbol is requested twice"
@@ -1135,6 +1143,70 @@ def sameCode (env : Kernel.Environment) (ns fn symbol : Name) (address : Nat) (w
     match env.addDeclCore 0 0 (.thmDecl { name := `PageOneCode, levelParams := [], type, value }) none with
     | .ok _ => pure ()
     | .error _ => fail (s!"{what}. Report this to the tool owner")
+
+/-- Input registers, result register, frame and type of a declared scalar shape. -/
+def scalarShape (interface : Json) : Except String (List Nat × Nat × Nat × Expr) := do
+  match (← interface.getArr?).toList with
+  | [.str "BoundShape.mk", .bool false, input, _, result, frame] =>
+    return ([← input.getNat?], ← result.getNat?, ← frame.getNat?,
+      mkApp (mkConst (certifyKinds ++ `BoundShape)) (mkConst ``false))
+  | [.str "MultiShape.mk", inputs, result, frame] =>
+    let inputs ← ((← inputs.getArr?).extract 2 (← inputs.getArr?).size).mapM (·.getNat?)
+    return (inputs.toList, ← result.getNat?, ← frame.getNat?, mkConst (certifyKinds ++ `MultiShape))
+  | _ => throw "not a scalar shape"
+
+/-- `Spec` of a scalar function is a definition of `Claim.lean`, filled in here. The kernel compares. The
+answer names the definition and the first register that is kept. No constant of the author's file occurs. -/
+def scalarClaim (env : Kernel.Environment) (ns layout : Name) (asked : List Request) (r : Request)
+    (bits : List Nat) (resultBits : Nat) (reaches : List Name) : IO String := do
+  let claim : Name := `CertiFFI.Card.Entry.CallSafety.Claim
+  let (inputs, result, frame, shapeType) ← IO.ofExcept (scalarShape r.interface)
+  unless inputs.length == bits.length do fail s!"{r.symbol}: a width for every argument is needed"
+  let word (n : Nat) := mkApp (mkConst ``BitVec) (mkRawNatLit n)
+  let holds (e : Expr) (type left right : Expr) : Bool :=
+    let type := mkApp3 (mkConst ``Eq [1]) type left right
+    (env.addDeclCore 0 0 (.thmDecl { name := `PageOneClaim, levelParams := [], type, value := e }) none).toBool
+  let refl (type e : Expr) := mkApp2 (mkConst ``Eq.refl [1]) type e
+  let code (symbol : Name) : IO Expr := do
+    let some (address, _) := (asked.find? (·.symbol == symbol)).bind (·.code)
+      | fail s!"the code of {symbol} was not compared with the program file"
+    let fn := ns ++ layout ++ symbol
+    return mkApp3 (mkConst (claim ++ `Code.mk)) (mkApp2 (mkConst ``BitVec.ofNat) (mkRawNatLit 64) (mkRawNatLit address))
+      (mkConst (fn ++ `listing)) (mkConst (fn ++ `width))
+  let own ← code r.symbol
+  let bool := mkConst ``Bool
+  let yes := mkConst ``true
+  unless holds (refl bool yes) bool (mkApp (mkConst (claim ++ `Code.aligned)) own) yes do
+    fail s!"{r.symbol}: the generated code states another alignment than its instructions need"
+  let codeType := mkConst (claim ++ `Code)
+  let others ← reaches.mapM code
+  let others := others.foldr (mkApp3 (mkConst ``List.cons [0]) codeType) (mkApp (mkConst ``List.nil [0]) codeType)
+  -- The type of machine states, as `Claim.arg` has it.
+  let some (.defnInfo arg) := env.find? (claim ++ `arg) | fail "the library has no Claim.arg"
+  let .forallE _ _ (.forallE _ state _ _) _ := arg.type | fail "unexpected type of Claim.arg"
+  let steps := mkConst (ns ++ layout ++ r.symbol ++ `steps)
+  let some stepsInfo := env.find? (ns ++ layout ++ r.symbol ++ `steps) | fail s!"{r.symbol} has no step count"
+  let steps := if stepsInfo.type.isConstOf ``Nat then mkLambda `s .default state steps else steps
+  let domain := bits.foldr (fun w rest => mkForall `x .default (word w) rest) (word resultBits)
+  -- Below, variable 0 is the state, 1 the model and 2 the shape.
+  let value := mkLambda `s .default state <| mkAppN (mkBVar 1) <| (inputs.zip bits).toArray.map fun (reg, w) =>
+    mkApp3 (mkConst (claim ++ `arg)) (mkRawNatLit w) (mkBVar 0) (mkRawNatLit reg)
+  let declared (body : Expr) := mkLambda `shape .default shapeType <| mkLambda `f .default domain <|
+    mkApp2 (mkConst ``And) (mkApp3 (mkConst ``Eq [1]) shapeType (mkBVar 1) r.shape) body
+  let type := mkForall `shape .default shapeType <| mkForall `f .default domain (mkSort 0)
+  let spec := mkApp (mkConst (ns ++ layout ++ r.symbol ++ `Spec)) (mkConst (ns ++ `image))
+  let num := mkRawNatLit
+  if frame == 0 && resultBits == 64 && reaches.isEmpty then
+    let exact := declared <| mkAppN (mkConst (claim ++ `Exact)) #[own, num result, steps, value]
+    if holds (refl type spec) type spec exact then return "Exact"
+  for kept in [:19] do  -- x18 to x30 belong to the caller or the platform, so 18 is the largest.
+    let body := if frame == 0 then
+        mkAppN (mkConst (claim ++ `Scalar)) #[num resultBits, own, others, num kept, num result, steps, value]
+      else mkAppN (mkConst (claim ++ `Frame)) #[num resultBits, own, num kept, num result, num frame, steps, value]
+    if holds (refl type spec) type spec (declared body) then
+      return s!"{if frame == 0 then "Scalar" else "Frame"}, keeps x{kept} to x30"
+  fail (s!"the generated claim of {r.symbol} is not the scalar claim of the library. " ++
+    "Report this to the tool owner")
 
 /-- The functions of the generated image, by the fields of its structure. -/
 def imageFields (new : Std.HashMap Name ConstantInfo) (ns : Name) : List Name :=
@@ -1205,6 +1277,8 @@ unsafe def accept (ns layout : Name) (request : String) : IO Json := do
       | fail s!"no rule says which names of the author file {m} may use"
     let some consts := parts.lookup m | fail s!"missing module {m}"
     untouched written allowed consts
+  if asked.any (·.scalar.isSome) then
+    imports := imports.push { module := `CertiFFI.Card.Entry.CallSafety.Claim }
   let library ← importModules imports {}
   let mut env ← library.toKernelEnv.replay new
   -- The model may not be defined through the program it describes.
@@ -1234,10 +1308,13 @@ unsafe def accept (ns layout : Name) (request : String) : IO Json := do
       fail "the generated image holds other functions than the request. Report this to the tool owner"
   let mut proofs := []
   let mut certificates := #[]
+  let mut claims := #[]
   for r in asked do
     let fn := ns ++ layout ++ r.symbol
     checkProjections env fn r.interface
     if let some (address, words) := r.code then sameCode env ns fn r.symbol address words
+    if let some (bits, result, reaches) := r.scalar then
+      claims := claims.push s!"{r.symbol}: {← scalarClaim env ns layout asked r bits result reaches}"
     let cert := layout ++ r.symbol ++ `certified
     let model := mkConst r.model
     let spec := mkApp3 (mkConst (fn ++ `Spec)) (mkConst (ns ++ `image)) r.shape model
@@ -1273,6 +1350,7 @@ unsafe def accept (ns layout : Name) (request : String) : IO Json := do
   return .mkObj [("certificates", toJson certificates), ("replayed", new.size),
     ("theorems", toJson (proofs.map (·.toString))), ("constants", below),
     ("axioms", toJson (axioms.map (·.toString))),
+    ("claims", toJson claims),
     ("code", toJson ((asked.filter (·.code.isSome)).map (·.symbol.toString)))]
 
 unsafe def main (args : List String) : IO UInt32 := do
