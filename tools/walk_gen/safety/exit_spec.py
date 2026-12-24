@@ -92,6 +92,10 @@ class Search:
             return f"BitVec {self.result_bits}"
         return "Option Nat" if self.null else "Nat"
 
+    def inside(self, position, length):
+        """The model's position lies in the array. The end is one behind the last element."""
+        return f"(∀ i, {position} = some i → i < {length})" if self.null else f"{position} ≤ {length}"
+
     @property
     def lists(self):
         return ("xs", "ys")[:len(self.arrays)]

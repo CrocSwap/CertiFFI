@@ -449,6 +449,28 @@ TO_END = [compare(2, 0), ("condBranch", 4, 0), ("strPost", 0, 4, 0, 1), compare(
 FIND_TO_END = [compare(0, 1), ("condBranch", 7, 0), ("ldrU", 0, 0, 0, 8), ("subsShift", 0, 0, 2, 0, 8, 31),
                ("condBranch", 5, 0), ("addImm", 1, 0, 0, 4, 0), compare(0, 1), ("condBranch", -5, 1),
                ("ret", 30), ("ret", 30)]
+
+
+def ending(ops, null):
+    """Two returns: the first after a full scan, the second for an element that was found."""
+    return [*ops, *([("movz", 1, 0, 0, 0)] if null else [("nop",)]), ("ret", 30), ("ret", 30)]
+
+
+def find_word(null):
+    """The first word equal to W2 among X1 words."""
+    return ending([("cbz", 1, 7, 1), ("ldrU", 0, 0, 0, 8), ("subsShift", 0, 0, 2, 0, 8, 31), ("condBranch", 6, 0),
+                   ("addImm", 1, 0, 0, 4, 0), ("subsImm", 1, 1, 1, 1, 0), ("condBranch", -5, 1)], null)
+
+
+def find_difference(null):
+    """The first place where two arrays of X2 words differ."""
+    return ending([("cbz", 1, 9, 2), ("ldrU", 0, 0, 0, 8), ("ldrU", 0, 0, 1, 9), ("subsShift", 0, 0, 9, 0, 8, 31),
+                   ("condBranch", 7, 1), ("addImm", 1, 0, 0, 4, 0), ("addImm", 1, 1, 1, 4, 0),
+                   ("subsImm", 1, 2, 2, 1, 0), ("condBranch", -7, 1)], null)
+
+
+FIND_OR_NULL = ending([compare(0, 1), ("condBranch", 7, 0), ("ldrU", 0, 0, 0, 8), ("subsShift", 0, 0, 2, 0, 8, 31),
+                       ("condBranch", 6, 0), ("addImm", 1, 0, 0, 4, 0), compare(0, 1), ("condBranch", -5, 1)], True)
 COMPARED = [("movz", 1, 0, 0, 0), ("cbz", 1, 6, 5), ("ldrPost", 1, 8, 3, 4), ("subsShift", 1, 0, 6, 0, 4, 31),
             ("csinc", 1, 0, 1, 0, 0), ("subsImm", 1, 5, 5, 1, 0), ("condBranch", -4, 1), ("ret", 30)]
 SPILL = [down, ("addShift", 1, 0, 1, 0, 0, 0), ("strU", 1, 1, 31, 0), ("movz", 1, 0, 7, 0),
@@ -502,6 +524,17 @@ SHAPES = {
                         + KEEP + "models f\n", find()),
     "search to end": ("search", "certify Demo.f (a : roArray U32 @ x0 endAt x1) (k : U32 @ x2) returns ptr a @ x0"
                       + KEEP + "models f\n", FIND_TO_END),
+    "search to end or null": ("search", "certify Demo.f (a : roArray U32 @ x0 endAt x1) (k : U32 @ x2) "
+                              "returns ptr a @ x0 or null" + KEEP + "models f\n", FIND_OR_NULL),
+    "search for place": ("search", "certify Demo.f (a : roArray U32 @ x0 length x1) (k : U32 @ x2) returns ptr a @ x0"
+                         + KEEP + "models f\n", find_word(False)),
+    "search for place or null": ("search", "certify Demo.f (a : roArray U32 @ x0 length x1) (k : U32 @ x2) "
+                                 "returns ptr a @ x0 or null" + KEEP + "models f\n", find_word(True)),
+    "search in two": ("search", "certify Demo.f (a : roArray U32 @ x0 length x2) (b : roArray U32 @ x1 length x2) "
+                      "returns ptr a @ x0" + KEEP + "models f\n", find_difference(False)),
+    "search in second or null": ("search", "certify Demo.f (a : roArray U32 @ x1 length x2) "
+                                 "(b : roArray U32 @ x0 length x2) returns ptr b @ x0 or null" + KEEP + "models f\n",
+                                 find_difference(True)),
     "fill": ("map", "certify Demo.f (d : woArray U8 @ x4 length x7) (v : U8 @ x3) returns ptr d @ x4"
              + KEEP + "models f\n", fill()),
     "fill to end": ("map", "certify Demo.f (d : woArray U32 @ x0 endAt x2) (v : U32 @ x1) returns void"

@@ -17,7 +17,8 @@ The generator writes `Spec` for each function. Acceptance compares it with a def
 
 `value` is always the model of the author file, applied to what the `certify` line names: registers, and the
 contents of arrays and tables. Acceptance fills it in, not the generator. For a function that returns the
-address of an element, the model gives the number of the element, and `value` is its address, or 0 for none.
+address of an element, the model gives the number of the element. The claim is about its address, or 0 for none,
+and says that the number lies in the array or, in the form without null, is at most its length (`Search`).
 
 Every definition is about a run without interruption (see `Returns`). Nothing is said about the condition
 flags after the return. -/
@@ -229,6 +230,37 @@ def element (size ptr : Nat) (s : State) (i : Nat) : BitVec 64 := arg 64 s ptr +
 def found (size ptr : Nat) (s : State) : Option Nat → BitVec 64
   | some i => element size ptr s i
   | none => 0
+
+/-- A position in an array of `n` elements, or `n` itself: one behind the last, for "not found". -/
+def upTo (n i : Nat) : Prop := i ≤ n
+
+/-- If there is a position, it is one of the `n` elements. -/
+def within (n : Nat) (place : Option Nat) : Prop := ∀ i, place = some i → i < n
+
+/-- Like `Array`, for a function that returns the address of an element. `value` is a position, and x`result` holds
+its `address` (`element` or `found`). The position lies in the array: `inside` is `upTo` or `within`. Without this
+a wrong position could have the right address, because addresses wrap around at 2^64. -/
+def Search {α : Type} (size : Nat) (f : Code) (ptr : Nat) (ends : Bool) (bound kept result : Nat)
+    (address : State → α → BitVec 64) (inside : Nat → α → Prop)
+    (steps : State → List (BitVec (size * 8)) → Nat)
+    (value : State → List (BitVec (size * 8)) → α) : Prop :=
+  ∀ (plan : AccessPlan) (E : Env) (s : State), Called f [] plan E s <|
+    ∀ xs : List (BitVec (size * 8)), Elements size ptr ends bound s xs →
+    Returns plan E s (bytes (arg 64 s ptr) (size * xs.length)) (steps s xs) fun t =>
+      (∃ g, atState s g s.regs.SP_EL0 none (memory s) t ∧ Kept kept s g ∧
+        reg 64 g result = address s (value s xs)) ∧ inside xs.length (value s xs)
+
+/-- Like `Search`, with a second array. The address may lie in either. -/
+def SearchTwo {α : Type} (size : Nat) (f : Code) (ptr : Nat) (ends : Bool) (bound size' ptr' kept result : Nat)
+    (address : State → α → BitVec 64) (inside : Nat → α → Prop)
+    (steps : State → List (BitVec (size * 8)) → List (BitVec (size' * 8)) → Nat)
+    (value : State → List (BitVec (size * 8)) → List (BitVec (size' * 8)) → α) : Prop :=
+  ∀ (plan : AccessPlan) (E : Env) (s : State), Called f [] plan E s <|
+    ∀ xs, Elements size ptr ends bound s xs → ∀ ys, Beside size' ptr' xs.length s ys →
+    Returns plan E s (fun p => bytes (arg 64 s ptr) (size * xs.length) p ∨ bytes (arg 64 s ptr') (size' * xs.length) p)
+      (steps s xs ys) fun t =>
+        (∃ g, atState s g s.regs.SP_EL0 none (memory s) t ∧ Kept kept s g ∧
+          reg 64 g result = address s (value s xs ys)) ∧ inside xs.length (value s xs ys)
 
 /-- A field of a record: how many bytes behind its start, and how many bytes long. -/
 structure Field where

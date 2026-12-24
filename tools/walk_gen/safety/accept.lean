@@ -1890,22 +1890,23 @@ def impliedClaim (env : Kernel.Environment) (ns layout : Name) (r : Request) (w 
       let keys := w.keys.zip keys
       let (c, _) ← counted
       let numbers (s : Expr) := (keys.map fun (bits, reg) => arg bits s reg).toArray
-      let index (kind : Nat) (name : Name) (range : Expr) (at_ result : Json) :
-          Except String (Expr × Nat × (Expr → Expr → Expr)) := do
+      -- For an address: how it follows from the position, and that the position lies in the array.
+      let index (kind : Nat) (name inside : Name) (range : Expr) (at_ result : Json) :
+          Except String (Expr × Nat × Option (Expr × Expr)) := do
         let i ← at_.getNat?
         let some (reg, _) := arrays[i]? | throw unknown
         let some size := w.sizes[i]? | throw unknown
         let reg ← reg.getNat?
         unless kind == w.bits do throw unknown
-        return (range, ← result.getNat?, fun s v => lib name #[num size, num reg, s, v])
-      let read : Except String (Expr × Nat × (Expr → Expr → Expr)) := match answer with
+        return (range, ← result.getNat?, some (lib name #[num size, num reg], mkConst (claim ++ inside)))
+      let read : Except String (Expr × Nat × Option (Expr × Expr)) := match answer with
         | .arr #[.str "ExitResult.value", result] => do
-          return (word w.bits, ← result.getNat?, fun _ v => v)
-        | .arr #[.str "ExitResult.pointer", i, result] => index 64 `element nat i result
+          return (word w.bits, ← result.getNat?, none)
+        | .arr #[.str "ExitResult.pointer", i, result] => index 64 `element `upTo nat i result
         | .arr #[.str "ExitResult.pointerOrNull", i, result] =>
-          index 64 `found (mkApp (mkConst ``Option [0]) nat) i result
+          index 64 `found `within (mkApp (mkConst ``Option [0]) nat) i result
         | _ => throw unknown
-      let (range, result, wrap) ← ofJson read
+      let (range, result, place) ← ofJson read
       let keyTypes := keys.map fun (bits, _) => word bits
       match arrays, w.sizes with
       | [(ptr, kind, bound)], [size] =>
@@ -1915,10 +1916,14 @@ def impliedClaim (env : Kernel.Environment) (ns layout : Name) (r : Request) (w 
         let made ← own1 size ptr ends bound
         let count := lam `s state fun s => lam `xs (contents size) fun xs => mkAppN (mkApp c xs) (numbers s)
         let value (f : Expr) := lam `s state fun s => lam `xs (contents size) fun xs =>
-          wrap s (mkAppN (mkApp f xs) (numbers s))
-        pure { name := `Array, domain := arrows (contents size :: keyTypes) range
-               claim := fun kept f => lib `Array #[num size, own, num ptr, truth ends, num bound, num w.bits,
-                 num kept, num result, count, value f]
+          mkAppN (mkApp f xs) (numbers s)
+        pure { name := if place.isSome then `Search else `Array
+               domain := arrows (contents size :: keyTypes) range
+               claim := fun kept f => match place with
+                 | some (address, inside) => lib `Search #[range, num size, own, num ptr, truth ends, num bound,
+                   num kept, num result, address, inside, count, value f]
+                 | none => lib `Array #[num size, own, num ptr, truth ends, num bound, num w.bits,
+                   num kept, num result, count, value f]
                proof := fun _ _ _ _ s use => lam `xs (contents size) fun xs =>
                  lam `h (elements size ptr ends bound s xs) fun h => use #[xs] #[made s xs h] }
       | [(ptr, kind, bound), (ptr', kind', _)], [size, size'] =>
@@ -1939,11 +1944,14 @@ def impliedClaim (env : Kernel.Environment) (ns layout : Name) (r : Request) (w 
               (lib `Beside.mk #[num size', num ptr', length (size * 8) xs, s, ys, p 1, p 5, p 6, p 7]))
         let two (body : Expr → Expr → Expr → Expr) := lam `s state fun s => lam `xs (contents size) fun xs =>
           lam `ys (contents size') fun ys => body s xs ys
-        pure { name := `TwoArrays, domain := arrows (contents size :: contents size' :: keyTypes) range
-               claim := fun kept f => lib `TwoArrays #[num size, own, num ptr, truth ends, num bound, num size',
-                 num ptr', num w.bits, num kept, num result,
-                 two fun s xs ys => mkAppN (mkApp2 c xs ys) (numbers s),
-                 two fun s xs ys => wrap s (mkAppN (mkApp2 f xs ys) (numbers s))]
+        let over (f : Expr) := two fun s xs ys => mkAppN (mkApp2 f xs ys) (numbers s)
+        pure { name := if place.isSome then `SearchTwo else `TwoArrays
+               domain := arrows (contents size :: contents size' :: keyTypes) range
+               claim := fun kept f => match place with
+                 | some (address, inside) => lib `SearchTwo #[range, num size, own, num ptr, truth ends, num bound,
+                   num size', num ptr', num kept, num result, address, inside, over c, over f]
+                 | none => lib `TwoArrays #[num size, own, num ptr, truth ends, num bound, num size',
+                   num ptr', num w.bits, num kept, num result, over c, over f]
                proof := fun _ _ _ _ s use => lam `xs (contents size) fun xs =>
                  lam `h (elements size ptr ends bound s xs) fun h => lam `ys (contents size') fun ys =>
                  lam `k (beside s xs ys) fun k =>

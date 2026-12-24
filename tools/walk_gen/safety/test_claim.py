@@ -211,8 +211,10 @@ class ClaimTests(unittest.TestCase):
 
 # Every definition of the library, with functions of `test_premises.SHAPES` that must be compared with it.
 FORMS = {
-    "Array": ("array", "array to end", "array and scalar", "search with key", "search to end"),
+    "Array": ("array", "array to end", "array and scalar", "search with key"),
     "TwoArrays": ("search",),
+    "Search": ("search to end", "search to end or null", "search for place", "search for place or null"),
+    "SearchTwo": ("search in two", "search in second or null"),
     "ArrayLoop": ("values over array",),
     "NumberLoop": ("values",),
     "Tables": ("table", "table at any address"),
@@ -299,6 +301,22 @@ class ComparedTests(unittest.TestCase):
                     self.assertEqual(len(wrong), 4)
                     for answer in wrong:
                         self.assertRegex(answer, "^refused: f: the request does not fit the shape")
+
+    def test_position_in_the_array(self):
+        """Without the bound a model may name a position 2^62 too high: the address is the same."""
+        made = test_premises.generate
+        end = r" ∧\s+f [^\n]* ≤ xs\.length\n", "\n"
+        null = r" ∧\s+\(∀ i, f [^\n]* = some i → i < xs\.length\)\n", "\n"
+        cases = [(name, *(null if name.endswith("null") else end)) for form in ("Search", "SearchTwo") for name in FORMS[form]]
+        for name, bound, weaker in (*cases, ("search for place or null", r"= some i → i < xs\.length\)", "= some i → i ≤ xs.length)")):
+            def changed(header, ops):
+                modules = made(header, ops)
+                text, count = re.subn(bound, weaker, without_theorems(modules["Image"]))
+                self.assertEqual(count, 1)
+                return {**modules, "Image": text}
+            with self.subTest(name, weaker=weaker), mock.patch.object(test_premises, "generate", changed):
+                answer, = self.compare(name)
+                self.assertRegex(answer, "^refused: .* does not give the claim of the library")
 
     def test_aligned_tables(self):
         """The code may leave out the alignment of an access only where the table may start at any byte."""

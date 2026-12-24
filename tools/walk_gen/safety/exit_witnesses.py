@@ -184,6 +184,7 @@ def _case(plan, fn, cert, name, items, first, keys, data):
         reads.append("\n".join(lines))
     apply = values + scalars
     scope = f"(dataScope start {values.split('] ')[0] + (']' if len(lists) == 2 else '')})"
+    inside = f" ∧ {s.inside(f'model {apply}', n)}" if s.pointer is not None else ""
     return f"""namespace {name}Case
 
 abbrev args : SynCore.Input := ⟨page, {regs}.setIfInBounds 30 stopPC, 0x2000, false, 2#2⟩
@@ -202,7 +203,7 @@ theorem counted : steps {apply} = {_cost(plan, n, first)} := by decide +kernel
 def Result {{model : {s.domain}}} (_ : Spec image abi model) : Prop :=
   ∃ dst, Run machine {_cost(plan, n, first)} start dst ∧
     Recorded accessPlan machine {scope} {_cost(plan, n, first)} start dst ∧
-    dst.regs._PC = machine.ret ∧ Done start (model {apply}) dst
+    dst.regs._PC = machine.ret ∧ Done start (model {apply}) dst{inside}
 
 theorem concrete_run {{model : {s.domain}}} (h : Spec image abi model) : Result h := by
   have proved := h.2 accessPlan machine start {values} loadedHere (Platform.Linked.safe checked)

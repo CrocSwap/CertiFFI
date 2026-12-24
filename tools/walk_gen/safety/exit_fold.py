@@ -483,10 +483,22 @@ def _prove(plan):
             text = re.sub(rf"\b{k}\b", term, text)
         return text
 
+    apply = " ".join([names, *(["inp.same"] if two else []), *actual])
+    # The address alone would allow a wrong position: addresses wrap around at 2^64.
+    result = f"(f {' '.join([names, *actual])})"
+    inside, proved = "", "exact joined s start (startSnap s)"
+    if s.pointer is not None:
+        inside = f" ∧\n        {s.inside(result[1:-1], N)}"
+        rules = f"[← value {apply}{', ← len' if two else ''}]"
+        proved = "\n    ".join([
+            "obtain ⟨dst, run, log, pc, done⟩ := joined s start (startSnap s)",
+            "refine ⟨dst, run, log, pc, done, ?_⟩",
+            *([f"rw {rules}", "intro i found", "exact (List.findIdx?_eq_some_iff_findIdx_eq.mp found).1"]
+              if s.null else [f"rw {rules}", "exact List.findIdx_le_length"])])
+
     given = "xs.length = ys.length → " if two else ""
     forall = f"∀ {names}{'' if two else ''.join(' ' + k for k in keys)}, {given}" + (
         f"∀ {' '.join(keys)}, " if keys and two else "")
-    apply = " ".join([names, *(["inp.same"] if two else []), *actual])
     cost = " ".join([names, *actual])
     shared = "l good det inp"
 
@@ -542,7 +554,7 @@ def Spec (img : Image) (shape : Certify.ExitShape) (f : {s.domain}) : Prop :=
     Input s {names} → E.ret.toNat < 2^55 → s.regs.gpr[30] = E.ret →
     ∃ dst, Run E (steps {cost}) s dst ∧
       Recorded plan E {s.scope} (steps {cost}) s dst ∧
-      dst.regs._PC = E.ret ∧ Done s (f {' '.join([names, *actual])}) dst
+      dst.regs._PC = E.ret ∧ Done s {result} dst{inside}
 
 theorem prove (img : Image) (shape : Certify.ExitShape) (f : {s.domain})
     (fit : shape = abi)
@@ -555,7 +567,7 @@ theorem prove (img : Image) (shape : Certify.ExitShape) (f : {s.domain})
   suffices joined : Loop.ReturnedN plan E {s.scope} (steps {cost})
       (site img 0) (atSnap s (initial s)) (Done s (Exit.outcome {at(test)} {at(general)} {at(last)} {zs})) by
     rw [eq] at joined
-    exact joined s start (startSnap s)
+    {proved}
 {cost_step}
   refine Exit.{rule} (plan := plan) (E := E) (scope := {s.scope})
     (pc := site img 0) (head := site img {p.skeleton.head}) (pre := atSnap s (initial s))

@@ -31,6 +31,13 @@
   look for it there. The tool also refuses a name in a `certify` line if Lean takes it for one of your definitions and
   a reader could take it for another one. The theorems were true, but they could say something else than a reader
   thought. If you have an older pass, run the tool again.
+- The theorem about a search that returns the address of an element (`returns ptr a`, also with `or null`) now also
+  says that the position in your model lies in the array. In the form without `or null` it may also be the length.
+  Before, a model could name a position outside the array that leads to the same address, because addresses wrap around
+  at 2^64. The address in the theorem was the one that the program returns. Only the position in the model could
+  mislead a reader. We know of one such pass, our own test. It put its own theorem in the place of the generated one,
+  see below. If you have an older pass of such a search, run the tool again. If the same files pass again, the position
+  was in the array all along. Your author file needs no new proof for this.
 - In OSWitness an interrupt may now become pending, or replace one that is waiting, between any two steps of the
   thread. These trust statements use the same step, so they now also speak about runs with such interrupts:
   `Deploy.TrustV0`, `Deploy.Trust`, `Deploy.MemLink.TrustLink`, `Deploy.MemLink.TrustFrom`,
