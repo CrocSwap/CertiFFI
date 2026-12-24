@@ -6,6 +6,7 @@ reported arithmetic and path obligations. This module never proves a run.
 """
 from dataclasses import dataclass
 
+from . import flags
 from .transfer import memory, writes, writes_flags
 from .loop_stop import REVERSED_ORDER, comparison, cursor_order
 
@@ -94,9 +95,7 @@ def region(rows, entry=0):
                 forward = _reachable(graph, j)
                 if i in forward:
                     components.add(frozenset(forward & _reachable(pred, j)))
-    _need(len(components) == 1, f"expected one loop, found {len(components)}. Often the compiler has unrolled a loop and "
-          "added a second one for the remaining elements, also at -O1. Compile without unrolling, in rustc for "
-          "example with -C llvm-args=-unroll-runtime=false")
+    _need(len(components) == 1, f"expected one loop, found {len(components)}. {flags.UNROLLED}")
     region, = components
     heads = [i for i in region if i == entry or pred[i] - region]
     _need(len(heads) == 1, "irreducible loop with multiple entries")

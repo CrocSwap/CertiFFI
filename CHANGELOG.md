@@ -29,6 +29,9 @@
   the returned address was right, because the wrong position leads to the same 64-bit address. But the model did not
   say what a reader would think. The tool now refuses such names and checks that each certificate uses the generated
   theorem. If your file has such a name, do not rely on an older pass. Choose another name and run the tool again.
+- The messages about calls of library routines such as `memset`, about vector instructions and about several loops now
+  say what often causes them, and which compiler flags often help. The guide has a new section on these flags. What the
+  tool accepts has not changed.
 - Constants that do not fit their type are now refused. Check older specifications for them.
 - Helper definitions with the name of a library definition are now refused, and so is code that the program file loads
   as writable. Check older specifications for them.

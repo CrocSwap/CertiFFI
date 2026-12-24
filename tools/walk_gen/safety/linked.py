@@ -7,7 +7,7 @@ import struct
 
 from ..encodings import Row, decode, require
 from ..render import cases, operand
-from . import loader
+from . import flags, loader
 from .transfer import memory
 
 
@@ -56,7 +56,7 @@ def _tables(data):
     return sections, segments
 
 
-def _symbols(data, sections, wanted, entries=None):
+def _symbols(data, sections, wanted, entries=None, chosen=None):
     """Extents of the wanted functions. `entries` collects every function name by address."""
     found = {}
     for _, kind, _, _, off, size, link, _, _, stride in sections:
@@ -72,12 +72,37 @@ def _symbols(data, sections, wanted, entries=None):
             name = strings[pos:end].decode("ascii", errors="replace")
             if entries is not None and idx and info & 15 == 2:
                 entries.setdefault(pc, set()).add(name)
+            if chosen is not None and idx and info & 15 == 10:
+                chosen.setdefault(pc, set()).add(name)
             if name not in wanted or not idx:
                 continue
             require(name not in found, f"ambiguous symbol {name}")
+            require(info & 15 != 10, flags.ifunc(name))
             require(info & 15 == 2 and idx < len(sections), f"not a function: {name}")
             found[name] = pc, length, sections[idx]
     return found
+
+
+def _stub(data, sections, segments, chosen, address):
+    """The names of the IFUNC whose linker stub starts at `address`. The stub loads its target from a slot. An
+    R_AARCH64_IRELATIVE entry ties the slot to the function that picks the target, whose address the symbol has."""
+    base = next((off - va for va, _, end, off, _ in segments if va <= address and address + 20 <= end), None)
+    if base is None:
+        return ()
+    words = struct.unpack("<5I", _slice(data, address + base, 20))
+    skip = words[0] == 0xD503245F  # BTI C
+    adrp, ldr = words[skip:skip + 2]
+    if adrp & 0x9F00001F != 0x90000010 or ldr & 0xFFC003FF != 0xF9400211:  # ADRP X16; LDR X17, [X16, #n]
+        return ()
+    page = (adrp >> 5 & 0x7FFFF) << 2 | adrp >> 29 & 3
+    page -= (page & 1 << 20) << 1
+    slot = (address + 4 * skip & ~0xFFF) + (page << 12) + (ldr >> 10 & 0xFFF) * 8
+    for _, kind, _, _, off, size, *_ in sections:
+        if kind == 4:  # SHT_RELA
+            for at, info, addend in struct.iter_unpack("<QQQ", _slice(data, off, size - size % 24)):
+                if at == slot and info == 1032:
+                    return chosen.get(addend, ())
+    return ()
 
 
 def _page_row(name, i, word, *, call=False):
@@ -139,7 +164,7 @@ def _function(name, pc, words, calls):
     return Function(name, pc, words, rows, widths, tuple(calls))
 
 
-def _calls(found, words, entries):
+def _calls(found, words, entries, stub):
     """Resolve direct calls before the instruction checks, so that a message names the callee."""
     from . import call_graph
     from .compose import ENCODINGS
@@ -147,7 +172,7 @@ def _calls(found, words, entries):
     graph = {}
     for name, code in words.items():
         rows = [decode(name, i, w, ENCODINGS, allow_dit_sys=True) for i, w in enumerate(code)]
-        graph[name] = call_graph.calls(name, rows, declared[name], declared, entries)
+        graph[name] = call_graph.calls(name, rows, declared[name], declared, entries, stub)
     call_graph.check(graph)
     return graph
 
@@ -158,14 +183,14 @@ def load_image(path, symbols):
     require(names and len(names) == len(set(names)), "empty or duplicate declarations")
     data = Path(path).read_bytes()
     sections, segments = _tables(data)
-    entries = {}
-    found = _symbols(data, sections, set(names), entries)
+    entries, chosen = {}, {}
+    found = _symbols(data, sections, set(names), entries, chosen)
     missing = set(names) - found.keys()
     require(not missing, f"unresolved symbols: {sorted(missing)}")
     spans = sorted((pc, pc + size) for pc, size, _ in found.values())
     require(all(a[1] <= b[0] for a, b in zip(spans, spans[1:])), "overlapping functions")
     words = {name: _words(data, name, found[name], segments) for name in names}
-    graph = _calls(found, words, entries)
+    graph = _calls(found, words, entries, lambda address: _stub(data, sections, segments, chosen, address))
     functions = {name: _function(name, found[name][0], words[name], graph[name]) for name in names}
     for name, fn in functions.items():
         loader.check(data, name, fn.pc, fn.words)

@@ -13,7 +13,7 @@ import subprocess
 from textwrap import indent
 import time
 
-from . import (call_graph, certification, elfwords, exit_spec, known_call, linked, map_spec, map_witnesses, record_spec,
+from . import (flags, call_graph, certification, elfwords, exit_spec, known_call, linked, map_spec, map_witnesses, record_spec,
                table_spec,
                typed_spec, user_text, value_loop, value_tactic, value_trace, wraps, write_spec)
 from . import interrupted as interrupts
@@ -136,9 +136,7 @@ def vector(reason):
         return f". This instruction {EXTENDS_PRE}"
     if bits & 0x0C000000 != 0x0C000000:
         return ""
-    return (". This is a vector or floating-point instruction. Compile without vectorization, for example with -O1, or "
-            "with gcc also with -O2 -fno-tree-vectorize. Functions that calculate with floating-point numbers are not "
-            "supported")
+    return f". {flags.VECTOR}"
 
 
 def narrow_count(text, words):

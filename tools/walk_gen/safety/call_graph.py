@@ -6,6 +6,7 @@ nothing: in Lean a caller still needs the certificate of the function it reaches
 """
 from dataclasses import dataclass
 
+from . import flags
 from .compose import Gap
 
 
@@ -37,11 +38,12 @@ def _gap(name, word, tag, reason):
     return Gap(word, tag, "call", f"in {name}: {reason}")
 
 
-def calls(name, rows, pc, declared, symbols):
+def calls(name, rows, pc, declared, symbols, chosen=lambda address: ()):
     """Resolve every call of one function.
 
     `declared` maps certified names to entry addresses. `symbols` maps entry
-    addresses to all function names of the ELF, for the messages.
+    addresses to all function names of the ELF, for the messages. `chosen` gives
+    the names behind the stub of a function that is picked at start (IFUNC).
     """
     entries = {address: callee for callee, address in declared.items()}
     found = []
@@ -53,10 +55,10 @@ def calls(name, rows, pc, declared, symbols):
                                         "the end of the function")
         callee = entries.get(address)
         if callee is None:
-            other = " or ".join(sorted(symbols.get(address, ())))
-            if other:
-                raise _gap(name, word, tag, f"calls {other}, which has no certify line in this file. "
-                                            "Add one before the caller")
+            if other := symbols.get(address, set()) - {""}:
+                raise _gap(name, word, tag, flags.callee(other))
+            if other := chosen(address):
+                raise _gap(name, word, tag, flags.callee(other, chosen=True))
             raise _gap(name, word, tag, f"target {address:#x} is not the entry of a function in the ELF")
         found.append(Call(name, word, tag, address, callee))
     return tuple(found)
