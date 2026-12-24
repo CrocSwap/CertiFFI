@@ -226,6 +226,25 @@ CASES = ("first | rfl | grind only | ((repeat' split) <;> first | rfl | bv_omega
 # The same for block proofs, which also test single bits.
 BLOCK_CASES = ("first | rfl | grind only | ((repeat' split) <;> first | rfl | bv_omega | "
                f"((try simp only [{RANGES}] at *); simp only [{SIGNED}, {SINGLE}] at *; bv_omega))")
+# `x == a || x == b` is compiled to one masked comparison if a and b differ in one bit. The first
+# rewrite fails if there is no such mask, so other goals cost little here.
+ONE_BIT = ("(have oneOff : ∀ {w : Nat} (m k c : BitVec w), (~~~k).toNat = 2 ^ (~~~k).toNat.log2 → "
+           "((m &&& k = c) = (c &&& ~~~k = 0#w ∧ (m = c ∨ m = c ||| ~~~k))) := "
+           "(by intro w m k c h; "
+           "have low : (~~~k).toNat.log2 < w := "
+           "(Nat.pow_lt_pow_iff_right (by decide : 1 < 2)).mp (h ▸ (~~~k).isLt); "
+           "obtain ⟨n, h, low⟩ : ∃ n, (~~~k).toNat = 2 ^ n ∧ n < w := ⟨_, h, low⟩; "
+           "have e : ~~~k = BitVec.twoPow w n := (by apply BitVec.eq_of_toNat_eq; "
+           "rw [h, BitVec.toNat_twoPow, Nat.mod_eq_of_lt (Nat.pow_lt_pow_right (by decide) low)]); "
+           "have bits : ∀ i, i < w → k.getLsbD i = !decide (n = i) := (by intro i hi; "
+           "have t := congrArg (fun z => z.getLsbD i) e; "
+           "simp only [BitVec.getLsbD_not, BitVec.getLsbD_twoPow, low, hi, decide_true, Bool.true_and] at t; "
+           "rw [← t, Bool.not_not]); "
+           "apply propext; simp only [BitVec.eq_of_getLsbD_eq_iff, BitVec.getLsbD_and, BitVec.getLsbD_or, "
+           "BitVec.getLsbD_not]; grind); "
+           "simp (disch := decide +kernel) only [oneOff]; "
+           "(try simp only [BitVec.reduceNot, BitVec.reduceAnd, BitVec.reduceOr, BitVec.reduceEq, "
+           "true_and, false_and, or_assoc]))")
 # Turn every comparison the same way round and name each intermediate value once. Equal values
 # share a name, so two chains of conditional updates agree step by step, in any order of the
 # steps, without following their combinations.
@@ -270,7 +289,8 @@ def _scalar_start(fn, model, words):
     opened = (f"unfold {fn}.scalarValue; (try unfold {fn}.branchTaken {fn}.onTaken {fn}.onFall); "
               f"(try simp only [{plain}])")
     opened += "".join(f"; (try generalize BitVec.setWidth {bits} {x} = {x})" for x, bits in words.items())
-    return f"first | ({opened}; (try simp [{model}, {conditions}]) <;> {CASES}) | ({opened}; "
+    first = f"{opened}; (try simp [{model}, {conditions}])"
+    return f"first | ({first} <;> {CASES}) | ({first} <;> {ONE_BIT} <;> {CASES}) | ({opened}; "
 
 
 def _scalar(fn, model, words, rules, hidden, cases=1, *, helpers=(), types=()):
@@ -301,6 +321,7 @@ def _scalar(fn, model, words, rules, hidden, cases=1, *, helpers=(), types=()):
         return f"first | ({chain}) | ({steps}{named})"
     return (f"first | ({chain}) | ({opened}; (try simp [{model}, {conditions}]) <;> "
             f"{BLOCK_CASES}) | ({opened}; simp [{rules}, {hidden}] <;> first | rfl | grind only) "
+            f"| ({opened}; (try simp [{model}, {conditions}]) <;> {ONE_BIT} <;> {BLOCK_CASES}) "
             f"| ({opened}; (try simp [{rules}]) <;> first | rfl | grind only | skip)")
 
 
