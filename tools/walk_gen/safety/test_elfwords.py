@@ -123,6 +123,28 @@ class CodeTests(unittest.TestCase):
         build({"bump": linked._function("bump", AT, (ADD2, RET), ())}, lie)
         with self.assertRaisesRegex(ValueError, "instructions of bump"):
             self.ask(AT, [ADD1, RET])
+        # The image names the right address, but the claim enters elsewhere, or a row is not its word.
+        def replaced(old, new):
+            def change(text):
+                self.assertEqual(text.count(old), 1, old)
+                return text.replace(old, new)
+            return change
+        for old, new, reason in (
+                ("  entry := 0\n", "  entry := 4\n", "address of bump"),
+                ("  | 0 => .addImm ⟨1, 0, 0, 1, 0⟩\n", "  | 0 => .addImm ⟨1, 0, 0, 2, 0⟩\n", None),
+                ("def width (_ : Nat) : Nat := 1\n", "def width (_ : Nat) : Nat := 0\n", None)):
+            with self.subTest(new):
+                change = replaced(old, new)
+                if reason is None:
+                    # Keep the words right and drop the proof that the false row spoils.
+                    text = change
+                    def change(source):
+                        source = text(source).replace("(ops i).encode", f"[{ADD1:#x}, {RET:#x}].getD i 0")
+                        return source[:source.index("theorem loaded")] + "end Demo.bump\n" + f"end {self.NS}\n"
+                    reason = "decoded row of bump"
+                build({"bump": fn}, change)
+                with self.assertRaisesRegex(ValueError, reason):
+                    self.ask(AT, [ADD1, RET])
         # A function of the image that the request does not name.
         build({"bump": fn, "other": linked._function("other", AT + 8, (ADD2, RET), ())})
         with self.assertRaisesRegex(ValueError, "other functions than the request"):

@@ -773,25 +773,32 @@ def sameCode (env : Kernel.Environment) (ns fn symbol : Name) (address : Nat) (w
   let word := mkApp (mkConst ``BitVec) (mkRawNatLit 32)
   let listing := mkConst (fn ++ `listing)
   let text (field : Name) := mkApp (mkConst (`CertiFFI.Card.Walk.Listing.Text ++ field)) listing
-  let pc := mkApp (mkConst (ns ++ `Image ++ Name.mkSimple s!"{symbol}PC")) (mkConst (ns ++ `image))
+  -- The claim enters at the image's address plus the entry of the listing, so compare the sum.
+  let pc := mkApp3 (mkConst `CertiFFI.Card.Entry.CallSafety.Layout.pc)
+    (mkApp (mkConst (ns ++ `Image ++ Name.mkSimple s!"{symbol}PC")) (mkConst (ns ++ `image))) listing (mkRawNatLit 0)
   let list := words.foldr (fun w l => mkApp3 (mkConst ``List.cons [0]) word (bits 32 w) l)
     (mkApp (mkConst ``List.nil [0]) word)
   let all := mkApp4 (mkConst ``List.map [0, 0]) (mkConst ``Nat) word (text `words)
     (mkApp (mkConst ``List.range) (text `count))
-  let address := (s!"address of {symbol}", mkApp (mkConst ``BitVec) (mkRawNatLit 64), pc, bits 64 address,
+  let differ (what : String) := s!"the {what} of {symbol} in the generated image and in the program file differ"
+  let address := (differ "address", mkApp (mkConst ``BitVec) (mkRawNatLit 64), pc, bits 64 address,
     mkApp2 (mkConst ``Eq.refl [1]) (mkApp (mkConst ``BitVec) (mkRawNatLit 64)) pc)
   let lists := mkApp (mkConst ``List [0]) word
   let same := mkApp3 (mkConst ``Eq [1]) lists all list
   let test := mkApp4 (mkConst ``instDecidableEqList [0]) word
     (mkApp (mkConst ``instDecidableEqBitVec) (mkRawNatLit 32)) all list
-  let words := (s!"instructions of {symbol}", lists, all, list, mkApp3 (mkConst ``of_decide_eq_true) same test
+  let words := (differ "instructions", lists, all, list, mkApp3 (mkConst ``of_decide_eq_true) same test
     (mkApp2 (mkConst ``Eq.refl [1]) (mkConst ``Bool) (mkConst ``true)))
-  for (what, type, left, right, value) in [address, words] do
+  -- The caller must supply that every row fits its word. If one does not, the claim says nothing.
+  let yes := mkConst ``true
+  let rows := (s!"a decoded row of {symbol} in the generated image does not fit its word", mkConst ``Bool,
+    mkApp2 (mkConst `CertiFFI.Card.Entry.CallSafety.Layout.rowsOK) listing (mkConst (fn ++ `width)), yes,
+    mkApp2 (mkConst ``Eq.refl [1]) (mkConst ``Bool) yes)
+  for (what, type, left, right, value) in [address, words, rows] do
     let type := mkApp3 (mkConst ``Eq [1]) type left right
     match env.addDeclCore 0 0 (.thmDecl { name := `PageOneCode, levelParams := [], type, value }) none with
     | .ok _ => pure ()
-    | .error _ => fail (s!"the {what} in the generated image and in the program file differ. " ++
-        "Report this to the tool owner")
+    | .error _ => fail (s!"{what}. Report this to the tool owner")
 
 /-- The functions of the generated image, by the fields of its structure. -/
 def imageFields (new : Std.HashMap Name ConstantInfo) (ns : Name) : List Name :=
