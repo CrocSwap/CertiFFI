@@ -15,9 +15,10 @@ public import CertiFFI.Card.Interrupt.Entry.TrustVWindow
 # A certified function gives the same result when the kernel interrupts it
 
 A certificate describes one uninterrupted run. `interrupted` extends it to every real execution of
-the same call: if that execution returns, then at its first return the user registers and the
-declared memory are those of the certified run, and no attempted instruction changed a byte outside
-the declared destination. It does not say that an interrupted call returns.
+the same call that starts under `Entry` and meets `Physical` and `Fetches`: if that execution
+returns, then at its first return the user registers and the declared memory are those of the
+certified run, and no attempted instruction changed a byte outside the declared destination. It does
+not say that an interrupted call returns.
 -/
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Entry.Interrupted
@@ -59,14 +60,17 @@ structure Physical (r : Launch) (P : VA → Prop) (D : DeploymentConstraints r.o
   isa : AdequateIsa Rat M
   labels : ∀ k st c src l, M.step k st (some c, src) l → src = .user
   c2 : RealC2 M C
-  /-- No other thread takes part in a step. -/
+  /-- `singleThreaded` is a label of the trace. Nothing here checks it, so it does not exclude other
+  threads by itself. What others may change is limited by `c2`, by `y` and by the chain of states in
+  `RealPath`. -/
   single : ∀ k st c src l, M.step k st (some c, src) l → c.trace.singleThreaded
   y : ∀ k st src l, M.step k st (none, src) l →
     EntryY.Atomic r.vvar r.vdso r.fa Rat D r.tidOf r.main
       (TagClosed P) (entryControls (MachineProfile s)) k st src l
 
-/-- Every real execution from `s` that returns to `ret` ends, at its first return, with the user
-registers and declared memory of `t`, and no instruction changes a byte outside `W` on the way. -/
+/-- Every real execution from `s` that meets `Physical` and `Fetches` and returns to `ret` ends, at
+its first return, with the user registers and declared memory of `t`, and no instruction changes a
+byte outside `W` on the way. -/
 def Result (r : Launch) (P : VA → Prop) (k : LinuxK) (ret : VA) (W : VA → Prop)
     (s t : State) : Prop :=
   ∀ (D : DeploymentConstraints r.os) (M : RealSys) (C : ChipMemConfig), Physical r P D M C s →
@@ -185,8 +189,9 @@ def CodeIn (E : Env) (P : VA → Prop) : Prop := ∀ p w, E.code p w → ∀ i <
 def DataIn (Q P : VA → Prop) : Prop := ∀ v, Q v → P v
 
 /-- The interrupted form of a certificate whose uninterrupted result is `Done`. There is one final
-state of the certified run, with that result, and every real execution that returns ends in the
-same user registers and declared memory. `Run` is the relation that the certificate itself uses. -/
+state of the certified run, with that result, and every real execution that meets `Physical` and
+`Fetches` and returns ends in the same user registers and declared memory. `Run` is the relation
+that the certificate itself uses. -/
 def Outcome (r : Launch) (P : VA → Prop) (k : LinuxK) (E : Env) (s : State)
     (Done : State → Prop) : Prop :=
   ∃ n dst, Run E n s dst ∧ dst.regs._PC = E.ret ∧ Done dst ∧ Result r P k E.ret E.writes s dst
