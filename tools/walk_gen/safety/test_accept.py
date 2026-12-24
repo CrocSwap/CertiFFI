@@ -622,6 +622,11 @@ end {ns}.Concrete
         with self.assertRaisesRegex(ValueError, r"uses (Platform\.Linked\.state|Run) from the author file"):
             self.opened(HEAD + "def Platform.Linked.state (_ : Nat) : Bool := true\n"
                         "def Run (_ : Bool) : Prop := True\n" + ONE + cert("plusOne"))
+        # Only the one-word name is the author's. Lean takes it without an error.
+        self.OPENED = opened.replace("machine.ret = 3 ∧", "Run true ∧").replace(
+            "by exact Platform.Linked.ret 3", "trivial")
+        with self.assertRaisesRegex(ValueError, r"Result uses Run from the author file"):
+            self.opened(HEAD + "def Run (_ : Bool) : Prop := True\n" + ONE + cert("plusOne"))
         self.LIBRARY, self.OPENED = library, opened
         # The rule rests on this: no author name lies in a namespace of the library or of the run.
         for name in ("CertiFFI.Card.extra", f"{self.NS}.Concrete.machine", f"{self.NS}.extra"):
