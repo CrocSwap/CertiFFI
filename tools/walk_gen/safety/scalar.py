@@ -248,8 +248,9 @@ def reduce(program, index, words, entry):
             arguments.clear()
             proof.append(f"have {target.format(name)} := by")
             start = len(proof)
-            if inblock:
+            if inblock or i and not step.reads or "BitVec.setWidth 32" in raw:
                 # Check instruction conversion independently of the full snapshot chain.
+                # With W registers or a constant, Lean would reduce all steps before this one.
                 abstract = {r: f"baseRegs[{r}]" for r in step.reads}
                 sp = snap(i) + ".sp" if i else "s.regs.SP_EL0"
                 rhs, rule = rule_for(word, row, "baseRegs", abstract, flags="fl", sp=sp)

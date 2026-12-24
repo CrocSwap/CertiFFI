@@ -67,6 +67,11 @@ def bounded(text):
     return re.sub(r"(\.g|\.gpr)\[(\d+)\]", r"\1[\2]'(by decide)", text)
 
 
+def grouped(text):
+    """Put parentheses around each register read that is an argument. With a bounds proof Lean needs them."""
+    return re.sub(r"(?<=[\w)\]] )((?:\((?:[^()]|\([^()]*\))*\)|[\w.]+)\.(?:g|gpr)\[\d+\])", r"(\1)", text)
+
+
 class Slots:
     def __init__(self, rows, size, plan=None):
         self.plan = plan or analyze(rows, size)[0]

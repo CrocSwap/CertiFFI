@@ -213,8 +213,8 @@ end
 /-- The comparator of the signer on two different numbers, a = 5 and b = 3 * 2^64 + 7, interrupted `n`
 times for every `n` after its first instruction, on one machine. `v` is the state after that
 instruction: the first step of the run ends in `v`. The instruction has loaded the words 7 and 3 into
-X8 and X11, which were 0 before. `t` is a real return from the kernel to that place, with the two
-loaded values still there, and every interrupt step of the run ends in `t`. After the interrupts the
+X8 and X11, which were 0 before. `t` is the state after a real return from the kernel to the same place in the
+program, with the two loaded values still there, and every interrupt step of the run ends in `t`. After the interrupts the
 comparator runs its other instructions and answers 1, since a < b. The kernel code is artificial: one
 return instruction, no handler. What the kernel runs between taking the interrupt and the return is
 not part of the statement. The start is one concrete state built for this example, with the numbers

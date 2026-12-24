@@ -1,4 +1,11 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
+/- DRAFT DEFINITIONS. DO NOT BUILD A CLAIM ON THEM.
+   Some of these definitions differ from the text of our security-grades standard (v2),
+   others share a gap with that text. We found this by reading, not by a proof in Lean.
+   Some can hold for code that does not have the property.
+   No claim that README.md or docs/MATRIX.md names uses this file. Other modules here do.
+   "Canonical", "closed" and "valid release claim" below refer to earlier reviews, not to a finished definition.
+   Known gaps in this file, perhaps not all: CT_T_Admissible compares typed-in numbers and is no evidence by itself; CT_P compares leak values, not distributions, and holds for any code if the leak function is constant. -/
 module
 public import CertiFFI.Grades.Interface.CT0
 

@@ -8,7 +8,7 @@ from ..encodings import decode
 from ..kernel_encodings import ALL_ENCODINGS
 from .compose import compose
 from .scalar import emit
-from .scalar_frame import compose_inputs
+from .scalar_frame import compose_inputs, grouped
 from .typed_spec import Interface
 from .typed_spec import emit as spec
 
@@ -189,6 +189,16 @@ class FramedScalarTests(unittest.TestCase):
                 Interface(0, 0, frame=bad)
         with self.assertRaisesRegex(ValueError, "scalar interface"):
             Interface(0, 0, 1, frame=16)
+
+    def test_register_reads_as_arguments(self):
+        """Lean parses `f x[0]'h` only with parentheses around the read."""
+        g = "(path0.after0 img (initial s)).g"
+        for text, expected in ((f"{g}[0] + {g}[1]", f"{g}[0] + {g}[1]"),
+                               (f"BitVec.sshiftRight {g}[0] 3", f"BitVec.sshiftRight ({g}[0]) 3"),
+                               (f"f {g}[0] {g}[1]", f"f ({g}[0]) ({g}[1])"),
+                               (f"({g}[0] <<< 3)", f"({g}[0] <<< 3)")):
+            with self.subTest(text=text):
+                self.assertEqual(grouped(text), expected)
 
     def test_frameless_text_is_unchanged(self):
         rows = listing(("addImm", 1, 0, 0, 1, 0), ret)

@@ -2,8 +2,20 @@
 
 ## Unreleased
 
+- **Pass 1 can now prove many divisions by a constant,** such as `a / 10` and `a % 10`, although compilers replace
+  them with a multiplication and a shift. The guide has a new section, "Division by a constant", with the limits.
+- **The pass message now warns if the caller may see fewer bits than the certificate covers.** The tool can't see the
+  return type in your source. With `returns x0`, the caller of an `int` function sees only the low 32 bits of the
+  certified value, and a pass for a `uint8_t` function can promise 300 where the caller sees 44. The theorem was true,
+  but the message did not say so. If you have a pass for a function that returns fewer bits than its return clause says,
+  check that the low bits of its model are what the caller needs.
 - The pass message now says in its second line that a pass covers only calls without an interrupt, a page fault
   or a signal. That was always so. Before, it stood in a long sentence further down.
+- The note on wrapping numbers now says that it reads the numbers as unsigned. Before, it only called a number "the
+  exact number". For signed numbers, such as a C `int`, that number could be wrong, and it could even be the wrong
+  result of the function itself. No pass was wrong. If you relied on such a note for signed numbers, look at the
+  case again. When it finds nothing, it now names some cases that it does not report, such as `x + 1` at the
+  largest value.
 - **The pass message now says which part of a result it does not check.** Some functions return a part of their
   result in X1. In C these are a struct of more than 8 bytes and a 128-bit number. In Rust it is common: `Option`,
   `Result` and pairs of numbers often come back in X0 and X1, even if they are small. For an `Option<u64>`, X0 says

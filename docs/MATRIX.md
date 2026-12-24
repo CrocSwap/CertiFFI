@@ -74,7 +74,7 @@ The tool does not check calculations on the word type with named numbers or argu
 
 A signed comparison reads the highest bit as the sign: for a U8, `x.slt 128` compares with -128 and is never true. The pass message warns when a signed comparison (`slt`, `sle`, or `<`, `≤`, `>`, `≥` with `toInt`) uses a written number outside the signed range. This includes `x.toInt < 128`, which always holds. It does not warn about `x.toInt = 128`, which never holds, or about a named number.
 
-A model can also wrap on some inputs only. In `if a + b ≤ limit then 1 else 0` on 64 bits, take a = 3, b = 2^64 - 1 and limit = 2. The sum wraps to 2 and the test says yes. The program does the same, so the certificate is true. After PASS the tool therefore tries 4,000 sample inputs on each model, not on the program, and compares the words with exact numbers. A NOTE shows an input for which a sum, a difference, a product or a power wraps, or for which `BitVec.ofNat` cuts a number. It never changes the result of the check. If you mean it, as in a hash, write `-- wraps on purpose` on that line, or on the line of the `def` for the whole definition. The message then only names these lines. Mark single lines where you can. A mark on the `def` also hides the details of a wrap that you did not mean.
+A model can also wrap on some inputs only. In `if a + b ≤ limit then 1 else 0` on 64 bits, take a = 3, b = 2^64 - 1 and limit = 2. The sum wraps to 2 and the test says yes. The program does the same, so the certificate is true. After PASS the tool therefore tries 4,000 sample inputs on each model, not on the program, and compares the words with exact numbers. A NOTE shows an input for which a sum, a difference, a product or a power wraps, or for which `BitVec.ofNat` cuts a number. The exact numbers in it read the words as unsigned. For signed numbers they can be different. It never changes the result of the check. If you mean it, as in a hash, write `-- wraps on purpose` on that line, or on the line of the `def` for the whole definition. The message then only names these lines. Mark single lines where you can. A mark on the `def` also hides the details of a wrap that you did not mean.
 
 The note is a help and not a proof. If it finds nothing, numbers can still wrap on an input that the samples miss. The message shows at most three places of each definition, and result.json has all of them. Some wraps are not reported even if a sample meets them. Outside a comparison with `<`, `≤`, `>` or `≥` these are `x + 1` at the largest value and any other result that is right when you read the numbers as signed, or right when you read them as unsigned. In a comparison these are two common tests that use wrapping: `a + b < a`, and a range test with constants such as `x - 48 ≤ 9`. The check does not judge a comparison of `x - c` with a written number, if `c` is a written number too. The pass message names these places. For example, `balance - 100 ≥ 50` is true for a balance of 5, because the difference wraps. If you mean that at least 50 are left, write `balance ≥ 150`. The check also does not look at bits lost by a shift, by `setWidth`, by `BitVec.ofInt` or by a cast such as `(n : U8)`, at a power whose exponent is not a written number up to 64, at a negation by itself, at an operation written with `|>.`, at one passed on without all its arguments, such as `.add` or `BitVec.mul 3`, or at the arithmetic inside library functions other than `List.sum`. The samples are the same in every run, so running it again finds nothing new. For arrays the samples have at most 33 elements. What goes wrong only for a longer array, such as an 8-bit counter that wraps at 256, is not found.
 
@@ -789,6 +789,28 @@ A goal can also be true and still remain. For `if ∃ k : Fin 64, x.toNat = 2 ^ 
 
 After ADCS and SBCS only equality, sign, carry and signed `<`/`≥` have such a form. The checker stops with `no value form of condition` for the others.
 
+### Division by a constant
+
+```lean
+abbrev U32 := BitVec 32
+layout Demo from image using AAPCS64
+def tenth (a : U32) : U32 := a / 10
+certify Demo.tenth (a : U32 @ x0) returns U32 @ x0 frame 0 keeps abi
+  models tenth
+```
+
+Compilers often replace a division by a constant with a multiplication and a shift. Write the division in the model. Pass 1 turns the program's multiplication back into a division. `a / 10` and `a % 10` are unsigned. For signed values write `a.sdiv 10` and `a.srem 10`, which round toward zero as C does.
+
+If the program divides by 10 and the model by 11, the goal `a / 10#32 = a / 11#32` remains. The left side comes from the program, the right side from the model.
+
+Limits:
+
+- Pass 1 does this only in functions without array arguments.
+- Signed 64-bit division works only for powers of two. For other divisors, compilers normally use the instruction SMULH. The tool refuses it, and pass 2 cannot help.
+- For some divisors pass 1 can't finish the proof, although the model is right. Known cases are 2147483647 and, with Clang, -6 and the remainder of a byte, for example `a % 7`. By our calculation, -12, -24 and so on are also affected with Clang, and roughly 4 in 100 of the 32-bit divisors above about 100000.
+
+In the cases of the last point, pass 1 prints a goal that it could not prove. The goal contains a multiplication and a shift where your model has a division. First check that the divisor, the operation (`/` or `%`), the width and the sign (`a / 10` or `a.sdiv 10`) in your model are those of your source code. If all four agree, the goal has to be proved in pass 2. We haven't done that for any of these divisors yet, so it may be hard. If one of them is wrong, the proof normally can't succeed, in pass 1 or in pass 2.
+
 ### Narrow inputs and result
 
 ```lean
@@ -799,6 +821,8 @@ certify Demo.first (x : U32 @ x0) (y : BitVec 8 @ x1) returns U32 @ x0 frame 0 k
 ```
 
 The model sees only the declared low bits. The value proof must work for every choice of upper input bits, even on an unused argument. For example, passing X0 through unchanged cannot establish that an 8-bit input was zero-extended to 32 bits. The result form `returns U32 @ x0` constrains the low 32 bits of X0. Use `returns x0` for all 64 bits. Both forms preserve X18 through X30, SP and the memory view, except for the bytes of a declared [stack frame](#stack-frames). A word result can give a stronger guarantee when the function writes only the result register.
+
+The tool can't see the return type in your source, so choose the clause that fits it: `returns U32` for `int` or `uint32_t`. For `uint8_t`, `uint16_t` or `bool` there is no such clause yet. Write `returns U32` and check that the low 8 or 16 bits of the model are what the caller needs: for `uint8_t`, a certified 300 is 44.
 
 ### Count matching words
 

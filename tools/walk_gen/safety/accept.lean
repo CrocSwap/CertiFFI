@@ -463,7 +463,7 @@ def harmless : List String := [
 /-- The library modules that `Gen.Paths` and `Gen.Image` may import. The author's file sees all of them, with their
 notations. `test_user_text` compares the list with the generator. -/
 def libraryImports : List Name :=
-  (["BranchValue", "ByteAccess", "Certify", "ExitCertify", "Finish", "FlagValue", "FrameSlots", "KnownCall",
+  (["BranchValue", "ByteAccess", "Certify", "DivideValue", "ExitCertify", "Finish", "FlagValue", "FrameSlots", "KnownCall",
     "KnownReturn", "LayoutPlan", "LoadPost", "LocalAccess", "Loop", "LoopArray", "LoopBitfield", "LoopBranch", "LoopByte",
     "LoopCompare", "LoopControl", "LoopEnd", "LoopExit", "LoopExitValue", "LoopFold", "LoopJoin", "LoopScalar",
     "Return", "SavePair", "StoreListAdd", "StoreListWords", "StoreMapValue",

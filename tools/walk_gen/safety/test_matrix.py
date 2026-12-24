@@ -16,7 +16,7 @@ from unittest.mock import patch
 from . import certification, typed_spec, write_spec
 from .compose import Gap
 from .loop_paths import Path as Segment
-from . import matrix
+from . import matrix, result_regs
 from .matrix import (author, author_errors, check_reading, decision, declared_shape, main, other_reading, record_command,
                      run_case, summary)
 
@@ -171,6 +171,7 @@ certify Unit.f (a : U32 @ x0) returns U32 @ x0 frame 0 keeps abi
                 report = {"sources": {}, "commands": {}}
                 with (patch.object(certification, "generate", return_value={"Image": "", "Witnesses": ""}),
                       patch.object(certification, "cases", return_value={}),
+                      patch.object(certification, "divided", return_value={}),
                       patch.object(matrix, "record_command", side_effect=command),
                       patch.object(matrix, "local_mirrors", return_value=["lake"]), patch.object(matrix, "check_reading"), patch.object(matrix.user_text, "files", return_value="same"),
                       patch.object(matrix, "misfit", side_effect=number)):
@@ -427,7 +428,8 @@ certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi
             report = {"sources": {}, "commands": {}}
             with patch.object(certification, "generate",
                               side_effect=[{}, ValueError("no room for data")]), \
-                    patch.object(certification, "cases", return_value={}):
+                    patch.object(certification, "cases", return_value={}), \
+                    patch.object(certification, "divided", return_value=set()):
                 run_case(elf, source, 1, out, "Test", out/"tmp", report)
             self.assertEqual(report["stage"], "witness generation")
             self.assertEqual(report["status"], "gap")
@@ -634,16 +636,16 @@ certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi
                       summary(report | dict(files=files | dict(local=True))))
         narrow = report | dict(accepted=report["accepted"] | dict(
             interface=["certifyDemo.f(x:U32@x0)returnsU32@x0frame0keepsabi"]))
-        self.assertIn("\nThe result is in W0, the low 32 bits of X0. The certificate says nothing about bits 32 to 63 "
-                      "of X0, so don't use them.\n", summary(narrow))
+        self.assertIn("\nThe result is in W0, the low 32 bits of X0. Bits 32 to 63 of X0 are not checked. "
+                      "If your function returns a small struct, another field can be there. " + result_regs.BYTES + "\n", summary(narrow))
         two = dict(stage="complete", status="pass", abi="scalar", accepted={
             "certificates": [{"theorem": f"Demo.{n}.certified", "model": n} for n in "fg"],
             "claims": ["f: Scalar", "g: Scalar"],
             "interface": ["certifyDemo.f(x:U@x0)returnsx0frame0keepsabi",
                           "certifyDemo.g(x:U32@x1)returnsU32@x1frame0keepsabi"]})
         text = summary(two)
-        self.assertIn("\nFor g, the result is in W1, the low 32 bits of X1. The certificate says nothing about bits "
-                      "32 to 63 of X1, so don't use them.\n", text)
+        self.assertIn("\nFor g, the result is in W1, the low 32 bits of X1. Bits 32 to 63 of X1 are not checked. "
+                      "If your function returns a small struct, another field can be there. " + result_regs.BYTES + "\n", text)
         self.assertEqual(text.count("The result is in") + text.count("the result is in"), 1)
 
     def test_hint_e_only_for_signs_in_definitions(self):

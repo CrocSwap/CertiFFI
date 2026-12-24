@@ -8,6 +8,36 @@ import re
 
 _RESULT = re.compile(r"^certify(?:\w+\.)*(\w+)\(.*\)returns(void|(?:\w+[@:])?x(\d+))")
 
+# Row 61: the ELF does not hold the return type of the source, so the tool can't see that a caller reads fewer bits.
+# A scalar function also gets a hint which clause to use. The other forms don't have all of them.
+_SCALAR = re.compile(r"^certify(?:\w+\.)*(\w+)\((?!.*:(?:ro|rw|wo)(?:Array|Table)).*\)returns")
+_WORD = re.compile(r"^certify(?:\w+\.)*(\w+)\(.*\)returnsx\d+frame")
+FEWER = ("the return type in your source has fewer than 64 bits, such as `int` or `uint8_t`, the caller sees only its "
+         "low bits: for `uint8_t`, a certified 300 is 44.")
+FEWER_USE = " For 32 bits you can use `returns U32`."
+BYTES = ("If its return type has 8 or 16 bits, such as `uint8_t`, the caller sees only its low bits: "
+         "for `uint8_t`, a certified 300 is 44.")
+
+
+def scalars(report):
+    """The functions of a pass whose arguments are all plain values, and that have no value loop."""
+    if report.get("abi") == "values":
+        return set()
+    return {m[1] for line in report["accepted"].get("interface", ()) if (m := _SCALAR.match(line))}
+
+
+def narrower(report):
+    """One line for the functions that say `returns x0`; one for each kind if a file has several kinds."""
+    lines, plain = report["accepted"].get("interface", ()), scalars(report)
+    found = [m[1] for line in lines if (m := _WORD.match(line))]
+    out = []
+    for hint in (True, False):
+        names = [f"`{fn}`" for fn in found if (fn in plain) == hint]
+        if names:
+            who = names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
+            out.append(("If " if len(names) == len(lines) else f"For {who}: if ") + FEWER + FEWER_USE * hint + "\n")
+    return "".join(out)
+
 
 def results(interface):
     """{function: result register, or None for returns void} from the accepted certify lines."""

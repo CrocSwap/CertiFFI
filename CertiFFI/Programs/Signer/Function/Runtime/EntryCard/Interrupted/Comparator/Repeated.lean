@@ -2,7 +2,6 @@
 module
 public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.Interrupted.Filled
 public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.Interrupted.RoundMachine
-public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.Interrupted.Unmasked
 public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.Witness
 
 /-! The comparator interrupted at its entry any number of times. -/
@@ -122,44 +121,8 @@ theorem interrupted (D : DeploymentConstraints record.os) (C : ChipMemConfig)
   obtain ⟨_,all⟩ := rounds D b o h.1.2 r
   exact comparatorInterrupted C r all
 
-/-- Two rounds: only the two returns are open. -/
-theorem twice {t₁ t₂ : State} (D : DeploymentConstraints record.os) (C : ChipMemConfig)
-    (r : ComparatorReady record e kernel s) (o : Open s)
-    (b₁ : Back e s s t₁) (b₂ : Back e s t₁ t₂) :
-    ∃ M : RealSys, Physical record D M C s ∧
-      ∃ xs ks ls u, RealPath M kernel s xs ks ls kernel u ∧ Fetches xs ls ∧
-        arrivals xs (ls.map Prod.snd) = 2 ∧ CardReturned e.ret u ∧
-        (∀ st ∈ xs, ¬ CardReturned e.ret st.pre) ∧ Observed xs ls ∧
-        resultFrame record kernel s (SignerFootprint record) 0
-          (fun v => v = (e.a.lessThanBit e.b).toBitVec) kernel u ∧
-        noDelta xs (ls.map Prod.snd) :=
-  interrupted D C r o (.back b₁ (.back b₂ (.done _)))
-
 /-- A return to `t` is also a return for an interrupt that arrives in `t`. -/
 theorem Back.same (b : Back e entry s t) : Back e entry t t := { b with view := rfl }
-
-theorem Back.stay (b : Back e entry t t) : ∀ n, Backs e entry n t t
-  | 0 => .done t
-  | n+1 => .back b (b.stay n)
-
-theorem Back.again (b : Back e entry s t) (n : Nat) : Backs e entry (n+1) s t :=
-  .back b (b.same.stay n)
-
-/-- One return is enough for any number of rounds. -/
-theorem many (D : DeploymentConstraints record.os) (C : ChipMemConfig)
-    (r : ComparatorReady record e kernel s) (o : Open s) (b : Back e s s t) (n : Nat) :
-    ∃ M : RealSys, Physical record D M C s ∧
-      ∃ xs ks ls u, RealPath M kernel s xs ks ls kernel u ∧ Fetches xs ls ∧
-        arrivals xs (ls.map Prod.snd) = n + 1 ∧ CardReturned e.ret u ∧
-        (∀ st ∈ xs, ¬ CardReturned e.ret st.pre) ∧ Observed xs ls ∧
-        resultFrame record kernel s (SignerFootprint record) 0
-          (fun v => v = (e.a.lessThanBit e.b).toBitVec) kernel u ∧
-        noDelta xs (ls.map Prod.snd) :=
-  interrupted D C r o (b.again n)
-
-/-- Nothing is pending in a ready state. -/
-theorem idle (r : ComparatorReady record e kernel s) :
-    ArmFull.Register.__GIC_Pending.get s.regs = none := r.1.env.pending.1
 
 /-- One machine, on which the comparator can be interrupted any number of times. -/
 theorem oneMachine (D : DeploymentConstraints record.os) (C : ChipMemConfig)
@@ -222,18 +185,5 @@ theorem sameMap : userMap compState = userMap state := by
   simp only [userMap, readTranslation, fetchTranslation, IsaWitness.Std.UserTranslation.readTranslation,
     IsaWitness.Std.UserTranslation.fetchTranslation, IsaWitness.Std.Translate.el0ReadPA?,
     IsaWitness.Std.Translate.el0Write?, IsaWitness.Std.Translate.el0FetchPA?, hc, mm]
-
-/-- The conditions on the start hold of the comparator's witness state. -/
-theorem start : ∃ e, ComparatorReady record e kernel compState ∧ Open compState := by
-  obtain ⟨e,_,x,core,access,_⟩ := directEntry
-  refine ⟨e,⟨x,core,access⟩,?_,?_,?_⟩
-  · have fixed : compState.regs = (initial .comparator ∅).regs := by
-      have h : ∀ m, (initial .comparator m).regs = (initial .comparator ∅).regs := fun _ => rfl
-      exact h (memoryOf .comparator)
-    rw [fixed]; decide +kernel
-  · exact sameMap
-  · have zeros : ∀ i : Fin 8, let v := ProcessChecks.base + 8 + BitVec.ofNat 64 i.val;
-        (pageClass (page v)).isSome = true ∧ virtualByte v = 0 := by decide +kernel
-    exact fun i hi => (compMem (zeros ⟨i,hi⟩).1).trans (congrArg some (zeros ⟨i,hi⟩).2)
 
 end CertiFFI.Programs.Signer.Runtime.EntryCard.Interrupted.Comparator.Repeated

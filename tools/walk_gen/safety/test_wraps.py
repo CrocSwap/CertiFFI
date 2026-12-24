@@ -94,7 +94,8 @@ class TextTests(unittest.TestCase):
         text = wraps.message(found)
         self.assertIn("Input for which the sum wraps: a = 3, b = 9. "
                       "In the model and in the program the test is true", text)
-        self.assertIn("would compare 12 with 2 and be false", text)
+        self.assertIn("would compare 12 with 2 and be false. This reads the numbers as unsigned. If they are signed in "
+                      "your program, such as a C `int`, the exact number can be another one.", text)
         self.assertIn("-- wraps on purpose", text)
         self.assertIn("3 more places in `f`", wraps.message(found | dict(places=[place] * 6)))
         # HB-1: hints are counted apart, so they are not hidden behind wraps.
@@ -106,13 +107,23 @@ class TextTests(unittest.TestCase):
         silent = wraps.message(found | dict(places=[]))
         self.assertIn("No wrapping found in + - * ^, `sum` or `BitVec.ofNat`, of the kinds that this check "
                       "looks for, on 4000 sample inputs", silent)
-        self.assertIn("This is not a proof.", silent)
+        self.assertIn("This is not a proof. It does not report every case: for example, not `x + 1` at the largest "
+                      "value, not `x - 100` for an `x` below 100 (the result is then a very large number), not a number that "
+                      "`setWidth` cuts, and not bits lost by a shift.", silent)
         marked = wraps.message(found | dict(places=[place | dict(marked=True)]))
         self.assertIn("NOTE  Marked by the author as `wraps on purpose`: f line 4 (a test changes its answer).", marked)
         self.assertIn("This is not a proof.", marked)
         self.assertNotIn("Input for which", marked)
         for text in (silent, marked, wraps.message(found)):
             self.assertNotIn("rror", text)
+
+    def test_the_exact_number_is_read_as_unsigned(self):
+        """M6a (D3968, R3 78e0): for a C `int` the exact number of the note can be another one."""
+        place = dict(kind="value", model="f", line=3, input="a = [1], b = [2147483649]", marked=False, text="a - b",
+                     facts=["-2147483648", "2147483648", "32"])
+        self.assertIn("The exact number is -2147483648, in 32 bits it becomes 2147483648. This reads the numbers as "
+                      "unsigned. If they are signed in your program, such as a C `int`, the exact number can be "
+                      "another one.", wraps.message(dict(ran=True, inputs=4000, places=[place])))
 
     def test_failure_is_said_and_costs_nothing(self):
         with TemporaryDirectory() as tmp, patch.object(wraps.subprocess, "Popen", side_effect=OSError("no lean")):
