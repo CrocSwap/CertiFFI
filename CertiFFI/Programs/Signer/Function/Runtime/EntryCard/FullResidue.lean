@@ -52,7 +52,7 @@ theorem comparatorOfResidue
   refine plain row ?_ got
   rcases cases with site | rfl
   · exact site.residue
-  · exact BranchWord.comparator.residue
+  · exact (BranchWord.ret (w := words 34) (by decide +kernel)).residue
 
 theorem comparatorOfFull
     (form : ∀ {p w}, RowEvidence P p w → FullResidue entry P p w →
