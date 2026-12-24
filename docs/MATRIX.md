@@ -81,7 +81,7 @@ The note is a help and not a proof. If it finds nothing, numbers can still wrap 
 Do not give a helper definition the name of a library definition. If you define your own `max` in `namespace Demo`, then `max` in your model means yours, but a reader takes it for the library's. The tool refuses this and names the definition. Choose another name. The model itself may have such a name. The tool also refuses a helper that you add directly to a library's namespace, such as your own `BitVec.umin`. It accepts one in a namespace of yours that repeats the library's name, such as `Bank.BitVec.umin`. Inside `namespace Bank` you can write it as `BitVec.umin`, and a reader may take it for a library definition. So do not repeat library names in your own namespaces.
 
 ### Compiler flags
-These flags stop compilers from replacing many loops by library calls or vector instructions, and from unrolling them. They do not stop every change of a loop. With them, the tool can read many loops that it refuses otherwise. That is not a pass yet: Lean must still prove your model. The certificate covers the build with these flags and no other. So use that build in your program, too. Such code is often slower.
+These flags stop compilers from replacing many loops by library calls or vector instructions. For clang and rustc they also stop much of the unrolling. They do not stop every change of a loop. With them, the tool can read many loops that it refuses otherwise, but that is not a pass yet: Lean must still prove your model. The certificate covers the build with these flags and no other. So use that build in your program, too. Such code is often slower.
 
 Try both. If your function is refused at plain `-O2`, compile it with the flags. If it is refused with the flags, try plain `-O2` too: a short loop with a fixed number of rounds, such as the 8 rounds of a crc, can sometimes be read only when the compiler unrolls it.
 ```
@@ -100,7 +100,7 @@ In these cases the flags often do not help:
 - Calls that your source asks for: `memset`, `memcpy`, `memmove`, `memcmp`, the copy of a large struct, many fields set to 0 in a row; in Rust `fill`, `copy_from_slice` and comparing slices, arrays or texts (`==`, `<`, `starts_with`). The tool can often read a loop of your own over an array whose length is an argument.
 - A local array with a value at its declaration, such as `uint32_t h[256] = {0}`. Functions with a local array are not supported, except for the listing with two slots under [Stack frames](#stack-frames).
 - A loop that looks for the zero at the end of a text. The tool can often read a search with a length: `while (i < n && s[i] != 0) i++;`.
-- A loop over an array of fixed length, such as `[u64; 8]` or `[u64; 70]` in Rust.
+- A loop over an array of fixed length, such as `[u64; 8]` or `[u64; 70]` in Rust. The tool can often read the same loop over a slice whose length is an argument.
 - Counting the bits of a number: `__builtin_popcountll`, `count_ones`, and in gcc also a loop over `x &= x - 1`.
 - Floating-point numbers, also if they are only copied.
 - One loop with an `if` inside, which gcc can turn into two loops. In one test, `-fno-thread-jumps` in addition prevented that.
