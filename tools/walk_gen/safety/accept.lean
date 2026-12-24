@@ -494,9 +494,8 @@ def tooLarge? (decl : Name) (type e : Expr) : MetaM (Option Misfit) := do
   return some ⟨decl, some (kind, b), n, s!"{b} {sign} {n} does not fit {name} and would wrap around. " ++
     s!"{advice size}. For all bits set write -1", true⟩
 
-/-- The value of a term on Nat or Int without variables, such as `LIMIT` or `4 * LIMIT + 1`.
-Names and `let` are unfolded. `some none` if this needs more than the limits here. -/
-def closed? (e : Expr) : MetaM (Option (Option Int)) := do
+/-- `e` with the values of its `let` variables, if no other variable is left. -/
+def ground? (e : Expr) : MetaM (Option Expr) := do
   let mut e := e
   for _ in [0:16] do
     unless e.hasFVar do break
@@ -504,7 +503,29 @@ def closed? (e : Expr) : MetaM (Option (Option Int)) := do
     e := e.replace fun
       | .fvar x => (lctx.find? x).bind (·.value?)
       | _ => none
-  if e.hasFVar || e.hasLooseBVars then return none
+  return if e.hasFVar || e.hasLooseBVars then none else some e
+
+/-- Run a computation of Lean, but not for long. -/
+def limited (work : MetaM (Option α)) : MetaM (Option α) :=
+  withTheReader Core.Context (fun c => { c with maxHeartbeats := 20000 * 1000, maxRecDepth := 2000 }) <|
+    withCurrHeartbeats <| withOptions (·.set `exponentiation.threshold (4096 : Nat)) do
+      tryCatchRuntimeEx work fun _ => return none
+
+/-- Which branch a condition without variables takes, with a proof for it. -/
+def decided? (c inst : Expr) : MetaM (Option (Bool × Expr)) := do
+  let (some c, some inst) := (← ground? c, ← ground? inst) | return none
+  let bool := mkConst ``Bool
+  limited do match ← withTransparency .all <| whnf (mkApp2 (mkConst ``Decidable.decide) c inst) with
+    | .const ``Bool.true _ =>
+      return some (true, mkApp3 (mkConst ``of_decide_eq_true) c inst (mkApp2 (mkConst ``Eq.refl [1]) bool (mkConst ``true)))
+    | .const ``Bool.false _ =>
+      return some (false, mkApp3 (mkConst ``of_decide_eq_false) c inst (mkApp2 (mkConst ``Eq.refl [1]) bool (mkConst ``false)))
+    | _ => return none
+
+/-- The value of a term on Nat or Int without variables, such as `LIMIT` or `4 * LIMIT + 1`.
+Names and `let` are unfolded. `some none` if this needs more than the limits here. -/
+def closed? (e : Expr) : MetaM (Option (Option Int)) := do
+  let some e ← ground? e | return none
   let reduce (e : Expr) := return (← whnfD e).consumeMData
   let value : MetaM (Option Int) := do
     match ← reduce e with
@@ -513,11 +534,7 @@ def closed? (e : Expr) : MetaM (Option (Option Int)) := do
     | .app (.const ``Int.ofNat _) n => return (← reduce n).rawNatLit?.map Int.ofNat
     | .app (.const ``Int.negSucc _) n => return (← reduce n).rawNatLit?.map Int.negSucc
     | _ => return none
-  let n ← withTheReader Core.Context (fun c =>
-      { c with maxHeartbeats := 20000 * 1000, maxRecDepth := 2000 }) <|
-    withCurrHeartbeats <| withOptions (·.set `exponentiation.threshold (4096 : Nat)) do
-      tryCatchRuntimeEx value fun _ => return none
-  return some n
+  return some (← limited value)
 
 /-- A number that is converted to `type` and does not fit, however the text spells it. -/
 def valued? (decl : Name) (type e : Expr) : MetaM (Option Misfit) := do
@@ -528,6 +545,15 @@ def valued? (decl : Name) (type e : Expr) : MetaM (Option Misfit) := do
         s!"Check that it is below {size}", false⟩
   if fits n size then return none
   return some ⟨decl, none, n.natAbs, s!"a number here has the value {n}. {unfit n size name}", true⟩
+
+/-- `(256#16).setWidth 8`. The number may fit as signed, as in `(-1 : U16).setWidth 8`. -/
+def narrowed? (decl : Name) (from_ to e : Expr) : MetaM (Option Misfit) := do
+  let word := mkApp (mkConst ``BitVec)
+  let (some (large, _), some (small, _)) := (← size? (word from_), ← size? (word to)) | return none
+  if large ≤ small then return none
+  if let some (some n) ← closed? (mkApp2 (mkConst ``BitVec.toInt) from_ e) then
+    if fits n small then return none
+  valued? decl (word to) (mkApp2 (mkConst ``BitVec.toNat) from_ e)
 
 /-- What `200 + 56` gives without wrapping, for plain numbers joined by plus, minus and times. -/
 partial def whole? (e : Expr) : Option Int := do
@@ -559,7 +585,8 @@ the text gives the type of the 1. A number converted from Nat or Int may also be
 def misfit? (decl : Name) (e : Expr) : MetaM (Option Misfit) := do
   let check := tooLarge? decl
   let convert (type e : Expr) (inner := e) := do
-    if let some m ← check type inner then return some m
+    -- A plain negative number is reported with its sign.
+    if inner == e || (number? inner).isNone then if let some m ← check type inner then return some m
     valued? decl type e
   let positive (e : Expr) := match e.consumeMData.getAppFnArgs with
     | (``Neg.neg, #[_, _, e]) => e
@@ -571,6 +598,8 @@ def misfit? (decl : Name) (e : Expr) : MetaM (Option Misfit) := do
   | (``HMul.hMul, #[_, _, type, _, _, _]) => calculated? decl type e
   | (``BitVec.shiftLeft, #[w, a, n]) => shifted? decl (mkApp (mkConst ``BitVec) w) (literal? a) (number? n)
   | (``BitVec.twoPow, #[w, n]) => shifted? decl (mkApp (mkConst ``BitVec) w) (some 1) (number? n)
+  | (``BitVec.setWidth, #[w, v, x]) | (``BitVec.truncate, #[w, v, x]) | (``BitVec.zeroExtend, #[w, v, x]) =>
+    narrowed? decl w v x
   | (``UInt8.ofNat, #[n]) => convert (mkConst ``UInt8) n
   | (``UInt16.ofNat, #[n]) => convert (mkConst ``UInt16) n
   | (``UInt32.ofNat, #[n]) => convert (mkConst ``UInt32) n
@@ -626,9 +655,24 @@ def patterns (new : Std.HashMap Name ConstantInfo) (v : DefinitionVal) : MetaM P
             found.modify fun p => { p with words := p.words.push (n, size, name) }
   found.get
 
-/-- Visit everything that can contribute to a value. Proofs cannot. -/
-partial def visit (decl : Name) (found : IO.Ref (Array Misfit)) (e : Expr) : MetaM Unit := do
-  let visit := visit decl found
+/-- Lean made this value from a match or a recursion. -/
+def recursive (value : Expr) : Bool :=
+  value.getUsedConstants.any fun
+    | .str _ "rec" | .str _ "recOn" | .str _ "brecOn" | .str _ "fix" => true
+    | _ => false
+
+/-- Whether a call passes on a number without variables. -/
+def passesNumber (args : Array Expr) : MetaM Bool := args.anyM fun a => do
+  if a.isSort || (← isProof a) then return false
+  let type ← whnf (← inferType a)
+  unless type.isConstOf ``Nat || type.isConstOf ``Int || (← size? type).isSome do return false
+  return (← ground? a).isSome
+
+/-- Visit everything that can contribute to a value. Proofs cannot. A call of a function in `mine` with a number,
+such as `toU8 256`, is also visited with the number in place. `left` bounds such calls. -/
+partial def visit (mine : NameSet) (left : IO.Ref Nat) (decl : Name) (found : IO.Ref (Array Misfit))
+    (e : Expr) (called := false) : MetaM Unit := do
+  let visit (e : Expr) := visit mine left decl found e called
   match e with
   | .mdata _ e => visit e
   | .proj s _ b => if isClass (← getEnv) s then usual b else visit b
@@ -644,6 +688,29 @@ partial def visit (decl : Name) (found : IO.Ref (Array Misfit)) (e : Expr) : Met
   | .app .. =>
     if let some m ← misfit? decl e then found.modify (·.push m)
     let f := e.getAppFn
+    if called then
+      -- With the number in place, one branch may be dead.
+      match e.getAppFnArgs with
+      | (``ite, #[_, c, inst, a, b]) =>
+        if let some (yes, _) ← decided? c inst then
+          visit c
+          return ← visit (if yes then a else b)
+      | (``dite, #[_, c, inst, a, b]) =>
+        if let some (yes, h) ← decided? c inst then
+          visit c
+          return ← visit ((if yes then a else b).beta #[h])
+      | _ => pure ()
+    if let .const g us := f then
+      if mine.contains g then
+        if let some (.defnInfo v) := (← getEnv).find? g then
+          if !recursive v.value && (← passesNumber e.getAppArgs) then
+            match ← left.get with
+            | 0 => found.modify (·.push ⟨decl, none, 0, s!"`{decl}` calls too many functions with numbers to follow " ++
+                "them all here. Check that these numbers fit their types", false⟩)
+            | n + 1 =>
+              left.set n
+              Usual.visit mine left decl found
+                ((v.value.instantiateLevelParams v.levelParams us).beta e.getAppArgs) true
     visit f
     let mut type ← inferType f
     for arg in e.getAppArgs do
@@ -671,9 +738,9 @@ def own (value : Expr) : Bool :=
   value.getUsedConstants.all fun n => !n.isInternalDetail &&
     !(n matches .str _ "rec" | .str _ "recOn" | .str _ "casesOn" | .str _ "brecOn" | .str _ "fix")
 
-/-- Every operation in brackets, and the type of every conversion and variable. -/
+/-- Every operation in brackets, and the type of every conversion and variable. Nothing is cut except proofs. -/
 def brackets (o : Options) : Options :=
-  ((o.setBool `pp.parens true).setBool `pp.coercions.types true).setBool `pp.funBinderTypes true
+  ((((o.setBool `pp.parens true).setBool `pp.deepTerms true).set `pp.maxSteps (10000000 : Nat)).setBool `pp.coercions.types true).setBool `pp.funBinderTypes true
 
 /-- `env` holds the libraries and the generated modules with their instances. The author's
 definitions join as bare constants, so nothing that the author file registers is in force.
@@ -694,11 +761,13 @@ def usualModel (env : Environment) (new : Std.HashMap Name ConstantInfo) (model 
       if let .defnInfo v := ci then
         if v.hints matches .abbrev then setReducibleAttribute v.name
     let found ← IO.mkRef #[]
+    let names : NameSet := mine.foldl (fun s ci => s.insert ci.name) {}
     for ci in mine do
       if let .defnInfo v := ci then
         try
-          Usual.visit v.name found v.type
-          Usual.visit v.name found v.value
+          let left ← IO.mkRef 1000
+          Usual.visit names left v.name found v.type
+          Usual.visit names left v.name found v.value
           v.value.forEach fun e => do
             if let some m := Usual.signed? v.name e then found.modify (·.push m)
         catch e => throwError "definition {v.name} does not have its usual meaning: {e.toMessageData}"
@@ -812,6 +881,17 @@ def misleading (env : Environment) (new : Std.HashMap Name ConstantInfo) (r : Re
       return some ⟨0, s!"cannot find the declaration of {ci.name}"⟩
   return none
 
+/-- The names of theorems of the author do not say what a value is, and the message does not show them. For
+`theorem t : ∃ n : U, n = 5`, the value of `t.choose` stands in the theorem only. -/
+def leaning (new : Std.HashMap Name ConstantInfo) (r : Reading) (model : Name) : Option Refusal := Id.run do
+  let (_, _, mine) := (order new model).run ({}, #[])
+  for ci in mine do
+    unless ci matches .thmInfo _ do continue
+    if let some (_, stx) := r.decls.find? (·.1 == ci.name) then
+      return some ⟨stx[1][1].getPos?.getD 0, s!"the model uses the theorem {ci.name}. The pass message shows only " ++
+        "definitions, so a reader could not see what the model takes from it. Use definitions only"⟩
+  return none
+
 def parameters : Expr → List String
   | .lam n _ b bi => if bi.isExplicit then n.eraseMacroScopes.toString :: parameters b else parameters b
   | .mdata _ e => parameters e
@@ -827,6 +907,18 @@ def unused : Expr → List String
 def spelling (stx : Syntax) : String :=
   ((stx.getSubstring? (withLeading := false) (withTrailing := false)).map (·.toString)).getD ""
 
+/-- Names with a letter outside ASCII. A Greek ο looks like an o. Subscripts are fine. -/
+def foreign (stx : Syntax) : List String := Id.run do
+  let mut out := []
+  for s in stx.topDown do
+    unless s.isIdent do continue
+    let name := s.getId.eraseMacroScopes.toString
+    for c in name.toList do
+      if c.val > 127 && !(0x2080 ≤ c.val && c.val ≤ 0x209C) && !"«»✝".contains c then
+        let code := (String.ofList (Nat.toDigits 16 c.toNat)).toUpper
+        out := s!"`{name}` has the letter {c} (U+{"".pushn '0' (4 - code.length)}{code})" :: out
+  return out.reverse.eraseDups
+
 /-- What a reader has to check: the layout line if it declares the fields of a record, the certify line up to the
 model, and every definition that the compiled
 model uses, in the words and the order of the file. -/
@@ -837,12 +929,18 @@ def shown (new : Std.HashMap Name ConstantInfo) (r : Reading) (c : Declared) (pr
     | .defnInfo _ => ((r.source? ci.name).map fun d => s.insert d.1).getD s
     | _ => s
   let texts : Array Json := (r.decls.filter fun d => used.contains d.1).map fun (n, stx) =>
-    json% { name: $(n.toString), text: $(spelling stx), printed: $((printed.find? (·.1 == n)).map (·.2)) }
-  let line := (r.stxs.find? fun s => s[0] matches .atom _ "certify" && s[1].getId == c.symbol).bind fun s => do
+    -- A type has no print, because its text says it all.
+    let type := (new[n]?.map (·.type.getForallBody.isSort)).getD false
+    json% { name: $(n.toString), written: $(stx[1][1][0].getId.toString), text: $(spelling stx),
+            printed: $((printed.find? (·.1 == n)).map (·.2)), type: $type }
+  let line? := (r.stxs.find? fun s => s[0] matches .atom _ "certify" && s[1].getId == c.symbol).bind fun s => do
     let i ← s.getArgs.findIdx? (fun a => a matches .atom _ "models")
-    return spelling (mkNullNode (s.getArgs.extract 0 (i+2)))
+    return mkNullNode (s.getArgs.extract 0 (i+2))
+  let line := line?.map spelling
+  let letters := ((line?.map foreign).getD [] ++
+    ((r.decls.filter fun d => used.contains d.1).toList.flatMap fun d => foreign d.2)).eraseDups
   let layout := (r.stxs.find? fun s => s[0] matches .atom _ "layout" && (leaves s).contains "record").map spelling
-  return json% { layout: $(layout.getD ""), certify: $(line.getD ""), definitions: $texts,
+  return json% { layout: $(layout.getD ""), certify: $(line.getD ""), definitions: $texts, letters: $letters,
                  unused: $(((new[c.model]?.bind (·.value?)).map unused).getD []) }
 
 /-- Inspect every model. `consts` are the constants of the compiled author file. -/
@@ -860,7 +958,7 @@ def inspect (ctx : InputContext) (start : Nat) (env : Environment) (r : Reading)
       s!"line {" or ".intercalate lines}: {m.why}"
     if let some bad := (misfits.find? (·.sure)).map (misplaced ctx start r) <|> wrapped r kept then
       return located ctx start bad
-    if let some bad := misleading env new r c.model then return located ctx start bad
+    if let some bad := misleading env new r c.model <|> leaning new r c.model then return located ctx start bad
     parts := parts.push (shown new r c printed)
   let names := r.certs.map fun c => ((new[c.model]?.bind (·.value?)).map parameters).getD []
   return (((text r).setObjVal! "shown" (toJson parts)).setObjVal! "parameters" (toJson names)).setObjVal! "unsure" (toJson unsure.toList.eraseDups)
@@ -923,7 +1021,7 @@ structure Request where
   interface : Json
   shape : Expr
   cases : List Name
-  /-- Address and instruction words from the second ELF reader. -/
+  /-- Address and instruction words from the second ELF reader. `none` only if the request says "not compared". -/
   code : Option (Nat × List Nat)
 
 def requests (text : String) : Except String (List Request) := do
@@ -932,7 +1030,8 @@ def requests (text : String) : Except String (List Request) := do
     let interface ← j.getObjVal? "shape"
     let cases ← (← j.getObjVal? "cases").getArr?
     let code ← match j.getObjVal? "code" with
-      | .error _ => pure none
+      | .error _ => throw "the request does not say which code the program file holds"
+      | .ok (.str "not compared") => pure none
       | .ok c => do
         let [address, words] := (← c.getArr?).toList | throw "invalid code entry"
         pure (some (← address.getNat?, (← (← words.getArr?).mapM (·.getNat?)).toList))

@@ -64,10 +64,12 @@ def shown(parts):
     author file as it was compiled, and Lean's print from the compiled definitions."""
     definitions = {d["name"]: d for p in parts for d in p["definitions"]}
     layouts = dict.fromkeys(p["layout"] for p in parts if p["layout"])
-    texts = [*layouts, *(d["text"] for d in definitions.values()), *(p["certify"] for p in parts)]
+    # A definition inside a namespace gets its full name in front.
+    texts = [*layouts, *(d["text"] if d["name"] == d["written"] else f"{d['name']}:\n{d['text']}"
+                         for d in definitions.values()), *(p["certify"] for p in parts)]
     text = "Your claim and your model, as they stand in the author file:\n"
     if sum(t.count("\n") + 1 for t in texts) > SHOWN:
-        text += ("  " + ", ".join(definitions) + "\n  The text is longer than " + str(SHOWN) + " lines, so it is not "
+        text += ("    " + ", ".join(definitions) + "\nWARNING: The text is longer than " + str(SHOWN) + " lines, so it is not "
                  "shown here. Read it in result.json under \"shown\" before you rely on this pass.\n")
     else:
         text += indent("\n".join(texts), "    ") + "\n"
@@ -75,6 +77,12 @@ def shown(parts):
         if prints:
             text += "How Lean reads your definitions, with all brackets:\n" + indent("\n".join(prints), "    ") + "\n"
     model = [p["certify"].split()[-1] for p in parts]
+    compiled = [f"`{n}`" for n, d in definitions.items() if not d["printed"] and not d["type"]]
+    if compiled:
+        text += (f"WARNING: Lean's reading of {', '.join(compiled)} is not shown, because Lean rewrites a match or a "
+                 "recursion. Read your own text of it.\n")
+    for name in dict.fromkeys(l for p in parts for l in p["letters"]):
+        text += f"WARNING: The name {name}. It may look like another letter. Check that you mean this name.\n"
     return text + "".join(
         f"WARNING: `{m}` never uses its argument{'s' if len(p['unused']) > 1 else ''} "
         f"{', '.join(f'`{a}`' for a in p['unused'])}. "
@@ -100,7 +108,7 @@ def narrow_count(text, words):
         extended = w & 0x1F200000 == 0x0B200000 and rm == r and w >> 13 & 3 == 2  # UXTW or SXTW
         if w >> 31 and not extended:
             return ""
-        return (f" The count in x{r} is read as 32 bits, but length x{r} means all 64 bits. "
+        return (f" The count in x{r} seems to be read as 32 bits, but length x{r} means all 64 bits. "
                 "Use size_t for the count.")
     return ""
 

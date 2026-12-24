@@ -148,7 +148,7 @@ class AcceptTests(unittest.TestCase):
         return self.ask("bump", model, shape, "scalarCase")
 
     def ask(self, symbol, model, shape, *cases):
-        request = json.dumps([dict(symbol=symbol, model=model, shape=json.loads(shape), cases=cases)])
+        request = json.dumps([dict(symbol=symbol, model=model, shape=json.loads(shape), cases=cases, code="not compared")])
         return decision(self.lean("--run", str(ACCEPT), "accept", self.NS, "Demo", request).stdout)
 
     def meaning(self, built, shown=None):
@@ -465,6 +465,13 @@ def all (x : U) : U :=
             ("U8", "if x < BitVec.ofInt 8 (-200) then 1 else 0", "a number here has the value -200. -200 does not fit BitVec 8"),
             ("U8", "if x < ((-129 : Int) : U8) then 1 else 0", "a number here has the value -129. -129 does not fit BitVec 8"),
             ("U8", "if x < BitVec.ofInt 8 (-(LIMIT : Int) + 100) then 1 else 0", "a number here has the value -156", 1),
+            # The number stands in the call, the conversion in the function.
+            ("U8", "if x < toU8 256 then 1 else 0", "256 does not fit BitVec 8, it would mean 0"),
+            ("U8", "let n := 256; if x < toU8 n then 1 else 0", "a number here has the value 256. 256 does not fit"),
+            ("U8", "if x < again (limit 3) then 1 else 0", "a number here has the value 385. 385 does not fit", 1),
+            ("U8", "if x < capped 300 + toU8 257 then 1 else 0", "257 does not fit BitVec 8, it would mean 1"),
+            ("U8", "if x < (256#16).setWidth 8 then 1 else 0", "a number here has the value 256. 256 does not fit BitVec 8"),
+            ("U8", "if x < low 300 then 1 else 0", "a number here has the value 300. 300 does not fit BitVec 8, it would mean 44"),
             ("U8", "if x < 200 + 56 then 1 else 0", "this calculation gives 256. 256 does not fit BitVec 8, it would mean 0", 1),
             ("U8", "if x < 2 * 3 * 50#8 then 1 else 0", "this calculation gives 300. 300 does not fit BitVec 8", 1),
             ("U8", "if x < BitVec.ofNat 8 LIMIT then 1 else 0", "a number here has the value 256. 256 does not fit BitVec 8, it would mean 0", 1),
@@ -472,10 +479,13 @@ def all (x : U) : U :=
             ("U8", "if x < (limit 3 : U8) then 1 else 0", "a number here has the value 384. 384 does not fit BitVec 8, it would mean 128", 1),
             ("U8", "let n := 200; if x < BitVec.ofNat 8 (n + 100) then 1 else 0", "a number here has the value 300. 300 does not fit BitVec 8", 1),
             ("U8", "if x < BitVec.ofInt 8 (-(LIMIT : Int) - 1) then 1 else 0", "a number here has the value -257. -257 does not fit BitVec 8", 1),
-            ("U8", "if x < ((-300 : Int) : U8) then 1 else 0", "300 does not fit BitVec 8"),
+            ("U8", "if x < ((-300 : Int) : U8) then 1 else 0", "a number here has the value -300. -300 does not fit BitVec 8, it would mean 212"),
             ("U8", "if x < BitVec.ofInt 8 256 then 1 else 0", "256 does not fit BitVec 8"),
             ("U8", "if x < BitVec.ofNat 8 (1 <<< 8) then 1 else 0", "1 <<< 8 does not fit BitVec 8"))
         allowed = (
+            ("U8", "if x < toU8 255 then 1 else 0"), ("U8", "if x < capped 256 then 1 else 0"),
+            ("U8", "(toU8 (x.toNat + 256)).setWidth 64"), ("U8", "if x < (-1 : U16).setWidth 8 then 1 else 0"),
+            ("U8", "((x.setWidth 16).setWidth 8).setWidth 64"), ("U8", "if x < low 200 then 1 else 0"),
             ("U8", "if x < BitVec.twoPow 8 7 + (UInt8.ofNat 9).toBitVec then 1 else 0"),
             ("U8", "if x < 200 + 55 then 1 else 0"), ("U8", "if x = 0 - 1 then 1 else 0"),
             ("U8", "if x = -128 then 1 else 0"), ("U8", "if x = BitVec.ofInt 8 (-128) then 1 else 0"),
@@ -505,6 +515,8 @@ def all (x : U) : U :=
              "(⟨x.toNat, by have : (256 : U8) = 0 := (by decide); omega⟩ : Fin 9).val else 0"))
         text = HEAD + "abbrev U8 := BitVec 8\nabbrev U16 := BitVec 16\nabbrev U32 := BitVec 32\n"
         text += ("abbrev LIMIT : Nat := 256\ndef limit (n : Nat) : Nat := n * LIMIT / 2\n"
+                 "def toU8 (n : Nat) : U8 := BitVec.ofNat 8 n\ndef again (n : Nat) : U8 := toU8 (n + 1)\n"
+                 "def capped (n : Nat) : U8 := if n < 256 then toU8 n else 255\ndef low (x : U16) : U8 := x.setWidth 8\n"
                  "def slow : Nat → Nat\n  | 0 => 0\n  | n + 1 => slow n\n")
         lines = {}
         for i, (ty, term, *rest) in enumerate((*refused, *allowed)):
@@ -596,7 +608,43 @@ def fixed (x : U) : U := BitVec.ofNat 64 (len [3])
         part, = self.answer(text)["shown"]
         self.assertEqual([(d["name"], d["printed"] is None) for d in part["definitions"]],
                          [("U", True), ("len", True), ("fixed", False)])
-        self.assertEqual(part["unused"], ["x"])
+        self.assertEqual([d["type"] for d in part["definitions"]], [True, False, False])
+        self.assertEqual((part["unused"], part["letters"]), (["x"], []))
+
+    def test_what_a_reader_cannot_see(self):
+        many = " + ".join(["x"] * 90)
+        text = HEAD + f"""namespace A
+def k (y : U) : U := y
+end A
+namespace B
+def k (y : U) : U := y + 1
+end B
+def sum (ο x₁ : U) : U := ο + x₁
+def both (x : U) : U := A.k x + B.k x + sum x 1
+def many (x : U) : U := {many}
+theorem five : ∃ n : U, n = 5 := ⟨5, rfl⟩
+noncomputable def c : U := five.choose
+noncomputable def hides (x : U) : U := x + c
+def size (n : Nat) (h : 0 < n) : U := BitVec.ofNat 64 n
+theorem more : 0 < 3 := by decide
+def used (x : U) : U := x + size 3 more
+"""
+        self.build(text + ONE + cert("plusOne"))
+        part, = self.answer(text + cert("both"))["shown"]
+        self.assertEqual([(d["name"], d["written"]) for d in part["definitions"]],
+                         [("U", "U"), ("A.k", "k"), ("B.k", "k"), ("sum", "sum"), ("both", "both")])
+        self.assertEqual(part["letters"], ["`ο` has the letter ο (U+03BF)"])
+        part, = self.answer(text + cert("many"))["shown"]
+        printed = part["definitions"][-1]["printed"]
+        self.assertEqual((printed.count("+"), "⋯" in printed), (89, False))
+        for model, theorem in (("hides", "five"), ("used", "more")):
+            with self.assertRaisesRegex(ValueError, f"the model uses the theorem {theorem}"):
+                self.shown(text + cert(model))
+
+    def test_a_request_must_speak_of_the_code(self):
+        item = dict(symbol="bump", model="plusOne", shape=["BoundShape.mk", False, 0, ["none"], 0, 0], cases=[])
+        with self.assertRaisesRegex(ValueError, "does not say which code the program file holds"):
+            decision(self.lean("--run", str(ACCEPT), "accept", self.NS, "Demo", json.dumps([item])).stdout)
 
     def test_record_order(self):
         # The model ignores both fields. The certificate alone therefore
@@ -834,7 +882,7 @@ end Demo.{fn}
 
     def several(self, *asked):
         shape = ["BoundShape.mk", False, 0, ["none"], 0, 0]
-        request = json.dumps([dict(symbol=fn, model=model, shape=shape, cases=[]) for fn, model in asked])
+        request = json.dumps([dict(symbol=fn, model=model, shape=shape, cases=[], code="not compared") for fn, model in asked])
         return decision(self.lean("--run", str(ACCEPT), "accept", self.NS, "Demo", request).stdout)
 
     def test_several_certificates(self):
@@ -865,7 +913,7 @@ run_cmd Elab.Command.liftCoreM do
         both = ("bump", "plusOne"), ("score", "twice")
         self.assertEqual(len(self.several(*both)["certificates"]), 2)
         shape = ["BoundShape.mk", False, 0, ["none"], 0, 0]
-        request = json.dumps([dict(symbol=fn, model=model, shape=shape, cases=[]) for fn, model in both])
+        request = json.dumps([dict(symbol=fn, model=model, shape=shape, cases=[], code="not compared") for fn, model in both])
         self.assertNotIn("PANIC", self.lean("--run", str(ACCEPT), "accept", self.NS, "Demo", request).stdout)
 
     def test_reads_several(self):

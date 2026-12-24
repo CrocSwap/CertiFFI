@@ -91,8 +91,7 @@ class CodeTests(unittest.TestCase):
 
     def ask(self, *code, symbol="bump"):
         item = dict(symbol=symbol, model="plusOne", shape=["BoundShape.mk", False, 0, ["none"], 0, 0], cases=[])
-        if code:
-            item["code"] = code
+        item["code"] = code or "not compared"
         return decision(self.lean("--run", str(ACCEPT), "accept", self.NS, "Demo", json.dumps([item])).stdout)
 
     def test_code_is_compared_in_the_kernel(self):

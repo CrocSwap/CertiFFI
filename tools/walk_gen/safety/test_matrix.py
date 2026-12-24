@@ -327,7 +327,7 @@ certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi
 
     def test_count_read_as_32_bits(self):
         line = "layout Demo from image using AAPCS64\ncertify Demo.f (xs : roArray U @ x0 length x1) returns x0 frame 0"
-        says = "The count in x1 is read as 32 bits, but length x1 means all 64 bits. Use size_t for the count."
+        says = "The count in x1 seems to be read as 32 bits, but length x1 means all 64 bits. Use size_t for the count."
         narrow = {"cbz w1": 0x340000E1, "mov w9, w1": 0x2A0103E9, "cmp w1, #1": 0x7100043F,
                   "add x3, x2, w1, uxtw #3": 0x8B214C43}
         wide = {"cbz x1": 0xB40000E1, "mov x9, x1": 0xAA0103E9, "cmp x1, #1": 0xF100043F, "add x3, x2, x1, lsl #3": 0x8B010C43}
@@ -342,9 +342,9 @@ certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi
 
     def test_what_a_pass_speaks_about(self):
         line = "certify Demo.f (x : U @ x0) (y : U @ x1) returns x0 frame 0 keeps abi\n  models f"
-        part = dict(layout="", certify=line, unused=[], definitions=[
-            dict(name="U", text="abbrev U := BitVec 64", printed=None),
-            dict(name="f", text="def f (x y : U) : U := x + y <<< 3", printed="fun (x y : U) => (x + (y <<< 3))")])
+        part = dict(layout="", certify=line, unused=[], letters=[], definitions=[
+            dict(name="U", written="U", type=True, text="abbrev U := BitVec 64", printed=None),
+            dict(name="f", written="f", type=False, text="def f (x y : U) : U := x + y <<< 3", printed="fun (x y : U) => (x + (y <<< 3))")])
         text = matrix.shown([part, part])
         self.assertEqual(text.count("def f (x y"), 1)
         self.assertIn("\n      models f\nHow Lean reads your definitions, with all brackets:\n    f := fun (x y : U) => (x + (y <<< 3))\n", text)
@@ -353,11 +353,17 @@ certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi
         self.assertIn("author file:\n    layout Demo from image using AAPCS64\n      record Row stride 16 [key",
                       matrix.shown([{**part, "layout": fields}]))
         self.assertIn("WARNING: `f` never uses its arguments `x`, `y`.", matrix.shown([{**part, "unused": ["x", "y"]}]))
-        long = {**part, "definitions": [dict(name="g", text="def g :=\n" * 60, printed=None)]}
-        self.assertIn("  g\n  The text is longer than 60 lines, so it is not shown here. Read it in result.json", matrix.shown([long]))
+        long = {**part, "definitions": [dict(name="g", written="g", type=False, text="def g :=\n" * 60, printed=None)]}
+        self.assertIn("  g\nWARNING: The text is longer than 60 lines, so it is not shown here. Read it in result.json", matrix.shown([long]))
+        inner = {**part, "letters": ["`ο` has the letter ο (U+03BF)"], "definitions": [
+            dict(name="A.k", written="k", type=False, text="def k : U → U\n  | _ => 0", printed=None)]}
+        text = matrix.shown([inner])
+        self.assertIn("\n    A.k:\n    def k : U → U\n", text)
+        self.assertIn("WARNING: Lean's reading of `A.k` is not shown", text)
+        self.assertIn("WARNING: The name `ο` has the letter ο (U+03BF). It may look like", text)
         accepted = {"certificates": [{"theorem": "Demo.f.certified", "model": "f"}]}
         report = dict(stage="complete", status="pass", layout="Demo", symbol="f", abi="scalar", accepted=accepted, shown=[part])
-        self.assertIn("as defined in the author file.\nWhat this pass speaks about", summary(report))
+        self.assertIn("as defined in the author file.\nYour claim and your model", summary(report))
 
     def test_names_that_read_like_expressions(self):
         for name in ("«x + 2»", "«x+2»", "«a b»", "«256»"):
