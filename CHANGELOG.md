@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Pass 1 can now prove many divisions by a constant,** such as `a / 10` and `a % 10`, although compilers replace
+  them with a multiplication and a shift. The guide has a new section, "Division by a constant", with the limits.
 - **The pass message now warns if the caller may see fewer bits than the certificate covers.** The tool can't see the
   return type in your source. With `returns x0`, the caller of an `int` function sees only the low 32 bits of the
   certified value, and a pass for a `uint8_t` function can promise 300 where the caller sees 44. The theorem was true,
