@@ -385,6 +385,11 @@ certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi
                 ("def g : U := 1\n-- def Demo.g : U := 2\n", "g", None, None),
                 ("def g : U := 1\ndef Demo.h : U := 2\ndef Other.g : U := 2\n", "g", None, None),
                 ("def Demo.g : U := 2\ndef g : U := 1\n", "Demo.g", None, None),
+                # Only one definition can be meant.
+                ("namespace Demo\ndef g : U := 1\nend Demo\nopen Demo\n", "g", None, None),
+                ("def Demo.g : U := 1\n", "g", None, None),
+                ("def A.g : U := 1\nsection\nopen A\nend\ndef Demo.g : U := 2\nopen Demo\n", "g", None, None),
+                ("def A.g : U := 1\ndef Demo.g : U := 2\nopen Demo A\n", "g", (6, 3), "Demo.g"),
                 ("def x : U := 1\ndef Demo.x : U := 1\ndef g : U := 1\n", "g", None, None)):
             with self.subTest(text):
                 why = other_reading(head + text + line + model + "\n")
@@ -392,6 +397,8 @@ certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi
                 self.assertEqual(why, full and f"author file line {where[0]}: Lean reads the name {name} in this certify line as "
                                  f"your {full} from line {where[1]}, and a reader could take it for another definition. "
                                  f"Decide which one you mean. Then rename your {full}, and in this line write the name of the one you mean")
+        # What follows the line is not known to Lean there.
+        self.assertIsNone(other_reading(head + "def g : U := 1\n" + line + "g\ndef Demo.g : U := 2\n"))
 
     def test_a_name_of_the_library_is_not_a_fault_of_the_tool(self):
         head, tail = "abbrev U := BitVec 64\n", "def claim (x : U) : U := x\ncertify Demo.f (x : U @ x0) returns x0\n  models claim\n"

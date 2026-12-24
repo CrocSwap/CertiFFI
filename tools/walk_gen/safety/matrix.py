@@ -631,21 +631,37 @@ def defined(text):
             yield number, m[2].split(".")[-1], ".".join(filter(None, [*scopes, m[2]]))
 
 
+def opened(text):
+    """The namespaces that are open at the end of a text without comments."""
+    scopes = [[]]
+    for m in re.finditer(r"(?m)^\s*(namespace|section|end|open)\b([^\n(]*)", text):
+        if m[1] == "open":
+            scopes[-1] += re.split(r"\s(?:in|hiding|renaming)\b", m[2])[0].split()
+        elif m[1] == "end":
+            del scopes[max(1, len(scopes) - 1):]
+        else:
+            scopes.append([])
+    return [name for scope in scopes for name in scope]
+
+
 def other_reading(text):
     """A name in a certify line that Lean reads as another one than a reader does. Else None.
 
     The certificate of Demo.f is the theorem Demo.f.certified, so Lean first looks for `g` as Demo.f.g and Demo.g.
     """
     text = typed_spec._headers(text)
-    lines = {full: number for number, _, full in defined(text)}
     word = r"(?<![\w.'!?])[^\W\d][\w.'!?]*"
     for line in re.finditer(rf"\bcertify\s+({word})(.*?)\bmodels\s+({word})", text, re.DOTALL):
+        before = text[:line.start()]
+        lines = {full: number for number, _, full in defined(before)}
         parts = line[1].split(".")
         scopes = [".".join(parts[:n]) for n in range(len(parts), 0, -1)]
         # The name of an argument is new. A type only counts if the author wrote it without a namespace too.
         names = [(m.start() + line.start(2), m[0]) for m in re.finditer(rf"(?<!\()(?<!\(\s){word}", line[2]) if m[0] in lines]
         for at, name in [*names, (line.start(3), line[3])]:
-            if full := next((f"{s}.{name}" for s in scopes if f"{s}.{name}" in lines), None):
+            full = next((f"{s}.{name}" for s in scopes if f"{s}.{name}" in lines), None)
+            # Without a second definition that a reader could mean, the checker itself decides.
+            if full and {name, *(f"{o}.{name}" for o in opened(before))} & {*lines} - {full}:
                 return (f"author file line {text.count(chr(10), 0, at) + 1}: Lean reads the name {name} in this certify line as "
                         f"your {full} from line {lines[full]}, and a reader could take it for another "
                         f"definition. Decide which one you mean. Then rename your {full}, and in this line write the name of "
