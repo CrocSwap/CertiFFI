@@ -276,7 +276,7 @@ theorem terminal{params} (i : Fin 2) :
   have allRows := log.append row
   have done := stop.trans eq
   exact ⟨e.initial i,h,{','.join(vals)},n,preRet,t,input,bodyRun,cur,post,same.toContract,last,bodyRun.append last,done,allRows,
-    TableRecorded.projectAt allRows done Shared.k (Deck.covered (e.context i))
+    TableRecorded.projectAt trivial allRows done Shared.k (Deck.covered (e.context i))
       (Deck.replay (e.context i)) (e.setup i) (e.privacy i)⟩
 
 end {ns}
