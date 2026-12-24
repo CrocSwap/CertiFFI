@@ -53,7 +53,7 @@ A pass applies only on processors and systems, and to calls, that meet the condi
 | ELF | Static little-endian AArch64 ELF64 executable. Give the symbol an explicit nonzero size in the symbol table. Its bytes must lie in executable text and in one matching executable load segment. No unresolved text relocations. No other load segment may replace the function's code, or change its permissions, on a page they share. The checker applies both rules for each of the page sizes 4, 16 and 64 KiB that can map the image, whatever alignment the segments declare. At least one must be able to map it. Some executables linked for 4 KiB pages fail because a larger supported mapping can replace the code or its permissions. Use the default AArch64 linker layout. Do not link with `-N`, `-n` or a `max-page-size` below 64 KiB. |
 | Link address | Four-byte aligned instructions. Concrete examples use a 48-bit virtual address space. Text can start at `0x80000000` and cross page boundaries. Do not link the code at address 0. Systems normally map nothing there, so the certificate would speak about a placement that does not normally happen. |
 | Layout | One `layout Demo from image using AAPCS64` line and one or more `certify Demo.symbol` declarations (see [Several functions](#several-functions-and-calls-between-them)). Match each symbol exactly. You can split the header across lines. |
-| Registers | Use X0 through X17 for a single argument, array bounds and the result. For two to eight scalar arguments use distinct registers in X0 through X7. Usually the result is in X0. X18 through X30 and SP preserved. Return with RET X30. A frame of zero means no stack use. For scalars that spill, see [Stack frames](#stack-frames). |
+| Registers | Use X0 through X17 for a single argument and array bounds. The result must be in X0. For two to eight scalar arguments use distinct registers in X0 through X7. X18 through X30 and SP preserved. Return with RET X30. A frame of zero means no stack use. For scalars that spill, see [Stack frames](#stack-frames). |
 | Scalar | For [value-dependent loops](#value-dependent-loops), give the carried values, invariant and measure. Otherwise use any control flow without a cycle: `B.cond`, `CBZ`, `CBNZ`, `TBZ`, `TBNZ` and `B`, nested or in a row, with early returns and shared code, within the limits listed under Several branches. See [Several branches](#several-branches). Every word must be reachable. A function with a stack frame may have one conditional branch (`B.cond`, `CBZ` or `CBNZ`) and no other control flow. Supply one to eight scalar arguments in model order. Use U8, U16, U32 or U (W also denotes 64 bits), or spell out BitVec 8, 16, 32 or 64. Each operation must have a supported value reduction. No memory access outside the function's own [stack frame](#stack-frames). |
 | Read-only reduction | One read-only array. Give the pointer and a distinct register holding either an element count (`length`) or the address just past the final element (`endAt`). Match the actual load width. Use U8, U16 or U32 for 8, 16 or 32 bits and U or W for 64 bits. The parser rejects unknown element names. Define the chosen abbreviation in your file or give the explicit BitVec type. Arrays require a word result. |
 | Search | One or two read-only arrays read side by side, with a loop that may leave at the first element where a test holds. No loop clause. See [Searches that stop early](#searches-that-stop-early). |
@@ -71,6 +71,10 @@ A constant that does not fit its type would wrap around: for a U8, 256 means 0, 
 The tool does not check calculations on the word type with named numbers or arguments: with `def a : U8 := 200`, `a + 100` is 44. It does not follow a number through a match, a recursion, a pair, a function defined by `let` or a function that takes a function, such as `List.map`. It also misses a number that a function of yours chooses by a `Bool` argument. There can be more such cases, so check the numbers in the pass message yourself.
 
 A signed comparison reads the highest bit as the sign: for a U8, `x.slt 128` compares with -128 and is never true. The pass message warns when a signed comparison (`slt`, `sle`, or `<`, `≤`, `>`, `≥` with `toInt`) uses a written number outside the signed range. This includes `x.toInt < 128`, which always holds. It does not warn about `x.toInt = 128`, which never holds, or about a named number.
+
+A model can also wrap on some inputs only. In `if a + b ≤ limit then 1 else 0` on 64 bits, take a = 3, b = 2^64 - 1 and limit = 2. The sum wraps to 2 and the test says yes. The program does the same, so the certificate is true. After PASS the tool therefore tries 4,000 sample inputs for each model and compares the words with exact numbers. A NOTE shows an input for which a sum, a difference, a product or a power wraps, or for which `BitVec.ofNat` cuts a number. It never changes the result of the check. If you mean it, as in a hash, write `-- wraps on purpose` on that line, or on the line of the `def` for the whole definition. The message then only names these lines. Mark single lines where you can. A mark on the `def` also hides the details of a wrap that you did not mean.
+
+The note is a help and not a proof. If it finds nothing, numbers can still wrap on an input that the samples miss. The message shows at most three places of each definition, and result.json has all of them. Some wraps are not reported even if a sample meets them. Outside a comparison with `<`, `≤`, `>` or `≥` these are `x + 1` at the largest value and any other result that is right when you read the numbers as signed, or right when you read them as unsigned. In a comparison these are two common tests that use wrapping: `a + b < a`, and a range test with constants such as `x - 48 ≤ 9`. The check also does not look at bits lost by a shift, by `setWidth`, by `BitVec.ofInt` or by a cast such as `(n : U8)`, at a power whose exponent is not a written number up to 64, at a negation by itself, at `Nat` subtraction that stops at 0, at an operation written with `|>.`, at one passed on without all its arguments, such as `.add` or `BitVec.mul 3`, or at the arithmetic inside library functions other than `List.sum`. The samples are the same in every run, so running it again finds nothing new.
 
 Do not give a helper definition the name of a library definition. If you define your own `max` in `namespace Demo`, then `max` in your model means yours, but a reader takes it for the library's. The tool refuses this and names the definition. Choose another name. The model itself may have such a name. The tool also refuses a helper that you add directly to a library's namespace, such as your own `BitVec.umin`. It accepts one in a namespace of yours that repeats the library's name, such as `Bank.BitVec.umin`. Inside `namespace Bank` you can write it as `BitVec.umin`, and a reader may take it for a library definition. So do not repeat library names in your own namespaces.
 
@@ -100,7 +104,7 @@ Use `roTable` for straight-line lookups in a caller-supplied list. The number
 after `fixed` is a positive element count and takes no register. Put all tables first,
 followed by scalar arguments. The model receives them in that order. Give
 each input a distinct register in X0 through X7. Return a word or the low
-32 bits in X0 through X17.
+32 bits in X0.
 
 The tables' contents are inputs of the model. The claim holds for any contents
 and does not say that a table holds particular values.
@@ -237,7 +241,7 @@ Every offset and the stride must be multiples of the corresponding field size. P
 
 Use distinct registers X0 through X7 for every input, even a single argument.
 An optional read-only array must come first. Its pointer and count each take
-a register. Use `length` for the count. Return a word in X0 through X17.
+a register. Use `length` for the count. Return a word in X0.
 
 For supported instruction sequences the runner displays
 the candidate initial values, guards, updates and returns recovered from
@@ -343,7 +347,7 @@ The checker leaves one goal about lists. For this function, from each of six com
 | Part | What to supply |
 | --- | --- |
 | Arrays | One or two arrays of U8, U16, U32 or U elements, listed first. Two counted arrays name the same length register. An end pointer is given on the first array with `endAt`. The second array then says `sameLength a`, where `a` is the name of the first. Each array must be readable over its full length, as explained below. |
-| Registers | Give the array pointers, shared bound and scalar arguments distinct registers in X0 through X7. The result can use any register in X0 through X7. |
+| Registers | Give the array pointers, shared bound and scalar arguments distinct registers in X0 through X7. The result must be in X0. |
 | Scalars | Any scalar arguments follow the arrays. Declare their types as usual. The test and the result must not depend on register bits above the declared width. |
 | Result | `returns U32 @ x0` or `returns I32 @ x0` for the low 32 bits, `returns x0` for 64 bits. Both 32-bit names denote `BitVec 32`. Define the one you use. Use `BitVec.toInt` in the model to speak about a signed value, or `BitVec.ofInt 32 (Int.ofNat x.toNat - Int.ofNat y.toNat)` to return a difference that may be negative. |
 | Returned pointer | `returns ptr a @ x0` if the function returns the address of the element it found, or the end of array `a` if there is none. The model gives the position as a `Nat`, with the length for a missing value. `returns ptr a @ x0 or null` is the form with a null pointer. The model then gives an `Option Nat`. A result of `none` maps to zero and `some i` to the address of element `i`. Since the base can be zero, a zero address alone cannot establish a miss. |
@@ -418,7 +422,7 @@ certify Demo.xor_into (buf : rwArray U8 @ x0 length x2) (key : roArray U8 @ x1 l
 | `(v : U8 @ x1)` | A scalar argument. The model receives its declared low bits. |
 | `disjoint dst src` | The two arrays share no byte. Give one relation for each source, in the order of the sources. |
 | `disjointOrSame dst src` | The two arrays are disjoint or start at exactly the same address. Use it for functions that callers also run in place. |
-| `returns void`, `returns ptr dst @ x0` | No register result, or the original destination pointer in its original register. Use the register declared for `dst`, which can differ from X0. |
+| `returns void`, `returns ptr dst @ x0` | No register result, or the original destination pointer in its original register. For `returns ptr dst`, `dst` must be declared in X0. |
 
 A single `rwArray` or `woArray` without sources can use `endAt x1` instead of `length x1`.
 
@@ -610,7 +614,7 @@ The caller's certificate is about the program file that contains both functions.
 Limits, each reported by name with the function and the instruction:
 
 - The caller is straight-line code, and the branch is its only exit. The called function may contain comparisons.
-- Both functions take register words and return a word in the same register, with `frame 0` and no use of the stack. A function with a [stack frame](#stack-frames) can be certified in the same file, but it cannot take part in a call.
+- Both functions take register words and return a word in X0, with `frame 0` and no use of the stack. A function with a [stack frame](#stack-frames) can be certified in the same file, but it cannot take part in a call.
 - A caller that continues after the call (`bl`) is not supported yet. At `-O1`, GCC often compiles a final call this way. Try `-O2`.
 - The caller must leave X18 to X30 and SP unchanged, like every function that keeps `abi`.
 - Recursion, calls through a register and calls to a function without a `certify` line stop the run.

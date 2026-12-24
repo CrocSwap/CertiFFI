@@ -15,7 +15,7 @@ import time
 
 from . import (call_graph, certification, elfwords, exit_spec, known_call, linked, map_spec, map_witnesses, record_spec,
                table_spec,
-               typed_spec, value_loop, value_tactic, value_trace, write_spec)
+               typed_spec, value_loop, value_tactic, value_trace, wraps, write_spec)
 from . import interrupted as interrupts
 from .loop_memory import EXTENDS
 from .certification import form
@@ -58,6 +58,22 @@ def reordered(certify, parameters):
     header = re.findall(r"\(([^\s():]+):", certify)
     ours, theirs = ([n for n in a if n in b] for a, b in ((header, parameters), (parameters, header)))
     return (ours, theirs) if ours != theirs else None
+
+
+def other_result(text, certify):
+    """What a C caller gets wrong about a certify line, as Lean read it, whose result is not in x0. Else None."""
+    line = re.sub(r"\s+", "", certify)
+    # A name cannot hold a bracket, so this is the return clause and not an argument.
+    found = re.search(r"\)returns(?:[^@()]*@)?(x\d+)", line)
+    if not found or found[1] == "x0":
+        return None
+    symbol = re.match(r"certify([^(]*)", line)[1]
+    start = re.search(rf"\bcertify\s+{re.escape(symbol)}(?=[\s(])", typed_spec._headers(text)).start()
+    # C returns 16 bytes in x0 and x1.
+    rule = ("of up to 8 bytes in x0. Only a result of 16 bytes also uses x1" if found[1] == "x1" else
+            "in x0, so a C caller does not see this value")
+    return (f"author file line {text.count(chr(10), 0, start) + 1}: The certify line reads the result from {found[1]}. "
+            f"A C function returns a number or an address {rule}")
 
 
 SHOWN = 60  # Lines of the author file in the pass message. The result file has all of them.
@@ -637,6 +653,8 @@ def loop_goals(detail):
 
 def summary(report):
     result = _summary(report)
+    if report["status"] == "pass" and "wraps" in report:
+        result += "\n" + wraps.message(report["wraps"])
     if report.get("preview"):
         label = "Value loop" if report["status"] == "pass" else "Candidate value loop (unproved)"
         return f"{label}\n{report['preview']}\n{result}"
@@ -1069,6 +1087,9 @@ def run_case(elf, source_file, attempt, out, ns, gen, result, interrupted=False)
         record_command(out, "Certify", [*lake, "build", READERS.get(kind, CERTIFY)], result)
         reading = ask("syntax", "syntax", rendered, start, READERS.get(kind, CERTIFY))
         check_reading(text, reading)
+        result["stage"] = "declaration"
+        elsewhere = [why for line in reading["certify"] if (why := other_result(text, line))]
+        require(not elsewhere, ". ".join(elsewhere) + ".")  # Without this line it is a warning on the pass.
         for module in ("Gen.Paths", "Gen.Image"):
             build(module)
         try:
@@ -1084,7 +1105,7 @@ def run_case(elf, source_file, attempt, out, ns, gen, result, interrupted=False)
         result["stage"] = "model"
         again = ask("model", "model", rendered, start, ns)
         result["shown"] = again.pop("shown")
-        parameters, result["unsure"] = again.pop("parameters"), again.pop("unsure")
+        parameters, result["unsure"] = again.pop("parameters"), elsewhere + again.pop("unsure")
         require(again == reading, "the library changes how the author file is read")
         result["reordered"] = [(model, *order) for model, certify, names in
                                zip(reading["models"], reading["certify"], parameters, strict=True)
@@ -1142,6 +1163,8 @@ def run_case(elf, source_file, attempt, out, ns, gen, result, interrupted=False)
         require(set(accepted["theorems"]) == theorems, "unexpected theorem inventory")
         accepted["interface"] = reading["certify"]
         result.update(stage="complete", status="pass", accepted=accepted)
+        # `main` calls this after its last check. It only tells the author where numbers wrap.
+        return lambda: wraps.look(out, text, reading["models"], lake)
     except RuntimeError as exc:
         result.update(status="command_failed", reason=str(exc))
     except (ValueError, NotImplementedError) as exc:
@@ -1228,11 +1251,13 @@ def main():
         owned = True
         ns = "CertiFFI.Programs."+top
         result["namespace"] = ns
-        run_case(elf, user, opts.attempt, out, ns, folder, result, opts.interrupted)
+        note = run_case(elf, user, opts.attempt, out, ns, folder, result, opts.interrupted)
         for module, expected in result["sources"].items():
             path = folder.joinpath(*module.split(".")).with_suffix(".lean")
             require(digest(path) == digest(out/(module+".lean")) == expected, "generated file changed")
         require(inventory(elf, user, out, "after") == before, "source or inputs changed")
+        if note and result["status"] == "pass":
+            result["wraps"] = note()
     except Exception as exc:
         result.update(status="error", reason=f"{type(exc).__name__}: {exc}")
     finally:
