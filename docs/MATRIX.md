@@ -69,7 +69,7 @@ A constant that does not fit its type would wrap around: for a U8, 256 means 0, 
 
 The tool does not check calculations on the word type with named numbers or arguments: with `def a : U8 := 200`, `a + 100` is 44.
 
-A signed comparison reads the highest bit as the sign: for a U8, `x.slt 128` compares with -128 and is never true. The tool does not warn about it.
+A signed comparison reads the highest bit as the sign: for a U8, `x.slt 128` compares with -128 and is never true. The pass message warns when a signed comparison uses a plain number outside the signed range. This includes `x.toInt < 128`, which always holds.
 
 Do not give a helper definition the name of a library definition. If you define your own `max` in `namespace Demo`, then `max` in your model means yours, but a reader takes it for the library's. The tool refuses this and names the definition. Choose another name. The model itself may have such a name. The tool accepts a helper that you add to a library's namespace, such as your own `BitVec.umin`. A reader may take it for a library definition, so put it in your own namespace.
 

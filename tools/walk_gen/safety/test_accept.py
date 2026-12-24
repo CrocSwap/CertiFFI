@@ -554,6 +554,23 @@ def all (x : U) : U :=
         with self.assertRaisesRegex(ValueError, r"line 3: 256 does not fit .*also in line 4\)"):
             self.meaning(text)
 
+    def test_signed_comparisons_out_of_range(self):
+        text = HEAD + """def small (x : BitVec 8) (y : BitVec 32) : Bool :=
+  x.slt 128 ||
+  (255#8).sle x ||
+  decide (x.toInt < 128) ||
+  decide (-200 ≤ x.toInt) ||
+  x.slt 127 || y.slt 128 || decide (y.toInt > -100) || decide (x.toInt < y.toInt) || x.slt (-1) || x.ult 200
+def plusOne (x : U) : U := if small (x.setWidth 8) (x.setWidth 32) then x + 1 else x + 1
+""" + cert("plusOne").replace("plusOne\n", "plusOne by\n    simp [Demo.bump.scalarValue, plusOne]\n")
+        self.build(text)
+        found = self.answer(text)["unsure"]
+        self.assertEqual([w.split(". ")[0] for w in found], [
+            "line 4 or 6 or 8: 128 counts as -128 in this signed comparison on BitVec 8",
+            "line 5: 255 counts as -1 in this signed comparison on BitVec 8",
+            "line 4 or 6 or 8: toInt on BitVec 8 lies between -128 and 127, so the comparison with 128 always gives the same answer",
+            "line 7 or 8: toInt on BitVec 8 lies between -128 and 127, so the comparison with -200 always gives the same answer"])
+
     def test_what_the_message_shows(self):
         one = "/-- Adds one. -/\ndef plusOne (x : U) : U :=\n  helper x + 1 <<< 0  -- shift first"
         text = ("abbrev U := BitVec 64\ndef helper (x : U) : U := x\ndef other (x : U) : U := x + 7\n"
