@@ -38,9 +38,11 @@
   The proof assumes five mathematical facts about secp256k1 and ECDSA verification. On success the
   64-byte signature verifies. On failure the function clears all 65 output bytes. It clears the
   scratch stack and specified registers in both cases.
-- The signing proof gives a bound for uninterrupted runs. If Linux pauses a run only for page faults
-  and the function returns, the same result holds at its first return. The proof does not show that
-  every such run finishes. The constant-time result still covers only the comparison function.
+- For uninterrupted runs, the signing proof shows that there is a run that returns. Its limit for the
+  number of steps is too large to say anything about time. If Linux pauses a run only for page faults
+  and the function returns, the same result holds at its first return. (Since 2026-12-24 we no longer
+  count this as a result, see below.) The proof does not show that every such run finishes. The
+  constant-time result still covers only the comparison function.
   [The README](README.md#what-the-signing-claim-covers) explains the entry and machine assumptions.
 - The claims apply only on an NVIDIA GB10 under a Linux kernel running at EL2 (VHE host mode), not inside
   a virtual machine, in a single-threaded process with the signing program's signal and system-call
@@ -54,9 +56,9 @@
   but not what follows from it.
 - Change of 2026-12-24: v0.1 claimed its results also for runs that Linux pauses only for page faults.
   We no longer count that as a result of v0.1, for any of the three, because v0.1 has no worked example
-  with a page fault. The theorems have not changed. The results about the comparison don't cover the
-  call that the signing program itself makes, because it comes before the program has locked itself
-  down. The README did not say so.
+  with a page fault. The theorems have not changed.
+- Addition of 2026-12-24: the results about the comparison don't cover the call that the signing program
+  itself makes, because it comes before the program has locked itself down. The README did not say so.
 - The proofs use IsaWitness v0.18 and OSWitness v0.16.
 - The release checker now recognizes both approved reviewer names, `reviewer-2` and `review-r2b`.
   It still checks that the reviewer matches the recorded verdict and that the evidence matches the binary.

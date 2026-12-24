@@ -872,11 +872,11 @@ The examples show that the assumptions can hold together. For a straight-line sc
 
 ## Interrupted runs
 
-With `--interrupted` the tool also writes a second theorem for each function, `f.interrupted`. It is about a function that is called directly, on a GB10 running Linux at EL2. Under the conditions below, however often a timer or device interrupt or a page fault stops the call, if it returns, then at its first return it has the certified result: the same registers and the same contents of its code, arrays, tables and stack as the run without interruptions. On the way, no instruction of the function changes any byte that the program can read and that lies outside the area that the certificate lets it write.
+With `--interrupted` the tool also writes a second theorem for each function, `f.interrupted`. It is about a function that is called directly, on a GB10 running Linux at EL2. Under the conditions below, however often a timer or device interrupt or a page fault stops the call, if it returns, then at its first return it has the certified result: the same registers and the same contents of its code, arrays, tables and stack as the run without interruptions. If it returns, no instruction of the function has changed, on the way, any byte that the program can read and that lies outside the area that the certificate lets it write.
 
 "The same registers" are X0 through X30, SP, PC, the condition flags, DIT, SSBS, BTYPE, IL, FPCR, FPSR, the thread pointers and the low 128 bits of V0 through V31. The upper parts of the SVE registers are not promised. "Changes a byte" is about values: storing the value that is already there does not count.
 
-The theorem does not say that an interrupted call always returns. It says nothing about time, about memory outside the declared parts, about hardware errors (SError) or fast interrupts (FIQ), or about interrupted calls through a function pointer or a PLT stub.
+The theorem does not say that an interrupted call always returns. For a call that does not return, it says nothing, also not about what was written. It says nothing about time, about memory outside the declared parts, about hardware errors (SError) or fast interrupts (FIQ), or about interrupted calls through a function pointer or a PLT stub.
 
 If the tool can't write this theorem for a function, the pass message says so and names the instruction. The certificate for runs without interruption still holds.
 

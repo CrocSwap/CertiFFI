@@ -59,8 +59,9 @@ used, the claim does not cover the run.
 the comparison once, while it starts up. Only later does it lock itself down, and our conditions demand that. So the
 two results about the comparison describe a call that this program does not make. It calls the signing function twice:
 first as a trial with a fixed test key, before it has locked itself down, and then with the real key. Our conditions
-exclude the first call for the same reason. They exclude the second because of the load address (see below). We saw
-these calls in the program's code and in test runs.
+exclude the first call for the same reason. They exclude the second because of the load address (see below). We don't
+know yet whether it meets all the other conditions, for example those on the hidden processor settings. We saw these
+calls in the program's code and in test runs.
 
 **For the comparison function and for signing, we also claim runs that Linux interrupts. For the comparison function
 only, we also claim runs that Linux pauses for page faults.** We don't claim runs with a page fault for signing,
@@ -121,7 +122,8 @@ nothing in the examples was measured on a GB10.
   or a device, and it returns after that, the result above holds, if Linux gives everything back each time. We don't
   claim anything yet for a run with a page fault. We don't prove that an interrupted run always returns. Our only
   worked example for signing has interrupts before the first instruction and none while the function is signing.
-  Without interruptions, we prove there is a run that returns within a fixed number of steps.
+  Without interruptions, we prove that there is a run that returns. The proof also gives a limit for its number of
+  steps, but that limit is so large that it says nothing about time.
 - **It doesn't promise success.** The function may report failure, and we don't say when. If it reports success, the
   secret key was in the valid range.
 - **The caller has duties.** The output (65 bytes) and the 4,128 bytes of stack below the stack pointer must not
