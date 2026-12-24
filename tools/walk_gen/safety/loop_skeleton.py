@@ -94,7 +94,9 @@ def region(rows, entry=0):
                 forward = _reachable(graph, j)
                 if i in forward:
                     components.add(frozenset(forward & _reachable(pred, j)))
-    _need(len(components) == 1, f"expected one cyclic component, found {len(components)}")
+    _need(len(components) == 1, f"expected one loop, found {len(components)}. Often the compiler has unrolled a loop and "
+          "added a second one for the remaining elements, also at -O1. Compile without unrolling, in rustc for "
+          "example with -C llvm-args=-unroll-runtime=false")
     region, = components
     heads = [i for i in region if i == entry or pred[i] - region]
     _need(len(heads) == 1, "irreducible loop with multiple entries")
@@ -171,7 +173,9 @@ def _walk(rows, path):
                 address = _add(regs[rn], idx, size if shift else 1)
             else:
                 address = _add(regs[rn], (d, ()))
-            _need(address is not None, f"unknown cursor at {i}")
+            _need(address is not None, f"the address at word {i} depends on a register that the tool cannot follow. "
+                  "In a loop, addresses may only advance with an index or a pointer. Often this is a lookup in a table "
+                  "with an index computed from the data, which is not supported in loops")
             accesses.append((i, rn, index, size*len(lanes), t.startswith("st"), address))
             if wb is not None:
                 result[rn] = _add(regs[rn], (wb, ()))
@@ -253,7 +257,11 @@ def _bound(rows, paths, exits, steps, fixed):
                 for offset in ((delta, 0) if cond == 3 else (delta,)):
                     if _tested(rows, paths, k, r, other, offset):
                         return i, dst, k, r, other, cond, offset
-    raise Unsupported("no common termination comparison against a stable bound")
+    down = [f"x{r} down by {-d}" for r, d in sorted(steps.items()) if d < -1]
+    raise Unsupported("no comparison that ends the loop against a fixed bound was found. " + (
+        f"The loop counts {' and '.join(down)}, which often is the number of bytes that remain. Supported loops "
+        "compare an index or a pointer with the end, or count elements down by one" if down else
+        "Supported loops compare an index or a pointer with the end, or count elements down by one"))
 
 
 def discover(rows, entry=0):

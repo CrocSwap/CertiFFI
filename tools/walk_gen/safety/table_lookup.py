@@ -5,7 +5,7 @@ from textwrap import indent
 
 from ..encodings import require
 from . import loop_memory, scalar, scalar_value, table_spec
-from .compose import Gap, compose
+from .compose import Gap, address_reason, compose
 from .table_spec import TABLE
 from .terminal import emit_exit
 from .typed_spec import preserve_from, project
@@ -178,7 +178,7 @@ def reduction(fn, abi, program):
         if (row.tag in ("adr", "adrp") or
                 row.tag in ("addImm", "subImm", "addsImm", "subsImm") and row.fields[2] == 31 or
                 row.tag in ("addExtend", "subsExtend") and row.fields[4] == 31):
-            raise Gap(i, row.tag, "table", "address depends on an undeclared PC or SP")
+            raise Gap(i, row.tag, "table", address_reason(row.tag))
         if len(step.writes) != 1 or step.flags_in:
             raise Gap(i, row.tag, "table", "expected a scalar result or single load")
         rd, = step.writes

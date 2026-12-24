@@ -29,6 +29,16 @@ class Gap(ValueError):
         return Gap(self.word, self.tag, self.phase, self.reason, paths=paths)
 
 
+def address_reason(tag):
+    """Why a scalar or table function may not take this address."""
+    if tag in ("adr", "adrp"):
+        return ("address depends on an undeclared PC or SP. The code takes the address of data in the program file. Often "
+                "this is a constant table (static const). Pass the table's address as an argument and declare it with "
+                "roTable")
+    return ("address depends on an undeclared PC or SP. The code takes the address of a place on the stack. Often this is a "
+            "local array, which is not supported here")
+
+
 @dataclass(frozen=True)
 class Step:
     word: int

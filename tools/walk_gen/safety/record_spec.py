@@ -74,9 +74,18 @@ def declared(source):
     return bool(re.search(r"\busing\s+AAPCS64\s+record\b", _headers(source)))
 
 
+# The same line without the third argument.
+_NO_SELECTOR = re.compile(rf"(?m)^[ \t]*certify\s+{_IDENT}\.{_IDENT}\s*\(\s*{_IDENT}\s*:\s*roArray\s+{_IDENT}\s*@\s*{_REG}"
+                          rf"\s+length\s+{_REG}\s*\)\s*returns\b")
+
+
 def interfaces(source):
     text = _headers(source)
     layout, header = _LAYOUT.search(text), _HEADER.search(text)
+    require(header or not _NO_SELECTOR.search(text),
+            "a loop over records needs a selector, a U32 argument that the code compares with a field of every record, "
+            "e.g. (rows : roArray Row @ x0 length x1) (key : U32 @ x2). A loop over all records without such a "
+            "comparison is not supported. An argument added only for the tool does not help")
     require(layout and header and layout.end() < header.start() and
             len(re.findall(r"(?m)^[ \t]*(?:layout|certify)\b", text)) == 2 and
             layout["layout"] == header["layout"] and layout["row"] == header["row"] and

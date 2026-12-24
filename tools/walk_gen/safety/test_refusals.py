@@ -1,0 +1,72 @@
+# SPDX-License-Identifier: Apache-2.0
+"""What a user reads when a function or a certify line is refused. The code is from compiled functions."""
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import unittest
+from unittest.mock import patch
+
+from . import compose, linked, matrix
+
+ARRAY = "certify Demo.f (xs : roArray {} @ x0 length x1) returns x0 frame 0 keeps abi\n{}  models m\n"
+FOLD = "  loop xs.prefix p => m p\n"
+# rustc 1.99.1, opt-level=1: the largest of 32-bit elements. X9 holds the bytes that remain.
+BYTES = (0xB4000141, 0xD37EF429, 0x2A1F03E8, 0xB840440A, 0x6B08015F, 0x1A888148, 0xF1001129, 0x54FFFF81,
+         0x2A0803E0, 0xD65F03C0, 0x2A1F03E8, 0x2A0803E0, 0xD65F03C0)
+# The same compiler and level: whether all bytes are zero, four at a time and the rest one by one.
+UNROLLED = (0xB4000161, 0xF2400429, 0xAA0003E8, 0x540000C0, 0xAA0003E8, 0x3840150A, 0x3500028A, 0xF1000529,
+            0x54FFFFA1, 0xF100103F, 0x54000062, 0x52800020, 0xD65F03C0, 0x8B010009, 0x3940010A, 0x3500016A,
+            0x3940050A, 0x3500012A, 0x3940090A, 0x350000EA, 0x39400D0A, 0x350000AA, 0x91001108, 0xEB09011F,
+            0x54FFFEC1, 0x17FFFFF2, 0x2A1F03E0, 0xD65F03C0)
+# gcc -O1: a CRC with a table of 16 words.
+LOOKUP = (0xB4000261, 0xAA0003E2, 0x8B010004, 0x12800000, 0x90000003, 0x910A2063, 0x91004063, 0x38401441,
+          0x4A000021, 0x92400C20, 0xB8607860, 0x4A411001, 0x92400C20, 0xB8607860, 0x4A411000, 0xEB04005F,
+          0x54FFFEE1, 0x2A2003E0, 0xD65F03C0, 0x12800000, 0x17FFFFFD)
+ADRP, RET = 0x90000001, 0xD65F03C0
+
+
+class RefusalTests(unittest.TestCase):
+    def reason(self, certify, *words, layout="layout Demo from image using AAPCS64\n"):
+        """The front half of a run, up to the first command."""
+        with TemporaryDirectory() as tmp:
+            out = Path(tmp)
+            source, report = out / "Input.lean", {"sources": {}, "commands": {}}
+            source.write_text("abbrev U := BitVec 64\nabbrev U32 := BitVec 32\nabbrev U8 := BitVec 8\n" + layout + certify)
+            fn = linked._function("f", 0x400000, words, ()) if words else None
+            with (patch.object(linked, "load_image", return_value={"f": fn}),
+                  patch.object(matrix, "record_command", side_effect=RuntimeError("nothing was refused"))):
+                matrix.run_case(out / "f.elf", source, 1, out, "Test", out / "gen", report)
+            return report["reason"]
+
+    def test_loops(self):
+        for certify, words, reason in (
+                (ARRAY.format("U32", FOLD), BYTES, "The loop counts x9 down by 4, which often is the number of bytes"),
+                (ARRAY.format("U8", ""), UNROLLED, "expected one loop, found 2. Often the compiler has unrolled"),
+                (ARRAY.format("U8", FOLD), LOOKUP, "the address at word 10 depends on a register that the tool cannot follow")):
+            with self.subTest(reason=reason):
+                self.assertIn(reason, self.reason(certify, *words))
+
+    def test_addresses(self):
+        scalar = "certify Demo.f (x : U @ x0) returns x0 frame 0 keeps abi\n  models m\n"
+        self.assertIn("declare it with roTable", self.reason(scalar, ADRP, RET))
+        self.assertIn("Often this is a local array", compose.address_reason("addImm"))
+
+    def test_vector_words(self):
+        for word, vector in ((0x6F00E400, True), (0x4EA16C42, True), (0x3DC00000, True), (0xFC408400, True),
+                             (0x1E222820, True), (0x9BC17C00, False), (0x00000000, False), (0xD4000001, False)):
+            with self.subTest(word=hex(word)):
+                self.assertEqual(bool(matrix.vector(f"unsupported or ambiguous walker form at f[3] {word:#010x}")), vector)
+        self.assertEqual(matrix.vector("another reason"), "")
+
+    def test_declarations(self):
+        self.assertIn("(k : U @ x2), and write k.setWidth 32", self.reason(
+            "certify Demo.f (xs : roArray U32 @ x0 length x1) (k : U32 @ x2) returns x0 frame 0 keeps abi\n"
+            "  loop xs.prefix p => m p k\n  models m\n"))
+        layout = "layout Demo from image using AAPCS64\n  record Row stride 16 [n : U32 @ 0, price : U64 @ 8]\n"
+        line = "certify Demo.f (rows : roArray Row @ x0 length x1){} returns x0 frame 0 keeps abi\n  models m\n"
+        reason = self.reason(line.format(""), layout=layout)
+        self.assertIn("a loop over records needs a selector", reason)
+        self.assertIn("An argument added only for the tool does not help", reason)
+        # A line with a selector and another fault does not get this advice.
+        reason = self.reason(line.format(" (k : U64 @ x2)"), layout=layout)
+        self.assertIn("expected one record layout and selector fold", reason)
+        self.assertNotIn("needs a selector", reason)

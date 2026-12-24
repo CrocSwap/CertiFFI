@@ -96,6 +96,15 @@ def shown(parts, spec=SPEC):
         "Check that this is what you mean.\n" for m, p in zip(model, parts) if p["unused"])
 
 
+def vector(reason):
+    """A word that no form can decode is often a vector instruction. The class is in bits 25 to 28."""
+    word = re.search(r"walker form at \S+ (0x[0-9a-f]{8})$", reason)
+    if not word or int(word[1], 16) & 0x0E000000 != 0x0E000000 and int(word[1], 16) & 0x0E000000 != 0x0C000000:
+        return ""
+    return (". This is a vector or floating-point instruction. Compile without vectorization, for example with -O1, or "
+            "with gcc also with -O2 -fno-tree-vectorize")
+
+
 def narrow_count(text, words):
     """If the code first reads the declared count register as 32 bits, say so. The C type was too small."""
     bounds = re.findall(r"\blength\s+x([0-9]+)", typed_spec._headers(text))
@@ -642,7 +651,7 @@ def _summary(report):
         return (f"PASS  {theorem}\n"
                 f"{subject}: {models}, as defined in the author file.\n"
                 f"{warning}"
-                f"{shown(report['shown'], '' if report['abi'] in COMPARED else SPEC) if 'shown' in report else ''}"
+                f"{shown(report['shown'], '' if report['abi'] in COMPARED else SPEC) if 'shown' in report else SPEC}"
                 "For every valid entry with the declared code loaded and a matching access plan, "
                 "there is a run without interruption to the return address in X30 with the model "
                 "result and recorded accesses, and with SP, X18 through X30 and the low 128 bits of V0 through V31 "
@@ -682,7 +691,12 @@ def _summary(report):
                         "pass 2. See " + report["author_errors"])
             return "Author check failed. See " + report.get("author_errors", "Author.log")
         if stage in ("Gen.Paths", "Gen.Image", "Gen.Witnesses"):
+            if report.get("generated_timeout"):
+                return (f"Tool limit in {stage}. The checker's generated proof ran out of its budget. Often the function "
+                        "has too many instructions for this form. A pass-2 proof cannot fix this.")
             message = (f"Tool limit in {stage}. Lean rejected the checker's generated proof."
+                       " The certify line may also not fit the code, for example if the code extends an element with "
+                       "its sign and the model without. Check the types and the model first."
                        if report.get("generated_error") else
                        f"Build failed in {stage}. Check for a toolchain or resource failure.")
             return message + f" Report {stage}.log to the tool owner. A pass-2 proof cannot fix this."
@@ -707,6 +721,7 @@ def record_command(out, key, args, report):
             location = rf"(?:.*/)?{path_re}:\d+:\d+:"
             report["generated_error"] = bool(re.search(
                 rf"^(?:error: {location}|{location} error:)", text, re.MULTILINE))
+            report["generated_timeout"] = report["generated_error"] and exhausted(text)
         if key in ("Author", "Goals") and (detail := author_errors(text)):
             note = out / f"{key}-errors.txt"
             note.write_text(detail + "\n", encoding="utf-8")
@@ -961,7 +976,7 @@ def run_case(elf, source_file, attempt, out, ns, gen, result):
         if isinstance(exc, Gap):
             result["gap"] = dict(word=exc.word, instruction=exc.tag, phase=exc.phase,
                                  paths=[dict(kind=p.kind, words=list(p.words)) for p in exc.paths])
-        reason = f"{type(exc).__name__}: {exc}"
+        reason = f"{type(exc).__name__}: {exc}{vector(str(exc))}"
         if status == "gap":
             reason = f"Generation stopped before checking the value proof. {reason}"
             if isinstance(exc, Gap) and len(result.get("symbols", ())) == 1:
