@@ -112,6 +112,77 @@ certify Unit.f (a : U32 @ x3) (b : U32 @ x2) returns U32 @ x1 frame 0 keeps abi
             self.assertIn("did not finish", text)
             self.assertNotIn("scalarValue", text)
 
+    def test_pass_two_file(self):
+        source = """abbrev U32 := BitVec 32
+layout Unit from image using AAPCS64
+def calculate (a : U32) : U32 := a
+certify Unit.f (a : U32 @ x0) returns U32 @ x0 frame 0 keeps abi
+  models calculate -- the model
+"""
+        for cases in ({}, {"f": 1}, {"f": matrix.SPLIT + 1}):
+            text = matrix.pass_two(source, "Test", cases, "⊢ a = b\n    c")
+            head, rest = text.split("models calculate")
+            self.assertEqual(head, source.split("models calculate")[0])
+            self.assertTrue(rest.startswith(" by -- the model\n  -- These steps"))
+            steps, gap = rest.split("\n  -- Prove what is shown below.")
+            self.assertIn("\n  all_goals (", steps)
+            self.assertNotIn("first |", steps)
+            # What is known about the full register stays available, so a true goal stays true.
+            self.assertIn("generalize low_a : BitVec.setWidth 32 a = a", steps)
+            self.assertTrue(gap.endswith("\n  --   ⊢ a = b\n  --       c\n"))
+            self.assertTrue(all(line.startswith("  --") for line in gap.splitlines()[1:]))
+            self.assertNotIn("certify", gap)
+            self.assertIn(text, author(text, "Test", 2)[0])
+        report = {"status": "command_failed", "stage": "Author", "attempt": 1, "value_goals": "⊢ a = b"}
+        self.assertNotIn("Author-pass2.lean", matrix.summary(report))
+        self.assertIn("\nAuthor-pass2.lean in the output folder is your file", matrix.summary(report | {"pass2": "Author-pass2.lean"}))
+
+    def test_pass_two_file_only_for_the_comparison(self):
+        """The file blames the program or the model, so an open lemma or a number that does not fit gives none."""
+        text = ("layout Demo from image using AAPCS64\ndef twice (x : BitVec 64) := x + x\n"
+                "theorem small (x : BitVec 64) :\n    twice x = x := by\n  simp [twice]\n"
+                "certify Demo.bump (x : BitVec 64 @ x0) returns x0 frame 0 keeps abi\n  models twice\n")
+
+        def run(*places, number=None, goal="⊢ goal = "):
+            def command(out, key, command, report):
+                if key == "syntax":
+                    return "{}"
+                if key != "Author":
+                    return ""
+                lines = (out / "Author.lean").read_text().splitlines()
+                at = [next(i for i, line in enumerate(lines, 1) if line.startswith(place)) for place in places]
+                # An old note of the library stands beside the errors.
+                log = "info: Old/Author.lean:1:0: note\n" + "".join(
+                    f"error: Test/Author.lean:{n}:2: unsolved goals\n{goal}{n}\n" for n in at)
+                (out / "Author.log").write_text(log)
+                report["value_goals"] = matrix.value_goals(matrix.author_errors(log))
+                raise RuntimeError("Author exited 1")
+
+            with TemporaryDirectory() as tmp:
+                out = Path(tmp)
+                elf, source = out / "bump.elf", out / "Input.lean"
+                elf.write_bytes(b"")
+                source.write_text(text)
+                report = {"sources": {}, "commands": {}}
+                with (patch.object(certification, "generate", return_value={"Image": "", "Witnesses": ""}),
+                      patch.object(certification, "cases", return_value={}),
+                      patch.object(matrix, "record_command", side_effect=command),
+                      patch.object(matrix, "local_mirrors", return_value=["lake"]), patch.object(matrix, "check_reading"),
+                      patch.object(matrix, "misfit", side_effect=number)):
+                    run_case(elf, source, 1, out, "Test", out / "tmp", report)
+                file = out / "Author-pass2.lean"
+                self.assertEqual(file.is_file(), "pass2" in report)
+                self.assertNotEqual(report["status"], "pass")
+                return file.read_text() if file.is_file() else None
+
+        self.assertIn("  --   ⊢ goal = ", run("certify"))
+        # A long goal is shown to its end.
+        self.assertRegex(run("certify", goal="⊢ a +\n" + "    b +\n" * 4000 + "    last"), r"  --       last\d+\n$")
+        self.assertIsNone(run("  simp [twice]"))
+        self.assertIsNone(run("theorem small"))
+        self.assertIsNone(run("theorem small", "certify"))
+        self.assertIsNone(run("certify", number=ValueError("author file line 2: 300 does not fit")))
+
     def test_helper_definitions(self):
         source = """abbrev U := BitVec 64
 layout Unit from image using AAPCS64
