@@ -11,7 +11,7 @@ import re
 import sys
 import unittest
 
-from walk_gen.safety import matrix
+from . import matrix
 
 KEPT = Path(__file__).with_name("kept_notes.json")
 HEAD = "abbrev U32 := BitVec 32\nlayout Demo from image using AAPCS64\n"
