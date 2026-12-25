@@ -146,7 +146,8 @@ certify Unit.f (a : U32 @ x0) returns U32 @ x0 frame 0 keeps abi
         self.assertTrue(text.startswith(
             "Value goal for pass 2. Look first whether each goal can be false for some input. If it can, most likely the model, "
             f"the certify line or the program is wrong. If it is true for every input, {end}⊢ a = b\n"), text)
-        self.assertIn("It starts where pass 1 stopped. Put the proof at the end of the file and run it with --pass 2", text)
+        self.assertIn("It starts where pass 1 stopped. If a goal can be false, find the cause, correct it and run pass 1 again. "
+                      "Otherwise put the proof at the end of the file and run it with --pass 2 and a new output folder.", text)
         self.assertEqual(text.count("Look first"), 1)
         # The message of a value loop shows the hypotheses above the goal, and they limit the inputs.
         text = matrix.summary(report | dict(abi="values", value_goals="case finish\nh : a < b\n⊢ a = b"))

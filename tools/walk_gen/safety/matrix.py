@@ -2048,7 +2048,8 @@ def _summary(report):
                              + label)
                 also = struct_text.goal_bytes(report) + also
                 more = (f"\n{report['pass2']} in the output folder is your file for pass 2. It starts where pass 1 stopped. "
-                        "Put the proof at the end of the file and run it with --pass 2 and a new output folder."
+                        "If a goal can be false, find the cause, correct it and run pass 1 again. Otherwise put the proof at "
+                        "the end of the file and run it with --pass 2 and a new output folder."
                         if report.get("pass2") else "")
                 return label + "\n" + report["value_goals"] + more + also
             if report.get("program_value"):
