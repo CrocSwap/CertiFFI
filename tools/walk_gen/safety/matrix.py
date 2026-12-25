@@ -1001,6 +1001,11 @@ def narrow(report):
 _PLAIN = re.compile(r"\((\w+):(?:U|W|\(?BitVec64\)?)@x\d+\)")
 
 
+def _certified(line):
+    """The last part of the function's name in a certify line without blanks."""
+    return re.match(r"certify(?:\w+\.)*(\w+)", line)[1]
+
+
 def pointers(report):
     """M1: one line for each function with plain 64-bit arguments, or ""."""
     lines = report["accepted"].get("interface", ())
@@ -1011,7 +1016,7 @@ def pointers(report):
         if not names:
             continue
         who = names[0] if len(names) == 1 else "one of " + ", ".join(names[:-1]) + " and " + names[-1]
-        head = f"For `{re.match(r'certify(?:\w+\.)*(\w+)', line)[1]}`: " if several else ""
+        head = f"For `{_certified(line)}`: " if several else ""
         out += (f"{head}If {who} is a pointer in your function, this pass is about the address, not about what is "
                 "stored there.\n")
     return out
@@ -1052,7 +1057,7 @@ def high_registers(report):
                 read.append(f"the {'length' if kind == 'length' else 'end'} of `{name}` from X{bound}")
         if not read:
             continue
-        head = f"For `{re.match(r'certify(?:\w+\.)*(\w+)', line)[1]}`: t" if several else "T"
+        head = f"For `{_certified(line)}`: t" if several else "T"
         both = read[0] if len(read) == 1 else ", ".join(read[:-1]) + " and " + read[-1]
         out += (f"WARNING: {head}he certify line reads {both}. A call from C passes no "
                 f"argument{'s' if len(read) > 1 else ''} there: it uses X0 to X7. So if C calls this function, this "
@@ -1092,7 +1097,7 @@ def same_length(report):
             continue
         names = [f"`{name}`" for name, *_ in arrays]
         both = ", ".join(names[:-1]) + " and " + names[-1]
-        head = f"For {re.match(r'certify(?:\w+\.)*(\w+)', line)[1]}, " if several else ""
+        head = f"For {_certified(line)}, " if several else ""
         out += (f" {head}{both} must {'both' if len(names) == 2 else 'all'} have the number of elements in "
                 f"X{first[2]}. If your function gets a length of its own for each, this pass does not compare them.")
     return out
