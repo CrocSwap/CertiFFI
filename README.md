@@ -69,11 +69,12 @@ reachable by the program at a second address if the program can write it at eith
 in their top byte count as one address here. While the comparison or the signing function runs, nobody else may change
 memory that the program can see, for example another process through shared memory. This holds also for memory that the
 function does not use. Linux's own updates of the page in which it keeps the time and of the rseq area do not count.
-For the constant-time result they do count: there, nothing may write to any memory in between (see below). For the
-comparison, the claims speak about nearly all memory of the process. For signing, the claim speaks only about the
-function's code and tables, its inputs and output, and 4,128 bytes of stack. Signing also needs the processor flag SSBS
-set to 1. The full conditions are in the statements. A pass on a function of your own has its own list, in the
-[guide](docs/MATRIX.md#what-a-pass-means-and-assumes).
+For the constant-time result they do count: there, nothing may write to any memory in between (see below). For all
+three results, memory that another process writes before or after the run must be handed over properly, for example
+with a lock. For the comparison, the claims speak about nearly all memory of the process. For signing, the claim
+speaks only about the function's code and tables, its inputs and output, and 4,128 bytes of stack. Signing also needs
+the processor flag SSBS set to 1. The full conditions are in the statements. A pass on a function of your own has its
+own list, in the [guide](docs/MATRIX.md#what-a-pass-means-and-assumes).
 
 **We don't claim for any of the three results that it covers what the signing program does when you start it normally.**
 The program calls the comparison once, while it starts up. We don't know whether this call meets all our conditions. We
