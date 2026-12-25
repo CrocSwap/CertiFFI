@@ -402,6 +402,73 @@ theorem isDitWord_accepts_listed_data :
     ].all (fun w => isDitWord w && isDitWordV2 w) = true := by
   decide +kernel
 
+/-- `CAS`, `CASP` and `SWP` in all sizes and orderings are rejected by both classifiers. -/
+theorem isDitWord_rejects_swaps :
+    [0xc8a07c41#32,   -- CAS X0, X1, [X2]
+     0x88a07c41#32,   -- CAS W0, W1, [X2]
+     0xc8e07c41#32,   -- CASA X0, X1, [X2]
+     0x88e07c41#32,   -- CASA W0, W1, [X2]
+     0xc8a0fc41#32,   -- CASL X0, X1, [X2]
+     0x88a0fc41#32,   -- CASL W0, W1, [X2]
+     0xc8e0fc41#32,   -- CASAL X0, X1, [X2]
+     0x88e0fc41#32,   -- CASAL W0, W1, [X2]
+     0x08a07c41#32,   -- CASB W0, W1, [X2]
+     0x08e07c41#32,   -- CASAB W0, W1, [X2]
+     0x08a0fc41#32,   -- CASLB W0, W1, [X2]
+     0x08e0fc41#32,   -- CASALB W0, W1, [X2]
+     0x48a07c41#32,   -- CASH W0, W1, [X2]
+     0x48e07c41#32,   -- CASAH W0, W1, [X2]
+     0x48a0fc41#32,   -- CASLH W0, W1, [X2]
+     0x48e0fc41#32,   -- CASALH W0, W1, [X2]
+     0x48207c82#32,   -- CASP X0, X1, X2, X3, [X4]
+     0x08207c82#32,   -- CASP W0, W1, W2, W3, [X4]
+     0x48607c82#32,   -- CASPA X0, X1, X2, X3, [X4]
+     0x08607c82#32,   -- CASPA W0, W1, W2, W3, [X4]
+     0x4820fc82#32,   -- CASPL X0, X1, X2, X3, [X4]
+     0x0820fc82#32,   -- CASPL W0, W1, W2, W3, [X4]
+     0x4860fc82#32,   -- CASPAL X0, X1, X2, X3, [X4]
+     0x0860fc82#32,   -- CASPAL W0, W1, W2, W3, [X4]
+     0xf8208041#32,   -- SWP X0, X1, [X2]
+     0xb8208041#32,   -- SWP W0, W1, [X2]
+     0xf8a08041#32,   -- SWPA X0, X1, [X2]
+     0xb8a08041#32,   -- SWPA W0, W1, [X2]
+     0xf8608041#32,   -- SWPL X0, X1, [X2]
+     0xb8608041#32,   -- SWPL W0, W1, [X2]
+     0xf8e08041#32,   -- SWPAL X0, X1, [X2]
+     0xb8e08041#32,   -- SWPAL W0, W1, [X2]
+     0x38208041#32,   -- SWPB W0, W1, [X2]
+     0x38a08041#32,   -- SWPAB W0, W1, [X2]
+     0x38608041#32,   -- SWPLB W0, W1, [X2]
+     0x38e08041#32,   -- SWPALB W0, W1, [X2]
+     0x78208041#32,   -- SWPH W0, W1, [X2]
+     0x78a08041#32,   -- SWPAH W0, W1, [X2]
+     0x78608041#32,   -- SWPLH W0, W1, [X2]
+     0x78e08041#32    -- SWPALH W0, W1, [X2]
+    ].all (fun w => !isDitWord w && !isDitWordV2 w) = true := by
+  decide +kernel
+
+/-- The other loads, stores and atomic operations stay accepted. -/
+theorem isDitWord_accepts_memory :
+    [0xf9400020#32,   -- LDR X0, [X1]
+     0xf8626820#32,   -- LDR X0, [X1, X2]
+     0xf9000020#32,   -- STR X0, [X1]
+     0xf8226820#32,   -- STR X0, [X1, X2]
+     0xa9400440#32,   -- LDP X0, X1, [X2]
+     0xa9000440#32,   -- STP X0, X1, [X2]
+     0xc8dffc20#32,   -- LDAR X0, [X1]
+     0xc89ffc20#32,   -- STLR X0, [X1]
+     0xc85f7c20#32,   -- LDXR X0, [X1]
+     0xc8007c41#32,   -- STXR W0, X1, [X2]
+     0xc87f0440#32,   -- LDXP X0, X1, [X2]
+     0xc8200861#32,   -- STXP W0, X1, X2, [X3]
+     0xf8200041#32,   -- LDADD X0, X1, [X2]
+     0xf8e00041#32,   -- LDADDAL X0, X1, [X2]
+     0x38201041#32,   -- LDCLRB W0, W1, [X2]
+     0xb8207041#32,   -- LDUMIN W0, W1, [X2]
+     0xf8bfc020#32    -- LDAPR X0, [X1]
+    ].all (fun w => isDitWord w && isDitWordV2 w) = true := by
+  decide +kernel
+
 /-- **Canonical CT-S0 pass witness**: `RET; SB` under `sampleGradeCfg`
     discharges ALL 4 `SpecVariant`s (`spectreV1`, `spectreV2`, `ssb`, `sls`). -/
 theorem ctS0Spec_pass_clean :

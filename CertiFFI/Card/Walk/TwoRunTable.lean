@@ -342,6 +342,11 @@ private theorem allRules_inDitGroup :
     allClassRules.all ruleInDitGroup = true := by
   decide +kernel
 
+private theorem allRules_disjoint_swap :
+    allClassRules.all (fun r =>
+      CertiFFI.Grades.swapGroups.all fun g => ruleDisjointFrom r g.1 g.2) = true := by
+  decide +kernel
+
 private theorem allRules_op0_noFpSimd :
     allClassRules.all ruleOp0NoFpSimd = true := by
   decide +kernel
@@ -529,12 +534,25 @@ private theorem op0_shift_compat (w rmask rval : BitVec 32)
       exact h ⟨i, hi⟩ hrange
     simp [BitVec.getElem_and, hm0]
 
-/-- Every word admitted by `classifyWord` lies in one of the groups of `ditGroups`. -/
+/-- No word admitted by `classifyWord` is `CAS`, `CASP` or `SWP`. -/
+theorem classifyWord_notSwap {w : BitVec 32} {c : CT1Class}
+    (h : classifyWord w = some c) : CertiFFI.Grades.isSwapWord w = false := by
+  obtain ⟨r, hr, _, hmatch⟩ := classifyWord_exists_rule h
+  have hall : (CertiFFI.Grades.swapGroups.all fun g => ruleDisjointFrom r g.1 g.2) = true :=
+    List.all_eq_true.mp allRules_disjoint_swap r hr
+  refine List.any_eq_false.mpr fun g hg => ?_
+  have hd := List.all_eq_true.mp hall g hg
+  simp only [ruleDisjointFrom, bne_iff_ne] at hd
+  simpa using mask_disjoint hd w hmatch
+
+/-- Every word admitted by `classifyWord` lies in one of the groups of `ditGroups` and is not
+`CAS`, `CASP` or `SWP`. -/
 theorem classifyWord_inDitGroup {w : BitVec 32} {c : CT1Class}
     (h : classifyWord w = some c) : CertiFFI.Grades.inDitGroup w = true := by
   obtain ⟨r, hr, _, hmatch⟩ := classifyWord_exists_rule h
   obtain ⟨g, hg, hc⟩ := List.any_eq_true.mp (List.all_eq_true.mp allRules_inDitGroup r hr)
   simp only [Bool.and_eq_true, beq_iff_eq] at hc
+  simp only [CertiFFI.Grades.inDitGroup, classifyWord_notSwap h, Bool.not_false, Bool.and_true]
   refine List.any_eq_true.mpr ⟨g, hg, beq_iff_eq.mpr ?_⟩
   rw [← hc.2, ← hmatch, BitVec.and_assoc, hc.1]
 
