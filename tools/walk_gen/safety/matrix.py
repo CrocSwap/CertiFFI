@@ -697,8 +697,8 @@ def _author(text, ns, attempt, cases=None, *, short=False, divided={}):
         if kind == "table":
             table = table_spec.TABLE
             # The two sides may still differ in brackets and order. A failed ac_rfl leaves the goal as it was, and
-            # with_reducible keeps it from computing with the numbers. A heartbeat limit is not possible here: inside a
-            # proof `set_option maxHeartbeats` changes nothing, and `first` does not catch a timeout.
+            # with_reducible keeps it from most computing with the numbers. It can still run into the heartbeat limit, which
+            # `first` does not catch and `set_option` cannot change inside a proof. Then `show_goals` asks without it.
             last = "" if short else " <;> first | with_reducible ac_rfl | skip"
             rendered += (f"\n    by simp (disch := first | omega | (simp only [*]; first | "
                          f"exact {table}.mask_lt _ _ (by decide) | exact {table}.width_lt _ (by decide) "
@@ -1023,8 +1023,11 @@ def only_comparison(out):
 
 def full_goals(out, narrow=()):
     """The goals of the comparison. The message shortens long ones, the file for pass 2 must not."""
-    detail = module_errors((out / "Author.log").read_text(errors="replace"), "Author.lean")
-    return low_links(value_goals(detail), detail, narrow)
+    for log in (out / "Author.log", out / "Goals.log"):  # The second one only exists if the first proof ran out of its budget.
+        detail = module_errors(log.read_text(errors="replace"), "Author.lean") if log.is_file() else ""
+        if goals := value_goals(detail):
+            return low_links(goals, detail, narrow)
+    return ""
 
 
 def program_value(out, errors):
@@ -2410,14 +2413,14 @@ def exhausted(log):
     return "(deterministic) timeout" in log or "maximum recursion depth" in log
 
 
-def show_goals(out, text, ns, lake, report):
+def show_goals(out, text, ns, lake, report, cases=None, divided={}):
     """When a default proof runs out of its budget Lean prints no goals. Ask again with the short one.
 
     The run has failed already. This elaborates a copy and only adds what is left to prove.
     """
     copy = out / "goals" / "Author.lean"
     copy.parent.mkdir()
-    copy.write_text(author(text, ns, 1, short=True)[0], encoding="utf-8")
+    copy.write_text(author(text, ns, 1, cases, short=True, divided=divided)[0], encoding="utf-8")
     try:
         record_command(out, "Goals", [*lake, "env", "lean", "-j1", str(copy.resolve())], report)
     except RuntimeError:
@@ -2702,10 +2705,11 @@ def run_case(elf, source_file, attempt, out, ns, gen, result, interrupted=False)
         try:
             build("Author")
         except RuntimeError:
-            if (kind == "values" and attempt == 1 and "value_goals" not in result and
+            # The last attempts for tables and structs are only for goals that stay open otherwise. They must not hide one.
+            if (kind in ("values", "table", "struct") and attempt == 1 and "value_goals" not in result and
                     exhausted(module_errors((out / "Author.log").read_text(errors="replace"), "Author.lean"))):
                 result["exhausted"] = True
-                show_goals(out, text, ns, lake, result)
+                show_goals(out, text, ns, lake, result, certification.cases(elf, text) if kind == "struct" else None)
             misfit(out, text, source, start, ns, lake, result)
             if kind == "struct" and result.get("value_goals"):
                 result["structs"]["bytes"] = struct_text.shown_bytes(interfaces[name], result["value_goals"])

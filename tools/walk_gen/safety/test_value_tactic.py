@@ -106,6 +106,21 @@ class ValueTactic(unittest.TestCase):
         self.assertEqual([key for key, _ in calls], ["Goals"])
         self.assertEqual(report, {"value_goals": "⊢ goal"})
 
+    def test_goals_of_a_struct_after_a_timeout(self):
+        text = ("layout Demo from image using AAPCS64\n  struct Token size 8 [kind : U8 @ 0, len : U32 @ 4]\n"
+                "def model (t : Token) : BitVec 32 := t.len\n"
+                "certify Demo.f (t : roStruct Token @ x0) returns U32 @ x0 frame 0 keeps abi models model")
+        with TemporaryDirectory() as tmp, patch.object(matrix, "record_command"):
+            out = Path(tmp)
+            matrix.show_goals(out, text, "Test", ["lake"], {}, {"f": 4})
+            self.assertEqual((out / "goals/Author.lean").read_text(), matrix.author(text, "Test", 1, {"f": 4}, short=True)[0])
+            # The file for pass 2 takes the goal from the second log if the first one has none.
+            open_goal = "Author.lean:9:4: error: unsolved goals\n⊢ t.kind = t.len\n"
+            (out / "Author.log").write_text("Author.lean:9:4: error: (deterministic) timeout at `whnf`\n")
+            self.assertEqual(matrix.full_goals(out), "")
+            (out / "Goals.log").write_text(open_goal)
+            self.assertIn("⊢ t.kind = t.len", matrix.full_goals(out))
+
     def test_exhausted(self):
         for log, want in (("error: Author.lean:1:2: (deterministic) timeout at `whnf`", True),
                           ("error: Author.lean:1:2: maximum recursion depth has been reached", True),
