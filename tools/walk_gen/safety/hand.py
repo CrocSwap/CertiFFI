@@ -371,7 +371,8 @@ def questions(elf, source, model):
             f"the next cut. Below, `img` is `image`, and the names stand in `{full}`, for example `{full}.way0`:\n\n{ways}\n\n"
             "A loop needs a theorem of yours for its cut, mostly by induction on a number that gets smaller in each round. Give the value "
             "for every start of a round, not only for the first one. To find it, follow the program for a few rounds with an example and "
-            "write down what each register holds before each round.\n"
+            "write down what each register holds before each round. If a loop does not end for some input, there is no proof for your "
+            "claim: say so in your answer, with the input.\n"
             "Not allowed in the proof, among others: `sorry`, `grind`, `bv_decide`, `native_decide`, `conv`, `open`, attributes and "
             "options. `simp`, `omega`, `rw`, `induction` and `decide +kernel` are allowed. Mathlib is not there.")
 

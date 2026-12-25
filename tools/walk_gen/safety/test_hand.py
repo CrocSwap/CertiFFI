@@ -121,7 +121,7 @@ class RefusalTests(unittest.TestCase):
                      "build CertiFFI.Card.Entry.CallSafety.Claim first")
 class ComparedTests(unittest.TestCase):
     """Acceptance compares the generated claim with the library's. A claim that says less, or asks more, is refused."""
-    NS = "Check"
+    NS, _base = "Check", test_claim.ComparedTests._base
     lean, compile = test_claim.ComparedTests.lean, test_claim.ComparedTests.compile
     setUp, compare = test_claim.ComparedTests.setUp, test_claim.ComparedTests.compare
 
@@ -144,6 +144,21 @@ class ComparedTests(unittest.TestCase):
                 return text.replace(old, new)
             with self.subTest(name):
                 self.assertRegex(self.answer(change), "^refused: ")
+
+
+    def test_narrow_argument(self):
+        """The claim gives the model the low bits of the register, and only these."""
+        kind, header, ops = test_premises.SHAPES["by hand"]
+        old = "(n : U @ x1)"
+        self.assertEqual(header.count(old), 1)
+        with mock.patch.dict(test_premises.SHAPES, {"by hand": (kind, header.replace(old, "(n : (BitVec 32) @ x1)"), ops)}):
+            self.assertRegex(self.answer(lambda text: text), "^compared: NumberLoop, keeps x")
+            low = "((s.regs.gpr[1]).extractLsb' 0 32)).toNat dst"
+
+            def upper(text):
+                self.assertGreaterEqual(text.count(low), 1)
+                return text.replace(low, low.replace("0 32", "32 32"))
+            self.assertRegex(self.answer(upper), "^refused: ")
 
 
 if __name__ == "__main__":
