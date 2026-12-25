@@ -839,9 +839,11 @@ OTHERS = ("The certificate says nothing about a call during which another thread
 # Hint E: only if the model has one of the signs on words.
 # Hint E (D3914, R3's words; D3922): each sign on words, and where the other reading stands. No form of our own: a
 # text search does not know the operands, and a copied `a.slt b` for `b < a` turns a maximum into a minimum (HB-5).
-# `/` and `%` are left out: a text search cannot tell words from natural numbers there.
-_UNSIGNED = ("<", "<=", "≤", ">", ">=", "≥", ">>>", "ult", "ule")
-_SIGNED = ("slt", "sle", "toInt", "sshiftRight", "sdiv", "srem")
+# `/` and `%` (D4035): a text search cannot tell words from natural numbers, so the sentence says "on words". It also
+# comes for `a.toNat / 10`, because `toNat` reads the word as unsigned. A part of a line with `toInt` has the signed
+# hint; a division in another part of the same line is still named (R1 9472).
+_UNSIGNED = ("<", "<=", "≤", ">", ">=", "≥", "/", "%", ">>>", "ult", "ule", "udiv", "umod")
+_SIGNED = ("slt", "sle", "toInt", "sshiftRight", "sdiv", "srem", "smod")
 _TABLE = 'docs/MATRIX.md, section "Comparisons"'
 SETUP = ("The processor and system must meet the setup conditions listed in docs/MATRIX.md under "
          "Processor and system setup. For example, the processor must have FEAT_LSE2 and must not "
@@ -896,8 +898,8 @@ def narrow(report):
 
 def unsigned(text):
     """Hint E, or "": the signs on words in the definitions. Unsigned: an order sign outside toNat, toInt, lengths
-    and measures (as runtime-arch's count of the 399 files read it), a shift right, `ult` and `ule`. Signed: `slt`,
-    `sle`, `toInt`, `sshiftRight`, `sdiv`, `srem`."""
+    and measures (as runtime-arch's count of the 399 files read it), `/`, `%`, a shift right, `ult`, `ule`, `udiv`
+    and `umod`. Signed: `slt`, `sle`, `toInt`, `sshiftRight`, `sdiv`, `srem`, `smod`."""
     code = re.sub(r"--.*", "", re.sub(r"/-.*?-/", "", text, flags=re.S))
     keep, lines = False, []
     for line in code.split("\n"):
@@ -914,7 +916,11 @@ def unsigned(text):
                          line):
             found.update(re.findall(r"<=|>=|≤|≥|<|>", s))
         found.update(">>>" for _ in re.findall(">>>", line))
-        found.update(re.findall(r"\b(ult|ule|slt|sle|toInt|sshiftRight|sdiv|srem)\b", line))
+        for piece in re.split(r"\bif\b|\bthen\b|\belse\b|:=|;|,|∧|∨|&&|\|\|", s):
+            if not re.search(r"toInt|decreasing_by|termination_by", piece):
+                # `/\` and `\/` are not divisions; half of a list's length is not a question of signs.
+                found.update(re.findall(r"(?<![/\\])/(?![/\\])|%", re.sub(r"\.(?:length|size)\)*\s*[/%]", "", piece)))
+        found.update(re.findall(r"\b(ult|ule|udiv|umod|slt|sle|toInt|sshiftRight|sdiv|srem|smod)\b", line))
     u = [x for x in _UNSIGNED if x in found]
     s = [x for x in _SIGNED if x in found]
 
