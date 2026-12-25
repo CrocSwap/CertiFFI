@@ -58,9 +58,11 @@ structure Physical (r : Launch) (P : VA → Prop) (D : DeploymentConstraints r.o
   isa : AdequateIsa Rat M
   labels : ∀ k st c src l, M.step k st (some c, src) l → src = .user
   c2 : RealC2 M C
-  /-- `singleThreaded` is a label of the trace. Nothing here checks it, so it does not exclude other
-  threads by itself. What others may change is limited by `c2`, by `y` and by the chain of states in
-  `RealPath`. -/
+  /-- `singleThreaded` is a label of the trace of one instruction: its memory accesses are those of
+  this thread. Nothing here checks it, and it does not say that the process has no other thread. In
+  `Result`, `c2`, `y` and the chain of states in `RealPath` limit what others may change. In
+  `Going` (InterruptedShared.lean) the chain also has the steps `Others`: there others may change
+  every byte outside the declared memory, if the conditions on the machine still hold. -/
   single : ∀ k st c src l, M.step k st (some c, src) l → c.trace.singleThreaded
   y : ∀ k st src l, M.step k st (none, src) l →
     EntryY.Atomic r.vvar r.vdso r.fa Rat D r.tidOf r.main
