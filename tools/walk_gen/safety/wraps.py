@@ -25,6 +25,7 @@ SECONDS = 90
 MEMORY = 9 << 30  # bytes that the run can reserve. Lean uses about half of what it reserves.
 MARK = re.compile(r"--\s*wraps on purpose\b")
 LIMIT = "This note is not a proof."
+ORDINALS = ("first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth")
 # M6a (D3968): both notes that name an exact number read the inputs as unsigned (R1 64e8).
 UNSIGNED = ("This reads the numbers as unsigned. If they are signed in your program, such as a C `int`, the exact "
             "number can be another one.")
@@ -139,10 +140,19 @@ def places(log, text, start):
         span = range(top, raw[:last].count(b"\n") + 1)
         # A mark silences wraps only; a hint is about meaning and stays (RV-6, D3911).
         marked = kind not in HINTS and any(MARK.search(lines[i]) for i in (head, *span) if i < len(lines))
-        result.append(dict(kind=kind, model=name, line=top + 1, last=span[-1] + 1, input=shown.strip(), facts=facts, marked=marked,
+        result.append(dict(kind=kind, model=name, line=top + 1, last=span[-1] + 1, input=_counted(shown.strip()), facts=facts, marked=marked,
                            text=" ".join(raw[first:last].decode().split())))
     order = ("decide", "cut", "value", *HINTS)
     return sorted(result, key=lambda p: (order.index(p["kind"]), p["line"], p["text"]))
+
+
+def _counted(shown):
+    """wraps.lean calls each argument without a name `input`. Two or more are counted, as in the note on names."""
+    parts = re.split(r", (?=(?:«[^»]*»|[^\s,()\[\]]+) = )", shown)
+    if sum(p.startswith("input = ") for p in parts) < 2:
+        return shown
+    return ", ".join(f"{ORDINALS[i]} argument{p[5:]}" if p.startswith("input = ") and i < len(ORDINALS) else p
+                     for i, p in enumerate(parts))
 
 
 def _limit():

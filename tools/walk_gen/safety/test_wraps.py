@@ -125,6 +125,18 @@ class TextTests(unittest.TestCase):
         for text in (silent, marked, wraps.message(found)):
             self.assertNotIn("rror", text)
 
+    def test_arguments_without_a_name_are_counted(self):
+        text = "def both : Option T → Option T → U\n  | some a, some b => a.len + b.len\n  | _, _ => 0\n"
+        first = len(text[:text.index("a.len")].encode())
+        def shown(given):
+            place, = wraps.places(f"FOUND\tboth\tvalue\t{first}\t{first + 13}\t{given}\t9\t1\t32\n", text, 0)
+            return place["input"]
+        self.assertEqual(shown("input = some (kind 3, len 4), input = some (kind 3, len 5)"),
+                         "first argument = some (kind 3, len 4), second argument = some (kind 3, len 5)")
+        self.assertEqual(shown("input = [1, 2], n = 7, input = none"), "first argument = [1, 2], n = 7, third argument = none")
+        for same in ("input = some (kind 3, len 4)", "a = 3, input = [1, 2]", "first array = [1], second array = [2], no overlap"):
+            self.assertEqual(shown(same), same)
+
     def test_the_exact_number_is_read_as_unsigned(self):
         """M6a (D3968, R3 78e0): for a C `int` the exact number of the note can be another one."""
         place = dict(kind="value", model="f", line=3, input="a = [1], b = [2147483649]", marked=False, text="a - b",

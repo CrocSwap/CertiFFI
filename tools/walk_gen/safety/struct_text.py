@@ -158,7 +158,7 @@ def _pointer(p, layout, alone):
         return text + place + (f"0 is not allowed: for {name} = 0 nothing is said, and the code may crash. For any other "
                                "address nothing is said.")
     return (text + "0, or " + place + "For any other address nothing is said. " +
-            ("For 0 the model gets none, and no memory is touched." if alone else
+            ("For 0 the model gets none, and nothing is read through the pointer." if alone else
              f"For {name} = 0 the model gets none for {name}, and nothing is read through {name}."))
 
 

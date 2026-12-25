@@ -337,7 +337,7 @@ Layout used, from the `struct` line in your author file, not from your source. T
   Token, size 24, alignment 8: kind 0, len 4-7, pos 8-15, line 16-17. In no field: 1-3, 18-23.
 A byte is in no field if the `struct` line names no field for it. If a byte is in no field of any struct of the call, its value does not change the part of the result that this pass checks.
 NOTE  In the generated proof no load reads t.kind, t.pos or t.line. The certificate itself says only that all loads stay inside the struct.
-- The caller must supply for t (x0): 0, or the address of 24 readable bytes of ordinary memory, a multiple of 8, ending at or below 2^55. All 24 bytes, also those that the function does not read. For any other address nothing is said. For 0 the model gets none, and no memory is touched.
+- The caller must supply for t (x0): 0, or the address of 24 readable bytes of ordinary memory, a multiple of 8, ending at or below 2^55. All 24 bytes, also those that the function does not read. For any other address nothing is said. For 0 the model gets none, and nothing is read through the pointer.
 ```
 
 **6. Compare the layout with your C or Rust type.** The pass uses the layout that you wrote. It does not compare it with your type. The tool notices a wrong `struct` line only if the instructions of the function contradict it. A wrong size, a wrong type of a field that is never read, or two fields with exchanged names can pass. For example, C has `int width; int height;` and your line has `height` first.

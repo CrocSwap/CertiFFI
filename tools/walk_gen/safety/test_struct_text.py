@@ -46,7 +46,7 @@ class StructTextTests(unittest.TestCase):
         for line in (
                 "- The caller must supply for t (x0): 0, or the address of 24 readable bytes of ordinary memory, a multiple of 8, "
                 "ending at or below 2^55. All 24 bytes, also those that the function does not read. For any other address "
-                "nothing is said. For 0 the model gets none, and no memory is touched.",
+                "nothing is said. For 0 the model gets none, and nothing is read through the pointer.",
                 "Layout used, from the `struct` line in your author file, not from your source. The numbers are bytes:\n"
                 "  Token, size 24, alignment 8: kind 0, len 4-7, pos 8-15, line 16-17. In no field: 1-3, 18-23.\n"
                 "A byte is in no field if the `struct` line names no field for it. If a byte is in no field of any struct of the "
@@ -152,8 +152,8 @@ class StructTextTests(unittest.TestCase):
         self.assertIn("\n- a and b may be the same struct or overlap.\n", text)
         self.assertIn("\n  Hist, size 40, alignment 8: n 0-7, bin 8-39.\n", text)
         self.assertNotIn("in quotes", text)
-        # With a second struct in place, memory is read even where one pointer is 0.
-        self.assertNotIn("no memory is touched", text)
+        # With two pointers the message names the one that is 0.
+        self.assertNotIn("through the pointer", text)
 
     def test_assertion_lines(self):
         layouts = report(author(HIST + LINE, "(h : roStruct Hist @ x0) (l : roStruct Line @ x1) returns x0"))[

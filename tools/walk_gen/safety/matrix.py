@@ -95,7 +95,7 @@ def _with_register(name, kind, register):
     return f"`{name}`" if "Array" in kind else f"`{name}` ({register.upper()})"
 
 
-_ORDINALS = ("first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth")
+_ORDINALS = wraps.ORDINALS
 
 
 def unnamed(model, certify, parameters):
