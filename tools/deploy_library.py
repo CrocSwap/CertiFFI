@@ -165,7 +165,7 @@ def projected_bindings(root):
 
 # D3338 binds sixteen rows in the OSWitness inventory. Keep the original
 # D2522 approval record and its distinct digest for the historical ruling.
-OSW_RULING_SHA = "30e3066ce9ae984b72cff06fae6d77e5d817922153d020c7d16b77bb25e5bece"
+OSW_RULING_SHA = "96f4317dac12d9bd19d2b29664cc28e84bc1194d250ab056ad6dfd89dcbed728"
 DIGEST = "db32c0b228cae427cc84e7f803f5c16299ec95c84ada0159299fbd9af266883c"
 
 
