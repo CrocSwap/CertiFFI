@@ -92,8 +92,8 @@ def isFpSimdWord (w : BitVec 32) : Bool :=
     `UDIV`, `SDIV`, `PACGA`, `SUBP`, `SUBPS`, `IRG`, `GMI`, `PAC*`, `AUT*`, `ADDG`,
     `SUBG`, `ADDPT`, `SUBPT`, `MADDPT`, `MSUBPT`.
 
-    Loads and stores other than those of `swapGroups`, and branches, are accepted as
-    classes, also some that Arm does not list (LDR literal, PRFM, CPY/SET, STG/LDG,
+    Loads and stores other than those of `swapGroups`, and branches with the exceptions
+    `SVC`, `HVC` and `BRK`, are accepted as classes, also some that Arm does not list (LDR literal, PRFM, CPY/SET, STG/LDG,
     LD64B/ST64B, RCW and GCS). CT0 covers their addresses and targets, not a time that
     depends on the data that they move. The system instructions in the last group are
     restricted again by `isDitWord` and `isDitWordV2`. -/
