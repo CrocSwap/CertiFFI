@@ -24,9 +24,8 @@ pattern (`typed`), after it has read the whole file, and only to refuse it.
   a new kernel, on top of the library modules only, and asks that kernel for theorems whose
   statements are written here, with the declared registers, bounds and overlap relation, and
   name the author's model. Axioms are read off those constants. The request is a JSON array with one
-  object per certify line, `{symbol, model, shape, cases, interrupted}`. Either all of them hold or
-  none counts. The statement for interrupted runs is made here from `Spec`. The one in the generated
-  module is not trusted.
+  object per certify line, `{symbol, model, shape, cases}`. Either all of them hold or none counts. The theorem
+  about interrupted calls is made here from the claim of the library. If there is none, the answer says why.
   It reads compiled modules only, not the author's text.
 
 Each command is its own process: a second import in one process cannot share memory with the first.
@@ -486,11 +485,11 @@ unsafe def sizeOfOnly (consts : Std.HashMap Name ConstantInfo) (entry : EnvExten
     ((consts[n]?.map (·.type.getForallBody.isAppOf ``SizeOf)).getD false)
   | none => false
 
-/-- The library modules that the examples and the statements about interrupted runs may import. No imported module is replayed,
+/-- The library modules that the examples may import. No imported module is replayed,
 so any other one could bring a theorem that no kernel has checked. -/
 def laterImports (ns mod : Name) : List Name :=
   let names := if mod == ns ++ `Gen.Cases then ["ArrayCalls", "PlatformEntry", "PlatformOutput", "PlatformStack", "PlatformStruct", "PlatformTable"]
-    else if mod == ns ++ `Gen.Retry then ["RetryCalls", "RetryPlan"] else []
+    else []
   `Init :: names.map (`CertiFFI.Card.Entry.CallSafety ++ Name.mkSimple ·)
 
 unsafe def checkEntries (ns mod : Name) : IO Unit := do
@@ -2478,77 +2477,6 @@ def checkStructModel (library : Kernel.Environment) (new : Std.HashMap Name Cons
   | .ok _ => pure ()
   | .error _ => fail why
 
-def interruption : Name := `CertiFFI.Card.Entry.Interrupted
-
-/-- State the interrupted result from `spec`, the body of the function's `Spec` for this image,
-interface and model. Its own premises stay, with the plan of this run in place of any plan. After
-them come exactly three: the declared memory holds the code and every recorded access, and
-`Interrupted.Entry`. The end is `Interrupted.Outcome` with the result of `Spec`. The generated
-`InterruptedSpec` is not read here. The kernel compares the finished theorem with this. -/
-def interruptedResult (lib : Environment) (spec plan : Expr) : Except String Expr := do
-  let some known := lib.find? (interruption ++ `Outcome) | throw "the library states no interrupted result"
-  let .forallE _ launchTy (.forallE _ declaredTy (.forallE _ kernelTy _ _) _) _ := known.type
-    | throw "the library states no interrupted result"
-  let var (n : Name) : Expr := mkFVar ⟨`PageOneInterrupted ++ n⟩
-  let (launch, declared, kernel, E, s, count) := (var `launch, var `declared, var `kernel, var `E, var `s, var `count)
-  -- Every program that an author file can declare has an interface.
-  let (``And, #[fit, rest]) := spec.getAppFnArgs | throw "no interface"
-  let .forallE _ _ (.forallE _ envTy (.forallE _ stateTy rest _) _) _ := rest | throw "unexpected binders"
-  if [launchTy, declaredTy, kernelTy, envTy, stateTy].any (·.hasLooseBVars) then
-    throw "the type of a binder depends on another binder"
-  let close (x type e : Expr) (n : Name) := mkForall n .default type (e.abstract #[x])
-  -- The run, below the inputs and premises.
-  let finish (e : Expr) : Except String Expr := do
-    let e := match e.getAppFnArgs with
-      | (``Exists, #[.const ``Nat _, .lam _ _ b _]) => b.instantiate1 count
-      | _ => e
-    let (``Exists, #[_, .lam n ty run bi]) := e.getAppFnArgs | throw "no final state"
-    let (``And, #[_, rest]) := run.getAppFnArgs | throw "no run"
-    let (``And, #[log, rest]) := rest.getAppFnArgs | throw "no record"
-    let (``And, #[_, done]) := rest.getAppFnArgs | throw "no return"
-    let (`CertiFFI.Card.Entry.Recorded, #[_, _, scope, _, _, _]) := log.getAppFnArgs | throw "no record"
-    if done.hasAnyFVar (· == count.fvarId!) then throw "the result depends on the step count"
-    if scope.hasAnyFVar (· == count.fvarId!) then throw "the accesses depend on the step count"
-    if scope.hasLooseBVars then throw "the accesses depend on the final state"
-    let outcome := mkAppN (mkConst (interruption ++ `Outcome)) #[launch, declared, kernel, E, s, .lam n ty done bi]
-    let entry := mkApp3 (mkConst (interruption ++ `Entry)) declared kernel s
-    let code := mkApp2 (mkConst (interruption ++ `CodeIn)) E declared
-    -- Without data accesses there is nothing to say about them.
-    let data := match scope with
-      | .lam _ _ (.const ``False _) _ => []
-      | _ => [mkApp2 (mkConst (interruption ++ `DataIn)) scope declared]
-    return ([code] ++ data ++ [entry]).foldr (mkForall `h .default) outcome
-  let rec below (depth : Nat) : Expr → Except String Expr
-    | .forallE n ty b bi => return .forallE n ty (← below (depth + 1) b) bi
-    | e => do
-      -- Name the inputs around the run while it is taken apart.
-      let xs := (Array.range depth).map fun i => mkFVar ⟨.num `PageOneInterrupted i⟩
-      return (← finish (e.instantiateRev xs)).abstract xs
-  let rest ← below 0 (rest.instantiateRev #[plan, E, s])
-  let all := close launch launchTy (close declared declaredTy (close kernel kernelTy
-    (close E envTy (close s stateTy rest `s) `E) `kernel) `declared) `launch
-  return mkApp2 (mkConst ``And) fit all
-
-/-- The premise of an interrupted result, as `interruptedResult` states it, that names the access plan. It is
-returned as a function of the environment `E`. The certificate holds for every plan, the interrupted result for this
-one alone: if the premise could not hold, the result would say nothing. -/
-def planPremise (type : Expr) (plan : Name) : Except String Expr := do
-  let var (i : Nat) : FVarId := ⟨.num `PageOnePlan i⟩
-  let names (e : Expr) := (e.find? (·.isConstOf plan)).isSome
-  let rec premises (depth : Nat) (found : List Expr) : Expr → List Expr × Expr
-    | .forallE _ ty b _ =>
-      let ty := ty.instantiateRev ((Array.range depth).map (mkFVar <| var ·))
-      premises (depth + 1) (if names ty then ty :: found else found) b
-    | e => (found, e)
-  let (``And, #[_, all]) := type.getAppFnArgs | throw "no interface"
-  let (found, result) := premises 0 [] all
-  if names result then throw "the result names the access plan"
-  let [premise] := found | throw "not one premise names the access plan"
-  -- After `launch`, `declared` and `kernel`.
-  let E := var 3
-  if premise.hasAnyFVar (· != E) then throw "the premise on the access plan depends on more than the environment"
-  return premise.abstract #[mkFVar E]
-
 /-- What the caller says about the widths, which some shapes do not contain. The kernel compares them. -/
 structure Widths where
   form : String
@@ -2563,8 +2491,6 @@ structure Request where
   interface : Json
   shape : Expr
   cases : List Name
-  /-- The runner announced a result for interrupted executions, so it must be there. -/
-  interrupted : Bool
   /-- Address and instruction words from the second ELF reader. `none` only if the request says "not compared". -/
   code : Option (Nat × List Nat)
   /-- For a scalar function: bits of the arguments, bits of the result, functions that it reaches. -/
@@ -2599,7 +2525,6 @@ def requests (text : String) : Except String (List Request) := do
              model := (← j.getObjValAs? String "model").toName
              interface, shape := ← shapeTerm interface
              cases := (← cases.toList.mapM (·.getStr?)).map String.toName, code, scalar, reaches
-             interrupted := ← j.getObjValAs? Bool "interrupted"
              widths := ← match j.getObjVal? "widths" with
                | .error _ => pure none
                | .ok c => do
@@ -2610,8 +2535,8 @@ def requests (text : String) : Except String (List Request) := do
   unless (out.map (·.symbol)).eraseDups.length == out.length do throw "a symbol is requested twice"
   return out
 
-/-- What must hold for the premise of `planPremise`: if the instructions of these functions lie in memory at their addresses, it is
-true. The statement is written here. Only functions of the request can occur. Where the request holds the code,
+/-- What must hold for the condition of an interrupted result that names its access plan (`premise`, as a function of the environment):
+if the instructions of these functions lie in memory at their addresses, it is true. Otherwise the result would say nothing. The statement is written here. Only functions of the request can occur. Where the request holds the code,
 `sameCode` compared the same listing with the program file. `uses` are the hypotheses of the generated proof. They only
 select the functions and their order. -/
 def planStatement (ns layout : Name) (asked : List Request) (uses : Expr) (premise : Expr) : Expr :=
@@ -3026,25 +2951,31 @@ structure Limit where
   type : Expr
   proof : Expr
 
-/-- The limit for a claim, given its proof. `a` and `b` may be named instead, for the tests: then the proof is still
-the one for the limit that was found, so the kernel must refuse a lower one. -/
+/-- The limit for a claim whose conditions are `xs`: the two numbers, the statement about the number of instructions, and
+its proof. `a` and `b` may be named instead, for the tests: then the proof is still the one for the limit that was found,
+so the kernel must refuse a lower one. -/
+def fitting (xs parts : Array Expr) (named : Option (Nat × Nat) := none) : MetaM (Nat × Nat × Expr × Expr) := do
+  let #[_, _, _, _, steps, _] := parts | throwError "decreases"
+  let n ← elements xs
+  let seen ← if n.isNone then some <$> IO.mkRef {} else pure none
+  let n := n.getD (lit 0)
+  let mut lengths := #[]
+  for x in xs do
+    let type ← inferType x
+    if let some (_, l, m) := type.eq? then if m == n then lengths := lengths.push (l, x)
+    if type.isAppOfArity (claims ++ `Readable) 6 then
+      let h := mkApp (mkAppN (mkConst (claims ++ `Readable.count)) type.getAppArgs) x
+      if let some (_, l, m) := (← inferType h).eq? then if m == n then lengths := lengths.push (l, h)
+  let f ← bound { n, seen, lengths } steps
+  let (a, b) := named.getD (f.a, f.b)
+  let (goal, le) := if f.b == 0 then (lit a, known `flat #[steps, lit f.a, n, f.proof]) else (line a b n, f.proof)
+  return (a, b, .lam `steps (mkConst ``Nat) (mkNatLE (.bvar 0) goal) .default, le)
+
+/-- `Always` with the limit, for a claim and its proof. -/
 def make (claim proof : Expr) (named : Option (Nat × Nat) := none) : MetaM Limit :=
   under claim proof fun xs parts returns => do
+    let (a, b, fits, le) ← fitting xs parts named
     let #[plan, E, s, scope, steps, done] := parts | throwError "decreases"
-    let n ← elements xs
-    let seen ← if n.isNone then some <$> IO.mkRef {} else pure none
-    let n := n.getD (lit 0)
-    let mut lengths := #[]
-    for x in xs do
-      let type ← inferType x
-      if let some (_, l, m) := type.eq? then if m == n then lengths := lengths.push (l, x)
-      if type.isAppOfArity (claims ++ `Readable) 6 then
-        let h := mkApp (mkAppN (mkConst (claims ++ `Readable.count)) type.getAppArgs) x
-        if let some (_, l, m) := (← inferType h).eq? then if m == n then lengths := lengths.push (l, h)
-    let f ← bound { n, seen, lengths } steps
-    let (a, b) := named.getD (f.a, f.b)
-    let (goal, le) := if f.b == 0 then (lit a, known `flat #[steps, lit f.a, n, f.proof]) else (line a b n, f.proof)
-    let fits := .lam `steps (mkConst ``Nat) (mkNatLE (.bvar 0) goal) .default
     let shown := mkAppN (mkConst (claims ++ `Returns.always)) #[plan, E, s, scope, steps, fits, done, returns, le]
     return ⟨a, b, ← mkForallFVars xs (mkAppN (mkConst (claims ++ `Always)) #[plan, E, s, scope, fits, done]),
       ← mkLambdaFVars xs shown⟩
@@ -3059,6 +2990,58 @@ def unlimited (claim proof : Expr) : MetaM Limit :=
       else (parts[4]!, mkAppN (mkConst (claims ++ `Stops.always)) #[parts[0]!, parts[1]!, parts[2]!, parts[3]!, parts[4]!, ends])
     return ⟨0, 0, ← mkForallFVars xs (mkAppN (mkConst (claims ++ `Always)) (parts[:4].toArray ++ #[fits, done])),
       ← mkLambdaFVars xs shown⟩
+
+/-- A condition of a claim for `cleared E`, from the same condition `h` for `E`. The kernel checks it. A condition that is
+not listed must not depend on the difference. -/
+def carried (E h : Expr) : MetaM Expr := do
+  let type ← inferType h
+  if !type.containsFVar E.fvarId! then return h
+  let plans := `CertiFFI.Card.Entry.CallSafety.RetryPlan
+  -- The theorem, and where its implicit arguments stand in the condition.
+  let found : Option (Name × List Nat) := match type.getAppFn.constName? with
+    | some `CertiFFI.Card.Walk.Region.Env.Safe => some (plans ++ `safe_cleared, [0])
+    | some `CertiFFI.Card.Walk.CalleeFrame.ByteBudget => some (plans ++ `budget_cleared, [0, 1, 2, 3])
+    | some `CertiFFI.Card.Entry.CallSafety.Claim.Loaded => some (claims ++ `loaded_cleared, [1, 0, 2])
+    | some `CertiFFI.Card.Entry.CallSafety.Claim.FourBytes => some (claims ++ `fourBytes_cleared, [2, 3, 0, 1, 4])
+    | some `CertiFFI.Card.Entry.CallSafety.Claim.Destination => some (claims ++ `destination_cleared, [4, 5, 0, 1, 3, 6, 2])
+    | some `CertiFFI.Card.Entry.CallSafety.Claim.Overlapping => some (claims ++ `overlapping_cleared, [3, 4, 0, 1, 2, 5])
+    | _ => none
+  let some (theorem_, places) := found | return h
+  let args := type.getAppArgs
+  return mkApp (mkAppN (mkConst theorem_) (places.map (args[·]!)).toArray) h
+
+/-- The claim for calls that Linux interrupts (`Claim.Interruptible`), with the same conditions and the same result. It
+is made from the claim of the library, so it needs no generated text and holds for every form. The access plan is the one of
+the functions in `Loaded`. With `limit`, it contains the limit of `make`. -/
+def interrupted (claim proof : Expr) (limit : Bool) : MetaM Limit :=
+  under claim proof fun xs parts _ => do
+    let some plan := xs[0]? | throwError "the claim has no access plan"
+    let some E := xs[1]? | throwError "the claim has no environment"
+    let find (what : String) (p : Expr → Bool) : MetaM Expr := do
+      for x in xs do if p (← inferType x) then return x
+      throwError "the claim has no condition on {what}"
+    let loaded ← inferType (← find "the code" (·.isAppOfArity (claims ++ `Loaded) 3))
+    let good ← find "safety" (·.isAppOf `CertiFFI.Card.Walk.Region.Env.Safe)
+    let start ← find "the first instruction" (·.isAppOf `CertiFFI.Card.Walk.Region.At)
+    let functions := loaded.appArg!
+    let own := mkApp (mkConst (claims ++ `planOf)) functions
+    let cleared := mkApp (mkConst `CertiFFI.Card.Entry.Interrupted.cleared) E
+    let yes := mkApp2 (mkConst ``Eq.refl [1]) (mkConst ``Bool) (mkConst ``true)
+    let (a, b, fits, le) ← if limit then fitting xs parts
+      else pure (0, 0, .lam `steps (mkConst ``Nat) (mkConst ``True) .default, mkConst ``True.intro)
+    let pc := (← inferType start).getAppArgs[1]!
+    let given ← xs.mapM fun x => if x == plan then pure own else if x == E then pure cleared else carried E x
+    let ends := mkAppN proof given
+    let s := parts[2]!
+    let scope := parts[3]!
+    let done := parts.back!
+    let shown := if parts.size == 6
+      then mkAppN (mkConst (claims ++ `Returns.interruptible)) #[E, s, scope, done, pc, functions, parts[4]!, fits, ends, le, yes, good, start]
+      else mkAppN (mkConst (claims ++ `Stops.interruptible)) #[E, s, scope, done, pc, functions, ends, yes, good, start]
+    let type := mkAppN (mkConst (claims ++ `Interruptible)) #[E, s, scope, fits, done]
+    if type.containsFVar plan.fvarId! then throwError "the result names the access plan"
+    let rest := xs.erase plan
+    return ⟨a, b, (← mkForallFVars rest type).replaceFVar plan own, (← mkLambdaFVars rest shown).replaceFVar plan own⟩
 
 def compute (env : Kernel.Environment) (find : MetaM Limit) : IO Limit :=
   Prod.fst <$> (find.run').toIO
@@ -3813,6 +3796,23 @@ def always (env : Kernel.Environment) (name : Name) (c : Compared) :
   | .ok e => return (.error why, e)
   | .error _ => fail "the kernel does not accept that every run without interruption returns"
 
+/-- The claim for calls that Linux interrupts: a theorem that the kernel has checked, or why there is none. `loaded` is the
+generated proof that the code is loaded with this access plan, and the statement it must have. Without it the theorem
+might say nothing. -/
+def interruptible (env : Kernel.Environment) (name : Name) (c : Compared) (limit : Bool)
+    (loaded : Option (Name × (Expr → Expr))) : IO (Except String Kernel.Environment) := do
+  match ← (Limits.compute env (Limits.interrupted c.claim c.proof limit)).toBaseIO with
+  | .error e => return .error e.toString
+  | .ok l =>
+    let add (env : Kernel.Environment) (name : Name) (type value : Expr) :=
+      env.addDeclCore 0 0 (.thmDecl { name, levelParams := [], type, value }) none
+    let .ok env := add env name l.type l.proof | return .error "the kernel does not accept it"
+    let .forallE _ _ (.forallE _ _ (.forallE _ premise _ _) _) _ := l.type | return .error "unexpected conditions"
+    let some (proof, statement) := loaded | return .error "no proof that the code is loaded with its access plan"
+    match add env (name ++ `loaded) (statement (premise.lowerLooseBVars 1 1)) (mkConst proof) with
+    | .ok env => return .ok env
+    | .error _ => return .error "the access plan is not shown to be the one of the code"
+
 /-- The functions of the generated image, by the fields of its structure. -/
 def imageFields (new : Std.HashMap Name ConstantInfo) (ns : Name) : List Name :=
   match new[ns ++ `Image ++ `mk]? with
@@ -3829,11 +3829,7 @@ def later (ns layout : Name) (asked : List Request) : List (Name × (Name → Li
   [(ns ++ `Gen.Cases, fun _ => [])] ++
   [(ns ++ `Gen.Witnesses, fun n =>
     (asked.find? fun r => r.cases.any fun c => ns ++ `Concrete ++ r.symbol ++ c ++ `witnessed == n).elim []
-      fun r => [r.model, layout ++ r.symbol ++ `certified])] ++
-  if !asked.any (·.interrupted) then [] else
-    [(ns ++ `Gen.Retry, fun _ => []), (ns ++ `Gen.Interrupted, fun n =>
-      (asked.find? fun r => r.interrupted && layout ++ r.symbol ++ `interrupted == n).elim []
-        fun r => [r.model, layout ++ r.symbol ++ `certified])]
+      fun r => [r.model, layout ++ r.symbol ++ `certified])]
 
 /-- Lean looks a dotted name up at the root before it looks in the opened namespaces, so an author's
 `machine.ret` would replace the library's in a later module. Read the type and the value of every
@@ -3850,13 +3846,10 @@ def untouched (author : NameSet) (allowed : Name → List Name)
 
 unsafe def accept (ns layout : Name) (request : String) : IO Json := do
   let asked ← IO.ofExcept (requests request)
-  for r in asked do
-    if r.interrupted && isStruct r.interface then fail s!"{r.symbol}: interrupted runs are not supported for structs yet"
   -- The author's file sees these two, and what they add to Lean was in force while it was read.
   for m in [ns ++ `Gen.Paths, ns ++ `Gen.Image] do checkEntries ns m
   -- Replay. Only modules outside this run are imported.
-  let mods := [ns ++ `Gen.Paths, ns ++ `Gen.Image, ns ++ `Author, ns ++ `Gen.Cases, ns ++ `Gen.Witnesses] ++
-    if asked.any (·.interrupted) then [ns ++ `Gen.Retry, ns ++ `Gen.Interrupted] else []
+  let mods := [ns ++ `Gen.Paths, ns ++ `Gen.Image, ns ++ `Author, ns ++ `Gen.Cases, ns ++ `Gen.Witnesses]
   let mut imports : Array Import := #[]
   let mut new : Std.HashMap Name ConstantInfo := {}
   let mut machine : NameSet := {}
@@ -3868,8 +3861,8 @@ unsafe def accept (ns layout : Name) (request : String) : IO Json := do
     if m == ns ++ `Author then
       unless imps.all fun i => i.module == `Init || i.module == ns ++ `Gen.Image do
         fail "unexpected imports in the author module"
-    -- No name of the author may stand where the examples and interrupted statements are written.
-    if [ns ++ `Gen.Cases, ns ++ `Gen.Retry].contains m &&
+    -- No name of the author may stand where the examples are written.
+    if m == ns ++ `Gen.Cases &&
         imps.any fun i => ns.isPrefixOf i.module && i.module != ns ++ `Gen.Image then
       fail s!"{m} is not separate from the author module"
     for i in imps do
@@ -3891,7 +3884,8 @@ unsafe def accept (ns layout : Name) (request : String) : IO Json := do
     let some consts := parts.lookup m | fail s!"missing module {m}"
     untouched written allowed consts
   if asked.any fun r => r.scalar.isSome || r.widths.isSome then
-    for m in [`CertiFFI.Card.Entry.CallSafety.Claim, `CertiFFI.Card.Entry.CallSafety.StepLimit] do
+    for m in [`CertiFFI.Card.Entry.CallSafety.Claim, `CertiFFI.Card.Entry.CallSafety.StepLimit,
+        `CertiFFI.Card.Entry.CallSafety.InterruptedClaim] do
       imports := imports.push { module := m }
   -- Also if the generated modules do not import them: otherwise they could define these names themselves.
   if asked.any fun r => isStruct r.interface then
@@ -3931,7 +3925,7 @@ unsafe def accept (ns layout : Name) (request : String) : IO Json := do
     unless imageFields new ns == asked.map (fun r => Name.mkSimple s!"{r.symbol}PC") do
       fail "the generated image holds other functions than the request. Report this to the tool owner"
   let mut proofs := []
-  -- That the premise on the access plan of an interrupted result can hold. Only their axioms count below.
+  -- Theorems beside the certificates. Only their axioms count below.
   let mut plans := []
   -- The `satisfiable` theorems compared here, by name: the pass message names only these.
   let mut satisfied : List Name := []
@@ -3941,6 +3935,8 @@ unsafe def accept (ns layout : Name) (request : String) : IO Json := do
   let mut unclaimed := #[]
   let mut compared := #[]
   let mut limits := #[]
+  -- For each function, whether there is a theorem about interrupted calls, or why not.
+  let mut interrupted := #[]
   for r in asked do
     let fn := ns ++ layout ++ r.symbol
     -- `certify` begins its proof with the generated `prove`, by a short name. That theorem asks for more than `Spec`
@@ -4013,29 +4009,7 @@ unsafe def accept (ns layout : Name) (request : String) : IO Json := do
       let k := ns ++ `Concrete ++ r.symbol ++ c
       (k ++ `witnessed, mkApp2 (mkConst (k ++ `Result)) model (mkConst cert))
     -- The same model and the same interface as in the certificate.
-    let mut lifted := []
-    if r.interrupted then
-      let some body := new[fn ++ `Spec]?.bind (·.value?) | fail s!"{fn}.Spec is not a definition"
-      let args := #[mkConst (ns ++ `image), r.shape, model]
-      let plan := if machine.contains (fn ++ `jointPlan) then fn ++ `jointPlan else fn ++ `accessPlan
-      match interruptedResult library (body.beta args) (mkConst plan) with
-      | .ok type =>
-        lifted := [(layout ++ r.symbol ++ `interrupted, type)]
-        let premise ← match planPremise type plan with
-          | .ok e => pure e
-          | .error e => fail s!"cannot check the access plan of {r.symbol}: {e}. Report this to the tool owner"
-        let proof := fn ++ if plan == fn ++ `jointPlan then `linked else `loaded
-        let name := `PageOneLoaded ++ proof
-        let some shown := if machine.contains proof then new[proof]? else none
-          | fail s!"{proof} is missing. Report this to the tool owner"
-        let type := planStatement ns layout asked shown.type premise
-        match env.addDeclCore 0 0 (.thmDecl { name, levelParams := [], type, value := mkConst proof }) none with
-        | .ok e => env := e
-        | .error _ => fail (s!"the access plan in the interrupted result of {r.symbol} is not shown to be the one of its " ++
-            "code. Report this to the tool owner")
-        plans := name :: plans
-      | .error e => fail s!"cannot state the interrupted result from {fn}.Spec: {e}"
-    for (proof, type) in (cert, spec) :: concrete ++ lifted do
+    for (proof, type) in (cert, spec) :: concrete do
       let name := `PageOneAccepted ++ proof
       match env.addDeclCore 0 0 (.thmDecl { name, levelParams := [], type, value := mkConst proof }) none with
       | .ok e => env := e
@@ -4049,7 +4023,17 @@ unsafe def accept (ns layout : Name) (request : String) : IO Json := do
       limits := limits.push <| match found with
         | .ok l => json% { symbol: $(r.symbol.toString), constant: $(l.a), each: $(l.b) }
         | .error why => json% { symbol: $(r.symbol.toString), why: $(why) }
-    proofs := proofs ++ cert :: (concrete ++ lifted).map (·.1)
+      -- What holds when Linux interrupts the call. Without this theorem the certificate still counts.
+      let plan := if machine.contains (fn ++ `jointPlan) then fn ++ `linked else fn ++ `loaded
+      let uses := if machine.contains plan then new[plan]? else none
+      let name := `PageOneInterrupted ++ cert
+      match ← interruptible env name c (found matches .ok _) (uses.map fun u => (plan, planStatement ns layout asked u.type)) with
+      | .ok e =>
+        env := e
+        plans := name :: (name ++ `loaded) :: plans
+        interrupted := interrupted.push (json% { symbol: $(r.symbol.toString) })
+      | .error why => interrupted := interrupted.push (json% { symbol: $(r.symbol.toString), why: $(why) })
+    proofs := proofs ++ cert :: concrete.map (·.1)
     certificates := certificates.push (json% { "theorem": $(cert.toString), "model": $(r.model.toString) })
   -- One walk covers all of them. Every axiom in the union must be allowed.
   -- The author's unused lemmas are included, so no `sorry` can sit beside a pass.
@@ -4085,6 +4069,7 @@ unsafe def accept (ns layout : Name) (request : String) : IO Json := do
     ("satisfiable", toJson (satisfied.map (·.toString))),
     ("axioms", toJson (axioms.map (·.toString))),
     ("claims", toJson claims), ("unclaimed", toJson unclaimed), ("limits", toJson limits),
+    ("interrupted", toJson interrupted),
     ("code", toJson ((asked.filter (·.code.isSome)).map (·.symbol.toString)))]
 
 unsafe def main (args : List String) : IO UInt32 := do
