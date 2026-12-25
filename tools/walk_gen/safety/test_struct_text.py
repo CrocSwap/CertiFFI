@@ -95,6 +95,15 @@ class StructTextTests(unittest.TestCase):
         self.assertIn(f"`{words}`", guide)
         self.assertIn(words, run(author(TOKEN, token), ("strU", 0, 3, 31, 0), ("ret", 30))[1])
 
+    def test_exchanged_types_stop_the_run(self):
+        structs = "  struct Point size 8 [x : I32 @ 0, y : I32 @ 4]\n  struct Size size 8 [w : I32 @ 0, h : I32 @ 4]\n"
+        found, message = run(author(structs, "(p : roStruct Point @ x0) (s : roStruct Size @ x1) returns U32 @ x0", "gap",
+                                    "def gap (size : Size) (pt : Point) : BitVec 32 := pt.x - size.w\n"),
+                             ("ldrU", 0, 0, 0, 0), ("ret", 30))
+        self.assertEqual((found["stage"], found["commands"]), ("declaration", {}))
+        self.assertIn("The certify line passes Point, Size in this order, but `gap` takes Size, Point. Give both the same order",
+                      message)
+
     def test_number_that_may_be_a_pointer(self):
         found = report(author(TOKEN, "(t : roStruct Token @ x0) (who : U64 @ x1) returns U32 @ x0"))
         for kind, wanted in (("U64", True), ("U", True), ("BitVec64", True), ("U32", False)):

@@ -175,6 +175,45 @@ class StructHeader(unittest.TestCase):
         self.assertEqual(struct_spec.field_hint(text, lean.format("a", "List.a")), "")
         self.assertEqual(struct_spec.field_hint(text, "error: unsolved goals"), "")
 
+    def test_exchanged_types(self):
+        """The model takes the structs in another order than the certify line. No message if that is not certain."""
+        twins = ("layout Demo from image using AAPCS64\n  struct Point size 8 [x : I32 @ 0, y : I32 @ 4]\n"
+                 "  struct Size size 8 [w : I32 @ 0, h : I32 @ 4]\n")
+        end = "certify Demo.gap (p : roStruct Point @ x0{}) (s : roStruct Size @ x1) returns U32 @ x0 frame 0 keeps abi models {}\n"
+
+        def why(model, null="", name="gapModel"):
+            return struct_spec.exchanged(twins + model + "\n" + end.format(null, name))
+        for model, null in (("def gapModel (size : Size) (pt : Point) : BitVec 32 := pt.x - size.w", ""),
+                            ("def gapModel : Size → Point → BitVec 32\n  | s, p => p.x - s.w", ""),
+                            ("def gapModel (s : Size) : Point -> BitVec 32 := fun p => p.x - s.w", ""),
+                            ("def gapModel (s : (Size)) -- the size\n    (p : Option Point) : BitVec 32 := 0", " or null"),
+                            ("def gapModel : Size → (Option Point) → BitVec 32\n  | _, _ => 0", " or null"),
+                            # The names of the arguments agree, the types do not.
+                            ("def gapModel (p : Size) (s : Point) : BitVec 32 := s.x - p.w", "")):
+            with self.subTest(model):
+                self.assertTrue(why(model, null).startswith(
+                    "The certify line passes Point, Size in this order, but `gapModel` takes Size, Point. Give both"), why(model, null))
+        for model in ("def gapModel (p : Point) (s : Size) : BitVec 32 := p.x - s.w",
+                      "def gapModel : Point → Size → BitVec 32\n  | p, s => p.x - s.w",
+                      "abbrev P := Point\nabbrev S := Size\ndef gapModel (p : P) (s : S) : BitVec 32 := p.x - s.w",
+                      "abbrev P := Point\ndef gapModel (s : Size) (p : P) : BitVec 32 := p.x - s.w",
+                      "def gapModel (a b : Point) : BitVec 32 := a.x - b.x",
+                      "def gapModel := fun (s : Size) (p : Point) => p.x - s.w",
+                      "def gapModel {n : Nat} (s : Size) (p : Point) : BitVec 32 := 0",
+                      "namespace Old\nabbrev Size := Point\nend Old\ndef gapModel (s : Size) (p : Point) : BitVec 32 := 0",
+                      "-- def gapModel (s : Size) (p : Point) : BitVec 32 := 0\ndef gapModel (p : Point) (s : Size) : BitVec 32 := 0",
+                      "def help (s : Size) (p : Point) : BitVec 32 := 0\ndef gapModel (p : Point) (s : Size) : BitVec 32 := help s p"):
+            with self.subTest(model):
+                self.assertEqual(why(model), "")
+        self.assertEqual(why("namespace My\ndef gapModel (s : Size) (p : Point) : BitVec 32 := 0\nend My", name="My.gapModel")
+                         .split(". ")[0], "The certify line passes Point, Size in this order, but `My.gapModel` takes Size, Point")
+        # The author files of the design are right.
+        for symbol, arguments, result, *_ in ACCEPT:
+            words = [w for w in ("Token", "Json", "Rect", "File", "Rgba", "Hist", "Expr", "Line") for _ in range(arguments.count(w))]
+            model = f"def f : {' → '.join(words)} → BitVec 32 := default\n"
+            self.assertEqual(struct_spec.exchanged(
+                f"{LAYOUT}{model}certify Demo.{symbol} {arguments} returns {result} frame 0 keeps abi models f\n"), "")
+
     def test_argument_rules(self):
         s = "(s : roStruct S @ x0)"
         eight = " ".join([s, *(f"(n{i} : U @ x{i})" for i in range(1, 8))])

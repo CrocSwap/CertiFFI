@@ -310,6 +310,43 @@ def interfaces(source):
     return name, {m["symbol"]: StructInterface(pointers, numbers, _number("the result", m["result"][1:]), RESULTS[m["ret"]])}
 
 
+def _parameter_types(text):
+    """The types of a definition's parameters, from the text behind its name. Empty if one is not plainly written."""
+    types, at = [], 0
+    while at < len(text):
+        if text[at].isspace():
+            at += 1
+        elif m := re.compile(r"\(([^():]+):(?!=)((?:[^():]|\([^():]*\))+)\)").match(text, at):
+            types += [m[2]] * len(m[1].split())
+            at = m.end()
+        elif m := re.compile(r":(?!=)([^:|]*)").match(text, at):
+            return types + re.split("→|->", m[1])[:-1]
+        else:
+            return types if text.startswith(":=", at) else []
+    return []
+
+
+def exchanged(source):
+    """If the model takes the structs of the certify line in another order, what to tell the author. Else "".
+
+    accept.lean refuses such a model, but only after the whole proof has been built. This compares names only. It is
+    silent if a type is written in another way, such as an abbreviation of the author."""
+    text = _headers(source)
+    (abi,) = interfaces(source)[1].values()
+    passed = [a.struct.name for a in abi.structs]
+    model = re.search(rf"\bmodels\s+((?:{_IDENT}\.)*{_IDENT})", text[_HEADER.search(header_text(source)).start():])[1]
+    define = r"(?<![\w.])(?:def|abbrev|structure|inductive|class|notation)\s+(?:[\w'!?]+\.)*{}(?![\w.'!?])"
+    found = list(re.finditer(define.format(re.escape(model.split(".")[-1])), text))
+    if len(found) != 1 or any(re.search(define.format(re.escape(name)), text) for name in passed):
+        return ""
+    taken = [re.sub(r"^Option\s+", "", t.strip().removeprefix("(").removesuffix(")").strip())
+             for t in _parameter_types(text[found[0].end():])[:len(passed)]]
+    if taken == passed or sorted(taken) != sorted(passed):
+        return ""
+    return (f"The certify line passes {', '.join(passed)} in this order, but `{model}` takes {', '.join(taken)}. Give both "
+            "the same order")
+
+
 def field_hint(source, log):
     """For a name that no struct has: Lean's own error shows the product behind the struct, not its name."""
     found = re.findall(r"Invalid field `([^`]+)`: The environment does not contain `(Prod|Option)\.", log)

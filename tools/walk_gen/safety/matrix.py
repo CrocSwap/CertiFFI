@@ -2015,6 +2015,7 @@ def run_case(elf, source_file, attempt, out, ns, gen, result, interrupted=False)
         if kind == "struct":
             _, interfaces = interfaces_for(text, kind)
             result["structs"].update(struct_text.record(name, interfaces[name]))
+            require(not (why := struct_spec.exchanged(text)), why)
         if kind in (None, "struct") and attempt == 1:
             result["stage"] = "generate"
             source, *_ = author(text, ns, attempt, certification.cases(elf, text),
