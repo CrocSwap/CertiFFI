@@ -7,6 +7,7 @@ from .compose import Gap, scalar, FLAG_READERS
 from .flag_value import CONDITIONAL, stored
 from .loop_paths import Segment
 from .transfer import memory
+from . import word_checks
 
 
 def spills(program):
@@ -56,6 +57,9 @@ def register(i, row, pre, scope, state, at, snap, *, need_flags=False):
             snap = f"ready{i}"
     term = info["step"]("ok", i+1)
     rule, args = term.split(" good det ", 1)
+    if args.count(word_checks.SINGLE) != int(row.tag != "nop"):
+        raise ValueError(f"word {i} {row.tag}: expected one pair of word checks in the step")
+    args = args.replace(word_checks.SINGLE, word_checks.both(i))
     proof = f"""  have step{i} := {rule}Timed good det (s₀ := s) (g := {pre}.g)
     (sp := {pre}.sp) (fl := {fl}) (V := {pre}.V) {args}
   obtain ⟨v{i},_,r{i},a{i},s{i}⟩ := step{i} {state} {at} {snap}
@@ -65,7 +69,7 @@ def register(i, row, pre, scope, state, at, snap, *, need_flags=False):
     (l.code {i} (by decide)) (l.planAt {i} (by decide))"""
     proof += f"""  have h{i} := Recorded.noData (P := {scope}) r{i} det {at} (op := listing.op {i})
     (l.code {i} (by decide)) (l.planAt {i} (by decide))
-    (by decide +kernel) (by decide +kernel) rfl"""
+    {word_checks.continues(i)}.ne (word_noRaise {i} (by decide)) rfl"""
     return "⟨"+", ".join(rhs)+"⟩", setup + proof
 
 
@@ -89,7 +93,7 @@ def register_branch(i, row, target, pre, scope, base, state, at, snap):
   have step{i} := step{row.tag.capitalize()}Timed good det (s₀ := s) (g := {pre}.g)
     (sp := {pre}.sp) (fl := {pre}.fl) (V := {pre}.V) {_fields_ctor(row)}
     (l.code {i} (by decide)) (l.code {target} (by decide))
-    (continues_of_ok (by decide +kernel)) (by decide +kernel) (by decide +kernel) rfl
+    {word_checks.both(i)} (by decide +kernel) rfl
     (by change (Table.destination (Layout.pc ({base}) listing {i}) {imm}#{bits}).toNat < 2 ^ 55
         rw [eq{i}]
         have := good.low _ _ (l.code {dest} (by decide))
@@ -98,7 +102,7 @@ def register_branch(i, row, target, pre, scope, base, state, at, snap):
   obtain ⟨v{i},_,r{i},a{i},s{i}⟩ := step{i} {state} {at} {snap}
   have h{i} := Recorded.noData (P := {scope}) r{i} det {at} (op := listing.op {i})
     (l.code {i} (by decide)) (l.planAt {i} (by decide))
-    (by decide +kernel) (by decide +kernel) rfl"""
+    {word_checks.continues(i)}.ne (word_noRaise {i} (by decide)) rfl"""
     return f"{{ {pre} with fl := none }}", [need], proof
 
 
@@ -122,7 +126,7 @@ def branch(i, row, target, pre, scope, base, at, snap, state="u", checked=False)
     jump_taken_eq ({base}) listing.entry {i} {dest} {imm} (by decide +kernel)
 {obtain} Recorded.jump (P := {scope}) good det {imm}
     (l.code {i} (by decide)) (l.code {dest} (by decide)) (l.planAt {i} (by decide))
-    (continues_of_ok (by decide +kernel)) (by decide +kernel) (by decide +kernel)
+    {word_checks.continues(i)} (by decide +kernel) (by decide +kernel)
     (by decide +kernel) (by rw [eq{i}]; have := good.low _ _ (l.code {dest} (by decide)); omega)
     eq{i} {at} {snap}"""
     if row.tag == "cbz":

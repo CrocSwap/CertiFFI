@@ -76,7 +76,7 @@ def emit(program, namespace, *, finish=True, probes=False):
     from .compose import scalar_imports
     if not re.fullmatch(r"[A-Za-z][A-Za-z0-9_]*", namespace):
         raise ValueError("expected a simple Lean namespace")
-    from . import loop_pair
+    from . import loop_pair, word_checks
     def width(step):
         if step.tag in loop_pair.TAGS:
             return loop_pair.alignment(program.rows[step.word])
@@ -88,6 +88,7 @@ def emit(program, namespace, *, finish=True, probes=False):
               "import CertiFFI.Card.Entry.CallSafety.Finish",
               "import CertiFFI.Card.Entry.CallSafety.LoopJoin",
               listing_header(program.rows, namespace) + f"""
+{word_checks.theorems(program)}
 def width : Nat → Nat
 {widths}  | _ => 1
 abbrev site (img : BitVec 64) := Layout.pc img listing

@@ -3,6 +3,7 @@
 from ..emit_block import SIGNED_OFFSETS
 from .transfer import memory
 from .loop_skeleton import Unsupported
+from . import word_checks
 
 
 INDEX_LOAD = frozenset(("ldrhReg", "ldrsbReg", "ldrshReg", "ldrswReg"))
@@ -163,7 +164,7 @@ def step(row, word, *, pre, post, address, addr_eq, span, perm, data=None,
     (a := {pre}) (b := {address}) ({good}) ({det}) {fields}
     (({placed}).planAt {word} (by decide)) (({placed}).code {word} (by decide))
     (({placed}).code {word+1} (by decide))
-    (continues_of_ok (by decide +kernel)) (by decide +kernel)
+    {word_checks.both(word)}
     (by simp [Layout.pc, BitVec.add_assoc]) (by decide +kernel)
     (off := BitVec.ofInt 64 ({off})) (by decide +kernel) ({addr_eq}) {hsp}
     (by decide) ({span}) ({perm})"""
@@ -212,12 +213,12 @@ def step(row, word, *, pre, post, address, addr_eq, span, perm, data=None,
     (g := ({pre}).g) (sp := ({pre}).sp) (fl := ({pre}).fl) (V := ({pre}).V)
     (b := {address}) {fields}{operand}
     (({placed}).code {word} (by decide)) (({placed}).code {word+1} (by decide))
-    (continues_of_ok (by decide +kernel)) (by decide +kernel)
+    {word_checks.both(word)}
     (by simp [Layout.pc, BitVec.add_assoc]) (by decide +kernel) rfl
     {" ".join(side)}
   have {name} := ByteAccess.{record} (scope := {scope}) (s := {anchor})
     (a := {pre}) (z := {post}) (rn := {rn}) (ix := {ix}) (wr := {str(write).lower()})
     (size := {size}) (off := BitVec.ofInt 64 ({off or 0})) (b := {address})
     (({placed}).planAt {word} (by decide)) ({det}) (({placed}).code {word} (by decide))
-    (continues_of_ok (by decide +kernel)) (by decide +kernel) rfl
+    {word_checks.both(word)} rfl
     {addr} {hsp} (by decide) ({span}) {recorded} {name}Timed"""

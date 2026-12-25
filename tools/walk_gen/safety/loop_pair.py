@@ -2,6 +2,7 @@
 """Record both lanes of a pair with one permission over their combined span."""
 from ..emit_block import _fields_ctor
 from .loop_skeleton import Unsupported
+from . import word_checks
 from .transfer import memory
 
 
@@ -87,12 +88,12 @@ def render(i, row, pre, post, scope):
                 f"(sp := {pre}.sp) (fl := {pre}.fl) (V := {pre}.V)")
     proof = f"""  have mem{i}Timed := {call}{params}
     {_fields_ctor(row)} (l.code {i} (by decide)) (l.code {i+1} (by decide))
-    (continues_of_ok (by decide +kernel)) (by decide +kernel)
+    {word_checks.both(i)}
     (by simp [Layout.pc, BitVec.add_assoc]) (by decide +kernel) rfl {side}
   have mem{i} := ByteAccess.recordAt (scope := {scope}) (s := s)
     (a := {pre}) (z := {post}) (rn := {rn}) (ix := none) (wr := {str(wr).lower()})
     (size := {size}) (off := {offset}) (b := {address})
     (l.planAt {i} (by decide)) det (l.code {i} (by decide))
-    (continues_of_ok (by decide +kernel)) (by decide +kernel) rfl
+    {word_checks.both(i)} rfl
     {addr_eq} {stack} (by decide) span{i} {recorded} mem{i}Timed"""
     return data, needs, result, proof
