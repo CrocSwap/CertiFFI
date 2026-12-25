@@ -50,6 +50,8 @@ Not supported here: calls of other functions (the tool itself accepts some of th
 
 Take this way if the function takes numbers in registers, returns one number, calls nothing, and loads and stores nothing. It may have any number of loops. The result must have 64 bits (`returns x0`), and the function must not use the stack (`frame 0`). The tool refuses anything else by name.
 
+An argument can be narrower, such as `(n : (BitVec 32) @ x1)`. Your model then gets only its low bits. In `From0` it is still the whole register, and its upper bits can hold anything, so your proof must hold for every value of them.
+
 1. Write the author file as always: the request after `--|`, the model, the `certify` line, but **no** `loop` line. End it with `models m`, **without `by`**.
 2. Run the tool with `--by-hand`:
 
@@ -61,7 +63,7 @@ python3 -B -m tools.walk_gen.safety.matrix --by-hand --elf F --author NAME.lean 
 - **`FromN image v x0 x1 …`** says: a call that stands at instruction N, with these values in these registers, returns `v`. There is one for the start and one for each loop.
 - **`wayK`** are theorems that the tool proves for you. Each goes along one way through the code. `(next : From4 …)` leads to a loop, `(result : … = v)` to the return, `when…` are the branch conditions.
 
-3. Prove `From0` for your model, above the `certify` line. For each loop write one theorem of your own, by induction, **for every start of a round, not only the first.** In [power.lean](examples/power/power.lean) it is `rounds`: from any `r`, `n`, `x` the loop returns `r * x ^ n`.
+3. Prove `From0` for your model, above the `certify` line. For each loop write one theorem of your own, by induction, **for every start of a round, not only the first.** In [power.lean](examples/power/power.lean) it is `rounds`: from any `r`, `n`, `x` the loop returns `r * x ^ n`. If a loop does not end for some input, the claim is false and has no proof. Don't change the model to get around that. Say so, and name the input.
 4. Change the last line to `models m by`, write `exact` and your theorem after it, and run the same command again with a new `--out` folder.
 
 The proof is about `BitVec` and `Nat` only. No machine state appears. Tactics that change what Lean reads, new axioms, `sorry`, `native_decide` and `bv_decide` are refused by name.
