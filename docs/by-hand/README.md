@@ -39,7 +39,7 @@ Run the tool with the closest `certify` line in [MATRIX.md](../MATRIX.md). If it
 
 If it refuses, **read the reason first.** There are two kinds.
 
-- **A gap:** no `certify` line fits, or the message says that this kind of code isn't supported. Example: `scalar code with a loop needs a loop clause`. Go on.
+- **A gap:** no `certify` line fits, or the message says that this kind of code isn't supported. Example: `scalar code with a loop needs a loop clause`. Go on with chapter 2: for a function on numbers it ends in a real pass. Take the long way only if chapter 2 doesn't fit.
 - **A protection:** the refusal is there to protect the person. Examples: a constant that doesn't fit its type, a program that is loaded at a random address, code that is writable or shares a page with other data, a function below 0x8000. **Never go around these by hand.** Change the program, or stop and say why.
 
 Don't change a check in the tool or in the library. If a command below refuses your function, that is the end of this way. Report it.
