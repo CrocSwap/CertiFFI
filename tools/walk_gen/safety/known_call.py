@@ -101,6 +101,7 @@ class Tail:
     root: str          # Namespace of the layout.
     layout: str
     program: object
+    author: str = ""   # Namespace around the author's text.
 
     def __post_init__(self):
         a, c = self.interface, self.child.interface
@@ -137,6 +138,11 @@ class Tail:
 
     def contract(self, cost):
         return Contract(self.fn.name, self.interface, False, self.keep, self.child.branched, cost, self.reaches, True)
+
+
+def certificate(t, name):
+    """The full name of a callee's certificate in the author's file."""
+    return "_root_." + ".".join([*filter(None, [t.author]), t.layout, name, "certified"])
 
 
 def linked_definition(t):
@@ -291,7 +297,7 @@ theorem inImage : Target image := by unfold Target; decide +kernel
 whose model replaces `{g}` in the value goal. -/
 theorem prove (img : Image) (shape : {a.shape}) (f : {a.scalar_type}) {{{g} : {c.scalar_type}}}
     (fit : shape = abi) (value : ∀ {' '.join(xs)}, scalarValue {g} {' '.join(xs)} = f {a.model_args(xs)})
-    (callee : {cn}.Spec img {cn}.abi {g} := by exact _root_.{t.layout}.{child.name}.certified)
+    (callee : {cn}.Spec img {cn}.abi {g} := by exact {certificate(t, child.name)})
     (target : Target img := by exact _root_.{t.root}.{t.layout}.{t.fn.name}.inImage) : Spec img shape f := by
   refine ⟨fit, ?_⟩
   intro plan E s linked good det start low lr

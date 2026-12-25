@@ -547,7 +547,7 @@ def _prove(t, fs, calls, args, regs, links, uses, known):
     a = t.interface
     lists = f"List (BitVec {8 * a.width})"
     certs = "\n    ".join(f"({t.model[n]}Cert : {t.path(n)}.Spec img {t.path(n)}.abi {t.model[n]} := by "
-                          f"exact _root_.{t.layout}.{n}.certified)" for n in t.callees)
+                          f"exact {known_call.certificate(t, n)})" for n in t.callees)
     implicit = " ".join(f"{{{t.model[n]} : {_type(t.contracts[n].interface)}}}" for n in t.callees)
     side = "".join(f"\n    (by obtain ⟨{links}⟩ := linked; exact {t.certificate(w)})" for w in known)
     if t.array:

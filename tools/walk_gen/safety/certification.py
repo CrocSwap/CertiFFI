@@ -245,11 +245,12 @@ def generate(elf, source, namespace, *, author_module=None, author_namespace="")
                                   "or takes an array. A caller that continues after it is not supported yet")
                 if name in branching:
                     _, body = call_paths.reduction(call_paths.Paths(
-                        fn, interfaces[name], {**contracts, **public}, namespace, layout, program))
+                        fn, interfaces[name], {**contracts, **public}, namespace, layout, program, author_namespace))
                     reductions.append(section(f"{namespace}.{layout}.{name}", body))
                     continue
                 contracts[name], body = known_return.reduction(
-                    known_return.Returning(fn, interfaces[name], contracts, namespace, layout, program), name in called)
+                    known_return.Returning(fn, interfaces[name], contracts, namespace, layout, program, author_namespace),
+                    name in called)
             elif fn.calls:
                 known_call.refuse_frames(fn, interfaces)
                 child = contracts.get(fn.calls[0].callee)
@@ -257,7 +258,7 @@ def generate(elf, source, namespace, *, author_module=None, author_namespace="")
                     raise Gap(fn.calls[0].word, fn.calls[0].tag, "call",
                               f"in {name}: {fn.calls[0].callee} must take and return scalars")
                 contracts[name], body = known_call.reduction(
-                    known_call.Tail(fn, interfaces[name], child, namespace, layout, program))
+                    known_call.Tail(fn, interfaces[name], child, namespace, layout, program, author_namespace))
             else:
                 body = _reduction(fn, interfaces[name], program)
                 if branching and interfaces[name].length is not None:

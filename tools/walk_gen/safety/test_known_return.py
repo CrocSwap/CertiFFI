@@ -39,6 +39,19 @@ class KnownReturnTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, r"in bump: word 0 \(movz\) writes X19\. .*declared frame"):
             self.image(listings, cert("bump") + framed("top", 16))
 
+    def test_author_in_a_namespace(self):
+        """The certificate of a callee stands in the namespace of the author's text, for every form of caller."""
+        cbz = 0xB4000000 | 6 << 5  # cbz x0, to the last ret
+        listings = {**BUMP, "tail": (0x1010, (TRIPLE, b(1, 0x1010, 0x1000))), "thrice": once(0x1020),
+                    "some": (0x1040, (cbz, SAVE, FP, b(3, 0x1040, 0x1000, link=True), LOAD, RET, RET))}
+        text = cert("bump") + cert("tail") + framed("thrice", 16) + framed("some", 16)
+        for author, owner in (("", ""), ("A.B", "A.B.")):
+            image = self.generate(listings, text, author_module="Test.Author", author_namespace=author)["Image"]
+            for name in ("tail", "thrice", "some"):
+                with self.subTest(author=author, caller=name):
+                    self.assertIn(f":= by exact _root_.{owner}Demo.bump.certified)", self.section(image, name))
+            self.assertEqual(image.count(".certified)"), 3)
+
     def test_once_and_nested(self):
         listings = {**BUMP, "thrice": once(0x1010), "again": once(0x1040, 0xCB000020, 0x1010)}
         text = cert("bump") + framed("thrice", 16) + framed("again", 32, PAIR)

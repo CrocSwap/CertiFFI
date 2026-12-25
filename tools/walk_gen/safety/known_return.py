@@ -70,6 +70,7 @@ class Returning:
     root: str
     layout: str
     program: object
+    author: str = ""   # Namespace around the author's text.
     stack: object = field(init=False)
     words: tuple = field(init=False)
     steps: tuple = field(init=False)
@@ -453,7 +454,7 @@ theorem run {common}
 {body}
 """
     certs = "\n    ".join(f"({t.model[n]}Cert : {t.path(n)}.Spec img {t.path(n)}.abi {t.model[n]} := by "
-                          f"exact _root_.{t.layout}.{n}.certified)" for n in t.callees)
+                          f"exact {known_call.certificate(t, n)})" for n in t.callees)
     actual = project(f"scalarValue {' '.join(fs)} {values}", a.result_bits)
     result = narrowed("val", a.result_bits)
     prove = f"""/-- The certificates of the callees are found by name. Their models replace
