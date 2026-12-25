@@ -232,6 +232,7 @@ theorem after1 (t : StateSnap) : (path2.out image t).g[1] = t.g[1] - 1 := by
 
 - `change` writes out the list of writes. Take it from `after…` in `Paths.lean`. Put `_` for what doesn't matter.
 - `Scalar.written`: the register was written just now. `Scalar.kept`: the last write went to another register.
+- A lemma such as `Transfer.copyX` can leave `(path2.after7 image t).g[0]` in the goal. The next `rw` doesn't find its pattern there. Write the list of writes out again with a second `change`.
 - Use `bv_omega` for equations with `+`, `-` and constant factors or shifts. `bv_decide` is not allowed, because it adds an axiom.
 
 **All arithmetic wraps.** `a + b` in `BitVec 64` is the sum modulo 2^64. Put this into the letter.
@@ -251,6 +252,22 @@ Example: [draw/Proof.lean](examples/draw/Proof.lean).
 - the stack pointer, the memory and the registers from `kept` on are as at the start.
 
 Then prove three things: the way into the loop gives `Inv` for the first round, a round leads from `Inv (k+1)` to `Inv k` (`back`), and the last round leads from `Inv 0` to the result (`last`). `RecordedContractN.dowhile` puts the rounds together and `.seq` puts the entry in front.
+
+`dowhile` wants the last round to have as many instructions as the others. `paths` shows whether that is so: count the instructions of the two ways. The return at the end of the last way doesn't count. If the numbers differ, copy this lemma and use it in place of `dowhile`:
+
+```lean
+/-- `k` rounds of `D` instructions each, then a last one of `L`. -/
+theorem roundsThen {plan : AccessPlan} {E : Env} {P : BitVec 64 → Prop} {pc next : BitVec 64} {Q : State → Prop}
+    (inv : Nat → State → Prop) (k D L : Nat)
+    (back : ∀ i < k, RecordedContractN plan E P D pc pc (inv (i + 1)) (inv i))
+    (last : RecordedContractN plan E P L pc next (inv 0) Q) :
+    RecordedContractN plan E P (k * D + L) pc next (inv k) Q := by
+  induction k with
+  | zero => simpa using last
+  | succ k ih =>
+    rw [show (k + 1) * D + L = D + (k * D + L) by rw [Nat.succ_mul]; omega]
+    exact (back k (Nat.lt_succ_self _)).seq (ih fun i hi => back i (Nat.lt_succ_of_lt hi))
+```
 
 A model for "do this `n` times" is `Nat.repeat step n.toNat start`. `Nat.repeat f (n+1) x` is `f (Nat.repeat f n x)` by `rfl`.
 
