@@ -71,9 +71,12 @@ def renamed(model, certify, parameters):
     different names, only among arguments of a type that stands there at least twice. Else ""."""
     header = [(ours, " ".join(t.split()), reg) for ours, t, reg in
               re.findall(r"\(([^\s():]+)\s*:\s*((?:\([^()]*\)|[^()@])*?)\s*@\s*(x\d+)", certify)]
-    types = [t for _, t, _ in header]
+    # `U` is `BitVec 64`, and two arrays can be swapped although only one of them is written to.
+    same = lambda t: re.sub(r"\b(?:ro|rw)Array\b", "Array", re.sub(
+        r"[A-Z]\w*", lambda m: f"BitVec {_WIDTHS[m[0]]}" if m[0] in _WIDTHS else m[0], t))
+    types = [same(t) for _, t, _ in header]
     pairs = [(ours, t, reg, theirs) for (ours, t, reg), theirs in zip(header, parameters)
-             if ours != theirs and not theirs.startswith("_") and types.count(t) > 1]
+             if ours != theirs and not theirs.startswith("_") and types.count(same(t)) > 1]
     if not pairs:
         return ""
     # An array is named without its register.

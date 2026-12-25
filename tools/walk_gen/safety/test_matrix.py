@@ -1392,6 +1392,16 @@ class NotAskedTests(unittest.TestCase):
             self.assertEqual(1, summary(form).count(matrix.NOT_ASKED))
 
 
+class SameTypeTests(unittest.TestCase):
+    def test_types_written_differently(self):
+        """LL-4: two arguments can be swapped, too, if their types are only written differently."""
+        for line, names in (("(dst : U @ x0) (src : BitVec 64 @ x1)", ("s", "d")),
+                            ("(buf : rwArray U8 @ x0 length x1) (key : roArray U8 @ x2 length x3)", ("k", "b"))):
+            self.assertIn("use different names", matrix.renamed("f", f"certify Demo.f {line}", names), line)
+        for line, names in (("(a : U @ x0) (b : U32 @ x1)", ("x", "y")), ("(a : U @ x0) (b : BitVec 64 @ x1)", ("a", "b"))):
+            self.assertEqual(matrix.renamed("f", f"certify Demo.f {line}", names), "", line)
+
+
 class OwnLineTests(unittest.TestCase):
     """Row 65 (R3 row65.txt, D4044): the author's own line for a cut number and for an argument minus a number."""
 
