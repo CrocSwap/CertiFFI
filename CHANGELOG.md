@@ -34,8 +34,9 @@
   which always holds.
 - The same warning now comes for a comparison with the largest or smallest signed number that can only give one answer,
   such as `x.toInt ≤ 2147483647` on 32 bits.
-- A model that calculates a number of enormous size, such as a power of a power of a power, no longer makes the check run
-  out of memory.
+- A model that writes a number of enormous size as a calculation, such as a power of a power of a power, no longer makes
+  the check run out of memory. Where the number is converted to a word, the tool warns that computing it is too costly. A
+  number of that size that a recursion of yours builds is not covered by this change.
 - The tool now refuses a function at an address below 0x8000. Linux on our GB10 doesn't let an ordinary program use
   such addresses, so the function can't run there.
 - **Pass 1 can now prove many divisions by a constant,** such as `a / 10` and `a % 10`, although compilers replace
