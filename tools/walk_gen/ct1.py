@@ -154,8 +154,8 @@ def is_sve_sme_word(word: int) -> bool:
 
 
 def is_div_word(word: int) -> bool:
-    """Matches variable-latency UDIV/SDIV exclusion."""
-    return (word & 0x7FE0FC00) == 0x1AC00800
+    """UDIV and SDIV, 32 and 64 bits (bit 10 tells them apart and is not in the mask)."""
+    return (word & 0x7FE0F800) == 0x1AC00800
 
 
 def load_dit_table(
@@ -339,7 +339,7 @@ def _render_ct1_classified(
         "  ct1_spec.noFpSimd hi",
         "",
         "theorem ct1_not_div {i : Nat} (hi : i < count) :",
-        "    (words i &&& 0x7fe0fc00#32) ≠ 0x1ac00800#32 :=",
+        "    (words i &&& 0x7fe0f800#32) ≠ 0x1ac00800#32 :=",
         "  ct1_spec.notDiv hi",
         "",
         "theorem ct1_is_dit_word {i : Nat} (hi : i < count) :",
@@ -441,7 +441,7 @@ def render_ct1_bundle(
         "",
         "theorem all_not_div {pc : BitVec 64} {w : BitVec 32}",
         "    (hl : CertiFFI.Grades.lookupWord kernelImage pc = some w) :",
-        "    (w &&& 0x7fe0fc00#32) ≠ 0x1ac00800#32 :=",
+        "    (w &&& 0x7fe0f800#32) ≠ 0x1ac00800#32 :=",
         "  all_ct1_cert.lookup_notDiv hl",
         "",
         "theorem all_is_dit_word {pc : BitVec 64} {w : BitVec 32}",

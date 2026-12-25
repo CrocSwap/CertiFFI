@@ -20,6 +20,7 @@ from walk_gen.ct1 import (
     SEGREGATED_RULES,
     classify_word,
     generate_ct1_bundle,
+    is_div_word,
     load_dit_table,
     render_ct1,
     render_ct1_bundle,
@@ -120,6 +121,8 @@ class TestCT1(unittest.TestCase):
             ("SME FMOPA (V2)", 0x80800000),
             ("UDIV X0, X1, X2", 0x9AC20820),
             ("SDIV X0, X1, X2", 0x9AC20C20),
+            ("UDIV W0, W1, W2", 0x1AC20820),
+            ("SDIV W0, W1, W2", 0x1AC20C20),
             ("MRS X0, TPIDR_EL0", 0xD53BD040),
             ("LDRH W0, [X1]", 0x79400020),
             ("STRH W0, [X1]", 0x79000020),
@@ -153,6 +156,14 @@ class TestCT1(unittest.TestCase):
             with self.subTest(label=label, word=f"{w:#010x}"):
                 with self.assertRaises(ValueError):
                     classify_word(w, self.dit_table)
+
+    def test_div_words(self):
+        for w in (0x1AC20820, 0x9AC20820, 0x1AC20C20, 0x9AC20C20):  # UDIV, SDIV; W and X
+            with self.subTest(word=f"{w:#010x}"):
+                self.assertTrue(is_div_word(w))
+                with self.assertRaisesRegex(ValueError, "UDIV/SDIV"):
+                    classify_word(w, self.dit_table)
+        self.assertFalse(is_div_word(0x9AC22020))  # LSLV X0, X1, X2
 
     def test_digest_mismatch_fails_closed(self):
         if self.has_tsv:

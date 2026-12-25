@@ -331,6 +331,36 @@ theorem ct1Spec_refutes_P6b_udiv (s₀ : State) (cfg : GradeConfig) :
   have hdit := (hwin hin).2
   simp [isDitWord, isSveSmeWord] at hdit
 
+/-- **PlantGr3 P6b refutation (SDIV in DIT window)**: `SDIV x0, x1, x2`
+    (`0x9ac20c20#32`) at `0x1000` fails `CT1Spec` even with `PSTATE.DIT = 1#1`. -/
+theorem ct1Spec_refutes_P6b_sdiv (s₀ : State) (cfg : GradeConfig) :
+    let s : State := { s₀ with regs := { s₀.regs with
+        _PC := 0x1000#64, PSTATE := { s₀.regs.PSTATE with DIT := 1#1 } } }
+    ¬ CT1Spec cfg [(0x1000#64, 0x9ac20c20#32)] (0x1000#64, 0x1008#64)
+        stepAdv4 [] pubAllExcept2000 (fun x => x = s) 0x1004#64 := by
+  intro s hct1
+  have hnh : ¬ ReturnTo 0x1004#64 s := by
+    simp [ReturnTo, s]
+  rcases hct1.2.2.2 0 s s [] rfl (RunNBeforeHalt.zero s) hnh with
+    ⟨w, hlu, _, hwin, _⟩
+  have hw : w = 0x9ac20c20#32 := by
+    simp [lookupWord, s] at hlu
+    exact hlu.symm
+  subst hw
+  have hin : inPCWindow (0x1000#64, 0x1008#64) s := by
+    simp [inPCWindow, s]
+  have hdit := (hwin hin).2
+  simp [isDitWord, isSveSmeWord] at hdit
+
+/-- Both word classifiers reject `UDIV` and `SDIV`, 32 and 64 bits. -/
+theorem isDitWord_rejects_divisions :
+    [0x1ac20820#32,   -- UDIV W0, W1, W2
+     0x9ac20820#32,   -- UDIV X0, X1, X2
+     0x1ac20c20#32,   -- SDIV W0, W1, W2
+     0x9ac20c20#32    -- SDIV X0, X1, X2
+    ].all (fun w => !isDitWord w && !isDitWordV2 w) = true := by
+  decide +kernel
+
 /-- **Canonical CT-S0 pass witness**: `RET; SB` under `sampleGradeCfg`
     discharges ALL 4 `SpecVariant`s (`spectreV1`, `spectreV2`, `ssb`, `sls`). -/
 theorem ctS0Spec_pass_clean :

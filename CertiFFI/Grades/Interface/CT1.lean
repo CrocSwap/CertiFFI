@@ -88,12 +88,12 @@ def isFpSimdWord (w : BitVec 32) : Bool :=
 /-- Pinned AArch64 DIT-WORDS classifier: returns `true` for Armv8.4-DIT listed
     fixed-latency instructions (Data Processing Immediate `op0 ∈ {0x8, 0x9}`,
     Data Processing Register `op0 ∈ {0x5, 0xd}` excluding variable-latency
-    `UDIV`/`SDIV` `0x1ac00800` mask `0x7fe0fc00`, Loads/Stores, Branches,
+    `UDIV`/`SDIV` `0x1ac00800` mask `0x7fe0f800`, Loads/Stores, Branches,
     `RET`, `SB`, `MSR DIT`) and `false` for SVE/SME and `UDIV`/`SDIV`. -/
 def isDitWord (w : BitVec 32) : Bool :=
   if isSveSmeWord w then false
   else
-    let isDiv := (w &&& 0x7fe0fc00#32) == 0x1ac00800#32
+    let isDiv := (w &&& 0x7fe0f800#32) == 0x1ac00800#32
     if isDiv then false
     else
       let op0 := (w >>> 25) &&& 0xf#32
@@ -156,14 +156,14 @@ def isSveSmeWordV2 (w : BitVec 32) : Bool :=
   ((w &&& 0xfffff0ff#32) == 0xd503407f#32)
 
 /-- **MED-7**: tightened Armv8.4-DIT classifier (subset of Arm ARM DIT table):
-    excludes SVE/SME, `UDIV`/`SDIV`, `PAC*`/`AUT*` (`0x5ac00000` mask
-    `0x5fe0e000`), and arbitrary `MRS`/`MSR` system-register accesses
+    excludes SVE/SME, `UDIV`/`SDIV`, `PAC*`/`AUT*` with one source (`0x5ac10000`
+    mask `0x5fff0000`), and arbitrary `MRS`/`MSR` system-register accesses
     (`0xd5000000` mask `0xffc00000`, allowing only `NOP`, `SB`, `CSDB`, and
     `MSR DIT`). -/
 def isDitWordV2 (w : BitVec 32) : Bool :=
   if isSveSmeWordV2 w then false
   else
-    let isDiv := (w &&& 0x7fe0fc00#32) == 0x1ac00800#32
+    let isDiv := (w &&& 0x7fe0f800#32) == 0x1ac00800#32
     let isPacAut := (w &&& 0x5fff0000#32) == 0x5ac10000#32
     let isSys := (w &&& 0xffc00000#32) == 0xd5000000#32
     let isAllowedSys :=

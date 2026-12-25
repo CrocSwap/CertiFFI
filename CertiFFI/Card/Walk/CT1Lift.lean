@@ -166,7 +166,7 @@ theorem CT1KernelCert.lookup_noFpSimd {fns : List Listing.Text} (hc : CT1KernelC
 /-- Every word looked up in `kernelImagePairs fns` is not `UDIV`/`SDIV`. -/
 theorem CT1KernelCert.lookup_notDiv {fns : List Listing.Text} (hc : CT1KernelCert fns)
     {pc : BitVec 64} {w : BitVec 32} (hl : lookupWord (kernelImagePairs fns) pc = some w) :
-    (w &&& 0x7fe0fc00#32) ≠ 0x1ac00800#32 := by
+    (w &&& 0x7fe0f800#32) ≠ 0x1ac00800#32 := by
   obtain ⟨_, hcls⟩ := hc.lookup_admissible hl
   exact classifyWord_notDiv hcls
 
@@ -229,7 +229,7 @@ theorem classifyWord_isDitWordV2_of_nonEnvelope {w : BitVec 32} {c : CT1Class}
       disjointMaskPair_sound hdisj.1 hmask
     have hnsys : (w &&& 0xffc00000#32) ≠ 0xd5000000#32 :=
       disjointMaskPair_sound hdisj.2 hmask
-    have hdivF : ((w &&& 0x7fe0fc00#32) == 0x1ac00800#32) = false := beq_false_of_ne hdiv
+    have hdivF : ((w &&& 0x7fe0f800#32) == 0x1ac00800#32) = false := beq_false_of_ne hdiv
     have hpacF : ((w &&& 0x5fff0000#32) == 0x5ac10000#32) = false := beq_false_of_ne hnpac
     have hsysF : ((w &&& 0xffc00000#32) == 0xd5000000#32) = false := beq_false_of_ne hnsys
     unfold isDitWord at hdit1
@@ -418,7 +418,7 @@ theorem CT1RelCert.code_facts {E : Region.Env} {fns : List Listing.Text}
     isSveSmeWord w = false ∧
     isSveSmeWordV2 w = false ∧
     isFpSimdWord w = false ∧
-    (w &&& 0x7fe0fc00#32) ≠ 0x1ac00800#32 ∧
+    (w &&& 0x7fe0f800#32) ≠ 0x1ac00800#32 ∧
     isDitWord w = true := by
   obtain ⟨c, hcls⟩ := h.kernelCert.mem_admissible (h.codeInKernel p w hc)
   exact ⟨⟨c, hcls⟩, classifyWord_noSveSme hcls, classifyWord_noSveSmeV2 hcls,

@@ -342,7 +342,7 @@ private theorem allRules_disjoint_sme :
   decide +kernel
 
 private theorem allRules_disjoint_div :
-    allClassRules.all (fun r => ruleDisjointFrom r 0x7FE0FC00#32 0x1AC00800#32) = true := by
+    allClassRules.all (fun r => ruleDisjointFrom r 0x7FE0F800#32 0x1AC00800#32) = true := by
   decide +kernel
 
 private theorem allRules_op0_allowed :
@@ -502,7 +502,7 @@ theorem classifyWord_noSveSmeV2 {w : BitVec 32} {c : CT1Class}
 
 /-- Every word admitted by `classifyWord` is universally neither `UDIV` nor `SDIV`. -/
 theorem classifyWord_notDiv {w : BitVec 32} {c : CT1Class}
-    (h : classifyWord w = some c) : (w &&& 0x7fe0fc00#32) ≠ 0x1ac00800#32 := by
+    (h : classifyWord w = some c) : (w &&& 0x7fe0f800#32) ≠ 0x1ac00800#32 := by
   obtain ⟨r, hr, _, hmatch⟩ := classifyWord_exists_rule h
   have hdiv := List.all_eq_true.mp allRules_disjoint_div r hr
   simp only [ruleDisjointFrom, bne_iff_ne] at hdiv
@@ -875,7 +875,7 @@ theorem CT1ListingSpec.noFpSimd {t : Listing.Text} (h : CT1ListingSpec t)
   exact classifyWord_noFpSimd hc
 
 theorem CT1ListingSpec.notDiv {t : Listing.Text} (h : CT1ListingSpec t)
-    {i : Nat} (hi : i < t.count) : (t.words i &&& 0x7fe0fc00#32) ≠ 0x1ac00800#32 := by
+    {i : Nat} (hi : i < t.count) : (t.words i &&& 0x7fe0f800#32) ≠ 0x1ac00800#32 := by
   obtain ⟨_, hc⟩ := h.classAt hi
   exact classifyWord_notDiv hc
 
