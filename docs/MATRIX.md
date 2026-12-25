@@ -17,6 +17,7 @@ Each row shows the arguments and return clause after `certify Demo.symbol`. Use 
 | Read-only array with 64-bit word arguments | `(xs : roArray U @ x0 length x1) (v : U @ x2) returns x0` | `loop xs.prefix p => f p v` |
 | [Value-dependent loop](#value-dependent-loops) | Scalar arguments, optionally preceded by one counted read-only array, then `returns x0` | `loop (lo hi) invariant (…)` followed by `decreases (…)` |
 | [Fixed table](#fixed-read-only-tables) | `(t : roTable U8 @ x1 fixed 16) (x : U @ x0) returns x0` | None |
+| [Struct behind a pointer](#structs-behind-pointers-read-only), read only | `(t : roStruct Token @ x0 or null) (n : U32 @ x1) returns U32 @ x0`. One or more structs, then numbers | None. Declare Token in the layout |
 | Records with selector | `(rows : roArray Row @ x0 length x1) (k : U32 @ x2) returns x0` | Declare Row in the layout |
 | Compare or search, may stop early | `(a : roArray U8 @ x0 length x2) (b : roArray U8 @ x1 length x2) returns U32 @ x0`. One or two arrays, then scalars. See [Searches that stop early](#searches-that-stop-early) | None. Leave out the `loop` clause |
 | [Element-wise write](#element-by-element) | `(dst : rwArray U8 @ x0 length x2) (src : roArray U8 @ x1 length x2) returns void disjointOrSame dst src` | None |
@@ -66,7 +67,7 @@ A valid header alone does not guarantee that the instructions are supported. Com
 
 - **Constant tables in the program.** A `static const` table is stored in the program and addressed with `ADRP`. A function that reads one is refused. Pass the table's address in a register and declare it as a `roTable` argument, see [Fixed read-only tables](#fixed-read-only-tables).
 - **Vector instructions and library calls.** Compilers often turn a loop over an array into vector instructions, or into a call of `memset`, `memcpy` or `memmove`. Both are refused, the first in some cases with the message "ambiguous walker form". Use the [compiler flags](#compiler-flags) below. `-O1` alone is often not enough for clang and rustc.
-- **Signed elements that are widened.** A load that extends an element, a record field or a table entry with its sign (`LDRSB`, `LDRSH`, `LDRSW`) is refused, even if the model uses `signExtend`. There are two exceptions: a search, and a loop that combines the elements of an array, such as a sum. In such a loop the load itself must advance the pointer (post-index, for example `LDRSW X3, [X0], #4`). If the model widens such an element, use `signExtend`, as the code does. With `setWidth` the model gives another value for negative elements, and the proof fails if the result depends on it. Compilers often use such loads when C code widens an `int8_t`, `int16_t` or `int32_t`, for example when it sums `int32_t` elements in an `int64_t`. Loads of `int64_t` elements extend nothing and are not affected.
+- **Signed elements that are widened.** A load that extends an element, a field of a record or struct, or a table entry with its sign (`LDRSB`, `LDRSH`, `LDRSW`) is refused, even if the model uses `signExtend`. There are two exceptions: a search, and a loop that combines the elements of an array, such as a sum. In such a loop the load itself must advance the pointer (post-index, for example `LDRSW X3, [X0], #4`). If the model widens such an element, use `signExtend`, as the code does. With `setWidth` the model gives another value for negative elements, and the proof fails if the result depends on it. Compilers often use such loads when C code widens an `int8_t`, `int16_t` or `int32_t`, for example when it sums `int32_t` elements in an `int64_t`. Loads of `int64_t` elements extend nothing and are not affected.
 
 A constant that does not fit its type would wrap around: for a U8, 256 means 0, so `x < 256` would never be true. The certificate would then be true but say something else than you meant. The tool refuses such a constant and names the line. This includes a power or left shift of two plain numbers, such as `2 ^ 8` or `1 <<< 8`, a sum, difference or product of plain numbers, such as `200 + 56`, and a constant converted by a cast, `BitVec.ofNat`, `BitVec.ofInt` or `UInt8.ofNat`, also a named or computed one such as `BitVec.ofNat 8 LIMIT`. A number that the model passes directly to a function of yours is followed into that function: with `def toU8 (n : Nat) : U8 := BitVec.ofNat 8 n`, `toU8 256` is refused. So is a constant that `setWidth` cuts, such as `(256#16).setWidth 8`. A negative number may go down to half the range: for a U8, `-128` is accepted and `-200` is refused. Write a number in the range of the type, or compare `x.toNat`. If you want the remainder, write it: `BitVec.ofNat 8 (LIMIT % 256)`. If a constant is too costly to compute, the pass message warns.
 
@@ -265,6 +266,125 @@ Use distinct argument registers in X0 through X7 for the pointer, count and sele
 List distinct fields in increasing offset order. Each field must fit in its row without overlap. Use U8, U16, U32, U64 or the signed forms I8, I16, I32, I64. Each field exposes its bits as a `BitVec` of that width. For a signed amount the high bit is the sign bit. Use `signExtend` for signed widening and `setWidth` for unsigned widening. If the code widens a signed field as part of the load, for example with `LDRSW`, the tool refuses it. The signedness in the header identifies the representation. It does not insert conversions into your arithmetic.
 
 Every offset and the stride must be multiples of the corresponding field size. Padding is allowed. Concrete examples use a row of at most 4096 bytes. The checker compares each named projection and each generated byte-offset projection with the field's position in the declaration, even when two fields have the same width.
+
+## Structs behind pointers, read only
+
+Use `roStruct` for a function that gets the address of a struct, reads fields and returns one number. Branches are fine. Loops, calls, a stack frame and writing are not supported.
+
+**1. The function.** Save this as `token.c` in your input directory and build it there, on an AArch64 Linux machine.
+
+```c
+#include <stdint.h>
+
+typedef struct { uint8_t kind; uint32_t len; uint64_t pos; uint16_t line; } Token;
+
+uint32_t token_len(const Token *t) { return t ? t->len : 0; }
+int main(void) { return 0; }
+```
+
+```sh
+gcc -O2 -static -no-pie -o token.elf token.c
+```
+
+**2. The layout.** The tool needs the size of the struct and the place of each field, in bytes. Clang prints them near the top of its output, if the file uses the struct:
+
+```sh
+clang --target=aarch64-linux-gnu -Xclang -fdump-record-layouts -c -o /dev/null token.c
+```
+
+```text
+         0 | Token
+         0 |   uint8_t kind
+         4 |   uint32_t len
+         8 |   uint64_t pos
+        16 |   uint16_t line
+           | [sizeof=24, align=8]
+```
+
+In Rust, put `#[repr(C)]` on the struct and print `size_of` and `offset_of!`.
+
+**3. The author file.** Save this as `TokenLen.lean`. The first line is the [request](#the-request), in the words of the person who asked. If the function is your own idea, put the line `--| The author's own idea:` before it. The `struct` line repeats the layout. `tokenLen` is the model: it says what the function must return. `BitVec 32` is a number of 32 bits.
+
+```lean
+--| Give me the length of the token. If there is no token (NULL), the answer is 0.
+layout Demo from image using AAPCS64
+  struct Token size 24 [kind : U8 @ 0, len : U32 @ 4, pos : U64 @ 8, line : U16 @ 16]
+def tokenLen : Option Token → BitVec 32
+  | some t => t.len
+  | none => 0
+certify Demo.token_len (t : roStruct Token @ x0 or null) returns U32 @ x0 frame 0 keeps abi models tokenLen
+```
+
+`frame 0` means that the function uses no stack memory. `keeps abi` means that it gives back the registers that its caller relies on.
+
+`or null` means that the caller may pass NULL. The model then has two cases: `some t` for a struct and `none` for NULL. Without `or null` the model gets the struct itself: `def len (t : Token) : BitVec 32 := t.len`.
+
+**4. The check.** Run it in the root of the CertiFFI checkout. `FROZEN` is the full commit hash of the checkout, `D` the absolute path of your input directory.
+
+```sh
+PYTHONPATH=tools python3 -B -m walk_gen.safety.matrix \
+  --head "$FROZEN" --elf "$D/token.elf" --author "$D/TokenLen.lean" \
+  --out "$D/token-pass1" --pass 1
+```
+
+**5. What comes out.** A pass begins with `PASS  Demo.token_len.certified`. The message also says which pointers the caller may pass. This is not the full list of conditions, see [What a pass means and assumes](#what-a-pass-means-and-assumes).
+
+```text
+The caller must supply for t (x0): 0, or the address of 24 readable bytes of ordinary memory, a multiple of 8, ending at or below 2^55. All 24 bytes, also those that the function does not read. For any other address nothing is said.
+  For 0 the model gets none, and no memory is touched.
+Fields by byte: kind 0, len 4-7, pos 8-15, line 16-17. In no field: 1-3, 18-23.
+The function never reads t.kind, t.pos or t.line.
+```
+
+**6. Compare the layout with your C or Rust type.** The pass uses the layout that you wrote. It does not compare it with your type. The tool notices a wrong `struct` line only if the instructions of the function contradict it. A wrong size, a wrong type of a field that is never read, or two fields with exchanged names can pass. For example, C has `int width; int height;` and your line has `height` first.
+
+The message contains assertion lines for C and Rust that find these errors, but only if you compile them. Copy those for your language below the type in your source, and compile with the same compiler and flags. In C they need `#include <stddef.h>`. If your type has no typedef, put `typedef struct Token Token;` above them. If an assertion fails, the certificate is about another layout. Correct the `struct` line and run the tool again.
+
+The assertion lines do not find exchanged names in quotes, as in `height "width" : I32 @ 0`, a wrong sign such as I32 for U32, or a field that you left out. In Rust they also accept a field that is not an integer. Check these yourself. For a float the certificate speaks about the raw bits.
+
+### Writing the header
+
+- **Struct name:** The name in your source, without the word `struct`: for `struct packet` write `struct packet size 16 [...]` and `roStruct packet`.
+- **Fields:** U8, U16, U32, U64, I8, I16, I32, I64, or an array such as `bin : U32[8] @ 8`, read in the model as `h.bin[0]`. List them by offset. Each offset is a multiple of the field's size. You may leave out fields that the code does not read. For a pointer write U64. For a `bool` write U8. The model must then agree with the code for all 256 values.
+- **Other names:** For a field of an inner struct, or if Lean uses the name itself, choose a name and put the one of your source in quotes: `fromX "from.x" : I32 @ 0`.
+- **Alignment:** It is the largest alignment of any member, also of one that you left out. An array counts as its element. The tool takes this number from the fields that you list. If your compiler prints another number, write it: `struct Block size 32 align 16 [...]`.
+- **Arguments:** At most eight, in X0 to X7. Structs come first, then numbers, also in the model: `(r : roStruct Rect @ x1) (x : U32 @ x0)`. At most three may have `or null`. Two pointers may point to the same struct. For a 64-bit result write `returns x0`. The file has one `certify` line.
+- **Signed fields:** An I32 is a `BitVec 32`. `<` compares it as unsigned. For signed numbers write `x.slt y`, see [Comparisons](#comparisons).
+
+### If it is refused
+
+The message starts with `Refused:` and the function. Then it gives the address of the instruction and the reason.
+
+| The message says | What to do |
+| --- | --- |
+| `the code tests whether t is 0, but the header does not allow 0` | Add `or null` and handle `none` in the model. |
+| `t can be 0 here, and the code loads from it` | The code does not test for NULL. Remove `or null` if the caller must not pass 0. Otherwise the function has a bug. |
+| `are in no field of Token` | Declare the missing field. If those bytes are padding, the compiler loads more than your source names. Try another compiler or `-O1`. |
+| `but Token has only 24 bytes` | Check the size. If it is right, the code reads outside the struct. Do not make the size larger to get a pass. |
+| `the code writes bytes` | This form is only for functions that read. |
+| `the address comes from field` | The function follows a pointer stored in the struct. If you can, pass the inner struct as an argument of its own. |
+| `extends its sign` | The code widens a signed field. Try to return the narrow value and widen it in the caller. |
+| `one register receives bytes` | The compiler loads several fields at once. In Rust, `==` on a struct often does this. Compare the fields one by one, or try another compiler. |
+| `Only fixed places in a struct are supported` | An index such as `h->bin[i]` is computed. No way around it yet. |
+| `the code compares the addresses` | If `a == b` is only a shortcut before comparing the fields, you can remove it. |
+
+If the message shows a line with `⊢` instead, this is what Lean could not prove: the model and the code differ, or the tool cannot show that they agree. Check the model and the offsets first. Then see [When a value goal remains](#when-a-value-goal-remains).
+
+### What a pass does not say
+
+The message lists these limits, among others:
+
+```text
+Pointer fields are numbers here. Nothing is said about the memory that they point to.
+One thread only: nobody else may change the structs during the call.
+A register has no sign. If the caller reads x0 as signed, compare the model with the signed value.
+```
+
+**Not for interrupted runs.** A pass covers only calls without an interrupt, a page fault or a signal, and on Linux an interrupt can come at any time. For structs, `--interrupted` does not help. The tool stops and says `--interrupted: not supported for structs yet.`
+
+**Not for inlined copies.** Compilers often inline a small function like this one. A copy of the function elsewhere is not covered, for example where the compiler has inlined it into a caller or made a variant of its own.
+
+All conditions under [What a pass means and assumes](#what-a-pass-means-and-assumes) apply as well. For example, programs inside a virtual machine are not covered.
 
 ## Value-dependent loops
 
@@ -616,7 +736,7 @@ An index register on the stack is supported in one listing only: a loop fills tw
 
 ### Several functions and calls between them
 
-An author file may contain several `certify` lines for functions of the same ELF. Each one gets its own certificate, and a pass needs all of them. Files with a fixed table, a value loop, records, an early-exit search or a written array still take exactly one `certify` line.
+An author file may contain several `certify` lines for functions of the same ELF. Each one gets its own certificate, and a pass needs all of them. Files with a fixed table, a value loop, records, structs, an early-exit search or a written array still take exactly one `certify` line.
 
 A function may end by calling another certified function. Compilers do this with a direct branch, `b`, in place of the last `bl` and `ret`. Put the `certify` line of the called function first. In the value goal of the caller, the called function appears as its model:
 
@@ -920,9 +1040,9 @@ Without such lines the message says `REQUEST: NONE RECORDED`, and a pass still c
 
 For a scalar result, the declared bits of the result register hold the model's value. A `ptr` result returns the original destination pointer, or for a search the address of the matching element. An unsuccessful search returns the end pointer or null, as declared. A `void` result places no model value in a register.
 
-The run preserves SP, X18 through X30 and the low 128 bits of V0 through V31. X0 through X17 can change. It reads data only inside the declared arrays, fixed tables or stack frame. Stores can target only the declared destination or stack frame. At return, the destination holds the model's output. In the untagged EL0 byte view, every byte outside that destination is unchanged. With no destination the whole view is unchanged. A function with a stack frame may also change the bytes of that frame, and no others. The array guarantee covers every length that meets the assumptions. The claim says nothing about the condition flags or the upper bits of SVE registers.
+The run preserves SP, X18 through X30 and the low 128 bits of V0 through V31. X0 through X17 can change. It reads data only inside the declared arrays, structs, fixed tables or stack frame. Stores can target only the declared destination or stack frame. At return, the destination holds the model's output. In the untagged EL0 byte view, every byte outside that destination is unchanged. With no destination the whole view is unchanged. A function with a stack frame may also change the bytes of that frame, and no others. The array guarantee covers every length that meets the assumptions. The claim says nothing about the condition flags or the upper bits of SVE registers.
 
-The pass message shows the certify line, the model and every definition of yours that it uses, as they stand in the author file. For records it also shows the layout line with the field offsets. Below, it shows how Lean reads each definition, with all brackets. Read both: the result that the certificate promises is what these definitions compute, whatever you meant by them.
+The pass message shows the certify line, the model and every definition of yours that it uses, as they stand in the author file. For records and structs it also shows the layout with the field offsets. Below, it shows how Lean reads each definition, with all brackets. Read both: the result that the certificate promises is what these definitions compute, whatever you meant by them.
 
 For example, `x + y <<< 3` appears as `(x + (y <<< 3))`, because `<<<` binds tighter than `+` in Lean, unlike in C. `(↑n : U)` means that `n` is computed in its own type first, for a plain number in Nat, and then converted to `U`. `⋯` stands for a proof. For matches and recursion only your own text is shown, and the message warns about it. If the text is longer than 60 lines, the message gives only the names and a warning, and `result.json` has the text. A definition inside a namespace has its full name in front.
 
@@ -946,11 +1066,12 @@ The pass message names three conditions on the loaded code.
 **What it assumes.** Your caller and system must provide these. The checker does not test them for you.
 
 - **Entry state.** No interrupt is pending. This means the moment before the first instruction. If an interrupt is waiting then, the pass does not cover the call. Your program can neither check nor arrange this. With `--interrupted`, an interrupt may arrive right after that moment, even before the first instruction runs. The function is entered by a direct call (`BL`, or a plain branch `B` when the compiler makes a tail call), or by a call through a function pointer or a dynamic-linking (PLT) stub if its first instruction is on a page that is not BTI-guarded. In terms of the processor: BTYPE = 0, or the page is not guarded. Linux and the loader guard the code pages of a program or shared library only if that file was built for BTI (`readelf -n` on that file shows the BTI property), or if the program itself asks for it with PROT_BTI. An indirect call to a function on a guarded page is outside this guarantee, even if the function starts with a `bti` instruction. After a tail call the function returns to the caller's caller. The result holds there.
-- **Everything is in memory at the start.** When the function is entered, all pages of its code, arrays, tables and stack frame must be in memory, and the pages that it may write must already be writable. In other words, a first access to any of them would cause no page fault. This holds for every pass, also without `--interrupted`. If the function is the first to touch a page, for example a new stack page or a page of a file that is not loaded yet, the certificate does not cover the call. The same holds for a page that Linux copies only when it is first written.
+- **Everything is in memory at the start.** When the function is entered, all pages of its code, arrays, structs, tables and stack frame must be in memory, and the pages that it may write must already be writable. In other words, a first access to any of them would cause no page fault. This holds for every pass, also without `--interrupted`. If the function is the first to touch a page, for example a new stack page or a page of a file that is not loaded yet, the certificate does not cover the call. The same holds for a page that Linux copies only when it is first written.
 - **User mode with ordinary memory.** The processor is at EL0 with a well-formed address translation. The code is loaded at the ELF's link address with exactly the checked bytes, ends at or below 2^55, does not contain the return address and is not writable, including through tagged addresses. A copy of the function elsewhere is not covered, for example where the compiler has inlined it into a caller or made a variant of its own. The code is readable as well as executable. The return address is below 2^55. Physical addresses have fewer than 56 bits. The program cannot read the page tables, and they share no 4 KiB page with memory it can write.
 - **The address.** The certificate speaks about the function at the address that it has in the ELF file. The tool accepts only static programs with fixed addresses (`readelf -h` shows the type EXEC). It refuses position-independent programs and shared libraries, because Linux normally loads them at another, random address. If you certify a function in a static build and use the same code in such a program or library, the certificate does not cover it there.
 - **Arrays.** For a variable-length array the bound register holds the element count, or the end address with `endAt`. The count is the whole 64-bit register, also if the C parameter is a 32-bit type such as `unsigned int`. The calling convention does not clear the upper half, so your caller must. The tool usually stops on code that reads only the lower half, so use `size_t` for the count. The pointer is aligned to the element size (the largest field size for records), even for an empty array. The array ends at or below 2^55. For an element-wise write, the source bound applies per element. An empty source has no such bound, but its alignment and the destination bound still apply. For an array with read permission, every declared element is readable, including elements after an early exit. For records every declared field must be readable and the low-address bound includes padding.
 - **Fixed tables.** Each list has the declared number of elements. Every element must be readable and the exclusive end at most 2^55. A 64-bit table read at least once and only by unsigned immediate-offset `LDR X` may start at any address. Every other table must be aligned to its element size. Overlapping tables must agree on the shared bytes.
+- **Structs.** Each pointer is the address of the declared number of readable bytes, a multiple of the struct's alignment, and the end is at most 2^55. All of these bytes must be readable, also those that the function does not read. With `or null` the pointer may also be 0. Structs may overlap.
 - **Written memory.** Every byte the function may write is ordinary (non-device) memory, separate from the code. It is readable by the program at one address only, apart from tagged forms of that address. The written memory holds no page-table entries. For example, a buffer that is also mapped at a second address is outside this guarantee.
 - **Written arrays.** Every declared element of the destination is writable, and holds the listed values under `rwArray`. Each source is readable, holds its listed values and is placed as its `disjoint` or `disjointOrSame` clause says. Each pointer is aligned to its own array's element size. For an overlapping add both arrays are initialized and four-byte aligned, and the model receives a source word that lies inside the destination as an index. Any overlap is allowed, forward or backward. For `fixed 4` the 16 bytes are initialized, four-byte aligned and end at or below 2^55.
 - **Stack frame.** For `frame N` with N above zero, SP is a multiple of 16, at least N and at most 2^55. The N bytes below SP are readable, and they are written memory as described above.
@@ -971,9 +1092,11 @@ The pass message names three conditions on the loaded code.
 
 The exact condition is `At` in CertiFFI/Card/Walk/Region.lean and the definitions it uses.
 
-The examples show that the assumptions can hold together. For a straight-line scalar function they run one input. An array reduction runs on an empty array and a singleton. [Value-dependent loops](#value-dependent-loops) have separate cases for scalar and array inputs. A record fold runs the empty case and two single-row cases with matching and nonmatching selectors. For an element-wise write the examples use empty and two-element arrays. With `disjointOrSame` they also test a two-element update in place. An overlapping add runs three words with live reads, and the fixed case runs one four-word array. A search runs an empty input, one that stops at its second element and one that is read to the end.
+The examples show that the assumptions can hold together. For a straight-line scalar function they run one input. An array reduction runs on an empty array and a singleton. [Value-dependent loops](#value-dependent-loops) have separate cases for scalar and array inputs. A record fold runs the empty case and two single-row cases with matching and nonmatching selectors. For an element-wise write the examples use empty and two-element arrays. With `disjointOrSame` they also test a two-element update in place. An overlapping add runs three words with live reads, and the fixed case runs one four-word array. A search runs an empty input, one that stops at its second element and one that is read to the end. A function on structs runs with every struct present, and once for each combination of `or null` arguments that are 0.
 
 ## Interrupted runs
+
+This section does not apply to [structs behind pointers](#structs-behind-pointers-read-only). There the tool refuses `--interrupted`.
 
 With `--interrupted` the tool also writes a second theorem for each function, `f.interrupted`. It is about a function that is called directly, on a GB10 running Linux at EL2. Under the conditions below, however often a timer or device interrupt or a page fault stops the call, if it returns, then at its first return it has the certified result: the same registers and the same contents of its code, arrays, tables and stack as the run without interruptions. If it returns, the function itself has changed no byte outside the area that the certificate lets it write, at no moment of the call. This is about bytes that the program can read.
 
