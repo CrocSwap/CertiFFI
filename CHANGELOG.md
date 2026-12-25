@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Pass 1 now proves more models as you would write them.** In a reduction you may give a step a name, such as
+  `larger` in `xs.foldl larger 0`. Before, the goal stayed open unless you wrote the function inline. And for a
+  function that reads 64-bit words from fixed tables, the model may have other brackets or another order of `|||`,
+  `^^^`, `&&&` or `+` than the program. What a pass means has not changed.
 - **The pass message has a new order and no longer lists every condition.** First it says what the pass does not cover
   and which part of the result it does not check. Then come the program file with the address of the function, your
   claim and your model, hints, what is proved, and a selection of the conditions. The full list is in the guide, under

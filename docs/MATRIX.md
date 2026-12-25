@@ -909,6 +909,10 @@ certify Demo.poly (xs : roArray U32 @ x0 length x1) returns x0 frame 0 keeps abi
 
 Pass 1 ends at `models NAME`. Do not add lemmas, proofs or simp attributes. The runner tries the default value tactics. A generation gap occurs before the value proof. Adding a lemma cannot fix it.
 
+In a reduction over one array, pass 1 also tries the proof with your helper definitions unfolded, for example `larger` in `xs.foldl larger 0`. It unfolds only `def`s of your own that the model uses, and only if they are in the same file and the file has no `namespace` or `section`. A recursive helper stays closed. If the goal remains, it shows the helper by its name.
+
+Compilers often join a chain of `|||`, `^^^`, `&&&` or `+` in pairs, so the program and the model may differ in brackets and order. Pass 1 tries to match the two, for tables as its last step. With tables of 32-bit words such a goal still remains.
+
 When Lean reports an unsolved goal, the console can show the remaining expression. In pass 2 this may be a goal inside one of your value lemmas. Look in `Author-errors.txt` for the context when available, or `Author.log` for the full trace. If Lean rejects the proof in `Gen.Image`, read the message first. The types in your `certify` line may not fit the code, the program may be wrong, or it is a limit of the tool. In the last case report the log to the tool owner.
 
 ### Array example
