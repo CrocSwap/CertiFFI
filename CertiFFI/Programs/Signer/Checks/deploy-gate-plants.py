@@ -278,7 +278,18 @@ VPROOT.update({f"sys/firmware/acpi/tables/{n}": "" for n in ("APIC", "FACP", "DS
 VPROOT.update({f"sys/bus/platform/drivers/sdei/{n}": "" for n in ("bind", "unbind", "uevent")})
 # Doug D2451 (R3 P1b): the sealed signer stand-in is PID 4242 in the fake root (THP disabled)
 SPID = 4242
-VPROOT[f"proc/{SPID}/status"] = "Name:\tsigner-v2.elf\nNoNewPrivs:\t1\nSeccomp:\t2\nTHP_enabled:\t0\n"
+def sealed(thp="0", tracer="0"):
+    s = (f"Name:\tsigner-v2.elf\nTracerPid:\t{tracer}\nUid:\t1000\t1000\t1000\t1000\nNoNewPrivs:\t1\n"
+         f"Seccomp:\t2\nTHP_enabled:\t{thp}\n")
+    return {f"proc/{SPID}/status": s, f"proc/{SPID}/task/{SPID}/status": s}
+# Doug D3875: NOPTRACE reads the sealed signer. A fake root cannot hold a file owned by root, so the copied
+# checker reads the owner of the status file from status.owner (see vplant); everything else is the real check.
+VPROOT.update(sealed())
+# boss D3917: R1-HOTPLUG reads the hugetlb sizes that contiguous allocation serves
+VPROOT.update({f"sys/kernel/mm/hugepages/hugepages-1048576kB/{f}": "0\n"
+               for f in ("nr_hugepages", "nr_overcommit_hugepages", "surplus_hugepages")})
+VPROOT.update({"proc/sys/kernel/yama/ptrace_scope": "1\n", f"proc/{SPID}/status.owner": "0",
+               f"proc/{SPID}/uid_map": "         0          0 4294967295\n"})
 # Doug D2487 (4) / boss D2493: MEMLOCK reads the sealed signer's /proc/PID/limits (unlimited locked memory)
 LIMITS = "Limit                     Soft Limit           Hard Limit           Units     \nMax locked memory         {0:<21}{0:<21}bytes     \n"
 VPROOT[f"proc/{SPID}/limits"] = LIMITS.format("unlimited")
@@ -286,7 +297,8 @@ VPROOT[f"proc/{SPID}/stat"] = f"{SPID} (signer-v2.elf) S 1 {SPID} {SPID} 0 -1 41
 # breaks seen only in the run: the seal phase FAILs (the launcher stops the signer: rc 7) or the exit phase FAILs;
 # either way the run record is FAIL and launch.sh exits 4, after the command ran
 VPROOT_BREAK_RUN = {
-    "R1-THP-PROC": dict(brk={f"proc/{SPID}/status": "Name:\tsigner-v2.elf\nNoNewPrivs:\t1\nSeccomp:\t2\nTHP_enabled:\t1\n"}),
+    "R1-THP-PROC": dict(brk=sealed(thp="1")),
+    "NOPTRACE-SIGNER": dict(brk=sealed(tracer="777")),
     "IMAGE-IMMUTABLE": dict(during='printf x >> "IMG"'),
     "MEMLOCK": dict(brk={f"proc/{SPID}/limits": LIMITS.format("8388608")}),
 }
@@ -323,6 +335,15 @@ def vplant(name, expect, brk=None, want_rc=0, want_ran=True, profile="v1-signer"
         check = Path(d) / "deploy/checks/IDVIEW/linux.py"
         reader = check.rename(check.with_name("reader.py"))
         ID_TEST["stub"](check, reader)
+        check = Path(d) / "deploy/checks/NOPTRACE/linux.py"
+        text, owner = check.read_text(), "owner = os.stat(st_path).st_uid"
+        if text.count(owner) != 1:
+            raise ValueError("NOPTRACE no longer reads the owner in one place")
+        check.write_text(text.replace(owner, 'owner = int(open(st_path + ".owner").read())'))
+        # NOPTRACE-SIGNER finds the pinned library at the package path
+        package = Path(d) / ".lake/packages/OSWitness"
+        package.parent.mkdir(parents=True, exist_ok=True)
+        package.symlink_to(d)
         seal_inputs(d)
         root = os.path.join(d, "root")
         for rel, txt in dict(VPROOT, **(brk or {})).items():
@@ -376,6 +397,10 @@ vplant("v1-signer-seal-phase-skipped-fails", "FAIL", seal=None, want_rc=4)
 vplant("v1-signer-seal-without-pid-fails", "FAIL", seal="", want_rc=4)
 vplant("v1-signer-seal-pid-not-sealed-fails", "FAIL", want_rc=4,   # reviewer-2 LOW-1 on d1deb6bc
        brk={f"proc/{SPID}/status": "Name:\tsh\nNoNewPrivs:\t0\nSeccomp:\t0\nTHP_enabled:\t0\n"})
+vplant("v1-signer-dumpable-fails", "FAIL", want_rc=4, brk={f"proc/{SPID}/status.owner": "1000"})   # Doug D3875
+vplant("v1-signer-1g-overcommit-refused", "FAIL", want_rc=3, want_ran=False,   # boss D3917
+       brk={"sys/kernel/mm/hugepages/hugepages-1048576kB/nr_overcommit_hugepages": "4\n"})
+vplant("v1-signer-foreign-userns-fails", "FAIL", want_rc=4, brk={f"proc/{SPID}/uid_map": "         0       1000          1\n"})
 vplant("v1-signer-param-unknown-fact-fails", "FAIL", want_rc=4,
        params_edit=lambda s: s.replace("@facts:Signer.filterAllow", "@facts:Signer.noSuchFact"))
 SEALS = []

@@ -11,7 +11,7 @@
  (2) The 10 full-strace runs (external.txt, hashed): each calls mlockall(MCL_CURRENT|MCL_FUTURE) = 0 exactly once,
      before the seal, and none calls munlock or munlockall.
 NOT re-checked: the kernel source argument (mm/mlock.c: MCL_FUTURE sets mm->def_flags; VM_LOCKED folios are
-unevictable); the svc sites the conservative resolver cannot number (INFO line), which are not between the lock
+not reclaimed); the svc sites the conservative resolver cannot number (INFO line), which are not between the lock
 and the seal by (1) and after it are under the filter; migration of locked pages (D-R1-COMPACT, D-R1-HOTPLUG).
 usage: python3 -I tools/evidence/check/D-R1-MLOCK.py [REPO_ROOT]"""
 import os, re, sys
