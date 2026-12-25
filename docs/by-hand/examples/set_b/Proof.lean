@@ -42,7 +42,7 @@ theorem stored (t : StateSnap) : (path0.out image t).V =
 
 /-! ## 3. The proof -/
 
-theorem correct : Writes code 2 := by
+theorem result : Writes code 2 := by
   intro plan E s l good det start p v hp hv al lo grant low lr
   have addr : baseOf (initial s).g (initial s).sp 0 + BitVec.ofInt 64 8 = p + 8 := by rw [← hp]; rfl
   have sum : (p + 8).toNat = p.toNat + 8 := by
@@ -65,4 +65,4 @@ theorem correct : Writes code 2 := by
 end OpenDoor.set_b
 end
 
-#print axioms OpenDoor.set_b.correct
+#print axioms OpenDoor.set_b.result

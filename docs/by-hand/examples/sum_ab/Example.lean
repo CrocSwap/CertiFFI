@@ -1,7 +1,7 @@
 import OpenDoor.sum_ab.Proof
 import CertiFFI.Card.Entry.CallSafety.PlatformStruct
 
-/-! One start state that meets every condition of `correct`. a = 5, b = 7, so x0 = 12 at the end. -/
+/-! One start state that meets every condition of `result`. a = 5, b = 7, so x0 = 12 at the end. -/
 noncomputable section
 namespace OpenDoor.sum_ab.Example
 open CertiFFI.Card.Entry CertiFFI.Card.Entry.CallSafety
@@ -51,7 +51,7 @@ theorem runs : ∃ t, Run machine 3 start t ∧
     Recorded accessPlan machine (Claim.InAreas (Claim.areas start [block] (contents, ()))) 3 start t ∧
     t.regs._PC = 0x3000#64 ∧ ∃ g, atState start g start.regs.SP_EL0 none (Claim.memory start) t ∧
       Claim.Kept 2 start g ∧ Claim.reg 64 g 0 = 12#64 := by
-  obtain ⟨t, path, log, stop, g, there, kept, result⟩ := correct accessPlan machine start placed (Platform.Linked.safe checked)
+  obtain ⟨t, path, log, stop, g, there, kept, result⟩ := result accessPlan machine start placed (Platform.Linked.safe checked)
     (Platform.Linked.det checked) entered (contents, ()) ⟨given, trivial⟩ (by decide +kernel) rfl
   have value : model contents.1[0] contents.2.1[0] = 12#64 := by decide +kernel
   exact ⟨t, path, log, stop, g, there, kept, result.trans value⟩

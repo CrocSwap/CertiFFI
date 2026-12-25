@@ -1,7 +1,7 @@
 import OpenDoor.set_b.Proof
 import CertiFFI.Card.Entry.CallSafety.PlatformOutput
 
-/-! One start state that meets every condition of `correct`: p = 4096, v = 0x1122334455667788. -/
+/-! One start state that meets every condition of `result`: p = 4096, v = 0x1122334455667788. -/
 noncomputable section
 namespace OpenDoor.set_b.Example
 open CertiFFI.Card.Entry CertiFFI.Card.Entry.CallSafety
@@ -58,7 +58,7 @@ theorem runs : ∃ t, Run machine 2 start t ∧
     ∃ V, atState start start.regs.gpr start.regs.SP_EL0 none V t ∧
       Versions.wordView V (4096#64 + 8) 8 0x1122334455667788#64 ∧
       Versions.Effect (Claim.memory start) V (4096#64 + 8) 8 :=
-  correct accessPlan machine start placed safe (Platform.Linked.det checked) entered 4096 0x1122334455667788
+  result accessPlan machine start placed safe (Platform.Linked.det checked) entered 4096 0x1122334455667788
     (by decide +kernel) (by decide +kernel) (by decide) (by decide) grant (by decide +kernel) rfl
 
 end OpenDoor.set_b.Example

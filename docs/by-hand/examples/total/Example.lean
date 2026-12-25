@@ -1,7 +1,7 @@
 import OpenDoor.total.Proof
 import CertiFFI.Card.Entry.CallSafety.PlatformStruct
 
-/-! One start state that meets every condition of `correct`. count = 3, price = 7, and the 4 bytes between them are all ones. -/
+/-! One start state that meets every condition of `result`. count = 3, price = 7, and the 4 bytes between them are all ones. -/
 noncomputable section
 namespace OpenDoor.total.Example
 open CertiFFI.Card.Entry CertiFFI.Card.Entry.CallSafety
@@ -51,7 +51,7 @@ theorem runs : ∃ t, Run machine 4 start t ∧
     Recorded accessPlan machine (Claim.InAreas (Claim.areas start [block] (contents, ()))) 4 start t ∧
     t.regs._PC = 0x3000#64 ∧ ∃ g, atState start g start.regs.SP_EL0 none (Claim.memory start) t ∧
       Claim.Kept 2 start g ∧ Claim.reg 64 g 0 = 21#64 := by
-  obtain ⟨t, path, log, stop, g, there, kept, result⟩ := correct accessPlan machine start placed (Platform.Linked.safe checked)
+  obtain ⟨t, path, log, stop, g, there, kept, result⟩ := result accessPlan machine start placed (Platform.Linked.safe checked)
     (Platform.Linked.det checked) entered (contents, ()) ⟨given, trivial⟩ (by decide +kernel) rfl
   have value : model contents.1[0] contents.2.1[0] = 21#64 := by decide +kernel
   exact ⟨t, path, log, stop, g, there, kept, result.trans value⟩

@@ -4,7 +4,7 @@
     python3 -B -m tools.open_door.check --elf F --function NAME --dir DIR
 
 DIR/OpenDoor/NAME.lean and DIR/OpenDoor/NAME/{Paths,Proof,Example}.lean must exist. The main theorem is
-OpenDoor.NAME.correct, the example is OpenDoor.NAME.Example.runs. Exit status 0 means: the words of the listing are
+OpenDoor.NAME.result, the example is OpenDoor.NAME.Example.runs. Exit status 0 means: the words of the listing are
 those of the function in the program file, Lean accepts all files, and both theorems use standard axioms only.
 It is not a pass of the tool. Nothing here judges whether the statement says what was asked for.
 """
@@ -82,9 +82,9 @@ import OpenDoor.{name}.Example
 theorem OpenDoor.{name}.Link.words :
     (OpenDoor.{name}.code.pc.toNat, (List.range OpenDoor.{name}.code.text.count).map OpenDoor.{name}.code.text.words) =
     ({address:#x}, [{', '.join(f'{w:#010x}' for w in words)}]) := by decide +kernel
-#check @OpenDoor.{name}.correct
+#check @OpenDoor.{name}.result
 #check @OpenDoor.{name}.Example.runs
-#print axioms OpenDoor.{name}.correct
+#print axioms OpenDoor.{name}.result
 #print axioms OpenDoor.{name}.Example.runs
 #print axioms OpenDoor.{name}.Link.words
 """, encoding="utf-8")
@@ -105,9 +105,9 @@ theorem OpenDoor.{name}.Link.words :
     used = {a.strip() for _, group in lists for a in group.split(",") if a.strip()}
     if len(lists) != 3 or used - STANDARD:
         raise SystemExit(f"NOT CHECKED: axioms beyond the standard ones: {sorted(used - STANDARD)}")
-    print(f"CHECKED {name}: {len(words)} words at {address:#x}, program file sha256 {hashlib.sha256(data).hexdigest()}\n"
-          "This is a Lean theorem, not a pass of the tool. The program file was read outside Lean.\n"
-          "Nothing here judges whether the statement above says what was asked for.")
+    print(f"CHECKED, NOT A PASS: Lean accepts the proof of the statement above for {name}. "
+          "Nobody has compared the statement with the request.\n"
+          f"{len(words)} words at {address:#x}, program file sha256 {hashlib.sha256(data).hexdigest()}. The file was read outside Lean.")
 
 
 if __name__ == "__main__":

@@ -1,7 +1,7 @@
 import OpenDoor.draw.Proof
 import CertiFFI.Card.Entry.CallSafety.PlatformStruct
 
-/-! One start state that meets every condition of `correct`. seed = 5, count = 3. The rounds give 26, 131, 656, so x0 = 656 at the end, after 15 instructions. -/
+/-! One start state that meets every condition of `result`. seed = 5, count = 3. The rounds give 26, 131, 656, so x0 = 656 at the end, after 15 instructions. -/
 noncomputable section
 namespace OpenDoor.draw.Example
 open CertiFFI.Card.Entry CertiFFI.Card.Entry.CallSafety
@@ -51,7 +51,7 @@ theorem runs : ∃ t, Run machine 15 start t ∧
     Recorded accessPlan machine (Claim.InAreas (Claim.areas start [block] (contents, ()))) 15 start t ∧
     t.regs._PC = 0x3000#64 ∧ ∃ g, atState start g start.regs.SP_EL0 none (Claim.memory start) t ∧
       Claim.Kept 2 start g ∧ Claim.reg 64 g 0 = 656#64 := by
-  obtain ⟨t, path, log, stop, g, there, kept, result⟩ := correct accessPlan machine start placed (Platform.Linked.safe checked)
+  obtain ⟨t, path, log, stop, g, there, kept, result⟩ := result accessPlan machine start placed (Platform.Linked.safe checked)
     (Platform.Linked.det checked) entered (contents, ()) ⟨given, trivial⟩ (by decide +kernel) rfl
   have value : model contents.1[0] contents.2.1[0] = 656#64 := by decide +kernel
   exact ⟨t, path, log, stop, g, there, kept, result.trans value⟩

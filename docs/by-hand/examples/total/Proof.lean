@@ -48,7 +48,7 @@ theorem registers (t : StateSnap) (price : BitVec 64) (count : BitVec 32) :
 
 /-! ## 3. The proof -/
 
-theorem correct : Claim.ReadsBlocks 64 code [block] 2 0 (fun _ _ => 4)
+theorem result : Claim.ReadsBlocks 64 code [block] 2 0 (fun _ _ => 4)
     (fun _ x => model x.1.1[0] x.1.2.1[0]) := by
   intro plan E s l good det start x given low lr
   replace given : Claim.BlockGiven block s x.1 := given.1
@@ -96,4 +96,4 @@ theorem correct : Claim.ReadsBlocks 64 code [block] 2 0 (fun _ _ => 4)
 end OpenDoor.total
 end
 
-#print axioms OpenDoor.total.correct
+#print axioms OpenDoor.total.result

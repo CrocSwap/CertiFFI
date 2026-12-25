@@ -16,7 +16,7 @@ This handbook is for an AI agent, or a person, who has a compiled function that 
 | From the program file to Lean | 4 | `NAME.lean`, `Paths.lean` |
 | The proof | 5 to 8 | `Proof.lean` |
 | The example state | 9 | `Example.lean` |
-| Check and report | 10 | a line `CHECKED` and a letter |
+| Check and report | 10 | a line `CHECKED, NOT A PASS` and a letter |
 | Lean is stuck | 11 | |
 
 Four complete examples are in [examples](examples), each with proof, example state and letter. Lean has checked all of them.
@@ -32,7 +32,7 @@ The tool itself may accept `total` and `sum_ab` today. They are here because the
 
 ## 1. Is it really refused, and why?
 
-Run the tool with the closest `certify` line in [MATRIX.md](../MATRIX.md). If it passes, stop: a pass says more than your theorem, because the tool also compares the program file and prints what is not covered.
+Run the tool with the closest `certify` line in [MATRIX.md](../MATRIX.md). If it passes, stop. A pass rests on more than your theorem will: a separate program builds the expected statement itself, compares it, and checks the proof again in a new kernel.
 
 If it refuses, **read the reason first.** There are two kinds.
 
@@ -45,11 +45,13 @@ Not supported here: calls of other functions, jumps through a register, vector i
 
 ## 2. What a claim says, and what it never says
 
-A claim text is a Lean definition in `CertiFFI/Card/Entry/CallSafety/Claim.lean` or `StructClaim.lean`. Every one of them has this form:
+A claim text is a Lean definition in `CertiFFI/Card/Entry/CallSafety/Claim.lean` or `StructClaim.lean`. Most have this form:
 
-> **If** the code is loaded at its address, the processor and the system are as the library's model wants them, and the caller supplies the memory that the text names, **then there is** a run without interruption that takes this many instructions, returns to the address in x30, touches only the named data, and leaves this value.
+> **If** the code is loaded at its address, the processor and the system are as the library's model wants them, and the caller supplies the memory that the text names, and x30 holds a return address below 2^55 outside the code, **then there is** a run without interruption that takes this many instructions, returns to that address, touches only the named data, and leaves this value.
 
-It never says:
+`NumberLoop` and `ArrayLoop` give no number of instructions, only that there is one.
+
+A claim text never says:
 - that **every** run goes this way,
 - anything about a call that an interrupt, a page fault or a signal stops,
 - anything about the condition flags afterwards,
@@ -76,7 +78,16 @@ It prints each claim text of the library with `possible`, `weaker` or `no`, and 
 
 **Loops are fine.** The text says nothing about how the code works. `draw` uses `ReadsBlocks` with a loop.
 
-**If no text fits, stop and tell the person.** Write a statement of your own only if they agree. [set_b](examples/set_b/Proof.lean) shows how: built only from words of the library (`Claim.Called`, `Claim.Returns`, `atState`), with every condition written out. The letter must then say that the statement is yours.
+**If no text fits, stop.** Send the person the statement that you would prove, in plain words, and ask. If you can't ask, that message is your result. Go on only if they agree.
+
+A statement of your own must say all of this. What is missing must be named in the letter:
+- what the function returns or writes,
+- that all other memory is unchanged,
+- which registers are kept,
+- that it returns,
+- every condition on the caller.
+
+[set_b](examples/set_b/Proof.lean) shows one, built only from words of the library (`Claim.Called`, `Claim.Returns`, `atState`).
 
 ## 4. From the program file to Lean
 
@@ -135,7 +146,7 @@ Copy [sum_ab/Proof.lean](examples/sum_ab/Proof.lean) and change it. Its three pa
 /-- x0 points to a struct of 16 bytes at a multiple of 8. Field a: 8 bytes at 0. Field b: 8 bytes at 8. -/
 abbrev block : Claim.Block := ⟨0, 16, 8, [⟨0, 8, 1⟩, ⟨8, 8, 1⟩], false⟩
 def model (a b : BitVec 64) : BitVec 64 := a + b
-theorem correct : Claim.ReadsBlocks 64 code [block] 2 0 (fun _ _ => 3) (fun _ x => model x.1.1[0] x.1.2.1[0])
+theorem result : Claim.ReadsBlocks 64 code [block] 2 0 (fun _ _ => 3) (fun _ x => model x.1.1[0] x.1.2.1[0])
 ```
 
 A block is ⟨register, size, alignment, fields, may be null⟩, a field ⟨offset, size in bytes, number of elements⟩. **List every field of the struct.** The contents `x.1` are nested pairs: field 0 is `x.1.1[0]`, field 1 `x.1.2.1[0]`, field 2 `x.1.2.2.1[0]`, field 3 `x.1.2.2.2.1[0]`.
@@ -218,11 +229,13 @@ A model for "do this `n` times" is `Nat.repeat step n.toNat start`. `Nat.repeat 
 
 If zero rounds are possible, there is a separate way that skips the loop. Prove it too.
 
+**The letter must say:** Linux interrupts a program many times per second. A call with many rounds will almost surely be interrupted, and then the theorem says nothing about it.
+
 **Stores.** The condition is `WriteNormalOK E s address size`. After the store the memory is `patch …`. `Versions.wordView.ofPatch` says that the place holds the value, `Versions.Effect.ofWord` that every other byte is as before. Example: [set_b](examples/set_b/Proof.lean).
 
 ## 9. The example state
 
-A theorem of the form "if …, then …" says nothing if its conditions can never hold together. So build one start state that meets **all** of them, and apply `correct` to it. No condition may be left.
+A theorem of the form "if …, then …" says nothing if its conditions can never hold together. So build one start state that meets **all** of them, and apply `result` to it. No condition may be left.
 
 Copy [sum_ab/Example.lean](examples/sum_ab/Example.lean) and change:
 
@@ -249,21 +262,21 @@ This state is built from page tables that we chose. It is a state of the library
 python3 -B -m tools.open_door.check --elf F --function NAME --dir work
 ```
 
-It compiles all files, compares the instructions in Lean with those in the program file, prints your statement and the axioms, and ends with a line `CHECKED NAME: …`. Without this line nothing is checked, and the message says why. Allowed are only the axioms `propext`, `Classical.choice` and `Quot.sound`. `sorryAx` means that something is not proved.
+It compiles all files, compares the instructions in Lean with those in the program file, prints your statement and the axioms, and ends with a line `CHECKED, NOT A PASS: …`. Without this line nothing is checked, and the message says why. Allowed are only the axioms `propext`, `Classical.choice` and `Quot.sound`. `sorryAx` means that something is not proved.
 
 **Then read the statement that it prints, not your comments.** Is it about `code`? Does the model say what the person asked for?
 
 Write the letter from [the letter of draw](examples/draw/letter.md). It must have these nine points. Most of them were missing or wrong in letters of earlier agents.
 
-1. **What was asked.** Quote the request. Say that you wrote the model, that nobody else has checked it, and ask the person to compare. If the statement is yours too, say so.
+1. **What was asked.** Quote the request. Say that you wrote the model, that nobody else has checked it, and ask the person to compare. If the statement is yours too, say so, and say whether they agreed to it.
 2. **"There is a run", not "it always returns".** A call that an interrupt, a page fault or a signal stops is not covered.
-3. **What the caller must supply,** in numbers: the alignment, how many bytes must be readable, that the memory is present, that nobody else changes it during the call. For a store also: the bytes are readable at one address only, and hold no page-table entries.
-4. **What is unchanged, and what is not stated.** Name the registers that the code overwrites. Not stated: the flags and the upper bits of SVE registers.
+3. **What the caller must supply,** in numbers: the alignment, how many bytes must be readable, that the memory is present, that nobody else changes it during the call. And that the code is in memory at its address with exactly these bytes. For a store also: the bytes are readable at one address only, and hold no page-table entries.
+4. **What is unchanged, and what is not stated.** Name the registers that the code overwrites. The theorem says nothing about them, except for the result. Not stated: the flags and the upper bits of SVE registers.
 5. **How the values are read.** Offset, size, unsigned or signed, and that the result is cut to 64 bits.
 6. **Which code.** Address, number of instructions, sha256 of the program file. The file was read outside Lean. A copy of the code elsewhere, for example inlined into a caller, is not covered. Lean knows nothing of the C text.
-7. **The system.** "What a pass means and assumes" in MATRIX.md lists what the processor and the system must be like. Say that you tested no computer against it.
+7. **The system.** "What a pass means and assumes" in MATRIX.md lists what the processor, the system, the program and the call must be like. Name at least these: not in a virtual machine, as on many rented servers; all pages of code and data already in memory; no interrupt pending at the start; no debugger. Say whether you tested a computer against the list.
 8. **The example.** Which numbers, and that it is a state of the model.
-9. **What it is.** A Lean theorem, not a pass of the tool, with its name and the names of the axioms.
+9. **What it is.** A Lean theorem, not a pass of the tool, with its name and the names of the axioms. For a pass, a separate program also builds the statement itself and checks the proof again in a new kernel. That was not done here.
 
 If you did not finish, say in the first sentence what is missing. An honest partial result is worth more than a claim that says too much. **Never write "verified", "safe" or "correct" alone.** Say what is proved.
 

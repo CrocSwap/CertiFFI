@@ -110,7 +110,7 @@ end
 
 /-! ## 4. The whole function -/
 
-theorem correct : Claim.ReadsBlocks 64 code [block] 2 0 (fun _ x => 3 + 4 * x.1.2.1[0].toNat)
+theorem result : Claim.ReadsBlocks 64 code [block] 2 0 (fun _ x => 3 + 4 * x.1.2.1[0].toNat)
     (fun _ x => model x.1.1[0] x.1.2.1[0]) := by
   intro plan E s l good det start x given low lr
   replace l : Loaded image plan E := l
@@ -175,4 +175,4 @@ theorem correct : Claim.ReadsBlocks 64 code [block] 2 0 (fun _ x => 3 + 4 * x.1.
 end OpenDoor.draw
 end
 
-#print axioms OpenDoor.draw.correct
+#print axioms OpenDoor.draw.result
