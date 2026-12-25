@@ -2345,6 +2345,13 @@ def _summary(report):
                         "the tool in the proof it wrote. A pass-2 proof cannot fix this. If the function is long, try a "
                         "smaller one or another compiler setting: in one test gcc -O2 passed where clang did not. If it is "
                         f"short, or if that does not help, report {stage}.log to the tool owner.")
+            if ranges := report.get("open_ranges"):
+                return ("Check failed at Gen.Image. For every round of the loop, the tool must show this, and it could not:\n"
+                        + "".join(f"  {goal}\n" for goal in ranges) +
+                        "The tool does not use your `invariant` or `decreases` line here, so a change there does not help, and "
+                        "neither does a proof in pass 2. Can this be false in some round? Then a number in the loop can leave its "
+                        "range, or the loop can read outside an array: look at the program and at the certify line. If it is true "
+                        "in every round, this is a limit of the tool, not a fault in your file.")
             if report.get("generated_error"):
                 return (f"Tool limit or tool fault in {stage}. Lean rejected the checker's generated proof. A pass-2 "
                         "proof cannot fix this. The tool may have written a wrong proof: then it is a fault of the tool, not "
@@ -2377,6 +2384,8 @@ def record_command(out, key, args, report):
             # Only if the first error is the timeout. A later one can follow from an earlier error, such as a
             # metavariable that a mismatch left open.
             report["generated_timeout"] = exhausted(leading_error(errors))
+            if key == "Gen.Image" and "value_names" in report and (source := out / "Gen.Image.lean").is_file():
+                report["open_ranges"] = open_ranges(source.read_text(), errors, report["value_names"])
         if (key == "Gen.Witnesses" and report["generated_error"] or key == "Author") and (taken := taken_name(out, key)):
             report["taken_name"] = taken
         if key in ("Author", "Goals") and (detail := author_errors(text)):
@@ -2496,6 +2505,24 @@ def reached(report):
                              "not show that your callers meet the conditions.\n")
     return "".join(lines) or ("The certificate assumes that the code of every function that is called is in memory "
                               "exactly as in this program file, at the same addresses.\n")
+
+
+def open_ranges(source, errors, names):
+    """What `value_bounds.safety` could not show for a loop with values, in the names of the author. Nothing if another
+    proof failed first: then the cause is a different one."""
+    lines = source.splitlines()
+    goals = []
+    for at in re.findall(r"(?m)^(?:error: )?(?:.*/)?Image\.lean:(\d+):\d+:", errors):
+        start = next((i for i in range(min(int(at), len(lines)) - 1, -1, -1) if lines[i].startswith("theorem ")), None)
+        if start is None or not re.match(r"theorem range\d+_\d+ ", lines[start]):
+            if not goals:
+                return []
+            continue
+        goal = next(line for line in lines[start:] if line.endswith(" := by")).removesuffix(" := by").strip()
+        goal = re.sub(r"\b([av]\d+)(\.toNat)?\b", lambda m: names.get(m[1], m[1]), goal)
+        if goal not in goals:
+            goals.append(goal)
+    return goals
 
 
 def leading_error(errors):
@@ -2760,6 +2787,8 @@ def run_case(elf, source_file, attempt, out, ns, gen, result):
             preview = value_trace.preview(program, abi, segments)
             result["preview"] = preview.render(abi, "")
             result["value_array"] = arr
+            result["value_names"] = {f"{kind}{i}": label for kind, labels in (
+                ("a", [label for label, *_ in abi.arguments]), ("v", abi.values)) for i, label in enumerate(labels)}
             modules = certification.value_modules(ns, layout, fn, abi, program)
         else:
             modules = certification.generate(elf, source, ns)

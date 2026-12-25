@@ -94,6 +94,19 @@ def candidates(em):
         i, j = values.index(hi), values.index(lo)
         if initial[i] in arrays and initial[j] == lit(0):
             bounds.append(f"v{j} ≤ v{i}")
+    # A value that goes down by one in every round pays for a counter that goes up by one. This is only for a counter
+    # that no test and no other bound mentions: its range goal is false without a bound, so no proof is lost.
+    rounds = [s for s in plan.body if not em.program.paths[s.index].returns]
+    tested = {y for s in plan.body for t in s.tests for y in parts(t.predicate)}
+    for j, up in enumerate(values):
+        if initial[j] != lit(0) or up in tested or any(re.search(rf"\bv{j}\b", bound) for bound in bounds):
+            continue
+        for i, down in enumerate(values):
+            if (rounds and initial[i].op == "var" and all(
+                    (x := s.get(carried[i])).op == "-" and x.args == (down, lit(1))
+                    and (y := s.get(carried[j])).op == "+" and y.args == (up, lit(1)) for s in rounds)):
+                bounds.append(f"v{i} + v{j} ≤ {em.term(initial[i])}")
+                break
     return bounds
 
 
