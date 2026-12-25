@@ -175,10 +175,11 @@ class Reduced:
         return _read(n, reg, self.last, rules, rules.get(reg), self.pairs)
 
 
-def reduce(program, index, words, entry, structs=None):
+def reduce(program, index, words, entry, structs=None, decisions=None):
     """Name each value that is computed and prove that the registers hold it.
 
     structs supplies the loads of a function that reads structs, and settles what is known of its pointers.
+    decisions gives the lines for a branch on the way. Without it a run of instructions has no branch.
     """
     start, inblock = entry.start, entry.block
     lookup = {step.word: step for block in program.blocks for step in block.steps}
@@ -206,6 +207,13 @@ def reduce(program, index, words, entry, structs=None):
                 nzcv = held = None
             # Keep the visit in the path and leave reaching definitions intact.
             proof.append(f"have write{i} : {_g(i+1)} = {_g(i)} := rfl")
+            continue
+        if decisions and row.flow == "branch":
+            proof += decisions(i, word, row, values, nzcv, held, snap(i), _g(i),
+                               lambda reg: _read(i, reg, last, inputs, inputs.get(reg)))
+            proof.append(f"have write{i} : {_g(i+1)} = {_g(i)} := rfl")
+            if row.tag != "condBranch":
+                nzcv = held = None
             continue
         if step.access and structs:
             base = row.fields[-2]

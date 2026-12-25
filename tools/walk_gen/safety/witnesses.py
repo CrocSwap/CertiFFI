@@ -217,7 +217,7 @@ def _reached(fn, functions):
     return tuple(found)
 
 
-def _function(fn, abi, namespace, layout, data, author_namespace, functions, stack=None):
+def _function(fn, abi, namespace, layout, data, author_namespace, functions, stack=None, run=None):
     name = f"{layout}.{fn.name}"
     prefix = author_namespace + "." if author_namespace else ""
     cert = f"_root_.{prefix}{name}.certified"
@@ -230,18 +230,18 @@ def _function(fn, abi, namespace, layout, data, author_namespace, functions, sta
     if abi.length is not None:
         pieces.append(_array(fn.pc, data, abi.width))
     local = abi.length is None and local_dispatch.selects(fn.rows, abi)
-    kinds = local_dispatch.witness_kinds(fn.rows, abi) if abi.length is None else ("empty", "one")
+    kinds = ("scalar",) if run else local_dispatch.witness_kinds(fn.rows, abi) if abi.length is None else ("empty", "one")
     branched = abi.length is None and (local or any(
         r.flow != "next" and r.tag != "bl" for f in (fn, *(functions[n] for n in reaches)) for r in f.rows[:-1]))
     plan = "jointPlan" if reaches else "accessPlan"
-    pieces.extend(_run(cert, kind, abi, branched, stack, plan, pc=fn.pc) for kind in kinds)
+    pieces.extend((run or _run)(cert, kind, abi, branched, stack, plan, pc=fn.pc) for kind in kinds)
     pieces.append(f"end {fn.name}\n")
     return "\n".join(pieces)
 
 
 def emit_witnesses(functions: dict[str, Function], interfaces: dict[str, Interface],
-                   namespace: str, layout: str, *, author_namespace: str = "") -> str:
-    """Emit a shared sparse image with an entry at each linked symbol."""
+                   namespace: str, layout: str, *, author_namespace: str = "", run=None) -> str:
+    """Emit a shared sparse image with an entry at each linked symbol. `run` writes the example of a proof by hand."""
     for component in namespace.split("."):
         _ident(component)
     if author_namespace:
@@ -262,7 +262,7 @@ def emit_witnesses(functions: dict[str, Function], interfaces: dict[str, Interfa
     stack = stack_witness.place(sites, data, stop, size) if size else None
     common = (_shared(sites, chunks, data, stop) if stack is None else
               _payload(sites, chunks, data) + stack.shared())
-    proofs = "\n".join(_function(fn, interfaces[k], namespace, layout, data, author_namespace, functions, stack)
+    proofs = "\n".join(_function(fn, interfaces[k], namespace, layout, data, author_namespace, functions, stack, run)
                        for k, fn in functions.items())
     return f"""namespace {namespace}.Concrete
 open CertiFFI.Card.Entry CertiFFI.Card.Entry.CallSafety
