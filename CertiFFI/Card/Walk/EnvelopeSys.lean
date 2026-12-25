@@ -195,17 +195,14 @@ structure SysPost (s t : State) (gpr' : Vector (BitVec 64) 31)
   vec : ∀ i : Fin 32, (t.regs._Z[i]).extractLsb' 0 128 = (s.regs._Z[i]).extractLsb' 0 128
   frame : ∀ q : BitVec 64, q.getLsbD 55 = false → el0ReadByte? t q = el0ReadByte? (seeReset s) q
 
-private theorem cfgLocs_sub_rebuild : ∀ l ∈ IsaWitness.Std.Cycle.InstrFrame.cfgLocs, l ∈ rebuildLocs := by
-  decide +kernel
-
 private theorem kept_of_agree {s t : State} {c : Translate.Cfg} {acc : AccessDescriptor}
     {w : BitVec 32} {sF : State}
     (B : Start Rat fullInventory s c acc w sF)
     (hAg : Agree rebuildLocs (seeReset s).regs (seeReset t).regs)
     (hcyc : UserCycle Rat fullInventory s t) :
     CycleReadyKept (seeReset t) ∧ userP (seeReset t) := by
-  have hS : Agree IsaWitness.Std.Cycle.InstrFrame.cfgLocs (seeReset s).regs (seeReset t).regs :=
-    fun l hl => hAg l (cfgLocs_sub_rebuild l hl)
+  have hS : Agree CertiFFI.Card.Rules.Release.Export.CycleKeepsUser.keepLocs (seeReset s).regs (seeReset t).regs :=
+    fun l hl => hAg l (CertiFFI.Card.Rules.Release.Export.S3RebuildCfg.keepLocs_sub l hl)
   have hP' : userP (seeReset t) := userP_det _ _ hS B.hP
   obtain ⟨hrun, hout, hnoexc, htEL0⟩ := hcyc
   have H := B.H

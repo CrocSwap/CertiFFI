@@ -23,12 +23,10 @@ def mpamFields : List Loc :=
    .MPAMVPM0_EL2,.MPAMVPM1_EL2,.MPAMVPM2_EL2,.MPAMVPM3_EL2,.MPAMVPM4_EL2,.MPAMVPM5_EL2,
    .MPAMVPM6_EL2,.MPAMVPM7_EL2].map Loc.bBitVec_64
 
-/-- The load and store inventory without the MPAM registers and without `SCTLR_EL1`. -/
-def shortReads : List Loc := ldstReads.filter fun l => decide (l ∉ mpamFields ++ guestFields)
-
-theorem shortBti : IsaWitness.Forms.Impl.BtiStep.btiReads ⊆ shortReads := by
-  have h : ∀ l ∈ IsaWitness.Forms.Impl.BtiStep.btiReads, l ∈ shortReads := by decide +kernel
-  exact fun _ hl => h _ hl
+/-- The load and store inventory without the MPAM registers, without `SCTLR_EL1`, and without BTYPE,
+which only the branch-target check before the access reads. -/
+def shortReads : List Loc :=
+  ldstReads.filter fun l => decide (l ∉ .pstate .BTYPE :: mpamFields ++ guestFields)
 
 namespace ShortReads
 variable {r r' : Regs} {k : Prog}

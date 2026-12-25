@@ -157,6 +157,6 @@ theorem jX_obsKeep {s t : State} (h : JX s) (hk : ObsKeep s t) (hc : WordCore wW
   · exact IsaWitness.Std.Cycle.InstrFrame.params_of_agree hR (by decide +kernel)
       (by decide +kernel) (by decide +kernel) hp
   · exact CycleKeepsUser.census_of_agree
-      (fun l hl => hR l (by simp [rebuildLocs, rLocs, hl])) hcen
+      (fun l hl => hR l (CertiFFI.Card.Rules.Release.Export.S3RebuildCfg.keepLocs_sub l hl)) hcen
 
 end CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun.CT0T6W2J

@@ -358,8 +358,9 @@ check your own if you use another one. The list may not be complete. If you miss
   Linux's source, not a proof.
 - **Faults in the chip.** Real processors have faults that our Arm model doesn't have. For at least two that Arm has
   published (X925 3273600 and A725 3711914) we don't know whether the firmware of our machine protects against them.
-- **Virtual machines that ran before.** They can leave settings behind that our conditions don't allow, for example a
-  value in MAIR_EL1, a hidden setting of the processor. We have not checked every other setting that they can change.
+- **Virtual machines that ran before.** They can leave hidden settings of the processor changed. We know one that
+  counts: a flag of the debug channel, which must not differ between the start of a call and the end of an interruption.
+  So it counts for runs that Linux interrupts or pauses. We have not checked every other setting that they can change.
 - **A known defect in our Arm model.** It assumes more order between memory accesses than Arm guarantees. It is not
   repaired yet. This matters most for theorems about several threads, and none of our three results and no pass uses
   those. For a single thread it matters if Linux, a device or another process uses the same memory at the same time, or

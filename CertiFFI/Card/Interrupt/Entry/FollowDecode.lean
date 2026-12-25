@@ -33,7 +33,8 @@ theorem followDecode {entry b f g : State} {w : BitVec 32} {i : Fin 20}
     {inv : InventoryWitnesses} {form : DecodedForm inv}
     (row : FullResidue entry P p w) (chip : CoreMatches (GB10.core i) entry.regs)
     (h : CyclePair P k p l s r a) (hr : CallFacts P r c) (ha : CallFacts P a d)
-    (save : SaveProfile r)
+    (low : r.regs.PSTATE.EL = 0#2) (ref : CertiFFI.Card.Walk.Unfaulted r.regs)
+    (pass : CertiFFI.Card.Walk.Unfaulted a.regs)
     (fr : FetchHyp (resetSeeV42 p.pre) c ar) (fa : FetchHyp (resetSeeV42 s) d aa)
     (rr : ReachExec (resetSeeV42 p.pre) f r dr w)
     (ra : ReachExec (resetSeeV42 s) g a da w)
@@ -48,7 +49,7 @@ theorem followDecode {entry b f g : State} {w : BitVec 32} {i : Fin 20}
     Replay.Decoded Rat (Related decoderObs replayWrites r.regs a.regs (PairMem P p.pre s))
       (CallFault P s p.pre a) w b a := by
   obtain ⟨agree,wr,wa⟩ := inputsAgree fr fa rr ra h.start
-    (h.right.el.symm.trans h.save.el) (h.left.el.symm.trans save.el)
+    (h.right.el.symm.trans h.save.el) (h.left.el.symm.trans low)
     ctrl ctrl' gp gp' got got' nr na decoderCovered decoderSplit
   have feat : r.regs.FeatureImpl = a.regs.FeatureImpl :=
     by
@@ -56,14 +57,14 @@ theorem followDecode {entry b f g : State} {w : BitVec 32} {i : Fin 20}
       have x := congrArg Regs.FeatureImpl e
       exact x
   rcases row with ordinary | ⟨op,rfl⟩
-  · have site := ordinary.site (replayInputs h hr ha save)
+  · have site := ordinary.site (replayInputs h hr ha ref pass)
       (BranchCalls.ofOff decoderClosed hr.controls.off ha.controls.off)
       chip h.start ctrl ctrl' (reachFrame fr rr) (reachFrame fa ra)
     have run := RefRun.ofDecoded dec (site.late (decoderReady fr rr))
     exact ⟨run,wr,wa,site.decoded ⟨RegPair.start _ agree,PairMem.start h.left h.right⟩ feat
       (fun q floor pos => ⟨decoderReady fr rr q floor pos,decoderReady fa ra q floor pos⟩) run.decode⟩
-  obtain ⟨b₀,ok,mem,regs⟩ := op.decode (systemInput chip ctrl fr rr save.zero)
-  obtain ⟨z,actual,memA,regsA⟩ := op.decode (systemInput chip ctrl' fa ra h.save.zero)
+  obtain ⟨b₀,ok,mem,regs⟩ := op.decode (systemInput chip ctrl fr rr ref)
+  obtain ⟨z,actual,memA,regsA⟩ := op.decode (systemInput chip ctrl' fa ra pass)
   have run := RefRun.ofDecoded dec (by intro x err; rw [ok] at err; cases err)
   have same : b₀ = b := by injection ok.symm.trans run.decode
   subst b₀

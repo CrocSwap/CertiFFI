@@ -17,9 +17,9 @@ variable {real : Type} [Sail.SailReal real]
   {Stop : State → State → State → exception → State → Prop}
   {R : List Loc} {okCall : {α : Type} → State → Call α → Prop}
 
-theorem mrsSite (_kit : Kit Rel Stop R replayWrites @okCall) (_sub : decoderReads ⊆ R)
+theorem mrsSite (_kit : Kit Rel Stop R replayWrites @okCall) (_sub : openReads decoderReads ⊆ R)
     {w : BitVec 32} (word : MrsWord w) {m a : State}
-    (_bt : m.regs.PSTATE.BTYPE = 0#2)
+    (_ref : CertiFFI.Card.Walk.Unfaulted m.regs) (_act : CertiFFI.Card.Walk.Unfaulted a.regs)
     (_pr : TpidrProfile m.regs) (_pa : TpidrProfile a.regs)
     (_sites : SimdAccess.el2Sites m.regs = SimdAccess.el2Sites a.regs)
     (_tls : Register.TPIDR_EL0.get m.regs = Register.TPIDR_EL0.get a.regs) :

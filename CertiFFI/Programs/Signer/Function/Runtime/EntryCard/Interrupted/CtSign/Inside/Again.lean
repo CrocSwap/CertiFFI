@@ -153,8 +153,8 @@ theorem Returned.cursor {code : Text} {e s t : State} {pc : BitVec 64} {w : BitV
   have N : NextWordFacts fullInventory (seeReset t) b0 b1 b2 b3 :=
     ⟨⟨c, acc, ha, scope, cur.small c hin.cfg⟩, by rw [at']; exact cur.ready.aligned,
       by rw [at']; exact code', cls, l, i, e', k', retry⟩
-  have hS : Agree cfgLocs (seeReset s).regs (seeReset t).regs :=
-    fun l hl => ag l (rLocs_sub _ (List.mem_append_left _ (List.mem_append_left _ hl)))
+  have hS : Agree CertiFFI.Card.Rules.Release.Export.CycleKeepsUser.keepLocs (seeReset s).regs (seeReset t).regs :=
+    fun l hl => ag l (CertiFFI.Card.Rules.Release.Export.S3RebuildCfg.keepLocs_sub l hl)
   have start := S3RebuildStart.start_of_entry (real := Rat) (s := t)
     ⟨rdy.aa64el0, rdy.noAArch32Above, rdy.implementationParameters,
       rdy.securityEncoding, rdy.census, hc.intCfg, hc.nonSecure, hc.gcsEnRes0,

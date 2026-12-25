@@ -60,10 +60,10 @@ theorem ofEntry (chip : ChipPremises s) (os : OsMaintainedPremises s)
     ⟨os.software,os.debugOff,os.catchQuiet,os.cycleReady⟩⟩,run.hnoReset,os.noStep,
     run.hnoIllegal,chip.intCfg,os.syncCfg,chip.nonSecure,tge,irq,dit,ssbs,bti,chip.gcsEnRes0⟩
 
-theorem interrupt (h : EarlyControls s) (bt : s.regs.PSTATE.BTYPE = 0#2)
+theorem interrupt (h : EarlyControls s)
     {v : BitVec 64} (cfg : Translate.cfgAt s v = some c) (host : c.regime = .Regime_EL20) :
     InterruptReady s :=
-  ⟨⟨h.ready.el0,h.dit,h.ssbs,h.bti,bt⟩,⟨h.ready.cfg.debugOff,
+  ⟨⟨h.ready.el0,h.dit,h.ssbs,h.bti⟩,⟨h.ready.cfg.debugOff,
     ⟨h.ready.el0,h.ready.aarch64,h.ready.noAArch32Above,h.ready.securityEncoding,
       h.ready.aa64el0,h.ready.census.pmuCounters⟩,h.ready.cfg.cycleReady,h.noReset⟩,
     h.config,IsaWitness.ModelIface.Step.Export.GprsScope.el20_of_cfgAt cfg host,h.tge,h.irq⟩
@@ -79,7 +79,7 @@ open S3RebuildCfg
 /-- Rebuild debug answers from the reached decoder and carry census from the
 cycle start, following CycleKeepsUser.cycleKeeps_gen without a form inventory. -/
 private theorem after {sMid u : State} (hU : UserReadyCycle s)
-    (hW : ExecW sMid sMid) (hS : Agree cfgLocs s.regs u.regs)
+    (hW : ExecW sMid sMid) (hS : Agree CertiFFI.Card.Rules.Release.Export.CycleKeepsUser.keepLocs s.regs u.regs)
     (hM : Agree midLocs sMid.regs u.regs)
     (hED : u.regs.bank_BitVec_32 ._EDSCR = sMid.regs.bank_BitVec_32 ._EDSCR)
     (htEL : u.regs.PSTATE.EL = 0#2) (hSEE : Register.SEE.get u.regs < 0) :

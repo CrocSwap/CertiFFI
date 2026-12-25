@@ -240,7 +240,8 @@ def shown(parts, asked):
     # A definition inside a namespace gets its full name in front.
     texts = [*layouts, *(d["text"] if d["name"] == d["written"] else f"{d['name']}:\n{d['text']}"
                          for d in definitions.values()), *(p["certify"] for p in parts)]
-    text = "YOUR CLAIM AND YOUR MODEL, as they stand in the author file:\n"
+    text = ("YOUR CLAIM AND YOUR MODEL, as they stand in the author file, without the comments before and after each "
+            "definition (a `/-- -/` comment stays):\n")
     if sum(t.count("\n") + 1 for t in texts) > SHOWN:
         model = [p["certify"].split()[-1] for p in parts]
         text += ((f"Model: {model[0]}" if len(model) == 1 else f"Models in the same order: {', '.join(model)}")
@@ -259,8 +260,10 @@ def shown(parts, asked):
     model = [p["certify"].split()[-1] for p in parts]
     compiled = [f"`{n}`" for n, d in definitions.items() if not d["printed"] and not d["type"]]
     if compiled:
-        text += (f"WARNING: Lean's reading of {', '.join(compiled)} is not shown, because Lean rewrites a match or a "
-                 "recursion. Read your own text of it.\n")
+        names = ", ".join(compiled[:-1]) + " and " * (len(compiled) > 1) + compiled[-1]
+        text += (f"WARNING: for {names} you see only your own text, not how Lean reads it, because Lean rewrites a match "
+                 f"or a recursion. This is a limit of the tool, not a fault found in {names}. Check the brackets in your "
+                 "text yourself.\n")
     return text
 
 
@@ -268,8 +271,10 @@ def shown_warnings(parts):
     """The warnings about the names and arguments of the shown text. They stand above the request and the claim
     (R3 1bf7, notes.md)."""
     model = [p["certify"].split()[-1] for p in parts]
-    text = "".join(f"WARNING: The name {name}. It may look like another letter. Check that you mean this name.\n"
-                   for name in dict.fromkeys(l for p in parts for l in p["letters"]))
+    # A character or a text in quotes is no name (row 17).
+    kinds = {l: "text" if l.startswith(("`\x27", "`\"")) else "name" for p in parts for l in p["letters"]}
+    text = "".join(f"WARNING: The {kind} {letter}. It may look like another letter. Check that you mean this {kind}.\n"
+                   for letter, kind in kinds.items())
     for m, p in zip(model, parts):
         # `#2` is the second argument, which has no name in the model.
         named = [a for a in p["unused"] if not a.startswith("#")]
@@ -442,15 +447,16 @@ def _names(text, keyword):
     return re.findall(rf"(?m)^\s*(?:noncomputable\s+)?{keyword}\s+([A-Za-z_][A-Za-z_0-9.]*)", masked)
 
 
-def _helpers(text):
-    """Definitions to unfold. A recursive one could be unfolded without end, so it stays closed."""
+def _helpers(text, model=None):
+    """Definitions to unfold, with a model only those that it uses. A recursive one could be unfolded without end, so it
+    stays closed."""
     parts = re.split(r"(?m)^(?=\s*(?:noncomputable\s+)?(?:def|abbrev|theorem|certify|layout|open)\b)", typed_spec._headers(text))
     reached = {m[1]: part[m.end():] for part in parts
               if (m := re.match(r"\s*(?:noncomputable\s+)?def\s+([A-Za-z_][A-Za-z_0-9.]*)", part))}
     reached = {n: {k for k in reached if re.search(rf"(?<![\w.]){re.escape(k)}(?!\w)", body)} for n, body in reached.items()}
     for _ in reached:
         reached = {n: used.union(*(reached[k] for k in used)) for n, used in reached.items()}
-    return [n for n in _names(text, "def") if n not in reached.get(n, ())]
+    return [n for n in _names(text, "def") if n not in reached.get(n, ()) and (model is None or n in reached.get(model, ()))]
 
 
 # Above this number of combinations of decisions a proof by cases takes minutes or does not finish.
@@ -670,10 +676,14 @@ def _author(text, ns, attempt, cases=None, *, short=False, divided={}):
             return rendered, layout, name, arr
         if kind == "table":
             table = table_spec.TABLE
+            # The two sides may still differ in brackets and order. A failed ac_rfl leaves the goal as it was, and
+            # with_reducible keeps it from computing with the numbers. A heartbeat limit is not possible here: inside a
+            # proof `set_option maxHeartbeats` changes nothing, and `first` does not catch a timeout.
+            last = "" if short else " <;> first | with_reducible ac_rfl | skip"
             rendered += (f"\n    by simp (disch := first | omega | (simp only [*]; first | "
                          f"exact {table}.mask_lt _ _ (by decide) | exact {table}.width_lt _ (by decide) "
                          f"| decide)) only [{layout}.{name}.tableValue, {match[1]}, List.getElem?_eq_getElem, "
-                         f"Option.getD_some, dite_eq_left, {table}.low_index, BitVec.xor_comm]\n")
+                         f"Option.getD_some, dite_eq_left, {table}.low_index, BitVec.xor_comm]{last}\n")
             return rendered, layout, name, arr
         if kind == "struct":
             proof = _structs(text, f"{layout}.{name}", match[1], interfaces[name], (cases or {}).get(name, 1), short)
@@ -687,9 +697,13 @@ def _author(text, ns, attempt, cases=None, *, short=False, divided={}):
             rules += f", {layout}.{name}.FixedLoop.rotateLeft32"
         start = "first | rfl | " if arr else ""
         if arr and kind is None:
-            start += (f"((try simp [{match[1]}, List.foldl_append, List.count_append, "
-                      f"List.count_cons, BitVec.ofNat_add, {PLAIN}, {CONDITIONS}]) "
-                      f"<;> {CASES}) | ")
+            # Then the same with the author's helpers unfolded. Their full names cannot mean a definition of the library.
+            # The last attempt below does without them, so an open goal shows a helper by its name.
+            helpers = "".join(f"_root_.{n}, " for n in _helpers(text, match[1]) if n != match[1])
+            for more in ("", helpers) if helpers and not short else ("",):
+                start += (f"((try simp [{match[1]}, {more}List.foldl_append, List.count_append, "
+                          f"List.count_cons, BitVec.ofNat_add, {PLAIN}, {CONDITIONS}]) "
+                          f"<;> {CASES}) | ")
         if not arr and name in (cases or {}):
             scalar = "CertiFFI.Card.Entry.CallSafety.Scalar"
             hidden = ", ".join([*(f"{scalar}.{lemma}" for lemma in ("mask_low", "low_sub", "low_or", "low_const")),
@@ -819,6 +833,19 @@ def wrong_type(detail, models):
     m = re.search(r"(?:Application type|: Type) mismatch(?:: The argument)?\n  (\S+)\nhas type\n((?:  .*\n)+)"
                   r"but is expected to have type\n((?:  .*(?:\n|$))+)", detail)
     return [" ".join(part.split()) for part in m.groups()] if m and m[1] in models else None
+
+
+def first_error(detail):
+    """Lean's first error, if Lean could not read a part of the file and went on with a hole (`sorry`) in its place. What it says
+    about the comparison after that says nothing, and a proof would not help. Else None."""
+    if not (re.search(r"(?<![\w.'])sorry(?![\w.'])", value_goals(detail)) or "declaration uses `sorry`" in detail):
+        return None
+    errors = re.split(r"(?m)^(?=(?:error: )?(?:\S*/)?Author\.lean:\d+:\d+: )", detail)
+    texts = [re.sub(r"^(?:error: )?(?:\S*/)?Author\.lean:\d+:\d+: (?:error(?:\([^)]*\))?: )?", "", e).strip() for e in errors]
+    # Errors of the comparison itself are no cause.
+    after = ("unsolved goals", "declaration uses", "Tactic `", "(deterministic) timeout")
+    first = next((t for t in texts if t and not t.startswith(after)), None)
+    return first.split("\n\nHint:")[0] if first else None
 
 
 def other_widths(has, needs, text):
@@ -1001,7 +1028,7 @@ def summary(report):
 
 # The guide holds the full list. `At` in the theorem is the exact condition.
 INTERRUPTED = (
-    "for more than the certificate: a direct call, a GB10 core under Linux at EL2, declared memory in "
+    "for more than the certificate: a GB10 core under Linux at EL2, declared memory in "
     "ordinary RAM with no second mapping of a writable byte, no other thread taking part, no instruction "
     "fetched through an address translation that the architecture leaves open, and a kernel that gives back "
     "the same registers, declared memory and processor settings after every interruption. The processor and "
@@ -1026,12 +1053,19 @@ _TABLE = 'docs/MATRIX.md, section "Comparisons"'
 # message-4 (R3 d3959/message-4-*.txt, D3979, D3990), line 3 and the fixed bullets of CONDITIONS. The section named
 # in CONDITIONS holds the certificate's other conditions (test_premises.GUIDE_ONLY).
 # D4041 (R3 de23, tasks-745b REPORT6): near the top in every form; the block by the claim stays as it is.
-NOT_ASKED = "The tool does not check that your model is what was asked for."
+def not_asked(report):
+    """The line names the models: a first-time reader asked which model it means (R3 batch2-first-reader.md)."""
+    models = [f"`{m}`" for m in dict.fromkeys(c["model"] for c in report["accepted"]["certificates"])]
+    if len(models) == 1:
+        return f"The tool does not check that your model, {models[0]}, is what was asked for."
+    return f"The tool does not check that your models, {', '.join(models[:-1])} and {models[-1]}, are what was asked for."
+
+
 PLACES = ("This pass does not cover a program in a virtual machine, as on many rented servers, or a processor without "
-          "FEAT_LSE2 or with FEAT_MTE2. More conditions are below.")
-DEPENDS = ("The part of the result that this pass checks depends only on the arguments in the certify line. If your "
-           "function has another argument, or another part of one, that has no effect on it. Check that this is what "
-           "was asked for.")
+          "FEAT_LSE2 or with FEAT_MTE2. We have not checked every hidden setting that a virtual machine can leave "
+          "behind. One that ran earlier on the same computer may break a condition. More conditions are below.")
+DEPENDS = ("Only the arguments in the certify line affect the part of the result that this pass checks. Another argument "
+           "of your function, or another part of one, has no effect on that part. Check that this is what was asked for.")
 TIME = "This pass says nothing about time. It does not show that the function is constant-time."
 SECTION = '"What a pass means and assumes"'
 UNCHECKED = f"CONDITIONS, not checked by the tool. Only a selection: read {SECTION} in docs/MATRIX.md."
@@ -1082,15 +1116,17 @@ def uninterrupted(report):
     """The line right under PASS (D3958, R3 6278): a pass covers only calls without an interrupt."""
     without = ("calls that run from the first instruction to the return without an interrupt, a page fault or a "
                "signal.")
+    nothing = ("On Linux an interrupt can come at any time. For a call that is interrupted this pass proves nothing. "
+               "That is a limit of the proof, not a fault found in your function.")
     if report.get("abi") == "struct":
-        return f"This pass covers only {without} On Linux an interrupt can come at any time. {struct_text.INTERRUPTED}\n"
+        return f"This pass covers only {without} {nothing} {struct_text.INTERRUPTED}\n"
     if "interrupted" not in report:
         # message-4 (D3979): what `--interrupted` covers, and that signals stay out.
-        return (f"This pass covers only {without} On Linux an interrupt can come at any time. With `--interrupted` "
+        return (f"This pass covers only {without} {nothing} With `--interrupted` "
                 "the tool also tries to prove what holds after interrupts and page faults, but not after signals.\n")
     asked = report["interrupted"]
     if not asked.get("symbols"):
-        return (f"This pass covers only {without} On Linux an interrupt can come at any time. The tool found no "
+        return (f"This pass covers only {without} {nothing} The tool found no "
                 "result for such calls, see NO RESULT FOR INTERRUPTED RUNS below.\n")
     line = (f"The certificate covers only {without} For interrupts and page faults, see INTERRUPTED RUNS below.")
     if asked.get("missing"):
@@ -1109,14 +1145,15 @@ def files(report):
     named = [f"`{fn}`" + (f" at {at[fn]:#x}" if fn in at else "") for fn in functions]
     if len(functions) == 1:
         about = f"the function {named[0]}"
-        copies = f"copies of `{functions[0]}`"
+        copies = f"copies of `{functions[0]}` that the compiler put into other functions or made into a separate function"
     else:
         about = "the functions " + ", ".join(named[:-1]) + " and " + named[-1]
-        copies = "copies of these functions"
+        copies = "copies of these functions that the compiler put into other functions or made into separate functions"
     local = ", with local changes" if f["local"] else ""
     return (f"This pass is about {about} in {f['elf']} (sha256 {f['elf_sha256']}). It does not cover another build, "
-            f"or {copies} that the compiler put into other functions. If the file that you use has another hash, or "
-            "if you now have a newer commit of CertiFFI, run the tool again.\n"
+            f"or {copies}, such as `{functions[0]}.constprop.0`. If the file that you use has another hash, run "
+            "the tool again. Do the same if you now have a newer commit of CertiFFI, because a newer commit can refuse a "
+            "program that an older one passed, or name other conditions.\n"
             f"Author file: {f['author']}, sha256 {f['author_sha256']}.\n"
             f"CertiFFI commit {f['head']}{local}.\n")
 
@@ -1333,7 +1370,7 @@ def own_lines(text):
     fields = {}
     for name, kind in re.findall(r"([^\W\d][\w']*)\s*:\s*([UI](?:8|16|32|64))\s*@\s*\d", blank):
         fields[name] = kind if fields.get(name, kind) == kind else ""
-    again, model = {}, None
+    again, every, model = {}, {}, None
     for line in code:
         if m := re.match(r"\s*(?:def|abbrev)\s+([\w'.]+)", line):
             model = m[1]
@@ -1343,6 +1380,9 @@ def own_lines(text):
             # R1 5537 no. 3: a name bound again by `let` or `fun` may be a natural number there.
             for m in re.finditer(r"\blet\s+(?:mut\s+|rec\s+)?([^:=←]*?)(?::|=|←|$)|(?:\bfun\b|λ)([^=↦]*?)(?:=>|↦|$)", line):
                 again.setdefault(model, set()).update(re.findall(r"[\w']+", m[1] or m[2] or ""))
+            # Every name that a `let`, a `have`, a function or a pattern binds, once for each time.
+            for m in re.finditer(r"\b(?:let|have)\b([^:=←]*)|(?:\bfun\b|λ)([^=↦]*)|(?<!\|)\|(?!\|)([^=|]*)=>", line):
+                every.setdefault(model, []).extend(re.findall(r"[^\W\d][\w']*", next(filter(None, m.groups()), "")))
     out, model, head, binders, last = [], None, 0, {}, ""
     for number, line in enumerate(code, 1):
         previous, first = last, offset
@@ -1396,8 +1436,10 @@ def own_lines(text):
                     or after.startswith(("*", "/", "%", "^", ">>>", "<<<", "."))
                     or any(a <= first + m.start() and first + m.end() <= b for a, b in signs)):
                 continue
+            given = re.search(r"\blet\s+([^\W\d][\w']*)\s*(?::[^=;]*)?:=$", before) if re.match(r";|$", after) else None
             out.append(dict(kind="minus", model=model, line=number, text=f"{x} - {c}", name=x, number=c,
-                            width=width(x)))
+                            width=width(x), given=given and given[1],
+                            bound=list(every.get(model, ()))))
     return out
 
 
@@ -1406,10 +1448,23 @@ def own_notes(own, wraps_places=()):
     setWidth); a difference not if the wrapping check names a text on its line that contains it (R3 ff7f)."""
     def bare(text):
         return re.sub(r"\s+", "", text)
+    def reported(p, q):
+        """Whether the wrapping check's place `q` says that the difference `p` wraps. It contains the difference. Or it is a
+        test below, without arithmetic of its own, on the name that `let` gave the difference, and nothing else in it can
+        be the cause. In doubt the note stays."""
+        text = q.get("text", "")
+        if q["model"] != p["model"] or q.get("kind", "decide") in wraps.HINTS and q["kind"] != "skip":
+            return False
+        if q["line"] <= p["line"] <= q.get("last", q["line"]) and re.search(
+                rf"(?<![\w'.]){re.escape(bare(p['text']))}(?![\w#.])", bare(text)):
+            return True
+        names = re.findall(r"(?<![\w'.])[^\W\d][\w']*", text)
+        return bool(p.get("given") and q.get("kind", "decide") in ("decide", "skip") and q["line"] >= p["line"]
+                    and not re.search(r"[-+*^]", text) and p["given"] in names
+                    and [n for n in names if n in p["bound"]] == [p["given"]] and p["bound"].count(p["given"]) == 1)
     lines, count = [], {}
     for p in own:
-        if p["kind"] == "minus" and any(q["model"] == p["model"] and q["line"] == p["line"] and re.search(
-                rf"(?<![\w'.]){re.escape(bare(p['text']))}(?![\w#.])", bare(q.get("text", ""))) for q in wraps_places):
+        if p["kind"] == "minus" and any(reported(p, q) for q in wraps_places):
             continue
         # Each kind on its own, so that three notes of one kind do not hide a place of another.
         key = p["model"], p["kind"]
@@ -1418,7 +1473,7 @@ def own_notes(own, wraps_places=()):
             continue
         shown = p["text"] if len(p["text"]) <= 60 else p["text"][:57] + "..."
         if p["kind"] == "longer":
-            lines.append(f"NOTE  `{shown}` in {p['model']}, line {p['line']} of the author file, makes a longer word and fills it with 0 bits. "
+            lines.append(f"NOTE  `{shown}` in {_where(p)} makes a longer word and fills it with 0 bits. "
                          f"If the number is signed and negative, its value changes: -1 becomes {(1 << p['known']) - 1}. "
                          "`signExtend` keeps the value. Check which one you mean.")
         elif p["kind"] == "cut" and not p["known"]:
@@ -1438,9 +1493,33 @@ def own_notes(own, wraps_places=()):
             lines.append(f"NOTE  `{shown}` in {p['model']}, line {p['line']} of the author file, wraps for every `{p['name']}` below "
                          f"{p['number']} if the numbers are unsigned{example}. The check on wrapping does not report "
                          "this. Check that it can't happen, or that it is meant.")
-    lines += [(f"There are {n - wraps.SHOWN} more such places in {model}." if n - wraps.SHOWN > 1 else
-               f"There is 1 more such place in {model}.") for (model, _), n in count.items() if n > wraps.SHOWN]
+    lines += [_more(kind, model, n - wraps.SHOWN) for (model, kind), n in count.items() if n > wraps.SHOWN]
     return lines
+
+
+def _more(kind, model, n):
+    """The places of one kind that are not shown."""
+    if kind == "minus":
+        return (f"There are {n} more differences of this kind in {model}." if n > 1 else
+                f"There is 1 more difference of this kind in {model}.")
+    many, one = {"longer": ("make a longer word", "makes a longer word"),
+                 "cut": ("cut a number, or may cut it", "cuts a number, or may cut it")}[kind]
+    return f"There are {n} more places in {model} that {many}." if n > 1 else f"There is 1 more place in {model} that {one}."
+
+
+def found_nothing(report):
+    """A search that returns a pointer: what it gives without `or null` if there is no such element."""
+    lines = report["accepted"].get("interface", ())
+    names = [re.match(r"certify(?:\w+\.)*(\w+)", line)[1] for line in lines
+             if re.search(r"returnsptr\w+@x\d+(?!\d|ornull)", line)]
+    if not names:
+        return ""
+    head = f"For {', '.join(f'`{n}`' for n in names)}: if" if len(lines) > 1 else "If"
+    return f"{head} nothing is found, the result is the address directly behind the array, not 0.\n"
+
+
+FIELDS = ("The tool does not see your source code. Check that the names, types and places of the fields in the layout line "
+          "are those of the struct there.")
 
 
 # R3 last-package.txt no. 4.
@@ -1451,28 +1530,83 @@ ROUNDS = ("In your model, `/` or `%` works on `toInt`. For a negative number the
 
 def sign_notes(text):
     """Rows 52 and 71: one NOTE for each test of the sign of a difference, in the definitions of the author file."""
-    out = []
-    for p in sign_tests.tests(typed_spec._headers(text)):
-        x, y, less, types = p["a"], p["b"], p["less"], p["types"]
-        shown = p["text"] if len(p["text"]) <= 60 else p["text"][:57] + "..."
-        plain = all(re.fullmatch(r"[\w']+", v) for v in (x, y))
-        meant = f'"{x} is {"" if less else "not "}less than {y}"'
-        # R3 1bf7: a written number stays as it is, without .toInt, if it fits the signed range of the type.
-        numbers = {v: _value(v) for v in (x, y) if re.fullmatch(r"\d+|0[xX][0-9a-fA-F]+", v)}
-        width = next((types[v] for v in (x, y) if v not in numbers and v in types), None)
-        if numbers and not (width and all(-(1 << (width - 1)) <= n < 1 << (width - 1) for n in numbers.values())):
-            plain = False
-        if any(v not in numbers and types.get(v) != width for v in (x, y)):
-            width = None
-        side = {v: v if v in numbers else f"{v}.toInt" for v in (x, y)}
-        example = (f": for {x} = {-(1 << (width - 1))} and {y} = 1 it is {'false' if less else 'true'}"
-                   if width and plain and not numbers and p["compares"] else "")
-        proposal = ((f"write `{side[x]} < {side[y]}`" if less else f"write `{side[y]} ≤ {side[x]}`") if plain
-                    else "compare them directly with `toInt` on both sides")
-        out.append(f"NOTE  `{shown}` in {p['model']}, line {p['line']} of the author file, looks at the sign of the wrapped difference. If "
-                   f"the difference does not fit, this is not the same as {meant}{example}. This pass is about "
-                   f"the model with that meaning. If you meant the comparison of two signed numbers, {proposal} "
-                   "and run the tool again.")
+    return [line for p in sign_tests.tests(typed_spec._headers(text)) if (line := _sign_note(p))]
+
+
+def _sign_note(p):
+    x, y, less, types = p["a"], p["b"], p["less"], p["types"]
+    shown = p["text"] if len(p["text"]) <= 60 else p["text"][:57] + "..."
+    plain = all(re.fullmatch(r"[\w']+", v) for v in (x, y))
+    meant = f'"{x} is {"" if less else "not "}less than {y}"'
+    # R3 1bf7: a written number stays as it is, without .toInt, if it fits the signed range of the type.
+    numbers = {v: _value(v) for v in (x, y) if re.fullmatch(r"\d+|0[xX][0-9a-fA-F]+", v)}
+    width = next((types[v] for v in (x, y) if v not in numbers and v in types), None)
+    if numbers and not (width and all(-(1 << (width - 1)) <= n < 1 << (width - 1) for n in numbers.values())):
+        plain = False
+    if any(v not in numbers and types.get(v) != width for v in (x, y)):
+        width = None
+    side = {v: v if v in numbers else f"{v}.toInt" for v in (x, y)}
+    example = (f": for {x} = {-(1 << (width - 1))} and {y} = 1 it is {'false' if less else 'true'}"
+               if width and plain and not numbers and p["compares"] else "")
+    proposal = ((f"write `{side[x]} < {side[y]}`" if less else f"write `{side[y]} ≤ {side[x]}`") if plain
+                else "compare them directly with `toInt` on both sides")
+    return (f"NOTE  `{shown}` in {_where(p)} looks at the sign of the wrapped difference. If "
+            f"the difference does not fit, this is not the same as {meant}{example}. This pass is about "
+            f"the model with that meaning. If you meant the comparison of two signed numbers, {proposal} "
+            "and run the tool again.")
+
+
+def _where(p):
+    """The place of a note. What only the compiled definition shows has no line."""
+    return f"{p['model']}, line {p['line']} of the author file," if p.get("line") else f"{p['model']}, as Lean reads it,"
+
+
+def _same(text):
+    """The names and numbers of a piece of a model, sorted, to compare two spellings: `x.signExtend 64` in the text is
+    `BitVec.signExtend 64 x` in the compiled form."""
+    text = re.sub(r"\b(0[xX][0-9a-fA-F]+|\d+)(?:#\d+)?", lambda m: str(_value(m[1])), text)
+    return tuple(sorted(w for w in re.findall(r"[^\W\d][\w']*|\d+", text) if w not in ("BitVec", "U", "U8", "U16", "U32")))
+
+
+def from_compiled(text, meaning, report):
+    """What the message says about signs, division and width, read in the compiled definitions (accept.lean, `Meaning`).
+
+    The search in the text gives the line and the author's spelling of a place. The compiled definitions decide what
+    the signs mean, add the places that the text search did not find, and take away a sign note on a difference that
+    always fits. `meaning` has one entry for each certify line; without all of them nothing changes."""
+    if not meaning or any(m is None for m in meaning):
+        return {}
+    code = typed_spec._headers(text)
+    words = {w for m in meaning for w in m["words"]}
+    for ascii_, sign in (("<=", "≤"), (">=", "≥")):
+        if sign in words and sign not in code and ascii_ in code:
+            words = words - {sign} | {ascii_}
+    out = dict(unsigned=_readings(words), divides=any(m["divides"] for m in meaning),
+               rounds=any(m["rounds"] for m in meaning))
+    last = lambda name: name.split(".")[-1]
+    unique = lambda key: list({json.dumps(t, sort_keys=True): t for m in meaning for t in m[key]}.values())
+    compiled = unique("tests")
+    written = [dict(p, key=(last(p["model"]), p["less"], _same(p["a"]), _same(p["b"]))) for p in sign_tests.tests(code)]
+    key = lambda t: (last(t["model"]), t["less"], _same(t["a"]), _same(t["b"]))
+    # Only the same test with the same operands takes a note away, and only if no other test looks like it.
+    fits = {key(t) for t in compiled if t["exact"]} - {key(t) for t in compiled if not t["exact"]}
+    places = [p for p in written if p["key"] not in fits]
+    for model in dict.fromkeys(t["model"] for t in compiled):
+        here = [t for t in compiled if t["model"] == model and not t["exact"]]
+        seen = [p["key"] for p in places if p["key"][0] == last(model)]
+        new = [t for t in here if key(t) not in seen]
+        # The two searches can write one place in two ways. So add no more than the compiled one has in addition.
+        for t in new[:max(0, len(here) - len(set(seen)))]:
+            places.append(dict(t, types=dict.fromkeys((t["a"], t["b"]), t["width"]) if t["width"] else {}))
+    out["signs"] = [_sign_note(p) for p in places]
+    own = list(report.get("own", ()))
+    for t in unique("longer"):
+        if not any(p["kind"] == "longer" and last(p["model"]) == last(t["model"]) and p["bits"] == t["bits"]
+                   and set(_same(t["text"])) <= set(_same(p["text"])) for p in own):
+            operand = t["text"] if re.fullmatch(r"[\w'.]+", t["text"]) else f"({t['text']})"
+            own.append(dict(kind="longer", model=t["model"], line=None, text=f"{operand}.setWidth {t['bits']}",
+                            bits=t["bits"], known=t["known"]))
+    out["own"] = own
     return out
 
 
@@ -1611,6 +1745,11 @@ def unsigned(text):
                 found.update(re.findall(r"<=|>=|≤|≥|<|>", re.sub(r"<\||\|>|>>>|<<<|=>|->|<-", "", piece)))
         found.update(">>>" for _ in re.findall(">>>", line))
         found.update(re.findall(r"\b(ult|ule|udiv|umod|slt|sle|toInt|sshiftRight|sdiv|srem|smod)\b", line))
+    return _readings(found)
+
+
+def _readings(found):
+    """Hint E for these signs, in their fixed order."""
     u = [x for x in _UNSIGNED if x in found]
     s = [x for x in _SIGNED if x in found]
 
@@ -1713,7 +1852,7 @@ def conditions(report):
     if report["abi"] == "record":
         grant = ("Every declared field must be readable. The base must be aligned to the "
                  "largest field size and the full span including padding must end at or below 2^55. "
-                 "The count register must hold the number of records.")
+                 "The count register must hold the number of records in all 64 bits.")
     if report["abi"] == "search":
         grant = ("Every declared array must be readable over its full length, even past the element "
                  "where the loop stops. Each must be aligned to its element size, with exclusive end "
@@ -1726,7 +1865,7 @@ def conditions(report):
                     "own element size. The destination, and every source element, must end at or below 2^55."),
             "overlap": ("a read/write destination "
                         "and readable source with equal word counts and live reads on overlap",
-                        " The count register must hold the common word count. Both arrays must be "
+                        " The count register must hold the common word count in all 64 bits. Both arrays must be "
                         "initialized, four-byte aligned and end at or below 2^55."),
             "fixed": ("four initialized read/write words",
                       " The four words must be four-byte aligned and end at or below 2^55."),
@@ -1747,8 +1886,8 @@ def conditions(report):
             "separate from the code. Each of them must be readable by the program at one address only, "
             "apart from tagged forms, and hold no page-table entries. SP must be a multiple of 16, at least "
             f"{size} and at most 2^55. Nothing is assumed about the contents of those bytes. "
-            "The function restores SP and X18 through X30. It changes no byte outside those "
-            f"{size} stack bytes, whose contents on return are not specified. It need not clear them, "
+            "The function restores SP and X18 through X30. It changes no byte that the program can "
+            f"read, apart from those {size} stack bytes. Their contents on return are not specified. It need not clear them, "
             "so spilled values, including secrets, can remain there.")
     return UNCHECKED + "\n" + "".join(f"- {b}\n" for b in [*bullets, *fixed])
 
@@ -1756,7 +1895,9 @@ def conditions(report):
 def interrupted_runs(report):
     """INTERRUPTED RUNS and NO RESULT FOR INTERRUPTED RUNS, as before message-4."""
     asked = report.get("interrupted", {"symbols": (), "missing": {}})
-    proved = [f"{fn}.interrupted" for fn in asked["symbols"]]
+    # The full name of the theorem, as Lean has it (known-open 16).
+    full = {c["theorem"].split(".")[-2]: c["theorem"].rsplit(".", 1)[0] for c in report["accepted"]["certificates"]}
+    proved = [f"{full.get(fn, fn)}.interrupted" for fn in asked["symbols"]]
     ask = "This theorem asks" if len(proved) == 1 else "These theorems ask"
     head = (f"a second theorem, {proved[0]}, compares interrupted executions with the certified run. It is "
             "proved only under the assumptions below. Its statement is built from the exact statement of the certificate, but "
@@ -1812,7 +1953,7 @@ def passed(report):
     claim = shown(report["shown"], asked) if "shown" in report else asked
     return (f"PASS  {theorem}\n"
             f"{uninterrupted(report)}"
-            f"{NOT_ASKED}\n"
+            f"{not_asked(report)}\n"
             f"{PLACES}\n"
             f"{narrow(report)}"
             f"{result_regs.lines(report)}"
@@ -1826,6 +1967,8 @@ def passed(report):
             f"{DEPENDS}\n"
             f"{struct_text.hints(report)}"
             f"{pointers(report)}"
+            f"{found_nothing(report)}"
+            + (FIELDS + "\n" if report["abi"] == "record" else "")
             + (report["unsigned"] + "\n" if report.get("unsigned") else "")
             + (ROUNDS + "\n" if report.get("rounds") else "")
             + (BY_ZERO + "\n" if report.get("divides") else "")
@@ -1835,8 +1978,7 @@ def passed(report):
             f"WHAT IS PROVED: for every call that meets the conditions, there is a run without interruption to the "
             f"return address in X30 with the model result, and with {preserved(report)} preserved. "
             f"{struct_text.UNCHANGED if report['abi'] == 'struct' else ''}{NO_OTHER}\n"
-            + ("For a function that calls another one, the declared code includes the code of every "
-               "function it reaches.\n" if report.get("calls") else "")
+            + (reached(report) if report.get("calls") else "")
             + f"{interrupted_runs(report)}"
             f"{conditions(report)}"
             f"{struct_text.assertions(report)}").rstrip("\n")
@@ -1859,6 +2001,8 @@ def _summary(report):
                         "Look first which width your function really returns, then change the certify line or the "
                         "model. If you cut the result in the model, for example with setWidth 8, the certificate is about the "
                         "cut value: 300 becomes 44. Check that this is what was asked for." + also)
+            if report.get("first_error"):
+                return f"Author check failed. See {report.get('author_errors', 'Author.log')}\n{report['first_error']}{also}"
             if report.get("value_goals"):
                 label = ("Value goal for pass 2. Check the model or supply a pure proof."
                          if report["attempt"] == 1 else
@@ -1889,19 +2033,22 @@ def _summary(report):
             # The certificate and its examples are built before these two.
             weaker = "\n" + FIRST_ONLY if stage in ("Gen.Retry", "Gen.Interrupted") else ""
             if report.get("generated_timeout"):
-                return (f"Tool limit in {stage}. The checker's generated proof ran out of its budget. A long function "
-                        "can cause this. So can certain instructions, even in a short function. A pass-2 proof cannot fix "
-                        "this. Try a smaller function or another compiler setting. In one test gcc -O2 passed where clang did not. "
-                        f"Report {stage}.log to the tool owner if that does not help." + weaker)
+                return (f"Tool limit or tool fault in {stage}. The checker's generated proof ran out of its budget. A long "
+                        "function can cause this. So can certain instructions, even in a short function. So can a fault of "
+                        "the tool in the proof it wrote. A pass-2 proof cannot fix this. If the function is long, try a "
+                        "smaller one or another compiler setting: in one test gcc -O2 passed where clang did not. If it is "
+                        f"short, or if that does not help, report {stage}.log to the tool owner." + weaker)
             if report.get("generated_error"):
                 if stage in ("Gen.Retry", "Gen.Interrupted"):
                     # The certificate and its examples have compiled, so the types fit the code.
-                    return (f"Tool limit in {stage}. Lean rejected the checker's generated proof. A pass-2 proof cannot "
+                    return (f"Tool limit or tool fault in {stage}. Lean rejected the checker's generated proof. A pass-2 "
+                            "proof cannot "
                             f"fix this. Report {stage}.log to the tool owner." + weaker)
-                return (f"Tool limit in {stage}. Lean rejected the checker's generated proof. A pass-2 proof cannot fix "
-                        "this. The types in the certify line may not fit the code. Check them, but change them only if they "
-                        "do not say what you mean. Otherwise the program may be wrong, or it is a limit of the tool. Then "
-                        f"report {stage}.log to the tool owner.")
+                return (f"Tool limit or tool fault in {stage}. Lean rejected the checker's generated proof. A pass-2 "
+                        "proof cannot fix this. The tool may have written a wrong proof: then it is a fault of the tool, not "
+                        "of your file. Or the types in the certify line may not fit the code. Check them, but change them "
+                        "only if they do not say what you mean. If they are right, the program may be wrong, or it is a "
+                        f"limit or a fault of the tool. Then report {stage}.log to the tool owner.")
             return (f"Build failed in {stage}. Check for a toolchain or resource failure. Report {stage}.log to the tool "
                     "owner. A pass-2 proof cannot fix this.")
     if stage == "author syntax" and status == "invalid":
@@ -1925,7 +2072,9 @@ def record_command(out, key, args, report):
         if key.startswith("Gen."):
             errors = module_errors(text, key.replace(".", "/") + ".lean")
             report["generated_error"] = bool(errors)
-            report["generated_timeout"] = exhausted(errors)
+            # Only if the first error is the timeout. A later one can follow from an earlier error, such as a
+            # metavariable that a mismatch left open.
+            report["generated_timeout"] = exhausted(leading_error(errors))
         if (key == "Gen.Witnesses" and report["generated_error"] or key == "Author") and (taken := taken_name(out, key)):
             report["taken_name"] = taken
         if key in ("Author", "Goals") and (detail := author_errors(text)):
@@ -1937,6 +2086,8 @@ def record_command(out, key, args, report):
             models = re.findall(r"\bmodels\s+(\S+)", text)
             if key == "Author" and (wrong := wrong_type(detail, models)):
                 report["wrong_type"], report["other_widths"] = wrong, other_widths(*wrong[1:], text)
+            elif key == "Author" and (first := first_error(detail)):
+                report["first_error"] = first
             elif "unsolved goals" in detail and (goals := extract(detail)):
                 report["value_goals"] = goals
             elif "maximum number of heartbeats" in detail and report.get("abi") in ("scalar", "struct"):
@@ -1985,6 +2136,31 @@ def local_mirrors(out, report, root=Path(".")):
     write_json(target, {"schemaVersion": manifest["version"], "packages": entries})
     report["mirrors"] = digest(target)
     return ["lake", "--packages=" + str(target)]
+
+
+def reached(report):
+    """For each caller: the functions whose code it runs, and that the certificate assumes all of it in memory."""
+    where = report.get("addresses", {})
+    lines = []
+    for fn, others in report.get("reaches", {}).items():
+        listed = ", ".join(f"{g} at {where[g]:#x}" if g in where else g for g in others)
+        # Words: R3, review-citable/dr/batch2-words.md part 2 (D4130), sentence 1.
+        lines.append(f"{fn} calls these functions, directly or through others: {listed}. Each of them has its own "
+                     f"certificate in this run. The certificate of {fn} assumes that the code of all of them is in "
+                     "memory exactly as in this program file. If you build one of them again and its code or its "
+                     "address changes, run the tool again.\n")
+    return "".join(lines) or ("The certificate assumes that the code of every function that is called is in memory "
+                              "exactly as in this program file.\n")
+
+
+def leading_error(errors):
+    """The first diagnostic of `module_errors`, up to the next one."""
+    lines = errors.splitlines()
+    starts = [i for i, line in enumerate(lines)
+              if line.startswith("error:") or re.match(r"(?:.*/)?[^/]+\.lean:\d+:\d+: error", line)]
+    if not starts:
+        return errors
+    return "\n".join(lines[starts[0]:(starts[1] if len(starts) > 1 else len(lines))])
 
 
 def exhausted(log):
@@ -2239,6 +2415,11 @@ def run_case(elf, source_file, attempt, out, ns, gen, result, interrupted=False)
         result["shown"] = again.pop("shown")
         parameters, result["unsure"] = again.pop("parameters"), elsewhere + again.pop("unsure")
         calls = again.pop("calls", None)
+        meaning = again.pop("meaning", None)
+        try:
+            result.update(from_compiled(text, meaning, result))
+        except Exception:  # D4045: a note never changes a verdict. The search in the text stays.
+            pass
         result["unsure"] += unread_names((out / "Author.log").read_text(errors="replace"), text, user_text.lines(
             text.encode(), source.encode(), ns, attempt, result["proofs"], reading["theorems"]))
         require(again == reading, "the library changes how the author file is read")
@@ -2269,6 +2450,7 @@ def run_case(elf, source_file, attempt, out, ns, gen, result, interrupted=False)
         if scalars:
             called = {fn: f.calls for fn, f in linked.load_image(elf, interfaces).items()}
             result["bl_targets"] = sorted({call.callee for calls in called.values() for call in calls if not call.tail})
+            result["reaches"] = {fn: call_graph.reaches(called, fn) for fn in names if call_graph.reaches(called, fn)}
         for item in request:
             if item["symbol"] in scalars:
                 a = interfaces[item["symbol"]]

@@ -39,8 +39,8 @@ theorem kept {real : Type} [SailReal real] [SailReal.Laws real] {inv : Inventory
   haveI := s3V2Leaves_of_remaining
   haveI : IsaWitness.Cycle.Proof.S3V2Top.Facts IsaWitness.Release.Export.FormInventory.fullInventory :=
     s3V2Facts_of_remaining IsaWitness.Release.Export.FormInventory.fullInstance rfl
-  have hc : Agree cfgLocs (seeReset s).regs t.regs :=
-    agree_sub (fun l hl => rLocs_sub l (by simp [rLocs, hl])) hraw
+  have hc : Agree keepLocs (seeReset s).regs t.regs :=
+    agree_sub keepLocs_sub hraw
   exact ⟨keeps_of_agree B.H B.hcs B.hWR B.hRS B.hK hcyc hc,
     userP_det _ _ (agree_comp hc (agree_seeReset (by decide) t)) B.hP⟩
 

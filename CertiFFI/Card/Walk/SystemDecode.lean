@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import CertiFFI.Card.Walk.Unfaulted
 public import CertiFFI.Card.Walk.EnvelopeSys
 public import CertiFFI.Card.Interrupt.SysSite
 public import CertiFFI.Card.Interrupt.DecoderReady
@@ -48,7 +49,7 @@ def update (op : SysOp) (r : Regs) : Regs :=
       PSTATE := { r.PSTATE with SSBS := BitVec.access crm 0 } }
 
 structure Enabled (s : State) : Prop where
-  bt : s.regs.PSTATE.BTYPE = 0#2
+  pass : Unfaulted s.regs
   user : Debug.UserCtx s
   tme : featureAt s.regs .FEAT_TME = false
   sb : featureAt s.regs .FEAT_SB = true
@@ -72,8 +73,8 @@ private theorem select {s : State} (h : Enabled s) {f : IsaWitness.Std.Form}
 theorem decode {s : State} (op : SysOp) (h : Enabled s) :
     ∃ t, (__DecodeA64 (real := Rat) s.regs._PC.toNat op.word : SailM Unit) s = .ok () t ∧
       t.mem = s.mem ∧ t.regs = op.update s.regs := by
-  have bt (i : Int) : btiFault {s with regs := Register.SEE.set i s.regs} = false := by
-    simp [btiFault,Register.SEE,h.bt]
+  have bt (i : Int) : btiFault {s with regs := Register.SEE.set i s.regs} = false :=
+    h.pass.see i _ rfl
   cases op with
   | sb =>
     obtain ⟨c,hc,e⟩ := select h System.Sb.data rfl rfl (by decide +kernel) (by decide +kernel) ()

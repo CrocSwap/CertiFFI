@@ -85,27 +85,110 @@ def isFpSimdWord (w : BitVec 32) : Bool :=
   (((w >>> 26) &&& 0x1#32) == 0x1#32 &&
    (((w >>> 25) &&& 0x7#32) == 0x4#32 || ((w >>> 25) &&& 0x7#32) == 0x6#32))
 
-/-- Pinned AArch64 DIT-WORDS classifier: returns `true` for Armv8.4-DIT listed
-    fixed-latency instructions (Data Processing Immediate `op0 ∈ {0x8, 0x9}`,
-    Data Processing Register `op0 ∈ {0x5, 0xd}` excluding variable-latency
-    `UDIV`/`SDIV` `0x1ac00800` mask `0x7fe0fc00`, Loads/Stores, Branches,
-    `RET`, `SB`, `MSR DIT`) and `false` for SVE/SME and `UDIV`/`SDIV`. -/
+/-- The instruction groups that may run in a DIT window, as pairs (mask, value).
+    Data processing: the general-purpose instructions on Arm's list of
+    data-independent-time instructions (DDI 0487 N.a, C5.2.4), and `ADR`, `ADRP`,
+    `MOVZ`, `MOVN`, which read no register. All other data processing is refused:
+    `UDIV`, `SDIV`, `PACGA`, `SUBP`, `SUBPS`, `IRG`, `GMI`, `PAC*`, `AUT*`, `ADDG`,
+    `SUBG`, `ADDPT`, `SUBPT`, `MADDPT`, `MSUBPT`.
+
+    Loads and stores other than those of `swapGroups` are accepted as a class, also some
+    that Arm does not list (LDR literal, LDRAA, LDRAB, PRFM, CPY/SET, STG/LDG, LD64B/ST64B,
+    RCW and GCS). Branches and exception instructions are accepted as a class, too: also
+    branches that check a pointer signature (`BRAA`, `RETAA` and others), and `SVC`, `HVC`,
+    `SMC`, `BRK`, `HLT` and others. CT0 covers their addresses and targets, not a time that
+    depends on the data that they move. The system instructions in the last group are
+    restricted again by `isDitWord` and `isDitWordV2`. -/
+def ditGroups : List (BitVec 32 × BitVec 32) :=
+  [(0x1f000000#32, 0x10000000#32), -- ADR, ADRP (no register input)
+   (0x1f800000#32, 0x11000000#32), -- ADD, ADDS, SUB, SUBS (immediate)
+   (0x7ff00000#32, 0x11c00000#32), -- SMAX, UMAX, SMIN, UMIN (immediate)
+   (0x1f800000#32, 0x12000000#32), -- AND, ORR, EOR, ANDS (immediate)
+   (0x1f800000#32, 0x12800000#32), -- MOVN, MOVZ, MOVK
+   (0x1f800000#32, 0x13000000#32), -- SBFM, BFM, UBFM
+   (0x7fa00000#32, 0x13800000#32), -- EXTR
+   (0x1f000000#32, 0x0a000000#32), -- logical (shifted register)
+   (0x1f200000#32, 0x0b000000#32), -- ADD, ADDS, SUB, SUBS (shifted register)
+   (0x1fe00000#32, 0x0b200000#32), -- ADD, ADDS, SUB, SUBS (extended register)
+   (0x1fe0fc00#32, 0x1a000000#32), -- ADC, ADCS, SBC, SBCS
+   (0xffe07c10#32, 0xba000400#32), -- RMIF
+   (0xffffbc1f#32, 0x3a00080d#32), -- SETF8, SETF16
+   (0x3fe00410#32, 0x3a400000#32), -- CCMN, CCMP
+   (0x3fe00800#32, 0x1a800000#32), -- CSEL, CSINC, CSINV, CSNEG
+   (0x7fffe000#32, 0x5ac00000#32), -- RBIT, REV16, REV32, REV, CLZ, CLS, CTZ, CNT
+   (0x7ffffc00#32, 0x5ac02000#32), -- ABS
+   (0x7fe0f000#32, 0x1ac02000#32), -- LSLV, LSRV, ASRV, RORV
+   (0x7fe0e000#32, 0x1ac04000#32), -- CRC32
+   (0x7fe0f000#32, 0x1ac06000#32), -- SMAX, UMAX, SMIN, UMIN (register)
+   (0x7fe00000#32, 0x1b000000#32), -- MADD, MSUB
+   (0xff600000#32, 0x9b200000#32), -- SMADDL, SMSUBL, UMADDL, UMSUBL
+   (0xff608000#32, 0x9b400000#32), -- SMULH, UMULH
+   (0x0a000000#32, 0x08000000#32), -- loads and stores
+   (0x1c000000#32, (0x14#32 <<< 24))] -- branches, exceptions, system
+
+/-- `CAS`, `CASP`, `SWP` and the unprivileged `CAST`, `CASPT`, `SWPT`, all sizes and
+    orderings, as pairs (mask, value). They access memory, but Arm does not list them as
+    data-independent-time instructions. -/
+def swapGroups : List (BitVec 32 × BitVec 32) :=
+  [(0x3fa07c00#32, 0x08a07c00#32), -- CAS, CASB, CASH; A, L, AL
+   (0xbfa07c00#32, 0x08207c00#32), -- CASP; A, L, AL
+   (0x3f20fc00#32, 0x38208000#32), -- SWP, SWPB, SWPH; A, L, AL
+   (0x7fa07c00#32, 0x49807c00#32), -- CAST, CASPT; A, L, AL
+   (0xbf20fc00#32, 0x19208400#32)] -- SWPT; A, L, AL
+
+/-- `w` is one of the instructions of `swapGroups`. -/
+def isSwapWord (w : BitVec 32) : Bool :=
+  swapGroups.any fun g => (w &&& g.1) == g.2
+
+/-- `w` lies in one of the groups of `ditGroups` and in none of `swapGroups`. -/
+def inDitGroup (w : BitVec 32) : Bool :=
+  (ditGroups.any fun g => (w &&& g.1) == g.2) && !isSwapWord w
+
+/-- The system instructions that `isDitWord` accepts, as pairs (mask, value). `NOP`, `SB`,
+    `CSDB`, `CFINV`, and the accesses to `DIT` and `SSBS` that the table of generated
+    proofs contains. Arm's instruction pages mark only `CFINV` of these as
+    data-independent-time. Nothing here checks that a register written to `DIT` or `SSBS`
+    is public. -/
+def sysGroups : List (BitVec 32 × BitVec 32) :=
+  [(0xffffffff#32, 0xd503201f#32), -- NOP
+   (0xffffffff#32, 0xd50330ff#32), -- SB
+   (0xffffffff#32, 0xd503229f#32), -- CSDB
+   (0xffffffff#32, 0xd500401f#32), -- CFINV
+   (0xfffff0ff#32, 0xd503405f#32), -- MSR DIT, #imm
+   (0xfffffeff#32, 0xd503403f#32), -- MSR SSBS, #0 or #1
+   (0xffffffe0#32, 0xd53b42a0#32), -- MRS Xt, DIT
+   (0xffffffe0#32, 0xd51b42a0#32), -- MSR DIT, Xt
+   (0xffffffe0#32, 0xd53b42c0#32), -- MRS Xt, SSBS
+   (0xffffffe0#32, 0xd51b42c0#32)] -- MSR SSBS, Xt
+
+/-- `w` is one of the instructions of `sysGroups`. -/
+def isAllowedSysWord (w : BitVec 32) : Bool :=
+  sysGroups.any fun g => (w &&& g.1) == g.2
+
+/-- DIT word classifier: a word of `ditGroups` that is not SVE or SME, not in
+    `swapGroups`, and, if it is a system instruction (`0xd5000000` mask `0xff800000`),
+    in `sysGroups`. So it refuses `AXFLAG`, `XAFLAG`, and `MRS` and `MSR` with any system
+    register other than `DIT` and `SSBS`. -/
 def isDitWord (w : BitVec 32) : Bool :=
   if isSveSmeWord w then false
-  else
-    let isDiv := (w &&& 0x7fe0fc00#32) == 0x1ac00800#32
-    if isDiv then false
-    else
-      let op0 := (w >>> 25) &&& 0xf#32
-      (op0 == 0x8#32) || (op0 == 0x9#32) ||
-      (op0 == 0x5#32) || (op0 == 0xd#32) ||
-      (op0 == 0x4#32) || (op0 == 0x6#32) ||
-      (op0 == 0xc#32) || (op0 == 0xe#32) ||
-      (op0 == 0xa#32) || (op0 == 0xb#32)
+  else if (w &&& 0xff800000#32) == 0xd5000000#32 && !isAllowedSysWord w then false
+  else inDitGroup w
 
 /-- **Canonical CT1 (DIT-Window Constant-Time, HIGH-A/B + MED-3 closed)**:
     Only `cfg`, `img`, `win`, `step`, `pub`, `pubMem`, `inv`, and `retPC` are
-    parameters; all DIT/decoder/operand checks are pinned definitions. -/
+    parameters; all DIT/decoder/operand checks are pinned definitions.
+
+    CT1 asks for DIT = 1 at every instruction in the window and does not ask for it outside.
+    Arm's promise (DDI 0487 M.c and N.a, B1.5.6) covers a secret in a register only
+    if the instruction that produced it, and every instruction that uses it, is
+    data-independent-time and runs in the same stretch with DIT = 1, and if it is never used
+    to form an address. So it does not cover a secret that the caller computed into a
+    register before DIT was set, nor one that is used after DIT is cleared. The caller
+    should set DIT before it first touches the secret, use only data-independent-time
+    instructions on it, and keep DIT set until the last use; the callee must not clear it. A
+    secret loaded from ordinary memory inside the stretch meets the condition on the
+    producer, but Arm warns that the time may still depend on a memory value that was also
+    accessed outside the stretch, so passing it in memory is not a full substitute. -/
 def CT1Spec
     (cfg : GradeConfig) (img : List (BitVec 64 × BitVec 32)) (win : PCWindow)
     (step : StepRel) (pub : List Loc) (pubMem : Nat → Prop)
@@ -155,28 +238,19 @@ def isSveSmeWordV2 (w : BitVec 32) : Bool :=
   (((w >>> 31) == 1#32) && (op0 == 0x0#32)) ||
   ((w &&& 0xfffff0ff#32) == 0xd503407f#32)
 
-/-- **MED-7**: tightened Armv8.4-DIT classifier (subset of Arm ARM DIT table):
-    excludes SVE/SME, `UDIV`/`SDIV`, `PAC*`/`AUT*` (`0x5ac00000` mask
-    `0x5fe0e000`), and arbitrary `MRS`/`MSR` system-register accesses
-    (`0xd5000000` mask `0xffc00000`, allowing only `NOP`, `SB`, `CSDB`, and
-    `MSR DIT`). -/
+/-- **MED-7**: tightened DIT classifier: a word of `ditGroups` that is not SVE or
+    SME, not in `swapGroups`, and not a system instruction (`0xd5000000` mask
+    `0xff800000`, with the pair forms `MRRS`, `MSRR`, `SYSP`), except `NOP`, `SB`, `CSDB`
+    and `MSR DIT, #imm`. So it refuses `CFINV`, which Arm lists, and the other accesses to
+    `DIT` and `SSBS` that `isDitWord` accepts: stricter. -/
 def isDitWordV2 (w : BitVec 32) : Bool :=
   if isSveSmeWordV2 w then false
   else
-    let isDiv := (w &&& 0x7fe0fc00#32) == 0x1ac00800#32
-    let isPacAut := (w &&& 0x5fff0000#32) == 0x5ac10000#32
-    let isSys := (w &&& 0xffc00000#32) == 0xd5000000#32
+    let isSys := (w &&& 0xff800000#32) == 0xd5000000#32
     let isAllowedSys :=
       w == 0xd503201f#32 || w == 0xd50330ff#32 || w == 0xd503229f#32 ||
       (w &&& 0xfffff0ff#32) == 0xd503405f#32
-    if isDiv || isPacAut || (isSys && !isAllowedSys) then false
-    else
-      let op0 := (w >>> 25) &&& 0xf#32
-      (op0 == 0x8#32) || (op0 == 0x9#32) ||
-      (op0 == 0x5#32) || (op0 == 0xd#32) ||
-      (op0 == 0x4#32) || (op0 == 0x6#32) ||
-      (op0 == 0xc#32) || (op0 == 0xe#32) ||
-      (op0 == 0xa#32) || (op0 == 0xb#32)
+    if isSys && !isAllowedSys then false else inDitGroup w
 
 /-- Helper: convert 5-bit register index to `Option Loc` (`31` = ZR/SP). -/
 def gprLocOf5 (r : Nat) : List Loc :=
@@ -201,7 +275,8 @@ def insnOperandLocs (w : BitVec 32) : List Loc :=
     Requires `GradeConfig.Admissible cfg`, `cfg.dit = true`, `CT0G` (including
     `InvAdmissible`), `ImageBound` (tying `img` to `s.mem` & fetches), and
     two-run G5 over ACTUAL reached pairs `(m₁, m₂)` at step `k` from valid
-    low-equivalent entries `(s₁, s₂)`. -/
+    low-equivalent entries `(s₁, s₂)`.
+    Limits of Arm's promise on time: see `CT1Spec`. -/
 def CT1G
     (cfg : GradeConfig) (img : List (BitVec 64 × BitVec 32)) (win : PCWindow)
     (step : StepRel) (pub : List Loc) (pubMem : Nat → Prop)
@@ -260,7 +335,8 @@ def insnOperandLocsV2 (w : BitVec 32) : List Loc :=
     insnOperandLocs w
 
 /-- **Canonical CT1V2 (HIGH-M + MED-13 closed)**: uses `CT0V2`, `ImageBound`,
-    and `insnOperandLocsV2` (covering FP/SIMD/SVE operands outside the window). -/
+    and `insnOperandLocsV2` (covering FP/SIMD/SVE operands outside the window).
+    Limits of Arm's promise on time: see `CT1Spec`. -/
 def CT1V2
     (cfg : GradeConfig) (img : List (BitVec 64 × BitVec 32)) (win : PCWindow)
     (step : StepRel) (pub : List Loc) (pubMem : Nat → Prop)
@@ -329,7 +405,8 @@ def insnOperandLocsV3 (w : BitVec 32) : List Loc :=
   else
     insnOperandLocsV2 w
 
-/-- **Canonical CT1V3 (HIGH-N + MED-14 closed, NO `retPC`)**. -/
+/-- **Canonical CT1V3 (HIGH-N + MED-14 closed, NO `retPC`)**.
+    Limits of Arm's promise on time: see `CT1Spec`. -/
 def CT1V3
     (cfg : GradeConfig) (img : List (BitVec 64 × BitVec 32)) (win : PCWindow)
     (step : StepRel) (pub : List Loc) (pubMem : Nat → Prop)
@@ -353,7 +430,8 @@ def CT1V3
 
 /-! ## HIGH-P (V4) Addition: Canonical `CT1V4` (Built on `CT0V4`) -/
 
-/-- **Canonical CT1V4 (HIGH-P closed)**. -/
+/-- **Canonical CT1V4 (HIGH-P closed)**.
+    Limits of Arm's promise on time: see `CT1Spec`. -/
 def CT1V4
     (cfg : GradeConfig) (img : List (BitVec 64 × BitVec 32)) (win : PCWindow)
     (step : StepRel) (pub : List Loc) (pubMem : Nat → Prop)
@@ -377,6 +455,8 @@ def CT1V4
 
 /-! ## HIGH-Q (V5) Addition: Canonical `CT1V5` (`∀-liveness` via `CT0V5`) -/
 
+/-- **CT1V5**: `CT0V5` and `CT1V4`.
+    Limits of Arm's promise on time: see `CT1Spec`. -/
 def CT1V5
     (cfg : GradeConfig) (img : List (BitVec 64 × BitVec 32)) (win : PCWindow)
     (step : StepRel) (pub : List Loc) (pubMem : Nat → Prop)

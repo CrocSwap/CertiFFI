@@ -329,7 +329,205 @@ theorem ct1Spec_refutes_P6b_udiv (s₀ : State) (cfg : GradeConfig) :
   have hin : inPCWindow (0x1000#64, 0x1008#64) s := by
     simp [inPCWindow, s]
   have hdit := (hwin hin).2
-  simp [isDitWord, isSveSmeWord] at hdit
+  simp [isDitWord, isSveSmeWord, inDitGroup, ditGroups] at hdit
+
+/-- **PlantGr3 P6b refutation (SDIV in DIT window)**: `SDIV x0, x1, x2`
+    (`0x9ac20c20#32`) at `0x1000` fails `CT1Spec` even with `PSTATE.DIT = 1#1`. -/
+theorem ct1Spec_refutes_P6b_sdiv (s₀ : State) (cfg : GradeConfig) :
+    let s : State := { s₀ with regs := { s₀.regs with
+        _PC := 0x1000#64, PSTATE := { s₀.regs.PSTATE with DIT := 1#1 } } }
+    ¬ CT1Spec cfg [(0x1000#64, 0x9ac20c20#32)] (0x1000#64, 0x1008#64)
+        stepAdv4 [] pubAllExcept2000 (fun x => x = s) 0x1004#64 := by
+  intro s hct1
+  have hnh : ¬ ReturnTo 0x1004#64 s := by
+    simp [ReturnTo, s]
+  rcases hct1.2.2.2 0 s s [] rfl (RunNBeforeHalt.zero s) hnh with
+    ⟨w, hlu, _, hwin, _⟩
+  have hw : w = 0x9ac20c20#32 := by
+    simp [lookupWord, s] at hlu
+    exact hlu.symm
+  subst hw
+  have hin : inPCWindow (0x1000#64, 0x1008#64) s := by
+    simp [inPCWindow, s]
+  have hdit := (hwin hin).2
+  simp [isDitWord, isSveSmeWord, inDitGroup, ditGroups] at hdit
+
+/-- Both word classifiers reject `UDIV` and `SDIV`, 32 and 64 bits. -/
+theorem isDitWord_rejects_divisions :
+    [0x1ac20820#32,   -- UDIV W0, W1, W2
+     0x9ac20820#32,   -- UDIV X0, X1, X2
+     0x1ac20c20#32,   -- SDIV W0, W1, W2
+     0x9ac20c20#32    -- SDIV X0, X1, X2
+    ].all (fun w => !isDitWord w && !isDitWordV2 w) = true := by
+  decide +kernel
+
+/-- Data processing that is not on Arm's list of data-independent-time instructions is
+rejected by both classifiers. -/
+theorem isDitWord_rejects_unlisted_data :
+    [0x9ac23020#32,   -- PACGA X0, X1, X2
+     0x9ac20020#32,   -- SUBP X0, X1, X2
+     0xbac20020#32,   -- SUBPS X0, X1, X2
+     0x9ac21020#32,   -- IRG X0, X1, X2
+     0x9ac21420#32,   -- GMI X0, X1, X2
+     0x91810420#32,   -- ADDG X0, X1, #16, #1
+     0xd1810420#32,   -- SUBG X0, X1, #16, #1
+     0x9a022020#32,   -- ADDPT X0, X1, X2
+     0xda022020#32,   -- SUBPT X0, X1, X2
+     0x9b620c20#32,   -- MADDPT X0, X1, X2, X3
+     0x9b628c20#32,   -- MSUBPT X0, X1, X2, X3
+     0xf380001f#32    -- AUTIASPPC
+    ].all (fun w => !isDitWord w && !isDitWordV2 w) = true := by
+  decide +kernel
+
+/-- System instructions that Arm does not list are rejected by both classifiers. -/
+theorem isDitWord_rejects_system :
+    [0xd500405f#32,   -- AXFLAG
+     0xd500403f#32,   -- XAFLAG
+     0xd53bd040#32,   -- MRS X0, TPIDR_EL0
+     0xd51bd040#32,   -- MSR TPIDR_EL0, X0
+     0xd53b4200#32,   -- MRS X0, NZCV
+     0xd51b4200#32,   -- MSR NZCV, X0
+     0xd503205f#32,   -- WFE
+     0xd503233f#32,   -- PACIASP
+     0xd50323bf#32,   -- AUTIASP
+     0xd5033fdf#32,   -- ISB
+     0xd50b7420#32,   -- DC ZVA, X0
+     0xd5700000#32,   -- MRRS
+     0xd5500000#32,   -- MSRR
+     0xd5480000#32    -- SYSP
+    ].all (fun w => !isDitWord w && !isDitWordV2 w) = true := by
+  decide +kernel
+
+/-- The few system instructions that both classifiers accept. -/
+theorem isDitWord_accepts_system :
+    [0xd503201f#32,   -- NOP
+     0xd50330ff#32,   -- SB
+     0xd503229f#32,   -- CSDB
+     0xd503405f#32,   -- MSR DIT, #0
+     0xd503415f#32    -- MSR DIT, #1
+    ].all (fun w => isDitWord w && isDitWordV2 w) = true := by
+  decide +kernel
+
+/-- `CFINV` and the other accesses to `DIT` and `SSBS`: accepted by `isDitWord` only. -/
+theorem isDitWord_accepts_envelope :
+    [0xd500401f#32,   -- CFINV
+     0xd53b42a0#32,   -- MRS X0, DIT
+     0xd51b42a0#32,   -- MSR DIT, X0
+     0xd53b42c0#32,   -- MRS X0, SSBS
+     0xd51b42c0#32,   -- MSR SSBS, X0
+     0xd503403f#32,   -- MSR SSBS, #0
+     0xd503413f#32    -- MSR SSBS, #1
+    ].all (fun w => isDitWord w && !isDitWordV2 w) = true := by
+  decide +kernel
+
+/-- Listed data processing that the table of generated proofs does not contain stays accepted. -/
+theorem isDitWord_accepts_listed_data :
+    [0x9ac22820#32,   -- ASRV X0, X1, X2
+     0x9ac24c20#32,   -- CRC32X W0, W1, X2
+     0x9ac26020#32,   -- SMAX X0, X1, X2
+     0x91c00420#32,   -- SMAX X0, X1, #1
+     0x9b028c20#32,   -- MSUB X0, X1, X2, X3
+     0x9b427c20#32,   -- SMULH X0, X1, X2
+     0xfa420020#32,   -- CCMP X1, X2, #0, EQ
+     0xdac02020#32,   -- ABS X0, X1
+     0xba000420#32,   -- RMIF X1, #0, #0
+     0x3a00082d#32    -- SETF8 W1
+    ].all (fun w => isDitWord w && isDitWordV2 w) = true := by
+  decide +kernel
+
+/-- `CAS`, `CASP` and `SWP` in all sizes and orderings are rejected by both classifiers. -/
+theorem isDitWord_rejects_swaps :
+    [0xc8a07c41#32,   -- CAS X0, X1, [X2]
+     0x88a07c41#32,   -- CAS W0, W1, [X2]
+     0xc8e07c41#32,   -- CASA X0, X1, [X2]
+     0x88e07c41#32,   -- CASA W0, W1, [X2]
+     0xc8a0fc41#32,   -- CASL X0, X1, [X2]
+     0x88a0fc41#32,   -- CASL W0, W1, [X2]
+     0xc8e0fc41#32,   -- CASAL X0, X1, [X2]
+     0x88e0fc41#32,   -- CASAL W0, W1, [X2]
+     0x08a07c41#32,   -- CASB W0, W1, [X2]
+     0x08e07c41#32,   -- CASAB W0, W1, [X2]
+     0x08a0fc41#32,   -- CASLB W0, W1, [X2]
+     0x08e0fc41#32,   -- CASALB W0, W1, [X2]
+     0x48a07c41#32,   -- CASH W0, W1, [X2]
+     0x48e07c41#32,   -- CASAH W0, W1, [X2]
+     0x48a0fc41#32,   -- CASLH W0, W1, [X2]
+     0x48e0fc41#32,   -- CASALH W0, W1, [X2]
+     0x48207c82#32,   -- CASP X0, X1, X2, X3, [X4]
+     0x08207c82#32,   -- CASP W0, W1, W2, W3, [X4]
+     0x48607c82#32,   -- CASPA X0, X1, X2, X3, [X4]
+     0x08607c82#32,   -- CASPA W0, W1, W2, W3, [X4]
+     0x4820fc82#32,   -- CASPL X0, X1, X2, X3, [X4]
+     0x0820fc82#32,   -- CASPL W0, W1, W2, W3, [X4]
+     0x4860fc82#32,   -- CASPAL X0, X1, X2, X3, [X4]
+     0x0860fc82#32,   -- CASPAL W0, W1, W2, W3, [X4]
+     0xf8208041#32,   -- SWP X0, X1, [X2]
+     0xb8208041#32,   -- SWP W0, W1, [X2]
+     0xf8a08041#32,   -- SWPA X0, X1, [X2]
+     0xb8a08041#32,   -- SWPA W0, W1, [X2]
+     0xf8608041#32,   -- SWPL X0, X1, [X2]
+     0xb8608041#32,   -- SWPL W0, W1, [X2]
+     0xf8e08041#32,   -- SWPAL X0, X1, [X2]
+     0xb8e08041#32,   -- SWPAL W0, W1, [X2]
+     0x38208041#32,   -- SWPB W0, W1, [X2]
+     0x38a08041#32,   -- SWPAB W0, W1, [X2]
+     0x38608041#32,   -- SWPLB W0, W1, [X2]
+     0x38e08041#32,   -- SWPALB W0, W1, [X2]
+     0x78208041#32,   -- SWPH W0, W1, [X2]
+     0x78a08041#32,   -- SWPAH W0, W1, [X2]
+     0x78608041#32,   -- SWPLH W0, W1, [X2]
+     0x78e08041#32    -- SWPALH W0, W1, [X2]
+    ].all (fun w => !isDitWord w && !isDitWordV2 w) = true := by
+  decide +kernel
+
+/-- The unprivileged `CAST`, `CASPT` and `SWPT` in all sizes and orderings are rejected by both
+classifiers. -/
+theorem isDitWord_rejects_unprivileged_swaps :
+    [0xc9807c41#32,   -- CAST X0, X1, [X2]
+     0xc9c07c41#32,   -- CASAT X0, X1, [X2]
+     0xc980fc41#32,   -- CASLT X0, X1, [X2]
+     0xc9c0fc41#32,   -- CASALT X0, X1, [X2]
+     0x49807c82#32,   -- CASPT X0, X1, X2, X3, [X4]
+     0x49c07c82#32,   -- CASPAT X0, X1, X2, X3, [X4]
+     0x4980fc82#32,   -- CASPLT X0, X1, X2, X3, [X4]
+     0x49c0fc82#32,   -- CASPALT X0, X1, X2, X3, [X4]
+     0x59208441#32,   -- SWPT X0, X1, [X2]
+     0x19208441#32,   -- SWPT W0, W1, [X2]
+     0x59a08441#32,   -- SWPTA X0, X1, [X2]
+     0x19a08441#32,   -- SWPTA W0, W1, [X2]
+     0x59608441#32,   -- SWPTL X0, X1, [X2]
+     0x19608441#32,   -- SWPTL W0, W1, [X2]
+     0x59e08441#32,   -- SWPTAL X0, X1, [X2]
+     0x19e08441#32    -- SWPTAL W0, W1, [X2]
+    ].all (fun w => !isDitWord w && !isDitWordV2 w) = true := by
+  decide +kernel
+
+/-- The other loads, stores and atomic operations stay accepted. -/
+theorem isDitWord_accepts_memory :
+    [0xf9400020#32,   -- LDR X0, [X1]
+     0xf8626820#32,   -- LDR X0, [X1, X2]
+     0xf9000020#32,   -- STR X0, [X1]
+     0xf8226820#32,   -- STR X0, [X1, X2]
+     0xa9400440#32,   -- LDP X0, X1, [X2]
+     0xa9000440#32,   -- STP X0, X1, [X2]
+     0xc8dffc20#32,   -- LDAR X0, [X1]
+     0xc89ffc20#32,   -- STLR X0, [X1]
+     0xc85f7c20#32,   -- LDXR X0, [X1]
+     0xc8007c41#32,   -- STXR W0, X1, [X2]
+     0xc87f0440#32,   -- LDXP X0, X1, [X2]
+     0xc8200861#32,   -- STXP W0, X1, X2, [X3]
+     0xf8200041#32,   -- LDADD X0, X1, [X2]
+     0xf8e00041#32,   -- LDADDAL X0, X1, [X2]
+     0x38201041#32,   -- LDCLRB W0, W1, [X2]
+     0xb8207041#32,   -- LDUMIN W0, W1, [X2]
+     0xf8bfc020#32,   -- LDAPR X0, [X1]
+     0x59200441#32,   -- LDTADD X0, X1, [X2]
+     0x19e00441#32,   -- LDTADDAL W0, W1, [X2]
+     0xc95f7c20#32,   -- LDTXR X0, [X1]
+     0xc9007c41#32,   -- STTXR W0, X1, [X2]
+     0x19218040#32    -- SWPP X0, X1, [X2]
+    ].all (fun w => isDitWord w && isDitWordV2 w) = true := by
+  decide +kernel
 
 /-- **Canonical CT-S0 pass witness**: `RET; SB` under `sampleGradeCfg`
     discharges ALL 4 `SpecVariant`s (`spectreV1`, `spectreV2`, `ssb`, `sls`). -/

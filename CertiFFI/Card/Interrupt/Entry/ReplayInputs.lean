@@ -23,7 +23,8 @@ variable {P : VA → Prop} {k l : LinuxK} {p : RunStep} {s r a : State} {c d : C
   [IsaWitness.ModelIface.Arch.UserEntryFlags.Facts] [IsaWitness.ModelIface.Arch.UserEntryVlow.Facts]
 
 theorem replayInputs (h : CyclePair P k p l s r a) (hr : CallFacts P r c)
-    (ha : CallFacts P a d) (save : SaveProfile r) :
+    (ha : CallFacts P a d) (ref : CertiFFI.Card.Walk.Unfaulted r.regs)
+    (act : CertiFFI.Card.Walk.Unfaulted a.regs) :
     SiteInputs P p r a (Related decoderObs replayWrites r.regs a.regs (PairMem P p.pre s))
       (CallFault P s p.pre a) decoderObs @noCall := by
   have pair : CallPair P k p l s r a c d :=
@@ -32,7 +33,7 @@ theorem replayInputs (h : CyclePair P k p l s r a) (hr : CallFacts P r c)
   refine ⟨replayKit (fun _ m => m) decoderClosed
       (fun _ k => k.host (by decide +kernel) hr.host) (fun _ k => k.host (by decide +kernel) ha.host)
       (by intros; contradiction),decoderSub,
-    ?_,congrArg (fun u => u.sp) h.left.regs.symm,save.zero,hr.controls.memory.lse2,
+    ?_,congrArg (fun u => u.sp) h.left.regs.symm,ref,act,hr.controls.memory.lse2,
     pair.calls,?_⟩
   · apply Vector.ext
     intro i hi

@@ -40,10 +40,9 @@ open IsaWitness.Std.Leak IsaWitness.ModelIface.Step.Leak.L3A.Mapped
 theorem withPC_mem (s : State) (pc : BitVec 64) : (withPC s pc).mem = s.mem := rfl
 
 theorem mairR : MairEncodingsWellFormed regsR := by
-  have h : ∀ i : Fin 8, MairByteOk regsR (IsaWitness.Std.mairByte (Register.MAIR_EL1.get
-      regsR) i.val) ∧
-      MairByteOk regsR (IsaWitness.Std.mairByte (Register.MAIR_EL2.get regsR) i.val) ∧
-      MairByteOk regsR (IsaWitness.Std.mairByte (Register.MAIR_EL3.get regsR) i.val) := by
+  have h : ∀ i : Fin 8, MairByteOk regsR
+      (IsaWitness.Std.mairByte (if IsaWitness.Std.Leak.WalkRegime.host0R regsR then
+        Register.MAIR_EL2.get regsR else Register.MAIR_EL1.get regsR) i.val) := by
     unfold MairByteOk
     decide +kernel
   exact fun i hi => h ⟨i, hi⟩

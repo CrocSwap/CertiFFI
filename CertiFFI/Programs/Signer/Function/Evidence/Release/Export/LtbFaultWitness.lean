@@ -84,10 +84,9 @@ theorem bttNotReset : IsaWitness.Std.UserView.BttNotReset stF.regs := by
   cases h
 
 theorem mair : MairEncodingsWellFormed stF.regs := by
-  have h : ∀ i : Fin 8, MairByteOk stF.regs (IsaWitness.Std.mairByte (Register.MAIR_EL1.get
-      stF.regs) i.val) ∧
-      MairByteOk stF.regs (IsaWitness.Std.mairByte (Register.MAIR_EL2.get stF.regs) i.val) ∧
-      MairByteOk stF.regs (IsaWitness.Std.mairByte (Register.MAIR_EL3.get stF.regs) i.val) := by
+  have h : ∀ i : Fin 8, MairByteOk stF.regs
+      (IsaWitness.Std.mairByte (if IsaWitness.Std.Leak.WalkRegime.host0R stF.regs then
+        Register.MAIR_EL2.get stF.regs else Register.MAIR_EL1.get stF.regs) i.val) := by
     unfold MairByteOk
     decide +kernel
   exact fun i hi => h ⟨i, hi⟩

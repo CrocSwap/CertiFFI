@@ -16,7 +16,7 @@ set_option maxHeartbeats 4000000
 /-- Reads that must agree. An access also reads the MPAM registers, but only for its
 descriptor. The EL1 registers of `guestFields` play no part under a kernel at EL2. -/
 def decoderReads : List Loc :=
-  shortReads ++ [.nzcv] ++
+  shortReads ++ [.pstate .BTYPE,.nzcv] ++
   [.HCRX_EL2,.GCSCRE0_EL1,.GCSPR_EL0,.TCR_EL2,.SPESampleEvents].map Loc.bBitVec_64
 
 def readCheck (w : BitVec 32) : Bool :=

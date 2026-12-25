@@ -17,7 +17,7 @@ def Visits (main : Nat) (k : LinuxK) (Q : RunStep → Prop) (s t : State) : Prop
 variable {main : Nat} {k : LinuxK} {Q R : RunStep → Prop} {s t u : State}
   {xs : List RunStep} {ks : List LinuxK} {os : List OSWitness.Standard.V1ProcessFrame.Source}
 
-private theorem edgeOfMem {l : LinuxK}
+theorem edgeOfMem {l : LinuxK}
     (path : PathOf (cycleEdge main) k s xs ks os l t) :
     ∀ p ∈ xs, cycleEdge main k p .user k := by
   induction path with

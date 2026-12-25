@@ -214,12 +214,37 @@ class LeanTests(unittest.TestCase):
         self.assertIn(int(place["facts"][0]), sums)
         self.assertEqual(int(place["facts"][0]) % 2**64, int(place["facts"][1]))
 
+    def test_a_partial_sum_is_not_called_the_exact_number(self):
+        """D4156: in a loop, and after an earlier wrap, the number belongs to one step."""
+        for body, header, step in (
+                ("def f (xs : List U) : U := xs.foldl (· + ·) 0", LIST, True),
+                ("def f (xs : List U) : U := xs.foldl (fun s x => s + 2 * x) 0", LIST, None),
+                ("def go : List U → U\n  | [] => 0\n  | x :: xs => x + go xs\ndef f (xs : List U) : U := go xs", LIST, True),
+                ("def f (a b : U) : U :=\n  let s := a * b\n  s * a", SCALAR.replace(" (limit : U @ x2)", ""), None),
+                # The first product is always cut, so the second one never starts from an exact number.
+                ("def cut (a : U) : U := (a ||| 2) * 18446744073709551615\ndef f (a b : U) : U := cut a * b",
+                 SCALAR.replace(" (limit : U @ x2)", ""), True),
+                # Here `BitVec.ofNat` always cuts (R1).
+                ("def f (a b : U) : U := BitVec.ofNat 64 (a.toNat + 2 ^ 64) * b",
+                 SCALAR.replace(" (limit : U @ x2)", ""), True),
+                ("def f (xs : List U) : U := xs.sum", LIST, False),
+                ("def f (a b : U) : U := a * b", SCALAR.replace(" (limit : U @ x2)", ""), False),
+                ("def f (a b : U) : U := a ^ 3 + b", SCALAR.replace(" (limit : U @ x2)", ""), False)):
+            with self.subTest(body):
+                found = self.look(body, "f", header)
+                notes = [wraps._note(p) for p in found if p["kind"] == "value"]
+                self.assertTrue(notes, found)
+                for note in notes[-1:] if step is not None else ():
+                    self.assertEqual("At one step the number is" in note, step, note)
+                    self.assertEqual("The exact number is" in note, not step, note)
+                print(body.splitlines()[-1], *notes, sep="\n  ") if os.environ.get("SHOW") else None
+
     def test_types_that_lean_finds_late(self):
         header = "(xs : roArray U32 @ x0 length x1) returns x0 frame 0 keeps abi"
         for body in ("(xs.foldl (· + ·) 0).setWidth 64", "(List.foldl (fun s x => s + x) 0 xs).setWidth 64",
                      "let s := xs.foldl (· + ·) 0; s.setWidth 64"):
             place, = self.look("def f (xs : List U32) : U := " + body, header=header)
-            self.assertEqual((place["kind"], place["facts"][1:]), ("value", ["0", "32"]), body)
+            self.assertEqual((place["kind"], place["facts"][1:]), ("value", ["0", "32", "step"]), body)
 
     def test_silent_idioms(self):
         for body in ("if a + b < a then 1 else 0", "if b ≤ a then a - b else 0",

@@ -1,0 +1,233 @@
+{
+ "{}": {
+  "a.toInt.natAbs / 2": [
+   [
+    "signs /"
+   ],
+   []
+  ],
+  "(a.toInt - 32) * 5 / 9": [
+   [
+    "signs /"
+   ],
+   [
+    "rounds"
+   ]
+  ],
+  "(xs.filter fun z =>\n    z < a).length": [
+   [],
+   [
+    "signs <"
+   ]
+  ],
+  "a.toInt.tdiv b.toInt": [
+   [],
+   [
+    "divides"
+   ]
+  ],
+  "(xs.map fun z => if z.toInt < 0 then z.setWidth 64 else 0).sum": [
+   [],
+   [
+    "longer z.setWidth 64"
+   ]
+  ],
+  "(a.signExtend 64 - b.signExtend 64).toInt < 0": [
+   [
+    "NOTE  `(a.signExtend 64 - b.signExtend 64).toInt < 0` in f81 looks"
+   ],
+   []
+  ],
+  "(List.range 32).countP (fun k => a.getLsbD k) % 2": [
+   [
+    "signs %"
+   ],
+   []
+  ]
+ },
+ "if n < 3 then {} else {}": {
+  "a.toInt.natAbs / 2": [
+   [
+    "signs /"
+   ],
+   []
+  ],
+  "(a.toInt - 32) * 5 / 9": [
+   [
+    "signs /"
+   ],
+   [
+    "rounds"
+   ]
+  ],
+  "(xs.filter fun z =>\n    z < a).length": [
+   [],
+   [
+    "signs <"
+   ]
+  ],
+  "a.toInt.tdiv b.toInt": [
+   [],
+   [
+    "divides"
+   ]
+  ],
+  "(xs.map fun z => if z.toInt < 0 then z.setWidth 64 else 0).sum": [
+   [],
+   [
+    "longer z.setWidth 64"
+   ]
+  ],
+  "(a.signExtend 64 - b.signExtend 64).toInt < 0": [
+   [
+    "NOTE  `(a.signExtend 64 - b.signExtend 64).toInt < 0` in f81 looks",
+    "NOTE  `(a.signExtend 64 - b.signExtend 64).toInt < 0` in f81 looks"
+   ],
+   []
+  ],
+  "(List.range 32).countP (fun k => a.getLsbD k) % 2": [
+   [
+    "signs %"
+   ],
+   []
+  ]
+ },
+ "let d := {}\n  d": {
+  "a.toInt.natAbs / 2": [
+   [
+    "signs /"
+   ],
+   []
+  ],
+  "(a.toInt - 32) * 5 / 9": [
+   [
+    "signs /"
+   ],
+   [
+    "rounds"
+   ]
+  ],
+  "(xs.filter fun z =>\n    z < a).length": [
+   [],
+   [
+    "signs <"
+   ]
+  ],
+  "a.toInt.tdiv b.toInt": [
+   [],
+   [
+    "divides"
+   ]
+  ],
+  "(xs.map fun z => if z.toInt < 0 then z.setWidth 64 else 0).sum": [
+   [],
+   [
+    "longer z.setWidth 64"
+   ]
+  ],
+  "(a.signExtend 64 - b.signExtend 64).toInt < 0": [
+   [
+    "NOTE  `(a.signExtend 64 - b.signExtend 64).toInt < 0` in f81 looks"
+   ],
+   []
+  ],
+  "(List.range 32).countP (fun k => a.getLsbD k) % 2": [
+   [
+    "signs %"
+   ],
+   []
+  ]
+ },
+ "let c := a - b\n  let e := {}\n  (c, e)": {
+  "a.toInt.natAbs / 2": [
+   [
+    "signs /"
+   ],
+   []
+  ],
+  "(a.toInt - 32) * 5 / 9": [
+   [
+    "signs /"
+   ],
+   [
+    "rounds"
+   ]
+  ],
+  "(xs.filter fun z =>\n    z < a).length": [
+   [],
+   [
+    "signs <"
+   ]
+  ],
+  "a.toInt.tdiv b.toInt": [
+   [],
+   [
+    "divides"
+   ]
+  ],
+  "(xs.map fun z => if z.toInt < 0 then z.setWidth 64 else 0).sum": [
+   [],
+   [
+    "longer z.setWidth 64"
+   ]
+  ],
+  "(a.signExtend 64 - b.signExtend 64).toInt < 0": [
+   [
+    "NOTE  `(a.signExtend 64 - b.signExtend 64).toInt < 0` in f81 looks"
+   ],
+   []
+  ],
+  "(List.range 32).countP (fun k => a.getLsbD k) % 2": [
+   [
+    "signs %"
+   ],
+   []
+  ]
+ },
+ "xs.map fun a => {}": {
+  "a.toInt.natAbs / 2": [
+   [
+    "signs /"
+   ],
+   []
+  ],
+  "(a.toInt - 32) * 5 / 9": [
+   [
+    "signs /"
+   ],
+   [
+    "rounds"
+   ]
+  ],
+  "(xs.filter fun z =>\n    z < a).length": [
+   [],
+   [
+    "signs <"
+   ]
+  ],
+  "a.toInt.tdiv b.toInt": [
+   [],
+   [
+    "divides"
+   ]
+  ],
+  "(xs.map fun z => if z.toInt < 0 then z.setWidth 64 else 0).sum": [
+   [],
+   [
+    "longer z.setWidth 64"
+   ]
+  ],
+  "(a.signExtend 64 - b.signExtend 64).toInt < 0": [
+   [
+    "NOTE  `(a.signExtend 64 - b.signExtend 64).toInt < 0` in f77 looks"
+   ],
+   []
+  ],
+  "(List.range 32).countP (fun k => a.getLsbD k) % 2": [
+   [
+    "signs %"
+   ],
+   []
+  ]
+ }
+}

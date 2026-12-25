@@ -63,7 +63,7 @@ theorem PairedBytes.commit (m : PairedBytes P p.pre s p.post.mem t.mem)
     (pre : EntryY.AccessOK (TagClosed P) l s) (ref : EntryY.AccessOK (TagClosed P) k p.pre)
     (block : UpperBlocked s) (upper : UpperBlocked p.pre) (mode : TagMode s p.pre)
     (walk : WalkFrame s t) (other : WalkFrame p.pre p.post)
-    (start : Start P k p l s) (regs : userRegs p.post = userRegs t) : Commit P k p l s t := by
+    (start : OpenStart P k p l s) (regs : userRegs p.post = userRegs t) : Commit P k p l s t := by
   have post := accessOfY ((m.left.mapping ref upper other).preserve ref)
   have out := accessOfY ((m.right.mapping pre block walk).preserve pre)
   apply (m.right.effect pre block mode walk other post).commit start regs

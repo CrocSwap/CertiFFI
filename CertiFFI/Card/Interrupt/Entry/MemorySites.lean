@@ -219,7 +219,7 @@ elab "memory_site " h:ident ", " span:term ", " c:term : tactic => withMainConte
     let lim ← if !pair then `(term| indexLimits) else `(term| pairLimits)
     evalTactic (← `(tactic|
       refine accessSingle $data $x $lim rfl (Limits.ofTest (by decide +kernel))
-        ($h).short (by decide +kernel) (by decide +kernel) ($h).kit ($h).bt (by decide +kernel)
+        ($h).short (by decide +kernel) (by decide +kernel) ($h).kit ($h).ref ($h).act (by decide +kernel)
         (ks := $ks) (q := $q) (by
           intro c hc
           cases hc with
@@ -242,7 +242,7 @@ elab "memory_site " h:ident ", " span:term ", " c:term : tactic => withMainConte
     let shape := if load then mkIdent ``AccessProgram.load else mkIdent ``AccessProgram.store
     evalTactic (← `(tactic|
       refine accessSite $data $x loadLimits rfl (Limits.ofTest (by decide +kernel))
-        ($h).short (by decide +kernel) (by decide +kernel) ($h).kit ($h).bt (by decide +kernel)
+        ($h).short (by decide +kernel) (by decide +kernel) ($h).kit ($h).ref ($h).act (by decide +kernel)
         (E := $spec) rfl (($h).calls _ $op) (($h).late _ _) ?_))
     evalTactic (← `(tactic| apply $shape))
   if indexed then

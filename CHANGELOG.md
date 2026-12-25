@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Pass 1 now proves more models as you would write them.** In a reduction you may give a step a name, such as
+  `larger` in `xs.foldl larger 0`. Before, the goal stayed open unless you wrote the function inline. The guide says
+  which helpers this covers. And for a function that reads 64-bit words from fixed tables, the model may have other
+  brackets or another order of `|||`, `^^^`, `&&&` or `+` than the program. What a pass means has not changed.
 - **The pass message has a new order and no longer lists every condition.** First it says what the pass does not cover
   and which part of the result it does not check. Then come the program file with the address of the function, your
   claim and your model, hints, what is proved, and a selection of the conditions. The full list is in the guide, under
@@ -13,8 +17,49 @@
   `(x - y).toInt < 0`, and a shift by a number that is known only at run time. The hint that `<` compares unsigned
   numbers was missing for some models, for example some searches; it now comes there too. The hints don't change the
   result of the check.
+- **The hints on signs, division and longer words now come from the definitions as Lean compiled them.** Before, the tool
+  searched the text of the author file. It missed some places, such as a comparison inside a function without brackets,
+  and gave some hints without need, such as `<` on words for natural numbers. The hints don't change the result of the
+  check.
+- The pass message now also says: what a search without `or null` gives if nothing is found, that you must compare the
+  fields of a record with your source, that a count register must hold the count in all 64 bits, that a separate copy
+  such as `f.constprop.0` is not covered, that a virtual machine that ran earlier may break a condition, and that the
+  comments around a definition are not shown. It names the theorem on interrupted runs in full, says which kind of
+  place it does not show, and warns about look-alike letters in characters and texts, too.
+- The sentence about the stack frame said that the function changes no byte outside it. What is proved is about the
+  bytes that the program can read. The message now says so.
+- The note on wrapping numbers called a number "the exact number" also where it was only the sum so far in a loop. For
+  eight elements of 2^63 it said 2^64. The exact sum is 2^66. It now says "At one step the number is ...". No pass
+  was wrong.
+- Three refusals that started `Tool limit in` now start `Tool limit or tool fault in`. Two of them now say that the tool
+  may have written a wrong proof. The pass message of a function that calls others now names them with their addresses.
+- If a model does not compile, the tool now shows Lean's first error. Before, it could ask for a proof that no one can
+  give.
+- The warning about a signed comparison with a number outside the signed range now also comes if the number is a name of
+  your file or a calculation with written numbers. Before, the tool said nothing about `x.toInt < 2 ^ 31` for 32 bits,
+  which always holds.
+- The same warning now comes for a comparison with the largest or smallest signed number that can only give one answer,
+  such as `x.toInt ≤ 2147483647` on 32 bits.
+- A model that writes a number of enormous size as a calculation, such as a power of a power of a power, no longer makes
+  the check run out of memory. The tool now refuses a number that is too large to compute, or that takes too many steps,
+  where the number is converted to a word or stands in a signed comparison. A number of that size is not always caught,
+  for example if a recursion of yours builds it.
 - The tool now refuses a function at an address below 0x8000. Linux on our GB10 doesn't let an ordinary program use
   such addresses, so the function can't run there.
+- Some functions that the tool could not check now pass: those where the compiler made a conditional comparison (CCMP)
+  from a test such as `a > 3 && b > 9`, and those that store to the stack, for example before a call, and then read the
+  flags. Before, the check ran out of memory or stopped with an error of Lean. Loops with a conditional comparison are
+  still refused.
+- **Loops that reverse the bytes of each array element can now pass,** if the elements have 32 or 64 bits and the code
+  uses `REV`. Such loops read or write big-endian numbers. The guide has a new section, "Reverse the bytes of each
+  element", with an example. Both pointers must be aligned to the element size. Most loops that reverse the bytes of
+  16-bit elements are still refused.
+- **The draft definitions for constant time with the processor's DIT mode (`CT1`) are stricter.** They accepted some
+  instructions for which Arm does not promise a time that is independent of the data: the signed division `SDIV`, the
+  atomic `CAS`, `CASP` and `SWP`, and others such as `PACGA` and `SUBP`. Now they refuse them. Other loads and stores,
+  and branches, are still accepted as whole groups, also some that Arm does not list. So `CT1` is still not Arm's
+  list. The constant-time result in the README is about the path and the addresses only. It promises nothing about
+  time, and its statement does not change.
 - **Pass 1 can now prove many divisions by a constant,** such as `a / 10` and `a % 10`, although compilers replace
   them with a multiplication and a shift. The guide has a new section, "Division by a constant", with the limits.
 - **The pass message now warns if the caller may see fewer bits than the certificate covers.** The tool can't see the
@@ -139,6 +184,11 @@
   SCTLR_EL1 and TCR_EL1, unchanged. With a kernel at EL2 they don't control the program, but a virtual machine can
   change them. The claims may still not apply after a virtual machine has run. Why a virtual machine still matters is
   in the README and the guide.
+- The claims ask for less about the memory attribute registers. Before, MAIR_EL1, MAIR_EL2 and MAIR_EL3 all had to be
+  free of reserved codes. Now only the register that is used for the program's own memory counts, which is MAIR_EL2
+  under a Linux kernel at EL2. So a value that a virtual machine left in MAIR_EL1 no longer takes a run out of the
+  claims. The claims may still not apply after a virtual machine has run, for other settings. The README and the guide
+  say which.
 - The signing result now holds for every load address that is a multiple of 4096, as long as the function's code and
   tables lie below 2^48. Before, it held for one fixed address, which a normal start does not have. The limit of 2^48
   is not new, and the other conditions are the same as before. We don't know yet whether a normal start meets all of

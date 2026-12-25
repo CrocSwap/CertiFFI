@@ -36,7 +36,7 @@ variable {obs : List Loc} {r a b z : State}
 
 theorem RegPair.kept (h : RegPair obs replayWrites r.regs a.regs b z)
     (sub : retireReads ⊆ obs) (el : r.regs.PSTATE.EL = 0#2) (el' : a.regs.PSTATE.EL = 0#2)
-    (eq : userRegs r = userRegs a) :
+    (eq : unbranched (userRegs r) = unbranched (userRegs a)) :
     ∀ l, Retire.Kept l → Agree [l] b.regs z.regs := by
   have direct {l : Loc} (mem : l ∈ retireReads) : Agree [l] b.regs z.regs := by
     intro x hx
@@ -50,7 +50,7 @@ theorem RegPair.kept (h : RegPair obs replayWrites r.regs a.regs b z)
       (same : l.copy r.regs a.regs = l.copy a.regs a.regs) : Agree [l] b.regs z.regs :=
     via off (same.trans (IsaWitness.ModelIface.ModelFacts.Model.LocFrame.Restore.Facts.agree_refl
       (r := a.regs) (l := l) _ (.head _)))
-  simp only [userRegs,UserView.projRegs,el,el',beq_self_eq_true,↓reduceIte,
+  simp only [unbranched,userRegs,UserView.projRegs,el,el',beq_self_eq_true,↓reduceIte,
     OSWitness.Machine.UserRegs.mk.injEq,UserView.UserRegs.mk.injEq] at eq
   obtain ⟨⟨_,_,_,vl,fc,fs,tls,ro,_⟩,_⟩ := eq
   intro l k
@@ -78,7 +78,7 @@ private theorem wordKept {rr : Regs} {t : State} {w : BitVec 32}
 
 theorem RegPair.retire {t : State} {w : BitVec 32}
     (h : RegPair obs replayWrites r.regs a.regs b z) (sub : retireReads ⊆ obs)
-    (eq : userRegs r = userRegs a)
+    (eq : unbranched (userRegs r) = unbranched (userRegs a))
     (el : r.regs.PSTATE.EL = 0#2) (last : t.regs.PSTATE.EL = 0#2)
     (wordR : Register.__ThisInstr.get r.regs = w) (wordA : Register.__ThisInstr.get a.regs = w)
     (plain : w.extractLsb' 12 20 ≠ 0b11010110100111110000#20)

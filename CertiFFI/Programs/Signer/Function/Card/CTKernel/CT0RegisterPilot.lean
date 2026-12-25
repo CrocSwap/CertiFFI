@@ -56,9 +56,9 @@ local macro "register_leaf" : tactic => `(tactic| (
   intro P p m a rel stop R ok h _
   have kit := h.kit
   have sub := h.reads
-  have bt := h.bt
-  apply Site.atInput _ kit a
-  register_site kit, sub, bt))
+  have ref := h.ref
+  have act := h.act
+  register_site kit, sub, ref, act))
 
 theorem movk : Leaf (CtFeNorm.operands 2) := by register_leaf
 theorem movn : Leaf (CtFeNorm.operands 4) := by register_leaf

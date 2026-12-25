@@ -42,7 +42,7 @@ set_option maxHeartbeats 4000000
 
 theorem ReadyAt.profile {tg addr : BitVec 64} {bt : BranchType} {c : Bool} :
     ReadyAt Rel Stop R am ar mem r (profileTarget tg addr bt c) := by
-  have post : Direct (writeTarget addr) := .set (by decide +kernel) .done
+  have post : Direct (writeTarget addr) := .set (by decide +kernel) (fun _ _ _ => rfl) (fun _ _ _ => rfl) .done
   apply ReadyAt.off kit (c := fun x => featureAt x .FEAT_BRBE && recordsBranch bt)
   · simp only [ref.feature,brbe,Bool.false_and]
   apply ReadyAt.test kit

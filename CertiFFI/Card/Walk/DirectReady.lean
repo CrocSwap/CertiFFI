@@ -88,8 +88,8 @@ theorem keptDirect {s t : State} {w : BitVec 32} {c : Translate.Cfg} {acc : Acce
     (cyc : UserCycle Rat fullInventory s t) (ag : Agree rebuildLocs (seeReset s).regs t.regs) :
     CycleReadyKept (seeReset t) ∧ userP (seeReset t) ∧
       Agree rebuildLocs (seeReset s).regs (seeReset t).regs := by
-  have h : Agree cfgLocs (seeReset s).regs t.regs :=
-    fun l hl => ag l (rLocs_sub _ (List.mem_append_left _ (List.mem_append_left _ hl)))
+  have h : Agree CertiFFI.Card.Rules.Release.Export.CycleKeepsUser.keepLocs (seeReset s).regs t.regs :=
+    fun l hl => ag l (CertiFFI.Card.Rules.Release.Export.S3RebuildCfg.keepLocs_sub l hl)
   exact ⟨keeps_of_agree B.H B.hcs B.hWR B.hRS B.hK cyc h,
     userP_det _ _ (agree_comp h (agree_seeReset (by decide) t)) B.hP,
     agree_comp ag (agree_seeReset see_rebuildLocs t)⟩

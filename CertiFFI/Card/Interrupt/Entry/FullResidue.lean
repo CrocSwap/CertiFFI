@@ -34,7 +34,7 @@ theorem OrdinaryResidue.site {p : RunStep} {w : BitVec 32} {m a s : State} {l : 
     (row : OrdinaryResidue entry P p w)
     (inputs : SiteInputs P p m a Rel Stop R @okCall)
     (branch : BranchCalls Rel m.regs a.regs)
-    (chip : CoreMatches (GB10.core i) entry.regs) (start : Start P k p l s)
+    (chip : CoreMatches (GB10.core i) entry.regs) (start : OpenStart P k p l s)
     (ctrl : Template entry (resetSeeV42 p.pre)) (ctrl' : Template entry (resetSeeV42 s))
     (left : ReachFrame (resetSeeV42 p.pre) m c) (right : ReachFrame (resetSeeV42 s) a d) :
     SysSiteAt Rat Rel Stop R @okCall m a w := by
@@ -45,7 +45,7 @@ theorem OrdinaryResidue.site {p : RunStep} {w : BitVec 32} {m a s : State} {l : 
   have tme' := (decoderFeatures chip ctrl' right).2.2.2
   have u := left.ready.1.user
   have v := right.ready.1.user
-  exact mrsSite inputs.kit inputs.reads word inputs.bt
+  exact mrsSite inputs.kit inputs.reads word inputs.ref inputs.act
     ⟨tme,u.el0,u.noAArch32Above,u.aa64el0,ft⟩
     ⟨tme',v.el0,v.noAArch32Above,v.aa64el0,ft'⟩ sites tls
 

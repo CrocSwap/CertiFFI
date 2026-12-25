@@ -112,6 +112,11 @@ class ValueTactic(unittest.TestCase):
                           ("error: Author.lean:1:2: unsolved goals", False),
                           ("error: Author.lean:1:2: Type mismatch", False)):
             self.assertIs(matrix.exhausted(log), want)
+        # A timeout after a mismatch follows from it: the first error decides.
+        after = ("error: Gen/Image.lean:9:4: Application type mismatch: The argument\n  l1\nhas type\n  A\n"
+                 "error: Gen/Image.lean:9:9: maximum recursion depth has been reached")
+        self.assertFalse(matrix.exhausted(matrix.leading_error(after)))
+        self.assertTrue(matrix.exhausted(matrix.leading_error("error: Gen/Image.lean:9:4: (deterministic) timeout at `whnf`")))
         report = {"status": "command_failed", "stage": "Author", "attempt": 1, "value_goals": "⊢ goal"}
         self.assertNotIn("budget", matrix.summary(report))
         self.assertTrue(matrix.summary(report | {"exhausted": True}).startswith("The default proof ran out"))

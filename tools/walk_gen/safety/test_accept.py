@@ -742,6 +742,86 @@ def plusOne (x : U) : U := if small (x.setWidth 8) (x.setWidth 32) then x + 1 el
             "line 4 or 6 or 8: toInt on BitVec 8 lies between -128 and 127, so the comparison with 128 always gives the same answer",
             "line 7 or 8: toInt on BitVec 8 lies between -128 and 127, so the comparison with -200 always gives the same answer"])
 
+    def test_signed_comparisons_with_a_calculated_number(self):
+        """Row 74 (D4131): the number is a calculation, a name or the argument of a function."""
+        always = "toInt on BitVec 32 lies between -2147483648 and 2147483647, so the comparison with {} always gives the same answer"
+        counts = "{} counts as {} in this signed comparison on BitVec 32"
+        big, small = 2 ** 31, -2 ** 31
+        said = [("x.toInt < 2 ^ 31", always.format(big)), ("x.toInt ≥ 65536 * 32768", always.format(big)),
+                ("x.toInt < ((1 <<< 31 : Nat) : Int)", always.format(big)), ("x.toInt < LIMIT", always.format(big)),
+                ("-(2 ^ 31) - 1 < x.toInt", always.format(small - 1)), ("let m : Int := 2 ^ 31; x.toInt < m", always.format(big)),
+                ("let v := x.toInt; v < 2147483648", always.format(big)), ("below x.toInt (2 ^ 31)", always.format(big)),
+                ("x.toInt < 2 ^ 40", always.format(2 ** 40)), ("x.slt (2 ^ 31)", counts.format(big, small)),
+                ("x.slt (1 <<< 31)", counts.format(big, small)), ("x.sle TOP", counts.format(big, small)),
+                ("x.toInt ≤ 2147483647", always.format(big - 1)), ("x.toInt > 2 ^ 31 - 1", always.format(big - 1)),
+                ("2147483647 ≥ x.toInt", always.format(big - 1)), ("2147483647 < x.toInt", always.format(big - 1)),
+                ("x.toInt < -2147483648", always.format(small)), ("x.toInt ≥ -(2 ^ 31)", always.format(small)),
+                ("-2147483648 > x.toInt", always.format(small)), ("-2147483648 ≤ x.toInt", always.format(small)),
+                ("x.slt (65536 * 65535)", counts.format(65536 * 65535, -65536))]
+        silent = ["x.toInt < 2 ^ 31 - 1", "x.toInt < 2 ^ 30", "x.toInt ≥ 2147483647", "2147483647 > x.toInt",
+                  "2147483647 ≤ x.toInt", "x.toInt ≤ 2147483646", "x.toInt > 2147483646", "x.toInt ≤ 127", "x.toInt > 127",
+                  "x.toInt ≤ -2147483648", "x.toInt > -2147483648", "-2147483648 < x.toInt", "-2147483648 ≥ x.toInt",
+                  "x.toInt < -2147483647", "x.toInt ≥ -2147483647", "x.toInt ≥ -128", "x.toInt < -128", "x.toInt + 1 < 2 ^ 31", "x.toNat < 2 ^ 31",
+                  "x.slt (-1)", "x.slt (-(2 ^ 31))", "x.slt (1 <<< 30)", "x.slt LESS", "x.slt (0 - 5)", "x.ult (2 ^ 31)",
+                  "x.toInt < y.toInt", "below x.toInt 7", "(x.signExtend 64).toInt < 2 ^ 31"]
+        text = (HEAD + "abbrev U32 := BitVec 32\ndef LIMIT : Int := 2 ^ 31\ndef TOP : U32 := 1 <<< 31\ndef LESS : U32 := -5\n"
+                "def below (a b : Int) : Bool := a < b\n")
+        terms = [t for t, _ in said] + silent
+        first = text.count("\n") + 1
+        text += "".join(f"def f{i} (x y : U32) : Bool := {t}\n" for i, t in enumerate(terms))
+        text += "def get {α : Type} (_ : α) : U := 0\ndef every (x : U) : U := x" + "".join(
+            f" + get f{i}" for i in range(len(terms))) + "\n"
+        self.build(text + ONE + cert("plusOne"))
+        found = {}
+        for warning in self.answer(text + cert("every"))["unsure"]:
+            line, why = warning.removeprefix("line ").split(": ", 1)
+            found.setdefault(terms[int(line) - first], []).append(why.split(". ")[0])
+        self.assertEqual(found, {term: [why] for term, why in said})
+
+    def test_a_long_chain_below_a_signed_comparison(self):
+        """The search for the number ends, also if each name uses the one before twice (R1 7612)."""
+        HUGE = ("(let b := A ^ 4096; b ^ 4096)", "(if 1 < 2 then B ^ 4096 else 0)", "(max (B ^ 4096) 1)", "(Nat.succ (B ^ 4096))",
+                "(((B : Int) ^ 4096).toNat)", "(-(B : Int) ^ 4096).natAbs")
+        # The same forms with a small number.
+        small = {"(let b := 2 ^ 16; b * 32768)": 2 ** 31, "(if 1 < 2 then 2 ^ 31 else 0)": 2 ** 31, "(max (2 ^ 31) 1)": 2 ** 31,
+                 "(Nat.succ (2 ^ 31))": 2 ** 31 + 1, "(((2 : Int) ^ 31).toNat)": 2 ** 31, "(-(2 : Int) ^ 32).natAbs": 2 ** 32,
+                 "(if 2 < 1 then B ^ 4096 else 2 ^ 31)": 2 ** 31, "((3 - 5 + 2 ^ 31 : Nat) : Int)": 2 ** 31}
+        names = lambda first, step: f"let t0 : U32 := {first}\n  " + "".join(
+            f"let t{i + 1} := {step.format(f't{i}')}\n  " for i in range(60))
+        text = (HEAD + "abbrev U32 := BitVec 32\ndef HUGE : U32 := 2 ^ 4096\ndef MORE : U32 := HUGE ^ 4096\n"
+                f"def f (x y : U32) : Bool :=\n  {names('x', '{0} + {0}')}y.slt t60\n"
+                f"def g (x y : U32) : Bool :=\n  {names('1', '{0} + {0}')}y.slt t60\n"
+                "def h (y : U32) : Bool := y.slt (MORE ^ 4096)\n"
+                "def get (_ : Bool) : U := 0\n"
+                "def A : Nat := 2 ^ 4096\ndef B : Nat := A ^ 4096\ndef pow (n : Nat) : Nat := n ^ 4096\n"
+                "def i (y : U32) : Bool := y.toInt < B ^ 4096\n"
+                "def l (y : U32) : Bool := y == BitVec.ofNat 32 (A ^ 20)\n"
+                "def j (y : U32) : Bool := y == BitVec.ofNat 32 (B ^ 4096)\n"
+                "def k (y : U32) : Bool := y.toInt < pow (pow (pow 2))\n"
+                + "".join(f"def m{k} (y : U32) : Bool := y.toInt < {big}\ndef mm{k} (x : U) : U := x + get (m{k} (x.setWidth 32))\n"
+                          for k, big in enumerate(HUGE)) +
+                "def every (x : U) : U := x + get (f (x.setWidth 32) 1) + get (g (x.setWidth 32) 1)\n"
+                + "".join(f"def {n}{n} (x : U) : U := x + get ({n} (x.setWidth 32))\n" for n in "hijkl"))
+        text += "".join(f"def n{k} (y : U32) : Bool := y.toInt < {n}\n" for k, n in enumerate(small))
+        text += f"def low (x : U) : U := x + {' + '.join(f'get (n{k} (x.setWidth 32))' for k in range(len(small)))}\n"
+        self.build(text + ONE + cert("plusOne"))
+        said = [re.search(r"the comparison with (\d+) always", w)[1] for w in self.answer(text + cert("low"))["unsure"]]
+        self.assertEqual(sorted(said), sorted(str(n) for n in small.values()))
+        self.assertEqual(self.answer(text + cert("every"))["unsure"], [])
+        # A number above the limits is refused (D4141).
+        for model in ("ii", "kk", *(f"mm{k}" for k in range(len(HUGE)))):
+            with self.subTest(model), self.assertRaisesRegex(ValueError, f"`{model[1:]}` compares toInt on BitVec 32 with a "
+                                                             "number, but computing it here is too costly. The tool refuses this. Write"):
+                self.shown(text + cert(model))
+        with self.assertRaisesRegex(ValueError, "`j` converts a number to BitVec 32, but computing it here is too costly. The "
+                                    "tool refuses this. Write the number in a shorter way, for example as its value"):
+            self.shown(text + cert("jj"))
+        with self.assertRaisesRegex(ValueError, "2 \\^ 4096 does not fit BitVec 32"):
+            self.shown(text + cert("hh"))
+        # Lean can compute this one, so it is refused as before.
+        with self.assertRaisesRegex(ValueError, f"a number here has the value {2 ** 81920 // 10 ** 24600}"):
+            self.shown(text + cert("ll"))
+
     def test_what_the_message_shows(self):
         one = "/-- Adds one. -/\ndef plusOne (x : U) : U :=\n  helper x + 1 <<< 0  -- shift first"
         text = ("abbrev U := BitVec 64\ndef helper (x : U) : U := x\ndef other (x : U) : U := x + 7\n"
@@ -775,6 +855,49 @@ def fixed (x : U) : U := BitVec.ofNat 64 (len [3])
                          [("U", True), ("len", True), ("fixed", False)])
         self.assertEqual([d["type"] for d in part["definitions"]], [True, False, False])
         self.assertEqual((part["unused"], part["letters"]), (["x"], []))
+
+    def test_a_letter_in_a_character(self):
+        text = HEAD + "def char (x : U) : U := x + BitVec.ofNat 64 'а'.toNat\n"
+        self.build(text + ONE + cert("plusOne"))
+        part, = self.answer(text + cert("char"))["shown"]
+        self.assertEqual(part["letters"], ["`'а'` has the letter а (U+0430)"])
+
+    def test_what_the_compiled_definitions_mean(self):
+        text = HEAD + """abbrev U32 := BitVec 32
+def inside (xs : List U32) (k : U32) : Nat := (xs.filter fun x =>
+  x < k).length
+def exact (x y : U32) : Bool := (x.signExtend 64 - y.signExtend 64).toInt < 0
+def sign : List U32 → U32 → U32
+  | [], b => b
+  | x :: xs, b => if (x - b).toInt > 0 then sign xs x else sign xs b
+def longer (xs : List U32) : U := (xs.map fun x => if x.toInt < 0 then x.setWidth 64 else 0).sum
+def rounds (a : U32) : Int := (a.toInt - 32) * 5 / 9
+def zero (a b : U32) : Int := a.toInt.tdiv b.toInt
+def mean (xs : List U32) : Int := (xs.map fun x => x.toInt).sum / 4
+def count (xs : List U32) : Nat := (xs.filter fun x => x.toInt < 0).length / 2
+def part (a b : U) : U := (a * b % 65521 + (a >>> 16)) &&& 7
+def half (xs : List U32) : Nat := xs.length / 2
+def arrow (a b : U32) : Bool := decide (a < b → a ≠ b)
+def every (xs : List U32) (k : U32) : Bool := xs.all fun x => decide (x < k → x ≠ 0)
+def third (a b : U32) : Bool := decide (a / b = 3 → a ≠ b)
+def get {α : Type} (_ : α) : U := 0
+"""
+        uses = {name: f"def use_{name} (x : U) : U := x + get {name}\n" for name in
+                ("inside", "exact", "sign", "longer", "rounds", "zero", "half", "mean", "count", "part", "arrow", "every", "third")}
+        text += "".join(uses.values())
+        self.build(text + ONE + cert("plusOne"))
+        def facts(name):
+            return self.answer(text + cert("use_" + name))["meaning"][0]
+        self.assertEqual(facts("inside")["words"], ["<"])
+        self.assertEqual([facts(name)["words"] for name in ("arrow", "every", "third")], [["<"], ["<"], ["/"]])
+        self.assertTrue(facts("third")["divides"])
+        self.assertEqual([(t["model"], t["exact"]) for t in facts("exact")["tests"]], [("exact", True)])
+        self.assertEqual([(t["model"], t["less"], t["a"], t["b"], t["width"], t["exact"]) for t in facts("sign")["tests"]],
+                         [("sign", True, "b", "x", 32, False)])
+        self.assertEqual(facts("longer")["longer"], [dict(model="longer", text="x", bits=64, known=32)])
+        self.assertEqual([(f["divides"], f["rounds"]) for f in map(
+            facts, ("rounds", "zero", "half", "mean", "count", "part"))],
+                         [(False, True), (True, False), (False, False), (False, True), (False, False), (False, False)])
 
     def test_what_a_reader_cannot_see(self):
         many = " + ".join(["x"] * 90)

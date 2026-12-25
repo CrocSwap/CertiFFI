@@ -36,16 +36,15 @@ variable {P : VA → Prop} {k : LinuxK} {p : RunStep} {w : BitVec 32}
   {entry : State} {i : Fin 20} {tid : Nat}
 attribute [local instance] SveV1Closed.step_S3SyncEnd
 
-theorem liveForm (ev : RowEvidence P p w) (row : FullResidue entry P p w)
+/-- The step theorem for a reference with any BTYPE that its page accepts. -/
+theorem liveOpenForm (ev : OpenEvidence P p w) (row : FullResidue entry P p w)
     (chip : CoreMatches (GB10.core i) entry.regs) :
-    CertiFFI.Card.Interrupt.Form P
-      (EntryY.Config (TagClosed P) tid (entryControls (MachineProfile entry))) k p := by
+    OpenForm P (EntryY.Config (TagClosed P) tid (entryControls (MachineProfile entry))) k p := by
   intro pre l s cfg clean start el
   unfold EntryY.Config at pre cfg
   rw [ite_eq_left ev.ref.el] at pre
   rw [ite_eq_left el] at cfg
   obtain ⟨c,acc,fr,got⟩ := ev.fetch
-  have bt := (start.btype el ev.ref.el).trans ev.bt
   have pc := start.pc el ev.ref.el
   have aligned : s.regs._PC.toNat % 4 = 0 := pc.symm ▸ ev.ref.aligned
   have code : ∀ j < 4, P (s.regs._PC + BitVec.ofNat 64 j) := by rw [pc]; exact ev.ref.covers
@@ -59,28 +58,59 @@ theorem liveForm (ev : RowEvidence P p w) (row : FullResidue entry P p w)
       | fault _ _ h _ _ => exact h.cfg
     · exact cfg.1.2.fetch cfg.2 aligned code (cleanOfAtFetch h)
   refine ⟨(CertiFFI.Card.Interrupt.FetchNoGIC.FetchOffGIC.ofReady ready).ofReset,fun t cy => ?_⟩
-  have irq := cfg.1.2.interrupt bt
+  have irq := cfg.1.2.interrupt
   suffices go : DecodeExecFault Rat (resetSeeV42 s) t ∨ NormalInstrCommit Rat (resetSeeV42 s) t →
-      Outcome P (EntryY.Config (TagClosed P) tid (entryControls (MachineProfile entry))) k p l s t by
+      OpenOutcome P (EntryY.Config (TagClosed P) tid (entryControls (MachineProfile entry))) k p l s t by
     rcases machineTop_four_way (real := Rat) (t := t) irq.ready.off cy with a | b | d | e
-    · obtain ⟨x,y,z⟩ := async_projection irq.save irq.ready irq.config irq.host irq.tge irq.irq a
-      exact earlyRetry start el x y z
+    · obtain ⟨x,y,z⟩ := async_projection_orClear irq.save irq.ready irq.config irq.host irq.tge irq.irq a
+      exact earlyRetry el x y z
     · obtain ⟨_,_,hyp,host⟩ := ready
-      obtain ⟨x,y,z⟩ := fetchFault_projection irq.save hyp aligned host b
-      exact earlyRetry start el x y z
+      obtain ⟨x,y,z⟩ := fetchFault_projection_orClear irq.save hyp aligned host b
+      exact earlyRetry el x y z
     · exact go (.inl d)
     · exact go (.inr e)
   intro stage
   obtain ⟨_,_,_,_,_,fa,ra,running,word⟩ := ev.ref.actualPrefix start el (accessOfY cfg.2)
     ev.clean (Tables.fetch cfg.2.tables) ready stage
-  refine followOutcome row chip ev ?_ (liveInput cfg.1 cfg.2 irq.save fa word ra running
+  have branch := start.branch el ev.ref.el pre.1.2.replay.2.1 cfg.1.2.replay.2.1 word ev.branch
+  refine followOutcome row chip ev ?_ (liveInput cfg.1 cfg.2 irq.save branch fa word ra running
     (by rw [pc]; exact low)) start (tagOfProfiles cfg.1.2.replay pre.1.2.replay) cy
   intro r reaches run
   obtain ⟨_,_,reach⟩ := reaches
-  exact liveInput pre.1 pre.2 (pre.1.2.interrupt ev.bt).save fr got reach run low
+  exact liveInput pre.1 pre.2 pre.1.2.interrupt.save ev.branch fr got reach run low
+
+theorem liveForm (ev : RowEvidence P p w) (row : FullResidue entry P p w)
+    (chip : CoreMatches (GB10.core i) entry.regs) :
+    CertiFFI.Card.Interrupt.Form P
+      (EntryY.Config (TagClosed P) tid (entryControls (MachineProfile entry))) k p :=
+  (liveOpenForm ev.toOpenEvidence row chip).form ev.ref.el ev.bt
 
 /-- A system visit supplies only the exact instruction encoding. Derive its
 decoder success at every reached input from the launch controls. -/
+theorem liveOpenSystemForm {code : CertiFFI.Card.Walk.Text}
+    (chip : CoreMatches (GB10.core i) entry.regs)
+    (ref : Reference P p w) (clean : CleanSpan p p.pre.regs._PC 4)
+    (cur : CertiFFI.Card.Walk.Cursor code p.pre p.pre.regs._PC w)
+    (plain : w.extractLsb' 12 20 ≠ 0xD69F0#20)
+    (word : ∃ op : CertiFFI.Card.Walk.SysOp, w = op.word) :
+    OpenForm P
+      (EntryY.Config (TagClosed P) tid (entryControls (MachineProfile entry))) k p := by
+  intro pre
+  apply liveOpenForm _ (.inr word) chip pre
+  unfold EntryY.Config at pre
+  rw [ite_eq_left ref.el] at pre
+  refine ⟨ref,clean,cur.bt,cur.ready.next,plain,
+    IsaWitness.Release.Export.FormInventory.fullInventory,fun _ _ h => h,cur.ready.start,
+    cur.ready.endedOfSuccess ?_ ref.cycle ref.elPost⟩
+  obtain ⟨op,rfl⟩ := word
+  obtain ⟨_,_,_,start⟩ := cur.ready.start
+  have fetch := SvebM1b.reachFetchHyp start.H
+  intro f a drawn reach
+  have pass : CertiFFI.Card.Walk.Unfaulted a.regs := by
+    exact passOfReach cur.bt (reachFrame fetch reach)
+  obtain ⟨b,ok,_⟩ := op.decode (systemInput chip pre.1.2.replay.1 fetch reach pass)
+  exact ⟨b,ok⟩
+
 theorem liveSystemForm {code : CertiFFI.Card.Walk.Text}
     (chip : CoreMatches (GB10.core i) entry.regs)
     (ref : Reference P p w) (clean : CleanSpan p p.pre.regs._PC 4)
@@ -89,23 +119,8 @@ theorem liveSystemForm {code : CertiFFI.Card.Walk.Text}
     (plain : w.extractLsb' 12 20 ≠ 0xD69F0#20)
     (word : ∃ op : CertiFFI.Card.Walk.SysOp, w = op.word) :
     CertiFFI.Card.Interrupt.Form P
-      (EntryY.Config (TagClosed P) tid (entryControls (MachineProfile entry))) k p := by
-  intro pre
-  apply liveForm _ (.inr word) chip pre
-  unfold EntryY.Config at pre
-  rw [ite_eq_left ref.el] at pre
-  refine ⟨ref,clean,zero,cur.ready.next,plain,
-    IsaWitness.Release.Export.FormInventory.fullInventory,fun _ _ h => h,cur.ready.start,
-    cur.ready.endedOfSuccess ?_ ref.cycle ref.elPost⟩
-  obtain ⟨op,rfl⟩ := word
-  obtain ⟨_,_,_,start⟩ := cur.ready.start
-  have fetch := SvebM1b.reachFetchHyp start.H
-  intro f a drawn reach
-  have bt : a.regs.PSTATE.BTYPE = 0#2 := by
-    rw [(reachFrame fetch reach).pstate]
-    exact zero
-  obtain ⟨b,ok,_⟩ := op.decode (systemInput chip pre.1.2.replay.1 fetch reach bt)
-  exact ⟨b,ok⟩
+      (EntryY.Config (TagClosed P) tid (entryControls (MachineProfile entry))) k p :=
+  (liveOpenSystemForm chip ref clean cur plain word).form ref.el zero
 
 end CertiFFI.Card.Interrupt.Entry
 end

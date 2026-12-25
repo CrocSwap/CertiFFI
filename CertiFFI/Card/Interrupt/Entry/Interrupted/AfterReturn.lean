@@ -171,7 +171,7 @@ theorem Returned.kmc (h : Returned s t) (old : KernelMaintainedCfg s.regs)
 theorem Returned.ready (h : Returned s t) (u : UserReadyCycle s) (ns : NonSecureCycle s.regs)
     (see : Register.SEE.get t.regs < 0) : UserReadyCycle t := by
   have a := h.rebuild
-  have c : Agree cfgLocs s.regs t.regs := agree_sub (by decide +kernel) a
+  have c : Agree CertiFFI.Card.Rules.Release.Export.CycleKeepsUser.keepLocs s.regs t.regs := agree_sub (by decide +kernel) a
   have m : Agree midLocs s.regs t.regs := agree_sub (by decide +kernel) a
   have f := featureAt_of_agree c (by decide)
   have census := census_of_agree c u.census

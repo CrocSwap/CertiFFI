@@ -10,18 +10,18 @@ public import CertiFFI.Card.Rules.Cycle.Export.ProgramRunUserSplitP
 # M1a (P5-6b, D1746, D-NIGHT-1216, D1772.1 E1): `CycleKeepsUserSplitPL`
 
 `cycleKeepsUserSplitPL : CycleKeepsUserSplitPL fullInventory @LandScopeQ357S @LandScopeQ357S userP
-userPcall cfgLocs avoidLocs`, with every model fact from the exports.
+userPcall keepLocs avoidLocs`, with every model fact from the exports.
 
-- `userP` (cycle to cycle, `cfgLocs`-determined): the debug counts are chosen; no transaction.
+- `userP` (cycle to cycle, `keepLocs`-determined): the debug counts are chosen; no transaction.
 - `userPcall` (call sites, never assumed): `userP`, the census, `Debug.Off`, `Debug.UserCtx`,
   `ExecFrame`, `NonSecureCycle` and `KernelMaintainedCfg`. This is what the exception kinds'
   frames take (sve-c). It holds at every reach's executing state `sX` (S3's `ExecW sX sX`; `userP`
-  and the census by the reach frame on `cfgLocs`), and it is determined by
+  and the census by the reach frame on `keepLocs`), and it is determined by
   `avoidLocs = cfgLocs ++ midLocs ++ ctxLocs` (`userPcall_det`), so the program frame carries it
   to every call site. `PSTATE.EL` is in `avoidLocs`: the call frames keep it, and `FormAvoidsOkPL`
   asks each register update (not the declared `userLocs`, which over-approximate) to avoid it.
 - The call-site scope is the run scope (`Scall = S = @LandScopeQ357S`).
-- The cycle frame stays on `cfgLocs` (`cycle_agree_splitPL`); `avoidLocs` is only the program frame.
+- The cycle frame stays on `keepLocs` (`cycle_agree_splitPL`); `avoidLocs` is only the program frame.
 - `cycleKeepsUserSplitP` and `cycleKeepsUserSplit` follow by `cycleKeepsUserSplitP_of_PL` and
   `cycleKeepsUserSplit_of_P`.
 -/
@@ -54,7 +54,7 @@ variable [IsaWitness.ModelIface.Step.StepFacts]
 
 theorem userPcall_det : PDetermined userPcall avoidLocs := by
   intro a b h ⟨hp, hc, hOff, hUser, hEF, hNS, hKMC⟩
-  have hS : Agree cfgLocs a.regs b.regs := agree_sub (by decide) h
+  have hS : Agree keepLocs a.regs b.regs := agree_sub (by decide) h
   have hM : Agree midLocs a.regs b.regs := agree_sub (by decide) h
   have hED : a.regs.bank_BitVec_32 ._EDSCR = b.regs.bank_BitVec_32 ._EDSCR :=
     agree_b32' h ._EDSCR (by decide)
@@ -140,25 +140,25 @@ omit hPmu hUE hSE [IsaWitness.Cycle.Proof.S3V2Top.Leaves]
   [IsaWitness.ModelIface.ModelFacts.Model.EndOfDecode.Facts]
   [IsaWitness.ModelIface.ModelFacts.Base.Draw.Facts] [IsaWitness.ModelIface.Step.StepFacts] in
 /-- `userPcall` at every reach's executing state: S3's `ExecW sX sX`, and the reach frame on
-`cfgLocs` for `userP` and the census. -/
+`keepLocs` for `userP` and the census. -/
 theorem userPcall_at_exec (hS4 : IsaWitness.Std.Cycle.s4_fetchInstr_stmt)
     {inv : InventoryWitnesses} {s : State} {c : Translate.Cfg} {acc : AccessDescriptor}
     (H : S3HypFullG canon inv s c acc) (hK : CycleReadyKept s) (hP : userP s) :
     ∀ sF sX drawn w, ReachExec s sF sX drawn w → userPcall sX := by
   intro sF sX drawn w reach
-  have a1 : Agree cfgLocs s.regs sX.regs :=
-    reachExec_agree cfgLocs_reach hS4 (fetchHyp_of_s3 H) reach
+  have a1 : Agree keepLocs s.regs sX.regs :=
+    reachExec_agree keepLocs_reach hS4 (fetchHyp_of_s3 H) reach
   obtain ⟨⟨⟨⟨hOff, hUser, -, -⟩, hNS⟩, hEF, hKMC, -, -, -⟩, -⟩ :=
     (hF.reachExec_execInv H reach).1
   exact ⟨userP_det _ _ a1 hP, census_of_agree a1 hK.1.census, hOff, hUser, hEF, hNS, hKMC⟩
 
 /-- **M1a (P5-6b), generic in the model facts.** -/
 theorem cycleKeepsSplit_gen (hS4 : IsaWitness.Std.Cycle.s4_fetchInstr_stmt) :
-    CycleKeepsUserSplitPL canon @LandScopeQ357S @LandScopeQ357S userP userPcall cfgLocs
+    CycleKeepsUserSplitPL canon @LandScopeQ357S @LandScopeQ357S userP userPcall keepLocs
       avoidLocs := by
   intro real _ _ inv s c acc t w sF H hcs hWR hRS hRT hfetch hav hK hP hcyc
-  have hS0 : Agree cfgLocs (seeReset s).regs t.regs :=
-    cycle_agree_splitPL cfgLocs_reach cfgLocs_end (by decide) userPcall_det hS4 H hcs hWR hRS hRS
+  have hS0 : Agree keepLocs (seeReset s).regs t.regs :=
+    cycle_agree_splitPL keepLocs_reach keepLocs_end (by decide) userPcall_det hS4 H hcs hWR hRS hRS
       hRT (userPcall_at_exec hS4 H hK hP) hfetch hav hcyc
   exact ⟨keeps_of_agree H hcs hWR hRS hK hcyc hS0,
     userP_det _ _ (agree_comp hS0 (agree_seeReset (by decide) t)) hP⟩
@@ -170,7 +170,7 @@ whose fetched word's forms meet `FormAvoidsOkPL @LandScopeQ357S userPcall` over 
 `CycleReadyKept` and `userP` at the next SEE reset, with every model fact from the exports. -/
 theorem cycleKeepsUserSplitPL :
     CycleKeepsUserSplitPL IsaWitness.Release.Export.FormInventory.fullInventory @LandScopeQ357S
-      @LandScopeQ357S userP userPcall cfgLocs avoidLocs :=
+      @LandScopeQ357S userP userPcall keepLocs avoidLocs :=
   haveI := IsaWitness.Std.SveV1.stepSupplier
   haveI := s3V2Leaves_of_remaining
   haveI : IsaWitness.Cycle.Proof.S3V2Top.Facts IsaWitness.Release.Export.FormInventory.fullInventory :=
@@ -180,13 +180,13 @@ theorem cycleKeepsUserSplitPL :
 /-- The `FormAvoidsOkP` form, from `cycleKeepsUserSplitPL`. -/
 theorem cycleKeepsUserSplitP :
     CycleKeepsUserSplitP IsaWitness.Release.Export.FormInventory.fullInventory @LandScopeQ357S
-      @LandScopeQ357S userP userPcall cfgLocs avoidLocs :=
+      @LandScopeQ357S userP userPcall keepLocs avoidLocs :=
   cycleKeepsUserSplitP_of_PL cycleKeepsUserSplitPL
 
 /-- The `FormAvoidsOk` form, from `cycleKeepsUserSplitP`. -/
 theorem cycleKeepsUserSplit :
     CycleKeepsUserSplit IsaWitness.Release.Export.FormInventory.fullInventory @LandScopeQ357S
-      @LandScopeQ357S userP userPcall cfgLocs avoidLocs :=
+      @LandScopeQ357S userP userPcall keepLocs avoidLocs :=
   cycleKeepsUserSplit_of_P cycleKeepsUserSplitP
 
 end CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPL

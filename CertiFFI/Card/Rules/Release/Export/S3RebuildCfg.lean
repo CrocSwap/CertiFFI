@@ -92,6 +92,10 @@ theorem rebuildLocs_sub : ∀ l ∈ rebuildLocs, l ∈ rebuildAvoid :=
 
 theorem rLocs_sub : ∀ l ∈ rLocs, l ∈ rebuildLocs := fun _ hl => List.mem_append_left _ hl
 
+/-- The rebuild's list contains the locations the census is carried on. -/
+theorem keepLocs_sub : ∀ l ∈ keepLocs, l ∈ rebuildLocs := by
+  decide +kernel
+
 theorem extra_sub : ∀ l ∈ extraLocs, l ∈ rebuildLocs := fun _ hl => List.mem_append_right _ hl
 
 theorem tc_sub : ∀ l ∈ ArchFacts.translationControlLocs, l ∈ rebuildLocs :=

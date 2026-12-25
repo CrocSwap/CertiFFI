@@ -62,8 +62,8 @@ variable {{P : VA → Prop}} {{p : RunStep}}
                      f"  change m.regs.gpr[{rn}] + {8*imm}#64 = _", "  rw [h.gpr]"]
         elif row.tag in ("andImm", "subShift", "subImm", "andShift", "orr"):
             proof[0] = proof[0].replace("(rec :", "(_rec :")
-            body = ["  have kit := h.kit", "  have sub := h.reads", "  have bt := h.bt",
-                    "  apply Site.atInput _ kit a", "  register_site kit, sub, bt"]
+            body = ["  have kit := h.kit", "  have sub := h.reads", "  have ref := h.ref",
+                    "  have act := h.act", "  register_site kit, sub, ref, act"]
         else:
             raise ValueError(f"unsupported {row.tag} at {i}")
         out.extend(proof + [f"    : SiteProof P p (words {i}) := by",

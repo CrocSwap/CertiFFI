@@ -20,8 +20,9 @@ structure BranchInputs (m a : State) (Rel : State → State → Prop)
     (Stop : State → State → State → exception → State → Prop)
     (R : List Loc) (okCall : {α : Type} → State → Call α → Prop) : Prop where
   kit : Kit Rel Stop R replayWrites @okCall
-  sub : decoderReads ⊆ R
-  bt : m.regs.PSTATE.BTYPE = 0#2
+  sub : openReads decoderReads ⊆ R
+  ref : CertiFFI.Card.Walk.Unfaulted m.regs
+  act : CertiFFI.Card.Walk.Unfaulted a.regs
   brbe : featureAt m.regs .FEAT_BRBE = false
   gcs : featureAt m.regs .FEAT_GCS = false
   calls : BranchCalls Rel m.regs a.regs
@@ -40,21 +41,23 @@ private theorem via {f : IsaWitness.Std.Form} (d : FormData f)
     (data : IsaWitness.Forms.Export.data f = some d) (st : Static branchLimits d)
     (floor : f.seeFloor = none) (pos : 0 < f.seeIndex)
     (eq : d.cases = cases E f.seeIndex ks)
-    (apart : Apart d.reads) (blind : Blind (E.prog x))
-    (body : Kit Rel Stop (d.reads.filter fun l => decide (l ∉ guestFields)) replayWrites @okCall →
-      ReadyAt Rel Stop (d.reads.filter fun l => decide (l ∉ guestFields)) a.mem (Register.SEE.set f.seeIndex a.regs)
+    (apart : Apart d.reads) (blind : Blind (E.prog x)) (free : BtypeFree (E.prog x))
+    (body : Kit Rel Stop (openReads (d.reads.filter fun l => decide (l ∉ guestFields))) replayWrites @okCall →
+      ReadyAt Rel Stop (openReads (d.reads.filter fun l => decide (l ∉ guestFields))) a.mem
+        (Register.SEE.set f.seeIndex a.regs)
         m.mem (Register.SEE.set f.seeIndex m.regs) (E.prog x)) :
     SiteAt Rat Rel Stop R @okCall m a (d.encode x) := by
   refine ⟨f,d,branchLimits,x,data,st,rfl,floor,pos,?_⟩
   intro c hc
-  have small := h.kit.restrict (S := d.reads.filter fun l => decide (l ∉ guestFields)) fun l hl => by
-    obtain ⟨mem,no⟩ := List.mem_filter.mp hl
-    exact h.sub ((List.mem_append.mp (st.reads l mem)).resolve_right (of_decide_eq_true no))
-  have one : IsaWitness.Forms.Impl.BtiStep.btiReads ⊆ decoderReads := fun l hl =>
-    (by decide +kernel : ∀ l ∈ IsaWitness.Forms.Impl.BtiStep.btiReads, l ∈ decoderReads) l hl
+  have small := h.kit.restrict (S := openReads (d.reads.filter fun l => decide (l ∉ guestFields)))
+    fun l hl => by
+      obtain ⟨hl,ne⟩ := mem_openReads.mp hl
+      obtain ⟨mem,no⟩ := List.mem_filter.mp hl
+      exact h.sub (mem_openReads.mpr
+        ⟨(List.mem_append.mp (st.reads l mem)).resolve_right (of_decide_eq_true no),ne⟩)
   suffices sc : SingleCase f.seeIndex ks (E.prog x) (c.prog Rat x) from
     ReadyAt.blind apart (Blind.single sc blind)
-      (ReadyAt.single h.kit h.bt sc (body small) fun l hl => h.sub (one hl))
+      (ReadyAt.single h.kit h.ref h.act sc (.opened free (body small)))
   rw [eq] at hc
   simp only [cases,List.mem_cons,List.not_mem_nil,or_false] at hc
   rcases hc with rfl|rfl
@@ -68,7 +71,7 @@ private theorem jump {w : BitVec 32}
   conv => rhs; rw [← enc]
   refine h.via B.data B.exec x (ks := []) rfl
     (Limits.ofTest (by decide +kernel)) (by decide +kernel) (by decide +kernel) rfl
-    (by unfold Apart; decide +kernel) (Blind.jump x) ?_
+    (by unfold Apart; decide +kernel) (Blind.jump x) (by btype_program) ?_
   intro small
   exact ReadyAt.jump small h.calls (.see _) (.see _) h.brbe x
 
@@ -79,7 +82,7 @@ private theorem link {w : BitVec 32}
   conv => rhs; rw [← enc]
   refine h.via BL.data BL.exec x (ks := []) rfl
     (Limits.ofTest (by decide +kernel)) (by decide +kernel) (by decide +kernel) rfl
-    (by unfold Apart; decide +kernel) (Blind.link x) ?_
+    (by unfold Apart; decide +kernel) (Blind.link x) (by btype_program) ?_
   intro small
   exact ReadyAt.link small h.calls (.see _) (.see _) h.brbe h.gcs x
 
@@ -90,7 +93,7 @@ private theorem ret {w : BitVec 32}
   conv => rhs; rw [← enc]
   refine h.via RET.data RET.exec x (ks := [4009]) rfl
     (Limits.ofTest (by decide +kernel)) (by decide +kernel) (by decide +kernel) rfl
-    (by unfold Apart; decide +kernel) (Blind.ret x) ?_
+    (by unfold Apart; decide +kernel) (Blind.ret x) (by btype_program) ?_
   intro small
   exact ReadyAt.ret small h.calls (.see _) (.see _) h.brbe h.gcs x
 
@@ -101,7 +104,7 @@ private theorem compare {w : BitVec 32}
   conv => rhs; rw [← enc]
   refine h.via CBZ.data CBZ.exec x (ks := []) rfl
     (Limits.ofTest (by decide +kernel)) (by decide +kernel) (by decide +kernel) rfl
-    (by unfold Apart; decide +kernel) (Blind.compare x) ?_
+    (by unfold Apart; decide +kernel) (Blind.compare x) (by btype_program) ?_
   intro small
   exact ReadyAt.compare small h.calls (.see _) (.see _) h.brbe x
 
@@ -112,7 +115,7 @@ private theorem compareNonzero {w : BitVec 32}
   conv => rhs; rw [← enc]
   refine h.via CBNZ.data CBNZ.exec x (ks := []) rfl
     (Limits.ofTest (by decide +kernel)) (by decide +kernel) (by decide +kernel) rfl
-    (by unfold Apart; decide +kernel) (Blind.compareNonzero x) ?_
+    (by unfold Apart; decide +kernel) (Blind.compareNonzero x) (by btype_program) ?_
   intro small
   exact ReadyAt.compareNonzero small h.calls (.see _) (.see _) h.brbe x
 
@@ -123,7 +126,7 @@ private theorem bitZero {w : BitVec 32}
   conv => rhs; rw [← enc]
   refine h.via TBZ.data TBZ.exec x (ks := []) rfl
     (Limits.ofTest (by decide +kernel)) (by decide +kernel) (by decide +kernel) rfl
-    (by unfold Apart; decide +kernel) (Blind.bitTest _ _ _ _ _) ?_
+    (by unfold Apart; decide +kernel) (Blind.bitTest _ _ _ _ _) (by btype_program) ?_
   intro small
   exact ReadyAt.bitTest small h.calls (.see _) (.see _) h.brbe _ _ _ _ _
 
@@ -134,7 +137,7 @@ private theorem bitNonzero {w : BitVec 32}
   conv => rhs; rw [← enc]
   refine h.via TBNZ.data TBNZ.exec x (ks := []) rfl
     (Limits.ofTest (by decide +kernel)) (by decide +kernel) (by decide +kernel) rfl
-    (by unfold Apart; decide +kernel) (Blind.bitTest _ _ _ _ _) ?_
+    (by unfold Apart; decide +kernel) (Blind.bitTest _ _ _ _ _) (by btype_program) ?_
   intro small
   exact ReadyAt.bitTest small h.calls (.see _) (.see _) h.brbe _ _ _ _ _
 
@@ -145,7 +148,7 @@ private theorem cond {w : BitVec 32}
   conv => rhs; rw [← enc]
   refine h.via BCond.data BCond.exec x (ks := []) rfl
     (Limits.ofTest (by decide +kernel)) (by decide +kernel) (by decide +kernel) rfl
-    (by unfold Apart; decide +kernel) (Blind.cond x) ?_
+    (by unfold Apart; decide +kernel) (Blind.cond x) (by btype_program) ?_
   intro small
   exact ReadyAt.cond small h.calls (.see _) (.see _) h.brbe x
 

@@ -36,7 +36,10 @@ def result_term(plan, prefix="xs."):
         x, y = (f"e{x.index}" if x.index in plan.used else "_" for x in lists)
         return f"List.zipWith (fun {x} {y} => {text}) {names[0]} {names[1]}"
     x, y, z = lists
-    pair = text.replace(f"e{y.index}", "p.1").replace(f"e{z.index}", "p.2")
+    # Whole names only: `e3` is also inside `reverse32`.
+    pair = text
+    for e, part in ((y, "p.1"), (z, "p.2")):
+        pair = re.sub(rf"\be{e.index}\b", part, pair)
     return f"List.zipWith (fun e{x.index} p => {pair}) {names[0]} ({names[1]}.zip {names[2]})"
 
 

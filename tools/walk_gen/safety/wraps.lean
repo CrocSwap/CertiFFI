@@ -22,7 +22,27 @@ unsafe def inputImpl : IO.Ref String := unsafeBaseIO (IO.mkRef "")
 unsafe def foundImpl : IO.Ref (Std.HashMap (String × Nat × Nat) (Nat × String)) := unsafeBaseIO (IO.mkRef {})
 @[implemented_by foundImpl] opaque found : IO.Ref (Std.HashMap (String × Nat × Nat) (Nat × String))
 
-/-- Keep the shortest example of each place. -/
+/-- One run on one input: how often each place was computed, and whether a number was already cut. -/
+structure Course where
+  visits : Std.HashMap (Nat × Nat) Nat := {}
+  cut : Bool := false
+  /-- The places that got their example in this run. -/
+  fresh : List (String × Nat × Nat) := []
+instance : Inhabited Course := ⟨{}⟩
+unsafe def courseImpl : IO.Ref Course := unsafeBaseIO (IO.mkRef {})
+@[implemented_by courseImpl] opaque course : IO.Ref Course
+
+/-- Count one computation of a place. -/
+unsafe def visitImpl {α : Type} [Inhabited α] (at_ : Site) (cut : Bool) (v : α) : α :=
+  match unsafeIO (course.modify fun c =>
+    { c with visits := c.visits.alter (at_.first, at_.last) (some <| ·.getD 0 + 1), cut := c.cut || cut }) with
+  | .ok _ => v
+  | .error e => panic! toString e
+@[implemented_by visitImpl, noinline, never_extract]
+opaque visit {α : Type} [Inhabited α] (at_ : Site) (cut : Bool) (v : α) : α
+
+/-- Keep the shortest example of each place. A "value" ends with "step" if its exact number need not be that of the
+whole result: an operand was cut before, or the place is computed again for the same input (`steps`). -/
 unsafe def noteImpl {α : Type} [Inhabited α] (at_ : Site) (kind : String) (facts : Unit → Array String)
     (v : α) : α :=
   match unsafeIO (do
@@ -30,14 +50,25 @@ unsafe def noteImpl {α : Type} [Inhabited α] (at_ : Site) (kind : String) (fac
     let old := (← found.get)[(kind, at_.first, at_.last)]?
     if old.all (shown.length < ·.1) then
       let line := "\t".intercalate ([kind, toString at_.first, toString at_.last, shown] ++ (facts ()).toList)
-      found.modify (·.insert (kind, at_.first, at_.last) (shown.length, line))) with
+      let step := if kind == "value" && (← course.get).cut then "\tstep" else ""
+      course.modify fun c => { c with fresh := (kind, at_.first, at_.last) :: c.fresh }
+      found.modify (·.insert (kind, at_.first, at_.last) (shown.length, line ++ step))) with
   | .ok _ => v
   | .error e => panic! toString e
 @[implemented_by noteImpl, noinline, never_extract]
 opaque note {α : Type} [Inhabited α] (at_ : Site) (kind : String) (facts : Unit → Array String) (v : α) : α
 
+/-- After a run: an example of a place that was computed more than once shows one step only. -/
+def steps : IO Unit := do
+  let c ← course.get
+  for (kind, first, last) in c.fresh do
+    if kind == "value" && c.visits.getD (first, last) 0 > 1 then
+      found.modify (·.modify (kind, first, last) fun (n, line) =>
+        (n, if line.endsWith "\tstep" then line else line ++ "\tstep"))
+
 /-- Wrong as an unsigned number and also as a signed one. -/
 @[noinline] def value {w : Nat} (first last : Nat) (v : BitVec w) (unsigned signed : Int) : BitVec w :=
+  visit ⟨first, last⟩ (unsigned != v.toNat) <|
   if (unsigned < 0 || unsigned ≥ 2 ^ w) && (2 * signed < -(2 ^ w) || 2 * signed ≥ 2 ^ w) then
     note ⟨first, last⟩ "value" (fun _ => #[toString unsigned, toString v.toNat, toString w]) v
   else v
@@ -47,7 +78,7 @@ opaque note {α : Type} [Inhabited α] (at_ : Site) (kind : String) (facts : Uni
     note ⟨first, last⟩ "decide" (fun _ => #[toString words, toString exact, toString l, toString r]) words
 
 @[noinline] def cut (first last w n : Nat) : BitVec w :=
-  if n < 2 ^ w then BitVec.ofNat w n else
+  if n < 2 ^ w then BitVec.ofNat w n else visit ⟨first, last⟩ true <|
     note ⟨first, last⟩ "cut" (fun _ => #[toString n, toString (n % 2 ^ w), toString w]) (BitVec.ofNat w n)
 
 /-- Hint A: on words `<` and `≥` read unsigned numbers, so `x < 0` is never true and `x ≥ 0` always. -/
@@ -445,7 +476,9 @@ def report {α : Type} [Run α] (model : String) (names : List String) (own : Ar
     let one := do
       let size := #[0, 1, 1, 2, 2, 2, 3, 3, 4, 8, 33][← step (below 11)]!
       Run.run f names { own, size } sizes #[]
+    course.set {}
     seed := (← one.run seed).2
+    steps
   for (_, _, line) in (← found.get).toList do IO.println s!"FOUND\t{model}\t{line}"
   IO.println s!"DONE\t{model}\t{count}"
 

@@ -466,7 +466,7 @@ def libraryImports : List Name :=
   (["BranchValue", "ByteAccess", "Certify", "DivideValue", "ExitCertify", "Finish", "FlagValue", "FrameSlots", "KnownCall",
     "KnownReturn", "LayoutPlan", "LoadPost", "LocalAccess", "Loop", "LoopArray", "LoopBitfield", "LoopBranch", "LoopByte",
     "LoopCompare", "LoopControl", "LoopEnd", "LoopExit", "LoopExitValue", "LoopFold", "LoopJoin", "LoopScalar",
-    "Return", "SavePair", "StoreListAdd", "StoreListWords", "StoreMapValue", "CompareValue", "StructCertify",
+    "Return", "ReverseValue", "SavePair", "StoreListAdd", "StoreListWords", "StoreMapValue", "CompareValue", "StructCertify",
     "StructClaim", "StructRead", "Table", "TransferOps", "ValueJoin", "ValueSigned", "VersionSnapshots"].map
       (`CertiFFI.Card.Entry.CallSafety ++ Name.mkSimple ·)) ++
   (["OpStepBranch", "OpStepCompare", "OpStepLogic", "OpStepNop", "OpStepPre", "OpStepScalar", "OpStepShiftSelect",
@@ -638,24 +638,105 @@ def decided? (c inst : Expr) : MetaM (Option (Bool × Expr)) := do
       return some (false, mkApp3 (mkConst ``of_decide_eq_false) c inst (mkApp2 (mkConst ``Eq.refl [1]) bool (mkConst ``false)))
     | _ => return none
 
-/-- The value of a term on Nat or Int without variables, such as `LIMIT` or `4 * LIMIT + 1`.
-Names and `let` are unfolded. `some none` if this needs more than the limits here. -/
-def closed? (e : Expr) : MetaM (Option (Option Int)) := do
-  let some e ← ground? e | return none
+/-- The value of `e`, a term on Nat or Int without variables. It goes through the arithmetic and the names of the author
+itself and looks at the size of a number before it computes it: Lean limits each exponent, but not the size, so
+`(2 ^ 4096) ^ 4096 ^ 4096` through three names would fill the memory. What it does not know goes to Lean, but the numbers
+in it are computed here first. `left` bounds the steps. `over` says that the number passed one of these two limits. -/
+partial def value? (left : IO.Ref Nat) (over : IO.Ref Bool) (e : Expr) : MetaM (Option Int) := do
+  let none' : MetaM (Option Int) := do
+    over.set true
+    return none
+  if (← left.get) == 0 then return ← none'
+  left.modify (· - 1)
+  let value? := value? left over
+  let most := 2 ^ 25  -- Bits. That is a number of 4 MB.
+  let short (n : Int) : MetaM (Option Int) := if n.natAbs.log2 < most then return some n else none'
+  let e := e.consumeMData.headBeta
+  if let some n := number? e then return ← short n
+  let both (type a b : Expr) (f : Int → Int → Int) : MetaM (Option Int) := do
+    let some a ← value? a | return none
+    let some b ← value? b | return none
+    -- On natural numbers `3 - 5` is 0.
+    let n := f a b
+    short (if type.isConstOf ``Nat then max n 0 else n)
+  let plain (type : Expr) := type.isConstOf ``Nat || type.isConstOf ``Int
+  if let .letE _ _ v b _ := e then return ← value? (b.instantiate1 v)
   let reduce (e : Expr) := return (← whnfD e).consumeMData
-  let value : MetaM (Option Int) := do
+  let last : MetaM (Option Int) := do
+    let mut e := e
+    if e.isApp then
+      let mut args := e.getAppArgs
+      for i in [0:args.size] do
+        let a := args[i]!
+        if a.rawNatLit?.isSome then continue
+        let type ← whnfR (← inferType a)
+        unless plain type do continue
+        let some n ← value? a | return none
+        args := args.set! i (if type.isConstOf ``Nat then mkRawNatLit n.toNat else toExpr n)
+      e := mkAppN e.getAppFn args
     match ← reduce e with
     | .lit (.natVal n) => return some (n : Int)
     | .const ``Nat.zero _ => return some 0
     | .app (.const ``Int.ofNat _) n => return (← reduce n).rawNatLit?.map Int.ofNat
     | .app (.const ``Int.negSucc _) n => return (← reduce n).rawNatLit?.map Int.negSucc
     | _ => return none
-  return some (← limited value)
+  match e.getAppFnArgs with
+  | (``Neg.neg, #[t, _, a]) => if plain t then return (← value? a).map (- ·) else last
+  | (``HAdd.hAdd, #[t, u, _, _, a, b]) => if plain t && t == u then both t a b (· + ·) else last
+  | (``HSub.hSub, #[t, u, _, _, a, b]) => if plain t && t == u then both t a b (· - ·) else last
+  | (``HMul.hMul, #[t, u, _, _, a, b]) => if plain t && t == u then both t a b (· * ·) else last
+  | (``HDiv.hDiv, #[t, u, _, _, a, b]) => if plain t && t == u then both t a b (· / ·) else last
+  | (``HMod.hMod, #[t, u, _, _, a, b]) => if plain t && t == u then both t a b (· % ·) else last
+  | (``HPow.hPow, #[t, u, _, _, a, n]) =>
+    unless plain t && u.isConstOf ``Nat do return ← last
+    let some a ← value? a | return none
+    let some n ← value? n | return none
+    if a.natAbs ≤ 1 && n ≤ most || (a.natAbs.log2 + 1) * n ≤ most then return some (a ^ n.toNat) else none'
+  | (``HShiftLeft.hShiftLeft, #[t, u, _, _, a, n]) =>
+    unless t.isConstOf ``Nat && u.isConstOf ``Nat do return ← last
+    let some a ← value? a | return none
+    let some n ← value? n | return none
+    if n ≤ most then short (a * 2 ^ n.toNat) else none'
+  | (``Nat.cast, #[t, _, n]) => if t.isConstOf ``Int then value? n else last
+  | (``Int.ofNat, #[n]) => value? n
+  | (``ite, #[_, c, inst, a, b]) =>
+    let some (yes, _) ← decided? c inst | return none
+    value? (if yes then a else b)
+  | (``dite, #[_, c, inst, a, b]) =>
+    let some (yes, h) ← decided? c inst | return none
+    value? ((if yes then a else b).beta #[h])
+  | (``BitVec.toNat, #[w, x]) =>
+    let (``BitVec.ofNat, #[_, n]) := x.consumeMData.getAppFnArgs | last
+    let (some w, some n) := (number? w, ← value? n) | return none
+    return if w < most then some (n % 2 ^ w) else none
+  | (f, args) =>
+    -- A name of the author, which no module of the library holds. A recursion is left to Lean.
+    let .const _ us := e.getAppFn | last
+    if ((← getEnv).getModuleIdxFor? f).isSome then return ← last
+    let some (.defnInfo v) := (← getEnv).find? f | last
+    if v.value.getUsedConstants.any fun | .str _ "rec" | .str _ "recOn" | .str _ "brecOn" | .str _ "fix" => true | _ => false then
+      return ← last
+    value? ((v.value.instantiateLevelParams v.levelParams us).beta args)
+
+/-- The value of a term on Nat or Int without variables, such as `LIMIT` or `4 * LIMIT + 1`.
+Names and `let` are unfolded. `some none` if this needs more than the limits here. The second part says that the number
+is too large or its calculation too long, and not only slow in Lean. -/
+def closedOver? (e : Expr) : MetaM (Option (Option Int) × Bool) := do
+  let some e ← ground? e | return (none, false)
+  let left ← IO.mkRef 20000
+  let over ← IO.mkRef false
+  let n ← limited (value? left over e)
+  return (some n, n.isNone && (← over.get))
+
+def closed? (e : Expr) : MetaM (Option (Option Int)) := return (← closedOver? e).1
 
 /-- A number that is converted to `type` and does not fit, however the text spells it. -/
 def valued? (decl : Name) (type e : Expr) : MetaM (Option Misfit) := do
   let some (size, name) ← size? type | return none
-  let some n ← closed? e | return none
+  let (some n, over) ← closedOver? e | return none
+  if over then
+    return some ⟨decl, none, 0, s!"`{decl}` converts a number to {name}, but computing it here is too costly. " ++
+      "The tool refuses this. Write the number in a shorter way, for example as its value", true⟩
   let some n := n
     | return some ⟨decl, none, 0, s!"`{decl}` converts a number to {name}, but computing it here is too costly. " ++
         s!"Check that it is below {size}", false⟩
@@ -726,28 +807,88 @@ def misfit? (decl : Name) (e : Expr) : MetaM (Option Misfit) := do
   | (``Int.cast, #[type, _, n]) => convert type n (positive n)
   | _ => return none
 
+/-- Through the names that `let` gives. -/
+partial def opened (e : Expr) : MetaM Expr := do
+  let e := e.consumeMData
+  if let .fvar id := e then
+    if let some v := (← id.getDecl).value? then return ← opened v
+  return e
+
+/-- What a word without variables stands for, before anything wraps: `1 <<< 31` is 2147483648 and `-1` is -1. A name of
+the author, in `mine`, stands for its definition. `left` bounds the steps, because a chain of `let` names can double them
+each time. No number here gets longer than some thousand bits. Nothing is said about what is above these limits. -/
+partial def meant? (mine : NameSet) (left : IO.Ref Nat) (e : Expr) : MetaM (Option Int) := do
+  if (← left.get) == 0 then return none
+  left.modify (· - 1)
+  let meant? := meant? mine left
+  let short (n : Int) : Option Int := if n.natAbs.log2 < 8192 then some n else none
+  let e ← opened e
+  if let some n := literal? e then return some n
+  let both (a b : Expr) (f : Int → Int → Int) := do
+    let some a ← meant? a | return none
+    let some b ← meant? b | return none
+    return short (f a b)
+  let small (n : Expr) : MetaM (Option Nat) := do
+    if let some n := literal? n then return if n ≤ 4096 then some n else none
+    left.modify (· - 20)  -- This can take Lean longer.
+    let n := (← closed? n).join
+    return n.bind fun n => if 0 ≤ n && n ≤ 4096 then some n.toNat else none
+  match e.getAppFnArgs with
+  | (``Neg.neg, #[_, _, a]) => return (← meant? a).map (- ·)
+  | (``HAdd.hAdd, #[_, _, _, _, a, b]) => both a b (· + ·)
+  | (``HSub.hSub, #[_, _, _, _, a, b]) => both a b (· - ·)
+  | (``HMul.hMul, #[_, _, _, _, a, b]) => both a b (· * ·)
+  | (``HPow.hPow, #[_, _, _, _, a, n]) =>
+    let some a ← meant? a | return none
+    let some n ← small n | return none
+    return if (a.natAbs.log2 + 1) * n ≤ 8192 then some (a ^ n) else none
+  | (``HShiftLeft.hShiftLeft, #[_, _, _, _, a, n]) | (``BitVec.shiftLeft, #[_, a, n]) =>
+    let some a ← meant? a | return none
+    let some n ← small n | return none
+    return short (a * 2 ^ n)
+  | (``BitVec.ofNat, #[_, n]) | (``BitVec.ofInt, #[_, n]) | (``Nat.cast, #[_, _, n]) | (``Int.cast, #[_, _, n]) =>
+    left.modify (· - 20)
+    return (← closed? n).join.bind short
+  | (f, #[]) =>
+    unless mine.contains f do return none
+    let some (.defnInfo v) := (← getEnv).find? f | return none
+    meant? v.value
+  | _ => return none
+
 /-- A signed comparison with a number outside the signed range. On eight bits `x.slt 128` compares with -128, and
-`x.toInt < 128` always holds. The first can be meant, as in `x.slt 0x80#8`, so this is a warning. -/
-def signed? (decl : Name) (e : Expr) : Option Misfit := do
-  let whole (e : Expr) : Option Int := match e.consumeMData.getAppFnArgs with
-    | (``Neg.neg, #[_, _, e]) => (number? e).map fun n => -(n : Int)
-    | _ => (number? e).map Int.ofNat
-  let bits (e : Expr) : Option Nat := match e.consumeMData.getAppFnArgs with
-    | (``BitVec.toInt, #[w, _]) => number? w
-    | _ => none
+`x.toInt < 128` always holds. The first can be meant, as in `x.slt 0x80#8`, so this is a warning. The number may also be
+named or computed, as `2 ^ 7` (row 74). `x.toInt ≤ 127` always holds, too, and `x.toInt < 127` does not. -/
+def signed? (mine : NameSet) (decl : Name) (e : Expr) : MetaM (Option Misfit) := do
+  let width (w : Expr) : MetaM (Option Nat) := return number? w <|> (← whnf w).rawNatLit?
+  let bits (e : Expr) : MetaM (Option Nat) := do
+    match (← opened e).getAppFnArgs with
+    | (``BitVec.toInt, #[w, _]) => width w
+    | _ => return none
   match e.getAppFnArgs with
   | (``BitVec.slt, #[w, a, b]) | (``BitVec.sle, #[w, a, b]) =>
-    let w ← number? w
-    let n ← [a, b].findSome? fun x => (literal? x).filter fun n => 2 ^ (w - 1) ≤ n && n < 2 ^ w
-    return ⟨decl, none, n, s!"{n} counts as {(n : Int) - 2 ^ w} in this signed comparison on BitVec {w}. " ++
-      "Check that this is what you mean", false⟩
+    let some w ← width w | return none
+    for x in [a, b] do
+      if let some n ← meant? mine (← IO.mkRef 1000) x then
+        if 2 ^ (w - 1) ≤ n && n < 2 ^ w then
+          return some ⟨decl, none, n.natAbs, s!"{n} counts as {n - 2 ^ w} in this signed comparison on BitVec {w}. " ++
+            "Check that this is what you mean", false⟩
+    return none
   | (``LT.lt, #[_, _, a, b]) | (``LE.le, #[_, _, a, b]) | (``GT.gt, #[_, _, a, b]) | (``GE.ge, #[_, _, a, b]) =>
-    let (w, n) ← (do return (← bits a, ← whole b)) <|> (do return (← bits b, ← whole a))
-    let top : Int := 2 ^ (w - 1)
-    guard (n ≥ top || n < -top)
-    return ⟨decl, none, n.natAbs, s!"toInt on BitVec {w} lies between {-top} and {top - 1}, so the comparison with " ++
-      s!"{n} always gives the same answer. Check that this is what you mean", false⟩
-  | _ => none
+    -- `x ≤ n` and `x > n` split the numbers above `n`, `x < n` and `x ≥ n` those from `n` on.
+    let above := e.isAppOf ``LE.le || e.isAppOf ``GT.gt
+    for (x, y, above) in [(a, b, above), (b, a, !above)] do
+      if let some w ← bits x then
+        let (n, over) ← closedOver? y
+        if over then
+          return some ⟨decl, none, 0, s!"`{decl}` compares toInt on BitVec {w} with a number, but computing it here is too costly. " ++
+            "The tool refuses this. Write the number in a shorter way, for example as its value", true⟩
+        if let some (some n) := n then
+          let top : Int := 2 ^ (w - 1)
+          if n ≥ top || n < -top || (if above then n == top - 1 else n == -top) then
+            return some ⟨decl, none, n.natAbs, s!"toInt on BitVec {w} lies between {-top} and {top - 1}, so the " ++
+              s!"comparison with {n} always gives the same answer. Check that this is what you mean", false⟩
+    return none
+  | _ => return none
 
 /-- What Lean kept of the patterns that one definition matches on. -/
 structure Patterns where
@@ -803,6 +944,7 @@ partial def visit (mine : NameSet) (left : IO.Ref Nat) (decl : Name) (found : IO
     withLetDecl n t v fun x => visit (b.instantiate1 x)
   | .app .. =>
     if let some m ← misfit? decl e then found.modify (·.push m)
+    if let some m ← signed? mine decl e then found.modify (·.push m)
     let f := e.getAppFn
     if called then
       -- With the number in place, one branch may be dead.
@@ -840,6 +982,307 @@ partial def visit (mine : NameSet) (left : IO.Ref Nat) (decl : Name) (found : IO
 
 end Usual
 
+/-! What the message says about the meaning of a model: which readings its signs have, and the places where a number can
+change without a word. This only explains. An error here costs a note and never the answer. -/
+namespace Meaning
+open Meta
+
+/-- A test on the sign of the word `a - b`: "a is less than b", or that it is not. -/
+structure Test where
+  decl : Name
+  less : Bool
+  a : String
+  b : String
+  text : String
+  width : Option Nat  -- Of `a` and `b`, if both are names.
+  compares : Bool
+  exact : Bool  -- The difference always fits.
+  deriving BEq
+
+/-- `text.setWidth bits` makes a longer word out of `known` bits. -/
+structure Longer where
+  decl : Name
+  text : String
+  bits : Nat
+  known : Nat
+  leaves : Array Expr
+  deriving BEq
+
+structure Facts where
+  words : Array String := #[]
+  divides : Bool := false
+  rounds : Bool := false
+  tests : Array Test := #[]
+  longer : Array Longer := #[]
+  signed : Array Expr := #[]  -- Names and fields that a signed operation reads.
+  steps : Nat := 0
+
+structure Setting where
+  mine : NameSet
+  decl : Name
+  facts : IO.Ref Facts
+
+/-- A written number. Lean may read it as a natural number first: beside `a >>> 16`, `x % 7` divides by `((7 : Nat) : U)`. -/
+def natural? (e : Expr) : Option Nat :=
+  match e.consumeMData.getAppFnArgs with
+  | (``Nat.cast, #[_, _, n]) | (``IntCast.intCast, #[_, _, n]) | (``Int.cast, #[_, _, n]) | (``Int.ofNat, #[n]) => Usual.literal? n
+  | _ => Usual.literal? e
+
+def int? (e : Expr) : Option Int :=
+  match e.consumeMData.getAppFnArgs with
+  | (``Neg.neg, #[_, _, a]) => (natural? a).map fun n => -(n : Int)
+  | _ => (natural? e).map Int.ofNat
+
+/-- Through brackets and the names that `let` and `have` give. -/
+partial def opened (e : Expr) : MetaM Expr := do
+  let e := e.consumeMData
+  if let .fvar id := e then
+    if let some v := (← id.getDecl).value? then return ← opened v
+  return e.headBeta
+
+def width? (type : Expr) : MetaM (Option Nat) := do
+  match (← whnf type).getAppFnArgs with
+  | (``BitVec, #[w]) => return Usual.number? (← whnf w) <|> (← whnf w).nat?
+  | _ => return none
+
+def isWord (type : Expr) : MetaM Bool := return (← whnf type).isAppOf ``BitVec
+def isInt (type : Expr) : MetaM Bool := return (← whnf type).isConstOf ``Int
+def isNat (type : Expr) : MetaM Bool := return (← whnf type).isConstOf ``Nat
+
+/-- `(a, b)` for a word that is the difference `a - b`. -/
+def difference? (e : Expr) : MetaM (Option (Expr × Expr)) := do
+  let e ← opened e
+  match e.getAppFnArgs with
+  | (``HSub.hSub, #[t, _, _, _, a, b]) | (``Sub.sub, #[t, _, a, b]) =>
+    return if ← isWord t then some (a, b) else none
+  | (``BitVec.sub, #[_, a, b]) => return some (a, b)
+  | (``HAdd.hAdd, #[t, _, _, _, a, b]) =>
+    unless ← isWord t do return none
+    match (← opened b).getAppFnArgs with
+    | (``Neg.neg, #[_, _, b]) => return some (a, b)
+    | _ => return none
+  | _ => return none
+
+def signedDifference? (e : Expr) : MetaM (Option (Expr × Expr)) := do
+  match (← opened e).getAppFnArgs with
+  | (``BitVec.toInt, #[_, x]) => difference? x
+  | _ => return none
+
+/-- The difference `x - y`, on the left or right of the sign, against the number `n`. -/
+def sense (orEqual left : Bool) (n : Int) (x y : Expr) : Option (Bool × Expr × Expr) :=
+  match left, orEqual, n with
+  | true, false, 0 | true, true, -1 => some (true, x, y)
+  | true, true, 0 | true, false, 1 => some (false, y, x)
+  | false, false, 0 | false, true, 1 => some (true, y, x)
+  | false, true, 0 | false, false, -1 => some (false, x, y)
+  | _, _, _ => none
+
+/-- `(less, a, b, whether it is a comparison)` if `e` looks at the sign of a wrapped difference. -/
+def test? (e : Expr) : MetaM (Option (Bool × Expr × Expr × Bool)) := do
+  let against (orEqual : Bool) (a b : Expr) (get : Expr → MetaM (Option (Expr × Expr))) := do
+    if let some n := int? (← opened b) then
+      if let some (x, y) ← get a then
+        return (sense orEqual true n x y).map fun (l, x, y) => (l, x, y, true)
+    if let some n := int? (← opened a) then
+      if let some (x, y) ← get b then
+        return (sense orEqual false n x y).map fun (l, x, y) => (l, x, y, true)
+    return none
+  match e.getAppFnArgs with
+  | (``LT.lt, #[_, _, a, b]) | (``GT.gt, #[_, _, b, a]) => against false a b signedDifference?
+  | (``LE.le, #[_, _, a, b]) | (``GE.ge, #[_, _, b, a]) => against true a b signedDifference?
+  | (``BitVec.slt, #[_, a, b]) => against false a b difference?
+  | (``BitVec.sle, #[_, a, b]) => against true a b difference?
+  | (``BitVec.msb, #[_, a]) => return (← difference? a).map fun (x, y) => (true, x, y, true)
+  | (``HShiftRight.hShiftRight, #[t, _, _, _, a, n]) =>
+    let some (x, y) ← difference? a | return none
+    let (some w, some n) := (← width? t, natural? n) | return none
+    return if n + 1 == w then some (true, x, y, false) else none
+  | _ => return none
+
+/-- The least and the largest signed number that a word can be, as far as its last step shows it. -/
+def range (e : Expr) : MetaM (Option (Int × Int)) := do
+  let e ← opened e
+  let some w ← width? (← inferType e) | return none
+  if w == 0 then return none
+  if let some n := natural? e then
+    let n : Int := (n % 2 ^ w : Nat)
+    let n := if n < 2 ^ (w - 1) then n else n - 2 ^ w
+    return some (n, n)
+  let all : Int × Int := (-2 ^ (w - 1), 2 ^ (w - 1) - 1)
+  match e.getAppFnArgs with
+  | (``BitVec.signExtend, #[_, _, x]) =>
+    let some v ← width? (← inferType x) | return all
+    return if 0 < v && v < w then some (-2 ^ (v - 1), 2 ^ (v - 1) - 1) else all
+  | (``BitVec.setWidth, #[_, _, x]) | (``BitVec.zeroExtend, #[_, _, x]) | (``BitVec.truncate, #[_, _, x]) =>
+    let some v ← width? (← inferType x) | return all
+    return if v < w then some (0, 2 ^ v - 1) else all
+  | _ => return all
+
+/-- Whether `a - b` always fits, so that its sign is the comparison. -/
+def fitting (a b : Expr) : MetaM Bool := do
+  let (some (al, ah), some (bl, bh), some w) := (← range a, ← range b, ← width? (← inferType a)) | return false
+  return -2 ^ (w - 1) ≤ al - bh && ah - bl < 2 ^ (w - 1)
+
+/-- Whether `toInt` gives a part of an integer, also inside a fold or a sum. What a natural number, a condition or a proof
+holds does not count, so `x.toInt.natAbs` and the length of a filter do not. It counts its steps, because a chain of
+`let` names can double them each time. -/
+partial def fromSigned (s : Setting) (e : Expr) : MetaM Bool := do
+  s.facts.modify fun f => { f with steps := f.steps + 1 }
+  if (← s.facts.get).steps > 200000 then throwError "too large"
+  let fromSigned := fromSigned s
+  match e.consumeMData with
+  | .fvar id => match (← id.getDecl).value? with
+    | some v => fromSigned v
+    | none => return false
+  | .lam n t b _ => withLocalDeclD n t fun x => fromSigned (b.instantiate1 x)
+  | .letE n t v b _ => withLetDecl n t v fun x => fromSigned (b.instantiate1 x)
+  | .proj _ _ e => fromSigned e
+  | e@(.app ..) =>
+    if e.isAppOf ``BitVec.toInt then return true
+    let type ← inferType e
+    if (← isNat type) || type.isSort || (← isProp type) || (← isClass? type).isSome then return false
+    if e.getAppFn.isLambda then return ← fromSigned e.headBeta
+    e.getAppArgs.anyM fromSigned
+  | _ => return false
+
+/-- The names and fields that a word is made of. A field counts for every record. -/
+partial def leaves (e : Expr) : MetaM (Array Expr) := do
+  let e := e.consumeMData
+  match e with
+  | .fvar _ => return #[e]
+  | .proj s i _ => return #[mkApp (mkConst s) (mkRawNatLit i)]
+  | .app .. =>
+    let .const f _ := e.getAppFn | return #[]
+    if let some p ← getProjectionFnInfo? f then
+      if !p.fromClass && e.getAppNumArgs == p.numParams + 1 then
+        return #[mkApp (mkConst p.ctorName.getPrefix) (mkRawNatLit p.i)]
+    let mut out := #[]
+    if [``HAdd.hAdd, ``HSub.hSub, ``HMul.hMul, ``Neg.neg].contains f then
+      for a in e.getAppArgs do
+        if ← isWord (← inferType a) then out := out ++ (← leaves a)
+    return out
+  | _ => return #[]
+
+def written (e : Expr) : MetaM String := do
+  return " ".intercalate (((← ppExpr e).pretty (width := 100000)).split Char.isWhitespace |>.toList.map (·.toString)
+    |>.filter (· != ""))
+
+def note (s : Setting) (f : Facts → Facts) : MetaM Unit := s.facts.modify f
+def word (s : Setting) (w : String) : MetaM Unit :=
+  note s fun f => if f.words.contains w then f else { f with words := f.words.push w }
+
+/-- A word that a signed operation reads. -/
+def reads (s : Setting) (e : Expr) : MetaM Unit := do
+  let found ← leaves e
+  note s fun f => { f with signed := f.signed ++ found.filter (!f.signed.contains ·) }
+
+/-- The divisor is a written number that is not 0. -/
+def nonzero (e : Expr) : MetaM Bool := do
+  let some n := int? (← instantiateMVars e) | return false
+  match ← width? (← inferType e) with
+  | some w => return n % 2 ^ w != 0
+  | none => return n != 0
+
+def orders : List (Name × String) := [(``LT.lt, "<"), (``GT.gt, ">"), (``LE.le, "≤"), (``GE.ge, "≥")]
+def named : List (Name × String × Bool) :=
+  [(``BitVec.ult, "ult", false), (``BitVec.ule, "ule", false), (``BitVec.udiv, "udiv", false),
+   (``BitVec.umod, "umod", false), (``BitVec.slt, "slt", true), (``BitVec.sle, "sle", true),
+   (``BitVec.toInt, "toInt", true), (``BitVec.sshiftRight, "sshiftRight", true),
+   (``BitVec.sshiftRight', "sshiftRight", true), (``BitVec.sdiv, "sdiv", true), (``BitVec.srem, "srem", true),
+   (``BitVec.smod, "smod", true)]
+def division : List Name := [``HDiv.hDiv, ``HMod.hMod, ``Div.div, ``Mod.mod, ``BitVec.udiv, ``BitVec.umod, ``BitVec.sdiv,
+  ``BitVec.srem, ``BitVec.smod, ``Nat.div, ``Nat.mod, ``Int.ediv, ``Int.emod, ``Int.tdiv, ``Int.tmod,
+  ``Int.fdiv, ``Int.fmod]
+
+/-- What one application says. -/
+def look (s : Setting) (e : Expr) : MetaM Unit := do
+  let .const f _ := e.getAppFn | return
+  let args := e.getAppArgs
+  if let some (_, sign) := orders.find? (·.1 == f) then
+    if h : 0 < args.size then if ← isWord args[0] then word s sign
+  if let some (_, w, signed) := named.find? (·.1 == f) then
+    word s w
+    if signed then for a in args.extract 1 args.size do
+      if ← isWord (← inferType a) then reads s a
+  if f == ``BitVec.signExtend && args.size == 3 then reads s args[2]!
+  if f == ``HShiftRight.hShiftRight && args.size > 0 then if ← isWord args[0]! then word s ">>>"
+  if (f == ``HDiv.hDiv || f == ``HMod.hMod) && args.size > 0 then
+    let sign := if f == ``HDiv.hDiv then "/" else "%"
+    if ← isWord args[0]! then word s sign
+    else if h : args.size = 6 then
+      if ← isNat args[0]! then
+        if (← opened args[4]).getUsedConstants.contains ``BitVec.toNat then word s sign
+      else if ← isInt args[0]! then
+        if ← fromSigned s args[4] then note s ({ · with rounds := true })
+  if division.contains f then
+    let given := match args.back? with
+      | some b => if f matches ``HDiv.hDiv | ``HMod.hMod then args.size == 6 else
+          if f matches ``Div.div | ``Mod.mod then args.size == 4 else
+          args.size == if (`BitVec).isPrefixOf f then 3 else 2
+      | none => false
+    unless given && (← nonzero args.back!) do note s ({ · with divides := true })
+  if [``BitVec.setWidth, ``BitVec.zeroExtend, ``BitVec.truncate].contains f && args.size == 3 then
+    if let (some known, some bits) := (← width? (← inferType args[2]!), ← width? (← inferType e)) then
+      if known < bits then
+        let l : Longer := ⟨s.decl, ← written args[2]!, bits, known, ← leaves args[2]!⟩
+        note s fun f => if f.longer.contains l then f else { f with longer := f.longer.push l }
+  if let some (less, a, b, compares) ← test? e then
+    let plain := a.consumeMData.isFVar && b.consumeMData.isFVar
+    let width ← if plain then width? (← inferType a) else pure none
+    let t : Test := ⟨s.decl, less, ← written a, ← written b, ← written e, width, compares, ← fitting a b⟩
+    note s fun f => if f.tests.any fun u => u.decl == t.decl && u.less == t.less && u.a == t.a && u.b == t.b then f
+      else { f with tests := f.tests.push t }
+
+/-- The body of the author's own function `e` with its arguments in place, if one of them is a difference. -/
+def followed? (s : Setting) (e : Expr) : MetaM (Option Expr) := do
+  let .const f us := e.getAppFn | return none
+  unless s.mine.contains f do return none
+  let some (.defnInfo v) := (← getEnv).find? f | return none
+  if v.value.getUsedConstants.contains f then return none
+  unless ← e.getAppArgs.anyM fun a => return (← difference? a).isSome || (← signedDifference? a).isSome do return none
+  return some ((v.value.instantiateLevelParams v.levelParams us).beta e.getAppArgs)
+
+partial def scan (s : Setting) (depth : Nat) (e : Expr) : MetaM Unit := do
+  let go := scan s depth
+  s.facts.modify fun f => { f with steps := f.steps + 1 }
+  if (← s.facts.get).steps > 200000 then throwError "too large"
+  match e with
+  | .mdata _ e | .proj _ _ e => go e
+  | .lam n t b _ => withLocalDeclD n t fun x => go (b.instantiate1 x)
+  -- The left side of an arrow can hold a sign: `a < b → a ≠ b`.
+  | .forallE n t b _ => do go t; withLocalDeclD n t fun x => go (b.instantiate1 x)
+  | .letE n t v b _ => do go v; withLetDecl n t v fun x => go (b.instantiate1 x)
+  | .const .. => look s e
+  | .app .. =>
+    look s e
+    if depth > 0 then if let some b ← followed? s e then scan s (depth - 1) b
+    if let .lam .. := e.getAppFn then
+      if ← e.getAppArgs.anyM fun a => return (← difference? a).isSome || (← signedDifference? a).isSome then
+        go e.headBeta
+    for a in e.getAppArgs do
+      if a.isSort || (← isProof a) then continue
+      if (← isClass? (← inferType a)).isSome then continue
+      go a
+    unless e.getAppFn.isConst do go e.getAppFn
+  | _ => return
+
+/-- The facts of all definitions in `mine`. `named` gives the author's name for one. -/
+def facts (mine : Array ConstantInfo) (named : Name → Name) : MetaM Json := do
+  let all ← IO.mkRef ({} : Facts)
+  let names : NameSet := mine.foldl (fun s ci => s.insert ci.name) {}
+  for ci in mine do
+    if let .defnInfo v := ci then
+      unless v.type.isSort || (← isProp v.type) do
+        scan { mine := names, decl := named v.name, facts := all } 2 v.value
+  let f ← all.get
+  let tests := f.tests.map fun t => json% { model: $(t.decl.toString), less: $(t.less), a: $(t.a), b: $(t.b),
+    text: $(t.text), width: $(t.width), compares: $(t.compares), exact: $(t.exact) }
+  let longer := (f.longer.filter fun l => l.leaves.any f.signed.contains).map fun l =>
+    json% { model: $(l.decl.toString), text: $(l.text), bits: $(l.bits), known: $(l.known) }
+  return json% { words: $(f.words), divides: $(f.divides), rounds: $(f.rounds), tests: $tests, longer: $longer }
+
+end Meaning
+
 /-- Constants of the author file below `root`, dependencies first. -/
 partial def order (new : Std.HashMap Name ConstantInfo) (root : Name) :
     StateM (NameSet × Array ConstantInfo) Unit := do
@@ -861,10 +1304,11 @@ def brackets (o : Options) : Options :=
 /-- `env` holds the libraries and the generated modules with their instances. The author's
 definitions join as bare constants, so nothing that the author file registers is in force.
 Return the numbers below the model that do not fit their type, the patterns, and Lean's own print of each
-definition whose value is still in the author's terms. -/
-def usualModel (env : Environment) (new : Std.HashMap Name ConstantInfo) (mine : Array ConstantInfo) :
-    IO (Array Usual.Misfit × Array Usual.Patterns × Array (Name × String)) := do
-  let work : MetaM (Array Usual.Misfit × Array Usual.Patterns × Array (Name × String)) := do
+definition whose value is still in the author's terms. Last, the facts for the message, or null. -/
+def usualModel (env : Environment) (new : Std.HashMap Name ConstantInfo) (mine : Array ConstantInfo)
+    (named : Name → Name := id) :
+    IO (Array Usual.Misfit × Array Usual.Patterns × Array (Name × String) × Json) := do
+  let work : MetaM (Array Usual.Misfit × Array Usual.Patterns × Array (Name × String) × Json) := do
     for ci in mine do
       let decl ← match ci with
         | .defnInfo v => pure (Declaration.defnDecl v)
@@ -883,8 +1327,6 @@ def usualModel (env : Environment) (new : Std.HashMap Name ConstantInfo) (mine :
           let left ← IO.mkRef 1000
           Usual.visit names left v.name found v.type
           Usual.visit names left v.name found v.value
-          v.value.forEach fun e => do
-            if let some m := Usual.signed? v.name e then found.modify (·.push m)
         catch e => throwError "definition {v.name} does not have its usual meaning: {e.toMessageData}"
     let kept ← mine.filterMapM fun
       | .defnInfo v => some <$> Usual.patterns new v
@@ -895,7 +1337,8 @@ def usualModel (env : Environment) (new : Std.HashMap Name ConstantInfo) (mine :
         if own v.value && !v.type.isSort then
           let text ← withOptions brackets (Meta.ppExpr v.value)
           printed := printed.push (v.name, text.pretty (width := 110))
-    return (← found.get, kept, printed)
+    let facts ← tryCatchRuntimeEx (Meaning.facts mine named) fun _ => return .null
+    return (← found.get, kept, printed, facts)
   Prod.fst <$> (work.run').toIO { fileName := "", fileMap := default, maxHeartbeats := 0 } { env }
 
 /-- The author's declaration that `decl` comes from. Lean adds names such as `f.match_1` below `f`. -/
@@ -1506,8 +1949,8 @@ def spelling (stx : Syntax) : String :=
 def foreign (stx : Syntax) : List String := Id.run do
   let mut out := []
   for s in stx.topDown do
-    unless s.isIdent do continue
-    let name := s.getId.eraseMacroScopes.toString
+    let some name := if s.isIdent then some s.getId.eraseMacroScopes.toString
+      else if s.isOfKind charLitKind || s.isOfKind strLitKind then (match s[0] with | .atom _ t => some t | _ => none) else none | continue
     for c in name.toList do
       if c.val > 127 && !(0x2080 ≤ c.val && c.val ≤ 0x209C) && !"«»✝".contains c then
         let code := (String.ofList (Nat.toDigits 16 c.toNat)).toUpper
@@ -1553,9 +1996,11 @@ def inspect (ctx : InputContext) (start : Nat) (env : Environment) (r : Reading)
   let mut unsure := #[]
   let mut calls := #[]
   let mut parts := #[]
+  let mut meaning := #[]
   for c in r.certs do
     let (mine, said) := below new r c
-    let (misfits, kept, printed) ← usualModel env new mine
+    let (misfits, kept, printed, facts) ← usualModel env new mine fun n => ((r.source? n).map (·.1)).getD n
+    meaning := meaning.push facts
     let first := (ctx.fileMap.toPosition ⟨start⟩).line
     unsure := unsure ++ (misfits.filter (!·.sure)).map fun m =>
       let (at_, others) := pointed ctx r m
@@ -1576,7 +2021,8 @@ def inspect (ctx : InputContext) (start : Nat) (env : Environment) (r : Reading)
     parts := parts.push (shown new r c mine printed)
   let names := r.certs.map fun c =>
     ((new[c.model]?.bind fun ci => ci.value?.map (parameters env new ci.type ·)).map (·.map (·.getD "_"))).getD []
-  return (((text r).setObjVal! "shown" (toJson parts)).setObjVal! "parameters" (toJson names)).setObjVal! "unsure" (toJson unsure.toList.eraseDups)
+  return (((text r).setObjVal! "shown" (toJson parts)).setObjVal! "parameters" (toJson names)
+    |>.setObjVal! "unsure" (toJson unsure.toList.eraseDups)).setObjVal! "meaning" (toJson meaning)
     |>.setObjVal! "calls" (toJson calls.toList.eraseDups)
 
 /-- The interface that the runner read in the certify line, as constructors of `Certify`. -/
@@ -2083,6 +2529,27 @@ def checkNamed (r : Request) : IO Unit := do
   unless (n.bits ++ scalar ++ bits).all [8, 16, 32, 64].contains && sizes.all [1, 2, 4, 8].contains do
     fail s!"{r.symbol}: a number or an element of an unknown size. {own}"
 
+/-- Does the first example of `r` meet every condition of `claim`? The text of the example is the generator's, and it could leave
+a condition out. So take the state and the proofs that it gives to `Spec`, and let the kernel give the same to `claim`. -/
+def exampleMeets (env : Kernel.Environment) (ns : Name) (r : Request) (claim : Expr) : Bool := Id.run do
+  let some name := r.cases.head? | return false
+  let mut e := mkConst (ns ++ `Concrete ++ r.symbol ++ name ++ `witnessed)
+  -- `witnessed` is `concrete_run certified`, and that is `certified.2 plan machine start ...`.
+  for _ in [:2] do
+    let some (.thmInfo proof) := env.find? e.getAppFn.constName | return false
+    e := proof.value.beta e.getAppArgs
+  unless e.isAppOf ``And.right do return false
+  let given := e.getAppArgs.extract 3 e.getAppNumArgs
+  let lean := Environment.ofKernelEnv env
+  let mut rest := claim
+  for x in given do
+    let .ok (.forallE _ _ body _) := Kernel.whnf lean {} rest | return false
+    rest := body.instantiate1 x
+  let .ok last := Kernel.whnf lean {} rest | return false
+  if last.isForall then return false  -- a condition without a proof
+  (env.addDeclCore 0 0 (.thmDecl { name := `PageOneExample, levelParams := [], type := mkForall `h .default claim rest
+                                   value := mkLambda `h .default claim (mkAppN (mkBVar 0) given) }) none).toBool
+
 /-- `Spec` of a scalar function is a definition of `Claim.lean`, filled in here. The kernel compares. The
 answer names the definition and the first register that is kept. No constant of the author's file occurs. -/
 def scalarClaim (env : Kernel.Environment) (ns layout : Name) (asked : List Request) (r : Request)
@@ -2138,6 +2605,11 @@ def scalarClaim (env : Kernel.Environment) (ns layout : Name) (asked : List Requ
         mkAppN (mkConst (claim ++ `Calls)) #[num resultBits, own, others, num kept, num result, num frame, steps, value]
       else mkAppN (mkConst (claim ++ `Frame)) #[num resultBits, own, num kept, num result, num frame, steps, value]
     if holds (refl type spec) type spec (declared body) then
+      -- If no caller could lend the frame, the claim would cover no call, and every model would pass.
+      unless frame == 0 || exampleMeets env ns r (body.instantiate #[mkConst r.model, r.shape]) do
+        fail (s!"{r.symbol}: no example shows that a caller can provide the {frame} bytes of stack that `frame {frame}` asks for. Such a " ++
+          "certificate may cover no call at all. Write after `frame` the number of bytes that the function uses below SP. " ++
+          "If the number is right, report this to the tool owner")
       let with_ := if reaches.isEmpty then "" else
         s!", with {", ".intercalate (reaches.map (·.toString))} loaded"
       return s!"{form}, keeps x{kept} to x30{with_}"
@@ -2338,11 +2810,15 @@ def impliedClaim (env : Kernel.Environment) (ns layout : Name) (r : Request) (w 
                    num kept, num result, count, value f]
                proof := fun _ _ _ _ s use => lam `xs (contents size) fun xs =>
                  lam `h (elements size ptr ends bound s xs) fun h => use #[xs] #[made s xs h] }
-      | [(ptr, kind, bound), (ptr', kind', _)], [size, size'] =>
+      | [(ptr, kind, bound), (ptr', kind', bound')], [size, size'] =>
         let (ptr, bound, ptr') ← ofJson do return (← ptr.getNat?, ← bound.getNat?, ← ptr'.getNat?)
         let ends := kind == "ExitBound.endAt"
-        unless (ends || kind == "ExitBound.length") && (kind' == kind || kind' == "ExitBound.sameLength") do
-          fail unknown
+        unless ends || kind == "ExitBound.length" do fail unknown
+        -- The claim gives the second array as many elements as the first. It does not mention another register.
+        unless kind' == "ExitBound.sameLength" || !ends && kind' == kind && bound' == (toJson bound) do
+          fail (s!"{r.symbol}: the second array has an end or a length of its own, and the claim does not speak of it. Both " ++
+            "arrays must have the same number of elements. If the first array has `length`, give the second the same length register. " ++
+            "If the first has `endAt`, write `sameLength` and the name of the first array for the second one")
         let made ← input (fn ++ `Input) 3 8
         let beside (s xs ys : Expr) := lib `Beside #[num size', num ptr', length (size * 8) xs, s, ys]
         -- Fields of `Input`: count, same, then low, aligned and read of either array.

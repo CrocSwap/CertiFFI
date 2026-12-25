@@ -61,7 +61,7 @@ private theorem ready (h : Facts s) (ha : Agree rebuildLocs s.regs t.regs)
     (htEL : t.regs.PSTATE.EL = 0#2) (hSEE : Register.SEE.get t.regs < 0) :
     CycleReadyKept t := by
   have hr : Agree rLocs s.regs t.regs := agree_sub rLocs_sub ha
-  have hS : Agree cfgLocs s.regs t.regs := agree_sub (by decide) hr
+  have hS : Agree CertiFFI.Card.Rules.Release.Export.CycleKeepsUser.keepLocs s.regs t.regs := agree_sub (by decide) hr
   have hM : Agree midLocs s.regs t.regs := agree_sub (by decide) hr
   have hOff := h.os.debugOff
   have hNS := h.chip.nonSecure
@@ -173,7 +173,7 @@ theorem transferInitSp {sp : BitVec 64} {dit : BitVec 1} {pc : BitVec 64} {g : V
       hc.syncCfg,mc,hc.pmuUserOff,(pstate_SS_of_agree ag).symm.trans h.os.noStep,data⟩,
     ⟨hk.ready.el0,hk.ready.aarch64,hk.ready.seeClean,hk.ready.noTx,he,
       (pstate_IL_of_agree ag).symm.trans h.run.hnoIllegal⟩,hk.scope,hk.emuOff,
-    userP_det _ _ (agree_sub (fun l hl => rLocs_sub l (by simp [rLocs,hl])) ag) h.user,
+    userP_det _ _ (agree_sub CertiFFI.Card.Rules.Release.Export.S3RebuildCfg.keepLocs_sub ag) h.user,
     c,acc',fetch,sc,small⟩
 
 /-- Transport also allows the entry builder to initialize PSTATE.DIT. -/

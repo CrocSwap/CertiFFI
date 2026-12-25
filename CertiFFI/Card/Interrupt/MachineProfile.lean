@@ -24,20 +24,13 @@ structure MachineProfile (entry s : State) : Prop where
 
 variable {entry s : State} {P : VA → Prop} {l : LinuxK} {w : BitVec 32}
 
-theorem Start.btype {P : VA → Prop} {k l : OSWitness.Linux.LinuxK} {p : RunStep} {s : State}
-    (start : Start P k p l s) (el : s.regs.PSTATE.EL = 0#2)
-    (ref : p.pre.regs.PSTATE.EL = 0#2) : s.regs.PSTATE.BTYPE = p.pre.regs.PSTATE.BTYPE := by
-  have h := congrArg (fun x : OSWitness.Machine.UserRegs => x.btype) start.regs.symm
-  simpa only [OSWitness.Machine.userRegs,el,ref,beq_self_eq_true,↓reduceIte] using h
-
 theorem MachineProfile.host (h : MachineProfile entry s) (v : VA) (c : Cfg)
     (cfg : cfgAt (resetSeeV42 s) v = some c) : c.regime = .Regime_EL20 :=
   h.replay.2.2.2.1 v c (((WalkFrame.reset s).cfg v).symm.trans cfg)
 
-theorem MachineProfile.interrupt (h : MachineProfile entry s)
-    (bt : s.regs.PSTATE.BTYPE = 0#2) : InterruptReady (resetSeeV42 s) := by
+theorem MachineProfile.interrupt (h : MachineProfile entry s) : InterruptReady (resetSeeV42 s) := by
   obtain ⟨c,cfg⟩ := Option.isSome_iff_exists.mp (h.backing.cfg 0)
-  exact h.early.interrupt bt cfg (h.host _ _ cfg)
+  exact h.early.interrupt cfg (h.host _ _ cfg)
 
 theorem MachineProfile.fetch (h : MachineProfile entry s)
     (access : EntryY.AccessOK (TagClosed P) l s)

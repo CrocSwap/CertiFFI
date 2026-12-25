@@ -1012,8 +1012,6 @@ IsaWitness.Std.Cycle.InstrFrame.agree_bInt'	IsaWitness.Cycle.Proof.InstrFrame.Lo
 IsaWitness.Std.Cycle.InstrFrame.agree_features'	IsaWitness.Cycle.Proof.InstrFrame.Locs	IsaWitness.Cycle.Export.InstructionFacts.Proof.InstrFrame.Locs
 IsaWitness.Std.Cycle.InstrFrame.agree_of_singletons	IsaWitness.Cycle.Proof.InstrFrame.Reach	IsaWitness.Cycle.Export.InstructionFacts.Proof.InstrFrame.Reach
 IsaWitness.Std.Cycle.InstrFrame.agree_sub	IsaWitness.Cycle.Proof.InstrFrame.CycleFrameSplit	IsaWitness.Cycle.Export.InstructionFacts.Proof.InstrFrame.CycleFrameSplit
-IsaWitness.Std.Cycle.InstrFrame.cfgLocs_end	IsaWitness.Cycle.Proof.InstrFrame.CfgLocs	IsaWitness.Cycle.Export.InstructionFacts.Proof.InstrFrame.CfgLocs
-IsaWitness.Std.Cycle.InstrFrame.cfgLocs_reach	IsaWitness.Cycle.Proof.InstrFrame.CfgLocs	IsaWitness.Cycle.Export.InstructionFacts.Proof.InstrFrame.CfgLocs
 IsaWitness.Std.Cycle.InstrFrame.cycle_agree	IsaWitness.Cycle.Proof.InstrFrame.CycleFrame	IsaWitness.Cycle.Export.InstructionFacts.Proof.InstrFrame.CycleFrame
 IsaWitness.Std.Cycle.InstrFrame.cycle_agree_P	IsaWitness.Cycle.Proof.InstrFrame.CycleFrameOk	IsaWitness.Cycle.Export.InstructionFacts.Proof.InstrFrame.CycleFrameOk
 IsaWitness.Std.Cycle.InstrFrame.cycle_agree_splitPL	IsaWitness.Cycle.Proof.InstrFrame.CycleFrameSplitPL	IsaWitness.Cycle.Export.InstructionFacts.Proof.InstrFrame.CycleFrameSplitPL
@@ -1766,8 +1764,10 @@ IsaWitness.ModelIface.Core.Export.CardProg.run_call	IsaWitness.ModelIface.Core.E
 IsaWitness.ModelIface.Core.Export.CardProg.run_done	IsaWitness.ModelIface.Core.Export.CardProg	IsaWitness.ModelIface.Core.Export.CardProg
 IsaWitness.ModelIface.Core.Export.CardProg.writes_mono	IsaWitness.ModelIface.Core.Export.CardProg	IsaWitness.ModelIface.Core.Export.CardProg
 IsaWitness.Forms.Export.CardEncode.encode_onto	IsaWitness.Forms.Export.CardEncode	IsaWitness.Forms.Export.CardEncode
-IsaWitness.Release.Export.FaultProjection.of_abort	IsaWitness.Release.Export.TwoRunFaultProjection	IsaWitness.Release.Export.TwoRunFaultProjection
-IsaWitness.Release.Export.FaultProjection.async_projection	IsaWitness.Release.Export.TwoRunFaultProjection	IsaWitness.Release.Export.TwoRunFaultProjection
+IsaWitness.Release.Export.FaultProjection.of_abort_orClear	IsaWitness.Release.Export.TwoRunFaultProjection	IsaWitness.Release.Export.TwoRunFaultProjection
+IsaWitness.Release.Export.FaultProjection.SavedOrClear.exact	IsaWitness.Release.Export.TwoRunFaultProjection	IsaWitness.Release.Export.TwoRunFaultProjection
+IsaWitness.Release.Export.FaultProjection.SaveProfile.features	IsaWitness.Release.Export.TwoRunFaultProjection	IsaWitness.Release.Export.TwoRunFaultProjection
+IsaWitness.Release.Export.FaultProjection.async_projection_orClear	IsaWitness.Release.Export.TwoRunFaultProjection	IsaWitness.Release.Export.TwoRunFaultProjection
 IsaWitness.Release.Export.TwoRunCallProfile.Controls.off	IsaWitness.Release.Export.TwoRunCallProfile	IsaWitness.Release.Export.TwoRunCallProfile
 IsaWitness.Release.Export.TwoRunCallProfile.Controls.atCall	IsaWitness.Release.Export.TwoRunCallProfile	IsaWitness.Release.Export.TwoRunCallProfile
 IsaWitness.Release.Export.TwoRunCallProfile.scope	IsaWitness.Release.Export.TwoRunCallProfile	IsaWitness.Release.Export.TwoRunCallProfile
@@ -1779,7 +1779,7 @@ IsaWitness.Std.MemModel.Bridge.WalkDisj.takenInv_reads_eq	IsaWitness.Std.MemMode
 IsaWitness.ModelIface.Arch.RuntimeBranch.spe	IsaWitness.ModelIface.Arch.Export.RuntimeBranch	IsaWitness.ModelIface.Arch.Export.RuntimeBranch
 IsaWitness.ModelIface.Step.TwoRun.pipeStable	IsaWitness.ModelIface.Step.Export.TwoRunMidSubclass	IsaWitness.ModelIface.Step.Export.TwoRunMidSubclass
 IsaWitness.ModelIface.Step.TwoRun.retireFields	IsaWitness.ModelIface.Step.Export.TwoRunMidSubclass	IsaWitness.ModelIface.Step.Export.TwoRunMidSubclass
-IsaWitness.Release.Export.FaultProjection.fetchFault_projection	IsaWitness.Release.Export.TwoRunFetchProjection	IsaWitness.Release.Export.TwoRunFetchProjection
+IsaWitness.Release.Export.FaultProjection.fetchFault_projection_orClear	IsaWitness.Release.Export.TwoRunFetchProjection	IsaWitness.Release.Export.TwoRunFetchProjection
 IsaWitness.Release.Export.FaultProjection.word_of_fetch	IsaWitness.Release.Export.TwoRunFetchProjection	IsaWitness.Release.Export.TwoRunFetchProjection
 IsaWitness.Release.Export.TwoRunActionFrame.abortFrame	IsaWitness.Release.Export.TwoRunActionFrame	IsaWitness.Release.Export.TwoRunActionFrame
 IsaWitness.Release.Export.TwoRunActionFrame.pairFrame	IsaWitness.Release.Export.TwoRunActionFrame	IsaWitness.Release.Export.TwoRunActionFrame

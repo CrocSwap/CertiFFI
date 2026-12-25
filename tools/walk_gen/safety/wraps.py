@@ -139,7 +139,7 @@ def places(log, text, start):
         span = range(top, raw[:last].count(b"\n") + 1)
         # A mark silences wraps only; a hint is about meaning and stays (RV-6, D3911).
         marked = kind not in HINTS and any(MARK.search(lines[i]) for i in (head, *span) if i < len(lines))
-        result.append(dict(kind=kind, model=name, line=top + 1, input=shown.strip(), facts=facts, marked=marked,
+        result.append(dict(kind=kind, model=name, line=top + 1, last=span[-1] + 1, input=shown.strip(), facts=facts, marked=marked,
                            text=" ".join(raw[first:last].decode().split())))
     order = ("decide", "cut", "value", *HINTS)
     return sorted(result, key=lambda p: (order.index(p["kind"]), p["line"], p["text"]))
@@ -301,11 +301,12 @@ def _note(p):
         return (head + f"Input for which the {_what(p['text'])} wraps: {given}. "
                 f"In the model and in the program the test is {words}. With exact numbers "
                 f"it would compare {left} with {right} and be {exact}. {UNSIGNED}")
-    number, word, bits = p["facts"]
+    number, word, bits, *step = p["facts"]
     if p["kind"] == "cut":
         return head + f"Input for which the number does not fit in {bits} bits: {given}. {number} becomes {word}."
     return (head + f"Input for which the {_what(p['text'])} wraps: {given}. "
-            f"The exact number is {number}, in {bits} bits it becomes {word}. {UNSIGNED}")
+            # In a loop, or after an earlier wrap, the number need not be that of the whole result (D4156).
+            f"{'At one step the' if step else 'The exact'} number is {number}, in {bits} bits it becomes {word}. {UNSIGNED}")
 
 
 def message(found):

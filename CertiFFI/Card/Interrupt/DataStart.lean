@@ -15,7 +15,7 @@ set_option maxRecDepth 20000
 
 structure DataStart (P : VA → Prop) (k : LinuxK) (p : RunStep) (l : LinuxK)
     (s r a : State) : Prop where
-  start : Start P k p l s
+  start : OpenStart P k p l s
   left : Access P k p.pre
   right : Access P l s
   refTables : Tables p.pre

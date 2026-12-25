@@ -98,8 +98,8 @@ structure Alike (s t : State) : Prop where
 
 theorem scope_agree {a b : State} (h : Agree rebuildLocs a.regs b.regs)
     (kept : CycleReadyKept a) : CfgScope b ∧ ModelEmulatorOff b := by
-  have hS : Agree cfgLocs a.regs b.regs :=
-    fun l hl => h l (rLocs_sub _ (List.mem_append_left _ (List.mem_append_left _ hl)))
+  have hS : Agree CertiFFI.Card.Rules.Release.Export.CycleKeepsUser.keepLocs a.regs b.regs :=
+    fun l hl => h l (CertiFFI.Card.Rules.Release.Export.S3RebuildCfg.keepLocs_sub l hl)
   have eF := featureAt_of_agree hS (by decide)
   obtain ⟨sa, sb, sc, sd, se⟩ := kept.scope
   refine ⟨⟨?_, ?_, (eF _).symm.trans sc, (eF _).symm.trans sd, ?_⟩, ?_⟩
@@ -172,8 +172,8 @@ theorem At.again {P : VA → Prop} {e s t : State} {k : LinuxK} {pc : BitVec 64}
   have N : NextWordFacts fullInventory (seeReset t) b0 b1 b2 b3 :=
     ⟨⟨c, acc, ha, scope, h.small c hin.cfg⟩, by rw [at']; exact h.ready.aligned,
       by rw [at']; exact code', cls, l, i, e', k', retry⟩
-  have hS : Agree cfgLocs (seeReset s).regs (seeReset t).regs :=
-    fun l hl => ag l (rLocs_sub _ (List.mem_append_left _ (List.mem_append_left _ hl)))
+  have hS : Agree CertiFFI.Card.Rules.Release.Export.CycleKeepsUser.keepLocs (seeReset s).regs (seeReset t).regs :=
+    fun l hl => ag l (CertiFFI.Card.Rules.Release.Export.S3RebuildCfg.keepLocs_sub l hl)
   have start := S3RebuildStart.start_of_entry (real := Rat) (s := t)
     ⟨rdy.aa64el0, rdy.noAArch32Above, rdy.implementationParameters,
       rdy.securityEncoding, rdy.census, hc.intCfg, hc.nonSecure, hc.gcsEnRes0,

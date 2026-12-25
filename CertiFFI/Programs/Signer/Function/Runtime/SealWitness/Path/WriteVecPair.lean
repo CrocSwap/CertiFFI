@@ -411,12 +411,12 @@ theorem stpVecOff {s : State} {pc : BitVec 64} {w : BitVec 32}
           (fun i hi => by rw [hhi_add]; exact g.normal (n + i) (by omega))
           g.size (pair := false) (fun h => Bool.noConfusion h) hlow2 (x.rn.toNat != 31) accD
         obtain ⟨bu, -, eu, -, -⟩ := SvebM1b.site_mem see H reach
-        have hAgSee : Agree cfgLocs a.regs (Register.SEE.set see a.regs) :=
+        have hAgSee : Agree CertiFFI.Card.Rules.Release.Export.CycleKeepsUser.keepLocs a.regs (Register.SEE.set see a.regs) :=
           agree_of_singletons fun l hl =>
             IsaWitness.ModelIface.ModelFacts.Model.LocFrame.Restore.Facts.agree_of_restore
               (seeSet_restore see a.regs) (fun x hx => by
                 rw [List.mem_singleton] at hx; subst hx
-                exact (by decide : ∀ l ∈ cfgLocs, (Loc.bInt .SEE).overlaps l = false) l hl)
+                exact (by decide : ∀ l ∈ CertiFFI.Card.Rules.Release.Export.CycleKeepsUser.keepLocs, (Loc.bInt .SEE).overlaps l = false) l hl)
         have hCenU : CensusReady (Register.SEE.set see a.regs) :=
           census_of_agree hAgSee huPa.2.1
         have wr2U1 := writeReady_after_cleanWrite wr2St rfl hr' eu hCenU bu.littleEndian

@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import IsaWitness.Cycle.Export.InstructionData.Proof.InstrFrame.CfgLocs
 public import IsaWitness.Cycle.Export.InstructionData.Proof.InstrFrame.Locs
 public import IsaWitness.Cycle.Export.InstructionData.Proof.S3V2.Class
 public import IsaWitness.ModelIface.Arch.Interface.S3Fetch
@@ -26,6 +27,11 @@ def midLocs : List Loc :=
     .bInt .«__max_implemented_smeveclen», .bBitVec_64 .SCR_EL3, .bBitVec_64 .HCR_EL2,
     .bBitVec_64 .TCR_EL1, .bBitVec_64 .TCR_EL2, .bBitVec_32 .SCR, .bBitVec_64 .MDCCSR_EL0,
     .pstate .nRW]
+
+/-- The configuration locations carried from the cycle start: `cfgLocs` and the registers that say
+whether EL0 runs in the host regime. The memory-attribute condition reads them. -/
+def keepLocs : List Loc :=
+  cfgLocs ++ [.bBitVec_64 .SCR_EL3, .bBitVec_64 .HCR_EL2, .bBitVec_32 .SCR]
 
 section Main
 end Main

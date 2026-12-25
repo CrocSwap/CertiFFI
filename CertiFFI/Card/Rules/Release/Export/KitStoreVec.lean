@@ -575,6 +575,12 @@ private theorem memReadOkWrites15_disj_cfgLocs :
       x.overlaps l = false := fun l hl x hx =>
   CertiFFI.Card.Rules.Release.Export.MemReadCallOk.memReadOkWrites15_avoids_cfgLocs x hx l hl
 
+private theorem memReadOkWrites15_disj_keepLocs :
+    ∀ l ∈ keepLocs, ∀ x ∈ IsaWitness.Std.Mem.CallFootprintOk.memReadOkWrites15,
+      x.overlaps l = false := fun l hl x hx =>
+  CertiFFI.Card.Rules.Release.Export.MemReadCallOk.memReadOkWrites15_avoids_avoidLocs x hx l
+    ((by decide +kernel : ∀ l ∈ keepLocs, l ∈ avoidLocs) l hl)
+
 private theorem memReadOkWrites15_disj_midLocs :
     ∀ l ∈ midLocs, ∀ x ∈ IsaWitness.Std.Mem.CallFootprintOk.memReadOkWrites15,
       x.overlaps l = false := fun l hl x hx =>
@@ -600,6 +606,9 @@ theorem ok15_rebuildLocs {r1 r2 : Regs} (h : Ok15Agree r1 r2) : Agree rebuildLoc
 
 theorem ok15_cfgLocs {r1 r2 : Regs} (h : Ok15Agree r1 r2) : Agree cfgLocs r1 r2 :=
   fun l hl => h l (memReadOkWrites15_disj_cfgLocs l hl) l (List.mem_singleton_self l)
+
+theorem ok15_keepLocs {r1 r2 : Regs} (h : Ok15Agree r1 r2) : Agree keepLocs r1 r2 :=
+  fun l hl => h l (memReadOkWrites15_disj_keepLocs l hl) l (List.mem_singleton_self l)
 
 theorem ok15_midLocs {r1 r2 : Regs} (h : Ok15Agree r1 r2) : Agree midLocs r1 r2 :=
   fun l hl => h l (memReadOkWrites15_disj_midLocs l hl) l (List.mem_singleton_self l)
@@ -744,7 +753,7 @@ theorem cycleExecReady_of_ok15 {st u1 : State}
     (hExec : ExecInvW [] st st) (hCen : CensusReady st.regs)
     (hok15 : Ok15Agree st.regs u1.regs) (hpst : u1.regs.PSTATE = st.regs.PSTATE) :
     CycleExecReady u1 := by
-  have hS : Agree cfgLocs st.regs u1.regs := ok15_cfgLocs hok15
+  have hS : Agree keepLocs st.regs u1.regs := ok15_keepLocs hok15
   have hM : Agree midLocs st.regs u1.regs := ok15_midLocs hok15
   have hED : u1.regs.bank_BitVec_32 ._EDSCR = st.regs.bank_BitVec_32 ._EDSCR := by
     have := congrArg (fun r : Regs => r.bank_BitVec_32 ._EDSCR)

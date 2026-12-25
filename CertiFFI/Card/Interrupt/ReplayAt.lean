@@ -1,6 +1,10 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Card.Interrupt.Site
+public import CertiFFI.Card.Interrupt.BtypeFree
+public import CertiFFI.Card.Interrupt.Decode
+public import CertiFFI.Card.Interrupt.Late
+public import CertiFFI.Card.Walk.Unfaulted
+public import IsaWitness.ModelIface.Core.Export.CardProg
 public import CertiFFI.Card.Interrupt.ReplayWrites
 public import CertiFFI.Card.Rules.Release.Export.LineCert.SingleMode
 
@@ -10,11 +14,16 @@ open IsaWitness.Std IsaWitness.ModelIface.Model
 open IsaWitness.Forms.Impl.BtiStep (bumps decodePrefix)
 open IsaWitness.Forms.Impl.EodCases (eodW)
 open CertiFFI.Card.Rules.Release.Export.LineCert (SingleCase)
+open CertiFFI.Card.Walk (Unfaulted)
 set_option autoImplicit false
 
 variable {Rel : State → State → Prop}
   {Stop : State → State → State → exception → State → Prop}
   {R : List Loc} {okCall : {α : Type} → State → Call α → Prop}
+
+theorem Kit.restrict (kit : Kit Rel Stop R replayWrites @okCall)
+    {S : List Loc} (sub : ∀ l ∈ S, l ∈ R) : Kit Rel Stop S replayWrites @okCall :=
+  { kit with agree := fun r a h => (kit.agree r a h).sub sub }
 
 /-- Track both input memories and register files up to the first call.
 The decoder changes SEE before entering the execution program. -/
@@ -51,11 +60,16 @@ theorem ReadyAt.blind {ls : List Loc} (apart : Apart ls) {r : Regs} {p : Prog} (
     ReadyAt Rel Stop ls am ar mem r p :=
   ⟨fun rd => h.fits (b.reads apart rd),h.late⟩
 
+/-- A program that ignores BTYPE needs no agreement on it. -/
+theorem ReadyAt.opened {r : Regs} {p : Prog} (free : BtypeFree p)
+    (h : ReadyAt Rel Stop (openReads R) am ar mem r p) : ReadyAt Rel Stop R am ar mem r p :=
+  ⟨fun rd => h.fits (free.reads rd),h.late⟩
+
+/-- Neither input takes the branch-target fault. Their BTYPE may differ. -/
 theorem ReadyAt.single {S : List Loc} (kit : Kit Rel Stop S replayWrites @okCall)
     {r : Regs} {p q : Prog} {see : Int} {ks : List Nat}
-    (bt : r.PSTATE.BTYPE = 0#2) (sc : SingleCase see ks q p)
-    (h : ReadyAt Rel Stop R am (Register.SEE.set see ar) mem (Register.SEE.set see r) q)
-    (bti : ∀ l ∈ IsaWitness.Forms.Impl.BtiStep.btiReads, l ∈ S := by decide +kernel) :
+    (ref : Unfaulted r) (act : Unfaulted ar) (sc : SingleCase see ks q p)
+    (h : ReadyAt Rel Stop R am (Register.SEE.set see ar) mem (Register.SEE.set see r) q) :
     ReadyAt Rel Stop R am ar mem r p := by
   obtain ⟨b,rfl⟩ := sc
   have he : ReadyAt Rel Stop R am (Register.SEE.set see ar) mem (Register.SEE.set see r) (eodW b q) := by
@@ -64,27 +78,17 @@ theorem ReadyAt.single {S : List Loc} (kit : Kit Rel Stop S replayWrites @okCall
     · refine ⟨?_, ?_⟩
       case refine_2 =>
         intro safe s t g same err
-        have zero : s.regs.PSTATE.BTYPE = 0#2 := by rw [g]; exact bt
         change (Prog.test btiFault _ q).run s = _ at err
-        rw [IsaWitness.Std.Prog.run_test,ite_eq_right (by simp [btiFault,zero])] at err
+        rw [IsaWitness.Std.Prog.run_test,ite_eq_right (by simp [ref.see see s g])] at err
         exact h.late safe.2 s t g same err
       intro rd fr safe
       cases rd with | test _ _ rd =>
       cases fr with | test _ fr =>
       intro s a t g inp rel run
-      have zero : s.regs.PSTATE.BTYPE = 0#2 := by rw [g]; exact bt
-      have no : btiFault s = false := by simp [btiFault,zero]
-      have zeroA : a.regs.PSTATE.BTYPE = 0#2 := by
-        have e := (kit.agree s a rel).same (.pstate .BTYPE)
-          (bti _ (by simp [IsaWitness.Forms.Impl.BtiStep.btiReads]))
-        have same : s.regs.PSTATE.BTYPE = a.regs.PSTATE.BTYPE := by
-          simpa [Loc.copy,PField.set,PField.get] using congrArg (fun q : Regs => q.PSTATE.BTYPE) e
-        exact same.symm.trans zero
-      have noA : btiFault a = false := by simp [btiFault,zeroA]
       change (Prog.test btiFault _ q).run s = _ at run
-      rw [IsaWitness.Std.Prog.run_test,no,ite_eq_right (by decide)] at run
+      rw [IsaWitness.Std.Prog.run_test,ref.see see s g,ite_eq_right (by decide)] at run
       unfold Ends eodW
-      simp only [IsaWitness.Std.Prog.run_test,noA,Bool.false_eq_true,↓reduceIte]
+      simp only [IsaWitness.Std.Prog.run_test,act.see see a inp.regs,Bool.false_eq_true,↓reduceIte]
       exact h.fits rd fr safe.2 s a t g inp rel run
   have hb := he.bumpsOf kit ks
   refine ⟨?_, ?_⟩
@@ -108,6 +112,28 @@ theorem ReadyAt.single {S : List Loc} (kit : Kit Rel Stop S replayWrites @okCall
     {a with regs := Register.SEE.set see a.regs} t (congrArg (Register.SEE.set see) g)
     ⟨inp.left,inp.right,congrArg (Register.SEE.set see) inp.regs⟩ rel1 run
 
+open IsaWitness.Forms.Impl.BtiStep (ExecSpec cases)
+
+theorem ReadyAt.atCases {real : Type} [Sail.SailReal real] {S : List Loc}
+    (kit : Kit Rel Stop S replayWrites @okCall)
+    {r : Regs} {see : Int} {ks : List Nat} {F : Type} {E : ExecSpec F} {x : F}
+    (ref : Unfaulted r) (act : Unfaulted ar)
+    (h : ReadyAt Rel Stop R am (Register.SEE.set see ar) mem (Register.SEE.set see r) (E.prog x))
+    {c : Case F} (hc : c ∈ cases E see ks) : ReadyAt Rel Stop R am ar mem r (c.prog real x) := by
+  apply ReadyAt.single kit ref act _ h (ks := ks)
+  simp only [cases,List.mem_cons,List.not_mem_nil,or_false] at hc
+  rcases hc with rfl | rfl
+  · exact ⟨false,rfl⟩
+  · exact ⟨true,rfl⟩
+
+theorem ReadyAt.fault {r : Regs} :
+    ReadyAt Rel Stop R am ar mem r (.raise fun _ => .Error_Undefined ()) := by
+  refine ⟨fun _ _ _ s a t _ _ _ run => ?_,fun _ s t _ _ err => ?_⟩
+  · rw [IsaWitness.Std.Prog.run_raise] at run
+    cases run
+  · rw [IsaWitness.Std.Prog.run_raise] at err
+    cases err
+
 open IsaWitness.Forms
 /-- Residue for a word at the reference decoder input. -/
 def SiteAt (real : Type) [Sail.SailReal real] (Rel : State → State → Prop)
@@ -118,17 +144,6 @@ def SiteAt (real : Type) [Sail.SailReal real] (Rel : State → State → Prop)
     Export.data f = some d ∧ Static lim d ∧ d.encode x = w ∧
     f.seeFloor = none ∧ 0 < f.seeIndex ∧
     ∀ c ∈ d.cases, ReadyAt Rel Stop d.reads a.mem a.regs r.mem r.regs (c.prog real x)
-
-theorem Site.atInput {real : Type} [Sail.SailReal real] {r : State} {w : BitVec 32}
-    (site : Site real Rel Stop R @okCall r w) (kit : Kit Rel Stop R replayWrites @okCall)
-    (a : State) : SiteAt real Rel Stop R @okCall r a w := by
-  obtain ⟨f,d,lim,x,data,st,sub,enc,floor,pos,all⟩ := site
-  refine ⟨f,d,lim,x,data,st,enc,floor,pos,?_⟩
-  intro c hc
-  have h := all c hc
-  refine ⟨?_,h.late⟩
-  intro rd fr safe r a t g _
-  exact run (kit.restrict fun l hl => sub (st.reads l hl)) (h.fits rd fr safe) rd fr h.writes r a t g
 
 open Sail ArmFull ArmFull.Functions in
 theorem SiteAt.decoded {real : Type} [Sail.SailReal real] {r a t : State} {w : BitVec 32}

@@ -6,7 +6,7 @@ public import CertiFFI.Card.Entry.RecordedScope
 public import CertiFFI.Card.Interrupt.Entry.Visits
 public import CertiFFI.Card.Interrupt.Entry.LiveForm
 public import CertiFFI.Card.Interrupt.Entry.RecordedReplay
-public import CertiFFI.Card.Interrupt.Entry.Actual
+public import CertiFFI.Card.Interrupt.Entry.Pointer
 public import CertiFFI.Card.Interrupt.Entry.HostCfg
 public import CertiFFI.Card.Interrupt.Entry.OnCore
 public import CertiFFI.Card.Interrupt.Entry.TrustVWindow
@@ -45,8 +45,6 @@ structure Entry (P : VA → Prop) (k : LinuxK) (s : State) : Prop where
   run : S3RebuildStart.EntryRun (seeReset s)
   /-- Linux runs at EL2 and takes the interrupts. -/
   host : HostCfg (seeReset s)
-  /-- The function is entered by a direct call. -/
-  direct : s.regs.PSTATE.BTYPE = 0#2
   /-- Declared memory is ordinary RAM, and a writable byte of it has no second mapping. -/
   access : EntryY.AccessOK (TagClosed P) k s
 
@@ -150,37 +148,47 @@ theorem interrupted (good : E.Safe) (clears : E.clears) (atPC : At E pc s)
     exact cursor.ready.el
   have last := endLevel path level
   have done : CardReturned E.ret t := ⟨last, ret⟩
-  have pureRun : progress r.main n E.ret (fun _ => E.writes) (Same P k t k) k s := by
-    refine ⟨xs, ks, os, t, path, Nat.le_of_eq len, done,
-      fun p hp early => (inside p hp).1 early.2, ⟨rfl, fun _ _ => rfl⟩, ?_⟩
+  have first : ∀ p ∈ xs, ¬ CardReturned E.ret p.pre := fun p hp early => (inside p hp).1 early.2
+  have writes : boundedWrites (fun _ => E.writes) xs := by
     intro left p right split v lo diff
     have mem : p ∈ xs := by rw [split]; simp
     exact Classical.byContradiction fun out => diff ((inside p mem).2.2.1 v lo out).symm
-  have forms : ∀ p ∈ xs, cycleEdge r.main k p .user k →
-      Form P (entryConfig r P (MachineProfile s)) k p := by
+  have evidence : ∀ p ∈ xs, cycleEdge r.main k p .user k → ∃ op : Listing.Op,
+      OpenEvidence P p op.encode ∧ FullResidue s P p op.encode := by
     intro p hp edge
     obtain ⟨_, _, op, d, row, seen⟩ := each p hp
-    have bt := clearBefore path clears entry.direct inside p hp
     have low := good.low _ _ seen.code
     have ref : Reference P p op.encode :=
       Reference.ofReady seen.cursor.ready edge low (code _ _ seen.code)
     have clean : CleanSpan p p.pre.regs._PC 4 := fun i hi =>
       ((inside p hp).2.2.1 _ (ref.byteLow hi) (good.clear _ _ seen.code i hi)).symm
     obtain ⟨plain, nr, site⟩ := retry _ _ _ row seen
-    obtain ⟨_, chip⟩ := entry.core
-    refine liveForm (RowEvidence.ofReady ref seen.cursor.ready clean bt nr plain) (.inl (.inl ?_)) chip
+    refine ⟨op, .ofReady ref seen.cursor.ready clean seen.cursor.bt nr plain, .inl (.inl ?_)⟩
     rcases site with branch | other
     · exact branch.residue
     · exact SiteProof.residue other
-  have cover : Coverage r.main P (entryConfig r P (MachineProfile s)) k s E.ret :=
-    coverageOfVisits pureRun (Visits.ofPath path fun p hp e => supplyOfForm (forms p hp e)) done
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, all⟩ :=
-    realTransfer (post := Same P k t) (phy.inputs entry.core) pureRun (entry.config atPC) cover
-      (stable_constant _) fun _ _ _ _ _ same eq =>
-        ⟨eq.regs.trans same.regs, fun v hv => (eq.bytes v hv).trans (same.bytes v hv)⟩
-  intro ys qs ls l u real fetch finish first
-  obtain ⟨_, _, _, eq, wrote⟩ := all ys qs ls l u real fetch finish first
-  exact ⟨eq, wrote⟩
+  obtain ⟨_, chip⟩ := entry.core
+  have config := entry.config (r := r) atPC
+  cases path with
+  | nil =>
+    obtain ⟨here, w, seen, _⟩ := atPC
+    exact (good.miss _ _ seen (here.symm.trans ret)).elim
+  | @cons _ _ _ _ _ p _ ps _ _ start step rest =>
+    subst start
+    obtain ⟨rfl, _, _, _, rfl, _, _, _⟩ := id step
+    obtain ⟨_, ev, row⟩ := evidence p (by simp) step
+    have zero : p.post.regs.PSTATE.BTYPE = 0#2 := by
+      obtain ⟨_, _, _, _, _, clear⟩ := inside p (by simp)
+      exact clear clears
+    have supply : Supported P (entryConfig r P (MachineProfile p.pre)) k ps := by
+      intro q hq
+      obtain ⟨_, ev, row⟩ := evidence q (List.mem_cons_of_mem p hq) (edgeOfMem rest q hq)
+      have bt := clearBefore rest clears zero
+        (fun a ha => inside a (List.mem_cons_of_mem p ha)) q hq
+      exact supplyOfForm (liveForm (tid := r.tidOf r.main) ⟨ev, bt⟩ row chip)
+    intro ys qs ls l u real fetch finish before
+    exact pointerTransfer (phy.inputs entry.core) step rest done first (liveOpenForm ev row chip)
+      supply config writes real fetch finish before
 
 /-- The declared memory contains the code. -/
 def CodeIn (E : Env) (P : VA → Prop) : Prop := ∀ p w, E.code p w → ∀ i < 4, P (p + BitVec.ofNat 64 i)

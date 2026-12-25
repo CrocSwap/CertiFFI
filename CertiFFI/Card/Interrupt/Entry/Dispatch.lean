@@ -37,10 +37,11 @@ inductive BranchWord : BitVec 32 → Prop where
   | bitNonzero {w : BitVec 32} : TBNZ.data.encode ⟨w.extractLsb' 31 1,w.extractLsb' 19 5,w.extractLsb' 5 14,w.extractLsb' 0 5⟩ = w → BranchWord w
   | cond {w : BitVec 32} : BCond.encode ⟨w.extractLsb' 5 19,w.extractLsb' 0 4⟩ = w → BranchWord w
 
-structure RowEvidence (P : VA → Prop) (p : RunStep) (w : BitVec 32) : Prop where
+/-- Facts about one reference step. Its BTYPE may be nonzero if its page is not guarded. -/
+structure OpenEvidence (P : VA → Prop) (p : RunStep) (w : BitVec 32) : Prop where
   ref : Reference P p w
   clean : CleanSpan p p.pre.regs._PC 4
-  bt : p.pre.regs.PSTATE.BTYPE = 0#2
+  branch : CertiFFI.Card.Walk.BranchOk p.pre
   next : Register.BTypeNext.get (seeReset p.pre).regs = 0#2
   plain : w.extractLsb' 12 20 ≠ 0xD69F0#20
   startAndEnd : ∃ inv : InventoryWitnesses,
@@ -51,12 +52,24 @@ structure RowEvidence (P : VA → Prop) (p : RunStep) (w : BitVec 32) : Prop whe
         (∀ l : Loc, (∀ y ∈ IsaWitness.Std.Cycle.InstrFrame.endFp, y.overlaps l = false) →
           Agree [l] b.regs p.post.regs) ∧ BttNotReset b.regs)
 
+structure RowEvidence (P : VA → Prop) (p : RunStep) (w : BitVec 32) : Prop
+    extends OpenEvidence P p w where
+  bt : p.pre.regs.PSTATE.BTYPE = 0#2
+
+theorem OpenEvidence.ofReady {P : VA → Prop} {p : RunStep} {pc : VA} {w : BitVec 32}
+    (ref : Reference P p w) (ready : CertiFFI.Card.Walk.Ready p.pre pc w)
+    (clean : CleanSpan p p.pre.regs._PC 4) (branch : CertiFFI.Card.Walk.BranchOk p.pre)
+    (nr : CertiFFI.Card.Entry.NoRetryWord w)
+    (plain : w.extractLsb' 12 20 ≠ 0xD69F0#20) : OpenEvidence P p w :=
+  ⟨ref,clean,branch,ready.next,plain,fullInventory,fun _ _ h => h,ready.start,
+    nr.ended ready branch ref.cycle ref.elPost⟩
+
 theorem RowEvidence.ofReady {P : VA → Prop} {p : RunStep} {pc : VA} {w : BitVec 32}
     (ref : Reference P p w) (ready : CertiFFI.Card.Walk.Ready p.pre pc w)
     (clean : CleanSpan p p.pre.regs._PC 4) (bt : p.pre.regs.PSTATE.BTYPE = 0#2)
     (nr : CertiFFI.Card.Entry.NoRetryWord w)
     (plain : w.extractLsb' 12 20 ≠ 0xD69F0#20) : RowEvidence P p w :=
-  ⟨ref,clean,bt,ready.next,plain,fullInventory,fun _ _ h => h,ready.start,nr.ended ready bt ref.cycle ref.elPost⟩
+  ⟨.ofReady ref ready clean (.inl bt) nr plain,bt⟩
 
 end CertiFFI.Card.Interrupt.Entry
 end

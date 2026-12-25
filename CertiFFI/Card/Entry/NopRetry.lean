@@ -61,9 +61,9 @@ attribute [local instance] SveV1Closed.missingSysValid
 
 open Sail ArmFull ArmFull.Functions in
 /-- HINT #0 decodes successfully at every input reached from a ready state
-with BTYPE zero. Other encodings of the form are not covered. -/
+that takes no branch-target fault. Other encodings of the form are not covered. -/
 theorem nopDecodes {s : State} {pc : BitVec 64} (r : Ready s pc Listing.Op.nop.encode)
-    (bt : s.regs.PSTATE.BTYPE = 0#2) :
+    (bt : BranchOk s) :
     ∀ f a drawn, ReachExec (seeReset s) f a drawn Listing.Op.nop.encode →
       ∃ b, (__DecodeA64 (real := Rat) a.regs._PC.toNat Listing.Op.nop.encode : SailM Unit) a =
         .ok () b := by
@@ -98,7 +98,7 @@ def NoRetryWord (w : BitVec 32) : Prop :=
 open Sail ArmFull ArmFull.Functions OSWitness.Machine in
 /-- Both kinds of word give the same end of the reference decode. -/
 theorem NoRetryWord.ended {s t : State} {pc : BitVec 64} {w : BitVec 32} (nr : NoRetryWord w)
-    (r : Ready s pc w) (bt : s.regs.PSTATE.BTYPE = 0#2)
+    (r : Ready s pc w) (bt : BranchOk s)
     (cycle : SailCycleV42 Rat s t) (el : t.regs.PSTATE.EL = 0#2) :
     ∃ a b, ∃ d : DecodedForm fullInventory, Decoded s t w a b d ∧
       ((__DecodeA64 (real := Rat) a.regs._PC.toNat w : SailM Unit) a = .ok () b →

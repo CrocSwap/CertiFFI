@@ -8,14 +8,14 @@ public import CertiFFI.Card.Rules.Cycle.Interface.ProgramRunUserOk
 /-!
 # M1a (P5, D1746 option 1 + 2b): `CycleKeepsUserOk`
 
-`cycleKeepsUserOk : CycleKeepsUserOk fullInventory @LandScopeQ357S userP cfgLocs`, with every
+`cycleKeepsUserOk : CycleKeepsUserOk fullInventory @LandScopeQ357S userP keepLocs`, with every
 model fact from the exports. It is `cycleKeepsUser`'s proof with the cycle frame `cycle_agree_P`
 (`FormAvoidsOk`'s per-call frames under the call-site precondition `userP`) in place of
 `cycle_agree`.
 
 `userP`: the three debug-resource counts are chosen (`≠ -1`, so the lazy draws in
 `C27cEnsureDebugConfig` do not run on a call's normal path) and no transaction is open (TME absent
-or `TSTATE.depth = 0`). It reads only `cfgLocs` (`userP_det`), so the frame carries it to every call
+or `TSTATE.depth = 0`). It reads only `keepLocs` (`userP_det`), so the frame carries it to every call
 site and to the next reset.
 -/
 @[expose] public noncomputable section
@@ -31,7 +31,7 @@ set_option autoImplicit false
 
 open IsaWitness.ModelIface.ModelFacts.Model.LocFrame.Restore.Facts (agree_refl agree_trans)
 
-theorem userP_det : PDetermined userP cfgLocs := by
+theorem userP_det : PDetermined userP keepLocs := by
   intro a b h ⟨⟨h1, h2, h3⟩, h4⟩
   refine ⟨⟨?_, ?_, ?_⟩, ?_⟩
   · rw [← agree_bInt' h .NUM_BREAKPOINTS (by decide)]; exact h1
@@ -71,17 +71,17 @@ omit [IsaWitness.ModelIface.ModelFacts.Base.Draw.Facts] [IsaWitness.ModelIface.A
   [IsaWitness.ModelIface.Arch.ArchFacts.Fetch.FetchWord.Facts]
   [IsaWitness.ModelIface.Step.S3ExecSet.Facts] [IsaWitness.ModelIface.Step.S3ExecChain.Facts]
   [IsaWitness.ModelIface.Step.S3MemHelpers.Facts] in
-/-- `cycleKeepsUser`'s conclusion from the cycle frame on `cfgLocs`. -/
+/-- `cycleKeepsUser`'s conclusion from the cycle frame on `keepLocs`. -/
 theorem keeps_of_agree {real : Type} [SailReal real] [SailReal.Laws real]
     {inv : InventoryWitnesses} {s : State} {c : Translate.Cfg} {acc : AccessDescriptor}
     {t : State} (H : S3HypFullG canon inv (seeReset s) c acc) (hcs : CfgScope (seeReset s))
     (hWR : WitnessedRetry inv (seeReset s) c acc)
     (hRS : S3RunScope real @LandScopeQ357S inv (seeReset s)) (hK : CycleReadyKept (seeReset s))
-    (hcyc : UserCycle real inv s t) (hS0 : Agree cfgLocs (seeReset s).regs t.regs) :
+    (hcyc : UserCycle real inv s t) (hS0 : Agree keepLocs (seeReset s).regs t.regs) :
     CycleReadyKept (seeReset t) := by
   obtain ⟨hrun, hout, hnoexc, htEL0⟩ := hcyc
   obtain ⟨sX, sMid, hW, hM0, hED0⟩ := mid_facts H hcs hWR hRS hrun hout hnoexc
-  have hS : Agree cfgLocs (seeReset s).regs (seeReset t).regs :=
+  have hS : Agree keepLocs (seeReset s).regs (seeReset t).regs :=
     agree_comp hS0 (agree_seeReset (by decide) t)
   have hM : Agree midLocs sMid.regs (seeReset t).regs :=
     agree_comp hM0 (agree_seeReset (by decide) t)
@@ -162,22 +162,22 @@ theorem keeps_of_agree {real : Type} [SailReal real] [SailReal.Laws real]
 
 /-- **M1a (P5, option 1 + 2b), generic in the model facts.** -/
 theorem cycleKeepsOk_gen (hS4 : IsaWitness.Std.Cycle.s4_fetchInstr_stmt) :
-    CertiFFI.Card.Rules.Std.Cycle.CycleKeepsUserOk canon @LandScopeQ357S userP cfgLocs := by
+    CertiFFI.Card.Rules.Std.Cycle.CycleKeepsUserOk canon @LandScopeQ357S userP keepLocs := by
   intro real _ _ inv s c acc t w sF H hcs hWR hRS hRT hfetch hav hK hP hcyc
-  have hS0 : Agree cfgLocs (seeReset s).regs t.regs :=
-    cycle_agree_P cfgLocs_reach cfgLocs_end userP_det hS4 H hcs hWR hRS hRS hRT hfetch hav hP hcyc
+  have hS0 : Agree keepLocs (seeReset s).regs t.regs :=
+    cycle_agree_P keepLocs_reach keepLocs_end userP_det hS4 H hcs hWR hRS hRS hRT hfetch hav hP hcyc
   exact ⟨keeps_of_agree H hcs hWR hRS hK hcyc hS0,
     userP_det _ _ (agree_comp hS0 (agree_seeReset (by decide) t)) hP⟩
 
 end Main
 
 /-- **M1a (P5, D1746 option 1 + 2b).** A user cycle (from the D306 SEE reset) whose fetched word's
-forms meet `FormAvoidsOk @LandScopeQ357S userP cfgLocs` keeps `CycleReadyKept` and `userP` at the
+forms meet `FormAvoidsOk @LandScopeQ357S userP keepLocs` keeps `CycleReadyKept` and `userP` at the
 next SEE reset, with every model fact from the exports (no open hypothesis). -/
 theorem cycleKeepsUserOk :
     CertiFFI.Card.Rules.Std.Cycle.CycleKeepsUserOk IsaWitness.Release.Export.FormInventory.fullInventory
       @LandScopeQ357S userP
-      cfgLocs :=
+      keepLocs :=
   haveI := IsaWitness.Std.SveV1.stepSupplier
   haveI := s3V2Leaves_of_remaining
   haveI : IsaWitness.Cycle.Proof.S3V2Top.Facts IsaWitness.Release.Export.FormInventory.fullInventory :=

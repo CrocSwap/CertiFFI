@@ -54,7 +54,7 @@ theorem Template.subclass (h : Template entry s) :
 theorem prefixAgree {w w' : BitVec 32}
     (left : ReachFrame (resetSeeV42 p.pre) r c)
     (right : ReachFrame (resetSeeV42 s) a d)
-    (start : Start P k p l s) (el : s.regs.PSTATE.EL = 0#2)
+    (start : OpenStart P k p l s) (el : s.regs.PSTATE.EL = 0#2)
     (ref : p.pre.regs.PSTATE.EL = 0#2)
     (ctrl : Template entry (resetSeeV42 p.pre)) (ctrl' : Template entry (resetSeeV42 s))
     (gp : GuardTemplate entry p.pre) (gp' : GuardTemplate entry s)
@@ -69,6 +69,32 @@ theorem prefixAgree {w w' : BitVec 32}
       (start.pc el ref).symm).trans (y.symm.trans right.guarded.symm)))
   · exact (left.events.trans ctrl.events).trans (right.events.trans ctrl'.events).symm
   · exact (left.subclass.trans ctrl.subclass).trans (right.subclass.trans ctrl'.subclass).symm
+
+/-- The reference takes no branch-target fault, so an actual start with its BTYPE or 0 takes none
+either. The guarded bit of the page is a control that both share. -/
+theorem OpenStart.branch {w : BitVec 32} (start : OpenStart P k p l s)
+    (el : s.regs.PSTATE.EL = 0#2) (ref : p.pre.regs.PSTATE.EL = 0#2)
+    (gp : GuardTemplate entry p.pre) (gp' : GuardTemplate entry s)
+    (got : fetchWord? (resetSeeV42 s) s.regs._PC = some w)
+    (h : CertiFFI.Card.Walk.BranchOk p.pre) : CertiFFI.Card.Walk.BranchOk s := by
+  have bt := start.saved.btype
+  rw [btype_of_el el,btype_of_el ref] at bt
+  rcases bt with bt | bt
+  · rcases h with clear | page
+    · exact .inl (bt.trans clear)
+    · have some := guardedOfWord ((resetWord s _).symm.trans got)
+      have x := gp.eq (v := p.pre.regs._PC) (by rw [page]; rfl)
+      have y := gp'.eq some
+      rw [start.pc el ref] at y
+      have off : UserView.fetchGuarded s p.pre.regs._PC = false := by
+        refine y.trans (x.symm.trans ?_)
+        exact congrArg (fun o : Option Bool => o.getD false) page
+      rw [start.pc el ref] at some
+      obtain ⟨g,eq⟩ := Option.isSome_iff_exists.mp some
+      have value : UserView.fetchGuarded s p.pre.regs._PC = g :=
+        congrArg (fun o : Option Bool => o.getD false) eq
+      exact .inr (by rw [start.pc el ref,eq,← value,off])
+  · exact .inl bt
 
 end CertiFFI.Card.Interrupt
 end

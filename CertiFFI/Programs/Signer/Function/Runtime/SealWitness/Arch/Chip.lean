@@ -52,10 +52,9 @@ theorem core : CoreMatches (gb10.core witnessPe) (initial bt ∅).regs ∧
     cases h
 
 theorem mair : MairEncodingsWellFormed (initial bt ∅).regs := by
-  have h : ∀ i : Fin 8, MairByteOk (initial bt ∅).regs (IsaWitness.Std.mairByte (Register.MAIR_EL1.get
-      (initial bt ∅).regs) i.val) ∧
-      MairByteOk (initial bt ∅).regs (IsaWitness.Std.mairByte (Register.MAIR_EL2.get (initial bt ∅).regs) i.val) ∧
-      MairByteOk (initial bt ∅).regs (IsaWitness.Std.mairByte (Register.MAIR_EL3.get (initial bt ∅).regs) i.val) := by
+  have h : ∀ i : Fin 8, MairByteOk (initial bt ∅).regs
+      (IsaWitness.Std.mairByte (if IsaWitness.Std.Leak.WalkRegime.host0R (initial bt ∅).regs then
+        Register.MAIR_EL2.get (initial bt ∅).regs else Register.MAIR_EL1.get (initial bt ∅).regs) i.val) := by
     unfold MairByteOk
     cases bt <;> decide +kernel
   exact fun i hi => h ⟨i, hi⟩

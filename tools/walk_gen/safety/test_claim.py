@@ -6,7 +6,8 @@ from types import SimpleNamespace
 import unittest
 from unittest import mock
 
-from . import call_graph, known_call, linked, matrix, test_accept, test_elfwords, test_premises, typed_spec
+from . import (call_graph, certification, known_call, linked, matrix, test_accept, test_elfwords, test_premises, typed_spec,
+               witnesses)
 from .matrix import ACCEPT, claim_request, decision, declared_shape, form, interfaces_for
 from .test_accept import BUILT, HEAD, ONE, READY, cert, rendered
 
@@ -119,20 +120,20 @@ class ClaimTests(unittest.TestCase):
         self.assertEqual((name, needs), ("plusOne", "U → U8"), run.stdout)
         self.assertRegex(has, r"→ (U|BitVec 64)$")
 
-    def caller(self, change=lambda text: text, reaches=("bump",), frame=16):
-        """`top` saves x30, calls `bump` and goes on. Only the proofs are missing."""
+    def caller(self, change=lambda text: text, reaches=("bump",), frame=16, examples=False):
+        """`top` saves x30, calls `bump` and goes on. Only the proofs are missing, and the examples unless asked for."""
         top = AT + 4 * len(EXACT)
         bodies = {"bump": (AT, EXACT), "top": (top, CALLER)}
         calls = {"bump": (), "top": (call_graph.Call("top", 1, "bl", AT, "bump"),)}
         fns = {n: linked._function(n, pc, words, calls[n]) for n, (pc, words) in bodies.items()}
         self.compile("Gen.Paths", "import CertiFFI.Card.Entry.CallSafety.LayoutPlan\n"
                      "import CertiFFI.Card.Entry.CallSafety.Return\nimport CertiFFI.Card.Entry.CallSafety.Certify\n"
-                     "import CertiFFI.Card.Entry.CallSafety.VersionSnapshots\n"
+                     "import CertiFFI.Card.Entry.CallSafety.VersionSnapshots\nimport CertiFFI.Card.Entry.CallSafety.KnownCall\n"
                      "\nnoncomputable section\n" + linked.emit_image(fns, self.NS, "Demo") + "\nend\n")
         names = SimpleNamespace(root=self.NS, layout="Demo", reaches=("bump",))
         texts = {"bump": typed_spec.emit(fns["bump"].rows, typed_spec.Interface(0, 0)),
                  "top": change(known_call.linked_definition(names) + "\n" + typed_spec.emit(
-                     fns["top"].rows, typed_spec.Interface(0, 0, frame=16), steps="4 + (2)", keep=1))}
+                     fns["top"].rows, typed_spec.Interface(0, 0, frame=16), steps="4 + (2)", keep=1)) + (known_call._plan(names) if examples else "")}
         self.compile("Gen.Image", f"import {self.NS}.Gen.Paths\nnoncomputable section\n" + "".join(
             f"namespace {self.NS}.Demo.{n}\n{OPENS}{typed_spec.emit_common()}\n{text}\n"
             "axiom prove (img : Image) (shape : Certify.Shape) (f : BitVec 64 → BitVec 64) : Spec img shape f\n"
@@ -140,15 +141,22 @@ class ClaimTests(unittest.TestCase):
         self.compile("Author", f"import {self.NS}.Gen.Image\ndef plusOne (x : BitVec 64) : BitVec 64 := x + 1\n" + "".join(
             f"theorem Demo.{n}.certified : {self.NS}.Demo.{n}.Spec {self.NS}.image ⟨0, none, 0, {size}⟩ plusOne :=\n"
             f"  {self.NS}.Demo.{n}.prove _ _ _\n" for n, size in (("bump", 0), ("top", frame))))
-        self.compile("Gen.Cases", f"import {self.NS}.Gen.Image\n")
-        self.compile("Gen.Witnesses", f"import {self.NS}.Author\n")
-        requests = [dict(symbol=n, model="plusOne", shape=["BoundShape.mk", False, 0, ["none"], 0, size], cases=[],
-                         interrupted=False, code=[pc, words], scalar=dict(bits=(64,), result=64, reaches=below))
+        made = {"Cases": f"import {self.NS}.Gen.Image\n", "Witnesses": f"import {self.NS}.Author\n"}
+        if examples:
+            abis = {"bump": typed_spec.Interface(0, 0), "top": typed_spec.Interface(0, 0, frame=16)}
+            made = certification._witness_modules(self.NS, self.NS + ".Author", witnesses.emit_witnesses(
+                fns, abis, self.NS, "Demo"), platform="PlatformStack")
+        for module, text in made.items():
+            self.compile(f"Gen.{module}", text)
+        requests = [dict(symbol=n, model="plusOne", shape=["BoundShape.mk", False, 0, ["none"], 0, size],
+                         cases=["scalarCase"] if examples else [], interrupted=False, code=[pc, words], scalar=dict(bits=(64,), result=64, reaches=below))
                     for (n, (pc, words)), size, below in zip(bodies.items(), (0, frame), ((), reaches), strict=True)]
         return decision(self.lean("--run", str(ACCEPT), "accept", self.NS, "Demo", json.dumps(requests)).stdout)
 
     def test_right_caller(self):
         with self.assertRaisesRegex(ValueError, "depend on axiom .*prove"):
+            self.caller(examples=True)
+        with self.assertRaisesRegex(ValueError, "top: no example shows that a caller can provide the 16 bytes"):
             self.caller()
 
     def test_other_callers(self):
@@ -361,6 +369,125 @@ class ComparedTests(unittest.TestCase):
         with mock.patch.object(test_premises, "generate", aligned):
             answer, = self.compare("table at any address")
         self.assertRegex(answer, "^refused: f: the generated code states another alignment")
+
+
+FRAMED = test_premises.SHAPES["saved pair"]
+# Two arrays of X1 as end pointer: 1 if they are equal, else 0.
+SAME = ("search", "certify Demo.f (a : roArray U32 @ x0 endAt x1) (b : roArray U32 @ x2 sameLength a) returns U32 @ x0"
+        + test_premises.KEEP + "models f\n",
+        [test_premises.compare(0, 1), ("condBranch", 9, 0), ("ldrU", 0, 0, 0, 8), ("ldrU", 0, 0, 2, 9),
+         ("subsShift", 0, 0, 9, 0, 8, 31), ("condBranch", 7, 1), ("addImm", 1, 0, 0, 4, 0), ("addImm", 1, 2, 2, 4, 0),
+         test_premises.compare(0, 1), ("condBranch", -7, 1), ("movz", 0, 0, 1, 0), ("ret", 30), ("movz", 0, 0, 0, 0),
+         ("ret", 30)])
+EQUAL = ("abbrev U := BitVec 64\nabbrev U32 := BitVec 32\n{}"
+         "def equal (xs ys : List U32) : U32 := if xs = ys then 1 else 0\n")
+
+
+@unittest.skipUnless(READY and CLAIM.is_file() and test_elfwords.PACKAGES,
+                     "build CertiFFI.Card.Entry.CallSafety.Claim first")
+class FalseHeaderTests(unittest.TestCase):
+    """Whole certificates, without an axiom. The generator does not write the wrong ones. Acceptance must see them by itself."""
+    NS, _base = "Check", test_accept.AcceptTests
+    lean, compile = _base.lean, _base.compile
+    setUp = test_elfwords.CodeTests.setUp
+
+    def answer(self, function, model, name, change=lambda modules, asked: None):
+        kind, header, ops = function
+        text = model.format(test_premises.HEAD) + header.replace("models f", "models " + name)
+        rows = test_premises.listing(*ops, encodings=test_premises.ENCODINGS) if isinstance(ops[0], tuple) else ops
+        fn = linked._function("f", 0x80001000, tuple(row.word for row in rows), ())
+        with mock.patch.object(linked, "load_image", return_value={"f": fn}):
+            modules = certification.generate(None, text, self.NS, author_module=self.NS + ".Author")
+        modules["Author"] = rendered(text, self.NS)
+        _, interfaces = interfaces_for(text, form(text))
+        scalars, widths = claim_request(form(text), interfaces, ["f"])
+        abi = interfaces["f"]
+        asked = dict(symbol="f", model=name, shape=declared_shape(abi), interrupted=False, code=[0x80001000, [r.word for r in rows]],
+                     cases=re.findall(r"^theorem \S+\.f\.(\w+)\.witnessed", modules["Witnesses"], re.M))
+        asked |= dict(scalar=dict(bits=abi.input_bits, result=abi.result_bits, reaches=[])) if scalars else dict(widths=widths["f"])
+        self.assertTrue(asked["cases"])
+        change(modules, asked)
+        for module in ("Paths", "Image", "Author", "Cases", "Witnesses"):
+            self.compile(module if module == "Author" else "Gen." + module, modules[module])
+        return decision(self.lean("--run", str(ACCEPT), "accept", self.NS, "Demo", json.dumps([asked])).stdout)
+
+    def replaced(self, modules, module, old, new):
+        self.assertEqual(modules[module].count(old), 1, old)
+        modules[module] = modules[module].replace(old, new)
+
+    def says_nothing(self, modules, asked):
+        """An example that proves `True` and lends no stack."""
+        modules["Cases"] = f"""import {self.NS}.Gen.Image
+def {self.NS}.Concrete.f.scalarCase.Result {{model : BitVec 64 → BitVec 64}}
+    (_ : {self.NS}.Demo.f.Spec {self.NS}.image {self.NS}.Demo.f.abi model) : Prop := True
+"""
+        modules["Witnesses"] = f"""import {self.NS}.Gen.Cases
+import {self.NS}.Author
+theorem {self.NS}.Concrete.f.scalarCase.witnessed :
+    {self.NS}.Concrete.f.scalarCase.Result _root_.Demo.f.certified := trivial
+"""
+        asked["cases"] = ["scalarCase"]
+
+    def empty(self, modules, asked):
+        """`frame 2^56`: SP is at most 2^55, so no call is covered. The model says x + 1, and the function returns x."""
+        self.says_nothing(modules, asked)
+        self.replaced(modules, "Image", "⟨0, none, 0, 16⟩", f"⟨0, none, 0, {2**56}⟩")
+        image = modules["Image"]
+        start, stop = image.index("def scalarValue"), image.rindex(f"end {self.NS}.Demo.f")
+        modules["Image"] = image[:start] + """def scalarValue (x : BitVec 64) : BitVec 64 := x + 1#64
+
+theorem prove (img : Image) (shape : Certify.Shape) (f : BitVec 64 → BitVec 64)
+    (fit : shape = abi) (value : ∀ x, scalarValue x = f x) : Spec img shape f :=
+  ⟨fit, fun _ _ _ _ _ _ _ _ room => absurd (Nat.le_trans room.1 room.2.1) (by decide +kernel)⟩
+
+""" + image[stop:]
+        self.replaced(modules, "Author", "frame 16", f"frame {2**56}")
+        asked["shape"][-1] = 2**56
+
+    def test_frame(self):
+        same = "abbrev U := BitVec 64\n{}def same (x : U) : U := x\n"
+        self.assertEqual(self.answer(FRAMED, same, "same")["claims"], ["f: Frame, keeps x0 to x30"])
+        with self.assertRaisesRegex(ValueError, r"f: no example shows that a caller can provide the 16 bytes of stack that `frame 16` asks for\."):
+            self.answer(FRAMED, same, "same", self.says_nothing)
+        with self.assertRaisesRegex(ValueError, f"no example shows that a caller can provide the {2**56} bytes"):
+            self.answer(FRAMED, "abbrev U := BitVec 64\n{}def more (x : U) : U := x + 1\n", "more", self.empty)
+
+    def test_end_of_the_second_array(self):
+        """The shape names x3 as end of `b`. The claim is still that `b` has as many elements as `a`. The certify line
+        refuses this, so the theorem stands here without it."""
+        def end(modules, asked):
+            self.replaced(modules, "Image", ".sameLength 0", ".endAt 3")
+            asked["shape"][1][3][2] = ["ExitBound.endAt", 3]
+            fn = f"{self.NS}.Demo.f"
+            text, count = re.subn(r"(?s)certify Demo\.f .*? models equal\s+by\n", f"theorem Demo.f.certified : {fn}.Spec {self.NS}.image "
+                                  f"{fn}.abi equal := by\n      refine {fn}.prove _ _ _ rfl ?_\n      intro a b same\n", modules["Author"])
+            self.assertEqual(count, 1)
+            modules["Author"] = text
+        with self.assertRaisesRegex(ValueError, "f: the second array has an end or a length of its own"):
+            self.answer(SAME, EQUAL, "equal", end)
+
+    def test_bound_of_the_second_array(self):
+        """The same in the comparison alone, with honest bounds as control."""
+        made = test_premises.generate
+        def bound(*new):
+            def change(asked):
+                asked = json.loads(json.dumps(asked))
+                asked["shape"][1][3][2] = list(new)
+                return asked
+            return change
+        for name, function, old, new in (("same end", SAME, ".sameLength 0", ("endAt", 1)), ("other end", SAME, ".sameLength 0", ("endAt", 3)),
+                                         ("other length", test_premises.SHAPES["search in two of one length"], ".sameLength 0", ("length", 3))):
+            def changed(header, ops):
+                modules = made(header, ops)
+                self.assertEqual(modules["Image"].count(old), 1)
+                return {**modules, "Image": modules["Image"].replace(old, f".{new[0]} {new[1]}")}
+            with self.subTest(name), mock.patch.dict(test_premises.SHAPES, {name: function}), mock.patch.object(
+                    test_premises, "generate", changed):
+                _, wrong = ComparedTests.compare(self, name, bound("ExitBound." + new[0], new[1]))
+                self.assertRegex(wrong, "^refused: f: the second array has an end or a length of its own")
+        with mock.patch.dict(test_premises.SHAPES, {"right": SAME}):
+            right, = ComparedTests.compare(self, "right")
+            self.assertRegex(right, "^compared: TwoArrays, keeps x")
 
 
 if __name__ == "__main__":

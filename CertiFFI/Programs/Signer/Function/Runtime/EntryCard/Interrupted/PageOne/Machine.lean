@@ -223,7 +223,7 @@ theorem movEdge {atomic : Edge} {s1 : State} (mov : SailCycleV42 Rat sB s1) (a :
     (by decide +kernel) (fun i hi => covers i (by omega)) fun _ => by
       have site : SiteProof P (step sB s1) movWord := by
         intro m a _ _ _ _ g _
-        exact (movSite g.kit g.reads g.bt).atInput g.kit a
+        exact movSite g.kit g.reads g.ref g.act
       exact .inl (.inl site.residue)
 
 /-- The return of the function from any state that stands before `ret`. -/

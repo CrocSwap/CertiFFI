@@ -29,7 +29,8 @@ private theorem comparatorRows
       (IsaWitness.Std.Translate.el0FetchPA? entry p.pre.regs._PC).isSome → SiteProof P p w ∨ w = words 34 →
       CertiFFI.Card.Interrupt.Form P Config k p) : ComparatorSites P Config k entry := by
   intro i hi p got ref pair bt next start ended clean
-  apply dispatch (w := words i) ⟨ref,(fun _ hi => clean _ (ref.byteLow hi)),bt,next,plainComparator hi,Words.invNoLs64,Words.invNoLs64_sub,start,ended⟩ got
+  apply dispatch (w := words i) ⟨⟨ref,(fun _ hi => clean _ (ref.byteLow hi)),.inl bt,next,plainComparator hi,
+    Words.invNoLs64,Words.invNoLs64_sub,start,ended⟩,bt⟩ got
   have groups : ∀ j ∈ List.range 35,
       j ∈ [0,1,12,15] ∨ j ∈ [2,3,4,5,6,7,8,9,10,11,13,14,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33] ∨
       j = 34 := by decide +kernel
@@ -39,7 +40,7 @@ private theorem comparatorRows
     exact comparatorMemory h mem pair clean
   · left
     intro m a rel stop R ok h _
-    exact (comparatorRegisters h.kit h.reads h.bt reg).atInput h.kit a
+    exact comparatorRegisters h.kit h.reads h.ref h.act reg
   · exact .inr rfl
 
 /-- Standalone comparison never reads a system register. -/

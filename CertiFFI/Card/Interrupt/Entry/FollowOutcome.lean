@@ -33,16 +33,16 @@ variable {entry t : State} {w : BitVec 32} {i : Fin 20}
 /-- The reference cycle returns to EL0. Replay that cycle against itself
 to recover its final walks before interpreting a partial actual store. -/
 theorem followOutcome (row : FullResidue entry P p w) (chip : CoreMatches (GB10.core i) entry.regs)
-    (ev : RowEvidence P p w)
+    (ev : OpenEvidence P p w)
     (left : ∀ r : State, (∃ f dr, ReachExec (resetSeeV42 p.pre) f r dr w) →
       Halted () r = .ok false r → FollowInput entry P controls k p.pre r w)
     (right : FollowInput entry P controls l s a w)
-    (start : Start P k p l s) (mode : TagMode s p.pre) (cy : SailCycleV42 Rat s t) :
-    Outcome P (EntryY.Config (TagClosed P) tid controls) k p l s t := by
+    (start : OpenStart P k p l s) (mode : TagMode s p.pre) (cy : SailCycleV42 Rat s t) :
+    OpenOutcome P (EntryY.Config (TagClosed P) tid controls) k p l s t := by
   obtain ⟨inv,_,_,r,b,form,dec,fin⟩ := ev.startAndEnd
   have ref := left r dec.reach dec.running
   have post : WalkFrame p.pre p.post ∧ Access P k p.post := by
-    have same : Start P k p k p.pre := ⟨rfl,fun _ _ => .inl rfl⟩
+    have same : OpenStart P k p k p.pre := ⟨.of_eq rfl,fun _ _ => .inl rfl⟩
     have tags : TagMode p.pre p.pre := by
       intro v c d _ x y
       cases Option.some.inj (x.symm.trans y)
