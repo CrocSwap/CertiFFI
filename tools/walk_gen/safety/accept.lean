@@ -861,7 +861,8 @@ partial def meant? (mine : NameSet) (left : IO.Ref Nat) (e : Expr) : MetaM (Opti
 
 /-- A signed comparison with a number outside the signed range. On eight bits `x.slt 128` compares with -128, and
 `x.toInt < 128` always holds. The first can be meant, as in `x.slt 0x80#8`, so this is a warning. The number may also be
-named or computed, as `2 ^ 7` (row 74). `x.toInt ≤ 127` always holds, too, and `x.toInt < 127` does not. -/
+named or computed, as `2 ^ 7` (row 74). `x.toInt ≤ 127` always holds, too, and `x.toInt < 127` does not. The same goes
+for `x.sle 127` and `x.slt (-128)`. -/
 def signed? (mine : NameSet) (decl : Name) (e : Expr) : MetaM (Option Misfit) := do
   let width (w : Expr) : MetaM (Option Nat) := return number? w <|> (← whnf w).rawNatLit?
   let bits (e : Expr) : MetaM (Option Nat) := do
@@ -871,11 +872,17 @@ def signed? (mine : NameSet) (decl : Name) (e : Expr) : MetaM (Option Misfit) :=
   match e.getAppFnArgs with
   | (``BitVec.slt, #[w, a, b]) | (``BitVec.sle, #[w, a, b]) =>
     let some w ← width w | return none
-    for x in [a, b] do
+    let top : Int := 2 ^ (w - 1)
+    -- `a ≤ top - 1` and `-top ≤ b` always hold, `top - 1 < b` and `a < -top` never do.
+    let (left, right) := if e.isAppOf ``BitVec.sle then (-top, top - 1) else (top - 1, -top)
+    for (x, last) in [(a, left), (b, right)] do
       if let some n ← meant? mine (← IO.mkRef 1000) x then
         if 2 ^ (w - 1) ≤ n && n < 2 ^ w then
           return some ⟨decl, none, n.natAbs, s!"{n} counts as {n - 2 ^ w} in this signed comparison on BitVec {w}. " ++
             "Check that this is what you mean", false⟩
+        if n == last then
+          return some ⟨decl, none, n.natAbs, s!"BitVec {w} as a signed number lies between {-top} and {top - 1}, so the " ++
+            s!"comparison with {n} always gives the same answer. Check that this is what you mean", false⟩
     return none
   | (``LT.lt, #[_, _, a, b]) | (``LE.le, #[_, _, a, b]) | (``GT.gt, #[_, _, a, b]) | (``GE.ge, #[_, _, a, b]) =>
     -- `x ≤ n` and `x > n` split the numbers above `n`, `x < n` and `x ≥ n` those from `n` on.
