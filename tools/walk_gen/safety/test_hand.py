@@ -49,7 +49,7 @@ class QuestionTests(unittest.TestCase):
 
     def test_flags_at_the_return(self):
         """A way that sets flags still has them at the return, and `Done` does not ask for them."""
-        text = made(scalar(), ("subImm", 1, 1, 1, 1, 1), ("condBranch", -1, 1), RET).emit()
+        text = made(scalar(), ("subsImm", 1, 1, 1, 1, 0), ("condBranch", -1, 1), RET).emit()
         self.assertIn("fun dst h => ⟨_, by rw [← sp, ← mem]; exact ⟨h.1, h.2.1, h.2.2.1, trivial, h.2.2.2.2⟩, kept', value⟩", text)
         self.assertNotIn("exact h, kept'", text)
 
