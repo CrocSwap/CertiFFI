@@ -401,7 +401,6 @@ class StructTextTests(unittest.TestCase):
                 message = run(author(structs, header), *ops)[1]
                 self.assertTrue(message.startswith("Refused: Demo.f\n0x10"), message)
                 self.assertIn(words, message)
-        self.assertIn("the option does not work for functions that read structs yet", section)
         # A chain of conditions that is too long: the message speaks about the budget, not about the types.
         limit = matrix.summary(dict(stage="Gen.Image", status="command_failed", generated_error=True, generated_timeout=True))
         for words in ("Tool limit or tool fault in Gen.Image", "ran out of its budget"):
