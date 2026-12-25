@@ -1344,11 +1344,10 @@ def _where(p):
 
 
 def _same(text):
-    """A piece of a model without spaces, outer brackets and the types of its numbers, to compare two spellings."""
-    text = re.sub(r"\s+", "", text)
-    while text.startswith("(") and _group_forward(text, 0) == len(text):
-        text = text[1:-1]
-    return re.sub(r"\b(\d+)#\d+", r"\1", text)
+    """The names and numbers of a piece of a model, sorted, to compare two spellings: `x.signExtend 64` in the text is
+    `BitVec.signExtend 64 x` in the compiled form."""
+    text = re.sub(r"\b(0[xX][0-9a-fA-F]+|\d+)(?:#\d+)?", lambda m: str(_value(m[1])), text)
+    return tuple(sorted(w for w in re.findall(r"[^\W\d][\w']*|\d+", text) if w not in ("BitVec", "U", "U8", "U16", "U32")))
 
 
 def from_compiled(text, meaning, report):
@@ -1370,14 +1369,14 @@ def from_compiled(text, meaning, report):
     unique = lambda key: list({json.dumps(t, sort_keys=True): t for m in meaning for t in m[key]}.values())
     compiled = unique("tests")
     written = [dict(p, key=(last(p["model"]), p["less"], _same(p["a"]), _same(p["b"]))) for p in sign_tests.tests(code)]
-    # The compiled form writes `x.signExtend 64` in another way, so count: every test of the definition always fits.
-    fits = {m for m in {last(t["model"]) for t in compiled} if all(t["exact"] for t in compiled if last(t["model"]) == m)
-            and len({p["key"] for p in written if p["key"][0] == m}) <= sum(last(t["model"]) == m for t in compiled)}
-    places = [p for p in written if p["key"][0] not in fits]
+    key = lambda t: (last(t["model"]), t["less"], _same(t["a"]), _same(t["b"]))
+    # Only the same test with the same operands takes a note away, and only if no other test looks like it.
+    fits = {key(t) for t in compiled if t["exact"]} - {key(t) for t in compiled if not t["exact"]}
+    places = [p for p in written if p["key"] not in fits]
     for model in dict.fromkeys(t["model"] for t in compiled):
         here = [t for t in compiled if t["model"] == model and not t["exact"]]
         seen = [p["key"] for p in places if p["key"][0] == last(model)]
-        new = [t for t in here if (last(model), t["less"], _same(t["a"]), _same(t["b"])) not in seen]
+        new = [t for t in here if key(t) not in seen]
         # The two searches can write one place in two ways. So add no more than the compiled one has in addition.
         for t in new[:max(0, len(here) - len(set(seen)))]:
             places.append(dict(t, types=dict.fromkeys((t["a"], t["b"]), t["width"]) if t["width"] else {}))
@@ -1385,7 +1384,7 @@ def from_compiled(text, meaning, report):
     own = list(report.get("own", ()))
     for t in unique("longer"):
         if not any(p["kind"] == "longer" and last(p["model"]) == last(t["model"]) and p["bits"] == t["bits"]
-                   and _same(t["text"]) in _same(p["text"]) for p in own):
+                   and set(_same(t["text"])) <= set(_same(p["text"])) for p in own):
             operand = t["text"] if re.fullmatch(r"[\w'.]+", t["text"]) else f"({t['text']})"
             own.append(dict(kind="longer", model=t["model"], line=None, text=f"{operand}.setWidth {t['bits']}",
                             bits=t["bits"], known=t["known"]))

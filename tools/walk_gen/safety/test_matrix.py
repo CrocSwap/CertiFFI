@@ -1658,6 +1658,10 @@ class CompiledTests(unittest.TestCase):
         self.assertEqual(len(matrix.sign_notes(text)), 1)
         exact = dict(test, a="BitVec.signExtend 64 x", b="BitVec.signExtend 64 y", width=None, exact=True)
         self.assertEqual(matrix.from_compiled(text, [self.facts(tests=[exact])], {})["signs"], [])
+        # An exact test takes no note from another test, also if the compiled form does not show that one.
+        both = text.replace(":= (", ":= (x - y).toInt < 0 ∧ (")
+        note, = matrix.from_compiled(both, [self.facts(tests=[exact])], {})["signs"]
+        self.assertIn("`(x - y).toInt < 0` in f, line 3", note)
 
     def test_a_longer_word(self):
         text = self.HEAD + "def f (a b : U32) : U := if b.slt a then (b + 1).setWidth 64 else 0\n"
