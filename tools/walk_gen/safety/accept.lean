@@ -633,12 +633,13 @@ def decided? (c inst : Expr) : MetaM (Option (Bool × Expr)) := do
 
 /-- The value of `e`, a term on Nat or Int without variables. It goes through the arithmetic and the names of the author
 itself and looks at the size of a number before it computes it: Lean limits each exponent, but not the size, so
-`(2 ^ 4096) ^ 4096 ^ 4096` through three names would fill the memory. `left` bounds the steps. -/
+`(2 ^ 4096) ^ 4096 ^ 4096` through three names would fill the memory. What it does not know goes to Lean, but the numbers
+in it are computed here first. `left` bounds the steps. -/
 partial def value? (left : IO.Ref Nat) (e : Expr) : MetaM (Option Int) := do
   if (← left.get) == 0 then return none
   left.modify (· - 1)
   let value? := value? left
-  let most := 70000  -- Bits. A word has at most 65536 here.
+  let most := 2 ^ 25  -- Bits. That is a number of 4 MB.
   let short (n : Int) : Option Int := if n.natAbs.log2 < most then some n else none
   let e := e.consumeMData.headBeta
   if let some n := number? e then return short n
@@ -649,8 +650,20 @@ partial def value? (left : IO.Ref Nat) (e : Expr) : MetaM (Option Int) := do
     let n := f a b
     return short (if type.isConstOf ``Nat then max n 0 else n)
   let plain (type : Expr) := type.isConstOf ``Nat || type.isConstOf ``Int
+  if let .letE _ _ v b _ := e then return ← value? (b.instantiate1 v)
   let reduce (e : Expr) := return (← whnfD e).consumeMData
   let last : MetaM (Option Int) := do
+    let mut e := e
+    if e.isApp then
+      let mut args := e.getAppArgs
+      for i in [0:args.size] do
+        let a := args[i]!
+        if a.rawNatLit?.isSome then continue
+        let type ← whnfR (← inferType a)
+        unless plain type do continue
+        let some n ← value? a | return none
+        args := args.set! i (if type.isConstOf ``Nat then mkRawNatLit n.toNat else toExpr n)
+      e := mkAppN e.getAppFn args
     match ← reduce e with
     | .lit (.natVal n) => return some (n : Int)
     | .const ``Nat.zero _ => return some 0
@@ -668,7 +681,7 @@ partial def value? (left : IO.Ref Nat) (e : Expr) : MetaM (Option Int) := do
     unless plain t && u.isConstOf ``Nat do return ← last
     let some a ← value? a | return none
     let some n ← value? n | return none
-    return if a.natAbs ≤ 1 && n ≤ 70000 || (a.natAbs.log2 + 1) * n ≤ most then some (a ^ n.toNat) else none
+    return if a.natAbs ≤ 1 && n ≤ most || (a.natAbs.log2 + 1) * n ≤ most then some (a ^ n.toNat) else none
   | (``HShiftLeft.hShiftLeft, #[t, u, _, _, a, n]) =>
     unless t.isConstOf ``Nat && u.isConstOf ``Nat do return ← last
     let some a ← value? a | return none
@@ -676,6 +689,12 @@ partial def value? (left : IO.Ref Nat) (e : Expr) : MetaM (Option Int) := do
     return if n ≤ most then short (a * 2 ^ n.toNat) else none
   | (``Nat.cast, #[t, _, n]) => if t.isConstOf ``Int then value? n else last
   | (``Int.ofNat, #[n]) => value? n
+  | (``ite, #[_, c, inst, a, b]) =>
+    let some (yes, _) ← decided? c inst | return none
+    value? (if yes then a else b)
+  | (``dite, #[_, c, inst, a, b]) =>
+    let some (yes, h) ← decided? c inst | return none
+    value? ((if yes then a else b).beta #[h])
   | (``BitVec.toNat, #[w, x]) =>
     let (``BitVec.ofNat, #[_, n]) := x.consumeMData.getAppFnArgs | last
     let (some w, some n) := (number? w, ← value? n) | return none
@@ -693,7 +712,7 @@ partial def value? (left : IO.Ref Nat) (e : Expr) : MetaM (Option Int) := do
 Names and `let` are unfolded. `some none` if this needs more than the limits here. -/
 def closed? (e : Expr) : MetaM (Option (Option Int)) := do
   let some e ← ground? e | return none
-  let left ← IO.mkRef 1000
+  let left ← IO.mkRef 20000
   return some (← limited (value? left e))
 
 /-- A number that is converted to `type` and does not fit, however the text spells it. -/

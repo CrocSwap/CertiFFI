@@ -681,25 +681,41 @@ def plusOne (x : U) : U := if small (x.setWidth 8) (x.setWidth 32) then x + 1 el
 
     def test_a_long_chain_below_a_signed_comparison(self):
         """The search for the number ends, also if each name uses the one before twice (R1 7612)."""
+        HUGE = ("(let b := A ^ 4096; b ^ 4096)", "(if 1 < 2 then B ^ 4096 else 0)", "(max (B ^ 4096) 1)", "(Nat.succ (B ^ 4096))",
+                "(((B : Int) ^ 4096).toNat)", "(-(B : Int) ^ 4096).natAbs")
+        # The same forms with a small number.
+        small = {"(let b := 2 ^ 16; b * 32768)": 2 ** 31, "(if 1 < 2 then 2 ^ 31 else 0)": 2 ** 31, "(max (2 ^ 31) 1)": 2 ** 31,
+                 "(Nat.succ (2 ^ 31))": 2 ** 31 + 1, "(((2 : Int) ^ 31).toNat)": 2 ** 31, "(-(2 : Int) ^ 32).natAbs": 2 ** 32,
+                 "(if 2 < 1 then B ^ 4096 else 2 ^ 31)": 2 ** 31, "((3 - 5 + 2 ^ 31 : Nat) : Int)": 2 ** 31}
         names = lambda first, step: f"let t0 : U32 := {first}\n  " + "".join(
             f"let t{i + 1} := {step.format(f't{i}')}\n  " for i in range(60))
         text = (HEAD + "abbrev U32 := BitVec 32\ndef HUGE : U32 := 2 ^ 4096\ndef MORE : U32 := HUGE ^ 4096\n"
                 f"def f (x y : U32) : Bool :=\n  {names('x', '{0} + {0}')}y.slt t60\n"
                 f"def g (x y : U32) : Bool :=\n  {names('1', '{0} + {0}')}y.slt t60\n"
                 "def h (y : U32) : Bool := y.slt (MORE ^ 4096)\n"
+                "def get (_ : Bool) : U := 0\n"
                 "def A : Nat := 2 ^ 4096\ndef B : Nat := A ^ 4096\ndef pow (n : Nat) : Nat := n ^ 4096\n"
                 "def i (y : U32) : Bool := y.toInt < B ^ 4096\n"
+                "def l (y : U32) : Bool := y == BitVec.ofNat 32 (A ^ 20)\n"
                 "def j (y : U32) : Bool := y == BitVec.ofNat 32 (B ^ 4096)\n"
                 "def k (y : U32) : Bool := y.toInt < pow (pow (pow 2))\n"
-                "def get (_ : Bool) : U := 0\n"
+                + "".join(f"def m{k} (y : U32) : Bool := y.toInt < {big}\n" for k, big in enumerate(HUGE)) +
+                f"def huge (x : U) : U := x + {' + '.join(f'get (m{k} (x.setWidth 32))' for k in range(len(HUGE)))}\n"
                 "def every (x : U) : U := x + get (f (x.setWidth 32) 1) + get (g (x.setWidth 32) 1)\n"
-                + "".join(f"def {n}{n} (x : U) : U := x + get ({n} (x.setWidth 32))\n" for n in "hijk"))
+                + "".join(f"def {n}{n} (x : U) : U := x + get ({n} (x.setWidth 32))\n" for n in "hijkl"))
+        text += "".join(f"def n{k} (y : U32) : Bool := y.toInt < {n}\n" for k, n in enumerate(small))
+        text += f"def low (x : U) : U := x + {' + '.join(f'get (n{k} (x.setWidth 32))' for k in range(len(small)))}\n"
         self.build(text + ONE + cert("plusOne"))
-        for model in ("every", "ii", "kk"):
+        said = [re.search(r"the comparison with (\d+) always", w)[1] for w in self.answer(text + cert("low"))["unsure"]]
+        self.assertEqual(sorted(said), sorted(str(n) for n in small.values()))
+        for model in ("every", "ii", "kk", "huge"):
             self.assertEqual(self.answer(text + cert(model))["unsure"], [], model)
         self.assertRegex(self.answer(text + cert("jj"))["unsure"][0], "converts a number to BitVec 32, but computing it here is too costly")
         with self.assertRaisesRegex(ValueError, "2 \\^ 4096 does not fit BitVec 32"):
             self.shown(text + cert("hh"))
+        # Lean can compute this one, so it is refused as before.
+        with self.assertRaisesRegex(ValueError, f"a number here has the value {2 ** 81920 // 10 ** 24600}"):
+            self.shown(text + cert("ll"))
 
     def test_what_the_message_shows(self):
         one = "/-- Adds one. -/\ndef plusOne (x : U) : U :=\n  helper x + 1 <<< 0  -- shift first"
