@@ -1,6 +1,6 @@
 # Check one AArch64 function
 
-**One first run took about 15 minutes.** Allow time for dependencies on a cold Lake cache. Before invoking Lake, the runner parses the header, checks the ELF and generates source for the function and its concrete examples. Lean still has to check the proofs. Keep the build products for later runs.
+**The first run takes longest,** because Lake must first build the library and the two projects it needs. If nothing is built yet, this can take an hour or more on a GB10. [Building and checking](BUILDING.md) gives times. After that, single small functions took between about 1.5 and 8 minutes in our tests on a GB10. Before invoking Lake, the runner parses the header, checks the ELF and generates source for the function and its concrete examples. Lean still has to check the proofs. Keep the build products for later runs.
 
 These are single tests on a GB10, not limits. The longest function without a branch and without loads that passed has 60 instructions. It took 14 minutes and 9 GB of memory, so a computer with 8 GB is not enough for it. With one branch, 30 instructions passed. With loads from a table, the automatic proof stopped at about 20 instructions. With a proof by hand, 38 and 59 passed. They took 15 and 28 minutes.
 
