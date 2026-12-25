@@ -845,11 +845,14 @@ def module_errors(log, file):
     return "\n".join(errors).strip()
 
 
+CUT = "\n… see Author.log for the full diagnostic …\n"
+
+
 def author_errors(log):
     """Keep the author's diagnostics and multiline goals, without Lake replay."""
     body = module_errors(log, "Author.lean")
     if len(body) > 12000:
-        body = body[:6000] + "\n… see Author.log for the full diagnostic …\n" + body[-6000:]
+        body = body[:6000] + CUT + body[-6000:]
     return body
 
 
@@ -906,6 +909,29 @@ def value_goals(detail):
     return "\n".join(goals)
 
 
+def goals_with_facts(detail):
+    """The remaining goals, each with the lines that Lean lists above it: the name of the case, the variables and the
+    hypotheses. A goal that is false for some input can be true for every input that fits these lines."""
+    lines, shown, start = detail.splitlines(), [], 0
+    for i, line in enumerate(lines):
+        if line.startswith("⊢ "):
+            top = i
+            while top > start and (re.match(r"case \S+$|[^\s:][^:]* : ", lines[top-1]) or lines[top-1].startswith(" ")):
+                top -= 1
+            # Indented lines alone belong to a message and not to a hypothesis.
+            while lines[top].startswith(" "):
+                top += 1
+            end = next((j for j in range(i+1, len(lines)) if not lines[j].startswith(" ")), len(lines))
+            shown += lines[top:end]
+            start = end
+    return "\n".join(shown)
+
+
+def has_facts(goals):
+    """Whether lines above a goal say something about its inputs. The name of a case or of a function does not."""
+    return any(not line.startswith(("⊢", " ", "case ", "In certify ")) for line in goals.splitlines())
+
+
 def low_links(goals, detail, narrow):
     """Say above each goal how a full register belongs to the argument that is its low part, if the goal needs it.
 
@@ -951,6 +977,13 @@ def _narrow(text):
     _, declared = interfaces_for(text, kind)
     return list(dict.fromkeys(pair for name, a in declared.items() for pair in (
         [(n.name, n.bits) for n in a.numbers if n.bits < 64] if kind else typed_spec.words(text, name).items())))
+
+
+def _over_arrays(text):
+    """The functions over an array in a file for scalars and reductions, by the name on the certify line without the layout."""
+    if len(declarations(text)) == 1 and form(text) is not None:
+        return set()
+    return {name for name, a in interfaces_for(text, None)[1].items() if a.length is not None}
 
 
 def unread_names(log, text, place):
@@ -2115,27 +2148,27 @@ def passed(report):
             f"{struct_text.assertions(report)}").rstrip("\n")
 
 
-def excluded(report):
-    """Whether facts above the goal, which the message does not show, may exclude an input: arrays with a file for pass 2."""
-    return bool(report.get("pass2")) and report.get("abi") == "array" and report["value_goals"].startswith("⊢")
+def about_totals(report):
+    """Whether the goal compares one step of a loop over records from any total. No line above it says which totals occur."""
+    return report.get("abi") == "record" and re.search(r"\bacc\b", report["value_goals"]) is not None
 
 
 def open_goal(report):
     """What to do with a goal that pass 1 leaves. Measured: its sides are not always the program and the model, because Lean
     simplifies it. No proof says that each step keeps a true goal true, so it says "most likely"."""
-    # Only `loop_goals` prints the hypotheses, and it falls back to the bare goals. `low_links` adds lines to some goals.
-    above = any(not line.startswith(("⊢", " ")) for line in report["value_goals"].splitlines())
+    above = has_facts(report["value_goals"])
     of = "an input that fits the lines above it" if above else "some input"
     every = "every such input" if above else "every input"
     # These files have a `loop` line, which can be wrong too.
     line = {"array": "the loop line, ", "values": "the loop line, "}.get(report.get("abi"), "")
     struct = ", the `struct` line" if report.get("abi") == "struct" else ""
-    # The goal is shown without its hypotheses. For an array they bound the length (R3 17:01Z).
-    facts = ("But first look at the facts that Lean lists above the goal when you run the file for pass 2: they may exclude this "
-             "input, for example a list that is too long for the memory. "
-             if excluded(report) else "")
+    start = f", for example acc = {report['seed']}" if "seed" in report else ""
+    totals = ("The goal is about one step from any total `acc`, also from one that your loop never reaches. So first try the start "
+              f"value of the loop{start}. If the goal is false there, most likely the model is wrong. If you find it false only "
+              "for totals that the loop cannot reach, the model can still be right. Then prove the whole loop in pass 2, by "
+              "induction. " if about_totals(report) else "")
     return (f"Look first whether each goal can be false for {of}. If it can, most likely the model, {line}the certify line"
-            f"{struct} or the program is wrong. {facts}If it is true for {every}, the tool could not show it: supply a proof in pass 2. "
+            f"{struct} or the program is wrong. {totals}If it is true for {every}, the tool could not show it: supply a proof in pass 2. "
             "Lean has simplified the goal, so a side of it need not be the whole result of the program or of the model.")
 
 
@@ -2166,14 +2199,18 @@ def _summary(report):
                     label = ("The default proof ran out of its budget. A shorter one leaves these goals.\n"
                              + label)
                 also = struct_text.goal_bytes(report) + also
+                bad = (" for a total that the loop reaches" if about_totals(report) else
+                       " for such an input" if has_facts(report["value_goals"]) else "")
                 more = (f"\n{report['pass2']} in the output folder is your file for pass 2. It starts where pass 1 stopped. "
-                        f"If a goal can be false{' for an input that these facts allow' if excluded(report) else ''}, find the "
+                        f"If a goal can be false{bad}, find the "
                         "cause, correct it and run pass 1 again. Otherwise write the proof "
                         "in that file, directly after the steps that lead to the goal, and run it with --pass 2 and a new output folder."
                         + (" With several certify lines, each needs a proof: the file has a place for each and shows there what is open."
                            if len(report.get("symbols", ())) > 1 else "")
                         if report.get("pass2") else "")
-                return label + "\n" + report["value_goals"] + more + also
+                cut = (f"\nThe goals above are cut in the middle: one can end too early or be missing. {report['goals_cut']} in the "
+                       "output folder has all of it." if report.get("goals_cut") else "")
+                return label + "\n" + report["value_goals"] + cut + more + also
             if report.get("program_value"):
                 return ("The comparison with the model did not finish. Check the model against the value "
                         "that the program computes, or supply a proof in pass 2.\n" + report["program_value"] + also)
@@ -2239,7 +2276,11 @@ def record_command(out, key, args, report):
             note = out / f"{key}-errors.txt"
             note.write_text(detail + "\n", encoding="utf-8")
             report["author_errors"] = note.name
-            extract = loop_goals if report.get("abi") == "values" else value_goals
+            extract, first_pass = goals_with_facts, report.get("attempt", 1) == 1
+            if first_pass:
+                # For scalars and structs Lean lists nothing but the variables. For records see `about_totals`.
+                extract = {"values": loop_goals, **dict.fromkeys((None, "scalar", "struct", "record"), value_goals)}.get(
+                    report.get("abi"), goals_with_facts)
             text = (out / "input.lean").read_text() if (out / "input.lean").is_file() else ""
             models = re.findall(r"\bmodels\s+(\S+)", text)
             if key == "Author" and (wrong := wrong_type(detail, models)):
@@ -2247,8 +2288,18 @@ def record_command(out, key, args, report):
             elif key == "Author" and (first := first_error(detail)):
                 report["first_error"] = first
             elif "unsolved goals" in detail and (goals := extract(detail)):
-                linked = report.get("attempt") == 1 and report.get("abi") in ("scalar", "array", "struct")
-                report["value_goals"] = low_links(goals, detail, _narrow(text)) if linked and only_comparison(out) else goals
+                if CUT in detail:
+                    report["goals_cut"] = path.name
+                if first_pass and report.get("abi") in ("scalar", "array", "struct") and only_comparison(out):
+                    if len(report.get("symbols", ())) > 1 and CUT not in detail:
+                        goals = "\n".join(f"In certify {report['layout']}.{name}:\n{shown}" for name, shown in
+                                          goals_by_function(out, _narrow(text), _over_arrays(text)).items())
+                    elif report["abi"] != "array":
+                        goals = low_links(goals, detail, _narrow(text))
+                if report.get("abi") == "record" and (image := out / "Gen.Image.lean").is_file() and (
+                        seed := re.search(r"xs\.foldl \(update key\) (\d+)$", image.read_text(), re.M)):
+                    report["seed"] = int(seed[1])
+                report["value_goals"] = goals
             elif "maximum number of heartbeats" in detail and report.get("abi") in ("scalar", "struct"):
                 report["undecided"] = True
                 if value := program_value(out, detail):
@@ -2387,7 +2438,7 @@ PROVE = ("  -- Prove what is shown below. If it is false for some input, look at
          "  -- does something else than your file says. Find out why before you change anything.\n")
 
 
-def goals_by_function(out, narrow=()):
+def goals_by_function(out, narrow=(), arrays=()):
     """The open goals of the comparison, for each certify line that has them, by the function name on that line
     without the layout, as `typed_spec.declarations` gives it."""
     errors = module_errors((out / "Author.log").read_text(errors="replace"), "Author.lean")
@@ -2396,8 +2447,10 @@ def goals_by_function(out, narrow=()):
     for chunk in re.split(r"(?m)^(?=(?:error: )?(?:.*/)?Author\.lean:\d+:\d+:)", errors):
         at = re.match(r"(?:error: )?(?:.*/)?Author\.lean:(\d+):\d+:", chunk)
         kind, name = _declaration_at(text, int(at[1])) if at else (None, None)
-        if kind == "certify" and (goals := low_links(value_goals(chunk), chunk, narrow)):
-            name = name.split(".", 1)[-1]
+        if kind != "certify":
+            continue
+        name = name.split(".", 1)[-1]
+        if goals := goals_with_facts(chunk) if name in arrays else low_links(value_goals(chunk), chunk, narrow):
             found[name] = "\n".join(filter(None, (found.get(name), goals)))
     return found
 
@@ -2662,7 +2715,7 @@ def run_case(elf, source_file, attempt, out, ns, gen, result, interrupted=False)
                     and attempt == 1 and result.get("value_goals")
                     and only_comparison(out)):
                 cases, divided = certification.cases(elf, text), certification.divided(elf, text)
-                second = (pass_two_many(text, ns, cases, goals_by_function(out, _narrow(text)), divided) if several else
+                second = (pass_two_many(text, ns, cases, goals_by_function(out, _narrow(text), _over_arrays(text)), divided) if several else
                           pass_two(text, ns, cases, full_goals(out, _narrow(text)), divided)).encode()
                 whole = user_text.HEAD.format(ns).encode() + second
                 (out / "pass2.lean").write_bytes(whole)

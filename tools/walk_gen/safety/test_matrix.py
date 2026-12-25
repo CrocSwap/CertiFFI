@@ -147,13 +147,14 @@ certify Demo.top_bits (x : U16 @ x0) returns U32 @ x0 frame 0 keeps abi models t
 """
         goal = ("⊢ (BitVec.setWidth 32 x✝).rotateRight 5 &&& 63#32 =\n    BitVec.setWidth 32 (BitVec.extractLsb' 5 6 x)")
         link = "low_x : BitVec.setWidth 16 x✝ = x\n"
-        def report(context, goal=goal, line=5, source=source, attempt=1, abi="scalar"):
+        def report(context, goal=goal, line=5, source=source, attempt=1, abi="scalar", symbols=("top_bits",)):
             log = f"error: Test/Author.lean:{line}:0: unsolved goals\n{context}{goal}\nerror: build failed"
             with TemporaryDirectory() as tmp:
                 out = Path(tmp)
                 (out / "input.lean").write_text(source)
                 (out / "Author.lean").write_text(source)
-                r = dict(status="command_failed", stage="Author", attempt=attempt, abi=abi, commands={})
+                r = dict(status="command_failed", stage="Author", attempt=attempt, abi=abi, commands={},
+                         symbols=list(symbols), layout="Demo")
                 with self.assertRaises(RuntimeError):
                     record_command(out, "Author", [sys.executable, "-c",
                                                    f"import sys; sys.stdout.reconfigure(encoding='utf-8'); print({log!r}); sys.exit(1)"], r)
@@ -178,7 +179,9 @@ certify Demo.top_bits (x : U16 @ x0) returns U32 @ x0 frame 0 keeps abi models t
         for changed in (dict(goal="⊢ x = 0#16"), dict(line=4), dict(attempt=2)):
             with self.subTest(changed):
                 r, _ = report(**{"context": both, **changed})
-                self.assertTrue(r["value_goals"].startswith("⊢"), r["value_goals"])
+                # Pass 2 shows the lines of Lean itself.
+                self.assertTrue(r["value_goals"].startswith(both if "attempt" in changed else "⊢"), r["value_goals"])
+                self.assertNotIn("low_x", r["value_goals"])
         # It is not certain which variable belongs to which. Then no equation.
         for context in ("", "x✝ : BitVec 32\nx : BitVec 16\n", "x✝ : BitVec 64\nx : BitVec 8\n", "x✝ : BitVec 64\n",
                         "x✝¹ : BitVec 64\nx✝ x : BitVec 16\n", "x✝¹ x✝ : BitVec 64\nx : BitVec 16\n"):
@@ -195,8 +198,8 @@ certify Demo.total (xs : roArray U @ x0 length x1) returns x0 frame 0 keeps abi
   models total
 certify""")
         line = both_text[:both_text.index("certify Demo.top_bits")].count("\n") + 1
-        r, _ = report(both, source=both_text, line=line, abi="array")
-        self.assertEqual(r["value_goals"], link + goal)
+        r, _ = report(both, source=both_text, line=line, abi="array", symbols=("total", "top_bits"))
+        self.assertEqual(r["value_goals"], "In certify Demo.top_bits:\n" + link + goal)
         with TemporaryDirectory() as tmp:
             (Path(tmp) / "Author.lean").write_text(both_text)
             (Path(tmp) / "Author.log").write_text(f"error: Test/Author.lean:{line}:0: unsolved goals\n{both}{goal}\n")
@@ -221,20 +224,16 @@ certify Demo.f (s : roStruct One @ x0) (x : U32 @ x1) returns U32 @ x0 frame 0 k
                       "Otherwise write the proof in that file, directly after the steps that lead to the goal, and run it with --pass 2 "
                       "and a new output folder.", text)
         self.assertNotIn("With several certify lines", text)
-        self.assertNotIn("But first look at the facts", text)
-        self.assertNotIn("these facts", text)
+        self.assertNotIn("for such an input", text)
         many = report | dict(abi="array", symbols=["f", "g"])
-        self.assertIn("or the program is wrong. But first look at the facts that Lean lists above the goal when you run the file for "
-                      "pass 2: they may exclude this input, for example a list that is too long for the memory. If it is true for",
-                      matrix.summary(many))
         self.assertIn("a new output folder. With several certify lines, each needs a proof: the file has a place for each and shows "
                       "there what is open.", matrix.summary(many))
-        # The later rule must not send somebody to repair a correct program (fresh reader, 17:06Z).
-        self.assertIn("If a goal can be false for an input that these facts allow, find the cause, correct it and run pass 1 again.",
-                      matrix.summary(many))
-        self.assertNotIn("If a goal can be false,", matrix.summary(many))
-        # Without the file for pass 2 there is nothing to run.
-        self.assertNotIn("But first look at the facts", matrix.summary(many | dict(pass2=None)))
+        # The later rule must not send somebody to repair a correct program (fresh reader, 17:06Z). The facts stand above the goal.
+        facts = matrix.summary(many | dict(value_goals="In certify Demo.f:\nh : a < b\n⊢ a = b"))
+        self.assertIn("If a goal can be false for such an input, find the cause, correct it and run pass 1 again.", facts)
+        self.assertNotIn("But first look at the facts", facts)
+        self.assertNotIn("these facts", facts)
+        self.assertNotIn("for such an input", matrix.summary(many | dict(value_goals="In certify Demo.f:\n⊢ a = b")))
         self.assertEqual(text.count("Look first"), 1)
         # The message of a value loop shows the hypotheses above the goal, and they limit the inputs.
         text = matrix.summary(report | dict(abi="values", value_goals="case finish\nh : a < b\n⊢ a = b"))
@@ -245,6 +244,116 @@ certify Demo.f (s : roStruct One @ x0) (x : U32 @ x1) returns U32 @ x0 frame 0 k
         self.assertIn("the model, the certify line, the `struct` line or the program is wrong. If it is true for every input, ",
                       matrix.summary(report | dict(abi="struct")))
         self.assertNotIn("Look first", matrix.summary(report | dict(attempt=2, pass2=None)))
+
+    # Logs of complete runs with right models (D4247). Without the lines above it, each goal is false for some input.
+    SEARCH = """error: CertiFFI/Programs/Matrix0db6a6afd04f9ecdeb89/Author.lean:9:0: unsolved goals
+a b : List (BitVec 32)
+same : a.length = b.length
+⊢ Card.Entry.CallSafety.Exit.first2 (fun x y => x != y) (fun x y => 0#32) (1#32) a b = sameWords a b
+"""
+    ZERO = """error: CertiFFI/Programs/Matrixe7d37d691f79593fd49c/Author.lean:8:0: unsolved goals
+case refine_2
+p✝ : List (BitVec 64)
+a✝¹ : BitVec 64
+a✝ : ∀ (b : BitVec 64), b ∈ p✝ → (b.toNat == 0) = false
+⊢ if a✝¹.toNat = 0 then
+    ∀ (tail : List (BitVec 64)),
+      List.foldl (fun t x => t + x) (0#64) (List.takeWhile (fun x => x != 0#64) p✝) =
+        List.foldl (fun t x => t + x) (0#64) (List.takeWhile (fun x => x != 0#64) (p✝ +++ a✝¹ :: tail))
+  else
+    a✝¹ + List.foldl (fun t x => t + x) (0#64) (List.takeWhile (fun x => x != 0#64) p✝) =
+      List.foldl (fun t x => t + x) (0#64) (List.takeWhile (fun x => x != 0#64) (p✝ +++ [a✝¹]))
+"""
+    RECORD = """error: CertiFFI/Programs/Matrixa44985257c821c246ef6/Author.lean:8:0: unsolved goals
+case e_f
+xs✝ : List Demo.all_flags.Record
+key✝ : BitVec 32
+acc : BitVec 64
+d : Demo.all_flags.Record
+⊢ (if (d.fst == key✝) = true then acc ||| BitVec.setWidth 64 d.snd else acc) =
+    if (d.fst == key✝) = true then (acc ||| BitVec.setWidth 64 d.snd) &&& 4294967295 else acc
+"""
+
+    def _failed(self, log, abi, attempt=1, symbols=("f",), author="", seed=0):
+        """The report and the message after Lean refused the author's file with this log."""
+        with TemporaryDirectory() as tmp:
+            out = Path(tmp)
+            (out / "Author.lean").write_text(author)
+            (out / "input.lean").write_text(author)
+            (out / "Gen.Image.lean").write_text(f"def model (xs : List Record) (key : BitVec 32) := xs.foldl (update key) {seed}\n")
+            report = dict(status="command_failed", stage="Author", attempt=attempt, abi=abi, symbols=list(symbols), layout="Demo",
+                          commands={})
+            with self.assertRaises(RuntimeError):
+                record_command(out, "Author", [sys.executable, "-c", f"import sys; sys.stdout.buffer.write({log.encode()!r}); sys.exit(1)"], report)
+            return report, matrix.summary(report)
+
+    def test_goals_with_lists_keep_the_facts_above(self):
+        for log, abi in ((self.SEARCH, "search"), (self.ZERO, "array")):
+            with self.subTest(abi):
+                report, text = self._failed(log, abi)
+                self.assertEqual(report["value_goals"], log.split("\n", 1)[1].rstrip())
+                self.assertIn(report["value_goals"], text)
+                self.assertIn("can be false for an input that fits the lines above it. If it can, most likely the model, ", text)
+                self.assertIn("If it is true for every such input, ", text)
+                self.assertNotIn("some input", text)
+        # Text of a message above the variables is no fact. Every goal keeps its own lines.
+        noise = "error: M/Author.lean:9:0: The tactic failed\n  because of this\nand that\n  indented\n"
+        two = "x : Nat\nh : x <\n    3\n⊢ x = 1\n\ncase b\n⊢ 1 = 2\n    + 0\n"
+        self.assertEqual(matrix.goals_with_facts(noise + two), "x : Nat\nh : x <\n    3\n⊢ x = 1\ncase b\n⊢ 1 = 2\n    + 0")
+        self.assertFalse(matrix.has_facts("case b\n⊢ ∀ x : Nat, x = 1"))
+
+    def test_goals_of_scalars_and_structs_stay_short_in_pass_one(self):
+        log = "error: M/Author.lean:9:0: unsolved goals\nx : BitVec 64\nh : x < 3\n⊢ x = 1\n"
+        for abi in ("scalar", "struct", "array", "table", "map", "fixed", "overlap", "search"):
+            for attempt in (1, 2):
+                with self.subTest(abi, attempt=attempt):
+                    report, _ = self._failed(log, abi, attempt)
+                    short = attempt == 1 and abi in ("scalar", "struct")
+                    self.assertEqual(report["value_goals"], "⊢ x = 1" if short else "x : BitVec 64\nh : x < 3\n⊢ x = 1")
+
+    def test_goal_of_a_record_is_about_every_total(self):
+        note = ("is wrong. The goal is about one step from any total `acc`, also from one that your loop never reaches. So first try "
+                "the start value of the loop, for example acc = 0. If the goal is false there, most likely the model is wrong. If "
+                "you find it false only for totals that the loop cannot reach, the model can still be right. Then prove the whole "
+                "loop in pass 2, by induction. If it is true for every input, ")
+        report, text = self._failed(self.RECORD, "record")
+        self.assertTrue(report["value_goals"].startswith("⊢ (if"))
+        self.assertIn(note, text)
+        self.assertIn("the start value of the loop, for example acc = 7. If", self._failed(self.RECORD, "record", seed=7)[1])
+        self.assertIn("the start value of the loop. If", self._failed(self.RECORD, "record", seed="?")[1])
+        self.assertIn("If a goal can be false for a total that the loop reaches, find the cause, ",
+                      matrix.summary(report | dict(pass2="Author-pass2.lean")))
+        for log, abi in ((self.RECORD.replace("acc", "x"), "record"), (self.RECORD, "array")):
+            self.assertNotIn("from any total", self._failed(log, abi)[1])
+
+    def test_a_cut_goal_says_so(self):
+        note = "The goals above are cut in the middle: one can end too early or be missing. Author.log in the output folder has all of it."
+        long = self.SEARCH.replace(" = sameWords", " +\n    0" * 3000 + " = sameWords")
+        self.assertIn(note, self._failed(long, "search")[1])
+        self.assertNotIn("cut in the middle", self._failed(self.SEARCH, "search")[1])
+
+    def test_goals_of_several_functions_have_names(self):
+        author = """abbrev U := BitVec 64
+layout Demo from image using AAPCS64
+def total (xs : List U) : U := xs.foldl (· + ·) 0
+def same (x : U) : U := x
+certify Demo.total (xs : roArray U @ x0 length x1) returns x0 frame 0 keeps abi
+  loop xs.prefix p => total p
+  models total
+certify Demo.same (x : U @ x0) returns x0 frame 0 keeps abi models same
+"""
+        log = "".join(f"error: M/Author.lean:{n}:0: unsolved goals\nx : U\nh : x < 3\n⊢ x = {n}\n" for n in (5, 8))
+        report, text = self._failed(log, "array", symbols=("total", "same"), author=author)
+        self.assertEqual(report["value_goals"], "In certify Demo.total:\nx : U\nh : x < 3\n⊢ x = 5\nIn certify Demo.same:\n⊢ x = 8")
+        self.assertIn("can be false for an input that fits the lines above it.", text)
+        # The file for pass 2 shows the same lines above the goal of the array function.
+        with TemporaryDirectory() as tmp:
+            out = Path(tmp)
+            (out / "Author.lean").write_text(author)
+            (out / "Author.log").write_text(log)
+            goals = matrix.goals_by_function(out, matrix._narrow(author), matrix._over_arrays(author))
+        self.assertEqual(goals, {"total": "x : U\nh : x < 3\n⊢ x = 5", "same": "⊢ x = 8"})
+        self.assertIn("  --   x : U\n  --   h : x < 3\n  --   ⊢ x = 5\n", matrix.pass_two_many(author, "Test", {}, goals))
 
     def test_pass_two_file_only_for_the_comparison(self):
         """The file blames the program or the model, so an open lemma or a number that does not fit gives none."""
