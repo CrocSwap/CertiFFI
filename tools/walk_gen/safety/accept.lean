@@ -729,7 +729,7 @@ def valued? (decl : Name) (type e : Expr) : MetaM (Option Misfit) := do
   let (some n, over) ← closedOver? e | return none
   if over then
     return some ⟨decl, none, 0, s!"`{decl}` converts a number to {name}, but computing it here is too costly. " ++
-      "The tool refuses this", true⟩
+      "The tool refuses this. Write the number in a shorter way, for example as its value", true⟩
   let some n := n
     | return some ⟨decl, none, 0, s!"`{decl}` converts a number to {name}, but computing it here is too costly. " ++
         s!"Check that it is below {size}", false⟩
@@ -873,8 +873,8 @@ def signed? (mine : NameSet) (decl : Name) (e : Expr) : MetaM (Option Misfit) :=
       if let some w ← bits x then
         let (n, over) ← closedOver? y
         if over then
-          return some ⟨decl, none, 0, s!"`{decl}` compares with a number, but computing it here is too costly. " ++
-            "The tool refuses this", true⟩
+          return some ⟨decl, none, 0, s!"`{decl}` compares toInt on BitVec {w} with a number, but computing it here is too costly. " ++
+            "The tool refuses this. Write the number in a shorter way, for example as its value", true⟩
         if let some (some n) := n then
           let top : Int := 2 ^ (w - 1)
           if n ≥ top || n < -top || (if above then n == top - 1 else n == -top) then

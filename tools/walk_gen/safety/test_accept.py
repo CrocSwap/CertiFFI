@@ -711,11 +711,11 @@ def plusOne (x : U) : U := if small (x.setWidth 8) (x.setWidth 32) then x + 1 el
         self.assertEqual(self.answer(text + cert("every"))["unsure"], [])
         # A number above the limits is refused (D4141).
         for model in ("ii", "kk", *(f"mm{k}" for k in range(len(HUGE)))):
-            with self.subTest(model), self.assertRaisesRegex(ValueError, f"`{model[1:]}` compares with a number, but computing "
-                                                             "it here is too costly. The tool refuses this"):
+            with self.subTest(model), self.assertRaisesRegex(ValueError, f"`{model[1:]}` compares toInt on BitVec 32 with a "
+                                                             "number, but computing it here is too costly. The tool refuses this. Write"):
                 self.shown(text + cert(model))
         with self.assertRaisesRegex(ValueError, "`j` converts a number to BitVec 32, but computing it here is too costly. The "
-                                    "tool refuses this"):
+                                    "tool refuses this. Write the number in a shorter way, for example as its value"):
             self.shown(text + cert("jj"))
         with self.assertRaisesRegex(ValueError, "2 \\^ 4096 does not fit BitVec 32"):
             self.shown(text + cert("hh"))
