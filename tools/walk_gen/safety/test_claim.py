@@ -156,7 +156,7 @@ class ClaimTests(unittest.TestCase):
     def test_right_caller(self):
         with self.assertRaisesRegex(ValueError, "depend on axiom .*prove"):
             self.caller(examples=True)
-        with self.assertRaisesRegex(ValueError, "top: no example shows that a caller can lend the 16 bytes"):
+        with self.assertRaisesRegex(ValueError, "top: no example shows that a caller can provide the 16 bytes"):
             self.caller()
 
     def test_other_callers(self):
@@ -445,9 +445,9 @@ theorem prove (img : Image) (shape : Certify.Shape) (f : BitVec 64 → BitVec 64
     def test_frame(self):
         same = "abbrev U := BitVec 64\n{}def same (x : U) : U := x\n"
         self.assertEqual(self.answer(FRAMED, same, "same")["claims"], ["f: Frame, keeps x0 to x30"])
-        with self.assertRaisesRegex(ValueError, r"f: no example shows that a caller can lend the 16 bytes of stack in `frame 16`\."):
+        with self.assertRaisesRegex(ValueError, r"f: no example shows that a caller can provide the 16 bytes of stack that `frame 16` asks for\."):
             self.answer(FRAMED, same, "same", self.says_nothing)
-        with self.assertRaisesRegex(ValueError, f"no example shows that a caller can lend the {2**56} bytes"):
+        with self.assertRaisesRegex(ValueError, f"no example shows that a caller can provide the {2**56} bytes"):
             self.answer(FRAMED, "abbrev U := BitVec 64\n{}def more (x : U) : U := x + 1\n", "more", self.empty)
 
     def test_end_of_the_second_array(self):
