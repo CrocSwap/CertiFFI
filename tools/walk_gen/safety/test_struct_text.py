@@ -29,9 +29,10 @@ def report(text, unread=()):
 
 
 def run(text, *ops, **options):
-    """The report of a run that stops before Lean starts."""
-    fn = linked._function("f", 0x1000, tuple(row.word for row in listing(*ops, encodings=ENCODINGS)), ())
-    with TemporaryDirectory() as tmp, patch.object(linked, "load_image", return_value={"f": fn}):
+    """The report of a run that stops before Lean starts. The code is a list of steps, or the words that a compiler wrote."""
+    words = ops if isinstance(ops[0], int) else tuple(row.word for row in listing(*ops, encodings=ENCODINGS))
+    load = lambda *_, **__: {"f": linked._function("f", 0x1000, words, ())}  # An unknown word is refused here, as in a run.
+    with TemporaryDirectory() as tmp, patch.object(linked, "load_image", side_effect=load):
         out = Path(tmp)
         (out / "Input.lean").write_text(text)
         found = {"sources": {}, "commands": {}}
@@ -378,8 +379,24 @@ class StructTextTests(unittest.TestCase):
              ("subsImm", 1, 31, 1, 0, 0), ("ldrU", 0, 0, 0, 9), ("csel", 1, 1, 0, 0, 8),
              ("ldrU", 0, 2, 8, 8), ("subShift", 0, 0, 9, 0, 8, 0), ("ret", 30)),
             (TOKEN, both, ("subsShift", 1, 0, 1, 0, 0, 31), ("condBranch", 2, 0), load, end))
+        # Two more messages name a limit of the tool. The code is what gcc 13.3 -O2 makes of these C functions:
+        # if (a->tv_sec != b->tv_sec) return a->tv_sec < b->tv_sec; return a->tv_nsec < b->tv_nsec;
+        # if (!a || a->sin_family != 2) return 0; return ntohs(a->sin_port);
+        limits = (
+            ("  struct timespec size 16 [tv_sec : I64 @ 0, tv_nsec : I64 @ 8]\n",
+             "(a : roStruct timespec @ x0) (b : roStruct timespec @ x1) returns U32 @ x0", 0xf9400003, 0xf9400022, 0xeb02007f,
+             0x54000081, 0xf9400402, 0xf9400420, 0xeb00005f, 0x1a9fa7e0, 0xd65f03c0),
+            ("  struct sockaddr_in size 16 align 4 [sin_family : U16 @ 0, sin_port : U16 @ 2]\n",
+             "(a : roStruct sockaddr_in @ x0 or null) returns U32 @ x0", 0xaa0003e1, 0x52800000, 0xb40000a1, 0x79400022, 0x52800000,
+             0x7100085f, 0x54000040, 0xd65f03c0, 0x79400420, 0x5ac00400, 0x12003c00, 0xd65f03c0))
         refusals = re.findall(r"(?m)^\| `([^`]+)` \|", section)
-        self.assertEqual(len(refusals), len(programs))
+        self.assertEqual(len(refusals), len(programs) + len(limits))
+        for words, (structs, header, *code) in zip(refusals[len(programs):], limits):
+            with self.subTest(words):
+                message = run(author(structs, header), *code)[1]
+                self.assertTrue(message.startswith("Tool limit or unsupported input at generate."), message)
+                self.assertIn(words, message)
+        self.assertIn("f[9] 0x5ac00400", message)  # REV16, as the guide says.
         for words, (structs, header, *ops) in zip(refusals, programs):
             with self.subTest(words):
                 message = run(author(structs, header), *ops)[1]
