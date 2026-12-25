@@ -158,13 +158,13 @@
 - A name in an author file that the library uses in another place, for example `machine.ret`, no longer makes the check
   of the generated examples fail. Certificates were not affected. Helper definitions that hide a library name in the
   model are still refused.
-- For the comparison function, we now also claim runs that a timer or device interrupt stops, if the function returns.
+- For the comparison function, we now also claim runs that a timer or device interrupt pauses, if the function returns.
   The README says what is assumed and what the worked examples show.
 - Two more worked examples for the comparison function, with interrupts after its first instruction.
 - For the comparison function, we claim runs that Linux pauses for page faults again. A worked example with one page
   fault now shows that all conditions can hold together. The README says what the example does not show. For the
   constant-time result and the signing result, nothing changes about page faults.
-- For signing, we now also claim runs that a timer or device interrupt stops, if the function returns. A new worked
+- For signing, we now also claim runs that a timer or device interrupt pauses, if the function returns. A new worked
   example shows that the conditions can hold together, for two test keys, with interrupts before the first instruction.
   The README says what is assumed and what the example does not show.
 - A second worked example for signing. Here the interrupts come near the end, after the function has computed its result

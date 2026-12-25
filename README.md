@@ -1,6 +1,6 @@
 # CertiFFI
 
-**Prove that the program you ship does what it should, down to the machine code.**
+**Prove that a function in the program you ship does what it should, down to the machine code.**
 
 When software is formally verified, the proof is usually about its source code. The compiler, the processor and the
 operating system are taken on trust. But nobody runs source code. What runs is a compiled binary, on a real chip, under
@@ -50,24 +50,27 @@ CertiFFI may be useful if you:
 ## Where it stands
 
 **This is early, active work.** So far there are three results, all about one real signing program compiled for Arm.
-Each covers one function, from its first instruction until it first returns. Each applies only on an NVIDIA GB10, under
-a Linux kernel running at EL2 (VHE host mode), not inside a virtual machine, and only in a single-threaded process that
-blocks every signal that can be blocked and has no device memory mapped. A virtual machine that ran earlier on the
-computer can also break the conditions (see [What you still have to trust](#what-you-still-have-to-trust)). The process
-must have registered an area for restartable sequences (rseq) with Linux. Programs with glibc 2.35 or later normally do
-this by themselves. The function must be called directly, not through a pointer or a dynamic-linking stub. No interrupt
-may be waiting when it starts. One that arrives after that, even before the first instruction, is allowed for the
-comparison and for signing, but not for the constant-time result. For the two results about the comparison, both numbers
-must start at addresses that are multiples of 8. The registers, memory, processor settings and Linux must also meet the
-conditions written in the statement. All of the function's code and tables, and all memory that it may read or write,
-must already be in RAM when it starts. If a page is still missing then, for example a stack page that was never used,
-the claim does not cover the run. This list is not complete. For example, the process must not be in seccomp's strict
-mode, and single-stepping, breakpoints and watchpoints must be off. No memory that a claim speaks about may be reachable
-by the program at a second address if the program can write it at either address. Addresses that differ only in their
-top byte count as one address here. For the comparison, the claims speak about nearly all memory of the process. For
-signing, the claim speaks only about the function's code and tables, its inputs and output, and 4,128 bytes of stack.
-Signing also needs the processor flag SSBS set to 1. The full conditions are in the statements. A pass on a function of
-your own has its own list, in the [guide](docs/MATRIX.md#what-a-pass-means-and-assumes).
+Each covers one function, from its first instruction until it first returns. Each applies only on an NVIDIA GB10,
+under a Linux kernel running at EL2 (VHE host mode), not inside a virtual machine, and only in a single-threaded
+process that blocks every signal that can be blocked and has no device memory mapped. A virtual machine that ran
+earlier on the computer can also break the conditions (see [What you still have to
+trust](#what-you-still-have-to-trust)). The process must have registered an area for restartable sequences (rseq) with
+Linux. Programs with glibc 2.35 or later normally do this by themselves. When the function is called, the fields
+`rseq_cs` and `flags` of this area must be 0. In two small test programs on our GB10 they were. If your program uses
+restartable sequences itself, `rseq_cs` can still be set after one has ended. The function must be called directly,
+not through a pointer or a dynamic-linking stub. No interrupt may be waiting when it starts. One that arrives after
+that, even before the first instruction, is allowed for the comparison and for signing, but not for the constant-time
+result. For the two results about the comparison, both numbers must start at addresses that are multiples of 8. The
+registers, memory, processor settings and Linux must also meet the conditions written in the statement. All of the
+function's code and tables, and all memory that it may read or write, must already be in RAM when it starts. If a page
+is still missing then, for example a stack page that was never used, the claim does not cover the run. This list is
+not complete. For example, the process must not be in seccomp's strict mode, and single-stepping, breakpoints and
+watchpoints must be off. No memory that a claim speaks about may be reachable by the program at a second address if
+the program can write it at either address. Addresses that differ only in their top byte count as one address here.
+For the comparison, the claims speak about nearly all memory of the process. For signing, the claim speaks only about
+the function's code and tables, its inputs and output, and 4,128 bytes of stack. Signing also needs the processor flag
+SSBS set to 1. The full conditions are in the statements. A pass on a function of your own has its own list, in the
+[guide](docs/MATRIX.md#what-a-pass-means-and-assumes).
 
 **We don't claim for any of the three results that it covers what the signing program does when you start it normally.**
 The program calls the comparison once, while it starts up. We don't know whether this call meets all our conditions. We
@@ -155,21 +158,22 @@ We don't know for any of the three results whether the signing program's own cal
 | Function | What is proved |
 |---|---|
 | [Comparing two 256-bit numbers: is the first one smaller?](CertiFFI/Programs/Signer/Function/Card/EntryResult.lean) ([conditions](CertiFFI/Programs/Signer/Function/Runtime/EntryCard/Defs.lean), [for interrupted runs also these](CertiFFI/Programs/Signer/Function/Runtime/EntryCard/Physical.lean)) | When it returns, the answer is right. This covers runs without interruption and runs that Linux pauses for page faults or for interrupts from the timer or a device, if Linux gives everything back each time (see above) |
-| [The same comparison, constant time](CertiFFI/Programs/Signer/Function/Card/EntryCT0Actual.lean) | Change only the two numbers in memory, and every uninterrupted run has a matching run that takes the same path and touches the same addresses. If other memory differs too, or a general register other than X8 to X14, for example because the caller keeps a copy of the numbers there, the claim does not cover the two runs. This covers only runs without interruption |
+| [The same comparison, constant time](CertiFFI/Programs/Signer/Function/Card/EntryCT0Actual.lean) | Change only the two numbers in memory, and every uninterrupted run has a matching run that takes the same path and touches the same addresses. Registers X8 to X14 may differ as well. If any other general register or any other memory differs, for example because the caller keeps a copy of the numbers there, the claim does not cover the two runs. This covers only runs without interruption |
 | [ECDSA signing on secp256k1](CertiFFI/Programs/Signer/Function/Card/CTKernel/KernelPageAddress.lean) ([exact outcome](CertiFFI/Programs/Signer/Function/Card/CTKernel/ExactSign.lean)) | When it returns, it has either written a valid 64-byte signature of the given 32-byte message hash, under the given secret key, or reported failure and cleared the output. If it returns, it reports success exactly when the secret key is valid and the first usable one among the first 256 one-time numbers (nonces) of our Lean model of RFC 6979 passes the function's own final check; the 65 bytes are then the signature made with that number and its recovery byte. This covers runs without interruption and runs that Linux pauses only for interrupts from the timer or a device, if Linux gives everything back each time (see above). We have no worked example with an interrupt during the computation. The program may be loaded at any address that is a multiple of 4096, as long as the function's code and tables lie below 2^48. The proof relies on five mathematical facts that we assume rather than prove. One of them is that a signature which passes the function's own final check is valid |
 
-In the runs that the claims cover, both functions also give the caller back the general registers and processor
-settings [listed in the guide](docs/MATRIX.md#what-the-signers-two-functions-give-back).
+In the runs that the claims cover, both functions also give the caller back the general registers X19 to X29, the
+stack pointer and the settings [listed in the guide](docs/MATRIX.md#what-the-signers-two-functions-give-back). The
+claims don't promise this for D8 to D15.
 
 ### What the signing claim covers
 
 - **The signing function only.** It doesn't cover how the program starts or gets there. It does not hash the message.
-- **It covers interrupted runs only if they return.** If Linux pauses the function only for interrupts from the timer or
-  a device, and it returns after that, the result above holds, if Linux gives everything back each time. We don't claim
-  anything yet for a run with a page fault. We don't prove that an interrupted run always returns. We have no worked
-  example with an interrupt during the computation. Without interruptions, we prove that there is a run that returns, if
-  the conditions hold. The proof also gives a limit for its number of steps, but that limit is so large that it says
-  nothing about time.
+- **It covers interrupted runs only if they return.** If Linux pauses the function only for interrupts from the timer
+  or a device, and it returns after that, the result above holds, if Linux gives everything back each time. We don't
+  claim anything yet for a run with a page fault. We don't prove that an interrupted run always returns. We have no
+  worked example with an interrupt during the computation. Without interruptions, we prove that there is a run that
+  returns, if the conditions hold. We don't prove that every run returns. The proof also gives a limit for its number
+  of steps, but that limit is so large that it says nothing about time.
 - **When it succeeds, and when not.** The claim looks at the first 256 one-time numbers (nonces) of our Lean model of
   RFC 6979 for this key, message hash and extra data, in order. A number k is usable if it lies between 1 and n−1, k·G
   is not the point at infinity, and r and s are not 0. If the function returns, it reports success exactly when the key
