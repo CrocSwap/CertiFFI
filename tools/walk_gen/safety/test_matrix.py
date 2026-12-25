@@ -2383,7 +2383,7 @@ def field (x : U) : U := %s
 def put (c x : U) : U := (c &&& ~~~0xF00#64) ||| field x
 certify Demo.put (c : U @ x0) (x : U @ x1) returns x0 frame 0 keeps abi
   models put"""
-    STEP = "apply BitVec.eq_of_getLsbD_eq"
+    STEP = "rcases i with _ | i"
 
     def proof(self, body, **more):
         return matrix.author(self.TEXT % body, "Test", 1, **more)[0].split("models put\n")[1]
@@ -2410,6 +2410,13 @@ certify Demo.put (c : U @ x0) (x : U @ x1) returns x0 frame 0 keeps abi
         step, others = text.split(self.STEP)
         self.assertNotIn("generalize", step)
         self.assertIn("generalize BitVec.setWidth 16 x = x", others)
+
+    def test_joined_bytes_are_read_as_shifts(self):
+        """ntohs on a number: rev16 joins bytes, and no rule for their bits fitted the width 8 + 8 + 8 + 8."""
+        text = self.proof("(x &&& 15) <<< 8")
+        self.assertLess(text.index("(have joinedBits : "), text.index("only [put, field, joinedBits, "))
+        self.assertEqual(matrix.JOINED.count("("), matrix.JOINED.count(")"))
+        self.assertNotIn("joinedBits", self.proof("x &&& 15"))
 
     def test_tables(self):
         """sqlite3Get4byte: four bytes of a table, joined. The last step leaves the same goal as without this one."""

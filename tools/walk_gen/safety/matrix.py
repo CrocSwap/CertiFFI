@@ -458,6 +458,14 @@ ONE_BIT = ("(have oneOff : ∀ {w : Nat} (m k c : BitVec w), (~~~k).toNat = 2 ^ 
 PACKED = ("BitVec.ushiftRight_and_distrib, BitVec.shiftLeft_and_distrib, BitVec.reduceUShiftRight, BitVec.reduceHShiftRight, "
           "BitVec.reduceShiftLeft, BitVec.reduceHShiftLeft, BitVec.reduceAnd, BitVec.reduceOr, BitVec.ofNat_eq_ofNat, "
           "BitVec.natCast_eq_ofNat, List.getElem?_eq_getElem, Option.getD_some")
+# Bytes that the machine puts side by side (rev, rev16). Lean writes their width as a sum such as 8 + 8, so its own rules for
+# the bits of a joined value do not fit. As shifts joined by `|||` they do.
+JOINED = ("(have joinedBits : ∀ {n m : Nat} (x : BitVec n) (y : BitVec m), @HAppend.hAppend (BitVec n) "
+          "(BitVec m) (BitVec (n + m)) _ x y = (BitVec.setWidth (n + m) x <<< m ||| BitVec.setWidth (n + m) "
+          "y : BitVec (n + m)) := by (intro n m x y; apply BitVec.eq_of_getLsbD_eq; intro i hi; rw "
+          "[BitVec.getLsbD_append]; simp only [BitVec.getLsbD_or, BitVec.getLsbD_shiftLeft, "
+          "BitVec.getLsbD_setWidth]; rcases Nat.lt_or_ge i m with h | h <;> first | (simp [h, hi]; done) | "
+          "(simp [Nat.not_lt.mpr h, hi, BitVec.getLsbD_of_ge y i h]; intro _; omega))); ")
 BITWISE = ("first | done | (apply BitVec.eq_of_getLsbD_eq; intro i hi; "
            "(repeat (first | (exfalso; omega) | (rcases i with _ | i; · (simp [BitVec.getLsbD_rotateRight, "
            "BitVec.getLsbD_setWidth, BitVec.getLsbD_extractLsb', Bool.or_comm, Bool.or_left_comm, Bool.or_assoc]; done)))); done)")
@@ -562,7 +570,7 @@ def _packs(text):
 
 def _packed(names):
     """The steps for packed bit fields. names: the author's functions that are unfolded."""
-    return f"(try simp (disch := omega) only [{', '.join(names)}, {PACKED}]); {BITWISE}"
+    return f"{JOINED}(try simp (disch := omega) only [{', '.join(names)}, joinedBits, {PACKED}]); {BITWISE}"
 
 
 def _scalar_start(fn, model, words, short=False, packed=(), products=False):
