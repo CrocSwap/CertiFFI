@@ -11,8 +11,12 @@ What it checks: the premises of the generated theorem `Demo.pick.interrupted` ca
 hold in one state of that machine, for the call `pick 7 100`. For every number n there is an execution in
 which the call is interrupted n times inside `scale`, each time before the second instruction of `scale`,
 and returns 126. There is no interrupt handler: the kernel only enters and returns.
+`pickWritten` is the same with a write by others after the interrupts, directly below the stack frame of `pick`.
 The example is about our model. It does not show that a real call meets the premises.
 -/
+import CertiFFI.Card.Entry.InterruptedShared
+import CertiFFI.Card.Interrupt.Entry.Interrupted.OthersWrite
+import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.Interrupted.PageOne.Written
 import CertiFFI.Programs.CallerDemo.Function.Gen.Interrupted
 import CertiFFI.Programs.CallerDemo.Function.Run
 import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.Interrupted.Caller.Place
@@ -363,4 +367,312 @@ info: 'CertiFFI.Programs.Signer.Runtime.EntryCard.Interrupted.Caller.pickInterru
 -/
 #guard_msgs in
 #print axioms pickInterrupted
+
+/-! ## Others write next to the stack frame while the call waits inside `scale` -/
+section Others
+open CertiFFI.Card.Entry.Interrupted
+open CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary
+open CertiFFI.Programs.Signer.Runtime.EntryCard.Interrupted.PageOne.Written (atWritten)
+open CertiFFI.Programs.Signer.Runtime.Seal.ProgramWitness CertiFFI.Programs.Signer.Runtime.Seal.ArchWitness
+
+/-- The byte directly below the 32 stack bytes of `pick`, on the same page. -/
+def below : VA := 0x7000efdf#64
+theorem belowLow : below.getLsbD 55 = false := by decide +kernel
+theorem belowOut : ¬ TagClosed Declared below := by
+  rintro ⟨_, ⟨i, hi, rfl⟩ | ⟨i, hi, rfl⟩, eq⟩
+  · have none : ∀ i : Fin 60, KitMem.untag below ≠ KitMem.untag (pcC + BitVec.ofNat 64 i.val) := by decide +kernel
+    exact none ⟨i, hi⟩ eq
+  · have none : ∀ i : Fin 32, KitMem.untag below ≠ KitMem.untag (low + BitVec.ofNat 64 i.val) := by decide +kernel
+    exact none ⟨i, hi⟩ eq
+
+/-- The declared memory and that byte. Only used to follow the permissions of the byte along the run. -/
+def Wider (v : VA) : Prop := Declared v ∨ v = below
+theorem widerBelow : TagClosed Wider below := KitMem.le_tagClosed (.inr rfl)
+
+theorem permissions {s : State} {v : VA} {m : MapEntry} (h : userMap s v = some m) :
+    m.perms.read = (el0ReadPA? s v).isSome ∧ m.perms.write = (el0Write? s v).isSome := by
+  unfold userMap at h
+  simp only [Option.bind_eq_bind, Option.bind_eq_some_iff] at h
+  obtain ⟨r, _, ⟨pa, a⟩, _, e⟩ := h
+  cases e
+  exact ⟨rfl, rfl⟩
+
+theorem belowBoot : ∃ m, userMap state below = some m ∧ m.perms.read = true ∧ m.perms.write = true := by
+  have cls : pageClass (vpn below * 4096) = some (true, false) := by decide +kernel
+  have small : ArchWitness.untag below < 2^31 := by decide +kernel
+  obtain ⟨rd, wr, _⟩ := views (bt := .seal) small cls
+  have acc : EntryY.AccessOK (fun _ => True) kernel state := accessOfResetWalk (bt := .seal) (.refl _)
+  obtain ⟨_, _, m, map, _⟩ := acc.ram below _ trivial (.inl rd)
+  obtain ⟨r, w⟩ := permissions map
+  exact ⟨m, map, by rw [r]; exact (congrArg Option.isSome rd).trans rfl, by rw [w]; exact (congrArg Option.isSome wr).trans rfl⟩
+
+/-- In a state with the mapping of the start, the program can read and write the byte, at one place in ordinary memory. -/
+theorem belowHere {u : State} (config : entryConfig record Wider (MachineProfile sC) kernel u)
+    (el : u.regs.PSTATE.EL = 0#2) (map : userMap u = userMap state) :
+    ∃ p, Leak.el0WritePA? u below = some p ∧ el0ReadPA? u below = some p ∧ isMMIO p = false := by
+  unfold entryConfig EntryY.Config at config
+  rw [ite_eq_left el] at config
+  have acc := config.2
+  obtain ⟨m, here, r, w⟩ := belowBoot
+  rw [← map] at here
+  obtain ⟨r', w'⟩ := permissions here
+  rw [r] at r'; rw [w] at w'
+  obtain ⟨p, rd⟩ := Option.isSome_iff_exists.mp r'.symm
+  obtain ⟨⟨q, f⟩, wr⟩ := Option.isSome_iff_exists.mp w'.symm
+  have can : Leak.el0WritePA? u below = some q := by unfold Leak.el0WritePA?; rw [wr]; rfl
+  obtain ⟨ram, _, m1, e1, p1, _⟩ := acc.ram below p widerBelow (.inl rd)
+  obtain ⟨_, _, m2, e2, p2, _⟩ := acc.ram below q widerBelow (.inr (.inl can))
+  have same : p = q := by
+    rw [e1] at e2; cases e2; exact p1.symm.trans p2
+  subst same
+  exact ⟨p, can, rd, ram.2⟩
+
+/-- A write by others is a step that keeps the translation. -/
+theorem writeHop {u : State} {p : Nat} {b : BitVec 8} {v : VA} (free : NoTable u p)
+    (can : Leak.el0WritePA? u v = some p) :
+    Step.Hop (seeReset u) (seeReset (written u p b)) := by
+  have fr := WalkFrame.reset u
+  have free' : NoTable (seeReset u) p := by
+    intro y c hc a d hd i hi
+    have hc := (fr.cfg y).symm.trans hc
+    have hd : d ∈ (translate c (memOf (resetSeeV42 u)) a y).reads := hd
+    rw [fr.reads y c hc a] at hd
+    exact free y c hc a d hd i hi
+  refine ⟨⟨rfl, ?_, ?_, fun q h => written_present h⟩, fun v => written_cfg (s := seeReset u) v⟩
+  · intro q ne
+    have e : p = q := Classical.byContradiction fun h => ne (written_get (s := seeReset u) (b := b) h)
+    subst e
+    have can' : Leak.el0WritePA? (seeReset u) v = some p := (fr.write v).trans can
+    unfold Leak.el0WritePA? el0Write? at can'
+    cases hc : cfgAt (seeReset u) v with
+    | none => rw [hc] at can'; cases can'
+    | some c =>
+      rw [hc] at can'
+      simp only [Option.bind_eq_bind, Option.bind_some] at can'
+      obtain ⟨⟨r, f⟩, ok, eq⟩ := Option.map_eq_some_iff.mp can'
+      change r = p at eq
+      subst eq
+      obtain ⟨attrs, n, g, one⟩ := S3RebuildR.okResult_alts ok
+      exact .inl ⟨v, c, _, hc, rfl, _, by rw [one]; exact List.mem_singleton_self _, r, attrs, n, g, rfl, rfl⟩
+  · intro y c a hc d hd
+    have g : ∀ i < 8, memOf (seeReset (written u p b)) (d + i) = memOf (seeReset u) (d + i) := by
+      intro i hi
+      have e := written_get (s := seeReset u) (b := b) (free' y c hc a d hd i hi)
+      change (written (seeReset u) p b).mem.getD (d + i) 0 = (seeReset u).mem.getD (d + i) 0
+      simp only [Std.ExtHashMap.getD_eq_getD_getElem?, ← Std.ExtHashMap.get?_eq_getElem?, e]
+    have e : readDesc (memOf (seeReset (written u p b))) c.ee d = readDesc (memOf (seeReset u)) c.ee d := by
+      have r : List.range 8 = [0,1,2,3,4,5,6,7] := rfl
+      unfold readDesc
+      simp only [r, List.foldl, g 0 (by decide), g 1 (by decide), g 2 (by decide), g 3 (by decide),
+        g 4 (by decide), g 5 (by decide), g 6 (by decide), g 7 (by decide)]
+    rw [e]
+    exact (S3RebuildMem.takenInv_refl (seeReset u)).2.2.1 y c a hc d hd
+
+theorem frameUntagged : ∀ i : Fin 32, KitMem.Untagged (low + BitVec.ofNat 64 i.val) := by
+  unfold KitMem.Untagged; decide +kernel
+
+/-- What the rest of the call needs, after the write by others. -/
+structure Still (x u : State) : Prop where
+  config : entryConfig record Declared (MachineProfile sC) kernel u
+  same : CertiFFI.Card.Interrupt.Entry.Same Declared kernel x kernel u
+  el : u.regs.PSTATE.EL = 0#2
+  at_ : Region.At env placePC u
+  snap : ∃ z, Known z ∧ atSnap sC z u
+
+theorem Here.others {p : Nat} (h : Here x u) (can : Leak.el0WritePA? u below = some p) (b : BitVec 8) :
+    Still x (written u p b) := by
+  have c := h.config
+  unfold entryConfig EntryY.Config at c
+  rw [ite_eq_left h.el] at c
+  obtain ⟨⟨zero, profile⟩, access⟩ := c
+  have free : NoTable u p := fun y c hc a d hd i hi =>
+    access.tables below p belowLow (.inr (.inl can)) y c hc a d hd i hi
+  have apart : ∀ v, TagClosed Declared v → ¬ EntryY.translated u v p := by
+    intro v hv got
+    have lo : v.getLsbD 55 = false := profile.replay.2.2.1.low got
+    exact belowOut (closedAlias hv (access.aliases below v p (.inr hv) can lo got).symm)
+  obtain ⟨_, bytes⟩ := written_access (b := b) free (fun _ _ => profile.replay.2.2.1.low) apart access
+  have hop := writeHop (b := b) free can
+  obtain ⟨_, word, mem, cur⟩ := h.at_
+  have done : PageOne.At Declared sC (written u p b) kernel placePC word :=
+    atWritten ⟨cur.ready, cur.small, cur.sep, h.btype, zero, profile, access⟩ (cur.image _ _ mem).static
+      (codeDeclared _ _ mem) free apart
+  have kept : ∀ v, Declared v → el0ReadByte? (seeReset (written u p b)) v = el0ReadByte? (seeReset u) v := by
+    intro v hv
+    rw [PageOne.byteReset, PageOne.byteReset]
+    exact bytes v (KitMem.le_tagClosed hv)
+  refine ⟨?_, ⟨h.same.regs, fun v hv => (h.same.bytes v hv).trans ?_⟩, h.el, ⟨done.ready.atPC, word, mem, done.ready, done.small, .inl done.bt, done.sep, ?_⟩, ?_⟩
+  · unfold entryConfig EntryY.Config
+    rw [ite_eq_left (show (written u p b).regs.PSTATE.EL = 0#2 from h.el)]
+    exact ⟨⟨done.el0, done.profile⟩, done.access⟩
+  · change (userMem u v <|> OSWitness.Linux.space.stored kernel v) =
+      (userMem (written u p b) v <|> OSWitness.Linux.space.stored kernel v)
+    rw [bytes v hv]
+  · intro q w hq
+    have old := cur.image q w hq
+    obtain ⟨img, hi, e⟩ := old.image
+    exact ⟨old.aligned, old.static, img, Step.CodeImg.keepK (Step.Keeps.of_hop hop)
+      (fun i hi => kept _ (codeDeclared _ _ hq i hi)) hi, e⟩
+  · obtain ⟨z, k, walks, g, sp, fl, view⟩ := h.snap
+    have spill : ∀ (off n : Nat) (a : BitVec (n * 8)), off + n ≤ 32 →
+        Saved.Spill z.V (CertiFFI.Programs.CallerDemo.Function.Demo.pick.bottom sC + BitVec.ofNat 64 off) n a →
+        Saved.Spill (fun q => el0ReadByte? (seeReset (written u p b)) q)
+          (CertiFFI.Programs.CallerDemo.Function.Demo.pick.bottom sC + BitVec.ofNat 64 off) n a := by
+      intro off n a fit old i hi
+      have o := old i hi
+      have e : CertiFFI.Programs.CallerDemo.Function.Demo.pick.bottom sC + BitVec.ofNat 64 off + BitVec.ofNat 64 i =
+          low + BitVec.ofNat 64 (off + i) := by
+        rw [show CertiFFI.Programs.CallerDemo.Function.Demo.pick.bottom sC = low from sC_bottom, BitVec.add_assoc,
+          ← BitVec.ofNat_add]
+      rw [e] at o ⊢
+      change el0ReadByte? (seeReset (written u p b)) (low + BitVec.ofNat 64 (off + i)) = _
+      rw [kept _ (.inr ⟨off + i, by omega, rfl⟩), view _ (frameUntagged ⟨off + i, by omega⟩)]
+      exact o
+    exact ⟨{ z with V := fun q => el0ReadByte? (seeReset (written u p b)) q },
+      ⟨k.sp, k.lr, spill 0 8 _ (by decide) k.x29, spill 8 8 _ (by decide) k.x30, spill 16 8 _ (by decide) k.x19⟩,
+      .snoc walks hop, g, sp, fl, fun _ _ => rfl⟩
+
+/-- `supplied` for any declared memory. -/
+theorem suppliedFor {P : VA → Prop} (code : ∀ p w, env.code p w → ∀ i < 4, P (p + BitVec.ofNat 64 i))
+    (data : ∀ v, CertiFFI.Programs.CallerDemo.Function.Demo.pick.stackScope sC v → P v)
+    (log : Recorded plan env (CertiFFI.Programs.CallerDemo.Function.Demo.pick.stackScope sC) n s u)
+    (zero : s.regs.PSTATE.BTYPE = 0#2) :
+    ∃ xs ks os, PathOf (cycleEdge record.main) kernel s xs ks os kernel u ∧
+      Supported P (entryConfig record P (MachineProfile sC)) kernel xs := by
+  obtain ⟨xs, ks, os, path, len, each⟩ := (log.widen data).visits record.main kernel
+  have inn : ∀ p ∈ xs, Within env p := fun p hp => (each p hp).1
+  refine ⟨xs, ks, os, path, fun p hp => ?_⟩
+  have edge := edgeOfMem path p hp
+  obtain ⟨_, _, op, d, row, seen⟩ := each p hp
+  have low := safe.low _ _ seen.code
+  have ref : Reference P p op.encode := Reference.ofReady seen.cursor.ready edge low (code _ _ seen.code)
+  have clean : CleanSpan p p.pre.regs._PC 4 := fun i hi =>
+    ((inn p hp).2.2.1 _ (ref.byteLow hi) (safe.clear _ _ seen.code i hi)).symm
+  obtain ⟨plain, nr, site⟩ :=
+    (RetryPlan.both CertiFFI.Programs.CallerDemo.Function.Demo.pick.retries CertiFFI.Programs.CallerDemo.Function.Demo.scale.retries) _ _ _ row seen
+  have ev : OpenEvidence P p op.encode := .ofReady ref seen.cursor.ready clean seen.cursor.bt nr plain
+  have res : FullResidue sC P p op.encode := by
+    refine .inl (.inl ?_)
+    rcases site with branch | other
+    · exact branch.residue
+    · exact SiteProof.residue other
+  have bt := clearBefore path trivial zero inn p hp
+  exact supplyOfForm (liveForm (tid := record.tidOf record.main) ⟨ev, bt⟩ res entryC.core.facts)
+
+/-- **A function with data, interrupted, while others write next to its data.** `pick 7 100` has saved three registers to its
+stack frame and waits inside `scale`. There it is interrupted `n` times (up to here the run is one of the machine without
+others). Then others write any byte `v` at the address directly below the frame, on the same page. The call goes on with the
+changed memory, reads its saved registers back, and returns 126. For every `n` and every `v` this is a run of one machine that
+meets `Physical`, all conditions of `Going` hold for it, and so what `Going` says holds.
+
+Artificial, as `pickInterrupted`: the code is added to another program's memory, the kernel does nothing during an interrupt,
+the moment and the place of the write are chosen, and it is one step that changes one byte. `Physical.single` holds because the
+recorded machine says of itself that it has one thread; nothing is said about whether real executions meet it. -/
+theorem pickWritten (D : DeploymentConstraints record.os) (C : ChipMemConfig) :
+    CertiFFI.Card.Entry.Interrupted.Entry Declared kernel sC ∧ ¬ TagClosed Declared below ∧
+    ∃ M : RealSys, CertiFFI.Card.Entry.Interrupted.Physical record Declared D M C sC ∧
+    ∃ (m : Nat) (dst : State), Run env m sC dst ∧ dst.regs._PC = entry ∧ dst.regs.gpr[0] = 126#64 ∧
+      Going record Declared kernel entry env.writes m sC dst ∧ ∀ (n : Nat) (v : BitVec 8),
+      ∃ front st rest ks ls u,
+        RealPath (WithOthers M Declared (entryConfig record Declared (MachineProfile sC))) kernel sC
+          (front ++ st :: rest) ks ls kernel u ∧
+        Fetches (front ++ st :: rest) ls ∧
+        (∃ qs os more, RealPath M kernel sC front qs os kernel st.pre ∧ arrivals front (os.map Prod.snd) = n ∧
+          ls = os ++ more) ∧
+        st.pre.regs._PC = placePC ∧
+        Others Declared (entryConfig record Declared (MachineProfile sC)) kernel st .environment kernel ∧
+        userMem st.post below = some v ∧ rest.length = 7 ∧
+        CardReturned entry u ∧ (∀ a ∈ front ++ st :: rest, ¬ CardReturned entry a.pre) ∧
+        u.regs.gpr[0] = 126#64 ∧ CertiFFI.Card.Interrupt.Entry.Same Declared kernel dst kernel u ∧
+        attempts (fun _ => env.writes) (front ++ st :: rest) (ls.map Prod.snd) := by
+  obtain ⟨x, z, front, log, place', snap, known⟩ := inside
+  have bt0 := sC_bt
+  obtain ⟨xs, ks, os, p, len, each, all1⟩ := supplied log bt0
+  have init : entryConfig record Declared (MachineProfile sC) kernel sC := entryC.config atStart
+  have el0 : sC.regs.PSTATE.EL = 0#2 := sC_run.el0
+  have cx := CtSign.Inside.carried p all1 init
+  have elx := CtSign.Inside.lastLevel p el0
+  have btx : x.regs.PSTATE.BTYPE = 0#2 := zeroEnd p each bt0
+  have entryW : CertiFFI.Card.Entry.Interrupted.Entry Wider kernel sC := entryHolds _
+  have wideX : entryConfig record Wider (MachineProfile sC) kernel x := by
+    obtain ⟨_, _, _, path, all⟩ := suppliedFor (P := Wider) (fun p w h i hi => .inl (codeDeclared p w h i hi))
+      (fun v h => .inl (dataDeclared v h)) log bt0
+    exact CtSign.Inside.carried path all (entryW.config atStart)
+  obtain ⟨z', back, log2, stop⟩ := home place' ⟨z, known, snap⟩
+  obtain ⟨ys, qs, ns, q, _, each', all2⟩ := supplied log2 btx
+  have done : CardReturned env.ret z' := ⟨CtSign.Inside.lastLevel q elx, stop⟩
+  have h0 : Here x x := ⟨cx, ⟨rfl, fun _ _ => rfl⟩, elx, btx, place', ⟨z, known, snap⟩, open_ front⟩
+  obtain ⟨f, flags⟩ := CtSign.Inside.someFlags x
+  obtain ⟨t, b⟩ := goesBack (HandlerRun.afterCall f) front (reached front h0.profile place'.1 btx flags)
+  have h1 := h0.again b
+  have wideT : entryConfig record Wider (MachineProfile sC) kernel t := b.back.config elx wideX
+  obtain ⟨_, first⟩ := h0.one D b
+  obtain ⟨_, more⟩ := h1.one D b.again
+  obtain ⟨atomic, machine, rounds⟩ := RoundMachine.machine first more
+  have m := machine C
+  have phys : CertiFFI.Card.Entry.Interrupted.Physical record Declared D _ C sC :=
+    ⟨m.shape, m.isa, m.labels, m.c2, m.single, m.y⟩
+  have core : CertiFFI.Card.Interrupt.Entry.OnCore sC := ⟨_, startCore⟩
+  obtain ⟨ls, real, labels⟩ := recordedPath (atomic := atomic) core.facts p init all1
+  have before : RoundMachine.Part (recordedSys record.main atomic) kernel entry sC xs ls x :=
+    ⟨⟨_, real⟩, fun o h => CtSign.Inside.userOnly p _ (labels ▸ List.mem_map_of_mem h),
+      fun st h => FirstReturn.Replay.clean (each st h), fun st h e => (each st h).1 e.2⟩
+  obtain ⟨dst, ran, whole, ret, value⟩ := CertiFFI.Programs.CallerDemo.Function.Demo.pick.certified.2 plan env sC linked safe det
+    startPick grant spRange retLow link
+  have dv : dst.regs.gpr[0] = 126#64 := by
+    obtain ⟨g, V, st, _, _, ans⟩ := value
+    have e : dst.regs.gpr = g := st.2.1
+    simp only [e, ans, x0, x1]; decide +kernel
+  have all := going (r := record) safe trivial atStart codeDeclared dataDeclared
+    (RetryPlan.both CertiFFI.Programs.CallerDemo.Function.Demo.pick.retries CertiFFI.Programs.CallerDemo.Function.Demo.scale.retries)
+    entryC whole ret
+  refine ⟨entryC, belowOut, _, phys, _, dst, ran, ret, dv, all, fun n v => ?_⟩
+  obtain ⟨steps, w, turns, which, kernelEdges, _⟩ := rounds n
+  have hw := turns.ready h0
+  have wide : entryConfig record Wider (MachineProfile sC) kernel w := by rw [which]; split <;> assumption
+  obtain ⟨pa, can, rd, ram⟩ := belowHere wide hw.el hw.open.map
+  have still := hw.others can v
+  obtain ⟨_, on', _, stop'⟩ := home still.at_ still.snap
+  obtain ⟨us, _, _, own, seven, eachU⟩ := on'.path record.main kernel
+  obtain ⟨_, ms, path, users, cleans, back', firsts⟩ := CtSign.Inside.follow (E := env) (atomic := atomic) core.facts q done
+    (fun st h e => (each' st h).1 e.2) all2 cx still.config still.same still.el own eachU stop'
+  obtain ⟨zs, ts, _, _, ⟨_, lead⟩, fetch, count, _, _, never⟩ :=
+    RoundMachine.assembly before turns kernelEdges h0 (fun _ h => h.el)
+      (fun v h eq => absurd (h.at_.1.symm.trans eq) (by decide +kernel)) RoundMachine.Part.nil
+  let st : RunStep := ⟨record.main, true, .cycle, w, written w pa v⟩
+  obtain ⟨other, reads⟩ := others_write (r := record) (P := Declared) (entry := sC) (k := kernel) (st := st) (x := below)
+    (b := v) hw.el hw.config belowOut belowLow can rfl
+  have tail : RealPath (WithOthers (recordedSys record.main atomic) Declared (entryConfig record Declared (MachineProfile sC)))
+      kernel w (st :: us) _ ((none, .environment) :: ms) kernel _ :=
+    .cons rfl (.inr ⟨rfl, other⟩) (alone path)
+  obtain ⟨_, full⟩ := RoundMachine.append (alone (P := Declared)
+    (Config := entryConfig record Declared (MachineProfile sC)) lead) tail
+  have size := RoundMachine.lengths lead
+  have fetches : Fetches (zs ++ st :: us) (ts ++ (none, .environment) :: ms) := by
+    refine RoundMachine.fetches size fetch ?_
+    intro i a label pos obs
+    cases i with
+    | zero =>
+      cases pos; cases obs
+      rintro (h | ⟨_, h⟩) <;> cases h
+    | succ i => exact fun _ => cleans a (List.mem_of_getElem? pos)
+  have never' : ∀ a ∈ zs ++ st :: us, ¬ CardReturned entry a.pre := by
+    intro a mem
+    rcases List.mem_append.mp mem with mem | mem
+    · exact never a mem
+    rcases List.mem_cons.mp mem with rfl | mem
+    · exact fun e => absurd (hw.at_.1.symm.trans e.2) (by decide +kernel)
+    · exact firsts a mem
+  obtain ⟨_, wrote, _, same⟩ := all D _ C phys _ _ _ _ _ full fetches never'
+  refine ⟨zs, st, us, _, _, _, full, fetches, ⟨_, ts, _, lead, count, rfl⟩, hw.at_.1, other, reads rd ram, seven, back', never', ?_,
+    same back', wrote⟩
+  exact (congrFun (congrArg (fun q : OSWitness.Machine.UserRegs => q.gpr) (same back').regs) ⟨0, by decide⟩).symm.trans dv
+end Others
+/--
+info: 'CertiFFI.Programs.Signer.Runtime.EntryCard.Interrupted.Caller.pickWritten' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+-/
+#guard_msgs in
+#print axioms pickWritten
 end CertiFFI.Programs.Signer.Runtime.EntryCard.Interrupted.Caller
