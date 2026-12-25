@@ -215,7 +215,7 @@ theorem subsExtend (x : AddSubExtend.Subs.Fields) {d : Nat} : Replayable (.subsE
 theorem extr (x : Extract.Extr.Fields) {d : Nat} : Replayable (.extr x) d := by free_row Extract.Extr.data x by (extract · _)
 theorem rev (x : Reversal.Rev.Fields) {d : Nat} : Replayable (.rev x) d := by free_row Reversal.Rev.data x by (byteRev · _)
 theorem rbit (x : Reversal.Rbit.Fields) {d : Nat} : Replayable (.rbit x) d := by free_row Reversal.Rbit.data x by (gprResult · _ _ _ fun _ _ => rfl)
-theorem rev16 (x : Reversal.Rev16.Fields) {d : Nat} : Replayable (.rev16 x) d := by free_row Reversal.Rev16.data x by (gprResult · _ _ _ fun _ _ => rfl)
+theorem rev16 (x : Reversal.Rev16.Fields) {d : Nat} : Replayable (.rev16 x) d := by free_row Reversal.Rev16.data x by (byteRev · _)
 theorem adr (x : AddressRelative.Adr.Fields) {d : Nat} : Replayable (.adr x) d := by free_row AddressRelative.Adr.data x by (gprResult · _ _ _ fun _ _ => rfl)
 theorem adrp (x : AddressRelative.Adrp.Fields) {d : Nat} : Replayable (.adrp x) d := by free_row AddressRelative.Adrp.data x by (gprResult · _ _ _ fun _ _ => rfl)
 end CertiFFI.Card.Entry.Replayed
