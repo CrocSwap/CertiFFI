@@ -151,12 +151,17 @@ certify Unit.f (a : U32 @ x0) returns U32 @ x0 frame 0 keeps abi
                       "and a new output folder.", text)
         self.assertNotIn("With several certify lines", text)
         self.assertNotIn("But first look at the facts", text)
+        self.assertNotIn("these facts", text)
         many = report | dict(abi="array", symbols=["f", "g"])
         self.assertIn("or the program is wrong. But first look at the facts that Lean lists above the goal when you run the file for "
                       "pass 2: they may exclude this input, for example a list that is too long for the memory. If it is true for",
                       matrix.summary(many))
         self.assertIn("a new output folder. With several certify lines, each needs a proof: the file has a place for each and shows "
                       "there what is open.", matrix.summary(many))
+        # The later rule must not send somebody to repair a correct program (fresh reader, 17:06Z).
+        self.assertIn("If a goal can be false for an input that these facts allow, find the cause, correct it and run pass 1 again.",
+                      matrix.summary(many))
+        self.assertNotIn("If a goal can be false,", matrix.summary(many))
         # Without the file for pass 2 there is nothing to run.
         self.assertNotIn("But first look at the facts", matrix.summary(many | dict(pass2=None)))
         self.assertEqual(text.count("Look first"), 1)
@@ -1009,6 +1014,11 @@ certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi
             **report["accepted"], "satisfiable": ["X.Concrete.f.scalarCase.satisfiable"]}})
         self.assertIn("Lean checked that at least one start state meets all conditions that the certificate of "
                       "f itself contains (`X.Concrete.f.scalarCase.satisfiable`).", checked)
+        both = {**report, "calls": True, "reaches": {"f": ["g"]}, "accepted": {
+            **report["accepted"], "satisfiable": ["X.Concrete.f.scalarCase.satisfiable"]}}
+        words = "f itself contains, not those of the second theorem (`X.Concrete.f.scalarCase.satisfiable`)."
+        self.assertIn(words, summary({**both, "interrupted": dict(symbols=["f"], missing={})}))
+        self.assertNotIn(words, summary({**both, "interrupted": dict(symbols=[], missing={})}))
         self.assertNotIn("not covered either", summary({**report, "calls": True, "reaches": {"f": ["g"]},
                                                         "interrupted": dict(symbols=["f"], missing={})}))
 
@@ -2183,7 +2193,8 @@ class InterruptedTogetherTests(unittest.TestCase):
             "claims": [f"{n}: Scalar" for n in "fg"]})
         one = summary({**report, "interrupted": dict(symbols=["f"], missing={})})
         two = summary({**report, "interrupted": dict(symbols=["f", "g"], missing={})})
-        self.assertIn("It does not promise that the execution returns. The tool does not check that all these "
+        self.assertIn("It does not promise that the execution returns. About an execution that never returns, it "
+                      "says nothing. The tool does not check that all these "
                       "conditions can hold at the same time for your function. If they can't, the second theorem says "
                       'nothing. Read "Interrupted runs" in docs/MATRIX.md before you rely on it.\n', one)
         self.assertIn("for your functions. If they can't, the second theorems say nothing. Read \"Interrupted runs\"",

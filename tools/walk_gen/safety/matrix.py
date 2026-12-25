@@ -1066,7 +1066,7 @@ INTERRUPTED = (
     "the low 128 bits) and declared memory as the certified run, and on the way none of its instructions "
     "changes any byte that the program can read and that lies outside the area the certificate allows. A "
     "signal handler on this thread, a debugger that changes registers and a system call are not covered. It "
-    "does not promise that the execution returns.")
+    "does not promise that the execution returns. About an execution that never returns, it says nothing.")
 READ_INTERRUPTED = "Read \"Interrupted runs\" in docs/MATRIX.md before you rely on it."
 # Hint E: only if the model has one of the signs on words.
 # Hint E (D3914, R3's words; D3922): each sign on words, and where the other reading stands. No form of our own: a
@@ -2051,6 +2051,11 @@ def passed(report):
             f"{struct_text.assertions(report)}").rstrip("\n")
 
 
+def excluded(report):
+    """Whether facts above the goal, which the message does not show, may exclude an input: arrays with a file for pass 2."""
+    return bool(report.get("pass2")) and report.get("abi") == "array" and report["value_goals"].startswith("⊢")
+
+
 def open_goal(report):
     """What to do with a goal that pass 1 leaves. Measured: its sides are not always the program and the model, because Lean
     simplifies it. No proof says that each step keeps a true goal true, so it says "most likely"."""
@@ -2064,7 +2069,7 @@ def open_goal(report):
     # The goal is shown without its hypotheses. For an array they bound the length (R3 17:01Z).
     facts = ("But first look at the facts that Lean lists above the goal when you run the file for pass 2: they may exclude this "
              "input, for example a list that is too long for the memory. "
-             if report.get("pass2") and report.get("abi") == "array" and not above else "")
+             if excluded(report) else "")
     return (f"Look first whether each goal can be false for {of}. If it can, most likely the model, {line}the certify line"
             f"{struct} or the program is wrong. {facts}If it is true for {every}, the tool could not show it: supply a proof in pass 2. "
             "Lean has simplified the goal, so a side of it need not be the whole result of the program or of the model.")
@@ -2098,7 +2103,8 @@ def _summary(report):
                              + label)
                 also = struct_text.goal_bytes(report) + also
                 more = (f"\n{report['pass2']} in the output folder is your file for pass 2. It starts where pass 1 stopped. "
-                        "If a goal can be false, find the cause, correct it and run pass 1 again. Otherwise write the proof "
+                        f"If a goal can be false{' for an input that these facts allow' if excluded(report) else ''}, find the "
+                        "cause, correct it and run pass 1 again. Otherwise write the proof "
                         "in that file, directly after the steps that lead to the goal, and run it with --pass 2 and a new output folder."
                         + (" With several certify lines, each needs a proof: the file has a place for each and shows there what is open."
                            if len(report.get("symbols", ())) > 1 else "")
@@ -2251,8 +2257,9 @@ def reached(report):
         if met:
             # Words: review-citable-ccbd 13:08Z (final). They hold only with the check of d7853c5a in accept.lean.
             one = ", with at least one element in the array," if fn in report.get("apart", ()) else ""
+            second = ", not those of the second theorem" if fn in report.get("interrupted", {}).get("symbols", ()) else ""
             lines.append(f"Lean checked that at least one start state{one} meets all conditions that the certificate of "
-                         f"{fn} itself contains (`{met[0]}`). The tool built that state. It is not a run of your program, "
+                         f"{fn} itself contains{second} (`{met[0]}`). The tool built that state. It is not a run of your program, "
                          "and it does not show that your callers meet the conditions. Conditions below that are not "
                          "part of the certificate, for example that no other thread changes the memory, are not "
                          "covered by this check.\n")
