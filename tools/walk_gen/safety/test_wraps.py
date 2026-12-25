@@ -125,6 +125,19 @@ class TextTests(unittest.TestCase):
         for text in (silent, marked, wraps.message(found)):
             self.assertNotIn("rror", text)
 
+    def test_an_input_of_another_model_is_named(self):
+        """`mix` is unfolded in `mid`, too. A shorter input of `mid` must not stand there as if it were one of `mix`."""
+        text = "def mix (a b : U) : U := a * 3 + b\ndef mid (x : U) : U := mix x 7\n"
+        first = text.index("a * 3")
+        row = "FOUND\t{}\tvalue\t%d\t%d\t{}\t9\t1\t3" % (first, first + 9)
+        own, other = row.format("mix", "a = 3, b = 9"), row.format("mid", "x = 3")
+        for log in (f"{own}\n{other}", f"{other}\n{own}"):
+            place, = wraps.places(log, text, 0)
+            self.assertIn("wraps: a = 3, b = 9. ", wraps._note(place))
+        place, = wraps.places(other, text, 0)
+        self.assertIn("in mix, line 1 of the author file. ", wraps._note(place))
+        self.assertIn("wraps: x = 3 (input of mid, which uses mix). ", wraps._note(place))
+
     def test_arguments_without_a_name_are_counted(self):
         text = "def both : Option T → Option T → U\n  | some a, some b => a.len + b.len\n  | _, _ => 0\n"
         first = len(text[:text.index("a.len")].encode())

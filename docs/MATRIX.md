@@ -1,6 +1,6 @@
 # Check one AArch64 function
 
-**The first run takes longest,** because Lake must first build the library and the two projects it needs. If nothing is built yet, this can take an hour or more on a GB10. [Building and checking](BUILDING.md) gives times. After that, single small functions took between about 1.5 and 8 minutes in our tests on a GB10. Before invoking Lake, the runner parses the header, checks the ELF and generates source for the function and its concrete examples. Lean still has to check the proofs. Keep the build products for later runs.
+**The first run takes longest,** because Lake must first build the library and the two projects it needs. If nothing is built yet, this can take an hour or more on a GB10. [Building and checking](BUILDING.md) gives times. After that, single small functions took between about 1.5 and 8 minutes in our tests on a GB10. Two or three functions that call each other took between about 4 and 9 minutes, and with `--interrupted` between about 7 and 10. Before invoking Lake, the runner parses the header, checks the ELF and generates source for the function and its concrete examples. Lean still has to check the proofs. Keep the build products for later runs.
 
 These are single tests on a GB10, not limits. The longest function without a branch and without loads that passed has 60 instructions. It took 14 minutes and 9 GB of memory, so a computer with 8 GB is not enough for it. With one branch, 30 instructions passed. With loads from a table, the automatic proof stopped at about 20 instructions. With a proof by hand, 38 and 59 passed. They took 15 and 28 minutes.
 
@@ -922,7 +922,9 @@ Rules for a function that uses `bl`:
 | F has other control flow than one `b.cond`, `cbz` or `cbnz` | Not supported yet for a function that is called with `bl`. Compilers use `tbz` and `tbnz` to test one bit or the sign. A comparison compiled to CSEL or CSET is no branch and is fine. |
 | F ends in a direct branch to another function | Not supported yet for a function that is called with `bl`. |
 | a function that continues after one call cannot end in a direct branch to another function yet | See the last rule. |
-| a function that continues after a call must be straight-line for now | The caller has other control flow than `B.cond`, `CBZ` or `CBNZ`, and none of these. Not supported yet. A caller with such a branch is checked by the rules above. |
+| a function that continues after a call must be straight-line for now | The caller has no conditional branch, but a plain jump (`B`) or a `ret` that is not its last instruction. Not supported yet. |
+| a function that calls others may branch with B.cond, CBZ or CBNZ only, for now | The caller has a `TBZ` or `TBNZ`. Compilers use them to test one bit or the sign. Not supported yet. |
+| the function has a loop (back to word N) | Not supported yet for a function that calls others. An array function that it calls may have a loop. |
 | F has an argument or a result narrower than 64 bits | Not supported yet for a function that is called with `bl`. |
 | F looks up a table on its stack | Not supported yet for a function that is called with `bl`. |
 | the result depends on the address of the stack | Not supported. |
@@ -954,7 +956,7 @@ uint64_t total(const uint64_t *a, uint64_t n);
 uint64_t some_total(const uint64_t *a, uint64_t n) { if (n == 0) return 7; return total(a, n) + 1; }
 ```
 
-`frame` must be more than 0. The pass states the claim `ArrayCalls`, for example `some_total: ArrayCalls, keeps x4 to x30, with total loaded`. Its conditions are those of a [stack frame](#stack-frames), and also: the array and the lent stack bytes must not overlap, and the code of every function that it reaches is loaded. They must hold for every call, also if it takes a path without a call of another function. The called function gets the same array: the same element size, the same start and `length` registers, not `endAt`. If pass 1 leaves a goal open, for example for the model `if xs = [] then 7 else total xs + 1`, which tests the list where the program tests the length, the tool writes `Author-pass2.lean`. With several certify lines, each of them gets ` by` and the steps of pass 1. A line whose function did not pass also gets its open goal as a comment. Write your proof after its steps. Pass 2 needs a proof for every certify line, also for one that passed. Recursion stops the run.
+`frame` must be more than 0. The claim is called `ArrayCalls`. The line `some_total: ArrayCalls, keeps x4 to x30, with total loaded` stands in the files `result.json` and `acceptance.log` in the output folder, not in the printed message. Its conditions are those of a [stack frame](#stack-frames), and also: the array and the lent stack bytes must not overlap, and the code of every function that it reaches is loaded. They must hold for every call, also if it takes a path without a call of another function. The called function gets the same array: the same element size, the same start and `length` registers, not `endAt`. If pass 1 leaves a goal open, for example for the model `if xs = [] then 7 else total xs + 1`, which tests the list where the program tests the length, the tool writes `Author-pass2.lean`. With several certify lines, each of them gets ` by` and the steps of pass 1. A line whose function did not pass also gets its open goal as a comment. Write your proof after its steps. Pass 2 needs a proof for every certify line, also for one that passed. Recursion stops the run.
 
 ### Comparisons
 

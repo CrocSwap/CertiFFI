@@ -111,7 +111,7 @@ def places(log, text, start):
     best = {}
     for line in log.splitlines():
         if line.startswith("FOUND\t"):
-            _, _, kind, first, last, *facts = line.split("\t")
+            _, asked, kind, first, last, *facts = line.split("\t")
             key = kind, int(first) - start, int(last) - start
             if kind == "skip":
                 # The number and the name in `x - c`, as written.
@@ -129,10 +129,14 @@ def places(log, text, start):
                 lf, ll, rf, rl = (int(x) - start for x in ends)
                 facts = [facts[0], answer, raw[ll:rf].decode().strip(),
                          raw[lf:ll].decode() if word == "1" else raw[rf:rl].decode(), word]
-            if 0 <= key[1] < key[2] <= len(raw) and (key not in best or len(facts[0]) < len(best[key][0])):
-                best[key] = facts
+            if 0 <= key[1] < key[2] <= len(raw):
+                # The place may lie in a helper. An input of the model around it comes first, then the shortest.
+                foreign = asked.split(".")[-1] != _name(raw, key[1], code)[0].split(".")[-1]
+                rank = foreign, len(facts[0])
+                if key not in best or rank < best[key][0]:
+                    best[key] = rank, asked, facts
     result = []
-    for (kind, first, last), (shown, *facts) in best.items():
+    for (kind, first, last), ((foreign, _), asked, (shown, *facts)) in best.items():
         if kind == "value" and any(k == "decide" and a <= first and last <= b for k, a, b in best):
             continue
         name, head = _name(raw, first, code)
@@ -140,7 +144,8 @@ def places(log, text, start):
         span = range(top, raw[:last].count(b"\n") + 1)
         # A mark silences wraps only; a hint is about meaning and stays (RV-6, D3911).
         marked = kind not in HINTS and any(MARK.search(lines[i]) for i in (head, *span) if i < len(lines))
-        result.append(dict(kind=kind, model=name, line=top + 1, last=span[-1] + 1, input=_counted(shown.strip()), facts=facts, marked=marked,
+        result.append(dict(kind=kind, model=name, line=top + 1, last=span[-1] + 1, input=_counted(shown.strip()), owner=asked if foreign else None,
+                           facts=facts, marked=marked,
                            text=" ".join(raw[first:last].decode().split())))
     order = ("decide", "cut", "value", *HINTS)
     return sorted(result, key=lambda p: (order.index(p["kind"]), p["line"], p["text"]))
@@ -289,6 +294,8 @@ def _note(p):
     shown = p["text"] if len(p["text"]) <= 60 else p["text"][:57] + "..."
     head = f"NOTE  `{shown}` in {p['model']}, line {p['line']} of the author file. "
     given = p["input"] if len(p["input"]) <= 200 else p["input"][:197] + "..."
+    if p.get("owner"):
+        given += f" (input of {p['owner']}, which uses {p['model']})"
     if p["kind"] == "zero":
         answer, sign, word, side = p["facts"]
         never = answer == "false"
