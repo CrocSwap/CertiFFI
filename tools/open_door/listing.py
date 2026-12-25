@@ -8,10 +8,12 @@ the number of steps, and the claim texts of the library with the reason why each
 
 This is a reading aid and proves nothing. The verdicts on the claim texts come from a plain reading of the
 instructions: "possible" means that nothing here rules the text out, not that a proof exists or that the tool
-accepts the function. The result is not a pass.
+accepts the function. "no" rests on the same reading: an address or a value counts as coming from an argument if it
+is computed from it in any way. The result is not a pass.
 """
 import argparse
 from hashlib import sha256
+from itertools import combinations
 import json
 from pathlib import Path
 import sys
@@ -92,10 +94,10 @@ class Facts:
             elif row.tag == "blr":
                 targets = (i + 1,)
             else:
-                targets = tuple(j for j in dict.fromkeys(row.targets) if 0 <= j < n)
-                self.tails += [(i, j) for j in row.targets if j < 0 or j > n or (j == n and row.flow != "next")]
-                if row.flow == "next" and i + 1 == n:
-                    targets = (n,)
+                # The last instruction goes on to the next address, unless it is a plain jump or a return.
+                past = i + 1 == n and row.tag not in ("jump", "br", "ret")
+                targets = tuple(j for j in dict.fromkeys(row.targets) if 0 <= j < n) + (n,) * past
+                self.tails += [(i, j) for j in row.targets if not 0 <= j < n and not (past and j == n)]
             self.next[i] = targets
             todo += targets
         self.reached = sorted(reached)
@@ -175,7 +177,7 @@ class Facts:
     def writes(row):
         entry = TABLE.get(row.tag)
         if row.tag in ("bl", "blr"):
-            return frozenset(range(18)) | {30}
+            return frozenset(range(19)) | {30}              # x18 too: Linux does not reserve it.
         if entry is None:
             mem = memory(row)
             if mem is None:
@@ -218,18 +220,25 @@ def forms(f):
     loads, stores = [a for a in other if not a["store"]], [a for a in other if a["store"]]
     calls = [i for i, _ in f.calls + f.tails]
     lost = [a for a in other if not arguments(a["source"])]
-    apart = lambda some: next(((a, b) for a in some for b in some
-                               if not arguments(a["source"]) & arguments(b["source"])), None)
+    def apart(some, n=2):
+        """`n` accesses with addresses from arguments, of which no two can have theirs from the same argument."""
+        first = {frozenset(arguments(a["source"])): a for a in reversed(some)}
+        first = [a for source, a in first.items() if source][::-1]
+        return next((sorted(x, key=lambda a: a["index"]) for x in combinations(first, n)
+                     if all(not arguments(a["source"]) & arguments(b["source"]) for a, b in combinations(x, 2))), None)
+
     pointers = set().union(*(arguments(a["source"]) for a in other)) if other else set()
     straight = not any(len(f.next[i]) > 1 for i in f.reached)
     out = []
 
-    def form(name, no, *, needs=(), weaker=None):
+    def form(name, no, *, needs=(), weaker=()):
+        """`weaker`: tests with the reason why another text says at least as much. The first that holds counts."""
+        weaker = [reason for test, reason in weaker if test]
         no = [reason for test, reason in no if test]
         if no:
             out.append((name, "no", no))
-        elif weaker and weaker[0]:
-            out.append((name, "weaker", [weaker[1]]))
+        elif weaker:
+            out.append((name, "weaker", weaker[:1]))
         else:
             out.append((name, "possible", [reason for test, reason in needs if test]))
 
@@ -244,9 +253,9 @@ def forms(f):
     form("Exact", basic + [touches, alone], needs=[
         (extra, "no register but the result may change, so these must end with their old values: " +
          ", ".join(f"x{r}" for r in extra))])
-    form("NumberLoop", basic + [touches, alone], weaker=(
-        f.loop is None, "there is no loop, and Scalar also gives the number of steps"))
-    form("Frame", basic + [alone, beside], weaker=(not data, "the function uses no stack, and Scalar says so"))
+    form("NumberLoop", basic + [touches, alone], weaker=[(
+        f.loop is None, "there is no loop, and Scalar also gives the number of steps")])
+    form("Frame", basic + [alone, beside], weaker=[(not data, "the function uses no stack, and Scalar says so")])
     form("Calls", basic + [(not calls, "the function calls nothing"), beside])
 
     framed = (stack, f"it allows no use of the stack, but {at(stack)} uses it")
@@ -255,38 +264,49 @@ def forms(f):
             else ": it was itself loaded from memory" if any("memory" in a["source"] for a in lost) else ""))
     reading = basic + [(stores, f"it says that memory stays as it was, but {at(stores)} stores"), framed, alone, far]
     idle = (not other, "the function reads no data, and Scalar says so")
-    pair = apart(loads)
-    one = (pair, pair and f"it has one pointer, but words {pair[0]['index']} and {pair[1]['index']} read through different arguments")
-    empty = (other and straight, "it must also hold for an array without elements, but the function has no branch and always reads or stores")
-    two = (len(pointers) < 2, "it needs two pointers, but the addresses come from one argument only")
-    place = (not f.result & pointers, "it says that x0 holds the address of an element, but x0 does not depend on a pointer")
+    # With `ends`, a second argument holds the address behind the last element. So two arguments can lead to one array.
+    several = lambda some, n, what, how: (found := apart(some, n), found and
+        f"it has {what}, but words {' and '.join(str(a['index']) for a in found)} {how} through different arguments")
+    one = several(loads, 2, "one pointer", "read")
+    ends = several(loads, 3, "one pointer and at most one end address", "read")
+    behind = lambda some: (apart(some), "one of the arguments that lead to the data must hold the end address of the array")
+    empty = (other and straight, "it must also hold for an array without elements, but the function has no branch and "
+             "always reads or stores")
+    single = lambda better: (len(pointers) < 2, "all addresses come from one argument, and "
+                             f"{better} says the same without a second array")
+    value = lambda better: (not arguments(f.result), "x0 is not computed from the address in an argument, so nothing here "
+                            f"shows that it is the address of an element, and {better} is the text for other results")
+    place = (not f.result & pointers, "x0 must hold the address of an element, but it is computed only from arguments "
+             "through which the function reads nothing, so one of these must hold the pointer or the end address of the array")
     count = (True, "all bits of another argument register must hold the number of elements or the end address")
     fixed = (f.shortest != f.longest, "the number of steps is one fixed number, but the paths differ" +
              (f" (from {f.shortest} to {f.longest})" if f.longest else " or there is a loop: the number of rounds must be fixed"))
-    form("Array", reading + [one, empty], needs=[count], weaker=idle)
-    form("ArrayLoop", reading + [one, empty], needs=[count], weaker=(
-        not other or f.loop is None, "there is no loop, and Array also gives the number of steps"))
-    form("TwoArrays", reading + [empty, two], needs=[count, (True, "both arrays have the same number of elements")])
-    form("Search", reading + [one, empty, place], needs=[count], weaker=idle)
-    form("SearchTwo", reading + [empty, two, place], needs=[count, (True, "both arrays have the same number of elements")])
-    form("Records", reading + [one, empty], needs=[count, (True, "the elements are records with named fields")], weaker=idle)
-    form("Tables", reading, needs=[fixed, (True, "each pointer leads to a fixed number of equal elements")], weaker=idle)
-    form("ReadsBlocks", reading, needs=[(True, "each pointer leads to one struct of fixed size, or may be 0")], weaker=idle)
+    form("Array", reading + [ends, empty], needs=[count, behind(loads)], weaker=[idle])
+    form("ArrayLoop", reading + [one, empty], needs=[count], weaker=[
+        idle, (f.loop is None, "there is no loop, and Array also gives the number of steps")])
+    same = (True, "both arrays have the same number of elements")
+    form("TwoArrays", reading + [empty], needs=[count, same], weaker=[idle, single("Array")])
+    form("Search", reading + [ends, empty], needs=[count, behind(loads), place], weaker=[idle, value("Array")])
+    form("SearchTwo", reading + [empty], needs=[count, same, place], weaker=[idle, value("TwoArrays"), single("Search")])
+    form("Records", reading + [one, empty], needs=[count, (True, "the elements are records with named fields")], weaker=[idle])
+    form("Tables", reading, needs=[fixed, (True, "each pointer leads to a fixed number of equal elements")], weaker=[idle])
+    form("ReadsBlocks", reading, needs=[(True, "each pointer leads to one struct of fixed size, or may be 0")], weaker=[idle])
 
     writing = basic + [(not stores, "the function stores nothing outside its stack"), framed, alone, far]
-    split = apart(stores)
-    target = (split, split and f"it has one destination, but words {split[0]['index']} and {split[1]['index']} store through different arguments")
-    both = apart(other)
+    target = several(stores, 2, "one destination", "store")
+    targets = several(stores, 3, "one destination and at most one end address", "store")
     given = [a for a in stores if arguments(a["value"]) - pointers]
     words = [a for a in other if a["size"] < 4]
     narrow = (words, f"the elements have 32 bits, but {at(words)} uses fewer")
     form("InPlace", writing + [target,
-         (both, both and f"it has one pointer, but words {both[0]['index']} and {both[1]['index']} use different arguments"),
-         (given, f"the new contents may depend on the old contents only, but {at(given)} stores something made from another argument")],
-         needs=[fixed, narrow, (True, "the pointer leads to a fixed number of words of 32 bits")])
-    form("Writes", writing + [target, empty], needs=[count, (loads, "sources lie apart from the destination, or are the destination itself")])
-    form("Updates", writing + [target, empty], needs=[count, (loads, "sources lie apart from the destination, or are the destination itself")])
-    form("Overlap", writing + [target, empty, two], needs=[count, narrow])
+                               several(other, 2, "one pointer", "go")],
+         needs=[fixed, narrow, (True, "the pointer leads to a fixed number of words of 32 bits"),
+                (given, "the new contents must depend on the old contents only, so nothing of another argument may be left "
+                 f"in what {at(given)} stores")])
+    sources = (loads, "sources lie apart from the destination, or are the destination itself")
+    form("Writes", writing + [targets, empty], needs=[count, behind(stores), sources])
+    form("Updates", writing + [targets, empty], needs=[count, behind(stores), sources])
+    form("Overlap", writing + [target, empty], needs=[count, narrow], weaker=[single("Updates")])
     return [dict(form=f"{CLAIM}.{name}", fits=verdict, why=reasons) for name, verdict, reasons in out]
 
 

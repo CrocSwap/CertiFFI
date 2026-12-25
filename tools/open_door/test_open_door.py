@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Tests without Lean. The texts that the command writes are checked by Lean in a run of the tool."""
+"""Tests without Lean. They do not show that Lean accepts a written text or that `index build` works.
+After a change of `listing.lean` or index.lean, compile one written text and run `index build`."""
 import contextlib
 import io
 import json
@@ -69,8 +70,67 @@ class OpenDoorTests(unittest.TestCase):
         got = self.possible(0xF9400400, RET)
         self.assertEqual({"Tables", "ReadsBlocks"}, got)            # An array may be empty, but this always reads.
 
-    def test_store_of_an_argument_has_no_claim_text(self):          # str x1, [x0, #8]
-        self.assertEqual(set(), self.possible(0xF9000401, RET))
+    def verdict(self, form, *words):
+        report, _ = self.describe(*words)
+        return next((x["fits"], " ".join(x["why"])) for x in report["forms"] if x["form"].endswith("." + form))
+
+    def test_store_of_an_argument_must_not_change_the_new_contents(self):    # str x1, [x0, #8]
+        self.assertEqual({"InPlace"}, self.possible(0xF9000401, RET))
+        self.assertIn("nothing of another argument may be left in what word 0 stores", self.verdict("InPlace", 0xF9000401, RET)[1])
+        # ldr w2, [x0]; bfi x1, x2, #0, #32; str w1, [x0]; ret: x1 is only in bits that are not stored.
+        self.assertEqual("possible", self.verdict("InPlace", 0xB9400002, 0xB3407C41, 0xB9000001, RET)[0])
+
+    def test_the_end_address_is_no_second_array(self):
+        # cmp x0, x1; b.eq 5; ldr x2, [x0]; ldur x3, [x1, #-8]; add x0, x2, x3; ret
+        both = 0xEB01001F, 0x54000080, 0xF9400002, 0xF85F8023, 0x8B030040, RET
+        self.assertEqual("possible", self.verdict("Array", *both)[0])
+        self.assertIn("end address", self.verdict("Array", *both)[1])
+        self.assertEqual("no", self.verdict("ArrayLoop", *both)[0])          # These texts have no `ends`.
+        self.assertEqual("no", self.verdict("Records", *both)[0])
+        # cbz x3, 4; ldr x4, [x0]; ldr x5, [x1]; ldr x6, [x2]; ret
+        three = 0xB4000083, 0xF9400004, 0xF9400025, 0xF9400046, RET
+        self.assertEqual("no", self.verdict("Array", *three)[0])
+        # cmp x0, x1; b.eq 4; str xzr, [x0]; stur xzr, [x1, #-8]; ret
+        stores = 0xEB01001F, 0x54000060, 0xF900001F, 0xF81F803F, RET
+        for form, fits in dict(Writes="possible", Updates="possible", Overlap="no", InPlace="no").items():
+            self.assertEqual(fits, self.verdict(form, *stores)[0], form)
+
+    def test_search_reads_through_the_end_address_only(self):
+        # cmp x0, x1; b.eq 3; ldur x3, [x1, #-8]; ret: x0 comes back as it was.
+        fits, why = self.verdict("Search", 0xEB01001F, 0x54000040, 0xF85F8023, RET)
+        self.assertEqual("possible", fits)
+        self.assertIn("one of these must hold the pointer or the end address", why)      # Here x0 is the pointer.
+
+    def test_a_second_array_that_is_never_read_is_no_mistake(self):
+        words = 0xB4000042, 0xF9400000, RET                          # cbz x2, 2; ldr x0, [x0]; ret
+        for form in ("TwoArrays", "SearchTwo", "Overlap"):
+            self.assertNotIn("two pointers", self.verdict(form, *words)[1])
+        self.assertEqual(("weaker", "all addresses come from one argument, and Array says the same without a second array"),
+                         self.verdict("TwoArrays", *words))
+        self.assertEqual("weaker", self.verdict("SearchTwo", *words)[0])
+        self.assertEqual("weaker", self.verdict("Overlap", 0xB4000042, 0xB900001F, RET)[0])  # ... str wzr, [x0]
+
+    def test_a_loaded_address_is_no_different_argument(self):
+        # cbz x1, 4; ldr x2, [x0]; ldr x3, [x2]; ldr x4, [x1]; ret
+        for form in ("ArrayLoop", "Records"):
+            why = self.verdict(form, 0xB4000081, 0xF9400002, 0xF9400043, 0xF9400024, RET)[1]
+            self.assertIn("words 1 and 3 read through different arguments", why)
+        # cbz x1, 3; ldr x2, [x0]; ldr x3, [x2]; ret
+        fits, why = self.verdict("Records", 0xB4000061, 0xF9400002, 0xF9400043, RET)
+        self.assertEqual("no", fits)
+        self.assertNotIn("different arguments", why)
+
+    def test_a_branch_at_the_end_runs_past_it(self):
+        report, _ = self.describe(0xD2800000, 0xB4FFFFE0)            # mov x0, #0; cbz x0, 0
+        self.assertEqual([], report["calls"])
+        self.assertIn("runs past the end", self.verdict("Scalar", 0xD2800000, 0xB4FFFFE0)[1])
+        report, _ = self.describe(ADD, 0x14000001, others={"g": (RET,)})      # add; b g
+        self.assertEqual([True], [call["tail"] for call in report["calls"]])
+
+    def test_a_called_function_may_change_x18(self):
+        report, _ = self.describe(0x94000002, RET, others={"g": (RET,)})
+        self.assertIn("x18", report["instructions"][0]["writes"])
+        self.assertNotIn("x19", report["instructions"][0]["writes"])
 
     def test_loaded_pointer_has_no_claim_text(self):                # ldr x0, [x0]; ldr x0, [x0]
         self.assertEqual(set(), self.possible(0xF9400000, 0xF9400000, RET))
