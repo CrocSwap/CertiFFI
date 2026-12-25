@@ -156,7 +156,8 @@ def opened():
 def page(core):
     out = ["# Lemmas and definitions for a proof by hand: the core list", "",
            "Made by `tools/open_door/index.py` from the compiled library. Do not edit. The names come from "
-           "`tools/open_door/core.txt`: what the proofs of 18 accepted example programs use, and the claim texts. "
+           "`tools/open_door/core.txt`: what the proofs of 18 accepted example programs use, the claim texts, "
+           "and what proofs by hand needed. "
            "All other names: `python3 -B -m tools.open_door.index find`.", "",
            "Every name begins with `CertiFFI.Card.`, left out in the headings. The statements suppose:", "", "```lean", opened(), "```", ""]
     groups = {key: [e for e in core if e["purpose"] == key] for key in PURPOSES}
@@ -232,7 +233,8 @@ def main(argv=None):
     look.add_argument("folder", type=Path)
     look.add_argument("words", nargs="*")
     look.add_argument("--purpose", choices=PURPOSES)
-    look.add_argument("--op", choices=sorted(TABLE), help="instruction, as `op` in the JSON of the listing command")
+    look.add_argument("--op", choices=sorted(TABLE), help="only the step lemmas of this instruction, named as `op` in the JSON of the listing "
+                      "command; they conclude Timed. Not for what is around a step, such as ReadOK")
     look.add_argument("--concludes", metavar="NAME", help="what the theorem gives, for example ReadOK")
     look.add_argument("--core", action="store_true", help="the core list only")
     look.add_argument("--limit", type=int, default=20)
@@ -249,6 +251,12 @@ def main(argv=None):
         else:
             print(f"-- {e['kind']}, {e['purpose']}, {e['module']}:{e['line']}\n{e['source'] and e['name'] + chr(10) + e['source'] or e['statement']}\n")
     print(f"{len(found)} found" + (f", {args.limit} shown" if len(found) > args.limit else ""), file=sys.stderr)
+    if not found:
+        asked = dict(purpose=args.purpose, op=args.op, concludes=args.concludes)
+        alone = [(f"--{key} {value}", find(entries, **{key: value})) for key, value in asked.items() if value]
+        alone += [(word, find(entries, [word])) for word in args.words] + [("--core", find(entries, core=True))] * args.core
+        if len(alone) > 1:
+            print("Each part alone: " + ", ".join(f"{name}: {len(some)}" for name, some in alone), file=sys.stderr)
     return 0 if found else 1
 
 

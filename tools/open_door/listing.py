@@ -3,7 +3,7 @@
 
     python3 -B -m tools.open_door.listing --elf PROGRAM --function NAME --out DIR
 
-NAME.lean holds the address and the instructions as Lean definitions. NAME.json holds the same for programs,
+OpenDoor/NAME.lean in DIR holds the address and the instructions as Lean definitions. OpenDoor/NAME.json holds the same for programs,
 the number of steps, and the claim texts of the library with the reason why each could fit or does not.
 
 This is a reading aid and proves nothing. The verdicts on the claim texts come from a plain reading of the
@@ -408,10 +408,13 @@ def main(argv=None):
     except (ValueError, OSError) as exc:
         print(f"REFUSED: {exc}", file=sys.stderr)
         return 2
-    args.out.mkdir(parents=True, exist_ok=True)
-    (args.out / f"{args.function}.json").write_text(json.dumps(report, indent=1, ensure_ascii=False) + "\n")
-    if text is not None:
-        (args.out / f"{args.function}.lean").write_text(text)
+    folder = args.out / "OpenDoor"                          # So `import OpenDoor.NAME` finds it from DIR.
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / f"{args.function}.json").write_text(json.dumps(report, indent=1, ensure_ascii=False) + "\n")
+    if text is None:
+        (folder / f"{args.function}.lean").unlink(missing_ok=True)   # An older text would look like the answer.
+    else:
+        (folder / f"{args.function}.lean").write_text(text)
     for gap in report["gaps"]:
         print(f"word {gap['index']}: {gap['why']}")
     for form in report["forms"]:

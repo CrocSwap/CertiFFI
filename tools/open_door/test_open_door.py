@@ -1,5 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Tests without Lean. The texts that the command writes are checked by Lean in a run of the tool."""
+import contextlib
+import io
 import json
 from pathlib import Path
 import re
@@ -103,6 +105,24 @@ class OpenDoorTests(unittest.TestCase):
         self.assertIsNone(text)
         self.assertEqual([0], [gap["index"] for gap in report["gaps"]])
         self.assertEqual([], report["forms"])
+
+    def test_files_lie_where_lean_looks_and_no_old_text_stays(self):
+        with tempfile.TemporaryDirectory() as folder:
+            elf, out = Path(folder) / "p.elf", Path(folder) / "out"
+            for words, code, files in (((ADD, RET), 0, ["f.json", "f.lean"]), ((0, RET), 1, ["f.json"])):
+                elf.write_bytes(program({"f": words}))
+                with contextlib.redirect_stdout(io.StringIO()):
+                    self.assertEqual(code, listing.main(["--elf", str(elf), "--function", "f", "--out", str(out)]))
+                self.assertEqual(files, sorted(x.name for x in (out / "OpenDoor").iterdir()))
+
+    def test_nothing_found_names_the_parts(self):
+        with tempfile.TemporaryDirectory() as folder:
+            rows = [dict(name=n, statement="", doc=None, purpose="step", ops=o, conclusion=[c], core=False)
+                    for n, o, c in (("a", ["ldp"], "Timed"), ("b", [], "ReadOK"))]
+            (Path(folder) / "index.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
+            with contextlib.redirect_stderr(io.StringIO()) as said:
+                self.assertEqual(1, index.main(["find", folder, "--op", "ldp", "--concludes", "ReadOK"]))
+            self.assertIn("Each part alone: --op ldp: 1, --concludes ReadOK: 1", said.getvalue())
 
     def test_text_depends_on_file_and_function_only(self):
         self.assertEqual(self.describe(ADD, RET), self.describe(ADD, RET))
