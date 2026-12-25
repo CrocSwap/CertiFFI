@@ -44,7 +44,7 @@ If it refuses, **read the reason first.** There are two kinds.
 
 Don't change a check in the tool or in the library. If a command below refuses your function, that is the end of this way. Report it.
 
-Not supported here: calls of other functions, jumps through a register, vector instructions, and an instruction that the library has no rule for. `listing` or `paths` refuses these and says so.
+Not supported here: calls of other functions (the tool itself accepts some of them, see [Several functions](../MATRIX.md#several-functions-and-calls-between-them)), jumps through a register, vector instructions, and an instruction that the library has no rule for. `listing` or `paths` refuses these and says so.
 
 ## 2. Numbers only: let the tool ask the questions
 
