@@ -1148,6 +1148,8 @@ Pass 1 ends at `models NAME`. Do not add lemmas, proofs or simp attributes. The 
 
 In a reduction over one array, pass 1 also tries the proof with your helper definitions unfolded, for example `larger` in `xs.foldl larger 0`. It unfolds only `def`s of your own that the model uses, and only if they are in the same file and the file has no `namespace` or `section`. A recursive helper stays closed. If the goal remains, it shows the helper by its name.
 
+For a function that reads structs, pass 1 at last compares the result bit by bit. This closes goals that differ only in how they pick, move or join bits: masks, shifts by a fixed number, rotations, `++`, sign extension, byte order. It does not help with a sum or a product of two fields, nor with a shift by a field.
+
 Compilers often join a chain of `|||`, `^^^`, `&&&` or `+` in pairs, so the program and the model may differ in brackets and order. Pass 1 tries to match the two, for tables as its last step. With tables of 32-bit words such a goal still remains.
 
 If an argument is narrower than its register, a line such as `low_x : BitVec.setWidth 16 x✝ = x` can stand above the goal. Then `x✝` is the whole 64-bit register, and `x` is your argument, its low 16 bits. Try only numbers that fit this line. If the goal is false only for other numbers, that says nothing against your model.

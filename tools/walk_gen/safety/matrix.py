@@ -459,6 +459,42 @@ CHAIN = ("gt_iff_lt, ge_iff_le, ne_eq, ← BitVec.not_lt, ← Int.not_lt, ite_no
          f"BitVec.add_comm, {BRANCH}.subIf, {BRANCH}.addIf")
 
 
+# Two words are equal if all their bits are. For goals that differ in how they pick, move or join bits: masks, shifts by
+# a number, rotations, `++`, sign extension, byte reversal, products with a power of two, also inside a condition. Each
+# bit becomes a statement about single bits of the arguments. The first one that does not hold ends the attempt.
+# `first` does not catch a heartbeat limit, so `maxSteps` and the limits of grind keep the attempt below it.
+_LANE = ("(fun (x : BitVec 32) (a b : Nat) (y : BitVec 32) => (~~~(((BitVec.allOnes 8).zeroExtend 32) <<< b) &&& y) ||| "
+         "(((x.extractLsb' a 8).zeroExtend 32) <<< b))")
+_LOG = "k.toNat = 2 ^ k.toNat.log2"
+SAME_BITS = (
+    "((have reversed : ∀ v : BitVec 64, CertiFFI.Card.Entry.CallSafety.Scalar.reverseValue false v = "
+    + "((LANE (v.setWidth 32) 24 0 (LANE (v.setWidth 32) 16 8 (LANE (v.setWidth 32) 8 16 "
+      "(LANE (v.setWidth 32) 0 24 0)))).setWidth 64) := fun _ => rfl); ".replace("LANE", _LANE) +
+    f"(have times : ∀ {{w : Nat}} (x k : BitVec w), {_LOG} → x * k = x <<< k.toNat.log2 := (by intro w x k h; "
+    "have e : k = BitVec.twoPow w k.toNat.log2 := (by apply BitVec.eq_of_toNat_eq; "
+    "exact ((BitVec.toNat_twoPow ..).trans ((congrArg (· % 2 ^ w) h.symm).trans (Nat.mod_eq_of_lt k.isLt))).symm); "
+    "exact (congrArg (x * ·) e).trans (BitVec.mul_twoPow_eq_shiftLeft ..))); "
+    f"(have times' : ∀ {{w : Nat}} (x k : BitVec w), {_LOG} → k * x = x <<< k.toNat.log2 := "
+    "fun x k h => (BitVec.mul_comm k x).trans (times x k h)); "
+    "(have choice : ∀ {w : Nat} (c : Prop) [Decidable c] (a b : BitVec w) (i : Nat), (if c then a else b).getLsbD i = "
+    "if c then a.getLsbD i else b.getLsbD i := (by intros; split <;> rfl)); "
+    "(have joined : ∀ {n m : Nat} (x : BitVec n) (y : BitVec m) (i : Nat), BitVec.getLsbD (no_index (x ++ y)) i = "
+    "if i < m then y.getLsbD i else x.getLsbD (i - m) := fun x y i => BitVec.getLsbD_append); "
+    "(have decTrue : ∀ h : Decidable True, @decide True h = true := fun h => match h with | .isTrue _ => rfl | .isFalse n => (n trivial).elim); "
+    "(have decFalse : ∀ h : Decidable False, @decide False h = false := fun h => match h with | .isFalse _ => rfl | .isTrue f => f.elim); "
+    "(try simp (disch := decide +kernel) only [times, times']); "
+    "simp (maxSteps := 200000) (disch := decide) only [reversed, choice, BitVec.eq_of_getLsbD_eq_iff, Nat.forall_lt_succ_right, "
+    + ", ".join("BitVec.getLsbD_" + n for n in
+                "or and xor not shiftLeft ushiftRight setWidth allOnes extractLsb' signExtend rotateRight rotateLeft "
+                "ofNat zero of_ge".split()) +
+    ", joined, BitVec.zeroExtend_eq_setWidth, BitVec.msb_eq_getLsbD_last, ← BitVec.getLsbD_eq_getElem, "
+    "Nat.testBit_eq_decide_div_mod_eq, BitVec.reduceToNat, Nat.reduceLog2, Nat.reducePow, Nat.reduceDiv, Nat.reduceMod, "
+    "Nat.reduceAdd, Nat.reduceSub, Nat.reduceLT, Nat.reduceLeDiff, Nat.reduceEqDiff, Nat.not_lt_zero, false_implies, implies_true, decTrue, decFalse, "
+    "decide_false, Bool.and_true, Bool.true_and, Bool.and_false, Bool.false_and, Bool.or_false, Bool.false_or, Bool.not_true, "
+    "Bool.not_false, Bool.false_eq_true, Bool.true_eq_false, ↓reduceIte, and_true, true_and] "
+    "<;> (repeat' apply And.intro) <;> first | rfl | grind only)")
+
+
 def _names(text, keyword):
     """Definitions in the author's file that are visible by their plain name."""
     masked = typed_spec._headers(text)
@@ -508,7 +544,7 @@ def _scalar_start(fn, model, words, short=False):
     return f"first | ({first} <;> {CASES}) | ({first} <;> {ONE_BIT} <;> {CASES}) | ({opened}; "
 
 
-def _scalar(fn, model, words, rules, hidden, cases=1, *, helpers=(), types=(), fields="", short=False):
+def _scalar(fn, model, words, rules, hidden, cases=1, *, helpers=(), types=(), fields="", bits="", short=False):
     """Compare the values case by case, before broad simp can reorder them.
 
     The low bits of a register that holds a narrow argument get the name of that
@@ -516,7 +552,8 @@ def _scalar(fn, model, words, rules, hidden, cases=1, *, helpers=(), types=(), f
     alternative always succeeds and leaves the goal that the author sees, without
     the names of the library in it. A failed grind reports a contradiction goal, so
     it backtracks to the simplified equality. Lean still checks closure. The short
-    form only has the steps that lead to that goal. fields: rules for the fields of structs.
+    form only has the steps that lead to that goal. fields: rules for the fields of structs. bits: one more attempt, directly
+    before the last one. It costs time only for goals that none of the attempts before it closes.
     """
     plain, conditions = PLAIN + ", " + BITS + fields, CONDITIONS + fields
     if words:
@@ -540,6 +577,9 @@ def _scalar(fn, model, words, rules, hidden, cases=1, *, helpers=(), types=(), f
     return (f"first | ({chain}) | ({opened}; (try simp [{model}, {conditions}]) <;> "
             f"{BLOCK_CASES}) | ({opened}; simp [{rules}, {hidden}] <;> first | rfl | grind only) "
             f"| ({opened}; (try simp [{model}, {conditions}]) <;> {ONE_BIT} <;> {BLOCK_CASES}) "
+            # Without the names: bits of an argument and of its register are only equal if both are bits of the register.
+            + (f"| (unfold {fn}.scalarValue; (try simp only [{plain}]); (try simp [{model}, {conditions}]) <;> {bits}) "
+               if bits else "") +
             f"| ({opened}; (try simp [{rules}]) <;> first | rfl | grind only | skip)")
 
 
@@ -565,7 +605,7 @@ def _structs(text, fn, model, a, cases, short):
     rules = ", ".join([model, *helpers, "BitVec.xor_comm", "BitVec.add_comm", "BitVec.mul_comm",
                        f"{scalar}.shiftFactor", "BitVec.or_comm", CONDITIONS])
     proof = _scalar(fn, model, {n.name: n.bits for n in a.numbers if n.bits < 64}, rules, hidden, cases,
-                    helpers=helpers, types=_names(text, "abbrev"), fields=fields, short=short)
+                    helpers=helpers, types=_names(text, "abbrev"), fields=fields, bits=SAME_BITS, short=short)
     split = [f"(rcases {p.name} with _ | {p.name})" for p in a.structs if p.null]
     named = "".join(f"; (try rw [show {place} = {name} from rfl])" for place, name in struct_text.places(a))
     return " <;> ".join([*split, f"(({proof}){named})"])

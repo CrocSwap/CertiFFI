@@ -157,6 +157,16 @@ class PassOneTests(unittest.TestCase):
         self.assertEqual(matrix.author(text, "Test", 1, short=True)[0], author(text).replace(last, "\n"))
         self.assertNotIn("ac_rfl", matrix.author(text + " by rfl", "Test", 2)[0])
 
+    def test_bits_of_structs_are_tried_before_the_goal_is_shown(self):
+        text = (HEAD.replace("AAPCS64\n", "AAPCS64\n  struct Token size 8 [kind : U8 @ 0, len : U32 @ 4]\n") +
+                "def model (t : Token) : U32 := t.len\n"
+                "certify Demo.f (t : roStruct Token @ x0) returns U32 @ x0 frame 0 keeps abi models model")
+        before, after = author(text).split(matrix.SAME_BITS)
+        self.assertGreater(before.count(" | "), 3)
+        self.assertEqual(after.count(" | ("), 1)
+        self.assertNotIn(matrix.SAME_BITS, matrix.author(text, "Test", 1, short=True)[0])
+        self.assertNotIn(matrix.SAME_BITS, author(table_text(4, "a[0]?.getD 0")))
+
     def test_goals(self):
         text, all_ = goals(), list(cases())
         self.assertEqual((text.count("example"), text.count("fail_if_success")), (len(all_), sum(not c[-1] for c in all_)))
