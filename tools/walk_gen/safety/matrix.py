@@ -1119,6 +1119,26 @@ def _group_forward(line, start):
     return start + len(m[0]) if m else None
 
 
+def _arithmetic_width(operand, width):
+    """The width of arithmetic on arguments that all have one width, such as `(a + b)`, or None."""
+    if "++" in operand or not re.fullmatch(r"(?:[\w'\s()+*/%#-]|&&&|\|\|\||\^\^\^|~~~|<<<|>>>)+", operand):
+        return None
+    widths = {width(v) for v in re.findall(r"(?<![\w'#])[^\W\d][\w']*", operand)}
+    widths |= {int(n) for n in re.findall(r"#(\d+)", operand)}
+    return widths.pop() if len(widths) == 1 else None
+
+
+def _wider(code, bits):
+    """Whether the author file may use a word of more than `bits` bits. In doubt it says yes: a width that is no written
+    number, words put together, or a type of the tool with more bits."""
+    if re.search(r"\+\+|\b(?:append|concat|cons|replicate|shiftLeftZeroExtend)\b|<<<\s*\(?\s*BitVec\b", code):
+        return True
+    named = rf"\b(?:BitVec|signExtend|ofNat|ofInt|allOnes|twoPow|{'|'.join(_CUTS)})\b(?!\.)\s*(\d+)?"
+    return (any(not m[1] or int(m[1]) > bits for m in re.finditer(named, code))
+            or any(int(n) > bits for n in re.findall(r"#(\d+)|\b[A-Z](\d+)\b", code) for n in n if n)
+            or any(w > bits and re.search(rf"\b{re.escape(name)}\b", code) for name, w in _WIDTHS.items()))
+
+
 def own_lines(text):
     """Row 65: the places for the notes on a cut number and on an argument minus a written number, in the order of
     the author file. Each place: kind ("cut" or "minus"), model, line, text as written, and its numbers."""
@@ -1163,8 +1183,9 @@ def own_lines(text):
                 operand = line[m.end():end] if end is not None else None
             if operand is None:
                 continue
-            known = width(operand) if re.fullmatch(r"[\w']+", operand) else None
-            if known and n >= known:
+            known = (width(operand) if re.fullmatch(r"[\w']+", operand) else
+                     _arithmetic_width(operand, lambda v: None if v in again.get(model, ()) else width(v)))
+            if known and n >= known or not known and not _wider(blank, n):
                 continue  # Nothing is lost.
             out.append(dict(kind="cut", model=model, line=number, text=" ".join(line[start:end].split()), bits=n))
         for m in re.finditer(rf"([^\W\d][\w']*)\s*-\s*({_WRITTEN})(?![\w#.])", line):

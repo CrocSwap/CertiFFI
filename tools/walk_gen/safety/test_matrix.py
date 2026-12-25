@@ -1410,6 +1410,23 @@ class OwnLineTests(unittest.TestCase):
         self.assertEqual(self.notes("def f (x : U32) : U := x.setWidth 64\n"), [])
         self.assertEqual(self.notes("def f (x : U32) : U := BitVec.zeroExtend 64 x\n"), [])
         self.assertIn("keeps only the low 8 bits", self.notes("def f (x : U) : U := (x.truncate 8).setWidth 64\n")[0])
+        # tester-e967, fan-attack, R3: these widen, too. Main said that a number is cut.
+        for body in ("(a + b)", "(a * 3 + b)", "(~~~a &&& 0xff#32)", "(f a)", "(if a < b then a else b)", "d.amount",
+                     "(xs.foldl f 0)", "(a.setWidth 64 * b.setWidth 64)"):
+            self.assertEqual(self.notes(f"def mix (a b : U32) (d : T) : U := {body}.setWidth 64\n"), [], body)
+        self.assertEqual(self.notes("def f (a b : U32) : U :=\n  let c := a + b\n  c.setWidth 64\n"), [])
+        self.assertEqual(self.notes("def f (a b : U32) (k : BitVec 128) : U := (a + b).setWidth 64\n"), [])
+
+    def test_cut_is_kept(self):
+        """R3 1429: these are cuts, or may be."""
+        for body in ("(a b : U) : U := ((a.setWidth 128 * b.setWidth 128) >>> 64).setWidth 64",
+                     "(a b : U) : U :=\n  let p := a.setWidth 128 * b.setWidth 128\n  (p >>> 64).setWidth 64",
+                     "(a b : U) : U32 := (a + b).setWidth 32", "(a b : U32) : U32 := (a ++ b).setWidth 32",
+                     "(a b : U32) : U32 := (a +++ b).setWidth 32", "(a b : U32) : U8 := (a + b).setWidth 8",
+                     "(a b : U32) : U8 := (a * b).setWidth 8", "(a : U32) (b : U) : U32 := (f a b).setWidth 32",
+                     "(a : U32) : U32 :=\n  let a := g a\n  (a + 1).setWidth 32", "(a : BitVec n) : U := (a + 1).setWidth 64",
+                     "(a : U32) : U32 := (5#64 >>> a).setWidth 32", "(a b : U) : U := (a ++ b).setWidth 64"):
+            self.assertIn("keeps only the low", "".join(self.notes(f"def f {body}\n")), body)
 
     def test_minus(self):
         self.assertEqual(self.notes("def f (x : U) : U := x - 100\n"), [
