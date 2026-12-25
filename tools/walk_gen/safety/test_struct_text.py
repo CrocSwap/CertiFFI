@@ -67,7 +67,9 @@ class StructTextTests(unittest.TestCase):
                 "alignment of the struct, and the place and size of each field in the `struct` line. So they also find "
                 "exchanged names of fields. They do not find a wrong "
                 "sign or a field that you left out, nor in Rust a field that is not an integer. For a float or an array the certificate speaks "
-                "about the raw bits. A successful compile says nothing about an ELF file that was built from another source or with "
+                "about the raw bits. They also do not look at the parameters of your function. Compare them with the certify "
+                "line yourself: each parameter must point to the struct that the certify line names for its register. The tool "
+                "does not notice another struct with the same layout. A successful compile says nothing about an ELF file that was built from another source or with "
                 "other flags. If you change the source or build again, run the tool again on the new file.\n",
                 "If an assertion about a size, an offset or the alignment fails, the certificate is about another layout. "
                 "Correct the `struct` line and run the tool again. In C, if only `field types` fails, a field is not an integer in your source, such as a `double`. The certificate then "
