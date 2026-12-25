@@ -97,8 +97,8 @@ theorem agree_comp [IsaWitness.ModelIface.ModelFacts.Model.LocFrame.Restore.Fact
     rw [List.mem_singleton] at hl'; subst hl'; exact h1 l' hl)
     (fun l' hl' => by rw [List.mem_singleton] at hl'; subst hl'; exact h2 l' hl)
 
-theorem keepLocs_reach : ∀ l ∈ keepLocs, ∀ x ∈ prefixFp ++ fetchFp ++ userMidFp,
-    x.overlaps l = false := by
+theorem keepLocs_reach : ∀ l ∈ keepLocs, ∀ x ∈ prefixFp ++ fetchFp ++
+    IsaWitness.ModelIface.Step.S3ExecChain.userMidFp, x.overlaps l = false := by
   decide +kernel
 
 theorem keepLocs_end : ∀ l ∈ keepLocs, ∀ x ∈ endFp, x.overlaps l = false := by

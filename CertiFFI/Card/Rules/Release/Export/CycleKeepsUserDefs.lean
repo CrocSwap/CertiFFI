@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import IsaWitness.Cycle.Export.InstructionData.Proof.InstrFrame.CfgLocs
 public import IsaWitness.Cycle.Export.InstructionData.Proof.InstrFrame.Locs
 public import IsaWitness.Cycle.Export.InstructionData.Proof.S3V2.Class
 public import IsaWitness.ModelIface.Arch.Interface.S3Fetch
