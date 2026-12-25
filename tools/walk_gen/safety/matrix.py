@@ -452,6 +452,15 @@ ONE_BIT = ("(have oneOff : ∀ {w : Nat} (m k c : BitVec w), (~~~k).toNat = 2 ^ 
            "simp (disch := decide +kernel) only [oneOff]; "
            "(try simp only [BitVec.reduceNot, BitVec.reduceAnd, BitVec.reduceOr, BitVec.reduceEq, "
            "true_and, false_and, or_assoc]))")
+# Packed bit fields. A shift moves inside a mask, then both sides are compared one bit at a time. A sum or a product
+# is a name here. The first bit that differs ends the attempt, so other goals cost little. It is the first attempt, since
+# the others can use up the budget on such a goal.
+PACKED = ("BitVec.ushiftRight_and_distrib, BitVec.shiftLeft_and_distrib, BitVec.reduceUShiftRight, BitVec.reduceHShiftRight, "
+          "BitVec.reduceShiftLeft, BitVec.reduceHShiftLeft, BitVec.reduceAnd, BitVec.reduceOr, BitVec.ofNat_eq_ofNat, "
+          "BitVec.natCast_eq_ofNat, List.getElem?_eq_getElem, Option.getD_some")
+BITWISE = ("first | done | (apply BitVec.eq_of_getLsbD_eq; intro i hi; "
+           "(repeat (first | (exfalso; omega) | (rcases i with _ | i; · (simp [BitVec.getLsbD_rotateRight, "
+           "BitVec.getLsbD_setWidth, BitVec.getLsbD_extractLsb', Bool.or_comm, Bool.or_left_comm, Bool.or_assoc]; done)))); done)")
 # Turn every comparison the same way round and name each intermediate value once. Equal values
 # share a name, so two chains of conditional updates agree step by step, in any order of the
 # steps, without following their combinations.
@@ -545,12 +554,24 @@ def _low(words, keep):
     return [(x, bits, f"(try generalize {f'low_{x} : ' * keep}BitVec.setWidth {bits} {x} = {x})") for x, bits in words.items()]
 
 
-def _scalar_start(fn, model, words, short=False):
+def _packs(text):
+    """Whether the author's functions shift, and mask or join."""
+    code = typed_spec._headers(text)
+    return any(op in code for op in ("&&&", "|||")) and any(op in code for op in ("<<<", ">>>"))
+
+
+def _packed(names):
+    """The steps for packed bit fields. names: the author's functions that are unfolded."""
+    return f"(try simp (disch := omega) only [{', '.join(names)}, {PACKED}]); {BITWISE}"
+
+
+def _scalar_start(fn, model, words, short=False, packed=(), products=False):
     """Compare the values case by case, before broad simp can reorder them.
 
     A residual goal backtracks to the regular scalar tactic, which also prints it.
     The low bits of a register that holds a narrow argument get the name of that
     argument. The upper bits do not occur in a goal that can be proved.
+    packed has the functions of an author who packs bit fields. products: the code may multiply.
     """
     plain, conditions = PLAIN, CONDITIONS
     if set(words.values()) & {8, 16}:
@@ -558,11 +579,17 @@ def _scalar_start(fn, model, words, short=False):
         conditions += f", {NARROW}"
     opened = (f"unfold {fn}.scalarValue; (try unfold {fn}.branchTaken); (try unfold {fn}.onTaken); (try unfold {fn}.onFall); "
               f"(try simp only [{plain}])")
+    # Bit by bit, a narrow argument keeps its link to the register. The code may read both.
+    linked = opened
     opened += "".join(f"; {name}" for _, _, name in _low(words, short))
     if short:
         return f"({opened}; "
     first = f"{opened}; (try simp [{model}, {conditions}])"
-    return f"first | ({first} <;> {CASES}) | ({first} <;> {ONE_BIT} <;> {CASES}) | ({opened}; "
+    # A product of the machine is read before anything rewrites its factors.
+    value = f"unfold {fn}.scalarValue; "
+    machine = f"(try simp (disch := decide +kernel) only [{divide_value.MACHINE}]); " if products else ""
+    bits = f"({linked.replace(value, value + machine, 1)}; {_packed(packed)}) | " if packed else ""
+    return f"first | {bits}({first} <;> {CASES}) | ({first} <;> {ONE_BIT} <;> {CASES}) | ({opened}; "
 
 
 def _scalar(fn, model, words, rules, hidden, cases=1, *, helpers=(), types=(), fields="", bits="", short=False):
@@ -739,6 +766,7 @@ def _author(text, ns, attempt, cases=None, *, short=False, divided={}):
     require(len(interfaces) == 1, "declare exactly one function")
     name, = interfaces
     arr = kind not in (None, "values") or interfaces[name].length is not None
+    packs = _packs(text) and (not arr or kind == "table")
     rendered = preamble(ns, budget=(kind in ("fixed", "values", "struct") or name in (cases or ())) and attempt == 1) + text
     masked = typed_spec._headers(text).rstrip()
     require(re.search(rf"(?m)^[ \t]*layout[ \t]+{re.escape(layout)}[ \t]+from[ \t]+"
@@ -755,16 +783,21 @@ def _author(text, ns, attempt, cases=None, *, short=False, divided={}):
         if kind == "values":
             rendered += value_tactic.tactic(text, interfaces[name], match[1], short)
             return rendered, layout, name, arr
+        packed = [match[1], *(n for n in _helpers(text) if n != match[1])] if packs else ()
         if kind == "table":
             table = table_spec.TABLE
             # The two sides may still differ in brackets and order. A failed ac_rfl leaves the goal as it was, and
             # with_reducible keeps it from most computing with the numbers. It can still run into the heartbeat limit, which
             # `first` does not catch and `set_option` cannot change inside a proof. Then `show_goals` asks without it.
             last = "" if short else " <;> first | with_reducible ac_rfl | skip"
-            rendered += (f"\n    by simp (disch := first | omega | (simp only [*]; first | "
-                         f"exact {table}.mask_lt _ _ (by decide) | exact {table}.width_lt _ (by decide) "
-                         f"| decide)) only [{layout}.{name}.tableValue, {match[1]}, List.getElem?_eq_getElem, "
-                         f"Option.getD_some, dite_eq_left, {table}.low_index, BitVec.xor_comm]{last}\n")
+            tactic = (f"simp (disch := first | omega | (simp only [*]; first | "
+                      f"exact {table}.mask_lt _ _ (by decide) | exact {table}.width_lt _ (by decide) "
+                      f"| decide)) only [{layout}.{name}.tableValue, {match[1]}, List.getElem?_eq_getElem, "
+                      f"Option.getD_some, dite_eq_left, {table}.low_index, BitVec.xor_comm]")
+            if packed and not short:
+                rendered += f"\n    by first | ({tactic}; done) | ({tactic}; {_packed(packed)}) | ({tactic}{last})\n"
+            else:
+                rendered += f"\n    by {tactic}{last}\n"
             return rendered, layout, name, arr
         if kind == "struct":
             proof = _structs(text, f"{layout}.{name}", match[1], interfaces[name], (cases or {}).get(name, 1), short)
@@ -810,7 +843,7 @@ def _author(text, ns, attempt, cases=None, *, short=False, divided={}):
             rules += ", CertiFFI.Card.Walk.WordResult.low_widen"
             rules += f", {scalar}.shiftFactor, BitVec.or_comm, {CONDITIONS}"
         if not arr:
-            start = _scalar_start(f"{layout}.{name}", match[1], typed_spec.words(text, name), short)
+            start = _scalar_start(f"{layout}.{name}", match[1], typed_spec.words(text, name), short, packed, name in divided)
         # Failed grind reports a contradiction goal. Backtrack so the author
         # sees the simplified value equality instead. Lean still checks closure.
         finish = "" if arr else ")" if short else " <;> first | rfl | grind only | skip)"

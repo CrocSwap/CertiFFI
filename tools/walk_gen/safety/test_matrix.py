@@ -16,7 +16,7 @@ from unittest.mock import patch
 from . import certification, typed_spec, write_spec
 from .compose import Gap
 from .loop_paths import Path as Segment
-from . import matrix, result_regs
+from . import matrix, result_regs, scalar_value
 from .matrix import (author, author_errors, check_reading, decision, declared_shape, main, other_reading, record_command,
                      run_case, summary)
 
@@ -2336,6 +2336,78 @@ class CompiledTests(unittest.TestCase):
         again = matrix.from_compiled(text, [self.facts(longer=[longer])], out)
         self.assertEqual(len(again["own"]), 1)
 
+
+
+class PackedTests(unittest.TestCase):
+    """The step for packed bit fields (D3841). Whether Lean accepts it, only a real run shows."""
+    TEXT = """abbrev U := BitVec 64
+layout Demo from image using AAPCS64
+def field (x : U) : U := %s
+def put (c x : U) : U := (c &&& ~~~0xF00#64) ||| field x
+certify Demo.put (c : U @ x0) (x : U @ x1) returns x0 frame 0 keeps abi
+  models put"""
+    STEP = "apply BitVec.eq_of_getLsbD_eq"
+
+    def proof(self, body, **more):
+        return matrix.author(self.TEXT % body, "Test", 1, **more)[0].split("models put\n")[1]
+
+    def test_only_for_shifts_with_masks(self):
+        self.assertIn(self.STEP, self.proof("(x &&& 15) <<< 8"))
+        for body in ("x &&& 15", "x + 15 -- <<< 8"):
+            self.assertNotIn(self.STEP, self.proof(body), body)
+
+    def test_the_step_comes_first(self):
+        """The other attempts could use up the budget before it (pixman). They follow unchanged."""
+        text = self.proof("(x &&& 15) <<< 8")
+        plain = matrix._scalar_start("Demo.put", "put", {})
+        others = plain.removeprefix("first | ")
+        self.assertTrue(text.strip().startswith("by all_goals first | (unfold Demo.put.scalarValue; "))
+        self.assertLess(text.index(self.STEP), text.index(others))
+        self.assertEqual(text.count(self.STEP), 1)
+        self.assertTrue(text.rstrip().endswith("| skip)"))
+        self.assertIn("only [put, field, ", text)
+
+    def test_narrow_arguments_keep_their_register(self):
+        """The code of pixman reads bits of the whole register. With a new name for the low half they had no value."""
+        text = matrix._scalar_start("Demo.put", "put", {"x": 16}, packed=["put"])
+        step, others = text.split(self.STEP)
+        self.assertNotIn("generalize", step)
+        self.assertIn("generalize BitVec.setWidth 16 x = x", others)
+
+    def test_tables(self):
+        """sqlite3Get4byte: four bytes of a table, joined. The last step leaves the same goal as without this one."""
+        text = """abbrev U8 := BitVec 8
+abbrev U32 := BitVec 32
+layout Demo from image using AAPCS64
+def byteAt (p : List U8) (i : Nat) : U32 := (p[i]?.getD 0).setWidth 32
+def join (p : List U8) : U32 := (byteAt p 0 <<< 8) %s byteAt p 1
+certify Demo.get (p : roTable U8 @ x0 fixed 2) returns U32 @ x0 frame 0 keeps abi
+  models join"""
+        plain, packed = (matrix.author(text % op, "Test", 1)[0].split("models join\n")[1].strip() for op in ("+", "|||"))
+        self.assertNotIn(self.STEP, plain)
+        self.assertIn(self.STEP, packed)
+        self.assertTrue(packed.endswith(f" | ({plain.removeprefix('by ')})"))
+        short = matrix.author(text % "|||", "Test", 1, short=True)[0]
+        self.assertNotIn(self.STEP, short)
+        self.assertNotIn("ac_rfl", short)  # After a timeout, this one is asked for the goal.
+
+    def test_products_are_read_first(self):
+        """Without the division rules their library is not imported."""
+        text = self.proof("(x &&& 15) <<< 8")
+        self.assertNotIn("madd32", text)
+        text = matrix._scalar_start("Demo.put", "put", {}, packed=["put"], products=True)
+        self.assertLess(text.index("madd32"), text.index(self.STEP))
+        self.assertIn("unfold Demo.put.scalarValue; (try simp (disch := decide +kernel) only [", text)
+
+    def test_shifted_operations_are_proved_for_any_registers(self):
+        """With the state in the equation, Lean unfolded all steps before it (sqlite3Get4byte, D4063)."""
+        for tag in ("andShift", "orr", "eorShift", "bic", "bicsShift", "orn", "andsShift"):
+            for shift, amount in ((0, 0), (0, 8), (1, 8), (2, 8), (3, 8)):
+                with self.subTest(tag=tag, shift=shift, amount=amount):
+                    row = SimpleNamespace(tag=tag, fields=(0, shift, 2, amount, 1, 0))
+                    proof = scalar_value.logical_shift(row, "STATE", {1: "a", 2: "b"})[1]
+                    self.assertEqual(proof.count("STATE"), 1)
+                    self.assertTrue(proof.endswith(") STATE)"))
 
 
 class ByZeroTests(unittest.TestCase):
