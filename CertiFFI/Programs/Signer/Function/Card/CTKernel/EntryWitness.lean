@@ -285,8 +285,8 @@ private theorem ctEnv : Environment record (SignerFootprint record) kernel cs :=
     exact (ctMem (four ⟨i,hi⟩).1).trans (congrArg some (four ⟨i,hi⟩).2)
   have pending : IsaWitness.ModelIface.Arch.Export.QuietPoll.QuietPend cs.regs := by
     unfold IsaWitness.ModelIface.Arch.Export.QuietPoll.QuietPend; decide +kernel
-  exact ⟨rfl,pending,proc.policy.1,proc.policy.2.2.2.1,proc.filter,proc.policy.2.2.2.2,
-    proc.mode,quietAt (fun i hi => (ctMem (zeros ⟨i,hi⟩).1).trans (congrArg some (zeros ⟨i,hi⟩).2)),
+  exact ⟨rfl,pending,proc.policy.1,proc.policy.2.2.2.1,proc.filter,
+    proc.mode.1,quietAt (fun i hi => (ctMem (zeros ⟨i,hi⟩).1).trans (congrArg some (zeros ⟨i,hi⟩).2)),
     isolated,proc.registered,flags,proc.tagged⟩
 
 /-- Linked CT text runs through the end of ct_rfc6979_next. -/
@@ -636,7 +636,7 @@ private theorem witness_env :
     refine ⟨?_, fun va hva => hnb va (witness_scope_sub_foot hva)⟩
     rw [witnessState, patchGprSp_spaceContent]
     exact hr
-  exact ⟨rfl, hpending, he.threads, he.signals, he.filter, he.installed, he.mode, hquiet,
+  exact ⟨rfl, hpending, he.threads, he.signals, he.filter, he.mode, hquiet,
     he.isolated, he.registered, hflags, fun v hv => he.tagged v (witness_scope_sub_foot hv)⟩
 
 private theorem witness_entryU :

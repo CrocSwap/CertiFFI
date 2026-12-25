@@ -624,7 +624,7 @@ theorem ct0Witness : CT0Witness := by
       ((memS (flagsBytes ⟨i, hi⟩).1).trans (congrArg some (flagsBytes ⟨i, hi⟩).2))
   have env₂ : Environment record (SignerFootprint record) kernel s₂ :=
     ⟨by rw [regs₂]; exact x₁.env.level, by rw [regs₂]; exact x₁.env.pending, x₁.env.threads,
-      x₁.env.signals, x₁.env.filter, x₁.env.installed, x₁.env.mode, quiet₂, x₁.env.isolated,
+      x₁.env.signals, x₁.env.filter, x₁.env.mode, quiet₂, x₁.env.isolated,
       x₁.env.registered, flags₂, x₁.env.tagged⟩
   let e₂ : LArgs := ⟨⟨⟨a0⟩, ⟨a1⟩, ⟨a2⟩, ⟨a3⟩⟩, ⟨⟨b0⟩, ⟨b1⟩, ⟨b2⟩, ⟨b3⟩⟩,
     comparatorArg0, comparatorArg1, entry⟩

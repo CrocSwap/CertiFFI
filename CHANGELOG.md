@@ -7,8 +7,20 @@
   and `--interrupted` is not supported for it yet. The tool knows only the layout that you write in the header, not your
   C or Rust type. The pass message therefore has assertion lines for C and Rust. Compile them with your source: without
   them, nobody has checked that the layout is that of your type. The guide has a new section with an example.
+- **Pass 1 can now prove many divisions by a constant,** such as `a / 10` and `a % 10`, although compilers replace
+  them with a multiplication and a shift. The guide has a new section, "Division by a constant", with the limits.
+- **The pass message now warns if the caller may see fewer bits than the certificate covers.** The tool can't see the
+  return type in your source. With `returns x0`, the caller of an `int` function sees only the low 32 bits of the
+  certified value, and a pass for a `uint8_t` function can promise 300 where the caller sees 44. The theorem was true,
+  but the message did not say so. If you have a pass for a function that returns fewer bits than its return clause says,
+  check that the low bits of its model are what the caller needs.
 - The pass message now says in its second line that a pass covers only calls without an interrupt, a page fault
   or a signal. That was always so. Before, it stood in a long sentence further down.
+- The note on wrapping numbers now says that it reads the numbers as unsigned. Before, it only called a number "the
+  exact number". For signed numbers, such as a C `int`, that number could be wrong, and it could even be the wrong
+  result of the function itself. No pass was wrong. If you relied on such a note for signed numbers, look at the
+  case again. When it finds nothing, it now names some cases that it does not report, such as `x + 1` at the
+  largest value.
 - **The pass message now says which part of a result it does not check.** Some functions return a part of their
   result in X1. In C these are a struct of more than 8 bytes and a 128-bit number. In Rust it is common: `Option`,
   `Result` and pairs of numbers often come back in X0 and X1, even if they are small. For an `Option<u64>`, X0 says
@@ -116,6 +128,9 @@
   6979 passes the final check, and then the 65 output bytes, the recovery byte included, are the signature made with
   that nonce. Before, the claim allowed any usable one of the first 256 nonces, so a function that chose among them
   could meet it. `ctSignPageAddress` and its text are unchanged. The proof adds only new files.
+- The three results no longer ask that the signing program's system-call filter is installed and that the process is
+  barred from gaining new privileges. The proofs never used these two conditions. So the results can now also apply to
+  calls that the program makes before it locks itself down. We have not shown that they do.
 
 ## v0.1 (2026-12-22)
 
@@ -143,8 +158,9 @@
 - Change of 2026-12-24: v0.1 claimed its results also for runs that Linux pauses only for page faults.
   We no longer count that as a result of v0.1, for any of the three, because v0.1 has no worked example
   with a page fault. The theorems have not changed.
-- Addition of 2026-12-24: the results about the comparison don't cover the call that the signing program
-  itself makes, because it comes before the program has locked itself down. The README did not say so.
+- Addition of 2026-12-24: the v0.1 results about the comparison did not cover the call that the signing program
+  itself makes, because it comes before the program has locked itself down, and v0.1 asked for that. The
+  README did not say so.
 - Addition of 2026-12-24: if a virtual machine has run on the computer since it was started, it is possible
   that none of the three results applies, not even to a run without interruption. It can leave a value in
   MAIR_EL1, a hidden setting of the processor, that the conditions don't allow. The theorems have always

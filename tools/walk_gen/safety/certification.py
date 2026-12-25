@@ -2,8 +2,8 @@
 """Assemble checked instruction paths for symbols declared in a Lean source."""
 import re
 
-from . import (array_fold, exit_spec, known_call, known_return, linked, record_spec, scalar, scalar_flow, scalar_path,
-               struct_flow, struct_spec, table_lookup, table_spec, typed_spec, value_loop, witnesses, write_spec)
+from . import (array_fold, divide_value, exit_spec, known_call, known_return, linked, record_spec, scalar, scalar_flow,
+               scalar_path, struct_flow, struct_spec, table_lookup, table_spec, typed_spec, value_loop, witnesses, write_spec)
 from .compose import Gap, compose, scalar_imports
 from . import local_dispatch
 from .compose_render import branch_check
@@ -45,6 +45,15 @@ def cases(elf, source):
     _, interfaces = typed_spec.interfaces(source, strict=True)
     return {name: scalar_flow.cases(fn.rows) for name, fn in linked.load_image(elf, interfaces).items()
             if blocks(fn, interfaces[name])}
+
+
+def divided(elf, source):
+    """The declared functions that may divide by a constant, each with the steps that close its goal."""
+    if struct_spec.declared(source):  # The struct comparison has no steps for divisions yet: its goal stays open.
+        return {}
+    _, interfaces = typed_spec.interfaces(source, strict=True)
+    return {name: divide_value.closing(fn.rows, scalar_flow.cases(fn.rows)) for name, fn in linked.load_image(elf, interfaces).items()
+            if interfaces[name].length is None and divide_value.divides(fn.rows)}
 
 
 def blocks(fn, interface):
@@ -246,6 +255,9 @@ def generate(elf, source, namespace, *, author_module=None, author_namespace="")
                "CertiFFI.Card.Entry.CallSafety.LoopFold"]
     if not record and any(blocks(fn, interfaces[name]) for name, fn in functions.items()):
         imports.append("CertiFFI.Card.Entry.CallSafety.BranchValue")
+    if not record and any(interfaces[name].length is None and divide_value.divides(fn.rows)
+                          for name, fn in functions.items()):
+        imports.append(divide_value.LIBRARY)
     if any(fn.calls for fn in functions.values()):
         imports.append(known_call.LIBRARY)
     if called:

@@ -199,7 +199,7 @@ theorem environment {P : VA → Prop} (sub : ∀ v, P v → SignerFootprint reco
     change userMem stateH (up 0x50000840 + BitVec.ofNat 64 16 + BitVec.ofNat 64 i) = _
     rw [up_add,up_add,Nat.add_assoc]
     exact zeroAt (16 + i) (by omega)
-  exact ⟨rfl,pending,rfl,allBlocked pins,rfl,rfl,mode pins,quiet,isolated,
+  exact ⟨rfl,pending,rfl,allBlocked pins,rfl,(mode pins).1,quiet,isolated,
     ⟨32,pins.sig,rfl,Nat.le_refl _,by rw [areaNat]; decide⟩,flags,
     fun v hv => ProcessChecks.tagged pins record vv v (sub v hv)⟩
 

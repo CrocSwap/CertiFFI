@@ -30,8 +30,7 @@ structure Environment (r : LaunchRecord) (P : VA → Prop) (k : LinuxK) (s : Sta
   threads : k.threads = [r.tidOf r.main]
   signals : AllBlockableBlocked k (r.tidOf r.main)
   filter : r.fa = CertiFFI.Deploy.Seccomp.seccompFa
-  installed : k.seccompFilters = [SignerV1Filter.v2Prog]
-  mode : k.seccompStrict = false ∧ k.noNewPrivs = true
+  mode : k.seccompStrict = false
   quiet : LinuxQuiet (r.tidOf r.main) P k (userSide s)
   isolated : RseqCsIsolated (r.tidOf r.main) k
   registered : ∃ len sig, k.rseqReg (r.tidOf r.main) = some (r.rseqArea,len,sig) ∧

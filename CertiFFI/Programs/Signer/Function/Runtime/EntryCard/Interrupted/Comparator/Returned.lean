@@ -115,11 +115,6 @@ theorem exists_landed (h : FetchOk g0 sp0 memC) : ∃ t, Landed t := by
 /-- The features of the witness state. -/
 def features : Feature → Bool := featureAt (initial .comparator ∅).regs
 
-/-- The comparator interrupted any number of times on the measured chip, up to the fetch equation. -/
-theorem closed (h : FetchOk g0 sp0 memC) : ∃ t, Landed t ∧ t ≠ sC := by
-  obtain ⟨t, l⟩ := exists_landed h
-  exact ⟨t, l, moved l⟩
-
 /-- The comparator of the signer, interrupted `n` times for every `n`, on one machine. `t` is a state that
 a real return from the kernel reaches. The statement does not say that the interrupt steps of the runs
 end in `t`. The interrupts come at its entry, before the first instruction. The kernel

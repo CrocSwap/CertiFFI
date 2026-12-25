@@ -61,7 +61,7 @@ theorem quiet : LinuxQuiet (r.tidOf r.main) (ctFullScope layout args) k (userSid
 
 theorem env : Environment r (ctFullScope layout args) k (state i) := by
   have e := witnessFacts.1.env
-  exact ⟨e.level,e.pending,e.threads,e.signals,e.filter,e.installed,e.mode,quiet i,
+  exact ⟨e.level,e.pending,e.threads,e.signals,e.filter,e.mode,quiet i,
     e.isolated,e.registered,flags i,e.tagged⟩
 
 private theorem fromBytes (f : Nat → BitVec 8) (j : Fin 32) :

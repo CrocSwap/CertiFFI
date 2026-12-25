@@ -13,8 +13,9 @@ import subprocess
 from textwrap import indent
 import time
 
-from . import (flags, call_graph, certification, elfwords, exit_spec, known_call, linked, map_spec, map_witnesses, record_spec,
-               request_text, result_regs, struct_spec, struct_text, struct_witnesses, table_spec, typed_spec, user_text, value_loop,
+from . import (call_graph, certification, divide_value, elfwords, exit_spec, flags, known_call, linked, map_spec,
+               map_witnesses, record_spec, request_text, result_regs, struct_spec, struct_text, struct_witnesses, table_spec,
+               typed_spec, user_text, value_loop,
                value_tactic, value_trace, wraps, write_spec)
 from . import interrupted as interrupts
 from .loop_memory import EXTENDS_PRE
@@ -128,7 +129,7 @@ def shown(parts, spec):
 def vector(reason):
     """A word that no form can decode is often a vector instruction. The class is in bits 25 to 28.
 
-    The other frequent one is LDRSB, LDRSH or LDRSW that moves the pointer before it reads.
+    Other frequent ones are divisions, and LDRSB, LDRSH or LDRSW that moves the pointer before it reads.
     The post-index form decodes, so only the pre-index form reaches this test.
     """
     word = re.search(r"walker form at \S+ (0x[0-9a-f]{8})$", reason)
@@ -136,6 +137,12 @@ def vector(reason):
     # Bits 11:10 = 11 is the pre-index form. LDRSW (size 2) with bit 22 set is unallocated.
     if bits & 0x3FA00C00 == 0x38800C00 and bits >> 30 != 3 and not (bits >> 30 == 2 and bits >> 22 & 1):
         return f". This instruction {EXTENDS_PRE}"
+    if bits & 0x7FE0F800 == 0x1AC00800:  # UDIV, SDIV
+        return ". This instruction divides by a value in a register. The tool does not support that yet"
+    if bits & 0xFFE0FC00 == 0x9B407C00:  # SMULH
+        return (". This instruction gives the upper half of a signed 64-bit product. The tool does not support it yet. "
+                "Compilers often use it to divide a signed 64-bit number by a constant. The tool supports such a "
+                "division only if the constant is a power of two")
     if bits & 0x0C000000 != 0x0C000000:
         return ""
     return f". {flags.VECTOR}"
@@ -381,6 +388,17 @@ def _structs(text, fn, model, a, cases, short):
     return " <;> ".join([*split, f"(({proof}){named})"])
 
 
+def _divided(fn, model, text, name, regular, closing, short=False):
+    """The steps for a function that may divide by a constant, before the regular ones."""
+    words = typed_spec.words(text, name)
+    plain = f"{PLAIN}, {NARROW}" if set(words.values()) & {8, 16} else PLAIN
+    model = ", ".join([model, *(n for n in _helpers(text) if n != model)])
+    hidden = not _names(text, "def")  # In a section or a namespace.
+    if short:
+        return f"({divide_value.steps(fn, model, plain, words, keep=True)})"
+    return divide_value.tactic(fn, model, plain, words, regular, closing, hidden)
+
+
 def interfaces_for(text, kind):
     if kind == "table":
         return table_spec.interfaces(text)
@@ -420,7 +438,7 @@ def declarations(text):
     return views
 
 
-def author(text, ns, attempt, cases=None, *, short=False):
+def author(text, ns, attempt, cases=None, *, short=False, divided={}):
     """Render the file. With several declarations each one is read on its own.
 
     cases maps each function that is proved block by block to its combinations of decisions.
@@ -428,7 +446,7 @@ def author(text, ns, attempt, cases=None, *, short=False):
     """
     views = declarations(text)
     if len(views) == 1:
-        source, layout, name, arr = _author(text, ns, attempt, cases, short=short)
+        source, layout, name, arr = _author(text, ns, attempt, cases, short=short, divided=divided)
         return source, layout, (name,), arr
     visible(text)
     require(all(form(view) != "struct" for view, _ in views), "a file with a struct can have only one certify line")
@@ -446,7 +464,7 @@ def author(text, ns, attempt, cases=None, *, short=False):
         require(attempt == 2 or not re.match(r"\s*by\b", masked[end:]), "pass 1 ends at models NAME without by")
         # In pass 1 a view must end at `models NAME`, as a file with one declaration does.
         shown = view[:end] if attempt == 1 else view
-        source, layout, name, arr = _author(shown, ns, attempt, cases, short=short)
+        source, layout, name, arr = _author(shown, ns, attempt, cases, short=short, divided=divided)
         require(name not in names, f"duplicate certification of {name}")
         names.append(name)
         arrays.append(arr)
@@ -469,7 +487,7 @@ def _unproved(names):
             f"Without one: {', '.join(names)}. Write `models NAME by ...` on each certify line")
 
 
-def _author(text, ns, attempt, cases=None, *, short=False):
+def _author(text, ns, attempt, cases=None, *, short=False, divided={}):
     """Keep the author's text intact between imports and the pass-one tactic."""
     visible(text)
     kind = form(text)
@@ -523,6 +541,8 @@ def _author(text, ns, attempt, cases=None, *, short=False):
             tactic = _scalar(f"{layout}.{name}", match[1], typed_spec.words(text, name),
                              rules, hidden, cases[name], helpers=[n for n in _helpers(text) if n != match[1]],
                              types=_names(text, "abbrev"), short=short)
+            if name in divided and cases[name] <= SPLIT:
+                tactic = _divided(f"{layout}.{name}", match[1], text, name, tactic, divided[name], short)
             return rendered + f"\n    by all_goals {tactic}\n", layout, name, arr
         if not arr:
             scalar = "CertiFFI.Card.Entry.CallSafety.Scalar"
@@ -557,7 +577,10 @@ def _author(text, ns, attempt, cases=None, *, short=False):
             start = (f"first | rfl | (simp [{more}]; done) | (simp only [{match[1]}]; grind) | "
                      f"(apply List.ext_getElem <;> simp [{more}] <;> grind) | ")
         simplify = "simp only" if kind == "record" else "simp"
-        rendered += f"\n    by all_goals {start}{simplify} [{rules}]{finish}\n"
+        tactic = f"{start}{simplify} [{rules}]{finish}"
+        if not arr and name in divided:
+            tactic = _divided(f"{layout}.{name}", match[1], text, name, tactic, divided[name], short)
+        rendered += f"\n    by all_goals {tactic}\n"
     else:
         require(_PROVED.search(masked), _unproved([name]))
     return rendered, layout, name, arr
@@ -861,11 +884,13 @@ _NARROW = re.compile(r"^certify(?:\w+\.)*(\w+)\(.*\)returns(?:\w+:)?[UI](8|16|32
 
 
 def narrow(report):
-    """Hint D: one sentence for each result narrower than 64 bits, with its register and bits."""
+    """Hint D: one line for each result narrower than 64 bits, with its register and bits, and what a caller sees."""
     found = [m.groups() for line in report["accepted"].get("interface", ()) if (m := _NARROW.match(line))]
     several = len(report["accepted"]["certificates"]) > 1
-    return "".join(f"{'For ' + fn + ', t' if several else 'T'}he result is in W{reg}, the low {bits} bits of X{reg}. "
-                   f"The certificate says nothing about bits {bits} to 63 of X{reg}, so don't use them.\n"
+    return "".join(f"{'For ' + fn + ', t' if several else 'T'}he result is in {f'W{reg}, ' * (bits == '32')}the low {bits} bits of X{reg}. "
+                   f"Bits {bits} to 63 of X{reg} are not checked. "
+                   "If your function returns a small struct, another field can be there."
+                   + (" " + result_regs.BYTES if bits == "32" else "") + "\n"
                    for fn, bits, reg in found)
 
 
@@ -1029,6 +1054,7 @@ def _summary(report):
                 f"preserved. {OTHERS}\n"
                 f"{narrow(report)}"
                 f"{result_regs.lines(report)}"
+                f"{result_regs.narrower(report)}"
                 + (report["unsigned"] + "\n" if report.get("unsigned") else "")
                 + ("For a function that calls another one, the declared code includes the code of every "
                    "function it reaches.\n" if report.get("calls") else "") +
@@ -1084,9 +1110,9 @@ def _summary(report):
             # The certificate and its examples are built before these two.
             weaker = "\n" + FIRST_ONLY if stage in ("Gen.Retry", "Gen.Interrupted") else ""
             if report.get("generated_timeout"):
-                return (f"Tool limit in {stage}. The checker's generated proof ran out of its budget. Often the function "
-                        "has too many instructions for this form. A pass-2 proof cannot fix this. Try a smaller function "
-                        "or another compiler setting. In one test gcc -O2 passed where clang did not. "
+                return (f"Tool limit in {stage}. The checker's generated proof ran out of its budget. A long function "
+                        "can cause this. So can certain instructions, even in a short function. A pass-2 proof cannot fix "
+                        "this. Try a smaller function or another compiler setting. In one test gcc -O2 passed where clang did not. "
                         f"Report {stage}.log to the tool owner if that does not help." + weaker)
             if report.get("generated_error"):
                 if stage in ("Gen.Retry", "Gen.Interrupted"):
@@ -1197,9 +1223,9 @@ def show_goals(out, text, ns, lake, report):
         pass
 
 
-def pass_two(text, ns, cases, goals):
+def pass_two(text, ns, cases, goals, divided={}):
     """The author's file for pass 2: the steps that lead to the shown goal, then a gap for its proof."""
-    source, *_ = author(text, ns, 1, cases, short=True)
+    source, *_ = author(text, ns, 1, cases, short=True, divided=divided)
     end = len(typed_spec._headers(text).rstrip())
     steps = source[source.index(text) + len(text):].strip().removeprefix("by ")
     shown = "\n".join("  --   " + line for line in goals.splitlines())
@@ -1333,7 +1359,8 @@ def run_case(elf, source_file, attempt, out, ns, gen, result, interrupted=False)
             result["structs"].update(struct_text.record(name, interfaces[name]))
         if kind in (None, "struct") and attempt == 1:
             result["stage"] = "generate"
-            source, *_ = author(text, ns, attempt, certification.cases(elf, text))
+            source, *_ = author(text, ns, attempt, certification.cases(elf, text),
+                                 divided=certification.divided(elf, text))
         # Both the conditional proof and its concrete uses must be generatable
         # before we ask Lake for the first dependency, even on a cold checkout.
         result["stage"] = "generate"
@@ -1403,7 +1430,8 @@ def run_case(elf, source_file, attempt, out, ns, gen, result, interrupted=False)
             # program differs from the model.
             if ((kind == "struct" or kind is None and not arr) and len(names) == 1 and attempt == 1 and result.get("value_goals")
                     and only_comparison(out)):
-                second = pass_two(text, ns, certification.cases(elf, text), full_goals(out)).encode()
+                second = pass_two(text, ns, certification.cases(elf, text), full_goals(out),
+                                  certification.divided(elf, text)).encode()
                 whole = user_text.HEAD.format(ns).encode() + second
                 (out / "pass2.lean").write_bytes(whole)
                 try:

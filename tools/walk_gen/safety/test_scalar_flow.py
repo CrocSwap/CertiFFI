@@ -48,6 +48,24 @@ def block_proofs():
 
 
 class LongTests(unittest.TestCase):
+    def test_late_constants_are_proved_for_any_registers(self):
+        code = rows(("movz", 1, 0, 9, 1), ("eorShift", 1, 1, 0, 13, 0, 0), ("movz", 1, 0, 10, 1), RET)
+        abi = Interface(0, 0)
+        _, proof = reduction(code, abi, scalar_blocks.program(code, abi.scalar_inputs))
+        self.assertEqual(proof.count("have stepEq := fun (baseRegs"), 1)
+
+    def test_word_steps_are_proved_for_any_registers(self):
+        steps = {"xor": ("eorShift", 0, 1, 0, 13, 0, 0), "add": ("addShift", 0, 1, 0, 31, 0, 0),
+                 "asr": ("sbfm", 0, 0, 2, 31, 0, 0), "field": ("ubfm", 0, 0, 3, 7, 0, 0), "mul": ("madd", 0, 0, 31, 0, 0)}
+        for name, step in steps.items():
+            for sf, expected in ((0, 2), (1, 0)):
+                wide = (step[0], sf, sf, *step[3:4], 63 if name == "asr" else step[4], *step[5:]) if "bfm" in step[0] else (
+                    step[0], sf, *step[2:])
+                code, abi = rows(*[wide if sf else step] * 2, RET), Interface(0, 0)
+                _, proof = reduction(code, abi, scalar_blocks.program(code, abi.scalar_inputs))
+                with self.subTest(name=name, sf=sf):
+                    self.assertEqual(proof.count("have stepEq := fun (baseRegs"), expected)
+
     def test_long_functions_get_a_larger_budget(self):
         for n, line in ((20, ""), (21, "set_option maxHeartbeats 2205000 in\n"),
                         (40, "set_option maxHeartbeats 8000000 in\n")):

@@ -12,7 +12,7 @@ from .compose import Gap, address_reason, compose
 from . import bitfield_value, compare_value, flag_value, scalar_value
 from .scalar import _live, operation
 from .scalar_flow import budget
-from .scalar_frame import Slots, adjusts_sp, bounded, compose_inputs, frame_pointer
+from .scalar_frame import Slots, adjusts_sp, bounded, compose_inputs, frame_pointer, grouped
 from .terminal import emit_exit
 from .typed_spec import BranchCost, exact_scalar, preserve_from, project
 
@@ -176,6 +176,8 @@ def _reduce(program, interface, index, taken, frame=None, outputs=None, calls=No
             expr, _ = reduce(word, row, _g(i), values, flags=flags, **here)
             shown = reading.expr if reading and dest != "NZCV" else expr
             raw, lemma = reduce(word, row, _g(i), raw_values, flags=raw_flags, **here)
+            if frame:
+                raw, lemma = grouped(raw), grouped(lemma)
             line = f"let {name} : BitVec {width} := {shown}"
             proof.append(line)
             if dest != "NZCV":
@@ -184,8 +186,9 @@ def _reduce(program, interface, index, taken, frame=None, outputs=None, calls=No
             arguments.clear()
             proof.append(f"have {target} := by")
             start = len(proof)
-            if taken is not None:
+            if taken is not None or i and not step.reads or "BitVec.setWidth 32" in raw:
                 # Check instruction conversion independently of the full snapshot chain.
+                # With W registers or a constant, Lean would reduce all steps before this one.
                 abstract = {r: f"baseRegs[{r}]" for r in step.reads}
                 sp = _at(i) + ".sp" if i else "s.regs.SP_EL0"
                 rhs, rule = reduce(word, row, "baseRegs", abstract, flags="fl", sp=sp)

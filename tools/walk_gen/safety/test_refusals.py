@@ -85,6 +85,17 @@ class RefusalTests(unittest.TestCase):
                 self.assertEqual(bool(matrix.vector(f"unsupported or ambiguous walker form at f[3] {word:#010x}")), vector)
         self.assertEqual(matrix.vector("another reason"), "")
 
+    def test_divisions(self):
+        def text(word):
+            return matrix.vector(f"unsupported or ambiguous walker form at f[4] {word:#010x}")
+        # udiv x0, x1, x2; udiv w0, w1, w2; sdiv x0, x1, x2; sdiv w0, w1, w2
+        for word in (0x9AC20820, 0x1AC20820, 0x9AC20C20, 0x1AC20C20):
+            self.assertIn("divides by a value in a register", text(word))
+        self.assertIn("only if the constant is a power of two", text(0x9B427C20))  # smulh x0, x1, x2
+        # umulh x0, x1, x2; lsl x0, x1, x2; smull x0, w1, w2; ror x0, x1, x2; smaddl x0, w1, w2, x3
+        for word in (0x9BC27C20, 0x9AC22020, 0x9B227C20, 0x9AC22C20, 0x9B220C20):
+            self.assertEqual(text(word), "")
+
     def test_signed_post_index(self):
         # ldrsb x1, [x2], #1; ldrsh x1, [x2], #2; ldrsw x1, [x2], #4; ldrsb w1, [x2], #1 now decode.
         for word, tag in ((0x38801441, "ldrsbPost"), (0x78802441, "ldrshPost"), (0xB8804441, "ldrswPost"),

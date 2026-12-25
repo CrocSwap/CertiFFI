@@ -3,7 +3,7 @@
 
 import unittest
 
-from . import result_regs
+from . import matrix, result_regs
 
 X1 = ("This pass says nothing about X1. If your function returns a single number or address of up to 8 bytes, it "
       "returns nothing in X1. If it returns a struct, a pair, a 128-bit number, or a Rust `Option`, `Result` or "
@@ -71,6 +71,38 @@ class Lines(unittest.TestCase):
 
     def test_another_result_register_has_its_own_message(self):
         self.assertEqual(result_regs.lines(report("certifyDemo.m(x:U@x0)returnsx1")), "")
+
+
+class SeenBitsTests(unittest.TestCase):
+    """Row 61: the ELF does not hold the return type. For 200 + 100 the caller of a uint8_t function gets 44."""
+    PLAIN = "certifyDemo.{}(x:U32@x0)(y:U@x1)returnsx0frame0keepsabi"
+    ARRAY = "certifyDemo.{}(xs:roArrayU@x0lengthx1)returnsx0frame0keepsabi"
+
+    def report(self, *lines, abi="scalar"):
+        return {"abi": abi, "accepted": {"interface": lines, "certificates": [{}] * len(lines)}}
+
+    def test_full_register(self):
+        plain, array = self.PLAIN.format("f"), self.ARRAY.format("g")
+        self.assertEqual(result_regs.narrower(self.report(plain)),
+                         "If " + result_regs.FEWER + result_regs.FEWER_USE + "\n")
+        self.assertEqual(result_regs.narrower(self.report(array, abi="array")), "If " + result_regs.FEWER + "\n")
+        self.assertEqual(result_regs.narrower(self.report(plain, abi="values")), "If " + result_regs.FEWER + "\n")
+        self.assertEqual(result_regs.narrower(self.report(plain, array, abi="array")),
+                         "For `f`: if " + result_regs.FEWER + result_regs.FEWER_USE + "\n"
+                         "For `g`: if " + result_regs.FEWER + "\n")
+
+    def test_no_line(self):
+        for clause in ("void", "ptrdst@x0", "U32@x0"):
+            with self.subTest(clause):
+                line = self.PLAIN.format("f").replace("returnsx0", "returns" + clause)
+                self.assertEqual(result_regs.narrower(self.report(line)), "")
+
+    def test_w0(self):
+        for args, abi in (("(x:U@x0)", "scalar"), ("(a:roArrayU8@x0lengthx2)", "search"),
+                          ("(t:roTableU8@x1fixed16)(x:U@x0)", "table")):
+            with self.subTest(abi):
+                text = matrix.narrow(self.report(f"certifyDemo.f{args}returnsU32@x0frame0keepsabi", abi=abi))
+                self.assertTrue(text.endswith("another field can be there. " + result_regs.BYTES + "\n"), text)
 
 
 if __name__ == "__main__":
