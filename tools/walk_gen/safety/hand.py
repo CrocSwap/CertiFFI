@@ -294,7 +294,7 @@ def From{cut} (img : Image){structs} ({names} : BitVec 64) : Prop :=
             shape, model = a.shape, a.model_type
             top = f"def abi : {shape} := {a.lean_abi}\n\n{struct_flow.shapes(a)}\n\n{self.case.scope}"
             answer, final = f"acc : BitVec {a.result_bits}", f"g[{a.result}] = acc"
-            xs, given, scope = " (xs : Claim.Ins blocks)", "Claim.All s blocks xs → ", "(Claim.InAreas (Claim.areas s blocks xs))"
+            xs, given, scope = " (xs : Claim.Ins blocks)", " Claim.All s blocks xs →", "(Claim.InAreas (Claim.areas s blocks xs))"
         else:
             shape, model = a.shape, a.scalar_type
             fields = f"{list(a.inputs)}, {a.result}, 0" if a.extra_inputs else f"{a.input}, none, {a.result}, 0"
@@ -324,7 +324,7 @@ def Ended (plan : AccessPlan) (E : Env) (P : BitVec 64 → Prop) (s u : State) (
 {chr(10).join(self.way(i) for i in range(len(self.program.paths)))}
 def Spec (img : Image) (shape : {shape}) (f : {model}) : Prop :=
   shape = abi ∧ ∀ (plan : AccessPlan) (E : Env) (s : State){xs},
-    Loaded img plan E → E.Safe → CodeDet E.code → At E (site img 0) s → {given}
+    Loaded img plan E → E.Safe → CodeDet E.code → At E (site img 0) s →{given}
     E.ret.toNat < 2^55 → s.regs.gpr[30] = E.ret →
     ∃ n dst, Run E n s dst ∧ Recorded plan E {scope} n s dst ∧
       dst.regs._PC = E.ret ∧ Done s (f {call(places, gpr)}){exact} dst
