@@ -1609,6 +1609,17 @@ class CompiledTests(unittest.TestCase):
                                    first_error=first))
         self.assertEqual(text, "Author check failed. See Author-errors.txt\n" + first)
 
+    def test_what_the_wrapping_check_has_reported(self):
+        own = matrix.own_lines(self.HEAD + "def f (x y : U32) : U32 :=\n  let d := x - 5\n  if d < y then 1 else 0\n")
+        place = dict(kind="decide", model="f", line=5, last=5, text="d < y")
+        self.assertEqual(len(matrix.own_notes(own)), 1)
+        self.assertEqual(matrix.own_notes(own, [place]), [])
+        for other in (dict(text="d + y < y"), dict(text="e < y"), dict(model="g")):
+            self.assertEqual(len(matrix.own_notes(own, [place | other])), 1, other)
+        own = matrix.own_lines(self.HEAD + "def f (x y : U32) : Bool :=\n  (x + y <\n  x - 5)\n")
+        self.assertEqual(matrix.own_notes(own, [place | dict(line=4, last=5, text="x + y < x - 5")]), [])
+
+
 
 class ByZeroTests(unittest.TestCase):
     """D3946 (R3 0acc): the line on dividing by 0, unless every divisor is a written number other than 0."""

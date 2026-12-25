@@ -114,7 +114,7 @@ def places(log, text, start):
         span = range(top, raw[:last].count(b"\n") + 1)
         # A mark silences wraps only; a hint is about meaning and stays (RV-6, D3911).
         marked = kind not in HINTS and any(MARK.search(lines[i]) for i in (head, *span) if i < len(lines))
-        result.append(dict(kind=kind, model=name, line=top + 1, input=shown.strip(), facts=facts, marked=marked,
+        result.append(dict(kind=kind, model=name, line=top + 1, last=span[-1] + 1, input=shown.strip(), facts=facts, marked=marked,
                            text=" ".join(raw[first:last].decode().split())))
     order = ("decide", "cut", "value", *HINTS)
     return sorted(result, key=lambda p: (order.index(p["kind"]), p["line"], p["text"]))

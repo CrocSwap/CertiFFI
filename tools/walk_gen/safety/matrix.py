@@ -1242,8 +1242,9 @@ def own_lines(text):
                     or after.startswith(("*", "/", "%", "^", ">>>", "<<<", "."))
                     or any(a <= first + m.start() and first + m.end() <= b for a, b in signs)):
                 continue
+            given = re.search(r"\blet\s+([^\W\d][\w']*)\s*(?::[^=;]*)?:=$", before) if re.match(r";|$", after) else None
             out.append(dict(kind="minus", model=model, line=number, text=f"{x} - {c}", name=x, number=c,
-                            width=width(x)))
+                            width=width(x), given=given and given[1]))
     return out
 
 
@@ -1252,10 +1253,20 @@ def own_notes(own, wraps_places=()):
     setWidth); a difference not if the wrapping check names a text on its line that contains it (R3 ff7f)."""
     def bare(text):
         return re.sub(r"\s+", "", text)
+    def reported(p, q):
+        """Whether the wrapping check's place `q` is about the difference `p`: it contains the difference, or it is a
+        test without arithmetic of its own on the name that `let` gave the difference."""
+        text = q.get("text", "")
+        if q["model"] != p["model"]:
+            return False
+        if q["line"] <= p["line"] <= q.get("last", q["line"]) and re.search(
+                rf"(?<![\w'.]){re.escape(bare(p['text']))}(?![\w#.])", bare(text)):
+            return True
+        return bool(p.get("given") and not re.search(r"[-+*^]", text) and re.search(
+            rf"(?<![\w'.]){re.escape(p['given'])}(?![\w'])", text))
     lines, count = [], {}
     for p in own:
-        if p["kind"] == "minus" and any(q["model"] == p["model"] and q["line"] == p["line"] and re.search(
-                rf"(?<![\w'.]){re.escape(bare(p['text']))}(?![\w#.])", bare(q.get("text", ""))) for q in wraps_places):
+        if p["kind"] == "minus" and any(reported(p, q) for q in wraps_places):
             continue
         # Each kind on its own, so that three notes of one kind do not hide a place of another.
         key = p["model"], p["kind"]
