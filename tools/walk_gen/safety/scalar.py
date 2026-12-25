@@ -166,6 +166,7 @@ class Reduced:
     values: dict
     last: dict
     flags: object
+    held: str | None  # the proof that the last state holds flags of a conditional comparison
     out: str
     g: str
 
@@ -190,6 +191,7 @@ def reduce(program, index, words, entry):
     inputs = entry.rules
     values, last = dict(entry.values), {}
     nzcv = entry.flags
+    held = f"opened{nzcv.word}" if nzcv and program.rows[nzcv.word].tag in flag_value.CONDITIONAL else None
     model, proof = [], []
     for i, word in enumerate(words):
         step, row = lookup[word], program.rows[word]
@@ -197,7 +199,7 @@ def reduce(program, index, words, entry):
         before = None if nzcv is None else nzcv.compared
         if row.tag in ("nop", "jump"):
             if row.tag == "jump":
-                nzcv = None
+                nzcv = held = None
             # Keep the visit in the path and leave reaching definitions intact.
             proof.append(f"have write{i} : {_g(i+1)} = {_g(i)} := rfl")
             continue
@@ -221,7 +223,8 @@ def reduce(program, index, words, entry):
             arguments.append(f"have arg{i}_{reg} : {_g(i)}[{reg}] = {values[reg]} := "
                              + _read(i, reg, last, inputs, inputs.get(reg) if inblock else "rfl"))
         if step.flags_in:
-            arguments.append(f"have incoming{i} : {raw_flags} = {flags} := flags{producer}")
+            known = flag_value.read_back(held) if held and held.startswith("held") else f"flags{producer}"
+            arguments.append(f"have incoming{i} : {raw_flags} = {flags} := {known}")
 
         # State the condition on the compared values before reading the operands.
         reading = None
@@ -273,7 +276,9 @@ def reduce(program, index, words, entry):
                 rule = "by decide +kernel" if constant else reading.rule.format(test=f"test{i}")
                 proof.append(f"  have plain : _ = {shown} := {value}.trans ({rule})")
                 value = "plain"
-            if dest == "NZCV":
+            if dest == "NZCV" and opened:
+                proof.append(f"  exact (show {snap(i+1)}.fl = some _ from rfl).trans (congrArg some {value})")
+            elif dest == "NZCV":
                 proof.append(f"  exact {value}")
             else:
                 proof.append(f"  exact congrArg (fun z => {_g(i)}.setIfInBounds {dest} z) {value}")
@@ -281,14 +286,18 @@ def reduce(program, index, words, entry):
             if inblock:
                 # Give the kernel a separate declaration for each conversion.
                 if dest == "NZCV":
-                    proof.insert(start, f"  change _ = {expr}")
+                    proof.insert(start, f"  change _ = {f'some {expr}' if opened else expr}")
                     start += 1
                 proof[start:] = ["  as_aux_lemma =>", *["  " + line for line in proof[start:]]]
             return name, line
 
+        opened = row.tag in flag_value.CONDITIONAL
         if step.flags_out:
-            _, line = output(flag_value.nzcv, "NZCV", f"f{word if inblock else i}", 4,
-                             f"flags{word if inblock else i} : {_flags(i+1)} = {{}}")
+            n = word if inblock else i
+            target = f"opened{n} : {snap(i+1)}.fl = some {{}}" if opened else f"flags{n} : {_flags(i+1)} = {{}}"
+            name, line = output(flag_value.nzcv, "NZCV", f"f{n}", 4, target)
+            if opened:
+                proof.append(f"have flags{n} : {_flags(i+1)} = {name} := {flag_value.read_back(f'opened{n}')}")
         if step.writes:
             rd, = step.writes
             values[rd], _ = output(operation, rd, f"v{word if inblock else i}", 64,
@@ -300,11 +309,16 @@ def reduce(program, index, words, entry):
                     "Vector.setIfInBounds_eq_of_size_le (i := 31) (by decide)")
             proof.append(f"have write{i} : {_g(i+1)} = {_g(i)} := {kept}")
         if step.flags_out:
+            held = f"opened{n}" if opened else None
+        elif step.flags_in and held and (inblock or any(lookup[w].flags_in for w in words[i+1:])):
+            proof.append(flag_value.still_held(i, snap(i+1), flags))
+            held = f"held{i}"
+        if step.flags_out:
             earlier = nzcv.lets if step.flags_in else ()
             nzcv = NZCV(word if inblock else i, compare_value.producer(word, row, operands, before),
                         (*earlier, line))
     n = len(words)
-    return Reduced(model, proof, values, last, nzcv, snap(n), _g(n))
+    return Reduced(model, proof, values, last, nzcv, held, snap(n), _g(n))
 
 
 def rewrites(n):

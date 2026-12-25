@@ -14,6 +14,7 @@ from unittest.mock import patch
 from ..compose_cases import listing
 from . import certification, matrix, scalar_blocks, scalar_path
 from .compose import ENCODINGS, Gap, compose
+from .compose_render import render
 from .scalar import reduction
 from .scalar_flow import budget, cases
 from .typed_spec import Interface
@@ -45,6 +46,62 @@ def value(text):
 def block_proofs():
     """Use the block proofs also where the path proofs would do."""
     return patch.object(scalar_path, "covers", return_value=False)
+
+
+class ConditionalCompareTests(unittest.TestCase):
+    """The kernel must see the flags that a conditional comparison leaves. If it has to compute them, it runs out of memory."""
+    START = (("subsImm", 0, 31, 1, 9, 0), ("ccmpImm", 0, 3, 8, 0, 0))
+    SELECT = ("csel", 0, 1, 9, 0, 0)
+    ONE, ADD, MUL = ("movz", 0, 0, 1, 0), ("addShift", 0, 0, 0, 0, 1, 0), ("madd", 0, 1, 31, 0, 0)
+    READ = "(congrArg (fun o => Option.getD o 0#4) "
+
+    def text(self, *ops):
+        code, abi = rows(*ops), Interface(0, 0, extra_inputs=(1,), input_bits=(32, 32), result_bits=32)
+        program = (compose(code, inputs=abi.scalar_inputs) if scalar_path.covers(code, abi) else
+                   scalar_blocks.program(code, abi.scalar_inputs))
+        return reduction(code, abi, program)[1]
+
+    def test_the_branch_uses_what_the_state_holds(self):
+        proof = self.text(*self.START, branch(9, 3), self.ONE, RET, ("tbnz", 0, 0, 3, 1), self.ADD, RET, self.MUL, RET)
+        self.assertEqual(proof.count("have opened1 : "), 1)
+        self.assertEqual(proof.count("⟨f1, opened1, "), 2)
+        self.assertNotIn("congrArg some flags1", proof)
+
+    def test_a_later_block_reads_the_flags(self):
+        proof = self.text(*self.START, branch(9, 3), self.ONE, RET, branch(0, 3), self.ADD, RET, self.MUL, RET)
+        for block in ("block0", "block5"):
+            text = proof[proof.index(f"theorem {block} "):].split("\n\n")[0]
+            self.assertLess(text.index("have opened1 : "), text.index("⟨f1, opened1, "))
+            self.assertIn(f"{self.READ}opened1)", text)
+
+    def test_one_branch(self):
+        proof = self.text(*self.START, branch(9, 3), self.ONE, RET, self.MUL, RET)
+        self.assertEqual(proof.count("have opened1 : "), 2)
+        self.assertEqual(proof.count("exact ⟨f1, opened1, test.trans edge⟩"), 2)
+        self.assertNotIn("rfl, ?_⟩", proof)
+
+    def test_a_select_stores_the_flags_again(self):
+        proof = self.text(*self.START, self.SELECT, self.SELECT, branch(9, 3), self.ONE, RET,
+                          ("tbnz", 0, 0, 3, 1), self.ADD, RET, self.MUL, RET)
+        self.assertIn(f":= {self.READ}held2)", proof)
+        self.assertEqual(proof.count("⟨f1, held3, "), 2)
+
+    def test_other_comparisons_keep_their_text(self):
+        for ops in ((branch(9, 3), self.ONE, RET, self.MUL, RET), (self.SELECT, RET)):
+            proof = self.text(self.START[0], *ops)
+            self.assertNotIn("opened", proof)
+            self.assertNotIn("held", proof)
+
+    def test_a_reader_gets_the_flags_as_the_state_holds_them(self):
+        def body(*ops):
+            code = rows(*ops)
+            program = compose(code, inputs={0: "x0", 1: "x1"})
+            return render(program, program.paths[0], scope="P", pre="t", post="out", image_type="Image", base="base")
+        text = body(*self.START, self.MUL, self.SELECT, self.SELECT, RET)
+        for i, before in ((3, 2), (4, 3)):
+            self.assertIn(f"have stored{i} := (show (after{before} img t).fl = some _ from rfl)", text)
+            self.assertIn(f"step{i} v{before} a{before} ready{i}", text)
+        self.assertNotIn("stored", body(self.START[0], self.SELECT, self.SELECT, RET))
 
 
 class LongTests(unittest.TestCase):

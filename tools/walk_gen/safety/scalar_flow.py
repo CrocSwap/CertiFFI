@@ -18,7 +18,7 @@ from textwrap import indent
 
 from .compare_value import SELECTS
 from .compose import Gap
-from . import scalar_blocks, scalar_value
+from . import flag_value, scalar_blocks, scalar_value
 from .scalar import Entry, definition, reduce, rewrites, shorten, _live, _names
 from .terminal import emit_exit
 from .typed_spec import BranchCost, exact_scalar, preserve_from, project
@@ -352,8 +352,12 @@ class Flow:
         proof = []
         if entry.flags is not None:
             p = entry.flags.word
-            proof.extend(["subst flagsIn", *entry.flags.lets,
-                          f"have flags{p} : ({start}.fl.getD 0#4) = f{p} := rfl"])
+            proof.extend(["subst flagsIn", *entry.flags.lets])
+            known = "rfl"
+            if self.rows[p].tag in flag_value.CONDITIONAL:
+                proof.append(f"have opened{p} : {start}.fl = some f{p} := rfl")
+                known = flag_value.read_back(f"opened{p}")
+            proof.append(f"have flags{p} : ({start}.fl.getD 0#4) = f{p} := {known}")
         reached = Reached("Run.refl E u", "BranchValue.nothing", "u", "cur", "snap", start)
         if node.body:
             k = self._body(node)
@@ -372,7 +376,7 @@ class Flow:
                 proof.append(f"have out{r} : {done.g}[{r}] = {done.values[r]} := {done.read(r, entry.rules, n)}")
             if any("NZCV" in self.live[j] for j in node.successors):
                 proof.append(f"have flagsOut : {reached.out}.fl = some {done.flags.term} := "
-                             f"congrArg some flags{done.flags.word}")
+                             f"{done.held or f'congrArg some flags{done.flags.word}'}")
             if node.kind == "next":
                 j, = node.successors
                 proof.append(f"exact {self._next(b, j, reached.out, reached.cur, reached.snap)}"
@@ -393,7 +397,7 @@ class Flow:
             if row.tag == "condBranch":
                 p = done.flags.word
                 guard = (f"(show ∃ nzcv, {reached.out}.fl = some nzcv ∧ condHolds {row.fields[-1]} nzcv = "
-                         f"{str(take).lower()} from\n      ⟨f{p}, congrArg some flags{p}, {guard}⟩)")
+                         f"{str(take).lower()} from\n      ⟨f{p}, {done.held or f'congrArg some flags{p}'}, {guard}⟩)")
             proof += ["· obtain ⟨u2,run2,cur2,snap2,log2⟩ :=",
                       f"    path{k}.body l good det s (fun _ => False) {reached.out} {guard} "
                       f"{reached.state} {reached.cur} {reached.snap}",

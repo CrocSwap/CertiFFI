@@ -4,6 +4,7 @@ import re
 
 from ..emit_block import _fields_ctor
 from .compose import Gap, scalar, FLAG_READERS
+from .flag_value import CONDITIONAL, stored
 from .loop_paths import Segment
 from .transfer import memory
 
@@ -151,6 +152,7 @@ def render(program, path, *, scope, pre, post, image_type, base, names_only=Fals
     state, at, snap = "u", "cur", "snap"
     run = log = None
     concrete = False
+    compared = False  # the flags come from a conditional comparison
     split = spills(program)
     for i in path.words[:path.before_ret]:
         row = rows[i]
@@ -199,7 +201,12 @@ def render(program, path, *, scope, pre, post, image_type, base, names_only=Fals
             need_flags = step.flags_in and not concrete
             if need_flags:
                 needs.append(f"(flags{i} : {prev}.fl = some ({prev}.fl.getD 0#4))")
-            rhs, proof = register(i, row, prev, scope, state, at, snap, need_flags=need_flags)
+            known = step.flags_in and compared and not need_flags and not split
+            rhs, proof = register(i, row, prev, scope, state, at, snap, need_flags=need_flags or known)
+            if known:
+                proof = stored(i, prev) + proof
+            if step.flags_out:
+                compared = row.tag in CONDITIONAL
             from .local_steps import LocalLoop, normalize_setup
             if isinstance(program.skeleton, LocalLoop) and i < program.skeleton.head:
                 rhs, proof = normalize_setup(i, row, prev, rhs, proof)
