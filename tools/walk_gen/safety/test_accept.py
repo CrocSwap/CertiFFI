@@ -987,12 +987,17 @@ def plusOne (x : U) : U := if small (x.setWidth 8) (x.setWidth 32) then x + 1 el
                 "def A : Nat := 2 ^ 4096\ndef B : Nat := A ^ 4096\ndef pow (n : Nat) : Nat := n ^ 4096\n"
                 "def i (y : U32) : Bool := y.toInt < B ^ 4096\n"
                 "def l (y : U32) : Bool := y == BitVec.ofNat 32 (A ^ 20)\n"
+                "def W : BitVec 16 := BitVec.ofNat 16 (B ^ 4096)\n"
+                "def o (y : U32) : Bool := y.setWidth 8 == (BitVec.ofNat 16 (B ^ 4096)).setWidth 8\n"
+                "def p (y : U32) : Bool := y.setWidth 8 == W.setWidth 8\n"
+                "def q (y : U32) : Bool := y.setWidth 8 == (BitVec.ofNat 16 (B ^ 4096) + 1).setWidth 8\n"
+                "def r (y : U32) : Bool := y.setWidth 8 == (BitVec.ofNat 16 300 + 1).setWidth 8\n"
                 "def j (y : U32) : Bool := y == BitVec.ofNat 32 (B ^ 4096)\n"
                 "def k (y : U32) : Bool := y.toInt < pow (pow (pow 2))\n"
                 + "".join(f"def m{k} (y : U32) : Bool := y.toInt < {big}\ndef mm{k} (x : U) : U := x + get (m{k} (x.setWidth 32))\n"
                           for k, big in enumerate(HUGE)) +
                 "def every (x : U) : U := x + get (f (x.setWidth 32) 1) + get (g (x.setWidth 32) 1)\n"
-                + "".join(f"def {n}{n} (x : U) : U := x + get ({n} (x.setWidth 32))\n" for n in "hijkl"))
+                + "".join(f"def {n}{n} (x : U) : U := x + get ({n} (x.setWidth 32))\n" for n in "hijklopqr"))
         text += "".join(f"def n{k} (y : U32) : Bool := y.toInt < {n}\n" for k, n in enumerate(small))
         text += f"def low (x : U) : U := x + {' + '.join(f'get (n{k} (x.setWidth 32))' for k in range(len(small)))}\n"
         self.build(text + ONE + cert("plusOne"))
@@ -1009,6 +1014,12 @@ def plusOne (x : U) : U := if small (x.setWidth 8) (x.setWidth 32) then x + 1 el
             self.shown(text + cert("jj"))
         with self.assertRaisesRegex(ValueError, "2 \\^ 4096 does not fit BitVec 32"):
             self.shown(text + cert("hh"))
+        # The number stands below a word that is cut.
+        for model in ("oo", "pp", "qq"):
+            with self.subTest(model), self.assertRaisesRegex(ValueError, "computing it here is too costly. The tool refuses this"):
+                self.shown(text + cert(model))
+        with self.assertRaisesRegex(ValueError, "a number here has the value 301. 301 does not fit BitVec 8"):
+            self.shown(text + cert("rr"))
         # Lean can compute this one, so it is refused as before.
         with self.assertRaisesRegex(ValueError, f"a number here has the value {2 ** 81920 // 10 ** 24600}"):
             self.shown(text + cert("ll"))
