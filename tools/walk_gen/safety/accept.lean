@@ -2948,7 +2948,8 @@ def fits (w : Widths) (shape : List Json) : Bool :=
   | "fixed", .str "WriteShape.mk" :: _ => !mentions "Relation.overlap" && plain
   | "overlap", .str "WriteShape.mk" :: _ => mentions "Relation.overlap" && plain
   | "record", .str "RecordShape.mk" :: _ => plain
-  | "hand", .str head :: _ => (head == "BoundShape.mk" || head == "MultiShape.mk") && w.sizes.isEmpty && !w.keys.isEmpty && w.bits == 64
+  | "hand", .str head :: _ => (head == "BoundShape.mk" || head == "MultiShape.mk") && w.sizes.isEmpty && !w.keys.isEmpty &&
+    w.keys.all (· == 64) && w.bits == 64
   | "struct", [.str "StructShape.mk", _, _, bits, _, .num 0] =>
     w.sizes.isEmpty && w.keys.isEmpty && bits == .num w.bits
   | "map", .str "MapShape.mk" :: _ => plain
@@ -3745,6 +3746,7 @@ unsafe def main (args : List String) : IO UInt32 := do
         inspect ctx start.toNat! env r consts
     | ["numbers", file, start, ns, olean] =>
       -- The author's proof failed. `olean` holds the definitions without the certify lines.
+      -- Without `hand`: the `syntax` reading has accepted this file before, with `hand` if it was asked for.
       let ctx ← load file
       let env ← pristine (ns.toName ++ `Gen.Image)
       match ← read env ctx start.toNat! with

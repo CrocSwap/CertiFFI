@@ -213,7 +213,9 @@ def From{cut} (img : Image) ({names} : BitVec 64) : Prop :=
                       f"  congrArg BitVec.toNat ({answer(r)}.trans result)",
                       f"exact ⟨_, Finish.atRet (i := {path.words[-1]}) (out := {out}) l good det (by decide +kernel) run here' "
                       "snap' log low lr",
-                      "  (kept' 30 (by decide) (by decide)) (fun dst h => ⟨_, by rw [← sp, ← mem]; exact h, kept', value⟩) rfl⟩"]
+                      # Flags of this way may still be set at the return. The claim says nothing about them.
+                      "  (kept' 30 (by decide) (by decide)) (fun dst h => ⟨_, by rw [← sp, ← mem]; "
+                      "exact ⟨h.1, h.2.1, h.2.2.1, trivial, h.2.2.2.2⟩, kept', value⟩) rfl⟩"]
             tells = "to the return"
         names = " ".join(["v", *(f"x{r}" for r in regs)])
         conditions = "".join(f"\n    (when{w} : {replace(p, texts)})" for w, p in when)
@@ -339,6 +341,12 @@ UNFINISHED = ("NO PASS. Lean does not accept your proof yet. The reason can be t
               "asked for. This is what Lean says:")
 
 
+def without_by(text, headers):
+    """A file that ends in a bare `models m by` has no proof yet, like one that ends in `models m`."""
+    m = re.search(r"\bmodels\s+[A-Za-z_][A-Za-z_0-9.]*\s+(by)\s*\Z", headers)
+    return text[:m.start(1)] + text[m.end(1):] if m else text
+
+
 def said(errors, whole, text, name):
     """Lean's errors with the line numbers of the author's file."""
     above = whole.count("\n", 0, whole.index(text)) if text in whole else None
@@ -360,6 +368,9 @@ def refuse(interface):
         return "a proof by hand is possible only with frame 0"
     if getattr(interface, "second", None) is not None or interface.result_bits != 64:
         return "a proof by hand is possible only for one result with 64 bits, returns x0"
+    if any(bits != 64 for bits in interface.input_bits):
+        return ("a proof by hand is possible only for arguments with 64 bits. For a uint32_t the upper half of the register "
+                "is unknown, and the questions cannot say that yet")
     return ""
 
 

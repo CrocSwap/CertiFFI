@@ -1,12 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
 """Questions about values for a proof by hand: where the code is cut, what the author sees, and what is refused."""
-import functools
 from types import SimpleNamespace
 import unittest
 from unittest import mock
 
 from ..compose_cases import listing
-from . import certification, hand, test_claim, test_premises, typed_spec
+from . import hand, test_claim, test_premises, typed_spec
 from .compose import ENCODINGS, Gap
 
 RET = ("ret", 30)
@@ -48,7 +47,23 @@ class QuestionTests(unittest.TestCase):
         self.assertEqual(hand.replace("(x0) + (x1)", texts, True), "((x0) + (x1))")
 
 
+    def test_flags_at_the_return(self):
+        """A way that sets flags still has them at the return, and `Done` does not ask for them."""
+        text = made(scalar(), ("subImm", 1, 1, 1, 1, 1), ("condBranch", -1, 1), RET).emit()
+        self.assertIn("fun dst h => ⟨_, by rw [← sp, ← mem]; exact ⟨h.1, h.2.1, h.2.2.1, trivial, h.2.2.2.2⟩, kept', value⟩", text)
+        self.assertNotIn("exact h, kept'", text)
+
+
 class MessageTests(unittest.TestCase):
+    def test_a_bare_by_is_no_proof(self):
+        for end in (" by", " by\n", " by  -- later\n", "\n  by\n\n"):
+            text = "certify Demo.f\n  models m" + end
+            cut = hand.without_by(text, typed_spec._headers(text))
+            self.assertNotRegex(typed_spec._headers(cut), r"\bby\b")
+            self.assertEqual(cut.replace(" ", ""), text.replace("by", "", 1).replace(" ", ""))
+        for text in ("models m by\n  exact h\n", "models m\n", "models m by skip", "-- models m by"):
+            self.assertEqual(hand.without_by(text, typed_spec._headers(text)), text)
+
     ERRORS = "error: CertiFFI/Programs/M/Author.lean:5:2: unsolved goals\nx : Nat\n⊢ x = 1\nerror: CertiFFI/Programs/M/Author.lean:6:0: no\n"
 
     def test_lines_of_the_author_file(self):
@@ -80,14 +95,15 @@ class RefusalTests(unittest.TestCase):
     def test_header(self):
         self.assertEqual(hand.refuse(scalar()), "")
         self.assertIn("frame 0", hand.refuse(scalar(frame=16)))
+        # Refused in the first version. The claim could say it: the model gets the low bits.
+        for line in ("(x : U32 @ x0) (n : U @ x1)", "(x : U @ x0) (n : (BitVec 8) @ x1)"):
+            self.assertIn("arguments with 64 bits", hand.refuse(scalar(line)))
 
     def test_too_many_ways(self):
         ops = [op for i in range(7) for op in (("cbz", 1, 2, 1), ("addImm", 1, 0, 0, 1, 0))]
         self.refused("more than 64 ways", scalar(), *ops, RET)
 
 
-NUMBERS = ("certify Demo.f (x : U @ x0) (n : U @ x1) returns x0" + test_premises.KEEP + "models f\n",
-           [("addShift", 1, 0, 0, 0, 0, 0), *DOWN, RET])
 @unittest.skipUnless(test_claim.READY and test_claim.CLAIM.is_file() and test_claim.test_elfwords.PACKAGES,
                      "build CertiFFI.Card.Entry.CallSafety.Claim first")
 class ComparedTests(unittest.TestCase):
@@ -96,36 +112,25 @@ class ComparedTests(unittest.TestCase):
     lean, compile = test_claim.ComparedTests.lean, test_claim.ComparedTests.compile
     setUp, compare = test_claim.ComparedTests.setUp, test_claim.ComparedTests.compare
 
-    def answer(self, shape, change=lambda text: text):
-        from .linked import _function
-        header, ops = shape
-
-        def generate(header, ops):
-            fn = _function("f", 0x80001000, tuple(row.word for row in listing(*ops, encodings=ENCODINGS)), ())
-            with mock.patch.object(certification.linked, "load_image", return_value={"f": fn}):
-                made = certification.generate(None, test_premises.HEAD + header, "Check", by_hand=True)
-            return {**made, "Image": change(made["Image"])}
-        with (mock.patch.dict(test_premises.SHAPES, {"by hand": ("hand", header, ops)}),
-              mock.patch.object(test_premises, "generate", generate),
-              mock.patch.object(test_claim, "claim_request", functools.partial(test_claim.claim_request, by_hand=True))):
+    def answer(self, change):
+        made = test_premises.generate
+        with mock.patch.object(test_premises, "generate", lambda *args, **more: {
+                **(modules := made(*args, **more)), "Image": change(modules["Image"])}):
             line, = self.compare("by hand")
         return line
 
-    def test_forms(self):
-        self.assertRegex(self.answer(NUMBERS), "^compared: NumberLoop, keeps x")
-
     def test_other_claims(self):
         low = "E.ret.toNat < 2^55 → s.regs.gpr[30] = E.ret →\n    ∃ n dst"
-        for shape, name, old, new in (
-                (NUMBERS, "hidden condition", low, "s.regs.gpr[1] ≠ 0 → " + low),
-                (NUMBERS, "another place", "g[0].toNat = y", "g[1].toNat = y"),
-                (NUMBERS, "any memory", "(fun _ => False) n s dst", "(fun _ => True) n s dst"),
-                (NUMBERS, "no return", "dst.regs._PC = E.ret ∧ Done s (f", "E.ret = E.ret ∧ Done s (f")):
+        for name, old, new in (
+                ("hidden condition", low, "s.regs.gpr[1] ≠ 0 → " + low),
+                ("another place", "g[0].toNat = y", "g[1].toNat = y"),
+                ("any memory", "(fun _ => False) n s dst", "(fun _ => True) n s dst"),
+                ("no return", "dst.regs._PC = E.ret ∧ Done s (f", "E.ret = E.ret ∧ Done s (f")):
             def change(text):
                 self.assertEqual(text.count(old), 1, old)
                 return text.replace(old, new)
-            with self.subTest(name, header=shape[0][:40]):
-                self.assertRegex(self.answer(shape, change), "^refused: ")
+            with self.subTest(name):
+                self.assertRegex(self.answer(change), "^refused: ")
 
 
 if __name__ == "__main__":

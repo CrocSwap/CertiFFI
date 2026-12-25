@@ -1180,8 +1180,9 @@ certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi
             self.assertEqual(declared_shape(abi), shape)
 
     def test_late_failure_keeps_no_certificate(self):
-        def passed(elf, user, attempt, out, ns, folder, result, interrupted):
+        def passed(elf, user, attempt, out, ns, folder, result, interrupted, by_hand):
             self.assertIs(interrupted, False)  # Only on request.
+            self.assertIs(by_hand, False)
             (out / "acceptance.log").write_text('{"theorem":"Demo.a.certified"}')
             result.update(status="pass", stage="complete", accepted={"theorem": "Demo.a.certified"}, proofs=[], author="same")
         for changed in (False, True):

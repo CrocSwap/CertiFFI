@@ -2315,6 +2315,8 @@ def run_case(elf, source_file, attempt, out, ns, gen, result, interrupted=False,
             # Decided before the header is read, so that a refused header names its function too.
             result["structs"] = dict(function=struct_text.function(text))
             require(not interrupted, struct_text.INTERRUPTED)
+        if by_hand:
+            text = hand.without_by(text, typed_spec._headers(text))
         unproved = by_hand and not _PROVED.search(typed_spec._headers(text))
         source, layout, names, arr = author(text, ns, 1 if unproved else attempt)
         require(not (why := other_reading(text)), why)
