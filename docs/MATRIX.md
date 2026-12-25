@@ -288,7 +288,7 @@ int main(void) { return 0; }
 gcc -O2 -static -no-pie -o token.elf token.c
 ```
 
-For Rust, use `rustc -C opt-level=2 -C target-feature=+crt-static -C relocation-model=static`. Without the last option the tool refuses the file with `expected linked AArch64 executable`. Warnings of the linker about `getaddrinfo` and `getpwuid_r` do no harm here. Put `#[no_mangle]` and `#[inline(never)]` before the function, so that it stays in the program under its name. In edition 2024 write `#[unsafe(no_mangle)]`.
+For Rust, use `rustc -C opt-level=2 -C target-feature=+crt-static -C relocation-model=static`. Without the last option the tool refuses the file with `expected linked AArch64 executable`. Warnings of the linker about `getaddrinfo` and `getpwuid_r` do no harm here. Put `#[no_mangle]` and `#[inline(never)]` before the function, so that it keeps its name. Also call it in `main` and use the result, for example print it. Otherwise the finished program may not contain the function. In edition 2024 write `#[unsafe(no_mangle)]`.
 
 **2. The layout.** The tool needs the size of the struct and the place of each field, in bytes. Clang prints them near the top of its output, if the file uses the struct:
 
