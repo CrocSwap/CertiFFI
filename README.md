@@ -134,10 +134,8 @@ usually about 0.75 milliseconds on the slow core and 0.45 on the fast one. In 45
 one interrupt in this time, nearly always from the timer. Some of these come from the counting itself: in a very short
 stretch without a signing call, Linux counted at least one interrupt in 173 of 600 runs. That is far fewer than 451, so
 we expect that many calls are interrupted while they sign. The examples don't say whether the function reports success
-or failure. Their results need the same five mathematical facts as the signing claim. We prove these facts, and the
-first example no longer assumes them. The theorem of the second example still takes them as assumptions. It also uses
-them to show that the function gets as far as the interrupts. So for this example, that the conditions hold together
-also rests on these assumptions.
+or failure. Their results need the same five mathematical facts as the signing claim. We prove these facts, so neither
+example assumes them. For the second example, we also use them to show that the function gets as far as the interrupts.
 
 The sixth example is for the comparison and has one page fault and no interrupts. The function compares 0 with 0. After
 the start, the page with both numbers is taken away. The first instruction reads from this page, so it faults. In the

@@ -205,10 +205,9 @@
   `ctSignPageAddressExactFactsProved` say the same as `ctSignPageAddress` and `ctSignPageAddressExact`, without these
   five conditions, and take their place as the claims. The old theorems are still there, unchanged. All other
   conditions are the same as before, and so is everything under "What you still have to trust" in the README, except
-  its last item. The first worked example for signing no longer assumes the five facts either. The second one, with
-  the interrupts near the end, still does. This does not prove that ECDSA is secure. We prove that the base point G
-  has order n, but not how many points the curve has. The definitions of the curve and of a valid signature still have
-  to be read by a person.
+  its last item. The two worked examples for signing no longer assume the five facts either. This does not prove that
+  ECDSA is secure. We prove that the base point G has order n, but not how many points the curve has. The definitions
+  of the curve and of a valid signature still have to be read by a person.
 - The three results no longer ask that the signing program's system-call filter is installed and that the process is
   barred from gaining new privileges. The proofs never used these two conditions. So these two conditions no longer
   exclude the calls that the program makes before it locks itself down. All other conditions stay, for example that
