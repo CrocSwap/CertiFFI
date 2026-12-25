@@ -1858,19 +1858,22 @@ def _summary(report):
             # The certificate and its examples are built before these two.
             weaker = "\n" + FIRST_ONLY if stage in ("Gen.Retry", "Gen.Interrupted") else ""
             if report.get("generated_timeout"):
-                return (f"Tool limit in {stage}. The checker's generated proof ran out of its budget. A long function "
-                        "can cause this. So can certain instructions, even in a short function. A pass-2 proof cannot fix "
-                        "this. Try a smaller function or another compiler setting. In one test gcc -O2 passed where clang did not. "
-                        f"Report {stage}.log to the tool owner if that does not help." + weaker)
+                return (f"Tool limit or tool fault in {stage}. The checker's generated proof ran out of its budget. A long "
+                        "function can cause this. So can certain instructions, even in a short function. So can a fault of "
+                        "the tool in the proof it wrote. A pass-2 proof cannot fix this. If the function is long, try a "
+                        "smaller one or another compiler setting: in one test gcc -O2 passed where clang did not. If it is "
+                        f"short, or if that does not help, report {stage}.log to the tool owner." + weaker)
             if report.get("generated_error"):
                 if stage in ("Gen.Retry", "Gen.Interrupted"):
                     # The certificate and its examples have compiled, so the types fit the code.
-                    return (f"Tool limit in {stage}. Lean rejected the checker's generated proof. A pass-2 proof cannot "
+                    return (f"Tool limit or tool fault in {stage}. Lean rejected the checker's generated proof. A pass-2 "
+                            "proof cannot "
                             f"fix this. Report {stage}.log to the tool owner." + weaker)
-                return (f"Tool limit in {stage}. Lean rejected the checker's generated proof. A pass-2 proof cannot fix "
-                        "this. The types in the certify line may not fit the code. Check them, but change them only if they "
-                        "do not say what you mean. Otherwise the program may be wrong, or it is a limit of the tool. Then "
-                        f"report {stage}.log to the tool owner.")
+                return (f"Tool limit or tool fault in {stage}. Lean rejected the checker's generated proof. A pass-2 "
+                        "proof cannot fix this. The tool may have written a wrong proof: then it is a fault of the tool, not "
+                        "of your file. Or the types in the certify line may not fit the code. Check them, but change them "
+                        "only if they do not say what you mean. If they are right, the program may be wrong, or it is a "
+                        f"limit or a fault of the tool. Then report {stage}.log to the tool owner.")
             return (f"Build failed in {stage}. Check for a toolchain or resource failure. Report {stage}.log to the tool "
                     "owner. A pass-2 proof cannot fix this.")
     if stage == "author syntax" and status == "invalid":
@@ -1892,7 +1895,9 @@ def record_command(out, key, args, report):
         if key.startswith("Gen."):
             errors = module_errors(text, key.replace(".", "/") + ".lean")
             report["generated_error"] = bool(errors)
-            report["generated_timeout"] = exhausted(errors)
+            # Only if the first error is the timeout. A later one can follow from an earlier error, such as a
+            # metavariable that a mismatch left open.
+            report["generated_timeout"] = exhausted(leading_error(errors))
         if (key == "Gen.Witnesses" and report["generated_error"] or key == "Author") and (taken := taken_name(out, key)):
             report["taken_name"] = taken
         if key in ("Author", "Goals") and (detail := author_errors(text)):
@@ -1954,6 +1959,16 @@ def local_mirrors(out, report, root=Path(".")):
     write_json(target, {"schemaVersion": manifest["version"], "packages": entries})
     report["mirrors"] = digest(target)
     return ["lake", "--packages=" + str(target)]
+
+
+def leading_error(errors):
+    """The first diagnostic of `module_errors`, up to the next one."""
+    lines = errors.splitlines()
+    starts = [i for i, line in enumerate(lines)
+              if line.startswith("error:") or re.match(r"(?:.*/)?[^/]+\.lean:\d+:\d+: error", line)]
+    if not starts:
+        return errors
+    return "\n".join(lines[starts[0]:(starts[1] if len(starts) > 1 else len(lines))])
 
 
 def exhausted(log):

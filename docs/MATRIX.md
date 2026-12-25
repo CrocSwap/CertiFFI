@@ -792,7 +792,7 @@ The exact instruction count is stated as `stepsN`, one function for each block o
 
 The checker refuses a comparison whose flags are read after two different comparisons meet, flags read after `CBZ`, `CBNZ`, `TBZ`, `TBNZ` or `B`, a register that is set on only one of the ways to its reader, and unreachable instructions. `SUB` with an extended register is not decoded.
 
-All other functions have a simpler proof, and what this section says about pass 1 does not apply to them. For them pass 1 looks at every combination of the conditions. Each `CSEL` or `CSINC` with its own condition doubles their number, and so does the branch. With many in a row, as `clang` makes them from a chain of `if`, pass 1 can run out of time. Then use pass 2. In one test with ten conditions in a row, the tool stopped earlier, with `Tool limit in Gen.Image`. Then pass 2 does not help. The same program compiled with `gcc -O2` passed.
+All other functions have a simpler proof, and what this section says about pass 1 does not apply to them. For them pass 1 looks at every combination of the conditions. Each `CSEL` or `CSINC` with its own condition doubles their number, and so does the branch. With many in a row, as `clang` makes them from a chain of `if`, pass 1 can run out of time. Then use pass 2. In one test with ten conditions in a row, the tool stopped earlier, with `Tool limit or tool fault in Gen.Image`. Then pass 2 does not help. The same program compiled with `gcc -O2` passed.
 
 #### A worked comparison
 
