@@ -74,6 +74,6 @@ fails instead of being skipped. Add `--no-semantic` for a quicker check that doe
 | `CertiFFI/Card/`, `CertiFFI/Abi/`, `CertiFFI/Math/` | Reusable machinery for any program |
 | `CertiFFI/Programs/Signer/` | The signing program: specifications, proofs and evidence |
 | `CertiFFI/Programs/Signer/Evidence/claims.tsv` | The proved statements. The README says which part of each we claim. |
-| `CertiFFI/Programs/Signer/Evidence/premises.tsv` | The mathematical facts and processor-model assumptions. The conditions on machine, Linux and process are in the theorem statements; the README explains them. |
+| `CertiFFI/Programs/Signer/Evidence/premises.tsv` | The recorded assumptions about the processor model. The conditions on machine, Linux and process are in the theorem statements; the README explains them. |
 | `tools/walk_gen/` | The tools that turn instructions into Lean |
 | `docs/design/card-pipeline.md` | How a function goes from binary to proof |
