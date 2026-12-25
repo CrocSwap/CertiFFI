@@ -132,12 +132,12 @@ def widths(code):
 def tests(code):
     """The places, in order: model, line, text, less, a, b, whether it is a comparison, the width of the names, and
     `span`: its offsets in `code`. The place where `let` names the difference is not in it."""
-    found, known = [], widths(code)
+    found, own_widths = [], widths(code)
     for model, start, end in _blocks(code):
         body = code[start:end]
         types = {}
         for names, kind in re.findall(r"\(([\w'\s]+):\s*(U8|U16|U32|U|W|BitVec\s+(?:8|16|32|64))\s*\)", body):
-            types |= dict.fromkeys(names.split(), known[" ".join(kind.split())])
+            types |= dict.fromkeys(names.split(), own_widths[" ".join(kind.split())])
         # Every name bound by `let`, `have` or `fun`: (from where, the difference or None, whether it is `.toInt` of it).
         bound = {}
         for m in re.finditer(r"\bfun\b([^=]*?)=>", body):
@@ -223,8 +223,8 @@ def tests(code):
             elif m := re.search(r"\bBitVec\.msb\s*$", before):
                 add(m.start(), stop, (True, x, y))
             elif m := re.match(r"\s*>>>\s*(\d+)(?:#\d+)?(?![\w.]|\s*(?:>>>|<<<))", rest):
-                known = {types.get(v) for v in (x, y)} - {None}
-                if known == {int(m[1]) + 1} and (
+                sizes = {types.get(v) for v in (x, y)} - {None}
+                if sizes == {int(m[1]) + 1} and (
                         _starts(before) or re.search(r"(?:[+*]|&&&|\|\|\||\^\^\^)\s*$", before[-20:])):
                     add(at, stop + m.end(), (True, x, y), compares=False)
     return sorted(found, key=lambda p: p["span"])

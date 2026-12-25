@@ -1352,6 +1352,35 @@ def _divides_words(piece, integers=frozenset()):
     return {sign for sign, _, number in _divisions(piece, integers) if not number}
 
 
+def _natural(operand):
+    """Whether an operand is a natural number, also where `toInt` stands inside it: one term such as
+    `(xs.filter (fun x => x.toInt < 0)).length`, one call of `natAbs`, `toNat` or `countP`, or a sum or product of these and
+    of written numbers. Nothing else is, so that no note is lost: `(a.toInt + xs.length) / 2` divides an integer."""
+    operand = operand.strip()
+    while operand.startswith("(") and _group_forward(operand, 0) == len(operand):
+        operand = operand[1:-1].strip()
+
+    def one(text, start=0):
+        """Whether one bracketed group or dotted name, with what hangs on it, goes from `start` to the end."""
+        while start < len(text):
+            end = _group_forward(text, start)
+            if end is None or end <= start:
+                return False
+            start = end
+            if start < len(text) and text[start] not in ".[":
+                return False
+        return True
+
+    flat = sign_tests._flat(operand)
+    signs = [m.start() for m in re.finditer(r"[+*]", flat)]
+    if signs:
+        return all(re.fullmatch(r"\s*\d+\s*", part) or _natural(part) for part in
+                   (operand[a + 1:b] for a, b in zip([-1, *signs], [*signs, len(operand)])))
+    if call := re.match(r"(?:(?:Int\.)?(?:natAbs|toNat)|[^\W\d][\w'.]*\.countP)\s+(?=\S)", operand):
+        return one(operand, call.end())
+    return bool(re.search(r"\.(?:length|size|toNat|natAbs)$", operand)) and one(operand)
+
+
 def divides_integers(text):
     """Whether a definition divides an integer that `toInt` gives with `/` or `%`, which round otherwise than C."""
     keep, integers = False, frozenset()
@@ -1365,11 +1394,7 @@ def divides_integers(text):
         integers = _integers(line, integers)
         for piece in _PIECES.split(line.replace("|||", " ")):
             for _, operand, number in _divisions(piece, integers):
-                # A count of negative numbers, `(xs.filter (fun x => x.toInt < 0)).length`, is a natural number.
-                operand = _bodies(operand)[0]
-                natural = re.search(r"\.(?:length|size|toNat|natAbs)\)*$", operand) or re.match(
-                    r"\(+(?:Int\.)?(?:natAbs|toNat)\b", operand)
-                if number and not natural and (operand.strip("()") in integers or re.search(
+                if number and not _natural(operand) and (operand.strip("()") in integers or re.search(
                         r"\.toInt\b(?!\.(?:toNat|natAbs)\b)", operand)):
                     return True
     return False
@@ -2021,9 +2046,12 @@ def run_case(elf, source_file, attempt, out, ns, gen, result, interrupted=False)
                                zip(reading["models"], reading["certify"], parameters, strict=True)
                                if (order := reordered(certify, names))]
         # Row 23: only where the tool does not warn of another order already.
-        result["renamed"] = [line for model, certify, names in
-                             zip(reading["models"], reading["certify"], parameters, strict=True)
-                             if not reordered(certify, names) and (line := renamed(model, certify, names))]
+        try:
+            result["renamed"] = [line for model, certify, names in
+                                 zip(reading["models"], reading["certify"], parameters, strict=True)
+                                 if not reordered(certify, names) and (line := renamed(model, certify, names))]
+        except Exception:  # D4045: a note never changes a verdict.
+            result["renamed"] = []
         build("Gen.Cases")
         build("Gen.Witnesses")
         if "Interrupted" in full:
@@ -2171,7 +2199,10 @@ def main():
         result["files"] = dict(elf=elf.name, elf_sha256=before["elf"], author=user.name,
                                author_sha256=before["author"], head=before["head"],
                                local=bool(before["tracked_status"]))
-        result["unsigned"] = unsigned(user.read_text())
+        try:
+            result["unsigned"] = unsigned(user.read_text())
+        except Exception:  # D4045: a note never changes a verdict.
+            result["unsigned"] = ""
         try:
             result["divides"] = divides(user.read_text())
         except Exception:  # D4045: a note never changes a verdict.
