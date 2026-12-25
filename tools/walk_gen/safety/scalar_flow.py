@@ -29,11 +29,14 @@ JOINED = 4
 
 # Every instruction looks back at all writes before it, so a block costs the square of its length.
 BUDGET = 5000
+# In a function that reads structs every step also carries the loaded fields. Six instructions before the return already
+# needed more than 2000000, ten more than 10000000. It is only a limit: a proof that needs less is not slower.
+STRUCT_BUDGET = 2000000
 
 
-def budget(length):
+def budget(length, structs=False):
     """Proof budget of a block, if it needs more than the 2000000 heartbeats of the file."""
-    need = BUDGET * length * length
+    need = max(BUDGET * length * length, STRUCT_BUDGET * length if structs else 0)
     return f"set_option maxHeartbeats {need} in\n" if need > 2000000 else ""
 
 
@@ -404,7 +407,7 @@ class Flow:
                 proof += self._known(node, done, reached)
             else:
                 proof += self._sides(node, done, reached)
-        return budget(n) + self._context(b) + "\n" + indent("\n".join(proof), "  ")
+        return budget(n, self.structs) + self._context(b) + "\n" + indent("\n".join(proof), "  ")
 
     def _data(self, node):
         return ""

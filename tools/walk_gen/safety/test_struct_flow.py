@@ -94,6 +94,15 @@ class Proofs(unittest.TestCase):
         self.assertIn("t0.2.1[7]", out)
         self.assertNotIn("match", out)
 
+    def test_budget_of_a_block(self):
+        """The limit counts the instructions before the return. One instruction keeps the limit of the file."""
+        for n, line in ((1, ""), (2, "set_option maxHeartbeats 4000000 in\n"),
+                        (7, "set_option maxHeartbeats 14000000 in\n")):
+            with self.subTest(n):
+                out = text(one(TOKEN), ("ldrU", 0, 1, 0, 0), *[("addImm", 0, 0, 0, 1, 0)] * (n - 1), RET)
+                self.assertIn("\n" + line + "theorem block0", out)
+                self.assertEqual(out.count("maxHeartbeats"), len(line) > 0)
+
     def test_part_of_a_field(self):
         out = text(one(JSON, "j"), ("ldrbU", 24, 0, 0), RET)
         self.assertIn("extractLsb' 0 8", out)
