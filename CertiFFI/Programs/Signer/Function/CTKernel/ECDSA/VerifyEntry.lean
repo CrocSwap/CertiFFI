@@ -55,7 +55,7 @@ theorem entryVerifyCall (ctx : Bytes 200)
     ∀ sig v, VerifyArgs c sig v → VerifyCall (imageEnv Load.layout a witnessImage)
       (pcAt (innerBase Load.layout) 113) c.s₀ c.es c.a sig v := by
   let c := entryCall s (Secp.spec hp cl ha hs) ctx sk msg nd
-  have start : Envelope.Start (imageEnv Load.layout a witnessImage) c := x.start core acc rfl
+  have start : Envelope.Start (imageEnv Load.layout a witnessImage) c := x.start core.facts acc rfl
   have pr := (entryE1 hs ctx x core acc).1
   exact (entryVerify hf hs ctx x).verifyCall pr.image (Envelope.permissions _ start) pr.links
 

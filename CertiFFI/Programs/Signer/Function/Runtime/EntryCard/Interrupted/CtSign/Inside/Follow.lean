@@ -71,7 +71,7 @@ theorem carried {xs : List RunStep} {ks : List LinuxK} {os : List Source}
 
 /-- A completed run from `v`, which a program cannot tell from the state `u` of the uninterrupted
 run `ref`, is a run of the recorded machine. No new facts about its steps are needed. -/
-theorem follow (core : OnCore s) {ps : List RunStep} {ks : List LinuxK} {os : List Source}
+theorem follow (facts : CoreFacts s.regs) {ps : List RunStep} {ks : List LinuxK} {os : List Source}
     (ref : PathOf (user r.main) k u ps ks os l z)
     (done : CardReturned E.ret z) (first : ∀ p ∈ ps, ¬ CardReturned E.ret p.pre)
     (all : Supported P (entryConfig r P (MachineProfile s)) k ps)
@@ -102,7 +102,7 @@ theorem follow (core : OnCore s) {ps : List RunStep} {ks : List LinuxK} {os : Li
       obtain ⟨same', _, cw⟩ := supply.cycle cu _ q cv (.inr clean) same.near cyc el lastq
       have self : Same P k p.pre k p.pre := ⟨rfl, fun _ _ => rfl⟩
       have cp := (supply.cycle cu _ p cu (.inl rfl) self.near cy elp last).2.2
-      obtain ⟨c, edge⟩ := recordedStep (atomic := atomic) core whole cv off
+      obtain ⟨c, edge⟩ := recordedStep (atomic := atomic) facts whole cv off
       obtain ⟨ts, ls, tail, users, cleans, ret, firsts⟩ :=
         ih rest (fun p h => first p (.tail _ h)) (fun p h => all p (.tail _ h)) cp cw same' lastq
           (fun st h => each st (.tail _ h)) stop

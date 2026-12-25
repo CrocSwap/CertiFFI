@@ -178,13 +178,13 @@
 - A name in an author file that the library uses in another place, for example `machine.ret`, no longer makes the check
   of the generated examples fail. Certificates were not affected. Helper definitions that hide a library name in the
   model are still refused.
-- For the comparison function, we now also claim runs that a timer or device interrupt stops, if the function returns.
+- For the comparison function, we now also claim runs that a timer or device interrupt pauses, if the function returns.
   The README says what is assumed and what the worked examples show.
 - Two more worked examples for the comparison function, with interrupts after its first instruction.
 - For the comparison function, we claim runs that Linux pauses for page faults again. A worked example with one page
   fault now shows that all conditions can hold together. The README says what the example does not show. For the
   constant-time result and the signing result, nothing changes about page faults.
-- For signing, we now also claim runs that a timer or device interrupt stops, if the function returns. A new worked
+- For signing, we now also claim runs that a timer or device interrupt pauses, if the function returns. A new worked
   example shows that the conditions can hold together, for two test keys, with interrupts before the first instruction.
   The README says what is assumed and what the example does not show.
 - A second worked example for signing. Here the interrupts come near the end, after the function has computed its result
@@ -219,6 +219,15 @@
   6979 passes the final check, and then the 65 output bytes, the recovery byte included, are the signature made with
   that nonce. Before, the claim allowed any usable one of the first 256 nonces, so a function that chose among them
   could meet it. `ctSignPageAddress` and its text are unchanged. The proof adds only new files.
+- **The five mathematical facts behind the signing claim are now proved. Everything else that the claim assumes
+  stays.** Before, its theorems took five facts about secp256k1 and about checking signatures as conditions. CertiFFI
+  now proves all five, with Lean's own library only. The theorems `ctSignPageAddressFactsProved` and
+  `ctSignPageAddressExactFactsProved` say the same as `ctSignPageAddress` and `ctSignPageAddressExact`, without these
+  five conditions, and take their place as the claims. The old theorems are still there, unchanged. All other
+  conditions are the same as before, and so is everything under "What you still have to trust" in the README, except
+  its last item. The two worked examples for signing no longer assume the five facts either. This does not prove that
+  ECDSA is secure. We prove that the base point G has order n, but not how many points the curve has. The definitions
+  of the curve and of a valid signature still have to be read by a person.
 - The three results no longer ask that the signing program's system-call filter is installed and that the process is
   barred from gaining new privileges. The proofs never used these two conditions. So these two conditions no longer
   exclude the calls that the program makes before it locks itself down. All other conditions stay, for example that

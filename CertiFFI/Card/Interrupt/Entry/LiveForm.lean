@@ -33,12 +33,12 @@ attribute [local instance] CertiFFI.Card.Interrupt.userEntryFlags CertiFFI.Card.
 
 open IsaWitness.Release.Export.TwoRunMachineTop
 variable {P : VA → Prop} {k : LinuxK} {p : RunStep} {w : BitVec 32}
-  {entry : State} {i : Fin 20} {tid : Nat}
+  {entry : State} {tid : Nat}
 attribute [local instance] SveV1Closed.step_S3SyncEnd
 
 /-- The step theorem for a reference with any BTYPE that its page accepts. -/
 theorem liveOpenForm (ev : OpenEvidence P p w) (row : FullResidue entry P p w)
-    (chip : CoreMatches (GB10.core i) entry.regs) :
+    (facts : CoreFacts entry.regs) :
     OpenForm P (EntryY.Config (TagClosed P) tid (entryControls (MachineProfile entry))) k p := by
   intro pre l s cfg clean start el
   unfold EntryY.Config at pre cfg
@@ -73,22 +73,22 @@ theorem liveOpenForm (ev : OpenEvidence P p w) (row : FullResidue entry P p w)
   obtain ⟨_,_,_,_,_,fa,ra,running,word⟩ := ev.ref.actualPrefix start el (accessOfY cfg.2)
     ev.clean (Tables.fetch cfg.2.tables) ready stage
   have branch := start.branch el ev.ref.el pre.1.2.replay.2.1 cfg.1.2.replay.2.1 word ev.branch
-  refine followOutcome row chip ev ?_ (liveInput cfg.1 cfg.2 irq.save branch fa word ra running
+  refine followOutcome row facts ev ?_ (liveInput cfg.1 cfg.2 irq.save branch fa word ra running
     (by rw [pc]; exact low)) start (tagOfProfiles cfg.1.2.replay pre.1.2.replay) cy
   intro r reaches run
   obtain ⟨_,_,reach⟩ := reaches
   exact liveInput pre.1 pre.2 pre.1.2.interrupt.save ev.branch fr got reach run low
 
 theorem liveForm (ev : RowEvidence P p w) (row : FullResidue entry P p w)
-    (chip : CoreMatches (GB10.core i) entry.regs) :
+    (facts : CoreFacts entry.regs) :
     CertiFFI.Card.Interrupt.Form P
       (EntryY.Config (TagClosed P) tid (entryControls (MachineProfile entry))) k p :=
-  (liveOpenForm ev.toOpenEvidence row chip).form ev.ref.el ev.bt
+  (liveOpenForm ev.toOpenEvidence row facts).form ev.ref.el ev.bt
 
 /-- A system visit supplies only the exact instruction encoding. Derive its
 decoder success at every reached input from the launch controls. -/
 theorem liveOpenSystemForm {code : CertiFFI.Card.Walk.Text}
-    (chip : CoreMatches (GB10.core i) entry.regs)
+    (facts : CoreFacts entry.regs)
     (ref : Reference P p w) (clean : CleanSpan p p.pre.regs._PC 4)
     (cur : CertiFFI.Card.Walk.Cursor code p.pre p.pre.regs._PC w)
     (plain : w.extractLsb' 12 20 ≠ 0xD69F0#20)
@@ -96,7 +96,7 @@ theorem liveOpenSystemForm {code : CertiFFI.Card.Walk.Text}
     OpenForm P
       (EntryY.Config (TagClosed P) tid (entryControls (MachineProfile entry))) k p := by
   intro pre
-  apply liveOpenForm _ (.inr word) chip pre
+  apply liveOpenForm _ (.inr word) facts pre
   unfold EntryY.Config at pre
   rw [ite_eq_left ref.el] at pre
   refine ⟨ref,clean,cur.bt,cur.ready.next,plain,
@@ -108,11 +108,11 @@ theorem liveOpenSystemForm {code : CertiFFI.Card.Walk.Text}
   intro f a drawn reach
   have pass : CertiFFI.Card.Walk.Unfaulted a.regs := by
     exact passOfReach cur.bt (reachFrame fetch reach)
-  obtain ⟨b,ok,_⟩ := op.decode (systemInput chip pre.1.2.replay.1 fetch reach pass)
+  obtain ⟨b,ok,_⟩ := op.decode (systemInput facts pre.1.2.replay.1 fetch reach pass)
   exact ⟨b,ok⟩
 
 theorem liveSystemForm {code : CertiFFI.Card.Walk.Text}
-    (chip : CoreMatches (GB10.core i) entry.regs)
+    (facts : CoreFacts entry.regs)
     (ref : Reference P p w) (clean : CleanSpan p p.pre.regs._PC 4)
     (cur : CertiFFI.Card.Walk.Cursor code p.pre p.pre.regs._PC w)
     (zero : p.pre.regs.PSTATE.BTYPE = 0#2)
@@ -120,7 +120,7 @@ theorem liveSystemForm {code : CertiFFI.Card.Walk.Text}
     (word : ∃ op : CertiFFI.Card.Walk.SysOp, w = op.word) :
     CertiFFI.Card.Interrupt.Form P
       (EntryY.Config (TagClosed P) tid (entryControls (MachineProfile entry))) k p :=
-  (liveOpenSystemForm chip ref clean cur plain word).form ref.el zero
+  (liveOpenSystemForm facts ref clean cur plain word).form ref.el zero
 
 end CertiFFI.Card.Interrupt.Entry
 end

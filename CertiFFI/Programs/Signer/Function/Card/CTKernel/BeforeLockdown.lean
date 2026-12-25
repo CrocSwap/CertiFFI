@@ -36,7 +36,7 @@ theorem accessWithoutFilter {P : VA → Prop} {k : LinuxK} {s : State} (x : Entr
   ⟨x.read, x.fetch, x.write, x.ram, x.aliases, x.tags, x.tables⟩
 
 /-- The signing claim's entry conditions hold together without a filter, at a page-aligned address.
-The five mathematical facts stay assumptions of the claim, as before. -/
+This theorem uses none of the five mathematical facts behind the claim. They are proved in `ECDSA/Facts/Proved.lean`. -/
 theorem ctSignEntryWithoutFilter :
     ∃ (page : Nat) (r : LaunchRecord) (regs : KernelInputs.Registers)
       (F : ArmFull.Feature → Bool) (sk msg : Fin 32 → UInt8) (nd : Option (Fin 32 → UInt8)) (k : LinuxK)

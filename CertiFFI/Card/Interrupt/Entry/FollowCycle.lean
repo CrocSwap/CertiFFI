@@ -45,7 +45,7 @@ structure FollowInput (entry : State) (P : VA → Prop) (controls : State → Pr
   next : Register.BTypeNext.get (resetSeeV42 s).regs = 0#2
   preserve : KeepsControls controls s a
 
-variable {entry b t : State} {w : BitVec 32} {i : Fin 20}
+variable {entry b t : State} {w : BitVec 32}
     {inv : InventoryWitnesses} {form : DecodedForm inv}
     {controls : State → Prop} {tid : Nat}
 
@@ -56,7 +56,7 @@ def Completed (P : VA → Prop) (tid : Nat) (controls : State → Prop)
   (t.regs.PSTATE.EL ≠ 0#2 ∧
     (WalkFrame p.pre p.post → Access P k p.post → OpenRetry P k p l s t))
 
-theorem followCycle (row : FullResidue entry P p w) (chip : CoreMatches (GB10.core i) entry.regs)
+theorem followCycle (row : FullResidue entry P p w) (facts : CoreFacts entry.regs)
     (ev : OpenEvidence P p w)
     (dec : CertiFFI.Card.Walk.Decoded p.pre p.post w r b form)
     (endOf : RefRun p w r b → EndFrame b p.post ∧ IsaWitness.Std.UserView.BttNotReset b.regs)
@@ -72,7 +72,7 @@ theorem followCycle (row : FullResidue entry P p w) (chip : CoreMatches (GB10.co
   have h : CyclePair P k p l s r a :=
     ⟨start,left.access,right.access,left.frame,right.frame,left.upper,right.upper,mode,
       right.regime,right.save,live,frame,it⟩
-  obtain ⟨run,wr,wa,decoded⟩ := followDecode row chip h hr ha left.save.el left.pass right.pass fr fa rr ra
+  obtain ⟨run,wr,wa,decoded⟩ := followDecode row facts h hr ha left.save.el left.pass right.pass fr fa rr ra
     left.ctrl right.ctrl left.guard right.guard left.got right.got left.next right.next dec
   exact h.close retireSub ev.ref.el ev.ref.elPost wr wa ev.plain run.done (endOf run).1
     (endOf run).2 right.off ra right.running cy decoded right.preserve

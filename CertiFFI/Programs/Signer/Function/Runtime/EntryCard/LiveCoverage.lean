@@ -15,12 +15,12 @@ open ArmFull ArmFull.Functions
 set_option autoImplicit false
 set_option maxRecDepth 40000
 
-variable {r : LaunchRecord} {k : LinuxK} {s : State} {i : Fin 20}
+variable {r : LaunchRecord} {k : LinuxK} {s : State}
 
 theorem XL.liveCoverage {e : LArgs} (x : XL r e k s)
-    (chip : CoreMatches (GB10.core i) s.regs) :
+    (facts : CoreFacts s.regs) :
     Coverage r.main (SignerFootprint r) (entryConfig r (SignerFootprint r) (MachineProfile s)) k s e.ret :=
-  x.coverageOfFull fun ev row _ => liveForm ev row chip
+  x.coverageOfFull fun ev row _ => liveForm ev row facts
 
 end CertiFFI.Programs.Signer.Runtime.EntryCard
 end

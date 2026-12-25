@@ -22,7 +22,7 @@ theorem redirectText : EntryText layout image (imageEnv layout args image) := by
 theorem atRedirect (i : Fin 2) (pc : BitVec 64) (g : Vector (BitVec 64) 31)
     (sp : BitVec 64) {w : BitVec 32} (site : (imageEnv layout args image).code pc w) :
     At (imageEnv layout args image) pc (redirectAt (state i) pc g sp) :=
-  (x i).atRedirect pc g sp (core i) redirectText (imageEnv_safe (system i).disjoint) site
+  (x i).atRedirect pc g sp (core i).facts redirectText (imageEnv_safe (system i).disjoint) site
 
 end CertiFFI.Programs.Signer.Function.Card.CTKernel.Shared
 end

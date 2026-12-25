@@ -95,17 +95,17 @@ theorem reach {E : Env} {base : VA} {c : Envelope.Call} (good : E.Safe) (det : C
 /-- From every state that satisfies the signer's entry conditions, two instructions lead to
 `mrs x16, DIT`. The fetch of that instruction has no open choice, and the instruction completes. -/
 theorem system (image : EnvelopePlacement L img)
-    (x : CtSignX L a img F sk msg nd r k s) (core : OnCore s)
+    (x : CtSignX L a img F sk msg nd r k s) (facts : CoreFacts s.regs)
     (acc : EntryY.AccessOK (ctFullScope L a) k s) :
     ∃ u v, Run (imageEnv L a img) 2 s u ∧ u.regs._PC = pcAt (envBase L) 2 ∧
       Cursor (imageEnv L a img).code u u.regs._PC (SysOp.readDit 16).word ∧
       NoResidual.AtFetch u ∧ SysRun (imageEnv L a img) 1 u v ∧ v.regs._PC = pcAt (envBase L) (2+1) := by
   have pc : L.textBase + BitVec.ofNat 64 L.envOff = pcAt (envBase L) 0 := by
     simp [pcAt,envPlace]
-  have start := x.atEntry core (image.text (a := a)) x.system.btype x.system.os.dataBacked
+  have start := x.atEntry facts (image.text (a := a)) x.system.btype x.system.os.dataBacked
   rw [pc] at start
   have h : Envelope.Start (imageEnv L a img) (entryCall s anySpec Shared.ctx sk msg nd) :=
-    x.start core acc rfl
+    x.start facts acc rfl
   have good := imageEnv_safe (img := img) x.system.disjoint
   have det := imageEnv_det (img := img) x.system.disjoint
   have lo := (upper h.stack).low

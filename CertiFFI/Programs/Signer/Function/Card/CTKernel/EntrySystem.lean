@@ -30,11 +30,10 @@ theorem entrySystemSites {E : Env} {pc : BitVec 64}
 /-- The same hardware profile supplies the ordinary and system decoder proofs. -/
 theorem ReturnSites.systemForms
     (sites : ReturnSites r L a (imageEnv L a img) k s systemWord)
-    (core : OnCore s) (dis : CtSignDisjoint L a) (start : s.regs.PSTATE.BTYPE = 0#2) :
+    (facts : CoreFacts s.regs) (dis : CtSignDisjoint L a) (start : s.regs.PSTATE.BTYPE = 0#2) :
     ReturnForms r L a (imageEnv L a img) k s := by
-  apply sites.forms core dis start
-  obtain ⟨_,chip⟩ := core
-  exact fun _ _ => liveSystemForm chip
+  apply sites.forms facts dis start
+  exact fun _ _ => liveSystemForm facts
 
 end CertiFFI.Programs.Signer.Function.Card.CTKernel
 end

@@ -52,7 +52,7 @@ theorem Open.back (h : Open s) (b : Back e entry s t) : Open t where
 /-- The comparator's first fetch has no open translation choice. -/
 theorem atFetch (r : ComparatorReady record e kernel s) : NoResidual.AtFetch s := by
   obtain ⟨xs,_,_,_,path,ne,_,_,clean,_⟩ :=
-    comparatorReturns (fun _ _ _ _ => False) r.1 r.2.1 r.2.2
+    comparatorReturns (fun _ _ _ _ => False) r.1 r.2.1.facts r.2.2
   cases path with
   | nil => exact (ne rfl).elim
   | cons eq _ _ => exact eq ▸ clean _ (.head _)
@@ -68,8 +68,7 @@ theorem btype (r : ComparatorReady record e kernel s) : s.regs.PSTATE.BTYPE = 0#
 
 theorem config (p : MachineProfile entry s) (r : ComparatorReady record e kernel s) :
     entryConfig record (SignerFootprint record) (MachineProfile entry) kernel s := by
-  obtain ⟨_,chip⟩ := r.2.1
-  have h := (r.1.initial chip r.2.2).1
+  have h := (r.1.initial r.2.1.facts r.2.2).1
   unfold entryConfig EntryY.Config at h ⊢
   rw [ite_eq_left r.1.env.level] at h ⊢
   exact ⟨⟨h.1.1,p⟩,h.2⟩
@@ -114,8 +113,7 @@ theorem interrupted (D : DeploymentConstraints record.os) (C : ChipMemConfig)
         resultFrame record kernel s (SignerFootprint record) 0
           (fun v => v = (e.a.lessThanBit e.b).toBitVec) kernel u ∧
         noDelta xs (ls.map Prod.snd) := by
-  obtain ⟨_,chip⟩ := r.2.1
-  have h := (r.1.initial chip r.2.2).1
+  have h := (r.1.initial r.2.1.facts r.2.2).1
   unfold entryConfig EntryY.Config at h
   rw [ite_eq_left r.1.env.level] at h
   obtain ⟨_,all⟩ := rounds D b o h.1.2 r
@@ -138,8 +136,7 @@ theorem oneMachine (D : DeploymentConstraints record.os) (C : ChipMemConfig)
         resultFrame record kernel s (SignerFootprint record) 0
           (fun v => v = (e.a.lessThanBit e.b).toBitVec) kernel u ∧
         noDelta xs (ls.map Prod.snd) := by
-  obtain ⟨_,chip⟩ := r.2.1
-  have h := (r.1.initial chip r.2.2).1
+  have h := (r.1.initial r.2.1.facts r.2.2).1
   unfold entryConfig EntryY.Config at h
   rw [ite_eq_left r.1.env.level] at h
   obtain ⟨x,first⟩ := one D o h.1.2 r b
@@ -151,7 +148,7 @@ theorem oneMachine (D : DeploymentConstraints record.os) (C : ChipMemConfig)
   refine ⟨_,phys,fun n => ?_⟩
   obtain ⟨steps,w,rounds,_,edges,_⟩ := all n
   obtain ⟨z,core,access⟩ := rounds.ready r
-  obtain ⟨ys,_,ms,u,path,_,_,users,clean,done,early,_⟩ := comparatorReturns atomic z core access
+  obtain ⟨ys,_,ms,u,path,_,_,users,clean,done,early,_⟩ := comparatorReturns atomic z core.facts access
   have out : ∀ v, ComparatorReady record e kernel v → v.regs._PC ≠ e.ret := fun v y back =>
     y.1.entry.retOut (back.symm.trans (pc y))
   obtain ⟨zs,os,_,_,⟨ks,whole⟩,fetch,count,⟨⟨es,len,eq⟩,level⟩,_,first⟩ :=

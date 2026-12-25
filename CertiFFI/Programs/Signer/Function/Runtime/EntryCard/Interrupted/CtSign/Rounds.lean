@@ -26,11 +26,12 @@ variable {hp : Secp.CoprimeP} {cl : Secp.Closed hp} {ha : Secp.Assoc hp}
   {a : CtSignArgs} {r : LaunchRecord} {k : LinuxK} {s : State} {F : ArmFull.Feature → Bool}
   {sk msg : Bytes 32} {nd : Option (Bytes 32)}
 
-theorem atEntry (x : CtSignX witnessLayout a witnessImage F sk msg nd r k s) (core : OnCore s) :
+theorem atEntry (x : CtSignX witnessLayout a witnessImage F sk msg nd r k s)
+    (facts : CoreFacts s.regs) :
     At (imageEnv witnessLayout a witnessImage) (pcAt (envBase witnessLayout) 0) s := by
   have pc : witnessLayout.textBase + BitVec.ofNat 64 witnessLayout.envOff =
       pcAt (envBase witnessLayout) 0 := by simp [pcAt,envPlace]
-  have h := x.atEntry core (witnessPlacement.text (a := a)) x.system.btype x.system.os.dataBacked
+  have h := x.atEntry facts (witnessPlacement.text (a := a)) x.system.btype x.system.os.dataBacked
   rw [pc] at h
   exact h
 
@@ -55,9 +56,9 @@ theorem run (hf : Secp.FermatP) (hs : Secp.VerifyKeySound hp cl ha) (ctx : Bytes
   obtain ⟨⟨n,t,walk,returned,_⟩,forms⟩ := EnvelopeRows.run
     (c := entryCall s (Secp.spec hp cl ha hs) ctx sk msg nd) (r := r) (k := k)
     (scalar := Linked.scalarBase) (tab := Linked.table Linked.shaBase)
-    witnessPlacement (Linked.entryProgram _ ctx x core acc) (x.start core acc rfl) place bl
+    witnessPlacement (Linked.entryProgram _ ctx x core acc) (x.start core.facts acc rfl) place bl
     (fun p op d => EnvelopePlan.dispatch u p op d) child
-    core x.system.disjoint x.user.link (atEntry x core) (entrySnap_at s) x.system.btype
+    core.facts x.system.disjoint x.user.link (atEntry x core.facts) (entrySnap_at s) x.system.btype
   exact ⟨⟨n,t,walk,returned⟩,forms⟩
 
 private theorem users {n : Nat} {k l : LinuxK} {u t : State} {xs : List RunStep}
@@ -84,9 +85,10 @@ private theorem edges {n : Nat} {k l : LinuxK} {u t : State} {xs : List RunStep}
     · exact ih p h
 
 /-- The signer's entry is not its return address: its first step lies inside its region. -/
-theorem away (x : CtSignX witnessLayout a witnessImage F sk msg nd r k s) (core : OnCore s)
+theorem away (x : CtSignX witnessLayout a witnessImage F sk msg nd r k s)
+    (facts : CoreFacts s.regs)
     (acc : EntryY.AccessOK (ctFullScope witnessLayout a) k s) : s.regs._PC ≠ a.ret := by
-  obtain ⟨u,_,two,_⟩ := SystemFetch.system witnessPlacement x core acc
+  obtain ⟨u,_,two,_⟩ := SystemFetch.system witnessPlacement x facts acc
   obtain ⟨xs,ks,os,path,len,each⟩ := two.path r.main k
   cases path with
   | nil => cases len
@@ -103,11 +105,11 @@ theorem returns (hf : Secp.FermatP) (hs : Secp.VerifyKeySound hp cl ha) (atomic 
   obtain ⟨⟨n,t,walk,returned⟩,forms⟩ := run hf hs Shared.ctx x core acc
   obtain ⟨xs,ks,os,path,len,each⟩ := walk.path r.main k
   have visits := forms n t walk returned xs ks os path len each
-  have init := x.initial core acc (atEntry x core)
+  have init := x.initial core.facts acc (atEntry x core.facts)
   have all : Supported (ctFullScope witnessLayout a)
       (entryConfig r (ctFullScope witnessLayout a) (MachineProfile s)) k xs :=
     fun p hp => supplyOfForm (visits p hp (edges path p hp))
-  obtain ⟨ls,real,labels⟩ := recordedPath (atomic := atomic) core path init all
+  obtain ⟨ls,real,labels⟩ := recordedPath (atomic := atomic) core.facts path init all
   have stop : ∀ st ∈ xs, ¬ CardReturned a.ret st.pre := fun st h early => (each st h).1 early.2
   have el : t.regs.PSTATE.EL = 0#2 := by
     have aux : ∀ {k l : LinuxK} {u t : State} {xs : List RunStep} {ks : List LinuxK} {os : List Source},
@@ -120,7 +122,7 @@ theorem returns (hf : Secp.FermatP) (hs : Secp.VerifyKeySound hp cl ha) (atomic 
   refine ⟨xs,ks,ls,t,real,?_,?_,fun p hp => Replay.clean (each p hp),⟨el,returned⟩,stop⟩
   · rintro rfl
     cases path
-    exact away x core acc returned
+    exact away x core.facts acc returned
   · intro o h
     exact users path _ (labels ▸ List.mem_map_of_mem h)
 
@@ -175,14 +177,14 @@ theorem Back.same (b : Back a F sk msg nd entry s t) : Back a F sk msg nd entry 
 
 theorem config (p : MachineProfile entry s) (r : Ready a F sk msg nd s) :
     entryConfig record (ctFullScope witnessLayout a) (MachineProfile entry) kernel s := by
-  have h := r.1.initial r.2.1 r.2.2 (WholeRun.atEntry r.1 r.2.1)
+  have h := r.1.initial r.2.1.facts r.2.2 (WholeRun.atEntry r.1 r.2.1.facts)
   unfold entryConfig EntryY.Config at h ⊢
   rw [ite_eq_left r.1.env.level] at h ⊢
   exact ⟨⟨h.1.1,p⟩,h.2⟩
 
 /-- The signer's first fetch has no open translation choice. -/
 theorem firstFetch (r : Ready a F sk msg nd s) : NoResidual.AtFetch s := by
-  obtain ⟨eq,_,_,cur⟩ := WholeRun.atEntry r.1 r.2.1
+  obtain ⟨eq,_,_,cur⟩ := WholeRun.atEntry r.1 r.2.1.facts
   rw [← eq] at cur
   exact SystemFetch.atFetch cur
 

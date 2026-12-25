@@ -5,6 +5,7 @@ public import CertiFFI.Programs.Signer.Function.CTKernel.ECDSA.LinkedProgram
 public import CertiFFI.Programs.Signer.Function.CTKernel.ECDSA.LinkedWitness
 public import CertiFFI.Programs.Signer.Function.CTKernel.ECDSA.LinkedRead
 public import CertiFFI.Programs.Signer.Function.Card.CTKernel.LoadTable
+public import CertiFFI.Card.Interrupt.Entry.ChipReady
 
 /-! Supply the program field of the loaded signer card, from the entry
 state and the same access premise as the envelope walk. -/
@@ -44,7 +45,7 @@ theorem entryProgram {a : CtSignArgs} {F : ArmFull.Feature → Bool}
     Inner.Program (imageEnv Load.layout a witnessImage) (innerBase Load.layout)
       scalarBase ((entryCall s es ctx sk msg nd).inner (envBase Load.layout)) (table shaBase) := by
   let c := entryCall s es ctx sk msg nd
-  have a0 : Envelope.Start (imageEnv Load.layout a witnessImage) c := x.start core acc rfl
+  have a0 : Envelope.Start (imageEnv Load.layout a witnessImage) c := x.start core.facts acc rfl
   rw [innerLocation]
   exact (witnessCode x.system.disjoint).program (Envelope.innerStart _ a0)
     (Envelope.permissions _ a0)

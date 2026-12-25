@@ -37,14 +37,14 @@ variable {r : LaunchRecord}
 /-- One side: every actual first return retires the 35 words of the line, in order. -/
 theorem sidePCs {e : LArgs} {k : LinuxK} {s : State} {M : RealSys}
     {D : DeploymentConstraints r.os} {C : IsaWitness.Std.MemModel.ChipMemConfig}
-    (x : XL r e k s ∧ OnCore s) (access : InitialAccess r k s) (phys : Physical r D M C s)
+    (xl : XL r e k s) (facts : CoreFacts s.regs) (access : InitialAccess r k s)
+    (phys : Physical r D M C s)
     {xs : List RunStep} {ls : List (Option CycleObs × V1ProcessFrame.Source)}
     (rf : RealFirst M k s e.ret xs ls) :
     progPCs xs ls = (List.range 35).map
       (fun j => ltbImg.start r.base + BitVec.ofNat 64 (4 * j)) := by
-  have live := phys.bind x.2
-  obtain ⟨xl, _, chip⟩ := x
-  obtain ⟨cfg, cover⟩ := xl.initial chip access
+  have live := phys.bind facts
+  obtain ⟨cfg, cover⟩ := xl.initial facts access
   obtain ⟨ks, l, t, path, fetch, done, first⟩ := rf
   have actual := live.project path fetch
   obtain ⟨ps, rk, ro, z, ref, -, ret, early, -⟩ := lessThanBit r e k s xl
@@ -74,7 +74,8 @@ theorem ct0Actual {k₁ k₂ : LinuxK} {s₁ s₂ : State} {e₁ e₂ : LArgs}
     ∀ xs₁ ls₁ xs₂ ls₂, RealFirst M k₁ s₁ e₁.ret xs₁ ls₁ → RealFirst M k₂ s₂ e₂.ret xs₂ ls₂ →
       progPCs xs₁ ls₁ = progPCs xs₂ ls₂ := by
   intro M D C ph₁ ph₂ xs₁ ls₁ xs₂ ls₂ rf₁ rf₂
-  rw [sidePCs X.left X.access.1 ph₁ rf₁, sidePCs X.right X.access.2 ph₂ rf₂]
+  rw [sidePCs X.left.1 X.left.2.facts X.access.1 ph₁ rf₁,
+    sidePCs X.right.1 X.right.2.facts X.access.2 ph₂ rf₂]
 
 /-- **CT0**: the contract for every X pair. -/
 theorem ct0Contract {k₁ k₂ : LinuxK} {s₁ s₂ : State} {e₁ e₂ : LArgs} :

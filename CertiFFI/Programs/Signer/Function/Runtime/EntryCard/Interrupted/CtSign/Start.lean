@@ -327,11 +327,7 @@ theorem access : EntryY.AccessOK (ctFullScope Shared.layout Shared.args) kernel 
 
 theorem profile : MemModel.Bridge.EL0.EL0 (start i) ∧ MachineProfile (start i) (start i) := by
   have h := systemStart i
-  have bti : featureAt (start i).regs .FEAT_BTI = true := by
-    have on' : ∀ j : Fin 20, (IsaWitness.Chip.GB10.core j).implemented .FEAT_BTI = some true := by
-      decide +kernel
-    obtain ⟨j,chip⟩ := on i
-    exact chip.2.2 _ _ (on' j)
+  have bti : featureAt (start i).regs .FEAT_BTI = true := (on i).facts.get (by simp [claimRows])
   exact MachineProfile.ofEntry (s := start i) h.chip h.os h.run h.host.1 h.host.2.1 h.host.2.2
     h.feat.1 h.feat.2 bti h.btypeNext
 

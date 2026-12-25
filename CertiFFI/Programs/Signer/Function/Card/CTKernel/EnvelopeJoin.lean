@@ -91,7 +91,7 @@ theorem run (image : EnvelopePlacement L img)
     (place : Placement plan (envBase L) al)
     (bl : plan (pcAt (envBase L) 7) = some (operands 7,al 7))
     (dispatch : PlanDispatch plan (imageEnv L a img) L a) (child : Child L a img plan c)
-    (core : OnCore s) (dis : CtSignDisjoint L a) (link : c.init.g[30] = a.ret)
+    (facts : CoreFacts s.regs) (dis : CtSignDisjoint L a) (link : c.init.g[30] = a.ret)
     (start : At (imageEnv L a img) (pcAt (envBase L) 0) s) (init : atSysSnap c.s₀ c.init s)
     (zero : s.regs.PSTATE.BTYPE = 0#2) :
     (∃ n t, Run (imageEnv L a img) n s t ∧ t.regs._PC = a.ret ∧
@@ -109,7 +109,7 @@ theorem run (image : EnvelopePlacement L img)
   have full := (rx.append ry.toSysRun).append rt
   exact ⟨⟨_,t,full.toRun (ht.2.1.trans (post.dit.trans init.2.1.symm))
     (ht.2.2.1.trans (post.ssbs.trans (h.ssbs.symm.trans init.2.2.1.symm))),stop,_,post,ht⟩,
-    envelopeForms (r := r) fx fy dispatch ft stop core dis zero⟩
+    envelopeForms (r := r) fx fy dispatch ft stop facts dis zero⟩
 
 
 open OSWitness.Standard.SealStep OSWitness.Standard.SealHardware OSWitness.Deploy.MemLink
@@ -129,7 +129,7 @@ theorem signResult
     (place : Placement plan (envBase L) al)
     (bl : plan (pcAt (envBase L) 7) = some (operands 7,al 7))
     (dispatch : PlanDispatch plan (imageEnv L a img) L a)
-    (x : CtSignX L a img F sk msg nd r k s) (core : OnCore s)
+    (x : CtSignX L a img F sk msg nd r k s) (facts : CoreFacts s.regs)
     (acc : EntryY.AccessOK (ctFullScope L a) k s)
     (inner : Inner.Program (imageEnv L a img) (innerBase L) scalar
       ((entryCall s es ctx sk msg nd).inner (envBase L)) tab)
@@ -138,12 +138,12 @@ theorem signResult
   let c := entryCall s es ctx sk msg nd
   have pc : L.textBase + BitVec.ofNat 64 L.envOff = pcAt (envBase L) 0 := by
     simp [pcAt,envPlace]
-  have atPC := x.atEntry core (image.text (a := a)) x.system.btype x.system.os.dataBacked
+  have atPC := x.atEntry facts (image.text (a := a)) x.system.btype x.system.os.dataBacked
   rw [pc] at atPC
   obtain ⟨⟨_,_,walk,returned,_,h,snap⟩,forms⟩ := EnvelopeRows.run
-    (c := c) (r := r) (k := k) image inner (x.start core acc rfl) place bl dispatch child
-    core x.system.disjoint x.user.link atPC (entrySnap_at s) x.system.btype
-  refine x.result core acc atPC rfl rfl walk returned ?_ forms
+    (c := c) (r := r) (k := k) image inner (x.start facts acc rfl) place bl dispatch child
+    facts x.system.disjoint x.user.link atPC (entrySnap_at s) x.system.btype
+  refine x.result facts acc atPC rfl rfl walk returned ?_ forms
   intro el
   refine x.post rc rfl walk snap el h.sp h.regs ?_ ?_ h.zero h.flags ?_
   · have bottom : c.bottom = a.sp0 - 4128#64 := by
@@ -169,7 +169,7 @@ theorem signContract
       (nonceRfc6979_as_nonceCallee rc) ctx sk msg nd k s := by
   rintro ⟨x,core⟩ acc
   obtain ⟨inner,child⟩ := prepare x core acc
-  exact signResult rc image place bl dispatch x core acc inner child
+  exact signResult rc image place bl dispatch x core.facts acc inner child
 
 end CertiFFI.Programs.Signer.Function.Card.CTKernel.EnvelopeRows
 end

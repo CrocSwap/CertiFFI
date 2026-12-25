@@ -42,7 +42,7 @@ def ReturnSites (r : LaunchRecord) (L : CtKernelLayout) (a : CtSignArgs)
     Sites E r.main k (EntrySite s L a system) n s t
 
 theorem ReturnSites.forms (sites : ReturnSites r L a (imageEnv L a img) k s system)
-    (core : OnCore s) (dis : CtSignDisjoint L a)
+    (facts : CoreFacts s.regs) (dis : CtSignDisjoint L a)
     (start : s.regs.PSTATE.BTYPE = 0#2)
     (special : ∀ p w, Reference (ctFullScope L a) p w → CleanSpan p p.pre.regs._PC 4 →
       Cursor (imageEnv L a img).code p.pre p.pre.regs._PC w → p.pre.regs.PSTATE.BTYPE = 0#2 →
@@ -57,8 +57,7 @@ theorem ReturnSites.forms (sites : ReturnSites r L a (imageEnv L a img) k s syst
     exact ⟨by omega,fun i hi => ⟨⟨_,.inl (region i hi),rfl⟩,dis.codeClear (region i hi)⟩⟩
   · rintro p w ref clean cur bt ⟨plain,ev⟩
     rcases ev with ⟨nr,residue⟩ | sys
-    · obtain ⟨_,chip⟩ := core
-      exact liveForm (RowEvidence.ofReady ref cur.ready clean bt nr plain) residue chip
+    · exact liveForm (RowEvidence.ofReady ref cur.ready clean bt nr plain) residue facts
     · exact special p w ref clean cur bt plain sys
 
 end CertiFFI.Programs.Signer.Function.Card.CTKernel

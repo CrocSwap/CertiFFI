@@ -41,7 +41,7 @@ theorem CtSignDisjoint.codeClear (d : CtSignDisjoint L a)
 
 /-- Convert region confinement to the instruction-side replay conditions.
 Only the decoder and data accesses remain specific to each visited site. -/
-theorem entryForms_of_sites (core : OnCore s) (dis : CtSignDisjoint L a)
+theorem entryForms_of_sites (facts : CoreFacts s.regs) (dis : CtSignDisjoint L a)
     (clears : E.clears) (start : s.regs.PSTATE.BTYPE = 0#2)
     (w : E.writes = ctWriteScope a)
     (rx : ∀ pc, E.region pc → ∀ i < 4, ctCodeScope L (pc + BitVec.ofNat 64 i))
@@ -62,9 +62,8 @@ theorem entryForms_of_sites (core : OnCore s) (dis : CtSignDisjoint L a)
     intro i hi
     exact (own _ (ref.byteLow hi) (by rw [w]; exact dis.codeClear (code i hi))).symm
   obtain ⟨nr,plain,row⟩ := sites xs ks os t path each p hp edge word cur
-  obtain ⟨_,chip⟩ := core
   exact liveForm (RowEvidence.ofReady ref cur.ready clean
-    (clearBefore path clears start each p hp) nr plain) row chip
+    (clearBefore path clears start each p hp) nr plain) row facts
 
 end CertiFFI.Programs.Signer.Function.Card.CTKernel
 end

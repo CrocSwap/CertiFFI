@@ -15,13 +15,10 @@ set_option autoImplicit false
 set_option maxHeartbeats 4000000
 set_option maxRecDepth 40000
 
-theorem gb10_tme_off : ∀ i : Fin 20,
-    (GB10.core i).implemented .FEAT_TME = some false := by decide +kernel
-
 /-- Branch, conditional-select and system-register side conditions at
 either decoder, using its own prefix and the entry profile. -/
-theorem decoderFeatures {entry s m : State} {i : Fin 20} {c : Translate.Cfg}
-    (chip : CoreMatches (GB10.core i) entry.regs)
+theorem decoderFeatures {entry s m : State} {c : Translate.Cfg}
+    (facts : CoreFacts entry.regs)
     (tpl : Template entry s) (frame : ReachFrame s m c) :
     Register.SPESampleInFlight.get m.regs = false ∧
     featureAt m.regs .FEAT_BRBE = false ∧ featureAt m.regs .FEAT_GCS = false ∧
@@ -36,9 +33,9 @@ theorem decoderFeatures {entry s m : State} {i : Fin 20} {c : Translate.Cfg}
   have eq (x : Feature) : featureAt m.regs x = featureAt entry.regs x := by
     unfold featureAt
     rw [← late,early]
-  obtain ⟨brbe,gcs⟩ := branchFeatures chip
+  obtain ⟨brbe,gcs⟩ := branchFeatures facts
   simp only [eq]
-  exact ⟨frame.ready.1.off.speIdle,brbe,gcs,chip.2.2 _ _ (gb10_tme_off i)⟩
+  exact ⟨frame.ready.1.off.speIdle,brbe,gcs,facts.get (by simp [claimRows])⟩
 
 end CertiFFI.Card.Interrupt.Entry
 end

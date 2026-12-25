@@ -28,14 +28,15 @@ theorem resetOriginRegs (s : State) : OriginRegsEq s.regs (resetSeeV42 s).regs w
   bSignal _ _ := rfl
   edscr_hde := rfl
 
-theorem MachineProfile.origins {entry s : State} {i : Fin 20}
-    (h : MachineProfile entry s) (chip : CoreMatches (GB10.core i) entry.regs)
+theorem MachineProfile.origins {entry s : State}
+    (h : MachineProfile entry s) (facts : Entry.CoreFacts entry.regs)
     (base : IsaWitness.Std.MemModel.Bridge.EL0.EL0 s) :
     OriginControls s := by
   have ready := h.early.ready
   have gcs : featureAt s.regs .FEAT_AA64EL3 = true ∧
       _get_SCR_EL3_Type_GCSEn (Register.SCR_EL3.get s.regs) = 0#1 :=
-    ⟨h.feature chip (by decide +kernel), h.early.gcsEnRes0 (h.disabled chip (by decide +kernel))⟩
+    ⟨h.feature facts (by simp [Entry.claimRows]),
+      h.early.gcsEnRes0 (h.disabled facts (by simp [Entry.claimRows]))⟩
   have b : Origin.Base s := Origin.Base.ofOff
     ⟨ready.el0,ready.aarch64,ready.noAArch32Above,ready.securityEncoding,ready.aa64el0,
       ready.census.pmuCounters⟩ h.off h.nonSecure
@@ -53,7 +54,7 @@ theorem MachineProfile.origins {entry s : State} {i : Fin 20}
       (Origin.debugQuiet (u := {u with mem := m}) regs b)
   · rintro a ⟨v,read⟩
     exact h.noGic read
-  all_goals exact h.disabled chip (by decide +kernel)
+  all_goals exact h.disabled facts (by simp [Entry.claimRows])
 
 end CertiFFI.Card.Interrupt
 end

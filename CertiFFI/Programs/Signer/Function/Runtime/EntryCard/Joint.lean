@@ -55,7 +55,7 @@ theorem comparatorJoint :
       Exercised r k s 35 e.ret (fun _ _ => False)
         (resultFrame r k s (SignerFootprint r) 0 (fun v => v = (e.a.lessThanBit e.b).toBitVec) k) := by
   obtain ⟨r,e,k,s,x,⟨i,chip⟩,access⟩ := entryAccessWitness
-  exact ⟨r,e,k,s,⟨x,i,chip⟩,access,exercise (x.initial chip access) (lessThanBit r e k s x)⟩
+  exact ⟨r,e,k,s,⟨x,i,chip⟩,access,exercise (x.initial (OnCore.facts ⟨i,chip⟩) access) (lessThanBit r e k s x)⟩
 
 end CertiFFI.Programs.Signer.Runtime.EntryCard
 end

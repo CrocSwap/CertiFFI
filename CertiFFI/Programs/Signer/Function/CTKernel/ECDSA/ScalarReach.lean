@@ -60,7 +60,7 @@ theorem entryInverse {hp : Secp.CoprimeP} {cl : Secp.Closed hp} {ha : Secp.Assoc
   letI := fpFieldLaw hp
   have pr := (entryE1 hs ctx x core acc).1
   have start : Envelope.Start E (entryCall s (Secp.spec hp cl ha hs) ctx sk msg nd) :=
-    x.start core acc rfl
+    x.start core.facts acc rfl
   obtain ⟨_,_,z,_,v,run,az,hz,args,_⟩ := entryFirstAttempt hf hs ctx x core acc range
   let pc := Gen.CtEcdsaSignInnerBlocks.pcAt base 35
   have h := args.link pc

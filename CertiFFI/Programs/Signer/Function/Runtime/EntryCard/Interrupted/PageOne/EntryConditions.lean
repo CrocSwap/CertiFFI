@@ -2,6 +2,7 @@
 module
 public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.Interrupted.PageOne.PatchedStart
 public import CertiFFI.Programs.Signer.Function.Runtime.SealWitness.Evidence.Process
+public import CertiFFI.Card.Interrupt.Entry.ChipReady
 
 /-! The start state with the added bytes meets every entry condition. -/
 
@@ -234,6 +235,8 @@ theorem startCore : CoreMatches
     (GB10.core IsaWitness.ModelIface.Step.Leak.L3A.Mapped.witnessPe) sB.regs := by
   have f : ∀ m, (mk m).regs = (mk ∅).regs := fun _ => rfl
   rw [sB_mk, f]; exact core.1
+/-- The start registers give the feature answers that the inner lemmas ask for. -/
+theorem startFacts : CoreFacts sB.regs := OnCore.facts (s := sB) ⟨_, startCore⟩
 theorem covers : ∀ j < 8, SignerFootprint record (pcA + BitVec.ofNat 64 j) := by
   intro j hj
   apply CertiFFI.Programs.Signer.Runtime.Seal.Evidence.Join.inFoot

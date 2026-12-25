@@ -28,10 +28,10 @@ variable {P : VA → Prop} {k l : LinuxK} {p : RunStep} {s r a : State} {c d : C
   [IsaWitness.ModelIface.Step.S3SyncEnd.Facts]
   [IsaWitness.ModelIface.Arch.UserEntryFlags.Facts] [IsaWitness.ModelIface.Arch.UserEntryVlow.Facts]
 
-theorem followDecode {entry b f g : State} {w : BitVec 32} {i : Fin 20}
+theorem followDecode {entry b f g : State} {w : BitVec 32}
     {ar aa : AccessDescriptor} {dr da : __InstrEnc × BitVec 32}
     {inv : InventoryWitnesses} {form : DecodedForm inv}
-    (row : FullResidue entry P p w) (chip : CoreMatches (GB10.core i) entry.regs)
+    (row : FullResidue entry P p w) (facts : CoreFacts entry.regs)
     (h : CyclePair P k p l s r a) (hr : CallFacts P r c) (ha : CallFacts P a d)
     (low : r.regs.PSTATE.EL = 0#2) (ref : CertiFFI.Card.Walk.Unfaulted r.regs)
     (pass : CertiFFI.Card.Walk.Unfaulted a.regs)
@@ -59,12 +59,12 @@ theorem followDecode {entry b f g : State} {w : BitVec 32} {i : Fin 20}
   rcases row with ordinary | ⟨op,rfl⟩
   · have site := ordinary.site (replayInputs h hr ha ref pass)
       (BranchCalls.ofOff decoderClosed hr.controls.off ha.controls.off)
-      chip h.start ctrl ctrl' (reachFrame fr rr) (reachFrame fa ra)
+      facts h.start ctrl ctrl' (reachFrame fr rr) (reachFrame fa ra)
     have run := RefRun.ofDecoded dec (site.late (decoderReady fr rr))
     exact ⟨run,wr,wa,site.decoded ⟨RegPair.start _ agree,PairMem.start h.left h.right⟩ feat
       (fun q floor pos => ⟨decoderReady fr rr q floor pos,decoderReady fa ra q floor pos⟩) run.decode⟩
-  obtain ⟨b₀,ok,mem,regs⟩ := op.decode (systemInput chip ctrl fr rr ref)
-  obtain ⟨z,actual,memA,regsA⟩ := op.decode (systemInput chip ctrl' fa ra pass)
+  obtain ⟨b₀,ok,mem,regs⟩ := op.decode (systemInput facts ctrl fr rr ref)
+  obtain ⟨z,actual,memA,regsA⟩ := op.decode (systemInput facts ctrl' fa ra pass)
   have run := RefRun.ofDecoded dec (by intro x err; rw [ok] at err; cases err)
   have same : b₀ = b := by injection ok.symm.trans run.decode
   subst b₀

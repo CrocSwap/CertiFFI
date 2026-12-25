@@ -96,8 +96,8 @@ theorem retAv : FormAvoidsOkPL @scallPT userPcall fullInventory rebuildAvoid ret
     List.mem_append_left _ (List.mem_append_left _ hl)
 open CertiFFI.Programs.Signer.Runtime.Seal.ArchWitness (entry)
 
-theorem retCycle {P : VA → Prop} {e t : State} {k : LinuxK} {i : Fin 20} {tid : Nat}
-    (h : At P e t k (pcA + 4#64) retWord) (chip : CoreMatches (GB10.core i) e.regs)
+theorem retCycle {P : VA → Prop} {e t : State} {k : LinuxK} {tid : Nat}
+    (h : At P e t k (pcA + 4#64) retWord) (facts : CoreFacts e.regs)
     (covers : ∀ j < 4, P (pcA + 4#64 + BitVec.ofNat 64 j)) (link : t.regs.gpr[30] = entry) :
     ∃ u, SailCycleV42 Rat t u ∧ u.regs.PSTATE.EL = 0#2 ∧ u.regs._PC = entry ∧
       u.regs.gpr = t.regs.gpr ∧ MachineProfile e u ∧ EntryY.AccessOK (TagClosed P) k u ∧
@@ -114,7 +114,7 @@ theorem retCycle {P : VA → Prop} {e t : State} {k : LinuxK} {i : Fin 20} {tid 
   have ev : RowEvidence P p retWord :=
     RowEvidence.ofReady ref h.ready clean h.bt (.inl retNR) (by decide +kernel)
   have row : BranchWord retWord := .ret (by decide +kernel)
-  have form := liveForm (tid := tid) (k := k) (entry := e) ev (.inl (.inl row.residue)) chip
+  have form := liveForm (tid := tid) (k := k) (entry := e) ev (.inl (.inl row.residue)) facts
   have cfg : EntryY.Config (TagClosed P) tid (entryControls (MachineProfile e)) k t := by
     unfold EntryY.Config
     rw [ite_eq_left h.ready.el]

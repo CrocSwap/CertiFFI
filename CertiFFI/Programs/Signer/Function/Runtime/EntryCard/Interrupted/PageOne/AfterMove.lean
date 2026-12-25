@@ -131,7 +131,7 @@ structure After (t : State) : Prop where
 
 theorem afterMov : (∃ t, SailCycleV42 Rat sB t) ∧ ∀ t, SailCycleV42 Rat sB t → After t := by
   obtain ⟨s1, cyc, next, post⟩ := movCycle (tid :=
-    0) startAt sB_ret startCore (fun j hj => covers j (by omega))
+    0) startAt sB_ret startFacts (fun j hj => covers j (by omega))
   refine ⟨⟨s1, cyc⟩, fun t ht => ?_⟩
   have e : s1 = t := by
     unfold SailCycleV42 at cyc ht

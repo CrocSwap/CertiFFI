@@ -78,13 +78,13 @@ private theorem exactLoaded (hf : Secp.FermatP) (hs : Secp.VerifyKeySound hp cl 
   let c := entryCall s (Secp.spec hp cl ha hs) ctx sk msg nd
   have inner := (Linked.entryE1 hs ctx x core acc).1
   have pr := witnessPlacement.program (c := c) x.system.disjoint inner
-  have start : Envelope.Start (imageEnv Load.layout a witnessImage) c := x.start core acc rfl
+  have start : Envelope.Start (imageEnv Load.layout a witnessImage) c := x.start core.facts acc rfl
   have uniq := Secp.payloadUnique hp cl ha hs
   have range : Secp.secretValid sk = true ↔ 0 < Drbg.decode sk ∧ Drbg.decode sk < Secp.n := decide_eq_true_iff
   obtain ⟨ret,out,fate,loop⟩ := Inner.contractAt (c := c.inner (envBase Load.layout)) uniq inner (Envelope.innerStart (envBase Load.layout) start)
     (Envelope.permissions (envBase Load.layout) start) range
     (Inner.A.entryBodies hf hs ctx x) (Inner.A.entryCompletes hf hs ctx x core acc)
-  have atPC := x.atEntry core (witnessPlacement.text (a := a)) x.system.btype x.system.os.dataBacked
+  have atPC := x.atEntry core.facts (witnessPlacement.text (a := a)) x.system.btype x.system.os.dataBacked
   have pc : Load.layout.textBase + BitVec.ofNat 64 Load.layout.envOff =
       Gen.CtEcdsaSignEnvelopeBlocks.pcAt (envBase Load.layout) 0 := by
     simp [Gen.CtEcdsaSignEnvelopeBlocks.pcAt,envPlace]

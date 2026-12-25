@@ -86,8 +86,7 @@ theorem halfway {r : LaunchRecord} {e : LArgs} {k : LinuxK} {s : State}
       e.b.w0.toBitVec e.b.w1.toBitVec e.b.w2.toBitVec e.b.w3.toBitVec g := by
   obtain ⟨x, core, access⟩ := init
   obtain ⟨xs, ks, os, t, path, _, done, first, _, _⟩ := lessThanBit r e k s x
-  obtain ⟨i, chip⟩ := id core
-  have initial := x.initial chip access
+  have initial := x.initial core.facts access
   have all := (coverage_iff_supported path done first).mp initial.2
   obtain ⟨a, b, pa, pb, ret⟩ := e
   obtain ⟨env, _, _, _, al, _, entry, sys, _⟩ := x
@@ -126,7 +125,7 @@ theorem halfway {r : LaunchRecord} {e : LArgs} {k : LinuxK} {s : State}
     refine ⟨p.post, _, ⟨rfl, outside, low, atFetch line, out,
       fun atomic => ?_, cfg, next, line', line, cyc, Comparator.quiet_step (by decide) line cyc env.pending,
       _, _, _, _, tail, done, fun q h => first q (.tail _ h), fun q h => all q (.tail _ h)⟩⟩
-    obtain ⟨c, edge⟩ := recordedStep (atomic := atomic) core whole initial.1 off
+    obtain ⟨c, edge⟩ := recordedStep (atomic := atomic) core.facts whole initial.1 off
     exact ⟨c, p, rfl, rfl, edge⟩
 
 /-- A real return to `v`, ending in `t`. -/
@@ -230,7 +229,7 @@ theorem oneMachine (D : DeploymentConstraints record.os) (C : ChipMemConfig)
   have hw := rounds.ready h0
   obtain ⟨ps, _, _, z, ref, done, first, sup⟩ := half.rest
   obtain ⟨ys, qs, ms, u, path, users, cleans, ret, before⟩ :=
-    goesOn (atomic := atomic) half.outside half.low init.2.1 ref done first sup
+    goesOn (atomic := atomic) half.outside half.low init.2.1.facts ref done first sup
       half.config hw.config hw.same (.inr ⟨1, by decide, hw.pc, hw.line, hw.quiet⟩)
   obtain ⟨c, st, pre, post, edge⟩ := half.edge atomic
   have out : ∀ q, Here e s v a0 a1 a2 a3 b0 b1 b2 b3 g q → q.regs._PC ≠ g.x30 := fun q hq eq =>

@@ -41,12 +41,12 @@ theorem entryCandidate {hp : Secp.CoprimeP} {cl : Secp.Closed hp} {ha : Secp.Ass
   obtain ⟨inner,valid⟩ := entryE1 hs ctx x core acc
   have pr := witnessPlacement.program (c := entryCall s (Secp.spec hp cl ha hs) ctx sk msg nd)
     x.system.disjoint inner
-  have atPC := x.atEntry core (witnessPlacement.text (a := a)) x.system.btype x.system.os.dataBacked
+  have atPC := x.atEntry core.facts (witnessPlacement.text (a := a)) x.system.btype x.system.os.dataBacked
   have pc : Load.layout.textBase + BitVec.ofNat 64 Load.layout.envOff =
       Gen.CtEcdsaSignEnvelopeBlocks.pcAt (envBase Load.layout) 0 := by
     simp [Gen.CtEcdsaSignEnvelopeBlocks.pcAt,envPlace]
   rw [pc] at atPC
-  exact Envelope.firstCandidate pr (x.start core acc rfl) valid range s atPC (entrySnap_at s)
+  exact Envelope.firstCandidate pr (x.start core.facts acc rfl) valid range s atPC (entrySnap_at s)
 
 end CertiFFI.Programs.Signer.Function.CTKernel.ECDSA.Linked
 end

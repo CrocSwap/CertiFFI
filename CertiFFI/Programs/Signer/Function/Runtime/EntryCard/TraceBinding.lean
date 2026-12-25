@@ -22,13 +22,12 @@ variable {r : LaunchRecord} {D : DeploymentConstraints r.os} {M : RealSys}
 /-- The architecture proof of the top-level instruction's event origins (D2842)
 applies to the actual hardware trace with the observed memory. Its fetch
 hypothesis is the step's own fetch-off-GIC fact. -/
-theorem Physical.bind (h : Physical r D M C s) (core : OnCore s) :
+theorem Physical.bind (h : Physical r D M C s) (facts : CoreFacts s.regs) :
     Live r D M C s := by
   apply h.live
   intro c isa controls tables fetch
-  obtain ⟨_,chip⟩ := core
   obtain ⟨_,hw,_⟩ := isa
-  have ctl := controls.2.origins chip controls.1
+  have ctl := controls.2.origins facts controls.1
   obtain ⟨data,walk⟩ := machineTopOrigins hw ctl tables fetch
   exact ⟨data,walk⟩
 

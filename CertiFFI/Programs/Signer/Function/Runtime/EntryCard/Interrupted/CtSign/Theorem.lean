@@ -73,7 +73,7 @@ theorem interruptedN (i : Fin 2) (D : DeploymentConstraints record.os) (C : Chip
   obtain ⟨ys,qs,ms,u,path,_,users,clean,done,early⟩ := WholeRun.returns hf hs atomic z core access
   obtain ⟨zs,os,_,_,⟨ks,whole⟩,fetch,count,inter,only,before⟩ :=
     RoundMachine.assembly .nil rounds edges r (fun _ y => y.1.env.level)
-      (fun _ y => WholeRun.away y.1 y.2.1 y.2.2) ⟨⟨_,path⟩,users,clean,early⟩
+      (fun _ y => WholeRun.away y.1 y.2.1.facts y.2.2) ⟨⟨_,path⟩,users,clean,early⟩
   obtain ⟨_,_,_,_,_,_,_,_,_,_,results⟩ :=
     (EnvelopeRows.recordedResult hf hs Shared.ctx r.1 r.2.1 r.2.2).actual _ D C phys
   obtain ⟨seen,_,_,post,wr⟩ := results _ _ _ _ _ whole fetch done before

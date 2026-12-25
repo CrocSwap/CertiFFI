@@ -159,7 +159,7 @@ theorem movAvoidsE : FormAvoidsOkPL @scallPT userPcall fullInventory eAvoid movW
 theorem keepsEvent {s1 : State} (mov : SailCycleV42 Rat sB s1) :
     s1.regs.bank_BitVec_1 .EventRegister = sB.regs.bank_BitVec_1 .EventRegister := by
   obtain ⟨t, cyc, _, post⟩ := movCycle (tid :=
-    0) startAt sB_ret startCore (fun j hj => covers j (by omega))
+    0) startAt sB_ret startFacts (fun j hj => covers j (by omega))
   have e : t = s1 := by
     unfold SailCycleV42 at cyc mov
     rw [cyc] at mov

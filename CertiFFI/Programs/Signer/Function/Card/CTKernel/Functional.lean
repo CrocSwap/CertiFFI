@@ -54,9 +54,9 @@ theorem profileExercise (i : Fin 2) (hs : Secp.VerifyKeySound hp cl ha) :
     Nonce.Exercise r args k (state i)
       ((entryCall (state i) (Secp.spec hp cl ha hs) ctx (key i) msg none).inner (envBase layout)) := by
   have e := x i
-  have pc := e.atEntry (core i) (witnessPlacement.text (a := args))
+  have pc := e.atEntry (core i).facts (witnessPlacement.text (a := args))
     e.system.btype e.system.os.dataBacked
-  exact ⟨e.initial (core i) (acc i) pc, fun _ _ _ h => h.bind (core i), Nonce.exercise hs i⟩
+  exact ⟨e.initial (core i).facts (acc i) pc, fun _ _ _ h => h.bind (core i).facts, Nonce.exercise hs i⟩
 
 include hf in
 theorem functionalExercise (i : Fin 2)

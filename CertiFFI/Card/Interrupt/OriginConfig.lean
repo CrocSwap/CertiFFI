@@ -1,6 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Card.Interrupt.MachineProfile
+public import CertiFFI.Card.Interrupt.Entry.ChipReady
 public import IsaWitness.ModelIface.Arch.Export.CardArch
 import CertiFFI.Card.Rules.Release.Export.S3RebuildR
 import IsaWitness.ModelIface.Arch.Export.ArchFacts
@@ -53,29 +54,30 @@ theorem MachineProfile.noGic (h : MachineProfile entry s) {v : VA} {p : Nat}
   simp only [isMMIO,Bool.or_eq_false_iff,beq_eq_false_iff_ne] at off
   exact off.1
 
-theorem MachineProfile.disabled {i : Fin 20} (h : MachineProfile entry s)
-    (chip : CoreMatches (GB10.core i) entry.regs) {f : Feature}
-    (off : ∀ j : Fin 20, (GB10.core j).implemented f = some false) :
+/-- A feature that `claimRows` lists as absent is absent in `s`. -/
+theorem MachineProfile.disabled (h : MachineProfile entry s)
+    (facts : Entry.CoreFacts entry.regs) {f : Feature}
+    (off : (f, false) ∈ Entry.claimRows) :
     featureAt s.regs f = false := by
   have eq := congrArg Regs.FeatureImpl
     (h.replay.1.fields (.field .FeatureImpl) (by decide +kernel))
   change s.regs.FeatureImpl = entry.regs.FeatureImpl at eq
   unfold featureAt
   rw [eq]
-  exact chip.2.2 _ _ (off i)
+  exact facts.get off
 
-/-- `MachineProfile.disabled` for any core-table value: a feature whose GB10 row is `some v`
-on every core reads `v` in `s`. -/
-theorem MachineProfile.feature {i : Fin 20} (h : MachineProfile entry s)
-    (chip : CoreMatches (GB10.core i) entry.regs) {f : Feature} {v : Bool}
-    (on : ∀ j : Fin 20, (GB10.core j).implemented f = some v) :
+/-- `MachineProfile.disabled` for either value: a feature that `claimRows` lists with `v`
+reads `v` in `s`. -/
+theorem MachineProfile.feature (h : MachineProfile entry s)
+    (facts : Entry.CoreFacts entry.regs) {f : Feature} {v : Bool}
+    (on : (f, v) ∈ Entry.claimRows) :
     featureAt s.regs f = v := by
   have eq := congrArg Regs.FeatureImpl
     (h.replay.1.fields (.field .FeatureImpl) (by decide +kernel))
   change s.regs.FeatureImpl = entry.regs.FeatureImpl at eq
   unfold featureAt
   rw [eq]
-  exact chip.2.2 _ _ (on i)
+  exact facts.get on
 
 end CertiFFI.Card.Interrupt
 end
