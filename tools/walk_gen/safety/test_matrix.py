@@ -1406,6 +1406,14 @@ class OwnLineTests(unittest.TestCase):
             "number is cut: 4294967296 becomes 0. The check on wrapping does not look at this. Check that it can't "
             "happen, or that it is meant."])
 
+    def test_signs_inside_a_function(self):
+        """W2-1: `length` beside a function does not hide the comparison of words inside it."""
+        for body in ("(xs.filter (fun x => x < k)).length", "(xs.filter (· < k)).length = 0",
+                     "if xs.findIdx (· < k) < xs.length then 1 else 0", "(xs.takeWhile (fun x => (x + 1) < k)).length"):
+            self.assertIn("`<` on words means", matrix.unsigned(f"def f (xs : List U32) (k : U32) : Nat := {body}"), body)
+        for body in ("(xs.filter (· == k)).length < 5", "(xs.filter (fun x => x.toNat < 5)).length", "(k.toNat) < 5"):
+            self.assertNotIn("`<` on words", matrix.unsigned(f"def f (xs : List U32) (k : U32) : Nat := {body}"), body)
+
     def test_widening_is_quiet(self):
         self.assertEqual(self.notes("def f (x : U32) : U := x.setWidth 64\n"), [])
         self.assertEqual(self.notes("def f (x : U32) : U := BitVec.zeroExtend 64 x\n"), [])

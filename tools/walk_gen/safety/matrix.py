@@ -1329,6 +1329,22 @@ def divides_integers(text):
     return False
 
 
+def _bodies(line):
+    """`line` without its functions in brackets, `(fun x => ...)` and `(· ...)`, and then these functions. So a word
+    beside a function, as in `(xs.filter (· < k)).length`, says nothing about the comparison inside it."""
+    out, rest, at = [], line, 0
+    while (start := rest.find("(", at)) >= 0:
+        end, at = _group_forward(rest, start), start + 1
+        inside = rest[start + 1:end - 1] if end else ""
+        flat = inside
+        while (flat := re.sub(r"\([^()]*\)", "", before := flat)) != before:
+            pass
+        if re.match(r"\s*(?:fun\b|λ)", inside) or "·" in flat:
+            out += _bodies(inside)
+            rest = rest[:start] + " _ " + rest[end:]
+    return [rest, *out]
+
+
 def unsigned(text):
     """Hint E, or "": the signs on words in the definitions. Unsigned: an order sign in a piece of a comparison without
     natural numbers, `/` and `%` on a word, a shift right, `ult`, `ule`, `udiv` and `umod`. Signed:
@@ -1351,6 +1367,7 @@ def unsigned(text):
             for piece in _PIECES.split(line.replace("|||", " ")):
                 # D4035, R1 0014: `/` and `%` before the natural numbers' `continue`, so `a.toNat / 10` keeps its hint.
                 found |= _divides_words(piece, integers)
+            for piece in [p for part in _bodies(line.replace("|||", " ")) for p in _PIECES.split(part)]:
                 if _NATURAL.search(piece) or any(re.search(
                         rf"(?<![\w.']){re.escape(n)}\s*(?:<=|>=|≤|≥|<|>)|(?:<=|>=|≤|≥|<|>)\s*{re.escape(n)}(?![\w'])",
                         piece) for n in natural):
