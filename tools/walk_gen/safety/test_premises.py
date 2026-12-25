@@ -56,7 +56,7 @@ SAFE = "Safe requires code in the allowed region"
 POINTER = 'read "What a pass means and assumes" in docs/MATRIX.md'
 ONCE = "readable by the program at one address only, apart from tagged forms"
 TABLES = "hold no page-table entries"
-REACHED = "the declared code includes the code of every function it reaches"
+REACHED = "assumes that the code of all of them is in memory exactly as in this program file"
 MODEL = None  # Names a model argument. It restricts no caller.
 
 LOW = {"array": "with exclusive end at most 2^55", "values": "with exclusive end at most 2^55",
@@ -444,6 +444,7 @@ def message(name):
     return matrix.summary(dict(
         stage="complete", status="pass", layout="Demo", symbol="f", abi=kind,
         value_array=name == "values over array", calls=len(names) > 1, frames={"f": size} if size else {},
+        reaches={"f": [n for n in names if n != "f"]} if len(names) > 1 else {},
         accepted={"certificates": [{"theorem": f"Demo.{n}.certified", "model": n} for n in names],
                   "claims": [f"{n}: compared" for n in names],
                   "interface": [re.sub(r"\s", "", line) for line in header.split("\n") if line.startswith("certify")]}))
