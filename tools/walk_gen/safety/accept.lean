@@ -338,6 +338,7 @@ def command (stx : Syntax) : M Unit := do
     unless top.label == label do refuse stx "end does not match the innermost scope"
     set { s with scopes := rest }
   else if kind == ``Command.open then
+    if (← get).hand then refuse stx "'open' is not allowed in a proof by hand. Write the full names"
     unless stx[1].isOfKind ``Command.openSimple do
       refuse stx "only 'open NAME ...' is allowed, without in, hiding, renaming or scoped"
     for id in stx[1][0].getArgs do
