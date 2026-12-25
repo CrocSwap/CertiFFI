@@ -192,7 +192,11 @@ def From{cut} (img : Image) ({names} : BitVec 64) : Prop :=
         proof = [*done.proof, f"have kept' : Same s {out}.g := fun j hj hi =>",
                  f"  (by simp (disch := omega) only [{rewrites(n)}] : {done.g}[j] = t.g[j]).trans (kept j hj hi)",
                  f"obtain ⟨u',run,here',snap',log⟩ := path{index}.body l good det s (fun _ => False) t "
-                 f"{given} u here snap"]
+                 f"{given} u here snap",
+                 f"have sp' : {out}.sp = s.regs.SP_EL0 := (show {out}.sp = t.sp from rfl).trans sp",
+                 f"have mem' : {out}.V = (initial s).V := (show {out}.V = t.V from rfl).trans mem"]
+        # From here on the state after the way is only a name. Otherwise Lean computes all its registers again at each use.
+        hide = f"generalize {out} = last at snap' sp' mem' kept' "
 
         def answer(reg):
             return f"(show {done.g}[{reg}] = {done.values[reg]} from {done.read(reg, entry.rules, n)})"
@@ -202,8 +206,11 @@ def From{cut} (img : Image) ({names} : BitVec 64) : Prop :=
                 raise Gap(path.words[-1], self.rows[path.words[-1]].tag, "model", f"x{r} has no known value")
         if isinstance(path, Segment):
             premise = f"(next : {self.at(path.stop, 'v', after)})"
-            proof.append(f"obtain ⟨m,dst,run',log',rest⟩ := next plan E s u' _ l good det low lr here' snap' sp mem kept' "
-                         + " ".join(answer(r) for r in sorted(self.live[path.stop])))
+            left = sorted(self.live[path.stop])
+            proof += [f"have left{r} : {out}.g[{r}] = {done.values[r]} := {answer(r)}" for r in left]
+            proof.append(hide + " ".join(f"left{r}" for r in left))
+            proof.append("obtain ⟨m,dst,run',log',rest⟩ := next plan E s u' last l good det low lr here' snap' sp' mem' kept' "
+                         + " ".join(f"left{r}" for r in left))
             proof.append("exact ⟨_, dst, run.append run', log.append log', rest⟩")
             tells = f"on to word {path.stop}"
         else:
@@ -211,10 +218,11 @@ def From{cut} (img : Image) ({names} : BitVec 64) : Prop :=
             premise = f"(result : {after[r]} = v)"
             proof += [f"have value : {out}.g[{r}].toNat = v.toNat :=",
                       f"  congrArg BitVec.toNat ({answer(r)}.trans result)",
-                      f"exact ⟨_, Finish.atRet (i := {path.words[-1]}) (out := {out}) l good det (by decide +kernel) run here' "
+                      hide + "value",
+                      f"exact ⟨_, Finish.atRet (i := {path.words[-1]}) (out := last) l good det (by decide +kernel) run here' "
                       "snap' log low lr",
                       # Flags of this way may still be set at the return. The claim says nothing about them.
-                      "  (kept' 30 (by decide) (by decide)) (fun dst h => ⟨_, by rw [← sp, ← mem]; "
+                      "  (kept' 30 (by decide) (by decide)) (fun dst h => ⟨_, by rw [← sp', ← mem']; "
                       "exact ⟨h.1, h.2.1, h.2.2.1, trivial, h.2.2.2.2⟩, kept', value⟩) rfl⟩"]
             tells = "to the return"
         names = " ".join(["v", *(f"x{r}" for r in regs)])
