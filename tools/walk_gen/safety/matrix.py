@@ -2031,6 +2031,8 @@ def _summary(report):
         return report["questions"]
     if status == "command_failed":
         if stage == "Author":
+            if report.get("said"):
+                return hand.UNFINISHED + "\n\n" + report["said"]
             taken = report.get("taken_name")
             # Beside an open goal the name is only a second possible cause, so the goal stays in front.
             also = "\nAlso: " + taken.replace("This is probably why", "This may be why") if taken else ""
@@ -2440,6 +2442,9 @@ def run_case(elf, source_file, attempt, out, ns, gen, result, interrupted=False,
                 result["exhausted"] = True
                 show_goals(out, text, ns, lake, result)
             misfit(out, text, source, start, ns, lake, result)
+            if by_hand and "author_errors" in result:
+                result["said"] = hand.said((out / result["author_errors"]).read_text(errors="replace"),
+                                           (out / "Author.lean").read_text(), text, result["author_errors"])
             if kind == "struct" and result.get("value_goals"):
                 result["structs"]["bytes"] = struct_text.shown_bytes(interfaces[name], result["value_goals"])
             elif kind == "struct" and "author_errors" in result:

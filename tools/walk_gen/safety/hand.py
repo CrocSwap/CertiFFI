@@ -19,6 +19,7 @@ from .typed_spec import preserve_from, project
 
 LIMIT = 64  # ways between the cuts
 LONGEST = 4000  # characters of one value
+SHOWN = 6000  # characters of Lean's errors in the message
 
 
 def heads(rows):
@@ -426,6 +427,22 @@ def questions(elf, source, model):
             "A loop needs a theorem of yours for its cut, mostly by induction. Give the value for every start of a round, not only "
             "for the first one. To find it, follow the program for a few rounds with an example and write down what each register "
             "holds before each round.")
+
+
+UNFINISHED = "Your proof does not show the claim yet. That can be the proof, the model or the program. This is what Lean says:"
+
+
+def said(errors, whole, text, name):
+    """Lean's errors with the line numbers of the author's file."""
+    above = whole.count("\n", 0, whole.index(text)) if text in whole else None
+
+    def place(m):
+        line = int(m[1]) - (above or 0)
+        return f"line {line}, column {int(m[2]) + 1}: " if above is not None and line > 0 else m[0]
+    shown = re.sub(r"(?m)^error: \S*Author\.lean:(\d+):(\d+): ", place, errors).strip()
+    if len(shown) <= SHOWN:
+        return shown
+    return shown[:SHOWN].rsplit("\n", 1)[0] + f"\n\nThis is only the first part. All of it is in {name} in the output folder."
 
 
 def refuse(interface):

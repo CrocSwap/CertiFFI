@@ -76,6 +76,24 @@ class QuestionTests(unittest.TestCase):
         self.assertEqual(hand.replace("(x0) + (x1)", texts, True), "((x0) + (x1))")
 
 
+class MessageTests(unittest.TestCase):
+    ERRORS = "error: CertiFFI/Programs/M/Author.lean:5:2: unsolved goals\nx : Nat\n⊢ x = 1\nerror: CertiFFI/Programs/M/Author.lean:6:0: no\n"
+
+    def test_lines_of_the_author_file(self):
+        text = "one\ntwo\nthree\n"
+        self.assertEqual(hand.said(self.ERRORS, "head\nmore\nlast\n" + text, text, "E.txt"),
+                         "line 2, column 3: unsolved goals\nx : Nat\n⊢ x = 1\nline 3, column 1: no")
+
+    def test_text_that_is_not_there(self):
+        """Then no line number is better than a wrong one."""
+        self.assertIn("Author.lean:5:2: unsolved", hand.said(self.ERRORS, "head\n", "other\n", "E.txt"))
+
+    def test_long(self):
+        out = hand.said("error: a\n" * 5000, "", "x", "E.txt")
+        self.assertLess(len(out), hand.SHOWN + 200)
+        self.assertTrue(out.endswith("All of it is in E.txt in the output folder."))
+
+
 class RefusalTests(unittest.TestCase):
     def refused(self, words, abi, *ops):
         with self.assertRaisesRegex((Gap, ValueError), words):
