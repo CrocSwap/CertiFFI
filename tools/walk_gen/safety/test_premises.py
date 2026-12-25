@@ -780,7 +780,7 @@ def Spec (img : Image) (shape : Certify.MultiShape) (f : BitVec 64 → BitVec 64
             for attempt in (1, 2):
                 with self.subTest(shape=name, attempt=attempt), patch.object(
                         matrix, "summary", lambda report: summary(report | more | dict(attempt=attempt))):
-                    self.assertEqual(message(name).count("This pass rests on a proof in the author file. It has 2 lines after `by`."),
+                    self.assertEqual(message(name).count("This pass rests on a proof in the author file. This proof has 2 lines after `by`."),
                                      attempt - 1)
 
     def test_lost_phrase_fails(self):

@@ -336,13 +336,13 @@ In the run that this pass describes, the function loads data only from inside th
 Layout used, from the `struct` line in your author file, not from your source. The numbers are bytes:
   Token, size 24, alignment 8: kind 0, len 4-7, pos 8-15, line 16-17. In no field: 1-3, 18-23.
 A byte is in no field if the `struct` line names no field for it. If a byte is in no field of any struct of the call, its value does not change the part of the result that this pass checks.
-In the generated proof no load reads t.kind, t.pos or t.line. The certificate itself says only that all loads stay inside the struct.
+NOTE  In the generated proof no load reads t.kind, t.pos or t.line. The certificate itself says only that all loads stay inside the struct.
 - The caller must supply for t (x0): 0, or the address of 24 readable bytes of ordinary memory, a multiple of 8, ending at or below 2^55. All 24 bytes, also those that the function does not read. For any other address nothing is said. For 0 the model gets none, and no memory is touched.
 ```
 
 **6. Compare the layout with your C or Rust type.** The pass uses the layout that you wrote. It does not compare it with your type. The tool notices a wrong `struct` line only if the instructions of the function contradict it. A wrong size, a wrong type of a field that is never read, or two fields with exchanged names can pass. For example, C has `int width; int height;` and your line has `height` first.
 
-The message contains assertion lines for C and Rust that find these errors, but only if you compile them. Copy those for your language below the type in your source, and compile with the same compiler and flags. If C and Rust code share the type, for example if Rust calls your C function, compile both sets. The Rust type needs `#[repr(C)]`. Without it rustc may put the fields in another order than your source, and may change it with the next build. If the ELF file names rustc, the message has a WARNING about this. In C they need `#include <stddef.h>`. If your type has no typedef, put `typedef struct Token Token;` above them. If an assertion about a size, an offset or the alignment fails, the certificate is about another layout. Correct the `struct` line and run the tool again. If only `field types` fails, a field is not an integer in your source, such as a `double`. The certificate then speaks about its raw bits. If a name is unknown to the compiler, replace it by the name that your source gives to the same field. For bit fields see [Bit fields](#bit-fields).
+The message contains assertion lines for C and Rust that find these errors, but only if you compile them. Copy those for your language below the type in your source, and compile with the same compiler and flags. If C and Rust code share the type, for example if Rust calls your C function, compile both sets. The Rust type needs `#[repr(C)]`. Without it rustc may put the fields in another order than your source, and may change it with the next build. If the ELF file names rustc, the message has a WARNING about this. If you add `#[repr(C)]`, build again and run the tool on the new file. In C they need `#include <stddef.h>`. If your type has no typedef, put `typedef struct Token Token;` above them. If an assertion about a size, an offset or the alignment fails, the certificate is about another layout. Correct the `struct` line and run the tool again. In C, if only `field types` fails, a field is not an integer in your source, such as a `double`. The certificate then speaks about its raw bits. If a name is unknown to the compiler, replace it by the name that your source gives to the same field. For bit fields see [Bit fields](#bit-fields). A successful compile says nothing about an ELF file that was built from another source or with other flags. If you change the source or build again, run the tool again on the new file.
 
 The assertion lines do not find exchanged names in quotes, as in `height "width" : I32 @ 0`, a wrong sign such as I32 for U32, or a field that you left out. In Rust they also accept a field that is not an integer, and for a float the certificate speaks about the raw bits. Check these yourself.
 
@@ -371,7 +371,7 @@ certify Demo.width_from (r : roStruct Rect @ x0) (q : roStruct Rect @ x1 or null
 
 ### Bit fields
 
-An assertion line cannot name a bit field. Declare the bytes that hold bit fields as one number field, and write the shift and the mask in the model. Example: for `typedef struct { unsigned kind : 3; unsigned flag : 1; unsigned len : 28; } Block;` write `struct Block size 4 [bits : U32 @ 0]`. In the model, `len` is `b.bits >>> 4`, `flag` is `(b.bits >>> 3) &&& 1` and `kind` is `b.bits &&& 7`.
+An assertion line cannot name a bit field. Declare the bytes that hold bit fields as one number field, and write the shift and the mask in the model. Example: for `typedef struct { unsigned kind : 3; unsigned flag : 1; unsigned len : 28; } Block;` write `struct Block size 4 [bits : U32 @ 0]`. In the model, `len` is `b.bits >>> 4`, `flag` is `(b.bits >>> 3) &&& 1` and `kind` is `b.bits &&& 7`. The compiler may load only some of these bytes. The tool accepts that, if they all belong to this field.
 
 In the assertion lines, delete every comparison that names `bits`. If an assertion is then empty, delete it, too. Keep the comparisons for the size and the alignment of the struct and for the other fields.
 
@@ -391,7 +391,7 @@ int main(void) {
 }
 ```
 
-With gcc and with clang for AArch64 Linux this printed `fffffff0`: `len` is the upper 28 bits.
+With gcc and with clang for AArch64 Linux this printed `fffffff0`: `len` is the upper 28 bits. Do this for each bit field that the model uses. If the bit fields do not start at byte 0 of the struct, copy from their offset: `memcpy(&bits, (char *)&b + OFFSET, sizeof bits);`
 
 ### If it is refused
 
@@ -424,6 +424,8 @@ Pointer fields are numbers here. Nothing is said about the memory that they poin
 A register has no sign. If the caller reads x0 as signed, compare the model with the signed value.
 - No other thread, other process or signal handler changes memory that the function reads or writes.
 ```
+
+**One run, not every run.** The certificate says that one run with this result exists. For structs the tool can't prove more yet.
 
 **Memory.** At the end of the run that the pass describes, every byte that the program can read has the same value as before the call.
 
@@ -1146,7 +1148,7 @@ Without such lines the message says `REQUEST: NONE RECORDED`, and a pass still c
 
 ## What a pass means and assumes
 
-**The result.** For every starting state that meets the assumptions below, there is an uninterrupted run from the first instruction to the return address in X30. The certificate does not say that every run of this call goes this way. The theorem makes no claim about interrupted runs, signals or other threads. For timer and device interrupts and page faults, see [Interrupted runs](#interrupted-runs). For value loops, the theorem says there is a step count shared by the execution (`Run`) and its trace (`Recorded`). It does not give a formula for that count. Different inputs can take different paths and different numbers of steps. A pass gives no constant-time guarantee.
+**The result.** For every starting state that meets the assumptions below, there is an uninterrupted run from the first instruction to the return address in X30. The certificate says that one such run exists. It does not say that every run of this call goes this way, not even every run without an interruption. If the tool also passes with `--interrupted`, the second theorem says more. Under its own conditions, every call that returns has the certified result at its first return, whether it was interrupted or not. The certificate itself makes no claim about interrupted runs, signals or other threads. For timer and device interrupts and page faults, see [Interrupted runs](#interrupted-runs). For value loops, the theorem says there is a step count shared by the execution (`Run`) and its trace (`Recorded`). It does not give a formula for that count. Different inputs can take different paths and different numbers of steps. A pass gives no constant-time guarantee.
 
 For a scalar result, the declared bits of the result register hold the model's value. A `ptr` result returns the original destination pointer, or for a search the address of the matching element. An unsuccessful search returns the end pointer or null, as declared. A `void` result places no model value in a register.
 
@@ -1156,7 +1158,7 @@ The pass message shows the certify line, the model and every definition of yours
 
 For example, `x + y <<< 3` appears as `(x + (y <<< 3))`, because `<<<` binds tighter than `+` in Lean, unlike in C. `(↑n : U)` means that `n` is computed in its own type first, for a plain number in Nat, and then converted to `U`. `⋯` stands for a proof. For matches and recursion only your own text is shown, and the message warns about it. If the text is longer than 60 lines, the message gives only the names and a warning, and `result.json` has the text. A definition inside a namespace has its full name in front.
 
-The message warns about an argument that the model never uses. It does not notice one that is used without effect, as in `x * 0`. It also warns about letters outside ASCII in names, and in characters and texts in quotes, because a Greek `ο` looks like an `o`. It does not warn about subscripts such as `₁` or `ₒ`. A model may not use a theorem of yours, because the message shows only definitions. The proof after `by` may.
+The message warns about an argument that the model never uses. It does not notice one that is used without effect, as in `x * 0`. It also warns about letters outside ASCII in names, and in characters and texts in quotes, because a Greek `ο` looks like an `o`. It does not warn about subscripts such as `₁` or `ₒ`. The warnings on names look at one call at a time. If a model reaches a definition only through another one, they can miss an exchange. So also read every definition that the message shows or lists. A model may not use a theorem of yours, because the message shows only definitions. The proof after `by` may.
 
 In a pattern, a plain name such as `LIMIT` is a new variable that fits every value, even if your file defines `LIMIT`. This also holds for the name of an argument, of a `let` or of a `where` helper. Write the number, or use `if x = LIMIT`. For a constructor write the dot, as in `.nil`. What the tool does about such a name:
 - **The name of a definition of your file or of the library:** it refuses the name in `match`, `if let`, `matches`, in the equations of a function and after `fun |`.

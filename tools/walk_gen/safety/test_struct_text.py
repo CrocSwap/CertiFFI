@@ -66,9 +66,10 @@ class StructTextTests(unittest.TestCase):
                 "alignment of the struct, and the place and size of each field in the `struct` line. So they also find "
                 "exchanged names of fields. They do not find a wrong "
                 "sign or a field that you left out, nor in Rust a field that is not an integer. For a float or an array the certificate speaks "
-                "about the raw bits.",
+                "about the raw bits. A successful compile says nothing about an ELF file that was built from another source or with "
+                "other flags. If you change the source or build again, run the tool again on the new file.\n",
                 "If an assertion about a size, an offset or the alignment fails, the certificate is about another layout. "
-                "Correct the `struct` line and run the tool again. If only `field types` fails, a field is not an integer in your source, such as a `double`. The certificate then "
+                "Correct the `struct` line and run the tool again. In C, if only `field types` fails, a field is not an integer in your source, such as a `double`. The certificate then "
                 "speaks about its raw bits. If a name is unknown, replace it by the name "
                 "that your source gives to the same field. If your source has bit fields there, see \"Bit fields\" in "
                 "docs/MATRIX.md. If Token has no typedef in C, put `typedef struct Token Token;` above the lines.",
@@ -195,6 +196,7 @@ class StructTextTests(unittest.TestCase):
             self.assertEqual("\n" + struct_text.RUSTC in text, rustc)
             self.assertEqual("needs #[repr(C)].\nC, with" in text, rustc)
             self.assertIn("The Rust type needs #[repr(C)].", text)
+        self.assertIn("before you use this pass. If you add #[repr(C)], build again and run the tool on the new file.\n", text)
         self.assertLess(text.index("Layout used"), text.index(struct_text.RUSTC))
         self.assertLess(text.index(struct_text.RUSTC), text.index("The tool does not compare this layout"))
 
@@ -341,9 +343,10 @@ class StructTextTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "the result type I32 is not supported"):
             struct_spec.interfaces(example.replace("returns U32", "returns I32"))
         self.assertNotIn("header", section)
-        said = matrix.summary(report(example.replace("Demo.token_len", "Demo.f"), ["t.kind", "t.pos", "t.line"]))
+        said = matrix.summary(report(example.replace("Demo.token_len", "Demo.f"), ["t.kind", "t.pos", "t.line"]) |
+                              dict(wraps=dict(ran=False, reason="test")))
         for sentence in ("If an assertion about a size, an offset or the alignment fails, the certificate is about another "
-                         "layout.", "If only `field types` fails, a field is not an integer in your source, such as a "
+                         "layout.", "In C, if only `field types` fails, a field is not an integer in your source, such as a "
                          "`double`. The certificate then speaks about its raw bits."):
             self.assertIn(sentence, said)
             self.assertIn(sentence, section)

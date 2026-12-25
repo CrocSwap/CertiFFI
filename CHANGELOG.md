@@ -31,6 +31,26 @@
 - The note on wrapping numbers called a number "the exact number" also where it was only the sum so far in a loop. For
   eight elements of 2^63 it said 2^64. The exact sum is 2^66. It now says "At one step the number is ...". No pass
   was wrong.
+- Some sentences of the pass message are clearer. A line number in a note is now called a line "of the author file", so
+  that nobody looks for it in the C or Rust source. The note on wrapping numbers now says that only its search uses
+  sample inputs, and that the proof covers every call that meets the conditions. Before, one form of it said "every
+  input", which was too much. The message now also says that the certificate shows that one run with this result
+  exists, and not that every run of the call goes this way, not even every run without an interruption. After pass 2 it
+  says that the pass rests on a proof in the author file, and how many lines this proof has. What a pass means has not
+  changed.
+- If pass 1 leaves a goal open, the message now says how to read it: if the goal can be false for some input, most likely
+  the model, the certify line or the program is wrong. If it is true for every input, it needs a proof in pass 2. Lean has
+  simplified the goal, so its two sides need not be the program and the model.
+- The refusal of vector instructions now says that compilers can also make them from a sum of several fields, not only
+  from a loop over an array.
+- **A name with two meanings is now refused.** Example: you define both `step` and `Fast.step`, and use `step` inside
+  `Fast.run`. Lean takes one of them, and a reader of the pass message could take the other. An author file that passed
+  before can be refused for this. Give one of the two another name and run the tool again.
+- The pass message has new hints on names. It warns if you call one of your own definitions with exchanged names, such as
+  `f a b` where `f` names its arguments b, a. It also warns if a `let` or a `fun` gives the name of an argument a new
+  meaning that uses another argument. If the tool finds no names for two arguments of the same type in the model, a note
+  says which argument gets which register. A warning about an argument that is never used no longer shows a name that Lean
+  invented. These hints never change the result of the check.
 - Three refusals that started `Tool limit in` now start `Tool limit or tool fault in`. Two of them now say that the tool
   may have written a wrong proof. The pass message of a function that calls others now names them with their addresses.
 - If a model does not compile, the tool now shows Lean's first error. Before, it could ask for a proof that no one can

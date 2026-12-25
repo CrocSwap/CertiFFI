@@ -178,7 +178,7 @@ ORDER = ("ithout #[repr(C)] rustc may put the fields in another order than your 
          "build.")
 RUSTC = (f"WARNING: The ELF file names the compiler rustc. If your source is Rust: w{ORDER} Then this pass can be about a "
          "layout that your type does not have. Compile the assertion lines at the end of this message with your source "
-         "before you use this pass.\n")
+         "before you use this pass. If you add #[repr(C)], build again and run the tool on the new file.\n")
 
 
 def names_rustc(elf):
@@ -217,9 +217,11 @@ def _layout(layouts, rustc):
         "So compile the assertion lines at the end of this message with your source. They compare the size and alignment of "
         "the struct, and the place and size of each field in the `struct` line. So they also find exchanged names of fields"
         f"{', except where a field has its source name in quotes' * quoted}. They do not find a wrong sign or a field that you left out, "
-        "nor in Rust a field that is not an integer. For a float or an array the certificate speaks about the raw bits.\n"
+        "nor in Rust a field that is not an integer. For a float or an array the certificate speaks about the raw bits. "
+        "A successful compile says nothing about an ELF file that was built from another source or with other flags. If you "
+        "change the source or build again, run the tool again on the new file.\n"
         "If an assertion about a size, an offset or the alignment fails, the certificate is about another layout. Correct "
-        "the `struct` line and run the tool again. If only "
+        "the `struct` line and run the tool again. In C, if only "
         "`field types` fails, a field is not an integer in your source, such as a `double`. The certificate then speaks "
         "about its raw bits. If a name is unknown, replace it by the name that "
         f"your source gives to the same field. If your source has bit fields there, see \"Bit fields\" in docs/MATRIX.md. {typedefs}\n")

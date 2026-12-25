@@ -108,8 +108,8 @@ def unnamed(model, certify, parameters):
     said = ", its ".join(f"{_ORDINALS[i]} gets {_with_register(*header[i])}" for i in open_)
     said = said.replace(" gets", " argument gets", 1)
     first, *rest = said.split(", ", 1)
-    return (f"NOTE  The tool cannot compare the names of the arguments with the certify line, because `{model}` does not "
-            f"name them. Its {first} of the certify line{', ' + rest[0] if rest else ''}. "
+    return (f"NOTE  The tool cannot compare the names of the arguments with the certify line, because `{model}` takes "
+            f"them by cases or gives them no names. Its {first} of the certify line{', ' + rest[0] if rest else ''}. "
             "Check that the model means them in this order.\n")
 
 
@@ -159,7 +159,7 @@ def name_hints(models, certify, parameters, calls):
 
 NAMES_FAILED = ("WARNING: The tool could not compare the names of the arguments. Compare the order of the arguments in the "
                 "certify line, in the model and in every call yourself. This is a fault of the tool. Report it to the tool "
-                "owner.\n")
+                "owner. The warning does not change the result of the check.\n")
 
 
 def renamed(model, certify, parameters):
@@ -201,8 +201,8 @@ FIRST_ONLY = ("Only the second theorem, about interrupted calls, failed. Without
               "get the certificate for runs without interruption. It says nothing about interrupted calls.")
 
 
-PROOF = ("This pass rests on a proof in the author file. It has {lines}. Lean has checked it. It adds no assumption to "
-         "those that every pass has.\n")
+PROOF = ("This pass rests on a proof in the author file. This proof has {lines}. Lean has checked it. It adds no "
+         "assumption to those that every pass has.\n")
 
 
 def proof_size(source, proofs, theorems):
@@ -1083,7 +1083,8 @@ BULLETS = (
     "The program runs directly under a kernel at EL2. The guide lists more conditions on processor and kernel.")
 
 # Claim.Returns and Claim.Stops: every claim says that a run exists.
-NO_OTHER = "The certificate does not say that every run of this call goes this way."
+NO_OTHER = ("The certificate says that one such run exists. It does not say that every run of this call goes this way, not "
+            "even every run without an interruption.")
 
 
 def preserved(report):
@@ -1989,6 +1990,21 @@ def passed(report):
             f"{struct_text.assertions(report)}").rstrip("\n")
 
 
+def open_goal(report):
+    """What to do with a goal that pass 1 leaves. Measured: its sides are not always the program and the model, because Lean
+    simplifies it. No proof says that each step keeps a true goal true, so it says "most likely"."""
+    # Only `loop_goals` prints the hypotheses, and it falls back to the bare goals.
+    above = not report["value_goals"].startswith("⊢")
+    of = "an input that fits the lines above it" if above else "some input"
+    every = "every such input" if above else "every input"
+    # These files have a `loop` line, which can be wrong too.
+    line = {"array": "the loop line, ", "values": "the loop line, "}.get(report.get("abi"), "")
+    struct = ", the `struct` line" if report.get("abi") == "struct" else ""
+    return (f"Look first whether each goal can be false for {of}. If it can, most likely the model, {line}the certify line"
+            f"{struct} or the program is wrong. If it is true for {every}, the tool could not show it: supply a proof in pass 2. "
+            "Lean has simplified the goal, so a side of it need not be the whole result of the program or of the model.")
+
+
 def _summary(report):
     status, stage = report["status"], report["stage"]
     if status == "pass":
@@ -2009,7 +2025,7 @@ def _summary(report):
             if report.get("first_error"):
                 return f"Author check failed. See {report.get('author_errors', 'Author.log')}\n{report['first_error']}{also}"
             if report.get("value_goals"):
-                label = ("Value goal for pass 2. Check the model or supply a pure proof."
+                label = ("Value goal for pass 2. " + open_goal(report)
                          if report["attempt"] == 1 else
                          "Unsolved author goal. Check the model and any value lemmas.")
                 if report.get("exhausted"):
@@ -2017,8 +2033,7 @@ def _summary(report):
                              + label)
                 also = struct_text.goal_bytes(report) + also
                 more = (f"\n{report['pass2']} in the output folder is your file for pass 2. It starts where pass 1 stopped. "
-                        "Look first whether each goal above can be true for every input. Then put its proof at the end of the "
-                        "file and run it with --pass 2 and a new output folder."
+                        "Put the proof at the end of the file and run it with --pass 2 and a new output folder."
                         if report.get("pass2") else "")
                 return label + "\n" + report["value_goals"] + more + also
             if report.get("program_value"):

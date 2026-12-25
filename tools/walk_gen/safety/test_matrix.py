@@ -138,6 +138,26 @@ certify Unit.f (a : U32 @ x0) returns U32 @ x0 frame 0 keeps abi
         self.assertNotIn("Author-pass2.lean", matrix.summary(report))
         self.assertIn("\nAuthor-pass2.lean in the output folder is your file", matrix.summary(report | {"pass2": "Author-pass2.lean"}))
 
+    def test_open_goal_says_what_can_be_wrong(self):
+        report = dict(status="command_failed", stage="Author", attempt=1, abi="scalar", value_goals="⊢ a = b", pass2="Author-pass2.lean")
+        end = ("the tool could not show it: supply a proof in pass 2. Lean has simplified the goal, so a side of it need not be "
+               "the whole result of the program or of the model.\n")
+        text = matrix.summary(report)
+        self.assertTrue(text.startswith(
+            "Value goal for pass 2. Look first whether each goal can be false for some input. If it can, most likely the model, "
+            f"the certify line or the program is wrong. If it is true for every input, {end}⊢ a = b\n"), text)
+        self.assertIn("It starts where pass 1 stopped. Put the proof at the end of the file and run it with --pass 2", text)
+        self.assertEqual(text.count("Look first"), 1)
+        # The message of a value loop shows the hypotheses above the goal, and they limit the inputs.
+        text = matrix.summary(report | dict(abi="values", value_goals="case finish\nh : a < b\n⊢ a = b"))
+        self.assertIn("can be false for an input that fits the lines above it. If it can, most likely the model, the loop line, the "
+                      f"certify line or the program is wrong. If it is true for every such input, {end}case finish\n", text)
+        self.assertIn("the model, the loop line, the certify line or the program is wrong. If it is true for every input, ",
+                      matrix.summary(report | dict(abi="array")))
+        self.assertIn("the model, the certify line, the `struct` line or the program is wrong. If it is true for every input, ",
+                      matrix.summary(report | dict(abi="struct")))
+        self.assertNotIn("Look first", matrix.summary(report | dict(attempt=2, pass2=None)))
+
     def test_pass_two_file_only_for_the_comparison(self):
         """The file blames the program or the model, so an open lemma or a number that does not fit gives none."""
         text = ("layout Demo from image using AAPCS64\ndef twice (x : BitVec 64) := x + x\n"
@@ -477,8 +497,8 @@ certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi
         head, line = "-- ü ≤\ndef f (x : U) : U := x\n", "certify Demo.f (x : U @ x0) returns x0 models f "
         lemma = "theorem g : 1 = 1 := by\n  -- a remark\n\n  rfl /- and\n  more -/\n  -- the end"
         offered = "by\n  -- These steps lead to what pass 1 showed.\n  all_goals simp\n  -- ⊢ x = f x\n  exact g"
-        only = "It has {} after `by`. Lean"
-        both = "It has {}, counting the `theorem` declarations and what follows `by`. Lean"
+        only = "This proof has {} after `by`. Lean"
+        both = "This proof has {}, counting the `theorem` declarations and what follows `by`. Lean"
         for lemmas, proof, lines, words in (
                 ([], "by rfl", 1, only.format("1 line")), ([], offered, 2, only.format("2 lines")),
                 # What the tool wrote for pass 2 counts, too: it stands in the author file.
@@ -492,7 +512,7 @@ certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi
             self.assertIn(words, matrix.rests(dict(attempt=2, proof_size=size)))
         size = dict(lines=12, theorems=2)
         self.assertEqual(matrix.rests(dict(attempt=2, proof_size=size)),
-                         "This pass rests on a proof in the author file. It has 12 lines, counting the `theorem` declarations and "
+                         "This pass rests on a proof in the author file. This proof has 12 lines, counting the `theorem` declarations and "
                          "what follows `by`. Lean has checked it. It adds no assumption to those that every pass has.\n")
         # In pass 1 the tool makes the proof. Lemmas in the file are not used.
         self.assertEqual(matrix.rests(dict(attempt=1, proof_size=size)), "")
@@ -646,6 +666,10 @@ certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi
         for absent in ("Program file", "This pass checks only", "unsigned numbers", "with local changes"):
             self.assertNotIn(absent, text)
         self.assertIn(f"V0 to V31 preserved. {matrix.NO_OTHER}\n", text)
+        # A reader took "one run" for "every run without an interruption". The guide says it in the same words.
+        self.assertIn("one such run exists. It does not say that every run of this call goes this way, not even every run without an "
+                      "interruption.", matrix.NO_OTHER)
+        self.assertIn(matrix.NO_OTHER, (Path(__file__).resolve().parents[3] / "docs/MATRIX.md").read_text())
         self.assertIn("\n- No other thread, other process or signal handler changes memory that the function reads or "
                       "writes.\n", text)
         self.assertIn("\n- All pages of the code, and of the arrays, tables and stack frame that the certify line "
@@ -1363,7 +1387,7 @@ class RenamedTests(unittest.TestCase):
         two = "certifyDemo.f(a:roStructRect@x0)(b:roStructRect@x1)returnsU32@x0frame0keepsabi"
         note = matrix.unnamed("overhangModel", two, ["_", "_"])
         self.assertEqual(note, "NOTE  The tool cannot compare the names of the arguments with the certify line, because "
-                         "`overhangModel` does not name them. Its first argument gets `a` (X0) of the certify line, its second gets "
+                         "`overhangModel` takes them by cases or gives them no names. Its first argument gets `a` (X0) of the certify line, its second gets "
                          "`b` (X1). Check that the model means them in this order.\n")
         three = "certify Demo.f (a : U @ x0) (b : U @ x1) (c : U @ x2) returns x0"
         self.assertIn(" its second gets `b` (X1), its third gets `c` (X2). ", matrix.unnamed("m", three, ["_"] * 3))
@@ -1417,7 +1441,7 @@ class RenamedTests(unittest.TestCase):
         self.assertFalse(ask([])["names_failed"])
         self.assertIn("WARNING: The tool could not compare the names of the arguments. Compare the order of the arguments in the "
                       "certify line, in the model and in every call yourself. This is a fault of the tool. Report it to the tool "
-                      "owner.\n", matrix.passed({**report, "names_failed": True}))
+                      "owner. The warning does not change the result of the check.\n", matrix.passed({**report, "names_failed": True}))
         self.assertNotIn("could not compare the names", matrix.passed(report))
 
     def test_words(self):
