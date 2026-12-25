@@ -11,6 +11,9 @@ from .terminal import emit_exit
 from .typed_spec import exact_scalar, preserve_from, project
 
 
+CONDITIONAL = ("ccmpImm", "ccmnImm", "ccmpReg")
+
+
 def operation(i, row, g, values, *, sp="s.regs.SP_EL0", pc=None, flags="flags"):
     """Return (substituted value, reduction lemma on the incoming register file).
 
@@ -289,7 +292,9 @@ def reduce(program, index, words, entry, structs=None):
                 rule = "by decide +kernel" if constant else reading.rule.format(test=f"test{i}")
                 proof.append(f"  have plain : _ = {shown} := {value}.trans ({rule})")
                 value = "plain"
-            if dest == "NZCV":
+            if dest == "NZCV" and opened:
+                proof.append(f"  exact (show {snap(i+1)}.fl = some _ from rfl).trans (congrArg some {value})")
+            elif dest == "NZCV":
                 proof.append(f"  exact {value}")
             else:
                 proof.append(f"  exact congrArg (fun z => {_g(i)}.setIfInBounds {dest} z) {value}")
@@ -297,14 +302,22 @@ def reduce(program, index, words, entry, structs=None):
             if inblock:
                 # Give the kernel a separate declaration for each conversion.
                 if dest == "NZCV":
-                    proof.insert(start, f"  change _ = {expr}")
+                    proof.insert(start, f"  change _ = {f'some {expr}' if opened else expr}")
                     start += 1
                 proof[start:] = ["  as_aux_lemma =>", *["  " + line for line in proof[start:]]]
             return name, line
 
+        # Prove what the state holds before reading it with getD. Otherwise the kernel computes the comparison
+        # and runs out of memory.
+        opened = bool(structs) and row.tag in CONDITIONAL
         if step.flags_out:
-            _, line = output(flag_value.nzcv, "NZCV", f"f{word if inblock else i}", 4,
-                             f"flags{word if inblock else i} : {_flags(i+1)} = {{}}")
+            target = f"flags{word if inblock else i} : {_flags(i+1)} = {{}}"
+            if opened:
+                target = f"opened{word} : {snap(i+1)}.fl = some {{}}"
+            name, line = output(flag_value.nzcv, "NZCV", f"f{word if inblock else i}", 4, target)
+            if opened:
+                proof.append(f"have flags{word} : {_flags(i+1)} = {name} := "
+                             f"(congrArg (fun o => Option.getD o 0#4) opened{word}).trans Option.getD_some")
         if step.writes:
             rd, = step.writes
             values[rd], _ = output(operation, rd, f"v{word if inblock else i}", 64,

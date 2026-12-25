@@ -98,6 +98,16 @@ class Proofs(unittest.TestCase):
         out = text(one(JSON, "j"), ("ldrbU", 24, 0, 0), RET)
         self.assertIn("extractLsb' 0 8", out)
 
+    def test_pointer_and_number_in_one_condition(self):
+        """The kernel must see the state that a conditional comparison leaves, not compute the flags."""
+        code = (("subsImm", 0, 31, 1, 4, 0), ("ccmpImm", 1, 0, 2, 0, 4), ("condBranch", 3, 0), ("ldrU", 0, 1, 0, 0), RET,
+                ("orr", 0, 0, 31, 0, 31, 0), RET)
+        out = text(one(TOKEN, null=True, numbers=(Number("n", 1),)), *code)
+        self.assertEqual(out.count("have opened1 : "), 2)  # In both cases of the pointer.
+        self.assertEqual(out.count("⟨f1, opened1, "), 3)  # Two sides, and the one that is left without the struct.
+        self.assertNotIn("congrArg some flags1", out)
+        self.assertNotIn("opened", text(one(TOKEN, null=True), ("cbz", 1, 2, 0), ("ldrU", 0, 1, 0, 0), RET))
+
     def test_other_inputs_are_stale(self):
         abi = one(HIST, "h")
         rows = listing(("ldrU", 0, 9, 0, 0), RET, encodings=ENCODINGS)

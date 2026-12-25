@@ -391,7 +391,7 @@ class Flow:
                 proof.append(f"have out{r} : {done.g}[{r}] = {done.values[r]} := {done.read(r, entry.rules, n)}")
             if any("NZCV" in self.live[j] for j in node.successors):
                 proof.append(f"have flagsOut : {reached.out}.fl = some {done.flags.term} := "
-                             f"congrArg some flags{done.flags.word}")
+                             f"{self._flags_held(done.flags.word)}")
             if node.kind == "next":
                 j, = node.successors
                 proof.append(f"exact {self._next(b, j, reached.out, reached.cur, reached.snap)}"
@@ -401,6 +401,10 @@ class Flow:
             else:
                 proof += self._sides(node, done, reached)
         return budget(n) + self._context(b) + "\n" + indent("\n".join(proof), "  ")
+
+    def _flags_held(self, word):
+        """A proof that the state holds the flags that this word sets."""
+        return f"congrArg some flags{word}"
 
     def _data(self, node):
         return ""
@@ -420,7 +424,7 @@ class Flow:
             if row.tag == "condBranch":
                 p = done.flags.word
                 guard = (f"(show ∃ nzcv, {reached.out}.fl = some nzcv ∧ condHolds {row.fields[-1]} nzcv = "
-                         f"{str(take).lower()} from\n      ⟨f{p}, congrArg some flags{p}, {guard}⟩)")
+                         f"{str(take).lower()} from\n      ⟨f{p}, {self._flags_held(p)}, {guard}⟩)")
             proof += ["· obtain ⟨u2,run2,cur2,snap2,log2⟩ :=",
                       f"    path{k}.body l good det s {self.scope} {reached.out} {guard} "
                       f"{reached.state} {reached.cur} {reached.snap}",
