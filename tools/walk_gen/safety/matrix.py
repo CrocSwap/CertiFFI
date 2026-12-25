@@ -1134,9 +1134,9 @@ def _arithmetic_width(operand, width):
 def _wider(code, bits):
     """Whether the author file may use a word of more than `bits` bits. In doubt it says yes: a width that is no written
     number, words put together, or a type of the tool with more bits."""
-    if re.search(r"\+\+|\b(?:append|concat|cons|replicate|shiftLeftZeroExtend)\b|<<<\s*\(?\s*BitVec\b", code):
+    if re.search(r"\+\+|#\s*(?![\d\[\s])|#0[xXbBoO]|\b(?:append|concat|cons|replicate|shiftLeftZeroExtend)\b|<<<\s*\(?\s*BitVec\b", code):
         return True
-    named = rf"\b(?:BitVec|signExtend|ofNat|ofInt|allOnes|twoPow|{'|'.join(_CUTS)})\b(?!\.)\s*(\d+)?"
+    named = rf"\b(?:BitVec|signExtend|ofNat|ofInt|allOnes|twoPow|{'|'.join(_CUTS)})\b(?!\.)\s*(\d+(?!\w))?"
     return (any(not m[1] or int(m[1]) > bits for m in re.finditer(named, code))
             or any(int(n) > bits for n in re.findall(r"#(\d+)|\b[A-Z](\d+)\b", code) for n in n if n)
             or any(w > bits and re.search(rf"\b{re.escape(name)}\b", code) for name, w in _WIDTHS.items()))
@@ -1169,8 +1169,8 @@ def own_lines(text):
             model = None
         if model is not None:
             # R1 5537 no. 3: a name bound again by `let` or `fun` may be a natural number there.
-            for m in re.finditer(r"\blet\s+([\w']+)|\bfun\b([^=]*?)=>", line):
-                again.setdefault(model, set()).update((m[1] or m[2]).replace("(", " ").replace(")", " ").split())
+            for m in re.finditer(r"\blet\s+(?:mut\s+|rec\s+)?([^:=←]*?)(?::|=|←|$)|(?:\bfun\b|λ)([^=↦]*?)(?:=>|↦|$)", line):
+                again.setdefault(model, set()).update(re.findall(r"[\w']+", m[1] or m[2] or ""))
     out, model, head, binders, last = [], None, 0, {}, ""
     for number, line in enumerate(code, 1):
         previous, first = last, offset

@@ -1455,6 +1455,12 @@ class OwnLineTests(unittest.TestCase):
             "ones are cut: 4294967296 becomes 0. If it has fewer, the new bits are 0, so a negative signed number does not keep "
             "its value; `signExtend` keeps it. The check on wrapping does not look at this. Check that it is what you mean."])
 
+    def test_array_literal_and_arrow(self):
+        """R1 5e41."""
+        for body in ("(a b : U32) (i : U) : U := (#[a, b][i.toNat]!).setWidth 64", "(i : U) : U := (# [1, 2][i.toNat]!).setWidth 64"):
+            self.assertEqual(self.notes(f"def f {body}\n"), [], body)
+        self.assertIn("`x - 100` in f", "".join(self.notes("def f (x : U) : U := Id.run do let r ← pure (x - 100)\n")))
+
     def test_cut_is_kept(self):
         """R3 1429: these are cuts, or may be."""
         for body in ("(a b : U) : U := ((a.setWidth 128 * b.setWidth 128) >>> 64).setWidth 64",
@@ -1463,7 +1469,11 @@ class OwnLineTests(unittest.TestCase):
                      "(a b : U32) : U32 := (a +++ b).setWidth 32", "(a b : U32) : U8 := (a + b).setWidth 8",
                      "(a b : U32) : U8 := (a * b).setWidth 8", "(a : U32) (b : U) : U32 := (f a b).setWidth 32",
                      "(a : U32) : U32 :=\n  let a := g a\n  (a + 1).setWidth 32", "(a : BitVec n) : U := (a + 1).setWidth 64",
-                     "(a : U32) : U32 := (5#64 >>> a).setWidth 32", "(a b : U) : U := (a ++ b).setWidth 64"):
+                     "(a : U32) : U32 := (5#64 >>> a).setWidth 32", "(a b : U) : U := (a ++ b).setWidth 64",
+                     # R1 7df1: a name bound again in another writing, and a width that is no plain number.
+                     "(a : U32) (k : U) : U32 := (fun a ↦ (a + 1).setWidth 32) k",
+                     "(a : U32) (k : U) : U32 :=\n  let (a, b) := (k, k)\n  (a + 1).setWidth 32",
+                     "(d : T) : U := (d.x.setWidth 0x80).setWidth 64", "(d : T) : U := (d.x + 0#(128)).setWidth 64"):
             self.assertRegex("".join(self.notes(f"def f {body}\n")), "keeps only the low|gives a word of", body)
 
     def test_minus(self):
