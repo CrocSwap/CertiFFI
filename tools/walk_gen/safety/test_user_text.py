@@ -6,7 +6,7 @@ from hashlib import sha256
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from . import matrix, user_text
+from . import certification, matrix, user_text
 
 ONE = """-- A comment.
 layout Demo from image using AAPCS64
@@ -55,7 +55,7 @@ class ImportTests(unittest.TestCase):
         # Modules that no generated Paths or Image imports: those of the examples and of interrupted runs, which come
         # after the author's file, those of the checker, and those of the generators for the signer and for examples
         # that stand alone.
-        entry = ("PlatformEntry PlatformOutput PlatformStack PlatformStruct PlatformTable RetryCalls RetryPlan Claim "
+        entry = ("PlatformEntry PlatformOutput PlatformStack PlatformStruct PlatformTable RetryCalls RetryPlan Claim ArrayCalls "
                  "Counted LayoutMachine LocalValues LoopCounted LoopProgress LoopReady LoopVisit Outcome Prepare Recover "
                  "Saved Versions Visit")
         other = {f"CertiFFI.Card.Entry.CallSafety.{n}" for n in entry.split()} | {
@@ -63,6 +63,23 @@ class ImportTests(unittest.TestCase):
         self.assertGreater(len(written - other), 40)
         self.assertEqual(written - other - allowed, set())
         self.assertEqual(other & allowed, set())
+
+    def test_list_has_what_the_examples_import(self):
+        """accept.lean refuses every other import of `Gen.Cases`, so each form of examples needs its module in the list."""
+        here = Path(__file__).parent
+        names = re.search(r"def laterImports .*?`Gen\.Cases then \[(.*?)\]", (here / "accept.lean").read_text(), re.S)[1]
+        allowed = {f"CertiFFI.Card.Entry.CallSafety.{n}" for n in re.findall(r'"(\w+)"', names)}
+        platforms = set(re.findall(r'"(Platform\w+)"', (here / "certification.py").read_text()))
+        self.assertGreater(len(platforms), 4)
+        case = ("namespace Concrete.f.aCase\n{}def Result := True\n"
+                "theorem witnessed : Result _root_.Demo.f.certified :=\n  concrete_run _root_.Demo.f.certified\nend Concrete.f.aCase\n")
+        written = set()
+        for platform in platforms:
+            for claim in ("", *(f"theorem satisfiable : Claim.{c}.Satisfiable := x\n" for c in ("ArrayCalls", "Calls", "Scalar"))):
+                made = certification._witness_modules("Test", "Test.Author", case.format(claim), platform=platform)
+                written |= set(re.findall(r"^(?:public )?import (CertiFFI\S+)", made["Cases"], re.M))
+        self.assertIn("CertiFFI.Card.Entry.CallSafety.ArrayCalls", written)
+        self.assertEqual(written, allowed)
 
 
 class UserTextTests(unittest.TestCase):
@@ -224,6 +241,35 @@ class UserTextTests(unittest.TestCase):
                 for wrong in ([], spans(lf.encode()) * 2):
                     with self.assertRaisesRegex(ValueError, "exactly one proof.*fault of the tool"):
                         user_text.offered(text.encode(), copy.encode(), "Test", wrong)
+
+    def test_file_for_pass_two_with_several_lines(self):
+        """D4122: with several certify lines, each gets ` by`, the steps of pass 1 and, if open, its own goal."""
+        head = user_text.HEAD.format("Test")
+
+        def spans(copy):
+            """Stands for Lean's parser: a proof runs from `by` over its comment lines to the end of its steps."""
+            return [(m.start(1) + 1, m.end())
+                    for m in re.finditer(rb"models \w+( by\n)(?:  --[^\n]*\n)*  [^\n]*", copy)]
+        for text in (TWO, TWO.rstrip("\n"), TWO.replace("\n", "\r\n")):
+            body = matrix.pass_two_many(text.replace("\r\n", "\n"), "Test", {}, {"b": "⊢ a = b\n    c"})
+            copy = head + body
+            with self.subTest(text=text):
+                self.assertEqual(copy.count(" by\n"), 2)
+                self.assertIn("-- This function passed in pass 1 with these steps", copy.split("certify Demo.b")[0])
+                self.assertIn("  --   ⊢ a = b\n  --       c\n", copy.split("certify Demo.b")[1])
+                self.assertNotIn("⊢", copy.split("certify Demo.b")[0])
+                user_text.offered_many(text.encode(), copy.encode(), "Test", spans(copy.encode()))
+                for old, new, why in (("x + 9", "x + 7", "your text unchanged: line 7"),
+                                      ("-- Between both.", "open Nat", "your text unchanged: line 6"),
+                                      ("\n-- The end.", "\ndef h := 1\n-- The end.", "your text unchanged")):
+                    bad = copy.replace(old, new, 1).encode()
+                    with self.assertRaisesRegex(ValueError, f"pass 2 .*({why}).*fault of the tool"):
+                        user_text.offered_many(text.encode(), bad, "Test", spans(bad))
+                with self.assertRaisesRegex(ValueError, "a proof for each certify line.*fault of the tool"):
+                    user_text.offered_many(text.encode(), copy.encode(), "Test", spans(copy.encode())[:1])
+                moved = [(a + 1, b) for a, b in spans(copy.encode())]
+                with self.assertRaisesRegex(ValueError, "wrong place.*fault of the tool"):
+                    user_text.offered_many(text.encode(), copy.encode(), "Test", moved)
 
 
 if __name__ == "__main__":

@@ -22,6 +22,14 @@
   `larger` in `xs.foldl larger 0`. Before, the goal stayed open unless you wrote the function inline. The guide says
   which helpers this covers. And for a function that reads 64-bit words from fixed tables, the model may have other
   brackets or another order of `|||`, `^^^`, `&&&` or `+` than the program. What a pass means has not changed.
+- A function that calls others with `bl` may now have conditional branches itself, so a call may lie on some of its
+  paths only. It may have no loop and at most 16 paths.
+- A function without branches may now go on after a call to a function with one conditional branch, for example a
+  `clamp` that returns early. Before, such a caller was refused.
+- A function that reads an array may now hand the whole array to a certified array function, also on some of its paths
+  only. The pass message names each called function with its address, says that the certificate assumes their code is in
+  memory exactly as in the program file, and names a theorem which shows that the conditions of the certificate can be
+  met. Recursion is still refused.
 - **The pass message has a new order and no longer lists every condition.** First it says what the pass does not cover
   and which part of the result it does not check. Then come the program file with the address of the function, your
   claim and your model, hints, what is proved, and a selection of the conditions. The full list is in the guide, under

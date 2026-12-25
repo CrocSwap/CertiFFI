@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 """Functions that call certified functions and continue afterwards."""
+import re
 import unittest
 
 from .compose import Gap
@@ -100,7 +101,7 @@ class KnownReturnTests(unittest.TestCase):
                 ("the same above X17", (SAVE, call, 0xAA1403E0, LOAD, RET), 16,
                  "in top: reads x20, which is neither an argument nor computed here"),
                 ("missing argument", (SAVE, call, LOAD, RET), 16, None),
-                ("branch", (SAVE, call, CBZ, ADD1, LOAD, RET), 16, "must be straight-line for now"),
+                ("branch", (SAVE, call, CBZ, ADD1, LOAD, RET), 16, "the branch at word 2 depends on the result of a call"),
                 ("tail call after a call", (SAVE, call, LOAD, b(3, pc, 0x1000)), 16, "cannot end in a direct branch"),
                 ("changes a kept register", (SAVE, 0xD2800033, b(2, pc, 0x1000, link=True), LOAD, RET), 16, "x19 missing its entry value"),
                 ("result is a stack address", (SAVE, FP, b(2, pc, 0x1000, link=True), 0xAA1D03E0, LOAD, RET), 16,
@@ -132,8 +133,6 @@ class KnownReturnTests(unittest.TestCase):
         narrow = cert("bump", "(x : U32 @ x0)", "U32 @ x0")
         with self.assertRaisesRegex(Gap, "in top: bump has an argument or a result narrower than 64 bits. Calling such a function with bl is not supported yet"):
             self.image({**BUMP, "top": once(0x1010)}, narrow + framed("top", 16))
-        with self.assertRaisesRegex(Gap, "pick has a conditional branch"):
-            self.image({"pick": (0x1000, (CBZ, ADD1, RET)), "top": once(0x1010)}, cert("pick") + framed("top", 16))
         tail = {**BUMP, "mid": (0x1008, (b(0, 0x1008, 0x1000),)), "top": once(0x1010, target=0x1008)}
         with self.assertRaisesRegex(Gap, "mid ends in a direct branch to another function"):
             self.image(tail, cert("bump") + cert("mid") + framed("top", 16))
@@ -147,11 +146,58 @@ class KnownReturnTests(unittest.TestCase):
             self.image({"pick": (0x1000, lookup), "top": (end, (SAVE, b(1, end, 0x1000, link=True), LOAD, RET))},
                        framed("pick", 16, PAIR) + framed("top", 32, PAIR))
 
-        # Two branches. The function alone is certified, but no caller may continue after it.
+        # Two branches, or a test of one bit. The function alone is certified, but no caller may continue after it.
         listings = {"pick": (0x1000, (0xB4000060, 0xB4000041, ADD1, RET)), "top": once(0x1020)}
         self.image({"pick": listings["pick"]}, cert("pick", PAIR))
-        with self.assertRaisesRegex(Gap, "pick has more control flow than one conditional branch"):
+        other = "pick has other control flow than one `b.cond`, `cbz` or `cbnz`"
+        with self.assertRaisesRegex(Gap, other):
             self.image(listings, cert("pick", PAIR) + framed("top", 16, PAIR))
+        for word in (0x36000040, 0xB7F80040):    # tbz x0, #0 and tbnz x0, #63, both over one instruction
+            pick = {"pick": (0x1000, (word, ADD1, RET))}
+            self.image(pick, cert("pick"))
+            with self.subTest(hex(word)), self.assertRaisesRegex(Gap, other):
+                self.image({**pick, "top": once(0x1010)}, cert("pick") + framed("top", 16))
+
+    def test_callee_with_a_branch(self):
+        """The number of steps depends on the way that the callee takes, and at a later call on an earlier result."""
+        pick, pc = {"pick": (0x1000, (CBZ, ADD1, RET))}, 0x1010
+        words = (SAVE, b(1, pc, 0x1000, link=True), TRIPLE, b(3, pc, 0x1000, link=True), LOAD, RET)
+        text = cert("pick") + framed("top", 16) + framed("above", 32)
+        made = self.generate({**pick, "top": (pc, words), "above": once(0x1040, target=pc)}, text, author_module="Test.Author")
+        below, top, above = (self.section(made["Image"], n) for n in ("pick", "top", "above"))
+        self.assertIn("def count (x : BitVec 64) : Nat :=\n  if branchTaken x then 2 else 3\n", below)
+        self.assertIn("def count (x : BitVec 64) : Nat :=\n"
+                      "  6 + (_root_.Test.Demo.pick.count (argument1_0 _root_.Test.Demo.pick.raw x)) + "
+                      "(_root_.Test.Demo.pick.count (argument3_0 _root_.Test.Demo.pick.raw x))\n", top)
+        first, second = (top[top.index(f"def argument{i}_0"):].split("\n\n")[0] for i in (1, 3))
+        self.assertNotIn("child (", first)
+        self.assertIn("let v1 : BitVec 64 := child (x)", second)
+        self.assertIn("abbrev steps (s : State) : Nat := count s.regs.gpr[0]", top)
+        # The statement says what the callee's code computes. It names no model but the caller's own.
+        spec = top[top.index("def Spec"):].split("\n\n")[0]
+        self.assertIn("∃ dst, Run E (steps s) s dst ∧ Recorded plan E (stackScope s) (steps s) s dst ∧", spec)
+        self.assertNotIn("child", spec)
+        # In the proof the second argument is written out from the first result, which is a variable there.
+        closed = top[top.index("have closed :"):top.index("have total :")]
+        self.assertRegex(closed, r"v3 = _root_\.Test\.Demo\.pick\.raw \(let v2 : BitVec 64 := .*v1.*; v2\)")
+        # The caller of such a caller counts in the same way.
+        self.assertIn("6 + (_root_.Test.Demo.top.count (argument3_0 _root_.Test.Demo.top.raw x))", above)
+        self.assertEqual(made["Cases"].count("Run machine (steps start) start dst"), 3)
+        # With a second callee of fixed length. The proof names its steps like the run does: `omega` does not unfold them.
+        listings = {"bump": (0x1000, (ADD1, RET)), "pick": (0x1008, (CBZ, ADD1, RET)),
+                    "mix": (0x1020, (SAVE, b(1, 0x1020, 0x1000, link=True), b(2, 0x1020, 0x1008, link=True), LOAD, RET))}
+        mix = self.section(self.image(listings, cert("bump") + cert("pick") + framed("mix", 16)), "mix")
+        total = re.search(r"have total : (.*) = steps s", mix)[1]
+        self.assertRegex(total, r"^5 \+ \(_root_\.Test\.Demo\.bump\.steps\) \+ \(_root_\.Test\.Demo\.pick\.count \(")
+        self.assertEqual(mix.count("(n := _root_.Test.Demo.bump.steps)"), 1)
+
+    def test_two_ways_that_join_again(self):
+        add2, over = 0x91000800, 0xB4000060    # add x0, x0, #2    cbz x0, the fourth instruction
+        for name, words in (("two returns", (over, ADD1, RET, add2, RET)),
+                            ("a jump over the second way", (over, ADD1, b(2, 0x1000, 0x1010), add2, RET)),
+                            ("a jump back to the return", (over, ADD1, RET, add2, b(4, 0x1000, 0x1008)))):
+            with self.subTest(name):
+                self.image({"pick": (0x1000, words), "top": once(0x1020)}, cert("pick") + framed("top", 16))
 
     def test_examples_use_the_declared_step_count(self):
         """A call is no branch: `steps` stays a number, also in the examples."""

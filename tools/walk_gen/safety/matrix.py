@@ -25,6 +25,7 @@ from .local_dispatch import witness_kinds
 from ..encodings import require
 
 CLAIM = "CertiFFI.Card.Entry.CallSafety.Claim"
+ARRAY_CALLS = "CertiFFI.Card.Entry.CallSafety.ArrayCalls"    # Claim.ArrayCalls, in a module of its own.
 CERTIFY = "CertiFFI.Card.Entry.CallSafety.Certify"
 # The search header has a module of its own. Both declare syntax in the namespace above.
 READERS = {"search": "CertiFFI.Card.Entry.CallSafety.ExitCertify", "struct": "CertiFFI.Card.Entry.CallSafety.StructCertify"}
@@ -494,7 +495,7 @@ def _scalar_start(fn, model, words, short=False):
     if set(words.values()) & {8, 16}:
         plain += f", {NARROW}"
         conditions += f", {NARROW}"
-    opened = (f"unfold {fn}.scalarValue; (try unfold {fn}.branchTaken {fn}.onTaken {fn}.onFall); "
+    opened = (f"unfold {fn}.scalarValue; (try unfold {fn}.branchTaken); (try unfold {fn}.onTaken); (try unfold {fn}.onFall); "
               f"(try simp only [{plain}])")
     opened += "".join(f"; {name}" for _, _, name in _low(words, short))
     if short:
@@ -710,6 +711,13 @@ def _author(text, ns, attempt, cases=None, *, short=False, divided={}):
             rules += f", {layout}.{name}.FixedLoop.model, {layout}.{name}.FixedLoop.lane"
             rules += ", CertiFFI.Card.Walk.WordResult.low_widen"
             rules += f", {layout}.{name}.FixedLoop.rotateLeft32"
+        if arr and kind is None and interfaces[name].calls:
+            # No invariant here. The value is an `if` over the ways through the function, and the callees are models.
+            fn = f"{layout}.{name}"
+            ways = "; ".join(f"(try unfold {fn}.branchTaken{k or ''})" for k in range(4))
+            rendered += (f"\n    by all_goals first | (unfold {fn}.scalarValue; {ways}; (try simp [{match[1]}, {PLAIN}, "
+                         f"{CONDITIONS}]) <;> {CASES}) | (unfold {fn}.scalarValue; {ways}; simp [{match[1]}])\n")
+            return rendered, layout, name, arr
         start = "first | rfl | " if arr else ""
         if arr and kind is None:
             # Then the same with the author's helpers unfolded. Their full names cannot mean a definition of the library.
@@ -1167,7 +1175,10 @@ def files(report):
         about = "the functions " + ", ".join(named[:-1]) + " and " + named[-1]
         copies = "copies of these functions that the compiler put into other functions or made into separate functions"
     local = ", with local changes" if f["local"] else ""
-    return (f"This pass is about {about} in {f['elf']} (sha256 {f['elf_sha256']}). It does not cover another build, "
+    # Words: attack-a548 D4155 K7, placed after the file (11:24Z).
+    others = (" It does not cover functions at other addresses in this file, even if they call one of these."
+              if report.get("reaches") else "")
+    return (f"This pass is about {about} in {f['elf']} (sha256 {f['elf_sha256']}).{others} It does not cover another build, "
             f"or {copies}, such as `{functions[0]}.constprop.0`. If the file that you use has another hash, run "
             "the tool again. Do the same if you now have a newer commit of CertiFFI, because a newer commit can refuse a "
             "program that an older one passed, or name other conditions.\n"
@@ -1908,9 +1919,28 @@ def conditions(report):
             "separate from the code. Each of them must be readable by the program at one address only, "
             "apart from tagged forms, and hold no page-table entries. SP must be a multiple of 16, at least "
             f"{size} and at most 2^55. Nothing is assumed about the contents of those bytes. "
-            "The function restores SP and X18 through X30. It changes no byte that the program can "
-            f"read, apart from those {size} stack bytes. Their contents on return are not specified. It need not clear them, "
-            "so spilled values, including secrets, can remain there.")
+            "The function restores SP and X18 through X30. "
+            # Words: R3, batch2-words.md part 2, sentence 3; main's sentence on the bytes the program can read.
+            + (f"{fn} and the functions it calls use these {size} bytes together. " if fn in report.get("reaches", {})
+               else "")
+            # Words: R3, calls-words-attack.md (K5).
+            + (f"When {fn} returns, every byte that the program can read, apart from those {size} stack bytes, is as "
+               f"it was before the call. The contents of those {size} bytes on return are not specified. "
+               if fn in report.get("reaches", {})
+               else "It changes no byte that the program can read, "
+               f"apart from those {size} stack bytes. Their contents on return are not specified. ")
+            + "It need not clear them, so spilled values, including secrets, can remain there"
+            + (", also those of the called functions." if fn in report.get("reaches", {}) else "."))
+        if fn in report.get("apart", ()):
+            bullets[-1] += (f" No byte of the array of {fn} may lie in those {size} bytes: the array and the lent stack "
+                            "bytes must not overlap. An array that is a local variable of the caller lies above SP, so "
+                            "it is fine.")
+    if report.get("reaches"):
+        # Words: attack-a548 D4155, K6.
+        bullets.append("When the function is called, the return address in X30 lies outside the code of this "
+                       "function and of every function that it calls, and below 2^55.")
+        return UNCHECKED + "\n" + "".join(f"- {b}\n" for b in [
+            *bullets, BULLETS[0].replace(" and does not contain the return address", ""), *BULLETS[1:]])
     return UNCHECKED + "\n" + "".join(f"- {b}\n" for b in [*bullets, *fixed])
 
 
@@ -2000,6 +2030,10 @@ def passed(report):
             f"WHAT IS PROVED: for every call that meets the conditions, there is a run without interruption to the "
             f"return address in X30 with the model result, and with {preserved(report)} preserved. "
             f"{struct_text.UNCHANGED if report['abi'] == 'struct' else ''}{NO_OTHER}\n"
+            # Words: R3, calls-words-attack.md (K8).
+            + ('"Every call" means every call that meets the conditions, from anywhere in the program, not only from '
+               "the functions named here.\n"
+               if report.get("reaches") else "")
             + (reached(report) if report.get("calls") else "")
             + f"{interrupted_runs(report)}"
             f"{conditions(report)}"
@@ -2179,12 +2213,40 @@ def reached(report):
     """For each caller: the functions whose code it runs, and that the certificate assumes all of it in memory."""
     where = report.get("addresses", {})
     lines = []
+    theorems = report.get("accepted", {}).get("theorems", ())
     for fn, others in report.get("reaches", {}).items():
+        # Words: R3, review-citable/dr/batch2-words.md part 2 (D4130), sentences 1, 2, 4, 5 and 7.
         listed = ", ".join(f"{g} at {where[g]:#x}" if g in where else g for g in others)
-        # Words: R3, review-citable/dr/batch2-words.md part 2 (D4130), sentence 1.
         lines.append(f"{fn} calls these functions, directly or through others: {listed}. Each of them has its own "
                      f"certificate in this run. The certificate of {fn} assumes that the code of all of them is in "
-                     "memory exactly as in this program file, at the same addresses.\n")
+                     "memory exactly as in this program file, at the same addresses. "
+                     "Their results are not assumed: this run proves each of them "
+                     "against its own model.\n")
+        if fn not in report.get("interrupted", {}).get("symbols", ()):
+            lines.append("This pass is about runs without interruption. An interruption while a called function runs "
+                         "is not covered either.\n")
+        # Words: attack-a548 D4155, K9 and K3.
+        if fn in report.get("frames", {}):
+            lines.append(f"The conditions on the stack must hold every time {fn} is called, even if it then uses no "
+                         "stack and calls no other function.\n")
+        # Only a theorem that accept.lean compared in this run, for this function (attack-a548 12:34Z, 1 and 3).
+        met = [t for t in report.get("accepted", {}).get("satisfiable", ()) if f".Concrete.{fn}." in t]
+        if met:
+            # Words: review-citable-ccbd 13:08Z (final). They hold only with the check of d7853c5a in accept.lean.
+            one = ", with at least one element in the array," if fn in report.get("apart", ()) else ""
+            lines.append(f"Lean checked that at least one start state{one} meets all conditions that the certificate "
+                         f"itself contains (`{met[0]}`). The tool built that state. It is not a run of your program, "
+                         "and it does not show that your callers meet the conditions. Conditions below that are not "
+                         "part of the certificate, for example that no other thread changes the memory, are not "
+                         "covered by this check.\n")
+        elif fn in report.get("apart", ()):
+            # The example with an array of one element; the empty one makes no call and has no array bytes.
+            shown = [t for t in theorems if t.endswith(f".Concrete.{fn}.oneCase.witnessed")]
+            if shown:
+                # Words: attack-a548 11:24Z (a); boss D4164 (a): until accept.lean checks it itself.
+                lines.append(f"The tool built one example state, with an array of one element, in which these "
+                             f"conditions hold together ({shown[0]}). It is not a run of your program, and it does "
+                             "not show that your callers meet the conditions.\n")
     return "".join(lines) or ("The certificate assumes that the code of every function that is called is in memory "
                               "exactly as in this program file, at the same addresses.\n")
 
@@ -2229,6 +2291,51 @@ def pass_two(text, ns, cases, goals, divided={}):
             "  -- Prove what is shown below. If it is false for some input, look at the facts that Lean lists above the\n"
             "  -- goal when you run this file: they may exclude this input. If they do not, most likely the\n"
             f"  -- program does something else than your file says. Find out why before you change anything.\n{shown}\n")
+
+
+PROVE = ("  -- Prove what is shown below. If it is false for some input, look at the facts that Lean lists above the\n"
+         "  -- goal when you run this file: they may exclude this input. If they do not, most likely the program\n"
+         "  -- does something else than your file says. Find out why before you change anything.\n")
+
+
+def goals_by_function(out):
+    """The open goals of the comparison, for each certify line that has them, by the function name on that line
+    without the layout, as `typed_spec.declarations` gives it."""
+    errors = module_errors((out / "Author.log").read_text(errors="replace"), "Author.lean")
+    text = (out / "Author.lean").read_text()
+    found = {}
+    for chunk in re.split(r"(?m)^(?=(?:error: )?(?:.*/)?Author\.lean:\d+:\d+:)", errors):
+        at = re.match(r"(?:error: )?(?:.*/)?Author\.lean:(\d+):\d+:", chunk)
+        kind, name = _declaration_at(text, int(at[1])) if at else (None, None)
+        if kind == "certify" and (goals := value_goals(chunk)):
+            name = name.split(".", 1)[-1]
+            found[name] = "\n".join(filter(None, (found.get(name), goals)))
+    return found
+
+
+def pass_two_many(text, ns, cases, goals, divided={}):
+    """The file for pass 2 with several certify lines: ` by` after each, the steps of pass 1, and for each function
+    with an open goal that goal. The user's text stays as it is around them. `goals` maps a certify name to its goals.
+    """
+    masked = typed_spec._headers(text)
+    pieces, at = [], 0
+    for view, end in declarations(text):
+        open_goal = goals.get(typed_spec.declarations(view)[1][0])
+        # The short form shows what is left; a function that passed needs the tactic that passed (branchy, 12:00Z).
+        source, _, name, _ = _author(view[:end], ns, 1, cases, short=bool(open_goal), divided=divided)
+        shown_text = view[:end]
+        tactic = source[source.index(shown_text) + len(shown_text):].strip().removeprefix("by ").strip()
+        steps = " ".join(line.strip() for line in tactic.split("\n"))
+        require(not re.match(r"\s*by\b", masked[end:]), "pass 1 ends at models NAME without by")
+        pieces.append(text[at:end] + " by\n")
+        if open_goal:
+            pieces.append(PROVE + "".join(f"  --   {line}\n" for line in open_goal.splitlines())
+                          + "  -- These steps lead to that goal. Keep them, and write your proof after them.\n")
+        else:
+            pieces.append("  -- This function passed in pass 1 with these steps. Pass 2 needs them again.\n")
+        pieces.append(f"  {steps}")
+        at = end
+    return "".join(pieces) + text[at:]
 
 
 def misfit(out, text, source, start, ns, lake, report):
@@ -2280,7 +2387,8 @@ def claim_request(kind, interfaces, names):
     for fn in names:
         a = interfaces[fn]
         if kind is None and fn not in scalars:
-            widths[fn] = ("array", [a.width], 64, [])
+            # A caller also needs the functions that it reaches. `run_case` adds them.
+            widths[fn] = ("calls" if a.calls else "array", [a.width], 64, [])
         elif kind == "search":
             widths[fn] = (kind, [x.width for x in a.arrays], a.result_bits, [x.bits for x in a.scalars])
         elif kind in ("table", "struct"):
@@ -2288,6 +2396,38 @@ def claim_request(kind, interfaces, names):
         elif kind in ("values", "fixed", "map", "overlap", "record"):
             widths[fn] = ("loop" if kind == "values" else kind, [], 64, [])
     return scalars, widths
+
+
+KEPT = 18    # x18 to x30 belong to the caller or the platform. `Claim.Kept` itself has no bound.
+
+
+def checked_calls(request, called, code):
+    """What acceptance needs before it states a claim with calls: the same for scalar and array callers.
+
+    The functions that a caller reaches come from the call graph of the program file, and the code of each was read
+    from that file (`call_graph.loaded`). An array caller also needs an example state with an array and a stack in
+    Gen.Witnesses, so that its premises can be met. accept.lean checks all of this again.
+    """
+    for item in request:
+        listed = item["scalar"]["reaches"] if "scalar" in item else item.get("reaches")
+        calls = item.get("widths", ("",))[0] == "calls"
+        require(calls or "reaches" not in item, f"{item['symbol']}: only a caller with an array lists the functions "
+                                                "that it reaches there. Report this to the tool owner")
+        if calls:
+            require(listed is not None, f"{item['symbol']}: the request does not say which functions it reaches. "
+                                        "Report this to the tool owner")
+            require(item["cases"], f"{item['symbol']}: Gen.Witnesses has no example state with an array and a stack "
+                                   "for it, so nothing shows that its premises can be met. Report this to the tool owner")
+        if listed is not None:
+            call_graph.loaded(item["symbol"], listed, called, code)
+
+
+def kept_at_most(claims):
+    """Every claim keeps x18 to x30. accept.lean tries no kept above 18; this is a second look at its answer."""
+    for claim in claims:
+        for kept in re.findall(r"keeps x(\d+) to x30", claim):
+            require(int(kept) <= KEPT, f"{claim.split(':')[0]}: the claim keeps x{kept} to x30 only. Every claim must "
+                                       f"keep x{KEPT} to x30. Report this to the tool owner")
 
 
 def run_case(elf, source_file, attempt, out, ns, gen, result, interrupted=False):
@@ -2348,6 +2488,7 @@ def run_case(elf, source_file, attempt, out, ns, gen, result, interrupted=False)
         if kind is None:
             _, interfaces = interfaces_for(text, kind)
             result["frames"] = {fn: a.frame for fn, a in interfaces.items() if getattr(a, "frame", 0)}
+            result["apart"] = [fn for fn, a in interfaces.items() if getattr(a, "calls", False)]
 
         if kind == "struct":
             _, interfaces = interfaces_for(text, kind)
@@ -2426,10 +2567,14 @@ def run_case(elf, source_file, attempt, out, ns, gen, result, interrupted=False)
                 result["structs"]["hint"] = struct_spec.field_hint(text, (out / result["author_errors"]).read_text())
             # Not if a number does not fit its type, or if a lemma of the author is open: the file says that the
             # program differs from the model.
-            if ((kind == "struct" or kind is None and not arr) and len(names) == 1 and attempt == 1 and result.get("value_goals")
+            # With several certify lines, also for a caller and an array (D4122): each line gets its own proof.
+            several = len(names) > 1
+            if ((kind == "struct" and not several or kind is None and (several or not arr))
+                    and attempt == 1 and result.get("value_goals")
                     and only_comparison(out)):
-                second = pass_two(text, ns, certification.cases(elf, text), full_goals(out),
-                                  certification.divided(elf, text)).encode()
+                cases, divided = certification.cases(elf, text), certification.divided(elf, text)
+                second = (pass_two_many(text, ns, cases, goals_by_function(out), divided) if several else
+                          pass_two(text, ns, cases, full_goals(out), divided)).encode()
                 whole = user_text.HEAD.format(ns).encode() + second
                 (out / "pass2.lean").write_bytes(whole)
                 try:
@@ -2438,7 +2583,8 @@ def run_case(elf, source_file, attempt, out, ns, gen, result, interrupted=False)
                 except (RuntimeError, ValueError):
                     spans = []  # Lean cannot read the file. The next line says whose fault this is.
                 try:
-                    user_text.offered(source_file.read_bytes(), whole, ns, spans)
+                    (user_text.offered_many if several else user_text.offered)(source_file.read_bytes(), whole, ns,
+                                                                                spans)
                 except ValueError:
                     result["stage"] = "file for pass 2"
                     raise
@@ -2482,8 +2628,10 @@ def run_case(elf, source_file, attempt, out, ns, gen, result, interrupted=False)
                    for fn, model in zip(names, reading["models"], strict=True)]
         scalars, widths = claim_request(kind, interfaces, names)
         if scalars or widths:
-            record_command(out, "Claim", [*lake, "build", CLAIM], result)
-        if scalars:
+            record_command(out, "Claim", [*lake, "build", CLAIM, *([ARRAY_CALLS] if any(
+                form == "calls" for form, *_ in widths.values()) else [])], result)
+        called = {}
+        if scalars or any(form == "calls" for form, *_ in widths.values()):
             called = {fn: f.calls for fn, f in linked.load_image(elf, interfaces).items()}
             result["bl_targets"] = sorted({call.callee for calls in called.values() for call in calls if not call.tail})
             result["reaches"] = {fn: call_graph.reaches(called, fn) for fn in names if call_graph.reaches(called, fn)}
@@ -2494,11 +2642,14 @@ def run_case(elf, source_file, attempt, out, ns, gen, result, interrupted=False)
                                       reaches=call_graph.reaches(called, item["symbol"]))
             elif item["symbol"] in widths:
                 item["widths"] = widths[item["symbol"]]
+                if item["widths"][0] == "calls":
+                    item["reaches"] = call_graph.reaches(called, item["symbol"])
         # Read the program file again with a reader of its own, and let the kernel compare.
         seen, code = elfwords.read(elf, names)
         require(seen == json.loads((out / "before.json").read_text())["elf"], "the program file changed")
         for item in request:
             item["code"] = code[item["symbol"]]
+        checked_calls(request, called, code)
         accepted = ask("acceptance", "accept", ns, layout, json.dumps(request))
         require(accepted["code"] == list(names), "not every function was compared with the program file")
         # message-4: the pass names each function with the address that Lean compared (R3 067f).
@@ -2514,6 +2665,7 @@ def run_case(elf, source_file, attempt, out, ns, gen, result, interrupted=False)
         # Every form has a claim in the library. If the request forgets one, the run must not pass.
         require(not left, "the tool found a function whose claim was not compared with the library, and "
                 "did not expect that. Report this to the tool owner")
+        kept_at_most(accepted["claims"])
         if "mirrors" in result:
             require(digest(out / "mirrors.json") == result["mirrors"], "local mirror options changed")
         require(accepted["certificates"] == [

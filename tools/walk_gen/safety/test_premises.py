@@ -23,7 +23,7 @@ import unittest
 from unittest.mock import patch
 
 from ..compose_cases import copy, fill, listing
-from . import certification, linked, matrix, test_known_call
+from . import certification, linked, matrix, test_known_call, typed_spec
 from .compose import ENCODINGS
 from .test_add_fold import Arrays, forward
 from .test_array_fold import sized
@@ -93,7 +93,9 @@ COMMON = {text: phrase for phrase, texts in {
     PLAN: ["i < t.count ⊢ plan (pc base t i) = some (t.op i, width i)", "i < t.count ⊢ 0 < width i",
            "i < t.count ⊢ t.ValidAt i"],
     SAFE: ["E.Safe", "E.code p w ⊢ E.region p"],
-    "does not contain the return address": ["E.code p w ⊢ p ≠ E.ret"],
+    # A caller names it in its own bullet, with the code of the called functions (attack-a548 K6).
+    ("does not contain the return address", "the return address in X30 lies outside the code of this function"):
+        ["E.code p w ⊢ p ≠ E.ret"],
     "It ends at or below 2^55": ["E.code p w ⊢ p.toNat + 4 ≤ 2 ^ 55"],
     "does not overlap the code, also not through a tagged address":
         ["E.code p w, j < 4 ⊢ ¬ TagClosed E.writes (p + BitVec.ofNat 64 j)"],
@@ -155,9 +157,14 @@ STORE = {
     "InFoot b n q ⊢ TagClosed E.writes q": "separate from the code"} | ALIAS
 
 
-def stack(size):
-    """The conditions on the bytes below SP, for a declared frame of this size."""
-    use = f"The {size} bytes below SP must be readable and writable"
+def frame_phrase(size, fn=None):
+    """matrix.conditions: "The 16 bytes ..." for one function, "For f, the 16 bytes ..." for each of several."""
+    return f"{f'For {fn}, the' if fn else 'The'} {size} bytes below SP must be readable and writable"
+
+
+def stack(size, fn=None):
+    """The conditions on the bytes below SP, for a declared frame of this size. `fn` names it among several."""
+    use = frame_phrase(size, fn)
     top, aligned = f"at least {size} and at most 2^55", "SP must be a multiple of 16"
     apart, normal = "separate from the code", "ordinary (non-device) memory"
     bottom, slot = f"s.regs.SP_EL0 - BitVec.ofNat 64 {size}", "spBot + BitVec.ofNat 64 (16 * k)"
@@ -185,12 +192,12 @@ def contracts(header):
             for i, line in enumerate(lines, 1)]
 
 
-def expected(kind, name, header):
-    """The conditions one certified function may have, each with its phrase."""
-    return COMMON | {f"Layout.Placed plan E img.{name}PC listing width": LOADED} | declared(kind, header)
+def expected(kind, name, header, several=False):
+    """The conditions one certified function may have, each with its phrase. `several`: the message is for several."""
+    return COMMON | {f"Layout.Placed plan E img.{name}PC listing width": LOADED} | declared(kind, header, several)
 
 
-def declared(kind, header):
+def declared(kind, header, several=False):
     """The conditions on the arguments, written from the certify line and not from the generator."""
     *others, line = header.split("certify ")[1:]
     names = [other.split()[0] for other in others]
@@ -198,9 +205,10 @@ def declared(kind, header):
     facts |= {f"Layout.Placed plan E img.{name[5:]}PC listing width": REACHED for name in names}
     if others:
         facts["Linked img plan E"] = REACHED
-    if size := int(re.search(r" frame (\d+) ", line)[1]):
-        facts |= stack(size)
-    if facts:
+    if frame := int(re.search(r" frame (\d+) ", line)[1]):
+        facts |= stack(frame, line.split()[0].removeprefix("Demo.") if several else None)
+    # A caller with an array (call_paths.py) also has the conditions of its array, and the array lies apart.
+    if facts and not (kind == "array" and "Array " in line):
         return facts
     if kind == "struct":
         # The premise is a definition of the library, `Claim.All`. `test_struct_premise` below names its parts.
@@ -208,6 +216,7 @@ def declared(kind, header):
         return {"E.code p w, j < 4 ⊢ ¬ TagClosed E.writes (p + BitVec.ofNat 64 j)":
                     "every byte that the program can read has the same value as before the call",
                 "Claim.All s blocks xs": "The caller must supply for t (x0): 0, or the address of 24 readable bytes"}
+    reached = facts
     # `sameLength a` takes the length of the first array.
     arrays = [(view, 0 if name == "Row" else bits(name) // 8, f"s.regs.gpr[{reg}]", rule, int(size or 0))
               for view, name, reg, rule, size in
@@ -226,7 +235,11 @@ def declared(kind, header):
                  f"i < xs.length ⊢ ReadOK s (initial s).V (addr {base} i) {size} xs[i]": BYTES}
         if kind == "values":
             facts |= {f"BitVec.setWidth {w} {reg} = a{i}": MODEL for i, (w, reg) in enumerate(scalars, 1)}
-        return facts | LOAD
+        if frame:
+            function = line.split()[0].removeprefix("Demo.")
+            facts[f"Versions.Apart (s.regs.SP_EL0 - BitVec.ofNat 64 {frame}) {frame} {base} ({size} * xs.length)"] = (
+                f"No byte of the array of {function} may lie in those {frame} bytes")
+        return reached | facts | LOAD
     if kind == "table":
         table = "CertiFFI.Card.Entry.CallSafety.Table."
         whole = ({f"{table}InputAt s {base} {size} {bound} 1 xs0": "may start at any address"} if bound == 4 else
@@ -428,8 +441,9 @@ def missing(modules, name, text):
     """The conditions of any certified function that are not listed or that the message does not name."""
     kind, header, _ = SHAPES[name]
     bad = []
+    several = header.count("certify ") > 1
     for function, lines in contracts(header):
-        known = expected(kind, function, lines)
+        known = expected(kind, function, lines, several)
         for premise in premises(modules, function):
             phrase = known.get(premise, "")
             if isinstance(phrase, dict):
@@ -437,7 +451,7 @@ def missing(modules, name, text):
             if phrase is MODEL:
                 continue
             where, look = (guide_section(), GUIDE_ONLY[phrase]) if phrase in GUIDE_ONLY else (text, phrase)
-            if not phrase or look not in where:
+            if not phrase or not any(one in where for one in (look if isinstance(look, tuple) else (look,))):
                 bad.append(premise)
     return list(dict.fromkeys(bad))
 
@@ -447,11 +461,13 @@ def message(name):
     kind, header, _ = SHAPES[name]
     names = [function for function, _ in contracts(header)]
     size = int(re.search(r" frame (\d+) ", header.split("certify ")[-1])[1])
+    apart = [] if len(names) == 1 else [fn for fn, a in typed_spec.interfaces(HEAD + header, strict=True)[1].items()
+                                         if getattr(a, "calls", False)]
     return matrix.summary(dict(
         stage="complete", status="pass", layout="Demo", symbol="f", abi=kind,
         structs=matrix.struct_text.record("f", matrix.interfaces_for(HEAD + header, kind)[1]["f"]) if kind == "struct" else {},
         value_array=name == "values over array", calls=len(names) > 1, frames={"f": size} if size else {},
-        reaches={"f": [n for n in names if n != "f"]} if len(names) > 1 else {},
+        apart=apart, reaches={"f": [n for n in names if n != "f"]} if len(names) > 1 else {},
         accepted={"certificates": [{"theorem": f"Demo.{n}.certified", "model": n} for n in names],
                   "claims": [f"{n}: compared" for n in names],
                   "interface": [re.sub(r"\s", "", line) for line in header.split("\n") if line.startswith("certify")]}))
@@ -515,6 +531,13 @@ SPILL = [down, ("addShift", 1, 0, 1, 0, 0, 0), ("strU", 1, 1, 31, 0), ("movz", 1
          ("ldrU", 1, 1, 31, 0), up, ("ret", 30)]
 CALLS = test_known_call.KnownCallTests.NESTED
 CALLS = {"bump": CALLS["bump"], "thrice": CALLS["thrice"], "f": CALLS["again"]}
+# some_total of example/w2-O2.elf: `if (n == 0) return 7; return total(a, n) + 1;`. Words as in SomeTotal.lean.
+# `total` (at 0x400110) folds its array. f (at 0x140) has a CBZ around a BL to it and a frame of 16 bytes on one path.
+TOTAL = (0x400110, (0xB4000121, 0xAA0003E2, 0xD2800000, 0x8B010C43, 0xF8408441, 0x8B010000, 0xEB03005F, 0x54FFFFA1,
+                    0xD65F03C0, 0xD2800000, 0xD65F03C0))
+SOME_TOTAL = {"total": TOTAL, "f": (0x400140, (0xB40000E1, 0xA9BF7BFD, 0x910003FD, 0x97FFFFF1, 0x91000400, 0xA8C17BFD,
+                                              0xD65F03C0, 0xD28000E0, 0xD65F03C0))}
+ONE_ARRAY = "(xs : roArray U @ x0 length x1) returns x0"
 PAIR_OF_WORDS = "certify Demo.f (x : U @ x0) (y : U @ x1) returns x0" + KEEP + "models f\n"
 
 
@@ -541,6 +564,9 @@ SHAPES = {
                      program(*loop(), MASK, PICK)[0]),
     "tail calls": ("scalar", "".join(f"certify Demo.{name} (x : U @ x0){more} returns x0" + KEEP + "models f\n"
                                      for name, more in (("bump", ""), ("thrice", ""), ("f", " (y : U @ x1)"))), CALLS),
+    # call_paths.py. With several functions matrix.run_case reads no form (matrix.py:1833): abi "array".
+    "branching caller": ("array", f"certify Demo.total {ONE_ARRAY}" + FOLD.replace("f p", "total p")
+                         .replace("models f", "models total") + f"certify Demo.f {ONE_ARRAY}" + FRAMED, SOME_TOTAL),
     "array": ("array", "certify Demo.f (xs : roArray U @ x0 length x1) returns x0" + FOLD,
               sized(8, False, False).rows),
     "array to end": ("array", "certify Demo.f (xs : roArray U32 @ x0 endAt x1) returns x0" + FOLD,
@@ -608,7 +634,10 @@ class PremiseTests(unittest.TestCase):
     def test_every_premise_is_named(self):
         for name, (kind, header, _) in SHAPES.items():
             with self.subTest(shape=name):
-                self.assertEqual(matrix.form(HEAD + header) or kind, kind)
+                # The branching caller has no form of its own: with several functions matrix.run_case reads no form
+                # (matrix.py:1833), and certification.form would take the source for a search.
+                if name != "branching caller":
+                    self.assertEqual(matrix.form(HEAD + header) or kind, kind)
                 self.assertEqual(missing(self.made[name], name, message(name)), [],
                                  "Read each premise, name it in matrix._summary and docs/MATRIX.md, "
                                  "then list its exact text here with that phrase.")
@@ -688,6 +717,7 @@ def Spec (img : Image) (shape : Certify.MultiShape) (f : BitVec 64 → BitVec 64
             ("spill", "s.regs.SP_EL0.toNat % 16 = 0", "s.regs.SP_EL0.toNat % 32 = 0"),
             ("spill", "(abi.frame ≤ s.regs", "(4096 ≤ s.regs"),
             ("spill", "ByteBudget E s (bottom s) abi.frame", "ByteBudget E s (bottom s) 4096"),
+            ("branching caller", "s.regs.gpr[0] (8 * xs.length) →", "s.regs.gpr[0] (16 * xs.length) →"),
             ("tail calls", "    Loaded img plan E ∧", "    Loaded img plan E ∧ E.ret = 0#64 ∧"),
             ("tail calls", "    Loaded img plan E ∧",
              "    Loaded img plan E ∧ _root_.Check.Demo.g.Loaded img plan E ∧")]
@@ -720,7 +750,7 @@ def Spec (img : Image) (shape : Certify.MultiShape) (f : BitVec 64 → BitVec 64
         self.assertEqual({p.name for p in here.glob("*.py")
                           if not p.name.startswith("test_") and "def Spec (img" in p.read_text()},
                          {"typed_spec.py", "value_spec.py", "table_spec.py", "record_spec.py", "exit_fold.py",
-                          "map_fold.py", "add_fold.py", "fixed_fold.py", "known_call.py", "struct_flow.py"})
+                          "map_fold.py", "add_fold.py", "fixed_fold.py", "known_call.py", "call_paths.py", "struct_flow.py"})
 
     def test_new_premise_fails(self):
         extra = "s.regs.gpr[5] = 0#64"
@@ -790,7 +820,7 @@ def Spec (img : Image) (shape : Certify.MultiShape) (f : BitVec 64 → BitVec 64
             phrases = [POINTER, VALID]
             phrases += [ONCE, TABLES] if kind in WRITTEN or framed else []
             phrases += ["SP must be a multiple of 16", "at least 16 and at most 2^55", "separate from the code",
-                        "The 16 bytes below SP must be readable and writable"] if framed else []
+                        frame_phrase(16, "f" if calls else None)] if framed else []
             phrases += [REACHED] if calls else []
             for phrase in phrases:
                 with self.subTest(shape=name, phrase=phrase):
@@ -798,6 +828,17 @@ def Spec (img : Image) (shape : Certify.MultiShape) (f : BitVec 64 → BitVec 64
                     self.assertTrue(missing(self.made[name], name, text.replace(phrase, "")))
             if kind not in WRITTEN and not framed:
                 self.assertNotIn(ONCE, text)
+
+    def test_lost_phrase_of_branching_caller_fails(self):
+        """The array of a caller and its lent stack bytes: each phrase is needed."""
+        name = "branching caller"
+        text = message(name)
+        for phrase, premise in (("No byte of the array of f may lie in those 16 bytes",
+                                 "Versions.Apart (s.regs.SP_EL0 - BitVec.ofNat 64 16) 16 s.regs.gpr[0] (8 * xs.length)"),
+                                (READ, "Input s xs")):
+            with self.subTest(phrase=phrase):
+                self.assertEqual(text.count(phrase), 1)
+                self.assertIn(premise, missing(self.made[name], name, text.replace(phrase, "")))
 
     def test_guide_has_the_section_of_conditions(self):
         self.assertIn(f"read {matrix.SECTION} in docs/MATRIX.md", matrix.UNCHECKED)

@@ -6,8 +6,11 @@ nothing: in Lean a caller still needs the certificate of the function it reaches
 """
 from dataclasses import dataclass
 
+from ..encodings import require
 from . import flags
 from .compose import Gap
+
+LOW = 2**55    # `E.Safe.low`: every instruction of loaded code ends at or below 2^55.
 
 
 @dataclass(frozen=True)
@@ -74,8 +77,9 @@ def check(graph):
         for call in graph[name]:
             if call.callee in path:
                 cycle = " → ".join([*path[path.index(call.callee):], call.callee])
-                raise _gap(name, call.word, call.tag, f"recursive call {cycle}. "
-                                                      "Recursion is not supported")
+                raise _gap(name, call.word, call.tag, f"recursive call {cycle}. Recursion is not covered: a "
+                                                      "function that calls itself, directly or through others, "
+                                                      "is refused")
             if call.callee not in done:
                 visit(call.callee)
         done.add(path.pop())
@@ -96,3 +100,33 @@ def reaches(calls, name):
     for site in calls[name]:
         found += [x for x in (*reaches(calls, site.callee), site.callee) if x not in found]
     return found
+
+
+def loaded(name, listed, calls, code):
+    """Check what a claim with calls will say is loaded: `name` and the functions `listed` for it.
+
+    `listed` must be what the call graph of the program file gives (`reaches`). Every one of these functions must
+    have its code from the second reading of the program file in `code` ({name: (address, words)}), aligned, below
+    2^55 and apart from the others. Otherwise `Claim.Called` could never hold, and the claim would say nothing:
+    `E.Safe` refuses code above 2^55, and `CodeDet` two words at one address. acceptance checks the same again.
+    """
+    graph = reaches(calls, name)
+    require(list(listed) == graph, f"{name}: the request says it reaches {', '.join(listed) or 'nothing'}, the call "
+                                   f"graph of the program file says {', '.join(graph) or 'nothing'}. Report this to "
+                                   "the tool owner")
+    extents = []
+    for fn in (name, *listed):
+        entry = code.get(fn)
+        require(isinstance(entry, (list, tuple)) and len(entry) == 2 and type(entry[0]) is int
+                and isinstance(entry[1], (list, tuple)),
+                f"not every function was compared with the program file: the code of {fn} was not compared "
+                "with the program file. Report this to the tool owner")
+        address, words = entry
+        require(address % 4 == 0 and words and address + 4 * len(words) <= LOW,
+                f"the code of {fn} at {address:#x} does not lie aligned below 2^55, so no machine can load it. "
+                "Report this to the tool owner")
+        for other, start, end in extents:
+            require(address + 4 * len(words) <= start or end <= address,
+                    f"the code of {fn} and of {other} overlap in the program file, so no machine can load both. "
+                    "Report this to the tool owner")
+        extents.append((fn, address, address + 4 * len(words)))

@@ -34,7 +34,7 @@ class LocalDispatchTests(unittest.TestCase):
         rows, _ = program(*loop(), MASK, LOAD)
         for size in (0, 32):
             with self.assertRaisesRegex(Gap, f"uses 16 bytes below SP, the header says {size}. Write frame 16"):
-                certification.plan(SimpleNamespace(rows=tuple(rows)), header(frame=size))
+                certification.plan(SimpleNamespace(rows=tuple(rows), calls=()), header(frame=size))
 
     def test_different_store(self):
         rows, _ = program(*loop((*STORE[:-1], 9)), MASK, LOAD)
