@@ -48,7 +48,7 @@ Not supported here: calls of other functions, jumps through a register, vector i
 
 ## 2. Numbers only: let the tool ask the questions
 
-Take this way if the function takes numbers in registers, returns one number, calls nothing, and loads and stores nothing. It may have any number of loops.
+Take this way if the function takes numbers in registers, returns one number, calls nothing, and loads and stores nothing. It may have any number of loops. The result must have 64 bits (`returns x0`), and the function must not use the stack (`frame 0`). The tool refuses anything else by name.
 
 1. Write the author file as always: the request after `--|`, the model, the `certify` line, but **no** `loop` line. End it with `models m by` and nothing after it.
 2. Run the tool with `--by-hand`:
