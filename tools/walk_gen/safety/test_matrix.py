@@ -1083,7 +1083,11 @@ certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi
                       "certified run. It is proved only under the assumptions below. Its statement is built from the "
                       "exact statement of the certificate, but it is not itself compared with a claim of the library. This theorem "
                       "asks for more", text)
-        self.assertIn("after every interruption. The processor and Linux must behave as our models describe. "
+        self.assertIn("after every interruption. During the call nobody else, such as another core or a device, may change memory "
+                      "that this process can read, code that it can execute or its page tables. The guide names the "
+                      "exceptions, for example Linux's own time page, the access flag in a page table entry, and pages that Linux "
+                      "takes away for a while. "
+                      "The processor and Linux must behave as our models describe. "
                       "These and the further conditions in the guide are assumed, not proved. The full", text)
         self.assertNotIn("must behave as our models describe", summary(report))
         self.assertLess(text.index("WHAT IS PROVED"), text.index("INTERRUPTED RUNS: a second"))
