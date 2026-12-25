@@ -532,10 +532,10 @@ SPILL = [down, ("addShift", 1, 0, 1, 0, 0, 0), ("strU", 1, 1, 31, 0), ("movz", 1
 CALLS = test_known_call.KnownCallTests.NESTED
 CALLS = {"bump": CALLS["bump"], "thrice": CALLS["thrice"], "f": CALLS["again"]}
 # some_total of example/w2-O2.elf: `if (n == 0) return 7; return total(a, n) + 1;`. Words as in SomeTotal.lean.
-# `total` (at 0x400110) folds its array. f (at 0x140) has a CBZ around a BL to it and a frame of 16 bytes on one path.
-TOTAL = (0x400110, (0xB4000121, 0xAA0003E2, 0xD2800000, 0x8B010C43, 0xF8408441, 0x8B010000, 0xEB03005F, 0x54FFFFA1,
+# `total` (at 0x1000110) folds its array. f (at 0x140) has a CBZ around a BL to it and a frame of 16 bytes on one path.
+TOTAL = (0x1000110, (0xB4000121, 0xAA0003E2, 0xD2800000, 0x8B010C43, 0xF8408441, 0x8B010000, 0xEB03005F, 0x54FFFFA1,
                     0xD65F03C0, 0xD2800000, 0xD65F03C0))
-SOME_TOTAL = {"total": TOTAL, "f": (0x400140, (0xB40000E1, 0xA9BF7BFD, 0x910003FD, 0x97FFFFF1, 0x91000400, 0xA8C17BFD,
+SOME_TOTAL = {"total": TOTAL, "f": (0x1000140, (0xB40000E1, 0xA9BF7BFD, 0x910003FD, 0x97FFFFF1, 0x91000400, 0xA8C17BFD,
                                               0xD65F03C0, 0xD28000E0, 0xD65F03C0))}
 ONE_ARRAY = "(xs : roArray U @ x0 length x1) returns x0"
 PAIR_OF_WORDS = "certify Demo.f (x : U @ x0) (y : U @ x1) returns x0" + KEEP + "models f\n"

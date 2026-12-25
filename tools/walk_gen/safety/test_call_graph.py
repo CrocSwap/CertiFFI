@@ -69,9 +69,9 @@ class CallGraphTests(unittest.TestCase):
 
 class LoadedTests(unittest.TestCase):
     """What a claim with calls says is loaded. `some_total` calls `total` (example/w2-O2.elf, DESIGN.md)."""
-    CALLS = {"total": (), "some_total": (Call("some_total", 3, "bl", 0x400110, "total"),)}
-    CODE = {"total": (0x400110, [0xB4000141] + [0xD503201F] * 10),
-            "some_total": (0x400140, [0xB40000E1, 0xA9BF7BFD, 0x910003FD, 0x97FFFFF1, 0x91000400, 0xA8C17BFD,
+    CALLS = {"total": (), "some_total": (Call("some_total", 3, "bl", 0x1000110, "total"),)}
+    CODE = {"total": (0x1000110, [0xB4000141] + [0xD503201F] * 10),
+            "some_total": (0x1000140, [0xB40000E1, 0xA9BF7BFD, 0x910003FD, 0x97FFFFF1, 0x91000400, 0xA8C17BFD,
                                       RET, 0xD28000E0, RET])}
 
     def refused(self, reason, listed=("total",), **code):
@@ -87,17 +87,17 @@ class LoadedTests(unittest.TestCase):
         self.refused("the code of total at 0x1000000000000000 does not lie aligned below 2\\^55",
                      total=(2**60, self.CODE["total"][1]))
         self.refused("the code of total .* does not lie aligned below 2\\^55", total=(2**55 - 8, [RET, RET, RET]))
-        self.refused("the code of total .* does not lie aligned below 2\\^55", total=(0x400112, [RET]))
+        self.refused("the code of total .* does not lie aligned below 2\\^55", total=(0x1000112, [RET]))
 
     def test_second_code_at_the_callers_address(self):
         """Another first word at the address of `some_total`: `CodeDet` would make the claim empty."""
-        self.refused("the code of total and of some_total overlap", total=(0x400140, [0xD2800000, RET]))
-        self.refused("the code of total and of some_total overlap", total=(0x400100, [RET] * 17))  # ends inside some_total
+        self.refused("the code of total and of some_total overlap", total=(0x1000140, [0xD2800000, RET]))
+        self.refused("the code of total and of some_total overlap", total=(0x1000100, [RET] * 17))  # ends inside some_total
 
     def test_callee_not_in_the_call_graph(self):
         for listed in (("total", "other"), ("other",), (), ("total", "total")):
             with self.subTest(listed=listed):
-                self.refused("the call graph of the program file says total", listed, other=(0x400200, [RET]))
+                self.refused("the call graph of the program file says total", listed, other=(0x1000200, [RET]))
 
     def test_code_not_compared(self):
         code = dict(self.CODE)

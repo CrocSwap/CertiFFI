@@ -402,11 +402,11 @@ certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi
         reading = {"models": models, "certify": ["certify Demo.total", "certify Demo.some_total"], "proofs": [],
                    "theorems": []}
         names = ["total", "some_total"]
-        code = {"total": [0x400110, [0xB4000141] + [0xD503201F] * 10],
-                "some_total": [0x400140, [0xB40000E1, 0xA9BF7BFD, 0x910003FD, 0x97FFFFF1, 0x91000400, 0xA8C17BFD,
+        code = {"total": [0x1000110, [0xB4000141] + [0xD503201F] * 10],
+                "some_total": [0x1000140, [0xB40000E1, 0xA9BF7BFD, 0x910003FD, 0x97FFFFF1, 0x91000400, 0xA8C17BFD,
                                           0xD65F03C0, 0xD28000E0, 0xD65F03C0]]}
         graph = {"total": SimpleNamespace(rows=(), calls=()),
-                 "some_total": SimpleNamespace(rows=(), calls=(matrix.call_graph.Call("some_total", 3, "bl", 0x400110,
+                 "some_total": SimpleNamespace(rows=(), calls=(matrix.call_graph.Call("some_total", 3, "bl", 0x1000110,
                                                                                       "total"),))}
         good = ["total: Array, keeps x4 to x30", "some_total: ArrayCalls, keeps x4 to x30, with total loaded"]
 
@@ -453,7 +453,7 @@ certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi
         for name, change, reason in (
                 ("callee at 2^60", dict(read={**code, "total": [2**60, code["total"][1]]}),
                  "the code of total at 0x1000000000000000 does not lie aligned below 2\\^55"),
-                ("second code at the caller's address", dict(read={**code, "total": [0x400140, [0xD2800000, 0xD65F03C0]]}),
+                ("second code at the caller's address", dict(read={**code, "total": [0x1000140, [0xD2800000, 0xD65F03C0]]}),
                  "the code of total and of some_total overlap"),
                 ("kept 19", dict(claims=[good[0], "some_total: ArrayCalls, keeps x19 to x30, with total loaded"]),
                  "some_total: the claim keeps x19 to x30 only"),
@@ -467,8 +467,8 @@ certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi
 
     def test_what_a_caller_reaches(self):
         """The request that accept.lean gets: `reaches` from the call graph, and the code of each function."""
-        calls = {"total": (), "some_total": (matrix.call_graph.Call("some_total", 3, "bl", 0x400110, "total"),)}
-        code = {"total": [0x400110, [1] * 11], "some_total": [0x400140, [1] * 9]}
+        calls = {"total": (), "some_total": (matrix.call_graph.Call("some_total", 3, "bl", 0x1000110, "total"),)}
+        code = {"total": [0x1000110, [1] * 11], "some_total": [0x1000140, [1] * 9]}
 
         def item(symbol, **more):
             return dict(symbol=symbol, cases=["emptyCase", "oneCase"], code=code[symbol], **more)
@@ -982,13 +982,13 @@ certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi
         self.assertIn("the code of every function that is called is in memory exactly as in this program file",
                       summary({**report, "calls": True}))
         # With the call graph: each caller, the functions it runs, at their addresses.
-        named = summary({**report, "calls": True, "reaches": {"f": ["g"]}, "addresses": {"f": 0x400140, "g": 0x400110}})
-        self.assertIn("f calls these functions, directly or through others: g at 0x400110. Each of them has its own "
+        named = summary({**report, "calls": True, "reaches": {"f": ["g"]}, "addresses": {"f": 0x1000140, "g": 0x1000110}})
+        self.assertIn("f calls these functions, directly or through others: g at 0x1000110. Each of them has its own "
                       "certificate in this run. The certificate of f assumes that the code of all of them is in memory "
                       "exactly as in this program file, at the same addresses. Their results are not assumed: this run proves each of "
                       "them against its own model.\n", named)
         self.assertNotIn("other addresses", named)
-        filed = summary({**report, "calls": True, "reaches": {"f": ["g"]}, "addresses": {"f": 0x400140, "g": 0x400110},
+        filed = summary({**report, "calls": True, "reaches": {"f": ["g"]}, "addresses": {"f": 0x1000140, "g": 0x1000110},
                          "files": {"elf": "calls.elf", "elf_sha256": "ab", "author": "a.lean", "author_sha256": "cd",
                                    "head": "h", "local": False}})
         self.assertIn("in calls.elf (sha256 ab). It does not cover functions at other addresses in this file, even if "
@@ -1025,7 +1025,7 @@ certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi
     def test_summary_of_an_array_caller(self):
         """R3's words (batch2-words.md part 2): the stack on every path, the bytes used together, the example state."""
         report = dict(stage="complete", status="pass", abi="array", calls=True, reaches={"s": ["t"]},
-                      addresses={"s": 0x400140, "t": 0x400110}, apart=["s"], frames={"s": 16}, accepted={
+                      addresses={"s": 0x1000140, "t": 0x1000110}, apart=["s"], frames={"s": 16}, accepted={
             "certificates": [{"theorem": f"Demo.{n}.certified", "model": n} for n in "ts"],
             "claims": ["t: Array", "s: ArrayCalls"],
             "theorems": ["Demo.t.certified", "Demo.s.certified", "X.Concrete.s.emptyCase.witnessed",
@@ -1093,7 +1093,7 @@ certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi
     def test_summary_names_interrupted_callers(self):
         """Interruptions inside a called function: only for a caller, with its own frame, and never beside the opposite."""
         report = dict(stage="complete", status="pass", abi="scalar", calls=True, reaches={"f": ["g"], "h": ["g"]}, frames={"f": 16},
-                      addresses={"f": 0x400100, "g": 0x400200, "h": 0x400300}, accepted={
+                      addresses={"f": 0x1000100, "g": 0x1000200, "h": 0x1000300}, accepted={
             "certificates": [{"theorem": f"Demo.{n}.certified", "model": n} for n in "fgh"],
             "claims": [f"{n}: Scalar" for n in "fgh"]})
         without = "This pass is about runs without interruption."
