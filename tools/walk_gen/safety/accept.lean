@@ -634,21 +634,24 @@ def decided? (c inst : Expr) : MetaM (Option (Bool × Expr)) := do
 /-- The value of `e`, a term on Nat or Int without variables. It goes through the arithmetic and the names of the author
 itself and looks at the size of a number before it computes it: Lean limits each exponent, but not the size, so
 `(2 ^ 4096) ^ 4096 ^ 4096` through three names would fill the memory. What it does not know goes to Lean, but the numbers
-in it are computed here first. `left` bounds the steps. -/
-partial def value? (left : IO.Ref Nat) (e : Expr) : MetaM (Option Int) := do
-  if (← left.get) == 0 then return none
+in it are computed here first. `left` bounds the steps. `over` says that the number passed one of these two limits. -/
+partial def value? (left : IO.Ref Nat) (over : IO.Ref Bool) (e : Expr) : MetaM (Option Int) := do
+  let none' : MetaM (Option Int) := do
+    over.set true
+    return none
+  if (← left.get) == 0 then return ← none'
   left.modify (· - 1)
-  let value? := value? left
+  let value? := value? left over
   let most := 2 ^ 25  -- Bits. That is a number of 4 MB.
-  let short (n : Int) : Option Int := if n.natAbs.log2 < most then some n else none
+  let short (n : Int) : MetaM (Option Int) := if n.natAbs.log2 < most then return some n else none'
   let e := e.consumeMData.headBeta
-  if let some n := number? e then return short n
+  if let some n := number? e then return ← short n
   let both (type a b : Expr) (f : Int → Int → Int) : MetaM (Option Int) := do
     let some a ← value? a | return none
     let some b ← value? b | return none
     -- On natural numbers `3 - 5` is 0.
     let n := f a b
-    return short (if type.isConstOf ``Nat then max n 0 else n)
+    short (if type.isConstOf ``Nat then max n 0 else n)
   let plain (type : Expr) := type.isConstOf ``Nat || type.isConstOf ``Int
   if let .letE _ _ v b _ := e then return ← value? (b.instantiate1 v)
   let reduce (e : Expr) := return (← whnfD e).consumeMData
@@ -681,12 +684,12 @@ partial def value? (left : IO.Ref Nat) (e : Expr) : MetaM (Option Int) := do
     unless plain t && u.isConstOf ``Nat do return ← last
     let some a ← value? a | return none
     let some n ← value? n | return none
-    return if a.natAbs ≤ 1 && n ≤ most || (a.natAbs.log2 + 1) * n ≤ most then some (a ^ n.toNat) else none
+    if a.natAbs ≤ 1 && n ≤ most || (a.natAbs.log2 + 1) * n ≤ most then return some (a ^ n.toNat) else none'
   | (``HShiftLeft.hShiftLeft, #[t, u, _, _, a, n]) =>
     unless t.isConstOf ``Nat && u.isConstOf ``Nat do return ← last
     let some a ← value? a | return none
     let some n ← value? n | return none
-    return if n ≤ most then short (a * 2 ^ n.toNat) else none
+    if n ≤ most then short (a * 2 ^ n.toNat) else none'
   | (``Nat.cast, #[t, _, n]) => if t.isConstOf ``Int then value? n else last
   | (``Int.ofNat, #[n]) => value? n
   | (``ite, #[_, c, inst, a, b]) =>
@@ -709,16 +712,24 @@ partial def value? (left : IO.Ref Nat) (e : Expr) : MetaM (Option Int) := do
     value? ((v.value.instantiateLevelParams v.levelParams us).beta args)
 
 /-- The value of a term on Nat or Int without variables, such as `LIMIT` or `4 * LIMIT + 1`.
-Names and `let` are unfolded. `some none` if this needs more than the limits here. -/
-def closed? (e : Expr) : MetaM (Option (Option Int)) := do
-  let some e ← ground? e | return none
+Names and `let` are unfolded. `some none` if this needs more than the limits here. The second part says that the number
+is too large or its calculation too long, and not only slow in Lean. -/
+def closedOver? (e : Expr) : MetaM (Option (Option Int) × Bool) := do
+  let some e ← ground? e | return (none, false)
   let left ← IO.mkRef 20000
-  return some (← limited (value? left e))
+  let over ← IO.mkRef false
+  let n ← limited (value? left over e)
+  return (some n, n.isNone && (← over.get))
+
+def closed? (e : Expr) : MetaM (Option (Option Int)) := return (← closedOver? e).1
 
 /-- A number that is converted to `type` and does not fit, however the text spells it. -/
 def valued? (decl : Name) (type e : Expr) : MetaM (Option Misfit) := do
   let some (size, name) ← size? type | return none
-  let some n ← closed? e | return none
+  let (some n, over) ← closedOver? e | return none
+  if over then
+    return some ⟨decl, none, 0, s!"`{decl}` converts a number to {name}, but computing it here is too costly. " ++
+      "The tool refuses this", true⟩
   let some n := n
     | return some ⟨decl, none, 0, s!"`{decl}` converts a number to {name}, but computing it here is too costly. " ++
         s!"Check that it is below {size}", false⟩
@@ -860,7 +871,11 @@ def signed? (mine : NameSet) (decl : Name) (e : Expr) : MetaM (Option Misfit) :=
     let above := e.isAppOf ``LE.le || e.isAppOf ``GT.gt
     for (x, y, above) in [(a, b, above), (b, a, !above)] do
       if let some w ← bits x then
-        if let some (some n) ← closed? y then
+        let (n, over) ← closedOver? y
+        if over then
+          return some ⟨decl, none, 0, s!"`{decl}` compares with a number, but computing it here is too costly. " ++
+            "The tool refuses this", true⟩
+        if let some (some n) := n then
           let top : Int := 2 ^ (w - 1)
           if n ≥ top || n < -top || (if above then n == top - 1 else n == -top) then
             return some ⟨decl, none, n.natAbs, s!"toInt on BitVec {w} lies between {-top} and {top - 1}, so the " ++
