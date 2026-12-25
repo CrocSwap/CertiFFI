@@ -1633,8 +1633,21 @@ class CompiledTests(unittest.TestCase):
         place = dict(kind="decide", model="f", line=5, last=5, text="d < y")
         self.assertEqual(len(matrix.own_notes(own)), 1)
         self.assertEqual(matrix.own_notes(own, [place]), [])
-        for other in (dict(text="d + y < y"), dict(text="e < y"), dict(model="g")):
+        # Not of this kind, not below the `let`, or not about this name (R1 bf66).
+        for other in (dict(text="d + y < y"), dict(text="e < y"), dict(model="g"), dict(kind="zero", text="y / d"),
+                      dict(kind="cut", text="d.setWidth 8"), dict(kind="value", text="d"), dict(line=3, last=3)):
             self.assertEqual(len(matrix.own_notes(own, [place | other])), 1, other)
+        for body in ("  let d := x - 5\n  let y := a + b\n  if d < y then 1 else 0\n",
+                     "  let d := x - 5\n  (xs.filter fun d => d < y).length\n",
+                     "  let d := x - 5\n  let d := a\n  if d < y then 1 else 0\n",
+                     "  let d := x - 5\n  match xs with\n  | d :: _ => if d < y then 1 else 0\n  | _ => 0\n",
+                     "  let d := x - 5\n  let (d, z) := (a, b)\n  if d < y then 1 else 0\n"):
+            own = matrix.own_lines(self.HEAD + "def f (x y a b : U32) (xs : List U32) : U32 :=\n" + body)
+            for line in (5, 6, 7):
+                self.assertEqual(len([n for n in matrix.own_notes(own, [place | dict(line=line, last=line)]) if "x - 5" in n]), 1, body)
+        # A hint that contains the difference does not say that it wraps.
+        own = matrix.own_lines(self.HEAD + "def f (x y : U32) : U32 := y / (x - 5)\n")
+        self.assertEqual(len(matrix.own_notes(own, [dict(kind="zero", model="f", line=3, last=3, text="y / (x - 5)")])), 1)
         own = matrix.own_lines(self.HEAD + "def f (x y : U32) : Bool :=\n  (x + y <\n  x - 5)\n")
         self.assertEqual(matrix.own_notes(own, [place | dict(line=4, last=5, text="x + y < x - 5")]), [])
 

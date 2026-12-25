@@ -665,7 +665,7 @@ def wrong_type(detail, models):
 
 
 def first_error(detail):
-    """Lean's first error, if Lean could not read a definition and went on with a hole (`sorry`) in its place. What it says
+    """Lean's first error, if Lean could not read a part of the file and went on with a hole (`sorry`) in its place. What it says
     about the comparison after that says nothing, and a proof would not help. Else None."""
     if not (re.search(r"(?<![\w.'])sorry(?![\w.'])", value_goals(detail)) or "declaration uses `sorry`" in detail):
         return None
@@ -1185,7 +1185,7 @@ def own_lines(text):
     fields = {}
     for name, kind in re.findall(r"([^\W\d][\w']*)\s*:\s*([UI](?:8|16|32|64))\s*@\s*\d", blank):
         fields[name] = kind if fields.get(name, kind) == kind else ""
-    again, model = {}, None
+    again, every, model = {}, {}, None
     for line in code:
         if m := re.match(r"\s*(?:def|abbrev)\s+([\w'.]+)", line):
             model = m[1]
@@ -1195,6 +1195,9 @@ def own_lines(text):
             # R1 5537 no. 3: a name bound again by `let` or `fun` may be a natural number there.
             for m in re.finditer(r"\blet\s+(?:mut\s+|rec\s+)?([^:=←]*?)(?::|=|←|$)|(?:\bfun\b|λ)([^=↦]*?)(?:=>|↦|$)", line):
                 again.setdefault(model, set()).update(re.findall(r"[\w']+", m[1] or m[2] or ""))
+            # Every name that a `let`, a `have`, a function or a pattern binds, once for each time.
+            for m in re.finditer(r"\b(?:let|have)\b([^:=←]*)|(?:\bfun\b|λ)([^=↦]*)|(?<!\|)\|(?!\|)([^=|]*)=>", line):
+                every.setdefault(model, []).extend(re.findall(r"[^\W\d][\w']*", next(filter(None, m.groups()), "")))
     out, model, head, binders, last = [], None, 0, {}, ""
     for number, line in enumerate(code, 1):
         previous, first = last, offset
@@ -1250,7 +1253,8 @@ def own_lines(text):
                 continue
             given = re.search(r"\blet\s+([^\W\d][\w']*)\s*(?::[^=;]*)?:=$", before) if re.match(r";|$", after) else None
             out.append(dict(kind="minus", model=model, line=number, text=f"{x} - {c}", name=x, number=c,
-                            width=width(x), given=given and given[1]))
+                            width=width(x), given=given and given[1],
+                            bound=list(every.get(model, ()))))
     return out
 
 
@@ -1260,16 +1264,19 @@ def own_notes(own, wraps_places=()):
     def bare(text):
         return re.sub(r"\s+", "", text)
     def reported(p, q):
-        """Whether the wrapping check's place `q` is about the difference `p`: it contains the difference, or it is a
-        test without arithmetic of its own on the name that `let` gave the difference."""
+        """Whether the wrapping check's place `q` says that the difference `p` wraps. It contains the difference. Or it is a
+        test below, without arithmetic of its own, on the name that `let` gave the difference, and nothing else in it can
+        be the cause. In doubt the note stays."""
         text = q.get("text", "")
-        if q["model"] != p["model"]:
+        if q["model"] != p["model"] or q.get("kind", "decide") in wraps.HINTS and q["kind"] != "skip":
             return False
         if q["line"] <= p["line"] <= q.get("last", q["line"]) and re.search(
                 rf"(?<![\w'.]){re.escape(bare(p['text']))}(?![\w#.])", bare(text)):
             return True
-        return bool(p.get("given") and not re.search(r"[-+*^]", text) and re.search(
-            rf"(?<![\w'.]){re.escape(p['given'])}(?![\w'])", text))
+        names = re.findall(r"(?<![\w'.])[^\W\d][\w']*", text)
+        return bool(p.get("given") and q.get("kind", "decide") in ("decide", "skip") and q["line"] >= p["line"]
+                    and not re.search(r"[-+*^]", text) and p["given"] in names
+                    and [n for n in names if n in p["bound"]] == [p["given"]] and p["bound"].count(p["given"]) == 1)
     lines, count = [], {}
     for p in own:
         if p["kind"] == "minus" and any(reported(p, q) for q in wraps_places):

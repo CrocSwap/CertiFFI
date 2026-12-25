@@ -698,15 +698,20 @@ def mean (xs : List U32) : Int := (xs.map fun x => x.toInt).sum / 4
 def count (xs : List U32) : Nat := (xs.filter fun x => x.toInt < 0).length / 2
 def part (a b : U) : U := (a * b % 65521 + (a >>> 16)) &&& 7
 def half (xs : List U32) : Nat := xs.length / 2
+def arrow (a b : U32) : Bool := decide (a < b → a ≠ b)
+def every (xs : List U32) (k : U32) : Bool := xs.all fun x => decide (x < k → x ≠ 0)
+def third (a b : U32) : Bool := decide (a / b = 3 → a ≠ b)
 def get {α : Type} (_ : α) : U := 0
 """
         uses = {name: f"def use_{name} (x : U) : U := x + get {name}\n" for name in
-                ("inside", "exact", "sign", "longer", "rounds", "zero", "half", "mean", "count", "part")}
+                ("inside", "exact", "sign", "longer", "rounds", "zero", "half", "mean", "count", "part", "arrow", "every", "third")}
         text += "".join(uses.values())
         self.build(text + ONE + cert("plusOne"))
         def facts(name):
             return self.answer(text + cert("use_" + name))["meaning"][0]
         self.assertEqual(facts("inside")["words"], ["<"])
+        self.assertEqual([facts(name)["words"] for name in ("arrow", "every", "third")], [["<"], ["<"], ["/"]])
+        self.assertTrue(facts("third")["divides"])
         self.assertEqual([(t["model"], t["exact"]) for t in facts("exact")["tests"]], [("exact", True)])
         self.assertEqual([(t["model"], t["less"], t["a"], t["b"], t["width"], t["exact"]) for t in facts("sign")["tests"]],
                          [("sign", True, "b", "x", 32, False)])

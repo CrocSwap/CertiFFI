@@ -975,8 +975,12 @@ def fitting (a b : Expr) : MetaM Bool := do
   return -2 ^ (w - 1) ≤ al - bh && ah - bl < 2 ^ (w - 1)
 
 /-- Whether `toInt` gives a part of an integer, also inside a fold or a sum. What a natural number, a condition or a proof
-holds does not count, so `x.toInt.natAbs` and the length of a filter do not. -/
-partial def fromSigned (e : Expr) : MetaM Bool := do
+holds does not count, so `x.toInt.natAbs` and the length of a filter do not. It counts its steps, because a chain of
+`let` names can double them each time. -/
+partial def fromSigned (s : Setting) (e : Expr) : MetaM Bool := do
+  s.facts.modify fun f => { f with steps := f.steps + 1 }
+  if (← s.facts.get).steps > 200000 then throwError "too large"
+  let fromSigned := fromSigned s
   match e.consumeMData with
   | .fvar id => match (← id.getDecl).value? with
     | some v => fromSigned v
@@ -1060,7 +1064,7 @@ def look (s : Setting) (e : Expr) : MetaM Unit := do
       if ← isNat args[0]! then
         if (← opened args[4]).getUsedConstants.contains ``BitVec.toNat then word s sign
       else if ← isInt args[0]! then
-        if ← fromSigned args[4] then note s ({ · with rounds := true })
+        if ← fromSigned s args[4] then note s ({ · with rounds := true })
   if division.contains f then
     let given := match args.back? with
       | some b => if f matches ``HDiv.hDiv | ``HMod.hMod then args.size == 6 else
@@ -1095,7 +1099,9 @@ partial def scan (s : Setting) (depth : Nat) (e : Expr) : MetaM Unit := do
   if (← s.facts.get).steps > 200000 then throwError "too large"
   match e with
   | .mdata _ e | .proj _ _ e => go e
-  | .lam n t b _ | .forallE n t b _ => withLocalDeclD n t fun x => go (b.instantiate1 x)
+  | .lam n t b _ => withLocalDeclD n t fun x => go (b.instantiate1 x)
+  -- The left side of an arrow can hold a sign: `a < b → a ≠ b`.
+  | .forallE n t b _ => do go t; withLocalDeclD n t fun x => go (b.instantiate1 x)
   | .letE n t v b _ => do go v; withLetDecl n t v fun x => go (b.instantiate1 x)
   | .const .. => look s e
   | .app .. =>
