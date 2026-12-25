@@ -83,6 +83,9 @@ def attempt(opts, trick, address, words, widths):
         main.write_text(text, encoding="utf-8")
         (base / "Paths.lean").write_text(f"import OpenDoor.{NAME}\n", encoding="utf-8")
         for f in (main, base / "Paths.lean"):
+            # As check.py does: no part of an earlier compiled file may stay.
+            for old in f.parent.glob(f.stem + ".olean*"):
+                old.unlink()
             check.run(command, folder, f, "-o", str(f.with_suffix(".olean")))
     file = base / f"{part}.lean"
     file.write_text(change(file.read_text(encoding="utf-8")), encoding="utf-8")
