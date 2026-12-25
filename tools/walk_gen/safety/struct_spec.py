@@ -284,6 +284,15 @@ def _arguments(text, declared_structs):
     return tuple(structs), tuple(numbers)
 
 
+def _all_used(structs, pointers):
+    """Lean takes two structs with equal field sizes for one type. accept.lean keeps only the structs of the certify line apart, so
+    there may be no others."""
+    for name in structs:
+        # With a second certify line in the file, its structs would pass here. So this needs the limit of one line, see interfaces.
+        require(name in {p.struct.name for p in pointers}, f"The struct {name} is declared, but no argument of the certify line "
+                "uses it. Remove it from the layout")
+
+
 def interfaces(source):
     text = header_text(source)
     layout = _LAYOUT.search(text)
@@ -294,6 +303,7 @@ def interfaces(source):
     # The other readers want the layout on a line of its own.
     a, b = layout.span("structs")
     name, symbols = declarations(text[:a] + re.sub(r"[^\r\n]", " ", text[a:b]) + text[b:])
+    # Needed by _all_used: accept.lean keeps apart only the structs of the certify line that it checks. Lift both limits or none.
     require(len(symbols) == 1, "a file with a struct can have only one certify line")
     structs = _structs(layout["structs"])
     require(name not in structs, f"the struct {name} has the name of the layout. Choose another name for the layout")
@@ -307,7 +317,9 @@ def interfaces(source):
     require(m["ret"] in RESULTS, f"the result type {m['ret']} is not supported. Expected returns U8, U16 or U32 @ xN, or "
             "returns xN for 64 bits")
     require(_number("frame", m["frame"]) == 0, "expected frame 0. A stack frame is not supported with structs yet")
-    return name, {m["symbol"]: StructInterface(pointers, numbers, _number("the result", m["result"][1:]), RESULTS[m["ret"]])}
+    interface = StructInterface(pointers, numbers, _number("the result", m["result"][1:]), RESULTS[m["ret"]])
+    _all_used(structs, pointers)
+    return name, {m["symbol"]: interface}
 
 
 def _parameter_types(text):

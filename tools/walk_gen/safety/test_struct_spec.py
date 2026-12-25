@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 """Headers of functions that read structs. The author files are those of the design, first-step/accept.lean."""
+import re
 import unittest
 
 from . import matrix, struct_spec, typed_spec
@@ -49,6 +50,12 @@ def certify(args, result="x0", symbol="f"):
     return f"certify Demo.{symbol} {args} returns {result} frame 0 keeps abi models m"
 
 
+def layout_for(arguments):
+    """LAYOUT with only the structs that the certify line uses."""
+    return "".join(line for line in LAYOUT.splitlines(True) if not (m := re.match(r"  struct (\w+)", line))
+                   or re.search(rf"roStruct {m[1]}\b", arguments))
+
+
 def small(struct=ONE, args="(s : roStruct S @ x0) (n : U32 @ x1)", result="x0"):
     return "layout Demo from image using AAPCS64\n" + struct + certify(args, result)
 
@@ -66,7 +73,7 @@ class StructHeader(unittest.TestCase):
     def test_accepted_programs(self):
         for symbol, args, result, blocks, numbers, bits in ACCEPT:
             with self.subTest(symbol=symbol):
-                text = LAYOUT + certify(args, result, symbol)
+                text = layout_for(args) + certify(args, result, symbol)
                 self.assertEqual(form(text), "struct")
                 layout, found = matrix.interfaces_for(text, "struct")
                 self.assertEqual((layout, list(found)), ("Demo", [symbol]))
@@ -74,11 +81,12 @@ class StructHeader(unittest.TestCase):
                 self.assertEqual(a.blocks, blocks)
                 self.assertEqual([(n.reg, n.bits) for n in a.numbers], numbers)
                 self.assertEqual((a.result, a.result_bits, a.length, a.frame), (0, bits, None, 0))
-                reading = {"layout": "".join(LAYOUT.split()), "models": ["m"],
+                reading = {"layout": "".join(layout_for(args).split()), "models": ["m"],
                            "certify": ["".join(certify(args, result, symbol).split()).removesuffix("modelsm")]}
                 matrix.check_reading(text, reading)
-                for key, old, new in (("layout", "from.x", "from.y"), ("layout", "len:U32", "len:I32"),
-                                      ("certify", "@x0", "@x3")):
+                words = ("Line", "from.x", "from.y") if "Line" in args else ("Token", "len:U32", "len:I32")
+                own = [("layout", *words[1:])] if words[0] in args else []
+                for key, old, new in (*own, ("layout", "@0", "@1"), ("certify", "@x0", "@x3")):
                     changed = reading[key].replace(old, new) if key == "layout" else [reading[key][0].replace(old, new)]
                     with self.assertRaisesRegex(ValueError, f"different {key} line"):
                         matrix.check_reading(text, {**reading, key: changed})
@@ -212,7 +220,38 @@ class StructHeader(unittest.TestCase):
             words = [w for w in ("Token", "Json", "Rect", "File", "Rgba", "Hist", "Expr", "Line") for _ in range(arguments.count(w))]
             model = f"def f : {' → '.join(words)} → BitVec 32 := default\n"
             self.assertEqual(struct_spec.exchanged(
-                f"{LAYOUT}{model}certify Demo.{symbol} {arguments} returns {result} frame 0 keeps abi models f\n"), "")
+                f"{layout_for(arguments)}{model}certify Demo.{symbol} {arguments} returns {result} frame 0 keeps abi models f\n"), "")
+
+    def test_a_struct_without_an_argument(self):
+        """Lean takes A and B for one type, and accept.lean keeps only the structs of the certify line apart. Without this rule the
+        model `lenA (mkB s)` passes, and its result is the field `pos` of a B, where a reader expects `len`."""
+        a = "  struct A size 16 [len : U32 @ 0, pos : U32 @ 4, end_ \"end\" : U64 @ 8]\n"
+        b = "  struct B size 16 [pos : U32 @ 0, len : U32 @ 4, end_ \"end\" : U64 @ 8]\n"
+        model = ("def mkB (s : S) : B := (#v[s.a], #v[s.a], #v[s.c], ())\ndef lenA (a : A) : BitVec 32 := a.len\n"
+                 "def m (s : S) (_ : BitVec 32) : BitVec 64 := (lenA (mkB s)).setWidth 64\n")
+        words = "The struct {} is declared, but no argument of the certify line uses it. Remove it from the layout"
+        for structs, args, name in ((ONE + a + b, "(s : roStruct S @ x0) (n : U32 @ x1)", "A"), (a + ONE, "(s : roStruct S @ x0)", "A"),
+                                    (ONE + a + b, "(s : roStruct S @ x0) (a : roStruct A @ x1 or null)", "B")):
+            with self.subTest(args):
+                with self.assertRaises(ValueError) as found:
+                    struct_spec.interfaces(small(structs + model, args))
+                self.assertEqual(str(found.exception), words.format(name))
+        used = "(s : roStruct S @ x0) (a : roStruct A @ x1) (b : roStruct B @ x2 or null)"
+        self.assertEqual(len(read(small(ONE + a + b, used))["f"].structs), 3)
+        # Every other refusal comes first, also for a certify line with numbers only.
+        self.refused(small(ONE + a, result="x18"), "It must be in x0 to x17")
+        self.refused(small(ONE + a + b, "(n : U32 @ x0)"), "must be a struct")
+
+    def test_two_limits_that_belong_together(self):
+        """checkStructModel in accept.lean keeps only the structs of the certify line apart. With two lines in a file, the line of g could
+        use A and B, and the model of f could still take one for the other. So BOTH refusals stay until checkStructModel keeps all structs
+        of the layout apart: one certify line in a file with a struct, and no struct that the line does not use."""
+        twins = "  struct A size 8 [len : U32 @ 0, pos : U32 @ 4]\n  struct B size 8 [pos : U32 @ 0, len : U32 @ 4]\n"
+        f, g = "(s : roStruct S @ x0)", "(a : roStruct A @ x0) (b : roStruct B @ x1)"
+        self.refused(small(ONE + twins, f) + "\n" + certify(g, symbol="g"), "a file with a struct can have only one certify line")
+        self.refused(small(ONE + twins, f), "The struct A is declared, but no argument of the certify line uses it")
+        for structs, args in ((ONE, f), (twins, g)):
+            self.assertEqual(list(read(small(structs, args))), ["f"])
 
     def test_argument_rules(self):
         s = "(s : roStruct S @ x0)"

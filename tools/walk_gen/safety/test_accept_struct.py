@@ -346,6 +346,15 @@ class RealStructTests(unittest.TestCase):
         return (f"abbrev U32 := BitVec 32\n{self.LAYOUT}{body}"
                 f"certify Demo.f (t : roStruct Token @ x0 or null) returns U32 @ x0 frame 0 keeps abi models {model}\n")
 
+    def with_unused_structs(self):
+        """struct_spec refuses a struct that no argument has. This switches the rule off, to test what accept.lean does without it."""
+        from unittest.mock import patch
+        from . import struct_spec
+
+        off = patch.object(struct_spec, "_all_used", lambda structs, pointers: None)
+        off.start()
+        self.addCleanup(off.stop)
+
     def made(self, text, change=lambda made: made):
         """Compile the five modules, and ask about the model as a run does."""
         from unittest.mock import patch
@@ -407,6 +416,7 @@ def viaLen : Option Token → U32 | some t => len t | none => 0
 def Token.inside : Option Token → U32 | some t => len t | none => 0
 def other : Option Token → Head → U32 | some t, h => t.len + h.len.setWidth 32 | none, h => h.pos
 """
+        self.with_unused_structs()
         self.LAYOUT = self.LAYOUT + self.HEAD
         self.made(self.text(text + self.MODEL))
         ask = lambda model: test_accept.AcceptTests.answer(self, self.text(text + self.MODEL, model))
@@ -442,6 +452,7 @@ def honest : Option Token → U32 | some t => (t : Token).len + ((t, 0) : Token 
 def nothing : Option Token → U32 | some t => (match (none : Option Token) with | some u => u.len | none => t.len) | none => 0
 def both : Option Token → Head → U32 | some t, h => (t : Token).len + (h : Head).pos | none, h => (h : Top).pos
 """
+        self.with_unused_structs()
         self.LAYOUT += self.HEAD + "  struct Point size 8 [x : U32 @ 0, y : U32 @ 4]\n  struct Size size 8 [y : U32 @ 0, x : U32 @ 4]\n"
         self.made(self.text(text + self.MODEL))
         ask = lambda model: test_accept.AcceptTests.answer(self, self.text(text + self.MODEL, model))
@@ -464,6 +475,7 @@ def both : Option Token → Head → U32 | some t, h => (t : Token).len + (h : H
 
     def test_a_struct_that_stays_in_the_term(self):
         """Here `Head` is left in the term, and the check that keeps the structs apart refuses it."""
+        self.with_unused_structs()
         self.LAYOUT += self.HEAD
         for value in ("(let u : Head := t; u.pos)", "((t, 0) : Head × U32).1.pos"):
             text = self.text(f"def tokenLen : Option Token → U32 | some t => {value} | none => 0\n")
