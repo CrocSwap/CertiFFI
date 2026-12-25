@@ -866,7 +866,7 @@ certify Demo.once (x : U @ x0) returns x0 frame 16 keeps abi
   models once
 ```
 
-`once` must save X30, because `bl` overwrites it. So it has a stack frame. The number after `frame` counts the bytes below SP at entry that the function **and the functions it calls** use together. At each call, add what the function has on the stack there and the `frame` of the called function. The largest sum counts, or its own frame if that is larger. If the number is wrong, the message gives the right one. The caller of `once` must provide that much stack. The stack bytes of the called functions are not cleared either. `--interrupted` can be used for these functions, too.
+`once` must save X30, because `bl` overwrites it. So it has a stack frame. The number after `frame` counts the bytes below SP at entry that the function **and the functions it calls** use together. At each call, add what the function has on the stack there and the `frame` of the called function. The largest sum counts, or its own frame if that is larger. If the number is wrong, the message gives the right one. The caller of `once` must provide that much stack. The stack bytes of the called functions are not cleared either. `--interrupted` can be used for these functions, too, also if they have branches or an array. It then also covers interruptions while a called function is running.
 
 Rules for a function that uses `bl`:
 

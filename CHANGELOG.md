@@ -29,7 +29,9 @@
 - A function that reads an array may now hand the whole array to a certified array function, also on some of its paths
   only. The pass message names each called function with its address, says that the certificate assumes their code is in
   memory exactly as in the program file, and names a theorem which shows that the conditions of the certificate can be
-  met. Recursion is still refused.
+  met. Recursion is still refused. With `--interrupted`, the pass message says that interruptions inside a called
+  function are covered.
+- Pass 2 now also works for a file with several `certify` lines. The tool writes a file with a place for each proof.
 - **The pass message has a new order and no longer lists every condition.** First it says what the pass does not cover
   and which part of the result it does not check. Then come the program file with the address of the function, your
   claim and your model, hints, what is proved, and a selection of the conditions. The full list is in the guide, under

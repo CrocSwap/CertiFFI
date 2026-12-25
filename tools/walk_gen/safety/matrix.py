@@ -1924,8 +1924,8 @@ def conditions(report):
             + (f"{fn} and the functions it calls use these {size} bytes together. " if fn in report.get("reaches", {})
                else "")
             # Words: R3, calls-words-attack.md (K5).
-            + (f"When {fn} returns, every byte that the program can read, apart from those {size} stack bytes, is as "
-               f"it was before the call. The contents of those {size} bytes on return are not specified. "
+            + (f"The call of {fn} itself leaves every byte that the program can read, apart from those {size} stack bytes, "
+               f"as it was before. The contents of those {size} bytes on return are not specified. "
                if fn in report.get("reaches", {})
                else "It changes no byte that the program can read, "
                f"apart from those {size} stack bytes. Their contents on return are not specified. ")
@@ -1962,7 +1962,15 @@ def interrupted_runs(report):
                 "they can't, the second theorem says nothing." if len(proved) == 1 else
                 "The tool does not check that all these conditions can hold at the same time for your functions. If "
                 "they can't, the second theorems say nothing.")
-    text = f"INTERRUPTED RUNS: {head} {ask} {INTERRUPTED} {together} {READ_INTERRUPTED}\n" if proved else ""
+    # Words: R3, modref-calls.txt.
+    inside = "".join(
+        f'For {fn}, this also covers interruptions while a function that it calls is running. "First return" then means the '
+        f"return of {fn} to its own caller. What this theorem asks of the declared memory also holds for the code of every "
+        f"function that {fn} calls, directly or through others"
+        + (f", and for the {report['frames'][fn]} bytes below SP that they use together" if fn in report.get("frames", {}) else "")
+        + f". It covers these functions only while they run for {fn}. "
+        for fn in asked["symbols"] if fn in report.get("reaches", {}))
+    text = f"INTERRUPTED RUNS: {head} {ask} {INTERRUPTED} {inside}{together} {READ_INTERRUPTED}\n" if proved else ""
     return text + "".join(
         f"NO RESULT FOR INTERRUPTED RUNS of {fn}: word {gap['word']} ({gap['instruction']})"
         f"{'' if gap['function'] == fn else ' in ' + gap['function'] + ', which it reaches'}: {gap['reason']}. "
@@ -2234,8 +2242,8 @@ def reached(report):
         if met:
             # Words: review-citable-ccbd 13:08Z (final). They hold only with the check of d7853c5a in accept.lean.
             one = ", with at least one element in the array," if fn in report.get("apart", ()) else ""
-            lines.append(f"Lean checked that at least one start state{one} meets all conditions that the certificate "
-                         f"itself contains (`{met[0]}`). The tool built that state. It is not a run of your program, "
+            lines.append(f"Lean checked that at least one start state{one} meets all conditions that the certificate of "
+                         f"{fn} itself contains (`{met[0]}`). The tool built that state. It is not a run of your program, "
                          "and it does not show that your callers meet the conditions. Conditions below that are not "
                          "part of the certificate, for example that no other thread changes the memory, are not "
                          "covered by this check.\n")

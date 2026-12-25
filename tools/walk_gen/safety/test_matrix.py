@@ -993,8 +993,8 @@ certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi
                       "and calls no other function.", framed)
         checked = summary({**report, "calls": True, "reaches": {"f": ["g"]}, "frames": {"f": 32}, "accepted": {
             **report["accepted"], "satisfiable": ["X.Concrete.f.scalarCase.satisfiable"]}})
-        self.assertIn("Lean checked that at least one start state meets all conditions that the certificate itself "
-                      "contains (`X.Concrete.f.scalarCase.satisfiable`).", checked)
+        self.assertIn("Lean checked that at least one start state meets all conditions that the certificate of "
+                      "f itself contains (`X.Concrete.f.scalarCase.satisfiable`).", checked)
         self.assertNotIn("not covered either", summary({**report, "calls": True, "reaches": {"f": ["g"]},
                                                         "interrupted": dict(symbols=["f"], missing={})}))
 
@@ -1015,15 +1015,15 @@ certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi
                       "not show that your callers meet the conditions.", text)
         self.assertNotIn("emptyCase", text)
         self.assertIn("The function restores SP and X18 through X30. s and the functions it calls use these 16 bytes "
-                      "together. When s returns, every byte that the program can read, apart from those 16 stack bytes, "
-                      "is as it was before the call. The contents of those 16 bytes on return are not specified.", text)
+                      "together. The call of s itself leaves every byte that the program can read, apart from those 16 stack bytes, "
+                      "as it was before. The contents of those 16 bytes on return are not specified.", text)
         self.assertNotIn("Their contents", text)
         self.assertIn("so spilled values, including secrets, can remain there, also those of the called functions.",
                       text)
         # With the satisfiable theorem that accept.lean compared: that one is named, not the witness.
         met = summary({**report, "accepted": {**report["accepted"], "satisfiable": ["X.Concrete.s.oneCase.satisfiable"]}})
         self.assertIn("Lean checked that at least one start state, with at least one element in the array, meets all "
-                      "conditions that the certificate itself contains (`X.Concrete.s.oneCase.satisfiable`). The tool "
+                      "conditions that the certificate of s itself contains (`X.Concrete.s.oneCase.satisfiable`). The tool "
                       "built that state. It is not a run of your program, and it does not show that your callers meet "
                       "the conditions. Conditions below that are not part of the certificate, for example that no "
                       "other thread changes the memory, are not covered by this check.", met)
@@ -1065,6 +1065,28 @@ certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi
             self.assertTrue((Path(__file__).parents[3] / path).is_file(), path)
         self.assertIn("NO RESULT FOR INTERRUPTED RUNS of g: word 0 (0xf81f0ffe, strPre): no retry proof for this", text)
         self.assertIn("NO RESULT FOR INTERRUPTED RUNS of h: word 0 (0xf81f0ffe, strPre) in g, which it reaches: no", text)
+
+    def test_summary_names_interrupted_callers(self):
+        """Interruptions inside a called function: only for a caller, with its own frame, and never beside the opposite."""
+        report = dict(stage="complete", status="pass", abi="scalar", calls=True, reaches={"f": ["g"], "h": ["g"]}, frames={"f": 16},
+                      addresses={"f": 0x400100, "g": 0x400200, "h": 0x400300}, accepted={
+            "certificates": [{"theorem": f"Demo.{n}.certified", "model": n} for n in "fgh"],
+            "claims": [f"{n}: Scalar" for n in "fgh"]})
+        without = "This pass is about runs without interruption."
+        text = summary({**report, "interrupted": dict(symbols=["f", "g", "h"], missing={})})
+        self.assertIn('For f, this also covers interruptions while a function that it calls is running. "First return" then means '
+                      "the return of f to its own caller. What this theorem asks of the declared memory also holds for the code of "
+                      "every function that f calls, directly or through others, and for the 16 bytes below SP that they use "
+                      "together. It covers these functions only while they run for f. For h, this also", text)
+        self.assertIn("function that h calls, directly or through others. It covers these functions only while they run for h. "
+                      "The tool does not check", text)
+        self.assertNotIn("For g, this also covers", text)
+        self.assertNotIn(without, text)
+        gap = dict(function="g", word=0, instruction="0xf81f0ffe, strPre", reason="no retry proof for this instruction")
+        text = summary({**report, "interrupted": dict(symbols=["f"], missing={"g": gap, "h": gap})})
+        self.assertNotIn("For h, this also covers", text)
+        self.assertEqual(text.count(without), 1)
+        self.assertNotIn("this also covers interruptions", summary(report))
 
     def test_summary_names_scalar_and_array_witnesses(self):
         report = dict(stage="complete", status="pass", abi="array", scalar_functions=["f"], accepted={
