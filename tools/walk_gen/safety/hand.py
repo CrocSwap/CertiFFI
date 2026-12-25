@@ -81,6 +81,7 @@ class Hand:
         self.keep = preserve_from(self.rows)
         self.steps = {s.word: s for b in program.blocks for s in b.steps}
         self.cuts = sorted({p.words[0] for p in program.paths})
+        self.heads = []
         self._live()
         if unknown := self.live[0] - set(interface.inputs):
             i = next(p.words[0] for p in program.paths)
@@ -203,9 +204,11 @@ def From{cut} (img : Image) (v {names} : BitVec 64) : Prop :=
             tells = "to the return"
         names = " ".join(f"x{r}" for r in regs)
         conditions = "".join(f"\n    (when{w} : {replace(p, texts)})" for w, p in when)
+        head = (f"theorem way{index} {{img : Image}} {{v {names} : BitVec 64}}{conditions}\n"
+                f"    {premise} : {self.at(cut, 'v', {r: f'x{r}' for r in regs})}")
+        self.heads.append(head)
         return f"""/-- From word {cut} {tells}, through {len(words)} instructions. -/
-theorem way{index} {{img : Image}} {{v {names} : BitVec 64}}{conditions}
-    {premise} : {self.at(cut, "v", {r: f"x{r}" for r in regs})} := by
+{head} := by
   intro plan E s u t l good det low lr here snap sp mem kept {' '.join(f'h{r}' for r in regs)}
 {indent(chr(10).join(proof), '  ')}
 """
@@ -265,6 +268,34 @@ def opposite(prop):
 
 def emit(fn, interface, program):
     return Hand(fn, interface, program).emit()
+
+
+def questions(elf, source, model):
+    """What the author has to prove, for a file without a proof."""
+    from . import linked, typed_spec
+    layout, interfaces = typed_spec.interfaces(source, strict=True)
+    (name, abi), = interfaces.items()
+    fn = linked.load_image(elf, interfaces)[name]
+    hand = Hand(fn, abi, plan(fn.rows))
+    for i in range(len(hand.program.paths)):
+        hand.way(i)
+    # The certify line introduces its own names before the proof starts. They stand for whole registers.
+    text = typed_spec._headers(source)
+    given = dict(zip(abi.inputs, re.findall(r"\(\s*([^\s:()]+)\s*:", text[re.search(r"^[ \t]*certify\b", text, re.M).start():]), strict=False))
+    call = " ".join([model, *abi.model_args(given[r] for r in abi.inputs).split(" ")])
+    full = f"{layout}.{name}"
+    start = " ".join(given[r] for r in sorted(hand.live[0]))
+    says = "\n".join(f"  {full}.From{c} image v " + " ".join(f"x{r}" for r in sorted(hand.live[c])) for c in hand.cuts)
+    ways = "\n\n".join(hand.heads)
+    return (f"NO PROOF YET. Your file has no proof. Write it at the end of the file, after `models {model} by`. It has to prove\n\n"
+            f"  {full}.From0 image ({call}) {start}\n\n"
+            f"Here {', '.join(given.values())} {'are' if len(given) > 1 else 'is'} given, each as a whole register with 64 bits.\n\n"
+            "`FromN image v ...` says: a call that stands at word N, with these values in these registers, returns v. The tool cuts "
+            f"the program at word 0 and at the start of each loop:\n\n{says}\n\n"
+            "The tool proves the theorems below itself, in each run with your proof. Each goes along one way through the program, to the next cut or to the return. Below, `img` "
+            f"is `image`, and the names stand in `{full}`, for example `{full}.way0`:\n\n{ways}\n\n"
+            "A loop needs a theorem of yours for its cut, mostly by induction. Give the value for every start of a round, not only "
+            "for the first one.")
 
 
 def refuse(interface):

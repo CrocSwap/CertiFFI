@@ -2027,6 +2027,8 @@ def _summary(report):
     status, stage = report["status"], report["stage"]
     if status == "pass":
         return passed(report)
+    if status == "unproved":
+        return report["questions"]
     if status == "command_failed":
         if stage == "Author":
             taken = report.get("taken_name")
@@ -2308,7 +2310,8 @@ def run_case(elf, source_file, attempt, out, ns, gen, result, interrupted=False,
             # Decided before the header is read, so that a refused header names its function too.
             result["structs"] = dict(function=struct_text.function(text))
             require(not interrupted, struct_text.INTERRUPTED)
-        source, layout, names, arr = author(text, ns, attempt)
+        unproved = by_hand and not _PROVED.search(typed_spec._headers(text))
+        source, layout, names, arr = author(text, ns, 1 if unproved else attempt)
         require(not (why := other_reading(text)), why)
         name = names[-1]
         kind = form(text) if len(names) == 1 else None
@@ -2317,6 +2320,11 @@ def run_case(elf, source_file, attempt, out, ns, gen, result, interrupted=False,
             require(kind is None, "a proof by hand is possible only for a function that takes numbers, without a loop line")
             require(not (why := hand.refuse(interfaces_for(text, kind)[1][name])), why)
             kind = "hand"
+            if unproved:
+                result["stage"] = "generate"
+                model = re.search(r"\bmodels\s+([A-Za-z_][A-Za-z_0-9.]*)", typed_spec._headers(text))[1]
+                result.update(status="unproved", symbols=list(names), questions=hand.questions(elf, text, model))
+                return None
         # `abi` selects the conditions in the summary. With several functions these are
         # the conditions of all of them, so one array argument is enough for "array".
         result.update(symbols=list(names), layout=layout, abi=kind or ("array" if arr else "scalar"))
