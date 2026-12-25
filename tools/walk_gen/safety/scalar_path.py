@@ -14,7 +14,7 @@ from .scalar import _live, operation
 from .scalar_flow import budget
 from .scalar_frame import Slots, adjusts_sp, bounded, compose_inputs, frame_pointer, grouped
 from .terminal import emit_exit
-from .typed_spec import BranchCost, exact_scalar, preserve_from, project
+from .typed_spec import BranchCost, exact_scalar, narrowed, preserve_from, project
 
 
 # Branches that may select one of two scalar paths.
@@ -264,7 +264,7 @@ def _finish(rows, interface, program, index, proof, agreement, cost, frame=None,
     g = (frame.snaps[n] if frame else _snap(index, words, n)) + ".g" if n else "s.regs.gpr"
     model_args = interface.model_args(interface.scalar_inputs.values())
     bits = interface.result_bits
-    answer = "answer" if bits == 64 else "(congrArg (fun z : BitVec 64 => z.extractLsb' 0 32) answer)"
+    answer = narrowed("answer", bits)
     rules = ", ".join([f"kept{i}" if i in crossed else f"write{i}" for i in reversed(range(n))] +
                       ["Vector.getElem_setIfInBounds_ne"])
     proof.append(f"have same : Same s ({out}).g := by")

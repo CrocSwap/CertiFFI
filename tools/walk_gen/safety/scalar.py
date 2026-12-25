@@ -8,7 +8,7 @@ from .compose import Gap, address_reason
 from . import bitfield_value, compare_value, flag_value, scalar_blocks as blocks, scalar_value
 from .loop_paths import Segment
 from .terminal import emit_exit
-from .typed_spec import exact_scalar, preserve_from, project
+from .typed_spec import exact_scalar, narrowed, preserve_from, project
 
 
 CONDITIONAL = ("ccmpImm", "ccmnImm", "ccmpReg")
@@ -348,7 +348,7 @@ def _finish(rows, interface, program, reduced, agreement):
     out, g, proof = "path0.out img (initial s)", reduced.g, reduced.proof
     model_args = interface.model_args(interface.scalar_inputs.values())
     bits = interface.result_bits
-    answer = "answer" if bits == 64 else "(congrArg (fun z : BitVec 64 => z.extractLsb' 0 32) answer)"
+    answer = narrowed("answer", bits)
     rules = rewrites(n)
     proof.append(f"have same : Same s ({out}).g := by")
     proof.append("  intro j hj hi")

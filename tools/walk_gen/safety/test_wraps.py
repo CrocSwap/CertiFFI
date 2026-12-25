@@ -1,9 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
 """Test the note about wrapping numbers: what it says, and what it stays silent about."""
+import json
 import os
 import re
 import resource
 import shutil
+import subprocess
+import sys
 import time
 import unittest
 from pathlib import Path
@@ -107,12 +110,13 @@ class TextTests(unittest.TestCase):
         silent = wraps.message(found | dict(places=[]))
         self.assertIn("No wrapping found in + - * ^, `sum` or `BitVec.ofNat`, of the kinds that this check "
                       "looks for, on 4000 sample inputs", silent)
-        self.assertIn("This is not a proof. It does not report every case: for example, not `x + 1` at the largest "
-                      "value, not `x - 100` for an `x` below 100 (the result is then a very large number), not a number that "
-                      "`setWidth` cuts, and not bits lost by a shift.", silent)
+        self.assertIn("This note is not a proof. It does not report every case: for example, not `x + 1` at the "
+                      "largest value or `x + 9` close to it, not `x - 100` for an unsigned `x` below 100, not a "
+                      "number that `setWidth` cuts, and not bits lost by a shift. The certificate "
+                      "itself covers every input, also those for which the model wraps.", silent)
         marked = wraps.message(found | dict(places=[place | dict(marked=True)]))
         self.assertIn("NOTE  Marked by the author as `wraps on purpose`: f line 4 (a test changes its answer).", marked)
-        self.assertIn("This is not a proof.", marked)
+        self.assertIn("This note is not a proof.", marked)
         self.assertNotIn("Input for which", marked)
         for text in (silent, marked, wraps.message(found)):
             self.assertNotIn("rror", text)
@@ -448,10 +452,18 @@ class LeanTests(unittest.TestCase):
     def test_a_model_cannot_take_all_memory(self):
         """The library makes this list in compiled code, where Lean does not check its own limit."""
         text = file("def f (a b limit : U) : U := .ofNat 64 ((List.range a.toNat).foldl (· + ·) 0)", "f", SCALAR)
-        with TemporaryDirectory() as tmp:
-            self.assertFalse(wraps.look(Path(tmp), text, ["f"], [])["ran"])
-        # The largest child so far, in KiB. Without the limit it grows until the time is over.
-        self.assertLess(resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss, 5 << 20)
+        # A Python process of its own, so that its largest child is this Lean run and no earlier test's (linecert
+        # ef3a: RUSAGE_CHILDREN of the test process counts every Lean before it).
+        probe = ("import json, resource, sys\nfrom pathlib import Path\nfrom tempfile import TemporaryDirectory\n"
+                 "from walk_gen.safety import wraps\nwith TemporaryDirectory() as tmp:\n"
+                 "    ran = wraps.look(Path(tmp), sys.stdin.read(), ['f'], [])['ran']\n"
+                 "print(json.dumps([ran, resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss]))\n")
+        done = subprocess.run([sys.executable, "-c", probe], input=text, capture_output=True, text=True, check=True,
+                              cwd=Path(__file__).resolve().parents[2])
+        ran, largest = json.loads(done.stdout.splitlines()[-1])
+        self.assertFalse(ran)
+        # The largest child, in KiB. Without the limit it grows until the time is over.
+        self.assertLess(largest, 5 << 20)
 
     def test_operations_by_name(self):
         for body in ("BitVec.add a b", "a.add b * 1", "HAdd.hAdd a b", "[a, b].sum", "[a, b].foldl HAdd.hAdd 0",

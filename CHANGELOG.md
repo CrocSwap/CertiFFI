@@ -2,11 +2,19 @@
 
 ## Unreleased
 
-- **The tool can now check functions that read structs through pointers.** The function may have branches and take
-  several structs and numbers, and a pointer may be NULL if the header says `or null`. It may not write, loop or call,
-  and `--interrupted` is not supported for it yet. The tool knows only the layout that you write in the header, not your
-  C or Rust type. The pass message therefore has assertion lines for C and Rust. Compile them with your source: without
-  them, nobody has checked that the layout is that of your type. The guide has a new section with an example.
+- **The pass message has a new order and no longer lists every condition.** First it says what the pass does not cover
+  and which part of the result it does not check. Then come the program file with the address of the function, your
+  claim and your model, hints, what is proved, and a selection of the conditions. The full list is in the guide, under
+  "What a pass means and assumes". The new message changes no condition of the theorems. But the guide and the README
+  now name more of our assumptions: about the type and the attributes of the memory, about code that a program loaded
+  itself, about Linux's page tables and system registers, and about loads and stores that are stopped halfway.
+- The pass message has new hints: an argument that may be a pointer, an argument that is read from X8 to X17, where a
+  C call passes none, different names in the certify line and in the model, the sign of a difference, as in
+  `(x - y).toInt < 0`, and a shift by a number that is known only at run time. The hint that `<` compares unsigned
+  numbers was missing for some models, for example some searches; it now comes there too. The hints don't change the
+  result of the check.
+- The tool now refuses a function at an address below 0x8000. Linux on our GB10 doesn't let an ordinary program use
+  such addresses, so the function can't run there.
 - **Pass 1 can now prove many divisions by a constant,** such as `a / 10` and `a % 10`, although compilers replace
   them with a multiplication and a shift. The guide has a new section, "Division by a constant", with the limits.
 - **The pass message now warns if the caller may see fewer bits than the certificate covers.** The tool can't see the
@@ -16,6 +24,15 @@
   check that the low bits of its model are what the caller needs.
 - The pass message now says in its second line that a pass covers only calls without an interrupt, a page fault
   or a signal. That was always so. Before, it stood in a long sentence further down.
+- **The tool now accepts `returns U8` and `returns U16` for scalar functions** that return a type of 8 or 16 bits, such
+  as `uint8_t` or `bool`. Before, only a claim about 32 or 64 bits was possible. With `returns x0`, a pass for a
+  `uint8_t` function can promise 300 where the caller sees 44. If you have a pass for a scalar function that returns 8
+  or 16 bits, check it, and certify the function again with the right width. For loops over arrays, tables and searches
+  there is no such clause; there the caller sees only the low 8 or 16 bits of the certified value. The pass message now
+  warns about this. If you have a pass with `returns U32`, check that your function does not return more than 32 bits. If it
+  does, the caller also reads bits that the pass has not checked. Then certify the function again with `returns x0`.
+  That checks all 64 bits of X0, but not X1, where a larger result such as a 128-bit number or a Rust `Option` can have
+  a part.
 - The note on wrapping numbers now says that it reads the numbers as unsigned. Before, it only called a number "the
   exact number". For signed numbers, such as a C `int`, that number could be wrong, and it could even be the wrong
   result of the function itself. No pass was wrong. If you relied on such a note for signed numbers, look at the
@@ -35,8 +52,10 @@
   always or never true, such as `a - b < 0`, and the test that was perhaps meant. If a sample input reaches them, it
   also names a subtraction on natural numbers that stops at 0 and the default that `xs[i]!` takes for a missing
   element. It does not look at such a subtraction directly in a comparison or in a definition that carries a proof.
-  It says whether the comparisons and shifts of your model read words as unsigned or as signed numbers. The
+  It says whether the comparisons, shifts and divisions of your model read words as unsigned or as signed numbers. The
   hints never change the result of the check.
+- **The pass message warns about more places where a model can differ from what you meant:** `/` and `%` on `toInt`
+  numbers, and a `bool` result. These are text searches or general sentences and do not find every case.
 - **The tool passed some program files that it should have refused.** In these files a load segment without file bytes
   (`FileSiz` 0 in `readelf -lW`) starts on a page that holds code of the certified function. Linux replaces that page
   when it loads the file, so the code that we checked is no longer there. The theorem itself is true, but it assumes
@@ -134,6 +153,11 @@
   barred from gaining new privileges. The proofs never used these two conditions. So these two conditions no longer
   exclude the calls that the program makes before it locks itself down. All other conditions stay, for example that
   everything the function needs is in RAM. We have not shown that these calls meet them.
+- **The tool can now check functions that read structs through pointers.** The function may have branches and take
+  several structs and numbers, and a pointer may be NULL if the header says `or null`. It may not write, loop or call,
+  and `--interrupted` is not supported for it yet. The tool knows only the layout that you write in the header, not your
+  C or Rust type. The pass message therefore has assertion lines for C and Rust. Compile them with your source: without
+  them, nobody has checked that the layout is that of your type. The guide has a new section with an example.
 
 ## v0.1 (2026-12-22)
 

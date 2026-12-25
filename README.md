@@ -7,8 +7,9 @@ operating system are taken on trust. But nobody runs source code. What runs is a
 an operating system that interrupts it whenever it likes.
 
 CertiFFI proves things about that binary. It takes the actual Arm instructions in the file you ship and shows, in
-[Lean](https://lean-lang.org), that running them gives the right answer under conditions that are part of each
-statement. Today these conditions are narrow (see [Where it stands](#where-it-stands)).
+[Lean](https://lean-lang.org), that running them gives the right answer under conditions that each statement names, and
+under assumptions about the real machine that the statements don't contain (see [What you still have to
+trust](#what-you-still-have-to-trust)). Today these conditions are narrow (see [Where it stands](#where-it-stands)).
 
 ## Three parts
 
@@ -17,13 +18,14 @@ CertiFFI has three parts, and each is as important as the others.
 1. **The foundation.** A description in Lean of what Arm instructions, memory and Linux do, and the theorems built on
    it.
 2. **The generator.** It reads the binary and your description of what a function should compute. From them it writes
-   the exact claim and most or all of the proof. Lean checks every proof, so a wrong proof can't slip through. A second
-   program reads the address and the machine code from your binary again, and Lean checks that they agree with the
-   generator's copy. Lean also checks that the generated claim gives the claim that our library states for this kind of
-   function. The library's claims do not come from the generator. Read them once: together with your description they
-   say what a pass means, apart from a few details that the generator still chooses. The guide names them. This does
-   not cover the theorem about interrupted runs that the tool writes with `--interrupted`. That theorem is built from
-   the compared statement, but it is not itself compared with a claim of our library.
+   the exact claim and most or all of the proof. For a function of your own, it accepts only static programs with fixed
+   addresses, not position-independent programs or shared libraries. Lean checks every proof, so a wrong proof can't
+   slip through. A second program reads the address and the machine code from your binary again, and Lean checks that
+   they agree with the generator's copy. Lean also checks that the generated claim gives the claim that our library
+   states for this kind of function. The library's claims do not come from the generator. Read them once: together with
+   your description they say what a pass means, apart from a few details that the generator still chooses. The guide
+   names them. This does not cover the theorem about interrupted runs that the tool writes with `--interrupted`. That
+   theorem is built from the compared statement, but it is not itself compared with a claim of our library.
 3. **Protection against misleading claims.** A proof can be correct and still say something else than you think. For
    example, `x < 256` on an 8-bit number is never true, because 256 wraps around to 0. The tool refuses this and other
    traps that we know how to detect, and the guide names more.
@@ -49,16 +51,22 @@ CertiFFI may be useful if you:
 **This is early, active work.** So far there are three results, all about one real signing program compiled for Arm.
 Each covers one function, from its first instruction until it first returns. Each applies only on an NVIDIA GB10, under
 a Linux kernel running at EL2 (VHE host mode), not inside a virtual machine, and only in a single-threaded process that
-blocks every signal that can be blocked and has no device memory mapped. The process must have registered an area for
-restartable sequences (rseq) with Linux. Programs with glibc 2.35 or later normally do this by themselves. The function
-must be called directly, not through a pointer or a dynamic-linking stub. No interrupt may be waiting when it starts.
-One that arrives after that, even before the first instruction, is allowed for the comparison and for signing, but not
-for the constant-time result. For the two results about the comparison, both numbers must start at addresses that are
-multiples of 8. The registers, memory, processor settings and Linux must also meet the conditions written in the
-statement. All of the function's code and tables, and all memory that it may read or write, must already be in RAM when
-it starts. If a page is still missing then, for example a stack page that was never used, the claim does not cover the
-run. These are the conditions of our three results. A pass on a function of your own has its own list, in the
-[guide](docs/MATRIX.md#what-a-pass-means-and-assumes).
+blocks every signal that can be blocked and has no device memory mapped. A virtual machine that ran earlier on the
+computer can also break the conditions (see [What you still have to trust](#what-you-still-have-to-trust)). The process
+must have registered an area for restartable sequences (rseq) with Linux. Programs with glibc 2.35 or later normally do
+this by themselves. The function must be called directly, not through a pointer or a dynamic-linking stub. No interrupt
+may be waiting when it starts. One that arrives after that, even before the first instruction, is allowed for the
+comparison and for signing, but not for the constant-time result. For the two results about the comparison, both numbers
+must start at addresses that are multiples of 8. The registers, memory, processor settings and Linux must also meet the
+conditions written in the statement. All of the function's code and tables, and all memory that it may read or write,
+must already be in RAM when it starts. If a page is still missing then, for example a stack page that was never used,
+the claim does not cover the run. This list is not complete. For example, the process must not be in seccomp's strict
+mode, and single-stepping, breakpoints and watchpoints must be off. No memory that a claim speaks about may be reachable
+by the program at a second address if the program can write it at either address. Addresses that differ only in their
+top byte count as one address here. For the comparison, the claims speak about nearly all memory of the process. For
+signing, the claim speaks only about the function's code and tables, its inputs and output, and 4,128 bytes of stack.
+Signing also needs the processor flag SSBS set to 1. The full conditions are in the statements. A pass on a function of
+your own has its own list, in the [guide](docs/MATRIX.md#what-a-pass-means-and-assumes).
 
 **We don't claim for any of the three results that it covers what the signing program does when you start it normally.**
 The program calls the comparison once, while it starts up. We don't know whether this call meets all our conditions. We
@@ -79,22 +87,27 @@ and in test runs.
 **For the comparison function and for signing, we also claim runs that Linux interrupts. For the comparison function
 only, we also claim runs that Linux pauses for page faults.** We don't claim runs with a page fault for signing,
 although its formal statement includes them, because no worked example for signing has one. The third result is the
-constant-time result for the comparison. For it we claim only runs without interruption. Its formal statement also
-includes runs that Linux pauses for page faults or interrupts. We don't count that as a result yet, because no worked
-example shows that all the conditions for such runs can hold together.
+constant-time result for the comparison. For it we claim only runs without interruption. This result compares two runs
+of the function with different numbers. For runs that Linux pauses for page faults or interrupts, its formal statement
+says less: only that, if both runs return, they execute the same instructions in the same order. It does not say that
+they touch the same data addresses. We don't count that as a result yet, also because no worked example shows that all
+the conditions for such runs can hold together.
 
 This is about interrupts from a device or from the timer that Linux uses to switch between programs and, for the
 comparison, about page faults. The page faults meant here happen when the function needs a page of memory that Linux
 has taken away since the function started. At the start of the comparison, its code and both numbers must be in memory.
-If a page is missing already then, the claim does not cover the run. The claims say what is true if the function
-returns. We don't prove that it always does. They assume that Linux gives everything back each time: the registers, the
-memory and the hidden processor settings (see the kind of machine below). We haven't proved or measured that about
-Linux. They also assume that the processor never fetches an instruction of the function through a page-table entry for
-which the Arm architecture leaves the behaviour open. If a virtual machine has run on the computer since it was
-started, it is possible that none of the three results applies, not even to a run without interruption (see [What you
-still have to trust](#what-you-still-have-to-trust)). For runs that Linux interrupts or pauses, more settings count.
-They must be the same after every interruption as before, and a virtual machine may be able to change some of them.
-Hardware errors (SError) and fast interrupts (FIQ) are not covered, because the processor model never raises them.
+If a page is missing already then, the claim does not cover the run. For runs that Linux interrupts or pauses, the
+claims say what is true if the function returns. We don't prove that it does. Without interruptions, we prove for all
+three results that there is a run that returns. The claims about runs that Linux interrupts or pauses assume that Linux
+gives everything back each time: the registers, the memory and the hidden processor settings (see the kind of machine
+below). We haven't proved or measured that about Linux. They also assume something that Arm does not promise about loads
+and stores that are stopped halfway (see [What you still have to trust](#what-you-still-have-to-trust)). They also
+assume that the processor never fetches an instruction of the function through a page-table entry for which the Arm
+architecture leaves the behaviour open. If a virtual machine has run on the computer since it was started, it is
+possible that none of the three results applies, not even to a run without interruption (see [What you still have to
+trust](#what-you-still-have-to-trust)). For runs that Linux interrupts or pauses, more settings count. They must be the
+same after every interruption as before, and a virtual machine may be able to change some of them. Hardware errors
+(SError) and fast interrupts (FIQ) are not covered, because the processor model never raises them.
 
 For runs that Linux interrupts or pauses, we have six small worked examples. Five have interrupts: three for the
 comparison and two for signing. Each of the three results also has an example without an interruption. In each of the
@@ -137,7 +150,7 @@ measured on a GB10.
 |---|---|
 | [Comparing two 256-bit numbers: is the first one smaller?](CertiFFI/Programs/Signer/Function/Card/EntryResult.lean) ([conditions](CertiFFI/Programs/Signer/Function/Runtime/EntryCard/Defs.lean), [for interrupted runs also these](CertiFFI/Programs/Signer/Function/Runtime/EntryCard/Physical.lean)) | When it returns, the answer is right. This covers runs without interruption and runs that Linux pauses for page faults or for interrupts from the timer or a device, if Linux gives everything back each time (see above). We don't know whether the signing program's own call meets all conditions (see above) |
 | [The same comparison, constant time](CertiFFI/Programs/Signer/Function/Card/EntryCT0Actual.lean) | Change only the two numbers in memory, and every uninterrupted run has a matching run that takes the same path and touches the same addresses. If other memory differs too, or a general register other than X8 to X14, for example because the caller keeps a copy of the numbers there, the claim does not cover the two runs. This covers only runs without interruption. We don't know whether the signing program's own call meets all conditions (see above) |
-| [ECDSA signing on secp256k1](CertiFFI/Programs/Signer/Function/Card/CTKernel/KernelPageAddress.lean) ([exact outcome](CertiFFI/Programs/Signer/Function/Card/CTKernel/KernelExact.lean)) | When it returns, it has either written a valid 64-byte signature of the given 32-byte message hash, under the given secret key, or reported failure and cleared the output. If it returns, it reports success exactly when the secret key is valid and the first usable one among the first 256 one-time numbers (nonces) of our Lean model of RFC 6979 passes the function's own final check; the 65 bytes are then the signature made with that number and its recovery byte. This covers runs without interruption and runs that Linux pauses only for interrupts from the timer or a device, if Linux gives everything back each time (see above). We have two worked examples of interrupted signing runs. The interrupts come before the first instruction or after the result is computed, not during the computation, and both examples use one fixed load address. The program may be loaded at any address that is a multiple of 4096, as long as the function's code and tables lie below 2^48. We don't know yet whether a normal start meets all the other conditions (see below). The proof relies on five mathematical facts that we assume rather than prove. One of them is that a signature which passes the function's own final check is valid |
+| [ECDSA signing on secp256k1](CertiFFI/Programs/Signer/Function/Card/CTKernel/KernelPageAddress.lean) ([exact outcome](CertiFFI/Programs/Signer/Function/Card/CTKernel/ExactSign.lean)) | When it returns, it has either written a valid 64-byte signature of the given 32-byte message hash, under the given secret key, or reported failure and cleared the output. If it returns, it reports success exactly when the secret key is valid and the first usable one among the first 256 one-time numbers (nonces) of our Lean model of RFC 6979 passes the function's own final check; the 65 bytes are then the signature made with that number and its recovery byte. This covers runs without interruption and runs that Linux pauses only for interrupts from the timer or a device, if Linux gives everything back each time (see above). We have two worked examples of interrupted signing runs. The interrupts come before the first instruction or after the result is computed, not during the computation, and both examples use one fixed load address. The program may be loaded at any address that is a multiple of 4096, as long as the function's code and tables lie below 2^48. We don't know yet whether a normal start meets all the other conditions (see below). The proof relies on five mathematical facts that we assume rather than prove. One of them is that a signature which passes the function's own final check is valid |
 
 In the runs that the claims cover, both functions also give the caller back the general registers and processor
 settings [listed in the guide](docs/MATRIX.md#what-the-signers-two-functions-give-back).
@@ -195,8 +208,8 @@ settings [listed in the guide](docs/MATRIX.md#what-the-signers-two-functions-giv
 - **It is about one kind of process.** The process has a single thread and blocks every signal that can be blocked. It
   has no device memory mapped, and the function is called directly, not through a pointer or a dynamic-linking stub. It
   may have a system-call filter or none, but it must not be in seccomp's strict mode. For a process without one we have
-  worked examples only for the comparison and its constant-time result, and only without interruptions. For signing
-  without a filter we have none.
+  worked examples for all three results, but only without interruptions. They are built by hand and are not runs of the
+  real signing program.
 - **It does not cover several threads.** The conditions ask for a single one. The library also contains theorems about
   several threads, but no claim in this README uses them, and we don't offer them as results here. For programs with
   certain instructions, among them some atomic ones such as `SWPA`, `SWPL` or `CASA` and vector loads of the SVE kind,
@@ -209,21 +222,22 @@ settings [listed in the guide](docs/MATRIX.md#what-the-signers-two-functions-giv
   We have not proved that this byte leads back to the right public key, and the function's own final check does not look
   at it. On failure, all 65 are zero. The function returns 1 in X0 for success and 0 for failure.
 
-For the full details, see the [theorem](CertiFFI/Programs/Signer/Function/Card/CTKernel/KernelPageAddress.lean) and its
+For the full details, see the [theorem](CertiFFI/Programs/Signer/Function/Card/CTKernel/ExactSign.lean)
+(`ctSignPageAddressExact`), its [statement](CertiFFI/Programs/Signer/Function/Card/CTKernel/KernelExact.lean) and its
 [conditions](CertiFFI/Programs/Signer/Function/Card/CTKernel/EntryCard.lean),
 [memory](CertiFFI/Programs/Signer/Function/Card/CTKernel/EntryMemOS.lean),
 [process](CertiFFI/Programs/Signer/Function/Runtime/EntryCard/Defs.lean).
 
 ### What we don't know about the real signing call
 
-We watched the signing program on our GB10, started normally from a shell. At first we used a debugger, on slow cores
-only. In every run in which we watched the signing call itself that way, the debugger had set hardware breakpoints, and
-the claim excludes such runs. Later we watched 600 starts, on one slow core and one fast core, with the observer
-described above. It uses the same interface of Linux as a debugger (ptrace), but it sets no breakpoints, and it stops
-the program only at system calls. The signing call makes none. In all 600 runs Linux counted no page fault during the
-call, and in 149 it counted no interrupt either. This does not show that the claim covers any of these calls: we can't
-check all of its conditions. The observer can also change the timing. For the program's second signing call, the one
-with the real key, at least these points are open:
+We watched the signing program on our GB10. It was not started normally: a debugger or another tracing program started
+it. At first we used a debugger, on slow cores only. In every run in which we watched the signing call itself that way,
+the debugger had set hardware breakpoints, and the claim excludes such runs. Later we watched 600 starts, on one slow
+core and one fast core, with the observer described above. It uses the same interface of Linux as a debugger (ptrace),
+but it sets no breakpoints, and it stops the program only at system calls. The signing call makes none. In all 600 runs
+Linux counted no page fault during the call, and in 149 it counted no interrupt either. This does not show that the
+claim covers any of these calls: we can't check all of its conditions. The observer can also change the timing. For the
+program's second signing call, the one with the real key, at least these points are open:
 - **Hidden processor settings.** We have not read the settings for address translation, traps, debugging and profiling
   at the moment of the call.
 - **Firmware settings.** Some settings belong to the firmware. Nobody but the firmware can read them on this machine.
@@ -261,9 +275,10 @@ a good time to look.
    does.
 4. **Account for the real world.** Each claim spells out which interruptions by Linux it covers and what still holds
    after them. Today the comparison function has such a claim for page faults and for interrupts from the timer or a
-   device, and the signing function for these interrupts only. The constant-time result has none. This is about our own
-   results above. A pass of the tool says nothing about runs that Linux interrupts or pauses. With `--interrupted` the
-   tool also tries to prove a second theorem, about what is true if such a run returns.
+   device, and the signing function for these interrupts only. For the constant-time result we claim nothing yet about
+   runs that Linux interrupts or pauses. This is about our own results above. A pass of the tool says nothing about runs
+   that Linux interrupts or pauses. With `--interrupted` the tool also tries to prove a second theorem, about what is
+   true if such a run returns.
 
 Our aim is for step 2 to do nearly all the work, so that each new program is much cheaper to verify than the last.
 
@@ -344,6 +359,11 @@ check your own if you use another one. The list may not be complete. If you miss
   those. For a single thread it matters if Linux, a device or another process uses the same memory at the same time, or
   if this memory, or memory close beside it, is also mapped in another way, for example uncached. We assume that
   neither happens.
+- **Rules of Arm that our model leaves out.** Our Arm model does not contain every rule of Arm's manual. So we assume
+  three more things that no theorem asks for: about the type and the attributes of the memory, about code that a program
+  loaded itself, and about Linux's page tables and system registers. They stand in the
+  [guide](docs/MATRIX.md#what-a-pass-means-and-assumes), under "What we assume beside the theorem". The first and the
+  third also apply to our three results. The second does not, because Linux loads the signing program.
 - **Other programs.** Root and other privileged programs can change the program's memory. Depending on the system's
   settings, an ordinary program of the same user can do it too, for example a debugger or the program that started it.
   We assume that none of them does.
@@ -368,11 +388,16 @@ check your own if you use another one. The list may not be complete. If you miss
   break our conditions. The version that we use has two of those listed there. One needs a setting that is off on our
   machine (zswap). The other one can change the memory of any program, without that program doing it. Another program
   can trigger this. It needs special circumstances, and we don't know how often it happens. We assume that it does not
-  happen, and we have not looked for signs of it. For this machine Linux 7.0.0-1028.29 has the fix.
+  happen, and we have not looked for signs of it. For this machine Linux 7.0.0-1028.29 has the fix, but our full build
+  does not work with it yet.
 - **For runs that Linux interrupts or pauses:** Linux gives back the registers, the memory and the hidden processor
   settings each time. This concerns the comparison function, the signing function (interrupts only) and the second
   theorem of a pass with `--interrupted`. We take it from reading Linux's source. Nobody has measured it. These
   theorems also need the processor and Linux to behave between two instructions as our models describe.
+- **Loads and stores that are stopped halfway.** We assume that an interrupt never stops a load or store halfway. If a
+  page fault does, we assume that its target registers still hold their old values, and that each byte it writes holds
+  its old or its new value. Arm does not promise this. The instruction runs again afterwards. This concerns the same
+  functions and theorems as the item before.
 - **For signing, [five mathematical facts](CertiFFI/Programs/Signer/Evidence/premises.tsv)** (the rows that start with
   M-SECP): two about the arithmetic underneath the curve, two about adding points on it, and one about checking
   signatures: that a signature which passes the function's own final check is valid. We prove that the function makes

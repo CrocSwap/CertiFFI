@@ -29,9 +29,19 @@ seed_save "$W" "$m1" "$C" "$(seed_manifest .lake/build)" > /dev/null; is "new ma
 own_side; git commit -qam own-rebased; n=$(git rev-parse HEAD); rm -rf .lake/build; lk > /dev/null; outs .lake/build > "$T/cold"
 rm -rf .lake/build; seed_restore "$W" "$m1" "$C" > /dev/null; is "without --reuse, built again" "$(lk)" "Toy Toy.Both Toy.Gen Toy.GenUp Toy.Mixed Toy.Own Toy.OwnUp Toy.Reads "
 reuse=1; own_keep "$C" 2; is "own_keep: no longer ready" "$(pin_of "$C" 2)" ""; is "  but still unlanded" "$(unlanded "$C" 2)" "$o"
-v=$(start_from "$W" "$m1" "$C" 2 "" "$n"); echo "     $v"; is "--reuse starts from both" "$v" "warm ${m1:0:12}*own ${o:0:12}: 4 modules taken over*"
+v=$(start_from "$W" "$m1" "$C" 2 "" "$n"); echo "     $v"; is "--reuse starts from both" "$v" "warm ${m1:0:12}*own ${o:0:12}: 5 modules taken over*"
 is "only what both sides touched is built again; so is the reader of a file" "$(lk)" "Toy Toy.Both Toy.Mixed Toy.Reads "
 outs .lake/build > "$T/reused"; is "same files as a build from nothing" "$(diff "$T/cold" "$T/reused" | grep -c '^[<>]')" 0
+# only a proof differs from the own build: the modules above it are not built again (24 Dec: 1576 of them were)
+( W=$T/p; C=$T/pc; mkdir -p "$W/Toy" "$C"; cp lean-toolchain lakefile.toml "$W/" 2>/dev/null; cp lake-manifest.json "$W/" 2>/dev/null; cd "$W"; git init -q .; echo .lake > .gitignore
+  prf() { printf 'module\n@[expose] public def base := %s\npublic theorem small : 1 + 1 = 2 := by %s\n' "$1" "$2" > Toy/Prf.lean; }
+  prf 1 rfl; printf 'module\npublic import Toy.Prf\npublic def up := base + 1\n' > Toy/Up.lean; printf 'module\npublic import Toy.Up\npublic def top := up + 1\n' > Toy/Top.lean; printf 'module\npublic import Toy.Top\n' > Toy.lean
+  git add -A; git commit -qm p0; b=$(git rev-parse HEAD); lk > /dev/null; seed_save "$W" "$b" "$C" "$(seed_manifest .lake/build)" > /dev/null
+  prf 2 rfl; git commit -qam p1; o=$(git rev-parse HEAD); is "proof case: own build" "$(lk)" "Toy Toy.Prf Toy.Top Toy.Up "; seed_save "$W" "$o" "$C" "$(seed_manifest .lake/build)" phasec-ready2 "$E" > /dev/null
+  prf 2 decide; git commit -qam p2; n=$(git rev-parse HEAD); rm -rf .lake/build; lk > /dev/null; outs .lake/build > "$T/pcold"; rm -rf .lake/build
+  reuse=1; own_keep "$C" 2; start_from "$W" "$b" "$C" 2 "" "$n"; is "proof case: only the changed module is built" "$(lk)" "Toy.Prf "
+  outs .lake/build > "$T/preused"; is "proof case: same files as a build from nothing" "$(diff "$T/pcold" "$T/preused" | grep -c '^[<>]')" 0; echo "$fails" > "$T/pfails" )
+fails=$(cat "$T/pfails")
 is "nothing left beside the build" "$([ -e .lake/build-own ] && echo left)" ""
 # stores that must not be used
 v=$(start_from "$W" "$m0" "$C" 2 "" "$n"); is "base has no store: own build alone" "$v" "warm ${o:0:12}*own build only"

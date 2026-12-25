@@ -43,13 +43,15 @@ class StructTextTests(unittest.TestCase):
     def test_pass_of_token(self):
         text = matrix.summary(report(author(TOKEN, "(t : roStruct Token @ x0 or null) returns U32 @ x0"), ["t.kind"]))
         for line in (
-                "Model: tokenLen : Option Token → BitVec 32, as defined in the author file.",
-                "The caller must supply for t (x0): 0, or the address of 24 readable bytes of ordinary memory, a multiple of 8, "
+                "- The caller must supply for t (x0): 0, or the address of 24 readable bytes of ordinary memory, a multiple of 8, "
                 "ending at or below 2^55. All 24 bytes, also those that the function does not read. For any other address "
-                "nothing is said.\n  For 0 the model gets none, and no memory is touched.",
+                "nothing is said. For 0 the model gets none, and no memory is touched.",
                 "Fields by byte: kind 0, len 4-7, pos 8-15, line 16-17. In no field: 1-3, 18-23.",
                 "Pointer fields are numbers here. Nothing is said about the memory that they point to.",
-                "One thread only: nobody else may change the structs during the call.",
+                # The runner's own conditions, which name the structs in place of arrays.
+                "- All pages of the code, and of the structs that the certify line declares, must already be in memory when "
+                "the function is entered, and those that it may write must already be writable.",
+                "- No other thread, other process or signal handler changes memory that the function reads or writes.",
                 "The function never reads t.kind.",
                 "The pass uses the layout that you wrote. It does not compare it with your C or Rust type. A wrong size, a "
                 "wrong type of a field or exchanged names can pass.",
@@ -61,15 +63,21 @@ class StructTextTests(unittest.TestCase):
                 "in your source. If Token has no typedef in C, put `typedef struct Token Token;` above the lines.",
                 "A register has no sign. If the caller reads x0 as signed, compare the model with the signed value."):
             self.assertIn("\n" + line, text)
+        # The order of the runner: the claim, the hints, what is proved, the conditions. The code comes last.
+        places = [text.index(s) for s in ("PASS  ", matrix.PLACES, matrix.DEPENDS, "Fields by byte:", matrix.TIME,
+                                          "WHAT IS PROVED", "CONDITIONS, not checked", "The caller must supply",
+                                          "ASSERTION LINES")]
+        self.assertEqual(places, sorted(places))
+        self.assertEqual(len(re.findall("No other thread|One thread", text)), 1)
         # `--interrupted` is refused, so the message must not offer it.
         self.assertNotIn("With `--interrupted` the tool", text)
 
     def test_two_structs(self):
-        text = struct_text.passed(report(author(
+        text = matrix.summary(report(author(
             TOKEN + HIST, "(a : roStruct Token @ x0) (b : roStruct Hist @ x1 or null) returns U32 @ x0")))
         self.assertIn("0 is not allowed: for a = 0 nothing is said, and the code may crash.", text)
         self.assertIn("For b = 0 the model gets none for b, and nothing is read through b.", text)
-        self.assertIn("a and b may be the same struct or overlap.", text)
+        self.assertIn("\n- a and b may be the same struct or overlap.\n", text)
         self.assertIn("Fields of Hist by byte: n 0-7, bin 8-39.\n", text)
         # With a second struct in place, memory is read even where one pointer is 0.
         self.assertNotIn("no memory is touched", text)
@@ -136,7 +144,7 @@ class StructTextTests(unittest.TestCase):
         gap = ValueError("unsupported or ambiguous walker form at f[0] 0x69400001")
         self.assertIn("(ldpsw) loads two signed 32-bit values", struct_text.refusal(gap, "generate", None, "Demo.f"))
         self.assertEqual(matrix.vector(str(gap)), "")
-        self.assertEqual((struct_text.model_type(dict(abi="scalar")), struct_text.passed(dict(abi="scalar"))), ("", ""))
+        self.assertEqual((struct_text.hints(dict(abi="scalar")), struct_text.assertions(dict(abi="scalar"))), ("", ""))
 
     def test_open_goal(self):
         abi = struct_spec.interfaces(author(TOKEN, "(t : roStruct Token @ x0) returns U32 @ x0"))[1]["f"]

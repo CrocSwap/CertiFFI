@@ -9,8 +9,6 @@ import re
 from . import linked, typed_spec
 from .compose import Gap
 
-RESIDENT = ("All pages of the code and of the structs must already be in memory when the function is entered. Otherwise "
-            "this pass does not cover the call.")
 INTERRUPTED = "--interrupted: not supported for structs yet."
 CONDITIONS = ("eq", "ne", "hs", "lo", "mi", "pl", "vs", "vc", "hi", "ls", "ge", "lt", "gt", "le", "al", "nv")
 
@@ -138,25 +136,6 @@ def _listed(names, last):
     return names[0] if len(names) == 1 else ", ".join(names[:-1]) + f" {last} " + names[-1]
 
 
-def model_type(report):
-    if report["abi"] != "struct":
-        return ""
-    s = report["structs"]
-    parts = [*(f"Option {p['struct']}" if p["null"] else p["struct"] for p in s["pointers"]),
-             *(f"BitVec {n['bits']}" for n in s["numbers"]), f"BitVec {s['bits']}"]
-    return " : " + " → ".join(parts)
-
-
-def example(report):
-    nulls = [p["name"] for p in report["structs"]["pointers"] if p["null"]]
-    text = "one call with every struct present"
-    if len(nulls) == 1:
-        text += f", and one with {nulls[0]} = 0"
-    elif nulls:
-        text += f", and one for each combination in which some of {_listed(nulls, 'and')} are 0"
-    return text
-
-
 def _pointer(p, layout, alone):
     size, align = layout["size"], layout["align"]
     place = (f"the address of {size} readable byte{'s' * (size > 1)} of ordinary memory, " +
@@ -166,10 +145,10 @@ def _pointer(p, layout, alone):
     text = f"The caller must supply for {name} (x{p['reg']}): "
     if not p["null"]:
         return text + place + (f"0 is not allowed: for {name} = 0 nothing is said, and the code may crash. For any other "
-                               "address nothing is said.\n")
-    return (text + "0, or " + place + "For any other address nothing is said.\n" +
-            ("  For 0 the model gets none, and no memory is touched.\n" if alone else
-             f"  For {name} = 0 the model gets none for {name}, and nothing is read through {name}.\n"))
+                               "address nothing is said.")
+    return (text + "0, or " + place + "For any other address nothing is said. " +
+            ("For 0 the model gets none, and no memory is touched." if alone else
+             f"For {name} = 0 the model gets none for {name}, and nothing is read through {name}."))
 
 
 def _gaps(layout):
@@ -247,27 +226,38 @@ def _wrapped(parts):
     return "\n".join(lines)
 
 
-def passed(report):
-    """The part of a pass message that is about structs, or "". It also says what the pass does not cover."""
-    if report["abi"] != "struct":
-        return ""
+def conditions(report):
+    """What the caller owes for the pointers, for the list of conditions."""
     s = report["structs"]
     pointers, layouts = s["pointers"], s["layouts"]
-    alone = len(layouts) == 1
-    text = "".join(_pointer(p, layouts[p["struct"]], len(pointers) == 1) for p in pointers)
+    found = [_pointer(p, layouts[p["struct"]], len(pointers) == 1) for p in pointers]
     if len(pointers) > 1:
-        text += f"{_listed([p['name'] for p in pointers], 'and')} may be the same struct or overlap.\n"
-    text += "".join(_fields(name, layout, alone) for name, layout in layouts.items())
+        found.append(f"{_listed([p['name'] for p in pointers], 'and')} may be the same struct or overlap.")
+    return found
+
+
+def hints(report):
+    """Behind the claim: the layout that the pass uses, and what the reader may take for more than it is. Or ""."""
+    if report["abi"] != "struct":
+        return ""
+    s, layouts = report["structs"], report["structs"]["layouts"]
+    text = "".join(_fields(name, layout, len(layouts) == 1) for name, layout in layouts.items())
     if s.get("unread"):
         text += f"The function never reads {_listed(s['unread'], 'or')}.\n"
     text += _layout(layouts)
     if any(f["size"] == 8 for layout in layouts.values() for f in layout["fields"]):
         text += "Pointer fields are numbers here. Nothing is said about the memory that they point to.\n"
-    text += "One thread only: nobody else may change the structs during the call.\n"
-    text += (f"A register has no sign. If the caller reads x{s['result']} as signed, compare the model with the signed "
-             "value.\n")
-    return (text + "C, with <stddef.h>:\n" + _indent(c_lines(layouts)) + "Rust, with std::mem::{align_of, offset_of, size_of}:\n"
-            + _indent(rust_lines(layouts)))
+    return text + (f"A register has no sign. If the caller reads x{s['result']} as signed, compare the model with the signed "
+                   "value.\n")
+
+
+def assertions(report):
+    """The lines that compare the layout with the source, at the end of the message. Or ""."""
+    if report["abi"] != "struct":
+        return ""
+    layouts = report["structs"]["layouts"]
+    return ("ASSERTION LINES for your source. C, with <stddef.h>:\n" + _indent(c_lines(layouts)) +
+            "Rust, with std::mem::{align_of, offset_of, size_of}:\n" + _indent(rust_lines(layouts)))
 
 
 def _indent(text):

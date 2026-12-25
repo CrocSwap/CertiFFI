@@ -49,11 +49,11 @@ HEAD = "layout Demo from image using AAPCS64\n"
 WRITTEN = ("map", "overlap", "fixed")
 READ = "The array must be readable"
 BOUND = "The bound register must hold the element count in all 64 bits, or the end address if the header says endAt"
-LOADED = "with the declared code loaded"
+LOADED = "with exactly the bytes in the file"
 PLAN = "a matching access plan"
-VALID = "For every entry that meets the conditions below"
+VALID = "for every call that meets the conditions"
 SAFE = "Safe requires code in the allowed region"
-POINTER = "must meet the setup conditions listed in docs/MATRIX.md under Processor and system setup"
+POINTER = 'read "What a pass means and assumes" in docs/MATRIX.md'
 ONCE = "readable by the program at one address only, apart from tagged forms"
 TABLES = "hold no page-table entries"
 REACHED = "the declared code includes the code of every function it reaches"
@@ -93,16 +93,17 @@ COMMON = {text: phrase for phrase, texts in {
     PLAN: ["i < t.count ⊢ plan (pc base t i) = some (t.op i, width i)", "i < t.count ⊢ 0 < width i",
            "i < t.count ⊢ t.ValidAt i"],
     SAFE: ["E.Safe", "E.code p w ⊢ E.region p"],
-    "separate from the return target": ["E.code p w ⊢ p ≠ E.ret"],
-    "ending at or below 2^55 and protected": ["E.code p w ⊢ p.toNat + 4 ≤ 2 ^ 55"],
-    "protected from writes including tagged aliases":
+    "does not contain the return address": ["E.code p w ⊢ p ≠ E.ret"],
+    "It ends at or below 2^55": ["E.code p w ⊢ p.toNat + 4 ≤ 2 ^ 55"],
+    "does not overlap the code, also not through a tagged address":
         ["E.code p w, j < 4 ⊢ ¬ TagClosed E.writes (p + BitVec.ofNat 64 j)"],
     "CodeDet requires a unique instruction at each code address": ["CodeDet E.code"],
     VALID: ["At E (site img 0) s", "s.regs._PC = pc", "Cursor E.code s pc w", "Ready s pc w"],
     "Entry requires EL0": ["s.regs.PSTATE.EL = 0#2"],
     "no pending interrupt": ["QuietPend s.regs"],
-    "BTYPE = 0": ["Register.BTypeNext.get (seeReset s).regs = 0#2"],
-    "BTYPE = 0, as after a direct call, or a first instruction on a page that is not BTI-guarded": ["BranchOk s"],
+    # A direct call gives BTYPE = 0 (R3 4d53): the bullet in the message is stronger than the premise.
+    "The function is called directly": ["Register.BTypeNext.get (seeReset s).regs = 0#2"],
+    "covered only if the first page of the function is not BTI-guarded": ["BranchOk s"],
     "well-formed address translation": ["i < 4 ⊢ Step.FetchBacked (seeReset s) (pc + BitVec.ofNat 64 i)"],
     POINTER: ["S3Rebuild.Start Rat fullInventory s c acc w f", "CfgScope (seeReset s)", "userP (seeReset s)",
               "S3HypFullG IsaWitness.Release.Export.FormInventory.fullInventory inv (seeReset s) c acc",
@@ -113,10 +114,33 @@ COMMON = {text: phrase for phrase, texts in {
     "X30 below 2^55": ["E.ret.toNat < 2^55"],
     "to the return address in X30": ["s.regs.gpr[30] = E.ret"],
 }.items() for text in texts}
+# message-4 (R3 067f and 2eb2, boss D3990): these phrases of the old message stand only in the guide's section
+# "What a pass means and assumes", in the guide's own words. Every other premise must be named in the message.
+GUIDE_ONLY = {
+    PLAN: "A **matching access plan** gives the checked operation at each instruction address",
+    SAFE: "**Safe** means instruction addresses are in the allowed region",
+    "CodeDet requires a unique instruction at each code address":
+        "**CodeDet** means each instruction address has only one possible instruction word",
+    "Entry requires EL0": "The processor is at EL0 with a well-formed address translation",
+    "well-formed address translation": "The processor is at EL0 with a well-formed address translation",
+    "no pending interrupt": "No interrupt is pending",
+    UNREADABLE: "The program cannot read the page tables, and they share no 4 KiB page with memory it can write",
+    "physical addresses of fewer than 56 bits": "Physical addresses have fewer than 56 bits",
+    "X30 below 2^55": "The return address is below 2^55"}
+
+
+def guide_section():
+    """The section that CONDITIONS names, with its whitespace made single."""
+    text = (ROOT / "docs/MATRIX.md").read_text()
+    start = text.index("## What a pass means and assumes")
+    end = text.find("\n## ", start + 5)
+    return " ".join(text[start:end if end > 0 else None].split())
+
+
 NORMAL = "j < n ⊢ IsaWitness.Release.Export.ReadReadyView.NormalLeaf (seeReset s₀) (b + BitVec.ofNat 64 j)"
 # Conditions of every load and of every store, for the bytes at b or va.
 LOAD = {"j < n ⊢ V (b + BitVec.ofNat 64 j) = some (d.extractLsb' (8 * j) 8)": BYTES,
-        NORMAL: "ordinary memory", "b.toNat + n ≤ 2 ^ 55": LOW}
+        NORMAL: "No device memory, such as GPU memory, is mapped anywhere in the process", "b.toNat + n ≤ 2 ^ 55": LOW}
 # What every written byte needs, for the bytes at b or va.
 ALIAS = {
     "WriteNoAlias (seeReset s) b n": ONCE,
@@ -181,9 +205,11 @@ def declared(kind, header):
     if kind == "struct":
         # The premise is a definition of the library, `Claim.All`. `test_struct_premise` below names its parts.
         return {"Claim.All s blocks xs": "The caller must supply for t (x0): 0, or the address of 24 readable bytes"}
-    arrays = [(view, 0 if name == "Row" else bits(name) // 8, f"s.regs.gpr[{reg}]", rule, int(size))
+    # `sameLength a` takes the length of the first array.
+    arrays = [(view, 0 if name == "Row" else bits(name) // 8, f"s.regs.gpr[{reg}]", rule, int(size or 0))
               for view, name, reg, rule, size in
-              re.findall(r": (ro|rw|wo)(?:Array|Table) (\w+) @ x(\d+) (length|endAt|fixed) x?(\d+)\)", line)]
+              re.findall(r": (ro|rw|wo)(?:Array|Table) (\w+) @ x(\d+) (?:(length|endAt|fixed) x?(\d+)|sameLength \w+)\)",
+                         line)]
     scalars = [(bits(name), f"s.regs.gpr[{reg}]") for name, reg in re.findall(r": (U\d*) @ x(\d+)\)", line)]
     if not arrays:
         return {f"{reg} = a{i}": MODEL for i, (_, reg) in enumerate(scalars)} if kind == "values" else {}
@@ -223,7 +249,7 @@ def declared(kind, header):
                  (f"{count} = Exit.elem {size} (base0 s) xs.length" if rule == "endAt"
                   else f"{count}.toNat = xs.length"): COUNT}
         if len(arrays) == 2:
-            facts["xs.length = ys.length"] = "If two arrays are declared, they must have equal length"
+            facts["xs.length = ys.length"] = "must both have the number of elements in"
         for i, (name, (_, w, *_)) in enumerate(zip(names, arrays)):
             facts |= {f"(base{i} s).toNat + {w} * xs.length ≤ 2^55": limit, f"(base{i} s).toNat % {w} = 0": ALIGNED,
                       f"i < {name}.length ⊢ ReadOK s (initial s).V (Exit.elem {w} (base{i} s) i) {w} {name}[i]": BYTES}
@@ -405,7 +431,10 @@ def missing(modules, name, text):
             phrase = known.get(premise, "")
             if isinstance(phrase, dict):
                 phrase = phrase[kind]
-            if phrase is not MODEL and (not phrase or phrase not in text):
+            if phrase is MODEL:
+                continue
+            where, look = (guide_section(), GUIDE_ONLY[phrase]) if phrase in GUIDE_ONLY else (text, phrase)
+            if not phrase or look not in where:
                 bad.append(premise)
     return list(dict.fromkeys(bad))
 
@@ -420,7 +449,8 @@ def message(name):
         structs=matrix.struct_text.record("f", matrix.interfaces_for(HEAD + header, kind)[1]["f"]) if kind == "struct" else {},
         value_array=name == "values over array", calls=len(names) > 1, frames={"f": size} if size else {},
         accepted={"certificates": [{"theorem": f"Demo.{n}.certified", "model": n} for n in names],
-                  "claims": [f"{n}: compared" for n in names]}))
+                  "claims": [f"{n}: compared" for n in names],
+                  "interface": [re.sub(r"\s", "", line) for line in header.split("\n") if line.startswith("certify")]}))
 
 
 def generate(header, ops):
@@ -537,6 +567,9 @@ SHAPES = {
                          + KEEP + "models f\n", find_word(False)),
     "search for place or null": ("search", "certify Demo.f (a : roArray U32 @ x0 length x1) (k : U32 @ x2) "
                                  "returns ptr a @ x0 or null" + KEEP + "models f\n", find_word(True)),
+    "search in two of one length": ("search", "certify Demo.f (a : roArray U32 @ x0 length x2) "
+                                   "(b : roArray U32 @ x1 sameLength a) returns ptr a @ x0" + KEEP + "models f\n",
+                                   find_difference(False)),
     "search in two": ("search", "certify Demo.f (a : roArray U32 @ x0 length x2) (b : roArray U32 @ x1 length x2) "
                       "returns ptr a @ x0" + KEEP + "models f\n", find_difference(False)),
     "search in second or null": ("search", "certify Demo.f (a : roArray U32 @ x1 length x2) "
@@ -734,7 +767,7 @@ def Spec (img : Image) (shape : Certify.MultiShape) (f : BitVec 64 → BitVec 64
         for name, (kind, header, _) in SHAPES.items():
             text = message(name)
             framed, calls = FRAMED in header, header.count("certify ") > 1
-            phrases = [POINTER, "page tables that EL0 cannot read"]
+            phrases = [POINTER, VALID]
             phrases += [ONCE, TABLES] if kind in WRITTEN or framed else []
             phrases += ["SP must be a multiple of 16", "at least 16 and at most 2^55", "separate from the code",
                         "The 16 bytes below SP must be readable and writable"] if framed else []
@@ -746,11 +779,55 @@ def Spec (img : Image) (shape : Certify.MultiShape) (f : BitVec 64 → BitVec 64
             if kind not in WRITTEN and not framed:
                 self.assertNotIn(ONCE, text)
 
-    def test_guide_has_the_setup_section(self):
-        file, section = re.search(r"listed in (\S+) under ([^.]+)\.", matrix.SETUP).groups()
-        self.assertTrue(re.search(rf"(?m)^(?:#+ |[-*] )?(?:\*\*)?{section}\b", (ROOT / file).read_text()),
-                        f"{file} has no section {section!r}")
+    def test_guide_has_the_section_of_conditions(self):
+        self.assertIn(f"read {matrix.SECTION} in docs/MATRIX.md", matrix.UNCHECKED)
+        self.assertIn(f"## {matrix.SECTION.strip(chr(34))}", (ROOT / "docs/MATRIX.md").read_text())
+
+    def test_each_guide_phrase_stands_in_the_section(self):
+        """The fixed list keeps its mesh: each phrase once in the section, and a premise whose phrase is lost there
+        is reported."""
+        section = guide_section()
+        for old, phrase in GUIDE_ONLY.items():
+            with self.subTest(phrase=phrase):
+                self.assertEqual(section.count(phrase), 1)
+        name = "scalar"
+        lost = GUIDE_ONLY["no pending interrupt"]
+        with patch(f"{__name__}.guide_section", lambda: section.replace(lost, "")):
+            self.assertEqual(missing(self.made[name], name, message(name)), ["QuietPend s.regs"])
 
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TimeTests(unittest.TestCase):
+    """D4008 (B1): the line on time stands in every pass, whatever the form: a key comparison can leave early."""
+
+    def test_every_form(self):
+        self.assertEqual(len({kind for kind, _, _ in SHAPES.values()}), 10)
+        for name in SHAPES:
+            plain = message(name)
+            if SHAPES[name][0] == "struct":  # `--interrupted` is refused for it.
+                self.assertEqual(plain.count(matrix.TIME), 1)
+                self.assertLess(plain.index(matrix.TIME), plain.index("WHAT IS PROVED"))
+                continue
+            interrupted = matrix.summary(PASSES | dict(
+                abi=SHAPES[name][0], interrupted=dict(symbols=["f"], missing={}),
+                accepted=dict(certificates=[{"theorem": "Demo.f.certified", "model": "f"}], claims=["f: compared"])))
+            for text in (plain, interrupted):
+                with self.subTest(name, interrupted=text is interrupted):
+                    self.assertEqual(text.count(matrix.TIME), 1)
+                    self.assertLess(text.index(matrix.TIME), text.index("WHAT IS PROVED"))
+
+
+PASSES = dict(stage="complete", status="pass", layout="Demo", symbol="f")
+
+
+class NineTests(unittest.TestCase):
+    """D3990, D4023: only these nine conditions stand in the guide alone; any other must be named in the message."""
+
+    def test_the_list_is_fixed(self):
+        self.assertEqual(set(GUIDE_ONLY), {
+            PLAN, SAFE, "CodeDet requires a unique instruction at each code address", "Entry requires EL0",
+            "well-formed address translation", "no pending interrupt", UNREADABLE,
+            "physical addresses of fewer than 56 bits", "X30 below 2^55"})

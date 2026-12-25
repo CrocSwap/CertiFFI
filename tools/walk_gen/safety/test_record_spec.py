@@ -45,9 +45,10 @@ class RecordHeader(unittest.TestCase):
         output = matrix.summary(dict(status="pass", stage="complete", abi="record",
                                      symbol="reduce", layout="Demo", accepted={"certificates": [{"theorem": "Demo.reduce.certified", "model": "total"}],
                                                                                    "claims": ["reduce: Record"]}))
-        self.assertIn("empty, matching and nonmatching", output)
+        # message-4 names no witness inputs; the form's conditions are a bullet of CONDITIONS.
+        self.assertNotIn("Lean also checked", output)
+        self.assertIn("\n- Every declared field must be readable.", output)
         self.assertIn("including padding", output)
-        self.assertNotIn("one scalar", output)
 
     def test_bad_header(self):
         for old, new in (("scale :", "tag :"), ("@ 4", "@ 0"), ("@ 4", "@ 6"),

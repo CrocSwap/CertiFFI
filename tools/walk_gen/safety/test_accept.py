@@ -656,6 +656,12 @@ def plusOne (x : U) : U := if small (x.setWidth 8) (x.setWidth 32) then x + 1 el
         self.assertEqual([d["printed"] for d in part["definitions"]],
                          [None, "fun (x : U) => x", "fun (x : U) => ((helper x) + (↑(1 <<< 0) : U))"])
         self.assertEqual(part["unused"], [])
+        self.assertEqual([d["helpers"] for d in part["definitions"]], [[], [], []])
+        # Row 67: a `where` helper is named, so that the message can say that its print is not shown. A match is not.
+        helped = HEAD + "def f (x : U) : U := step (match x with | 0 => x | y => y)\nwhere step (x : U) : U := x + 1\n" + cert("f")
+        self.build(helped)
+        part, = self.answer(helped)["shown"]
+        self.assertEqual([(d["name"], d["helpers"]) for d in part["definitions"]], [("U", []), ("f", ["f.step"])])
         # Matches have compiled names. Their text is shown without a print. Unused parameters are named.
         self.compile("Gen.Paths", PATHS.replace("x + 1#64", "1#64").format(ns=self.NS))
         self.compile("Gen.Image", IMAGE.format(ns=self.NS))

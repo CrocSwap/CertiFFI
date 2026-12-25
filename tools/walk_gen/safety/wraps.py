@@ -23,7 +23,7 @@ SHOWN = 3      # notes for each definition
 SECONDS = 90
 MEMORY = 9 << 30  # bytes that the run can reserve. Lean uses about half of what it reserves.
 MARK = re.compile(r"--\s*wraps on purpose\b")
-LIMIT = "This is not a proof."
+LIMIT = "This note is not a proof."
 # M6a (D3968): both notes that name an exact number read the inputs as unsigned (R1 64e8).
 UNSIGNED = ("This reads the numbers as unsigned. If they are signed in your program, such as a C `int`, the exact "
             "number can be another one.")
@@ -354,7 +354,9 @@ def _message(found):
     if not wraps:
         lines.append(f"No {'other ' * bool(quiet or skipped)}wrapping found in + - * ^, `sum` or `BitVec.ofNat`, "
                      f"of the kinds that this check looks for, on {found['inputs']} sample inputs for each model. "
-                     + LIMIT + " It does not report every case: for example, not `x + 1` at the largest value, not "
-                     "`x - 100` for an `x` below 100 (the result is then a very large number), not a number that "
-                     "`setWidth` cuts, and not bits lost by a shift.")
+                     + LIMIT + " It does not report every case: for example, not `x + 1` at the largest value or "
+                     "`x + 9` close to it, not "
+                     "`x - 100` for an unsigned `x` below 100, not a number that "
+                     "`setWidth` cuts, and not bits lost by a shift. The certificate itself covers every input, "
+                     "also those for which the model wraps.")
     return "\n".join(lines)

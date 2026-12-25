@@ -46,6 +46,23 @@ class Bits:
     def __rshift__(self, n):
         return Bits(self.value >> n, self.width)
 
+    def __eq__(self, b):
+        return self._same(b, 0) is not None and self.value == b.value
+
+    def __ne__(self, b):
+        return not self == b
+
+    def __lt__(self, b):
+        return self._same(b, 0) is not None and self.value < b.value
+
+    def __le__(self, b):
+        return self._same(b, 0) is not None and self.value <= b.value
+
+    __hash__ = None
+
+    def signed(self):
+        return self.value - (self.value >> self.width - 1 << self.width)
+
 
 class _Resize:
     """`BitVec.setWidth w e` written as an operator that binds tighter than the rest."""
@@ -68,36 +85,82 @@ class _Extend:
         return Bits(x.value - (sign << x.width), self.width)
 
 
+def _group(text, start):
+    """End of the term that begins at `start`: one word, one group, or a word with its group."""
+    j = re.compile(r"[\w#.]*").match(text, start).end()
+    if j < len(text) and text[j] == "(":
+        depth = 0
+        for j in range(j, len(text)):
+            depth += (text[j] == "(") - (text[j] == ")")
+            if not depth:
+                return j + 1
+        require(False, "no concrete example for this exit test")
+    require(j > start, "no concrete example for this exit test")
+    return j
+
+
+def _calls(text):
+    """`BitVec.slt a b` as `slt(a, b)`; also `sle` and `getLsbD`."""
+    while m := re.search(r"BitVec\.(slt|sle|getLsbD) ", text):
+        a = _group(text, m.end())
+        require(text[a:a + 1] == " ", "no concrete example for this exit test")
+        b = _group(text, a + 1)
+        text = f"{text[:m.start()]}{m[1]}({text[m.end():a]}, {text[a + 1:b]}){text[b:]}"
+    return text
+
+
+def _choices(text):
+    """`(if c then a else b)`, the value of a conditional select, as Python writes it."""
+    while (start := text.rfind("(if ")) >= 0:
+        # The last one has no other choice inside, so its two words are the next ones.
+        end = _group(text, start)
+        parts = re.fullmatch(r"\(if (.*) then (.*) else (.*)\)", text[start:end])
+        require(parts, "no concrete example for this exit test")
+        c, a, b = parts.groups()
+        # Marked words, so that an outer choice does not take them for its own.
+        text = f"{text[:start]}(({a}) IF {c} ELSE ({b})){text[end:]}"
+    return text.replace(" IF ", " if ").replace(" ELSE ", " else ")
+
+
+_NAMES = {"Bits": Bits, "Resize": _Resize, "Extend": _Extend, "decide": bool,
+          "slt": lambda a, b: a._same(b, 0) is not None and a.signed() < b.signed(),
+          "sle": lambda a, b: a._same(b, 0) is not None and a.signed() <= b.signed(),
+          "getLsbD": lambda a, k: bool(a.value >> k & 1), "__builtins__": {}}
+
+
 def _evaluator(plan):
     """Evaluate the exit test on candidate inputs. Lean decides the chosen cases again."""
     def translate(text):
         text = _lambda(plan, text, {})
         text = re.sub(r"\((\d+) : Nat\)", r"\1", text)
+        text = _choices(_calls(text))
         text = re.sub(r"BitVec\.setWidth (\d+) ", r"Resize(\1)**", text)
         text = re.sub(r"BitVec\.signExtend (\d+) ", r"Extend(\1)**", text)
         text = re.sub(r"(\d+)#(\d+)", r"Bits(\1,\2)", text)
         for old, new in (("&&&", "&"), ("|||", "|"), ("^^^", "^"), ("~~~", "~"),
-                         ("<<<", "<<"), (">>>", ">>")):
+                         ("<<<", "<<"), (">>>", ">>"), ("≤", "<="), ("(!", "(not ")):
             text = text.replace(old, new)
-        require(re.fullmatch(r"[\w\s()&|^~<>+*,-]*", text) and "BitVec" not in text,
+        words = set(re.findall(r"[^\W\d]\w*", text))
+        require(re.fullmatch(r"[\w\s()&|^~<>=!+*,-]*", text) and
+                all(w in _NAMES or w in ("if", "else", "not") or re.fullmatch(r"x|y|k\d+", w) for w in words),
                 "no concrete example for this exit test")
         return compile(text, "exit test", "eval")
     left = translate(plan.hit.left)
     right = None if plan.hit.rel in ("bit", "nobit") else translate(plan.hit.right)
     if plan.hit.rel in ("bit", "nobit"):
         k = int(plan.hit.right)
-        return lambda values: (eval(left, dict(values, Bits=Bits, Resize=_Resize, Extend=_Extend, __builtins__={}))
+        return lambda values: (eval(left, dict(values, **_NAMES))
                                .value >> k & 1) == (plan.hit.rel == "bit")
     if plan.hit.rel in ("slt", "sle"):
         def order(a, b):
             a, b = ((v ^ 1 << z.width - 1) for v, z in ((a.value, a), (b.value, b)))
             return a < b or plan.hit.rel == "sle" and a == b
-        return lambda values: order(*(eval(side, dict(values, Bits=Bits, Resize=_Resize, Extend=_Extend, __builtins__={}))
+        return lambda values: order(*(eval(side, dict(values, **_NAMES))
                                       for side in (left, right)))
     compare = {"eq": int.__eq__, "ne": int.__ne__, "le": int.__le__, "lt": int.__lt__}[plan.hit.rel]
 
     def hit(values):
-        env = dict(values, Bits=Bits, Resize=_Resize, Extend=_Extend, __builtins__={})
+        env = dict(values, **_NAMES)
         return compare(eval(left, env).value, eval(right, env).value)
     return hit
 

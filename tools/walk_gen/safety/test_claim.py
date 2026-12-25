@@ -6,7 +6,7 @@ from types import SimpleNamespace
 import unittest
 from unittest import mock
 
-from . import call_graph, known_call, linked, test_accept, test_elfwords, test_premises, typed_spec
+from . import call_graph, known_call, linked, matrix, test_accept, test_elfwords, test_premises, typed_spec
 from .matrix import ACCEPT, claim_request, decision, declared_shape, form, interfaces_for
 from .test_accept import BUILT, HEAD, ONE, READY, cert, rendered
 
@@ -43,9 +43,10 @@ class ClaimTests(unittest.TestCase):
     lean, compile = _base.lean, _base.compile
     setUp = test_elfwords.CodeTests.setUp
 
-    def answer(self, words, change=lambda text: text, bits=(64,), result=64):
+    def image(self, words, change=lambda text: text, claimed=64):
         fn = linked._function("bump", AT, words, ())
-        abi = typed_spec.Interface(0, 0)
+        abi = typed_spec.Interface(0, 0, result_bits=claimed)
+        low = "scalarValue x" if claimed == 64 else f"BitVec.extractLsb' 0 {claimed} (scalarValue x)"
         self.compile("Gen.Paths", "import CertiFFI.Card.Entry.CallSafety.LayoutPlan\n"
                      "import CertiFFI.Card.Entry.CallSafety.Return\nimport CertiFFI.Card.Entry.CallSafety.Certify\n"
                      "\nnoncomputable section\n" + linked.emit_image({"bump": fn}, self.NS, "Demo") + "\nend\n")
@@ -53,10 +54,18 @@ class ClaimTests(unittest.TestCase):
         self.compile("Gen.Image", f"import {self.NS}.Gen.Paths\nnoncomputable section\n"
                      f"namespace {self.NS}.Demo.bump\n{OPENS}{spec}\n"
                      "def scalarValue (x : BitVec 64) : BitVec 64 := x + 1#64\n"
-                     "axiom prove (img : Image) (shape : Certify.Shape) (f : BitVec 64 → BitVec 64)\n"
-                     "    (fit : shape = abi) (value : ∀ x, scalarValue x = f x) : Spec img shape f\n"
+                     f"axiom prove (img : Image) (shape : Certify.Shape) (f : BitVec 64 → BitVec {claimed})\n"
+                     f"    (fit : shape = abi) (value : ∀ x, {low} = f x) : Spec img shape f\n"
                      f"end {self.NS}.Demo.bump\nend\n")
-        self.compile("Author", rendered(HEAD + ONE + cert("plusOne"), self.NS))
+
+    def answer(self, words, change=lambda text: text, bits=(64,), result=64, claimed=64):
+        """`claimed` is the width in the certify line and in the claim, `result` the width that is asked for."""
+        author = HEAD + ONE + cert("plusOne")
+        if claimed < 64:
+            author = (f"abbrev U{claimed} := BitVec {claimed}\n" + HEAD + f"def plusOne (x : U) : U{claimed} := (x + 1).setWidth {claimed}\n"
+                      + cert("plusOne").replace("returns x0", f"returns U{claimed} @ x0"))
+        self.image(words, change, claimed)
+        self.compile("Author", rendered(author, self.NS))
         self.compile("Gen.Cases", f"import {self.NS}.Gen.Image\n")
         self.compile("Gen.Witnesses", f"import {self.NS}.Author\n")
         request = dict(symbol="bump", model="plusOne", shape=["BoundShape.mk", False, 0, ["none"], 0, 0], cases=[], interrupted=False,
@@ -89,6 +98,26 @@ class ClaimTests(unittest.TestCase):
             with self.subTest(name):
                 self.refused("is not the scalar claim", SCALAR, replaced(old, new))
         self.refused("is not the scalar claim", SCALAR, bits=(32,))
+
+    def test_width_of_the_result(self):
+        """A claim about 8 or 16 bits passes for no other width, and no other claim passes for it."""
+        for claimed in (8, 16, 32, 64):
+            for asked in (8, 16, 32, 64):
+                with self.subTest(claimed=claimed, asked=asked):
+                    self.refused("depend on axiom .*prove" if claimed == asked else "is not the scalar claim",
+                                 SCALAR, result=asked, claimed=claimed)
+
+    def test_model_wider_than_the_result(self):
+        """For 200 + 100 the caller of a uint8_t function gets 44. A model that says 300 does not fit `returns U8`."""
+        self.image(SCALAR, claimed=8)
+        file = self.dir / "Author.lean"
+        file.write_text(rendered("abbrev U8 := BitVec 8\n" + HEAD + ONE + cert("plusOne").replace("returns x0", "returns U8 @ x0"),
+                                 self.NS))
+        run = self.lean(str(file))
+        self.assertNotEqual(run.returncode, 0)
+        name, has, needs = matrix.wrong_type(run.stdout, ["plusOne"])
+        self.assertEqual((name, needs), ("plusOne", "U → U8"), run.stdout)
+        self.assertRegex(has, r"→ (U|BitVec 64)$")
 
     def caller(self, change=lambda text: text, reaches=("bump",), frame=16):
         """`top` saves x30, calls `bump` and goes on. Only the proofs are missing."""
@@ -214,7 +243,7 @@ FORMS = {
     "Array": ("array", "array to end", "array and scalar", "search with key"),
     "TwoArrays": ("search",),
     "Search": ("search to end", "search to end or null", "search for place", "search for place or null"),
-    "SearchTwo": ("search in two", "search in second or null"),
+    "SearchTwo": ("search in two", "search in two of one length", "search in second or null"),
     "ArrayLoop": ("values over array",),
     "NumberLoop": ("values",),
     "Tables": ("table", "table at any address"),

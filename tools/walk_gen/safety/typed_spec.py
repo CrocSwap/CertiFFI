@@ -141,7 +141,7 @@ class Interface:
             object.__setattr__(self, "input_bits", (64,) * len(self.inputs))
         require(type(self.input_bits) is tuple and len(self.input_bits) == len(self.inputs)
                 and all(type(w) is int and w in (8, 16, 32, 64) for w in self.input_bits)
-                and type(self.result_bits) is int and self.result_bits in (32, 64),
+                and type(self.result_bits) is int and self.result_bits in (8, 16, 32, 64),
                 "invalid scalar widths")
         if self.length is not None:
             require(self.input_bits == (64,) * len(self.inputs) and self.result_bits == 64,
@@ -168,9 +168,17 @@ class Interface:
         require(self.frame == 0 or self.length is None, "a stack frame needs a scalar interface")
 
 
+NARROW = {"U8": 8, "U16": 16, "U32": 32}  # Results of a scalar function that leave upper register bits open.
+
+
 def project(value, bits):
     """Keep high bits arbitrary in the machine input and observe only the declared width."""
     return value if bits == 64 else f"(({value}).extractLsb' 0 {bits})"
+
+
+def narrowed(proof, bits):
+    """A proof about a whole register, for its low bits."""
+    return proof if bits == 64 else f"(congrArg (fun z : BitVec 64 => z.extractLsb' 0 {bits}) {proof})"
 
 
 def _bits(element, array=False):
@@ -231,7 +239,7 @@ def header_error(text):
                 "A search that may stop early takes one or two arrays and has no loop clause. A second "
                 "array uses the same length register, or sameLength xs after an endAt bound.")
     if "returns" not in header:
-        return "returns clause missing. Expected returns x0 or returns U32 @ x0."
+        return "returns clause missing. Expected returns x0, or returns U8, U16 or U32 @ x0."
     if not re.search(r"\bframe [0-9]+ keeps abi\b", header):
         return ("frame or keeps clause unsupported. Expected frame 0 keeps abi. A scalar function that "
                 "stores below SP needs its size in bytes, for example frame 16 keeps abi. See Stack frames in the guide.")
@@ -253,14 +261,19 @@ def interfaces(source: str, *, strict=False) -> tuple[str, dict[str, Interface]]
         require(len(names) == len(set(names)), "duplicate argument name")
         bits = _bits(m["element"], array=bool(length))
         width = bits // 8 if length else 8
-        require(not m["ret"] or m["ret"] == "U32", "expected returns xN or returns U32 @ xN")
+        require(m["ret"] in (None, *NARROW), "expected returns xN, or returns U8, U16 or U32 @ xN. For a signed result "
+                "use the U type of the same width, for example returns U8 @ x0 for int8_t. The bits are the same, and "
+                "the C caller reads them as a signed number")
+        require(not length or m["ret"] in (None, "U32"), "a narrow result of 8 or 16 bits needs a scalar function. "
+                "Write returns x0 and let the model return a U. The C caller of a uint8_t or uint16_t function sees only "
+                "the low 8 or 16 bits of that value")
         widths = (64 if length else bits, *(_bits(ty) for _, ty, _ in more))
         result[m["symbol"]] = Interface(
             int(m["input"][1:]), int(m["result"][1:]),
             None if length is None else int(length[1:]), int(m["frame"]),
             end=m["bound"] == "endAt", width=width,
             extra_inputs=tuple(int(reg[1:]) for _, _, reg in more),
-            input_bits=widths, result_bits=32 if m["ret"] else 64)
+            input_bits=widths, result_bits=NARROW.get(m["ret"], 64))
         if strict:
             stop = matches[i + 1].start() if i + 1 < len(matches) else len(masked)
             _check_model(m, masked[m.end():stop])

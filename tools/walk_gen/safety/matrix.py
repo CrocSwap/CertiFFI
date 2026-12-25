@@ -14,9 +14,9 @@ from textwrap import indent
 import time
 
 from . import (call_graph, certification, divide_value, elfwords, exit_spec, flags, known_call, linked, map_spec,
-               map_witnesses, record_spec, request_text, result_regs, struct_spec, struct_text, struct_witnesses, table_spec,
-               typed_spec, user_text, value_loop,
-               value_tactic, value_trace, wraps, write_spec)
+               map_witnesses, record_spec, request_text, result_regs, sign_tests, struct_spec, struct_text,
+               struct_witnesses, table_spec, typed_spec, user_text, value_loop, value_tactic, value_trace, wraps,
+               write_spec)
 from . import interrupted as interrupts
 from .loop_memory import EXTENDS_PRE
 from .certification import form
@@ -67,6 +67,29 @@ def reordered(certify, parameters):
     return (ours, theirs) if ours != theirs else None
 
 
+def renamed(model, certify, parameters):
+    """Row 23 (runtime-arch/d3552/pass-lines.md no. 4, R3 b779): the places where the certify line and the model use
+    different names, only among arguments of a type that stands there at least twice. Else ""."""
+    header = [(ours, " ".join(t.split()), reg) for ours, t, reg in
+              re.findall(r"\(([^\s():]+)\s*:\s*((?:\([^()]*\)|[^()@])*?)\s*@\s*(x\d+)", certify)]
+    # `U` is `BitVec 64`, and two arrays can be swapped although only one of them is written to. Lean gives the line
+    # without its spaces.
+    widths = {name.replace(" ", ""): bits for name, bits in _WIDTHS.items()}
+
+    def same(kind):
+        array, word = re.fullmatch(r"((?:ro|rw)Array)?(.*)", re.sub(r"[\s()]", "", kind)).groups()
+        return bool(array), widths.get(word) or (int(word[1:]) if re.fullmatch(r"[UI](?:8|16|32|64)", word) else word)
+    types = [same(t) for _, t, _ in header]
+    pairs = [(ours, t, reg, theirs) for (ours, t, reg), theirs in zip(header, parameters)
+             if ours != theirs and not theirs.startswith("_") and types.count(same(t)) > 1]
+    if not pairs:
+        return ""
+    # An array is named without its register.
+    said = ", ".join(f"`{ours}`{'' if 'Array' in t else f' ({reg.upper()})'} is `{theirs}`" for ours, t, reg, theirs in pairs)
+    return (f"The certify line and `{model}` use different names: {said}. The tool goes by their order, not by their "
+            f"names. Check that {'they mean' if len(pairs) == 1 else 'each pair means'} the same.\n")
+
+
 def other_result(text, certify):
     """What a C caller gets wrong about a certify line, as Lean read it, whose result is not in x0. Else None."""
     line = re.sub(r"\s+", "", certify)
@@ -86,40 +109,51 @@ def other_result(text, certify):
 SHOWN = 60  # Lines of the author file in the pass message. The result file has all of them.
 
 
-AGREES = ("The exact statement (`Spec`) was written by the generator. Lean proved that it gives the library's "
-          "claim for this kind of function, with the registers, bounds and overlap of your certify line. The "
-          "library's claim does not come from the generator.")
 # R3 17a8 (2): the model under PASS was judged by nobody.
 UNJUDGED = "The tool does not check that this model is what was asked for. Compare the two yourself.\n"
 FIRST_ONLY = ("Only the second theorem, about interrupted calls, failed. Without `--interrupted` you may still "
               "get the certificate for runs without interruption. It says nothing about interrupted calls.")
 
 
-def shown(parts, spec):
+def shown(parts, asked):
     """The declarations that a pass speaks about, for the reader to check. `accept.lean` took them from the
-    author file as it was compiled, and Lean's print from the compiled definitions."""
+    author file as it was compiled, and Lean's print from the compiled definitions. `asked` is the line on the
+    request that follows the model (asked_line)."""
     definitions = {d["name"]: d for p in parts for d in p["definitions"]}
     layouts = dict.fromkeys(p["layout"] for p in parts if p["layout"])
     # A definition inside a namespace gets its full name in front.
     texts = [*layouts, *(d["text"] if d["name"] == d["written"] else f"{d['name']}:\n{d['text']}"
                          for d in definitions.values()), *(p["certify"] for p in parts)]
-    text = "Your claim and your model, as they stand in the author file:\n"
+    text = "YOUR CLAIM AND YOUR MODEL, as they stand in the author file:\n"
     if sum(t.count("\n") + 1 for t in texts) > SHOWN:
-        text += ("    " + ", ".join(definitions) + "\n" + UNJUDGED + spec + "WARNING: The text is longer than " + str(SHOWN) + " lines, so it is not "
+        model = [p["certify"].split()[-1] for p in parts]
+        text += ((f"Model: {model[0]}" if len(model) == 1 else f"Models in the same order: {', '.join(model)}")
+                 + ", as defined in the author file.\n")
+        text += ("    " + ", ".join(definitions) + "\n" + asked + "WARNING: The text is longer than " + str(SHOWN) + " lines, so it is not "
                  "shown here. Read it in result.json under \"shown\" before you rely on this pass.\n")
     else:
         text += indent("\n".join(texts), "    ") + "\n"
         prints = [f"{n} := {d['printed']}" for n, d in definitions.items() if d["printed"]]
         if prints:
             text += "How Lean reads your definitions, with all brackets:\n" + indent("\n".join(prints), "    ") + "\n"
-        text += UNJUDGED + spec
+        # Row 67 (R3's words): Lean's print of a `where` helper is not shown.
+        for h in dict.fromkeys(h for d in definitions.values() for h in d.get("helpers", ())):
+            text += f"The helper `{h}` is shown only as you wrote it, not with the brackets as Lean reads them.\n"
+        text += asked
     model = [p["certify"].split()[-1] for p in parts]
     compiled = [f"`{n}`" for n, d in definitions.items() if not d["printed"] and not d["type"]]
     if compiled:
         text += (f"WARNING: Lean's reading of {', '.join(compiled)} is not shown, because Lean rewrites a match or a "
                  "recursion. Read your own text of it.\n")
-    for name in dict.fromkeys(l for p in parts for l in p["letters"]):
-        text += f"WARNING: The name {name}. It may look like another letter. Check that you mean this name.\n"
+    return text
+
+
+def shown_warnings(parts):
+    """The warnings about the names and arguments of the shown text. They stand above the request and the claim
+    (R3 1bf7, notes.md)."""
+    model = [p["certify"].split()[-1] for p in parts]
+    text = "".join(f"WARNING: The name {name}. It may look like another letter. Check that you mean this name.\n"
+                   for name in dict.fromkeys(l for p in parts for l in p["letters"]))
     return text + "".join(
         f"WARNING: `{m}` never uses its argument{'s' if len(p['unused']) > 1 else ''} "
         f"{', '.join(f'`{a}`' for a in p['unused'])}. "
@@ -652,6 +686,32 @@ def author_errors(log):
     return body
 
 
+def wrong_type(detail, models):
+    """If the type of a model does not fit the certify line: (model, its type, the type that is needed). Else None.
+
+    Lean then goes on with a hole in place of the model, so the goals after this error say nothing.
+    """
+    m = re.search(r"(?:Application type|: Type) mismatch(?:: The argument)?\n  (\S+)\nhas type\n((?:  .*\n)+)"
+                  r"but is expected to have type\n((?:  .*(?:\n|$))+)", detail)
+    return [" ".join(part.split()) for part in m.groups()] if m and m[1] in models else None
+
+
+def other_widths(has, needs, text):
+    """The names in the type of a model that the author file defines as a BitVec of another width than the one needed
+    there: [(name, width)]. For example `abbrev U8 := BitVec 32`."""
+    code = typed_spec._headers(text)
+    widths = {m[1]: int(m[2]) for m in re.finditer(r"(?m)^\s*(?:abbrev|def)\s+(\w+)\s*(?::\s*Type\s*)?:=\s*\(?BitVec\s+(\d+)\)?\s*$", code)}
+    def parts(kind):
+        return [part.strip(" ()") for part in kind.split("→")]
+    def width(part):
+        m = re.fullmatch(r"BitVec\s+(\d+)", part)
+        return int(m[1]) if m else widths.get(part)
+    if len(parts(has)) != len(parts(needs)):
+        return []
+    return list(dict.fromkeys((mine, widths[mine]) for mine, other in zip(parts(has), parts(needs))
+                              if mine in widths and width(other) not in (None, widths[mine])))
+
+
 def value_goals(detail):
     """Only print remaining goals, without elaborator traces or context dumps."""
     goals = []
@@ -806,8 +866,6 @@ def loop_goals(detail):
 
 def summary(report):
     result = _summary(report)
-    if report["status"] == "pass" and "wraps" in report:
-        result += "\n" + wraps.message(report["wraps"])
     if report["status"] != "pass" and "request" in report:
         result += "\n" + request_text.block(report["request"], False).rstrip("\n")
     if report.get("preview"):
@@ -829,13 +887,8 @@ INTERRUPTED = (
     "the low 128 bits) and declared memory as the certified run, and on the way none of its instructions "
     "changes any byte that the program can read and that lies outside the area the certificate allows. A "
     "signal handler on this thread, a debugger that changes registers and a system call are not covered. It "
-    "does not promise that the execution returns. Read \"Interrupted runs\" in docs/MATRIX.md before you rely on it.")
-# Text 33 point 1 (D3875): every pass, beside the memory conditions.
-RESIDENT = ("All pages of the code, arrays, tables and stack frame must already be in memory when the function is "
-            "entered, and those that it may write must already be writable. Otherwise this pass does not cover the call.")
-# Text 25: directly after "... preserved."
-OTHERS = ("The certificate says nothing about a call during which another thread, another process or a signal handler "
-          "changes memory that the function reads or writes.")
+    "does not promise that the execution returns.")
+READ_INTERRUPTED = "Read \"Interrupted runs\" in docs/MATRIX.md before you rely on it."
 # Hint E: only if the model has one of the signs on words.
 # Hint E (D3914, R3's words; D3922): each sign on words, and where the other reading stands. No form of our own: a
 # text search does not know the operands, and a copied `a.slt b` for `b < a` turns a maximum into a minimum (HB-5).
@@ -845,11 +898,56 @@ OTHERS = ("The certificate says nothing about a call during which another thread
 _UNSIGNED = ("<", "<=", "≤", ">", ">=", "≥", "/", "%", ">>>", "ult", "ule", "udiv", "umod")
 _SIGNED = ("slt", "sle", "toInt", "sshiftRight", "sdiv", "srem", "smod")
 _TABLE = 'docs/MATRIX.md, section "Comparisons"'
-SETUP = ("The processor and system must meet the setup conditions listed in docs/MATRIX.md under "
-         "Processor and system setup. For example, the processor must have FEAT_LSE2 and must not "
-         "have FEAT_MTE2. The program must run directly under an operating system kernel at EL2 (VHE host "
-         "mode). A kernel at EL1 is covered only on a processor without EL2. A program inside a "
-         "virtual machine is outside this guarantee.")
+# message-4 (R3 d3959/message-4-*.txt, D3979, D3990), line 3 and the fixed bullets of CONDITIONS. The section named
+# in CONDITIONS holds the certificate's other conditions (test_premises.GUIDE_ONLY).
+# D4041 (R3 de23, tasks-745b REPORT6): near the top in every form; the block by the claim stays as it is.
+NOT_ASKED = "The tool does not check that your model is what was asked for."
+PLACES = ("This pass does not cover a program in a virtual machine, as on many rented servers, or a processor without "
+          "FEAT_LSE2 or with FEAT_MTE2. More conditions are below.")
+DEPENDS = ("The part of the result that this pass checks depends only on the arguments in the certify line. If your "
+           "function has another argument, or another part of one, that has no effect on it. Check that this is what "
+           "was asked for.")
+TIME = "This pass says nothing about time. It does not show that the function is constant-time."
+SECTION = '"What a pass means and assumes"'
+UNCHECKED = f"CONDITIONS, not checked by the tool. Only a selection: read {SECTION} in docs/MATRIX.md."
+BULLETS = (
+    "The code of the function, and of every function that it calls, is in memory at the address in the file, with "
+    "exactly the bytes in the file, so without patches or software breakpoints. It ends at or below 2^55 and does not "
+    "contain the return address. What the function may write, such as an array or its stack frame, does not overlap "
+    "the code, also not through a tagged address.",
+    "All pages of the code, and of the arrays, tables and stack frame that the certify line declares, must already be "
+    "in memory when the function is entered, and those that it may write must already be writable.",
+    "No other thread, other process or signal handler changes memory that the function reads or writes.",
+    "The function is called directly. A call through a function pointer or a PLT stub is covered only if the first "
+    "page of the function is not BTI-guarded.",
+    "No device memory, such as GPU memory, is mapped anywhere in the process, even if the function doesn't use it.",
+    "The program runs directly under a kernel at EL2. The guide lists more conditions on processor and kernel.")
+
+
+def preserved(report):
+    """What a call keeps, in one place (sve-b 64e8: the vector land gives its own ending here)."""
+    return "SP, X18 to X30 and the low 128 bits of V0 to V31"
+
+
+def asked_line(report):
+    """What follows the model about the request (R3 notes.md, 21:10Z). A recorded request stands above the claim and
+    says by itself that it was not compared, so then nothing follows."""
+    status = report.get("request", {}).get("status")
+    if status == "missing":
+        return ("The tool does not check that this model is what was asked for. REQUEST: NONE RECORDED. If somebody "
+                f"asked for this function, put their words, unchanged, at the top of the author file, each line after "
+                f"{request_text.MARK}.\n")
+    if status in (None, "withheld", "unreadable"):
+        return UNJUDGED
+    return ""
+
+
+def asked_block(report):
+    """A recorded, withheld or unreadable request, directly above the claim."""
+    found = report.get("request")
+    return request_text.block(found, True) if found and found["status"] != "missing" else ""
+
+
 
 
 def uninterrupted(report):
@@ -859,8 +957,9 @@ def uninterrupted(report):
     if report.get("abi") == "struct":
         return f"This pass covers only {without} On Linux an interrupt can come at any time. {struct_text.INTERRUPTED}\n"
     if "interrupted" not in report:
+        # message-4 (D3979): what `--interrupted` covers, and that signals stay out.
         return (f"This pass covers only {without} On Linux an interrupt can come at any time. With `--interrupted` "
-                "the tool also tries to prove what holds then.\n")
+                "the tool also tries to prove what holds after interrupts and page faults, but not after signals.\n")
     asked = report["interrupted"]
     if not asked.get("symbols"):
         return (f"This pass covers only {without} On Linux an interrupt can come at any time. The tool found no "
@@ -872,54 +971,517 @@ def uninterrupted(report):
 
 
 def files(report):
-    """Text 33 point 2: which files the pass is about. The values are those of before.json."""
+    """Text 33 point 2 in message-4's words (R3 067f): which functions, at which addresses, in which files. The
+    addresses are those that the certificates use: run_case gave them to accept.lean, and Lean compared them."""
     if "files" not in report:
         return ""
     f = report["files"]
+    at = report.get("addresses", {})
+    functions = [c["theorem"].split(".")[-2] for c in report["accepted"]["certificates"]]
+    named = [f"`{fn}`" + (f" at {at[fn]:#x}" if fn in at else "") for fn in functions]
+    if len(functions) == 1:
+        about = f"the function {named[0]}"
+        copies = f"copies of `{functions[0]}`"
+    else:
+        about = "the functions " + ", ".join(named[:-1]) + " and " + named[-1]
+        copies = "copies of these functions"
     local = ", with local changes" if f["local"] else ""
-    return (f"Program file: {f['elf']}, sha256 {f['elf_sha256']}. Author file: {f['author']}, sha256 "
-            f"{f['author_sha256']}. CertiFFI commit {f['head']}{local}. This pass is about this program file only. "
-            "If the file that you use has another hash, run the tool again.\n")
+    return (f"This pass is about {about} in {f['elf']} (sha256 {f['elf_sha256']}). It does not cover another build, "
+            f"or {copies} that the compiler put into other functions. If the file that you use has another hash, or "
+            "if you now have a newer commit of CertiFFI, run the tool again.\n"
+            f"Author file: {f['author']}, sha256 {f['author_sha256']}.\n"
+            f"CertiFFI commit {f['head']}{local}.\n")
 
 
-_NARROW = re.compile(r"^certify(?:\w+\.)*(\w+)\(.*\)returns(?:\w+:)?[UI](8|16|32)@x(\d+)")
+_NARROW = re.compile(r"^certify(?:\w+\.)*(\w+)\(.*\)returns(?:\w+:)?([UI])(8|16|32)@x(\d+)")
 
 
 def narrow(report):
     """Hint D: one line for each result narrower than 64 bits, with its register and bits, and what a caller sees."""
     found = [m.groups() for line in report["accepted"].get("interface", ()) if (m := _NARROW.match(line))]
-    several = len(report["accepted"]["certificates"]) > 1
-    return "".join(f"{'For ' + fn + ', t' if several else 'T'}he result is in {f'W{reg}, ' * (bits == '32')}the low {bits} bits of X{reg}. "
-                   f"Bits {bits} to 63 of X{reg} are not checked. "
+    several, scalars = len(report["accepted"]["certificates"]) > 1, result_regs.scalars(report)
+    return "".join(f"{'For ' + fn + ', t' if several else 'T'}his pass checks only {f'W{reg}, ' * (bits == '32')}the low {bits} bits of X{reg}. "
+                   f"Bits {bits} to 63 of X{reg} are not checked. {result_regs.wider(bits, reg)} "
                    "If your function returns a small struct, another field can be there."
-                   + (" " + result_regs.BYTES if bits == "32" else "") + "\n"
-                   for fn, bits, reg in found)
+                   + result_regs.seen(bits, fn in scalars) + result_regs.BOOL * (kind + bits == "U8") + "\n"
+                   for fn, kind, bits, reg in found)
+
+
+# M1 (D3968, R3 last-words.md): a plain 64-bit argument may be a pointer in the source. U, W and BitVec 64 are the
+# 64-bit scalar types of the certify line (typed_spec._bits); arrays, `ptr` results and narrow types are not meant.
+_PLAIN = re.compile(r"\((\w+):(?:U|W|\(?BitVec64\)?)@x\d+\)")
+
+
+def pointers(report):
+    """M1: one line for each function with plain 64-bit arguments, or ""."""
+    lines = report["accepted"].get("interface", ())
+    several = len(report["accepted"]["certificates"]) > 1
+    out = ""
+    for line in lines:
+        names = [f"`{name}`" for name in _PLAIN.findall(line)]
+        if not names:
+            continue
+        who = names[0] if len(names) == 1 else "one of " + ", ".join(names[:-1]) + " and " + names[-1]
+        head = f"For `{re.match(r'certify(?:\w+\.)*(\w+)', line)[1]}`: " if several else ""
+        out += (f"{head}If {who} is a pointer in your function, this pass is about the address, not about what is "
+                "stored there.\n")
+    return out
+
+
+# M8 (H3.3, R3 last-words.md): LSLV, LSRV and ASRV, the shifts by a register (data processing, two sources). RORV is
+# left out: the last two sentences speak of shifts, not rotations.
+SHIFTS = ("The code shifts by a number that it gets at run time. The processor uses only the remainder of this number "
+          "after division by the width, 32 or 64. So a shift by the full width changes nothing. In C such a shift is "
+          "undefined.")
+
+
+# Row 25 (R3 de35): vm.mmap_min_addr is 32768 on the GB10 (measured 19:52Z).
+LOWEST = 0x8000
+
+
+def low_address(fn, address):
+    return (f"`{fn}` lies at address {address:#x} in the program file. Linux on our GB10 doesn't let an ordinary "
+            "program use addresses below 0x8000, so the function can't run there. Link the program at the normal "
+            "address of your linker")
+
+
+# Row 68 (R3 7a54): an argument, an array pointer or a length that the certify line reads from X8 to X17.
+_REGISTERS = re.compile(r"\((\w+):(?:\([^()]*\)|[^()@])*@x(\d+)(?:(length|endAt)x(\d+))?")
+
+
+def high_registers(report):
+    """Row 68: a warning for each certify line that reads something from X8 to X17, where C passes nothing."""
+    lines = report["accepted"].get("interface", ())
+    several = len(report["accepted"]["certificates"]) > 1
+    out = ""
+    for line in lines:
+        read = []
+        for name, reg, kind, bound in _REGISTERS.findall(line):
+            if 8 <= int(reg) <= 17:
+                read.append(f"`{name}` from X{reg}")
+            if kind and 8 <= int(bound) <= 17:
+                read.append(f"the {'length' if kind == 'length' else 'end'} of `{name}` from X{bound}")
+        if not read:
+            continue
+        head = f"For `{re.match(r'certify(?:\w+\.)*(\w+)', line)[1]}`: t" if several else "T"
+        both = read[0] if len(read) == 1 else ", ".join(read[:-1]) + " and " + read[-1]
+        out += (f"WARNING: {head}he certify line reads {both}. A call from C passes no "
+                f"argument{'s' if len(read) > 1 else ''} there: it uses X0 to X7. So if C calls this function, this "
+                "pass does not say which result it gets for its arguments.\n")
+    return out
+
+
+def shifts_at_run_time(words):
+    """Whether one of the words is LSLV, LSRV or ASRV, in 32 or 64 bits."""
+    return any((w & 0x7FE0F000) == 0x1AC02000 and (w >> 10) & 3 != 3 for w in words)
+
+
+SAME = " If two arrays are declared, they must have equal length."
+_ARRAYS = re.compile(r"\((\w+):\w*Array\w*@x\d+(?:(length|endAt)x(\d+)|sameLength(\w+))\)")
+_ANY_ARRAY = re.compile(r"\(\w+:\w*Array")
+
+
+def same_length(report):
+    """M3 (D3968, R3 last-words.md): two arrays of a search with one length register, named. Without the certify lines,
+    or with endAt, the general sentence stays. Every line with two or more arrays gets one of the two (R1 0c8c)."""
+    lines = report["accepted"].get("interface", ())
+    if not lines:
+        return SAME
+    several = len(report["accepted"]["certificates"]) > 1
+    out = ""
+    for line in lines:
+        arrays = _ARRAYS.findall(line)
+        if len(_ANY_ARRAY.findall(line)) < 2:
+            continue
+        # The first array names the length; each other one has the same register or `sameLength` of an earlier one.
+        first = arrays[0] if arrays else ("", "", "", "")
+        same = (len(arrays) == len(_ANY_ARRAY.findall(line)) and first[1] == "length"
+                and all((kind == "length" and reg == first[2]) or (not kind and other in [a[0] for a in arrays[:i]])
+                        for i, (_, kind, reg, other) in enumerate(arrays[1:], 1)))
+        if not same:
+            out += SAME if SAME not in out else ""
+            continue
+        names = [f"`{name}`" for name, *_ in arrays]
+        both = ", ".join(names[:-1]) + " and " + names[-1]
+        head = f"For {re.match(r'certify(?:\w+\.)*(\w+)', line)[1]}, " if several else ""
+        out += (f" {head}{both} must {'both' if len(names) == 2 else 'all'} have the number of elements in "
+                f"X{first[2]}. If your function gets a length of its own for each, this pass does not compare them.")
+    return out
+
+
+# D4010/D4016 (R3 bb4e): an order sign counts in its own piece of a line, cut at the connectives, `if`, `then`, `else`,
+# `:=`, `;` and commas. A piece is left out if it shows natural numbers: .toNat, .toInt, .length, .size, fuel, or, directly
+# beside the order sign, a name that the same definition declares as Nat.
+_PIECES = re.compile(r"∧|∨|&&|\|\||\bif\b|\bthen\b|\belse\b|:=|;|,")
+_NATURAL = re.compile(r"\.(toNat|toInt|length|size)\b|\bfuel\b")
+_NAT_NAMES = re.compile(r"\(((?:[^\W\d][\w']*\s+)*[^\W\d][\w']*)\s*:\s*(?:Nat|ℕ)\s*\)")
+
+
+MARK_WRAPS = wraps.MARK
+_WIDTHS = sign_tests.WIDTHS
+
+
+# Row 65 (R3 row65.txt, D4044): the author's own line for a number that is cut, and for an argument minus a written
+# number. A text search, like row 52; the wrapping check's own notes and row 52's come first.
+_WRITTEN = r"0[xX][0-9a-fA-F]+(?:#\d+)?|\d+(?:#\d+)?"
+_CUTS = ("setWidth", "zeroExtend", "truncate")
+_BEFORE = ("(", "[", ",", "=", "<", ">", "≤", "≥", ":=", "∧", "∨", "&&", "||", "=>", "then", "else", "if")
+
+
+def _value(written):
+    number = written.split("#")[0]
+    return int(number, 16) if number[:2] in ("0x", "0X") else int(number, 10)  # 010 is ten, as in Lean.
+
+
+def _group_back(line, end):
+    """The start of the operand that ends at `end`: a bracketed group or a dotted name."""
+    if end > 0 and line[end - 1] in ")]":
+        depth, i = 0, end - 1
+        while i >= 0:
+            depth += {")": 1, "]": 1, "(": -1, "[": -1}.get(line[i], 0)
+            if depth == 0:
+                break
+            i -= 1
+        if i < 0:
+            return None
+        m = re.search(r"[\w'.?!]*$", line[:i])
+        return i - len(m[0]) if m[0] and not m[0].endswith(".") else i
+    m = re.search(r"[\w'.?!]+$", line[:end])
+    start = end - len(m[0]) if m else None
+    # `xs[0]!.amount`: the name goes on behind a bracket.
+    return _group_back(line, start) if m and start and line[start] in ".?!" and line[start - 1] in ")]" else start
+
+
+def _group_forward(line, start):
+    """The end of the operand that starts at `start`: a bracketed group or a dotted name."""
+    if start < len(line) and line[start] in "([":
+        depth = 0
+        for i in range(start, len(line)):
+            depth += {"(": 1, "[": 1, ")": -1, "]": -1}.get(line[i], 0)
+            if depth == 0:
+                return i + 1
+        return None
+    m = re.match(r"[\w'.?!]+", line[start:])
+    return start + len(m[0]) if m else None
+
+
+def _arithmetic_width(operand, width):
+    """The width of arithmetic on arguments that all have one width, such as `(a + b)`, or None."""
+    if "++" in operand or not re.fullmatch(r"(?:[\w'\s()+*/%#-]|&&&|\|\|\||\^\^\^|~~~|<<<|>>>)+", operand):
+        return None
+    widths = {width(v) for v in re.findall(r"(?<![\w'#])[^\W\d][\w']*", operand)}
+    widths |= {int(n) for n in re.findall(r"#(\d+)", operand)}
+    return widths.pop() if len(widths) == 1 else None
+
+
+def _wider(code, bits):
+    """Whether the author file may use a word of more than `bits` bits. In doubt it says yes: a width that is no written
+    number, words put together, or a type of the tool with more bits."""
+    if re.search(r"\+\+|#\s*(?![\d\[\s])|#0[xXbBoO]|\b(?:append|concat|cons|replicate|shiftLeftZeroExtend)\b|<<<\s*\(?\s*BitVec\b", code):
+        return True
+    named = rf"\b(?:BitVec|signExtend|ofNat|ofInt|allOnes|twoPow|{'|'.join(_CUTS)})\b(?!\.)\s*(\d+(?!\w))?"
+    return (any(not m[1] or int(m[1]) > bits for m in re.finditer(named, code))
+            or any(int(n) > bits for n in re.findall(r"#(\d+)|\b[A-Z](\d+)\b", code) for n in n if n)
+            or any(w > bits and re.search(rf"\b{re.escape(name)}\b", code) for name, w in sign_tests.widths(code).items()))
+
+
+def _signed(code, name, kind):
+    """Whether a name of the author file stands for a signed number: by its type, or by a signed operation on it."""
+    ops = "toInt|slt|sle|sdiv|srem|sshiftRight|signExtend"
+    return bool(re.fullmatch(r"I(?:8|16|32|64)", kind) or re.search(
+        rf"(?<![\w']){re.escape(name)}\.(?:{ops})\b|\b(?:slt|sle|sdiv|srem)\s+\(?(?:\w+\.)*{re.escape(name)}(?![\w'.])", code))
+
+
+def own_lines(text):
+    """Row 65: the places for the notes on a cut number and on an argument minus a written number, in the order of
+    the author file. Each place: kind ("cut" or "minus"), model, line, text as written, and its numbers."""
+    raw = text.split("\n")
+    blank = typed_spec._headers(text)
+    code = blank.split("\n")
+    # Row 71: the places that a note on the sign names, as offsets in the file.
+    signs, offset = [p["span"] for p in sign_tests.tests(blank)], 0
+    widths = sign_tests.widths(blank)
+    # The fields of the records with their types; a name with two types is not known.
+    fields = {}
+    for name, kind in re.findall(r"([^\W\d][\w']*)\s*:\s*([UI](?:8|16|32|64))\s*@\s*\d", blank):
+        fields[name] = kind if fields.get(name, kind) == kind else ""
+    again, model = {}, None
+    for line in code:
+        if m := re.match(r"\s*(?:def|abbrev)\s+([\w'.]+)", line):
+            model = m[1]
+        elif re.match(r"\s*(certify|layout|theorem|namespace|end|open|section)\b", line):
+            model = None
+        if model is not None:
+            # R1 5537 no. 3: a name bound again by `let` or `fun` may be a natural number there.
+            for m in re.finditer(r"\blet\s+(?:mut\s+|rec\s+)?([^:=←]*?)(?::|=|←|$)|(?:\bfun\b|λ)([^=↦]*?)(?:=>|↦|$)", line):
+                again.setdefault(model, set()).update(re.findall(r"[\w']+", m[1] or m[2] or ""))
+    out, model, head, binders, last = [], None, 0, {}, ""
+    for number, line in enumerate(code, 1):
+        previous, first = last, offset
+        offset += len(line) + 1
+        if line.strip():
+            last = line.rstrip()
+        if m := re.match(r"\s*(?:def|abbrev)\s+([\w'.]+)", line):
+            model, head, binders = m[1], number, {}
+        elif re.match(r"\s*(certify|layout|theorem|namespace|end|open|section)\b", line):
+            model = None
+        if model is None or MARK_WRAPS.search(raw[number - 1]) or MARK_WRAPS.search(raw[head - 1]):
+            continue
+        for names, kind in re.findall(r"\(([\w'\s]+):\s*([^()@:]+?)\s*\)", line):
+            binders |= dict.fromkeys(names.split(), " ".join(kind.split()))
+        width = lambda v: widths.get(binders.get(v, "")) or widths.get(re.sub(r"^I(?=\d+$)", "BitVec ", binders.get(v, "")))
+        for m in re.finditer(rf"\.({'|'.join(_CUTS)})\s+(\d+)\b|\b(?:BitVec\.)?({'|'.join(_CUTS)})\s+(\d+)\s+", line):
+            if m[1]:
+                start, end, n = _group_back(line, m.start()), m.end(), int(m[2])
+                operand = line[start:m.start()] if start is not None else None
+            else:
+                if m.start() > 0 and line[m.start() - 1] == ".":
+                    continue
+                start, end, n = m.start(), _group_forward(line, m.end()), int(m[4])
+                operand = line[m.end():end] if end is not None else None
+            if operand is None:
+                continue
+            field = re.fullmatch(r"[\w'.\[\]!]+\.([^\W\d][\w']*)", operand)
+            kind = fields.get(field[1], "") if field else ""
+            known = (int(kind[1:]) if kind else
+                     _arithmetic_width(operand, lambda v: None if v in again.get(model, ()) else width(v)))
+            name = field[1] if kind else operand
+            if known and n > known and re.fullmatch(r"[\w']+", name) and _signed(blank, name, kind or binders.get(name, "")):
+                out.append(dict(kind="longer", model=model, line=number, text=" ".join(line[start:end].split()),
+                                bits=n, known=known))
+            if known and n >= known or not known and not _wider(blank, n):
+                continue  # Nothing is lost.
+            out.append(dict(kind="cut", model=model, line=number, text=" ".join(line[start:end].split()), bits=n,
+                            known=known))
+        for m in re.finditer(rf"([^\W\d][\w']*)\s*-\s*({_WRITTEN})(?![\w#.])", line):
+            x, c = m[1], m[2]
+            before, after = line[:m.start()].rstrip(), line[m.end():].lstrip()
+            known = width(x)
+            if (x not in binders or binders[x] in ("Nat", "ℕ", "Int", "ℤ") or _value(c) == 0
+                    or x in again.get(model, ())
+                    # R1 5537 no. 1: in w bits a number of 2^w or more is not what it says; no note.
+                    or (known and _value(c) >= 1 << known)
+                    # R1 5537 no. 2: a line that starts with the difference may continue a sum.
+                    or (not before and previous.endswith(("+", "-", "*", "/", "%", "^", "&", "|", "<<<", ">>>")))
+                    or (before and not before.endswith(_BEFORE))
+                    or before.endswith(("<<<", ">>>"))  # `1 <<< n - 1` is `(1 <<< n) - 1`.
+                    or after.startswith(("*", "/", "%", "^", ">>>", "<<<", "."))
+                    or any(a <= first + m.start() and first + m.end() <= b for a, b in signs)):
+                continue
+            out.append(dict(kind="minus", model=model, line=number, text=f"{x} - {c}", name=x, number=c,
+                            width=width(x)))
+    return out
+
+
+def own_notes(own, wraps_places=()):
+    """Row 65's NOTE lines, at most SHOWN for each definition. A cut always (the wrapping check does not look at
+    setWidth); a difference not if the wrapping check names a text on its line that contains it (R3 ff7f)."""
+    def bare(text):
+        return re.sub(r"\s+", "", text)
+    lines, count = [], {}
+    for p in own:
+        if p["kind"] == "minus" and any(q["model"] == p["model"] and q["line"] == p["line"] and re.search(
+                rf"(?<![\w'.]){re.escape(bare(p['text']))}(?![\w#.])", bare(q.get("text", ""))) for q in wraps_places):
+            continue
+        # Each kind on its own, so that three notes of one kind do not hide a place of another.
+        key = p["model"], p["kind"]
+        count[key] = count.get(key, 0) + 1
+        if count[key] > wraps.SHOWN:
+            continue
+        shown = p["text"] if len(p["text"]) <= 60 else p["text"][:57] + "..."
+        if p["kind"] == "longer":
+            lines.append(f"NOTE  `{shown}` in {p['model']}, line {p['line']}, makes a longer word and fills it with 0 bits. "
+                         f"If the number is signed and negative, its value changes: -1 becomes {(1 << p['known']) - 1}. "
+                         "`signExtend` keeps the value. Check which one you mean.")
+        elif p["kind"] == "cut" and not p["known"]:
+            # The width before is not known, so the word may also become longer (Doug D4075).
+            lines.append(f"NOTE  `{shown}` in {p['model']}, line {p['line']}, gives a word of {p['bits']} bits. If the "
+                         f"word before it has more bits, the upper ones are cut: {1 << p['bits']} becomes 0. If it has "
+                         "fewer, the new bits are 0, so a negative signed number does not keep its value; `signExtend` "
+                         "keeps it. The check on wrapping does not look at this. Check that it is what you mean.")
+        elif p["kind"] == "cut":
+            lines.append(f"NOTE  `{shown}` in {p['model']}, line {p['line']}, keeps only the low {p['bits']} bits. A "
+                         f"larger number is cut: {1 << p['bits']} becomes 0. The check on wrapping does not look at "
+                         "this. Check that it can't happen, or that it is meant.")
+        else:
+            c = _value(p["number"])
+            example = (f": for {p['name']} = {c - 1} the result is {(1 << p['width']) - 1}"
+                       if p["width"] and c < 1 << p["width"] else "")
+            lines.append(f"NOTE  `{shown}` in {p['model']}, line {p['line']}, wraps for every `{p['name']}` below "
+                         f"{p['number']} if the numbers are unsigned{example}. The check on wrapping does not report "
+                         "this. Check that it can't happen, or that it is meant.")
+    lines += [(f"There are {n - wraps.SHOWN} more such places in {model}." if n - wraps.SHOWN > 1 else
+               f"There is 1 more such place in {model}.") for (model, _), n in count.items() if n > wraps.SHOWN]
+    return lines
+
+
+# R3 last-package.txt no. 4.
+ROUNDS = ("In your model, `/` or `%` works on `toInt`. For a negative number the result can differ from C: `-3 / 2` is -2 and "
+          "`-3 % 2` is 1, in C both are -1. If you meant the results of C, "
+          "write `a.sdiv b` and `a.srem b` on the words. But on words, a sum or a product can wrap before it is divided.")
+
+
+def sign_notes(text):
+    """Rows 52 and 71: one NOTE for each test of the sign of a difference, in the definitions of the author file."""
+    out = []
+    for p in sign_tests.tests(typed_spec._headers(text)):
+        x, y, less, types = p["a"], p["b"], p["less"], p["types"]
+        shown = p["text"] if len(p["text"]) <= 60 else p["text"][:57] + "..."
+        plain = all(re.fullmatch(r"[\w']+", v) for v in (x, y))
+        meant = f'"{x} is {"" if less else "not "}less than {y}"'
+        # R3 1bf7: a written number stays as it is, without .toInt, if it fits the signed range of the type.
+        numbers = {v: _value(v) for v in (x, y) if re.fullmatch(r"\d+|0[xX][0-9a-fA-F]+", v)}
+        width = next((types[v] for v in (x, y) if v not in numbers and v in types), None)
+        if numbers and not (width and all(-(1 << (width - 1)) <= n < 1 << (width - 1) for n in numbers.values())):
+            plain = False
+        if any(v not in numbers and types.get(v) != width for v in (x, y)):
+            width = None
+        side = {v: v if v in numbers else f"{v}.toInt" for v in (x, y)}
+        example = (f": for {x} = {-(1 << (width - 1))} and {y} = 1 it is {'false' if less else 'true'}"
+                   if width and plain and not numbers and p["compares"] else "")
+        proposal = ((f"write `{side[x]} < {side[y]}`" if less else f"write `{side[y]} ≤ {side[x]}`") if plain
+                    else "compare them directly with `toInt` on both sides")
+        out.append(f"NOTE  `{shown}` in {p['model']}, line {p['line']}, looks at the sign of the wrapped difference. If "
+                   f"the difference does not fit, this is not the same as {meant}{example}. This pass is about "
+                   f"the model with that meaning. If you meant the comparison of two signed numbers, {proposal} "
+                   "and run the tool again.")
+    return out
+
+
+# A name that `let` or `have` binds to an integer: `let s := (a + 4).toInt`.
+_INTEGER = re.compile(r"\b(?:let|have)\s+([^\W\d][\w']*)\s*(?::[^=;\n]*)?:=\s*([^;\n]*)")
+
+
+def _integers(line, known):
+    """`known` with the names that this line binds: a name is an integer if its value ends with `.toInt`."""
+    for m in _INTEGER.finditer(line):
+        known = (known | {m[1]}) if re.search(r"\.toInt\)*\s*$", m[2]) else known - {m[1]}
+    return known
+
+
+def _divisions(piece, integers=frozenset()):
+    """(sign, left operand, whether the operand is a natural number or an integer) for each `/` and `%`."""
+    for m in re.finditer(r"(?<![/\\])/(?![/\\])|%", piece):  # not `/\` and `\/`
+        left = piece[:m.start()].rstrip()
+        i, depth = len(left), 0
+        while i:
+            c = left[i-1]
+            if c in ")]":
+                depth += 1
+            elif c in "([":
+                if not depth:
+                    break
+                depth -= 1
+            elif not depth and not re.match(r"[\w.'#]", c):
+                break
+            i -= 1
+        operand = left[i:]
+        applied = re.search(r"[\w'\])]$", left[:i].rstrip())  # `BitVec.ofInt 64 a.toInt / 10` divides a word
+        number = re.search(r"\.(toInt|length|size)\)*$", operand) or (
+            operand.endswith(")") and re.search(r"\.(toInt|length|size)\b", operand)
+            and not re.search(r"\bof(Int|Nat)\b", operand)) or operand.strip("()") in integers
+        yield m[0], operand, bool(number and not applied)
+
+
+def _divides_words(piece, integers=frozenset()):
+    """The signs `/` and `%` in a piece, without those whose left operand shows an integer or a list's length:
+    `a.toInt / 10`, `(a.toInt + 5) / 10`, `xs.length / 2`. In `(a / 10).toInt` the division is one of words."""
+    return {sign for sign, _, number in _divisions(piece, integers) if not number}
+
+
+def _natural(operand):
+    """Whether an operand is a natural number, also where `toInt` stands inside it: one term such as
+    `(xs.filter (fun x => x.toInt < 0)).length`, one call of `natAbs`, `toNat` or `countP`, or a sum or product of these and
+    of written numbers. Nothing else is, so that no note is lost: `(a.toInt + xs.length) / 2` divides an integer."""
+    operand = operand.strip()
+    while operand.startswith("(") and _group_forward(operand, 0) == len(operand):
+        operand = operand[1:-1].strip()
+
+    def one(text, start=0):
+        """Whether one bracketed group or dotted name, with what hangs on it, goes from `start` to the end."""
+        while start < len(text):
+            end = _group_forward(text, start)
+            if end is None or end <= start:
+                return False
+            start = end
+            if start < len(text) and text[start] not in ".[":
+                return False
+        return True
+
+    flat = sign_tests._flat(operand)
+    signs = [m.start() for m in re.finditer(r"[+*]", flat)]
+    if signs:
+        return all(re.fullmatch(r"\s*\d+\s*", part) or _natural(part) for part in
+                   (operand[a + 1:b] for a, b in zip([-1, *signs], [*signs, len(operand)])))
+    if call := re.match(r"(?:(?:Int\.)?(?:natAbs|toNat)|[^\W\d][\w'.]*\.countP)\s+(?=\S)", operand):
+        return one(operand, call.end())
+    return bool(re.search(r"\.(?:length|size|toNat|natAbs)$", operand)) and one(operand)
+
+
+def divides_integers(text):
+    """Whether a definition divides an integer that `toInt` gives with `/` or `%`, which round otherwise than C."""
+    keep, integers = False, frozenset()
+    for line in typed_spec._headers(text).split("\n"):
+        if re.match(r"\s*(def|abbrev)\b", line):
+            keep, integers = True, frozenset()
+        elif re.match(r"\s*(certify|layout|theorem|namespace|end|open|section)\b", line):
+            keep = False
+        if not keep or re.search(r"\b(decreasing_by|termination_by)\b", line):
+            continue
+        integers = _integers(line, integers)
+        for piece in _PIECES.split(line.replace("|||", " ")):
+            for _, operand, number in _divisions(piece, integers):
+                if number and not _natural(operand) and (operand.strip("()") in integers or re.search(
+                        r"\.toInt\b(?!\.(?:toNat|natAbs)\b)", operand)):
+                    return True
+    return False
+
+
+def _bodies(line):
+    """`line` without its functions in brackets, `(fun x => ...)` and `(· ...)`, and then these functions. So a word
+    beside a function, as in `(xs.filter (· < k)).length`, says nothing about the comparison inside it."""
+    out, rest, at = [], line, 0
+    while (start := rest.find("(", at)) >= 0:
+        end, at = _group_forward(rest, start), start + 1
+        inside = rest[start + 1:end - 1] if end else ""
+        flat = inside
+        while (flat := re.sub(r"\([^()]*\)", "", before := flat)) != before:
+            pass
+        if re.match(r"\s*(?:fun\b|λ)", inside) or "·" in flat:
+            out += _bodies(inside)
+            rest = rest[:start] + " _ " + rest[end:]
+    return [rest, *out]
 
 
 def unsigned(text):
-    """Hint E, or "": the signs on words in the definitions. Unsigned: an order sign outside toNat, toInt, lengths
-    and measures (as runtime-arch's count of the 399 files read it), `/`, `%`, a shift right, `ult`, `ule`, `udiv`
-    and `umod`. Signed: `slt`, `sle`, `toInt`, `sshiftRight`, `sdiv`, `srem`, `smod`."""
-    code = re.sub(r"--.*", "", re.sub(r"/-.*?-/", "", text, flags=re.S))
-    keep, lines = False, []
+    """Hint E, or "": the signs on words in the definitions. Unsigned: an order sign in a piece of a comparison without
+    natural numbers, `/` and `%` on a word, a shift right, `ult`, `ule`, `udiv` and `umod`. Signed:
+    `slt`, `sle`, `toInt`, `sshiftRight`, `sdiv`, `srem`, `smod`."""
+    code = typed_spec._headers(text)
+    keep, lines, nat, integers = False, [], set(), frozenset()
     for line in code.split("\n"):
         if re.match(r"\s*(def|abbrev)\b", line):
-            keep = True
-        elif re.match(r"\s*(certify|layout|theorem|namespace|end|open|section|record)\b", line):
+            keep, nat, integers = True, set(), frozenset()
+        elif re.match(r"\s*(certify|layout|theorem|namespace|end|open|section)\b", line):
             keep = False
         if keep and line.strip():
-            lines.append(line.strip())
-    plain = [re.sub(r"<\||\|>|>>>|<<<|=>|->|<-", "", line) for line in lines]
+            for m in _NAT_NAMES.finditer(line):
+                nat |= set(m[1].split())
+            integers = _integers(line, integers)
+            lines.append((line.strip(), frozenset(nat), integers))
     found = set()
-    for line, s in zip(lines, plain):
-        if not re.search(r"toNat|toInt|length|size|\blo < hi|\bi <|fuel|decreasing|termination|theorem",
-                         line):
-            found.update(re.findall(r"<=|>=|≤|≥|<|>", s))
+    for line, natural, integers in lines:
+        if not re.search(r"\b(decreasing_by|termination_by|theorem)\b", line):
+            for piece in _PIECES.split(line.replace("|||", " ")):
+                # D4035, R1 0014: `/` and `%` before the natural numbers' `continue`, so `a.toNat / 10` keeps its hint.
+                found |= _divides_words(piece, integers)
+            for piece in [p for part in _bodies(line.replace("|||", " ")) for p in _PIECES.split(part)]:
+                if _NATURAL.search(piece) or any(re.search(
+                        rf"(?<![\w.']){re.escape(n)}\s*(?:<=|>=|≤|≥|<|>)|(?:<=|>=|≤|≥|<|>)\s*{re.escape(n)}(?![\w'])",
+                        piece) for n in natural):
+                    continue
+                found.update(re.findall(r"<=|>=|≤|≥|<|>", re.sub(r"<\||\|>|>>>|<<<|=>|->|<-", "", piece)))
         found.update(">>>" for _ in re.findall(">>>", line))
-        for piece in re.split(r"\bif\b|\bthen\b|\belse\b|:=|;|,|∧|∨|&&|\|\|", s):
-            if not re.search(r"toInt|decreasing_by|termination_by", piece):
-                # `/\` and `\/` are not divisions; half of a list's length is not a question of signs.
-                found.update(re.findall(r"(?<![/\\])/(?![/\\])|%", re.sub(r"\.(?:length|size)\)*\s*[/%]", "", piece)))
         found.update(re.findall(r"\b(ult|ule|udiv|umod|slt|sle|toInt|sshiftRight|sdiv|srem|smod)\b", line))
     u = [x for x in _UNSIGNED if x in found]
     s = [x for x in _SIGNED if x in found]
@@ -943,6 +1505,55 @@ def unsigned(text):
     return ""
 
 
+# D3946 (R3 0acc): the words are true for words and for natural numbers, with and without a sign.
+BY_ZERO = ("In your model, `x / 0` is 0 and `x % 0` is x. In C, dividing by 0 is undefined. If 0 can occur, check that this "
+           "is what was asked for.")
+_DIVIDES = re.compile(r"(?<![/\\])/(?![/\\])|%|(?:\b(BitVec|Nat|Int)\.)?\b(sdiv|srem|smod|udiv|umod|div|mod)\b")
+_NUMBER = re.compile(rf"(?:BitVec\.ofNat\s+\d+\s+)?({_WRITTEN})(?![\w#.'])")
+
+
+def _written_divisor(code, start):
+    """Whether the operand at `start` is a written number other than 0, also in brackets and with its type."""
+    start += len(code[start:]) - len(code[start:].lstrip())
+    if code.startswith("(", start):
+        end = _group_forward(code, start)
+        inside = code[start + 1:end - 1].split(":")[0].strip() if end else ""
+        m = _NUMBER.fullmatch(inside)
+        while not m and inside.startswith("(") and inside.endswith(")"):
+            inside = inside[1:-1].split(":")[0].strip()
+            m = _NUMBER.fullmatch(inside)
+    else:
+        m = _NUMBER.match(code, start)
+        end = m.end() if m else None
+    # `10 ^ n` is a computed divisor, and so is `(10#64).toNat`. Shifts bind more tightly than `/`: in `x / 10 >>> 4` the
+    # divisor is `10 >>> 4`, which is 0 (R1 0135).
+    return bool(m and _value(m[1]) and not re.match(r"\.|\s*(?:\^(?!\^)|<<<|>>>)", code[end:]))
+
+
+def divides(text):
+    """Whether a definition of the author file divides by something that is not a written number other than 0."""
+    code = typed_spec._headers(text)  # without comments, also where a `--` line has `/-` in it
+    keep, lines = False, []
+    for line in code.split("\n"):
+        if re.match(r"\s*(def|abbrev)\b", line):
+            keep = True
+        elif re.match(r"\s*(certify|layout|theorem|namespace|end|open|section)\b", line):
+            keep = False
+        if keep and not re.search(r"\b(decreasing_by|termination_by)\b", line):
+            lines.append(line)
+    code = "\n".join(lines)
+    for m in _DIVIDES.finditer(code):
+        start = m.end()
+        if m[2] in ("div", "mod") and not m[1] and code[m.start() - 1:m.start()] != ".":
+            continue  # A name of the author's own.
+        if m[1]:  # `BitVec.sdiv x y`: the divisor is the second operand.
+            start += len(code[start:]) - len(code[start:].lstrip())
+            start = _group_forward(code, start)
+        if start is None or not _written_divisor(code, start):
+            return True
+    return False
+
+
 def uncompared(accepted):
     """The functions whose claim acceptance did not name as compared with the library in this run."""
     done = {line.split(":")[0] for line in accepted.get("claims", ())}
@@ -950,142 +1561,170 @@ def uncompared(accepted):
 
 
 def comparison(report):
-    """What the pass says about `Spec`. No pass is reported if a claim was not compared with the library's."""
+    """No pass is reported if a claim was not compared with the library's. Since message-4 the message no longer
+    says so in a sentence of its own."""
     require(not uncompared(report["accepted"]), "a pass needs every claim compared with the library")
-    return f"{AGREES}\n"
+
+
+def conditions(report):
+    """The bullets of CONDITIONS: the form's own conditions in today's words (R3 067f), one for each stack frame, and
+    the fixed ones."""
+    certificates = report["accepted"]["certificates"]
+    array = report["abi"] == "array" or report.get("value_array", False)
+    bound = (" The bound register must hold the element count in all 64 bits, or the end address if the header "
+             "says endAt.")
+    grant = ("The array must be readable, aligned to its element size and bounded "
+             "as declared, with exclusive end at most 2^55." + bound) if array else ""
+    if report["abi"] == "table":
+        grant = ("Each fixed table must be readable at its declared extent and end at or "
+                 "below 2^55. A 64-bit table read at least once and only by unsigned immediate-offset "
+                 "LDR X may start at any address. Every other table must be aligned to its "
+                 "element size. The tables' contents are inputs of the model. The claim holds for "
+                 "any contents and does not say that a table holds particular values. Overlapping tables must agree "
+                 "on shared bytes.")
+    if report["abi"] == "record":
+        grant = ("Every declared field must be readable. The base must be aligned to the "
+                 "largest field size and the full span including padding must end at or below 2^55. "
+                 "The count register must hold the number of records.")
+    if report["abi"] == "search":
+        grant = ("Every declared array must be readable over its full length, even past the element "
+                 "where the loop stops. Each must be aligned to its element size, with exclusive end "
+                 "at most 2^55." + bound + same_length(report))
+    if report["abi"] in ("map", "overlap", "fixed"):
+        what, inputs = {
+            "map": ("a writable destination, its old contents if the header "
+                    "says rwArray, and readable sources of equal length placed as the relations say",
+                    bound + " All arrays have that many elements. Each pointer must be aligned to its "
+                    "own element size. The destination, and every source element, must end at or below 2^55."),
+            "overlap": ("a read/write destination "
+                        "and readable source with equal word counts and live reads on overlap",
+                        " The count register must hold the common word count. Both arrays must be "
+                        "initialized, four-byte aligned and end at or below 2^55."),
+            "fixed": ("four initialized read/write words",
+                      " The four words must be four-byte aligned and end at or below 2^55."),
+        }[report["abi"]]
+        grant = (f"The entry requires {what}.{inputs} Every destination byte must be writable, "
+                 "ordinary (non-device) memory, separate from the code. Every written byte must be "
+                 "readable by the program at one address only, apart from tagged forms, and hold no "
+                 "page-table entries.")
+    bullets, fixed = [grant] if grant else [], BULLETS
+    if report["abi"] == "struct":
+        bullets = struct_text.conditions(report)
+        fixed = [b.replace("the arrays, tables and stack frame that", "the structs that") for b in BULLETS]
+    for fn, size in report.get("frames", {}).items():
+        # The frame field of the accepted declaration fixes every number here.
+        head = "The" if len(certificates) == 1 else f"For {fn}, the"
+        bullets.append(
+            f"{head} {size} bytes below SP must be readable and writable, ordinary (non-device) memory, "
+            "separate from the code. Each of them must be readable by the program at one address only, "
+            "apart from tagged forms, and hold no page-table entries. SP must be a multiple of 16, at least "
+            f"{size} and at most 2^55. Nothing is assumed about the contents of those bytes. "
+            "The function restores SP and X18 through X30. It changes no byte outside those "
+            f"{size} stack bytes, whose contents on return are not specified. It need not clear them, "
+            "so spilled values, including secrets, can remain there.")
+    return UNCHECKED + "\n" + "".join(f"- {b}\n" for b in [*bullets, *fixed])
+
+
+def interrupted_runs(report):
+    """INTERRUPTED RUNS and NO RESULT FOR INTERRUPTED RUNS, as before message-4."""
+    asked = report.get("interrupted", {"symbols": (), "missing": {}})
+    proved = [f"{fn}.interrupted" for fn in asked["symbols"]]
+    ask = "This theorem asks" if len(proved) == 1 else "These theorems ask"
+    head = (f"a second theorem, {proved[0]}, compares interrupted executions with the certified run. It is "
+            "proved only under the assumptions below. Its statement is built from the exact statement of the certificate, but "
+            "it is not itself compared with a claim of the library." if len(proved) == 1 else
+            f"second theorems, {', '.join(proved)}, compare interrupted executions with the certified runs. They "
+            "are proved only under the assumptions below. Their statements are built from the exact statements "
+            "of the certificates, but they are not themselves compared with a claim of the library.")
+    # Row 69 (R3 row69.txt, D4044): directly before the pointer to the guide.
+    together = ("The tool does not check that all these conditions can hold at the same time for your function. If "
+                "they can't, the second theorem says nothing." if len(proved) == 1 else
+                "The tool does not check that all these conditions can hold at the same time for your functions. If "
+                "they can't, the second theorems say nothing.")
+    text = f"INTERRUPTED RUNS: {head} {ask} {INTERRUPTED} {together} {READ_INTERRUPTED}\n" if proved else ""
+    return text + "".join(
+        f"NO RESULT FOR INTERRUPTED RUNS of {fn}: word {gap['word']} ({gap['instruction']})"
+        f"{'' if gap['function'] == fn else ' in ' + gap['function'] + ', which it reaches'}: {gap['reason']}. "
+        "The certificate above covers runs without interruption only.\n"
+        for fn, gap in asked["missing"].items())
+
+
+def notes(report):
+    """NOTES: the wrapping note, under one heading (message-4)."""
+    places = report.get("wraps", {}).get("places", ()) if isinstance(report.get("wraps"), dict) else ()
+    try:
+        own = own_notes(report.get("own", ()), places)
+    except Exception:  # D4045: a note never changes a verdict.
+        own = []
+    signs = "".join(line + "\n" for line in own + list(report.get("signs", ())))
+    if "wraps" not in report:
+        return ("NOTES. " + signs[len("NOTE  "):]) if signs else ""
+    text = wraps.message(report["wraps"])
+    return "NOTES. " + (text[len("NOTE  "):] if text.startswith("NOTE  ") else text) + "\n" + signs
+
+
+def passed(report):
+    """The pass message in message-4's order (R3 d3959/message-4-*.txt, notes.md; D3979, D3990)."""
+    certificates = report["accepted"]["certificates"]
+    theorem = "\nPASS  ".join(c["theorem"] for c in certificates)
+    comparison(report)  # No pass without every claim compared with the library's.
+    warning = "".join(
+        f"WARNING: the header passes {', '.join(ours)} in this order, but {model} names its parameters in the "
+        f"order {', '.join(theirs)}. Arguments go by position, not by name. Check that this is what you mean.\n"
+        for model, ours, theirs in report.get("reordered", ()))
+    warning += "".join(f"WARNING: {why}.\n" for why in report.get("unsure", ()))
+    warning += "".join(f"WARNING: {line}" for line in report.get("renamed", ()))
+    if "shown" in report:
+        warning += shown_warnings(report["shown"])
+    asked = asked_line(report)
+    claim = shown(report["shown"], asked) if "shown" in report else asked
+    return (f"PASS  {theorem}\n"
+            f"{uninterrupted(report)}"
+            f"{NOT_ASKED}\n"
+            f"{PLACES}\n"
+            f"{narrow(report)}"
+            f"{result_regs.lines(report)}"
+            f"{result_regs.narrower(report)}"
+            f"{files(report)}"
+            f"{high_registers(report)}"
+            f"{warning}"
+            f"{asked_block(report)}"
+            f"{claim}"
+            f"{DEPENDS}\n"
+            f"{struct_text.hints(report)}"
+            f"{pointers(report)}"
+            + (report["unsigned"] + "\n" if report.get("unsigned") else "")
+            + (ROUNDS + "\n" if report.get("rounds") else "")
+            + (BY_ZERO + "\n" if report.get("divides") else "")
+            + (SHIFTS + "\n" if report.get("shifts") else "")
+            + f"{notes(report)}"
+            f"{TIME}\n"
+            f"WHAT IS PROVED: for every call that meets the conditions, there is a run without interruption to the "
+            f"return address in X30 with the model result, and with {preserved(report)} preserved.\n"
+            + ("For a function that calls another one, the declared code includes the code of every "
+               "function it reaches.\n" if report.get("calls") else "")
+            + f"{interrupted_runs(report)}"
+            f"{conditions(report)}"
+            f"{struct_text.assertions(report)}").rstrip("\n")
 
 
 def _summary(report):
     status, stage = report["status"], report["stage"]
     if status == "pass":
-        certificates = report["accepted"]["certificates"]
-        theorem = "\nPASS  ".join(c["theorem"] for c in certificates)
-        models = ", ".join(c["model"] for c in certificates)
-        subject = "Model" if len(certificates) == 1 else "Models in the same order"
-        array = report["abi"] == "array" or report.get("value_array", False)
-        bound = (" The bound register must hold the element count in all 64 bits, or the end address if the header "
-                 "says endAt.")
-        grant = (" The array must be readable, aligned to its element size and bounded "
-                 "as declared, with exclusive end at most 2^55." + bound) if array else ""
-        example = "empty and singleton arrays" if array else "one scalar input"
-        if array and report.get("scalar_functions"):
-            example = "empty and singleton arrays, and one input of each scalar function"
-        for fn in report.get("lookups", ()):
-            example = ("two scalar inputs, one for each stack slot" if len(certificates) == 1 else
-                       f"{example}, and a second input of {fn} so that both of its stack slots are read")
-        if report["abi"] == "values":
-            example = ("empty and singleton arrays" if array else "zero and nonzero scalar inputs")
-        if report["abi"] == "table":
-            example = "one concrete entry with all fixed tables"
-            grant = (" Each fixed table must be readable at its declared extent and end at or "
-                     "below 2^55. A 64-bit table read at least once and only by unsigned immediate-offset "
-                     "LDR X may start at any address. Every other table must be aligned to its "
-                     "element size. The tables' contents are inputs of the model. The claim holds for "
-                     "any contents and does not say that a table holds particular values. Overlapping tables must agree on shared bytes.")
-        if report["abi"] == "record":
-            example = "empty, matching and nonmatching record arrays"
-            grant = (" Every declared field must be readable. The base must be aligned to the "
-                     "largest field size and the full span including padding must end at or below 2^55. "
-                     "The count register must hold the number of records.")
-        if report["abi"] == "search":
-            example = "empty input, an early exit and a full scan"
-            grant = (" Every declared array must be readable over its full length, even past the element "
-                     "where the loop stops. Each must be aligned to its element size, with exclusive end "
-                     "at most 2^55." + bound + " If two arrays are declared, they must have equal length.")
-        if report["abi"] in ("map", "overlap", "fixed"):
-            example, grant, inputs = {
-                "map": ("empty and two-element arrays", "a writable destination, its old contents if the header "
-                        "says rwArray, and readable sources of equal length placed as the relations say",
-                        bound + " All arrays have that many elements. Each pointer must be aligned to its "
-                        "own element size. The destination, and every source element, must end at or below 2^55."),
-                "overlap": ("empty, singleton and overlapping arrays", "a read/write destination "
-                            "and readable source with equal word counts and live reads on overlap",
-                            " The count register must hold the common word count. Both arrays must be "
-                            "initialized, four-byte aligned and end at or below 2^55."),
-                "fixed": ("one four-word update", "four initialized read/write words",
-                          " The four words must be four-byte aligned and end at or below 2^55."),
-            }[report["abi"]]
-            grant = (f" The entry requires {grant}.{inputs} Every destination byte must be writable, "
-                     "ordinary (non-device) memory, separate from the code. Every written byte must be "
-                     "readable by the program at one address only, apart from tagged forms, and hold no "
-                     "page-table entries.")
-        for fn, size in report.get("frames", {}).items():
-            # The frame field of the accepted declaration fixes every number here.
-            head = "The" if len(certificates) == 1 else f"For {fn}, the"
-            grant += (f" {head} {size} bytes below SP must be readable and writable, ordinary (non-device) memory, "
-                      "separate from the code. Each of them must be readable by the program at one address only, "
-                      "apart from tagged forms, and hold no page-table entries. SP must be a multiple of 16, at least "
-                      f"{size} and at most 2^55. Nothing is assumed about the contents of those bytes. "
-                      "The function restores SP and X18 through X30. It changes no byte outside those "
-                      f"{size} stack bytes, whose contents on return are not specified. It need not clear them, "
-                      "so spilled values, including secrets, can remain there.")
-        if report["abi"] == "struct":
-            example, grant = struct_text.example(report), ""
-        count = ("Run and Recorded share a step count. This gives no formula or timing guarantee.\n"
-                 if report["abi"] == "values" else "")
-        warning = "".join(
-            f"WARNING: the header passes {', '.join(ours)} in this order, but {model} names its parameters in the "
-            f"order {', '.join(theirs)}. Arguments go by position, not by name. Check that this is what you mean.\n"
-            for model, ours, theirs in report.get("reordered", ()))
-        warning += "".join(f"WARNING: {why}.\n" for why in report.get("unsure", ()))
-        spec = comparison(report)
-        asked = report.get("interrupted", {"symbols": (), "missing": {}})
-        proved = [f"{fn}.interrupted" for fn in asked["symbols"]]
-        kind, ask = ("model", "This theorem asks") if len(proved) == 1 else ("models", "These theorems ask")
-        head = (f"a second theorem, {proved[0]}, compares interrupted executions with the certified run. It is "
-                "proved only under the assumptions below. Its statement is built from the exact statement above, but "
-                "it is not itself compared with a claim of the library." if len(proved) == 1 else
-                f"second theorems, {', '.join(proved)}, compare interrupted executions with the certified runs. They "
-                "are proved only under the assumptions below. Their statements are built from the exact statements "
-                "above, but they are not themselves compared with a claim of the library.")
-        interrupted = f"INTERRUPTED RUNS: {head} {ask} {INTERRUPTED}\n" if proved else ""
-        interrupted += "".join(
-            f"NO RESULT FOR INTERRUPTED RUNS of {fn}: word {gap['word']} ({gap['instruction']})"
-            f"{'' if gap['function'] == fn else ' in ' + gap['function'] + ', which it reaches'}: {gap['reason']}. "
-            "The certificate above covers runs without interruption only.\n"
-            for fn, gap in asked["missing"].items())
-        return (f"PASS  {theorem}\n"
-                f"{uninterrupted(report)}"
-                f"{files(report)}"
-                f"{request_text.block(report['request'], True) if 'request' in report else ''}"
-                f"{subject}: {models}{struct_text.model_type(report)}, as defined in the author file.\n"
-                f"{warning}"
-                f"{shown(report['shown'], spec) if 'shown' in report else spec}"
-                f"{interrupted}"
-                f"{struct_text.passed(report)}"
-                "For every entry that meets the conditions below, with the declared code loaded and a matching "
-                "access plan, "
-                "there is a run without interruption to the return address in X30 with the model "
-                "result and recorded accesses, and with SP, X18 through X30 and the low 128 bits of V0 through V31 "
-                f"preserved. {OTHERS}\n"
-                f"{narrow(report)}"
-                f"{result_regs.lines(report)}"
-                f"{result_regs.narrower(report)}"
-                + (report["unsigned"] + "\n" if report.get("unsigned") else "")
-                + ("For a function that calls another one, the declared code includes the code of every "
-                   "function it reaches.\n" if report.get("calls") else "") +
-                f"{count}"
-                "A matching access plan gives the checked operation at each instruction address "
-                "and the required alignment for data accesses. The operation determines the byte span.\n"
-                "Safe requires code in the allowed region, separate from the return target, "
-                "ending at or below 2^55 and protected from writes including tagged aliases.\n"
-                "CodeDet requires a unique instruction at each code address.\n"
-                "Entry requires EL0, ordinary memory with well-formed address translation, page tables "
-                "that EL0 cannot read and that share no 4 KiB page with memory it can write, physical "
-                "addresses of fewer than 56 bits, no pending interrupt, X30 below 2^55 and either "
-                "BTYPE = 0, as after a direct call, or a first instruction on a page that is not BTI-guarded. "
-                "A call through a function pointer or a dynamic-linking (PLT) stub is covered only if that "
-                "page is not BTI-guarded. No device memory may be mapped anywhere in the program's "
-                "address range, even if the program has no permission to access it or the function does "
-                "not use it. " + SETUP + grant + " " + (struct_text.RESIDENT if report["abi"] == "struct" else RESIDENT) +
-                f"\nLean also checked, for {example}, that a starting state in our model can meet all conditions of "
-                "the certificate at the same time. This is not a test of your program."
-                + (" It does not cover the additional assumptions for interrupted runs." if proved else ""))
+        return passed(report)
     if status == "command_failed":
         if stage == "Author":
             taken = report.get("taken_name")
             # Beside an open goal the name is only a second possible cause, so the goal stays in front.
             also = "\nAlso: " + taken.replace("This is probably why", "This may be why") if taken else ""
+            if report.get("wrong_type"):
+                model, has, needs = report["wrong_type"]
+                return (f"The type of the model {model} does not fit the certify line. It is {has}, and the certify line needs "
+                        f"{needs}. " + "".join(f"In your file, `{name}` stands for `BitVec {bits}`. "
+                                               for name, bits in report.get("other_widths", ())) +
+                        "Look first which width your function really returns, then change the certify line or the "
+                        "model. If you cut the result in the model, for example with setWidth 8, the certificate is about the "
+                        "cut value: 300 becomes 44. Check that this is what was asked for." + also)
             if report.get("value_goals"):
                 label = ("Value goal for pass 2. Check the model or supply a pure proof."
                          if report["attempt"] == 1 else
@@ -1160,7 +1799,11 @@ def record_command(out, key, args, report):
             note.write_text(detail + "\n", encoding="utf-8")
             report["author_errors"] = note.name
             extract = loop_goals if report.get("abi") == "values" else value_goals
-            if "unsolved goals" in detail and (goals := extract(detail)):
+            text = (out / "input.lean").read_text() if (out / "input.lean").is_file() else ""
+            models = re.findall(r"\bmodels\s+(\S+)", text)
+            if key == "Author" and (wrong := wrong_type(detail, models)):
+                report["wrong_type"], report["other_widths"] = wrong, other_widths(*wrong[1:], text)
+            elif "unsolved goals" in detail and (goals := extract(detail)):
                 report["value_goals"] = goals
             elif "maximum number of heartbeats" in detail and report.get("abi") in ("scalar", "struct"):
                 report["undecided"] = True
@@ -1442,7 +2085,7 @@ def run_case(elf, source_file, attempt, out, ns, gen, result, interrupted=False)
                 (out / "pass2.lean").write_bytes(whole)
                 try:
                     spans = ask("pass2", "syntax", str((out / "pass2.lean").resolve()),
-                                str(user_text.begin(text.encode(), whole, ns, 2)), CERTIFY)["proofs"]
+                                str(user_text.begin(text.encode(), whole, ns, 2)), READERS.get(kind, CERTIFY))["proofs"]
                 except (RuntimeError, ValueError):
                     spans = []  # Lean cannot read the file. The next line says whose fault this is.
                 try:
@@ -1464,6 +2107,13 @@ def run_case(elf, source_file, attempt, out, ns, gen, result, interrupted=False)
         result["reordered"] = [(model, *order) for model, certify, names in
                                zip(reading["models"], reading["certify"], parameters, strict=True)
                                if (order := reordered(certify, names))]
+        # Row 23: only where the tool does not warn of another order already.
+        try:
+            result["renamed"] = [line for model, certify, names in
+                                 zip(reading["models"], reading["certify"], parameters, strict=True)
+                                 if not reordered(certify, names) and (line := renamed(model, certify, names))]
+        except Exception:  # D4045: a note never changes a verdict.
+            result["renamed"] = []
         build("Gen.Cases")
         build("Gen.Witnesses")
         if "Interrupted" in full:
@@ -1486,6 +2136,7 @@ def run_case(elf, source_file, attempt, out, ns, gen, result, interrupted=False)
             record_command(out, "Claim", [*lake, "build", CLAIM], result)
         if scalars:
             called = {fn: f.calls for fn, f in linked.load_image(elf, interfaces).items()}
+            result["bl_targets"] = sorted({call.callee for calls in called.values() for call in calls if not call.tail})
         for item in request:
             if item["symbol"] in scalars:
                 a = interfaces[item["symbol"]]
@@ -1500,6 +2151,12 @@ def run_case(elf, source_file, attempt, out, ns, gen, result, interrupted=False)
             item["code"] = code[item["symbol"]]
         accepted = ask("acceptance", "accept", ns, layout, json.dumps(request))
         require(accepted["code"] == list(names), "not every function was compared with the program file")
+        # message-4: the pass names each function with the address that Lean compared (R3 067f).
+        result["addresses"] = {fn: code[fn][0] for fn in names}
+        for fn in names:
+            require(code[fn][0] >= LOWEST, low_address(fn, code[fn][0]))
+        if any(shifts_at_run_time(code[fn][1]) for fn in names):
+            result["shifts"] = True
         compared, left = ([c.split(":")[0] for c in accepted[k]] for k in ("claims", "unclaimed"))
         require(sorted(compared + left) == sorted(names) and [fn for fn in names if fn in compared] == compared,
                 "the tool did not compare every generated claim with the library. This is a fault of the tool, not of "
@@ -1608,7 +2265,26 @@ def main():
         result["files"] = dict(elf=elf.name, elf_sha256=before["elf"], author=user.name,
                                author_sha256=before["author"], head=before["head"],
                                local=bool(before["tracked_status"]))
-        result["unsigned"] = unsigned(user.read_text())
+        try:
+            result["unsigned"] = unsigned(user.read_text())
+        except Exception:  # D4045: a note never changes a verdict.
+            result["unsigned"] = ""
+        try:
+            result["divides"] = divides(user.read_text())
+        except Exception:  # D4045: a note never changes a verdict.
+            result["divides"] = False
+        try:
+            result["signs"] = sign_notes(user.read_text())
+        except Exception:  # D4045: a note never changes a verdict.
+            result["signs"] = []
+        try:
+            result["rounds"] = divides_integers(user.read_text())
+        except Exception:  # D4045: a note never changes a verdict.
+            result["rounds"] = False
+        try:
+            result["own"] = own_lines(user.read_text())
+        except Exception:  # D4045: a note never changes a verdict.
+            result["own"] = []
         key = before["author"]
         top = "Matrix"+sha256(key.encode()).hexdigest()[:20]
         folder = Path("CertiFFI/Programs")/top
