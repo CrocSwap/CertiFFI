@@ -308,6 +308,7 @@ IsaWitness.Forms.Impl.Forms.AddSubCarry.Adcs.data	IsaWitness.Forms.AddSubCarry.T
 IsaWitness.Forms.Impl.Forms.AddSubCarry.Sbc.data	IsaWitness.Forms.AddSubCarry.Table0
 IsaWitness.Forms.Impl.Forms.AddSubCarry.Sbcs.data	IsaWitness.Forms.AddSubCarry.Table0
 IsaWitness.Forms.Impl.Forms.AddSubCarry.execSpec	IsaWitness.Forms.AddSubCarry.Data
+IsaWitness.Forms.Impl.Forms.AddSubCarry.result	IsaWitness.Forms.AddSubCarry.Data
 IsaWitness.Forms.Impl.Forms.AddSubExtend.Add.data	IsaWitness.Forms.AddSubExtend.Table0
 IsaWitness.Forms.Impl.Forms.AddSubExtend.Adds.data	IsaWitness.Forms.AddSubExtend.Table0
 IsaWitness.Forms.Impl.Forms.AddSubExtend.Sub.data	IsaWitness.Forms.AddSubExtend.Table0
@@ -768,6 +769,7 @@ IsaWitness.Forms.Impl.Forms.Multiply.Smulh.data	IsaWitness.Forms.Multiply.Table0
 IsaWitness.Forms.Impl.Forms.Multiply.Umaddl.data	IsaWitness.Forms.Multiply.Table0
 IsaWitness.Forms.Impl.Forms.Multiply.Umulh.data	IsaWitness.Forms.Multiply.Table0
 IsaWitness.Forms.Impl.Forms.Multiply.execSpec	IsaWitness.Forms.Multiply.Data
+IsaWitness.Forms.Impl.Forms.Multiply.result	IsaWitness.Forms.Multiply.Data
 IsaWitness.Forms.Impl.Forms.MultiplySubLong.Smsubl.data	IsaWitness.Forms.MultiplySubLong.Table0
 IsaWitness.Forms.Impl.Forms.MultiplySubLong.Umsubl.data	IsaWitness.Forms.MultiplySubLong.Table0
 IsaWitness.Forms.Impl.Forms.MultiplySubLong.execSpec	IsaWitness.Forms.MultiplySubLong.Data
@@ -2190,6 +2192,7 @@ IsaWitness.Std.Cycle.ExcCallOk	IsaWitness.Cycle.Interface.UserCycleOk
 IsaWitness.Std.Cycle.ExceptionClass.ofException.match_1	IsaWitness.Cycle.Interface.Vocab
 IsaWitness.Std.Cycle.FetchOutcome	IsaWitness.Cycle.Interface.S4
 IsaWitness.Std.Cycle.FormAvoidsOkP	IsaWitness.Cycle.Interface.UserCycleSplitP
+IsaWitness.Std.Cycle.InstrFrame.cfgLocs	IsaWitness.Cycle.Proof.InstrFrame.CfgLocs
 IsaWitness.Std.Cycle.InstrFrame.kcfgLocs	IsaWitness.Cycle.Proof.InstrFrame.Locs
 IsaWitness.Std.Cycle.OkWritePage	IsaWitness.Cycle.Interface.Kit
 IsaWitness.Std.Cycle.Proof.AllowedExc	IsaWitness.Cycle.Proof.S3V2.RunConditions
@@ -2271,7 +2274,7 @@ IsaWitness.Std.Leak.CacheOperands	IsaWitness.ModelIface.Step.Interface.Observati
 IsaWitness.Std.Leak.FetchND.V3.FetchRead	IsaWitness.ModelIface.Step.Fetch.UserFetchWalkDefs
 IsaWitness.Std.Leak.LowEq	IsaWitness.ModelIface.Step.Interface.Observation
 IsaWitness.Std.Leak.MemFaultCut	IsaWitness.ModelIface.Step.TwoRun.Trace.DataTrace.FaultCutDefs
-IsaWitness.Std.Leak.WalkRegime.secBelowR	IsaWitness.ModelIface.Step.TwoRun.Trace.Leak.Walk.Regime.Defs
+IsaWitness.Std.Leak.WalkRegime.secBelowR	IsaWitness.Base.Interface.HostRegime
 IsaWitness.Std.Leak.WalkRegime.secV	IsaWitness.ModelIface.Step.TwoRun.Trace.Leak.Walk.Regime.Defs
 IsaWitness.Std.Leak.WriteReady	IsaWitness.ModelIface.Step.TwoRun.Trace.DataTrace.FlatDefs
 IsaWitness.Std.Leak.accLogR.match_1	IsaWitness.ModelIface.Step.TwoRun.Trace.DataTrace.AccessLog
@@ -2355,7 +2358,7 @@ IsaWitness.Std.PField.set	IsaWitness.ModelIface.Core.Interface.Vocab
 IsaWitness.Std.Prog.Late	IsaWitness.Cycle.Interface.S3.Calls
 IsaWitness.Std.Prog.run._f	IsaWitness.Base.Interface.FormSchema
 IsaWitness.Std.Prog.run.match_1	IsaWitness.Base.Interface.FormSchema
-IsaWitness.Std.Regime.scrGen	IsaWitness.Base.Interface.Regime
+IsaWitness.Std.Regime.scrGen	IsaWitness.Base.Interface.HostRegime
 IsaWitness.Std.Release.Boundary.cycleSvcWord.match_1	IsaWitness.Cycle.Interface.Boundary
 IsaWitness.Std.Release.WordFetch357S	IsaWitness.Cycle.Interface.StateFacts
 IsaWitness.Std.Release.WordOK357S	IsaWitness.Cycle.Interface.StateFacts

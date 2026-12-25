@@ -255,6 +255,11 @@ VPROOT = dict(NOPERF_ROOT, **{
     "sys/devices/system/memory/memory0/state": "online\n", "sys/devices/system/memory/memory1/state": "online\n",
     "proc/meminfo": "MemTotal:       131072 kB\nCmaTotal:              0 kB\n",
     "proc/cmdline": "BOOT_IMAGE=/vmlinuz root=UUID=x ro quiet splash\n"})
+# OSWitness v0.21: R1-HOTPLUG also reads the hugetlb pools and fails closed without a size above 4 MiB.
+# The four sizes and the values of GB10: no pool, no overcommit, no surplus page.
+HUGE = "sys/kernel/mm/hugepages/hugepages-{}kB/{}"
+VPROOT.update({HUGE.format(kb, f): "0\n" for kb in (64, 2048, 32768, 1048576)
+               for f in ("nr_hugepages", "nr_overcommit_hugepages", "surplus_hugepages")})
 # Use the IDVIEW unit plants' synthetic MRS transcript. The copied checker
 # below keeps the real comparison and census. No live CPU pinning in plants.
 ID_TEST = runpy.run_path(os.path.join(HERE, "IDVIEW", "plants.py"))
@@ -361,6 +366,9 @@ for c in sorted(VPROOT_BREAK):
     vplant(f"v1-signer-{c.lower()}-broken-refused", "FAIL", VPROOT_BREAK[c], want_rc=3, want_ran=False)
 for c in sorted(VPROOT_BREAK_RUN):
     vplant(f"v1-signer-{c.lower()}-broken-run-fails", "FAIL", want_rc=4, **VPROOT_BREAK_RUN[c])
+# With overcommit above 0 any user can get a 1 GiB page, which moves memory: the launch is refused.
+vplant("v1-signer-r1-hotplug-overcommit-refused", "FAIL", {HUGE.format(1048576, "nr_overcommit_hugepages"): "4\n"},
+       want_rc=3, want_ran=False)
 # Doug D2451: a missing parameter or a skipped seal phase fails closed
 vplant("v1-signer-no-image-refused", "FAIL", image=False, want_rc=3, want_ran=False)
 vplant("stale-seal", "FAIL", seal=None, during='echo PASS > "$RTA_GATE_RECORD/seal.verdict"; echo "{}" > "$RTA_GATE_RECORD/seal.json"', want_rc=4)
