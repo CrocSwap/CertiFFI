@@ -1624,6 +1624,43 @@ class CompiledTests(unittest.TestCase):
         self.assertEqual(matrix.shown_warnings([part]), "WARNING: The text `\x27а\x27` has the letter а (U+0430). "
                          "It may look like another letter. Check that you mean this text.\n")
 
+    def test_the_compiled_words_replace_the_search(self):
+        text = self.HEAD + "def f (xs : List U32) (k : U32) : Nat := (xs.filter fun x => x < k).length\n"
+        self.assertEqual(matrix.unsigned(text), "")
+        self.assertIn("`<` on words means", matrix.from_compiled(text, [self.facts(words=["<"])], {})["unsigned"])
+        ascii_ = text.replace("x < k", "x <= k")
+        self.assertIn("`<=` on words", matrix.from_compiled(ascii_, [self.facts(words=["≤"])], {})["unsigned"])
+        out = matrix.from_compiled(text, [self.facts(divides=True), self.facts(rounds=True)], {})
+        self.assertEqual((out["divides"], out["rounds"], out["unsigned"]), (True, True, ""))
+
+    def test_without_facts_the_search_in_the_text_stays(self):
+        for facts in (None, [], [None], [self.facts(), None]):
+            self.assertEqual(matrix.from_compiled(self.HEAD, facts, {}), {})
+
+    def test_signs(self):
+        test = dict(model="f", less=True, a="x", b="y", text="BitVec.toInt (x - y) < 0", width=32, compares=True, exact=False)
+        text = self.HEAD + "def f (x y : U32) : Bool := (x - y).toInt < 0\n"
+        # One place, found twice: one note, with its line.
+        note, = matrix.from_compiled(text, [self.facts(tests=[test])], {})["signs"]
+        self.assertEqual([note], matrix.sign_notes(text))
+        # Only the compiled form has it: no line, the same words.
+        note, = matrix.from_compiled(self.HEAD, [self.facts(tests=[test])], {})["signs"]
+        self.assertIn("` in f looks at the sign of the wrapped difference", note)
+        self.assertIn("for x = -2147483648 and y = 1 it is false", note)
+        # The difference always fits: no note.
+        text = self.HEAD + "def f (x y : U32) : Bool := (x.signExtend 64 - y.signExtend 64).toInt < 0\n"
+        self.assertEqual(len(matrix.sign_notes(text)), 1)
+        exact = dict(test, a="BitVec.signExtend 64 x", b="BitVec.signExtend 64 y", width=None, exact=True)
+        self.assertEqual(matrix.from_compiled(text, [self.facts(tests=[exact])], {})["signs"], [])
+
+    def test_a_longer_word(self):
+        text = self.HEAD + "def f (a b : U32) : U := if b.slt a then (b + 1).setWidth 64 else 0\n"
+        longer = dict(model="f", text="b + 1", bits=64, known=32)
+        out = matrix.from_compiled(text, [self.facts(longer=[longer])], dict(own=[]))
+        self.assertIn("NOTE  `(b + 1).setWidth 64` in f makes a longer word", matrix.own_notes(out["own"])[0])
+        again = matrix.from_compiled(text, [self.facts(longer=[longer])], out)
+        self.assertEqual(len(again["own"]), 1)
+
 
 
 class ByZeroTests(unittest.TestCase):

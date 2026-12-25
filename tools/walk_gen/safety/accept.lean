@@ -833,6 +833,301 @@ partial def visit (mine : NameSet) (left : IO.Ref Nat) (decl : Name) (found : IO
 
 end Usual
 
+/-! What the message says about the meaning of a model: which readings its signs have, and the places where a number can
+change without a word. This only explains. An error here costs a note and never the answer. -/
+namespace Meaning
+open Meta
+
+/-- A test on the sign of the word `a - b`: "a is less than b", or that it is not. -/
+structure Test where
+  decl : Name
+  less : Bool
+  a : String
+  b : String
+  text : String
+  width : Option Nat  -- Of `a` and `b`, if both are names.
+  compares : Bool
+  exact : Bool  -- The difference always fits.
+  deriving BEq
+
+/-- `text.setWidth bits` makes a longer word out of `known` bits. -/
+structure Longer where
+  decl : Name
+  text : String
+  bits : Nat
+  known : Nat
+  leaves : Array Expr
+  deriving BEq
+
+structure Facts where
+  words : Array String := #[]
+  divides : Bool := false
+  rounds : Bool := false
+  tests : Array Test := #[]
+  longer : Array Longer := #[]
+  signed : Array Expr := #[]  -- Names and fields that a signed operation reads.
+  steps : Nat := 0
+
+structure Setting where
+  mine : NameSet
+  decl : Name
+  facts : IO.Ref Facts
+
+/-- A written number. Lean may read it as a natural number first: beside `a >>> 16`, `x % 7` divides by `((7 : Nat) : U)`. -/
+def natural? (e : Expr) : Option Nat :=
+  match e.consumeMData.getAppFnArgs with
+  | (``Nat.cast, #[_, _, n]) | (``IntCast.intCast, #[_, _, n]) | (``Int.cast, #[_, _, n]) | (``Int.ofNat, #[n]) => Usual.literal? n
+  | _ => Usual.literal? e
+
+def int? (e : Expr) : Option Int :=
+  match e.consumeMData.getAppFnArgs with
+  | (``Neg.neg, #[_, _, a]) => (natural? a).map fun n => -(n : Int)
+  | _ => (natural? e).map Int.ofNat
+
+/-- Through brackets and the names that `let` and `have` give. -/
+partial def opened (e : Expr) : MetaM Expr := do
+  let e := e.consumeMData
+  if let .fvar id := e then
+    if let some v := (← id.getDecl).value? then return ← opened v
+  return e.headBeta
+
+def width? (type : Expr) : MetaM (Option Nat) := do
+  match (← whnf type).getAppFnArgs with
+  | (``BitVec, #[w]) => return Usual.number? (← whnf w) <|> (← whnf w).nat?
+  | _ => return none
+
+def isWord (type : Expr) : MetaM Bool := return (← whnf type).isAppOf ``BitVec
+def isInt (type : Expr) : MetaM Bool := return (← whnf type).isConstOf ``Int
+def isNat (type : Expr) : MetaM Bool := return (← whnf type).isConstOf ``Nat
+
+/-- `(a, b)` for a word that is the difference `a - b`. -/
+def difference? (e : Expr) : MetaM (Option (Expr × Expr)) := do
+  let e ← opened e
+  match e.getAppFnArgs with
+  | (``HSub.hSub, #[t, _, _, _, a, b]) | (``Sub.sub, #[t, _, a, b]) =>
+    return if ← isWord t then some (a, b) else none
+  | (``BitVec.sub, #[_, a, b]) => return some (a, b)
+  | (``HAdd.hAdd, #[t, _, _, _, a, b]) =>
+    unless ← isWord t do return none
+    match (← opened b).getAppFnArgs with
+    | (``Neg.neg, #[_, _, b]) => return some (a, b)
+    | _ => return none
+  | _ => return none
+
+def signedDifference? (e : Expr) : MetaM (Option (Expr × Expr)) := do
+  match (← opened e).getAppFnArgs with
+  | (``BitVec.toInt, #[_, x]) => difference? x
+  | _ => return none
+
+/-- The difference `x - y`, on the left or right of the sign, against the number `n`. -/
+def sense (orEqual left : Bool) (n : Int) (x y : Expr) : Option (Bool × Expr × Expr) :=
+  match left, orEqual, n with
+  | true, false, 0 | true, true, -1 => some (true, x, y)
+  | true, true, 0 | true, false, 1 => some (false, y, x)
+  | false, false, 0 | false, true, 1 => some (true, y, x)
+  | false, true, 0 | false, false, -1 => some (false, x, y)
+  | _, _, _ => none
+
+/-- `(less, a, b, whether it is a comparison)` if `e` looks at the sign of a wrapped difference. -/
+def test? (e : Expr) : MetaM (Option (Bool × Expr × Expr × Bool)) := do
+  let against (orEqual : Bool) (a b : Expr) (get : Expr → MetaM (Option (Expr × Expr))) := do
+    if let some n := int? (← opened b) then
+      if let some (x, y) ← get a then
+        return (sense orEqual true n x y).map fun (l, x, y) => (l, x, y, true)
+    if let some n := int? (← opened a) then
+      if let some (x, y) ← get b then
+        return (sense orEqual false n x y).map fun (l, x, y) => (l, x, y, true)
+    return none
+  match e.getAppFnArgs with
+  | (``LT.lt, #[_, _, a, b]) | (``GT.gt, #[_, _, b, a]) => against false a b signedDifference?
+  | (``LE.le, #[_, _, a, b]) | (``GE.ge, #[_, _, b, a]) => against true a b signedDifference?
+  | (``BitVec.slt, #[_, a, b]) => against false a b difference?
+  | (``BitVec.sle, #[_, a, b]) => against true a b difference?
+  | (``BitVec.msb, #[_, a]) => return (← difference? a).map fun (x, y) => (true, x, y, true)
+  | (``HShiftRight.hShiftRight, #[t, _, _, _, a, n]) =>
+    let some (x, y) ← difference? a | return none
+    let (some w, some n) := (← width? t, natural? n) | return none
+    return if n + 1 == w then some (true, x, y, false) else none
+  | _ => return none
+
+/-- The least and the largest signed number that a word can be, as far as its last step shows it. -/
+def range (e : Expr) : MetaM (Option (Int × Int)) := do
+  let e ← opened e
+  let some w ← width? (← inferType e) | return none
+  if w == 0 then return none
+  if let some n := natural? e then
+    let n : Int := (n % 2 ^ w : Nat)
+    let n := if n < 2 ^ (w - 1) then n else n - 2 ^ w
+    return some (n, n)
+  let all : Int × Int := (-2 ^ (w - 1), 2 ^ (w - 1) - 1)
+  match e.getAppFnArgs with
+  | (``BitVec.signExtend, #[_, _, x]) =>
+    let some v ← width? (← inferType x) | return all
+    return if 0 < v && v < w then some (-2 ^ (v - 1), 2 ^ (v - 1) - 1) else all
+  | (``BitVec.setWidth, #[_, _, x]) | (``BitVec.zeroExtend, #[_, _, x]) | (``BitVec.truncate, #[_, _, x]) =>
+    let some v ← width? (← inferType x) | return all
+    return if v < w then some (0, 2 ^ v - 1) else all
+  | _ => return all
+
+/-- Whether `a - b` always fits, so that its sign is the comparison. -/
+def fitting (a b : Expr) : MetaM Bool := do
+  let (some (al, ah), some (bl, bh), some w) := (← range a, ← range b, ← width? (← inferType a)) | return false
+  return -2 ^ (w - 1) ≤ al - bh && ah - bl < 2 ^ (w - 1)
+
+/-- Whether `toInt` gives a part of an integer, also inside a fold or a sum. What a natural number, a condition or a proof
+holds does not count, so `x.toInt.natAbs` and the length of a filter do not. -/
+partial def fromSigned (e : Expr) : MetaM Bool := do
+  match e.consumeMData with
+  | .fvar id => match (← id.getDecl).value? with
+    | some v => fromSigned v
+    | none => return false
+  | .lam n t b _ => withLocalDeclD n t fun x => fromSigned (b.instantiate1 x)
+  | .letE n t v b _ => withLetDecl n t v fun x => fromSigned (b.instantiate1 x)
+  | .proj _ _ e => fromSigned e
+  | e@(.app ..) =>
+    if e.isAppOf ``BitVec.toInt then return true
+    let type ← inferType e
+    if (← isNat type) || type.isSort || (← isProp type) || (← isClass? type).isSome then return false
+    if e.getAppFn.isLambda then return ← fromSigned e.headBeta
+    e.getAppArgs.anyM fromSigned
+  | _ => return false
+
+/-- The names and fields that a word is made of. A field counts for every record. -/
+partial def leaves (e : Expr) : MetaM (Array Expr) := do
+  let e := e.consumeMData
+  match e with
+  | .fvar _ => return #[e]
+  | .proj s i _ => return #[mkApp (mkConst s) (mkRawNatLit i)]
+  | .app .. =>
+    let .const f _ := e.getAppFn | return #[]
+    if let some p ← getProjectionFnInfo? f then
+      if !p.fromClass && e.getAppNumArgs == p.numParams + 1 then
+        return #[mkApp (mkConst p.ctorName.getPrefix) (mkRawNatLit p.i)]
+    let mut out := #[]
+    if [``HAdd.hAdd, ``HSub.hSub, ``HMul.hMul, ``Neg.neg].contains f then
+      for a in e.getAppArgs do
+        if ← isWord (← inferType a) then out := out ++ (← leaves a)
+    return out
+  | _ => return #[]
+
+def written (e : Expr) : MetaM String := do
+  return " ".intercalate (((← ppExpr e).pretty (width := 100000)).split Char.isWhitespace |>.toList.map (·.toString)
+    |>.filter (· != ""))
+
+def note (s : Setting) (f : Facts → Facts) : MetaM Unit := s.facts.modify f
+def word (s : Setting) (w : String) : MetaM Unit :=
+  note s fun f => if f.words.contains w then f else { f with words := f.words.push w }
+
+/-- A word that a signed operation reads. -/
+def reads (s : Setting) (e : Expr) : MetaM Unit := do
+  let found ← leaves e
+  note s fun f => { f with signed := f.signed ++ found.filter (!f.signed.contains ·) }
+
+/-- The divisor is a written number that is not 0. -/
+def nonzero (e : Expr) : MetaM Bool := do
+  let some n := int? (← instantiateMVars e) | return false
+  match ← width? (← inferType e) with
+  | some w => return n % 2 ^ w != 0
+  | none => return n != 0
+
+def orders : List (Name × String) := [(``LT.lt, "<"), (``GT.gt, ">"), (``LE.le, "≤"), (``GE.ge, "≥")]
+def named : List (Name × String × Bool) :=
+  [(``BitVec.ult, "ult", false), (``BitVec.ule, "ule", false), (``BitVec.udiv, "udiv", false),
+   (``BitVec.umod, "umod", false), (``BitVec.slt, "slt", true), (``BitVec.sle, "sle", true),
+   (``BitVec.toInt, "toInt", true), (``BitVec.sshiftRight, "sshiftRight", true),
+   (``BitVec.sshiftRight', "sshiftRight", true), (``BitVec.sdiv, "sdiv", true), (``BitVec.srem, "srem", true),
+   (``BitVec.smod, "smod", true)]
+def division : List Name := [``HDiv.hDiv, ``HMod.hMod, ``Div.div, ``Mod.mod, ``BitVec.udiv, ``BitVec.umod, ``BitVec.sdiv,
+  ``BitVec.srem, ``BitVec.smod, ``Nat.div, ``Nat.mod, ``Int.ediv, ``Int.emod, ``Int.tdiv, ``Int.tmod,
+  ``Int.fdiv, ``Int.fmod]
+
+/-- What one application says. -/
+def look (s : Setting) (e : Expr) : MetaM Unit := do
+  let .const f _ := e.getAppFn | return
+  let args := e.getAppArgs
+  if let some (_, sign) := orders.find? (·.1 == f) then
+    if h : 0 < args.size then if ← isWord args[0] then word s sign
+  if let some (_, w, signed) := named.find? (·.1 == f) then
+    word s w
+    if signed then for a in args.extract 1 args.size do
+      if ← isWord (← inferType a) then reads s a
+  if f == ``BitVec.signExtend && args.size == 3 then reads s args[2]!
+  if f == ``HShiftRight.hShiftRight && args.size > 0 then if ← isWord args[0]! then word s ">>>"
+  if (f == ``HDiv.hDiv || f == ``HMod.hMod) && args.size > 0 then
+    let sign := if f == ``HDiv.hDiv then "/" else "%"
+    if ← isWord args[0]! then word s sign
+    else if h : args.size = 6 then
+      if ← isNat args[0]! then
+        if (← opened args[4]).getUsedConstants.contains ``BitVec.toNat then word s sign
+      else if ← isInt args[0]! then
+        if ← fromSigned args[4] then note s ({ · with rounds := true })
+  if division.contains f then
+    let given := match args.back? with
+      | some b => if f matches ``HDiv.hDiv | ``HMod.hMod then args.size == 6 else
+          if f matches ``Div.div | ``Mod.mod then args.size == 4 else
+          args.size == if (`BitVec).isPrefixOf f then 3 else 2
+      | none => false
+    unless given && (← nonzero args.back!) do note s ({ · with divides := true })
+  if [``BitVec.setWidth, ``BitVec.zeroExtend, ``BitVec.truncate].contains f && args.size == 3 then
+    if let (some known, some bits) := (← width? (← inferType args[2]!), ← width? (← inferType e)) then
+      if known < bits then
+        let l : Longer := ⟨s.decl, ← written args[2]!, bits, known, ← leaves args[2]!⟩
+        note s fun f => if f.longer.contains l then f else { f with longer := f.longer.push l }
+  if let some (less, a, b, compares) ← test? e then
+    let plain := a.consumeMData.isFVar && b.consumeMData.isFVar
+    let width ← if plain then width? (← inferType a) else pure none
+    let t : Test := ⟨s.decl, less, ← written a, ← written b, ← written e, width, compares, ← fitting a b⟩
+    note s fun f => if f.tests.any fun u => u.decl == t.decl && u.less == t.less && u.a == t.a && u.b == t.b then f
+      else { f with tests := f.tests.push t }
+
+/-- The body of the author's own function `e` with its arguments in place, if one of them is a difference. -/
+def followed? (s : Setting) (e : Expr) : MetaM (Option Expr) := do
+  let .const f us := e.getAppFn | return none
+  unless s.mine.contains f do return none
+  let some (.defnInfo v) := (← getEnv).find? f | return none
+  if v.value.getUsedConstants.contains f then return none
+  unless ← e.getAppArgs.anyM fun a => return (← difference? a).isSome || (← signedDifference? a).isSome do return none
+  return some ((v.value.instantiateLevelParams v.levelParams us).beta e.getAppArgs)
+
+partial def scan (s : Setting) (depth : Nat) (e : Expr) : MetaM Unit := do
+  let go := scan s depth
+  s.facts.modify fun f => { f with steps := f.steps + 1 }
+  if (← s.facts.get).steps > 200000 then throwError "too large"
+  match e with
+  | .mdata _ e | .proj _ _ e => go e
+  | .lam n t b _ | .forallE n t b _ => withLocalDeclD n t fun x => go (b.instantiate1 x)
+  | .letE n t v b _ => do go v; withLetDecl n t v fun x => go (b.instantiate1 x)
+  | .const .. => look s e
+  | .app .. =>
+    look s e
+    if depth > 0 then if let some b ← followed? s e then scan s (depth - 1) b
+    if let .lam .. := e.getAppFn then
+      if ← e.getAppArgs.anyM fun a => return (← difference? a).isSome || (← signedDifference? a).isSome then
+        go e.headBeta
+    for a in e.getAppArgs do
+      if a.isSort || (← isProof a) then continue
+      if (← isClass? (← inferType a)).isSome then continue
+      go a
+    unless e.getAppFn.isConst do go e.getAppFn
+  | _ => return
+
+/-- The facts of all definitions in `mine`. `named` gives the author's name for one. -/
+def facts (mine : Array ConstantInfo) (named : Name → Name) : MetaM Json := do
+  let all ← IO.mkRef ({} : Facts)
+  let names : NameSet := mine.foldl (fun s ci => s.insert ci.name) {}
+  for ci in mine do
+    if let .defnInfo v := ci then
+      unless v.type.isSort || (← isProp v.type) do
+        scan { mine := names, decl := named v.name, facts := all } 2 v.value
+  let f ← all.get
+  let tests := f.tests.map fun t => json% { model: $(t.decl.toString), less: $(t.less), a: $(t.a), b: $(t.b),
+    text: $(t.text), width: $(t.width), compares: $(t.compares), exact: $(t.exact) }
+  let longer := (f.longer.filter fun l => l.leaves.any f.signed.contains).map fun l =>
+    json% { model: $(l.decl.toString), text: $(l.text), bits: $(l.bits), known: $(l.known) }
+  return json% { words: $(f.words), divides: $(f.divides), rounds: $(f.rounds), tests: $tests, longer: $longer }
+
+end Meaning
+
 /-- Constants of the author file below `root`, dependencies first. -/
 partial def order (new : Std.HashMap Name ConstantInfo) (root : Name) :
     StateM (NameSet × Array ConstantInfo) Unit := do
@@ -854,10 +1149,11 @@ def brackets (o : Options) : Options :=
 /-- `env` holds the libraries and the generated modules with their instances. The author's
 definitions join as bare constants, so nothing that the author file registers is in force.
 Return the numbers below the model that do not fit their type, the patterns, and Lean's own print of each
-definition whose value is still in the author's terms. -/
-def usualModel (env : Environment) (new : Std.HashMap Name ConstantInfo) (mine : Array ConstantInfo) :
-    IO (Array Usual.Misfit × Array Usual.Patterns × Array (Name × String)) := do
-  let work : MetaM (Array Usual.Misfit × Array Usual.Patterns × Array (Name × String)) := do
+definition whose value is still in the author's terms. Last, the facts for the message, or null. -/
+def usualModel (env : Environment) (new : Std.HashMap Name ConstantInfo) (mine : Array ConstantInfo)
+    (named : Name → Name := id) :
+    IO (Array Usual.Misfit × Array Usual.Patterns × Array (Name × String) × Json) := do
+  let work : MetaM (Array Usual.Misfit × Array Usual.Patterns × Array (Name × String) × Json) := do
     for ci in mine do
       let decl ← match ci with
         | .defnInfo v => pure (Declaration.defnDecl v)
@@ -888,7 +1184,8 @@ def usualModel (env : Environment) (new : Std.HashMap Name ConstantInfo) (mine :
         if own v.value && !v.type.isSort then
           let text ← withOptions brackets (Meta.ppExpr v.value)
           printed := printed.push (v.name, text.pretty (width := 110))
-    return (← found.get, kept, printed)
+    let facts ← tryCatchRuntimeEx (Meaning.facts mine named) fun _ => return .null
+    return (← found.get, kept, printed, facts)
   Prod.fst <$> (work.run').toIO { fileName := "", fileMap := default, maxHeartbeats := 0 } { env }
 
 /-- The author's declaration that `decl` comes from. Lean adds names such as `f.match_1` below `f`. -/
@@ -1340,9 +1637,11 @@ def inspect (ctx : InputContext) (start : Nat) (env : Environment) (r : Reading)
   if let some bad := dotted r then return located ctx start bad
   let mut unsure := #[]
   let mut parts := #[]
+  let mut meaning := #[]
   for c in r.certs do
     let (mine, said) := below new r c
-    let (misfits, kept, printed) ← usualModel env new mine
+    let (misfits, kept, printed, facts) ← usualModel env new mine fun n => ((r.source? n).map (·.1)).getD n
+    meaning := meaning.push facts
     let first := (ctx.fileMap.toPosition ⟨start⟩).line
     unsure := unsure ++ (misfits.filter (!·.sure)).map fun m =>
       let (at_, others) := pointed ctx r m
@@ -1360,7 +1659,8 @@ def inspect (ctx : InputContext) (start : Nat) (env : Environment) (r : Reading)
     unsure := unsure ++ doubts.map fun d => s!"line {(ctx.fileMap.toPosition d.pos).line + 1 - first}: {d.why}"
     parts := parts.push (shown new r c mine printed)
   let names := r.certs.map fun c => ((new[c.model]?.bind (·.value?)).map parameters).getD []
-  return (((text r).setObjVal! "shown" (toJson parts)).setObjVal! "parameters" (toJson names)).setObjVal! "unsure" (toJson unsure.toList.eraseDups)
+  return (((text r).setObjVal! "shown" (toJson parts)).setObjVal! "parameters" (toJson names)
+    |>.setObjVal! "unsure" (toJson unsure.toList.eraseDups)).setObjVal! "meaning" (toJson meaning)
 
 /-- The interface that the runner read in the certify line, as constructors of `Certify`. -/
 partial def shapeTerm (j : Json) : Except String Expr := do

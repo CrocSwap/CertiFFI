@@ -1277,7 +1277,7 @@ def own_notes(own, wraps_places=()):
             continue
         shown = p["text"] if len(p["text"]) <= 60 else p["text"][:57] + "..."
         if p["kind"] == "longer":
-            lines.append(f"NOTE  `{shown}` in {p['model']}, line {p['line']}, makes a longer word and fills it with 0 bits. "
+            lines.append(f"NOTE  `{shown}` in {_where(p)} makes a longer word and fills it with 0 bits. "
                          f"If the number is signed and negative, its value changes: -1 becomes {(1 << p['known']) - 1}. "
                          "`signExtend` keeps the value. Check which one you mean.")
         elif p["kind"] == "cut" and not p["known"]:
@@ -1310,28 +1310,84 @@ ROUNDS = ("In your model, `/` or `%` works on `toInt`. For a negative number the
 
 def sign_notes(text):
     """Rows 52 and 71: one NOTE for each test of the sign of a difference, in the definitions of the author file."""
-    out = []
-    for p in sign_tests.tests(typed_spec._headers(text)):
-        x, y, less, types = p["a"], p["b"], p["less"], p["types"]
-        shown = p["text"] if len(p["text"]) <= 60 else p["text"][:57] + "..."
-        plain = all(re.fullmatch(r"[\w']+", v) for v in (x, y))
-        meant = f'"{x} is {"" if less else "not "}less than {y}"'
-        # R3 1bf7: a written number stays as it is, without .toInt, if it fits the signed range of the type.
-        numbers = {v: _value(v) for v in (x, y) if re.fullmatch(r"\d+|0[xX][0-9a-fA-F]+", v)}
-        width = next((types[v] for v in (x, y) if v not in numbers and v in types), None)
-        if numbers and not (width and all(-(1 << (width - 1)) <= n < 1 << (width - 1) for n in numbers.values())):
-            plain = False
-        if any(v not in numbers and types.get(v) != width for v in (x, y)):
-            width = None
-        side = {v: v if v in numbers else f"{v}.toInt" for v in (x, y)}
-        example = (f": for {x} = {-(1 << (width - 1))} and {y} = 1 it is {'false' if less else 'true'}"
-                   if width and plain and not numbers and p["compares"] else "")
-        proposal = ((f"write `{side[x]} < {side[y]}`" if less else f"write `{side[y]} ≤ {side[x]}`") if plain
-                    else "compare them directly with `toInt` on both sides")
-        out.append(f"NOTE  `{shown}` in {p['model']}, line {p['line']}, looks at the sign of the wrapped difference. If "
-                   f"the difference does not fit, this is not the same as {meant}{example}. This pass is about "
-                   f"the model with that meaning. If you meant the comparison of two signed numbers, {proposal} "
-                   "and run the tool again.")
+    return [line for p in sign_tests.tests(typed_spec._headers(text)) if (line := _sign_note(p))]
+
+
+def _sign_note(p):
+    x, y, less, types = p["a"], p["b"], p["less"], p["types"]
+    shown = p["text"] if len(p["text"]) <= 60 else p["text"][:57] + "..."
+    plain = all(re.fullmatch(r"[\w']+", v) for v in (x, y))
+    meant = f'"{x} is {"" if less else "not "}less than {y}"'
+    # R3 1bf7: a written number stays as it is, without .toInt, if it fits the signed range of the type.
+    numbers = {v: _value(v) for v in (x, y) if re.fullmatch(r"\d+|0[xX][0-9a-fA-F]+", v)}
+    width = next((types[v] for v in (x, y) if v not in numbers and v in types), None)
+    if numbers and not (width and all(-(1 << (width - 1)) <= n < 1 << (width - 1) for n in numbers.values())):
+        plain = False
+    if any(v not in numbers and types.get(v) != width for v in (x, y)):
+        width = None
+    side = {v: v if v in numbers else f"{v}.toInt" for v in (x, y)}
+    example = (f": for {x} = {-(1 << (width - 1))} and {y} = 1 it is {'false' if less else 'true'}"
+               if width and plain and not numbers and p["compares"] else "")
+    proposal = ((f"write `{side[x]} < {side[y]}`" if less else f"write `{side[y]} ≤ {side[x]}`") if plain
+                else "compare them directly with `toInt` on both sides")
+    return (f"NOTE  `{shown}` in {_where(p)} looks at the sign of the wrapped difference. If "
+            f"the difference does not fit, this is not the same as {meant}{example}. This pass is about "
+            f"the model with that meaning. If you meant the comparison of two signed numbers, {proposal} "
+            "and run the tool again.")
+
+
+def _where(p):
+    """The place of a note. What only the compiled definition shows has no line."""
+    return f"{p['model']}, line {p['line']}," if p.get("line") else p["model"]
+
+
+def _same(text):
+    """A piece of a model without spaces, outer brackets and the types of its numbers, to compare two spellings."""
+    text = re.sub(r"\s+", "", text)
+    while text.startswith("(") and _group_forward(text, 0) == len(text):
+        text = text[1:-1]
+    return re.sub(r"\b(\d+)#\d+", r"\1", text)
+
+
+def from_compiled(text, meaning, report):
+    """What the message says about signs, division and width, read in the compiled definitions (accept.lean, `Meaning`).
+
+    The search in the text gives the line and the author's spelling of a place. The compiled definitions decide what
+    the signs mean, add the places that the text search did not find, and take away a sign note on a difference that
+    always fits. `meaning` has one entry for each certify line; without all of them nothing changes."""
+    if not meaning or any(m is None for m in meaning):
+        return {}
+    code = typed_spec._headers(text)
+    words = {w for m in meaning for w in m["words"]}
+    for ascii_, sign in (("<=", "≤"), (">=", "≥")):
+        if sign in words and sign not in code and ascii_ in code:
+            words = words - {sign} | {ascii_}
+    out = dict(unsigned=_readings(words), divides=any(m["divides"] for m in meaning),
+               rounds=any(m["rounds"] for m in meaning))
+    last = lambda name: name.split(".")[-1]
+    unique = lambda key: list({json.dumps(t, sort_keys=True): t for m in meaning for t in m[key]}.values())
+    compiled = unique("tests")
+    written = [dict(p, key=(last(p["model"]), p["less"], _same(p["a"]), _same(p["b"]))) for p in sign_tests.tests(code)]
+    # The compiled form writes `x.signExtend 64` in another way, so count: every test of the definition always fits.
+    fits = {m for m in {last(t["model"]) for t in compiled} if all(t["exact"] for t in compiled if last(t["model"]) == m)
+            and len({p["key"] for p in written if p["key"][0] == m}) <= sum(last(t["model"]) == m for t in compiled)}
+    places = [p for p in written if p["key"][0] not in fits]
+    for model in dict.fromkeys(t["model"] for t in compiled):
+        here = [t for t in compiled if t["model"] == model and not t["exact"]]
+        seen = [p["key"] for p in places if p["key"][0] == last(model)]
+        new = [t for t in here if (last(model), t["less"], _same(t["a"]), _same(t["b"])) not in seen]
+        # The two searches can write one place in two ways. So add no more than the compiled one has in addition.
+        for t in new[:max(0, len(here) - len(set(seen)))]:
+            places.append(dict(t, types=dict.fromkeys((t["a"], t["b"]), t["width"]) if t["width"] else {}))
+    out["signs"] = [_sign_note(p) for p in places]
+    own = list(report.get("own", ()))
+    for t in unique("longer"):
+        if not any(p["kind"] == "longer" and last(p["model"]) == last(t["model"]) and p["bits"] == t["bits"]
+                   and _same(t["text"]) in _same(p["text"]) for p in own):
+            operand = t["text"] if re.fullmatch(r"[\w'.]+", t["text"]) else f"({t['text']})"
+            own.append(dict(kind="longer", model=t["model"], line=None, text=f"{operand}.setWidth {t['bits']}",
+                            bits=t["bits"], known=t["known"]))
+    out["own"] = own
     return out
 
 
@@ -1470,6 +1526,11 @@ def unsigned(text):
                 found.update(re.findall(r"<=|>=|≤|≥|<|>", re.sub(r"<\||\|>|>>>|<<<|=>|->|<-", "", piece)))
         found.update(">>>" for _ in re.findall(">>>", line))
         found.update(re.findall(r"\b(ult|ule|udiv|umod|slt|sle|toInt|sshiftRight|sdiv|srem|smod)\b", line))
+    return _readings(found)
+
+
+def _readings(found):
+    """Hint E for these signs, in their fixed order."""
     u = [x for x in _UNSIGNED if x in found]
     s = [x for x in _SIGNED if x in found]
 
@@ -2066,6 +2127,11 @@ def run_case(elf, source_file, attempt, out, ns, gen, result, interrupted=False)
         again = ask("model", "model", rendered, start, ns)
         result["shown"] = again.pop("shown")
         parameters, result["unsure"] = again.pop("parameters"), elsewhere + again.pop("unsure")
+        meaning = again.pop("meaning", None)
+        try:
+            result.update(from_compiled(text, meaning, result))
+        except Exception:  # D4045: a note never changes a verdict. The search in the text stays.
+            pass
         result["unsure"] += unread_names((out / "Author.log").read_text(errors="replace"), text, user_text.lines(
             text.encode(), source.encode(), ns, attempt, result["proofs"], reading["theorems"]))
         require(again == reading, "the library changes how the author file is read")

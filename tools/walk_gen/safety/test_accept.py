@@ -683,6 +683,38 @@ def fixed (x : U) : U := BitVec.ofNat 64 (len [3])
         part, = self.answer(text + cert("char"))["shown"]
         self.assertEqual(part["letters"], ["`'а'` has the letter а (U+0430)"])
 
+    def test_what_the_compiled_definitions_mean(self):
+        text = HEAD + """abbrev U32 := BitVec 32
+def inside (xs : List U32) (k : U32) : Nat := (xs.filter fun x =>
+  x < k).length
+def exact (x y : U32) : Bool := (x.signExtend 64 - y.signExtend 64).toInt < 0
+def sign : List U32 → U32 → U32
+  | [], b => b
+  | x :: xs, b => if (x - b).toInt > 0 then sign xs x else sign xs b
+def longer (xs : List U32) : U := (xs.map fun x => if x.toInt < 0 then x.setWidth 64 else 0).sum
+def rounds (a : U32) : Int := (a.toInt - 32) * 5 / 9
+def zero (a b : U32) : Int := a.toInt.tdiv b.toInt
+def mean (xs : List U32) : Int := (xs.map fun x => x.toInt).sum / 4
+def count (xs : List U32) : Nat := (xs.filter fun x => x.toInt < 0).length / 2
+def part (a b : U) : U := (a * b % 65521 + (a >>> 16)) &&& 7
+def half (xs : List U32) : Nat := xs.length / 2
+def get {α : Type} (_ : α) : U := 0
+"""
+        uses = {name: f"def use_{name} (x : U) : U := x + get {name}\n" for name in
+                ("inside", "exact", "sign", "longer", "rounds", "zero", "half", "mean", "count", "part")}
+        text += "".join(uses.values())
+        self.build(text + ONE + cert("plusOne"))
+        def facts(name):
+            return self.answer(text + cert("use_" + name))["meaning"][0]
+        self.assertEqual(facts("inside")["words"], ["<"])
+        self.assertEqual([(t["model"], t["exact"]) for t in facts("exact")["tests"]], [("exact", True)])
+        self.assertEqual([(t["model"], t["less"], t["a"], t["b"], t["width"], t["exact"]) for t in facts("sign")["tests"]],
+                         [("sign", True, "b", "x", 32, False)])
+        self.assertEqual(facts("longer")["longer"], [dict(model="longer", text="x", bits=64, known=32)])
+        self.assertEqual([(f["divides"], f["rounds"]) for f in map(
+            facts, ("rounds", "zero", "half", "mean", "count", "part"))],
+                         [(False, True), (True, False), (False, False), (False, True), (False, False), (False, False)])
+
     def test_what_a_reader_cannot_see(self):
         many = " + ".join(["x"] * 90)
         text = HEAD + f"""namespace A
