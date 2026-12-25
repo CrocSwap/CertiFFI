@@ -140,16 +140,31 @@ def exchanged(call):
             "the check.\n")
 
 
-def name_hints(models, certify, parameters, calls):
+def rebound(found):
+    """A `let` or a `fun` gives the name of an argument a new meaning, as in `let (a, b) := (b, a)`."""
+    where, names = found["in"], [f"`{n}`" for n in found["names"]]
+    line = f", line {found['line']} of the author file" if found.get("line") else ""
+    listed = ", ".join(names[:-1]) + " and " + names[-1] if len(names) > 1 else names[0]
+    if len(names) > 1:
+        said = (f"gives the names {listed} new meanings. From there on they are not the arguments {listed} of `{where}`. Read the "
+                "rest of the model with the new meanings.")
+    else:
+        said = (f"gives the name {listed} a new meaning. From there on {listed} is not the argument {listed} of `{where}`. Read the "
+                "rest of the model with the new meaning.")
+    return f"WARNING: in {where}{line}, a `let` or a `fun` {said} The warning does not change the result of the check.\n"
+
+
+def name_hints(models, certify, parameters, calls, again):
     """The hints on names. None of them changes a verdict (D4045), and a failure of one leaves the others. The message says
-    that a hint may be missing. `calls` is None if the checker gave none."""
-    out = dict(renamed=[], unnamed=[], exchanged=[], names_failed=False)
+    that a hint may be missing. `calls` or `again` is None if the checker gave none."""
+    out = dict(renamed=[], unnamed=[], exchanged=[], rebound=[], names_failed=False)
     parts = lambda: zip(models, certify, parameters, strict=True)
     for key, lines in (
             # Row 23: only where the tool does not warn of another order already.
             ("renamed", lambda: [renamed(m, c, names) for m, c, names in parts() if not reordered(c, names)]),
             ("unnamed", lambda: [unnamed(m, c, names) for m, c, names in parts()]),
-            ("exchanged", lambda: dict.fromkeys(exchanged(call) for call in calls))):
+            ("exchanged", lambda: dict.fromkeys(exchanged(call) for call in calls)),
+            ("rebound", lambda: [rebound(found) for found in again])):
         try:
             out[key] = [line for line in lines() if line]
         except Exception:
@@ -1949,7 +1964,7 @@ def passed(report):
         for model, ours, theirs in report.get("reordered", ()))
     warning += "".join(f"WARNING: {why}.\n" for why in report.get("unsure", ()))
     warning += "".join(f"WARNING: {line}" for line in report.get("renamed", ()))
-    warning += "".join(report.get("exchanged", ()))
+    warning += "".join(report.get("exchanged", ())) + "".join(report.get("rebound", ()))
     if report.get("names_failed"):
         warning += NAMES_FAILED
     if "shown" in report:
@@ -2434,7 +2449,7 @@ def run_case(elf, source_file, attempt, out, ns, gen, result, interrupted=False)
         again = ask("model", "model", rendered, start, ns)
         result["shown"] = again.pop("shown")
         parameters, result["unsure"] = again.pop("parameters"), elsewhere + again.pop("unsure")
-        calls = again.pop("calls", None)
+        calls, second = again.pop("calls", None), again.pop("rebound", None)
         meaning = again.pop("meaning", None)
         try:
             result.update(from_compiled(text, meaning, result))
@@ -2446,7 +2461,7 @@ def run_case(elf, source_file, attempt, out, ns, gen, result, interrupted=False)
         result["reordered"] = [(model, *order) for model, certify, names in
                                zip(reading["models"], reading["certify"], parameters, strict=True)
                                if (order := reordered(certify, names))]
-        result.update(name_hints(reading["models"], reading["certify"], parameters, calls))
+        result.update(name_hints(reading["models"], reading["certify"], parameters, calls, second))
         build("Gen.Cases")
         build("Gen.Witnesses")
         if "Interrupted" in full:

@@ -30,7 +30,7 @@ def report(text, unread=()):
 
 def run(text, *ops, **options):
     """The report of a run that stops before Lean starts."""
-    fn = linked._function("f", 0x400000, tuple(row.word for row in listing(*ops, encodings=ENCODINGS)), ())
+    fn = linked._function("f", 0x1000, tuple(row.word for row in listing(*ops, encodings=ENCODINGS)), ())
     with TemporaryDirectory() as tmp, patch.object(linked, "load_image", return_value={"f": fn}):
         out = Path(tmp)
         (out / "Input.lean").write_text(text)
@@ -241,11 +241,11 @@ class StructTextTests(unittest.TestCase):
         load, end = ("ldrU", 0, 1, 0, 0), ("ret", 30)
         for header, ops, expected in (
                 (bare, [("cbz", 1, 3, 0), load, end, end],
-                 "0x400000 cbz: the code tests whether t is 0, but the certify line does not allow 0. Write (t : "
+                 "0x1000 cbz: the code tests whether t is 0, but the certify line does not allow 0. Write (t : "
                  "roStruct Token @ x0 or null); the model then gets an Option Token."),
-                (full, [load, end], "0x400000 ldr: t can be 0 here, and the code loads from it. Remove \"or null\" if the "
+                (full, [load, end], "0x1000 ldr: t can be 0 here, and the code loads from it. Remove \"or null\" if the "
                                     "caller must not pass 0."),
-                (bare, [("ldrU", 0, 6, 0, 0), end], "0x400000 ldr: the code loads bytes 24 to 27 of t, but Token has only "
+                (bare, [("ldrU", 0, 6, 0, 0), end], "0x1000 ldr: the code loads bytes 24 to 27 of t, but Token has only "
                                                     "24 bytes (0 to 23).")):
             with self.subTest(expected):
                 found, text = run(author(TOKEN, header), *ops)
@@ -383,7 +383,7 @@ class StructTextTests(unittest.TestCase):
         for words, (structs, header, *ops) in zip(refusals, programs):
             with self.subTest(words):
                 message = run(author(structs, header), *ops)[1]
-                self.assertTrue(message.startswith("Refused: Demo.f\n0x4000"), message)
+                self.assertTrue(message.startswith("Refused: Demo.f\n0x10"), message)
                 self.assertIn(words, message)
         self.assertIn("the option does not work for functions that read structs yet", section)
         # A chain of conditions that is too long: the message speaks about the budget, not about the types.

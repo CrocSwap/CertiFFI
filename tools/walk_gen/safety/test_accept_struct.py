@@ -77,8 +77,6 @@ import {self.NS}.Gen.Cases
 open CertiFFI.Card.Entry.CallSafety
 axiom {case}.satisfiable : Claim.ReadsBlocks.Satisfiable
   ⟨{self.AT:#x}#64, {fn}.listing, {fn}.width⟩ {self.BLOCKS}
-axiom {null}.satisfiable : Claim.ReadsBlocks.Satisfiable
-  ⟨{self.AT:#x}#64, {fn}.listing, {fn}.width⟩ {self.BLOCKS}
 theorem {case}.witnessed : {case}.Result _root_.Demo.bump.certified := trivial
 theorem {null}.witnessed : {null}.Result _root_.Demo.bump.certified := trivial
 """
@@ -284,8 +282,9 @@ abbrev Pair.tag (x : Pair) : BitVec 32 := x.2.2.1[0]
         with self.subTest("missing"):
             self.refused("satisfiable is missing", witnesses=text.replace("satisfiable", "possible"))
         with self.subTest("missing in the example with 0"):
-            self.refused("nullCase1.satisfiable is missing",
-                         witnesses=self.changed(text, ("nullCase1.satisfiable", "nullCase1.possible")))
+            # `satisfiable` stands only in structCase, for all structs. The example with 0 has to state its result.
+            self.refused("nullCase1.witnessed does not state the result",
+                         witnesses=self.changed(text, ("nullCase1.witnessed", "nullCase1.possible")))
 
     def test_struct_words_belong_to_the_library(self):
         """The image does not import StructClaim and declares one of its names."""
@@ -334,11 +333,13 @@ class RealStructTests(unittest.TestCase):
     NS = "Stand"
     lean, compile, setUp, judge = test_accept.AcceptTests.lean, test_accept.AcceptTests.compile, test_accept.AcceptTests.setUp, StructTests.judge
     changed = StructTests.changed
-    AT, WORDS = 0x400000, (0xB4000040, 0xB9400400, 0xD65F03C0)  # cbz x0, L; ldr w0, [x0, #4]; L: ret
+    AT, WORDS = 0x1000, (0xB4000040, 0xB9400400, 0xD65F03C0)  # cbz x0, L; ldr w0, [x0, #4]; L: ret
     MODEL = "def tokenLen : Option Token → U32 | some t => t.len | none => 0\n"
     LAYOUT = """layout Demo from image using AAPCS64
   struct Token size 24 [kind : U8 @ 0, len : U32 @ 4, pos : U64 @ 8, line : U16 @ 16]
 """
+    # The same places as Token, with two names exchanged.
+    HEAD = "  struct Head size 24 [kind : U8 @ 0, pos : U32 @ 4, len : U64 @ 8, line : U16 @ 16]\n"
     OWN = "def len (_ : Token) : U32 := 7\n"
 
     def text(self, body, model="tokenLen"):
@@ -385,6 +386,45 @@ class RealStructTests(unittest.TestCase):
                     r"`len` \(line 4\)\. Lean takes the field here, and a reader can take the other\. Give one of the two "
                     r"another name and run the tool again\."):
                 self.answer(self.text(body, model), model=model)
+
+    def test_two_names_of_a_struct(self):
+        """N1 behind a dot. `Row` is a second name of Token, so `(asRow t).pos` is `Row.pos` and not the field."""
+        text = """abbrev Row := Token
+def Row.pos (r : Row) : U32 := r.len
+def asRow (t : Token) : Row := t
+def helper : Option Token → U32 | some t => (asRow t).pos | none => 0
+def header : Option Row → U32 | some t => t.pos | none => 0
+def letted : Option Token → U32 | some t => (let u : Row := t; u.pos) | none => 0
+def field : Option Token → U32 | some t => t.pos.setWidth 32 | none => 0
+def Line := Row
+def Line.line (r : Line) : U32 := Token.len r
+def asLine (t : Token) : Line := t
+def chain : Option Token → U32 | some t => (asLine t).line | none => 0
+def Row.only (r : Row) : U32 := r.len
+def single : Option Token → U32 | some t => (asRow t).only + t.len | none => 0
+def len (t : Token) : U32 := t.len
+def viaLen : Option Token → U32 | some t => len t | none => 0
+def Token.inside : Option Token → U32 | some t => len t | none => 0
+def other : Option Token → Head → U32 | some t, h => t.len + h.len.setWidth 32 | none, h => h.pos
+"""
+        self.LAYOUT = self.LAYOUT + self.HEAD
+        self.made(self.text(text + self.MODEL))
+        ask = lambda model: test_accept.AcceptTests.answer(self, self.text(text + self.MODEL, model))
+        for model, name, taken in (("helper", "pos", "your definition"), ("header", "pos", "your definition"),
+                                   ("letted", "pos", "your definition"), ("field", "pos", "the field"), ("chain", "line", "your definition")):
+            with self.subTest(model), self.assertRaisesRegex(
+                    ValueError, rf"^`{name}` in line [0-9]+ of the author file can mean two things: the field `{name}` of `Token` or your "
+                    rf"definition `\w+\.{name}` \(line [0-9]+\)\. Lean takes {taken} here, and a reader can take the other\."):
+                ask(model)
+        with self.subTest("inside Token"), self.assertRaisesRegex(
+                ValueError, r"^`len` in line [0-9]+ of the author file can mean two things: the field `len` of `Token` or your definition "
+                r"`len` \(line [0-9]+\)\. Lean takes the field here"):
+            ask("Token.inside")
+        # `Head` has fields of the same names, but it is another struct, also for a reader.
+        # Outside of Token, `len` alone is the definition only, and `t.len` is the field only.
+        for model in ("single", "other", "tokenLen", "len", "viaLen"):
+            with self.subTest(model):
+                self.assertEqual(ask(model)["models"], [model])
 
     def test_names_of_struct_arguments(self):
         """N2 and N3 with two structs of one type."""

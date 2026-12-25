@@ -624,42 +624,218 @@ def all (x : U) : U :=
         return [self.answer(text + cert(m)) for m in models]
 
     def test_two_meanings(self):
-        """N1: the message shows both definitions, and nothing but Lean's rules says which one is meant."""
-        step = "def step (x : U) : U := x + 7\ndef Fast.step (x : U) : U := x + 1\n"
-        case = "match x with\n  | 0 => {0} 0\n  | y => {0} y\n"
-        text = (HEAD + step +
-                "def Fast.run (x : U) : U := " + case.format("step") +
-                "def Fast.plain (x : U) : U := x |> step\n"
-                "def Fast.fine (x : U) : U := " + case.format("Fast.step") +
-                "def hides (x : U) : U := (fun step => step + 1) x\n"
-                "def full (x : U) : U := " + case.format("Fast.step") +
-                "namespace A\ndef top (x : U) : U := x + 1\nnamespace B\ndef top (x : U) : U := x + 2\n"
-                "def inner (x : U) : U := " + case.format("top") + "end B\nend A\n"
-                "def A.C.outer (x : U) : U := " + case.format("top") +
-                "namespace Two\ndef rows : List U → U\n  | [] => 0\n  | r :: rest => r + rows rest\nend Two\n"
-                "def rows (x : U) : U := x\n"
-                "open Fast\n")
+        """N1: a name is refused if a definition of the author that Lean does not take is in sight, in a namespace around the place
+        or in an opened one. It does not matter which one Lean takes, nor where the other one stands."""
+        case = "match x with\n  | 0 => {0} 0\n  | y => {0} y\n".format
+        text = HEAD + f"""def step (x : U) : U := x + 7
+def Fast.step (x : U) : U := x + 1
+def Fast.start (x : U) : U := {case("step")}
+def Fast.plain (x : U) : U := x |> step
+def Fast.fine (x : U) : U := {case("Fast.step")}
+def hides (x : U) : U := (fun step => step + 1) x
+def full (x : U) : U := {case("Fast.step")}
+def outside (x : U) : U := {case("step")}
+namespace Late
+def early (x : U) : U := {case("step")}
+def step (x : U) : U := x + 1
+def use (x : U) : U := Late.step (Late.early x)
+end Late
+namespace A
+def top (x : U) : U := x + 1
+namespace B
+def top (x : U) : U := x + 2
+def inner (x : U) : U := {case("top")}
+end B
+def beside (x : U) : U := {case("top")}
+end A
+def A.C.outer (x : U) : U := {case("top")}
+namespace Two
+def rows : List U → U
+  | [] => 0
+  | r :: rest => r + rows rest
+end Two
+def rows (x : U) : U := x
+namespace Low
+def move (x : U) : U := x + 1
+def run (x : U) : U := {case("move")}
+end Low
+namespace High
+def move (x : U) : U := x + 2
+def run (x : U) : U := {case("move")}
+end High
+def gear (x : U) : U := x + 7
+def Wide.gear (x : U) : BitVec 8 := x.setWidth 8
+section
+open Wide
+def opened (x : U) : U := {case("gear")}
+def named (x : U) : U := (Wide.gear x).setWidth 64
+end
+def closed (x : U) : U := {case("gear")}
+namespace Ring
+def deep (x : U) : U := x + 1
+def twice (x : U) : U := x + 1
+def leaf (x : U) : U := x + 1
+namespace Mid
+namespace End
+def leaf (x : U) : U := x + 2
+def once (x : U) : U := {case("deep")}
+def both (x : U) : U := {case("twice")}
+end End
+def above (x : U) : U := {case("leaf")}
+def twice (x : U) : U := x + 2
+end Mid
+end Ring
+namespace Long
+def Fast.step (x : U) : U := x + 3
+def taken (x : U) : U := {case("Fast.step")}
+end Long
+def LIMIT : U := 5
+def Dot.first (x : U) : U := match x with
+  | 0 => 0
+  | y => y + BitVec.ofNat 64 LIMIT.toNat
+def Dot.LIMIT : U := 6
+def Small.max (_ _ : BitVec 8) : BitVec 8 := 1
+section
+open Small
+def larger (x : U) : U := match x with
+  | 0 => 0
+  | y => max y 3
+end
+"""
         self.build(text + ONE + cert("plusOne"))
-        where = {n: i for i, line in enumerate(text.split("\n"), 1) for n in re.findall(r"^def ([\w.]+)", line)}
+        lines = text.split("\n")
+        at = lambda words: next(i for i, line in enumerate(lines, 1) if line.startswith(words))
+        step, fast = f"`step` (line {at('def step')})", f"`Fast.step` (line {at('def Fast.step')})"
+        within = lambda space, words: at("namespace " + space) + next(
+            i for i, line in enumerate(lines[at("namespace " + space):], 1) if line.startswith(words))
         for model, name, line, a, b, taken in (
-                ("Fast.run", "step", where["Fast.run"] + 1, "step", "Fast.step", "Fast.step"),
-                ("Fast.plain", "step", where["Fast.plain"], "step", "Fast.step", "Fast.step")):
+                ("Fast.start", "step", at("def Fast.start") + 1, step, fast, "Fast.step"),
+                ("Fast.plain", "step", at("def Fast.plain"), step, fast, "Fast.step"),
+                # Lean takes the outer one, because the other one stands below.
+                ("Late.use", "step", within("Late", "def early") + 1, step, f"`Late.step` (line {within('Late', 'def step')})", "step"),
+                ("Ring.Mid.End.both", "twice", within("End", "def both") + 1, f"`Ring.twice` (line {at('def twice')})",
+                 f"`Ring.Mid.twice` (line {within('End', 'def twice')})", "Ring.twice"),
+                ("A.B.inner", "top", at("def inner") + 1, f"`A.top` (line {at('def top')})",
+                 f"`A.B.top` (line {within('B', 'def top')})", "A.B.top"),
+                ("Two.rows", "rows", at("  | r :: rest"), f"`Two.rows` (line {at('def rows')})",
+                 f"`rows` (line {at('def rows (x')})", "Two.rows"),
+                # Lean chooses by the type.
+                ("opened", "gear", at("def opened") + 1, f"`gear` (line {at('def gear')})", f"`Wide.gear` (line {at('def Wide.gear')})", "gear"),
+                ("Long.taken", "Fast.step", at("def taken") + 1, fast, f"`Long.Fast.step` (line {within('Long', 'def Fast.step')})",
+                 "Long.Fast.step"),
+                ("Dot.first", "LIMIT", at("def Dot.first") + 2, f"`LIMIT` (line {at('def LIMIT')})",
+                 f"`Dot.LIMIT` (line {at('def Dot.LIMIT')})", "LIMIT")):
             with self.subTest(model):
                 with self.assertRaises(ValueError) as caught:
                     self.answer(text + cert(model))
                 self.assertEqual(str(caught.exception).split("\n")[0],
-                                 f"`{name}` in line {line} of the author file can mean two things: `{a}` (line {where[a]}) or `{b}` "
-                                 f"(line {where[b]}). Lean takes `{taken}` here, and a reader can take the other. Give one of the "
-                                 "two another name and run the tool again.")
-        for model, taken in (("A.B.inner", "A.B.top"), ("A.C.outer", "A.top"), ("Two.rows", "Two.rows")):
-            with self.subTest(model), self.assertRaisesRegex(ValueError, rf"can mean two things: .* Lean takes `{taken}` here"):
-                self.answer(text + cert(model))
-        with self.subTest("certify line"), self.assertRaisesRegex(
-                ValueError, "`run` in line [0-9]+ of the author file can mean two things|cannot find|not a definition"):
-            self.answer(text + "def Slow.run (x : U) : U := x\n" + cert("run"))
-        for model in ("Fast.fine", "hides", "full"):
+                                 f"`{name}` in line {line} of the author file can mean two things: {a} or {b}. Lean takes `{taken}` here, "
+                                 "and a reader can take the other. Give one of the two another name and run the tool again.")
+        with self.subTest("a name of the library"), self.assertRaisesRegex(ValueError, "Small.max hides max of the library"):
+            self.answer(text + cert("larger"))
+        for model in ("Fast.fine", "hides", "full", "outside", "A.beside", "A.C.outer", "Low.run", "High.run", "named", "closed",
+                      "Ring.Mid.End.once", "Ring.Mid.above"):
             with self.subTest(model):
                 self.assertEqual(self.answer(text + cert(model))["models"], [model])
+        # The certify line stands outside every namespace, so only `open` counts.
+        self.assertEqual(self.answer(text + cert("gear"))["models"], ["gear"])
+        with self.subTest("certify line"), self.assertRaisesRegex(
+                ValueError, "^`gear` in line [0-9]+ of the author file can mean two things: .* Lean takes `gear` here"):
+            self.answer(text + "open Wide\n" + cert("gear"))
+        with self.subTest("open in"), self.assertRaisesRegex(ValueError, r"'\.\.\. in' before a command is not allowed"):
+            self.answer(text + "open Wide in\ndef other (x : U) : U := gear x\n" + cert("gear"))
+
+    def test_two_names_of_a_type(self):
+        """N1 behind a dot: `Count` is a second name of `U`, and both have a `next`. Then the type decides, which nobody sees."""
+        text = HEAD + """abbrev Count := U
+def U.next (x : U) : U := x + 1
+def Count.next (x : Count) : U := x + 7
+def Count.only (x : Count) : U := x + 7
+def count (x : U) : Count := x
+def viaCount (x : U) : U := match x with | 0 => 0 | y => (count y).next
+def viaU (x : U) : U := match x with | 0 => 0 | y => y.next
+def ascribed (x : U) : U := match x with | 0 => 0 | y => (y : Count).next
+def piped (x : U) : U := match x with | 0 => 0 | y => count y |>.next
+def fullName (x : U) : U := match x with | 0 => 0 | y => Count.next y
+def single (x : U) : U := match x with | 0 => 0 | y => (count y).only
+def Small := BitVec 8
+abbrev Byte := Small
+def Octet := Byte
+def Small.wide (x : Small) : U := BitVec.setWidth 64 (x : BitVec 8)
+def Octet.wide (x : Octet) : U := Small.wide x + 1
+def octet (x : U) : Octet := BitVec.setWidth 8 x
+def chain (x : U) : U := match x with | 0 => 0 | y => (octet y).wide
+def U.reverse (x : U) : U := x + 1
+def library (x : U) : U := match x with | 0 => 0 | y => (y.setWidth 64).reverse
+abbrev Few (_ : Nat) := List U
+def Few.first (_ : Few 3) : U := 1
+abbrev Three := Few 3
+def Three.first (_ : Three) : U := 2
+def three (x : U) : Three := [x]
+def family (x : U) : U := match x with | 0 => 0 | y => (three y).first
+abbrev Short := BitVec 16
+def Short.only (x : Short) : U := x.setWidth 64
+def widths (x : U) : U := match x with | 0 => 0 | y => (count y).only + Short.only (y.setWidth 16)
+"""
+        self.build(text + ONE + cert("plusOne"))
+        lines = text.split("\n")
+        place = lambda name: next(i for i, line in enumerate(lines, 1) if line.startswith(f"def {name} "))
+        mine = lambda name: f"`{name}` (line {place(name)})"
+        both = mine("U.next") + " or " + mine("Count.next")
+        for model, name, two, taken in (
+                ("viaCount", "next", both, "Count.next"), ("viaU", "next", both, "U.next"), ("ascribed", "next", both, "U.next"),
+                ("piped", "next", both, "Count.next"),
+                ("family", "first", mine("Few.first") + " or " + mine("Three.first"), "Three.first"),
+                ("chain", "wide", mine("Small.wide") + " or " + mine("Octet.wide"), "Octet.wide")):
+            with self.subTest(model):
+                with self.assertRaises(ValueError) as caught:
+                    self.answer(text + cert(model))
+                self.assertEqual(str(caught.exception).split("\n")[0],
+                                 f"`{name}` in line {place(model)} of the author file can mean two things: {two}. Lean takes `{taken}` "
+                                 "here, and a reader can take the other. Give one of the two another name and run the tool again.")
+        with self.subTest("library"), self.assertRaisesRegex(ValueError, "U.reverse hides BitVec.reverse of the library"):
+            self.answer(text + cert("library"))
+        for model in ("fullName", "single", "widths"):
+            with self.subTest(model):
+                self.assertEqual(self.answer(text + cert(model))["models"], [model])
+
+    def test_a_new_meaning(self):
+        """A `let` or a `fun` gives the name of an argument a new meaning, which uses another argument."""
+        text = HEAD + """def lambda (a b : U) : U := (fun (b a : U) => a - b) a b
+def pair (a b : U) : U := let (a, b) := (b, a); a - b
+def one (a b : U) : U :=
+  let c := a + 1
+  let a := b + c
+  a - b
+def left (a b : U) : U := (fun b a => a - b) a <| b
+def right (a b : U) : U := b |> (fun b a => a - b) a
+def dollar (a b : U) : U := (fun (b : U) (a : U) => a - b) a $ b
+def equations : U → U → U
+  | 0, _ => 0
+  | a, b => let a := b; a - b
+def inner (a b : U) : U := match a with | 0 => 0 | _ => let b := a; b + 1
+def named : U → U → U := fun a b => let a := b; a + 1
+def usual (a b : U) : U :=
+  let a := a + 1
+  let c := a + b
+  (fun a => a + b + c) a
+def plain (a b : U) : U := let a := a + 1; a - b
+def fresh (a b : U) : U := let x := b; a - x
+def mapped (a : U) (xs : List U) : List U := xs.map fun x => x + a
+def parts (a b : U) : U := let (a, b) := (a + 1, b + 2); a - b
+def later (a : U) (xs : List U) : U := xs.foldl (fun b a => b + a) a
+def cross (a b : U) : U := match b, a with | a, b => a - b
+"""
+        self.build(text + ONE + cert("plusOne"))
+        for model, line, names in (("lambda", 3, "ba"), ("pair", 4, "ab"), ("one", 7, "a"), ("left", 9, "ba"), ("right", 10, "ba"),
+                                   ("dollar", 11, "ba"), ("equations", 14, "a"), ("inner", 15, "b"), ("named", 16, "a")):
+            with self.subTest(model):
+                self.assertEqual(self.answer(text + cert(model))["rebound"], [{"in": model, "line": line, "names": list(names)}])
+        for model in ("usual", "plain", "fresh", "mapped", "parts", "later"):
+            with self.subTest(model):
+                self.assertEqual(self.answer(text + cert(model))["rebound"], [])
+        with self.subTest("match"), self.assertRaisesRegex(ValueError, "in this pattern, `a` is a new variable that fits every value"):
+            self.answer(text + cert("cross"))
 
     def test_arguments_without_a_name(self):
         """N2: Lean calls such an argument `x`, which the author never wrote. An `x` of the author stays."""
@@ -710,9 +886,19 @@ def under (_a _b : U) : U := beyond _a _b
 def letters (a b : U) : U := let c := a; beyond c b
 def three (x y z : U) : U := x - y - z
 def round (x y z : U) : U := three y z x
+def piped (a b : U) : U := b |> beyond a
+def left (a b : U) : U := beyond a <| b
+def dollar (a b : U) : U := beyond a $ b
+def nested (a b : U) : U := id <| (b |> beyond a) + 0
+def twice (a b : U) : U := (b |> beyond a) + (beyond a <| b)
+def inParens (a b : U) : U := (beyond a) <| (b)
 """
         wanted = dict(over=[(4, "beyond a b")], right=[], inside=[(8, "beyond a b")], turn=[(12, "turn b a n")], gcd=[],
-                      helped=[(16, "go a b")], under=[(18, "beyond _a _b")], letters=[], round=[(21, "three y z x")])
+                      helped=[(16, "go a b")], under=[(18, "beyond _a _b")], letters=[], round=[(21, "three y z x")],
+                      # Once, with the words of the author.
+                      piped=[(22, "b |> beyond a")], left=[(23, "beyond a <| b")], dollar=[(24, "beyond a $ b")],
+                      nested=[(25, "b |> beyond a")], twice=[(26, "b |> beyond a"), (26, "beyond a <| b")],
+                      inParens=[(27, "(beyond a) <| (b)")])
         for model, answer in zip(wanted, self.named(text, *wanted)):
             with self.subTest(model):
                 self.assertEqual([(c["line"], c["text"]) for c in answer["calls"] if exchanged(c)], wanted[model])

@@ -287,7 +287,7 @@ certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi
             if key == "syntax":
                 return json.dumps(reading)
             if key == "model":
-                return json.dumps({**reading, "shown": [], "parameters": [["x"]], "unsure": [], "calls": []})
+                return json.dumps({**reading, "shown": [], "parameters": [["x"]], "unsure": [], "calls": [], "rebound": []})
             if key != "acceptance":
                 return ""
             asked = json.loads(command[-1])
@@ -326,6 +326,50 @@ certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi
                 if reason:
                     self.assertIn(reason, report["reason"])
 
+    def test_an_answer_of_a_checker_that_crashed_does_not_count(self):
+        """The checker prints its whole answer and dies at its end. The answer looks right, but the run must not pass."""
+        text = ("layout Demo from image using AAPCS64\n"
+                "certify Demo.bump (x : U @ x0) returns x0 frame 0 keeps abi\n  models plusOne\n")
+        reading = {"models": ["plusOne"], "certify": ["certify Demo.bump (x : U @ x0) returns x0 frame 0 keeps abi"],
+                   "proofs": [], "theorems": []}
+        answers = {"syntax": reading, "model": {**reading, "shown": [], "parameters": [["x"]], "unsure": [], "calls": [], "rebound": []},
+                   "acceptance": {"code": ["bump"], "claims": ["bump: Scalar, keeps x9 to x30"], "unclaimed": [],
+                                  "certificates": [{"theorem": "Demo.bump.certified", "model": "plusOne"}],
+                                  "theorems": ["Demo.bump.certified"]}}
+        # `lake env` turns a signal of its child into 128 + the number of the signal.
+        ends = {"signal": "os.kill(os.getpid(), signal.SIGKILL)", "exit 139": "os._exit(139)"}
+        for broken, end in [(None, "")] + [(key, end) for key in answers for end in ends]:
+            def command(out, key, args, report):
+                if key not in answers:
+                    return ""
+                last = ends[end] if key == broken else ""
+                return record_command(out, key, [sys.executable, "-c", "import os, signal, sys\nprint(sys.argv[1], flush=True)\n" + last,
+                                                 json.dumps(answers[key])], report)
+            with self.subTest(broken=broken, end=end), TemporaryDirectory() as tmp:
+                out = Path(tmp)
+                elf, source = out / "bump.elf", out / "Input.lean"
+                elf.write_bytes(b"")
+                source.write_text(text)
+                (out / "before.json").write_text('{"elf": "same"}')
+                (out / "Author.log").write_text("")
+                report = {"sources": {}, "commands": {}}
+                with (patch.object(certification, "generate", return_value={"Image": "", "Witnesses": ""}),
+                      patch.object(certification, "cases", return_value={}),
+                      patch.object(matrix, "record_command", side_effect=command),
+                      patch.object(matrix, "local_mirrors", return_value=["lake"]),
+                      patch.object(matrix, "check_reading"), patch.object(matrix.user_text, "files", return_value="same"),
+                      patch.object(matrix, "witnessed", return_value=[]),
+                      patch.object(matrix.linked, "load_image", return_value={"bump": SimpleNamespace(rows=(), calls=())}),
+                      patch.object(matrix.elfwords, "read", return_value=("same", {"bump": [0x9000, [1, 2]]}))):
+                    run_case(elf, source, 1, out, "Test", out / "tmp", report)
+                if broken is None:
+                    self.assertEqual((report["stage"], report["status"]), ("complete", "pass"), report.get("reason"))
+                    continue
+                self.assertEqual(json.loads((out / f"{broken}.log").read_text()), answers[broken])
+                self.assertEqual(report["status"], "command_failed", report.get("reason"))
+                self.assertIn(f"{broken} exited {-9 if end == 'signal' else 139}", report["reason"])
+                self.assertNotIn("accepted", report)
+
     def test_no_claim_stays_uncompared(self):
         """The request forgets to ask for a claim, of an array or of a scalar function. Then nothing compares it."""
         array = ("layout Demo from image using AAPCS64\ndef total (xs : List (BitVec 64)) : BitVec 64 := 0\n"
@@ -341,7 +385,7 @@ certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi
                 if key == "syntax":
                     return json.dumps(reading)
                 if key == "model":
-                    return json.dumps({**reading, "shown": [], "parameters": [["x"]], "unsure": [], "calls": []})
+                    return json.dumps({**reading, "shown": [], "parameters": [["x"]], "unsure": [], "calls": [], "rebound": []})
                 if key != "acceptance":
                     return ""
                 asked.extend(json.loads(command[-1]))
@@ -1425,12 +1469,14 @@ class RenamedTests(unittest.TestCase):
     def test_a_failure_of_a_hint_on_names_is_said(self):
         two = "certify Demo.f (a : U @ x0) (b : U @ x1) returns x0"
         call = {"in": "f", "line": 7, "text": "g a b", "callee": "g", "parameters": ["b", "a"], "arguments": ["a", "b"]}
-        names = ["renamed", "unnamed", "exchanged"]
-        ask = lambda calls=(call,): matrix.name_hints(["f", "h"], [two, two], [["x", "y"], ["_", "_"]], calls)
+        names = ["renamed", "unnamed", "exchanged", "rebound"]
+        second = {"in": "f", "line": 7, "names": ["a", "b"]}
+        ask = lambda calls=(call,), again=(second,): matrix.name_hints(
+            ["f", "h"], [two, two], [["x", "y"], ["_", "_"]], calls, again)
         report = dict(stage="complete", status="pass", abi="scalar", accepted={
             "certificates": [{"theorem": "Demo.f.certified", "model": "f"}], "claims": ["f: compared"]})
         good = ask()
-        self.assertEqual(([len(good[n]) for n in names], good["names_failed"]), ([1, 1, 1], False))
+        self.assertEqual(([len(good[n]) for n in names], good["names_failed"]), ([1, 1, 1, 1], False))
         for broken in names:
             with self.subTest(broken), patch.object(matrix, broken, side_effect=KeyError("text")):
                 self.assertEqual(ask(), {**good, broken: [], "names_failed": True})
@@ -1438,11 +1484,25 @@ class RenamedTests(unittest.TestCase):
             self.assertEqual(matrix.passed({**report, **ask()}).count("could not compare the names"), 1)
         # The checker gave no calls at all. An empty list is an answer.
         self.assertEqual(ask(None), {**good, "exchanged": [], "names_failed": True})
-        self.assertFalse(ask([])["names_failed"])
+        self.assertEqual(ask(again=None), {**good, "rebound": [], "names_failed": True})
+        self.assertFalse(ask([], [])["names_failed"])
+        self.assertIn(good["rebound"][0], matrix.passed({**report, **good}))
         self.assertIn("WARNING: The tool could not compare the names of the arguments. Compare the order of the arguments in the "
                       "certify line, in the model and in every call yourself. This is a fault of the tool. Report it to the tool "
                       "owner. The warning does not change the result of the check.\n", matrix.passed({**report, "names_failed": True}))
         self.assertNotIn("could not compare the names", matrix.passed(report))
+
+    def test_words_for_a_new_meaning(self):
+        end = " The warning does not change the result of the check.\n"
+        for found, said in (
+                ({"in": "overhangModel", "line": 7, "names": ["a"]}, "WARNING: in overhangModel, line 7 of the author file, a `let` or a `fun` "
+                 "gives the name `a` a new meaning. From there on `a` is not the argument `a` of `overhangModel`. Read the rest of the "
+                 "model with the new meaning."),
+                ({"in": "overhangModel", "names": ["a", "b"]}, "WARNING: in overhangModel, a `let` or a `fun` gives the names `a` and `b` new "
+                 "meanings. From there on they are not the arguments `a` and `b` of `overhangModel`. Read the rest of the model with the "
+                 "new meanings.")):
+            with self.subTest(found):
+                self.assertEqual(matrix.rebound(found), said + end)
 
     def test_words(self):
         line = "certify Demo.copy (src : U @ x0) (n : U @ x1) returns x0 frame 0 keeps abi"

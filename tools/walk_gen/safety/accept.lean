@@ -59,6 +59,8 @@ structure Reading where
   decls : Array (Name × Syntax) := #[]
   /-- Every namespace that the author opens somewhere. -/
   opens : List Name := []
+  /-- The namespaces that are open at each declaration, and at each certify line under the name of its function. -/
+  opened : List (Name × List Name) := []
 
 structure Scope where
   ns : Name := .anonymous
@@ -250,7 +252,8 @@ def certified (stx : Syntax) : M Unit := do
     let some first := stx[i+2].getPos? | refuse stx "missing by"
     let some last := stx.getTailPos? | refuse stx "missing proof"
     modify fun s => { s with reading := { s.reading with
-      certs := s.reading.certs.push { symbol, certify, model, proof := (first.byteIdx, last.byteIdx) } } }
+      certs := s.reading.certs.push { symbol, certify, model, proof := (first.byteIdx, last.byteIdx) }
+      opened := (symbol, s.scopes.flatMap (·.opens)) :: s.reading.opened } }
   else
     unless s.reading.layout.isEmpty do refuse stx "a second layout line"
     unless (← current).ns.isAnonymous do refuse stx "layout belongs outside every namespace"
@@ -271,7 +274,8 @@ def command (stx : Syntax) : M Unit := do
       refuse decl[4] "'deriving' is not allowed"
     for a in decl.getArgs do if isDef then plain a else inner a
     if isDef then modify fun s => { s with defs := s.defs.insert name }
-    modify fun s => { s with reading := { s.reading with decls := s.reading.decls.push (name, stx) } }
+    modify fun s => { s with reading := { s.reading with
+      decls := s.reading.decls.push (name, stx), opened := (name, s.scopes.flatMap (·.opens)) :: s.reading.opened } }
   else if kind == ``Command.namespace then
     let id := stx[1].getId
     let here ← current
@@ -1651,13 +1655,69 @@ def meanings (new : Std.HashMap Name ConstantInfo) (r : Reading) : Array Name :=
 /-- Can the text `name` stand for `full`? `len` can stand for `Row.len`. -/
 def shortens (name full : Name) : Bool := !name.isAnonymous && name.components.isSuffixOf full.components
 
-/-- The names in a text, or first parts of them as `step` in `step.toNat`, that can stand for two of `names`. -/
-def doubtful (names : Array Name) (stx : Syntax) : Bool := Id.run do
+/-- Which of `names` can the text `name` mean at this place? `space` is the namespace around the place, and every level of it
+counts, as do the opened namespaces. Where the definition stands in the file does not matter, nor which one Lean takes. -/
+def inSight (names : Array Name) (space : Name) (opened : List Name) (name : Name) : Array Name := Id.run do
+  let mut spaces := opened
+  let mut n := space
+  while !n.isAnonymous do
+    spaces := n :: spaces
+    n := n.getPrefix
+  return names.filter fun full => (.anonymous :: spaces).any (· ++ name == full)
+
+def Reading.inSight (r : Reading) (names : Array Name) (decl name : Name) : Array Name :=
+  PageOne.inSight names decl.getPrefix ((r.opened.lookup decl).getD []) name
+
+/-- The type `e` without the author's names for types. A struct of the layout line keeps its name if `structs` is false: two
+structs of equal places are one type for Lean, but not for a reader. -/
+def bareType (new : Std.HashMap Name ConstantInfo) (r : Reading) (structs : Bool) (e : Expr) : Expr := Id.run do
+  let mut e := e
+  for _ in [0:20] do
+    let next := (e.replace fun
+      | .const n us => match new[n]? with
+        | some (.defnInfo d) => if structs || (r.source? n).isSome then some (d.value.instantiateLevelParams d.levelParams us) else none
+        | _ => none
+      | _ => none).headBeta
+    if next == e then return e
+    e := next.replace fun e => if e.isHeadBetaTarget then some e.headBeta else none
+  return e
+
+/-- Is `n` a type, or a family of types, of the author or of the layout line? -/
+def isTypeName (new : Std.HashMap Name ConstantInfo) (n : Name) : Bool :=
+  match new[n]? with
+  | some (.defnInfo d) => d.type.getForallBody.consumeMData.isSort
+  | _ => false
+
+/-- Are `a` and `b` two names of one type, such as `Row` and `Token` after `abbrev Row := Token`? -/
+def sameType (env : Environment) (new : Std.HashMap Name ConstantInfo) (r : Reading) (a b : Name) : Bool := Id.run do
+  let ours (e : Expr) := e.consumeMData.getAppFn.constName?.any new.contains
+  let (x, y) := (bareType new r false (mkConst a), bareType new r false (mkConst b))
+  if x == y then return true
+  if ours x && ours y then return false
+  let (x, y) := (bareType new r true (mkConst a), bareType new r true (mkConst b))
+  if x.isLambda || y.isLambda then
+    -- A family of types, such as `abbrev Few (n : Nat) := List U`. The first word decides.
+    let head (e : Expr) := Id.run do
+      let mut e := e
+      while e.isLambda do e := e.bindingBody!
+      return e.consumeMData.getAppFn.constName?
+    return (head x).isSome && head x == head y
+  return x == y || match Kernel.isDefEq env {} x y with
+    | .ok same => same
+    | .error _ => false
+
+/-- Can a name in the text of `decl`, or a first part of it as `step` in `step.toNat`, mean two of `names`? Then Lean has to
+say what it means. `hidden` refuses a definition that has the name of one in the library. -/
+def doubtful (new : Std.HashMap Name ConstantInfo) (r : Reading) (names : Array Name) (decl : Name) (stx : Syntax) : Bool := Id.run do
   for s in stx.topDown do
     unless s.isIdent do continue
     let parts := s.getId.eraseMacroScopes.components
+    for part in parts do
+      -- Behind a dot the namespace is a type, and a type can have two names.
+      if (names.filter fun n => n.components.getLast? == some part && isTypeName new n.getPrefix).size > 1 then return true
     for i in [1:parts.length + 1] do
       let part := (parts.take i).foldl (· ++ ·) .anonymous
+      if (r.inSight names decl part).isEmpty then continue
       if (names.filter (shortens part)).size > 1 then return true
   return false
 
@@ -1683,20 +1743,32 @@ def twoMeanings (ctx : InputContext) (first : Nat) (r : Reading) (pos : String.P
     "Give one of the two another name and run the tool again."⟩
 
 /-- `len r` below `Row` means the field `Row.len`, also if the message shows a `def len` beside it, and `step` below `Fast`
-means `Fast.step` beside a `def step`. A text that Lean prints would say so, but a match or a recursion has no print. So a
-short name of two meanings is refused. The full name, a name behind a dot (`r.len`, by the type of `r`) and a local
-variable are fine. What each name means comes from Lean, not from its spelling. -/
-def twofold (ctx : InputContext) (first : Nat) (r : Reading) (trees : Array Elab.InfoTree) (names : Array Name)
+means `Fast.step` beside a `def step`, but only if `Fast.step` stands above. A text that Lean prints would say so, but a match
+or a recursion has no print. So a name is refused if a definition of the author that Lean does not take is in sight, too. A
+full name is fine, unless it is also the end of a longer one in sight. A local variable and a `where` helper are fine. The type
+of `r` decides what `r.len` means, so there a name is refused only if the type has two names, as after `abbrev Row := Token`,
+and both have a `len`. What each name means comes from Lean, not from its spelling. -/
+def twofold (ctx : InputContext) (env : Environment) (first : Nat) (new : Std.HashMap Name ConstantInfo) (r : Reading)
+    (trees : Array Elab.InfoTree) (names : Array Name)
     (shown : Array (Name × Syntax)) : IO (Option Refusal) := do
-  for (_, stx) in shown do
-    unless doubtful names stx do continue
+  for (decl, stx) in shown do
+    unless doubtful new r names decl stx do continue
     let some text := stx.getRange? | continue
     for t in trees do
       let found ← t.foldInfoM (init := none) fun _ i (out : Option Refusal) => do
         if out.isSome then return out
         let .ofTermInfo i := i | return out
         let some here := i.stx.getRange? | return out
-        unless i.stx.isIdent && !i.isBinder && text.start ≤ here.start && here.stop ≤ text.stop do return out
+        unless !i.isBinder && text.start ≤ here.start && here.stop ≤ text.stop do return out
+        -- Lean marks what it takes behind a dot, also for the `len` of the word `r.len`.
+        if i.stx.isOfKind `Lean.Parser.Term.identProj then
+          let .const full _ := i.expr.getAppFn.consumeMData | return out
+          let some last := full.components.getLast? | return out
+          unless String.Pos.Raw.extract ctx.inputString here.start here.stop == last.toString do return out
+          let found := names.filter fun n => n != full && n.components.getLast? == some last && isTypeName new n.getPrefix
+          let some other := found.find? (sameType env new r full.getPrefix ·.getPrefix) | return out
+          return some (twoMeanings ctx first r here.start last full other)
+        unless i.stx.isIdent do return out
         if String.Pos.Raw.get ctx.inputString (String.Pos.Raw.prev ctx.inputString here.start) == '.' then return out
         let name := i.stx.getId.eraseMacroScopes
         let full? := match i.expr.getAppFn.consumeMData with
@@ -1704,23 +1776,25 @@ def twofold (ctx : InputContext) (first : Nat) (r : Reading) (trees : Array Elab
           | .fvar x => i.lctx.auxDeclToFullName.get? x  -- a definition that calls itself
           | _ => none
         let some full := full? | return out
-        unless names.contains full && name != full do return out
-        let some other := names.find? fun n => n != full && shortens name n | return out
+        unless names.contains full do return out
+        let some other := (r.inSight names decl name).find? (· != full) | return out
         return some (twoMeanings ctx first r here.start name full other)
       if found.isSome then return found
   return none
 
 /-- The same for the certify line. It stands outside every namespace, so only `open` shortens a name there. -/
-def twofoldLine (ctx : InputContext) (first : Nat) (r : Reading) (names : Array Name) (line : Syntax) (model : Name) :
+def twofoldLine (ctx : InputContext) (first : Nat) (r : Reading) (names : Array Name) (c : Declared) (line : Syntax) :
     Option Refusal := Id.run do
+  let model := c.model
+  let opened := (r.opened.lookup c.symbol).getD []
   let mut type := false
   for s in line.topDown do
     match s with
     | .atom _ w => type := w == ":" || w == "returns" || w == "models" || (type && w != "@")
     | .ident .. =>
       let name := s.getId.eraseMacroScopes
-      let found := names.filter (shortens name)
-      if type && found.size > 1 && !found.contains name then
+      let found := inSight names .anonymous opened name
+      if type && found.size > 1 then
         let full := if found.contains model then model else found[0]!
         let some other := found.find? (· != full) | continue
         return some (twoMeanings ctx first r (s.getPos?.getD 0) name full other (known := found.contains model))
@@ -1813,23 +1887,76 @@ def crossed (ctx : InputContext) (env : Environment) (first : Nat) (new : Std.Ha
           given := given.push (variable?.getD "")
         let raw := ((i.stx.getSubstring? (withLeading := false) (withTrailing := false)).map (·.toString)).getD ""
         let said := " ".intercalate ((raw.map fun c => if c.isWhitespace then ' ' else c).splitOn " " |>.filter (· != ""))
+        -- For `b |> beyond a` Lean also has the call `beyond a b`, which stands nowhere in the text.
+        if said.isEmpty then return out
         let line := (ctx.fileMap.toPosition here.start).line + 1 - first
         let call := json% { «in»: $(decl.toString), line: $line, text: $said, callee: $(name.toString),
                             parameters: $(names.map (·.getD "_")), arguments: $given }
         return if given.size < 2 || out.contains call then out else out.push call
   return out
 
+/-- What a term calls, and with what: `f a b`, `f a <| b`, `f a $ b` and `b |> f a`. -/
+partial def called (stx : Syntax) : Syntax × Array Syntax :=
+  let more (f : Syntax) (args : Array Syntax) := let (g, first) := called f; (g, first ++ args)
+  if stx.isOfKind ``Term.paren then called stx[1]
+  else if stx.isOfKind ``Term.app then more stx[0] stx[1].getArgs
+  else if stx.isOfKind ``«term_<|_» || stx.isOfKind ``«term_$__» then more stx[0] #[stx[stx.getNumArgs - 1]]
+  else if stx.isOfKind ``«term_|>_» then more stx[2] #[stx[0]]
+  else (stx, #[])
+
+/-- The names that `fun` binds, in the order of its arguments. `(b a : U)` is two, and Lean reads it like a call of `b`. -/
+partial def bound (stx : Syntax) : Array Syntax :=
+  if stx.isOfKind ``Term.explicitBinder then stx[1].getArgs
+  else if stx.isOfKind ``Term.typeAscription || stx.isOfKind ``Term.paren then bound stx[1]
+  else if stx.isOfKind ``Term.app then #[stx[0]] ++ stx[1].getArgs
+  else #[stx]
+
+/-- Where a `let` or a `fun` binds one of the names `own` of the arguments again. A `let` counts if its value uses another
+argument, as in `let (a, b) := (b, a)` but not in `let a := a + 1`, and a `fun` if it gets something else at once, as in
+`(fun (b a : U) => a - b) a b`. A pattern of a `match` is refused elsewhere. -/
+partial def rebound (own : List Name) (stx : Syntax) : Array Syntax :=
+  let name (s : Syntax) := s.getId.eraseMacroScopes
+  let mine (pattern : Syntax) := (patternNames pattern).filter fun s => own.contains (name s)
+  let pairs (pattern value : Syntax) :=
+    let (ps, vs) := (components pattern, components value)
+    if ps.size == vs.size then ps.zip vs else #[(pattern, value)]
+  let here :=
+    if stx.isOfKind ``Term.letIdDecl || stx.isOfKind ``Term.letPatDecl then
+      let left := if stx.isOfKind ``Term.letIdDecl then stx[0][0] else stx[0]
+      (pairs left stx[4]).flatMap fun (p, v) => (mine p).filter fun s =>
+        (v.find? fun t => t.isIdent && own.contains (name t).getRoot && (name t).getRoot != name s).isSome
+    else
+      let (f, args) := called stx
+      if f.isOfKind ``Term.fun && f[1].isOfKind ``Term.basicFun then
+        ((f[1][0].getArgs.flatMap bound).zip args).flatMap fun (p, v) => (pairs p v).flatMap fun (p, v) =>
+          (mine p).filter fun s => !(v.isIdent && name v == name s)
+      else #[]
+  here ++ stx.getArgs.flatMap (rebound own)
+
+/-- The same for each definition that the message shows, with the line of the first such name. -/
+def reboundIn (ctx : InputContext) (env : Environment) (first : Nat) (new : Std.HashMap Name ConstantInfo)
+    (shown : Array (Name × Syntax)) : Array Json :=
+  shown.filterMap fun (decl, stx) => do
+    let value := stx[1][3]
+    let equations := if value.isOfKind ``Command.declValEqns then (matched value).flatMap fun
+      | (p, none) => patternNames p |>.map (·.getId.eraseMacroScopes)
+      | _ => #[] else #[]
+    let found := rebound (((namesOf env new decl).filterMap id).map (·.toName) ++ equations.toList) value
+    let one ← found[0]?
+    return json% { «in»: $(decl.toString), line: $((ctx.fileMap.toPosition (one.getPos?.getD 0)).line + 1 - first),
+                   names: $((found.map (·.getId.eraseMacroScopes.toString)).toList.eraseDups) }
+
 /-- What only a second reading of the author's text tells about the definitions that the message shows. -/
 def reread (ctx : InputContext) (env : Environment) (first : Nat) (new : Std.HashMap Name ConstantInfo) (r : Reading)
     (names : Array Name) (shown : Array (Name × Syntax)) : IO (Option Refusal × Array Refusal × Array Json) := do
-  let some last := (shown.filterMap fun (_, stx) =>
-    if (blocks stx).isEmpty && (patternsOf stx).all (patternNames · |>.isEmpty) && !doubtful names stx &&
+  let some last := (shown.filterMap fun (decl, stx) =>
+    if (blocks stx).isEmpty && (patternsOf stx).all (patternNames · |>.isEmpty) && !doubtful new r names decl stx &&
         !crossable env new r stx then none
     else stx.getTailPos?.map (·.byteIdx)).max? | return (none, #[], #[])
   let trees ← again ctx env last <| IO.userError ("the tool reads the author file a second time to check the " ++
     "names, patterns and tactic blocks in definitions, and this second reading failed. Report this to the tool owner")
   let (bad, doubts) ← repeated trees shown
-  return (bad <|> (← chosen trees shown) <|> (← twofold ctx first r trees names shown), doubts,
+  return (bad <|> (← chosen trees shown) <|> (← twofold ctx env first new r trees names shown), doubts,
     ← crossed ctx env first new r trees shown)
 
 /-- The number that an operand spells: `1`, `1#8`, `(1)` or `(1 : U8)`. -/
@@ -1995,6 +2122,7 @@ def inspect (ctx : InputContext) (start : Nat) (env : Environment) (r : Reading)
   if let some bad := dotted r then return located ctx start bad
   let mut unsure := #[]
   let mut calls := #[]
+  let mut again := #[]
   let mut parts := #[]
   let mut meaning := #[]
   for c in r.certs do
@@ -2015,8 +2143,9 @@ def inspect (ctx : InputContext) (start : Nat) (env : Environment) (r : Reading)
     if let some bad := misleading env new r c.model mine <|> leaning r mine said then return located ctx start bad
     let names := meanings new r
     let (bad, doubts, here) ← reread ctx env first new r names texts
-    if let some bad := bad <|> (lines r c).1.bind (twofoldLine ctx first r names · c.model) then return located ctx start bad
+    if let some bad := bad <|> (lines r c).1.bind (twofoldLine ctx first r names c) then return located ctx start bad
     calls := calls ++ here
+    again := again ++ reboundIn ctx env first new texts
     unsure := unsure ++ doubts.map fun d => s!"line {(ctx.fileMap.toPosition d.pos).line + 1 - first}: {d.why}"
     parts := parts.push (shown new r c mine printed)
   let names := r.certs.map fun c =>
@@ -2024,6 +2153,7 @@ def inspect (ctx : InputContext) (start : Nat) (env : Environment) (r : Reading)
   return (((text r).setObjVal! "shown" (toJson parts)).setObjVal! "parameters" (toJson names)
     |>.setObjVal! "unsure" (toJson unsure.toList.eraseDups)).setObjVal! "meaning" (toJson meaning)
     |>.setObjVal! "calls" (toJson calls.toList.eraseDups)
+    |>.setObjVal! "rebound" (toJson again.toList.eraseDups)
 
 /-- The interface that the runner read in the certify line, as constructors of `Certify`. -/
 partial def shapeTerm (j : Json) : Except String Expr := do
