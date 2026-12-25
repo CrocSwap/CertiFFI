@@ -379,12 +379,45 @@ theorem isDitWord_rejects_unlisted_data :
     ].all (fun w => !isDitWord w && !isDitWordV2 w) = true := by
   decide +kernel
 
-/-- The system instructions on register pairs are rejected like `MRS` and `MSR`. -/
-theorem isDitWordV2_rejects_system_pairs :
-    [0xd5700000#32,   -- MRRS
+/-- System instructions that Arm does not list are rejected by both classifiers. -/
+theorem isDitWord_rejects_system :
+    [0xd500405f#32,   -- AXFLAG
+     0xd500403f#32,   -- XAFLAG
+     0xd53bd040#32,   -- MRS X0, TPIDR_EL0
+     0xd51bd040#32,   -- MSR TPIDR_EL0, X0
+     0xd53b4200#32,   -- MRS X0, NZCV
+     0xd51b4200#32,   -- MSR NZCV, X0
+     0xd503205f#32,   -- WFE
+     0xd503233f#32,   -- PACIASP
+     0xd50323bf#32,   -- AUTIASP
+     0xd5033fdf#32,   -- ISB
+     0xd50b7420#32,   -- DC ZVA, X0
+     0xd5700000#32,   -- MRRS
      0xd5500000#32,   -- MSRR
      0xd5480000#32    -- SYSP
-    ].all (fun w => !isDitWordV2 w) = true := by
+    ].all (fun w => !isDitWord w && !isDitWordV2 w) = true := by
+  decide +kernel
+
+/-- The few system instructions that both classifiers accept. -/
+theorem isDitWord_accepts_system :
+    [0xd503201f#32,   -- NOP
+     0xd50330ff#32,   -- SB
+     0xd503229f#32,   -- CSDB
+     0xd503405f#32,   -- MSR DIT, #0
+     0xd503415f#32    -- MSR DIT, #1
+    ].all (fun w => isDitWord w && isDitWordV2 w) = true := by
+  decide +kernel
+
+/-- `CFINV` and the other accesses to `DIT` and `SSBS`: accepted by `isDitWord` only. -/
+theorem isDitWord_accepts_envelope :
+    [0xd500401f#32,   -- CFINV
+     0xd53b42a0#32,   -- MRS X0, DIT
+     0xd51b42a0#32,   -- MSR DIT, X0
+     0xd53b42c0#32,   -- MRS X0, SSBS
+     0xd51b42c0#32,   -- MSR SSBS, X0
+     0xd503403f#32,   -- MSR SSBS, #0
+     0xd503413f#32    -- MSR SSBS, #1
+    ].all (fun w => isDitWord w && !isDitWordV2 w) = true := by
   decide +kernel
 
 /-- Listed data processing that the table of generated proofs does not contain stays accepted. -/
@@ -447,6 +480,28 @@ theorem isDitWord_rejects_swaps :
     ].all (fun w => !isDitWord w && !isDitWordV2 w) = true := by
   decide +kernel
 
+/-- The unprivileged `CAST`, `CASPT` and `SWPT` in all sizes and orderings are rejected by both
+classifiers. -/
+theorem isDitWord_rejects_unprivileged_swaps :
+    [0xc9807c41#32,   -- CAST X0, X1, [X2]
+     0xc9c07c41#32,   -- CASAT X0, X1, [X2]
+     0xc980fc41#32,   -- CASLT X0, X1, [X2]
+     0xc9c0fc41#32,   -- CASALT X0, X1, [X2]
+     0x49807c82#32,   -- CASPT X0, X1, X2, X3, [X4]
+     0x49c07c82#32,   -- CASPAT X0, X1, X2, X3, [X4]
+     0x4980fc82#32,   -- CASPLT X0, X1, X2, X3, [X4]
+     0x49c0fc82#32,   -- CASPALT X0, X1, X2, X3, [X4]
+     0x59208441#32,   -- SWPT X0, X1, [X2]
+     0x19208441#32,   -- SWPT W0, W1, [X2]
+     0x59a08441#32,   -- SWPTA X0, X1, [X2]
+     0x19a08441#32,   -- SWPTA W0, W1, [X2]
+     0x59608441#32,   -- SWPTL X0, X1, [X2]
+     0x19608441#32,   -- SWPTL W0, W1, [X2]
+     0x59e08441#32,   -- SWPTAL X0, X1, [X2]
+     0x19e08441#32    -- SWPTAL W0, W1, [X2]
+    ].all (fun w => !isDitWord w && !isDitWordV2 w) = true := by
+  decide +kernel
+
 /-- The other loads, stores and atomic operations stay accepted. -/
 theorem isDitWord_accepts_memory :
     [0xf9400020#32,   -- LDR X0, [X1]
@@ -465,7 +520,12 @@ theorem isDitWord_accepts_memory :
      0xf8e00041#32,   -- LDADDAL X0, X1, [X2]
      0x38201041#32,   -- LDCLRB W0, W1, [X2]
      0xb8207041#32,   -- LDUMIN W0, W1, [X2]
-     0xf8bfc020#32    -- LDAPR X0, [X1]
+     0xf8bfc020#32,   -- LDAPR X0, [X1]
+     0x59200441#32,   -- LDTADD X0, X1, [X2]
+     0x19e00441#32,   -- LDTADDAL W0, W1, [X2]
+     0xc95f7c20#32,   -- LDTXR X0, [X1]
+     0xc9007c41#32,   -- STTXR W0, X1, [X2]
+     0x19218040#32    -- SWPP X0, X1, [X2]
     ].all (fun w => isDitWord w && isDitWordV2 w) = true := by
   decide +kernel
 
