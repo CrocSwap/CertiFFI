@@ -1334,6 +1334,55 @@ def unsigned(text):
     return ""
 
 
+# D3946 (R3 0acc): the words are true for words and for natural numbers, with and without a sign.
+BY_ZERO = ("In your model, `x / 0` is 0 and `x % 0` is x. In C, dividing by 0 is undefined. If 0 can occur, check that this "
+           "is what was asked for.")
+_DIVIDES = re.compile(r"(?<![/\\])/(?![/\\])|%|(?:\b(BitVec|Nat|Int)\.)?\b(sdiv|srem|smod|udiv|umod|div|mod)\b")
+_NUMBER = re.compile(rf"(?:BitVec\.ofNat\s+\d+\s+)?({_WRITTEN})(?![\w#.'])")
+
+
+def _written_divisor(code, start):
+    """Whether the operand at `start` is a written number other than 0, also in brackets and with its type."""
+    start += len(code[start:]) - len(code[start:].lstrip())
+    if code.startswith("(", start):
+        end = _group_forward(code, start)
+        inside = code[start + 1:end - 1].split(":")[0].strip() if end else ""
+        m = _NUMBER.fullmatch(inside)
+        while not m and inside.startswith("(") and inside.endswith(")"):
+            inside = inside[1:-1].split(":")[0].strip()
+            m = _NUMBER.fullmatch(inside)
+    else:
+        m = _NUMBER.match(code, start)
+        end = m.end() if m else None
+    # `10 ^ n` is a computed divisor, and so is `(10#64).toNat`. Shifts bind more tightly than `/`: in `x / 10 >>> 4` the
+    # divisor is `10 >>> 4`, which is 0 (R1 0135).
+    return bool(m and _value(m[1]) and not re.match(r"\.|\s*(?:\^(?!\^)|<<<|>>>)", code[end:]))
+
+
+def divides(text):
+    """Whether a definition of the author file divides by something that is not a written number other than 0."""
+    code = typed_spec._headers(text)  # without comments, also where a `--` line has `/-` in it
+    keep, lines = False, []
+    for line in code.split("\n"):
+        if re.match(r"\s*(def|abbrev)\b", line):
+            keep = True
+        elif re.match(r"\s*(certify|layout|theorem|namespace|end|open|section|record)\b", line):
+            keep = False
+        if keep and not re.search(r"\b(decreasing_by|termination_by)\b", line):
+            lines.append(line)
+    code = "\n".join(lines)
+    for m in _DIVIDES.finditer(code):
+        start = m.end()
+        if m[2] in ("div", "mod") and not m[1] and code[m.start() - 1:m.start()] != ".":
+            continue  # A name of the author's own.
+        if m[1]:  # `BitVec.sdiv x y`: the divisor is the second operand.
+            start += len(code[start:]) - len(code[start:].lstrip())
+            start = _group_forward(code, start)
+        if start is None or not _written_divisor(code, start):
+            return True
+    return False
+
+
 def uncompared(accepted):
     """The functions whose claim acceptance did not name as compared with the library in this run."""
     done = {line.split(":")[0] for line in accepted.get("claims", ())}
@@ -1470,6 +1519,7 @@ def passed(report):
             f"{DEPENDS}\n"
             f"{pointers(report)}"
             + (report["unsigned"] + "\n" if report.get("unsigned") else "")
+            + (BY_ZERO + "\n" if report.get("divides") else "")
             + (SHIFTS + "\n" if report.get("shifts") else "")
             + f"{notes(report)}"
             f"{TIME}\n"
@@ -2012,6 +2062,10 @@ def main():
                                author_sha256=before["author"], head=before["head"],
                                local=bool(before["tracked_status"]))
         result["unsigned"] = unsigned(user.read_text())
+        try:
+            result["divides"] = divides(user.read_text())
+        except Exception:  # D4045: a note never changes a verdict.
+            result["divides"] = False
         try:
             result["signs"] = sign_notes(user.read_text())
         except Exception:  # D4045: a note never changes a verdict.

@@ -1463,6 +1463,51 @@ class OwnLineTests(unittest.TestCase):
         self.assertEqual(matrix.notes(dict(own=[dict(kind="minus", model="f", line=1)])), "")
 
 
+class ByZeroTests(unittest.TestCase):
+    """D3946 (R3 0acc): the line on dividing by 0, unless every divisor is a written number other than 0."""
+
+    HEAD = "abbrev U := BitVec 64\nlayout Demo from image using AAPCS64\n\n"
+
+    def seen(self, body):
+        return matrix.divides(self.HEAD + body)
+
+    def test_shown(self):
+        for body in ("x / y", "x % y", "x / 0", "x / 0#64", "x / (0 : U)", "x % (y + 1)", "x / 10 / y", "x / 2 ^ n",
+                     "x / (2 ^ 3)", "x.sdiv y", "BitVec.sdiv x y", "BitVec.srem (x + 1) y", "x.smod 0", "x.umod y",
+                     "BitVec.ofNat 64 (x.toNat / y.toNat)", "Nat.div n k", "n.mod k", "x / 0x0", "x / (10#64).toNat",
+                     "x /\n    y", "x / BitVec.ofNat 64 0", "x / 10 >>> 4", "x / 1 <<< y",
+                     "x / (10) >>> 4", "xs.foldl (· / ·) x"):
+            with self.subTest(body):
+                self.assertTrue(self.seen(f"def f (x y : U) : U := {body}\n"))
+
+    def test_quiet(self):
+        for body in ("x / 10", "x % 10", "x / 10#64", "x / (10 : U)", "x / ((10))", "x / 0x0a", "x.sdiv 10",
+                     "BitVec.sdiv x 10", "BitVec.srem (x + 1) (10#64)", "x / BitVec.ofNat 64 10", "x /\n    10", "x + y",
+                     "x / 10 + y", "(x / 10) ^ 2", "x / 10 ^^^ y", "(x / 10) >>> 4", "x >>> 4 / 10",
+                     "if x = 0 ∧ y = 0 then 1 else 0", "x - y -- x / y",
+                     "if x = 0 /\\ y = 0 \\/ x = 1 then 1 else 0", "xs[(lo + hi) / 2]", "mod x y"):
+            with self.subTest(body):
+                self.assertFalse(self.seen(f"def f (x y : U) : U := {body}\n"))
+
+    def test_place(self):
+        """Once, after the hint on signs and before the line on shifts."""
+        report = dict(stage="complete", status="pass", abi="scalar", unsigned="HINT", divides=True, shifts=True, accepted={
+            "certificates": [{"theorem": "Demo.f.certified", "model": "f"}], "claims": ["f: Scalar"]})
+        lines = summary(report).split("\n")
+        at = lines.index("In your model, `x / 0` is 0 and `x % 0` is x. In C, dividing by 0 is undefined. If 0 can occur, "
+                         "check that this is what was asked for.")
+        self.assertEqual(["HINT", matrix.SHIFTS], [lines[at - 1], lines[at + 1]])
+        self.assertNotIn(matrix.BY_ZERO, summary({**report, "divides": False}))
+
+    def test_only_definitions(self):
+        self.assertFalse(self.seen("theorem t (x y : U) : x / y = x / y := rfl\n"))
+        self.assertFalse(self.seen("/- x / y -/\ndef f (x : U) : U := x\ntermination_by n / k\n"))
+        self.assertTrue(self.seen("def h (x y : U) : U := x / y\ndef f (x y : U) : U := h x y\n"))
+        # R3 ddf0: `/-` in a line comment opens no block comment.
+        self.assertTrue(self.seen("-- at most +/-1\ndef f (x y : U) : U := x / y\n/- the end -/\n"))
+        self.assertFalse(self.seen("/- a /- x -/ def g (x y : U) : U := x / y -/\ndef f (x : U) : U := x\n"))
+
+
 class InterruptedTogetherTests(unittest.TestCase):
     """Row 69 (R3 row69.txt, D4044): directly before the pointer to the guide, for one and for several functions."""
 
