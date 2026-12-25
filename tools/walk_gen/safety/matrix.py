@@ -219,6 +219,8 @@ FIRST_ONLY = ("Only the second theorem, about interrupted calls, failed. Without
 
 PROOF = ("This pass rests on a proof in the author file. This proof has {lines}. Lean has checked it. It adds no "
          "assumption to those that every pass has.\n")
+PROOFS = ("This pass rests on proofs in the author file. Together they have {lines}. Lean has checked them. They add no "
+          "assumption to those that every pass has.\n")
 
 
 def proof_size(source, proofs, theorems):
@@ -244,7 +246,8 @@ def rests(report):
         return ""
     n, theorems = report["proof_size"]["lines"], report["proof_size"]["theorems"]
     lines = f"{n} line{'s' * (n != 1)}"
-    return PROOF.format(lines=f"{lines}, counting the `theorem` declarations and what follows `by`" if theorems else f"{lines} after `by`")
+    text = PROOFS if len(report.get("proofs", ())) > 1 else PROOF    # One proof for each certify line.
+    return text.format(lines=f"{lines}, counting the `theorem` declarations and what follows `by`" if theorems else f"{lines} after `by`")
 
 
 def shown(parts, asked):
@@ -2058,8 +2061,12 @@ def open_goal(report):
     # These files have a `loop` line, which can be wrong too.
     line = {"array": "the loop line, ", "values": "the loop line, "}.get(report.get("abi"), "")
     struct = ", the `struct` line" if report.get("abi") == "struct" else ""
+    # The goal is shown without its hypotheses. For an array they bound the length (R3 17:01Z).
+    facts = ("But first look at the facts that Lean lists above the goal when you run the file for pass 2: they may exclude this "
+             "input, for example a list that is too long for the memory. "
+             if report.get("pass2") and report.get("abi") == "array" and not above else "")
     return (f"Look first whether each goal can be false for {of}. If it can, most likely the model, {line}the certify line"
-            f"{struct} or the program is wrong. If it is true for {every}, the tool could not show it: supply a proof in pass 2. "
+            f"{struct} or the program is wrong. {facts}If it is true for {every}, the tool could not show it: supply a proof in pass 2. "
             "Lean has simplified the goal, so a side of it need not be the whole result of the program or of the model.")
 
 
@@ -2091,8 +2098,10 @@ def _summary(report):
                              + label)
                 also = struct_text.goal_bytes(report) + also
                 more = (f"\n{report['pass2']} in the output folder is your file for pass 2. It starts where pass 1 stopped. "
-                        "If a goal can be false, find the cause, correct it and run pass 1 again. Otherwise put the proof at "
-                        "the end of the file and run it with --pass 2 and a new output folder."
+                        "If a goal can be false, find the cause, correct it and run pass 1 again. Otherwise write the proof "
+                        "in that file, directly after the steps that lead to the goal, and run it with --pass 2 and a new output folder."
+                        + (" With several certify lines, each needs a proof: the file has a place for each and shows there what is open."
+                           if len(report.get("symbols", ())) > 1 else "")
                         if report.get("pass2") else "")
                 return label + "\n" + report["value_goals"] + more + also
             if report.get("program_value"):

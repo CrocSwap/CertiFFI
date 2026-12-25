@@ -147,14 +147,25 @@ certify Unit.f (a : U32 @ x0) returns U32 @ x0 frame 0 keeps abi
             "Value goal for pass 2. Look first whether each goal can be false for some input. If it can, most likely the model, "
             f"the certify line or the program is wrong. If it is true for every input, {end}⊢ a = b\n"), text)
         self.assertIn("It starts where pass 1 stopped. If a goal can be false, find the cause, correct it and run pass 1 again. "
-                      "Otherwise put the proof at the end of the file and run it with --pass 2 and a new output folder.", text)
+                      "Otherwise write the proof in that file, directly after the steps that lead to the goal, and run it with --pass 2 "
+                      "and a new output folder.", text)
+        self.assertNotIn("With several certify lines", text)
+        self.assertNotIn("But first look at the facts", text)
+        many = report | dict(abi="array", symbols=["f", "g"])
+        self.assertIn("or the program is wrong. But first look at the facts that Lean lists above the goal when you run the file for "
+                      "pass 2: they may exclude this input, for example a list that is too long for the memory. If it is true for",
+                      matrix.summary(many))
+        self.assertIn("a new output folder. With several certify lines, each needs a proof: the file has a place for each and shows "
+                      "there what is open.", matrix.summary(many))
+        # Without the file for pass 2 there is nothing to run.
+        self.assertNotIn("But first look at the facts", matrix.summary(many | dict(pass2=None)))
         self.assertEqual(text.count("Look first"), 1)
         # The message of a value loop shows the hypotheses above the goal, and they limit the inputs.
         text = matrix.summary(report | dict(abi="values", value_goals="case finish\nh : a < b\n⊢ a = b"))
         self.assertIn("can be false for an input that fits the lines above it. If it can, most likely the model, the loop line, the "
                       f"certify line or the program is wrong. If it is true for every such input, {end}case finish\n", text)
         self.assertIn("the model, the loop line, the certify line or the program is wrong. If it is true for every input, ",
-                      matrix.summary(report | dict(abi="array")))
+                      matrix.summary(report | dict(abi="array", pass2=None)))
         self.assertIn("the model, the certify line, the `struct` line or the program is wrong. If it is true for every input, ",
                       matrix.summary(report | dict(abi="struct")))
         self.assertNotIn("Look first", matrix.summary(report | dict(attempt=2, pass2=None)))
@@ -663,6 +674,9 @@ certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi
         self.assertEqual(matrix.rests(dict(attempt=2, proof_size=size)),
                          "This pass rests on a proof in the author file. This proof has 12 lines, counting the `theorem` declarations and "
                          "what follows `by`. Lean has checked it. It adds no assumption to those that every pass has.\n")
+        self.assertEqual(matrix.rests(dict(attempt=2, proof_size=dict(lines=14, theorems=0), proofs=[[1, 2], [3, 4]])),
+                         "This pass rests on proofs in the author file. Together they have 14 lines after `by`. Lean has checked "
+                         "them. They add no assumption to those that every pass has.\n")
         # In pass 1 the tool makes the proof. Lemmas in the file are not used.
         self.assertEqual(matrix.rests(dict(attempt=1, proof_size=size)), "")
         self.assertEqual(matrix.rests({}), "")
