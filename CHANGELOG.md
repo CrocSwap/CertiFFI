@@ -3,15 +3,15 @@
 ## Unreleased
 
 - **The tool can now check functions that read structs through pointers.** The function may have branches and take up to
-  eight arguments, structs first and then numbers. Up to three of the pointers may be NULL, if the certify line says
-  `or null`. It may not write, loop, call or use a stack frame, and `--interrupted` is not supported for it yet. The tool
+  eight arguments, structs first and then numbers. Up to three of the pointers may be NULL, if the certify line says `or
+  null`. It may not write, loop, call or use a stack frame, and `--interrupted` is not supported for it yet. The tool
   knows only the layout that you write in the author file, not your C or Rust type. The pass message therefore has
   assertion lines for C and Rust. Compile them with your source: without them, nobody has checked that the layout is
   that of your type. The message says why a Rust type needs `#[repr(C)]` and warns if the program file names rustc, and
   the guide says how to declare and test C bit fields, which the assertion lines can't name. The guide has a new section
-  with an example. We have tested this with small functions in C (gcc, clang) and with five in Rust (rustc -O2). A
-  larger function can still be too much for the tool: from rustc, one with six conditions joined by `&&` passed, and one
-  with eight ran out of its budget of steps.
+  with an example. We have tested this with small functions in C (gcc, clang) and with five in Rust (`rustc -C
+  opt-level=2`). A larger function can still be too much for the tool: from rustc, one with six conditions joined by
+  `&&` passed, and one with eight ran out of its budget of steps.
 - **Correction of 2026-12-25: the README promised too much about the constant-time result.** It said that every
   uninterrupted run of the comparison has a matching run. The theorem covers only runs in which also no other processor
   core and no device writes to any memory of the computer between two instructions, not even to memory that the program
