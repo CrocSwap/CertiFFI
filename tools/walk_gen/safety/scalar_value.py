@@ -90,7 +90,7 @@ def logical_shift(row, g, values):
         "orn": ("Orn", "ORR", "true", "||| ~~~"), "andsShift": ("Ands", "AND", "false", "&&&"),
     }[row.tag]
     machine = (f"(LogicalShift.result .LogicalOp_{op} {inv} "
-               f"(LogicalShift.{name}.operands {_fields(row.fields)}) (KitL1.onGpr {g})).1")
+               f"(LogicalShift.{name}.operands {_fields(row.fields)}) (KitL1.onGpr r)).1")
 
     def expr(v, explicit=False):
         left = _read(v, rn, sf)
@@ -99,9 +99,11 @@ def logical_shift(row, g, values):
 
     proof = "rfl"
     if not amount and shift < 3:
-        raw = expr({r: f"{g}[{r}]" for r in (rn, rm)}, True)
+        raw = expr({n: f"r[{n}]" for n in (rn, rm)}, True)
         proof = f"change {raw} = _; rw [BitVec.{_ZERO[shift]}]"
-    return _equation(g, machine, expr, values, [rn, rm], proof)
+    # Proved for any registers r: with a state of several steps in place of r, Lean unfolds all of it.
+    raw = expr({n: f"r[{n}]" for n in (rn, rm)})
+    return expr(values), f"((show ∀ r : Vector (BitVec 64) 31, {machine} = {raw} by intro r; {proof}) {g})"
 
 
 def arithmetic(row, g, values, pc, sp):
