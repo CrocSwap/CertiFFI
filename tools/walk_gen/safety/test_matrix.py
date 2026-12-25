@@ -989,11 +989,11 @@ certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi
         self.assertEqual(matrix.uninterrupted({}),
                          f"This pass covers only {first} {nothing}\n")
         self.assertEqual(matrix.uninterrupted({"interrupted": {"symbols": ["f", "g"], "missing": {}}}),
-                         f"The certificate covers only {first} For interrupts and page faults, see INTERRUPTED RUNS "
-                         "below.\n")
+                         f"The certificate covers only {first} For interrupts and page faults there is a "
+                         "second theorem with more conditions, see INTERRUPTED RUNS below.\n")
         self.assertEqual(matrix.uninterrupted({"interrupted": {"symbols": ["f"], "missing": {"g": {}}}}),
-                         f"The certificate covers only {first} For interrupts and page faults, see INTERRUPTED RUNS "
-                         "below. It does not hold for every function: see NO RESULT FOR INTERRUPTED RUNS.\n")
+                         f"The certificate covers only {first} For interrupts and page faults there is a "
+                         "second theorem with more conditions, see INTERRUPTED RUNS below. Not every function has one: see NO RESULT FOR INTERRUPTED RUNS.\n")
         self.assertEqual(matrix.uninterrupted({"interrupted": {"symbols": [], "missing": {"f": {}}}}),
                          f"This pass covers only {first} {nothing} The tool could "
                          "prove nothing for such calls, see NO RESULT FOR INTERRUPTED RUNS below.\n")
@@ -1257,7 +1257,10 @@ certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi
         self.assertIn("During the call nobody else changes the declared memory, and nobody except Linux itself changes its pages or their permissions. Other threads may "
                       "use, map and unmap other ordinary memory. No thread maps device memory", text)
         self.assertIn("The processor and Linux must behave as our models describe. "
-                      "These and the further conditions in the guide are assumed, not proved. The full", text)
+                      "These and the further conditions in the guide are assumed, not proved. One of them: on Linux 7.0.0-1019 the program and "
+                      "its libraries must not call madvise(MADV_DONTNEED). The full", text)
+        self.assertIn("after every interruption. When the function is entered, no interrupt is waiting. One may arrive "
+                      "right after that moment. During the call nobody", text)
         self.assertNotIn("must behave as our models describe", summary(report))
         self.assertLess(text.index("WHAT IS PROVED"), text.index("INTERRUPTED RUNS: a second"))
         self.assertLess(text.index("NO RESULT FOR INTERRUPTED RUNS of h"), text.index(matrix.UNCHECKED))

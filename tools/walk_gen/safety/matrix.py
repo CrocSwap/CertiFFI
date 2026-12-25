@@ -1242,12 +1242,13 @@ INTERRUPTED = (
     "for more than the certificate: a GB10 core under Linux at EL2, declared memory in "
     "ordinary RAM with no second mapping of a writable byte, no instruction "
     "fetched through an address translation that the architecture leaves open, and a kernel that gives back "
-    "the same registers, declared memory and processor settings after every interruption. During the call nobody else "
+    "the same registers, declared memory and processor settings after every interruption. When the function is entered, "
+    "no interrupt is waiting. One may arrive right after that moment. During the call nobody else "
     "changes the declared memory, and nobody except Linux itself changes its pages or their permissions. Other threads may use, map and unmap other ordinary "
     "memory. No thread maps device memory, such as GPU memory, or a new executable page with BTI, as dlopen of some "
     "libraries does. The declared memory contains the code. The processor and "
     "Linux must behave as our models describe. These and the further conditions in the guide are assumed, not "
-    "proved. The full conditions are Entry and Physical in CertiFFI/Card/Entry/Interrupted.lean, "
+    "proved. One of them: on Linux 7.0.0-1019 the program and its libraries must not call madvise(MADV_DONTNEED). The full conditions are Entry and Physical in CertiFFI/Card/Entry/Interrupted.lean, "
     "Others in CertiFFI/Card/Interrupt/Entry/Shared.lean "
     "and Fetches in CertiFFI/Card/Interrupt/Entry/Actual.lean. Under them, every execution, however often it is "
     "interrupted and also if it has not returned yet, completes at most as many of its instructions as the limit "
@@ -1350,9 +1351,10 @@ def uninterrupted(report):
     if not asked.get("symbols"):
         return (f"This pass covers only {without} {nothing} The tool could "
                 "prove nothing for such calls, see NO RESULT FOR INTERRUPTED RUNS below.\n")
-    line = (f"The certificate covers only {without} For interrupts and page faults, see INTERRUPTED RUNS below.")
+    line = (f"The certificate covers only {without} For interrupts and page faults there is a second "
+            "theorem with more conditions, see INTERRUPTED RUNS below.")
     if asked.get("missing"):
-        line += " It does not hold for every function: see NO RESULT FOR INTERRUPTED RUNS."
+        line += " Not every function has one: see NO RESULT FOR INTERRUPTED RUNS."
     return line + "\n"
 
 
