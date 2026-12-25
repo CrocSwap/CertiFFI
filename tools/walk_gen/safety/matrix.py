@@ -152,8 +152,10 @@ def shown(parts, asked):
     model = [p["certify"].split()[-1] for p in parts]
     compiled = [f"`{n}`" for n, d in definitions.items() if not d["printed"] and not d["type"]]
     if compiled:
-        text += (f"WARNING: Lean's reading of {', '.join(compiled)} is not shown, because Lean rewrites a match or a "
-                 "recursion. Read your own text of it.\n")
+        names = ", ".join(compiled[:-1]) + " and " * (len(compiled) > 1) + compiled[-1]
+        text += (f"WARNING: for {names} you see only your own text, not how Lean reads it, because Lean rewrites a match "
+                 f"or a recursion. This is a limit of the tool, not a fault found in {names}. Check the brackets in your "
+                 "text yourself.\n")
     return text
 
 
@@ -900,13 +902,19 @@ _TABLE = 'docs/MATRIX.md, section "Comparisons"'
 # message-4 (R3 d3959/message-4-*.txt, D3979, D3990), line 3 and the fixed bullets of CONDITIONS. The section named
 # in CONDITIONS holds the certificate's other conditions (test_premises.GUIDE_ONLY).
 # D4041 (R3 de23, tasks-745b REPORT6): near the top in every form; the block by the claim stays as it is.
-NOT_ASKED = "The tool does not check that your model is what was asked for."
+def not_asked(report):
+    """The line names the models: a first-time reader asked which model it means (R3 batch2-first-reader.md)."""
+    models = [f"`{m}`" for m in dict.fromkeys(c["model"] for c in report["accepted"]["certificates"])]
+    if len(models) == 1:
+        return f"The tool does not check that your model, {models[0]}, is what was asked for."
+    return f"The tool does not check that your models, {', '.join(models[:-1])} and {models[-1]}, are what was asked for."
+
+
 PLACES = ("This pass does not cover a program in a virtual machine, as on many rented servers, or a processor without "
           "FEAT_LSE2 or with FEAT_MTE2. We have not checked every hidden setting that a virtual machine can leave "
           "behind. One that ran earlier on the same computer may break a condition. More conditions are below.")
-DEPENDS = ("The part of the result that this pass checks depends only on the arguments in the certify line. If your "
-           "function has another argument, or another part of one, that has no effect on it. Check that this is what "
-           "was asked for.")
+DEPENDS = ("Only the arguments in the certify line affect the part of the result that this pass checks. Another argument "
+           "of your function, or another part of one, has no effect on that part. Check that this is what was asked for.")
 TIME = "This pass says nothing about time. It does not show that the function is constant-time."
 SECTION = '"What a pass means and assumes"'
 UNCHECKED = f"CONDITIONS, not checked by the tool. Only a selection: read {SECTION} in docs/MATRIX.md."
@@ -954,13 +962,15 @@ def uninterrupted(report):
     """The line right under PASS (D3958, R3 6278): a pass covers only calls without an interrupt."""
     without = ("calls that run from the first instruction to the return without an interrupt, a page fault or a "
                "signal.")
+    nothing = ("On Linux an interrupt can come at any time. For a call that is interrupted this pass proves nothing. "
+               "That is a limit of the proof, not a fault found in your function.")
     if "interrupted" not in report:
         # message-4 (D3979): what `--interrupted` covers, and that signals stay out.
-        return (f"This pass covers only {without} On Linux an interrupt can come at any time. With `--interrupted` "
+        return (f"This pass covers only {without} {nothing} With `--interrupted` "
                 "the tool also tries to prove what holds after interrupts and page faults, but not after signals.\n")
     asked = report["interrupted"]
     if not asked.get("symbols"):
-        return (f"This pass covers only {without} On Linux an interrupt can come at any time. The tool found no "
+        return (f"This pass covers only {without} {nothing} The tool found no "
                 "result for such calls, see NO RESULT FOR INTERRUPTED RUNS below.\n")
     line = (f"The certificate covers only {without} For interrupts and page faults, see INTERRUPTED RUNS below.")
     if asked.get("missing"):
@@ -985,8 +995,9 @@ def files(report):
         copies = "copies of these functions that the compiler put into other functions or made into separate functions"
     local = ", with local changes" if f["local"] else ""
     return (f"This pass is about {about} in {f['elf']} (sha256 {f['elf_sha256']}). It does not cover another build, "
-            f"or {copies}, such as `{functions[0]}.constprop.0`. If the file that you use has another hash, or "
-            "if you now have a newer commit of CertiFFI, run the tool again.\n"
+            f"or {copies}, such as `{functions[0]}.constprop.0`. If the file that you use has another hash, run "
+            "the tool again. Do the same if you now have a newer commit of CertiFFI, because a newer commit can refuse a "
+            "program that an older one passed, or name other conditions.\n"
             f"Author file: {f['author']}, sha256 {f['author_sha256']}.\n"
             f"CertiFFI commit {f['head']}{local}.\n")
 
@@ -1779,7 +1790,7 @@ def passed(report):
     claim = shown(report["shown"], asked) if "shown" in report else asked
     return (f"PASS  {theorem}\n"
             f"{uninterrupted(report)}"
-            f"{NOT_ASKED}\n"
+            f"{not_asked(report)}\n"
             f"{PLACES}\n"
             f"{narrow(report)}"
             f"{result_regs.lines(report)}"
