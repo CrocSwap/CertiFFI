@@ -2666,26 +2666,40 @@ def checkNamed (r : Request) : IO Unit := do
   unless (n.bits ++ scalar ++ bits).all [8, 16, 32, 64].contains && sizes.all [1, 2, 4, 8].contains do
     fail s!"{r.symbol}: a number or an element of an unknown size. {own}"
 
-/-- Does the first example of `r` meet every condition of `claim`? The text of the example is the generator's, and it could leave
-a condition out. So take the state and the proofs that it gives to `Spec`, and let the kernel give the same to `claim`. -/
-def exampleMeets (env : Kernel.Environment) (ns : Name) (r : Request) (claim : Expr) : Bool := Id.run do
-  let some name := r.cases.head? | return false
-  let mut e := mkConst (ns ++ `Concrete ++ r.symbol ++ name ++ `witnessed)
-  -- `witnessed` is `concrete_run certified`, and that is `certified.2 plan machine start ...`.
-  for _ in [:2] do
-    let some (.thmInfo proof) := env.find? e.getAppFn.constName | return false
-    e := proof.value.beta e.getAppArgs
-  unless e.isAppOf ``And.right do return false
-  let given := e.getAppArgs.extract 3 e.getAppNumArgs
+/-- Put the call of the example `name` of `r` into `claim`: what `claim` says of this call, and whether each array of the call has
+an element. `none` if the example does not meet every condition of `claim`. The text of the example is the generator's, and it could
+leave a condition out or say less than the certificate. So take only the state and the proofs that it gives to `certified`, and let the
+kernel give the same to `claim`. -/
+def exampleCall (env : Kernel.Environment) (ns : Name) (r : Request) (certified : Name) (claim : Expr) (name : Name) :
+    Option (Expr × Bool) := do
+  let example_ := ns ++ `Concrete ++ r.symbol ++ name
+  let mut e := mkConst (example_ ++ `witnessed)
+  -- `witnessed` is `concrete_run certified`, and that uses `certified.2 plan machine start ...`.
+  for n in [example_ ++ `witnessed, example_ ++ `concrete_run] do
+    if e.getAppFn.isConstOf n then
+      let some (.thmInfo proof) := env.find? n | none
+      e := proof.value.beta e.getAppArgs
+  let use ← e.find? fun x => x.isAppOf ``And.right && !x.hasLooseBVars && x.getAppArgs[2]? == some (mkConst certified)
+  let given := use.getAppArgs.extract 3 use.getAppNumArgs
   let lean := Environment.ofKernelEnv env
+  let whnf (e : Expr) := (Kernel.whnf lean {} e).toOption.getD e
+  let some_ (e : Expr) := let e := whnf e
+    e.isAppOf ``List.cons || e.isAppOf ``Nat.succ || match e with | .lit (.natVal n) => n != 0 | _ => false
+  let mut elements := true
   let mut rest := claim
   for x in given do
-    let .ok (.forallE _ _ body _) := Kernel.whnf lean {} rest | return false
+    let .forallE _ type body _ := whnf rest | none
+    let type := whnf type
+    if type.isAppOf ``List then elements := elements && some_ x
+    if let .const kind _ := type then
+      -- The arguments of a function that writes: first a list or the number of elements.
+      if kind.getString! == "Request" then elements := elements && some_ (.proj kind 0 x)
     rest := body.instantiate1 x
-  let .ok last := Kernel.whnf lean {} rest | return false
-  if last.isForall then return false  -- a condition without a proof
-  (env.addDeclCore 0 0 (.thmDecl { name := `PageOneExample, levelParams := [], type := mkForall `h .default claim rest
-                                   value := mkLambda `h .default claim (mkAppN (mkBVar 0) given) }) none).toBool
+  if (whnf rest).isForall then none  -- a condition without a proof
+  if (env.addDeclCore 0 0 (.thmDecl { name := `PageOneExample, levelParams := [], type := mkForall `h .default claim rest
+                                      value := mkLambda `h .default claim (mkAppN (mkBVar 0) given) }) none).toBool then
+    return (rest, elements)
+  none
 
 /-- `Spec` of a scalar function is a definition of `Claim.lean`, filled in here. The kernel compares. The
 answer names the definition and the first register that is kept. No constant of the author's file occurs. -/
@@ -2743,7 +2757,8 @@ def scalarClaim (env : Kernel.Environment) (ns layout : Name) (asked : List Requ
       else mkAppN (mkConst (claim ++ `Frame)) #[num resultBits, own, num kept, num result, num frame, steps, value]
     if holds (refl type spec) type spec (declared body) then
       -- If no caller could lend the frame, the claim would cover no call, and every model would pass.
-      unless frame == 0 || exampleMeets env ns r (body.instantiate #[mkConst r.model, r.shape]) do
+      let claim := body.instantiate #[mkConst r.model, r.shape]
+      unless frame == 0 || r.cases.any (exampleCall env ns r (layout ++ r.symbol ++ `certified) claim · |>.isSome) do
         fail (s!"{r.symbol}: no example shows that a caller can provide the {frame} bytes of stack that `frame {frame}` asks for. Such a " ++
           "certificate may cover no call at all. Write after `frame` the number of bytes that the function uses below SP. " ++
           "If the number is right, report this to the tool owner")
@@ -3456,6 +3471,7 @@ unsafe def accept (ns layout : Name) (request : String) : IO Json := do
   let mut claims := #[]
   -- Functions whose claim is the generator's text and was compared with nothing.
   let mut unclaimed := #[]
+  let mut compared := #[]
   for r in asked do
     let fn := ns ++ layout ++ r.symbol
     -- `certify` begins its proof with the generated `prove`, by a short name. That theorem asks for more than `Spec`
@@ -3477,7 +3493,9 @@ unsafe def accept (ns layout : Name) (request : String) : IO Json := do
       claims := claims.push s!"{r.symbol}: {← scalarClaim env ns layout asked r bits result reaches}"
     else if let some w := r.widths then
       match ← (impliedClaim env ns layout r w).toBaseIO with
-      | .ok form => claims := claims.push s!"{r.symbol}: {form}"
+      | .ok form =>
+        claims := claims.push s!"{r.symbol}: {form}"
+        compared := compared.push r.symbol
       | .error e =>
         unless toString e == noClaim r do throw e
         unclaimed := unclaimed.push (noClaim r)
@@ -3549,6 +3567,25 @@ unsafe def accept (ns layout : Name) (request : String) : IO Json := do
   for x in axioms do
     unless [``propext, ``Classical.choice, ``Quot.sound].contains x do
       fail s!"the certificate, its witnesses or the author file depend on axiom {x}"
+  -- `impliedClaim` and `scalarClaim` show that `Spec` asks the same of the caller as the claim of the library. If no call with an
+  -- element could meet the conditions of `Spec`, every model would pass.
+  for r in asked do
+    let cert := layout ++ r.symbol ++ `certified
+    let body := new[ns ++ layout ++ r.symbol ++ `Spec]?.bind (·.value?) |>.map (·.beta #[mkConst (ns ++ `image), r.shape, mkConst r.model])
+    let some (``And, #[_, conditions]) := body.map (·.getAppFnArgs) | fail s!"{r.symbol}.Spec has no conditions. Report this to the tool owner"
+    let calls := r.cases.map fun c => (ns ++ `Concrete ++ r.symbol ++ c ++ `witnessed, exampleCall env ns r cert conditions c)
+    if compared.contains r.symbol && !calls.any (fun (_, call) => call matches some (_, true)) then
+      fail (s!"{r.symbol}: no example shows that a call with at least one element in each array can meet the conditions of the " ++
+        "certificate, so it might cover no such call at all. The tool makes these examples itself. Check the sizes in the certify line. " ++
+        "If they are right, this is a fault of the tool, not of your file. Report this to the tool owner")
+    for (proof, call) in calls do
+      let some (type, _) := call
+        | fail (s!"the example {proof} is not a call that meets the conditions of the certificate. This is a fault of the tool, " ++
+          "not of your file. Report this to the tool owner")
+      -- `Result` is the generator's text and could say less.
+      unless (env.addDeclCore 0 0 (.thmDecl { name := `PageOneExample, levelParams := [], type, value := mkConst proof }) none).toBool do
+        fail (s!"the example {proof} does not state what the certificate says of its call. This is a fault of the tool, not of " ++
+          "your file. Report this to the tool owner")
   return .mkObj [("certificates", toJson certificates), ("replayed", new.size),
     ("theorems", toJson (proofs.map (·.toString))), ("constants", below),
     ("axioms", toJson (axioms.map (·.toString))),

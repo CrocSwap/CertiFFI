@@ -79,8 +79,10 @@ theorem entered : At machine (site image 0) start :=
   · intro i hi
 {write}
 
-theorem selected : StoreLoop.selectors (WordLoop.initial start).V (WordLoop.dest start)
-    (WordLoop.source start) req.length = selectors := {proof}
+/-- What `Spec` gives to the model. `Result` keeps this form, because acceptance compares it with `Spec`. -/
+abbrev given := StoreLoop.selectors (WordLoop.initial start).V (WordLoop.dest start) (WordLoop.source start) req.length
+
+theorem selected : given = selectors := {proof}
 
 theorem forward : StoreLoop.forward32 req selectors = {expected} := by decide +kernel
 
@@ -90,14 +92,12 @@ def Result {{model : {domain}}} (_ : Spec image abi model) : Prop :=
     dst.regs._PC = machine.ret ∧
     ∃ g V, atState start g start.regs.SP_EL0 none V dst ∧ WordLoop.Same start g ∧
       StoreLoop.WordOutput (WordLoop.initial start).V V (WordLoop.dest start) 4 req.length
-        (model req selectors)
+        (model req given)
 
 theorem concrete_run {{model : {domain}}} (h : Spec image abi model) :
-    Result h := by
-  have runProof := h.2 accessPlan machine start req (loaded link) safe (Platform.Linked.det checked)
+    Result h :=
+  h.2 accessPlan machine start req (loaded link) safe (Platform.Linked.det checked)
     entered grant (by decide +kernel) rfl
-  rw [selected] at runProof
-  exact runProof
 
 theorem witnessed : Result _root_.{layout}.{fn.name}.certified :=
   concrete_run _root_.{layout}.{fn.name}.certified
