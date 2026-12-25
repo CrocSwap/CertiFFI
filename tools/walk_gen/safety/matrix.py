@@ -124,6 +124,36 @@ FIRST_ONLY = ("Only the second theorem, about interrupted calls, failed. Without
               "get the certificate for runs without interruption. It says nothing about interrupted calls.")
 
 
+PROOF = ("This pass rests on a proof in the author file. It has {lines}. Lean has checked it. It adds no assumption to "
+         "those that every pass has.\n")
+
+
+def proof_size(source, proofs, theorems):
+    """The lines of the author's `theorem` declarations and behind each `by`, without empty lines and comments.
+
+    `source` is the text that Lean read. The spans are its bytes, from accept.lean. `theorems` has the certify lines, too."""
+    raw, masked = source.encode(), typed_spec._headers(source)
+    def count(start, stop):
+        a, b = len(raw[:start].decode()), len(raw[:stop].decode())
+        return {source.count("\n", 0, a) + i for i, line in enumerate(masked[a:b].split("\n")) if line.strip()}
+    own = [t for t in theorems if not any(t[0] <= p[0] < t[1] for p in proofs)]
+    lines = set()
+    for start, stop in own:
+        lines |= count(start, stop)
+    for start, stop in proofs:
+        lines |= count(start + 2 * (raw[start:start + 2] == b"by"), stop)
+    return dict(lines=len(lines), theorems=len(own))
+
+
+def rests(report):
+    """One line after pass 2. In pass 1 the tool makes the proof, and lemmas of the author have no part in it."""
+    if report.get("attempt") != 2 or "proof_size" not in report:
+        return ""
+    n, theorems = report["proof_size"]["lines"], report["proof_size"]["theorems"]
+    lines = f"{n} line{'s' * (n != 1)}"
+    return PROOF.format(lines=f"{lines}, counting the `theorem` declarations and what follows `by`" if theorems else f"{lines} after `by`")
+
+
 def shown(parts, asked):
     """The declarations that a pass speaks about, for the reader to check. `accept.lean` took them from the
     author file as it was compiled, and Lean's print from the compiled definitions. `asked` is the line on the
@@ -1702,6 +1732,7 @@ def passed(report):
             f"{warning}"
             f"{asked_block(report)}"
             f"{claim}"
+            f"{rests(report)}"
             f"{DEPENDS}\n"
             f"{struct_text.hints(report)}"
             f"{pointers(report)}"
@@ -2018,7 +2049,7 @@ def run_case(elf, source_file, attempt, out, ns, gen, result, interrupted=False)
 
         if kind == "struct":
             _, interfaces = interfaces_for(text, kind)
-            result["structs"].update(struct_text.record(name, interfaces[name]))
+            result["structs"].update(struct_text.record(name, interfaces[name]), rustc=struct_text.names_rustc(elf))
             require(not (why := struct_spec.exchanged(text)), why)
         if kind in (None, "struct") and attempt == 1:
             result["stage"] = "generate"
@@ -2072,6 +2103,8 @@ def run_case(elf, source_file, attempt, out, ns, gen, result, interrupted=False)
         result["stage"] = "copy of the author file"
         result["proofs"] = reading.get("proofs")
         result["author"] = user_text.files(source_file, out, ns, attempt, result["proofs"])
+        if attempt == 2:
+            result["proof_size"] = proof_size(source, result["proofs"], reading["theorems"])
         result["stage"] = "declaration"
         elsewhere = [why for line in reading["certify"] if (why := other_result(text, line))]
         require(not elsewhere, ". ".join(elsewhere) + ".")  # Without this line it is a warning on the pass.

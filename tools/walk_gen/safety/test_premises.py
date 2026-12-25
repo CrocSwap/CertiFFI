@@ -772,6 +772,16 @@ def Spec (img : Image) (shape : Certify.MultiShape) (f : BitVec 64 → BitVec 64
             with self.subTest(shape=name):
                 self.assertEqual(matrix.struct_text.UNCHANGED in message(name), kind == "struct")
 
+    def test_every_form_says_that_it_rests_on_a_proof(self):
+        """After pass 2, once, in the message of every form. After pass 1 never."""
+        summary, more = matrix.summary, dict(proof_size=dict(lines=2, theorems=0))
+        for name in SHAPES:
+            for attempt in (1, 2):
+                with self.subTest(shape=name, attempt=attempt), patch.object(
+                        matrix, "summary", lambda report: summary(report | more | dict(attempt=attempt))):
+                    self.assertEqual(message(name).count("This pass rests on a proof in the author file. It has 2 lines after `by`."),
+                                     attempt - 1)
+
     def test_lost_phrase_fails(self):
         for name, (kind, header, _) in SHAPES.items():
             text = message(name)

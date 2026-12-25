@@ -2,6 +2,7 @@
 """The messages about structs, and how matrix.py treats a file that declares one."""
 from pathlib import Path
 import re
+import struct
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
@@ -82,7 +83,8 @@ class StructTextTests(unittest.TestCase):
         # A C programmer reads "header" as the .h file, which the tool never sees.
         self.assertNotIn("header", text)
         self.assertIn("ASSERTION LINES. Paste them below the type in your source, and compile with the same compiler and "
-                      "flags. If C and Rust code share the type, compile both sets. The Rust type needs #[repr(C)].\n", text)
+                      "flags. If C and Rust code share the type, compile both sets. The Rust type needs #[repr(C)]. "
+                      f"W{struct_text.ORDER}\n", text)
         # `--interrupted` is refused, so the message must not offer it.
         self.assertNotIn("With `--interrupted` the tool", text)
 
@@ -182,6 +184,37 @@ class StructTextTests(unittest.TestCase):
         text = matrix.summary(report(author(TOKEN, "(t : roStruct Token @ x0) returns U32 @ x0")))
         self.assertIn(f"preserved. {struct_text.UNCHANGED}{matrix.NO_OTHER}\n", text)
         self.assertNotIn("may write", text)
+
+    def test_rust_without_repr(self):
+        """The reason for repr(C) stands once: in the WARNING if the ELF names rustc, or else beside the assertion lines."""
+        found = report(author(TOKEN, "(t : roStruct Token @ x0) returns U32 @ x0"))
+        for rustc in (False, True):
+            found["structs"]["rustc"] = rustc
+            text = matrix.summary(found)
+            self.assertEqual(text.count(struct_text.ORDER), 1)
+            self.assertEqual("\n" + struct_text.RUSTC in text, rustc)
+            self.assertEqual("needs #[repr(C)].\nC, with" in text, rustc)
+            self.assertIn("The Rust type needs #[repr(C)].", text)
+        self.assertLess(text.index("Layout used"), text.index(struct_text.RUSTC))
+        self.assertLess(text.index(struct_text.RUSTC), text.index("The tool does not compare this layout"))
+
+    def test_names_rustc(self):
+        """Only the section .comment counts, not the same words in the data of the program."""
+        words, names = b"rustc version 1.99.1\0", b"\0.comment\0.rodata\0.shstrtab\0"
+        def elf(name):
+            body = words + names
+            header = b"\x7fELF\x02\x01\x01" + bytes(9) + struct.pack(
+                "<HHIQQQIHHHHHH", 2, 183, 1, 0, 64, 120 + len(body), 0, 64, 56, 1, 64, 3, 2)
+            rows = [(0,) * 10, (names.index(name), 1, 0, 0, 120, len(words), 0, 0, 1, 0),
+                    (names.index(b".shstrtab"), 3, 0, 0, 120 + len(words), len(names), 0, 0, 1, 0)]
+            return header + bytes(56) + body + b"".join(struct.pack("<IIQQQQIIQQ", *row) for row in rows)
+        with TemporaryDirectory() as tmp:
+            file = Path(tmp) / "f.elf"
+            for data, wanted in ((elf(b".comment"), True), (elf(b".rodata"), False), (elf(b".comment")[:200], False),
+                                 (elf(b".comment").replace(b"rustc", b"clang"), False), (b"", False)):
+                file.write_bytes(data)
+                self.assertIs(struct_text.names_rustc(file), wanted)
+            self.assertFalse(struct_text.names_rustc(Path(tmp) / "none"))
 
     def test_bytes_in_no_field(self):
         """The sentence on bytes in no field stands only where there are such bytes."""

@@ -469,6 +469,35 @@ certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi
             self.assertNotIn("more noise", console.getvalue())
             self.assertIn("Unsolved author goal", summary({**report, "attempt": 2}))
 
+    def test_a_pass_that_rests_on_a_proof_in_the_file(self):
+        """D4157: pass 2 says so, with the lines of the `theorem` declarations and of what follows `by`."""
+        def spans(text, *parts):
+            raw = text.encode()
+            return [[raw.index(p.encode()), raw.index(p.encode()) + len(p.encode())] for p in parts]
+        head, line = "-- ü ≤\ndef f (x : U) : U := x\n", "certify Demo.f (x : U @ x0) returns x0 models f "
+        lemma = "theorem g : 1 = 1 := by\n  -- a remark\n\n  rfl /- and\n  more -/\n  -- the end"
+        offered = "by\n  -- These steps lead to what pass 1 showed.\n  all_goals simp\n  -- ⊢ x = f x\n  exact g"
+        only = "It has {} after `by`. Lean"
+        both = "It has {}, counting the `theorem` declarations and what follows `by`. Lean"
+        for lemmas, proof, lines, words in (
+                ([], "by rfl", 1, only.format("1 line")), ([], offered, 2, only.format("2 lines")),
+                # What the tool wrote for pass 2 counts, too: it stands in the author file.
+                ([], offered.replace("\n  exact g", ""), 1, only.format("1 line")),
+                ([lemma], offered, 4, both.format("4 lines")),
+                ([lemma, lemma.replace(" g ", " h ")], "by exact g", 5, both.format("5 lines"))):
+            text = head + "\n".join([*lemmas, line + proof]) + "\n"
+            size = matrix.proof_size(text, [[text.encode().index((line + proof).encode()) + len(line), len(text.encode()) - 1]],
+                                     spans(text, *lemmas, line + proof))
+            self.assertEqual(size, dict(lines=lines, theorems=len(lemmas)))
+            self.assertIn(words, matrix.rests(dict(attempt=2, proof_size=size)))
+        size = dict(lines=12, theorems=2)
+        self.assertEqual(matrix.rests(dict(attempt=2, proof_size=size)),
+                         "This pass rests on a proof in the author file. It has 12 lines, counting the `theorem` declarations and "
+                         "what follows `by`. Lean has checked it. It adds no assumption to those that every pass has.\n")
+        # In pass 1 the tool makes the proof. Lemmas in the file are not used.
+        self.assertEqual(matrix.rests(dict(attempt=1, proof_size=size)), "")
+        self.assertEqual(matrix.rests({}), "")
+
     def test_a_name_with_two_readings_in_the_certify_line(self):
         head, line = "abbrev U := BitVec 64\n", "certify Demo.f (x : U @ x0) returns x0\n  models "
         for text, model, where, full in (

@@ -61,7 +61,7 @@ def ifunc(name):
 
 
 VECTOR = ("This is a vector or floating-point instruction, and these are not supported. Compilers often make them from a loop "
-          f"over an array, or from a sum of several fields. These flags prevent that in many cases:{KEEP_LOOPS}"
+          f"over an array. They can also make them from a sum of several fields. These flags prevent that in many cases:{KEEP_LOOPS}"
           "Not in all. Other causes can be: counting the bits of a number, with a function such as __builtin_popcountll or "
           "count_ones, or in gcc also with a loop over `x &= x - 1`; in rustc a loop over an array of fixed length; the copy "
           "of a small struct; the initializer of a local array; floating-point numbers, also if they are only copied. "

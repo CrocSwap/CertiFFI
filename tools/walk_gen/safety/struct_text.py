@@ -4,7 +4,9 @@
 Nothing here enters a proof. The numbers come from the certify line and the layout, which acceptance compares with the
 certificate. Only `unread` looks at the generated module.
 """
+from pathlib import Path
 import re
+import struct
 
 from . import linked, typed_spec
 from .compose import Gap
@@ -170,7 +172,30 @@ def _gaps(layout):
     return found
 
 
-def _layout(layouts):
+# Rust promises no order of the fields without repr(C) (D4157). The sentence stands once: in the WARNING, or else beside the
+# assertion lines for Rust, because the tool does not know the language of the source.
+ORDER = ("ithout #[repr(C)] rustc may put the fields in another order than your source, and may change it with the next "
+         "build.")
+RUSTC = (f"WARNING: The ELF file names the compiler rustc. If your source is Rust: w{ORDER} Then this pass can be about a "
+         "layout that your type does not have. Compile the assertion lines at the end of this message with your source "
+         "before you use this pass.\n")
+
+
+def names_rustc(elf):
+    """Does .comment name rustc? A stripped file has no such section, and a library can bring the name into a C program."""
+    try:
+        data = Path(elf).read_bytes()
+        sections, _ = linked._tables(data)
+        names = sections[struct.unpack_from("<H", data, 62)[0]]
+        for name, kind, _, _, off, size, *_ in sections:
+            if kind == 1 and data.startswith(b".comment\0", names[4] + name):
+                return b"rustc version" in data[off:off + size]
+    except (OSError, ValueError, IndexError, struct.error):
+        pass
+    return False
+
+
+def _layout(layouts, rustc):
     """One line for each struct, and what the assertion lines at the end of the message are for."""
     text = "Layout used, from the `struct` line in your author file, not from your source. The numbers are bytes:\n"
     for name, layout in layouts.items():
@@ -181,6 +206,7 @@ def _layout(layouts):
     if any(_gaps(layout) for layout in layouts.values()):
         text += ("A byte is in no field if the `struct` line names no field for it. If a byte is in no field of any struct of the "
                  "call, its value does not change the part of the result that this pass checks.\n")
+    text += RUSTC * rustc
     quoted = any(f["path"] != f["name"] for layout in layouts.values() for f in layout["fields"])
     typedefs = " ".join(f"If {name} has no typedef in C, put `typedef struct {name} {name};` above the lines."
                         for name in layouts)
@@ -283,7 +309,7 @@ def hints(report):
     if report["abi"] != "struct":
         return ""
     s, layouts = report["structs"], report["structs"]["layouts"]
-    text = LOADS + "\n" + _layout(layouts)
+    text = LOADS + "\n" + _layout(layouts, report["structs"].get("rustc", False))
     if any(f["size"] == 8 for layout in layouts.values() for f in layout["fields"]):
         text += "Pointer fields are numbers here. Nothing is said about the memory that they point to.\n"
     text += "".join(_number(bits) for bits in sorted({n["bits"] for n in s["numbers"]}))
@@ -315,8 +341,10 @@ def assertions(report):
     if report["abi"] != "struct":
         return ""
     layouts = report["structs"]["layouts"]
+    order = "" if report["structs"].get("rustc") else f" W{ORDER}"
     return ("ASSERTION LINES. Paste them below the type in your source, and compile with the same compiler and flags. If C and "
-            "Rust code share the type, compile both sets. The Rust type needs #[repr(C)].\nC, with <stddef.h>:\n" + _indent(c_lines(layouts)) +
+            "Rust code share the type, compile both sets. The Rust type needs "
+            f"#[repr(C)].{order}\nC, with <stddef.h>:\n" + _indent(c_lines(layouts)) +
             "Rust, with std::mem::{align_of, offset_of, size_of}:\n" + _indent(rust_lines(layouts)))
 
 
