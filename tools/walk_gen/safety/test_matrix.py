@@ -995,8 +995,8 @@ certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi
                          f"The certificate covers only {first} For interrupts and page faults, see INTERRUPTED RUNS "
                          "below. It does not hold for every function: see NO RESULT FOR INTERRUPTED RUNS.\n")
         self.assertEqual(matrix.uninterrupted({"interrupted": {"symbols": [], "missing": {"f": {}}}}),
-                         f"This pass covers only {first} {nothing} The tool found "
-                         "no result for such calls, see NO RESULT FOR INTERRUPTED RUNS below.\n")
+                         f"This pass covers only {first} {nothing} The tool could "
+                         "prove nothing for such calls, see NO RESULT FOR INTERRUPTED RUNS below.\n")
 
     def test_pass_names_its_files_and_the_approved_sentences(self):
         """D, E, text 25, text 33 points 1 and 2 (D3875), each where it applies and nowhere else."""
@@ -1253,7 +1253,7 @@ certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi
         text = summary({**report, "interrupted": dict(symbols=["f"], missing={"g": gap, "h": gap})})
         self.assertIn("INTERRUPTED RUNS: a second theorem compares interrupted executions with the certified run. It is proved "
                       "only under the assumptions below. Acceptance builds it from the claim of the library that the certificate "
-                      "was compared with, and the kernel checks it. This theorem asks for more", text)
+                      "was compared with, and Lean checks it. This theorem asks for more", text)
         self.assertIn("During the call nobody else changes the declared memory, and nobody except Linux itself changes its pages or their permissions. Other threads may "
                       "use, map and unmap other ordinary memory. No thread maps device memory", text)
         self.assertIn("The processor and Linux must behave as our models describe. "
@@ -1263,7 +1263,7 @@ certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi
         self.assertLess(text.index("NO RESULT FOR INTERRUPTED RUNS of h"), text.index(matrix.UNCHECKED))
         self.assertTrue(summary(report).endswith(matrix.BULLETS[-1]))
         for condition in ("GB10", "nobody else changes", "Entry and Physical in", "Others in",
-                          "leaves open", "Fetches in", "At its first return", "also if it has not returned yet", "are not covered", "It does not promise"):
+                          "leaves open", "Fetches in", "At its first return", "also if it has not returned yet", "are not covered", "Nothing here promises"):
             self.assertIn(condition, text)
         self.assertNotIn("for more than the certificate: a direct call", text)
         for path in re.findall(r"CertiFFI/\S+\.lean", text):
@@ -2456,7 +2456,7 @@ class InterruptedTogetherTests(unittest.TestCase):
             "claims": [f"{n}: Scalar" for n in "fg"]})
         one = summary({**report, "interrupted": dict(symbols=["f"], missing={})})
         two = summary({**report, "interrupted": dict(symbols=["f", "g"], missing={})})
-        self.assertIn("It does not promise that the execution returns. The tool does not check that all these "
+        self.assertIn("Nothing here promises that the execution returns. The tool does not check that all these "
                       "conditions can hold at the same time for your function. If they can't, the second theorem says "
                       'nothing. Read "Interrupted runs" in docs/MATRIX.md before you rely on it.\n', one)
         self.assertIn("for your functions. If they can't, the second theorems say nothing. Read \"Interrupted runs\"",

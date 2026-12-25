@@ -1255,8 +1255,8 @@ INTERRUPTED = (
     "changes any byte that the program can read and that lies outside the area the certificate allows. At its first "
     "return it has the same user registers (of the vector registers only "
     "the low 128 bits) and declared memory as the certified run. A "
-    "signal handler on this thread, a debugger that changes registers and a system call are not covered. It "
-    "does not promise that the execution returns.")
+    "signal handler on this thread, a debugger that changes registers and a system call are not covered. Nothing here "
+    "promises that the execution returns.")
 READ_INTERRUPTED = "Read \"Interrupted runs\" in docs/MATRIX.md before you rely on it."
 # Hint E: only if the model has one of the signs on words.
 # Hint E (D3914, R3's words; D3922): each sign on words, and where the other reading stands. No form of our own: a
@@ -1348,8 +1348,8 @@ def uninterrupted(report):
         return f"This pass covers only {without} {nothing}\n"
     asked = report["interrupted"]
     if not asked.get("symbols"):
-        return (f"This pass covers only {without} {nothing} The tool found no "
-                "result for such calls, see NO RESULT FOR INTERRUPTED RUNS below.\n")
+        return (f"This pass covers only {without} {nothing} The tool could "
+                "prove nothing for such calls, see NO RESULT FOR INTERRUPTED RUNS below.\n")
     line = (f"The certificate covers only {without} For interrupts and page faults, see INTERRUPTED RUNS below.")
     if asked.get("missing"):
         line += " It does not hold for every function: see NO RESULT FOR INTERRUPTED RUNS."
@@ -2151,10 +2151,10 @@ def interrupted_runs(report):
     ask = "This theorem asks" if len(proved) == 1 else "These theorems ask"
     head = ("a second theorem compares interrupted executions with the certified run. It is proved only under the "
             "assumptions below. Acceptance builds it from the claim of the library that the certificate was "
-            "compared with, and the kernel checks it." if len(proved) == 1 else
+            "compared with, and Lean checks it." if len(proved) == 1 else
             f"for each of {', '.join(proved)}, a second theorem compares interrupted executions with the certified run. "
             "They are proved only under the assumptions below. Acceptance builds them from the claims of the library "
-            "that the certificates were compared with, and the kernel checks them.")
+            "that the certificates were compared with, and Lean checks them.")
     # Row 69 (R3 row69.txt, D4044): directly before the pointer to the guide.
     together = ("The tool does not check that all these conditions can hold at the same time for your function. If "
                 "they can't, the second theorem says nothing." if len(proved) == 1 else
