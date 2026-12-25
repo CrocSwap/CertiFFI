@@ -809,7 +809,7 @@ Limits:
 - Signed 64-bit division works only for powers of two. For other divisors, compilers normally use the instruction SMULH. The tool refuses it, and pass 2 cannot help.
 - For some divisors pass 1 can't finish the proof, although the model is right. Known cases are 2147483647 and, with Clang, -6 and the remainder of a byte, for example `a % 7`. By our calculation, -12, -24 and so on are also affected with Clang, and roughly 4 in 100 of the 32-bit divisors above about 100000.
 
-In the cases of the last point, pass 1 prints a goal that it could not prove. The goal contains a multiplication and a shift where your model has a division. First check that the divisor, the operation (`/` or `%`), the width and the sign (`a / 10` or `a.sdiv 10`) in your model are those of your source code. If all four agree, the goal has to be proved in pass 2. We haven't done that for any of these divisors yet, so it may be hard. If one of them is wrong, the proof normally can't succeed, in pass 1 or in pass 2.
+In the cases of the last point, pass 1 prints a goal that it could not prove. The goal contains a multiplication and a shift where your model has a division. First check the divisor, the operation (`/` or `%`), the width and the sign (`a / 10` or `a.sdiv 10`) in your model against what the function should do. Then check them in your source code. If the model is right and the source code differs, correct the source code, not the model. If all four agree, the goal has to be proved in pass 2. We haven't done that for any of these divisors yet, so it may be hard. If one of them is wrong, the proof normally can't succeed, in pass 1 or in pass 2.
 
 ### Narrow inputs and result
 
