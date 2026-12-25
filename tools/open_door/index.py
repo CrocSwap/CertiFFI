@@ -228,17 +228,23 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description="Index of lemmas and definitions for a proof by hand")
     sub = parser.add_subparsers(dest="command", required=True)
     make = sub.add_parser("build", help="read the built library")
-    make.add_argument("--out", type=Path, required=True)
+    make.add_argument("--out", type=Path, required=True, metavar="DIR", help="folder for the index")
     look = sub.add_parser("find", help="search an index")
-    look.add_argument("folder", type=Path)
-    look.add_argument("words", nargs="*")
-    look.add_argument("--purpose", choices=PURPOSES)
-    look.add_argument("--op", choices=sorted(TABLE), help="only the step lemmas of this instruction, named as `op` in the JSON of the listing "
-                      "command; they conclude Timed. Not for what is around a step, such as ReadOK")
-    look.add_argument("--concludes", metavar="NAME", help="what the theorem gives, for example ReadOK")
-    look.add_argument("--core", action="store_true", help="the core list only")
-    look.add_argument("--limit", type=int, default=20)
-    look.add_argument("--json", action="store_true")
+    look.add_argument("folder", type=Path, help="the folder that `build` wrote")
+    look.add_argument("words", nargs="*", metavar="WORD",
+                      help="show only entries with all these words in the name, the statement or the comment")
+    look.add_argument("--purpose", choices=PURPOSES, metavar="P", help="show only entries for this purpose: " +
+                      ", ".join(PURPOSES) + ". A rough sorting")
+    look.add_argument("--op", choices=sorted(TABLE), metavar="OP", help="show only the theorems that carry out this "
+                      "instruction, for example ldp. The JSON of the listing command names each instruction so, as `op`. These "
+                      "theorems conclude `Timed`: a run from the state before to the state after, with its number of steps. "
+                      "What such a theorem needs, for example ReadOK, has no `op`")
+    look.add_argument("--concludes", metavar="NAME", help="show only theorems that give NAME, for example "
+                      "ReadOK: memory can be read at an address and holds a value there")
+    look.add_argument("--core", action="store_true", help="show only the core list: about 300 names that finished proofs "
+                      "used or that a proof by hand needed. Look here first")
+    look.add_argument("--limit", type=int, default=20, help="show at most this many (normally 20)")
+    look.add_argument("--json", action="store_true", help="print JSON and not text")
     args = parser.parse_args(argv)
     if args.command == "build":
         print("index: %d names, core list: %d" % build(args.out))

@@ -4,7 +4,7 @@
     python3 -B -m tools.open_door.listing --elf PROGRAM --function NAME --out DIR
 
 OpenDoor/NAME.lean in DIR holds the address and the instructions as Lean definitions. OpenDoor/NAME.json holds the same for programs,
-the number of steps, and the claim texts of the library with the reason why each could fit or does not.
+the number of steps, and for each claim text of the library if it could fit: `why` not, or what you `must_check`.
 
 This is a reading aid and proves nothing. The verdicts on the claim texts come from a plain reading of the
 instructions: "possible" means that nothing here rules the text out, not that a proof exists or that the tool
@@ -25,7 +25,7 @@ from ..walk_gen.safety.compose import ENCODINGS
 from ..walk_gen.safety.step_table import TABLE
 from ..walk_gen.safety.transfer import memory
 
-SCHEMA = 1
+SCHEMA = 2
 CLAIM = "CertiFFI.Card.Entry.CallSafety.Claim"
 KEYWORDS = frozenset("abbrev at axiom by class def deriving do else end example export extends for from fun have if "
                      "import in inductive infix instance lemma let macro match mutual namespace notation open "
@@ -47,6 +47,16 @@ def read(path, name):
     return sha256(data).hexdigest(), found[name][0], words, names
 
 
+LEGEND = """Reading aid, not a pass. Nothing here is proved.
+For each claim text of the library: could this function have it?
+  possible     The instructions do not rule it out. Nobody has shown that it holds.
+  possible if  The same, and you must check what follows.
+  weaker       Possible, but another claim text says at least as much about this function.
+  no           This reading rules it out, for the reason given. The reading is rough and can be wrong.
+Instructions are counted from 0.
+"""
+
+
 def rows_of(name, words):
     """The decoded instructions, None for a word that the library cannot name, and what is missing."""
     rows, gaps = [], []
@@ -61,11 +71,11 @@ def rows_of(name, words):
         rows.append(row)
         entry = TABLE.get(row.tag)
         if row.tag in ("br", "blr"):
-            gaps.append((i, "step", "a jump or call through a register has no proven set of targets"))
+            gaps.append((i, "step", "this jump or call goes to an address in a register, and nothing here shows which addresses are possible"))
         elif entry is None:
-            gaps.append((i, "step", "the library has no recorded step theorem for this instruction"))
+            gaps.append((i, "step", "the library has no theorem yet that a proof can use for this instruction"))
         elif entry.mode == "system":
-            gaps.append((i, "step", "a system instruction needs the DIT/SSBS envelope, which no claim text here has"))
+            gaps.append((i, "step", "no claim text here allows a system instruction (a processor setting or a barrier)"))
         elif row.tag == "ret" and row.fields != (30,):
             gaps.append((i, "step", "the function returns through another register than x30"))
     return rows, gaps
@@ -208,12 +218,17 @@ def arguments(source):
     return {x for x in source if x[0] == "x"}
 
 
-def at(accesses):
-    return "word " + ", ".join(str(a["index"]) for a in accesses[:3]) + (", ..." if len(accesses) > 3 else "")
+def at(accesses, one="", more=""):
+    """The instructions of these accesses, with the verb for one or for more of them. Without any, the text is not used."""
+    some = [str(a["index"]) for a in accesses[:3]] + ["others"] * (len(accesses) > 3)
+    if len(some) < 2:
+        return f"instruction {''.join(some)} {one}".rstrip()
+    return f"instructions {', '.join(some[:-1])} and {some[-1]} {more}".rstrip()
 
 
 def forms(f):
-    """(claim text, verdict, reasons) for each claim text. Verdicts: possible, weaker, no."""
+    """For each claim text: does it fit (possible, weaker, no), why, and what the reader must check if it is possible.
+    `must_check` holds conditions. Nothing here tests them."""
     data = f.accesses
     stack = [a for a in data if "sp" in a["source"]]
     other = [a for a in data if "sp" not in a["source"]]
@@ -236,51 +251,53 @@ def forms(f):
         weaker = [reason for test, reason in weaker if test]
         no = [reason for test, reason in no if test]
         if no:
-            out.append((name, "no", no))
+            out.append((name, "no", no, []))
         elif weaker:
-            out.append((name, "weaker", weaker[:1]))
+            out.append((name, "weaker", weaker[:1], []))
         else:
-            out.append((name, "possible", [reason for test, reason in needs if test]))
+            out.append((name, "possible", [], [condition for test, condition in needs if test]))
 
-    returns = (not f.ends, "no path returns")
+    returns = (not f.ends, "no path through the function returns")
     off = (f.outside, "a path runs past the end of the function")
-    touches = (data, f"it says that the function touches no data, but {at(data)} loads or stores")
-    alone = (calls, f"it has no place for the code of a called function (call at word {calls[0] if calls else 0})")
-    beside = (other, f"it allows only the stack frame, but {at(other)} uses another address")
+    touches = (data, "this text says that the function touches no data, but " + at(data, "loads or stores", "load or store"))
+    alone = (calls, f"this text cannot name a called function, and instruction {calls[0] if calls else 0} calls one")
+    beside = (other, "this text allows only the stack frame, but " + at(other, "uses another address", "use other addresses"))
     basic = [returns, off]
     extra = sorted(set(f.written) - {0, 31})
     form("Scalar", basic + [touches])
     form("Exact", basic + [touches, alone], needs=[
-        (extra, "no register but the result may change, so these must end with their old values: " +
+        (extra, "these registers end with their old values, because only the result may change: " +
          ", ".join(f"x{r}" for r in extra))])
     form("NumberLoop", basic + [touches, alone], weaker=[(
         f.loop is None, "there is no loop, and Scalar also gives the number of steps")])
     form("Frame", basic + [alone, beside], weaker=[(not data, "the function uses no stack, and Scalar says so")])
-    form("Calls", basic + [(not calls, "the function calls nothing"), beside])
+    form("Calls", basic + [(not calls, "this text is for functions that call another, and this one does not"), beside])
 
-    framed = (stack, f"it allows no use of the stack, but {at(stack)} uses it")
-    far = (lost, f"the address at {at(lost)} does not come from an argument" +
-           (": it is a fixed place in the program file" if any("program" in a["source"] for a in lost)
-            else ": it was itself loaded from memory" if any("memory" in a["source"] for a in lost) else ""))
-    reading = basic + [(stores, f"it says that memory stays as it was, but {at(stores)} stores"), framed, alone, far]
+    framed = (stack, "this text allows no use of the stack, but " + at(stack, "uses it", "use it"))
+    which = "It" if len(lost) == 1 else "At least one"
+    far = (lost, "this text needs addresses that come from arguments, but " +
+           at(lost, "uses another one", "use other ones") +
+           (f". {which} starts from a place in the program file" if any("program" in a["source"] for a in lost)
+            else f". {which} was itself loaded from memory" if any("memory" in a["source"] for a in lost) else ""))
+    reading = basic + [(stores, "this text says that memory stays as it was, but " + at(stores, "stores", "store")), framed, alone, far]
     idle = (not other, "the function reads no data, and Scalar says so")
     # With `ends`, a second argument holds the address behind the last element. So two arguments can lead to one array.
     several = lambda some, n, what, how: (found := apart(some, n), found and
-        f"it has {what}, but words {' and '.join(str(a['index']) for a in found)} {how} through different arguments")
+        f"this text has {what}, but instructions {' and '.join(str(a['index']) for a in found)} {how} through different arguments")
     one = several(loads, 2, "one pointer", "read")
     ends = several(loads, 3, "one pointer and at most one end address", "read")
-    behind = lambda some: (apart(some), "one of the arguments that lead to the data must hold the end address of the array")
-    empty = (other and straight, "it must also hold for an array without elements, but the function has no branch and "
+    behind = lambda some: (apart(some), "one of the arguments that lead to the data holds the end address of the array")
+    empty = (other and straight, "this text must also hold for an array without elements, but the function has no branch and "
              "always reads or stores")
     single = lambda better: (len(pointers) < 2, "all addresses come from one argument, and "
                              f"{better} says the same without a second array")
-    value = lambda better: (not arguments(f.result), "x0 is not computed from the address in an argument, so nothing here "
-                            f"shows that it is the address of an element, and {better} is the text for other results")
-    place = (not f.result & pointers, "x0 must hold the address of an element, but it is computed only from arguments "
-             "through which the function reads nothing, so one of these must hold the pointer or the end address of the array")
-    count = (True, "all bits of another argument register must hold the number of elements or the end address")
-    fixed = (f.shortest != f.longest, "the number of steps is one fixed number, but the paths differ" +
-             (f" (from {f.shortest} to {f.longest})" if f.longest else " or there is a loop: the number of rounds must be fixed"))
+    value = lambda better: (not arguments(f.result), "this text says that x0 is the address of an element, but x0 is "
+                            f"not computed from an argument. Take {better} if x0 is something else")
+    place = (not f.result & pointers, "x0 holds the address of an element. It is computed only from arguments through "
+             "which the function reads nothing, so one of these must hold the pointer or the end address of the array")
+    count = (True, "another argument register holds, in all its bits, the number of elements or the end address")
+    fixed = (f.shortest != f.longest, "every call takes the same number of steps, " +
+             (f"although the paths have from {f.shortest} to {f.longest}" if f.longest else "so the loop has a fixed number of rounds"))
     form("Array", reading + [ends, empty], needs=[count, behind(loads)], weaker=[idle])
     form("ArrayLoop", reading + [one, empty], needs=[count], weaker=[
         idle, (f.loop is None, "there is no loop, and Array also gives the number of steps")])
@@ -292,22 +309,22 @@ def forms(f):
     form("Tables", reading, needs=[fixed, (True, "each pointer leads to a fixed number of equal elements")], weaker=[idle])
     form("ReadsBlocks", reading, needs=[(True, "each pointer leads to one struct of fixed size, or may be 0")], weaker=[idle])
 
-    writing = basic + [(not stores, "the function stores nothing outside its stack"), framed, alone, far]
+    writing = basic + [(not stores, "this text is for functions that store outside their stack, and this one does not"), framed, alone, far]
     target = several(stores, 2, "one destination", "store")
     targets = several(stores, 3, "one destination and at most one end address", "store")
     given = [a for a in stores if arguments(a["value"]) - pointers]
     words = [a for a in other if a["size"] < 4]
-    narrow = (words, f"the elements have 32 bits, but {at(words)} uses fewer")
+    narrow = (words, "the data can be described as words of 32 bits, although " + at(words, "loads or stores", "load or store") + " fewer bits")
     form("InPlace", writing + [target,
                                several(other, 2, "one pointer", "go")],
          needs=[fixed, narrow, (True, "the pointer leads to a fixed number of words of 32 bits"),
-                (given, "the new contents must depend on the old contents only, so nothing of another argument may be left "
-                 f"in what {at(given)} stores")])
-    sources = (loads, "sources lie apart from the destination, or are the destination itself")
+                (given, "the new contents depend on the old contents only. Nothing of another argument may be left in what "
+                 + at(given, "stores", "store"))])
+    sources = (loads, "all sources lie apart from the destination, or are the destination itself")
     form("Writes", writing + [targets, empty], needs=[count, behind(stores), sources])
     form("Updates", writing + [targets, empty], needs=[count, behind(stores), sources])
     form("Overlap", writing + [target, empty], needs=[count, narrow], weaker=[single("Updates")])
-    return [dict(form=f"{CLAIM}.{name}", fits=verdict, why=reasons) for name, verdict, reasons in out]
+    return [dict(form=f"{CLAIM}.{name}", fits=verdict, why=reasons, must_check=conditions) for name, verdict, reasons, conditions in out]
 
 
 def lean_name(name):
@@ -419,30 +436,36 @@ def describe(path, name):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description="Program file and function to Lean text and JSON. A reading aid, not a pass.")
-    parser.add_argument("--elf", type=Path, required=True)
-    parser.add_argument("--function", required=True)
-    parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--elf", type=Path, required=True, help="the program file (ELF for AArch64)")
+    parser.add_argument("--function", required=True, help="the name of the function in it")
+    parser.add_argument("--out", type=Path, required=True, metavar="DIR",
+                        help="the files are DIR/OpenDoor/NAME.lean and DIR/OpenDoor/NAME.json")
     args = parser.parse_args(argv)
     try:
         report, text = describe(args.elf, args.function)
     except (ValueError, OSError) as exc:
-        print(f"REFUSED: {exc}", file=sys.stderr)
+        print(f"ERROR: {exc}", file=sys.stderr)
         return 2
     folder = args.out / "OpenDoor"                          # So `import OpenDoor.NAME` finds it from DIR.
     folder.mkdir(parents=True, exist_ok=True)
+    here = folder / args.function
     (folder / f"{args.function}.json").write_text(json.dumps(report, indent=1, ensure_ascii=False) + "\n")
     if text is None:
         (folder / f"{args.function}.lean").unlink(missing_ok=True)   # An older text would look like the answer.
     else:
         (folder / f"{args.function}.lean").write_text(text)
+    print(LEGEND)
     for gap in report["gaps"]:
-        print(f"word {gap['index']}: {gap['why']}")
+        print(f"instruction {gap['index']}: {gap['why']}")
     for form in report["forms"]:
-        print(f"{form['fits']:9}{form['form'].rsplit('.', 1)[1]:12} {'; '.join(form['why'])}")
+        fits = "possible if" if form["must_check"] else form["fits"]
+        print(f"{form['form'].rsplit('.', 1)[1]:12} {fits:12} {'. Also: '.join(form['why'] + form['must_check'])}".rstrip())
+    print()
     if text is None:
-        print("No Lean text: see the words above.")
+        print(f"No Lean text, for the reasons above. Written: {here}.json")
         return 1
-    print("This is a reading aid. Nothing is proved yet.")
+    print(f"Written: {here}.lean and {here}.json")
+    print("This is a reading aid. Nothing is proved.")
     return 0
 
 

@@ -72,11 +72,11 @@ class OpenDoorTests(unittest.TestCase):
 
     def verdict(self, form, *words):
         report, _ = self.describe(*words)
-        return next((x["fits"], " ".join(x["why"])) for x in report["forms"] if x["form"].endswith("." + form))
+        return next((x["fits"], " ".join(x["why"] + x["must_check"])) for x in report["forms"] if x["form"].endswith("." + form))
 
     def test_store_of_an_argument_must_not_change_the_new_contents(self):    # str x1, [x0, #8]
         self.assertEqual({"InPlace"}, self.possible(0xF9000401, RET))
-        self.assertIn("nothing of another argument may be left in what word 0 stores", self.verdict("InPlace", 0xF9000401, RET)[1])
+        self.assertIn("Nothing of another argument may be left in what instruction 0 stores", self.verdict("InPlace", 0xF9000401, RET)[1])
         # ldr w2, [x0]; bfi x1, x2, #0, #32; str w1, [x0]; ret: x1 is only in bits that are not stored.
         self.assertEqual("possible", self.verdict("InPlace", 0xB9400002, 0xB3407C41, 0xB9000001, RET)[0])
 
@@ -114,11 +114,27 @@ class OpenDoorTests(unittest.TestCase):
         # cbz x1, 4; ldr x2, [x0]; ldr x3, [x2]; ldr x4, [x1]; ret
         for form in ("ArrayLoop", "Records"):
             why = self.verdict(form, 0xB4000081, 0xF9400002, 0xF9400043, 0xF9400024, RET)[1]
-            self.assertIn("words 1 and 3 read through different arguments", why)
+            self.assertIn("instructions 1 and 3 read through different arguments", why)
         # cbz x1, 3; ldr x2, [x0]; ldr x3, [x2]; ret
         fits, why = self.verdict("Records", 0xB4000061, 0xF9400002, 0xF9400043, RET)
         self.assertEqual("no", fits)
         self.assertNotIn("different arguments", why)
+
+    def test_the_json_calls_a_condition_a_condition(self):
+        for words in ((ADD, RET), (0xF9400400, RET), (0xF9000401, RET), (0xEB01001F, 0x54000040, 0xF85F8023, RET)):
+            for x in self.describe(*words)[0]["forms"]:
+                self.assertEqual(x["fits"] != "possible", bool(x["why"]), x)
+                self.assertTrue(x["fits"] == "possible" or not x["must_check"], x)
+
+    def test_a_barrier_is_no_processor_setting(self):                # sb; ret
+        report, _ = self.describe(0xD50330FF, RET)
+        self.assertEqual(["no claim text here allows a system instruction (a processor setting or a barrier)"],
+                         [gap["why"] for gap in report["gaps"]])
+
+    def test_a_fixed_number_of_steps_is_a_condition(self):
+        # ldr x2, [x0]; cbz x2, 3; nop; ret
+        self.assertIn("every call takes the same number of steps, although the paths have from 3 to 4",
+                      self.verdict("Tables", 0xF9400002, 0xB4000042, NOP, RET)[1])
 
     def test_a_branch_at_the_end_runs_past_it(self):
         report, _ = self.describe(0xD2800000, 0xB4FFFFE0)            # mov x0, #0; cbz x0, 0
@@ -174,6 +190,28 @@ class OpenDoorTests(unittest.TestCase):
                 with contextlib.redirect_stdout(io.StringIO()):
                     self.assertEqual(code, listing.main(["--elf", str(elf), "--function", "f", "--out", str(out)]))
                 self.assertEqual(files, sorted(x.name for x in (out / "OpenDoor").iterdir()))
+
+    def test_the_printed_words(self):
+        def said(*words, function="f"):
+            with tempfile.TemporaryDirectory() as folder:
+                elf = Path(folder) / "p.elf"
+                elf.write_bytes(program({"f": words}))
+                with contextlib.redirect_stdout(io.StringIO()) as out, contextlib.redirect_stderr(io.StringIO()) as err:
+                    code = listing.main(["--elf", str(elf), "--function", function, "--out", folder])
+                return code, out.getvalue().replace(folder, "DIR"), err.getvalue()
+        code, out, _ = said(0xF9400400, RET)                         # ldr x0, [x0, #8]; ret
+        self.assertEqual(0, code)
+        self.assertTrue(out.startswith("Reading aid, not a pass. Nothing here is proved.\n"))
+        self.assertTrue(out.endswith("Written: DIR/OpenDoor/f.lean and DIR/OpenDoor/f.json\nThis is a reading aid. Nothing is proved.\n"))
+        self.assertRegex(out, "\nTables +possible if +each pointer leads to")
+        self.assertRegex(out, "\nScalar +no +this text says that the function touches no data, but instruction 0 loads or stores\n")
+        self.assertRegex(said(ADD, RET)[1], "\nScalar +possible\n")
+        self.assertRegex(said(0xF9400400, 0xF9400000, RET)[1], "but instructions 0 and 1 load or store\n")
+        code, out, _ = said(0, RET)
+        self.assertEqual(1, code)
+        self.assertIn("instruction 0: the library has no name", out)
+        self.assertTrue(out.endswith("No Lean text, for the reasons above. Written: DIR/OpenDoor/f.json\n"))
+        self.assertEqual((2, "", "ERROR: the program file has no function g\n"), said(ADD, RET, function="g"))
 
     def test_nothing_found_names_the_parts(self):
         with tempfile.TemporaryDirectory() as folder:
