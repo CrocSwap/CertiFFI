@@ -212,6 +212,20 @@ class KnownReturnTests(unittest.TestCase):
             with self.subTest(name):
                 self.image({"pick": (0x1000, words), "top": once(0x1020)}, cert("pick") + framed("top", 16))
 
+    def test_frame_pointer_names_its_word(self):
+        """After an exit that skips instructions, `mov x29, sp` is word 4, but the third step of its path."""
+        skip = 0xB5000000 | 3 << 5    # cbnz x0, to the stack setup
+        early = (skip, ADD1, RET, SAVE, FP, b(5, 0x1040, 0x1000, link=True), LOAD, RET)
+        late = 0xB4000000 | 6 << 5    # cbz x0, to the last ret: here word and step are the same
+        for why, word, words in (("exit skips", 4, early),
+                                 ("exit at the end", 2, (late, SAVE, FP, b(3, 0x1040, 0x1000, link=True), LOAD, RET, RET))):
+            with self.subTest(why=why):
+                image = self.image({**BUMP, "top": (0x1040, words)}, cert("bump") + framed("top", 16))
+                facts = re.findall(r"have write\d+ : .*setIfInBounds 29 \(KitL1\.addSubImmU .*", self.section(image, "top"))
+                self.assertTrue(facts)
+                for fact in facts:
+                    self.assertEqual(re.findall(r"site img (\d+)", fact), [str(word)])
+
     def test_examples_use_the_declared_step_count(self):
         """A call is no branch: `steps` stays a number, also in the examples."""
         listings = {**BUMP, "thrice": once(0x1010), "again": once(0x1040, target=0x1010)}
