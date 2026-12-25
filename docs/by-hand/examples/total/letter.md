@@ -16,4 +16,4 @@ I wrote the model, and nobody else has checked that it says what you asked for. 
 
 **Example.** With count = 3, price = 7 and all bits set in the 4 bytes between them, at address 4096, the result is 21. This is a state of the library's model, not a measurement on a computer. It shows that the conditions can hold together.
 
-This is a Lean theorem, not a pass of the CertiFFI tool: `OpenDoor.total.result`, with the axioms propext, Classical.choice and Quot.sound. For a pass, a separate program also builds the statement itself and checks the proof again in a new kernel. That was not done here.
+This is a Lean theorem, not a pass of the CertiFFI tool: `OpenDoor.total.result`, with the axioms propext, Classical.choice and Quot.sound. A new Lean kernel has checked it again. For a pass, a separate program also builds the expected statement itself and compares it with the one proved. That was not done here.

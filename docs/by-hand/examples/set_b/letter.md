@@ -16,4 +16,4 @@ You asked: "Prove that set_b writes v into field b and changes nothing else."
 
 **Example.** With x0 = 4096 and v = 0x1122334455667788, the 8 bytes at 4104 hold v at the end. This is a state of the library's model, not a measurement on a computer. It shows that the conditions can hold together.
 
-This is a Lean theorem, not a pass of the CertiFFI tool: `OpenDoor.set_b.result`, with the axioms propext, Classical.choice and Quot.sound. For a pass, a separate program also builds the statement itself and checks the proof again in a new kernel. That was not done here.
+This is a Lean theorem, not a pass of the CertiFFI tool: `OpenDoor.set_b.result`, with the axioms propext, Classical.choice and Quot.sound. A new Lean kernel has checked it again. For a pass, a separate program also builds the expected statement itself and compares it with the one proved. That was not done here.

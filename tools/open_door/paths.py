@@ -14,10 +14,11 @@ import hashlib
 import pathlib
 import sys
 
-sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
+sys.path[:0] = [str(pathlib.Path(__file__).resolve().parents[1]), str(pathlib.Path(__file__).resolve().parents[2])]
 from walk_gen.safety import certification, linked  # noqa: E402
 from walk_gen.safety.compose import Block, Gap, Program, check_rows, step_at  # noqa: E402
 from walk_gen.safety.loop_paths import Path, Segment  # noqa: E402
+from tools.open_door import check  # noqa: E402
 
 LIMIT = 64
 
@@ -32,19 +33,19 @@ def segments(rows, cuts):
             if words and i in cuts:
                 found.append(Segment("block", words, edges, i))
             elif not 0 <= i < len(rows):
-                raise SystemExit(f"instruction {words[-1]} leads out of the function")
+                raise SystemExit(f"ERROR: instruction {words[-1]} leads out of the function")
             elif i in words:
-                raise SystemExit(f"instructions {i} to {words[-1]} form a loop without a cut: add --cut {i}")
+                raise SystemExit(f"ERROR: instructions {i} to {words[-1]} form a loop without a cut: add --cut {i}")
             elif rows[i].tag == "ret":
                 found.append(Path("straight", (*words, i), edges))
             elif rows[i].flow not in ("next", "jump", "branch"):
-                raise SystemExit(f"instruction {i} ({rows[i].tag}): a call or a jump through a register isn't supported here")
+                raise SystemExit(f"ERROR: instruction {i} ({rows[i].tag}): a call or a jump through a register isn't supported here")
             else:
                 for target in reversed(tuple(dict.fromkeys(rows[i].targets))):
                     chosen = edges if rows[i].flow == "next" else (*edges, (i, target))
                     open_ways.append((target, (*words, i), chosen))
             if len(found) + len(open_ways) > LIMIT:
-                raise SystemExit(f"more than {LIMIT} ways between the cuts: add a cut where ways meet")
+                raise SystemExit(f"ERROR: more than {LIMIT} ways between the cuts: add a cut where ways meet")
     return tuple(found)
 
 
@@ -72,10 +73,10 @@ def table(rows, ways):
 def write(elf, name, cuts, out):
     fn = linked.load_image(elf, [name])[name]
     if fn.calls:
-        raise SystemExit("this function calls others: not supported here")
+        raise SystemExit("ERROR: this function calls others: not supported here")
     wrong = [c for c in cuts if not 0 < c < len(fn.rows)]
     if wrong:
-        raise SystemExit(f"--cut {wrong[0]}: the function has instructions 0 to {len(fn.rows) - 1}, and 0 is always a cut")
+        raise SystemExit(f"ERROR: --cut {wrong[0]}: the function has instructions 0 to {len(fn.rows) - 1}, and 0 is always a cut")
     cuts = sorted({0, *cuts})
     plan = program(fn.rows, cuts)
     text = certification._paths(f"OpenDoor.{name}", "Steps", {name: fn}, {name: plan})
@@ -89,13 +90,14 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--elf", required=True, type=pathlib.Path)
     parser.add_argument("--function", required=True)
-    parser.add_argument("--cut", action="append", default=[], type=int, help="one more cut, for loops; may be repeated")
+    parser.add_argument("--cut", action="append", default=[], type=int, metavar="N", help="end the paths at instruction N and start new ones there; needed once in every loop; may be repeated")
     parser.add_argument("--out", required=True, type=pathlib.Path)
     opts = parser.parse_args()
+    check.function(opts.elf.read_bytes(), opts.function)  # A wrong file or name ends here, with a clear line.
     try:
         lines, target = write(opts.elf, opts.function, opts.cut, opts.out)
     except Gap as gap:
-        raise SystemExit(f"refused: {gap}") from None
+        raise SystemExit(f"ERROR: refused: {gap}") from None
     print("\n".join(lines))
     print(f"wrote {target}\nprogram file sha256 {hashlib.sha256(opts.elf.read_bytes()).hexdigest()}\n"
           "These are step proofs, not a pass. What the function should do, and the proof of it, are still to be written.")

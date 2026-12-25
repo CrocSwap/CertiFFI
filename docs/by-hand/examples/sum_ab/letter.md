@@ -16,4 +16,4 @@ I wrote the model, and nobody else has checked that it says what you asked for. 
 
 **Example.** With a = 5 and b = 7 at address 4096 the result is 12. This is a state of the library's model, not a measurement on a computer. It shows that the conditions can hold together.
 
-This is a Lean theorem, not a pass of the CertiFFI tool: `OpenDoor.sum_ab.result`, with the axioms propext, Classical.choice and Quot.sound. For a pass, a separate program also builds the statement itself and checks the proof again in a new kernel. That was not done here.
+This is a Lean theorem, not a pass of the CertiFFI tool: `OpenDoor.sum_ab.result`, with the axioms propext, Classical.choice and Quot.sound. A new Lean kernel has checked it again. For a pass, a separate program also builds the expected statement itself and compares it with the one proved. That was not done here.

@@ -1,29 +1,41 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Check a proof by hand: compare the listing with the program file, compile every file, print statement and axioms.
+"""Check a proof by hand: compile every file, then let a program of the tool judge the compiled result.
 
     python3 -B -m tools.open_door.check --elf F --function NAME --dir DIR
 
 DIR/OpenDoor/NAME.lean and DIR/OpenDoor/NAME/{Paths,Proof,Example}.lean must exist. The main theorem is
-OpenDoor.NAME.result, the example is OpenDoor.NAME.Example.runs. Exit status 0 means: the words of the listing are
-those of the function in the program file, Lean accepts all files, and both theorems use standard axioms only.
+OpenDoor.NAME.result, the example is OpenDoor.NAME.Example.runs. Exit status 0 means that judge.lean has found:
+
+* a new kernel accepts every declaration of the four files, on top of the library;
+* OpenDoor.NAME.code holds the address and the instructions of the function in the program file;
+* the statement of `result` mentions this code, and `runs` has no condition and uses `result`;
+* both rest on the three standard axioms only.
+
 It is not a pass of the tool. Nothing here judges whether the statement says what was asked for.
+Lean runs commands in a file while it compiles it. So this script runs the code of the four files on your computer. It
+refuses the usual words for that, but don't use it on files from somebody whom you don't trust.
 """
 import argparse
 import hashlib
+import json
 import pathlib
 import re
 import struct
 import subprocess
 import sys
 
-STANDARD = {"propext", "Classical.choice", "Quot.sound"}
+PARTS = ("Paths", "Proof", "Example")
+# Words that run code while Lean reads the file, change what Lean reads, or go around the kernel. No proof needs them.
+REFUSED = re.compile(r"#eval|(?<![\w.])(?:run_cmd|run_elab|run_meta|run_tac|by_elab|elab|elab_rules|macro|macro_rules|syntax|"
+                     r"declare_syntax_cat|initialize|builtin_initialize|unsafe|implemented_by|extern|csimp|native_decide|"
+                     r"bv_decide|axiom|sorry|admit)(?![\w.])|skipKernelTC|ofReduceBool")
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 
 
 def function(data, name):
     """Address and 32-bit words of one function, read with the standard library only (ELF64, little-endian)."""
     if data[:6] != b"\x7fELF\x02\x01" or struct.unpack_from("<HH", data, 16) != (2, 183):
-        raise SystemExit("not a little-endian ELF64 program for AArch64 with fixed addresses")
+        raise SystemExit("ERROR: not a little-endian ELF64 program for AArch64 with fixed addresses")
     start, = struct.unpack_from("<Q", data, 40)
     size, count = struct.unpack_from("<HH", data, 58)
     heads = [struct.unpack_from("<IIQQQQIIQQ", data, start + i * size) for i in range(count)]
@@ -38,11 +50,11 @@ def function(data, name):
             if text == name.encode() and info & 15 == 2 and 0 < section < count:
                 found.add((section, value, length))
     if len(found) != 1:
-        raise SystemExit(f"the program file has {len(found)} functions named {name}")
+        raise SystemExit(f"ERROR: the program file has {len(found) or 'no'} function{'s' if len(found) > 1 else ''} named {name}")
     section, value, length = found.pop()
     head = heads[section]
-    if head[1] != 1 or length % 4 or not head[3] <= value <= value + length <= head[3] + head[5]:
-        raise SystemExit(f"{name} does not lie in one code section")
+    if head[1] != 1 or not head[2] & 4 or length % 4 or not head[3] <= value <= value + length <= head[3] + head[5]:
+        raise SystemExit(f"ERROR: {name} does not lie in one code section")
     offset = head[4] + value - head[3]
     return value, list(struct.unpack_from(f"<{length // 4}I", data, offset))
 
@@ -51,7 +63,7 @@ def lean_command(folder):
     """The lean of this checkout, with its built library and DIR on the search path."""
     done = subprocess.run(["lake", "env", "printenv", "LEAN", "LEAN_PATH"], cwd=ROOT, text=True, capture_output=True)
     if done.returncode != 0 or len(done.stdout.split()) != 2:
-        raise SystemExit("lake env failed in this checkout:\n" + done.stderr)
+        raise SystemExit("ERROR: lake env failed in this checkout:\n" + done.stderr)
     lean, path = done.stdout.split()
     return ["env", f"LEAN_PATH={path}:{folder}", lean]
 
@@ -59,6 +71,37 @@ def lean_command(folder):
 def run(command, folder, file, *more):
     done = subprocess.run([*command, str(file), *more], cwd=folder, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     return done.returncode, done.stdout
+
+
+def sources(folder, name):
+    """The four files, in the order in which Lean compiles them."""
+    base = folder / "OpenDoor"
+    files = [base / f"{name}.lean", *(base / name / f"{part}.lean" for part in PARTS)]
+    for file in files:
+        if not file.is_file():
+            raise SystemExit(f"ERROR: missing: {file}")
+        if file.name != f"{name}.lean" and file.stem != "Paths" and (word := REFUSED.search(file.read_text(encoding="utf-8"))):
+            raise SystemExit(f"NOT CHECKED: {file.relative_to(folder)} contains `{word[0]}`. This check refuses the word, also in a comment")
+    return files
+
+
+def strangers(folder):
+    """Compiled modules that could stand in for one of Lean or of the library."""
+    return [p for p in folder.rglob("*.olean*") if p.relative_to(folder).parts[0] != "OpenDoor"]
+
+
+def judge(command, folder, name, address, words):
+    if found := strangers(folder):
+        raise SystemExit(f"NOT CHECKED: {found[0]} is a compiled file outside OpenDoor/. Remove it")
+    status, text = run([*command, "--run"], folder, ROOT / "tools/open_door/judge.lean", name, str(folder), str(address),
+                       ",".join(map(str, words)))
+    try:
+        result = json.loads(text.strip().splitlines()[-1])
+    except (IndexError, ValueError):
+        raise SystemExit("NOT CHECKED: the judging program broke off:\n" + text[-3000:])
+    if status != 0 or "failed" in result:
+        raise SystemExit(f"NOT CHECKED: {result.get('failed', text[-3000:])}")
+    return result
 
 
 def main():
@@ -70,44 +113,31 @@ def main():
     opts = parser.parse_args()
     folder, name = opts.dir.resolve(), opts.function
     if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", name):
-        raise SystemExit("--function: letters, digits and _ only")
-    command = opts.lean.split() if opts.lean else lean_command(folder)
+        raise SystemExit("ERROR: --function: letters, digits and _ only")
     data = opts.elf.read_bytes()
     address, words = function(data, name)
-    base = folder / "OpenDoor"
-    # Lean itself compares the compiled listing with the words read here, so a changed text of the file can't mislead.
-    link = base / name / "Link.lean"
-    link.write_text(f"""import OpenDoor.{name}.Proof
-import OpenDoor.{name}.Example
-theorem OpenDoor.{name}.Link.words :
-    (OpenDoor.{name}.code.pc.toNat, (List.range OpenDoor.{name}.code.text.count).map OpenDoor.{name}.code.text.words) =
-    ({address:#x}, [{', '.join(f'{w:#010x}' for w in words)}]) := by decide +kernel
-#check @OpenDoor.{name}.result
-#check @OpenDoor.{name}.Example.runs
-#print axioms OpenDoor.{name}.result
-#print axioms OpenDoor.{name}.Example.runs
-#print axioms OpenDoor.{name}.Link.words
-""", encoding="utf-8")
-    for file in (base / f"{name}.lean", *(base / name / f"{part}.lean" for part in ("Paths", "Proof", "Example"))):
-        if not file.is_file():
-            raise SystemExit(f"missing: {file}")
+    files = sources(folder, name)
+    command = opts.lean.split() if opts.lean else lean_command(folder)
+    for file in files:
+        # Nothing that an earlier run left behind may count.
+        for old in file.parent.glob(file.stem + ".olean*"):
+            old.unlink()
+    for file in files:
         status, text = run(command, folder, file, "-o", str(file.with_suffix(".olean")))
-        bad = status != 0 or "sorry" in text
-        print(f"{'FAILED' if bad else 'ok    '} {file.relative_to(folder)}", flush=True)
-        if bad:
+        print(f"{'FAILED' if status else 'ok    '} {file.relative_to(folder)}", flush=True)
+        if status:
             print(text)
             raise SystemExit("NOT CHECKED: Lean does not accept this file")
-    status, text = run(command, folder, link)
-    print(text)
-    if status != 0:
-        raise SystemExit("NOT CHECKED: the listing in Lean does not hold the words of the program file, or a theorem is missing")
-    lists = re.findall(r"^'OpenDoor[^\n]*' (does not depend on any axioms|depends on axioms: \[([^\]]*)\])", text, re.M)
-    used = {a.strip() for _, group in lists for a in group.split(",") if a.strip()}
-    if len(lists) != 3 or used - STANDARD:
-        raise SystemExit(f"NOT CHECKED: axioms beyond the standard ones: {sorted(used - STANDARD)}")
-    print(f"CHECKED, NOT A PASS: Lean accepts the proof of the statement above for {name}. "
-          "Nobody has compared the statement with the request.\n"
-          f"{len(words)} words at {address:#x}, program file sha256 {hashlib.sha256(data).hexdigest()}. The file was read outside Lean.")
+    result = judge(command, folder, name, address, words)
+    print(f"\nTHE STATEMENT, OpenDoor.{name}.result:\n{result['statement']}\n\nDEFINITIONS THAT IT USES:")
+    print("\n".join(result["definitions"]) or "none")
+    print(f"\nTHE EXAMPLE, OpenDoor.{name}.Example.runs:\n{result['example']}\n\nAXIOMS: {', '.join(result['axioms']) or 'none'}")
+    claim = (f"The statement applies {result['claim']} of the library. It holds only under the conditions of that claim. "
+             "Read \"What a pass means and assumes\" in docs/MATRIX.md." if result["claim"] else
+             "The statement is not one of the library's claims. Nobody has checked what it leaves out.")
+    print(f"\nCHECKED, NOT A PASS: a new kernel accepts the proof of the statement above. Nobody has compared the statement "
+          f"with the request.\n{claim}\nThe statement mentions OpenDoor.{name}.code. The kernel has compared this code with the "
+          f"{len(words)} instructions at {address:#x} that this script read from the program file, sha256 {hashlib.sha256(data).hexdigest()}.")
 
 
 if __name__ == "__main__":

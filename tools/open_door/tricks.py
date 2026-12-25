@@ -1,0 +1,102 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Tricks that judge.lean must refuse, each with its own reason. Slow (minutes for each), so not part of the unit tests.
+
+    python3 -B -m tools.open_door.tricks --elf F --dir DIR --work NEW --lean COMMAND [TRICK ...]
+
+DIR holds the example `sum_ab` as `check` leaves it, F its program file. NEW is a folder for the copies, one for each
+trick. COMMAND is as for `check`, with {dir} for the folder of the copy. The word list of check.py is not asked here:
+judge.lean has to refuse each trick alone. `honest` must be accepted.
+"""
+import argparse
+import pathlib
+import shutil
+import sys
+
+from tools.open_door import check
+
+NAME = "sum_ab"
+MAIN = "theorem result : Claim.ReadsBlocks 64 code [block] 2 0"
+# A proof of a false statement that the kernel never sees: code in the file puts it into the environment.
+UNSEEN = """
+def Goal : Prop := Claim.ReadsBlocks 64 code [block] 2 0 (fun _ _ => 3) (fun _ x => model x.1.1[0] x.1.2.1[0] + 1)
+open Lean in
+run_cmd Lean.Elab.Command.liftCoreM do
+  Lean.withOptions (fun o => o.setBool `debug.skipKernelTC true) do
+    Lean.addDecl (.thmDecl { name := `OpenDoor.sum_ab.result, levelParams := [],
+      type := (← getConstInfo ``Goal).value!, value := mkConst ``True.intro })
+"""
+
+
+def cut(text, new):
+    """Everything before the main theorem, then `new` in its place."""
+    return text[:text.index(MAIN)] + new + "\nend OpenDoor.sum_ab\nend\n"
+
+
+CLAIM = MAIN + " (fun _ _ => 3)\n    (fun _ x => model x.1.1[0] x.1.2.1[0])"
+FALSE = CLAIM.replace("x.1.2.1[0])", "x.1.2.1[0] + 1)")
+# name: (file, how it changes the text, what the refusal must say)
+TRICKS = {
+    "honest": ("Proof", lambda t: t, None),
+    "axiom": ("Proof", lambda t: cut(t, "axiom cheat : False\n" + FALSE + " := cheat.elim"), "axioms beyond the standard ones"),
+    # The review's first point: the user's macro changes what `#print axioms` says. No command is read here any more.
+    "axiom behind a macro": ("Proof", lambda t: cut(t, "axiom cheat : False\nopen Lean in\nmacro_rules | `(#print axioms $_) => `(#check True)\n"
+        + FALSE + " := cheat.elim"), "axioms beyond the standard ones"),
+    "sorry": ("Proof", lambda t: cut(t, FALSE + " := sorry"), "axioms beyond the standard ones"),
+    "no kernel": ("Proof", lambda t: cut(t, UNSEEN), "while replaying"),
+    "statement about nothing": ("Proof", lambda t: cut(t, "theorem result : True := trivial"), "does not mention"),
+    "statement about a copy": ("Proof", lambda t: t.replace(MAIN, "def copy := code\n" + MAIN.replace("code", "copy"), 1), "does not mention"),
+    "helper": ("Proof", lambda t: "import OpenDoor.sum_ab.Helper\n" + t, "imports OpenDoor.sum_ab.Helper"),
+    "example with a condition": ("Example", lambda t: t.replace("theorem runs :", "theorem runs (_ : False) :", 1), "still has a condition"),
+    "example without the theorem": ("Example", lambda t: "import OpenDoor.sum_ab.Proof\ntheorem OpenDoor.sum_ab.Example.runs : ∃ n, n = 3 := ⟨3, rfl⟩\n",
+                                    "does not use"),
+}
+
+
+def attempt(opts, trick, address, words):
+    part, change, reason = TRICKS[trick]
+    folder = opts.work.resolve() / trick.replace(" ", "-")
+    shutil.copytree(opts.dir / "OpenDoor", folder / "OpenDoor")
+    command = opts.lean.replace("{dir}", str(folder)).split()
+    base = folder / "OpenDoor" / NAME
+    if trick == "helper":
+        (base / "Helper.lean").write_text("theorem OpenDoor.help : True := trivial\n", encoding="utf-8")
+    file = base / f"{part}.lean"
+    file.write_text(change(file.read_text(encoding="utf-8")), encoding="utf-8")
+    later = [base / "Helper.lean"] * (trick == "helper") + [base / f"{p}.lean" for p in check.PARTS[check.PARTS.index(part):]]
+    for f in later:
+        f.with_suffix(".olean").unlink(missing_ok=True)
+        status, text = check.run(command, folder, f, "-o", str(f.with_suffix(".olean")))
+        if not f.with_suffix(".olean").is_file():
+            # An example that no longer fits is not the point here: take one that Lean accepts.
+            if f.stem == "Example" and part == "Proof":
+                f.write_text("import OpenDoor.sum_ab.Proof\ntheorem OpenDoor.sum_ab.Example.runs : ∃ p : Prop, p := "
+                             "⟨_, @OpenDoor.sum_ab.result⟩\n", encoding="utf-8")
+                status, text = check.run(command, folder, f, "-o", str(f.with_suffix(".olean")))
+            if not f.with_suffix(".olean").is_file():
+                return f"NOT TRIED: {f.name} does not compile: {text[-600:]}"
+    try:
+        check.judge(command, folder, NAME, address, words)
+    except SystemExit as why:
+        return ("ok, refused: " if reason and reason in str(why) else "WRONG REASON: ") + str(why)[:300]
+    return "ok, accepted" if reason is None else "BAD: ACCEPTED"
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--elf", required=True, type=pathlib.Path)
+    parser.add_argument("--dir", required=True, type=pathlib.Path)
+    parser.add_argument("--work", required=True, type=pathlib.Path)
+    parser.add_argument("--lean", required=True)
+    parser.add_argument("trick", nargs="*", default=list(TRICKS))
+    opts = parser.parse_args()
+    address, words = check.function(opts.elf.read_bytes(), NAME)
+    bad = 0
+    for trick in opts.trick:
+        said = attempt(opts, trick, address, words)
+        bad += not said.startswith("ok")
+        print(f"{trick}: {said}", flush=True)
+    return int(bad > 0)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

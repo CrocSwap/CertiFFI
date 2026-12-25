@@ -16,4 +16,4 @@ I wrote the model, and nobody else has checked that it says what you asked for. 
 
 **Example.** With seed = 5 and count = 3 at address 4096 the rounds give 26, 131 and 656. The run takes 15 instructions and returns 656. This is a state of the library's model, not a measurement on a computer. It shows that the conditions can hold together.
 
-This is a Lean theorem, not a pass of the CertiFFI tool: `OpenDoor.draw.result`, with the axioms propext, Classical.choice and Quot.sound. For a pass, a separate program also builds the statement itself and checks the proof again in a new kernel. That was not done here.
+This is a Lean theorem, not a pass of the CertiFFI tool: `OpenDoor.draw.result`, with the axioms propext, Classical.choice and Quot.sound. A new Lean kernel has checked it again. For a pass, a separate program also builds the expected statement itself and compares it with the one proved. That was not done here.

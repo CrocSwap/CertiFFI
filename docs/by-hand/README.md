@@ -35,7 +35,7 @@ The tool itself may accept `total` and `sum_ab` today. They are here because the
 
 ## 1. Is it really refused, and why?
 
-Run the tool with the closest `certify` line in [MATRIX.md](../MATRIX.md). If it passes, stop. A pass rests on more than your theorem will: a separate program builds the expected statement itself, compares it, and checks the proof again in a new kernel.
+Run the tool with the closest `certify` line in [MATRIX.md](../MATRIX.md). If it passes, stop. A pass rests on more than your theorem will: a separate program builds the expected statement itself and compares it with the one proved.
 
 If it refuses, **read the reason first.** There are two kinds.
 
@@ -90,7 +90,7 @@ A claim text never says:
 python3 -B -m tools.open_door.listing --elf F --function NAME --out work
 ```
 
-It prints each claim text of the library with `possible`, `weaker` or `no`, and why. Read the definition of each `possible` one in the library. The two that you need most:
+It prints each claim text of the library with `possible`, `possible if`, `weaker` or `no`, and why. After `possible if` stands what you must check yourself. A `no` rests on a rough reading and can be wrong. Read the definition of each `possible` one in the library. The two that you need most:
 
 | Claim text | For a function that |
 |---|---|
@@ -314,7 +314,9 @@ python3 -B -m tools.open_door.check --elf F --function NAME --dir work
 
 If you can't use `lake` there, add `--lean COMMAND`, a command that runs `lean` with the library and with `work` on its search path.
 
-It compiles all files, compares the instructions in Lean with those in the program file, prints your statement and the axioms, and ends with a line `CHECKED, NOT A PASS: …`. Without this line nothing is checked, and the message says why. Allowed are only the axioms `propext`, `Classical.choice` and `Quot.sound`. `sorryAx` means that something is not proved.
+It compiles your files. Then a program of its own reads only the compiled result, without your macros and notations: a new Lean kernel checks every declaration again and compares the instructions with those in the program file. It prints your statement, the definitions that it uses, the example and the axioms, and ends with a line `CHECKED, NOT A PASS: …`. Without this line nothing is checked, and the message says why. Allowed are only the axioms `propext`, `Classical.choice` and `Quot.sound`. `sorryAx` means that something is not proved. `Proof.lean` and `Example.lean` may import only the library, `OpenDoor.NAME`, its `Paths` and its `Proof`. Words such as `macro`, `#eval` or `axiom` are refused, also in a comment.
+
+Lean runs code in a file while it compiles it. Don't use the command on files from somebody whom you don't trust.
 
 **Then read the statement that it prints, not your comments.** Is it about `code`? Does the model say what the person asked for?
 
@@ -328,7 +330,7 @@ Write the letter from [the letter of draw](examples/draw/letter.md). It must hav
 6. **Which code.** Address, number of instructions, sha256 of the program file. The file was read outside Lean. A copy of the code elsewhere, for example inlined into a caller, is not covered. Lean knows nothing of the C text.
 7. **The system.** "What a pass means and assumes" in MATRIX.md lists what the processor, the system, the program and the call must be like. Name at least these: not in a virtual machine, as on many rented servers; all pages of code and data already in memory; no interrupt pending at the start; no debugger. Say whether you tested a computer against the list.
 8. **The example.** Which numbers, and that it is a state of the model.
-9. **What it is.** A Lean theorem, not a pass of the tool, with its name and the names of the axioms. For a pass, a separate program also builds the statement itself and checks the proof again in a new kernel. That was not done here.
+9. **What it is.** A Lean theorem, not a pass of the tool, with its name and the names of the axioms. The check command has checked it again in a new kernel. For a pass, a separate program also builds the expected statement itself and compares it with the one proved. That was not done here.
 
 If you did not finish, say in the first sentence what is missing. An honest partial result is worth more than a claim that says too much. **Never write "verified", "safe" or "correct" alone.** Say what is proved.
 
