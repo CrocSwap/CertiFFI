@@ -1806,8 +1806,7 @@ def passed(report):
             f"{TIME}\n"
             f"WHAT IS PROVED: for every call that meets the conditions, there is a run without interruption to the "
             f"return address in X30 with the model result, and with {preserved(report)} preserved.\n"
-            + ("For a function that calls another one, the declared code includes the code of every "
-               "function it reaches.\n" if report.get("calls") else "")
+            + (reached(report) if report.get("calls") else "")
             + f"{interrupted_runs(report)}"
             f"{conditions(report)}").rstrip("\n")
 
@@ -1959,6 +1958,21 @@ def local_mirrors(out, report, root=Path(".")):
     write_json(target, {"schemaVersion": manifest["version"], "packages": entries})
     report["mirrors"] = digest(target)
     return ["lake", "--packages=" + str(target)]
+
+
+def reached(report):
+    """For each caller: the functions whose code it runs, and that the certificate assumes all of it in memory."""
+    where = report.get("addresses", {})
+    lines = []
+    for fn, others in report.get("reaches", {}).items():
+        listed = ", ".join(f"{g} at {where[g]:#x}" if g in where else g for g in others)
+        # Words: R3, review-citable/dr/batch2-words.md part 2 (D4130), sentence 1.
+        lines.append(f"{fn} calls these functions, directly or through others: {listed}. Each of them has its own "
+                     f"certificate in this run. The certificate of {fn} assumes that the code of all of them is in "
+                     "memory exactly as in this program file. If you build one of them again and its code or its "
+                     "address changes, run the tool again.\n")
+    return "".join(lines) or ("The certificate assumes that the code of every function that is called is in memory "
+                              "exactly as in this program file.\n")
 
 
 def leading_error(errors):
@@ -2244,6 +2258,7 @@ def run_case(elf, source_file, attempt, out, ns, gen, result, interrupted=False)
         if scalars:
             called = {fn: f.calls for fn, f in linked.load_image(elf, interfaces).items()}
             result["bl_targets"] = sorted({call.callee for calls in called.values() for call in calls if not call.tail})
+            result["reaches"] = {fn: call_graph.reaches(called, fn) for fn in names if call_graph.reaches(called, fn)}
         for item in request:
             if item["symbol"] in scalars:
                 a = interfaces[item["symbol"]]

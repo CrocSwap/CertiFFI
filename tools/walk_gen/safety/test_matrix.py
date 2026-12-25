@@ -753,8 +753,15 @@ certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi
     def test_summary_names_the_code_of_callees(self):
         report = dict(stage="complete", status="pass", abi="scalar", accepted={
             "certificates": [{"theorem": f"Demo.{n}.certified", "model": n} for n in "fg"], "claims": ["f: compared", "g: compared"]})
-        self.assertNotIn("function it reaches", summary(report))
-        self.assertIn("includes the code of every function it reaches", summary({**report, "calls": True}))
+        self.assertNotIn("in memory exactly as in this program file", summary(report))
+        self.assertIn("the code of every function that is called is in memory exactly as in this program file",
+                      summary({**report, "calls": True}))
+        # With the call graph: each caller, the functions it runs, at their addresses.
+        named = summary({**report, "calls": True, "reaches": {"f": ["g"]}, "addresses": {"f": 0x400140, "g": 0x400110}})
+        self.assertIn("f calls these functions, directly or through others: g at 0x400110. Each of them has its own "
+                      "certificate in this run. The certificate of f assumes that the code of all of them is in memory "
+                      "exactly as in this program file.", named)
+        self.assertNotIn("includes the code of every function it reaches", named)
 
     def test_summary_names_interrupted_results(self):
         report = dict(stage="complete", status="pass", abi="scalar", accepted={
