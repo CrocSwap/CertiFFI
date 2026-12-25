@@ -31,7 +31,7 @@ HEAD = test_accept.HEAD + "abbrev U32 := BitVec 32\nabbrev U8 := BitVec 8\nabbre
 def said(report):
     """The notes and lines of a report, short and in a fixed order."""
     signs = report["unsigned"].split("The tool can't")[0].split("For the")[0]
-    return sorted([re.sub(r", line \d+,|, as Lean reads it,", "", n).split(" at the sign")[0] for n in report["signs"]]
+    return sorted([re.sub(r", line \d+ of the author file,|, as Lean reads it,", "", n).split(" at the sign")[0] for n in report["signs"]]
                   + [f"{p['kind']} {p['text']}" for p in report["own"]] + [f"signs {s}" for s in re.findall(r"`([^`]*)`", signs)]
                   + ["rounds"] * report["rounds"] + ["divides"] * report["divides"])
 
