@@ -81,8 +81,8 @@ class Case:
 
 class Loads:
     """The loads of one block, and what is known of the pointers."""
-    def __init__(self, case):
-        self.case = case
+    def __init__(self, case, origin=lambda word, reg: ()):
+        self.case, self.origin = case, origin
         self.texts, self.data = [], []
         self.pointers = {f"(s.regs.gpr[{p.reg}])": k for k, p in enumerate(case.interface.structs) if case.present[k]}
         self.missing = [p for p, there in zip(case.interface.structs, case.present, strict=True) if not there]
@@ -160,7 +160,15 @@ class Loads:
     def _computes(names):
         what = "address " + names[0] if len(names) == 1 else "addresses " + " and ".join(names)
         return (f"the code computes with the {what}. This is not supported yet: a struct pointer can only be compared "
-                "with 0, copied, or moved by a constant. The test !a && !b in C and == on Option<&T> in Rust give such code")
+                "with 0 or copied, and a load can add a constant to it. The test !a && !b in C and == on Option<&T> in Rust give "
+                "such code")
+
+    @staticmethod
+    def _far(what):
+        """A field that the load instruction cannot reach by itself."""
+        return (f"{what}. This is not supported yet: the load itself must contain the place. A load of 8 bytes can do that up "
+                "to byte 32760 of the struct, of 4 bytes up to 16380, of 2 bytes up to 8190, of 1 byte up to 4095. Compilers "
+                "give such code for a field that is further away")
 
     def computed(self, word, row, text, values):
         names = [] if self.pointer(text) else self.named(text)
@@ -170,6 +178,9 @@ class Loads:
             raise Gap(word, row.tag, "struct", f"the compiler first selects {choice} and goes on with the selected address. "
                       "This is not supported yet. Your C code can be right: compilers also do this for a choice between two "
                       "fields, such as q ? q->x : r->x. Another compiler may use a branch, which is supported")
+        if len(names) == 1 and row.tag == "addImm":
+            amount, shift = row.fields[-2:]
+            raise Gap(word, row.tag, "struct", self._far(f"the code first adds {amount << 12 * shift} to the address {names[0]}"))
         if len(names) == 1 and row.tag in ("addShift", "addExtend"):
             rm, rn = row.fields[2 if row.tag == "addShift" else 1], row.fields[-2]
             other = rm if self.pointer(values.get(rn, "")) else rn
@@ -194,8 +205,9 @@ class Loads:
             raise gap(f"the code writes{where}. roStruct allows only reading. Structs that are written are not supported yet")
         text = values.get(rn, "")
         if self.missing and text == "0#64":
-            p = self.missing[0]
-            raise gap(f"{p.name} can be 0 here, and the code loads from it. Remove \"or null\" if the caller must not pass 0")
+            names = [self.case.interface.structs[k].name for k in self.origin(word, rn)]
+            raise gap(f"{' or '.join(names)} can be 0 here, and the code loads from it. Remove \"or null\" if the caller must "
+                      "not pass 0" if names else "the address is 0 here, and the code loads from it")
         if text not in self.pointers:
             field = re.search(r"\bt(\d+)((?:\.2)*)\.1\[", text)
             if field:
@@ -207,7 +219,10 @@ class Loads:
         k = self.pointers[text]
         p = self.case.interface.structs[k]
         if off is None:
-            raise gap(f"the address depends on x{row.fields[-5]}. Only fixed places in a struct are supported")
+            index = row.fields[-5]
+            if re.fullmatch(r"\(?\d+#64\)?", values.get(index, "")):
+                raise gap(self._far(f"the code takes the place in {p.name} from x{index}, which holds a constant"))
+            raise gap(f"the address depends on x{index}. Only fixed places in a struct are supported")
         if wb is not None:
             raise gap(f"the load also moves the pointer {p.name}. This is not supported yet")
         whole = size * len(_lanes(lanes))
@@ -371,8 +386,24 @@ class Structs(Flow):
         super()._meet()
 
     def _loads(self, b):
-        self.loads[b] = Loads(self.case)
+        self.loads[b] = Loads(self.case, self._origin)
         return self.loads[b]
+
+    def _origin(self, word, reg):
+        """The structs that are not there and whose pointer the register can hold at this word. For the message only."""
+        holds = {self.order[0]: {p.reg: {k} for k, p in enumerate(self.case.interface.structs) if not self.case.present[k]}}
+        for b in self.order:
+            node, here = self.nodes[b], dict(holds.get(b, {}))
+            for i, step in zip(node.words, node.steps):
+                if i == word:
+                    return sorted(here.get(reg, ()))
+                found = set() if step.access else set().union(*(here.get(r, ()) for r in step.reads))
+                here |= {r: found for r in step.writes}
+            for j in node.successors:
+                to = holds.setdefault(j, {})
+                for r, found in here.items():
+                    to[r] = to.get(r, set()) | found
+        return []
 
     def _values(self):
         super()._values()

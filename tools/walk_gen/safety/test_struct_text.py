@@ -82,6 +82,33 @@ class StructTextTests(unittest.TestCase):
         # `--interrupted` is refused, so the message must not offer it.
         self.assertNotIn("With `--interrupted` the tool", text)
 
+    def test_words_of_the_table_in_other_cases(self):
+        """The guide's table is searched for the words of the message, also if one byte is meant or no place is known."""
+        token = "(t : roStruct Token @ x0) returns U32 @ x0"
+        guide = (Path(__file__).resolve().parents[3] / "docs/MATRIX.md").read_text()
+        for words, *ops in (("in no field of Token", ("ldrhU", 0, 0, 0)), ("the code writes", ("strbU", 0, 0, 31)),
+                            ("the code writes", ("ldrU", 1, 1, 0, 1), ("strU", 0, 0, 1, 31))):
+            with self.subTest(ops=ops):
+                self.assertIn(f"| `{words}` |", guide)
+                self.assertIn(words, run(author(TOKEN, token), *ops, ("ret", 30))[1])
+        words = "needs an ordinary base and data register"
+        self.assertIn(f"`{words}`", guide)
+        self.assertIn(words, run(author(TOKEN, token), ("strU", 0, 3, 31, 0), ("ret", 30))[1])
+
+    def test_number_that_may_be_a_pointer(self):
+        found = report(author(TOKEN, "(t : roStruct Token @ x0) (who : U64 @ x1) returns U32 @ x0"))
+        for kind, wanted in (("U64", True), ("U", True), ("BitVec64", True), ("U32", False)):
+            found["accepted"]["interface"] = [f"certifyDemo.f(t:roStructToken@x0)(who:{kind}@x1)returnsU32@x0frame0keepsabi"]
+            self.assertEqual("If `who` is a pointer in your function, this pass is about the address, not about what is stored "
+                             "there.\n" in matrix.summary(found), wanted, kind)
+
+    def test_c_lines_tell_an_array_from_a_pointer(self):
+        """sizeof(p) == 8 and sizeof(p[0]) == 1 also hold for a pointer to bytes. Compiled with gcc and clang once by hand."""
+        abi = struct_spec.interfaces(author(HIST, "(h : roStruct Hist @ x0) returns U32 @ x0"))[1]["f"]
+        lines = struct_text.c_lines(struct_text.record("f", abi)["layouts"])
+        self.assertIn("!CF_PTR(((Hist *)0)->bin)", lines)
+        self.assertNotIn("!CF_PTR(((Hist *)0)->n)", lines)
+
     def test_unread_fields_are_a_note(self):
         """No theorem states which fields are not read, so the line stands under NOTES, behind the other notes."""
         found = report(author(TOKEN + HIST, "(a : roStruct Token @ x0) (b : roStruct Hist @ x1) returns U32 @ x0"),
@@ -89,11 +116,17 @@ class StructTextTests(unittest.TestCase):
         found["wraps"] = dict(ran=False, reason="test")
         text = matrix.summary(found)
         self.assertNotIn("never reads", text)
-        self.assertIn("\nNOTE  In the generated proof no load reads a.kind, a.pos or b.n. The certificate itself says only that "
-                      "all loads stay inside the structs.\n", text)
+        # If a and b are equal or overlap, a load of a.len reads bytes of b. So the line speaks about the pointer of the load.
+        self.assertIn("\nNOTE  In the generated proof no load through a reads the fields kind or pos and no load through b reads "
+                      "the field n. If two of the structs are the same or overlap, a load through another pointer can still read "
+                      "these bytes. The certificate itself says only that all loads stay inside the structs.\n", text)
+        alone = matrix.summary(report(author(TOKEN, "(t : roStruct Token @ x0) returns U32 @ x0"), ["t.kind"]) |
+                               dict(wraps=dict(ran=False, reason="test")))
+        self.assertIn("\nNOTE  In the generated proof no load reads t.kind. The certificate itself says only that all loads stay "
+                      "inside the struct.\n", alone)
         places = [text.index(s) for s in (struct_text.LOADS, "NOTES. ", "NOTE  In the generated proof", "WHAT IS PROVED")]
         self.assertEqual(places, sorted(places))
-        self.assertNotIn("no load reads", matrix.summary(found | dict(structs=found["structs"] | dict(unread=[]))))
+        self.assertNotIn("In the generated proof", matrix.summary(found | dict(structs=found["structs"] | dict(unread=[]))))
 
     def test_two_structs(self):
         text = matrix.summary(report(author(
@@ -290,8 +323,8 @@ class StructTextTests(unittest.TestCase):
         for size in (1, 2, 4, 8):
             self.assertIn(str(4095 * size), section)
         far = "  struct Far size 16392 align 4 [last : U32 @ 16384]\n"
-        for ops, words in (([("addImm", 1, 0, 0, 4, 1), ("ldrU", 0, 0, 0, 0)], "the code computes with the address t"),
-                           ([("movz", 0, 0, 16384, 8), ("ldrReg", 0, 8, 3, 0, 0, 0)], "the address depends on x8")):
+        for ops, words in (([("addImm", 1, 0, 0, 4, 1), ("ldrU", 0, 0, 0, 0)], "the code first adds 16384 to the address t"),
+                           ([("movz", 0, 0, 16384, 8), ("ldrReg", 0, 8, 3, 0, 0, 0)], "the code takes the place in t from x8, which holds a constant")):
             self.assertIn(words, run(author(far, one.format("Far", "", "U32 @ x0")), *ops, end)[1])
 
     def test_wraps_knows_the_structs(self):

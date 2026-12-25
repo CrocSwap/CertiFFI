@@ -1008,8 +1008,8 @@ def narrow(report):
 
 
 # M1 (D3968, R3 last-words.md): a plain 64-bit argument may be a pointer in the source. U, W and BitVec 64 are the
-# 64-bit scalar types of the certify line (typed_spec._bits); arrays, `ptr` results and narrow types are not meant.
-_PLAIN = re.compile(r"\((\w+):(?:U|W|\(?BitVec64\)?)@x\d+\)")
+# 64-bit scalar types of the certify line (typed_spec._bits), with structs also U64; arrays, `ptr` results and narrow types are not meant.
+_PLAIN = re.compile(r"\((\w+):(?:U|U64|W|\(?BitVec64\)?)@x\d+\)")
 
 
 def pointers(report):

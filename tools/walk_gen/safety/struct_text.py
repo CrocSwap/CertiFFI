@@ -17,7 +17,8 @@ CONDITIONS = ("eq", "ne", "hs", "lo", "mi", "pl", "vs", "vc", "hi", "ls", "ge", 
 
 C_MACROS = """#define CF_INT(e) _Generic((e), _Bool: 1, char: 1, signed char: 1, unsigned char: 1, short: 1, unsigned short: 1, \\
   int: 1, unsigned: 1, long: 1, unsigned long: 1, long long: 1, unsigned long long: 1, default: 0)
-/* CF_PTR(e) is 1 if e is a pointer. The `struct` line writes a pointer as U64, so an 8-byte field may be one. */
+/* CF_PTR(e) is 1 if e is a pointer. The `struct` line writes a pointer as U64, so an 8-byte field may be one.
+   An array is none, although C lets you write p[0] for both. */
 #define CF_PTR(e) (__builtin_classify_type(e) == 5 && \\
   __builtin_types_compatible_p(__typeof__(e), __typeof__(1 ? (e) : (e))))"""
 RUST_WIDTH = "const fn width<T, F>(_: fn(&T) -> &F) -> usize { size_of::<F>() }"
@@ -203,7 +204,7 @@ def c_lines(layouts):
             types.append(f"(CF_INT({one}) || CF_PTR({one}))" if f["size"] == 8 else f"CF_INT({one})")
             sizes += [f"offsetof({name}, {f['path']}) == {f['offset']}", f"sizeof({place}) == {f['size'] * f['count']}"]
             if f["count"] > 1:
-                sizes.append(f"sizeof({one}) == {f['size']}")
+                sizes += [f"sizeof({one}) == {f['size']}", f"!CF_PTR({place})"]
         for parts, label in ((types, f"{name}: field types"), (sizes, name)):
             text.append(f"_Static_assert({_wrapped(parts)}, \"{label}\");")
     return "\n".join(text)
@@ -271,8 +272,18 @@ def notes(report):
     s = report.get("structs", {})
     if not s.get("unread"):
         return []
-    return [f"NOTE  In the generated proof no load reads {_listed(s['unread'], 'or')}. The certificate itself says only that all "
-            f"loads stay inside the struct{'s' * (len(s['pointers']) > 1)}."]
+    if len(s["pointers"]) == 1:
+        return [f"NOTE  In the generated proof no load reads {_listed(s['unread'], 'or')}. The certificate itself says only that "
+                "all loads stay inside the struct."]
+    # Two pointers may be equal or overlap: then a load through one reads the bytes of the other struct too.
+    fields = {}
+    for name in s["unread"]:
+        pointer, field = name.split(".", 1)
+        fields.setdefault(pointer, []).append(field)
+    parts = [f"no load through {p} reads the field{'s' * (len(f) > 1)} {_listed(f, 'or')}" for p, f in fields.items()]
+    return [f"NOTE  In the generated proof {_listed(parts, 'and')}. If two of the structs are the same or overlap, a load "
+            "through another pointer can still read these bytes. The certificate itself says only that all loads stay inside "
+            "the structs."]
 
 
 def assertions(report):

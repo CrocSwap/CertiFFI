@@ -154,6 +154,26 @@ class Refusals(unittest.TestCase):
         self.refused("t can be 0 here, and the code loads from it. Remove \"or null\" if the caller must not pass 0", 0,
                      one(TOKEN, null=True), ("ldrU", 0, 1, 0, 0), RET)
 
+    def test_names_the_pointer_that_is_loaded(self):
+        """a is tested, b is not: the message must not blame a. It also follows a copy, and a constant 0 is no argument."""
+        both = two(TOKEN, null=True)
+        load, end = ("ldrU", 0, 1, 1, 0), "b can be 0 here, and the code loads from it"
+        self.refused(end, 1, both, ("cbnz", 1, 3, 0), load, RET, ("ldrU", 0, 1, 0, 0), RET)
+        self.refused(end, 2, both, ("cbnz", 1, 4, 0), ("orr", 1, 0, 1, 0, 31, 2), ("ldrU", 0, 1, 2, 0), RET,
+                     ("ldrU", 0, 1, 0, 0), RET)
+        self.refused("a can be 0 here, and the code loads from it", 0, both, ("ldrU", 0, 1, 0, 0), RET)
+
+    def test_field_out_of_reach(self):
+        """gcc adds first, clang puts the place into a register. Neither is a computed index."""
+        far = Struct("Far", 65536, 4, (Field("last", 65532, 4),))
+        limits = ("This is not supported yet: the load itself must contain the place. A load of 8 bytes can do that up to byte "
+                  "32760 of the struct, of 4 bytes up to 16380, of 2 bytes up to 8190, of 1 byte up to 4095.")
+        self.refused("the code first adds 49152 to the address p. " + limits, 0, one(far, "p"),
+                     ("addImm", 1, 0, 0, 12, 1), ("ldrU", 0, 4095, 0, 0), RET)
+        self.refused("the code takes the place in p from x8, which holds a constant. " + limits, 1, one(far, "p"),
+                     ("movz", 0, 0, 65532, 8), ("ldrReg", 0, 8, 3, 0, 0, 0), RET)
+        text(one(replace(far, fields=(Field("last", 16380, 4),)), "p"), ("ldrU", 0, 4095, 0, 0), RET)
+
     def test_r7_follows_a_field(self):
         self.refused("the address comes from field child of j. Following a pointer that is stored in memory is not "
                      "supported yet", 1, one(JSON, "j"), ("ldrU", 1, 2, 0, 0), ("ldrU", 0, 6, 0, 0), RET)

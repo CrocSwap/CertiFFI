@@ -353,7 +353,7 @@ The assertion lines do not find exchanged names in quotes, as in `height "width"
 - **Alignment:** It is the largest alignment of any member, also of one that you left out. An array counts as its element. The tool takes this number from the fields that you list. If your compiler prints another number, write it: `struct Block size 32 align 16 [...]`.
 - **Arguments:** At most eight, in X0 to X7. Structs come first, then numbers, also in the model: `(r : roStruct Rect @ x1) (x : U32 @ x0)`. At most three may have `or null`. Two pointers may point to the same struct. The file has one `certify` line.
 - **Result:** For an `int` or another 32-bit number write `returns U32 @ x0`. `returns I32` is refused: the bits are the same, and the model says what they mean. For 8 or 16 bits write U8 or U16. For a 64-bit result or a pointer write `returns x0`.
-- **Frame:** Always write `frame 0`. You need not look at the machine code. If the function uses the stack, the tool refuses it. Another compiler or `-O2` may help.
+- **Frame:** Always write `frame 0`. You need not look at the machine code. If the function uses the stack, the tool refuses it, for example with the words `needs an ordinary base and data register`. Another compiler or `-O2` may help.
 - **Signed fields:** An I32 is a `BitVec 32`. `<` compares it as unsigned. For signed numbers write `x.slt y`, see [Comparisons](#comparisons).
 
 Here the caller may pass NULL for `q`, but not for `r`: `int width_from(const Rect *r, const Rect *q) { return q ? q->right - r->left : 0; }`
@@ -375,9 +375,9 @@ The message starts with `Refused:` and the function. Then it gives the address o
 | --- | --- |
 | `the code tests whether t is 0, but the certify line does not allow 0` | Add `or null` and handle `none` in the model. |
 | `t can be 0 here, and the code loads from it` | The code does not test for NULL. Remove `or null` if the caller must not pass 0. Otherwise the function has a bug. |
-| `are in no field of Token` | Declare the missing field. If those bytes are padding, the compiler loads more than your source names. Try another compiler or `-O1`. |
+| `in no field of Token` | Declare the missing field. If those bytes are padding, the compiler loads more than your source names. Try another compiler or `-O1`. |
 | `but Token has only 24 bytes` | Check the size. If it is right, the code reads outside the struct. Do not make the size larger to get a pass. |
-| `the code writes bytes` | This form is only for functions that read. |
+| `the code writes` | This form is only for functions that read. |
 | `the address comes from field` | The function follows a pointer stored in the struct. If you can, pass the inner struct as an argument of its own. |
 | `extends its sign` | The code widens a signed field. Try to return the narrow value and widen it in the caller. |
 | `one register receives bytes` | The compiler loads several fields at once. In Rust, `==` on a struct often does this. Compare the fields one by one, or try another compiler. |
