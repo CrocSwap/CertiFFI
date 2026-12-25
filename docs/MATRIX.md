@@ -440,7 +440,7 @@ Each example below is a separate author file. Replace the symbol after `Demo.` w
 
 ### Element by element
 
-Use this form for loops that compute each destination element from the elements at the same index and from scalar arguments, `dst[i] := f(dst[i], a[i], b[i], scalars)`. It covers updates in place, copies, fills and combinations of two arrays. The operation `f` may use constants, `+`, `-`, `*`, AND, OR, XOR, NOT, and shifts and rotates by a constant. Conditions (maximum, minimum, clamp), shifts by a variable amount, division and sign extension are not supported. Each array can have 8, 16, 32 or 64 bits per element. Use `disjoint` for any source whose element width differs from the destination’s. The loop may count up or down, with an index or with moving pointers. The count must be in elements. Compilers, rustc above all, also turn a loop over a slice into one that counts the remaining bytes (`LSL` of the length, then `SUBS` with the element size). That form is refused with "no comparison that ends the loop against a fixed bound was found".
+Use this form for loops that compute each destination element from the elements at the same index and from scalar arguments, `dst[i] := f(dst[i], a[i], b[i], scalars)`. It covers updates in place, copies, fills and combinations of two arrays. The operation `f` may use constants, `+`, `-`, `*`, AND, OR, XOR, NOT, shifts and rotates by a constant, and [the reversal of the bytes](#reverse-the-bytes-of-each-element) of a 32-bit or 64-bit value (`REV`). Conditions (maximum, minimum, clamp), shifts by a variable amount, division and sign extension are not supported. Each array can have 8, 16, 32 or 64 bits per element. Use `disjoint` for any source whose element width differs from the destination’s. The loop may count up or down, with an index or with moving pointers. The count must be in elements. Compilers, rustc above all, also turn a loop over a slice into one that counts the remaining bytes (`LSL` of the length, then `SUBS` with the element size). That form is refused with "no comparison that ends the loop against a fixed bound was found".
 
 ```lean
 abbrev U8 := BitVec 8
@@ -516,6 +516,29 @@ certify Demo.o02 (dst : woArray U8 @ x0 length x2) (value : U8 @ x1)
 In this descending loop, the cursor is the destination plus the remaining count. The unscaled byte store (`STURB`) uses offset −1 from that cursor. Here `B.HI` continues when the old count exceeds one. For a count of three, the loop writes offsets 2, 1 and 0 in that order. A zero count skips the store.
 
 This form excludes 16-bit post-indexed stores, two stores in one visit and values carried from one element to the next.
+
+#### Reverse the bytes of each element
+
+This loop reverses the bytes of each 32-bit word. C code does this with `__builtin_bswap32`, or byte by byte, to read or write big-endian numbers. The compiler often uses `REV` for it.
+
+Both pointers must be aligned to the element size, 4 bytes for 32-bit words and 8 bytes for 64-bit words. Take care if the big-endian side is a byte buffer, a `void *` or `uint8_t *` in C, because callers may pass any address there. The certificate says nothing about a call with an address that is not aligned, even if the code works there.
+
+```lean
+abbrev U32 := BitVec 32
+def swapBytes (x : U32) : U32 :=
+  (x.extractLsb' 0 8 ++ x.extractLsb' 8 8 ++ x.extractLsb' 16 8 ++ x.extractLsb' 24 8 :)
+def swapWords (_n : Nat) (src : List U32) : List U32 := src.map swapBytes
+layout Demo from image using AAPCS64
+certify Demo.swap_words (dst : woArray U32 @ x0 length x2) (src : roArray U32 @ x1 length x2)
+  returns void disjoint dst src frame 0 keeps abi
+  models swapWords
+```
+
+`x.extractLsb' 0 8` is the lowest byte of `x`, and `++` puts its left side at the high end. So the lowest byte becomes the highest. Keep the colon in `( … :)`. It tells Lean to compute the width from the parts. Without it, Lean looks for a conversion from 8 to 32 bits and can run out of time. For 64-bit words write eight parts in the same way. Write the model in this form. With shifts and masks you have to prove yourself that it is the same. In the value goal the operation appears as `StoreLoop.reverse32` or `StoreLoop.reverse64`.
+
+In a `certify` line `U` always means 64 bits, whatever your file defines as `U`. Use `U32` for 32-bit words and `U` for 64-bit words. The name `U64` is refused.
+
+The reversal of 16-bit elements is usually refused. GCC can use `REV16` for it, and Clang can store the element with a post-indexed `STRH`. Neither is supported, and neither is `REV32`.
 
 ### Add words in place
 

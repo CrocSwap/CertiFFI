@@ -358,6 +358,8 @@ def _generate_written(elf, source, namespace, *, author_module, author_namespace
     if form == "overlap" or any(w.index is not None for w in program.windows.values()):
         imports.append("CertiFFI.Card.Walk.Uxtx")
     reduction = fold.emit_reduction(plan, abi.lean_abi)
+    if "StoreLoop.reverse" in reduction:
+        imports.append("CertiFFI.Card.Entry.CallSafety.ReverseValue")
     image = module(imports, section(f"{namespace}.{layout}.{name}", reduction))
     if author_module is None:
         return {"Paths": paths, "Image": image}

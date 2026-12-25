@@ -466,7 +466,7 @@ def libraryImports : List Name :=
   (["BranchValue", "ByteAccess", "Certify", "DivideValue", "ExitCertify", "Finish", "FlagValue", "FrameSlots", "KnownCall",
     "KnownReturn", "LayoutPlan", "LoadPost", "LocalAccess", "Loop", "LoopArray", "LoopBitfield", "LoopBranch", "LoopByte",
     "LoopCompare", "LoopControl", "LoopEnd", "LoopExit", "LoopExitValue", "LoopFold", "LoopJoin", "LoopScalar",
-    "Return", "SavePair", "StoreListAdd", "StoreListWords", "StoreMapValue",
+    "Return", "ReverseValue", "SavePair", "StoreListAdd", "StoreListWords", "StoreMapValue",
     "Table", "TransferOps", "ValueJoin", "ValueSigned", "VersionSnapshots"].map
       (`CertiFFI.Card.Entry.CallSafety ++ Name.mkSimple ·)) ++
   (["OpStepBranch", "OpStepCompare", "OpStepLogic", "OpStepNop", "OpStepPre", "OpStepScalar", "OpStepShiftSelect",

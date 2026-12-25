@@ -40,6 +40,10 @@
   for example if a recursion of yours builds it.
 - The tool now refuses a function at an address below 0x8000. Linux on our GB10 doesn't let an ordinary program use
   such addresses, so the function can't run there.
+- **Loops that reverse the bytes of each array element can now pass,** if the elements have 32 or 64 bits and the code
+  uses `REV`. Such loops read or write big-endian numbers. The guide has a new section, "Reverse the bytes of each
+  element", with an example. Both pointers must be aligned to the element size. Most loops that reverse the bytes of
+  16-bit elements are still refused.
 - **Pass 1 can now prove many divisions by a constant,** such as `a / 10` and `a % 10`, although compilers replace
   them with a multiplication and a shift. The guide has a new section, "Division by a constant", with the limits.
 - **The pass message now warns if the caller may see fewer bits than the certificate covers.** The tool can't see the

@@ -72,6 +72,10 @@ def follow(row, nodes):
         return None
     if t == "extr" and f[2] == f[4]:
         return make("ror", _operand(nodes, f[4], sf), arg=f[3])
+    if t == "rev":
+        # The whole X register goes in, so the node has no width conversion of its own.
+        x = _operand(nodes, f[2], 1)
+        return None if x is None else Node("rev", width, None, (x,))
     if t == "madd":
         _, rm, ra, rn, _ = f
         x, y = _operand(nodes, rn, sf), _operand(nodes, rm, sf)
@@ -140,6 +144,14 @@ def low(node, k, i, row):
                 f"(StoreLoop.Low.via {CHECK} (StoreLoop.Low.at_width (StoreLoop.Low.arg ({proof}))))")
     if op == "same":
         fail("shift by zero")
+    if op == "rev":
+        x, = node.inputs
+        text, proof = sub(x, w)
+        whole = f"(StoreLoop.reverse{w} {text if ' ' not in text or text[0] == '(' else f'({text})'})"
+        proof = f"StoreLoop.Low.rev{w} {CHECK + ' ' if w == 32 else ''}({proof})"
+        if k == w:
+            return whole, f"({proof}).trans (StoreLoop.Low.own _)"
+        return f"BitVec.setWidth {k} {whole}", proof
     if op in ("lshr", "ashr", "ror"):
         x, = node.inputs
         text, proof = sub(x, w)
