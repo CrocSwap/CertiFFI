@@ -12,6 +12,12 @@
   with an example. We have tested this with small functions in C (gcc, clang) and with five in Rust (rustc -O2). A
   larger function can still be too much for the tool: from rustc, one with six conditions joined by `&&` passed, and one
   with eight ran out of its budget of steps.
+- **Correction of 2026-12-25: the README promised too much about the constant-time result.** It said that every
+  uninterrupted run of the comparison has a matching run. The theorem covers only runs in which also no other processor
+  core and no device writes to any memory of the computer between two instructions, not even to memory that the program
+  does not use. On a busy computer we expect that to be rare. The README now says it. It also names a condition of the
+  results about the comparison and signing that was missing: while the function runs, nobody else may change memory
+  that the program can see. No theorem has changed.
 - **Pass 1 now proves more models as you would write them.** In a reduction you may give a step a name, such as
   `larger` in `xs.foldl larger 0`. Before, the goal stayed open unless you wrote the function inline. The guide says
   which helpers this covers. And for a function that reads 64-bit words from fixed tables, the model may have other
