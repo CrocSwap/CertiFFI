@@ -15,8 +15,8 @@
 - **Correction of 2026-12-25: the README promised too much about the constant-time result.** It said that every
   uninterrupted run of the comparison has a matching run. The theorem covers only runs in which also no other processor
   core and no device writes to any memory of the computer between two instructions, not even to memory that the program
-  does not use. On a busy computer we expect that to be rare. The README now says it. It also names a condition of the
-  results about the comparison and signing that was missing: while the function runs, nobody else may change memory
+  does not use. On a busy computer we expect such runs to be rare. The README now says it. It also names a condition of
+  the results about the comparison and signing that was missing: while the function runs, nobody else may change memory
   that the program can see. No theorem has changed.
 - **Pass 1 now proves more models as you would write them.** In a reduction you may give a step a name, such as
   `larger` in `xs.foldl larger 0`. Before, the goal stayed open unless you wrote the function inline. The guide says
