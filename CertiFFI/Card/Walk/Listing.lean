@@ -87,6 +87,7 @@ inductive Op where
   | bicsShift : LogicalShift.Bics.Fields → Op
   | rev : Reversal.Rev.Fields → Op
   | rbit : Reversal.Rbit.Fields → Op
+  | rev16 : Reversal.Rev16.Fields → Op
   | lslv : VariableShift.Lslv.Fields → Op
   | lsrv : VariableShift.Lsrv.Fields → Op
   | asrv : VariableShift.Asrv.Fields → Op
@@ -196,6 +197,7 @@ def Op.form : Op → Form
   | .bicsShift _ => LogicalShift.Bics.form
   | .rev _ => Reversal.Rev.form
   | .rbit _ => Reversal.Rbit.form
+  | .rev16 _ => Reversal.Rev16.form
   | .lslv _ => VariableShift.Lslv.form
   | .lsrv _ => VariableShift.Lsrv.form
   | .asrv _ => VariableShift.Asrv.form
@@ -306,6 +308,7 @@ def Op.encode : Op → BitVec 32
   | .bicsShift x => LogicalShift.Bics.encode x
   | .rev x => Reversal.Rev.encode x
   | .rbit x => Reversal.Rbit.encode x
+  | .rev16 x => Reversal.Rev16.encode x
   | .lslv x => VariableShift.Lslv.encode x
   | .lsrv x => VariableShift.Lsrv.encode x
   | .asrv x => VariableShift.Asrv.encode x

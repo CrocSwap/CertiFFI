@@ -312,6 +312,14 @@ def _emit_step_info(
             f"stepRbit good det ({ctor}) {code_i()} {code_nxt(nxt)} "
             f"{cont_i()} {nr_i()} {hnext_pf()} {dk} {dk}"
         )
+    elif placed and tag == "rev16":
+        sf, rn, rd = f
+        shape = ".X16" if sf else ".W16"
+        g_rhs = f"{g_expr}.setIfInBounds {rd} (Reversal.Byte.value {shape} {_bv(rn, 5)} (KitL1.onGpr {g_expr}))"
+        step = lambda _ok, nxt, _sh=shape: (
+            f"stepRev16 good det ({ctor}) {code_i()} {code_nxt(nxt)} "
+            f"{cont_i()} {nr_i()} {hnext_pf()} {dk} {dk} {_sh} rfl"
+        )
     elif placed and tag == "andsImm":
         rn, rd = f[-2:]
         result = (f"(KitL1.logicalImmG .LogicalOp_AND {_bv(rn, 5)} "

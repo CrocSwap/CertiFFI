@@ -6,11 +6,12 @@ from unittest.mock import patch
 
 from ..compose_cases import listing
 from ..encodings import decode
-from . import certification, linked
-from .compose import ENCODINGS, Gap
+from . import array_fold, certification, linked, scalar
+from .compose import ENCODINGS, Gap, compose
 from .map_fold import result_term
 from .map_spec import Map, Operand
 from .test_map_fold import WALK, plan, shape, source
+from .typed_spec import Interface
 
 
 def loop(*ops, wide=0, n=1, x=8):
@@ -73,10 +74,38 @@ class ReversalTests(unittest.TestCase):
                 self.assertEqual("StoreLoop.Low.rev32" in image, wanted)
 
     def test_other_reversals(self):
-        # REV32 on X8, and the two REV16.
-        for word in (0xDAC00908, 0x5AC00508, 0xDAC00508):
+        # REV32 on X8, and a word that no instruction has. Only one bit differs from REV or REV16.
+        for word in (0xDAC00908, 0x5AC00D08):
             with self.subTest(hex(word)), self.assertRaises(ValueError):
                 decode("test", 0, word, ENCODINGS)
+        for word, row in ((0x5AC00508, ("rev16", (0, 8, 8))), (0xDAC00508, ("rev16", (1, 8, 8))),
+                          (0x5AC00908, ("rev", (0, 0, 8, 8))), (0xDAC00D08, ("rev", (1, 1, 8, 8)))):
+            found = decode("test", 0, word, ENCODINGS)
+            self.assertEqual((found.tag, found.fields), row)
+
+    def test_repeated_half_words(self):
+        """Straight code names each step, so its text grows by the same amount. A loop has one term, and refuses the second."""
+        size = []
+        for n in range(1, 6):
+            rows = listing(*[("rev16", 1, 0, 0)] * n, ("ret", 30))
+            size.append(len(scalar.emit(rows, Interface(0, 0), compose(rows, inputs={0: "x"}))))
+        self.assertEqual(len({b - a for a, b in zip(size, size[1:])}), 1)
+
+        def total(*ops):
+            rows = listing(("cbz", 1, len(ops) + 8, 1), ("movz", 1, 0, 0, 7), ("ldrPost", 1, 8, 0, 4), *ops,
+                           ("addShift", 1, 0, 4, 0, 7, 7), ("subsImm", 1, 1, 1, 1, 0), ("condBranch", -3 - len(ops), 1),
+                           ("orr", 1, 0, 7, 0, 31, 0), ("ret", 30), ("movz", 1, 0, 0, 0), ("ret", 30))
+            return array_fold.analyze(compose(rows, inputs={0: "ptr", 1: "n"}, count_reg=1), Interface(0, 0, 1))
+        swap = ("rev16", 1, 4, 4)
+        total(swap)
+        for ops in ((swap, swap), (swap, ("addImm", 1, 4, 4, 1, 0), swap), (swap,) * 4):
+            with self.subTest(ops), self.assertRaisesRegex(Gap, "a second REV16 on the same value"):
+                total(*ops)
+
+    def test_half_words_in_an_array(self):
+        for sf, abi in ((0, WALK), (1, LONG)):
+            with self.subTest(sf), self.assertRaisesRegex(Gap, "REV16 is not supported in a loop over an array"):
+                plan(loop(("rev16", sf, 8, 8), wide=sf), abi)
 
 
 if __name__ == "__main__":

@@ -48,6 +48,8 @@ private def operands (w : Nat) : TacticM (Name × List (Nat × Nat) × Bool) := 
     return (`Extract.Extr,[(31,1),(22,1),(16,5),(10,6),(5,5),(0,5)],false)
   if w &&& 0x7ffffc00 == 0x5ac00000 then
     return (`Reversal.Rbit,[(31,1),(5,5),(0,5)],false)
+  if w &&& 0x7ffffc00 == 0x5ac00400 then
+    return (`Reversal.Rev16,[(31,1),(5,5),(0,5)],false)
   if w &&& 0x7ffff800 == 0x5ac00800 then
     return (`Reversal.Rev,[(31,1),(10,1),(5,5),(0,5)],false)
   let extend := [(31,1),(16,5),(13,3),(10,3),(5,5),(0,5)]

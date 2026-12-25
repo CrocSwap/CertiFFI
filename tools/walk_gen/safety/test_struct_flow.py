@@ -7,6 +7,7 @@ from dataclasses import dataclass, replace
 import unittest
 
 from ..compose_cases import listing
+from ..encodings import decode
 from . import struct_flow
 from .compose import ENCODINGS, Gap
 
@@ -106,6 +107,18 @@ class Proofs(unittest.TestCase):
     def test_part_of_a_field(self):
         out = text(one(JSON, "j"), ("ldrbU", 24, 0, 0), RET)
         self.assertIn("extractLsb' 0 8", out)
+
+    def test_network_byte_order(self):
+        """What gcc 13.3 -O2 makes of `if (!a || a->sin_family != 2) return 0; return ntohs(a->sin_port);`."""
+        port = Struct("sockaddr_in", 16, 4, (Field("sin_family", 0, 2), Field("sin_port", 2, 2)))
+        rows = tuple(decode("f", i, w, ENCODINGS) for i, w in enumerate((
+            0xaa0003e1, 0x52800000, 0xb40000a1, 0x79400022, 0x52800000, 0x7100085f, 0x54000040, 0xd65f03c0,
+            0x79400420, 0x5ac00400, 0x12003c00, 0xd65f03c0)))
+        self.assertEqual((rows[9].tag, rows[9].fields), ("rev16", (0, 0, 0)))
+        abi = one(port, "a", null=True)
+        out = struct_flow.reduction(rows, abi, struct_flow.program(rows, abi.scalar_inputs))
+        self.assertIn("Scalar.reverse16W", out)
+        self.assertNotIn("reverseValue", out)
 
     def test_pointer_and_number_in_one_condition(self):
         """The kernel must see the state that a conditional comparison leaves, not compute the flags."""

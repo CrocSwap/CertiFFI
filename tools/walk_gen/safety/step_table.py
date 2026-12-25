@@ -73,7 +73,7 @@ def _entries():
     add("eorShift", (2, 4), rules="EorReg")
     add("addsShift subsShift andsShift bicsShift", (2, 4), flags="w")
     add("andsImm", (-2,), flags="w")
-    add("sbfm ubfm rev rbit", (-2,))
+    add("sbfm ubfm rev rbit rev16", (-2,))
     add("bfm", (-2, -1))
     add("andImm orrImm eorImm", (-2,), sp_dest=True)
     add("madd msub smaddl umaddl", (-4, -3, -2))

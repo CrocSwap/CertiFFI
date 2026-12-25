@@ -49,6 +49,7 @@ KERNEL_RULES = (
     ("andsShift", 0x6A000000, SHIFT),
     ("rev", 0x5AC00800, [SF, (10, 1), RN, RD]),
     ("rbit", 0x5AC00000, [SF, RN, RD]),
+    ("rev16", 0x5AC00400, [SF, RN, RD]),
     ("lslv", 0x1AC02000, [SF, RM, RN, RD]),
     ("lsrv", 0x1AC02400, [SF, RM, RN, RD]),
     ("asrv", 0x1AC02800, [SF, RM, RN, RD]),

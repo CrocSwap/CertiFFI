@@ -104,7 +104,7 @@ def scalar_imports(program):
         imports.append("CertiFFI.Card.Walk.OpStepNop")
     if tags & extra:
         imports.append("CertiFFI.Card.Walk.OpStepShiftSelect")
-    if tags & {"rbit", "andsImm"}:
+    if tags & {"rbit", "rev16", "andsImm"}:
         imports.append("CertiFFI.Card.Walk.OpStepLogic")
     if "strPre" in tags:
         imports.append("CertiFFI.Card.Walk.OpStepPre")

@@ -116,7 +116,7 @@ def shape : Listing.Op → Shape
   | .addExtend _ | .addsExtend _ | .subsExtend _ | .umaddl _ | .smaddl _ | .msub _ | .adr _ | .nop
   | .ccmpReg _ | .ccmpImm _ | .ccmnImm _ => .noData
   | .adc _ | .sbc _ | .sbcs _ | .addShift _ | .subsShift _ | .addsImm _
-  | .rbit _ | .andsImm _ => .noData
+  | .rbit _ | .rev16 _ | .andsImm _ => .noData
   | .bicsShift _ | .andsShift _ | .bfm _ | .csel _ | .csinv _ | .eorImm _ | .extr _ | .lsrv _
   | .madd _ | .orn _ | .orrImm _ | .rev _ | .umulh _ => .noData
   | .movk _ | .movn _ | .addsShift _ | .adcs _ | .sbfm _ => .noData

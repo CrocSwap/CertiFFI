@@ -73,6 +73,68 @@ theorem reverseStep (wide : Bool) (rn : BitVec 5) :
     omega
   · rfl
 
+/-- `REV16`: one more byte of the result. Byte `a` of `x`, counted in bits, goes to place `b` of `y`. -/
+private def putByte {w : Nat} (x : BitVec w) (a b : Nat) (y : BitVec w) : BitVec w :=
+  (~~~(((BitVec.allOnes 8).zeroExtend w) <<< b) &&& y) ||| (((x.extractLsb' a 8).zeroExtend w) <<< b)
+
+private theorem putByte_bit {w : Nat} (x y : BitVec w) (a b i : Nat) (hi : i < w) :
+    (putByte x a b y).getLsbD i = if b ≤ i ∧ i < b + 8 then x.getLsbD (a + (i-b)) else y.getLsbD i := by
+  unfold putByte
+  simp only [BitVec.getLsbD_or, BitVec.getLsbD_and, BitVec.getLsbD_not, BitVec.getLsbD_shiftLeft,
+    BitVec.zeroExtend_eq_setWidth, BitVec.getLsbD_setWidth, BitVec.getLsbD_allOnes, BitVec.getLsbD_extractLsb']
+  by_cases h : i < b
+  · simp [h, hi, Nat.not_le.mpr h]
+  by_cases t : i < b + 8
+  · simp [h, hi, t, Nat.le_of_not_lt h, show i-b < w by omega, show i-b < 8 by omega]
+  · simp [h, hi, t, show i-b < w by omega, show ¬ i-b < 8 by omega]
+
+private theorem reverse16Low (x : BitVec 32) : Reversal.Byte.swap .W16 x =
+    (x.extractLsb' 16 8 ++ x.extractLsb' 24 8 ++ x.extractLsb' 0 8 ++ x.extractLsb' 8 8 :) := by
+  change putByte x 24 16 (putByte x 16 24 (putByte x 8 0 (putByte x 0 8 0))) = _
+  apply BitVec.eq_of_getLsbD_eq
+  intro i hi
+  have small : i < 32 := hi
+  simp only [putByte_bit _ _ _ _ i small, BitVec.getLsbD_append, BitVec.getLsbD_extractLsb']
+  repeat' first | omega | split
+  all_goals rw [decide_eq_true (by omega), Bool.true_and] <;> (congr 1 <;> omega)
+
+private theorem reverse16Full (x : BitVec 64) : Reversal.Byte.swap .X16 x =
+    (x.extractLsb' 48 8 ++ x.extractLsb' 56 8 ++ x.extractLsb' 32 8 ++ x.extractLsb' 40 8 ++
+     x.extractLsb' 16 8 ++ x.extractLsb' 24 8 ++ x.extractLsb' 0 8 ++ x.extractLsb' 8 8 :) := by
+  change putByte x 56 48 (putByte x 48 56 (putByte x 40 32 (putByte x 32 40 (putByte x 24 16 (putByte x 16 24
+    (putByte x 8 0 (putByte x 0 8 0))))))) = _
+  apply BitVec.eq_of_getLsbD_eq
+  intro i hi
+  have small : i < 64 := hi
+  simp only [putByte_bit _ _ _ _ i small, BitVec.getLsbD_append, BitVec.getLsbD_extractLsb']
+  repeat' first | omega | split
+  all_goals rw [decide_eq_true (by omega), Bool.true_and] <;> (congr 1 <;> omega)
+
+/-- `REV16` of a W register. The bytes are written out, so a value goal needs no name from this library. -/
+theorem reverse16W (rn : BitVec 5) :
+    Reversal.Byte.value .W16 rn (KitL1.onGpr g) = BitVec.setWidth 64
+      ((BitVec.setWidth 32 (KitL1.rd64G rn g)).extractLsb' 16 8 ++
+       (BitVec.setWidth 32 (KitL1.rd64G rn g)).extractLsb' 24 8 ++
+       (BitVec.setWidth 32 (KitL1.rd64G rn g)).extractLsb' 0 8 ++
+       (BitVec.setWidth 32 (KitL1.rd64G rn g)).extractLsb' 8 8 :) := by
+  have low : KitL1.rd32G rn g = BitVec.setWidth 32 (KitL1.rd64G rn g) :=
+    (lowRead g rn).trans (BitVec.setWidth_eq_extractLsb' (by decide)).symm
+  change BitVec.setWidth 64 (Reversal.Byte.swap .W16 (KitL1.rd32G rn g)) = _
+  rw [low, reverse16Low]
+
+/-- `REV16` of an X register. -/
+theorem reverse16X (rn : BitVec 5) :
+    Reversal.Byte.value .X16 rn (KitL1.onGpr g) = BitVec.setWidth 64
+      ((KitL1.rd64G rn g).extractLsb' 48 8 ++
+       (KitL1.rd64G rn g).extractLsb' 56 8 ++
+       (KitL1.rd64G rn g).extractLsb' 32 8 ++
+       (KitL1.rd64G rn g).extractLsb' 40 8 ++
+       (KitL1.rd64G rn g).extractLsb' 16 8 ++
+       (KitL1.rd64G rn g).extractLsb' 24 8 ++
+       (KitL1.rd64G rn g).extractLsb' 0 8 ++
+       (KitL1.rd64G rn g).extractLsb' 8 8 :) :=
+  (reverse16Full (KitL1.rd64G rn g)).trans (BitVec.setWidth_eq _).symm
+
 def variableValue (kind : IsaWitness.ModelIface.Model.ShiftType) (wide : Bool)
     (a b : BitVec 64) : BitVec 64 :=
   if wide then VariableShift.shift kind a (b.toNat % 64)

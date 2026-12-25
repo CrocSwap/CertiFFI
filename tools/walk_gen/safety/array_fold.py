@@ -8,7 +8,7 @@ from dataclasses import dataclass, replace
 from textwrap import indent
 
 from .compose import Gap, compose
-from . import compare_value, loop_condition
+from . import bitfield_value, compare_value, loop_condition
 from .transfer import writes_flags
 from .loop_paths import zero_registers
 from .loop_join import Arm, Split, select
@@ -274,6 +274,9 @@ def _propagate(p, path, start, view, comparisons):
             _need(p, i, not writes_flags(r) and r.tag not in ("adc", "sbc"),
                   "unproved NZCV transfer in fold")
             values = data()
+            # The value of a loop is one term without shared parts. Each further REV16 would make it 4 or 8 times as long.
+            _need(p, i, t != "rev16" or bitfield_value.REV16_END not in values.get(f[1], ""),
+                  "a second REV16 on the same value is not supported in a loop")
             try:
                 expr, _ = operation(i, r, "g", values)
             except KeyError as missing:

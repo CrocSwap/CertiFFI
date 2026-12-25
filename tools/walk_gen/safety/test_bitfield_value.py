@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 """Check operand order and substitution independently of proof rendering."""
+import re
 import unittest
 from types import SimpleNamespace
 
@@ -50,6 +51,25 @@ class BitfieldValueTests(unittest.TestCase):
                 self.assertNotIn("Scalar.", expr)
                 expr, _ = self.value(tag, (sf, 31, 31, 3), values={})
                 self.assertEqual(expr.count("0#64"), 2)
+
+    def test_bytes_of_each_half_word(self):
+        """REV16 on numbers, against a reversal that is written another way, and never the value of REV or REV32."""
+        for sf, size, rule in ((0, 4, "Scalar.reverse16W regs 1"), (1, 8, "Scalar.reverse16X regs 1")):
+            expr, proof = self.value("rev16", (sf, 1, 3))
+            self.assertEqual(proof, rule)
+            starts = [int(n) for n in re.findall(r"\.extractLsb' (\d+) 8", expr)]
+            self.assertEqual(expr.count("src"), size)
+            self.assertEqual("BitVec.setWidth 32 src" in expr, not sf)
+            data = bytes(range(1, size + 1))
+            x = int.from_bytes(data, "little")
+            result = bytes(x >> at & 255 for at in starts)  # From the high end, as `++` joins them.
+            wanted = b"".join(data[i:i + 2][::-1] for i in range(0, size, 2))
+            self.assertEqual(result[::-1], wanted)
+            for other in (size, 4):  # REV, and REV32 on an X register.
+                self.assertNotEqual(wanted, b"".join(data[i:i + other][::-1] for i in range(0, size, other)))
+            self.assertEqual(self.value("rev16", (sf, 31, 3), values={})[0].count("0#64"), size)
+            with self.assertRaisesRegex(Gap, "unbound register 1"):
+                self.value("rev16", (sf, 1, 3), values={})
 
     def test_unsigned_shift_aliases(self):
         for sf, width in ((0, 32), (1, 64)):

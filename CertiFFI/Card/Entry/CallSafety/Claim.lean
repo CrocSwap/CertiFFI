@@ -464,7 +464,7 @@ def align : Listing.Op → Nat
   | .andImm _ | .ret _ | .condBranch _ | .addImm _ | .subsImm _ | .subImm _ | .movz _ | .bl _ | .jump _
   | .adrp _ | .csinc _ | .cbz _ | .cbnz _ | .tbz _ | .tbnz _ | .mrs _ | .addsShift _ | .addsImm _ | .adc _
   | .adcs _ | .sbc _ | .sbcs _ | .madd _ | .umulh _ | .sbfm _ | .bfm _ | .extr _ | .csel _ | .csinv _ | .csneg _
-  | .eorShift _ | .eorImm _ | .orrImm _ | .andsShift _ | .bicsShift _ | .rev _ | .rbit _ | .lslv _ | .lsrv _
+  | .eorShift _ | .eorImm _ | .orrImm _ | .andsShift _ | .bicsShift _ | .rev _ | .rbit _ | .rev16 _ | .lslv _ | .lsrv _
   | .asrv _ | .rorv _ | .movk _ | .movn _ | .msr _ | .msrImm _ | .sb | .addExtend _ | .subsExtend _
   | .addsExtend _ | .umaddl _ | .smaddl _ | .msub _ | .ccmpReg _ | .ccmpImm _ | .ccmnImm _ | .adr _ | .nop
   | .br _ | .blr _ => 1

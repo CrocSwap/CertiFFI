@@ -4,7 +4,7 @@ from .compose import Gap, _check_scalar
 
 FIELDS = ("ubfm", "sbfm", "bfm")
 SHIFTS = ("lslv", "lsrv", "asrv", "rorv")
-TAGS = (*FIELDS, "extr", "rev", "rbit", *SHIFTS)
+TAGS = (*FIELDS, "extr", "rev", "rbit", "rev16", *SHIFTS)
 
 
 def _shift(g, f, ctor, src):
@@ -109,6 +109,19 @@ def _variable(tag, f, ctor, g, read):
     return _wide(sf, term), f"({step}).trans ({proof})"
 
 
+# The source bytes of REV16, by their lowest bit, from the high end of the result to the low end.
+REV16 = (48, 56, 32, 40, 16, 24, 0, 8)
+REV16_END = "extractLsb' 8 8 :)"  # Only the value of a REV16 has this text.
+
+
+def _reverse16(f, g, read):
+    """The bytes are written out, because the author's file may not know a name from the library."""
+    sf, rn, _ = f
+    source = f"({read(rn)})" if sf else f"(BitVec.setWidth 32 {read(rn)})"
+    value = " ++ ".join(f"{source}.extractLsb' {at} 8" for at in REV16 if sf or at < 32)
+    return f"BitVec.setWidth 64 ({value} :)", f"Scalar.reverse16{'X' if sf else 'W'} {g} {rn}"
+
+
 def operation(i, row, g, values):
     def read(reg):
         if reg == 31:
@@ -146,6 +159,8 @@ def operation(i, row, g, values):
     if tag == "rev":
         return (f"Scalar.reverseValue {wide} {read(f[2])}",
                 f"Scalar.reverseStep {g} {wide} {f[2]}")
+    if tag == "rev16":
+        return _reverse16(f, g, read)
     if tag in SHIFTS:
         return _variable(tag, f, ctor, g, read)
     raise Gap(i, tag, "model", "not a bitfield, extract, reversal or variable shift")

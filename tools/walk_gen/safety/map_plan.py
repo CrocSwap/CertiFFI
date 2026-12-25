@@ -98,6 +98,8 @@ def _transfer(i, row, state):
     rd = _dest(row)
     if rd == 31:
         return None
+    if t == "rev16":
+        raise Gap(i, t, "array map", "REV16 is not supported in a loop over an array")
     if t == "csinc":
         # _visit checks the reaching compare. Only the counter may use this unit.
         return rd, Value("1#64")

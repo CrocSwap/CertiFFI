@@ -21,7 +21,7 @@ CALLS = "CertiFFI.Card.Entry.CallSafety.RetryCalls"
 PLAIN = frozenset("""
     addImm subImm subsImm addsImm addShift subShift subsShift addsShift addExtend subsExtend addsExtend
     adc adcs sbc sbcs madd msub umulh umaddl smaddl orn bic andShift orr eorShift andsShift bicsShift
-    andImm andsImm eorImm orrImm ubfm sbfm bfm extr rev rbit lslv lsrv asrv rorv movz movk movn
+    andImm andsImm eorImm orrImm ubfm sbfm bfm extr rev rbit rev16 lslv lsrv asrv rorv movz movk movn
     csel csinc csinv csneg ccmpReg ccmpImm ccmnImm adr adrp nop
     ret condBranch cbz cbnz tbz tbnz jump bl""".split())
 MEMORY = frozenset("""

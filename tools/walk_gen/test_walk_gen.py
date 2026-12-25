@@ -337,6 +337,8 @@ class WalkGenEncodingTests(unittest.TestCase):
             (0xEA19011F, "andsShift"),   # tst x8, x25
             (0x5AC0094A, "rev"),         # rev w10, w10
             (0xDAC00D08, "rev"),         # rev x8, x8
+            (0x5AC00400, "rev16"),       # rev16 w0, w0
+            (0xDAC00508, "rev16"),       # rev16 x8, x8
             (0x9AD626A8, "lsrv"),        # lsr x8, x21, x22
             (0xF2C00028, "movk"),        # movk x8, #0x1, lsl #32
             (0x9280000F, "movn"),        # mov x15, #-1
@@ -352,6 +354,26 @@ class WalkGenEncodingTests(unittest.TestCase):
         for word, expected_tag in samples:
             row = decode("sample", 0, word, encodings=ALL_ENCODINGS, allow_dit_sys=True)
             self.assertEqual(row.tag, expected_tag, f"word {word:#010x}")
+
+    def test_every_word_of_the_reversals(self):
+        """All 8192 words: both widths, both bits of the operation, all registers. Arm's manual, REV, REV16, REV32 and RBIT."""
+        meaning = {(0, 0b00): "rbit", (1, 0b00): "rbit", (0, 0b01): "rev16", (1, 0b01): "rev16", (0, 0b10): "rev", (1, 0b11): "rev",
+                   (1, 0b10): None,  # REV32 of an X register. The tool does not support it.
+                   (0, 0b11): None}  # Undefined.
+        count = 0
+        for (sf, opc), tag in meaning.items():
+            for rn in range(32):
+                for rd in range(32):
+                    word = sf << 31 | 0x5AC00000 | opc << 10 | rn << 5 | rd
+                    self.assertEqual(word & 0x7FFFF000, 0x5AC00000)
+                    count += 1
+                    if tag is None:
+                        with self.assertRaises(ValueError):
+                            decode("group", 0, word, encodings=ALL_ENCODINGS, allow_dit_sys=True)
+                        continue
+                    row = decode("group", 0, word, encodings=ALL_ENCODINGS, allow_dit_sys=True)
+                    self.assertEqual((row.tag, row.fields), (tag, (sf, sf, rn, rd) if tag == "rev" else (sf, rn, rd)))
+        self.assertEqual(count, 1 << 13)
 
     def test_decode_rejects_bad_rev_and_disallowed_sys(self):
         # REV with sf != opcLow (0xDAC00800 is Rev32, 0x5AC00C00 is UNALLOCATED)

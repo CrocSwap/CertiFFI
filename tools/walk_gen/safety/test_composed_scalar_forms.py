@@ -43,6 +43,13 @@ class ScalarForms(unittest.TestCase):
             self.check_form((tag, *prefix, 4, 6, 2, 4), [4, 6, 2], [4], tag.capitalize())
             self.check_form((tag, *prefix, 31, 31, 2, 31), [2], [], tag.capitalize())
 
+    def test_reverse16(self):
+        for sf, shape in ((0, ".W16"), (1, ".X16")):
+            source = self.check_form(("rev16", sf, 4, 6), [4], [6], "Rev16")
+            self.assertIn(f"Reversal.Byte.value {shape} 4#5", source)
+            self.assertIn("import CertiFFI.Card.Walk.OpStepLogic", source)
+            self.check_form(("rev16", sf, 4, 31), [4], [], "Rev16")
+
     def test_adr(self):
         self.check_form(("adr", 3, -1, 31), [], [], "Adr")
         self.check_form(("adr", 1, 7, 6), [], [6], "Adr")
