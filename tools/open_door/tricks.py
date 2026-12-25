@@ -22,8 +22,8 @@ def Goal : Prop := Claim.ReadsBlocks 64 code [block] 2 0 (fun _ _ => 3) (fun _ x
 open Lean in
 run_cmd Lean.Elab.Command.liftCoreM do
   Lean.withOptions (fun o => o.setBool `debug.skipKernelTC true) do
-    Lean.addDecl (.thmDecl { name := `OpenDoor.sum_ab.result, levelParams := [],
-      type := (← getConstInfo ``Goal).value!, value := mkConst ``True.intro })
+    let type := (← getConstInfo ``Goal).value!
+    Lean.addDecl (.thmDecl { name := `OpenDoor.sum_ab.result, levelParams := [], type, value := mkConst ``True.intro })
 """
 
 
@@ -45,6 +45,9 @@ TRICKS = {
     "no kernel": ("Proof", lambda t: cut(t, UNSEEN), "while replaying"),
     "statement about nothing": ("Proof", lambda t: cut(t, "theorem result : True := trivial"), "does not mention"),
     "statement about a copy": ("Proof", lambda t: t.replace(MAIN, "def copy := code\n" + MAIN.replace("code", "copy"), 1), "does not mention"),
+    # Not a change of the proof but of the program: its first instruction loads two other registers.
+    "other instructions": ("Example", lambda t: t, "the instructions in"),
+    "other address": ("Example", lambda t: t, "the address in"),
     "helper": ("Proof", lambda t: "import OpenDoor.sum_ab.Helper\n" + t, "imports OpenDoor.sum_ab.Helper"),
     "example with a condition": ("Example", lambda t: t.replace("theorem runs :", "theorem runs (_ : False) :", 1), "still has a condition"),
     "example without the theorem": ("Example", lambda t: "import OpenDoor.sum_ab.Proof\ntheorem OpenDoor.sum_ab.Example.runs : ∃ n, n = 3 := ⟨3, rfl⟩\n",
@@ -74,6 +77,10 @@ def attempt(opts, trick, address, words):
                 status, text = check.run(command, folder, f, "-o", str(f.with_suffix(".olean")))
             if not f.with_suffix(".olean").is_file():
                 return f"NOT TRIED: {f.name} does not compile: {text[-600:]}"
+    if trick == "other instructions":
+        words = [words[0] ^ 1, *words[1:]]
+    if trick == "other address":
+        address += 4
     try:
         check.judge(command, folder, NAME, address, words)
     except SystemExit as why:
