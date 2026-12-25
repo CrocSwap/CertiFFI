@@ -27,10 +27,14 @@ class Bindings(unittest.TestCase):
                 at = source[:source.index("omega")].count("\n") + 1
                 names = {"a0": "x", "v0": "i", "v1": "j"}
                 error = "error: CertiFFI/Programs/M/Gen/Image.lean:{}:7: omega could not prove the goal:"
-                self.assertEqual(matrix.open_ranges(source, error.format(at), names), [f"(i + {step}) < 2^64"])
+                self.assertEqual(matrix.open_ranges(source, error.format(at), names),
+                                 [f"(i + {step}) < 2^64   (after not j = 0)"])
+                # 2 ≤ j is false at the end of every such loop. The test before the step belongs to it.
+                at = source[:source.rindex("omega")].count("\n") + 1
+                self.assertEqual(matrix.open_ranges(source, error.format(at), names), [f"{step} ≤ j   (after not j = 0)"])
                 self.assertEqual(matrix.open_ranges(source, error.format(2) + "\n" + error.format(at), names), [])
         text = matrix.summary(dict(stage="Gen.Image", status="command_failed", generated_error=True, open_ranges=["(i + 2) < 2^64"]))
-        self.assertIn("could not:\n  (i + 2) < 2^64\nThe tool does not use your `invariant`", text)
+        self.assertIn("could not show them:\n  (i + 2) < 2^64\nThe tool does not use your `invariant`", text)
         self.assertNotIn("Report Gen.Image.log", text)
 
     def test_digit_count(self):

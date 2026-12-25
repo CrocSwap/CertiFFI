@@ -563,9 +563,9 @@ def _low(words, keep):
 
 
 def _packs(text):
-    """Whether the author's functions shift, and mask or join."""
+    """Whether the author's functions put fields side by side with `++`, or shift, and mask or join."""
     code = typed_spec._headers(text)
-    return any(op in code for op in ("&&&", "|||")) and any(op in code for op in ("<<<", ">>>"))
+    return "++" in code or any(op in code for op in ("&&&", "|||")) and any(op in code for op in ("<<<", ">>>"))
 
 
 def _packed(names):
@@ -2346,12 +2346,12 @@ def _summary(report):
                         "smaller one or another compiler setting: in one test gcc -O2 passed where clang did not. If it is "
                         f"short, or if that does not help, report {stage}.log to the tool owner.")
             if ranges := report.get("open_ranges"):
-                return ("Check failed at Gen.Image. For every round of the loop, the tool must show this, and it could not:\n"
-                        + "".join(f"  {goal}\n" for goal in ranges) +
-                        "The tool does not use your `invariant` or `decreases` line here, so a change there does not help, and "
-                        "neither does a proof in pass 2. Can this be false in some round? Then a number in the loop can leave its "
-                        "range, or the loop can read outside an array: look at the program and at the certify line. If it is true "
-                        "in every round, this is a limit of the tool, not a fault in your file.")
+                return ("Check failed at Gen.Image. In every round of the loop that gets to the step, each line below must hold. "
+                        "The tool could not show them:\n" + "".join(f"  {goal}\n" for goal in ranges) +
+                        "The tool does not use your `invariant` or `decreases` line here. So a change there does not help, and a "
+                        "proof in pass 2 does not help either. Can one of these lines be false in such a round? Then a number in the "
+                        "loop can wrap around, or the loop can read outside an array. Look at the program and at the certify line. "
+                        "If all of them hold in every such round, this is a limit of the tool, not a fault in your file.")
             if report.get("generated_error"):
                 return (f"Tool limit or tool fault in {stage}. Lean rejected the checker's generated proof. A pass-2 "
                         "proof cannot fix this. The tool may have written a wrong proof: then it is a fault of the tool, not "
@@ -2518,7 +2518,11 @@ def open_ranges(source, errors, names):
             if not goals:
                 return []
             continue
-        goal = next(line for line in lines[start:] if line.endswith(" := by")).removesuffix(" := by").strip()
+        end = next(i for i in range(start, len(lines)) if lines[i].endswith(" := by"))
+        goal = lines[end].removesuffix(" := by").strip()
+        # The tests of the program before this step. Without them the line can be false, also in a right loop.
+        if tests := re.findall(r"\(g\d+ : (.*?)\)(?= \(g\d+ :| :$)", " ".join(line.strip() for line in lines[start:end])):
+            goal += "   (after " + " and ".join(re.sub(r"^¬\((.*)\)$", r"not \1", test) for test in tests) + ")"
         goal = re.sub(r"\b([av]\d+)(\.toNat)?\b", lambda m: names.get(m[1], m[1]), goal)
         if goal not in goals:
             goals.append(goal)
