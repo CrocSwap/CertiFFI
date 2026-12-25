@@ -2183,9 +2183,9 @@ def reached(report):
         # Words: R3, review-citable/dr/batch2-words.md part 2 (D4130), sentence 1.
         lines.append(f"{fn} calls these functions, directly or through others: {listed}. Each of them has its own "
                      f"certificate in this run. The certificate of {fn} assumes that the code of all of them is in "
-                     "memory exactly as in this program file.\n")
+                     "memory exactly as in this program file, at the same addresses.\n")
     return "".join(lines) or ("The certificate assumes that the code of every function that is called is in memory "
-                              "exactly as in this program file.\n")
+                              "exactly as in this program file, at the same addresses.\n")
 
 
 def leading_error(errors):
