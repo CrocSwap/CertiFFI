@@ -24,6 +24,9 @@
   place it does not show, and warns about look-alike letters in characters and texts, too.
 - The sentence about the stack frame said that the function changes no byte outside it. What is proved is about the
   bytes that the program can read. The message now says so.
+- The note on wrapping numbers called a number "the exact number" also where it was only the sum so far in a loop. For
+  eight elements of 2^63 it said 2^64. The exact sum is 2^66. It now says "At one step the number is ...". No pass
+  was wrong.
 - If a model does not compile, the tool now shows Lean's first error. Before, it could ask for a proof that no one can
   give.
 - The warning about a signed comparison with a number outside the signed range now also comes if the number is a name of

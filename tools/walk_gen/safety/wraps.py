@@ -276,11 +276,12 @@ def _note(p):
         return (head + f"Input for which the {_what(p['text'])} wraps: {given}. "
                 f"In the model and in the program the test is {words}. With exact numbers "
                 f"it would compare {left} with {right} and be {exact}. {UNSIGNED}")
-    number, word, bits = p["facts"]
+    number, word, bits, *step = p["facts"]
     if p["kind"] == "cut":
         return head + f"Input for which the number does not fit in {bits} bits: {given}. {number} becomes {word}."
     return (head + f"Input for which the {_what(p['text'])} wraps: {given}. "
-            f"The exact number is {number}, in {bits} bits it becomes {word}. {UNSIGNED}")
+            # In a loop, or after an earlier wrap, the number need not be that of the whole result (D4156).
+            f"{'At one step the' if step else 'The exact'} number is {number}, in {bits} bits it becomes {word}. {UNSIGNED}")
 
 
 def message(found):
