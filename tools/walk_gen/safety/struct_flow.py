@@ -13,7 +13,7 @@ from textwrap import indent
 from . import scalar_blocks as blocks
 from .compose import Gap, Program, check_rows, step_at
 from .loop_memory import SIGNED
-from .scalar import CONDITIONAL, definition, shorten
+from .scalar import definition, shorten
 from .scalar_flow import LIMIT, Flow, _Long
 from .typed_spec import preserve_from, project
 
@@ -397,9 +397,6 @@ class Structs(Flow):
         return "".join(f"(given{k} : Claim.BlockGiven struct{k} s t{k})\n    "
                        for k, there in enumerate(self.case.present) if there)
 
-    def _flags_held(self, word):
-        return f"opened{word}" if self.rows[word].tag in CONDITIONAL else super()._flags_held(word)
-
     def _data(self, node):
         return "".join(self.loads[node.start].texts)
 
@@ -425,7 +422,7 @@ class Structs(Flow):
         if row.tag == "condBranch":
             p = done.flags.word
             guard = (f"(show ∃ nzcv, {reached.out}.fl = some nzcv ∧ condHolds {row.fields[-1]} nzcv = "
-                     f"{str(taken).lower()} from\n      ⟨f{p}, {self._flags_held(p)}, {guard}⟩)")
+                     f"{str(taken).lower()} from\n      ⟨f{p}, {done.held or f'congrArg some flags{p}'}, {guard}⟩)")
         total = "(run1.append run2) (log1.append log2)" if n else "run2 log2"
         return [*lines, "obtain ⟨u2,run2,cur2,snap2,log2⟩ :=",
                 f"  path{k}.body l good det s {self.scope} {reached.out} {guard} {reached.state} {reached.cur} {reached.snap}",

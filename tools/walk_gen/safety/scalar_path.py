@@ -72,6 +72,7 @@ def _reduce(program, interface, index, taken, frame=None, outputs=None, calls=No
     inputs = interface.scalar_inputs
     values, last = dict(inputs), {}
     producer = before = None
+    held = None  # the proof that the state holds flags of a conditional comparison
     model, proof = [], []
     if frame:
         frame.begin(index, words, values, _reg)
@@ -80,7 +81,7 @@ def _reduce(program, interface, index, taken, frame=None, outputs=None, calls=No
         word, row = step.word, program.rows[step.word]
         if i in crossed:
             proof.extend(calls.cross(program, frame, i, model, values, last, _reg))
-            producer = before = None
+            producer = before = held = None
             continue
         if calls:
             calls.reads(step, values, frame)
@@ -96,7 +97,7 @@ def _reduce(program, interface, index, taken, frame=None, outputs=None, calls=No
                     values[reg] = value
             if step.access or adjusts_sp(row) or frame_pointer(row):
                 if row.tag == "stpPre":
-                    producer = before = None
+                    producer = before = held = None
                 continue
         if row.tag == "condBranch":
             if producer is None:
@@ -113,6 +114,8 @@ def _reduce(program, interface, index, taken, frame=None, outputs=None, calls=No
                 "  rw [incoming]",
                 f"  have test : condHolds {cond}#4 f{producer} = decide ({prop}) := {test}",
                 "  exact test.trans edge"]
+            if held:
+                guard[1:] = [guard[4], f"  exact ⟨f{producer}, {held}, test.trans edge⟩"]
         elif row.tag in ("cbz", "cbnz"):
             sf, reg = row.fields[0], row.fields[-1]
             if reg not in values:
@@ -125,7 +128,7 @@ def _reduce(program, interface, index, taken, frame=None, outputs=None, calls=No
                 f"have guard{word} : {zero if row.tag == 'cbz' else f'(!{zero})'} = {taken} := by",
                 f"  have operand : {_g(i)}[{reg}] = {values[reg]} := {_reg(i, reg)}",
                 f"  exact (CompareValue.{row.tag}{'X' if sf else 'W'} _ {reg} (by decide) operand).trans edge"]
-            producer = before = None
+            producer = before = held = None
         if row.tag in BRANCHES and frame:
             proof.extend(guard)
         elif row.tag in BRANCHES:
@@ -135,7 +138,7 @@ def _reduce(program, interface, index, taken, frame=None, outputs=None, calls=No
                 f"  path{index}.body l good det s (fun _ => False) (initial s) guard{word} s start (startSnap s)"])
         if row.tag in ("nop", "jump", *BRANCHES):
             if row.tag == "jump":
-                producer = before = None
+                producer = before = held = None
             # Keep the visit in the path and leave reaching definitions intact.
             proof.append(f"have write{i} : {_g(i+1)} = {_g(i)} := rfl")
             continue
@@ -158,7 +161,8 @@ def _reduce(program, interface, index, taken, frame=None, outputs=None, calls=No
         for reg in sorted(step.reads):
             arguments.append(f"have arg{i}_{reg} : {_g(i)}[{reg}] = {values[reg]} := {_reg(i, reg)}")
         if step.flags_in:
-            arguments.append(f"have incoming{i} : {raw_flags} = {flags} := flags{producer}")
+            known = flag_value.read_back(held) if held and held.startswith("held") else f"flags{producer}"
+            arguments.append(f"have incoming{i} : {raw_flags} = {flags} := {known}")
 
         # State the condition on the compared values before reading the operands.
         reading = None
@@ -210,7 +214,9 @@ def _reduce(program, interface, index, taken, frame=None, outputs=None, calls=No
             if shown != expr:
                 proof.append(f"  have plain : _ = {shown} := hv.trans ({reading.rule.format(test=f'test{i}')})")
                 value = "plain"
-            if dest == "NZCV":
+            if dest == "NZCV" and opened:
+                proof.append(f"  exact (show {_at(i+1)}.fl = some _ from rfl).trans (congrArg some {value})")
+            elif dest == "NZCV":
                 proof.append(f"  exact {value}")
             else:
                 proof.append(f"  exact congrArg (fun z => {_g(i)}.setIfInBounds {dest} z) {value}")
@@ -218,12 +224,16 @@ def _reduce(program, interface, index, taken, frame=None, outputs=None, calls=No
             if taken is not None:
                 # Give the kernel a separate declaration for each conversion.
                 if dest == "NZCV":
-                    proof.insert(start, f"  change _ = {expr}")
+                    proof.insert(start, f"  change _ = {f'some {expr}' if opened else expr}")
                     start += 1
                 proof[start:] = ["  as_aux_lemma =>", *["  " + line for line in proof[start:]]]
 
+        opened = row.tag in flag_value.CONDITIONAL
         if step.flags_out:
-            output(flag_value.nzcv, "NZCV", f"f{i}", 4, f"flags{i} : {_flags(i+1)} = f{i}")
+            output(flag_value.nzcv, "NZCV", f"f{i}", 4,
+                   f"opened{i} : {_at(i+1)}.fl = some f{i}" if opened else f"flags{i} : {_flags(i+1)} = f{i}")
+            if opened:
+                proof.append(f"have flags{i} : {_flags(i+1)} = f{i} := {flag_value.read_back(f'opened{i}')}")
         if step.writes:
             rd, = step.writes
             output(operation, rd, f"v{i}", 64,
@@ -234,6 +244,11 @@ def _reduce(program, interface, index, taken, frame=None, outputs=None, calls=No
             kept = ("rfl" if row.tag in ("ccmpImm", "ccmnImm", "ccmpReg") else
                     "Vector.setIfInBounds_eq_of_size_le (i := 31) (by decide)")
             proof.append(f"have write{i} : {_g(i+1)} = {_g(i)} := {kept}")
+        if step.flags_out:
+            held = f"opened{i}" if opened else None
+        elif step.flags_in and held and any(later.flags_in for later in steps[i+1:]):
+            proof.append(flag_value.still_held(i, _at(i+1), flags))
+            held = f"held{i}"
         if step.flags_out:
             producer, before = i, compare_value.producer(word, row, operands, before)
     if outputs is not None:

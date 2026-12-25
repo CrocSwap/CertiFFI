@@ -9,6 +9,29 @@ SELECT = {"csel": ("false", "false"), "csinc": ("true", "false"),
            "csinv": ("false", "true"), "csneg": ("true", "true")}
 
 
+# These leave a comparison under a condition in the flags. The kernel must not compute it: it runs out of memory.
+# So prove what the state holds and read the flags from that proof.
+CONDITIONAL = ("ccmpImm", "ccmnImm", "ccmpReg")
+
+
+def read_back(held):
+    """The flags read with getD, from a proof that the state holds them."""
+    return f"(congrArg (fun o => Option.getD o 0#4) {held}).trans Option.getD_some"
+
+
+def still_held(i, state, flags):
+    """After a step that only reads the flags. It stores them again, read with getD."""
+    return f"have held{i} : {state}.fl = some {flags} := (show {state}.fl = some _ from rfl).trans (congrArg some incoming{i})"
+
+
+def stored(i, state):
+    """The state holds the flags that getD reads from it."""
+    return f"""  have stored{i} := (show {state}.fl = some _ from rfl)
+  have flags{i} : {state}.fl = some ({state}.fl.getD 0#4) :=
+    stored{i}.trans ((congrArg (fun o => some (Option.getD o 0#4)) stored{i}).trans (congrArg some Option.getD_some)).symm
+"""
+
+
 def _reduce(i, row, g, values, flags, sp, pc, component):
     t, f = row.tag, row.fields
     if not flags:
