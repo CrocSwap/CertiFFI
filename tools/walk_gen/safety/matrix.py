@@ -330,15 +330,16 @@ def _names(text, keyword):
     return re.findall(rf"(?m)^\s*(?:noncomputable\s+)?{keyword}\s+([A-Za-z_][A-Za-z_0-9.]*)", masked)
 
 
-def _helpers(text):
-    """Definitions to unfold. A recursive one could be unfolded without end, so it stays closed."""
+def _helpers(text, model=None):
+    """Definitions to unfold, with a model only those that it uses. A recursive one could be unfolded without end, so it
+    stays closed."""
     parts = re.split(r"(?m)^(?=\s*(?:noncomputable\s+)?(?:def|abbrev|theorem|certify|layout|open)\b)", typed_spec._headers(text))
     reached = {m[1]: part[m.end():] for part in parts
               if (m := re.match(r"\s*(?:noncomputable\s+)?def\s+([A-Za-z_][A-Za-z_0-9.]*)", part))}
     reached = {n: {k for k in reached if re.search(rf"(?<![\w.]){re.escape(k)}(?!\w)", body)} for n, body in reached.items()}
     for _ in reached:
         reached = {n: used.union(*(reached[k] for k in used)) for n, used in reached.items()}
-    return [n for n in _names(text, "def") if n not in reached.get(n, ())]
+    return [n for n in _names(text, "def") if n not in reached.get(n, ()) and (model is None or n in reached.get(model, ()))]
 
 
 # Above this number of combinations of decisions a proof by cases takes minutes or does not finish.
@@ -527,10 +528,14 @@ def _author(text, ns, attempt, cases=None, *, short=False, divided={}):
             return rendered, layout, name, arr
         if kind == "table":
             table = table_spec.TABLE
+            # The two sides may still differ in brackets and order. A failed ac_rfl leaves the goal as it was, and
+            # with_reducible keeps it from computing with the numbers. A heartbeat limit is not possible here: inside a
+            # proof `set_option maxHeartbeats` changes nothing, and `first` does not catch a timeout.
+            last = "" if short else " <;> first | with_reducible ac_rfl | skip"
             rendered += (f"\n    by simp (disch := first | omega | (simp only [*]; first | "
                          f"exact {table}.mask_lt _ _ (by decide) | exact {table}.width_lt _ (by decide) "
                          f"| decide)) only [{layout}.{name}.tableValue, {match[1]}, List.getElem?_eq_getElem, "
-                         f"Option.getD_some, dite_eq_left, {table}.low_index, BitVec.xor_comm]\n")
+                         f"Option.getD_some, dite_eq_left, {table}.low_index, BitVec.xor_comm]{last}\n")
             return rendered, layout, name, arr
         if kind == "overlap":
             store = "CertiFFI.Card.Entry.CallSafety.StoreLoop"
@@ -541,9 +546,13 @@ def _author(text, ns, attempt, cases=None, *, short=False, divided={}):
             rules += f", {layout}.{name}.FixedLoop.rotateLeft32"
         start = "first | rfl | " if arr else ""
         if arr and kind is None:
-            start += (f"((try simp [{match[1]}, List.foldl_append, List.count_append, "
-                      f"List.count_cons, BitVec.ofNat_add, {PLAIN}, {CONDITIONS}]) "
-                      f"<;> {CASES}) | ")
+            # Then the same with the author's helpers unfolded. Their full names cannot mean a definition of the library.
+            # The last attempt below does without them, so an open goal shows a helper by its name.
+            helpers = "".join(f"_root_.{n}, " for n in _helpers(text, match[1]) if n != match[1])
+            for more in ("", helpers) if helpers and not short else ("",):
+                start += (f"((try simp [{match[1]}, {more}List.foldl_append, List.count_append, "
+                          f"List.count_cons, BitVec.ofNat_add, {PLAIN}, {CONDITIONS}]) "
+                          f"<;> {CASES}) | ")
         if not arr and name in (cases or {}):
             scalar = "CertiFFI.Card.Entry.CallSafety.Scalar"
             hidden = ", ".join([*(f"{scalar}.{lemma}" for lemma in ("mask_low", "low_sub", "low_or", "low_const")),
