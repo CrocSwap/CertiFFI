@@ -699,6 +699,13 @@ certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi
                                 "`/` on words means unsigned"),
                                ("def f (a b : U) : U := BitVec.ofNat 64 (a.toNat / 10)", "`/` on words means unsigned"),
                                ("def f (a b : U) : U := BitVec.ofInt 64 (a.toInt / 10)", "`toInt` means signed numbers"),
+                               # R1 9472: `toInt` in another part of the line does not hide an unsigned division.
+                               ("def f (a b : U) : U := if a.toInt < 0 then 0 else a / 10",
+                                "On words, `/` means unsigned numbers and `toInt` signed ones."),
+                               ("def f (a b : U) : U := if a.toInt < 0 ∧ b % 2 = 1 then 0 else a",
+                                "On words, `%` means unsigned numbers and `toInt` signed ones."),
+                               ("def f (a b : U) : U := BitVec.ofInt 64 ((a.toInt + b.toInt) / 2)",
+                                "`toInt` means signed numbers"),
                                ("def f (a b : U) : U := a + b", none),
                                ("def f (a b : U) : U := a + b -- a < b only in a comment", none),
                                ("def f (a b : U) : U := [a, b].foldl (fun s x => s + x) 0 |>.rotateLeft 3", none),
