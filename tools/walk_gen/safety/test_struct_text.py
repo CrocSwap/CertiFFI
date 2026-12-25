@@ -54,7 +54,8 @@ class StructTextTests(unittest.TestCase):
                 "- All pages of the code, and of the structs that the certify line declares, must already be in memory when "
                 "the function is entered, and those that it may write must already be writable.",
                 "- No other thread, other process or signal handler changes memory that the function reads or writes.",
-                "The function never reads t.kind.",
+                "NOTES. In the generated proof no load reads t.kind. The certificate itself says only that all loads stay "
+                "inside the struct.\n",
                 "The tool does not compare this layout with your C or Rust type. A wrong size, a wrong type of a field or "
                 "exchanged names can pass. The tool only refuses machine code that contradicts the `struct` line, for example "
                 "code that loads bytes that are in no field.\n",
@@ -80,6 +81,19 @@ class StructTextTests(unittest.TestCase):
                       "flags. If C and Rust code share the type, compile both sets. The Rust type needs #[repr(C)].\n", text)
         # `--interrupted` is refused, so the message must not offer it.
         self.assertNotIn("With `--interrupted` the tool", text)
+
+    def test_unread_fields_are_a_note(self):
+        """No theorem states which fields are not read, so the line stands under NOTES, behind the other notes."""
+        found = report(author(TOKEN + HIST, "(a : roStruct Token @ x0) (b : roStruct Hist @ x1) returns U32 @ x0"),
+                       ["a.kind", "a.pos", "b.n"])
+        found["wraps"] = dict(ran=False, reason="test")
+        text = matrix.summary(found)
+        self.assertNotIn("never reads", text)
+        self.assertIn("\nNOTE  In the generated proof no load reads a.kind, a.pos or b.n. The certificate itself says only that "
+                      "all loads stay inside the structs.\n", text)
+        places = [text.index(s) for s in (struct_text.LOADS, "NOTES. ", "NOTE  In the generated proof", "WHAT IS PROVED")]
+        self.assertEqual(places, sorted(places))
+        self.assertNotIn("no load reads", matrix.summary(found | dict(structs=found["structs"] | dict(unread=[]))))
 
     def test_two_structs(self):
         text = matrix.summary(report(author(
@@ -252,6 +266,11 @@ class StructTextTests(unittest.TestCase):
             (acc, one.format("Acc", "", "x0"), ("ldrshU", 0, 2, 0, 0), end),
             (rgba, one.format("Rgba", "", "U32 @ x0"), ("ldrU", 0, 0, 0, 0), end),
             (HIST, "(t : roStruct Hist @ x0) (i : U @ x1) returns U32 @ x0", ("addShift", 1, 0, 1, 0, 0, 0), load, end),
+            # What clang -O2 makes of (q ? q->right : r->right) - r->left.
+            ("  struct Rect size 16 [left : I32 @ 0, top : I32 @ 4, right : I32 @ 8, bottom : I32 @ 12]\n",
+             "(r : roStruct Rect @ x0) (q : roStruct Rect @ x1 or null) returns U32 @ x0",
+             ("subsImm", 1, 31, 1, 0, 0), ("ldrU", 0, 0, 0, 9), ("csel", 1, 1, 0, 0, 8),
+             ("ldrU", 0, 2, 8, 8), ("subShift", 0, 0, 9, 0, 8, 0), ("ret", 30)),
             (TOKEN, both, ("subsShift", 1, 0, 1, 0, 0, 31), ("condBranch", 2, 0), load, end))
         refusals = re.findall(r"(?m)^\| `([^`]+)` \|", section)
         self.assertEqual(len(refusals), len(programs))

@@ -259,14 +259,20 @@ def hints(report):
     if report["abi"] != "struct":
         return ""
     s, layouts = report["structs"], report["structs"]["layouts"]
-    text = LOADS + "\n"
-    if s.get("unread"):
-        text += f"The function never reads {_listed(s['unread'], 'or')}.\n"
-    text += _layout(layouts)
+    text = LOADS + "\n" + _layout(layouts)
     if any(f["size"] == 8 for layout in layouts.values() for f in layout["fields"]):
         text += "Pointer fields are numbers here. Nothing is said about the memory that they point to.\n"
     return text + (f"A register has no sign. If the caller reads x{s['result']} as signed, compare the model with the signed "
                    "value.\n")
+
+
+def notes(report):
+    """For NOTES: what `unread` found. It is a search in the text of the generated proof, and no theorem states it."""
+    s = report.get("structs", {})
+    if not s.get("unread"):
+        return []
+    return [f"NOTE  In the generated proof no load reads {_listed(s['unread'], 'or')}. The certificate itself says only that all "
+            f"loads stay inside the struct{'s' * (len(s['pointers']) > 1)}."]
 
 
 def assertions(report):

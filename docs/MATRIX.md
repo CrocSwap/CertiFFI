@@ -271,7 +271,7 @@ Every offset and the stride must be multiples of the corresponding field size. P
 
 ## Structs behind pointers, read only
 
-Use `roStruct` for a function that gets the address of a struct, reads fields and returns one number. Branches are fine. Loops, calls, a stack frame and writing are not supported.
+Use `roStruct` for a function that gets the address of a struct, reads fields and returns one number. Branches are fine. Loops, calls, a stack frame and writing are not supported. We have tested this with C, compiled with gcc and clang. No Rust function has passed a complete check of this form yet.
 
 **1. The function.** Save this as `token.c` in your input directory and build it there, on an AArch64 Linux machine.
 
@@ -333,9 +333,9 @@ PYTHONPATH=tools python3 -B -m walk_gen.safety.matrix \
 
 ```text
 In the run that this pass describes, the function loads data only from inside the structs that the certify line declares. This is about its load instructions, not about how the processor reads the code and the page tables.
-The function never reads t.kind, t.pos or t.line.
 Layout used, from the `struct` line in your author file, not from your source. The numbers are bytes:
   Token, size 24, alignment 8: kind 0, len 4-7, pos 8-15, line 16-17. In no field: 1-3, 18-23.
+In the generated proof no load reads t.kind, t.pos or t.line. The certificate itself says only that all loads stay inside the struct.
 - The caller must supply for t (x0): 0, or the address of 24 readable bytes of ordinary memory, a multiple of 8, ending at or below 2^55. All 24 bytes, also those that the function does not read. For any other address nothing is said. For 0 the model gets none, and no memory is touched.
 ```
 
@@ -356,14 +356,14 @@ The assertion lines do not find exchanged names in quotes, as in `height "width"
 - **Frame:** Always write `frame 0`. You need not look at the machine code. If the function uses the stack, the tool refuses it. Another compiler or `-O2` may help.
 - **Signed fields:** An I32 is a `BitVec 32`. `<` compares it as unsigned. For signed numbers write `x.slt y`, see [Comparisons](#comparisons).
 
-Here the caller may pass NULL for `q`, but not for `r`: `int width_from(const Rect *r, const Rect *q) { return (q ? q->right : r->right) - r->left; }`
+Here the caller may pass NULL for `q`, but not for `r`: `int width_from(const Rect *r, const Rect *q) { return q ? q->right - r->left : 0; }`
 
 ```lean
 layout Demo from image using AAPCS64
   struct Rect size 16 [left : I32 @ 0, top : I32 @ 4, right : I32 @ 8, bottom : I32 @ 12]
 def widthFrom : Rect → Option Rect → BitVec 32
   | r, some q => q.right - r.left
-  | r, none => r.right - r.left
+  | _, none => 0
 certify Demo.width_from (r : roStruct Rect @ x0) (q : roStruct Rect @ x1 or null) returns U32 @ x0 frame 0 keeps abi models widthFrom
 ```
 
@@ -382,6 +382,7 @@ The message starts with `Refused:` and the function. Then it gives the address o
 | `extends its sign` | The code widens a signed field. Try to return the narrow value and widen it in the caller. |
 | `one register receives bytes` | The compiler loads several fields at once. In Rust, `==` on a struct often does this. Compare the fields one by one, or try another compiler. |
 | `Only fixed places in a struct are supported` | An index such as `h->bin[i]` is computed. No way around it yet. |
+| `the compiler first selects one of the pointers` | clang does this for `q ? q->right : r->right` and then loads through the selected pointer. Try gcc: it used a branch here, and the tool took that. Writing the C with `if` did not help with clang. |
 | `the code compares the addresses` | If `a == b` is only a shortcut before comparing the fields, you can remove it. |
 
 If the message shows a line with `⊢` instead, this is what Lean could not prove: the model and the code differ, or the tool cannot show that they agree. Check the model and the offsets first. Then see [When a value goal remains](#when-a-value-goal-remains).

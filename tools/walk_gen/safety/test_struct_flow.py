@@ -171,7 +171,8 @@ class Refusals(unittest.TestCase):
                      ("ldrU", 0, 0, 0, 0), RET)
 
     def test_r13_returns_an_address(self):
-        self.refused("the result is the address a or b. Models of structs do not see addresses", 3,
+        self.refused("the compiler first selects one of the pointers a and b (in C: ... ? a : b) and goes on with the selected address. "
+                     "This is not supported yet.", 3,
                      two(TOKEN, result_bits=64), ("ldrU", 0, 1, 0, 3), ("ldrU", 0, 1, 1, 2),
                      ("subsShift", 0, 0, 2, 0, 3, 31), ("csel", 1, 1, 2, 0, 0), RET)
         self.refused("the result is the address t.", 0, one(TOKEN, result_bits=64), RET)

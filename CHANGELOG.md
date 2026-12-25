@@ -158,6 +158,7 @@
   and `--interrupted` is not supported for it yet. The tool knows only the layout that you write in the author file,
   not your C or Rust type. The pass message therefore has assertion lines for C and Rust. Compile them with your source: without
   them, nobody has checked that the layout is that of your type. The guide has a new section with an example.
+  We have tested this with C. No Rust function has passed a complete check of this form yet.
 
 ## v0.1 (2026-12-22)
 

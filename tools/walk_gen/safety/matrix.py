@@ -1656,7 +1656,7 @@ def notes(report):
         own = own_notes(report.get("own", ()), places)
     except Exception:  # D4045: a note never changes a verdict.
         own = []
-    signs = "".join(line + "\n" for line in own + list(report.get("signs", ())))
+    signs = "".join(line + "\n" for line in own + list(report.get("signs", ())) + struct_text.notes(report))
     if "wraps" not in report:
         return ("NOTES. " + signs[len("NOTE  "):]) if signs else ""
     text = wraps.message(report["wraps"])

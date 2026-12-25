@@ -165,8 +165,11 @@ class Loads:
     def computed(self, word, row, text, values):
         names = [] if self.pointer(text) else self.named(text)
         if names and row.tag in ("csel", "csinc", "csinv", "csneg"):
-            raise Gap(word, row.tag, "struct", f"the result is the address {' or '.join(names)}. Models of structs do not see "
-                      "addresses, so this is not supported yet")
+            choice = (f"one of the pointers {names[0]} and {names[1]} (in C: ... ? {names[0]} : {names[1]})" if len(names) == 2
+                      else f"the pointer {' or '.join(names)} or another value")
+            raise Gap(word, row.tag, "struct", f"the compiler first selects {choice} and goes on with the selected address. "
+                      "This is not supported yet. Your C code can be right: compilers also do this for a choice between two "
+                      "fields, such as q ? q->x : r->x. Another compiler may use a branch, which is supported")
         if len(names) == 1 and row.tag in ("addShift", "addExtend"):
             rm, rn = row.fields[2 if row.tag == "addShift" else 1], row.fields[-2]
             other = rm if self.pointer(values.get(rn, "")) else rn
