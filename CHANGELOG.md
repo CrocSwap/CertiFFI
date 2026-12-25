@@ -5,7 +5,9 @@
 - **The pass message has a new order and no longer lists every condition.** First it says what the pass does not cover
   and which part of the result it does not check. Then come the program file with the address of the function, your
   claim and your model, hints, what is proved, and a selection of the conditions. The full list is in the guide, under
-  "What a pass means and assumes". No condition has changed.
+  "What a pass means and assumes". The new message changes no condition of the theorems. But the guide and the README
+  now name more of our assumptions: about the type and the attributes of the memory, about code that a program loaded
+  itself, about Linux's page tables and system registers, and about loads and stores that are stopped halfway.
 - The pass message has new hints: an argument that may be a pointer, an argument that is read from X8 to X17, where a
   C call passes none, different names in the certify line and in the model, the sign of a difference, as in
   `(x - y).toInt < 0`, and a shift by a number that is known only at run time. The hint that `<` compares unsigned

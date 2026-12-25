@@ -347,8 +347,8 @@ check your own if you use another one. The list may not be complete. If you miss
   if this memory, or memory close beside it, is also mapped in another way, for example uncached. We assume that
   neither happens.
 - **Rules of Arm that our model leaves out.** Our Arm model does not contain every rule of Arm's manual. So we assume
-  three more things that no theorem asks for: about the type of the memory, about code that a program loaded itself, and
-  about Linux's page tables and system registers. They stand in the
+  three more things that no theorem asks for: about the type and the attributes of the memory, about code that a program
+  loaded itself, and about Linux's page tables and system registers. They stand in the
   [guide](docs/MATRIX.md#what-a-pass-means-and-assumes), under "What we assume beside the theorem". The first and the
   third also apply to our three results. The second does not, because Linux loads the signing program.
 - **Other programs.** Root and other privileged programs can change the program's memory. Depending on the system's

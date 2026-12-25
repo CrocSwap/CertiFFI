@@ -623,7 +623,8 @@ certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi
         files = dict(elf="demo.elf", elf_sha256="a" * 64, author="demo.lean", author_sha256="b" * 64,
                      head="c" * 40, local=False)
         text = summary(report | dict(files=files, unsigned=matrix.unsigned("def f (a b : U) : U := a >>> 1")))
-        self.assertTrue(text.startswith("PASS  Demo.f.certified\n" + matrix.uninterrupted({}) + matrix.PLACES + "\n"),
+        self.assertTrue(text.startswith("PASS  Demo.f.certified\n" + matrix.uninterrupted({}) + matrix.NOT_ASKED + "\n"
+                                        + matrix.PLACES + "\n"),
                         text[:400])
         about = ("\nThis pass is about the function `f`{} in demo.elf (sha256 " + "a" * 64 + "). It does not cover "
                  "another build, or copies of `f` that the compiler put into other functions. If the file that you use "
@@ -1323,4 +1324,25 @@ class LongTextTests(unittest.TestCase):
         other = dict(part, certify=part["certify"].replace("models f", "models h"))
         self.assertIn("Models in the same order: f, h, as defined in the author file.", matrix.shown([part, other], ""))
         self.assertNotIn("Model: f", matrix.shown([dict(part, definitions=[])], ""))
+
+
+class NotAskedTests(unittest.TestCase):
+    """D4041: the line stands directly after the line on interruptions and before the virtual machine, in every form."""
+
+    def test_every_form(self):
+        def report(names):
+            return dict(stage="complete", status="pass", abi="scalar", accepted={
+                "certificates": [{"theorem": f"Demo.{n}.certified", "model": n} for n in names],
+                "claims": [f"{n}: Scalar" for n in names]})
+        gap = dict(function="g", word=0, instruction="0xf81f0ffe, strPre", reason="no retry proof for this instruction")
+        one, two = report("f"), report("fg")
+        forms = [one, {**one, "calls": True}, {**one, "interrupted": dict(symbols=["f"], missing={})},
+                 {**one, "interrupted": dict(symbols=[], missing={"f": gap})}, two,
+                 {**two, "interrupted": dict(symbols=["f"], missing={"g": gap})}]
+        for form in forms:
+            lines = summary(form).split("\n")
+            at = lines.index(matrix.NOT_ASKED)
+            self.assertTrue(lines[at - 1].endswith(("signals.", "below.", "RESULT FOR INTERRUPTED RUNS.")), lines[at - 1])
+            self.assertTrue(lines[at + 1].startswith("This pass does not cover a program in a virtual machine"))
+            self.assertEqual(1, summary(form).count(matrix.NOT_ASKED))
 

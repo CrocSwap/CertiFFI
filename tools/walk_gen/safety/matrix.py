@@ -831,6 +831,8 @@ _SIGNED = ("slt", "sle", "toInt", "sshiftRight", "sdiv", "srem", "smod")
 _TABLE = 'docs/MATRIX.md, section "Comparisons"'
 # message-4 (R3 d3959/message-4-*.txt, D3979, D3990), line 3 and the fixed bullets of CONDITIONS. The section named
 # in CONDITIONS holds the certificate's other conditions (test_premises.GUIDE_ONLY).
+# D4041 (R3 de23, tasks-745b REPORT6): near the top in every form; the block by the claim stays as it is.
+NOT_ASKED = "The tool does not check that your model is what was asked for."
 PLACES = ("This pass does not cover a program in a virtual machine, as on many rented servers, or a processor without "
           "FEAT_LSE2 or with FEAT_MTE2. More conditions are below.")
 DEPENDS = ("The part of the result that this pass checks depends only on the arguments in the certify line. If your "
@@ -1255,6 +1257,7 @@ def passed(report):
     claim = shown(report["shown"], asked) if "shown" in report else asked
     return (f"PASS  {theorem}\n"
             f"{uninterrupted(report)}"
+            f"{NOT_ASKED}\n"
             f"{PLACES}\n"
             f"{narrow(report)}"
             f"{result_regs.lines(report)}"
