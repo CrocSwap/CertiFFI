@@ -172,7 +172,7 @@ def From{cut} (img : Image) ({names} : BitVec 64) : Prop :=
             return lines
 
         entry = Entry({r: f"x{r}" for r in regs}, {r: f"h{r}" for r in regs}, "t", "t.g", None, True)
-        return reduce(self.program, index, words, entry, decisions=decision), when, entry
+        return reduce(self.program, index, words, entry, decisions=decision, plain=plain), when, entry
 
     def way(self, index):
         path = self.program.paths[index]
@@ -232,7 +232,11 @@ def From{cut} (img : Image) ({names} : BitVec 64) : Prop :=
         a = self.abi
         shape = f"{list(a.inputs)}, {a.result}, 0" if a.extra_inputs else f"{a.input}, none, {a.result}, 0"
         args = a.model_args(f"s.regs.gpr[{r}]" for r in a.inputs)
-        low = a.model_args(f"x{r}" for r in a.inputs)
+        low = given(a, (f"x{r}" for r in a.inputs))
+        narrow = [f"BitVec.setWidth_eq_extractLsb' (x := s.regs.gpr[{r}]) (by decide : {bits} ≤ 64)"
+                  for r, bits in zip(a.inputs, a.input_bits, strict=True) if bits != 64]
+        asked = f"have hand := hand {' '.join(f's.regs.gpr[{r}]' for r in a.inputs)}\n  " + (
+            f"rw [{', '.join(narrow)}] at hand\n  " if narrow else "")
         names = " ".join(f"x{r}" for r in a.inputs)
         start = self.at(0, f"(f {low})", {r: f"x{r}" for r in a.inputs})
         gives = " ".join("rfl" for _ in self.live[0])
@@ -262,9 +266,42 @@ theorem prove (img : Image) (shape : {a.shape}) (f : {a.scalar_type})
     (fit : shape = abi) (hand : ∀ {names} : BitVec 64, {start}) : Spec img shape f := by
   refine ⟨fit, ?_⟩
   intro plan E s l good det here low lr
-  exact hand {' '.join(f's.regs.gpr[{r}]' for r in a.inputs)} plan E s s (initial s) l good det low lr here (startSnap s) rfl rfl
+  {asked}exact hand plan E s s (initial s) l good det low lr here (startSnap s) rfl rfl
     (fun _ _ _ => rfl) {gives}
 """
+
+
+def given(abi, names):
+    """What the model gets of whole registers, written like the W registers in the ways."""
+    return " ".join(x if bits == 64 else f"(BitVec.setWidth {bits} {x})" for x, bits in zip(names, abi.input_bits, strict=True))
+
+
+def plain(row, values):
+    """A product or a constant without the words of the machine model, and the proof that it is the same value."""
+    tag, f = row.tag, row.fields
+    if tag == "orrImm" and f[4] == 31:
+        return f"{scalar_value.mask_value(*f[:4])}#64", "by decide +kernel"
+    if tag not in ("madd", "msub", "umaddl", "smaddl", "umulh"):
+        return None
+    if tag == "umulh":
+        x, m = (scalar_value._read(values, r, 1) for r in (f[-2], f[0]))
+        return f"BitVec.setWidth 64 ((BitVec.setWidth 128 {x} * BitVec.setWidth 128 {m}) >>> (64 : Nat))", f"DivideValue.umulh {x} {m}"
+    long = tag in ("umaddl", "smaddl")
+    x, m = (scalar_value._read(values, r, 0 if long else f[0]) for r in (f[-2], f[-4]))
+    a = scalar_value._read(values, f[-3], 1 if long else f[0])
+    op = "-" if tag == "msub" else "+"
+    if long:
+        grow = "BitVec.setWidth" if tag == "umaddl" else "BitVec.signExtend"
+        text, proof = f"{grow} 64 {x} * {grow} 64 {m}", f"DivideValue.{tag} {a} {x} {m}"
+    else:
+        text = f"{x} * {m}"
+        proof = (f"DivideValue.{tag}32 {a} {x} {m}" if not f[0] else f"DivideValue.msub64 {a} {x} {m}" if tag == "msub" else
+                 f"(DivideValue.umaddl {a} {x} {m}).trans (by rw [BitVec.setWidth_eq, BitVec.setWidth_eq])")
+    if f[-3] == 31 and op == "+":
+        proof = f"({proof}).trans (" + ("BitVec.zero_add _)" if long or f[0] else "congrArg (BitVec.setWidth 64) (BitVec.zero_add _))")
+    else:
+        text = f"{a} {op} {text}"
+    return text if long or f[0] else f"BitVec.setWidth 64 ({text})", proof
 
 
 def _single(text):
@@ -310,17 +347,20 @@ def questions(elf, source, model):
     # The certify line introduces its own names before the proof starts. They stand for whole registers.
     text = typed_spec._headers(source)
     line = text[re.search(r"^[ \t]*certify\b", text, re.M).start():]
-    given = dict(zip(abi.inputs, re.findall(r"\(\s*([^\s:()]+)\s*:", line), strict=False))
-    call = f"{model} {abi.model_args(given[r] for r in abi.inputs)}"
+    named = dict(zip(abi.inputs, re.findall(r"\(\s*([^\s:()]+)\s*:", line), strict=False))
+    call = f"{model} {given(abi, (named[r] for r in abi.inputs))}"
     full = f"{layout}.{name}"
-    start = " ".join(given[r] for r in sorted(hand.live[0]))
+    start = " ".join(named[r] for r in sorted(hand.live[0]))
     says = "\n".join(f"  {full}.From{c} image v " + " ".join(f"x{r}" for r in sorted(hand.live[c])) for c in hand.cuts)
     ways = "\n\n".join(hand.heads)
-    numbers = list(given.values())
+    numbers = list(named.values())
+    narrow = [f"{named[r]} ({bits} bits)" for r, bits in zip(abi.inputs, abi.input_bits, strict=True) if bits != 64]
+    low = (f" Your model gets only the low bits of {', '.join(narrow)}. The bits above them are not known: the caller may leave anything there."
+           if narrow else "")
     return (f"NO PROOF YET. Your file has no proof. Write your own theorems before the certify line, and the end of the proof after "
             f"`models {model} by`. It has to prove\n\n"
             f"  {full}.From0 image ({call}) {start}\n\n"
-            f"Here {', '.join(numbers)} {'are' if len(numbers) > 1 else 'is'} given, each as a whole register with 64 bits.\n\n"
+            f"Here {', '.join(numbers)} {'are' if len(numbers) > 1 else 'is'} given, {'each ' if len(numbers) > 1 else ''}as a whole register with 64 bits.{low}\n\n"
             f"`FromN image v x0 x1 ...` says: a call that stands at instruction N, counted from 0, with these values in the "
             "registers x0, x1 and so on, reaches the return, and the result is v. So a proof also shows that each loop ends. `image` is "
             "the program. You need to know nothing else about it. The tool cuts the program at instruction 0 and at the start of each "
@@ -368,9 +408,6 @@ def refuse(interface):
         return "a proof by hand is possible only with frame 0"
     if getattr(interface, "second", None) is not None or interface.result_bits != 64:
         return "a proof by hand is possible only for one result with 64 bits, returns x0"
-    if any(bits != 64 for bits in interface.input_bits):
-        return ("a proof by hand is possible only for arguments with 64 bits. For a uint32_t the upper half of the register "
-                "is unknown, and the questions cannot say that yet")
     return ""
 
 
@@ -400,7 +437,7 @@ def modules(functions, interfaces, namespace, layout, *, author_module=None, aut
     fn = functions[name]
     program = plan(fn.rows)
     imports = [namespace + ".Gen.Paths", *("CertiFFI.Card.Entry.CallSafety." + n for n in
-               ("LoopScalar", "LoopFold", "BranchValue", "CompareValue", "FlagValue"))]
+               ("LoopScalar", "LoopFold", "BranchValue", "CompareValue", "FlagValue", "DivideValue"))]
     out = {"Paths": c._paths(namespace, layout, functions, {name: program}),
            "Image": c.module(imports, c.section(f"{namespace}.{layout}.{name}", emit(fn, abi, program)))}
     if author_module is not None:

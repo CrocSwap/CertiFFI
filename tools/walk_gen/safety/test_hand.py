@@ -38,6 +38,20 @@ class QuestionTests(unittest.TestCase):
         gone = made(scalar(), *DOWN, ("movz", 1, 0, 7, 0), RET)
         self.assertIn("def From0 (img : Image) (v x1 : BitVec 64)", gone.emit())
 
+    def test_narrow_arguments(self):
+        """The model gets the low bits, and the start of the code is any whole register."""
+        text = made(scalar("(x : U @ x0) (n : (BitVec 32) @ x1)"), *DOWN, RET).emit()
+        self.assertIn("(hand : ∀ x0 x1 : BitVec 64, From0 img (f x0 (BitVec.setWidth 32 x1)) x0 x1)", text)
+
+    def test_no_words_of_the_machine_model(self):
+        for op in (("umulh", 1, 0, 0), ("madd", 1, 1, 0, 0, 0), ("madd", 1, 1, 31, 0, 0), ("msub", 1, 1, 0, 0, 0), ("madd", 0, 1, 0, 0, 0),
+                   ("madd", 0, 1, 31, 0, 0), ("msub", 0, 1, 0, 0, 0), ("umaddl", 1, 0, 0, 0), ("smaddl", 1, 31, 0, 0)):
+            with self.subTest(op):
+                one = made(scalar(), op, *DOWN, RET)
+                one.emit()
+                for head in one.heads:
+                    self.assertNotRegex(head, r"Sail|ArmFull|: Int")
+
     def test_brackets(self):
         texts = {"v1": "x0 + x1", "v2": "(x0 >>> 1)"}
         self.assertEqual(hand.replace("v1 * v2", texts), "(x0 + x1) * (x0 >>> 1)")
@@ -95,9 +109,8 @@ class RefusalTests(unittest.TestCase):
     def test_header(self):
         self.assertEqual(hand.refuse(scalar()), "")
         self.assertIn("frame 0", hand.refuse(scalar(frame=16)))
-        # Refused in the first version. The claim could say it: the model gets the low bits.
         for line in ("(x : U32 @ x0) (n : U @ x1)", "(x : U @ x0) (n : (BitVec 8) @ x1)"):
-            self.assertIn("arguments with 64 bits", hand.refuse(scalar(line)))
+            self.assertEqual(hand.refuse(scalar(line)), "")
 
     def test_too_many_ways(self):
         ops = [op for i in range(7) for op in (("cbz", 1, 2, 1), ("addImm", 1, 0, 0, 1, 0))]

@@ -2948,8 +2948,7 @@ def fits (w : Widths) (shape : List Json) : Bool :=
   | "fixed", .str "WriteShape.mk" :: _ => !mentions "Relation.overlap" && plain
   | "overlap", .str "WriteShape.mk" :: _ => mentions "Relation.overlap" && plain
   | "record", .str "RecordShape.mk" :: _ => plain
-  | "hand", .str head :: _ => (head == "BoundShape.mk" || head == "MultiShape.mk") && w.sizes.isEmpty && !w.keys.isEmpty &&
-    w.keys.all (· == 64) && w.bits == 64
+  | "hand", .str head :: _ => (head == "BoundShape.mk" || head == "MultiShape.mk") && w.sizes.isEmpty && !w.keys.isEmpty && w.bits == 64
   | "struct", [.str "StructShape.mk", _, _, bits, _, .num 0] =>
     w.sizes.isEmpty && w.keys.isEmpty && bits == .num w.bits
   | "map", .str "MapShape.mk" :: _ => plain

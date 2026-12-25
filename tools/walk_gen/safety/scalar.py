@@ -175,11 +175,12 @@ class Reduced:
         return _read(n, reg, self.last, rules, rules.get(reg), self.pairs)
 
 
-def reduce(program, index, words, entry, structs=None, decisions=None):
+def reduce(program, index, words, entry, structs=None, decisions=None, plain=None):
     """Name each value that is computed and prove that the registers hold it.
 
     structs supplies the loads of a function that reads structs, and settles what is known of its pointers.
     decisions gives the lines for a branch on the way. Without it a run of instructions has no branch.
+    plain gives a shorter text for a value, with the proof that it is the same, or None.
     """
     start, inblock = entry.start, entry.block
     lookup = {step.word: step for block in program.blocks for step in block.steps}
@@ -260,7 +261,8 @@ def reduce(program, index, words, entry, structs=None, decisions=None):
         def output(rule_for, dest, name, width, target):
             expr, _ = rule_for(word, row, _g(i), values, flags=flags)
             constant = _constant(row, values) if dest != "NZCV" else None
-            shown = constant or (reading.expr if reading and dest != "NZCV" else expr)
+            short, same = (plain and dest != "NZCV" and not constant and plain(row, values)) or (None, None)
+            shown = constant or short or (reading.expr if reading and dest != "NZCV" else expr)
             if structs and dest != "NZCV":
                 structs.computed(word, row, shown, values)
             raw, lemma = rule_for(word, row, _g(i), raw_values, flags=raw_flags)
@@ -297,7 +299,7 @@ def reduce(program, index, words, entry, structs=None, decisions=None):
                 proof.append(f"  have hv := h.trans (congrArg (fun fl => {term}) incoming{i})")
             value = "hv" if step.flags_in else "h"
             if shown != expr:
-                rule = "by decide +kernel" if constant else reading.rule.format(test=f"test{i}")
+                rule = "by decide +kernel" if constant else same if short else reading.rule.format(test=f"test{i}")
                 proof.append(f"  have plain : _ = {shown} := {value}.trans ({rule})")
                 value = "plain"
             if dest == "NZCV" and opened:
