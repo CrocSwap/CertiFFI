@@ -679,6 +679,19 @@ def plusOne (x : U) : U := if small (x.setWidth 8) (x.setWidth 32) then x + 1 el
             found.setdefault(terms[int(line) - first], []).append(why.split(". ")[0])
         self.assertEqual(found, {term: [why] for term, why in said})
 
+    def test_a_long_chain_below_a_signed_comparison(self):
+        """The search for the number ends, also if each name uses the one before twice (R1 7612)."""
+        names = lambda first, step: f"let t0 : U32 := {first}\n  " + "".join(
+            f"let t{i + 1} := {step.format(f't{i}')}\n  " for i in range(60))
+        text = (HEAD + "abbrev U32 := BitVec 32\ndef HUGE : U32 := 2 ^ 4096\ndef MORE : U32 := HUGE ^ 4096\n"
+                f"def f (x y : U32) : Bool :=\n  {names('x', '{0} + {0}')}y.slt t60\n"
+                f"def g (x y : U32) : Bool :=\n  {names('1', '{0} + {0}')}y.slt t60\n"
+                "def h (y : U32) : Bool := y.slt (MORE ^ 4096)\n"
+                "def get (_ : Bool) : U := 0\n"
+                "def every (x : U) : U := x + get (f (x.setWidth 32) 1) + get (g (x.setWidth 32) 1)\n")
+        self.build(text + ONE + cert("plusOne"))
+        self.assertEqual(self.answer(text + cert("every"))["unsure"], [])
+
     def test_what_the_message_shows(self):
         one = "/-- Adds one. -/\ndef plusOne (x : U) : U :=\n  helper x + 1 <<< 0  -- shift first"
         text = ("abbrev U := BitVec 64\ndef helper (x : U) : U := x\ndef other (x : U) : U := x + 7\n"

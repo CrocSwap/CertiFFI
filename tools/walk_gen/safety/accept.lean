@@ -727,16 +727,23 @@ partial def opened (e : Expr) : MetaM Expr := do
   return e
 
 /-- What a word without variables stands for, before anything wraps: `1 <<< 31` is 2147483648 and `-1` is -1. A name of
-the author, in `mine`, stands for its definition. -/
-partial def meant? (mine : NameSet) (e : Expr) : MetaM (Option Int) := do
-  let meant? := meant? mine
+the author, in `mine`, stands for its definition. `left` bounds the steps, because a chain of `let` names can double them
+each time. No number here gets longer than some thousand bits. Nothing is said about what is above these limits. -/
+partial def meant? (mine : NameSet) (left : IO.Ref Nat) (e : Expr) : MetaM (Option Int) := do
+  if (← left.get) == 0 then return none
+  left.modify (· - 1)
+  let meant? := meant? mine left
+  let short (n : Int) : Option Int := if n.natAbs.log2 < 8192 then some n else none
   let e ← opened e
   if let some n := literal? e then return some n
   let both (a b : Expr) (f : Int → Int → Int) := do
-    let (some a, some b) := (← meant? a, ← meant? b) | return none
-    return some (f a b)
+    let some a ← meant? a | return none
+    let some b ← meant? b | return none
+    return short (f a b)
   let small (n : Expr) : MetaM (Option Nat) := do
-    let n := (literal? n).map Int.ofNat <|> (← closed? n).join
+    if let some n := literal? n then return if n ≤ 4096 then some n else none
+    left.modify (· - 20)  -- This can take Lean longer.
+    let n := (← closed? n).join
     return n.bind fun n => if 0 ≤ n && n ≤ 4096 then some n.toNat else none
   match e.getAppFnArgs with
   | (``Neg.neg, #[_, _, a]) => return (← meant? a).map (- ·)
@@ -744,13 +751,16 @@ partial def meant? (mine : NameSet) (e : Expr) : MetaM (Option Int) := do
   | (``HSub.hSub, #[_, _, _, _, a, b]) => both a b (· - ·)
   | (``HMul.hMul, #[_, _, _, _, a, b]) => both a b (· * ·)
   | (``HPow.hPow, #[_, _, _, _, a, n]) =>
-    let (some a, some n) := (← meant? a, ← small n) | return none
-    return some (a ^ n)
+    let some a ← meant? a | return none
+    let some n ← small n | return none
+    return if (a.natAbs.log2 + 1) * n ≤ 8192 then some (a ^ n) else none
   | (``HShiftLeft.hShiftLeft, #[_, _, _, _, a, n]) | (``BitVec.shiftLeft, #[_, a, n]) =>
-    let (some a, some n) := (← meant? a, ← small n) | return none
-    return some (a * 2 ^ n)
+    let some a ← meant? a | return none
+    let some n ← small n | return none
+    return short (a * 2 ^ n)
   | (``BitVec.ofNat, #[_, n]) | (``BitVec.ofInt, #[_, n]) | (``Nat.cast, #[_, _, n]) | (``Int.cast, #[_, _, n]) =>
-    return (← closed? n).join
+    left.modify (· - 20)
+    return (← closed? n).join.bind short
   | (f, #[]) =>
     unless mine.contains f do return none
     let some (.defnInfo v) := (← getEnv).find? f | return none
@@ -770,7 +780,7 @@ def signed? (mine : NameSet) (decl : Name) (e : Expr) : MetaM (Option Misfit) :=
   | (``BitVec.slt, #[w, a, b]) | (``BitVec.sle, #[w, a, b]) =>
     let some w ← width w | return none
     for x in [a, b] do
-      if let some n ← meant? mine x then
+      if let some n ← meant? mine (← IO.mkRef 1000) x then
         if 2 ^ (w - 1) ≤ n && n < 2 ^ w then
           return some ⟨decl, none, n.natAbs, s!"{n} counts as {n - 2 ^ w} in this signed comparison on BitVec {w}. " ++
             "Check that this is what you mean", false⟩
