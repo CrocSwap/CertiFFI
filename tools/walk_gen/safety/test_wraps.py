@@ -402,7 +402,7 @@ class LeanTests(unittest.TestCase):
             self.assertIn("is never true", text)
             self.assertNotIn("No wrapping found", text)
             self.assertIn("If the wrapping is meant, write `-- wraps on purpose` on the line, or on the line of the def "
-                          "for all of it. This does not answer the other notes. Only", text)
+                          "for all of it. This does not answer the other notes. This search", text)
         body = ("def f (a b limit : U) : U := -- wraps on purpose\n"
                 "  if a < 0 then 1\n"
                 "  else a + b")
@@ -432,7 +432,7 @@ class LeanTests(unittest.TestCase):
                         self.assertEqual(p["facts"][1], sign, test)
                 text = wraps.message(dict(ran=True, inputs=1, places=found["places"]))
                 if "100" in test:
-                    self.assertIn("Not checked: `a - 100 >= 50` in f, line 6.", text)
+                    self.assertIn("Not checked: `a - 100 >= 50` in f, line 6 of the author file.", text)
 
     def test_hint_b_stays_out_of_a_definition_with_a_proof(self):
         """A search whose decreasing_by reads the body's own `hi - lo` (from a stored author file): hint B would
