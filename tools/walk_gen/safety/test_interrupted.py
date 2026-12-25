@@ -176,6 +176,7 @@ class InterruptedTests(unittest.TestCase):
 
     def test_what_the_table_rejects_is_refused_earlier(self):
         """The generator refuses each case that `retryOk` rejects, so every certified function can have the second theorem.
+        This is why no complete run shows a pass without the paragraph INTERRUPTED RUNS.
         If one of these is accepted some day, the guide must say which functions have none."""
         ret = 0xD65F03C0
         for text, word in (("ldr x0, [x0], #8", 0xF8408400), ("str x0, [x0], #8", 0xF8008400), ("str x0, [x0, #8]!", 0xF8008C00),
