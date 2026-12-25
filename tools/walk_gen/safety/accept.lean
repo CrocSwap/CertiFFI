@@ -631,19 +631,70 @@ def decided? (c inst : Expr) : MetaM (Option (Bool × Expr)) := do
       return some (false, mkApp3 (mkConst ``of_decide_eq_false) c inst (mkApp2 (mkConst ``Eq.refl [1]) bool (mkConst ``false)))
     | _ => return none
 
-/-- The value of a term on Nat or Int without variables, such as `LIMIT` or `4 * LIMIT + 1`.
-Names and `let` are unfolded. `some none` if this needs more than the limits here. -/
-def closed? (e : Expr) : MetaM (Option (Option Int)) := do
-  let some e ← ground? e | return none
+/-- The value of `e`, a term on Nat or Int without variables. It goes through the arithmetic and the names of the author
+itself and looks at the size of a number before it computes it: Lean limits each exponent, but not the size, so
+`(2 ^ 4096) ^ 4096 ^ 4096` through three names would fill the memory. `left` bounds the steps. -/
+partial def value? (left : IO.Ref Nat) (e : Expr) : MetaM (Option Int) := do
+  if (← left.get) == 0 then return none
+  left.modify (· - 1)
+  let value? := value? left
+  let most := 70000  -- Bits. A word has at most 65536 here.
+  let short (n : Int) : Option Int := if n.natAbs.log2 < most then some n else none
+  let e := e.consumeMData.headBeta
+  if let some n := number? e then return short n
+  let both (type a b : Expr) (f : Int → Int → Int) : MetaM (Option Int) := do
+    let some a ← value? a | return none
+    let some b ← value? b | return none
+    -- On natural numbers `3 - 5` is 0.
+    let n := f a b
+    return short (if type.isConstOf ``Nat then max n 0 else n)
+  let plain (type : Expr) := type.isConstOf ``Nat || type.isConstOf ``Int
   let reduce (e : Expr) := return (← whnfD e).consumeMData
-  let value : MetaM (Option Int) := do
+  let last : MetaM (Option Int) := do
     match ← reduce e with
     | .lit (.natVal n) => return some (n : Int)
     | .const ``Nat.zero _ => return some 0
     | .app (.const ``Int.ofNat _) n => return (← reduce n).rawNatLit?.map Int.ofNat
     | .app (.const ``Int.negSucc _) n => return (← reduce n).rawNatLit?.map Int.negSucc
     | _ => return none
-  return some (← limited value)
+  match e.getAppFnArgs with
+  | (``Neg.neg, #[t, _, a]) => if plain t then return (← value? a).map (- ·) else last
+  | (``HAdd.hAdd, #[t, u, _, _, a, b]) => if plain t && t == u then both t a b (· + ·) else last
+  | (``HSub.hSub, #[t, u, _, _, a, b]) => if plain t && t == u then both t a b (· - ·) else last
+  | (``HMul.hMul, #[t, u, _, _, a, b]) => if plain t && t == u then both t a b (· * ·) else last
+  | (``HDiv.hDiv, #[t, u, _, _, a, b]) => if plain t && t == u then both t a b (· / ·) else last
+  | (``HMod.hMod, #[t, u, _, _, a, b]) => if plain t && t == u then both t a b (· % ·) else last
+  | (``HPow.hPow, #[t, u, _, _, a, n]) =>
+    unless plain t && u.isConstOf ``Nat do return ← last
+    let some a ← value? a | return none
+    let some n ← value? n | return none
+    return if a.natAbs ≤ 1 && n ≤ 70000 || (a.natAbs.log2 + 1) * n ≤ most then some (a ^ n.toNat) else none
+  | (``HShiftLeft.hShiftLeft, #[t, u, _, _, a, n]) =>
+    unless t.isConstOf ``Nat && u.isConstOf ``Nat do return ← last
+    let some a ← value? a | return none
+    let some n ← value? n | return none
+    return if n ≤ most then short (a * 2 ^ n.toNat) else none
+  | (``Nat.cast, #[t, _, n]) => if t.isConstOf ``Int then value? n else last
+  | (``Int.ofNat, #[n]) => value? n
+  | (``BitVec.toNat, #[w, x]) =>
+    let (``BitVec.ofNat, #[_, n]) := x.consumeMData.getAppFnArgs | last
+    let (some w, some n) := (number? w, ← value? n) | return none
+    return if w < most then some (n % 2 ^ w) else none
+  | (f, args) =>
+    -- A name of the author, which no module of the library holds. A recursion is left to Lean.
+    let .const _ us := e.getAppFn | last
+    if ((← getEnv).getModuleIdxFor? f).isSome then return ← last
+    let some (.defnInfo v) := (← getEnv).find? f | last
+    if v.value.getUsedConstants.any fun | .str _ "rec" | .str _ "recOn" | .str _ "brecOn" | .str _ "fix" => true | _ => false then
+      return ← last
+    value? ((v.value.instantiateLevelParams v.levelParams us).beta args)
+
+/-- The value of a term on Nat or Int without variables, such as `LIMIT` or `4 * LIMIT + 1`.
+Names and `let` are unfolded. `some none` if this needs more than the limits here. -/
+def closed? (e : Expr) : MetaM (Option (Option Int)) := do
+  let some e ← ground? e | return none
+  let left ← IO.mkRef 1000
+  return some (← limited (value? left e))
 
 /-- A number that is converted to `type` and does not fit, however the text spells it. -/
 def valued? (decl : Name) (type e : Expr) : MetaM (Option Misfit) := do

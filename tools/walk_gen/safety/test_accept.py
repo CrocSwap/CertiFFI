@@ -687,10 +687,19 @@ def plusOne (x : U) : U := if small (x.setWidth 8) (x.setWidth 32) then x + 1 el
                 f"def f (x y : U32) : Bool :=\n  {names('x', '{0} + {0}')}y.slt t60\n"
                 f"def g (x y : U32) : Bool :=\n  {names('1', '{0} + {0}')}y.slt t60\n"
                 "def h (y : U32) : Bool := y.slt (MORE ^ 4096)\n"
+                "def A : Nat := 2 ^ 4096\ndef B : Nat := A ^ 4096\ndef pow (n : Nat) : Nat := n ^ 4096\n"
+                "def i (y : U32) : Bool := y.toInt < B ^ 4096\n"
+                "def j (y : U32) : Bool := y == BitVec.ofNat 32 (B ^ 4096)\n"
+                "def k (y : U32) : Bool := y.toInt < pow (pow (pow 2))\n"
                 "def get (_ : Bool) : U := 0\n"
-                "def every (x : U) : U := x + get (f (x.setWidth 32) 1) + get (g (x.setWidth 32) 1)\n")
+                "def every (x : U) : U := x + get (f (x.setWidth 32) 1) + get (g (x.setWidth 32) 1)\n"
+                + "".join(f"def {n}{n} (x : U) : U := x + get ({n} (x.setWidth 32))\n" for n in "hijk"))
         self.build(text + ONE + cert("plusOne"))
-        self.assertEqual(self.answer(text + cert("every"))["unsure"], [])
+        for model in ("every", "ii", "kk"):
+            self.assertEqual(self.answer(text + cert(model))["unsure"], [], model)
+        self.assertRegex(self.answer(text + cert("jj"))["unsure"][0], "converts a number to BitVec 32, but computing it here is too costly")
+        with self.assertRaisesRegex(ValueError, "2 \\^ 4096 does not fit BitVec 32"):
+            self.shown(text + cert("hh"))
 
     def test_what_the_message_shows(self):
         one = "/-- Adds one. -/\ndef plusOne (x : U) : U :=\n  helper x + 1 <<< 0  -- shift first"
