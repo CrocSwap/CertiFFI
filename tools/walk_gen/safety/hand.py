@@ -354,9 +354,14 @@ def questions(elf, source, model):
     says = "\n".join(f"  {full}.From{c} image v " + " ".join(f"x{r}" for r in sorted(hand.live[c])) for c in hand.cuts)
     ways = "\n\n".join(hand.heads)
     numbers = list(named.values())
-    narrow = [f"{named[r]} ({bits} bits)" for r, bits in zip(abi.inputs, abi.input_bits, strict=True) if bits != 64]
-    low = (f" Your model gets only the low bits of {', '.join(narrow)}. The bits above them are not known: the caller may leave anything there."
-           if narrow else "")
+    narrow = [(named[r], bits) for r, bits in zip(abi.inputs, abi.input_bits, strict=True) if bits != 64]
+    low = ""
+    if narrow:
+        one, bits = narrow[0]
+        whole = (f"{one} is still the whole register. Its upper {64 - bits} bits" if len(narrow) == 1 else
+                 "they are still whole registers. Their upper bits")
+        low = (f" Your model gets only {' and '.join(f'the low {b} bits of {x}' for x, b in narrow)}. In the questions {whole} can hold "
+               "anything, because the caller may leave anything there. So your proof must hold for every value of them.")
     return (f"NO PROOF YET. Your file has no proof. Write your own theorems before the certify line, and the end of the proof after "
             f"`models {model} by`. It has to prove\n\n"
             f"  {full}.From0 image ({call}) {start}\n\n"
@@ -371,8 +376,8 @@ def questions(elf, source, model):
             f"the next cut. Below, `img` is `image`, and the names stand in `{full}`, for example `{full}.way0`:\n\n{ways}\n\n"
             "A loop needs a theorem of yours for its cut, mostly by induction on a number that gets smaller in each round. Give the value "
             "for every start of a round, not only for the first one. To find it, follow the program for a few rounds with an example and "
-            "write down what each register holds before each round. If a loop does not end for some input, there is no proof for your "
-            "claim: say so in your answer, with the input.\n"
+            "write down what each register holds before each round. If a loop does not end for some input, your claim is false and "
+            "has no proof. Do not change the model to get around that. Say so in your answer, and name the input.\n"
             "Not allowed in the proof, among others: `sorry`, `grind`, `bv_decide`, `native_decide`, `conv`, `open`, attributes and "
             "options. `simp`, `omega`, `rw`, `induction` and `decide +kernel` are allowed. Mathlib is not there.")
 
