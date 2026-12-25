@@ -1499,8 +1499,17 @@ partial def components (stx : Syntax) : Array Syntax :=
   else if stx.isOfKind ``Term.tuple && stx[1].getNumArgs == 3 then #[stx[1][0]] ++ stx[1][2].getSepArgs
   else #[stx]
 
-/-- The patterns of `patternsOf`, one for each value that is matched, with the text of this value. The equations of a
-function name no value. -/
+/-- What a term calls, and with what: `f a b`, `f a <| b`, `f a $ b` and `b |> f a`. -/
+partial def called (stx : Syntax) : Syntax × Array Syntax :=
+  let more (f : Syntax) (args : Array Syntax) := let (g, first) := called f; (g, first ++ args)
+  if stx.isOfKind ``Term.paren then called stx[1]
+  else if stx.isOfKind ``Term.app then more stx[0] stx[1].getArgs
+  else if stx.isOfKind ``«term_<|_» || stx.isOfKind ``«term_$__» then more stx[0] #[stx[stx.getNumArgs - 1]]
+  else if stx.isOfKind ``«term_|>_» then more stx[2] #[stx[0]]
+  else (stx, #[])
+
+/-- The patterns of `patternsOf`, one for each value that is matched, with the text of this value. For `fun | b, a => ...` it is
+what the `fun` gets at once, or `missing`. The equations of a function name no value. -/
 partial def matched (stx : Syntax) : Array (Syntax × Option Syntax) :=
   if stx.isOfKind ``Term.byTactic then #[] else
     let args := stx.getArgs
@@ -1513,6 +1522,11 @@ partial def matched (stx : Syntax) : Array (Syntax × Option Syntax) :=
       let alts := stx[5][0].getArgs
       alts.flatMap (fun alt => (alternatives alt).flatMap fun ps => (ps.zip values).flatMap fun (p, v) => split p v) ++
         (values ++ alts.map (·[3])).flatMap matched
+    else if (called stx).1.isOfKind ``Term.fun && (called stx).1[1].isOfKind ``Term.matchAlts then
+      let (f, given) := called stx
+      let alts := f[1][0].getArgs
+      alts.flatMap (fun alt => (alternatives alt).flatMap fun ps => ps.zipIdx.flatMap fun (p, i) => split p (given.getD i .missing)) ++
+        (given ++ alts.map (·[3])).flatMap matched
     else
       let here := if stx.isOfKind ``Term.matchAlt then (alternatives stx).flatten.map (·, none)
         else if notation? stx.getKind then
@@ -1773,6 +1787,51 @@ def twoMeanings (ctx : InputContext) (first : Nat) (r : Reading) (pos : String.P
   return ⟨pos, s!"`{name}` in line {line pos} of the author file can mean two things: {say a} or {say b}. {taken} " ++
     "Give one of the two another name and run the tool again."⟩
 
+/-- The structs of the layout line in a type, from left to right. -/
+def structsIn (new : Std.HashMap Name ConstantInfo) (r : Reading) (type : Expr) : List Name := go (bareType new r false type)
+where go : Expr → List Name
+  | .const n _ => if isTypeName new n then [n] else []
+  | .app f a => go f ++ go a
+  | .lam _ a b _ | .forallE _ a b _ => go a ++ go b
+  | .mdata _ e => go e
+  | _ => []
+
+/-- The values that are written with a type, as `(t : Head)`, and the field behind the dot, except in proofs. -/
+partial def ascribed (stx : Syntax) (field : Option Name := none) : Array (Syntax × Option Name) :=
+  if stx.isOfKind ``Term.byTactic then #[]
+  else if stx.isOfKind ``Term.paren then ascribed stx[1] field
+  else if stx.isOfKind ``Term.proj || stx.isOfKind ``Term.pipeProj then
+    stx.getArgs.flatMap fun a => ascribed a (if stx[2].isIdent then some stx[2].getId else none)
+  else (if stx.isOfKind ``Term.typeAscription && stx[3].getNumArgs > 0 then #[(stx, field)] else #[]) ++
+    stx.getArgs.flatMap fun a => ascribed a
+
+/-- Two structs with the same places are one type for Lean. It drops the `Head` of `(t : Head).len` and takes the field of the
+struct that `t` has, while a reader looks at the `len` of Head. Nothing of this is left in the term. -/
+def disguised (ctx : InputContext) (first : Nat) (new : Std.HashMap Name ConstantInfo) (r : Reading)
+    (trees : Array Elab.InfoTree) (shown : Array (Name × Syntax)) : IO (Option Refusal) := do
+  for (value, field) in shown.flatMap fun (_, stx) => ascribed stx do
+    let (whole, type) := (value.getRange?, value[3].getRange?)
+    for t in trees do
+      let (written, given) ← t.foldInfoM (init := ([], [])) fun c i (written, given) => do
+        let .ofTermInfo i := i | return (written, given)
+        if i.stx.isOfKind ``Term.typeAscription && i.stx.getRange? == whole then
+          let type ← c.runMetaM i.lctx do instantiateMVars (← Meta.inferType i.expr)
+          return (written, structsIn new r type :: given)
+        if i.stx.getRange? == type then
+          return (structsIn new r (instantiateMVarsCore c.mctx i.expr).1 :: written, given)
+        return (written, given)
+      for a in written do for b in given do
+        let some (a, b) := (a.zip b).find? fun (a, b) => a != b | continue
+        let text (s : Syntax) := (s.getRange?.map fun x => String.Pos.Raw.extract ctx.inputString x.start x.stop).getD ""
+        let pos := value.getPos?.getD 0
+        let taken := match field with
+          | some f => s!" Lean takes `{b ++ f}` here, and a reader can take `{a ++ f}`."
+          | none => ""
+        let but := if text value[3] == a.toString then "" else s!", not `{a}`"
+        return some ⟨pos, s!"`{text value[1]}` in line {(ctx.fileMap.toPosition pos).line + 1 - first} of the author file is written as " ++
+          s!"`{text value[3]}`, but its struct is `{b}`{but}.{taken} Use `{b}` there."⟩
+  return none
+
 /-- `len r` below `Row` means the field `Row.len`, also if the message shows a `def len` beside it, and `step` below `Fast`
 means `Fast.step` beside a `def step`, but only if `Fast.step` stands above. A text that Lean prints would say so, but a match
 or a recursion has no print. So a name is refused if a definition of the author that Lean does not take is in sight, too. A
@@ -1926,15 +1985,6 @@ def crossed (ctx : InputContext) (env : Environment) (first : Nat) (new : Std.Ha
         return if given.size < 2 || out.contains call then out else out.push call
   return out
 
-/-- What a term calls, and with what: `f a b`, `f a <| b`, `f a $ b` and `b |> f a`. -/
-partial def called (stx : Syntax) : Syntax × Array Syntax :=
-  let more (f : Syntax) (args : Array Syntax) := let (g, first) := called f; (g, first ++ args)
-  if stx.isOfKind ``Term.paren then called stx[1]
-  else if stx.isOfKind ``Term.app then more stx[0] stx[1].getArgs
-  else if stx.isOfKind ``«term_<|_» || stx.isOfKind ``«term_$__» then more stx[0] #[stx[stx.getNumArgs - 1]]
-  else if stx.isOfKind ``«term_|>_» then more stx[2] #[stx[0]]
-  else (stx, #[])
-
 /-- The names that `fun` binds, in the order of its arguments. `(b a : U)` is two, and Lean reads it like a call of `b`. -/
 partial def bound (stx : Syntax) : Array Syntax :=
   if stx.isOfKind ``Term.explicitBinder then stx[1].getArgs
@@ -1944,8 +1994,8 @@ partial def bound (stx : Syntax) : Array Syntax :=
 
 /-- Where a `let` or a `fun` binds one of the names `own` of the arguments again. A `let` counts if its value uses another
 argument, as in `let (a, b) := (b, a)` but not in `let a := a + 1`, and a `fun` if it gets something else at once, as in
-`(fun (b a : U) => a - b) a b`. A pattern of a `match` is refused elsewhere. -/
-partial def rebound (own : List Name) (stx : Syntax) : Array Syntax :=
+`(fun (b a : U) => a - b) a b`. With `all`, each one counts. `repeated` refuses a pattern of `match` or `fun |`. -/
+partial def rebound (own : List Name) (all : Bool) (stx : Syntax) : Array Syntax :=
   let name (s : Syntax) := s.getId.eraseMacroScopes
   let mine (pattern : Syntax) := (patternNames pattern).filter fun s => own.contains (name s)
   let pairs (pattern value : Syntax) :=
@@ -1955,16 +2005,18 @@ partial def rebound (own : List Name) (stx : Syntax) : Array Syntax :=
     if stx.isOfKind ``Term.letIdDecl || stx.isOfKind ``Term.letPatDecl then
       let left := if stx.isOfKind ``Term.letIdDecl then stx[0][0] else stx[0]
       (pairs left stx[4]).flatMap fun (p, v) => (mine p).filter fun s =>
-        (v.find? fun t => t.isIdent && own.contains (name t).getRoot && (name t).getRoot != name s).isSome
+        all || (v.find? fun t => t.isIdent && own.contains (name t).getRoot && (name t).getRoot != name s).isSome
     else
       let (f, args) := called stx
       if f.isOfKind ``Term.fun && f[1].isOfKind ``Term.basicFun then
-        ((f[1][0].getArgs.flatMap bound).zip args).flatMap fun (p, v) => (pairs p v).flatMap fun (p, v) =>
+        let names := f[1][0].getArgs.flatMap bound
+        if all then names.flatMap mine else (names.zip args).flatMap fun (p, v) => (pairs p v).flatMap fun (p, v) =>
           (mine p).filter fun s => !(v.isIdent && name v == name s)
       else #[]
-  here ++ stx.getArgs.flatMap (rebound own)
+  here ++ stx.getArgs.flatMap (rebound own all)
 
-/-- The same for each definition that the message shows, with the line of the first such name. -/
+/-- The same for each definition that the message shows, with the line of the first such name. After it, every later `let` or
+`fun` with the name of an argument counts, as the second one in `let c := a; let a := b; let b := c`. -/
 def reboundIn (ctx : InputContext) (env : Environment) (first : Nat) (new : Std.HashMap Name ConstantInfo)
     (shown : Array (Name × Syntax)) : Array Json :=
   shown.filterMap fun (decl, stx) => do
@@ -1972,22 +2024,25 @@ def reboundIn (ctx : InputContext) (env : Environment) (first : Nat) (new : Std.
     let equations := if value.isOfKind ``Command.declValEqns then (matched value).flatMap fun
       | (p, none) => patternNames p |>.map (·.getId.eraseMacroScopes)
       | _ => #[] else #[]
-    let found := rebound (((namesOf env new decl).filterMap id).map (·.toName) ++ equations.toList) value
-    let one ← found[0]?
+    let own := ((namesOf env new decl).filterMap id).map (·.toName) ++ equations.toList
+    let place (s : Syntax) := (s.getPos?.getD 0).byteIdx
+    let one ← (rebound own false value).toList.mergeSort (fun a b => place a ≤ place b) |>.head?
+    let found := ((rebound own true value).toList.mergeSort fun a b => place a ≤ place b).filter (place one ≤ place ·)
     return json% { «in»: $(decl.toString), line: $((ctx.fileMap.toPosition (one.getPos?.getD 0)).line + 1 - first),
-                   names: $((found.map (·.getId.eraseMacroScopes.toString)).toList.eraseDups) }
+                   names: $((found.map (·.getId.eraseMacroScopes.toString)).eraseDups) }
 
 /-- What only a second reading of the author's text tells about the definitions that the message shows. -/
 def reread (ctx : InputContext) (env : Environment) (first : Nat) (new : Std.HashMap Name ConstantInfo) (r : Reading)
     (names : Array Name) (shown : Array (Name × Syntax)) : IO (Option Refusal × Array Refusal × Array Json) := do
   let some last := (shown.filterMap fun (decl, stx) =>
-    if (blocks stx).isEmpty && (patternsOf stx).all (patternNames · |>.isEmpty) && !doubtful new r names decl stx &&
+    if (blocks stx).isEmpty && (patternsOf stx).all (patternNames · |>.isEmpty) && !doubtful new r names decl stx && (ascribed stx).isEmpty &&
         !crossable env new r stx then none
     else stx.getTailPos?.map (·.byteIdx)).max? | return (none, #[], #[])
   let trees ← again ctx env last <| IO.userError ("the tool reads the author file a second time to check the " ++
     "names, patterns and tactic blocks in definitions, and this second reading failed. Report this to the tool owner")
   let (bad, doubts) ← repeated trees shown
-  return (bad <|> (← chosen trees shown) <|> (← twofold ctx env first new r trees names shown), doubts,
+  return (bad <|> (← chosen trees shown) <|> (← twofold ctx env first new r trees names shown) <|>
+    (← disguised ctx first new r trees shown), doubts,
     ← crossed ctx env first new r trees shown)
 
 /-- The number that an operand spells: `1`, `1#8`, `(1)` or `(1 : U8)`. -/

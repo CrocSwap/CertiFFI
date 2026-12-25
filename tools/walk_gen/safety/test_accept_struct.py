@@ -426,6 +426,50 @@ def other : Option Token → Head → U32 | some t, h => t.len + h.len.setWidth 
             with self.subTest(model):
                 self.assertEqual(ask(model)["models"], [model])
 
+    def test_a_struct_written_as_another_one(self):
+        """`Token` and `Head` have the same places, so Lean drops the `Head` of `(t : Head).len` and takes `Token.len`."""
+        text = """abbrev U64 := BitVec 64
+abbrev Top := Head
+def direct : Option Token → U32 | some t => (t : Head).len | none => 0
+def oneType : Option Size → U32 | some s => (s : Point).x | none => 0
+def second : Option Token → U32 | some t => (t : Top).len | none => 0
+def option : Option Token → U32 | t => match (t : Option Head) with | some u => u.len | none => 0
+def pair : Option Token → U32 | some t => let p := (t, t); (p : Head × Token).1.len | none => 0
+def later : Option Token → U32 | some t => let u := (t : Head); u.len | none => 0
+def piped : Option Token → U32 | some t => (t : Head) |>.len | none => 0
+def plain (t : Token) : U32 := (t : Head).len
+def honest : Option Token → U32 | some t => (t : Token).len + ((t, 0) : Token × U32).1.len + (t.pos : U64).setWidth 32 | none => (0 : U32)
+def nothing : Option Token → U32 | some t => (match (none : Option Token) with | some u => u.len | none => t.len) | none => 0
+def both : Option Token → Head → U32 | some t, h => (t : Token).len + (h : Head).pos | none, h => (h : Top).pos
+"""
+        self.LAYOUT += self.HEAD + "  struct Point size 8 [x : U32 @ 0, y : U32 @ 4]\n  struct Size size 8 [y : U32 @ 0, x : U32 @ 4]\n"
+        self.made(self.text(text + self.MODEL))
+        ask = lambda model: test_accept.AcceptTests.answer(self, self.text(text + self.MODEL, model))
+        head, point = ("Token", "Head"), ("Size", "Point")
+        for model, value, written, (taken, other), field in (
+                ("direct", "t", "Head", head, "len"), ("oneType", "s", "Point", point, "x"), ("second", "t", "Top", head, "len"),
+                ("option", "t", "Option Head", head, ""), ("pair", "p", "Head × Token", head, ""), ("later", "t", "Head", head, ""),
+                ("piped", "t", "Head", head, "len"), ("plain", "t", "Head", head, "len")):
+            said = f"Lean takes `{taken}.{field}` here, and a reader can take `{other}.{field}`. " if field else ""
+            but = "" if written == other else f", not `{other}`"
+            with self.subTest(model):
+                with self.assertRaises(ValueError) as caught:
+                    ask(model)
+                line = self.text(text).split("\n").index(next(x for x in text.split("\n") if x.startswith(f"def {model} "))) + 1
+                self.assertEqual(str(caught.exception).split("\n")[0], f"`{value}` in line {line} of the author file is written as "
+                                 f"`{written}`, but its struct is `{taken}`{but}. {said}Use `{taken}` there.")
+        for model in ("honest", "nothing", "both", "tokenLen"):
+            with self.subTest(model):
+                self.assertEqual(ask(model)["models"], [model])
+
+    def test_a_struct_that_stays_in_the_term(self):
+        """Here `Head` is left in the term, and the check that keeps the structs apart refuses it."""
+        self.LAYOUT += self.HEAD
+        for value in ("(let u : Head := t; u.pos)", "((t, 0) : Head × U32).1.pos"):
+            text = self.text(f"def tokenLen : Option Token → U32 | some t => {value} | none => 0\n")
+            with self.subTest(value), self.assertRaisesRegex(ValueError, "does not use the structs as the certify line declares them"):
+                self.answer(text)
+
     def test_names_of_struct_arguments(self):
         """N2 and N3 with two structs of one type."""
         from . import matrix

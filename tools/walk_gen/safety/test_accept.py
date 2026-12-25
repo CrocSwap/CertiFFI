@@ -824,18 +824,29 @@ def fresh (a b : U) : U := let x := b; a - x
 def mapped (a : U) (xs : List U) : List U := xs.map fun x => x + a
 def parts (a b : U) : U := let (a, b) := (a + 1, b + 2); a - b
 def later (a : U) (xs : List U) : U := xs.foldl (fun b a => b + a) a
+def turned (a b : U) : U := let c := a; let a := b; let b := c; a - b
+def early (a b : U) : U := let a := a + 1; let b := a; a - b
 def cross (a b : U) : U := match b, a with | a, b => a - b
+def cased (a b : U) : U := (fun | b, a => a - b) a b
+def more (a b : U) : U := (fun | 0, _ => 0 | b, a => a - b) a b
+def alone (a : U) (xs : List U) : List U := xs.map fun | 0 => a | a => a + 1
+def same (a b : U) : U := (fun | 0, _ => 0 | a, b => a - b) a b
+def orZero (a : U) (x : Option U) : U := (fun | some x => x + a | none => 0) x
+def fold (a : U) (xs : List U) : U := xs.foldl (fun | r, x => r + x) a
 """
         self.build(text + ONE + cert("plusOne"))
+        at = lambda name: next(i for i, line in enumerate(text.split("\n"), 1) if line.startswith(f"def {name} "))
         for model, line, names in (("lambda", 3, "ba"), ("pair", 4, "ab"), ("one", 7, "a"), ("left", 9, "ba"), ("right", 10, "ba"),
-                                   ("dollar", 11, "ba"), ("equations", 14, "a"), ("inner", 15, "b"), ("named", 16, "a")):
+                                   ("dollar", 11, "ba"), ("equations", 14, "a"), ("inner", 15, "b"), ("named", 16, "a"),
+                                   ("turned", at("turned"), "ab"), ("early", at("early"), "b")):
             with self.subTest(model):
                 self.assertEqual(self.answer(text + cert(model))["rebound"], [{"in": model, "line": line, "names": list(names)}])
-        for model in ("usual", "plain", "fresh", "mapped", "parts", "later"):
+        for model in ("usual", "plain", "fresh", "mapped", "parts", "later", "same", "orZero", "fold"):
             with self.subTest(model):
                 self.assertEqual(self.answer(text + cert(model))["rebound"], [])
-        with self.subTest("match"), self.assertRaisesRegex(ValueError, "in this pattern, `a` is a new variable that fits every value"):
-            self.answer(text + cert("cross"))
+        for model, name in (("cross", "a"), ("cased", "b"), ("more", "b"), ("alone", "a")):
+            with self.subTest(model), self.assertRaisesRegex(ValueError, f"in this pattern, `{name}` is a new variable that fits every value"):
+                self.answer(text + cert(model))
 
     def test_arguments_without_a_name(self):
         """N2: Lean calls such an argument `x`, which the author never wrote. An `x` of the author stays."""

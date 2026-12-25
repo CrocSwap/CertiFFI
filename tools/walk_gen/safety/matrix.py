@@ -805,7 +805,8 @@ def decision(log):
         raise RuntimeError("the checker gave no answer")
     if "refused" in answer:
         # Some refusals name the line themselves.
-        place = "" if " of the author file can mean two things: " in answer["refused"] else f"author file line {answer['line']}: "
+        named = re.match(r"(?s)`.*?` in line \d+ of the author file ", answer["refused"])
+        place = "" if named else f"author file line {answer['line']}: "
         raise ValueError(f"{place}{answer['refused']}\n"
                          f"    {answer['text'].strip()}")
     require("failed" not in answer, answer.get("failed"))
