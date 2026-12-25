@@ -174,6 +174,23 @@ class InterruptedTests(unittest.TestCase):
                 gaps = [w for w in (1, 2, 4, 8) if interrupted.no_entry(self.row(tag), w)]
                 self.assertEqual(bool(gaps), "∣ d" in test and tag not in ("strbU", "strbPost", "sturb", "strbReg"))
 
+    def test_what_the_table_rejects_is_refused_earlier(self):
+        """The generator refuses each case that `retryOk` rejects, so every certified function can have the second theorem.
+        If one of these is accepted some day, the guide must say which functions have none."""
+        ret = 0xD65F03C0
+        for text, word in (("ldr x0, [x0], #8", 0xF8408400), ("str x0, [x0], #8", 0xF8008400), ("str x0, [x0, #8]!", 0xF8008C00),
+                           ("ldp x0, x0, [x1]", 0xA9400020), ("ldp x0, x1, [x0], #16", 0xA8C10400),
+                           ("stp x0, x1, [x0], #16", 0xA8810400), ("stp x0, x1, [x0, #-16]!", 0xA9BF0400),
+                           ("register offset, option 0", 0xF8620820), ("sb", 0xD50330FF), ("mrs x0, nzcv", 0xD53B4200),
+                           ("br x1", 0xD61F0020), ("blr x1", 0xD63F0020), ("ldp x0, x1, [x2, #16]!", 0xA9C10440)):
+            with self.subTest(text), self.assertRaises(ValueError):
+                _function("f", 0x1000, (word, ret), ())
+        for text, word in (("ldp w0, w1, [x2]", 0x29400440), ("ldrh w0, [x1]", 0x79400020), ("str x0, [x1]", 0xF9000020),
+                           ("strh w0, [x1]", 0x79000020), ("ldr x0, [x1, x2]", 0xF8626820)):
+            with self.subTest(text):
+                f = _function("f", 0x1000, (word, ret), ())
+                self.assertIsNone(interrupted.no_entry(f.rows[0], f.widths[0]))
+
     @staticmethod
     def row(tag):
         """The instruction with registers of 32 bits (the first field is 0), all different."""
