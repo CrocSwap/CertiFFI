@@ -809,6 +809,21 @@ certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi
         for names in (["balance", "fee"], ["a", "b"], ["x", "fee"], ["fee"], []):
             self.assertIsNone(matrix.reordered(line, names))
 
+    def test_names_with_an_underscore_in_another_order(self):
+        """D4143: `_a` counts as `a`. Only the bare `_` is no name."""
+        line = "certifyDemo.minus(a:U@x0)(b:U@x1)returnsx0frame0keepsabi"
+        for names in (["_b", "_a"], ["_b", "a"], ["b", "_a"], ["__b", "a"]):
+            self.assertEqual(matrix.reordered(line, names), (["a", "b"], names))
+        for names in (["_a", "_b"], ["a", "_b"], ["_", "_"], ["_", "a"], ["_b", "_"], ["_a", "a"]):
+            self.assertIsNone(matrix.reordered(line, names), names)
+        under = line.replace("(a:", "(_a:")
+        self.assertEqual(matrix.reordered(under, ["b", "a"]), (["_a", "b"], ["b", "a"]))
+        self.assertIsNone(matrix.reordered(under, ["a", "b"]))
+        # Side by side, `a` and `_a` are two names.
+        both = line.replace("(b:", "(_a:")
+        self.assertEqual(matrix.reordered(both, ["_a", "a"]), (["a", "_a"], ["_a", "a"]))
+        self.assertIsNone(matrix.reordered(both, ["a", "_a"]))
+
     def test_count_read_as_32_bits(self):
         line = "layout Demo from image using AAPCS64\ncertify Demo.f (xs : roArray U @ x0 length x1) returns x0 frame 0"
         says = "The count in x1 seems to be read as 32 bits, but length x1 means all 64 bits. Use size_t for the count."
@@ -1309,10 +1324,16 @@ class RenamedTests(unittest.TestCase):
         self.assertEqual(matrix.renamed("m", arrays, ["xs", "b"]),
                          "The certify line and `m` use different names: `a` is `xs`. The tool goes by their order, not by "
                          "their names. Check that they mean the same.\n")
-        # One argument of each type, the same names, or a name that starts with _: nothing.
+        # One argument of each type, the same names, also with an underscore, or the bare `_`: nothing.
         self.assertEqual(matrix.renamed("m", "certify Demo.f (x : U @ x0) (k : U32 @ x1) returns x0", ["a", "b"]), "")
         self.assertEqual(matrix.renamed("m", line, ["src", "n"]), "")
-        self.assertEqual(matrix.renamed("m", line, ["_x", "n"]), "")
+        for names in (["_src", "n"], ["_src", "_n"], ["_", "n"], ["_", "_"]):
+            self.assertEqual(matrix.renamed("m", line, names), "", names)
+        self.assertEqual(matrix.renamed("m", line.replace("(n ", "(_n "), ["src", "n"]), "")
+        # D4143: `_x` is a name.
+        self.assertIn("different names: `src` (X0) is `_x`. ", matrix.renamed("m", line, ["_x", "n"]))
+        self.assertIn("different names: `src` (X0) is `_a`, `n` (X1) is `_b`. ", matrix.renamed("m", line, ["_a", "_b"]))
+        self.assertIn("different names: `src` (X0) is `_n`. ", matrix.renamed("m", line, ["_n", "n"]))
 
     def test_in_the_message(self):
         report = dict(stage="complete", status="pass", abi="scalar", renamed=["The certify line and `m` use x.\n"],
