@@ -89,8 +89,6 @@ class StructTextTests(unittest.TestCase):
         self.assertIn("ASSERTION LINES. Paste them below the type in your source, and compile with the same compiler and "
                       "flags. If C and Rust code share the type, compile both sets. The Rust type needs #[repr(C)]. "
                       f"W{struct_text.ORDER}\n", text)
-        # `--interrupted` is refused, so the message must not offer it.
-        self.assertNotIn("With `--interrupted` the tool", text)
 
     def test_words_of_the_table_in_other_cases(self):
         """The guide's table is searched for the words of the message, also if one byte is meant or no place is known."""
@@ -260,8 +258,6 @@ class StructTextTests(unittest.TestCase):
         flag = "  struct Flag size 1 [on : Bool @ 0]\n"
         found, text = run(author(flag, "(f : roStruct Flag @ x0) returns U32 @ x0"), ("ret", 30))
         self.assertTrue(text.startswith("Refused: Demo.f\nFlag.on: unknown field type Bool. Expected U8, "), text)
-        found, text = run(author(TOKEN, "(t : roStruct Token @ x0) returns U32 @ x0"), ("ret", 30), interrupted=True)
-        self.assertEqual(text, "Refused: Demo.f\nThe option `--interrupted` does not work for functions that read structs yet.")
 
     def test_layout_as_in_c(self):
         """What a C programmer writes first. Each answer says what to write."""

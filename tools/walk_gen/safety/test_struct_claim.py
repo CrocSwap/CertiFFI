@@ -32,7 +32,7 @@ class StructAcceptTests(unittest.TestCase):
             modules = certification.generate(None, text, self.NS, author_module=self.NS + ".Author")
         modules["Author"] = rendered(text, self.NS)
         _, interfaces = interfaces_for(text, form(text))
-        asked = dict(symbol="f", model="lenOf", shape=declared_shape(interfaces["f"]), interrupted=False,
+        asked = dict(symbol="f", model="lenOf", shape=declared_shape(interfaces["f"]),
                      code=[0x80001000, [r.word for r in rows]], widths=claim_request(form(text), interfaces, ["f"])[1]["f"],
                      cases=re.findall(r"^theorem \S+\.f\.(\w+)\.witnessed", modules["Witnesses"], re.M))
         self.assertEqual(asked["cases"], ["structCase", "nullCase1"])

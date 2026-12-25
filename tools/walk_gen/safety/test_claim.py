@@ -69,18 +69,21 @@ class ClaimTests(unittest.TestCase):
         self.compile("Author", rendered(author, self.NS))
         self.compile("Gen.Cases", f"import {self.NS}.Gen.Image\n")
         self.compile("Gen.Witnesses", f"import {self.NS}.Author\n")
-        request = dict(symbol="bump", model="plusOne", shape=["BoundShape.mk", False, 0, ["none"], 0, 0], cases=[], interrupted=False,
+        request = dict(symbol="bump", model="plusOne", shape=["BoundShape.mk", False, 0, ["none"], 0, 0], cases=[],
                        code=[AT, words], scalar=dict(bits=bits, result=result, reaches=[]))
         self.asked = [request]
         return decision(self.lean("--run", str(ACCEPT), "accept", self.NS, "Demo", json.dumps([request])).stdout)
 
     def limits(self):
-        """What acceptance finds for the functions of the last request: the form, then the limit."""
+        """What acceptance finds for the functions of the last request: the form, then the limit. What it says about
+        interrupted calls is in `self.interrupted`: with the proof that the code is loaded, then with a proof of something else."""
         accepting(self)
         (self.dir / "scalars.lean").write_text(SCALARS)
         run = self.lean("--run", str(self.dir / "scalars.lean"), json.dumps(self.asked), str(self.dir), self.NS)
         self.assertEqual(run.returncode, 0, run.stdout)
-        return run.stdout.splitlines()
+        lines = run.stdout.splitlines()
+        self.interrupted = [line for line in lines if line.startswith("interrupted: ")]
+        return [line for line in lines if line not in self.interrupted]
 
     def refused(self, reason, *args, **kw):
         with self.assertRaisesRegex(ValueError, reason):
@@ -94,6 +97,7 @@ class ClaimTests(unittest.TestCase):
                 said, limit = self.limits()
                 self.assertRegex(said, f"^bump: {form}\\b")
                 self.assertEqual(limit, f"limit: {len(words)} + 0 n, lower refused ")
+                self.assertEqual(self.interrupted, INTERRUPTED)
 
     def test_limit_of_branches(self):
         """The step count depends on the argument. The limit is the longest way, and it holds for each."""
@@ -179,7 +183,7 @@ class ClaimTests(unittest.TestCase):
         for module, text in made.items():
             self.compile(f"Gen.{module}", text)
         requests = [dict(symbol=n, model="plusOne", shape=["BoundShape.mk", False, 0, ["none"], 0, size],
-                         cases=["scalarCase"] if examples else [], interrupted=False, code=[pc, words], scalar=dict(bits=(64,), result=64, reaches=below))
+                         cases=["scalarCase"] if examples else [], code=[pc, words], scalar=dict(bits=(64,), result=64, reaches=below))
                     for (n, (pc, words)), size, below in zip(bodies.items(), (0, frame), ((), reaches), strict=True)]
         self.asked = requests
         return decision(self.lean("--run", str(ACCEPT), "accept", self.NS, "Demo", json.dumps(requests)).stdout)
@@ -191,6 +195,7 @@ class ClaimTests(unittest.TestCase):
         said = self.limits()
         self.assertRegex(said[2], r"^top: Calls\b")
         self.assertEqual([said[1], said[3]], ["limit: 2 + 0 n, lower refused ", "limit: 6 + 0 n, lower refused "])
+        self.assertEqual(self.interrupted, INTERRUPTED * 2)
         with self.assertRaisesRegex(ValueError, "top: no example shows that a caller can provide the 16 bytes"):
             self.caller()
 
@@ -269,7 +274,7 @@ class ClaimTests(unittest.TestCase):
                      f"⟨0, some 1, 0, 0⟩ zero := {self.NS}.Demo.bump.prove _ _ _\nend Demo.bump\n")
         self.compile("Gen.Cases", f"import {self.NS}.Gen.Image\n")
         self.compile("Gen.Witnesses", f"import {self.NS}.Author\n")
-        request = dict(symbol="bump", model="zero", shape=shape, cases=[], interrupted=False, code=[AT, words], widths=["array", [size], 64, []])
+        request = dict(symbol="bump", model="zero", shape=shape, cases=[], code=[AT, words], widths=["array", [size], 64, []])
         return decision(self.lean("--run", str(ACCEPT), "accept", self.NS, "Demo", json.dumps([request])).stdout)
 
     def test_right_arrays(self):
@@ -335,6 +340,7 @@ LIMITS = {
     "overlap": (2, 6), "record": (4, 9), "struct": (3, 0), "fill": (3, 4), "fill to end": (3, 3), "copy": (3, 4),
     "mixed widths": (2, 4), "update": (2, 5), "combine": (3, 7), "combine in place": (3, 7),
 }
+INTERRUPTED = ["interrupted: proved", "interrupted: the access plan is not shown to be the one of the code"]
 LIMIT = """import accepting
 open Lean PageOne in
 unsafe def limit (env : Kernel.Environment) (c : Compared) : IO Unit := do
@@ -349,6 +355,16 @@ unsafe def limit (env : Kernel.Environment) (c : Compared) : IO Unit := do
     let less ← lower (l.a - 1) l.b
     let flatter ← if l.b == 0 then pure "" else lower l.a (l.b - 1)
     IO.println s!"limit: {l.a} + {l.b} n, lower {less} {flatter}"
+
+/-- The theorem on interrupted calls. `loaded` is the generated proof that the code is loaded. A proof of something else
+must not do, and neither must the claim of another function. -/
+unsafe def interruption (env : Kernel.Environment) (c : Compared) (loaded : Option (Name × (Expr → Expr))) : IO Unit := do
+  let ask (c : Compared) (loaded) : IO String := do
+    let found := match ← always env `Always c with | (.ok _, _) => true | _ => false
+    return match ← interruptible env `Interrupted c found loaded with | .ok _ => "proved" | .error why => why
+  IO.println s!"interrupted: {← ask c loaded}"
+  if let some (_, statement) := loaded then
+    IO.println s!"interrupted: {← ask c (some (``trivial, statement))}"
 """
 SCALARS = LIMIT + """
 open Lean PageOne in
@@ -356,14 +372,17 @@ unsafe def main (args : List String) : IO Unit := do
   let [asked, root, ns] := args | return
   initSearchPath (← findSysroot)
   searchPathRef.modify (System.FilePath.mk root :: ·)
-  let env := (← importModules #[{ module := ns.toName ++ `Gen.Witnesses }, { module := `CertiFFI.Card.Entry.CallSafety.StepLimit }]
-    {} 0).toKernelEnv
+  let env := (← importModules #[{ module := ns.toName ++ `Gen.Witnesses }, { module := `CertiFFI.Card.Entry.CallSafety.StepLimit },
+    { module := `CertiFFI.Card.Entry.CallSafety.InterruptedClaim }] {} 0).toKernelEnv
   let all ← IO.ofExcept (requests asked)
   for r in all do
     let some (bits, result, reaches) := r.scalar | IO.println "not scalar"
     let c ← scalarClaim env ns.toName `Demo all r bits result reaches
     IO.println s!"{r.symbol}: {c.text}"
     limit env c
+    let fn := ns.toName ++ `Demo ++ r.symbol
+    let plan := if (env.find? (fn ++ `jointPlan)).isSome then fn ++ `linked else fn ++ `loaded
+    interruption env c ((env.find? plan).map fun u => (plan, planStatement ns.toName `Demo all u.type))
 """
 COMPARE = LIMIT + """
 open Lean PageOne in
@@ -373,6 +392,7 @@ unsafe def main (args : List String) : IO Unit := do
   searchPathRef.modify (System.FilePath.mk root :: ·)
   let env := (← importModules #[{ module := `Check.Gen.Image }, { module := `CertiFFI.Card.Entry.CallSafety.Claim },
     { module := `CertiFFI.Card.Entry.CallSafety.StepLimit },
+    { module := `CertiFFI.Card.Entry.CallSafety.InterruptedClaim },
     { module := `CertiFFI.Card.Entry.CallSafety.StructClaim }, { module := `CertiFFI.Card.Entry.CallSafety.StructCertify }]
     {} 0).toKernelEnv
   for j in ← IO.ofExcept (Json.parse asked >>= (·.getArr?)) do
@@ -389,6 +409,7 @@ unsafe def main (args : List String) : IO Unit := do
         env.addDeclCore 0 0 (.axiomDecl { name, levelParams := [], type, isUnsafe := false }) none
       let .ok env := (assume env `f domain).bind (assume · given c.claim) | IO.println "no axiom"
       limit env { c with proof := mkConst given }
+      interruption env { c with proof := mkConst given } none
     | .error e => IO.println s!"{if toString e == noClaim r then "not compared" else "refused"}: {e}"
 """
 
@@ -434,7 +455,7 @@ class ComparedTests(unittest.TestCase):
         _, interfaces = interfaces_for(text, kind)
         _, widths = claim_request(kind, interfaces, list(interfaces))
         rows = test_premises.listing(*ops, encodings=test_premises.ENCODINGS) if isinstance(ops[0], tuple) else ops
-        asked = dict(symbol="f", model="f", shape=declared_shape(interfaces["f"]), cases=[], interrupted=False,
+        asked = dict(symbol="f", model="f", shape=declared_shape(interfaces["f"]), cases=[],
                      code=[0x80001000, [row.word for row in rows]], widths=widths["f"])
         accepting(self)
         (self.dir / "compare.lean").write_text(COMPARE)
@@ -443,7 +464,8 @@ class ComparedTests(unittest.TestCase):
         self.assertEqual(run.returncode, 0, run.stdout)
         lines = run.stdout.splitlines()
         self.limits = [line for line in lines if line.startswith("limit: ")]
-        return [line for line in lines if line not in self.limits]
+        self.interrupted = [line for line in lines if line.startswith("interrupted: ")]
+        return [line for line in lines if line not in self.limits + self.interrupted]
 
     def test_forms(self):
         def other(**new):
@@ -464,6 +486,8 @@ class ComparedTests(unittest.TestCase):
                     a, b = LIMITS[name]
                     lower = "refused refused" if b else "refused "
                     self.assertEqual(self.limits, [f"limit: {a} + {b} n, lower {lower}" if a else "limit: none, decreases"])
+                    # The theorem itself is accepted. This harness has no generated proofs, so the next step stops.
+                    self.assertEqual(self.interrupted, ["interrupted: no proof that the code is loaded with its access plan"])
                     self.assertEqual(len(wrong), 4)
                     for answer in wrong:
                         self.assertRegex(answer, "^refused: f: the request does not fit the shape")
@@ -529,7 +553,7 @@ class FalseHeaderTests(unittest.TestCase):
         _, interfaces = interfaces_for(text, form(text))
         scalars, widths = claim_request(form(text), interfaces, ["f"])
         abi = interfaces["f"]
-        asked = dict(symbol="f", model=name, shape=declared_shape(abi), interrupted=False, code=[0x80001000, [r.word for r in rows]],
+        asked = dict(symbol="f", model=name, shape=declared_shape(abi), code=[0x80001000, [r.word for r in rows]],
                      cases=re.findall(r"^theorem \S+\.f\.(\w+)\.witnessed", modules["Witnesses"], re.M))
         asked |= dict(scalar=dict(bits=abi.input_bits, result=abi.result_bits, reaches=[])) if scalars else dict(widths=widths["f"])
         self.assertTrue(asked["cases"])

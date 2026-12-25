@@ -456,7 +456,7 @@ def missing(modules, name, text):
     return list(dict.fromkeys(bad))
 
 
-def message(name):
+def message(name, **more):
     """The pass message for one shape, from a report as matrix.run_case fills it."""
     kind, header, _ = SHAPES[name]
     names = [function for function, _ in contracts(header)]
@@ -470,7 +470,8 @@ def message(name):
         apart=apart, reaches={"f": [n for n in names if n != "f"]} if len(names) > 1 else {},
         accepted={"certificates": [{"theorem": f"Demo.{n}.certified", "model": n} for n in names],
                   "claims": [f"{n}: compared" for n in names],
-                  "interface": [re.sub(r"\s", "", line) for line in header.split("\n") if line.startswith("certify")]}))
+                  "interface": [re.sub(r"\s", "", line) for line in header.split("\n") if line.startswith("certify")]},
+        **more))
 
 
 def generate(header, ops):
@@ -868,13 +869,7 @@ class TimeTests(unittest.TestCase):
         self.assertEqual(len({kind for kind, _, _ in SHAPES.values()}), 10)
         for name in SHAPES:
             plain = message(name)
-            if SHAPES[name][0] == "struct":  # `--interrupted` is refused for it.
-                self.assertEqual(plain.count(matrix.TIME), 1)
-                self.assertLess(plain.index(matrix.TIME), plain.index("WHAT IS PROVED"))
-                continue
-            interrupted = matrix.summary(PASSES | dict(
-                abi=SHAPES[name][0], interrupted=dict(symbols=["f"], missing={}),
-                accepted=dict(certificates=[{"theorem": "Demo.f.certified", "model": "f"}], claims=["f: compared"])))
+            interrupted = message(name, interrupted=dict(symbols=["f"], missing={}))
             for text in (plain, interrupted):
                 with self.subTest(name, interrupted=text is interrupted):
                     self.assertEqual(text.count(matrix.TIME), 1)

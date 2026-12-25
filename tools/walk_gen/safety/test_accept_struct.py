@@ -98,8 +98,7 @@ theorem {null}.witnessed : {null}.Result _root_.Demo.bump.certified := trivial
                                f"    (_ : {space}.Spec {self.NS}.image {space}.abi model) : Prop := True\n"
                                for case in ("structCase", "nullCase1")))
         self.compile("Gen.Witnesses", witnesses or self.witnesses())
-        request = dict(symbol="bump", model="zero", shape=shape or self.shape(), cases=["structCase", "nullCase1"],
-                       interrupted=False, code=[self.AT, self.WORDS], widths=["struct", [], 32, []])
+        request = dict(symbol="bump", model="zero", shape=shape or self.shape(), cases=["structCase", "nullCase1"], code=[self.AT, self.WORDS], widths=["struct", [], 32, []])
         request.update(more)
         request = {k: v for k, v in request.items() if v is not None}
         return self.judge(request)
@@ -228,7 +227,6 @@ abbrev Pair.tag (x : Pair) : BitVec 32 := x.2.2.1[0]
                             ("one too many", ["structCase", "nullCase1", "nullCase2"])):
             with self.subTest(name):
                 self.refused("the examples should be structCase, nullCase1, but the request|witnessed uses", cases=cases)
-        self.refused("not supported for structs", interrupted=True)
 
     def test_struct_header(self):
         """Request, author and image agree on a struct whose size is no multiple of its alignment."""
@@ -298,7 +296,7 @@ abbrev Pair.tag (x : Pair) : BitVec 32 := x.2.2.1[0]
         self.compile("Author", rendered(HEAD + ONE + cert("plusOne"), self.NS))
         self.compile("Gen.Cases", f"import {self.NS}.Gen.Image\n")
         self.compile("Gen.Witnesses", f"import {self.NS}.Author\n")
-        request = dict(symbol="bump", model="plusOne", shape=self.shape(), cases=["structCase"], interrupted=False,
+        request = dict(symbol="bump", model="plusOne", shape=self.shape(), cases=["structCase"],
                        code=[self.AT, self.WORDS], widths=["struct", [], 32, []])
         with self.assertRaisesRegex(ValueError, r"replaying declaration '.*Claim\.ReadsBlocks'"):
             self.judge(request)
@@ -380,8 +378,7 @@ class RealStructTests(unittest.TestCase):
 
         self.made(text, change)
         abi = struct_spec.interfaces(text)[1]["f"]
-        asked = dict(symbol="f", model=model, shape=matrix.declared_shape(abi), cases=list(matrix.witnessed("struct", abi)),
-                     interrupted=False, code=[self.AT, self.WORDS], widths=matrix.claim_request("struct", {"f": abi}, ["f"])[1]["f"])
+        asked = dict(symbol="f", model=model, shape=matrix.declared_shape(abi), cases=list(matrix.witnessed("struct", abi)), code=[self.AT, self.WORDS], widths=matrix.claim_request("struct", {"f": abi}, ["f"])[1]["f"])
         return self.judge({**asked, **request})
 
     def test_real_struct(self):

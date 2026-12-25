@@ -26,6 +26,8 @@ from ..encodings import require
 
 # It imports Claim.lean.
 CLAIM = "CertiFFI.Card.Entry.CallSafety.StepLimit"
+# Acceptance needs it for the theorem on interrupted calls.
+INTERRUPTED_CLAIM = "CertiFFI.Card.Entry.CallSafety.InterruptedClaim"
 ARRAY_CALLS = "CertiFFI.Card.Entry.CallSafety.ArrayCalls"    # Claim.ArrayCalls, in a module of its own.
 CERTIFY = "CertiFFI.Card.Entry.CallSafety.Certify"
 # The search header has a module of its own. Both declare syntax in the namespace above.
@@ -214,8 +216,6 @@ SHOWN = 60  # Lines of the author file in the pass message. The result file has 
 
 # R3 17a8 (2): the model under PASS was judged by nobody.
 UNJUDGED = "The tool does not check that this model is what was asked for. Compare the two yourself.\n"
-FIRST_ONLY = ("Only the second theorem, about interrupted calls, failed. Without `--interrupted` you may still "
-              "get the certificate for runs without interruption. It says nothing about interrupted calls.")
 
 
 PROOF = ("This pass rests on a proof in the author file. This proof has {lines}. Lean has checked it. It adds no "
@@ -1237,22 +1237,26 @@ def summary(report):
 
 
 # The guide holds the full list. `At` in the theorem is the exact condition.
+# DRAFT (D4271): the words wait for review-citable-ccbd and Doug.
 INTERRUPTED = (
     "for more than the certificate: a GB10 core under Linux at EL2, declared memory in "
-    "ordinary RAM with no second mapping of a writable byte, no other thread taking part, no instruction "
+    "ordinary RAM with no second mapping of a writable byte, no instruction "
     "fetched through an address translation that the architecture leaves open, and a kernel that gives back "
-    "the same registers, declared memory and processor settings after every interruption. During the call nobody "
-    "else, such as another core or a device, may change memory that this process can read, code that it can "
-    "execute or its page tables. The guide names the exceptions, for example Linux's own time page, the access flag "
-    "in a page table entry, and pages that Linux takes away for a while. The processor and "
+    "the same registers, declared memory and processor settings after every interruption. During the call nobody else "
+    "changes the declared memory, its pages or their permissions. Other threads may use, map and unmap other ordinary "
+    "memory. No thread maps device memory, such as GPU memory, or a new executable page with BTI, as dlopen of some "
+    "libraries does. The declared memory contains the code. The processor and "
     "Linux must behave as our models describe. These and the further conditions in the guide are assumed, not "
-    "proved. The full conditions are Entry and Physical in CertiFFI/Card/Entry/Interrupted.lean "
-    "and Fetches in CertiFFI/Card/Interrupt/Entry/Actual.lean. Under them, every "
-    "execution that returns has, at its first return, the same user registers (of the vector registers only "
-    "the low 128 bits) and declared memory as the certified run, and on the way none of its instructions "
-    "changes any byte that the program can read and that lies outside the area the certificate allows. A "
+    "proved. The full conditions are Entry and Physical in CertiFFI/Card/Entry/Interrupted.lean, "
+    "Others in CertiFFI/Card/Interrupt/Entry/Shared.lean "
+    "and Fetches in CertiFFI/Card/Interrupt/Entry/Actual.lean. Under them, every execution, however often it is "
+    "interrupted and also if it has not returned yet, stays within the limit on instructions above if one is shown, "
+    "and none of its instructions "
+    "changes any byte that the program can read and that lies outside the area the certificate allows. At its first "
+    "return it has the same user registers (of the vector registers only "
+    "the low 128 bits) and declared memory as the certified run. A "
     "signal handler on this thread, a debugger that changes registers and a system call are not covered. It "
-    "does not promise that the execution returns. About an execution that never returns, it says nothing.")
+    "does not promise that the execution returns.")
 READ_INTERRUPTED = "Read \"Interrupted runs\" in docs/MATRIX.md before you rely on it."
 # Hint E: only if the model has one of the signs on words.
 # Hint E (D3914, R3's words; D3922): each sign on words, and where the other reading stands. No form of our own: a
@@ -1340,12 +1344,8 @@ def uninterrupted(report):
                "signal.")
     nothing = ("On Linux an interrupt can come at any time. For a call that is interrupted this pass proves nothing. "
                "That is a limit of the proof, not a fault found in your function.")
-    if report.get("abi") == "struct":
-        return f"This pass covers only {without} {nothing} {struct_text.INTERRUPTED}\n"
     if "interrupted" not in report:
-        # message-4 (D3979): what `--interrupted` covers, and that signals stay out.
-        return (f"This pass covers only {without} {nothing} With `--interrupted` "
-                "the tool also tries to prove what holds after interrupts and page faults, but not after signals.\n")
+        return f"This pass covers only {without} {nothing}\n"
     asked = report["interrupted"]
     if not asked.get("symbols"):
         return (f"This pass covers only {without} {nothing} The tool found no "
@@ -2147,16 +2147,14 @@ def conditions(report):
 def interrupted_runs(report):
     """INTERRUPTED RUNS and NO RESULT FOR INTERRUPTED RUNS, as before message-4."""
     asked = report.get("interrupted", {"symbols": (), "missing": {}})
-    # The full name of the theorem, as Lean has it (known-open 16).
-    full = {c["theorem"].split(".")[-2]: c["theorem"].rsplit(".", 1)[0] for c in report["accepted"]["certificates"]}
-    proved = [f"{full.get(fn, fn)}.interrupted" for fn in asked["symbols"]]
+    proved = asked["symbols"]
     ask = "This theorem asks" if len(proved) == 1 else "These theorems ask"
-    head = (f"a second theorem, {proved[0]}, compares interrupted executions with the certified run. It is "
-            "proved only under the assumptions below. Its statement is built from the exact statement of the certificate, but "
-            "it is not itself compared with a claim of the library." if len(proved) == 1 else
-            f"second theorems, {', '.join(proved)}, compare interrupted executions with the certified runs. They "
-            "are proved only under the assumptions below. Their statements are built from the exact statements "
-            "of the certificates, but they are not themselves compared with a claim of the library.")
+    head = ("a second theorem compares interrupted executions with the certified run. It is proved only under the "
+            "assumptions below. Acceptance builds it from the claim of the library that the certificate was "
+            "compared with, and the kernel checks it." if len(proved) == 1 else
+            f"for each of {', '.join(proved)}, a second theorem compares interrupted executions with the certified run. "
+            "They are proved only under the assumptions below. Acceptance builds them from the claims of the library "
+            "that the certificates were compared with, and the kernel checks them.")
     # Row 69 (R3 row69.txt, D4044): directly before the pointer to the guide.
     together = ("The tool does not check that all these conditions can hold at the same time for your function. If "
                 "they can't, the second theorem says nothing." if len(proved) == 1 else
@@ -2172,8 +2170,10 @@ def interrupted_runs(report):
         for fn in asked["symbols"] if fn in report.get("reaches", {}))
     text = f"INTERRUPTED RUNS: {head} {ask} {INTERRUPTED} {inside}{together} {READ_INTERRUPTED}\n" if proved else ""
     return text + "".join(
-        f"NO RESULT FOR INTERRUPTED RUNS of {fn}: word {gap['word']} ({gap['instruction']})"
-        f"{'' if gap['function'] == fn else ' in ' + gap['function'] + ', which it reaches'}: {gap['reason']}. "
+        f"NO RESULT FOR INTERRUPTED RUNS of {fn}: "
+        + (f"word {gap['word']} ({gap['instruction']})"
+           f"{'' if gap['function'] == fn else ' in ' + gap['function'] + ', which it reaches'}: " if "word" in gap else "")
+        + f"{gap['reason']}. "
         "The certificate above covers runs without interruption only.\n"
         for fn, gap in asked["missing"].items())
 
@@ -2323,23 +2323,16 @@ def _summary(report):
             if hint := report.get("structs", {}).get("hint"):
                 return f"Author check failed.\n{hint}\nLean's own text is in {report['author_errors']}."
             return "Author check failed. See " + report.get("author_errors", "Author.log")
-        if stage in ("Gen.Paths", "Gen.Image", "Gen.Cases", "Gen.Witnesses", "Gen.Retry", "Gen.Interrupted"):
+        if stage in ("Gen.Paths", "Gen.Image", "Gen.Cases", "Gen.Witnesses"):
             if report.get("taken_name"):
                 return f"Check failed at {stage}. {report['taken_name']}"
-            # The certificate and its examples are built before these two.
-            weaker = "\n" + FIRST_ONLY if stage in ("Gen.Retry", "Gen.Interrupted") else ""
             if report.get("generated_timeout"):
                 return (f"Tool limit or tool fault in {stage}. The checker's generated proof ran out of its budget. A long "
                         "function can cause this. So can certain instructions, even in a short function. So can a fault of "
                         "the tool in the proof it wrote. A pass-2 proof cannot fix this. If the function is long, try a "
                         "smaller one or another compiler setting: in one test gcc -O2 passed where clang did not. If it is "
-                        f"short, or if that does not help, report {stage}.log to the tool owner." + weaker)
+                        f"short, or if that does not help, report {stage}.log to the tool owner.")
             if report.get("generated_error"):
-                if stage in ("Gen.Retry", "Gen.Interrupted"):
-                    # The certificate and its examples have compiled, so the types fit the code.
-                    return (f"Tool limit or tool fault in {stage}. Lean rejected the checker's generated proof. A pass-2 "
-                            "proof cannot "
-                            f"fix this. Report {stage}.log to the tool owner." + weaker)
                 return (f"Tool limit or tool fault in {stage}. Lean rejected the checker's generated proof. A pass-2 "
                         "proof cannot fix this. The tool may have written a wrong proof: then it is a fault of the tool, not "
                         "of your file. Or the types in the certify line may not fit the code. Check them, but change them "
@@ -2673,7 +2666,7 @@ def kept_at_most(claims):
                                        f"keep x{KEPT} to x30. Report this to the tool owner")
 
 
-def run_case(elf, source_file, attempt, out, ns, gen, result, interrupted=False):
+def run_case(elf, source_file, attempt, out, ns, gen, result):
     try:
         text = source_file.read_bytes().decode("utf-8")
         result["author_lines"] = text.count("\n") + (not text.endswith("\n"))
@@ -2684,7 +2677,6 @@ def run_case(elf, source_file, attempt, out, ns, gen, result, interrupted=False)
         if struct_spec.declared(text):
             # Decided before the header is read, so that a refused header names its function too.
             result["structs"] = dict(function=struct_text.function(text))
-            require(not interrupted, struct_text.INTERRUPTED)
         source, layout, names, arr = author(text, ns, attempt)
         require(not (why := other_reading(text)), why)
         name = names[-1]
@@ -2763,15 +2755,6 @@ def run_case(elf, source_file, attempt, out, ns, gen, result, interrupted=False)
             result["structs"]["unread"] = struct_text.unread(interfaces[name], full["Image"])
         if kind is None and known_call.LIBRARY in full["Image"]:
             result["calls"] = True
-        if interrupted:
-            # Decided before Lean starts. After this, a theorem that is announced must be proved.
-            extra, gaps = interrupts.emit(full["Image"], certification.listings(elf, text, names), ns, layout,
-                                         ns+".Author")
-            result["interrupted"] = dict(symbols=[fn for fn in names if fn not in gaps],
-                                         missing={fn: vars(gap) for fn, gap in gaps.items()})
-            full.update(extra)
-            if extra:
-                result["interrupted"]["statements"] = interrupts.statements(extra["Retry"], f"{ns}.{layout}")
         put("Author", source.encode())
         for key, body in full.items():
             put("Gen."+key, body.encode())
@@ -2855,9 +2838,6 @@ def run_case(elf, source_file, attempt, out, ns, gen, result, interrupted=False)
         result.update(name_hints(reading["models"], reading["certify"], parameters, calls, second))
         build("Gen.Cases")
         build("Gen.Witnesses")
-        if "Interrupted" in full:
-            build("Gen.Retry")
-            build("Gen.Interrupted")
         result["stage"] = "acceptance"
         _, interfaces = interfaces_for(text, kind)
         rows = {}
@@ -2865,14 +2845,13 @@ def run_case(elf, source_file, attempt, out, ns, gen, result, interrupted=False)
             rows = {fn: f.rows for fn, f in linked.load_image(elf, interfaces).items()}
             result["lookups"] = [fn for fn in names if len(witnessed(kind, interfaces[fn], rows[fn])) == 2
                                  and interfaces[fn].length is None]
-        lifted = result.get("interrupted", {}).get("symbols", ())
-        request = [dict(symbol=fn, model=model, shape=declared_shape(interfaces[fn]), interrupted=fn in lifted,
+        request = [dict(symbol=fn, model=model, shape=declared_shape(interfaces[fn]),
                         cases=[k if kind == "struct" else k+"Case"
                                for k in witnessed(kind, interfaces[fn], rows.get(fn, ()))])
                    for fn, model in zip(names, reading["models"], strict=True)]
         scalars, widths = claim_request(kind, interfaces, names)
         if scalars or widths:
-            record_command(out, "Claim", [*lake, "build", CLAIM, *([ARRAY_CALLS] if any(
+            record_command(out, "Claim", [*lake, "build", CLAIM, INTERRUPTED_CLAIM, *([ARRAY_CALLS] if any(
                 form == "calls" for form, *_ in widths.values()) else [])], result)
         called = {}
         if scalars or any(form == "calls" for form, *_ in widths.values()):
@@ -2912,14 +2891,16 @@ def run_case(elf, source_file, attempt, out, ns, gen, result, interrupted=False)
         kept_at_most(accepted["claims"])
         require([x["symbol"] for x in accepted["limits"]] == list(names),
                 "the tool did not look for a limit on instructions for every function. Report this to the tool owner")
+        require([x["symbol"] for x in accepted["interrupted"]] == list(names),
+                "the tool did not look for a result about interrupted calls for every function. Report this to the tool owner")
+        result["interrupted"] = interrupts.report(accepted["interrupted"], certification.listings(elf, text, names))
         if "mirrors" in result:
             require(digest(out / "mirrors.json") == result["mirrors"], "local mirror options changed")
         require(accepted["certificates"] == [
             dict(theorem=f"{layout}.{r['symbol']}.certified", model=r["model"]) for r in request],
             "unexpected certificate or model")
         theorems = {t for r in request for t in (f"{layout}.{r['symbol']}.certified", *(
-            f"{ns}.Concrete.{r['symbol']}.{case}.witnessed" for case in r["cases"]),
-            *([f"{layout}.{r['symbol']}.interrupted"] if r["interrupted"] else []))}
+            f"{ns}.Concrete.{r['symbol']}.{case}.witnessed" for case in r["cases"]))}
         require(set(accepted["theorems"]) == theorems, "unexpected theorem inventory")
         accepted["interface"] = reading["certify"]
         result.update(stage="complete", status="pass", accepted=accepted)
@@ -2971,8 +2952,7 @@ def prepare_folder(folder, out):
         require(folder.is_dir(), "expected a generated source directory")
         require(not subprocess.check_output(["git", "ls-files", "-z", "--", str(folder)]),
                 "refusing to move tracked sources")
-        allowed = {"Author.lean", "Gen/Paths.lean", "Gen/Image.lean", "Gen/Cases.lean", "Gen/Witnesses.lean",
-                   "Gen/Retry.lean", "Gen/Interrupted.lean"}
+        allowed = {"Author.lean", "Gen/Paths.lean", "Gen/Image.lean", "Gen/Cases.lean", "Gen/Witnesses.lean"}
         for path in folder.rglob("*"):
             name = path.relative_to(folder).as_posix()
             require(not path.is_symlink() and ((name == "Gen" and path.is_dir()) or
@@ -2988,8 +2968,6 @@ def main():
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--head", required=True)
     parser.add_argument("--pass", dest="attempt", type=int, choices=(1, 2), default=1)
-    parser.add_argument("--interrupted", action="store_true",
-                        help="also prove f.interrupted where every instruction has a retry proof")
     opts = parser.parse_args()
     elf, user, out = opts.elf.resolve(), opts.author.resolve(), opts.out.resolve()
     require(Path("lakefile.toml").is_file(), "run at checkout root")
@@ -3040,7 +3018,7 @@ def main():
         owned = True
         ns = "CertiFFI.Programs."+top
         result["namespace"] = ns
-        note = run_case(elf, user, opts.attempt, out, ns, folder, result, opts.interrupted)
+        note = run_case(elf, user, opts.attempt, out, ns, folder, result)
         for module, expected in result["sources"].items():
             path = folder.joinpath(*module.split(".")).with_suffix(".lean")
             require(digest(path) == digest(out/(module+".lean")) == expected, "generated file changed")

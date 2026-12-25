@@ -145,8 +145,7 @@ class CodeTests(unittest.TestCase):
         self.env["LEAN_PATH"] = ":".join(map(str, (self.dir, BUILT, *PACKAGES)))
 
     def ask(self, *code, symbol="bump"):
-        item = dict(symbol=symbol, model="plusOne", shape=["BoundShape.mk", False, 0, ["none"], 0, 0], cases=[],
-                    interrupted=False)
+        item = dict(symbol=symbol, model="plusOne", shape=["BoundShape.mk", False, 0, ["none"], 0, 0], cases=[])
         item["code"] = code or "not compared"
         return decision(self.lean("--run", str(ACCEPT), "accept", self.NS, "Demo", json.dumps([item])).stdout)
 

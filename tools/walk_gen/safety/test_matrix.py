@@ -496,7 +496,7 @@ certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi
             asked = json.loads(command[-1])
             return json.dumps({"code": [r["symbol"] for r in asked if r["code"] != "not compared"],
                                "claims": claims, "unclaimed": left,
-                               "limits": [{"symbol": "bump", "constant": 2, "each": 0}],
+                               "limits": [{"symbol": "bump", "constant": 2, "each": 0}], "interrupted": [{"symbol": "bump"}],
                                "certificates": [{"theorem": "Demo.bump.certified", "model": "plusOne"}],
                                "theorems": ["Demo.bump.certified"]})
 
@@ -538,7 +538,7 @@ certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi
                    "proofs": [], "theorems": []}
         answers = {"syntax": reading, "model": {**reading, "shown": [], "parameters": [["x"]], "unsure": [], "calls": [], "rebound": []},
                    "acceptance": {"code": ["bump"], "claims": ["bump: Scalar, keeps x9 to x30"], "unclaimed": [],
-                                  "limits": [{"symbol": "bump", "constant": 2, "each": 0}],
+                                  "limits": [{"symbol": "bump", "constant": 2, "each": 0}], "interrupted": [{"symbol": "bump"}],
                                   "certificates": [{"theorem": "Demo.bump.certified", "model": "plusOne"}],
                                   "theorems": ["Demo.bump.certified"]}}
         # `lake env` turns a signal of its child into 128 + the number of the signal.
@@ -610,6 +610,7 @@ certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi
                     return ""
                 asked.extend(json.loads(command[-1]))
                 return json.dumps({"code": names, "claims": claims, "unclaimed": [], "limits": [dict(symbol=n, constant=9, each=5) for n in names],
+                                   "interrupted": [dict(symbol=n) for n in names],
                                    "certificates": [{"theorem": f"Demo.{n}.certified", "model": m}
                                                     for n, m in zip(names, models)],
                                    "theorems": [t for n in names for t in (f"Demo.{n}.certified", *(
@@ -954,27 +955,13 @@ certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi
         for word in ("Type mismatch", "(deterministic) timeout at `whnf`"):
             log = ("info: IsaWitness/Old.lean:10:0: hook threw: (deterministic) timeout at `whnf`\n"
                    "Old.name\tfail\tmaximum recursion depth has been reached\n"
-                   f"error: Test/Gen/Retry.lean:84:30: {word}\n  h\n"
+                   f"error: Test/Gen/Cases.lean:84:30: {word}\n  h\n"
                    "info: IsaWitness/Old.lean:11:0: (deterministic) timeout\n")
-            report = dict(stage="Gen.Retry", status="command_failed", commands={})
+            report = dict(stage="Gen.Cases", status="command_failed", commands={})
             with TemporaryDirectory() as tmp, self.assertRaises(RuntimeError):
-                record_command(Path(tmp), "Gen.Retry", [sys.executable, "-c", f"print({log!r}); raise SystemExit(1)"], report)
+                record_command(Path(tmp), "Gen.Cases", [sys.executable, "-c", f"print({log!r}); raise SystemExit(1)"], report)
             self.assertEqual("ran out of its budget" in summary(report), "timeout" in word)
             self.assertEqual("Lean rejected" in summary(report), "timeout" not in word)
-        # When these are built, the certificate has compiled. Do not send the user back to its types.
-        for stage in ("Gen.Retry", "Gen.Interrupted"):
-            text = summary(dict(stage=stage, status="command_failed", generated_error=True))
-            self.assertIn("rejected the checker's generated proof", text)
-            self.assertIn(f"Report {stage}.log", text)
-            self.assertNotIn("may not fit the code", text)
-            self.assertNotIn("program may be wrong", text)
-            for why in ("generated_error", "generated_timeout"):
-                self.assertTrue(summary({"stage": stage, "status": "command_failed", why: True}).endswith(
-                    "\nOnly the second theorem, about interrupted calls, failed. Without `--interrupted` you may still get "
-                    "the certificate for runs without interruption. It says nothing about interrupted calls."))
-        for stage in ("Gen.Paths", "Gen.Image", "Gen.Cases", "Gen.Witnesses"):
-            for why in ("generated_error", "generated_timeout"):
-                self.assertNotIn("second theorem", summary({"stage": stage, "status": "command_failed", why: True}))
         for abi in ("array", "scalar"):
             text = summary(dict(stage="complete", status="pass", layout="Unit", symbol="test", abi=abi,
                                 accepted={"certificates": [{"theorem": "Unit.test.certified", "model": "f"}], "claims": ["test: compared"]}))
@@ -1000,9 +987,7 @@ certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi
         nothing = ("On Linux an interrupt can come at any time. For a call that is interrupted this pass proves "
                    "nothing. That is a limit of the proof, not a fault found in your function.")
         self.assertEqual(matrix.uninterrupted({}),
-                         f"This pass covers only {first} {nothing} With "
-                         "`--interrupted` the tool also tries to prove what holds after interrupts and page faults, "
-                         "but not after signals.\n")
+                         f"This pass covers only {first} {nothing}\n")
         self.assertEqual(matrix.uninterrupted({"interrupted": {"symbols": ["f", "g"], "missing": {}}}),
                          f"The certificate covers only {first} For interrupts and page faults, see INTERRUPTED RUNS "
                          "below.\n")
@@ -1266,28 +1251,36 @@ certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi
         self.assertNotIn("INTERRUPTED", summary(report))
         gap = dict(function="g", word=0, instruction="0xf81f0ffe, strPre", reason="no retry proof for this instruction")
         text = summary({**report, "interrupted": dict(symbols=["f"], missing={"g": gap, "h": gap})})
-        self.assertIn("INTERRUPTED RUNS: a second theorem, Demo.f.interrupted, compares interrupted executions with the "
-                      "certified run. It is proved only under the assumptions below. Its statement is built from the "
-                      "exact statement of the certificate, but it is not itself compared with a claim of the library. This theorem "
-                      "asks for more", text)
-        self.assertIn("after every interruption. During the call nobody else, such as another core or a device, may change memory "
-                      "that this process can read, code that it can execute or its page tables. The guide names the "
-                      "exceptions, for example Linux's own time page, the access flag in a page table entry, and pages that Linux "
-                      "takes away for a while. "
-                      "The processor and Linux must behave as our models describe. "
+        self.assertIn("INTERRUPTED RUNS: a second theorem compares interrupted executions with the certified run. It is proved "
+                      "only under the assumptions below. Acceptance builds it from the claim of the library that the certificate "
+                      "was compared with, and the kernel checks it. This theorem asks for more", text)
+        self.assertIn("During the call nobody else changes the declared memory, its pages or their permissions. Other threads may "
+                      "use, map and unmap other ordinary memory. No thread maps device memory", text)
+        self.assertIn("The processor and Linux must behave as our models describe. "
                       "These and the further conditions in the guide are assumed, not proved. The full", text)
         self.assertNotIn("must behave as our models describe", summary(report))
         self.assertLess(text.index("WHAT IS PROVED"), text.index("INTERRUPTED RUNS: a second"))
         self.assertLess(text.index("NO RESULT FOR INTERRUPTED RUNS of h"), text.index(matrix.UNCHECKED))
         self.assertTrue(summary(report).endswith(matrix.BULLETS[-1]))
-        for condition in ("GB10", "no other thread", "Entry and Physical in",
-                          "leaves open", "Fetches in", "at its first return", "are not covered", "It does not promise"):
+        for condition in ("GB10", "nobody else changes", "Entry and Physical in", "Others in",
+                          "leaves open", "Fetches in", "At its first return", "also if it has not returned yet", "are not covered", "It does not promise"):
             self.assertIn(condition, text)
         self.assertNotIn("for more than the certificate: a direct call", text)
         for path in re.findall(r"CertiFFI/\S+\.lean", text):
             self.assertTrue((Path(__file__).parents[3] / path).is_file(), path)
         self.assertIn("NO RESULT FOR INTERRUPTED RUNS of g: word 0 (0xf81f0ffe, strPre): no retry proof for this", text)
         self.assertIn("NO RESULT FOR INTERRUPTED RUNS of h: word 0 (0xf81f0ffe, strPre) in g, which it reaches: no", text)
+
+    def test_no_interrupted_result_without_an_instruction(self):
+        """Acceptance found no theorem, but every instruction is in the table: the tool says that this is its own gap."""
+        fn = SimpleNamespace(name="f", rows=(), widths=(), words=(), calls=())
+        report = dict(stage="complete", status="pass", abi="scalar", accepted={
+            "certificates": [{"theorem": "Demo.f.certified", "model": "f"}], "claims": ["f: Scalar"]},
+            interrupted=matrix.interrupts.report([dict(symbol="f", why="the kernel does not accept it")], {"f": fn}))
+        text = summary(report)
+        self.assertIn("NO RESULT FOR INTERRUPTED RUNS of f: the tool did not find this theorem. This is a gap in the tool, not a "
+                      "fault found in your function. The certificate above covers runs without interruption only.\n", text)
+        self.assertTrue(text.startswith("PASS  Demo.f.certified\n"))
 
     def test_summary_names_interrupted_callers(self):
         """Interruptions inside a called function: only for a caller, with its own frame, and never beside the opposite."""
@@ -1600,8 +1593,7 @@ certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi
             self.assertEqual(declared_shape(abi), shape)
 
     def test_late_failure_keeps_no_certificate(self):
-        def passed(elf, user, attempt, out, ns, folder, result, interrupted):
-            self.assertIs(interrupted, False)  # Only on request.
+        def passed(elf, user, attempt, out, ns, folder, result):
             (out / "acceptance.log").write_text('{"theorem":"Demo.a.certified"}')
             result.update(status="pass", stage="complete", accepted={"theorem": "Demo.a.certified"}, proofs=[], author="same")
         for changed in (False, True):
@@ -2022,7 +2014,7 @@ class NotAskedTests(unittest.TestCase):
         for form in forms:
             lines = summary(form).split("\n")
             at = lines.index(matrix.not_asked(form))
-            self.assertTrue(lines[at - 1].endswith(("signals.", "below.", "RESULT FOR INTERRUPTED RUNS.")), lines[at - 1])
+            self.assertTrue(lines[at - 1].endswith(("found in your function.", "below.", "RESULT FOR INTERRUPTED RUNS.")), lines[at - 1])
             self.assertTrue(lines[at + 1].startswith("This pass does not cover a program in a virtual machine"))
             self.assertEqual(1, summary(form).count(matrix.not_asked(form)))
         self.assertEqual("The tool does not check that your models, `f` and `g`, are what was asked for.", matrix.not_asked(two))
@@ -2464,8 +2456,7 @@ class InterruptedTogetherTests(unittest.TestCase):
             "claims": [f"{n}: Scalar" for n in "fg"]})
         one = summary({**report, "interrupted": dict(symbols=["f"], missing={})})
         two = summary({**report, "interrupted": dict(symbols=["f", "g"], missing={})})
-        self.assertIn("It does not promise that the execution returns. About an execution that never returns, it "
-                      "says nothing. The tool does not check that all these "
+        self.assertIn("It does not promise that the execution returns. The tool does not check that all these "
                       "conditions can hold at the same time for your function. If they can't, the second theorem says "
                       'nothing. Read "Interrupted runs" in docs/MATRIX.md before you rely on it.\n', one)
         self.assertIn("for your functions. If they can't, the second theorems say nothing. Read \"Interrupted runs\"",

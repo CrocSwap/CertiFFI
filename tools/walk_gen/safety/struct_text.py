@@ -11,7 +11,6 @@ import struct
 from . import linked, typed_spec
 from .compose import Gap
 
-INTERRUPTED = "The option `--interrupted` does not work for functions that read structs yet."
 # Claim.ReadsBlocks: every load of the run lies in `areas`. It says nothing about fetches and page tables.
 LOADS = ("In the run that this pass describes, the function loads data only from inside the structs that the certify line "
          "declares. This is about its load instructions, not about how the processor reads the code and the page tables.")

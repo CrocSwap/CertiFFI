@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 """The statement for interrupted runs is read from the generated Spec."""
+from pathlib import Path
 from types import SimpleNamespace
 import re
 import unittest
@@ -158,6 +159,32 @@ class InterruptedTests(unittest.TestCase):
                 with self.subTest(tag=tag, width=width):
                     self.assertEqual(interrupted.row_gap(SimpleNamespace(tag=tag, fields=(0, 1, 2, 3)), width),
                                      "no retry proof for this instruction")
+
+    def test_the_table_is_the_one_in_lean(self):
+        """`retryOk` in RetryLookup.lean decides. The names here are only for the message."""
+        text = (Path(__file__).parents[3] / "CertiFFI/Card/Entry/CallSafety/RetryLookup.lean").read_text()
+        body = text[text.index("def retryOk"):text.index("theorem retryOf")]
+        rows = dict(re.findall(r"^  \| \.(\w+)[^=]*=> (.*)$", body, re.M))
+        self.assertEqual(set(rows), interrupted.LOOKUP)
+        for tag, test in rows.items():
+            with self.subTest(tag):
+                if tag in interrupted.PLAIN:
+                    self.assertEqual(test, "true")
+                # Lean names an alignment only where one can be missing: not for one byte, nor for loads of 4 and 8 bytes.
+                gaps = [w for w in (1, 2, 4, 8) if interrupted.no_entry(self.row(tag), w)]
+                self.assertEqual(bool(gaps), "∣ d" in test and tag not in ("strbU", "strbPost", "sturb", "strbReg"))
+
+    @staticmethod
+    def row(tag):
+        """The instruction with registers of 32 bits (the first field is 0), all different."""
+        for n in range(2, 8):
+            row = SimpleNamespace(tag=tag, fields=tuple(range(n)))
+            try:
+                interrupted.memory(row)
+                return row
+            except ValueError:
+                pass
+        return SimpleNamespace(tag=tag, fields=())
 
     def test_alignment(self):
         def gap(tag, width, *fields):

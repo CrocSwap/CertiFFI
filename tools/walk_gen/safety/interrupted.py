@@ -1,5 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Generate `f.interrupted` beside `f.certified`.
+"""Interrupted calls: which instructions may be cut off and started again, and the two worked examples.
+
+A run of the tool proves nothing here. Acceptance builds the theorem from the claim of the library (`Limits.interrupted`
+in accept.lean). `report` only names the instruction, if there is no theorem. `emit` writes `f.interrupted` beside
+`f.certified` for the examples PageOne and CallerDemo.
 
 The statement is read from the generated `Spec`, so it has the same entry conditions
 and the same result for every form. It adds the conditions for interrupted runs.
@@ -64,7 +68,39 @@ def row_gap(row, width):
     return f"no retry proof for {size}-byte elements at alignment {width}"
 
 
-def missing(fn, functions):
+# The table `retryOk` in CertiFFI/Card/Entry/CallSafety/RetryLookup.lean. A load of 4 or 8 bytes may lie at any address.
+LOOKUP = PLAIN | MEMORY | NO_RETRY
+
+
+def no_entry(row, width):
+    """None if `retryOk` accepts the row at this alignment, else the reason."""
+    if row.tag in PLAIN:
+        return None
+    if row.tag not in LOOKUP:
+        return "no proof that this instruction may be cut off and started again"
+    size = memory(row)[1]
+    if row.tag.startswith("ldr") or row.tag.startswith("ldur"):
+        size = size if size == 2 else 1
+    elif row.tag.startswith("ldp"):
+        size = size if size == 4 else 1
+    if width % size:
+        return f"no proof that it may be cut off and started again, for {size}-byte elements at alignment {width}"
+    return None
+
+
+def report(answers, functions):
+    """What acceptance found: the functions with a theorem, and for each other one the instruction or the reason."""
+    out = dict(symbols=[x["symbol"] for x in answers if "why" not in x], missing={})
+    for x in answers:
+        if "why" in x:
+            gap = missing(functions[x["symbol"]], functions, no_entry)
+            out["missing"][x["symbol"]] = vars(gap) if gap else dict(
+                function=x["symbol"], reason="the tool did not find this theorem. This is a gap in the tool, not a fault "
+                "found in your function", lean=x["why"])
+    return out
+
+
+def missing(fn, functions, row_gap=row_gap):
     """The first instruction without a retry proof, in the function and all it reaches."""
     for f in (fn, *(functions[n] for n in _reached(fn, functions))):
         for i, (row, width) in enumerate(zip(f.rows, f.widths, strict=True)):
