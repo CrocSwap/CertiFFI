@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- **The tool can now check functions that read structs through pointers.** The function may have branches and take up to
+  eight arguments, structs first and then numbers. Up to three of the pointers may be NULL, if the certify line says `or
+  null`. It may not write, loop, call or use a stack frame, and `--interrupted` is not supported for it yet. The tool
+  knows only the layout that you write in the author file, not your C or Rust type. The pass message therefore has
+  assertion lines for C and Rust. Compile them with your source: without them, nobody has checked that the layout is
+  that of your type. The message says why a Rust type needs `#[repr(C)]` and warns if the program file names rustc, and
+  the guide says how to declare and test C bit fields, which the assertion lines can't name. The guide has a new section
+  with an example. We have tested this with small functions in C (gcc, clang) and with five in Rust (rustc -O2). A
+  larger function can still be too much for the tool: from rustc, one with six conditions joined by `&&` passed, and one
+  with eight ran out of its budget of steps.
 - **Pass 1 now proves more models as you would write them.** In a reduction you may give a step a name, such as
   `larger` in `xs.foldl larger 0`. Before, the goal stayed open unless you wrote the function inline. The guide says
   which helpers this covers. And for a function that reads 64-bit words from fixed tables, the model may have other
@@ -232,16 +242,6 @@
   barred from gaining new privileges. The proofs never used these two conditions. So these two conditions no longer
   exclude the calls that the program makes before it locks itself down. All other conditions stay, for example that
   everything the function needs is in RAM. We have not shown that these calls meet them.
-- **The tool can now check functions that read structs through pointers.** The function may have branches and take
-  several structs and numbers, and a pointer may be NULL if the certify line says `or null`. It may not write, loop or call,
-  and `--interrupted` is not supported for it yet. The tool knows only the layout that you write in the author file,
-  not your C or Rust type. The pass message therefore has assertion lines for C and Rust. Compile them with your source: without
-  them, nobody has checked that the layout is that of your type. The message says why a Rust type needs `#[repr(C)]` and
-  warns if the program file names rustc, and the guide says how to declare and test C bit fields, which the assertion
-  lines can't name. The guide has a new section with an example.
-  We have tested this with small functions in C (gcc, clang) and with five in Rust (rustc -O2). A larger function can still be
-  too much for the tool: from rustc, one with six conditions joined by `&&` passed, and one with eight ran out of its
-  budget of steps.
 
 ## v0.1 (2026-12-22)
 
