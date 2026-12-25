@@ -53,10 +53,10 @@
   simplified the goal, so its two sides need not be the program and the model.
 - The refusal of vector instructions now says that compilers can also make them from a sum of several fields, not only
   from a loop over an array.
-- **A name with two meanings is now refused.** Example: you define both `step` and `Fast.step`, and use `step` inside
-  `Fast.run`. Lean takes one of them, and a reader of the pass message could take the other. An author file that passed
-  before can be refused for this. Give one of the two another name and run the tool again. A value that is written as
-  another struct with the same layout, as in `(t : Head).len` for a `Token`, is refused, too.
+- **Many names with two meanings are now refused.** Example: you define both `step` and `Fast.step`, and use `step`
+  inside `Fast.run`. Lean takes one of them, and a reader of the pass message could take the other. An author file that
+  passed before can be refused for this. Give one of the two another name and run the tool again. A value that is
+  written as another struct with the same layout, as in `(t : Head).len` for a `Token`, is refused, too.
 - The pass message has new hints on names. It warns if you call one of your own definitions with exchanged names, such as
   `f a b` where `f` names its arguments b, a. It also warns if a `let` or a `fun` gives the name of an argument a new
   meaning that uses another argument. If the tool finds no names for two arguments of the same type in the model, a note
