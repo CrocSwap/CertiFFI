@@ -661,6 +661,17 @@ def wrong_type(detail, models):
     return [" ".join(part.split()) for part in m.groups()] if m and m[1] in models else None
 
 
+def first_error(detail):
+    """Lean's first error, if a goal has a hole (`sorry`) where Lean could not read a definition. Such a goal says nothing:
+    its proof would not help. Else None."""
+    if not re.search(r"(?<![\w.'])sorry(?![\w.'])", value_goals(detail)):
+        return None
+    errors = re.split(r"(?m)^(?=(?:error: )?(?:\S*/)?Author\.lean:\d+:\d+: )", detail)
+    texts = [re.sub(r"^(?:error: )?(?:\S*/)?Author\.lean:\d+:\d+: (?:error(?:\([^)]*\))?: )?", "", e).strip() for e in errors]
+    first = next((t for t in texts if t and not t.startswith(("unsolved goals", "declaration uses"))), None)
+    return first.split("\n\nHint:")[0] if first else None
+
+
 def other_widths(has, needs, text):
     """The names in the type of a model that the author file defines as a BitVec of another width than the one needed
     there: [(name, width)]. For example `abbrev U8 := BitVec 32`."""
@@ -1703,7 +1714,8 @@ def _summary(report):
                         "pass 2. See " + report["author_errors"] + also)
             if taken:
                 return f"Check failed at {stage}. {taken}"
-            return "Author check failed. See " + report.get("author_errors", "Author.log")
+            return ("Author check failed. See " + report.get("author_errors", "Author.log") +
+                    ("\n" + report["first_error"] if report.get("first_error") else ""))
         if stage in ("Gen.Paths", "Gen.Image", "Gen.Cases", "Gen.Witnesses", "Gen.Retry", "Gen.Interrupted"):
             if report.get("taken_name"):
                 return f"Check failed at {stage}. {report['taken_name']}"
@@ -1756,6 +1768,8 @@ def record_command(out, key, args, report):
             models = re.findall(r"\bmodels\s+(\S+)", text)
             if key == "Author" and (wrong := wrong_type(detail, models)):
                 report["wrong_type"], report["other_widths"] = wrong, other_widths(*wrong[1:], text)
+            elif key == "Author" and (first := first_error(detail)):
+                report["first_error"] = first
             elif "unsolved goals" in detail and (goals := extract(detail)):
                 report["value_goals"] = goals
             elif "maximum number of heartbeats" in detail and report.get("abi") == "scalar":

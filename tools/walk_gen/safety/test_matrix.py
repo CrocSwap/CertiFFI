@@ -1591,6 +1591,25 @@ class OwnLineTests(unittest.TestCase):
         self.assertEqual(matrix.notes(dict(own=[dict(kind="minus", model="f", line=1)])), "")
 
 
+class CompiledTests(unittest.TestCase):
+    """What accept.lean reads in the compiled definitions (`Meaning`) changes the notes, never the verdict."""
+    HEAD = "abbrev U32 := BitVec 32\nlayout Demo from image using AAPCS64\n"
+
+    def facts(self, **more):
+        return dict(words=[], divides=False, rounds=False, tests=[], longer=[]) | more
+
+    def test_a_goal_with_a_hole_shows_the_first_error(self):
+        detail = ("error: M/Author.lean:8:36: failed to synthesize instance of type class\n  HShiftLeft Nat U32 ?m.3\n\n"
+                  "Hint: more\nerror: M/Author.lean:9:0: unsolved goals\n⊢ a = sorry a n\n"
+                  "error: M/Author.lean:12:4: declaration uses `sorry`")
+        first = matrix.first_error(detail)
+        self.assertEqual(first, "failed to synthesize instance of type class\n  HShiftLeft Nat U32 ?m.3")
+        self.assertIsNone(matrix.first_error(detail.replace("= sorry a n", "= not_sorry a")))
+        text = matrix.summary(dict(status="command_failed", stage="Author", attempt=1, author_errors="Author-errors.txt",
+                                   first_error=first))
+        self.assertEqual(text, "Author check failed. See Author-errors.txt\n" + first)
+
+
 class ByZeroTests(unittest.TestCase):
     """D3946 (R3 0acc): the line on dividing by 0, unless every divisor is a written number other than 0."""
 
