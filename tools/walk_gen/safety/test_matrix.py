@@ -844,7 +844,8 @@ certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi
         self.assertIn("for every run of this call without interruption, not only for one: " + promise, guide)
         self.assertIn("they leave alone the bytes that this call reads or writes: its code, also that of the functions that it calls, its arrays, structs, tables and stack, and the page table entries for all of these.", guide)
         self.assertIn("\n- No other thread, other process, signal handler or device changes memory that the function reads or "
-                      "writes.\n", text)
+                      "writes. If another thread or process writes this memory before or after the call, it must be "
+                      "handed over properly, for example with a lock.\n", text)
         self.assertIn("\n- All pages of the code, and of the arrays, tables and stack frame that the certify line "
                       "declares, must already be in memory when the function is entered, and those that it may write "
                       "must already be writable.\n", text)

@@ -1100,8 +1100,11 @@ DEPENDS = ("Only the arguments in the certify line affect the part of the result
 TIME = "This pass says nothing about time. It does not show that the function is constant-time."
 SECTION = '"What a pass means and assumes"'
 UNCHECKED = f"CONDITIONS, not checked by the tool. Only a selection: read {SECTION} in docs/MATRIX.md."
-OTHERS = "No other thread, other process, signal handler or device changes memory that the function reads or writes."
-OTHERS_WIDE = OTHERS[:-1] + ", or any other byte of its arrays, structs and tables."
+HANDED = (" If another thread or process writes this memory before or after the call, it must be handed over properly, "
+          "for example with a lock.")
+_NOBODY = "No other thread, other process, signal handler or device changes memory that the function reads or writes"
+OTHERS = _NOBODY + "." + HANDED
+OTHERS_WIDE = _NOBODY + ", or any other byte of its arrays, structs and tables." + HANDED
 BULLETS = (
     "The code of the function, and of every function that it calls, is in memory at the address in the file, with "
     "exactly the bytes in the file, so without patches or software breakpoints. It ends at or below 2^55 and does not "

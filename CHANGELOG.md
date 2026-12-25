@@ -7,6 +7,8 @@
   `decreases` line show none yet. It is no limit on time.
 - **The result now holds for every run without interruption**, also while others write to memory that the call does
   not use. Before, a pass said only that one such run exists. The guide says what "without interruption" means.
+- The guide and the pass message now name a condition that was missing: memory that another thread or process writes
+  before or after the call must be handed over properly, for example with a lock. No theorem has changed.
 - **The tool can now check functions that read structs through pointers.** The function may have branches and take up to
   eight arguments, structs first and then numbers. Up to three of the pointers may be NULL, if the certify line says `or
   null`. It may not write, loop, call or use a stack frame, and `--interrupted` is not supported for it yet. The tool
