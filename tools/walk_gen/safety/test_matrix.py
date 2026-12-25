@@ -761,8 +761,8 @@ certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi
         self.assertIn("the code of every function that is called is in memory exactly as in this program file",
                       summary({**report, "calls": True}))
         # With the call graph: each caller, the functions it runs, at their addresses.
-        named = summary({**report, "calls": True, "reaches": {"f": ["g"]}, "addresses": {"f": 0x400140, "g": 0x400110}})
-        self.assertIn("f calls these functions, directly or through others: g at 0x400110. Each of them has its own "
+        named = summary({**report, "calls": True, "reaches": {"f": ["g"]}, "addresses": {"f": 0x140, "g": 0x110}})
+        self.assertIn("f calls these functions, directly or through others: g at 0x110. Each of them has its own "
                       "certificate in this run. The certificate of f assumes that the code of all of them is in memory "
                       "exactly as in this program file.", named)
         self.assertNotIn("includes the code of every function it reaches", named)
