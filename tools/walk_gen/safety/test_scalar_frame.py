@@ -29,6 +29,34 @@ def model(text):
     return text.split("theorem prove")[0]
 
 
+class FlagsInFrameTests(unittest.TestCase):
+    """Each step of a function that stores to the stack is proved for any earlier state, so it gets the flags as a fact."""
+    compare, conditional = ("subsImm", 1, 31, 0, 3, 0), ("ccmpImm", 1, 9, 8, 1, 0)
+    select, setter = ("csel", 1, 1, 9, 0, 0), ("csinc", 1, 31, 8, 31, 0)
+
+    def body(self, *ops, frame=16):
+        rows = listing(*ops)
+        abi = Interface(0, 0, frame=frame, extra_inputs=(1,))
+        program = compose(rows, inputs=compose_inputs(rows, abi))
+        return program.render(program.paths[0])
+
+    def test_every_reader_is_told_what_the_state_holds(self):
+        for readers in ((self.select,), (self.setter,), (self.conditional,), (self.conditional, self.select, self.setter)):
+            with self.subTest(readers=readers):
+                text = self.body(save, self.compare, *readers, restore, ret)
+                statement = text[text.index("theorem body"):].split(":= by")[0]
+                for i in range(2, 2 + len(readers)):
+                    self.assertIn(f"have flags{i} : (after{i-1} img t).fl = some ((after{i-1} img t).fl.getD 0#4)", text)
+                    self.assertIn(f"part{i} (after{i-1} img t) flags{i} ", text)
+                    self.assertIn(f"step{i} u cur ready{i}", text)
+                    self.assertNotIn(f"flags{i}", statement)
+
+    def test_a_step_that_reads_no_flags_is_not_told(self):
+        text = self.body(save, self.compare, ("addImm", 1, 0, 0, 1, 0), restore, ret)
+        self.assertNotIn("stored", text)
+        self.assertNotIn("flags", text.split("theorem body")[1])
+
+
 class FramedScalarTests(unittest.TestCase):
     def test_saved_pair(self):
         text = proof(16, save, restore, ret)

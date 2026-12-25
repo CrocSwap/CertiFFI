@@ -159,6 +159,7 @@ def render(program, path, *, scope, pre, post, image_type, base, names_only=Fals
         step = steps[i]
         name = f"after{i}"
         outer = None
+        held = split and concrete and step.flags_in and row.flow == "next" and not step.access
         if split:
             outer = prev, state, at, snap, len(needs)
             prev, state, at, snap = "a", "u", "cur", "snap"
@@ -198,7 +199,8 @@ def render(program, path, *, scope, pre, post, image_type, base, names_only=Fals
                                      byte_aligned=byte_aligned)
             proof = "  " + proof.strip() + f"\n  obtain ⟨v{i},r{i},a{i},s{i},h{i}⟩ := mem{i} {state} {at} {snap}"
         elif row.flow == "next":
-            need_flags = step.flags_in and not concrete
+            # An isolated step starts in any state, so it must be told that the state holds the flags.
+            need_flags = step.flags_in and (split or not concrete)
             if need_flags:
                 needs.append(f"(flags{i} : {prev}.fl = some ({prev}.fl.getD 0#4))")
             known = step.flags_in and compared and not need_flags and not split
@@ -225,6 +227,10 @@ def render(program, path, *, scope, pre, post, image_type, base, names_only=Fals
                             proof.replace("_after", f"({rhs})"), scope, state, at, snap,
                             fields=not step.access and row.flow == "next")
             rhs, *needs[count:] = (re.sub(r"\ba\b", lambda _: prev, text) for text in (rhs, *needs[count:]))
+            if held:
+                # An earlier step of this path has set the flags. The caller need not know them.
+                proof = stored(i, prev) + proof
+                del needs[count:]
         # Even the first step can read the PC via snapRegs.
         binders = args if "img" in rhs else args.replace("(img :", "(_img :", 1)
         definitions.append(f"def {name} {binders} : StateSnap :=\n  {rhs}")
