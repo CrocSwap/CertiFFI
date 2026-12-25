@@ -36,7 +36,7 @@ variable (i : Fin 2) (es : EcdsaSpec)
 abbrev call : Envelope.Call := entryCall (start i) es Shared.ctx (Shared.key i) Shared.msg none
 
 theorem begins : Envelope.Start signer (call i es) :=
-  (CtSign.x i).start (es := es) (ctx := Shared.ctx) (E := signer) (on i) (access i) rfl
+  (CtSign.x i).start (es := es) (ctx := Shared.ctx) (E := signer) (on i).facts (access i) rfl
 
 abbrev plan : AccessPlan := EnvelopePlan.access (EnvelopeRows.context Shared.args (start i))
 
@@ -74,7 +74,7 @@ theorem prologue :
   have im : Envelope.Image signer here := (witnessPlacement.program (a := Shared.args) (c := call i es)
     (CtSign.x i).system.disjoint (Linked.entryProgram _ Shared.ctx (CtSign.x i) (on i) (access i))).image
   obtain ⟨x, r, a, h, _⟩ := EnvelopeRows.front (r := record) (k := kernel) (c := call i es) im (begins i es)
-    place (fun p op d => EnvelopePlan.dispatch _ p op d) (WholeRun.atEntry (CtSign.x i) (on i))
+    place (fun p op d => EnvelopePlan.dispatch _ p op d) (WholeRun.atEntry (CtSign.x i) (on i).facts)
     (entrySnap_at (start i))
   exact ⟨x, r, a, h⟩
 

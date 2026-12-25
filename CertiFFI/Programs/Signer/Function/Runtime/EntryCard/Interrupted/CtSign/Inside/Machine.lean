@@ -223,7 +223,7 @@ theorem interruptedAt {hp : Secp.CoprimeP} {cl : Secp.Closed hp} {ha : Secp.Asso
   obtain ⟨_, more⟩ := h1.one D b.again code
   obtain ⟨atomic, machine, rounds⟩ := RoundMachine.machine first more
   have phys := physical (machine C)
-  obtain ⟨ls, real, labels⟩ := recordedPath (atomic := atomic) core p init all1
+  obtain ⟨ls, real, labels⟩ := recordedPath (atomic := atomic) core.facts p init all1
   have before : RoundMachine.Part (recordedSys record.main atomic) kernel Shared.args.ret (start i) xs ls x :=
     ⟨⟨_, real⟩, fun o h => userOnly p _ (labels ▸ List.mem_map_of_mem h),
       fun st h => FirstReturn.Replay.clean (each st h),
@@ -233,7 +233,7 @@ theorem interruptedAt {hp : Secp.CoprimeP} {cl : Secp.Closed hp} {ha : Secp.Asso
   have hw := turns.ready h0
   obtain ⟨_, u, on', stop', _, _⟩ := rest w hw.at_ hw.snap
   obtain ⟨us, _, _, own, _, eachU⟩ := on'.path record.main kernel
-  obtain ⟨_, ms, path, users, cleans, ret, firsts⟩ := follow (atomic := atomic) core q done
+  obtain ⟨_, ms, path, users, cleans, ret, firsts⟩ := follow (atomic := atomic) core.facts q done
     (fun st h => early st (List.mem_append_right _ h)) all2 cx hw.config hw.same hw.el own eachU stop'
   obtain ⟨zs, ts, rfl, rfl, ⟨js, whole⟩, fetch, count, inter, only, never⟩ :=
     RoundMachine.assembly before turns kernelEdges h0 (fun _ h => h.el)
