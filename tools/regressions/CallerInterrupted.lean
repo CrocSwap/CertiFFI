@@ -562,8 +562,9 @@ theorem suppliedFor {P : VA → Prop} (code : ∀ p w, env.code p w → ∀ i < 
 /-- **A function with data, interrupted, while others write next to its data.** `pick 7 100` has saved three registers to its
 stack frame and waits inside `scale`. There it is interrupted `n` times (up to here the run is one of the machine without
 others). Then others write any byte `v` at the address directly below the frame, on the same page. The call goes on with the
-changed memory, reads its saved registers back, and returns 126. For every `n` and every `v` this is a run of one machine that
-meets `Physical`, all conditions of `Going` hold for it, and so what `Going` says holds.
+changed memory and returns 126; the 7 instructions after the write include the loads of the saved registers. The data here is
+the frame of `pick` itself, not data that its caller gives. For every `n` and every `v` this is a run of one machine that meets
+`Physical`, all conditions of `Going` hold for it, and so what `Going` says holds.
 
 Artificial, as `pickInterrupted`: the code is added to another program's memory, the kernel does nothing during an interrupt,
 the moment and the place of the write are chosen, and it is one step that changes one byte. `Physical.single` holds because the
