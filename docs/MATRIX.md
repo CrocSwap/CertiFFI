@@ -288,7 +288,31 @@ int main(void) { return 0; }
 gcc -O2 -static -no-pie -o token.elf token.c
 ```
 
-For Rust, use `rustc -C opt-level=2 -C target-feature=+crt-static -C relocation-model=static`. Without the last option the tool refuses the file with `expected linked AArch64 executable`. Warnings of the linker about `getaddrinfo` and `getpwuid_r` do no harm here. Put `#[no_mangle]` and `#[inline(never)]` before the function, so that it keeps its name. Also call it in `main` and use the result, for example print it. Otherwise the finished program may not contain the function. In edition 2024 write `#[unsafe(no_mangle)]`.
+The same function in Rust, as `token.rs`:
+
+```rust
+#[repr(C)]
+pub struct Token { kind: u8, len: u32, pos: u64, line: u16 }
+
+#[no_mangle]
+#[inline(never)]
+pub extern "C" fn token_len(t: Option<&Token>) -> u32 {
+    match t { Some(t) => t.len, None => 0 }
+}
+
+fn main() {
+    use std::mem::{offset_of, size_of};
+    println!("size {}, kind {}, len {}, pos {}, line {}", size_of::<Token>(),
+        offset_of!(Token, kind), offset_of!(Token, len), offset_of!(Token, pos), offset_of!(Token, line));
+    println!("{}", token_len(Some(&Token { kind: 1, len: 5, pos: 0, line: 1 })));
+}
+```
+
+```sh
+rustc -C opt-level=2 -C target-feature=+crt-static -C relocation-model=static -o token.elf token.rs
+```
+
+Without `relocation-model=static` the tool refuses the file with `expected linked AArch64 executable`. Warnings of the linker about `getaddrinfo` and `getpwuid_r` do no harm here. `#[no_mangle]` keeps the name of the function, and `#[inline(never)]` keeps the compiler from copying it into its callers. In edition 2024 write `#[unsafe(no_mangle)]`. `main` must call the function and use the result, for example print it. Otherwise the finished program may not contain the function. Write `extern "C"`: only then does Rust promise the calling convention that `using AAPCS64` names. Without it the tool checks the same instructions, but Rust may pass the arguments in another way after the next build.
 
 **2. The layout.** The tool needs the size of the struct and the place of each field, in bytes. Clang prints them near the top of its output, if the file uses the struct:
 
@@ -305,7 +329,16 @@ clang --target=aarch64-linux-gnu -Xclang -fdump-record-layouts -c -o /dev/null t
            | [sizeof=24, align=8]
 ```
 
-In Rust, put `#[repr(C)]` on the struct and print `size_of` and `offset_of!`.
+If you have gcc and gdb but no clang, compile with `-g` and ask gdb. In each line the first number is the place of the field, the second its size. The total size stands at the end:
+
+```sh
+gcc -g -c -o token.o token.c
+gdb -batch -ex "ptype /o Token" token.o
+```
+
+For bit fields use the test under [Bit fields](#bit-fields).
+
+In Rust, put `#[repr(C)]` on the struct and print `size_of` and `offset_of!`, as `main` does above.
 
 **3. The author file.** Save this as `TokenLen.lean`. The first line is the [request](#the-request), in the words of the person who asked. If the function is your own idea, put the line `--| The author's own idea:` before it. The `struct` line repeats the layout. `tokenLen` is the model: it says what the function must return. `BitVec 32` is a number of 32 bits.
 
@@ -398,7 +431,7 @@ With gcc and with clang for AArch64 Linux this printed `fffffff0`: `len` is the 
 
 ### If it is refused
 
-Many refusals start with `Refused:` and the function. Then comes the address of the instruction and the reason. If the message starts with `Tool limit or unsupported input`, the tool usually does not know an instruction or a form of code that the compiler chose. This alone does not mean that your model or your layout is wrong. Another compiler or `-O1` may give code that the tool can read. That does not help with a field at an odd place in a packed struct: such a field is not supported.
+Many refusals start with `Refused:` and the function. Then comes the address of the instruction and the reason. If the code and the model differ, the message can also start with `Value goal for pass 2.` and show an equation after `⊢`. Then check the model and the offsets first. The tool can't tell a wrong model from a right one that needs a proof. If the message starts with `Tool limit or unsupported input`, the tool usually does not know an instruction or a form of code that the compiler chose. This alone does not mean that your model or your layout is wrong. Another compiler or `-O1` may give code that the tool can read. That does not help with a field at an odd place in a packed struct: such a field is not supported.
 
 What to do about some of the messages:
 
