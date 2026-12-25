@@ -50,23 +50,25 @@ Not supported here: calls of other functions, jumps through a register, vector i
 
 Take this way if the function takes numbers in registers, returns one number, calls nothing, and loads and stores nothing. It may have any number of loops. The result must have 64 bits (`returns x0`), and the function must not use the stack (`frame 0`). The tool refuses anything else by name.
 
-1. Write the author file as always: the request after `--|`, the model, the `certify` line, but **no** `loop` line. End it with `models m by` and nothing after it.
+1. Write the author file as always: the request after `--|`, the model, the `certify` line, but **no** `loop` line. End it with `models m`, **without `by`**.
 2. Run the tool with `--by-hand`:
 
 ```
-python3 -B -m tools.walk_gen.safety.matrix --by-hand --elf F --author NAME.lean --out out
+python3 -B -m tools.walk_gen.safety.matrix --by-hand --elf F --author NAME.lean --out OUT
 ```
 
-It answers `NO PROOF YET` and prints questions. For `power`, which computes `x ^ n` by squaring, the main one is `Demo.power.From0 image (m x n) x n`.
+`OUT` must be a folder that doesn't exist yet, outside the checkout. It answers `NO PROOF YET` and prints questions. For `power`, which computes `x ^ n` by squaring, the main one is `Demo.power.From0 image (m x n) x n`.
 - **`FromN image v x0 x1 …`** says: a call that stands at instruction N, with these values in these registers, returns `v`. There is one for the start and one for each loop.
 - **`wayK`** are theorems that the tool proves for you. Each goes along one way through the code. `(next : From4 …)` leads to a loop, `(result : … = v)` to the return, `when…` are the branch conditions.
 
 3. Prove `From0` for your model, above the `certify` line. For each loop write one theorem of your own, by induction, **for every start of a round, not only the first.** In [power.lean](examples/power/power.lean) it is `rounds`: from any `r`, `n`, `x` the loop returns `r * x ^ n`.
-4. Write `exact` and your theorem after `by`, and run the same command again.
+4. Change the last line to `models m by`, write `exact` and your theorem after it, and run the same command again with a new `--out` folder.
 
 The proof is about `BitVec` and `Nat` only. No machine state appears. Tactics that change what Lean reads, new axioms, `sorry`, `native_decide` and `bv_decide` are refused by name.
 
 A pass here has the tool's normal message with one more line: "The proof came from outside and was checked. The model was not judged." Give the person the whole message, not a summary. Then you are done. The other chapters are for the long way.
+
+If the tool answers `Tool limit or tool fault`, your proof was not judged. Don't change a claim that is right in order to get past it. Send the message and the log that it names to the owner of the tool. Then you may take the long way.
 
 ## 3. What a claim says, and what it never says
 
@@ -132,7 +134,7 @@ path2: from 2 to cut 2, instructions 2 3 4 5; 5 -> 2
 path3: from 2 to return at 6, instructions 2 3 4 5 6; 5 -> 6
 ```
 
-Instructions are counted from 0. A loop needs a **cut**, an instruction that every round passes. Without it the command stops and says which one to add: `add --cut 2`.
+Instructions are counted from 0. A loop needs a **cut**, an instruction that every round passes. Without it the command stops and says which one to add: `add --cut 2`. Run it again with that option.
 
 Each `body` theorem looks like this (`sum_ab`):
 
@@ -182,9 +184,9 @@ A block is ⟨register, size, alignment, fields, may be null⟩, a field ⟨offs
 
 | You need | You write |
 |---|---|
-| field K holds its value | `given.holds.1 0 (by decide)` for field 0, `given.holds.2.1 0 (by decide)` for field 1, `given.holds.2.2.1 0 …` for field 2 |
+| field K holds its value | `given.holds.1 0 (by decide)` for field 0, `given.holds.2.1 0 (by decide)` for field 1, `given.holds.2.2.1 0 …` for field 2, `given.holds.2.2.2.1 0 …` for field 3 |
 | `permI` for one field at offset `off` | `given.load (by decide) field` |
-| `permI` for `ldp` of two 8-byte fields | `given.load (by decide) (Claim.pairX a b)`; for 4-byte fields `Claim.pairW a b` |
+| `permI` for `ldp` of two 8-byte fields | `given.load (by decide) (Claim.pairX a b)`; for 4-byte fields `Claim.pairW a b`. `a` and `b` are the two fields that hold their values, in any place of the struct: for fields 2 and 3 at offset 16, `given.holds.2.2.1 0 (by decide)` and `given.holds.2.2.2.1 0 (by decide)`, and the address ends in `BitVec.ofNat 64 16` |
 | `spanI` | `given.span inside (by decide) (by decide) (by decide)` |
 
 Both talk about the address `Claim.arg 64 s 0 + BitVec.ofNat 64 off`. `Paths.lean` writes `baseOf t.g t.sp 0 + BitVec.ofInt 64 off`. So prove first that they are equal (`addr` in the example) and `rw [addr]`. If an earlier instruction has written a register, show that the address register is unchanged: `same0` in [total](examples/total/Proof.lean).
@@ -252,7 +254,13 @@ Then prove three things: the way into the loop gives `Inv` for the first round, 
 
 A model for "do this `n` times" is `Nat.repeat step n.toNat start`. `Nat.repeat f (n+1) x` is `f (Nat.repeat f n x)` by `rfl`.
 
-If zero rounds are possible, there is a separate way that skips the loop. Prove it too.
+If zero rounds are possible, there is a separate way that skips the loop. Prove it too. Its number of steps mostly doesn't fit the formula of the loop. Then write both into the statement:
+
+```lean
+def stepCount (n : BitVec 64) : Nat := if n = 0#64 then 4 else 5 + 3 * n.toNat
+```
+
+Split with `by_cases none : n = 0#64`. Prove the run up to the return in both cases, each with `stepCount n - 1` steps, and use `Finish.atRet` once at the end. Its last condition is then `by unfold stepCount; split <;> omega`. In the example, say what `stepCount` is with `by decide +kernel` and rewrite with it.
 
 **The letter must say:** Linux interrupts a program many times per second. A call with many rounds will almost surely be interrupted, and then the theorem says nothing about it.
 
@@ -286,6 +294,8 @@ This state is built from page tables that we chose. It is a state of the library
 ```
 python3 -B -m tools.open_door.check --elf F --function NAME --dir work
 ```
+
+If you can't use `lake` there, add `--lean COMMAND`, a command that runs `lean` with the library and with `work` on its search path.
 
 It compiles all files, compares the instructions in Lean with those in the program file, prints your statement and the axioms, and ends with a line `CHECKED, NOT A PASS: …`. Without this line nothing is checked, and the message says why. Allowed are only the axioms `propext`, `Classical.choice` and `Quot.sound`. `sorryAx` means that something is not proved.
 
