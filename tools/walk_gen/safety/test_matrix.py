@@ -627,7 +627,8 @@ certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi
                                         + matrix.PLACES + "\n"),
                         text[:400])
         about = ("\nThis pass is about the function `f`{} in demo.elf (sha256 " + "a" * 64 + "). It does not cover "
-                 "another build, or copies of `f` that the compiler put into other functions. If the file that you use "
+                 "another build, or copies of `f` that the compiler put into other functions or made into a separate "
+                 "function, such as `f.constprop.0`. If the file that you use "
                  "has another hash, or if you now have a newer commit of CertiFFI, run the tool again.\nAuthor file: "
                  "demo.lean, sha256 " + "b" * 64 + ".\nCertiFFI commit " + "c" * 40 + ".\nThe tool does not check")
         self.assertIn(about.format(""), text)
@@ -637,7 +638,7 @@ certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi
             claims=[f"{n}: Scalar" for n in "fgh"]))
         self.assertIn("This pass is about the functions `f` at 0x10, `g` at 0x20 and `h` in demo.elf (sha256 "
                       + "a" * 64 + "). It does not cover another build, or copies of these functions that the compiler "
-                      "put into other functions.", summary(three))
+                      "put into other functions or made into separate functions, such as `f.constprop.0`.", summary(three))
         self.assertIn("\n`>>>` on words means unsigned numbers: the word with all bits set is "
                       "the largest number, not -1. The tool can't know whether signed numbers were asked for. For the "
                       "signed forms, see docs/MATRIX.md, section \"Comparisons\".\n", text)
@@ -762,7 +763,7 @@ certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi
         self.assertNotIn("INTERRUPTED", summary(report))
         gap = dict(function="g", word=0, instruction="0xf81f0ffe, strPre", reason="no retry proof for this instruction")
         text = summary({**report, "interrupted": dict(symbols=["f"], missing={"g": gap, "h": gap})})
-        self.assertIn("INTERRUPTED RUNS: a second theorem, f.interrupted, compares interrupted executions with the "
+        self.assertIn("INTERRUPTED RUNS: a second theorem, Demo.f.interrupted, compares interrupted executions with the "
                       "certified run. It is proved only under the assumptions below. Its statement is built from the "
                       "exact statement of the certificate, but it is not itself compared with a claim of the library. This theorem "
                       "asks for more", text)
@@ -835,7 +836,7 @@ certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi
                       + matrix.UNJUDGED, text)
         self.assertNotIn("WARNING", text)
         fields = "layout Demo from image using AAPCS64\n  record Row stride 16 [key : U32 @ 0, weight : U32 @ 4]"
-        self.assertIn("author file:\n    layout Demo from image using AAPCS64\n      record Row stride 16 [key",
+        self.assertIn("comment stays):\n    layout Demo from image using AAPCS64\n      record Row stride 16 [key",
                       matrix.shown([{**part, "layout": fields}], ""))
         self.assertIn("WARNING: `f` never uses its arguments `x`, `y`.", matrix.shown_warnings([{**part, "unused": ["x", "y"]}]))
         self.assertNotIn("never uses", matrix.shown([{**part, "unused": ["x", "y"]}], ""))
@@ -1364,7 +1365,8 @@ class LongTextTests(unittest.TestCase):
     def test_model_named(self):
         part = dict(layout="", certify="certify Demo.f (x : U @ x0) returns x0 frame 0 keeps abi\n  models f", unused=[],
                     letters=[], definitions=[dict(name="g", written="g", type=False, text="def g :=\n" * 60, printed=None)])
-        self.assertIn("YOUR CLAIM AND YOUR MODEL, as they stand in the author file:\nModel: f, as defined in the author "
+        self.assertIn("YOUR CLAIM AND YOUR MODEL, as they stand in the author file, without the comments before and after "
+                      "each definition (a `/-- -/` comment stays):\nModel: f, as defined in the author "
                       "file.\n    g\n", matrix.shown([part], ""))
         other = dict(part, certify=part["certify"].replace("models f", "models h"))
         self.assertIn("Models in the same order: f, h, as defined in the author file.", matrix.shown([part, other], ""))
@@ -1556,10 +1558,10 @@ class OwnLineTests(unittest.TestCase):
         # Notes of one kind do not hide those of another.
         text = "\n".join(self.notes("def f (a b : U32) (n : U) : U32 :=\n  if a.slt 0 then 0 else\n  let p := a.setWidth 64 * "
                                     "a.setWidth 64\n  let q := p + a.setWidth 64 + a.setWidth 64\n  q.setWidth 32 + (b - 100)\n"))
-        self.assertEqual(text.count("makes a longer word"), 3)
+        self.assertEqual(text.count("makes a longer word and fills"), 3)
         self.assertIn("`q.setWidth 32`", text)
         self.assertIn("`b - 100`", text)
-        self.assertIn("There is 1 more such place in f.", text)
+        self.assertIn("There is 1 more place in f that makes a longer word.", text)
         # `record` as the name of an argument.
         code = self.HEAD + "def f (record : T) (fee : U32) : U32 :=\n  let paid :=\n    record.amount - fee\n  if paid.toInt < 0 then 0 else fee - 5\n"
         self.assertEqual(len(matrix.sign_notes(code)), 1)
@@ -1574,9 +1576,9 @@ class OwnLineTests(unittest.TestCase):
     def test_at_most_three(self):
         notes = self.notes("def f (a b c d e : U) : U := (a - 1) + (b - 2) + (c - 3) + (d - 4) + (e - 5)\n")
         self.assertEqual(len(notes), 4)
-        self.assertEqual(notes[-1], "There are 2 more such places in f.")
+        self.assertEqual(notes[-1], "There are 2 more differences of this kind in f.")
         self.assertEqual(self.notes("def f (a b c d : U) : U := (a - 1) + (b - 2) + (c - 3) + (d - 4)\n")[-1],
-                         "There is 1 more such place in f.")
+                         "There is 1 more difference of this kind in f.")
 
     def test_in_the_notes_after_the_wrapping_check(self):
         report = dict(own=matrix.own_lines(self.HEAD + "def f (x : U) : U := x - 100\n"),
@@ -1597,6 +1599,17 @@ class CompiledTests(unittest.TestCase):
 
     def facts(self, **more):
         return dict(words=[], divides=False, rounds=False, tests=[], longer=[]) | more
+
+    def test_words_for_searches_and_records(self):
+        def said(*lines):
+            return matrix.found_nothing(dict(accepted=dict(interface=lines)))
+        search = "certifyDemo.f(a:roArrayU32@x0endAtx1)(k:U32@x2)returnsptra@x0{}frame0keepsabi"
+        self.assertEqual(said(search.format("")),
+                         "If nothing is found, the result is the address directly behind the array, not 0.\n")
+        self.assertEqual(said(search.format("ornull")), "")
+        self.assertEqual(said("certifyDemo.f(x:U@x0)returnsx0frame0keepsabi"), "")
+        self.assertTrue(said("certifyDemo.g(x:U@x0)returnsx0frame0keepsabi", search.format("")).startswith("For `f`: if nothing"))
+        self.assertEqual(matrix._more("longer", "f", 2), "There are 2 more places in f that make a longer word.")
 
     def test_a_goal_with_a_hole_shows_the_first_error(self):
         detail = ("error: M/Author.lean:8:36: failed to synthesize instance of type class\n  HShiftLeft Nat U32 ?m.3\n\n"
@@ -1651,7 +1664,7 @@ class CompiledTests(unittest.TestCase):
         self.assertEqual([note], matrix.sign_notes(text))
         # Only the compiled form has it: no line, the same words.
         note, = matrix.from_compiled(self.HEAD, [self.facts(tests=[test])], {})["signs"]
-        self.assertIn("` in f looks at the sign of the wrapped difference", note)
+        self.assertIn("` in f, as Lean reads it, looks at the sign of the wrapped difference", note)
         self.assertIn("for x = -2147483648 and y = 1 it is false", note)
         # The difference always fits: no note.
         text = self.HEAD + "def f (x y : U32) : Bool := (x.signExtend 64 - y.signExtend 64).toInt < 0\n"
@@ -1667,7 +1680,7 @@ class CompiledTests(unittest.TestCase):
         text = self.HEAD + "def f (a b : U32) : U := if b.slt a then (b + 1).setWidth 64 else 0\n"
         longer = dict(model="f", text="b + 1", bits=64, known=32)
         out = matrix.from_compiled(text, [self.facts(longer=[longer])], dict(own=[]))
-        self.assertIn("NOTE  `(b + 1).setWidth 64` in f makes a longer word", matrix.own_notes(out["own"])[0])
+        self.assertIn("NOTE  `(b + 1).setWidth 64` in f, as Lean reads it, makes a longer word", matrix.own_notes(out["own"])[0])
         again = matrix.from_compiled(text, [self.facts(longer=[longer])], out)
         self.assertEqual(len(again["own"]), 1)
 

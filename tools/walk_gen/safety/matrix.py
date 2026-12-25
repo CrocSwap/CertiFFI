@@ -123,7 +123,8 @@ def shown(parts, asked):
     # A definition inside a namespace gets its full name in front.
     texts = [*layouts, *(d["text"] if d["name"] == d["written"] else f"{d['name']}:\n{d['text']}"
                          for d in definitions.values()), *(p["certify"] for p in parts)]
-    text = "YOUR CLAIM AND YOUR MODEL, as they stand in the author file:\n"
+    text = ("YOUR CLAIM AND YOUR MODEL, as they stand in the author file, without the comments before and after each "
+            "definition (a `/-- -/` comment stays):\n")
     if sum(t.count("\n") + 1 for t in texts) > SHOWN:
         model = [p["certify"].split()[-1] for p in parts]
         text += ((f"Model: {model[0]}" if len(model) == 1 else f"Models in the same order: {', '.join(model)}")
@@ -883,7 +884,8 @@ _TABLE = 'docs/MATRIX.md, section "Comparisons"'
 # D4041 (R3 de23, tasks-745b REPORT6): near the top in every form; the block by the claim stays as it is.
 NOT_ASKED = "The tool does not check that your model is what was asked for."
 PLACES = ("This pass does not cover a program in a virtual machine, as on many rented servers, or a processor without "
-          "FEAT_LSE2 or with FEAT_MTE2. More conditions are below.")
+          "FEAT_LSE2 or with FEAT_MTE2. A virtual machine that ran earlier on the same computer can also break a "
+          "condition. More conditions are below.")
 DEPENDS = ("The part of the result that this pass checks depends only on the arguments in the certify line. If your "
            "function has another argument, or another part of one, that has no effect on it. Check that this is what "
            "was asked for.")
@@ -959,13 +961,13 @@ def files(report):
     named = [f"`{fn}`" + (f" at {at[fn]:#x}" if fn in at else "") for fn in functions]
     if len(functions) == 1:
         about = f"the function {named[0]}"
-        copies = f"copies of `{functions[0]}`"
+        copies = f"copies of `{functions[0]}` that the compiler put into other functions or made into a separate function"
     else:
         about = "the functions " + ", ".join(named[:-1]) + " and " + named[-1]
-        copies = "copies of these functions"
+        copies = "copies of these functions that the compiler put into other functions or made into separate functions"
     local = ", with local changes" if f["local"] else ""
     return (f"This pass is about {about} in {f['elf']} (sha256 {f['elf_sha256']}). It does not cover another build, "
-            f"or {copies} that the compiler put into other functions. If the file that you use has another hash, or "
+            f"or {copies}, such as `{functions[0]}.constprop.0`. If the file that you use has another hash, or "
             "if you now have a newer commit of CertiFFI, run the tool again.\n"
             f"Author file: {f['author']}, sha256 {f['author_sha256']}.\n"
             f"CertiFFI commit {f['head']}{local}.\n")
@@ -1299,9 +1301,33 @@ def own_notes(own, wraps_places=()):
             lines.append(f"NOTE  `{shown}` in {p['model']}, line {p['line']}, wraps for every `{p['name']}` below "
                          f"{p['number']} if the numbers are unsigned{example}. The check on wrapping does not report "
                          "this. Check that it can't happen, or that it is meant.")
-    lines += [(f"There are {n - wraps.SHOWN} more such places in {model}." if n - wraps.SHOWN > 1 else
-               f"There is 1 more such place in {model}.") for (model, _), n in count.items() if n > wraps.SHOWN]
+    lines += [_more(kind, model, n - wraps.SHOWN) for (model, kind), n in count.items() if n > wraps.SHOWN]
     return lines
+
+
+def _more(kind, model, n):
+    """The places of one kind that are not shown."""
+    if kind == "minus":
+        return (f"There are {n} more differences of this kind in {model}." if n > 1 else
+                f"There is 1 more difference of this kind in {model}.")
+    many, one = {"longer": ("make a longer word", "makes a longer word"),
+                 "cut": ("cut a number, or may cut it", "cuts a number, or may cut it")}[kind]
+    return f"There are {n} more places in {model} that {many}." if n > 1 else f"There is 1 more place in {model} that {one}."
+
+
+def found_nothing(report):
+    """A search that returns a pointer: what it gives without `or null` if there is no such element."""
+    lines = report["accepted"].get("interface", ())
+    names = [re.match(r"certify(?:\w+\.)*(\w+)", line)[1] for line in lines
+             if re.search(r"returnsptr\w+@x\d+(?!\d|ornull)", line)]
+    if not names:
+        return ""
+    head = f"For {', '.join(f'`{n}`' for n in names)}: if" if len(lines) > 1 else "If"
+    return f"{head} nothing is found, the result is the address directly behind the array, not 0.\n"
+
+
+FIELDS = ("The tool does not see your source code. Check that the names, types and places of the fields in the layout line "
+          "are those of the struct there.")
 
 
 # R3 last-package.txt no. 4.
@@ -1340,7 +1366,7 @@ def _sign_note(p):
 
 def _where(p):
     """The place of a note. What only the compiled definition shows has no line."""
-    return f"{p['model']}, line {p['line']}," if p.get("line") else p["model"]
+    return f"{p['model']}, line {p['line']}," if p.get("line") else f"{p['model']}, as Lean reads it,"
 
 
 def _same(text):
@@ -1634,7 +1660,7 @@ def conditions(report):
     if report["abi"] == "record":
         grant = ("Every declared field must be readable. The base must be aligned to the "
                  "largest field size and the full span including padding must end at or below 2^55. "
-                 "The count register must hold the number of records.")
+                 "The count register must hold the number of records in all 64 bits.")
     if report["abi"] == "search":
         grant = ("Every declared array must be readable over its full length, even past the element "
                  "where the loop stops. Each must be aligned to its element size, with exclusive end "
@@ -1647,7 +1673,7 @@ def conditions(report):
                     "own element size. The destination, and every source element, must end at or below 2^55."),
             "overlap": ("a read/write destination "
                         "and readable source with equal word counts and live reads on overlap",
-                        " The count register must hold the common word count. Both arrays must be "
+                        " The count register must hold the common word count in all 64 bits. Both arrays must be "
                         "initialized, four-byte aligned and end at or below 2^55."),
             "fixed": ("four initialized read/write words",
                       " The four words must be four-byte aligned and end at or below 2^55."),
@@ -1665,8 +1691,8 @@ def conditions(report):
             "separate from the code. Each of them must be readable by the program at one address only, "
             "apart from tagged forms, and hold no page-table entries. SP must be a multiple of 16, at least "
             f"{size} and at most 2^55. Nothing is assumed about the contents of those bytes. "
-            "The function restores SP and X18 through X30. It changes no byte outside those "
-            f"{size} stack bytes, whose contents on return are not specified. It need not clear them, "
+            "The function restores SP and X18 through X30. It changes no byte that the program can "
+            f"read, apart from those {size} stack bytes. Their contents on return are not specified. It need not clear them, "
             "so spilled values, including secrets, can remain there.")
     return UNCHECKED + "\n" + "".join(f"- {b}\n" for b in [*bullets, *BULLETS])
 
@@ -1674,7 +1700,9 @@ def conditions(report):
 def interrupted_runs(report):
     """INTERRUPTED RUNS and NO RESULT FOR INTERRUPTED RUNS, as before message-4."""
     asked = report.get("interrupted", {"symbols": (), "missing": {}})
-    proved = [f"{fn}.interrupted" for fn in asked["symbols"]]
+    # The full name of the theorem, as Lean has it (known-open 16).
+    full = {c["theorem"].split(".")[-2]: c["theorem"].rsplit(".", 1)[0] for c in report["accepted"]["certificates"]}
+    proved = [f"{full.get(fn, fn)}.interrupted" for fn in asked["symbols"]]
     ask = "This theorem asks" if len(proved) == 1 else "These theorems ask"
     head = (f"a second theorem, {proved[0]}, compares interrupted executions with the certified run. It is "
             "proved only under the assumptions below. Its statement is built from the exact statement of the certificate, but "
@@ -1738,6 +1766,8 @@ def passed(report):
             f"{claim}"
             f"{DEPENDS}\n"
             f"{pointers(report)}"
+            f"{found_nothing(report)}"
+            + (FIELDS + "\n" if report["abi"] == "record" else "")
             + (report["unsigned"] + "\n" if report.get("unsigned") else "")
             + (ROUNDS + "\n" if report.get("rounds") else "")
             + (BY_ZERO + "\n" if report.get("divides") else "")

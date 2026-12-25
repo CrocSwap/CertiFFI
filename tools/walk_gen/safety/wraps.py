@@ -324,7 +324,8 @@ def _message(found):
         lines.append("If the wrapping is meant, write `-- wraps on purpose` on the line, "
                      "or on the line of the def for all of it. "
                      + "This does not answer the other notes. " * any(p["kind"] in HINTS for p in loud)
-                     + f"Only {found['inputs']} sample inputs were tried for each model. There may be more such places.")
+                     + f"Only {found['inputs']} sample inputs were tried for each model. There may be more such places. "
+                     "The check on wrapping does not report every case: for example, not `x + 9` close to the largest value.")
     if quiet:
         lines.append(f"NOTE  Marked by the author as `wraps on purpose`: {', '.join(quiet)}.")
     if not wraps:

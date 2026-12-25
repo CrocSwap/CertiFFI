@@ -13,6 +13,19 @@
   `(x - y).toInt < 0`, and a shift by a number that is known only at run time. The hint that `<` compares unsigned
   numbers was missing for some models, for example some searches; it now comes there too. The hints don't change the
   result of the check.
+- **The hints on signs, division and longer words now come from the definitions as Lean compiled them.** Before, the tool
+  searched the text of the author file. It missed some places, such as a comparison inside a function without brackets,
+  and gave some hints without need, such as `<` on words for natural numbers. The hints don't change the result of the
+  check.
+- The pass message now also says: what a search without `or null` gives if nothing is found, that you must compare the
+  fields of a record with your source, that a count register must hold the count in all 64 bits, that a separate copy
+  such as `f.constprop.0` is not covered, that a virtual machine that ran earlier can break a condition, and that the
+  comments around a definition are not shown. It names the theorem on interrupted runs in full, says which kind of
+  place it does not show, and warns about look-alike letters in characters and texts, too.
+- The sentence about the stack frame said that the function changes no byte outside it. What is proved is about the
+  bytes that the program can read. The message now says so.
+- If a model does not compile, the tool now shows Lean's first error. Before, it could ask for a proof that no one can
+  give.
 - The tool now refuses a function at an address below 0x8000. Linux on our GB10 doesn't let an ordinary program use
   such addresses, so the function can't run there.
 - **Pass 1 can now prove many divisions by a constant,** such as `a / 10` and `a % 10`, although compilers replace
