@@ -307,16 +307,9 @@ theorem mask_disjoint {m1 v1 m2 v2 : BitVec 32}
 def ruleDisjointFrom (r : ClassRule) (m2 v2 : BitVec 32) : Bool :=
   (r.matchVal &&& (r.mask &&& m2)) != (v2 &&& (r.mask &&& m2))
 
-/-- Check that every `op0 : BitVec 4` compatible with `r` is in `isDitWord`'s allowed `op0` set
-(which also excludes SVE `0x2`, SME V2 `0x0`, and FP/SIMD `0x7`/`0xf`). -/
-def ruleOp0Allowed (r : ClassRule) : Bool :=
-  (List.finRange 16).all fun k =>
-    let op0 : BitVec 32 := BitVec.ofNat 32 k.val
-    let m := r.mask &&& 0x1E000000#32
-    let compat := (r.matchVal &&& m) == ((op0 <<< 25) &&& m)
-    !compat ||
-      (k.val == 0x4 || k.val == 0x5 || k.val == 0x6 || k.val == 0x8 || k.val == 0x9 ||
-       k.val == 0xa || k.val == 0xb || k.val == 0xc || k.val == 0xd || k.val == 0xe)
+/-- Check that the pattern of `r` lies inside one group of `CertiFFI.Grades.ditGroups`. -/
+def ruleInDitGroup (r : ClassRule) : Bool :=
+  CertiFFI.Grades.ditGroups.any fun g => (r.mask &&& g.1) == g.1 && (r.matchVal &&& g.1) == g.2
 
 /-- Check that every `op0 : BitVec 4` compatible with `r` is non-FP/SIMD (CT2.R3 vacuity). -/
 def ruleOp0NoFpSimd (r : ClassRule) : Bool :=
@@ -345,8 +338,8 @@ private theorem allRules_disjoint_div :
     allClassRules.all (fun r => ruleDisjointFrom r 0x7FE0F800#32 0x1AC00800#32) = true := by
   decide +kernel
 
-private theorem allRules_op0_allowed :
-    allClassRules.all ruleOp0Allowed = true := by
+private theorem allRules_inDitGroup :
+    allClassRules.all ruleInDitGroup = true := by
   decide +kernel
 
 private theorem allRules_op0_noFpSimd :
@@ -536,46 +529,21 @@ private theorem op0_shift_compat (w rmask rval : BitVec 32)
       exact h ⟨i, hi⟩ hrange
     simp [BitVec.getElem_and, hm0]
 
+/-- Every word admitted by `classifyWord` lies in one of the groups of `ditGroups`. -/
+theorem classifyWord_inDitGroup {w : BitVec 32} {c : CT1Class}
+    (h : classifyWord w = some c) : CertiFFI.Grades.inDitGroup w = true := by
+  obtain ⟨r, hr, _, hmatch⟩ := classifyWord_exists_rule h
+  obtain ⟨g, hg, hc⟩ := List.any_eq_true.mp (List.all_eq_true.mp allRules_inDitGroup r hr)
+  simp only [Bool.and_eq_true, beq_iff_eq] at hc
+  refine List.any_eq_true.mpr ⟨g, hg, beq_iff_eq.mpr ?_⟩
+  rw [← hc.2, ← hmatch, BitVec.and_assoc, hc.1]
+
 /-- Every word admitted by `classifyWord` refines `CertiFFI.Grades.isDitWord w = true`. -/
 theorem classifyWord_isDitWord {w : BitVec 32} {c : CT1Class}
     (h : classifyWord w = some c) : CertiFFI.Grades.isDitWord w = true := by
-  have hsve := classifyWord_noSveSme h
-  have hdiv := classifyWord_notDiv h
-  obtain ⟨r, hr, _, hmatch⟩ := classifyWord_exists_rule h
-  have hall := List.all_eq_true.mp allRules_op0_allowed r hr
-  have hklt : ((w >>> 25) &&& 0xf#32).toNat < 16 := by
-    rw [BitVec.toNat_and]
-    exact Nat.lt_of_le_of_lt Nat.and_le_right (by decide)
-  let k : Fin 16 := ⟨((w >>> 25) &&& 0xf#32).toNat, hklt⟩
-  have hmem : k ∈ List.finRange 16 := List.mem_finRange k
-  have hk := List.all_eq_true.mp hall k hmem
-  have hbv : BitVec.ofNat 32 k.val = ((w >>> 25) &&& 0xf#32) :=
-    (BitVec.ofNat_toNat (m := 32) (x := (w >>> 25) &&& 0xf#32)).trans (BitVec.setWidth_eq _)
-  have hcompat :
-      ((r.matchVal &&& (r.mask &&& 0x1E000000#32)) ==
-        ((BitVec.ofNat 32 k.val <<< 25) &&& (r.mask &&& 0x1E000000#32))) = true := by
-    rw [hbv, beq_iff_eq]
-    exact op0_shift_compat w r.mask r.matchVal hmatch
-  dsimp only at hk
-  simp only [hcompat, Bool.not_true, Bool.false_or] at hk
   unfold CertiFFI.Grades.isDitWord
-  simp only [hsve, Bool.false_eq_true, ↓reduceIte, beq_iff_eq, hdiv]
-  have hv : ∀ n : Nat, k.val == n → ((w >>> 25) &&& 0xf#32) = BitVec.ofNat 32 n := by
-    intro n hn
-    have heq : k.val = n := beq_iff_eq.mp hn
-    rw [← hbv, heq]
-  simp only [Bool.or_eq_true] at hk ⊢
-  rcases hk with (((((((((h4 | h5) | h6) | h8) | h9) | ha) | hb) | hc) | hd) | he)
-  · simp [hv 0x4 h4]
-  · simp [hv 0x5 h5]
-  · simp [hv 0x6 h6]
-  · simp [hv 0x8 h8]
-  · simp [hv 0x9 h9]
-  · simp [hv 0xa ha]
-  · simp [hv 0xb hb]
-  · simp [hv 0xc hc]
-  · simp [hv 0xd hd]
-  · simp [hv 0xe he]
+  simp only [classifyWord_noSveSme h, Bool.false_eq_true, ↓reduceIte]
+  exact classifyWord_inDitGroup h
 
 private theorem bit26_of_op0 (w : BitVec 32) :
     ((w >>> 26) &&& 0x1#32) = (((w >>> 25) &&& 0xf#32) >>> 1 &&& 0x1#32) := by

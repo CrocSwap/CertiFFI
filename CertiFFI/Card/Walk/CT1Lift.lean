@@ -193,51 +193,26 @@ private theorem disjointMaskPair_sound {m1 v1 m2 v2 w : BitVec 32}
   rw [h12] at hd
   simp at hd
 
-private theorem nonEnvelope_rules_disjoint_pac_sys :
+private theorem nonEnvelope_rules_disjoint_sys :
     allClassRules.all (fun r =>
       (r.cls == .envelope) ||
-      (disjointMaskPair r.mask r.matchVal 0x5fff0000#32 0x5ac10000#32 &&
-       disjointMaskPair r.mask r.matchVal 0xffc00000#32 0xd5000000#32)) = true := by
+      disjointMaskPair r.mask r.matchVal 0xff800000#32 0xd5000000#32) = true := by
   decide +kernel
 
-/-- After D2932 (`isPacAut` fixed to `opcode2 = 00001`), every non-envelope word admitted by
-`TwoRunTable.classifyWord` (all 66 signed narrow DIT rows incl. `REV`/`REV16`/`REV32`/`RBIT` +
-`publicConst` + `publicAddr` + `control`) satisfies tightened `Grades.isDitWordV2 w = true`. -/
+/-- Every word admitted by `TwoRunTable.classifyWord`, except the envelope class, satisfies the
+tightened `Grades.isDitWordV2 w = true`. -/
 theorem classifyWord_isDitWordV2_of_nonEnvelope {w : BitVec 32} {c : CT1Class}
     (h : classifyWord w = some c) (hne : c ≠ .envelope) :
     isDitWordV2 w = true := by
-  have hsve2 := classifyWord_noSveSmeV2 h
-  have hdiv := classifyWord_notDiv h
-  have hdit1 := classifyWord_isDitWord h
-  have hsve1 := classifyWord_noSveSme h
-  unfold classifyWord at h
-  cases hfind : allClassRules.find? (fun r => r.matches w) with
-  | none => simp [hfind] at h
-  | some r =>
-    simp only [hfind, Option.map_some, Option.some.injEq] at h
-    have hrMem : r ∈ allClassRules := List.mem_of_find?_eq_some hfind
-    have hrMatch : r.matches w = true :=
-      List.find?_some (p := fun x : ClassRule => x.matches w) hfind
-    have hmask : (w &&& r.mask) = r.matchVal := by
-      unfold ClassRule.matches at hrMatch
-      rw [Bool.and_eq_true, beq_iff_eq] at hrMatch
-      exact hrMatch.1
-    have hdisj := List.all_eq_true.mp nonEnvelope_rules_disjoint_pac_sys r hrMem
-    have hnotEnv : (r.cls == .envelope) = false := beq_false_of_ne (h ▸ hne)
-    simp only [hnotEnv, Bool.false_or, Bool.and_eq_true] at hdisj
-    have hnpac : (w &&& 0x5fff0000#32) ≠ 0x5ac10000#32 :=
-      disjointMaskPair_sound hdisj.1 hmask
-    have hnsys : (w &&& 0xffc00000#32) ≠ 0xd5000000#32 :=
-      disjointMaskPair_sound hdisj.2 hmask
-    have hdivF : ((w &&& 0x7fe0f800#32) == 0x1ac00800#32) = false := beq_false_of_ne hdiv
-    have hpacF : ((w &&& 0x5fff0000#32) == 0x5ac10000#32) = false := beq_false_of_ne hnpac
-    have hsysF : ((w &&& 0xffc00000#32) == 0xd5000000#32) = false := beq_false_of_ne hnsys
-    unfold isDitWord at hdit1
-    simp only [hsve1, hdivF, Bool.false_eq_true, ↓reduceIte] at hdit1
-    unfold isDitWordV2
-    simp only [hsve2, hdivF, hpacF, hsysF, Bool.false_and, Bool.or_self,
-      Bool.false_eq_true, ↓reduceIte]
-    exact hdit1
+  obtain ⟨r, hrMem, hcls, hmask, _⟩ := classifyWord_guard_ok h
+  have hdisj := List.all_eq_true.mp nonEnvelope_rules_disjoint_sys r hrMem
+  have hnotEnv : (r.cls == .envelope) = false := beq_false_of_ne (hcls ▸ hne)
+  simp only [hnotEnv, Bool.false_or] at hdisj
+  have hsysF : ((w &&& 0xff800000#32) == 0xd5000000#32) = false :=
+    beq_false_of_ne (disjointMaskPair_sound hdisj hmask)
+  unfold isDitWordV2
+  simp only [classifyWord_noSveSmeV2 h, hsysF, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
+  exact classifyWord_inDitGroup h
 
 /-- Every non-envelope word looked up in `kernelImagePairs fns` satisfies `isDitWordV2 w = true`. -/
 theorem CT1KernelCert.lookup_isDitWordV2_of_nonEnvelope {fns : List Listing.Text}

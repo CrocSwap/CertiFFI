@@ -329,7 +329,7 @@ theorem ct1Spec_refutes_P6b_udiv (s₀ : State) (cfg : GradeConfig) :
   have hin : inPCWindow (0x1000#64, 0x1008#64) s := by
     simp [inPCWindow, s]
   have hdit := (hwin hin).2
-  simp [isDitWord, isSveSmeWord] at hdit
+  simp [isDitWord, isSveSmeWord, inDitGroup, ditGroups] at hdit
 
 /-- **PlantGr3 P6b refutation (SDIV in DIT window)**: `SDIV x0, x1, x2`
     (`0x9ac20c20#32`) at `0x1000` fails `CT1Spec` even with `PSTATE.DIT = 1#1`. -/
@@ -350,7 +350,7 @@ theorem ct1Spec_refutes_P6b_sdiv (s₀ : State) (cfg : GradeConfig) :
   have hin : inPCWindow (0x1000#64, 0x1008#64) s := by
     simp [inPCWindow, s]
   have hdit := (hwin hin).2
-  simp [isDitWord, isSveSmeWord] at hdit
+  simp [isDitWord, isSveSmeWord, inDitGroup, ditGroups] at hdit
 
 /-- Both word classifiers reject `UDIV` and `SDIV`, 32 and 64 bits. -/
 theorem isDitWord_rejects_divisions :
@@ -359,6 +359,47 @@ theorem isDitWord_rejects_divisions :
      0x1ac20c20#32,   -- SDIV W0, W1, W2
      0x9ac20c20#32    -- SDIV X0, X1, X2
     ].all (fun w => !isDitWord w && !isDitWordV2 w) = true := by
+  decide +kernel
+
+/-- Data processing that is not on Arm's list of data-independent-time instructions is
+rejected by both classifiers. -/
+theorem isDitWord_rejects_unlisted_data :
+    [0x9ac23020#32,   -- PACGA X0, X1, X2
+     0x9ac20020#32,   -- SUBP X0, X1, X2
+     0xbac20020#32,   -- SUBPS X0, X1, X2
+     0x9ac21020#32,   -- IRG X0, X1, X2
+     0x9ac21420#32,   -- GMI X0, X1, X2
+     0x91810420#32,   -- ADDG X0, X1, #16, #1
+     0xd1810420#32,   -- SUBG X0, X1, #16, #1
+     0x9a022020#32,   -- ADDPT X0, X1, X2
+     0xda022020#32,   -- SUBPT X0, X1, X2
+     0x9b620c20#32,   -- MADDPT X0, X1, X2, X3
+     0x9b628c20#32,   -- MSUBPT X0, X1, X2, X3
+     0xf380001f#32    -- AUTIASPPC
+    ].all (fun w => !isDitWord w && !isDitWordV2 w) = true := by
+  decide +kernel
+
+/-- The system instructions on register pairs are rejected like `MRS` and `MSR`. -/
+theorem isDitWordV2_rejects_system_pairs :
+    [0xd5700000#32,   -- MRRS
+     0xd5500000#32,   -- MSRR
+     0xd5480000#32    -- SYSP
+    ].all (fun w => !isDitWordV2 w) = true := by
+  decide +kernel
+
+/-- Listed data processing that the table of generated proofs does not contain stays accepted. -/
+theorem isDitWord_accepts_listed_data :
+    [0x9ac22820#32,   -- ASRV X0, X1, X2
+     0x9ac24c20#32,   -- CRC32X W0, W1, X2
+     0x9ac26020#32,   -- SMAX X0, X1, X2
+     0x91c00420#32,   -- SMAX X0, X1, #1
+     0x9b028c20#32,   -- MSUB X0, X1, X2, X3
+     0x9b427c20#32,   -- SMULH X0, X1, X2
+     0xfa420020#32,   -- CCMP X1, X2, #0, EQ
+     0xdac02020#32,   -- ABS X0, X1
+     0xba000420#32,   -- RMIF X1, #0, #0
+     0x3a00082d#32    -- SETF8 W1
+    ].all (fun w => isDitWord w && isDitWordV2 w) = true := by
   decide +kernel
 
 /-- **Canonical CT-S0 pass witness**: `RET; SB` under `sampleGradeCfg`
