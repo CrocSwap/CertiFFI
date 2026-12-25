@@ -927,9 +927,13 @@ def goals_with_facts(detail):
     return "\n".join(shown)
 
 
+NO_LINK = "The tool can't show here how "
+
+
 def has_facts(goals):
-    """Whether lines above a goal say something about its inputs. The name of a case or of a function does not."""
-    return any(not line.startswith(("⊢", " ", "case ", "In certify ")) for line in goals.splitlines())
+    """Whether lines above a goal say something about its inputs. The name of a case or of a function does not, and
+    neither does the line of `low_links` that something is missing."""
+    return any(not line.startswith(("⊢", " ", "case ", "In certify ", NO_LINK)) for line in goals.splitlines())
 
 
 def low_links(goals, detail, narrow):
@@ -963,8 +967,8 @@ def low_links(goals, detail, narrow):
         for bits in widths[x]:
             if used == {x + "✝"} and listed == [(x, f"BitVec {bits}"), (x + "✝", "BitVec 64")]:
                 return f"low_{x} : BitVec.setWidth {bits} {x}✝ = {x}\n"
-        return (f"The link between {min(used)} and {x} is missing here, so the goal below can be false although your model is "
-                "right.\n")
+        return (f"{NO_LINK}{min(used)} and {x} belong together. So the goal below can be false although your model is right. Test "
+                "your model with a few inputs, and look at the goal in Author.log.\n")
     return blocks[0] + "".join("".join(link(x, context, block) for x in widths) + block
                                for context, block in zip(contexts, blocks[1:], strict=True))
 

@@ -187,9 +187,15 @@ certify Demo.top_bits (x : U16 @ x0) returns U32 @ x0 frame 0 keeps abi models t
                         "x✝¹ : BitVec 64\nx✝ x : BitVec 16\n", "x✝¹ x✝ : BitVec 64\nx : BitVec 16\n"):
             with self.subTest(context):
                 r, _ = report(context)
-                self.assertEqual(r["value_goals"], "The link between x✝ and x is missing here, so the goal below can be false "
-                                 "although your model is right.\n" + goal)
-        self.assertIn("The link between x✝ and x is missing", report(both, goal="⊢ x✝¹ = x✝")[0]["value_goals"])
+                self.assertEqual(r["value_goals"], "The tool can't show here how x✝ and x belong together. So the goal below can "
+                                 "be false although your model is right. Test your model with a few inputs, and look at the goal "
+                                 "in Author.log.\n" + goal)
+                # This line is no fact, so the message must not speak of inputs that fit it. A real link is one.
+                self.assertFalse(matrix.has_facts(r["value_goals"]))
+                self.assertIn("can be false for some input.", matrix.summary(r))
+                self.assertNotIn("lines above it", matrix.summary(r))
+                self.assertTrue(matrix.has_facts(r["value_goals"] + "\n" + link + goal))
+        self.assertIn("The tool can't show here how x✝ and x belong together.", report(both, goal="⊢ x✝¹ = x✝")[0]["value_goals"])
         # Several functions, one over an array. Each goal gets only its own link.
         both_text = source.replace("certify", """abbrev U := BitVec 64
 def total (xs : List U) : U := xs.foldl (· + ·) 0

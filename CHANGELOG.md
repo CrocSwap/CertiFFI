@@ -9,10 +9,11 @@
   not use. Before, a pass said only that one such run exists. The guide says what "without interruption" means.
 - The guide and the pass message now name a condition that was missing: memory that another thread or process writes
   before or after the call must be handed over properly, for example with a lock. No theorem has changed.
-- **Open goals now show the facts that belong to them.** For searches, tables, array loops, records and functions with a
-  narrow argument, pass 1 could show an equation that is false when read alone, although the model was right, and said
-  that most likely the model was wrong. The message now prints the known facts above the goal, for a narrow argument `x`
-  that it is the low part of its register `x✝`. For records it says which totals to try. No pass was affected.
+- **Open goals now show the facts that belong to them.** Pass 1 could show an equation that is false when read alone,
+  although the model was right, and said that most likely the model was wrong. This concerned searches, tables, array
+  loops, records and functions with a narrow argument. The message now prints the known facts above the goal. If an
+  argument `x` is narrower than its register `x✝`, it says that `x` is the low part. For records it says which totals to
+  try. No pass was affected.
 - **The tool can now check functions that read structs through pointers.** The function may have branches and take up to
   eight arguments, structs first and then numbers. Up to three of the pointers may be NULL, if the certify line says `or
   null`. It may not write, loop, call or use a stack frame, and `--interrupted` is not supported for it yet. The tool
