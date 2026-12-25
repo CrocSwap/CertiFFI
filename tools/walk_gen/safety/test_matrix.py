@@ -592,8 +592,10 @@ certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi
         """D3958, R3 6278: right under PASS, what a pass covers as to interrupts."""
         first = ("calls that run from the first instruction to the return without an interrupt, a page fault or a "
                  "signal.")
+        nothing = ("On Linux an interrupt can come at any time. For a call that is interrupted this pass proves "
+                   "nothing. That is a limit of the proof, not a fault found in your function.")
         self.assertEqual(matrix.uninterrupted({}),
-                         f"This pass covers only {first} On Linux an interrupt can come at any time. With "
+                         f"This pass covers only {first} {nothing} With "
                          "`--interrupted` the tool also tries to prove what holds after interrupts and page faults, "
                          "but not after signals.\n")
         self.assertEqual(matrix.uninterrupted({"interrupted": {"symbols": ["f", "g"], "missing": {}}}),
@@ -603,7 +605,7 @@ certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi
                          f"The certificate covers only {first} For interrupts and page faults, see INTERRUPTED RUNS "
                          "below. It does not hold for every function: see NO RESULT FOR INTERRUPTED RUNS.\n")
         self.assertEqual(matrix.uninterrupted({"interrupted": {"symbols": [], "missing": {"f": {}}}}),
-                         f"This pass covers only {first} On Linux an interrupt can come at any time. The tool found "
+                         f"This pass covers only {first} {nothing} The tool found "
                          "no result for such calls, see NO RESULT FOR INTERRUPTED RUNS below.\n")
 
     def test_pass_names_its_files_and_the_approved_sentences(self):
@@ -623,13 +625,15 @@ certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi
         files = dict(elf="demo.elf", elf_sha256="a" * 64, author="demo.lean", author_sha256="b" * 64,
                      head="c" * 40, local=False)
         text = summary(report | dict(files=files, unsigned=matrix.unsigned("def f (a b : U) : U := a >>> 1")))
-        self.assertTrue(text.startswith("PASS  Demo.f.certified\n" + matrix.uninterrupted({}) + matrix.NOT_ASKED + "\n"
+        self.assertTrue(text.startswith("PASS  Demo.f.certified\n" + matrix.uninterrupted({})
+                                        + "The tool does not check that your model, `f`, is what was asked for.\n"
                                         + matrix.PLACES + "\n"),
                         text[:400])
         about = ("\nThis pass is about the function `f`{} in demo.elf (sha256 " + "a" * 64 + "). It does not cover "
                  "another build, or copies of `f` that the compiler put into other functions or made into a separate "
                  "function, such as `f.constprop.0`. If the file that you use "
-                 "has another hash, or if you now have a newer commit of CertiFFI, run the tool again.\nAuthor file: "
+                 "has another hash, run the tool again. Do the same if you now have a newer commit of CertiFFI, because "
+                 "a newer commit can refuse a program that an older one passed, or name other conditions.\nAuthor file: "
                  "demo.lean, sha256 " + "b" * 64 + ".\nCertiFFI commit " + "c" * 40 + ".\nThe tool does not check")
         self.assertIn(about.format(""), text)
         self.assertIn(about.format(" at 0x8870"), summary(report | dict(files=files, addresses={"f": 0x8870})))
@@ -870,7 +874,11 @@ certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi
         text = matrix.shown([inner], "SPEC\n")
         self.assertLess(text.index("SPEC\n"), text.index("WARNING"))
         self.assertIn("\n    A.k:\n    def k : U → U\n", text)
-        self.assertIn("WARNING: Lean's reading of `A.k` is not shown", text)
+        self.assertIn("WARNING: for `A.k` you see only your own text, not how Lean reads it, because Lean rewrites a match "
+                      "or a recursion. This is a limit of the tool, not a fault found in `A.k`. Check the brackets in "
+                      "your text yourself.\n", text)
+        two = {**inner, "definitions": [{**inner["definitions"][0], "name": n} for n in ("A.k", "A.m")]}
+        self.assertIn("WARNING: for `A.k` and `A.m` you see only", matrix.shown([two], ""))
         self.assertIn("WARNING: The name `ο` has the letter ο (U+03BF). It may look like", matrix.shown_warnings([inner]))
         self.assertNotIn("WARNING: The name", text)
         accepted = {"certificates": [{"theorem": "Demo.f.certified", "model": "f"}], "claims": ["f: Scalar"]}
@@ -1370,7 +1378,7 @@ class WarningPlaceTests(unittest.TestCase):
         places = [text.index(s) for s in ("CertiFFI commit", "WARNING: The certify line reads", "WARNING: the header passes",
                                           "WARNING: unsure", "WARNING: The certify line and x", "WARNING: The name",
                                           "never uses its argument", "REQUEST, as it stands", "YOUR CLAIM AND YOUR MODEL",
-                                          "WARNING: Lean's reading of `f`", matrix.DEPENDS)]
+                                          "WARNING: for `f` you see only your own text", matrix.DEPENDS)]
         self.assertEqual(places, sorted(places))
 
 
@@ -1417,10 +1425,16 @@ class NotAskedTests(unittest.TestCase):
                  {**two, "interrupted": dict(symbols=["f"], missing={"g": gap})}]
         for form in forms:
             lines = summary(form).split("\n")
-            at = lines.index(matrix.NOT_ASKED)
+            at = lines.index(matrix.not_asked(form))
             self.assertTrue(lines[at - 1].endswith(("signals.", "below.", "RESULT FOR INTERRUPTED RUNS.")), lines[at - 1])
             self.assertTrue(lines[at + 1].startswith("This pass does not cover a program in a virtual machine"))
-            self.assertEqual(1, summary(form).count(matrix.NOT_ASKED))
+            self.assertEqual(1, summary(form).count(matrix.not_asked(form)))
+        self.assertEqual("The tool does not check that your models, `f` and `g`, are what was asked for.", matrix.not_asked(two))
+        self.assertEqual("The tool does not check that your models, `f`, `g` and `h`, are what was asked for.",
+                         matrix.not_asked(report("fgh")))
+        same = report("fg")
+        same["accepted"]["certificates"][1]["model"] = "f"  # Two functions, one model: it is named once.
+        self.assertEqual("The tool does not check that your model, `f`, is what was asked for.", matrix.not_asked(same))
 
 
 class SameTypeTests(unittest.TestCase):
