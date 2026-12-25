@@ -514,7 +514,7 @@ def libraryImports : List Name :=
     "KnownReturn", "LayoutPlan", "LoadPost", "LocalAccess", "Loop", "LoopArray", "LoopBitfield", "LoopBranch", "LoopByte",
     "LoopCompare", "LoopControl", "LoopEnd", "LoopExit", "LoopExitValue", "LoopFold", "LoopJoin", "LoopScalar",
     "Return", "ReverseValue", "SavePair", "StoreListAdd", "StoreListWords", "StoreMapValue", "CompareValue", "StructCertify",
-    "StructClaim", "StructRead", "Table", "TransferOps", "ValueJoin", "ValueSigned", "VersionSnapshots"].map
+    "StructClaim", "StructLoop", "StructRead", "Table", "TransferOps", "ValueJoin", "ValueSigned", "VersionSnapshots"].map
       (`CertiFFI.Card.Entry.CallSafety ++ Name.mkSimple ·)) ++
   (["OpStepBranch", "OpStepCompare", "OpStepLogic", "OpStepNop", "OpStepPre", "OpStepScalar", "OpStepShiftSelect",
     "OpStepSigned", "Uxtx"].map (`CertiFFI.Card.Walk ++ Name.mkSimple ·)) ++
@@ -2947,6 +2947,7 @@ def fits (w : Widths) (shape : List Json) : Bool :=
   | "fixed", .str "WriteShape.mk" :: _ => !mentions "Relation.overlap" && plain
   | "overlap", .str "WriteShape.mk" :: _ => mentions "Relation.overlap" && plain
   | "record", .str "RecordShape.mk" :: _ => plain
+  | "hand", .str "StructShape.mk" :: _ => w.sizes.isEmpty && w.keys.isEmpty && w.bits == 64
   | "hand", .str head :: _ => (head == "BoundShape.mk" || head == "MultiShape.mk") && w.sizes.isEmpty && !w.keys.isEmpty && w.bits == 64
   | "struct", [.str "StructShape.mk", _, _, bits, _, .num 0] =>
     w.sizes.isEmpty && w.keys.isEmpty && bits == .num w.bits
@@ -3143,6 +3144,33 @@ def impliedClaim (env : Kernel.Environment) (ns layout : Name) (r : Request) (w 
                claim := fun kept f => lib `NumberLoop #[own, num kept, num result,
                  lam `s state fun s => mkAppN f (numbers s)]
                proof := fun _ _ _ _ s use => use (numbers s) (args.map fun (b, reg) => refl b s reg).toArray }
+    | form, .str "StructShape.mk" :: _ =>
+      let header ← ofJson (structHeader r.interface)
+      let these := blocksTerm header.structs
+      let ins := lib `Ins #[these]
+      -- A proof from outside may be about a loop. Its claim names no count.
+      let counts : List Expr ← if form == "hand" then pure [] else pure [(← counted).1]
+      -- The model's arguments: the structs in header order, then the numbers.
+      let value (f s xs : Expr) :=
+        let structs := (List.range header.structs.length).map fun i =>
+          Expr.proj ``Prod 0 (i.repeat (fun e => Expr.proj ``Prod 1 e) xs)
+        mkAppN f (structs ++ header.numbers.map fun (reg, bits) => arg bits s reg).toArray
+      let types := (header.structs.map fun b =>
+        let held := lib `Contents #[partsTerm b.fields]
+        if b.null then mkApp (mkConst ``Option [0]) held else held) ++ header.numbers.map fun (_, bits) => word bits
+      let registers := listTerm nat (header.numbers.map fun (reg, _) => num reg)
+      let name := if form == "hand" then `BlocksLoop else `ReadsBlocks
+      pure { name, domain := arrows types (word w.bits)
+             claim := fun kept f => lib name (#[num w.bits, own, these, num kept, num header.result] ++ counts.toArray ++
+               #[lam `s state fun s => lam `xs ins fun xs => value f s xs])
+             proof := fun _ _ _ _ s use => lam `xs ins fun xs => lam `given (lib `All #[s, these, xs]) fun given =>
+               use #[xs] #[given]
+             check := fun kept => do
+               let sound := lib `headerSound #[num w.bits, these, registers, num kept, num header.result]
+               unless adds (mkApp3 (mkConst ``Eq [1]) bool sound (truth true))
+                   (mkApp2 (mkConst ``Eq.refl [1]) bool (truth true)) do
+                 fail (s!"{r.symbol}: the library does not allow this certify line with this `struct` line: places, alignment or registers. " ++
+                   "Report this to the tool owner") }
     | "hand", _ =>
       -- A proof from outside about a function on numbers. The claim is the one of a loop: the run ends, and no count is named.
       let (inputs, result, frame, _) ← ofJson (scalarShape r.interface)
@@ -3266,31 +3294,6 @@ def impliedClaim (env : Kernel.Environment) (ns layout : Name) (r : Request) (w 
                  if i + 1 < fs.length then Expr.proj ``And 0 tail else tail
                use #[xs, arg 32 s key] #[mkAppN made (#[s, xs, arg 32 s key] ++ p.extract 0 3 ++
                  #[refl 32 s key] ++ reads.toArray)] }
-    | "struct", .str "StructShape.mk" :: _ =>
-      let header ← ofJson (structHeader r.interface)
-      let these := blocksTerm header.structs
-      let ins := lib `Ins #[these]
-      let (c, _) ← counted
-      -- The model's arguments: the structs in header order, then the numbers.
-      let value (f s xs : Expr) :=
-        let structs := (List.range header.structs.length).map fun i =>
-          Expr.proj ``Prod 0 (i.repeat (fun e => Expr.proj ``Prod 1 e) xs)
-        mkAppN f (structs ++ header.numbers.map fun (reg, bits) => arg bits s reg).toArray
-      let types := (header.structs.map fun b =>
-        let held := lib `Contents #[partsTerm b.fields]
-        if b.null then mkApp (mkConst ``Option [0]) held else held) ++ header.numbers.map fun (_, bits) => word bits
-      let registers := listTerm nat (header.numbers.map fun (reg, _) => num reg)
-      pure { name := `ReadsBlocks, domain := arrows types (word w.bits)
-             claim := fun kept f => lib `ReadsBlocks #[num w.bits, own, these, num kept, num header.result, c,
-               lam `s state fun s => lam `xs ins fun xs => value f s xs]
-             proof := fun _ _ _ _ s use => lam `xs ins fun xs => lam `given (lib `All #[s, these, xs]) fun given =>
-               use #[xs] #[given]
-             check := fun kept => do
-               let sound := lib `headerSound #[num w.bits, these, registers, num kept, num header.result]
-               unless adds (mkApp3 (mkConst ``Eq [1]) bool sound (truth true))
-                   (mkApp2 (mkConst ``Eq.refl [1]) bool (truth true)) do
-                 fail (s!"{r.symbol}: the library does not allow this certify line with this `struct` line: places, alignment or registers. " ++
-                   "Report this to the tool owner") }
     | "map", [.str "MapShape.mk", args, answer, relations, .num 0] =>
       let args ← ofJson (listShape args)
       let some (.arr #[.str view, bits, ptr, .arr #[.str kind, bound]]) := args.head? | fail unknown
@@ -3566,7 +3569,9 @@ unsafe def accept (ns layout : Name) (request : String) : IO Json := do
     imports := imports.push { module := `CertiFFI.Card.Entry.CallSafety.Claim }
   -- Also if the generated modules do not import them: otherwise they could define these names themselves.
   if asked.any fun r => isStruct r.interface then
-    for m in [`CertiFFI.Card.Entry.CallSafety.StructClaim, `CertiFFI.Card.Entry.CallSafety.StructCertify] do
+    let loop := asked.any fun r => r.widths.any (·.form == "hand")
+    for m in [`CertiFFI.Card.Entry.CallSafety.StructClaim, `CertiFFI.Card.Entry.CallSafety.StructCertify] ++
+        if loop then [`CertiFFI.Card.Entry.CallSafety.StructLoop] else [] do
       unless imports.any (·.module == m) do imports := imports.push { module := m }
   let library ← importModules imports {}
   let mut env ← library.toKernelEnv.replay new

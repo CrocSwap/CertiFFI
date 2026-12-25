@@ -1975,7 +1975,7 @@ def passed(report):
     asked = asked_line(report)
     claim = shown(report["shown"], asked) if "shown" in report else asked
     return (f"PASS  {theorem}\n"
-            f"{BY_HAND if report['abi'] == 'hand' else ''}"
+            f"{BY_HAND if report.get('by_hand') else ''}"
             f"{uninterrupted(report)}"
             f"{not_asked(report)}\n"
             f"{PLACES}\n"
@@ -2276,7 +2276,7 @@ def witnessed(kind, abi, rows=()):
     return fixed.get(kind) or (witness_kinds(rows, abi) if abi.length is None else ("empty", "one"))
 
 
-def claim_request(kind, interfaces, names):
+def claim_request(kind, interfaces, names, by_hand=False):
     """What acceptance needs to compare the claims: the scalar functions, and form and widths of all others."""
     # The claim of a scalar function must be the definition that the library has for it.
     scalars = {fn for fn in names if kind is None and interfaces[fn].length is None}
@@ -2287,8 +2287,8 @@ def claim_request(kind, interfaces, names):
         a = interfaces[fn]
         if kind is None and fn not in scalars:
             widths[fn] = ("array", [a.width], 64, [])
-        elif kind == "hand":
-            widths[fn] = (kind, [], a.result_bits, list(a.input_bits))
+        elif by_hand:
+            widths[fn] = ("hand", [], a.result_bits, [] if kind == "struct" else list(a.input_bits))
         elif kind == "search":
             widths[fn] = (kind, [x.width for x in a.arrays], a.result_bits, [x.bits for x in a.scalars])
         elif kind in ("table", "struct"):
@@ -2317,9 +2317,10 @@ def run_case(elf, source_file, attempt, out, ns, gen, result, interrupted=False,
         kind = form(text) if len(names) == 1 else None
         if by_hand:
             require(len(names) == 1, "with --by-hand the file can have only one certify line")
-            require(kind is None, "a proof by hand is possible only for a function that takes numbers, without a loop line")
-            require(not (why := hand.refuse(interfaces_for(text, kind)[1][name])), why)
-            kind = "hand"
+            require(kind in (None, "struct"), "a proof by hand is possible only for a function that takes numbers or structs, "
+                    "without a loop line")
+            require(not (why := hand.refuse(hand.interfaces(text)[1][name])), why)
+            kind, result["by_hand"] = kind or "hand", True
             if unproved:
                 result["stage"] = "generate"
                 model = re.search(r"\bmodels\s+([A-Za-z_][A-Za-z_0-9.]*)", typed_spec._headers(text))[1]
@@ -2488,7 +2489,7 @@ def run_case(elf, source_file, attempt, out, ns, gen, result, interrupted=False,
             build("Gen.Retry")
             build("Gen.Interrupted")
         result["stage"] = "acceptance"
-        _, interfaces = interfaces_for(text, None if by_hand else kind)
+        _, interfaces = hand.interfaces(text) if by_hand else interfaces_for(text, kind)
         rows = {}
         if kind is None:
             rows = {fn: f.rows for fn, f in linked.load_image(elf, interfaces).items()}
@@ -2499,7 +2500,7 @@ def run_case(elf, source_file, attempt, out, ns, gen, result, interrupted=False,
                         cases=[k if kind == "struct" else k+"Case"
                                for k in witnessed(kind, interfaces[fn], rows.get(fn, ()))])
                    for fn, model in zip(names, reading["models"], strict=True)]
-        scalars, widths = claim_request(kind, interfaces, names)
+        scalars, widths = claim_request(kind, interfaces, names, by_hand)
         if scalars or widths:
             record_command(out, "Claim", [*lake, "build", CLAIM], result)
         if scalars:
