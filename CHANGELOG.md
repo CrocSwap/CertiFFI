@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- **Every pass now tries to say what holds when Linux interrupts the call.** The option `--interrupted` is gone. The second
+- **Every pass now tries to say what holds when Linux interrupts the call.** The option `--interrupted` is no longer needed. The second
   theorem now also covers functions that read structs, calls that have not returned yet, and other threads that write
   to memory outside the declared part. It still has more conditions than the certificate: see "Interrupted runs" in the
   guide. If the tool can't prove it, the certificate still counts, and the message names the reason.

@@ -1254,7 +1254,7 @@ certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi
         self.assertIn("INTERRUPTED RUNS: a second theorem compares interrupted executions with the certified run. It is proved "
                       "only under the assumptions below. Acceptance builds it from the claim of the library that the certificate "
                       "was compared with, and the kernel checks it. This theorem asks for more", text)
-        self.assertIn("During the call nobody else changes the declared memory, its pages or their permissions. Other threads may "
+        self.assertIn("During the call nobody else changes the declared memory, and nobody except Linux itself changes its pages or their permissions. Other threads may "
                       "use, map and unmap other ordinary memory. No thread maps device memory", text)
         self.assertIn("The processor and Linux must behave as our models describe. "
                       "These and the further conditions in the guide are assumed, not proved. The full", text)

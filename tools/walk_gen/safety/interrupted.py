@@ -77,14 +77,15 @@ def no_entry(row, width):
     if row.tag in PLAIN:
         return None
     if row.tag not in LOOKUP:
-        return "no proof that this instruction may be cut off and started again"
+        return "the tool can't show yet that this instruction may be cut off and started again"
     size = memory(row)[1]
     if row.tag.startswith("ldr") or row.tag.startswith("ldur"):
         size = size if size == 2 else 1
     elif row.tag.startswith("ldp"):
         size = size if size == 4 else 1
     if width % size:
-        return f"no proof that it may be cut off and started again, for {size}-byte elements at alignment {width}"
+        return (f"the tool can't show yet that this instruction may be cut off and started again: it accesses {size}-byte "
+                f"elements, and the certificate gives an alignment of {width}")
     return None
 
 

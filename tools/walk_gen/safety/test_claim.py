@@ -43,6 +43,7 @@ class ClaimTests(unittest.TestCase):
     NS, _base = "Stand", test_accept.AcceptTests
     lean, compile = _base.lean, _base.compile
     setUp = test_elfwords.CodeTests.setUp
+    listing = staticmethod(lambda text: text)  # A change of the generated listing.
 
     def image(self, words, change=lambda text: text, claimed=64):
         fn = linked._function("bump", AT, words, ())
@@ -50,7 +51,7 @@ class ClaimTests(unittest.TestCase):
         low = "scalarValue x" if claimed == 64 else f"BitVec.extractLsb' 0 {claimed} (scalarValue x)"
         self.compile("Gen.Paths", "import CertiFFI.Card.Entry.CallSafety.LayoutPlan\n"
                      "import CertiFFI.Card.Entry.CallSafety.Return\nimport CertiFFI.Card.Entry.CallSafety.Certify\n"
-                     "\nnoncomputable section\n" + linked.emit_image({"bump": fn}, self.NS, "Demo") + "\nend\n")
+                     "\nnoncomputable section\n" + self.listing(linked.emit_image({"bump": fn}, self.NS, "Demo")) + "\nend\n")
         spec = change(typed_spec.emit_common() + "\n" + typed_spec.emit(fn.rows, abi))
         self.compile("Gen.Image", f"import {self.NS}.Gen.Paths\nnoncomputable section\n"
                      f"namespace {self.NS}.Demo.bump\n{OPENS}{spec}\n"
@@ -59,7 +60,7 @@ class ClaimTests(unittest.TestCase):
                      f"    (fit : shape = abi) (value : ∀ x, {low} = f x) : Spec img shape f\n"
                      f"end {self.NS}.Demo.bump\nend\n")
 
-    def answer(self, words, change=lambda text: text, bits=(64,), result=64, claimed=64):
+    def answer(self, words, change=lambda text: text, bits=(64,), result=64, claimed=64, asked=None):
         """`claimed` is the width in the certify line and in the claim, `result` the width that is asked for."""
         author = HEAD + ONE + cert("plusOne")
         if claimed < 64:
@@ -70,7 +71,7 @@ class ClaimTests(unittest.TestCase):
         self.compile("Gen.Cases", f"import {self.NS}.Gen.Image\n")
         self.compile("Gen.Witnesses", f"import {self.NS}.Author\n")
         request = dict(symbol="bump", model="plusOne", shape=["BoundShape.mk", False, 0, ["none"], 0, 0], cases=[],
-                       code=[AT, words], scalar=dict(bits=bits, result=result, reaches=[]))
+                       code=[AT, asked or words], scalar=dict(bits=bits, result=result, reaches=[]))
         self.asked = [request]
         return decision(self.lean("--run", str(ACCEPT), "accept", self.NS, "Demo", json.dumps([request])).stdout)
 
@@ -98,6 +99,25 @@ class ClaimTests(unittest.TestCase):
                 self.assertRegex(said, f"^bump: {form}\\b")
                 self.assertEqual(limit, f"limit: {len(words)} + 0 n, lower refused ")
                 self.assertEqual(self.interrupted, INTERRUPTED)
+
+    def test_an_instruction_outside_the_table(self):
+        """`retryOk` has no entry for `sb`. The claim is still compared and has its limit, but there is no second theorem.
+        The generator refuses `sb`, so it takes the place of `nop` in the listing. The proof is an axiom here."""
+        nop, sb = 0xD503201F, 0xD50330FF
+        words = (EXACT[0], nop, RET)
+
+        def listing(text):
+            for old, new in (("| 1 => .nop\n", "| 1 => .sb\n"), (f"{nop:#x}", f"{sb:#x}")):
+                self.assertEqual(text.count(old), 1, old)
+                text = text.replace(old, new)
+            return text
+        for change, found in ((ClaimTests.listing, INTERRUPTED), (listing, ["interrupted: the kernel does not accept it"] * 2)):
+            with self.subTest(found[0]):
+                self.listing = change
+                self.refused("depend on axiom .*prove", words,
+                             asked=words if change is ClaimTests.listing else (EXACT[0], sb, RET))
+                self.assertEqual(self.limits()[1], "limit: 3 + 0 n, lower refused ")
+                self.assertEqual(self.interrupted, found)
 
     def test_limit_of_branches(self):
         """The step count depends on the argument. The limit is the longest way, and it holds for each."""

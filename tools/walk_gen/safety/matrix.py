@@ -1243,15 +1243,15 @@ INTERRUPTED = (
     "ordinary RAM with no second mapping of a writable byte, no instruction "
     "fetched through an address translation that the architecture leaves open, and a kernel that gives back "
     "the same registers, declared memory and processor settings after every interruption. During the call nobody else "
-    "changes the declared memory, its pages or their permissions. Other threads may use, map and unmap other ordinary "
+    "changes the declared memory, and nobody except Linux itself changes its pages or their permissions. Other threads may use, map and unmap other ordinary "
     "memory. No thread maps device memory, such as GPU memory, or a new executable page with BTI, as dlopen of some "
     "libraries does. The declared memory contains the code. The processor and "
     "Linux must behave as our models describe. These and the further conditions in the guide are assumed, not "
     "proved. The full conditions are Entry and Physical in CertiFFI/Card/Entry/Interrupted.lean, "
     "Others in CertiFFI/Card/Interrupt/Entry/Shared.lean "
     "and Fetches in CertiFFI/Card/Interrupt/Entry/Actual.lean. Under them, every execution, however often it is "
-    "interrupted and also if it has not returned yet, stays within the limit on instructions above if one is shown, "
-    "and none of its instructions "
+    "interrupted and also if it has not returned yet, completes at most as many of its instructions as the limit "
+    "above, if one is shown, and none of its instructions "
     "changes any byte that the program can read and that lies outside the area the certificate allows. At its first "
     "return it has the same user registers (of the vector registers only "
     "the low 128 bits) and declared memory as the certified run. A "
@@ -2967,8 +2967,12 @@ def main():
     parser.add_argument("--elf", type=Path, required=True)
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--head", required=True)
+    # Old commands and scripts still have it.
+    parser.add_argument("--interrupted", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--pass", dest="attempt", type=int, choices=(1, 2), default=1)
     opts = parser.parse_args()
+    if opts.interrupted:
+        print("--interrupted is no longer needed: every run looks for this theorem.", flush=True)
     elf, user, out = opts.elf.resolve(), opts.author.resolve(), opts.out.resolve()
     require(Path("lakefile.toml").is_file(), "run at checkout root")
     require(not out.is_relative_to(Path.cwd()), "keep evidence outside the checkout")
