@@ -283,7 +283,11 @@ abbrev Pair.tag (x : Pair) : BitVec 32 := x.2.2.1[0]
             self.refused("satisfiable is missing", witnesses=text.replace("satisfiable", "possible"))
         with self.subTest("missing in the example with 0"):
             # `satisfiable` stands only in structCase, for all structs. The example with 0 has to state its result.
-            self.refused("nullCase1.witnessed does not state the result",
+            line = next(line for line in text.splitlines(True) if "nullCase1.witnessed" in line)
+            self.refused("nullCase1.witnessed does not state the result", witnesses=self.changed(text, (line, "")))
+        with self.subTest("another name in the example with 0"):
+            # Only the last theorem of a case may use the author's certificate, and this one is not it.
+            self.refused("nullCase1.possible uses Demo.bump.certified from the author file",
                          witnesses=self.changed(text, ("nullCase1.witnessed", "nullCase1.possible")))
 
     def test_struct_words_belong_to_the_library(self):
