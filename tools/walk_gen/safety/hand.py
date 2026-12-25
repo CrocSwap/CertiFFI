@@ -54,7 +54,8 @@ def ways(rows, cuts):
                 for target in reversed(tuple(dict.fromkeys(rows[i].targets))):
                     todo.append((target, (*words, i), edges if rows[i].flow == "next" else (*edges, (i, target))))
             if len(found) + len(todo) > LIMIT:
-                raise Gap(start, rows[start].tag, "control", f"more than {LIMIT} ways lead through the code between two loops")
+                raise Gap(start, rows[start].tag, "control", f"more than {LIMIT} ways lead through the code between two loops. "
+                                "That is too many")
     return tuple(found)
 
 
@@ -94,7 +95,7 @@ class Hand:
         self._live()
         if unknown := self.live[0] - self.inputs.keys() - self.pointers.keys():
             i = next(p.words[0] for p in program.paths)
-            raise Gap(i, self.rows[i].tag, "input", f"the function reads x{min(unknown)}, and no argument is there")
+            raise Gap(i, self.rows[i].tag, "input", f"the function reads x{min(unknown)}, but the certify line has no argument there")
         self._hold()
 
     def _live(self):
@@ -154,7 +155,8 @@ def From{cut} (img : Image){structs} ({names} : BitVec 64) : Prop :=
         path = self.program.paths[index]
         words = path.words[:path.before_ret]
         if not words:
-            raise Gap(path.words[0], "ret", "control", "nothing stands before the return here, so there is nothing to prove by hand")
+            raise Gap(path.words[0], "ret", "control", "nothing stands before the return here, so there is nothing to prove by hand. "
+                      "Run the tool without --by-hand")
         cut = path.words[0]
         held_, regs = self._known(cut)
         loads = struct_flow.Loads(self.case, memory="mem") if self.structs else None
@@ -177,7 +179,8 @@ def From{cut} (img : Image){structs} ({names} : BitVec 64) : Prop :=
 
             if row.tag == "condBranch":
                 if nzcv is None:
-                    raise Gap(word, row.tag, "model", "a condition that was set before the loop or in an earlier round")
+                    raise Gap(word, row.tag, "model", "a branch uses a condition that was set before the loop or in an earlier round. "
+                              "A proof by hand cannot do that yet")
                 cond, p = row.fields[-1], nzcv.word
                 prop, proof = nzcv.compared.condition(cond)
                 plain(word, row.tag, prop)
@@ -223,7 +226,7 @@ def From{cut} (img : Image){structs} ({names} : BitVec 64) : Prop :=
         for name, _, shown in done.model:
             texts[name] = replace(shown, texts)
             if len(texts[name]) > LONGEST:
-                raise Gap(cut, self.rows[cut].tag, "model", "a value too long to show")
+                raise Gap(cut, self.rows[cut].tag, "model", "one of the values is too long to show, so a proof by hand is not possible")
         after = {r: replace(x, texts, True) for r, x in done.values.items()}
         n = len(words)
         out = f"(path{index}.out img t{''.join(loads.texts) if loads else ''})"
@@ -418,18 +421,27 @@ def questions(elf, source, model):
              if numbers else "")
     fields = (f"{' and '.join(p.name for p in structs)} {'stand' if len(structs) > 1 else 'stands'} for what the "
               "struct holds. This does not change during the call. No address occurs in the questions.\n\n" if structs else "")
-    return (f"NO PROOF YET. Your file has no proof. Write it at the end of the file, after `models {model} by`. It has to prove\n\n"
+    return (f"NO PROOF YET. Your file has no proof. Write your own theorems before the certify line, and the end of the proof after "
+            f"`models {model} by`. It has to prove\n\n"
             f"  {full}.From0 image{contents} ({call}){start}\n\n{whole}{fields}"
-            "`FromN image v ...` says: a call that stands at word N, with these values in these registers, returns v. The tool cuts "
-            f"the program at word 0 and at the start of each loop:\n\n{says}\n\n"
-            "The tool proves the theorems below itself, in each run with your proof. Each goes along one way through the program, to the next cut or to the return. Below, `img` "
-            f"is `image`, and the names stand in `{full}`, for example `{full}.way0`:\n\n{ways}\n\n"
-            "A loop needs a theorem of yours for its cut, mostly by induction. Give the value for every start of a round, not only "
-            "for the first one. To find it, follow the program for a few rounds with an example and write down what each register "
-            "holds before each round.")
+            f"`FromN image{contents} v x0 x1 ...` says: a call that stands at instruction N, counted from 0, with these values in the "
+            "registers x0, x1 and so on, reaches the return, and the result is v. So a proof also shows that each loop ends. `image` is "
+            "the program. You need to know nothing else about it. The tool cuts the program at instruction 0 and at the start of each "
+            f"loop:\n\n{says}\n\n"
+            "The tool proves the theorems below itself, in each run with your proof. Each goes along one way through the program, to the "
+            "next cut or to the return. You use them backwards: to show `From0`, take the way that fits and prove its conditions. "
+            "`whenN` is the condition of the branch at instruction N, `result` says what is returned, `next` is what you must show at "
+            f"the next cut. Below, `img` is `image`, and the names stand in `{full}`, for example `{full}.way0`:\n\n{ways}\n\n"
+            "A loop needs a theorem of yours for its cut, mostly by induction on a number that gets smaller in each round. Give the value "
+            "for every start of a round, not only for the first one. To find it, follow the program for a few rounds with an example and "
+            "write down what each register holds before each round.\n"
+            "Not allowed in the proof, among others: `sorry`, `grind`, `bv_decide`, `native_decide`, `conv`, `open`, attributes and "
+            "options. `simp`, `omega`, `rw`, `induction` and `decide +kernel` are allowed. Mathlib is not there.")
 
 
-UNFINISHED = "Your proof does not show the claim yet. That can be the proof, the model or the program. This is what Lean says:"
+UNFINISHED = ("NO PASS. Lean does not accept your proof yet. The reason can be the proof, the model or the program. First compare the model "
+              "with the program for a few small inputs. Do not change the model only to make the proof work: it must say what was "
+              "asked for. This is what Lean says:")
 
 
 def said(errors, whole, text, name):

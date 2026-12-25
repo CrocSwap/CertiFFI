@@ -118,7 +118,7 @@ class RefusalTests(unittest.TestCase):
         self.refused("touches no data", scalar(), ("ldrU", 1, 0, 0, 0), RET)
 
     def test_argument_that_is_not_declared(self):
-        self.refused("reads x1", struct(numbers=()), ("addShift", 1, 0, 1, 0, 1, 0), RET)
+        self.refused("reads x1, but the certify line has no argument there", struct(numbers=()), ("addShift", 1, 0, 1, 0, 1, 0), RET)
         self.refused("reads x2", scalar(), ("addShift", 1, 0, 2, 0, 2, 0), RET)
 
     def test_header(self):

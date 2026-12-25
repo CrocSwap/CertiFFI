@@ -2094,6 +2094,9 @@ def _summary(report):
                         f"limit or a fault of the tool. Then report {stage}.log to the tool owner.")
             return (f"Build failed in {stage}. Check for a toolchain or resource failure. Report {stage}.log to the tool "
                     "owner. A pass-2 proof cannot fix this.")
+    if stage == "author syntax" and status == "invalid" and report.get("by_hand"):
+        return ("With --by-hand the author file may contain only def, abbrev, theorem, namespace, section, comments, one layout "
+                "line and one certify line. Instead of `open`, write the full names.\n" + report["reason"])
     if stage == "author syntax" and status == "invalid":
         return ("The author file may contain only def, abbrev, theorem, namespace, section, open, "
                 "comments, one layout line and the certify lines.\n" + report["reason"])
@@ -2319,8 +2322,8 @@ def run_case(elf, source_file, attempt, out, ns, gen, result, interrupted=False,
         kind = form(text) if len(names) == 1 else None
         if by_hand:
             require(len(names) == 1, "with --by-hand the file can have only one certify line")
-            require(kind in (None, "struct"), "a proof by hand is possible only for a function that takes numbers or structs, "
-                    "without a loop line")
+            require(kind in (None, "struct"), "a proof by hand is possible only for a function that takes numbers or structs. "
+                    "With --by-hand leave the loop line out; the tool finds the loops itself")
             require(not (why := hand.refuse(hand.interfaces(text)[1][name])), why)
             kind, result["by_hand"] = kind or "hand", True
             if unproved:
@@ -2618,7 +2621,8 @@ def main():
     parser.add_argument("--interrupted", action="store_true",
                         help="also prove f.interrupted where every instruction has a retry proof")
     parser.add_argument("--by-hand", action="store_true",
-                        help="the file holds a proof of the questions about values that the tool writes for this function")
+                        help="you prove the questions about values yourself. Without a proof in the file the tool writes the questions, with "
+                        "one it checks it")
     opts = parser.parse_args()
     if opts.by_hand:
         opts.attempt = 2
