@@ -1,0 +1,427 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Turn one function of a program file into Lean text and JSON, for a proof that our generator does not write.
+
+    python3 -B -m tools.open_door.listing --elf PROGRAM --function NAME --out DIR
+
+NAME.lean holds the address and the instructions as Lean definitions. NAME.json holds the same for programs,
+the number of steps, and the claim texts of the library with the reason why each could fit or does not.
+
+This is a reading aid and proves nothing. The verdicts on the claim texts come from a plain reading of the
+instructions: "possible" means that nothing here rules the text out, not that a proof exists or that the tool
+accepts the function. The result is not a pass.
+"""
+import argparse
+from hashlib import sha256
+import json
+from pathlib import Path
+import sys
+
+from ..walk_gen.encodings import decode
+from ..walk_gen.render import cases, operand
+from ..walk_gen.safety import linked, loader
+from ..walk_gen.safety.compose import ENCODINGS
+from ..walk_gen.safety.step_table import TABLE
+from ..walk_gen.safety.transfer import memory
+
+SCHEMA = 1
+CLAIM = "CertiFFI.Card.Entry.CallSafety.Claim"
+KEYWORDS = frozenset("abbrev at axiom by class def deriving do else end example export extends for from fun have if "
+                     "import in inductive infix instance lemma let macro match mutual namespace notation open "
+                     "opaque postfix prefix private protected public section set_option show structure syntax "
+                     "termination_by then theorem universe variable where with".split())
+
+
+def read(path, name):
+    """The digest of the file, the address of the function, its words, and the names at other addresses."""
+    linked._ident(name)
+    data = Path(path).read_bytes()
+    sections, segments = linked._tables(data)
+    names = {}
+    found = linked._symbols(data, sections, {name}, names)
+    if name not in found:
+        raise ValueError(f"the program file has no function {name}")
+    words = linked._words(data, name, found[name], segments)
+    loader.check(data, name, found[name][0], words)
+    return sha256(data).hexdigest(), found[name][0], words, names
+
+
+def rows_of(name, words):
+    """The decoded instructions, None for a word that the library cannot name, and what is missing."""
+    rows, gaps = [], []
+    for i, word in enumerate(words):
+        try:
+            row = decode(name, i, word, ENCODINGS, allow_dit_sys=True)
+            memory(row)
+        except ValueError:
+            gaps.append((i, "listing", "the library has no name for this instruction, so it cannot be written as a listing"))
+            rows.append(None)
+            continue
+        rows.append(row)
+        entry = TABLE.get(row.tag)
+        if row.tag in ("br", "blr"):
+            gaps.append((i, "step", "a jump or call through a register has no proven set of targets"))
+        elif entry is None:
+            gaps.append((i, "step", "the library has no recorded step theorem for this instruction"))
+        elif entry.mode == "system":
+            gaps.append((i, "step", "a system instruction needs the DIT/SSBS envelope, which no claim text here has"))
+        elif row.tag == "ret" and row.fields != (30,):
+            gaps.append((i, "step", "the function returns through another register than x30"))
+    return rows, gaps
+
+
+class Facts:
+    """What a plain reading of the decoded instructions shows. Every path of the control flow counts, also one
+    that no input takes."""
+
+    def __init__(self, rows):
+        self.rows, n = rows, len(rows)
+        self.next, self.calls, self.tails, self.outside = {}, [], [], []
+        reached, todo = set(), [0]
+        while todo:
+            i = todo.pop()
+            if i in reached:
+                continue
+            if i >= n:
+                self.outside.append(i)
+                continue
+            reached.add(i)
+            row = rows[i]
+            if row.tag == "bl":
+                self.calls.append((i, row.targets[0]))
+                targets = (i + 1,)
+            elif row.tag == "blr":
+                targets = (i + 1,)
+            else:
+                targets = tuple(j for j in dict.fromkeys(row.targets) if 0 <= j < n)
+                self.tails += [(i, j) for j in row.targets if j < 0 or j > n or (j == n and row.flow != "next")]
+                if row.flow == "next" and i + 1 == n:
+                    targets = (n,)
+            self.next[i] = targets
+            todo += targets
+        self.reached = sorted(reached)
+        self.ends = [i for i in self.reached if rows[i].tag == "ret"] + [i for i, _ in self.tails]
+        self.steps()
+        self.origins()
+
+    def steps(self):
+        """Instructions on the shortest and the longest path. No longest path if there is a loop."""
+        self.loop, order, state = None, [], {}
+        stack = [(0, iter(self.next[0]))]
+        state[0] = 1
+        while stack:
+            i, rest = stack[-1]
+            j = next(rest, None)
+            if j is None:
+                state[i] = 2
+                order.append(i)
+                stack.pop()
+            elif j not in self.next:
+                continue
+            elif state.get(j) == 1:
+                self.loop = self.loop or (i, j)
+            elif j not in state:
+                state[j] = 1
+                stack.append((j, iter(self.next[j])))
+        ends, inf = set(self.ends), float("inf")
+        low = {i: 1 if i in ends else inf for i in self.reached}
+        for _ in self.reached:
+            before = dict(low)
+            for i in order:
+                low[i] = min([low[i]] + [1 + low[j] for j in self.next[i] if j in low])
+            if low == before:
+                break
+        self.shortest = None if low[0] == inf else low[0]
+        self.longest = None
+        if self.loop is None and self.shortest:
+            high = {}
+            for i in order:
+                high[i] = max([1 if i in ends else -inf] + [1 + high[j] for j in self.next[i] if j in high])
+            self.longest = high[0]
+
+    def origins(self):
+        """For each register at each instruction: from which start values it may be computed."""
+        start = {r: frozenset([f"x{r}"]) for r in range(31)} | {31: frozenset(["sp"])}
+        before, todo = {0: start}, [0]
+        while todo:
+            i = todo.pop()
+            after = self.effect(i, before[i])
+            for j in self.next[i]:
+                if j not in self.next:
+                    continue
+                old = before.get(j)
+                new = after if old is None else {r: old[r] | after[r] for r in after}
+                if new != old:
+                    before[j] = new
+                    todo.append(j)
+        self.before = before
+        self.accesses, written = [], {}
+        for i in self.reached:
+            row, regs = self.rows[i], before[i]
+            if mem := memory(row):
+                base, size, lanes, offset, _ = mem
+                source = regs[base]
+                if offset is None and row.fields[-5] != 31:
+                    source = source | regs[row.fields[-5]]
+                store = row.tag.startswith("st")
+                value = frozenset().union(*(regs[r] for r in lanes if r != 31)) if store else frozenset()
+                self.accesses.append(dict(index=i, store=store, size=size, lanes=len(lanes), offset=offset,
+                                          base=base, source=source, value=value))
+            for r in self.writes(row):
+                written.setdefault(r, i)
+        self.written = written
+        self.result = frozenset().union(*(self.effect(i, before[i])[0] for i in self.ends)) if self.ends else frozenset()
+
+    @staticmethod
+    def writes(row):
+        entry = TABLE.get(row.tag)
+        if row.tag in ("bl", "blr"):
+            return frozenset(range(18)) | {30}
+        if entry is None:
+            mem = memory(row)
+            if mem is None:
+                return frozenset()
+            regs = set() if row.tag.startswith("st") else set(mem[2]) - {31}
+            return frozenset(regs | ({mem[0]} if mem[4] is not None else set()))
+        return entry.writes(row, memory(row))
+
+    def effect(self, i, regs):
+        row, out = self.rows[i], dict(regs)
+        mem, entry = memory(row), TABLE.get(row.tag)
+        if row.tag in ("bl", "blr"):
+            source = frozenset(["call"])
+        elif row.tag in ("adr", "adrp"):
+            source = frozenset(["program"])
+        elif mem:
+            source = frozenset(["stack" if "sp" in regs[mem[0]] else "memory"])
+        elif entry:
+            source = frozenset().union(*(regs[r] for r in entry.reads(row, mem)))
+        else:
+            source = frozenset(["unknown"])
+        for r in self.writes(row):
+            out[r] = regs[mem[0]] if mem and mem[4] is not None and r == mem[0] else source
+        return out
+
+
+def arguments(source):
+    return {x for x in source if x[0] == "x"}
+
+
+def at(accesses):
+    return "word " + ", ".join(str(a["index"]) for a in accesses[:3]) + (", ..." if len(accesses) > 3 else "")
+
+
+def forms(f):
+    """(claim text, verdict, reasons) for each claim text. Verdicts: possible, weaker, no."""
+    data = f.accesses
+    stack = [a for a in data if "sp" in a["source"]]
+    other = [a for a in data if "sp" not in a["source"]]
+    loads, stores = [a for a in other if not a["store"]], [a for a in other if a["store"]]
+    calls = [i for i, _ in f.calls + f.tails]
+    lost = [a for a in other if not arguments(a["source"])]
+    apart = lambda some: next(((a, b) for a in some for b in some
+                               if not arguments(a["source"]) & arguments(b["source"])), None)
+    pointers = set().union(*(arguments(a["source"]) for a in other)) if other else set()
+    straight = not any(len(f.next[i]) > 1 for i in f.reached)
+    out = []
+
+    def form(name, no, *, needs=(), weaker=None):
+        no = [reason for test, reason in no if test]
+        if no:
+            out.append((name, "no", no))
+        elif weaker and weaker[0]:
+            out.append((name, "weaker", [weaker[1]]))
+        else:
+            out.append((name, "possible", [reason for test, reason in needs if test]))
+
+    returns = (not f.ends, "no path returns")
+    off = (f.outside, "a path runs past the end of the function")
+    touches = (data, f"it says that the function touches no data, but {at(data)} loads or stores")
+    alone = (calls, f"it has no place for the code of a called function (call at word {calls[0] if calls else 0})")
+    beside = (other, f"it allows only the stack frame, but {at(other)} uses another address")
+    basic = [returns, off]
+    extra = sorted(set(f.written) - {0, 31})
+    form("Scalar", basic + [touches])
+    form("Exact", basic + [touches, alone], needs=[
+        (extra, "no register but the result may change, so these must end with their old values: " +
+         ", ".join(f"x{r}" for r in extra))])
+    form("NumberLoop", basic + [touches, alone], weaker=(
+        f.loop is None, "there is no loop, and Scalar also gives the number of steps"))
+    form("Frame", basic + [alone, beside], weaker=(not data, "the function uses no stack, and Scalar says so"))
+    form("Calls", basic + [(not calls, "the function calls nothing"), beside])
+
+    framed = (stack, f"it allows no use of the stack, but {at(stack)} uses it")
+    far = (lost, f"the address at {at(lost)} does not come from an argument" +
+           (": it is a fixed place in the program file" if any("program" in a["source"] for a in lost)
+            else ": it was itself loaded from memory" if any("memory" in a["source"] for a in lost) else ""))
+    reading = basic + [(stores, f"it says that memory stays as it was, but {at(stores)} stores"), framed, alone, far]
+    idle = (not other, "the function reads no data, and Scalar says so")
+    pair = apart(loads)
+    one = (pair, pair and f"it has one pointer, but words {pair[0]['index']} and {pair[1]['index']} read through different arguments")
+    empty = (other and straight, "it must also hold for an array without elements, but the function has no branch and always reads or stores")
+    two = (len(pointers) < 2, "it needs two pointers, but the addresses come from one argument only")
+    place = (not f.result & pointers, "it says that x0 holds the address of an element, but x0 does not depend on a pointer")
+    count = (True, "all bits of another argument register must hold the number of elements or the end address")
+    fixed = (f.shortest != f.longest, "the number of steps is one fixed number, but the paths differ" +
+             (f" (from {f.shortest} to {f.longest})" if f.longest else " or there is a loop: the number of rounds must be fixed"))
+    form("Array", reading + [one, empty], needs=[count], weaker=idle)
+    form("ArrayLoop", reading + [one, empty], needs=[count], weaker=(
+        not other or f.loop is None, "there is no loop, and Array also gives the number of steps"))
+    form("TwoArrays", reading + [empty, two], needs=[count, (True, "both arrays have the same number of elements")])
+    form("Search", reading + [one, empty, place], needs=[count], weaker=idle)
+    form("SearchTwo", reading + [empty, two, place], needs=[count, (True, "both arrays have the same number of elements")])
+    form("Records", reading + [one, empty], needs=[count, (True, "the elements are records with named fields")], weaker=idle)
+    form("Tables", reading, needs=[fixed, (True, "each pointer leads to a fixed number of equal elements")], weaker=idle)
+    form("ReadsBlocks", reading, needs=[(True, "each pointer leads to one struct of fixed size, or may be 0")], weaker=idle)
+
+    writing = basic + [(not stores, "the function stores nothing outside its stack"), framed, alone, far]
+    split = apart(stores)
+    target = (split, split and f"it has one destination, but words {split[0]['index']} and {split[1]['index']} store through different arguments")
+    both = apart(other)
+    given = [a for a in stores if arguments(a["value"]) - pointers]
+    words = [a for a in other if a["size"] < 4]
+    narrow = (words, f"the elements have 32 bits, but {at(words)} uses fewer")
+    form("InPlace", writing + [target,
+         (both, both and f"it has one pointer, but words {both[0]['index']} and {both[1]['index']} use different arguments"),
+         (given, f"the new contents may depend on the old contents only, but {at(given)} stores something made from another argument")],
+         needs=[fixed, narrow, (True, "the pointer leads to a fixed number of words of 32 bits")])
+    form("Writes", writing + [target, empty], needs=[count, (loads, "sources lie apart from the destination, or are the destination itself")])
+    form("Updates", writing + [target, empty], needs=[count, (loads, "sources lie apart from the destination, or are the destination itself")])
+    form("Overlap", writing + [target, empty, two], needs=[count, narrow])
+    return [dict(form=f"{CLAIM}.{name}", fits=verdict, why=reasons) for name, verdict, reasons in out]
+
+
+def lean_name(name):
+    return f"«{name}»" if name in KEYWORDS else name
+
+
+def lean(name, pc, words, rows, digest):
+    """One Lean module: `listing`, `code` and what the kernel can check about them alone."""
+    widths = [1 if (access := memory(row)) is None else 16 if row.tag == "stpPre" else access[1] for row in rows]
+    chain = "".join(f"if i = {i} then {w} else " for i, w in enumerate(widths) if w != 1)
+    table = "\n".join(f"  {i:4} {pc + 4*i:#x}  {w:#010x}  {operand(row)}" for i, (w, row) in enumerate(zip(words, rows)))
+    return f"""/- Written by tools/open_door/listing.py. Do not edit.
+Function {name} of the program file with sha256
+{digest}.
+Nothing in this file proves that the program file holds these words. Compare them with the file.
+
+  word address  instruction
+{table}
+-/
+module
+public import CertiFFI.Card.Entry.CallSafety.LayoutPlan
+public import CertiFFI.Card.Entry.CallSafety.Claim
+
+@[expose] public noncomputable section
+namespace OpenDoor.{lean_name(name)}
+open CertiFFI.Card.Entry CertiFFI.Card.Entry.CallSafety
+open CertiFFI.Card.Walk CertiFFI.Card.Walk.Region CertiFFI.Card.Walk.OpStep
+set_option autoImplicit false
+set_option maxRecDepth 16000
+
+{cases("ops", "Listing.Op", [operand(row) for row in rows]).rstrip()}
+
+/-- The instructions, in the order of their addresses. -/
+def listing : Listing.Text where
+  entry := 0
+  count := {len(rows)}
+  words i := (ops i).encode
+  op := ops
+  flow i := (ops i).indices i
+
+/-- The alignment of each access to data, in bytes. -/
+def width ({"i" if chain else "_"} : Nat) : Nat := {chain}1
+
+/-- What the claim texts call the code of the function. -/
+def code : Claim.Code := ⟨{pc:#x}, listing, width⟩
+
+/-- The instructions above are these words. -/
+theorem words : (List.range listing.count).map listing.words = [{", ".join(f"{w:#010x}" for w in words)}] := by
+  decide +kernel
+
+theorem aligned : code.aligned = true := by decide +kernel
+
+/-- An access plan that fits this function alone. -/
+def accessPlan := Layout.plan (fun _ => code.pc) (fun _ => width) [listing]
+
+theorem loaded {{E : Env}} (h : ∀ i < listing.count, E.code (Layout.pc code.pc listing i) (listing.words i)) :
+    Layout.Placed accessPlan E code.pc listing width :=
+  Layout.placed (base := fun _ => code.pc) (width := fun _ => width)
+    (ts := [listing]) (by decide +kernel) (by simp) h (by decide +kernel)
+
+end OpenDoor.{lean_name(name)}
+end
+"""
+
+
+def register(r):
+    return "sp" if r == 31 else f"x{r}"
+
+
+def effects(row):
+    """The registers and flags that an instruction uses and changes, and its access to data. The registers of a
+    call are those that a called function may change by the calling convention."""
+    mem, entry = memory(row), TABLE.get(row.tag)
+    found = dict(reads=None if entry is None else [register(r) for r in sorted(entry.reads(row, mem))],
+                 writes=[register(r) for r in sorted(Facts.writes(row))],
+                 reads_flags=entry and entry.flags_in, writes_flags=entry and entry.flags_out, data=None)
+    if mem:
+        base, size, lanes, offset, back = mem
+        found["data"] = dict(
+            store=row.tag.startswith("st"), base=register(base), offset=offset,
+            index=register(row.fields[-5]) if offset is None and row.fields[-5] != 31 else None,
+            bytes=size * len(lanes), element=size, registers=["zero" if r == 31 else f"x{r}" for r in lanes], base_moves_by=back)
+    return found
+
+
+def describe(path, name):
+    """The JSON report and the Lean text, or None if the function cannot be written as a listing."""
+    digest, pc, words, names = read(path, name)
+    rows, gaps = rows_of(name, words)
+    report = dict(schema=SCHEMA, kind="reading aid, not a pass", file=dict(name=Path(path).name, sha256=digest),
+                  function=name, address=pc, instructions=[], gaps=[dict(index=i, blocks=b, why=w) for i, b, w in gaps],
+                  steps=None, loop=None, calls=[], accesses=[], forms=[], lean=None)
+    for i, (word, row) in enumerate(zip(words, rows)):
+        report["instructions"].append(dict(index=i, address=pc + 4*i, word=f"{word:#010x}") | (
+            dict(op=None) if row is None else dict(op=row.tag, fields=list(row.fields), lean=operand(row),
+                                                   next=list(row.targets)) | effects(row)))
+    if None in rows:
+        return report, None
+    f = Facts(rows)
+    called = lambda sites: [dict(index=i, address=pc + 4*j, names=sorted(names.get(pc + 4*j, ())), tail=t) for t, s in sites for i, j in s]
+    report.update(
+        steps=dict(shortest=f.shortest, longest=f.longest, without_called_functions=bool(f.calls or f.tails)), loop=f.loop and dict(zip(("from", "to"), f.loop)),
+        unreached=[i for i in range(len(rows)) if i not in f.next],
+        calls=called([(False, f.calls), (True, f.tails)]),
+        accesses=[dict(index=a["index"], store=a["store"], address_from=sorted(a["source"])) for a in f.accesses],
+        forms=forms(f), lean=f"{name}.lean")
+    return report, lean(name, pc, words, rows, digest)
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description="Program file and function to Lean text and JSON. A reading aid, not a pass.")
+    parser.add_argument("--elf", type=Path, required=True)
+    parser.add_argument("--function", required=True)
+    parser.add_argument("--out", type=Path, required=True)
+    args = parser.parse_args(argv)
+    try:
+        report, text = describe(args.elf, args.function)
+    except (ValueError, OSError) as exc:
+        print(f"REFUSED: {exc}", file=sys.stderr)
+        return 2
+    args.out.mkdir(parents=True, exist_ok=True)
+    (args.out / f"{args.function}.json").write_text(json.dumps(report, indent=1, ensure_ascii=False) + "\n")
+    if text is not None:
+        (args.out / f"{args.function}.lean").write_text(text)
+    for gap in report["gaps"]:
+        print(f"word {gap['index']}: {gap['why']}")
+    for form in report["forms"]:
+        print(f"{form['fits']:9}{form['form'].rsplit('.', 1)[1]:12} {'; '.join(form['why'])}")
+    if text is None:
+        print("No Lean text: see the words above.")
+        return 1
+    print("This is a reading aid. Nothing is proved yet.")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
