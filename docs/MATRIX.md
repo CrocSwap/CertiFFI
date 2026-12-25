@@ -378,7 +378,7 @@ LIMIT ON INSTRUCTIONS: at most 3 until the call returns. The return instruction 
 
 **6. Compare the layout with your C or Rust type.** The pass uses the layout that you wrote. It does not compare it with your type. The tool notices a wrong `struct` line only if the instructions of the function contradict it. A wrong size, a wrong type of a field that is never read, or two fields with exchanged names can pass. For example, C has `int width; int height;` and your line has `height` first.
 
-The message contains assertion lines for C and Rust that find these errors, but only if you compile them. Copy those for your language below the type in your source, and compile with the same compiler and flags. If C and Rust code share the type, for example if Rust calls your C function, compile both sets. The Rust type needs `#[repr(C)]`. Without it rustc may put the fields in another order than your source, and may change it with the next build. If the ELF file names rustc, the message has a WARNING about this. If you add `#[repr(C)]`, build again and run the tool on the new file. In C they need `#include <stddef.h>`. If your type has no typedef, put `typedef struct Token Token;` above them. If an assertion about a size, an offset or the alignment fails, the certificate is about another layout. Correct the `struct` line and run the tool again. In C, if only `field types` fails, a field is not an integer in your source, such as a `double`. The certificate then speaks about its raw bits. If a name is unknown to the compiler, replace it by the name that your source gives to the same field. For bit fields see [Bit fields](#bit-fields). A successful compile says nothing about an ELF file that was built from another source or with other flags. If you change the source or build again, run the tool again on the new file.
+The message contains assertion lines for C and Rust that find these errors, but only if you compile them. Copy those for your language below the type in your source, and compile with the same compiler and flags. This makes a new ELF file. The lines add no instructions to your function, but the pass is about the file with the hash in the message. So run the tool once more on the new file if that is the one you will use. If C and Rust code share the type, for example if Rust calls your C function, compile both sets. The Rust type needs `#[repr(C)]`. Without it rustc may put the fields in another order than your source, and may change it with the next build. If the ELF file names rustc, the message has a WARNING about this. If you add `#[repr(C)]`, build again and run the tool on the new file. In C they need `#include <stddef.h>`. If your type has no typedef, put `typedef struct Token Token;` above them. If an assertion about a size, an offset or the alignment fails, the certificate is about another layout. Correct the `struct` line and run the tool again. In C, if only `field types` fails, a field is not an integer in your source, such as a `double`. The certificate then speaks about its raw bits. If a name is unknown to the compiler, replace it by the name that your source gives to the same field. For bit fields see [Bit fields](#bit-fields). A successful compile says nothing about an ELF file that was built from another source or with other flags. If you change the source or build again, run the tool again on the new file.
 
 The assertion lines do not find exchanged names in quotes, as in `height "width" : I32 @ 0`, a wrong sign such as I32 for U32, or a field that you left out. In Rust they also accept a field that is not an integer, and for a float the certificate speaks about the raw bits. They also do not look at the parameters of your function: if the certify line says `Rect` and the function takes a `Box` with the same layout, the tool does not notice it, and the names in the model can mean other fields. Check these yourself.
 
@@ -453,7 +453,7 @@ What to do about some of the messages:
 
 If the message says `Tool limit or tool fault in Gen.Image` and that the proof `ran out of its budget`, this does not mean that your types or your model are wrong. Look for many conditions joined by `&&`. A compiler can test them one after another without a branch, in a chain of CCMP instructions, and a long chain is too much for the tool. The budget grows with the length of the function, but the work grows faster. Example: `rustc -C opt-level=2` made one chain of `x >= r.left && x < r.right && y >= r.top && y < r.bottom`, and that Rust function passed. So did one with six such conditions. With eight, the generated proof ran out of its budget after 12 minutes. For the C function with the four conditions gcc -O2 used branches instead. So another compiler can help. We know of no way around it for Rust yet.
 
-If the message shows a line with `⊢` instead, this is what Lean could not prove: the model and the code differ, or the tool cannot show that they agree. Check the model and the offsets first. Then see [When a value goal remains](#when-a-value-goal-remains). This can happen even if the model and the code agree, for example if the model rounds a field with a division and the code clears its low bits with a mask. Then it needs a proof in pass 2. This guide has no example of that with a struct yet.
+If the message shows a line with `⊢` instead, this is what Lean could not prove: the model and the code differ, or the tool cannot show that they agree. Check the model and the offsets first. Then see [When a value goal remains](#when-a-value-goal-remains). This can happen even if the model and the code agree, for example if the model rounds a field with a division and the code clears its low bits with a mask. Then it needs a proof in pass 2. See the [struct example](#struct-example).
 
 ### What a pass does not say
 
@@ -1148,9 +1148,13 @@ Pass 1 ends at `models NAME`. Do not add lemmas, proofs or simp attributes. The 
 
 In a reduction over one array, pass 1 also tries the proof with your helper definitions unfolded, for example `larger` in `xs.foldl larger 0`. It unfolds only `def`s of your own that the model uses, and only if they are in the same file and the file has no `namespace` or `section`. A recursive helper stays closed. If the goal remains, it shows the helper by its name.
 
-For a function that reads structs, pass 1 at last compares the result bit by bit. This can close goals that differ only in how they pick, move or join bits: masks, shifts by a fixed number, rotations, `++`, sign extension, byte order. It often does not help if the two sides calculate in different ways, for example if the model rounds with a division and the code clears bits with a mask. Pass 1 does not try it if the conditions in the code allow more than 256 combinations.
+For a function that reads structs, pass 1 at last compares the result bit by bit. This can close goals that differ only in how they pick, move or join bits: masks, shifts by a fixed number, rotations, `++`, sign extension, byte order. It often does not help if the two sides calculate in different ways, for example if the model rounds with a division and the code clears bits with a mask. Pass 1 skips this step if the conditions in the code allow more than 256 combinations.
 
-Compilers often join a chain of `|||`, `^^^`, `&&&` or `+` in pairs, so the program and the model may differ in brackets and order. Pass 1 tries to match the two, for tables as its last step. With tables of 32-bit words such a goal still remains.
+For a function on numbers or on a fixed table, pass 1 also compares the result bit by bit if the functions in your file contain a shift and also `&&&` or `|||`. This can prove models of packed bit fields that name the fields in another order than the program. It often does not help if the distance of a shift is an argument (we saw two such goals stay open), or if the program and the model calculate a sum in different ways.
+
+`ntohs` on a field of a struct can pass in pass 1. On a plain number argument the two models that we tried stayed open in pass 1, one with `++` and one with shifts. With a proof in pass 2 the one with `++` passed.
+
+Compilers often join a chain of `|||`, `^^^`, `&&&` or `+` in pairs, so the program and the model may differ in brackets and order. Pass 1 tries to match the two, for tables as its last step. With tables of 32-bit words such a goal often remains.
 
 If an argument is narrower than its register, a line such as `low_x : BitVec.setWidth 16 x✝ = x` can stand above the goal. Then `x✝` is the whole 64-bit register, and `x` is your argument, its low 16 bits. Try only numbers that fit this line. If the goal is false only for other numbers, that says nothing against your model.
 
@@ -1204,6 +1208,44 @@ certify Demo.round_up16 (x : U @ x0) returns x0 frame 0 keeps abi
 ```
 
 The equality behind the last step is `(x + 15) &&& 18446744073709551600 = BitVec.ofNat 64 (16 * ((x.toNat + 15) / 16))`. The lemmas show how the mask implements a shift right and back, then relate those shifts to division and multiplication.
+
+### Struct example
+
+This function returns the length of a packet, rounded up to a multiple of 4. The code adds 3 and clears the two low bits. The model says it with a division.
+
+```c
+struct packet { uint16_t len; uint16_t kind; uint32_t seq; };
+unsigned padded_len(const struct packet *p) { return (p->len + 3u) & ~3u; }
+```
+
+```lean
+layout Demo from image using AAPCS64
+  struct packet size 8 [len : U16 @ 0, kind : U16 @ 2, seq : U32 @ 4]
+def paddedLen (p : packet) : BitVec 32 := BitVec.ofNat 32 (4 * ((p.len.toNat + 3) / 4))
+certify Demo.padded_len (p : roStruct packet @ x0) returns U32 @ x0 frame 0 keeps abi models paddedLen
+```
+
+From `gcc -O2`, pass 1 stops at `⊢ 3#32 + BitVec.setWidth 32 p.len &&& 131068#32 = BitVec.ofNat 32 (4 * ((p.len.toNat + 3) / 4))`. In 131068 the bits 2 to 16 are set. So this mask clears not only the two low bits, but also the bits from 17 up. That changes nothing, because they are 0 anyway: `len` has 16 bits, so `len + 3` is below 2^17. The proof needs this fact. Pass 1 writes the file `Author-pass2.lean` into the output folder. In it, put these theorems directly above the `certify` line:
+
+```lean
+theorem maskBit : ∀ i (h : i < 32), (131068#32)[i] = decide (2 ≤ i ∧ i < 17) := by decide
+theorem clearLow (y : BitVec 32) (small : y.toNat < 2 ^ 17) : y &&& 131068#32 = (y >>> 2) <<< 2 := by
+  have high : ∀ i, 17 ≤ i → y.getLsbD i = false := fun i h => by
+    rw [BitVec.getLsbD]; exact Nat.testBit_lt_two_pow (Nat.lt_of_lt_of_le small (Nat.pow_le_pow_right (by decide) h))
+  ext i hi
+  rw [BitVec.getElem_and, maskBit i hi]
+  have := high i
+  simp
+  grind
+theorem roundEq (len : BitVec 16) : 3#32 + BitVec.setWidth 32 len &&& 131068#32 = BitVec.ofNat 32 (4 * ((len.toNat + 3) / 4)) := by
+  have short := len.isLt
+  rw [clearLow _ (by simp; omega)]
+  apply BitVec.eq_of_toNat_eq
+  simp [BitVec.toNat_shiftLeft, Nat.shiftLeft_eq, Nat.shiftRight_eq_div_pow]
+  omega
+```
+
+The file ends with `models paddedLen by`, the steps that led to the goal and comment lines that show the goal. Leave them as they are and add `exact roundEq p.len` as the last line, indented like the steps. Then run this file with `--pass 2` and a new output folder. The tool answers `PASS  Demo.padded_len.certified`.
 
 ## The request
 

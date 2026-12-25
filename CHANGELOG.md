@@ -34,6 +34,10 @@
   `larger` in `xs.foldl larger 0`. Before, the goal stayed open unless you wrote the function inline. The guide says
   which helpers this covers. And for a function that reads 64-bit words from fixed tables, the model may have other
   brackets or another order of `|||`, `^^^`, `&&&` or `+` than the program. What a pass means has not changed.
+- **Pass 1 can now prove more models with packed bit fields**, for example a date, a colour, a device register or four bytes
+  that form one word. This concerns functions on numbers and functions that read a fixed table, if the model shifts and
+  also masks or joins (`<<<` or `>>>` together with `&&&` or `|||`). Before, such a goal could stay open although the
+  model was right. What a pass means has not changed.
 - A function that calls others with `bl` may now have conditional branches itself, so a call may lie on some of its
   paths only. It may have no loop and at most 16 paths.
 - A function without branches may now go on after a call to a function with one conditional branch, for example a
@@ -51,6 +55,8 @@
 - **Pass 1 shows the open goal in more cases.** For a function that reads fixed tables or structs, the proof could run out
   of its budget. Then the message had no goal, for structs at most the value that the program computes. Now the tool
   asks Lean again with a shorter proof and usually shows the goal that this one leaves.
+- The tool now accepts the instruction `REV16`, which gcc and clang can use for `ntohs` and `htons`. In a loop that writes
+  an array it still refuses it.
 - **The pass message has a new order and no longer lists every condition.** First it says what the pass does not cover
   and which part of the result it does not check. Then come the program file with the address of the function, your
   claim and your model, hints, what is proved, and a selection of the conditions. The full list is in the guide, under
