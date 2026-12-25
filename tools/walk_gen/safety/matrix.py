@@ -70,14 +70,14 @@ def reordered(certify, parameters):
     """Names that the header and the model share, if they stand in another order. Else None. Given as they are written."""
     header = re.findall(r"\(([^\s():]+):", certify)
     a, b = without_underscore(header), without_underscore(parameters)
-    if [n for n in a if n in b] == [n for n in b if n in a]:
+    both = {n for n in a if n in b and n != "_"}
+    if [n for n in a if n in both] == [n for n in b if n in both]:
         return None
-    return [w for w, n in zip(header, a) if n in b], [w for w, n in zip(parameters, b) if n in a]
+    return [w for w, n in zip(header, a) if n in both], [w for w, n in zip(parameters, b) if n in both]
 
 
-def renamed(model, certify, parameters):
-    """Row 23 (runtime-arch/d3552/pass-lines.md no. 4, R3 b779): the places where the certify line and the model use
-    different names, only among arguments of a type that stands there at least twice. Else ""."""
+def _arguments(certify):
+    """The name, type and register of each argument of a certify line, and for each the type in one spelling."""
     header = [(ours, " ".join(t.split()), reg) for ours, t, reg in
               re.findall(r"\(([^\s():]+)\s*:\s*((?:\([^()]*\)|[^()@])*?)\s*@\s*(x\d+)", certify)]
     # `U` is `BitVec 64`, and two arrays can be swapped although only one of them is written to. Lean gives the line
@@ -87,14 +87,66 @@ def renamed(model, certify, parameters):
     def same(kind):
         array, word = re.fullmatch(r"((?:ro|rw)Array)?(.*)", re.sub(r"[\s()]", "", kind)).groups()
         return bool(array), widths.get(word) or (int(word[1:]) if re.fullmatch(r"[UI](?:8|16|32|64)", word) else word)
-    types = [same(t) for _, t, _ in header]
-    bare = zip(without_underscore([ours for ours, _, _ in header]), without_underscore(parameters))
-    pairs = [(ours, t, reg, theirs) for (ours, t, reg), theirs, (a, b) in zip(header, parameters, bare)
-             if a != b and theirs != "_" and types.count(same(t)) > 1]
+    return header, [same(t) for _, t, _ in header]
+
+
+def _with_register(name, kind, register):
+    """An array is named without its register."""
+    return f"`{name}`" if "Array" in kind else f"`{name}` ({register.upper()})"
+
+
+_ORDINALS = ("first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth")
+
+
+def unnamed(model, certify, parameters):
+    """N2: the model gives no names to two arguments of one type, so no other hint can find them exchanged. Else ""."""
+    header, types = _arguments(certify)
+    open_ = [i for i, (kind, name) in enumerate(zip(types, parameters)) if name == "_"]
+    open_ = [i for i in open_ if sum(types[i] == types[j] for j in open_) > 1]
+    if not open_:
+        return ""
+    said = ", its ".join(f"{_ORDINALS[i]} gets {_with_register(*header[i])}" for i in open_)
+    said = said.replace(" gets", " argument gets", 1)
+    first, *rest = said.split(", ", 1)
+    return (f"NOTE  The tool cannot compare the names of the arguments with the certify line, because `{model}` does not "
+            f"name them. Its {first} of the certify line{', ' + rest[0] if rest else ''}. "
+            "Check that the model means them in this order.\n")
+
+
+def exchanged(call):
+    """N3: a call that gives variables to parameters which bear the names of one another. Else ""."""
+    ours, theirs = call["arguments"], call["parameters"]
+    a, b = without_underscore(ours), without_underscore(theirs)
+    # An unnamed parameter and an argument that is no variable take no part.
+    place = {n: i for i, n in enumerate(b) if n not in ("", "_")}
+    step = {i: place[n] for i, n in enumerate(a[:len(b)]) if n not in ("", "_") and n in place and place[n] != i and b[i] != "_"}
+
+    def returns(start):
+        i = start
+        for _ in b:
+            i = step.get(i)
+            if i is None or i == start:
+                return i == start
+        return False
+    pairs = [f"`{theirs[i]}` is your `{ours[i]}`" for i in range(min(len(a), len(b))) if returns(i)]
     if not pairs:
         return ""
-    # An array is named without its register.
-    said = ", ".join(f"`{ours}`{'' if 'Array' in t else f' ({reg.upper()})'} is `{theirs}`" for ours, t, reg, theirs in pairs)
+    return (f"WARNING: in {call['in']}, line {call['line']} of the author file, you call `{call['text']}`, but "
+            f"`{call['callee']}` names its arguments {', '.join(theirs)}, in this order. So inside `{call['callee']}`, "
+            f"{', '.join(pairs[:-1])} and {pairs[-1]}. Check that you mean this. The warning does not change the result of "
+            "the check.\n")
+
+
+def renamed(model, certify, parameters):
+    """Row 23 (runtime-arch/d3552/pass-lines.md no. 4, R3 b779): the places where the certify line and the model use
+    different names, only among arguments of a type that stands there at least twice. Else ""."""
+    header, types = _arguments(certify)
+    bare = zip(without_underscore([ours for ours, _, _ in header]), without_underscore(parameters))
+    pairs = [(_with_register(*ours), theirs) for ours, kind, theirs, (a, b) in zip(header, types, parameters, bare)
+             if a != b and theirs != "_" and types.count(kind) > 1]
+    if not pairs:
+        return ""
+    said = ", ".join(f"{ours} is `{theirs}`" for ours, theirs in pairs)
     return (f"The certify line and `{model}` use different names: {said}. The tool goes by their order, not by their "
             f"names. Check that {'they mean' if len(pairs) == 1 else 'each pair means'} the same.\n")
 
@@ -193,10 +245,17 @@ def shown_warnings(parts):
     model = [p["certify"].split()[-1] for p in parts]
     text = "".join(f"WARNING: The name {name}. It may look like another letter. Check that you mean this name.\n"
                    for name in dict.fromkeys(l for p in parts for l in p["letters"]))
-    return text + "".join(
-        f"WARNING: `{m}` never uses its argument{'s' if len(p['unused']) > 1 else ''} "
-        f"{', '.join(f'`{a}`' for a in p['unused'])}. "
-        "Check that this is what you mean.\n" for m, p in zip(model, parts) if p["unused"])
+    for m, p in zip(model, parts):
+        # `#2` is the second argument, which has no name in the model.
+        named = [a for a in p["unused"] if not a.startswith("#")]
+        if named:
+            text += (f"WARNING: `{m}` never uses its argument{'s' if len(named) > 1 else ''} "
+                     f"{', '.join(f'`{a}`' for a in named)}. Check that this is what you mean.\n")
+        places = [_ORDINALS[int(a[1:]) - 1] for a in p["unused"] if a.startswith("#")]
+        if places:
+            text += (f"WARNING: `{m}` never uses its {' and '.join([', '.join(places[:-1]), places[-1]][len(places) < 2:])} "
+                     f"argument{'s' if len(places) > 1 else ''}. Check that this is what you mean.\n")
+    return text
 
 
 def vector(reason):
@@ -691,7 +750,9 @@ def decision(log):
     if not isinstance(answer, dict):
         raise RuntimeError("the checker gave no answer")
     if "refused" in answer:
-        raise ValueError(f"author file line {answer['line']}: {answer['refused']}\n"
+        # Some refusals name the line themselves.
+        place = "" if " of the author file can mean two things: " in answer["refused"] else f"author file line {answer['line']}: "
+        raise ValueError(f"{place}{answer['refused']}\n"
                          f"    {answer['text'].strip()}")
     require("failed" not in answer, answer.get("failed"))
     return answer
@@ -1716,8 +1777,10 @@ def passed(report):
         for model, ours, theirs in report.get("reordered", ()))
     warning += "".join(f"WARNING: {why}.\n" for why in report.get("unsure", ()))
     warning += "".join(f"WARNING: {line}" for line in report.get("renamed", ()))
+    warning += "".join(report.get("exchanged", ()))
     if "shown" in report:
         warning += shown_warnings(report["shown"])
+    warning += "".join(report.get("unnamed", ()))
     asked = asked_line(report)
     claim = shown(report["shown"], asked) if "shown" in report else asked
     return (f"PASS  {theorem}\n"
@@ -2148,6 +2211,7 @@ def run_case(elf, source_file, attempt, out, ns, gen, result, interrupted=False)
         again = ask("model", "model", rendered, start, ns)
         result["shown"] = again.pop("shown")
         parameters, result["unsure"] = again.pop("parameters"), elsewhere + again.pop("unsure")
+        calls = again.pop("calls", ())
         result["unsure"] += unread_names((out / "Author.log").read_text(errors="replace"), text, user_text.lines(
             text.encode(), source.encode(), ns, attempt, result["proofs"], reading["theorems"]))
         require(again == reading, "the library changes how the author file is read")
@@ -2159,6 +2223,10 @@ def run_case(elf, source_file, attempt, out, ns, gen, result, interrupted=False)
             result["renamed"] = [line for model, certify, names in
                                  zip(reading["models"], reading["certify"], parameters, strict=True)
                                  if not reordered(certify, names) and (line := renamed(model, certify, names))]
+            result["unnamed"] = [line for model, certify, names in
+                                 zip(reading["models"], reading["certify"], parameters, strict=True)
+                                 if (line := unnamed(model, certify, names))]
+            result["exchanged"] = list(dict.fromkeys(line for call in calls if (line := exchanged(call))))
         except Exception:  # D4045: a note never changes a verdict.
             result["renamed"] = []
         build("Gen.Cases")

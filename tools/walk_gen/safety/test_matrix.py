@@ -1341,6 +1341,44 @@ class SignTests(unittest.TestCase):
 class RenamedTests(unittest.TestCase):
     """Row 23: names that differ at the same place, among arguments of one type."""
 
+    def test_arguments_without_a_name(self):
+        """N2, in the final words. `_` stands for every name that the author did not write."""
+        two = "certifyDemo.f(a:roStructRect@x0)(b:roStructRect@x1)returnsU32@x0frame0keepsabi"
+        note = matrix.unnamed("overhangModel", two, ["_", "_"])
+        self.assertEqual(note, "NOTE  The tool cannot compare the names of the arguments with the certify line, because "
+                         "`overhangModel` does not name them. Its first argument gets `a` (X0) of the certify line, its second gets "
+                         "`b` (X1). Check that the model means them in this order.\n")
+        three = "certify Demo.f (a : U @ x0) (b : U @ x1) (c : U @ x2) returns x0"
+        self.assertIn(" its second gets `b` (X1), its third gets `c` (X2). ", matrix.unnamed("m", three, ["_"] * 3))
+        self.assertIn(" Its first argument gets `a` (X0) of the certify line, its third gets `c` (X2). ", matrix.unnamed("m", three, ["_", "b", "_"]))
+        for line, names in ((three, ["a", "_", "c"]), (three, ["a", "b", "c"]),
+                            ("certify Demo.f (x : U @ x0) (k : U32 @ x1) returns x0", ["_", "_"])):
+            self.assertEqual(matrix.unnamed("m", line, names), "", names)
+        # Lean's names were `x` and gave a false warning on the order.
+        line = "certify Demo.f (x : U @ x0) (n : U @ x1) returns x0"
+        self.assertIsNone(matrix.reordered(line, ["_", "x"]))
+        self.assertEqual(matrix.renamed("m", line, ["_", "_"]), "")
+        for unused, said in ((["#2"], "WARNING: `f` never uses its second argument. Check that this is what you mean.\n"),
+                             (["#2", "#3"], "WARNING: `f` never uses its second and third arguments. Check that this is what you mean.\n"),
+                             (["#1", "#2", "#3"], "WARNING: `f` never uses its first, second and third arguments. Check that this is "
+                              "what you mean.\n"),
+                             (["a", "#2"], "WARNING: `f` never uses its argument `a`. Check that this is what you mean.\n"
+                              "WARNING: `f` never uses its second argument. Check that this is what you mean.\n")):
+            self.assertEqual(matrix.shown_warnings([dict(certify="certify f models f", letters=[], unused=unused)]), said)
+
+    def test_calls_with_exchanged_names(self):
+        call = {"in": "overhangModel", "line": 7, "text": "beyond a b", "callee": "beyond", "parameters": ["b", "a"],
+                "arguments": ["a", "b"]}
+        self.assertEqual(matrix.exchanged(call), "WARNING: in overhangModel, line 7 of the author file, you call `beyond a b`, but "
+                         "`beyond` names its arguments b, a, in this order. So inside `beyond`, `b` is your `a` and `a` is your `b`. "
+                         "Check that you mean this. The warning does not change the result of the check.\n")
+        for names, given, found in ((["a", "b", "c"], ["b", "c", "a"], "`a` is your `b`, `b` is your `c` and `c` is your `a`"),
+                                    (["_b", "_a"], ["a", "b"], "`_b` is your `a` and `_a` is your `b`"),
+                                    (["a", "b"], ["b", ""], ""), (["a", "b"], ["b", "b"], ""), (["a", "b"], ["b", "c"], ""),
+                                    (["a", "b"], ["a", "b"], ""), (["_", "b"], ["b", "_"], ""), (["a", "b", "k"], ["b", "a"], "`b` is your `a`")):
+            said = matrix.exchanged({**call, "parameters": names, "arguments": given})
+            self.assertTrue(found in said if found else not said, (names, given, said))
+
     def test_words(self):
         line = "certify Demo.copy (src : U @ x0) (n : U @ x1) returns x0 frame 0 keeps abi"
         self.assertEqual(matrix.renamed("copyModel", line, ["count", "base"]),

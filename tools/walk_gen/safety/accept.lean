@@ -482,6 +482,13 @@ unsafe def sizeOfOnly (consts : Std.HashMap Name ConstantInfo) (entry : EnvExten
     ((consts[n]?.map (·.type.getForallBody.isAppOf ``SizeOf)).getD false)
   | none => false
 
+/-- The library modules that the examples and the statements about interrupted runs may import. No imported module is replayed,
+so any other one could bring a theorem that no kernel has checked. -/
+def laterImports (ns mod : Name) : List Name :=
+  let names := if mod == ns ++ `Gen.Cases then ["PlatformEntry", "PlatformOutput", "PlatformStack", "PlatformStruct", "PlatformTable"]
+    else if mod == ns ++ `Gen.Retry then ["RetryCalls", "RetryPlan"] else []
+  `Init :: names.map (`CertiFFI.Card.Entry.CallSafety ++ Name.mkSimple ·)
+
 unsafe def checkEntries (ns mod : Name) : IO Unit := do
   let file ← findOLean mod
   let (imports, consts) ← constantsIn file
@@ -1191,16 +1198,196 @@ def chosen (trees : Array Elab.InfoTree) (shown : Array (Name × Syntax)) : IO (
         "and it may not fix a value that you left open before, for example with `_`"⟩
   return none
 
+/-- What a name in the author's text can mean: a definition of the file, or what the layout line declares, such as `Row.len`. -/
+def meanings (new : Std.HashMap Name ConstantInfo) (r : Reading) : Array Name :=
+  let declared := new.toArray.filterMap fun (n, ci) =>
+    if ci matches .defnInfo _ && (r.source? n).isNone && !n.isInternalDetail && !r.certs.any (·.symbol.isPrefixOf n)
+    then some n else none
+  (r.decls.filter (!isTheorem ·.2)).map (·.1) ++ declared.qsort Name.lt
+
+/-- Can the text `name` stand for `full`? `len` can stand for `Row.len`. -/
+def shortens (name full : Name) : Bool := !name.isAnonymous && name.components.isSuffixOf full.components
+
+/-- The names in a text, or first parts of them as `step` in `step.toNat`, that can stand for two of `names`. -/
+def doubtful (names : Array Name) (stx : Syntax) : Bool := Id.run do
+  for s in stx.topDown do
+    unless s.isIdent do continue
+    let parts := s.getId.eraseMacroScopes.components
+    for i in [1:parts.length + 1] do
+      let part := (parts.take i).foldl (· ++ ·) .anonymous
+      if (names.filter (shortens part)).size > 1 then return true
+  return false
+
+/-- The refusal of a name that a reader can take for something else than Lean. `first` is the first line of the author's
+text. `known` is false if only Lean's rules for `open` say which one it takes. -/
+def twoMeanings (ctx : InputContext) (first : Nat) (r : Reading) (pos : String.Pos.Raw) (name full other : Name)
+    (known := true) : Refusal := Id.run do
+  let line (p : String.Pos.Raw) := (ctx.fileMap.toPosition p).line + 1 - first
+  let place (n : Name) := (r.decls.find? (·.1 == n)).map fun d => line (d.2[1][1].getPos?.getD 0)
+  let field (n : Name) := (place n).isNone && !n.getPrefix.isAnonymous
+  let mixed := (place full).isNone || (place other).isNone
+  let say (n : Name) := match place n with
+    | some l => s!"{if mixed then "your definition " else ""}`{n}` (line {l})"
+    | none => if field n then s!"the field `{n.replacePrefix n.getPrefix .anonymous}` of `{n.getPrefix}`" else s!"`{n}` of the layout line"
+  let early := match place full, place other with
+    | none, _ => true
+    | _, none => false
+    | some a, some b => a ≤ b
+  let (a, b) := if early then (full, other) else (other, full)
+  let taken := if !known then "Lean chooses one of them by its own rules, and a reader can take the other."
+    else s!"Lean takes {if field full then "the field" else if field other then "your definition" else s!"`{full}`"} here, and a reader can take the other."
+  return ⟨pos, s!"`{name}` in line {line pos} of the author file can mean two things: {say a} or {say b}. {taken} " ++
+    "Give one of the two another name and run the tool again."⟩
+
+/-- `len r` below `Row` means the field `Row.len`, also if the message shows a `def len` beside it, and `step` below `Fast`
+means `Fast.step` beside a `def step`. A text that Lean prints would say so, but a match or a recursion has no print. So a
+short name of two meanings is refused. The full name, a name behind a dot (`r.len`, by the type of `r`) and a local
+variable are fine. What each name means comes from Lean, not from its spelling. -/
+def twofold (ctx : InputContext) (first : Nat) (r : Reading) (trees : Array Elab.InfoTree) (names : Array Name)
+    (shown : Array (Name × Syntax)) : IO (Option Refusal) := do
+  for (_, stx) in shown do
+    unless doubtful names stx do continue
+    let some text := stx.getRange? | continue
+    for t in trees do
+      let found ← t.foldInfoM (init := none) fun _ i (out : Option Refusal) => do
+        if out.isSome then return out
+        let .ofTermInfo i := i | return out
+        let some here := i.stx.getRange? | return out
+        unless i.stx.isIdent && !i.isBinder && text.start ≤ here.start && here.stop ≤ text.stop do return out
+        if String.Pos.Raw.get ctx.inputString (String.Pos.Raw.prev ctx.inputString here.start) == '.' then return out
+        let name := i.stx.getId.eraseMacroScopes
+        let full? := match i.expr.getAppFn.consumeMData with
+          | .const n _ => some n
+          | .fvar x => i.lctx.auxDeclToFullName.get? x  -- a definition that calls itself
+          | _ => none
+        let some full := full? | return out
+        unless names.contains full && name != full do return out
+        let some other := names.find? fun n => n != full && shortens name n | return out
+        return some (twoMeanings ctx first r here.start name full other)
+      if found.isSome then return found
+  return none
+
+/-- The same for the certify line. It stands outside every namespace, so only `open` shortens a name there. -/
+def twofoldLine (ctx : InputContext) (first : Nat) (r : Reading) (names : Array Name) (line : Syntax) (model : Name) :
+    Option Refusal := Id.run do
+  let mut type := false
+  for s in line.topDown do
+    match s with
+    | .atom _ w => type := w == ":" || w == "returns" || w == "models" || (type && w != "@")
+    | .ident .. =>
+      let name := s.getId.eraseMacroScopes
+      let found := names.filter (shortens name)
+      if type && found.size > 1 && !found.contains name then
+        let full := if found.contains model then model else found[0]!
+        let some other := found.find? (· != full) | continue
+        return some (twoMeanings ctx first r (s.getPos?.getD 0) name full other (known := found.contains model))
+    | _ => pure ()
+  return none
+
+/-- The name of a parameter, or none if the author gave it none. Lean calls `_`, `fun _ => ...` and the arguments of
+`| a, b => ...` all `x`, and an arrow `a`. Such a name is hygienic, and an `x` of the author is not. -/
+def authored (n : Name) : Option String :=
+  if n.hasMacroScopes || n.isAnonymous || n.isInaccessibleUserName then none else some n.toString
+
+/-- A type such as `Op`, with `abbrev Op := U → U → U`, is a function type. -/
+def arrow (env : Environment) (new : Std.HashMap Name ConstantInfo) (type : Expr) : Expr := Id.run do
+  let mut e := type.consumeMData
+  for _ in [0:20] do
+    let .const n _ := e.getAppFn | return e
+    let some (.defnInfo d) := new[n]? <|> env.find? n | return e
+    e := (d.value.beta e.getAppArgs).consumeMData
+  return e
+
+/-- All explicit parameters in their order, also those behind the last name: `:= flip beyond` has two without a name. -/
+partial def parameters (env : Environment) (new : Std.HashMap Name ConstantInfo) (type value : Expr) : List (Option String) :=
+  let add (bi : BinderInfo) (n : Option String) (rest : List (Option String)) := if bi.isExplicit then n :: rest else rest
+  match arrow env new type, value.consumeMData with
+  | .forallE t _ b _, .lam n _ v bi => add bi (authored n <|> authored t) (parameters env new b v)
+  | .forallE t _ b bi, _ => add bi (authored t) (parameters env new b value)
+  | type, .lam n _ v bi => add bi (authored n) (parameters env new type v)
+  | _, _ => []
+
+/-- The explicit parameters of a definition of the author, with their names. -/
+def namesOf (env : Environment) (new : Std.HashMap Name ConstantInfo) (n : Name) : List (Option String) :=
+  match new[n]? with
+  | some (.defnInfo d) => parameters env new d.type d.value
+  | _ => []
+
+/-- Can the text hold a call that `crossed` reports? It must name a definition and two of its parameters. -/
+def crossable (env : Environment) (new : Std.HashMap Name ConstantInfo) (r : Reading) (stx : Syntax) : Bool := Id.run do
+  let mut words : Std.HashMap String Nat := {}
+  for s in stx.topDown do
+    unless s.isIdent do continue
+    for part in s.getId.eraseMacroScopes.components do
+      let part := (part.toString.dropWhile (· == '_')).toString
+      words := words.insert part (words.getD part 0 + 1)
+  for (n, ci) in new do
+    unless ci matches .defnInfo _ do continue
+    let some short := n.components.getLast? | continue
+    let some (_, own) := r.source? n | continue
+    -- A definition names itself once.
+    unless words.getD (short.toString.dropWhile (· == '_')).toString 0 > (if own == stx then 1 else 0) do continue
+    let names := (namesOf env new n).filterMap id
+    if (names.filter fun p => words.contains (p.dropWhile (· == '_')).toString).length > 1 then return true
+  return false
+
+/-- Every call of a definition of the author with the names of the parameters and of the variables that it gets. The runner
+looks for exchanged names, as in `beyond a b` for `def beyond (b a : Rect)`. A call in a match or a recursion counts too, so
+the calls come from Lean's reading of the text and not from the compiled definition. -/
+def crossed (ctx : InputContext) (env : Environment) (first : Nat) (new : Std.HashMap Name ConstantInfo) (r : Reading)
+    (trees : Array Elab.InfoTree) (shown : Array (Name × Syntax)) : IO (Array Json) := do
+  let mut out := #[]
+  for (decl, stx) in shown do
+    let some text := stx.getRange? | continue
+    unless crossable env new r stx do continue
+    for t in trees do
+      out ← t.foldInfoM (init := out) fun c i (out : Array Json) => do
+        let .ofTermInfo i := i | return out
+        let some here := i.stx.getRange? | return out
+        unless text.start ≤ here.start && here.stop ≤ text.stop do return out
+        let (e, _) := instantiateMVarsCore c.mctx i.expr
+        let e := e.consumeMData
+        unless e.isApp do return out
+        -- Inside its own text a definition is a local constant.
+        let callee? : Option (Name × Expr × List (Option String)) := match e.getAppFn.consumeMData with
+          | .const n _ => if (r.source? n).any (!isTheorem ·.2) then new[n]?.map fun ci => (n, ci.type, namesOf env new n) else none
+          | .fvar x => do
+            let n ← i.lctx.auxDeclToFullName.get? x
+            let d ← i.lctx.find? x
+            let n := (privateToUserName? n).getD n
+            return (n, d.type, parameters env new d.type (.sort .zero))
+          | _ => none
+        let some (name, type, names) := callee? | return out
+        let mut type := type
+        let mut given := #[]
+        for a in e.getAppArgs do
+          let .forallE _ _ b bi := arrow env new type | break
+          type := b
+          unless bi.isExplicit do continue
+          let variable? := match a.consumeMData with
+            | .fvar x => (i.lctx.find? x).bind (authored ·.userName)
+            | _ => none
+          given := given.push (variable?.getD "")
+        let raw := ((i.stx.getSubstring? (withLeading := false) (withTrailing := false)).map (·.toString)).getD ""
+        let said := " ".intercalate ((raw.map fun c => if c.isWhitespace then ' ' else c).splitOn " " |>.filter (· != ""))
+        let line := (ctx.fileMap.toPosition here.start).line + 1 - first
+        let call := json% { «in»: $(decl.toString), line: $line, text: $said, callee: $(name.toString),
+                            parameters: $(names.map (·.getD "_")), arguments: $given }
+        return if given.size < 2 || out.contains call then out else out.push call
+  return out
+
 /-- What only a second reading of the author's text tells about the definitions that the message shows. -/
-def reread (ctx : InputContext) (env : Environment) (shown : Array (Name × Syntax)) :
-    IO (Option Refusal × Array Refusal) := do
+def reread (ctx : InputContext) (env : Environment) (first : Nat) (new : Std.HashMap Name ConstantInfo) (r : Reading)
+    (names : Array Name) (shown : Array (Name × Syntax)) : IO (Option Refusal × Array Refusal × Array Json) := do
   let some last := (shown.filterMap fun (_, stx) =>
-    if (blocks stx).isEmpty && (patternsOf stx).all (patternNames · |>.isEmpty) then none
-    else stx.getTailPos?.map (·.byteIdx)).max? | return (none, #[])
+    if (blocks stx).isEmpty && (patternsOf stx).all (patternNames · |>.isEmpty) && !doubtful names stx &&
+        !crossable env new r stx then none
+    else stx.getTailPos?.map (·.byteIdx)).max? | return (none, #[], #[])
   let trees ← again ctx env last <| IO.userError ("the tool reads the author file a second time to check the " ++
-    "patterns and tactic blocks in definitions, and this second reading failed. Report this to the tool owner")
+    "names, patterns and tactic blocks in definitions, and this second reading failed. Report this to the tool owner")
   let (bad, doubts) ← repeated trees shown
-  return (bad <|> (← chosen trees shown), doubts)
+  return (bad <|> (← chosen trees shown) <|> (← twofold ctx first r trees names shown), doubts,
+    ← crossed ctx env first new r trees shown)
 
 /-- The number that an operand spells: `1`, `1#8`, `(1)` or `(1 : U8)`. -/
 partial def spelled? (s : Syntax) : Option Nat :=
@@ -1274,9 +1461,11 @@ def misleadingField (env : Environment) (r : Reading) (field : Name) : Option Re
 like one, as many functions named max or min are, unless another model uses it. -/
 def misleading (env : Environment) (new : Std.HashMap Name ConstantInfo) (r : Reading) (model : Name)
     (mine : Array ConstantInfo) : Option Refusal := Id.run do
+  -- An author could write `def Row.structABI` below a record.
+  let structs := r.stxs.any fun s => s[0] matches .atom _ "layout" && (leaves s).contains "struct"
   for ci in mine do
     unless ci matches .defnInfo _ && ci.name != model do continue
-    if new.contains (ci.name.getPrefix ++ `structABI) && (r.source? ci.name).isNone then
+    if structs && new.contains (ci.name.getPrefix ++ `structABI) && (r.source? ci.name).isNone then
       if let some bad := misleadingField env r ci.name then return some bad
       continue
     if let some lib := hidden env new ci.name then
@@ -1302,16 +1491,12 @@ def leaning (r : Reading) (mine : Array ConstantInfo) (parts : NameSet) : Option
         "definitions, so a reader could not see what the model takes from it. Use definitions only"⟩
   return none
 
-def parameters : Expr → List String
-  | .lam n _ b bi => if bi.isExplicit then n.eraseMacroScopes.toString :: parameters b else parameters b
-  | .mdata _ e => parameters e
-  | _ => []
-
-/-- Parameters that the value never mentions. One that it mentions without effect, as in `x * 0`, is not found. -/
-def unused : Expr → List String
+/-- Parameters that the value never mentions. `#2` is the second one, if it has no name. One that it mentions without effect, as in `x * 0`, is not found. -/
+def unused (e : Expr) (i : Nat := 1) : List String := match e with
   | .lam n _ b bi =>
-    if bi.isExplicit && !b.hasLooseBVar 0 then n.eraseMacroScopes.toString :: unused b else unused b
-  | .mdata _ e => unused e
+    if bi.isExplicit && !b.hasLooseBVar 0 then (authored n).getD s!"#{i}" :: unused b (i + 1)
+    else unused b (if bi.isExplicit then i + 1 else i)
+  | .mdata _ e => unused e i
   | _ => []
 
 def spelling (stx : Syntax) : String :=
@@ -1366,6 +1551,7 @@ def inspect (ctx : InputContext) (start : Nat) (env : Environment) (r : Reading)
       return located ctx start ⟨stx[1][1].getPos?.getD ⟨start⟩, why⟩
   if let some bad := dotted r then return located ctx start bad
   let mut unsure := #[]
+  let mut calls := #[]
   let mut parts := #[]
   for c in r.certs do
     let (mine, said) := below new r c
@@ -1382,12 +1568,16 @@ def inspect (ctx : InputContext) (start : Nat) (env : Environment) (r : Reading)
     let texts := written r mine said
     if let some bad := renamed env r texts then return located ctx start bad
     if let some bad := misleading env new r c.model mine <|> leaning r mine said then return located ctx start bad
-    let (bad, doubts) ← reread ctx env texts
-    if let some bad := bad then return located ctx start bad
+    let names := meanings new r
+    let (bad, doubts, here) ← reread ctx env first new r names texts
+    if let some bad := bad <|> (lines r c).1.bind (twofoldLine ctx first r names · c.model) then return located ctx start bad
+    calls := calls ++ here
     unsure := unsure ++ doubts.map fun d => s!"line {(ctx.fileMap.toPosition d.pos).line + 1 - first}: {d.why}"
     parts := parts.push (shown new r c mine printed)
-  let names := r.certs.map fun c => ((new[c.model]?.bind (·.value?)).map parameters).getD []
+  let names := r.certs.map fun c =>
+    ((new[c.model]?.bind fun ci => ci.value?.map (parameters env new ci.type ·)).map (·.map (·.getD "_"))).getD []
   return (((text r).setObjVal! "shown" (toJson parts)).setObjVal! "parameters" (toJson names)).setObjVal! "unsure" (toJson unsure.toList.eraseDups)
+    |>.setObjVal! "calls" (toJson calls.toList.eraseDups)
 
 /-- The interface that the runner read in the certify line, as constructors of `Certify`. -/
 partial def shapeTerm (j : Json) : Except String Expr := do
@@ -1612,7 +1802,7 @@ def checkStructModel (library : Kernel.Environment) (new : Std.HashMap Name Cons
     used := used.insert n ci
     todo := ci.getUsedConstantsAsSet.toList ++ todo
   let why := s!"the model {model} does not use the structs as the certify line declares them. Each argument needs the struct " ++
-    "that the header names for it, and a field is read by its name, for example t.len"
+    "that the certify line names for it, and a field is read by its name, for example t.len"
   let env ← match ← (library.replay used).toBaseIO with
     | .ok env => pure env
     | .error e => fail s!"{why} ({e})"
@@ -2338,7 +2528,7 @@ def impliedClaim (env : Kernel.Environment) (ns layout : Name) (r : Request) (w 
                let sound := lib `headerSound #[num w.bits, these, registers, num kept, num header.result]
                unless adds (mkApp3 (mkConst ``Eq [1]) bool sound (truth true))
                    (mkApp2 (mkConst ``Eq.refl [1]) bool (truth true)) do
-                 fail (s!"{r.symbol}: the library does not allow this header: places, alignment or registers. " ++
+                 fail (s!"{r.symbol}: the library does not allow this certify line with this `struct` line: places, alignment or registers. " ++
                    "Report this to the tool owner") }
     | "map", [.str "MapShape.mk", args, answer, relations, .num 0] =>
       let args ← ofJson (listShape args)
@@ -2596,6 +2786,10 @@ unsafe def accept (ns layout : Name) (request : String) : IO Json := do
     for i in imps do
       if mods.contains i.module then continue
       if ns.isPrefixOf i.module then fail s!"unexpected module {i.module}"
+      -- `checkEntries` has looked at the imports of the first two, and the author's are checked above.
+      unless [ns ++ `Gen.Paths, ns ++ `Gen.Image, ns ++ `Author].contains m || (laterImports ns m).contains i.module do
+        fail (s!"the generated module {m.componentsRev.head!} imports a module that this tool does not allow there " ++
+          s!"({i.module}). This is a fault of the tool, not of your file. Report this to the tool owner")
       unless imports.any (·.module == i.module) do imports := imports.push { module := i.module }
     for (n, ci) in consts do
       if new.contains n then fail s!"{n} is declared twice"
@@ -2678,8 +2872,12 @@ unsafe def accept (ns layout : Name) (request : String) : IO Json := do
       unclaimed := unclaimed.push s!"{r.symbol}: {if isScalar r.interface then "scalar" else "other form"}"
     if isStruct r.interface then
       unless r.widths.isSome do fail s!"{r.symbol}: the request names no form for the structs. Report this to the tool owner"
-      unless r.cases.contains `structCase do
-        fail s!"{r.symbol}: the request names no example with all structs. Report this to the tool owner"
+      -- One example with every struct, and one for each choice of the `or null` arguments that are 0.
+      let null := ((← IO.ofExcept (structHeader r.interface)).structs.filter (·.null)).length
+      let needed := `structCase :: (List.range (2 ^ min null 8 - 1)).map fun i => Name.mkSimple s!"nullCase{i + 1}"
+      unless r.cases == needed do
+        fail (s!"{r.symbol}: the examples should be {", ".intercalate (needed.map (·.toString))}, but the request names " ++
+          s!"{", ".intercalate (r.cases.map (·.toString))}. Report this to the tool owner")
       let some (address, _) := r.code
         | fail s!"the code of {r.symbol} was not compared with the program file. Report this to the tool owner"
       let proof := ns ++ `Concrete ++ r.symbol ++ `structCase ++ `satisfiable

@@ -618,6 +618,105 @@ def all (x : U) : U :=
         answer = self.answer(text + cert("Bank.four"))
         self.assertEqual((answer["models"], answer["parameters"]), (["Bank.four"], [["first", "second"]]))
 
+    def named(self, text, *models):
+        """The answers for several models of one compiled file."""
+        self.build(text + ONE + cert("plusOne"))
+        return [self.answer(text + cert(m)) for m in models]
+
+    def test_two_meanings(self):
+        """N1: the message shows both definitions, and nothing but Lean's rules says which one is meant."""
+        step = "def step (x : U) : U := x + 7\ndef Fast.step (x : U) : U := x + 1\n"
+        case = "match x with\n  | 0 => {0} 0\n  | y => {0} y\n"
+        text = (HEAD + step +
+                "def Fast.run (x : U) : U := " + case.format("step") +
+                "def Fast.plain (x : U) : U := x |> step\n"
+                "def Fast.fine (x : U) : U := " + case.format("Fast.step") +
+                "def hides (x : U) : U := (fun step => step + 1) x\n"
+                "def full (x : U) : U := " + case.format("Fast.step") +
+                "namespace A\ndef top (x : U) : U := x + 1\nnamespace B\ndef top (x : U) : U := x + 2\n"
+                "def inner (x : U) : U := " + case.format("top") + "end B\nend A\n"
+                "def A.C.outer (x : U) : U := " + case.format("top") +
+                "namespace Two\ndef rows : List U → U\n  | [] => 0\n  | r :: rest => r + rows rest\nend Two\n"
+                "def rows (x : U) : U := x\n"
+                "open Fast\n")
+        self.build(text + ONE + cert("plusOne"))
+        where = {n: i for i, line in enumerate(text.split("\n"), 1) for n in re.findall(r"^def ([\w.]+)", line)}
+        for model, name, line, a, b, taken in (
+                ("Fast.run", "step", where["Fast.run"] + 1, "step", "Fast.step", "Fast.step"),
+                ("Fast.plain", "step", where["Fast.plain"], "step", "Fast.step", "Fast.step")):
+            with self.subTest(model):
+                with self.assertRaises(ValueError) as caught:
+                    self.answer(text + cert(model))
+                self.assertEqual(str(caught.exception).split("\n")[0],
+                                 f"`{name}` in line {line} of the author file can mean two things: `{a}` (line {where[a]}) or `{b}` "
+                                 f"(line {where[b]}). Lean takes `{taken}` here, and a reader can take the other. Give one of the "
+                                 "two another name and run the tool again.")
+        for model, taken in (("A.B.inner", "A.B.top"), ("A.C.outer", "A.top"), ("Two.rows", "Two.rows")):
+            with self.subTest(model), self.assertRaisesRegex(ValueError, rf"can mean two things: .* Lean takes `{taken}` here"):
+                self.answer(text + cert(model))
+        with self.subTest("certify line"), self.assertRaisesRegex(
+                ValueError, "`run` in line [0-9]+ of the author file can mean two things|cannot find|not a definition"):
+            self.answer(text + "def Slow.run (x : U) : U := x\n" + cert("run"))
+        for model in ("Fast.fine", "hides", "full"):
+            with self.subTest(model):
+                self.assertEqual(self.answer(text + cert(model))["models"], [model])
+
+    def test_arguments_without_a_name(self):
+        """N2: Lean calls such an argument `x`, which the author never wrote. An `x` of the author stays."""
+        text = HEAD + """abbrev Op := U → U → U
+def cases : U → U → U
+  | 0, _ => 1
+  | a, b => a - b
+def holes (_ : U) (_ : U) : U := 1
+def funs : U → U → U := fun _ _ => 1
+def beyond (b a : U) : U := a - b
+def turned : U → U → U := flip beyond
+def short : Op := beyond
+def half (a : U) : U → U := beyond a
+def mixed (_ : U) (x : U) : U := x
+def under (_b _a : U) : U := 1
+def typed : (b : U) → (a : U) → U := fun b a => a - b
+def sum : List U → U → U
+  | [], k => k
+  | x :: rest, k => sum rest (k + x)
+"""
+        wanted = dict(cases=["_", "_"], holes=["_", "_"], funs=["_", "_"], turned=["_", "_"], short=["_", "_"], half=["a", "_"],
+                      mixed=["_", "x"], under=["_b", "_a"], typed=["b", "a"], sum=["_", "_"])
+        for model, answer in zip(wanted, self.named(text, *wanted)):
+            with self.subTest(model):
+                self.assertEqual(answer["parameters"], [wanted[model]])
+                self.assertEqual(answer["shown"][0]["unused"], dict(holes=["#1", "#2"], funs=["#1", "#2"], mixed=["#1"],
+                                                                    under=["_b", "_a"]).get(model, []))
+
+    def test_calls_with_exchanged_names(self):
+        """N3: every call with its place, also in a match, in a recursion and in a `where` helper."""
+        from .matrix import exchanged
+        text = HEAD + """def beyond (b a : U) : U := a - b
+def over (a b : U) : U := beyond a b
+def right (a b : U) : U := beyond b a
+def inside (a b : U) : U := match a with
+  | 0 => 0
+  | _ => 1 + (beyond a
+      b)
+def turn (a b : U) : Nat → U
+  | 0 => a
+  | n + 1 => turn b a n
+def gcd (a b : U) : Nat → U
+  | 0 => a
+  | n + 1 => gcd b (a % b) n
+def helped (a b : U) : U := go a b
+where go (b a : U) : U := a - b
+def under (_a _b : U) : U := beyond _a _b
+def letters (a b : U) : U := let c := a; beyond c b
+def three (x y z : U) : U := x - y - z
+def round (x y z : U) : U := three y z x
+"""
+        wanted = dict(over=[(4, "beyond a b")], right=[], inside=[(8, "beyond a b")], turn=[(12, "turn b a n")], gcd=[],
+                      helped=[(16, "go a b")], under=[(18, "beyond _a _b")], letters=[], round=[(21, "three y z x")])
+        for model, answer in zip(wanted, self.named(text, *wanted)):
+            with self.subTest(model):
+                self.assertEqual([(c["line"], c["text"]) for c in answer["calls"] if exchanged(c)], wanted[model])
+
     def test_numbers_in_two_lines(self):
         text = (HEAD + "def small (x : BitVec 8) (n : Nat) : U := if n = 256 then 1 else\n"
                 "  if x < 256 then 1 else 0\n"
