@@ -466,7 +466,7 @@ def libraryImports : List Name :=
   (["BranchValue", "ByteAccess", "Certify", "ExitCertify", "Finish", "FlagValue", "FrameSlots", "KnownCall",
     "KnownReturn", "LayoutPlan", "LoadPost", "LocalAccess", "Loop", "LoopArray", "LoopBitfield", "LoopBranch", "LoopByte",
     "LoopCompare", "LoopControl", "LoopEnd", "LoopExit", "LoopExitValue", "LoopFold", "LoopJoin", "LoopScalar",
-    "Return", "SavePair", "StoreListAdd", "StoreListWords", "StoreMapValue",
+    "Return", "SavePair", "StoreListAdd", "StoreListWords", "StoreMapValue", "StructCertify", "StructClaim", "StructRead",
     "Table", "TransferOps", "ValueJoin", "ValueSigned", "VersionSnapshots"].map
       (`CertiFFI.Card.Entry.CallSafety ++ Name.mkSimple ·)) ++
   (["OpStepBranch", "OpStepCompare", "OpStepLogic", "OpStepNop", "OpStepPre", "OpStepScalar", "OpStepShiftSelect",
@@ -915,17 +915,18 @@ def Reading.wrote (r : Reading) (name : Name) (ci : ConstantInfo) : Bool :=
 
 def mentions (parts : NameSet) (decl : Name) : Bool := decl.components.getLast?.any parts.contains
 
-/-- What a pass shows beside the definitions: the certify line up to the model, and a layout line with a record. -/
+/-- What a pass shows beside the definitions: the certify line up to the model, and a layout line with a record or structs. -/
 def lines (r : Reading) (c : Declared) : Option Syntax × Option Syntax :=
   ((r.stxs.find? fun s => s[0] matches .atom _ "certify" && s[1].getId == c.symbol).bind fun s => do
       let i ← s.getArgs.findIdx? (fun a => a matches .atom _ "models")
       return mkNullNode (s.getArgs.extract 0 (i+2)),
-    r.stxs.find? fun s => s[0] matches .atom _ "layout" && (leaves s).contains "record")
+    r.stxs.find? fun s => s[0] matches .atom _ "layout" && ["record", "struct"].any (leaves s).contains)
 
 /-- The arguments of a certify line without the name that stands before each colon. That name is new, so it does not
 speak of a definition or a theorem. This goes by the place and never into a term, where `(t : T)` can use a theorem. -/
 partial def unnamed (stx : Syntax) : Syntax :=
-  if stx.isOfKind nullKind || stx.isOfKind groupKind || stx.getKind matches .str _ "mapArg" then
+  if stx.isOfKind nullKind || stx.isOfKind groupKind ||
+      stx.getKind matches .str _ "mapArg" | .str _ "structFirst" | .str _ "structNext" then
     let args := stx.getArgs
     stx.setArgs <| args.mapIdx fun i a =>
       if a.isIdent && i > 0 && args[i-1]? matches some (.atom _ "(") && args[i+1]? matches some (.atom _ ":")
@@ -1246,12 +1247,38 @@ def hidden (env : Environment) (new : Std.HashMap Name ConstantInfo) (decl : Nam
     if known rest then return some rest
   return none
 
+/-- Does a text use the name `f` alone, so not as a field behind a dot? -/
+partial def alone (f : Name) (stx : Syntax) : Bool :=
+  if stx.isIdent then stx.getId.eraseMacroScopes.getRoot == f
+  else if stx.isOfKind ``Term.proj || stx.isOfKind ``Term.pipeProj then
+    stx.getArgs.toList.zipIdx.any fun (a, i) => i != 2 && alone f a
+  else stx.getArgs.any (alone f)
+
+/-- A field `Token.id` of a struct of the layout line. Its full name counts. Only below `Token`, or with `Token` opened, does
+Lean read `id` as this field, and a reader would take it for the library's. -/
+def misleadingField (env : Environment) (r : Reading) (field : Name) : Option Refusal := Id.run do
+  let known (n : Name) := env.contains n || !(getAliases env n (skipProtected := false)).isEmpty ||
+    (`CertiFFI :: r.opens).any fun o => env.contains (o ++ n)
+  let (row, short) := (field.getPrefix, field.replacePrefix field.getPrefix .anonymous)
+  if known field then
+    return some ⟨0, s!"{field} is a name of the library, and a struct of your layout line declares it, too. " ++
+      "Choose another name for the struct"⟩
+  unless known short do return none
+  for (name, stx) in r.decls do
+    if !isTheorem stx && (r.opens.contains row || row.isPrefixOf name) && alone short stx then
+      return some ⟨stx[1][1].getPos?.getD 0, s!"in {name}, the name {short} alone means the field {field}, which hides " ++
+        s!"{short} of the library. Write t.{short} for the field, and put your definition outside of {row}"⟩
+  return none
+
 /-- A definition that the model uses and that hides a library name. The model itself may be called
 like one, as many functions named max or min are, unless another model uses it. -/
 def misleading (env : Environment) (new : Std.HashMap Name ConstantInfo) (r : Reading) (model : Name)
     (mine : Array ConstantInfo) : Option Refusal := Id.run do
   for ci in mine do
     unless ci matches .defnInfo _ && ci.name != model do continue
+    if new.contains (ci.name.getPrefix ++ `structABI) && (r.source? ci.name).isNone then
+      if let some bad := misleadingField env r ci.name then return some bad
+      continue
     if let some lib := hidden env new ci.name then
       if let some (_, stx) := r.source? ci.name then
         return some ⟨stx[1][1].getPos?.getD 0, s!"{ci.name} hides {lib} of the library, and the model " ++
@@ -1375,15 +1402,160 @@ partial def shapeTerm (j : Json) : Except String Expr := do
     | "some", [x] => return mkApp2 (mkConst ``Option.some [0]) (mkConst ``Nat) (← shapeTerm x)
     | "list", type :: xs =>
       let type ← type.getStr?
-      list (mkConst (if type == "Nat" then ``Nat else certifyKinds ++ type.toName)) <$> xs.mapM shapeTerm
+      let element := match type with
+        | "Nat" => mkConst ``Nat
+        | "pair" => mkApp2 (mkConst ``Prod [0, 0]) (mkConst ``Nat) (mkConst ``Nat)
+        | _ => mkConst (certifyKinds ++ type.toName)
+      list element <$> xs.mapM shapeTerm
+    | "pair", [a, b] =>
+      return mkApp4 (mkConst ``Prod.mk [0, 0]) (mkConst ``Nat) (mkConst ``Nat) (← shapeTerm a) (← shapeTerm b)
     | name, xs => return mkAppN (mkConst (certifyKinds ++ name.toName)) (← xs.mapM shapeTerm).toArray
   | _ => throw "unexpected shape"
 
 def fail (why : String) : IO α := throw <| .userError why
 
+/-! ## Structs behind pointers: everything here is built from the request, never from the generated modules -/
+
+def claimKinds : Name := `CertiFFI.Card.Entry.CallSafety.Claim
+
+/-- A field of a declared struct. `type` is the word of the header, such as "U32". Offset and size count bytes. -/
+structure FieldView where
+  name : String
+  type : String
+  offset : Nat
+  size : Nat
+  count : Nat
+  deriving BEq
+
+/-- An argument that points to a struct. `name` is the name of the struct. -/
+structure StructView where
+  name : String
+  size : Nat
+  align : Nat
+  fields : List FieldView
+  reg : Nat
+  null : Bool
+  deriving BEq
+
+structure StructHeader where
+  structs : List StructView
+  /-- Register and bits, in header order. -/
+  numbers : List (Nat × Nat)
+  bits : Nat
+  result : Nat
+
+def isStruct (interface : Json) : Bool :=
+  match interface with
+  | .arr items => items[0]? == some (.str "StructShape.mk")
+  | _ => false
+
+/-- Read a declared `StructShape`. `Claim.headerSound` checks places, alignment and registers later. -/
+def structHeader (interface : Json) : Except String StructHeader := do
+  let bad (what : String) := s!"{what}. Report this to the tool owner"
+  let items (type : String) (j : Json) : Except String (List Json) := do
+    match (← j.getArr?).toList with
+    | .str "list" :: .str found :: rest =>
+      if found == type then return rest else throw (bad s!"expected a list of {type}")
+    | _ => throw (bad s!"expected a list of {type}")
+  let [.str "StructShape.mk", structs, numbers, bits, result, .num 0] := (← interface.getArr?).toList
+    | throw (bad "not a struct shape with frame 0")
+  let sizes : List (String × Nat) :=
+    [("U8", 1), ("I8", 1), ("U16", 2), ("I16", 2), ("U32", 4), ("I32", 4), ("U64", 8), ("I64", 8)]
+  let structs ← (← items "StructArg" structs).mapM fun j => do
+    let .arr #[.str "StructArg.mk", .str name, size, align, fields, reg, .bool null] := j
+      | throw (bad "invalid struct argument")
+    let fields ← (← items "StructField" fields).mapM fun j => do
+      let .arr #[.str "StructField.mk", .str name, .str type, offset, size, count] := j
+        | throw (bad "invalid struct field")
+      let f : FieldView := { name, type, offset := ← offset.getNat?, size := ← size.getNat?, count := ← count.getNat? }
+      unless sizes.contains (f.type, f.size) do throw (bad s!"field {f.name}: {f.type} does not have {f.size} bytes")
+      return f
+    if fields.isEmpty then throw (bad s!"struct {name} has no field")
+    let s : StructView := { name, size := ← size.getNat?, align := ← align.getNat?, fields, reg := ← reg.getNat?, null }
+    return s
+  -- One name, one layout. Otherwise a reader could not tell which of the two an argument has.
+  for a in structs do
+    for b in structs do
+      if a.name == b.name && a != { b with reg := a.reg, null := a.null } then
+        throw (bad s!"two layouts for struct {a.name}")
+  let numbers ← (← items "pair" numbers).mapM fun j => do
+    let .arr #[.str "pair", reg, bits] := j | throw (bad "invalid number argument")
+    return (← reg.getNat?, ← bits.getNat?)
+  return { structs, numbers, bits := ← bits.getNat?, result := ← result.getNat? }
+
+def listTerm (type : Expr) (items : List Expr) : Expr :=
+  items.foldr (mkApp3 (mkConst ``List.cons [0]) type) (mkApp (mkConst ``List.nil [0]) type)
+
+/-- The fields as `List Claim.Part`. -/
+def partsTerm (fields : List FieldView) : Expr :=
+  listTerm (mkConst (claimKinds ++ `Part)) <| fields.map fun f =>
+    mkApp3 (mkConst (claimKinds ++ `Part.mk)) (mkRawNatLit f.offset) (mkRawNatLit f.size) (mkRawNatLit f.count)
+
+/-- The struct arguments as `List Claim.Block`. -/
+def blocksTerm (structs : List StructView) : Expr :=
+  listTerm (mkConst (claimKinds ++ `Block)) <| structs.map fun b =>
+    mkAppN (mkConst (claimKinds ++ `Block.mk)) #[mkRawNatLit b.reg, mkRawNatLit b.size, mkRawNatLit b.align,
+      partsTerm b.fields, mkConst (if b.null then ``true else ``false)]
+
+/-- The function `fn` as `Claim.Code`, at the address of the request. `sameCode` compared its listing with the program file. -/
+def codeTerm (fn : Name) (address : Nat) : Expr :=
+  mkApp3 (mkConst (claimKinds ++ `Code.mk)) (mkApp2 (mkConst ``BitVec.ofNat) (mkRawNatLit 64) (mkRawNatLit address))
+    (mkConst (fn ++ `listing)) (mkConst (fn ++ `width))
+
+/-- What `satisfiable` of `Gen.Witnesses` has to prove. A generator that wrote this statement could shorten the list of
+structs, so it is written here. -/
+def satisfiableClaim (fn : Name) (address : Nat) (interface : Json) : Except String Expr := do
+  let header ← structHeader interface
+  return mkApp2 (mkConst (claimKinds ++ `ReadsBlocks.Satisfiable)) (codeTerm fn address) (blocksTerm header.structs)
+
+/-- What the layout line made of each struct, against the shape. The type `Contents` does not depend on the offsets, so
+the projections alone would not show a wrong one: `parts` and `structABI` are compared as well. -/
+def checkStructs (env : Kernel.Environment) (interface : Json) : IO Unit := do
+  let header ← IO.ofExcept (structHeader interface)
+  let nat := mkConst ``Nat
+  let string := mkConst ``String
+  let prod (a b : Expr) := mkApp2 (mkConst ``Prod [0, 0]) a b
+  let pair (a b x y : Expr) := mkApp4 (mkConst ``Prod.mk [0, 0]) a b x y
+  let same (name : Name) (type expected : Expr) (why : String) : IO Unit := do
+    let value := mkApp2 (mkConst ``Eq.refl [1]) type expected
+    let type := mkApp3 (mkConst ``Eq [1]) type (mkConst name) expected
+    match env.addDeclCore 0 0 (.thmDecl { name := `PageOneProjection ++ name, levelParams := [], type, value }) none with
+    | .ok _ => pure ()
+    | .error _ => fail s!"{name} is not {why}. Report this to the tool owner"
+  for s in header.structs do
+    let row := s.name.toName
+    let parts := partsTerm s.fields
+    same (row ++ `parts) (mkApp (mkConst ``List [0]) (mkConst (claimKinds ++ `Part))) parts
+      s!"the list of places of the declared struct {s.name}"
+    let field := mkConst (certifyKinds ++ `StructField)
+    let fields := listTerm field <| s.fields.map fun f => mkAppN (mkConst (certifyKinds ++ `StructField.mk))
+      #[mkStrLit f.name, mkStrLit f.type, mkRawNatLit f.offset, mkRawNatLit f.size, mkRawNatLit f.count]
+    let all := mkApp (mkConst ``List [0]) field
+    same (row ++ `structABI) (prod string (prod nat (prod nat all)))
+      (pair string (prod nat (prod nat all)) (mkStrLit s.name)
+        (pair nat (prod nat all) (mkRawNatLit s.size) (pair nat all (mkRawNatLit s.align) fields)))
+      s!"the declared layout of struct {s.name}"
+    let dom := mkApp (mkConst (claimKinds ++ `Contents)) parts
+    let mut rest := mkBVar 0
+    for f in s.fields do
+      let word := mkApp (mkConst ``BitVec) (mkRawNatLit (f.size * 8))
+      let vector := Expr.proj ``Prod 0 rest
+      -- A plain field is element 0 of a vector with one element. An array field is the vector itself.
+      let (type, value) := if f.count == 1 then
+          (word, mkApp4 (mkConst ``Vector.get [0]) word (mkRawNatLit 1) vector
+            (mkApp3 (mkConst ``Fin.mk) (mkRawNatLit 1) (mkRawNatLit 0)
+              (mkApp (mkConst ``Nat.zero_lt_succ) (mkRawNatLit 0))))
+        else (mkApp2 (mkConst ``Vector [0]) word (mkRawNatLit f.count), vector)
+      same (row ++ f.name.toName) (mkForall `x .default dom type) (mkLambda `x .default dom value)
+        s!"the field of struct {s.name} at offset {f.offset}"
+      rest := Expr.proj ``Prod 1 rest
+
 /-- Independently reconstruct both sets of projections in header order. Names and
 widths alone would miss a transposition between fields of the same type. -/
 def checkProjections (env : Kernel.Environment) (fn : Name) (shape : Json) : IO Unit := do
+  if isStruct shape then
+    checkStructs env shape
+    return
   let args ← IO.ofExcept shape.getArr?
   unless args[0]? == some (.str "RecordShape.mk") do return
   let [_, _, _, _, _, _, _, .str row, .arr fields] := args.toList
@@ -1410,6 +1582,47 @@ def checkProjections (env : Kernel.Environment) (fn : Name) (shape : Json) : IO 
       | .ok _ => pure ()
       | .error _ => fail s!"{proj} is not projection {i} of the declared record"
     rest := Expr.proj ``Prod 1 rest
+
+/-- `Token` abbreviates a product, so the kernel takes two structs with equal field sizes for one type. Here it reads the
+model again with every struct of the header as an unknown type, and only the declared fields as functions on it. A model
+that takes one struct for another, or a place without the name of a field, has no type then. -/
+def checkStructModel (library : Kernel.Environment) (new : Std.HashMap Name ConstantInfo) (model : Name)
+    (interface : Json) : IO Unit := do
+  let header ← IO.ofExcept (structHeader interface)
+  let word (n : Nat) := mkApp (mkConst ``BitVec) (mkRawNatLit n)
+  let mut names : Std.HashMap Name ConstantInfo := {}
+  for s in header.structs do
+    let row := s.name.toName
+    let unknown (name : Name) (type : Expr) := ConstantInfo.axiomInfo { name, levelParams := [], type, isUnsafe := false }
+    names := names.insert row (unknown row (mkSort 1))
+    for f in s.fields do
+      let one := word (f.size * 8)
+      let type := if f.count == 1 then one else mkApp2 (mkConst ``Vector [0]) one (mkRawNatLit f.count)
+      names := names.insert (row ++ f.name.toName) (unknown (row ++ f.name.toName) (mkForall `x .default (mkConst row) type))
+  -- What the model uses, without looking below a struct or a declared field.
+  let mut used := names
+  let mut todo := [model]
+  while !todo.isEmpty do
+    let n := todo.head!
+    todo := todo.tail
+    if used.contains n then continue
+    let some ci := new[n]? | continue
+    used := used.insert n ci
+    todo := ci.getUsedConstantsAsSet.toList ++ todo
+  let why := s!"the model {model} does not use the structs as the certify line declares them. Each argument needs the struct " ++
+    "that the header names for it, and a field is read by its name, for example t.len"
+  let env ← match ← (library.replay used).toBaseIO with
+    | .ok env => pure env
+    | .error e => fail s!"{why} ({e})"
+  let types := (header.structs.map fun s =>
+    let row := mkConst s.name.toName
+    if s.null then mkApp (mkConst ``Option [0]) row else row) ++ header.numbers.map fun (_, bits) => word bits
+  let type := types.foldr (mkForall `x .default) (word header.bits)
+  let again : DefinitionVal :=
+    { name := `PageOneModel, levelParams := [], type, value := mkConst model, hints := .opaque, safety := .safe }
+  match env.addDeclCore 0 0 (.defnDecl again) none with
+  | .ok _ => pure ()
+  | .error _ => fail why
 
 def interruption : Name := `CertiFFI.Card.Entry.Interrupted
 
@@ -1629,6 +1842,10 @@ partial def named (shape : Json) : Except String Named := do
     return { arguments := [← nat input, ← nat key], bounds := [← nat bound], results := [← nat result] }
   | [.str "ValueShape.mk", args, result, _] =>
     return (← all (← listShape args)).join { results := [← nat result] }
+  | .str "StructShape.mk" :: _ =>
+    let header ← structHeader shape
+    return { arguments := header.structs.map (·.reg) ++ header.numbers.map (·.1), results := [header.result]
+             bits := header.bits :: header.numbers.map (·.2) }
   | [.str "WriteShape.mk", args, result, _, _] | [.str "MapShape.mk", args, result, _, _]
   | [.str "ExitShape.mk", args, result, _] => return (← all (← listShape args)).join (← named result)
   | [.str "Arg.scalar", bits, r] => return { arguments := [← nat r], bits := [← nat bits] }
@@ -1762,6 +1979,8 @@ structure Goal where
   the contents and the conditions of `Spec`. -/
   proof : Nat → Expr → Expr → Expr → Expr → (Array Expr → Array Expr → Expr) → Expr
   note : String := ""
+  /-- What else must hold for the first kept register that was found. It refuses with a text of its own. -/
+  check : Nat → IO Unit := fun _ => pure ()
 
 /-- What `impliedClaim` says of a shape for which the library has no claim. It depends on the certify line alone,
 never on the generated text or on the rest of the request (see `fits`). Such a function is reported as not
@@ -1790,6 +2009,8 @@ def fits (w : Widths) (shape : List Json) : Bool :=
   | "fixed", .str "WriteShape.mk" :: _ => !mentions "Relation.overlap" && plain
   | "overlap", .str "WriteShape.mk" :: _ => mentions "Relation.overlap" && plain
   | "record", .str "RecordShape.mk" :: _ => plain
+  | "struct", [.str "StructShape.mk", _, _, bits, _, .num 0] =>
+    w.sizes.isEmpty && w.keys.isEmpty && bits == .num w.bits
   | "map", .str "MapShape.mk" :: _ => plain
   | _, _ => false
 
@@ -1810,8 +2031,7 @@ def impliedClaim (env : Kernel.Environment) (ns layout : Name) (r : Request) (w 
   let truth (b : Bool) := mkConst (if b then ``true else ``false)
   let adds (type value : Expr) : Bool :=
     (env.addDeclCore 0 0 (.thmDecl { name := `PageOneClaim, levelParams := [], type, value }) none).toBool
-  let own := lib `Code.mk #[mkApp2 (mkConst ``BitVec.ofNat) (num 64) (num address), mkConst (fn ++ `listing),
-    mkConst (fn ++ `width)]
+  let own := codeTerm fn address
   -- Only a table that may start at any byte allows an access without alignment.
   let checkAligned (anyAddress : Bool) : IO Unit := do
     let aligned := mkConst (claim ++ if anyAddress then `Code.alignedTables else `Code.aligned)
@@ -2093,6 +2313,31 @@ def impliedClaim (env : Kernel.Environment) (ns layout : Name) (r : Request) (w 
                  if i + 1 < fs.length then Expr.proj ``And 0 tail else tail
                use #[xs, arg 32 s key] #[mkAppN made (#[s, xs, arg 32 s key] ++ p.extract 0 3 ++
                  #[refl 32 s key] ++ reads.toArray)] }
+    | "struct", .str "StructShape.mk" :: _ =>
+      let header ← ofJson (structHeader r.interface)
+      let these := blocksTerm header.structs
+      let ins := lib `Ins #[these]
+      let (c, _) ← counted
+      -- The model's arguments: the structs in header order, then the numbers.
+      let value (f s xs : Expr) :=
+        let structs := (List.range header.structs.length).map fun i =>
+          Expr.proj ``Prod 0 (i.repeat (fun e => Expr.proj ``Prod 1 e) xs)
+        mkAppN f (structs ++ header.numbers.map fun (reg, bits) => arg bits s reg).toArray
+      let types := (header.structs.map fun b =>
+        let held := lib `Contents #[partsTerm b.fields]
+        if b.null then mkApp (mkConst ``Option [0]) held else held) ++ header.numbers.map fun (_, bits) => word bits
+      let registers := listTerm nat (header.numbers.map fun (reg, _) => num reg)
+      pure { name := `ReadsBlocks, domain := arrows types (word w.bits)
+             claim := fun kept f => lib `ReadsBlocks #[num w.bits, own, these, num kept, num header.result, c,
+               lam `s state fun s => lam `xs ins fun xs => value f s xs]
+             proof := fun _ _ _ _ s use => lam `xs ins fun xs => lam `given (lib `All #[s, these, xs]) fun given =>
+               use #[xs] #[given]
+             check := fun kept => do
+               let sound := lib `headerSound #[num w.bits, these, registers, num kept, num header.result]
+               unless adds (mkApp3 (mkConst ``Eq [1]) bool sound (truth true))
+                   (mkApp2 (mkConst ``Eq.refl [1]) bool (truth true)) do
+                 fail (s!"{r.symbol}: the library does not allow this header: places, alignment or registers. " ++
+                   "Report this to the tool owner") }
     | "map", [.str "MapShape.mk", args, answer, relations, .num 0] =>
       let args ← ofJson (listShape args)
       let some (.arr #[.str view, bits, ptr, .arr #[.str kind, bound]]) := args.head? | fail unknown
@@ -2242,7 +2487,9 @@ def impliedClaim (env : Kernel.Environment) (ns layout : Name) (r : Request) (w 
       lam `at (mkApp3 (mkConst (region ++ `At)) e entry s) fun b =>
         goal.proof kept f p e s fun args conditions =>
           mkAppN (Expr.proj ``And 1 h) (#[p, e, s] ++ args ++ #[l, a, d, b] ++ conditions)
-    if adds type proof then return s!"{goal.name}, keeps x{kept} to x30{goal.note}"
+    if adds type proof then
+      goal.check kept
+      return s!"{goal.name}, keeps x{kept} to x30{goal.note}"
   fail (s!"the generated claim of {r.symbol} does not give the claim of the library for its form. " ++
     "Report this to the tool owner")
 where
@@ -2322,6 +2569,8 @@ def untouched (author : NameSet) (allowed : Name → List Name)
 
 unsafe def accept (ns layout : Name) (request : String) : IO Json := do
   let asked ← IO.ofExcept (requests request)
+  for r in asked do
+    if r.interrupted && isStruct r.interface then fail s!"{r.symbol}: interrupted runs are not supported for structs yet"
   -- The author's file sees these two, and what they add to Lean was in force while it was read.
   for m in [ns ++ `Gen.Paths, ns ++ `Gen.Image] do checkEntries ns m
   -- Replay. Only modules outside this run are imported.
@@ -2358,6 +2607,10 @@ unsafe def accept (ns layout : Name) (request : String) : IO Json := do
     untouched written allowed consts
   if asked.any fun r => r.scalar.isSome || r.widths.isSome then
     imports := imports.push { module := `CertiFFI.Card.Entry.CallSafety.Claim }
+  -- Also if the generated modules do not import them: otherwise they could define these names themselves.
+  if asked.any fun r => isStruct r.interface then
+    for m in [`CertiFFI.Card.Entry.CallSafety.StructClaim, `CertiFFI.Card.Entry.CallSafety.StructCertify] do
+      unless imports.any (·.module == m) do imports := imports.push { module := m }
   let library ← importModules imports {}
   let mut env ← library.toKernelEnv.replay new
   -- The model may not be defined through the program it describes.
@@ -2374,6 +2627,8 @@ unsafe def accept (ns layout : Name) (request : String) : IO Json := do
       if machine.contains n then
         fail s!"model {author} depends on {n}, which was generated from the program"
       if let some ci := new[n]? then todo := ci.getUsedConstantsAsSet.toList ++ todo
+    if isStruct r.interface then
+      checkStructModel library.toKernelEnv new r.model r.interface
   -- Every certificate of the author file is listed in the result, or the run fails.
   for (n, _) in new do
     if (n matches .str _ "certified") && !machine.contains n then
@@ -2419,6 +2674,22 @@ unsafe def accept (ns layout : Name) (request : String) : IO Json := do
         unclaimed := unclaimed.push (noClaim r)
     else
       unclaimed := unclaimed.push s!"{r.symbol}: {if isScalar r.interface then "scalar" else "other form"}"
+    if isStruct r.interface then
+      unless r.widths.isSome do fail s!"{r.symbol}: the request names no form for the structs. Report this to the tool owner"
+      unless r.cases.contains `structCase do
+        fail s!"{r.symbol}: the request names no example with all structs. Report this to the tool owner"
+      let some (address, _) := r.code
+        | fail s!"the code of {r.symbol} was not compared with the program file. Report this to the tool owner"
+      let proof := ns ++ `Concrete ++ r.symbol ++ `structCase ++ `satisfiable
+      unless machine.contains proof do fail s!"{proof} is missing. Report this to the tool owner"
+      let type ← IO.ofExcept (satisfiableClaim fn address r.interface)
+      let name := `PageOneSatisfiable ++ proof
+      match env.addDeclCore 0 0 (.thmDecl { name, levelParams := [], type, value := mkConst proof }) none with
+      | .ok e =>
+        env := e
+        plans := name :: plans
+      | .error _ => fail (s!"{proof} does not show that a call can meet all conditions of {r.symbol} with every struct " ++
+          "present. Report this to the tool owner")
     let cert := layout ++ r.symbol ++ `certified
     let model := mkConst r.model
     let spec := mkApp3 (mkConst (fn ++ `Spec)) (mkConst (ns ++ `image)) r.shape model
