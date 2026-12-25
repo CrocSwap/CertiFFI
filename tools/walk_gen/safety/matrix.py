@@ -2226,8 +2226,8 @@ def pass_two(text, ns, cases, goals, divided={}):
     return (f"{text[:end]} by{text[end:].rstrip()}\n"
             f"  -- These steps lead to what pass 1 showed. Keep them.\n  {steps}\n"
             "  -- Prove what is shown below. If it is false for some input, look at the facts that Lean lists above the\n"
-            "  -- goal when you run this file: they may exclude this input. If they do not, no proof exists: the program\n"
-            f"  -- does something else than your file says. Find out why before you change anything.\n{shown}\n")
+            "  -- goal when you run this file: they may exclude this input. If they do not, most likely the\n"
+            f"  -- program does something else than your file says. Find out why before you change anything.\n{shown}\n")
 
 
 def misfit(out, text, source, start, ns, lake, report):
