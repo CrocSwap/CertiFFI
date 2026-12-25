@@ -2838,10 +2838,246 @@ def exampleCall (env : Kernel.Environment) (ns : Name) (r : Request) (certified 
     return (rest, elements)
   none
 
+/-! ## A limit on the number of instructions
+
+Every claim ends in `Claim.Returns` with a step count, or in `Claim.Stops` without one. `bound` finds numbers `a` and `b` with `count ≤ a + b * n`, where
+`n` is the number of elements. `make` writes `Claim.Always` under the conditions of the claim, and the proof. The kernel
+checks it. So a mistake here can lose a limit, but it can't show a wrong one. The instances of the library are not
+loaded in this program, so every argument is written out. -/
+namespace Limits
+open Lean.Meta
+
+def claims : Name := `CertiFFI.Card.Entry.CallSafety.Claim
+def known (n : Name) (args : Array Expr) : Expr := mkAppN (mkConst (claims ++ `Limit ++ n)) args
+def lit := mkRawNatLit
+
+/-- `proof` shows `count ≤ a + b * n`. -/
+structure Found where
+  count : Expr
+  a : Nat
+  b : Nat
+  proof : Expr
+
+structure Context where
+  /-- The number of elements, or 0 for a function without any. -/
+  n : Expr
+  /-- Without elements, the limit of a definition holds for all its arguments. Branches meet again, so the same
+  definition comes often. -/
+  seen : Option (IO.Ref (Std.HashMap Name Found)) := none
+  /-- Conditions of the claim: a list, and a proof that it has `n` elements. -/
+  lengths : Array (Expr × Expr) := #[]
+
+def natural? : Expr → Option Nat
+  | .lit (.natVal k) => some k
+  | .app (.app (.app (.const ``OfNat.ofNat _) _) (.lit (.natVal k))) _ => some k
+  | _ => none
+
+partial def number (e : Expr) : MetaM Nat := do
+  let e := e.consumeMData
+  if let some k := natural? e then return k
+  match e.getAppFnArgs with
+  | (``HAdd.hAdd, #[_, _, _, _, x, y]) => return (← number x) + (← number y)
+  | _ => throwError "not a number: {e}"
+
+/-- `x ≤ y` for numbers that the kernel computes. -/
+def least (x y : Expr) : Expr :=
+  mkApp3 (mkConst ``Nat.le_of_ble_eq_true) x y (mkApp2 (mkConst ``Eq.refl [1]) (mkConst ``Bool) (mkConst ``true))
+
+/-- `a + b * n` -/
+def line (a b : Nat) (n : Expr) : Expr := mkNatAdd (lit a) (mkNatMul (lit b) n)
+
+def Found.raise (f : Found) (n : Expr) (a b : Nat) : Expr :=
+  if f.a == a && f.b == b then f.proof else
+    known `more #[f.count, lit f.a, lit f.b, lit a, lit b, n, f.proof, least (lit f.a) (lit a), least (lit f.b) (lit b)]
+
+/-- One step closer to a form that `bound` knows. -/
+def open? (e : Expr) : MetaM (Option Expr) := do
+  let e' ← whnfCore e
+  if e' != e then return some e'
+  return (← delta? e).map (·.headBeta)
+
+def same (x y : Expr) : MetaM Bool := do
+  return (Kernel.isDefEq (← getEnv) (← getLCtx) x y).toOption.getD false
+
+def refl (x : Expr) : Expr := mkApp (mkConst ``Nat.le_refl) x
+def trans (x y z p q : Expr) : Expr := mkAppN (mkConst ``Nat.le_trans) #[x, y, z, p, q]
+def size (type xs : Expr) : Expr := mkApp2 (mkConst ``List.length [0]) type xs
+
+/-- A proof of `count ≤ n` for a number of elements or visits. -/
+partial def visited (c : Context) (count : Expr) (fuel : Nat := 40) : MetaM Expr := do
+  if fuel == 0 then throwError "the number of visits is too deep"
+  match count.consumeMData.getAppFnArgs with
+  | (``Min.min, #[_, _, m, k]) => return trans count m c.n (known `atLeft #[m, k]) (← visited c m (fuel - 1))
+  | (`CertiFFI.Card.Entry.CallSafety.Loop.visits, #[type, hit, xs]) =>
+    return trans count (size type xs) c.n (known `visits #[type, hit, xs]) (← visited c (size type xs) (fuel - 1))
+  | (``List.length, #[_, xs]) =>
+    if let (``List.zip, #[t, u, ys, zs]) := xs.consumeMData.getAppFnArgs then
+      return trans count (size t ys) c.n (known `zipped #[t, u, ys, zs]) (← visited c (size t ys) (fuel - 1))
+    if ← same count c.n then return refl c.n
+    for (xs, h) in c.lengths do
+      if ← same count xs then return mkApp3 (mkConst ``Nat.le_of_eq) xs c.n h
+    throwError "the number of visits {count} is not known to be at most {c.n}"
+  | _ =>
+    if ← same count c.n then return refl c.n
+    let some count' ← open? count | throwError "the number of visits {count} is not known to be at most {c.n}"
+    visited c count' (fuel - 1)
+
+/-- `place ≤ length` for the place of the first hit. The kernel compares the length with the list's. -/
+partial def inside (place : Expr) (fuel : Nat := 20) : MetaM Expr := do
+  match place.consumeMData.getAppFnArgs with
+  | (``List.findIdx, #[type, p, xs]) =>
+    if let (``List.zip, #[t, u, ys, zs]) := xs.consumeMData.getAppFnArgs then return known `foundZipped #[t, u, p, ys, zs]
+    return known `found #[type, p, xs]
+  | _ =>
+    let some place' ← open? place | throwError "nothing is known about the place {place}"
+    if fuel == 0 then throwError "the place is too deep"
+    inside place' (fuel - 1)
+
+/-- No argument is a function. -/
+def plain : Expr → Bool
+  | .forallE _ t b _ => !t.isForall && plain b
+  | _ => true
+
+mutual
+partial def bound (c : Context) (e : Expr) (fuel : Nat := 5000) : MetaM Found := do
+  let e := e.consumeMData
+  if fuel == 0 then throwError "the step count is too deep"
+  if let some k := natural? e then return ⟨e, k, 0, known `number #[lit k, c.n]⟩
+  match e.getAppFnArgs with
+  | (``HAdd.hAdd, #[_, _, _, _, x, y]) =>
+    let f ← bound c x (fuel - 1)
+    let g ← bound c y (fuel - 1)
+    return ⟨e, f.a + g.a, f.b + g.b, known `add #[x, y, lit f.a, lit f.b, lit g.a, lit g.b, c.n, f.proof, g.proof]⟩
+  | (``ite, #[_, p, inst, x, y]) =>
+    let f ← bound c x (fuel - 1)
+    let g ← bound c y (fuel - 1)
+    let (a, b) := (max f.a g.a, max f.b g.b)
+    return ⟨e, a, b, known `branch #[p, inst, x, y, line a b c.n, f.raise c.n a b, g.raise c.n a b]⟩
+  | (``Option.rec, #[type, _, none_, some_, x]) =>
+    let f ← bound c none_ (fuel - 1)
+    withLocalDeclD `x type fun v => do
+      let g ← bound c (some_.beta #[v]) (fuel - 1)
+      let (a, b) := (max f.a g.a, max f.b g.b)
+      return ⟨e, a, b, known `option #[type, none_, some_, line a b c.n, f.raise c.n a b,
+        ← mkLambdaFVars #[v] (g.raise c.n a b), x]⟩
+  | (`CertiFFI.Card.Entry.CallSafety.Loop.returnCost, #[skip, enter, d, final, m]) =>
+    let (back, p) ← every c d (fuel - 1)
+    let (last, q) ← every c final (fuel - 1)
+    let a := max (← number skip) ((← number enter) + last - back)
+    return ⟨e, a, back, known `loop #[skip, enter, lit last, lit a, lit back, m, c.n, d, final, ← visited c m, p, q,
+      least skip (lit a), least (mkNatAdd enter (lit last)) (mkNatAdd (lit a) (lit back))]⟩
+  | (`CertiFFI.Card.Entry.CallSafety.Exit.steps, #[skip, enter, back, hit, last, m, j]) =>
+    let b ← number back
+    let a := max (← number skip) ((← number enter) + max (← number hit) (← number last) - b)
+    let fits := mkNatAdd (lit a) back
+    return ⟨e, a, b, known `search #[skip, enter, back, hit, last, lit a, m, c.n, j, ← visited c m, least skip (lit a),
+      least (mkNatAdd enter hit) fits, least (mkNatAdd enter last) fits]⟩
+  | (`CertiFFI.Card.Entry.CallSafety.Exit.headSteps, #[enter, back, hit, last, m, j]) =>
+    let b ← number back
+    let i ← number enter
+    let a := max (i + (← number last)) (i + (← number hit) - b)
+    return ⟨e, a, b, known `headed #[enter, back, hit, last, lit a, m, c.n, j, ← visited c m, ← inside j,
+      least (mkNatAdd enter hit) (mkNatAdd (lit a) back), least (mkNatAdd enter last) (lit a)]⟩
+  | (name, args) =>
+    -- Each definition once, for all arguments. Not for the helper of a `match`: its branches are arguments.
+    if let (some seen, some info) := (c.seen, (← getEnv).find? name) then
+      if !args.isEmpty && info.type.getNumHeadForalls == args.size && plain info.type then
+        if let some f := (← seen.get)[name]? then return { f with count := e, proof := mkAppN f.proof args }
+        let f ← forallTelescope info.type fun xs _ => do
+          let some body ← open? (mkAppN e.getAppFn xs) | throwError "no limit is known for {name}"
+          let f ← bound c body (fuel - 1)
+          return { f with proof := ← mkLambdaFVars xs f.proof }
+        seen.modify (·.insert name f)
+        return { f with count := e, proof := mkAppN f.proof args }
+    let some e' ← open? e | throwError "no limit is known for this step count: {e}"
+    return { ← bound c e' (fuel - 1) with count := e }
+
+/-- The largest value of a cost that may depend on the visit. -/
+partial def every (c : Context) (d : Expr) (fuel : Nat) : MetaM (Nat × Expr) :=
+  withLocalDeclD `i (mkConst ``Nat) fun i => do
+    let f ← bound c (d.beta #[i]) fuel
+    unless f.b == 0 do throwError "the cost of one visit depends on the number of elements"
+    return (f.a, ← mkLambdaFVars #[i] (known `flat #[f.count, lit f.a, c.n, f.proof]))
+end
+
+/-- Through the conditions of the claim, down to `Returns` or `Stops`. `use` gets the conditions, the parts of that and
+its proof. -/
+partial def under {α : Type} (claim proof : Expr) (use : Array Expr → Array Expr → Expr → MetaM α)
+    (xs : Array Expr := #[]) : MetaM α := do
+  let claim := claim.consumeMData.headBeta
+  if claim.isAppOfArity (claims ++ `Returns) 6 || claim.isAppOfArity (claims ++ `Stops) 5 then return ← use xs claim.getAppArgs proof
+  if let .forallE x t b bi := claim then
+    return ← withLocalDecl x bi t fun v => under (b.instantiate1 v) (mkApp proof v).headBeta use (xs.push v)
+  let some claim' ← open? claim | throwError "the claim ends neither in Returns nor in Stops"
+  under claim' proof use xs
+
+/-- The number of elements: the first number, or the length of the first list, among the conditions. -/
+def elements (xs : Array Expr) : MetaM (Option Expr) := do
+  for x in xs do
+    let type ← inferType x
+    let type := (Kernel.whnf (← getEnv) (← getLCtx) type).toOption.getD type
+    if type.isConstOf ``Nat then return x
+    if type.isAppOfArity ``List 1 then return size type.appArg! x
+  return none
+
+structure Limit where
+  a : Nat
+  b : Nat
+  type : Expr
+  proof : Expr
+
+/-- The limit for a claim, given its proof. `a` and `b` may be named instead, for the tests: then the proof is still
+the one for the limit that was found, so the kernel must refuse a lower one. -/
+def make (claim proof : Expr) (named : Option (Nat × Nat) := none) : MetaM Limit :=
+  under claim proof fun xs parts returns => do
+    let #[plan, E, s, scope, steps, done] := parts | throwError "decreases"
+    let n ← elements xs
+    let seen ← if n.isNone then some <$> IO.mkRef {} else pure none
+    let n := n.getD (lit 0)
+    let mut lengths := #[]
+    for x in xs do
+      let type ← inferType x
+      if let some (_, l, m) := type.eq? then if m == n then lengths := lengths.push (l, x)
+      if type.isAppOfArity (claims ++ `Readable) 6 then
+        let h := mkApp (mkAppN (mkConst (claims ++ `Readable.count)) type.getAppArgs) x
+        if let some (_, l, m) := (← inferType h).eq? then if m == n then lengths := lengths.push (l, h)
+    let f ← bound { n, seen, lengths } steps
+    let (a, b) := named.getD (f.a, f.b)
+    let (goal, le) := if f.b == 0 then (lit a, known `flat #[steps, lit f.a, n, f.proof]) else (line a b n, f.proof)
+    let fits := .lam `steps (mkConst ``Nat) (mkNatLE (.bvar 0) goal) .default
+    let shown := mkAppN (mkConst (claims ++ `Returns.always)) #[plan, E, s, scope, steps, fits, done, returns, le]
+    return ⟨a, b, ← mkForallFVars xs (mkAppN (mkConst (claims ++ `Always)) #[plan, E, s, scope, fits, done]),
+      ← mkLambdaFVars xs shown⟩
+
+/-- `Always` without a limit. -/
+def unlimited (claim proof : Expr) : MetaM Limit :=
+  under claim proof fun xs parts ends => do
+    let fits := .lam `steps (mkConst ``Nat) (mkConst ``True) .default
+    let (done, shown) := if parts.size == 6
+      then (parts[5]!, mkAppN (mkConst (claims ++ `Returns.always))
+        #[parts[0]!, parts[1]!, parts[2]!, parts[3]!, parts[4]!, fits, parts[5]!, ends, mkConst ``True.intro])
+      else (parts[4]!, mkAppN (mkConst (claims ++ `Stops.always)) #[parts[0]!, parts[1]!, parts[2]!, parts[3]!, parts[4]!, ends])
+    return ⟨0, 0, ← mkForallFVars xs (mkAppN (mkConst (claims ++ `Always)) (parts[:4].toArray ++ #[fits, done])),
+      ← mkLambdaFVars xs shown⟩
+
+def compute (env : Kernel.Environment) (find : MetaM Limit) : IO Limit :=
+  Prod.fst <$> (find.run').toIO
+    { fileName := "", fileMap := default, maxHeartbeats := 0, maxRecDepth := 100000
+      options := ({} : Options).setBool `smartUnfolding false } { env := .ofKernelEnv env }
+
+end Limits
+
+/-- What a comparison with the library gives: the answer in words, the claim for the author's model, and its proof
+from the certificate. The kernel has checked the comparison, and it checks the use of this proof again. -/
+structure Compared where
+  text : String
+  claim : Expr
+  proof : Expr
+
 /-- `Spec` of a scalar function is a definition of `Claim.lean`, filled in here. The kernel compares. The
 answer names the definition and the first register that is kept. No constant of the author's file occurs. -/
 def scalarClaim (env : Kernel.Environment) (ns layout : Name) (asked : List Request) (r : Request)
-    (bits : List Nat) (resultBits : Nat) (reaches : List Name) : IO String := do
+    (bits : List Nat) (resultBits : Nat) (reaches : List Name) : IO Compared := do
   let claim : Name := `CertiFFI.Card.Entry.CallSafety.Claim
   let (inputs, result, frame, shapeType) ← IO.ofExcept (scalarShape r.interface)
   unless inputs.length == bits.length do fail s!"{r.symbol}: a width for every argument is needed. Report this to the tool owner"
@@ -2868,9 +3104,12 @@ def scalarClaim (env : Kernel.Environment) (ns layout : Name) (asked : List Requ
   let type := mkForall `shape .default shapeType <| mkForall `f .default domain (mkSort 0)
   let spec := mkApp (mkConst (ns ++ layout ++ r.symbol ++ `Spec)) (mkConst (ns ++ `image))
   let num := mkRawNatLit
+  -- `Spec` is `shape = abi ∧ claim`.
+  let proof := Expr.proj ``And 1 (mkConst (layout ++ r.symbol ++ `certified))
+  let given (body : Expr) := body.instantiate #[mkConst r.model, r.shape]
   if frame == 0 && resultBits == 64 && reaches.isEmpty then
-    let exact := declared <| mkAppN (mkConst (claim ++ `Exact)) #[own, num result, steps, value]
-    if holds (refl type spec) type spec exact then return "Exact"
+    let exact := mkAppN (mkConst (claim ++ `Exact)) #[own, num result, steps, value]
+    if holds (refl type spec) type spec (declared exact) then return ⟨"Exact", given exact, proof⟩
   let form := if frame == 0 then "Scalar" else if reaches.isEmpty then "Frame" else "Calls"
   for kept in [:19] do  -- x18 to x30 belong to the caller or the platform, so 18 is the largest.
     let body := if frame == 0 then
@@ -2880,14 +3119,14 @@ def scalarClaim (env : Kernel.Environment) (ns layout : Name) (asked : List Requ
       else mkAppN (mkConst (claim ++ `Frame)) #[num resultBits, own, num kept, num result, num frame, steps, value]
     if holds (refl type spec) type spec (declared body) then
       -- If no caller could lend the frame, the claim would cover no call, and every model would pass.
-      let claim := body.instantiate #[mkConst r.model, r.shape]
+      let claim := given body
       unless frame == 0 || r.cases.any (exampleCall env ns r (layout ++ r.symbol ++ `certified) claim · |>.isSome) do
         fail (s!"{r.symbol}: no example shows that a caller can provide the {frame} bytes of stack that `frame {frame}` asks for. Such a " ++
           "certificate may cover no call at all. Write after `frame` the number of bytes that the function uses below SP. " ++
           "If the number is right, report this to the tool owner")
       let with_ := if reaches.isEmpty then "" else
         s!", with {", ".intercalate (reaches.map (·.toString))} loaded"
-      return s!"{form}, keeps x{kept} to x30{with_}"
+      return ⟨s!"{form}, keeps x{kept} to x30{with_}", claim, proof⟩
   fail (keptMessage r.symbol "is not the scalar claim of the library")
 
 /-- Pointer, end or count, its register, further arguments, result, frame of a declared array. -/
@@ -2995,7 +3234,7 @@ gives the one in `Spec`, field by field, and the rest is equal. It also checks t
 caller's part. The examples of `Gen.Witnesses` meet the one in `Spec`. So the library asks no more, and a caller
 can meet it. -/
 def impliedClaim (env : Kernel.Environment) (ns layout : Name) (asked : List Request) (r : Request) (w : Widths) :
-    IO String := do
+    IO Compared := do
   let library : Name := `CertiFFI.Card.Entry.CallSafety
   let claim := library ++ `Claim
   let lib (n : Name) (args : Array Expr) := mkAppN (mkConst (claim ++ n)) args
@@ -3505,7 +3744,9 @@ def impliedClaim (env : Kernel.Environment) (ns layout : Name) (asked : List Req
           mkAppN (Expr.proj ``And 1 h) (#[p, e, s] ++ args ++ #[l, a, d, b] ++ conditions)
     if adds type proof then
       goal.check kept
-      return s!"{goal.name}, keeps x{kept} to x30{goal.note}"
+      let model := mkConst r.model
+      return ⟨s!"{goal.name}, keeps x{kept} to x30{goal.note}", goal.claim kept model,
+        mkApp2 proof model (mkConst (layout ++ r.symbol ++ `certified))⟩
   fail (keptMessage r.symbol "does not give the claim of the library for its form")
 where
   callTypes : Expr → Option (Expr × Expr × Expr)
@@ -3557,6 +3798,20 @@ where
       | some (others, frame) => { name := `ArrayCalls, domain, proof,
                                   claim := fun kept f => lib `ArrayCalls #[num size, own, others, num ptr, truth ends, num bound,
                     num 64, num kept, num result, num frame, count, value f] }
+
+/-- Every run without interruption does what the claim says of one run: a theorem that the kernel has checked. With a
+limit on the number of instructions, or with the reason why the message shows none. -/
+def always (env : Kernel.Environment) (name : Name) (c : Compared) :
+    IO (Except String Limits.Limit × Kernel.Environment) := do
+  let add (l : Limits.Limit) := env.addDeclCore 0 0 (.thmDecl { name, levelParams := [], type := l.type, value := l.proof }) none
+  let why ← match ← (Limits.compute env (Limits.make c.claim c.proof)).toBaseIO with
+    | .ok l => match add l with
+      | .ok e => return (.ok l, e)
+      | .error _ => pure "the kernel does not accept the limit"
+    | .error e => pure e.toString
+  match add (← Limits.compute env (Limits.unlimited c.claim c.proof)) with
+  | .ok e => return (.error why, e)
+  | .error _ => fail "the kernel does not accept that every run without interruption returns"
 
 /-- The functions of the generated image, by the fields of its structure. -/
 def imageFields (new : Std.HashMap Name ConstantInfo) (ns : Name) : List Name :=
@@ -3636,7 +3891,8 @@ unsafe def accept (ns layout : Name) (request : String) : IO Json := do
     let some consts := parts.lookup m | fail s!"missing module {m}"
     untouched written allowed consts
   if asked.any fun r => r.scalar.isSome || r.widths.isSome then
-    imports := imports.push { module := `CertiFFI.Card.Entry.CallSafety.Claim }
+    for m in [`CertiFFI.Card.Entry.CallSafety.Claim, `CertiFFI.Card.Entry.CallSafety.StepLimit] do
+      imports := imports.push { module := m }
   -- Also if the generated modules do not import them: otherwise they could define these names themselves.
   if asked.any fun r => isStruct r.interface then
     for m in [`CertiFFI.Card.Entry.CallSafety.StructClaim, `CertiFFI.Card.Entry.CallSafety.StructCertify] do
@@ -3684,11 +3940,13 @@ unsafe def accept (ns layout : Name) (request : String) : IO Json := do
   -- Functions whose claim is the generator's text and was compared with nothing.
   let mut unclaimed := #[]
   let mut compared := #[]
+  let mut limits := #[]
   for r in asked do
     let fn := ns ++ layout ++ r.symbol
     -- `certify` begins its proof with the generated `prove`, by a short name. That theorem asks for more than `Spec`
     -- says, for instance that a position is in the array. Another theorem of this name would not ask for it.
     -- A proof of any other form is refused. A missing certificate is reported below.
+    let mut claim? : Option Compared := none
     if let some cert := new[layout ++ r.symbol ++ `certified]? then
       -- Lean gives the proof of a theorem only with this option.
       let some proof := cert.value? (allowOpaque := true)
@@ -3702,11 +3960,14 @@ unsafe def accept (ns layout : Name) (request : String) : IO Json := do
     if let some (address, words) := r.code then sameCode env ns fn r.symbol address words
     checkNamed r
     if let some (bits, result, reaches) := r.scalar then
-      claims := claims.push s!"{r.symbol}: {← scalarClaim env ns layout asked r bits result reaches}"
+      let c ← scalarClaim env ns layout asked r bits result reaches
+      claims := claims.push s!"{r.symbol}: {c.text}"
+      claim? := some c
     else if let some w := r.widths then
       match ← (impliedClaim env ns layout asked r w).toBaseIO with
-      | .ok form =>
-        claims := claims.push s!"{r.symbol}: {form}"
+      | .ok c =>
+        claims := claims.push s!"{r.symbol}: {c.text}"
+        claim? := some c
         compared := compared.push r.symbol
       | .error e =>
         unless toString e == noClaim r do throw e
@@ -3779,6 +4040,15 @@ unsafe def accept (ns layout : Name) (request : String) : IO Json := do
       match env.addDeclCore 0 0 (.thmDecl { name, levelParams := [], type, value := mkConst proof }) none with
       | .ok e => env := e
       | .error _ => fail s!"{proof} does not state the result for {r.model}"
+    -- The certificate holds. Every uninterrupted run then has a limit, in a theorem of its own.
+    if let some c := claim? then
+      let name := `PageOneAlways ++ cert
+      let (found, e) ← always env name c
+      env := e
+      plans := name :: plans
+      limits := limits.push <| match found with
+        | .ok l => json% { symbol: $(r.symbol.toString), constant: $(l.a), each: $(l.b) }
+        | .error why => json% { symbol: $(r.symbol.toString), why: $(why) }
     proofs := proofs ++ cert :: (concrete ++ lifted).map (·.1)
     certificates := certificates.push (json% { "theorem": $(cert.toString), "model": $(r.model.toString) })
   -- One walk covers all of them. Every axiom in the union must be allowed.
@@ -3814,7 +4084,7 @@ unsafe def accept (ns layout : Name) (request : String) : IO Json := do
     ("theorems", toJson (proofs.map (·.toString))), ("constants", below),
     ("satisfiable", toJson (satisfied.map (·.toString))),
     ("axioms", toJson (axioms.map (·.toString))),
-    ("claims", toJson claims), ("unclaimed", toJson unclaimed),
+    ("claims", toJson claims), ("unclaimed", toJson unclaimed), ("limits", toJson limits),
     ("code", toJson ((asked.filter (·.code.isSome)).map (·.symbol.toString)))]
 
 unsafe def main (args : List String) : IO UInt32 := do

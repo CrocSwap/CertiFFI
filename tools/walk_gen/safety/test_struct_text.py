@@ -57,7 +57,7 @@ class StructTextTests(unittest.TestCase):
                 # The runner's own conditions, which name the structs in place of arrays.
                 "- All pages of the code, and of the structs that the certify line declares, must already be in memory when "
                 "the function is entered.\n",
-                "- No other thread, other process or signal handler changes memory that the function reads or writes.",
+                "- No other thread, other process, signal handler or device changes memory that the function reads or writes, or any other byte of its arrays, structs and tables.",
                 "NOTES. In the generated proof no load reads t.kind. The certificate itself says only that all loads stay "
                 "inside the struct.\n",
                 "The tool does not compare this layout with your C or Rust type. The tool alone can miss a wrong size, a wrong "
@@ -185,7 +185,8 @@ class StructTextTests(unittest.TestCase):
         """A function in this form writes nothing. Its message says so and has no condition on written memory."""
         text = matrix.summary(report(author(TOKEN, "(t : roStruct Token @ x0) returns U32 @ x0")))
         self.assertIn(f"preserved. {struct_text.UNCHANGED}{matrix.NO_OTHER}\n", text)
-        self.assertNotIn("may write", text)
+        # NO_OTHER speaks of what others may write.
+        self.assertNotIn("may write", text.replace(matrix.NO_OTHER, ""))
 
     def test_rust_without_repr(self):
         """The reason for repr(C) stands once: in the WARNING if the ELF names rustc, or else beside the assertion lines."""
@@ -344,8 +345,9 @@ class StructTextTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "the result type I32 is not supported"):
             struct_spec.interfaces(example.replace("returns U32", "returns I32"))
         self.assertNotIn("header", section)
-        said = matrix.summary(report(example.replace("Demo.token_len", "Demo.f"), ["t.kind", "t.pos", "t.line"]) |
-                              dict(wraps=dict(ran=False, reason="test")))
+        made = report(example.replace("Demo.token_len", "Demo.f"), ["t.kind", "t.pos", "t.line"])
+        made["accepted"].update(interface=["certifyDemo.f(t:roStructToken@x0ornull)"], limits=[dict(symbol="f", constant=3, each=0)])
+        said = matrix.summary(made | dict(wraps=dict(ran=False, reason="test")))
         for sentence in ("If an assertion about a size, an offset or the alignment fails, the certificate is about another "
                          "layout.", "In C, if only `field types` fails, a field is not an integer in your source, such as a "
                          "`double`. The certificate then speaks about its raw bits."):

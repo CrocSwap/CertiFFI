@@ -57,7 +57,7 @@ class ImportTests(unittest.TestCase):
         # that stand alone.
         entry = ("PlatformEntry PlatformOutput PlatformStack PlatformStruct PlatformTable RetryCalls RetryPlan Claim ArrayCalls "
                  "Counted LayoutMachine LocalValues LoopCounted LoopProgress LoopReady LoopVisit Outcome Prepare Recover "
-                 "Saved Versions Visit")
+                 "Saved StepLimit Versions Visit")
         other = {f"CertiFFI.Card.Entry.CallSafety.{n}" for n in entry.split()} | {
             "CertiFFI.Card.Entry.RecordedLift", "CertiFFI.Card.Walk.Continuation", "CertiFFI.Card.Walk.Listing"}
         self.assertGreater(len(written - other), 40)

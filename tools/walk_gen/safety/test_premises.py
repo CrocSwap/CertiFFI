@@ -51,7 +51,7 @@ READ = "The array must be readable"
 BOUND = "The bound register must hold the element count in all 64 bits, or the end address if the header says endAt"
 LOADED = "with exactly the bytes in the file"
 PLAN = "a matching access plan"
-VALID = "for every call that meets the conditions"
+VALID = "every call that meets the conditions"
 SAFE = "Safe requires code in the allowed region"
 POINTER = 'read "What a pass means and assumes" in docs/MATRIX.md'
 ONCE = "readable by the program at one address only, apart from tagged forms"
@@ -114,7 +114,7 @@ COMMON = {text: phrase for phrase, texts in {
     "physical addresses of fewer than 56 bits": ["Small s"],
     UNREADABLE: ["IsaWitness.Cycle.Proof.User.Translation.ReadDescDisjoint (seeReset s)"],
     "X30 below 2^55": ["E.ret.toNat < 2^55"],
-    "to the return address in X30": ["s.regs.gpr[30] = E.ret"],
+    "returns to the address in X30": ["s.regs.gpr[30] = E.ret"],
 }.items() for text in texts}
 # message-4 (R3 067f and 2eb2, boss D3990): these phrases of the old message stand only in the guide's section
 # "What a pass means and assumes", in the guide's own words. Every other premise must be named in the message.
@@ -214,7 +214,7 @@ def declared(kind, header, several=False):
         # The premise is a definition of the library, `Claim.All`. `test_struct_premise` below names its parts.
         # The function writes nothing, so a user of the theorem can choose an `E.writes` that is never true.
         return {"E.code p w, j < 4 ⊢ ¬ TagClosed E.writes (p + BitVec.ofNat 64 j)":
-                    "every byte that the program can read has the same value as before the call",
+                    "The call itself leaves every byte that the program can read as it was",
                 "Claim.All s blocks xs": "The caller must supply for t (x0): 0, or the address of 24 readable bytes"}
     reached = facts
     # `sameLength a` takes the length of the first array.

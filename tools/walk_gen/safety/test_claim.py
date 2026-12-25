@@ -11,7 +11,7 @@ from . import (call_graph, certification, known_call, linked, matrix, test_accep
 from .matrix import ACCEPT, claim_request, decision, declared_shape, form, interfaces_for
 from .test_accept import BUILT, HEAD, ONE, READY, cert, rendered
 
-CLAIM = BUILT / "CertiFFI/Card/Entry/CallSafety/Claim.olean"
+CLAIM = BUILT / "CertiFFI/Card/Entry/CallSafety/StepLimit.olean"
 AT, RET = 0x80000200, 0xD65F03C0
 EXACT = (0x91000400, RET)                 # add x0, x0, #1
 SCALAR = (0x91000401, 0x91000020, RET)    # add x1, x0, #1; add x0, x1, #0
@@ -37,7 +37,7 @@ class AlignTests(unittest.TestCase):
 
 
 @unittest.skipUnless(READY and CLAIM.is_file() and test_elfwords.PACKAGES,
-                     "build CertiFFI.Card.Entry.CallSafety.Claim first")
+                     "build CertiFFI.Card.Entry.CallSafety.StepLimit first")
 class ClaimTests(unittest.TestCase):
     """The claim is the generator's text. Its proof is an axiom, so a right claim is refused for that alone."""
     NS, _base = "Stand", test_accept.AcceptTests
@@ -71,7 +71,16 @@ class ClaimTests(unittest.TestCase):
         self.compile("Gen.Witnesses", f"import {self.NS}.Author\n")
         request = dict(symbol="bump", model="plusOne", shape=["BoundShape.mk", False, 0, ["none"], 0, 0], cases=[], interrupted=False,
                        code=[AT, words], scalar=dict(bits=bits, result=result, reaches=[]))
+        self.asked = [request]
         return decision(self.lean("--run", str(ACCEPT), "accept", self.NS, "Demo", json.dumps([request])).stdout)
+
+    def limits(self):
+        """What acceptance finds for the functions of the last request: the form, then the limit."""
+        accepting(self)
+        (self.dir / "scalars.lean").write_text(SCALARS)
+        run = self.lean("--run", str(self.dir / "scalars.lean"), json.dumps(self.asked), str(self.dir), self.NS)
+        self.assertEqual(run.returncode, 0, run.stdout)
+        return run.stdout.splitlines()
 
     def refused(self, reason, *args, **kw):
         with self.assertRaisesRegex(ValueError, reason):
@@ -81,6 +90,20 @@ class ClaimTests(unittest.TestCase):
         for words in (EXACT, SCALAR):
             with self.subTest(len(words)):
                 self.refused("depend on axiom .*prove", words)
+                form = "Exact" if words == EXACT else "Scalar"
+                said, limit = self.limits()
+                self.assertRegex(said, f"^bump: {form}\\b")
+                self.assertEqual(limit, f"limit: {len(words)} + 0 n, lower refused ")
+
+    def test_limit_of_branches(self):
+        """The step count depends on the argument. The limit is the longest way, and it holds for each."""
+        def branches(text):
+            old = f"abbrev steps : Nat := {len(SCALAR)}"
+            self.assertEqual(text.count(old), 1)
+            return text.replace(old, "abbrev steps (s : State) : Nat := if s.regs.gpr[0] = 0 then 2 else 1 + (if s.regs.gpr[0] = 1 then 4 else 1)"
+                                ).replace(" steps s dst", " (steps s) s dst")
+        self.refused("depend on axiom .*prove", SCALAR, branches)
+        self.assertEqual(self.limits()[1], "limit: 5 + 0 n, lower refused ")
 
     def test_other_claims(self):
         def replaced(old, new):
@@ -158,11 +181,16 @@ class ClaimTests(unittest.TestCase):
         requests = [dict(symbol=n, model="plusOne", shape=["BoundShape.mk", False, 0, ["none"], 0, size],
                          cases=["scalarCase"] if examples else [], interrupted=False, code=[pc, words], scalar=dict(bits=(64,), result=64, reaches=below))
                     for (n, (pc, words)), size, below in zip(bodies.items(), (0, frame), ((), reaches), strict=True)]
+        self.asked = requests
         return decision(self.lean("--run", str(ACCEPT), "accept", self.NS, "Demo", json.dumps(requests)).stdout)
 
     def test_right_caller(self):
         with self.assertRaisesRegex(ValueError, "depend on axiom .*prove"):
             self.caller(examples=True)
+        # The limit of the caller counts the two instructions of `bump`, too.
+        said = self.limits()
+        self.assertRegex(said[2], r"^top: Calls\b")
+        self.assertEqual([said[1], said[3]], ["limit: 2 + 0 n, lower refused ", "limit: 6 + 0 n, lower refused "])
         with self.assertRaisesRegex(ValueError, "top: no example shows that a caller can provide the 16 bytes"):
             self.caller()
 
@@ -298,22 +326,80 @@ FORMS = {
     "Updates": ("update", "combine", "combine in place"),
     "ArrayCalls": ("branching caller",),
 }
-COMPARE = """import accepting
+# The limit on instructions, a + b * n. The kernel refuses it with one less, and with one less for each element.
+LIMITS = {
+    "array": (4, 5), "array to end": (5, 4), "array and scalar": (3, 5), "search with key": (6, 6), "search": (4, 6),
+    "search to end": (3, 6), "search to end or null": (4, 6), "search for place": (3, 6), "search for place or null": (3, 6),
+    "search in two": (3, 8), "search in two of one length": (3, 8), "search in second or null": (3, 8),
+    "values over array": (0, 0), "values": (0, 0), "table": (3, 0), "table at any address": (2, 0), "fixed": (5, 0),
+    "overlap": (2, 6), "record": (4, 9), "struct": (3, 0), "fill": (3, 4), "fill to end": (3, 3), "copy": (3, 4),
+    "mixed widths": (2, 4), "update": (2, 5), "combine": (3, 7), "combine in place": (3, 7),
+}
+LIMIT = """import accepting
+open Lean PageOne in
+unsafe def limit (env : Kernel.Environment) (c : Compared) : IO Unit := do
+  match ← (always env `Always c).toBaseIO with
+  | .error e => IO.println s!"limit: no theorem, {e}"
+  | .ok (.error why, _) => IO.println s!"limit: none, {why}"
+  | .ok (.ok l, _) =>
+    let lower (a b : Nat) : IO String := do
+      let m ← Limits.compute env (Limits.make c.claim c.proof (some (a, b)))
+      return if (env.addDeclCore 0 0 (.thmDecl { name := `Lower, levelParams := [], type := m.type, value := m.proof }) none).toBool
+        then "accepted" else "refused"
+    let less ← lower (l.a - 1) l.b
+    let flatter ← if l.b == 0 then pure "" else lower l.a (l.b - 1)
+    IO.println s!"limit: {l.a} + {l.b} n, lower {less} {flatter}"
+"""
+SCALARS = LIMIT + """
+open Lean PageOne in
+unsafe def main (args : List String) : IO Unit := do
+  let [asked, root, ns] := args | return
+  initSearchPath (← findSysroot)
+  searchPathRef.modify (System.FilePath.mk root :: ·)
+  let env := (← importModules #[{ module := ns.toName ++ `Gen.Witnesses }, { module := `CertiFFI.Card.Entry.CallSafety.StepLimit }]
+    {} 0).toKernelEnv
+  let all ← IO.ofExcept (requests asked)
+  for r in all do
+    let some (bits, result, reaches) := r.scalar | IO.println "not scalar"
+    let c ← scalarClaim env ns.toName `Demo all r bits result reaches
+    IO.println s!"{r.symbol}: {c.text}"
+    limit env c
+"""
+COMPARE = LIMIT + """
 open Lean PageOne in
 unsafe def main (args : List String) : IO Unit := do
   let [asked, root] := args | return
   initSearchPath (← findSysroot)
   searchPathRef.modify (System.FilePath.mk root :: ·)
   let env := (← importModules #[{ module := `Check.Gen.Image }, { module := `CertiFFI.Card.Entry.CallSafety.Claim },
+    { module := `CertiFFI.Card.Entry.CallSafety.StepLimit },
     { module := `CertiFFI.Card.Entry.CallSafety.StructClaim }, { module := `CertiFFI.Card.Entry.CallSafety.StructCertify }]
     {} 0).toKernelEnv
   for j in ← IO.ofExcept (Json.parse asked >>= (·.getArr?)) do
     let [r] ← IO.ofExcept (requests (Json.arr #[j]).compress) | return
     let some w := r.widths | return
     match ← (impliedClaim env `Check `Demo [r] r w).toBaseIO with
-    | .ok s => IO.println s!"compared: {s}"
+    | .ok c =>
+      IO.println s!"compared: {c.text}"
+      -- The claim needs no certificate here: the limit follows from any proof of it.
+      let given := `Given
+      let some spec := env.find? `Check.Demo.f.Spec | IO.println "no Spec"
+      let domain := spec.type.bindingBody!.bindingBody!.bindingDomain!
+      let assume (env : Kernel.Environment) (name : Name) (type : Expr) :=
+        env.addDeclCore 0 0 (.axiomDecl { name, levelParams := [], type, isUnsafe := false }) none
+      let .ok env := (assume env `f domain).bind (assume · given c.claim) | IO.println "no axiom"
+      limit env { c with proof := mkConst given }
     | .error e => IO.println s!"{if toString e == noClaim r then "not compared" else "refused"}: {e}"
 """
+
+
+def accepting(test):
+    """accept.lean without its `main`, as a module for the programs above."""
+    if not (test.dir / "accepting.olean").is_file():
+        text = ACCEPT.read_text()
+        (test.dir / "accepting.lean").write_text(text[:text.rindex("unsafe def main := ")])
+        run = test.lean(f"--root={test.dir}", "-o", str(test.dir / "accepting.olean"), str(test.dir / "accepting.lean"))
+        test.assertEqual(run.returncode, 0, run.stdout)
 
 
 def without_theorems(text):
@@ -330,7 +416,7 @@ class FormTests(unittest.TestCase):
 
 
 @unittest.skipUnless(READY and CLAIM.is_file() and test_elfwords.PACKAGES,
-                     "build CertiFFI.Card.Entry.CallSafety.Claim first")
+                     "build CertiFFI.Card.Entry.CallSafety.StepLimit first")
 class ComparedTests(unittest.TestCase):
     """Every form is compared with its definition. None may end as "not compared" unnoticed."""
     NS, _base = "Check", test_accept.AcceptTests
@@ -350,16 +436,14 @@ class ComparedTests(unittest.TestCase):
         rows = test_premises.listing(*ops, encodings=test_premises.ENCODINGS) if isinstance(ops[0], tuple) else ops
         asked = dict(symbol="f", model="f", shape=declared_shape(interfaces["f"]), cases=[], interrupted=False,
                      code=[0x80001000, [row.word for row in rows]], widths=widths["f"])
-        if not (self.dir / "accepting.olean").is_file():
-            text = ACCEPT.read_text()
-            (self.dir / "accepting.lean").write_text(text[:text.rindex("unsafe def main := ")])
-            run = self.lean(f"--root={self.dir}", "-o", str(self.dir / "accepting.olean"), str(self.dir / "accepting.lean"))
-            self.assertEqual(run.returncode, 0, run.stdout)
-            (self.dir / "compare.lean").write_text(COMPARE)
+        accepting(self)
+        (self.dir / "compare.lean").write_text(COMPARE)
         run = self.lean("--run", str(self.dir / "compare.lean"),
                         json.dumps([asked, *(change(asked) for change in changes)]), str(self.dir))
         self.assertEqual(run.returncode, 0, run.stdout)
-        return run.stdout.splitlines()
+        lines = run.stdout.splitlines()
+        self.limits = [line for line in lines if line.startswith("limit: ")]
+        return [line for line in lines if line not in self.limits]
 
     def test_forms(self):
         def other(**new):
@@ -377,6 +461,9 @@ class ComparedTests(unittest.TestCase):
                                                  other(keys=[64, 64, 64]))
                     self.assertRegex(right, f"^compared: {claim}, keeps x")
                     self.assertEqual(right.endswith("may have any address"), name == "table at any address")
+                    a, b = LIMITS[name]
+                    lower = "refused refused" if b else "refused "
+                    self.assertEqual(self.limits, [f"limit: {a} + {b} n, lower {lower}" if a else "limit: none, decreases"])
                     self.assertEqual(len(wrong), 4)
                     for answer in wrong:
                         self.assertRegex(answer, "^refused: f: the request does not fit the shape")
@@ -424,7 +511,7 @@ EQUAL = ("abbrev U := BitVec 64\nabbrev U32 := BitVec 32\n{}"
 
 
 @unittest.skipUnless(READY and CLAIM.is_file() and test_elfwords.PACKAGES,
-                     "build CertiFFI.Card.Entry.CallSafety.Claim first")
+                     "build CertiFFI.Card.Entry.CallSafety.StepLimit first")
 class FalseHeaderTests(unittest.TestCase):
     """Whole certificates, without an axiom. The generator does not write the wrong ones. Acceptance must see them by itself."""
     NS, _base = "Check", test_accept.AcceptTests

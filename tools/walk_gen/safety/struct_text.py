@@ -16,7 +16,7 @@ INTERRUPTED = "The option `--interrupted` does not work for functions that read 
 LOADS = ("In the run that this pass describes, the function loads data only from inside the structs that the certify line "
          "declares. This is about its load instructions, not about how the processor reads the code and the page tables.")
 # The claim fixes the memory at the end: atState ... (memory s) t. `memory` is what the program can read.
-UNCHANGED = "At the end of this run, every byte that the program can read has the same value as before the call. "
+UNCHANGED = "The call itself leaves every byte that the program can read as it was. "
 CONDITIONS = ("eq", "ne", "hs", "lo", "mi", "pl", "vs", "vc", "hi", "ls", "ge", "lt", "gt", "le", "al", "nv")
 
 C_MACROS = """#define CF_INT(e) _Generic((e), _Bool: 1, char: 1, signed char: 1, unsigned char: 1, short: 1, unsigned short: 1, \\

@@ -310,6 +310,7 @@ certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi
             asked = json.loads(command[-1])
             return json.dumps({"code": [r["symbol"] for r in asked if r["code"] != "not compared"],
                                "claims": claims, "unclaimed": left,
+                               "limits": [{"symbol": "bump", "constant": 2, "each": 0}],
                                "certificates": [{"theorem": "Demo.bump.certified", "model": "plusOne"}],
                                "theorems": ["Demo.bump.certified"]})
 
@@ -351,6 +352,7 @@ certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi
                    "proofs": [], "theorems": []}
         answers = {"syntax": reading, "model": {**reading, "shown": [], "parameters": [["x"]], "unsure": [], "calls": [], "rebound": []},
                    "acceptance": {"code": ["bump"], "claims": ["bump: Scalar, keeps x9 to x30"], "unclaimed": [],
+                                  "limits": [{"symbol": "bump", "constant": 2, "each": 0}],
                                   "certificates": [{"theorem": "Demo.bump.certified", "model": "plusOne"}],
                                   "theorems": ["Demo.bump.certified"]}}
         # `lake env` turns a signal of its child into 128 + the number of the signal.
@@ -421,7 +423,7 @@ certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi
                 if key != "acceptance":
                     return ""
                 asked.extend(json.loads(command[-1]))
-                return json.dumps({"code": names, "claims": claims, "unclaimed": [],
+                return json.dumps({"code": names, "claims": claims, "unclaimed": [], "limits": [dict(symbol=n, constant=9, each=5) for n in names],
                                    "certificates": [{"theorem": f"Demo.{n}.certified", "model": m}
                                                     for n, m in zip(names, models)],
                                    "theorems": [t for n in names for t in (f"Demo.{n}.certified", *(
@@ -792,9 +794,9 @@ certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi
                                 accepted={"certificates": [{"theorem": "Unit.test.certified", "model": "f"}], "claims": ["test: compared"]}))
             # message-4: the order of the parts, each once.
             parts = ["PASS  Unit.test.certified\n", matrix.PLACES, matrix.DEPENDS, matrix.TIME,
-                     "WHAT IS PROVED: for every call that meets the conditions, there is a run without interruption "
-                     "to the return address in X30 with the model result, and with SP, X18 to X30 and the low 128 bits "
-                     f"of V0 to V31 preserved. {matrix.NO_OTHER}\n", matrix.UNCHECKED, *(f"- {b}" for b in matrix.BULLETS)]
+                     "WHAT IS PROVED, in our model of the processor: every call that meets the conditions and runs without "
+                     "interruption returns to the address in X30 with the model result, and with SP, X18 to X30 and the low 128 bits "
+                     f"of V0 to V31 preserved. {matrix.NO_OTHER}\n", matrix.UNCHECKED, *(f"- {matrix.OTHERS_WIDE if abi == 'array' and b == matrix.OTHERS else b}" for b in matrix.BULLETS)]
             places = [text.index(part) for part in parts]
             self.assertEqual(places, sorted(places))
             for part in parts:
@@ -834,11 +836,14 @@ certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi
         for absent in ("Program file", "This pass checks only", "unsigned numbers", "with local changes"):
             self.assertNotIn(absent, text)
         self.assertIn(f"V0 to V31 preserved. {matrix.NO_OTHER}\n", text)
-        # A reader took "one run" for "every run without an interruption". The guide says it in the same words.
-        self.assertIn("one such run exists. It does not say that every run of this call goes this way, not even every run without an "
-                      "interruption.", matrix.NO_OTHER)
-        self.assertIn(matrix.NO_OTHER, (Path(__file__).resolve().parents[3] / "docs/MATRIX.md").read_text())
-        self.assertIn("\n- No other thread, other process or signal handler changes memory that the function reads or "
+        # On a busy computer other cores write all the time, so the message must say what they may write.
+        self.assertIn("but not to the bytes that this call uses: its code, its arrays, structs, tables and stack, and the page table entries for all of these.", matrix.NO_OTHER)
+        promise = "it cannot return with another result, get stuck or run forever."
+        self.assertIn(promise[1:], matrix.NO_OTHER)
+        guide = (Path(__file__).resolve().parents[3] / "docs/MATRIX.md").read_text()
+        self.assertIn("for every run of this call without interruption, not only for one: " + promise, guide)
+        self.assertIn("they leave alone the bytes that this call reads or writes: its code, also that of the functions that it calls, its arrays, structs, tables and stack, and the page table entries for all of these.", guide)
+        self.assertIn("\n- No other thread, other process, signal handler or device changes memory that the function reads or "
                       "writes.\n", text)
         self.assertIn("\n- All pages of the code, and of the arrays, tables and stack frame that the certify line "
                       "declares, must already be in memory when the function is entered, and those that it may write "
@@ -981,6 +986,9 @@ certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi
         self.assertNotIn("in memory exactly as in this program file", summary(report))
         self.assertIn("the code of every function that is called is in memory exactly as in this program file",
                       summary({**report, "calls": True}))
+        # The code of a function that is called counts as used, too.
+        self.assertIn("uses: its code and that of the functions that it calls, its arrays,", summary({**report, "calls": True}))
+        self.assertNotIn("that of the functions that it calls", summary(report))
         # With the call graph: each caller, the functions it runs, at their addresses.
         named = summary({**report, "calls": True, "reaches": {"f": ["g"]}, "addresses": {"f": 0x1000140, "g": 0x1000110}})
         self.assertIn("f calls these functions, directly or through others: g at 0x1000110. Each of them has its own "

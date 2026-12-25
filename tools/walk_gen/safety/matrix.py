@@ -14,7 +14,7 @@ from textwrap import indent
 import time
 
 from . import (call_graph, certification, divide_value, elfwords, exit_spec, flags, known_call, linked, map_spec,
-               map_witnesses, record_spec, request_text, result_regs, sign_tests, struct_spec, struct_text,
+               map_witnesses, record_spec, request_text, result_regs, sign_tests, step_limit, struct_spec, struct_text,
                struct_witnesses, table_spec, typed_spec, user_text, value_loop, value_tactic, value_trace, wraps,
                write_spec)
 from . import interrupted as interrupts
@@ -24,7 +24,8 @@ from .compose import Gap
 from .local_dispatch import witness_kinds
 from ..encodings import require
 
-CLAIM = "CertiFFI.Card.Entry.CallSafety.Claim"
+# It imports Claim.lean.
+CLAIM = "CertiFFI.Card.Entry.CallSafety.StepLimit"
 ARRAY_CALLS = "CertiFFI.Card.Entry.CallSafety.ArrayCalls"    # Claim.ArrayCalls, in a module of its own.
 CERTIFY = "CertiFFI.Card.Entry.CallSafety.Certify"
 # The search header has a module of its own. Both declare syntax in the namespace above.
@@ -1096,6 +1097,8 @@ DEPENDS = ("Only the arguments in the certify line affect the part of the result
 TIME = "This pass says nothing about time. It does not show that the function is constant-time."
 SECTION = '"What a pass means and assumes"'
 UNCHECKED = f"CONDITIONS, not checked by the tool. Only a selection: read {SECTION} in docs/MATRIX.md."
+OTHERS = "No other thread, other process, signal handler or device changes memory that the function reads or writes."
+OTHERS_WIDE = OTHERS[:-1] + ", or any other byte of its arrays, structs and tables."
 BULLETS = (
     "The code of the function, and of every function that it calls, is in memory at the address in the file, with "
     "exactly the bytes in the file, so without patches or software breakpoints. It ends at or below 2^55 and does not "
@@ -1103,15 +1106,18 @@ BULLETS = (
     "the code, also not through a tagged address.",
     "All pages of the code, and of the arrays, tables and stack frame that the certify line declares, must already be "
     "in memory when the function is entered, and those that it may write must already be writable.",
-    "No other thread, other process or signal handler changes memory that the function reads or writes.",
+    OTHERS,
     "The function is called directly. A call through a function pointer or a PLT stub is covered only if the first "
     "page of the function is not BTI-guarded.",
     "No device memory, such as GPU memory, is mapped anywhere in the process, even if the function doesn't use it.",
     "The program runs directly under a kernel at EL2. The guide lists more conditions on processor and kernel.")
 
-# Claim.Returns and Claim.Stops: every claim says that a run exists.
-NO_OTHER = ("The certificate says that one such run exists. It does not say that every run of this call goes this way, not "
-            "even every run without an interruption.")
+# Claim.Always, which acceptance proves from every claim.
+NO_OTHER = ("It cannot return with another result, get stuck or run forever. Without interruption means: no interrupt, no page fault and no "
+            "signal during the call. Others, such as another core or a device, may write to memory at the same time, but not to "
+            "the bytes that this call uses: its code, its arrays, structs, tables and stack, and the page table entries for all of "
+            "these. For what this means on a real computer, see \"The result\" in docs/MATRIX.md.")
+NO_OTHER_CALLS = NO_OTHER.replace("its code,", "its code and that of the functions that it calls,")
 
 
 def preserved(report):
@@ -1914,6 +1920,9 @@ def conditions(report):
     if report["abi"] == "struct":
         bullets = struct_text.conditions(report)
         fixed = struct_text.fixed(BULLETS)
+    if array or report["abi"] in ("table", "record", "search", "map", "overlap", "fixed", "struct"):
+        # The same rule as in NO_OTHER. A user cannot see which bytes the code loads.
+        fixed = tuple(OTHERS_WIDE if b == OTHERS else b for b in fixed)
     for fn, size in report.get("frames", {}).items():
         # The frame field of the accepted declaration fixes every number here.
         head = "The" if len(certificates) == 1 else f"For {fn}, the"
@@ -2037,10 +2046,11 @@ def passed(report):
             + (BY_ZERO + "\n" if report.get("divides") else "")
             + (SHIFTS + "\n" if report.get("shifts") else "")
             + f"{notes(report)}"
+            f"{step_limit.lines(report)}"
             f"{TIME}\n"
-            f"WHAT IS PROVED: for every call that meets the conditions, there is a run without interruption to the "
-            f"return address in X30 with the model result, and with {preserved(report)} preserved. "
-            f"{struct_text.UNCHANGED if report['abi'] == 'struct' else ''}{NO_OTHER}\n"
+            f"WHAT IS PROVED, in our model of the processor: every call that meets the conditions and runs without "
+            f"interruption returns to the address in X30 with the model result, and with {preserved(report)} preserved. "
+            f"{struct_text.UNCHANGED if report['abi'] == 'struct' else ''}{NO_OTHER_CALLS if report.get('calls') else NO_OTHER}\n"
             # Words: R3, calls-words-attack.md (K8).
             + ('"Every call" means every call that meets the conditions, from anywhere in the program, not only from '
                "the functions named here.\n"
@@ -2690,6 +2700,8 @@ def run_case(elf, source_file, attempt, out, ns, gen, result, interrupted=False)
         require(not left, "the tool found a function whose claim was not compared with the library, and "
                 "did not expect that. Report this to the tool owner")
         kept_at_most(accepted["claims"])
+        require([x["symbol"] for x in accepted["limits"]] == list(names),
+                "the tool did not look for a limit on instructions for every function. Report this to the tool owner")
         if "mirrors" in result:
             require(digest(out / "mirrors.json") == result["mirrors"], "local mirror options changed")
         require(accepted["certificates"] == [

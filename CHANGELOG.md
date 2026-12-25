@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **A pass now shows a limit on the number of instructions**, for example `at most 2 + 5 * n`, where n is the number of
+  elements. Lean proves it for every run without interruption of a call that meets the conditions. Loops with a
+  `decreases` line show none yet. It is no limit on time.
+- **The result now holds for every run without interruption**, also while others write to memory that the call does
+  not use. Before, a pass said only that one such run exists. The guide says what "without interruption" means.
 - **The tool can now check functions that read structs through pointers.** The function may have branches and take up to
   eight arguments, structs first and then numbers. Up to three of the pointers may be NULL, if the certify line says `or
   null`. It may not write, loop, call or use a stack frame, and `--interrupted` is not supported for it yet. The tool
@@ -58,13 +63,11 @@
 - The note on wrapping numbers called a number "the exact number" also where it was only the sum so far in a loop. For
   eight elements of 2^63 it said 2^64. The exact sum is 2^66. It now says "At one step the number is ...". No pass
   was wrong.
-- Some sentences of the pass message are clearer. A line number in a note is now called a line "of the author file", so
-  that nobody looks for it in the C or Rust source. The note on wrapping numbers now says that only its search uses
+- Some sentences of the pass message are clearer. A line number in a note is now called a line "of the author file",
+  so that nobody looks for it in the C or Rust source. The note on wrapping numbers now says that only its search uses
   sample inputs, and that the proof covers every call that meets the conditions. Before, one form of it said "every
-  input", which was too much. The message now also says that the certificate shows that one run with this result
-  exists, and not that every run of the call goes this way, not even every run without an interruption. After pass 2 it
-  says that the pass rests on a proof in the author file, and how many lines this proof has. What a pass means has not
-  changed.
+  input", which was too much. After pass 2 the message says that the pass rests on a proof in the author file, and how
+  many lines this proof has. What a pass means has not changed.
 - If pass 1 leaves a goal open, the message now says how to read it: if the goal can be false for some input, most likely
   the model, the certify line or the program is wrong. If it is true for every input, it needs a proof in pass 2. Lean has
   simplified the goal, so its two sides need not be the program and the model.
