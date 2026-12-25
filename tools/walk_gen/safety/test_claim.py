@@ -281,12 +281,17 @@ unsafe def main (args : List String) : IO Unit := do
 
 
 def without_theorems(text):
-    """The comparison reads definitions only."""
+    """The comparison reads definitions only. A theorem goes with its comment."""
+    text = re.sub(r"(?ms)^/--(?:(?!-/).)*-/\s*\n(?=(@\[[^\]]*\] *)?(private |protected )*theorem\b)", "", text)
     return "".join(part for part in re.split(r"(?m)^(?=\S)", text)
                    if not re.match(r"(@\[[^\]]*\] *)?(private |protected )*theorem\b", part))
 
 
 class FormTests(unittest.TestCase):
+    def test_a_theorem_goes_with_its_comment(self):
+        kept = "/-- One. -/\ndef a := 1\n"
+        self.assertEqual(without_theorems(kept + "/-- Two\nlines. -/\ntheorem b : a = 1 :=\n  rfl\n" + kept), kept + kept)
+
     def test_every_form_has_an_example(self):
         """A form that is new in the generator needs a line in FORMS."""
         named = {name for names in FORMS.values() for name in names}

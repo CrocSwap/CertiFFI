@@ -145,7 +145,6 @@ class ComparedTests(unittest.TestCase):
             with self.subTest(name):
                 self.assertRegex(self.answer(change), "^refused: ")
 
-
     def test_narrow_argument(self):
         """The claim gives the model the low bits of the register, and only these."""
         kind, header, ops = test_premises.SHAPES["by hand"]

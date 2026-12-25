@@ -544,6 +544,20 @@ class LeanTests(unittest.TestCase):
             found = wraps.look(Path(tmp), file("def f (a b limit : U) : U := a ^ b.toNat", "f", SCALAR), ("f",), [])
         self.assertEqual((found["ran"], found.get("small")), (True, True))
         self.assertEqual([(p["kind"], p["text"]) for p in found["places"]], [("value", "a ^ b.toNat")])
+        number, word, bits, *_ = found["places"][0]["facts"]
+        self.assertEqual((int(number) % 2 ** 64, bits), (int(word), "64"))
+
+    def test_powers_with_an_exponent_from_the_input(self):
+        """They were never looked at, and the message still said that no `^` wraps."""
+        for body, text in (("a ^ (b.toNat % 70)", None), ("limit * a ^ (b.toNat % 70) + 1", None),
+                           ("BitVec.ofNat 64 ((a ^ (b.toNat % 70)).toNat / 3)", "a ^ (b.toNat % 70)"),
+                           ("let p := a ^ (b.toNat % 70)\n  p ^^^ 1", "a ^ (b.toNat % 70)")):
+            found = self.look(f"def f (a b limit : U) : U :=\n  {body}")
+            self.assertIn(("value", text or body), [(p["kind"], p["text"]) for p in found], body)
+        for body in ("(a &&& 1) ^ (b.toNat % 70)", "(2 : U) ^ (b.toNat % 64)"):
+            self.assertEqual(self.look(f"def f (a b limit : U) : U := {body}"), [], body)
+        # Powers of natural numbers do not wrap, and a comparison keeps its rule.
+        self.assertEqual(self.look("def f (a b limit : U) : U := if 2 ^ (b.toNat % 70) < a.toNat then 1 else 0"), [])
 
     def test_operations_by_name(self):
         for body in ("BitVec.add a b", "a.add b * 1", "HAdd.hAdd a b", "[a, b].sum", "[a, b].foldl HAdd.hAdd 0",

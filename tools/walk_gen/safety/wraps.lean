@@ -209,19 +209,48 @@ def negated? (e : Expr) : Option Expr :=
 def total {w : Nat} (signed : Bool) (xs : List (BitVec w)) : Int :=
   xs.foldl (fun s x => s + if signed then x.toInt else Int.ofNat x.toNat) 0
 
-/-- The exact number of a `+ - * ^` tree. `signed` says how its leaves are read. -/
-partial def exact (signed : Bool) (e : Expr) : MetaM Expr := do
+/-- `x ^ n` for a word `x` and an exponent that depends on the input. -/
+def openPower? (e : Expr) : MetaM (Option (Expr × Expr)) := do
+  let (``HPow.hPow, #[_, _, _, _, a, n]) := e.consumeMData.getAppFnArgs | return none
+  if isArith e then return none
+  return if (← isWord (← inferType e)) && (← isNat (← inferType n)) then some (a, n) else none
+
+/-- The largest exponent for which a power is computed exactly. -/
+def largest : Nat := 1024
+
+def power (a : Int) (n : Nat) : Int := if n ≤ largest then a ^ n else 0
+
+def within (ns : List Nat) : Bool := ns.all (· ≤ largest)
+
+/-- `value` for a tree with such powers. A sample with a larger exponent is not compared. -/
+def valueIf {w : Nat} (ok : Bool) (first last : Nat) (v : BitVec w) (unsigned signed : Unit → Int) : BitVec w :=
+  if ok then value first last v (unsigned ()) (signed ()) else v
+
+/-- The exponents of these powers in a `+ - * ^` tree. -/
+partial def exponents (e : Expr) : MetaM (List Expr) := do
   let e := e.consumeMData
+  if let some (a, n) ← openPower? e then return n :: (← exponents a)
+  if let some (op, a, b) := arith? e then
+    return (← exponents a) ++ (← if op == ``HPow.hPow then pure [] else exponents b)
+  if let (``Neg.neg, #[_, _, a]) := e.getAppFnArgs then return ← exponents a
+  return []
+
+/-- The exact number of a `+ - * ^` tree. `signed` says how its leaves are read. With `powers` it goes into
+`x ^ n` for any `n`; then the caller has to use `exponents`. -/
+partial def exact (signed : Bool) (e : Expr) (powers : Bool := false) : MetaM Expr := do
+  let e := e.consumeMData
+  if powers then
+    if let some (a, n) ← openPower? e then return ← mkAppM ``power #[← exact signed a true, n]
   if let some (op, a, b) := arith? e then
     -- `x + -1` means `x - 1`, also where `-1` is the word of all ones.
     if op == ``HAdd.hAdd then
-      if let some c := negated? b then return ← mkAppM ``HSub.hSub #[← exact signed a, ← mkAppM ``Int.ofNat #[c]]
-      if let some c := negated? a then return ← mkAppM ``HSub.hSub #[← exact signed b, ← mkAppM ``Int.ofNat #[c]]
-    return ← mkAppM op #[← exact signed a, ← if op == ``HPow.hPow then pure b else exact signed b]
+      if let some c := negated? b then return ← mkAppM ``HSub.hSub #[← exact signed a powers, ← mkAppM ``Int.ofNat #[c]]
+      if let some c := negated? a then return ← mkAppM ``HSub.hSub #[← exact signed b powers, ← mkAppM ``Int.ofNat #[c]]
+    return ← mkAppM op #[← exact signed a powers, ← if op == ``HPow.hPow then pure b else exact signed b powers]
   match e.getAppFnArgs with
   | (``Neg.neg, #[_, _, a]) =>
     -- `-1` on its own is the usual way to write the word of all ones.
-    if signed || !isNumeral a then return ← mkAppM ``Neg.neg #[← exact signed a]
+    if signed || !isNumeral a then return ← mkAppM ``Neg.neg #[← exact signed a powers]
   | (``OfNat.ofNat, #[_, n, _]) => return ← mkAppM ``Int.ofNat #[n]
   | (``List.sum, #[_, _, _, xs]) => return ← mkAppM ``total #[toExpr signed, xs]
   | _ => pure ()
@@ -231,10 +260,15 @@ partial def exact (signed : Bool) (e : Expr) : MetaM Expr := do
 partial def watch (first last : Expr) (e : Expr) (nat : Bool := true) (src : Syntax := .missing) : MetaM Expr := do
   let e := e.consumeMData
   if let some d ← defaulted? first last e then return d
-  if isArith e || e.isAppOfArity ``List.sum 4 then
+  if isArith e || e.isAppOfArity ``List.sum 4 || (← openPower? e).isSome then
     let type ← inferType e
     if ← isNat type then return ← if nat then floors src first last e else pure e
     unless ← isWord type do return e
+    let ns ← exponents e
+    unless ns.isEmpty do
+      let later (x : Expr) := Expr.lam `_ (mkConst ``Unit) x .default
+      return ← mkAppM ``valueIf #[← mkAppM ``within #[← mkListLit (mkConst ``Nat) ns], first, last, e,
+        later (← exact false e true), later (← exact true e true)]
     return ← mkAppM ``value #[first, last, e, ← exact false e, ← exact true e]
   if let (``BitVec.ofNat, #[w, n]) := e.getAppFnArgs then
     return ← mkAppM ``cut #[first, last, w, n]
@@ -297,6 +331,7 @@ through a chain of such names. -/
 partial def unlet (e : Expr) : MetaM Expr := do
   let e := e.consumeMData
   if e.isAppOfArity ``value 6 then return ← unlet (e.getArg! 3)
+  if e.isAppOfArity ``valueIf 7 then return ← unlet (e.getArg! 4)
   if let .fvar id := e then
     if let some v := (← id.getDecl).value? then return ← unlet v
   return e
@@ -305,6 +340,7 @@ partial def unlet (e : Expr) : MetaM Expr := do
 def authored (e : Expr) : MetaM Expr :=
   Meta.transform e (post := fun s => do
     if s.isAppOfArity ``value 6 then return .done (s.getArg! 3)
+    if s.isAppOfArity ``valueIf 7 then return .done (s.getArg! 4)
     if s.isAppOfArity ``cut 4 then return .done (mkApp2 (mkConst ``BitVec.ofNat) (s.getArg! 2) (s.getArg! 3))
     if s.isAppOfArity ``Eq 3 && (s.getArg! 1).isAppOfArity ``decided 6 then
       let w := (s.getArg! 1).getArg! 2
