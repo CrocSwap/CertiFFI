@@ -1637,10 +1637,13 @@ namespace bump
 open {ns}.Demo.bump
 abbrev start := Platform.Linked.state 128
 namespace scalarCase
-def Result {{model : BitVec 64 → BitVec 64}} (_ : Spec {ns}.image abi model) : Prop :=
+def Full.Result {{model : BitVec 64 → BitVec 64}} (_ : Spec {ns}.image abi model) : Prop :=
   machine.ret = 3 ∧ scalarValue start = model 128
-theorem concrete_run {{model : BitVec 64 → BitVec 64}} (h : Spec {ns}.image abi model) : Result h :=
+theorem full {{model : BitVec 64 → BitVec 64}} (h : Spec {ns}.image abi model) : Full.Result h :=
   ⟨by exact Platform.Linked.ret 3, h.2 128⟩
+def Result {{model : BitVec 64 → BitVec 64}} (_ : Spec {ns}.image abi model) : Prop :=
+  scalarValue 128 = model 128
+theorem concrete_run {{model : BitVec 64 → BitVec 64}} (h : Spec {ns}.image abi model) : Result h := h.2 128
 theorem witnessed : Result _root_.Demo.bump.certified := concrete_run _root_.Demo.bump.certified
 end scalarCase
 end bump
@@ -1698,7 +1701,7 @@ end {ns}.Concrete
                                           ).replace("h.2 128⟩", "h.2 128, rfl⟩")
         self.LIBRARY += "def Walk.limits.top (x : BitVec 64) := x\n"
         self.opened(good)
-        with self.assertRaisesRegex(ValueError, r"Result uses limits\.top from the author file"):
+        with self.assertRaisesRegex(ValueError, r"uses limits\.top from the author file"):
             self.opened(HEAD + "def limits.top (x : U) := x + 1\n" + cert("limits.top"), "limits.top")
 
     def test_examples_stay_apart_from_the_author(self):
@@ -1797,7 +1800,7 @@ end Demo.bump
 end {ns}
 """
     INTERRUPTED = """import {first}
-import CertiFFI.Card.Entry.Interrupted
+import CertiFFI.Card.Entry.CallSafety.RetryPlan
 open CertiFFI.Card.Entry CertiFFI.Card.Entry.CallSafety IsaWitness.Std OSWitness.Machine
 open CertiFFI.Card.Walk CertiFFI.Card.Walk.Region
 {before}namespace Stand.Demo.bump
@@ -1837,18 +1840,16 @@ theorem Demo.bump.{name} : Stand.Demo.bump.InterruptedSpec Stand.image {shape} {
                 interface=interface, access=access, loaded=loaded))
             self.compile("Author", rendered(author, self.NS))
             self.compile("Gen.Cases", CASES.format(ns=self.NS))
-            self.compile("Gen.Witnesses", WITNESSES.format(ns=self.NS).replace(
-                "_root_.Demo.bump.certified.2 128", "(rfl : Stand.Demo.bump.scalarValue 128 = Stand.Demo.bump.scalarValue 128)"))
+            # No example: with the premise `False` this Spec covers no call.
+            self.compile("Gen.Witnesses", f"import {self.NS}.Author\n")
             self.base = author, scope, joint, counted, interface, access, loaded
         self.compile("Gen.Retry", self.INTERRUPTED.format(**part | changes))
         self.compile("Gen.Interrupted", self.LAST.format(**part | changes))
-        return self.ask("bump", "plusOne", '["BoundShape.mk", false, 0, ["none"], 0, 0]', "scalarCase",
-                        interrupted=ask)
+        return self.ask("bump", "plusOne", '["BoundShape.mk", false, 0, ["none"], 0, 0]', interrupted=ask)
 
     def test_interrupted(self):
         report = self.lifted()
-        self.assertEqual(report["theorems"], ["Demo.bump.certified", "Stand.Concrete.bump.scalarCase.witnessed",
-                                              "Demo.bump.interrupted"])
+        self.assertEqual(report["theorems"], ["Demo.bump.certified", "Demo.bump.interrupted"])
         self.assertEqual(report["certificates"], [dict(theorem="Demo.bump.certified", model="plusOne")])
         # With data accesses, one more condition.
         self.lifted(scope="(dataScope s)", data="(∀ v, dataScope s v → declared v) → ")
