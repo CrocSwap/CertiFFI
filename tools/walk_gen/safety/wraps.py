@@ -20,8 +20,8 @@ from .typed_spec import _headers
 RULES = Path(__file__).with_name("wraps.lean")
 COUNT = 4000   # sample inputs for each model
 SAMPLES = "The proof does not rest on samples: it covers every call that meets the conditions"
-SMALL = ("NOTE  This check for wrapping could not finish with large inputs, so it used only inputs below 1024. It says nothing "
-         "about larger ones.")
+SMALL = ("NOTE  The check for wrapping did not finish with large input numbers, so it used only input numbers below 1024. "
+         "Larger numbers were not tried, and with them more can wrap.")
 SHOWN = 3      # notes for each definition
 SECONDS = 90
 MEMORY = 9 << 30  # bytes that the run can reserve. Lean uses about half of what it reserves.

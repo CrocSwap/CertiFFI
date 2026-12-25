@@ -26,7 +26,8 @@ from ..encodings import require
 
 CLAIM = "CertiFFI.Card.Entry.CallSafety.Claim"
 BY_HAND = "The proof came from outside and was checked. The model was not judged.\n"
-NO_WRAPS = "The check for wrapping numbers did not run. So this message does not say whether numbers wrap in the model.\n"
+NO_WRAPS = ("The check for wrapping numbers did not run. So this message has no notes on numbers that wrap in the model. "
+            "Check yourself where they can wrap.\n")
 CERTIFY = "CertiFFI.Card.Entry.CallSafety.Certify"
 # The search header has a module of its own. Both declare syntax in the namespace above.
 READERS = {"search": "CertiFFI.Card.Entry.CallSafety.ExitCertify", "struct": "CertiFFI.Card.Entry.CallSafety.StructCertify"}

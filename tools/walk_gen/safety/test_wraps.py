@@ -110,7 +110,7 @@ class TextTests(unittest.TestCase):
                 found = wraps.look(Path(tmp), text, ["f"], [])
                 self.assertIn("def small : Bool := true", (Path(tmp) / "Wraps.lean").read_text())
             self.assertIs(found["small"], True)
-            self.assertIn("only inputs below 1024", wraps.message(found))
+            self.assertIn("only input numbers below 1024", wraps.message(found))
         with TemporaryDirectory() as tmp, patch.object(wraps, "_run", side_effect=[(1, "error: x"), (0, "DONE\tf\t4000\n")]):
             found = wraps.look(Path(tmp), text, ["f"], [])
         self.assertNotIn("small", found)
