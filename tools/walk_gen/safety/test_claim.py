@@ -120,8 +120,9 @@ class ClaimTests(unittest.TestCase):
         self.assertEqual((name, needs), ("plusOne", "U → U8"), run.stdout)
         self.assertRegex(has, r"→ (U|BitVec 64)$")
 
-    def caller(self, change=lambda text: text, reaches=("bump",), frame=16, examples=False):
-        """`top` saves x30, calls `bump` and goes on. Only the proofs are missing, and the examples unless asked for."""
+    def caller(self, change=lambda text: text, reaches=("bump",), frame=16, steps="4 + (2)", examples=False, satisfiable=None):
+        """`top` saves x30, calls `bump` and goes on. Only the proofs are missing, and the examples unless asked for.
+        `satisfiable` is another statement for the theorem of this name, as an axiom. If it is empty, there is none."""
         top = AT + 4 * len(EXACT)
         bodies = {"bump": (AT, EXACT), "top": (top, CALLER)}
         calls = {"bump": (), "top": (call_graph.Call("top", 1, "bl", AT, "bump"),)}
@@ -133,7 +134,7 @@ class ClaimTests(unittest.TestCase):
         names = SimpleNamespace(root=self.NS, layout="Demo", reaches=("bump",))
         texts = {"bump": typed_spec.emit(fns["bump"].rows, typed_spec.Interface(0, 0)),
                  "top": change(known_call.linked_definition(names) + "\n" + typed_spec.emit(
-                     fns["top"].rows, typed_spec.Interface(0, 0, frame=16), steps="4 + (2)", keep=1)) + (known_call._plan(names) if examples else "")}
+                     fns["top"].rows, typed_spec.Interface(0, 0, frame=16), steps=steps, keep=1)) + (known_call._plan(names) if examples else "")}
         self.compile("Gen.Image", f"import {self.NS}.Gen.Paths\nnoncomputable section\n" + "".join(
             f"namespace {self.NS}.Demo.{n}\n{OPENS}{typed_spec.emit_common()}\n{text}\n"
             "axiom prove (img : Image) (shape : Certify.Shape) (f : BitVec 64 → BitVec 64) : Spec img shape f\n"
@@ -144,8 +145,14 @@ class ClaimTests(unittest.TestCase):
         made = {"Cases": f"import {self.NS}.Gen.Image\n", "Witnesses": f"import {self.NS}.Author\n"}
         if examples:
             abis = {"bump": typed_spec.Interface(0, 0), "top": typed_spec.Interface(0, 0, frame=16)}
-            made = certification._witness_modules(self.NS, self.NS + ".Author", witnesses.emit_witnesses(
-                fns, abis, self.NS, "Demo"), platform="PlatformStack")
+            body = witnesses.emit_witnesses(fns, abis, self.NS, "Demo")
+            if not isinstance(steps, str):  # `steps` of `top` is a function of the state, as for a callee with a branch.
+                at = body.index("theorem satisfiable : ")
+                body = body[:at] + body[at:].replace(" steps start dst", " (steps start) start dst")
+            if satisfiable is not None:
+                body, count = re.subn(r"(?s)theorem satisfiable : .*?\n\n", f"axiom satisfiable : {satisfiable}\n\n" if satisfiable else "", body)
+                self.assertEqual(count, 1)
+            made = certification._witness_modules(self.NS, self.NS + ".Author", body, platform="PlatformStack")
         for module, text in made.items():
             self.compile(f"Gen.{module}", text)
         requests = [dict(symbol=n, model="plusOne", shape=["BoundShape.mk", False, 0, ["none"], 0, size],
@@ -158,6 +165,34 @@ class ClaimTests(unittest.TestCase):
             self.caller(examples=True)
         with self.assertRaisesRegex(ValueError, "top: no example shows that a caller can provide the 16 bytes"):
             self.caller()
+
+    def test_caller_that_can_be_called(self):
+        """accept.lean states what `satisfiable` must prove. A theorem of that name that proves less is refused."""
+        for name, statement, reason in (
+                ("missing", "", "Stand.Concrete.top.scalarCase.satisfiable is missing"),
+                ("only True", "True", "does not show that one call of top can meet all conditions"),
+                ("less stack", "CertiFFI.Card.Entry.CallSafety.Claim.Calls.Satisfiable "
+                               f"⟨BitVec.ofNat 64 {AT + 4 * len(EXACT)}, {self.NS}.Demo.top.listing, "
+                               f"{self.NS}.Demo.top.width⟩ [⟨BitVec.ofNat 64 {AT}, {self.NS}.Demo.bump.listing, "
+                               f"{self.NS}.Demo.bump.width⟩] 0", "does not show that one call of top can meet"),
+                ("callee not loaded", "CertiFFI.Card.Entry.CallSafety.Claim.Calls.Satisfiable "
+                                      f"⟨BitVec.ofNat 64 {AT + 4 * len(EXACT)}, {self.NS}.Demo.top.listing, "
+                                      f"{self.NS}.Demo.top.width⟩ [] 16", "does not show that one call of top can meet")):
+            with self.subTest(name), self.assertRaisesRegex(ValueError, reason):
+                self.caller(examples=True, satisfiable=statement)
+
+    def test_caller_whose_length_depends_on_the_arguments(self):
+        """This is how the claim looks if the callee has a branch."""
+        cost = typed_spec.BranchCost("def count (x : BitVec 64) : Nat := 4 + (if x = 0 then 2 else 2)", "count s.regs.gpr[0]")
+        with self.assertRaisesRegex(ValueError, "depend on axiom .*prove"):
+            self.caller(steps=cost, examples=True)
+
+        def change(text):
+            old = "Recorded plan E (stackScope s) (steps s) s dst"
+            self.assertEqual(text.count(old), 1)
+            return text.replace(old, "Recorded plan E (stackScope s) (steps s - 1) s dst")
+        with self.assertRaisesRegex(ValueError, "of top is not the scalar claim"):
+            self.caller(change, steps=cost)
 
     def test_other_callers(self):
         callee = f"_root_.{self.NS}.Demo.bump.Loaded img plan E"
@@ -261,6 +296,7 @@ FORMS = {
     "ReadsBlocks": ("struct",),
     "Writes": ("fill", "fill to end", "copy", "mixed widths"),
     "Updates": ("update", "combine", "combine in place"),
+    "ArrayCalls": ("branching caller",),
 }
 COMPARE = """import accepting
 open Lean PageOne in
@@ -274,7 +310,7 @@ unsafe def main (args : List String) : IO Unit := do
   for j in ← IO.ofExcept (Json.parse asked >>= (·.getArr?)) do
     let [r] ← IO.ofExcept (requests (Json.arr #[j]).compress) | return
     let some w := r.widths | return
-    match ← (impliedClaim env `Check `Demo r w).toBaseIO with
+    match ← (impliedClaim env `Check `Demo [r] r w).toBaseIO with
     | .ok s => IO.println s!"compared: {s}"
     | .error e => IO.println s!"{if toString e == noClaim r then "not compared" else "refused"}: {e}"
 """
@@ -331,6 +367,10 @@ class ComparedTests(unittest.TestCase):
                 ("form", "sizes", "bits", "keys"), asked["widths"], strict=True)]}
         for claim, names in FORMS.items():
             for name in names:
+                if name == "branching caller":
+                    # It needs two functions, the functions it reaches and an example state, which this harness
+                    # does not give. The end-to-end run of example/w2-O2.elf compares it.
+                    continue
                 with self.subTest(name):
                     kind = "map" if claim != "Updates" and claim != "Writes" else "record"
                     right, *wrong = self.compare(name, other(form=kind), other(form="new"), other(sizes=[8, 8, 8]),

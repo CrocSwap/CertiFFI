@@ -3,7 +3,7 @@
 import unittest
 
 from ..encodings import decode
-from .call_graph import Call, calls, check
+from .call_graph import Call, calls, check, loaded
 from .compose import ENCODINGS, Gap
 
 RET, ADD1 = 0xD65F03C0, 0x91000400
@@ -60,10 +60,51 @@ class CallGraphTests(unittest.TestCase):
         check({"leaf": (), "mid": edge("mid", "leaf"), "top": edge("top", "mid") + edge("top", "leaf")})
         with self.assertRaisesRegex(Gap, "in mid: calls leaf, which is certified later"):
             check({"mid": edge("mid", "leaf"), "leaf": ()})
-        with self.assertRaisesRegex(Gap, "recursive call leaf → leaf"):
+        with self.assertRaisesRegex(Gap, "recursive call leaf → leaf. Recursion is not covered: a function that "
+                                         "calls itself, directly or through others, is refused"):
             check({"leaf": edge("leaf", "leaf")})
         with self.assertRaisesRegex(Gap, "recursive call leaf → mid → top → leaf"):
             check({"leaf": edge("leaf", "mid"), "mid": edge("mid", "top"), "top": edge("top", "leaf")})
+
+
+class LoadedTests(unittest.TestCase):
+    """What a claim with calls says is loaded. `some_total` calls `total` (example/w2-O2.elf, DESIGN.md)."""
+    CALLS = {"total": (), "some_total": (Call("some_total", 3, "bl", 0x1000110, "total"),)}
+    CODE = {"total": (0x1000110, [0xB4000141] + [0xD503201F] * 10),
+            "some_total": (0x1000140, [0xB40000E1, 0xA9BF7BFD, 0x910003FD, 0x97FFFFF1, 0x91000400, 0xA8C17BFD,
+                                      RET, 0xD28000E0, RET])}
+
+    def refused(self, reason, listed=("total",), **code):
+        with self.assertRaisesRegex(ValueError, reason):
+            loaded("some_total", list(listed), self.CALLS, {**self.CODE, **code})
+
+    def test_some_total_and_total(self):
+        loaded("some_total", ["total"], self.CALLS, self.CODE)
+        loaded("total", [], self.CALLS, self.CODE)
+
+    def test_callee_at_2_60(self):
+        """`E.Safe.low` refuses such code, so `Called` would never hold and the claim would be empty."""
+        self.refused("the code of total at 0x1000000000000000 does not lie aligned below 2\\^55",
+                     total=(2**60, self.CODE["total"][1]))
+        self.refused("the code of total .* does not lie aligned below 2\\^55", total=(2**55 - 8, [RET, RET, RET]))
+        self.refused("the code of total .* does not lie aligned below 2\\^55", total=(0x1000112, [RET]))
+
+    def test_second_code_at_the_callers_address(self):
+        """Another first word at the address of `some_total`: `CodeDet` would make the claim empty."""
+        self.refused("the code of total and of some_total overlap", total=(0x1000140, [0xD2800000, RET]))
+        self.refused("the code of total and of some_total overlap", total=(0x1000100, [RET] * 17))  # ends inside some_total
+
+    def test_callee_not_in_the_call_graph(self):
+        for listed in (("total", "other"), ("other",), (), ("total", "total")):
+            with self.subTest(listed=listed):
+                self.refused("the call graph of the program file says total", listed, other=(0x1000200, [RET]))
+
+    def test_code_not_compared(self):
+        code = dict(self.CODE)
+        del code["total"]
+        with self.assertRaisesRegex(ValueError, "the code of total was not compared with the program file"):
+            loaded("some_total", ["total"], self.CALLS, code)
+        self.refused("the code of total was not compared with the program file", total="not compared")
 
 
 if __name__ == "__main__":

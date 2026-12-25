@@ -164,11 +164,65 @@ theorem oneInput : Input (start 1) [7] := by
 """
 
 
-def _run(cert, kind, abi, branched=False, stack=None, plan="accessPlan", *, pc=None):
+def _apart(stack, abi, data):
+    """The array of the examples lies outside the lent stack bytes."""
+    low = stack.sp - abi.frame
+    return "\n".join(f"""theorem {kind}Apart : Versions.Apart (bottom (start {n})) abi.frame (start {n}).regs.gpr[{abi.input}]
+    ({abi.width} * {xs}.length) := by
+  change Versions.Apart {low}#64 {abi.frame} {data}#64 {abi.width * n}
+  unfold Versions.Apart
+  decide
+""" for kind, n, xs in (("empty", 0, f"([] : List (BitVec {8 * abi.width}))"),
+                        ("one", 1, f"([7] : List (BitVec {8 * abi.width}))")))
+
+
+def _code(namespace, layout, fn):
+    """`Claim.Code` of one function, as accept.lean makes it: its address and its listing and widths in Gen.Paths."""
+    where = f"_root_.{namespace}.{layout}.{fn.name}"
+    return f"⟨{fn.pc}#64, {where}.listing, {where}.width⟩"
+
+
+def _satisfiable(kind, abi, codes, plan, safe):
+    """For a caller: one start state meets every premise of its claim, so that the claim is not empty.
+
+    `codes` are the codes of the function and of those it reaches (`_code`), in the order of `call_graph.reaches`.
+    accept.lean builds the same statement again from the request, and the kernel compares the two. The proof is made
+    of the pieces that `concrete_run` gives to `Spec`, which are stated in the terms of Gen.Image; the kernel and the
+    elaborator unfold those to the terms of the claim. An array caller has it in its example of one element.
+    """
+    own, *others = codes
+    if not others:
+        return ""
+    reached = "[" + ", ".join(others) + "]"
+    if kind == "one" and abi.calls:
+        return f"""theorem satisfiable : Claim.ArrayCalls.Satisfiable {abi.width} {own}
+    {reached} {abi.input} {str(abi.end).lower()} {abi.length} {abi.frame} :=
+  ⟨{plan}, machine, start 1, [7], loadedHere, {safe}, Platform.Linked.det checked, entered 1, stopLow, rfl,
+    ⟨oneInput.1, oneInput.2, oneInput.3, oneInput.4⟩, by decide, stackByteGrant 1, stackEntry 1, oneApart⟩
+
+"""
+    if kind != "scalar" or abi.length is not None:
+        return ""
+    if not abi.frame:
+        return f"""theorem satisfiable : Claim.Scalar.Satisfiable {own}
+    {reached} :=
+  ⟨{plan}, machine, start, loadedHere, {safe}, Platform.Linked.det checked, entered, stopLow, rfl⟩
+
+"""
+    return f"""theorem satisfiable : Claim.Calls.Satisfiable {own}
+    {reached} {abi.frame} :=
+  ⟨{plan}, machine, start, loadedHere, {safe}, Platform.Linked.det checked, entered, stopLow, rfl,
+    stackByteGrant, stackEntry⟩
+
+"""
+
+
+def _run(cert, kind, abi, branched=False, stack=None, plan="accessPlan", *, pc=None, codes=()):
     """A framed scalar takes the stack grant and SP bounds right after entry,
     and records its accesses in the frame."""
     inputs = ""
-    if kind in ("scalar", "odd"):
+    array = kind not in ("scalar", "odd")
+    if not array:
         first = 128
         if kind == "odd":
             # Its own entry state, with the low bit of the first argument set.
@@ -184,14 +238,18 @@ def _run(cert, kind, abi, branched=False, stack=None, plan="accessPlan", *, pc=N
         state, entry = f"(start {n})", f"(entered {n})"
         grant, xs = f"{kind}Input ", f" {arg}"
         scope = f"(dataScope {state} {arg})"
+        if abi.calls:
+            cost, scope = f"(steps {state} {arg})", f"(callScope {state} {arg})"
+            grant += f"(stackByteGrant {n}) (stackEntry {n}) {kind}Apart "
         arg += "".join(f" {7+i}" for i, _ in enumerate(abi.parameters))
     safe = "(Platform.Linked.safe checked)" if stack is None else "machineSafe"
-    if stack is not None and abi.frame:
+    if stack is not None and abi.frame and not array:
         scope = "(stackScope start)"
         entry += " stackByteGrant stackEntry"
+    satisfiable = _satisfiable(kind, abi, codes, plan, safe) if codes else ""
     return f"""namespace {kind}Case
 
-{inputs}def Result {{model : {domain}}} (_ : Spec image abi model) : Prop :=
+{inputs}{satisfiable}def Result {{model : {domain}}} (_ : Spec image abi model) : Prop :=
   ∃ dst, Run machine {cost} {state} dst ∧
     Recorded {plan} machine {scope} {cost} {state} dst ∧
     dst.regs._PC = machine.ret ∧ Done {state} (model {arg}) dst
@@ -229,12 +287,15 @@ def _function(fn, abi, namespace, layout, data, author_namespace, functions, sta
               _inputs(fn.pc, abi, data, stack, [f"_root_.{namespace}.{layout}.{n}" for n in reaches])]
     if abi.length is not None:
         pieces.append(_array(fn.pc, data, abi.width))
+    if abi.calls:
+        pieces.append(_apart(stack, abi, data))
     local = abi.length is None and local_dispatch.selects(fn.rows, abi)
     kinds = local_dispatch.witness_kinds(fn.rows, abi) if abi.length is None else ("empty", "one")
     branched = abi.length is None and (local or any(
         r.flow != "next" and r.tag != "bl" for f in (fn, *(functions[n] for n in reaches)) for r in f.rows[:-1]))
     plan = "jointPlan" if reaches else "accessPlan"
-    pieces.extend(_run(cert, kind, abi, branched, stack, plan, pc=fn.pc) for kind in kinds)
+    codes = [_code(namespace, layout, f) for f in (fn, *(functions[n] for n in reaches))]
+    pieces.extend(_run(cert, kind, abi, branched, stack, plan, pc=fn.pc, codes=codes) for kind in kinds)
     pieces.append(f"end {fn.name}\n")
     return "\n".join(pieces)
 
@@ -256,7 +317,7 @@ def emit_witnesses(functions: dict[str, Function], interfaces: dict[str, Interfa
     stop = _free_word(sites, max(0x3000, data + 8))
     # Value contracts are frameless. One stack serves the deepest frame.
     for name, abi in interfaces.items():
-        require(abi.length is None or not getattr(abi, "frame", 0),
+        require(abi.length is None or not getattr(abi, "frame", 0) or abi.calls,
                 f"{name}: no array contract yet separates the array from a stack frame")
     size = max(getattr(abi, "frame", 0) for abi in interfaces.values())
     stack = stack_witness.place(sites, data, stop, size) if size else None

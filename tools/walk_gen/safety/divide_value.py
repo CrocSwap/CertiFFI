@@ -95,7 +95,7 @@ def steps(fn, model, plain, words, keep=False):
     keep: a proof by hand may need to know that a narrow argument is the low part of its register.
     """
     named = "".join(f"; (try generalize {f'low_{x} : ' * keep}BitVec.setWidth {bits} {x} = {x})" for x, bits in words.items())
-    return (f"unfold {fn}.scalarValue; (try unfold {fn}.branchTaken {fn}.onTaken {fn}.onFall); "
+    return (f"unfold {fn}.scalarValue; (try unfold {fn}.branchTaken); (try unfold {fn}.onTaken); (try unfold {fn}.onFall); "
             f"(try simp (disch := decide +kernel) only [{MACHINE}]); (try simp only [{plain}]){named}; (try simp (disch := decide +kernel) only [{LINKS}]); "
             f"(try simp only [{HALVES}]); (try simp (disch := decide +kernel) only [{SIGNS}]); "
             f"(try simp (disch := decide +kernel) only [{DIVIDE}]); "

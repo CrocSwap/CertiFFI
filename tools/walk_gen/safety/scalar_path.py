@@ -50,7 +50,9 @@ def _reduce(program, interface, index, taken, frame=None, outputs=None, calls=No
     """Follow one path. `outputs` asks for other registers than the declared result.
 
     With `calls` the paths of the program follow each other, with a call after each but the last.
+    `taken` may map each branch of the path to its outcome. Then the selectors come back by word, too.
     """
+    ways = isinstance(taken, dict)
     words = calls.words if calls else program.paths[index].words
     crossed = calls.steps if calls else ()
     lookup = {step.word: step for block in program.blocks for step in block.steps}
@@ -68,7 +70,7 @@ def _reduce(program, interface, index, taken, frame=None, outputs=None, calls=No
     def _flags(k):
         return f"({_at(k)}.fl.getD 0#4)"
 
-    selector = None
+    selector = {} if ways else None
     inputs = interface.scalar_inputs
     values, last = dict(inputs), {}
     producer = before = None
@@ -99,36 +101,42 @@ def _reduce(program, interface, index, taken, frame=None, outputs=None, calls=No
                 if row.tag == "stpPre":
                     producer = before = held = None
                 continue
+        outcome, edge = (taken[word], f"edge{word}") if ways and row.tag in BRANCHES else (taken, "edge")
         if row.tag == "condBranch":
             if producer is None:
                 raise Gap(word, step.tag, "model", "missing incoming NZCV")
             cond = row.fields[-1]
             prop, test = before.condition(cond)
             prefix, needed = _live(model, prop)
-            selector = prefix + [f"decide ({prop})"], needed
+            choice = prefix + [f"decide ({prop})"], needed
             fl = _at(i) + ".fl"
             guard = [
-                f"have guard{word} : ∃ fl, {fl} = some fl ∧ condHolds {cond} fl = {taken} := by",
+                f"have guard{word} : ∃ fl, {fl} = some fl ∧ condHolds {cond} fl = {outcome} := by",
                 f"  refine ⟨{_flags(i)}, rfl, ?_⟩",
                 f"  have incoming : {_flags(i)} = f{producer} := flags{producer}",
                 "  rw [incoming]",
                 f"  have test : condHolds {cond}#4 f{producer} = decide ({prop}) := {test}",
-                "  exact test.trans edge"]
+                f"  exact test.trans {edge}"]
             if held:
-                guard[1:] = [guard[4], f"  exact ⟨f{producer}, {held}, test.trans edge⟩"]
+                guard[1:] = [guard[4], f"  exact ⟨f{producer}, {held}, test.trans {edge}⟩"]
         elif row.tag in ("cbz", "cbnz"):
             sf, reg = row.fields[0], row.fields[-1]
             if reg not in values:
                 raise Gap(word, step.tag, "model", f"undeclared operands [{reg}]")
             prop = f"{scalar_value._read(values, reg, sf)} {'=' if row.tag == 'cbz' else '≠'} 0#{64 if sf else 32}"
             prefix, needed = _live(model, prop)
-            selector = prefix + [f"decide ({prop})"], needed
+            choice = prefix + [f"decide ({prop})"], needed
             zero = f"cbzIsZero {sf}#1 {reg} {_g(i)}"
             guard = [
-                f"have guard{word} : {zero if row.tag == 'cbz' else f'(!{zero})'} = {taken} := by",
+                f"have guard{word} : {zero if row.tag == 'cbz' else f'(!{zero})'} = {outcome} := by",
                 f"  have operand : {_g(i)}[{reg}] = {values[reg]} := {_reg(i, reg)}",
-                f"  exact (CompareValue.{row.tag}{'X' if sf else 'W'} _ {reg} (by decide) operand).trans edge"]
+                f"  exact (CompareValue.{row.tag}{'X' if sf else 'W'} _ {reg} (by decide) operand).trans {edge}"]
             producer = before = held = None
+        if row.tag in BRANCHES:
+            if ways:
+                selector[word] = choice
+            else:
+                selector = choice
         if row.tag in BRANCHES and frame:
             proof.extend(guard)
         elif row.tag in BRANCHES:

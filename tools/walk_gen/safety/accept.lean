@@ -470,7 +470,7 @@ def libraryImports : List Name :=
   (["BranchValue", "ByteAccess", "Certify", "DivideValue", "ExitCertify", "Finish", "FlagValue", "FrameSlots", "KnownCall",
     "KnownReturn", "LayoutPlan", "LoadPost", "LocalAccess", "Loop", "LoopArray", "LoopBitfield", "LoopBranch", "LoopByte",
     "LoopCompare", "LoopControl", "LoopEnd", "LoopExit", "LoopExitValue", "LoopFold", "LoopJoin", "LoopScalar",
-    "Return", "ReverseValue", "SavePair", "StoreListAdd", "StoreListWords", "StoreMapValue", "CompareValue", "StructCertify",
+    "PathCalls", "Return", "ReverseValue", "SavePair", "StoreListAdd", "StoreListWords", "StoreMapValue", "CompareValue", "StructCertify",
     "StructClaim", "StructRead", "Table", "TransferOps", "ValueJoin", "ValueSigned", "VersionSnapshots"].map
       (`CertiFFI.Card.Entry.CallSafety ++ Name.mkSimple ·)) ++
   (["OpStepBranch", "OpStepCompare", "OpStepLogic", "OpStepNop", "OpStepPre", "OpStepScalar", "OpStepShiftSelect",
@@ -489,7 +489,7 @@ unsafe def sizeOfOnly (consts : Std.HashMap Name ConstantInfo) (entry : EnvExten
 /-- The library modules that the examples and the statements about interrupted runs may import. No imported module is replayed,
 so any other one could bring a theorem that no kernel has checked. -/
 def laterImports (ns mod : Name) : List Name :=
-  let names := if mod == ns ++ `Gen.Cases then ["PlatformEntry", "PlatformOutput", "PlatformStack", "PlatformStruct", "PlatformTable"]
+  let names := if mod == ns ++ `Gen.Cases then ["ArrayCalls", "PlatformEntry", "PlatformOutput", "PlatformStack", "PlatformStruct", "PlatformTable"]
     else if mod == ns ++ `Gen.Retry then ["RetryCalls", "RetryPlan"] else []
   `Init :: names.map (`CertiFFI.Card.Entry.CallSafety ++ Name.mkSimple ·)
 
@@ -2571,6 +2571,9 @@ structure Request where
   scalar : Option (List Nat × Nat × List Name)
   /-- For a function with arrays, tables or a value loop. -/
   widths : Option Widths
+  /-- For a caller with an array (form "calls"): the functions that it reaches, from the call graph of the program
+  file. A scalar function has them in `scalar`. -/
+  reaches : List Name
 
 def requests (text : String) : Except String (List Request) := do
   let items ← (← Json.parse text).getArr?
@@ -2589,10 +2592,13 @@ def requests (text : String) : Except String (List Request) := do
         let numbers ← (← (← c.getObjVal? "bits").getArr?).mapM (·.getNat?)
         let reaches ← (← (← c.getObjVal? "reaches").getArr?).mapM (·.getStr?)
         pure (some (numbers.toList, ← c.getObjValAs? Nat "result", reaches.toList.map String.toName))
+    let reaches ← match j.getObjVal? "reaches" with
+      | .error _ => pure []
+      | .ok c => do pure ((← (← c.getArr?).mapM (·.getStr?)).toList.map String.toName)
     return { symbol := (← j.getObjValAs? String "symbol").toName
              model := (← j.getObjValAs? String "model").toName
              interface, shape := ← shapeTerm interface
-             cases := (← cases.toList.mapM (·.getStr?)).map String.toName, code, scalar
+             cases := (← cases.toList.mapM (·.getStr?)).map String.toName, code, scalar, reaches
              interrupted := ← j.getObjValAs? Bool "interrupted"
              widths := ← match j.getObjVal? "widths" with
                | .error _ => pure none
@@ -2745,6 +2751,58 @@ def checkNamed (r : Request) : IO Unit := do
   unless (n.bits ++ scalar ++ bits).all [8, 16, 32, 64].contains && sizes.all [1, 2, 4, 8].contains do
     fail s!"{r.symbol}: a number or an element of an unknown size. {own}"
 
+/-- The code of one requested function: the address that the second ELF reader found, and the listing of the
+generated image (`sameCode` compares the two). Every code that a claim says is loaded comes from here, its own and
+those of the functions that it reaches. `E.Safe.low` puts every instruction of loaded code below 2^55, so code above
+would make `Claim.Called` false and the claim empty. Also returns where the code begins and ends. -/
+def checkedCode (env : Kernel.Environment) (ns layout : Name) (asked : List Request) (symbol : Name) :
+    IO (Expr × Nat × Nat) := do
+  let claim : Name := `CertiFFI.Card.Entry.CallSafety.Claim
+  let some (address, words) := (asked.find? (·.symbol == symbol)).bind (·.code)
+    | fail s!"the code of {symbol} was not compared with the program file. Report this to the tool owner"
+  unless address % 4 == 0 && !words.isEmpty && decide (address + 4 * words.length ≤ 2^55) do
+    fail (s!"the code of {symbol} at {address} does not lie aligned below 2^55, so no machine can load it. " ++
+      "Report this to the tool owner")
+  let fn := ns ++ layout ++ symbol
+  let pc := mkApp2 (mkConst ``BitVec.ofNat) (mkRawNatLit 64) (mkRawNatLit address)
+  let made := mkApp3 (mkConst (claim ++ `Code.mk)) pc (mkConst (fn ++ `listing)) (mkConst (fn ++ `width))
+  let bool := mkConst ``Bool
+  let yes := mkConst ``true
+  -- Also for the functions that it reaches: they need not be of the same form.
+  let type := mkApp3 (mkConst ``Eq [1]) bool (mkApp (mkConst (claim ++ `Code.aligned)) made) yes
+  let value := mkApp2 (mkConst ``Eq.refl [1]) bool yes
+  unless (env.addDeclCore 0 0 (.thmDecl { name := `PageOneClaim, levelParams := [], type, value }) none).toBool do
+    fail s!"{symbol}: the generated code states another alignment than its instructions need. Report this to the tool owner"
+  return (made, address, address + 4 * words.length)
+
+/-- The codes for `Claim.Called`: that of `symbol` and the list of those that it `reaches`. The runner takes
+`reaches` from the call graph of the program file. Each code is checked by `checkedCode`, and no two overlap:
+`CodeDet` allows one word at one address, so a second code at the caller's address would make the claim empty. -/
+def loadedCodes (env : Kernel.Environment) (ns layout : Name) (asked : List Request) (symbol : Name)
+    (reaches : List Name) : IO (Expr × Expr) := do
+  let claim : Name := `CertiFFI.Card.Entry.CallSafety.Claim
+  unless (symbol :: reaches).eraseDups.length == reaches.length + 1 do
+    fail s!"{symbol}: a function is listed twice among the code that is loaded. Report this to the tool owner"
+  let mut seen : List (Name × Nat × Nat) := []
+  let mut codes : Array Expr := #[]
+  for n in symbol :: reaches do
+    let (made, start, stop) ← checkedCode env ns layout asked n
+    for (other, a, b) in seen do
+      unless decide (stop ≤ a) || decide (b ≤ start) do
+        fail (s!"the code of {n} and of {other} overlap in the program file, so no machine can load both. " ++
+          "Report this to the tool owner")
+    seen := (n, start, stop) :: seen
+    codes := codes.push made
+  let codeType := mkConst (claim ++ `Code)
+  let others := codes.toList.tail.foldr (mkApp3 (mkConst ``List.cons [0]) codeType)
+    (mkApp (mkConst ``List.nil [0]) codeType)
+  return (codes[0]!, others)
+
+/-- The message when no `kept` up to 18 fits. `Claim.Kept` has no bound of its own. -/
+def keptMessage (symbol : Name) (what : String) : String :=
+  s!"the generated claim of {symbol} {what} with x0 to x18 as its first kept register. A claim that does not keep " ++
+    "x18 to x30 is refused. Report this to the tool owner"
+
 /-- Put the call of the example `name` of `r` into `claim`: what `claim` says of this call, and whether each array of the call has
 an element. `none` if the example does not meet every condition of `claim`. The text of the example is the generator's, and it could
 leave a condition out or say less than the certificate. So take only the state and the proofs that it gives to `certified`, and let the
@@ -2792,23 +2850,9 @@ def scalarClaim (env : Kernel.Environment) (ns layout : Name) (asked : List Requ
     let type := mkApp3 (mkConst ``Eq [1]) type left right
     (env.addDeclCore 0 0 (.thmDecl { name := `PageOneClaim, levelParams := [], type, value := e }) none).toBool
   let refl (type e : Expr) := mkApp2 (mkConst ``Eq.refl [1]) type e
-  let code (symbol : Name) : IO Expr := do
-    let some (address, _) := (asked.find? (·.symbol == symbol)).bind (·.code)
-      | fail s!"the code of {symbol} was not compared with the program file. Report this to the tool owner"
-    let fn := ns ++ layout ++ symbol
-    let pc := mkApp2 (mkConst ``BitVec.ofNat) (mkRawNatLit 64) (mkRawNatLit address)
-    let made := mkApp3 (mkConst (claim ++ `Code.mk)) pc
-      (mkConst (fn ++ `listing)) (mkConst (fn ++ `width))
-    let bool := mkConst ``Bool
-    let yes := mkConst ``true
-    -- Also for the functions that it reaches: they need not be scalar themselves.
-    unless holds (refl bool yes) bool (mkApp (mkConst (claim ++ `Code.aligned)) made) yes do
-      fail s!"{symbol}: the generated code states another alignment than its instructions need. Report this to the tool owner"
-    return made
-  let own ← code r.symbol
-  let codeType := mkConst (claim ++ `Code)
-  let others ← reaches.mapM code
-  let others := others.foldr (mkApp3 (mkConst ``List.cons [0]) codeType) (mkApp (mkConst ``List.nil [0]) codeType)
+  unless r.reaches.isEmpty do
+    fail s!"{r.symbol}: a scalar function lists what it reaches in `scalar`. Report this to the tool owner"
+  let (own, others) ← loadedCodes env ns layout asked r.symbol reaches
   -- The type of machine states, as `Claim.arg` has it.
   let some (.defnInfo arg) := env.find? (claim ++ `arg) | fail "the library has no Claim.arg. Report this to the tool owner"
   let .forallE _ _ (.forallE _ state _ _) _ := arg.type | fail "unexpected type of Claim.arg. Report this to the tool owner"
@@ -2844,8 +2888,7 @@ def scalarClaim (env : Kernel.Environment) (ns layout : Name) (asked : List Requ
       let with_ := if reaches.isEmpty then "" else
         s!", with {", ".intercalate (reaches.map (·.toString))} loaded"
       return s!"{form}, keeps x{kept} to x30{with_}"
-  fail (s!"the generated claim of {r.symbol} is not the scalar claim of the library. " ++
-    "Report this to the tool owner")
+  fail (keptMessage r.symbol "is not the scalar claim of the library")
 
 /-- Pointer, end or count, its register, further arguments, result, frame of a declared array. -/
 def arrayShape (interface : Json) : Except String (Nat × Bool × Nat × List Nat × Nat × Nat) := do
@@ -2856,6 +2899,39 @@ def arrayShape (interface : Json) : Except String (Nat × Bool × Nat × List Na
     let more ← ((← more.getArr?).extract 2 (← more.getArr?).size).mapM (·.getNat?)
     return (← input.getNat?, false, ← bound.getNat?, more.toList, ← result.getNat?, ← frame.getNat?)
   | _ => throw "not an array shape"
+
+/-- For a caller: the statement that one start state meets every premise of its claim, and the name of the theorem
+of `Gen.Cases` that must prove it. The statement is built here from the request, never taken from the generator,
+which could leave a premise out: the code of the function at the address that was compared with the program file and
+the codes of the functions that it reaches (`loadedCodes`, as for the claim), and size, registers and frame of the
+certify line. `none` for a function that calls nothing. A scalar caller with a frame has `Claim.Calls.Satisfiable`,
+one without (a tail call) `Claim.Scalar.Satisfiable`, both with the example `scalarCase`. A caller with an array has
+`Claim.ArrayCalls.Satisfiable` with the example `oneCase`, of one element. -/
+def callerSatisfiable (env : Kernel.Environment) (ns layout : Name) (asked : List Request) (r : Request) :
+    IO (Option (Name × Expr)) := do
+  let claim : Name := `CertiFFI.Card.Entry.CallSafety.Claim
+  let num := mkRawNatLit
+  let proof (c : Name) := ns ++ `Concrete ++ r.symbol ++ c ++ `satisfiable
+  -- The theorem gives `frame ≤ SP ≤ 2^55` as well. This says it in plain words first.
+  let frameLow (frame : Nat) : IO Unit := do
+    unless decide (frame ≤ 2^55) do
+      fail (s!"{r.symbol}: the frame of {frame} bytes is larger than 2^55, so no stack pointer can lend it. " ++
+        "Report this to the tool owner")
+  if let some (_, _, reaches) := r.scalar then
+    if reaches.isEmpty then return none
+    let (_, _, frame, _) ← IO.ofExcept (scalarShape r.interface)
+    let (f, others) ← loadedCodes env ns layout asked r.symbol reaches
+    if frame == 0 then
+      return some (proof `scalarCase, mkApp2 (mkConst (claim ++ `Scalar.Satisfiable)) f others)
+    frameLow frame
+    return some (proof `scalarCase, mkApp3 (mkConst (claim ++ `Calls.Satisfiable)) f others (num frame))
+  let some w := r.widths | return none
+  unless w.form == "calls" do return none
+  let (ptr, ends, bound, _, _, frame) ← IO.ofExcept (arrayShape r.interface)
+  frameLow frame
+  let (f, others) ← loadedCodes env ns layout asked r.symbol r.reaches
+  return some (proof `oneCase, mkAppN (mkConst (claim ++ `ArrayCalls.Satisfiable))
+    #[num (w.sizes.headD 0), f, others, num ptr, mkConst (if ends then ``true else ``false), num bound, num frame])
 
 /-- `λ` or `∀` with a named variable. -/
 def under (bind : Name → BinderInfo → Expr → Expr → Expr) (name : Name) (type : Expr) (body : Expr → Expr) : Expr :=
@@ -2890,6 +2966,10 @@ def fits (w : Widths) (shape : List Json) : Bool :=
   match w.form, shape with
   | "array", .str head :: _ =>
     (head == "BoundShape.mk" || head == "WordArrayShape.mk") && w.sizes.length == 1 && w.keys.isEmpty && w.bits == 64
+  -- A caller with an array lends stack bytes, so its frame is not 0.
+  | "calls", .str head :: _ =>
+    (head == "BoundShape.mk" || head == "WordArrayShape.mk") && w.sizes.length == 1 && w.keys.isEmpty &&
+      w.bits == 64 && shape.getLast? != some (.num 0)
   | "search", [.str "ExitShape.mk", args, answer, _] =>
     match listShape args with
     | .error _ => false
@@ -2914,7 +2994,8 @@ caller's part, so the two are not equal. The kernel checks a short proof instead
 gives the one in `Spec`, field by field, and the rest is equal. It also checks the other direction for the
 caller's part. The examples of `Gen.Witnesses` meet the one in `Spec`. So the library asks no more, and a caller
 can meet it. -/
-def impliedClaim (env : Kernel.Environment) (ns layout : Name) (r : Request) (w : Widths) : IO String := do
+def impliedClaim (env : Kernel.Environment) (ns layout : Name) (asked : List Request) (r : Request) (w : Widths) :
+    IO String := do
   let library : Name := `CertiFFI.Card.Entry.CallSafety
   let claim := library ++ `Claim
   let lib (n : Name) (args : Array Expr) := mkAppN (mkConst (claim ++ n)) args
@@ -2967,6 +3048,28 @@ def impliedClaim (env : Kernel.Environment) (ns layout : Name) (r : Request) (w 
   unless fits w shape do
     fail s!"{r.symbol}: the request does not fit the shape of the certify line. Report this to the tool owner"
   unless w.form == "table" do checkAligned false
+  -- A caller with an array: the codes of the functions that it reaches, each compared with the program file, and an
+  -- example state with an array and a stack. Its `kept` is bounded by the loop below, as for every form.
+  unless r.reaches.isEmpty || w.form == "calls" do
+    fail s!"{r.symbol}: only a caller lists the functions that it reaches. Report this to the tool owner"
+  let others : Option Expr ← if w.form != "calls" then pure none else do
+    if r.reaches.isEmpty then
+      fail s!"{r.symbol}: the request names no function that it calls. Report this to the tool owner"
+    unless (env.find? (claim ++ `ArrayCalls)).isSome do
+      fail "the library has no Claim.ArrayCalls. Report this to the tool owner"
+    if r.cases.isEmpty then
+      fail (s!"{r.symbol}: Gen.Witnesses has no example state with an array and a stack for it, so nothing shows " ++
+        "that its premises can be met. Report this to the tool owner")
+    -- Each example applies `Spec` to a concrete state, with the proof that its array lies apart from the stack.
+    for c in r.cases do
+      let case := ns ++ `Concrete ++ r.symbol ++ c
+      let apart := ns ++ `Concrete ++ r.symbol ++ Name.mkSimple (c.toString.replace "Case" "Apart")
+      let some run := env.find? (case ++ `concrete_run)
+        | fail s!"{r.symbol}: Gen.Witnesses has no example {c}. Report this to the tool owner"
+      unless run.getUsedConstantsAsSet.contains apart do
+        fail (s!"{r.symbol}: the example {c} of Gen.Witnesses has no array apart from a stack. " ++
+          "Report this to the tool owner")
+    pure (some (← loadedCodes env ns layout asked r.symbol r.reaches).2)
   -- The first array of a function that only reads: its condition in the library, and the one in `Spec`.
   let elements (size ptr : Nat) (ends : Bool) (bound : Nat) (s xs : Expr) :=
     lib `Elements #[num size, num ptr, truth ends, num bound, s, xs]
@@ -2987,12 +3090,24 @@ def impliedClaim (env : Kernel.Environment) (ns layout : Name) (r : Request) (w 
     | "array", [.str "BoundShape.mk", .bool ends, ptr, .arr #[.str "some", bound], result, .num 0] =>
       let (ptr, bound, result) ← ofJson do return (← ptr.getNat?, ← bound.getNat?, ← result.getNat?)
       arrayGoal lib num truth word contents length lam own state counted own1 arrows arg elements
-        (w.sizes.headD 0) ptr ends bound [] result
+        (w.sizes.headD 0) ptr ends bound [] result none
     | "array", [.str "WordArrayShape.mk", ptr, bound, more, result, .num 0] =>
       let (ptr, bound, result) ← ofJson do return (← ptr.getNat?, ← bound.getNat?, ← result.getNat?)
       let more ← ofJson do (← listShape more).mapM (·.getNat?)
       arrayGoal lib num truth word contents length lam own state counted own1 arrows arg elements
-        (w.sizes.headD 0) ptr false bound more result
+        (w.sizes.headD 0) ptr false bound more result none
+    -- `call_paths` hands on an array with a length only, so `ends` is false.
+    | "calls", [.str "BoundShape.mk", .bool false, ptr, .arr #[.str "some", bound], result, frame] =>
+      let (ptr, bound, result, frame) ← ofJson do
+        return (← ptr.getNat?, ← bound.getNat?, ← result.getNat?, ← frame.getNat?)
+      arrayGoal lib num truth word contents length lam own state counted own1 arrows arg elements
+        (w.sizes.headD 0) ptr false bound [] result (others.map (·, frame))
+    | "calls", [.str "WordArrayShape.mk", ptr, bound, more, result, frame] =>
+      let (ptr, bound, result, frame) ← ofJson do
+        return (← ptr.getNat?, ← bound.getNat?, ← result.getNat?, ← frame.getNat?)
+      let more ← ofJson do (← listShape more).mapM (·.getNat?)
+      arrayGoal lib num truth word contents length lam own state counted own1 arrows arg elements
+        (w.sizes.headD 0) ptr false bound more result (others.map (·, frame))
     | "search", [.str "ExitShape.mk", args, answer, .num 0] =>
       let args ← ofJson (listShape args)
       let arrays := args.filterMap fun
@@ -3375,7 +3490,9 @@ def impliedClaim (env : Kernel.Environment) (ns layout : Name) (r : Request) (w 
   let specFor (f : Expr) := mkApp3 (mkConst (fn ++ `Spec)) (mkConst (ns ++ `image)) r.shape f
   let region := `CertiFFI.Card.Walk.Region
   let code := mkConst (claim ++ `Code)
-  let codes := mkApp3 (mkConst ``List.cons [0]) code own (mkApp (mkConst ``List.nil [0]) code)
+  let codes := mkApp3 (mkConst ``List.cons [0]) code own (others.getD (mkApp (mkConst ``List.nil [0]) code))
+  let goal := if w.form == "calls" then
+      { goal with note := s!", with {", ".intercalate (r.reaches.map (·.toString))} loaded" } else goal
   let entry := mkApp3 (mkConst (library ++ `Layout.pc)) (lib `Code.pc #[own]) (lib `Code.text #[own]) (num 0)
   for kept in [:19] do
     let type := all `f goal.domain fun f => all `spec (specFor f) fun _ => goal.claim kept f
@@ -3389,8 +3506,7 @@ def impliedClaim (env : Kernel.Environment) (ns layout : Name) (r : Request) (w 
     if adds type proof then
       goal.check kept
       return s!"{goal.name}, keeps x{kept} to x30{goal.note}"
-  fail (s!"the generated claim of {r.symbol} does not give the claim of the library for its form. " ++
-    "Report this to the tool owner")
+  fail (keptMessage r.symbol "does not give the claim of the library for its form")
 where
   callTypes : Expr → Option (Expr × Expr × Expr)
     | .forallE _ _ (.forallE _ _ (.forallE _ plan (.forallE _ environment (.forallE _ state _ _) _) _) _) _ =>
@@ -3418,18 +3534,29 @@ where
       (length : Nat → Expr → Expr) (lam : Bind) (own state : Expr) (counted : IO (Expr × Expr))
       (own1 : Nat → Nat → Bool → Nat → IO (Expr → Expr → Expr → Expr)) (arrows : List Expr → Expr → Expr)
       (arg : Nat → Expr → Nat → Expr) (elements : Nat → Nat → Bool → Nat → Expr → Expr → Expr)
-      (size ptr : Nat) (ends : Bool) (bound : Nat) (more : List Nat) (result : Nat) : IO Goal := do
+      (size ptr : Nat) (ends : Bool) (bound : Nat) (more : List Nat) (result : Nat)
+      (calls : Option (Expr × Nat)) : IO Goal := do
     let made ← own1 size ptr ends bound
     let (c, type) ← counted
     let byLength := type matches .forallE _ (.const ``Nat _) _ _
-    let count := lam `s state fun _ => lam `xs (contents size) fun xs =>
-      mkApp c (if byLength then length (size * 8) xs else xs)
-    return { name := `Array, domain := arrows (contents size :: more.map fun _ => word 64) (word 64)
-             claim := fun kept f => lib `Array #[num size, own, num ptr, truth ends, num bound, num 64, num kept,
-               num result, count, lam `s state fun s => lam `xs (contents size) fun xs =>
-                 mkAppN (mkApp f xs) (more.map fun reg => arg 64 s reg).toArray]
-             proof := fun _ _ _ _ s use => lam `xs (contents size) fun xs =>
-               lam `h (elements size ptr ends bound s xs) fun h => use #[xs] #[made s xs h] }
+    -- A caller counts from its state, too: `steps s xs` (call_paths `_array_statement`).
+    let count := lam `s state fun s => lam `xs (contents size) fun xs =>
+      if calls.isSome then mkApp2 c s xs else mkApp c (if byLength then length (size * 8) xs else xs)
+    let value (f : Expr) : Expr := lam `s state fun s => lam `xs (contents size) fun xs =>
+      mkAppN (mkApp f xs) (more.map fun reg => arg 64 s reg).toArray
+    -- Both forms take the array and its condition. A caller's stack conditions and `Apart` stay as `Spec` has
+    -- them: the kernel compares them with those of `ArrayCalls`.
+    let proof : Nat → Expr → Expr → Expr → Expr → (Array Expr → Array Expr → Expr) → Expr :=
+      fun _ _ _ _ s use => lam `xs (contents size) fun xs =>
+      lam `h (elements size ptr ends bound s xs) fun h => use #[xs] #[made s xs h]
+    let domain := arrows (contents size :: more.map fun _ => word 64) (word 64)
+    return match calls with
+      | none => { name := `Array, domain, proof
+                  claim := fun kept f => lib `Array #[num size, own, num ptr, truth ends, num bound, num 64,
+                    num kept, num result, count, value f] }
+      | some (others, frame) => { name := `ArrayCalls, domain, proof,
+                                  claim := fun kept f => lib `ArrayCalls #[num size, own, others, num ptr, truth ends, num bound,
+                    num 64, num kept, num result, num frame, count, value f] }
 
 /-- The functions of the generated image, by the fields of its structure. -/
 def imageFields (new : Std.HashMap Name ConstantInfo) (ns : Name) : List Name :=
@@ -3514,6 +3641,10 @@ unsafe def accept (ns layout : Name) (request : String) : IO Json := do
   if asked.any fun r => isStruct r.interface then
     for m in [`CertiFFI.Card.Entry.CallSafety.StructClaim, `CertiFFI.Card.Entry.CallSafety.StructCertify] do
       unless imports.any (·.module == m) do imports := imports.push { module := m }
+  -- `Claim.ArrayCalls` and the `Satisfiable` statements of callers have a module of their own, below `Claim`.
+  if asked.any fun r => r.widths.any (·.form == "calls") ||
+      (match r.scalar with | some (_, _, reaches) => !reaches.isEmpty | none => false) then
+    imports := imports.push { module := `CertiFFI.Card.Entry.CallSafety.ArrayCalls }
   let library ← importModules imports {}
   let mut env ← library.toKernelEnv.replay new
   -- The model may not be defined through the program it describes.
@@ -3546,6 +3677,8 @@ unsafe def accept (ns layout : Name) (request : String) : IO Json := do
   let mut proofs := []
   -- That the premise on the access plan of an interrupted result can hold. Only their axioms count below.
   let mut plans := []
+  -- The `satisfiable` theorems compared here, by name: the pass message names only these.
+  let mut satisfied : List Name := []
   let mut certificates := #[]
   let mut claims := #[]
   -- Functions whose claim is the generator's text and was compared with nothing.
@@ -3571,7 +3704,7 @@ unsafe def accept (ns layout : Name) (request : String) : IO Json := do
     if let some (bits, result, reaches) := r.scalar then
       claims := claims.push s!"{r.symbol}: {← scalarClaim env ns layout asked r bits result reaches}"
     else if let some w := r.widths then
-      match ← (impliedClaim env ns layout r w).toBaseIO with
+      match ← (impliedClaim env ns layout asked r w).toBaseIO with
       | .ok form =>
         claims := claims.push s!"{r.symbol}: {form}"
         compared := compared.push r.symbol
@@ -3600,6 +3733,18 @@ unsafe def accept (ns layout : Name) (request : String) : IO Json := do
         plans := name :: plans
       | .error _ => fail (s!"{proof} does not show that a call can meet all conditions of {r.symbol} with every struct " ++
           "present. Report this to the tool owner")
+    -- A caller: one start state meets all premises of its claim, so that the claim is not empty. The statement is made
+    -- here from the request. A `witnessed` alone could prove less (boss D4164 a).
+    if let some (proof, type) := (← callerSatisfiable env ns layout asked r) then
+      unless machine.contains proof do fail s!"{proof} is missing. Report this to the tool owner"
+      let name := `PageOneSatisfiable ++ proof
+      match env.addDeclCore 0 0 (.thmDecl { name, levelParams := [], type, value := mkConst proof }) none with
+      | .ok e =>
+        env := e
+        plans := name :: plans
+        satisfied := satisfied ++ [proof]
+      | .error _ => fail (s!"{proof} does not show that one call of {r.symbol} can meet all conditions of its " ++
+          "certificate. Report this to the tool owner")
     let cert := layout ++ r.symbol ++ `certified
     let model := mkConst r.model
     let spec := mkApp3 (mkConst (fn ++ `Spec)) (mkConst (ns ++ `image)) r.shape model
@@ -3667,6 +3812,7 @@ unsafe def accept (ns layout : Name) (request : String) : IO Json := do
           "your file. Report this to the tool owner")
   return .mkObj [("certificates", toJson certificates), ("replayed", new.size),
     ("theorems", toJson (proofs.map (·.toString))), ("constants", below),
+    ("satisfiable", toJson (satisfied.map (·.toString))),
     ("axioms", toJson (axioms.map (·.toString))),
     ("claims", toJson claims), ("unclaimed", toJson unclaimed),
     ("code", toJson ((asked.filter (·.code.isSome)).map (·.symbol.toString)))]

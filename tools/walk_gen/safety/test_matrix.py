@@ -29,7 +29,7 @@ certify Unit.f (a : U32 @ x3) (b : U32 @ x2) returns U32 @ x1 frame 0 keeps abi
   models calculate"""
         first = author(source, "Test", 1)[0]
         self.assertIn(source, first)
-        self.assertIn("(try unfold Unit.f.branchTaken Unit.f.onTaken Unit.f.onFall);", first)
+        self.assertIn("(try unfold Unit.f.branchTaken); (try unfold Unit.f.onTaken); (try unfold Unit.f.onFall);", first)
         # The low halves become the declared words before either tactic sees the goal.
         for word in ("a", "b"):
             self.assertEqual(first.count(f"(try generalize BitVec.setWidth 32 {word} = {word})"), 3)
@@ -147,14 +147,30 @@ certify Unit.f (a : U32 @ x0) returns U32 @ x0 frame 0 keeps abi
             "Value goal for pass 2. Look first whether each goal can be false for some input. If it can, most likely the model, "
             f"the certify line or the program is wrong. If it is true for every input, {end}⊢ a = b\n"), text)
         self.assertIn("It starts where pass 1 stopped. If a goal can be false, find the cause, correct it and run pass 1 again. "
-                      "Otherwise put the proof at the end of the file and run it with --pass 2 and a new output folder.", text)
+                      "Otherwise write the proof in that file, directly after the steps that lead to the goal, and run it with --pass 2 "
+                      "and a new output folder.", text)
+        self.assertNotIn("With several certify lines", text)
+        self.assertNotIn("But first look at the facts", text)
+        self.assertNotIn("these facts", text)
+        many = report | dict(abi="array", symbols=["f", "g"])
+        self.assertIn("or the program is wrong. But first look at the facts that Lean lists above the goal when you run the file for "
+                      "pass 2: they may exclude this input, for example a list that is too long for the memory. If it is true for",
+                      matrix.summary(many))
+        self.assertIn("a new output folder. With several certify lines, each needs a proof: the file has a place for each and shows "
+                      "there what is open.", matrix.summary(many))
+        # The later rule must not send somebody to repair a correct program (fresh reader, 17:06Z).
+        self.assertIn("If a goal can be false for an input that these facts allow, find the cause, correct it and run pass 1 again.",
+                      matrix.summary(many))
+        self.assertNotIn("If a goal can be false,", matrix.summary(many))
+        # Without the file for pass 2 there is nothing to run.
+        self.assertNotIn("But first look at the facts", matrix.summary(many | dict(pass2=None)))
         self.assertEqual(text.count("Look first"), 1)
         # The message of a value loop shows the hypotheses above the goal, and they limit the inputs.
         text = matrix.summary(report | dict(abi="values", value_goals="case finish\nh : a < b\n⊢ a = b"))
         self.assertIn("can be false for an input that fits the lines above it. If it can, most likely the model, the loop line, the "
                       f"certify line or the program is wrong. If it is true for every such input, {end}case finish\n", text)
         self.assertIn("the model, the loop line, the certify line or the program is wrong. If it is true for every input, ",
-                      matrix.summary(report | dict(abi="array")))
+                      matrix.summary(report | dict(abi="array", pass2=None)))
         self.assertIn("the model, the certify line, the `struct` line or the program is wrong. If it is true for every input, ",
                       matrix.summary(report | dict(abi="struct")))
         self.assertNotIn("Look first", matrix.summary(report | dict(attempt=2, pass2=None)))
@@ -371,6 +387,110 @@ certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi
                 self.assertIn(f"{broken} exited {-9 if end == 'signal' else 139}", report["reason"])
                 self.assertNotIn("accepted", report)
 
+    def test_a_caller_with_an_array(self):
+        """`some_total` hands its array to `total` (example/w2-O2.elf). Its claim `ArrayCalls` is stated only with the
+        functions that the program file says it reaches, each with code read from that file, with kept up to 18,
+        and with an example state. Every other request is refused before or after accept.lean."""
+        text = ("layout Demo from image using AAPCS64\n"
+                "def total (xs : List (BitVec 64)) : BitVec 64 := 0\n"
+                "def someTotal (xs : List (BitVec 64)) : BitVec 64 := 7\n"
+                "certify Demo.total (xs : roArray U @ x0 length x1) returns x0 frame 0 keeps abi\n"
+                "  loop xs.prefix p => total p\n  models total\n"
+                "certify Demo.some_total (xs : roArray U @ x0 length x1) returns x0 frame 16 keeps abi\n"
+                "  models someTotal\n")
+        models = ["total", "someTotal"]
+        reading = {"models": models, "certify": ["certify Demo.total", "certify Demo.some_total"], "proofs": [],
+                   "theorems": []}
+        names = ["total", "some_total"]
+        code = {"total": [0x1000110, [0xB4000141] + [0xD503201F] * 10],
+                "some_total": [0x1000140, [0xB40000E1, 0xA9BF7BFD, 0x910003FD, 0x97FFFFF1, 0x91000400, 0xA8C17BFD,
+                                          0xD65F03C0, 0xD28000E0, 0xD65F03C0]]}
+        graph = {"total": SimpleNamespace(rows=(), calls=()),
+                 "some_total": SimpleNamespace(rows=(), calls=(matrix.call_graph.Call("some_total", 3, "bl", 0x1000110,
+                                                                                      "total"),))}
+        good = ["total: Array, keeps x4 to x30", "some_total: ArrayCalls, keeps x4 to x30, with total loaded"]
+
+        def run(claims=good, read=code, cases=("empty", "one")):
+            asked = []
+
+            def checker(out, key, command, result):
+                if key == "syntax":
+                    return json.dumps(reading)
+                if key == "model":
+                    return json.dumps({**reading, "shown": [], "parameters": [["xs"], ["xs"]], "unsure": []})
+                if key != "acceptance":
+                    return ""
+                asked.extend(json.loads(command[-1]))
+                return json.dumps({"code": names, "claims": claims, "unclaimed": [],
+                                   "certificates": [{"theorem": f"Demo.{n}.certified", "model": m}
+                                                    for n, m in zip(names, models)],
+                                   "theorems": [t for n in names for t in (f"Demo.{n}.certified", *(
+                                       f"Test.Concrete.{n}.{k}Case.witnessed" for k in cases))]})
+            with TemporaryDirectory() as tmp:
+                out = Path(tmp)
+                elf, source = out / "w2.elf", out / "Input.lean"
+                elf.write_bytes(b"")
+                source.write_text(text)
+                (out / "before.json").write_text('{"elf": "same"}')
+                (out / "Author.log").write_text("")
+                report = {"sources": {}, "commands": {}}
+                with (patch.object(certification, "generate", return_value={"Image": "", "Witnesses": ""}),
+                      patch.object(certification, "cases", return_value={}),
+                      patch.object(matrix, "record_command", side_effect=checker),
+                      patch.object(matrix, "local_mirrors", return_value=["lake"]),
+                      patch.object(matrix, "check_reading"), patch.object(matrix.user_text, "files", return_value="same"),
+                      patch.object(matrix, "witnessed", return_value=list(cases)),
+                      patch.object(matrix.linked, "load_image", return_value=graph),
+                      patch.object(matrix.elfwords, "read", return_value=("same", read))):
+                    run_case(elf, source, 1, out, "Test", out / "tmp", report)
+            return report, asked
+
+        report, asked = run()
+        self.assertEqual((report["stage"], report["status"]), ("complete", "pass"), report.get("reason"))
+        caller = asked[1]
+        self.assertEqual((caller["widths"][0], caller["reaches"], caller["code"]), ("calls", ["total"], code["some_total"]))
+        self.assertNotIn("reaches", asked[0])
+        for name, change, reason in (
+                ("callee at 2^60", dict(read={**code, "total": [2**60, code["total"][1]]}),
+                 "the code of total at 0x1000000000000000 does not lie aligned below 2\\^55"),
+                ("second code at the caller's address", dict(read={**code, "total": [0x1000140, [0xD2800000, 0xD65F03C0]]}),
+                 "the code of total and of some_total overlap"),
+                ("kept 19", dict(claims=[good[0], "some_total: ArrayCalls, keeps x19 to x30, with total loaded"]),
+                 "some_total: the claim keeps x19 to x30 only"),
+                ("no example state", dict(cases=()), "some_total: Gen.Witnesses has no example state")):
+            with self.subTest(name):
+                report, asked = run(**change)
+                self.assertEqual((report["stage"], report["status"]), ("acceptance", "invalid"), report.get("reason"))
+                self.assertRegex(report["reason"], reason)
+                # Only the kept bound is a second look at the answer. The rest never reaches accept.lean.
+                self.assertEqual(bool(asked), name == "kept 19")
+
+    def test_what_a_caller_reaches(self):
+        """The request that accept.lean gets: `reaches` from the call graph, and the code of each function."""
+        calls = {"total": (), "some_total": (matrix.call_graph.Call("some_total", 3, "bl", 0x1000110, "total"),)}
+        code = {"total": [0x1000110, [1] * 11], "some_total": [0x1000140, [1] * 9]}
+
+        def item(symbol, **more):
+            return dict(symbol=symbol, cases=["emptyCase", "oneCase"], code=code[symbol], **more)
+        total, caller = item("total", widths=["array", [8], 64, []]), item("some_total", widths=["calls", [8], 64, []],
+                                                                         reaches=["total"])
+        matrix.checked_calls([total, caller], calls, code)
+        for name, request, reason in (
+                ("callee not in the call graph", [total, {**caller, "reaches": ["total", "other"]}],
+                 "the call graph of the program file says total"),
+                ("no reaches", [total, {k: v for k, v in caller.items() if k != "reaches"}],
+                 "does not say which functions it reaches"),
+                ("reaches of a function that is not a caller", [{**total, "reaches": []}, caller],
+                 "only a caller with an array lists"),
+                ("no example state", [total, {**caller, "cases": []}], "Gen.Witnesses has no example state"),
+                ("scalar callee at 2^60", [item("some_total", scalar=dict(bits=[64], result=64, reaches=["total"]))],
+                 "does not lie aligned below 2\\^55")):
+            with self.subTest(name), self.assertRaisesRegex(ValueError, reason):
+                matrix.checked_calls(request, calls, {**code, "total": [2**60, [1]]} if "2^60" in name else code)
+        matrix.kept_at_most(["total: Array, keeps x0 to x30", "bump: Exact", "top: Calls, keeps x18 to x30, with b loaded"])
+        with self.assertRaisesRegex(ValueError, "top: the claim keeps x19 to x30 only"):
+            matrix.kept_at_most(["top: Calls, keeps x19 to x30, with b loaded"])
+
     def test_no_claim_stays_uncompared(self):
         """The request forgets to ask for a claim, of an array or of a scalar function. Then nothing compares it."""
         array = ("layout Demo from image using AAPCS64\ndef total (xs : List (BitVec 64)) : BitVec 64 := 0\n"
@@ -559,6 +679,9 @@ certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi
         self.assertEqual(matrix.rests(dict(attempt=2, proof_size=size)),
                          "This pass rests on a proof in the author file. This proof has 12 lines, counting the `theorem` declarations and "
                          "what follows `by`. Lean has checked it. It adds no assumption to those that every pass has.\n")
+        self.assertEqual(matrix.rests(dict(attempt=2, proof_size=dict(lines=14, theorems=0), proofs=[[1, 2], [3, 4]])),
+                         "This pass rests on proofs in the author file. Together they have 14 lines after `by`. Lean has checked "
+                         "them. They add no assumption to those that every pass has.\n")
         # In pass 1 the tool makes the proof. Lemmas in the file are not used.
         self.assertEqual(matrix.rests(dict(attempt=1, proof_size=size)), "")
         self.assertEqual(matrix.rests({}), "")
@@ -859,11 +982,87 @@ certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi
         self.assertIn("the code of every function that is called is in memory exactly as in this program file",
                       summary({**report, "calls": True}))
         # With the call graph: each caller, the functions it runs, at their addresses.
-        named = summary({**report, "calls": True, "reaches": {"f": ["g"]}, "addresses": {"f": 0x140, "g": 0x110}})
-        self.assertIn("f calls these functions, directly or through others: g at 0x110. Each of them has its own "
+        named = summary({**report, "calls": True, "reaches": {"f": ["g"]}, "addresses": {"f": 0x1000140, "g": 0x1000110}})
+        self.assertIn("f calls these functions, directly or through others: g at 0x1000110. Each of them has its own "
                       "certificate in this run. The certificate of f assumes that the code of all of them is in memory "
-                      "exactly as in this program file, at the same addresses.", named)
+                      "exactly as in this program file, at the same addresses. Their results are not assumed: this run proves each of "
+                      "them against its own model.\n", named)
+        self.assertNotIn("other addresses", named)
+        filed = summary({**report, "calls": True, "reaches": {"f": ["g"]}, "addresses": {"f": 0x1000140, "g": 0x1000110},
+                         "files": {"elf": "calls.elf", "elf_sha256": "ab", "author": "a.lean", "author_sha256": "cd",
+                                   "head": "h", "local": False}})
+        self.assertIn("in calls.elf (sha256 ab). It does not cover functions at other addresses in this file, even if "
+                      "they call one of these. It does not cover another build", filed)
+        self.assertIn("It ends at or below 2^55. What the function may write", named)
+        self.assertNotIn("If you build one of them again", named)
+        self.assertIn('"Every call" means every call that meets the conditions, from anywhere in the program, not only '
+                      "from the functions named here.", named)
+        self.assertIn("the return address in X30 lies outside the code of this function and of every function that "
+                      "it calls, and below 2^55.", named)
         self.assertNotIn("includes the code of every function it reaches", named)
+        self.assertNotIn("can run code of these functions", named)
+        self.assertIn("This pass is about runs without interruption. An interruption while a called function runs is "
+                      "not covered either.", named)
+        self.assertNotIn("number of steps", named)
+        # A scalar caller without a frame: no stack sentence, no example state.
+        self.assertNotIn("conditions on the stack must hold every time", named)
+        self.assertNotIn("example state", named)
+        framed = summary({**report, "calls": True, "reaches": {"f": ["g"]}, "frames": {"f": 32}})
+        self.assertIn("The conditions on the stack must hold every time f is called, even if it then uses no stack "
+                      "and calls no other function.", framed)
+        checked = summary({**report, "calls": True, "reaches": {"f": ["g"]}, "frames": {"f": 32}, "accepted": {
+            **report["accepted"], "satisfiable": ["X.Concrete.f.scalarCase.satisfiable"]}})
+        self.assertIn("Lean checked that at least one start state meets all conditions that the certificate of "
+                      "f itself contains (`X.Concrete.f.scalarCase.satisfiable`).", checked)
+        both = {**report, "calls": True, "reaches": {"f": ["g"]}, "accepted": {
+            **report["accepted"], "satisfiable": ["X.Concrete.f.scalarCase.satisfiable"]}}
+        words = "f itself contains, not those of the second theorem (`X.Concrete.f.scalarCase.satisfiable`)."
+        self.assertIn(words, summary({**both, "interrupted": dict(symbols=["f"], missing={})}))
+        self.assertNotIn(words, summary({**both, "interrupted": dict(symbols=[], missing={})}))
+        self.assertNotIn("not covered either", summary({**report, "calls": True, "reaches": {"f": ["g"]},
+                                                        "interrupted": dict(symbols=["f"], missing={})}))
+
+    def test_summary_of_an_array_caller(self):
+        """R3's words (batch2-words.md part 2): the stack on every path, the bytes used together, the example state."""
+        report = dict(stage="complete", status="pass", abi="array", calls=True, reaches={"s": ["t"]},
+                      addresses={"s": 0x1000140, "t": 0x1000110}, apart=["s"], frames={"s": 16}, accepted={
+            "certificates": [{"theorem": f"Demo.{n}.certified", "model": n} for n in "ts"],
+            "claims": ["t: Array", "s: ArrayCalls"],
+            "theorems": ["Demo.t.certified", "Demo.s.certified", "X.Concrete.s.emptyCase.witnessed",
+                         "X.Concrete.s.oneCase.witnessed"]})
+        text = summary(report)
+        self.assertIn("The conditions on the stack must hold every time s is called, even if it then uses no stack "
+                      "and calls no other function.", text)
+        self.assertNotIn("for example for an empty array", text)
+        self.assertIn("The tool built one example state, with an array of one element, in which these conditions "
+                      "hold together (X.Concrete.s.oneCase.witnessed). It is not a run of your program, and it does "
+                      "not show that your callers meet the conditions.", text)
+        self.assertNotIn("emptyCase", text)
+        self.assertIn("The function restores SP and X18 through X30. s and the functions it calls use these 16 bytes "
+                      "together. The call of s itself leaves every byte that the program can read, apart from those 16 stack bytes, "
+                      "as it was before. The contents of those 16 bytes on return are not specified.", text)
+        self.assertNotIn("Their contents", text)
+        self.assertIn("so spilled values, including secrets, can remain there, also those of the called functions.",
+                      text)
+        # With the satisfiable theorem that accept.lean compared: that one is named, not the witness.
+        met = summary({**report, "accepted": {**report["accepted"], "satisfiable": ["X.Concrete.s.oneCase.satisfiable"]}})
+        self.assertIn("Lean checked that at least one start state, with at least one element in the array, meets all "
+                      "conditions that the certificate of s itself contains (`X.Concrete.s.oneCase.satisfiable`). The tool "
+                      "built that state. It is not a run of your program, and it does not show that your callers meet "
+                      "the conditions. Conditions below that are not part of the certificate, for example that no "
+                      "other thread changes the memory, are not covered by this check.", met)
+        self.assertNotIn("The tool built one example state", met)
+        self.assertNotIn("witnessed", met)
+        # Another function's theorem does not count.
+        other = summary({**report, "accepted": {**report["accepted"], "satisfiable": ["X.Concrete.t.oneCase.satisfiable"]}})
+        self.assertNotIn("Lean checked that at least one start state", other)
+        # Without a checked example state, no sentence about it.
+        bare = {**report, "accepted": {**report["accepted"], "theorems": ["Demo.t.certified", "Demo.s.certified"]}}
+        self.assertNotIn("example state", summary(bare))
+        # A frame without calls keeps the old words.
+        alone = summary({**report, "reaches": {}, "calls": False})
+        self.assertIn("can remain there.", alone)
+        self.assertNotIn("use these 16 bytes together", alone)
 
     def test_summary_names_interrupted_results(self):
         report = dict(stage="complete", status="pass", abi="scalar", accepted={
@@ -890,6 +1089,28 @@ certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi
             self.assertTrue((Path(__file__).parents[3] / path).is_file(), path)
         self.assertIn("NO RESULT FOR INTERRUPTED RUNS of g: word 0 (0xf81f0ffe, strPre): no retry proof for this", text)
         self.assertIn("NO RESULT FOR INTERRUPTED RUNS of h: word 0 (0xf81f0ffe, strPre) in g, which it reaches: no", text)
+
+    def test_summary_names_interrupted_callers(self):
+        """Interruptions inside a called function: only for a caller, with its own frame, and never beside the opposite."""
+        report = dict(stage="complete", status="pass", abi="scalar", calls=True, reaches={"f": ["g"], "h": ["g"]}, frames={"f": 16},
+                      addresses={"f": 0x1000100, "g": 0x1000200, "h": 0x1000300}, accepted={
+            "certificates": [{"theorem": f"Demo.{n}.certified", "model": n} for n in "fgh"],
+            "claims": [f"{n}: Scalar" for n in "fgh"]})
+        without = "This pass is about runs without interruption."
+        text = summary({**report, "interrupted": dict(symbols=["f", "g", "h"], missing={})})
+        self.assertIn('For f, this also covers interruptions while a function that it calls is running. "First return" then means '
+                      "the return of f to its own caller. What this theorem asks of the declared memory also holds for the code of "
+                      "every function that f calls, directly or through others, and for the 16 bytes below SP that they use "
+                      "together. It covers these functions only while they run for f. For h, this also", text)
+        self.assertIn("function that h calls, directly or through others. It covers these functions only while they run for h. "
+                      "The tool does not check", text)
+        self.assertNotIn("For g, this also covers", text)
+        self.assertNotIn(without, text)
+        gap = dict(function="g", word=0, instruction="0xf81f0ffe, strPre", reason="no retry proof for this instruction")
+        text = summary({**report, "interrupted": dict(symbols=["f"], missing={"g": gap, "h": gap})})
+        self.assertNotIn("For h, this also covers", text)
+        self.assertEqual(text.count(without), 1)
+        self.assertNotIn("this also covers interruptions", summary(report))
 
     def test_summary_names_scalar_and_array_witnesses(self):
         report = dict(stage="complete", status="pass", abi="array", scalar_functions=["f"], accepted={
@@ -1972,7 +2193,8 @@ class InterruptedTogetherTests(unittest.TestCase):
             "claims": [f"{n}: Scalar" for n in "fg"]})
         one = summary({**report, "interrupted": dict(symbols=["f"], missing={})})
         two = summary({**report, "interrupted": dict(symbols=["f", "g"], missing={})})
-        self.assertIn("It does not promise that the execution returns. The tool does not check that all these "
+        self.assertIn("It does not promise that the execution returns. About an execution that never returns, it "
+                      "says nothing. The tool does not check that all these "
                       "conditions can hold at the same time for your function. If they can't, the second theorem says "
                       'nothing. Read "Interrupted runs" in docs/MATRIX.md before you rely on it.\n', one)
         self.assertIn("for your functions. If they can't, the second theorems say nothing. Read \"Interrupted runs\"",

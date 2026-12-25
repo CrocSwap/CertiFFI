@@ -201,7 +201,7 @@ class Slots:
         if not (access and access.store):
             lines += self._carry(i, pre, post)
         if frame_pointer(row):
-            written = register_step(i, row, pre)["g_rhs"]
+            written = register_step(word, row, pre)["g_rhs"]
             head = f"{pre}.g.setIfInBounds 29 "
             if not written.startswith(head):
                 raise Gap(word, row.tag, "spill", "unexpected form of the frame pointer step")

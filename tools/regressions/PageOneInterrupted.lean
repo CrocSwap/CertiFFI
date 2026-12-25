@@ -1,7 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 /-
-This regression file has no module header, and nothing imports it. It is the only file that imports
-two program folders: `CertiFFI/Programs/PageOne`, whose example `plain` is `mov x0, x1; ret`,
+This regression file has no module header, and nothing imports it. Like `CallerInterrupted.lean` it
+imports two program folders: `CertiFFI/Programs/PageOne`, whose example `plain` is `mov x0, x1; ret`,
 and `CertiFFI/Programs/Signer`.
 The example here runs on the signer's kernel record, machine and memory image, not on ones of its own.
 Those two instructions are the end of a C++ library function inside the signer image. The file states

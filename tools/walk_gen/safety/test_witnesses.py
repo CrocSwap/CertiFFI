@@ -3,6 +3,8 @@
 from dataclasses import replace
 import unittest
 
+from .call_graph import Call
+from .certification import _witness_modules
 from .linked import Function
 from .test_transfer import listing
 from .typed_spec import Interface
@@ -21,6 +23,82 @@ def show(functions, roles):
 def framed(role, size):
     object.__setattr__(role, "frame", size)
     return role
+
+
+def code(name, pc):
+    where = f"_root_.Example.Group.Unit.{name}"
+    return f"⟨{pc}#64, {where}.listing, {where}.width⟩"
+
+
+def calling(leaf_role, top_role, tag="bl"):
+    """`top` at 4100 calls `leaf` at 4096."""
+    top = replace(symbol("top", 4100), calls=(Call("top", 0, tag, 4096, "leaf"),))
+    return show([symbol("leaf", 4096), top], {"leaf": leaf_role, "top": top_role})
+
+
+def case(text, fn, kind):
+    body = text[text.index(f"namespace {fn}\n"):]
+    return body[body.index(f"namespace {kind}Case\n"):body.index(f"end {kind}Case\n")]
+
+
+class SatisfiableTest(unittest.TestCase):
+    """A caller proves that one start state meets every premise of its claim (boss D4164 a). accept.lean states it
+    again from the request; here only the text of the generator is checked."""
+
+    def test_array_caller(self):
+        text = calling(Interface(0, 0, 1), Interface(0, 0, 1, frame=16, calls=True))
+        self.assertEqual(text.count("theorem satisfiable"), 1)
+        one = case(text, "top", "one")
+        self.assertIn(f"theorem satisfiable : Claim.ArrayCalls.Satisfiable 8 {code('top', 4100)}\n"
+                      f"    [{code('leaf', 4096)}] 0 false 1 16 :=\n", one)
+        self.assertIn("⟨jointPlan, machine, start 1, [7], loadedHere, machineSafe, Platform.Linked.det checked, "
+                      "entered 1, stopLow, rfl,\n", one)
+        self.assertIn("⟨oneInput.1, oneInput.2, oneInput.3, oneInput.4⟩, by decide, stackByteGrant 1, stackEntry 1, "
+                      "oneApart⟩", one)
+        self.assertNotIn("satisfiable", case(text, "top", "empty"))
+        # Every piece of the proof is stated before, in the namespace of the caller.
+        before = text[text.index("namespace top\n"):text.index("theorem satisfiable")]
+        for piece in ("theorem loadedHere : Linked image jointPlan machine", "theorem machineSafe",
+                      "theorem entered (n : Nat)", "theorem stackEntry (n : Nat)", "theorem stackByteGrant (n : Nat)",
+                      "theorem oneInput : Input (start 1) [7]", "theorem oneApart"):
+            self.assertIn(piece, before)
+
+    def test_scalar_caller(self):
+        text = calling(Interface(0, 0), framed(Interface(0, 0), 16))
+        self.assertEqual(text.count("theorem satisfiable"), 1)
+        scalar = case(text, "top", "scalar")
+        self.assertIn(f"theorem satisfiable : Claim.Calls.Satisfiable {code('top', 4100)}\n"
+                      f"    [{code('leaf', 4096)}] 16 :=\n", scalar)
+        self.assertIn("⟨jointPlan, machine, start, loadedHere, machineSafe, Platform.Linked.det checked, entered, "
+                      "stopLow, rfl,\n    stackByteGrant, stackEntry⟩", scalar)
+
+    def test_tail_caller(self):
+        text = calling(Interface(0, 0), Interface(0, 0), tag="jump")
+        self.assertEqual(text.count("theorem satisfiable"), 1)
+        self.assertIn(f"theorem satisfiable : Claim.Scalar.Satisfiable {code('top', 4100)}\n"
+                      f"    [{code('leaf', 4096)}] :=\n  ⟨jointPlan, machine, start, loadedHere, "
+                      "(Platform.Linked.safe checked), Platform.Linked.det checked, entered, stopLow, rfl⟩",
+                      case(text, "top", "scalar"))
+
+    def test_no_caller(self):
+        text = show([symbol("spill", 0x2000), symbol("walk", 4096)],
+                    {"spill": framed(Interface(0, 0), 16), "walk": Interface(0, 0, 1)})
+        self.assertNotIn("satisfiable", text)
+        cases = _witness_modules("Example.Group", "Example.Author", text)["Cases"]
+        self.assertNotIn("CallSafety.Claim", cases)
+        self.assertNotIn("CallSafety.ArrayCalls", cases)
+
+    def test_modules(self):
+        """The statement stays among the examples, beside the import of its definition."""
+        for top, module in ((Interface(0, 0, 1, frame=16, calls=True), "ArrayCalls"),
+                            (framed(Interface(0, 0), 16), "ArrayCalls")):
+            leaf = Interface(0, 0, 1) if top.length is not None else Interface(0, 0)
+            with self.subTest(module):
+                made = _witness_modules("Example.Group", "Example.Author", calling(leaf, top))
+                self.assertIn(f"import CertiFFI.Card.Entry.CallSafety.{module}\nimport Example.Group.Gen.Image\n",
+                              made["Cases"])
+                self.assertEqual(made["Cases"].count("theorem satisfiable"), 1)
+                self.assertNotIn("satisfiable", made["Witnesses"])
 
 
 class WitnessTest(unittest.TestCase):

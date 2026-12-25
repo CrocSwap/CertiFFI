@@ -2,8 +2,9 @@
 """Assemble checked instruction paths for symbols declared in a Lean source."""
 import re
 
-from . import (array_fold, divide_value, exit_spec, known_call, known_return, linked, record_spec, scalar, scalar_flow,
-               scalar_path, struct_flow, struct_spec, table_lookup, table_spec, typed_spec, value_loop, witnesses, write_spec)
+from . import (array_fold, call_paths, divide_value, exit_spec, known_call, known_return, linked, record_spec, scalar,
+               scalar_flow, scalar_path, struct_flow, struct_spec, table_lookup, table_spec, typed_spec, value_loop,
+               witnesses, write_spec)
 from .compose import Gap, compose, scalar_imports
 from . import local_dispatch
 from .compose_render import branch_check
@@ -24,6 +25,12 @@ def plan(fn, interface):
     if isinstance(interface, struct_spec.StructInterface):
         return struct_flow.program(fn.rows, interface.scalar_inputs)
     ptr, bound = interface.input, interface.length
+    if getattr(interface, "calls", False) and not known_return.returns(fn):
+        # The header has no loop clause, so without a frame it is that of a search.
+        raise ValueError(f"in {fn.name}: expected frame 0. Only an array function that calls others with bl can have a frame")
+    if bound is None or getattr(interface, "calls", False):
+        if call_paths.selects(fn, interface):
+            return call_paths.plan(fn, interface)
     if isinstance(interface, record_spec.RecordInterface):
         return compose(fn.rows, inputs={ptr: "ptr", bound: "n", interface.selector: "key"},
                        count_reg=bound)
@@ -149,6 +156,8 @@ def form(text):
         return "values"
     if record_spec.declared(text):
         return "record"
+    if typed_spec.array_caller(text):
+        return None
     return "search" if exit_spec.matches(text) else write_spec.form(text)
 
 
@@ -217,8 +226,12 @@ def generate(elf, source, namespace, *, author_module=None, author_namespace="")
              if local_dispatch.selects(fn.rows, interfaces[name])}
     paths = _paths(namespace, layout, functions, programs, finish=record, local=local)
     reductions, contracts = [], {}
+    # Callers with branches or with an array. They use the certificate of some callees and nothing else of them.
+    branching = {name for name, fn in functions.items() if not record and call_paths.selects(fn, interfaces[name])}
     # Callees that return to a certified caller. They get more theorems.
-    called = {call.callee for fn in functions.values() for call in fn.calls if not call.tail}
+    called = {call.callee for name, fn in functions.items() for call in fn.calls if not call.tail
+              and not (name in branching and call_paths.by_certificate(interfaces[call.callee]))}
+    public = {}    # Contracts of the array functions, for the callers in `branching`.
     for name, fn in functions.items():
         program = programs[name]
         try:
@@ -227,8 +240,17 @@ def generate(elf, source, namespace, *, author_module=None, author_namespace="")
                     if site.callee in local:
                         raise Gap(site.word, site.tag, "call", f"in {name}: {site.callee} looks up a table on its "
                                   "stack. A caller that continues after such a function is not supported yet")
+                    if site.callee in branching and name not in branching:
+                        raise Gap(site.word, site.tag, "call", f"in {name}: {site.callee} has branches around its calls "
+                                  "or takes an array. A caller that continues after it is not supported yet")
+                if name in branching:
+                    _, body = call_paths.reduction(call_paths.Paths(
+                        fn, interfaces[name], {**contracts, **public}, namespace, layout, program, author_namespace))
+                    reductions.append(section(f"{namespace}.{layout}.{name}", body))
+                    continue
                 contracts[name], body = known_return.reduction(
-                    known_return.Returning(fn, interfaces[name], contracts, namespace, layout, program), name in called)
+                    known_return.Returning(fn, interfaces[name], contracts, namespace, layout, program, author_namespace),
+                    name in called)
             elif fn.calls:
                 known_call.refuse_frames(fn, interfaces)
                 child = contracts.get(fn.calls[0].callee)
@@ -236,9 +258,11 @@ def generate(elf, source, namespace, *, author_module=None, author_namespace="")
                     raise Gap(fn.calls[0].word, fn.calls[0].tag, "call",
                               f"in {name}: {fn.calls[0].callee} must take and return scalars")
                 contracts[name], body = known_call.reduction(
-                    known_call.Tail(fn, interfaces[name], child, namespace, layout, program))
+                    known_call.Tail(fn, interfaces[name], child, namespace, layout, program, author_namespace))
             else:
                 body = _reduction(fn, interfaces[name], program)
+                if branching and interfaces[name].length is not None:
+                    public[name] = call_paths.array_contract(fn, interfaces[name])
                 if interfaces[name].length is None and name not in local:
                     contracts[name] = known_call.leaf(fn, interfaces[name],
                                                       scalar.reduction(fn.rows, interfaces[name], program)[0])
@@ -260,8 +284,11 @@ def generate(elf, source, namespace, *, author_module=None, author_namespace="")
         imports.append(divide_value.LIBRARY)
     if any(fn.calls for fn in functions.values()):
         imports.append(known_call.LIBRARY)
-    if called:
+    if called or branching:
         imports.append(known_return.LIBRARY)
+    if branching:
+        # Not Claim itself: acceptance allows no direct import of it, and PathCalls brings it (through ComesBack).
+        imports += [call_paths.LIBRARY]
     if record:
         imports.append("CertiFFI.Card.Entry.CallSafety.LoopCompare")
     if any(getattr(abi, "frame", 0) for abi in interfaces.values()):
@@ -317,9 +344,12 @@ def _witness_modules(namespace, author_module, body, *, platform="PlatformEntry"
     cases = "".join(cases) + body[at:]
     if scopes or not results or ".certified" in cases or len(results) != len(re.findall(r"^def Result\b", cases, re.M)):
         raise ValueError("the examples are not separate from the certificate")
+    # A caller states that its claim can be met; the statements are in the module of `Claim.ArrayCalls`.
+    claims = ("import CertiFFI.Card.Entry.CallSafety.ArrayCalls\n"
+              if re.search(r"Claim\.(ArrayCalls|Calls|Scalar)\.Satisfiable", cases) else "")
     return {"Cases": f"""/- SPDX-License-Identifier: Apache-2.0 -/
 import CertiFFI.Card.Entry.CallSafety.{platform}
-import {namespace}.Gen.Image
+{claims}import {namespace}.Gen.Image
 
 noncomputable section
 {cases.rstrip()}

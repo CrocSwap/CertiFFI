@@ -190,6 +190,27 @@ scoped macro "certify" fn:ident "(" xs:ident ":" &"roArray" ty:term:max bits:(nu
       all_goals intros
       ($proof:tacticSeq))
 
+/-- An array function that calls others: a frame and no loop clause. Its loops, if any, are in the functions that
+it calls, whose certificates the generated `prove` finds by name. The one goal left is the value. -/
+scoped macro "certify" fn:ident "(" xs:ident ":" &"roArray" ty:term:max bits:(num)? "@"
+    input:ident &"length" len:ident ")" &"returns" result:ident &"frame" frame:num
+    &"keeps" &"abi" "models" model:ident "by" proof:tacticSeq : command => do
+  let (img,spec,prove,out) ← kit fn
+  let a ← registerNumber input
+  let l ← registerNumber len
+  let b ← registerNumber result
+  if a.raw.isNatLit? == l.raw.isNatLit? then
+    Macro.throwErrorAt len "the bound and array require distinct input registers"
+  if frame.raw.isNatLit? == some 0 then
+    Macro.throwErrorAt frame "an array function without a loop clause calls others and needs a frame"
+  let desc ← `(term| (⟨$a,some $l,$b,$frame⟩ : Shape))
+  let elem ← elementType ty bits
+  let _ := xs
+  `(command| theorem $out : $spec $img $desc ($model : List $elem → Word) := by
+      refine $prove $img $desc $model rfl ?_
+      all_goals intros
+      ($proof:tacticSeq))
+
 scoped syntax "certify" ident "(" ident ":" &"roArray" term:max (num)? "@"
   ident &"length" ident ")" ("(" ident ":" term:max (num)? "@" ident ")")+
   &"returns" ident &"frame" num &"keeps" &"abi"

@@ -8,7 +8,7 @@ Use Python 3.11 or later and the pinned Lean toolchain in the root of a clean Ce
 
 ## Choose a header
 
-Each row shows the arguments and return clause after `certify Demo.symbol`. Use the names of your arguments and the registers from the function. Add `frame 0 keeps abi` (for a scalar function that stores below SP, see [Stack frames](#stack-frames)), the loop clause where shown, and `models NAME`. A matching header lets the checker try the instructions.
+Each row shows the arguments and return clause after `certify Demo.symbol`. Use the names of your arguments and the registers from the function. Add `frame 0 keeps abi` (for a scalar function that stores below SP, see [Stack frames](#stack-frames), and for a function that calls others, see [Several functions and calls between them](#several-functions-and-calls-between-them)), the loop clause where shown, and `models NAME`. A matching header lets the checker try the instructions.
 
 | Operation | Arguments and return clause | Loop clause |
 | --- | --- | --- |
@@ -846,7 +846,7 @@ The caller's certificate is about the program file that contains both functions.
 
 Limits of a call by a final branch. The tool stops with a message for each of them:
 
-- The caller is straight-line code, and the branch is its only exit. The called function may contain comparisons.
+- The caller is straight-line code, and the branch is its only exit. The called function may contain comparisons. Only a caller that continues after `bl` and returns with `ret` may have branches, see below.
 - Both functions take register words and return a word in X0, with `frame 0` and no use of the stack. A function with a [stack frame](#stack-frames) can be certified in the same file, but it cannot take part in such a final call. It can be called with `bl`, see below.
 - A caller that continues after the call (`bl`) has its own rules, see below. At `-O1`, GCC often compiles a final call this way.
 - The caller must leave X18 to X30 and SP unchanged, like every function that keeps `abi`.
@@ -866,11 +866,11 @@ certify Demo.once (x : U @ x0) returns x0 frame 16 keeps abi
   models once
 ```
 
-`once` must save X30, because `bl` overwrites it. So it has a stack frame. The number after `frame` counts the bytes below SP at entry that the function **and the functions it calls** use together. At each call, add what the function has on the stack there and the `frame` of the called function. The largest sum counts, or its own frame if that is larger. If the number is wrong, the message gives the right one. The caller of `once` must provide that much stack. The stack bytes of the called functions are not cleared either. `--interrupted` can be used for these functions, too.
+`once` must save X30, because `bl` overwrites it. So it has a stack frame. The number after `frame` counts the bytes below SP at entry that the function **and the functions it calls** use together. At each call, add what the function has on the stack there and the `frame` of the called function. The largest sum counts, or its own frame if that is larger. If the number is wrong, the message gives the right one. The caller of `once` must provide that much stack. The stack bytes of the called functions are not cleared either. `--interrupted` can be used for these functions, too, also if they have branches or an array. It then also covers interruptions while a called function is running.
 
 Rules for a function that uses `bl`:
 
-- The code between the calls is straight-line. A called function has no conditional branch either. CSEL and CSET are fine.
+- The caller may have conditional branches (`B.cond`, `CBZ` or `CBNZ`) before, between and after its calls, so a call may lie on some of its paths only. It may have no loop and at most 16 paths from its entry to a `ret`. Each path gets its own proof. A branch may not depend on the result of a call, or on the address of the stack or of an array. A called function that calls nothing itself may have one conditional branch (`B.cond`, `CBZ` or `CBNZ`), but no loop. Its two ways may join again. Only a straight-line caller can call such a function for now. A function that calls it may in turn be called with `bl`. `TBZ` and `TBNZ` are not supported here yet. CSEL and CSET are no branches, so any number of them is fine.
 - All arguments and results of the called functions are full 64-bit words.
 - The function restores X30 before `ret`, and keeps X19 to X29 and SP like every function with `keeps abi`. It does not write X18. It may set up a frame pointer with `mov x29, sp`.
 - After a call, the function reads only the result and registers that the called function keeps. The checker counts every register from X0 up to the highest one below X18 that the called function, or a function below it, writes as changed, also one that it does not write itself. GCC sometimes knows better and keeps a value in such a register. Then the checker stops although the program is right. The option `-fno-ipa-ra` can help.
@@ -885,14 +885,42 @@ Rules for a function that uses `bl`:
 | reads xN, which F may have changed | The checker knows the value of xN after the call only if F and the functions below it write no register from xN up to X17. The compiler may have relied on more, see above. Hand-written assembly may also break the calling convention. |
 | reads xN, which is neither an argument nor computed here | An argument is missing in the header, or the code reads a register that nobody has set. |
 | xN is saved after a call that may have changed it | The function must save the register before the call. |
-| F has a conditional branch | Not supported yet for a function that is called with `bl`. A comparison compiled to CSEL or CSET is no branch and is fine. |
-| F has more control flow than one conditional branch | Not supported yet for a function that is called with `bl`. Such a function may have no conditional branch at all. |
+| F has other control flow than one `b.cond`, `cbz` or `cbnz` | Not supported yet for a function that is called with `bl`. Compilers use `tbz` and `tbnz` to test one bit or the sign. A comparison compiled to CSEL or CSET is no branch and is fine. |
 | F ends in a direct branch to another function | Not supported yet for a function that is called with `bl`. |
 | a function that continues after one call cannot end in a direct branch to another function yet | See the last rule. |
-| a function that continues after a call must be straight-line for now | The caller has a branch or a loop. Not supported yet. |
+| a function that continues after a call must be straight-line for now | The caller has other control flow than `B.cond`, `CBZ` or `CBNZ`, and none of these. Not supported yet. A caller with such a branch is checked by the rules above. |
 | F has an argument or a result narrower than 64 bits | Not supported yet for a function that is called with `bl`. |
 | F looks up a table on its stack | Not supported yet for a function that is called with `bl`. |
 | the result depends on the address of the stack | Not supported. |
+
+**A caller with an array.** A function that reads an array may hand the whole array to a certified array function with `bl`, as `some_total` calls `total`. Its header has a frame and no `loop` clause:
+
+```lean
+def total (xs : List U) : U := xs.foldl (· + ·) 0
+def some_total (xs : List U) : U := if BitVec.ofNat 64 xs.length = 0 then 7 else total xs + 1
+
+certify Demo.total (a : roArray U @ x0 length x1) returns x0 frame 0 keeps abi
+  loop a.prefix p => total p
+  models total
+
+certify Demo.some_total (a : roArray U @ x0 length x1) returns x0 frame 16 keeps abi
+  models some_total
+```
+
+The matching C, compiled with gcc -O2, has `total` in a file of its own. In one file gcc copies it into `some_total`, and then there is no call:
+
+```c
+// total.c
+#include <stdint.h>
+uint64_t total(const uint64_t *a, uint64_t n) { uint64_t s = 0; for (uint64_t i = 0; i < n; i++) s += a[i]; return s; }
+
+// some_total.c
+#include <stdint.h>
+uint64_t total(const uint64_t *a, uint64_t n);
+uint64_t some_total(const uint64_t *a, uint64_t n) { if (n == 0) return 7; return total(a, n) + 1; }
+```
+
+`frame` must be more than 0. The pass states the claim `ArrayCalls`, for example `some_total: ArrayCalls, keeps x4 to x30, with total loaded`. Its conditions are those of a [stack frame](#stack-frames), and also: the array and the lent stack bytes must not overlap, and the code of every function that it reaches is loaded. They must hold for every call, also if it takes a path without a call of another function. The called function gets the same array: the same element size, the same start and `length` registers, not `endAt`. If pass 1 leaves a goal open, for example for the model `if xs = [] then 7 else total xs + 1`, which tests the list where the program tests the length, the tool writes `Author-pass2.lean`. With several certify lines, each of them gets ` by` and the steps of pass 1. A line whose function did not pass also gets its open goal as a comment. Write your proof after its steps. Pass 2 needs a proof for every certify line, also for one that passed. Recursion stops the run.
 
 ### Comparisons
 
@@ -1212,7 +1240,7 @@ The exact statement of a pass is called `Spec`. The generator writes it. Lean pr
 - **Register values.** The memory attribute register that is used for the program's own memory uses no reserved encodings and none that need a missing feature. That is MAIR_EL2 if Linux runs at EL2 in host mode (VHE), as on our GB10, and MAIR_EL1 otherwise. The other memory attribute registers may hold any value. Firmware leaves the EL3 controls for GCS, SME and permission indirection at zero. The sizes and counts that the processor reports are within the architecture's limits.
 - **Model.** The proof reads the current page tables on every access. It does not model outdated TLB entries. That is why there is the condition on `madvise(MADV_DONTNEED)` and cached pages above. The Linux version we use also lacks the fix for a fault that no condition on the program helps against, see [Linux versions with known faults](#linux-versions-with-known-faults). We assume that this fault does not happen. Our model treats the physical addresses 0x2C000000 to 0x2C00FFFF and 0x3C000000 to 0x3C00FFFF as devices, so no page table and no page mapped in the program's address range may lie there.
 
-What the theorem asks for is stated exactly in `Spec`, in `Gen.Image.lean` in the output directory. Our library states it in CertiFFI/Card/Entry/CallSafety/Claim.lean, for structs in StructClaim.lean beside it, and the definitions used there. `Called` asks for the code, the processor and the system. `Returns` and `Stops` ask for the return address. The definition for each form of the `certify` line asks for its arrays, structs, tables, stack frame and written memory. `At` in CertiFFI/Card/Walk/Region.lean, which `Called` uses, is only the part about the processor, the system and the code in memory.
+What the theorem asks for is stated exactly in `Spec`, in `Gen.Image.lean` in the output directory. Our library states it in CertiFFI/Card/Entry/CallSafety/Claim.lean, for structs in StructClaim.lean and for a function with an array that calls others in ArrayCalls.lean beside it, and the definitions used there. `Called` asks for the code, the processor and the system. `Returns` and `Stops` ask for the return address. The definition for each form of the `certify` line asks for its arrays, structs, tables, stack frame and written memory. `At` in CertiFFI/Card/Walk/Region.lean, which `Called` uses, is only the part about the processor, the system and the code in memory.
 
 **What we assume beside the theorem.** The theorem does not ask for these three points, because our model does not contain Arm's rules for them. The three points below are not the only assumptions of this kind. The README lists more under [What you still have to trust](../README.md#what-you-still-have-to-trust). They apply to every pass, unless an item there says otherwise. Two examples: our Arm model assumes more order between memory accesses than Arm guarantees, and a real chip can have faults that our model doesn't have.
 
@@ -1220,7 +1248,7 @@ What the theorem asks for is stated exactly in `Spec`, in `Gen.Image.lean` in th
 - **Code that the program loaded itself.** If the program itself put the code into memory, for example with its own loader or unpacker, it must have called `__builtin___clear_cache` on it before the call.
 - **Page tables and system registers.** Linux follows Arm's rules for them, for example for the Contiguous bit, for tables that several cores share, and for changes to them. We know of one fault against this, see [Linux versions with known faults](#linux-versions-with-known-faults). We assume that it does not happen.
 
-The examples show that the assumptions can hold together. For a straight-line scalar function they run one input. An array reduction runs on an empty array and a singleton. [Value-dependent loops](#value-dependent-loops) have separate cases for scalar and array inputs. A record fold runs the empty case and two single-row cases with matching and nonmatching selectors. For an element-wise write the examples use empty and two-element arrays. With `disjointOrSame` they also test a two-element update in place. An overlapping add runs three words with live reads, and the fixed case runs one four-word array. A search runs an empty input, one that stops at its second element and one that is read to the end. A function on structs runs with every struct present, and once for each combination of `or null` arguments that are 0.
+The examples show that the assumptions can hold together. For a straight-line scalar function they run one input. An array reduction runs on an empty array and a singleton. [Value-dependent loops](#value-dependent-loops) have separate cases for scalar and array inputs. A record fold runs the empty case and two single-row cases with matching and nonmatching selectors. For an element-wise write the examples use empty and two-element arrays. With `disjointOrSame` they also test a two-element update in place. An overlapping add runs three words with live reads, and the fixed case runs one four-word array. A search runs an empty input, one that stops at its second element and one that is read to the end. A function on structs runs with every struct present, and once for each combination of `or null` arguments that are 0. For a function that calls others, the tool builds one start state that meets the conditions. If the function takes an array, this array has at least one element in that state.
 
 ## Interrupted runs
 
@@ -1256,7 +1284,7 @@ The exact conditions are `Entry` and `Physical` in `CertiFFI/Card/Entry/Interrup
 - Nobody unmaps, re-protects or truncates the declared memory or its file. It was not given up with `MADV_FREE` and left unwritten since, and it is not in a `userfaultfd` range.
 - No virtual machine has run on this computer since it was started. A virtual machine can leave a flag of the debug communications channel set on a processor core. This is a hidden setting, and the theorem needs it to be the same after each interruption as at the start of the call. We have not checked every other setting. The theorem may then no longer apply.
 
-**A worked example.** We have one worked example for a small function; in it, all these conditions hold together, for any number of interruptions. It is `mov x0, x1; ret`, a function of two instructions that returns its second argument and uses no arrays, tables or stack; every interruption comes between the two. The example shows that the conditions don't contradict each other. It does not show that they can hold for a function that uses arrays, tables or a stack frame, or in a run with page faults. It also does not show that a real Linux system meets them: the machine in it is constructed by hand, not measured on a GB10. Its page tables and its description of the Linux process were first built for the signing program. A single return instruction (`ERET`), placed on a page the program can read, stands in for the whole Linux kernel, and from the second interruption on, the kernel gives back the same state each time. The README describes six more examples: four for the signer's comparator, one of them with a page fault, and two for the signing function. They are built from the same parts, so the examples are not independent: a mistake in those parts would sit in all of them.
+**Two worked examples.** We have worked examples for two small functions; in each, all these conditions hold together, for any number of interruptions. The first is `mov x0, x1; ret`, a function of two instructions that returns its second argument and uses no arrays, tables or stack; every interruption comes between the two. The second is a function that calls another one and uses 32 bytes of stack; every interruption comes inside the called function, before its second instruction. The examples show that the conditions don't contradict each other. They do not show that they can hold for a function that uses arrays or tables, or in a run with page faults. They also do not show that a real Linux system meets them: the machine in them is constructed by hand, not measured on a GB10. Its page tables and its description of the Linux process were first built for the signing program. A single return instruction (`ERET`), placed on a page the program can read, stands in for the whole Linux kernel, and from the second interruption on, the kernel gives back the same state each time. The README describes six more examples: four for the signer's comparator, one of them with a page fault, and two for the signing function. They are built from the same parts, so the examples are not independent: a mistake in those parts would sit in all of them.
 
 ### Linux versions with known faults
 
@@ -1284,7 +1312,7 @@ The claims also don't promise that X30, the flags, FPSR and the other vector reg
 
 Exit code zero is the only sign of success. `result.json` then has status `pass` and an `accepted` entry with the theorem, the model and the axioms. After any failure there is no such entry, even if Lean had already built the author file.
 
-The last step does not rely on the author file's own Lean session. A separate program reads the compiled modules of this run and sends every definition and proof in them to a new Lean kernel. It writes down the expected statement itself, with your model's name and the registers, bounds and overlap relation of your `certify` line, and asks the kernel whether the certificate proves exactly that. The definition of that statement, `Spec`, comes from the generator. You find it in `Gen.Image.lean` in the output directory. Lean also proves that `Spec` gives a claim of our library, with the registers, bounds and overlap of your `certify` line, and that this claim asks no more of the caller than `Spec` does. The library's claims do not come from the generator. They are in `CertiFFI/Card/Entry/CallSafety/Claim.lean`, for structs in `StructClaim.lean` beside it. Four details are still filled in by the generator: the number of steps, from which register on the registers are kept (X18 at the latest), whether a table may start at any address, and for a function that calls others, which functions must be loaded. Lean proves the claim with these details, but you did not choose them. This does not cover the second theorem, about interrupted calls. That theorem is built from the compared statement, but it is not itself compared with a claim of our library. If a function has no such claim, the tool stops. The address and the instructions are compared: a second reader, which shares no code with the generator, takes them from your binary again, and the kernel checks that both readings agree. Both readers trust the binary's symbol table for the address and size of the function. The program also collects the axioms from the same data and allows only `propext`, `Classical.choice` and `Quot.sound`. This step checks the proofs again. In tests of functions that write arrays, the final check took 1.8 to 4 minutes. It maps several GB of library files and needs about 3 GB of memory of its own. If the run ends without a message, look for an out-of-memory stop.
+The last step does not rely on the author file's own Lean session. A separate program reads the compiled modules of this run and sends every definition and proof in them to a new Lean kernel. It writes down the expected statement itself, with your model's name and the registers, bounds and overlap relation of your `certify` line, and asks the kernel whether the certificate proves exactly that. The definition of that statement, `Spec`, comes from the generator. You find it in `Gen.Image.lean` in the output directory. Lean also proves that `Spec` gives a claim of our library, with the registers, bounds and overlap of your `certify` line, and that this claim asks no more of the caller than `Spec` does. The library's claims do not come from the generator. They are in `CertiFFI/Card/Entry/CallSafety/Claim.lean`, for structs in `StructClaim.lean` and for a function with an array that calls others in `ArrayCalls.lean` beside it. Four details are still filled in by the generator: the number of steps, from which register on the registers are kept (X18 at the latest), whether a table may start at any address, and for a function that calls others, which functions must be loaded. Lean proves the claim with these details, but you did not choose them. This does not cover the second theorem, about interrupted calls. That theorem is built from the compared statement, but it is not itself compared with a claim of our library. If a function has no such claim, the tool stops. The address and the instructions are compared: a second reader, which shares no code with the generator, takes them from your binary again, and the kernel checks that both readings agree. Both readers trust the binary's symbol table for the address and size of the function. The program also collects the axioms from the same data and allows only `propext`, `Classical.choice` and `Quot.sound`. This step checks the proofs again. In tests of functions that write arrays, the final check took 1.8 to 4 minutes. It maps several GB of library files and needs about 3 GB of memory of its own. If the run ends without a message, look for an out-of-memory stop.
 
 | Where it stopped | Meaning and next step |
 | --- | --- |

@@ -15,7 +15,7 @@ import unittest
 from unittest.mock import patch
 
 from . import user_text
-from .matrix import (ACCEPT, CERTIFY, READERS, author, check_reading, decision, form, pass_two,
+from .matrix import (ACCEPT, CERTIFY, READERS, author, check_reading, decision, form, pass_two, pass_two_many,
                      unread_names)
 from .test_user_text import proofs
 
@@ -2101,6 +2101,26 @@ run_cmd Elab.Command.liftCoreM do
                             copy.replace("\n  -- These", f"\n{command}\n  -- These")):
                 with self.subTest(command=command), self.assertRaisesRegex(
                         ValueError, "contains more|your text unchanged|is not allowed|author file line"):
+                    self.assertNotEqual(changed, copy)
+                    check(changed)
+
+    def test_file_for_pass_two_with_several_lines(self):
+        """D4122: Lean reads one proof after each certify line, the tool's comments inside it, the user's text around."""
+        second = "certify Demo.bomp (x : U @ x0) returns x0 frame 0 keeps abi\n  models plusTwo\n"
+        text, file = HEAD + ONE + TWO + cert("plusOne") + "-- between\n" + second + "-- the end\n", self.dir / "many.lean"
+
+        def check(copy):
+            file.write_text(copy)
+            reading = decision(self.lean("--run", str(ACCEPT), "syntax", str(file),
+                                         str(user_text.begin(text.encode(), copy.encode(), self.NS, 2)), CERTIFY).stdout)
+            user_text.offered_many(text.encode(), copy.encode(), self.NS, reading["proofs"])
+        copy = user_text.HEAD.format(self.NS) + pass_two_many(text, self.NS, {}, {"bomp": "⊢ a = b\n    c"})
+        check(copy)
+        for command in ("def h := 1", "open Nat", "theorem h : True := trivial"):
+            for changed in (copy.replace("\n-- between", f"\n{command}\n-- between"), copy + command + "\n",
+                            copy.replace("\n  -- These", f"\n{command}\n  -- These")):
+                with self.subTest(command=command), self.assertRaisesRegex(
+                        ValueError, "your text unchanged|wrong place|a proof for each|is not allowed|author file line"):
                     self.assertNotEqual(changed, copy)
                     check(changed)
 

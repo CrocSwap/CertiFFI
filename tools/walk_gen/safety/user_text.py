@@ -98,6 +98,22 @@ def compiled(user, copy, ns, attempt, proofs):
     _same(user, b"".join(kept) + copy[at:], WHAT)
 
 
+def offered_many(user, copy, ns, proofs):
+    """The file for pass 2 with several certify lines: the user's file with ` by` and a proof after each certify line,
+    and nothing else. Each proof starts on the next line; comments in it are the tool's."""
+    user, copy = _lf(user).rstrip(), _lf(copy)
+    at, what = begin(user, copy, ns, 2), "the file that the tool wrote for pass 2"
+    if len(proofs) < 2:
+        _refuse(f"{what} does not have a proof for each certify line")
+    kept = []
+    for start, stop in proofs:
+        if not (at <= start - 1 and copy[start - 1:start + 3] == b" by\n" and start < stop):
+            _refuse(f"{what} has a proof in the wrong place")
+        kept.append(copy[at:start - 1])
+        at = stop
+    _same(user, b"".join(kept) + copy[at:].rstrip(), f"{what} does not contain your text unchanged")
+
+
 def offered(user, copy, ns, proofs):
     """The file for pass 2 is the user's file with ` by` after the certify line, and then the proof. The user gives
     it back as their own, so nothing else may stand in it. Only comments may follow the proof."""

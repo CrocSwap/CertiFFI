@@ -97,6 +97,7 @@ class Interface:
     extra_inputs: tuple[int, ...] = ()
     input_bits: tuple[int, ...] = ()
     result_bits: int = 64
+    calls: bool = False    # An array header without a loop clause and with a frame: the function hands its array on.
 
     @property
     def scalar_type(self):
@@ -165,7 +166,8 @@ class Interface:
                 "expected caller registers below X18")
         require(type(self.frame) is int and self.frame >= 0 and self.frame % 16 == 0,
                 "expected a frame in multiples of 16 bytes")
-        require(self.frame == 0 or self.length is None, "a stack frame needs a scalar interface")
+        require(self.frame == 0 or self.length is None or self.calls, "a stack frame needs a scalar interface")
+        require(not self.calls or self.frame > 0 and self.length is not None, "a calling array function needs a frame")
 
 
 NARROW = {"U8": 8, "U16": 16, "U32": 32}  # Results of a scalar function that leave upper register bits open.
@@ -193,8 +195,20 @@ def _bits(element, array=False):
     return sizes[spelling]
 
 
+def _hands_on(m, tail):
+    """An array function with a frame that has no loop clause. It calls others, so its value goal has no invariant."""
+    return bool(m["view"]) and int(m["frame"]) > 0 and re.match(r"\s*models\b", tail) is not None
+
+
+def array_caller(source):
+    """Whether the header of a source with one certify line is that of an array function that calls others."""
+    masked = _headers(source)
+    found = list(_ABI.finditer(masked))
+    return len(found) == 1 and _hands_on(found[0], masked[found[0].end():])
+
+
 def _check_model(m, tail):
-    if m["view"]:
+    if m["view"] and not _hands_on(m, tail):
         loop = re.match(rf"\s*loop\s+{m['name']}\.prefix\s+{_IDENT}\s*=>\s*", tail)
         require(loop, f"expected loop {m['name']}.prefix before models, or no loop clause for a search "
                       "that may stop early")
@@ -273,7 +287,7 @@ def interfaces(source: str, *, strict=False) -> tuple[str, dict[str, Interface]]
             None if length is None else int(length[1:]), int(m["frame"]),
             end=m["bound"] == "endAt", width=width,
             extra_inputs=tuple(int(reg[1:]) for _, _, reg in more),
-            input_bits=widths, result_bits=NARROW.get(m["ret"], 64))
+            input_bits=widths, result_bits=NARROW.get(m["ret"], 64), calls=_hands_on(m, masked[m.end():]))
         if strict:
             stop = matches[i + 1].start() if i + 1 < len(matches) else len(masked)
             _check_model(m, masked[m.end():stop])
@@ -421,7 +435,9 @@ def emit(rows, interface: Interface, *, steps=None, keep=None):
         keep = preserve_from(rows, interface.frame)
     src, dst = interface.input, interface.result
     if interface.length is None:
-        if linked:
+        if linked and isinstance(steps, BranchCost):
+            cost, cycles = steps.prelude + f"\n\nabbrev steps (s : State) : Nat := {steps.expr}", "(steps s)"
+        elif linked:
             cost, cycles = f"abbrev steps : Nat := {steps}", "steps"
         elif isinstance(steps, BranchCost):
             require(any(r.flow != "next" for r in rows[:-1]), "missing scalar branch")
