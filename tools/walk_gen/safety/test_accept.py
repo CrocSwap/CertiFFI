@@ -677,6 +677,12 @@ def fixed (x : U) : U := BitVec.ofNat 64 (len [3])
         self.assertEqual([d["type"] for d in part["definitions"]], [True, False, False])
         self.assertEqual((part["unused"], part["letters"]), (["x"], []))
 
+    def test_a_letter_in_a_character(self):
+        text = HEAD + "def char (x : U) : U := x + BitVec.ofNat 64 'а'.toNat\n"
+        self.build(text + ONE + cert("plusOne"))
+        part, = self.answer(text + cert("char"))["shown"]
+        self.assertEqual(part["letters"], ["`'а'` has the letter а (U+0430)"])
+
     def test_what_a_reader_cannot_see(self):
         many = " + ".join(["x"] * 90)
         text = HEAD + f"""namespace A

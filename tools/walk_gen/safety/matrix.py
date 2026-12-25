@@ -151,8 +151,10 @@ def shown_warnings(parts):
     """The warnings about the names and arguments of the shown text. They stand above the request and the claim
     (R3 1bf7, notes.md)."""
     model = [p["certify"].split()[-1] for p in parts]
-    text = "".join(f"WARNING: The name {name}. It may look like another letter. Check that you mean this name.\n"
-                   for name in dict.fromkeys(l for p in parts for l in p["letters"]))
+    # A character or a text in quotes is no name (row 17).
+    kinds = {l: "text" if l.startswith(("`\x27", "`\"")) else "name" for p in parts for l in p["letters"]}
+    text = "".join(f"WARNING: The {kind} {letter}. It may look like another letter. Check that you mean this {kind}.\n"
+                   for letter, kind in kinds.items())
     return text + "".join(
         f"WARNING: `{m}` never uses its argument{'s' if len(p['unused']) > 1 else ''} "
         f"{', '.join(f'`{a}`' for a in p['unused'])}. "

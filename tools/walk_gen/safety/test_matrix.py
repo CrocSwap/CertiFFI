@@ -1619,6 +1619,11 @@ class CompiledTests(unittest.TestCase):
         own = matrix.own_lines(self.HEAD + "def f (x y : U32) : Bool :=\n  (x + y <\n  x - 5)\n")
         self.assertEqual(matrix.own_notes(own, [place | dict(line=4, last=5, text="x + y < x - 5")]), [])
 
+    def test_a_letter_in_quotes(self):
+        part = dict(certify="models f", letters=["`\x27а\x27` has the letter а (U+0430)"], unused=[])
+        self.assertEqual(matrix.shown_warnings([part]), "WARNING: The text `\x27а\x27` has the letter а (U+0430). "
+                         "It may look like another letter. Check that you mean this text.\n")
+
 
 
 class ByZeroTests(unittest.TestCase):

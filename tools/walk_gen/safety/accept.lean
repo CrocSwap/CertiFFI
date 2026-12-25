@@ -1294,8 +1294,8 @@ def spelling (stx : Syntax) : String :=
 def foreign (stx : Syntax) : List String := Id.run do
   let mut out := []
   for s in stx.topDown do
-    unless s.isIdent do continue
-    let name := s.getId.eraseMacroScopes.toString
+    let some name := if s.isIdent then some s.getId.eraseMacroScopes.toString
+      else if s.isOfKind charLitKind || s.isOfKind strLitKind then (match s[0] with | .atom _ t => some t | _ => none) else none | continue
     for c in name.toList do
       if c.val > 127 && !(0x2080 ≤ c.val && c.val ≤ 0x209C) && !"«»✝".contains c then
         let code := (String.ofList (Nat.toDigits 16 c.toNat)).toUpper
