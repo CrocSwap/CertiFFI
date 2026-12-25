@@ -57,25 +57,25 @@ blocks every signal that can be blocked and has no device memory mapped. A virtu
 computer can also break the conditions (see [What you still have to trust](#what-you-still-have-to-trust)). The process
 must have registered an area for restartable sequences (rseq) with Linux. Programs with glibc 2.35 or later normally do
 this by themselves. When the function is called, the fields `rseq_cs` and `flags` of this area must be 0. In two small
-test programs on our GB10 they were. If your program uses restartable sequences itself, `rseq_cs` can still be set
-after one has ended. The function must be called directly, not through a pointer or a dynamic-linking stub. No
-interrupt may be waiting when it starts. One that arrives after that, even before the first instruction, is allowed for
-the comparison and for signing, but not for the constant-time result. For the two results about the comparison, both
-numbers must start at addresses that are multiples of 8. The registers, memory, processor settings and Linux must also
-meet the conditions written in the statement. All of the function's code and tables, and all memory that it may read or
-write, must already be in RAM when it starts. If a page is still missing then, for example a stack page that was never
-used, the claim does not cover the run. This list is not complete. For example, the process must not be in seccomp's
-strict mode, and single-stepping, breakpoints and watchpoints must be off. No memory that a claim speaks about may be
-reachable by the program at a second address if the program can write it at either address. Addresses that differ only
-in their top byte count as one address here. While the comparison or the signing function runs, nobody else may change
-memory that the program can see, for example another process through shared memory. This holds also for memory that the
-function does not use. Linux's own updates of the page in which it keeps the time and of the rseq area do not count.
-For the constant-time result they do count: there, nothing may write to any memory in between (see below). For all
-three results, memory that another process writes before or after the run must be handed over properly, for example
-with a lock. For the comparison, the claims speak about nearly all memory of the process. For signing, the claim
-speaks only about the function's code and tables, its inputs and output, and 4,128 bytes of stack. Signing also needs
-the processor flag SSBS set to 1. The full conditions are in the statements. A pass on a function of your own has its
-own list, in the [guide](docs/MATRIX.md#what-a-pass-means-and-assumes).
+test programs on our GB10 they were. If your program uses restartable sequences itself, `rseq_cs` can still be set after
+one has ended. The function must be called directly, not through a pointer or a dynamic-linking stub. No interrupt may
+be waiting when it starts. One that arrives after that, even before the first instruction, is allowed for the comparison
+and for signing, but not for the constant-time result. For the two results about the comparison, both numbers must start
+at addresses that are multiples of 8. The registers, memory, processor settings and Linux must also meet the conditions
+written in the statement. All of the function's code and tables, and all memory that it may read or write, must already
+be in RAM when it starts. If a page is still missing then, for example a stack page that was never used, the claim does
+not cover the run. This list is not complete. For example, the process must not be in seccomp's strict mode, and
+single-stepping, breakpoints and watchpoints must be off. No memory that a claim speaks about may be reachable by the
+program at a second address if the program can write it at either address. Addresses that differ only in their top byte
+count as one address here. While the comparison or the signing function runs, nobody else may change memory that the
+program can see, for example another process through shared memory. This holds also for memory that the function does
+not use. Linux's own updates of the page in which it keeps the time and of the rseq area do not count. For the
+constant-time result, another condition takes the place of this one (see below). For all three results: if another
+process writes, before or after the run, memory that it may not change during the run, this memory must be handed over
+properly, for example with a lock. For the comparison, the claims speak about nearly all memory of the process. For
+signing, the claim speaks only about the function's code and tables, its inputs and output, and 4,128 bytes of stack.
+Signing also needs the processor flag SSBS set to 1. The full conditions are in the statements. A pass on a function of
+your own has its own list, in the [guide](docs/MATRIX.md#what-a-pass-means-and-assumes).
 
 **We don't claim for any of the three results that it covers what the signing program does when you start it normally.**
 The program calls the comparison once, while it starts up. We don't know whether this call meets all our conditions. We
@@ -99,12 +99,19 @@ include the constant-time result. For the comparison function only, we also clai
 faults. For all these runs we assume that Linux gives everything back each time. We have not proved or measured that.**
 We don't claim runs with a page fault for signing, although its formal statement includes them, because no worked
 example for signing has one. The third result is the constant-time result for the comparison. For it we claim only runs
-in which nothing comes in between: no interruption, and no write by another processor core or a device to any memory of
-the computer, not even to memory that the program does not use. On a busy computer we expect such runs to be rare. This
-result compares two runs of the function with different numbers. For runs that Linux pauses for page faults or
-interrupts, its formal statement says less: only that, if both runs return, they execute the same instructions in the
-same order. It does not say that they touch the same data addresses. We don't count that as a result yet, also because
-no worked example shows that all the conditions for such runs can hold together.
+without interruption during which nobody else changes memory that the comparison itself uses: its code, the two numbers
+and the page table entries for the code and the numbers. It also counts as a change if Linux on another core only sets a
+flag in one of these entries. Others may write to all other memory of the computer, in each run something else. In our
+model such a write falls between two instructions, never inside one. This result compares two runs of the function with
+different numbers. At the start, both must have the same general registers, except X8 to X14, the same stack pointer,
+and the same system registers and settings of the processor. The vector registers and the flags N, Z, C and V may
+differ. The memory that the comparison uses must be the same, too, except for the two numbers. All other memory may
+differ. And where Arm leaves open what the processor does, the result assumes the same choice in both runs. For two real
+calls at different times we don't know whether all of this is so. So we claim the result only for pairs that meet all
+these conditions, not for any two calls. For runs that Linux pauses for page faults or interrupts, the formal statement
+of the constant-time result says less: only that, if both runs return, they execute the same instructions in the same
+order. It does not say that they touch the same data addresses. We don't count that as a result yet, also because no
+worked example shows that all the conditions for such runs can hold together.
 
 This is about interrupts from a device or from the timer that Linux uses to switch between programs and, for the
 comparison, about page faults. The page faults meant here happen when the function needs a page of memory that Linux
@@ -164,7 +171,7 @@ We don't know for any of the three results whether the signing program's own cal
 | Function | What is proved |
 |---|---|
 | [Comparing two 256-bit numbers: is the first one smaller?](CertiFFI/Programs/Signer/Function/Card/EntryResult.lean) ([conditions](CertiFFI/Programs/Signer/Function/Runtime/EntryCard/Defs.lean), [for interrupted runs also these](CertiFFI/Programs/Signer/Function/Runtime/EntryCard/Physical.lean)) | When it returns, the answer is right. This covers runs without interruption and runs that Linux pauses for page faults or for interrupts from the timer or a device, if Linux gives everything back each time (see above) |
-| [The same comparison, constant time](CertiFFI/Programs/Signer/Function/Card/EntryCT0Actual.lean) | Change only the two numbers in memory, and in our model every run in which nothing comes in between has a matching run, also with nothing in between, that takes the same path and touches the same addresses. Nothing comes in between means: no interrupt, no page fault, and no write by another processor core or a device to any memory of the computer, not even to memory that the program does not use. On a busy computer we expect such runs to be rare. Registers X8 to X14 may differ as well. If any other general register or any other memory differs, for example because the caller keeps a copy of the numbers there, the claim does not cover the two runs |
+| [The same comparison, constant time](CertiFFI/Programs/Signer/Function/Card/EntryCT0Actual.lean) | Take two calls that differ only in the two numbers, in registers X8 to X14, in the vector registers, in the flags and in memory that the comparison does not use. Then, in our model, any two runs that return, and in which nothing comes in between, take the same path and touch the same addresses. Nothing comes in between means: no interrupt, no page fault, and nobody else changes memory that the comparison itself uses: its code, the two numbers and the page table entries for the code and the numbers. Others may write to other memory. If another general register, the stack pointer or a system register differs at the start, for example because the caller keeps a copy of the numbers in a register, the claim does not cover the two runs. It also assumes that the processor makes the same choice in both where Arm leaves one open |
 | [ECDSA signing on secp256k1](CertiFFI/Programs/Signer/Function/Card/CTKernel/FactsProved/PageAddress.lean) ([exact outcome](CertiFFI/Programs/Signer/Function/Card/CTKernel/FactsProved/Exact.lean)) | When it returns, it has either written a valid 64-byte signature of the given 32-byte message hash, under the given secret key, or reported failure and cleared the output. If it returns, it reports success exactly when the secret key is valid and the first usable one among the first 256 one-time numbers (nonces) of our Lean model of RFC 6979 passes the function's own final check; the 65 bytes are then the signature made with that number and its recovery byte. This covers runs without interruption and runs that Linux pauses only for interrupts from the timer or a device, if Linux gives everything back each time (see above). We have no worked example with an interrupt during the computation. The program may be loaded at any address that is a multiple of 4096, as long as the function's code and tables lie below 2^48. The proof needs five mathematical facts, and we prove them in Lean too (see [below](#what-you-still-have-to-trust)). One of them is that a signature which passes the function's own final check is valid. What we assume about the processor, Linux and the call is not affected. None of this shows that ECDSA itself is secure |
 
 In the runs that the claims cover, both functions also give the caller back the general registers X19 to X29, the
@@ -433,10 +440,10 @@ check your own if you use another one. The list may not be complete. If you miss
   don't prove how many points the curve has, and the claim doesn't need it.
 
 The constant-time result covers only the comparison, and only runs in which nothing comes in between: no interrupt, no
-page fault, and no write by another processor core or a device to any memory of the computer. It doesn't rule out leaks
-through power use, speculation or the chip's own prediction hardware. It doesn't require the processor's constant-time
-mode (DIT), and it says nothing about how long a single instruction takes. In our test runs this mode was off when the
-program called the comparison.
+page fault, and no change by others to memory that the comparison itself uses. It doesn't rule out leaks through power
+use, speculation or the chip's own prediction hardware. It doesn't require the processor's constant-time mode (DIT), and
+it says nothing about how long a single instruction takes. In our test runs this mode was off when the program called
+the comparison.
 
 ## The bigger picture
 
