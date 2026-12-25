@@ -280,6 +280,19 @@ class StructTextTests(unittest.TestCase):
                 self.assertTrue(message.startswith("Refused: Demo.f\n0x4000"), message)
                 self.assertIn(words, message)
         self.assertIn("the option does not work for functions that read structs yet", section)
+        # A chain of conditions that is too long: the message speaks about the budget, not about the types.
+        limit = matrix.summary(dict(stage="Gen.Image", status="command_failed", generated_error=True, generated_timeout=True))
+        for words in ("Tool limit in Gen.Image", "ran out of its budget"):
+            self.assertIn(f"`{words}`", section)
+            self.assertIn(words, limit)
+        self.assertNotIn("types", limit)
+        # The last places that one load instruction reaches. After that gcc moves the pointer first and clang uses an index.
+        for size in (1, 2, 4, 8):
+            self.assertIn(str(4095 * size), section)
+        far = "  struct Far size 16392 align 4 [last : U32 @ 16384]\n"
+        for ops, words in (([("addImm", 1, 0, 0, 4, 1), ("ldrU", 0, 0, 0, 0)], "the code computes with the address t"),
+                           ([("movz", 0, 0, 16384, 8), ("ldrReg", 0, 8, 3, 0, 0, 0)], "the address depends on x8")):
+            self.assertIn(words, run(author(far, one.format("Far", "", "U32 @ x0")), *ops, end)[1])
 
     def test_wraps_knows_the_structs(self):
         text = author(HIST, "(h : roStruct Hist @ x0 or null) returns x0", "f", "def f : Option Hist → BitVec 64 | _ => 0\n")
