@@ -631,10 +631,13 @@ def decided? (c inst : Expr) : MetaM (Option (Bool × Expr)) := do
       return some (false, mkApp3 (mkConst ``of_decide_eq_false) c inst (mkApp2 (mkConst ``Eq.refl [1]) bool (mkConst ``false)))
     | _ => return none
 
+mutual
+
 /-- The value of `e`, a term on Nat or Int without variables. It goes through the arithmetic and the names of the author
 itself and looks at the size of a number before it computes it: Lean limits each exponent, but not the size, so
 `(2 ^ 4096) ^ 4096 ^ 4096` through three names would fill the memory. What it does not know goes to Lean, but the numbers
-in it are computed here first. `left` bounds the steps. `over` says that the number passed one of these two limits. -/
+in it are computed here first, also inside a word such as `(BitVec.ofNat 16 n).setWidth 8`. `left` bounds the steps.
+`over` says that the number passed one of these two limits. -/
 partial def value? (left : IO.Ref Nat) (over : IO.Ref Bool) (e : Expr) : MetaM (Option Int) := do
   let none' : MetaM (Option Int) := do
     over.set true
@@ -656,17 +659,7 @@ partial def value? (left : IO.Ref Nat) (over : IO.Ref Bool) (e : Expr) : MetaM (
   if let .letE _ _ v b _ := e then return ← value? (b.instantiate1 v)
   let reduce (e : Expr) := return (← whnfD e).consumeMData
   let last : MetaM (Option Int) := do
-    let mut e := e
-    if e.isApp then
-      let mut args := e.getAppArgs
-      for i in [0:args.size] do
-        let a := args[i]!
-        if a.rawNatLit?.isSome then continue
-        let type ← whnfR (← inferType a)
-        unless plain type do continue
-        let some n ← value? a | return none
-        args := args.set! i (if type.isConstOf ``Nat then mkRawNatLit n.toNat else toExpr n)
-      e := mkAppN e.getAppFn args
+    let some e ← settled? left over e | return none
     match ← reduce e with
     | .lit (.natVal n) => return some (n : Int)
     | .const ``Nat.zero _ => return some 0
@@ -711,6 +704,36 @@ partial def value? (left : IO.Ref Nat) (over : IO.Ref Bool) (e : Expr) : MetaM (
       return ← last
     value? ((v.value.instantiateLevelParams v.levelParams us).beta args)
 
+/-- `e` with the value of each number that a call in it takes, also below words. `none` if one has no value. -/
+partial def settled? (left : IO.Ref Nat) (over : IO.Ref Bool) (e : Expr) : MetaM (Option Expr) := do
+  if (← left.get) == 0 then
+    over.set true
+    return none
+  left.modify (· - 1)
+  let e := e.consumeMData.headBeta
+  if let .letE _ _ v b _ := e then return ← settled? left over (b.instantiate1 v)
+  let .const f us := e.getAppFn | return some e
+  -- A word that the author named.
+  if ((← getEnv).getModuleIdxFor? f).isNone then
+    if (← whnfR (← inferType e)).isAppOf ``BitVec then
+      if let some (.defnInfo v) := (← getEnv).find? f then
+        unless v.value.getUsedConstants.any fun | .str _ "rec" | .str _ "recOn" | .str _ "brecOn" | .str _ "fix" => true | _ => false do
+          return ← settled? left over ((v.value.instantiateLevelParams v.levelParams us).beta e.getAppArgs)
+  let mut args := e.getAppArgs
+  for i in [0:args.size] do
+    let a := args[i]!
+    if a.rawNatLit?.isSome then continue
+    let type ← whnfR (← inferType a)
+    if type.isConstOf ``Nat || type.isConstOf ``Int then
+      let some n ← value? left over a | return none
+      args := args.set! i (if type.isConstOf ``Nat then mkRawNatLit n.toNat else toExpr n)
+    else if type.isAppOf ``BitVec then
+      let some a ← settled? left over a | return none
+      args := args.set! i a
+  return some (mkAppN e.getAppFn args)
+
+end
+
 /-- The value of a term on Nat or Int without variables, such as `LIMIT` or `4 * LIMIT + 1`.
 Names and `let` are unfolded. `some none` if this needs more than the limits here. The second part says that the number
 is too large or its calculation too long, and not only slow in Lean. -/
@@ -741,6 +764,7 @@ def narrowed? (decl : Name) (from_ to e : Expr) : MetaM (Option Misfit) := do
   let word := mkApp (mkConst ``BitVec)
   let (some (large, _), some (small, _)) := (← size? (word from_), ← size? (word to)) | return none
   if large ≤ small then return none
+  -- Above the limits `valued?` refuses.
   if let some (some n) ← closed? (mkApp2 (mkConst ``BitVec.toInt) from_ e) then
     if fits n small then return none
   valued? decl (word to) (mkApp2 (mkConst ``BitVec.toNat) from_ e)

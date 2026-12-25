@@ -42,8 +42,8 @@
   such as `x.toInt ≤ 2147483647` on 32 bits.
 - A model that writes a number of enormous size as a calculation, such as a power of a power of a power, no longer makes
   the check run out of memory. The tool now refuses a number that is too large to compute, or that takes too many steps,
-  where the number is converted to a word or stands in a signed comparison. A number of that size is not always caught,
-  for example if a recursion of yours builds it.
+  where the number is converted to a word or stands in a signed comparison. This holds also if the word is then cut to
+  fewer bits. A number of that size is not always caught, for example if a recursion of yours builds it.
 - The tool now refuses a function at an address below 0x8000. Linux on our GB10 doesn't let an ordinary program use
   such addresses, so the function can't run there.
 - Some functions that the tool could not check now pass: those where the compiler made a conditional comparison (CCMP)
