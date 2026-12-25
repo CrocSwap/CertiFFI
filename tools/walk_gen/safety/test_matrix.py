@@ -1604,9 +1604,15 @@ class CompiledTests(unittest.TestCase):
                   "error: M/Author.lean:12:4: declaration uses `sorry`")
         first = matrix.first_error(detail)
         self.assertEqual(first, "failed to synthesize instance of type class\n  HShiftLeft Nat U32 ?m.3")
-        self.assertIsNone(matrix.first_error(detail.replace("= sorry a n", "= not_sorry a")))
+        # Without a goal, but the comparison came to no end (measured with a real file).
+        other = ("error: M/Author.lean:13:11: failed to synthesize instance of type class\n  HShiftRight U Nat Nat\n"
+                 "error: M/Author.lean:28:4476: Tactic `simp` failed with a nested error:\n(deterministic) timeout\n"
+                 "error: M/Author.lean:28:4482: declaration uses `sorry`")
+        self.assertEqual(matrix.first_error(other), "failed to synthesize instance of type class\n  HShiftRight U Nat Nat")
+        # An open comparison of a model that Lean could read.
+        self.assertIsNone(matrix.first_error("error: M/Author.lean:9:0: unsolved goals\n⊢ a = not_sorry a n\n"))
         text = matrix.summary(dict(status="command_failed", stage="Author", attempt=1, author_errors="Author-errors.txt",
-                                   first_error=first))
+                                   first_error=first, undecided=True, value_goals="⊢ a = sorry a n"))
         self.assertEqual(text, "Author check failed. See Author-errors.txt\n" + first)
 
     def test_what_the_wrapping_check_has_reported(self):

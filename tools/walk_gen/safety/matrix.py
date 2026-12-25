@@ -664,13 +664,15 @@ def wrong_type(detail, models):
 
 
 def first_error(detail):
-    """Lean's first error, if a goal has a hole (`sorry`) where Lean could not read a definition. Such a goal says nothing:
-    its proof would not help. Else None."""
-    if not re.search(r"(?<![\w.'])sorry(?![\w.'])", value_goals(detail)):
+    """Lean's first error, if Lean could not read a definition and went on with a hole (`sorry`) in its place. What it says
+    about the comparison after that says nothing, and a proof would not help. Else None."""
+    if not (re.search(r"(?<![\w.'])sorry(?![\w.'])", value_goals(detail)) or "declaration uses `sorry`" in detail):
         return None
     errors = re.split(r"(?m)^(?=(?:error: )?(?:\S*/)?Author\.lean:\d+:\d+: )", detail)
     texts = [re.sub(r"^(?:error: )?(?:\S*/)?Author\.lean:\d+:\d+: (?:error(?:\([^)]*\))?: )?", "", e).strip() for e in errors]
-    first = next((t for t in texts if t and not t.startswith(("unsolved goals", "declaration uses"))), None)
+    # Errors of the comparison itself are no cause.
+    after = ("unsolved goals", "declaration uses", "Tactic `", "(deterministic) timeout")
+    first = next((t for t in texts if t and not t.startswith(after)), None)
     return first.split("\n\nHint:")[0] if first else None
 
 
@@ -1768,6 +1770,8 @@ def _summary(report):
                         "Look first which width your function really returns, then change the certify line or the "
                         "model. If you cut the result in the model, for example with setWidth 8, the certificate is about the "
                         "cut value: 300 becomes 44. Check that this is what was asked for." + also)
+            if report.get("first_error"):
+                return f"Author check failed. See {report.get('author_errors', 'Author.log')}\n{report['first_error']}{also}"
             if report.get("value_goals"):
                 label = ("Value goal for pass 2. Check the model or supply a pure proof."
                          if report["attempt"] == 1 else
@@ -1788,8 +1792,7 @@ def _summary(report):
                         "pass 2. See " + report["author_errors"] + also)
             if taken:
                 return f"Check failed at {stage}. {taken}"
-            return ("Author check failed. See " + report.get("author_errors", "Author.log") +
-                    ("\n" + report["first_error"] if report.get("first_error") else ""))
+            return "Author check failed. See " + report.get("author_errors", "Author.log")
         if stage in ("Gen.Paths", "Gen.Image", "Gen.Cases", "Gen.Witnesses", "Gen.Retry", "Gen.Interrupted"):
             if report.get("taken_name"):
                 return f"Check failed at {stage}. {report['taken_name']}"
