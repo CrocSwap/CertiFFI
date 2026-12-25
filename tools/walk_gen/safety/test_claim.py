@@ -376,6 +376,7 @@ unsafe def limit (env : Kernel.Environment) (c : Compared) : IO Unit := do
     let flatter ← if l.b == 0 then pure "" else lower l.a (l.b - 1)
     IO.println s!"limit: {l.a} + {l.b} n, lower {less} {flatter}"
 
+open Lean PageOne in
 /-- The theorem on interrupted calls. `loaded` is the generated proof that the code is loaded. A proof of something else
 must not do, and neither must the claim of another function. -/
 unsafe def interruption (env : Kernel.Environment) (c : Compared) (loaded : Option (Name × (Expr → Expr))) : IO Unit := do
