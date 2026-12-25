@@ -75,30 +75,14 @@ class Case:
                 for k, (p, there) in enumerate(zip(self.interface.structs, self.present, strict=True))]
 
     @property
-    def scope(self):
-        """The bytes of the structs, and that each struct lies in them, as Lean text."""
-        there = [k for k, there in enumerate(self.present) if there]
-        binders = "".join(f" {{t{k} : Contents{k}}}" for k in there)
-        inside = "\n".join(
-            f"""theorem inside{k} {{s : State}}{binders} (p : BitVec 64)
-    (h : Claim.bytes (Claim.arg 64 s struct{k}.reg) struct{k}.size p) : {Structs.scope_text(self)} p :=
-  ⟨_, {'.tail _ (' * k}.head _{')' * k}, h⟩
-""" for k in there)
-        return f"""abbrev scope (s : State){"".join(f" (t{k} : Contents{k})" for k in there)} : BitVec 64 → Prop :=
-  Claim.InAreas (Claim.areas s blocks {self.supplied})
-
-{inside}"""
-
-    @property
     def supplied(self):
         return "(" + ", ".join([*(x.strip("()") for x in self.contents(True)), "()"]) + ")"
 
 
 class Loads:
     """The loads of one block, and what is known of the pointers."""
-    def __init__(self, case, origin=lambda word, reg: (), memory=None):
-        """memory: the name of the proof that the memory is as at the start, if Lean does not see it by itself."""
-        self.case, self.origin, self.memory = case, origin, memory
+    def __init__(self, case, origin=lambda word, reg: ()):
+        self.case, self.origin = case, origin
         self.texts, self.data = [], []
         self.pointers = {f"(s.regs.gpr[{p.reg}])": k for k, p in enumerate(case.interface.structs) if case.present[k]}
         self.missing = [p for p, there in zip(case.interface.structs, case.present, strict=True) if not there]
@@ -329,7 +313,7 @@ class Loads:
             f"  rw [addr{word}]",
             f"  exact given{k}.span inside{k} (by decide) (by decide) (by decide)",
             f"have perm{word} : ReadOK s {pre}.V {address} {whole} {data} := by",
-            f"  rw [addr{word}{f', show {pre}.V = Claim.memory s from {self.memory}' if self.memory else ''}]",
+            f"  rw [addr{word}]",
             f"  exact given{k}.load (by decide) {view}",
             f"have write{i} : {post}.g = {target} :="]
         rule = "Transfer.loadX _" if size == 8 else "Transfer.loadW _ (by decide)"
@@ -503,13 +487,22 @@ class Structs(Flow):
         zero = {p.reg: f"zero{k}" for k, (p, there) in enumerate(zip(a.structs, case.present, strict=True)) if not there}
         facts = "".join(f" {zero.get(r, 'rfl')}" for r in sorted(self.at[first].values))
         binders = "".join(f" {{t{k} : Contents{k}}}" for k, there in enumerate(case.present) if there)
+        scope = "".join(f" (t{k} : Contents{k})" for k, there in enumerate(case.present) if there)
         given = "".join(f"\n    (given{k} : Claim.BlockGiven struct{k} s t{k})" if there else
                         f"\n    (zero{k} : s.regs.gpr[{a.structs[k].reg}] = 0#64)" for k, there in enumerate(case.present))
+        inside = "\n".join(
+            f"""theorem inside{k} {{s : State}}{binders} (p : BitVec 64)
+    (h : Claim.bytes (Claim.arg 64 s struct{k}.reg) struct{k}.size p) : {self.scope} p :=
+  ⟨_, {'.tail _ (' * k}.head _{')' * k}, h⟩
+""" for k, there in enumerate(case.present) if there)
         counts = "\n\n".join(self.step_def[b] for b in reversed(self.order))
         defs = "\n\n".join(self.value_def[b] for b in reversed(self.order))
         proofs = "\n\n".join(self._theorem(b) for b in reversed(self.order))
         text = f"""namespace {case.name}
-{case.scope}
+abbrev scope (s : State){scope} : BitVec 64 → Prop :=
+  Claim.InAreas (Claim.areas s blocks {case.supplied})
+
+{inside}
 {defs}
 
 {proofs}
@@ -545,15 +538,6 @@ def _choices(interface):
             product(*((True, False) if p.null else (True,) for p in interface.structs))]
 
 
-def shapes(a):
-    """The structs of the certify line and what their fields hold, as Lean text."""
-    each = (f"""abbrev parts{k} : List Claim.Part := [{', '.join(f'⟨{f.offset}, {f.size}, {f.count}⟩' for f in p.struct.fields)}]
-abbrev struct{k} : Claim.Block := ⟨{p.reg}, {p.struct.size}, {p.struct.align}, parts{k}, {str(p.null).lower()}⟩
-abbrev Contents{k} := Claim.Contents parts{k}""" for k, p in enumerate(a.structs))
-    return f"""{chr(10).join(each)}
-abbrev blocks : List Claim.Block := [{', '.join(f'struct{k}' for k in range(len(a.structs)))}]"""
-
-
 def reduction(rows, interface, whole):
     """Spec and proof of a function that reads structs."""
     rows, a = tuple(rows), interface
@@ -575,6 +559,9 @@ def reduction(rows, interface, whole):
                 for (case, *_), text in zip(done, texts, strict=True)]
         return f"match {', '.join(f't{k}' for k in choice)} with\n" + "\n".join(rows)
 
+    parts = [f"""abbrev parts{k} : List Claim.Part := [{', '.join(f'⟨{f.offset}, {f.size}, {f.count}⟩' for f in p.struct.fields)}]
+abbrev struct{k} : Claim.Block := ⟨{p.reg}, {p.struct.size}, {p.struct.align}, parts{k}, {str(p.null).lower()}⟩
+abbrev Contents{k} := Claim.Contents parts{k}""" for k, p in enumerate(a.structs)]
     places = ["xs" + ".2" * k + ".1" for k in range(len(a.structs))]
     registers = [f"s.regs.gpr[{n.reg}]" for n in a.numbers]
     low = [project(r, n.bits) for r, n in zip(registers, a.numbers, strict=True)]
@@ -597,7 +584,8 @@ def reduction(rows, interface, whole):
     each = "".join(f" ({t} : {outer[t]})" for t in names)
     return f"""def abi : Certify.StructShape := {a.lean_abi}
 
-{shapes(a)}
+{chr(10).join(parts)}
+abbrev blocks : List Claim.Block := [{', '.join(f'struct{k}' for k in range(len(a.structs)))}]
 
 def Same (s : State) (g : Vector (BitVec 64) 31) : Prop :=
   ∀ j (hj : j < 31), {keep} ≤ j → g[j] = s.regs.gpr[j]

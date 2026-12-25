@@ -69,9 +69,8 @@ def _block(p):
     return f"⟨{p.reg}, {p.struct.size}, {p.struct.align}, [{parts}], {str(p.null).lower()}⟩"
 
 
-def _case(fn, abi, bases, cert, name, zero, counted=True):
-    """One start state. `zero`: the places of the pointers that are 0 in it. counted: `Spec` names the number of steps."""
-    some, steps = ("", "(steps start xs)") if counted else ("n ", "n")
+def _case(fn, abi, bases, cert, name, zero):
+    """One start state. `zero`: the places of the pointers that are 0 in it."""
     regs = "(Vector.replicate 31 0)"
     grants, inputs, given = [], [], []
     for i, (p, base) in enumerate(zip(abi.structs, bases, strict=True)):
@@ -119,8 +118,8 @@ abbrev xs : Claim.Ins blocks := ({', '.join([*inputs, '()'])})
 theorem given : Claim.All start blocks xs := ⟨{', '.join([*given, 'trivial'])}⟩
 {satisfiable}
 def Result {{model : {abi.model_type}}} (_ : Spec image abi model) : Prop :=
-  ∃ {some}dst, Run machine {steps} start dst ∧
-    Recorded accessPlan machine (Claim.InAreas (Claim.areas start blocks xs)) {steps} start dst ∧
+  ∃ dst, Run machine (steps start xs) start dst ∧
+    Recorded accessPlan machine (Claim.InAreas (Claim.areas start blocks xs)) (steps start xs) start dst ∧
     dst.regs._PC = machine.ret ∧ Done start (model {' '.join(values)}) dst
 
 theorem concrete_run {{model : {abi.model_type}}} (h : Spec image abi model) : Result h :=
@@ -133,7 +132,7 @@ end {name}
 """
 
 
-def emit(fn, abi, namespace, layout, *, author_namespace="", counted=True):
+def emit(fn, abi, namespace, layout, *, author_namespace=""):
     """One state with every struct, and one for each non-empty choice of `or null` pointers that are 0."""
     for component in (*namespace.split("."), layout, fn.name):
         _ident(component)
@@ -153,7 +152,7 @@ theorem range{i} : mapping.rangeOK {base} struct{i}.size = true :=
   Platform.Linked.Mapping.rangeOfPages pagesHere {base - origin} struct{i}.size (by decide)
 theorem fits{i} : Platform.Linked.structFits struct{i} {base} = true := by decide +kernel
 """ for i, (p, base) in enumerate(zip(abi.structs, bases, strict=True)))
-    states = "\n".join(_case(fn, abi, bases, cert, name, zero, counted)
+    states = "\n".join(_case(fn, abi, bases, cert, name, zero)
                        for name, zero in zip(cases(abi), _choices(abi), strict=True))
     return f"""namespace {namespace}.Concrete.{fn.name}
 open CertiFFI.Card.Entry CertiFFI.Card.Entry.CallSafety

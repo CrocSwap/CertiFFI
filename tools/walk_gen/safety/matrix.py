@@ -2293,7 +2293,7 @@ def claim_request(kind, interfaces, names, by_hand=False):
         if kind is None and fn not in scalars:
             widths[fn] = ("array", [a.width], 64, [])
         elif by_hand:
-            widths[fn] = ("hand", [], a.result_bits, [] if kind == "struct" else list(a.input_bits))
+            widths[fn] = ("hand", [], a.result_bits, list(a.input_bits))
         elif kind == "search":
             widths[fn] = (kind, [x.width for x in a.arrays], a.result_bits, [x.bits for x in a.scalars])
         elif kind in ("table", "struct"):
@@ -2322,10 +2322,10 @@ def run_case(elf, source_file, attempt, out, ns, gen, result, interrupted=False,
         kind = form(text) if len(names) == 1 else None
         if by_hand:
             require(len(names) == 1, "with --by-hand the file can have only one certify line")
-            require(kind in (None, "struct"), "a proof by hand is possible only for a function that takes numbers or structs. "
+            require(kind is None, "a proof by hand is possible only for a function that takes numbers. "
                     "With --by-hand leave the loop line out; the tool finds the loops itself")
-            require(not (why := hand.refuse(hand.interfaces(text)[1][name])), why)
-            kind, result["by_hand"] = kind or "hand", True
+            require(not (why := hand.refuse(interfaces_for(text, kind)[1][name])), why)
+            kind, result["by_hand"] = "hand", True
             if unproved:
                 result["stage"] = "generate"
                 model = re.search(r"\bmodels\s+([A-Za-z_][A-Za-z_0-9.]*)", typed_spec._headers(text))[1]
@@ -2497,7 +2497,7 @@ def run_case(elf, source_file, attempt, out, ns, gen, result, interrupted=False,
             build("Gen.Retry")
             build("Gen.Interrupted")
         result["stage"] = "acceptance"
-        _, interfaces = hand.interfaces(text) if by_hand else interfaces_for(text, kind)
+        _, interfaces = interfaces_for(text, None if by_hand else kind)
         rows = {}
         if kind is None:
             rows = {fn: f.rows for fn, f in linked.load_image(elf, interfaces).items()}

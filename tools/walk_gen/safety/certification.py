@@ -171,7 +171,7 @@ def generate(elf, source, namespace, *, author_module=None, author_namespace="",
     from .matrix import declarations
     if by_hand:
         from . import hand
-        layout, interfaces = hand.interfaces(source)
+        layout, interfaces = typed_spec.interfaces(source, strict=True)
         return hand.modules(linked.load_image(elf, interfaces), interfaces, namespace, layout,
                             author_module=author_module, author_namespace=author_namespace)
     kind = form(source) if len(declarations(source)) == 1 else None
