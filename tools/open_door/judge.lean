@@ -32,7 +32,8 @@ unsafe def constantsIn (file : System.FilePath) : IO (Array Import × Array (Nam
   let parts ← readModuleDataParts files
   let some (first, _) := parts[0]? | fail s!"no data in {file}"
   let some (last, _) := parts.back? | fail s!"no data in {file}"
-  return (first.imports, last.constNames.zip last.constants)
+  -- The names that the constants have themselves, not those of the file's list of names.
+  return (first.imports, last.constants.map fun ci => (ci.name, ci))
 
 /-- Everything below some constants, and the axioms among it. -/
 def below (env : Kernel.Environment) (start : List Name) : IO (NameSet × Array Name) := do
