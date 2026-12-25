@@ -715,6 +715,9 @@ certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi
                                 "On words, `%` means unsigned numbers and `toInt` signed ones."),
                                ("def f (a b : U) : U := BitVec.ofInt 64 ((a.toInt + b.toInt) / 2)",
                                 "`toInt` means signed numbers"),
+                               # R1 e477: `;` ends a piece as well.
+                               ("def f (a : U) : Nat := let d := a / 10; d.toInt.toNat",
+                                "On words, `/` means unsigned numbers and `toInt` signed ones."),
                                ("def f (a b : U) : U := a + b", none),
                                ("def f (a b : U) : U := a + b -- a < b only in a comment", none),
                                ("def f (a b : U) : U := [a, b].foldl (fun s x => s + x) 0 |>.rotateLeft 3", none),
@@ -1346,3 +1349,91 @@ class NotAskedTests(unittest.TestCase):
             self.assertTrue(lines[at + 1].startswith("This pass does not cover a program in a virtual machine"))
             self.assertEqual(1, summary(form).count(matrix.NOT_ASKED))
 
+
+class OwnLineTests(unittest.TestCase):
+    """Row 65 (R3 row65.txt, D4044): the author's own line for a cut number and for an argument minus a number."""
+
+    HEAD = "abbrev U := BitVec 64\nabbrev U32 := BitVec 32\nlayout Demo from image using AAPCS64\n\n"
+
+    def notes(self, body, places=()):
+        return matrix.own_notes(matrix.own_lines(self.HEAD + body), places)
+
+    def test_file_blocks(self):
+        self.assertEqual(self.notes("def fileBlocks (bytes : U) : U32 := ((bytes + 511) / 512).setWidth 32\n"), [
+            "NOTE  `((bytes + 511) / 512).setWidth 32` in fileBlocks, line 5, keeps only the low 32 bits. A larger "
+            "number is cut: 4294967296 becomes 0. The check on wrapping does not look at this. Check that it can't "
+            "happen, or that it is meant."])
+
+    def test_widening_is_quiet(self):
+        self.assertEqual(self.notes("def f (x : U32) : U := x.setWidth 64\n"), [])
+        self.assertEqual(self.notes("def f (x : U32) : U := BitVec.zeroExtend 64 x\n"), [])
+        self.assertIn("keeps only the low 8 bits", self.notes("def f (x : U) : U := (x.truncate 8).setWidth 64\n")[0])
+
+    def test_minus(self):
+        self.assertEqual(self.notes("def f (x : U) : U := x - 100\n"), [
+            "NOTE  `x - 100` in f, line 5, wraps for every `x` below 100 if the numbers are unsigned: for x = 99 the "
+            "result is 18446744073709551615. The check on wrapping does not report this. Check that it can't happen, "
+            "or that it is meant."])
+        self.assertIn("`x - 0x64#64` in f, line 5, wraps for every `x` below 0x64#64 if the numbers are unsigned: for "
+                      "x = 99 the result is 18446744073709551615.", self.notes("def f (x : U) : U := x - 0x64#64\n")[0])
+        # Width not known: no example.
+        self.assertIn("below 3 if the numbers are unsigned. The check",
+                      self.notes("def f (x : Word) : Word := x - 3\n")[0])
+
+    def test_where_the_wrap_check_speaks_only_its_note(self):
+        body = "def f (x : U) : Bool := x - 100 < 50\n"
+        self.assertEqual(len(self.notes(body)), 1)
+        self.assertEqual(self.notes(body, [dict(model="f", line=5)]), [])
+
+    def test_sign_of_a_difference_only_row_52(self):
+        self.assertEqual(self.notes("def f (x : U) : U := if (x - 100).toInt < 0 then 1 else 0\n"), [])
+
+    def test_marked(self):
+        self.assertEqual(self.notes("def f (x : U) : U := x - 100 -- wraps on purpose\n"), [])
+        self.assertEqual(self.notes("def f (x : U) : U := -- wraps on purpose\n  x.setWidth 8 + x - 1\n"), [])
+
+    def test_not_an_argument_minus_a_number(self):
+        for body in ("def f (x : U) : U := x - 0\n", "def f (n : Nat) : Nat := n - 1\n",
+                     "def f (x : U) : Nat := x.toNat - 1\n", "def f (a x : U) : U := a + x - 1\n",
+                     "def f (x : U) : U := x - 1 * 2\n", "def inc (x : U) : U := x + 1\n",
+                     "def f (x y : U) : U := x - y\n"):
+            self.assertEqual(self.notes(body), [], body)
+
+    def test_two_definitions_with_the_same_place(self):
+        notes = self.notes("def f (x : U) : U := x - 1\ndef g (x : U) : U := x - 1\n")
+        self.assertEqual([n.split(",")[0] for n in notes], ["NOTE  `x - 1` in f", "NOTE  `x - 1` in g"])
+
+    def test_at_most_three(self):
+        notes = self.notes("def f (a b c d e : U) : U := (a - 1) + (b - 2) + (c - 3) + (d - 4) + (e - 5)\n")
+        self.assertEqual(len(notes), 4)
+        self.assertEqual(notes[-1], "There are 2 more such places in f.")
+        self.assertEqual(self.notes("def f (a b c d : U) : U := (a - 1) + (b - 2) + (c - 3) + (d - 4)\n")[-1],
+                         "There is 1 more such place in f.")
+
+    def test_in_the_notes_after_the_wrapping_check(self):
+        report = dict(own=matrix.own_lines(self.HEAD + "def f (x : U) : U := x - 100\n"),
+                      wraps=dict(ran=True, places=[], inputs=40))
+        text = matrix.notes(report)
+        self.assertLess(text.index("No wrapping found"), text.index("NOTE  `x - 100` in f, line 5"))
+        self.assertIn("It does not report every case: for example, not `x + 1` at the largest value", text)
+
+    def test_never_a_verdict(self):
+        # D4045: a leading zero is ten, as in Lean, and a broken place prints nothing instead of failing the pass.
+        self.assertIn("below 010 if the numbers are unsigned: for x = 9 the", self.notes("def f (x : U) : U := x - 010\n")[0])
+        self.assertEqual(matrix.notes(dict(own=[dict(kind="minus", model="f", line=1)])), "")
+
+
+class InterruptedTogetherTests(unittest.TestCase):
+    """Row 69 (R3 row69.txt, D4044): directly before the pointer to the guide, for one and for several functions."""
+
+    def test_both_forms(self):
+        report = dict(stage="complete", status="pass", abi="scalar", accepted={
+            "certificates": [{"theorem": f"Demo.{n}.certified", "model": n} for n in "fg"],
+            "claims": [f"{n}: Scalar" for n in "fg"]})
+        one = summary({**report, "interrupted": dict(symbols=["f"], missing={})})
+        two = summary({**report, "interrupted": dict(symbols=["f", "g"], missing={})})
+        self.assertIn("It does not promise that the execution returns. The tool does not check that all these "
+                      "conditions can hold at the same time for your function. If they can't, the second theorem says "
+                      'nothing. Read "Interrupted runs" in docs/MATRIX.md before you rely on it.\n', one)
+        self.assertIn("for your functions. If they can't, the second theorems say nothing. Read \"Interrupted runs\"",
+                      two)

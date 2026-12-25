@@ -819,7 +819,8 @@ INTERRUPTED = (
     "the low 128 bits) and declared memory as the certified run, and on the way none of its instructions "
     "changes any byte that the program can read and that lies outside the area the certificate allows. A "
     "signal handler on this thread, a debugger that changes registers and a system call are not covered. It "
-    "does not promise that the execution returns. Read \"Interrupted runs\" in docs/MATRIX.md before you rely on it.")
+    "does not promise that the execution returns.")
+READ_INTERRUPTED = "Read \"Interrupted runs\" in docs/MATRIX.md before you rely on it."
 # Hint E: only if the model has one of the signs on words.
 # Hint E (D3914, R3's words; D3922): each sign on words, and where the other reading stands. No form of our own: a
 # text search does not know the operands, and a copied `a.slt b` for `b < a` turns a maximum into a minimum (HB-5).
@@ -1039,9 +1040,9 @@ def same_length(report):
 
 
 # D4010/D4016 (R3 bb4e): an order sign counts in its own piece of a line, cut at the connectives, `if`, `then`, `else`,
-# `:=` and commas. A piece is left out if it shows natural numbers: .toNat, .toInt, .length, .size, fuel, or, directly
+# `:=`, `;` and commas. A piece is left out if it shows natural numbers: .toNat, .toInt, .length, .size, fuel, or, directly
 # beside the order sign, a name that the same definition declares as Nat.
-_PIECES = re.compile(r"∧|∨|&&|\|\||\bif\b|\bthen\b|\belse\b|:=|,")
+_PIECES = re.compile(r"∧|∨|&&|\|\||\bif\b|\bthen\b|\belse\b|:=|;|,")
 _NATURAL = re.compile(r"\.(toNat|toInt|length|size)\b|\bfuel\b")
 _NAT_NAMES = re.compile(r"\(((?:[^\W\d][\w']*\s+)*[^\W\d][\w']*)\s*:\s*(?:Nat|ℕ)\s*\)")
 
@@ -1051,8 +1052,123 @@ _OPERAND = r"([\w'.#]+)"
 _DIFF = rf"\(\s*{_OPERAND}\s*-\s*{_OPERAND}\s*\)"
 _LESS = re.compile(rf"{_DIFF}\.toInt\s*<\s*0\b|\b0\s*>\s*{_DIFF}\.toInt|{_DIFF}\.slt\s+0\b")
 _NOT_LESS = re.compile(rf"\b0\s*(?:≤|<=)\s*{_DIFF}\.toInt|{_DIFF}\.toInt\s*(?:≥|>=)\s*0\b")
+MARK_WRAPS = wraps.MARK
 _WIDTHS = {"U8": 8, "U16": 16, "U32": 32, "U": 64, "W": 64, "BitVec 8": 8, "BitVec 16": 16, "BitVec 32": 32,
            "BitVec 64": 64}
+
+
+# Row 65 (R3 row65.txt, D4044): the author's own line for a number that is cut, and for an argument minus a written
+# number. A text search, like row 52; the wrapping check's own notes and row 52's come first.
+_WRITTEN = r"0[xX][0-9a-fA-F]+(?:#\d+)?|\d+(?:#\d+)?"
+_CUTS = ("setWidth", "zeroExtend", "truncate")
+_BEFORE = ("(", "[", ",", "=", "<", ">", "≤", "≥", ":=", "∧", "∨", "&&", "||", "=>", "then", "else", "if")
+
+
+def _value(written):
+    number = written.split("#")[0]
+    return int(number, 16) if number[:2] in ("0x", "0X") else int(number, 10)  # 010 is ten, as in Lean.
+
+
+def _group_back(line, end):
+    """The start of the operand that ends at `end`: a bracketed group or a dotted name."""
+    if end > 0 and line[end - 1] in ")]":
+        depth, i = 0, end - 1
+        while i >= 0:
+            depth += {")": 1, "]": 1, "(": -1, "[": -1}.get(line[i], 0)
+            if depth == 0:
+                break
+            i -= 1
+        if i < 0:
+            return None
+        m = re.search(r"[\w'.?!]*$", line[:i])
+        return i - len(m[0]) if m[0] and not m[0].endswith(".") else i
+    m = re.search(r"[\w'.?!]+$", line[:end])
+    return end - len(m[0]) if m else None
+
+
+def _group_forward(line, start):
+    """The end of the operand that starts at `start`: a bracketed group or a dotted name."""
+    if start < len(line) and line[start] in "([":
+        depth = 0
+        for i in range(start, len(line)):
+            depth += {"(": 1, "[": 1, ")": -1, "]": -1}.get(line[i], 0)
+            if depth == 0:
+                return i + 1
+        return None
+    m = re.match(r"[\w'.?!]+", line[start:])
+    return start + len(m[0]) if m else None
+
+
+def own_lines(text):
+    """Row 65: the places for the notes on a cut number and on an argument minus a written number, in the order of
+    the author file. Each place: kind ("cut" or "minus"), model, line, text as written, and its numbers."""
+    raw = text.split("\n")
+    code = re.sub(r"--.*", "", re.sub(r"/-.*?-/", lambda m: "\n" * m[0].count("\n"), text, flags=re.S)).split("\n")
+    out, model, head, binders = [], None, 0, {}
+    for number, line in enumerate(code, 1):
+        if m := re.match(r"\s*(?:def|abbrev)\s+([\w'.]+)", line):
+            model, head, binders = m[1], number, {}
+        elif re.match(r"\s*(certify|layout|theorem|namespace|end|open|section|record)\b", line):
+            model = None
+        if model is None or MARK_WRAPS.search(raw[number - 1]) or MARK_WRAPS.search(raw[head - 1]):
+            continue
+        for names, kind in re.findall(r"\(([\w'\s]+):\s*([^()@:]+?)\s*\)", line):
+            binders |= dict.fromkeys(names.split(), " ".join(kind.split()))
+        width = lambda v: _WIDTHS.get(binders.get(v, ""))
+        signs = [m.span() for rule in (_LESS, _NOT_LESS) for m in rule.finditer(line)]
+        for m in re.finditer(rf"\.({'|'.join(_CUTS)})\s+(\d+)\b|\b(?:BitVec\.)?({'|'.join(_CUTS)})\s+(\d+)\s+", line):
+            if m[1]:
+                start, end, n = _group_back(line, m.start()), m.end(), int(m[2])
+                operand = line[start:m.start()] if start is not None else None
+            else:
+                if m.start() > 0 and line[m.start() - 1] == ".":
+                    continue
+                start, end, n = m.start(), _group_forward(line, m.end()), int(m[4])
+                operand = line[m.end():end] if end is not None else None
+            if operand is None:
+                continue
+            known = width(operand) if re.fullmatch(r"[\w']+", operand) else None
+            if known and n >= known:
+                continue  # Nothing is lost.
+            out.append(dict(kind="cut", model=model, line=number, text=" ".join(line[start:end].split()), bits=n))
+        for m in re.finditer(rf"([^\W\d][\w']*)\s*-\s*({_WRITTEN})(?![\w#.])", line):
+            x, c = m[1], m[2]
+            before, after = line[:m.start()].rstrip(), line[m.end():].lstrip()
+            if (x not in binders or binders[x] in ("Nat", "ℕ", "Int", "ℤ") or _value(c) == 0
+                    or (before and not before.endswith(_BEFORE))
+                    or after.startswith(("*", "/", "%", "^", ">>>", "<<<", "."))
+                    or any(a <= m.start() and m.end() <= b for a, b in signs)):
+                continue
+            out.append(dict(kind="minus", model=model, line=number, text=f"{x} - {c}", name=x, number=c,
+                            width=width(x)))
+    return out
+
+
+def own_notes(own, wraps_places=()):
+    """Row 65's NOTE lines: none where the wrapping check already names the line, at most SHOWN for each definition."""
+    named = {(p["model"], p["line"]) for p in wraps_places}
+    lines, count = [], {}
+    for p in own:
+        if (p["model"], p["line"]) in named:
+            continue
+        count[p["model"]] = count.get(p["model"], 0) + 1
+        if count[p["model"]] > wraps.SHOWN:
+            continue
+        shown = p["text"] if len(p["text"]) <= 60 else p["text"][:57] + "..."
+        if p["kind"] == "cut":
+            lines.append(f"NOTE  `{shown}` in {p['model']}, line {p['line']}, keeps only the low {p['bits']} bits. A "
+                         f"larger number is cut: {1 << p['bits']} becomes 0. The check on wrapping does not look at "
+                         "this. Check that it can't happen, or that it is meant.")
+        else:
+            c = _value(p["number"])
+            example = (f": for {p['name']} = {c - 1} the result is {(1 << p['width']) - 1}"
+                       if p["width"] and c < 1 << p["width"] else "")
+            lines.append(f"NOTE  `{shown}` in {p['model']}, line {p['line']}, wraps for every `{p['name']}` below "
+                         f"{p['number']} if the numbers are unsigned{example}. The check on wrapping does not report "
+                         "this. Check that it can't happen, or that it is meant.")
+    lines += [(f"There are {n - wraps.SHOWN} more such places in {model}." if n - wraps.SHOWN > 1 else
+               f"There is 1 more such place in {model}.") for model, n in count.items() if n > wraps.SHOWN]
+    return lines
 
 
 def sign_notes(text):
@@ -1223,7 +1339,12 @@ def interrupted_runs(report):
             f"second theorems, {', '.join(proved)}, compare interrupted executions with the certified runs. They "
             "are proved only under the assumptions below. Their statements are built from the exact statements "
             "of the certificates, but they are not themselves compared with a claim of the library.")
-    text = f"INTERRUPTED RUNS: {head} {ask} {INTERRUPTED}\n" if proved else ""
+    # Row 69 (R3 row69.txt, D4044): directly before the pointer to the guide.
+    together = ("The tool does not check that all these conditions can hold at the same time for your function. If "
+                "they can't, the second theorem says nothing." if len(proved) == 1 else
+                "The tool does not check that all these conditions can hold at the same time for your functions. If "
+                "they can't, the second theorems say nothing.")
+    text = f"INTERRUPTED RUNS: {head} {ask} {INTERRUPTED} {together} {READ_INTERRUPTED}\n" if proved else ""
     return text + "".join(
         f"NO RESULT FOR INTERRUPTED RUNS of {fn}: word {gap['word']} ({gap['instruction']})"
         f"{'' if gap['function'] == fn else ' in ' + gap['function'] + ', which it reaches'}: {gap['reason']}. "
@@ -1233,7 +1354,12 @@ def interrupted_runs(report):
 
 def notes(report):
     """NOTES: the wrapping note, under one heading (message-4)."""
-    signs = "".join(line + "\n" for line in report.get("signs", ()))
+    places = report.get("wraps", {}).get("places", ()) if isinstance(report.get("wraps"), dict) else ()
+    try:
+        own = own_notes(report.get("own", ()), places)
+    except Exception:  # D4045: a note never changes a verdict.
+        own = []
+    signs = "".join(line + "\n" for line in own + list(report.get("signs", ())))
     if "wraps" not in report:
         return ("NOTES. " + signs[len("NOTE  "):]) if signs else ""
     text = wraps.message(report["wraps"])
@@ -1800,6 +1926,10 @@ def main():
                                local=bool(before["tracked_status"]))
         result["unsigned"] = unsigned(user.read_text())
         result["signs"] = sign_notes(user.read_text())
+        try:
+            result["own"] = own_lines(user.read_text())
+        except Exception:  # D4045: a note never changes a verdict.
+            result["own"] = []
         key = before["author"]
         top = "Matrix"+sha256(key.encode()).hexdigest()[:20]
         folder = Path("CertiFFI/Programs")/top
