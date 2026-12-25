@@ -164,6 +164,9 @@ class PassOneTests(unittest.TestCase):
         before, after = author(text).split(matrix.SAME_BITS)
         self.assertGreater(before.count(" | "), 3)
         self.assertEqual(after.count(" | ("), 1)
+        # The values that bitfield_value.py writes for REV, ASR, RBIT, ROR and SXTB.
+        for value in ("reverseValue true", "reverseValue false", "_sshiftRight", "_reverse,", "_rotateRight", "_signExtend"):
+            self.assertIn(value, matrix.SAME_BITS)
         self.assertNotIn(matrix.SAME_BITS, matrix.author(text, "Test", 1, short=True)[0])
         self.assertNotIn(matrix.SAME_BITS, author(table_text(4, "a[0]?.getD 0")))
 

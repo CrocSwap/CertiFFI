@@ -463,13 +463,31 @@ CHAIN = ("gt_iff_lt, ge_iff_le, ne_eq, ← BitVec.not_lt, ← Int.not_lt, ite_no
 # a number, rotations, `++`, sign extension, byte reversal, products with a power of two, also inside a condition. Each
 # bit becomes a statement about single bits of the arguments. The first one that does not hold ends the attempt.
 # `first` does not catch a heartbeat limit, so `maxSteps` and the limits of grind keep the attempt below it.
-_LANE = ("(fun (x : BitVec 32) (a b : Nat) (y : BitVec 32) => (~~~(((BitVec.allOnes 8).zeroExtend 32) <<< b) &&& y) ||| "
-         "(((x.extractLsb' a 8).zeroExtend 32) <<< b))")
+def _reversed(bits, wide):
+    """The bits of a REV: byte `k` of the result is byte `n - 1 - k` of the source. The library puts in one byte after the
+    other, which `rfl` sees. `lane` says what one such step does to a bit, so the work does not grow with the number of bytes."""
+    x, value, rule = "v" if bits == 64 else "(v.setWidth 32)", f"(0 : BitVec {bits})", "false"
+    for at in range(0, bits, 8):
+        to = bits - 8 - at
+        value = f"(put {bits} {x} {at} {to} {value})"
+        rule = f"if {to} ≤ i ∧ i < {to + 8} then v.getLsbD ({at} + (i - {to})) else {rule}"
+    full = value if bits == 64 else f"{value}.setWidth 64"
+    return (f"(have reversed{bits} : ∀ (v : BitVec 64) (i : Nat), "
+            f"(CertiFFI.Card.Entry.CallSafety.Scalar.reverseValue {wide} v).getLsbD i = ({rule}) := (by intro v i; "
+            f"rw [show CertiFFI.Card.Entry.CallSafety.Scalar.reverseValue {wide} v = {full} from rfl]; "
+            f"simp only [BitVec.getLsbD_setWidth, lane, BitVec.getLsbD_zero]; grind)); ")
+
+
+_PUT = ("(fun (n : Nat) (x : BitVec n) (a b : Nat) (y : BitVec n) => (~~~(((BitVec.allOnes 8).zeroExtend n) <<< b) &&& y) ||| "
+        "(((x.extractLsb' a 8).zeroExtend n) <<< b))")
 _LOG = "k.toNat = 2 ^ k.toNat.log2"
 SAME_BITS = (
-    "((have reversed : ∀ v : BitVec 64, CertiFFI.Card.Entry.CallSafety.Scalar.reverseValue false v = "
-    + "((LANE (v.setWidth 32) 24 0 (LANE (v.setWidth 32) 16 8 (LANE (v.setWidth 32) 8 16 "
-      "(LANE (v.setWidth 32) 0 24 0)))).setWidth 64) := fun _ => rfl); ".replace("LANE", _LANE) +
+    f"((have lane : ∀ (n : Nat) (x : BitVec n) (a b : Nat) (y : BitVec n) (i : Nat), ({_PUT} n x a b y).getLsbD i = "
+    "if b ≤ i ∧ i < b + 8 ∧ i < n then x.getLsbD (a + (i - b)) else y.getLsbD i := (by intro n x a b y i; "
+    "simp only [BitVec.getLsbD_or, BitVec.getLsbD_and, BitVec.getLsbD_not, BitVec.getLsbD_shiftLeft, BitVec.getLsbD_setWidth, "
+    "BitVec.zeroExtend_eq_setWidth, BitVec.getLsbD_allOnes, BitVec.getLsbD_extractLsb']; "
+    "have := BitVec.getLsbD_of_ge y i; by_cases h : i < n <;> by_cases k : i < b <;> by_cases l : i - b < 8 <;> simp_all <;> grind)); "
+    + (_reversed(32, "false") + _reversed(64, "true")).replace("put", _PUT) +
     f"(have times : ∀ {{w : Nat}} (x k : BitVec w), {_LOG} → x * k = x <<< k.toNat.log2 := (by intro w x k h; "
     "have e : k = BitVec.twoPow w k.toNat.log2 := (by apply BitVec.eq_of_toNat_eq; "
     "exact ((BitVec.toNat_twoPow ..).trans ((congrArg (· % 2 ^ w) h.symm).trans (Nat.mod_eq_of_lt k.isLt))).symm); "
@@ -483,15 +501,18 @@ SAME_BITS = (
     "(have decTrue : ∀ h : Decidable True, @decide True h = true := fun h => match h with | .isTrue _ => rfl | .isFalse n => (n trivial).elim); "
     "(have decFalse : ∀ h : Decidable False, @decide False h = false := fun h => match h with | .isFalse _ => rfl | .isTrue f => f.elim); "
     "(try simp (disch := decide +kernel) only [times, times']); "
-    "simp (maxSteps := 200000) (disch := decide) only [reversed, choice, BitVec.eq_of_getLsbD_eq_iff, Nat.forall_lt_succ_right, "
+    # First one equation for each bit. The rules below then only see bits with a fixed number, which they can compute.
+    "(try simp only [BitVec.eq_of_getLsbD_eq_iff, Nat.forall_lt_succ_right, Nat.not_lt_zero, _root_.false_implies, "
+    "_root_.implies_true, _root_.true_and]); "
+    "simp (maxSteps := 200000) (disch := decide) only [reversed32, reversed64, choice, BitVec.eq_of_getLsbD_eq_iff, Nat.forall_lt_succ_right, "
     + ", ".join("BitVec.getLsbD_" + n for n in
-                "or and xor not shiftLeft ushiftRight setWidth allOnes extractLsb' signExtend rotateRight rotateLeft "
-                "ofNat zero of_ge".split()) +
-    ", joined, BitVec.zeroExtend_eq_setWidth, BitVec.msb_eq_getLsbD_last, ← BitVec.getLsbD_eq_getElem, "
+                "or and xor not shiftLeft ushiftRight setWidth allOnes extractLsb' signExtend rotateRight rotateLeft sshiftRight "
+                "reverse ofNat zero of_ge".split()) +
+    ", joined, BitVec.getMsbD_eq_getLsbD, BitVec.zeroExtend_eq_setWidth, BitVec.msb_eq_getLsbD_last, ← BitVec.getLsbD_eq_getElem, "
     "Nat.testBit_eq_decide_div_mod_eq, BitVec.reduceToNat, Nat.reduceLog2, Nat.reducePow, Nat.reduceDiv, Nat.reduceMod, "
-    "Nat.reduceAdd, Nat.reduceSub, Nat.reduceLT, Nat.reduceLeDiff, Nat.reduceEqDiff, Nat.not_lt_zero, false_implies, implies_true, decTrue, decFalse, "
+    "Nat.reduceAdd, Nat.reduceSub, Nat.reduceLT, Nat.reduceLeDiff, Nat.reduceEqDiff, Nat.not_lt_zero, _root_.false_implies, _root_.implies_true, decTrue, decFalse, "
     "decide_false, Bool.and_true, Bool.true_and, Bool.and_false, Bool.false_and, Bool.or_false, Bool.false_or, Bool.not_true, "
-    "Bool.not_false, Bool.false_eq_true, Bool.true_eq_false, ↓reduceIte, and_true, true_and] "
+    "Bool.not_false, Bool.false_eq_true, Bool.true_eq_false, ↓reduceIte, _root_.and_true, _root_.true_and] "
     "<;> (repeat' apply And.intro) <;> first | rfl | grind only)")
 
 

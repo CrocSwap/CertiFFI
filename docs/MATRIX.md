@@ -453,7 +453,7 @@ What to do about some of the messages:
 
 If the message says `Tool limit or tool fault in Gen.Image` and that the proof `ran out of its budget`, this does not mean that your types or your model are wrong. Look for many conditions joined by `&&`. A compiler can test them one after another without a branch, in a chain of CCMP instructions, and a long chain is too much for the tool. The budget grows with the length of the function, but the work grows faster. Example: `rustc -C opt-level=2` made one chain of `x >= r.left && x < r.right && y >= r.top && y < r.bottom`, and that Rust function passed. So did one with six such conditions. With eight, the generated proof ran out of its budget after 12 minutes. For the C function with the four conditions gcc -O2 used branches instead. So another compiler can help. We know of no way around it for Rust yet.
 
-If the message shows a line with `⊢` instead, this is what Lean could not prove: the model and the code differ, or the tool cannot show that they agree. Check the model and the offsets first. Then see [When a value goal remains](#when-a-value-goal-remains). This can happen even if the model and the code agree, for example if the code swaps bytes, or multiplies a bit field or extends its sign. Then it needs a proof in pass 2. This guide has no example of that with a struct yet.
+If the message shows a line with `⊢` instead, this is what Lean could not prove: the model and the code differ, or the tool cannot show that they agree. Check the model and the offsets first. Then see [When a value goal remains](#when-a-value-goal-remains). This can happen even if the model and the code agree, for example if the model rounds a field with a division and the code clears its low bits with a mask. Then it needs a proof in pass 2. This guide has no example of that with a struct yet.
 
 ### What a pass does not say
 
@@ -1148,7 +1148,7 @@ Pass 1 ends at `models NAME`. Do not add lemmas, proofs or simp attributes. The 
 
 In a reduction over one array, pass 1 also tries the proof with your helper definitions unfolded, for example `larger` in `xs.foldl larger 0`. It unfolds only `def`s of your own that the model uses, and only if they are in the same file and the file has no `namespace` or `section`. A recursive helper stays closed. If the goal remains, it shows the helper by its name.
 
-For a function that reads structs, pass 1 at last compares the result bit by bit. This closes goals that differ only in how they pick, move or join bits: masks, shifts by a fixed number, rotations, `++`, sign extension, byte order. It does not help with a sum or a product of two fields, nor with a shift by a field.
+For a function that reads structs, pass 1 at last compares the result bit by bit. This can close goals that differ only in how they pick, move or join bits: masks, shifts by a fixed number, rotations, `++`, sign extension, byte order. It often does not help if the two sides calculate in different ways, for example if the model rounds with a division and the code clears bits with a mask. Pass 1 does not try it if the conditions in the code allow more than 256 combinations.
 
 Compilers often join a chain of `|||`, `^^^`, `&&&` or `+` in pairs, so the program and the model may differ in brackets and order. Pass 1 tries to match the two, for tables as its last step. With tables of 32-bit words such a goal still remains.
 

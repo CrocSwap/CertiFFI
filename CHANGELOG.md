@@ -45,12 +45,12 @@
   function are covered.
 - The guide now has a second worked example for interrupted runs: a function that calls another one and uses the stack.
 - Pass 2 now also works for a file with several `certify` lines. The tool writes a file with a place for each proof.
-- **Pass 1 proves more models of struct functions that pick or join bits**, for example two bytes joined to a 16-bit number
+- **Pass 1 can now prove more models of struct functions that pick or join bits**, for example two bytes joined to a 16-bit number
   where the program swaps the bytes of a loaded word, or a masked field where the program rotates it. Before, the goal
   stayed open and needed a proof by hand.
 - **Pass 1 shows the open goal in more cases.** For a function that reads fixed tables or structs, the proof could run out
   of its budget. Then the message had no goal, for structs at most the value that the program computes. Now the tool
-  asks Lean again with a shorter proof and shows the goal that this one leaves.
+  asks Lean again with a shorter proof and usually shows the goal that this one leaves.
 - **The pass message has a new order and no longer lists every condition.** First it says what the pass does not cover
   and which part of the result it does not check. Then come the program file with the address of the function, your
   claim and your model, hints, what is proved, and a selection of the conditions. The full list is in the guide, under
