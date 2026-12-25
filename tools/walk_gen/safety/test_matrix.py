@@ -278,12 +278,12 @@ certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi
 
         done = ["bump: Scalar, keeps x9 to x30"]
         for code, claims, left, status, reason in (
-                ([0x401000, [1, 2]], done, [], "pass", None),
+                ([0x9000, [1, 2]], done, [], "pass", None),
                 ("not compared", done, [], "invalid", "not every function was compared"),
                 ([0x7FFC, [1, 2]], done, [], "invalid", "`bump` lies at address 0x7ffc in the program file"),
-                ([0x401000, [1, 2]], [], [], "invalid", "the tool did not compare every generated claim"),
-                ([0x401000, [1, 2]], done, done, "invalid", "the tool did not compare every generated claim"),
-                ([0x401000, [1, 2]], [], ["bump: this shape has no claim in the library"], "invalid",
+                ([0x9000, [1, 2]], [], [], "invalid", "the tool did not compare every generated claim"),
+                ([0x9000, [1, 2]], done, done, "invalid", "the tool did not compare every generated claim"),
+                ([0x9000, [1, 2]], [], ["bump: this shape has no claim in the library"], "invalid",
                  "was not compared with the library, and did not expect that")):
             with self.subTest(code=code, claims=claims, left=left), TemporaryDirectory() as tmp:
                 out = Path(tmp)
@@ -344,7 +344,7 @@ certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi
                       patch.object(matrix, "check_reading"), patch.object(matrix.user_text, "files", return_value="same"),
                       patch.object(matrix, "witnessed", return_value=[]),
                       patch.object(matrix.linked, "load_image", return_value={"bump": SimpleNamespace(rows=(), calls=())}),
-                      patch.object(matrix.elfwords, "read", return_value=("same", {"bump": [0x401000, [1]]}))):
+                      patch.object(matrix.elfwords, "read", return_value=("same", {"bump": [0x9000, [1]]}))):
                     run_case(elf, source, 1, out, "Test", out / "tmp", report)
                 self.assertEqual((report["stage"], report["status"]), ("acceptance", "invalid"), report.get("reason"))
                 self.assertIn("a function whose claim was not compared with the library", report["reason"])
@@ -387,7 +387,7 @@ certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi
                   patch.object(matrix, "record_command", side_effect=reader),
                   patch.object(matrix, "local_mirrors", return_value=["lake"]),
                   patch.object(matrix.linked, "load_image", return_value={"bump": SimpleNamespace(rows=(), calls=())}),
-                  patch.object(matrix.elfwords, "read", return_value=("same", {"bump": [0x401000, [1, 2]]}))):
+                  patch.object(matrix.elfwords, "read", return_value=("same", {"bump": [0x9000, [1, 2]]}))):
                 run_case(out / "bump.elf", out / "Input.lean", 1, out, "Test", out / "tmp", report)
         self.assertEqual(asked[-1], "syntax")
         self.assertEqual(summary(report), f"Check failed at declaration. ValueError: author file line 2: {said('x8')}.")
@@ -630,7 +630,7 @@ certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi
                  "has another hash, or if you now have a newer commit of CertiFFI, run the tool again.\nAuthor file: "
                  "demo.lean, sha256 " + "b" * 64 + ".\nCertiFFI commit " + "c" * 40 + ".\nThe tool does not check")
         self.assertIn(about.format(""), text)
-        self.assertIn(about.format(" at 0x400870"), summary(report | dict(files=files, addresses={"f": 0x400870})))
+        self.assertIn(about.format(" at 0x8870"), summary(report | dict(files=files, addresses={"f": 0x8870})))
         three = report | dict(files=files, addresses={"f": 16, "g": 32}, accepted=report["accepted"] | dict(
             certificates=[{"theorem": f"Demo.{n}.certified", "model": n} for n in "fgh"],
             claims=[f"{n}: Scalar" for n in "fgh"]))
@@ -1287,7 +1287,7 @@ class WarningPlaceTests(unittest.TestCase):
                       reordered=[("f", ["a", "b"], ["b", "a"])], unsure=["unsure"], renamed=["The certify line and x.\n"],
                       request={"status": "found", "checked": False, "text": "Return 0."},
                       files=dict(elf="f.elf", elf_sha256="a" * 64, author="f.lean", author_sha256="b" * 64, head="c" * 40,
-                                 local=False), addresses={"f": 0x400000},
+                                 local=False), addresses={"f": 0x8000},
                       accepted={"certificates": [{"theorem": "Demo.f.certified", "model": "f"}], "claims": ["f: Scalar"],
                                 "interface": ["certifyDemo.f(x:U@x9)returnsx0frame0keepsabi"]})
         text = matrix.summary(report)
