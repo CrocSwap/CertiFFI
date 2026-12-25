@@ -337,9 +337,9 @@ The function never reads t.kind, t.pos or t.line.
 
 **6. Compare the layout with your C or Rust type.** The pass uses the layout that you wrote. It does not compare it with your type. The tool notices a wrong `struct` line only if the instructions of the function contradict it. A wrong size, a wrong type of a field that is never read, or two fields with exchanged names can pass. For example, C has `int width; int height;` and your line has `height` first.
 
-The message contains assertion lines for C and Rust that find these errors, but only if you compile them. Copy those for your language below the type in your source, and compile with the same compiler and flags. In C they need `#include <stddef.h>`. If your type has no typedef, put `typedef struct Token Token;` above them. If an assertion fails, the certificate is about another layout. Correct the `struct` line and run the tool again.
+The message contains assertion lines for C and Rust that find these errors, but only if you compile them. Copy those for your language below the type in your source, and compile with the same compiler and flags. In C they need `#include <stddef.h>`. If your type has no typedef, put `typedef struct Token Token;` above them. If an assertion about a size, an offset or the alignment fails, the certificate is about another layout. Correct the `struct` line and run the tool again. If only `field types` fails, a field is not an integer in your source, such as a `double`. The certificate then speaks about its raw bits.
 
-The assertion lines do not find exchanged names in quotes, as in `height "width" : I32 @ 0`, a wrong sign such as I32 for U32, or a field that you left out. In Rust they also accept a field that is not an integer. Check these yourself. For a float the certificate speaks about the raw bits.
+The assertion lines do not find exchanged names in quotes, as in `height "width" : I32 @ 0`, a wrong sign such as I32 for U32, or a field that you left out. In Rust they also accept a field that is not an integer, and for a float the certificate speaks about the raw bits. Check these yourself.
 
 ### Writing the header
 

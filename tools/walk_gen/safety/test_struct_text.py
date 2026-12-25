@@ -59,7 +59,9 @@ class StructTextTests(unittest.TestCase):
                 "size of each field in your header. They do not find exchanged names in quotes, a wrong sign or a field that "
                 "you left out, nor in Rust a field that is not an integer. For a float or an array the certificate speaks "
                 "about the raw bits.",
-                "If an assertion fails, the certificate is about another layout. If a name is unknown, replace it by the name "
+                "If an assertion about a size, an offset or the alignment fails, the certificate is about another layout. If "
+                "only `field types` fails, a field is not an integer in your source, such as a `double`. The certificate then "
+                "speaks about its raw bits. If a name is unknown, replace it by the name "
                 "in your source. If Token has no typedef in C, put `typedef struct Token Token;` above the lines.",
                 "A register has no sign. If the caller reads x0 as signed, compare the model with the signed value."):
             self.assertIn("\n" + line, text)
@@ -146,12 +148,28 @@ class StructTextTests(unittest.TestCase):
         self.assertEqual(matrix.vector(str(gap)), "")
         self.assertEqual((struct_text.hints(dict(abi="scalar")), struct_text.assertions(dict(abi="scalar"))), ("", ""))
 
+    def test_rust_keyword_as_field(self):
+        abi = struct_spec.interfaces(author("  struct Item size 8 [type : I32 @ 0, kind : I32 @ 4]\n",
+                                            "(t : roStruct Item @ x0) returns U32 @ x0"))[1]["f"]
+        layouts = struct_text.record("f", abi)["layouts"]
+        rust = struct_text.rust_lines(layouts)
+        self.assertIn("offset_of!(Item, r#type) == 0", rust)
+        self.assertIn("&t.r#type) == 4", rust)
+        self.assertIn("offset_of!(Item, kind) == 4", rust)
+        self.assertNotIn("r#", struct_text.c_lines(layouts))
+
     def test_open_goal(self):
         abi = struct_spec.interfaces(author(TOKEN, "(t : roStruct Token @ x0) returns U32 @ x0"))[1]["f"]
         found = dict(status="command_failed", stage="Author", attempt=1, abi="struct",
                      value_goals="⊢ BitVec.setWidth 32 (Token.kind t) = Token.len t")
         found["structs"] = dict(bytes=struct_text.shown_bytes(abi, found["value_goals"]))
         self.assertTrue(matrix.summary(found).endswith("Token.len t\nBytes: kind 0, len 4-7."))
+        # The goal of a complete run, as Lean printed it. The name before the dot is the pointer, not the struct.
+        rect = "  struct Rect size 16 [left : I32 @ 0, top : I32 @ 4, right : I32 @ 8, bottom : I32 @ 12]\n"
+        abi = struct_spec.interfaces(author(
+            rect + TOKEN, "(r : roStruct Rect @ x0) (t : roStruct Token @ x1) returns U32 @ x0"))[1]["f"]
+        self.assertEqual(struct_text.shown_bytes(abi, "⊢ r.right - r.left = r.left - r.right"), "left 0-3, right 8-11")
+        self.assertEqual(struct_text.shown_bytes(abi, "⊢ r.right = t.len"), "Rect.right 8-11, Token.len 4-7")
 
     def test_unknown_field(self):
         text = author(TOKEN, "(t : roStruct Token @ x0) returns U32 @ x0", defs="def tokenLen (t : Token) := t.size\n")
@@ -186,6 +204,12 @@ class StructTextTests(unittest.TestCase):
         section = re.search(r"(?ms)^## Structs behind pointers, read only\n.*?(?=^## )", guide)[0]
         example, = re.findall(r"```lean\n(.*?)```", section, re.S)
         said = matrix.summary(report(example.replace("Demo.token_len", "Demo.f"), ["t.kind", "t.pos", "t.line"]))
+        for sentence in ("If an assertion about a size, an offset or the alignment fails, the certificate is about another "
+                         "layout.", "If only `field types` fails, a field is not an integer in your source, such as a "
+                         "`double`. The certificate then speaks about its raw bits."):
+            self.assertIn(sentence, said)
+            self.assertIn(sentence, section)
+        self.assertIn(': field types");', said)
         layout, caller, limits = re.findall(r"```text\n(.*?)```", section, re.S)
         for line in (*caller.splitlines(), *limits.splitlines()):
             self.assertIn(line, said)

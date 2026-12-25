@@ -117,10 +117,12 @@ def _bytes(f):
 
 
 def shown_bytes(abi, goal):
-    """The places of the fields that an open goal names, such as `kind 0, len 4-7`."""
+    """The places of the fields that an open goal names, such as `kind 0, len 4-7`. Lean prints `t.len` or `Token.len t`."""
     r = record("", abi)
+    owners = {s: "|".join(re.escape(n) for n in (s, *(p["name"] for p in r["pointers"] if p["struct"] == s)))
+              for s in r["layouts"]}
     found = [(s, f) for s, layout in r["layouts"].items() for f in layout["fields"]
-             if re.search(rf"(?<![\w.]){re.escape(s)}\.{re.escape(f['name'])}(?![\w'])", goal)]
+             if re.search(rf"(?<![\w.])(?:{owners[s]})\.{re.escape(f['name'])}(?![\w'])", goal)]
     several = len({s for s, _ in found}) > 1
     return ", ".join(f"{s + '.' if several else ''}{f['name']} {_bytes(f)}" for s, f in found)
 
@@ -181,7 +183,9 @@ def _layout(layouts):
         "Compile the assertion lines below with your source. They compare the size of the struct, and the place and size of "
         "each field in your header. They do not find exchanged names in quotes, a wrong sign or a field that you left out, "
         "nor in Rust a field that is not an integer. For a float or an array the certificate speaks about the raw bits.\n"
-        "If an assertion fails, the certificate is about another layout. If a name is unknown, replace it by the name in "
+        "If an assertion about a size, an offset or the alignment fails, the certificate is about another layout. If only "
+        "`field types` fails, a field is not an integer in your source, such as a `double`. The certificate then speaks "
+        "about its raw bits. If a name is unknown, replace it by the name in "
         f"your source. {typedefs}\n")
 
 
@@ -201,16 +205,26 @@ def c_lines(layouts):
     return "\n".join(text)
 
 
+# Names that a C field can have and that Rust only takes with `r#` in front.
+RUST_KEYWORDS = frozenset("abstract as async await become box dyn final fn gen impl in let loop macro match mod move mut "
+                          "override priv pub ref trait try type unsafe unsized use virtual where yield".split())
+
+
+def _rust_path(path):
+    return re.sub(r"\w+", lambda m: "r#" + m[0] if m[0] in RUST_KEYWORDS else m[0], path)
+
+
 def rust_lines(layouts):
     arrays = any(f["count"] > 1 for layout in layouts.values() for f in layout["fields"])
     text = [RUST_WIDTH, *([RUST_ELEMENT] if arrays else [])]
     for name, layout in layouts.items():
         sizes = [f"size_of::<{name}>() == {layout['size']}", f"align_of::<{name}>() >= {layout['align']}"]
         for f in layout["fields"]:
-            sizes += [f"offset_of!({name}, {f['path']}) == {f['offset']}",
-                      f"width(|t: &{name}| &t.{f['path']}) == {f['size'] * f['count']}"]
+            path = _rust_path(f["path"])
+            sizes += [f"offset_of!({name}, {path}) == {f['offset']}",
+                      f"width(|t: &{name}| &t.{path}) == {f['size'] * f['count']}"]
             if f["count"] > 1:
-                sizes.append(f"element(|t: &{name}| &t.{f['path']}) == {f['size']}")
+                sizes.append(f"element(|t: &{name}| &t.{path}) == {f['size']}")
         text.append(f"const _: () = assert!({_wrapped(sizes)});")
     return "\n".join(text)
 
