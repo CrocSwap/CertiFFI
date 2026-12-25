@@ -1254,7 +1254,22 @@ class SignTests(unittest.TestCase):
             self.assertEqual(advice(body), "compare them directly with `toInt` on both sides", body)
         for other in ("(x - y).slt 0", "0 > (x - y).toInt", "(x - y).toInt >= 0"):
             self.assertEqual(len(matrix.sign_notes(f"def f (x y : U) : Bool := {other}")), 1, other)
-        for none in ("x.toInt < y.toInt", "(x - y).toInt < 5", "(x - y).toNat < 0", "(x + y).toInt < 0"):
+        # The other direction: `(x - y).toInt > 0` for "x is above y", which is wrong for x = 1 and the smallest y.
+        for body, meant, example, advised in (
+                ("(x - y).toInt > 0", "y is less than x", "false", "y.toInt < x.toInt"),
+                ("0 < (x - y).toInt", "y is less than x", "false", "y.toInt < x.toInt"),
+                ("(x - y).toInt ≤ 0", "y is not less than x", "true", "x.toInt ≤ y.toInt"),
+                ("0 >= (x - y).toInt", "y is not less than x", "true", "x.toInt ≤ y.toInt"),
+                ("(x - y).sle 0", "y is not less than x", "true", "x.toInt ≤ y.toInt")):
+            note, = matrix.sign_notes(f"def f (x y : U32) : Bool := {body}")
+            self.assertIn(f"NOTE  `{body}` in f", note)
+            self.assertIn(f'not the same as "{meant}": for y = -2147483648 and x = 1 it is {example}.', note)
+            self.assertIn(f"write `{advised}` and run", note)
+        # "+/-1" in a line comment opens no block comment.
+        text = "--| tolerates +/-1\ndef f (x y : U32) : Bool := (x - y).toInt < 0\n/- end -/\n"
+        self.assertEqual(len(matrix.sign_notes(text)), 1)
+        self.assertIn("`<` on words means", matrix.unsigned(text.replace("(x - y).toInt < 0", "x < y")))
+        for none in ("x.toInt < y.toInt", "(x - y).toInt < 5", "(x - y).toInt > 5", "(x - y).toNat < 0", "(x + y).toInt < 0"):
             self.assertEqual(matrix.sign_notes(f"def f (x y : U) : Bool := {none}"), [], none)
 
     def test_under_notes(self):

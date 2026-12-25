@@ -14,8 +14,8 @@ from textwrap import indent
 import time
 
 from . import (call_graph, certification, divide_value, elfwords, exit_spec, flags, known_call, linked, map_spec,
-               map_witnesses, record_spec, request_text, result_regs, table_spec, typed_spec, user_text, value_loop,
-               value_tactic, value_trace, wraps, write_spec)
+               map_witnesses, record_spec, request_text, result_regs, sign_tests, table_spec, typed_spec, user_text,
+               value_loop, value_tactic, value_trace, wraps, write_spec)
 from . import interrupted as interrupts
 from .loop_memory import EXTENDS_PRE
 from .certification import form
@@ -657,7 +657,7 @@ def wrong_type(detail, models):
 def other_widths(has, needs, text):
     """The names in the type of a model that the author file defines as a BitVec of another width than the one needed
     there: [(name, width)]. For example `abbrev U8 := BitVec 32`."""
-    code = re.sub(r"--.*", "", re.sub(r"/-.*?-/", "", text, flags=re.S))
+    code = typed_spec._headers(text)
     widths = {m[1]: int(m[2]) for m in re.finditer(r"(?m)^\s*(?:abbrev|def)\s+(\w+)\s*(?::\s*Type\s*)?:=\s*\(?BitVec\s+(\d+)\)?\s*$", code)}
     def parts(kind):
         return [part.strip(" ()") for part in kind.split("→")]
@@ -1073,14 +1073,8 @@ _NATURAL = re.compile(r"\.(toNat|toInt|length|size)\b|\bfuel\b")
 _NAT_NAMES = re.compile(r"\(((?:[^\W\d][\w']*\s+)*[^\W\d][\w']*)\s*:\s*(?:Nat|ℕ)\s*\)")
 
 
-# Row 52 (R3 7a54, boss D4016): the sign of a wrapped difference, built like hint A.
-_OPERAND = r"([\w'.#]+)"
-_DIFF = rf"\(\s*{_OPERAND}\s*-\s*{_OPERAND}\s*\)"
-_LESS = re.compile(rf"{_DIFF}\.toInt\s*<\s*0\b|\b0\s*>\s*{_DIFF}\.toInt|{_DIFF}\.slt\s+0\b")
-_NOT_LESS = re.compile(rf"\b0\s*(?:≤|<=)\s*{_DIFF}\.toInt|{_DIFF}\.toInt\s*(?:≥|>=)\s*0\b")
 MARK_WRAPS = wraps.MARK
-_WIDTHS = {"U8": 8, "U16": 16, "U32": 32, "U": 64, "W": 64, "BitVec 8": 8, "BitVec 16": 16, "BitVec 32": 32,
-           "BitVec 64": 64}
+_WIDTHS = sign_tests.WIDTHS
 
 
 # Row 65 (R3 row65.txt, D4044): the author's own line for a number that is cut, and for an argument minus a written
@@ -1129,7 +1123,10 @@ def own_lines(text):
     """Row 65: the places for the notes on a cut number and on an argument minus a written number, in the order of
     the author file. Each place: kind ("cut" or "minus"), model, line, text as written, and its numbers."""
     raw = text.split("\n")
-    code = re.sub(r"--.*", "", re.sub(r"/-.*?-/", lambda m: "\n" * m[0].count("\n"), text, flags=re.S)).split("\n")
+    blank = typed_spec._headers(text)
+    code = blank.split("\n")
+    # Row 71: the places that a note on the sign names, as offsets in the file.
+    signs, offset = [p["span"] for p in sign_tests.tests(blank)], 0
     again, model = {}, None
     for line in code:
         if m := re.match(r"\s*(?:def|abbrev)\s+([\w'.]+)", line):
@@ -1142,7 +1139,8 @@ def own_lines(text):
                 again.setdefault(model, set()).update((m[1] or m[2]).replace("(", " ").replace(")", " ").split())
     out, model, head, binders, last = [], None, 0, {}, ""
     for number, line in enumerate(code, 1):
-        previous = last
+        previous, first = last, offset
+        offset += len(line) + 1
         if line.strip():
             last = line.rstrip()
         if m := re.match(r"\s*(?:def|abbrev)\s+([\w'.]+)", line):
@@ -1154,7 +1152,6 @@ def own_lines(text):
         for names, kind in re.findall(r"\(([\w'\s]+):\s*([^()@:]+?)\s*\)", line):
             binders |= dict.fromkeys(names.split(), " ".join(kind.split()))
         width = lambda v: _WIDTHS.get(binders.get(v, ""))
-        signs = [m.span() for rule in (_LESS, _NOT_LESS) for m in rule.finditer(line)]
         for m in re.finditer(rf"\.({'|'.join(_CUTS)})\s+(\d+)\b|\b(?:BitVec\.)?({'|'.join(_CUTS)})\s+(\d+)\s+", line):
             if m[1]:
                 start, end, n = _group_back(line, m.start()), m.end(), int(m[2])
@@ -1182,7 +1179,7 @@ def own_lines(text):
                     or (not before and previous.endswith(("+", "-", "*", "/", "%", "^", "&", "|", "<<<", ">>>")))
                     or (before and not before.endswith(_BEFORE))
                     or after.startswith(("*", "/", "%", "^", ">>>", "<<<", "."))
-                    or any(a <= m.start() and m.end() <= b for a, b in signs)):
+                    or any(a <= first + m.start() and first + m.end() <= b for a, b in signs)):
                 continue
             out.append(dict(kind="minus", model=model, line=number, text=f"{x} - {c}", name=x, number=c,
                             width=width(x)))
@@ -1220,39 +1217,29 @@ def own_notes(own, wraps_places=()):
 
 
 def sign_notes(text):
-    """Row 52: one NOTE for each comparison of the sign of a difference with 0, in the definitions of the author file."""
-    code = re.sub(r"--.*", "", re.sub(r"/-.*?-/", lambda m: "\n" * m[0].count("\n"), text, flags=re.S))
-    out, model, types = [], None, {}
-    for number, line in enumerate(code.split("\n"), 1):
-        if m := re.match(r"\s*(?:def|abbrev)\s+([\w'.]+)", line):
-            model, types = m[1], {}
-        elif re.match(r"\s*(certify|layout|theorem|namespace|end|open|section|record)\b", line):
-            model = None
-        if model is None:
-            continue
-        for names, kind in re.findall(r"\(([\w'\s]+):\s*(U8|U16|U32|U|W|BitVec\s+(?:8|16|32|64))\s*\)", line):
-            types |= dict.fromkeys(names.split(), _WIDTHS[" ".join(kind.split())])
-        for rule, less in ((_LESS, True), (_NOT_LESS, False)):
-            for m in rule.finditer(line):
-                x, y = [g for g in m.groups() if g][:2]
-                plain = all(re.fullmatch(r"[\w']+", v) for v in (x, y))
-                meant = f'"{x} is {"" if less else "not "}less than {y}"'
-                # R3 1bf7: a written number stays as it is, without .toInt, if it fits the signed range of the type.
-                numbers = {v: _value(v) for v in (x, y) if re.fullmatch(r"\d+|0[xX][0-9a-fA-F]+", v)}
-                width = next((types[v] for v in (x, y) if v not in numbers and v in types), None)
-                if numbers and not (width and all(-(1 << (width - 1)) <= n < 1 << (width - 1) for n in numbers.values())):
-                    plain = False
-                if any(v not in numbers and types.get(v) != width for v in (x, y)):
-                    width = None
-                side = {v: v if v in numbers else f"{v}.toInt" for v in (x, y)}
-                example = (f": for {x} = {-(1 << (width - 1))} and {y} = 1 it is {'false' if less else 'true'}"
-                           if width and plain and not numbers else "")
-                proposal = ((f"write `{side[x]} < {side[y]}`" if less else f"write `{side[y]} ≤ {side[x]}`") if plain
-                            else "compare them directly with `toInt` on both sides")
-                out.append(f"NOTE  `{m[0]}` in {model}, line {number}, looks at the sign of the wrapped difference. If "
-                           f"the difference does not fit, this is not the same as {meant}{example}. This pass is about "
-                           f"the model with that meaning. If you meant the comparison of two signed numbers, {proposal} "
-                           "and run the tool again.")
+    """Rows 52 and 71: one NOTE for each test of the sign of a difference, in the definitions of the author file."""
+    out = []
+    for p in sign_tests.tests(typed_spec._headers(text)):
+        x, y, less, types = p["a"], p["b"], p["less"], p["types"]
+        shown = p["text"] if len(p["text"]) <= 60 else p["text"][:57] + "..."
+        plain = all(re.fullmatch(r"[\w']+", v) for v in (x, y))
+        meant = f'"{x} is {"" if less else "not "}less than {y}"'
+        # R3 1bf7: a written number stays as it is, without .toInt, if it fits the signed range of the type.
+        numbers = {v: _value(v) for v in (x, y) if re.fullmatch(r"\d+|0[xX][0-9a-fA-F]+", v)}
+        width = next((types[v] for v in (x, y) if v not in numbers and v in types), None)
+        if numbers and not (width and all(-(1 << (width - 1)) <= n < 1 << (width - 1) for n in numbers.values())):
+            plain = False
+        if any(v not in numbers and types.get(v) != width for v in (x, y)):
+            width = None
+        side = {v: v if v in numbers else f"{v}.toInt" for v in (x, y)}
+        example = (f": for {x} = {-(1 << (width - 1))} and {y} = 1 it is {'false' if less else 'true'}"
+                   if width and plain and not numbers and p["compares"] else "")
+        proposal = ((f"write `{side[x]} < {side[y]}`" if less else f"write `{side[y]} ≤ {side[x]}`") if plain
+                    else "compare them directly with `toInt` on both sides")
+        out.append(f"NOTE  `{shown}` in {p['model']}, line {p['line']}, looks at the sign of the wrapped difference. If "
+                   f"the difference does not fit, this is not the same as {meant}{example}. This pass is about "
+                   f"the model with that meaning. If you meant the comparison of two signed numbers, {proposal} "
+                   "and run the tool again.")
     return out
 
 
@@ -1288,7 +1275,7 @@ def unsigned(text):
     """Hint E, or "": the signs on words in the definitions. Unsigned: an order sign in a piece of a comparison without
     natural numbers, `/` and `%` on a word, a shift right, `ult`, `ule`, `udiv` and `umod`. Signed:
     `slt`, `sle`, `toInt`, `sshiftRight`, `sdiv`, `srem`, `smod`."""
-    code = re.sub(r"--.*", "", re.sub(r"/-.*?-/", "", text, flags=re.S))
+    code = typed_spec._headers(text)
     keep, lines, nat = False, [], set()
     for line in code.split("\n"):
         if re.match(r"\s*(def|abbrev)\b", line):
