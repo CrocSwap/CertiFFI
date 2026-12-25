@@ -83,7 +83,13 @@ class Reached:
 
 
 class Flow:
+    """structs, types and fixed are set by struct_flow.py: loads, the types of further names, and known branches."""
+    structs = None
+    scope = "(fun _ => False)"
+    given = ""
+
     def __init__(self, rows, interface, program):
+        self.types = {}
         self.rows, self.interface, self.program = rows, interface, program
         self.nodes = {node.start: node for node in program.blocks}
         self.order = [node.start for node in program.blocks]
@@ -167,12 +173,15 @@ class Flow:
             nzcv = "fl" if flags is None else f"some {flags.term}"
             start = f"(⟨g, s.regs.SP_EL0, {nzcv}, (initial s).V⟩ : StateSnap)"
             self.at[b] = Entry(values, {r: f"h{r}" for r in regs}, start, "g", flags, True)
-            done = reduce(self.program, self._body(node), node.body, self.at[b])
+            done = reduce(self.program, self._body(node), node.body, self.at[b], self._loads(b))
             self.out[b] = done
             if node.kind == "branch":
                 self.prop[b] = self._condition(node, done)
             for j in node.successors:
                 arriving[j].append(b)
+
+    def _loads(self, b):
+        return None
 
     def _body(self, node):
         """Index of the recorded segment before the branch or return."""
@@ -213,16 +222,17 @@ class Flow:
         self.value_def, self.step_def = {}, {}
         for b in reversed(self.order):
             entry, node, done = self.at[b], self.nodes[b], self.out[b]
-            names = {x for v in entry.values.values() for x in _names(v)}
+            names = {x for v in entry.values.values() for x in _names(v)} | set(self.types)
             if entry.flags is not None:
                 names |= _names(entry.flags.term) - {let.split()[1] for let in entry.flags.lets}
-            names = self.names[b] = sorted(names, key=lambda x: (x[0] != "x", x[0], int(x[1:] or 0)))
+            names = self.names[b] = sorted(names, key=lambda x: (x not in self.types, x[0] != "x", x[0], int(x[1:] or 0)))
             n = f"{len(node.body)} + 1" if node.body else "1"
             if node.kind == "ret":
                 value, steps, prop = done.values[self.result], n, ""
-            elif node.kind == "next":
+            elif node.kind in ("next", "known"):
                 j, = node.successors
-                value, steps, prop = self._call("value", b, j), f"{len(node.body)} + {self._call('steps', b, j)}", ""
+                size = n if node.kind == "known" else len(node.body)
+                value, steps, prop = self._call("value", b, j), f"{size} + {self._call('steps', b, j)}", ""
             else:
                 prop = self.prop[b][0]
                 yes, no = (self._call("steps", b, j) for j in node.successors)
@@ -233,7 +243,7 @@ class Flow:
                     (steps, self.step_args, self.step_def, "steps", "Nat")):
                 model, needed = _live(done.model, text)
                 args[b] = [x for x in names if x in needed]
-                store[b] = definition(f"{kind}{b}", args[b], needed, [*model, text], width)
+                store[b] = definition(f"{kind}{b}", args[b], needed, [*model, text], width, self.types)
 
     def _join(self, b):
         """Registers that the two sides of the branch at b set to different values, where they meet."""
@@ -307,7 +317,7 @@ class Flow:
         node, done = self.nodes[b], self.out[b]
         if node.kind == "ret":
             return done.model, done.values[self.result]
-        if node.kind == "next":
+        if node.kind in ("next", "known"):
             j, = node.successors
             return done.model, self._side(b, j, stop, reg)
         prop, sides = self.prop[b][0], node.successors
@@ -327,7 +337,9 @@ class Flow:
     def _context(self, b):
         """Statement of the theorem for block b."""
         entry = self.at[b]
-        binders = f"{{{' '.join(self.names[b])} : BitVec 64}} " if self.names[b] else ""
+        words = " ".join(x for x in self.names[b] if x not in self.types)
+        binders = "".join(f"{{{x} : {self.types[x]}}} " for x in self.names[b] if x in self.types)
+        binders += f"{{{words} : BitVec 64}} " if words else ""
         known = [f"(h{r} : g[{r}] = {v})" for r, v in sorted(entry.values.items())]
         if entry.flags is not None:
             known.append(f"(flagsIn : fl = some {entry.flags.term})")
@@ -336,11 +348,14 @@ class Flow:
         steps = " ".join([f"steps{b}", *self.step_args[b]])
         return f"""theorem block{b} {{img : Image}} {{plan : AccessPlan}} {{E : Env}} (l : Loaded img plan E)
     (good : E.Safe) (det : CodeDet E.code) {{s : State}} (low : E.ret.toNat < 2^55)
-    (lr : s.regs.gpr[30] = E.ret) {binders}{{g : Vector (BitVec 64) 31}}
+    (lr : s.regs.gpr[30] = E.ret) {binders}{self._facts()}{{g : Vector (BitVec 64) 31}}
     {{fl : Option (BitVec 4)}} {{u : State}} (cur : At E (site img {b}) u)
     (snap : atSnap s ⟨g, s.regs.SP_EL0, fl, (initial s).V⟩ u)
     (kept : ∀ j (hj : j < 31), {self.other} → g[j] = s.regs.gpr[j]){known} :
-    BranchValue.Ends plan E (fun _ => False) (Final s) ({steps}) u ({value}) := by"""
+    BranchValue.Ends plan E {self.scope} (Final s) ({steps}) u ({value}) := by"""
+
+    def _facts(self):
+        return ""
 
     @property
     def other(self):
@@ -358,9 +373,13 @@ class Flow:
         if node.body:
             k = self._body(node)
             proof += ["obtain ⟨u1,run1,cur1,snap1,log1⟩ :=",
-                      f"  path{k}.body l good det s (fun _ => False) {start}{self._flags_known(node)} u cur snap"]
-            reached = Reached("run1", "log1", "u1", "cur1", "snap1", f"(path{k}.out img {start})")
-        proof += done.proof
+                      f"  path{k}.body l good det s {self.scope} {start}{self._arguments(node)} u cur snap"]
+            reached = Reached("run1", "log1", "u1", "cur1", "snap1", f"(path{k}.out img {start}{self._data(node)})")
+        if node.body and self.structs:
+            # The facts about the loads come first.
+            proof[-2:-2] = done.proof
+        else:
+            proof += done.proof
         proof += [f"have kept1 : ∀ j (hj : j < 31), {self.other} → {done.g}[j] = s.regs.gpr[j] := by",
                   "  intro j hj hi",
                   f"  exact (by simp (disch := omega) only [{rewrites(n)}] : {done.g}[j] = g[j]).trans (kept j hj hi)"
@@ -377,9 +396,17 @@ class Flow:
                 j, = node.successors
                 proof.append(f"exact {self._next(b, j, reached.out, reached.cur, reached.snap)}"
                              f".after {reached.run} {reached.log} rfl rfl")
+            elif node.kind == "known":
+                proof += self._known(node, done, reached)
             else:
                 proof += self._sides(node, done, reached)
         return budget(n) + self._context(b) + "\n" + indent("\n".join(proof), "  ")
+
+    def _data(self, node):
+        return ""
+
+    def _arguments(self, node):
+        return self._flags_known(node)
 
     def _sides(self, node, done, reached):
         """Take the branch both ways. The condition picks the count and the value of that side."""
@@ -395,7 +422,7 @@ class Flow:
                 guard = (f"(show ∃ nzcv, {reached.out}.fl = some nzcv ∧ condHolds {row.fields[-1]} nzcv = "
                          f"{str(take).lower()} from\n      ⟨f{p}, congrArg some flags{p}, {guard}⟩)")
             proof += ["· obtain ⟨u2,run2,cur2,snap2,log2⟩ :=",
-                      f"    path{k}.body l good det s (fun _ => False) {reached.out} {guard} "
+                      f"    path{k}.body l good det s {self.scope} {reached.out} {guard} "
                       f"{reached.state} {reached.cur} {reached.snap}",
                       f"  exact {self._next(b, j, f'(path{k}.out img {reached.out})', 'cur2', 'snap2')}.after {total}",
                       f"    ({self._same_count(b, take, size)})",
@@ -446,7 +473,7 @@ class Flow:
         facts = "".join(f" out{r}" for r in sorted(self.live[j] - {"NZCV"}))
         if "NZCV" in self.live[j]:
             facts += " flagsOut"
-        return f"(block{j} l good det low lr{names} (g := {out}.g) (fl := {out}.fl)\n    {cur} {snap} kept1{facts})"
+        return f"(block{j} l good det low lr{self.given}{names} (g := {out}.g) (fl := {out}.fl)\n    {cur} {snap} kept1{facts})"
 
     def _return(self, node, done, reached):
         bits, r, g, out = self.interface.result_bits, self.result, done.g, reached.out

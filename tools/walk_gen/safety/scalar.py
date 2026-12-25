@@ -61,16 +61,16 @@ def operation(i, row, g, values, *, sp="s.regs.SP_EL0", pc=None, flags="flags"):
     raise Gap(i, t, "model", "missing register value reduction")
 
 
-def _read(k, reg, last, inputs, here="rfl"):
+def _read(k, reg, last, inputs, here="rfl", pairs=False):
     """Follow one register to its reaching definition, skipping unrelated writes.
 
-    here proves the equation if nothing was executed yet.
+    here proves the equation if nothing was executed yet. With pairs, one step may write two registers.
     """
     j = last.get(reg, -1)
     lines = [f"write{n}" for n in range(k-1, j-1, -1) if n >= 0]
     if not lines:
         return here
-    if k > j + 1:
+    if k > j + 1 or pairs:
         lines.append("Vector.getElem_setIfInBounds_ne")
     lines.append("Vector.getElem_setIfInBounds_self" if j >= 0 else inputs[reg])
     rules = ", ".join(lines)
@@ -78,7 +78,7 @@ def _read(k, reg, last, inputs, here="rfl"):
 
 
 def _names(expr):
-    return set(re.findall(r"\b(?:[vy]\d+|x\d*)\b", expr))
+    return set(re.findall(r"\b(?:[tvy]\d+|x\d*)\b", expr))
 
 
 def _constant(row, values):
@@ -168,18 +168,22 @@ class Reduced:
     flags: object
     out: str
     g: str
+    pairs: bool = False
 
     def read(self, reg, rules, n):
-        return _read(n, reg, self.last, rules, rules.get(reg))
+        return _read(n, reg, self.last, rules, rules.get(reg), self.pairs)
 
 
-def reduce(program, index, words, entry):
-    """Name each value that is computed and prove that the registers hold it."""
+def reduce(program, index, words, entry, structs=None):
+    """Name each value that is computed and prove that the registers hold it.
+
+    structs supplies the loads of a function that reads structs, and settles what is known of its pointers.
+    """
     start, inblock = entry.start, entry.block
     lookup = {step.word: step for block in program.blocks for step in block.steps}
 
     def snap(k):
-        return f"(path{index}.after{words[k-1]} img {start})" if k else start
+        return f"(path{index}.after{words[k-1]} img {start}{structs.loaded(k) if structs else ''})" if k else start
 
     def _g(k):
         return snap(k) + ".g" if k else entry.g
@@ -201,6 +205,14 @@ def reduce(program, index, words, entry):
             # Keep the visit in the path and leave reaching definitions intact.
             proof.append(f"have write{i} : {_g(i+1)} = {_g(i)} := rfl")
             continue
+        if step.access and structs:
+            base = row.fields[-2]
+            lines, loaded = structs.load(i, word, row, step, values, snap, _g,
+                                         _read(i, base, last, inputs, inputs.get(base), True))
+            proof += lines
+            for reg, value in loaded:
+                values[reg], last[reg] = value, i
+            continue
         if step.access or not (len(step.writes) == 1 or (not step.writes and step.flags_out)):
             raise Gap(word, step.tag, "model", "expected a register or NZCV result")
         if row.tag in ("adr", "adrp") or (
@@ -219,7 +231,7 @@ def reduce(program, index, words, entry):
         arguments = []
         for reg in sorted(step.reads):
             arguments.append(f"have arg{i}_{reg} : {_g(i)}[{reg}] = {values[reg]} := "
-                             + _read(i, reg, last, inputs, inputs.get(reg) if inblock else "rfl"))
+                             + _read(i, reg, last, inputs, inputs.get(reg) if inblock else "rfl", bool(structs)))
         if step.flags_in:
             arguments.append(f"have incoming{i} : {raw_flags} = {flags} := flags{producer}")
 
@@ -227,6 +239,8 @@ def reduce(program, index, words, entry):
         reading = None
         if step.flags_in and step.writes:
             reading = compare_value.use(word, row, values, before)
+            if structs:
+                reading = structs.settled(word, row, reading)
             arguments.append(f"have test{i} : condHolds {reading.cond}#4 {flags} = "
                              f"decide ({reading.prop}) := {reading.proof}")
 
@@ -236,9 +250,11 @@ def reduce(program, index, words, entry):
             expr, _ = rule_for(word, row, _g(i), values, flags=flags)
             constant = _constant(row, values) if dest != "NZCV" else None
             shown = constant or (reading.expr if reading and dest != "NZCV" else expr)
+            if structs and dest != "NZCV":
+                structs.computed(word, row, shown, values)
             raw, lemma = rule_for(word, row, _g(i), raw_values, flags=raw_flags)
             line = f"let {name} : BitVec {width} := {shown}"
-            if dest != "NZCV" and re.fullmatch(r"\w+|\d+#64", shown):
+            if dest != "NZCV" and (re.fullmatch(r"\w+|\d+#64", shown) or structs and structs.pointer(shown)):
                 name = shown  # A copy or a constant needs no name of its own.
             else:
                 proof.append(line)
@@ -303,7 +319,7 @@ def reduce(program, index, words, entry):
             nzcv = NZCV(word if inblock else i, compare_value.producer(word, row, operands, before),
                         (*earlier, line))
     n = len(words)
-    return Reduced(model, proof, values, last, nzcv, snap(n), _g(n))
+    return Reduced(model, proof, values, last, nzcv, snap(n), _g(n), bool(structs))
 
 
 def rewrites(n):
@@ -348,9 +364,11 @@ def _finish(rows, interface, program, reduced, agreement):
     return proof
 
 
-def definition(name, inputs, needed, model, width="BitVec 64"):
-    binders = " ".join(x if x in needed else "_" + x for x in inputs)
-    binders = f" ({binders} : BitVec 64)" if binders else ""
+def definition(name, inputs, needed, model, width="BitVec 64", types=()):
+    """types gives the type of each name that is not a register."""
+    words = " ".join(x if x in needed else "_" + x for x in inputs if x not in types)
+    binders = "".join(f" ({x if x in needed else '_' + x} : {types[x]})" for x in inputs if x in types)
+    binders += f" ({words} : BitVec 64)" if words else ""
     return f"def {name}{binders} : {width} :=\n" + indent("\n".join(model), "  ")
 
 
