@@ -1,0 +1,274 @@
+# SPDX-License-Identifier: Apache-2.0
+"""What the messages say about a function that reads structs through pointers.
+
+Nothing here enters a proof. The numbers come from the certify line and the layout, which acceptance compares with the
+certificate. Only `unread` looks at the generated module.
+"""
+import re
+
+from . import linked, typed_spec
+from .compose import Gap
+
+RESIDENT = ("All pages of the code and of the structs must already be in memory when the function is entered. Otherwise "
+            "this pass does not cover the call.")
+INTERRUPTED = "--interrupted: not supported for structs yet."
+CONDITIONS = ("eq", "ne", "hs", "lo", "mi", "pl", "vs", "vc", "hi", "ls", "ge", "lt", "gt", "le", "al", "nv")
+
+C_MACROS = """#define CF_INT(e) _Generic((e), _Bool: 1, char: 1, signed char: 1, unsigned char: 1, short: 1, unsigned short: 1, \\
+  int: 1, unsigned: 1, long: 1, unsigned long: 1, long long: 1, unsigned long long: 1, default: 0)
+#define CF_PTR(e) (__builtin_classify_type(e) == 5 && \\
+  __builtin_types_compatible_p(__typeof__(e), __typeof__(1 ? (e) : (e))))"""
+RUST_WIDTH = "const fn width<T, F>(_: fn(&T) -> &F) -> usize { size_of::<F>() }"
+RUST_ELEMENT = "const fn element<T, E, const N: usize>(_: fn(&T) -> &[E; N]) -> usize { size_of::<E>() }"
+
+
+# Names of the fields, for the proof of pass 1.
+
+def places(abi):
+    """Where a field stands in the contents, and how the author writes it."""
+    return [(f"{p.name}{'.2' * m}.1" + "[0]" * (f.count == 1), f"{p.struct.name}.{f.name} {p.name}")
+            for p in abi.structs for m, f in enumerate(p.struct.fields)]
+
+
+def projections(abi):
+    return list(dict.fromkeys(f"{p.struct.name}.{f.name}" for p in abi.structs for f in p.struct.fields))
+
+
+# The entry in the result file.
+
+def function(text):
+    """The function as the certify line names it. A refused header has no interface."""
+    m = re.search(r"(?m)^[ \t]*certify\s+([\w.]+)", typed_spec._headers(text))
+    return m[1] if m else "the function"
+
+
+def record(name, abi):
+    """The interface as plain data. `summary` only gets the report."""
+    return dict(symbol=name, result=abi.result, bits=abi.result_bits,
+                pointers=[dict(name=p.name, struct=p.struct.name, reg=p.reg, null=p.null) for p in abi.structs],
+                numbers=[dict(name=n.name, reg=n.reg, bits=n.bits) for n in abi.numbers],
+                layouts={p.struct.name: dict(size=p.struct.size, align=p.struct.align, fields=[
+                    dict(name=f.name, path=f.path, type=f.type, offset=f.offset, size=f.size, count=f.count)
+                    for f in p.struct.fields]) for p in abi.structs})
+
+
+_READ = re.compile(r"given(\d+)\.holds((?:\.2)*)\.1 \d+ \(by decide\)")
+
+
+def unread(abi, image):
+    """The fields that no path loads. Each load in the generated proof names its field."""
+    met = {(int(k), at.count("2")) for k, at in _READ.findall(image)}
+    return [f"{p.name}.{f.name}" for k, p in enumerate(abi.structs) for m, f in enumerate(p.struct.fields)
+            if (k, m) not in met]
+
+
+# Refusals.
+
+def mnemonic(row):
+    """The instruction as a disassembler names it."""
+    if row.tag == "condBranch":
+        return "b." + CONDITIONS[row.fields[0] & 15 if len(row.fields) == 1 else row.fields[-1] & 15]
+    name = re.sub(r"(?:Imm|Shift|Extend|Reg|Post|Pre|U)$", "", row.tag)
+    if row.fields and row.fields[-1] == 31:
+        name = {"subs": "cmp", "adds": "cmn", "ands": "tst"}.get(name, name)
+    return name
+
+
+def _compare(rows, word):
+    """The comparison that a branch or a select reads, if it stands before it in the same straight piece."""
+    if rows[word].tag not in ("condBranch", "csel", "csinc", "csinv", "csneg"):
+        return word
+    for i in range(word - 1, -1, -1):
+        if re.match(r"(?:subs|adds|ands|bics|adcs|sbcs|ccm[pn])", rows[i].tag):
+            return i
+        if rows[i].flow != "next":
+            break
+    return word
+
+
+def _sentence(text):
+    return text if text.endswith((".", ">", "]")) else text + "."
+
+
+def refusal(exc, stage, elf, name):
+    """The message for a header or an instruction that is not supported with structs. None: the usual message."""
+    head = f"Refused: {name}\n"
+    if isinstance(exc, Gap):
+        if exc.phase != "struct":
+            return None
+        try:
+            symbol = name.split(".")[-1]
+            fn = linked.load_image(elf, [symbol])[symbol]
+        except (OSError, ValueError):
+            return None
+        word = _compare(fn.rows, exc.word) if "compares the addresses" in exc.reason else exc.word
+        return f"{head}{fn.pc + 4 * word:#x} {mnemonic(fn.rows[word])}: {_sentence(exc.reason)}"
+    if stage == "declaration":
+        return head + _sentence(str(exc))
+    if stage == "generate" and (found := re.search(r"walker form at \S+ (0x[0-9a-f]{8})$", str(exc))):
+        # The three address forms of LDPSW.
+        if int(found[1], 16) & 0xFE400000 == 0x68400000:
+            return (f"{head}{exc}. This instruction (ldpsw) loads two signed 32-bit values and extends them to 64 bits. "
+                    "It is not supported yet.")
+    return None
+
+
+def _bytes(f):
+    last = f["offset"] + f["size"] * f["count"] - 1
+    return str(last) if last == f["offset"] else f"{f['offset']}-{last}"
+
+
+def shown_bytes(abi, goal):
+    """The places of the fields that an open goal names, such as `kind 0, len 4-7`."""
+    r = record("", abi)
+    found = [(s, f) for s, layout in r["layouts"].items() for f in layout["fields"]
+             if re.search(rf"(?<![\w.]){re.escape(s)}\.{re.escape(f['name'])}(?![\w'])", goal)]
+    several = len({s for s, _ in found}) > 1
+    return ", ".join(f"{s + '.' if several else ''}{f['name']} {_bytes(f)}" for s, f in found)
+
+
+def goal_bytes(report):
+    found = report.get("structs", {}).get("bytes")
+    return f"\nBytes: {found}." if found else ""
+
+
+# A pass.
+
+def _listed(names, last):
+    return names[0] if len(names) == 1 else ", ".join(names[:-1]) + f" {last} " + names[-1]
+
+
+def model_type(report):
+    if report["abi"] != "struct":
+        return ""
+    s = report["structs"]
+    parts = [*(f"Option {p['struct']}" if p["null"] else p["struct"] for p in s["pointers"]),
+             *(f"BitVec {n['bits']}" for n in s["numbers"]), f"BitVec {s['bits']}"]
+    return " : " + " → ".join(parts)
+
+
+def example(report):
+    nulls = [p["name"] for p in report["structs"]["pointers"] if p["null"]]
+    text = "one call with every struct present"
+    if len(nulls) == 1:
+        text += f", and one with {nulls[0]} = 0"
+    elif nulls:
+        text += f", and one for each combination in which some of {_listed(nulls, 'and')} are 0"
+    return text
+
+
+def _pointer(p, layout, alone):
+    size, align = layout["size"], layout["align"]
+    place = (f"the address of {size} readable byte{'s' * (size > 1)} of ordinary memory, " +
+             (f"a multiple of {align}, " if align > 1 else "") + "ending at or below 2^55. " +
+             (f"All {size} bytes, also those that the function does not read. " if size > 1 else ""))
+    name = p["name"]
+    text = f"The caller must supply for {name} (x{p['reg']}): "
+    if not p["null"]:
+        return text + place + (f"0 is not allowed: for {name} = 0 nothing is said, and the code may crash. For any other "
+                               "address nothing is said.\n")
+    return (text + "0, or " + place + "For any other address nothing is said.\n" +
+            ("  For 0 the model gets none, and no memory is touched.\n" if alone else
+             f"  For {name} = 0 the model gets none for {name}, and nothing is read through {name}.\n"))
+
+
+def _gaps(layout):
+    found, at = [], 0
+    for start, stop in [*((f["offset"], f["offset"] + f["size"] * f["count"]) for f in layout["fields"]),
+                        (layout["size"], layout["size"])]:
+        if at < start:
+            found.append(str(at) if start == at + 1 else f"{at}-{start - 1}")
+        at = stop
+    return found
+
+
+def _fields(name, layout, alone):
+    text = "Fields by byte: " if alone else f"Fields of {name} by byte: "
+    text += ", ".join(f"{f['name']} {_bytes(f)}" for f in layout["fields"]) + "."
+    gaps = _gaps(layout)
+    return text + (f" In no field: {', '.join(gaps)}." if gaps else "") + "\n"
+
+
+def _layout(layouts):
+    text = "Layout used, from your header:\n"
+    for name, layout in layouts.items():
+        text += "".join(f"  {name}.{f['name']}, offset {f['offset']}, size {f['size'] * f['count']}\n"
+                        for f in layout["fields"])
+    typedefs = " ".join(f"If {name} has no typedef in C, put `typedef struct {name} {name};` above the lines."
+                        for name in layouts)
+    return text + (
+        "The pass uses the layout that you wrote. It does not compare it with your C or Rust type. A wrong size, a wrong "
+        "type of a field or exchanged names can pass.\n"
+        "Compile the assertion lines below with your source. They compare the size of the struct, and the place and size of "
+        "each field in your header. They do not find exchanged names in quotes, a wrong sign or a field that you left out, "
+        "nor in Rust a field that is not an integer. For a float or an array the certificate speaks about the raw bits.\n"
+        "If an assertion fails, the certificate is about another layout. If a name is unknown, replace it by the name in "
+        f"your source. {typedefs}\n")
+
+
+def c_lines(layouts):
+    text = [C_MACROS]
+    for name, layout in layouts.items():
+        types, sizes = [], [f"sizeof({name}) == {layout['size']}", f"_Alignof({name}) >= {layout['align']}"]
+        for f in layout["fields"]:
+            place = f"(({name} *)0)->{f['path']}"
+            one = place + "[0]" * (f["count"] > 1)
+            types.append(f"(CF_INT({one}) || CF_PTR({one}))" if f["size"] == 8 else f"CF_INT({one})")
+            sizes += [f"offsetof({name}, {f['path']}) == {f['offset']}", f"sizeof({place}) == {f['size'] * f['count']}"]
+            if f["count"] > 1:
+                sizes.append(f"sizeof({one}) == {f['size']}")
+        for parts, label in ((types, f"{name}: field types"), (sizes, name)):
+            text.append(f"_Static_assert({_wrapped(parts)}, \"{label}\");")
+    return "\n".join(text)
+
+
+def rust_lines(layouts):
+    arrays = any(f["count"] > 1 for layout in layouts.values() for f in layout["fields"])
+    text = [RUST_WIDTH, *([RUST_ELEMENT] if arrays else [])]
+    for name, layout in layouts.items():
+        sizes = [f"size_of::<{name}>() == {layout['size']}", f"align_of::<{name}>() >= {layout['align']}"]
+        for f in layout["fields"]:
+            sizes += [f"offset_of!({name}, {f['path']}) == {f['offset']}",
+                      f"width(|t: &{name}| &t.{f['path']}) == {f['size'] * f['count']}"]
+            if f["count"] > 1:
+                sizes.append(f"element(|t: &{name}| &t.{f['path']}) == {f['size']}")
+        text.append(f"const _: () = assert!({_wrapped(sizes)});")
+    return "\n".join(text)
+
+
+def _wrapped(parts):
+    """`a && b && …` in lines that fit a terminal."""
+    lines = [parts[0]]
+    for part in parts[1:]:
+        if len(lines[-1]) + len(part) > 100:
+            lines.append("  && " + part)
+        else:
+            lines[-1] += " && " + part
+    return "\n".join(lines)
+
+
+def passed(report):
+    """The part of a pass message that is about structs, or "". It also says what the pass does not cover."""
+    if report["abi"] != "struct":
+        return ""
+    s = report["structs"]
+    pointers, layouts = s["pointers"], s["layouts"]
+    alone = len(layouts) == 1
+    text = "".join(_pointer(p, layouts[p["struct"]], len(pointers) == 1) for p in pointers)
+    if len(pointers) > 1:
+        text += f"{_listed([p['name'] for p in pointers], 'and')} may be the same struct or overlap.\n"
+    text += "".join(_fields(name, layout, alone) for name, layout in layouts.items())
+    if s.get("unread"):
+        text += f"The function never reads {_listed(s['unread'], 'or')}.\n"
+    text += _layout(layouts)
+    if any(f["size"] == 8 for layout in layouts.values() for f in layout["fields"]):
+        text += "Pointer fields are numbers here. Nothing is said about the memory that they point to.\n"
+    text += "One thread only: nobody else may change the structs during the call.\n"
+    text += (f"A register has no sign. If the caller reads x{s['result']} as signed, compare the model with the signed "
+             "value.\n")
+    return (text + "C, with <stddef.h>:\n" + _indent(c_lines(layouts)) + "Rust, with std::mem::{align_of, offset_of, size_of}:\n"
+            + _indent(rust_lines(layouts)))
+
+
+def _indent(text):
+    return "".join(f"    {line}\n" for line in text.split("\n"))

@@ -221,6 +221,7 @@ FORMS = {
     "InPlace": ("fixed",),
     "Overlap": ("overlap",),
     "Records": ("record",),
+    "ReadsBlocks": ("struct",),
     "Writes": ("fill", "fill to end", "copy", "mixed widths"),
     "Updates": ("update", "combine", "combine in place"),
 }
@@ -230,7 +231,8 @@ unsafe def main (args : List String) : IO Unit := do
   let [asked, root] := args | return
   initSearchPath (← findSysroot)
   searchPathRef.modify (System.FilePath.mk root :: ·)
-  let env := (← importModules #[{ module := `Check.Gen.Image }, { module := `CertiFFI.Card.Entry.CallSafety.Claim }]
+  let env := (← importModules #[{ module := `Check.Gen.Image }, { module := `CertiFFI.Card.Entry.CallSafety.Claim },
+    { module := `CertiFFI.Card.Entry.CallSafety.StructClaim }, { module := `CertiFFI.Card.Entry.CallSafety.StructCertify }]
     {} 0).toKernelEnv
   for j in ← IO.ofExcept (Json.parse asked >>= (·.getArr?)) do
     let [r] ← IO.ofExcept (requests (Json.arr #[j]).compress) | return

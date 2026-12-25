@@ -3,7 +3,7 @@
 import re
 
 from . import (array_fold, exit_spec, known_call, known_return, linked, record_spec, scalar, scalar_flow, scalar_path,
-               table_lookup, table_spec, typed_spec, value_loop, witnesses, write_spec)
+               struct_flow, struct_spec, table_lookup, table_spec, typed_spec, value_loop, witnesses, write_spec)
 from .compose import Gap, compose, scalar_imports
 from . import local_dispatch
 from .compose_render import branch_check
@@ -21,6 +21,8 @@ def plan(fn, interface):
             raise Gap(program.skeleton.head, "loop", "binding",
                       f"expected {len(program.skeleton.carried)} carried values")
         return program
+    if isinstance(interface, struct_spec.StructInterface):
+        return struct_flow.program(fn.rows, interface.scalar_inputs)
     ptr, bound = interface.input, interface.length
     if isinstance(interface, record_spec.RecordInterface):
         return compose(fn.rows, inputs={ptr: "ptr", bound: "n", interface.selector: "key"},
@@ -37,6 +39,9 @@ def plan(fn, interface):
 
 def cases(elf, source):
     """Combinations of decisions in each declared function that is proved block by block."""
+    if struct_spec.declared(source):
+        _, interfaces = struct_spec.interfaces(source)
+        return {name: scalar_flow.cases(fn.rows) for name, fn in linked.load_image(elf, interfaces).items()}
     _, interfaces = typed_spec.interfaces(source, strict=True)
     return {name: scalar_flow.cases(fn.rows) for name, fn in linked.load_image(elf, interfaces).items()
             if blocks(fn, interfaces[name])}
@@ -127,6 +132,8 @@ def _reduction(fn, interface, program):
 
 def form(text):
     """Both readers must recognize pointer-returning searches before writable arrays."""
+    if struct_spec.declared(text):
+        return "struct"
     if table_spec.declared(text):
         return "table"
     if value_loop.declared(text):
@@ -184,6 +191,8 @@ def generate(elf, source, namespace, *, author_module=None, author_namespace="")
                                             author_namespace=author_namespace)
             modules |= _witness_modules(namespace, author_module, body)
         return modules
+    if kind == "struct":
+        return _generate_struct(elf, source, namespace, author_module=author_module, author_namespace=author_namespace)
     if kind == "search":
         return _generate_search(elf, source, namespace, author_module=author_module,
                                 author_namespace=author_namespace)
@@ -357,6 +366,27 @@ def _generate_written(elf, source, namespace, *, author_module, author_namespace
                           author_namespace=author_namespace)
     return {"Paths": paths, "Image": image,
             **_witness_modules(namespace, author_module, proof, platform="PlatformOutput")}
+
+
+def _generate_struct(elf, source, namespace, *, author_module, author_namespace=""):
+    """A function without a loop that reads structs through pointers."""
+    from . import struct_witnesses
+    layout, interfaces = struct_spec.interfaces(source)
+    (name, abi), = interfaces.items()
+    functions = linked.load_image(elf, interfaces)
+    fn = functions[name]
+    if fn.calls:
+        raise Gap(fn.calls[0].word, fn.calls[0].tag, "call", "calls are not supported with structs yet")
+    program = plan(fn, abi)
+    paths = _paths(namespace, layout, functions, {name: program})
+    imports = [namespace + ".Gen.Paths", *("CertiFFI.Card.Entry.CallSafety." + n for n in
+               ("LoopScalar", "LoopFold", "BranchValue", "CompareValue", "StoreMapValue", "StructCertify", "StructRead"))]
+    image = module(imports, section(f"{namespace}.{layout}.{name}", struct_flow.reduction(fn.rows, abi, program)))
+    if author_module is None:
+        return {"Paths": paths, "Image": image}
+    body = struct_witnesses.emit(fn, abi, namespace, layout, author_namespace=author_namespace)
+    return {"Paths": paths, "Image": image,
+            **_witness_modules(namespace, author_module, body, platform="PlatformStruct")}
 
 
 def value_modules(namespace, layout, fn, abi, program):

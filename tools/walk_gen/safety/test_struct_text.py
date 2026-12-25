@@ -1,0 +1,220 @@
+# SPDX-License-Identifier: Apache-2.0
+"""The messages about structs, and how matrix.py treats a file that declares one."""
+from pathlib import Path
+import re
+from tempfile import TemporaryDirectory
+import unittest
+from unittest.mock import patch
+
+from ..compose_cases import listing
+from . import certification, linked, matrix, struct_spec, struct_text, test_premises, wraps
+from .compose import ENCODINGS
+
+TOKEN = "  struct Token size 24 [kind : U8 @ 0, len : U32 @ 4, pos : U64 @ 8, line : U16 @ 16]\n"
+HIST = "  struct Hist size 40 [n : U64 @ 0, bin : U32[8] @ 8]\n"
+LINE = "  struct Line size 20 [fromX \"from.x\" : I32 @ 0, toX \"to.x\" : I32 @ 8]\n"
+LEN = "def tokenLen : Option Token → BitVec 32 | some t => t.len | none => 0\n"
+
+
+def author(structs, header, model="tokenLen", defs=LEN):
+    return (f"layout Demo from image using AAPCS64\n{structs}{defs}certify Demo.f {header} frame 0 keeps abi models "
+            f"{model}\n")
+
+
+def report(text, unread=()):
+    abi = struct_spec.interfaces(text)[1]["f"]
+    return dict(stage="complete", status="pass", abi="struct", structs=struct_text.record("f", abi) | dict(unread=list(unread)),
+                accepted={"certificates": [{"theorem": "Demo.f.certified", "model": "tokenLen"}], "claims": ["f: compared"]})
+
+
+def run(text, *ops, **options):
+    """The report of a run that stops before Lean starts."""
+    fn = linked._function("f", 0x400000, tuple(row.word for row in listing(*ops, encodings=ENCODINGS)), ())
+    with TemporaryDirectory() as tmp, patch.object(linked, "load_image", return_value={"f": fn}):
+        out = Path(tmp)
+        (out / "Input.lean").write_text(text)
+        found = {"sources": {}, "commands": {}}
+        with patch.object(matrix, "record_command", side_effect=AssertionError("Lean was started")):
+            matrix.run_case(out / "f.elf", out / "Input.lean", 1, out, "Test", out / "tmp", found, **options)
+        return found, matrix.summary(found)
+
+
+class StructTextTests(unittest.TestCase):
+    def test_pass_of_token(self):
+        text = matrix.summary(report(author(TOKEN, "(t : roStruct Token @ x0 or null) returns U32 @ x0"), ["t.kind"]))
+        for line in (
+                "Model: tokenLen : Option Token → BitVec 32, as defined in the author file.",
+                "The caller must supply for t (x0): 0, or the address of 24 readable bytes of ordinary memory, a multiple of 8, "
+                "ending at or below 2^55. All 24 bytes, also those that the function does not read. For any other address "
+                "nothing is said.\n  For 0 the model gets none, and no memory is touched.",
+                "Fields by byte: kind 0, len 4-7, pos 8-15, line 16-17. In no field: 1-3, 18-23.",
+                "Pointer fields are numbers here. Nothing is said about the memory that they point to.",
+                "One thread only: nobody else may change the structs during the call.",
+                "The function never reads t.kind.",
+                "The pass uses the layout that you wrote. It does not compare it with your C or Rust type. A wrong size, a "
+                "wrong type of a field or exchanged names can pass.",
+                "Compile the assertion lines below with your source. They compare the size of the struct, and the place and "
+                "size of each field in your header. They do not find exchanged names in quotes, a wrong sign or a field that "
+                "you left out, nor in Rust a field that is not an integer. For a float or an array the certificate speaks "
+                "about the raw bits.",
+                "If an assertion fails, the certificate is about another layout. If a name is unknown, replace it by the name "
+                "in your source. If Token has no typedef in C, put `typedef struct Token Token;` above the lines.",
+                "A register has no sign. If the caller reads x0 as signed, compare the model with the signed value."):
+            self.assertIn("\n" + line, text)
+        # `--interrupted` is refused, so the message must not offer it.
+        self.assertNotIn("With `--interrupted` the tool", text)
+
+    def test_two_structs(self):
+        text = struct_text.passed(report(author(
+            TOKEN + HIST, "(a : roStruct Token @ x0) (b : roStruct Hist @ x1 or null) returns U32 @ x0")))
+        self.assertIn("0 is not allowed: for a = 0 nothing is said, and the code may crash.", text)
+        self.assertIn("For b = 0 the model gets none for b, and nothing is read through b.", text)
+        self.assertIn("a and b may be the same struct or overlap.", text)
+        self.assertIn("Fields of Hist by byte: n 0-7, bin 8-39.\n", text)
+        # With a second struct in place, memory is read even where one pointer is 0.
+        self.assertNotIn("no memory is touched", text)
+
+    def test_assertion_lines(self):
+        layouts = report(author(HIST + LINE, "(h : roStruct Hist @ x0) (l : roStruct Line @ x1) returns x0"))[
+            "structs"]["layouts"]
+        c, rust = struct_text.c_lines(layouts), struct_text.rust_lines(layouts)
+        for part in ("sizeof(Hist) == 40", "_Alignof(Hist) >= 8", "offsetof(Hist, bin) == 8", "sizeof(((Hist *)0)->bin) == 32",
+                     "sizeof(((Hist *)0)->bin[0]) == 4", "CF_INT(((Hist *)0)->bin[0])",
+                     "(CF_INT(((Hist *)0)->n) || CF_PTR(((Hist *)0)->n))", "offsetof(Line, to.x) == 8"):
+            self.assertIn(part, c)
+        for part in ("element(|t: &Hist| &t.bin) == 4", "width(|t: &Hist| &t.bin) == 32", "offset_of!(Line, from.x) == 0"):
+            self.assertIn(part, rust)
+
+    def test_exchanged_names(self):
+        """The assertion lines ask for a place by the name in the source, so they find exchanged names, but not in quotes."""
+        right, wrong, quoted = (struct_text.c_lines(report(author(
+            f"  struct Box size 8 [{fields}]\n", "(b : roStruct Box @ x0) returns U32 @ x0"))["structs"]["layouts"])
+            for fields in ("width : I32 @ 0, height : I32 @ 4", "height : I32 @ 0, width : I32 @ 4",
+                           'height "width" : I32 @ 0, width "height" : I32 @ 4'))
+        self.assertIn("offsetof(Box, width) == 0", right)
+        self.assertIn("offsetof(Box, width) == 4", wrong)
+        self.assertEqual(right, quoted)
+
+    def test_refusals(self):
+        full = "(t : roStruct Token @ x0 or null) returns U32 @ x0"
+        bare = full.replace(" or null", "")
+        load, end = ("ldrU", 0, 1, 0, 0), ("ret", 30)
+        for header, ops, expected in (
+                (bare, [("cbz", 1, 3, 0), load, end, end],
+                 "0x400000 cbz: the code tests whether t is 0, but the header does not allow 0. Write (t : roStruct Token @ "
+                 "x0 or null); the model then gets an Option Token."),
+                (full, [load, end], "0x400000 ldr: t can be 0 here, and the code loads from it. Remove \"or null\" if the "
+                                    "caller must not pass 0."),
+                (bare, [("ldrU", 0, 6, 0, 0), end], "0x400000 ldr: the code loads bytes 24 to 27 of t, but Token has only "
+                                                    "24 bytes (0 to 23).")):
+            with self.subTest(expected):
+                found, text = run(author(TOKEN, header), *ops)
+                self.assertEqual((found["status"], found["stage"]), ("gap", "generate"))
+                self.assertTrue(text.startswith("Refused: Demo.f\n" + expected), text)
+
+    def test_refused_headers(self):
+        flag = "  struct Flag size 1 [on : Bool @ 0]\n"
+        found, text = run(author(flag, "(f : roStruct Flag @ x0) returns U32 @ x0"), ("ret", 30))
+        self.assertTrue(text.startswith("Refused: Demo.f\nFlag.on: unknown field type Bool. Expected U8, "), text)
+        found, text = run(author(TOKEN, "(t : roStruct Token @ x0) returns U32 @ x0"), ("ret", 30), interrupted=True)
+        self.assertEqual(text, "Refused: Demo.f\n--interrupted: not supported for structs yet.")
+
+    def test_layout_as_in_c(self):
+        """What a C programmer writes first. Each answer says what to write."""
+        for field, told in (("p : ptr @ 8", "such as U32[8]. For a pointer write U64."),
+                            ("p : const char * @ 8", "For a pointer write U64."),
+                            ("p : Bool @ 8", "For a bool write U8; the model must then agree with the code for all 256 values."),
+                            ("p : U32 @ 2", "C usually puts padding before such a field. Compare the offset with your "
+                                            "compiler.")):
+            with self.subTest(field):
+                text = run(author(f"  struct S size 16 [{field}]\n", "(s : roStruct S @ x0) returns U32 @ x0"), ("ret", 30))[1]
+                self.assertTrue(text.startswith("Refused: Demo.f\nS") and text.endswith(told), text)
+        text = run(author(TOKEN, "(t : roStruct struct Token @ x0) returns U32 @ x0"), ("ret", 30))[1]
+        self.assertTrue(text.endswith("Leave out the word struct, for example (t : roStruct Token @ x0)."), text)
+
+    def test_other_shapes_keep_their_texts(self):
+        gap = ValueError("unsupported or ambiguous walker form at f[0] 0x69400001")
+        self.assertIn("(ldpsw) loads two signed 32-bit values", struct_text.refusal(gap, "generate", None, "Demo.f"))
+        self.assertEqual(matrix.vector(str(gap)), "")
+        self.assertEqual((struct_text.model_type(dict(abi="scalar")), struct_text.passed(dict(abi="scalar"))), ("", ""))
+
+    def test_open_goal(self):
+        abi = struct_spec.interfaces(author(TOKEN, "(t : roStruct Token @ x0) returns U32 @ x0"))[1]["f"]
+        found = dict(status="command_failed", stage="Author", attempt=1, abi="struct",
+                     value_goals="⊢ BitVec.setWidth 32 (Token.kind t) = Token.len t")
+        found["structs"] = dict(bytes=struct_text.shown_bytes(abi, found["value_goals"]))
+        self.assertTrue(matrix.summary(found).endswith("Token.len t\nBytes: kind 0, len 4-7."))
+
+    def test_unknown_field(self):
+        text = author(TOKEN, "(t : roStruct Token @ x0) returns U32 @ x0", defs="def tokenLen (t : Token) := t.size\n")
+        hint = struct_spec.field_hint(text, "error: Invalid field `size`: The environment does not contain `Prod.size`")
+        found = dict(status="command_failed", stage="Author", attempt=1, abi="struct", author_errors="Author-errors.txt",
+                     structs=dict(hint=hint))
+        self.assertEqual(matrix.summary(found), "Author check failed.\nNo struct of your layout has a field size. Token has "
+                         "kind, len, pos, line.\nLean's own text is in Author-errors.txt.")
+
+    def test_request(self):
+        """The examples have full names. `nullCase1` is not `nullCase1Case`, and the claim is that of the library."""
+        abi = struct_spec.interfaces(author(TOKEN, "(t : roStruct Token @ x0 or null) returns U32 @ x0"))[1]["f"]
+        self.assertEqual(matrix.witnessed("struct", abi), ("structCase", "nullCase1"))
+        self.assertEqual(matrix.claim_request("struct", {"f": abi}, ["f"]), (set(), {"f": ("struct", [], 32, [])}))
+
+    def test_generated_modules(self):
+        _, header, ops = test_premises.SHAPES["struct"]
+        made = test_premises.generate(header, ops)
+        self.assertIn("public import CertiFFI.Card.Entry.CallSafety.StructRead", made["Image"])
+        abi = struct_spec.interfaces(test_premises.HEAD + header)[1]["f"]
+        self.assertEqual(struct_text.unread(abi, made["Image"]), ["t.kind", "t.pos", "t.line"])
+        fn = linked._function("f", 0x80001000, tuple(r.word for r in listing(*ops, encodings=ENCODINGS)), ())
+        with patch.object(linked, "load_image", return_value={"f": fn}):
+            made = certification.generate(None, test_premises.HEAD + header, "Check", author_module="Check.Author")
+        self.assertEqual(sorted(made), ["Cases", "Image", "Paths", "Witnesses"])
+        self.assertIn("import CertiFFI.Card.Entry.CallSafety.PlatformStruct", made["Cases"])
+        self.assertIn("nullCase1.witnessed", made["Witnesses"])
+
+    def test_guide(self):
+        """The section of docs/MATRIX.md quotes the tool: its example, its messages, its limits."""
+        guide = (Path(__file__).resolve().parents[3] / "docs/MATRIX.md").read_text()
+        section = re.search(r"(?ms)^## Structs behind pointers, read only\n.*?(?=^## )", guide)[0]
+        example, = re.findall(r"```lean\n(.*?)```", section, re.S)
+        said = matrix.summary(report(example.replace("Demo.token_len", "Demo.f"), ["t.kind", "t.pos", "t.line"]))
+        layout, caller, limits = re.findall(r"```text\n(.*?)```", section, re.S)
+        for line in (*caller.splitlines(), *limits.splitlines()):
+            self.assertIn(line, said)
+        # The layout that clang prints is the one that the example declares.
+        token = struct_spec.interfaces(example)[1]["token_len"].structs[0].struct
+        self.assertEqual([(int(at), name) for at, name in re.findall(r"(\d+) \|   \w+ (\w+)", layout)],
+                         [(f.offset, f.name) for f in token.fields])
+        self.assertIn(f"[sizeof={token.size}, align={token.align}]", layout)
+        # Each refusal in the table is the one that such a program gets, in the same order.
+        end, load = ("ret", 30), ("ldrU", 0, 1, 0, 0)
+        one, both = "(t : roStruct {} @ x0{}) returns {}", "(a : roStruct Token @ x0) (b : roStruct Token @ x1) returns U32 @ x0"
+        acc = "  struct Acc size 8 [id : I32 @ 0, bal : I16 @ 4]\n"
+        rgba = "  struct Rgba size 4 [r : U8 @ 0, g : U8 @ 1, b : U8 @ 2, a : U8 @ 3]\n"
+        token, null = one.format("Token", "", "U32 @ x0"), one.format("Token", " or null", "U32 @ x0")
+        programs = (
+            (TOKEN, token, ("cbz", 1, 2, 0), load, end), (TOKEN, null, load, end), (TOKEN, token, ("ldrU", 0, 0, 0, 0), end),
+            (TOKEN, token, ("ldrU", 0, 6, 0, 0), end), (TOKEN, token, ("strU", 0, 1, 0, 31), end),
+            (TOKEN, token, ("ldrU", 1, 1, 0, 0), ("ldrU", 0, 6, 0, 0), end),
+            (acc, one.format("Acc", "", "x0"), ("ldrshU", 0, 2, 0, 0), end),
+            (rgba, one.format("Rgba", "", "U32 @ x0"), ("ldrU", 0, 0, 0, 0), end),
+            (HIST, "(t : roStruct Hist @ x0) (i : U @ x1) returns U32 @ x0", ("addShift", 1, 0, 1, 0, 0, 0), load, end),
+            (TOKEN, both, ("subsShift", 1, 0, 1, 0, 0, 31), ("condBranch", 2, 0), load, end))
+        refusals = re.findall(r"(?m)^\| `([^`]+)` \|", section)
+        self.assertEqual(len(refusals), len(programs))
+        for words, (structs, header, *ops) in zip(refusals, programs):
+            with self.subTest(words):
+                message = run(author(structs, header), *ops)[1]
+                self.assertTrue(message.startswith("Refused: Demo.f\n0x4000"), message)
+                self.assertIn(words, message)
+        self.assertIn(struct_text.INTERRUPTED, section)
+
+    def test_wraps_knows_the_structs(self):
+        text = author(HIST, "(h : roStruct Hist @ x0 or null) returns x0", "f", "def f : Option Hist → BitVec 64 | _ => 0\n")
+        source, _ = wraps.program(text, ["f"])
+        self.assertIn("structure Hist where\n  n : BitVec 64\n  bin : Vector (BitVec 32) 8\n", source)
+        self.assertNotIn("Sample (Option", wraps.program("def f (x : BitVec 64) := x\ncertify Demo.f (x : U @ x0)", ["f"])[0])
+
+
+if __name__ == "__main__":
+    unittest.main()

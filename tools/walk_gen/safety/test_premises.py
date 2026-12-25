@@ -178,6 +178,9 @@ def declared(kind, header):
         facts |= stack(size)
     if facts:
         return facts
+    if kind == "struct":
+        # The premise is a definition of the library, `Claim.All`. `test_struct_premise` below names its parts.
+        return {"Claim.All s blocks xs": "The caller must supply for t (x0): 0, or the address of 24 readable bytes"}
     arrays = [(view, 0 if name == "Row" else bits(name) // 8, f"s.regs.gpr[{reg}]", rule, int(size))
               for view, name, reg, rule, size in
               re.findall(r": (ro|rw|wo)(?:Array|Table) (\w+) @ x(\d+) (length|endAt|fixed) x?(\d+)\)", line)]
@@ -378,7 +381,7 @@ def premises(modules, name="f"):
     # A hypothesis may not hide among the variables.
     types = re.findall(r"\([^:()]+ : ((?:[^()]|\([^()]*\))+)\)", binders)
     if len(types) != binders.count(" : ") or not all(re.fullmatch(
-            r"AccessPlan|Env|State|\w+\.Request|BitVec \d+|List (?:Record|\(BitVec \d+\))", t) for t in types):
+            r"AccessPlan|Env|State|\w+\.Request|Claim\.Ins blocks|BitVec \d+|List (?:Record|\(BitVec \d+\))", t) for t in types):
         raise AssertionError(f"unknown variables: {binders}")
     *given, promise = split(", ".join(rest), "→")
     if not promise.startswith("∃") or "Run E" not in promise:
@@ -414,6 +417,7 @@ def message(name):
     size = int(re.search(r" frame (\d+) ", header.split("certify ")[-1])[1])
     return matrix.summary(dict(
         stage="complete", status="pass", layout="Demo", symbol="f", abi=kind,
+        structs=matrix.struct_text.record("f", matrix.interfaces_for(HEAD + header, kind)[1]["f"]) if kind == "struct" else {},
         value_array=name == "values over array", calls=len(names) > 1, frames={"f": size} if size else {},
         accepted={"certificates": [{"theorem": f"Demo.{n}.certified", "model": n} for n in names],
                   "claims": [f"{n}: compared" for n in names]}))
@@ -519,6 +523,9 @@ SHAPES = {
     "record": ("record", "  record Row stride 16 [scale : U32 @ 0, tag : U32 @ 4, value : U64 @ 8]\n"
                "certify Demo.f (rows : roArray Row @ x0 length x1) (k : U32 @ x2) returns x0" + KEEP + "models f\n",
                RECORD),
+    "struct": ("struct", "  struct Token size 24 [kind : U8 @ 0, len : U32 @ 4, pos : U64 @ 8, line : U16 @ 16]\n"
+               "certify Demo.f (t : roStruct Token @ x0 or null) returns U32 @ x0" + KEEP + "models f\n",
+               [("cbz", 1, 3, 0), ("ldrU", 0, 1, 0, 0), ("ret", 30), ("ret", 30)]),
     "search": ("search", "certify Demo.f " + PAIR + " returns U32 @ x0" + KEEP + "models f\n", countdown()),
     "search with key": ("search", "certify Demo.f (a : roArray U8 @ x0 length x1) (k : U8 @ x2) returns x0"
                         + KEEP + "models f\n", find()),
@@ -676,7 +683,7 @@ def Spec (img : Image) (shape : Certify.MultiShape) (f : BitVec 64 → BitVec 64
         self.assertEqual({p.name for p in here.glob("*.py")
                           if not p.name.startswith("test_") and "def Spec (img" in p.read_text()},
                          {"typed_spec.py", "value_spec.py", "table_spec.py", "record_spec.py", "exit_fold.py",
-                          "map_fold.py", "add_fold.py", "fixed_fold.py", "known_call.py"})
+                          "map_fold.py", "add_fold.py", "fixed_fold.py", "known_call.py", "struct_flow.py"})
 
     def test_new_premise_fails(self):
         extra = "s.regs.gpr[5] = 0#64"
@@ -708,6 +715,20 @@ def Spec (img : Image) (shape : Certify.MultiShape) (f : BitVec 64 → BitVec 64
         with patch.object(Path, "read_text",
                           lambda p, *a, **k: changed if p.name == "Memory.lean" else read(p, *a, **k)):
             self.assertEqual(missing(self.made["fill"], "fill", message("fill")), [extra])
+
+    def test_struct_premise(self):
+        """What the library demands for one struct. A new field of `BlockGiven` needs a phrase here."""
+        file = CARD / "Entry/CallSafety/StructClaim.lean"
+        if not file.is_file():
+            self.skipTest("StructClaim.lean is not in the tree")
+        found = fields(re.search(r"(?ms)^structure BlockGiven .*?(?=\n\n)", file.read_text())[0])
+        phrases = {"arg 64 s b.reg ≠ 0": "For 0 the model gets none",
+                   "(arg 64 s b.reg).toNat % b.align = 0": "a multiple of 8",
+                   "Access.ReadGrant s (arg 64 s b.reg) b.size": "24 readable bytes of ordinary memory",
+                   "Holds (memory s) (arg 64 s b.reg) b.parts x": "Fields by byte: kind 0, len 4-7, pos 8-15, line 16-17."}
+        self.assertEqual(set(found), set(phrases))
+        for phrase in phrases.values():
+            self.assertIn(phrase, message("struct"))
 
     def test_lost_phrase_fails(self):
         for name, (kind, header, _) in SHAPES.items():

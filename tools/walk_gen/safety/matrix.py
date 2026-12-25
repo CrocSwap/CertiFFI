@@ -14,8 +14,8 @@ from textwrap import indent
 import time
 
 from . import (flags, call_graph, certification, elfwords, exit_spec, known_call, linked, map_spec, map_witnesses, record_spec,
-               request_text, result_regs, table_spec, typed_spec, user_text, value_loop, value_tactic, value_trace,
-               wraps, write_spec)
+               request_text, result_regs, struct_spec, struct_text, struct_witnesses, table_spec, typed_spec, user_text, value_loop,
+               value_tactic, value_trace, wraps, write_spec)
 from . import interrupted as interrupts
 from .loop_memory import EXTENDS_PRE
 from .certification import form
@@ -26,7 +26,7 @@ from ..encodings import require
 CLAIM = "CertiFFI.Card.Entry.CallSafety.Claim"
 CERTIFY = "CertiFFI.Card.Entry.CallSafety.Certify"
 # The search header has a module of its own. Both declare syntax in the namespace above.
-READERS = {"search": "CertiFFI.Card.Entry.CallSafety.ExitCertify"}
+READERS = {"search": "CertiFFI.Card.Entry.CallSafety.ExitCertify", "struct": "CertiFFI.Card.Entry.CallSafety.StructCertify"}
 ACCEPT = Path(__file__).with_name("accept.lean")
 
 
@@ -189,7 +189,7 @@ def declared_shape(abi):
                 abi.stride, abi.row, ["list", "RecordField", *fields]]
     if isinstance(abi, exit_spec.Search):
         return abi.declared
-    if isinstance(abi, map_spec.Map):
+    if isinstance(abi, (map_spec.Map, struct_spec.StructInterface)):
         return abi.terms
     if isinstance(abi, write_spec.Overlap32):
         bound = ["Bound.length", abi.length]
@@ -318,7 +318,7 @@ def _scalar_start(fn, model, words, short=False):
     return f"first | ({first} <;> {CASES}) | ({first} <;> {ONE_BIT} <;> {CASES}) | ({opened}; "
 
 
-def _scalar(fn, model, words, rules, hidden, cases=1, *, helpers=(), types=(), short=False):
+def _scalar(fn, model, words, rules, hidden, cases=1, *, helpers=(), types=(), fields="", short=False):
     """Compare the values case by case, before broad simp can reorder them.
 
     The low bits of a register that holds a narrow argument get the name of that
@@ -326,9 +326,9 @@ def _scalar(fn, model, words, rules, hidden, cases=1, *, helpers=(), types=(), s
     alternative always succeeds and leaves the goal that the author sees, without
     the names of the library in it. A failed grind reports a contradiction goal, so
     it backtracks to the simplified equality. Lean still checks closure. The short
-    form only has the steps that lead to that goal.
+    form only has the steps that lead to that goal. fields: rules for the fields of structs.
     """
-    plain, conditions = PLAIN + ", " + BITS, CONDITIONS
+    plain, conditions = PLAIN + ", " + BITS + fields, CONDITIONS + fields
     if words:
         plain += f", {BRANCH}.lowCount"
     if set(words.values()) & {8, 16}:
@@ -338,7 +338,7 @@ def _scalar(fn, model, words, rules, hidden, cases=1, *, helpers=(), types=(), s
     named = "".join(f"; (try simp only [{BRANCH}.lowTest {bits} {x} _ (by decide), {LITERALS}])"
                     f"; {name}" for x, bits, name in _low(words, short))
     opened = f"unfold {fn}.scalarValue; (try simp only [{plain}]){named}"
-    steps = f"unfold {fn}.scalarValue; simp (config := {{zeta := false}}) only [{model}, {CHAIN}, {PLAIN}]"
+    steps = f"unfold {fn}.scalarValue; simp (config := {{zeta := false}}) only [{model}, {CHAIN}, {PLAIN}{fields}]"
     # Equal values only share a name if their types are spelled alike.
     plainly = "".join(f"; (try unfold {ty})" for ty in types)
     chain = (f"{steps} <;> ((try skip){named}{plainly}; (try extract_lets); (try clear_value *); "
@@ -353,6 +353,34 @@ def _scalar(fn, model, words, rules, hidden, cases=1, *, helpers=(), types=(), s
             f"| ({opened}; (try simp [{rules}]) <;> first | rfl | grind only | skip)")
 
 
+def _structs(text, fn, model, a, cases, short):
+    """The comparison for a function that reads structs, once for each combination of pointers that are 0.
+
+    The goal that stays open names the fields as the author does. Both sides hold their places until then.
+    """
+    scalar = "CertiFFI.Card.Entry.CallSafety.Scalar"
+    hidden = ", ".join([*(f"{scalar}.{n}" for n in ("mask_low", "low_sub", "low_or", "low_const")),
+                        "CertiFFI.Card.Walk.WordResult.low_widen"])
+    # A part of a field is a shifted field, cut to its bits. Loaded parts are masked as bytes and halfwords.
+    fields = f", {NARROW}, ← BitVec.setWidth_ushiftRight_eq_extractLsb, BitVec.ushiftRight_zero"
+    # The machine multiplies 32-bit registers as integers. These rules must come before the integers are simplified,
+    # and they give the product the width 32, which the machine writes as 31 - 0 + 1.
+    low = "CertiFFI.Card.Entry.CallSafety.StoreLoop.Low"
+    product = "ArmFull.Functions.integer_subrange (({}.toNat : Int) + (a.toNat : Int) * (b.toNat : Int)) 31 0"
+    fields += (f", ↓(show ∀ a b : BitVec 32, BitVec.setWidth 64 ({product.format('(0#32)')}) = BitVec.setWidth 64 (a * b) "
+               f"from fun a b => congrArg (BitVec.setWidth 64) ({low}.mul32 a b))"
+               f", ↓(show ∀ a b c : BitVec 32, BitVec.setWidth 64 ({product.format('c')}) = BitVec.setWidth 64 (c + a * b) "
+               f"from fun a b c => congrArg (BitVec.setWidth 64) ({low}.madd32 a b c))")
+    helpers = [*(n for n in _helpers(text) if n != model), *struct_text.projections(a)]
+    rules = ", ".join([model, *helpers, "BitVec.xor_comm", "BitVec.add_comm", "BitVec.mul_comm",
+                       f"{scalar}.shiftFactor", "BitVec.or_comm", CONDITIONS])
+    proof = _scalar(fn, model, {n.name: n.bits for n in a.numbers if n.bits < 64}, rules, hidden, cases,
+                    helpers=helpers, types=_names(text, "abbrev"), fields=fields, short=short)
+    split = [f"(rcases {p.name} with _ | {p.name})" for p in a.structs if p.null]
+    named = "".join(f"; (try rw [show {place} = {name} from rfl])" for place, name in struct_text.places(a))
+    return " <;> ".join([*split, f"(({proof}){named})"])
+
+
 def interfaces_for(text, kind):
     if kind == "table":
         return table_spec.interfaces(text)
@@ -360,6 +388,8 @@ def interfaces_for(text, kind):
         return value_loop.interfaces(text)
     if kind == "record":
         return record_spec.interfaces(text)
+    if kind == "struct":
+        return struct_spec.interfaces(text)
     if kind == "search":
         return exit_spec.interfaces(text)
     if kind:
@@ -401,6 +431,7 @@ def author(text, ns, attempt, cases=None, *, short=False):
         source, layout, name, arr = _author(text, ns, attempt, cases, short=short)
         return source, layout, (name,), arr
     visible(text)
+    require(all(form(view) != "struct" for view, _ in views), "a file with a struct can have only one certify line")
     require(all(form(view) is None for view, _ in views),
             "several certify lines are supported for scalar functions and read-only reductions")
     masked = typed_spec._headers(text)
@@ -446,10 +477,10 @@ def _author(text, ns, attempt, cases=None, *, short=False):
     require(len(interfaces) == 1, "declare exactly one function")
     name, = interfaces
     arr = kind not in (None, "values") or interfaces[name].length is not None
-    rendered = preamble(ns, budget=(kind in ("fixed", "values") or name in (cases or ())) and attempt == 1) + text
+    rendered = preamble(ns, budget=(kind in ("fixed", "values", "struct") or name in (cases or ())) and attempt == 1) + text
     masked = typed_spec._headers(text).rstrip()
     require(re.search(rf"(?m)^[ \t]*layout[ \t]+{re.escape(layout)}[ \t]+from[ \t]+"
-                      rf"(?:{re.escape(ns)}\.)?image[ \t]+using[ \t]+AAPCS64[ \t]*(?:\r?$|(?=record\b))", masked),
+                      rf"(?:{re.escape(ns)}\.)?image[ \t]+using[ \t]+AAPCS64[ \t]*(?:\r?$|(?=(?:record|struct)\b))", masked),
             f"expected layout {layout} from image using AAPCS64")
     if attempt == 1:
         match = re.search(r"\bmodels\s+([A-Za-z_][A-Za-z_0-9.]*)$", masked)
@@ -469,6 +500,9 @@ def _author(text, ns, attempt, cases=None, *, short=False):
                          f"| decide)) only [{layout}.{name}.tableValue, {match[1]}, List.getElem?_eq_getElem, "
                          f"Option.getD_some, dite_eq_left, {table}.low_index, BitVec.xor_comm]\n")
             return rendered, layout, name, arr
+        if kind == "struct":
+            proof = _structs(text, f"{layout}.{name}", match[1], interfaces[name], (cases or {}).get(name, 1), short)
+            return rendered + f"\n    by all_goals {proof}\n", layout, name, arr
         if kind == "overlap":
             store = "CertiFFI.Card.Entry.CallSafety.StoreLoop"
             rules += f", {store}.forward32, {store}.update32, {store}.load32"
@@ -539,11 +573,11 @@ def check_reading(text, reading):
 
 
 def _check_reading(text, reading):
-    masked = typed_spec._headers(text)
+    masked = struct_spec.header_text(text) if form(text) == "struct" else typed_spec._headers(text)
     header = {"table": table_spec._HEADER, "record": record_spec._HEADER, "map": map_spec.HEADER,
-              "overlap": write_spec._OVERLAP, "fixed": write_spec._FIXED,
+              "overlap": write_spec._OVERLAP, "fixed": write_spec._FIXED, "struct": struct_spec._HEADER,
               "search": exit_spec._HEADER}.get(form(text), typed_spec._ABI)
-    layout = record_spec._LAYOUT if form(text) == "record" else typed_spec._LAYOUT
+    layout = {"record": record_spec._LAYOUT, "struct": struct_spec._LAYOUT}.get(form(text), typed_spec._LAYOUT)
     for key, pattern in (("certify", header), ("layout", layout)):
         # A writable header is matched together with its models clause.
         ours = [re.sub(r"\s+", "", re.match(r"(?s).*\bkeeps\s+abi\b|.*", m[0])[0])
@@ -797,6 +831,8 @@ def uninterrupted(report):
     """The line right under PASS (D3958, R3 6278): a pass covers only calls without an interrupt."""
     without = ("calls that run from the first instruction to the return without an interrupt, a page fault or a "
                "signal.")
+    if report.get("abi") == "struct":
+        return f"This pass covers only {without} On Linux an interrupt can come at any time. {struct_text.INTERRUPTED}\n"
     if "interrupted" not in report:
         return (f"This pass covers only {without} On Linux an interrupt can come at any time. With `--interrupted` "
                 "the tool also tries to prove what holds then.\n")
@@ -952,6 +988,8 @@ def _summary(report):
                       "The function restores SP and X18 through X30. It changes no byte outside those "
                       f"{size} stack bytes, whose contents on return are not specified. It need not clear them, "
                       "so spilled values, including secrets, can remain there.")
+        if report["abi"] == "struct":
+            example, grant = struct_text.example(report), ""
         count = ("Run and Recorded share a step count. This gives no formula or timing guarantee.\n"
                  if report["abi"] == "values" else "")
         warning = "".join(
@@ -979,10 +1017,11 @@ def _summary(report):
                 f"{uninterrupted(report)}"
                 f"{files(report)}"
                 f"{request_text.block(report['request'], True) if 'request' in report else ''}"
-                f"{subject}: {models}, as defined in the author file.\n"
+                f"{subject}: {models}{struct_text.model_type(report)}, as defined in the author file.\n"
                 f"{warning}"
                 f"{shown(report['shown'], spec) if 'shown' in report else spec}"
                 f"{interrupted}"
+                f"{struct_text.passed(report)}"
                 "For every entry that meets the conditions below, with the declared code loaded and a matching "
                 "access plan, "
                 "there is a run without interruption to the return address in X30 with the model "
@@ -1006,7 +1045,7 @@ def _summary(report):
                 "A call through a function pointer or a dynamic-linking (PLT) stub is covered only if that "
                 "page is not BTI-guarded. No device memory may be mapped anywhere in the program's "
                 "address range, even if the program has no permission to access it or the function does "
-                "not use it. " + SETUP + grant + " " + RESIDENT +
+                "not use it. " + SETUP + grant + " " + (struct_text.RESIDENT if report["abi"] == "struct" else RESIDENT) +
                 f"\nLean also checked, for {example}, that a starting state in our model can meet all conditions of "
                 "the certificate at the same time. This is not a test of your program."
                 + (" It does not cover the additional assumptions for interrupted runs." if proved else ""))
@@ -1022,6 +1061,7 @@ def _summary(report):
                 if report.get("exhausted"):
                     label = ("The default proof ran out of its budget. A shorter one leaves these goals.\n"
                              + label)
+                also = struct_text.goal_bytes(report) + also
                 more = (f"\n{report['pass2']} in the output folder is your file for pass 2. It starts where pass 1 stopped. "
                         "Look first whether each goal above can be true for every input. Then put its proof at the end of the "
                         "file and run it with --pass 2 and a new output folder."
@@ -1035,6 +1075,8 @@ def _summary(report):
                         "pass 2. See " + report["author_errors"] + also)
             if taken:
                 return f"Check failed at {stage}. {taken}"
+            if hint := report.get("structs", {}).get("hint"):
+                return f"Author check failed.\n{hint}\nLean's own text is in {report['author_errors']}."
             return "Author check failed. See " + report.get("author_errors", "Author.log")
         if stage in ("Gen.Paths", "Gen.Image", "Gen.Cases", "Gen.Witnesses", "Gen.Retry", "Gen.Interrupted"):
             if report.get("taken_name"):
@@ -1060,6 +1102,8 @@ def _summary(report):
     if stage == "author syntax" and status == "invalid":
         return ("The author file may contain only def, abbrev, theorem, namespace, section, open, "
                 "comments, one layout line and the certify lines.\n" + report["reason"])
+    if refused := report.get("structs", {}).get("refused"):
+        return refused
     prefix = "Tool limit or unsupported input" if status == "gap" else "Check failed"
     return f"{prefix} at {stage}. {report.get('reason', '')}"
 
@@ -1086,7 +1130,7 @@ def record_command(out, key, args, report):
             extract = loop_goals if report.get("abi") == "values" else value_goals
             if "unsolved goals" in detail and (goals := extract(detail)):
                 report["value_goals"] = goals
-            elif "maximum number of heartbeats" in detail and report.get("abi") == "scalar":
+            elif "maximum number of heartbeats" in detail and report.get("abi") in ("scalar", "struct"):
                 report["undecided"] = True
                 if value := program_value(out, detail):
                     report["program_value"] = value
@@ -1198,6 +1242,8 @@ def witnessed(kind, abi, rows=()):
         return abi.cases
     if kind == "map":
         return map_witnesses.kinds(abi)
+    if kind == "struct":
+        return struct_witnesses.cases(abi)
     fixed = {"table": ("table",), "record": ("empty", "match", "miss"), "fixed": ("fixed",),
              "overlap": ("empty", "one", "overlap"), "search": ("empty", "early", "full")}
     return fixed.get(kind) or (witness_kinds(rows, abi) if abi.length is None else ("empty", "one"))
@@ -1216,7 +1262,7 @@ def claim_request(kind, interfaces, names):
             widths[fn] = ("array", [a.width], 64, [])
         elif kind == "search":
             widths[fn] = (kind, [x.width for x in a.arrays], a.result_bits, [x.bits for x in a.scalars])
-        elif kind == "table":
+        elif kind in ("table", "struct"):
             widths[fn] = (kind, [], a.result_bits, [])
         elif kind in ("values", "fixed", "map", "overlap", "record"):
             widths[fn] = ("loop" if kind == "values" else kind, [], 64, [])
@@ -1231,6 +1277,10 @@ def run_case(elf, source_file, attempt, out, ns, gen, result, interrupted=False)
         line = request_text.misplaced(text)
         require(not line, f"author file line {line}: a line with {request_text.MARK} belongs to the request, and the "
                 "request stands at the top of the file, from line 1 on and without a gap")
+        if struct_spec.declared(text):
+            # Decided before the header is read, so that a refused header names its function too.
+            result["structs"] = dict(function=struct_text.function(text))
+            require(not interrupted, struct_text.INTERRUPTED)
         source, layout, names, arr = author(text, ns, attempt)
         require(not (why := other_reading(text)), why)
         name = names[-1]
@@ -1278,7 +1328,10 @@ def run_case(elf, source_file, attempt, out, ns, gen, result, interrupted=False)
             _, interfaces = interfaces_for(text, kind)
             result["frames"] = {fn: a.frame for fn, a in interfaces.items() if getattr(a, "frame", 0)}
 
-        if kind is None and attempt == 1:
+        if kind == "struct":
+            _, interfaces = interfaces_for(text, kind)
+            result["structs"].update(struct_text.record(name, interfaces[name]))
+        if kind in (None, "struct") and attempt == 1:
             result["stage"] = "generate"
             source, *_ = author(text, ns, attempt, certification.cases(elf, text))
         # Both the conditional proof and its concrete uses must be generatable
@@ -1299,6 +1352,8 @@ def run_case(elf, source_file, attempt, out, ns, gen, result, interrupted=False)
         result["stage"] = "witness generation"
         full = certification.generate(elf, source, ns, author_module=ns+".Author")
         require(all(full[k] == v for k, v in modules.items()), "nondeterministic generation")
+        if kind == "struct":
+            result["structs"]["unread"] = struct_text.unread(interfaces[name], full["Image"])
         if kind is None and known_call.LIBRARY in full["Image"]:
             result["calls"] = True
         if interrupted:
@@ -1340,9 +1395,13 @@ def run_case(elf, source_file, attempt, out, ns, gen, result, interrupted=False)
                 result["exhausted"] = True
                 show_goals(out, text, ns, lake, result)
             misfit(out, text, source, start, ns, lake, result)
+            if kind == "struct" and result.get("value_goals"):
+                result["structs"]["bytes"] = struct_text.shown_bytes(interfaces[name], result["value_goals"])
+            elif kind == "struct" and "author_errors" in result:
+                result["structs"]["hint"] = struct_spec.field_hint(text, (out / result["author_errors"]).read_text())
             # Not if a number does not fit its type, or if a lemma of the author is open: the file says that the
             # program differs from the model.
-            if (kind is None and not arr and len(names) == 1 and attempt == 1 and result.get("value_goals")
+            if ((kind == "struct" or kind is None and not arr) and len(names) == 1 and attempt == 1 and result.get("value_goals")
                     and only_comparison(out)):
                 second = pass_two(text, ns, certification.cases(elf, text), full_goals(out)).encode()
                 whole = user_text.HEAD.format(ns).encode() + second
@@ -1385,7 +1444,8 @@ def run_case(elf, source_file, attempt, out, ns, gen, result, interrupted=False)
                                  and interfaces[fn].length is None]
         lifted = result.get("interrupted", {}).get("symbols", ())
         request = [dict(symbol=fn, model=model, shape=declared_shape(interfaces[fn]), interrupted=fn in lifted,
-                        cases=[k+"Case" for k in witnessed(kind, interfaces[fn], rows.get(fn, ()))])
+                        cases=[k if kind == "struct" else k+"Case"
+                               for k in witnessed(kind, interfaces[fn], rows.get(fn, ()))])
                    for fn, model in zip(names, reading["models"], strict=True)]
         scalars, widths = claim_request(kind, interfaces, names)
         if scalars or widths:
@@ -1442,6 +1502,9 @@ def run_case(elf, source_file, attempt, out, ns, gen, result, interrupted=False)
                 except (OSError, ValueError):
                     pass  # Only an explanation is missing.
         result.update(status=status, reason=reason)
+        if "structs" in result:
+            result["structs"]["refused"] = struct_text.refusal(exc, result["stage"], elf,
+                                                              result["structs"]["function"])
 
 
 def inventory(elf, author_file, out, label):

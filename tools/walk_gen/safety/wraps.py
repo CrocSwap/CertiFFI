@@ -14,6 +14,7 @@ import resource
 import signal
 import subprocess
 
+from . import struct_spec
 from .typed_spec import _headers
 
 RULES = Path(__file__).with_name("wraps.lean")
@@ -38,6 +39,29 @@ def _record(name, body):
             f'instance : Wraps.Sample {name} := ⟨fun s => return ⟨{draws}⟩, fun r => s!"({texts})"⟩\n')
 
 
+# An argument that may be 0, and a field with several elements.
+_STRUCTS = """instance {α : Type} [Wraps.Sample α] : Wraps.Sample (Option α) := ⟨fun s => do
+  if (← Wraps.below 4) == 0 then return none else return some (← Wraps.Sample.draw s),
+  fun x => match x with | none => "none" | some x => "some " ++ Wraps.Sample.text x⟩
+instance {α : Type} {n : Nat} [Wraps.Sample α] : Wraps.Sample (Vector α n) := ⟨fun s => do
+  let x ← Wraps.Sample.draw s
+  let mut xs := Vector.replicate n x
+  for i in List.range (min n 64) do xs := xs.setIfInBounds i (← Wraps.Sample.draw s)
+  return xs, fun xs => "[" ++ ", ".intercalate (xs.toList.map Wraps.Sample.text) ++ "]"⟩
+"""
+
+
+def _structs(text):
+    """The structs of the layout, as plain structures with samples."""
+    if not struct_spec.declared(text):
+        return ""
+    found = struct_spec._structs(struct_spec._LAYOUT.search(struct_spec.header_text(text))["structs"])
+    return _STRUCTS + "".join(
+        _record(s.name, ", ".join(f"{f.name} : " + (f"Vector (BitVec {8 * f.size}) {f.count}" if f.count > 1 else
+                                                   f"U{8 * f.size}") + " @ 0" for f in s.fields))
+        for s in found.values())
+
+
 def _blank(text):
     """Spaces of the same length in bytes, so that every place keeps its position."""
     return "".join(c if c in "\r\n" else " " * len(c.encode()) for c in text)
@@ -47,7 +71,7 @@ def program(text, models, hint_b=True):
     """The Lean text to run, and the byte position at which the author's text starts in it."""
     code = _headers(text)
     starts = [(m.start(), m[1]) for m in _COMMAND.finditer(code)] + [(len(text), "")]
-    records = "".join(_record(*m) for m in _RECORD.findall(code))
+    records = "".join(_record(*m) for m in _RECORD.findall(code)) + _structs(text)
     body, sizes, numbers = [text[:starts[0][0]]], [], set()
     for (start, word), (stop, _) in zip(starts, starts[1:]):
         part = text[start:stop]
