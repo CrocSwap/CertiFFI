@@ -138,6 +138,77 @@ certify Unit.f (a : U32 @ x0) returns U32 @ x0 frame 0 keeps abi
         self.assertNotIn("Author-pass2.lean", matrix.summary(report))
         self.assertIn("\nAuthor-pass2.lean in the output folder is your file", matrix.summary(report | {"pass2": "Author-pass2.lean"}))
 
+    def test_open_goal_links_a_register_to_its_low_part(self):
+        source = """abbrev U16 := BitVec 16
+abbrev U32 := BitVec 32
+layout Demo from image using AAPCS64
+def topBits (x : U16) : U32 := (x.extractLsb' 5 6).setWidth 32
+certify Demo.top_bits (x : U16 @ x0) returns U32 @ x0 frame 0 keeps abi models topBits
+"""
+        goal = ("⊢ (BitVec.setWidth 32 x✝).rotateRight 5 &&& 63#32 =\n    BitVec.setWidth 32 (BitVec.extractLsb' 5 6 x)")
+        link = "low_x : BitVec.setWidth 16 x✝ = x\n"
+        def report(context, goal=goal, line=5, source=source, attempt=1, abi="scalar"):
+            log = f"error: Test/Author.lean:{line}:0: unsolved goals\n{context}{goal}\nerror: build failed"
+            with TemporaryDirectory() as tmp:
+                out = Path(tmp)
+                (out / "input.lean").write_text(source)
+                (out / "Author.lean").write_text(source)
+                r = dict(status="command_failed", stage="Author", attempt=attempt, abi=abi, commands={})
+                with self.assertRaises(RuntimeError):
+                    record_command(out, "Author", [sys.executable, "-c",
+                                                   f"import sys; sys.stdout.reconfigure(encoding='utf-8'); print({log!r}); sys.exit(1)"], r)
+                return r, matrix.full_goals(out, matrix._narrow(source))
+        both = "x✝ : BitVec 64\nx : BitVec 16\n"
+        r, whole = report(both)
+        self.assertEqual(r["value_goals"], link + goal)
+        self.assertEqual(whole, link + goal)
+        text = matrix.summary(r)
+        self.assertIn("can be false for an input that fits the lines above it.", text)
+        self.assertIn("\n" + link + goal, text)
+        # Two registers in one line, and only the one that the goal names.
+        two = source.replace("(x : U16 @ x0)", "(x : U16 @ x0) (y : U16 @ x1)")
+        r, _ = report("x✝ y✝ : BitVec 64\nx y : BitVec 16\n", source=two)
+        self.assertEqual(r["value_goals"], link + goal)
+        # Different widths, also beside a wide argument, and one that the goal does not name.
+        mixed = source.replace("(x : U16 @ x0)", "(x : U16 @ x0) (y : U8 @ x1) (z : BitVec 64 @ x2) (w : U8 @ x3)").replace(
+            "abbrev U32", "abbrev U8 := BitVec 8\nabbrev U32")
+        r, _ = report("x✝ y✝ z w✝ : BitVec 64\nx : BitVec 16\ny w : BitVec 8\n", source=mixed, line=6, goal="⊢ y✝ + z = x✝ + f x y")
+        self.assertEqual(r["value_goals"], link + "low_y : BitVec.setWidth 8 y✝ = y\n⊢ y✝ + z = x✝ + f x y")
+        # Nothing is lost, an own lemma, pass 2.
+        for changed in (dict(goal="⊢ x = 0#16"), dict(line=4), dict(attempt=2)):
+            with self.subTest(changed):
+                r, _ = report(**{"context": both, **changed})
+                self.assertTrue(r["value_goals"].startswith("⊢"), r["value_goals"])
+        # It is not certain which variable belongs to which. Then no equation.
+        for context in ("", "x✝ : BitVec 32\nx : BitVec 16\n", "x✝ : BitVec 64\nx : BitVec 8\n", "x✝ : BitVec 64\n",
+                        "x✝¹ : BitVec 64\nx✝ x : BitVec 16\n", "x✝¹ x✝ : BitVec 64\nx : BitVec 16\n"):
+            with self.subTest(context):
+                r, _ = report(context)
+                self.assertEqual(r["value_goals"], "The link between x✝ and x is missing here, so the goal below can be false "
+                                 "although your model is right.\n" + goal)
+        self.assertIn("The link between x✝ and x is missing", report(both, goal="⊢ x✝¹ = x✝")[0]["value_goals"])
+        # Several functions, one over an array. Each goal gets only its own link.
+        both_text = source.replace("certify", """abbrev U := BitVec 64
+def total (xs : List U) : U := xs.foldl (· + ·) 0
+certify Demo.total (xs : roArray U @ x0 length x1) returns x0 frame 0 keeps abi
+  loop xs.prefix p => total p
+  models total
+certify""")
+        line = both_text[:both_text.index("certify Demo.top_bits")].count("\n") + 1
+        r, _ = report(both, source=both_text, line=line, abi="array")
+        self.assertEqual(r["value_goals"], link + goal)
+        with TemporaryDirectory() as tmp:
+            (Path(tmp) / "Author.lean").write_text(both_text)
+            (Path(tmp) / "Author.log").write_text(f"error: Test/Author.lean:{line}:0: unsolved goals\n{both}{goal}\n")
+            self.assertEqual(matrix.goals_by_function(Path(tmp), matrix._narrow(both_text)), {"top_bits": link + goal})
+        # A struct function with a number argument.
+        struct = """layout Demo from image using AAPCS64
+  struct One size 4 [v : U32 @ 0]
+def f (s : One) (x : BitVec 32) : BitVec 32 := s.v + x
+certify Demo.f (s : roStruct One @ x0) (x : U32 @ x1) returns U32 @ x0 frame 0 keeps abi models f
+"""
+        self.assertEqual(matrix._narrow(struct), [("x", 32)])
+
     def test_open_goal_says_what_can_be_wrong(self):
         report = dict(status="command_failed", stage="Author", attempt=1, abi="scalar", value_goals="⊢ a = b", pass2="Author-pass2.lean")
         end = ("the tool could not show it: supply a proof in pass 2. Lean has simplified the goal, so a side of it need not be "

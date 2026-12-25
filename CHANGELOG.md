@@ -9,6 +9,10 @@
   not use. Before, a pass said only that one such run exists. The guide says what "without interruption" means.
 - The guide and the pass message now name a condition that was missing: memory that another thread or process writes
   before or after the call must be handed over properly, for example with a lock. No theorem has changed.
+- **Pass 1 now says how a narrow argument belongs to its register.** For a function with an 8-, 16- or 32-bit argument `x`,
+  a goal that stayed open could contain `x✝`, the whole register, and `x`, without the fact that `x` is its low part.
+  Such a goal could be false although the model was right, and the message then blamed the model. Now this fact stands
+  above the goal, also in the file for pass 2. What passes is the same as before.
 - **The tool can now check functions that read structs through pointers.** The function may have branches and take up to
   eight arguments, structs first and then numbers. Up to three of the pointers may be NULL, if the certify line says `or
   null`. It may not write, loop, call or use a stack frame, and `--interrupted` is not supported for it yet. The tool

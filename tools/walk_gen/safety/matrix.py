@@ -906,6 +906,53 @@ def value_goals(detail):
     return "\n".join(goals)
 
 
+def low_links(goals, detail, narrow):
+    """Say above each goal how a full register belongs to the argument that is its low part, if the goal needs it.
+
+    Pass 1 names the low bits of each narrow argument, see `_low`, and does not keep the equation. Then the goal can hold
+    `x✝`, the register, and `x`, its low part, as if they were independent, and be false for a right model. The proof stays
+    as it is, only the message gets a line. The tool writes it, not Lean, so it must be certain: Lean lists exactly two
+    variables of this name above the goal, `x✝` with 64 bits and `x` with those of the argument. `_low` replaced the last
+    `x` before it, and Lean calls that one `x✝`. Otherwise the line says that the link is missing.
+    narrow: (name, bits) of these arguments.
+    """
+    contexts, lines = [], []
+    for line in detail.splitlines():
+        if line.startswith("⊢ "):
+            contexts.append([(name, m[2]) for x in lines if (m := re.fullmatch(r"([^:()]+) : (.+)", x)) for name in m[1].split()])
+        if not line.startswith(" "):
+            lines = [] if line.startswith(("⊢ ", "…")) or "Author.lean:" in line else lines
+            lines.append(line)
+    blocks = re.split(r"(?m)^(?=⊢ )", goals)
+    if blocks[0] or len(blocks) - 1 != len(contexts):
+        contexts = [[]] * len(blocks[1:])
+    widths = {}
+    for x, bits in narrow:
+        widths.setdefault(x, []).append(bits)
+    def link(x, context, block):
+        old = rf"{re.escape(x)}✝[¹²³⁴⁵⁶⁷⁸⁹⁰]*"
+        if not (used := set(re.findall(rf"(?<![\w.]){old}", block))):
+            return ""
+        listed = sorted((name, ty) for name, ty in context if name == x or re.fullmatch(old, name))
+        for bits in widths[x]:
+            if used == {x + "✝"} and listed == [(x, f"BitVec {bits}"), (x + "✝", "BitVec 64")]:
+                return f"low_{x} : BitVec.setWidth {bits} {x}✝ = {x}\n"
+        return (f"The link between {min(used)} and {x} is missing here, so the goal below can be false although your model is "
+                "right.\n")
+    return blocks[0] + "".join("".join(link(x, context, block) for x in widths) + block
+                               for context, block in zip(contexts, blocks[1:], strict=True))
+
+
+def _narrow(text):
+    """(name, bits) of every plain argument in the certify lines that leaves upper bits of its register open."""
+    kind = form(text) if len(declarations(text)) == 1 else None
+    if kind not in (None, "struct"):
+        return []
+    _, declared = interfaces_for(text, kind)
+    return list(dict.fromkeys(pair for name, a in declared.items() for pair in (
+        [(n.name, n.bits) for n in a.numbers if n.bits < 64] if kind else typed_spec.words(text, name).items())))
+
+
 def unread_names(log, text, place):
     """Lean's warnings on names in the author's definitions. One that looks like a constructor is refused.
     `place` gives the line in the author's file, and None for a theorem or a certify line, see `user_text.lines`."""
@@ -937,9 +984,10 @@ def only_comparison(out):
     return bool(lines) and all(_declaration_at(text, int(n))[0] == "certify" for n in lines)
 
 
-def full_goals(out):
+def full_goals(out, narrow=()):
     """The goals of the comparison. The message shortens long ones, the file for pass 2 must not."""
-    return value_goals(module_errors((out / "Author.log").read_text(errors="replace"), "Author.lean"))
+    detail = module_errors((out / "Author.log").read_text(errors="replace"), "Author.lean")
+    return low_links(value_goals(detail), detail, narrow)
 
 
 def program_value(out, errors):
@@ -2075,8 +2123,8 @@ def excluded(report):
 def open_goal(report):
     """What to do with a goal that pass 1 leaves. Measured: its sides are not always the program and the model, because Lean
     simplifies it. No proof says that each step keeps a true goal true, so it says "most likely"."""
-    # Only `loop_goals` prints the hypotheses, and it falls back to the bare goals.
-    above = not report["value_goals"].startswith("⊢")
+    # Only `loop_goals` prints the hypotheses, and it falls back to the bare goals. `low_links` adds lines to some goals.
+    above = any(not line.startswith(("⊢", " ")) for line in report["value_goals"].splitlines())
     of = "an input that fits the lines above it" if above else "some input"
     every = "every such input" if above else "every input"
     # These files have a `loop` line, which can be wrong too.
@@ -2199,7 +2247,8 @@ def record_command(out, key, args, report):
             elif key == "Author" and (first := first_error(detail)):
                 report["first_error"] = first
             elif "unsolved goals" in detail and (goals := extract(detail)):
-                report["value_goals"] = goals
+                linked = report.get("attempt") == 1 and report.get("abi") in ("scalar", "array", "struct")
+                report["value_goals"] = low_links(goals, detail, _narrow(text)) if linked and only_comparison(out) else goals
             elif "maximum number of heartbeats" in detail and report.get("abi") in ("scalar", "struct"):
                 report["undecided"] = True
                 if value := program_value(out, detail):
@@ -2338,7 +2387,7 @@ PROVE = ("  -- Prove what is shown below. If it is false for some input, look at
          "  -- does something else than your file says. Find out why before you change anything.\n")
 
 
-def goals_by_function(out):
+def goals_by_function(out, narrow=()):
     """The open goals of the comparison, for each certify line that has them, by the function name on that line
     without the layout, as `typed_spec.declarations` gives it."""
     errors = module_errors((out / "Author.log").read_text(errors="replace"), "Author.lean")
@@ -2347,7 +2396,7 @@ def goals_by_function(out):
     for chunk in re.split(r"(?m)^(?=(?:error: )?(?:.*/)?Author\.lean:\d+:\d+:)", errors):
         at = re.match(r"(?:error: )?(?:.*/)?Author\.lean:(\d+):\d+:", chunk)
         kind, name = _declaration_at(text, int(at[1])) if at else (None, None)
-        if kind == "certify" and (goals := value_goals(chunk)):
+        if kind == "certify" and (goals := low_links(value_goals(chunk), chunk, narrow)):
             name = name.split(".", 1)[-1]
             found[name] = "\n".join(filter(None, (found.get(name), goals)))
     return found
@@ -2613,8 +2662,8 @@ def run_case(elf, source_file, attempt, out, ns, gen, result, interrupted=False)
                     and attempt == 1 and result.get("value_goals")
                     and only_comparison(out)):
                 cases, divided = certification.cases(elf, text), certification.divided(elf, text)
-                second = (pass_two_many(text, ns, cases, goals_by_function(out), divided) if several else
-                          pass_two(text, ns, cases, full_goals(out), divided)).encode()
+                second = (pass_two_many(text, ns, cases, goals_by_function(out, _narrow(text)), divided) if several else
+                          pass_two(text, ns, cases, full_goals(out, _narrow(text)), divided)).encode()
                 whole = user_text.HEAD.format(ns).encode() + second
                 (out / "pass2.lean").write_bytes(whole)
                 try:

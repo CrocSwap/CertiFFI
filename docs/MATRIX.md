@@ -1150,6 +1150,8 @@ In a reduction over one array, pass 1 also tries the proof with your helper defi
 
 Compilers often join a chain of `|||`, `^^^`, `&&&` or `+` in pairs, so the program and the model may differ in brackets and order. Pass 1 tries to match the two, for tables as its last step. With tables of 32-bit words such a goal still remains.
 
+If an argument is narrower than its register, a line such as `low_x : BitVec.setWidth 16 x✝ = x` can stand above the goal. Then `x✝` is the whole 64-bit register, and `x` is your argument, its low 16 bits. Try only numbers that fit this line. If the goal is false only for other numbers, that says nothing against your model.
+
 When Lean reports an unsolved goal, the console can show the remaining expression. In pass 2 this may be a goal inside one of your value lemmas. Look in `Author-errors.txt` for the context when available, or `Author.log` for the full trace. If Lean rejects the proof in `Gen.Image`, read the message first. The types in your `certify` line may not fit the code, the program may be wrong, or it is a limit of the tool. In the last case report the log to the tool owner.
 
 ### Array example
