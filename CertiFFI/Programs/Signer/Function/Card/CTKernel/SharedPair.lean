@@ -34,11 +34,8 @@ theorem inputs {s : State} (h : pairInv s) :
   obtain ⟨i,rfl⟩ := h
   exact ⟨i, x i, core i, acc i⟩
 
-theorem sb (i : Fin 2) : featureAt (state i).regs .FEAT_SB = true := by
-  obtain ⟨j,chip⟩ := core i
-  have on : ∀ n : Fin 20, (IsaWitness.Chip.GB10.core n).implemented .FEAT_SB = some true :=
-    by decide +kernel
-  exact chip.2.2 _ _ (on j)
+theorem sb (i : Fin 2) : featureAt (state i).regs .FEAT_SB = true :=
+  (core i).facts.get (by simp [claimRows])
 
 theorem byteDiff :
     secret (pa args.sk + 31) ∧

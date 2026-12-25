@@ -78,13 +78,13 @@ theorem CtSignPhysical.observations (h : CtSignPhysical r L a D M C s) :
     rw [h.labels _ _ _ _ _ step]
     exact ⟨⟨fun _ => rfl,fun _ => rfl⟩,kind,eq,pre,post⟩
 
-theorem CtSignPhysical.bind (h : CtSignPhysical r L a D M C s) (core : OnCore s) :
+theorem CtSignPhysical.bind (h : CtSignPhysical r L a D M C s) (facts : CoreFacts s.regs) :
     Inputs r D M C (ctFullScope L a) (entryConfig r (ctFullScope L a) (MachineProfile s)) := by
   apply inputsOfY h.shape h.isa (fun _ _ _ _ step => (h.y _ _ _ _ step).action)
     h.observations h.c2 h.single (fun _ p => p.replay.2.2.1)
   · intro c isa controls tables fetch
     obtain ⟨_,hw,_⟩ := isa
-    have ctl := controls.2.origins core.facts controls.1
+    have ctl := controls.2.origins facts controls.1
     obtain ⟨data,walk⟩ := machineTopOrigins hw ctl tables fetch
     exact ⟨data,walk⟩
   · rw [scope_idem]
@@ -95,15 +95,11 @@ variable {sk msg : Bytes 32} {nd : Option (Bytes 32)}
 /-- The shared cursor's first instruction already certifies the S3 backing
 used by the replay profile. The remaining controls come from the entry. -/
 theorem CtSignX.initial {pc : VA} (x : CtSignX L a img F sk msg nd r k s)
-    (core : OnCore s) (acc : EntryY.AccessOK (ctFullScope L a) k s) (atPC : At E pc s) :
+    (facts : CoreFacts s.regs) (acc : EntryY.AccessOK (ctFullScope L a) k s) (atPC : At E pc s) :
     entryConfig r (ctFullScope L a) (MachineProfile s) k s := by
-  obtain ⟨i,chip⟩ := core
   obtain ⟨_,_,_,cursor⟩ := atPC
   obtain ⟨_,_,_,start⟩ := cursor.ready.start
-  have bti : featureAt s.regs .FEAT_BTI = true := by
-    have on : ∀ j : Fin 20, (IsaWitness.Chip.GB10.core j).implemented .FEAT_BTI = some true :=
-      by decide +kernel
-    exact chip.2.2 _ _ (on i)
+  have bti : featureAt s.regs .FEAT_BTI = true := facts.get (by simp [claimRows])
   have sys := x.system
   have os := sys.os
   have controls := MachineProfile.ofEntry (s := s) sys.chip
@@ -135,7 +131,7 @@ theorem EntryForms.returning (h : EntryForms r L a E k s) : ReturnForms r L a E 
 /-- Progress, the finite bound and physical replay use the very same visits. -/
 theorem CtSignX.result {pc : VA} {es : EcdsaSpec}
     {nc : NonceCalleeContract (LinuxK × State) CycleObs (ctSignFrame r L a)} {ctx : Bytes 200}
-    (x : CtSignX L a img F sk msg nd r k s) (core : OnCore s)
+    (x : CtSignX L a img F sk msg nd r k s) (facts : CoreFacts s.regs)
     (acc : EntryY.AccessOK (ctFullScope L a) k s) (atPC : At E pc s)
     (w : E.writes = ctWriteScope a) (ret : E.ret = a.ret)
     (run : Run E n s t) (pcRet : t.regs._PC = a.ret)
@@ -145,7 +141,7 @@ theorem CtSignX.result {pc : VA} {es : EcdsaSpec}
   obtain ⟨xs,ks,os,path,len,each⟩ := run.path r.main k
   have returned := pcRet.trans ret.symm
   have visits := forms n t run returned xs ks os path len each
-  have init := x.initial core acc atPC
+  have init := x.initial facts acc atPC
   have bound := Replay.uniform path returned x.user.el init each visits
   have el := pathEL (main := r.main) path x.env.level
   have done : CardReturned a.ret t := ⟨el,pcRet⟩
@@ -159,7 +155,7 @@ theorem CtSignX.result {pc : VA} {es : EcdsaSpec}
     exact Classical.byContradiction fun out => diff ((each st mem).2.2.1 v lo out).symm
   refine ⟨pureRun, ?_⟩
   intro M D C phy
-  apply ctSignReturns_of_realTransfer (phy.bind core) pureRun init
+  apply ctSignReturns_of_realTransfer (phy.bind facts) pureRun init
   apply coverageOfVisits pureRun _ done
   exact Visits.ofPath path fun p hp step => supplyOfForm (visits p hp step)
 

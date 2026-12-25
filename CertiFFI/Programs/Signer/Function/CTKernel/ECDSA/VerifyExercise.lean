@@ -171,7 +171,7 @@ theorem exercise (hf : Secp.FermatP) (hs : Secp.VerifyKeySound hp cl ha) (ctx : 
     AtVerify env (innerBase witnessLayout) c main k xs u sig t →
       Exercised env (innerBase witnessLayout) c main k xs u sig t := by
   intro c env cut
-  exact cut.run (Envelope.permissions _ (x.start core acc rfl))
+  exact cut.run (Envelope.permissions _ (x.start core.facts acc rfl))
     (entryVerifyCall hf hs ctx x core acc sig t cut.args)
 
 theorem exerciseFromSetup (hf : Secp.FermatP) (hs : Secp.VerifyKeySound hp cl ha) (ctx : Bytes 200)
@@ -187,7 +187,7 @@ theorem exerciseFromSetup (hf : Secp.FermatP) (hs : Secp.VerifyKeySound hp cl ha
       Exercised env addr c main k (xs ++ ys) z (sig64Of65 b) (verifyArgs addr t) := by
   intro c env addr p active snap stable buf
   obtain ⟨ys,z,cut⟩ := toVerify (entryE1 hs ctx x core acc).1.image
-    (Envelope.innerStart _ (x.start core acc rfl)) p active snap stable buf
+    (Envelope.innerStart _ (x.start core.facts acc rfl)) p active snap stable buf
   exact ⟨ys,z,cut,exercise hf hs ctx x core acc cut⟩
 
 /-- At the main thread of this launch, the verifier segment belongs to the supplied returning
@@ -223,7 +223,7 @@ theorem onReturn (hf : Secp.FermatP) (hs : Secp.VerifyKeySound hp cl ha) (ctx : 
   obtain ⟨_,u,t,b,run,active,snap,stable,buf⟩ := reach
   obtain ⟨xs,ks,os,path,_,each⟩ := run.path r.main k
   obtain ⟨_,_,cut⟩ := toVerify (entryE1 hs ctx x core acc).1.image
-    (Envelope.innerStart _ (x.start core acc rfl))
+    (Envelope.innerStart _ (x.start core.facts acc rfl))
     (main := r.main) (k := k) (xs := xs) ⟨ks,os,path,each⟩ active snap stable buf
   exact ⟨_,_,_,_,cut,exerciseOnPath hf hs ctx x core acc cut full ret⟩
 
@@ -237,14 +237,14 @@ theorem returning (hs : Secp.VerifyKeySound hp cl ha) (ctx : Bytes 200)
   obtain ⟨inner,valid⟩ := entryE1 hs ctx x core acc
   have pr := witnessPlacement.program (c := entryCall s (Secp.spec hp cl ha hs) ctx sk msg nd)
     x.system.disjoint inner
-  have atPC := x.atEntry core (witnessPlacement.text (a := a)) x.system.btype x.system.os.dataBacked
+  have atPC := x.atEntry core.facts (witnessPlacement.text (a := a)) x.system.btype x.system.os.dataBacked
   have pc : witnessLayout.textBase + BitVec.ofNat 64 witnessLayout.envOff =
       Gen.CtEcdsaSignEnvelopeBlocks.pcAt (envBase witnessLayout) 0 := by
     simp [Gen.CtEcdsaSignEnvelopeBlocks.pcAt,envPlace]
   rw [pc] at atPC
   have low : s.regs.gpr[30].toNat < 2^55 := by rw [x.user.link]; exact a.ret_low
   obtain ⟨n,t,run,done,_⟩ :=
-    Envelope.run pr (x.start core acc rfl) valid bodies low s atPC (entrySnap_at s)
+    Envelope.run pr (x.start core.facts acc rfl) valid bodies low s atPC (entrySnap_at s)
   exact ⟨n,t,run,done.trans x.user.link⟩
 
 theorem execute (hf : Secp.FermatP) (hs : Secp.VerifyKeySound hp cl ha) (ctx : Bytes 200)

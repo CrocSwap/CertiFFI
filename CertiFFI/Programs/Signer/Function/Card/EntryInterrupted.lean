@@ -170,7 +170,7 @@ theorem comparatorInterrupted {e : LArgs} (C : ChipMemConfig) (init : Comparator
     rintro a st src b ⟨rfl,rfl,mem⟩
     exact rounds.quiet _ mem
   obtain ⟨x,core,access⟩ := rounds.ready init
-  obtain ⟨ys,qs,ms,u,path,_,_,plain,clean,done,first,_⟩ := comparatorReturns atomic x core access
+  obtain ⟨ys,qs,ms,u,path,_,_,plain,clean,done,first,_⟩ := comparatorReturns atomic x core.facts access
   obtain ⟨ks,whole⟩ := rounds.before (M := recordedSys r.main atomic)
     (fun a mem => .inr ⟨rfl,rfl,rfl,mem⟩) path
   have out : ∀ v, ComparatorReady r e k v → v.regs._PC ≠ e.ret := by

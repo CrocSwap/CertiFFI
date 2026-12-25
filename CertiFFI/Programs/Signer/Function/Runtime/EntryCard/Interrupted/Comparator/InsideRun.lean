@@ -101,7 +101,8 @@ theorem same_pc (same : userRegs u = userRegs v) (a : u.regs.PSTATE.EL = 0#2)
 
 /-- The comparator goes on from `v`, which a program cannot tell from the state `u` of an
 uninterrupted run. -/
-theorem goesOn (outside : ¬ InLine base 35 g.x30) (low : g.x30.toNat < 2 ^ 55) (core : OnCore s)
+theorem goesOn (outside : ¬ InLine base 35 g.x30) (low : g.x30.toNat < 2 ^ 55)
+    (facts : CoreFacts s.regs)
     {ps : List RunStep} {ks : List LinuxK} {os : List Source}
     (ref : PathOf (user r.main) k u ps ks os l z)
     (done : CardReturned g.x30 z) (first : ∀ p ∈ ps, ¬ CardReturned g.x30 p.pre)
@@ -135,7 +136,7 @@ theorem goesOn (outside : ¬ InLine base 35 g.x30) (low : g.x30.toNat < 2 ^ 55) 
       cyc.2.2.2
     have self : Same P k p.pre k p.pre := ⟨rfl, fun _ _ => rfl⟩
     have cp := (supply.cycle cu k p cu (.inl rfl) self.near cy el last).2.2
-    obtain ⟨c, edge⟩ := recordedStep (atomic := atomic) core whole cv off
+    obtain ⟨c, edge⟩ := recordedStep (atomic := atomic) facts whole cv off
     obtain ⟨xs, qs, ls, t, tail, users, cleans, ret, firsts⟩ :=
       ih done (fun p h => first p (.tail _ h)) (fun p h => all p (.tail _ h)) cp cw same'
         (Where.next outside low hj pc line quiet cyc)

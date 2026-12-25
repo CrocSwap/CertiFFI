@@ -58,7 +58,7 @@ theorem entryFirstAttempt (ctx : Bytes 200)
       Run E m t u ∧ At E (pcAt base 36) u ∧ holds s (Tried c 0) u := by
   let c := entryCall s (Secp.spec hp cl ha hs) ctx sk msg nd
   let base := innerBase witnessLayout
-  have start : Envelope.Start (imageEnv witnessLayout a witnessImage) c := x.start core acc rfl
+  have start : Envelope.Start (imageEnv witnessLayout a witnessImage) c := x.start core.facts acc rfl
   have pr := (entryE1 hs ctx x core acc).1
   have im := pr.image
   have perm := Envelope.permissions (envBase witnessLayout) start

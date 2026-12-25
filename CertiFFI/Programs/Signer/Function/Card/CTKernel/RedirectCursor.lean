@@ -146,13 +146,12 @@ theorem redirectHop (src : State) : Step.Hop (seeReset src) (seeReset (redirectA
      fun _ hi => hi⟩,(redirectFrame p g sp src).cfg⟩
 
 theorem CtSignX.atRedirect (x : CtSignX L a img F sk msg nd r k s)
-    (core : OnCore s) (text : EntryText L img E) (good : E.Safe)
+    (facts : CoreFacts s.regs) (text : EntryText L img E) (good : E.Safe)
     {w : BitVec 32} (site : E.code p w) :
     At E p (redirectAt s p g sp) := by
-  obtain ⟨i,chip⟩ := core
   have ls : featureAt (u).regs .FEAT_LS64 = false := by
-    have off : ∀ j : Fin 20, (GB10.core j).implemented .FEAT_LS64 = some false := by decide +kernel
-    exact chip.2.2 _ _ (off i)
+    have h : featureAt s.regs .FEAT_LS64 = false := facts.get (by simp [claimRows])
+    exact h
   have h := x.system
   have base : CertiFFI.Card.Entry.Facts (seeReset s) :=
     ⟨h.host,h.chip,h.os,h.run,h.cfgScope,h.emu,h.user,h.cfg0⟩

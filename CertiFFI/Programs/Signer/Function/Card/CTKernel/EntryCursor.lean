@@ -153,13 +153,12 @@ private theorem readyAt {pc : BitVec 64} {w : BitVec 32}
 end
 
 theorem CtSignX.atEntry (x : CtSignX L a img F sk msg nd r k s)
-    (core : OnCore s) (text : EntryText L img E)
+    (facts : CoreFacts s.regs) (text : EntryText L img E)
     (bt : (seeReset s).regs.PSTATE.BTYPE = 0#2) (backing : DataMemoryBacked (seeReset s)) :
     At E (L.textBase + BitVec.ofNat 64 L.envOff) s := by
-  obtain ⟨i,chip⟩ := core
   have ls : featureAt (seeReset s).regs .FEAT_LS64 = false := by
-    have off : ∀ j : Fin 20, (GB10.core j).implemented .FEAT_LS64 = some false := by decide +kernel
-    exact chip.2.2 _ _ (off i)
+    have h : featureAt s.regs .FEAT_LS64 = false := facts.get (by simp [claimRows])
+    exact h
   have h := x.system
   have o := h.os
   have os : IsaWitness.Std.Release.OsMaintainedPremises (seeReset s) :=

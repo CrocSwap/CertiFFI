@@ -61,13 +61,10 @@ private theorem readable (x : CtSignX L a img F sk msg nd r k s)
   exact ⟨fun i hi => x.normal (.inr (.inr (.inl (h i hi)))),by omega⟩
 
 theorem CtSignX.start (x : CtSignX L a img F sk msg nd r k s)
-    (core : OnCore s) (acc : EntryY.AccessOK (ctFullScope L a) k s)
+    (facts : CoreFacts s.regs) (acc : EntryY.AccessOK (ctFullScope L a) k s)
     (w : E.writes = ctWriteScope a) :
     Envelope.Start E (entryCall s es ctx sk msg nd) := by
-  obtain ⟨i,chip⟩ := core
-  have sb : featureAt s.regs .FEAT_SB = true := by
-    have on : ∀ j : Fin 20, (GB10.core j).implemented .FEAT_SB = some true := by decide +kernel
-    exact chip.2.2 _ _ (on i)
+  have sb : featureAt s.regs .FEAT_SB = true := facts.get (by simp [claimRows])
   have dis := x.system.disjoint
   have data := x.user.hasNdata_iff
   refine ⟨⟨x.system.feat.1,x.system.feat.2,sb⟩,x.user.ssbs,?_,?_,?_,?_,?_,?_,?_,?_,?_,?_,?_,?_,?_⟩
@@ -131,13 +128,13 @@ theorem ctSignContract_of_walk
       (nonceRfc6979_as_nonceCallee rc) ctx sk msg nd k s := by
   rintro ⟨x,core⟩ acc
   obtain ⟨program,valid,bodies,forms⟩ := prepare x core acc
-  have atPC := x.atEntry core text x.system.btype x.system.os.dataBacked
+  have atPC := x.atEntry core.facts text x.system.btype x.system.os.dataBacked
   rw [pc] at atPC
   have low : s.regs.gpr[30].toNat < 2^55 := by rw [x.user.link]; exact a.ret_low
   obtain ⟨n,t,run,done,u,h,snap⟩ :=
-    Envelope.run program (x.start core acc w) valid bodies low s atPC (entrySnap_at s)
+    Envelope.run program (x.start core.facts acc w) valid bodies low s atPC (entrySnap_at s)
   have returned := done.trans x.user.link
-  refine x.result core acc atPC w ret run returned ?_ forms
+  refine x.result core.facts acc atPC w ret run returned ?_ forms
   intro el
   refine x.post rc w run snap el h.sp h.regs ?_ ?_ h.zero h.flags ?_
   · rw [← bottom (es := es) (ctx := ctx) x]

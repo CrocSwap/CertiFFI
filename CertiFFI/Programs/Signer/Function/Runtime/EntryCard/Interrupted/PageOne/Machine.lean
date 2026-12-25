@@ -215,7 +215,7 @@ theorem edge {atomic : Edge} {s u : State} {pc : BitVec 64} {w : BitVec 32}
     sB) ev (row ev) startFacts
   have cfg := configOf h
   have off := (form cfg kernel s cfg (.inl rfl) ⟨rfl, fun _ _ => .inl rfl⟩ h.ready.el).1
-  exact recordedStep (P := P) ⟨_,startCore⟩ e cfg off
+  exact recordedStep (P := P) startFacts e cfg off
 
 theorem movEdge {atomic : Edge} {s1 : State} (mov : SailCycleV42 Rat sB s1) (a : After s1) :
     ∃ c, (recordedSys record.main atomic).step kernel (step sB s1) (some c,.user) kernel :=

@@ -61,7 +61,7 @@ theorem entryCompletes (ctx : Bytes 200)
   intro nonce v b args hb
   have pr := (entryE1 hs ctx x core acc).1
   have start : Envelope.Start (imageEnv Load.layout a witnessImage)
-      (entryCall s (Secp.spec hp cl ha hs) ctx sk msg nd) := x.start core acc rfl
+      (entryCall s (Secp.spec hp cl ha hs) ctx sk msg nd) := x.start core.facts acc rfl
   have perm := Envelope.permissions (envBase Load.layout) start
   have hb' : Secp.attemptValid hp cl ha ctx sk msg nonce b := hb
   have linkedArgs := args.link (pcAt (innerBase Load.layout) 35)

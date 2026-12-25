@@ -98,29 +98,26 @@ theorem Physical.observations (h : Physical r P D M C s) :
     rw [h.labels _ _ _ _ _ step]
     exact ⟨⟨fun _ => rfl, fun _ => rfl⟩, kind, eq, pre, post⟩
 
-theorem Physical.inputs (h : Physical r P D M C s) (core : OnCore s) :
+theorem Physical.inputs (h : Physical r P D M C s) (facts : CoreFacts s.regs) :
     Inputs r D M C P (entryConfig r P (MachineProfile s)) := by
   apply inputsOfY h.shape h.isa (fun _ _ _ _ step => (h.y _ _ _ _ step).action)
     h.observations h.c2 h.single (fun _ p => p.replay.2.2.1) _ h.y
   intro c isa controls tables fetch
   obtain ⟨_, hw, _⟩ := isa
-  obtain ⟨data, walk⟩ := machineTopOrigins hw (controls.2.origins core.facts controls.1) tables fetch
+  obtain ⟨data, walk⟩ := machineTopOrigins hw (controls.2.origins facts controls.1) tables fetch
   exact ⟨data, walk⟩
 
 theorem Entry.config (x : Entry P k s) (atPC : At E pc s) :
     entryConfig r P (MachineProfile s) k s := by
-  obtain ⟨i, chip⟩ := x.core
+  have facts := x.core.facts
   obtain ⟨_, _, _, cursor⟩ := atPC
   obtain ⟨_, _, _, start⟩ := cursor.ready.start
-  have on : ∀ j : Fin 20, ∀ f ∈ [Feature.FEAT_BTI, .FEAT_DIT, .FEAT_SSBS],
-      (IsaWitness.Chip.GB10.core j).implemented f = some true := by decide +kernel
-  have has (f) (h : f ∈ [Feature.FEAT_BTI, .FEAT_DIT, .FEAT_SSBS]) : featureAt s.regs f = true :=
-    chip.2.2 _ _ (on i f h)
   have os := x.os
   have controls := MachineProfile.ofEntry (s := s) x.chip
     ⟨os.software, os.debugOff, os.catchQuiet, os.cycleReady, os.syncCfg, os.memCfg, os.pmuUserOff,
       os.noStep, start.H.hdataBacked⟩ x.run x.host.1 x.host.2.1 x.host.2.2
-    (has _ (by simp)) (has _ (by simp)) (has _ (by simp)) cursor.ready.next
+    (facts.get (by simp [claimRows])) (facts.get (by simp [claimRows]))
+    (facts.get (by simp [claimRows])) cursor.ready.next
   unfold entryConfig EntryY.Config
   rw [ite_eq_left cursor.ready.el]
   exact ⟨controls, x.access⟩
@@ -185,7 +182,7 @@ theorem interrupted (good : E.Safe) (clears : E.clears) (atPC : At E pc s)
         (fun a ha => inside a (List.mem_cons_of_mem p ha)) q hq
       exact supplyOfForm (liveForm (tid := r.tidOf r.main) ⟨ev, bt⟩ row entry.core.facts)
     intro ys qs ls l u real fetch finish before
-    exact pointerTransfer (phy.inputs entry.core) step rest done first
+    exact pointerTransfer (phy.inputs entry.core.facts) step rest done first
       (liveOpenForm ev row entry.core.facts)
       supply config writes real fetch finish before
 

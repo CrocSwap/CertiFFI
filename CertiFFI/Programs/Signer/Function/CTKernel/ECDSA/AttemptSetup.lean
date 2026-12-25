@@ -40,7 +40,7 @@ theorem entryVerifySetup (ctx : Bytes 200)
   intro c E ok
   let env := entryCall s (Secp.spec hp cl ha hs) ctx sk msg nd
   let base := innerBase witnessLayout
-  have start : Envelope.Start E env := x.start core acc rfl
+  have start : Envelope.Start E env := x.start core.facts acc rfl
   have pr := (entryE1 hs ctx x core acc).1
   have init := Envelope.innerStart (envBase witnessLayout) start
   have perm := Envelope.permissions (envBase witnessLayout) start

@@ -77,11 +77,11 @@ theorem scalarEntry {hp : Secp.CoprimeP} {cl : Secp.Closed hp} {ha : Secp.Assoc 
   intro E c
   obtain ⟨inner,valid⟩ := Linked.entryE1 hs ctx x core acc
   have pr := witnessPlacement.program (c := c) x.system.disjoint inner
-  have atPC := x.atEntry core (witnessPlacement.text (a := a)) x.system.btype x.system.os.dataBacked
+  have atPC := x.atEntry core.facts (witnessPlacement.text (a := a)) x.system.btype x.system.os.dataBacked
   have pc : witnessLayout.textBase + BitVec.ofNat 64 witnessLayout.envOff =
       pcAt (envBase witnessLayout) 0 := by simp [pcAt,envPlace]
   rw [pc] at atPC
-  exact scalarPrefix pr (x.start core acc rfl) valid s atPC (entrySnap_at s)
+  exact scalarPrefix pr (x.start core.facts acc rfl) valid s atPC (entrySnap_at s)
 
 end CertiFFI.Programs.Signer.Function.Card.CTKernel
 end
