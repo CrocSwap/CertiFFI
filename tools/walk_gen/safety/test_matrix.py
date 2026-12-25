@@ -1404,6 +1404,27 @@ class OwnLineTests(unittest.TestCase):
                      "def f (x y : U) : U := x - y\n"):
             self.assertEqual(self.notes(body), [], body)
 
+    def test_r1_and_r3_at_4d7e6190(self):
+        u8 = "abbrev U8 := BitVec 8\n"
+        # R1 5537 no. 1: 300 and 256 do not fit in 8 bits.
+        self.assertEqual(self.notes(u8 + "def f (x : U8) : U8 := x - 300\n"), [])
+        self.assertEqual(self.notes(u8 + "def f (x : U8) : U8 := x - 256\n"), [])
+        self.assertIn("for x = 254 the result is 255.", self.notes(u8 + "def f (x : U8) : U8 := x - 255\n")[0])
+        # No. 2: the line before ends with an operator.
+        self.assertEqual(self.notes("def f (x y : U) : U :=\n  y +\n  x - 1\n"), [])
+        self.assertEqual(len(self.notes("def f (x y : U) : U :=\n  x - 1\n")), 1)
+        # No. 3: bound again.
+        self.assertEqual(self.notes("def f (x : U) : Nat :=\n  let x := x.toNat\n  (x - 1)\n"), [])
+        self.assertEqual(self.notes("def f (x : U) : List Nat := [1, 2].map (fun x => x - 1)\n"), [])
+        # R3 fdf0: `x - 10` is not named by a place `x - 100 < 50`.
+        line = "def f (x : U) : Bool := (x - 10) + 1 < 2 && x - 100 < 50\n"
+        self.assertEqual([n.split(",")[0] for n in self.notes(line, [dict(model="f", line=5, text="x - 100 < 50")])],
+                         ["NOTE  `x - 10` in f"])
+
+    def test_sign_note_with_a_leading_zero(self):
+        # R1 5537: int(v, 0) raised on 010; it is ten, as in Lean.
+        self.assertEqual(len(matrix.sign_notes(self.HEAD + "def f (x : U) : Bool := (x - 010).toInt < 0\n")), 1)
+
     def test_two_definitions_with_the_same_place(self):
         notes = self.notes("def f (x : U) : U := x - 1\ndef g (x : U) : U := x - 1\n")
         self.assertEqual([n.split(",")[0] for n in notes], ["NOTE  `x - 1` in f", "NOTE  `x - 1` in g"])

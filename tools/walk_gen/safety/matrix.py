@@ -1104,8 +1104,21 @@ def own_lines(text):
     the author file. Each place: kind ("cut" or "minus"), model, line, text as written, and its numbers."""
     raw = text.split("\n")
     code = re.sub(r"--.*", "", re.sub(r"/-.*?-/", lambda m: "\n" * m[0].count("\n"), text, flags=re.S)).split("\n")
-    out, model, head, binders = [], None, 0, {}
+    again, model = {}, None
+    for line in code:
+        if m := re.match(r"\s*(?:def|abbrev)\s+([\w'.]+)", line):
+            model = m[1]
+        elif re.match(r"\s*(certify|layout|theorem|namespace|end|open|section|record)\b", line):
+            model = None
+        if model is not None:
+            # R1 5537 no. 3: a name bound again by `let` or `fun` may be a natural number there.
+            for m in re.finditer(r"\blet\s+([\w']+)|\bfun\b([^=]*?)=>", line):
+                again.setdefault(model, set()).update((m[1] or m[2]).replace("(", " ").replace(")", " ").split())
+    out, model, head, binders, last = [], None, 0, {}, ""
     for number, line in enumerate(code, 1):
+        previous = last
+        if line.strip():
+            last = line.rstrip()
         if m := re.match(r"\s*(?:def|abbrev)\s+([\w'.]+)", line):
             model, head, binders = m[1], number, {}
         elif re.match(r"\s*(certify|layout|theorem|namespace|end|open|section|record)\b", line):
@@ -1134,7 +1147,13 @@ def own_lines(text):
         for m in re.finditer(rf"([^\W\d][\w']*)\s*-\s*({_WRITTEN})(?![\w#.])", line):
             x, c = m[1], m[2]
             before, after = line[:m.start()].rstrip(), line[m.end():].lstrip()
+            known = width(x)
             if (x not in binders or binders[x] in ("Nat", "ℕ", "Int", "ℤ") or _value(c) == 0
+                    or x in again.get(model, ())
+                    # R1 5537 no. 1: in w bits a number of 2^w or more is not what it says; no note.
+                    or (known and _value(c) >= 1 << known)
+                    # R1 5537 no. 2: a line that starts with the difference may continue a sum.
+                    or (not before and previous.endswith(("+", "-", "*", "/", "%", "^", "&", "|", "<<<", ">>>")))
                     or (before and not before.endswith(_BEFORE))
                     or after.startswith(("*", "/", "%", "^", ">>>", "<<<", "."))
                     or any(a <= m.start() and m.end() <= b for a, b in signs)):
@@ -1151,8 +1170,8 @@ def own_notes(own, wraps_places=()):
         return re.sub(r"\s+", "", text)
     lines, count = [], {}
     for p in own:
-        if p["kind"] == "minus" and any(q["model"] == p["model"] and q["line"] == p["line"]
-                                        and bare(p["text"]) in bare(q.get("text", "")) for q in wraps_places):
+        if p["kind"] == "minus" and any(q["model"] == p["model"] and q["line"] == p["line"] and re.search(
+                rf"(?<![\w'.]){re.escape(bare(p['text']))}(?![\w#.])", bare(q.get("text", ""))) for q in wraps_places):
             continue
         count[p["model"]] = count.get(p["model"], 0) + 1
         if count[p["model"]] > wraps.SHOWN:
@@ -1193,7 +1212,7 @@ def sign_notes(text):
                 plain = all(re.fullmatch(r"[\w']+", v) for v in (x, y))
                 meant = f'"{x} is {"" if less else "not "}less than {y}"'
                 # R3 1bf7: a written number stays as it is, without .toInt, if it fits the signed range of the type.
-                numbers = {v: int(v, 0) for v in (x, y) if re.fullmatch(r"\d+|0[xX][0-9a-fA-F]+", v)}
+                numbers = {v: _value(v) for v in (x, y) if re.fullmatch(r"\d+|0[xX][0-9a-fA-F]+", v)}
                 width = next((types[v] for v in (x, y) if v not in numbers and v in types), None)
                 if numbers and not (width and all(-(1 << (width - 1)) <= n < 1 << (width - 1) for n in numbers.values())):
                     plain = False
@@ -1928,7 +1947,10 @@ def main():
                                author_sha256=before["author"], head=before["head"],
                                local=bool(before["tracked_status"]))
         result["unsigned"] = unsigned(user.read_text())
-        result["signs"] = sign_notes(user.read_text())
+        try:
+            result["signs"] = sign_notes(user.read_text())
+        except Exception:  # D4045: a note never changes a verdict.
+            result["signs"] = []
         try:
             result["own"] = own_lines(user.read_text())
         except Exception:  # D4045: a note never changes a verdict.
