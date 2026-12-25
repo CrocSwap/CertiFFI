@@ -1190,7 +1190,8 @@ def own_lines(text):
                      _arithmetic_width(operand, lambda v: None if v in again.get(model, ()) else width(v)))
             if known and n >= known or not known and not _wider(blank, n):
                 continue  # Nothing is lost.
-            out.append(dict(kind="cut", model=model, line=number, text=" ".join(line[start:end].split()), bits=n))
+            out.append(dict(kind="cut", model=model, line=number, text=" ".join(line[start:end].split()), bits=n,
+                            known=known))
         for m in re.finditer(rf"([^\W\d][\w']*)\s*-\s*({_WRITTEN})(?![\w#.])", line):
             x, c = m[1], m[2]
             before, after = line[:m.start()].rstrip(), line[m.end():].lstrip()
@@ -1224,7 +1225,13 @@ def own_notes(own, wraps_places=()):
         if count[p["model"]] > wraps.SHOWN:
             continue
         shown = p["text"] if len(p["text"]) <= 60 else p["text"][:57] + "..."
-        if p["kind"] == "cut":
+        if p["kind"] == "cut" and not p["known"]:
+            # The width before is not known, so the word may also become longer (Doug D4075).
+            lines.append(f"NOTE  `{shown}` in {p['model']}, line {p['line']}, gives a word of {p['bits']} bits. If the "
+                         f"word before it has more bits, the upper ones are cut: {1 << p['bits']} becomes 0. If it has "
+                         "fewer, the new bits are 0, so a negative signed number does not keep its value; `signExtend` "
+                         "keeps it. The check on wrapping does not look at this. Check that it is what you mean.")
+        elif p["kind"] == "cut":
             lines.append(f"NOTE  `{shown}` in {p['model']}, line {p['line']}, keeps only the low {p['bits']} bits. A "
                          f"larger number is cut: {1 << p['bits']} becomes 0. The check on wrapping does not look at "
                          "this. Check that it can't happen, or that it is meant.")

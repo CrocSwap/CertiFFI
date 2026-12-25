@@ -1435,6 +1435,12 @@ class OwnLineTests(unittest.TestCase):
         self.assertEqual(self.notes("def f (a b : U32) : U :=\n  let c := a + b\n  c.setWidth 64\n"), [])
         self.assertEqual(self.notes("def f (a b : U32) (k : BitVec 128) : U := (a + b).setWidth 64\n"), [])
 
+    def test_width_not_known(self):
+        self.assertEqual(self.notes("def f (d : V) (k : U) : U32 := d.part.setWidth 32\n"), [
+            "NOTE  `d.part.setWidth 32` in f, line 5, gives a word of 32 bits. If the word before it has more bits, the upper "
+            "ones are cut: 4294967296 becomes 0. If it has fewer, the new bits are 0, so a negative signed number does not keep "
+            "its value; `signExtend` keeps it. The check on wrapping does not look at this. Check that it is what you mean."])
+
     def test_cut_is_kept(self):
         """R3 1429: these are cuts, or may be."""
         for body in ("(a b : U) : U := ((a.setWidth 128 * b.setWidth 128) >>> 64).setWidth 64",
@@ -1444,7 +1450,7 @@ class OwnLineTests(unittest.TestCase):
                      "(a b : U32) : U8 := (a * b).setWidth 8", "(a : U32) (b : U) : U32 := (f a b).setWidth 32",
                      "(a : U32) : U32 :=\n  let a := g a\n  (a + 1).setWidth 32", "(a : BitVec n) : U := (a + 1).setWidth 64",
                      "(a : U32) : U32 := (5#64 >>> a).setWidth 32", "(a b : U) : U := (a ++ b).setWidth 64"):
-            self.assertIn("keeps only the low", "".join(self.notes(f"def f {body}\n")), body)
+            self.assertRegex("".join(self.notes(f"def f {body}\n")), "keeps only the low|gives a word of", body)
 
     def test_minus(self):
         self.assertEqual(self.notes("def f (x : U) : U := x - 100\n"), [
