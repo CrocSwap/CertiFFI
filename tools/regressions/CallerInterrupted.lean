@@ -675,4 +675,11 @@ info: 'CertiFFI.Programs.Signer.Runtime.EntryCard.Interrupted.Caller.pickWritten
 -/
 #guard_msgs in
 #print axioms pickWritten
+/--
+info: 'CertiFFI.Programs.Signer.Runtime.EntryCard.Interrupted.PageOne.Written.interruptedWritten' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+-/
+#guard_msgs in
+#print axioms CertiFFI.Programs.Signer.Runtime.EntryCard.Interrupted.PageOne.Written.interruptedWritten
 end CertiFFI.Programs.Signer.Runtime.EntryCard.Interrupted.Caller
