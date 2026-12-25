@@ -19,7 +19,7 @@
   check.
 - The pass message now also says: what a search without `or null` gives if nothing is found, that you must compare the
   fields of a record with your source, that a count register must hold the count in all 64 bits, that a separate copy
-  such as `f.constprop.0` is not covered, that a virtual machine that ran earlier can break a condition, and that the
+  such as `f.constprop.0` is not covered, that a virtual machine that ran earlier may break a condition, and that the
   comments around a definition are not shown. It names the theorem on interrupted runs in full, says which kind of
   place it does not show, and warns about look-alike letters in characters and texts, too.
 - The sentence about the stack frame said that the function changes no byte outside it. What is proved is about the
@@ -157,6 +157,11 @@
   SCTLR_EL1 and TCR_EL1, unchanged. With a kernel at EL2 they don't control the program, but a virtual machine can
   change them. The claims may still not apply after a virtual machine has run. Why a virtual machine still matters is
   in the README and the guide.
+- The claims ask for less about the memory attribute registers. Before, MAIR_EL1, MAIR_EL2 and MAIR_EL3 all had to be
+  free of reserved codes. Now only the register that is used for the program's own memory counts, which is MAIR_EL2
+  under a Linux kernel at EL2. So a value that a virtual machine left in MAIR_EL1 no longer takes a run out of the
+  claims. The claims may still not apply after a virtual machine has run, for other settings. The README and the guide
+  say which.
 - The signing result now holds for every load address that is a multiple of 4096, as long as the function's code and
   tables lie below 2^48. Before, it held for one fixed address, which a normal start does not have. The limit of 2^48
   is not new, and the other conditions are the same as before. We don't know yet whether a normal start meets all of

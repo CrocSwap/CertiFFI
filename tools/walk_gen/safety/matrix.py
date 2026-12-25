@@ -893,8 +893,8 @@ _TABLE = 'docs/MATRIX.md, section "Comparisons"'
 # D4041 (R3 de23, tasks-745b REPORT6): near the top in every form; the block by the claim stays as it is.
 NOT_ASKED = "The tool does not check that your model is what was asked for."
 PLACES = ("This pass does not cover a program in a virtual machine, as on many rented servers, or a processor without "
-          "FEAT_LSE2 or with FEAT_MTE2. A virtual machine that ran earlier on the same computer can also break a "
-          "condition. More conditions are below.")
+          "FEAT_LSE2 or with FEAT_MTE2. We have not checked every hidden setting that a virtual machine can leave "
+          "behind. One that ran earlier on the same computer may break a condition. More conditions are below.")
 DEPENDS = ("The part of the result that this pass checks depends only on the arguments in the certify line. If your "
            "function has another argument, or another part of one, that has no effect on it. Check that this is what "
            "was asked for.")
