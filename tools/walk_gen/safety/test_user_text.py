@@ -55,7 +55,7 @@ class ImportTests(unittest.TestCase):
         # Modules that no generated Paths or Image imports: those of the examples and of interrupted runs, which come
         # after the author's file, those of the checker, and those of the generators for the signer and for examples
         # that stand alone.
-        entry = ("PlatformEntry PlatformOutput PlatformStack PlatformStruct PlatformTable RetryCalls RetryPlan Claim CompareValue "
+        entry = ("PlatformEntry PlatformOutput PlatformStack PlatformStruct PlatformTable RetryCalls RetryPlan Claim "
                  "Counted LayoutMachine LocalValues LoopCounted LoopProgress LoopReady LoopVisit Outcome Prepare Recover "
                  "Saved Versions Visit")
         other = {f"CertiFFI.Card.Entry.CallSafety.{n}" for n in entry.split()} | {
