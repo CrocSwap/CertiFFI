@@ -398,7 +398,7 @@ With gcc and with clang for AArch64 Linux this printed `fffffff0`: `len` is the 
 
 ### If it is refused
 
-Many refusals start with `Refused:` and the function. Then comes the address of the instruction and the reason. If the message starts with `Tool limit or unsupported input`, the tool usually does not know an instruction or a form of code that the compiler chose, for example a load from an odd place in a packed struct. This alone does not mean that your model or your layout is wrong. Another compiler or `-O1` may give code that the tool can read.
+Many refusals start with `Refused:` and the function. Then comes the address of the instruction and the reason. If the message starts with `Tool limit or unsupported input`, the tool usually does not know an instruction or a form of code that the compiler chose. This alone does not mean that your model or your layout is wrong. Another compiler or `-O1` may give code that the tool can read. That does not help with a field at an odd place in a packed struct: such a field is not supported.
 
 What to do about some of the messages:
 
@@ -416,7 +416,7 @@ What to do about some of the messages:
 | `the compiler first selects one of the pointers` | clang does this for `q ? q->right : r->right` and then loads through the selected pointer. Try gcc: it used a branch here, and the tool took that. Writing the C with `if` did not help with clang. |
 | `the code compares the addresses` | If `a == b` is only a shortcut before comparing the fields, you can remove it. |
 | `a condition is read after two different comparisons meet` | gcc -O2 can do this, for example if a function compares two times, first the seconds and then the nanoseconds. Try `-O1` or another compiler. |
-| `unsupported or ambiguous walker form` | The tool does not know this instruction. An example is `LDURH`, which compilers use for a 16-bit number at an odd place in a packed struct. |
+| `unsupported or ambiguous walker form` | The tool does not know this instruction. An example is `LDURH`, which compilers use for a 16-bit number at an odd place in a packed struct. Such a field is not supported. If you can, read it in the caller and pass the value. For other instructions, try `-O1` or another compiler. |
 
 If the message says `Tool limit or tool fault in Gen.Image` and that the proof `ran out of its budget`, this does not mean that your types or your model are wrong. Look for many conditions joined by `&&`. A compiler can test them one after another without a branch, in a chain of CCMP instructions, and a long chain is too much for the tool. The budget grows with the length of the function, but the work grows faster. Example: `rustc -C opt-level=2` made one chain of `x >= r.left && x < r.right && y >= r.top && y < r.bottom`, and that Rust function passed. So did one with six such conditions. With eight, the generated proof ran out of its budget after 12 minutes. For the C function with the four conditions gcc -O2 used branches instead. So another compiler can help. We know of no way around it for Rust yet.
 
