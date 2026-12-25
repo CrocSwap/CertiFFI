@@ -643,6 +643,35 @@ def plusOne (x : U) : U := if small (x.setWidth 8) (x.setWidth 32) then x + 1 el
             "line 4 or 6 or 8: toInt on BitVec 8 lies between -128 and 127, so the comparison with 128 always gives the same answer",
             "line 7 or 8: toInt on BitVec 8 lies between -128 and 127, so the comparison with -200 always gives the same answer"])
 
+    def test_signed_comparisons_with_a_calculated_number(self):
+        """Row 74 (D4131): the number is a calculation, a name or the argument of a function."""
+        always = "toInt on BitVec 32 lies between -2147483648 and 2147483647, so the comparison with {} always gives the same answer"
+        counts = "{} counts as {} in this signed comparison on BitVec 32"
+        big, small = 2 ** 31, -2 ** 31
+        said = [("x.toInt < 2 ^ 31", always.format(big)), ("x.toInt ≥ 65536 * 32768", always.format(big)),
+                ("x.toInt < ((1 <<< 31 : Nat) : Int)", always.format(big)), ("x.toInt < LIMIT", always.format(big)),
+                ("-(2 ^ 31) - 1 < x.toInt", always.format(small - 1)), ("let m : Int := 2 ^ 31; x.toInt < m", always.format(big)),
+                ("let v := x.toInt; v < 2147483648", always.format(big)), ("below x.toInt (2 ^ 31)", always.format(big)),
+                ("x.toInt < 2 ^ 40", always.format(2 ** 40)), ("x.slt (2 ^ 31)", counts.format(big, small)),
+                ("x.slt (1 <<< 31)", counts.format(big, small)), ("x.sle TOP", counts.format(big, small)),
+                ("x.slt (65536 * 65535)", counts.format(65536 * 65535, -65536))]
+        silent = ["x.toInt < 2 ^ 31 - 1", "x.toInt < 2 ^ 30", "-(2 ^ 31) ≤ x.toInt", "x.toInt + 1 < 2 ^ 31", "x.toNat < 2 ^ 31",
+                  "x.slt (-1)", "x.slt (-(2 ^ 31))", "x.slt (1 <<< 30)", "x.slt LESS", "x.slt (0 - 5)", "x.ult (2 ^ 31)",
+                  "x.toInt < y.toInt", "below x.toInt 7", "(x.signExtend 64).toInt < 2 ^ 31"]
+        text = (HEAD + "abbrev U32 := BitVec 32\ndef LIMIT : Int := 2 ^ 31\ndef TOP : U32 := 1 <<< 31\ndef LESS : U32 := -5\n"
+                "def below (a b : Int) : Bool := a < b\n")
+        terms = [t for t, _ in said] + silent
+        first = text.count("\n") + 1
+        text += "".join(f"def f{i} (x y : U32) : Bool := {t}\n" for i, t in enumerate(terms))
+        text += "def get {α : Type} (_ : α) : U := 0\ndef every (x : U) : U := x" + "".join(
+            f" + get f{i}" for i in range(len(terms))) + "\n"
+        self.build(text + ONE + cert("plusOne"))
+        found = {}
+        for warning in self.answer(text + cert("every"))["unsure"]:
+            line, why = warning.removeprefix("line ").split(": ", 1)
+            found.setdefault(terms[int(line) - first], []).append(why.split(". ")[0])
+        self.assertEqual(found, {term: [why] for term, why in said})
+
     def test_what_the_message_shows(self):
         one = "/-- Adds one. -/\ndef plusOne (x : U) : U :=\n  helper x + 1 <<< 0  -- shift first"
         text = ("abbrev U := BitVec 64\ndef helper (x : U) : U := x\ndef other (x : U) : U := x + 7\n"

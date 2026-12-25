@@ -719,28 +719,72 @@ def misfit? (decl : Name) (e : Expr) : MetaM (Option Misfit) := do
   | (``Int.cast, #[type, _, n]) => convert type n (positive n)
   | _ => return none
 
+/-- Through the names that `let` gives. -/
+partial def opened (e : Expr) : MetaM Expr := do
+  let e := e.consumeMData
+  if let .fvar id := e then
+    if let some v := (← id.getDecl).value? then return ← opened v
+  return e
+
+/-- What a word without variables stands for, before anything wraps: `1 <<< 31` is 2147483648 and `-1` is -1. A name of
+the author, in `mine`, stands for its definition. -/
+partial def meant? (mine : NameSet) (e : Expr) : MetaM (Option Int) := do
+  let meant? := meant? mine
+  let e ← opened e
+  if let some n := literal? e then return some n
+  let both (a b : Expr) (f : Int → Int → Int) := do
+    let (some a, some b) := (← meant? a, ← meant? b) | return none
+    return some (f a b)
+  let small (n : Expr) : MetaM (Option Nat) := do
+    let n := (literal? n).map Int.ofNat <|> (← closed? n).join
+    return n.bind fun n => if 0 ≤ n && n ≤ 4096 then some n.toNat else none
+  match e.getAppFnArgs with
+  | (``Neg.neg, #[_, _, a]) => return (← meant? a).map (- ·)
+  | (``HAdd.hAdd, #[_, _, _, _, a, b]) => both a b (· + ·)
+  | (``HSub.hSub, #[_, _, _, _, a, b]) => both a b (· - ·)
+  | (``HMul.hMul, #[_, _, _, _, a, b]) => both a b (· * ·)
+  | (``HPow.hPow, #[_, _, _, _, a, n]) =>
+    let (some a, some n) := (← meant? a, ← small n) | return none
+    return some (a ^ n)
+  | (``HShiftLeft.hShiftLeft, #[_, _, _, _, a, n]) | (``BitVec.shiftLeft, #[_, a, n]) =>
+    let (some a, some n) := (← meant? a, ← small n) | return none
+    return some (a * 2 ^ n)
+  | (``BitVec.ofNat, #[_, n]) | (``BitVec.ofInt, #[_, n]) | (``Nat.cast, #[_, _, n]) | (``Int.cast, #[_, _, n]) =>
+    return (← closed? n).join
+  | (f, #[]) =>
+    unless mine.contains f do return none
+    let some (.defnInfo v) := (← getEnv).find? f | return none
+    meant? v.value
+  | _ => return none
+
 /-- A signed comparison with a number outside the signed range. On eight bits `x.slt 128` compares with -128, and
-`x.toInt < 128` always holds. The first can be meant, as in `x.slt 0x80#8`, so this is a warning. -/
-def signed? (decl : Name) (e : Expr) : Option Misfit := do
-  let whole (e : Expr) : Option Int := match e.consumeMData.getAppFnArgs with
-    | (``Neg.neg, #[_, _, e]) => (number? e).map fun n => -(n : Int)
-    | _ => (number? e).map Int.ofNat
-  let bits (e : Expr) : Option Nat := match e.consumeMData.getAppFnArgs with
-    | (``BitVec.toInt, #[w, _]) => number? w
-    | _ => none
+`x.toInt < 128` always holds. The first can be meant, as in `x.slt 0x80#8`, so this is a warning. The number may also be
+named or computed, as `2 ^ 7` (row 74). -/
+def signed? (mine : NameSet) (decl : Name) (e : Expr) : MetaM (Option Misfit) := do
+  let width (w : Expr) : MetaM (Option Nat) := return number? w <|> (← whnf w).rawNatLit?
+  let bits (e : Expr) : MetaM (Option Nat) := do
+    match (← opened e).getAppFnArgs with
+    | (``BitVec.toInt, #[w, _]) => width w
+    | _ => return none
   match e.getAppFnArgs with
   | (``BitVec.slt, #[w, a, b]) | (``BitVec.sle, #[w, a, b]) =>
-    let w ← number? w
-    let n ← [a, b].findSome? fun x => (literal? x).filter fun n => 2 ^ (w - 1) ≤ n && n < 2 ^ w
-    return ⟨decl, none, n, s!"{n} counts as {(n : Int) - 2 ^ w} in this signed comparison on BitVec {w}. " ++
-      "Check that this is what you mean", false⟩
+    let some w ← width w | return none
+    for x in [a, b] do
+      if let some n ← meant? mine x then
+        if 2 ^ (w - 1) ≤ n && n < 2 ^ w then
+          return some ⟨decl, none, n.natAbs, s!"{n} counts as {n - 2 ^ w} in this signed comparison on BitVec {w}. " ++
+            "Check that this is what you mean", false⟩
+    return none
   | (``LT.lt, #[_, _, a, b]) | (``LE.le, #[_, _, a, b]) | (``GT.gt, #[_, _, a, b]) | (``GE.ge, #[_, _, a, b]) =>
-    let (w, n) ← (do return (← bits a, ← whole b)) <|> (do return (← bits b, ← whole a))
-    let top : Int := 2 ^ (w - 1)
-    guard (n ≥ top || n < -top)
-    return ⟨decl, none, n.natAbs, s!"toInt on BitVec {w} lies between {-top} and {top - 1}, so the comparison with " ++
-      s!"{n} always gives the same answer. Check that this is what you mean", false⟩
-  | _ => none
+    for (x, y) in [(a, b), (b, a)] do
+      if let some w ← bits x then
+        if let some (some n) ← closed? y then
+          let top : Int := 2 ^ (w - 1)
+          if n ≥ top || n < -top then
+            return some ⟨decl, none, n.natAbs, s!"toInt on BitVec {w} lies between {-top} and {top - 1}, so the " ++
+              s!"comparison with {n} always gives the same answer. Check that this is what you mean", false⟩
+    return none
+  | _ => return none
 
 /-- What Lean kept of the patterns that one definition matches on. -/
 structure Patterns where
@@ -796,6 +840,7 @@ partial def visit (mine : NameSet) (left : IO.Ref Nat) (decl : Name) (found : IO
     withLetDecl n t v fun x => visit (b.instantiate1 x)
   | .app .. =>
     if let some m ← misfit? decl e then found.modify (·.push m)
+    if let some m ← signed? mine decl e then found.modify (·.push m)
     let f := e.getAppFn
     if called then
       -- With the number in place, one branch may be dead.
@@ -1178,8 +1223,6 @@ def usualModel (env : Environment) (new : Std.HashMap Name ConstantInfo) (mine :
           let left ← IO.mkRef 1000
           Usual.visit names left v.name found v.type
           Usual.visit names left v.name found v.value
-          v.value.forEach fun e => do
-            if let some m := Usual.signed? v.name e then found.modify (·.push m)
         catch e => throwError "definition {v.name} does not have its usual meaning: {e.toMessageData}"
     let kept ← mine.filterMapM fun
       | .defnInfo v => some <$> Usual.patterns new v
