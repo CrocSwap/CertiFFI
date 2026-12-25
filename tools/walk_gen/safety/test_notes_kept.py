@@ -50,7 +50,7 @@ def notes(*definitions, head=HEAD):
     """All notes and lines about the meaning of these definitions, without line numbers, in a fixed order."""
     text = head + "".join(definitions)
     found = matrix.sign_notes(text) + [f"{p['kind']} {p['model']} {p['text']}" for p in matrix.own_lines(text)]
-    found = [re.sub(r"^NOTE  `(.*?)` in (\S+), line \d+, looks", r"sign \2 `\1`", n, flags=re.S).split(" at the sign")[0]
+    found = [re.sub(r"^NOTE  `(.*?)` in (\S+), line \d+ of the author file, looks", r"sign \2 `\1`", n, flags=re.S).split(" at the sign")[0]
              for n in found]
     found += [f"signs {s}" for s in re.findall(r"`([^`]*)`", matrix.unsigned(text).split("The tool can't")[0].split("For the")[0])]
     found += ["rounds"] * matrix.divides_integers(text) + ["divides"] * matrix.divides(text)

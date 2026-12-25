@@ -19,6 +19,7 @@ from .typed_spec import _headers
 
 RULES = Path(__file__).with_name("wraps.lean")
 COUNT = 4000   # sample inputs for each model
+SAMPLES = "The proof does not rest on samples: it covers every call that meets the conditions"
 SHOWN = 3      # notes for each definition
 SECONDS = 90
 MEMORY = 9 << 30  # bytes that the run can reserve. Lean uses about half of what it reserves.
@@ -276,17 +277,17 @@ def _closes(text):
 
 def _note(p):
     shown = p["text"] if len(p["text"]) <= 60 else p["text"][:57] + "..."
-    head = f"NOTE  `{shown}` in {p['model']}, line {p['line']}. "
+    head = f"NOTE  `{shown}` in {p['model']}, line {p['line']} of the author file. "
     given = p["input"] if len(p["input"]) <= 200 else p["input"][:197] + "..."
     if p["kind"] == "zero":
         answer, sign, word, side = p["facts"]
         never = answer == "false"
-        return (f"NOTE  `{shown}` in {p['model']}, line {p['line']}, is {'never' if never else 'always'} true, "
+        return (f"NOTE  `{shown}` in {p['model']}, line {p['line']} of the author file, is {'never' if never else 'always'} true, "
                 f"because `{sign}` reads words as unsigned numbers. This pass is about the model with that meaning."
                 + _proposal(sign, word, side == "1", never))
     if p["kind"] == "skip":
         x, c = p["facts"]
-        return (f"Not checked: `{shown}` in {p['model']}, line {p['line']}. This form is often a range test that wraps "
+        return (f"Not checked: `{shown}` in {p['model']}, line {p['line']} of the author file. This form is often a range test that wraps "
                 f"on purpose. For `{x}` below {c} the difference wraps. Check that you mean this.")
     if p["kind"] == "floor":
         return (head + f"For some inputs the second number is larger, for example {given}. On natural numbers the "
@@ -348,15 +349,17 @@ def _message(found):
         lines.append("If the wrapping is meant, write `-- wraps on purpose` on the line, "
                      "or on the line of the def for all of it. "
                      + "This does not answer the other notes. " * any(p["kind"] in HINTS for p in loud)
-                     + f"Only {found['inputs']} sample inputs were tried for each model. There may be more such places.")
+                     + f"This search for wrapping tried only {found['inputs']} sample inputs for each model. "
+                     "The check on wrapping does not report every case: for example, not `x + 9` close to the largest value. "
+                     + SAMPLES + ".")
     if quiet:
-        lines.append(f"NOTE  Marked by the author as `wraps on purpose`: {', '.join(quiet)}.")
+        lines.append(f"NOTE  Marked by the author as `wraps on purpose`, with the line of the author file: {', '.join(quiet)}.")
     if not wraps:
         lines.append(f"No {'other ' * bool(quiet or skipped)}wrapping found in + - * ^, `sum` or `BitVec.ofNat`, "
                      f"of the kinds that this check looks for, on {found['inputs']} sample inputs for each model. "
                      + LIMIT + " It does not report every case: for example, not `x + 1` at the largest value or "
                      "`x + 9` close to it, not "
                      "`x - 100` for an unsigned `x` below 100, not a number that "
-                     "`setWidth` cuts, and not bits lost by a shift. The certificate itself covers every input, "
-                     "also those for which the model wraps.")
+                     "`setWidth` cuts, and not bits lost by a shift. "
+                     + SAMPLES + ", also those for which the model wraps.")
     return "\n".join(lines)

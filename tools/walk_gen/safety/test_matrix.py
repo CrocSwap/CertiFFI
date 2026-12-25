@@ -577,7 +577,7 @@ certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi
             parts = ["PASS  Unit.test.certified\n", matrix.PLACES, matrix.DEPENDS, matrix.TIME,
                      "WHAT IS PROVED: for every call that meets the conditions, there is a run without interruption "
                      "to the return address in X30 with the model result, and with SP, X18 to X30 and the low 128 bits "
-                     "of V0 to V31 preserved.\n", matrix.UNCHECKED, *(f"- {b}" for b in matrix.BULLETS)]
+                     f"of V0 to V31 preserved. {matrix.NO_OTHER}\n", matrix.UNCHECKED, *(f"- {b}" for b in matrix.BULLETS)]
             places = [text.index(part) for part in parts]
             self.assertEqual(places, sorted(places))
             for part in parts:
@@ -614,7 +614,7 @@ certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi
         text = summary(report)
         for absent in ("Program file", "This pass checks only", "unsigned numbers", "with local changes"):
             self.assertNotIn(absent, text)
-        self.assertIn("V0 to V31 preserved.\n", text)
+        self.assertIn(f"V0 to V31 preserved. {matrix.NO_OTHER}\n", text)
         self.assertIn("\n- No other thread, other process or signal handler changes memory that the function reads or "
                       "writes.\n", text)
         self.assertIn("\n- All pages of the code, and of the arrays, tables and stack frame that the certify line "
@@ -1245,15 +1245,15 @@ class SignTests(unittest.TestCase):
                 "def h (t : U) (u : U) : Bool := (t.amount - u).toInt < 0\n"
                 "theorem k (x y : U) : (x - y).toInt < 0 := sorry\n")
         self.assertEqual(matrix.sign_notes(text), [
-            "NOTE  `(x - y).toInt < 0` in f, line 3, looks at the sign of the wrapped difference. If the difference does "
+            "NOTE  `(x - y).toInt < 0` in f, line 3 of the author file, looks at the sign of the wrapped difference. If the difference does "
             "not fit, this is not the same as \"x is less than y\": for x = -2147483648 and y = 1 it is false. This pass is "
             "about the model with that meaning. If you meant the comparison of two signed numbers, write `x.toInt < "
             "y.toInt` and run the tool again.",
-            "NOTE  `0 ≤ (x - y).toInt` in g, line 4, looks at the sign of the wrapped difference. If the difference does "
+            "NOTE  `0 ≤ (x - y).toInt` in g, line 4 of the author file, looks at the sign of the wrapped difference. If the difference does "
             "not fit, this is not the same as \"x is not less than y\": for x = -128 and y = 1 it is true. This pass is "
             "about the model with that meaning. If you meant the comparison of two signed numbers, write `y.toInt ≤ "
             "x.toInt` and run the tool again.",
-            "NOTE  `(t.amount - u).toInt < 0` in h, line 5, looks at the sign of the wrapped difference. If the difference "
+            "NOTE  `(t.amount - u).toInt < 0` in h, line 5 of the author file, looks at the sign of the wrapped difference. If the difference "
             "does not fit, this is not the same as \"t.amount is less than u\". This pass is about the model with that "
             "meaning. If you meant the comparison of two signed numbers, compare them directly with `toInt` on both "
             "sides and run the tool again."])
@@ -1301,9 +1301,9 @@ class SignTests(unittest.TestCase):
         self.assertIn("`/` on words means unsigned", matrix.unsigned(head + "a / 10"))
 
     def test_under_notes(self):
-        report = dict(stage="complete", status="pass", abi="scalar", signs=["NOTE  `(x - y).toInt < 0` in f, line 3, looks"],
+        report = dict(stage="complete", status="pass", abi="scalar", signs=["NOTE  `(x - y).toInt < 0` in f, line 3 of the author file, looks"],
                       accepted={"certificates": [{"theorem": "Demo.f.certified", "model": "f"}], "claims": ["f: Scalar"]})
-        self.assertIn("\nNOTES. `(x - y).toInt < 0` in f, line 3, looks\n" + matrix.TIME, matrix.summary(report))
+        self.assertIn("\nNOTES. `(x - y).toInt < 0` in f, line 3 of the author file, looks\n" + matrix.TIME, matrix.summary(report))
         found = {"ran": True, "inputs": 4000, "places": [], "quiet": [], "skipped": []}
         text = matrix.summary(report | {"wraps": found})
         self.assertLess(text.index("NOTES. No wrapping found"), text.index("NOTE  `(x - y).toInt < 0`"))
@@ -1439,7 +1439,7 @@ class OwnLineTests(unittest.TestCase):
 
     def test_file_blocks(self):
         self.assertEqual(self.notes("def fileBlocks (bytes : U) : U32 := ((bytes + 511) / 512).setWidth 32\n"), [
-            "NOTE  `((bytes + 511) / 512).setWidth 32` in fileBlocks, line 5, keeps only the low 32 bits. A larger "
+            "NOTE  `((bytes + 511) / 512).setWidth 32` in fileBlocks, line 5 of the author file, keeps only the low 32 bits. A larger "
             "number is cut: 4294967296 becomes 0. The check on wrapping does not look at this. Check that it can't "
             "happen, or that it is meant."])
 
@@ -1466,7 +1466,7 @@ class OwnLineTests(unittest.TestCase):
         """Row 73: a signed number that setWidth makes longer. R3's words, 419b."""
         record = "layout Demo from image using AAPCS64\n  record T stride 8 [account : U32 @ 0, amount : I32 @ 4]\n"
         self.assertEqual(self.notes(record + "def f (xs : List T) : U := xs.foldl (fun s d => s + d.amount.setWidth 64) 0\n"), [
-            "NOTE  `d.amount.setWidth 64` in f, line 7, makes a longer word and fills it with 0 bits. If the number is signed "
+            "NOTE  `d.amount.setWidth 64` in f, line 7 of the author file, makes a longer word and fills it with 0 bits. If the number is signed "
             "and negative, its value changes: -1 becomes 4294967295. `signExtend` keeps the value. Check which one you mean."])
         self.assertIn("-1 becomes 255", self.notes("def f (x : U8) : U := if x.toInt < 0 then 0 else x.setWidth 64\n")[0])
         for body in ("(x : I32) : U := x.setWidth 64", "(x y : U32) : U := if x.slt y then 0 else y.setWidth 64"):
@@ -1478,7 +1478,7 @@ class OwnLineTests(unittest.TestCase):
 
     def test_width_not_known(self):
         self.assertEqual(self.notes("def f (d : V) (k : U) : U32 := d.part.setWidth 32\n"), [
-            "NOTE  `d.part.setWidth 32` in f, line 5, gives a word of 32 bits. If the word before it has more bits, the upper "
+            "NOTE  `d.part.setWidth 32` in f, line 5 of the author file, gives a word of 32 bits. If the word before it has more bits, the upper "
             "ones are cut: 4294967296 becomes 0. If it has fewer, the new bits are 0, so a negative signed number does not keep "
             "its value; `signExtend` keeps it. The check on wrapping does not look at this. Check that it is what you mean."])
 
@@ -1505,10 +1505,10 @@ class OwnLineTests(unittest.TestCase):
 
     def test_minus(self):
         self.assertEqual(self.notes("def f (x : U) : U := x - 100\n"), [
-            "NOTE  `x - 100` in f, line 5, wraps for every `x` below 100 if the numbers are unsigned: for x = 99 the "
+            "NOTE  `x - 100` in f, line 5 of the author file, wraps for every `x` below 100 if the numbers are unsigned: for x = 99 the "
             "result is 18446744073709551615. The check on wrapping does not report this. Check that it can't happen, "
             "or that it is meant."])
-        self.assertIn("`x - 0x64#64` in f, line 5, wraps for every `x` below 0x64#64 if the numbers are unsigned: for "
+        self.assertIn("`x - 0x64#64` in f, line 5 of the author file, wraps for every `x` below 0x64#64 if the numbers are unsigned: for "
                       "x = 99 the result is 18446744073709551615.", self.notes("def f (x : U) : U := x - 0x64#64\n")[0])
         # Width not known: no example.
         self.assertIn("below 3 if the numbers are unsigned. The check",

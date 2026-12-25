@@ -13,6 +13,8 @@ INTERRUPTED = "The option `--interrupted` does not work for functions that read 
 # Claim.ReadsBlocks: every load of the run lies in `areas`. It says nothing about fetches and page tables.
 LOADS = ("In the run that this pass describes, the function loads data only from inside the structs that the certify line "
          "declares. This is about its load instructions, not about how the processor reads the code and the page tables.")
+# The claim fixes the memory at the end: atState ... (memory s) t. `memory` is what the program can read.
+UNCHANGED = "At the end of this run, every byte that the program can read has the same value as before the call. "
 CONDITIONS = ("eq", "ne", "hs", "lo", "mi", "pl", "vs", "vc", "hi", "ls", "ge", "lt", "gt", "le", "al", "nv")
 
 C_MACROS = """#define CF_INT(e) _Generic((e), _Bool: 1, char: 1, signed char: 1, unsigned char: 1, short: 1, unsigned short: 1, \\
@@ -176,22 +178,25 @@ def _layout(layouts):
         text += (f"  {name}, size {layout['size']}, alignment {layout['align']}: " +
                  ", ".join(f"{f['name']} {_bytes(f)}" for f in layout["fields"]) + "." +
                  (f" In no field: {', '.join(gaps)}." if gaps else "") + "\n")
+    if any(_gaps(layout) for layout in layouts.values()):
+        text += ("A byte is in no field if the `struct` line names no field for it. If a byte is in no field of any struct of the "
+                 "call, its value does not change the part of the result that this pass checks.\n")
     quoted = any(f["path"] != f["name"] for layout in layouts.values() for f in layout["fields"])
     typedefs = " ".join(f"If {name} has no typedef in C, put `typedef struct {name} {name};` above the lines."
                         for name in layouts)
     return text + (
-        "The tool does not compare this layout with your C or Rust type. A wrong size, a wrong type of a field or exchanged "
-        "names can pass. The tool only refuses machine code that contradicts the `struct` line, for example code that loads "
+        "The tool does not compare this layout with your C or Rust type. The tool alone can miss a wrong size, a wrong type of a "
+        "field or exchanged names. It only refuses machine code that contradicts the `struct` line, for example code that loads "
         "bytes that are in no field.\n"
         "So compile the assertion lines at the end of this message with your source. They compare the size and alignment of "
-        "the struct, and the place and size of each field in the `struct` line. They do not find "
-        f"{'exchanged names in quotes, ' * quoted}a wrong sign or a field that you left out, "
+        "the struct, and the place and size of each field in the `struct` line. So they also find exchanged names of fields"
+        f"{', except where a field has its source name in quotes' * quoted}. They do not find a wrong sign or a field that you left out, "
         "nor in Rust a field that is not an integer. For a float or an array the certificate speaks about the raw bits.\n"
         "If an assertion about a size, an offset or the alignment fails, the certificate is about another layout. Correct "
         "the `struct` line and run the tool again. If only "
         "`field types` fails, a field is not an integer in your source, such as a `double`. The certificate then speaks "
-        "about its raw bits. If a name is unknown, replace it by the name in "
-        f"your source. {typedefs}\n")
+        "about its raw bits. If a name is unknown, replace it by the name that "
+        f"your source gives to the same field. If your source has bit fields there, see \"Bit fields\" in docs/MATRIX.md. {typedefs}\n")
 
 
 def c_lines(layouts):
@@ -255,6 +260,24 @@ def conditions(report):
     return found
 
 
+def _number(bits):
+    """Claim.arg: the low bits of the register, without a sign."""
+    part = ("is its whole register" if bits == 64 else
+            f"is the low {bits} bits of its register. The other bits of the register may hold anything")
+    return (f"A number argument of {bits} bits {part}. An `int{bits}_t` fits, too. The model says whether these bits are read as "
+            "signed or unsigned.\n")
+
+
+def fixed(bullets):
+    """The conditions that every pass has, without the halves about writing: the claim has no written area and no frame."""
+    out = []
+    for b in bullets:
+        b = b.replace("the arrays, tables and stack frame that", "the structs that")
+        b = re.sub(r"(does not contain the return address\.) What the function may write.*", r"\1", b)
+        out.append(re.sub(r"(when the function is entered), and those that it may write must already be writable\.", r"\1.", b))
+    return out
+
+
 def hints(report):
     """Behind the claim: the layout that the pass uses, and what the reader may take for more than it is. Or ""."""
     if report["abi"] != "struct":
@@ -263,6 +286,7 @@ def hints(report):
     text = LOADS + "\n" + _layout(layouts)
     if any(f["size"] == 8 for layout in layouts.values() for f in layout["fields"]):
         text += "Pointer fields are numbers here. Nothing is said about the memory that they point to.\n"
+    text += "".join(_number(bits) for bits in sorted({n["bits"] for n in s["numbers"]}))
     return text + (f"A register has no sign. If the caller reads x{s['result']} as signed, compare the model with the signed "
                    "value.\n")
 

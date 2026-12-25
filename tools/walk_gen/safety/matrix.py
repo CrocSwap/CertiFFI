@@ -932,6 +932,9 @@ BULLETS = (
     "No device memory, such as GPU memory, is mapped anywhere in the process, even if the function doesn't use it.",
     "The program runs directly under a kernel at EL2. The guide lists more conditions on processor and kernel.")
 
+# Claim.Returns and Claim.Stops: every claim says that a run exists.
+NO_OTHER = "The certificate does not say that every run of this call goes this way."
+
 
 def preserved(report):
     """What a call keeps, in one place (sve-b 64e8: the vector land gives its own ending here)."""
@@ -1299,24 +1302,24 @@ def own_notes(own, wraps_places=()):
             continue
         shown = p["text"] if len(p["text"]) <= 60 else p["text"][:57] + "..."
         if p["kind"] == "longer":
-            lines.append(f"NOTE  `{shown}` in {p['model']}, line {p['line']}, makes a longer word and fills it with 0 bits. "
+            lines.append(f"NOTE  `{shown}` in {p['model']}, line {p['line']} of the author file, makes a longer word and fills it with 0 bits. "
                          f"If the number is signed and negative, its value changes: -1 becomes {(1 << p['known']) - 1}. "
                          "`signExtend` keeps the value. Check which one you mean.")
         elif p["kind"] == "cut" and not p["known"]:
             # The width before is not known, so the word may also become longer (Doug D4075).
-            lines.append(f"NOTE  `{shown}` in {p['model']}, line {p['line']}, gives a word of {p['bits']} bits. If the "
+            lines.append(f"NOTE  `{shown}` in {p['model']}, line {p['line']} of the author file, gives a word of {p['bits']} bits. If the "
                          f"word before it has more bits, the upper ones are cut: {1 << p['bits']} becomes 0. If it has "
                          "fewer, the new bits are 0, so a negative signed number does not keep its value; `signExtend` "
                          "keeps it. The check on wrapping does not look at this. Check that it is what you mean.")
         elif p["kind"] == "cut":
-            lines.append(f"NOTE  `{shown}` in {p['model']}, line {p['line']}, keeps only the low {p['bits']} bits. A "
+            lines.append(f"NOTE  `{shown}` in {p['model']}, line {p['line']} of the author file, keeps only the low {p['bits']} bits. A "
                          f"larger number is cut: {1 << p['bits']} becomes 0. The check on wrapping does not look at "
                          "this. Check that it can't happen, or that it is meant.")
         else:
             c = _value(p["number"])
             example = (f": for {p['name']} = {c - 1} the result is {(1 << p['width']) - 1}"
                        if p["width"] and c < 1 << p["width"] else "")
-            lines.append(f"NOTE  `{shown}` in {p['model']}, line {p['line']}, wraps for every `{p['name']}` below "
+            lines.append(f"NOTE  `{shown}` in {p['model']}, line {p['line']} of the author file, wraps for every `{p['name']}` below "
                          f"{p['number']} if the numbers are unsigned{example}. The check on wrapping does not report "
                          "this. Check that it can't happen, or that it is meant.")
     lines += [(f"There are {n - wraps.SHOWN} more such places in {model}." if n - wraps.SHOWN > 1 else
@@ -1350,7 +1353,7 @@ def sign_notes(text):
                    if width and plain and not numbers and p["compares"] else "")
         proposal = ((f"write `{side[x]} < {side[y]}`" if less else f"write `{side[y]} ≤ {side[x]}`") if plain
                     else "compare them directly with `toInt` on both sides")
-        out.append(f"NOTE  `{shown}` in {p['model']}, line {p['line']}, looks at the sign of the wrapped difference. If "
+        out.append(f"NOTE  `{shown}` in {p['model']}, line {p['line']} of the author file, looks at the sign of the wrapped difference. If "
                    f"the difference does not fit, this is not the same as {meant}{example}. This pass is about "
                    f"the model with that meaning. If you meant the comparison of two signed numbers, {proposal} "
                    "and run the tool again.")
@@ -1619,7 +1622,7 @@ def conditions(report):
     bullets, fixed = [grant] if grant else [], BULLETS
     if report["abi"] == "struct":
         bullets = struct_text.conditions(report)
-        fixed = [b.replace("the arrays, tables and stack frame that", "the structs that") for b in BULLETS]
+        fixed = struct_text.fixed(BULLETS)
     for fn, size in report.get("frames", {}).items():
         # The frame field of the accepted declaration fixes every number here.
         head = "The" if len(certificates) == 1 else f"For {fn}, the"
@@ -1709,7 +1712,8 @@ def passed(report):
             + f"{notes(report)}"
             f"{TIME}\n"
             f"WHAT IS PROVED: for every call that meets the conditions, there is a run without interruption to the "
-            f"return address in X30 with the model result, and with {preserved(report)} preserved.\n"
+            f"return address in X30 with the model result, and with {preserved(report)} preserved. "
+            f"{struct_text.UNCHANGED if report['abi'] == 'struct' else ''}{NO_OTHER}\n"
             + ("For a function that calls another one, the declared code includes the code of every "
                "function it reaches.\n" if report.get("calls") else "")
             + f"{interrupted_runs(report)}"

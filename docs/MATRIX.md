@@ -66,7 +66,7 @@ A pass applies only on processors and systems, and to calls, that meet the condi
 A valid header alone does not guarantee that the instructions are supported. Common gaps include a conditional branch on the data in a reduction loop beyond a zero test, a loop inside a scalar without a `loop` clause and an unsupported loop guard. In a reduction loop, a register that keeps a constant or a value computed before the loop, such as the limit in a saturating sum, is supported. A reduction is refused when the compiler loads only a part of each element, as clang does with `LDRB` for a count of the 64-bit elements that have some bit of a small mask set. Even a recognized load can leave a generated proof gap, as seen with one byte XOR loop. Stores outside the supported array forms, stack frames of functions with arrays or value loops, and calls other than those [described here](#several-functions-and-calls-between-them) need additional contracts. BR and BLR (jumps and calls through a register) are refused. The checker excludes SB, MRS, MSR and immediate MSR without a DIT/SSBS envelope. Pre-indexed LDP lacks a recorded step. For unscaled byte stores (`STURB`), see [Element by element](#element-by-element). Each executed NOP (HINT #0) costs one step and preserves the flags. A branch that skips padding incurs no steps for the skipped words. The fixed-table, overlapping add and fixed four-word forms do not support executed NOPs.
 
 - **Constant tables in the program.** A `static const` table is stored in the program and addressed with `ADRP`. A function that reads one is refused. Pass the table's address in a register and declare it as a `roTable` argument, see [Fixed read-only tables](#fixed-read-only-tables).
-- **Vector instructions and library calls.** Compilers often turn a loop over an array into vector instructions, or into a call of `memset`, `memcpy` or `memmove`. Both are refused, the first in some cases with the message "ambiguous walker form". Use the [compiler flags](#compiler-flags) below. `-O1` alone is often not enough for clang and rustc.
+- **Vector instructions and library calls.** Compilers often turn a loop over an array, or a sum of several fields, into vector instructions, and such a loop also into a call of `memset`, `memcpy` or `memmove`. Both are refused, the first in some cases with the message "ambiguous walker form". Use the [compiler flags](#compiler-flags) below. `-O1` alone is often not enough for clang and rustc.
 - **Signed elements that are widened.** A load that extends an element, a field of a record or struct, or a table entry with its sign (`LDRSB`, `LDRSH`, `LDRSW`) is refused, even if the model uses `signExtend`. There are two exceptions: a search, and a loop that combines the elements of an array, such as a sum. In such a loop the load itself must advance the pointer (post-index, for example `LDRSW X3, [X0], #4`). If the model widens such an element, use `signExtend`, as the code does. With `setWidth` the model gives another value for negative elements, and the proof fails if the result depends on it. Compilers often use such loads when C code widens an `int8_t`, `int16_t` or `int32_t`, for example when it sums `int32_t` elements in an `int64_t`. Loads of `int64_t` elements extend nothing and are not affected.
 
 A constant that does not fit its type would wrap around: for a U8, 256 means 0, so `x < 256` would never be true. The certificate would then be true but say something else than you meant. The tool refuses such a constant and names the line. This includes a power or left shift of two plain numbers, such as `2 ^ 8` or `1 <<< 8`, a sum, difference or product of plain numbers, such as `200 + 56`, and a constant converted by a cast, `BitVec.ofNat`, `BitVec.ofInt` or `UInt8.ofNat`, also a named or computed one such as `BitVec.ofNat 8 LIMIT`. A number that the model passes directly to a function of yours is followed into that function: with `def toU8 (n : Nat) : U8 := BitVec.ofNat 8 n`, `toU8 256` is refused. So is a constant that `setWidth` cuts, such as `(256#16).setWidth 8`. A negative number may go down to half the range: for a U8, `-128` is accepted and `-200` is refused. Write a number in the range of the type, or compare `x.toNat`. If you want the remainder, write it: `BitVec.ofNat 8 (LIMIT % 256)`. If a constant is too costly to compute, the pass message warns.
@@ -75,7 +75,7 @@ The tool does not check calculations on the word type with named numbers or argu
 
 A signed comparison reads the highest bit as the sign: for a U8, `x.slt 128` compares with -128 and is never true. The pass message warns when a signed comparison (`slt`, `sle`, or `<`, `≤`, `>`, `≥` with `toInt`) uses a written number outside the signed range. This includes `x.toInt < 128`, which always holds. It does not warn about `x.toInt = 128`, which never holds, about a named number, or about a number written as a calculation. For example, it says nothing about `x.toInt < 2 ^ 31` for a U32, which always holds.
 
-A model can also wrap on some inputs only. In `if a + b ≤ limit then 1 else 0` on 64 bits, take a = 3, b = 2^64 - 1 and limit = 2. The sum wraps to 2 and the test says yes. The program does the same, so the certificate is true. After PASS the tool therefore tries 4,000 sample inputs on each model, not on the program, and compares the words with exact numbers. A NOTE shows an input for which a sum, a difference, a product or a power wraps, or for which `BitVec.ofNat` cuts a number. The exact numbers in it read the words as unsigned. For signed numbers they can be different. It never changes the result of the check. If you mean it, as in a hash, write `-- wraps on purpose` on that line, or on the line of the `def` for the whole definition. The message then only names these lines. Mark single lines where you can. A mark on the `def` also hides the details of a wrap that you did not mean.
+A model can also wrap on some inputs only. In `if a + b ≤ limit then 1 else 0` on 64 bits, take a = 3, b = 2^64 - 1 and limit = 2. The sum wraps to 2 and the test says yes. The program does the same, so the certificate is true. After PASS the tool therefore tries 4,000 sample inputs on each model, not on the program, and compares the words with exact numbers. The proof does not rest on samples: it covers every call that meets the conditions. A NOTE shows an input for which a sum, a difference, a product or a power wraps, or for which `BitVec.ofNat` cuts a number. The exact numbers in it read the words as unsigned. For signed numbers they can be different. It never changes the result of the check. If you mean it, as in a hash, write `-- wraps on purpose` on that line, or on the line of the `def` for the whole definition. The message then only names these lines. Mark single lines where you can. A mark on the `def` also hides the details of a wrap that you did not mean.
 
 The note is a help and not a proof. If it finds nothing, numbers can still wrap on an input that the samples miss. The message shows at most three places of each definition, and result.json has all of them. Some wraps are not reported even if a sample meets them. Outside a comparison with `<`, `≤`, `>` or `≥` these are `x + 1` at the largest value and any other result that is right when you read the numbers as signed, or right when you read them as unsigned. In a comparison these are two common tests that use wrapping: `a + b < a`, and a range test with constants such as `x - 48 ≤ 9`. The check does not judge a comparison of `x - c` with a written number, if `c` is a written number too. The pass message names these places. For example, `balance - 100 ≥ 50` is true for a balance of 5, because the difference wraps. If you mean that at least 50 are left, write `balance ≥ 150`. The check also does not look at bits lost by a shift, by `setWidth`, by `BitVec.ofInt` or by a cast such as `(n : U8)`, at a power whose exponent is not a written number up to 64, at a negation by itself, at an operation written with `|>.`, at one passed on without all its arguments, such as `.add` or `BitVec.mul 3`, or at the arithmetic inside library functions other than `List.sum`. For `setWidth` to fewer bits, and for an argument minus a written number, the pass message has a note of its own. The samples are the same in every run, so running it again finds nothing new. For arrays of variable length the samples have at most 33 elements. What goes wrong only for a longer array, such as an 8-bit counter that wraps at 256, is not found. For `fixed N` the samples have N elements.
 
@@ -335,13 +335,14 @@ PYTHONPATH=tools python3 -B -m walk_gen.safety.matrix \
 In the run that this pass describes, the function loads data only from inside the structs that the certify line declares. This is about its load instructions, not about how the processor reads the code and the page tables.
 Layout used, from the `struct` line in your author file, not from your source. The numbers are bytes:
   Token, size 24, alignment 8: kind 0, len 4-7, pos 8-15, line 16-17. In no field: 1-3, 18-23.
+A byte is in no field if the `struct` line names no field for it. If a byte is in no field of any struct of the call, its value does not change the part of the result that this pass checks.
 In the generated proof no load reads t.kind, t.pos or t.line. The certificate itself says only that all loads stay inside the struct.
 - The caller must supply for t (x0): 0, or the address of 24 readable bytes of ordinary memory, a multiple of 8, ending at or below 2^55. All 24 bytes, also those that the function does not read. For any other address nothing is said. For 0 the model gets none, and no memory is touched.
 ```
 
 **6. Compare the layout with your C or Rust type.** The pass uses the layout that you wrote. It does not compare it with your type. The tool notices a wrong `struct` line only if the instructions of the function contradict it. A wrong size, a wrong type of a field that is never read, or two fields with exchanged names can pass. For example, C has `int width; int height;` and your line has `height` first.
 
-The message contains assertion lines for C and Rust that find these errors, but only if you compile them. Copy those for your language below the type in your source, and compile with the same compiler and flags. If C and Rust code share the type, for example if Rust calls your C function, compile both sets. The Rust type needs `#[repr(C)]`. In C they need `#include <stddef.h>`. If your type has no typedef, put `typedef struct Token Token;` above them. If an assertion about a size, an offset or the alignment fails, the certificate is about another layout. Correct the `struct` line and run the tool again. If only `field types` fails, a field is not an integer in your source, such as a `double`. The certificate then speaks about its raw bits.
+The message contains assertion lines for C and Rust that find these errors, but only if you compile them. Copy those for your language below the type in your source, and compile with the same compiler and flags. If C and Rust code share the type, for example if Rust calls your C function, compile both sets. The Rust type needs `#[repr(C)]`. In C they need `#include <stddef.h>`. If your type has no typedef, put `typedef struct Token Token;` above them. If an assertion about a size, an offset or the alignment fails, the certificate is about another layout. Correct the `struct` line and run the tool again. If only `field types` fails, a field is not an integer in your source, such as a `double`. The certificate then speaks about its raw bits. If a name is unknown to the compiler, replace it by the name that your source gives to the same field. For bit fields see [Bit fields](#bit-fields).
 
 The assertion lines do not find exchanged names in quotes, as in `height "width" : I32 @ 0`, a wrong sign such as I32 for U32, or a field that you left out. In Rust they also accept a field that is not an integer, and for a float the certificate speaks about the raw bits. Check these yourself.
 
@@ -352,6 +353,7 @@ The assertion lines do not find exchanged names in quotes, as in `height "width"
 - **Other names:** For a field of an inner struct, or if Lean uses the name itself, choose a name and put the one of your source in quotes: `fromX "from.x" : I32 @ 0`. Lean uses these itself: `end`, `from`, `match`, `open`, `prefix`, `show`, `then`, `where` and some more. The tool then refuses the line and proposes another name. Names such as `left`, `right`, `type`, `size`, `next` and `data` are fine.
 - **Alignment:** It is the largest alignment of any member, also of one that you left out. An array counts as its element. The tool takes this number from the fields that you list. If your compiler prints another number, write it: `struct Block size 32 align 16 [...]`.
 - **Arguments:** At most eight, in X0 to X7. Structs come first, then numbers, also in the model: `(r : roStruct Rect @ x1) (x : U32 @ x0)`. Give the model its structs in the order of the certify line. At most three may have `or null`. Two pointers may point to the same struct. The file has one `certify` line.
+- **Number arguments:** A number argument of 32 bits is the low 32 bits of its register. The other bits of the register may hold anything. An `int32_t` fits, too. The model says whether these bits are read as signed or unsigned. The same holds for 8 and 16 bits. A number argument of 64 bits is its whole register.
 - **Result:** For an `int` or another 32-bit number write `returns U32 @ x0`. `returns I32` is refused: the bits are the same, and the model says what they mean. For 8 or 16 bits write U8 or U16. For a 64-bit result or a pointer write `returns x0`.
 - **Frame:** Always write `frame 0`. You need not look at the machine code. If the function uses the stack, the tool refuses it, for example with the words `needs an ordinary base and data register`. Another compiler or `-O2` may help.
 - **Signed fields:** An I32 is a `BitVec 32`. `<` compares it as unsigned. For signed numbers write `x.slt y`, see [Comparisons](#comparisons).
@@ -366,6 +368,30 @@ def widthFrom : Rect → Option Rect → BitVec 32
   | _, none => 0
 certify Demo.width_from (r : roStruct Rect @ x0) (q : roStruct Rect @ x1 or null) returns U32 @ x0 frame 0 keeps abi models widthFrom
 ```
+
+### Bit fields
+
+An assertion line cannot name a bit field. Declare the bytes that hold bit fields as one number field, and write the shift and the mask in the model. Example: for `typedef struct { unsigned kind : 3; unsigned flag : 1; unsigned len : 28; } Block;` write `struct Block size 4 [bits : U32 @ 0]`. In the model, `len` is `b.bits >>> 4`, `flag` is `(b.bits >>> 3) &&& 1` and `kind` is `b.bits &&& 7`.
+
+In the assertion lines, delete every comparison that names `bits`. If an assertion is then empty, delete it, too. Keep the comparisons for the size and the alignment of the struct and for the other fields.
+
+The compiler decides which bits belong to which bit field, and nothing in the message checks your choice. If your choice is wrong, the pass is about a field that your C code does not have. So test it with the same compiler and flags. Fill a struct with zeros, set one bit field to all ones and print `bits` as a number:
+
+```c
+#include <stdio.h>
+#include <string.h>
+typedef struct { unsigned kind : 3; unsigned flag : 1; unsigned len : 28; } Block;
+int main(void) {
+  Block b;
+  unsigned bits;
+  memset(&b, 0, sizeof b);
+  b.len = -1;
+  memcpy(&bits, &b, sizeof bits);
+  printf("%08x\n", bits);
+}
+```
+
+With gcc and with clang this printed `fffffff0`: `len` is the upper 28 bits.
 
 ### If it is refused
 
@@ -398,6 +424,8 @@ Pointer fields are numbers here. Nothing is said about the memory that they poin
 A register has no sign. If the caller reads x0 as signed, compare the model with the signed value.
 - No other thread, other process or signal handler changes memory that the function reads or writes.
 ```
+
+**Memory.** At the end of the run that the pass describes, every byte that the program can read has the same value as before the call.
 
 **Not for interrupted runs.** A pass covers only calls without an interrupt, a page fault or a signal, and on Linux an interrupt can come at any time. For structs, `--interrupted` does not help. The tool stops and says that the option does not work for functions that read structs yet.
 
@@ -1091,7 +1119,7 @@ Without such lines the message says `REQUEST: NONE RECORDED`, and a pass still c
 
 ## What a pass means and assumes
 
-**The result.** For every starting state that meets the assumptions below, there is an uninterrupted run from the first instruction to the return address in X30. The theorem makes no claim about interrupted runs, signals or other threads. For timer and device interrupts and page faults, see [Interrupted runs](#interrupted-runs). For value loops, the theorem says there is a step count shared by the execution (`Run`) and its trace (`Recorded`). It does not give a formula for that count. Different inputs can take different paths and different numbers of steps. A pass gives no constant-time guarantee.
+**The result.** For every starting state that meets the assumptions below, there is an uninterrupted run from the first instruction to the return address in X30. The certificate does not say that every run of this call goes this way. The theorem makes no claim about interrupted runs, signals or other threads. For timer and device interrupts and page faults, see [Interrupted runs](#interrupted-runs). For value loops, the theorem says there is a step count shared by the execution (`Run`) and its trace (`Recorded`). It does not give a formula for that count. Different inputs can take different paths and different numbers of steps. A pass gives no constant-time guarantee.
 
 For a scalar result, the declared bits of the result register hold the model's value. A `ptr` result returns the original destination pointer, or for a search the address of the matching element. An unsuccessful search returns the end pointer or null, as declared. A `void` result places no model value in a register.
 

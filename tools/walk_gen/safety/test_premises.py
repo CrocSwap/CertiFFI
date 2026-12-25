@@ -204,7 +204,10 @@ def declared(kind, header):
         return facts
     if kind == "struct":
         # The premise is a definition of the library, `Claim.All`. `test_struct_premise` below names its parts.
-        return {"Claim.All s blocks xs": "The caller must supply for t (x0): 0, or the address of 24 readable bytes"}
+        # The function writes nothing, so a user of the theorem can choose an `E.writes` that is never true.
+        return {"E.code p w, j < 4 ⊢ ¬ TagClosed E.writes (p + BitVec.ofNat 64 j)":
+                    "every byte that the program can read has the same value as before the call",
+                "Claim.All s blocks xs": "The caller must supply for t (x0): 0, or the address of 24 readable bytes"}
     # `sameLength a` takes the length of the first array.
     arrays = [(view, 0 if name == "Row" else bits(name) // 8, f"s.regs.gpr[{reg}]", rule, int(size or 0))
               for view, name, reg, rule, size in
@@ -762,6 +765,12 @@ def Spec (img : Image) (shape : Certify.MultiShape) (f : BitVec 64 → BitVec 64
         self.assertEqual(set(found), set(phrases))
         for phrase in phrases.values():
             self.assertIn(phrase, message("struct"))
+
+    def test_only_structs_leave_memory_unchanged(self):
+        """Other forms may write to an array or to the stack. Only `ReadsBlocks` fixes all of the memory."""
+        for name, (kind, _, _) in SHAPES.items():
+            with self.subTest(shape=name):
+                self.assertEqual(matrix.struct_text.UNCHANGED in message(name), kind == "struct")
 
     def test_lost_phrase_fails(self):
         for name, (kind, header, _) in SHAPES.items():

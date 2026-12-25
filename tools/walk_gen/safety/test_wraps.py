@@ -112,10 +112,14 @@ class TextTests(unittest.TestCase):
                       "looks for, on 4000 sample inputs", silent)
         self.assertIn("This note is not a proof. It does not report every case: for example, not `x + 1` at the "
                       "largest value or `x + 9` close to it, not `x - 100` for an unsigned `x` below 100, not a "
-                      "number that `setWidth` cuts, and not bits lost by a shift. The certificate "
-                      "itself covers every input, also those for which the model wraps.", silent)
+                      "number that `setWidth` cuts, and not bits lost by a shift. The proof does "
+                      "not rest on samples: it covers every call that meets the conditions, also those for which the model wraps.",
+                      silent)
+        self.assertIn("This search for wrapping tried only 4000 sample inputs for each model. The check on wrapping does not report every case: for example, not `x + 9` close to the largest value. "
+                      "The proof does not rest on samples: it covers every call that meets the conditions.",
+                      wraps.message(found))
         marked = wraps.message(found | dict(places=[place | dict(marked=True)]))
-        self.assertIn("NOTE  Marked by the author as `wraps on purpose`: f line 4 (a test changes its answer).", marked)
+        self.assertIn("NOTE  Marked by the author as `wraps on purpose`, with the line of the author file: f line 4 (a test changes its answer).", marked)
         self.assertIn("This note is not a proof.", marked)
         self.assertNotIn("Input for which", marked)
         for text in (silent, marked, wraps.message(found)):
@@ -232,7 +236,7 @@ class LeanTests(unittest.TestCase):
                               header="(balance : U @ x0) (b : U @ x1) (limit : U @ x2) returns x0 frame 0 keeps abi")
             self.assertEqual([p["kind"] for p in found], ["skip"], test)
             text = wraps.message(dict(ran=True, inputs=1, places=found))
-            self.assertIn(f"Not checked: `{test}` in f, line 5. This form is often a range test that wraps on "
+            self.assertIn(f"Not checked: `{test}` in f, line 5 of the author file. This form is often a range test that wraps on "
                           f"purpose. For `balance` below {c} the difference wraps. Check that you mean this.\n"
                           "No other wrapping found in + - * ^", text)
         # A name that is not plain stays as written, between backticks; x - 0 gets no note.
@@ -244,7 +248,7 @@ class LeanTests(unittest.TestCase):
                                   ("let d := a - 100\n  if d >= 50 then 1 else 0", "d >= 50", 7)):
             place, = self.look(f"def f (a b limit : U) : U :=\n  {body}")
             text = wraps.message(dict(ran=True, inputs=1, places=[place]))
-            self.assertIn(f"Not checked: `{shown}` in f, line {line}. This form is often a range test that wraps on "
+            self.assertIn(f"Not checked: `{shown}` in f, line {line} of the author file. This form is often a range test that wraps on "
                           "purpose. For `a` below 100 the difference wraps.", text)
         # The parts as the author wrote them, not the watches of the check; a chain of names (R1 1e1b).
         for body, x in (("let d := (a + b) / 2 - 100\n  if d >= 50 then 1 else 0", "(a + b) / 2"),
@@ -292,7 +296,7 @@ class LeanTests(unittest.TestCase):
         def note(place):
             return wraps.message(dict(ran=True, inputs=1, places=[place]))
         for body, words in (
-                ("if a < 0 then 1 else 0", "NOTE  `a < 0` in f, line 5, is never true, because `<` reads words as "
+                ("if a < 0 then 1 else 0", "NOTE  `a < 0` in f, line 5 of the author file, is never true, because `<` reads words as "
                  "unsigned numbers. This pass is about the model with that meaning. If `a` itself is the "
                  "signed number that you mean, write `a.toInt < 0` and run the tool again."),
                 ("if a >= 0 then 1 else 0", "is always true, because `>=` reads words as unsigned numbers"),
@@ -341,7 +345,7 @@ class LeanTests(unittest.TestCase):
         place, = self.look("def f (a b limit : U) : U := BitVec.ofNat 64 (a.toNat - b.toNat)")
         a, b = (int(x.split(" = ")[1]) for x in place["input"].split(", ")[:2])
         self.assertEqual((place["kind"], place["facts"]), ("floor", [str(a - b)]))
-        self.assertIn(f"NOTE  `a.toNat - b.toNat` in f, line 5. For some inputs the second number is larger, for "
+        self.assertIn(f"NOTE  `a.toNat - b.toNat` in f, line 5 of the author file. For some inputs the second number is larger, for "
                       f"example {place['input']}. On natural numbers the result is then 0, not {a - b}, and this pass "
                       "is about the model with that 0. Is that what you want?", note(place))
         for body, d in (("xs[40]!", "0"), ("(xs[40]?).getD 7", "7"), ("xs.getD 40 9", "9")):
@@ -379,8 +383,8 @@ class LeanTests(unittest.TestCase):
                 "  else a + b")
         found = self.look(body)
         text = wraps.message(dict(ran=True, inputs=1, places=found))
-        self.assertIn("`a < 0` in f, line 6, is never true", text)
-        self.assertIn("Marked by the author as `wraps on purpose`: f line 7.", text)
+        self.assertIn("`a < 0` in f, line 6 of the author file, is never true", text)
+        self.assertIn("Marked by the author as `wraps on purpose`, with the line of the author file: f line 7.", text)
 
     def test_quotes_in_a_definition_with_a_proof_and_without_hint_b(self):
         """R1 1395: in a definition with a proof, and in the run without hint B, each note quotes its own text on

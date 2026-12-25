@@ -47,26 +47,30 @@ class StructTextTests(unittest.TestCase):
                 "ending at or below 2^55. All 24 bytes, also those that the function does not read. For any other address "
                 "nothing is said. For 0 the model gets none, and no memory is touched.",
                 "Layout used, from the `struct` line in your author file, not from your source. The numbers are bytes:\n"
-                "  Token, size 24, alignment 8: kind 0, len 4-7, pos 8-15, line 16-17. In no field: 1-3, 18-23.\n",
+                "  Token, size 24, alignment 8: kind 0, len 4-7, pos 8-15, line 16-17. In no field: 1-3, 18-23.\n"
+                "A byte is in no field if the `struct` line names no field for it. If a byte is in no field of any struct of the "
+                "call, its value does not change the part of the result that this pass checks.\n",
                 struct_text.LOADS + "\n",
                 "Pointer fields are numbers here. Nothing is said about the memory that they point to.",
                 # The runner's own conditions, which name the structs in place of arrays.
                 "- All pages of the code, and of the structs that the certify line declares, must already be in memory when "
-                "the function is entered, and those that it may write must already be writable.",
+                "the function is entered.\n",
                 "- No other thread, other process or signal handler changes memory that the function reads or writes.",
                 "NOTES. In the generated proof no load reads t.kind. The certificate itself says only that all loads stay "
                 "inside the struct.\n",
-                "The tool does not compare this layout with your C or Rust type. A wrong size, a wrong type of a field or "
-                "exchanged names can pass. The tool only refuses machine code that contradicts the `struct` line, for example "
+                "The tool does not compare this layout with your C or Rust type. The tool alone can miss a wrong size, a wrong "
+                "type of a field or exchanged names. It only refuses machine code that contradicts the `struct` line, for example "
                 "code that loads bytes that are in no field.\n",
                 "So compile the assertion lines at the end of this message with your source. They compare the size and "
-                "alignment of the struct, and the place and size of each field in the `struct` line. They do not find a wrong "
+                "alignment of the struct, and the place and size of each field in the `struct` line. So they also find "
+                "exchanged names of fields. They do not find a wrong "
                 "sign or a field that you left out, nor in Rust a field that is not an integer. For a float or an array the certificate speaks "
                 "about the raw bits.",
                 "If an assertion about a size, an offset or the alignment fails, the certificate is about another layout. "
                 "Correct the `struct` line and run the tool again. If only `field types` fails, a field is not an integer in your source, such as a `double`. The certificate then "
                 "speaks about its raw bits. If a name is unknown, replace it by the name "
-                "in your source. If Token has no typedef in C, put `typedef struct Token Token;` above the lines.",
+                "that your source gives to the same field. If your source has bit fields there, see \"Bit fields\" in "
+                "docs/MATRIX.md. If Token has no typedef in C, put `typedef struct Token Token;` above the lines.",
                 "A register has no sign. If the caller reads x0 as signed, compare the model with the signed value."):
             self.assertIn("\n" + line, text)
         # The order of the runner: the claim, the hints, what is proved, the conditions. The code comes last.
@@ -170,7 +174,31 @@ class StructTextTests(unittest.TestCase):
         self.assertEqual(right, quoted)
         # Only a struct line with quoted names gets the words on them.
         text = matrix.summary(report(author(LINE, "(l : roStruct Line @ x0) returns U32 @ x0")))
-        self.assertIn("They do not find exchanged names in quotes, a wrong sign", text)
+        self.assertIn("So they also find exchanged names of fields, except where a field has its source name in quotes. They do "
+                      "not find a wrong sign", text)
+
+    def test_nothing_is_written(self):
+        """A function in this form writes nothing. Its message says so and has no condition on written memory."""
+        text = matrix.summary(report(author(TOKEN, "(t : roStruct Token @ x0) returns U32 @ x0")))
+        self.assertIn(f"preserved. {struct_text.UNCHANGED}{matrix.NO_OTHER}\n", text)
+        self.assertNotIn("may write", text)
+
+    def test_bytes_in_no_field(self):
+        """The sentence on bytes in no field stands only where there are such bytes."""
+        for line, there in (("struct Box size 8 [a : U32 @ 0]", True), ("struct Box size 8 [a : U32 @ 0, b : U32 @ 4]", False)):
+            text = matrix.summary(report(author(f"  {line}\n", "(b : roStruct Box @ x0) returns U32 @ x0")))
+            self.assertEqual("A byte is in no field if" in text, there)
+
+    def test_number_arguments(self):
+        """`Claim.arg` takes the low bits and asks nothing of the others. For 64 bits there are no others."""
+        box, other = "  struct Box size 4 [a : U32 @ 0]\n", "The other bits of the register may hold anything."
+        for kind, bits in (("U8", 8), ("U16", 16), ("U32", 32), ("U64", 64), ("BitVec 32", 32)):
+            text = matrix.summary(report(author(box, f"(b : roStruct Box @ x0) (n : {kind} @ x1) returns U32 @ x0")))
+            self.assertEqual(re.findall(r"A number argument of (\d+) bits", text), [str(bits)])
+            self.assertEqual(other in text, bits < 64)
+            self.assertIn(f"An `int{bits}_t` fits, too. The model says whether", text)
+        text = matrix.summary(report(author(box, "(b : roStruct Box @ x0) returns U32 @ x0")))
+        self.assertNotIn("A number argument", text)
 
     def test_refusals(self):
         full = "(t : roStruct Token @ x0 or null) returns U32 @ x0"
