@@ -699,8 +699,8 @@ def plusOne (x : U) : U := if small (x.setWidth 8) (x.setWidth 32) then x + 1 el
                 "def l (y : U32) : Bool := y == BitVec.ofNat 32 (A ^ 20)\n"
                 "def j (y : U32) : Bool := y == BitVec.ofNat 32 (B ^ 4096)\n"
                 "def k (y : U32) : Bool := y.toInt < pow (pow (pow 2))\n"
-                + "".join(f"def m{k} (y : U32) : Bool := y.toInt < {big}\n" for k, big in enumerate(HUGE)) +
-                f"def huge (x : U) : U := x + {' + '.join(f'get (m{k} (x.setWidth 32))' for k in range(len(HUGE)))}\n"
+                + "".join(f"def m{k} (y : U32) : Bool := y.toInt < {big}\ndef mm{k} (x : U) : U := x + get (m{k} (x.setWidth 32))\n"
+                          for k, big in enumerate(HUGE)) +
                 "def every (x : U) : U := x + get (f (x.setWidth 32) 1) + get (g (x.setWidth 32) 1)\n"
                 + "".join(f"def {n}{n} (x : U) : U := x + get ({n} (x.setWidth 32))\n" for n in "hijkl"))
         text += "".join(f"def n{k} (y : U32) : Bool := y.toInt < {n}\n" for k, n in enumerate(small))
@@ -708,9 +708,15 @@ def plusOne (x : U) : U := if small (x.setWidth 8) (x.setWidth 32) then x + 1 el
         self.build(text + ONE + cert("plusOne"))
         said = [re.search(r"the comparison with (\d+) always", w)[1] for w in self.answer(text + cert("low"))["unsure"]]
         self.assertEqual(sorted(said), sorted(str(n) for n in small.values()))
-        for model in ("every", "ii", "kk", "huge"):
-            self.assertEqual(self.answer(text + cert(model))["unsure"], [], model)
-        self.assertRegex(self.answer(text + cert("jj"))["unsure"][0], "converts a number to BitVec 32, but computing it here is too costly")
+        self.assertEqual(self.answer(text + cert("every"))["unsure"], [])
+        # A number above the limits is refused (D4141).
+        for model in ("ii", "kk", *(f"mm{k}" for k in range(len(HUGE)))):
+            with self.subTest(model), self.assertRaisesRegex(ValueError, f"`{model[1:]}` compares with a number, but computing "
+                                                             "it here is too costly. The tool refuses this"):
+                self.shown(text + cert(model))
+        with self.assertRaisesRegex(ValueError, "`j` converts a number to BitVec 32, but computing it here is too costly. The "
+                                    "tool refuses this"):
+            self.shown(text + cert("jj"))
         with self.assertRaisesRegex(ValueError, "2 \\^ 4096 does not fit BitVec 32"):
             self.shown(text + cert("hh"))
         # Lean can compute this one, so it is refused as before.
