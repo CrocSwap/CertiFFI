@@ -2790,10 +2790,13 @@ def run_case(elf, source_file, attempt, out, ns, gen, result):
             build("Author")
         except RuntimeError:
             # The last attempts for tables and structs are only for goals that stay open otherwise. They must not hide one.
-            if (kind in ("values", "table", "struct") and attempt == 1 and "value_goals" not in result and
+            # Only with one certify line: `goals_by_function` does not read the log of the second run.
+            scalar = kind is None and not arr and len(names) == 1
+            if ((scalar or kind in ("values", "table", "struct")) and attempt == 1 and "value_goals" not in result and
                     exhausted(module_errors((out / "Author.log").read_text(errors="replace"), "Author.lean"))):
                 result["exhausted"] = True
-                show_goals(out, text, ns, lake, result, certification.cases(elf, text) if kind == "struct" else None)
+                show_goals(out, text, ns, lake, result, certification.cases(elf, text) if scalar or kind == "struct" else None,
+                           certification.divided(elf, text) if scalar else {})
             misfit(out, text, source, start, ns, lake, result)
             if kind == "struct" and result.get("value_goals"):
                 result["structs"]["bytes"] = struct_text.shown_bytes(interfaces[name], result["value_goals"])

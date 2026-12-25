@@ -680,6 +680,48 @@ certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi
         with self.assertRaisesRegex(ValueError, "top: the claim keeps x19 to x30 only"):
             matrix.kept_at_most(["top: Calls, keeps x19 to x30, with b loaded"])
 
+    def test_the_goal_after_a_timeout(self):
+        """A scalar function whose default proof runs out of its budget is asked for its goal once more.
+        An array is not, nor are two functions."""
+        array = ("layout Demo from image using AAPCS64\ndef total (xs : List (BitVec 64)) : BitVec 64 := 0\n"
+                 "certify Demo.bump (xs : roArray U @ x0 length x1) returns x0 frame 0 keeps abi\n"
+                 "  loop xs.prefix p => total p\n  models total\n")
+        scalar = ("layout Demo from image using AAPCS64\ndef total (x : BitVec 64) : BitVec 64 := x + 1\n"
+                  "certify Demo.bump (x : U @ x0) returns x0 frame 0 keeps abi\n  models total\n")
+        two = scalar + "certify Demo.next (x : U @ x0) returns x0 frame 0 keeps abi\n  models total\n"
+        timeout, still_open = "(deterministic) timeout at `whnf`", "unsolved goals\n⊢ x = y"
+        for text, error, want in ((scalar, timeout, True), (scalar, still_open, False), (array, timeout, False),
+                                  (two, timeout, False)):
+            asked = []
+
+            def checker(out, key, command, result):
+                asked.append(key)
+                if key.endswith("Author"):
+                    (out / "Author.log").write_text(f"error: Author.lean:9:4: {error}\n")
+                    raise RuntimeError("Author exited 1")
+                if key == "Goals":
+                    raise RuntimeError("Goals exited 1")
+                return json.dumps({"models": ["total"], "certify": ["certify"], "proofs": [], "theorems": []}) if key == "syntax" else ""
+            with self.subTest(text=text, error=error), TemporaryDirectory() as tmp:
+                out = Path(tmp)
+                elf, source = out / "bump.elf", out / "Input.lean"
+                elf.write_bytes(b"")
+                source.write_text(text)
+                report = {"sources": {}, "commands": {}}
+                with (patch.object(certification, "generate", return_value={"Image": "", "Witnesses": ""}),
+                      patch.object(certification, "cases", return_value={}), patch.object(certification, "divided", return_value={}),
+                      patch.object(matrix, "record_command", side_effect=checker), patch.object(matrix, "misfit"),
+                      patch.object(matrix, "local_mirrors", return_value=["lake"]), patch.object(matrix, "other_result", return_value=None),
+                      patch.object(matrix, "check_reading"), patch.object(matrix.user_text, "files", return_value="same")):
+                    try:
+                        run_case(elf, source, 1, out, "Test", out / "tmp", report)
+                    except RuntimeError:
+                        pass
+                self.assertIn("Author", asked, report)
+                self.assertEqual("Goals" in asked, want, asked)
+                self.assertNotEqual(report.get("status"), "pass")
+                self.assertEqual(report.get("exhausted", False), want)
+
     def test_no_claim_stays_uncompared(self):
         """The request forgets to ask for a claim, of an array or of a scalar function. Then nothing compares it."""
         array = ("layout Demo from image using AAPCS64\ndef total (xs : List (BitVec 64)) : BitVec 64 := 0\n"
