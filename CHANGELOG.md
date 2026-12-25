@@ -3,9 +3,9 @@
 ## Unreleased
 
 - **Pass 1 now proves more models as you would write them.** In a reduction you may give a step a name, such as
-  `larger` in `xs.foldl larger 0`. Before, the goal stayed open unless you wrote the function inline. And for a
-  function that reads 64-bit words from fixed tables, the model may have other brackets or another order of `|||`,
-  `^^^`, `&&&` or `+` than the program. What a pass means has not changed.
+  `larger` in `xs.foldl larger 0`. Before, the goal stayed open unless you wrote the function inline. The guide says
+  which helpers this covers. And for a function that reads 64-bit words from fixed tables, the model may have other
+  brackets or another order of `|||`, `^^^`, `&&&` or `+` than the program. What a pass means has not changed.
 - **The pass message has a new order and no longer lists every condition.** First it says what the pass does not cover
   and which part of the result it does not check. Then come the program file with the address of the function, your
   claim and your model, hints, what is proved, and a selection of the conditions. The full list is in the guide, under
@@ -31,6 +31,8 @@
 - The note on wrapping numbers called a number "the exact number" also where it was only the sum so far in a loop. For
   eight elements of 2^63 it said 2^64. The exact sum is 2^66. It now says "At one step the number is ...". No pass
   was wrong.
+- Three refusals that started `Tool limit in` now start `Tool limit or tool fault in`. Two of them now say that the tool
+  may have written a wrong proof. The pass message of a function that calls others now names them with their addresses.
 - If a model does not compile, the tool now shows Lean's first error. Before, it could ask for a proof that no one can
   give.
 - The warning about a signed comparison with a number outside the signed range now also comes if the number is a name of
@@ -44,10 +46,20 @@
   for example if a recursion of yours builds it.
 - The tool now refuses a function at an address below 0x8000. Linux on our GB10 doesn't let an ordinary program use
   such addresses, so the function can't run there.
+- Some functions that the tool could not check now pass: those where the compiler made a conditional comparison (CCMP)
+  from a test such as `a > 3 && b > 9`, and those that store to the stack, for example before a call, and then read the
+  flags. Before, the check ran out of memory or stopped with an error of Lean. Loops with a conditional comparison are
+  still refused.
 - **Loops that reverse the bytes of each array element can now pass,** if the elements have 32 or 64 bits and the code
   uses `REV`. Such loops read or write big-endian numbers. The guide has a new section, "Reverse the bytes of each
   element", with an example. Both pointers must be aligned to the element size. Most loops that reverse the bytes of
   16-bit elements are still refused.
+- **The draft definitions for constant time with the processor's DIT mode (`CT1`) are stricter.** They accepted some
+  instructions for which Arm does not promise a time that is independent of the data: the signed division `SDIV`, the
+  atomic `CAS`, `CASP` and `SWP`, and others such as `PACGA` and `SUBP`. Now they refuse them. Other loads and stores,
+  and branches, are still accepted as whole groups, also some that Arm does not list. So `CT1` is still not Arm's
+  list. The constant-time result in the README is about the path and the addresses only. It promises nothing about
+  time, and its statement does not change.
 - **Pass 1 can now prove many divisions by a constant,** such as `a / 10` and `a % 10`, although compilers replace
   them with a multiplication and a shift. The guide has a new section, "Division by a constant", with the limits.
 - **The pass message now warns if the caller may see fewer bits than the certificate covers.** The tool can't see the
