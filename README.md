@@ -24,8 +24,7 @@ CertiFFI has three parts, and each is as important as the others.
    they agree with the generator's copy. Lean also checks that the generated claim gives the claim that our library
    states for this kind of function. The library's claims do not come from the generator. Read them once: together with
    your description they say what a pass means, apart from a few details that the generator still chooses. The guide
-   names them. This does not cover the theorem about interrupted runs that the tool writes with `--interrupted`. That
-   theorem is built from the compared statement, but it is not itself compared with a claim of our library.
+   names them. The theorem about interrupted runs is built from the same claim of our library.
 3. **Protection against misleading claims.** A proof can be correct and still say something else than you think. For
    example, `x < 256` on an 8-bit number is never true, because 256 wraps around to 0. The tool refuses this and some
    other traps. For a second group it only prints a note with the pass, so read the message. A third group it does not
@@ -292,9 +291,9 @@ build on it, this is a good time to look.
 4. **Account for the real world.** Each claim spells out which interruptions by Linux it covers and what still holds
    after them. Today the comparison function has such a claim for page faults and for interrupts from the timer or a
    device, and the signing function for these interrupts only. For the constant-time result we claim nothing yet about
-   runs that Linux interrupts or pauses. This is about our own results above. A pass of the tool says nothing about runs
-   that Linux interrupts or pauses. With `--interrupted` the tool also tries to prove a second theorem, about what is
-   true if such a run returns.
+   runs that Linux interrupts or pauses. This is about our own results above. In a pass of the tool, the certificate says nothing
+   about runs that Linux interrupts or pauses. For them the tool also tries to prove a second theorem, with more
+   conditions.
 
 Our aim is for step 2 to do nearly all the work, so that each new program is much cheaper to verify than the last.
 
@@ -325,7 +324,7 @@ in the statement itself. That the real machine behaves like our model can't be p
 because [OSWitness](https://github.com/CrocSwap/OSWitness) records facts from the machine it runs on. Making it
 portable is on our list. This limit is about building. Our three results are also limited to the GB10, as described
 above. A pass on your own function is not limited to the GB10, but it has its own [conditions on the processor and the
-system](docs/MATRIX.md#what-a-pass-means-and-assumes). The second theorem, with `--interrupted`, is again only for the
+system](docs/MATRIX.md#what-a-pass-means-and-assumes). The second theorem, about interrupted runs, is again only for the
 GB10.
 
 On a matching machine with Python 3.11 or later:
@@ -409,7 +408,7 @@ check your own if you use another one. The list may not be complete. If you miss
   does not work with it yet.
 - **For runs that Linux interrupts or pauses:** Linux gives back the registers, the memory and the hidden processor
   settings each time. This concerns the comparison function, the signing function (interrupts only) and the second
-  theorem of a pass with `--interrupted`. We take it from reading Linux's source. Nobody has measured it. These
+  theorem of a pass. We take it from reading Linux's source. Nobody has measured it. These
   theorems also need the processor and Linux to behave between two instructions as our models describe.
 - **Loads and stores that are stopped halfway.** We assume that an interrupt never stops a load or store halfway. If a
   page fault does, we assume that its target registers still hold their old values, and that each byte it writes holds

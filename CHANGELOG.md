@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Every pass now tries to say what holds when Linux interrupts the call.** The option `--interrupted` is gone. The second
+  theorem now also covers functions that read structs, calls that have not returned yet, and other threads that write
+  to memory outside the declared part. It still has more conditions than the certificate: see "Interrupted runs" in the
+  guide. If the tool can't prove it, the certificate still counts, and the message names the reason.
 - **A pass now shows a limit on the number of instructions**, for example `at most 2 + 5 * n`, where n is the number of
   elements. Lean proves it for every run without interruption of a call that meets the conditions. Loops with a
   `decreases` line show none yet. It is no limit on time.
@@ -16,7 +20,7 @@
   try. No pass was affected.
 - **The tool can now check functions that read structs through pointers.** The function may have branches and take up to
   eight arguments, structs first and then numbers. Up to three of the pointers may be NULL, if the certify line says `or
-  null`. It may not write, loop, call or use a stack frame, and `--interrupted` is not supported for it yet. The tool
+  null`. It may not write, loop, call or use a stack frame. The tool
   knows only the layout that you write in the author file, not your C or Rust type. The pass message therefore has
   assertion lines for C and Rust. Compile them with your source: without them, nobody has checked that the layout is
   that of your type. The message says why a Rust type needs `#[repr(C)]` and warns if the program file names rustc, and
