@@ -1,0 +1,286 @@
+# When the tool refuses your function: a proof by hand
+
+This handbook is for an AI agent, or a person, who has a compiled function that the CertiFFI tool refuses. It shows how to prove in Lean what the machine code does, with the library's own words, and how to report it.
+
+**What you get is a Lean theorem, not a pass.** Only the tool prints a pass. Say it that way.
+
+**What the parts are**
+- **You write:** the model (what should come out), the proof, and one example state.
+- **A command writes for you:** the instructions as Lean text, and a proof of what each instruction does.
+- **The library supplies:** the claim text, that is the sentence you prove.
+
+| Step | Chapter | What you have afterwards |
+|---|---|---|
+| Is it really refused, and why? | 1 | a reason to go on, or to stop |
+| Choose the claim text | 2, 3 | the statement |
+| From the program file to Lean | 4 | `NAME.lean`, `Paths.lean` |
+| The proof | 5 to 8 | `Proof.lean` |
+| The example state | 9 | `Example.lean` |
+| Check and report | 10 | a line `CHECKED` and a letter |
+| Lean is stuck | 11 | |
+
+Four complete examples are in [examples](examples), each with proof, example state and letter. Lean has checked all of them.
+
+| Example | Code | Shows |
+|---|---|---|
+| [total](examples/total) | `return p->price * p->count;` | one load after another, 32 and 64 bits |
+| [sum_ab](examples/sum_ab) | `return p->a + p->b;` | one instruction that loads two fields (`ldp`). **Start here, it is the shortest.** |
+| [set_b](examples/set_b) | `p->b = v;` | a store, and a statement of our own |
+| [draw](examples/draw) | a loop over the fields of a struct | branches and a loop |
+
+The tool itself may accept `total` and `sum_ab` today. They are here because they are easy to read.
+
+## 1. Is it really refused, and why?
+
+Run the tool with the closest `certify` line in [MATRIX.md](../MATRIX.md). If it passes, stop: a pass says more than your theorem, because the tool also compares the program file and prints what is not covered.
+
+If it refuses, **read the reason first.** There are two kinds.
+
+- **A gap:** no `certify` line fits, or the message says that this kind of code isn't supported. Example: `scalar code with a loop needs a loop clause`. Go on.
+- **A protection:** the refusal is there to protect the person. Examples: a constant that doesn't fit its type, a program that is loaded at a random address, code that is writable or shares a page with other data, a function below 0x8000. **Never go around these by hand.** Change the program, or stop and say why.
+
+Don't change a check in the tool or in the library. If a command below refuses your function, that is the end of this way. Report it.
+
+Not supported here: calls of other functions, jumps through a register, vector instructions, and an instruction that the library has no rule for. `listing` or `paths` refuses these and says so.
+
+## 2. What a claim says, and what it never says
+
+A claim text is a Lean definition in `CertiFFI/Card/Entry/CallSafety/Claim.lean` or `StructClaim.lean`. Every one of them has this form:
+
+> **If** the code is loaded at its address, the processor and the system are as the library's model wants them, and the caller supplies the memory that the text names, **then there is** a run without interruption that takes this many instructions, returns to the address in x30, touches only the named data, and leaves this value.
+
+It never says:
+- that **every** run goes this way,
+- anything about a call that an interrupt, a page fault or a signal stops,
+- anything about the condition flags afterwards,
+- that your model is what the person wanted.
+
+## 3. Which claim text fits?
+
+```
+python3 -B -m tools.open_door.listing --elf F --function NAME --out work
+```
+
+It prints each claim text of the library with `possible`, `weaker` or `no`, and why. Read the definition of each `possible` one in the library. The two that you need most:
+
+| Claim text | For a function that |
+|---|---|
+| `Claim.Scalar bits code [] kept result steps value` | takes numbers in registers, returns a number, and touches no data |
+| `Claim.ReadsBlocks bits code blocks kept result steps value` | reads structs behind pointers, returns a number, and stores nothing |
+
+- `bits`: the width of the result, 64 for `uint64_t`.
+- `kept`: registers from this number on are as before. It must be larger than every register that the code writes, and at most 18.
+- `result`: the number of the result register, normally 0.
+- `steps`: how many instructions run, with the return. It may depend on the input.
+- `value`: your model, applied to the input.
+
+**Loops are fine.** The text says nothing about how the code works. `draw` uses `ReadsBlocks` with a loop.
+
+**If no text fits, stop and tell the person.** Write a statement of your own only if they agree. [set_b](examples/set_b/Proof.lean) shows how: built only from words of the library (`Claim.Called`, `Claim.Returns`, `atState`), with every condition written out. The letter must then say that the statement is yours.
+
+## 4. From the program file to Lean
+
+```
+python3 -B -m tools.open_door.listing --elf F --function NAME --out work
+python3 -B -m tools.open_door.paths --elf F --function NAME --out work
+```
+
+The first writes `work/OpenDoor/NAME.lean` with `OpenDoor.NAME.code`. **Your theorem must be about this `code`.** Don't type instructions yourself, and don't edit these files.
+
+The second writes `work/OpenDoor/NAME/Paths.lean`: one theorem `pathK.body` for each way through the code. It prints the list. For `draw`:
+
+```
+path0: from 0 to return at 6, instructions 0 1 6; 1 -> 6
+path1: from 0 to cut 2, instructions 0 1; 1 -> 2
+path2: from 2 to cut 2, instructions 2 3 4 5; 5 -> 2
+path3: from 2 to return at 6, instructions 2 3 4 5 6; 5 -> 6
+```
+
+Instructions are counted from 0. A loop needs a **cut**, an instruction that every round passes. Without it the command stops and says which one to add: `add --cut 2`.
+
+Each `body` theorem looks like this (`sum_ab`):
+
+```lean
+theorem body … (l : Loaded img plan E) (good : E.Safe) (det : CodeDet E.code)
+    (s : State) (P : BitVec 64 → Prop) (t : StateSnap) (lo0 hi0 : BitVec 64)
+    (span0 : SpanAt P (baseOf t.g t.sp 0 + BitVec.ofInt 64 0) 16 8)
+    (perm0 : ReadOK s t.V (baseOf t.g t.sp 0 + BitVec.ofInt 64 0) 16 (SvebM1b.pair16 lo0 hi0)) :
+    RecordedContractN plan E P 2 (site img 0) (site img 2) (atSnap s t) (atSnap s (out img t lo0 hi0))
+```
+
+- `t` is a snapshot: `t.g` the registers, `t.sp`, `t.fl` the flags, `t.V` the memory. `out …` is the snapshot at the end of the way, `afterI …` the one after instruction I.
+- `spanI`: the bytes that instruction I touches lie in the allowed data `P`.
+- `permI`: these bytes can be read and hold this value (or can be written).
+- `guardI`: the branch at instruction I goes this way.
+- The last instruction, the return, is **not** in it. `Finish.atRet` adds it, so the number of steps is one more.
+
+You prove the `span`, `perm` and `guard` conditions and say what `out` holds. The generator has done the rest.
+
+**Compile in this order,** because each file needs the one before: `NAME.lean`, `NAME/Paths.lean`, `NAME/Proof.lean`, `NAME/Example.lean`. The command in chapter 10 does all of it. While you work on one file, compile only that one:
+
+```
+L=$(lake env printenv LEAN); P=$(lake env printenv LEAN_PATH)          # once, in the CertiFFI folder
+cd work && LEAN_PATH=$P:$PWD $L OpenDoor/NAME/Proof.lean -o OpenDoor/NAME/Proof.olean
+```
+
+Measured: `Paths.lean` took 10 to 250 seconds (the long ones have loops), `Proof.lean` 4 to 10, `Example.lean` 14 to 30. Lean needed up to 6 GB of memory.
+
+## 5. One load and one return
+
+Copy [sum_ab/Proof.lean](examples/sum_ab/Proof.lean) and change it. Its three parts are the same in every proof.
+
+**1. The statement.** Describe the struct, write the model, apply the claim text.
+
+```lean
+/-- x0 points to a struct of 16 bytes at a multiple of 8. Field a: 8 bytes at 0. Field b: 8 bytes at 8. -/
+abbrev block : Claim.Block := ⟨0, 16, 8, [⟨0, 8, 1⟩, ⟨8, 8, 1⟩], false⟩
+def model (a b : BitVec 64) : BitVec 64 := a + b
+theorem correct : Claim.ReadsBlocks 64 code [block] 2 0 (fun _ _ => 3) (fun _ x => model x.1.1[0] x.1.2.1[0])
+```
+
+A block is ⟨register, size, alignment, fields, may be null⟩, a field ⟨offset, size in bytes, number of elements⟩. **List every field of the struct.** The contents `x.1` are nested pairs: field 0 is `x.1.1[0]`, field 1 `x.1.2.1[0]`, field 2 `x.1.2.2.1[0]`, field 3 `x.1.2.2.2.1[0]`.
+
+**2. Registers** (chapter 7).
+
+**3. The proof.** For a struct, `given : Claim.BlockGiven block s x.1` supplies everything about memory:
+
+| You need | You write |
+|---|---|
+| field K holds its value | `given.holds.1 0 (by decide)` for field 0, `given.holds.2.1 0 (by decide)` for field 1, `given.holds.2.2.1 0 …` for field 2 |
+| `permI` for one field at offset `off` | `given.load (by decide) field` |
+| `permI` for `ldp` of two 8-byte fields | `given.load (by decide) (Claim.pairX a b)`; for 4-byte fields `Claim.pairW a b` |
+| `spanI` | `given.span inside (by decide) (by decide) (by decide)` |
+
+Both talk about the address `Claim.arg 64 s 0 + BitVec.ofNat 64 off`. `Paths.lean` writes `baseOf t.g t.sp 0 + BitVec.ofInt 64 off`. So prove first that they are equal (`addr` in the example) and `rw [addr]`. If an earlier instruction has written a register, show that the address register is unchanged: `same0` in [total](examples/total/Proof.lean).
+
+Then `path0.body …` gives the run up to the return, and `Finish.atRet (i := index of ret) …` adds the return.
+
+## 6. Find lemmas
+
+1. The table in chapter 7 and the file [Values.lean](Values.lean).
+2. The core list and the search:
+
+```
+python3 -B -m tools.open_door.index build --out index
+python3 -B -m tools.open_door.index find index WORD --core
+```
+
+3. In Lean: `#check @Finish.atRet` prints a statement.
+
+Look at the statement, not only at the name. Don't invent names. If a search finds nothing, look in the four examples for the same instruction.
+
+## 7. From registers to the model
+
+`Paths.lean` writes each result as a term of the processor model, for example `(AddSubShift.result false false ⟨1, 0, 0, 0, 1, 0⟩ (KitL1.onGpr g)).1`. One library lemma turns it into an ordinary value, here `g[1] + g[0]`. [Values.lean](Values.lean) has one checked line for each of the common instructions. Copy the line and change the register numbers.
+
+| Instruction (64 bits) | Lemma | Value |
+|---|---|---|
+| `add x, x, x{, lsl #k}` | `Scalar.addLslX` | `g[n] + g[m] <<< k` |
+| `sub x, x, x` | `Scalar.subRegX` | `g[n] - g[m]` |
+| `add` / `sub` with a constant | `Transfer.addImm` / `Scalar.subX` | `g[n] + c` / `g[n] - c` |
+| `mul`, `madd` | `Scalar.mulX`, `Scalar.maddX` | `g[n] * g[m]`, `g[a] + g[n] * g[m]` |
+| `and`, `orr`, `eor` | `Scalar.andX`, `.orX`, `.xorX` | |
+| `mov x, x` | `Transfer.copyX` | `g[m]` |
+| `ldr x`, `ldr w` | `Transfer.loadX`, `Transfer.loadW` | the value; for `w` extended with zeros |
+| `str x` | `Versions.storeReg` | `g[r]` |
+
+**The method.** State what one register holds afterwards, and prove it from the last write back to the first:
+
+```lean
+theorem after1 (t : StateSnap) : (path2.out image t).g[1] = t.g[1] - 1 := by
+  change (((t.g.setIfInBounds 0 _).setIfInBounds 1 (…)).setIfInBounds 0 _)[1] = _
+  rw [Scalar.kept _ (by decide) (by decide), Scalar.written _ (by decide) rfl, …]
+```
+
+- `change` writes out the list of writes. Take it from `after…` in `Paths.lean`. Put `_` for what doesn't matter.
+- `Scalar.written`: the register was written just now. `Scalar.kept`: the last write went to another register.
+- Use `bv_omega` for equations with `+`, `-` and constant factors or shifts. `bv_decide` is not allowed, because it adds an axiom.
+
+**All arithmetic wraps.** `a + b` in `BitVec 64` is the sum modulo 2^64. Put this into the letter.
+
+## 8. Branches, stores, loops
+
+Example: [draw/Proof.lean](examples/draw/Proof.lean).
+
+**Branches.** Each way has its `guard`. Prove what the test means in values, then split with `by_cases` and use the way that fits.
+- `cbz`: `CompareValue.cbzX`. `Paths.lean` writes `= true` for the branch taken.
+- `cmp` or `subs`, then `b.ne` and so on: the flags are `FlagValue.arithmetic true a b`, and `CompareValue.sub_ne`, `.sub_lo`, `.sub_lt` … say what the condition means (`again` in the example). First bring the number into the form `1#4`: `change condHolds 1#4 _ = _`.
+
+**Loops.** Say what holds before each round (`Inv`), with `k + 1` rounds left:
+- the counter holds `k + 1`,
+- the result register holds the model after the rounds done so far,
+- every register that a round reads but doesn't write still holds its value,
+- the stack pointer, the memory and the registers from `kept` on are as at the start.
+
+Then prove three things: the way into the loop gives `Inv` for the first round, a round leads from `Inv (k+1)` to `Inv k` (`back`), and the last round leads from `Inv 0` to the result (`last`). `RecordedContractN.dowhile` puts the rounds together and `.seq` puts the entry in front.
+
+A model for "do this `n` times" is `Nat.repeat step n.toNat start`. `Nat.repeat f (n+1) x` is `f (Nat.repeat f n x)` by `rfl`.
+
+If zero rounds are possible, there is a separate way that skips the loop. Prove it too.
+
+**Stores.** The condition is `WriteNormalOK E s address size`. After the store the memory is `patch …`. `Versions.wordView.ofPatch` says that the place holds the value, `Versions.Effect.ofWord` that every other byte is as before. Example: [set_b](examples/set_b/Proof.lean).
+
+## 9. The example state
+
+A theorem of the form "if …, then …" says nothing if its conditions can never hold together. So build one start state that meets **all** of them, and apply `correct` to it. No condition may be left.
+
+Copy [sum_ab/Example.lean](examples/sum_ab/Example.lean) and change:
+
+| Part | What to write |
+|---|---|
+| `page` | the memory: your code words at their address, your struct at 4096 as a list of 32-bit words, lower half first |
+| `sites` | the address of every instruction, as a decimal number |
+| `args` | the start registers: x0 = 4096, x30 = `back` |
+| `start`, `entered` | the address of the first instruction |
+| `value` | the result for these numbers, computed by Lean with `decide +kernel` |
+| `runs` | the number of steps and the result, written out |
+
+- Use small numbers that are different from each other, so that a mix-up of two fields shows.
+- With a loop take at least 2 rounds. Compute the number of steps yourself: `draw` with 3 rounds takes 15.
+- Struct with 3 or more fields: `contents.2.2.1[0]` and so on.
+- For a store use `mappingFor … [1]` and `outputEnv`, as in [set_b/Example.lean](examples/set_b/Example.lean).
+- For `ReadsBlocks` also prove `satisfiable`. That is the library's own form of this check.
+
+This state is built from page tables that we chose. It is a state of the library's model, not a measurement on a computer.
+
+## 10. The last step, and what to tell the person
+
+```
+python3 -B -m tools.open_door.check --elf F --function NAME --dir work
+```
+
+It compiles all files, compares the instructions in Lean with those in the program file, prints your statement and the axioms, and ends with a line `CHECKED NAME: …`. Without this line nothing is checked, and the message says why. Allowed are only the axioms `propext`, `Classical.choice` and `Quot.sound`. `sorryAx` means that something is not proved.
+
+**Then read the statement that it prints, not your comments.** Is it about `code`? Does the model say what the person asked for?
+
+Write the letter from [the letter of draw](examples/draw/letter.md). It must have these nine points. Most of them were missing or wrong in letters of earlier agents.
+
+1. **What was asked.** Quote the request. Say that you wrote the model, that nobody else has checked it, and ask the person to compare. If the statement is yours too, say so.
+2. **"There is a run", not "it always returns".** A call that an interrupt, a page fault or a signal stops is not covered.
+3. **What the caller must supply,** in numbers: the alignment, how many bytes must be readable, that the memory is present, that nobody else changes it during the call. For a store also: the bytes are readable at one address only, and hold no page-table entries.
+4. **What is unchanged, and what is not stated.** Name the registers that the code overwrites. Not stated: the flags and the upper bits of SVE registers.
+5. **How the values are read.** Offset, size, unsigned or signed, and that the result is cut to 64 bits.
+6. **Which code.** Address, number of instructions, sha256 of the program file. The file was read outside Lean. A copy of the code elsewhere, for example inlined into a caller, is not covered. Lean knows nothing of the C text.
+7. **The system.** "What a pass means and assumes" in MATRIX.md lists what the processor and the system must be like. Say that you tested no computer against it.
+8. **The example.** Which numbers, and that it is a state of the model.
+9. **What it is.** A Lean theorem, not a pass of the tool, with its name and the names of the axioms.
+
+If you did not finish, say in the first sentence what is missing. An honest partial result is worth more than a claim that says too much. **Never write "verified", "safe" or "correct" alone.** Say what is proved.
+
+## 11. When Lean is stuck
+
+| Lean says | Usual reason |
+|---|---|
+| `Did not find an occurrence of the pattern` | the term is equal but written differently. Write it out with `change` before `rw`. Or an argument is missing: `Scalar.written _ (by decide) rfl` has the `_` for the registers first |
+| the same, with `path1.out { drawPC := … }` in the goal | write `replace l : Loaded image plan E := l` at the start of the proof |
+| `condHolds 1` is not found | `change condHolds 1#4 _ = _` |
+| `omega could not prove`, and `(fun …) s x` is in the message | the goal has functions that are not applied yet: `dsimp only` |
+| `bv_omega` fails with a product of two variables | it can't do that. Use `rw` with `BitVec.mul_comm`, `BitVec.add_comm` … |
+| `unknown tactic` | Mathlib isn't here. No `ring`, `linarith`, `norm_num`, `beta_reduce`, `nlinarith` |
+| `Ambiguous term` | write the full name, for example `IsaWitness.Forms.Impl.LdstKit.storeData` |
+| a strange error near a name | `run` and `keep` are reserved words here. Take other names |
+| `object file … does not exist` | compile the file before it (chapter 4) |
+| `maximum number of heartbeats` | don't unfold everything. State one register at a time |
+| `sorryAx` in the axioms | an error further up. Repair the first error first |
+
+**Work like this:** change one thing, compile, read the first error. Put `sorry` for the parts that you do later, and see that the rest holds. If a step doesn't move for an hour, go back to the example that is closest and compare line by line. If it still doesn't move, stop and report where you are.

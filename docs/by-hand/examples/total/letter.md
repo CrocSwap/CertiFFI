@@ -1,0 +1,19 @@
+You asked: "Prove that total returns price times count."
+
+I wrote the model, and nobody else has checked that it says what you asked for. Please compare.
+
+**Proved in Lean.** From the first instruction there is a run of 4 instructions to the return address, and x0 then holds price times count, cut to 64 bits. The theorem says that there is such a run without interruption. It does not say that every run goes this way. A call that an interrupt, a page fault or a signal stops is not covered.
+
+**What the caller must supply.** x0 is a multiple of 8 and not 0. All 16 bytes from x0 on are ordinary memory that is present and that the program can read, and they end at or below 2^55. During the call no other thread, process, signal handler or device changes this memory. The return address is in x30, is below 2^55 and lies outside the code.
+
+**Afterwards.** x2 to x30, the stack pointer, all memory below 2^55 that the program can read, and the lower 128 bits of V0 to V31 are as before. x0 and x1 are overwritten. Nothing is said about the condition flags and the upper bits of the SVE registers.
+
+**How the values are read.** count is the 4 bytes at x0 and price the 8 bytes at x0 + 8, both unsigned and little-endian. The 4 bytes between them may hold anything. If the exact product is 2^64 or more, the upper part is lost.
+
+**Which code.** The 4 instructions of `total` at 0x4007b0 in examples.elf, sha256 f6ba16a5b5d5ff4cd95a9c7a2b3a3414df3863f9308f9f4e9b26c41705302433. I read the file outside Lean, and Lean compared the words with those in the theorem. A copy of the code elsewhere, for example inlined into a caller, is not covered. Lean knows nothing of the C text.
+
+**The system.** The theorem holds only for a processor and a system as listed in docs/MATRIX.md, "What a pass means and assumes". I tested no computer against that list.
+
+**Example.** With count = 3, price = 7 and all bits set in the 4 bytes between them, at address 4096, the result is 21. This is a state of the library's model, not a measurement on a computer. It shows that the conditions can hold together.
+
+This is a Lean theorem, not a pass of the CertiFFI tool: `OpenDoor.total.correct`, with the axioms propext, Classical.choice and Quot.sound.

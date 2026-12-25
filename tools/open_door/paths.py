@@ -1,0 +1,105 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Write the step proofs for one function of a program file, without a certify line.
+
+    python3 -m tools.open_door.paths --elf F --function NAME [--cut 2 --cut 5] --out DIR
+
+DIR/OpenDoor/NAME/Paths.lean then holds the instruction list and one theorem `pathK.body` for each way through the
+code from one cut to the next. The first instruction and each return are cuts. A loop needs one more: give the number
+of an instruction that every round passes, counted from 0, as a rule its first. The file says nothing about what the
+function should do. The checks of the program file and of the instructions are those of the generator, unchanged.
+This is no pass: the statement and its proof are yours.
+"""
+import argparse
+import hashlib
+import pathlib
+import sys
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
+from walk_gen.safety import certification, linked  # noqa: E402
+from walk_gen.safety.compose import Block, Gap, Program, check_rows, step_at  # noqa: E402
+from walk_gen.safety.loop_paths import Path, Segment  # noqa: E402
+
+LIMIT = 64
+
+
+def segments(rows, cuts):
+    """Every way from a cut to the next cut or to a return. `Path` ends with a return, `Segment` before a cut."""
+    found = []
+    for start in cuts:
+        open_ways = [(start, (), ())]
+        while open_ways:
+            i, words, edges = open_ways.pop()
+            if words and i in cuts:
+                found.append(Segment("block", words, edges, i))
+            elif not 0 <= i < len(rows):
+                raise SystemExit(f"instruction {words[-1]} leads out of the function")
+            elif i in words:
+                raise SystemExit(f"instructions {i} to {words[-1]} form a loop without a cut: add --cut {i}")
+            elif rows[i].tag == "ret":
+                found.append(Path("straight", (*words, i), edges))
+            elif rows[i].flow not in ("next", "jump", "branch"):
+                raise SystemExit(f"instruction {i} ({rows[i].tag}): a call or a jump through a register isn't supported here")
+            else:
+                for target in reversed(tuple(dict.fromkeys(rows[i].targets))):
+                    chosen = edges if rows[i].flow == "next" else (*edges, (i, target))
+                    open_ways.append((target, (*words, i), chosen))
+            if len(found) + len(open_ways) > LIMIT:
+                raise SystemExit(f"more than {LIMIT} ways between the cuts: add a cut where ways meet")
+    return tuple(found)
+
+
+def program(rows, cuts):
+    rows = tuple(rows)
+    check_rows(rows)
+    ways = segments(rows, cuts)
+    reached = sorted({i for way in ways for i in way.words})
+    steps = {i: step_at(i, rows[i], (w for w in ways if i in w.words)) for i in reached}
+    blocks = tuple(Block(i, (i,), (steps[i],), rows[i].targets) for i in reached)
+    return Program(rows, None, blocks, ways, {}, frozenset().union(*(s.writes for s in steps.values())),
+                   tuple(i for i in reached if rows[i].tag == "ret"), None)
+
+
+def table(rows, ways):
+    """One line for each theorem: where it starts and ends, its instructions and the branches it takes."""
+    out = []
+    for k, way in enumerate(ways):
+        end = f"cut {way.stop}" if isinstance(way, Segment) else f"return at {way.words[-1]}"
+        taken = ", ".join(f"{i} -> {j}" for i, j in way.edges) or "no branch"
+        out.append(f"path{k}: from {way.words[0]} to {end}, instructions {' '.join(map(str, way.words))}; {taken}")
+    return out
+
+
+def write(elf, name, cuts, out):
+    fn = linked.load_image(elf, [name])[name]
+    if fn.calls:
+        raise SystemExit("this function calls others: not supported here")
+    wrong = [c for c in cuts if not 0 < c < len(fn.rows)]
+    if wrong:
+        raise SystemExit(f"--cut {wrong[0]}: the function has instructions 0 to {len(fn.rows) - 1}, and 0 is always a cut")
+    cuts = sorted({0, *cuts})
+    plan = program(fn.rows, cuts)
+    text = certification._paths(f"OpenDoor.{name}", "Steps", {name: fn}, {name: plan})
+    target = pathlib.Path(out) / "OpenDoor" / name / "Paths.lean"
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(text, encoding="utf-8")
+    return table(fn.rows, plan.paths), target
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--elf", required=True, type=pathlib.Path)
+    parser.add_argument("--function", required=True)
+    parser.add_argument("--cut", action="append", default=[], type=int, help="one more cut, for loops; may be repeated")
+    parser.add_argument("--out", required=True, type=pathlib.Path)
+    opts = parser.parse_args()
+    try:
+        lines, target = write(opts.elf, opts.function, opts.cut, opts.out)
+    except Gap as gap:
+        raise SystemExit(f"refused: {gap}") from None
+    print("\n".join(lines))
+    print(f"wrote {target}\nprogram file sha256 {hashlib.sha256(opts.elf.read_bytes()).hexdigest()}\n"
+          "These are step proofs, not a pass. What the function should do, and the proof of it, are still to be written.")
+
+
+if __name__ == "__main__":
+    main()

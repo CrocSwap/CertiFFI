@@ -1,0 +1,67 @@
+import OpenDoor.set_b.Proof
+import CertiFFI.Card.Entry.CallSafety.PlatformOutput
+
+/-! One start state that meets every condition of `correct`: p = 4096, v = 0x1122334455667788. -/
+noncomputable section
+namespace OpenDoor.set_b.Example
+open CertiFFI.Card.Entry CertiFFI.Card.Entry.CallSafety
+open CertiFFI.Card.Walk CertiFFI.Card.Walk.Region CertiFFI.Card.Walk.OpStep
+open CertiFFI.Card.Walk.CalleeFrame CertiFFI.Card.Rules.Release.Export
+open CertiFFI.Card.Interrupt
+open IsaWitness.Std IsaWitness.Std.Cycle
+open IsaWitness.Forms.Impl IsaWitness.Forms.Impl.Forms
+set_option autoImplicit false
+set_option maxRecDepth 16000
+set_option maxHeartbeats 2000000
+open OpenDoor.set_b OpenDoor.set_b.Steps.set_b
+
+/-- Byte `j` of a list of 32-bit words. -/
+def part (ws : List (BitVec 32)) (j : Nat) : BitVec 8 := (ws[j / 4]?.getD 0).extractLsb' (8 * (j % 4)) 8
+
+/-- Memory: the code at its address, the struct at 4096, 0 elsewhere. -/
+def page (i : Nat) : BitVec 8 :=
+  if 4196288 ≤ i ∧ i < 4196296 then part [0xf9000401, 0xd65f03c0] (i - 4196288) else
+  if 4096 ≤ i ∧ i < 4112 then part [1, 2, 3, 4] (i - 4096) else 0
+
+def sites : List Nat := [4196288, 4196292]
+/-- Page 1, that is 4096 to 8191, may be written. -/
+def mapping := Platform.Linked.mappingFor sites 4096 [1]
+abbrev back := 0x3000#64
+/-- The function may write the 8 bytes from 4104 on and nothing else. -/
+abbrev machine := Platform.Linked.outputEnv page sites back 4104 8
+abbrev args : SynCore.Input :=
+  ⟨page, (((Vector.replicate 31 0).setIfInBounds 0 4096).setIfInBounds 1 0x1122334455667788).setIfInBounds 30 back,
+    0x2000, false, 2#2⟩
+abbrev start := @Platform.Linked.state args mapping 4196288#64
+
+theorem checked : Platform.Linked.valid mapping page sites back = true := by decide +kernel
+theorem writable : mapping.outputOK 4104 8 = true := by decide +kernel
+
+theorem safe : machine.Safe := by
+  apply Platform.Linked.outputSafe checked (by decide)
+  have apart : (sites.all fun i => decide (i + 4 ≤ 4104 ∨ 4104 + 8 ≤ i)) = true := by decide +kernel
+  simpa only [List.all_eq_true, decide_eq_true_eq] using apart
+
+theorem placed : Loaded image accessPlan machine :=
+  loaded (Platform.Linked.links (bytes := page) (sites := sites)
+    (pc := site image) (words := listing.words) (count := listing.count) (ret := back) (by decide +kernel))
+
+theorem entered : At machine (site image 0) start :=
+  Platform.Linked.initialAt (d := args) (i := 4196288) rfl checked (by decide +kernel)
+
+theorem grant : WriteNormalOK machine start (4096#64 + 8) 8 :=
+  Platform.Linked.Mapping.outputWindow (d := args) 4196288#64 writable 4104 8 (by omega) (by omega)
+
+/-- The result is written out: no condition is left. -/
+theorem runs : ∃ t, Run machine 2 start t ∧
+    Recorded accessPlan machine (Claim.bytes (4096#64 + 8) 8) 2 start t ∧ t.regs._PC = 0x3000#64 ∧
+    ∃ V, atState start start.regs.gpr start.regs.SP_EL0 none V t ∧
+      Versions.wordView V (4096#64 + 8) 8 0x1122334455667788#64 ∧
+      Versions.Effect (Claim.memory start) V (4096#64 + 8) 8 :=
+  correct accessPlan machine start placed safe (Platform.Linked.det checked) entered 4096 0x1122334455667788
+    (by decide +kernel) (by decide +kernel) (by decide) (by decide) grant (by decide +kernel) rfl
+
+end OpenDoor.set_b.Example
+end
+
+#print axioms OpenDoor.set_b.Example.runs
