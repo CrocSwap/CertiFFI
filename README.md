@@ -25,7 +25,8 @@ CertiFFI has three parts, and each is as important as the others.
    states for this kind of function. The library's claims do not come from the generator. Read them once: together with
    your description they say what a pass means, apart from a few details that the generator still chooses. The guide
    names them. If a pass also has a theorem about interrupted runs, the last step writes its statement itself, from the
-   same claim of our library. So this statement does not come from the generator either.
+   same claim of our library, with the same few details. Apart from them, this statement does not come from the
+   generator either.
 3. **Protection against misleading claims.** A proof can be correct and still say something else than you think. For
    example, `x < 256` on an 8-bit number is never true, because 256 wraps around to 0. The tool refuses this and some
    other traps. For a second group it only prints a note with the pass, so read the message. A third group it does not
