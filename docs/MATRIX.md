@@ -364,7 +364,7 @@ PYTHONPATH=tools python3 -B -m walk_gen.safety.matrix \
   --out "$D/token-pass1" --pass 1
 ```
 
-**5. What comes out.** A pass begins with `PASS  Demo.token_len.certified`. The message also says which pointers the caller may pass. This is not the full list of conditions, see [What a pass means and assumes](#what-a-pass-means-and-assumes).
+**5. What comes out.** A pass has the line `PASS  Demo.token_len.certified`. Here it is the first line. Other lines can come before it. For example, for a [value-dependent loop](#value-dependent-loops) these are the line `Value loop` and the loop, and for a fixed table a line that begins with `The concrete table witness checks`. So look for this line, not only at the first one. The message also says which pointers the caller may pass. This is not the full list of conditions, see [What a pass means and assumes](#what-a-pass-means-and-assumes).
 
 ```text
 In the run that this pass describes, the function loads data only from inside the structs that the certify line declares. This is about its load instructions, not about how the processor reads the code and the page tables.
