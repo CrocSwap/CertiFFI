@@ -221,8 +221,9 @@ def forms(f):
     calls = [i for i, _ in f.calls + f.tails]
     lost = [a for a in other if not arguments(a["source"])]
     def apart(some, n=2):
-        """`n` accesses of which no two can have their address from the same argument."""
-        first = list({frozenset(arguments(a["source"])): a for a in reversed(some)}.values())[::-1]
+        """`n` accesses with addresses from arguments, of which no two can have theirs from the same argument."""
+        first = {frozenset(arguments(a["source"])): a for a in reversed(some)}
+        first = [a for source, a in first.items() if source][::-1]
         return next((sorted(x, key=lambda a: a["index"]) for x in combinations(first, n)
                      if all(not arguments(a["source"]) & arguments(b["source"]) for a, b in combinations(x, 2))), None)
 
@@ -273,10 +274,10 @@ def forms(f):
              "always reads or stores")
     single = lambda better: (len(pointers) < 2, "all addresses come from one argument, and "
                              f"{better} says the same without a second array")
-    value = lambda better: (not arguments(f.result), "x0 is not computed from the address in an argument, so it cannot be "
-                            f"the address of an element, and {better} is the text for other results")
+    value = lambda better: (not arguments(f.result), "x0 is not computed from the address in an argument, so nothing here "
+                            f"shows that it is the address of an element, and {better} is the text for other results")
     place = (not f.result & pointers, "x0 must hold the address of an element, but it is computed only from arguments "
-             "through which the function reads nothing, so one of these must hold the end address")
+             "through which the function reads nothing, so one of these must hold the pointer or the end address of the array")
     count = (True, "all bits of another argument register must hold the number of elements or the end address")
     fixed = (f.shortest != f.longest, "the number of steps is one fixed number, but the paths differ" +
              (f" (from {f.shortest} to {f.longest})" if f.longest else " or there is a loop: the number of rounds must be fixed"))

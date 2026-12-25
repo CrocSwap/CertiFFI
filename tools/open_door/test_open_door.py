@@ -97,7 +97,9 @@ class OpenDoorTests(unittest.TestCase):
 
     def test_search_reads_through_the_end_address_only(self):
         # cmp x0, x1; b.eq 3; ldur x3, [x1, #-8]; ret: x0 comes back as it was.
-        self.assertEqual("possible", self.verdict("Search", 0xEB01001F, 0x54000040, 0xF85F8023, RET)[0])
+        fits, why = self.verdict("Search", 0xEB01001F, 0x54000040, 0xF85F8023, RET)
+        self.assertEqual("possible", fits)
+        self.assertIn("one of these must hold the pointer or the end address", why)      # Here x0 is the pointer.
 
     def test_a_second_array_that_is_never_read_is_no_mistake(self):
         words = 0xB4000042, 0xF9400000, RET                          # cbz x2, 2; ldr x0, [x0]; ret
@@ -107,6 +109,16 @@ class OpenDoorTests(unittest.TestCase):
                          self.verdict("TwoArrays", *words))
         self.assertEqual("weaker", self.verdict("SearchTwo", *words)[0])
         self.assertEqual("weaker", self.verdict("Overlap", 0xB4000042, 0xB900001F, RET)[0])  # ... str wzr, [x0]
+
+    def test_a_loaded_address_is_no_different_argument(self):
+        # cbz x1, 4; ldr x2, [x0]; ldr x3, [x2]; ldr x4, [x1]; ret
+        for form in ("ArrayLoop", "Records"):
+            why = self.verdict(form, 0xB4000081, 0xF9400002, 0xF9400043, 0xF9400024, RET)[1]
+            self.assertIn("words 1 and 3 read through different arguments", why)
+        # cbz x1, 3; ldr x2, [x0]; ldr x3, [x2]; ret
+        fits, why = self.verdict("Records", 0xB4000061, 0xF9400002, 0xF9400043, RET)
+        self.assertEqual("no", fits)
+        self.assertNotIn("different arguments", why)
 
     def test_a_branch_at_the_end_runs_past_it(self):
         report, _ = self.describe(0xD2800000, 0xB4FFFFE0)            # mov x0, #0; cbz x0, 0
