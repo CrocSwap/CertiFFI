@@ -4,7 +4,7 @@
     python3 -B -m tools.open_door.listing --elf PROGRAM --function NAME --out DIR
 
 OpenDoor/NAME.lean in DIR holds the address and the instructions as Lean definitions. OpenDoor/NAME.json holds the same for programs,
-the number of steps, and the claim texts of the library with the reason why each could fit or does not.
+the number of steps, and for each claim text of the library if it could fit: `why` not, or what you `must_check`.
 
 This is a reading aid and proves nothing. The verdicts on the claim texts come from a plain reading of the
 instructions: "possible" means that nothing here rules the text out, not that a proof exists or that the tool
@@ -25,7 +25,7 @@ from ..walk_gen.safety.compose import ENCODINGS
 from ..walk_gen.safety.step_table import TABLE
 from ..walk_gen.safety.transfer import memory
 
-SCHEMA = 1
+SCHEMA = 2
 CLAIM = "CertiFFI.Card.Entry.CallSafety.Claim"
 KEYWORDS = frozenset("abbrev at axiom by class def deriving do else end example export extends for from fun have if "
                      "import in inductive infix instance lemma let macro match mutual namespace notation open "
@@ -75,7 +75,7 @@ def rows_of(name, words):
         elif entry is None:
             gaps.append((i, "step", "the library has no theorem yet that a proof can use for this instruction"))
         elif entry.mode == "system":
-            gaps.append((i, "step", "this instruction reads or changes a processor setting, and no claim text here allows that"))
+            gaps.append((i, "step", "no claim text here allows a system instruction (a processor setting or a barrier)"))
         elif row.tag == "ret" and row.fields != (30,):
             gaps.append((i, "step", "the function returns through another register than x30"))
     return rows, gaps
@@ -227,7 +227,8 @@ def at(accesses, one="", more=""):
 
 
 def forms(f):
-    """(claim text, verdict, reasons) for each claim text. Verdicts: possible, weaker, no."""
+    """For each claim text: does it fit (possible, weaker, no), why, and what the reader must check if it is possible.
+    `must_check` holds conditions. Nothing here tests them."""
     data = f.accesses
     stack = [a for a in data if "sp" in a["source"]]
     other = [a for a in data if "sp" not in a["source"]]
@@ -250,11 +251,11 @@ def forms(f):
         weaker = [reason for test, reason in weaker if test]
         no = [reason for test, reason in no if test]
         if no:
-            out.append((name, "no", no))
+            out.append((name, "no", no, []))
         elif weaker:
-            out.append((name, "weaker", weaker[:1]))
+            out.append((name, "weaker", weaker[:1], []))
         else:
-            out.append((name, "possible", [reason for test, reason in needs if test]))
+            out.append((name, "possible", [], [condition for test, condition in needs if test]))
 
     returns = (not f.ends, "no path through the function returns")
     off = (f.outside, "a path runs past the end of the function")
@@ -276,7 +277,7 @@ def forms(f):
     which = "It" if len(lost) == 1 else "At least one"
     far = (lost, "this text needs addresses that come from arguments, but " +
            at(lost, "uses another one", "use other ones") +
-           (f". {which} is a fixed place in the program file" if any("program" in a["source"] for a in lost)
+           (f". {which} starts from a place in the program file" if any("program" in a["source"] for a in lost)
             else f". {which} was itself loaded from memory" if any("memory" in a["source"] for a in lost) else ""))
     reading = basic + [(stores, "this text says that memory stays as it was, but " + at(stores, "stores", "store")), framed, alone, far]
     idle = (not other, "the function reads no data, and Scalar says so")
@@ -295,8 +296,8 @@ def forms(f):
     place = (not f.result & pointers, "x0 holds the address of an element. It is computed only from arguments through "
              "which the function reads nothing, so one of these must hold the pointer or the end address of the array")
     count = (True, "another argument register holds, in all its bits, the number of elements or the end address")
-    fixed = (f.shortest != f.longest, "the number of steps is always the same. " +
-             (f"The paths have from {f.shortest} to {f.longest} steps" if f.longest else "There is a loop, so its number of rounds must be fixed"))
+    fixed = (f.shortest != f.longest, "every call takes the same number of steps, " +
+             (f"although the paths have from {f.shortest} to {f.longest}" if f.longest else "so the loop has a fixed number of rounds"))
     form("Array", reading + [ends, empty], needs=[count, behind(loads)], weaker=[idle])
     form("ArrayLoop", reading + [one, empty], needs=[count], weaker=[
         idle, (f.loop is None, "there is no loop, and Array also gives the number of steps")])
@@ -323,7 +324,7 @@ def forms(f):
     form("Writes", writing + [targets, empty], needs=[count, behind(stores), sources])
     form("Updates", writing + [targets, empty], needs=[count, behind(stores), sources])
     form("Overlap", writing + [target, empty], needs=[count, narrow], weaker=[single("Updates")])
-    return [dict(form=f"{CLAIM}.{name}", fits=verdict, why=reasons) for name, verdict, reasons in out]
+    return [dict(form=f"{CLAIM}.{name}", fits=verdict, why=reasons, must_check=conditions) for name, verdict, reasons, conditions in out]
 
 
 def lean_name(name):
@@ -457,8 +458,8 @@ def main(argv=None):
     for gap in report["gaps"]:
         print(f"instruction {gap['index']}: {gap['why']}")
     for form in report["forms"]:
-        fits = "possible if" if form["fits"] == "possible" and form["why"] else form["fits"]
-        print(f"{form['form'].rsplit('.', 1)[1]:12} {fits:12} {'. Also: '.join(form['why'])}".rstrip())
+        fits = "possible if" if form["must_check"] else form["fits"]
+        print(f"{form['form'].rsplit('.', 1)[1]:12} {fits:12} {'. Also: '.join(form['why'] + form['must_check'])}".rstrip())
     print()
     if text is None:
         print(f"No Lean text, for the reasons above. Written: {here}.json")

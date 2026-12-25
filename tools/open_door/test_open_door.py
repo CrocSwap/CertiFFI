@@ -72,7 +72,7 @@ class OpenDoorTests(unittest.TestCase):
 
     def verdict(self, form, *words):
         report, _ = self.describe(*words)
-        return next((x["fits"], " ".join(x["why"])) for x in report["forms"] if x["form"].endswith("." + form))
+        return next((x["fits"], " ".join(x["why"] + x["must_check"])) for x in report["forms"] if x["form"].endswith("." + form))
 
     def test_store_of_an_argument_must_not_change_the_new_contents(self):    # str x1, [x0, #8]
         self.assertEqual({"InPlace"}, self.possible(0xF9000401, RET))
@@ -119,6 +119,22 @@ class OpenDoorTests(unittest.TestCase):
         fits, why = self.verdict("Records", 0xB4000061, 0xF9400002, 0xF9400043, RET)
         self.assertEqual("no", fits)
         self.assertNotIn("different arguments", why)
+
+    def test_the_json_calls_a_condition_a_condition(self):
+        for words in ((ADD, RET), (0xF9400400, RET), (0xF9000401, RET), (0xEB01001F, 0x54000040, 0xF85F8023, RET)):
+            for x in self.describe(*words)[0]["forms"]:
+                self.assertEqual(x["fits"] != "possible", bool(x["why"]), x)
+                self.assertTrue(x["fits"] == "possible" or not x["must_check"], x)
+
+    def test_a_barrier_is_no_processor_setting(self):                # sb; ret
+        report, _ = self.describe(0xD50330FF, RET)
+        self.assertEqual(["no claim text here allows a system instruction (a processor setting or a barrier)"],
+                         [gap["why"] for gap in report["gaps"]])
+
+    def test_a_fixed_number_of_steps_is_a_condition(self):
+        # ldr x2, [x0]; cbz x2, 3; nop; ret
+        self.assertIn("every call takes the same number of steps, although the paths have from 3 to 4",
+                      self.verdict("Tables", 0xF9400002, 0xB4000042, NOP, RET)[1])
 
     def test_a_branch_at_the_end_runs_past_it(self):
         report, _ = self.describe(0xD2800000, 0xB4FFFFE0)            # mov x0, #0; cbz x0, 0
