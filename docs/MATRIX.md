@@ -718,6 +718,8 @@ Write the condition on the values. `a < b` and `a ≤ b` compare unsigned number
 | signed overflow | `BitVec.saddOverflow a b`, `BitVec.ssubOverflow a b` |
 | two conditions in a row (CCMP) | `(…) ∧ (…)`, `(…) ∨ (…)` |
 
+If a model tests the sign of a difference in one of the usual ways, such as `(a - b).toInt < 0` or `(a - b).msb`, the pass message has a note on it. It does not find every such test: for example, it does not find `(a - b).toNat ≥ 2 ^ 31` for 32-bit numbers, or a difference that you give to another definition which then looks at the sign. So a pass without this note does not mean that your model is free of such a test.
+
 The same question comes up in three other places. `x >>> n` fills with zeros and `x.sshiftRight n` with copies of the top bit. `a / b` and `a % b` are unsigned, `a.sdiv b` and `a.srem b` are signed. This says how Lean reads them, not that the tool can check a function that uses them.
 
 Pass 1 tries to split the cases on both sides and close them by linear arithmetic. Minimum, maximum, clamping, sign, absolute value and saturating sums normally need no handwritten proof. A property such as "x is a power of two" can leave an equation about bits, for example `x ≠ 0 ∧ x &&& (x - 1) = 0`, which is then a statement for you to prove. In array code the same forms appear for the current element and the value so far.
@@ -799,7 +801,7 @@ certify Demo.tenth (a : U32 @ x0) returns U32 @ x0 frame 0 keeps abi
   models tenth
 ```
 
-Compilers often replace a division by a constant with a multiplication and a shift. Write the division in the model. Pass 1 turns the program's multiplication back into a division. `a / 10` and `a % 10` are unsigned. For signed values write `a.sdiv 10` and `a.srem 10`, which round toward zero as C does.
+Compilers often replace a division by a constant with a multiplication and a shift. Write the division in the model. Pass 1 turns the program's multiplication back into a division. `a / 10` and `a % 10` are unsigned. For signed values write `a.sdiv 10` and `a.srem 10`, which round toward zero as C does. On `a.toInt`, `/` and `%` are not those of C. With a positive divisor, `/` rounds down and `%` is never negative: `-3 / 2` is -2, in C it is -1. For unsigned `a`, rounding up with `(a + 9) / 10` is wrong for the 9 largest numbers, because the sum wraps. The pass message does not report that this sum wraps.
 
 If the program divides by 10 and the model by 11, the goal `a / 10#32 = a / 11#32` remains. The left side comes from the program, the right side from the model.
 

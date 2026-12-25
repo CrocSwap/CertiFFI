@@ -1272,6 +1272,19 @@ class SignTests(unittest.TestCase):
         for none in ("x.toInt < y.toInt", "(x - y).toInt < 5", "(x - y).toInt > 5", "(x - y).toNat < 0", "(x + y).toInt < 0"):
             self.assertEqual(matrix.sign_notes(f"def f (x y : U) : Bool := {none}"), [], none)
 
+    def test_division_of_integers(self):
+        """D4066: `/` and `%` on `toInt` round otherwise than in C. A name that `let` binds to `toInt` counts, too."""
+        head = "def f (a b : U32) : U32 := "
+        for body in ("BitVec.ofInt 32 (a.toInt / 10)", "BitVec.ofInt 32 ((a.toInt + 5) % 10)", "BitVec.ofInt 32 ((a + 1).toInt % 7)",
+                     "let s := (a + 4).toInt; BitVec.ofInt 32 (s / 8)", "\n  let s := a.toInt -- x\n  BitVec.ofInt 32 (s / 8)"):
+            self.assertTrue(matrix.divides_integers(head + body), body)
+            self.assertNotIn("`/` on", matrix.unsigned(head + body))
+            self.assertNotIn("`/` means", matrix.unsigned(head + body))
+        for body in ("a / 10", "a.sdiv 10", "BitVec.ofInt 32 (a.toInt.tdiv 10)", "BitVec.ofNat 32 (a.toNat / 10)",
+                     "BitVec.ofNat 32 (a.toInt.toNat / 10)", "let s := a.toInt; let s := a; s / 8", "if a.toInt < 5 then b / 10 else b"):
+            self.assertFalse(matrix.divides_integers(head + body), body)
+        self.assertIn("`/` on words means unsigned", matrix.unsigned(head + "a / 10"))
+
     def test_under_notes(self):
         report = dict(stage="complete", status="pass", abi="scalar", signs=["NOTE  `(x - y).toInt < 0` in f, line 3, looks"],
                       accepted={"certificates": [{"theorem": "Demo.f.certified", "model": "f"}], "claims": ["f: Scalar"]})

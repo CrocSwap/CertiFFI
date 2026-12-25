@@ -949,7 +949,7 @@ def files(report):
             f"CertiFFI commit {f['head']}{local}.\n")
 
 
-_NARROW = re.compile(r"^certify(?:\w+\.)*(\w+)\(.*\)returns(?:\w+:)?[UI](8|16|32)@x(\d+)")
+_NARROW = re.compile(r"^certify(?:\w+\.)*(\w+)\(.*\)returns(?:\w+:)?([UI])(8|16|32)@x(\d+)")
 
 
 def narrow(report):
@@ -959,8 +959,8 @@ def narrow(report):
     return "".join(f"{'For ' + fn + ', t' if several else 'T'}his pass checks only {f'W{reg}, ' * (bits == '32')}the low {bits} bits of X{reg}. "
                    f"Bits {bits} to 63 of X{reg} are not checked. {result_regs.wider(bits, reg)} "
                    "If your function returns a small struct, another field can be there."
-                   + result_regs.seen(bits, fn in scalars) + "\n"
-                   for fn, bits, reg in found)
+                   + result_regs.seen(bits, fn in scalars) + result_regs.BOOL * (kind + bits == "U8") + "\n"
+                   for fn, kind, bits, reg in found)
 
 
 # M1 (D3968, R3 last-words.md): a plain 64-bit argument may be a pointer in the source. U, W and BitVec 64 are the
@@ -1216,6 +1216,12 @@ def own_notes(own, wraps_places=()):
     return lines
 
 
+# R3 last-package.txt no. 4.
+ROUNDS = ("In your model, `/` or `%` works on `toInt`. For a negative number the result can differ from C: `-3 / 2` is -2 and "
+          "`-3 % 2` is 1, in C both are -1. If you meant the results of C, "
+          "write `a.sdiv b` and `a.srem b` on the words. But on words, a sum or a product can wrap before it is divided.")
+
+
 def sign_notes(text):
     """Rows 52 and 71: one NOTE for each test of the sign of a difference, in the definitions of the author file."""
     out = []
@@ -1243,10 +1249,19 @@ def sign_notes(text):
     return out
 
 
-def _divides_words(piece):
-    """The signs `/` and `%` in a piece, without those whose left operand shows an integer or a list's length:
-    `a.toInt / 10`, `(a.toInt + 5) / 10`, `xs.length / 2`. In `(a / 10).toInt` the division is one of words."""
-    found = set()
+# A name that `let` or `have` binds to an integer: `let s := (a + 4).toInt`.
+_INTEGER = re.compile(r"\b(?:let|have)\s+([^\W\d][\w']*)\s*(?::[^=;\n]*)?:=\s*([^;\n]*)")
+
+
+def _integers(line, known):
+    """`known` with the names that this line binds: a name is an integer if its value ends with `.toInt`."""
+    for m in _INTEGER.finditer(line):
+        known = (known | {m[1]}) if re.search(r"\.toInt\)*\s*$", m[2]) else known - {m[1]}
+    return known
+
+
+def _divisions(piece, integers=frozenset()):
+    """(sign, left operand, whether the operand is a natural number or an integer) for each `/` and `%`."""
     for m in re.finditer(r"(?<![/\\])/(?![/\\])|%", piece):  # not `/\` and `\/`
         left = piece[:m.start()].rstrip()
         i, depth = len(left), 0
@@ -1265,10 +1280,32 @@ def _divides_words(piece):
         applied = re.search(r"[\w'\])]$", left[:i].rstrip())  # `BitVec.ofInt 64 a.toInt / 10` divides a word
         number = re.search(r"\.(toInt|length|size)\)*$", operand) or (
             operand.endswith(")") and re.search(r"\.(toInt|length|size)\b", operand)
-            and not re.search(r"\bof(Int|Nat)\b", operand))
-        if applied or not number:
-            found.add(m[0])
-    return found
+            and not re.search(r"\bof(Int|Nat)\b", operand)) or operand.strip("()") in integers
+        yield m[0], operand, bool(number and not applied)
+
+
+def _divides_words(piece, integers=frozenset()):
+    """The signs `/` and `%` in a piece, without those whose left operand shows an integer or a list's length:
+    `a.toInt / 10`, `(a.toInt + 5) / 10`, `xs.length / 2`. In `(a / 10).toInt` the division is one of words."""
+    return {sign for sign, _, number in _divisions(piece, integers) if not number}
+
+
+def divides_integers(text):
+    """Whether a definition divides an integer that `toInt` gives with `/` or `%`, which round otherwise than C."""
+    keep, integers = False, frozenset()
+    for line in typed_spec._headers(text).split("\n"):
+        if re.match(r"\s*(def|abbrev)\b", line):
+            keep, integers = True, frozenset()
+        elif re.match(r"\s*(certify|layout|theorem|namespace|end|open|section|record)\b", line):
+            keep = False
+        if not keep or re.search(r"\b(decreasing_by|termination_by)\b", line):
+            continue
+        integers = _integers(line, integers)
+        for piece in _PIECES.split(line.replace("|||", " ")):
+            for _, operand, number in _divisions(piece, integers):
+                if number and (operand.strip("()") in integers or re.search(r"\.toInt\b(?!\.(?:toNat|natAbs)\b)", operand)):
+                    return True
+    return False
 
 
 def unsigned(text):
@@ -1276,22 +1313,23 @@ def unsigned(text):
     natural numbers, `/` and `%` on a word, a shift right, `ult`, `ule`, `udiv` and `umod`. Signed:
     `slt`, `sle`, `toInt`, `sshiftRight`, `sdiv`, `srem`, `smod`."""
     code = typed_spec._headers(text)
-    keep, lines, nat = False, [], set()
+    keep, lines, nat, integers = False, [], set(), frozenset()
     for line in code.split("\n"):
         if re.match(r"\s*(def|abbrev)\b", line):
-            keep, nat = True, set()
+            keep, nat, integers = True, set(), frozenset()
         elif re.match(r"\s*(certify|layout|theorem|namespace|end|open|section|record)\b", line):
             keep = False
         if keep and line.strip():
             for m in _NAT_NAMES.finditer(line):
                 nat |= set(m[1].split())
-            lines.append((line.strip(), frozenset(nat)))
+            integers = _integers(line, integers)
+            lines.append((line.strip(), frozenset(nat), integers))
     found = set()
-    for line, natural in lines:
+    for line, natural, integers in lines:
         if not re.search(r"\b(decreasing_by|termination_by|theorem)\b", line):
             for piece in _PIECES.split(line.replace("|||", " ")):
                 # D4035, R1 0014: `/` and `%` before the natural numbers' `continue`, so `a.toNat / 10` keeps its hint.
-                found |= _divides_words(piece)
+                found |= _divides_words(piece, integers)
                 if _NATURAL.search(piece) or any(re.search(
                         rf"(?<![\w.']){re.escape(n)}\s*(?:<=|>=|≤|≥|<|>)|(?:<=|>=|≤|≥|<|>)\s*{re.escape(n)}(?![\w'])",
                         piece) for n in natural):
@@ -1506,6 +1544,7 @@ def passed(report):
             f"{DEPENDS}\n"
             f"{pointers(report)}"
             + (report["unsigned"] + "\n" if report.get("unsigned") else "")
+            + (ROUNDS + "\n" if report.get("rounds") else "")
             + (BY_ZERO + "\n" if report.get("divides") else "")
             + (SHIFTS + "\n" if report.get("shifts") else "")
             + f"{notes(report)}"
@@ -2057,6 +2096,10 @@ def main():
             result["signs"] = sign_notes(user.read_text())
         except Exception:  # D4045: a note never changes a verdict.
             result["signs"] = []
+        try:
+            result["rounds"] = divides_integers(user.read_text())
+        except Exception:  # D4045: a note never changes a verdict.
+            result["rounds"] = False
         try:
             result["own"] = own_lines(user.read_text())
         except Exception:  # D4045: a note never changes a verdict.

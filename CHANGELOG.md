@@ -29,7 +29,10 @@
   `uint8_t` function can promise 300 where the caller sees 44. If you have a pass for a scalar function that returns 8
   or 16 bits, check it, and certify the function again with the right width. For loops over arrays, tables and searches
   there is no such clause; there the caller sees only the low 8 or 16 bits of the certified value. The pass message now
-  warns about this.
+  warns about this. If you have a pass with `returns U32`, check that your function does not return more than 32 bits. If it
+  does, the caller also reads bits that the pass has not checked. Then certify the function again with `returns x0`.
+  That checks all 64 bits of X0, but not X1, where a larger result such as a 128-bit number or a Rust `Option` can have
+  a part.
 - The note on wrapping numbers now says that it reads the numbers as unsigned. Before, it only called a number "the
   exact number". For signed numbers, such as a C `int`, that number could be wrong, and it could even be the wrong
   result of the function itself. No pass was wrong. If you relied on such a note for signed numbers, look at the
@@ -49,8 +52,10 @@
   always or never true, such as `a - b < 0`, and the test that was perhaps meant. If a sample input reaches them, it
   also names a subtraction on natural numbers that stops at 0 and the default that `xs[i]!` takes for a missing
   element. It does not look at such a subtraction directly in a comparison or in a definition that carries a proof.
-  It says whether the comparisons and shifts of your model read words as unsigned or as signed numbers. The
+  It says whether the comparisons, shifts and divisions of your model read words as unsigned or as signed numbers. The
   hints never change the result of the check.
+- **The pass message warns about more places where a model can differ from what you meant:** `/` and `%` on `toInt`
+  numbers, and a `bool` result. These are text searches or general sentences and do not find every case.
 - **The tool passed some program files that it should have refused.** In these files a load segment without file bytes
   (`FileSiz` 0 in `readelf -lW`) starts on a page that holds code of the certified function. Linux replaces that page
   when it loads the file, so the code that we checked is no longer there. The theorem itself is true, but it assumes

@@ -22,6 +22,11 @@ BYTE = ("If its return type has only 8 bits, such as `uint8_t`, the caller sees 
         "a certified 300 is 44. Then use `returns U8`.")
 
 
+# R3 last-package.txt no. 6.
+BOOL = (" If your function returns a C or Rust `bool`, the value must be 0 or 1. The tool does not check that your model "
+        "gives only these. Check this yourself.")
+
+
 def wider(bits, reg):
     """What a caller reads if its return type has more bits than the clause (reader no. 31, R3 633d)."""
     kinds, clauses = {"8": ("`uint16_t` or `int`", "`returns U16`, `returns U32` or "),

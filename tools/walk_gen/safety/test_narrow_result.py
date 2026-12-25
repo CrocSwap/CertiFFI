@@ -51,7 +51,7 @@ class NarrowResultTests(unittest.TestCase):
     def test_message(self):
         """W0 has 32 bits, so the line may not call the low 8 bits W0."""
         for bits, first, after in (
-                (8, self.U8, ""), (16, self.U16, " " + result_regs.BYTE),
+                (8, self.U8, result_regs.BOOL), (16, self.U16, " " + result_regs.BYTE),
                 (32, self.U32, " " + result_regs.BYTES + result_regs.BYTES_USE)):
             report = {"accepted": {"certificates": [1], "interface": [f"certifyDemo.f(x:U@x0)returnsU{bits}@x0frame0"]}}
             self.assertEqual(matrix.narrow(report), first + self.STRUCT + after + "\n")
@@ -60,7 +60,7 @@ class NarrowResultTests(unittest.TestCase):
         two = {"accepted": {"certificates": [1, 2], "interface": [
             "certifyDemo.mix8(x:U@x0)returnsU8@x0frame0", "certifyDemo.g(x:U@x0)returnsU32@x1frame0"]}}
         other = self.U32.replace("W0", "W1").replace("X0", "X1").replace("x0", "x1")
-        self.assertEqual(matrix.narrow(two), "For mix8, t" + self.U8[1:] + self.STRUCT + "\nFor g, t" + other[1:] + self.STRUCT
+        self.assertEqual(matrix.narrow(two), "For mix8, t" + self.U8[1:] + self.STRUCT + result_regs.BOOL + "\nFor g, t" + other[1:] + self.STRUCT
                          + " " + result_regs.BYTES + result_regs.BYTES_USE + "\n")
         search = {"abi": "search", "accepted": {"certificates": [1], "interface": [
             "certifyDemo.find(a:roArrayU8@x0lengthx2)returnsU32@x0frame0"]}}

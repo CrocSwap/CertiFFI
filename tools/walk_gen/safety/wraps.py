@@ -330,7 +330,8 @@ def _message(found):
     if not wraps:
         lines.append(f"No {'other ' * bool(quiet or skipped)}wrapping found in + - * ^, `sum` or `BitVec.ofNat`, "
                      f"of the kinds that this check looks for, on {found['inputs']} sample inputs for each model. "
-                     + LIMIT + " It does not report every case: for example, not `x + 1` at the largest value, not "
+                     + LIMIT + " It does not report every case: for example, not `x + 1` at the largest value or "
+                     "`x + 9` close to it, not "
                      "`x - 100` for an `x` below 100 (the result is then a very large number), not a number that "
                      "`setWidth` cuts, and not bits lost by a shift. The certificate itself covers every input, "
                      "also those for which the model wraps.")
