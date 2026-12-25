@@ -356,5 +356,11 @@ theorem pickInterrupted (D : DeploymentConstraints record.os) (C : ChipMemConfig
       simp only [e, ans, x0, x1]; decide +kernel
     refine Eq.trans ?_ dv
     exact (congrFun (congrArg (fun q : OSWitness.Machine.UserRegs => q.gpr) same'.regs) ⟨0, by decide⟩).symm
+/--
+info: 'CertiFFI.Programs.Signer.Runtime.EntryCard.Interrupted.Caller.pickInterrupted' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+-/
+#guard_msgs in
 #print axioms pickInterrupted
 end CertiFFI.Programs.Signer.Runtime.EntryCard.Interrupted.Caller
