@@ -127,6 +127,13 @@ elab "register_site " kit:ident ", " sub:ident ", " ref:ident ", " act:ident : t
         · exact ReadyAt.fault
         apply ReadyAt.directOpen small))
     else `(tactic| (apply ReadyAt.atCases small $ref $act _ hc (x := $x); apply ReadyAt.directOpen small))
+  -- A flag-setting form that also writes a register: `Direct.setOver`, see there.
+  let flags := match name with
+    | .str _ s => ["Adds","Subs","Adcs","Sbcs","Ands","Bics"].contains s
+    | _ => false
+  let write ← if flags && w % 32 != 31 then
+      `(tactic| first | apply Direct.setOver | apply Direct.setUser)
+    else `(tactic| apply Direct.setUser)
   evalTactic (← `(tactic| (
     have st : Static regLimits $data := Limits.ofTest (by decide +kernel)
     refine ⟨_,$data,regLimits,$x,rfl,st,by decide +kernel,
@@ -136,8 +143,9 @@ elab "register_site " kit:ident ", " sub:ident ", " ref:ident ", " act:ident : t
       fun l hl => $sub (openReads_mono st.reads hl)
     $step:tactic
     repeat' first | apply Direct.done | apply Direct.bump
-                  | apply Direct.setUser | apply Direct.set
-                  | apply Direct.test | exact fun _ _ => rfl | exact fun _ _ _ => rfl
+                  | $write:tactic | apply Direct.set
+                  | apply Direct.test | exact fun _ => rfl | exact fun _ _ => rfl
+                  | exact fun _ _ _ => rfl
                   | decide +kernel)))
 
 end CertiFFI.Card.Interrupt.Entry

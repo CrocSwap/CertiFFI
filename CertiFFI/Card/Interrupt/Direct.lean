@@ -45,6 +45,25 @@ theorem setUser {gpr sp} {n z c v : Regs → BitVec 1} {fp : Footprint}
     (h : Direct p) : Direct (.setRegs (fun _ r => userWrite gpr sp n z c v r) fp p) :=
   .set ok (fun _ _ _ => rfl) (fun b _ r => userWrite_free hg hs hn hz hc hv b r) h
 
+/-- A register write on top of a flag update `f`, as the flag-setting forms do it. `setUser`
+alone makes the kernel compare the register file after the flag update with the one before it,
+field by field; where that fails on a flag it computes the flag, and with a large constant
+operand (`subs` with an immediate, `sbcs` with the zero register) that does not end. Here the
+flag update is compared with `userWrite` once, over the same register file. -/
+theorem setOver {f : Regs → Regs} {gpr : Regs → Vector (BitVec 64) 31} {sp : Regs → BitVec 64}
+    {n z c v : Regs → BitVec 1} {fp : Footprint}
+    (ok : ∀ l ∈ fp, l ∈ replayWrites)
+    (hf : ∀ r, f r = userWrite (fun r => r.gpr) (fun r => r.SP_EL0) n z c v r)
+    (hg : ∀ b r, gpr (setBtype b r) = gpr r) (hs : ∀ b r, sp (setBtype b r) = sp r)
+    (hn : ∀ b r, n (setBtype b r) = n r) (hz : ∀ b r, z (setBtype b r) = z r)
+    (hc : ∀ b r, c (setBtype b r) = c r) (hv : ∀ b r, v (setBtype b r) = v r)
+    (h : Direct p) :
+    Direct (.setRegs (fun _ r => {f r with gpr := gpr r, SP_EL0 := sp r}) fp p) := by
+  have e : (fun (_ : State) r => {f r with gpr := gpr r, SP_EL0 := sp r}) =
+      (fun _ r => userWrite gpr sp n z c v r) := by
+    funext _ r; rw [hf]; rfl
+  rw [e]; exact .setUser ok hg hs hn hz hc hv h
+
 theorem bump {i : Nat} (h : Direct p) : Direct (.bump i p) :=
   ⟨⟨.bump h.tail.1,.bump h.tail.2.1,.bump h.tail.2.2⟩,.bump h.writes,.bump h.blind,
     .bump (J := fun _ => True) (fun _ _ _ _ _ => trivial) h.fits⟩
