@@ -647,6 +647,7 @@ def plusOne (x : U) : U := if small (x.setWidth 8) (x.setWidth 32) then x + 1 el
         """Row 74 (D4131): the number is a calculation, a name or the argument of a function."""
         always = "toInt on BitVec 32 lies between -2147483648 and 2147483647, so the comparison with {} always gives the same answer"
         counts = "{} counts as {} in this signed comparison on BitVec 32"
+        ends = "BitVec 32 as a signed number lies between -2147483648 and 2147483647, so the comparison with {} always gives the same answer"
         big, small = 2 ** 31, -2 ** 31
         said = [("x.toInt < 2 ^ 31", always.format(big)), ("x.toInt ≥ 65536 * 32768", always.format(big)),
                 ("x.toInt < ((1 <<< 31 : Nat) : Int)", always.format(big)), ("x.toInt < LIMIT", always.format(big)),
@@ -658,12 +659,16 @@ def plusOne (x : U) : U := if small (x.setWidth 8) (x.setWidth 32) then x + 1 el
                 ("2147483647 ≥ x.toInt", always.format(big - 1)), ("2147483647 < x.toInt", always.format(big - 1)),
                 ("x.toInt < -2147483648", always.format(small)), ("x.toInt ≥ -(2 ^ 31)", always.format(small)),
                 ("-2147483648 > x.toInt", always.format(small)), ("-2147483648 ≤ x.toInt", always.format(small)),
-                ("x.slt (65536 * 65535)", counts.format(65536 * 65535, -65536))]
+                ("x.slt (65536 * 65535)", counts.format(65536 * 65535, -65536)),
+                ("x.sle 2147483647", ends.format(big - 1)), ("x.sle (2 ^ 31 - 1)", ends.format(big - 1)),
+                ("(2147483647#32).slt x", ends.format(big - 1)), ("x.slt (-(2 ^ 31))", ends.format(small)),
+                ("BitVec.sle (-2147483648) x", ends.format(small))]
         silent = ["x.toInt < 2 ^ 31 - 1", "x.toInt < 2 ^ 30", "x.toInt ≥ 2147483647", "2147483647 > x.toInt",
                   "2147483647 ≤ x.toInt", "x.toInt ≤ 2147483646", "x.toInt > 2147483646", "x.toInt ≤ 127", "x.toInt > 127",
                   "x.toInt ≤ -2147483648", "x.toInt > -2147483648", "-2147483648 < x.toInt", "-2147483648 ≥ x.toInt",
                   "x.toInt < -2147483647", "x.toInt ≥ -2147483647", "x.toInt ≥ -128", "x.toInt < -128", "x.toInt + 1 < 2 ^ 31", "x.toNat < 2 ^ 31",
-                  "x.slt (-1)", "x.slt (-(2 ^ 31))", "x.slt (1 <<< 30)", "x.slt LESS", "x.slt (0 - 5)", "x.ult (2 ^ 31)",
+                  "x.slt 2147483647", "(2147483647#32).sle x", "x.sle (-(2 ^ 31))", "BitVec.slt (-2147483648) x",
+                  "x.sle 2147483646", "(2147483646#32).slt x", "x.slt (-1)", "x.slt (1 <<< 30)", "x.slt LESS", "x.slt (0 - 5)", "x.ult (2 ^ 31)",
                   "x.toInt < y.toInt", "below x.toInt 7", "(x.signExtend 64).toInt < 2 ^ 31"]
         text = (HEAD + "abbrev U32 := BitVec 32\ndef LIMIT : Int := 2 ^ 31\ndef TOP : U32 := 1 <<< 31\ndef LESS : U32 := -5\n"
                 "def below (a b : Int) : Bool := a < b\n")
