@@ -271,7 +271,7 @@ Every offset and the stride must be multiples of the corresponding field size. P
 
 ## Structs behind pointers, read only
 
-Use `roStruct` for a function that gets the address of a struct, reads fields and returns one number. Branches are fine. Loops, calls, a stack frame and writing are not supported. We have tested this with C, compiled with gcc and clang. No Rust function has passed a complete check of this form yet.
+Use `roStruct` for a function that gets the address of a struct, reads fields and returns one number. Branches are fine. Loops, calls, a stack frame and writing are not supported. We have tested this with small functions only: in C, compiled with gcc and clang, and three in Rust, compiled with rustc -O2. With gcc -O2 these passed, among others: the sum of two array elements, a test whether a point `x`, `y` lies in a rectangle (four conditions, compiled to branches), the sum over three pointers that may each be NULL, and a function on a struct with 64 fields and 65536 bytes. One function that rounds up to a multiple of 4 passed in pass 2 with a short proof. The Rust functions return a field behind an `Option<&Token>`, multiply the difference of two fields by a number, and add a field of two `Option<&Token>`. A small function can still be too much for the tool, for example one Rust function with four conditions joined by `&&`, see [If it is refused](#if-it-is-refused). The three Rust runs took 3 to 4 minutes each on our GB10 and used just under 8 GB of memory, so use a computer with more than 8 GB.
 
 **1. The function.** Save this as `token.c` in your input directory and build it there, on an AArch64 Linux machine.
 
@@ -319,7 +319,7 @@ certify Demo.token_len (t : roStruct Token @ x0 or null) returns U32 @ x0 frame 
 
 `frame 0` means that the function uses no stack memory. `keeps abi` means that it gives back the registers that its caller relies on.
 
-`or null` means that the caller may pass NULL. The model then has two cases: `some t` for a struct and `none` for NULL. Without `or null` the model gets the struct itself: `def len (t : Token) : BitVec 32 := t.len`.
+`or null` means that the caller may pass NULL. The model then has two cases: `some t` for a struct and `none` for NULL. Without `or null` the model gets the struct itself: `def len (t : Token) : BitVec 32 := t.len`. In Rust, write `or null` for an `Option<&Token>`, where `None` is NULL, and leave it out for a `&Token`.
 
 **4. The check.** Run it in the root of the CertiFFI checkout. `FROZEN` is the full commit hash of the checkout, `D` the absolute path of your input directory.
 
