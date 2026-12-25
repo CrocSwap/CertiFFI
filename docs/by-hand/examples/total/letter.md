@@ -6,7 +6,7 @@ I wrote the model, and nobody else has checked that it says what you asked for. 
 
 **What the caller must supply.** x0 is a multiple of 8 and not 0. All 16 bytes from x0 on are ordinary memory that is present and that the program can read, and they end at or below 2^55. The code is in memory at its address with exactly the bytes named below. During the call no other thread, process, signal handler or device changes this memory. If another thread or process writes it before or after the call, it must be handed over properly, for example with a lock. The return address is in x30, is below 2^55 and lies outside the code.
 
-**Afterwards.** x2 to x30, the stack pointer, all memory below 2^55 that the program can read, and the lower 128 bits of V0 to V31 are as before. x0 holds the result. The code also overwrites x1, and the theorem says nothing about x1. Nothing is said about the condition flags and the upper bits of the SVE registers.
+**Afterwards.** In that run, x2 to x30, the stack pointer, all memory below 2^55 that the program can read, and the lower 128 bits of V0 to V31 are as before. x0 holds the result. The code also overwrites x1, and the theorem says nothing about x1. Nothing is said about the condition flags and the upper bits of the SVE registers.
 
 **How the values are read.** count is the 4 bytes at x0 and price the 8 bytes at x0 + 8, both unsigned and little-endian. The 4 bytes between them may hold anything. If the exact product is 2^64 or more, the upper part is lost.
 
@@ -16,4 +16,4 @@ I wrote the model, and nobody else has checked that it says what you asked for. 
 
 **Example.** With count = 3, price = 7 and all bits set in the 4 bytes between them, at address 4096, the result is 21. This is a state of the library's model, not a measurement on a computer. It shows that the conditions can hold together.
 
-This is a Lean theorem, not a pass of the CertiFFI tool: `OpenDoor.total.result`, with the axioms propext, Classical.choice and Quot.sound. A new Lean kernel has checked it again. For a pass, a separate program also builds the expected statement itself and compares it with the one proved. That was not done here.
+This is a Lean theorem, not a pass of the CertiFFI tool: `OpenDoor.total.result`, with the axioms propext, Classical.choice and Quot.sound. A new Lean kernel has checked it again. For a pass, a separate program also builds the expected statement itself and compares it with the one proved. That was not done here. A pass would also cover every run without interruption. This theorem speaks of one.

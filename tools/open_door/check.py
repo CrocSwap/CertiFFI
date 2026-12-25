@@ -7,8 +7,10 @@ DIR/OpenDoor/NAME.lean and DIR/OpenDoor/NAME/{Paths,Proof,Example}.lean must exi
 OpenDoor.NAME.result, the example is OpenDoor.NAME.Example.runs. Exit status 0 means that judge.lean has found:
 
 * a new kernel accepts every declaration of the four files, on top of the library;
-* OpenDoor.NAME.code holds the address and the instructions of the function in the program file;
-* the statement of `result` mentions this code, and `runs` has no condition and uses `result`;
+* OpenDoor.NAME.code holds the address and the instructions of the function in the program file, decoded as the library
+  decodes them, and the alignments that listing.py finds;
+* the statement of `result` names this code, `result` is among the theorems below `runs`, and the type of `runs` is not of
+  the form "if ..., then ...". Whether the statement says something useful about the code is for a reader to see;
 * both rest on the three standard axioms only.
 
 It is not a pass of the tool. Nothing here judges whether the statement says what was asked for.
@@ -30,6 +32,8 @@ REFUSED = re.compile(r"#eval|(?<![\w.])(?:run_cmd|run_elab|run_meta|run_tac|by_e
                      r"declare_syntax_cat|initialize|builtin_initialize|unsafe|implemented_by|extern|csimp|native_decide|"
                      r"bv_decide|axiom|sorry|admit)(?![\w.])|skipKernelTC|ofReduceBool")
 ROOT = pathlib.Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT))
+from tools.open_door import listing  # noqa: E402
 
 
 def function(data, name):
@@ -90,11 +94,22 @@ def strangers(folder):
     return [p for p in folder.rglob("*.olean*") if p.relative_to(folder).parts[0] != "OpenDoor"]
 
 
-def judge(command, folder, name, address, words):
+def written(elf, name):
+    """What listing.py writes for this function, and the alignment of each access in it."""
+    _, text = listing.describe(elf, name)
+    if text is None:
+        raise SystemExit("ERROR: the library has no name for an instruction of this function, so there is no listing")
+    count, = map(int, re.findall(r"^  count := (\d+)$", text, re.M))
+    line, = re.findall(r"^def width .*$", text, re.M)
+    known = {int(i): int(w) for i, w in re.findall(r"if i = (\d+) then (\d+) else", line)}
+    return text, [known.get(i, 1) for i in range(count)]
+
+
+def judge(command, folder, name, address, words, widths):
     if found := strangers(folder):
         raise SystemExit(f"NOT CHECKED: {found[0]} is a compiled file outside OpenDoor/. Remove it")
     status, text = run([*command, "--run"], folder, ROOT / "tools/open_door/judge.lean", name, str(folder), str(address),
-                       ",".join(map(str, words)))
+                       ",".join(map(str, words)), ",".join(map(str, widths)))
     try:
         result = json.loads(text.strip().splitlines()[-1])
     except (IndexError, ValueError):
@@ -117,6 +132,9 @@ def main():
     data = opts.elf.read_bytes()
     address, words = function(data, name)
     files = sources(folder, name)
+    text, widths = written(opts.elf, name)
+    if files[0].read_text(encoding="utf-8") != text:
+        raise SystemExit(f"NOT CHECKED: {files[0].relative_to(folder)} is not what `listing` writes for this program file. Run `listing` again")
     command = opts.lean.split() if opts.lean else lean_command(folder)
     for file in files:
         # Nothing that an earlier run left behind may count.
@@ -128,15 +146,15 @@ def main():
         if status:
             print(text)
             raise SystemExit("NOT CHECKED: Lean does not accept this file")
-    result = judge(command, folder, name, address, words)
-    print(f"\nTHE STATEMENT, OpenDoor.{name}.result:\n{result['statement']}\n\nDEFINITIONS THAT IT USES:")
+    result = judge(command, folder, name, address, words, widths)
+    print(f"\nTHE STATEMENT, OpenDoor.{name}.result:\n{result['statement']}\n\nWHAT IT USES FROM THE FILES:")
     print("\n".join(result["definitions"]) or "none")
     print(f"\nTHE EXAMPLE, OpenDoor.{name}.Example.runs:\n{result['example']}\n\nAXIOMS: {', '.join(result['axioms']) or 'none'}")
     claim = (f"The statement applies {result['claim']} of the library. It holds only under the conditions of that claim. "
              "Read \"What a pass means and assumes\" in docs/MATRIX.md." if result["claim"] else
-             "The statement is not one of the library's claims. Nobody has checked what it leaves out.")
+             "The statement is not one of the library's claims about this code. Nobody has checked what it leaves out.")
     print(f"\nCHECKED, NOT A PASS: a new kernel accepts the proof of the statement above. Nobody has compared the statement "
-          f"with the request.\n{claim}\nThe statement mentions OpenDoor.{name}.code. The kernel has compared this code with the "
+          f"with the request.\n{claim}\nThe statement names OpenDoor.{name}.code. The kernel has compared this code with the "
           f"{len(words)} instructions at {address:#x} that this script read from the program file, sha256 {hashlib.sha256(data).hexdigest()}.")
 
 

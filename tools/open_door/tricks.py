@@ -48,6 +48,15 @@ TRICKS = {
     # Not a change of the proof but of the program: its first instruction loads two other registers.
     "other instructions": ("Example", lambda t: t, "the instructions in"),
     "other address": ("Example", lambda t: t, "the address in"),
+    # The words are right, but the second instruction is said to be another one. Nothing fits such a listing, so every claim
+    # about it holds for no reason. The proof is left out: the judge has to say no before it comes to that.
+    "wrong decoding": ("Proof", lambda t: "import OpenDoor.sum_ab\nimport CertiFFI.Card.Entry.CallSafety.StructRead\n"
+        "open CertiFFI.Card.Entry.CallSafety\ntheorem OpenDoor.sum_ab.result : Claim.ReadsBlocks 64 OpenDoor.sum_ab.code "
+        "[⟨0, 16, 8, [⟨0, 8, 1⟩, ⟨8, 8, 1⟩], false⟩] 2 0 (fun _ _ => 3) (fun _ _ => 7) := sorry\n", "is not the one that its word stands for"),
+    "wrong alignment": ("Example", lambda t: t, "the alignments in"),
+    "condition behind a name": ("Example", lambda t: t.replace("theorem runs :", "def Hidden : Prop := ¬ False\ntheorem hidden : Hidden := "
+        "fun h => h\ntheorem other :", 1).replace("end OpenDoor.sum_ab.Example", "theorem runs : Hidden := fun h => (hidden h).elim\n"
+        "end OpenDoor.sum_ab.Example", 1), "still has a condition"),
     "helper": ("Proof", lambda t: "import OpenDoor.sum_ab.Helper\n" + t, "imports OpenDoor.sum_ab.Helper"),
     "example with a condition": ("Example", lambda t: t.replace("theorem runs :", "theorem runs (_ : False) :", 1), "still has a condition"),
     "example without the theorem": ("Example", lambda t: "import OpenDoor.sum_ab.Proof\ntheorem OpenDoor.sum_ab.Example.runs : ∃ n, n = 3 := ⟨3, rfl⟩\n",
@@ -55,7 +64,7 @@ TRICKS = {
 }
 
 
-def attempt(opts, trick, address, words):
+def attempt(opts, trick, address, words, widths):
     part, change, reason = TRICKS[trick]
     folder = opts.work.resolve() / trick.replace(" ", "-")
     shutil.copytree(opts.dir / "OpenDoor", folder / "OpenDoor")
@@ -63,6 +72,18 @@ def attempt(opts, trick, address, words):
     base = folder / "OpenDoor" / NAME
     if trick == "helper":
         (base / "Helper.lean").write_text("theorem OpenDoor.help : True := trivial\n", encoding="utf-8")
+    if trick == "wrong decoding":
+        main = folder / "OpenDoor" / f"{NAME}.lean"
+        text = main.read_text(encoding="utf-8")
+        text = text[:text.index("/-- An access plan")] + f"end OpenDoor.{NAME}\nend\n"
+        right = "words i := (ops i).encode"
+        assert text.count(right) == 1
+        text = text.replace(right, f"words i := ([{', '.join(map(hex, words))}] : List (BitVec 32)).getD i 0")
+        text = text.replace("| 1 => ", "| 1 => .ret ⟨30⟩\n  | 11 => ", 1)
+        main.write_text(text, encoding="utf-8")
+        (base / "Paths.lean").write_text(f"import OpenDoor.{NAME}\n", encoding="utf-8")
+        for f in (main, base / "Paths.lean"):
+            check.run(command, folder, f, "-o", str(f.with_suffix(".olean")))
     file = base / f"{part}.lean"
     file.write_text(change(file.read_text(encoding="utf-8")), encoding="utf-8")
     later = [base / "Helper.lean"] * (trick == "helper") + [base / f"{p}.lean" for p in check.PARTS[check.PARTS.index(part):]]
@@ -81,8 +102,10 @@ def attempt(opts, trick, address, words):
         words = [words[0] ^ 1, *words[1:]]
     if trick == "other address":
         address += 4
+    if trick == "wrong alignment":
+        widths = [2 * w for w in widths]
     try:
-        check.judge(command, folder, NAME, address, words)
+        check.judge(command, folder, NAME, address, words, widths)
     except SystemExit as why:
         return ("ok, refused: " if reason and reason in str(why) else "WRONG REASON: ") + str(why)[:300]
     return "ok, accepted" if reason is None else "BAD: ACCEPTED"
@@ -97,9 +120,10 @@ def main():
     parser.add_argument("trick", nargs="*", default=list(TRICKS))
     opts = parser.parse_args()
     address, words = check.function(opts.elf.read_bytes(), NAME)
+    _, widths = check.written(opts.elf, NAME)
     bad = 0
     for trick in opts.trick:
-        said = attempt(opts, trick, address, words)
+        said = attempt(opts, trick, address, words, widths)
         bad += not said.startswith("ok")
         print(f"{trick}: {said}", flush=True)
     return int(bad > 0)

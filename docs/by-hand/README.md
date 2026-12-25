@@ -31,11 +31,11 @@ Four complete examples of the long way are in [examples](examples), each with pr
 | [set_b](examples/set_b) | `p->b = v;` | a store, and a statement of our own |
 | [draw](examples/draw) | a loop over the fields of a struct | branches and a loop |
 
-The tool itself may accept `total` and `sum_ab` today. They are here because they are easy to read.
+The tool itself accepts `total` and `sum_ab`. They are here because they are easy to read. For such a function use the tool.
 
 ## 1. Is it really refused, and why?
 
-Run the tool with the closest `certify` line in [MATRIX.md](../MATRIX.md). If it passes, stop. A pass rests on more than your theorem will: a separate program builds the expected statement itself and compares it with the one proved.
+Run the tool with the closest `certify` line in [MATRIX.md](../MATRIX.md). If it passes, stop. A pass has more than your theorem will. A separate program builds the expected statement itself and compares it with the one proved. And a pass holds for every run without interruption, not only for one, and it tries a second theorem for calls that Linux interrupts.
 
 If it refuses, **read the reason first.** There are two kinds.
 
@@ -48,7 +48,7 @@ Not supported here: calls of other functions (the tool itself accepts some of th
 
 ## 2. Numbers only: let the tool ask the questions
 
-Take this way if the function takes numbers in registers, returns one number, calls nothing, and loads and stores nothing. It may have any number of loops. The result must have 64 bits (`returns x0`), and the function must not use the stack (`frame 0`). The tool refuses anything else by name.
+Take this way if the function takes numbers in registers, returns one number, calls nothing, and loads and stores nothing. It may have any number of loops. There are more limits, for example for a branch that uses a condition from before the loop. The tool names each when it refuses. The result must have 64 bits (`returns x0`), and the function must not use the stack (`frame 0`).
 
 An argument can be narrower, such as `(n : (BitVec 32) @ x1)`. Your model then gets only its low bits. In `From0` it is still the whole register, and its upper bits can hold anything, so your proof must hold for every value of them.
 
@@ -63,7 +63,7 @@ python3 -B -m tools.walk_gen.safety.matrix --by-hand --elf F --author NAME.lean 
 - **`FromN image v x0 x1 …`** says: a call that stands at instruction N, with these values in these registers, returns `v`. There is one for the start and one for each loop.
 - **`wayK`** are theorems that the tool proves for you. Each goes along one way through the code. `(next : From4 …)` leads to a loop, `(result : … = v)` to the return, `when…` are the branch conditions.
 
-3. Prove `From0` for your model, above the `certify` line. For each loop write one theorem of your own, by induction, **for every start of a round, not only the first.** In [power.lean](examples/power/power.lean) it is `rounds`: from any `r`, `n`, `x` the loop returns `r * x ^ n`. If a loop does not end for some input, the claim is false and has no proof. Don't change the model to get around that. Say so, and name the input.
+3. Prove `From0` for your model, above the `certify` line. For each loop write one theorem of your own, by induction, **for every start of a round, not only the first.** In [power.lean](examples/power/power.lean) it is `rounds`: from any `r`, `n`, `x` the loop returns `r * x ^ n`. If a loop does not end for some input that the certify line allows, the claim is false and has no proof. Don't change the model to get around that. Say so in your answer, and name the input.
 4. Change the last line to `models m by`, write `exact` and your theorem after it, and run the same command again with a new `--out` folder.
 
 The proof is about `BitVec` and `Nat` only. No machine state appears. Tactics that change what Lean reads, new axioms, `sorry`, `native_decide` and `bv_decide` are refused by name.
@@ -81,7 +81,7 @@ A claim text is a Lean definition in `CertiFFI/Card/Entry/CallSafety/Claim.lean`
 `NumberLoop` and `ArrayLoop` give no number of instructions, only that there is one.
 
 A claim text never says:
-- that **every** run goes this way,
+- that **every** run goes this way (the library can prove more from the claim, with `Claim.Always`, but this handbook does not use that yet),
 - anything about a call that an interrupt, a page fault or a signal stops,
 - anything about the condition flags afterwards,
 - that your model is what the person wanted.
@@ -316,7 +316,7 @@ python3 -B -m tools.open_door.check --elf F --function NAME --dir work
 
 If you can't use `lake` there, add `--lean COMMAND`, a command that runs `lean` with the library and with `work` on its search path.
 
-It compiles your files. Then a program of its own reads only the compiled result, without your macros and notations: a new Lean kernel checks every declaration again and compares the instructions with those in the program file. It prints your statement, the definitions that it uses, the example and the axioms, and ends with a line `CHECKED, NOT A PASS: …`. Without this line nothing is checked, and the message says why. Allowed are only the axioms `propext`, `Classical.choice` and `Quot.sound`. `sorryAx` means that something is not proved. `Proof.lean` and `Example.lean` may import only the library, `OpenDoor.NAME`, its `Paths` and its `Proof`. Words such as `macro`, `#eval` or `axiom` are refused, also in a comment.
+It compiles your files. Then a program of its own reads only the compiled result, without your macros and notations: a new Lean kernel checks every declaration of your four files again, on top of the library, and the program compares the instructions with those in the program file. It prints your statement, the definitions that it uses, the example and the axioms, and ends with a line `CHECKED, NOT A PASS: …`. Without this line nothing is checked, and the message says why. Allowed are only the axioms `propext`, `Classical.choice` and `Quot.sound`. `sorryAx` means that something is not proved. `Proof.lean` and `Example.lean` may import only the library, `OpenDoor.NAME`, its `Paths` and its `Proof`. Words such as `macro`, `#eval` or `axiom` are refused, also in a comment.
 
 Lean runs code in a file while it compiles it. Don't use the command on files from somebody whom you don't trust.
 
@@ -332,7 +332,7 @@ Write the letter from [the letter of draw](examples/draw/letter.md). It must hav
 6. **Which code.** Address, number of instructions, sha256 of the program file. The file was read outside Lean. A copy of the code elsewhere, for example inlined into a caller, is not covered. Lean knows nothing of the C text.
 7. **The system.** "What a pass means and assumes" in MATRIX.md lists what the processor, the system, the program and the call must be like. Name at least these: not in a virtual machine, as on many rented servers; all pages of code and data already in memory; no interrupt pending at the start; no debugger. Say whether you tested a computer against the list.
 8. **The example.** Which numbers, and that it is a state of the model.
-9. **What it is.** A Lean theorem, not a pass of the tool, with its name and the names of the axioms. The check command has checked it again in a new kernel. For a pass, a separate program also builds the expected statement itself and compares it with the one proved. That was not done here.
+9. **What it is.** A Lean theorem, not a pass of the tool, with its name and the names of the axioms. The check command has checked it again in a new kernel. For a pass, a separate program also builds the expected statement itself and compares it with the one proved. That was not done here. A pass also says more: see points 2 and 7.
 
 If you did not finish, say in the first sentence what is missing. An honest partial result is worth more than a claim that says too much. **Never write "verified", "safe" or "correct" alone.** Say what is proved.
 
@@ -352,4 +352,4 @@ If you did not finish, say in the first sentence what is missing. An honest part
 | `maximum number of heartbeats` | don't unfold everything. State one register at a time |
 | `sorryAx` in the axioms | an error further up. Repair the first error first |
 
-**Work like this:** change one thing, compile, read the first error. Put `sorry` for the parts that you do later, and see that the rest holds. If a step doesn't move for an hour, go back to the example that is closest and compare line by line. If it still doesn't move, stop and report where you are.
+**Work like this:** change one thing, compile, read the first error. Put `sorry` for the parts that you do later, and see that the rest holds. The check command refuses a file with `sorry`, so compile single files while you work. If a step doesn't move for an hour, go back to the example that is closest and compare line by line. If it still doesn't move, stop and report where you are.

@@ -27,6 +27,7 @@ class CheckTests(unittest.TestCase):
         self.parts.mkdir(parents=True)
         for file in (self.dir / "OpenDoor/f.lean", *(self.parts / f"{p}.lean" for p in check.PARTS)):
             file.write_text("-- nothing\n")
+        (self.dir / "OpenDoor/f.lean").write_text(check.written(self.elf, "f")[0])
 
     def ends(self, work, *args):
         with self.assertRaises(SystemExit) as stop:
@@ -65,6 +66,11 @@ class CheckTests(unittest.TestCase):
         proof.write_text("theorem elaborate : macros.syntax = x.axiom := by decide +kernel -- my_macro\n")
         self.assertEqual(len(check.sources(self.dir, "f")), 4)
 
+    def test_changed_listing(self):
+        file = self.dir / "OpenDoor/f.lean"
+        file.write_text(file.read_text().replace("entry := 0", "entry := 4"))
+        self.assertIn("is not what `listing` writes", self.main()[0])
+
     def test_missing_file(self):
         (self.parts / "Example.lean").unlink()
         self.assertIn("ERROR: missing", self.ends(check.sources, self.dir, "f"))
@@ -83,8 +89,8 @@ class CheckTests(unittest.TestCase):
         good = {"claim": "", "statement": "S", "example": "E", "definitions": [], "axioms": ["propext"], "replayed": 1}
         said, run = self.main(*[(0, "")] * 4, (0, "noise\n" + json.dumps(good)))
         self.assertIn("CHECKED, NOT A PASS", said)
-        self.assertIn("not one of the library's claims", said)
-        self.assertEqual(run.call_args.args[-3:], (str(self.dir), str(PC), f"{ADD},{RET}"))
+        self.assertIn("not one of the library's claims about this code", said)
+        self.assertEqual(run.call_args.args[-4:], (str(self.dir), str(PC), f"{ADD},{RET}", "1,1"))
         for answer in ((1, json.dumps(good)), (0, '{"failed": "no"}'), (1, '{"failed": "no"}'), (0, ""), (1, "crash")):
             said, _ = self.main(*[(0, "")] * 4, answer)
             self.assertTrue(said.startswith("NOT CHECKED"), said)
