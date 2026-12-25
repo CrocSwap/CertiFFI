@@ -59,11 +59,19 @@ def visible(text):
                     f"author file line {number}: unusual invisible character U+{ord(c):04X}")
 
 
+def without_underscore(names):
+    """D4143: `_a` counts as `a`, unless the two stand side by side. The bare `_` stays."""
+    bare = [n.lstrip("_") or n for n in names]
+    return bare if len(set(bare)) == len(set(names)) else list(names)
+
+
 def reordered(certify, parameters):
-    """Names that the header and the model share, if they stand in another order. Else None."""
+    """Names that the header and the model share, if they stand in another order. Else None. Given as they are written."""
     header = re.findall(r"\(([^\s():]+):", certify)
-    ours, theirs = ([n for n in a if n in b] for a, b in ((header, parameters), (parameters, header)))
-    return (ours, theirs) if ours != theirs else None
+    a, b = without_underscore(header), without_underscore(parameters)
+    if [n for n in a if n in b] == [n for n in b if n in a]:
+        return None
+    return [w for w, n in zip(header, a) if n in b], [w for w, n in zip(parameters, b) if n in a]
 
 
 def renamed(model, certify, parameters):
@@ -79,8 +87,9 @@ def renamed(model, certify, parameters):
         array, word = re.fullmatch(r"((?:ro|rw)Array)?(.*)", re.sub(r"[\s()]", "", kind)).groups()
         return bool(array), widths.get(word) or (int(word[1:]) if re.fullmatch(r"[UI](?:8|16|32|64)", word) else word)
     types = [same(t) for _, t, _ in header]
-    pairs = [(ours, t, reg, theirs) for (ours, t, reg), theirs in zip(header, parameters)
-             if ours != theirs and not theirs.startswith("_") and types.count(same(t)) > 1]
+    bare = zip(without_underscore([ours for ours, _, _ in header]), without_underscore(parameters))
+    pairs = [(ours, t, reg, theirs) for (ours, t, reg), theirs, (a, b) in zip(header, parameters, bare)
+             if a != b and theirs != "_" and types.count(same(t)) > 1]
     if not pairs:
         return ""
     # An array is named without its register.
