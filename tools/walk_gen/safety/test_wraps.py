@@ -111,7 +111,7 @@ class TextTests(unittest.TestCase):
         self.assertIn("No wrapping found in + - * ^, `sum` or `BitVec.ofNat`, of the kinds that this check "
                       "looks for, on 4000 sample inputs", silent)
         self.assertIn("This note is not a proof. It does not report every case: for example, not `x + 1` at the "
-                      "largest value or `x + 9` close to it, not `x - 100` for an `x` below 100 (the result is then a very large number), not a "
+                      "largest value or `x + 9` close to it, not `x - 100` for an unsigned `x` below 100, not a "
                       "number that `setWidth` cuts, and not bits lost by a shift. The certificate "
                       "itself covers every input, also those for which the model wraps.", silent)
         marked = wraps.message(found | dict(places=[place | dict(marked=True)]))
