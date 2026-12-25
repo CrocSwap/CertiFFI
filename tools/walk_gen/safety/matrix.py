@@ -1145,11 +1145,14 @@ def own_lines(text):
 
 
 def own_notes(own, wraps_places=()):
-    """Row 65's NOTE lines: none where the wrapping check already names the line, at most SHOWN for each definition."""
-    named = {(p["model"], p["line"]) for p in wraps_places}
+    """Row 65's NOTE lines, at most SHOWN for each definition. A cut always (the wrapping check does not look at
+    setWidth); a difference not if the wrapping check names a text on its line that contains it (R3 ff7f)."""
+    def bare(text):
+        return re.sub(r"\s+", "", text)
     lines, count = [], {}
     for p in own:
-        if (p["model"], p["line"]) in named:
+        if p["kind"] == "minus" and any(q["model"] == p["model"] and q["line"] == p["line"]
+                                        and bare(p["text"]) in bare(q.get("text", "")) for q in wraps_places):
             continue
         count[p["model"]] = count.get(p["model"], 0) + 1
         if count[p["model"]] > wraps.SHOWN:

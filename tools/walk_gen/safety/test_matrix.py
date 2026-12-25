@@ -1383,7 +1383,12 @@ class OwnLineTests(unittest.TestCase):
     def test_where_the_wrap_check_speaks_only_its_note(self):
         body = "def f (x : U) : Bool := x - 100 < 50\n"
         self.assertEqual(len(self.notes(body)), 1)
-        self.assertEqual(self.notes(body, [dict(model="f", line=5)]), [])
+        self.assertEqual(self.notes(body, [dict(model="f", line=5, text="x - 100 < 50")]), [])
+        # R3 ff7f: another place on the same line silences neither a cut nor another difference.
+        cut = "def f (a b : U) : U32 := (a * b).setWidth 32\n"
+        self.assertEqual(len(self.notes(cut, [dict(model="f", line=5, text="a * b")])), 1)
+        both = "def f (a b x : U) : U := a * b + (x - 100)\n"
+        self.assertIn("`x - 100` in f, line 5", self.notes(both, [dict(model="f", line=5, text="a * b")])[0])
 
     def test_sign_of_a_difference_only_row_52(self):
         self.assertEqual(self.notes("def f (x : U) : U := if (x - 100).toInt < 0 then 1 else 0\n"), [])
