@@ -197,7 +197,8 @@ settings [listed in the guide](docs/MATRIX.md#what-the-signers-two-functions-giv
 - **It is about one kind of process.** The process has a single thread and blocks every signal that can be blocked. It
   has no device memory mapped, and the function is called directly, not through a pointer or a dynamic-linking stub. It
   may have a system-call filter or none, but it must not be in seccomp's strict mode. For a process without one we have
-  worked examples for all three results, but only without interruptions.
+  worked examples for all three results, but only without interruptions. They are built by hand and are not runs of the
+  real signing program.
 - **It does not cover several threads.** The conditions ask for a single one. The library also contains theorems about
   several threads, but no claim in this README uses them, and we don't offer them as results here. For programs with
   certain instructions, among them some atomic ones such as `SWPA`, `SWPL` or `CASA` and vector loads of the SVE kind,
