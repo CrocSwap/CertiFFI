@@ -1435,6 +1435,20 @@ class OwnLineTests(unittest.TestCase):
         self.assertEqual(self.notes("def f (a b : U32) : U :=\n  let c := a + b\n  c.setWidth 64\n"), [])
         self.assertEqual(self.notes("def f (a b : U32) (k : BitVec 128) : U := (a + b).setWidth 64\n"), [])
 
+    def test_longer(self):
+        """Row 73: a signed number that setWidth makes longer. R3's words, 419b."""
+        record = "layout Demo from image using AAPCS64\n  record T stride 8 [account : U32 @ 0, amount : I32 @ 4]\n"
+        self.assertEqual(self.notes(record + "def f (xs : List T) : U := xs.foldl (fun s d => s + d.amount.setWidth 64) 0\n"), [
+            "NOTE  `d.amount.setWidth 64` in f, line 7, makes a longer word and fills it with 0 bits. If the number is signed "
+            "and negative, its value changes: -1 becomes 4294967295. `signExtend` keeps the value. Check which one you mean."])
+        self.assertIn("-1 becomes 255", self.notes("def f (x : U8) : U := if x.toInt < 0 then 0 else x.setWidth 64\n")[0])
+        for body in ("(x : I32) : U := x.setWidth 64", "(x y : U32) : U := if x.slt y then 0 else y.setWidth 64"):
+            self.assertIn("-1 becomes 4294967295", "".join(self.notes(f"def f {body}\n")), body)
+        for body in ("(x y : U32) : U := if y.toInt < 0 then 0 else x.setWidth 64", "(x : U32) : U := x.setWidth 64",
+                     "(x : I32) : U := x.signExtend 64"):
+            self.assertEqual(self.notes(f"def f {body}\n"), [], body)
+        self.assertEqual(self.notes(record + "def f (d : T) : U := d.account.setWidth 64\n"), [])
+
     def test_width_not_known(self):
         self.assertEqual(self.notes("def f (d : V) (k : U) : U32 := d.part.setWidth 32\n"), [
             "NOTE  `d.part.setWidth 32` in f, line 5, gives a word of 32 bits. If the word before it has more bits, the upper "

@@ -1142,6 +1142,13 @@ def _wider(code, bits):
             or any(w > bits and re.search(rf"\b{re.escape(name)}\b", code) for name, w in _WIDTHS.items()))
 
 
+def _signed(code, name, kind):
+    """Whether a name of the author file stands for a signed number: by its type, or by a signed operation on it."""
+    ops = "toInt|slt|sle|sdiv|srem|sshiftRight|signExtend"
+    return bool(re.fullmatch(r"I(?:8|16|32|64)", kind) or re.search(
+        rf"(?<![\w']){re.escape(name)}\.(?:{ops})\b|\b(?:slt|sle|sdiv|srem)\s+\(?(?:\w+\.)*{re.escape(name)}(?![\w'.])", code))
+
+
 def own_lines(text):
     """Row 65: the places for the notes on a cut number and on an argument minus a written number, in the order of
     the author file. Each place: kind ("cut" or "minus"), model, line, text as written, and its numbers."""
@@ -1150,6 +1157,10 @@ def own_lines(text):
     code = blank.split("\n")
     # Row 71: the places that a note on the sign names, as offsets in the file.
     signs, offset = [p["span"] for p in sign_tests.tests(blank)], 0
+    # The fields of the records with their types; a name with two types is not known.
+    fields = {}
+    for name, kind in re.findall(r"([^\W\d][\w']*)\s*:\s*([UI](?:8|16|32|64))\s*@\s*\d", blank):
+        fields[name] = kind if fields.get(name, kind) == kind else ""
     again, model = {}, None
     for line in code:
         if m := re.match(r"\s*(?:def|abbrev)\s+([\w'.]+)", line):
@@ -1174,7 +1185,7 @@ def own_lines(text):
             continue
         for names, kind in re.findall(r"\(([\w'\s]+):\s*([^()@:]+?)\s*\)", line):
             binders |= dict.fromkeys(names.split(), " ".join(kind.split()))
-        width = lambda v: _WIDTHS.get(binders.get(v, ""))
+        width = lambda v: _WIDTHS.get(re.sub(r"^[UI](?=\d+$)", "BitVec ", binders.get(v, "")))
         for m in re.finditer(rf"\.({'|'.join(_CUTS)})\s+(\d+)\b|\b(?:BitVec\.)?({'|'.join(_CUTS)})\s+(\d+)\s+", line):
             if m[1]:
                 start, end, n = _group_back(line, m.start()), m.end(), int(m[2])
@@ -1186,8 +1197,14 @@ def own_lines(text):
                 operand = line[m.end():end] if end is not None else None
             if operand is None:
                 continue
-            known = (width(operand) if re.fullmatch(r"[\w']+", operand) else
+            field = re.fullmatch(r"[\w'.\[\]!]+\.([^\W\d][\w']*)", operand)
+            kind = fields.get(field[1], "") if field else ""
+            known = (int(kind[1:]) if kind else
                      _arithmetic_width(operand, lambda v: None if v in again.get(model, ()) else width(v)))
+            name = field[1] if kind else operand
+            if known and n > known and re.fullmatch(r"[\w']+", name) and _signed(blank, name, kind or binders.get(name, "")):
+                out.append(dict(kind="longer", model=model, line=number, text=" ".join(line[start:end].split()),
+                                bits=n, known=known))
             if known and n >= known or not known and not _wider(blank, n):
                 continue  # Nothing is lost.
             out.append(dict(kind="cut", model=model, line=number, text=" ".join(line[start:end].split()), bits=n,
@@ -1225,7 +1242,11 @@ def own_notes(own, wraps_places=()):
         if count[p["model"]] > wraps.SHOWN:
             continue
         shown = p["text"] if len(p["text"]) <= 60 else p["text"][:57] + "..."
-        if p["kind"] == "cut" and not p["known"]:
+        if p["kind"] == "longer":
+            lines.append(f"NOTE  `{shown}` in {p['model']}, line {p['line']}, makes a longer word and fills it with 0 bits. "
+                         f"If the number is signed and negative, its value changes: -1 becomes {(1 << p['known']) - 1}. "
+                         "`signExtend` keeps the value. Check which one you mean.")
+        elif p["kind"] == "cut" and not p["known"]:
             # The width before is not known, so the word may also become longer (Doug D4075).
             lines.append(f"NOTE  `{shown}` in {p['model']}, line {p['line']}, gives a word of {p['bits']} bits. If the "
                          f"word before it has more bits, the upper ones are cut: {1 << p['bits']} becomes 0. If it has "
