@@ -759,7 +759,7 @@ partial def meant? (mine : NameSet) (e : Expr) : MetaM (Option Int) := do
 
 /-- A signed comparison with a number outside the signed range. On eight bits `x.slt 128` compares with -128, and
 `x.toInt < 128` always holds. The first can be meant, as in `x.slt 0x80#8`, so this is a warning. The number may also be
-named or computed, as `2 ^ 7` (row 74). -/
+named or computed, as `2 ^ 7` (row 74). `x.toInt ≤ 127` always holds, too, and `x.toInt < 127` does not. -/
 def signed? (mine : NameSet) (decl : Name) (e : Expr) : MetaM (Option Misfit) := do
   let width (w : Expr) : MetaM (Option Nat) := return number? w <|> (← whnf w).rawNatLit?
   let bits (e : Expr) : MetaM (Option Nat) := do
@@ -776,11 +776,13 @@ def signed? (mine : NameSet) (decl : Name) (e : Expr) : MetaM (Option Misfit) :=
             "Check that this is what you mean", false⟩
     return none
   | (``LT.lt, #[_, _, a, b]) | (``LE.le, #[_, _, a, b]) | (``GT.gt, #[_, _, a, b]) | (``GE.ge, #[_, _, a, b]) =>
-    for (x, y) in [(a, b), (b, a)] do
+    -- `x ≤ n` and `x > n` split the numbers above `n`, `x < n` and `x ≥ n` those from `n` on.
+    let above := e.isAppOf ``LE.le || e.isAppOf ``GT.gt
+    for (x, y, above) in [(a, b, above), (b, a, !above)] do
       if let some w ← bits x then
         if let some (some n) ← closed? y then
           let top : Int := 2 ^ (w - 1)
-          if n ≥ top || n < -top then
+          if n ≥ top || n < -top || (if above then n == top - 1 else n == -top) then
             return some ⟨decl, none, n.natAbs, s!"toInt on BitVec {w} lies between {-top} and {top - 1}, so the " ++
               s!"comparison with {n} always gives the same answer. Check that this is what you mean", false⟩
     return none

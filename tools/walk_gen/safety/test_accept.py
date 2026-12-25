@@ -654,8 +654,15 @@ def plusOne (x : U) : U := if small (x.setWidth 8) (x.setWidth 32) then x + 1 el
                 ("let v := x.toInt; v < 2147483648", always.format(big)), ("below x.toInt (2 ^ 31)", always.format(big)),
                 ("x.toInt < 2 ^ 40", always.format(2 ** 40)), ("x.slt (2 ^ 31)", counts.format(big, small)),
                 ("x.slt (1 <<< 31)", counts.format(big, small)), ("x.sle TOP", counts.format(big, small)),
+                ("x.toInt ≤ 2147483647", always.format(big - 1)), ("x.toInt > 2 ^ 31 - 1", always.format(big - 1)),
+                ("2147483647 ≥ x.toInt", always.format(big - 1)), ("2147483647 < x.toInt", always.format(big - 1)),
+                ("x.toInt < -2147483648", always.format(small)), ("x.toInt ≥ -(2 ^ 31)", always.format(small)),
+                ("-2147483648 > x.toInt", always.format(small)), ("-2147483648 ≤ x.toInt", always.format(small)),
                 ("x.slt (65536 * 65535)", counts.format(65536 * 65535, -65536))]
-        silent = ["x.toInt < 2 ^ 31 - 1", "x.toInt < 2 ^ 30", "-(2 ^ 31) ≤ x.toInt", "x.toInt + 1 < 2 ^ 31", "x.toNat < 2 ^ 31",
+        silent = ["x.toInt < 2 ^ 31 - 1", "x.toInt < 2 ^ 30", "x.toInt ≥ 2147483647", "2147483647 > x.toInt",
+                  "2147483647 ≤ x.toInt", "x.toInt ≤ 2147483646", "x.toInt > 2147483646", "x.toInt ≤ 127", "x.toInt > 127",
+                  "x.toInt ≤ -2147483648", "x.toInt > -2147483648", "-2147483648 < x.toInt", "-2147483648 ≥ x.toInt",
+                  "x.toInt < -2147483647", "x.toInt ≥ -2147483647", "x.toInt ≥ -128", "x.toInt < -128", "x.toInt + 1 < 2 ^ 31", "x.toNat < 2 ^ 31",
                   "x.slt (-1)", "x.slt (-(2 ^ 31))", "x.slt (1 <<< 30)", "x.slt LESS", "x.slt (0 - 5)", "x.ult (2 ^ 31)",
                   "x.toInt < y.toInt", "below x.toInt 7", "(x.signExtend 64).toInt < 2 ^ 31"]
         text = (HEAD + "abbrev U32 := BitVec 32\ndef LIMIT : Int := 2 ^ 31\ndef TOP : U32 := 1 <<< 31\ndef LESS : U32 := -5\n"

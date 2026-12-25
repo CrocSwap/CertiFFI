@@ -29,6 +29,8 @@
 - The warning about a signed comparison with a number outside the signed range now also comes if the number is a name of
   your file or a calculation with written numbers. Before, the tool said nothing about `x.toInt < 2 ^ 31` for 32 bits,
   which always holds.
+- The same warning now comes for a comparison with the largest or smallest signed number that can only give one answer,
+  such as `x.toInt ≤ 2147483647` on 32 bits.
 - The tool now refuses a function at an address below 0x8000. Linux on our GB10 doesn't let an ordinary program use
   such addresses, so the function can't run there.
 - **Pass 1 can now prove many divisions by a constant,** such as `a / 10` and `a % 10`, although compilers replace
