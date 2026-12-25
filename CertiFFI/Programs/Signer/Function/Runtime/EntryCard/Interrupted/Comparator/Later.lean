@@ -114,8 +114,8 @@ theorem sys {base pa pb : BitVec 64} (h : Returned s t) (w : Rest s t) (old : Ca
   have cf := H.cfg
   have mm := H.mem
   have mo := H.memo
-  have hS : Agree cfgLocs (seeReset s).regs (seeReset t).regs :=
-    fun l hl => ag l (rLocs_sub _ (List.mem_append_left _ (List.mem_append_left _ hl)))
+  have hS : Agree CertiFFI.Card.Rules.Release.Export.CycleKeepsUser.keepLocs (seeReset s).regs (seeReset t).regs :=
+    fun l hl => ag l (CertiFFI.Card.Rules.Release.Export.S3RebuildCfg.keepLocs_sub l hl)
   have eF := featureAt_of_agree h.rebuild (rLocs_sub (.field .FeatureImpl) (by simp [rLocs, cfgLocs]))
   have eS := featureAt_of_agree hS (by decide)
   have rdy := p.early.ready

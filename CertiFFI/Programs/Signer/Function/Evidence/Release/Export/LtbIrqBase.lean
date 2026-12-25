@@ -110,10 +110,9 @@ theorem tge : _get_HCR_EL2_Type_TGE (Register.HCR_EL2.get stP.regs) = 1#1 := by 
 theorem irq : _get_SCR_EL3_Type_IRQ (Register.SCR_EL3.get stP.regs) = 0#1 := by decide +kernel
 
 theorem mair : MairEncodingsWellFormed stP.regs := by
-  have h : ∀ i : Fin 8, MairByteOk stP.regs (IsaWitness.Std.mairByte (Register.MAIR_EL1.get
-      stP.regs) i.val) ∧
-      MairByteOk stP.regs (IsaWitness.Std.mairByte (Register.MAIR_EL2.get stP.regs) i.val) ∧
-      MairByteOk stP.regs (IsaWitness.Std.mairByte (Register.MAIR_EL3.get stP.regs) i.val) := by
+  have h : ∀ i : Fin 8, MairByteOk stP.regs
+      (IsaWitness.Std.mairByte (if IsaWitness.Std.Leak.WalkRegime.host0R stP.regs then
+        Register.MAIR_EL2.get stP.regs else Register.MAIR_EL1.get stP.regs) i.val) := by
     unfold MairByteOk
     decide +kernel
   exact fun i hi => h ⟨i, hi⟩

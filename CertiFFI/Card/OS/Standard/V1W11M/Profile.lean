@@ -18,10 +18,9 @@ open CertiFFI.Card.Execution.Assumptions
 open IsaWitness.Std.Regime
 
 theorem mair : MairEncodingsWellFormed stM.regs := by
-  have h : ∀ i : Fin 8, MairByteOk stM.regs (IsaWitness.Std.mairByte (Register.MAIR_EL1.get
-      stM.regs) i.val) ∧
-      MairByteOk stM.regs (IsaWitness.Std.mairByte (Register.MAIR_EL2.get stM.regs) i.val) ∧
-      MairByteOk stM.regs (IsaWitness.Std.mairByte (Register.MAIR_EL3.get stM.regs) i.val) := by
+  have h : ∀ i : Fin 8, MairByteOk stM.regs
+      (IsaWitness.Std.mairByte (if IsaWitness.Std.Leak.WalkRegime.host0R stM.regs then
+        Register.MAIR_EL2.get stM.regs else Register.MAIR_EL1.get stM.regs) i.val) := by
     unfold MairByteOk
     decide +kernel
   exact fun i hi => h ⟨i, hi⟩

@@ -7,7 +7,7 @@ public import CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun.CT0T6
 For the CT0 card's frames (`Export.CT0T6`'s `hfrR`/`hfrF`), which carry `ObsKeep`:
 * `implParams_of_obsKeep`: `ImplementationParametersWellFormed` is kept (its reads, `implLocs`, are
   all `BookFree`);
-* `census_of_obsKeep`: `CensusReady` is kept (its reads, `cfgLocs`, are all `BookFree`);
+* `census_of_obsKeep`: `CensusReady` is kept (its reads, `keepLocs`, are all `BookFree`);
 * `featureAt_of_obsKeep`: every feature lookup is kept (`ObsKeep.feat`);
 * `agree_pstate`: register agreement on a `PSTATE` field gives that field's equality (the
   `PSTATE` case of `TwoRunRegAgree`'s bank lemmas);
@@ -28,8 +28,8 @@ private theorem implLocs_bookFree : ∀ l ∈ CertiFFI.Programs.Signer.Function.
   decide +kernel
 
 /-- `CensusReady`'s reads are `BookFree`. -/
-private theorem cfgLocs_bookFree :
-    ∀ l ∈ IsaWitness.Std.Cycle.InstrFrame.cfgLocs, CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun.CT0T6.BookFree l = true := by
+private theorem keepLocs_bookFree :
+    ∀ l ∈ CertiFFI.Card.Rules.Release.Export.CycleKeepsUser.keepLocs, CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun.CT0T6.BookFree l = true := by
   decide +kernel
 
 /-- Equal `FeatureImpl` gives equal feature lookups. -/
@@ -67,6 +67,6 @@ theorem implParams_of_obsKeep {s t : State} (hk : CertiFFI.Programs.Signer.Funct
 theorem census_of_obsKeep {s t : State} (hk : CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun.CT0T6.ObsKeep s t) (h : CensusReady s.regs) :
     CensusReady t.regs :=
   CertiFFI.Card.Rules.Release.Export.CycleKeepsUser.census_of_agree
-    (fun l hl => hk.out l (cfgLocs_bookFree l hl)) h
+    (fun l hl => hk.out l (keepLocs_bookFree l hl)) h
 
 end CertiFFI.Programs.Signer.Function.Evidence.Release.Export.ObsKeepFacts

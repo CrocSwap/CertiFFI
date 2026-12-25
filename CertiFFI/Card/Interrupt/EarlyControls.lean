@@ -79,7 +79,7 @@ open S3RebuildCfg
 /-- Rebuild debug answers from the reached decoder and carry census from the
 cycle start, following CycleKeepsUser.cycleKeeps_gen without a form inventory. -/
 private theorem after {sMid u : State} (hU : UserReadyCycle s)
-    (hW : ExecW sMid sMid) (hS : Agree cfgLocs s.regs u.regs)
+    (hW : ExecW sMid sMid) (hS : Agree CertiFFI.Card.Rules.Release.Export.CycleKeepsUser.keepLocs s.regs u.regs)
     (hM : Agree midLocs sMid.regs u.regs)
     (hED : u.regs.bank_BitVec_32 ._EDSCR = sMid.regs.bank_BitVec_32 ._EDSCR)
     (htEL : u.regs.PSTATE.EL = 0#2) (hSEE : Register.SEE.get u.regs < 0) :

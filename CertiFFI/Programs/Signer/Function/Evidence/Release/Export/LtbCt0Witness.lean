@@ -136,10 +136,9 @@ theorem quiet : IsaWitness.ModelIface.Arch.Export.QuietPoll.QuietPend regsK := b
   exact ⟨h.1, .inl (of_decide_eq_true h.2)⟩
 
 theorem mair : MairEncodingsWellFormed regsK := by
-  have h : ∀ i : Fin 8, MairByteOk regsK (IsaWitness.Std.mairByte (Register.MAIR_EL1.get
-      regsK) i.val) ∧
-      MairByteOk regsK (IsaWitness.Std.mairByte (Register.MAIR_EL2.get regsK) i.val) ∧
-      MairByteOk regsK (IsaWitness.Std.mairByte (Register.MAIR_EL3.get regsK) i.val) := by
+  have h : ∀ i : Fin 8, MairByteOk regsK
+      (IsaWitness.Std.mairByte (if IsaWitness.Std.Leak.WalkRegime.host0R regsK then
+        Register.MAIR_EL2.get regsK else Register.MAIR_EL1.get regsK) i.val) := by
     unfold MairByteOk
     decide +kernel
   exact fun i hi => h ⟨i, hi⟩

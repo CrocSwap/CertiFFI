@@ -109,16 +109,15 @@ theorem answers_unique_witness :
   ⟨Unit, pure (), stS, (), (), fun t _ => ⟨t, rfl, rfl, rfl, rfl, rfl⟩,
     fun t _ => ⟨t, rfl, rfl, rfl, rfl, rfl⟩⟩
 
-/-- `census_of_agree`: `stS` (census-ready) and its fetch-address write, on `cfgLocs`. -/
+/-- `census_of_agree`: `stS` (census-ready) and its fetch-address write, on `keepLocs`. -/
 theorem census_of_agree_witness :
-    ∃ (r r' : Regs), Agree InstrFrame.cfgLocs r r' ∧ CensusReady r :=
+    ∃ (r r' : Regs), Agree CertiFFI.Card.Rules.Release.Export.CycleKeepsUser.keepLocs r r' ∧ CensusReady r :=
   ⟨stS.regs, sB.regs, agreeB (by decide), census⟩
 
 private theorem mairB : MairEncodingsWellFormed sB.regs := by
-  have h : ∀ i : Fin 8, MairByteOk sB.regs (IsaWitness.Std.mairByte (Register.MAIR_EL1.get
-      sB.regs) i.val) ∧
-      MairByteOk sB.regs (IsaWitness.Std.mairByte (Register.MAIR_EL2.get sB.regs) i.val) ∧
-      MairByteOk sB.regs (IsaWitness.Std.mairByte (Register.MAIR_EL3.get sB.regs) i.val) := by
+  have h : ∀ i : Fin 8, MairByteOk sB.regs
+      (IsaWitness.Std.mairByte (if IsaWitness.Std.Leak.WalkRegime.host0R sB.regs then
+        Register.MAIR_EL2.get sB.regs else Register.MAIR_EL1.get sB.regs) i.val) := by
     unfold MairByteOk
     decide +kernel
   exact fun i hi => h ⟨i, hi⟩

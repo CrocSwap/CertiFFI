@@ -70,8 +70,8 @@ theorem Running.returned (line : Running base a0 a1 a2 a3 b0 b1 b2 b3 g k s) (hk
   have rdy := p.early.ready
   have el : s.regs.PSTATE.EL = 0#2 := h.el.symm.trans rdy.el0
   obtain ⟨pcs, gpr, bt⟩ := el0_regs_of_userSide el rdy.el0 (congrArg (·.regs) h.side)
-  have hS : Agree cfgLocs (seeReset s).regs (seeReset t).regs :=
-    fun l hl => ag l (rLocs_sub _ (List.mem_append_left _ (List.mem_append_left _ hl)))
+  have hS : Agree CertiFFI.Card.Rules.Release.Export.CycleKeepsUser.keepLocs (seeReset s).regs (seeReset t).regs :=
+    fun l hl => ag l (CertiFFI.Card.Rules.Release.Export.S3RebuildCfg.keepLocs_sub l hl)
   have eS := featureAt_of_agree hS (by decide)
   have hc := cfgCarry_of_agree ag (cfgCarry_of_hyp B.H)
   have hin : InScope (seeReset s) (seeReset s).regs._PC acc c := by cases B.H.tr <;> assumption

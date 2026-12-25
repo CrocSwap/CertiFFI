@@ -1,6 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import IsaWitness.Release.Export.TwoRunReachExec
+import CertiFFI.Card.Rules.Release.Export.HostRegime
 
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Interrupt
@@ -57,8 +58,8 @@ theorem decoderReady {s f m : State} {c : Translate.Cfg} {acc : AccessDescriptor
     bitEq .MAIR_EL1 (by decide +kernel)
   have e10 : Register.MAIR_EL2.get m.regs = Register.MAIR_EL2.get s.regs :=
     bitEq .MAIR_EL2 (by decide +kernel)
-  have e11 : Register.MAIR_EL3.get m.regs = Register.MAIR_EL3.get s.regs :=
-    bitEq .MAIR_EL3 (by decide +kernel)
+  have scr : m.regs.bank_BitVec_32 .SCR = s.regs.bank_BitVec_32 .SCR :=
+    (agree_b32' (frame.agree (ls := [.bBitVec_32 .SCR]) (by decide +kernel)) .SCR (.head _)).symm
   refine ⟨u.el0,u.aarch64,u.aa64el0,?_,?_,u.noAArch32Above,?_,u.securityEncoding,?_⟩
   · rw [e0]
     exact Int.lt_trans h.ready.seeClean pos
@@ -74,7 +75,8 @@ theorem decoderReady {s f m : State} {c : Translate.Cfg} {acc : AccessDescriptor
   · simpa only [BrbeRecordsWellFormed,e8,features] using old.brbeRecords
   · simpa only [RmeDependencies,features] using old.rmeDependencies
   · simpa only [Res0WalkWellFormed,features] using old.encoding.res0Walk
-  · simpa only [MairEncodingsWellFormed,MairByteOk,features,e9,e10,e11] using old.encoding.mairEncodings
+  · exact CertiFFI.Card.Rules.Release.Export.HostRegime.mair_congr old.encoding.mairEncodings feat
+      (bitEq .SCR_EL3 (by decide +kernel)) (bitEq .HCR_EL2 (by decide +kernel)) scr e9 e10
   · simp [GptConfigWellFormed,frame.ready.2.1]
   · simpa only [RealmEL2,features] using old.encoding.realmEL2
 

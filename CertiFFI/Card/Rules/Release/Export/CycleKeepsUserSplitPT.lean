@@ -7,7 +7,7 @@ public import CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPL
 # M1a OPEN (a): `CycleKeepsUserSplitPL` with the census call scope (Doug D1746, D1772.1)
 
 `cycleKeepsUserSplitPT : CycleKeepsUserSplitPL fullInventory @LandScopeQ357S @scallPT userP
-userPcall cfgLocs avoidLocs`, where the call-site scope is `scallPT := LandScopeQ357S ∧
+userPcall keepLocs avoidLocs`, where the call-site scope is `scallPT := LandScopeQ357S ∧
 CensusEncQV2` (the census call condition of `fullInstance`). Cards with FP/SIMD forms, a raw
 `takeException` or a sysreg trap discharge those kinds with sve-c's `excCallOk_fp` /
 `_takeException` / `_sysTrap`, which take `S → PartTakenQ`. The census gives `PartTakenQ` at
@@ -128,15 +128,15 @@ theorem callOkUnder_scallPT {P : State → Prop} {k : CallKind} {ws : List Loc}
 /-- **M1a OPEN (a).** `cycleKeepsUserSplitPL` with the call-site scope `scallPT`. -/
 theorem cycleKeepsUserSplitPT :
     CycleKeepsUserSplitPL IsaWitness.Release.Export.FormInventory.fullInventory @LandScopeQ357S
-      @scallPT userP userPcall cfgLocs avoidLocs := by
+      @scallPT userP userPcall keepLocs avoidLocs := by
   haveI := IsaWitness.Std.SveV1.stepSupplier
   haveI := s3V2Leaves_of_remaining
   haveI : IsaWitness.Cycle.Proof.S3V2Top.Facts IsaWitness.Release.Export.FormInventory.fullInventory :=
     s3V2Facts_of_remaining IsaWitness.Release.Export.FormInventory.fullInstance rfl
   intro real _ _ inv s c acc t w sF H hcs hWR hRS hRT hfetch hav hK hP hcyc
   have hS4 := IsaWitness.Export.S4.s4_fetchInstr
-  have hS0 : Agree cfgLocs (seeReset s).regs t.regs :=
-    cycle_agree_splitPL cfgLocs_reach cfgLocs_end (by decide) userPcall_det hS4 H hcs hWR hRS
+  have hS0 : Agree keepLocs (seeReset s).regs t.regs :=
+    cycle_agree_splitPL keepLocs_reach keepLocs_end (by decide) userPcall_det hS4 H hcs hWR hRS
       (runScopePT H hRS) (retryScopePT H hRT) (userPcall_at_exec hS4 H hK hP) hfetch hav hcyc
   exact ⟨keeps_of_agree H hcs hWR hRS hK hcyc hS0,
     userP_det _ _ (agree_comp hS0 (agree_seeReset (by decide) t)) hP⟩

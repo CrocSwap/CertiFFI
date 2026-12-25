@@ -1,6 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Card.Rules.Release.Export.CycleKeepsUserDefs
+import CertiFFI.Card.Rules.Release.Export.HostRegime
 public import IsaWitness.Release.Export.FormInventory
 public import CertiFFI.Card.Execution.Release.Export.Retry
 public import IsaWitness.Release.Export.SveV1.Step
@@ -15,9 +16,9 @@ public import IsaWitness.ModelIface.Core.Export.InstrFrameFacts
 /-!
 # M1a (P5): a user cycle keeps `CycleReadyKept` (Doug D1746, D306)
 
-`cycleKeepsUser : CycleKeepsUser fullInventory @LandScopeQ357S cfgLocs`, with every model fact
+`cycleKeepsUser : CycleKeepsUser fullInventory @LandScopeQ357S keepLocs`, with every model fact
 instantiated from the exports (`fullInventory` is the card's `s3Canon` table, as in the other
-Release exports; `SEE ∉ cfgLocs`).
+Release exports; `SEE ∉ keepLocs`).
 
 The cycle runs from `s0 = seeReset s` to `t`; `CycleReadyKept (seeReset t)` comes from four
 sources:
@@ -26,7 +27,7 @@ sources:
   frame (`endAgree` / `endAgree_taken`), with `EDSCR` kept by `S3SyncEnd.pmu_edscr` and
   `userEnd`'s frame;
 - at the cycle start (`s0`), `CycleReadyKept s0` gives the census, `noTx`,
-  `CatchQuiet`, `CfgScope` and the emulator opcode. They carry to `t` on `cfgLocs` by
+  `CatchQuiet`, `CfgScope` and the emulator opcode. They carry to `t` on `keepLocs` by
   `cycle_agree`;
 - `Debug.Off` is rebuilt from registers (`speOff_of_regs`, `brbeOff_of_regs`, `edscr_answers`).
   From `ExecW` at `sMid` come `Off sMid` (the EDSCR HDE/TDA/STATUS bits, via `Answers` uniqueness
@@ -96,8 +97,15 @@ theorem agree_comp [IsaWitness.ModelIface.ModelFacts.Model.LocFrame.Restore.Fact
     rw [List.mem_singleton] at hl'; subst hl'; exact h1 l' hl)
     (fun l' hl' => by rw [List.mem_singleton] at hl'; subst hl'; exact h2 l' hl)
 
-/-- The census carries over registers that agree on `cfgLocs`. -/
-theorem census_of_agree {r r' : Regs} (h : Agree cfgLocs r r') (hc : CensusReady r) :
+theorem keepLocs_reach : ∀ l ∈ keepLocs, ∀ x ∈ prefixFp ++ fetchFp ++ userMidFp,
+    x.overlaps l = false := by
+  decide +kernel
+
+theorem keepLocs_end : ∀ l ∈ keepLocs, ∀ x ∈ endFp, x.overlaps l = false := by
+  decide +kernel
+
+/-- The census carries over registers that agree on `keepLocs`. -/
+theorem census_of_agree {r r' : Regs} (h : Agree keepLocs r r') (hc : CensusReady r) :
     CensusReady r' := by
   have eF := featureAt_of_agree h (by decide)
   have eNB := agree_bInt' h .NUM_BREAKPOINTS (by decide)
@@ -109,7 +117,6 @@ theorem census_of_agree {r r' : Regs} (h : Agree cfgLocs r r') (hc : CensusReady
   have eBR := agree_b64' h .BRBIDR0_EL1 (by decide)
   have eM1 := agree_b64' h .MAIR_EL1 (by decide)
   have eM2 := agree_b64' h .MAIR_EL2 (by decide)
-  have eM3 := agree_b64' h .MAIR_EL3 (by decide)
   have eGP := agree_b64' h .GPCCR_EL3 (by decide)
   obtain ⟨d, p, pa, z, b, rm, ⟨e1, e2, e3, e4⟩⟩ := hc
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ⟨?_, ?_, ?_, ?_⟩⟩
@@ -127,9 +134,9 @@ theorem census_of_agree {r r' : Regs} (h : Agree cfgLocs r r') (hc : CensusReady
     simp only [Register.BRBIDR0_EL1, Regs.ref_BitVec_64, ← eBR, ← eF] at b ⊢; exact b
   · unfold RmeDependencies at rm ⊢; simp only [← eF] at rm ⊢; exact rm
   · unfold Res0WalkWellFormed at e1 ⊢; simp only [← eF] at e1 ⊢; exact e1
-  · unfold MairEncodingsWellFormed MairByteOk at e2 ⊢
-    simp only [Register.MAIR_EL1, Register.MAIR_EL2, Register.MAIR_EL3, Regs.ref_BitVec_64, ← eM1,
-      ← eM2, ← eM3, ← eF] at e2 ⊢; exact e2
+  · exact HostRegime.mair_congr e2 (agree_features' h (by decide)).symm
+      (agree_b64' h .SCR_EL3 (by decide)).symm (agree_b64' h .HCR_EL2 (by decide)).symm
+      (agree_b32' h .SCR (by decide)).symm eM1.symm eM2.symm
   · unfold GptConfigWellFormed at e3 ⊢
     simp only [Register.GPCCR_EL3, Regs.ref_BitVec_64, ← eGP, ← eF] at e3 ⊢; exact e3
   · unfold RealmEL2 at e4 ⊢; simp only [← eF] at e4 ⊢; exact e4
@@ -283,13 +290,13 @@ variable
 
 /-- **M1a (P5), generic in the model facts.** -/
 theorem cycleKeeps_gen (hS4 : IsaWitness.Std.Cycle.s4_fetchInstr_stmt) :
-    CycleKeepsUser canon @LandScopeQ357S cfgLocs := by
+    CycleKeepsUser canon @LandScopeQ357S keepLocs := by
   intro real _ _ inv s c acc t w sF H hcs hWR hRS hfetch hav hK hcyc
-  have hS0 : Agree cfgLocs (seeReset s).regs t.regs :=
-    cycle_agree cfgLocs_reach cfgLocs_end hS4 H hcs hWR hRS hfetch hav hcyc
+  have hS0 : Agree keepLocs (seeReset s).regs t.regs :=
+    cycle_agree keepLocs_reach keepLocs_end hS4 H hcs hWR hRS hfetch hav hcyc
   obtain ⟨hrun, hout, hnoexc, htEL0⟩ := hcyc
   obtain ⟨sX, sMid, hW, hM0, hED0⟩ := mid_facts H hcs hWR hRS hrun hout hnoexc
-  have hS : Agree cfgLocs (seeReset s).regs (seeReset t).regs :=
+  have hS : Agree keepLocs (seeReset s).regs (seeReset t).regs :=
     agree_comp hS0 (agree_seeReset (by decide) t)
   have hM : Agree midLocs sMid.regs (seeReset t).regs :=
     agree_comp hM0 (agree_seeReset (by decide) t)
@@ -371,10 +378,10 @@ theorem cycleKeeps_gen (hS4 : IsaWitness.Std.Cycle.s4_fetchInstr_stmt) :
 end Main
 
 /-- **M1a (P5).** A user cycle (from the D306 SEE reset) whose fetched word's forms avoid
-`cfgLocs` keeps `CycleReadyKept` at the next SEE reset, with every model fact from the exports (no
+`keepLocs` keeps `CycleReadyKept` at the next SEE reset, with every model fact from the exports (no
 open hypothesis). `fullInventory` is the card's canonical table (`s3Canon`). -/
 theorem cycleKeepsUser :
-    CycleKeepsUser IsaWitness.Release.Export.FormInventory.fullInventory @LandScopeQ357S cfgLocs :=
+    CycleKeepsUser IsaWitness.Release.Export.FormInventory.fullInventory @LandScopeQ357S keepLocs :=
   haveI := IsaWitness.Std.SveV1.stepSupplier
   haveI := s3V2Leaves_of_remaining
   haveI : IsaWitness.Cycle.Proof.S3V2Top.Facts IsaWitness.Release.Export.FormInventory.fullInventory :=

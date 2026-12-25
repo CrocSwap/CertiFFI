@@ -127,7 +127,7 @@ theorem kept_of_pend {a b : State} (h : SamePend a.regs b.regs) (hNS : NonSecure
     (hK : CycleReadyKept a) : CycleReadyKept b := by
   haveI := IsaWitness.Std.SveV1.stepSupplier
   have mid : Agree midLocs a.regs b.regs := h.agree (by decide +kernel)
-  have loc : Agree cfgLocs a.regs b.regs := h.agree (by decide +kernel)
+  have loc : Agree keepLocs a.regs b.regs := h.agree (by decide +kernel)
   obtain ⟨x, h⟩ := h
   let m : State := { b with regs := a.regs }
   have hm : CycleReadyKept m := kept_of_regs (a := a) (b := m) rfl hNS hK

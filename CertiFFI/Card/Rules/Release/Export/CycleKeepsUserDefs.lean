@@ -27,6 +27,11 @@ def midLocs : List Loc :=
     .bBitVec_64 .TCR_EL1, .bBitVec_64 .TCR_EL2, .bBitVec_32 .SCR, .bBitVec_64 .MDCCSR_EL0,
     .pstate .nRW]
 
+/-- The configuration locations carried from the cycle start: `cfgLocs` and the registers that say
+whether EL0 runs in the host regime. The memory-attribute condition reads them. -/
+def keepLocs : List Loc :=
+  cfgLocs ++ [.bBitVec_64 .SCR_EL3, .bBitVec_64 .HCR_EL2, .bBitVec_32 .SCR]
+
 section Main
 end Main
 end CertiFFI.Card.Rules.Release.Export.CycleKeepsUser

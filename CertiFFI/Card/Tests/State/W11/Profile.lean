@@ -18,10 +18,9 @@ set_option maxHeartbeats 1800000
 open IsaWitness.Std.Regime
 
 theorem mair : MairEncodingsWellFormed st.regs := by
-  have h : ∀ i : Fin 8, MairByteOk st.regs (IsaWitness.Std.mairByte (Register.MAIR_EL1.get
-      st.regs) i.val) ∧
-      MairByteOk st.regs (IsaWitness.Std.mairByte (Register.MAIR_EL2.get st.regs) i.val) ∧
-      MairByteOk st.regs (IsaWitness.Std.mairByte (Register.MAIR_EL3.get st.regs) i.val) := by
+  have h : ∀ i : Fin 8, MairByteOk st.regs
+      (IsaWitness.Std.mairByte (if IsaWitness.Std.Leak.WalkRegime.host0R st.regs then
+        Register.MAIR_EL2.get st.regs else Register.MAIR_EL1.get st.regs) i.val) := by
     unfold MairByteOk
     decide +kernel
   exact fun i hi => h ⟨i, hi⟩

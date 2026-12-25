@@ -87,7 +87,7 @@ structure FpKeep (fp : List Loc) (s t : State) : Prop where
 abbrev BookKeep : State → State → Prop := FpKeep bookFp
 
 open IsaWitness.Std.ArchFacts (translationControlLocs)
-open IsaWitness.Std.Cycle.InstrFrame (cfgLocs)
+open CertiFFI.Card.Rules.Release.Export.CycleKeepsUser (keepLocs)
 
 section facts
 variable {fp : List Loc} {s t : State} (h : FpKeep fp s t)
@@ -175,7 +175,7 @@ theorem FpKeep.brbeOffR (hd : Disj fp IsaWitness.Release.TwoRun.brbeLocs :=
       IsaWitness.ModelIface.Arch.BranchProfOff.BrbeOffR t.regs := fun hb =>
   IsaWitness.Release.TwoRun.brbeOffR_agreeB hb (h.agree hd)
 
-theorem FpKeep.census (hd : Disj fp cfgLocs :=
+theorem FpKeep.census (hd : Disj fp keepLocs :=
       by set_option maxRecDepth 30000 in decide) :
     CensusReady s.regs → CensusReady t.regs := fun hc =>
   CertiFFI.Card.Rules.Release.Export.CycleKeepsUser.census_of_agree (h.agree hd) hc
@@ -399,18 +399,18 @@ theorem FpKeep.epilogueReady {fp : List Loc} {s t : State} (h : FpKeep fp s t)
 
 /-! ## The census at the two concrete footprints (the `decide` needs a deep recursion) -/
 
-theorem bookFp_cfgLocs : Disj bookFp cfgLocs := by decide
+theorem bookFp_keepLocs : Disj bookFp keepLocs := by decide
 
 open IsaWitness.ModelIface.Step.TwoRun (endFp) in
-theorem endFp_cfgLocs : Disj endFp cfgLocs := by decide
+theorem endFp_keepLocs : Disj endFp keepLocs := by decide
 
 theorem BookKeep.censusB {s t : State} (h : BookKeep s t) :
     CensusReady s.regs → CensusReady t.regs :=
-  h.census bookFp_cfgLocs
+  h.census bookFp_keepLocs
 
 open IsaWitness.ModelIface.Step.TwoRun (endFp) in
 theorem FpKeep.censusE {s t : State} (h : FpKeep endFp s t) :
     CensusReady s.regs → CensusReady t.regs :=
-  h.census endFp_cfgLocs
+  h.census endFp_keepLocs
 
 end CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun.CycleRegFrame

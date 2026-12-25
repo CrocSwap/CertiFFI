@@ -159,7 +159,7 @@ private theorem Drift.replay (h : Drift s t) (old : ReplayProfile entry s) :
 private theorem Drift.ready (h : Drift s t) (u : UserReadyCycle s)
     (see : Register.SEE.get t.regs < 0) : UserReadyCycle t := by
   have a := h.rebuild
-  have c : Agree cfgLocs s.regs t.regs := agree_sub (by decide +kernel) a
+  have c : Agree CertiFFI.Card.Rules.Release.Export.CycleKeepsUser.keepLocs s.regs t.regs := agree_sub (by decide +kernel) a
   have m : Agree midLocs s.regs t.regs := agree_sub (by decide +kernel) a
   have f := featureAt_of_agree c (by decide)
   have census := census_of_agree c u.census

@@ -61,7 +61,7 @@ private theorem ready (h : Facts s) (ha : Agree rebuildLocs s.regs t.regs)
     (htEL : t.regs.PSTATE.EL = 0#2) (hSEE : Register.SEE.get t.regs < 0) :
     CycleReadyKept t := by
   have hr : Agree rLocs s.regs t.regs := agree_sub rLocs_sub ha
-  have hS : Agree cfgLocs s.regs t.regs := agree_sub (by decide) hr
+  have hS : Agree CertiFFI.Card.Rules.Release.Export.CycleKeepsUser.keepLocs s.regs t.regs := agree_sub (by decide) hr
   have hM : Agree midLocs s.regs t.regs := agree_sub (by decide) hr
   have hOff := h.os.debugOff
   have hNS := h.chip.nonSecure

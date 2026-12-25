@@ -177,10 +177,9 @@ set_option maxHeartbeats 1800000
 open IsaWitness.Std.Regime IsaWitness.Std.Cycle.Proof IsaWitness.ModelIface.Step.S3DcVa
 
 theorem mair : MairEncodingsWellFormed (state entry).regs := by
-  have h : ∀ i : Fin 8, MairByteOk (state entry).regs (IsaWitness.Std.mairByte (Register.MAIR_EL1.get
-      (state entry).regs) i.val) ∧
-      MairByteOk (state entry).regs (IsaWitness.Std.mairByte (Register.MAIR_EL2.get (state entry).regs) i.val) ∧
-      MairByteOk (state entry).regs (IsaWitness.Std.mairByte (Register.MAIR_EL3.get (state entry).regs) i.val) := by
+  have h : ∀ i : Fin 8, MairByteOk (state entry).regs
+      (IsaWitness.Std.mairByte (if IsaWitness.Std.Leak.WalkRegime.host0R (state entry).regs then
+        Register.MAIR_EL2.get (state entry).regs else Register.MAIR_EL1.get (state entry).regs) i.val) := by
     unfold MairByteOk
     input_decide
   exact fun i hi => h ⟨i, hi⟩
