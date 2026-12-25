@@ -2122,6 +2122,27 @@ def checkNamed (r : Request) : IO Unit := do
   unless (n.bits ++ scalar ++ bits).all [8, 16, 32, 64].contains && sizes.all [1, 2, 4, 8].contains do
     fail s!"{r.symbol}: a number or an element of an unknown size. {own}"
 
+/-- Does the first example of `r` meet every condition of `claim`? The text of the example is the generator's, and it could leave
+a condition out. So take the state and the proofs that it gives to `Spec`, and let the kernel give the same to `claim`. -/
+def exampleMeets (env : Kernel.Environment) (ns : Name) (r : Request) (claim : Expr) : Bool := Id.run do
+  let some name := r.cases.head? | return false
+  let mut e := mkConst (ns ++ `Concrete ++ r.symbol ++ name ++ `witnessed)
+  -- `witnessed` is `concrete_run certified`, and that is `certified.2 plan machine start ...`.
+  for _ in [:2] do
+    let some (.thmInfo proof) := env.find? e.getAppFn.constName | return false
+    e := proof.value.beta e.getAppArgs
+  unless e.isAppOf ``And.right do return false
+  let given := e.getAppArgs.extract 3 e.getAppNumArgs
+  let lean := Environment.ofKernelEnv env
+  let mut rest := claim
+  for x in given do
+    let .ok (.forallE _ _ body _) := Kernel.whnf lean {} rest | return false
+    rest := body.instantiate1 x
+  let .ok last := Kernel.whnf lean {} rest | return false
+  if last.isForall then return false  -- a condition without a proof
+  (env.addDeclCore 0 0 (.thmDecl { name := `PageOneExample, levelParams := [], type := mkForall `h .default claim rest
+                                   value := mkLambda `h .default claim (mkAppN (mkBVar 0) given) }) none).toBool
+
 /-- `Spec` of a scalar function is a definition of `Claim.lean`, filled in here. The kernel compares. The
 answer names the definition and the first register that is kept. No constant of the author's file occurs. -/
 def scalarClaim (env : Kernel.Environment) (ns layout : Name) (asked : List Request) (r : Request)
@@ -2177,6 +2198,11 @@ def scalarClaim (env : Kernel.Environment) (ns layout : Name) (asked : List Requ
         mkAppN (mkConst (claim ++ `Calls)) #[num resultBits, own, others, num kept, num result, num frame, steps, value]
       else mkAppN (mkConst (claim ++ `Frame)) #[num resultBits, own, num kept, num result, num frame, steps, value]
     if holds (refl type spec) type spec (declared body) then
+      -- If no caller could lend the frame, the claim would cover no call, and every model would pass.
+      unless frame == 0 || exampleMeets env ns r (body.instantiate #[mkConst r.model, r.shape]) do
+        fail (s!"{r.symbol}: no example shows that a caller can lend the {frame} bytes of stack in `frame {frame}`. Such a " ++
+          "certificate may cover no call at all. Write after `frame` the number of bytes that the function uses below SP. " ++
+          "If the number is right, report this to the tool owner")
       let with_ := if reaches.isEmpty then "" else
         s!", with {", ".intercalate (reaches.map (·.toString))} loaded"
       return s!"{form}, keeps x{kept} to x30{with_}"
@@ -2374,11 +2400,14 @@ def impliedClaim (env : Kernel.Environment) (ns layout : Name) (r : Request) (w 
                    num kept, num result, count, value f]
                proof := fun _ _ _ _ s use => lam `xs (contents size) fun xs =>
                  lam `h (elements size ptr ends bound s xs) fun h => use #[xs] #[made s xs h] }
-      | [(ptr, kind, bound), (ptr', kind', _)], [size, size'] =>
+      | [(ptr, kind, bound), (ptr', kind', bound')], [size, size'] =>
         let (ptr, bound, ptr') ← ofJson do return (← ptr.getNat?, ← bound.getNat?, ← ptr'.getNat?)
         let ends := kind == "ExitBound.endAt"
-        unless (ends || kind == "ExitBound.length") && (kind' == kind || kind' == "ExitBound.sameLength") do
-          fail unknown
+        unless ends || kind == "ExitBound.length" do fail unknown
+        -- The claim gives the second array as many elements as the first. It does not mention another register.
+        unless kind' == "ExitBound.sameLength" || !ends && kind' == kind && bound' == (toJson bound) do
+          fail (s!"{r.symbol}: the second array has an end or a length of its own, and the claim does not speak of it. Both " ++
+            "arrays must have the same number of elements. Write `sameLength` and the name of the first array for the second one")
         let made ← input (fn ++ `Input) 3 8
         let beside (s xs ys : Expr) := lib `Beside #[num size', num ptr', length (size * 8) xs, s, ys]
         -- Fields of `Input`: count, same, then low, aligned and read of either array.
