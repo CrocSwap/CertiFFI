@@ -722,6 +722,16 @@ certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi
                                # R1 e477: `;` ends a piece as well.
                                ("def f (a : U) : Nat := let d := a / 10; d.toInt.toNat",
                                 "On words, `/` means unsigned numbers and `toInt` signed ones."),
+                               # What counts is the left operand, not the piece: these divide words beside a `toInt`.
+                               ("def f (a b : U) : U := if (a / 10).toInt < 0 then 0 else 1",
+                                "On words, `/` means unsigned numbers and `toInt` signed ones."),
+                               ("def f (a b : U) : U := BitVec.ofInt 64 (a.toInt / 10) + b / 10",
+                                "On words, `/` means unsigned numbers and `toInt` signed ones."),
+                               ("def f (a b : U) : U := BitVec.ofInt 64 a.toInt / 10",
+                                "On words, `/` means unsigned numbers and `toInt` signed ones."),
+                               ("def f (a b : U) : U := BitVec.ofInt 64 ((a.toInt / 10) % 7)", "`toInt` means signed numbers"),
+                               ("def f (a b : U) : U := BitVec.ofInt 64 (a.toInt * b.toInt / 10)", "`toInt` means signed numbers"),
+                               ("def f (xs : List U) (a : U) : U := let n := xs.length; if a < 5 then 0 else 1", unsigned),
                                ("def f (a b : U) : U := a + b", none),
                                ("def f (a b : U) : U := a + b -- a < b only in a comment", none),
                                ("def f (a b : U) : U := [a, b].foldl (fun s x => s + x) 0 |>.rotateLeft 3", none),

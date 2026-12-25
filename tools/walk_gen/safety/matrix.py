@@ -1256,9 +1256,37 @@ def sign_notes(text):
     return out
 
 
+def _divides_words(piece):
+    """The signs `/` and `%` in a piece, without those whose left operand shows an integer or a list's length:
+    `a.toInt / 10`, `(a.toInt + 5) / 10`, `xs.length / 2`. In `(a / 10).toInt` the division is one of words."""
+    found = set()
+    for m in re.finditer(r"(?<![/\\])/(?![/\\])|%", piece):  # not `/\` and `\/`
+        left = piece[:m.start()].rstrip()
+        i, depth = len(left), 0
+        while i:
+            c = left[i-1]
+            if c in ")]":
+                depth += 1
+            elif c in "([":
+                if not depth:
+                    break
+                depth -= 1
+            elif not depth and not re.match(r"[\w.'#]", c):
+                break
+            i -= 1
+        operand = left[i:]
+        applied = re.search(r"[\w'\])]$", left[:i].rstrip())  # `BitVec.ofInt 64 a.toInt / 10` divides a word
+        number = re.search(r"\.(toInt|length|size)\)*$", operand) or (
+            operand.endswith(")") and re.search(r"\.(toInt|length|size)\b", operand)
+            and not re.search(r"\bof(Int|Nat)\b", operand))
+        if applied or not number:
+            found.add(m[0])
+    return found
+
+
 def unsigned(text):
     """Hint E, or "": the signs on words in the definitions. Unsigned: an order sign in a piece of a comparison without
-    natural numbers, `/` and `%` in a piece without `toInt`, a shift right, `ult`, `ule`, `udiv` and `umod`. Signed:
+    natural numbers, `/` and `%` on a word, a shift right, `ult`, `ule`, `udiv` and `umod`. Signed:
     `slt`, `sle`, `toInt`, `sshiftRight`, `sdiv`, `srem`, `smod`."""
     code = re.sub(r"--.*", "", re.sub(r"/-.*?-/", "", text, flags=re.S))
     keep, lines, nat = False, [], set()
@@ -1276,9 +1304,7 @@ def unsigned(text):
         if not re.search(r"\b(decreasing_by|termination_by|theorem)\b", line):
             for piece in _PIECES.split(line.replace("|||", " ")):
                 # D4035, R1 0014: `/` and `%` before the natural numbers' `continue`, so `a.toNat / 10` keeps its hint.
-                # `/\` and `\/` are not divisions; half of a list's length is not a question of signs.
-                if "toInt" not in piece:
-                    found.update(re.findall(r"(?<![/\\])/(?![/\\])|%", re.sub(r"\.(?:length|size)\)*\s*[/%]", "", piece)))
+                found |= _divides_words(piece)
                 if _NATURAL.search(piece) or any(re.search(
                         rf"(?<![\w.']){re.escape(n)}\s*(?:<=|>=|≤|≥|<|>)|(?:<=|>=|≤|≥|<|>)\s*{re.escape(n)}(?![\w'])",
                         piece) for n in natural):
