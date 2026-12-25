@@ -114,7 +114,10 @@ def unnamed(model, certify, parameters):
 
 
 def exchanged(call):
-    """N3: a call that gives variables to parameters which bear the names of one another. Else ""."""
+    """N3: a call that gives variables to parameters which bear the names of one another. Else "".
+
+    Only names that change places in a circle count, two or more. `beyond a c` for the parameters b, a gives no warning,
+    although `a` goes to `b`: a recursion such as `gcd b (a % b)` moves its arguments on like this all the time."""
     ours, theirs = call["arguments"], call["parameters"]
     a, b = without_underscore(ours), without_underscore(theirs)
     # An unnamed parameter and an argument that is no variable take no part.
@@ -135,6 +138,28 @@ def exchanged(call):
             f"`{call['callee']}` names its arguments {', '.join(theirs)}, in this order. So inside `{call['callee']}`, "
             f"{', '.join(pairs[:-1])} and {pairs[-1]}. Check that you mean this. The warning does not change the result of "
             "the check.\n")
+
+
+def name_hints(models, certify, parameters, calls):
+    """The hints on names. None of them changes a verdict (D4045), and a failure of one leaves the others. The message says
+    that a hint may be missing. `calls` is None if the checker gave none."""
+    out = dict(renamed=[], unnamed=[], exchanged=[], names_failed=False)
+    parts = lambda: zip(models, certify, parameters, strict=True)
+    for key, lines in (
+            # Row 23: only where the tool does not warn of another order already.
+            ("renamed", lambda: [renamed(m, c, names) for m, c, names in parts() if not reordered(c, names)]),
+            ("unnamed", lambda: [unnamed(m, c, names) for m, c, names in parts()]),
+            ("exchanged", lambda: dict.fromkeys(exchanged(call) for call in calls))):
+        try:
+            out[key] = [line for line in lines() if line]
+        except Exception:
+            out["names_failed"] = True
+    return out
+
+
+NAMES_FAILED = ("WARNING: The tool could not compare the names of the arguments. Compare the order of the arguments in the "
+                "certify line, in the model and in every call yourself. This is a fault of the tool. Report it to the tool "
+                "owner.\n")
 
 
 def renamed(model, certify, parameters):
@@ -1778,6 +1803,8 @@ def passed(report):
     warning += "".join(f"WARNING: {why}.\n" for why in report.get("unsure", ()))
     warning += "".join(f"WARNING: {line}" for line in report.get("renamed", ()))
     warning += "".join(report.get("exchanged", ()))
+    if report.get("names_failed"):
+        warning += NAMES_FAILED
     if "shown" in report:
         warning += shown_warnings(report["shown"])
     warning += "".join(report.get("unnamed", ()))
@@ -2211,24 +2238,14 @@ def run_case(elf, source_file, attempt, out, ns, gen, result, interrupted=False)
         again = ask("model", "model", rendered, start, ns)
         result["shown"] = again.pop("shown")
         parameters, result["unsure"] = again.pop("parameters"), elsewhere + again.pop("unsure")
-        calls = again.pop("calls", ())
+        calls = again.pop("calls", None)
         result["unsure"] += unread_names((out / "Author.log").read_text(errors="replace"), text, user_text.lines(
             text.encode(), source.encode(), ns, attempt, result["proofs"], reading["theorems"]))
         require(again == reading, "the library changes how the author file is read")
         result["reordered"] = [(model, *order) for model, certify, names in
                                zip(reading["models"], reading["certify"], parameters, strict=True)
                                if (order := reordered(certify, names))]
-        # Row 23: only where the tool does not warn of another order already.
-        try:
-            result["renamed"] = [line for model, certify, names in
-                                 zip(reading["models"], reading["certify"], parameters, strict=True)
-                                 if not reordered(certify, names) and (line := renamed(model, certify, names))]
-            result["unnamed"] = [line for model, certify, names in
-                                 zip(reading["models"], reading["certify"], parameters, strict=True)
-                                 if (line := unnamed(model, certify, names))]
-            result["exchanged"] = list(dict.fromkeys(line for call in calls if (line := exchanged(call))))
-        except Exception:  # D4045: a note never changes a verdict.
-            result["renamed"] = []
+        result.update(name_hints(reading["models"], reading["certify"], parameters, calls))
         build("Gen.Cases")
         build("Gen.Witnesses")
         if "Interrupted" in full:

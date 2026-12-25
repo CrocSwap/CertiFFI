@@ -267,7 +267,7 @@ certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi
             if key == "syntax":
                 return json.dumps(reading)
             if key == "model":
-                return json.dumps({**reading, "shown": [], "parameters": [["x"]], "unsure": []})
+                return json.dumps({**reading, "shown": [], "parameters": [["x"]], "unsure": [], "calls": []})
             if key != "acceptance":
                 return ""
             asked = json.loads(command[-1])
@@ -321,7 +321,7 @@ certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi
                 if key == "syntax":
                     return json.dumps(reading)
                 if key == "model":
-                    return json.dumps({**reading, "shown": [], "parameters": [["x"]], "unsure": []})
+                    return json.dumps({**reading, "shown": [], "parameters": [["x"]], "unsure": [], "calls": []})
                 if key != "acceptance":
                     return ""
                 asked.extend(json.loads(command[-1]))
@@ -1374,10 +1374,34 @@ class RenamedTests(unittest.TestCase):
                          "Check that you mean this. The warning does not change the result of the check.\n")
         for names, given, found in ((["a", "b", "c"], ["b", "c", "a"], "`a` is your `b`, `b` is your `c` and `c` is your `a`"),
                                     (["_b", "_a"], ["a", "b"], "`_b` is your `a` and `_a` is your `b`"),
-                                    (["a", "b"], ["b", ""], ""), (["a", "b"], ["b", "b"], ""), (["a", "b"], ["b", "c"], ""),
+                                    (["a", "b"], ["b", ""], ""), (["a", "b"], ["b", "b"], ""), (["b", "a"], ["a", "c"], ""),
+                                    # Fewer arguments than parameters.
+                                    (["a", "b", "k"], ["b"], ""),
                                     (["a", "b"], ["a", "b"], ""), (["_", "b"], ["b", "_"], ""), (["a", "b", "k"], ["b", "a"], "`b` is your `a`")):
             said = matrix.exchanged({**call, "parameters": names, "arguments": given})
             self.assertTrue(found in said if found else not said, (names, given, said))
+
+    def test_a_failure_of_a_hint_on_names_is_said(self):
+        two = "certify Demo.f (a : U @ x0) (b : U @ x1) returns x0"
+        call = {"in": "f", "line": 7, "text": "g a b", "callee": "g", "parameters": ["b", "a"], "arguments": ["a", "b"]}
+        names = ["renamed", "unnamed", "exchanged"]
+        ask = lambda calls=(call,): matrix.name_hints(["f", "h"], [two, two], [["x", "y"], ["_", "_"]], calls)
+        report = dict(stage="complete", status="pass", abi="scalar", accepted={
+            "certificates": [{"theorem": "Demo.f.certified", "model": "f"}], "claims": ["f: compared"]})
+        good = ask()
+        self.assertEqual(([len(good[n]) for n in names], good["names_failed"]), ([1, 1, 1], False))
+        for broken in names:
+            with self.subTest(broken), patch.object(matrix, broken, side_effect=KeyError("text")):
+                self.assertEqual(ask(), {**good, broken: [], "names_failed": True})
+        with patch.object(matrix, "renamed", side_effect=KeyError("text")), patch.object(matrix, "unnamed", side_effect=KeyError("text")):
+            self.assertEqual(matrix.passed({**report, **ask()}).count("could not compare the names"), 1)
+        # The checker gave no calls at all. An empty list is an answer.
+        self.assertEqual(ask(None), {**good, "exchanged": [], "names_failed": True})
+        self.assertFalse(ask([])["names_failed"])
+        self.assertIn("WARNING: The tool could not compare the names of the arguments. Compare the order of the arguments in the "
+                      "certify line, in the model and in every call yourself. This is a fault of the tool. Report it to the tool "
+                      "owner.\n", matrix.passed({**report, "names_failed": True}))
+        self.assertNotIn("could not compare the names", matrix.passed(report))
 
     def test_words(self):
         line = "certify Demo.copy (src : U @ x0) (n : U @ x1) returns x0 frame 0 keeps abi"
