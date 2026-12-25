@@ -230,14 +230,14 @@ For the full details, see the [theorem](CertiFFI/Programs/Signer/Function/Card/C
 
 ### What we don't know about the real signing call
 
-We watched the signing program on our GB10, started normally from a shell. At first we used a debugger, on slow cores
-only. In every run in which we watched the signing call itself that way, the debugger had set hardware breakpoints, and
-the claim excludes such runs. Later we watched 600 starts, on one slow core and one fast core, with the observer
-described above. It uses the same interface of Linux as a debugger (ptrace), but it sets no breakpoints, and it stops
-the program only at system calls. The signing call makes none. In all 600 runs Linux counted no page fault during the
-call, and in 149 it counted no interrupt either. This does not show that the claim covers any of these calls: we can't
-check all of its conditions. The observer can also change the timing. For the program's second signing call, the one
-with the real key, at least these points are open:
+We watched the signing program on our GB10. It was not started normally: a debugger or another tracing program started
+it. At first we used a debugger, on slow cores only. In every run in which we watched the signing call itself that way,
+the debugger had set hardware breakpoints, and the claim excludes such runs. Later we watched 600 starts, on one slow
+core and one fast core, with the observer described above. It uses the same interface of Linux as a debugger (ptrace),
+but it sets no breakpoints, and it stops the program only at system calls. The signing call makes none. In all 600 runs
+Linux counted no page fault during the call, and in 149 it counted no interrupt either. This does not show that the
+claim covers any of these calls: we can't check all of its conditions. The observer can also change the timing. For the
+program's second signing call, the one with the real key, at least these points are open:
 - **Hidden processor settings.** We have not read the settings for address translation, traps, debugging and profiling
   at the moment of the call.
 - **Firmware settings.** Some settings belong to the firmware. Nobody but the firmware can read them on this machine.
