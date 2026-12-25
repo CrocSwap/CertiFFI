@@ -51,6 +51,11 @@ class CheckTests(unittest.TestCase):
         self.assertEqual(self.ends(check.function, self.elf.read_bytes(), "g"), "ERROR: the program file has no function named g")
         self.assertIn("not a little-endian", self.ends(check.function, b"\x7fELF\x01" + bytes(60), "f"))
 
+    def test_alignments_in_the_listing(self):
+        # stp x29, x30, [sp, #-16]!; ldr w1, [x0]; strb w1, [x0]; ldr x1, [x0]; ret
+        self.elf.write_bytes(program({"f": (0xA9BF7BFD, 0xB9400001, 0x39000001, 0xF9400001, RET)}))
+        self.assertEqual(check.written(self.elf, "f")[1], [16, 4, 1, 8, 1])
+
     def test_code_must_be_executable(self):
         data = bytearray(self.elf.read_bytes())
         row = struct.unpack_from("<Q", data, 40)[0] + 64
