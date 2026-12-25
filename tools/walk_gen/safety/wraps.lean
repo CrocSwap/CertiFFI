@@ -402,14 +402,22 @@ def below (n : Nat) : StateM Nat Nat := do
   set s
   return s / 2 ^ 33 % n
 
+/-- wraps.py sets this to true for another run when the model cannot be evaluated on large numbers, such as
+`x ^ n.toNat`, which takes `n` steps. -/
+def small : Bool := false
+
 /-- Small numbers, both ends of each reading, and the neighbours of the model's own numbers. -/
-def word (w : Nat) (own : Array Nat) : StateM Nat Nat := do
+def anyWord (w : Nat) (own : Array Nat) : StateM Nat Nat := do
   let half := 2 ^ (w - 1)
   let fixed := #[0, 1, 2, 3, 5, half - 1, half, half + 1, 2 * half - 2, 2 * half - 1]
   let i ← below 15
   if h : i < fixed.size then return fixed[i]
   if i < 12 || own.isEmpty then return (← below (2 ^ 30)) * 1152921504606847 % 2 ^ w
   return own[← below own.size]! + (← below 3) - 1
+
+def word (w : Nat) (own : Array Nat) : StateM Nat Nat := do
+  let x ← anyWord w own
+  return if small then x % 1024 else x
 
 instance {w : Nat} : Sample (BitVec w) :=
   ⟨fun s => return BitVec.ofNat w (← word w s.own), fun x => toString x.toNat⟩

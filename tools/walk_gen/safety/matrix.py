@@ -26,6 +26,7 @@ from ..encodings import require
 
 CLAIM = "CertiFFI.Card.Entry.CallSafety.Claim"
 BY_HAND = "The proof came from outside and was checked. The model was not judged.\n"
+NO_WRAPS = "The check for wrapping numbers did not run. So this message does not say whether numbers wrap in the model.\n"
 CERTIFY = "CertiFFI.Card.Entry.CallSafety.Certify"
 # The search header has a module of its own. Both declare syntax in the namespace above.
 READERS = {"search": "CertiFFI.Card.Entry.CallSafety.ExitCertify", "struct": "CertiFFI.Card.Entry.CallSafety.StructCertify"}
@@ -1976,6 +1977,7 @@ def passed(report):
     claim = shown(report["shown"], asked) if "shown" in report else asked
     return (f"PASS  {theorem}\n"
             f"{BY_HAND if report.get('by_hand') else ''}"
+            f"{NO_WRAPS if report.get('by_hand') and report.get('wraps', {}).get('ran') is False else ''}"
             f"{uninterrupted(report)}"
             f"{not_asked(report)}\n"
             f"{PLACES}\n"
