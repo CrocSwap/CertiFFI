@@ -758,7 +758,7 @@ def Spec (img : Image) (shape : Certify.MultiShape) (f : BitVec 64 → BitVec 64
         phrases = {"arg 64 s b.reg ≠ 0": "For 0 the model gets none",
                    "(arg 64 s b.reg).toNat % b.align = 0": "a multiple of 8",
                    "Access.ReadGrant s (arg 64 s b.reg) b.size": "24 readable bytes of ordinary memory",
-                   "Holds (memory s) (arg 64 s b.reg) b.parts x": "Fields by byte: kind 0, len 4-7, pos 8-15, line 16-17."}
+                   "Holds (memory s) (arg 64 s b.reg) b.parts x": "kind 0, len 4-7, pos 8-15, line 16-17."}
         self.assertEqual(set(found), set(phrases))
         for phrase in phrases.values():
             self.assertIn(phrase, message("struct"))

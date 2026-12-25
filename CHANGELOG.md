@@ -154,9 +154,9 @@
   exclude the calls that the program makes before it locks itself down. All other conditions stay, for example that
   everything the function needs is in RAM. We have not shown that these calls meet them.
 - **The tool can now check functions that read structs through pointers.** The function may have branches and take
-  several structs and numbers, and a pointer may be NULL if the header says `or null`. It may not write, loop or call,
-  and `--interrupted` is not supported for it yet. The tool knows only the layout that you write in the header, not your
-  C or Rust type. The pass message therefore has assertion lines for C and Rust. Compile them with your source: without
+  several structs and numbers, and a pointer may be NULL if the certify line says `or null`. It may not write, loop or call,
+  and `--interrupted` is not supported for it yet. The tool knows only the layout that you write in the author file,
+  not your C or Rust type. The pass message therefore has assertion lines for C and Rust. Compile them with your source: without
   them, nobody has checked that the layout is that of your type. The guide has a new section with an example.
 
 ## v0.1 (2026-12-22)

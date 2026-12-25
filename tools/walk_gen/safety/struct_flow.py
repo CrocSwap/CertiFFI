@@ -117,7 +117,7 @@ class Loads:
                     if text == f"{pointer} {op} 0#64" or text == f"{pointer} {op} 0":
                         if not structs[k].null:
                             p = structs[k]
-                            raise Gap(word, row.tag, "struct", f"the code tests whether {p.name} is 0, but the header does "
+                            raise Gap(word, row.tag, "struct", f"the code tests whether {p.name} is 0, but the certify line does "
                                       f"not allow 0. Write ({p.name} : roStruct {p.struct.name} @ x{p.reg} or null); the "
                                       f"model then gets an Option {p.struct.name}")
                         used.add(f"eq_false given{k}.some")
@@ -200,7 +200,7 @@ class Loads:
                 name = p.struct.fields[field[2].count("2")].name
                 raise gap(f"the address comes from field {name} of {p.name}. Following a pointer that is stored in memory is "
                           "not supported yet")
-            raise gap("the address is not a struct pointer of the header plus a constant")
+            raise gap("the address is not a struct pointer of the certify line plus a constant")
         k = self.pointers[text]
         p = self.case.interface.structs[k]
         if off is None:

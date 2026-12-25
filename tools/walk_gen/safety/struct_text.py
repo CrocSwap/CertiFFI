@@ -9,11 +9,15 @@ import re
 from . import linked, typed_spec
 from .compose import Gap
 
-INTERRUPTED = "--interrupted: not supported for structs yet."
+INTERRUPTED = "The option `--interrupted` does not work for functions that read structs yet."
+# Claim.ReadsBlocks: every load of the run lies in `areas`. It says nothing about fetches and page tables.
+LOADS = ("In the run that this pass describes, the function loads data only from inside the structs that the certify line "
+         "declares. This is about its load instructions, not about how the processor reads the code and the page tables.")
 CONDITIONS = ("eq", "ne", "hs", "lo", "mi", "pl", "vs", "vc", "hi", "ls", "ge", "lt", "gt", "le", "al", "nv")
 
 C_MACROS = """#define CF_INT(e) _Generic((e), _Bool: 1, char: 1, signed char: 1, unsigned char: 1, short: 1, unsigned short: 1, \\
   int: 1, unsigned: 1, long: 1, unsigned long: 1, long long: 1, unsigned long long: 1, default: 0)
+/* CF_PTR(e) is 1 if e is a pointer. The `struct` line writes a pointer as U64, so an 8-byte field may be one. */
 #define CF_PTR(e) (__builtin_classify_type(e) == 5 && \\
   __builtin_types_compatible_p(__typeof__(e), __typeof__(1 ? (e) : (e))))"""
 RUST_WIDTH = "const fn width<T, F>(_: fn(&T) -> &F) -> usize { size_of::<F>() }"
@@ -163,27 +167,27 @@ def _gaps(layout):
     return found
 
 
-def _fields(name, layout, alone):
-    text = "Fields by byte: " if alone else f"Fields of {name} by byte: "
-    text += ", ".join(f"{f['name']} {_bytes(f)}" for f in layout["fields"]) + "."
-    gaps = _gaps(layout)
-    return text + (f" In no field: {', '.join(gaps)}." if gaps else "") + "\n"
-
-
 def _layout(layouts):
-    text = "Layout used, from your header:\n"
+    """One line for each struct, and what the assertion lines at the end of the message are for."""
+    text = "Layout used, from the `struct` line in your author file, not from your source. The numbers are bytes:\n"
     for name, layout in layouts.items():
-        text += "".join(f"  {name}.{f['name']}, offset {f['offset']}, size {f['size'] * f['count']}\n"
-                        for f in layout["fields"])
+        gaps = _gaps(layout)
+        text += (f"  {name}, size {layout['size']}, alignment {layout['align']}: " +
+                 ", ".join(f"{f['name']} {_bytes(f)}" for f in layout["fields"]) + "." +
+                 (f" In no field: {', '.join(gaps)}." if gaps else "") + "\n")
+    quoted = any(f["path"] != f["name"] for layout in layouts.values() for f in layout["fields"])
     typedefs = " ".join(f"If {name} has no typedef in C, put `typedef struct {name} {name};` above the lines."
                         for name in layouts)
     return text + (
-        "The pass uses the layout that you wrote. It does not compare it with your C or Rust type. A wrong size, a wrong "
-        "type of a field or exchanged names can pass.\n"
-        "Compile the assertion lines below with your source. They compare the size of the struct, and the place and size of "
-        "each field in your header. They do not find exchanged names in quotes, a wrong sign or a field that you left out, "
+        "The tool does not compare this layout with your C or Rust type. A wrong size, a wrong type of a field or exchanged "
+        "names can pass. The tool only refuses machine code that contradicts the `struct` line, for example code that loads "
+        "bytes that are in no field.\n"
+        "So compile the assertion lines at the end of this message with your source. They compare the size and alignment of "
+        "the struct, and the place and size of each field in the `struct` line. They do not find "
+        f"{'exchanged names in quotes, ' * quoted}a wrong sign or a field that you left out, "
         "nor in Rust a field that is not an integer. For a float or an array the certificate speaks about the raw bits.\n"
-        "If an assertion about a size, an offset or the alignment fails, the certificate is about another layout. If only "
+        "If an assertion about a size, an offset or the alignment fails, the certificate is about another layout. Correct "
+        "the `struct` line and run the tool again. If only "
         "`field types` fails, a field is not an integer in your source, such as a `double`. The certificate then speaks "
         "about its raw bits. If a name is unknown, replace it by the name in "
         f"your source. {typedefs}\n")
@@ -255,7 +259,7 @@ def hints(report):
     if report["abi"] != "struct":
         return ""
     s, layouts = report["structs"], report["structs"]["layouts"]
-    text = "".join(_fields(name, layout, len(layouts) == 1) for name, layout in layouts.items())
+    text = LOADS + "\n"
     if s.get("unread"):
         text += f"The function never reads {_listed(s['unread'], 'or')}.\n"
     text += _layout(layouts)
@@ -270,7 +274,8 @@ def assertions(report):
     if report["abi"] != "struct":
         return ""
     layouts = report["structs"]["layouts"]
-    return ("ASSERTION LINES for your source. C, with <stddef.h>:\n" + _indent(c_lines(layouts)) +
+    return ("ASSERTION LINES. Paste them below the type in your source, and compile with the same compiler and flags. If C and "
+            "Rust code share the type, compile both sets. The Rust type needs #[repr(C)].\nC, with <stddef.h>:\n" + _indent(c_lines(layouts)) +
             "Rust, with std::mem::{align_of, offset_of, size_of}:\n" + _indent(rust_lines(layouts)))
 
 

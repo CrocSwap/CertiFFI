@@ -146,7 +146,7 @@ class Refusals(unittest.TestCase):
                      "there, declare them", 0, one(short, result_bits=64), ("ldrU", 1, 1, 0, 0), RET)
 
     def test_r5_null_test_without_or_null(self):
-        self.refused("the code tests whether t is 0, but the header does not allow 0. Write (t : roStruct Token @ x0 or "
+        self.refused("the code tests whether t is 0, but the certify line does not allow 0. Write (t : roStruct Token @ x0 or "
                      "null); the model then gets an Option Token", 0, one(TOKEN),
                      ("cbz", 1, 2, 0), ("ldrU", 0, 1, 0, 0), RET)
 

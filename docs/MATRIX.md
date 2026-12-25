@@ -330,25 +330,40 @@ PYTHONPATH=tools python3 -B -m walk_gen.safety.matrix \
 **5. What comes out.** A pass begins with `PASS  Demo.token_len.certified`. The message also says which pointers the caller may pass. This is not the full list of conditions, see [What a pass means and assumes](#what-a-pass-means-and-assumes).
 
 ```text
-Fields by byte: kind 0, len 4-7, pos 8-15, line 16-17. In no field: 1-3, 18-23.
+In the run that this pass describes, the function loads data only from inside the structs that the certify line declares. This is about its load instructions, not about how the processor reads the code and the page tables.
 The function never reads t.kind, t.pos or t.line.
+Layout used, from the `struct` line in your author file, not from your source. The numbers are bytes:
+  Token, size 24, alignment 8: kind 0, len 4-7, pos 8-15, line 16-17. In no field: 1-3, 18-23.
 - The caller must supply for t (x0): 0, or the address of 24 readable bytes of ordinary memory, a multiple of 8, ending at or below 2^55. All 24 bytes, also those that the function does not read. For any other address nothing is said. For 0 the model gets none, and no memory is touched.
 ```
 
 **6. Compare the layout with your C or Rust type.** The pass uses the layout that you wrote. It does not compare it with your type. The tool notices a wrong `struct` line only if the instructions of the function contradict it. A wrong size, a wrong type of a field that is never read, or two fields with exchanged names can pass. For example, C has `int width; int height;` and your line has `height` first.
 
-The message contains assertion lines for C and Rust that find these errors, but only if you compile them. Copy those for your language below the type in your source, and compile with the same compiler and flags. In C they need `#include <stddef.h>`. If your type has no typedef, put `typedef struct Token Token;` above them. If an assertion about a size, an offset or the alignment fails, the certificate is about another layout. Correct the `struct` line and run the tool again. If only `field types` fails, a field is not an integer in your source, such as a `double`. The certificate then speaks about its raw bits.
+The message contains assertion lines for C and Rust that find these errors, but only if you compile them. Copy those for your language below the type in your source, and compile with the same compiler and flags. If C and Rust code share the type, for example if Rust calls your C function, compile both sets. The Rust type needs `#[repr(C)]`. In C they need `#include <stddef.h>`. If your type has no typedef, put `typedef struct Token Token;` above them. If an assertion about a size, an offset or the alignment fails, the certificate is about another layout. Correct the `struct` line and run the tool again. If only `field types` fails, a field is not an integer in your source, such as a `double`. The certificate then speaks about its raw bits.
 
 The assertion lines do not find exchanged names in quotes, as in `height "width" : I32 @ 0`, a wrong sign such as I32 for U32, or a field that you left out. In Rust they also accept a field that is not an integer, and for a float the certificate speaks about the raw bits. Check these yourself.
 
-### Writing the header
+### Writing the `struct` line and the `certify` line
 
 - **Struct name:** The name in your source, without the word `struct`: for `struct packet` write `struct packet size 16 [...]` and `roStruct packet`.
 - **Fields:** U8, U16, U32, U64, I8, I16, I32, I64, or an array such as `bin : U32[8] @ 8`, read in the model as `h.bin[0]`. List them by offset. Each offset is a multiple of the field's size. You may leave out fields that the code does not read. For a pointer write U64. For a `bool` write U8. The model must then agree with the code for all 256 values.
-- **Other names:** For a field of an inner struct, or if Lean uses the name itself, choose a name and put the one of your source in quotes: `fromX "from.x" : I32 @ 0`.
+- **Other names:** For a field of an inner struct, or if Lean uses the name itself, choose a name and put the one of your source in quotes: `fromX "from.x" : I32 @ 0`. Lean uses these itself: `end`, `from`, `match`, `open`, `prefix`, `show`, `then`, `where` and some more. The tool then refuses the line and proposes another name. Names such as `left`, `right`, `type`, `size`, `next` and `data` are fine.
 - **Alignment:** It is the largest alignment of any member, also of one that you left out. An array counts as its element. The tool takes this number from the fields that you list. If your compiler prints another number, write it: `struct Block size 32 align 16 [...]`.
-- **Arguments:** At most eight, in X0 to X7. Structs come first, then numbers, also in the model: `(r : roStruct Rect @ x1) (x : U32 @ x0)`. At most three may have `or null`. Two pointers may point to the same struct. For a 64-bit result write `returns x0`. The file has one `certify` line.
+- **Arguments:** At most eight, in X0 to X7. Structs come first, then numbers, also in the model: `(r : roStruct Rect @ x1) (x : U32 @ x0)`. At most three may have `or null`. Two pointers may point to the same struct. The file has one `certify` line.
+- **Result:** For an `int` or another 32-bit number write `returns U32 @ x0`. `returns I32` is refused: the bits are the same, and the model says what they mean. For 8 or 16 bits write U8 or U16. For a 64-bit result or a pointer write `returns x0`.
+- **Frame:** Always write `frame 0`. You need not look at the machine code. If the function uses the stack, the tool refuses it. Another compiler or `-O2` may help.
 - **Signed fields:** An I32 is a `BitVec 32`. `<` compares it as unsigned. For signed numbers write `x.slt y`, see [Comparisons](#comparisons).
+
+Here the caller may pass NULL for `q`, but not for `r`: `int width_from(const Rect *r, const Rect *q) { return (q ? q->right : r->right) - r->left; }`
+
+```lean
+layout Demo from image using AAPCS64
+  struct Rect size 16 [left : I32 @ 0, top : I32 @ 4, right : I32 @ 8, bottom : I32 @ 12]
+def widthFrom : Rect → Option Rect → BitVec 32
+  | r, some q => q.right - r.left
+  | r, none => r.right - r.left
+certify Demo.width_from (r : roStruct Rect @ x0) (q : roStruct Rect @ x1 or null) returns U32 @ x0 frame 0 keeps abi models widthFrom
+```
 
 ### If it is refused
 
@@ -356,7 +371,7 @@ The message starts with `Refused:` and the function. Then it gives the address o
 
 | The message says | What to do |
 | --- | --- |
-| `the code tests whether t is 0, but the header does not allow 0` | Add `or null` and handle `none` in the model. |
+| `the code tests whether t is 0, but the certify line does not allow 0` | Add `or null` and handle `none` in the model. |
 | `t can be 0 here, and the code loads from it` | The code does not test for NULL. Remove `or null` if the caller must not pass 0. Otherwise the function has a bug. |
 | `are in no field of Token` | Declare the missing field. If those bytes are padding, the compiler loads more than your source names. Try another compiler or `-O1`. |
 | `but Token has only 24 bytes` | Check the size. If it is right, the code reads outside the struct. Do not make the size larger to get a pass. |
@@ -379,7 +394,7 @@ A register has no sign. If the caller reads x0 as signed, compare the model with
 - No other thread, other process or signal handler changes memory that the function reads or writes.
 ```
 
-**Not for interrupted runs.** A pass covers only calls without an interrupt, a page fault or a signal, and on Linux an interrupt can come at any time. For structs, `--interrupted` does not help. The tool stops and says `--interrupted: not supported for structs yet.`
+**Not for interrupted runs.** A pass covers only calls without an interrupt, a page fault or a signal, and on Linux an interrupt can come at any time. For structs, `--interrupted` does not help. The tool stops and says that the option does not work for functions that read structs yet.
 
 **Not for inlined copies.** Compilers often inline a small function like this one. A copy of the function elsewhere is not covered, for example where the compiler has inlined it into a caller or made a variant of its own.
 

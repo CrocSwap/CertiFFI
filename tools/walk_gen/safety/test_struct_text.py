@@ -46,31 +46,38 @@ class StructTextTests(unittest.TestCase):
                 "- The caller must supply for t (x0): 0, or the address of 24 readable bytes of ordinary memory, a multiple of 8, "
                 "ending at or below 2^55. All 24 bytes, also those that the function does not read. For any other address "
                 "nothing is said. For 0 the model gets none, and no memory is touched.",
-                "Fields by byte: kind 0, len 4-7, pos 8-15, line 16-17. In no field: 1-3, 18-23.",
+                "Layout used, from the `struct` line in your author file, not from your source. The numbers are bytes:\n"
+                "  Token, size 24, alignment 8: kind 0, len 4-7, pos 8-15, line 16-17. In no field: 1-3, 18-23.\n",
+                struct_text.LOADS + "\n",
                 "Pointer fields are numbers here. Nothing is said about the memory that they point to.",
                 # The runner's own conditions, which name the structs in place of arrays.
                 "- All pages of the code, and of the structs that the certify line declares, must already be in memory when "
                 "the function is entered, and those that it may write must already be writable.",
                 "- No other thread, other process or signal handler changes memory that the function reads or writes.",
                 "The function never reads t.kind.",
-                "The pass uses the layout that you wrote. It does not compare it with your C or Rust type. A wrong size, a "
-                "wrong type of a field or exchanged names can pass.",
-                "Compile the assertion lines below with your source. They compare the size of the struct, and the place and "
-                "size of each field in your header. They do not find exchanged names in quotes, a wrong sign or a field that "
-                "you left out, nor in Rust a field that is not an integer. For a float or an array the certificate speaks "
+                "The tool does not compare this layout with your C or Rust type. A wrong size, a wrong type of a field or "
+                "exchanged names can pass. The tool only refuses machine code that contradicts the `struct` line, for example "
+                "code that loads bytes that are in no field.\n",
+                "So compile the assertion lines at the end of this message with your source. They compare the size and "
+                "alignment of the struct, and the place and size of each field in the `struct` line. They do not find a wrong "
+                "sign or a field that you left out, nor in Rust a field that is not an integer. For a float or an array the certificate speaks "
                 "about the raw bits.",
-                "If an assertion about a size, an offset or the alignment fails, the certificate is about another layout. If "
-                "only `field types` fails, a field is not an integer in your source, such as a `double`. The certificate then "
+                "If an assertion about a size, an offset or the alignment fails, the certificate is about another layout. "
+                "Correct the `struct` line and run the tool again. If only `field types` fails, a field is not an integer in your source, such as a `double`. The certificate then "
                 "speaks about its raw bits. If a name is unknown, replace it by the name "
                 "in your source. If Token has no typedef in C, put `typedef struct Token Token;` above the lines.",
                 "A register has no sign. If the caller reads x0 as signed, compare the model with the signed value."):
             self.assertIn("\n" + line, text)
         # The order of the runner: the claim, the hints, what is proved, the conditions. The code comes last.
-        places = [text.index(s) for s in ("PASS  ", matrix.PLACES, matrix.DEPENDS, "Fields by byte:", matrix.TIME,
+        places = [text.index(s) for s in ("PASS  ", matrix.PLACES, matrix.DEPENDS, struct_text.LOADS, "Layout used", matrix.TIME,
                                           "WHAT IS PROVED", "CONDITIONS, not checked", "The caller must supply",
                                           "ASSERTION LINES")]
         self.assertEqual(places, sorted(places))
         self.assertEqual(len(re.findall("No other thread|One thread", text)), 1)
+        # A C programmer reads "header" as the .h file, which the tool never sees.
+        self.assertNotIn("header", text)
+        self.assertIn("ASSERTION LINES. Paste them below the type in your source, and compile with the same compiler and "
+                      "flags. If C and Rust code share the type, compile both sets. The Rust type needs #[repr(C)].\n", text)
         # `--interrupted` is refused, so the message must not offer it.
         self.assertNotIn("With `--interrupted` the tool", text)
 
@@ -80,7 +87,8 @@ class StructTextTests(unittest.TestCase):
         self.assertIn("0 is not allowed: for a = 0 nothing is said, and the code may crash.", text)
         self.assertIn("For b = 0 the model gets none for b, and nothing is read through b.", text)
         self.assertIn("\n- a and b may be the same struct or overlap.\n", text)
-        self.assertIn("Fields of Hist by byte: n 0-7, bin 8-39.\n", text)
+        self.assertIn("\n  Hist, size 40, alignment 8: n 0-7, bin 8-39.\n", text)
+        self.assertNotIn("in quotes", text)
         # With a second struct in place, memory is read even where one pointer is 0.
         self.assertNotIn("no memory is touched", text)
 
@@ -104,6 +112,9 @@ class StructTextTests(unittest.TestCase):
         self.assertIn("offsetof(Box, width) == 0", right)
         self.assertIn("offsetof(Box, width) == 4", wrong)
         self.assertEqual(right, quoted)
+        # Only a struct line with quoted names gets the words on them.
+        text = matrix.summary(report(author(LINE, "(l : roStruct Line @ x0) returns U32 @ x0")))
+        self.assertIn("They do not find exchanged names in quotes, a wrong sign", text)
 
     def test_refusals(self):
         full = "(t : roStruct Token @ x0 or null) returns U32 @ x0"
@@ -111,8 +122,8 @@ class StructTextTests(unittest.TestCase):
         load, end = ("ldrU", 0, 1, 0, 0), ("ret", 30)
         for header, ops, expected in (
                 (bare, [("cbz", 1, 3, 0), load, end, end],
-                 "0x400000 cbz: the code tests whether t is 0, but the header does not allow 0. Write (t : roStruct Token @ "
-                 "x0 or null); the model then gets an Option Token."),
+                 "0x400000 cbz: the code tests whether t is 0, but the certify line does not allow 0. Write (t : "
+                 "roStruct Token @ x0 or null); the model then gets an Option Token."),
                 (full, [load, end], "0x400000 ldr: t can be 0 here, and the code loads from it. Remove \"or null\" if the "
                                     "caller must not pass 0."),
                 (bare, [("ldrU", 0, 6, 0, 0), end], "0x400000 ldr: the code loads bytes 24 to 27 of t, but Token has only "
@@ -127,7 +138,7 @@ class StructTextTests(unittest.TestCase):
         found, text = run(author(flag, "(f : roStruct Flag @ x0) returns U32 @ x0"), ("ret", 30))
         self.assertTrue(text.startswith("Refused: Demo.f\nFlag.on: unknown field type Bool. Expected U8, "), text)
         found, text = run(author(TOKEN, "(t : roStruct Token @ x0) returns U32 @ x0"), ("ret", 30), interrupted=True)
-        self.assertEqual(text, "Refused: Demo.f\n--interrupted: not supported for structs yet.")
+        self.assertEqual(text, "Refused: Demo.f\nThe option `--interrupted` does not work for functions that read structs yet.")
 
     def test_layout_as_in_c(self):
         """What a C programmer writes first. Each answer says what to write."""
@@ -202,7 +213,17 @@ class StructTextTests(unittest.TestCase):
         """The section of docs/MATRIX.md quotes the tool: its example, its messages, its limits."""
         guide = (Path(__file__).resolve().parents[3] / "docs/MATRIX.md").read_text()
         section = re.search(r"(?ms)^## Structs behind pointers, read only\n.*?(?=^## )", guide)[0]
-        example, = re.findall(r"```lean\n(.*?)```", section, re.S)
+        example, second = re.findall(r"```lean\n(.*?)```", section, re.S)
+        both = struct_spec.interfaces(second)[1]["width_from"]
+        self.assertEqual([(p.name, p.reg, p.null) for p in both.structs], [("r", 0, False), ("q", 1, True)])
+        # What the guide says about names and results.
+        for name in ("left", "right", "type", "size", "next", "data"):
+            self.assertNotIn(name, struct_spec.WORDS)
+        named = re.search(r"Lean uses these itself: (.*?)\.", section)[1]
+        self.assertLessEqual(set(re.findall(r"`(\w+)`", named)), struct_spec.WORDS)
+        with self.assertRaisesRegex(ValueError, "the result type I32 is not supported"):
+            struct_spec.interfaces(example.replace("returns U32", "returns I32"))
+        self.assertNotIn("header", section)
         said = matrix.summary(report(example.replace("Demo.token_len", "Demo.f"), ["t.kind", "t.pos", "t.line"]))
         for sentence in ("If an assertion about a size, an offset or the alignment fails, the certificate is about another "
                          "layout.", "If only `field types` fails, a field is not an integer in your source, such as a "
@@ -239,7 +260,7 @@ class StructTextTests(unittest.TestCase):
                 message = run(author(structs, header), *ops)[1]
                 self.assertTrue(message.startswith("Refused: Demo.f\n0x4000"), message)
                 self.assertIn(words, message)
-        self.assertIn(struct_text.INTERRUPTED, section)
+        self.assertIn("the option does not work for functions that read structs yet", section)
 
     def test_wraps_knows_the_structs(self):
         text = author(HIST, "(h : roStruct Hist @ x0 or null) returns x0", "f", "def f : Option Hist → BitVec 64 | _ => 0\n")

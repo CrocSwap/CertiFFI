@@ -271,7 +271,7 @@ def _arguments(text, declared_structs):
         at = m.end()
         name, ty, reg = m["name"], m["type"], _number(m["name"], m["reg"][1:])
         if m["view"]:
-            require(not numbers, f"the struct {name} stands behind a number. Structs come first, then numbers, in the header "
+            require(not numbers, f"the struct {name} stands behind a number. Structs come first, then numbers, in the certify line "
                     "and in the model. The registers stay as they are")
             require(ty in declared_structs, f"the struct {ty} is not declared. Add it below the layout line, for example "
                     f"{DECLARE.replace('Token', ty)}")
