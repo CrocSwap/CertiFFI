@@ -2,9 +2,11 @@
 
 This handbook is for an AI agent, or a person, who has a compiled function that the CertiFFI tool refuses. It shows how to prove in Lean what the machine code does, with the library's own words, and how to report it.
 
-**What you get is a Lean theorem, not a pass.** Only the tool prints a pass. Say it that way.
+**There are two ways.**
+- **The short way** (chapter 2) is for functions that take numbers and touch no memory. The tool asks you questions about numbers, you prove them, and the tool prints a pass.
+- **The long way** (from chapter 3 on) is for everything else, such as structs and stores. **What you get there is a Lean theorem, not a pass.** Only the tool prints a pass. Say it that way.
 
-**What the parts are**
+**The parts of the long way**
 - **You write:** the model (what should come out), the proof, and one example state.
 - **A command writes for you:** the instructions as Lean text, and a proof of what each instruction does.
 - **The library supplies:** the claim text, that is the sentence you prove.
@@ -12,14 +14,15 @@ This handbook is for an AI agent, or a person, who has a compiled function that 
 | Step | Chapter | What you have afterwards |
 |---|---|---|
 | Is it really refused, and why? | 1 | a reason to go on, or to stop |
-| Choose the claim text | 2, 3 | the statement |
-| From the program file to Lean | 4 | `NAME.lean`, `Paths.lean` |
-| The proof | 5 to 8 | `Proof.lean` |
-| The example state | 9 | `Example.lean` |
-| Check and report | 10 | a line `CHECKED, NOT A PASS` and a letter |
-| Lean is stuck | 11 | |
+| Numbers only? The short way | 2 | **a pass**, and you are done |
+| Choose the claim text | 3, 4 | the statement |
+| From the program file to Lean | 5 | `NAME.lean`, `Paths.lean` |
+| The proof | 6 to 9 | `Proof.lean` |
+| The example state | 10 | `Example.lean` |
+| Check and report | 11 | a line `CHECKED, NOT A PASS` and a letter |
+| Lean is stuck | 12 | |
 
-Four complete examples are in [examples](examples), each with proof, example state and letter. Lean has checked all of them.
+Four complete examples of the long way are in [examples](examples), each with proof, example state and letter. Lean has checked all of them.
 
 | Example | Code | Shows |
 |---|---|---|
@@ -43,7 +46,29 @@ Don't change a check in the tool or in the library. If a command below refuses y
 
 Not supported here: calls of other functions, jumps through a register, vector instructions, and an instruction that the library has no rule for. `listing` or `paths` refuses these and says so.
 
-## 2. What a claim says, and what it never says
+## 2. Numbers only: let the tool ask the questions
+
+Take this way if the function takes numbers in registers, returns one number, calls nothing, and loads and stores nothing. It may have any number of loops.
+
+1. Write the author file as always: the request after `--|`, the model, the `certify` line, but **no** `loop` line. End it with `models m by` and nothing after it.
+2. Run the tool with `--by-hand`:
+
+```
+python3 -B -m tools.walk_gen.safety.matrix --by-hand --elf F --author NAME.lean --out out
+```
+
+It answers `NO PROOF YET` and prints questions. For `power`, which computes `x ^ n` by squaring, the main one is `Demo.power.From0 image (m x n) x n`.
+- **`FromN image v x0 x1 …`** says: a call that stands at instruction N, with these values in these registers, returns `v`. There is one for the start and one for each loop.
+- **`wayK`** are theorems that the tool proves for you. Each goes along one way through the code. `(next : From4 …)` leads to a loop, `(result : … = v)` to the return, `when…` are the branch conditions.
+
+3. Prove `From0` for your model, above the `certify` line. For each loop write one theorem of your own, by induction, **for every start of a round, not only the first.** In [power.lean](examples/power/power.lean) it is `rounds`: from any `r`, `n`, `x` the loop returns `r * x ^ n`.
+4. Write `exact` and your theorem after `by`, and run the same command again.
+
+The proof is about `BitVec` and `Nat` only. No machine state appears. Tactics that change what Lean reads, new axioms, `sorry`, `native_decide` and `bv_decide` are refused by name.
+
+A pass here has the tool's normal message with one more line: "The proof came from outside and was checked. The model was not judged." Give the person the whole message, not a summary. Then you are done. The other chapters are for the long way.
+
+## 3. What a claim says, and what it never says
 
 A claim text is a Lean definition in `CertiFFI/Card/Entry/CallSafety/Claim.lean` or `StructClaim.lean`. Most have this form:
 
@@ -57,7 +82,7 @@ A claim text never says:
 - anything about the condition flags afterwards,
 - that your model is what the person wanted.
 
-## 3. Which claim text fits?
+## 4. Which claim text fits?
 
 ```
 python3 -B -m tools.open_door.listing --elf F --function NAME --out work
@@ -89,7 +114,7 @@ A statement of your own must say all of this. What is missing must be named in t
 
 [set_b](examples/set_b/Proof.lean) shows one, built only from words of the library (`Claim.Called`, `Claim.Returns`, `atState`).
 
-## 4. From the program file to Lean
+## 5. From the program file to Lean
 
 ```
 python3 -B -m tools.open_door.listing --elf F --function NAME --out work
@@ -127,7 +152,7 @@ theorem body … (l : Loaded img plan E) (good : E.Safe) (det : CodeDet E.code)
 
 You prove the `span`, `perm` and `guard` conditions and say what `out` holds. The generator has done the rest.
 
-**Compile in this order,** because each file needs the one before: `NAME.lean`, `NAME/Paths.lean`, `NAME/Proof.lean`, `NAME/Example.lean`. The command in chapter 10 does all of it. While you work on one file, compile only that one:
+**Compile in this order,** because each file needs the one before: `NAME.lean`, `NAME/Paths.lean`, `NAME/Proof.lean`, `NAME/Example.lean`. The command in chapter 11 does all of it. While you work on one file, compile only that one:
 
 ```
 L=$(lake env printenv LEAN); P=$(lake env printenv LEAN_PATH)          # once, in the CertiFFI folder
@@ -136,7 +161,7 @@ cd work && LEAN_PATH=$P:$PWD $L OpenDoor/NAME/Proof.lean -o OpenDoor/NAME/Proof.
 
 Measured: `Paths.lean` took 10 to 250 seconds (the long ones have loops), `Proof.lean` 4 to 10, `Example.lean` 14 to 30. Lean needed up to 6 GB of memory.
 
-## 5. One load and one return
+## 6. One load and one return
 
 Copy [sum_ab/Proof.lean](examples/sum_ab/Proof.lean) and change it. Its three parts are the same in every proof.
 
@@ -151,7 +176,7 @@ theorem result : Claim.ReadsBlocks 64 code [block] 2 0 (fun _ _ => 3) (fun _ x =
 
 A block is ⟨register, size, alignment, fields, may be null⟩, a field ⟨offset, size in bytes, number of elements⟩. **List every field of the struct.** The contents `x.1` are nested pairs: field 0 is `x.1.1[0]`, field 1 `x.1.2.1[0]`, field 2 `x.1.2.2.1[0]`, field 3 `x.1.2.2.2.1[0]`.
 
-**2. Registers** (chapter 7).
+**2. Registers** (chapter 8).
 
 **3. The proof.** For a struct, `given : Claim.BlockGiven block s x.1` supplies everything about memory:
 
@@ -166,9 +191,9 @@ Both talk about the address `Claim.arg 64 s 0 + BitVec.ofNat 64 off`. `Paths.lea
 
 Then `path0.body …` gives the run up to the return, and `Finish.atRet (i := index of ret) …` adds the return.
 
-## 6. Find lemmas
+## 7. Find lemmas
 
-1. The table in chapter 7 and the file [Values.lean](Values.lean).
+1. The table in chapter 8 and the file [Values.lean](Values.lean).
 2. The core list and the search:
 
 ```
@@ -180,7 +205,7 @@ python3 -B -m tools.open_door.index find index WORD --core
 
 Look at the statement, not only at the name. Don't invent names. If a search finds nothing, look in the four examples for the same instruction.
 
-## 7. From registers to the model
+## 8. From registers to the model
 
 `Paths.lean` writes each result as a term of the processor model, for example `(AddSubShift.result false false ⟨1, 0, 0, 0, 1, 0⟩ (KitL1.onGpr g)).1`. One library lemma turns it into an ordinary value, here `g[1] + g[0]`. [Values.lean](Values.lean) has one checked line for each of the common instructions. Copy the line and change the register numbers.
 
@@ -209,7 +234,7 @@ theorem after1 (t : StateSnap) : (path2.out image t).g[1] = t.g[1] - 1 := by
 
 **All arithmetic wraps.** `a + b` in `BitVec 64` is the sum modulo 2^64. Put this into the letter.
 
-## 8. Branches, stores, loops
+## 9. Branches, stores, loops
 
 Example: [draw/Proof.lean](examples/draw/Proof.lean).
 
@@ -233,7 +258,7 @@ If zero rounds are possible, there is a separate way that skips the loop. Prove 
 
 **Stores.** The condition is `WriteNormalOK E s address size`. After the store the memory is `patch …`. `Versions.wordView.ofPatch` says that the place holds the value, `Versions.Effect.ofWord` that every other byte is as before. Example: [set_b](examples/set_b/Proof.lean).
 
-## 9. The example state
+## 10. The example state
 
 A theorem of the form "if …, then …" says nothing if its conditions can never hold together. So build one start state that meets **all** of them, and apply `result` to it. No condition may be left.
 
@@ -256,7 +281,7 @@ Copy [sum_ab/Example.lean](examples/sum_ab/Example.lean) and change:
 
 This state is built from page tables that we chose. It is a state of the library's model, not a measurement on a computer.
 
-## 10. The last step, and what to tell the person
+## 11. The last step, and what to tell the person
 
 ```
 python3 -B -m tools.open_door.check --elf F --function NAME --dir work
@@ -280,7 +305,7 @@ Write the letter from [the letter of draw](examples/draw/letter.md). It must hav
 
 If you did not finish, say in the first sentence what is missing. An honest partial result is worth more than a claim that says too much. **Never write "verified", "safe" or "correct" alone.** Say what is proved.
 
-## 11. When Lean is stuck
+## 12. When Lean is stuck
 
 | Lean says | Usual reason |
 |---|---|
@@ -292,7 +317,7 @@ If you did not finish, say in the first sentence what is missing. An honest part
 | `unknown tactic` | Mathlib isn't here. No `ring`, `linarith`, `norm_num`, `beta_reduce`, `nlinarith` |
 | `Ambiguous term` | write the full name, for example `IsaWitness.Forms.Impl.LdstKit.storeData` |
 | a strange error near a name | `run` and `keep` are reserved words here. Take other names |
-| `object file … does not exist` | compile the file before it (chapter 4) |
+| `object file … does not exist` | compile the file before it (chapter 5) |
 | `maximum number of heartbeats` | don't unfold everything. State one register at a time |
 | `sorryAx` in the axioms | an error further up. Repair the first error first |
 
