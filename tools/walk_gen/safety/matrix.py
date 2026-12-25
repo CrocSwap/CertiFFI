@@ -71,9 +71,13 @@ def renamed(model, certify, parameters):
     different names, only among arguments of a type that stands there at least twice. Else ""."""
     header = [(ours, " ".join(t.split()), reg) for ours, t, reg in
               re.findall(r"\(([^\s():]+)\s*:\s*((?:\([^()]*\)|[^()@])*?)\s*@\s*(x\d+)", certify)]
-    # `U` is `BitVec 64`, and two arrays can be swapped although only one of them is written to.
-    same = lambda t: re.sub(r"\b(?:ro|rw)Array\b", "Array", re.sub(
-        r"[A-Z]\w*", lambda m: f"BitVec {_WIDTHS[m[0]]}" if m[0] in _WIDTHS else m[0], t))
+    # `U` is `BitVec 64`, and two arrays can be swapped although only one of them is written to. Lean gives the line
+    # without its spaces.
+    widths = {name.replace(" ", ""): bits for name, bits in _WIDTHS.items()}
+
+    def same(kind):
+        array, word = re.fullmatch(r"((?:ro|rw)Array)?(.*)", re.sub(r"[\s()]", "", kind)).groups()
+        return bool(array), widths.get(word) or (int(word[1:]) if re.fullmatch(r"[UI](?:8|16|32|64)", word) else word)
     types = [same(t) for _, t, _ in header]
     pairs = [(ours, t, reg, theirs) for (ours, t, reg), theirs in zip(header, parameters)
              if ours != theirs and not theirs.startswith("_") and types.count(same(t)) > 1]
@@ -1106,7 +1110,9 @@ def _group_back(line, end):
         m = re.search(r"[\w'.?!]*$", line[:i])
         return i - len(m[0]) if m[0] and not m[0].endswith(".") else i
     m = re.search(r"[\w'.?!]+$", line[:end])
-    return end - len(m[0]) if m else None
+    start = end - len(m[0]) if m else None
+    # `xs[0]!.amount`: the name goes on behind a bracket.
+    return _group_back(line, start) if m and start and line[start] in ".?!" and line[start - 1] in ")]" else start
 
 
 def _group_forward(line, start):
@@ -1139,7 +1145,7 @@ def _wider(code, bits):
     named = rf"\b(?:BitVec|signExtend|ofNat|ofInt|allOnes|twoPow|{'|'.join(_CUTS)})\b(?!\.)\s*(\d+(?!\w))?"
     return (any(not m[1] or int(m[1]) > bits for m in re.finditer(named, code))
             or any(int(n) > bits for n in re.findall(r"#(\d+)|\b[A-Z](\d+)\b", code) for n in n if n)
-            or any(w > bits and re.search(rf"\b{re.escape(name)}\b", code) for name, w in _WIDTHS.items()))
+            or any(w > bits and re.search(rf"\b{re.escape(name)}\b", code) for name, w in sign_tests.widths(code).items()))
 
 
 def _signed(code, name, kind):
@@ -1157,6 +1163,7 @@ def own_lines(text):
     code = blank.split("\n")
     # Row 71: the places that a note on the sign names, as offsets in the file.
     signs, offset = [p["span"] for p in sign_tests.tests(blank)], 0
+    widths = sign_tests.widths(blank)
     # The fields of the records with their types; a name with two types is not known.
     fields = {}
     for name, kind in re.findall(r"([^\W\d][\w']*)\s*:\s*([UI](?:8|16|32|64))\s*@\s*\d", blank):
@@ -1165,7 +1172,7 @@ def own_lines(text):
     for line in code:
         if m := re.match(r"\s*(?:def|abbrev)\s+([\w'.]+)", line):
             model = m[1]
-        elif re.match(r"\s*(certify|layout|theorem|namespace|end|open|section|record)\b", line):
+        elif re.match(r"\s*(certify|layout|theorem|namespace|end|open|section)\b", line):
             model = None
         if model is not None:
             # R1 5537 no. 3: a name bound again by `let` or `fun` may be a natural number there.
@@ -1179,13 +1186,13 @@ def own_lines(text):
             last = line.rstrip()
         if m := re.match(r"\s*(?:def|abbrev)\s+([\w'.]+)", line):
             model, head, binders = m[1], number, {}
-        elif re.match(r"\s*(certify|layout|theorem|namespace|end|open|section|record)\b", line):
+        elif re.match(r"\s*(certify|layout|theorem|namespace|end|open|section)\b", line):
             model = None
         if model is None or MARK_WRAPS.search(raw[number - 1]) or MARK_WRAPS.search(raw[head - 1]):
             continue
         for names, kind in re.findall(r"\(([\w'\s]+):\s*([^()@:]+?)\s*\)", line):
             binders |= dict.fromkeys(names.split(), " ".join(kind.split()))
-        width = lambda v: _WIDTHS.get(re.sub(r"^[UI](?=\d+$)", "BitVec ", binders.get(v, "")))
+        width = lambda v: widths.get(binders.get(v, "")) or widths.get(re.sub(r"^I(?=\d+$)", "BitVec ", binders.get(v, "")))
         for m in re.finditer(rf"\.({'|'.join(_CUTS)})\s+(\d+)\b|\b(?:BitVec\.)?({'|'.join(_CUTS)})\s+(\d+)\s+", line):
             if m[1]:
                 start, end, n = _group_back(line, m.start()), m.end(), int(m[2])
@@ -1220,6 +1227,7 @@ def own_lines(text):
                     # R1 5537 no. 2: a line that starts with the difference may continue a sum.
                     or (not before and previous.endswith(("+", "-", "*", "/", "%", "^", "&", "|", "<<<", ">>>")))
                     or (before and not before.endswith(_BEFORE))
+                    or before.endswith(("<<<", ">>>"))  # `1 <<< n - 1` is `(1 <<< n) - 1`.
                     or after.startswith(("*", "/", "%", "^", ">>>", "<<<", "."))
                     or any(a <= first + m.start() and first + m.end() <= b for a, b in signs)):
                 continue
@@ -1238,8 +1246,10 @@ def own_notes(own, wraps_places=()):
         if p["kind"] == "minus" and any(q["model"] == p["model"] and q["line"] == p["line"] and re.search(
                 rf"(?<![\w'.]){re.escape(bare(p['text']))}(?![\w#.])", bare(q.get("text", ""))) for q in wraps_places):
             continue
-        count[p["model"]] = count.get(p["model"], 0) + 1
-        if count[p["model"]] > wraps.SHOWN:
+        # Each kind on its own, so that three notes of one kind do not hide a place of another.
+        key = p["model"], p["kind"]
+        count[key] = count.get(key, 0) + 1
+        if count[key] > wraps.SHOWN:
             continue
         shown = p["text"] if len(p["text"]) <= 60 else p["text"][:57] + "..."
         if p["kind"] == "longer":
@@ -1264,7 +1274,7 @@ def own_notes(own, wraps_places=()):
                          f"{p['number']} if the numbers are unsigned{example}. The check on wrapping does not report "
                          "this. Check that it can't happen, or that it is meant.")
     lines += [(f"There are {n - wraps.SHOWN} more such places in {model}." if n - wraps.SHOWN > 1 else
-               f"There is 1 more such place in {model}.") for model, n in count.items() if n > wraps.SHOWN]
+               f"There is 1 more such place in {model}.") for (model, _), n in count.items() if n > wraps.SHOWN]
     return lines
 
 
@@ -1348,14 +1358,19 @@ def divides_integers(text):
     for line in typed_spec._headers(text).split("\n"):
         if re.match(r"\s*(def|abbrev)\b", line):
             keep, integers = True, frozenset()
-        elif re.match(r"\s*(certify|layout|theorem|namespace|end|open|section|record)\b", line):
+        elif re.match(r"\s*(certify|layout|theorem|namespace|end|open|section)\b", line):
             keep = False
         if not keep or re.search(r"\b(decreasing_by|termination_by)\b", line):
             continue
         integers = _integers(line, integers)
         for piece in _PIECES.split(line.replace("|||", " ")):
             for _, operand, number in _divisions(piece, integers):
-                if number and (operand.strip("()") in integers or re.search(r"\.toInt\b(?!\.(?:toNat|natAbs)\b)", operand)):
+                # A count of negative numbers, `(xs.filter (fun x => x.toInt < 0)).length`, is a natural number.
+                operand = _bodies(operand)[0]
+                natural = re.search(r"\.(?:length|size|toNat|natAbs)\)*$", operand) or re.match(
+                    r"\(+(?:Int\.)?(?:natAbs|toNat)\b", operand)
+                if number and not natural and (operand.strip("()") in integers or re.search(
+                        r"\.toInt\b(?!\.(?:toNat|natAbs)\b)", operand)):
                     return True
     return False
 
@@ -1385,7 +1400,7 @@ def unsigned(text):
     for line in code.split("\n"):
         if re.match(r"\s*(def|abbrev)\b", line):
             keep, nat, integers = True, set(), frozenset()
-        elif re.match(r"\s*(certify|layout|theorem|namespace|end|open|section|record)\b", line):
+        elif re.match(r"\s*(certify|layout|theorem|namespace|end|open|section)\b", line):
             keep = False
         if keep and line.strip():
             for m in _NAT_NAMES.finditer(line):
@@ -1460,7 +1475,7 @@ def divides(text):
     for line in code.split("\n"):
         if re.match(r"\s*(def|abbrev)\b", line):
             keep = True
-        elif re.match(r"\s*(certify|layout|theorem|namespace|end|open|section|record)\b", line):
+        elif re.match(r"\s*(certify|layout|theorem|namespace|end|open|section)\b", line):
             keep = False
         if keep and not re.search(r"\b(decreasing_by|termination_by)\b", line):
             lines.append(line)

@@ -1396,10 +1396,16 @@ class SameTypeTests(unittest.TestCase):
     def test_types_written_differently(self):
         """LL-4: two arguments can be swapped, too, if their types are only written differently."""
         for line, names in (("(dst : U @ x0) (src : BitVec 64 @ x1)", ("s", "d")),
+                            ("(a : U32 @ x0) (b : BitVec 32 @ x1)", ("x", "y")), ("(a : U @ x0) (b : W @ x1)", ("x", "y")),
+                            ("(a : I32 @ x0) (b : U32 @ x1)", ("x", "y")), ("(a : U @ x0) (b : (BitVec 64) @ x1)", ("x", "y")),
                             ("(buf : rwArray U8 @ x0 length x1) (key : roArray U8 @ x2 length x3)", ("k", "b"))):
             self.assertIn("use different names", matrix.renamed("f", f"certify Demo.f {line}", names), line)
+            # As Lean gives it.
+            bare = re.sub(r"\s+", "", f"certify Demo.f {line}")
+            self.assertIn("use different names", matrix.renamed("f", bare, names), bare)
         for line, names in (("(a : U @ x0) (b : U32 @ x1)", ("x", "y")), ("(a : U @ x0) (b : BitVec 64 @ x1)", ("a", "b"))):
-            self.assertEqual(matrix.renamed("f", f"certify Demo.f {line}", names), "", line)
+            for text in (f"certify Demo.f {line}", re.sub(r"\s+", "", f"certify Demo.f {line}")):
+                self.assertEqual(matrix.renamed("f", text, names), "", text)
 
 
 class OwnLineTests(unittest.TestCase):
@@ -1535,6 +1541,35 @@ class OwnLineTests(unittest.TestCase):
     def test_two_definitions_with_the_same_place(self):
         notes = self.notes("def f (x : U) : U := x - 1\ndef g (x : U) : U := x - 1\n")
         self.assertEqual([n.split(",")[0] for n in notes], ["NOTE  `x - 1` in f", "NOTE  `x - 1` in g"])
+
+    def test_repeat_of_the_old_ways(self):
+        """fan-attack ways3/A.md, 25 December."""
+        for body in ("1 <<< a - 1", "1#32 <<< a - 1", "b &&& (1 <<< a - 1)", "b >>> a - 1"):
+            self.assertEqual(self.notes(f"def f (a b : U32) : U32 := {body}\n"), [], body)
+        # The author file says what U is.
+        head = "abbrev U := BitVec 32\nabbrev W := BitVec 32\nlayout Demo from image using AAPCS64\n"
+        own = lambda body: matrix.own_notes(matrix.own_lines(head + body))
+        self.assertIn("for x = 99 the result is 4294967295.", own("def f (x : U) : U := x - 100\n")[0])
+        self.assertEqual(own("def f (x : U) : U := x.setWidth 32\n"), [])
+        self.assertIn("for x = -2147483648 and y = 1", matrix.sign_notes(head + "def f (x y : W) : Bool := (x - y).toInt < 0\n")[0])
+        self.assertIn("`xs[0]!.setWidth 8`", self.notes("def f (xs : List U32) : U8 := xs[0]!.setWidth 8\n")[0])
+        # Notes of one kind do not hide those of another.
+        text = "\n".join(self.notes("def f (a b : U32) (n : U) : U32 :=\n  if a.slt 0 then 0 else\n  let p := a.setWidth 64 * "
+                                    "a.setWidth 64\n  let q := p + a.setWidth 64 + a.setWidth 64\n  q.setWidth 32 + (b - 100)\n"))
+        self.assertEqual(text.count("makes a longer word"), 3)
+        self.assertIn("`q.setWidth 32`", text)
+        self.assertIn("`b - 100`", text)
+        self.assertIn("There is 1 more such place in f.", text)
+        # `record` as the name of an argument.
+        code = self.HEAD + "def f (record : T) (fee : U32) : U32 :=\n  let paid :=\n    record.amount - fee\n  if paid.toInt < 0 then 0 else fee - 5\n"
+        self.assertEqual(len(matrix.sign_notes(code)), 1)
+        self.assertIn("toInt", matrix.unsigned(code))
+        self.assertIn("`fee - 5`", matrix.own_notes(matrix.own_lines(code))[0])
+        for body in ("(xs.filter (fun x => x.toInt < 0)).length / 2", "(xs.countP (fun x => x.toInt < 0)) / 2",
+                     "(xs.countP (·.toInt < 0)) % 2", "(Int.natAbs a.toInt) / 2", "(Int.toNat (a.toInt - 1)) / 2"):
+            self.assertFalse(matrix.divides_integers(self.HEAD + f"def f (xs : List U32) (a : U32) : Nat := {body}\n"), body)
+        for body in ("a.toInt / 2", "(a.toInt + a.toInt) / 2", "(max a.toInt 0) / 2", "(xs.foldl (fun s x => s + x.toInt) 0 + a.toInt) / 2"):
+            self.assertTrue(matrix.divides_integers(self.HEAD + f"def f (xs : List U32) (a : U32) : Int := {body}\n"), body)
 
     def test_at_most_three(self):
         notes = self.notes("def f (a b c d e : U) : U := (a - 1) + (b - 2) + (c - 3) + (d - 4) + (e - 5)\n")

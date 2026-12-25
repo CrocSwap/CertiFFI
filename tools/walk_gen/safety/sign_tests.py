@@ -115,7 +115,7 @@ def _blocks(code):
     name, start = None, 0
     for m in re.finditer(r"(?m)^[ \t]*(?:(?:private|protected|noncomputable|partial|@\[[^\]\n]*\])\s+)*"
                          r"(?:(def|abbrev)\s+([\w'.]+)|(?:certify|layout|theorem|lemma|example|instance|structure|"
-                         r"namespace|end|open|section|record)\b)", code):
+                         r"namespace|end|open|section)\b)", code):
         if name:
             yield name, start, m.start()
         name, start = m[2], m.start()
@@ -123,15 +123,21 @@ def _blocks(code):
         yield name, start, len(code)
 
 
+def widths(code):
+    """WIDTHS as the author file has them: it may say `abbrev U := BitVec 32`."""
+    own = re.findall(r"(?m)^\s*(?:abbrev|def)\s+(\w+)\s*(?::\s*Type\s*)?:=\s*\(?BitVec\s+(\d+)\)?\s*$", code)
+    return WIDTHS | {name: int(bits) for name, bits in own if name in WIDTHS}
+
+
 def tests(code):
     """The places, in order: model, line, text, less, a, b, whether it is a comparison, the width of the names, and
     `span`: its offsets in `code`. The place where `let` names the difference is not in it."""
-    found = []
+    found, known = [], widths(code)
     for model, start, end in _blocks(code):
         body = code[start:end]
         types = {}
         for names, kind in re.findall(r"\(([\w'\s]+):\s*(U8|U16|U32|U|W|BitVec\s+(?:8|16|32|64))\s*\)", body):
-            types |= dict.fromkeys(names.split(), WIDTHS[" ".join(kind.split())])
+            types |= dict.fromkeys(names.split(), known[" ".join(kind.split())])
         # Every name bound by `let`, `have` or `fun`: (from where, the difference or None, whether it is `.toInt` of it).
         bound = {}
         for m in re.finditer(r"\bfun\b([^=]*?)=>", body):
