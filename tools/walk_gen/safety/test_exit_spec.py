@@ -7,7 +7,8 @@ from unittest.mock import patch
 from . import certification
 
 from .exit_spec import interfaces, matches
-from .exit_witnesses import emit
+from .exit_value import Test
+from .exit_witnesses import Bits, _evaluator, emit
 from .matrix import author, check_reading, declared_shape, form, interfaces_for, summary
 from .test_exit_fold import countdown, find, plan, search
 
@@ -132,3 +133,45 @@ class HeaderTests(unittest.TestCase):
         text = emit(fn, plan(find(), abi), "T", "Demo")
         self.assertIn(f"setIfInBounds 2 {(1 << 63) + 128}", text)
         self.assertIn("steps [7, 128, 7] 128", text)
+
+    def test_examples_with_a_conditional_select(self):
+        # Compare two texts and ignore upper case in the first one, as a header name in HTTP.
+        ops = [("cbz", 1, 11, 2), ("ldrbPost", 1, 0, 8), ("ldrbPost", 1, 1, 9),
+               ("subImm", 0, 10, 8, 65, 0), ("addImm", 0, 11, 8, 32, 0), ("subsImm", 0, 31, 10, 26, 0),
+               ("csel", 0, 8, 3, 11, 8), ("subsShift", 0, 0, 9, 0, 8, 31), ("condBranch", 5, 1),
+               ("subsImm", 1, 2, 2, 1, 0), ("condBranch", -9, 1),
+               ("movz", 0, 1, 0, 0), ("ret", 30), ("movz", 0, 0, 0, 0), ("ret", 30)]
+        fn = SimpleNamespace(name="f", pc=4096, words=(0,) * 15, rows=(0,) * 15, widths=(1,) * 15)
+        found = plan(ops, search())
+        self.assertIn("if decide", found.hit.left + found.hit.right)
+        self.assertIn("namespace earlyCase", emit(fn, found, "T", "Demo"))
+        hit = _evaluator(found)
+        for a in range(256):
+            for b in (a, a ^ 32, 0):
+                lower = a + 32 if 65 <= a <= 90 else a
+                self.assertEqual(hit({"x": Bits(a, 8), "y": Bits(b, 8)}), lower != b)
+
+    def test_exit_test_language(self):
+        def value(text, x, y=0, k=0):
+            hit = Test("ne", f"(if {text} then 1#8 else 0#8)", "0#8")
+            run = _evaluator(SimpleNamespace(hit=hit, search=SimpleNamespace(scalars=(8,))))
+            return run({"x": Bits(x, 8), "y": Bits(y, 8), "k0": Bits(k, 8)})
+        for x in (0, 1, 127, 128, 255):
+            for y in (0, 1, 127, 128, 255):
+                sx, sy = (v - 256 * (v > 127) for v in (x, y))
+                for text, want in [
+                        ("decide (x < y)", x < y), ("decide (x ≤ (key0 s))", x <= y),
+                        ("(x == y)", x == y), ("(x != y)", x != y),
+                        ("(BitVec.slt x y)", sx < sy), ("(BitVec.sle x y)", sx <= sy),
+                        ("(BitVec.slt (BitVec.signExtend 32 x) (BitVec.signExtend 32 y))", sx < sy),
+                        ("(BitVec.getLsbD x 7)", x > 127), ("(!BitVec.getLsbD (x ^^^ y) 0)", (x ^ y) % 2 == 0),
+                        ("decide ((if (x == y) then 3#8 else x) < 4#8)", x == y or x < 4),
+                        ("decide ((if (x == 0#8) then (if (y == 0#8) then 1#8 else 2#8) else "
+                         "(if (y == 1#8) then 3#8 else 4#8)) < 3#8)", x == 0),
+                        ("decide ((if (x == 0#8) then 9#8 else (if (y == 1#8) then 3#8 else 4#8)) < 4#8)",
+                         x != 0 and y == 1)]:
+                    with self.subTest(text=text, x=x, y=y):
+                        self.assertEqual(value(text, x, y, y), want)
+        for text in ("(foo x)", "decide (x < 1#16)", "(BitVec.ult x y)", "condHolds 3#4 x"):
+            with self.subTest(text=text), self.assertRaises(ValueError):
+                value(text, 1)
