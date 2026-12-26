@@ -127,9 +127,11 @@ macro "write_gen_powers" : tactic => `(tactic|
   simp (disch := decide) only [div_two, mul_two, mod_two, BitVec.reduceToNat, Nat.reduceLog2, BitVec.reduceSub])
 
 /-- `write_gen_cell [model, value] [names]`: unfold the model, remove the detours, split every `if` WHILE the fields are still closed (afterwards
-`split` cannot enter: the type of a struct is then hidden behind `Contents`), then open the fields and close each case. What stays open is shown. -/
+`split` cannot enter: the type of a struct is then hidden behind `Contents`), then open the fields and close each case. What stays open is shown.
+The first `simp only` does not use `eq_self`: for two fields of closed structs that proof can make the kernel compare the whole structs, which takes
+many minutes for a wrong model of a struct with 16 fields. The second one, with the fields open, uses it. -/
 macro "write_gen_cell" "[" ms:Lean.Parser.Tactic.simpLemma,* "]" "[" ts:Lean.Parser.Tactic.simpLemma,* "]" : tactic => `(tactic|
-  (try simp (disch := decide) only [$ms,*, rev_w, rev_x, min_is, max_is, low_bits, back, between, wide_zero, wide_nat, BitVec.setWidth_eq, BitVec.reduceSetWidth]
+  (try simp (disch := decide) only [-eq_self, $ms,*, rev_w, rev_x, min_is, max_is, low_bits, back, between, wide_zero, wide_nat, BitVec.setWidth_eq, BitVec.reduceSetWidth]
    repeat' split
    all_goals try simp (disch := decide) only [$ts,*, one] at *
    all_goals first | done | (within 20000 do rfl) | (within 40000 do bv_omega) | (within 20000 do (write_gen_powers; done)) | (within 100000 do ((try write_gen_powers); write_gen_bits)) | (within 40000 do (simp_all; done)) | (within 60000 do (grind; done)) | skip))
