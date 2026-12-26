@@ -9,6 +9,11 @@
 - **Two messages for an open goal say more.** If two arrays may overlap and the model is wrong, the tool now shows the
   goal that Lean could not prove. Before, it said only that a check had failed. And in pass 1, if a goal is about a
   call with 0 (NULL) for a struct pointer, the tool says so. It does this only if exactly one argument may be 0.
+- **Pass 1 can prove more models with a rotation in functions that read a struct.** One with `rotateLeft` under
+  several conditions stayed open after more than three minutes and now passes. With a wrong rotation in the model the
+  tool can still take several minutes until it answers.
+- **Functions that write a struct:** for a wrong model of a struct with many fields, the tool now shows the open goal
+  much sooner. In our example with 16 fields it took 91 seconds instead of 766.
 - **New: `--by-hand`, for a function on numbers whose loop the tool refuses.** The tool cuts the loop into questions
   about values. You prove them in Lean, or your AI agent does. Only a fixed list of tactics is allowed; the tool
   prints it. Lean checks the proof, and the tool then prints a pass. The pass says at the top that the proof came from
@@ -21,7 +26,8 @@
   promises nothing: dividing by 0 gives 0, and the smallest signed number divided by -1 gives itself. Loops that fill an array
   of 16-bit elements with `STRH W2, [X3], #2`, as gcc makes them, are now accepted. In loops that write an array, division,
   `SMULH`, `EON` and `SUB` with a widened register are still refused. Loads and stores that move the pointer first,
-  such as `LDR X2, [X1, #8]!`, have their proofs now, but no kind of function accepts them yet.
+  such as `LDR X2, [X1, #8]!`, have their proofs now, but no kind of function accepts them yet. The two stores that open
+  a stack frame, `STP` and `STR X30` on SP, were accepted before and still are.
   Functions that write a struct still refuse `UDIV` and `SDIV`.
 - **Loads and stores with a 32-bit index**: `LDRB W0, [X0, W1, UXTW]` in table lookups, and `STRB` with the same kind of
   address into the array of bytes that a field of a struct points to. Compilers write them for a `uint32_t` index. Lookups
