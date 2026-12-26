@@ -300,7 +300,7 @@ def summary(m, report):
                 "your own is not supported for this form yet.")
     if status == "command_failed" and stage == "Gen.Proof":
         return ("Lean could not prove that the program does what the model says. This alone does not show that the model is wrong. Check the model, the struct "
-                "line, the certify line and the program first. Then look at the equation behind `⊢` in Gen.Proof.log. If it is true for all values, the model is right there, but "
+                "line, the certify line and the program first. Then search for `unsolved goals` in Gen.Proof.log, near its end, and look at the equation behind the next `⊢`. If it is true for all values, the model is right there, but "
                 "Lean did not see it. Then write the model closer to the code, with the same widths: compilers often calculate a byte in 32 bits. "
                 "A proof of your own is not supported for this form yet.")
     if status == "command_failed" and stage == "Gen.Types":

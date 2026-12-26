@@ -241,6 +241,7 @@ class Message(unittest.TestCase):
         text = matrix.summary(dict(abi="structwrite", status="command_failed", stage="Gen.Proof"))
         self.assertIn("This alone does not show that the model is wrong.", text)
         self.assertIn("with the same widths", text)
+        self.assertIn("search for `unsolved goals`", text)      # the log can be long, and warnings in it have a `⊢`, too
         self.assertNotIn("Most likely", text)
 
     def test_the_condition_and_the_model(self):
