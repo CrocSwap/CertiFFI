@@ -10,7 +10,7 @@ import re
 from textwrap import indent
 
 from .compose import Gap, compose
-from .exit_value import N, Val, Walk, low32, role
+from .exit_value import LIMIT, N, Val, Walk, low32, role
 from .loop_skeleton import _walk
 from .typed_spec import preserve_from
 
@@ -88,8 +88,9 @@ def _head(p, search, enter, back):
         elif value.const == 0:
             moving = role("index")
         _need(p, p.skeleton.head, moving is not None,
-              f"X{r} changes in the loop and is not an array pointer, an index from zero or the count. "
-              "Accumulators are not supported in a search. A reduction needs a loop clause", path=back)
+              f"X{r} changes in the loop, and the tool cannot show that it is an array pointer, a 64-bit index from "
+              "zero or the count. Accumulators are not supported in a search. A reduction needs a loop clause. "
+              f"T{LIMIT[1:]}", path=back)
         result.append((r, moving))
     return tuple(result)
 
@@ -111,11 +112,14 @@ def _result(p, search, walk):
 
 def _pure(p, search, walk, text, what):
     i = walk.path.words[-1]
-    _need(p, i, not re.search(r"\bbase\d", text), f"{what} depends on an address. "
-          "Use returns ptr for the address of an element", path=walk.path)
+    _need(p, i, not re.search(r"\bbase\d", text), f"the tool cannot show that {what} is independent of the "
+          "address of an array. If the function returns the address of an element, use returns ptr. "
+          "If it returns the difference of two pointers, write the function so that it counts an index in the loop "
+          "and returns that. "
+          f"If it does not return an address, {LIMIT}", path=walk.path)
     _need(p, i, not re.search(r"\braw\d", text), f"the tool cannot show that {what} uses only the declared bits "
           "of the arguments. Check first that each argument is declared with the width that the code uses. "
-          "If it is, this is a limit of the tool, not a fault found in your function", path=walk.path)
+          f"If it is, {LIMIT}", path=walk.path)
 
 
 def _at_end(text, values):
@@ -153,14 +157,18 @@ def analyze(p, search):
         want = role(*v.role[:2], 1, search=search) if v.role and v.role[0] in (
             "cursor", "index", "remain") else v
         _need(p, back.path.words[-1], now.wide == want.wide,
-              f"X{r} does not advance by exactly one element", path=back.path)
+              f"the tool cannot show that X{r} changes by exactly one element per visit or stays the same. Check that "
+              f"the element type in your certify line fits the step in the code. If that is right, {LIMIT}",
+              path=back.path)
     test = back.path.words[0]
     _need(p, test, len(back.tests) == 1, "expected exactly one data test per visit", path=back.path)
     i, seen, truth = back.tests[0]
     hit = seen.negate() if truth else seen
     text = str(hit)
     _pure(p, search, back, text, "the exit test")
-    _need(p, i, not re.search(r"\bi\b|xs\.length", text), "the exit test depends on the position", path=back.path)
+    _need(p, i, not re.search(r"\bi\b|xs\.length", text), "the tool cannot show that the exit test is independent of "
+          "the position and of the number of elements. Check that it compares only the element and the other "
+          f"arguments. If that is right, {LIMIT}", path=back.path)
     _need(p, i, re.search(r"\b[xy]\b", text), "the exit test does not read an element", path=back.path)
     exits = [visit(q) for q in kinds["exit"]]
     ends = [w for w in exits if any(end for _, end, _ in w.counts)]
@@ -170,7 +178,9 @@ def analyze(p, search):
     headed = not last.tests
     ahead = int(not headed)
     _need(p, back.path.words[-1], [(e, a) for _, e, a in back.counts] == [(False, ahead)],
-          "expected one count test per visit", path=back.path)
+          "the tool cannot show that each visit tests the count exactly once, either before it reads the element or "
+          "after the test of the element. Check that the loop does not end before it has compared the last element. "
+          f"If that is right, {LIMIT}", path=back.path)
     _need(p, last.path.words[-1], [(e, a) for _, e, a in last.counts] == [(True, ahead)],
           "expected one count test at the final exit", path=last.path)
     _need(p, stop.path.words[-1], [(e, a) for _, e, a in stop.counts] == ([(False, 0)] if headed else []),
@@ -190,14 +200,18 @@ def analyze(p, search):
         # The failed test may pin the element, as in a search for a nonzero value.
         miss = hit.negate()
         _need(p, last.path.words[-1], miss.rel == "eq" and miss.left == element[0] and
-              re.fullmatch(r"\d+#\d+", miss.right), "the final value depends on the last element",
-              path=last.path)
+              re.fullmatch(r"\d+#\d+", miss.right), "the tool cannot show that the value returned after "
+              "a full search without a match is independent of the last element. Check that the function then returns "
+              f"a value that does not depend on any element. If it does, {LIMIT}", path=last.path)
         final = final.replace(miss.left, miss.right) if final == miss.left else final
         c = int(miss.right.split("#")[0])
         final = re.sub(rf"\(BitVec\.setWidth 32 {re.escape(miss.right)}\)", f"{c}#32", final)
         final = re.sub(rf"\b{miss.left}\b", miss.right, final)
     _need(p, last.path.words[-1], not re.search(r"\bi\b", final),
-          "the final value depends on the visit", path=last.path)
+          "the tool cannot show what the function returns after a full search without a match. Check that it then "
+          "returns a fixed number, a number argument, the number of elements, or a value computed only from these. "
+          "With returns ptr it must return the end of the array, or null if the certify line says or null. "
+          f"If it does, {LIMIT}", path=last.path)
     words = {"stop": found, "last": final}
     if search.pointer is None:
         _pure(p, search, walks["stop"], found, "the returned value")
@@ -217,7 +231,10 @@ def analyze(p, search):
             _pure(p, search, walks["skip"], empty, "the value for empty input")
         zero = {N: "0"}
         _need(p, sk.guard, _at_end(empty, zero) == _at_end(words["last"], zero),
-              f"empty input returns {empty}, a full search returns {words['last']}", path=walks["skip"].path)
+              f"for empty input the tool found {empty}, for a full search without a match {words['last']}, and it "
+              "cannot show that these are the same value. A search that returns another value for empty input is not "
+              f"supported. If the two are the same, {LIMIT}",
+              path=walks["skip"].path)
     order = ("enter", "back", "stop", "last") if headed else ("skip", "enter", "back", "stop", "last")
     costs = " ".join(str(walks[k].path.cost) for k in order)
     name = "headSteps" if headed else "steps"

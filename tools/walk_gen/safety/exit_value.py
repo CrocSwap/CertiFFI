@@ -13,6 +13,7 @@ from .compose import Gap
 from .loop_memory import SIGNED, access, effective
 
 N = "xs.length"
+LIMIT = "this is a limit of the tool, not a fault found in your function"
 
 
 @dataclass(frozen=True)
@@ -290,7 +291,9 @@ class Walk:
                    f"  change {prev}.g[{rn}] + _ = _", f"  rw [{fact}]", "  " + close]
         else:
             if kind != "cursor":
-                self.gap(i, "address is not the current element of a declared array")
+                self.gap(i, "the tool cannot show that this address is the current element of a declared array. "
+                         "Check that the function reads only the declared arrays, and in each visit only the "
+                         f"element of that visit. If that is right, {LIMIT}")
             _, arr, a = base.role
             width = self.search.arrays[arr].width
             if width * a + off:

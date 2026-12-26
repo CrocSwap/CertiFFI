@@ -67,6 +67,18 @@ def after_match(last):
             ("subsImm", 0, 31, 8, 9, 0), last, ("ret", 30)]
 
 
+def seek(final, *, first=(), read=(("ldrPost", 0, 4, 0, 8),), key=2, found=(("movz", 0, 0, 1, 0),),
+         step=(), empty=None):
+    """Find W2 in an array of 32-bit words. A match goes to `found`, a full search to `final`, no element to `empty`."""
+    head = 1 + len(first)
+    leave = head + len(read) + 1
+    again = leave + len(step) + 2
+    match = again + len(final) + 2
+    return [("cbz", 1, match + len(found) + 1, 1), *first, *read, ("subsShift", 0, 0, key, 0, 8, 31),
+            ("condBranch", match - leave, EQ), *step, ("subsImm", 1, 1, 1, 1, 0), ("condBranch", head - again, NE),
+            *final, ("ret", 30), *found, ("ret", 30), *(empty or final), ("ret", 30)]
+
+
 COMPARE = ("Exit.first2 (fun x y => x != y) (fun x y => (BitVec.setWidth 32 x) - "
            "(BitVec.setWidth 32 y)) 0#32 xs ys")
 
@@ -160,6 +172,62 @@ class SearchTests(unittest.TestCase):
             with self.subTest(last=last), self.assertRaisesRegex(Gap, why):
                 goal(after_match(last), search(((4, 0),), 1, ((32, 2), (32, 3)), bits=64))
 
+    def test_claims_nothing_about_the_function(self):
+        """Each refused function is a right search. The message may say only what the tool could not show."""
+        zero, start, index = ("movz", 0, 0, 0, 0), ("movz", 1, 0, 0, 3), ("addImm", 1, 3, 3, 1, 0)
+        word, wide = search(((4, 0),), 1, ((32, 2),)), search(((4, 0),), 1, ((32, 2),), bits=64)
+        end = "this is a limit of the tool, not a fault found in your function"
+        cases = [
+            ("X4 changes in the loop, and the tool cannot show that it is an array pointer, a 64-bit index", word,
+             seek((zero,), first=(("movz", 0, 0, 0, 4),), step=(("addImm", 0, 4, 4, 1, 0),),
+                  found=(("orr", 0, 0, 4, 0, 31, 0),))),
+            # return p - start
+            ("the returned value is independent of the address of an array. If the function returns the address", wide,
+             seek((zero,), first=(("orr", 1, 0, 0, 0, 31, 9),), found=(("subShift", 1, 0, 9, 0, 0, 0),))),
+            ("X0 changes by exactly one element per visit or stays the same", word,
+             seek((zero,), step=(("addImm", 1, 0, 0, 8, 0), ("subImm", 1, 0, 0, 8, 0)))),
+            ("X2 changes by exactly one element per visit or stays the same", word,
+             seek((zero,), step=(("addImm", 1, 2, 2, 1, 0), ("subImm", 1, 2, 2, 1, 0)))),
+            ("the exit test is independent of the position and of the number", word,
+             seek((zero,), first=(start,), step=(index,), key=9,
+                  read=(("subShift", 0, 0, 3, 0, 3, 9), ("addShift", 0, 0, 2, 0, 9, 9), ("ldrPost", 0, 4, 0, 8)))),
+            ("is independent of the last element. Check that the function then returns a value", word,
+             seek((("subShift", 0, 0, 8, 0, 8, 0),), empty=(zero,))),
+            ("cannot show what the function returns after a full search without a match", wide,
+             seek((("subShift", 1, 0, 9, 0, 9, 0),), first=(start,), step=(index,), empty=(zero,),
+                  read=(("ldrPost", 0, 4, 0, 8), ("orr", 1, 0, 3, 0, 31, 9)))),
+            # The count is zero for empty input.
+            (r"for empty input the tool found .*xs\.length.*, for a full search without a match 0#32, and it", word,
+             seek((zero,), empty=(("orr", 0, 0, 1, 0, 31, 0),))),
+            ("this address is the current element of a declared array", word,
+             seek((zero,), read=(("addImm", 1, 9, 0, 8, 0), ("subImm", 1, 9, 9, 8, 0), ("ldrPost", 0, 4, 9, 8)),
+                  step=(("addImm", 1, 0, 0, 4, 0),)))]
+        for why, abi, ops in cases:
+            with self.subTest(why=why), self.assertRaisesRegex(Gap, f"(?i){why}.*{end}"):
+                goal(ops, abi)
+        # Here the last element is never compared, and the message says what to check.
+        ops = [("cbz", 1, 8, 1), ("ldrPost", 0, 4, 0, 8), ("subsImm", 1, 1, 1, 1, 0), ("condBranch", 5, EQ),
+               ("subsShift", 0, 0, 2, 0, 8, 31), ("condBranch", -4, NE), ("movz", 0, 0, 1, 0), ("ret", 30),
+               zero, ("ret", 30)]
+        with self.assertRaisesRegex(Gap, f"before it has compared the last element. If that is right, {end}"):
+            goal(ops, word)
+
+    def test_values_after_a_full_search(self):
+        """The message about this value lists what is accepted. Each kind is accepted here, for empty input, too."""
+        word, wide = search(((4, 0),), 1, ((32, 2),)), search(((4, 0),), 1, ((32, 2),), bits=64)
+        kept, one = ("orr", 1, 0, 1, 0, 31, 9), ("movz", 1, 0, 1, 0)
+        for abi, final, want in [
+                (word, ("movz", 0, 0, 7, 0), "7#32"),
+                (word, ("orr", 0, 0, 2, 0, 31, 0), "k0"),
+                (word, ("addImm", 0, 0, 2, 3, 0), "(k0 + 3#32)"),
+                (wide, ("orr", 1, 0, 9, 0, 31, 0), "(BitVec.ofNat 64 xs.length)"),
+                (wide, ("addImm", 1, 0, 9, 1, 0), "((BitVec.ofNat 64 xs.length) + 1#64)")]:
+            with self.subTest(want=want):
+                # The copy of the count is made before the test for empty input.
+                ops = [kept, *seek((final,), found=(one,))]
+                hit = "1#64" if abi is wide else "1#32"
+                self.assertEqual(goal(ops, abi), f"Exit.first (fun x => x == k0) (fun x => {hit}) {want} xs")
+
     def test_refusals(self):
         cases = []
         # A running total next to the search.
@@ -172,7 +240,7 @@ class SearchTests(unittest.TestCase):
         # The address of the match.
         pointer = headed()
         pointer[6] = ("orr", 1, 0, 0, 0, 31, 0)
-        cases.append((pointer, search(bits=64), "depends on an address"))
+        cases.append((pointer, search(bits=64), "independent of the address of an array"))
         # Sign of the difference, which is not an order.
         cases.append((indexed(data=4), search(), "sign or overflow"))
         # Only one array was declared.
@@ -233,7 +301,7 @@ class SearchTests(unittest.TestCase):
         ops = indexed()
         ops[0] = ("cbz", 1, 13, 2)
         ops += [("movz", 0, 0, 7, 0), ("ret", 30)]
-        with self.assertRaisesRegex(Gap, "empty input returns"):
+        with self.assertRaisesRegex(Gap, "cannot show that these are the same value"):
             goal(ops, search())
 
     def test_reduction(self):
