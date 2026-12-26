@@ -53,10 +53,10 @@ Take this way if the function takes numbers in registers, returns one number, ca
 An argument can be narrower, such as `(n : (BitVec 32) @ x1)`. Your model then gets only its low bits. In `From0` it is still the whole register, and its upper bits can hold anything, so your proof must hold for every value of them.
 
 1. Write the author file as always: the request after `--|`, the model, the `certify` line, but **no** `loop` line. End it with `models m`, **without `by`**.
-2. Run the tool with `--by-hand`:
+2. Run the tool with `--by-hand`, in the CertiFFI folder:
 
 ```
-python3 -B -m tools.walk_gen.safety.matrix --by-hand --elf F --author NAME.lean --out OUT
+python3 -B -m tools.walk_gen.safety.matrix --head "$(git rev-parse HEAD)" --by-hand --elf F --author NAME.lean --out OUT
 ```
 
 `OUT` must be a folder that doesn't exist yet, outside the checkout. It answers `NO PROOF YET` and prints questions. The message also lists the tactics that a proof may use. All others are refused. Such a run checks nothing, also not theorems that are already in your file. So an answer NO PROOF YET says nothing about them. For `power`, which computes `x ^ n` by squaring, the main one is `Demo.power.From0 image (m x n) x n`.

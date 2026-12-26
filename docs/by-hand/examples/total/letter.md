@@ -10,7 +10,7 @@ I wrote the model, and nobody else has checked that it says what you asked for. 
 
 **How the values are read.** count is the 4 bytes at x0 and price the 8 bytes at x0 + 8, both unsigned and little-endian. The 4 bytes between them may hold anything. If the exact product is 2^64 or more, the upper part is lost.
 
-**Which code.** The 4 instructions of `total` at 0x4007b0 in examples.elf, sha256 f6ba16a5b5d5ff4cd95a9c7a2b3a3414df3863f9308f9f4e9b26c41705302433. I read the file outside Lean, and Lean compared the words with those in the theorem. A copy of the code elsewhere, for example inlined into a caller, is not covered. Lean knows nothing of the C text.
+**Which code.** The 4 instructions of `total` at address 4007b0 (hexadecimal) in examples.elf, sha256 f6ba16a5b5d5ff4cd95a9c7a2b3a3414df3863f9308f9f4e9b26c41705302433. I read the file outside Lean, and Lean compared the words with those in the theorem. A copy of the code elsewhere, for example inlined into a caller, is not covered. Lean knows nothing of the C text.
 
 **The system.** The theorem does not cover a program in a virtual machine, as on many rented servers. The processor, the system, the program and the call must be as listed in docs/MATRIX.md, "What a pass means and assumes". For example: all pages of the code and the data are already in memory, no interrupt is pending when the function is entered, it is entered by a direct call, no debugger is active, and the program does not use madvise(MADV_DONTNEED). I tested no computer against that list.
 
