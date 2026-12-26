@@ -24,6 +24,7 @@ import argparse
 from dataclasses import replace
 import hashlib
 import pathlib
+import shlex
 import sys
 
 sys.path[:0] = [str(pathlib.Path(__file__).resolve().parents[1]), str(pathlib.Path(__file__).resolve().parents[2])]
@@ -236,6 +237,37 @@ def out_of(rows, name, gone, left):
     return out
 
 
+def closest(rows, loose=(), never=()):
+    """The finished example of the handbook whose code is most like this code. The choice looks only at loops and at where
+    addresses come from. It knows nothing of the purpose of the function."""
+    f = listing.Facts(rows)
+    other = [a for a in f.accesses if "sp" not in a["source"]]      # Not the function's own stack.
+    stores = [a for a in other if a["store"]]
+    if "__stack_chk_fail" in never:
+        return "bytesum"
+    if f.loop:
+        last, first = f.loop
+        return "sum" if any(first <= a["index"] <= last for a in f.accesses) else "draw"
+    if loose:
+        return "read32"
+    if any("memory" in a["source"] for a in other):                 # The address was itself loaded.
+        return "touch" if stores else "ahead"
+    if stores:
+        return "mark" if len(stores) > 1 else "set_b"
+    if f.accesses and not other:
+        return "one"
+    return "total" if len(other) > 1 else "sum_ab"
+
+
+def go_on(rows, elf, name, out, loose=(), callees=(), never=()):
+    """The last line: the files that are still to be written, an example, and the command that checks them, with the same options."""
+    same = [str(x) for option, values in (("--any-address", loose), ("--callee", callees), ("--never", never)) for v in values for x in (option, v)]
+    command = shlex.join(["python3", "-B", "-m", "tools.open_door.check", "--elf", str(elf), "--function", name, "--dir", str(out), *same])
+    return (f"Go on: write {pathlib.Path(out) / 'OpenDoor' / name / 'Proof.lean'} and Example.lean, see chapters 4 and 6 to 10 of "
+            f"docs/by-hand/README.md. The closest finished example is in docs/by-hand/examples/{closest(rows, loose, never)}."
+            f"{listing.WITH_CALLEE if callees else ''} Then run: {command}")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--elf", required=True, type=pathlib.Path)
@@ -259,6 +291,8 @@ def main():
     print("\n".join(lines))
     print(f"wrote {target}\nprogram file sha256 {hashlib.sha256(opts.elf.read_bytes()).hexdigest()}\n"
           "These are step proofs, not a pass. What the function should do, and the proof of it, are still to be written.")
+    rows, _ = listing.rows_of(opts.function, listing.read(opts.elf, opts.function)[2])
+    print(go_on(rows, opts.elf, opts.function, opts.out, opts.any_address, opts.callee, opts.never))
 
 
 if __name__ == "__main__":

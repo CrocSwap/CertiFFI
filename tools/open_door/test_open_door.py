@@ -6,9 +6,11 @@ import io
 import json
 from pathlib import Path
 import re
+import shlex
 import struct
 import tempfile
 import unittest
+from unittest import mock
 
 from ..walk_gen.safety.loader import PAGE_SIZES
 from . import index, listing, paths
@@ -363,7 +365,21 @@ class OpenDoorTests(unittest.TestCase):
         code, out, _ = said(0xF9400400, RET)                         # ldr x0, [x0, #8]; ret
         self.assertEqual(0, code)
         self.assertTrue(out.startswith("Reading aid, not a pass. Nothing here is proved.\n"))
-        self.assertTrue(out.endswith("Written: DIR/OpenDoor/f.lean and DIR/OpenDoor/f.json\nThis is a reading aid. Nothing is proved.\n"))
+        self.assertTrue(out.endswith("Written: DIR/OpenDoor/f.lean and DIR/OpenDoor/f.json\nThis is a reading aid. Nothing is proved.\n"
+                                     "Go on: read the definition of each claim text that is possible, and choose one, or write a statement of "
+                                     "your own, see chapter 4 of docs/by-hand/README.md. Then let tools/open_door/paths.py write the step "
+                                     "proofs, see chapter 5.\n"))
+        self.assertNotRegex(said(0x90000000, 0xF9400000, RET)[1], "\n[A-Za-z]+ +(possible|weaker)")      # adrp x0; ldr x0, [x0]; ret
+        self.assertTrue(said(0x90000000, 0xF9400000, RET)[1].endswith(
+            "\nNone of these claim texts fits, but that is not the end. Go on: write a statement of your own, see chapter 4 of "
+            "docs/by-hand/README.md; examples/set_b there has one. Then let tools/open_door/paths.py write the step proofs, see chapter 5.\n"))
+        six = " With --callee the check accepts only the six claims named in chapter 11, not a statement of your own.\n"
+        for words, call in (((0x94000002, RET, RET), True), ((0x94000003, 0x90000000, 0xF9400000, RET), True),   # bl first
+                            ((ADD, RET), False), ((0x90000000, 0xF9400000, RET), False)):
+            self.assertEqual(call, said(*words)[1].endswith("step proofs, see chapter 5." + six), words)
+            self.assertEqual(call, "With --callee" in said(*words)[1], words)
+        for words in ((0xD50330FF, RET), (0x14000000,), (0xF940041F, RET)):      # sb; ret and a loop without an end and ldr xzr, [x0, #8]
+            self.assertTrue(said(*words)[1].endswith("\nThis is a reading aid. Nothing is proved.\n"), words)
         self.assertRegex(out, "\nTables +possible if +each pointer leads to")
         self.assertRegex(out, "\nScalar +no +this text says that the function touches no data, but instruction 0 loads or stores\n")
         self.assertRegex(said(ADD, RET)[1], "\nScalar +possible\n")
@@ -373,6 +389,51 @@ class OpenDoorTests(unittest.TestCase):
         self.assertIn("instruction 0: the library has no name", out)
         self.assertTrue(out.endswith("No Lean text, for the reasons above. Written: DIR/OpenDoor/f.json\n"))
         self.assertEqual((2, "", "ERROR: the program file has no function g\n"), said(ADD, RET, function="g"))
+
+    # The instructions of the finished examples in docs/by-hand/examples.
+    EXAMPLES = {
+        "total": (0xF9400401, 0xB9400000, 0x9B017C00, RET),
+        "sum_ab": (0xA9400001, 0x8B000020, RET),
+        "set_b": (0xF9000401, RET),
+        "draw": (0xA9400400, 0xB40000A1, 0x8B000800, 0xF1000421, 0x91000400, 0x54FFFFA1, RET),
+        "mark": (0xF9000001, 0xF9000802, RET),
+        "read32": (0xB9400000, RET),
+        "ahead": (0xA9400400, 0xF9400021, 0x8B000020, RET),
+        "touch": (0xA9408402, 0x91000421, 0xF9000801, 0xD2800000, 0xB4000082, 0xF9400040, 0x52800061, 0xB9001441, RET),
+        "sum": (0xB9400803, 0x34000143, 0xF9400001, 0xD2800000, 0x8B234823, NOP, 0xB8404422, 0x8B020000, 0xEB03003F, 0x54FFFFA1, RET,
+                0xD2800000, RET),
+        "one": (0xF81E0FF3, 0x8B010013, 0xF9000FE0, 0xF9400FE0, 0xCB000260, 0xF84207F3, RET)}
+
+    def test_each_finished_example_is_closest_to_itself(self):
+        for name, words in self.EXAMPLES.items():
+            with self.subTest(name=name):
+                rows, _ = listing.rows_of(name, words)
+                self.assertEqual(name, paths.closest(rows, (0,) if name == "read32" else ()))
+                self.assertTrue((ROOT / "docs/by-hand/examples" / name / "Proof.lean").is_file())
+        self.assertEqual("bytesum", paths.closest(listing.rows_of("f", (ADD, RET))[0], (), ["__stack_chk_fail"]))
+        self.assertTrue((ROOT / "docs/by-hand/examples/bytesum/Proof.lean").is_file())
+
+    def test_paths_ends_with_the_files_and_the_command_that_checks_them(self):
+        with tempfile.TemporaryDirectory(prefix="a b") as folder:    # A space: the command must still be one that can be copied.
+            elf = Path(folder) / "p.elf"
+            elf.write_bytes(program({"f": self.EXAMPLES["draw"], "g": (0xB9400000, RET)}))
+            for function, more, same, example in (("f", ["--cut", "2"], [], "draw"),
+                                                  ("g", ["--any-address", "0"], ["--any-address", "0"], "read32")):
+                argv = ["paths", "--elf", str(elf), "--function", function, "--out", folder, *more]
+                with mock.patch("sys.argv", argv), contextlib.redirect_stdout(io.StringIO()) as out:
+                    paths.main()
+                before, last = out.getvalue().rstrip("\n").split("\n")[-2:]
+                self.assertEqual("These are step proofs, not a pass. What the function should do, and the proof of it, are still to be written.", before)
+                words, command = last.split(" Then run: ")
+                self.assertEqual(f"Go on: write {folder}/OpenDoor/{function}/Proof.lean and Example.lean, see chapters 4 and 6 to 10 of "
+                                 f"docs/by-hand/README.md. The closest finished example is in docs/by-hand/examples/{example}.", words)
+                self.assertEqual(["python3", "-B", "-m", "tools.open_door.check", "--elf", str(elf), "--function", function, "--dir", folder, *same],
+                                 shlex.split(command))
+        rows, _ = listing.rows_of("f", (ADD, RET))
+        last = paths.go_on(rows, "p.elf", "f", "out", (), ["g", "h"], ["abort"])
+        self.assertTrue(last.endswith(" --function f --dir out --callee g --callee h --never abort"))
+        self.assertIn("examples/sum_ab. With --callee the check accepts only the six claims named in chapter 11, not a statement of your own. Then run: ", last)
+        self.assertNotIn("the six claims", paths.go_on(rows, "p.elf", "f", "out", (), (), ["abort"]))
 
     def test_nothing_found_names_the_parts(self):
         with tempfile.TemporaryDirectory() as folder:

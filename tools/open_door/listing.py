@@ -494,6 +494,21 @@ def describe(path, name, loose=()):
     return report, lean(name, pc, words, rows, digest, loose)
 
 
+WITH_CALLEE = " With --callee the check accepts only the six claims named in chapter 11, not a statement of your own."
+
+
+def go_on(report):
+    """The last line: what to do next. Nothing if `paths` would refuse an instruction, or if no path returns."""
+    if report["gaps"] or not report["steps"]["shortest"]:
+        return []
+    then = "Then let tools/open_door/paths.py write the step proofs, see chapter 5." + (WITH_CALLEE if report["calls"] else "")
+    if all(form["fits"] == "no" for form in report["forms"]):
+        return ["None of these claim texts fits, but that is not the end. Go on: write a statement of your own, see chapter 4 of "
+                f"docs/by-hand/README.md; examples/set_b there has one. {then}"]
+    return ["Go on: read the definition of each claim text that is possible, and choose one, or write a statement of your own, see "
+            f"chapter 4 of docs/by-hand/README.md. {then}"]
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description="Program file and function to Lean text and JSON. A reading aid, not a pass.")
     parser.add_argument("--elf", type=Path, required=True, help="the program file (ELF for AArch64)")
@@ -527,7 +542,7 @@ def main(argv=None):
         print(f"No Lean text, for the reasons above. Written: {here}.json")
         return 1
     print(f"Written: {here}.lean and {here}.json")
-    print("This is a reading aid. Nothing is proved.")
+    print("\n".join(["This is a reading aid. Nothing is proved.", *go_on(report)]))
     return 0
 
 
