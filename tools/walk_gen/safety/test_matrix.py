@@ -1470,10 +1470,10 @@ class RenamedTests(unittest.TestCase):
 
     def test_a_proof_by_hand_is_named_in_the_pass(self):
         """The words of D4255 and D4379. Without --by-hand none of them stands in the message."""
-        report = dict(stage="complete", status="pass", abi="scalar", accepted={
+        report = dict(stage="complete", status="pass", abi="scalar", wraps={"ran": False}, accepted={
             "certificates": [{"theorem": "Demo.f.certified", "model": "f"}], "claims": ["f: compared"]})
         texts = [matrix.BY_HAND, matrix.NO_WRAPS, matrix.REPEATS]
-        without, by_hand = matrix.passed(report), matrix.passed({**report, "by_hand": True, "wraps": {"ran": False}})
+        without, by_hand = matrix.passed(report), matrix.passed({**report, "by_hand": True})
         self.assertFalse([text for text in texts if text in without])
         places = [by_hand.index(text) for text in ("PASS  ", *texts, matrix.PLACES)]
         self.assertEqual(places, sorted(places))
