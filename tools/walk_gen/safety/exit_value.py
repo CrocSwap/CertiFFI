@@ -824,7 +824,9 @@ class Walk:
                 texts.append(v.wide)
             else:
                 low, used = low32(v)
-                if v.raw is not None:
+                if v.raw is not None and self.search.scalars[v.raw].bits == 32:
+                    used = [f"← Exit.low32 {v.wide}"]  # the low half is the whole declared argument
+                elif v.raw is not None:
                     low, used = f"(BitVec.setWidth 32 {v.wide})", []
                 texts.append(low)
                 rules += used

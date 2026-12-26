@@ -159,14 +159,29 @@ class SearchTests(unittest.TestCase):
         wide = search(((1, 0),), 1, ((32, 2),), bits=64)
         self.assertIn("(BitVec.setWidth 32 x) == k0", goal(find(mask=False), wide))
 
+    def test_select_declared_arguments(self):
+        """A 32-bit choice reads exactly the declared bits of 32-bit arguments. Lean proves it by Exit.low32."""
+        abi = search(((4, 0),), 1, ((32, 2), (32, 3)))
+        for tag, other in (("csel", "k1"), ("csinc", "(k1 + 1#32)"), ("csinv", "(~~~k1)"), ("csneg", "((~~~k1) + 1#32)")):
+            for code, test in ((EQ, "(x == 9#32)"), (NE, "(x != 9#32)"), (11, "(BitVec.slt x 9#32)")):
+                with self.subTest(tag=tag, code=code):
+                    ops = after_match((tag, 0, 3, code, 2, 0))
+                    self.assertEqual(goal(ops, abi), "Exit.first (fun x => x == k0) "
+                                     f"(fun x => if {test} then k0 else {other}) 0#32 xs")
+        text = emit_reduction(plan(after_match(("csel", 0, 3, EQ, 2, 0)), abi))
+        self.assertIn("simp only [← Exit.low32 (raw0 s), ← Exit.low32 (raw1 s)] at q9", text)
+
     def test_undeclared_bits(self):
         """A refusal for undeclared bits claims no fault, and it points to the declared widths first."""
         why = ("the tool cannot show that the returned value uses only the declared bits of the arguments. "
                "Check first that each argument is declared with the width that the code uses. "
                "If it is, this is a limit of the tool, not a fault found in your function")
-        # CSEL W0, W2, W3 reads only the low halves. The function is right for 32-bit arguments.
-        with self.assertRaisesRegex(Gap, why):
-            goal(after_match(("csel", 0, 3, EQ, 2, 0)), search(((4, 0),), 1, ((32, 2), (32, 3))))
+        # CSEL W0, W2, W3 reads bits 8 or 16 to 31 of an argument that is declared with 8 or 16 bits.
+        for bits in (8, 16):
+            for keys, last in ((((32, 2), (bits, 3)), ("csel", 0, 3, EQ, 2, 0)),
+                               (((32, 2), (bits, 3)), ("csel", 0, 2, EQ, 3, 0))):
+                with self.subTest(bits=bits, last=last), self.assertRaisesRegex(Gap, why):
+                    goal(after_match(last), search(((4, 0),), 1, keys))
         # These values do depend on the upper halves. Here the declared width is the thing to check.
         for last in (("csel", 1, 3, EQ, 2, 0), ("ubfm", 1, 1, 32, 63, 2, 0)):
             with self.subTest(last=last), self.assertRaisesRegex(Gap, why):
