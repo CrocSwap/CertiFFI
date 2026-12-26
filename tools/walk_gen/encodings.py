@@ -148,7 +148,8 @@ def protection(word):
     """What to say about an instruction of branch protection, or an empty text."""
     name = PROTECTION.get(word)
     return name and (f"{name}, which the compiler adds for branch protection. The tool has no step for it. If you can compile the function "
-                     'yourself, use -mbranch-protection=none, and read "Branch protection" in docs/MATRIX.md first') or ""
+                     "yourself, -mbranch-protection=none leaves it out; but that is another program, without this protection. "
+                     'Read "Branch protection" in docs/MATRIX.md first') or ""
 
 
 def decode(symbol, i, word, encodings=ENCODINGS, allow_dit_sys=False):

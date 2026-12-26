@@ -28,12 +28,15 @@ def function(name, *words):
 class TestDecoded(unittest.TestCase):
     def test_branch_protection_is_named(self):
         # The words are those of the GNU assembler for these names.
-        for word, name in {0xD503233F: "paciasp", 0xD50323BF: "autiasp", 0xD65F0BFF: "retaa", 0xD503245F: "bti c"}.items():
-            with self.subTest(name), self.assertRaisesRegex(ValueError, f"^instruction 2 of f is {name}, which the compiler adds"):
-                decode("f", 2, word)
-        for word in (0xD503235F, 0xD50320FF, 0xD65F0BDF):         # Neighbours: all others keep the old message.
-            with self.assertRaisesRegex(ValueError, f"walker form at f\\[0\\] {word:#010x}$"):
-                decode("f", 0, word)
+        names = {0xD503233F: "paciasp", 0xD503237F: "pacibsp", 0xD50323BF: "autiasp", 0xD50323FF: "autibsp", 0xD65F0BFF: "retaa",
+                 0xD65F0FFF: "retab", 0xD503241F: "bti", 0xD503245F: "bti c", 0xD503249F: "bti j", 0xD50324DF: "bti jc"}
+        for word, name in names.items():
+            for dit in (False, True):
+                with self.subTest(name), self.assertRaisesRegex(ValueError, f"^instruction 2 of f is {name}, which the compiler adds"):
+                    decode("f", 2, word, allow_dit_sys=dit)
+            for near in {word ^ 0x20, word ^ 0x40, word ^ 0x400} - set(names):         # All others keep the old message.
+                with self.subTest(hex(near)), self.assertRaisesRegex(ValueError, f"walker form at f\\[0\\] {near:#010x}$"):
+                    decode("f", 0, near)
 
     def test_immutable_rows_and_edges_within_one_run(self):
         fn = function("copy", *LOOP)
