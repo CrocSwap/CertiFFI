@@ -2442,11 +2442,11 @@ def _summary(report):
                 null = report.get("structs", {}).get("null_goals")
                 return label + "\n" + report["value_goals"] + (f"\n{null}" if null else "") + cut + more + also
             if report.get("program_value"):
-                return ("The comparison with the model did not finish. Check the model against the value "
-                        "that the program computes, or supply a proof in pass 2.\n" + report["program_value"] + also)
+                return ("The comparison with the model did not finish. This decides nothing: the model can be right or wrong. "
+                        "Check the model against the value that the program computes, or supply a proof in pass 2.\n" + report["program_value"] + also)
             if report.get("undecided"):
-                return ("The comparison with the model did not finish. Check the model, or supply a proof in "
-                        "pass 2. See " + report["author_errors"] + also)
+                return ("The comparison with the model did not finish. This decides nothing: the model can be right or wrong. "
+                        "Check the model, or supply a proof in pass 2. See " + report["author_errors"] + also)
             if taken:
                 return f"Check failed at {stage}. {taken}"
             if hint := report.get("structs", {}).get("hint"):

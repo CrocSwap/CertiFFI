@@ -107,10 +107,12 @@ certify Unit.f (a : U32 @ x3) (b : U32 @ x2) returns U32 @ x1 frame 0 keeps abi
         for place, name, k in (("Author.lean:4:16: error: ", "f", 1), ("error: Test/Author.lean:7:7: ", "g", 2)):
             text = message(place)
             self.assertIn("did not finish", text)
+            self.assertIn("This decides nothing: the model can be right or wrong.", text)
             self.assertTrue(text.endswith(f"Demo.{name}:\n{value(k)}"), text)
         for text in (message("Author.lean:8:0: error: ", source + "theorem late : True := by simp\n"),
                      message("Author.lean:1:0: error: "), message("Author.lean:4:0: error: ", source.replace("Demo.f", "Demo.h"))):
             self.assertIn("did not finish", text)
+            self.assertIn("This decides nothing: the model can be right or wrong.", text)
             self.assertNotIn("scalarValue", text)
 
     def test_pass_two_file(self):
