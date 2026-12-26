@@ -28,7 +28,7 @@ claim is a premise of `result`. Each premise must be one of the same six claims 
 written out in place, not behind a definition of your own. They are printed as assumptions, with the
 sentence that nobody has shown that they can be true, unless Example.can_hold shows a state where all of them and all
 conditions hold. The example is then the library's own form of "the claim is not empty", `Example.satisfiable`, and
-the last lines say CHECKED, CONDITIONAL, NOT A PASS.
+the last lines say CHECKED, CONDITIONAL on NAME, NOT A PASS.
 
 It is not a pass of the tool. Nothing here judges whether the statement says what was asked for.
 Lean runs commands in a file while it compiles it. So this script runs the code of the four files on your computer. It
@@ -315,16 +315,18 @@ def main():
         for line in register_lines(data, [name]):
             print(line)
     else:
-        verdict = "CHECKED, CONDITIONAL, NOT A PASS" if result.get("assumed") else "CHECKED, NOT A PASS"
-        print(f"\n{verdict}: a new kernel accepts the proof of the statement above" +
-              (", if the assumptions below hold. If one of them is false, the statement says nothing" if result.get("assumed") else "") +
-              ".")
         if result.get("assumed"):
-            print("Shown: a state exists in which all conditions and this assumption hold." if result.get("can_hold") else
-                  "Nobody has shown that this assumption can be true.")
-            print("Nobody has shown it for the function in this program.")
+            names = [c for c, *_, p in callees if not p]
+            print(f"\nCHECKED, CONDITIONAL on {' and '.join(filter(None, [', '.join(names[:-1]), names[-1]]))}, NOT A PASS: a new kernel accepts the "
+                  "proof of the statement above. The statement rests on the assumptions below, and nobody has proved them here. "
+                  "If one of them is false, the statement says nothing.")
+            print("Shown: a state exists in which all conditions and all assumptions hold. It does not show that the assumptions "
+                  "hold for the code in this program file." if result.get("can_hold") else
+                  "Nobody has shown that the assumptions can be true.")
             for premise in result["assumed"]:
                 print(f"ASSUMED, NOT PROVED: {premise}")
+        else:
+            print("\nCHECKED, NOT A PASS: a new kernel accepts the proof of the statement above.")
         print(f"Nobody has compared the statement with the request.\n{claim}\nThe kernel has compared the code of these "
               f"functions with the program file, sha256 {hashlib.sha256(data).hexdigest()}:")
         for c, at, ws, _, p in [(name, address, words, widths, True), *callees]:
