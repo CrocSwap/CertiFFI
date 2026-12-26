@@ -754,7 +754,7 @@ To see the exact statements to prove, run pass 2 once with only the first two li
 
 ## Searches that stop early
 
-Use this form for a loop that reads one element of each array per visit and leaves at the first element where a test on the data holds, or when the count is used up. Examples are comparing two buffers, finding a value, and testing whether all or any elements satisfy a condition. Leave out the `loop` clause. There is no invariant to supply. A header with only read-only arrays of numbers and no `loop` clause always selects this form. Totals, counts and other reductions over numbers need `loop xs.prefix p => ...`. [Arrays of records](#read-only-arrays-of-records) have their own form, also without a `loop` clause.
+Use this form for a loop that reads one element of each array per visit and leaves at the first element where a test on the data holds, or when the count is used up. Examples are comparing two buffers, finding a value, and testing whether all or any elements satisfy a condition. The test can be several comparisons joined with `&&` or `||`, if the compiler makes one branch of them, with CCMP or CCMN. An example is `x == 0 || x != y`. Leave out the `loop` clause. There is no invariant to supply. A header with only read-only arrays of numbers and no `loop` clause always selects this form. Totals, counts and other reductions over numbers need `loop xs.prefix p => ...`. [Arrays of records](#read-only-arrays-of-records) have their own form, also without a `loop` clause.
 
 ```lean
 abbrev U8 := BitVec 8
@@ -777,6 +777,24 @@ The checker leaves one goal about lists. For this function, from each of six com
 
 `first2 hit found last` walks both lists and returns `found x y` at the first pair where `hit x y` holds, or `last` if there is none. `first` does the same for one list. A result that depends on the position is stated with `List.findIdx`, which returns the length if nothing is found. Pass 1 compares the two functions one element at a time. It closes recursive models and models built from `List.all`, `List.any`, `List.find?`, equality or membership when each step simplifies. A model with an accumulator usually needs a lemma in pass 2. The hypothesis about the lengths is named `same`.
 
+**A right model can stay open in pass 1.** We have seen two cases. In one, the model calls a recursive helper such as `search : List U32 → U32 → Bool` and chooses the result afterwards. In the other, the value after a search without a match depends on conditions joined with `∨`. Write each result where the loop leaves, and try `∧` with the results exchanged instead of `∨`, as below. Or supply a proof in pass 2. These two models mean the same. For our test program, pass 1 closed only the second:
+
+```lean
+-- stays open in pass 1
+def model (xs : List U32) (k m : U32) : U32 :=
+  match xs with
+  | x :: xs => if x = k then (5#32) else model xs k m
+  | _ => if k = 9#32 ∨ k = m then 1#32 else 0#32
+```
+
+```lean
+-- closes in pass 1
+def model (xs : List U32) (k m : U32) : U32 :=
+  match xs with
+  | x :: xs => if x = k then (5#32) else model xs k m
+  | _ => if k ≠ 9#32 ∧ k ≠ m then 0#32 else 1#32
+```
+
 | Part | What to supply |
 | --- | --- |
 | Arrays | One or two arrays of U8, U16, U32 or U elements, listed first. Two counted arrays name the same length register. An end pointer is given on the first array with `endAt`. The second array then says `sameLength a`, where `a` is the name of the first. Each array must be readable over its full length, as explained below. |
@@ -785,7 +803,7 @@ The checker leaves one goal about lists. For this function, from each of six com
 | Result | `returns U32 @ x0` or `returns I32 @ x0` for the low 32 bits, `returns x0` for 64 bits. Both 32-bit names denote `BitVec 32`. Define the one you use. Use `BitVec.toInt` in the model to speak about a signed value, or `BitVec.ofInt 32 (Int.ofNat x.toNat - Int.ofNat y.toNat)` to return a difference that may be negative. |
 | Returned pointer | `returns ptr a @ x0` if the function returns the address of the element it found, or the end of array `a` if there is none. The model gives the position as a `Nat`, with the length for a missing value. `returns ptr a @ x0 or null` is the form with a null pointer. The model then gives an `Option Nat`. A result of `none` maps to zero and `some i` to the address of element `i`. The theorem also says that the position lies in the array: at most the length in the first form, below the length in the form with null. Without this, a position outside the array could have the right address, because addresses wrap around at 2^64. Since the base can be zero, a zero address alone cannot establish a miss. |
 
-**Readable to full length even past the exit.** The search stops at the first match. The caller must still provide the full readable span of each array. Those spans can overlap. A caller that passes a length larger than the memory it owns, relying on an early match, is not covered. For example, `memchr(p, c, SIZE_MAX)` on a terminated string is outside the contract. Pass the real length, or a shorter one that is known to contain the match.
+**Readable to full length even past the exit.** The search stops at the first match. The caller must still provide the full readable span of each array. Those spans can overlap. A caller that passes a length larger than the memory it owns, relying on an early match, is not covered. For example, `memchr(p, c, SIZE_MAX)` on a terminated string is outside the contract. The same holds for `wcsncmp(a, b, n)`: the certificate asks for `n` readable characters in both texts, also after the terminating zero. C does not ask for that, so for many real calls the certificate says nothing. Pass the real length, or a shorter one that is known to contain the match.
 
 For each of the next three examples, start a new author file with these lines.
 
@@ -828,7 +846,7 @@ certify Demo.equal (a : roArray U32 @ x0 endAt x1) (b : roArray U32 @ x2 sameLen
 
 The exact instruction count depends on the length and where the search stops. A miss scans the full length. The count can vary with the data. The pass shows an [upper limit](#the-limit-on-instructions). The theorem makes no wall-clock or constant-time claim.
 
-The checker refuses running totals next to the search, stores, more than one data test per visit, more than two exits, tests with `B.MI`, `B.PL`, `B.VS` or `B.VC`, tests that depend on the position, steps of more than one element and 32-bit counts. It also refuses a returned address that is neither the matching element nor the declared end or null. The sign of a difference can also be tested with `TBNZ`, or with a signed comparison of the difference with zero. The checker can accept that, and the goal then contains `x - y`. For 32-bit and 64-bit elements the sign of `x - y` is not the order of `x` and `y`, because the difference can overflow. If your code means the order, that is a fault in the code. State the order in the model, for example with `x.slt y`, and the proof cannot succeed. Most messages name the instruction, some only the start of the function.
+The checker refuses running totals next to the search, stores, more than one branch on the data per visit, more than two exits, tests with `B.MI`, `B.PL`, `B.VS` or `B.VC`, tests that depend on the position, a CCMP that joins the count with a data test, steps of more than one element and 32-bit counts. It also refuses a returned address that is neither the matching element nor the declared end or null. It also refuses a function that returns the last element, or a value computed from it, after a search without a match. One case works: the test is a single comparison, and if it fails, the element can only be one fixed number, as in a search for a nonzero value. The sign of a difference can also be tested with `TBNZ`, or with a signed comparison of the difference with zero. The checker can accept that, and the goal then contains `x - y`. For 32-bit and 64-bit elements the sign of `x - y` is not the order of `x` and `y`, because the difference can overflow. If your code means the order, that is a fault in the code. State the order in the model, for example with `x.slt y`, and the proof cannot succeed. Most messages name the instruction, some only the start of the function.
 
 ## Written arrays
 

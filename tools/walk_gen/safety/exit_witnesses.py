@@ -4,7 +4,7 @@ import re
 
 from ..encodings import require
 from .exit_fold import _lambda, _outer
-from .exit_value import N
+from .exit_value import N, Joined
 from .linked import _ident
 from .witnesses import VA_LIMIT, _image
 
@@ -145,19 +145,27 @@ def _evaluator(plan):
                 all(w in _NAMES or w in ("if", "else", "not") or re.fullmatch(r"x|y|k\d+", w) for w in words),
                 "no concrete example for this exit test")
         return compile(text, "exit test", "eval")
-    left = translate(plan.hit.left)
-    right = None if plan.hit.rel in ("bit", "nobit") else translate(plan.hit.right)
-    if plan.hit.rel in ("bit", "nobit"):
-        k = int(plan.hit.right)
+    return _decide(plan.hit, translate)
+
+
+def _decide(test, translate):
+    if isinstance(test, Joined):
+        a, b = _decide(test.left, translate), _decide(test.right, translate)
+        return ((lambda values: a(values) and b(values)) if test.op == "&&" else
+                (lambda values: a(values) or b(values)))
+    left = translate(test.left)
+    right = None if test.rel in ("bit", "nobit") else translate(test.right)
+    if test.rel in ("bit", "nobit"):
+        k = int(test.right)
         return lambda values: (eval(left, dict(values, **_NAMES))
-                               .value >> k & 1) == (plan.hit.rel == "bit")
-    if plan.hit.rel in ("slt", "sle"):
+                               .value >> k & 1) == (test.rel == "bit")
+    if test.rel in ("slt", "sle"):
         def order(a, b):
             a, b = ((v ^ 1 << z.width - 1) for v, z in ((a.value, a), (b.value, b)))
-            return a < b or plan.hit.rel == "sle" and a == b
+            return a < b or test.rel == "sle" and a == b
         return lambda values: order(*(eval(side, dict(values, **_NAMES))
                                       for side in (left, right)))
-    compare = {"eq": int.__eq__, "ne": int.__ne__, "le": int.__le__, "lt": int.__lt__}[plan.hit.rel]
+    compare = {"eq": int.__eq__, "ne": int.__ne__, "le": int.__le__, "lt": int.__lt__}[test.rel]
 
     def hit(values):
         env = dict(values, **_NAMES)
@@ -169,7 +177,7 @@ def _scalars(plan):
     """Choices of the scalar arguments, the usual one first. The others are tried only if it gives no example."""
     widths = [a.bits for a in plan.search.scalars]
     yield [128 + j for j in range(len(widths))]
-    texts = plan.hit.left + plan.hit.right
+    texts = " ".join(t.left + t.right for t in plan.hit.leaves)
     values = list(dict.fromkeys([0, 1, 7, -1, -2, -8, *map(int, re.findall(r"(\d+)#", texts))]))[:12]
     if widths:
         for step in range(len(values)):
@@ -187,15 +195,15 @@ def _examples(plan):
         tried.append(keys)
     named = sorted({v for keys in tried for v in keys})
     require(False, "the tool tried some inputs and did not find both an example where the loop leaves early and one where "
-            "it goes on. Such inputs can still exist." +
-            (f" Values tried for the scalar arguments: {', '.join(map(str, named))}." if named else ""))
+            "it goes on. Such inputs can still exist. This is a limit of the tool, not a fault found in your function." +
+            (f" Values tried for the scalar arguments (shown as unsigned numbers): {', '.join(map(str, named))}." if named else ""))
 
 
 def _pair(plan, keys, wide):
     """The first element that continues and the first that leaves, as far as there are any among the ones tried."""
     s = plan.search
     hit = _evaluator(plan)
-    texts = plan.hit.left + plan.hit.right
+    texts = " ".join(t.left + t.right for t in plan.hit.leaves)
     seeds = {7, 0, 1, 9, 127, 255} | set(keys) | {k + 1 for k in keys}
     for c in map(int, re.findall(r"(\d+)#", texts)):
         seeds |= {c, c + 1, max(c - 1, 0)}

@@ -1017,6 +1017,22 @@ def module_errors(log, file):
     return "\n".join(errors).strip()
 
 
+def tool_unknown(out, log, key):
+    """Whether Lean's first error is a name that it misses in a file of the tool and that cannot come from the author.
+    After another error a definition can be missing for that reason. A generated file can hold parts of the author file,
+    so a name that shares a word with that file does not count."""
+    file = re.escape(key.replace(".", "/") + ".lean")
+    first = re.search(r"(?m)^(?:error\b|[^\n]*?\.lean:\d+:\d+: error\b)[^\n]*", log)
+    # Lake puts the severity in front and leaves the code out. Direct Lean puts both after the position.
+    unknown = (rf"(?:error: (?:.*/)?{file}:\d+:\d+:|(?:.*/)?{file}:\d+:\d+: error\(lean\.unknownIdentifier\):)"
+               r" Unknown identifier `([^`\n]+)`")
+    names = re.findall(rf"(?m)^{unknown}", log)
+    if not first or not re.match(unknown, first[0]) or not (out / "input.lean").is_file():
+        return False
+    word = r"[^\W\d][\w'!?]*"
+    return not set(re.findall(word, (out / "input.lean").read_text())) & {w for name in names for w in re.findall(word, name)}
+
+
 CUT = "\n… see Author.log for the full diagnostic …\n"
 
 
@@ -2439,6 +2455,9 @@ def _summary(report):
         if stage in ("Gen.Paths", "Gen.Image", "Gen.Cases", "Gen.Witnesses"):
             if report.get("taken_name"):
                 return f"Check failed at {stage}. {report['taken_name']}"
+            if report.get("tool_unknown"):
+                return ("Lean does not know a name in a file that the tool wrote. This is not a fault of your function or "
+                        f"model, and a pass-2 proof cannot fix it. Please report it with {stage}.log.")
             if report.get("generated_timeout"):
                 return (f"Tool limit or tool fault in {stage}. The checker's generated proof ran out of its budget. A long "
                         "function can cause this. So can certain instructions, even in a short function. So can a fault of "
@@ -2498,6 +2517,7 @@ def record_command(out, key, args, report):
         if key.startswith("Gen."):
             errors = module_errors(text, key.replace(".", "/") + ".lean")
             report["generated_error"] = bool(errors)
+            report["tool_unknown"] = tool_unknown(out, text, key)
             # Only if the first error is the timeout. A later one can follow from an earlier error, such as a
             # metavariable that a mismatch left open.
             report["generated_timeout"] = exhausted(leading_error(errors))

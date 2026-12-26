@@ -5,6 +5,9 @@
 - **A search can now return a 32-bit choice between two 32-bit arguments,** for example the smaller one, or one of them
   or else the other plus 1. Before, the tool refused such functions. Arguments of 8 or 16 bits are still refused there,
   unless the code first fills the upper bits with zeros or with the sign, in a form that the tool knows.
+- **A search can now test several comparisons at once,** for example `x == 0 || x != y`, if the compiler makes one
+  branch of them, with CCMP or CCMN. Before, the tool refused such functions. The guide names what is still refused,
+  and shows a right model that stays open in pass 1 and one with the same meaning that closes.
 - **Twenty messages about refused loops now say what the tool could not show.** Before, some of them named a fault that
   the function did not have, and the advice in one would have dropped a claim that was right. They are about searches,
   sums and loops that write an array. If we know a change to the code that often helps, the message names it, for

@@ -10,7 +10,7 @@ import re
 from textwrap import indent
 
 from .compose import Gap, compose
-from .exit_value import LIMIT, N, Val, Walk, low32, role
+from .exit_value import JOIN, LIMIT, N, Joined, Val, Walk, low32, role
 from .loop_skeleton import _walk
 from .typed_spec import preserve_from
 
@@ -199,7 +199,7 @@ def analyze(p, search):
     if element:
         # The failed test may pin the element, as in a search for a nonzero value.
         miss = hit.negate()
-        _need(p, last.path.words[-1], miss.rel == "eq" and miss.left == element[0] and
+        _need(p, last.path.words[-1], not isinstance(miss, Joined) and miss.rel == "eq" and miss.left == element[0] and
               re.fullmatch(r"\d+#\d+", miss.right), "the tool cannot show that the value returned after "
               "a full search without a match is independent of the last element. Check that the function then returns "
               f"a value that does not depend on any element. If it does, {LIMIT}", path=last.path)
@@ -598,12 +598,14 @@ def emit_reduction(plan):
     binders = " ".join(f"{{{v} : List (BitVec {8*a.width})}}" for v, a in zip(s.lists, s.arrays))
     order = ("enter", "back", "stop", "last") if plan.headed else ("skip", "enter", "back", "stop", "last")
     paths = "\n".join(_visit(plan, kind) for kind in order)
+    # A CSEL behind either exit can use a joined test, too.
+    joins = f"{JOIN}\n" if re.search(r"\bjoined(And|Or)\b", paths) else ""
     # A path uses a small part of this budget.
     return f"""set_option linter.unusedVariables false
 set_option maxHeartbeats 400000
 
 {_types(plan)}
-section
+{joins}section
 variable {{img : Image}} {{plan : AccessPlan}} {{E : Env}} {{s : State}} {binders}
 
 {paths}
