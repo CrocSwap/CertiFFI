@@ -247,8 +247,8 @@ def assertions(report):
     if len(pads) == len(names): pads = []
     text = struct_text.assertions(dict(abi="struct", structs=dict(layouts={struct: dict(layout, fields=[f for f in layout["fields"] if f["name"] not in pads])})))
     if pads:
-        text += (f"The lines say nothing about {', '.join(pads)}: the tool takes a field with this name for padding, and then your type has no such field. The lines check "
-                 "the size of the struct and all other fields. If your type does have a field with this name, check its place and size yourself.\n")
+        text += (f"The lines say nothing about {', '.join(pads)}: the tool takes a field with this name for padding, which your type does not declare. The lines check "
+                 "the size of the struct and all other fields. If your type does declare a field with this name, check its place and size yourself.\n")
     return text
 
 
@@ -300,8 +300,8 @@ def summary(m, report):
                 "your own is not supported for this form yet.")
     if status == "command_failed" and stage == "Gen.Proof":
         return ("Lean could not prove that the program does what the model says. This alone does not show that the model is wrong. Check the model, the struct "
-                "line, the certify line and the program first. Then search for `unsolved goals` in Gen.Proof.log, near its end, and look at the equation behind the next `⊢`. If it is true for all values, the model is right there, but "
-                "Lean did not see it. Then write the model closer to the code, with the same widths: compilers often calculate a byte in 32 bits. "
+                "line, the certify line and the program first. Then search for `unsolved goals` in Gen.Proof.log, near its end, and look at the equation in the next line that begins with `⊢`. If it is true for all values, the model is right there, but "
+                "the tool's proof did not get that far. Then write the model closer to the code, with the same widths: compilers often calculate a byte in 32 bits. "
                 "A proof of your own is not supported for this form yet.")
     if status == "command_failed" and stage == "Gen.Types":
         return "Tool limit or tool fault in Gen.Types. Report Gen.Types.log to the tool owner."
