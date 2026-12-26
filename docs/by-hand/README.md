@@ -71,7 +71,7 @@ A refusal closes one way, not all of them. If it is a protection (see above), st
 2. **Does the message only ask for something?**
    - `add --cut 6`: run `paths` again with it. Every loop needs a cut.
    - `more than 64 ways between the cuts`: add a cut where several ways meet.
-   - `LEFT OUT: the way ...`: no theorem is written for that way to a call. Often it is only an error exit: exclude it by a condition in your statement.
+   - `LEFT OUT: the way ...`: no theorem is written for that way to a call. If no input that you were asked about can take it, prove that the branch is not taken. Otherwise exclude it by a condition in your statement, and say in the letter for which inputs nothing is shown.
    - `add --callee X, or --never X`: prove `X` first, then name it. If `X` calls others, begin with the one that calls nothing. If `X` never comes back, name it with `--never`.
    - An address need not be a multiple of the size: `--any-address`, see [chapter 5](#loads-at-any-address).
    - No claim text fits: ask the person whether you may prove a statement of your own, see [chapter 4](#4-which-claim-text-fits). Not together with `--callee`, see [chapter 11](#11-the-last-step-and-what-to-tell-the-person).
