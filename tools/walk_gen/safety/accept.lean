@@ -74,6 +74,8 @@ structure State where
   switches : Name → Bool := fun _ => false
   «at» : String.Pos.Raw := 0  -- Where the current command starts.
   defs : NameSet := {}
+  /-- A proof from outside: `proofForms` decides. -/
+  hand : Bool := false
   reading : Reading := {}
 
 abbrev M := StateT State (Except Refusal)
@@ -106,20 +108,6 @@ def escapes : NameSet := .ofList [
 /-- Words refused wherever they occur. `native` is the option of `decide`. -/
 def words : List String := ["sorry", "admit", "native_decide", "bv_decide", "native"]
 
-/-- Descend into every term and tactic. -/
-partial def inner (stx : Syntax) : M Unit := do
-  let kind := stx.getKind
-  match stx with
-  | .atom _ w | .ident _ _ (.str .anonymous w) _ =>
-    if words.contains w then refuse stx s!"'{w}' is not allowed"
-  | _ => pure ()
-  if stx.isQuot then refuse stx "syntax quotations are not allowed"
-  if escapes.contains kind then
-    refuse stx s!"'{(stx.getHead?.map (·.getAtomVal)).getD kind.toString}' is not allowed here"
-  if let some commands := (parserExtension.getState (← get).env).categories.find? `command then
-    if commands.kinds.contains kind then refuse stx "commands are not allowed inside a term"
-  for arg in stx.getArgs do inner arg
-
 /-- What a definition may be written with. Notation of the core library, such as `term_+_`, is
 covered by its prefix. `fieldIdxKind` is the number in `p.1`. Local instances, `@`, named arguments and `do` are not in the list. -/
 def forms : NameSet := .ofList [
@@ -137,6 +125,62 @@ def forms : NameSet := .ofList [
 def notation? : Name → Bool
   | .str _ s => s.startsWith "term"
   | _ => false
+
+/-- What a proof from outside may be written with (`--by-hand`), besides `forms` and the notation of the core library. A list of
+what is allowed: a tactic that Lean adds later, or that nobody thought of here, is refused. No tactic of the list runs code of the
+author while Lean reads the file, and none adds an axiom. -/
+def proofForms : NameSet := .ofList [
+  ``Term.byTactic, ``Term.byTactic', ``Tactic.tacticSeq, ``Tactic.tacticSeq1Indented, ``Tactic.tacticSeqBracketed, ``Tactic.paren,
+  ``cdot, ``cdotTk, ``Tactic.«tactic_<;>_», ``Tactic.first, ``Tactic.tacticTry_, ``Tactic.tacticRepeat_, ``Tactic.repeat', ``Tactic.allGoals,
+  ``Tactic.anyGoals, ``Tactic.skip, ``Tactic.done, ``Tactic.case, ``Tactic.caseArg, ``Tactic.case',
+  ``Tactic.intro, ``Tactic.intros, ``Tactic.exact, ``Tactic.refine, ``Tactic.apply, ``Tactic.assumption, ``Tactic.tacticRfl, ``Tactic.eqRefl,
+  ``Tactic.tacticHave__, ``Tactic.show, ``Tactic.change, ``Tactic.tacticSuffices_, ``Term.sufficesDecl, ``Term.fromTerm,
+  ``Tactic.obtain, ``Tactic.rcases, ``Tactic.rintro, ``Tactic.elimTarget, ``Tactic.rcasesPatMed, ``Tactic.rcasesPatLo,
+  ``Tactic.rcasesPat.one, ``Tactic.rcasesPat.tuple, ``Tactic.rcasesPat.paren, ``Tactic.rcasesPat.ignore, ``Tactic.rcasesPat.clear,
+  ``Tactic.rintroPat.one, ``Tactic.rintroPat.binder,
+  ``Tactic.cases, ``Tactic.induction, ``Tactic.inductionAlts, ``Tactic.inductionAlt, ``Tactic.inductionAltLHS,
+  ``Tactic.constructor, ``Tactic.left, ``Tactic.right, ``Tactic.«tacticExists_,,», ``Tactic.tacticExfalso, ``Tactic.contradiction,
+  ``Tactic.subst, ``Tactic.specialize, ``Tactic.generalize, ``Tactic.generalizeArg, ``Tactic.clear, ``Tactic.revert, ``Tactic.rename, ``Tactic.renameI,
+  ``Tactic.split, ``Tactic.rwSeq, ``Tactic.rewriteSeq, ``Tactic.rwRuleSeq, ``Tactic.rwRule, ``Tactic.rwa, ``Tactic.rwaAt, ``Tactic.optConfig, ``Tactic.configItem,
+  ``Tactic.posConfigItem, ``Tactic.simp, ``Tactic.simpAll, ``Tactic.dsimp, ``Tactic.simpLemma, ``Tactic.simpErase, ``Tactic.simpStar, ``Tactic.simpArgs,
+  ``Tactic.simpPre, ``Tactic.simpPost, ``Tactic.discharger, ``Tactic.simpa, ``Tactic.simpaArgsRest, ``Tactic.location, ``Tactic.locationHyp, ``Tactic.locationType,
+  ``Tactic.locationWildcard, ``Tactic.unfold, ``Tactic.omega, ``Tactic.tacticBv_omega, ``Tactic.decide, ``Lean.Elab.Tactic.Ext.ext, ``tacticFunext___, ``Lean.calcTactic, ``Lean.calcSteps, ``Lean.calcFirstStep, ``Lean.calcStep, ``Lean.calc, ``Tactic.congr,
+  ``Tactic.acRfl, ``Tactic.injection, ``Tactic.nestedTactic, ``Tactic.unknown,
+  ``Term.haveI, ``Term.have, ``Term.suffices, ``Term.syntheticHole, ``Term.explicit, ``Term.namedArgument, ``Term.byTactic, ``Term.app, ``Term.ellipsis, ``Term.nomatch, ``Term.fun,
+  ``Term.structInst, ``Term.structInstFields, ``Lean.explicitBinders, ``Lean.unbracketedExplicitBinders, ``Lean.bracketedExplicitBinders,
+  ``Lean.«binderPred<_», ``Lean.«binderPred≤_», ``Lean.«binderPred≠_»,
+  ``Termination.terminationBy, ``Termination.decreasingBy, ``Command.theorem, ``Command.declModifiers, ``Command.docComment]
+
+/-- Kinds that Lean makes for single words, such as the arrow of `rw [← h]`, and the tactic `by_cases`, whose kinds have generated
+names. An author cannot make a kind with such a name. What stands in them is read too. -/
+def harmlessToken : Name → Bool
+  | `patternIgnore | `ident | `hygieneInfo => true
+  | .str .anonymous s => s.startsWith "token" || s.startsWith "tacticBy_cases"
+  | .str `token _ => true
+  | _ => false
+
+/-- The one option that a proof from outside may set: `decide +kernel`. -/
+def kernelOnly (stx : Syntax) : Bool := stx[1].getId == `kernel
+
+/-- Descend into every term and tactic. -/
+partial def inner (stx : Syntax) : M Unit := do
+  let kind := stx.getKind
+  if (← get).hand then
+    if let .node _ k _ := stx then
+      unless forms.contains k || notation? k || proofForms.contains k || harmlessToken k do
+        refuse stx s!"'{(stx.getHead?.map (·.getAtomVal)).getD k.toString}' is not on the list of what a proof by hand may use ({k})"
+      if k == ``Tactic.posConfigItem && !kernelOnly stx then
+        refuse stx "behind a tactic, a proof by hand may use only `+kernel`, as in `decide +kernel`"
+  match stx with
+  | .atom _ w | .ident _ _ (.str .anonymous w) _ =>
+    if words.contains w then refuse stx s!"'{w}' is not allowed"
+  | _ => pure ()
+  if stx.isQuot then refuse stx "syntax quotations are not allowed"
+  if escapes.contains kind then
+    refuse stx s!"'{(stx.getHead?.map (·.getAtomVal)).getD kind.toString}' is not allowed here"
+  if let some commands := (parserExtension.getState (← get).env).categories.find? `command then
+    if commands.kinds.contains kind then refuse stx "commands are not allowed inside a term"
+  for arg in stx.getArgs do inner arg
 
 /-- Read a definition. Proofs inside it, as in `by omega`, follow the rules for proofs. -/
 partial def plain (stx : Syntax) (inExists : Bool := false) : M Unit := do
@@ -294,6 +338,7 @@ def command (stx : Syntax) : M Unit := do
     unless top.label == label do refuse stx "end does not match the innermost scope"
     set { s with scopes := rest }
   else if kind == ``Command.open then
+    if (← get).hand then refuse stx "'open' is not allowed in a proof by hand. Write the full names"
     unless stx[1].isOfKind ``Command.openSimple do
       refuse stx "only 'open NAME ...' is allowed, without in, hiding, renaming or scoped"
     for id in stx[1][0].getArgs do
@@ -319,13 +364,13 @@ def reserved (r : Reading) (name : Name) : Option String :=
       "The tool puts its own names there. Choose another name"
 
 /-- Use the parser state in force at each command, including what `open` and `namespace` add. -/
-def read (env : Environment) (ctx : InputContext) (start : Nat) :
+def read (env : Environment) (ctx : InputContext) (start : Nat) (hand : Bool := false) :
     IO (Except Refusal Reading) := do
   let (_, mps, log) ← parseHeader ctx
   if log.hasErrors then return .error ⟨mps.pos, "invalid generated header"⟩
   let mut pos := mps
   let exts ← scopedEnvExtensionsRef.get
-  let mut st : State := { env, scopes := [{}], switches := scopedEntries exts env }
+  let mut st : State := { env, scopes := [{}], switches := scopedEntries exts env, hand }
   let mut saved : List Environment := []
   let mut count := 0
   repeat
@@ -3206,6 +3251,7 @@ def fits (w : Widths) (shape : List Json) : Bool :=
   | "fixed", .str "WriteShape.mk" :: _ => !mentions "Relation.overlap" && plain
   | "overlap", .str "WriteShape.mk" :: _ => mentions "Relation.overlap" && plain
   | "record", .str "RecordShape.mk" :: _ => plain
+  | "hand", .str head :: _ => (head == "BoundShape.mk" || head == "MultiShape.mk") && w.sizes.isEmpty && !w.keys.isEmpty && w.bits == 64
   | "struct", [.str "StructShape.mk", _, _, bits, _, .num 0] =>
     w.sizes.isEmpty && w.keys.isEmpty && bits == .num w.bits
   | "map", .str "MapShape.mk" :: _ => plain
@@ -3436,6 +3482,16 @@ def impliedClaim (env : Kernel.Environment) (ns layout : Name) (asked : List Req
                claim := fun kept f => lib `NumberLoop #[own, num kept, num result,
                  lam `s state fun s => mkAppN f (numbers s)]
                proof := fun _ _ _ _ s use => use (numbers s) (args.map fun (b, reg) => refl b s reg).toArray }
+    | "hand", _ =>
+      -- A proof from outside about a function on numbers. The claim is the one of a loop: the run ends, and no count is named.
+      let (inputs, result, frame, _) ← ofJson (scalarShape r.interface)
+      unless frame == 0 && inputs.length == w.keys.length do
+        fail s!"{r.symbol}: the request does not fit the shape of the certify line. Report this to the tool owner"
+      let numbers (s : Expr) := ((w.keys.zip inputs).map fun (bits, reg) => arg bits s reg).toArray
+      pure { name := `NumberLoop, domain := arrows (w.keys.map word) (word 64)
+             claim := fun kept f => lib `NumberLoop #[own, num kept, num result,
+               lam `s state fun s => mkAppN f (numbers s)]
+             proof := fun _ _ _ _ _ use => use #[] #[] }
     | "table", [.str "ValueShape.mk", args, result, .num 0] =>
       let result ← ofJson result.getNat?
       let args ← ofJson (listShape args)
@@ -4076,21 +4132,22 @@ unsafe def main (args : List String) : IO UInt32 := do
   initSearchPath (← findSysroot)
   let out ← try
     match args with
-    | ["syntax", file, start, mod] =>
+    | "syntax" :: file :: start :: mod :: way =>
       let ctx ← load file
-      match ← read (← pristine mod.toName) ctx start.toNat! with
+      match ← read (← pristine mod.toName) ctx start.toNat! (way == ["hand"]) with
       | .ok r => pure (text r)
       | .error r => pure (located ctx start.toNat! r)
-    | ["model", file, start, ns] =>
+    | "model" :: file :: start :: ns :: way =>
       let ctx ← load file
       let env ← pristine (ns.toName ++ `Gen.Image)
-      match ← read env ctx start.toNat! with
+      match ← read env ctx start.toNat! (way == ["hand"]) with
       | .error r => pure (located ctx start.toNat! r)
       | .ok r =>
         let (_, consts) ← constants (ns.toName ++ `Author)
         inspect ctx start.toNat! env r consts
     | ["numbers", file, start, ns, olean] =>
       -- The author's proof failed. `olean` holds the definitions without the certify lines.
+      -- Without `hand`: the `syntax` reading has accepted this file before, with `hand` if it was asked for.
       let ctx ← load file
       let env ← pristine (ns.toName ++ `Gen.Image)
       match ← read env ctx start.toNat! with

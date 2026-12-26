@@ -44,7 +44,7 @@ def seen(bits, hint):
 def scalars(report):
     """The functions of a pass that may say `returns U32`, `U16` or `U8`: all arguments are plain values, there is no
     value loop, and no function of the pass calls them with `bl` (known_return refuses a narrow result there)."""
-    if report.get("abi") == "values":
+    if report.get("abi") in ("values", "hand"):
         return set()
     return {m[1] for line in report["accepted"].get("interface", ()) if (m := _SCALAR.match(line))
             } - set(report.get("bl_targets", ()))

@@ -20,6 +20,8 @@ from .typed_spec import _headers
 RULES = Path(__file__).with_name("wraps.lean")
 COUNT = 4000   # sample inputs for each model
 SAMPLES = "The proof does not rest on samples: it covers every call that meets the conditions"
+SMALL = ("NOTE  The check for wrapping did not finish with large input numbers, so it used only input numbers below 1024. "
+         "Larger numbers were not tried, and with them more can wrap.")
 SHOWN = 3      # notes for each definition
 SECONDS = 90
 MEMORY = 9 << 30  # bytes that the run can reserve. Lean uses about half of what it reserves.
@@ -29,7 +31,7 @@ ORDINALS = ("first", "second", "third", "fourth", "fifth", "sixth", "seventh", "
 # M6a (D3968): both notes that name an exact number read the inputs as unsigned (R1 64e8).
 UNSIGNED = ("This reads the numbers as unsigned. If they are signed in your program, such as a C `int`, the exact "
             "number can be another one.")
-_COMMAND = re.compile(r"(?m)^[ \t]*(def|abbrev|theorem|namespace|section|end|open|layout|certify)\b")
+_COMMAND = re.compile(r"(?m)^[ \t]*(?:(?:private|protected|noncomputable)\s+)*(def|abbrev|theorem|namespace|section|end|open|layout|certify)\b")
 _RECORD = re.compile(r"\brecord\s+(\w+)\s+stride\s+\w+\s*\[(.*?)\]", re.S)
 _WIDTH = re.compile(r"[UI](8|16|32|64)")
 
@@ -72,15 +74,21 @@ def _blank(text):
     return "".join(c if c in "\r\n" else " " * len(c.encode()) for c in text)
 
 
-def program(text, models, hint_b=True):
+def program(text, models, hint_b=True, small=False):
     """The Lean text to run, and the byte position at which the author's text starts in it."""
     code = _headers(text)
     starts = [(m.start(), m[1]) for m in _COMMAND.finditer(code)] + [(len(text), "")]
     records = "".join(_record(*m) for m in _RECORD.findall(code)) + _structs(text)
-    body, sizes, numbers = [text[:starts[0][0]]], [], set()
-    for (start, word), (stop, _) in zip(starts, starts[1:]):
-        part = text[start:stop]
-        body.append(_blank(part) if word in ("theorem", "layout", "certify") else part)
+    gone = ("theorem", "layout", "certify")
+
+    def kept(start, stop, following):
+        """The part without the comments at its end if they belong to a command that is blanked."""
+        end = start + len(code[start:stop].rstrip()) if following in gone else stop
+        return text[start:end] + _blank(text[end:stop])
+
+    body, sizes, numbers = [kept(0, *starts[0])], [], set()
+    for (start, word), (stop, following) in zip(starts, starts[1:]):
+        body.append(_blank(text[start:stop]) if word in gone else kept(start, stop, following))
         if word == "certify":
             # A destination that is only written is no argument of the model.
             args = re.findall(r":\s*(?:ro|rw)(?:Array|Table)\b([^()]*(?:\([^()]*\)[^()]*)*)\)", code[start:stop])
@@ -93,6 +101,9 @@ def program(text, models, hint_b=True):
     if not hint_b:
         head = head.replace("def hintB : Bool := true", "def hintB : Bool := false")
         assert "def hintB : Bool := false" in head
+    if small:
+        head = head.replace("def small : Bool := false", "def small : Bool := true")
+        assert "def small : Bool := true" in head
     runs = "".join(f"wraps_report {model} [{own}] [{', '.join(map(str, size))}] {COUNT}\n"
                    for model, size in zip(models, sizes, strict=True))
     return head + "".join(body) + "\n" + runs, len(head.encode())
@@ -187,20 +198,32 @@ def _run(args, log):
 def look(out, text, models, lake):
     """Run the rules. Every failure is reported as "not run" and changes nothing else."""
     try:
-        for hint_b in (True, False):
-            # Hint B can hide a subtraction from a proof (omega); then once more without it.
-            source, start = program(text, models, hint_b)
+        stuck = None
+        # Hint B can hide a subtraction from a proof (omega); then once more without it.
+        # A model may take as many steps as an input says. Then once more with small inputs.
+        for hint_b, small in ((True, False), (False, False), (True, True), (False, True)):
+            if small != bool(stuck):
+                continue
+            source, start = program(text, models, hint_b, small)
             path = out / "Wraps.lean"
             path.write_text(source)
             args = [*lake, "env", "lean", "-j1", "-M4096", str(path.resolve())]
-            code, log = _run(args, out / "wraps.err.log")
+            try:
+                code, log = _run(args, out / "wraps.err.log")
+            except subprocess.TimeoutExpired as exc:
+                if small:
+                    raise
+                stuck = type(exc).__name__
+                continue
             (out / "wraps.log").write_text(log)
             done = {line.split("\t")[1] for line in log.splitlines() if line.startswith("DONE\t")}
             if not code and done == set(models):
                 break
+            # Lean names an error in the text. Without one, the run itself broke off: no stack or no memory left.
+            stuck = stuck or (None if "error" in log else "see wraps.err.log")
         else:
-            return dict(ran=False, reason="see wraps.log")
-        return dict(ran=True, inputs=COUNT, sha256=sha256(source.encode()).hexdigest(), hint_b=hint_b,
+            return dict(ran=False, reason=stuck or "see wraps.log")
+        return dict(ran=True, inputs=COUNT, **({"small": True} if small else {}), sha256=sha256(source.encode()).hexdigest(), hint_b=hint_b,
                     places=places(log, text, start))
     except Exception as exc:  # A note must never cost the author a certificate.
         return dict(ran=False, reason=type(exc).__name__)
@@ -380,4 +403,6 @@ def _message(found):
                      "`x - 100` for an unsigned `x` below 100, not a number that "
                      "`setWidth` cuts, and not bits lost by a shift. "
                      + SAMPLES + ", also those for which the model wraps.")
+    if found.get("small"):
+        lines.append(SMALL)
     return "\n".join(lines)

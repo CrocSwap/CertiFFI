@@ -1596,7 +1596,8 @@ certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi
             self.assertEqual(declared_shape(abi), shape)
 
     def test_late_failure_keeps_no_certificate(self):
-        def passed(elf, user, attempt, out, ns, folder, result):
+        def passed(elf, user, attempt, out, ns, folder, result, by_hand):
+            self.assertIs(by_hand, False)  # Only on request.
             (out / "acceptance.log").write_text('{"theorem":"Demo.a.certified"}')
             result.update(status="pass", stage="complete", accepted={"theorem": "Demo.a.certified"}, proofs=[], author="same")
         for changed in (False, True):
@@ -1881,6 +1882,20 @@ class RenamedTests(unittest.TestCase):
                                     (["a", "b"], ["a", "b"], ""), (["_", "b"], ["b", "_"], ""), (["a", "b", "k"], ["b", "a"], "`b` is your `a`")):
             said = matrix.exchanged({**call, "parameters": names, "arguments": given})
             self.assertTrue(found in said if found else not said, (names, given, said))
+
+    def test_a_proof_by_hand_is_named_in_the_pass(self):
+        """The words of D4255 and D4379. Without --by-hand none of them stands in the message."""
+        report = dict(stage="complete", status="pass", abi="scalar", wraps={"ran": False}, accepted={
+            "certificates": [{"theorem": "Demo.f.certified", "model": "f"}], "claims": ["f: compared"]})
+        texts = [matrix.BY_HAND, matrix.NO_WRAPS, matrix.REPEATS]
+        without, by_hand = matrix.passed(report), matrix.passed({**report, "by_hand": True})
+        self.assertFalse([text for text in texts if text in without])
+        places = [by_hand.index(text) for text in ("PASS  ", *texts, matrix.PLACES)]
+        self.assertEqual(places, sorted(places))
+        self.assertLess(by_hand.index("The tool does not check that"), by_hand.index(matrix.REPEATS))
+        for text in texts:
+            by_hand = by_hand.replace(text, "", 1)
+        self.assertEqual(by_hand, without)
 
     def test_a_failure_of_a_hint_on_names_is_said(self):
         two = "certify Demo.f (a : U @ x0) (b : U @ x1) returns x0"

@@ -13,7 +13,7 @@ import subprocess
 from textwrap import indent
 import time
 
-from . import (call_graph, certification, divide_value, elfwords, exit_spec, flags, known_call, linked, map_spec,
+from . import (call_graph, certification, divide_value, elfwords, exit_spec, flags, hand, known_call, linked, map_spec,
                map_witnesses, record_spec, request_text, result_regs, sign_tests, step_limit, struct_spec, struct_text,
                struct_witnesses, table_spec, typed_spec, user_text, value_loop, value_tactic, value_trace, wraps,
                write_run, write_spec)
@@ -29,6 +29,11 @@ CLAIM = "CertiFFI.Card.Entry.CallSafety.StepLimit"
 # Acceptance needs it for the theorem on interrupted calls.
 INTERRUPTED_CLAIM = "CertiFFI.Card.Entry.CallSafety.InterruptedClaim"
 ARRAY_CALLS = "CertiFFI.Card.Entry.CallSafety.ArrayCalls"    # Claim.ArrayCalls, in a module of its own.
+BY_HAND = "The proof came from outside and was checked. The model was not judged.\n"
+REPEATS = ("With a proof by hand almost any model can pass that agrees with the code, also one that only repeats the code. "
+           "So read the model.\n")
+NO_WRAPS = ("The check for wrapping numbers did not run. So this message has no notes on numbers that wrap in the model. "
+            "Check yourself where they can wrap.\n")
 CERTIFY = "CertiFFI.Card.Entry.CallSafety.Certify"
 # The search header has a module of its own. Both declare syntax in the namespace above.
 READERS = {"search": "CertiFFI.Card.Entry.CallSafety.ExitCertify", "struct": "CertiFFI.Card.Entry.CallSafety.StructCertify"}
@@ -2215,8 +2220,11 @@ def passed(report):
     asked = asked_line(report)
     claim = shown(report["shown"], asked) if "shown" in report else asked
     return (f"PASS  {theorem}\n"
+            f"{BY_HAND if report.get('by_hand') else ''}"
+            f"{NO_WRAPS if report.get('by_hand') and report.get('wraps', {}).get('ran') is False else ''}"
             f"{uninterrupted(report)}"
             f"{not_asked(report)}\n"
+            f"{REPEATS if report.get('by_hand') else ''}"
             f"{PLACES}\n"
             f"{narrow(report)}"
             f"{result_regs.lines(report)}"
@@ -2282,8 +2290,12 @@ def _summary(report):
     status, stage = report["status"], report["stage"]
     if status == "pass":
         return passed(report)
+    if status == "unproved":
+        return report["questions"]
     if status == "command_failed":
         if stage == "Author":
+            if report.get("said"):
+                return hand.UNFINISHED + "\n\n" + report["said"]
             taken = report.get("taken_name")
             # Beside an open goal the name is only a second possible cause, so the goal stays in front.
             also = "\nAlso: " + taken.replace("This is probably why", "This may be why") if taken else ""
@@ -2345,6 +2357,9 @@ def _summary(report):
                         f"limit or a fault of the tool. Then report {stage}.log to the tool owner.")
             return (f"Build failed in {stage}. Check for a toolchain or resource failure. Report {stage}.log to the tool "
                     "owner. A pass-2 proof cannot fix this.")
+    if stage == "author syntax" and status == "invalid" and report.get("by_hand"):
+        return ("With --by-hand the author file may contain only def, abbrev, theorem, namespace, section, comments, one layout "
+                "line and one certify line. Instead of `open`, write the full names.\n" + report["reason"])
     if stage == "author syntax" and status == "invalid":
         return ("The author file may contain only def, abbrev, theorem, namespace, section, open, "
                 "comments, one layout line and the certify lines.\n" + report["reason"])
@@ -2609,6 +2624,8 @@ def witnessed(kind, abi, rows=()):
     """The concrete uses that the generated witness module proves for one function."""
     if kind == "values":
         return abi.cases
+    if kind == "hand":
+        return ("scalar",)
     if kind == "map":
         return map_witnesses.kinds(abi)
     if kind == "struct":
@@ -2618,7 +2635,7 @@ def witnessed(kind, abi, rows=()):
     return fixed.get(kind) or (witness_kinds(rows, abi) if abi.length is None else ("empty", "one"))
 
 
-def claim_request(kind, interfaces, names):
+def claim_request(kind, interfaces, names, by_hand=False):
     """What acceptance needs to compare the claims: the scalar functions, and form and widths of all others."""
     # The claim of a scalar function must be the definition that the library has for it.
     scalars = {fn for fn in names if kind is None and interfaces[fn].length is None}
@@ -2630,6 +2647,8 @@ def claim_request(kind, interfaces, names):
         if kind is None and fn not in scalars:
             # A caller also needs the functions that it reaches. `run_case` adds them.
             widths[fn] = ("calls" if a.calls else "array", [a.width], 64, [])
+        elif by_hand:
+            widths[fn] = ("hand", [], a.result_bits, list(a.input_bits))
         elif kind == "search":
             widths[fn] = (kind, [x.width for x in a.arrays], a.result_bits, [x.bits for x in a.scalars])
         elif kind in ("table", "struct"):
@@ -2671,7 +2690,7 @@ def kept_at_most(claims):
                                        f"keep x{KEPT} to x30. Report this to the tool owner")
 
 
-def run_case(elf, source_file, attempt, out, ns, gen, result):
+def run_case(elf, source_file, attempt, out, ns, gen, result, by_hand=False):
     try:
         text = source_file.read_bytes().decode("utf-8")
         result["author_lines"] = text.count("\n") + (not text.endswith("\n"))
@@ -2679,15 +2698,32 @@ def run_case(elf, source_file, attempt, out, ns, gen, result):
         line = request_text.misplaced(text)
         require(not line, f"author file line {line}: a line with {request_text.MARK} belongs to the request, and the "
                 "request stands at the top of the file, from line 1 on and without a gap")
+        if by_hand and (write_run.declared(text) or struct_spec.declared(text)):
+            # Before the other ways: they do not know this option.
+            result["structs"] = dict(function=struct_text.function(text))
+            raise ValueError(hand.NUMBERS)
         if write_run.declared(text):
             return write_run.run(sys.modules[__name__], elf, source_file, text, attempt, out, ns, gen, result)
         if struct_spec.declared(text):
             # Decided before the header is read, so that a refused header names its function too.
             result["structs"] = dict(function=struct_text.function(text))
-        source, layout, names, arr = author(text, ns, attempt)
+        if by_hand:
+            text = hand.without_by(text, typed_spec._headers(text))
+        unproved = by_hand and not _PROVED.search(typed_spec._headers(text))
+        source, layout, names, arr = author(text, ns, 1 if unproved else attempt)
         require(not (why := other_reading(text)), why)
         name = names[-1]
         kind = form(text) if len(names) == 1 else None
+        if by_hand:
+            require(len(names) == 1, "with --by-hand the file can have only one certify line")
+            require(kind is None, "with --by-hand leave the loop line out; the tool finds the loops itself")
+            require(not (why := hand.refuse(interfaces_for(text, kind)[1][name])), why)
+            kind, result["by_hand"] = "hand", True
+            if unproved:
+                result["stage"] = "generate"
+                model = re.search(r"\bmodels\s+([A-Za-z_][A-Za-z_0-9.]*)", typed_spec._headers(text))[1]
+                result.update(status="unproved", symbols=list(names), questions=hand.questions(elf, text, model))
+                return None
         # `abi` selects the conditions in the summary. With several functions these are
         # the conditions of all of them, so one array argument is enough for "array".
         result.update(symbols=list(names), layout=layout, abi=kind or ("array" if arr else "scalar"))
@@ -2754,9 +2790,9 @@ def run_case(elf, source_file, attempt, out, ns, gen, result):
             result["value_array"] = arr
             modules = certification.value_modules(ns, layout, fn, abi, program)
         else:
-            modules = certification.generate(elf, source, ns)
+            modules = certification.generate(elf, source, ns, by_hand=by_hand)
         result["stage"] = "witness generation"
-        full = certification.generate(elf, source, ns, author_module=ns+".Author")
+        full = certification.generate(elf, source, ns, author_module=ns+".Author", by_hand=by_hand)
         require(all(full[k] == v for k, v in modules.items()), "nondeterministic generation")
         if kind == "struct":
             result["structs"]["unread"] = struct_text.unread(interfaces[name], full["Image"])
@@ -2774,7 +2810,7 @@ def run_case(elf, source_file, attempt, out, ns, gen, result):
         start = str(user_text.begin(text.encode(), source.encode(), ns, attempt))
         rendered = str((out / "Author.lean").resolve())
         record_command(out, "Certify", [*lake, "build", READERS.get(kind, CERTIFY)], result)
-        reading = ask("syntax", "syntax", rendered, start, READERS.get(kind, CERTIFY))
+        reading = ask("syntax", "syntax", rendered, start, READERS.get(kind, CERTIFY), *(["hand"] if by_hand else []))
         check_reading(text, reading)
         result["stage"] = "copy of the author file"
         result["proofs"] = reading.get("proofs")
@@ -2795,6 +2831,9 @@ def run_case(elf, source_file, attempt, out, ns, gen, result):
                 result["exhausted"] = True
                 show_goals(out, text, ns, lake, result, certification.cases(elf, text) if kind == "struct" else None)
             misfit(out, text, source, start, ns, lake, result)
+            if by_hand and "author_errors" in result:
+                result["said"] = hand.said((out / result["author_errors"]).read_text(errors="replace"),
+                                           (out / "Author.lean").read_text(), text, result["author_errors"])
             if kind == "struct" and result.get("value_goals"):
                 result["structs"]["bytes"] = struct_text.shown_bytes(interfaces[name], result["value_goals"])
             elif kind == "struct" and "author_errors" in result:
@@ -2827,7 +2866,7 @@ def run_case(elf, source_file, attempt, out, ns, gen, result):
             raise
         # Read the words again with the library's notation, and inspect the elaborated model.
         result["stage"] = "model"
-        again = ask("model", "model", rendered, start, ns)
+        again = ask("model", "model", rendered, start, ns, *(["hand"] if by_hand else []))
         result["shown"] = again.pop("shown")
         parameters, result["unsure"] = again.pop("parameters"), elsewhere + again.pop("unsure")
         calls, second = again.pop("calls", None), again.pop("rebound", None)
@@ -2846,7 +2885,7 @@ def run_case(elf, source_file, attempt, out, ns, gen, result):
         build("Gen.Cases")
         build("Gen.Witnesses")
         result["stage"] = "acceptance"
-        _, interfaces = interfaces_for(text, kind)
+        _, interfaces = interfaces_for(text, None if by_hand else kind)
         rows = {}
         if kind is None:
             rows = {fn: f.rows for fn, f in linked.load_image(elf, interfaces).items()}
@@ -2856,7 +2895,7 @@ def run_case(elf, source_file, attempt, out, ns, gen, result):
                         cases=[k if kind == "struct" else k+"Case"
                                for k in witnessed(kind, interfaces[fn], rows.get(fn, ()))])
                    for fn, model in zip(names, reading["models"], strict=True)]
-        scalars, widths = claim_request(kind, interfaces, names)
+        scalars, widths = claim_request(kind, interfaces, names, by_hand)
         if scalars or widths:
             record_command(out, "Claim", [*lake, "build", CLAIM, INTERRUPTED_CLAIM, *([ARRAY_CALLS] if any(
                 form == "calls" for form, *_ in widths.values()) else [])], result)
@@ -2978,9 +3017,14 @@ def main():
     # Old commands and scripts still have it.
     parser.add_argument("--interrupted", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--pass", dest="attempt", type=int, choices=(1, 2), default=1)
+    parser.add_argument("--by-hand", action="store_true",
+                        help="you prove the questions about values yourself. Without a proof in the file the tool writes the questions. "
+                        "With a proof it checks the proof.")
     opts = parser.parse_args()
     if opts.interrupted:
         print("--interrupted is no longer needed: every run looks for this theorem.", flush=True)
+    if opts.by_hand:
+        opts.attempt = 2
     elf, user, out = opts.elf.resolve(), opts.author.resolve(), opts.out.resolve()
     require(Path("lakefile.toml").is_file(), "run at checkout root")
     require(not out.is_relative_to(Path.cwd()), "keep evidence outside the checkout")
@@ -3030,7 +3074,7 @@ def main():
         owned = True
         ns = "CertiFFI.Programs."+top
         result["namespace"] = ns
-        note = run_case(elf, user, opts.attempt, out, ns, folder, result)
+        note = run_case(elf, user, opts.attempt, out, ns, folder, result, opts.by_hand)
         for module, expected in result["sources"].items():
             path = folder.joinpath(*module.split(".")).with_suffix(".lean")
             require(digest(path) == digest(out/(module+".lean")) == expected, "generated file changed")

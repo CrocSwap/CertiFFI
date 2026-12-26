@@ -464,7 +464,7 @@ def message(name, **more):
     apart = [] if len(names) == 1 else [fn for fn, a in typed_spec.interfaces(HEAD + header, strict=True)[1].items()
                                          if getattr(a, "calls", False)]
     return matrix.summary(dict(
-        stage="complete", status="pass", layout="Demo", symbol="f", abi=kind,
+        stage="complete", status="pass", layout="Demo", symbol="f", abi=kind, by_hand=kind == "hand",
         structs=matrix.struct_text.record("f", matrix.interfaces_for(HEAD + header, kind)[1]["f"]) if kind == "struct" else {},
         value_array=name == "values over array", calls=len(names) > 1, frames={"f": size} if size else {},
         apart=apart, reaches={"f": [n for n in names if n != "f"]} if len(names) > 1 else {},
@@ -474,7 +474,7 @@ def message(name, **more):
         **more))
 
 
-def generate(header, ops):
+def generate(header, ops, by_hand=False):
     text = HEAD + header
     if isinstance(ops, dict):
         # Several functions, each with its address and words.
@@ -483,7 +483,13 @@ def generate(header, ops):
     rows = listing(*ops, encodings=ENCODINGS) if isinstance(ops[0], tuple) else tuple(ops)
     fn = linked._function("f", 0x80001000, tuple(row.word for row in rows), ())
     with patch.object(linked, "load_image", return_value={"f": fn}):
-        return certification.generate(None, text, "Check")
+        return certification.generate(None, text, "Check", by_hand=by_hand)
+
+
+def modules(name):
+    """The generated modules of one shape."""
+    kind, header, ops = SHAPES[name]
+    return generate(header, ops, by_hand=True) if kind == "hand" else generate(header, ops)
 
 
 KEEP = " frame 0 keeps abi "
@@ -493,6 +499,7 @@ LOOP = KEEP + "loop (i j) invariant (True) decreases (j) models f\n"
 PAIR = "(a : roArray U8 @ x0 length x2) (b : roArray U8 @ x1 length x2)"
 UP = [("movz", 1, 0, 0, 0), ("cbz", 1, 4, 1), ("addImm", 1, 0, 0, 1, 0), ("subImm", 1, 1, 1, 1, 0),
       ("jump", -3), ("ret", 30)]
+DOUBLED = [("addShift", 0, 0, 0, 0, 0, 0), ("subImm", 1, 1, 1, 1, 0), ("cbnz", 1, -1, 1), ("ret", 30)]
 RECORD = [("orr", 1, 0, 0, 0, 31, 3), ("movz", 1, 0, 0, 0), ("cbz", 1, 10, 1),
           ("ldrU", 0, 1, 3, 6), ("subsShift", 0, 0, 2, 0, 6, 31), ("condBranch", 4, 1),
           ("ldrU", 0, 0, 3, 7), ("ldrU", 1, 1, 3, 8), ("madd", 1, 7, 0, 8, 0), ("addImm", 1, 3, 3, 16, 0),
@@ -624,13 +631,15 @@ SHAPES = {
                 "returns void overlap d s" + KEEP + "models f\n", forward(Arrays(0, 1, 2))),
     "fixed": ("fixed", "certify Demo.f (d : rwArray U32 @ x6 fixed 4) returns void" + KEEP + "models f\n",
               [*pairs(6), ("ret", 30)]),
+    # With --by-hand. The loop has no line in the header.
+    "by hand": ("hand", "certify Demo.f (x : U @ x0) (n : U @ x1) returns x0" + KEEP + "models f\n", DOUBLED),
 }
 
 
 class PremiseTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.made = {name: generate(header, ops) for name, (_, header, ops) in SHAPES.items()}
+        cls.made = {name: modules(name) for name in SHAPES}
 
     def test_every_premise_is_named(self):
         for name, (kind, header, _) in SHAPES.items():
@@ -746,12 +755,13 @@ def Spec (img : Image) (shape : Certify.MultiShape) (f : BitVec 64 → BitVec 64
         readers = [(here / f).read_text().split("def form(")[1].split("\ndef ")[0]
                    for f in ("certification.py", "write_spec.py")]
         forms = set(re.findall(r'return "(\w+)"', "".join(readers)))
-        forms |= {"overlap", "fixed", "search", "array", "scalar"}
+        forms |= {"overlap", "fixed", "search", "array", "scalar", "hand"}
         self.assertEqual({kind for kind, _, _ in SHAPES.values()}, forms)
         self.assertEqual({p.name for p in here.glob("*.py")
                           if not p.name.startswith("test_") and "def Spec (img" in p.read_text()},
                          {"typed_spec.py", "value_spec.py", "table_spec.py", "record_spec.py", "exit_fold.py",
-                          "map_fold.py", "add_fold.py", "fixed_fold.py", "known_call.py", "call_paths.py", "struct_flow.py"})
+                          "map_fold.py", "add_fold.py", "fixed_fold.py", "known_call.py", "call_paths.py", "struct_flow.py",
+                          "hand.py"})
 
     def test_new_premise_fails(self):
         extra = "s.regs.gpr[5] = 0#64"
@@ -866,7 +876,7 @@ class TimeTests(unittest.TestCase):
     """D4008 (B1): the line on time stands in every pass, whatever the form: a key comparison can leave early."""
 
     def test_every_form(self):
-        self.assertEqual(len({kind for kind, _, _ in SHAPES.values()}), 10)
+        self.assertEqual(len({kind for kind, _, _ in SHAPES.values()}), 11)
         for name in SHAPES:
             plain = message(name)
             interrupted = message(name, interrupted=dict(symbols=["f"], missing={}))

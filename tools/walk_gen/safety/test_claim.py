@@ -341,7 +341,7 @@ FORMS = {
     "Search": ("search to end", "search to end or null", "search for place", "search for place or null"),
     "SearchTwo": ("search in two", "search in two of one length", "search in second or null"),
     "ArrayLoop": ("values over array",),
-    "NumberLoop": ("values",),
+    "NumberLoop": ("values", "by hand"),
     "Tables": ("table", "table at any address"),
     "InPlace": ("fixed",),
     "Overlap": ("overlap",),
@@ -445,12 +445,17 @@ def accepting(test):
 
 
 def without_theorems(text):
-    """The comparison reads definitions only."""
+    """The comparison reads definitions only. A theorem goes with its comment."""
+    text = re.sub(r"(?ms)^/--(?:(?!-/).)*-/\s*\n(?=(@\[[^\]]*\] *)?(private |protected )*theorem\b)", "", text)
     return "".join(part for part in re.split(r"(?m)^(?=\S)", text)
                    if not re.match(r"(@\[[^\]]*\] *)?(private |protected )*theorem\b", part))
 
 
 class FormTests(unittest.TestCase):
+    def test_a_theorem_goes_with_its_comment(self):
+        kept = "/-- One. -/\ndef a := 1\n"
+        self.assertEqual(without_theorems(kept + "/-- Two\nlines. -/\ntheorem b : a = 1 :=\n  rfl\n" + kept), kept + kept)
+
     def test_every_form_has_an_example(self):
         """A form that is new in the generator needs a line in FORMS."""
         named = {name for names in FORMS.values() for name in names}
@@ -467,14 +472,15 @@ class ComparedTests(unittest.TestCase):
 
     def compare(self, name, *changes):
         """The answers for one function: for the runner's request, then for each changed request."""
-        _, header, ops = test_premises.SHAPES[name]
-        modules = test_premises.generate(header, ops)
+        kind, header, ops = test_premises.SHAPES[name]
+        by_hand = kind == "hand"
+        modules = test_premises.modules(name)
         for module in ("Paths", "Image"):
             self.compile(f"Gen.{module}", without_theorems(modules[module]))
         text = test_premises.HEAD + header
         kind = form(text)
         _, interfaces = interfaces_for(text, kind)
-        _, widths = claim_request(kind, interfaces, list(interfaces))
+        _, widths = claim_request("hand" if by_hand else kind, interfaces, list(interfaces), by_hand)
         rows = test_premises.listing(*ops, encodings=test_premises.ENCODINGS) if isinstance(ops[0], tuple) else ops
         asked = dict(symbol="f", model="f", shape=declared_shape(interfaces["f"]), cases=[],
                      code=[0x80001000, [row.word for row in rows]], widths=widths["f"])

@@ -64,6 +64,18 @@ class Declared(unittest.TestCase):
         self.assertEqual(write_struct.header(CLAMP).order, ("r",))
 
 
+class ByHand(unittest.TestCase):
+    def test_refused_before_the_writes_start(self):
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(write_run, "run") as run:
+            file, result = Path(folder) / "clamp.lean", {}
+            file.write_text(CLAMP)
+            matrix.run_case(None, file, 2, Path(folder), "Unit", Path(folder), result, by_hand=True)
+            run.assert_not_called()
+            self.assertNotEqual(result.get("status"), "pass")
+            self.assertTrue(matrix.summary(result).startswith(
+                "Refused: Demo.clamp\na proof by hand is possible only for a function that takes numbers, not arrays."), matrix.summary(result))
+
+
 class Message(unittest.TestCase):
     def test_the_claim_stands_above_the_long_texts(self):
         text = matrix.summary(report())
@@ -169,7 +181,7 @@ class Message(unittest.TestCase):
     def test_status_and_exit_code(self):
         """Through `main`: only a write ends with 3, only after every check, and only it keeps its entry beside a pass."""
         def ended(abi, status):
-            def run(elf, user, attempt, out, ns, folder, result):
+            def run(elf, user, attempt, out, ns, folder, result, by_hand=False):
                 (out / "acceptance.log").write_text("Demo.a.certified")
                 result.update(status=status, stage="complete", accepted={"theorem": "Demo.a.certified"}, proofs=[], author=author)
                 result.update(dict(abi=abi) if abi else {})

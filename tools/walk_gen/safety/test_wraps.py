@@ -90,6 +90,32 @@ class TextTests(unittest.TestCase):
                     "(d : woArray U @ x0 length x2) (s : roArray U @ x1 length x2) returns void")
         self.assertTrue(wraps.program(text, ["f"])[0].endswith("wraps_report f [] [0] 4000\n"))
 
+    def test_a_theorem_goes_with_its_comment(self):
+        """A comment in front of a theorem stayed alone in the text, and Lean could not read what came after it."""
+        text = file("/-- First. -/\ntheorem a : 1 = 1 := rfl\n/-- The model. -/\ndef f (a : U) : U := a -- mark\n"
+                    "/-- Last. -/\nprivate theorem b : 1 = 1 := rfl", "f", SCALAR)
+        source, start = wraps.program(text, ["f"])
+        body = source.encode()[start:].decode()
+        self.assertNotIn("First", body)
+        self.assertNotIn("Last", body)
+        self.assertNotIn("theorem", body)
+        self.assertIn("\ndef f (a : U) : U := a", body)
+        self.assertEqual(body.index("def f"), text.index("def f"))
+
+    def test_large_inputs_that_break_the_run(self):
+        """No error in the text, but no result: once more with small inputs, and the message says so."""
+        text = file("def f (a : U) : U := a", "f", SCALAR)
+        for bad in ((134, ""), wraps.subprocess.TimeoutExpired("lean", 1)):
+            with TemporaryDirectory() as tmp, patch.object(wraps, "_run", side_effect=[bad, (0, "DONE\tf\t4000\n")]):
+                found = wraps.look(Path(tmp), text, ["f"], [])
+                self.assertIn("def small : Bool := true", (Path(tmp) / "Wraps.lean").read_text())
+            self.assertIs(found["small"], True)
+            self.assertIn("only input numbers below 1024", wraps.message(found))
+        with TemporaryDirectory() as tmp, patch.object(wraps, "_run", side_effect=[(1, "error: x"), (0, "DONE\tf\t4000\n")]):
+            found = wraps.look(Path(tmp), text, ["f"], [])
+        self.assertNotIn("small", found)
+        self.assertIs(found["hint_b"], False)
+
     def test_message(self):
         place = dict(kind="decide", model="f", line=4, input="a = 3, b = 9", marked=False, text="a + b ≤ c",
                      facts=["true", "false", "12", "2"])
@@ -205,6 +231,11 @@ class TextTests(unittest.TestCase):
         self.assertIn("No wrapping found", matrix.summary(report))
         self.assertTrue(matrix.summary(report).startswith("PASS"))
         self.assertNotIn("No wrapping found", matrix.summary(report | dict(status="gap")))
+        # In a proof by hand nobody else looked at the model, so a missing check stands at the top.
+        lost = report | dict(wraps=dict(ran=False, reason="x"))
+        self.assertIn(matrix.BY_HAND + matrix.NO_WRAPS, matrix.summary(lost | dict(by_hand=True)))
+        self.assertNotIn(matrix.NO_WRAPS, matrix.summary(lost))
+        self.assertNotIn(matrix.NO_WRAPS, matrix.summary(report | dict(by_hand=True)))
 
 
 @unittest.skipUnless(shutil.which("lean"), "needs Lean")
@@ -515,9 +546,31 @@ class LeanTests(unittest.TestCase):
         done = subprocess.run([sys.executable, "-c", probe], input=text, capture_output=True, text=True, check=True,
                               cwd=Path(__file__).resolve().parents[2])
         ran, largest = json.loads(done.stdout.splitlines()[-1])
-        self.assertFalse(ran)
+        # Small inputs do not need much memory.
+        self.assertTrue(ran)
         # The largest child, in KiB. Without the limit it grows until the time is over.
         self.assertLess(largest, 5 << 20)
+
+    def test_a_model_that_takes_as_many_steps_as_an_input_says(self):
+        """fan-gallery's zstd_ipow: `x ^ n` for a random 64-bit n ends Lean with a stack overflow."""
+        with TemporaryDirectory() as tmp:
+            found = wraps.look(Path(tmp), file("def f (a b limit : U) : U := a ^ b.toNat", "f", SCALAR), ("f",), [])
+        self.assertEqual((found["ran"], found.get("small")), (True, True))
+        self.assertEqual([(p["kind"], p["text"]) for p in found["places"]], [("value", "a ^ b.toNat")])
+        number, word, bits, *_ = found["places"][0]["facts"]
+        self.assertEqual((int(number) % 2 ** 64, bits), (int(word), "64"))
+
+    def test_powers_with_an_exponent_from_the_input(self):
+        """They were never looked at, and the message still said that no `^` wraps."""
+        for body, text in (("a ^ (b.toNat % 70)", None), ("limit * a ^ (b.toNat % 70) + 1", None),
+                           ("BitVec.ofNat 64 ((a ^ (b.toNat % 70)).toNat / 3)", "a ^ (b.toNat % 70)"),
+                           ("let p := a ^ (b.toNat % 70)\n  p ^^^ 1", "a ^ (b.toNat % 70)")):
+            found = self.look(f"def f (a b limit : U) : U :=\n  {body}")
+            self.assertIn(("value", text or body), [(p["kind"], p["text"]) for p in found], body)
+        for body in ("(a &&& 1) ^ (b.toNat % 70)", "(2 : U) ^ (b.toNat % 64)"):
+            self.assertEqual(self.look(f"def f (a b limit : U) : U := {body}"), [], body)
+        # Powers of natural numbers do not wrap, and a comparison keeps its rule.
+        self.assertEqual(self.look("def f (a b limit : U) : U := if 2 ^ (b.toNat % 70) < a.toNat then 1 else 0"), [])
 
     def test_operations_by_name(self):
         for body in ("BitVec.add a b", "a.add b * 1", "HAdd.hAdd a b", "[a, b].sum", "[a, b].foldl HAdd.hAdd 0",

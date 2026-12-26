@@ -323,6 +323,88 @@ theorem Stand.Concrete.count.{kind}Case.witnessed :
         with self.assertRaisesRegex(ValueError, "'axiom' is not allowed"):
             self.read(text.replace("def f", "axiom g : False\ndef f"))
 
+    # What stands before the certify line, or in the place of its proof, and a word of the refusal.
+    NOT_BY_HAND = {
+        "decide +native": (": 2 + 2 = 4 := by decide +native", "."), "simp +decide": (": 2 + 2 = 4 := by simp +decide", r"\+kernel"),
+        "decide +revert": (": 2 + 2 = 4 := by decide +revert", r"\+kernel"),
+        "kernel := true": (": 2 + 2 = 4 := by decide (kernel := true)", "list"),
+        "config": (": 2 + 2 = 4 := by decide (config := { kernel := true })", "list"),
+        "native_decide": (": 2 + 2 = 4 := by native_decide", "native_decide"), "sorry": (": 2 + 2 = 4 := by sorry", "sorry"),
+        "sorry term": (": 2 + 2 = 4 := sorry", "sorry"), "admit": (": 2 + 2 = 4 := by admit", "admit"),
+        "bv_decide": ("(x : U) : x + 0 = x := by bv_decide", "bv_decide"), "grind": (": 1 = 1 := by grind", "grind"),
+        "conv": ("(a b : Nat) : a + b = b + a := by conv => lhs; rw [Nat.add_comm]", "conv"),
+        "exact?": (": 1 = 1 := by exact?", "list"), "simp?": (": 1 = 1 := by simp?", "list"),
+        "run_tac": (": 1 = 1 := by run_tac return", "run_tac"), "by_elab": (": 1 = 1 := by_elab return default", "by_elab"),
+        "open in": (": 1 = 1 := by open Nat in rfl", "open"), "open in, term": (": 1 = 1 := open Nat in rfl", "open"),
+        "set_option in": (": 1 = 1 := by set_option maxRecDepth 9 in rfl", "set_option"),
+        "do": (": 1 = 1 := (do rfl)", "list"), "trace": (': 1 = 1 := by trace "x"; rfl', "trace"),
+        "dbg_trace": (': 1 = 1 := by dbg_trace "x"; rfl', "dbg_trace"),
+        "included file": (': (include_str "x").length = 1 := by rfl', "include_str"),
+        "quotation": (": 1 = 1 := by exact `(x)", "."), "native inside": (": 1 = 1 := by first | native_decide | rfl", "native_decide"),
+    }
+    NOT_A_COMMAND = ("open Nat", "open Demo", "open scoped BitVec", "open Nat in theorem s : 1 = 1 := rfl", "attribute [simp] plusOne",
+                     "@[simp] theorem s : 1 = 1 := rfl", "@[csimp] theorem s : plusOne = plusOne := rfl",
+                     "unsafe def s : Nat := 0", "instance : Add Bool := ⟨or⟩", "local instance : Add Bool := ⟨or⟩",
+                     'macro "zap" : tactic => `(tactic| rfl)', 'notation "zap" => (0 : Nat)', "axiom s : False",
+                     "set_option maxRecDepth 9", "set_option maxRecDepth 9 in theorem s : 1 = 1 := rfl", "#eval 1",
+                     'elab "zap" : tactic => return', "theorem Demo.bump.certified : True := trivial")
+    BY_HAND = (
+        "(n : Nat) : n = 0 ∨ 0 < n := by\n  cases n\n  · left; rfl\n  · rename_i k; right; omega",
+        "(a b : Nat) (h : a + 0 = b) : a + 0 = b + 0 := by\n  simp only [Nat.add_zero] at h ⊢\n  exact h", ": 2 + 3 = 3 + 2 := Nat.add_comm ..",
+        ": ∀ j < 3, j ≤ 2 := fun j h => by omega", ": ∃ j ≤ 3, j ≠ 0 := ⟨1, by omega, by omega⟩", ": ∀ j ≠ 0, 0 < j := fun j h => by omega",
+        ": 2 + 2 = 4 := by decide +kernel", "(a : Nat) : a + 0 = a := calc a + 0 = a := Nat.add_zero a",
+        "(p q : Prop) (hp : p) (hq : q) : p ∧ q ∨ q := by\n  first | (left; constructor <;> assumption) | (right; assumption)",
+        "(a b : Nat) (h : a + 0 = b) : b = a := by\n  simp only [Nat.add_zero] at h\n  exact h.symm",
+        "(n : Nat) : n = 0 ∨ 0 < n := by\n  cases n with\n  | zero => left; rfl\n  | succ k => right; omega",
+        "(n : Nat) : 0 + n = n := by\n  induction n with\n  | zero => rfl\n  | succ k ih => rw [← Nat.add_assoc, ih]",
+        "(a : Nat) : a = a := by\n  suffices h : a = a from h\n  rfl", "(f : Nat → Nat) : (fun x => f x) = f := by\n  funext x\n  rfl",
+        "(a b : Nat) (h : a = b) (k : b = 3) : a = 3 := by rwa [← h] at k", ": ∃ n : Nat, n = 3 := by exists 3",
+        "(n : Nat) : n = n := match n with\n  | 0 => rfl\n  | _ + 1 => rfl",
+        ": ∀ p q : Prop, p ∧ q → q := by\n  rintro p q ⟨_, h⟩\n  exact h", "(a b : U) (h : a < b) : a ≠ b := by bv_omega",
+        "(a : Nat) (h : a + 0 = 1) : a = 1 := by simpa using h",
+        "(p q : Prop) (h : p ∨ q) : q ∨ p := by\n  cases h\n  case inl h => exact Or.inr h\n  case inr h => exact Or.inl h")
+
+    def test_proof_by_hand(self):
+        """`proofForms` is trusted. With --by-hand each text of the first two lists is refused, and each of the third is read."""
+        def file(before):
+            return HEAD + ONE + before + "\n" + cert("plusOne by\n    intro x\n    rfl")
+        cases = [(name, file("theorem t " + text), word) for name, (text, word) in self.NOT_BY_HAND.items()]
+        cases += [(text, file(text), ".") for text in self.NOT_A_COMMAND]
+        cases += [("proof: " + word, file("").replace("    rfl\n", f"    {word}\n"), ".") for word in ("sorry", "grind", "conv => rfl", "exact?")]
+        cases += [(text, file("theorem t " + text), None) for text in self.BY_HAND] + [("nothing before", file(""), None)]
+        # One Lean process reads several files. Each answer is one line, as from the program itself.
+        text = ACCEPT.read_text()
+        (self.dir / "accepting.lean").write_text(text[:text.rindex("unsafe def main := ")])
+        run = self.lean(f"--root={self.dir}", "-o", str(self.dir / "accepting.olean"), str(self.dir / "accepting.lean"))
+        self.assertEqual(run.returncode, 0, run.stdout)
+        (self.dir / "all.lean").write_text("import accepting\nunsafe def main (args : List String) : IO Unit := do\n"
+                                 "  for a in args do discard <| PageOne.main (a.splitOn \"|\")\n")
+        asked = []
+        for i, (_, text, _) in enumerate(cases):
+            source = author(text, self.NS, 2)[0]
+            (self.dir / f"case{i}.lean").write_text(source)
+            begin = user_text.begin(text.encode(), source.encode(), self.NS, 2)
+            asked.append(f"syntax|{self.dir}/case{i}.lean|{begin}|{CERTIFY}|hand")
+        lines = []
+        for i in range(0, len(asked), 5):  # Lean keeps every environment that it has read: ten files need up to 15 GB.
+            run = self.lean("--run", str(self.dir / "all.lean"), *asked[i:i+5])
+            self.assertEqual(run.returncode, 0, run.stdout)
+            lines += run.stdout.splitlines()
+        self.assertEqual(len(lines), len(cases), lines[-3:])
+        for (name, _, word), line in zip(cases, lines, strict=True):
+            with self.subTest(name):
+                answer = json.loads(line)
+                self.assertNotIn("failed", answer)
+                if word is None:
+                    self.assertNotIn("refused", answer)
+                else:
+                    self.assertRegex(str(answer.get("refused", "")), word)
+
+    def test_axioms_by_name(self):
+        """The reader sees only a name here. The walk over the axioms refuses it, also in a lemma that nothing uses."""
+        with self.assertRaisesRegex(ValueError, "depend on axiom sorryAx"):
+            self.accept(HEAD + ONE + "theorem t : 1 = 2 := sorryAx (1 = 2) false\n" + cert("plusOne"), "plusOne")
+
     def test_types_in_brackets(self):
         array = "(a : roArray (BitVec {}) @ x0 length x1) returns U32 @ x0"
         for line in (*(array.format(n) for n in (8, 16, 32, 64)),
