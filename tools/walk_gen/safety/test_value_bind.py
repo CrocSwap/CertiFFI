@@ -39,6 +39,8 @@ class Bindings(unittest.TestCase):
         self.assertIn("in every round of the loop. The tool", text)
         text = matrix.summary(dict(stage="Gen.Image", status="command_failed", generated_error=True, open_ranges=["2 ≤ j   (if j ≠ 0)"]))
         self.assertIn("in every round of the loop in which the test behind it is true. The tool", text)
+        text = matrix.summary(dict(stage="Gen.Image", status="command_failed", generated_error=True, open_ranges=["2 ≤ j   (if j ≠ 0)", "i < n"]))
+        self.assertIn("is true. A line without a test must hold in every round. The tool", text)
 
     def test_digit_count(self):
         # The loop consumes four bits at a time. Zero has a separate return.

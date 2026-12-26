@@ -2362,8 +2362,10 @@ def _summary(report):
                         "smaller one or another compiler setting: in one test gcc -O2 passed where clang did not. If it is "
                         f"short, or if that does not help, report {stage}.log to the tool owner.")
             if ranges := report.get("open_ranges"):
-                where = " in which the test behind it is true" if any("   (if " in goal for goal in ranges) else ""
-                return (f"Check failed at Gen.Image. Each line below must hold in every round of the loop{where}. "
+                tested = ["   (if " in goal for goal in ranges]
+                where = " in which the test behind it is true" if any(tested) else ""
+                bare = "A line without a test must hold in every round. " if any(tested) and not all(tested) else ""
+                return (f"Check failed at Gen.Image. Each line below must hold in every round of the loop{where}. {bare}"
                         "The tool could not show them:\n" + "".join(f"  {goal}\n" for goal in ranges) +
                         "The tool does not use your `invariant` or `decreases` line here. So a change there does not help, and a "
                         "proof in pass 2 does not help either. Can one of these lines be false in such a round? Then a number in the "
