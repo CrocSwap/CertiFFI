@@ -46,8 +46,8 @@ class MessageTests(unittest.TestCase):
         said = self.said(found(dict(name="y", value="4294967295")))
         self.assertTrue(said.startswith("The program and the model of Demo.f differ for this input:\n  y = 4294967295 (0xffffffff)\n"
                                         "  The program gives 1\n  The model gives   2\n"), said)
-        # It never gives a verdict on one of the two.
-        self.assertNotRegex(said, r"wrong|error|incorrect")
+        # It never says which of the two is wrong.
+        self.assertIn("the tool can't know which of the two is wrong, the program or the model.", said)
 
     def test_a_register_that_is_wider_than_the_argument(self):
         self.assertIn("  y = 4294967297 (0x100000001). This is the whole register. Your model gets its low 32 bits: 1\n",
@@ -73,7 +73,7 @@ class MessageTests(unittest.TestCase):
     def test_none_found_shows_nothing(self):
         none = dict(name="Demo.f", found=False, tried=20000)
         said = differ.message(dict(ran=True, functions=[none]))
-        self.assertIn("This shows nothing: they can still differ for another input.", said)
+        self.assertIn("This does not show that they agree: they can still differ for another input.", said)
         # Of several functions only one with an open goal is named.
         two = dict(ran=True, functions=[none, dict(none, name="Demo.g")])
         self.assertEqual(re.findall(r"inputs for (\S+)", differ.message(two, "In certify Demo.g:\n⊢ x = 1")), ["Demo.g"])
@@ -208,7 +208,7 @@ class LeanTests(unittest.TestCase):
         """As in the function toZero (D4565): the sides differ for few of the 2^64 inputs, and finding nothing shows nothing."""
         entry, = self.run_on("(x : BitVec 64) : x * 4294968273#64 = if x * 4294968273#64 = 81985529216486895#64 then 0#64 else x * 4294968273#64")
         self.assertFalse(entry["found"])
-        self.assertIn("This shows nothing", differ.message(dict(ran=True, functions=[entry])))
+        self.assertIn("This does not show that they agree", differ.message(dict(ran=True, functions=[entry])))
 
     def test_what_the_kernel_does_not_compute_is_dropped(self):
         entry, loop = self.run_on("(x : BitVec 64) : hidden x = x", "(inv : Nat → Prop) : inv 0 ∧ inv 1", head="opaque hidden (x : BitVec 64) : BitVec 64\n")

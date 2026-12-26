@@ -183,11 +183,12 @@ def message(result, goals=""):
         if x.get("found") and x.get("shown"):
             texts.append(f"The program and the model of {x['name']} differ for this input:\n" + "\n".join(x["shown"]))
     if texts:
-        texts.append("Lean computed both values, and you can check them by hand. The input meets the conditions that the certify line "
-                     "states, and no others. If the function is never called like this, the certify line does not say so.")
+        texts.append("Lean computed both values. Check them by hand: the tool can't know which of the two is wrong, the program or the "
+                     "model. The input meets the conditions that the certify line states. If your function is never called with "
+                     "such an input, the tool can't know that either.")
     tried = [x for x in functions if x.get("found") is False and x["tried"] and
              (len(functions) == 1 or f"In certify {x['name']}:" in goals)]
     for x in tried:
         texts.append(f"The tool tried {x['tried']} sample inputs for {x['name']} and found none on which the program and the "
-                     "model differ. This shows nothing: they can still differ for another input.")
+                     "model differ. This does not show that they agree: they can still differ for another input.")
     return "\n".join(texts)

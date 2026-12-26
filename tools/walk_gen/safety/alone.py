@@ -17,11 +17,12 @@ FILE = "Goals-alone.lean"
 SECONDS = 20
 MOST = 5        # goals in the file
 HEAD = """-- Open goals, each alone, to try a proof quickly. A proof here says nothing about the program: only a run of the tool does.
+-- The rules for author files hold for this proof, too.
 -- Replace a `sorry` by your proof and run this in the repository:  lake env lean FILE
 """
 LIBRARY = "import CertiFFI.Card.Entry.CallSafety.Certify\nopen CertiFFI\n"
 WORDS = ("{0} in the output folder has each open goal alone, with your definitions. Lean reads that file in seconds, so try a "
-         "proof there first. Its second line says how. It says nothing about the program: only a run of the tool does.")
+         "proof there first. Its third line says how. It says nothing about the program: only a run of the tool does.")
 _UP = str.maketrans("⁰¹²³⁴⁵⁶⁷⁸⁹", "0123456789")
 
 
