@@ -517,7 +517,7 @@ unsafe def judge (name : String) (dir : System.FilePath) (address : Nat) (words 
   -- An assumed library function never goes unnoticed.
   if library'.isEmpty then
     if let (some n, _) := reaches env (fun n => n == libraryEnd || libraryNs.isPrefixOf n) result.type then
-      fail s!"the statement of {result.name} speaks of assumed library functions ({n}). Name each one: --library memcpy"
+      fail s!"the statement of {result.name} uses names from Claim.Library ({n}). If it assumes something about memcpy, memset or memcmp, give each one, for example: --library memcpy. If the function calls none of them, write the statement without these names"
   unless result.type.getUsedConstants.contains code || !library'.isEmpty do fail s!"the statement of {result.name} does not mention {code}"
   unless callees.isEmpty && library'.isEmpty do codesOK result.type result.name
   let part ← if library'.isEmpty then pure { lctx := {}, found := #[], machine := #[] } else libraryShape env new code library' result.type result.name

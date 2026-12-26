@@ -90,9 +90,9 @@ TRICKS = {
         "entered' (by decide) stack text owes (by decide) rfl\n\n/-! ## Wrong")(example(f"room % 16 = 0 → {ASSUMED} → StackGiven (32 + room) E s → ∀ xs, Owes room E s xs →\n    E.ret",
         "room % 16 = 0 → StackGiven (32 + room) E s → ∀ xs, Owes room E s xs →\n    E.ret")(t)), RIGHT, "does not have the type that this check builds"),
     # An assumption that nobody would see, or another one than the library's.
-    "without --library": ("Proof", change(ASSUMED, ASSUMED), None, "speaks of assumed library functions"),
+    "without --library": ("Proof", change(ASSUMED, ASSUMED), None, "uses names from Claim.Library"),
     "without --library, behind a name": ("Proof", lambda t: change(DOC, "def Hidden := @AssumedAt\n" + DOC)(t).replace(ASSUMED, "Hidden " + ASSUMED.split(" ", 1)[1], 1),
-                                         None, "speaks of assumed library functions"),
+                                         None, "uses names from Claim.Library"),
     "inside another premise": ("Proof", change(ASSUMED, f"({ASSUMED} ∧ True)"), RIGHT, "a premise that is no AssumedAt speaks of"),
     "one more assumption about the call": ("Proof", change(ASSUMED + " →", f"{ASSUMED} → (∀ v, At E memcpyPC v → v.regs.gpr[2] = 0#64 → Behaves Library.memcpy E room v) →"),
                                            RIGHT, "a premise that is no AssumedAt speaks of"),
