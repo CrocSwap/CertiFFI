@@ -149,6 +149,7 @@ def proofForms : NameSet := .ofList [
   ``Tactic.acRfl, ``Tactic.injection, ``Tactic.nestedTactic, ``Tactic.unknown,
   ``Term.haveI, ``Term.have, ``Term.suffices, ``Term.syntheticHole, ``Term.explicit, ``Term.namedArgument, ``Term.byTactic, ``Term.app, ``Term.nomatch, ``Term.fun,
   ``Term.structInst, ``Term.structInstFields, ``Lean.explicitBinders, ``Lean.unbracketedExplicitBinders, ``Lean.bracketedExplicitBinders,
+  ``Lean.«binderPred<_», ``Lean.«binderPred≤_», ``Lean.«binderPred≠_»,
   ``Termination.terminationBy, ``Termination.decreasingBy, ``Command.theorem, ``Command.declModifiers, ``Command.docComment]
 
 /-- Kinds that Lean makes for single words, such as the arrow of `rw [← h]`. They hold no tactic of their own: what stands in them

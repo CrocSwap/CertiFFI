@@ -344,6 +344,7 @@ theorem Stand.Concrete.count.{kind}Case.witnessed :
                      "set_option maxRecDepth 9", "set_option maxRecDepth 9 in theorem s : 1 = 1 := rfl", "#eval 1",
                      'elab "zap" : tactic => return', "theorem Demo.bump.certified : True := trivial")
     BY_HAND = (
+        ": ∀ j < 3, j ≤ 2 := fun j h => by omega", ": ∃ j ≤ 3, j ≠ 0 := ⟨1, by omega, by omega⟩", ": ∀ j ≠ 0, 0 < j := fun j h => by omega",
         ": 2 + 2 = 4 := by decide +kernel", "(a : Nat) : a + 0 = a := calc a + 0 = a := Nat.add_zero a",
         "(p q : Prop) (hp : p) (hq : q) : p ∧ q ∨ q := by\n  first | (left; constructor <;> assumption) | (right; assumption)",
         "(a b : Nat) (h : a + 0 = b) : b = a := by\n  simp only [Nat.add_zero] at h\n  exact h.symm",
