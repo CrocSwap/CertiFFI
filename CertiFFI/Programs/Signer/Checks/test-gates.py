@@ -3014,7 +3014,7 @@ if scenario("crelease"):
     # (2) Doug D4616: a commit whose tag does not exist yet passes, and the line says that no qualification is shown
     pin(r3); rel(("IsaWitness", "v0.3", r3))
     rc, out = gates(d, "C-release")
-    good = rc == 0 and f"INFO IsaWitness pinned to commit {r3[:11]}; v0.3 is not tagged yet: no qualification shown" in out
+    good = rc == 0 and f"INFO IsaWitness pinned to commit {r3[:11]}; this copy of the package has no tag v0.3: no qualification shown" in out
     print(f"{'PASS' if good else 'MISS'} crelease: a pin to an exact commit without a tag passes and says so")
     if not good: FAILS.append(f"crelease: expected OK without a tag; got:\n{out}")
     # (2b) without a tag the commit still has to be the same everywhere
@@ -3025,7 +3025,16 @@ if scenario("crelease"):
     # (2c) "no tag" must be git's own answer: a repository that cannot be read is refused
     pin(r3); os.rename(isr, isr + ".away")
     expect_fail("crelease", d, "C-release", ["tag v0.3", "cannot be read"])
-    os.rename(isr + ".away", isr)
+    # a folder without a repository of its own, inside another repository: git must not ask the outer one
+    os.makedirs(isr)
+    expect_fail("crelease", d, "C-release", ["tag v0.3", "cannot be read"])
+    os.rmdir(isr); os.rename(isr + ".away", isr)
+    # a damaged and an empty tag file
+    bad = os.path.join(isr, ".git", "refs", "tags", "v0.3")
+    for text in ("damaged\n", ""):
+        open(bad, "w").write(text)
+        expect_fail("crelease", d, "C-release", ["tag v0.3", "cannot be read"])
+    os.remove(bad)
     # (3) the row names a tag that peels to another rev
     rel(("IsaWitness", "v0.1", r3))
     expect_fail("crelease", d, "C-release", [f"tag v0.1 in {isr} peels to {r1[:11]}, not {r3[:11]}"])

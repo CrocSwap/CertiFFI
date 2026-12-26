@@ -2,6 +2,7 @@
 """D2501: verify the package before executing any deployment code from it."""
 import hashlib
 import json
+import os
 from pathlib import Path
 import re
 import runpy
@@ -29,11 +30,15 @@ def git(path, *args):
 
 
 def tagged(repo, tag):
-    """Doug D4616: is there a tag of this name? Only git's plain "no" counts as no; any other failure refuses."""
-    code = subprocess.run(["git", "-C", str(repo), "show-ref", "--verify", "--quiet", "refs/tags/" + tag],
-                          capture_output=True, timeout=10).returncode
-    require(code in (0, 1), f"{repo}: git show-ref failed")
-    return code == 0
+    """Doug D4616: does this copy of the package have a tag of this name? "No" is only an answer without a word of
+    complaint from the package's own repository: a damaged tag, or a folder without a repository of its own (git
+    would ask the one around it), is refused. A tag that was never fetched into this copy cannot be seen here."""
+    ref = "refs/tags/" + tag
+    env = {**os.environ, "GIT_CEILING_DIRECTORIES": str(Path(repo).resolve().parent)}
+    r = subprocess.run(["git", "-C", str(repo), "for-each-ref", "--format=%(refname)", ref],
+                       capture_output=True, text=True, timeout=10, env=env)
+    require(r.returncode == 0 and not r.stderr.strip() and r.stdout.strip() in ("", ref), f"{repo}: tag {tag} cannot be read")
+    return bool(r.stdout.strip())
 
 
 def verify(root):
