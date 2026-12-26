@@ -111,8 +111,8 @@ theorem outside {mine all : List Area} (now : OthersUnchanged s mine out.V)
   obtain ⟨c, mem, cw, hc⟩ := sub a m wr q h
   exact far c mem cw hc
 
-/-! ## 3. The three together: a loop whose body calls a function that writes the caller's struct
-The callee is known by `Works` alone. `before` and `back`, `leave` are what a generator proves for the straight parts. -/
+/-! ## 3. Cut points of a caller whose body calls a function that writes the caller's struct
+Memory that was readable stays readable, and what holds at a cut point. -/
 section
 variable {b : Block} {r kept : Nat} {steps : State → Ins [handed b r] → Rows [] → Nat} {most : Nat}
   {value : State → Ins [handed b r] → Rows [] → BitVec 64 × Outs [handed b r] × Results []}

@@ -4,7 +4,7 @@ public import CertiFFI.Card.Entry.CallSafety.JointCallBlocks
 public import CertiFFI.Card.Entry.CallSafety.JointSecond
 
 /-! arrays in the caller's own stack frame, passed to a callee that is known by its certificate only.
-The frame are the lowest `F` bytes below the stack pointer at the entry; the bytes below it are lent to the callee. An array of the frame is an
+The frame is the `F` bytes directly below the stack pointer at the entry, from SP - F to SP; bytes below SP - F are lent to the callee. An array of the frame is an
 ordinary array of the claim's kind with the place `.belowSP m`. What it holds is known from the first store on, or from the certificate of a callee
 that fills it; nothing is promised before. -/
 @[expose] public noncomputable section

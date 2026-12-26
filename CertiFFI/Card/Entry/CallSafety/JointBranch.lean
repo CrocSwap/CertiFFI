@@ -55,7 +55,7 @@ theorem lowByte {x : BitVec 64} {v : BitVec 8} (h : x.setWidth 8 = v) : x.setWid
   rw [CompareValue.maskByte (by decide), ← h]
   exact congrArg (BitVec.setWidth 32) (BitVec.setWidth_setWidth_of_le x (by decide))
 
-/-- A bool: the program tests bit 0, the model says 0 or 1. The two agree only for a value in that range. -/
+/-- A bool: the program tests bit 0, the model says 0 or 1. For other values they can differ, for example for 2. -/
 theorem boolBit {v : BitVec 8} (range : v = 0#8 ∨ v = 1#8) : (v &&& 1#8 = 0#8) ↔ (v = 0#8) := by
   rcases range with rfl | rfl <;> decide
 
