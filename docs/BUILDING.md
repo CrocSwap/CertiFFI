@@ -4,8 +4,27 @@ The [README](../README.md) has the short version. This page covers the details.
 
 ## Read this first
 
-A full build currently works only on an NVIDIA GB10 (DGX Spark) running the exact kernel we pinned, because CertiFFI
-builds [OSWitness](https://github.com/CrocSwap/OSWitness), which has that limit today. We plan to remove it.
+CertiFFI builds [OSWitness](https://github.com/CrocSwap/OSWitness), which needs two facts about a machine: the ID
+registers of its processor and 8 KB of kernel text. It accepts only those of our NVIDIA GB10 (DGX Spark) with the kernel
+we pinned. Where they come from depends on your computer:
+
+- **On x86-64, or on Arm with other processor cores than the GB10,** the build uses the values that we recorded on our
+  GB10, checks their hashes, and says so. `fetch-inputs.py` downloads a kernel package of Ubuntu for this (285 MB,
+  GPL-2.0) and keeps 8 KB made from it. Such a build says nothing about the computer it runs on.
+- **On a GB10, or on Arm if the script can't tell which cores it has,** the build reads the machine and stops if the
+  facts are not those of our GB10 and its kernel. Then you can build with the recorded values. We have not tried this on
+  another GB10:
+  ```sh
+  python3 tools/fetch-inputs.py --kernel-text
+  python3 tools/prebuild.py --recorded-machine-facts
+  ```
+
+We have built everything from nothing on two rented servers with Ubuntu 24.04 and Linux 7.0.0-1021-aws. With an Intel
+Xeon 8488C and 48 virtual cores `lake build` took about 43 minutes. With an Arm Neoverse-V2, on 72 cores and beside
+other work, it took about 65 minutes. The Lean source files, also the generated ones, were the same as on our GB10, byte
+for byte. The compiled `.olean` files were the same on both servers. Some side files, such as `.olean.private`, can
+differ from build to build. On both servers the tool then passed the example `token_len` of the [guide](MATRIX.md) and
+refused a wrong model of it. We have not tried AMD, macOS or Windows.
 
 ## What you need
 
@@ -16,10 +35,13 @@ builds [OSWitness](https://github.com/CrocSwap/OSWitness), which has that limit 
   ```
 - **Git** and **Python 3.11 or later**.
 - **Compilers and binary tools:** `build-essential`, `clang`, GNU binutils and `dpkg-dev` on Ubuntu.
-- **16 GB of memory** and **about 18 GB of disk**, including the other two projects and downloaded inputs.
+  On an x86-64 computer also `binutils-aarch64-linux-gnu`.
+- **16 GB of memory** and **about 40 GB of disk**, including Lean, the other two projects and downloaded inputs. Many
+  cores at once need more memory: with 48 the build used up to about 80 GB.
 
-The [`Dockerfile`](../Dockerfile) sets all of this up on Ubuntu 24.04. It still needs a matching GB10 underneath,
-because a container shares its host's kernel and processor:
+The [`Dockerfile`](../Dockerfile) sets this up on Ubuntu 24.04. A container shares its host's kernel and processor, so
+[the first section](#read-this-first) applies to it, too. On an x86-64 computer the image lacks
+`binutils-aarch64-linux-gnu`. We have not tried the image on a computer other than a GB10:
 
 ```sh
 docker build -t certiffi-env .
@@ -65,7 +87,8 @@ python3 tools/gates.py
 
 This confirms, among other things, that no extra axioms or shortcuts appear, that every claim matches what was proved,
 that every assumption is recorded, and that generated files match their source binaries. If an input is missing, a check
-fails instead of being skipped. Add `--no-semantic` for a quicker check that doesn't need a build.
+fails instead of being skipped. Add `--no-semantic` for a quicker check that doesn't need a build. We run these checks
+on our GB10 and have not tried all of them on another computer.
 
 ## Finding your way around
 

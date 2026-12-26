@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **CertiFFI can now be built on computers other than our GB10.** Before, the preparation stopped there. We have
+  built everything from nothing on a rented Arm server and on a rented Intel server. Such a build uses facts
+  recorded on our GB10 and says nothing about the computer it runs on. It needs about 40 GB of disk;
+  `docs/BUILDING.md` said 18 and is corrected.
 - **The first line of the message is now always the result:** `PASS`, `PROVISIONAL`, or another line, and then the
   tool certified nothing. Before, other lines could stand above it, for example the lines about a loop. The line about
   the bytes of a fixed table now comes only with a pass, inside the message. Before, it went to stderr, also when

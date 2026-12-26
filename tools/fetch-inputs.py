@@ -7,6 +7,8 @@ Downloads:
   1. Current and historical signer ELFs from CrocSwap/CertiFFI release inputs-v1.
   2. Evidence captures from the pinned inputs-v1 archives.
   3. Ubuntu linux-nvidia-7.0 (7.0.0-1019.19~24.04.2) kernel source files from Launchpad (GPL-2.0).
+  4. The same kernel's package of modules (285 MB, GPL-2.0), of which 8 KB are kept.
+     On a GB10 it is not downloaded, unless you pass --kernel-text.
 
 Every file is verified against its pinned SHA-256. Idempotent: already-verified files are reused.
 """
@@ -22,6 +24,10 @@ import tarfile
 import tempfile
 import urllib.request
 from pathlib import Path
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import machine_facts
 
 ROOT = Path(__file__).resolve().parents[1]
 RELEASE_BASE = "https://github.com/CrocSwap/CertiFFI/releases/download/inputs-v1"
@@ -82,6 +88,10 @@ CAPTURE_ARCHIVES = [
 ]
 
 DSC_NAME = "linux-nvidia-7.0_7.0.0-1019.19~24.04.2.dsc"
+MODULES_DEB = "linux-modules-7.0.0-1019-nvidia_7.0.0-1019.19~24.04.2_arm64.deb"
+MODULES_URL = f"https://launchpad.net/ubuntu/+archive/primary/+files/{MODULES_DEB}"
+MODULES_SHA = "067503b70a8e7ed2a519292a8d2423e904fa0440690b51ffb5164f215b542ce1"
+VDSO_MEMBER = "./lib/modules/7.0.0-1019-nvidia/vdso/vdso.so"
 KERNEL_FILES = [
     "src/debian.nvidia/changelog",
     "src/arch/arm64/include/asm/tlbflush.h",
@@ -193,11 +203,45 @@ def fetch_kernel(cache: Path) -> None:
     print(f"kernel source: extracted 11 files into {kdir}")
 
 
+def fetch_kernel_text(cache: Path) -> None:
+    """The kernel text of the pinned kernel, for prebuild.py on other computers (see machine_facts.py)."""
+    target = cache / machine_facts.KERNEL_TEXT
+    if not machine_facts.other_computer():
+        print("kernel text: not fetched, because this may be a GB10, whose own kernel text is read")
+        return
+    get_kernel_text(target)
+
+
+def get_kernel_text(target: Path) -> None:
+    if target.is_file() and sha256_file(target) == machine_facts.KERNEL_TEXT_SHA:
+        print(f"kernel text: verified {target}")
+        return
+    if not shutil.which("dpkg-deb"):
+        raise SystemExit("fetch-inputs: dpkg-deb (package dpkg) is required to unpack Ubuntu's kernel package")
+    with tempfile.TemporaryDirectory(prefix="cf-kmod-") as td:
+        deb = Path(td) / MODULES_DEB
+        download(MODULES_URL, deb, MODULES_SHA)
+        with subprocess.Popen(["dpkg-deb", "--fsys-tarfile", str(deb)], stdout=subprocess.PIPE) as p:
+            data = None
+            with tarfile.open(fileobj=p.stdout, mode="r|") as tf:
+                for member in tf:
+                    if member.name == VDSO_MEMBER:
+                        data = tf.extractfile(member).read()
+                        break
+            p.kill()
+    if data is None:
+        raise SystemExit(f"fetch-inputs: {VDSO_MEMBER} is not in {MODULES_DEB}")
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_bytes(machine_facts.kernel_text(data))
+    print(f"kernel text: derived {target}")
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--cache-dir", type=Path,
                     default=Path(os.environ.get("CF_INPUTS_DIR", str(Path.home() / ".cache" / "certiffi-inputs"))))
     ap.add_argument("--skip-kernel", action="store_true", help="Skip Ubuntu kernel source download (testing only)")
+    ap.add_argument("--kernel-text", action="store_true", help="Fetch the kernel text also on a GB10 (for one that is not the pinned one. On the pinned GB10 leave it out: there the build must read the machine and stop if it has changed)")
     args = ap.parse_args()
     cache = args.cache_dir.expanduser().resolve()
     cache.mkdir(parents=True, exist_ok=True)
@@ -207,6 +251,10 @@ def main() -> None:
     fetch_captures(cache)
     if not args.skip_kernel:
         fetch_kernel(cache)
+        if args.kernel_text:
+            get_kernel_text(cache / machine_facts.KERNEL_TEXT)
+        else:
+            fetch_kernel_text(cache)
     regen_dir = cache / "captures"
     inputs_local = cache / "inputs.local"
     lines = [

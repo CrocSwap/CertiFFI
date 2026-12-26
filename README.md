@@ -331,14 +331,17 @@ in the statement itself. That the real machine behaves like our model can't be p
 
 ## Try it
 
-**One limitation first:** a full build currently works only on an NVIDIA GB10 (DGX Spark) running the kernel we pinned,
-because [OSWitness](https://github.com/CrocSwap/OSWitness) records facts from the machine it runs on. Making it
-portable is on our list. This limit is about building. Our three results are also limited to the GB10, as described
-above. A pass on your own function is not limited to the GB10, but it has its own [conditions on the processor and the
-system](docs/MATRIX.md#what-a-pass-means-and-assumes). The second theorem, about interrupted runs, is again only for the
-GB10.
+**Where you can build.** We build on an NVIDIA GB10 (DGX Spark). We have also built everything from nothing on two
+rented servers with Ubuntu 24.04, one with an Arm processor and one with an Intel processor. The Lean source files
+were the same there, byte for byte. We have not tried AMD, macOS or Windows.
+[OSWitness](https://github.com/CrocSwap/OSWitness) needs facts about our GB10. On another computer the build takes
+them from our records, so it says nothing about the computer it runs on. If you have a GB10 of your own, read
+[this](docs/BUILDING.md#read-this-first) first. All this is about building. Our three results are limited to the GB10,
+as described above. A pass on your own function is not limited to the GB10, but it has its own [conditions on the
+processor and the system](docs/MATRIX.md#what-a-pass-means-and-assumes). The second theorem, about interrupted runs,
+is again only for the GB10.
 
-On a matching machine with Python 3.11 or later:
+With Python 3.11 or later and [the packages you need](docs/BUILDING.md#what-you-need):
 
 ```sh
 git clone https://github.com/CrocSwap/CertiFFI.git
@@ -415,8 +418,8 @@ check your own if you use another one. The list may not be complete. If you miss
   break our conditions. The version that we use has two of those listed there. One needs a setting that is off on our
   machine (zswap). The other one can change the memory of any program, without that program doing it. Another program
   can trigger this. It needs special circumstances, and we don't know how often it happens. We assume that it does not
-  happen, and we have not looked for signs of it. For this machine Linux 7.0.0-1028.29 has the fix, but our full build
-  does not work with it yet.
+  happen, and we have not looked for signs of it. For this machine Linux 7.0.0-1028.29 has the fix. We have not built
+  with it yet. By default the build stops there, see [Building and checking](docs/BUILDING.md#read-this-first).
 - **For runs that Linux interrupts or pauses:** Linux gives back the registers, the memory and the hidden processor
   settings each time. This concerns the comparison function, the signing function (interrupts only) and the second
   theorem of a pass. We take it from reading Linux's source. Nobody has measured it. These

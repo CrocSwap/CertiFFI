@@ -23,7 +23,9 @@ from pathlib import Path
 
 C_UNITS = ["ct_fe.c", "ct_sc.c", "ct_ec.c", "ct_sha256.c", "ct_sign.c"]
 S_UNITS = ["ct_envelope.S"]
+TARGET = "--target=aarch64-unknown-linux-gnu"  # the same code on every computer
 BASE_CFLAGS = [
+    TARGET,
     "-O2",
     "-mgeneral-regs-only",
     "-fno-builtin",
@@ -37,7 +39,7 @@ BASE_CFLAGS = [
     "-Wextra",
     "-Werror",
 ]
-ENVELOPE_FLAGS = ["-march=armv8.5-a+sb"]
+ENVELOPE_FLAGS = [TARGET, "-march=armv8.5-a+sb"]
 
 
 def sha256_file(path: Path) -> str:
@@ -60,7 +62,8 @@ def resolve_clang(explicit: str) -> Path:
     # Try resolving Lean's bundled clang via `lean --print-prefix`
     lean_bin = shutil.which("lean") or str(Path.home() / ".elan/bin/lean")
     if Path(lean_bin).exists():
-        r = subprocess.run([lean_bin, "--print-prefix"], capture_output=True, text=True)
+        r = subprocess.run([lean_bin, "--print-prefix"], capture_output=True, text=True,
+                           cwd=Path(__file__).resolve().parents[2])  # the pinned Lean, not the default one
         if r.returncode == 0:
             cand = Path(r.stdout.strip()) / "bin/clang"
             if cand.is_file():
@@ -151,14 +154,17 @@ def main():
         ar = resolve_tool("llvm-ar", clang)
     except RuntimeError:
         ar = resolve_tool("ar", clang)
-    objdump = shutil.which("objdump") or resolve_tool("llvm-objdump", clang)
+    # The plain objdump of an Intel or AMD Linux cannot read Arm code.
+    objdump = shutil.which("aarch64-linux-gnu-objdump") or shutil.which("objdump") or resolve_tool("llvm-objdump", clang)
+    headers = clang.parent.parent / "include" / "clang"  # shipped with Lean
+    include = ["-isystem", str(headers)] if (headers / "stdint.h").is_file() else []
 
     objs = []
     all_funcs = []
     for unit in C_UNITS:
         src = src_dir / unit
         obj = out_dir / (src.stem + ".o")
-        cmd = [str(clang), *BASE_CFLAGS, "-I", str(src_dir), "-c", str(src), "-o", str(obj)]
+        cmd = [str(clang), *BASE_CFLAGS, *include, "-I", str(src_dir), "-c", str(src), "-o", str(obj)]
         subprocess.run(cmd, check=True)
         objs.append(obj)
         all_funcs.extend(parse_objdump_functions(obj, objdump))
