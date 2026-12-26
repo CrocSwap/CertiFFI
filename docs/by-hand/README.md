@@ -22,7 +22,7 @@ This handbook is for an AI agent, or a person, who has a compiled function that 
 | Check and report | 11 | a line `CHECKED, NOT A PASS` and a letter |
 | Lean is stuck | 12 | |
 
-Four complete examples of the long way are in [examples](examples), each with proof, example state and letter. Lean has checked all of them.
+Four complete examples of the long way are in [examples](examples), each with proof and example state. Lean has checked all of them.
 
 | Example | Code | Shows |
 |---|---|---|
@@ -324,7 +324,7 @@ Lean runs code in a file while it compiles it. Don't use the command on files fr
 
 **Then read the statement that it prints, not your comments.** Is it about `code`? Does the model say what the person asked for?
 
-Write the letter from [the letter of draw](examples/draw/letter.md). It must have these nine points. Most of them were missing or wrong in letters of earlier agents.
+The letter must have these nine points. Most of them were missing or wrong in letters of earlier agents.
 
 1. **What was asked.** Quote the request. Say that you wrote the model, that nobody else has checked it, and ask the person to compare. If the statement is yours too, say so, and say whether they agreed to it.
 2. **"There is a run", not "it always returns".** A call that an interrupt, a page fault or a signal stops is not covered.
