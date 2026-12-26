@@ -77,7 +77,10 @@ class TableLookup(unittest.TestCase):
             (ONE, [MASK, ("addImm", 1, 2, 2, 1, 0), READ], "no proved bound"),
             (ONE, [MASK, ("ldrhReg", 2, 3, 1, 1, 0)], "load width"),
             (ONE, [("ldrbU", 256, 1, 0)], "constant address"),
-            (ONE, [MASK, ("ldrbReg", 2, 7, 0, 1, 0)], "expected a scalar index"),
+            (ONE, [MASK, ("ldrbReg", 2, 7, 0, 1, 0)], r"form of the index into the table \(SXTX\) is not supported"),
+            (ONE, [MASK, ("ldrbReg", 1, 3, 0, 1, 0)], "index into the table comes from x1, and x1 does not hold a number here. It can hold"),
+            (ONE.replace("U8", "U16"), [MASK, ("ldrhReg", 2, 3, 0, 1, 0)], "moves the address by 1, and an element of the table has 2 bytes"),
+            (ONE.replace("256", str(2**31 + 1)), [MASK, ("ldrbReg", 2, 6, 0, 1, 0)], "more than 2147483648 elements. An index of type int cannot reach"),
             (ONE.replace("256", "255"), [MASK, ("ldrbReg", 2, 6, 0, 1, 0)], "no proved bound"),
             (ONE, [("strbU", 0, 1, 0)], "read-only"),
             (ONE, [("ldrbU", 0, 1, 1), MASK, READ], "unchanged table base")):

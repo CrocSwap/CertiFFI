@@ -323,7 +323,7 @@ certify Demo.f (b : rwStruct Buf @ x0) (d : rwArray U8 @ b.data length b.cap) (c
             write(self.NARROW, code)
 
     def test_other_reasons_have_their_own_sentence(self):
-        for word, reason in ((0x3823E881, "Compilers do not write it"), (0x38237881, "Compilers do not write it"),      # sxtx; lsl #0
+        for word, reason in ((0x3823E881, "SXTX, or LSL #0 written out"), (0x38237881, "SXTX, or LSL #0 written out"),      # sxtx; lsl #0
                              (0x38254881, "the header does not declare an argument there")):       # x5: no argument
             code = [word if x == 0x38234881 else x for x in self.NARROW_CODE]
             with self.subTest(hex(word)), self.assertRaisesRegex(ValueError, reason):
