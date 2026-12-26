@@ -1184,6 +1184,21 @@ certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi
             text = matrix.unsigned(head + body)
             self.assertTrue(text.startswith(expected) and bool(text) == bool(expected), (body, text))
 
+    def test_the_result_comes_first(self):
+        """Whoever reads only the first line reads PASS or the refusal, never the loop or the line on the table."""
+        bytes_ = "The concrete table witness checks 8 bytes on 1 page."
+        done = dict(stage="complete", status="pass", layout="Unit", symbol="test", accepted={
+            "certificates": [{"theorem": "Demo.f.certified", "model": "f"}], "claims": ["f: compared"]})
+        text = summary(done | dict(abi="table", witness_bytes=bytes_))
+        self.assertTrue(text.startswith("PASS  Demo.f.certified\n"), text[:200])
+        self.assertTrue(text.endswith("\n" + bytes_), text[-200:])
+        text = summary(done | dict(abi="values", preview="loop i"))
+        self.assertTrue(text.startswith("PASS  Demo.f.certified\n"), text[:200])
+        self.assertTrue(text.endswith("\n\nValue loop\nloop i"), text[-200:])
+        refused = dict(stage="Author", status="command_failed", attempt=1, abi="table", author_errors="Author-errors.txt")
+        self.assertNotIn(bytes_, matrix.summary(refused | dict(witness_bytes=bytes_)))
+        self.assertTrue(matrix.summary(refused | dict(preview="loop i")).startswith("Author check failed."))
+
     def test_table_summary_states_the_alignment_exception(self):
         text = summary(dict(stage="complete", status="pass", layout="Unit", symbol="test",
                             abi="table", accepted={
@@ -1565,11 +1580,15 @@ certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi
             os.chdir(co)
             try:
                 argv = ["matrix", "--head", "h", "--elf", "in.elf", "--author", "in.lean",
-                        "--out", str(root / "evidence")]
+                        "--out", str(root / "evidence"), "--interrupted"]
                 with Path("lakefile.toml").open("w") as owner, patch.object(sys, "argv", argv), \
-                        patch.object(matrix, "inventory") as inventory, redirect_stdout(StringIO()):
+                        patch.object(matrix, "inventory") as inventory, redirect_stdout(StringIO()) as said:
                     matrix.fcntl.flock(owner, matrix.fcntl.LOCK_EX)
                     self.assertEqual(main(), 1)
+                    # The line on the old option comes behind the result, too.
+                    first, *_, last = said.getvalue().rstrip("\n").split("\n")
+                    self.assertNotIn("--interrupted", first)
+                    self.assertTrue(last.startswith("--interrupted is no longer needed"), last)
                     inventory.assert_not_called()
                     self.assertIn("another matrix run", (root / "evidence/result.json").read_text())
             finally:

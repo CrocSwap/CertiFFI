@@ -1268,7 +1268,10 @@ def summary(report):
         result += "\n" + request_text.block(report["request"], False).rstrip("\n")
     if report.get("preview"):
         label = "Value loop" if report["status"] == "pass" else "Candidate value loop (unproved)"
-        return f"{label}\n{report['preview']}\n{result}"
+        result += f"\n\n{label}\n{report['preview']}"
+    # The result comes first: whoever reads only the first line reads PASS or the refusal.
+    if report.get("witness_bytes") and report["status"] == "pass":
+        result += "\n" + report["witness_bytes"]
     return result
 
 
@@ -2816,8 +2819,7 @@ def run_case(elf, source_file, attempt, out, ns, gen, result, by_hand=False):
             result["table_bytes"], result["table_pages"] = count, pages
             unit = "byte" if count == 1 else "bytes"
             page = "page" if pages == 1 else "pages"
-            print(f"The concrete table witness checks {count} {unit} on {pages} {page}.",
-                  file=sys.stderr, flush=True)
+            result["witness_bytes"] = f"The concrete table witness checks {count} {unit} on {pages} {page}."
 
         def put(module, data):
             file = gen.joinpath(*module.split(".")).with_suffix(".lean")
@@ -3105,8 +3107,6 @@ def main():
                         help="you prove the questions about values yourself. Without a proof in the file the tool writes the questions. "
                         "With a proof it checks the proof.")
     opts = parser.parse_args()
-    if opts.interrupted:
-        print("--interrupted is no longer needed: every run looks for this theorem.", flush=True)
     if opts.by_hand:
         opts.attempt = 2
     elf, user, out = opts.elf.resolve(), opts.author.resolve(), opts.out.resolve()
@@ -3192,6 +3192,8 @@ def main():
         provisional = result["status"] == write_run.PROVISIONAL
         write_json(out/"result.json", {"checked" if provisional and k == "accepted" else k: v for k, v in result.items()})
     print(summary(result))
+    if opts.interrupted:
+        print("--interrupted is no longer needed: every run looks for this theorem.")
     # 2 is a wrong option. A script that waits for 0 does not take a provisional result for a pass.
     return {"pass": 0, write_run.PROVISIONAL: 3}.get(result["status"], 1)
 
