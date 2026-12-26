@@ -28,7 +28,9 @@ list must hold every callee. A code of the statement that was not compared, or o
 A proved callee has no premises. An assumed callee brings only its listing and Paths. Each premise of NAME's `result`
 must be one of the six claims in `withCallees` about the code of an assumed callee, written out in place, and each
 assumed callee must have one. The premises are printed as
-assumptions. `Example.runs` could not be proved without them, so `Example.satisfiable` stands in: a theorem
+assumptions. A premise that must be false is refused: its list of called codes leaves out one that the function reaches, it
+keeps a register that the function writes, or it is a Scalar, which allows no data, about a function that uses some. check.py
+reads this from the program file and gives it here (`Followed`). `Example.runs` could not be proved without them, so `Example.satisfiable` stands in: a theorem
 `X.Satisfiable` of the library for the claim X of `result`, each argument the claim's argument of the same name.
 `Example.can_hold`, if there, must have the type built here from `result`: all premises are true, and all conditions can hold at once.
 
@@ -145,6 +147,10 @@ def shown (env : Environment) (e : Expr) (lctx : LocalContext := {}) : IO String
 
 /-- One called function: name, address, words, alignments, and whether it brings a proof. -/
 abbrev Callee := String × Nat × List Nat × List Nat × Bool
+
+/-- What check.py read of an assumed callee: its name, the callees that it reaches, those of x0 to x18 that it or one of
+them writes, and whether they read or write data. -/
+abbrev Followed := String × List String × List Nat × Bool
 
 def claimNs : Name := `CertiFFI.Card.Entry.CallSafety.Claim
 
@@ -399,7 +405,7 @@ def libraryShape (env : Kernel.Environment) (new : Std.HashMap Name ConstantInfo
   return { lctx, found, machine }
 
 unsafe def judge (name : String) (dir : System.FilePath) (address : Nat) (words widths : List Nat)
-    (callees : List Callee) (library' : List Assumption := []) : IO Json := do
+    (callees : List Callee) (library' : List Assumption := []) (followed : List Followed := []) : IO Json := do
   let ns := `OpenDoor ++ Name.mkSimple name
   let four (n : Name) := [n, n ++ `Paths, n ++ `Proof, n ++ `Example]
   let others := callees.map fun c => `OpenDoor ++ Name.mkSimple c.1
@@ -540,6 +546,23 @@ unsafe def judge (name : String) (dir : System.FilePath) (address : Nat) (words 
       | fail s!"the statement of {result.name} has a premise that is not about the code of a callee given with --assumed. Only those may be assumed"
     let (more, _, _) ← shape d own result.name
     unless more.isEmpty do fail s!"the premise about {own} has premises of its own"
+    let codeOf (n : String) : Name := `OpenDoor ++ Name.mkSimple n ++ `code
+    let some (_, reach, writes, data) := followed.find? (codeOf ·.1 == own) | fail s!"nothing is known of what {own} reaches and writes"
+    let arg (n : Name) : Option Expr := ((params env head).idxOf? n).bind (d.getAppArgs[·]?)
+    let some items := (arg `reaches).bind listItems | fail s!"the premise about {own} has no list of called codes"
+    for c in reach do
+      unless items.any (·.consumeMData == mkConst (codeOf c)) do
+        fail s!"the premise about {own} leaves out {codeOf c} in its list of called codes, and the function reaches it. So the premise also covers memories in which this code is missing, and is false. If an assumption is false, the statement says nothing"
+    let some kept := (arg `kept).bind fun e => match (Kernel.whnf (.ofKernelEnv env) {} e).toOption with
+        | some (.lit (.natVal n)) => some n
+        | some (.const ``Nat.zero _) => some 0
+        | _ => none
+      | fail s!"in the premise about {own}, write `kept` as a number"
+    let free18 := (arg `free18).any (sameType env · (mkConst ``Bool.true))
+    if let some r := writes.find? fun r => kept ≤ r && !(r == 18 && free18) then
+      fail s!"the premise about {own} says that the registers from x{kept} on are as before, but the function, or one that it reaches, writes x{r}. If an assumption is false, the statement says nothing"
+    if data && head == claimNs ++ `Scalar then
+      fail s!"the premise about {own} is a Scalar, which says that the function touches no data, not even the stack. But it, or one that it reaches, does. If an assumption is false, the statement says nothing"
     if spoken.contains own then fail s!"the statement of {result.name} has two premises about {own}. Only one is allowed for each function given with --assumed"
     spoken := spoken.push own
   for c in assumedCodes do
@@ -636,9 +659,16 @@ unsafe def main (args : List String) : IO UInt32 := do
       unless assumptions.isEmpty || more.isEmpty do fail "library: and callees together are not supported"
       let callees ← more.mapM fun c => match c.splitOn ":" with
         | [n, a, w, x, "proved"] => pure (n, a.toNat!, list w, list x, true)
-        | [n, a, w, x, "assumed"] => pure (n, a.toNat!, list w, list x, false)
-        | _ => fail s!"a callee is NAME:ADDRESS:WORD,...:WIDTH,...:proved or :assumed, not {c}"
-      IO.println (← judge name dir address.toNat! (list words) (list widths) callees assumptions).compress
+        | [n, a, w, x, "assumed", _, _, _] => pure (n, a.toNat!, list w, list x, false)
+        | _ => fail s!"a callee is NAME:ADDRESS:WORD,...:WIDTH,...:proved or :assumed:CALLEE,...:REGISTER,...:data or no-data, not {c}"
+      let some followed := (more.map (·.splitOn ":")).filterMapM fun
+          | [n, _, _, _, "assumed", r, w, d] => do
+            guard (d == "data" || d == "no-data")
+            let writes ← ((w.splitOn ",").filter (· != "")).mapM (·.toNat?)
+            return some (n, (r.splitOn ",").filter (· != ""), writes, d == "data")
+          | _ => some none
+        | fail "what an assumed callee reaches and writes can't be read"
+      IO.println (← judge name dir address.toNat! (list words) (list widths) callees assumptions followed).compress
       return 0
     | _ => fail "usage: NAME DIR ADDRESS WORD,... WIDTH,... [CALLEE:ADDRESS:WORD,...:WIDTH,...:KIND ...]"
   catch e =>

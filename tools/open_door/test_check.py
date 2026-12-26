@@ -483,9 +483,9 @@ class CallTests(unittest.TestCase):
         said, run = self.judged(functions, "f", ["--assumed", "g"], answer)
         compiled = [Path(str(c.args[2])).name for c in run.call_args_list if "--run" not in c.args[0]]
         self.assertEqual(compiled, ["g.lean", "Paths.lean", "f.lean", "Paths.lean", "Proof.lean", "Example.lean"])
-        self.assertEqual(run.call_args.args[-1], f"g:{PC}:{ADD},{RET}:1,1:assumed")
-        self.assertIn("\nCHECKED, CONDITIONAL on g, NOT A PASS: a new kernel accepts the proof of the statement above. The statement rests on "
-                      "the assumptions below, and nobody has proved them here. If one of them is false, the statement says nothing.\n"
+        self.assertEqual(run.call_args.args[-1], f"g:{PC}:{ADD},{RET}:1,1:assumed::0:no-data")
+        self.assertIn("\nCHECKED, CONDITIONAL on g, NOT A PASS. Nobody has proved the assumption about g. If it is false, this result says NOTHING.\n"
+                      "A new kernel accepts the proof of the statement above, which rests on the assumptions below.\n"
                       "Nobody has shown that the assumptions can be true.\nASSUMED, NOT PROVED: P\nNobody has compared", said)
         self.assertIn("ASSUMED: its proof is not here", said)
         answer["can_hold"] = True
@@ -496,8 +496,8 @@ class CallTests(unittest.TestCase):
                       "conditions hold. So the statement holds without these assumptions. Give the callee with --callee to get it checked "
                       "that way.\nASSUMED, shown in Example.can_hold: P\n", said)
         self.assertNotIn("NOT PROVED", said)
-        self.assertNotIn("nobody has proved", said)
-        self.assertNotIn("If one of them is false", said)
+        self.assertNotIn("Nobody has proved the assumption", said)
+        self.assertNotIn("says NOTHING", said)
         self.assertNotIn("can be true", said)
         self.assertRegex(said, r"\n  g at 0x[0-9a-f]+, 2 instructions, ASSUMED, shown in Example\.can_hold\n")
         self.assertNotIn("proof is not here", said)
@@ -507,9 +507,88 @@ class CallTests(unittest.TestCase):
         functions = {"g": (ADD, RET), "h": (RET,), "k": (ADD, RET), "p": (RET,), "f": (("bl", "g"), ("bl", "h"), ("bl", "k"), ("bl", "p"), RET)}
         answer = {"claim": "", "statement": "P → S", "example": "E", "definitions": [], "axioms": [], "replayed": 1, "assumed": ["P"]}
         said, _ = self.judged(functions, "f", ["--callee", "p", "--assumed", "g", "--assumed", "h", "--assumed", "k"], answer)
-        self.assertIn("\nCHECKED, CONDITIONAL on g, h and k, NOT A PASS:", said)
+        self.assertIn("\nCHECKED, CONDITIONAL on g, h and k, NOT A PASS. Nobody has proved the assumptions about g, h and k. If one of them is false, this", said)
         said, _ = self.judged(functions, "f", ["--callee", "p", "--callee", "k", "--assumed", "g", "--assumed", "h"], answer)
-        self.assertIn("\nCHECKED, CONDITIONAL on g and h, NOT A PASS:", said)
+        self.assertIn("\nCHECKED, CONDITIONAL on g and h, NOT A PASS. Nobody has proved the assumptions about g and h. If one of them is false, this", said)
+
+    # fmov d0, x0; str d8, [sp, #-16]!; movi v5.2d, #0; ldr q3, [sp]; svc #0
+    UNKNOWN = (0x9E670000, 0xFC1F0FE8, 0x6F00E405, 0x3DC003E3, 0xD4000001)
+    # msr fpcr, x0; msr fpsr, x0; mrs x0, tpidr_el0; msr dit, #1; sb
+    SYSTEM = {0xD51B4400: "msr", 0xD51B4420: "msr", 0xD53BD040: "mrs", 0xD503415F: "msrImm", 0xD50330FF: "sb"}
+    FALSE = " If an assumption is false, the statement says nothing."
+
+    def followed(self, functions, assumed, given=None, never=()):
+        """What check.follow finds, or its refusal."""
+        try:
+            return check.follow(self.elf(functions), assumed, given or assumed, never)
+        except SystemExit as stop:
+            return str(stop)
+
+    def test_an_assumed_function_whose_code_can_break_the_assumption_is_refused(self):
+        def said(*words):
+            return self.followed({"g": (ADD, *words, RET), "f": (ADD, ("bl", "g"), RET)}, ["g"])
+        for word in self.UNKNOWN:
+            self.assertRegex(said(word), r"^ERROR: --assumed g: instruction 1 of g: the library has no name .* for example V0 to V31\." + self.FALSE + "$")
+        self.assertRegex(said(0xD503233F), r"instruction 1 of g: this is .*Nobody can see here")                         # paciasp
+        for word, op in self.SYSTEM.items():
+            self.assertEqual(said(word), f"ERROR: --assumed g: instruction 1 of g: this is a system instruction ({op}). The assumption "
+                                         "promises a run without such an instruction, so it would be false." + self.FALSE)
+        for word in (0xD61F0020, 0xD63F0020):                                                                           # br x1; blr x1
+            self.assertIn("instruction 1 of g: this jump or call goes to an address in a register. Nobody can see here what runs there.", said(word))
+        for word in (0x10000001, 0x90000001):                                                                           # adr x1; adrp x1
+            self.assertIn("instruction 1 of g: it takes the address of something in the program file.", said(word))
+
+    def test_the_same_in_a_function_that_an_assumed_one_reaches(self):
+        for word in (self.UNKNOWN[0], 0xD51B4400, 0xD63F0020, 0x90000001):
+            functions = {"k": (word, RET), "h": (("bl", "k"), RET), "g": (ADD, ("bl", "h"), RET), "f": (("bl", "g"), RET)}
+            for given in (["g"], ["g", "h"], ["g", "h", "k"]):          # Also if nobody named it. The deeper reason comes first.
+                self.assertIn("ERROR: --assumed g: instruction 0 of k: ", self.followed(functions, ["g"], given))
+        # The same code outside the assumed function is not its matter.
+        functions = {"g": (ADD, RET), "h": (0xD53BD040, RET), "f": (("bl", "g"), ("bl", "h"), RET)}
+        self.assertEqual(self.followed(functions, ["g"], ["g", "h"]), {"g": ([], [0], False)})
+
+    def test_never_does_not_count_below_an_assumed_function(self):
+        functions = {"v": (self.UNKNOWN[0], RET), "h": (ADD, ("bl", "v"), RET), "g": (("bl", "h"), RET), "f": (("bl", "g"), RET)}
+        for never in ("v", f"{PC:#x}"):
+            self.assertEqual(self.followed(functions, ["g"], ["g", "h"], [never]),
+                             "ERROR: --assumed g: instruction 1 of h: it calls v, which is given with --never. Nobody proves for an assumed function "
+                             "that no run comes there." + self.FALSE)
+        # f itself may leave a call out: the statement is proved for f.
+        self.assertEqual(self.followed(self.NEVER, ["g"], ["g"], ["stop"]), {"g": ([], [0], False)})
+
+    def test_what_an_assumed_function_reaches_writes_and_touches(self):
+        # k: mov x9, #7. h: str x0, [sp, #8]; mov x18, #7. g reaches both and itself writes x0 alone.
+        functions = {"k": (0xD28000E9, RET), "h": (0xF90007E0, 0xD28000F2, ("bl", "k"), RET), "g": (ADD, ("bl", "h"), ("bl", "k"), RET),
+                     "p": (ADD, RET), "f": (("bl", "g"), ("bl", "p"), RET)}
+        found = self.followed(functions, ["g", "p"], ["g", "p", "h", "k"])
+        self.assertEqual((sorted(found["g"][0]), *found["g"][1:]), (["h", "k"], [0, 9, 18], True))
+        self.assertEqual(found["p"], ([], [0], False))
+        # x19 to x30 are left out: a function saves and restores them. mov x19, #7
+        self.assertEqual(self.followed({"g": (0xD28000F3, RET), "f": (("bl", "g"), RET)}, ["g"]), {"g": ([], [], False)})
+        # Two that call each other end, too. paths.reached refuses them.
+        self.assertEqual(self.followed({"g": (("bl", "h"), RET), "h": (("bl", "g"), RET)}, ["g"], ["g", "h"]), {"g": (["h"], [], False)})
+
+    def test_check_follows_assumed_functions_and_tells_the_judge(self):
+        answer = {"claim": "", "statement": "P → S", "example": "E", "definitions": [], "axioms": [], "replayed": 1, "assumed": ["P"]}
+        bad = {"g": (0xD63F0020, RET), "f": (("bl", "g"), RET)}
+        said, run = self.judged(bad, "f", ["--assumed", "g"], answer)
+        self.assertIn("ERROR: --assumed g: instruction 0 of g: this jump or call", said)
+        run.assert_not_called()
+        said, run = self.judged({"h": (0xF90007E0, 0xD28000E9, RET), "g": (("bl", "h"), RET), "f": (("bl", "g"), RET)}, "f",
+                                ["--assumed", "g", "--callee", "h"], answer)
+        self.assertIn("CONDITIONAL on g, NOT A PASS", said)
+        self.assertRegex(run.call_args.args[-2], ":proved$")
+        self.assertRegex(run.call_args.args[-1], "^g:.*:1,1:assumed:h:9:data$")
+
+    def test_the_judge_reads_what_check_gives(self):
+        judge = (check.ROOT / "tools/open_door/judge.lean").read_text(encoding="utf-8")
+        self.assertIn('| [n, _, _, _, "assumed", r, w, d] =>', judge)
+        # Each of the six claims has the parameters by which the judge finds the list of called codes and the registers kept.
+        texts = "".join(f.read_text(encoding="utf-8") for f in (check.ROOT / "CertiFFI/Card/Entry/CallSafety").glob("*.lean"))
+        for claim in ("Scalar", "Calls", "ArrayCalls", "Works", "Chained", "Certified"):
+            head, = [h for h in re.findall(rf"^(?:def|structure) {claim} (\([^=]*?) : Prop (?::=|where)$", texts, re.M) if "(f : Code)" in h]
+            self.assertRegex(head, r"\(reaches : List Code\)", claim)
+            self.assertRegex(head, r"\((?:\w+ )*kept(?: \w+)* : Nat\)", claim)
 
     def test_a_call_without_callee_is_named_as_not_compared(self):
         functions = {"g": (ADD, RET), "f": (ADD, ("bl", "g"), RET)}

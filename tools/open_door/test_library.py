@@ -82,7 +82,8 @@ class LibraryTests(unittest.TestCase):
         said, run = self.check(TWO, "f", ["--library", "memcpy"], ANSWER)
         self.assertEqual(run.call_args.args[-1], f"library:memcpy:{PC}:{F + 4},{F + 12}")
         self.assertTrue(said.startswith(f"ASSUMED, NOT PROVED: what memcpy at {PC:#x} does. f calls it at instruction 1, 3.\n"), said)
-        self.assertIn(f"\nCHECKED, CONDITIONAL on memcpy at {PC:#x}, NOT A PASS: ", said)
+        self.assertIn(f"\nCHECKED, CONDITIONAL on memcpy at {PC:#x}, NOT A PASS. Nobody has proved the assumption about memcpy. If it is false, "
+                      "this result says NOTHING.\n", said)
         self.assertIn("\nASSUMED, NOT PROVED: AssumedAt memcpy E room s ...\n", said)
         self.assertIn("Bytes below the stack pointer that it may use: room.", said)
         self.assertIn("Condition on it: room % 16 = 0", said)
@@ -91,7 +92,7 @@ class LibraryTests(unittest.TestCase):
         self.assertIn("- Every run. What the statement says is shown only if the assumptions above hold. ", said)
         self.assertEqual(said.count("Interrupted calls. On Linux an interrupt can come at any time."), 1)
         self.assertIn("Nothing here shows that the function is constant-time.", said)
-        self.assertIn("nobody has proved them", said)
+        self.assertIn("which rests on the assumptions below.\n", said)
         self.assertIn("A condition inside the end isn't covered.", said)
         self.assertIn("It does not show that the assumptions hold for the code in this program file", said)
         self.assertNotIn("CHECKED, NOT A PASS", said)

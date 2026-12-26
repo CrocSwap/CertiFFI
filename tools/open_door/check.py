@@ -30,6 +30,11 @@ assumptions, with the sentence that nobody has shown that they can be true, unle
 true and that all conditions can hold. For now `result` itself must be Scalar, Calls or ArrayCalls: a claim Memory.Works,
 Memory.Chained or Memory.Certified is refused with --assumed. The example is then the library's own form of "the claim is not empty", `Example.satisfiable`, and
 the last lines say CHECKED, CONDITIONAL on NAME, NOT A PASS.
+A premise promises more than a result: V0 to V31, FPCR and other registers are as before, and nothing runs but the codes that
+it names. So the check reads the code of each assumed function, and of all that it reaches (`follow`), and refuses a premise
+that this code can break: an instruction without a listing, a system instruction, BR or BLR, ADR or ADRP, a call given with
+--never. The judge refuses one whose list of called codes is too short, that keeps a register which is written, or that is a
+Scalar about a function that uses data. That the premise is true is not shown by this.
 
 Give --library NAME for memcpy, memset or memcmp of the C library, whose code nobody has proved (--library NAME=memcpy if the
 program file has another name for it). It brings no files. The statement then assumes the library's contract at the address
@@ -277,6 +282,65 @@ def library_calls(elf, name, chosen):
     return found
 
 
+def listed(names):
+    return " and ".join(filter(None, [", ".join(names[:-1]), names[-1]]))
+
+
+def nobody_proved(names):
+    """What stands in the first line of a result that rests on assumptions, behind NOT A PASS."""
+    return (f". Nobody has proved the assumption about {names[0]}. If it is false" if len(names) == 1 else
+            f". Nobody has proved the assumptions about {listed(names)}. If one of them is false") + ", this result says NOTHING."
+
+
+SYSTEM = ("mrs", "msr", "msrImm", "sb")
+
+
+def follow(elf, assumed, given, never=()):
+    """{assumed function: (the functions it reaches, those of x0 to x18 that they write, whether they use data)}. An assumption
+    promises more than a result: V0 to V31, FPCR and other registers are as before, and nothing runs but the codes that it names.
+    So this stops if the code of an assumed function, or of one that it reaches, can break this or can't be followed. What it
+    can't see: a wrong value, a stack that is too small, an address that comes from an argument or from memory."""
+    def stop(c, g, i, why):
+        raise SystemExit(f"ERROR: --assumed {c}: instruction {i} of {g}: {why} If an assumption is false, the statement says nothing.")
+
+    found = {}
+    for c in assumed:
+        reached, writes, data, todo = [], set(), False, [c]
+        while todo:
+            g = todo.pop()
+            if g in reached:
+                continue
+            reached.append(g)
+            try:
+                report, _ = listing.describe(elf, g)
+            except ValueError as exc:
+                raise SystemExit(f"ERROR: {g}: {exc}") from None
+            for row in report["instructions"]:
+                i, op = row["index"], row["op"]
+                if op is None:
+                    why, = [gap["why"] for gap in report["gaps"] if gap["index"] == i and gap["blocks"] == "listing"]
+                    stop(c, g, i, f"{why}. Nobody can see here whether it changes something that the assumption promises to keep, for example V0 to V31.")
+                if op in SYSTEM:
+                    stop(c, g, i, f"this is a system instruction ({op}). The assumption promises a run without such an instruction, so it would be false.")
+                if op in ("br", "blr"):
+                    stop(c, g, i, "this jump or call goes to an address in a register. Nobody can see here what runs there.")
+                if op in ("adr", "adrp"):
+                    stop(c, g, i, "it takes the address of something in the program file. The assumption can't allow the function to use data there. If the "
+                                  "function uses any, the assumption is false.")
+                # What a called function writes is read from its own code, not from the calling convention.
+                writes |= {int(r[1:]) for r in row["writes"] if r != "sp"} if op != "bl" else {30}
+                data |= row["data"] is not None
+            for call in report["calls"]:
+                names = call["names"]
+                if any(n in names or n == f"{call['address']:#x}" for n in never):
+                    stop(c, g, call["index"], f"it calls {' or '.join(names) or hex(call['address'])}, which is given with --never. Nobody proves for an "
+                                              "assumed function that no run comes there.")
+                # A call without a name, or by a plain branch, is refused by paths.reached.
+                todo += [n for n in names if n in given][:1] or names[:1]
+        found[c] = reached[1:], sorted(r for r in writes if r <= 18), data
+    return found
+
+
 def written(elf, name, loose=()):
     """What listing.py writes for this function, and the alignment of each access in it."""
     try:
@@ -302,10 +366,11 @@ def data_line(elf, name):
     return f"The code takes addresses in the program file ({where}). No data bytes were compared."
 
 
-def judge(command, folder, name, address, words, widths, callees=(), library={}):
+def judge(command, folder, name, address, words, widths, callees=(), library={}, followed={}):
     if found := strangers(folder):
         raise SystemExit(f"NOT CHECKED: {found[0]} is a compiled file outside OpenDoor/. Remove it")
-    more = [f"{c}:{a}:{','.join(map(str, ws))}:{','.join(map(str, xs))}:{'proved' if p else 'assumed'}"
+    more = [f"{c}:{a}:{','.join(map(str, ws))}:{','.join(map(str, xs))}:"
+            + ("proved" if p else "assumed:{}:{}:{}".format(*(",".join(map(str, x)) for x in followed[c][:2]), "data" if followed[c][2] else "no-data"))
             for c, a, ws, xs, p in callees]
     more += [f"library:{contract}:{at}:{','.join(str(address + 4 * i) for i in sites)}" for contract, at, _, sites in library.values()]
     status, text = run([*command, "--run"], folder, ROOT / "tools/open_door/judge.lean", name, str(folder), str(address),
@@ -349,6 +414,7 @@ def main():
         listing.linked._tables(data)
     except ValueError as why:
         raise SystemExit(f"ERROR: {why}. This check reads only a program with fixed addresses and without the loader. Link it with -static -no-pie") from None
+    followed = follow(opts.elf, opts.assumed, names, opts.never)
     order, _, gone = paths.reached(opts.elf, name, names, opts.never)
     if opts.library and names:
         raise SystemExit("ERROR: --library doesn't go together with --callee or --assumed yet")
@@ -387,7 +453,7 @@ def main():
         if status:
             print(text)
             raise SystemExit("NOT CHECKED: Lean does not accept this file")
-    result = judge(command, folder, name, address, words, widths, callees, library)
+    result = judge(command, folder, name, address, words, widths, callees, library, followed)
     if len(result.get("library", ())) != len(library):
         raise SystemExit("NOT CHECKED: the judging program did not answer for each function given with --library")
     print(f"\nTHE STATEMENT, OpenDoor.{name}.result:\n{result['statement']}\n\nWHAT IT USES FROM THE FILES:")
@@ -400,8 +466,8 @@ def main():
              "The statement is not one of the library's claims about this code. Nobody has checked what it leaves out.")
     if library:
         on = " and ".join(f"{func} at {at:#x}" for func, (_, at, _, _) in library.items())
-        print(f"\nCHECKED, CONDITIONAL on {on}, NOT A PASS: a new kernel accepts the proof of the statement above. The statement "
-              "rests on the assumptions below, and nobody has proved them. If one of them is false, the statement says nothing.")
+        print(f"\nCHECKED, CONDITIONAL on {on}, NOT A PASS{nobody_proved(list(library))}\n"
+              "A new kernel accepts the proof of the statement above, which rests on the assumptions below.")
         for func, (contract, at, how, sites) in library.items():
             one, = [x for x in result["library"] if x["address"] == at]
             print(f"ASSUMED, NOT PROVED: {one['premise']}\n"
@@ -429,10 +495,10 @@ def main():
     else:
         if result.get("assumed"):
             names = [c for c, *_, p in callees if not p]
-            print(f"\nCHECKED, CONDITIONAL on {' and '.join(filter(None, [', '.join(names[:-1]), names[-1]]))}, NOT A PASS: a new kernel accepts the "
-                  "proof of the statement above. " + ("The statement names the assumptions below." if result.get("can_hold") else
-                  "The statement rests on the assumptions below, and nobody has proved them here. If one of them is false, the "
-                  "statement says nothing."))
+            on = listed(names)
+            print(f"\nCHECKED, CONDITIONAL on {on}, NOT A PASS" + (
+                ": a new kernel accepts the proof of the statement above. The statement names the assumptions below." if result.get("can_hold") else
+                nobody_proved(names) + "\nA new kernel accepts the proof of the statement above, which rests on the assumptions below."))
             print("Shown in Example.can_hold: the assumptions are true for the code compared below, and a state exists in which all "
                   "conditions hold. So the statement holds without these assumptions. Give the callee with --callee to get it checked "
                   "that way." if result.get("can_hold") else
