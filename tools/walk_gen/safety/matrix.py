@@ -976,11 +976,16 @@ def module_errors(log, file):
 
 
 def tool_unknown(out, log, key):
-    """Whether Lean misses a name in a file of the tool that cannot come from the author. A generated file can hold parts
-    of the author file, so a name that shares a word with that file does not count."""
+    """Whether Lean's first error is a name that it misses in a file of the tool and that cannot come from the author.
+    After another error a definition can be missing for that reason. A generated file can hold parts of the author file,
+    so a name that shares a word with that file does not count."""
     file = re.escape(key.replace(".", "/") + ".lean")
-    names = re.findall(rf"(?m)^(?:.*/)?{file}:\d+:\d+: error\(lean\.unknownIdentifier\): Unknown identifier `([^`\n]+)`", log)
-    if not names or not (out / "input.lean").is_file():
+    first = re.search(r"(?m)^(?:error\b|[^\n]*?\.lean:\d+:\d+: error\b)[^\n]*", log)
+    # Lake puts the severity in front and leaves the code out. Direct Lean puts both after the position.
+    unknown = (rf"(?:error: (?:.*/)?{file}:\d+:\d+:|(?:.*/)?{file}:\d+:\d+: error\(lean\.unknownIdentifier\):)"
+               r" Unknown identifier `([^`\n]+)`")
+    names = re.findall(rf"(?m)^{unknown}", log)
+    if not first or not re.match(unknown, first[0]) or not (out / "input.lean").is_file():
         return False
     word = r"[^\W\d][\w'!?]*"
     return not set(re.findall(word, (out / "input.lean").read_text())) & {w for name in names for w in re.findall(word, name)}
@@ -2397,6 +2402,9 @@ def _summary(report):
         if stage in ("Gen.Paths", "Gen.Image", "Gen.Cases", "Gen.Witnesses"):
             if report.get("taken_name"):
                 return f"Check failed at {stage}. {report['taken_name']}"
+            if report.get("tool_unknown"):
+                return ("Lean does not know a name in a file that the tool wrote. This is not a fault of your function or "
+                        f"model, and a pass-2 proof cannot fix it. Please report it with {stage}.log.")
             if report.get("generated_timeout"):
                 return (f"Tool limit or tool fault in {stage}. The checker's generated proof ran out of its budget. A long "
                         "function can cause this. So can certain instructions, even in a short function. So can a fault of "
@@ -2419,9 +2427,6 @@ def _summary(report):
                         "of your file. Or the types in the certify line may not fit the code. Check them, but change them "
                         "only if they do not say what you mean. If they are right, the program may be wrong, or it is a "
                         f"limit or a fault of the tool. Then report {stage}.log to the tool owner.")
-            if report.get("tool_unknown"):
-                return ("Lean does not know a name in a file that the tool wrote. This is a fault of the tool, not of your "
-                        f"function or model. Please report it with {stage}.log.")
             return (f"Build failed in {stage}. Check for a toolchain or resource failure. Report {stage}.log to the tool "
                     "owner. A pass-2 proof cannot fix this.")
     if stage == "author syntax" and status == "invalid" and report.get("by_hand"):

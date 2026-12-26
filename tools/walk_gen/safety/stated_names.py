@@ -34,8 +34,8 @@ Conditional.CcmnImm.operands Conditional.CcmnReg.operands Conditional.CcmpImm.op
 Conditional.Csel.operands Conditional.Csinc.operands Conditional.Csinv.operands Conditional.Csneg.operands Eq IsaWitness.Forms.Impl.LdstKit.loadVal List List.findIdx?_eq_some_iff_findIdx_eq.mp
 List.findIdx_le_length List.getElem_zip List.length_zip List.range LogicalImm.flags LogicalImm.masks LogicalShift.Orr.operands LogicalShift.result
 MaskImmediate.Fields MoveWide.Fields Nat Nat.le_refl Nat.min_self Option Option.getD Option.getD_some Or.inl Or.inr
-Sail.BitVec.castWidth Sail.BitVec.zeroExtend State Translate.el0ReadByte? Vector Vector.replicate
-Vector.setIfInBounds_eq_of_size_le absurd beq_iff_eq.mpr congrArg decide_eq_false decide_eq_true none seeReset some
+Sail.BitVec.castWidth Sail.BitVec.updateSubrange Sail.BitVec.zeroExtend State Translate.el0ReadByte? Vector
+Vector.replicate Vector.setIfInBounds_eq_of_size_le absurd beq_iff_eq.mpr congrArg decide_eq_false decide_eq_true none seeReset some
 """.split())
 
 

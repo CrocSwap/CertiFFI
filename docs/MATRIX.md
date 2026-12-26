@@ -770,6 +770,24 @@ The checker leaves one goal about lists. For this function, from each of six com
 
 `first2 hit found last` walks both lists and returns `found x y` at the first pair where `hit x y` holds, or `last` if there is none. `first` does the same for one list. A result that depends on the position is stated with `List.findIdx`, which returns the length if nothing is found. Pass 1 compares the two functions one element at a time. It closes recursive models and models built from `List.all`, `List.any`, `List.find?`, equality or membership when each step simplifies. A model with an accumulator usually needs a lemma in pass 2. The hypothesis about the lengths is named `same`.
 
+**A right model can stay open in pass 1.** We have seen two cases. In one, the model calls a recursive helper such as `search : List U32 → U32 → Bool` and chooses the result afterwards. In the other, the value after a search without a match depends on conditions joined with `∨`. Write each result where the loop leaves, and try `∧` with the results exchanged instead of `∨`, as below. Or supply a proof in pass 2. These two models mean the same. For our test program, pass 1 closed only the second:
+
+```lean
+-- stays open in pass 1
+def model (xs : List U32) (k m : U32) : U32 :=
+  match xs with
+  | x :: xs => if x = k then (5#32) else model xs k m
+  | _ => if k = 9#32 ∨ k = m then 1#32 else 0#32
+```
+
+```lean
+-- closes in pass 1
+def model (xs : List U32) (k m : U32) : U32 :=
+  match xs with
+  | x :: xs => if x = k then (5#32) else model xs k m
+  | _ => if k ≠ 9#32 ∧ k ≠ m then 0#32 else 1#32
+```
+
 | Part | What to supply |
 | --- | --- |
 | Arrays | One or two arrays of U8, U16, U32 or U elements, listed first. Two counted arrays name the same length register. An end pointer is given on the first array with `endAt`. The second array then says `sameLength a`, where `a` is the name of the first. Each array must be readable over its full length, as explained below. |
@@ -821,7 +839,7 @@ certify Demo.equal (a : roArray U32 @ x0 endAt x1) (b : roArray U32 @ x2 sameLen
 
 The exact instruction count depends on the length and where the search stops. A miss scans the full length. The count can vary with the data. The pass shows an [upper limit](#the-limit-on-instructions). The theorem makes no wall-clock or constant-time claim.
 
-The checker refuses running totals next to the search, stores, more than one branch on the data per visit, more than two exits, tests with `B.MI`, `B.PL`, `B.VS` or `B.VC`, tests that depend on the position, a CCMP that joins the count with a data test, steps of more than one element and 32-bit counts. It also refuses a returned address that is neither the matching element nor the declared end or null. If the exit test joins several comparisons, it also refuses a function that, after a search without a match, returns the last element or a value computed from it. The sign of a difference can also be tested with `TBNZ`, or with a signed comparison of the difference with zero. The checker can accept that, and the goal then contains `x - y`. For 32-bit and 64-bit elements the sign of `x - y` is not the order of `x` and `y`, because the difference can overflow. If your code means the order, that is a fault in the code. State the order in the model, for example with `x.slt y`, and the proof cannot succeed. Most messages name the instruction, some only the start of the function.
+The checker refuses running totals next to the search, stores, more than one branch on the data per visit, more than two exits, tests with `B.MI`, `B.PL`, `B.VS` or `B.VC`, tests that depend on the position, a CCMP that joins the count with a data test, steps of more than one element and 32-bit counts. It also refuses a returned address that is neither the matching element nor the declared end or null. It also refuses a function that returns the last element, or a value computed from it, after a search without a match. One case works: the test is a single comparison, and if it fails, the element can only be one fixed number, as in a search for a nonzero value. The sign of a difference can also be tested with `TBNZ`, or with a signed comparison of the difference with zero. The checker can accept that, and the goal then contains `x - y`. For 32-bit and 64-bit elements the sign of `x - y` is not the order of `x` and `y`, because the difference can overflow. If your code means the order, that is a fault in the code. State the order in the model, for example with `x.slt y`, and the proof cannot succeed. Most messages name the instruction, some only the start of the function.
 
 ## Written arrays
 
