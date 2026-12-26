@@ -2,9 +2,10 @@
 
 ## Unreleased
 
-- **The first line of the message is now always the result:** `PASS`, `PROVISIONAL` or a line that says why there is
-  no pass. Before, other lines could stand above it, for example the lines about a loop. The line about the bytes of a
-  fixed table now comes only with a pass, inside the message. Before, it went to stderr, also when there was no pass.
+- **The first line of the message is now always the result:** `PASS`, `PROVISIONAL`, or another line, and then the
+  tool certified nothing. Before, other lines could stand above it, for example the lines about a loop. The line about
+  the bytes of a fixed table now comes only with a pass, inside the message. Before, it went to stderr, also when
+  there was no pass.
 - **Two messages for an open goal say more.** If two arrays may overlap and the model is wrong, the tool now shows the
   goal that Lean could not prove. Before, it said only that a check had failed. And in pass 1, if a goal is about a
   call with 0 (NULL) for a struct pointer, the tool says so. It does this only if exactly one argument may be 0.
