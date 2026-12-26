@@ -7,6 +7,7 @@ from .compose import ENCODINGS, Gap, compose
 from . import exit_witnesses
 from .exit_fold import _value_goal, analyze, emit_reduction
 from .exit_spec import Array, Scalar, Search
+from .exit_value import Joined, Test
 
 NE, EQ = 1, 0
 
@@ -342,3 +343,29 @@ class JoinedTests(unittest.TestCase):
         for ops, why in bad:
             with self.subTest(why=why), self.assertRaisesRegex(Gap, why):
                 goal(ops, self.abi)
+
+    def test_halves_are_whole_arguments(self):
+        """`decide (p)` without parentheses would be two arguments of the lemma."""
+        def group(text, at):
+            self.assertEqual(text[at], "(", text[at:])
+            depth = 0
+            for j in range(at, len(text)):
+                depth += (text[j] == "(") - (text[j] == ")")
+                if not depth:
+                    return j + 1
+            self.fail("open parenthesis")
+        leaves = [Test(rel, "x", "3" if "bit" in rel else "y") for rel in
+                  ("eq", "ne", "le", "lt", "sle", "slt", "bit", "nobit")]
+        tests = [Joined(op, a, b) for op in ("&&", "||") for a in leaves for b in leaves]
+        tests += [Joined(op, a, b) for op in ("&&", "||") for t in tests[:128] for z in leaves[2:4]
+                  for a, b in ((t, z), (z, t))]
+        for t in tests:
+            self.assertEqual(t.negate().negate(), t)
+            text = t.opposite()
+            for rule in ("Bool.not_or ", "Bool.not_and "):
+                at = text.find(rule)
+                while at >= 0:
+                    end = group(text, at + len(rule))
+                    self.assertEqual(text[end], " ")
+                    self.assertEqual(text[group(text, end + 1)], ")")
+                    at = text.find(rule, end)

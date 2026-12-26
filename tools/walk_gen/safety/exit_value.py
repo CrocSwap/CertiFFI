@@ -134,7 +134,7 @@ class Joined:
         a, b = (f"(show {t} = !{t.negate()} from {t.opposite()})" for t in (self.left, self.right))
         word, rule = ("and", "not_or") if self.op == "&&" else ("or", "not_and")
         return (f"((congr (congrArg {word} {a}) {b}).trans "
-                f"(Bool.{rule} {self.left.negate()} {self.right.negate()}).symm)")
+                f"(Bool.{rule} ({self.left.negate()}) ({self.right.negate()})).symm)")
 
     def flip(self, datum):
         return f"{self.opposite()}.trans (congrArg not {datum})"
