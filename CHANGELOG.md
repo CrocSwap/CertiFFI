@@ -2,12 +2,13 @@
 
 ## Unreleased
 
-- **More functions now pass, and several finish that did not.** In our measurements nine functions pass that the tool
-  could not prove before, with the same models. Four are from OpenSSL and libsecp256k1. Three of these had run into
-  our limit of 15 minutes, for example `ossl_quic_vlint_decode_unchecked`, which now takes 4 minutes. The other five
-  are a calculation with dates and four examples of our own with signed divisions. Sixteen functions that passed
-  before still pass, in 52 minutes together instead of 60. Each was measured once, on a rented Arm server with many
-  other runs beside it.
+- **More functions now pass within the same limits.** In our measurements we allowed 15 minutes for each run of Lean,
+  of which a function needs several, and 15 GB of memory. Nine functions now pass that did not before, with the same
+  models. Four are from OpenSSL and libsecp256k1; three of these had run out of time, for example
+  `ossl_quic_vlint_decode_unchecked`, which now takes 4 minutes. One is a calculation with dates, which had run out of
+  memory. With more time or memory the old version might have proved these three and the calculation with dates. The
+  other four are examples of our own with signed divisions. Sixteen functions that passed before still pass, in 52
+  minutes together instead of 60. Most were measured once, on a rented Arm server with many other runs beside it.
 - **Large constants no longer stop a right model.** `(a + 65535) / 65536`, or a limit such as 1000000 in the model,
   could leave a goal open or end in "maximum recursion depth has been reached". More models with `BitVec.ult` or
   `BitVec.ule` close now, too, and a model may have the same name as an argument of the certify line.
