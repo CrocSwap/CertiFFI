@@ -241,9 +241,12 @@ def forms(f):
            at(lost, "uses another one", "use other ones") +
            (f". {which} starts from a place in the program file" if any("program" in a["source"] for a in lost)
             else f". {which} was itself loaded from memory" if any("memory" in a["source"] for a in lost) else ""))
-    mixed = [a for a in other if a not in lost and a["source"] & {"memory", "call"}]
-    index = (mixed, "a number from memory or from a call is only the index, not the pointer: " +
-             at(mixed, "uses one for its address", "use one for their addresses"))
+    def only_index(kind, what):
+        some = [a for a in other if a not in lost and kind in a["source"]]
+        return some, f"{what} is only the index, not the pointer: " + at(some, "uses it for its address", "use it for their addresses")
+
+    index = only_index("memory", "the number that was loaded from memory")
+
     def apart(some, n=2):
         """`n` accesses with addresses from arguments, of which no two can have theirs from the same argument."""
         first = {frozenset(arguments(a["source"])): a for a in reversed(some)}
@@ -344,7 +347,7 @@ def forms(f):
                 (followed, "each pointer that is read from memory stands at a fixed offset in such a struct (place .stored): " + at(followed, "uses one", "use one")),
                 (reloaded, "the function keeps an address on its stack and takes it from there again: check that it comes from an argument or from such a pointer: " +
                  at(reloaded, "uses it", "use it")),
-                index,
+                only_index("call", "the result of a call"),        # A pointer from memory is allowed here.
                 (stores, "no written area overlaps another one, or the claim names the pair"),
                 (any("x8" in a["source"] for a in other), "x8 points to a struct that the function only fills"),
                 (calls, "each called function returns, and the claim names its code"),

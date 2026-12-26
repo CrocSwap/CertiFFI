@@ -116,9 +116,37 @@ class OpenDoorTests(unittest.TestCase):
         # ldr x2, [x0]; ldr x0, [x1, x2, lsl #3]; ret: the index comes from memory
         nested = 0xF9400002, 0xF8627820, RET
         self.assertLessEqual({"Tables", "Works"}, self.possible(*nested))
-        for form in ("Tables", "Works"):
-            self.assertIn("only the index, not the pointer: instruction 1 uses one", self.verdict(form, *nested)[1])
+        self.assertIn("only the index, not the pointer: instruction 1 uses it", self.verdict("Tables", *nested)[1])
         self.assertNotIn("only the index", self.verdict("Tables", 0xF8617800, RET)[1])
+
+    def test_every_origin_of_an_address_alone_and_beside_an_argument(self):
+        # x19 is argument x1, and x9 the value of the given origin. Then a load or a store at x9, or at x9 + 8 * x19.
+        keep = 0xAA0103F3                                            # mov x19, x1
+        origins = {"program": (0xB0000009,),                         # adrp x9
+                   "memory": (0xF9400269,),                          # ldr x9, [x19]
+                   "call": (0x94000004, 0xAA0003E9),                 # bl g; mov x9, x0
+                   "argument": (0xAA0203E9,)}                        # mov x9, x2
+        loads = {"alone": 0xF9400120, "beside": 0xF8737920}          # ldr x0, ...
+        stores = {"alone": 0xF900013F, "beside": 0xF833793F}         # str xzr, ...
+        # (does the older text fit, does it ask for the index), then the same for Works
+        expected = {("program", "alone"): ("no", "no", ""), ("program", "beside"): ("no", "no", ""),
+                    ("memory", "alone"): ("no", "possible", "place .stored"), ("memory", "beside"): ("possible", "possible", "place .stored"),
+                    ("call", "alone"): ("no", "no", ""), ("call", "beside"): ("no", "possible", "the result of a call is only the index"),
+                    ("argument", "alone"): ("possible", "possible", ""), ("argument", "beside"): ("possible", "possible", "")}
+        for older, accesses in (("Tables", loads), ("InPlace", stores)):
+            for (origin, how), (old, works, words) in expected.items():
+                with self.subTest(older, origin=origin, how=how):
+                    code = (keep, *origins[origin], accesses[how], RET)
+                    others = {"g": (RET,)} if origin == "call" else None
+                    if origin == "call":                             # `bl` counts from its own place to the end of f.
+                        code = (keep, 0x94000000 | len(code) - 1, *code[2:])
+                    report, _ = self.describe(*code, others=others)
+                    found = {x["form"].rsplit(".", 1)[1]: x for x in report["forms"]}
+                    self.assertEqual((old, works), (found[older]["fits"], found["Works"]["fits"]))
+                    text = " ".join(found["Works"]["must_check"])
+                    self.assertIn(words, text)
+                    self.assertEqual(origin == "call" and works == "possible", "only the index" in text)
+                    self.assertEqual((origin, how) == ("memory", "beside"), "only the index" in " ".join(found[older]["must_check"]))
 
     def test_a_call_may_give_the_index_but_not_the_pointer(self):
         # bl g; ldr x0, [x19, x0, lsl #3]; ret, and without x19. x19 is no argument, so x1 is first moved there.
