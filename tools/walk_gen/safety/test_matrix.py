@@ -21,6 +21,31 @@ from .matrix import (FULL, author, author_errors, check_reading, decision, decla
                      run_case, summary)
 
 
+class Told:
+    """Stands in for the compiled checker (test_compiled.py). `steps` has what a run did with it, in order."""
+    steps = []
+
+    def __init__(self, text, folder, lake):
+        self.steps.append("start")
+
+    def finish(self):
+        self.steps.append("finish")
+        return {"Run.lean": "hash"}
+
+    def question(self, key, *args):
+        self.steps.append(key)
+        return ["compiled", key, *args], {}
+
+    def end(self):
+        self.steps.append("end")
+
+
+def setUpModule():
+    stand_in = patch.object(matrix, "Compiled", Told)
+    stand_in.start()
+    unittest.addModuleCleanup(stand_in.stop)
+
+
 class MatrixTests(unittest.TestCase):
     def test_pass_2_shows_the_first_error_of_the_author(self):
         head = "import A\nopen A\n"
@@ -614,6 +639,56 @@ certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi
                                  report.get("reason"))
                 if reason:
                     self.assertIn(reason, report["reason"])
+
+    def test_the_acceptance_is_compiled_before_code_of_the_author_runs(self):
+        """Only the first question runs from the text. The compiled form is checked before the first build that runs the author's
+        code, all later questions use it, and each run ends it, also a run that stops early."""
+        text = ("layout Demo from image using AAPCS64\n"
+                "certify Demo.bump (x : U @ x0) returns x0 frame 0 keeps abi\n  models plusOne\n")
+        reading = {"models": ["plusOne"], "certify": ["certify Demo.bump (x : U @ x0) returns x0 frame 0 keeps abi"],
+                   "proofs": [], "theorems": []}
+        answers = {"syntax": reading, "model": {**reading, "shown": [], "parameters": [["x"]], "unsure": [], "calls": [], "rebound": []}}
+
+        def run(stop):
+            commands, Told.steps[:] = {}, []
+
+            def command(out, key, args, report):
+                commands[key] = args
+                Told.steps.append("run " + key)
+                if key == stop:
+                    raise RuntimeError(f"{key} exited 1")
+                return json.dumps(answers[key]) if key in answers else ""
+            with TemporaryDirectory() as tmp:
+                out = Path(tmp)
+                elf, source = out / "bump.elf", out / "Input.lean"
+                elf.write_bytes(b"")
+                source.write_text(text)
+                (out / "before.json").write_text('{"elf": "same"}')
+                for log in ("Author", "syntax", "model", "acceptance"):
+                    (out / f"{log}.log").write_text("")
+                report = {"sources": {}, "commands": {}}
+                with (patch.object(certification, "generate", return_value={"Image": "", "Witnesses": ""}),
+                      patch.object(certification, "cases", return_value={}),
+                      patch.object(certification, "divided", return_value={}),
+                      patch.object(matrix, "record_command", side_effect=command), patch.object(matrix, "misfit"),
+                      patch.object(matrix, "local_mirrors", return_value=["lake"]),
+                      patch.object(matrix, "check_reading"), patch.object(matrix.user_text, "files", return_value="same"),
+                      patch.object(matrix, "witnessed", return_value=[]),
+                      patch.object(matrix.linked, "load_image", return_value={"bump": SimpleNamespace(rows=(), calls=())}),
+                      patch.object(matrix.elfwords, "read", return_value=("same", {"bump": [0x9000, [1, 2]]}))):
+                    run_case(elf, source, 1, out, "Test", out / "tmp", report)
+            self.assertNotEqual(report["status"], "pass")
+            return commands, [s for s in Told.steps if not s.startswith("run ") or s[4:] in ("syntax", "Author", "model", "acceptance")], report
+
+        commands, steps, report = run("acceptance")
+        self.assertEqual(steps, ["start", "run syntax", "finish", "run Author", "model", "run model", "accept", "run acceptance", "end"])
+        self.assertIn(str(matrix.ACCEPT), commands["syntax"])
+        self.assertEqual([commands[k][0] for k in ("model", "acceptance")], ["compiled", "compiled"])
+        self.assertEqual(report["acceptance_files"], {"Run.lean": "hash"})
+        self.assertEqual(run("syntax")[1], ["start", "run syntax", "end"])
+        self.assertEqual(run("Author")[1][:4], ["start", "run syntax", "finish", "run Author"])
+        self.assertEqual((Told.steps[-1], Told.steps.count("end")), ("end", 1))
+        self.assertEqual(run("Certify")[1], [])
 
     def test_an_answer_of_a_checker_that_crashed_does_not_count(self):
         """The checker prints its whole answer and dies at its end. The answer looks right, but the run must not pass."""

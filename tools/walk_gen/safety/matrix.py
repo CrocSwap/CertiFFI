@@ -20,6 +20,7 @@ from . import (alone, call_graph, certification, differ, divide_value, elfwords,
 from . import interrupted as interrupts
 from .loop_memory import EXTENDS_PRE
 from .certification import form
+from .compiled import Compiled
 from .compose import Gap
 from .local_dispatch import witness_kinds
 from ..encodings import require
@@ -2583,7 +2584,7 @@ def stopped_outside(rc, log):
     return rc in (137, -9) or re.search(r"(?m)^error: Lean exited with code 137$", log) is not None
 
 
-def record_command(out, key, args, report):
+def record_command(out, key, args, report, env=None):
     if key == "acceptance" and "Claim" not in report["commands"] and args[0] == "lake" and "env" in args:
         # Acceptance loads modules by name, and `lake env` builds nothing. A form that has not asked for the claims would
         # get outdated modules, or none. All that acceptance loads belongs to this target or to the generated files.
@@ -2591,7 +2592,7 @@ def record_command(out, key, args, report):
     path = out / (key + ".log")
     start = time.monotonic()
     with path.open("xb") as log:
-        rc = subprocess.run(args, stdout=log, stderr=subprocess.STDOUT).returncode
+        rc = subprocess.run(args, stdout=log, stderr=subprocess.STDOUT, env=env).returncode
     report["commands"][key] = dict(argv=args, rc=rc, sha256=digest(path),
                                     seconds=round(time.monotonic()-start, 2))
     text = path.read_text(errors="replace")
@@ -2956,6 +2957,7 @@ def kept_at_most(claims):
 
 
 def run_case(elf, source_file, attempt, out, ns, gen, result, by_hand=False):
+    checker = None
     try:
         text = source_file.read_bytes().decode("utf-8")
         result["author_lines"] = text.count("\n") + (not text.endswith("\n"))
@@ -3019,9 +3021,11 @@ def run_case(elf, source_file, attempt, out, ns, gen, result, by_hand=False):
 
         def ask(key, *args):
             """Run the checker as a program. It never elaborates the author's file."""
-            command = [*lake, "env", "lean", "-j1", "--run", str(ACCEPT), *args]
+            # The first question still runs from the text, while the same text is compiled for the others.
+            command, given = ([*lake, "env", "lean", "-j1", "--run", str(ACCEPT), *args], {}) if key == "syntax" else (
+                checker.question(*args))
             try:
-                log = record_command(out, key, command, result)
+                log = record_command(out, key, command, result, **given)
             except RuntimeError:
                 decision((out / (key+".log")).read_text(errors="replace"))
                 raise
@@ -3076,7 +3080,9 @@ def run_case(elf, source_file, attempt, out, ns, gen, result, by_hand=False):
         start = str(user_text.begin(text.encode(), source.encode(), ns, attempt))
         rendered = str((out / "Author.lean").resolve())
         record_command(out, "Certify", [*lake, "build", READERS.get(kind, CERTIFY)], result)
+        checker = Compiled(ACCEPT, out / "acceptance", lake)
         reading = ask("syntax", "syntax", rendered, start, READERS.get(kind, CERTIFY), *(["hand"] if by_hand else []))
+        result["acceptance_files"] = checker.finish()  # Before any code of the author runs.
         check_reading(text, reading)
         result["stage"] = "copy of the author file"
         result["proofs"] = reading.get("proofs")
@@ -3245,6 +3251,9 @@ def run_case(elf, source_file, attempt, out, ns, gen, result, by_hand=False):
         if "structs" in result:
             result["structs"]["refused"] = struct_text.refusal(exc, result["stage"], elf,
                                                               result["structs"]["function"])
+    finally:
+        if checker:
+            checker.end()
 
 
 def inventory(elf, author_file, out, label):
