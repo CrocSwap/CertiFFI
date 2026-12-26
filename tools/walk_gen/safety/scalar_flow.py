@@ -484,7 +484,8 @@ class Flow:
             # With the type stated first, Lean compares two states field by field. Without it, Lean unfolded
             # the values of the whole path: two functions with some 20 steps did not end in 900 seconds.
             state = f"⟨{out}.g, s.regs.SP_EL0, {out}.fl, (initial s).V⟩"
-            snap = f"(show atSnap s {state} {cur.replace('cur', 'u')} from {snap})"
+            # As a step of its own: `(show ... from ...)` inside the call is as slow as without a type.
+            snap = f"(by have typed : atSnap s {state} {cur.replace('cur', 'u')} := {snap}; exact typed)"
         return f"(block{j} l good det low lr{self.given}{names} (g := {out}.g) (fl := {out}.fl)\n    {cur} {snap} kept1{facts})"
 
     def _return(self, node, done, reached):

@@ -183,7 +183,7 @@ class FlowTests(unittest.TestCase):
     def test_a_new_state_stands_with_its_type(self):
         _, proof = self.reduce([compare(0, 0), branch(12, 3), add(0, 0, 1), RET,
                                 ("subImm", 1, 0, 0, 1, 0), ("jump", (1 << 26) - 2)])
-        typed = proof.count("(show atSnap s ⟨")
+        typed = proof.count("(by have typed : atSnap s ⟨")
         self.assertGreaterEqual(typed, 2)
         self.assertEqual(typed, len(re.findall(r"\n *cur[12] ", proof)))
         self.assertNotRegex(proof, r"\n *cur[12] snap")
