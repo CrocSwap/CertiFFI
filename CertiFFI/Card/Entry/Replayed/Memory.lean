@@ -648,5 +648,158 @@ theorem stpPost (x : StpPost.Fields) {d : Nat} (al : dbytes (StpPost.dsz x) ∣ 
   case lse => intro r e; subst r; exact h.lse
   case mem => intro r e; subst r; exact storeTwoAt (width _) span al (by rw [baseEq h]; exact (BitVec.add_zero _).symm)
   case sp => intro eq r e; subst r; exact h.stack _ (alignedStack (valid.stack eq))
+theorem ldurb (x : Ldurb.Fields) {d : Nat} : Replayable (.ldurb x) d := by
+  intro E P p rec
+  refine ⟨rec.plain, .inl (rec.nr.ordinary (by intro e; cases e)), .inr ?_⟩
+  intro m a rel stop R ok h _
+  have valid := (show Access.Valid E P p _ d from rec.access)
+  have span := valid.span
+  refine accessSingle Ldurb.data x indexLimits rfl (Limits.ofTest (by decide +kernel)) h.short (by decide +kernel) (by decide +kernel)
+    h.kit h.ref h.act (by decide +kernel) (ks := [4619, 4620, 4621]) (q := loadProg 4614 4615 (Ldurb.dsz x) (Ldurb.regsz x) false x.Rn x.Rt (Ldurb.offset x) false false false (x.Rn.toNat != 31)) (by one_case) (h.calls _ .MemOp_LOAD) (h.late _ _) ?_
+  apply AccessProgram.readOffset
+  case mem => intro r e; subst r; exact loadOne rfl s1 span n1 (show Access.Read _ _ _ from valid.permission).clean (by rw [baseEq h]; rfl)
+  case sp => intro eq r e; subst r; exact h.stack _ (alignedStack (valid.stack eq))
+theorem ldurh (x : Ldurh.Fields) {d : Nat} (al : 2 ∣ d) : Replayable (.ldurh x) d := by
+  intro E P p rec
+  refine ⟨rec.plain, .inl (rec.nr.ordinary (by intro e; cases e)), .inr ?_⟩
+  intro m a rel stop R ok h _
+  have valid := (show Access.Valid E P p _ d from rec.access)
+  have span := valid.span
+  refine accessSingle Ldurh.data x indexLimits rfl (Limits.ofTest (by decide +kernel)) h.short (by decide +kernel) (by decide +kernel)
+    h.kit h.ref h.act (by decide +kernel) (ks := [4622, 4623, 4624]) (q := loadProg 4614 4615 (Ldurh.dsz x) (Ldurh.regsz x) false x.Rn x.Rt (Ldurh.offset x) false false false (x.Rn.toNat != 31)) (by one_case) (h.calls _ .MemOp_LOAD) (h.late _ _) ?_
+  apply AccessProgram.readOffset
+  case mem => intro r e; subst r; exact loadOne rfl s2 span (fun _ => al) (show Access.Read _ _ _ from valid.permission).clean (by rw [baseEq h]; rfl)
+  case sp => intro eq r e; subst r; exact h.stack _ (alignedStack (valid.stack eq))
+theorem sturh (x : Sturh.Fields) {d : Nat} (al : dbytes (Sturh.dsz x) ∣ d) : Replayable (.sturh x) d := by
+  intro E P p rec
+  refine ⟨rec.plain, .inl (rec.nr.ordinary (by intro e; cases e)), .inr ?_⟩
+  intro m a rel stop R ok h _
+  have valid := (show Access.Valid E P p _ d from rec.access)
+  have span := valid.span
+  refine accessSingle Sturh.data x indexLimits rfl (Limits.ofTest (by decide +kernel)) h.short (by decide +kernel) (by decide +kernel)
+    h.kit h.ref h.act (by decide +kernel) (ks := [4643, 4644, 4645]) (q := storeProg 4614 4615 (Sturh.dsz x) x.Rn x.Rt (Sturh.offset x) false false false false (x.Rn.toNat != 31)) (by one_case) (h.calls _ .MemOp_STORE) (h.late _ _) ?_
+  apply AccessProgram.writeOffset
+  case mem => intro r e; subst r; exact storeOne rfl s2 span al (by rw [baseEq h]; rfl)
+  case sp => intro eq r e; subst r; exact h.stack _ (alignedStack (valid.stack eq))
+theorem strhPost (x : StrhImmPost.Fields) {d : Nat} (al : dbytes (StrhImmPost.dsz x) ∣ d) (ov : StrhImmPost.overlap x = false) : Replayable (.strhPost x) d := by
+  intro E P p rec
+  refine ⟨rec.plain, .inl (rec.nr.ordinary (by intro e; cases e)), .inr ?_⟩
+  intro m a rel stop R ok h _
+  have valid := (show Access.Valid E P p _ d from rec.access)
+  have span := valid.span
+  refine accessSingle StrhImmPost.data x indexLimits rfl (Limits.ofTest (by decide +kernel)) h.short (by decide +kernel) (by decide +kernel)
+    h.kit h.ref h.act (by decide +kernel) (ks := [4537, 4538, 4539]) (q := KitStorePost.storeWbProg 4463 4464 (StrhImmPost.dsz x) x.Rn x.Rt (StrhImmPost.offset x) true true) (by
+      intro c hc
+      cases hc with
+      | head => exact ⟨false, by change IsaWitness.Forms.Impl.BtiStep.decodePrefix _ _ (StrhImmPost.D false x) = _; unfold StrhImmPost.D; rw [ov]; rfl⟩
+      | tail _ hc => cases hc with
+        | head => exact ⟨true, by change IsaWitness.Forms.Impl.BtiStep.decodePrefix _ _ (StrhImmPost.D true x) = _; unfold StrhImmPost.D; rw [ov]; rfl⟩
+        | tail _ hc => cases hc) (h.calls _ .MemOp_STORE) (h.late _ _) ?_
+  apply AccessProgram.writePost
+  case mem => intro r e; subst r; exact storeOne rfl s2 span al (by rw [baseEq h]; exact (BitVec.add_zero _).symm)
+  case sp => intro eq r e; subst r; exact h.stack _ (alignedStack (valid.stack eq))
+theorem strbPre (x : StrbImmPre.Fields) {d : Nat} (al : dbytes (StrbImmPre.dsz x) ∣ d) (ov : StrbImmPre.overlap x = false) : Replayable (.strbPre x) d := by
+  intro E P p rec
+  refine ⟨rec.plain, .inl (rec.nr.ordinary (by intro e; cases e)), .inr ?_⟩
+  intro m a rel stop R ok h _
+  have valid := (show Access.Valid E P p _ d from rec.access)
+  have span := valid.span
+  refine accessSingle StrbImmPre.data x indexLimits rfl (Limits.ofTest (by decide +kernel)) h.short (by decide +kernel) (by decide +kernel)
+    h.kit h.ref h.act (by decide +kernel) (ks := [4531, 4532, 4533]) (q := KitStorePost.storeWbProg 4463 4464 (StrbImmPre.dsz x) x.Rn x.Rt (StrbImmPre.offset x) false true) (by
+      intro c hc
+      cases hc with
+      | head => exact ⟨false, by change IsaWitness.Forms.Impl.BtiStep.decodePrefix _ _ (StrbImmPre.D false x) = _; unfold StrbImmPre.D; rw [ov]; rfl⟩
+      | tail _ hc => cases hc with
+        | head => exact ⟨true, by change IsaWitness.Forms.Impl.BtiStep.decodePrefix _ _ (StrbImmPre.D true x) = _; unfold StrbImmPre.D; rw [ov]; rfl⟩
+        | tail _ hc => cases hc) (h.calls _ .MemOp_STORE) (h.late _ _) ?_
+  apply AccessProgram.writePre
+  case mem => intro r e; subst r; exact storeOne rfl s1 span al (by rw [baseEq h]; rfl)
+  case sp => intro eq r e; subst r; exact h.stack _ (alignedStack (valid.stack eq))
+theorem strhPre (x : StrhImmPre.Fields) {d : Nat} (al : dbytes (StrhImmPre.dsz x) ∣ d) (ov : StrhImmPre.overlap x = false) : Replayable (.strhPre x) d := by
+  intro E P p rec
+  refine ⟨rec.plain, .inl (rec.nr.ordinary (by intro e; cases e)), .inr ?_⟩
+  intro m a rel stop R ok h _
+  have valid := (show Access.Valid E P p _ d from rec.access)
+  have span := valid.span
+  refine accessSingle StrhImmPre.data x indexLimits rfl (Limits.ofTest (by decide +kernel)) h.short (by decide +kernel) (by decide +kernel)
+    h.kit h.ref h.act (by decide +kernel) (ks := [4540, 4541, 4542]) (q := KitStorePost.storeWbProg 4463 4464 (StrhImmPre.dsz x) x.Rn x.Rt (StrhImmPre.offset x) false true) (by
+      intro c hc
+      cases hc with
+      | head => exact ⟨false, by change IsaWitness.Forms.Impl.BtiStep.decodePrefix _ _ (StrhImmPre.D false x) = _; unfold StrhImmPre.D; rw [ov]; rfl⟩
+      | tail _ hc => cases hc with
+        | head => exact ⟨true, by change IsaWitness.Forms.Impl.BtiStep.decodePrefix _ _ (StrhImmPre.D true x) = _; unfold StrhImmPre.D; rw [ov]; rfl⟩
+        | tail _ hc => cases hc) (h.calls _ .MemOp_STORE) (h.late _ _) ?_
+  apply AccessProgram.writePre
+  case mem => intro r e; subst r; exact storeOne rfl s2 span al (by rw [baseEq h]; rfl)
+  case sp => intro eq r e; subst r; exact h.stack _ (alignedStack (valid.stack eq))
+theorem ldrPre (x : LdrImmPre.Fields) {d : Nat} (ov : LdrImmPre.overlap x = false) : Replayable (.ldrPre x) d := by
+  intro E P p rec
+  refine ⟨rec.plain, .inl (rec.nr.ordinary (by intro e; cases e)), .inr ?_⟩
+  intro m a rel stop R ok h _
+  have valid := (show Access.Valid E P p _ d from rec.access)
+  have span := valid.span
+  refine accessSingle LdrImmPre.data x indexLimits rfl (Limits.ofTest (by decide +kernel)) h.short (by decide +kernel) (by decide +kernel)
+    h.kit h.ref h.act (by decide +kernel) (ks := [4468, 4469, 4470]) (q := KitLoadPost.loadWbProg 4463 4464 (LdrImmPre.dsz x) (LdrImmPre.regsz x) false x.Rn x.Rt (LdrImmPre.offset x) false true) (by
+      intro c hc
+      cases hc with
+      | head => exact ⟨false, by change IsaWitness.Forms.Impl.BtiStep.decodePrefix _ _ (LdrImmPre.D false x) = _; unfold LdrImmPre.D; rw [ov]; rfl⟩
+      | tail _ hc => cases hc with
+        | head => exact ⟨true, by change IsaWitness.Forms.Impl.BtiStep.decodePrefix _ _ (LdrImmPre.D true x) = _; unfold LdrImmPre.D; rw [ov]; rfl⟩
+        | tail _ hc => cases hc) (h.calls _ .MemOp_LOAD) (h.late _ _) ?_
+  apply AccessProgram.readPre
+  case mem => intro r e; subst r; exact loadOne rfl (size32 _) span (half _) (show Access.Read _ _ _ from valid.permission).clean (by rw [baseEq h]; rfl)
+  case sp => intro eq r e; subst r; exact h.stack _ (alignedStack (valid.stack eq))
+theorem ldrbPre (x : LdrbImmPre.Fields) {d : Nat} (ov : LdrbImmPre.overlap x = false) : Replayable (.ldrbPre x) d := by
+  intro E P p rec
+  refine ⟨rec.plain, .inl (rec.nr.ordinary (by intro e; cases e)), .inr ?_⟩
+  intro m a rel stop R ok h _
+  have valid := (show Access.Valid E P p _ d from rec.access)
+  have span := valid.span
+  refine accessSingle LdrbImmPre.data x indexLimits rfl (Limits.ofTest (by decide +kernel)) h.short (by decide +kernel) (by decide +kernel)
+    h.kit h.ref h.act (by decide +kernel) (ks := [4477, 4478, 4479]) (q := KitLoadPost.loadWbProg 4463 4464 (LdrbImmPre.dsz x) (LdrbImmPre.regsz x) false x.Rn x.Rt (LdrbImmPre.offset x) false true) (by
+      intro c hc
+      cases hc with
+      | head => exact ⟨false, by change IsaWitness.Forms.Impl.BtiStep.decodePrefix _ _ (LdrbImmPre.D false x) = _; unfold LdrbImmPre.D; rw [ov]; rfl⟩
+      | tail _ hc => cases hc with
+        | head => exact ⟨true, by change IsaWitness.Forms.Impl.BtiStep.decodePrefix _ _ (LdrbImmPre.D true x) = _; unfold LdrbImmPre.D; rw [ov]; rfl⟩
+        | tail _ hc => cases hc) (h.calls _ .MemOp_LOAD) (h.late _ _) ?_
+  apply AccessProgram.readPre
+  case mem => intro r e; subst r; exact loadOne rfl s1 span n1 (show Access.Read _ _ _ from valid.permission).clean (by rw [baseEq h]; rfl)
+  case sp => intro eq r e; subst r; exact h.stack _ (alignedStack (valid.stack eq))
+theorem ldrhPre (x : LdrhImmPre.Fields) {d : Nat} (al : 2 ∣ d) (ov : LdrhImmPre.overlap x = false) : Replayable (.ldrhPre x) d := by
+  intro E P p rec
+  refine ⟨rec.plain, .inl (rec.nr.ordinary (by intro e; cases e)), .inr ?_⟩
+  intro m a rel stop R ok h _
+  have valid := (show Access.Valid E P p _ d from rec.access)
+  have span := valid.span
+  refine accessSingle LdrhImmPre.data x indexLimits rfl (Limits.ofTest (by decide +kernel)) h.short (by decide +kernel) (by decide +kernel)
+    h.kit h.ref h.act (by decide +kernel) (ks := [4486, 4487, 4488]) (q := KitLoadPost.loadWbProg 4463 4464 (LdrhImmPre.dsz x) (LdrhImmPre.regsz x) false x.Rn x.Rt (LdrhImmPre.offset x) false true) (by
+      intro c hc
+      cases hc with
+      | head => exact ⟨false, by change IsaWitness.Forms.Impl.BtiStep.decodePrefix _ _ (LdrhImmPre.D false x) = _; unfold LdrhImmPre.D; rw [ov]; rfl⟩
+      | tail _ hc => cases hc with
+        | head => exact ⟨true, by change IsaWitness.Forms.Impl.BtiStep.decodePrefix _ _ (LdrhImmPre.D true x) = _; unfold LdrhImmPre.D; rw [ov]; rfl⟩
+        | tail _ hc => cases hc) (h.calls _ .MemOp_LOAD) (h.late _ _) ?_
+  apply AccessProgram.readPre
+  case mem => intro r e; subst r; exact loadOne rfl s2 span (fun _ => al) (show Access.Read _ _ _ from valid.permission).clean (by rw [baseEq h]; rfl)
+  case sp => intro eq r e; subst r; exact h.stack _ (alignedStack (valid.stack eq))
+theorem ldpPre (x : LdpPre.Fields) {d : Nat} (al : dbytes (LdpPre.dsz x) = 4 → 4 ∣ d) (o0 : LdpPre.ovWB x = false) (o1 : LdpPre.ovLDP x = false) : Replayable (.ldpPre x) d := by
+  intro E P p rec
+  refine ⟨rec.plain, .inl (rec.nr.ordinary (by intro e; cases e)), .inr ?_⟩
+  intro m a rel stop R ok h _
+  have valid := (show Access.Valid E P p _ d from rec.access)
+  have span := valid.span
+  refine accessSingle LdpPre.data x pairLimits rfl (Limits.ofTest (by decide +kernel)) h.short (by decide +kernel) (by decide +kernel)
+    h.kit h.ref h.act (by decide +kernel) (ks := []) (q := pairLoadProg (LdpPre.dsz x) false x.Rn x.Rt x.Rt2 (LdpPre.offset x) false true false false (LdpPre.tc x)) (by
+      intro c hc
+      cases hc with
+      | head => exact ⟨false, by change IsaWitness.Forms.Impl.BtiStep.decodePrefix _ _ (LdpPre.D false x) = _; unfold LdpPre.D; rw [o0, o1]; rfl⟩
+      | tail _ hc => cases hc with
+        | head => exact ⟨true, by change IsaWitness.Forms.Impl.BtiStep.decodePrefix _ _ (LdpPre.D true x) = _; unfold LdpPre.D; rw [o0, o1]; rfl⟩
+        | tail _ hc => cases hc) (h.calls _ .MemOp_LOAD) (h.late _ _) ?_
+  apply AccessProgram.loadPair
+  case lse => intro r e; subst r; exact h.lse
+  case mem => intro r e; subst r; exact loadTwo (width _) span al (show Access.Read _ _ _ from valid.permission).clean (by rw [baseEq h]; rfl)
+  case sp => intro eq r e; subst r; exact h.stack _ (alignedStack (valid.stack eq))
 end CertiFFI.Card.Entry.Replayed
 end

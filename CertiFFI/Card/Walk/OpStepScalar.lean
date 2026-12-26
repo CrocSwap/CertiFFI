@@ -3,6 +3,7 @@ module
 public import CertiFFI.Card.Walk.OpStep
 public import CertiFFI.Card.Walk.Extend
 public import CertiFFI.Card.Walk.ExtendedArithmetic
+public import CertiFFI.Card.Walk.Divide
 
 /-! Scalar register and PC-relative instructions. -/
 @[expose] public noncomputable section
@@ -125,6 +126,78 @@ theorem stepAddExtendSp {E : Env} (good : E.Safe) (det : CodeDet E.code)
     Contract E pc nextPC (atState s₀ g sp fl V)
       (atState s₀ g (extendedValue false (AddSubExtend.Add.operands x) g sp).1 fl V) :=
   Timed.forget (stepAddExtendSpTimed good det x mem nextMem hw nr hnext cf enc valid rd)
+
+theorem stepSubExtendGprTimed {E : Env} (good : E.Safe) (det : CodeDet E.code)
+    {pc nextPC : BitVec 64} {w nextW : BitVec 32}
+    {s₀ : State} {g : Vector (BitVec 64) 31} {sp : BitVec 64}
+    {fl : Option (BitVec 4)} {V : Bytes}
+    (x : AddSubExtend.Sub.Fields)
+    (mem : E.code pc w) (nextMem : E.code nextPC nextW) (hw : Continues w)
+    (nr : CardNoRetry.NonRaiserWord w = true)
+    (hnext : pc + 4#64 = nextPC)
+    (cf : classifyForm w = some AddSubExtend.Sub.form)
+    (enc : AddSubExtend.Sub.data.encode x = w)
+    (valid : AddSubExtend.bad (AddSubExtend.Sub.operands x) = false)
+    (rd : x.Rd.toNat < 31) :
+    Timed 1 E pc nextPC (atState s₀ g sp fl V)
+      (atState s₀ (g.setIfInBounds x.Rd.toNat
+        (extendedValue true (AddSubExtend.Sub.operands x) g sp).1) sp fl V) :=
+  contractOfRegKeepTimed good det mem nextMem hw hnext fun s _ cur hSt => by
+    obtain ⟨t, hc, hel, rp⟩ := subExtendGpr cur.ready (regGuardOf cur hw nr) x cf enc valid rd
+    rw [gprVec_of_atState hSt, show (projRegs s).sp = sp from hSt.2.2.1] at rp
+    exact ⟨t, hc, hel, rp⟩
+
+theorem stepSubExtendGpr {E : Env} (good : E.Safe) (det : CodeDet E.code)
+    {pc nextPC : BitVec 64} {w nextW : BitVec 32}
+    {s₀ : State} {g : Vector (BitVec 64) 31} {sp : BitVec 64}
+    {fl : Option (BitVec 4)} {V : Bytes}
+    (x : AddSubExtend.Sub.Fields)
+    (mem : E.code pc w) (nextMem : E.code nextPC nextW) (hw : Continues w)
+    (nr : CardNoRetry.NonRaiserWord w = true)
+    (hnext : pc + 4#64 = nextPC)
+    (cf : classifyForm w = some AddSubExtend.Sub.form)
+    (enc : AddSubExtend.Sub.data.encode x = w)
+    (valid : AddSubExtend.bad (AddSubExtend.Sub.operands x) = false)
+    (rd : x.Rd.toNat < 31) :
+    Contract E pc nextPC (atState s₀ g sp fl V)
+      (atState s₀ (g.setIfInBounds x.Rd.toNat
+        (extendedValue true (AddSubExtend.Sub.operands x) g sp).1) sp fl V) :=
+  Timed.forget (stepSubExtendGprTimed good det x mem nextMem hw nr hnext cf enc valid rd)
+
+theorem stepSubExtendSpTimed {E : Env} (good : E.Safe) (det : CodeDet E.code)
+    {pc nextPC : BitVec 64} {w nextW : BitVec 32}
+    {s₀ : State} {g : Vector (BitVec 64) 31} {sp : BitVec 64}
+    {fl : Option (BitVec 4)} {V : Bytes}
+    (x : AddSubExtend.Sub.Fields)
+    (mem : E.code pc w) (nextMem : E.code nextPC nextW) (hw : Continues w)
+    (nr : CardNoRetry.NonRaiserWord w = true)
+    (hnext : pc + 4#64 = nextPC)
+    (cf : classifyForm w = some AddSubExtend.Sub.form)
+    (enc : AddSubExtend.Sub.data.encode x = w)
+    (valid : AddSubExtend.bad (AddSubExtend.Sub.operands x) = false)
+    (rd : ¬ x.Rd.toNat < 31) :
+    Timed 1 E pc nextPC (atState s₀ g sp fl V)
+      (atState s₀ g (extendedValue true (AddSubExtend.Sub.operands x) g sp).1 fl V) :=
+  contractOfSpTimed good det mem nextMem hw hnext fun s _ cur hSt => by
+    obtain ⟨t, hc, hel, rp⟩ := subExtendSp cur.ready (regGuardOf cur hw nr) x cf enc valid rd
+    rw [gprVec_of_atState hSt, show (projRegs s).sp = sp from hSt.2.2.1] at rp
+    exact ⟨t, hc, hel, rp⟩
+
+theorem stepSubExtendSp {E : Env} (good : E.Safe) (det : CodeDet E.code)
+    {pc nextPC : BitVec 64} {w nextW : BitVec 32}
+    {s₀ : State} {g : Vector (BitVec 64) 31} {sp : BitVec 64}
+    {fl : Option (BitVec 4)} {V : Bytes}
+    (x : AddSubExtend.Sub.Fields)
+    (mem : E.code pc w) (nextMem : E.code nextPC nextW) (hw : Continues w)
+    (nr : CardNoRetry.NonRaiserWord w = true)
+    (hnext : pc + 4#64 = nextPC)
+    (cf : classifyForm w = some AddSubExtend.Sub.form)
+    (enc : AddSubExtend.Sub.data.encode x = w)
+    (valid : AddSubExtend.bad (AddSubExtend.Sub.operands x) = false)
+    (rd : ¬ x.Rd.toNat < 31) :
+    Contract E pc nextPC (atState s₀ g sp fl V)
+      (atState s₀ g (extendedValue true (AddSubExtend.Sub.operands x) g sp).1 fl V) :=
+  Timed.forget (stepSubExtendSpTimed good det x mem nextMem hw nr hnext cf enc valid rd)
 
 theorem stepSubsExtendTimed {E : Env} (good : E.Safe) (det : CodeDet E.code)
     {pc nextPC : BitVec 64} {w nextW : BitVec 32}

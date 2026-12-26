@@ -3,7 +3,8 @@ module
 public import CertiFFI.Card.Walk.OpStep
 
 @[expose] public noncomputable section
-/-! `REV16` (the bytes of each 16-bit part in the opposite order). `ExtrRev` has the other reversals. -/
+/-! `REV16` (the bytes of each 16-bit part in the opposite order) and `EON` (exclusive or with the inverted operand),
+and steps for them, `RBIT`, `ANDS` and `SMULH`. `ExtrRev` and `LogicalShift` have the other forms. -/
 namespace CertiFFI.Card.Walk
 section
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.UserView IsaWitness.ModelIface.Model
@@ -45,6 +46,25 @@ theorem rev16 {s : State} {pc : BitVec 64} {w : BitVec 32}
     simp only [Forms.Reversal.Byte.execSpec, Forms.Reversal.Byte.execProg, hshape]
     rfl) Rat
 
+open Forms.LogicalShift in
+theorem eonReg {s : State} {pc : BitVec 64} {w : BitVec 32}
+    (r : Ready s pc w) (g : RegGuard s w) (x : Eon.Fields)
+    (cf : classifyForm w = some Eon.form) (enc : Eon.data.encode x = w)
+    (good : bad (Eon.operands x) = false) :
+    ∃ t, SailCycleV42 Rat s t ∧ t.regs.PSTATE.EL = 0#2 ∧
+      RegPost s t w (Eon.operands x).Rd.toNat
+        (logicalValue .LogicalOp_EOR true (Eon.operands x) s) (userNZCV (projRegs s)) :=
+  regForm r g _ Eon.data rfl cf _ _ _
+    (writeResult .LogicalOp_EOR true false (Eon.operands x))
+    (footprint false (Eon.operands x)) x enc
+    (logical_cases .LogicalOp_EOR true false Eon.operands x _ _ good Rat)
+    (fun r => flagWrite_hW _ _ _ _ r) (Eon.operands x).Rd.toNat
+    (fun u => (result .LogicalOp_EOR true (Eon.operands x) (onGpr (gprVec u))).1)
+    (hWg_of_gpr _ _ (fun g => (result .LogicalOp_EOR true (Eon.operands x) (onGpr g)).1)
+      (logical_hWgA .LogicalOp_EOR true false (Eon.operands x)))
+    userNZCV (logical_hWf_keep .LogicalOp_EOR true (Eon.operands x))
+    (fun r => flagWrite_kept _ _ _ _ r) (logical_hWx .LogicalOp_EOR true false (Eon.operands x))
+
 end
 end CertiFFI.Card.Walk
 
@@ -58,6 +78,76 @@ open KitMem S3Rebuild S3RebuildCfg SvebM1b CycleKeepsUser
 open IsaWitness.Forms.Impl IsaWitness.Forms.Impl.Forms
 set_option autoImplicit false
 attribute [local instance] SveV1Closed.step_StepFacts
+theorem stepSmulhTimed {E : Env} (good : E.Safe) (det : CodeDet E.code)
+    {pc nextPC : BitVec 64} {w nextW : BitVec 32}
+    {s₀ : State} {g : Vector (BitVec 64) 31} {sp : BitVec 64}
+    {fl : Option (BitVec 4)} {V : Bytes}
+    (x : Multiply.Smulh.Fields)
+    (mem : E.code pc w) (nextMem : E.code nextPC nextW) (hw : Continues w)
+    (nr : CardNoRetry.NonRaiserWord w = true)
+    (hnext : pc + 4#64 = nextPC)
+    (cf : classifyForm w = some Multiply.Smulh.form)
+    (enc : Multiply.Smulh.data.encode x = w) :
+    Timed 1 E pc nextPC (atState s₀ g sp fl V)
+      (atState s₀ (g.setIfInBounds x.Rd.toNat
+        (mulVal (Multiply.Smulh.op x) (Multiply.Smulh.operands x) g)) sp fl V) :=
+  contractOfRegKeepTimed good det mem nextMem hw hnext fun s _ cur hSt => by
+    obtain ⟨t, hc, hel, rp⟩ := smulh cur.ready (regGuardOf cur hw nr) x cf enc
+    rw [gprVec_of_atState hSt] at rp
+    exact ⟨t, hc, hel, rp⟩
+
+theorem stepSmulh {E : Env} (good : E.Safe) (det : CodeDet E.code)
+    {pc nextPC : BitVec 64} {w nextW : BitVec 32}
+    {s₀ : State} {g : Vector (BitVec 64) 31} {sp : BitVec 64}
+    {fl : Option (BitVec 4)} {V : Bytes}
+    (x : Multiply.Smulh.Fields)
+    (mem : E.code pc w) (nextMem : E.code nextPC nextW) (hw : Continues w)
+    (nr : CardNoRetry.NonRaiserWord w = true)
+    (hnext : pc + 4#64 = nextPC)
+    (cf : classifyForm w = some Multiply.Smulh.form)
+    (enc : Multiply.Smulh.data.encode x = w) :
+    Contract E pc nextPC (atState s₀ g sp fl V)
+      (atState s₀ (g.setIfInBounds x.Rd.toNat
+        (mulVal (Multiply.Smulh.op x) (Multiply.Smulh.operands x) g)) sp fl V) :=
+  Timed.forget (stepSmulhTimed good det x mem nextMem hw nr hnext cf enc)
+
+theorem stepEonRegTimed {E : Env} (good : E.Safe) (det : CodeDet E.code)
+    {pc nextPC : BitVec 64} {w nextW : BitVec 32}
+    {s₀ : State} {g : Vector (BitVec 64) 31} {sp : BitVec 64}
+    {fl : Option (BitVec 4)} {V : Bytes}
+    (x : LogicalShift.Eon.Fields)
+    (mem : E.code pc w) (nextMem : E.code nextPC nextW) (hw : Continues w)
+    (nr : CardNoRetry.NonRaiserWord w = true)
+    (hnext : pc + 4#64 = nextPC)
+    (cf : classifyForm w = some LogicalShift.Eon.form)
+    (enc : LogicalShift.Eon.data.encode x = w)
+    (hgood : LogicalShift.bad (LogicalShift.Eon.operands x) = false) :
+    Timed 1 E pc nextPC (atState s₀ g sp fl V)
+      (atState s₀ (g.setIfInBounds (LogicalShift.Eon.operands x).Rd.toNat
+        (LogicalShift.result .LogicalOp_EOR true (LogicalShift.Eon.operands x) (KitL1.onGpr g)).1)
+        sp fl V) :=
+  contractOfRegKeepTimed good det mem nextMem hw hnext fun s _ cur hSt => by
+    obtain ⟨t, hc, hel, rp⟩ := eonReg cur.ready (regGuardOf cur hw nr) x cf enc hgood
+    simp only [logicalValue, gprVec_of_atState hSt] at rp
+    exact ⟨t, hc, hel, rp⟩
+
+theorem stepEonReg {E : Env} (good : E.Safe) (det : CodeDet E.code)
+    {pc nextPC : BitVec 64} {w nextW : BitVec 32}
+    {s₀ : State} {g : Vector (BitVec 64) 31} {sp : BitVec 64}
+    {fl : Option (BitVec 4)} {V : Bytes}
+    (x : LogicalShift.Eon.Fields)
+    (mem : E.code pc w) (nextMem : E.code nextPC nextW) (hw : Continues w)
+    (nr : CardNoRetry.NonRaiserWord w = true)
+    (hnext : pc + 4#64 = nextPC)
+    (cf : classifyForm w = some LogicalShift.Eon.form)
+    (enc : LogicalShift.Eon.data.encode x = w)
+    (hgood : LogicalShift.bad (LogicalShift.Eon.operands x) = false) :
+    Contract E pc nextPC (atState s₀ g sp fl V)
+      (atState s₀ (g.setIfInBounds (LogicalShift.Eon.operands x).Rd.toNat
+        (LogicalShift.result .LogicalOp_EOR true (LogicalShift.Eon.operands x) (KitL1.onGpr g)).1)
+        sp fl V) :=
+  Timed.forget (stepEonRegTimed good det x mem nextMem hw nr hnext cf enc hgood)
+
 theorem stepRbitTimed {E : Env} (good : E.Safe) (det : CodeDet E.code)
     {pc nextPC : BitVec 64} {w nextW : BitVec 32}
     {s₀ : State} {g : Vector (BitVec 64) 31} {sp : BitVec 64}

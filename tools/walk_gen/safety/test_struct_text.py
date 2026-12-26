@@ -381,13 +381,13 @@ class StructTextTests(unittest.TestCase):
             (TOKEN, both, ("subsShift", 1, 0, 1, 0, 0, 31), ("condBranch", 2, 0), load, end))
         # Two more messages name a limit of the tool. The code is what gcc 13.3 -O2 makes of these C functions:
         # if (a->tv_sec != b->tv_sec) return a->tv_sec < b->tv_sec; return a->tv_nsec < b->tv_nsec;
-        # return a->len;  (a packed struct with a 16-bit number at offset 1)
+        # return __atomic_load_n(&a->ready, __ATOMIC_ACQUIRE);
         limits = (
             ("  struct timespec size 16 [tv_sec : I64 @ 0, tv_nsec : I64 @ 8]\n",
              "(a : roStruct timespec @ x0) (b : roStruct timespec @ x1) returns U32 @ x0", 0xf9400003, 0xf9400022, 0xeb02007f,
              0x54000081, 0xf9400402, 0xf9400420, 0xeb00005f, 0x1a9fa7e0, 0xd65f03c0),
-            ("  struct Packed size 4 align 1 [tag : U8 @ 0, low : U8 @ 1, high : U8 @ 2]\n",
-             "(a : roStruct Packed @ x0) returns U32 @ x0", 0x78401000, 0xd65f03c0))
+            ("  struct Flag size 8 [ready : U32 @ 0, value : U32 @ 4]\n",
+             "(a : roStruct Flag @ x0) returns U32 @ x0", 0x88dffc00, 0xd65f03c0))
         refusals = re.findall(r"(?m)^\| `([^`]+)` \|", section)
         self.assertEqual(len(refusals), len(programs) + len(limits))
         for words, (structs, header, *code) in zip(refusals[len(programs):], limits):
@@ -395,7 +395,11 @@ class StructTextTests(unittest.TestCase):
                 message = run(author(structs, header), *code)[1]
                 self.assertTrue(message.startswith("Tool limit or unsupported input at generate."), message)
                 self.assertIn(words, message)
-        self.assertIn("f[0] 0x78401000", message)  # LDURH.
+        self.assertIn("f[0] 0x88dffc00", message)  # LDAR.
+        # return a->len;  (a packed struct with a 16-bit number at offset 1): gcc 13.3 -O2 gives one LDURH.
+        packed = "  struct Packed size 4 align 1 [tag : U8 @ 0, low : U8 @ 1, high : U8 @ 2]\n"
+        message = run(author(packed, "(a : roStruct Packed @ x0) returns U32 @ x0"), 0x78401000, 0xd65f03c0)[1]
+        self.assertIn("one register receives bytes 1 to 2 of a", message)
         for words, (structs, header, *ops) in zip(refusals, programs):
             with self.subTest(words):
                 message = run(author(structs, header), *ops)[1]

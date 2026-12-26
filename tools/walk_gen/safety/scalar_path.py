@@ -154,7 +154,7 @@ def _reduce(program, interface, index, taken, frame=None, outputs=None, calls=No
             raise Gap(word, step.tag, "model", "expected a register or NZCV result")
         if row.tag in ("adr", "adrp") or (
                 row.tag in ("addImm", "subImm", "addsImm", "subsImm") and row.fields[2] == 31
-                or row.tag in ("addExtend", "addsExtend", "subsExtend") and row.fields[4] == 31):
+                or row.tag in ("addExtend", "addsExtend", "subExtend", "subsExtend") and row.fields[4] == 31):
             raise Gap(word, step.tag, "model", address_reason(step.tag))
         operands = dict(values)
         missing = step.reads - values.keys()
@@ -198,9 +198,9 @@ def _reduce(program, interface, index, taken, frame=None, outputs=None, calls=No
             arguments.clear()
             proof.append(f"have {target} := by")
             start = len(proof)
-            if taken is not None or i and not step.reads or "BitVec.setWidth 32" in raw:
+            if taken is not None or i and not step.reads or "BitVec.setWidth 32" in raw or any(program.rows[w].tag == "smulh" for w in words[:i]):
                 # Check instruction conversion independently of the full snapshot chain.
-                # With W registers or a constant, Lean would reduce all steps before this one.
+                # With W registers, a constant or a signed product before it, Lean would reduce all steps before this one.
                 abstract = {r: f"baseRegs[{r}]" for r in step.reads}
                 sp = _at(i) + ".sp" if i else "s.regs.SP_EL0"
                 rhs, rule = reduce(word, row, "baseRegs", abstract, flags="fl", sp=sp)

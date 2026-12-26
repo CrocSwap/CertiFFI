@@ -85,7 +85,8 @@ def logical_shift(row, g, values):
     sf, shift, rm, amount, rn, rd = row.fields
     name, op, inv, symbol = {
         "andShift": ("And", "AND", "false", "&&&"), "orr": ("Orr", "ORR", "false", "|||"),
-        "eorShift": ("Eor", "EOR", "false", "^^^"), "bic": ("Bic", "AND", "true", "&&& ~~~"),
+        "eorShift": ("Eor", "EOR", "false", "^^^"), "eonShift": ("Eon", "EOR", "true", "^^^ ~~~"),
+        "bic": ("Bic", "AND", "true", "&&& ~~~"),
         "bicsShift": ("Bics", "AND", "true", "&&& ~~~"),
         "orn": ("Orn", "ORR", "true", "||| ~~~"), "andsShift": ("Ands", "AND", "false", "&&&"),
     }[row.tag]
@@ -153,7 +154,7 @@ def multiply(row, g, values):
     tag, f = row.tag, row.fields
     name = f"Multiply.{tag.capitalize()}"
     machine = f"mulVal ({name}.op {_fields(f)}) ({name}.operands {_fields(f)}) {g}"
-    high = tag == "umulh"
+    high = tag in ("umulh", "smulh")
     wide = tag not in ("madd", "msub") or f[0]
     full = high or (tag in ("madd", "msub") and wide)
     rm, rn = f[0] if high else f[-4], f[-2]
@@ -162,7 +163,7 @@ def multiply(row, g, values):
     def expr(v):
         def integer(r, sf):
             x = _read(v, r, sf)
-            if tag == "smaddl":
+            if tag in ("smaddl", "smulh"):
                 return f"(BitVec.toInt {x})"
             return f"(BitVec.toNat {x} : Int)"
 
@@ -173,6 +174,19 @@ def multiply(row, g, values):
         total = f"{integer(ra, wide)} {op} {product}"
         return _extend(wide, f"ArmFull.Functions.integer_subrange ({total}) {63 if wide else 31} 0")
     return _equation(g, machine, expr, values, [rn, rm, ra])
+
+
+def divide(row, g, values):
+    """`x / y` for UDIV, `x.sdiv y` for SDIV. By 0 both give 0, and the smallest number `sdiv` -1 is itself."""
+    sf, rm, rn, _ = row.fields
+    signed = row.tag == "sdiv"
+    machine = (f"CertiFFI.Card.Walk.Divide.value {str(not signed).lower()} "
+               f"(Divide.{row.tag.capitalize()}.operands {_fields(row.fields)}) {g}")
+
+    def expr(v):
+        x, y = _read(v, rn, sf), _read(v, rm, sf)
+        return _extend(sf, f"BitVec.sdiv ({x}) ({y})" if signed else f"{x} / {y}")
+    return _equation(g, machine, expr, values, [rn, rm])
 
 
 # Bits kept by each extension option, and whether it repeats the sign.
@@ -200,10 +214,11 @@ def extension_rule(sf, option):
 
 def extended(row, g, values, sp):
     sf, rm, option, shift, rn, _ = row.fields
-    sub = row.tag == "subsExtend"
+    sub = row.tag in ("subExtend", "subsExtend")
     flag, op = ("true", "-") if sub else ("false", "+")
     w = 64 if sf else 32
-    form = {"addExtend": "Add", "addsExtend": "Adds", "subsExtend": "Subs"}[row.tag]
+    form = {"addExtend": "Add", "addsExtend": "Adds",
+            "subExtend": "Sub", "subsExtend": "Subs"}[row.tag]
     operands = f"(AddSubExtend.{form}.operands {_fields(row.fields)})"
     machine = f"(extendedValue {flag} {operands} {g} {sp}).1"
 

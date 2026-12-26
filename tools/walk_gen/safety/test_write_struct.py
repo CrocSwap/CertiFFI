@@ -248,7 +248,8 @@ class Refused(unittest.TestCase):
     def test_refusals_of_the_shared_parts(self):
         """Loop, call, udiv, sdiv, stlr, ldadd: the words come from tools for other forms; here they must help the user of this one."""
         for want, code in (("has a loop", [0x71000421, 0x54FFFFE1, 0xB9000801, RET]), ("calls another function", [0x94000002, RET, RET]),
-                           ("udiv", [0x1AC20821, RET]), ("sdiv", [0x1AC20C21, RET]), ("atomic or exclusive", [0x889FFC01, RET]),
+                           ("an unsigned division (udiv)", [0x1AC10821, 0xB9000801, RET]), ("a signed division (sdiv)", [0x1AC10C21, 0xB9000801, RET]),
+                           ("atomic or exclusive", [0x889FFC01, RET]),
                            ("ldadd", [0xB8210002, RET]), ("(strPre) also moves the register", [0xB8004C01, RET]),
                            ("(stpPre) also moves the register", [0x29810401, RET]), ("(ldpPost) also moves", [0x28C10801, 0xB9000801, RET]),
                            ("(adrp) takes the address of data", [0x90000002, *SET_CODE]), ("uses the stack", [0xD10043FF, *SET_CODE]),

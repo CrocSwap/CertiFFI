@@ -172,6 +172,18 @@ class MapTests(unittest.TestCase):
         self.assertEqual(plan([copy_bound, *body], abi).program.skeleton.counter, 3)
         self.refuse(body, replace(abi, end=True), "loop bound disagrees with endAt x2")
 
+    def test_sixteen_bit_fill(self):
+        """gcc, `for (i < n) d[i] = v` with uint16_t: STRH before the pointer moves by one element."""
+        def fill(store):
+            return [("andImm", 0, 0, 0, 15, 2, 2), ("cbz", 1, 6, 1), ("orr", 1, 0, 0, 0, 31, 3), ("addShift", 1, 0, 1, 1, 0, 0),
+                    store, compare(3, 0), ("condBranch", -2, 1), ("ret", 30)]
+        abi = shape("wo", 16, Operand(1, "scalar", 16, 2), bound=1)
+        self.assertEqual(result_term(plan(fill(("strhPost", 2, 3, 2)), abi)), "List.replicate xs.count (xs.v1 : BitVec 16)")
+        self.assertIn("0#16", result_term(plan(fill(("strhPost", 2, 3, 31))[1:], shape("wo", 16, bound=1))))
+        self.refuse(fill(("strhPost", 4, 3, 2)), abi,  # It would leave out every second element.
+                    "zero-trip branch does not establish the loop bound")
+        self.refuse(fill(("strhPre", 2, 3, 2)), abi, "moves the pointer first")
+
     def test_end_pointer_counts_bytes(self):
         for size in (4, 8):
             abi = shape("wo", size * 8, Operand(1, "scalar", size * 8, 1), end=True)

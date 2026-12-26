@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 """One recorded scalar memory step. No loop or instruction-order assumptions."""
-from ..emit_block import SIGNED_OFFSETS
+from ..emit_block import OFFSET_LOADS, SIGNED_OFFSETS
 from .transfer import memory
 from .loop_skeleton import Unsupported
 from . import word_checks
@@ -21,8 +21,9 @@ EXTENDS_FOLD = ("extends an element with its sign, and the load does not advance
 EXTENDS_PRE = ("extends an element with its sign and moves the pointer before it reads (pre-index). This form is not "
                "supported. A sum or a search over the same elements is supported if the load advances the pointer "
                "after it reads (post-index). In C this comes from a signed element type, for example int8_t")
-SUPPORTED = EXTENDED | SIGNED | {"sturb"} | frozenset(("ldrbReg", "strbReg", "ldrbPost", "ldrhPost", "strbPost", "ldrbU", "strbU",
-                       "ldrhU", "strhU", "ldrU", "strU", "ldur", "stur", "ldrReg", "ldrPost", "strPost", "strPre"))
+SUPPORTED = EXTENDED | SIGNED | frozenset(OFFSET_LOADS) | {"sturb", "sturh"} | frozenset(("ldrbReg", "strbReg", "ldrbPost", "ldrhPost", "strbPost", "ldrbU", "strbU",
+                       "ldrhU", "strhU", "ldrU", "strU", "ldur", "stur", "ldrReg", "ldrPost", "strPost", "strPre",
+                       "ldrPre", "ldrbPre", "ldrhPre", "strbPre", "strhPre", "strhPost"))
 # The common prologue and epilogue of a function that saves only its return address.
 LINK = {"strPre": (1, 496, 31, 30), "ldrPost": (1, 16, 31, 30)}
 
@@ -41,13 +42,13 @@ def access(row, *, frame=False):
     if row.tag not in SUPPORTED:
         raise Unsupported(f"no recorded scalar step for {row.tag}")
     rn, size, (rt,), off, wb = memory(row)
-    if row.tag in EXTENDED | SIGNED - SIGNED_POST | {"sturb"}:
+    if row.tag in EXTENDED | frozenset(OFFSET_LOADS) | SIGNED - SIGNED_POST | {"sturb", "sturh"}:
         if off is None and row.fields[-4] not in (2, 3, 6, 7):
             raise Unsupported("reserved register offset")
         return rn, size, rt, off, wb
     if row.tag == "ldrhPost" or row.tag in SIGNED_POST:
         return rn, size, rt, off, wb
-    zero = rt == 31 and row.tag in ("strPost", "strU", "strhU", "strbU", "strbPost")
+    zero = rt == 31 and row.tag in ("strPost", "strU", "strhU", "strbU", "strbPost", "strbPre", "strhPre", "strhPost")
     link = rn == 31 and row.fields == LINK.get(row.tag)
     slot = frame and size == 8 and (link or row.tag in ("ldrU", "strU", "ldur", "stur"))
     if row.tag in LINK and (rn == 31 or row.tag == "strPre") and not (frame and link):
@@ -184,7 +185,7 @@ def step(row, word, *, pre, post, address, addr_eq, span, perm, data=None,
                 method = "IndexedLoad"
                 fields = f"(IndexedRead.{row.tag} {fields})"
         side += [width, al, permission]
-    elif row.tag in SIGNED_OFFSETS:
+    elif row.tag in OFFSET_LOADS:
         method = "OffsetLoad"
         fields = f"(OffsetRead.{row.tag} {fields})"
         side = [f"({addr_eq})", hsp, width, permission, al]

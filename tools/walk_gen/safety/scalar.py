@@ -37,11 +37,13 @@ def operation(i, row, g, values, *, sp="s.regs.SP_EL0", pc=None, flags="flags"):
             return product, f"Scalar.mulX {g} {rm} {rn} {rd} (by decide) (by decide)"
         return (f"{values[ra]} + {product}",
                 f"Scalar.maddX {g} {rm} {ra} {rn} {rd} (by decide) (by decide) (by decide)")
-    if t in ("madd", "msub", "smaddl", "umaddl", "umulh"):
+    if t in ("madd", "msub", "smaddl", "umaddl", "umulh", "smulh"):
         return scalar_value.multiply(row, g, values)
+    if t in ("udiv", "sdiv"):
+        return scalar_value.divide(row, g, values)
     if t in ("adr", "adrp"):
         return scalar_value.address(row, g, values, pc, sp)
-    if t in ("addExtend", "addsExtend", "subsExtend"):
+    if t in ("addExtend", "addsExtend", "subExtend", "subsExtend"):
         return scalar_value.extended(row, g, values, sp)
     if t in bitfield_value.TAGS:
         return bitfield_value.operation(i, row, g, values)
@@ -51,7 +53,7 @@ def operation(i, row, g, values, *, sp="s.regs.SP_EL0", pc=None, flags="flags"):
         return scalar_value.wide(i, row, g, values)
     if t in ("andImm", "andsImm", "orrImm", "eorImm"):
         return scalar_value.logical_immediate(row, g, values)
-    if t in ("orr", "orn", "eorShift", "andShift", "andsShift", "bicsShift", "bic"):
+    if t in ("orr", "orn", "eorShift", "eonShift", "andShift", "andsShift", "bicsShift", "bic"):
         if t == "orr" and f[:2] == (1, 0) and f[3:5] == (0, 31) and f[2] < 31:
             return values[f[2]], f"Transfer.copyX {g} {f[2]} {f[-1]} (by decide)"
         return scalar_value.logical_shift(row, g, values)
@@ -219,7 +221,7 @@ def reduce(program, index, words, entry, structs=None):
             raise Gap(word, step.tag, "model", "expected a register or NZCV result")
         if row.tag in ("adr", "adrp") or (
                 row.tag in ("addImm", "subImm", "addsImm", "subsImm") and row.fields[2] == 31
-                or row.tag in ("addExtend", "addsExtend", "subsExtend") and row.fields[4] == 31):
+                or row.tag in ("addExtend", "addsExtend", "subExtend", "subsExtend") and row.fields[4] == 31):
             raise Gap(word, step.tag, "model", address_reason(step.tag))
         operands = dict(values)
         missing = step.reads - values.keys()

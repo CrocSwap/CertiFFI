@@ -33,6 +33,8 @@ class ScalarForms(unittest.TestCase):
                 with self.subTest(sf=sf, opt=opt):
                     self.check_form(("addExtend", sf, 31, opt, 4, 31, 31), [31], [31], "AddExtendSp")
                     self.check_form(("addExtend", sf, 9, opt, 0, 31, 9), [31, 9], [9], "AddExtendGpr")
+                    self.check_form(("subExtend", sf, 31, opt, 4, 31, 31), [31], [31], "SubExtendSp")
+                    self.check_form(("subExtend", sf, 9, opt, 0, 31, 9), [31, 9], [9], "SubExtendGpr")
                     self.check_form(("subsExtend", sf, 31, opt, 1, 31, 31), [31], [],
                                     "SubsExtend", flags_out=True)
                     self.check_form(("subsExtend", sf, 4, opt, 2, 7, 5), [4, 7], [5],
@@ -42,6 +44,29 @@ class ScalarForms(unittest.TestCase):
         for tag, prefix in (("smaddl", ()), ("umaddl", ()), ("msub", (0,)), ("msub", (1,))):
             self.check_form((tag, *prefix, 4, 6, 2, 4), [4, 6, 2], [4], tag.capitalize())
             self.check_form((tag, *prefix, 31, 31, 2, 31), [2], [], tag.capitalize())
+
+    def test_division(self):
+        for sf in (0, 1):
+            for tag, unsigned in (("udiv", "true"), ("sdiv", "false")):
+                source = self.check_form((tag, sf, 4, 6, 5), [4, 6], [5], tag.capitalize())
+                self.assertIn(f"Walk.Divide.value {unsigned} (Divide.{tag.capitalize()}.operands", source)
+                self.assertIn("import CertiFFI.Card.Walk.OpStepScalar", source)
+                self.check_form((tag, sf, 31, 6, 31), [6], [], tag.capitalize())
+            source = self.check_form(("eonShift", sf, 1, 4, 3, 6, 5), [4, 6], [5], "EonReg")
+            self.assertIn("LogicalShift.result .LogicalOp_EOR true", source)
+        self.check_form(("smulh", 4, 6, 5), [4, 6], [5], "Smulh")
+
+    def test_division_values(self):
+        from .scalar import operation
+        values = {1: "x", 2: "y"}
+        def value(*op):
+            return operation(0, listing(op, ("ret", 30))[0], "g", values)[0]
+        self.assertEqual(value("udiv", 1, 2, 1, 0), "x / y")
+        self.assertEqual(value("sdiv", 1, 2, 1, 0), "BitVec.sdiv (x) (y)")
+        self.assertEqual(value("udiv", 0, 2, 1, 0),
+                         "BitVec.setWidth 64 ((BitVec.setWidth 32 x) / (BitVec.setWidth 32 y))")
+        self.assertEqual(value("sdiv", 1, 31, 1, 0), "BitVec.sdiv (x) (0#64)")
+        self.assertEqual(value("eonShift", 1, 0, 2, 0, 1, 0), "x ^^^ ~~~ y")
 
     def test_reverse16(self):
         for sf, shape in ((0, ".W16"), (1, ".X16")):

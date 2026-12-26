@@ -219,6 +219,26 @@ def OffsetRead.ldrswU (x : LdrswImmU.Fields) : OffsetRead :=
         · exact ⟨true, rfl⟩
         · cases h⟩
 
+def OffsetRead.ldurb (x : Ldurb.Fields) : OffsetRead :=
+  ⟨Ldurb.form, Ldurb.data, rfl, x, Ldurb.dsz x, Ldurb.regsz x, false,
+    x.Rn, x.Rt, Ldurb.offset x, 4614, [4619, 4620, 4621], by
+      intro c hc
+      rcases List.mem_cons.mp hc with rfl | h
+      · exact ⟨false, rfl⟩
+      · rcases List.mem_cons.mp h with rfl | h
+        · exact ⟨true, rfl⟩
+        · cases h⟩
+
+def OffsetRead.ldurh (x : Ldurh.Fields) : OffsetRead :=
+  ⟨Ldurh.form, Ldurh.data, rfl, x, Ldurh.dsz x, Ldurh.regsz x, false,
+    x.Rn, x.Rt, Ldurh.offset x, 4614, [4622, 4623, 4624], by
+      intro c hc
+      rcases List.mem_cons.mp hc with rfl | h
+      · exact ⟨false, rfl⟩
+      · rcases List.mem_cons.mp h with rfl | h
+        · exact ⟨true, rfl⟩
+        · cases h⟩
+
 def OffsetRead.ldursb (x : Ldursb.Fields) : OffsetRead :=
   ⟨Ldursb.form, Ldursb.data, rfl, x, Ldursb.dsz x, Ldursb.regsz x, true,
     x.Rn, x.Rt, Ldursb.offset x, 4614, [4625, 4626, 4627], by

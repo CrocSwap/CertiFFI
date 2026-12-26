@@ -255,7 +255,7 @@ class Acceptance(unittest.TestCase):
         text = head + "def f (t : T) (n : U32) : T := t.with_b n\ncertify Demo.f (t : rwStruct T @ x0) (n : U32 @ x1) returns void frame 0 keeps abi\n  models f\n"
         ret = 0xD65F03C0
         cases = dict(null=[0xB4000040, 0xB9000801, ret], no_field=[0xB9000C01, ret], size=[0xF9000401, ret], part=[0x79001001, ret],
-                     moved=[0x91002000, 0xB9000001, ret], loop=[0x71000421, 0x54FFFFE1, 0xB9000801, ret], division=[0x1AC20821, ret],
+                     moved=[0x91002000, 0xB9000001, ret], loop=[0x71000421, 0x54FFFFE1, 0xB9000801, ret], division=[0x1AC10821, 0xB9000801, ret],
                      nothing_written=[ret], address=[0xF9000000, ret], call=[0x94000002, ret, ret], vector=[0xFD400000, ret])
         want = dict(null="does not allow NULL", no_field="Byte 12 is in no field", size="writes bytes 8 to 15", part="only a part of the field b",
                     moved="first adds 8 to the address", loop="has a loop", division="unsigned division", nothing_written="never writes t",

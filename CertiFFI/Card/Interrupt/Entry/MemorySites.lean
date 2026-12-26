@@ -95,6 +95,7 @@ def narrowForm (w : Nat) : Option (String × List (Nat × Nat) × List Nat) :=
   | 0xb9800000 => some ("LdrswImmU",imm,[])
   | _ => match w &&& 0xffe00c00 with
     | 0x78400400 => some ("LdrhImmPost",short,[4483,4484,4485])
+    | 0x78000400 => some ("StrhImmPost",short,[4537,4538,4539])
     | 0x38600800 => some ("LdrbReg",reg,[4551,4552,4553])
     | 0x78600800 => some ("LdrhReg",reg,[4554,4555,4556])
     | 0x38a00800 | 0x38e00800 => some ("LdrsbReg",(22,1) :: reg,[4557,4558,4559])
@@ -108,6 +109,9 @@ def narrowForm (w : Nat) : Option (String × List (Nat × Nat) × List Nat) :=
     | 0xb8800000 => some ("Ldursw",short,[4631,4632,4633])
     | 0xb8000000 | 0xf8000000 => some ("Stur",(30,1) :: short,[4637,4638,4639])
     | 0x38000000 => some ("Sturb",short,[4640,4641,4642])
+    | 0x78000000 => some ("Sturh",short,[4643,4644,4645])
+    | 0x38400000 => some ("Ldurb",short,[4619,4620,4621])
+    | 0x78400000 => some ("Ldurh",short,[4622,4623,4624])
     | _ => none
 
 /-- Infer the candidate form and operands. The kernel checks selection, fields,
@@ -128,6 +132,7 @@ elab "memory_site " h:ident ", " span:term ", " c:term : tactic => withMainConte
     pure ("LdrhImmU",[(10,12),(5,5),(0,5)])
   else if code == 0x39400000 then pure ("LdrbImmU",[(10,12),(5,5),(0,5)])
   else if code == 0x29400000 then pure ("LdpOffset",[(31,1),(15,7),(10,5),(5,5),(0,5)])
+  else if code == 0xa9c00000 then pure ("LdpPre",[(31,1),(15,7),(10,5),(5,5),(0,5)])
   else if code == 0xa8800000 then pure ("StpPost",[(31,1),(15,7),(10,5),(5,5),(0,5)])
   else if w &&& 0xffe00c00 == 0x38400400 || w &&& 0xffe00c00 == 0x38000400 then
     pure (if code == 0x38400000 then "LdrbImmPost" else "StrbImmPost",[(12,9),(5,5),(0,5)])
@@ -179,7 +184,7 @@ elab "memory_site " h:ident ", " span:term ", " c:term : tactic => withMainConte
     let tc := id "tc"
     let off := id "offset"
     let post := quote (name == "LdpPost" || name == "StpPost")
-    let wb := quote (name == "LdpPost" || name == "StpPre" || name == "StpPost")
+    let wb := quote (name == "LdpPost" || name == "LdpPre" || name == "StpPre" || name == "StpPost")
     let shift := id "shiftOf"
     let rs := id "regsz"
     let q ← if indexed && load then

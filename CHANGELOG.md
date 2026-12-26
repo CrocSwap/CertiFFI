@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **The tool knows more instructions**: division by a value in a register (`UDIV`, `SDIV`), `SMULH`, `EON`, `SUB` with a
+  widened register, `LDURB`, `LDURH` and `STURH`. If a function divides, the pass message says what the processor does where C
+  promises nothing: dividing by 0 gives 0, and the smallest signed number divided by -1 gives itself. Loops that fill an array
+  of 16-bit elements with `STRH W2, [X3], #2`, as gcc makes them, are now accepted. In loops that write an array, division,
+  `SMULH`, `EON` and `SUB` with a widened register are still refused. Loads and stores that move the pointer first,
+  such as `LDR X2, [X1, #8]!`, have their proofs now, but no kind of function accepts them yet.
+  Functions that write a struct still refuse `UDIV` and `SDIV`.
 - **The tool can now check functions that write one struct, but it does not call the result a pass yet.** The function
   may read and change the fields, take numbers and return a number. It may also store single bytes in one array of bytes
   that a field of the struct points to. It may have branches, but no loop, call or stack frame, and only one struct

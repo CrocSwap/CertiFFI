@@ -198,6 +198,7 @@ elab "replay_row" : tactic => withMainContext do
   | ``Listing.Op.ret => evalTactic (← `(tactic| exact fun _ => .inl (.ret (by decide +kernel))))
   | ``Listing.Op.condBranch => evalTactic (← `(tactic| exact fun _ => .inl (.cond (by decide +kernel))))
   | ``Listing.Op.stpPre => evalTactic (← `(tactic| (intro E P p recd; right; stp_pre_site recd)))
+  | ``Listing.Op.ldpPre => evalTactic (← `(tactic| (intro E P p recd; right; ldp_pre_site recd)))
   | ``Listing.Op.ldpPost => evalTactic (← `(tactic| (intro E P p recd; right; ldp_post_site recd)))
   | ``Listing.Op.ldp | ``Listing.Op.stp | ``Listing.Op.ldrU | ``Listing.Op.strU
   | ``Listing.Op.ldrPost | ``Listing.Op.strPost | ``Listing.Op.ldur | ``Listing.Op.stpPost
@@ -220,11 +221,27 @@ elab "replay_row" : tactic => withMainContext do
           <;> exact (BitVec.add_zero _).symm)))
   | ``Listing.Op.ldrhU | ``Listing.Op.strhU | ``Listing.Op.ldrhPost | ``Listing.Op.ldrsbU
   | ``Listing.Op.ldrshU | ``Listing.Op.ldrswU | ``Listing.Op.ldursb | ``Listing.Op.ldursh
-  | ``Listing.Op.ldursw | ``Listing.Op.stur | ``Listing.Op.sturb =>
+  | ``Listing.Op.ldursw | ``Listing.Op.ldurb | ``Listing.Op.ldurh | ``Listing.Op.stur | ``Listing.Op.sturb
+  | ``Listing.Op.sturh | ``Listing.Op.strhPost =>
     evalTactic (← `(tactic| offset_row))
   | ``Listing.Op.strPre =>
     let x ← PrettyPrinter.delab (← withTransparency .all (whnf op)).appArg!
-    evalTactic (← `(tactic| str_pre_row $x))
+    evalTactic (← `(tactic| str_pre_row IsaWitness.Forms.Impl.Forms.LoadStore.StrImmPre [4522,4523,4524] $x))
+  | ``Listing.Op.strbPre =>
+    let x ← PrettyPrinter.delab (← withTransparency .all (whnf op)).appArg!
+    evalTactic (← `(tactic| str_pre_row IsaWitness.Forms.Impl.Forms.LoadStore.StrbImmPre [4531,4532,4533] $x))
+  | ``Listing.Op.strhPre =>
+    let x ← PrettyPrinter.delab (← withTransparency .all (whnf op)).appArg!
+    evalTactic (← `(tactic| str_pre_row IsaWitness.Forms.Impl.Forms.LoadStore.StrhImmPre [4540,4541,4542] $x))
+  | ``Listing.Op.ldrPre =>
+    let x ← PrettyPrinter.delab (← withTransparency .all (whnf op)).appArg!
+    evalTactic (← `(tactic| ldr_pre_row IsaWitness.Forms.Impl.Forms.LoadStore.LdrImmPre [4468,4469,4470] $x))
+  | ``Listing.Op.ldrbPre =>
+    let x ← PrettyPrinter.delab (← withTransparency .all (whnf op)).appArg!
+    evalTactic (← `(tactic| ldr_pre_row IsaWitness.Forms.Impl.Forms.LoadStore.LdrbImmPre [4477,4478,4479] $x))
+  | ``Listing.Op.ldrhPre =>
+    let x ← PrettyPrinter.delab (← withTransparency .all (whnf op)).appArg!
+    evalTactic (← `(tactic| ldr_pre_row IsaWitness.Forms.Impl.Forms.LoadStore.LdrhImmPre [4486,4487,4488] $x))
   | ``Listing.Op.ldrReg | ``Listing.Op.strReg | ``Listing.Op.ldrbReg | ``Listing.Op.strbReg
   | ``Listing.Op.ldrhReg | ``Listing.Op.strhReg | ``Listing.Op.ldrsbReg | ``Listing.Op.ldrshReg
   | ``Listing.Op.ldrswReg => evalTactic (← `(tactic| indexed_row))

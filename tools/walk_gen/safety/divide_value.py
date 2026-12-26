@@ -2,7 +2,7 @@
 
 LIBRARY = "CertiFFI.Card.Entry.CallSafety.DivideValue"
 COMPARE = "CertiFFI.Card.Entry.CallSafety.CompareValue"
-PRODUCTS = ("umaddl", "smaddl", "umulh", "msub")
+PRODUCTS = ("umaddl", "smaddl", "umulh", "smulh", "msub")
 # Arithmetic on constants. Lean computes these without unfolding the numbers.
 GROUND = ", ".join([*(f"BitVec.reduce{x}" for x in (
     "SetWidth", "SignExtend", "AllOnes", "HShiftLeft", "ShiftLeft", "ShiftLeftZeroExtend", "ShiftLeftShiftLeft",
@@ -21,7 +21,7 @@ CONSTANTS = _rules("shiftNumber", "constantLast", "addProduct", "productAdd", "p
 # A negative factor. This waits until the divisions are found.
 NEGATIVE = _rules("negativeProduct", "addNegative", "negativeAdd")
 # The products of the machine as products of bit vectors, before anything rewrites their factors.
-MACHINE = (_rules("byteField", "halfField", "umulh", "umaddl", "smaddl", "msub64", "msub32", "madd32")
+MACHINE = (_rules("byteField", "halfField", "umulh", "smulh", "umaddl", "smaddl", "msub64", "msub32", "madd32")
            + f", Sail.BitVec.updateSubrange, Sail.BitVec.updateSubrange', {GROUND}, "
            "BitVec.zero_add, BitVec.add_zero, BitVec.zero_or, BitVec.or_zero, BitVec.sub_zero, BitVec.setWidth_eq")
 # One product, one shift: join two shifts, and add a number that the multiplier had no room for.
@@ -71,7 +71,7 @@ def multiplies(rows):
     """Whether the code multiplies two registers into which it never loads a constant."""
     constants = {31, *(row.fields[-1] for row in rows if row.tag in ("movz", "movn", "movk")
                        or row.tag == "orrImm" and row.fields[-2] == 31)}
-    return any(constants.isdisjoint((row.fields[0] if row.tag == "umulh" else row.fields[-4], row.fields[-2]))
+    return any(constants.isdisjoint((row.fields[0] if row.tag in ("umulh", "smulh") else row.fields[-4], row.fields[-2]))
                for row in rows if row.tag in ("madd", *PRODUCTS))
 
 

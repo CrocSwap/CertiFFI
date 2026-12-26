@@ -45,5 +45,19 @@ macro "ldp_post_site " recd:ident : tactic =>
     rw [h.sp]
     <;> exact (BitVec.add_zero _).symm))
 
+/-- The pre-indexed load reads at the new base, on any base register. -/
+macro "ldp_pre_site " recd:ident : tactic =>
+  `(tactic| (
+    intro m a rel stop R ok h _
+    have valid := (show Access.Valid _ _ _ _ 8 from ($recd).access)
+    have span := valid.span
+    have clean := (show Access.Read _ _ _ from valid.permission).clean
+    memory_site h, span, clean
+    all_goals first
+      | exact alignedStack (valid.stack rfl)
+      | change CertiFFI.Card.Walk.OpStep.baseOf m.regs.gpr m.regs.SP_EL0 _ + _ = _
+        rw [h.gpr,h.sp]
+        <;> rfl))
+
 end CertiFFI.Card.Interrupt.Entry
 end

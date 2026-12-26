@@ -84,12 +84,13 @@ def memory(row):
         width = 4 << sf
         disp = signed(imm, 7)*width
         lanes = (rt, rt2)
-    elif t in ("ldrbU", "strbU", "ldrhU", "strhU", "ldrbPost", "ldrhPost", "strbPost"):
+    elif t in ("ldrbU", "strbU", "ldrhU", "strhU", "ldrbPost", "ldrhPost", "strbPost",
+               "strhPost", "ldrbPre", "ldrhPre", "strbPre", "strhPre"):
         imm, rn, rt = f
         width = 2 if t[3] == "h" else 1
-        disp = signed(imm, 9) if t.endswith("Post") else imm*width
+        disp = imm*width if t.endswith("U") else signed(imm, 9)
         lanes = (rt,)
-    elif t in ("ldrU", "strU", "ldur", "stur", "ldrPost", "strPost", "strPre"):
+    elif t in ("ldrU", "strU", "ldur", "stur", "ldrPost", "strPost", "strPre", "ldrPre"):
         sf, imm, rn, rt = f
         width = 4 << sf
         disp = imm*width if t.endswith("U") else signed(imm, 9)
@@ -97,15 +98,16 @@ def memory(row):
     elif t in _INDEX_BYTES:
         rn, rt = f[-2:]
         return rn, _INDEX_BYTES[t], (rt,), None, None
-    elif t in ("ldrsbU", "ldrshU", "ldrswU", "ldursb", "ldursh", "ldursw", "ldrsbPost", "ldrshPost", "ldrswPost"):
+    elif t in ("ldrsbU", "ldrshU", "ldrswU", "ldursb", "ldursh", "ldursw", "ldurb", "ldurh",
+               "ldrsbPost", "ldrshPost", "ldrswPost"):
         imm, rn, rt = f[-3:]
         kind = t[4] if t.endswith(("U", "Post")) else t[-1]
         width = {"b": 1, "h": 2, "w": 4}[kind]
         disp = imm*width if t.endswith("U") else signed(imm, 9)
         lanes = (rt,)
-    elif t == "sturb":
+    elif t in ("sturb", "sturh"):
         imm, rn, rt = f
-        return rn, 1, (rt,), signed(imm, 9), None
+        return rn, 2 if t == "sturh" else 1, (rt,), signed(imm, 9), None
     elif t in ("ldrReg", "strReg"):
         sf, _, _, _, rn, rt = f
         return rn, 4 << sf, (rt,), None, None
@@ -123,10 +125,6 @@ def writes(row, *, preserved=()):
     entry = TABLE.get(row.tag)
     if entry:
         return entry.writes(row, memory(row), preserved)
-    # Transfer analysis also handles forms without a recorded theorem.
-    if row.tag == "ldpPre":
-        rn, _, lanes, _, _ = memory(row)
-        return frozenset((set(lanes) - {31}) | {rn})
     raise ValueError(f"unsupported transfer {row.tag}")
 
 
