@@ -698,7 +698,7 @@ def _scalar(fn, model, words, rules, hidden, cases=1, *, helpers=(), types=(), f
             f"{BLOCK_CASES}) | ({opened}; simp [{rules}, {hidden}] <;> {SHORTENED}) "
             f"| ({opened}; (try simp [{model}, {conditions}]) <;> {ONE_BIT} <;> {BLOCK_CASES}) "
             # The last attempt, with the rotations turned. Bit by bit the same goal can take minutes.
-            + (f"| ({opened}; (try simp [{rules}]) <;> ({TURNED} <;> first | rfl | grind only); done) " if turned else "")
+            + (f"| ({opened}; (try simp [{rules}]) <;> ({TURNED} <;> first | with_reducible rfl | grind only); done) " if turned else "")
             # Without the names: bits of an argument and of its register are only equal if both are bits of the register.
             + (f"| (unfold {fn}.scalarValue; (try simp only [{plain}]); (try simp [{model}, {conditions}]) <;> {bits}) "
                if bits else "") +
