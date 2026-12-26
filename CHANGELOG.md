@@ -56,8 +56,8 @@
   model was right. What a pass means has not changed.
 - **Pass 1 can now prove `ntohs`, `ntohl` and a swap of all eight bytes on a plain number**, where the program
   exchanges the bytes with `rev16` or `rev`. Before, the two models of `ntohs` that we tried stayed open in pass 1.
-- **If Lean runs into its time limit on a function that takes only numbers, the message now shows the open goal.**
-  Before, it showed none. This works only for an author file with one certify line.
+- **If the default proof runs out of its budget on a function that takes only numbers, the message now shows the open
+  goal.** Before, it showed none. This works only for an author file with one certify line.
 - **A loop can now pass if one value counts up and another counts down**, each by one in every round.
 - **If the tool cannot show that a number of a loop stays in its range, the message now names what it could not
   show.** Before, it asked you to report a fault of the tool.
