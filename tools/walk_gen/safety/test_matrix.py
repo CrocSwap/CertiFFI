@@ -2417,8 +2417,16 @@ certify Demo.put (c : U @ x0) (x : U @ x1) returns x0 frame 0 keeps abi
         self.assertLess(text.index("(have joinedBits : "), text.index("only [put, field, joinedBits, "))
         self.assertEqual(matrix.JOINED.count("("), matrix.JOINED.count(")"))
         self.assertNotIn("joinedBits", self.proof("x &&& 15"))
-        # The same function written with `++` has no shift.
-        self.assertIn(self.STEP, self.proof("(x.extractLsb' 0 32 ++ x.extractLsb' 32 32 :)"))
+
+    def test_models_that_only_join(self):
+        """ntohs written with `++` has no shift. What passes without the step still passes: the step comes after it."""
+        joined = "(x.extractLsb' 0 32 ++ x.extractLsb' 32 32 :)"
+        plain, text = self.proof("x &&& 15").strip(), self.proof(joined).strip()
+        regular = plain.removeprefix("by all_goals ")
+        self.assertTrue(text.startswith(f"by all_goals first | (({regular}); done) | (unfold Demo.put.scalarValue; "))
+        self.assertTrue(text.endswith(f") | ({regular})"))
+        self.assertEqual(text.count(self.STEP), 1)
+        self.assertNotIn(self.STEP, self.proof(joined, short=True))
 
     def test_tables(self):
         """sqlite3Get4byte: four bytes of a table, joined. The last step leaves the same goal as without this one."""
