@@ -2924,7 +2924,7 @@ def run_case(elf, source_file, attempt, out, ns, gen, result, by_hand=False):
                                            (out / "Author.lean").read_text(), text, result["author_errors"])
             if kind == "struct" and result.get("value_goals"):
                 result["structs"]["bytes"] = struct_text.shown_bytes(interfaces[name], result["value_goals"])
-                if "author_errors" in result:
+                if "author_errors" in result and attempt == 1 and not by_hand:  # Else the proof is the author's own.
                     result["structs"]["null_goals"] = struct_text.null_goals(
                         interfaces[name], (out / result["author_errors"]).read_text(errors="replace"), result["value_goals"])
             elif kind == "struct" and "author_errors" in result:
