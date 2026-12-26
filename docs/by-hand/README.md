@@ -22,7 +22,7 @@ This handbook is for an AI agent, or a person, who has a compiled function that 
 | Check and report | 11 | a line `CHECKED, NOT A PASS` and a letter |
 | Lean is stuck | 12 | |
 
-Ten complete examples of the long way are in [examples](examples), each with proof, example state and letter. Lean has checked all of them.
+Eleven complete examples of the long way are in [examples](examples), each with proof, example state and letter. Lean has checked all of them.
 
 | Example | Code | Shows |
 |---|---|---|
@@ -36,11 +36,13 @@ Ten complete examples of the long way are in [examples](examples), each with pro
 | [touch](examples/touch) | `q->seen += 1; if (q->slot) { q->slot->err = 3; return q->slot->pos; } return 0;` | the same with stores, and a pointer that may be NULL |
 | [sum](examples/sum) | `for (i = 0; i < l->count; i++) r += l->item[i];` | an array behind a pointer, with a loop |
 | [one](examples/one) | saves `x19`, keeps a local number, restores both | the function's own stack |
+| [bytesum](examples/bytesum) | one loop writes 8 bytes into an array on the stack, a second one adds them | a function that checks the stack guard of the compiler |
 
 Pages for one subject each:
 
 | Page | For |
 |---|---|
+| [stack-guard.md](stack-guard.md) | functions that check the stack guard of the compiler |
 | [followed-pointer.md](followed-pointer.md) | pointers and arrays whose address stands in a struct |
 | [single-steps.md](single-steps.md) | one proved step for each instruction |
 | [slow-proofs.md](slow-proofs.md) | Lean needs minutes, or does not come to an end |
@@ -118,7 +120,7 @@ If the tool answers `Tool limit or tool fault`, your proof was not judged. Don't
 
 ## 3. What a claim says, and what it never says
 
-A claim text is a Lean definition in `CertiFFI/Card/Entry/CallSafety/Claim.lean`, `StructClaim.lean` or `Works.lean`. Most have this form:
+A claim text is a Lean definition in `CertiFFI/Card/Entry/CallSafety/Claim.lean`, `StructClaim.lean`, `Works.lean` or `Guarded.lean`. Most have this form:
 
 > **If** the code is loaded at its address, the processor and the system are as the library's model wants them, and the caller supplies the memory that the text names, and x30 holds a return address below 2^55 outside the code, **then there is** a run without interruption that takes this many instructions, returns to that address, touches only the named data, and leaves this value.
 
