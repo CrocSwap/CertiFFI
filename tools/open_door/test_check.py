@@ -102,6 +102,19 @@ class CheckTests(unittest.TestCase):
             check.lean_command(self.dir, files)
         library.assert_called_once_with(files)
 
+    def test_only_the_head_of_a_file_imports(self):
+        """The word import in a comment or in later text is no import. No real import may be missed."""
+        for text, names in (("-- We import the numbers.\nimport IsaWitness.Two\n", ["IsaWitness.Two"]),
+                            ("/- import A /- import B -/ import C -/ module\nimport D\n", ["D"]),
+                            ("/- a -- b -/ import D\n-- /- a\nimport E\n", ["D", "E"]),
+                            ("import D import E\npublic meta import all F.G -- import H\n", ["D", "E", "F.G"]),
+                            ("public /- a -/ import -- b\n  D\n", ["D"]),
+                            ("module\nprelude\nimport D\n/-- We import X. -/\ntheorem t : True := trivial\nimport Y\n", ["D"]),
+                            ("import IsaWitness.«Two»\nimport «--a».B\nimport D", ["IsaWitness.Two", "«--a».B", "D"]),
+                            ('import D\ndef s := "import X"\n', ["D"]), ("def a := 1\n", []), ("", [])):
+            with self.subTest(text=text):
+                self.assertEqual(check.imports(text), names)
+
     def test_words_of_the_program_file(self):
         self.assertEqual(check.function(self.elf.read_bytes(), "f"), (PC, [ADD, RET]))
         self.assertEqual(self.ends(check.function, self.elf.read_bytes(), "g"), "ERROR: the program file has no function named g")

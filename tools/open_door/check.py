@@ -49,7 +49,7 @@ PARTS = ("Paths", "Proof", "Example")
 REFUSED = re.compile(r"#eval|(?<![\w.])(?:run_cmd|run_elab|run_meta|run_tac|by_elab|elab|elab_rules|macro|macro_rules|syntax|"
                      r"declare_syntax_cat|initialize|builtin_initialize|unsafe|implemented_by|extern|csimp|native_decide|"
                      r"bv_decide|axiom|sorry|admit)(?![\w.])|skipKernelTC|ofReduceBool")
-IMPORT = re.compile(r"\bimport\s+(?:all\s+)?([\w.«»']+)")
+HEAD = re.compile(r"\s*(?:(?:module|prelude)\b|(?:public\s+)?(?:meta\s+)?import\s+(?:all\s+)?((?:«[^»]*»|[\w.'!?])+))")
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 from tools.open_door import listing  # noqa: E402
@@ -82,6 +82,22 @@ def function(data, name):
     return value, list(struct.unpack_from(f"<{length // 4}I", data, offset))
 
 
+def imports(text):
+    """The modules that a Lean file imports. Like Lean, this reads only the head of the file, up to the first other word,
+    and passes over comments, which can be nested."""
+    plain, depth, at = [], 0, 0
+    while found := re.compile(r"/-|-/" if depth else r"«[^»]*»|/-|--[^\n]*").search(text, at):
+        if not depth:
+            plain += [text[at:found.start()], found[0] if found[0][0] == "«" else " "]
+        depth += {"/-": 1, "-/": -1}.get(found[0], 0)
+        at = found.end()
+    plain, names, at = "".join(plain) + ("" if depth else text[at:]), [], 0
+    while found := HEAD.match(plain, at):
+        names += [re.sub(r"«([\w.']*)»", r"\1", found[1])] if found[1] else []
+        at = found.end()
+    return names
+
+
 def current_library(files=()):
     """Stop unless the compiled library belongs to the sources of this checkout. `lake env` builds nothing, so without
     this an old library would be used in silence, for example after an update. `--no-build` only looks. The default target
@@ -95,7 +111,7 @@ def current_library(files=()):
                          "first. Only what has changed is built again; the first time this can take hours.")
     if status != 0:
         raise SystemExit("ERROR: lake build --no-build failed in this checkout:\n" + said)
-    more = sorted({m.replace("«", "").replace("»", "") for file in files for m in IMPORT.findall(file.read_text(encoding="utf-8"))
+    more = sorted({m for file in files for m in imports(file.read_text(encoding="utf-8"))
                    if m.split(".")[0] not in ("OpenDoor", "CertiFFI", "Init", "Std", "Lean", "Lake")})
     status, said = ask(*more) if more else (0, "")
     if status == 3:
