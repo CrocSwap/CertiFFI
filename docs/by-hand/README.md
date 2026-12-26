@@ -318,6 +318,8 @@ python3 -B -m tools.open_door.check --elf F --function NAME --dir work
 
 If you can't use `lake` there, add `--lean COMMAND`, a command that runs `lean` with the library and with `work` on its search path.
 
+With `--callee` every function, also a leaf, needs one of the six claims, for example `Calls ... f [] ...`; `Frame` or a statement that begins with for all is refused.
+
 It compiles your files. Then a program of its own reads only the compiled result, without your macros and notations: a new Lean kernel checks every declaration of your four files again, on top of the library, and the program compares the instructions with those in the program file. It prints your statement, the definitions that it uses, the example and the axioms, and ends with a line `CHECKED, NOT A PASS: …`. Without this line nothing is checked, and the message says why. Allowed are only the axioms `propext`, `Classical.choice` and `Quot.sound`. `sorryAx` means that something is not proved. `Proof.lean` and `Example.lean` may import only the library, `OpenDoor.NAME`, its `Paths` and its `Proof`. Words such as `macro`, `#eval` or `axiom` are refused, also in a comment.
 
 Lean runs code in a file while it compiles it. Don't use the command on files from somebody whom you don't trust.
