@@ -28,7 +28,7 @@ def load : LoadStore.LdpOffset.Fields := ⟨1#1, 0#7, 9#5, 1#5, 8#5⟩
 /-- `stp x9, x8, [x0]` -/
 def store : LoadStore.StpOffset.Fields := ⟨1#1, 0#7, 8#5, 0#5, 9#5⟩
 def code : Code where
-  pc := 0x400000#64
+  pc := 0x80001000#64
   text :=
     { entry := 0#64
       count := 3
@@ -176,10 +176,10 @@ theorem runs (loaded : Layout.Placed plan E code.pc code.text code.width) (good 
 /-! ## One ordinary call: `s` = 2^32 holds 1 and 2, `d` = 2^32 + 16 -/
 abbrev srcAt : Nat := 0x100000000
 abbrev dstAt : Nat := 0x100000010
-abbrev retAt : BitVec 64 := 0x400100#64
-abbrev sites : List Nat := [0x400000, 0x400004, 0x400008]
+abbrev retAt : BitVec 64 := 0x80001100#64
+abbrev sites : List Nat := [0x80001000, 0x80001004, 0x80001008]
 def image (i : Nat) : BitVec 8 :=
-  if 0x400000 ≤ i ∧ i < 0x40000c then code.text.byte (i - 0x400000)
+  if 0x80001000 ≤ i ∧ i < 0x8000100c then code.text.byte (i - 0x80001000)
   else if i = 0x100000000 then 1#8 else if i = 0x100000008 then 2#8 else 0#8
 def registers : Vector (BitVec 64) 31 := Vector.ofFn fun i =>
   if i.val = 0 then BitVec.ofNat 64 dstAt else if i.val = 1 then BitVec.ofNat 64 srcAt else if i.val = 30 then retAt else 0#64
@@ -188,7 +188,7 @@ attribute [local instance] machine
 /-- The pages of the code and of the data. Only the data page may be written. -/
 def pages : Mapping := mappingFor sites srcAt [0x100000]
 abbrev world : Env := outputEnv image sites retAt dstAt 16
-abbrev first : State := Platform.Linked.state pages (BitVec.ofNat 64 0x400000)
+abbrev first : State := Platform.Linked.state pages (BitVec.ofNat 64 0x80001000)
 abbrev access : AccessPlan := Layout.plan (fun _ => code.pc) (fun _ => code.width) [code.text]
 
 theorem machine_checks : (valid pages image sites retAt && (pages.outputOK dstAt 16 && pages.rangeOK srcAt 16)) = true := by decide +kernel
@@ -205,8 +205,8 @@ theorem world_code : Layout.Placed access world code.pc code.text code.width :=
   Layout.placed (base := fun _ => code.pc) (width := fun _ => code.width) (ts := [code.text]) code_fits (List.Mem.head _)
     (Platform.Linked.links (ret := retAt) code_links) code_rows
 theorem world_start : At world (Layout.pc code.pc code.text 0) first := by
-  rw [show Layout.pc code.pc code.text 0 = BitVec.ofNat 64 0x400000 by decide]
-  exact Platform.Linked.initialAt (d := machine) rfl code_ok (i := 0x400000) (List.Mem.head _)
+  rw [show Layout.pc code.pc code.text 0 = BitVec.ofNat 64 0x80001000 by decide]
+  exact Platform.Linked.initialAt (d := machine) rfl code_ok (i := 0x80001000) (List.Mem.head _)
 
 theorem first_registers : first.regs.gpr = registers := rfl
 theorem dst_place : dst.base first = BitVec.ofNat 64 dstAt := by
@@ -223,7 +223,7 @@ theorem first_link : first.regs.gpr[30] = world.ret := by
 def held : Contents pt := (#v[1#64], #v[2#64], ())
 theorem held_word (a : Nat) (v : BitVec 64) (lo : srcAt ≤ a) (hi : a + 8 ≤ srcAt + 16)
     (eq : ∀ j : Fin 8, image (a + j.val) = v.extractLsb' (8 * j.val) 8) : Versions.wordView (memory first) (BitVec.ofNat 64 a) 8 v :=
-  (Platform.Linked.readElement (d := machine) pages (BitVec.ofNat 64 0x400000) a 8 v rfl (WriteGen.range_part src_ok lo hi) eq).bytes
+  (Platform.Linked.readElement (d := machine) pages (BitVec.ofNat 64 0x80001000) a 8 v rfl (WriteGen.range_part src_ok lo hi) eq).bytes
 theorem src_given : BlockGiven src world first held := by
   have place := src_place
   refine ⟨?_, ?_, ?_, fun _ => ⟨?_, ?_, ?_⟩, fun w => absurd rfl w⟩
@@ -231,17 +231,17 @@ theorem src_given : BlockGiven src world first held := by
   · rw [place]; decide
   · rw [place]; decide
   · rw [place]
-    exact Platform.Linked.structRead (d := machine) pages (BitVec.ofNat 64 0x400000) srcAt 16 rfl src_ok
+    exact Platform.Linked.structRead (d := machine) pages (BitVec.ofNat 64 0x80001000) srcAt 16 rfl src_ok
   · rw [place]
     exact holds_of (held_word srcAt 1#64 (by decide) (by decide) (by decide +kernel))
       (held_word (srcAt + 8) 2#64 (by decide) (by decide) (by decide +kernel))
   · exact valid_free pt (by decide) held
 theorem dst_grant : Access.WriteGrant world first (BitVec.ofNat 64 dstAt) 16 := by
   have whole : WriteNormalOK world first (BitVec.ofNat 64 dstAt) 16 :=
-    Platform.Linked.Mapping.outputWindow (d := machine) (BitVec.ofNat 64 0x400000) dst_ok dstAt 16 (Nat.le_refl _) (Nat.le_refl _)
+    Platform.Linked.Mapping.outputWindow (d := machine) (BitVec.ofNat 64 0x80001000) dst_ok dstAt 16 (Nat.le_refl _) (Nat.le_refl _)
   refine ⟨⟨whole.access.low, whole.normal⟩, fun j hj => ?_, whole.inW⟩
   have byte : WriteNormalOK world first (BitVec.ofNat 64 (dstAt + j)) 1 :=
-    Platform.Linked.Mapping.outputWindow (d := machine) (BitVec.ofNat 64 0x400000) dst_ok (dstAt + j) 1 (Nat.le_add_right _ _)
+    Platform.Linked.Mapping.outputWindow (d := machine) (BitVec.ofNat 64 0x80001000) dst_ok (dstAt + j) 1 (Nat.le_add_right _ _)
       (Nat.add_le_add_left (Nat.succ_le_of_lt hj) dstAt)
   rw [BitVec.ofNat_add] at byte
   exact byte.access
