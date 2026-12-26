@@ -2,6 +2,7 @@
 module
 public import CertiFFI.Programs.Signer.Function.Card.EntryResult
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.CT0CardDefs
+public import CertiFFI.Card.Entry.CallSafety.StepLimit
 
 /-! D2780/D2781/D2782. CT0 for `Words_lessThanBit` as an entry card (D2707 X at entry,
 signed-v3 Y per step through `Physical.y`, D2775 named-structure result).
@@ -24,7 +25,10 @@ traces). Interrupt and fault timing, and physical addresses in actual runs (the 
 remap) are out of scope. (b) is universal over first-return paths, like the
 D2775 comparator. `Physical` and `RealFirst` are physical-only guards: they cannot be
 built on the model, so claim review exercises the model run (a) only, which is the same guard
-split as the D2775 reg101 exercise. CT-T and CT-P stay root-only (D2373). -/
+split as the D2775 reg101 exercise.
+(c) Runs without interruption in which others write to memory (D4232): any two of them have the same erased events, if
+nobody else changes a byte that the function uses. The starts are as in `CT0X`, except for memory that it does not
+use. CT-T and CT-P stay root-only (D2373). -/
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Runtime.EntryCard.CT0
 open CertiFFI.Card.Interrupt.Entry
@@ -34,6 +38,7 @@ open IsaWitness.Std IsaWitness.Std.TwoRun IsaWitness.Std.Leak
 open OSWitness.Deploy.MemLink OSWitness.Standard.SealHardware
 open CertiFFI.Programs.Signer.Function.Card.LessThanBit
 open CertiFFI.Programs.Signer.Runtime.EntryCard
+open CertiFFI.Card.Entry.CallSafety.Claim (UsedBy Shared Agrees own)
 set_option autoImplicit false
 
 /-! ## Program observations -/
@@ -63,6 +68,19 @@ def UserFirst (main : Nat) (k : LinuxK) (s : State) (ret : VA) (xs : List RunSte
     (t : State) : Prop :=
   ∃ ks os, PathOf (user main) k s xs ks os k t ∧
     CardReturned ret t ∧ ∀ st ∈ xs, ¬ CardReturned ret st.pre
+
+/-- A first-return path without interruption, in which others may write to memory between two instructions: another core,
+another program or a device. They change no byte in `used`. -/
+def SharedFirst (used : Nat → Prop) (main : Nat) (k : LinuxK) (s : State) (ret : VA) (xs : List RunStep)
+    (t : State) : Prop :=
+  ∃ ks os l, PathOf (Shared used main) k s xs ks os l t ∧
+    CardReturned ret t ∧ ∀ st ∈ xs, ¬ CardReturned ret st.pre
+
+/-- Take any run from `s` in which others may write as in `SharedFirst` and that has not left the return address again.
+It has at most `n` instructions of the function and can go on to a first return, with `n` of them in all. -/
+def Finishes (used : Nat → Prop) (main : Nat) (k : LinuxK) (s : State) (ret : VA) (n : Nat) : Prop :=
+  ∀ xs ks os l v, PathOf (Shared used main) k s xs ks os l v → (∀ st ∈ xs, ¬ CardReturned ret st.pre) →
+    ∃ ys t, UserFirst main l v ret ys t ∧ own xs + ys.length = n
 
 /-! ## Secret set and labels -/
 
@@ -125,6 +143,19 @@ structure CT0Result (r : LaunchRecord) (k₁ k₂ : LinuxK) (s₁ s₂ : State) 
     Physical r D M C s₁ → Physical r D M C s₂ →
     ∀ xs₁ ls₁ xs₂ ls₂, RealFirst M k₁ s₁ e₁.ret xs₁ ls₁ → RealFirst M k₂ s₂ e₂.ret xs₂ ls₂ →
       progPCs xs₁ ls₁ = progPCs xs₂ ls₂
+  /-- (c) Others write to memory at the same time, in each run something else, but change no byte that the function uses.
+  Both entries use the same bytes: the code, the entries of the page tables that it needs, and its data. The runs may
+  start from `q₁` and `q₂`, which differ from `s₁` and `s₂` in memory that the function does not use. Every such run
+  can go on to its return, after 35 instructions of the function. Any two that have returned have the same erased
+  events. At the end the public registers are equal, and so are the bytes that the function uses, except the secret
+  ones. -/
+  shared : (∀ a, UsedBy 35 s₂ a ↔ UsedBy 35 s₁ a) ∧
+    ∀ q₁ q₂, Agrees (UsedBy 35 s₁) s₁ q₁ → Agrees (UsedBy 35 s₁) s₂ q₂ →
+      Finishes (UsedBy 35 s₁) r.main k₁ q₁ e₁.ret 35 ∧ Finishes (UsedBy 35 s₁) r.main k₂ q₂ e₂.ret 35 ∧
+      ∀ xs₁ t₁ xs₂ t₂, SharedFirst (UsedBy 35 s₁) r.main k₁ q₁ e₁.ret xs₁ t₁ →
+        SharedFirst (UsedBy 35 s₁) r.main k₂ q₂ e₂.ret xs₂ t₂ →
+        own xs₁ = 35 ∧ own xs₂ = 35 ∧ SameObs eraseValue q₁ t₁ q₂ t₂ ∧
+          Low { pub := ltbPub 35, pubMem := fun p => UsedBy 35 s₁ p ∧ ¬ limbSec e₁.pa e₁.pb s₁ p } t₁ t₂
 
 def CT0Contract (r : LaunchRecord) (k₁ k₂ : LinuxK) (s₁ s₂ : State) (e₁ e₂ : LArgs) : Prop :=
   CT0X r k₁ k₂ s₁ s₂ e₁ e₂ → CT0Result r k₁ k₂ s₁ s₂ e₁ e₂

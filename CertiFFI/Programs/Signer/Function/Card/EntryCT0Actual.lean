@@ -1,6 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Programs.Signer.Function.Card.EntryCT0Run
+public import CertiFFI.Programs.Signer.Function.Card.EntryCT0Shared
 public import CertiFFI.Programs.Signer.Function.Card.EntryCT0Obs
 public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.Actual
 public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.Initial
@@ -80,7 +80,7 @@ theorem ct0Actual {k₁ k₂ : LinuxK} {s₁ s₂ : State} {e₁ e₂ : LArgs}
 /-- **CT0**: the contract for every X pair. -/
 theorem ct0Contract {k₁ k₂ : LinuxK} {s₁ s₂ : State} {e₁ e₂ : LArgs} :
     CT0Contract r k₁ k₂ s₁ s₂ e₁ e₂ :=
-  fun X => ⟨ct0Uninterrupted X, ct0Actual X⟩
+  fun X => ⟨ct0Uninterrupted X, ct0Actual X, ct0Shared X⟩
 
 end CertiFFI.Programs.Signer.Runtime.EntryCard.CT0
 end
