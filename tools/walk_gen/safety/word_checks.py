@@ -44,3 +44,18 @@ theorem word_continues (i : Nat) (mem : i ∈ checkedWords) : Continues (listing
 theorem word_noRaise (i : Nat) (mem : i ∈ checkedWords) : CardNoRetry.NonRaiserWord (listing.words i) = true :=
   nonRaiser_of_all words_ok i mem
 """
+
+
+def any_address(i, proof, *, address, size, alignment, scope, pre, post):
+    """Prove a store for a variable address `B`, then apply it to `address`.
+
+    `proof` ends with `mem{i}` and uses `B`, `hB`, `span{i}` and `perm{i}`; `post` is its state after the store.
+    With a negative offset the kernel would otherwise unfold both memories and count up to 2^64 minus the offset.
+    """
+    from textwrap import indent
+    return f"""  have store{i} (B : BitVec 64) (hB : {address} = B) (span{i} : SpanAt {scope} B {size} {alignment})
+      (perm{i} : WriteNormalOK E s B {size}) :
+      RecordedContractN plan E {scope} 1 (site img {i}) (site img {i+1}) (atSnap s {pre}) (atSnap s ({post})) := by
+{indent(proof, "  ")}
+    exact mem{i}
+  have mem{i} := store{i} _ rfl span{i} perm{i}"""

@@ -229,8 +229,6 @@ You don't need to write a step for each instruction yourself. The library has ab
 
 **An instruction that `paths` does not take.** `listing` says at once: "`paths` does not write the step proof for this instruction with these operands". The same instruction can be fine with other operands. `ldr x2, [x0, #8]` is, `ldr xzr, [x0, #8]` is not. Don't edit the generated files to get around it.
 
-**A store with a negative offset that does not move the pointer,** for example `stur w2, [x0, #-1]` or `stp w2, w3, [x0, #-4]`: `listing` and `paths` accept it, but in our tests Lean used up 8 GB of memory on `Paths.lean` and gave no message. This is a fault of the tool, not of your function. We have no tested way around it yet.
-
 ### Loads at any address
 
 `listing` and `paths` ask for an address that is a multiple of the size. That is right for fields of a struct. Code that reads files or messages often loads a number from any address, for example with `memcpy`. Then give `listing`, `paths` and `check` the number of the instruction that loads, as the listing counts them:

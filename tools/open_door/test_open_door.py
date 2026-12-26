@@ -277,6 +277,21 @@ class OpenDoorTests(unittest.TestCase):
         self.assertEqual([], parts(ADD, NOP, ADD, RET))
         self.assertEqual([], parts(0x910023E2, ADD, RET))
 
+    def test_stores_with_a_negative_offset(self):
+        """Lean's kernel ran out of 8 GB on them. So each is proved for a variable address, and all steps for any state."""
+        def counts(*words):
+            with tempfile.TemporaryDirectory() as folder:
+                path = Path(folder) / "p.elf"
+                path.write_bytes(program({"f": words}))
+                text = paths.write(path, "f", [], folder)[1].read_text()
+            return len(re.findall(r"have part\d+ \(a : StateSnap\)", text)), len(re.findall(r"have store\d+ \(B : BitVec 64\)", text))
+        # stur w1, [x0, #-4]; sturh and sturb w1, [x0, #-2]; stp x1, x2, [x0, #-16]. Then add x0, x0, x1.
+        for word in (0xB81FC001, 0x781FE001, 0x381FE001, 0xA93F0801):
+            self.assertEqual((2, 1), counts(word, ADD, RET))
+        # str w1, [x0, #4]; stp x1, x2, [x0, #16]; str w1, [x0], #-4; ldur w1, [x0, #-4]: as before.
+        for word in (0xB9000401, 0xA9010801, 0xB81FC401, 0xB85FC001):
+            self.assertEqual((0, 0), counts(word, ADD, RET))
+
     def test_branches_keep_flags_that_are_read_behind_them(self):
         def text(*words, cuts=()):
             with tempfile.TemporaryDirectory() as folder:
