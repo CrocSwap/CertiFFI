@@ -99,6 +99,12 @@ def goals():
 
 
 class DivideTests(unittest.TestCase):
+    def test_an_equal_model_needs_no_simplifier(self):
+        text = divide_value.tactic("Demo.f", "m", "a_rule", {}, "simp [m]")
+        self.assertTrue(text.startswith("first | (unfold Demo.f.scalarValue m; with_reducible rfl) | "))
+        text = divide_value.tactic("Demo.f", "m, helper", "a_rule", {}, "simp [m]")
+        self.assertTrue(text.startswith("first | (unfold Demo.f.scalarValue m helper; with_reducible rfl) | "))
+
     def test_which_functions_get_the_steps(self):
         for name, (program, *_) in DIVISIONS.items():
             with self.subTest(name=name):

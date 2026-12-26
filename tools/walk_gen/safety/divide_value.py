@@ -128,4 +128,9 @@ def tactic(fn, model, plain, words, regular, closing=CLOSE, hidden=False):
     shown = steps(fn, model, plain, words)
     if not hidden:
         regular = regular.replace("| rfl", "| with_reducible rfl")
-    return f"first | ({shown}; {closing}) | (({regular}); done) | ({shown})"
+    # A model written in the steps of the code is equal as it stands. The simplifier would copy each `let` value
+    # to every place where it is used. If the two differ, this first attempt ends in about a second.
+    # `model` is a list for simp, with the helpers of the author behind the model. unfold wants no commas.
+    names = model.replace(",", "")
+    same = f"unfold {fn}.scalarValue {names}; with_reducible rfl"
+    return f"first | ({same}) | ({shown}; {closing}) | (({regular}); done) | ({shown})"
