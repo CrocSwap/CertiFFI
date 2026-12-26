@@ -118,7 +118,7 @@ class LongTests(unittest.TestCase):
         path = scalar_path._reduce(program, abi, 0, None)[1]
         for name, proof in (("path", path if isinstance(path, str) else "\n".join(path)), ("reduction", reduction(code, abi, program)[1])):
             with self.subTest(name=name):
-                self.assertEqual(proof.count("have stepEq := fun (baseRegs"), 2)
+                self.assertEqual(proof.count("have stepEq := fun (baseRegs"), 3)
 
     def test_word_steps_are_proved_for_any_registers(self):
         steps = {"xor": ("eorShift", 0, 1, 0, 13, 0, 0), "add": ("addShift", 0, 1, 0, 31, 0, 0),

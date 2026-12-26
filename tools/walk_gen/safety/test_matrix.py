@@ -2666,7 +2666,7 @@ class ExclusiveOrTests(unittest.TestCase):
     def test_not_of_exclusive_or(self):
         """EON: `~(a ^ b)` has its own attempt, after the two that close most goals. Only a real run shows that Lean takes it."""
         for cases in (matrix.CASES, matrix.BLOCK_CASES):
-            self.assertTrue(cases.startswith(f"first | rfl | grind only | {matrix.NOT_XOR} | "))
+            self.assertTrue(cases.startswith(f"first | with_reducible rfl | grind only | {matrix.NOT_XOR} | "))
 
 
 class DivisionTests(unittest.TestCase):
