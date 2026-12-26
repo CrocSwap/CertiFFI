@@ -330,12 +330,13 @@ def forms(f):
     followed = [a for a in other if "memory" in a["source"]]
     form("Memory.Works", [returns, (fixed_place, "this text needs addresses that come from arguments or from pointers in memory, but " +
                                     at(fixed_place, "uses another one", "use other ones")),
-                          (high, "this text allows only x0 to x8 as pointers, but " + at(high, "uses another register", "use another register"))],
+                          (high, "this text allows only x0 to x7 as pointers, and x8 for a struct that the function fills, but " + at(high, "uses another register", "use another register"))],
          weaker=[(not other and not f.outside, f"the function touches no data of the caller, and {'Calls' if calls else 'Frame' if stack else 'Scalar'} says the same in a shorter way")],
          needs=[(True, "by hand only: it is in Works.lean, you prove Certified there"),
-                (True, "all data lies in structs of fixed size, or in arrays whose length is fixed, in a register or in a struct"),
+                (True, "all data lies in structs of fixed size, or in arrays whose length is fixed, is in a register or in a struct, is computed from such a number, is given by an end pointer, or ends at a stop value"),
                 (followed, "each pointer that is read from memory stands at a fixed offset in such a struct (place .stored): " + at(followed, "uses one", "use one")),
                 (stores, "no written area overlaps another one, or the claim names the pair"),
+                (any("x8" in a["source"] for a in other), "x8 points to a struct that the function only fills"),
                 (calls, "each called function returns, and the claim names its code"),
                 (f.outside, "a condition on the inputs shuts out the path that runs past the end, for example a call that never returns. "
                             "About these inputs the claim then says nothing")])

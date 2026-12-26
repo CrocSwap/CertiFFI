@@ -90,6 +90,7 @@ class OpenDoorTests(unittest.TestCase):
         # adrp x1, the next page; ldr x0, [x1]; ret
         self.assertEqual("no", self.verdict("Works", 0xB0000001, 0xF9400020, RET)[0])
         self.assertEqual("no", self.verdict("Works", 0xF9400120, RET)[0])        # ldr x0, [x9]
+        self.assertIn("only fills", self.verdict("Works", 0xF900011F, RET)[1])   # str xzr, [x8]
         self.assertEqual("no", self.verdict("Works", 0x14000000)[0])             # b to itself: no return
         # cbz x0, 2; ret; bl to another function, which never returns
         fits, why = self.verdict("Works", 0xB4000040, RET, 0x94000001, others={"g": (RET,)})
