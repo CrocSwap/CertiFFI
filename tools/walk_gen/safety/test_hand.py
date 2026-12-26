@@ -149,6 +149,11 @@ class RefusalTests(unittest.TestCase):
     def test_memory(self):
         self.refused("touches no data", scalar(), ("ldrU", 1, 0, 0, 0), RET)
 
+    def test_calls(self):
+        for op in (("bl", 1), ("bl", -1), ("blr", 1), ("br", 1)):
+            with self.subTest(op), self.assertRaisesRegex(Gap, "only for a function without calls"):
+                made(scalar(), op, RET)
+
     def test_argument_that_is_not_declared(self):
         self.refused("reads x2, but the certify line has no argument there", scalar(), ("addShift", 1, 0, 2, 0, 2, 0), RET)
 

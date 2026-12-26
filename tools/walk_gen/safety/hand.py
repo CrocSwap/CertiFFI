@@ -62,7 +62,8 @@ def plan(rows):
     rows = tuple(rows)
     check_rows(rows)
     for i, row in enumerate(rows):
-        if row.flow == "call" or (row.flow == "indirect" and row.tag != "ret"):
+        # Only what is known goes on. BL, BLR and BR all leave the function here.
+        if row.flow not in ("next", "branch", "jump") and row.tag != "ret":
             raise Gap(i, row.tag, "control", "a proof by hand is possible only for a function without calls")
         if any(not 0 <= j < len(rows) for j in row.targets):
             raise Gap(i, row.tag, "control", "target outside the function")
