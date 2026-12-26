@@ -13,6 +13,7 @@ from unittest import mock
 from . import check, paths
 from .test_open_door import ADD, PC, RET, program
 
+LDRW, LDP, LDRPOST, LDUR = 0xB9400000, 0xA9400001, 0xF8408401, 0xB8401000  # ldr w0, [x0]; ldp x1, x0, [x0]; ldr x1, [x0], #8; ldur w0, [x0, #1]
 SUBS, BNE = 0xF1000400, 0x54FFFFE1                       # subs x0, x0, #1; b.ne to the instruction before
 
 
@@ -108,6 +109,43 @@ class CheckTests(unittest.TestCase):
         self.assertIn("path0.body", target.read_text().replace("namespace path0", "path0.body"))
         self.assertIn("add --cut", self.ends(paths.write, self.elf, "loop", [], self.dir / "out"))
         self.assertIn("instructions 0 to 1", self.ends(paths.write, self.elf, "f", [2], self.dir / "out"))
+
+
+class AnyAddressTests(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.dir = Path(folder.name).resolve()
+        self.elf = self.dir / "p.elf"
+        self.elf.write_bytes(program({"w": (LDRW, RET), "pair": (LDP, RET), "post": (LDRPOST, RET), "off": (LDUR, RET)}))
+
+    def steps(self, name, loose):
+        return paths.write(self.elf, name, [], self.dir, loose)[1].read_text(encoding="utf-8")
+
+    def test_the_condition_on_the_address_goes_only_when_asked(self):
+        for name, size, align in ("w", 4, 4), ("pair", 16, 8), ("post", 8, 8):
+            with self.subTest(name):
+                self.assertRegex(self.steps(name, []), rf"\(span0 : .* {size} {align}\)")
+                loose = self.steps(name, [0])
+                self.assertRegex(loose, rf"\(span0 : .* {size} 1\)")
+                self.assertNotIn("(span0).aligned", loose)
+
+    def test_the_listing_names_the_exception(self):
+        text, widths = check.written(self.elf, "w", [0])
+        self.assertEqual(widths, [1, 1])
+        self.assertNotIn("theorem aligned : code.aligned", text)
+        self.assertIn("if i ∈ [0] then width i == 1", text)
+        self.assertEqual(check.written(self.elf, "w")[1], [4, 1])
+        self.assertIn("theorem aligned : code.aligned", check.written(self.elf, "w")[0])
+
+    def test_other_instructions_are_refused(self):
+        for name, number, why in ("off", 0, "(ldur) is not a load"), ("w", 1, "(ret) is not a load"), ("w", 2, "instructions 0 to 1"), ("w", -1, "instructions 0 to 1"):
+            with self.subTest(name=name, number=number):
+                with self.assertRaises(ValueError) as stop:
+                    self.steps(name, [number])
+                self.assertIn(why, str(stop.exception))
+                with self.assertRaises(SystemExit):
+                    check.written(self.elf, name, [number])
 
 
 if __name__ == "__main__":

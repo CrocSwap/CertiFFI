@@ -350,6 +350,12 @@ def lean(name, pc, words, rows, digest, loose=frozenset()):
     """One Lean module: `listing`, `code` and what the kernel can check about them alone."""
     widths = [1 if i in loose or (access := memory(row)) is None else 16 if row.tag == "stpPre" else access[1] for i, row in enumerate(rows)]
     chain = "".join(f"if i = {i} then {w} else " for i, w in enumerate(widths) if w != 1)
+    alignment = "theorem aligned : code.aligned = true := by decide +kernel"
+    if loose:
+        alignment = f"""/-- Nothing is said about the alignment of the loads at the instructions {sorted(loose)}. Every other access has the
+alignment of the library, so `code.aligned` does not hold. -/
+theorem aligned : ((List.range listing.count).all fun i =>
+    if i ∈ {sorted(loose)} then width i == 1 else width i == Claim.align (ops i)) = true := by decide +kernel"""
     table = "\n".join(f"  {i:4} {pc + 4*i:#x}  {w:#010x}  {operand(row)}" for i, (w, row) in enumerate(zip(words, rows)))
     return f"""/- Written by tools/open_door/listing.py. Do not edit.
 Function {name} of the program file with sha256
@@ -390,7 +396,7 @@ def code : Claim.Code := ⟨{pc:#x}, listing, width⟩
 theorem words : (List.range listing.count).map listing.words = [{", ".join(f"{w:#010x}" for w in words)}] := by
   decide +kernel
 
-theorem aligned : code.aligned = true := by decide +kernel
+{alignment}
 
 /-- An access plan that fits this function alone. -/
 def accessPlan := Layout.plan (fun _ => code.pc) (fun _ => width) [listing]
