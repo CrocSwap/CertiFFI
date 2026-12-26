@@ -389,7 +389,7 @@ def questions(elf, source, model):
             "write down what each register holds before each round. If a loop does not end for some input, your claim is false and "
             "has no proof. Do not change the model to get around that. Say so in your answer, and name the input.\n"
             f"Only these tactics are allowed in the proof: {', '.join(f'`{t}`' for t in TACTICS)}. Everything else is refused, for "
-            "example `sorry`, `grind`, `bv_decide`, `native_decide` and `conv`. `open`, attributes and options are refused too. Mathlib "
+            "example `sorry`, `grind`, `bv_decide`, `native_decide` and `conv`. `open`, attributes and all options except `+kernel` are refused too. Mathlib "
             "cannot be imported.")
 
 
