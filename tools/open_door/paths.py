@@ -230,7 +230,8 @@ def out_of(rows, name, gone, left):
         out.append(f"LEFT OUT: the way {' '.join(map(str, words))} comes to the call of {gone[words[-1]]} at instruction {words[-1]}. Branches on it: {taken}")
     if out:
         out.append(f"There is no theorem for a run of {name} that takes a way left out. Your statement must exclude such runs by "
-                   "a condition, or your proof must show that the branch is not taken. If you need the call, give --callee NAME, or --cut N at the call.")
+                   "a condition, or your proof must show that the branch is not taken. If you need the call, give --callee NAME"
+                   + (", or --cut N at the call." if any(words[-1] for words, _ in left) else "."))    # 0 is always a cut
     return out
 
 
@@ -244,7 +245,7 @@ def main():
     parser.add_argument("--callee", action="append", default=[], metavar="NAME",
                         help="a function that this one reaches by BL, also through others; give each one once")
     parser.add_argument("--never", action="append", default=[], metavar="NAME",
-                        help="a called function that does not come back (__stack_chk_fail, abort); the ways to its call are left out")
+                        help="a called function that does not come back (__stack_chk_fail, abort); the ways to its call are left out; the tool does not check that it never comes back")
     parser.add_argument("--out", required=True, type=pathlib.Path)
     opts = parser.parse_args()
     check.function(opts.elf.read_bytes(), opts.function)  # A wrong file or name ends here, with a clear line.

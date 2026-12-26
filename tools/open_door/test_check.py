@@ -413,10 +413,22 @@ class CallTests(unittest.TestCase):
                                           (inner, ["--callee", "g", "--never", "stop"], "The callee g calls stop at instruction 2."),
                                           ({"g": (ADD, RET), "f": (ADD, ("bl", "g"), RET)}, [], "The function calls g at instruction 1.")):
             said, run = self.judged(functions, "f", options, answer)
-            self.assertTrue(said.startswith(first + " Its code was not compared.\nNothing is said about runs that come to such a call"), said)
+            self.assertTrue(said.startswith(first + " Its code was not compared.\nThe statement says something about runs that come to such a call only if it names the code of the called function or assumes what that function does."), said)
             self.assertEqual(said.count("The statement says nothing about an input that its conditions leave out"), 2)   # first and last
             self.assertIn(first, said.split("CHECKED, NOT A PASS")[1])
             self.assertNotIn("stop", " ".join(map(str, run.call_args.args)))
+
+    def test_a_function_that_calls_itself_is_named_as_such(self):    # cbz x0, 3; add; ret; bl f
+        answer = {"claim": "", "statement": "S", "example": "E", "definitions": [], "axioms": [], "replayed": 1}
+        said, _ = self.judged({"f": (0xB4000060, ADD, RET, ("bl", "f"))}, "f", [], answer)
+        self.assertTrue(said.startswith("The function calls itself at instruction 3.\nThe statement says something"), said)
+        self.assertNotIn("not compared", said)
+
+    def test_a_call_at_instruction_0_gets_no_advice_to_cut_there(self):    # bl g; add; ret, with a cut behind the call
+        elf = self.elf({"g": (ADD, RET), "f": (("bl", "g"), ADD, RET)})
+        text = "\n".join(paths.write(elf, "f", [1], self.dir / "out")[0])
+        self.assertIn("give --callee NAME.", text)
+        self.assertNotIn("--cut", text)
 
     def test_a_call_through_a_register_is_named(self):                 # blr x8
         BLR = 0xD63F0100

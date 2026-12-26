@@ -118,10 +118,12 @@ def register_lines(data, names):
 
 def call_lines(name, gone):
     """What a reader must know of the calls whose code was not compared. `gone` is the third result of paths.reached."""
-    out = [f"{'The function' if fn == name else 'The callee ' + fn} calls {other} at instruction {i}. Its code was not compared."
+    out = [f"{'The function' if fn == name else 'The callee ' + fn} calls "
+           + (f"itself at instruction {i}." if fn in other.split(" or ") else f"{other} at instruction {i}. Its code was not compared.")
            for (fn, i), (other, _) in sorted(gone.items(), key=lambda x: (x[0][0] != name, x[0]))]
     if out:
-        out.append("Nothing is said about runs that come to such a call, unless the statement names the code of the called function. "
+        out.append("The statement says something about runs that come to such a call only if it names the code of the called function "
+                   "or assumes what that function does. Look for this in the statement. "
                    "The statement says nothing about an input that its conditions leave out, not even that the program stops.")
     return out
 
