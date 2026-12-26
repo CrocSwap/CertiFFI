@@ -46,7 +46,12 @@ If it refuses, **read the reason first.** There are two kinds.
 
 Don't change a check in the tool or in the library. If a command below refuses your function, that is the end of this way. Report it.
 
-A function may call others by `bl`. Give `--callee NAME` to `paths` and `check` for each function that it reaches, also through others. Each of them needs its own proof by hand. (The tool itself also accepts some calls, see [Several functions](../MATRIX.md#several-functions-and-calls-between-them).) Not supported here: recursion, a call to an address that has no name in the ELF file, a call by a plain branch at the end, calls and jumps through a register, vector instructions, and an instruction that the library has no rule for. `listing` or `paths` refuses these and says so.
+**If the function calls others.** `paths` leaves out every way that comes to a call. Its first lines name each such way, the branches on it and the called function. There is no theorem for a way that is left out. So your statement needs a condition that excludes the inputs that go there, or your proof must show that no input does. Say in your letter which calls are left out, and for which inputs your theorem therefore says nothing.
+
+- **You need the call, and the function has a name:** give `--callee NAME` to `paths` and `check` for each function that is reached, also through others. Each of them needs its own proof by hand. Then a call that you do not name is refused. For one that never comes back, for example `__stack_chk_fail`, give `--never NAME` too: the ways to it are left out.
+- **You need only the part before or behind the call:** `--cut N`, where the call is instruction N. One way ends there and the next starts behind it. The step over the call is yours to prove.
+
+(The tool itself also accepts some calls, see [Several functions](../MATRIX.md#several-functions-and-calls-between-them).) Not supported here: recursion with `--callee`, calls and jumps through a register, vector instructions, and an instruction that the library has no rule for. `listing` or `paths` refuses these and says so.
 
 ## 2. Numbers only: let the tool ask the questions
 
