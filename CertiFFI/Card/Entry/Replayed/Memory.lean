@@ -535,7 +535,7 @@ theorem ldrbReg (x : LdrbReg.Fields) {d : Nat} : Replayable (.ldrbReg x) d := by
         | head => exact ⟨true, by change IsaWitness.Forms.Impl.BtiStep.decodePrefix _ _ (LdrbReg.D true x) = _; unfold LdrbReg.D; rw [ov]; rfl⟩
         | tail _ hc => cases hc) (h.calls _ .MemOp_LOAD) (h.late _ _) ?_
   apply AccessProgram.indexed
-  case mem => intro r e s f; subst r; subst s; exact loadOne e1 s1 span n1 (show Access.Read _ _ _ from valid.permission).clean (by rw [hopt, show LdrbReg.shiftOf x = 0 by unfold LdrbReg.shiftOf; rw [hS]; rfl]; exact indexedAddressPlain h.gpr h.sp)
+  case mem => intro r e s f; subst r; subst s; exact loadOne e1 s1 span n1 (show Access.Read _ _ _ from valid.permission).clean (by rw [hopt, show LdrbReg.shiftOf x = 0 from (show LdrbReg.shiftOf x = if x.S = 1#1 then 0 else 0 from rfl).trans (ite_self 0)]; exact indexedAddressPlain h.gpr h.sp)
   case sp => intro eq r e; subst r; exact h.stack _ (alignedStack (valid.stack eq))
 theorem strbReg (x : StrbReg.Fields) {d : Nat} (al : dbytes (StrbReg.dsz x) ∣ d) : Replayable (.strbReg x) d := by
   intro E P p rec
@@ -562,7 +562,7 @@ theorem strbReg (x : StrbReg.Fields) {d : Nat} (al : dbytes (StrbReg.dsz x) ∣ 
         | head => exact ⟨true, by change IsaWitness.Forms.Impl.BtiStep.decodePrefix _ _ (StrbReg.D true x) = _; unfold StrbReg.D; rw [ov]; rfl⟩
         | tail _ hc => cases hc) (h.calls _ .MemOp_STORE) (h.late _ _) ?_
   apply AccessProgram.writeIndexed
-  case mem => intro r e s f; subst r; subst s; exact storeOne e1 s1 span al (by rw [hopt, show StrbReg.shiftOf x = 0 by unfold StrbReg.shiftOf; rw [hS]; rfl]; exact indexedAddressPlain h.gpr h.sp)
+  case mem => intro r e s f; subst r; subst s; exact storeOne e1 s1 span al (by rw [hopt, show StrbReg.shiftOf x = 0 from (show StrbReg.shiftOf x = if x.S = 1#1 then 0 else 0 from rfl).trans (ite_self 0)]; exact indexedAddressPlain h.gpr h.sp)
   case sp => intro eq r e; subst r; exact h.stack _ (alignedStack (valid.stack eq))
 theorem ldp (x : LdpOffset.Fields) {d : Nat} (al : dbytes (LdpOffset.dsz x) = 4 → 4 ∣ d) (o0 : LdpOffset.ovLDP x = false) : Replayable (.ldp x) d := by
   intro E P p rec

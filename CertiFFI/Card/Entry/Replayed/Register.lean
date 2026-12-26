@@ -115,10 +115,18 @@ theorem carry (S sub : Bool) (x : AddSubCarry.Operands) : ReadyAt Rel Stop R am 
 theorem extend (S sub : Bool) (x : AddSubExtend.Operands) : ReadyAt Rel Stop R am ar mem r (AddSubExtend.execProg S sub x) := by
   unfold AddSubExtend.execProg; split
   · exact ReadyAt.fault
+  rename_i good; clear good
   refine ReadyAt.directOpen kit (bumpsD (upd (fpFlags S (fpDst S x.Rd)) fun b r => ?_) _)
-  change AddSubImm.writeDst S x.Rd (AddSubExtend.result sub x r).1
-    (if S = true then AddSubImm.setNZCV (AddSubExtend.result sub x r).2 (setBtype b r) else setBtype b r) = _
-  rw [flagsIf, dst]; rfl
+  change AddSubExtend.writeResult S sub x (setBtype b r) = setBtype b (AddSubExtend.writeResult S sub x r)
+  rcases x with ⟨wide, ⟨⟨n, h⟩⟩, Rn, Rm, option, amount⟩
+  change n < 32 at h
+  cases S
+  all_goals
+    iterate 32
+      cases n
+      · rfl
+      rename_i n
+    omega
 theorem logicalImm (op : LogicalOp) (S : Bool) (x : MaskImmediate.Fields) :
     ReadyAt Rel Stop R am ar mem r (LogicalImm.execProg op S x) := by
   unfold LogicalImm.execProg; split

@@ -274,7 +274,8 @@ theorem tbnz (x : Branch.TBNZ.Fields) {d : Nat} : Replayable (.tbnz x) d := by
   refine ⟨rec.plain, .inl (rec.nr.ordinary (by intro e; cases e)), .inl (.bitNonzero ?_)⟩
   apply BitVec.eq_of_getLsbD_eq
   intro i hi
-  simp only [Listing.Op.encode, Branch.TBNZ.data, Branch.TBNZ.encode, HAppend.hAppend, Append.append]
+  have word (y : Branch.TBNZ.Fields) : Branch.TBNZ.data.encode y = y.b5 +++ 55#7 +++ y.b40 +++ y.imm14 +++ y.Rt := rfl
+  simp only [Listing.Op.encode, word, HAppend.hAppend, Append.append]
   simp only [BitVec.append_eq, BitVec.getLsbD_append, BitVec.getLsbD_extractLsb']
   (repeat' split) <;> first | rfl | omega | (simp; done) | (congr 1; omega) | (simp [*]; done) | (simp [*]; congr 1; omega) | (simp [*]; intros; omega) | (obtain rfl : i = 31 := (by omega); simp; done) | trace_state
 theorem condBranch (x : Branch.BCond.Fields) {d : Nat} : Replayable (.condBranch x) d := by
