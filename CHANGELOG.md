@@ -19,7 +19,7 @@
   through whose proof was not checked in full. No version of the tool will say `PASS` for this form before a person has
   read the parts that only their author has examined so far. That reading is needed. It may not be all that is needed.
   The guide has a new section with examples in C and Rust.
-- A loop that stores zero in 16-bit elements (`strh wzr`) can now pass, if the store has no index and no post-index.
+- A loop that stores zero in 16-bit elements (`strh wzr`) can now pass, if the store has no index register.
 - **Every pass now tries to say what holds when Linux interrupts the call.** The option `--interrupted` is no longer needed. The second
   theorem now also covers functions that read structs, calls that have not returned yet, and other threads that write
   to memory outside the declared part. It still has more conditions than the certificate: see "Interrupted runs" in the

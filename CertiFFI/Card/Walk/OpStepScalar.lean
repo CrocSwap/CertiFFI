@@ -3,6 +3,7 @@ module
 public import CertiFFI.Card.Walk.OpStep
 public import CertiFFI.Card.Walk.Extend
 public import CertiFFI.Card.Walk.ExtendedArithmetic
+-- Nothing in this file uses `Divide`. Generated files import this module, and they need the division steps from here.
 public import CertiFFI.Card.Walk.Divide
 
 /-! Scalar register and PC-relative instructions. -/
