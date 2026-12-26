@@ -1,7 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
 """Questions about values for a proof by hand: where the code is cut, what the author sees, and what is refused."""
 from types import SimpleNamespace
+import re
 import unittest
+from pathlib import Path
 from unittest import mock
 
 from ..compose_cases import listing
@@ -24,6 +26,25 @@ def made(abi, *ops):
 
 
 class QuestionTests(unittest.TestCase):
+    def test_the_named_tactics_are_the_allowed_ones(self):
+        """The message names every tactic that accept.lean allows, and no other."""
+        text = Path(hand.__file__).with_name("accept.lean").read_text()
+        start = text.index("def proofForms")
+        kinds = re.findall(r"``([^\s,\]]+)", text[start:text.index("\n\n", start)])
+
+        def plain(name):
+            return re.sub(r"[^a-z']", "", re.sub(r"^tactic(?=[A-Z_])", "", name).lower())
+        allowed = {plain(k.split(".")[-1].strip("«»")) for k in kinds if re.search("[tT]actic|calc", k)}
+        # Parts of a tactic, and `by` itself. None of them is a tactic that an author can name.
+        parts = {"", "bytactic", "bytactic'", "seq", "seqindented", "seqbracketed", "paren", "casearg", "elimtarget", "rcasespatmed",
+                 "rcasespatlo", "one", "tuple", "ignore", "binder", "inductionalts", "inductionalt", "inductionaltlhs", "generalizearg",
+                 "rwruleseq", "rwrule", "rwaat", "optconfig", "configitem", "posconfigitem", "simplemma", "simperase", "simpstar",
+                 "simpargs", "simppre", "simppost", "discharger", "simpaargsrest", "location", "locationhyp", "locationwildcard",
+                 "calcsteps", "calcfirststep", "calcstep", "nestedtactic", "unknown"}
+        names = {"rwseq": "rw", "rewriteseq": "rewrite", "calctactic": "calc"}
+        # `by_cases` is let in by `harmlessToken`, and `decide +kernel` is `decide` with its option.
+        self.assertEqual({names.get(k, k) for k in allowed - parts} | {"bycases", "decidekernel"}, {plain(t) for t in hand.TACTICS})
+
     def test_cut_at_each_loop(self):
         two = made(scalar(), ("subImm", 1, 0, 0, 1, 0), ("cbnz", 1, -1, 0), *DOWN, RET)
         self.assertEqual(two.cuts, [0, 2])

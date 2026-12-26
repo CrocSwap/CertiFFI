@@ -370,7 +370,7 @@ def questions(elf, source, model):
                  "they are still whole registers. Their upper bits")
         low = (f" Your model gets only {' and '.join(f'the low {b} bits of {x}' for x, b in narrow)}. In the questions {whole} can hold "
                "anything, because the caller may leave anything there. So your proof must hold for every value of them.")
-    return (f"NO PROOF YET. Your file has no proof. Write your own theorems before the certify line, and the end of the proof after "
+    return (f"NO PROOF YET. The certify line of your file has no proof. So this run checked nothing, also not the theorems that are already in your file. Write your own theorems before the certify line, and the end of the proof after "
             f"`models {model} by`. It has to prove\n\n"
             f"  {full}.From0 image ({call}) {start}\n\n"
             f"Here {', '.join(numbers)} {'are' if len(numbers) > 1 else 'is'} given, {'each ' if len(numbers) > 1 else ''}as a whole register with 64 bits.{low}\n\n"
@@ -386,9 +386,17 @@ def questions(elf, source, model):
             "for every start of a round, not only for the first one. To find it, follow the program for a few rounds with an example and "
             "write down what each register holds before each round. If a loop does not end for some input, your claim is false and "
             "has no proof. Do not change the model to get around that. Say so in your answer, and name the input.\n"
-            "Not allowed in the proof, among others: `sorry`, `grind`, `bv_decide`, `native_decide`, `conv`, `open`, attributes and "
-            "options. `simp`, `omega`, `rw`, `induction` and `decide +kernel` are allowed. Mathlib is not there.")
+            f"Only these tactics are allowed in the proof: {', '.join(f'`{t}`' for t in TACTICS)}. Everything else is refused, for "
+            "example `sorry`, `grind`, `bv_decide`, `native_decide` and `conv`. `open`, attributes and options are refused too. Mathlib "
+            "cannot be imported.")
 
+
+# The tactics of `proofForms` in accept.lean, as an author writes them. test_hand compares the two lists.
+TACTICS = ("intro", "intros", "exact", "refine", "apply", "assumption", "rfl", "eq_refl", "have", "show", "change", "suffices", "obtain",
+           "rcases", "rintro", "cases", "induction", "by_cases", "constructor", "left", "right", "exists", "exfalso", "contradiction",
+           "subst", "specialize", "generalize", "clear", "revert", "rename", "rename_i", "split", "injection", "congr", "rw", "rewrite", "rwa", "simp",
+           "simp_all", "simpa", "dsimp", "unfold", "ext", "funext", "calc", "omega", "bv_omega", "ac_rfl", "decide", "decide +kernel",
+           "first", "try", "repeat", "repeat'", "all_goals", "any_goals", "case", "case'", "skip", "done")
 
 UNFINISHED = ("NO PASS. Lean does not accept your proof yet. The reason can be the proof, the model or the program. First compare the model "
               "with the program for a few small inputs. Do not change the model only to make the proof work: it must say what was "

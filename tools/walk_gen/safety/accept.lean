@@ -141,7 +141,7 @@ def proofForms : NameSet := .ofList [
   ``Tactic.rintroPat.one, ``Tactic.rintroPat.binder,
   ``Tactic.cases, ``Tactic.induction, ``Tactic.inductionAlts, ``Tactic.inductionAlt, ``Tactic.inductionAltLHS,
   ``Tactic.constructor, ``Tactic.left, ``Tactic.right, ``Tactic.«tacticExists_,,», ``Tactic.tacticExfalso, ``Tactic.contradiction,
-  ``Tactic.subst, ``Tactic.specialize, ``Tactic.generalize, ``Tactic.generalizeArg, ``Tactic.clear, ``Tactic.revert, ``Tactic.rename,
+  ``Tactic.subst, ``Tactic.specialize, ``Tactic.generalize, ``Tactic.generalizeArg, ``Tactic.clear, ``Tactic.revert, ``Tactic.rename, ``Tactic.renameI,
   ``Tactic.split, ``Tactic.rwSeq, ``Tactic.rewriteSeq, ``Tactic.rwRuleSeq, ``Tactic.rwRule, ``Tactic.rwa, ``Tactic.rwaAt, ``Tactic.optConfig, ``Tactic.configItem,
   ``Tactic.posConfigItem, ``Tactic.simp, ``Tactic.simpAll, ``Tactic.dsimp, ``Tactic.simpLemma, ``Tactic.simpErase, ``Tactic.simpStar, ``Tactic.simpArgs,
   ``Tactic.simpPre, ``Tactic.simpPost, ``Tactic.discharger, ``Tactic.simpa, ``Tactic.simpaArgsRest, ``Tactic.location, ``Tactic.locationHyp,
