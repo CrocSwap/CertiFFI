@@ -52,11 +52,9 @@ class CompiledTests(unittest.TestCase):
         one.finish(report)
         files = report["acceptance_files"]
         self.assertEqual(files[f"{one.name}.lean"], sha256(self.text.read_bytes()).hexdigest())
-        command, given = one.question("model", "x")
-        self.assertEqual(command[-4:], ["--run", str(self.out / "acceptance/Run.lean"), "model", "x"])
+        command = one.question("model", "x")
+        self.assertEqual(command[-4:], [str(self.out / "acceptance"), str(self.out / "acceptance/Run.lean"), "model", "x"])
         self.assertEqual((self.out / "acceptance/Run.lean").read_text(), f"import {one.name}\n")
-        self.assertEqual(given["env"]["LEAN_PATH"].split(":")[0], str(self.out / "acceptance"))
-        self.assertNotIn(str(self.out), os.environ.get("LEAN_PATH", ""))
         one.end()
         self.assertFalse((self.out / "acceptance").exists())
 
@@ -147,11 +145,28 @@ class CompiledTests(unittest.TestCase):
         one = Compiled(self.text, self.out / "acceptance", [])  # `env` alone, so no project of Lake is needed.
         one.finish({})
         for args in (["accept", "a b"], ["accept"]):
-            command, given = one.question(*args)
-            got = subprocess.run(command, capture_output=True, text=True, **given)
+            got = subprocess.run(one.question(*args), capture_output=True, text=True)
             told = subprocess.run(["lean", "--run", str(self.text), *args], capture_output=True, text=True)
             self.assertEqual((got.returncode, got.stdout), (told.returncode, told.stdout), got.stderr)
             self.assertEqual((got.returncode, json.loads(got.stdout)), (0 if len(args) == 2 else 3, args))
+        one.end()
+
+    @unittest.skipUnless(shutil.which("lean"), "needs Lean")
+    def test_with_lean_a_module_of_the_same_name_in_another_folder_does_not_answer(self):
+        """`lake env` puts the folders of the project in front of a given LEAN_PATH, as this stand-in does."""
+        other, lake = self.out / "other", self.out / "lake"
+        other.mkdir()
+        lake.write_text(f'#!/bin/sh\nshift\nLEAN_PATH="{other}${{LEAN_PATH:+:$LEAN_PATH}}" exec "$@"\n')
+        lake.chmod(0o755)
+        self.text.write_text('def main : IO Unit := IO.println "ours"\n')
+        one = Compiled(self.text, self.out / "acceptance", [str(lake)])
+        one.finish({})
+        foreign = other / f"{one.name}.lean"
+        foreign.write_text('def main : IO Unit := IO.println "foreign"\n')
+        subprocess.run(["lean", f"--root={other}", "-o", str(foreign.with_suffix(".olean")), str(foreign)], check=True)
+        self.assertEqual(subprocess.run([str(lake), "env", "lean", "--run", str(one.main)], capture_output=True, text=True).stdout,
+                         "foreign\n")
+        self.assertEqual(subprocess.run(one.question(), capture_output=True, text=True).stdout, "ours\n")
         one.end()
 
 

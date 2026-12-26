@@ -73,12 +73,13 @@ class Compiled:
         report["acceptance_files"] = files
 
     def question(self, *args):
-        """The command for one question, and the environment in which Lean finds the module."""
+        """The command for one question. `lake env` puts its own folders in front of a given search path. So this folder goes in
+        front after that: Lean takes the first file with the name of the module, and that must be the one checked here."""
         self.keep = True
         require(self.files is not None and self.hashes() == self.files, CHANGED)
         self.keep = False
-        path = ":".join(filter(None, (str(self.folder), os.environ.get("LEAN_PATH"))))
-        return [*self.lake, "env", "lean", "-j1", "--run", str(self.main), *args], dict(env=dict(os.environ, LEAN_PATH=path))
+        return [*self.lake, "env", "sh", "-c", 'LEAN_PATH="$0${LEAN_PATH:+:$LEAN_PATH}" exec lean -j1 --run "$@"',
+                str(self.folder), str(self.main), *args]
 
     def end(self):
         """Stop a compiler that still runs, and remove the folder. It stays if one of the checks above failed."""

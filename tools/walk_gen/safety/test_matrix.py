@@ -34,7 +34,7 @@ class Told:
 
     def question(self, key, *args):
         self.steps.append(key)
-        return ["compiled", key, *args], {}
+        return ["compiled", key, *args]
 
     def end(self):
         self.steps.append("end")
@@ -711,7 +711,7 @@ certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi
                 asked.append(name)
                 if name == key:
                     raise compiled.CheckerError(compiled.CHANGED)
-                return ["compiled", name, *args], {}
+                return ["compiled", name, *args]
             with patch.object(Told, "question", question):
                 report = run(stop)[2]
             self.assertEqual((asked[-1], summary(report)), (key, f"Check failed at the tool's own checker. {compiled.CHANGED}"))

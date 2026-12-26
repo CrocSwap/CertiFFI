@@ -2584,7 +2584,7 @@ def stopped_outside(rc, log):
     return rc in (137, -9) or re.search(r"(?m)^error: Lean exited with code 137$", log) is not None
 
 
-def record_command(out, key, args, report, env=None):
+def record_command(out, key, args, report):
     if key == "acceptance" and "Claim" not in report["commands"] and args[0] == "lake" and "env" in args:
         # Acceptance loads modules by name, and `lake env` builds nothing. A form that has not asked for the claims would
         # get outdated modules, or none. All that acceptance loads belongs to this target or to the generated files.
@@ -2592,7 +2592,7 @@ def record_command(out, key, args, report, env=None):
     path = out / (key + ".log")
     start = time.monotonic()
     with path.open("xb") as log:
-        rc = subprocess.run(args, stdout=log, stderr=subprocess.STDOUT, env=env).returncode
+        rc = subprocess.run(args, stdout=log, stderr=subprocess.STDOUT).returncode
     report["commands"][key] = dict(argv=args, rc=rc, sha256=digest(path),
                                     seconds=round(time.monotonic()-start, 2))
     text = path.read_text(errors="replace")
@@ -3023,13 +3023,13 @@ def run_case(elf, source_file, attempt, out, ns, gen, result, by_hand=False):
             """Run the checker as a program. It never elaborates the author's file."""
             # The first question still runs from the text, while the same text is compiled for the others.
             try:
-                command, given = ([*lake, "env", "lean", "-j1", "--run", str(ACCEPT), *args], {}) if key == "syntax" else (
+                command = [*lake, "env", "lean", "-j1", "--run", str(ACCEPT), *args] if key == "syntax" else (
                     checker.question(*args))
             except CheckerError:
                 result["stage"] = CHECKER
                 raise
             try:
-                log = record_command(out, key, command, result, **given)
+                log = record_command(out, key, command, result)
             except RuntimeError:
                 decision((out / (key+".log")).read_text(errors="replace"))
                 raise
