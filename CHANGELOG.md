@@ -2,11 +2,14 @@
 
 ## Unreleased
 
+- **A search can now return a 32-bit choice between two 32-bit arguments,** for example the smaller one, or one of them
+  or else the other plus 1. Before, the tool refused such functions. Arguments of 8 or 16 bits are still refused there,
+  unless the code first fills the upper bits with zeros or with the sign, in a form that the tool knows.
 - **Twenty messages about refused loops now say what the tool could not show.** Before, some of them named a fault that
-  the function did not have, and one gave advice that gave up a right claim. They are about searches, sums and loops
-  that write an array. If we know a change to the code that often helps, the message names it, for example `size_t` for
-  a 32-bit count, or a loop that goes forward. These changes are to the words only: no function is accepted or refused
-  because of them.
+  the function did not have, and the advice in one would have dropped a claim that was right. They are about searches,
+  sums and loops that write an array. If we know a change to the code that often helps, the message names it, for
+  example `size_t` for a 32-bit count, or a loop that goes forward. These changes are to the words only: no function is
+  accepted or refused because of them.
 - **The first line of the message is now always the result:** `PASS`, `PROVISIONAL`, or another line, and then the
   tool certified nothing. Before, other lines could stand above it, for example the lines about a loop. The line about
   the bytes of a fixed table now comes only with a pass, inside the message. Before, it went to stderr, also when
