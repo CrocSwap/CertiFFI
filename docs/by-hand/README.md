@@ -46,7 +46,7 @@ If it refuses, **read the reason first.** There are two kinds.
 
 Don't change a check in the tool or in the library. If a command below refuses your function, that is the end of this way. Report it.
 
-Not supported here: calls of other functions (the tool itself accepts some of them, see [Several functions](../MATRIX.md#several-functions-and-calls-between-them)), jumps through a register, vector instructions, and an instruction that the library has no rule for. `listing` or `paths` refuses these and says so.
+A function may call others by `bl`. Give `--callee NAME` to `paths` and `check` for each function that it reaches, also through others. Each of them needs its own proof by hand. (The tool itself also accepts some calls, see [Several functions](../MATRIX.md#several-functions-and-calls-between-them).) Not supported here: recursion, a call to an address that has no name in the ELF file, a call by a plain branch at the end, calls and jumps through a register, vector instructions, and an instruction that the library has no rule for. `listing` or `paths` refuses these and says so.
 
 ## 2. Numbers only: let the tool ask the questions
 
@@ -318,7 +318,7 @@ python3 -B -m tools.open_door.check --elf F --function NAME --dir work
 
 If you can't use `lake` there, add `--lean COMMAND`, a command that runs `lean` with the library and with `work` on its search path.
 
-With `--callee` every function, also a leaf, needs one of the six claims, for example `Calls ... f [] ...`; `Frame` or a statement that begins with for all is refused.
+With `--callee` every function, also a leaf, needs one of the six claims `Scalar`, `Calls`, `ArrayCalls`, `Memory.Works`, `Memory.Chained` and `Memory.Certified`, for example `Calls ... f [] ...`, without premises. The caller's list must be written out and name every function that it reaches. `Frame` or a statement that begins with `∀` is refused.
 
 It compiles your files. Then a program of its own reads only the compiled result, without your macros and notations: a new Lean kernel checks every declaration of your four files again, on top of the library, and the program compares the instructions with those in the program file. It prints your statement, the definitions that it uses, the example and the axioms, and ends with a line `CHECKED, NOT A PASS: …`. Without this line nothing is checked, and the message says why. Allowed are only the axioms `propext`, `Classical.choice` and `Quot.sound`. `sorryAx` means that something is not proved. `Proof.lean` and `Example.lean` may import only the library, `OpenDoor.NAME`, its `Paths` and its `Proof`. Words such as `macro`, `#eval` or `axiom` are refused, also in a comment.
 
