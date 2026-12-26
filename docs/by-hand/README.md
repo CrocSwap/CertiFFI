@@ -59,7 +59,7 @@ An argument can be narrower, such as `(n : (BitVec 32) @ x1)`. Your model then g
 python3 -B -m tools.walk_gen.safety.matrix --by-hand --elf F --author NAME.lean --out OUT
 ```
 
-`OUT` must be a folder that doesn't exist yet, outside the checkout. It answers `NO PROOF YET` and prints questions. For `power`, which computes `x ^ n` by squaring, the main one is `Demo.power.From0 image (m x n) x n`.
+`OUT` must be a folder that doesn't exist yet, outside the checkout. It answers `NO PROOF YET` and prints questions. The message also lists the tactics that a proof may use. All others are refused. Such a run checks nothing, also not theorems that are already in your file. So an answer NO PROOF YET says nothing about them. For `power`, which computes `x ^ n` by squaring, the main one is `Demo.power.From0 image (m x n) x n`.
 - **`FromN image v x0 x1 …`** says: a call that stands at instruction N, with these values in these registers, returns `v`. There is one for the start and one for each loop.
 - **`wayK`** are theorems that the tool proves for you. Each goes along one way through the code. `(next : From4 …)` leads to a loop, `(result : … = v)` to the return, `when…` are the branch conditions.
 
