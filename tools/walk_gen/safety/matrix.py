@@ -2284,6 +2284,11 @@ def _summary(report):
         return passed(report)
     if status == "command_failed":
         if "stopped_after" in report and (stage == "Author" or stage.startswith("Gen.")):
+            if stage == "Author" and any(report.get(x) for x in ("wrong_type", "first_error", "value_goals")):
+                # Lean had reported something before it was stopped. That comes first.
+                after = report["stopped_after"]
+                return (_summary({k: v for k, v in report.items() if k != "stopped_after"}) +
+                        f"\nLean was then stopped from outside after {after} seconds, so other errors may be missing.")
             return STOPPED.format(report["stopped_after"])
         if stage == "Author":
             taken = report.get("taken_name")
