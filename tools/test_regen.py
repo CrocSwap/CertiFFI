@@ -205,6 +205,35 @@ class RegenTests(unittest.TestCase):
             relock.relock(self.root, [OUTPUT])
         self.assertEqual(old, self.lock.read_text())
 
+    def test_claim_files(self):
+        """D4416: one changed letter in a file that states a claim makes G-lock red, and so does a missing row."""
+        source = Path(gates.__file__).resolve().parent.parent
+        names = [f"CertiFFI/Card/Entry/CallSafety/{n}.lean" for n in ("Works", "Claim", "StructClaim", "ArrayCalls", "WorksEnd")]
+        for name in names:  # the real files, not the short ones of the fixture
+            self.write(name, (source / name).read_text())
+        relock.relock(self.root, [])
+        self.git("add", "-A")
+        self.git("commit", "-qm", "claim files")
+        self.assertEqual(gates.g_lock(self.root, []), [])
+        rows = self.lock.read_text()
+        for name in names:
+            with self.subTest(name):
+                text = (self.root / name).read_text()
+                at = text.index("theorem") if "theorem" in text else text.index("def ")
+                self.write(name, text[:at] + text[at].upper() + text[at + 1:])
+                self.assertEqual(gates.g_lock(self.root, []), [f"{name}: hash differs from lock.tsv"])
+                self.write(name, text)
+                # Without its row the file is named also if the base had no row, so not only by the check against the base.
+                self.lock.write_text("".join(l for l in rows.splitlines(True) if f"\t{name}\t" not in l))
+                self.git("commit", "-qam", "row gone")
+                self.failure(f"{name}: must be locked")
+                self.lock.write_text(rows)
+                self.git("commit", "-qam", "row back")
+                (self.root / name).unlink()
+                self.failure(f"{name}: locked but missing")
+                self.write(name, text)
+        self.assertEqual(gates.g_lock(self.root, []), [])
+
     def test_spec_scripts(self):
         name = OWNER + "/Spec/flow-check.py"
         path = self.write(name, "pass\n")

@@ -1785,7 +1785,10 @@ def lock_closure(root):
 
 LOCKED_TOOLS = ("tools/regen.tsv", "tools/regen.py", "tools/lockmerge.py", "tools/gates.py", "tools/semantic.lean.in", "tools/owner-index.tsv",
                 "tools/owner_records.py", "tools/card-interface.tsv", "tools/card-vocab.tsv", "tools/card-vocab-names.tsv", "tools/oswitness-interface.tsv", "tools/oswitness-constants.tsv", "tools/card-constants.tsv", "tools/card-data.tsv", "tools/reference-transaction.sh",
-                "tools/relock.py")
+                "tools/relock.py",
+                # D4416: the files that state what a certificate of the certify tool claims. A change needs a new lock row,
+                # so it shows in lock.tsv. LIMIT: they use definitions from other files, and not all of those are locked.
+                *(f"CertiFFI/Card/Entry/CallSafety/{n}.lean" for n in ("Works", "Claim", "StructClaim", "ArrayCalls", "WorksEnd")))
 
 
 # ---------------------------------------------------------------- lane 2 Spec scripts
