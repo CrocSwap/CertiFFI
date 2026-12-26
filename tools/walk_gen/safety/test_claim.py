@@ -356,7 +356,7 @@ LIMITS = {
     "array": (4, 5), "array to end": (5, 4), "array and scalar": (3, 5), "search with key": (6, 6), "search": (4, 6),
     "search to end": (3, 6), "search to end or null": (4, 6), "search for place": (3, 6), "search for place or null": (3, 6),
     "search in two": (3, 8), "search in two of one length": (3, 8), "search in second or null": (3, 8),
-    "values over array": (0, 0), "values": (0, 0), "table": (3, 0), "table at any address": (2, 0), "fixed": (5, 0),
+    "values over array": (0, 0), "values": (0, 0), "by hand": (0, 0), "table": (3, 0), "table at any address": (2, 0), "fixed": (5, 0),
     "overlap": (2, 6), "record": (4, 9), "struct": (3, 0), "fill": (3, 4), "fill to end": (3, 3), "copy": (3, 4),
     "mixed widths": (2, 4), "update": (2, 5), "combine": (3, 7), "combine in place": (3, 7),
 }
