@@ -345,6 +345,9 @@
   barred from gaining new privileges. The proofs never used these two conditions. So these two conditions no longer
   exclude the calls that the program makes before it locks itself down. All other conditions stay, for example that
   everything the function needs is in RAM. We have not shown that these calls meet them.
+- **Repaired: in some searches over signed bytes the tool refused a right function and said wrongly that no example
+  input leaves the loop early.** No wrong pass came from it. The tool now tries more values, and if it still finds no
+  example, it says what it tried.
 
 ## v0.1 (2026-12-22)
 
