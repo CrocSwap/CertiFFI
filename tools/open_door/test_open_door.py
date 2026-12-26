@@ -52,6 +52,12 @@ class OpenDoorTests(unittest.TestCase):
     def possible(self, *words, **rest):
         return {name for name, fits in self.forms(*words, **rest).items() if fits == "possible"}
 
+    def test_branch_protection_is_named(self):
+        report, _ = self.describe(0xD503245F, 0xD503235F, RET)
+        said = [x["why"] for x in report["gaps"]]
+        self.assertTrue(said[0].startswith("this is bti c, which the compiler adds for branch protection. "))
+        self.assertTrue(said[1].startswith("the library has no name for this instruction"))
+
     def test_every_claim_text_of_the_library_is_judged(self):
         folder = ROOT / "CertiFFI/Card/Entry/CallSafety"
         found = set()
