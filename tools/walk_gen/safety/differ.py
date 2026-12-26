@@ -185,7 +185,8 @@ def message(result, goals=""):
     if texts:
         texts.append("Lean computed both values. Check them by hand: the tool can't know which of the two is wrong, the program or the "
                      "model. The input meets the conditions that the certify line states. If your function is never called with "
-                     "such an input, the tool can't know that either.")
+                     'such an input, the tool can\'t know that either: see "If the function is right only for some inputs" in '
+                     "docs/MATRIX.md.")
     tried = [x for x in functions if x.get("found") is False and x["tried"] and
              (len(functions) == 1 or f"In certify {x['name']}:" in goals)]
     for x in tried:

@@ -338,8 +338,9 @@ were the same there, byte for byte. We have not tried AMD, macOS or Windows.
 them from our records, so it says nothing about the computer it runs on. If you have a GB10 of your own, read
 [this](docs/BUILDING.md#read-this-first) first. All this is about building. Our three results are limited to the GB10,
 as described above. A pass on your own function is not limited to the GB10, but it has its own [conditions on the
-processor and the system](docs/MATRIX.md#what-a-pass-means-and-assumes). The second theorem, about interrupted runs,
-is again only for the GB10.
+processor and the system](docs/MATRIX.md#what-a-pass-means-and-assumes). For example, it doesn't cover a program in a
+virtual machine, and most rented servers are virtual machines. You can build and run the tool there, but a pass doesn't
+speak about programs that run there. The second theorem, about interrupted runs, is again only for the GB10.
 
 With Python 3.11 or later and [the packages you need](docs/BUILDING.md#what-you-need):
 
@@ -351,6 +352,10 @@ lake env true
 python3 tools/prebuild.py
 lake build
 ```
+
+The last command, `lake build`, takes about an hour: in four runs on rented Arm servers with 16 cores (Neoverse-V2) and
+61 GB of memory it took 65 to 67 minutes. If you are an AI agent, start it in the background and wait with one long
+command. Looking every few minutes costs you more than it tells you.
 
 After every update of the checkout, for example with `git pull`, run the last four commands again before you use the
 tools. Until then a result can rest on old parts of the library. [More](docs/BUILDING.md#building).

@@ -21,10 +21,11 @@ we pinned. Where they come from depends on your computer:
 
 We have built everything from nothing on two rented servers with Ubuntu 24.04 and Linux 7.0.0-1021-aws. With an Intel
 Xeon 8488C and 48 virtual cores `lake build` took about 43 minutes. With an Arm Neoverse-V2, on 72 cores and beside
-other work, it took about 65 minutes. The Lean source files, also the generated ones, were the same as on our GB10, byte
-for byte. The compiled `.olean` files were the same on both servers. Some side files, such as `.olean.private`, can
-differ from build to build. On both servers the tool then passed the example `token_len` of the [guide](MATRIX.md) and
-refused a wrong model of it. We have not tried AMD, macOS or Windows.
+other work, it took about 65 minutes. With 16 cores of the same kind and nothing else running, it took 65 to 67 minutes
+in four runs. The Lean source files, also the generated ones, were the same as on our GB10, byte for byte. The compiled
+`.olean` files were the same on both servers. Some side files, such as `.olean.private`, can differ from build to build.
+On both servers the tool then passed the example `token_len` of the [guide](MATRIX.md) and refused a wrong model of it.
+We have not tried AMD, macOS or Windows.
 
 ## What you need
 

@@ -48,6 +48,9 @@ class MessageTests(unittest.TestCase):
                                         "  The program gives 1\n  The model gives   2\n"), said)
         # It never says which of the two is wrong.
         self.assertIn("the tool can't know which of the two is wrong, the program or the model.", said)
+        # The part of the guide that the message names is there.
+        part = re.search(r'see "(.*?)" in docs/MATRIX\.md\.', said)[1]
+        self.assertIn(f"\n### {part}\n", (Path(__file__).parents[3] / "docs/MATRIX.md").read_text())
 
     def test_a_register_that_is_wider_than_the_argument(self):
         self.assertIn("  y = 4294967297 (0x100000001). This is the whole register. Your model gets its low 32 bits: 1\n",
