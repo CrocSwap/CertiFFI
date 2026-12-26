@@ -94,6 +94,14 @@ class CheckTests(unittest.TestCase):
         self.main((1, "error"))
         self.assertEqual([p.name for p in self.parts.glob("*.olean*")], [])
 
+    def test_says_what_is_not_covered(self):
+        good = {"claim": "", "statement": "S", "example": "E", "definitions": [], "axioms": ["propext"], "replayed": 1}
+        for claim, words in (("", "if your statement says only that there is a run"), ("Claim.Scalar", "It does not say that every run goes this way.")):
+            said = self.main(*[(0, "")] * 4, (0, json.dumps(good | {"claim": claim})))[0]
+            for part in ("CHECKED, NOT A PASS", "WHAT THIS DOES NOT COVER", words, "Interrupted calls.", "virtual machine", "No interrupt is waiting", "changes the code"):
+                self.assertIn(part, said)
+        self.assertNotIn("WHAT THIS DOES NOT COVER", self.main((0, ""), (1, "error"))[0])
+
     def test_judge_decides(self):
         good = {"claim": "", "statement": "S", "example": "E", "definitions": [], "axioms": ["propext"], "replayed": 1}
         said, run = self.main(*[(0, "")] * 4, (0, "noise\n" + json.dumps(good)))
@@ -345,7 +353,7 @@ class CallTests(unittest.TestCase):
         self.assertIn("CHECKED, NOT A PASS", said)
         self.assertIn("The function calls g at instruction 1. Its code was not compared.", said)
         said, _ = self.judged(functions, "g", [], answer)
-        self.assertNotIn("calls", said.split("CHECKED, NOT A PASS")[1])
+        self.assertNotIn("The function calls", said)
 
 
     def test_a_call_through_a_register_is_named(self):                 # blr x8

@@ -109,6 +109,27 @@ def through_registers(data, name):
     return [i for i, row in enumerate(rows) if row is not None and row.tag in ("br", "blr")]
 
 
+def limits(claim):
+    """What a proof by hand does not cover, for every statement (D4482). `claim`: it applies a claim of the library."""
+    one_run = ("The theorem says that there is a run without interruption from the first instruction to the return, with this "
+               "result. It does not say that every run goes this way.")
+    return ["WHAT THIS DOES NOT COVER. Say it in your answer, too:",
+            "- " + (one_run if claim else "Every run: if your statement says only that there is a run with this result, then it does "
+                    "not say that every run goes this way."),
+            "- Interrupted calls. On Linux an interrupt can come at any time. For a call that is stopped by an interrupt, a page "
+            "fault or a signal, this check shows nothing. That is a limit of the proof, not a fault found in the function.",
+            "- Anything that the statement does not say, for example that a register or some memory is unchanged.",
+            "- Time. Nothing here shows that the function is constant-time.",
+            "CONDITIONS. The theorem says something about a call only if these hold, and this command does not check them. They are "
+            "only a selection: read \"What a pass means and assumes\" in docs/MATRIX.md.",
+            "- The program does not run in a virtual machine, as on many rented servers.",
+            "- The processor has FEAT_LSE2 and not FEAT_MTE2. On Linux, the line Features in /proc/cpuinfo then shows uscat and not mte.",
+            "- No interrupt is waiting when the function starts, and no debugger is active.",
+            "- The code is in memory at its address, with exactly the bytes in the file. All pages that the call uses are in memory "
+            "when it begins, and those that it writes are writable.",
+            "- No other thread, other process, signal handler or device changes the code, or memory that the function reads or writes."]
+
+
 def register_lines(data, names):
     return [f"Instruction {i} of {n} calls or jumps to an address in a register. The tool does not know where it leads, "
             "and no code was compared for it." for n in names for i in through_registers(data, n)]
@@ -220,6 +241,7 @@ def main():
         print("A statement can also speak of code in other ways. That code was not compared. Read the statement.")
     if opts.any_address:
         print(f"Loads at any address: {', '.join(map(str, sorted(set(opts.any_address))))}. Nothing is said about the alignment of these accesses.")
+    print("\n".join(limits(bool(result["claim"]))))
 
 
 if __name__ == "__main__":
