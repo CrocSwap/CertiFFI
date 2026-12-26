@@ -340,7 +340,7 @@ def replace(text, texts, atom=False):
 
 
 def opposite(prop):
-    m = re.fullmatch(r"([^=≠∧∨¬<≤]+) ([=≠]) ([^=≠∧∨¬<≤]+)", prop)
+    m = re.fullmatch(r"([^=≠∧∨¬<≤>≥→↔]+) ([=≠]) ([^=≠∧∨¬<≤>≥→↔]+)", prop)
     if not m or any(side.count("(") != side.count(")") for side in (m[1], m[3])):
         return f"¬({prop})"
     return f"{m[1]} {'≠' if m[2] == '=' else '='} {m[3]}"
@@ -429,10 +429,13 @@ def said(errors, whole, text, name):
     return shown[:SHOWN].rsplit("\n", 1)[0] + f"\n\nThis is only the first part. All of it is in {name} in the output folder."
 
 
+NUMBERS = "a proof by hand is possible only for a function that takes numbers, not arrays"
+
+
 def refuse(interface):
     """A header that this way does not take. Said before anything is generated."""
     if interface.length is not None:
-        return "a proof by hand is possible only for a function that takes numbers, not arrays"
+        return NUMBERS
     if interface.frame:
         return "a proof by hand is possible only with frame 0"
     if getattr(interface, "second", None) is not None or interface.result_bits != 64:

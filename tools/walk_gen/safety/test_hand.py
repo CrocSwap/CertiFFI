@@ -87,7 +87,8 @@ class QuestionTests(unittest.TestCase):
 
     def test_opposite(self):
         for prop, other in (("x1 = 0#64", "x1 ≠ 0#64"), ("v2 ≠ v3 + 1#32", "v2 = v3 + 1#32"), ("x0 < x1", "¬(x0 < x1)"),
-                            ("(x0 = 1#64) ∧ (x1 ≠ 2#64)", "¬((x0 = 1#64) ∧ (x1 ≠ 2#64))"), ("f (x0 = x1)", "¬(f (x0 = x1))")):
+                            ("(x0 = 1#64) ∧ (x1 ≠ 2#64)", "¬((x0 = 1#64) ∧ (x1 ≠ 2#64))"), ("f (x0 = x1)", "¬(f (x0 = x1))"),
+                            ("p → x0 = x1", "¬(p → x0 = x1)")):
             self.assertEqual(hand.opposite(prop), other)
 
     def test_the_printed_form_stays(self):

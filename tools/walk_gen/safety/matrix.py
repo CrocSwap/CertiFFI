@@ -2322,6 +2322,7 @@ def run_case(elf, source_file, attempt, out, ns, gen, result, interrupted=False,
             result["structs"] = dict(function=struct_text.function(text))
             require(not interrupted, struct_text.INTERRUPTED)
         if by_hand:
+            require(not struct_spec.declared(text), hand.NUMBERS)
             text = hand.without_by(text, typed_spec._headers(text))
         unproved = by_hand and not _PROVED.search(typed_spec._headers(text))
         source, layout, names, arr = author(text, ns, 1 if unproved else attempt)
