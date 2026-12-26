@@ -129,11 +129,15 @@ class PassOneTests(unittest.TestCase):
     def test_helpers_in_reductions(self):
         ty, *_, definitions, _ = FOLDS["mixed"]
         text = fold_text(ty, definitions)
-        first, helped, shown = author(text).split("| rfl | ((try simp [model, ")[1].split(" | ((try simp [model, ") + [
-            author(text).split("bv_omega))) | ")[-1]]
+        first, helped, full, full_helped, shown = author(text).split("| rfl | ((try simp [model, ")[1].split(" | ((try simp [model, ") + [
+            author(text).split(f"{matrix.FULL}) | ")[-1]]
         self.assertTrue(first.startswith("List.foldl_append"))
         # The author's own definitions by their full names, only after the attempt without them.
         self.assertTrue(helped.startswith("_root_.spread, _root_.mix, List.foldl_append"))
+        # The same two once more with a full rfl, after both.
+        self.assertEqual([matrix.CASES in s for s in (first, helped, full, full_helped)], [True, True, False, False])
+        self.assertEqual([matrix.FULL in s for s in (first, helped, full, full_helped)], [False, False, True, True])
+        self.assertEqual((full.split("]")[0], full_helped.split("]")[0]), (first.split("]")[0], helped.split("]")[0]))
         # The goal that the author sees does not depend on them.
         self.assertEqual(shown, "simp [model, List.foldl_append, BitVec.xor_comm, BitVec.add_comm, BitVec.mul_comm]\n")
         self.assertNotIn("_root_", matrix.author(text, "Test", 1, short=True)[0])
@@ -148,7 +152,7 @@ class PassOneTests(unittest.TestCase):
                 (RECURSIVE, ["step"]),
                 ("def model (xs : List U) : U := xs.foldl BitVec.add 0", [])):
             with self.subTest(names=names, change=change[:20]):
-                self.assertEqual(re.findall(r"_root_\.(\w+)", author(fold_text(ty, change))), names)
+                self.assertEqual(re.findall(r"_root_\.(\w+)", author(fold_text(ty, change))), names * 2)
 
     def test_an_index_that_the_load_extends(self):
         """UXTW: one more attempt, which must close the goal, and only if a number is narrower than a register."""
@@ -173,7 +177,9 @@ class PassOneTests(unittest.TestCase):
                 "certify Demo.f (t : roStruct Token @ x0) returns U32 @ x0 frame 0 keeps abi models model")
         before, after = author(text).split(matrix.SAME_BITS)
         self.assertGreater(before.count(" | "), 3)
-        self.assertEqual(after.count(" | ("), 1)
+        self.assertEqual(after.count(" | ("), 2)
+        self.assertNotIn(matrix.FULL, before)
+        self.assertEqual(after.count(matrix.FULL), 1)
         # The values that bitfield_value.py writes for REV, ASR, RBIT, ROR and SXTB.
         for value in ("reverseValue true", "reverseValue false", "_sshiftRight", "_reverse,", "_rotateRight", "_signExtend"):
             self.assertIn(value, matrix.SAME_BITS)

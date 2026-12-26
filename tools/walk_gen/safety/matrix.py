@@ -437,11 +437,17 @@ SINGLE = (f"{BRANCH}.maskValue, {BRANCH}.getBit, BitVec.msb_eq_decide, decide_eq
 # EON computes `x ^^^ ~~~y`. Authors and compilers also write `~~~(x ^^^ y)`, which linear arithmetic does not relate to it.
 NOT_XOR = "(simp only [← BitVec.not_xor_right, ← BitVec.not_xor_left, BitVec.xor_comm]; done)"
 # Close an equation between conditional values. Every case is linear arithmetic.
-CASES = (f"first | rfl | grind only | {NOT_XOR} | ((repeat' split) <;> first | rfl | bv_omega | "
+# No full `rfl` here: with a large constant, as in (a + 65535) / 65536, it can reach the limit of the recursion depth.
+# `first` does not catch that error, so nothing after it would run. FULL has the full `rfl` and comes after all others.
+CASES = (f"first | with_reducible rfl | grind only | {NOT_XOR} | ((repeat' split) <;> first | with_reducible rfl | bv_omega | "
          f"((try simp only [{RANGES}] at *); simp only [{SIGNED}] at *; bv_omega))")
 # The same for block proofs, which also test single bits.
-BLOCK_CASES = (f"first | rfl | grind only | {NOT_XOR} | ((repeat' split) <;> first | rfl | bv_omega | "
+BLOCK_CASES = (f"first | with_reducible rfl | grind only | {NOT_XOR} | ((repeat' split) <;> first | with_reducible rfl | bv_omega | "
                f"((try simp only [{RANGES}] at *); simp only [{SIGNED}, {SINGLE}] at *; bv_omega))")
+# The full `rfl`, for a helper that no rule can name, such as one after `where`. Only before the attempt that shows the goal.
+FULL = "((repeat' split) <;> first | with_reducible rfl | bv_omega | rfl)"
+# For a goal that broad simp has shortened, before FULL. `decide` is for a goal of numbers alone; it fails at once if a variable is left.
+SHORTENED = "first | with_reducible rfl | grind only | decide"
 # `x == a || x == b` is compiled to one masked comparison if a and b differ in one bit. The first
 # rewrite fails if there is no such mask, so other goals cost little here.
 ONE_BIT = ("(have oneOff : ∀ {w : Nat} (m k c : BitVec w), (~~~k).toNat = 2 ^ (~~~k).toNat.log2 → "
@@ -636,13 +642,13 @@ def _scalar_bits(fn, words, packed, products=False):
     return f"({_scalar_opened(fn, words).replace(value, value + machine, 1)}; {_packed(packed)})"
 
 
-def _scalar_start(fn, model, words, short=False, packed=(), products=False):
+def _scalar_start(fn, model, words, short=False, packed=(), products=False, rules=""):
     """Compare the values case by case, before broad simp can reorder them.
 
     A residual goal backtracks to the regular scalar tactic, which also prints it.
     The low bits of a register that holds a narrow argument get the name of that
     argument. The upper bits do not occur in a goal that can be proved.
-    packed has the functions of an author who packs bit fields. products: the code may multiply.
+    packed has the functions of an author who packs bit fields. products: the code may multiply. rules: for broad simp.
     """
     conditions = CONDITIONS + (f", {NARROW}" if set(words.values()) & {8, 16} else "")
     opened = _scalar_opened(fn, words)
@@ -651,7 +657,8 @@ def _scalar_start(fn, model, words, short=False, packed=(), products=False):
         return f"({opened}; "
     first = f"{opened}; (try simp [{model}, {conditions}])"
     bits = f"{_scalar_bits(fn, words, packed, products)} | " if packed else ""
-    return f"first | {bits}({first} <;> {CASES}) | ({first} <;> {ONE_BIT} <;> {CASES}) | ({opened}; "
+    return (f"first | {bits}({first} <;> {CASES}) | ({first} <;> {ONE_BIT} <;> {CASES}) | ({opened}; simp [{rules}] <;> {SHORTENED}) "
+            f"| ({first} <;> {FULL}) | ({opened}; ")
 
 
 def _scalar(fn, model, words, rules, hidden, cases=1, *, helpers=(), types=(), fields="", bits="", short=False, turned=False):
@@ -686,14 +693,15 @@ def _scalar(fn, model, words, rules, hidden, cases=1, *, helpers=(), types=(), f
     if cases > SPLIT:
         return f"first | ({chain}) | ({steps}{named})"
     return (f"first | ({chain}) | ({opened}; (try simp [{model}, {conditions}]) <;> "
-            f"{BLOCK_CASES}) | ({opened}; simp [{rules}, {hidden}] <;> first | rfl | grind only) "
+            f"{BLOCK_CASES}) | ({opened}; simp [{rules}, {hidden}] <;> {SHORTENED}) "
             f"| ({opened}; (try simp [{model}, {conditions}]) <;> {ONE_BIT} <;> {BLOCK_CASES}) "
             # The last attempt, with the rotations turned. Bit by bit the same goal can take minutes.
             + (f"| ({opened}; (try simp [{rules}]) <;> ({TURNED} <;> first | rfl | grind only); done) " if turned else "")
             # Without the names: bits of an argument and of its register are only equal if both are bits of the register.
             + (f"| (unfold {fn}.scalarValue; (try simp only [{plain}]); (try simp [{model}, {conditions}]) <;> {bits}) "
                if bits else "") +
-            f"| ({opened}; (try simp [{rules}]) <;> first | rfl | grind only | skip)")
+            f"| ({opened}; (try simp [{model}, {conditions}]) <;> {FULL}) "
+            f"| ({opened}; (try simp [{rules}]) <;> first | with_reducible rfl | grind only | rfl | skip)")
 
 
 def _structs(text, fn, model, a, cases, short):
@@ -905,17 +913,19 @@ def _author_proof(text, ns, attempt, cases=None, *, short=False, divided={}):
             fn = f"{layout}.{name}"
             ways = "; ".join(f"(try unfold {fn}.branchTaken{k or ''})" for k in range(4))
             rendered += (f"\n    by all_goals first | (unfold {fn}.scalarValue; {ways}; (try simp [{match[1]}, {PLAIN}, "
-                         f"{CONDITIONS}]) <;> {CASES}) | (unfold {fn}.scalarValue; {ways}; simp [{match[1]}])\n")
+                         f"{CONDITIONS}]) <;> {CASES}) | (unfold {fn}.scalarValue; {ways}; (try simp [{match[1]}, {PLAIN}, "
+                         f"{CONDITIONS}]) <;> {FULL}) | (unfold {fn}.scalarValue; {ways}; simp [{match[1]}])\n")
             return rendered, layout, name, arr
         start = "first | rfl | " if arr else ""
         if arr and kind is None:
             # Then the same with the author's helpers unfolded. Their full names cannot mean a definition of the library.
             # The last attempt below does without them, so an open goal shows a helper by its name.
             helpers = "".join(f"_root_.{n}, " for n in _helpers(text, match[1]) if n != match[1])
-            for more in ("", helpers) if helpers and not short else ("",):
-                start += (f"((try simp [{match[1]}, {more}List.foldl_append, List.count_append, "
-                          f"List.count_cons, BitVec.ofNat_add, {PLAIN}, {CONDITIONS}]) "
-                          f"<;> {CASES}) | ")
+            for close in (CASES,) if short else (CASES, FULL):
+                for more in ("", helpers) if helpers and not short else ("",):
+                    start += (f"((try simp [{match[1]}, {more}List.foldl_append, List.count_append, "
+                              f"List.count_cons, BitVec.ofNat_add, {PLAIN}, {CONDITIONS}]) "
+                              f"<;> {close}) | ")
         if not arr and name in (cases or {}):
             scalar = "CertiFFI.Card.Entry.CallSafety.Scalar"
             hidden = ", ".join([*(f"{scalar}.{lemma}" for lemma in ("mask_low", "low_sub", "low_or", "low_const")),
@@ -935,10 +945,10 @@ def _author_proof(text, ns, attempt, cases=None, *, short=False, divided={}):
             rules += f", {scalar}.shiftFactor, BitVec.or_comm, {CONDITIONS}"
         if not arr:
             start = _scalar_start(f"{layout}.{name}", say(match[1]), typed_spec.words(text, name), short, packed if packs else (),
-                                  name in divided)
+                                  name in divided, rules)
         # Failed grind reports a contradiction goal. Backtrack so the author
         # sees the simplified value equality instead. Lean still checks closure.
-        finish = "" if arr else ")" if short else " <;> first | rfl | grind only | skip)"
+        finish = "" if arr else ")" if short else " <;> first | with_reducible rfl | grind only | rfl | skip)"
         if kind is None and interfaces[name].parameters:
             finish = " <;> first | (split <;> simp_all) | skip"
         if kind == "record":

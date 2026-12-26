@@ -17,7 +17,7 @@ from . import certification, divide_value, typed_spec, write_spec
 from .compose import Gap
 from .loop_paths import Path as Segment
 from . import matrix, result_regs, scalar_value
-from .matrix import (author, author_errors, check_reading, decision, declared_shape, main, other_reading, record_command,
+from .matrix import (FULL, author, author_errors, check_reading, decision, declared_shape, main, other_reading, record_command,
                      run_case, summary)
 
 
@@ -32,7 +32,7 @@ certify Unit.f (a : U32 @ x3) (b : U32 @ x2) returns U32 @ x1 frame 0 keeps abi
         self.assertIn("(try unfold Unit.f.branchTaken); (try unfold Unit.f.onTaken); (try unfold Unit.f.onFall);", first)
         # The low halves become the declared words before either tactic sees the goal.
         for word in ("a", "b"):
-            self.assertEqual(first.count(f"(try generalize BitVec.setWidth 32 {word} = {word})"), 3)
+            self.assertEqual(first.count(f"(try generalize BitVec.setWidth 32 {word} = {word})"), 5)
         for rule in ("lowWord", "oneBit", "signFill"):
             self.assertLess(first.index("CompareValue." + rule), first.index("BitVec.add_comm"))
         self.assertLess(first.index("bv_omega"), first.index("BitVec.add_comm"))
@@ -53,15 +53,16 @@ certify Unit.f (a : U32 @ x3) (b : U32 @ x2) returns U32 @ x1 frame 0 keeps abi
         _, chain, cases, *shown = first.split(" | (unfold Unit.f.scalarValue;")
         self.assertTrue(chain.startswith(" simp (config := {zeta := false}) only [calculate, "))
         self.assertIn("extract_lets", chain)
-        self.assertEqual(len(shown), 3)
+        self.assertEqual(len(shown), 4)
         self.assertIn("Scalar.mask_low", shown[0])
-        # Two values that differ in one bit are tried last, before the goal is shown.
-        self.assertEqual([matrix.ONE_BIT in s for s in (chain, cases, *shown)], [False, False, False, True, False])
-        self.assertNotIn("Scalar.mask_low", shown[2])
-        self.assertTrue(shown[2].rstrip().endswith("skip)"))
+        # Two values that differ in one bit are tried late, then the full rfl, then the goal is shown.
+        self.assertEqual([matrix.ONE_BIT in s for s in (chain, cases, *shown)], [False, False, False, True, False, False])
+        self.assertEqual([FULL in s for s in (chain, cases, *shown)], [False, False, False, False, True, False])
+        self.assertNotIn("Scalar.mask_low", shown[3])
+        self.assertTrue(shown[3].rstrip().endswith("skip)"))
         # The low halves become the declared words before any tactic compares the values.
         for word in ("a", "b"):
-            self.assertEqual(first.count(f"(try generalize BitVec.setWidth 32 {word} = {word})"), 5)
+            self.assertEqual(first.count(f"(try generalize BitVec.setWidth 32 {word} = {word})"), 6)
         for rule in ("CompareValue.lowWord", "CompareValue.oneBit", "CompareValue.signFill",
                      "BranchValue.listBits", "BranchValue.maskValue", "bv_omega"):
             self.assertIn(rule, cases)
@@ -114,6 +115,20 @@ certify Unit.f (a : U32 @ x3) (b : U32 @ x2) returns U32 @ x1 frame 0 keeps abi
             self.assertIn("did not finish", text)
             self.assertIn("This decides nothing: the model can be right or wrong.", text)
             self.assertNotIn("scalarValue", text)
+
+    def test_a_full_rfl_only_comes_last(self):
+        """D4465: for (a + 65535) / 65536 rfl reaches the recursion depth, `first` does not catch that, and nothing after it runs."""
+        text = ("layout Demo from image using AAPCS64\ndef up (a : BitVec 64) : BitVec 64 := (a + 65535) / 65536\n"
+                "certify Demo.g (a : BitVec 64 @ x0) returns x0 frame 0 keeps abi models up")
+        for cases in (None, {"g": 1}, {"g": 4}):
+            proof = author(text, "Test", 1, cases)[0].split("models up", 1)[1]
+            early, late = proof.split(FULL)
+            self.assertNotIn("| rfl", early)
+            # The goal after broad simp gets its turn first: a deep rfl in FULL would end that attempt, too.
+            self.assertIn("<;> first | with_reducible rfl | grind only | decide)", early)
+            self.assertEqual(late.count("| rfl"), 1)
+            self.assertIn("| rfl | skip)", late)
+            self.assertNotIn("| rfl", author(text, "Test", 1, cases, short=True)[0])
 
     def test_unsigned_comparisons_in_a_model(self):
         def proof(test):
@@ -478,7 +493,7 @@ certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi
                 self.assertEqual("CertiFFI.Card.Entry.CallSafety.Scalar." + lemma in source,
                                  not array)
             self.assertEqual("CertiFFI.Card.Walk.WordResult.low_widen" in source, not array)
-            for term in ("Scalar.mask_low", "Scalar.shiftFactor", "BitVec.or_comm", "<;> first | rfl | grind only | skip)"):
+            for term in ("Scalar.mask_low", "Scalar.shiftFactor", "BitVec.or_comm", "<;> first | with_reducible rfl | grind only | rfl | skip)"):
                 self.assertEqual(term in source, not array)
                 self.assertNotIn(term, author(text+"  by rfl", "Test", 2)[0])
             with self.assertRaises(ValueError):
@@ -2553,7 +2568,9 @@ certify Demo.put (c : U @ x0) (x : U @ x1) returns x0 frame 0 keeps abi
         """The other attempts could use up the budget before it (pixman). They follow unchanged."""
         text = self.proof("(x &&& 15) <<< 8")
         plain = matrix._scalar_start("Demo.put", "put", {})
-        others = plain.removeprefix("first | ")
+        # The two attempts by cases. The next one has the rules for broad simp, which this call does not give.
+        others = plain.removeprefix("first | ").split("; simp []")[0]
+        self.assertEqual(others.count(matrix.CASES), 2)
         self.assertTrue(text.strip().startswith("by all_goals first | (unfold Demo.put.scalarValue; "))
         self.assertLess(text.index(self.STEP), text.index(others))
         self.assertEqual(text.count(self.STEP), 1)
