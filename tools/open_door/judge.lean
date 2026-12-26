@@ -456,6 +456,10 @@ unsafe def judge (name : String) (dir : System.FilePath) (address : Nat) (words 
   let shape (stmt : Expr) (own : Name) (what : Name) (need : List Name := []) : IO (Array Expr × Expr × Name) := do
     let (assumed, body) ← premises env new stmt
     let some head := body.getAppFn.constName? | fail s!"the statement of {what} is not a claim of the library, after its premises"
+    -- With an assumed callee the example is the library's `Satisfiable` of the claim in `result`, and only these three have it.
+    let few := !need.isEmpty && callees.any (!·.2.2.2.2)
+    if few && !([`Scalar, `Calls, `ArrayCalls].map (claimNs ++ ·)).contains head then
+      fail s!"with --assumed, the statement of {what} must be one of Scalar, Calls and ArrayCalls, after its premises. Here it is {head}. This is a limit of the check and says nothing about your proof. If you can prove the called function, use --callee: there six claims are possible, see chapter 11 of the handbook."
     unless withCallees.contains head && !new.contains head && (env.find? head).isSome do
       let beside := if head == claimNs ++ `Memory.EveryRun || head == claimNs ++ `Memory.WhenInterrupted then
         " Make Memory.Works the statement of `result`, and prove this one from it as a second theorem." else ""
