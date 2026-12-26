@@ -42,7 +42,7 @@ Vector.replicate Vector.setIfInBounds_eq_of_size_le absurd beq_iff_eq.mpr congrA
 def modules(rows, plan):
     """The texts for one function, in the order of their imports. The examples may be missing."""
     from . import certification, exit_fold, exit_witnesses, linked
-    fn = linked._function("f", 0x400000, [r.word for r in rows], ())
+    fn = linked._function("f", 0x80001000, [r.word for r in rows], ())
     texts = [certification._paths("N", "Demo", {"f": fn}, {"f": plan.program}, finish=True),
              certification.module(["N.Gen.Paths", *("CertiFFI.Card.Entry.CallSafety." + n for n in
                                                     ("LoopExit", "LoopExitValue", "ExitCertify"))],
