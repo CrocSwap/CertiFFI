@@ -120,13 +120,13 @@ function returns. We don't prove that it does. Without interruptions, we prove f
 that returns, if the conditions hold. What Linux must give back is the registers, the memory and the hidden processor
 settings (see the kind of machine below). The claims about runs that Linux interrupts or pauses also assume something
 that Arm does not promise about loads and stores that are stopped halfway (see [What you still have to
-trust](#what-you-still-have-to-trust)). They also assume that the processor never fetches an instruction of the function
-through a page-table entry for which the Arm architecture leaves the behaviour open. If a virtual machine has run on the
-computer since it was started, it is possible that none of the three results applies, not even to a run without
-interruption (see [What you still have to trust](#what-you-still-have-to-trust)). For runs that Linux interrupts or
-pauses, more settings count. They must be the same after every interruption as before, and a virtual machine may be able
-to change some of them. Hardware errors (SError) and fast interrupts (FIQ) are not covered, because the processor model
-never raises them.
+trust](#what-you-still-have-to-trust)). They also assume that, during the call, no instruction of the function, or of a
+function that it calls, is mapped by a page-table entry for which the Arm architecture leaves the behaviour open. If a
+virtual machine has run on the computer since it was started, it is possible that none of the three results applies, not
+even to a run without interruption (see [What you still have to trust](#what-you-still-have-to-trust)). For runs that
+Linux interrupts or pauses, more settings count. They must be the same after every interruption as before, and a virtual
+machine may be able to change some of them. Hardware errors (SError) and fast interrupts (FIQ) are not covered, because
+the processor model never raises them.
 
 For runs that Linux interrupts or pauses, we have six small worked examples. Five have interrupts: three for the
 comparison and two for signing. Each of the three results also has an example without an interruption. In each of the
