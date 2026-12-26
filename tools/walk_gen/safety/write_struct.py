@@ -502,9 +502,9 @@ class Memory(Loads):
             raise gap(f"this kind of store into {a.name} is not supported yet. Only single bytes at a variable place, {a.name}[i] = c, are")
         rm, option, shift, rn, rt = row.fields
         place, new = values.get(rm), values.get(rt) if rt != 31 else "0#64"
-        if option != 3 or shift or place is None:
-            raise gap(f"the store takes the index into {a.name} from a 32-bit number. Only a 64-bit number is supported there: size_t or uint64_t "
-                      "in C, usize or u64 in Rust")
+        if option not in (2, 3) or shift or place is None:
+            raise gap(f"the store takes the index into {a.name} from a 32-bit number with a sign. This is not supported yet. An unsigned index, such as "
+                      "size_t or uint32_t in C, avoids it")
         if new is None:
             raise gap(f"nothing is known about x{rt}, which is stored in {a.name}. If it is an argument, declare it in the header, for example "
                       f"(c : U8 @ x{rt})")
@@ -514,7 +514,16 @@ class Memory(Loads):
         if not _names(place) <= known:
             raise gap(f"the index into {a.name} is computed first ({place}). In this version it must be a field or an argument as it was at the call")
         pre, post = snap(i), snap(i + 1)
-        address = f"(baseOf ({pre}).g ({pre}).sp {rn} + KitL1.rd64G {rm} ({pre}).g)"
+        raw, base_ = place, f"baseOf ({pre}).g ({pre}).sp {rn}"
+        if option == 2:                         # UXTW: the lower 32 bits. A field of at most 32 bits is all of them.
+            whole = re.fullmatch(r"\(BitVec\.setWidth 64 t\d+\)", raw)
+            place = raw if whole else f"(BitVec.setWidth 64 (BitVec.setWidth 32 {raw}))"
+            address = f"({base_} + regOffsetG {rm} 2 0 ({pre}).g)"
+            same = "by simp (disch := decide) only [back, between]" if whole else "rfl"
+            rule, index = "array_address_narrow", f"(show {g(i)}[{rm}] = {raw} from at{word}) ({same})"
+        else:
+            address = f"({base_} + KitL1.rd64G {rm} ({pre}).g)"
+            rule, index = "array_address", f"(show KitL1.rd64G {rm} ({pre}).g = {place} from at{word})"
         byte = "0#8" if rt == 31 else f"(({new}).extractLsb' 0 8)"
         why = "rfl" if rt == 31 else f"data_b {g(i)} {rt} (by decide) (show {g(i)}[{rt}] = {new} from {self._read(i, rt)})"
         ways = "".join(f" way{k}" for k in range(len(self.ways)))
@@ -536,12 +545,12 @@ theorem index{word} {binders(h)}
         after = f"(array0.place.address s + BitVec.ofNat 64 (1 * ({place}).toNat))"
         and_allow = " allow" if h.requires != ("true",) else ""
         return [f"have base{word} : {g(i)}[{rn}] = {start} := {base}",
-                f"have at{word} : {g(i)}[{rm}] = {place} := {self._read(i, rm)}",
+                f"have at{word} : {g(i)}[{rm}] = {raw} := {self._read(i, rm)}",
                 f"have count{word} : {length}.toNat = {ys}.length := given1.count_field given0 ({field(a.length)})",
                 f"have index : ({place}).toNat < {ys}.length := index{word} {names} count{word}{and_allow}{ways}",
                 f"have addr{word} : {address} = {after} :=",
-                f"  array_address (show baseOf ({pre}).g ({pre}).sp {rn} = {start} from base{word}) (given0.pointer ({field(a.start)}))",
-                f"    (show KitL1.rd64G {rm} ({pre}).g = {place} from at{word})",
+                f"  {rule} (show {base_} = {start} from base{word}) (given0.pointer ({field(a.start)}))",
+                f"    {index}",
                 f"have span{word} : SpanAt {self.areas} {address} 1 1 := by",
                 f"  rw [addr{word}]",
                 "  exact given1.span (inside1 s _) index",
