@@ -58,6 +58,18 @@ class SkeletonTest(unittest.TestCase):
                                  ("ret", 30)))
         self.assertEqual((shape.head, shape.test, shape.early), (0, 0, ((3, 4),)))
 
+    def test_no_guard_before_the_loop(self):
+        """The first loop is right for a count of 0. The second is not, and the third has no count."""
+        top = [("movz", 1, 0, 0, 5), compare(1, 5), ("condBranch", 5, 0), ("ldrReg", 1, 5, 3, 1, 0, 3),
+               ("strReg", 1, 5, 3, 1, 0, 3), ("addImm", 1, 5, 5, 1, 0), ("jump", -5), ("ret", 30)]
+        always = [("movz", 1, 0, 0, 5), ("ldrReg", 1, 5, 3, 1, 0, 3), ("strReg", 1, 5, 3, 1, 0, 3),
+                  ("addImm", 1, 5, 5, 1, 0), compare(1, 5), ("condBranch", -4, 1), ("ret", 30)]
+        fixed = always.copy()
+        fixed[4] = ("subsImm", 1, 31, 5, 50, 0)
+        for name, ops in (("top", top), ("always", always), ("fixed", fixed)):
+            with self.subTest(name), self.assertRaisesRegex(Unsupported, "cannot find a test before the loop"):
+                discover(listing(*ops))
+
     def test_rejections(self):
         for make, word, bad in (
             (fold, 2, ("cbnz", 1, 5, 5)),                  # inverted bypass

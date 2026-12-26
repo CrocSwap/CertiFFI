@@ -60,6 +60,21 @@ class MapTests(unittest.TestCase):
         with self.assertRaisesRegex(Gap, reason):
             plan(ops, abi)
 
+    def test_claims_nothing_about_the_function(self):
+        """The first two store a value of the allowed kind that the tool has no term for."""
+        limit = [("cbz", 1, 7, 1), ("ldrU", 0, 0, 0, 8), ("subsShift", 0, 0, 2, 0, 8, 31), ("csel", 0, 2, 9, 8, 8),
+                 ("strPost", 0, 4, 0, 8), ("subsImm", 1, 1, 1, 1, 0), ("condBranch", -5, 1), ("ret", 30)]
+        index = [("cbz", 1, 6, 1), ("movz", 1, 0, 0, 3), ("strReg", 0, 3, 3, 1, 0, 3), ("addImm", 1, 3, 3, 1, 0),
+                 compare(1, 3), ("condBranch", -3, 1), ("ret", 30)]
+        for name, ops, abi in (
+                ("x > m ? m : x", limit, shape("rw", 32, Operand(1, "scalar", 32, 2), bound=1)),
+                ("x >> 3, signed", walk(lambda x: ("sbfm", 0, 0, 3, 31, x, x)), WALK),
+                ("i", index, shape("wo", 32, bound=1))):
+            with self.subTest(name):
+                self.refuse(ops, abi, "the tool cannot show that the stored value is computed only from the elements "
+                            "of this visit, the arguments and fixed numbers. If it is, this is a limit of the tool, "
+                            "not a fault found in your function")
+
     def test_values(self):
         for ops, abi, term, down in (
                 (xor(), XOR, "List.zipWith (fun e0 e1 => e0 ^^^ e1) l0 l1", False),
@@ -181,6 +196,17 @@ class MapTests(unittest.TestCase):
         self.assertEqual(plan([copy_bound, *body], abi).program.skeleton.counter, 3)
         self.refuse(body, replace(abi, end=True), "loop bound disagrees with endAt x2")
 
+    def test_conditional_increment(self):
+        """CSET is read only as the step of the count. Here it is stored, stored in part, or not stored."""
+        def body(x, *ops):
+            return [("cbz", 1, 7, 1), ("ldrU", 0, 0, 0, 8), ("subsShift", 0, 0, 2, 0, 8, 31), *ops,
+                    ("strPost", 0, 4, 0, x), ("subsImm", 1, 1, 1, 1, 0), ("condBranch", -5, 1), ("ret", 30)]
+        abi = shape("rw", 32, Operand(1, "scalar", 32, 2), bound=1)
+        for x, op in ((9, ("csinc", 0, 31, 1, 31, 9)), (9, ("csinc", 0, 8, 1, 8, 9)), (8, ("csinc", 0, 31, 1, 31, 9))):
+            with self.subTest(op=op, stored=x):
+                self.refuse(body(x, op), abi, "can read CSINC .* only in one form, as a part of counting the "
+                            "remaining elements down. It cannot read it here: this is a limit of the tool, not a fault")
+
     def test_sixteen_bit_fill(self):
         """gcc, `for (i < n) d[i] = v` with uint16_t: STRH before the pointer moves by one element."""
         def fill(store):
@@ -219,7 +245,7 @@ class MapTests(unittest.TestCase):
         ops = walk(lambda x: ("addShift", 0, 0, x, 0, 9, 9))
         ops = [("movz", 0, 0, 0, 9), ("cbz", 1, 6, 1), *ops[1:4], ("strPost", 0, 4, 0, 9), *ops[5:]]
         self.refuse(ops, WALK, "from one visit to the next")
-        self.refuse(falling(cell=1), shape("wo", 32, bound=1), "address, a counter")
+        self.refuse(falling(cell=1), shape("wo", 32, bound=1), "cannot show that the stored value")
         wide = [("cbz", 1, 4, 1), ("subsImm", 1, 1, 1, 1, 0), ("strPost", 0, 4, 0, 2), ("condBranch", -2, 1),
                 ("ret", 30)]
         for bits, ok in ((8, False), (16, False), (32, True), (64, True)):

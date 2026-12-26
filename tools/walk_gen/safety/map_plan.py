@@ -9,6 +9,7 @@ refusals. map_fold emits the equations and Lean checks them.
 from dataclasses import dataclass
 
 from .compose import Gap, compose
+from .exit_value import LIMIT
 from .loop_condition import producer
 from .loop_memory import access
 from .loop_stop import REVERSED_ORDER, cursor_order
@@ -156,7 +157,8 @@ def _visit(p, a, path, heads):
                 need(p.skeleton.kind == "countdown" and p.skeleton.counter == a.bound
                      and not a.end and row.fields[1:4] == (31, 0, 31) and row.fields[-1] < 31
                      and test.tag == "subsImm" and test.fields == (1, 31, a.bound, 0, 0),
-                     "conditional unit needs a zero test of the remaining count")
+                     "in a loop that writes an array, the tool can read CSINC (also shown as CSET or CINC) only in one "
+                     f"form, as a part of counting the remaining elements down. It cannot read it here: {LIMIT}")
             need(not any(s.access for b in p.blocks for s in b.steps if s.word == i),
                  "memory access outside the declared arrays")
             if (out := _transfer(i, row, state)):
@@ -178,7 +180,8 @@ def _visit(p, a, path, heads):
             need(array is a.dst, f"store into the source array at X{array.reg}")
             need(stored is None, "second store in one visit")
             value = constant(0) if rt == 31 else state[rt].node if rt in state else None
-            need(value, "the stored register depends on an address, a counter or an earlier visit")
+            need(value, "the tool cannot show that the stored value is computed only from the elements of this visit, "
+                        f"the arguments and fixed numbers. If it is, {LIMIT}")
             stored = element(value, a.dst.bits, i, row)
         else:
             need(array is not a.dst or a.dst.view == "rw",

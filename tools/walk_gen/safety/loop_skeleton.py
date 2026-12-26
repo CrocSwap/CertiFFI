@@ -132,7 +132,11 @@ def region(rows, entry=0):
 
 def _region(rows, entry):
     head, setup, paths, guards, exits = region(rows, entry)
-    _need(guards, "missing zero-trip guard")
+    _need(guards, "the tool cannot find a test before the loop that skips it when there is nothing to do. gcc -Os "
+          "often puts this test at the top of the loop instead, and the tool can read that form only if the loop "
+          "starts at the first instruction of the function. In that case try -O1 or -O2. A loop that always runs at "
+          "least once, such as one with a fixed number of rounds, gets this message, too. If your function takes a "
+          "count, check what it does if the count is 0")
     _need(len(guards) == 1 or all(rows[g].tag == "cbz" for g, _ in guards),
           "unresolved multiple entry guards")
     return head, setup, paths, guards, exits
