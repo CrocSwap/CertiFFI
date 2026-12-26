@@ -297,7 +297,8 @@ SYSTEM = ("mrs", "msr", "msrImm", "sb")
 
 
 def follow(elf, assumed, given, never=()):
-    """{assumed function: (the functions it reaches, those of x0 to x18 that they write, whether they use data)}. An assumption
+    """{assumed function: (the functions it reaches, the registers that they write, whether they use data)}. Of x19 to x30
+    only those that a function writes and never loads back from the stack: the others are saved and restored. An assumption
     promises more than a result: V0 to V31, FPCR and other registers are as before, and nothing runs but the codes that it names.
     So this stops if the code of an assumed function, or of one that it reaches, can break this or can't be followed. What it
     can't see: a wrong value, a stack that is too small, an address that comes from an argument or from memory."""
@@ -316,6 +317,7 @@ def follow(elf, assumed, given, never=()):
                 report, _ = listing.describe(elf, g)
             except ValueError as exc:
                 raise SystemExit(f"ERROR: {g}: {exc}") from None
+            back = {r for row in report["instructions"] if (d := row.get("data")) and not d["store"] and d["base"] in ("sp", "x29") for r in d["registers"]}
             for row in report["instructions"]:
                 i, op = row["index"], row["op"]
                 signs = PROTECTION.get(int(row["word"], 16), "bti")
@@ -334,7 +336,8 @@ def follow(elf, assumed, given, never=()):
                     stop(c, g, i, "it takes the address of something in the program file. The assumption can't allow the function to use data there. If the "
                                   "function uses any, the assumption is false.")
                 # What a called function writes is read from its own code, not from the calling convention.
-                writes |= {int(r[1:]) for r in row["writes"] if r != "sp"} if op != "bl" else {30}
+                changed = {r for r in row["writes"] if r != "sp"} if op != "bl" else {"x30"}
+                writes |= {int(r[1:]) for r in changed if int(r[1:]) <= 18 or r not in back}
                 data |= row["data"] is not None
             for call in report["calls"]:
                 names = call["names"]
@@ -343,7 +346,7 @@ def follow(elf, assumed, given, never=()):
                                               "assumed function that no run comes there.")
                 # A call without a name, or by a plain branch, is refused by paths.reached.
                 todo += [n for n in names if n in given][:1] or names[:1]
-        found[c] = reached[1:], sorted(r for r in writes if r <= 18), data
+        found[c] = reached[1:], sorted(writes), data
     return found
 
 

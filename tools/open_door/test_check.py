@@ -592,12 +592,21 @@ class CallTests(unittest.TestCase):
         functions = {"k": (0xD28000E9, RET), "h": (0xF90007E0, 0xD28000F2, ("bl", "k"), RET), "g": (ADD, ("bl", "h"), ("bl", "k"), RET),
                      "p": (ADD, RET), "f": (("bl", "g"), ("bl", "p"), RET)}
         found = self.followed(functions, ["g", "p"], ["g", "p", "h", "k"])
-        self.assertEqual((sorted(found["g"][0]), *found["g"][1:]), (["h", "k"], [0, 9, 18], True))
+        self.assertEqual((sorted(found["g"][0]), *found["g"][1:]), (["h", "k"], [0, 9, 18, 30], True))
         self.assertEqual(found["p"], ([], [0], False))
-        # x19 to x30 are left out: a function saves and restores them. mov x19, #7
-        self.assertEqual(self.followed({"g": (0xD28000F3, RET), "f": (("bl", "g"), RET)}, ["g"]), {"g": ([], [], False)})
         # Two that call each other end, too. paths.reached refuses them.
-        self.assertEqual(self.followed({"g": (("bl", "h"), RET), "h": (("bl", "g"), RET)}, ["g"], ["g", "h"]), {"g": (["h"], [], False)})
+        self.assertEqual(self.followed({"g": (("bl", "h"), RET), "h": (("bl", "g"), RET)}, ["g"], ["g", "h"]), {"g": (["h"], [30], False)})
+
+    def test_a_register_that_is_saved_and_restored_is_not_written(self):
+        SAVE, LOAD, MOV = 0xA9BE4FF4, 0xA8C24FF4, 0xD28000F3       # stp x20, x19, [sp, #-32]!; ldp x20, x19, [sp], #32; mov x19, #7
+        def wrote(*words):
+            return self.followed({"k": (ADD, RET), "g": (*words, RET), "f": (("bl", "g"), RET)}, ["g"], ["g", "k"])["g"][1]
+        self.assertEqual(wrote(SAVE, MOV, LOAD), [])
+        self.assertEqual(wrote(MOV), [19])
+        self.assertEqual(wrote(SAVE, MOV), [19])                                           # Saved, but not restored.
+        self.assertEqual(wrote(MOV, 0xF9400013), [19])                                     # ldr x19, [x0]: not from the stack.
+        self.assertEqual(wrote(0xA9BF7BFD, ("bl", "k"), 0xA8C17BFD), [0])                  # stp x29, x30; bl k; ldp x29, x30
+        self.assertEqual(wrote(("bl", "k")), [0, 30])
 
     def test_check_follows_assumed_functions_and_tells_the_judge(self):
         answer = {"claim": "", "statement": "P → S", "example": "E", "definitions": [], "axioms": [], "replayed": 1, "assumed": ["P"]}
@@ -609,7 +618,7 @@ class CallTests(unittest.TestCase):
                                 ["--assumed", "g", "--callee", "h"], answer)
         self.assertIn("CONDITIONAL on g, NOT A PASS", said)
         self.assertRegex(run.call_args.args[-2], ":proved$")
-        self.assertRegex(run.call_args.args[-1], "^g:.*:1,1:assumed:h:9:data$")
+        self.assertRegex(run.call_args.args[-1], "^g:.*:1,1:assumed:h:9,30:data$")
 
     def test_the_judge_reads_what_check_gives(self):
         judge = (check.ROOT / "tools/open_door/judge.lean").read_text(encoding="utf-8")

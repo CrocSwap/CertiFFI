@@ -148,8 +148,8 @@ def shown (env : Environment) (e : Expr) (lctx : LocalContext := {}) : IO String
 /-- One called function: name, address, words, alignments, and whether it brings a proof. -/
 abbrev Callee := String × Nat × List Nat × List Nat × Bool
 
-/-- What check.py read of an assumed callee: its name, the callees that it reaches, those of x0 to x18 that it or one of
-them writes, and whether they read or write data. -/
+/-- What check.py read of an assumed callee: its name, the callees that it reaches, the registers that it or one of them
+writes (of x19 to x30 only those that are not loaded back from the stack), and whether they read or write data. -/
 abbrev Followed := String × List String × List Nat × Bool
 
 def claimNs : Name := `CertiFFI.Card.Entry.CallSafety.Claim
