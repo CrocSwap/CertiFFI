@@ -369,3 +369,42 @@ class JoinedTests(unittest.TestCase):
                     self.assertEqual(text[end], " ")
                     self.assertEqual(text[group(text, end + 1)], ")")
                     at = text.find(rule, end)
+
+
+def signed_bytes(*middle, leave):
+    """One array of signed bytes. The flags of `middle` decide the exit."""
+    return joined(*middle, leave=leave, load=("ldrsbPost", 1, 1, 0, 8))
+
+
+class ExampleTests(unittest.TestCase):
+    """The concrete example: scalar arguments, one element that goes on and one that leaves."""
+    abi = search(((1, 0),), 1, ((32, 2), (32, 3)))
+    K = ("subsShift", 0, 0, 2, 0, 8, 31)
+
+    def check(self, p):
+        keys, on, out = exit_witnesses._examples(p)
+        hit, s = exit_witnesses._evaluator(p), p.search
+        for item, want in ((on, False), (out, True)):
+            env = {f"k{j}": exit_witnesses.Bits(k, a.bits) for j, (k, a) in enumerate(zip(keys, s.scalars))}
+            env |= {v: exit_witnesses.Bits(z, 8*a.width) for v, z, a in zip("xy", item, s.arrays)}
+            self.assertTrue(all(0 <= k < 1 << a.bits for k, a in zip(keys, s.scalars)))
+            self.assertEqual(bool(hit(env)), want)
+        return keys
+
+    def test_signed_byte(self):
+        # 128 is above every signed byte.
+        self.assertNotEqual(self.check(plan(signed_bytes(self.K, leave=10), self.abi)), [128, 129])
+        self.check(plan(signed_bytes(self.K, ("ccmpReg", 0, 3, 11, 8, 0), leave=12), self.abi))
+        # Only a negative argument lets the loop go on and leave.
+        self.check(plan(signed_bytes(self.K, ("ccmpImm", 0, 0, 11, 8, 0), leave=10), self.abi))
+
+    def test_usual_values_first(self):
+        self.assertEqual(self.check(plan(joined(self.K), JoinedTests.abi)), [128, 129])
+
+    def test_message_names_the_values(self):
+        # x < 0 and x >= 5 (signed) never holds.
+        p = plan(signed_bytes(("subsImm", 0, 31, 8, 0, 0), ("ccmpImm", 0, 5, 11, 8, 8), leave=10), self.abi)
+        self.assertEqual(str(p.hit), "((BitVec.slt x 0#8) && (BitVec.sle 5#8 x))")
+        with self.assertRaisesRegex(ValueError, "tried some inputs and found no example.*There can still be such inputs. "
+                                                "Values tried for the scalar arguments: 0, 1, .*128, 129"):
+            exit_witnesses._examples(p)

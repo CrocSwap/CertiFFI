@@ -173,16 +173,44 @@ def _decide(test, translate):
     return hit
 
 
+def _scalars(plan):
+    """Choices of the scalar arguments, the usual one first. The others are tried only if it gives no example."""
+    widths = [a.bits for a in plan.search.scalars]
+    yield [128 + j for j in range(len(widths))]
+    texts = " ".join(t.left + t.right for t in plan.hit.leaves)
+    values = list(dict.fromkeys([0, 1, 7, -1, -2, -8, *map(int, re.findall(r"(\d+)#", texts))]))[:12]
+    if widths:
+        for step in range(len(values)):
+            for start in range(len(values)):
+                yield [values[(start + step * j) % len(values)] % (1 << w) for j, w in enumerate(widths)]
+
+
 def _examples(plan):
     """One element that continues and one that leaves, for fixed scalar arguments."""
+    tried = []
+    for keys in _scalars(plan):
+        found = _pair(plan, keys, wide=bool(tried))
+        if set(found) == {True, False}:
+            return keys, found[False], found[True]
+        tried.append(keys)
+    named = sorted({v for keys in tried for v in keys})
+    require(False, "the tool tried some inputs and found no example where the loop leaves early and one where it goes on. "
+            "There can still be such inputs" +
+            (f". Values tried for the scalar arguments: {', '.join(map(str, named))}" if named else ""))
+
+
+def _pair(plan, keys, wide):
+    """The first element that continues and the first that leaves, as far as there are any among the ones tried."""
     s = plan.search
-    keys = [128 + j for j in range(len(s.scalars))]
     hit = _evaluator(plan)
     texts = " ".join(t.left + t.right for t in plan.hit.leaves)
     seeds = {7, 0, 1, 9, 127, 255} | set(keys) | {k + 1 for k in keys}
     for c in map(int, re.findall(r"(\d+)#", texts)):
         seeds |= {c, c + 1, max(c - 1, 0)}
     seeds |= {1 << (8 * a.width - 1) for a in s.arrays}
+    if wide:
+        # A negative argument, cut to the width of an element.
+        seeds |= {(k + d) % (1 << 8 * a.width) for k in keys for d in (-1, 0, 1) for a in s.arrays}
     choices = [[v for v in sorted(seeds, key=lambda v: (v != 7, v)) if v < 1 << (8 * a.width)]
                for a in s.arrays]
     scalars = {f"k{j}": Bits(k, a.bits) for j, (k, a) in enumerate(zip(keys, s.scalars))}
@@ -191,9 +219,8 @@ def _examples(plan):
              [(x, y) for x in choices[0] for y in choices[1]])
     for item in pairs:
         values = {v: Bits(z, 8 * a.width) for v, z, a in zip("xy", item, s.arrays)}
-        found.setdefault(hit({**scalars, **values}), item)
-    require(set(found) == {True, False}, "no example input leaves the loop early")
-    return keys, found[False], found[True]
+        found.setdefault(bool(hit({**scalars, **values})), item)
+    return found
 
 
 def _locations(sites):
