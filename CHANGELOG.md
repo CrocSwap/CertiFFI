@@ -16,6 +16,8 @@
 - **What stays slow or open:** in these measurements a pass still took 2 to 5 minutes, also for short functions, and a
   wrong model can take as long. A model that rounds with `/ 4096 * 4096`, where the code masks the low bits, still
   stays open in pass 1.
+- Only the way in which Lean looks for the proof has changed. The statements of the certificates and the checks at the
+  end are the same, so a pass means what it meant before.
 - **A search can now return a 32-bit choice between two 32-bit arguments,** for example the smaller one, or one of them
   or else the other plus 1. Before, the tool refused such functions. Arguments of 8 or 16 bits are still refused there,
   unless the code first fills the upper bits with zeros or with the sign, in a form that the tool knows.
