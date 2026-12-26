@@ -827,6 +827,15 @@ def _unproved(names):
 
 
 def _author(text, ns, attempt, cases=None, *, short=False, divided={}):
+    """The author's file with its proof. Only a model that says `ult` or `ule` itself needs their rules, so no other proof changes."""
+    source, layout, name, arr = _author_proof(text, ns, attempt, cases, short=short, divided=divided)
+    if attempt == 1 and re.search(r"\bu(?:lt|le)\b", typed_spec._headers(text)):
+        end = source.index(text) + len(text)
+        source = source[:end] + source[end:].replace(CONDITIONS, f"{CONDITIONS}, BitVec.ult_eq_decide, BitVec.ule_eq_decide")
+    return source, layout, name, arr
+
+
+def _author_proof(text, ns, attempt, cases=None, *, short=False, divided={}):
     """Keep the author's text intact between imports and the pass-one tactic."""
     visible(text)
     kind = form(text)

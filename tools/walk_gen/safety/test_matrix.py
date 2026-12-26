@@ -115,6 +115,17 @@ certify Unit.f (a : U32 @ x3) (b : U32 @ x2) returns U32 @ x1 frame 0 keeps abi
             self.assertIn("This decides nothing: the model can be right or wrong.", text)
             self.assertNotIn("scalarValue", text)
 
+    def test_unsigned_comparisons_in_a_model(self):
+        def proof(test):
+            text = (f"layout Demo from image using AAPCS64\ndef gap (a b : BitVec 64) : BitVec 64 := if {test} then 0 else b - a\n"
+                    "certify Demo.g (a : BitVec 64 @ x0) (b : BitVec 64 @ x1) returns x0 frame 0 keeps abi models gap")
+            return author(text, "Test", 1)[0].split("models gap", 1)[1]
+        rules = ", BitVec.ult_eq_decide, BitVec.ule_eq_decide"
+        for test in ("b.ule a", "BitVec.ult b a", "!a.ult b"):
+            self.assertIn(rules, proof(test))
+            self.assertEqual(proof(test).replace(rules, ""), proof("b ≤ a"))
+        self.assertNotIn(rules, proof("b.sle a"))
+
     def test_a_model_named_like_its_argument(self):
         def proof(model, first, helper="twice"):
             text = (f"layout Demo from image using AAPCS64\ndef {helper} (x : BitVec 64) : BitVec 64 := x + x\n"
