@@ -118,6 +118,11 @@ class OpenDoorTests(unittest.TestCase):
         self.assertLessEqual({"Tables", "Works"}, self.possible(*nested))
         self.assertIn("only the index, not the pointer: instruction 1 uses it", self.verdict("Tables", *nested)[1])
         self.assertNotIn("only the index", self.verdict("Tables", 0xF8617800, RET)[1])
+        # ldr x1, [x0]; ldr x0, [x1, x2, lsl #3]; ret: p->data[i], and only Works can say it
+        behind = 0xF9400001, 0xF8627820, RET
+        self.assertEqual("possible", self.verdict("Works", *behind)[0])
+        self.assertNotIn("only the index", self.verdict("Works", *behind)[1])
+        self.assertIn("only the index", self.verdict("Tables", *behind)[1])
 
     def test_every_origin_of_an_address_alone_and_beside_an_argument(self):
         # x19 is argument x1, and x9 the value of the given origin. Then a load or a store at x9, or at x9 + 8 * x19.

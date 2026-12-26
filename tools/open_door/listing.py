@@ -344,7 +344,7 @@ def forms(f):
          weaker=[(not other and not f.outside, f"the function touches no data of the caller, and {'Calls' if calls else 'Frame' if stack else 'Scalar'} says the same in a shorter way")],
          needs=[(True, "by hand only: it is in Works.lean, you prove Certified there"),
                 (True, "all data lies in structs of fixed size, or in arrays whose length is fixed, is in a register or in a struct, is computed from such a number, is given by an end pointer, or ends at a stop value"),
-                (followed, "each pointer that is read from memory stands at a fixed offset in such a struct (place .stored): " + at(followed, "uses one", "use one")),
+                (followed, "a number from memory that leads to data is either an index, or a pointer that stands at a fixed offset in such a struct (place .stored): " + at(followed, "uses one", "use one")),
                 (reloaded, "the function keeps an address on its stack and takes it from there again: check that it comes from an argument or from such a pointer: " +
                  at(reloaded, "uses it", "use it")),
                 only_index("call", "the result of a call"),        # A pointer from memory is allowed here.
