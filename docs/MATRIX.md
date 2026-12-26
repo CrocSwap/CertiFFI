@@ -589,7 +589,7 @@ certify Demo.stats_add (s : rwStruct Stats @ x0) (x : U32 @ x1) returns void fra
 
 ### A condition on the call
 
-If the function is right only for some calls, put the condition between the result and `frame 0`: `returns void requires (q.used.toNat ≤ q.limit.toNat) frame 0 keeps abi`. Put the whole condition in brackets. You can compare fields of type U8 to U64, number arguments and decimal constants. Write `.toNat` behind each field and argument. Only `≤`, `<` and `∧` are allowed: no `=`, `≥`, `∨` or `¬`, and no arithmetic. Fields of type I8 to I64 cannot be used here. Together with `or null` this is not supported yet. For calls that do not meet the condition the result says nothing: the function may then even write outside the struct. Nobody checks your callers.
+If the function is right only for some calls, put the condition between the result and `frame 0`: `returns void requires (q.used.toNat ≤ q.limit.toNat) frame 0 keeps abi`. Put the whole condition in brackets. You can compare fields of type U8 to U64, number arguments and decimal constants. Write `.toNat` behind each field and argument. Only `≤`, `<` and `∧` are allowed: no `=`, `≥`, `∨` or `¬`, and no arithmetic. Fields of type I8 to I64 cannot be used here. Together with `or null` this is not supported yet. For calls that do not meet the condition the result says nothing: the function may then even write outside the struct. What the model says for such calls was not checked: in a branch that the condition excludes, it can be wrong, and nothing is said about it. Nobody checks your callers.
 
 **A warning that you must not skip.** Take a function `clamp` with the line `if (r->hi < r->lo) r->hi = r->lo;` and the condition `requires (r.lo.toNat ≤ r.hi.toNat)`. The condition leaves only calls in which there is nothing to do. The tool looks for a call that meets the conditions and in which your model changes the struct. Here it finds none, and the message says:
 
@@ -620,7 +620,7 @@ In the model the array `d` is a list, and `d.set i c` is `d` with `c` at place `
 | --- | --- |
 | `the code tests whether s is NULL, but the header does not allow NULL` | Add `or null`, and take and give an `Option` in the model. |
 | `also when s is NULL` | The code does not test for NULL before it uses the struct. Leave `or null` out if no caller passes NULL. Otherwise the function has a bug. |
-| `is in no field of` | The code touches bytes that your `struct` line does not name. Declare the missing field. If the bytes are padding, declare them as a field of their own, and say in the model what it holds afterwards. |
+| `is in no field of` | The code touches bytes that your `struct` line does not name. Declare the missing field. If the bytes are padding, declare them as a field of their own, and say in the model what it holds afterwards. Name this field `pad`, or `pad1`, `pad2` and so on. Then the assertion lines leave it out, because your type has no such field. |
 | `has only 16 bytes` | Check the size. If it is right, the function writes or reads outside the struct. Do not make the size larger to get a result. |
 | `only a part of the field`, `one register receives` | The code writes or loads a part of a field, or loads several fields at once. If your source has smaller fields there, declare those. Otherwise try `-O1` or another compiler. |
 | `never writes q` | Use `roStruct`. |
@@ -637,7 +637,7 @@ In the model the array `d` is a list, and `d.set i c` is `d` with `c` at place `
 
 **The result is about the file that you checked.** If you change options or the compiler to get it, ship the build that you checked.
 
-A proof of your own is not possible yet for a function that writes a struct: neither with `--pass 2`, nor with `by` behind the name of the model. If a right model stays open, write it closer to the code, for example with the same order of the calculations.
+A proof of your own is not possible yet for a function that writes a struct: neither with `--pass 2`, nor with `by` behind the name of the model. If a right model stays open, write it closer to the code, for example with the same order of the calculations and the same widths. Compilers often calculate a byte in 32 bits. For `d->items[n] = v ^ 0x5a` on bytes, `v ^^^ 0x5a` stayed open. It passed when the model calculated in 32 bits and kept the low 8, as the code does.
 
 Also not supported:
 - `woStruct`, for a struct that the function only fills. If the caller always passes bytes that can be read, write `rwStruct`. The model may ignore the old values.

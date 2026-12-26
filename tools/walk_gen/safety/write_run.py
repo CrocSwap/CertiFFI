@@ -197,7 +197,8 @@ def conditions(report):
                "its bytes can still be read and written, the pass treats them as if they were still valid.")
     if header["requires"] != ["true"]:
         out.append("The condition behind `requires` in the certify line must hold at the call. If it does not, this pass says nothing: the "
-                   "function may then also write outside its memory. The tool does not check any caller.")
+                   "function may then also write outside its memory. What your model says for such calls was not checked, right or wrong. So "
+                   "if the condition excludes a branch, nothing is said about your model in that branch. The tool does not check any caller.")
     return out
 
 
@@ -234,9 +235,21 @@ def hints(report):
     return text + about.replace(line, "Correct the `struct` line, and the model if it uses the exchanged names, and run the tool again.") + "".join(struct_text._number(b) for b in sorted({n["bits"] for n in header["numbers"]}))
 
 
+# All fields of a `struct` line look the same, so the name decides. A field of the source with such a name is then not checked: the message says it.
+_PAD = re.compile(r"_?pad(ding)?_?\d*")
+
+
 def assertions(report):
+    """The lines that check the layout. The user's type has no member for padding, so a line about it would not compile."""
     _, struct, layout, _, _ = _struct(report["asked"])
-    return struct_text.assertions(dict(abi="struct", structs=dict(layouts={struct: layout})))
+    names = [f["name"] for f in layout["fields"]]
+    pads = [n for n in names if _PAD.fullmatch(n)]
+    if len(pads) == len(names): pads = []
+    text = struct_text.assertions(dict(abi="struct", structs=dict(layouts={struct: dict(layout, fields=[f for f in layout["fields"] if f["name"] not in pads])})))
+    if pads:
+        text += (f"The lines say nothing about {', '.join(pads)}: the tool takes a field with this name for padding, and then your type has no such field. The lines check "
+                 "the size of the struct and all other fields. If your type does have a field with this name, check its place and size yourself.\n")
+    return text
 
 
 # The texts that the forms share say "this pass". Only the tool's own lines go through here, never the author's text.
@@ -286,11 +299,13 @@ def summary(m, report):
                 "compiler. A result is then about that new file. If neither helps, report Gen.Proof.log to the tool owner, also if it is empty. A proof of "
                 "your own is not supported for this form yet.")
     if status == "command_failed" and stage == "Gen.Proof":
-        return ("Lean could not prove that the program does what the model says. Most likely the model, the struct line, the certify line or the "
-                "program is wrong. It can also be a limit of the tool. See Gen.Proof.log. A proof of your own is not supported for this form yet.")
+        return ("Lean could not prove that the program does what the model says. This alone does not show that the model is wrong. Check the model, the struct "
+                "line, the certify line and the program first. Then look at the equation behind `⊢` in Gen.Proof.log. If it looks true to you, the model can be right, and "
+                "Lean did not see it. Then write the model closer to the code, with the same widths: compilers often calculate a byte in 32 bits. "
+                "A proof of your own is not supported for this form yet.")
     if status == "command_failed" and stage == "Gen.Types":
         return "Tool limit or tool fault in Gen.Types. Report Gen.Types.log to the tool owner."
     if stage == "author syntax" and status == "invalid":
         return "The author file may contain only def, abbrev, theorem, namespace, section, open, comments, one layout line and one certify line.\n" + report["reason"]
-    prefix = "Tool limit or unsupported input" if status == "gap" else "Check failed"
+    prefix = "The tool cannot work with this input. It stopped" if status == "gap" else "Check failed"
     return f"{prefix} at {stage}. {report.get('reason', '')}"

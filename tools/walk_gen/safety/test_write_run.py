@@ -4,6 +4,8 @@ import contextlib
 import io
 import json
 import os
+import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -231,8 +233,42 @@ class Message(unittest.TestCase):
             self.assertIn(words, text)
             self.assertNotIn("PASS", text)
             self.assertNotIn("PROVISIONAL", text)
+        # A wrong header is the user's to repair, so it is no "tool limit".
         text = matrix.summary(dict(abi="structwrite", status="gap", stage="generate", reason="why"))
-        self.assertEqual(text, "Tool limit or unsupported input at generate. why")
+        self.assertEqual(text, "The tool cannot work with this input. It stopped at generate. why")
+
+    def test_a_right_model_can_stay_open(self):
+        text = matrix.summary(dict(abi="structwrite", status="command_failed", stage="Gen.Proof"))
+        self.assertIn("This alone does not show that the model is wrong.", text)
+        self.assertIn("with the same widths", text)
+        self.assertNotIn("Most likely", text)
+
+    def test_the_condition_and_the_model(self):
+        words = "What your model says for such calls was not checked, right or wrong."
+        self.assertIn(words, matrix.summary(report(needs=["le", ["field", "b", "len"], ["field", "b", "cap"]])))
+        self.assertNotIn(words, matrix.summary(report()))
+
+    def test_padding_has_no_assertion_line(self):
+        """The guide advises to declare padding as a field `pad`. The lines must then still compile with the user's type."""
+        one = report(array=False)
+        one["asked"]["structs"][0]["fields"] = [*FIELDS[:2], dict(name="pad", type="U32", offset=12, size=4, count=1), FIELDS[2]]
+        text = write_run.assertions(one)
+        self.assertNotIn(")->pad", text)
+        self.assertNotIn("Buf, pad)", text)
+        self.assertIn("The lines say nothing about pad: the tool takes a field with this name for padding", text)
+        self.assertNotIn("for padding", write_run.assertions(report(array=False)))
+        for name, there in (("pad", False), ("pad2", False), ("_pad", False), ("padding1", False), ("padded", True), ("pads", True), ("ipad", True)):
+            with self.subTest(name):
+                one["asked"]["structs"][0]["fields"][2]["name"] = name
+                self.assertEqual(f")->{name}" in write_run.assertions(one), there)
+        if cc := shutil.which("gcc") or shutil.which("clang"):
+            one["asked"]["structs"][0]["fields"][2]["name"] = "pad"
+            text = write_run.assertions(one)
+            lines = text[text.index("#define"):text.index("Rust, with")]
+            for kind, good in (("uint64_t", True), ("uint32_t", False)):
+                source = f"#include <stddef.h>\n#include <stdint.h>\ntypedef struct {{ uint64_t data; uint32_t len; {kind} cap; }} Buf;\n{lines}"
+                run = subprocess.run([cc, "-x", "c", "-std=gnu11", "-fsyntax-only", "-"], input=source, text=True, capture_output=True)
+                self.assertEqual(run.returncode == 0, good, run.stderr)
 
 
 class Acceptance(unittest.TestCase):
