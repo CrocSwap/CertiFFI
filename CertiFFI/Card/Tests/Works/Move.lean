@@ -11,7 +11,7 @@ public import CertiFFI.Card.Entry.CallSafety.PlatformStruct
 /-! `void move(struct pt *d, const struct pt *s) { *d = *s; }`, where `d = s` is permitted, written by hand as `ldp`, `stp`, `ret`.
 gcc 13.3 gives the same three instructions with x2 and x3.
 It shows: the header rule `easy` accepts two struct pointers that may be equal, and the right program gets a certificate. `MoveFalse` has the wrong one.
-It does NOT show a whole covered call with `d = s`: `same_covered` shows only the condition on overlapping areas. -/
+It also shows one whole call with `d = s` that meets every premise of the claim: `satisfiable_same`. -/
 @[expose] public noncomputable section
 open CertiFFI.Card.Entry CertiFFI.Card.Entry.CallSafety CertiFFI.Card.Walk CertiFFI.Card.Walk.Region CertiFFI.Card.Walk.OpStep
 open CertiFFI.Card.Walk.CalleeFrame CertiFFI.Card.Rules.Release.Export CertiFFI.Card.Interrupt
@@ -293,6 +293,86 @@ theorem satisfiable : Satisfiable code [] [dst, src] [] [] both (fun _ _ _ => Tr
   exact ⟨world_code, world_safe, world_det, world_start, by decide, first_link, fun _ h => (nomatch h), ⟨dst_given, src_given, trivial⟩,
     trivial, trivial, (by decide : (0x100001000#64).toNat % 16 = 0), fun h => absurd rfl h, rfl,
     each (fun a => 0 < a.size) (by decide : 0 < 16) (by decide : 0 < 16), apart_here both true false first_apart, apart_here _ true true first_apart,
+    each (fun a => 2^32 ≤ a.start.toNat) d_far s_far, (by decide : 16 + (16 + 0) < 2^32), trivial⟩
+
+/-! ### One whole call with `d = s`: the same code and pages, but x0 = x1 = 2^32, and the function may write there -/
+abbrev same_registers : Vector (BitVec 64) 31 := registers.set 0 (BitVec.ofNat 64 srcAt)
+abbrev same_machine : SynCore.Input := ⟨image, same_registers, 0x100001000#64, false, 0#2⟩
+abbrev same_world : Env := outputEnv image sites retAt srcAt 16
+abbrev same_first : State := @Platform.Linked.state same_machine pages (BitVec.ofNat 64 0x400000)
+
+theorem same_ok : pages.outputOK srcAt 16 = true := by decide +kernel
+theorem same_dst : dst.base same_first = BitVec.ofNat 64 srcAt := by
+  show reg 64 same_registers 0 = _
+  decide +kernel
+theorem same_src : src.base same_first = BitVec.ofNat 64 srcAt := by
+  show reg 64 same_registers 1 = _
+  decide +kernel
+theorem same_word (a : Nat) (v : BitVec 64) (lo : srcAt ≤ a) (hi : a + 8 ≤ srcAt + 16)
+    (eq : ∀ j : Fin 8, image (a + j.val) = v.extractLsb' (8 * j.val) 8) : Versions.wordView (memory same_first) (BitVec.ofNat 64 a) 8 v :=
+  (Platform.Linked.readElement (d := same_machine) pages (BitVec.ofNat 64 0x400000) a 8 v rfl (WriteGen.range_part src_ok lo hi) eq).bytes
+theorem same_src_given : BlockGiven src same_world same_first held := by
+  have place := same_src
+  refine ⟨?_, ?_, ?_, fun _ => ⟨?_, ?_, ?_⟩, fun w => absurd rfl w⟩
+  · rw [place]; decide
+  · rw [place]; decide
+  · rw [place]; decide
+  · rw [place]
+    exact Platform.Linked.structRead (d := same_machine) pages (BitVec.ofNat 64 0x400000) srcAt 16 rfl src_ok
+  · rw [place]
+    exact holds_of (same_word srcAt 1#64 (by decide) (by decide) (by decide +kernel))
+      (same_word (srcAt + 8) 2#64 (by decide) (by decide) (by decide +kernel))
+  · exact valid_free pt (by decide) held
+theorem same_grant : Access.WriteGrant same_world same_first (BitVec.ofNat 64 srcAt) 16 := by
+  have whole : WriteNormalOK same_world same_first (BitVec.ofNat 64 srcAt) 16 :=
+    Platform.Linked.Mapping.outputWindow (d := same_machine) (BitVec.ofNat 64 0x400000) same_ok srcAt 16 (Nat.le_refl _) (Nat.le_refl _)
+  refine ⟨⟨whole.access.low, whole.normal⟩, fun j hj => ?_, whole.inW⟩
+  have byte : WriteNormalOK same_world same_first (BitVec.ofNat 64 (srcAt + j)) 1 :=
+    Platform.Linked.Mapping.outputWindow (d := same_machine) (BitVec.ofNat 64 0x400000) same_ok (srcAt + j) 1 (Nat.le_add_right _ _)
+      (Nat.add_le_add_left (Nat.succ_le_of_lt hj) srcAt)
+  rw [BitVec.ofNat_add] at byte
+  exact byte.access
+theorem same_dst_given : BlockGiven dst same_world same_first held := by
+  have place := same_dst
+  refine ⟨?_, ?_, ?_, fun r => absurd r (by decide), fun _ => ?_⟩
+  · rw [place]; decide
+  · rw [place]; decide
+  · rw [place]; decide
+  · rw [place]; exact same_grant
+theorem same_start : At same_world (Layout.pc code.pc code.text 0) same_first := by
+  rw [show Layout.pc code.pc code.text 0 = BitVec.ofNat 64 0x400000 by decide]
+  exact Platform.Linked.initialAt (d := same_machine) rfl code_ok (i := 0x400000) (List.Mem.head _)
+theorem same_link : same_first.regs.gpr[30] = same_world.ret := by
+  show same_registers[30] = retAt
+  decide +kernel
+
+/-- One whole call with `d = s` meets every premise of `Works`, and it is `Ordinary`. The form is that of `Satisfiable` without its demand that
+different pointers lie apart: that demand is no premise of the claim, and it cannot hold here. -/
+theorem satisfiable_same : ∃ (plan : AccessPlan) (E : Env) (s : State) (xs : Ins [dst, src]) (ys : Rows []),
+    let n : Nat := 0
+    let data := areas s [dst, src] xs ++ arrayAreas s [] ys
+    arg 64 s 0 = arg 64 s 1 ∧
+    Loaded plan E [code] ∧ E.Safe ∧ CodeDet E.code ∧ At E (Layout.pc code.pc code.text 0) s ∧ E.ret.toNat < 2^55 ∧
+    s.regs.gpr[30] = E.ret ∧ (∀ w ∈ ([] : List RegBits), w.ok s.regs.gpr) ∧ All E s [dst, src] xs ∧ Supply E s [] ys ∧ True ∧
+    s.regs.SP_EL0.toNat % 16 = 0 ∧ (n ≠ 0 → StackGiven n E s) ∧ (∀ a ∈ data, 0 < a.size) ∧
+    ApartAll both (⟨true, below s n, n⟩ :: data) ∧ Ordinary [dst, src] [] s xs ys := by
+  refine ⟨access, same_world, same_first, (held, held, ()), (), ?_⟩
+  intro n data
+  have equal : arg 64 same_first 0 = arg 64 same_first 1 := same_dst.trans same_src.symm
+  have d_far : 2^32 ≤ (dst.base same_first).toNat := by rw [same_dst]; decide
+  have s_far : 2^32 ≤ (src.base same_first).toNat := by rw [same_src]; decide
+  have each (P : Area → Prop) (a : P ⟨true, dst.base same_first, 16⟩) (b : P ⟨false, src.base same_first, 16⟩) : ∀ c ∈ data, P c := by
+    intro c m
+    have m : c ∈ [(⟨true, dst.base same_first, 16⟩ : Area), ⟨false, src.base same_first, 16⟩] := m
+    rcases List.mem_cons.mp m with rfl | m
+    · exact a
+    · rw [List.mem_singleton.mp m]; exact b
+  have loaded : Layout.Placed access same_world code.pc code.text code.width :=
+    ⟨world_code.code, world_code.planAt, world_code.positive, world_code.valid⟩
+  exact ⟨equal, loaded, Platform.Linked.outputSafe code_ok (by decide) (by decide), Platform.Linked.det code_ok, same_start, by decide,
+    same_link, fun _ h => (nomatch h), ⟨same_dst_given, same_src_given, trivial⟩, trivial, trivial,
+    (by decide : (0x100001000#64).toNat % 16 = 0), fun h => absurd rfl h,
+    each (fun a => 0 < a.size) (by decide : 0 < 16) (by decide : 0 < 16), same_covered equal,
     each (fun a => 2^32 ≤ a.start.toNat) d_far s_far, (by decide : 16 + (16 + 0) < 2^32), trivial⟩
 
 /-- Sixteen bytes that hold a pair hold its two numbers. -/
