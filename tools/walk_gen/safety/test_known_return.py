@@ -204,6 +204,19 @@ class KnownReturnTests(unittest.TestCase):
         self.assertRegex(total, r"^5 \+ \(_root_\.Test\.Demo\.bump\.steps\) \+ \(_root_\.Test\.Demo\.pick\.count \(")
         self.assertEqual(mix.count("(n := _root_.Test.Demo.bump.steps)"), 1)
 
+    def test_callee_without_a_frame_uses_its_path_twice(self):
+        """Its Spec follows from the theorem that the caller continues from, so no instruction is proved a second time."""
+        wide, branch = (0xD2800005, ADD1, RET), (0xD2800005, 0xB4000060, ADD1, RET, TRIPLE, RET)     # movz x5, #0   cbz x0
+        for name, words in (("a second register", wide), ("a branch", branch)):
+            with self.subTest(name):
+                listings = {"bump": (0x1000, words), "top": once(0x1040)}
+                image = self.image(listings, cert("bump") + framed("top", 16))
+                prove = self.section(image, "bump").split("theorem prove ")[1]
+                self.assertIn("(before (f := scalarValue) (fun _ => rfl) (scope := fun _ => False) l good det start).finish", prove)
+        # A leaf that writes no other register promises more, and keeps its own proof.
+        exact = self.section(self.image({**BUMP, "top": once(0x1040)}, cert("bump") + framed("top", 16)), "bump")
+        self.assertNotIn("(before (f := scalarValue)", exact)
+
     def test_two_ways_that_join_again(self):
         add2, over = 0x91000800, 0xB4000060    # add x0, x0, #2    cbz x0, the fourth instruction
         for name, words in (("two returns", (over, ADD1, RET, add2, RET)),

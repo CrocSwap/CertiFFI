@@ -180,7 +180,7 @@ class DivideTests(unittest.TestCase):
 
     def test_goals(self):
         text = goals()
-        self.assertEqual((text.count("example"), text.count("fail_if_success")),
+        self.assertEqual((text.count("example"), text.count("\n  fail_if_success (have : ")),
                          (sum(len(r) + len(w) + len(c) for _, _, r, w, c in DIVISIONS.values()),
                           sum(len(w) + len(c) for _, _, _, w, c in DIVISIONS.values())))
         if path := os.environ.get("DIVIDE_LEAN"):
