@@ -51,7 +51,7 @@ class QuestionTests(unittest.TestCase):
         parts = {"", "bytactic", "bytactic'", "seq", "seqindented", "seqbracketed", "paren", "casearg", "elimtarget", "rcasespatmed",
                  "rcasespatlo", "one", "tuple", "ignore", "binder", "inductionalts", "inductionalt", "inductionaltlhs", "generalizearg",
                  "rwruleseq", "rwrule", "rwaat", "optconfig", "configitem", "posconfigitem", "simplemma", "simperase", "simpstar",
-                 "simpargs", "simppre", "simppost", "discharger", "simpaargsrest", "location", "locationhyp", "locationwildcard",
+                 "simpargs", "simppre", "simppost", "discharger", "simpaargsrest", "location", "locationhyp", "locationtype", "locationwildcard",
                  "calcsteps", "calcfirststep", "calcstep", "nestedtactic", "unknown"}
         names = {"rwseq": "rw", "rewriteseq": "rewrite", "calctactic": "calc"}
         # `by_cases` is let in by `harmlessToken`, and `decide +kernel` is `decide` with its option.
