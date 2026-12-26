@@ -2447,6 +2447,12 @@ certify Demo.get (p : roTable U8 @ x0 fixed 2) returns U32 @ x0 frame 0 keeps ab
         self.assertNotIn(self.STEP, plain)
         self.assertIn(self.STEP, packed)
         self.assertTrue(packed.endswith(f" | ({plain.removeprefix('by ')})"))
+        # Only joined: ac_rfl also comes before the step, so a table that passes with it still passes.
+        joined = matrix.author((text % "+").replace("def join", "def two (a b : U8) : BitVec 16 := a ++ b\ndef join"), "Test", 1)[0]
+        joined, regular = joined.split("models join\n")[1].strip(), plain.removeprefix("by ")
+        self.assertTrue(joined.startswith(f"by first | (({regular}); done) | ("))
+        self.assertTrue(joined.endswith(f" | ({regular})"))
+        self.assertEqual(joined.count(self.STEP), 1)
         short = matrix.author(text % "|||", "Test", 1, short=True)[0]
         self.assertNotIn(self.STEP, short)
         self.assertNotIn("ac_rfl", short)  # After a timeout, this one is asked for the goal.

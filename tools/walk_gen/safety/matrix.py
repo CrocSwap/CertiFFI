@@ -813,7 +813,9 @@ def _author(text, ns, attempt, cases=None, *, short=False, divided={}):
                       f"exact {table}.mask_lt _ _ (by decide) | exact {table}.width_lt _ (by decide) "
                       f"| decide)) only [{layout}.{name}.tableValue, {match[1]}, List.getElem?_eq_getElem, "
                       f"Option.getD_some, dite_eq_left, {table}.low_index, BitVec.xor_comm]")
-            if packed and not short:
+            if joins and not short:
+                rendered += f"\n    by first | (({tactic}{last}); done) | ({tactic}; {_packed(packed)}) | ({tactic}{last})\n"
+            elif packed and not short:
                 rendered += f"\n    by first | ({tactic}; done) | ({tactic}; {_packed(packed)}) | ({tactic}{last})\n"
             else:
                 rendered += f"\n    by {tactic}{last}\n"
