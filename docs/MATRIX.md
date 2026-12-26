@@ -367,7 +367,7 @@ PYTHONPATH=tools python3 -B -m walk_gen.safety.matrix \
   --out "$D/token-pass1" --pass 1
 ```
 
-**5. What comes out.** A pass has the line `PASS  Demo.token_len.certified`. Here it is the first line. Other lines can come before it. For example, for a [value-dependent loop](#value-dependent-loops) these are the line `Value loop` and the loop, and for a fixed table a line that begins with `The concrete table witness checks`. So look for this line, not only at the first one. The message also says which pointers the caller may pass. This is not the full list of conditions, see [What a pass means and assumes](#what-a-pass-means-and-assumes).
+**5. What comes out.** The first line of the message is the result. For a pass it is `PASS  Demo.token_len.certified`. If the file has several certify lines, the message begins with one such line for each of them. If one of the functions fails, there is no `PASS` line at all, also not for the others. For a function that writes a struct the first line can be `PROVISIONAL  …` instead, which is not a pass (see [Functions that write one struct](#functions-that-write-one-struct)). Every other first line means that the tool certified nothing. The message also says which pointers the caller may pass. This is not the full list of conditions, see [What a pass means and assumes](#what-a-pass-means-and-assumes).
 
 ```text
 In the run that this pass describes, the function loads data only from inside the structs that the certify line declares. This is about its load instructions, not about how the processor reads the code and the page tables.
