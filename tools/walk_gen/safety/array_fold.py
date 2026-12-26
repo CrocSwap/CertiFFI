@@ -8,6 +8,7 @@ from dataclasses import dataclass, replace
 from textwrap import indent
 
 from .compose import Gap, compose
+from .exit_value import LIMIT
 from . import bitfield_value, compare_value, loop_condition
 from .transfer import writes_flags
 from .loop_paths import zero_registers
@@ -470,9 +471,11 @@ def analyze(program, interface):
     _need(p, sk.test, {x for k, x in paths if k == "exit"} == expected and
           all(values["back", x].apply("acc", "d") == values["exit", x].apply("acc", "d")
               for x in guards),
-          "back edge and final value must implement the same recurrence")
+          "the tool cannot show that the function returns the running result itself after the last visit. A calculation "
+          f"after the loop, such as return r & 0xffff, is not supported. If there is none, {LIMIT}")
     _need(p, sk.head, any("{d}" in values["back", x].expr for x in guards),
-          "step does not consume its element")
+          "the tool cannot show that the running result depends on the element. This can also happen if the code uses "
+          f"the element only in a test. If the result does depend on it, {LIMIT}")
     joins = {kind: _select(p, paths, kind, view) for kind in ("skip", "enter", "back", "exit")}
     k, e, b, z = (j.cost for j in joins.values())
     costs = f"Loop.returnCost {k} {e} {_cost(b)} {_cost(z)}"

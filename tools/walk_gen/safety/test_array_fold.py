@@ -265,6 +265,27 @@ class FoldTests(unittest.TestCase):
             with self.subTest(stale=stale), self.assertRaisesRegex(ValueError, "stale path"):
                 analyze(stale, ABI)
 
+    def test_element_only_in_a_test(self):
+        """Steps that count or multiply. In the first two the element decides, in the last it has no effect."""
+        def loop(test, *step):
+            k = len(step)
+            return [("cbz", 1, k + 8, 1), ("movz", 1, 0, 0, 7), ("ldrPost", 1, 8, 0, 4), test, *step,
+                    ("subsImm", 1, 1, 1, 1, 0), ("condBranch", -k - 3, 1), ("orr", 1, 0, 7, 0, 31, 0), ("ret", 30),
+                    ("movz", 1, 0, 0, 0), ("ret", 30)]
+        one, three = ("addImm", 1, 7, 7, 1, 0), ("addShift", 1, 0, 7, 1, 7, 7)
+        for name, ops in (("if", loop(("cbz", 1, 3, 4), one, three)), ("until zero", loop(("cbz", 1, 4, 4), one)),
+                          ("count", loop(three, one))):
+            with self.subTest(name), self.assertRaisesRegex(ValueError, "cannot show that the running result depends on the "
+                    "element.* only in a test. If the result does depend on it, this is a limit of the tool"):
+                analyze(compose(listing(*ops), inputs={0: "ptr", 1: "n"}, count_reg=1), ABI)
+
+    def test_calculation_after_the_loop(self):
+        ops = [(r.tag, *r.fields) for r in program(("fetch", "update", "test")).rows]
+        ops[6] = ("addShift", 1, 0, 7, 0, 7, 0)
+        with self.assertRaisesRegex(ValueError, "cannot show that the function returns the running result itself.* If there "
+                                    "is none, this is a limit of the tool"):
+            analyze(compose(listing(*ops), inputs={0: "ptr", 1: "n"}, count_reg=1), ABI)
+
     def test_shared_constant_before_guard(self):
         for pointer in (True, False):
             p = ascending(pointer)

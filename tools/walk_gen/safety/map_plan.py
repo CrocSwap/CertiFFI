@@ -246,14 +246,17 @@ def analyze(p, a):
     for r in sorted(live):
         change = after[r]
         need(change is not None and change[1] == _reg(r)[1],
-             f"X{r} carries a value from one visit to the next, so element i depends on more than index i",
+             f"the tool cannot follow X{r} from one visit to the next. It can follow only a 64-bit register that stays "
+             "the same or moves by the same fixed step in each visit. A value that depends on earlier elements is not "
+             f"supported. If X{r} holds no such value, {LIMIT}",
              sk.head, paths["back"])
         need(r in states["enter"], f"X{r} is read before it is set", sk.head)
         heads.append(Head(r, states["enter"][r], change[0]))
     if a.returns:
         need(next(h for h in heads if h.reg == a.dst.reg) == Head(a.dst.reg, _entry(a)[a.dst.reg], 0)
              and states["skip"][a.dst.reg] == _entry(a)[a.dst.reg],
-             f"X{a.dst.reg} does not keep the original destination, so declare returns void", sk.head)
+             f"the tool cannot show that the function returns the original pointer to the array in X{a.dst.reg}. If the "
+             f"function does not return it, declare returns void. If it does, {LIMIT}", sk.head)
     seen = [_visit(p, a, paths[k], heads) for k in ("back", "exit")]
     need(seen[0] == seen[1], "the last visit stores a different value", sk.head)
     (text, used), down = seen[0]

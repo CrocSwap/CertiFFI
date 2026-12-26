@@ -7,6 +7,7 @@ term together with a proof built from one CallSafety.StoreLoop.Low lemma per ste
 from dataclasses import dataclass
 
 from .compose import Gap
+from .exit_value import LIMIT
 from .scalar_value import mask_value
 
 
@@ -128,8 +129,8 @@ def low(node, k, i, row):
             return name, f"inp.value{node.arg.index}"
         if k < bits:
             return f"BitVec.setWidth {k} {name}", f"StoreLoop.Low.cut {CHECK} inp.value{node.arg.index}"
-        fail(f"the result uses bits of X{node.arg.reg} above its declared {bits} bits. "
-             f"Declare it BitVec {k}, or have the code clear these bits")
+        fail(f"the tool cannot show that the result uses only the declared {bits} bits of X{node.arg.reg}. If the code "
+             f"really uses higher bits, declare it BitVec {k}. If it does not, {LIMIT}")
     if op == "narrow":
         x, = node.inputs
         text, proof = sub(x)
