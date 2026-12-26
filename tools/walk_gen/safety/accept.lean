@@ -152,8 +152,8 @@ def proofForms : NameSet := .ofList [
   ``Lean.«binderPred<_», ``Lean.«binderPred≤_», ``Lean.«binderPred≠_»,
   ``Termination.terminationBy, ``Termination.decreasingBy, ``Command.theorem, ``Command.declModifiers, ``Command.docComment]
 
-/-- Kinds that Lean makes for single words, such as the arrow of `rw [← h]`. They hold no tactic of their own: what stands in them
-is read too. -/
+/-- Kinds that Lean makes for single words, such as the arrow of `rw [← h]`, and the tactic `by_cases`, whose kinds have generated
+names. An author cannot make a kind with such a name. What stands in them is read too. -/
 def harmlessToken : Name → Bool
   | `patternIgnore | `ident | `hygieneInfo => true
   | .str .anonymous s => s.startsWith "token" || s.startsWith "tacticBy_cases"

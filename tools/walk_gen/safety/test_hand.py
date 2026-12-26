@@ -13,6 +13,18 @@ from .compose import ENCODINGS, Gap
 RET = ("ret", 30)
 DOWN = [("subImm", 1, 1, 1, 1, 0), ("cbnz", 1, -1, 1)]  # do n -= 1 while (n)
 
+FORM = """\
+theorem way0 {img : Image} {v x0 x1 : BitVec 64}
+    (next : From1 img v x0 x1 7#64) : From0 img v x0 x1
+
+theorem way1 {img : Image} {v x0 x1 x2 : BitVec 64}
+    (when6 : x1 ≠ 1#64)
+    (next : From1 img v (BitVec.setWidth 64 ((BitVec.setWidth 32 ((BitVec.setWidth 64 ((BitVec.setWidth 128 x0 * BitVec.setWidth 128 x1) >>> (64 : Nat))) + (BitVec.setWidth 64 ((BitVec.setWidth 128 x0 * BitVec.setWidth 128 x1) >>> (64 : Nat))) * x1)) * (BitVec.setWidth 32 x1))) (x1 - 1#64) ((BitVec.setWidth 64 ((BitVec.setWidth 32 ((BitVec.setWidth 64 ((BitVec.setWidth 128 x0 * BitVec.setWidth 128 x1) >>> (64 : Nat))) + (BitVec.setWidth 64 ((BitVec.setWidth 128 x0 * BitVec.setWidth 128 x1) >>> (64 : Nat))) * x1)) * (BitVec.setWidth 32 x1))) - x2 * x1)) : From1 img v x0 x1 x2
+
+theorem way2 {img : Image} {v x0 x1 x2 : BitVec 64}
+    (when6 : ¬(x1 ≠ 1#64))
+    (result : (BitVec.setWidth 64 ((BitVec.setWidth 32 ((BitVec.setWidth 64 ((BitVec.setWidth 128 x0 * BitVec.setWidth 128 x1) >>> (64 : Nat))) + (BitVec.setWidth 64 ((BitVec.setWidth 128 x0 * BitVec.setWidth 128 x1) >>> (64 : Nat))) * x1)) * (BitVec.setWidth 32 x1))) = v) : From1 img v x0 x1 x2"""
+
 
 def scalar(line="(x : U @ x0) (n : U @ x1)", frame=0):
     text = ("abbrev U := BitVec 64\nlayout Demo from image using AAPCS64\ndef m (x n : U) : U := x\n"
@@ -72,6 +84,13 @@ class QuestionTests(unittest.TestCase):
                 one.emit()
                 for head in one.heads:
                     self.assertNotRegex(head, r"Sail|ArmFull|: Int")
+
+    def test_the_printed_form_stays(self):
+        """Finished proofs use this form, for example in `rw`. Whoever changes it breaks them: say so where the change is announced."""
+        one = made(scalar(), ('movz', 1, 0, 7, 2), ('umulh', 1, 0, 0), ('madd', 1, 1, 0, 0, 0), ('madd', 0, 1, 31, 0, 0), ('msub', 1, 1, 0, 2, 2),
+                   ("subsImm", 1, 1, 1, 1, 0), ("condBranch", -5, 1), RET)
+        one.emit()
+        self.assertEqual("\n\n".join(one.heads), FORM)
 
     def test_brackets(self):
         texts = {"v1": "x0 + x1", "v2": "(x0 >>> 1)"}
