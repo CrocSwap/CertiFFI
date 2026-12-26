@@ -1391,8 +1391,8 @@ def summary(report):
 # The guide holds the full list. `At` in the theorem is the exact condition.
 INTERRUPTED = (
     "for more than the certificate: a GB10 core under Linux at EL2, declared memory in "
-    "ordinary RAM with no second mapping of a writable byte, no instruction "
-    "fetched through an address translation that the architecture leaves open, and a kernel that gives back "
+    "ordinary RAM, with no second address for any of its bytes if either address is writable, no instruction "
+    "of the code mapped by an address translation that the architecture leaves open, and a kernel that gives back "
     "the same registers, declared memory and processor settings after every interruption. When the function is entered, "
     "no interrupt is waiting. One may arrive right after that moment. During the call nobody else "
     "changes the declared memory, and nobody except Linux itself changes its pages or their permissions. Other threads may use, map and unmap other ordinary "
