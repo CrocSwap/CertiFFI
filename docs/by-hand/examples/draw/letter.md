@@ -10,7 +10,7 @@ I wrote the model, and nobody else has checked that it says what you asked for. 
 
 **How the values are read.** seed is the 8 bytes at x0 and count the 8 bytes at x0 + 8, both unsigned and little-endian. Each round is computed modulo 2^64.
 
-**Which code.** The 7 instructions of `draw` at 0x4007b0 in loops.elf, sha256 7a0c57c444034439ea5f9e15b257c5d6390d00356f018094e15a8d85e940399c. I read the file outside Lean, and Lean compared the words with those in the theorem. A copy of the code elsewhere, for example inlined into a caller, is not covered. Lean knows nothing of the C text.
+**Which code.** The 7 instructions of `draw` at address 4007b0 (hexadecimal) in loops.elf, sha256 7a0c57c444034439ea5f9e15b257c5d6390d00356f018094e15a8d85e940399c. I read the file outside Lean, and Lean compared the words with those in the theorem. A copy of the code elsewhere, for example inlined into a caller, is not covered. Lean knows nothing of the C text.
 
 **The system.** The theorem does not cover a program in a virtual machine, as on many rented servers. The processor, the system, the program and the call must be as listed in docs/MATRIX.md, "What a pass means and assumes". For example: all pages of the code and the data are already in memory, no interrupt is pending when the function is entered, it is entered by a direct call, no debugger is active, and the program does not use madvise(MADV_DONTNEED). I tested no computer against that list.
 
