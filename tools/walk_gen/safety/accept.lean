@@ -3149,7 +3149,7 @@ def impliedClaim (env : Kernel.Environment) (ns layout : Name) (r : Request) (w 
       -- A proof from outside about a function on numbers. The claim is the one of a loop: the run ends, and no count is named.
       let (inputs, result, frame, _) ← ofJson (scalarShape r.interface)
       unless frame == 0 && inputs.length == w.keys.length do
-        fail s!"{r.symbol}: a proof by hand does not fit this certify line. Report this to the tool owner"
+        fail s!"{r.symbol}: the request does not fit the shape of the certify line. Report this to the tool owner"
       let numbers (s : Expr) := ((w.keys.zip inputs).map fun (bits, reg) => arg bits s reg).toArray
       pure { name := `NumberLoop, domain := arrows (w.keys.map word) (word 64)
              claim := fun kept f => lib `NumberLoop #[own, num kept, num result,
