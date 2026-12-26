@@ -28,7 +28,18 @@ def git(path, *args):
     return result.stdout.strip()
 
 
+def tagged(repo, tag):
+    """Doug D4616: is there a tag of this name? Only git's plain "no" counts as no; any other failure refuses."""
+    code = subprocess.run(["git", "-C", str(repo), "show-ref", "--verify", "--quiet", "refs/tags/" + tag],
+                          capture_output=True, timeout=10).returncode
+    require(code in (0, 1), f"{repo}: git show-ref failed")
+    return code == 0
+
+
 def verify(root):
+    """The package is held by its exact commit (release.tsv, manifest, lakefile, checkout) and by the hash of its
+    deployment lock, which every profile and claim row repeats. The release tag may still be missing (Doug D4616):
+    then nothing here shows that the package passed its qualification. A tag that exists must agree in full."""
     root = Path(root).resolve()
     pkg = root / ".lake/packages/OSWitness"
     lib = pkg / "deploy"
@@ -46,21 +57,24 @@ def verify(root):
     pins = [p for p in lake["require"] if p["name"] == "OSWitness"]
     require(len(pins) == 1 and pins[0]["rev"] == rev and pins[0]["git"] == url, "lakefile pin")
     tag_repo = Path(url) if url.startswith("/") else pkg
-    ref = "refs/tags/" + tag
-    require(git(tag_repo, "rev-parse", "--verify", ref + "^{commit}") == rev, "tag target")
-    data = git(tag_repo, "cat-file", "tag", ref).partition("\n\n")[2].splitlines()
-    def field(k):
-        return [l[len(k)+2:] for l in data if l.startswith(k + ": ")]
-    require(field("rev") == [rev], "annotated tag revision")
-    for q in ("osw_qual","phasec_qual"):
-        require([v.split(":")[0] for v in field(q)] == ["PASS"], q)
+    has_tag = tagged(tag_repo, tag)
+    if has_tag:
+        ref = "refs/tags/" + tag
+        require(git(tag_repo, "rev-parse", "--verify", ref + "^{commit}") == rev, "tag target")
+        data = git(tag_repo, "cat-file", "tag", ref).partition("\n\n")[2].splitlines()
+        def field(k):
+            return [l[len(k)+2:] for l in data if l.startswith(k + ": ")]
+        require(field("rev") == [rev], "annotated tag revision")
+        for q in ("osw_qual","phasec_qual"):
+            require([v.split(":")[0] for v in field(q)] == ["PASS"], q)
     require(Path(git(pkg, "rev-parse", "--show-toplevel")).resolve() == pkg.resolve(), "package root")
     require(git(pkg, "rev-parse", "HEAD") == rev, "package revision")
     require(not git(pkg, "status", "--porcelain", "--ignored", "--untracked-files=all", "--", "deploy"),
             "dirty or ignored deploy files")
     lock = lib / "lock.tsv"
     digest = hashlib.sha256(lock.read_bytes()).hexdigest()
-    require(field("deploy_lock_sha") == [digest], "tag deploy lock")
+    if has_tag:
+        require(field("deploy_lock_sha") == [digest], "tag deploy lock")
     require(not lib.is_symlink(), "deploy symlink")
     expected = {}
     for kind, rel, sha in table(lock, "kind path sha256"):

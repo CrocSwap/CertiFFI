@@ -3011,9 +3011,21 @@ if scenario("crelease"):
     good = rc == 0 and f"INFO IsaWitness pinned to release v0.1 = {r1[:11]}" in out
     print(f"{'PASS' if good else 'MISS'} crelease: a pin to a qualified immutable annotated tag passes")
     if not good: FAILS.append(f"crelease: expected OK on v0.1; got:\n{out}")
-    # (2) a main rev with no tag
+    # (2) Doug D4616: a commit whose tag does not exist yet passes, and the line says that no qualification is shown
     pin(r3); rel(("IsaWitness", "v0.3", r3))
-    expect_fail("crelease", d, "C-release", ["tag v0.3", "does not exist (pin a qualified release tag, not a main rev)"])
+    rc, out = gates(d, "C-release")
+    good = rc == 0 and f"INFO IsaWitness pinned to commit {r3[:11]}; v0.3 is not tagged yet: no qualification shown" in out
+    print(f"{'PASS' if good else 'MISS'} crelease: a pin to an exact commit without a tag passes and says so")
+    if not good: FAILS.append(f"crelease: expected OK without a tag; got:\n{out}")
+    # (2b) without a tag the commit still has to be the same everywhere
+    pin(r2); rel(("IsaWitness", "v0.3", r3))
+    expect_fail("crelease", d, "C-release", [f"lake-manifest.json rev {r2[:11]} is not the v0.3 rev {r3[:11]}"])
+    pin(r3, lrev=r2)
+    expect_fail("crelease", d, "C-release", [f"lakefile.toml [[require]] rev ['{r2}'] is not the v0.3 rev {r3[:11]}"])
+    # (2c) "no tag" must be git's own answer: a repository that cannot be read is refused
+    pin(r3); os.rename(isr, isr + ".away")
+    expect_fail("crelease", d, "C-release", ["tag v0.3", "cannot be read"])
+    os.rename(isr + ".away", isr)
     # (3) the row names a tag that peels to another rev
     rel(("IsaWitness", "v0.1", r3))
     expect_fail("crelease", d, "C-release", [f"tag v0.1 in {isr} peels to {r1[:11]}, not {r3[:11]}"])

@@ -3419,9 +3419,10 @@ RELEASE_TAG = re.compile(r"v[0-9]+\.[0-9]+(\.[0-9]+)?")
 def c_release(root, mods):
     """C-release (Doug D2467): every row of tools/release.tsv (package, tag, rev; locked) pins a git package to a
     QUALIFIED, IMMUTABLE release: (1) the package's lake-manifest.json rev and inputRev and its lakefile.toml
-    [[require]] rev all equal the row's rev; (2) the package repository (the manifest url) has refs/tags/<tag>
-    and it peels to exactly that rev (tags v* are immutable there: launch-1's tag-protect hook, D2467 P1);
-    (3) that tag is ANNOTATED and its message (release_cut.py's) has exactly one `rev: <rev>` line equal to the
+    [[require]] rev all equal the row's rev; (2) if the package repository (the manifest url) has refs/tags/<tag>,
+    it peels to exactly that rev (tags v* are immutable there: launch-1's tag-protect hook, D2467 P1). A tag that does
+    not exist yet is an INFO line, not a failure (Doug D4616: the commit is the pin); then no qualification is shown here;
+    (3) an existing tag is ANNOTATED and its message (release_cut.py's) has exactly one `rev: <rev>` line equal to the
     row and exactly one PASS `osw_qual:` and `phasec_qual:` line each (reviewer-2 M1/M2: the immutable tag is the
     authority, not a writable registry file or an environment override). IsaWitness must have a row once tools/release.tsv
     exists, and the file must be locked (its tools/lock.tsv row); a tree without tools/release.tsv is a pre-release tree (INFO: pinned by rev only), and G-lock keeps a
@@ -3472,11 +3473,16 @@ def c_release(root, mods):
             v.append(f"{pkg}: lakefile.toml [[require]] rev {m} is not the {tag} rev {rev[:11]}")
         url = p.get("url") or ""
         tag_repo = url if os.path.isabs(url) else os.path.join(root, ".lake", "packages", pkg)
+        w = subprocess.run(["git", "-C", tag_repo, "show-ref", "--verify", "--quiet", f"refs/tags/{tag}"],
+                           capture_output=True, text=True).returncode
+        if w == 1:   # git's plain "no such tag"; every other failure goes on to the refusal below
+            info.append(f"INFO {pkg} pinned to commit {rev[:11]}; {tag} is not tagged yet: no qualification shown")
+            continue
         t = subprocess.run(["git", "-C", tag_repo, "rev-parse", "--verify", "-q", f"refs/tags/{tag}^{{commit}}"],
                            capture_output=True, text=True)
         if t.returncode or t.stdout.strip() != rev:
             v.append(f"{pkg}: tag {tag} in {tag_repo} " + (f"peels to {t.stdout.strip()[:11]}, not {rev[:11]}"
-                     if t.returncode == 0 else "does not exist (pin a qualified release tag, not a main rev)"))
+                     if t.returncode == 0 else "cannot be read"))
             continue
         # reviewer-2 M2: the qualification is read from the IMMUTABLE ANNOTATED TAG (launch-1's release_cut.py writes
         # "rev: <40hex>", "osw_qual: PASS:<log>", "phasec_qual: PASS:<log>" lines; M1: a cell is PASS iff the part
