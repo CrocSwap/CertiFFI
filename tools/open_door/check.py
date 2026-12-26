@@ -411,7 +411,7 @@ def main():
                   f"  Bytes below the stack pointer that it may use: {one['room']}. A small number assumes more."
                   + "".join(f"\n    Condition on it: {x}" for x in one["about_room"]))
         for x in result["machine"]:
-            print(f"Condition on the machine or its memory plan, which the statement also makes: {x}")
+            print(f"A further condition of the statement, on the machine or its memory plan: {x}")
         print("Shown by Example.can_hold: a state exists in which all assumptions, and all conditions before the end of the statement, hold together. "
               "A condition inside the end isn't covered. "
               "It does not show that the assumptions hold for the code in this program file.")

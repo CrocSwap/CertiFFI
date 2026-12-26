@@ -85,7 +85,7 @@ class LibraryTests(unittest.TestCase):
         self.assertIn("\nASSUMED, NOT PROVED: AssumedAt memcpy E room s ...\n", said)
         self.assertIn("Bytes below the stack pointer that it may use: room.", said)
         self.assertIn("Condition on it: room % 16 = 0", said)
-        self.assertIn("Condition on the machine or its memory plan, which the statement also makes: E = mine\n", said)
+        self.assertIn("A further condition of the statement, on the machine or its memory plan: E = mine\n", said)
         self.assertIn("These are all BL instructions of f to this address. A call through a register isn't among them", said)
         self.assertIn("- Every run. What the statement says is shown only if the assumptions above hold. ", said)
         self.assertEqual(said.count("Interrupted calls. On Linux an interrupt can come at any time."), 1)
