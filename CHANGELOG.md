@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+- **More functions now pass, and several finish that did not.** In our measurements nine functions pass that the tool
+  could not prove before, with the same models. Four are from OpenSSL and libsecp256k1. Three of these had run into
+  our limit of 15 minutes, for example `ossl_quic_vlint_decode_unchecked`, which now takes 4 minutes. The other five
+  are a calculation with dates and four examples of our own with signed divisions. Sixteen functions that passed
+  before still pass, in 52 minutes together instead of 60. Each was measured once, on a rented Arm server with many
+  other runs beside it.
+- **Large constants no longer stop a right model.** `(a + 65535) / 65536`, or a limit such as 1000000 in the model,
+  could leave a goal open or end in "maximum recursion depth has been reached". More models with `BitVec.ult` or
+  `BitVec.ule` close now, too, and a model may have the same name as an argument of the certify line.
+- **Two messages say more.** If the comparison with the model does not finish, the tool now says that this decides
+  nothing. If an open goal is just `False`, it says what that can mean and what to do.
+- **What stays slow or open:** in these measurements a pass still took 2 to 5 minutes, also for short functions, and a
+  wrong model can take as long. A model that rounds with `/ 4096 * 4096`, where the code masks the low bits, still
+  stays open in pass 1.
 - **A search can now return a 32-bit choice between two 32-bit arguments,** for example the smaller one, or one of them
   or else the other plus 1. Before, the tool refused such functions. Arguments of 8 or 16 bits are still refused there,
   unless the code first fills the upper bits with zeros or with the sign, in a form that the tool knows.
