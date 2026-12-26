@@ -105,6 +105,17 @@ def written(elf, name):
     return text, [known.get(i, 1) for i in range(count)]
 
 
+def data_line(elf, name):
+    """A line for every function that computes the address of data in the program file, or None. It depends on the
+    instructions only, so a proof cannot make it disappear."""
+    report, _ = listing.describe(elf, name)
+    found = [str(row["index"]) for row in report["instructions"] if row["op"] in ("adr", "adrp")]
+    if not found:
+        return None
+    where = f"instruction {found[0]}" if len(found) == 1 else f"instructions {', '.join(found[:-1])} and {found[-1]}"
+    return f"The code takes addresses in the program file ({where}). No data bytes were compared."
+
+
 def judge(command, folder, name, address, words, widths):
     if found := strangers(folder):
         raise SystemExit(f"NOT CHECKED: {found[0]} is a compiled file outside OpenDoor/. Remove it")
@@ -156,6 +167,8 @@ def main():
     print(f"\nCHECKED, NOT A PASS: a new kernel accepts the proof of the statement above. Nobody has compared the statement "
           f"with the request.\n{claim}\nThe statement names OpenDoor.{name}.code. The kernel has compared this code with the "
           f"{len(words)} instructions at {address:#x} that this script read from the program file, sha256 {hashlib.sha256(data).hexdigest()}.")
+    if line := data_line(opts.elf, name):
+        print(line)
 
 
 if __name__ == "__main__":

@@ -110,5 +110,17 @@ class CheckTests(unittest.TestCase):
         self.assertIn("instructions 0 to 1", self.ends(paths.write, self.elf, "f", [2], self.dir / "out"))
 
 
+class DataLineTests(unittest.TestCase):
+    def test_an_address_in_the_program_file_is_always_named(self):
+        adrp, adr = 0xB0000001, 0x10000000            # adrp x1, the next page; adr x0, this place
+        with tempfile.TemporaryDirectory() as folder:
+            elf = Path(folder) / "p.elf"
+            elf.write_bytes(program({"none": (ADD, RET), "one": (ADD, adrp, RET), "two": (adrp, ADD, adr, RET)}))
+            self.assertIsNone(check.data_line(elf, "none"))
+            self.assertEqual(check.data_line(elf, "one"),
+                             "The code takes addresses in the program file (instruction 1). No data bytes were compared.")
+            self.assertIn("(instructions 0 and 2)", check.data_line(elf, "two"))
+
+
 if __name__ == "__main__":
     unittest.main()
