@@ -1011,9 +1011,16 @@ certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi
                 report = dict(stage=stage, status="command_failed", commands={})
                 with TemporaryDirectory() as tmp, self.assertRaises(RuntimeError):
                     record_command(Path(tmp), stage, [sys.executable, "-c", f"print({log!r}, end=''); raise SystemExit({code})"], report)
-                self.assertEqual(summary(report) == "Lean was stopped from outside after 0 seconds, for example by a time or memory limit "
-                                                    "on this machine. This does not say that your model or your file is wrong.", stopped)
+                # The time is measured: on a busy machine it is not 0. The text must name the measured one, whatever it is.
+                self.assertEqual("stopped_after" in report, stopped)
                 self.assertEqual("failed" in summary(report), not stopped)
+                if stopped:
+                    command, = report["commands"].values()
+                    self.assertEqual(report["stopped_after"], round(command["seconds"]))
+                    for seconds in (report["stopped_after"], 7):
+                        self.assertEqual(summary(report | dict(stopped_after=seconds)),
+                                         f"Lean was stopped from outside after {seconds} seconds, for example by a time or memory limit "
+                                         "on this machine. This does not say that your model or your file is wrong.")
         # What Lean had reported before stays in front.
         goal = "error: Test/Author.lean:9:4: unsolved goals\nx : BitVec 64\n⊢ x + 1 = x + 2\n"
         texts = []
@@ -1025,7 +1032,9 @@ certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi
                     record_command(Path(tmp), "Author", [sys.executable, "-c", f"print({goal + end!r}, end=''); raise SystemExit(1)"], report)
             texts.append(summary(report))
         self.assertIn("⊢ x + 1 = x + 2", texts[0])
-        self.assertEqual(texts[1], texts[0] + "\nLean was then stopped from outside after 0 seconds, so other errors may be missing.")
+        command, = report["commands"].values()
+        self.assertEqual(texts[1], texts[0] + f"\nLean was then stopped from outside after {round(command['seconds'])} seconds, "
+                                              "so other errors may be missing.")
         for abi in ("array", "scalar"):
             text = summary(dict(stage="complete", status="pass", layout="Unit", symbol="test", abi=abi,
                                 accepted={"certificates": [{"theorem": "Unit.test.certified", "model": "f"}], "claims": ["test: compared"]}))
