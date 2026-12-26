@@ -2327,8 +2327,7 @@ def run_case(elf, source_file, attempt, out, ns, gen, result, interrupted=False,
         kind = form(text) if len(names) == 1 else None
         if by_hand:
             require(len(names) == 1, "with --by-hand the file can have only one certify line")
-            require(kind is None, "a proof by hand is possible only for a function that takes numbers. "
-                    "With --by-hand leave the loop line out; the tool finds the loops itself")
+            require(kind is None, "with --by-hand leave the loop line out; the tool finds the loops itself")
             require(not (why := hand.refuse(interfaces_for(text, kind)[1][name])), why)
             kind, result["by_hand"] = "hand", True
             if unproved:
@@ -2626,8 +2625,8 @@ def main():
     parser.add_argument("--interrupted", action="store_true",
                         help="also prove f.interrupted where every instruction has a retry proof")
     parser.add_argument("--by-hand", action="store_true",
-                        help="you prove the questions about values yourself. Without a proof in the file the tool writes the questions, with "
-                        "one it checks it")
+                        help="you prove the questions about values yourself. Without a proof in the file the tool writes the questions. "
+                        "With a proof it checks the proof.")
     opts = parser.parse_args()
     if opts.by_hand:
         opts.attempt = 2

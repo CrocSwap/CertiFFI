@@ -183,7 +183,8 @@ def From{cut} (img : Image) ({names} : BitVec 64) : Prop :=
         for name, _, shown in done.model:
             texts[name] = replace(shown, texts)
             if len(texts[name]) > LONGEST:
-                raise Gap(cut, self.rows[cut].tag, "model", "one of the values is too long to show, so a proof by hand is not possible")
+                raise Gap(cut, self.rows[cut].tag, "model", "the tool cannot write out one of the values that the code computes here, because it is "
+                          "too long. So a proof by hand is not possible for this function.")
         after = {r: replace(x, texts, True) for r, x in done.values.items()}
         n = len(words)
         out = f"(path{index}.out img t)"
@@ -203,7 +204,8 @@ def From{cut} (img : Image) ({names} : BitVec 64) : Prop :=
 
         for r in sorted(self.live[path.stop] if isinstance(path, Segment) else {self.abi.result}):
             if r not in after:
-                raise Gap(path.words[-1], self.rows[path.words[-1]].tag, "model", f"x{r} has no known value")
+                raise Gap(path.words[-1], self.rows[path.words[-1]].tag, "model", f"the tool does not know the value of x{r} at the end of this way. "
+                          "This is a fault of the tool. Report it to the tool owner")
         if isinstance(path, Segment):
             premise = f"(next : {self.at(path.stop, 'v', after)})"
             left = sorted(self.live[path.stop])

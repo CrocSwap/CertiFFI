@@ -171,7 +171,7 @@ partial def inner (stx : Syntax) : M Unit := do
       unless forms.contains k || notation? k || proofForms.contains k || harmlessToken k do
         refuse stx s!"'{(stx.getHead?.map (·.getAtomVal)).getD k.toString}' is not on the list of what a proof by hand may use ({k})"
       if k == ``Tactic.posConfigItem && !kernelOnly stx then
-        refuse stx "the only option that a proof by hand may use is `+kernel`, as in `decide +kernel`"
+        refuse stx "behind a tactic, a proof by hand may use only `+kernel`, as in `decide +kernel`"
   match stx with
   | .atom _ w | .ident _ _ (.str .anonymous w) _ =>
     if words.contains w then refuse stx s!"'{w}' is not allowed"
