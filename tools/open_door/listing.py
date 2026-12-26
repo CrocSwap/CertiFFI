@@ -324,6 +324,21 @@ def forms(f):
     form("Writes", writing + [targets, empty], needs=[count, behind(stores), sources])
     form("Updates", writing + [targets, empty], needs=[count, behind(stores), sources])
     form("Overlap", writing + [target, empty], needs=[count, narrow], weaker=[single("Updates")])
+    # `Works` counts places from x0 to x7 (x8 for a result struct), from SP, and from pointers that such a place holds.
+    fixed_place = [a for a in lost if a["source"] & {"program", "call", "unknown"}]
+    high = [a for a in other if {int(x[1:]) for x in arguments(a["source"])} - set(range(9))]
+    followed = [a for a in other if "memory" in a["source"]]
+    form("Memory.Works", [returns, (fixed_place, "this text needs addresses that come from arguments or from pointers in memory, but " +
+                                    at(fixed_place, "uses another one", "use other ones")),
+                          (high, "this text allows only x0 to x8 as pointers, but " + at(high, "uses another register", "use another register"))],
+         weaker=[(not other and not f.outside, f"the function touches no data of the caller, and {'Calls' if calls else 'Frame' if stack else 'Scalar'} says the same in a shorter way")],
+         needs=[(True, "by hand only: it is in Works.lean, you prove Certified there"),
+                (True, "all data lies in structs of fixed size, or in arrays whose length is fixed, in a register or in a struct"),
+                (followed, "each pointer that is read from memory stands at a fixed offset in such a struct (place .stored): " + at(followed, "uses one", "use one")),
+                (stores, "no written area overlaps another one, or the claim names the pair"),
+                (calls, "each called function returns, and the claim names its code"),
+                (f.outside, "a condition on the inputs shuts out the path that runs past the end, for example a call that never returns. "
+                            "About these inputs the claim then says nothing")])
     return [dict(form=f"{CLAIM}.{name}", fits=verdict, why=reasons, must_check=conditions) for name, verdict, reasons, conditions in out]
 
 

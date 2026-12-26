@@ -60,7 +60,8 @@ class OpenDoorTests(unittest.TestCase):
                 if re.search(r"\(f : Code\)", head) and head.rstrip().endswith("Prop"):
                     found.add(name)
         found -= {"Called", "ReadsBlocks.Satisfiable"}  # Parts of a claim, not one.
-        self.assertEqual(found, set(self.forms(ADD, RET)))
+        self.assertIn("structure Certified (f : Code)", (folder / "Works.lean").read_text(encoding="utf-8"))
+        self.assertEqual(found | {"Works"}, set(self.forms(ADD, RET)))
 
     def test_numbers_only(self):
         self.assertEqual({"Scalar", "Exact"}, self.possible(ADD, RET))
@@ -68,17 +69,32 @@ class OpenDoorTests(unittest.TestCase):
 
     def test_one_load(self):                                        # ldr x0, [x0, #8]
         got = self.possible(0xF9400400, RET)
-        self.assertEqual({"Tables", "ReadsBlocks"}, got)            # An array may be empty, but this always reads.
+        self.assertEqual({"Tables", "ReadsBlocks", "Works"}, got)            # An array may be empty, but this always reads.
 
-    def verdict(self, form, *words):
-        report, _ = self.describe(*words)
+    def verdict(self, form, *words, **rest):
+        report, _ = self.describe(*words, **rest)
         return next((x["fits"], " ".join(x["why"] + x["must_check"])) for x in report["forms"] if x["form"].endswith("." + form))
 
     def test_store_of_an_argument_must_not_change_the_new_contents(self):    # str x1, [x0, #8]
-        self.assertEqual({"InPlace"}, self.possible(0xF9000401, RET))
+        self.assertEqual({"InPlace", "Works"}, self.possible(0xF9000401, RET))
         self.assertIn("Nothing of another argument may be left in what instruction 0 stores", self.verdict("InPlace", 0xF9000401, RET)[1])
         # ldr w2, [x0]; bfi x1, x2, #0, #32; str w1, [x0]; ret: x1 is only in bits that are not stored.
         self.assertEqual("possible", self.verdict("InPlace", 0xB9400002, 0xB3407C41, 0xB9000001, RET)[0])
+
+    def test_works_takes_followed_pointers_and_paths_without_a_return(self):
+        followed = 0xF9400001, 0xF9400020, RET                       # ldr x1, [x0]; ldr x0, [x1]; ret
+        self.assertEqual({"Works"}, self.possible(*followed))
+        self.assertIn("(place .stored): instruction 1 uses one", self.verdict("Works", *followed)[1])
+        self.assertNotIn(".stored", self.verdict("Works", 0xF9400400, RET)[1])
+        self.assertEqual("weaker", self.verdict("Works", ADD, RET)[0])
+        # adrp x1, the next page; ldr x0, [x1]; ret
+        self.assertEqual("no", self.verdict("Works", 0xB0000001, 0xF9400020, RET)[0])
+        self.assertEqual("no", self.verdict("Works", 0xF9400120, RET)[0])        # ldr x0, [x9]
+        self.assertEqual("no", self.verdict("Works", 0x14000000)[0])             # b to itself: no return
+        # cbz x0, 2; ret; bl to another function, which never returns
+        fits, why = self.verdict("Works", 0xB4000040, RET, 0x94000001, others={"g": (RET,)})
+        self.assertEqual("possible", fits)
+        self.assertIn("shuts out the path that runs past the end", why)
 
     def test_the_end_address_is_no_second_array(self):
         # cmp x0, x1; b.eq 5; ldr x2, [x0]; ldur x3, [x1, #-8]; add x0, x2, x3; ret
@@ -148,8 +164,8 @@ class OpenDoorTests(unittest.TestCase):
         self.assertIn("x18", report["instructions"][0]["writes"])
         self.assertNotIn("x19", report["instructions"][0]["writes"])
 
-    def test_loaded_pointer_has_no_claim_text(self):                # ldr x0, [x0]; ldr x0, [x0]
-        self.assertEqual(set(), self.possible(0xF9400000, 0xF9400000, RET))
+    def test_a_loaded_pointer_has_only_works(self):                # ldr x0, [x0]; ldr x0, [x0]
+        self.assertEqual({"Works"}, self.possible(0xF9400000, 0xF9400000, RET))
 
     def test_loop_over_an_array(self):
         # cbz x1, 6; ldrb w3, [x0], #1; add x2, x2, x3; subs x1, x1, #1; b.ne 1; mov x0, x2; ret
