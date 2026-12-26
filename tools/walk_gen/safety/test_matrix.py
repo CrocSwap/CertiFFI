@@ -130,6 +130,15 @@ certify Unit.f (a : U32 @ x3) (b : U32 @ x2) returns U32 @ x1 frame 0 keeps abi
             self.assertIn("| rfl | skip)", late)
             self.assertNotIn("| rfl", author(text, "Test", 1, cases, short=True)[0])
 
+    def test_a_constant_of_two_moves_is_one_number(self):
+        """MOVZ and MOVK leave `updateSubrange 16960 31 16 15`; a right model with 1000000 stayed open."""
+        text = ("layout Demo from image using AAPCS64\ndef cap (a : BitVec 64) : BitVec 64 := if a > 1000000 then 1000000 else a\n"
+                "certify Demo.g (a : BitVec 64 @ x0) returns x0 frame 0 keeps abi models cap")
+        for cases in (None, {"g": 1}, {"g": 4}):
+            for short in (False, True):
+                proof = author(text, "Test", 1, cases, short=short)[0].split("models cap", 1)[1]
+                self.assertIn("Sail.BitVec.updateSubrange, Sail.BitVec.updateSubrange'", proof)
+
     def test_unsigned_comparisons_in_a_model(self):
         def proof(test):
             text = (f"layout Demo from image using AAPCS64\ndef gap (a b : BitVec 64) : BitVec 64 := if {test} then 0 else b - a\n"

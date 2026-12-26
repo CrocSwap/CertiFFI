@@ -423,7 +423,9 @@ LITERALS = ("BitVec.reduceToNat, BitVec.reduceSetWidth, Nat.reduceLog2, Nat.redu
 BITS = (f"BitVec.ofNat_eq_ofNat, {BRANCH}.shiftedOne, {BRANCH}.shiftedMask, "
         f"{BRANCH}.listBits, {BRANCH}.fieldValue, Nat.zero_testBit, {LITERALS}, "
         "not_false_eq_true, Bool.false_eq_true, or_false, ne_eq, Decidable.not_not")
-CONDITIONS = (f"{COMPARE}.oneBit, {COMPARE}.signFill, BitVec.slt_eq_decide, BitVec.sle_eq_decide, "
+# The first two join a constant that MOVZ and MOVK build in two steps.
+CONDITIONS = ("Sail.BitVec.updateSubrange, Sail.BitVec.updateSubrange', "
+              f"{COMPARE}.oneBit, {COMPARE}.signFill, BitVec.slt_eq_decide, BitVec.sle_eq_decide, "
               "BitVec.toInt_signExtend_of_le, -BitVec.toInt_add, -BitVec.toInt_sub")
 # The unsigned values determine the signed ones, also for a sum that wraps.
 RANGES = ("BitVec.reduceXOr, BitVec.reduceAnd, BitVec.reduceOr, BitVec.saddOverflow, BitVec.ssubOverflow, Bool.or_eq_true, decide_eq_true_eq, "

@@ -1144,7 +1144,11 @@ def plusOne (x : U) : U := if small (x.setWidth 8) (x.setWidth 32) then x + 1 el
         self.assertEqual([d["helpers"] for d in part["definitions"]], [[], [], []])
         # Row 67: a `where` helper is named, so that the message can say that its print is not shown. A match is not.
         helped = HEAD + "def f (x : U) : U := step (match x with | 0 => x | y => y)\nwhere step (x : U) : U := x + 1\n" + cert("f")
-        self.build(helped)
+        # Only here the proof needs the late attempts, which name these two, too. The library has them, so LEMMAS cannot.
+        sail = "".join(f"theorem Sail.BitVec.{name} (n : Nat) : n + 0 = n := rfl\n" for name in ("updateSubrange", "updateSubrange'"))
+        self.compile("Gen.Paths", sail + PATHS.format(ns=self.NS))
+        self.compile("Gen.Image", IMAGE.format(ns=self.NS))
+        self.compile("Author", rendered(helped, self.NS))
         part, = self.answer(helped)["shown"]
         self.assertEqual([(d["name"], d["helpers"]) for d in part["definitions"]], [("U", []), ("f", ["f.step"])])
         # Matches have compiled names. Their text is shown without a print. Unused parameters are named.
