@@ -60,6 +60,13 @@ def find(key=2, mask=True):
             ("orr", 1, 0, 8, 0, 31, 0), ("ret", 30)]
 
 
+def after_match(last):
+    """Find W2 in an array of 32-bit words. After the match compare the element with 9, then run `last`."""
+    return [("cbz", 1, 6, 1), ("ldrPost", 0, 4, 0, 8), ("subsShift", 0, 0, 2, 0, 8, 31), ("condBranch", 5, EQ),
+            ("subsImm", 1, 1, 1, 1, 0), ("condBranch", -4, NE), ("movz", 0, 0, 0, 0), ("ret", 30),
+            ("subsImm", 0, 31, 8, 9, 0), last, ("ret", 30)]
+
+
 COMPARE = ("Exit.first2 (fun x y => x != y) (fun x y => (BitVec.setWidth 32 x) - "
            "(BitVec.setWidth 32 y)) 0#32 xs ys")
 
@@ -134,11 +141,24 @@ class SearchTests(unittest.TestCase):
     def test_scalar_argument(self):
         abi = search(((1, 0),), 1, ((8, 2),), bits=64)
         self.assertEqual(goal(find(), abi), "(BitVec.ofNat 64 (xs.findIdx (fun x => x == k0)))")
-        with self.assertRaisesRegex(Gap, "high bits of an argument"):
+        with self.assertRaisesRegex(Gap, "cannot show that the exit test uses only the declared bits"):
             goal(find(mask=False), abi)
         # A 32-bit argument has no undeclared bits in a 32-bit comparison.
         wide = search(((1, 0),), 1, ((32, 2),), bits=64)
         self.assertIn("(BitVec.setWidth 32 x) == k0", goal(find(mask=False), wide))
+
+    def test_undeclared_bits(self):
+        """A refusal for undeclared bits claims no fault, and it points to the declared widths first."""
+        why = ("the tool cannot show that the returned value uses only the declared bits of the arguments. "
+               "Check first that each argument is declared with the width that the code uses. "
+               "If it is, this is a limit of the tool, not a fault found in your function")
+        # CSEL W0, W2, W3 reads only the low halves. The function is right for 32-bit arguments.
+        with self.assertRaisesRegex(Gap, why):
+            goal(after_match(("csel", 0, 3, EQ, 2, 0)), search(((4, 0),), 1, ((32, 2), (32, 3))))
+        # These values do depend on the upper halves. Here the declared width is the thing to check.
+        for last in (("csel", 1, 3, EQ, 2, 0), ("ubfm", 1, 1, 32, 63, 2, 0)):
+            with self.subTest(last=last), self.assertRaisesRegex(Gap, why):
+                goal(after_match(last), search(((4, 0),), 1, ((32, 2), (32, 3)), bits=64))
 
     def test_refusals(self):
         cases = []

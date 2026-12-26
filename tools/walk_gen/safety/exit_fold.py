@@ -113,9 +113,9 @@ def _pure(p, search, walk, text, what):
     i = walk.path.words[-1]
     _need(p, i, not re.search(r"\bbase\d", text), f"{what} depends on an address. "
           "Use returns ptr for the address of an element", path=walk.path)
-    m = re.search(r"\braw(\d)", text)
-    _need(p, i, not m, f"{what} depends on high bits of an argument that its declared type leaves open"
-          if m else "", path=walk.path)
+    _need(p, i, not re.search(r"\braw\d", text), f"the tool cannot show that {what} uses only the declared bits "
+          "of the arguments. Check first that each argument is declared with the width that the code uses. "
+          "If it is, this is a limit of the tool, not a fault found in your function", path=walk.path)
 
 
 def _at_end(text, values):
