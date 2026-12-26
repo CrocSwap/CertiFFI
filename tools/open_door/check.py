@@ -94,9 +94,12 @@ def strangers(folder):
     return [p for p in folder.rglob("*.olean*") if p.relative_to(folder).parts[0] != "OpenDoor"]
 
 
-def written(elf, name):
+def written(elf, name, loose=()):
     """What listing.py writes for this function, and the alignment of each access in it."""
-    _, text = listing.describe(elf, name)
+    try:
+        _, text = listing.describe(elf, name, loose)
+    except ValueError as exc:
+        raise SystemExit(f"ERROR: {exc}") from None
     if text is None:
         raise SystemExit("ERROR: the library has no name for an instruction of this function, so there is no listing")
     count, = map(int, re.findall(r"^  count := (\d+)$", text, re.M))
@@ -124,6 +127,7 @@ def main():
     parser.add_argument("--elf", required=True, type=pathlib.Path)
     parser.add_argument("--function", required=True)
     parser.add_argument("--dir", required=True, type=pathlib.Path)
+    parser.add_argument("--any-address", action="append", default=[], type=int, metavar="N", help="the same numbers as for listing and paths")
     parser.add_argument("--lean", help="a command that runs lean with DIR on its search path, in place of lake")
     opts = parser.parse_args()
     folder, name = opts.dir.resolve(), opts.function
@@ -132,9 +136,9 @@ def main():
     data = opts.elf.read_bytes()
     address, words = function(data, name)
     files = sources(folder, name)
-    text, widths = written(opts.elf, name)
+    text, widths = written(opts.elf, name, opts.any_address)
     if files[0].read_text(encoding="utf-8") != text:
-        raise SystemExit(f"NOT CHECKED: {files[0].relative_to(folder)} is not what `listing` writes for this program file. Run `listing` again")
+        raise SystemExit(f"NOT CHECKED: {files[0].relative_to(folder)} is not what `listing` writes for this program file. Run `listing` again, and give both the same --any-address")
     command = opts.lean.split() if opts.lean else lean_command(folder)
     for file in files:
         # Nothing that an earlier run left behind may count.

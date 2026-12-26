@@ -151,9 +151,9 @@ def step(row, word, *, pre, post, address, addr_eq, span, perm, data=None,
     fields = "⟨" + ",".join(map(str, row.fields)) + "⟩"
     method = "LdrPostNormal" if row.tag == "ldrPost" else row.tag[0].upper() + row.tag[1:]
     if byte_aligned:
-        if row.tag != "ldrU" or size != 8:
-            raise Unsupported("byte alignment requires a 64-bit immediate LDR")
-        method = "LdrUNormal"
+        if row.tag not in ("ldrU", "ldrPost"):
+            raise Unsupported("byte alignment requires an immediate LDR of 32 or 64 bits")
+        method = "LdrPostNormal" if row.tag == "ldrPost" else "LdrUNormal"
     operand = "" if write else f" ({data})"
     ix = f"some {row.fields[0]}" if off is None else "none"
     if rn == 31 and stack is None:

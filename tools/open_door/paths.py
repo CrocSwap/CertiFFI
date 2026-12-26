@@ -10,6 +10,7 @@ function should do. The checks of the program file and of the instructions are t
 This is no pass: the statement and its proof are yours.
 """
 import argparse
+from dataclasses import replace
 import hashlib
 import pathlib
 import sys
@@ -18,7 +19,7 @@ sys.path[:0] = [str(pathlib.Path(__file__).resolve().parents[1]), str(pathlib.Pa
 from walk_gen.safety import certification, linked  # noqa: E402
 from walk_gen.safety.compose import Block, Gap, Program, check_rows, step_at  # noqa: E402
 from walk_gen.safety.loop_paths import Path, Segment  # noqa: E402
-from tools.open_door import check  # noqa: E402
+from tools.open_door import check, listing  # noqa: E402
 
 LIMIT = 64
 
@@ -70,7 +71,7 @@ def table(rows, ways):
     return out
 
 
-def write(elf, name, cuts, out):
+def write(elf, name, cuts, out, loose=()):
     fn = linked.load_image(elf, [name])[name]
     if fn.calls:
         raise SystemExit("ERROR: this function calls others: not supported here")
@@ -78,7 +79,9 @@ def write(elf, name, cuts, out):
     if wrong:
         raise SystemExit(f"ERROR: --cut {wrong[0]}: the function has instructions 0 to {len(fn.rows) - 1}, and 0 is always a cut")
     cuts = sorted({0, *cuts})
-    plan = program(fn.rows, cuts)
+    loose = listing.any_address(fn.rows, loose)
+    plan = replace(program(fn.rows, cuts), byte_aligned_loads=loose)
+    fn = replace(fn, widths=tuple(1 if i in loose else w for i, w in enumerate(fn.widths)))
     text = certification._paths(f"OpenDoor.{name}", "Steps", {name: fn}, {name: plan})
     target = pathlib.Path(out) / "OpenDoor" / name / "Paths.lean"
     target.parent.mkdir(parents=True, exist_ok=True)
@@ -91,13 +94,17 @@ def main():
     parser.add_argument("--elf", required=True, type=pathlib.Path)
     parser.add_argument("--function", required=True)
     parser.add_argument("--cut", action="append", default=[], type=int, metavar="N", help="end the paths at instruction N and start new ones there; needed once in every loop; may be repeated")
+    parser.add_argument("--any-address", action="append", default=[], type=int, metavar="N",
+                        help="the load at instruction N may start at any address; give listing and check the same numbers")
     parser.add_argument("--out", required=True, type=pathlib.Path)
     opts = parser.parse_args()
     check.function(opts.elf.read_bytes(), opts.function)  # A wrong file or name ends here, with a clear line.
     try:
-        lines, target = write(opts.elf, opts.function, opts.cut, opts.out)
+        lines, target = write(opts.elf, opts.function, opts.cut, opts.out, opts.any_address)
     except Gap as gap:
         raise SystemExit(f"ERROR: refused: {gap}") from None
+    except ValueError as exc:
+        raise SystemExit(f"ERROR: {exc}") from None
     print("\n".join(lines))
     print(f"wrote {target}\nprogram file sha256 {hashlib.sha256(opts.elf.read_bytes()).hexdigest()}\n"
           "These are step proofs, not a pass. What the function should do, and the proof of it, are still to be written.")

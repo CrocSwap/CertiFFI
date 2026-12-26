@@ -331,9 +331,24 @@ def lean_name(name):
     return f"«{name}»" if name in KEYWORDS else name
 
 
-def lean(name, pc, words, rows, digest):
+# Loads whose library rule has no condition on the address.
+ANY_ADDRESS = ("ldrU", "ldrPost", "ldp")
+
+
+def any_address(rows, chosen):
+    """The chosen loads, after a check that the library has a rule for them without a condition on the address."""
+    for i in chosen:
+        if not 0 <= i < len(rows):
+            raise ValueError(f"--any-address {i}: the function has instructions 0 to {len(rows) - 1}")
+        if rows[i] is None or rows[i].tag not in ANY_ADDRESS:
+            tag = "unknown" if rows[i] is None else rows[i].tag
+            raise ValueError(f"--any-address {i}: instruction {i} ({tag}) is not a load that this is supported for: {', '.join(ANY_ADDRESS)}")
+    return frozenset(chosen)
+
+
+def lean(name, pc, words, rows, digest, loose=frozenset()):
     """One Lean module: `listing`, `code` and what the kernel can check about them alone."""
-    widths = [1 if (access := memory(row)) is None else 16 if row.tag == "stpPre" else access[1] for row in rows]
+    widths = [1 if i in loose or (access := memory(row)) is None else 16 if row.tag == "stpPre" else access[1] for i, row in enumerate(rows)]
     chain = "".join(f"if i = {i} then {w} else " for i, w in enumerate(widths) if w != 1)
     table = "\n".join(f"  {i:4} {pc + 4*i:#x}  {w:#010x}  {operand(row)}" for i, (w, row) in enumerate(zip(words, rows)))
     return f"""/- Written by tools/open_door/listing.py. Do not edit.
@@ -410,10 +425,11 @@ def effects(row):
     return found
 
 
-def describe(path, name):
+def describe(path, name, loose=()):
     """The JSON report and the Lean text, or None if the function cannot be written as a listing."""
     digest, pc, words, names = read(path, name)
     rows, gaps = rows_of(name, words)
+    loose = any_address(rows, loose)
     report = dict(schema=SCHEMA, kind="reading aid, not a pass", file=dict(name=Path(path).name, sha256=digest),
                   function=name, address=pc, instructions=[], gaps=[dict(index=i, blocks=b, why=w) for i, b, w in gaps],
                   steps=None, loop=None, calls=[], accesses=[], forms=[], lean=None)
@@ -431,7 +447,7 @@ def describe(path, name):
         calls=called([(False, f.calls), (True, f.tails)]),
         accesses=[dict(index=a["index"], store=a["store"], address_from=sorted(a["source"])) for a in f.accesses],
         forms=forms(f), lean=f"{name}.lean")
-    return report, lean(name, pc, words, rows, digest)
+    return report, lean(name, pc, words, rows, digest, loose)
 
 
 def main(argv=None):
@@ -440,9 +456,11 @@ def main(argv=None):
     parser.add_argument("--function", required=True, help="the name of the function in it")
     parser.add_argument("--out", type=Path, required=True, metavar="DIR",
                         help="the files are DIR/OpenDoor/NAME.lean and DIR/OpenDoor/NAME.json")
+    parser.add_argument("--any-address", action="append", default=[], type=int, metavar="N",
+                        help="the load at instruction N may start at any address, not only at a multiple of its size; may be repeated")
     args = parser.parse_args(argv)
     try:
-        report, text = describe(args.elf, args.function)
+        report, text = describe(args.elf, args.function, args.any_address)
     except (ValueError, OSError) as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         return 2

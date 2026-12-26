@@ -174,7 +174,7 @@ def render(program, path, *, scope, pre, post, image_type, base, names_only=Fals
             values = [f"lo{i}", f"hi{i}"] if row.tag.startswith("ld") else []
             loads.extend(values)
             new = "_after" if outer else f"({name} img {pre}{''.join(' '+d for d in loads)})"
-            data, required, rhs, proof = loop_pair.render(i, row, prev, new, scope)
+            data, required, rhs, proof = loop_pair.render(i, row, prev, new, scope, i in program.byte_aligned_loads)
             args += "".join(f" ({d} : BitVec {bits})" for d, bits in data)
             needs.extend(required)
             proof += f"\n  obtain ⟨v{i},r{i},a{i},s{i},h{i}⟩ := mem{i} {state} {at} {snap}"
