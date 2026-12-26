@@ -190,12 +190,15 @@ def From{cut} (img : Image) ({names} : BitVec 64) : Prop :=
         out = f"(path{index}.out img t)"
         # The arguments of the recorded steps: the proofs from above, and flags that the way sets itself.
         given = " ".join("rfl" if x.startswith("flags") else x for x in self.program.arguments(path))
+        # The way leaves the stack pointer and the memory alone. With `rfl` Lean compares the whole states, all registers too, and
+        # that takes twice as long with each instruction or worse. So the states are opened first.
+        open_ = f"dsimp only [{', '.join([f'path{index}.out', *(f'path{index}.after{w}' for w in reversed(words))])}]"
         proof = [*done.proof, f"have kept' : Same s {out}.g := fun j hj hi =>",
                  f"  (by simp (disch := omega) only [{rewrites(n)}] : {done.g}[j] = t.g[j]).trans (kept j hj hi)",
                  f"obtain ⟨u',run,here',snap',log⟩ := path{index}.body l good det s (fun _ => False) t "
                  f"{given} u here snap",
-                 f"have sp' : {out}.sp = s.regs.SP_EL0 := (show {out}.sp = t.sp from rfl).trans sp",
-                 f"have mem' : {out}.V = (initial s).V := (show {out}.V = t.V from rfl).trans mem"]
+                 f"have sp' : {out}.sp = s.regs.SP_EL0 := by {open_}; exact sp",
+                 f"have mem' : {out}.V = (initial s).V := by {open_}; exact mem"]
         # From here on the state after the way is only a name. Otherwise Lean computes all its registers again at each use.
         hide = f"generalize {out} = last at snap' sp' mem' kept' "
 
