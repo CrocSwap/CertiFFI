@@ -975,6 +975,17 @@ def module_errors(log, file):
     return "\n".join(errors).strip()
 
 
+def tool_unknown(out, log, key):
+    """Whether Lean misses a name in a file of the tool that cannot come from the author. A generated file can hold parts
+    of the author file, so a name that shares a word with that file does not count."""
+    file = re.escape(key.replace(".", "/") + ".lean")
+    names = re.findall(rf"(?m)^(?:.*/)?{file}:\d+:\d+: error\(lean\.unknownIdentifier\): Unknown identifier `([^`\n]+)`", log)
+    if not names or not (out / "input.lean").is_file():
+        return False
+    word = r"[^\W\d][\w'!?]*"
+    return not set(re.findall(word, (out / "input.lean").read_text())) & {w for name in names for w in re.findall(word, name)}
+
+
 CUT = "\n… see Author.log for the full diagnostic …\n"
 
 
@@ -2408,6 +2419,9 @@ def _summary(report):
                         "of your file. Or the types in the certify line may not fit the code. Check them, but change them "
                         "only if they do not say what you mean. If they are right, the program may be wrong, or it is a "
                         f"limit or a fault of the tool. Then report {stage}.log to the tool owner.")
+            if report.get("tool_unknown"):
+                return ("Lean does not know a name in a file that the tool wrote. This is a fault of the tool, not of your "
+                        f"function or model. Please report it with {stage}.log.")
             return (f"Build failed in {stage}. Check for a toolchain or resource failure. Report {stage}.log to the tool "
                     "owner. A pass-2 proof cannot fix this.")
     if stage == "author syntax" and status == "invalid" and report.get("by_hand"):
@@ -2434,6 +2448,7 @@ def record_command(out, key, args, report):
         if key.startswith("Gen."):
             errors = module_errors(text, key.replace(".", "/") + ".lean")
             report["generated_error"] = bool(errors)
+            report["tool_unknown"] = tool_unknown(out, text, key)
             # Only if the first error is the timeout. A later one can follow from an earlier error, such as a
             # metavariable that a mismatch left open.
             report["generated_timeout"] = exhausted(leading_error(errors))

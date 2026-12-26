@@ -977,6 +977,40 @@ certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi
                 self.assertEqual(summary({**report, **known}), without + (
                     "\nAlso: " + report["taken_name"].replace("is probably", "may be") if line else ""))
 
+    def test_unknown_name_in_a_file_of_the_tool(self):
+        # The line of a real log: a lemma that the generator used and did not state.
+        real = ("CertiFFI/Programs/Matrix4342869b14c1367a5df2/Gen/Image.lean:327:227: error(lean.unknownIdentifier): "
+                "Unknown identifier `joinedAnd`")
+        author = ("abbrev U32 := BitVec 32\nlayout Demo from image using AAPCS64\ndef model (x : U32) : U32 := x\n"
+                  "certify Demo.f (x : U32 @ x0) returns U32 @ x0 frame 0 keeps abi models model\n")
+        old = "Build failed in {0}. Check for a toolchain or resource failure. Report {0}.log to the tool owner."
+        new = ("Lean does not know a name in a file that the tool wrote. This is a fault of the tool, not of your function or "
+               "model. Please report it with {0}.log.")
+        other = real.replace("327:227", "328:9")
+        for key, log, source, words in (
+                ("Gen.Image", real, author, new),
+                ("Gen.Cases", real.replace("Image.lean", "Cases.lean"), author, new),
+                # Text of the author can stand in a file of the tool.
+                ("Gen.Image", real.replace("joinedAnd", "model"), author, old),
+                ("Gen.Image", real.replace("joinedAnd", "Demo.helper"), author, old),
+                ("Gen.Image", real + "\n" + other.replace("joinedAnd", "model"), author, old),
+                ("Gen.Image", real, author.replace("model", "joinedAnd"), old),
+                ("Gen.Image", real, None, old),
+                # An error in another file, and another kind of error.
+                ("Gen.Image", real.replace("Gen/Image", "Author"), author, old),
+                ("Gen.Image", real.replace("unknownIdentifier", "other"), author, old),
+                ("Author", real.replace("Gen/Image", "Author"), author, None)):
+            report = dict(stage=key, status="command_failed", commands={}, attempt=1)
+            with self.subTest(key=key, log=log, source=source), TemporaryDirectory() as tmp:
+                if source:
+                    (Path(tmp) / "input.lean").write_text(source)
+                with self.assertRaises(RuntimeError):
+                    record_command(Path(tmp), key, [sys.executable, "-c", f"print({log!r}); raise SystemExit(1)"], report)
+                if words:
+                    self.assertTrue(summary(report).startswith(words.format(key)), summary(report))
+                else:
+                    self.assertNotIn("a file that the tool wrote", summary(report))
+
     def test_summary_distinguishes_tool_failure_and_certificates(self):
         for error, expected in (("error: Test/Gen/Image.lean:12:0: unsolved goals", "Tool limit"),
                                 ("Test/Gen/Image.lean:12:0: error: unknown identifier", "Tool limit"),
