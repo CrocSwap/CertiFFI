@@ -11,7 +11,7 @@ import tempfile
 import unittest
 
 from ..walk_gen.safety.loader import PAGE_SIZES
-from . import index, listing
+from . import index, listing, paths
 
 ROOT = Path(__file__).resolve().parents[2]
 ADD, RET, NOP = 0x8B010000, 0xD65F03C0, 0xD503201F       # add x0, x0, x1; ret; nop
@@ -249,6 +249,21 @@ class OpenDoorTests(unittest.TestCase):
         self.assertEqual([dict(index=1, address=PC + 16, names=["g"], tail=False)], report["calls"])
         self.assertIn("if i = 0 then 16 else if i = 2 then 8 else 1", text)
         self.assertEqual(["sp"], report["accesses"][0]["address_from"])
+
+    def test_steps_after_sub_sp_are_stated_for_any_state(self):
+        def parts(*words, cuts=()):
+            with tempfile.TemporaryDirectory() as folder:
+                path = Path(folder) / "p.elf"
+                path.write_bytes(program({"f": words}))
+                text = paths.write(path, "f", list(cuts), folder)[1].read_text()
+            return re.findall(r"  have part(\d+) \(a : StateSnap\)", text)
+        down, up = 0xD10043FF, 0x910043FF                          # sub sp, sp, #16; add sp, sp, #16
+        # mov x1, #1; add x2, sp, #8; nop; ldr x0, [x2]; add x0, x0, x1. No store through SP. Without `part` Lean ends with
+        # "maximum recursion depth" at mov.
+        self.assertEqual(list("0123456"), parts(down, 0xD2800021, 0x910023E2, NOP, 0xF9400040, ADD, up, RET))
+        # mov x1, #1; cut: add x0, x0, x1; subs x2, x2, #1; b.ne cut. A loop: the ways 0 1, 2 3 4 and 2 3 4 5.
+        self.assertEqual(list("012342345"), parts(down, 0xD2800021, ADD, 0xF1000442, 0x54FFFFC1, up, RET, cuts=[2]))
+        self.assertEqual([], parts(ADD, NOP, ADD, RET))            # SP stays: the text is as before
 
     def test_registers_and_data(self):
         report, _ = self.describe(0xF9400400, RET)

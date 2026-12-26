@@ -51,6 +51,11 @@ def segments(rows, cuts):
     return tuple(found)
 
 
+def moves_sp(row):
+    """`add` or `sub` of a constant with SP as its target."""
+    return row.tag in ("addImm", "subImm") and row.fields[1] == 31
+
+
 def program(rows, cuts):
     rows = tuple(rows)
     check_rows(rows)
@@ -82,7 +87,8 @@ def write(elf, name, cuts, out, loose=()):
         raise SystemExit(f"ERROR: --cut {wrong[0]}: the function has instructions 0 to {len(fn.rows) - 1}, and 0 is always a cut")
     cuts = sorted({0, *cuts})
     loose = listing.any_address(fn.rows, loose)
-    plan = replace(program(fn.rows, cuts), byte_aligned_loads=loose)
+    # With a new SP in the state, Lean can't compare two states: "maximum recursion depth". So state each step for any earlier state.
+    plan = replace(program(fn.rows, cuts), byte_aligned_loads=loose, separate=any(map(moves_sp, fn.rows)))
     fn = replace(fn, widths=tuple(1 if i in loose else w for i, w in enumerate(fn.widths)))
     text = certification._paths(f"OpenDoor.{name}", "Steps", {name: fn}, {name: plan})
     target = pathlib.Path(out) / "OpenDoor" / name / "Paths.lean"

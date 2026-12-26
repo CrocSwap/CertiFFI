@@ -157,7 +157,7 @@ def render(program, path, *, scope, pre, post, image_type, base, names_only=Fals
     run = log = None
     concrete = False
     compared = False  # the flags come from a conditional comparison
-    split = spills(program)
+    split = spills(program) or program.separate
     for i in path.words[:path.before_ret]:
         row = rows[i]
         step = steps[i]

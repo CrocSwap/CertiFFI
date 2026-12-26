@@ -75,6 +75,7 @@ class Program:
     inputs: dict | None
     byte_aligned_loads: frozenset[int] = frozenset()
     open_frame: bool = False  # only tools.open_door: see loop_memory.OPEN_FRAME
+    separate: bool = False  # only tools.open_door: state each step for any earlier state, see compose_render.isolate
 
     def arguments(self, path):
         """Positional names following the initial snapshot in pathN.body."""
