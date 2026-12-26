@@ -20,6 +20,7 @@ from walk_gen.safety import certification, linked  # noqa: E402
 from walk_gen.safety.compose import Block, Gap, Program, check_rows, step_at  # noqa: E402
 from walk_gen.safety.loop_memory import OPEN_FRAME  # noqa: E402
 from walk_gen.safety.loop_paths import Path, Segment  # noqa: E402
+from walk_gen.safety.transfer import memory  # noqa: E402
 from tools.open_door import check, listing  # noqa: E402
 
 LIMIT = 64
@@ -52,8 +53,10 @@ def segments(rows, cuts):
 
 
 def moves_sp(row):
-    """`add` or `sub` of a constant with SP as its target."""
-    return row.tag in ("addImm", "subImm") and row.fields[1] == 31
+    """`add` or `sub` of a constant with SP as its target, or a load or store that moves SP. Not `sub sp, sp, xN`."""
+    if row.tag in ("addImm", "subImm"):
+        return row.fields[1] == 31
+    return row.tag.endswith(("Pre", "Post")) and memory(row)[0] == 31
 
 
 def program(rows, cuts):

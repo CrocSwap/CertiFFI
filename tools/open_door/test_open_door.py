@@ -263,7 +263,13 @@ class OpenDoorTests(unittest.TestCase):
         self.assertEqual(list("0123456"), parts(down, 0xD2800021, 0x910023E2, NOP, 0xF9400040, ADD, up, RET))
         # mov x1, #1; cut: add x0, x0, x1; subs x2, x2, #1; b.ne cut. A loop: the ways 0 1, 2 3 4 and 2 3 4 5.
         self.assertEqual(list("012342345"), parts(down, 0xD2800021, ADD, 0xF1000442, 0x54FFFFC1, up, RET, cuts=[2]))
-        self.assertEqual([], parts(ADD, NOP, ADD, RET))            # SP stays: the text is as before
+        # A load or store can move SP, too. str x19, [sp, #-16]! or stp x29, x30, [sp, #-16]!, the same loop, then ldr or ldp.
+        for save, restore in ((0xF81F0FF3, 0xF84107F3), (0xA9BF7BFD, 0xA8C17BFD)):
+            self.assertEqual(list("012342345"), parts(save, 0xD2800021, ADD, 0xF1000442, 0x54FFFFC1, restore, RET, cuts=[2]))
+        self.assertEqual(list("012"), parts(0xF84107E1, ADD, NOP, RET))    # ldr x1, [sp], #16
+        # SP stays: the text is as before. The second one is add x2, sp, #8; add x0, x0, x1.
+        self.assertEqual([], parts(ADD, NOP, ADD, RET))
+        self.assertEqual([], parts(0x910023E2, ADD, RET))
 
     def test_registers_and_data(self):
         report, _ = self.describe(0xF9400400, RET)
