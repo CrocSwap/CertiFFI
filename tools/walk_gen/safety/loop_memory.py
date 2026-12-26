@@ -30,7 +30,7 @@ LINK = {"strPre": (1, 496, 31, 30), "ldrPost": (1, 16, 31, 30)}
 
 def _extended(row):
     # Preserve the simple full-width byte offset for existing loop reductions.
-    return row.tag in EXTENDED or (row.tag == "ldrbReg" and row.fields[1:3] != (3, 0))
+    return row.tag in EXTENDED or (row.tag in ("ldrbReg", "strbReg") and row.fields[1:3] != (3, 0))
 
 
 def access(row, *, frame=False):
@@ -58,7 +58,7 @@ def access(row, *, frame=False):
         raise Unsupported(f"{row.tag} needs an ordinary base and data register")
     if off is None:
         rm, opt, shift = row.fields[-5:-2]
-        if row.tag in ("ldrReg", "ldrbReg"):
+        if row.tag in ("ldrReg", "ldrbReg", "strbReg"):
             if rm == 31 or opt not in (2, 3, 6, 7):
                 raise Unsupported(f"{row.tag} needs a GPR and a valid extension")
         elif rm == 31 or opt != 3 or shift:
@@ -184,7 +184,11 @@ def step(row, word, *, pre, post, address, addr_eq, span, perm, data=None,
             if row.tag in INDEX_LOAD or row.tag in ("ldrbReg", "ldrReg"):
                 method = "IndexedLoad"
                 fields = f"(IndexedRead.{row.tag} {fields})"
-        side += [width, al, permission]
+        if row.tag == "strbReg":
+            method = "StrbRegExt"  # One byte needs no width and no alignment.
+            side.append(permission)
+        else:
+            side += [width, al, permission]
     elif row.tag in OFFSET_LOADS:
         method = "OffsetLoad"
         fields = f"(OffsetRead.{row.tag} {fields})"

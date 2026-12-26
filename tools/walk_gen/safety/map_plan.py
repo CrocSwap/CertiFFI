@@ -221,6 +221,9 @@ def analyze(p, a):
     need(sorted(x.kind for x in p.paths) == ["back", "enter", "exit", "skip"],
          "expected one path for each edge of a counted loop", sk.head)
     need(p.writes <= set(range(18)), "a preserved register is written")
+    for i, row in enumerate(p.rows):
+        need(row.tag not in ("ldrbReg", "strbReg") or row.fields[1:3] == (3, 0), "this form of the byte access (SXTX, or LSL #0 written out) is not "
+             "supported in a loop that writes an array. Compilers do not write it", i)
     need(sk.kind in ("countdown", "count-up", "pointer-end") and
          abs(sk.step) in ((a.size,) if sk.kind == "pointer-end" else (1, a.size)),
          "expected a count that moves by one, or a pointer or byte offset that moves by one element", sk.head)

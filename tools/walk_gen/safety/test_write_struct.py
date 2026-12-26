@@ -300,6 +300,35 @@ class Arrays(unittest.TestCase):
         self.assertRegex(proof, r"have index : ")
         self.assertNotRegex(proof, r"have index : .* count\d+ allow")
 
+    NARROW = """layout Demo from image using AAPCS64
+struct Buf size 16 [data : U64 @ 0, len : U32 @ 8, cap : U32 @ 12]
+def f (b : Buf) (d : List (BitVec 8)) (c : BitVec 8) : BitVec 32 × Buf × List (BitVec 8) :=
+  if b.cap ≤ b.len then (0, b, d) else (1, b.with_len (b.len + 1), d.set b.len.toNat c)
+certify Demo.f (b : rwStruct Buf @ x0) (d : rwArray U8 @ b.data length b.cap) (c : U8 @ x1) returns U32 @ x0 disjoint b d frame 0 keeps abi
+  models f
+"""
+    NARROW_CODE = [0xAA0003E2, 0x12001C21, 0x29410003, 0x6B00007F, 0x54000102, 0xF9400044, 0x52800020, 0x38234881, 0xB9400841, 0x0B000021, 0xB9000841, 0xD65F03C0, 0x52800000, 0xD65F03C0]     # gcc -O2: strb w1, [x4, w3, uxtw]
+
+    def test_a_32_bit_index_that_the_store_widens(self):
+        proof = write(self.NARROW, self.NARROW_CODE)["Gen/Proof.lean"]
+        self.assertIn("array_address_narrow (show baseOf", proof)
+        self.assertRegex(proof, r"regOffsetG 3 2 0 \(")
+        self.assertNotIn("array_address (show", proof)
+        self.assertNotIn("array_address_narrow", write(PUT, PUT_CODE)["Gen/Proof.lean"])
+
+    def test_an_index_with_a_sign_is_refused(self):
+        code = [0x3823C881 if x == 0x38234881 else x for x in self.NARROW_CODE]     # sxtw
+        self.assertNotEqual(code, self.NARROW_CODE)
+        with self.assertRaisesRegex(Gap, "32-bit number with a sign"):
+            write(self.NARROW, code)
+
+    def test_other_reasons_have_their_own_sentence(self):
+        for word, reason in ((0x3823E881, "Compilers do not write it"), (0x38237881, "Compilers do not write it"),      # sxtx; lsl #0
+                             (0x38254881, "the header does not declare an argument there")):       # x5: no argument
+            code = [word if x == 0x38234881 else x for x in self.NARROW_CODE]
+            with self.subTest(hex(word)), self.assertRaisesRegex(ValueError, reason):
+                write(self.NARROW, code)
+
 
 class Condition(unittest.TestCase):
     def read(self, text):

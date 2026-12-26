@@ -71,8 +71,10 @@ def _access(i, row, table, values, bounds):
             reject("constant address outside declared elements")
         return str(off // size), "decide", "rfl"
     rm, opt, shift = loop_memory._index(row)
-    if 1 << shift != size or opt not in (2, 3) or rm not in values:
-        reject("expected a zero-extended scalar index scaled by the element width")
+    if 1 << shift != size or opt not in (2, 3, 6) or rm not in values:
+        reject("expected a scalar index scaled by the element width")
+    if opt == 6 and table.extent > 2**31:
+        reject("a signed 32-bit index cannot reach all declared elements")
     x = values[rm]
     bound = bounds.get(rm)
     if opt == 2 and 2**32 <= table.extent:
@@ -86,6 +88,8 @@ def _access(i, row, table, values, bounds):
     index = f"(BitVec.setWidth 32 {x}).toNat" if opt == 2 else f"{x}.toNat"
     method = "uxtw_addr" if opt == 2 else "uxtx_addr"
     rule = f"{TABLE}.{method} ptr{rn} {x} {shift} (by decide)"
+    if opt == 6:        # SXTW: the proved bound is below 2^31, so the sign bit is clear.
+        rule = f"{TABLE}.sxtw_addr ptr{rn} {x} {shift} (by decide) (Nat.lt_of_lt_of_le hi{i} (by rw [len{rn}]; decide))"
     if row.tag == "ldrbReg" and opt == 3 and not row.fields[-3]:
         rule = f"({TABLE}.shift_addr ptr{rn} {x} 0)"
         rule = f"by simpa only [BitVec.shiftLeft_zero] using {rule}"
