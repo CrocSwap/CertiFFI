@@ -2516,6 +2516,7 @@ class DivisionTests(unittest.TestCase):
         report = dict(stage="complete", status="pass", abi="scalar", shifts=True, accepted={
             "certificates": [{"theorem": "Demo.f.certified", "model": "f"}], "claims": ["f: Scalar"]})
         self.assertNotIn(matrix.DIVISION, summary({**report, "division": ""}))
+        self.assertIn(matrix.DIVISION, summary({**report, "by_hand": True, "division": matrix.division([0x9AC20820])}))
         lines = summary({**report, "division": matrix.division([0x9AC20C20])}).split("\n")
         self.assertEqual(lines[lines.index(matrix.SHIFTS) - 1], matrix.DIVISION + matrix.SMALLEST)
 

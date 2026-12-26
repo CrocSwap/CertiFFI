@@ -295,11 +295,12 @@ def plain(row, values):
     tag, f = row.tag, row.fields
     if tag == "orrImm" and f[4] == 31:
         return f"{scalar_value.mask_value(*f[:4])}#64", "by decide +kernel"
-    if tag not in ("madd", "msub", "umaddl", "smaddl", "umulh"):
+    if tag not in ("madd", "msub", "umaddl", "smaddl", "umulh", "smulh"):
         return None
-    if tag == "umulh":
+    if tag in ("umulh", "smulh"):
+        grow = "BitVec.setWidth" if tag == "umulh" else "BitVec.signExtend"
         x, m = (scalar_value._read(values, r, 1) for r in (f[-2], f[0]))
-        return f"BitVec.setWidth 64 ((BitVec.setWidth 128 {x} * BitVec.setWidth 128 {m}) >>> (64 : Nat))", f"DivideValue.umulh {x} {m}"
+        return f"BitVec.setWidth 64 (({grow} 128 {x} * {grow} 128 {m}) >>> (64 : Nat))", f"DivideValue.{tag} {x} {m}"
     long = tag in ("umaddl", "smaddl")
     x, m = (scalar_value._read(values, r, 0 if long else f[0]) for r in (f[-2], f[-4]))
     a = scalar_value._read(values, f[-3], 1 if long else f[0])

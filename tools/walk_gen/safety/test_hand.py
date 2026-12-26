@@ -77,13 +77,21 @@ class QuestionTests(unittest.TestCase):
         self.assertIn("(hand : ∀ x0 x1 : BitVec 64, From0 img (f x0 (BitVec.setWidth 32 x1)) x0 x1)", text)
 
     def test_no_words_of_the_machine_model(self):
-        for op in (("umulh", 1, 0, 0), ("madd", 1, 1, 0, 0, 0), ("madd", 1, 1, 31, 0, 0), ("msub", 1, 1, 0, 0, 0), ("madd", 0, 1, 0, 0, 0),
+        for op in (("umulh", 1, 0, 0), ("smulh", 1, 0, 0), ("sdiv", 1, 1, 0, 0), ("sdiv", 0, 1, 0, 0), ("udiv", 1, 1, 0, 0), ("madd", 1, 1, 0, 0, 0), ("madd", 1, 1, 31, 0, 0), ("msub", 1, 1, 0, 0, 0), ("madd", 0, 1, 0, 0, 0),
                    ("madd", 0, 1, 31, 0, 0), ("msub", 0, 1, 0, 0, 0), ("umaddl", 1, 0, 0, 0), ("smaddl", 1, 31, 0, 0)):
             with self.subTest(op):
                 one = made(scalar(), op, *DOWN, RET)
                 one.emit()
                 for head in one.heads:
                     self.assertNotRegex(head, r"Sail|ArmFull|: Int")
+
+    def test_division_and_signed_product(self):
+        for op, value in ((("udiv", 1, 1, 0, 0), "x0 / x1"), (("sdiv", 1, 1, 0, 0), "BitVec.sdiv (x0) (x1)"),
+                          (("smulh", 1, 0, 0), "BitVec.setWidth 64 ((BitVec.signExtend 128 x0 * BitVec.signExtend 128 x1) >>> (64 : Nat))")):
+            with self.subTest(op):
+                one = made(scalar(), op, RET)
+                one.emit()
+                self.assertIn(f"(result : ({value}) = v)", one.heads[0])
 
     def test_opposite(self):
         for prop, other in (("x1 = 0#64", "x1 ≠ 0#64"), ("v2 ≠ v3 + 1#32", "v2 = v3 + 1#32"), ("x0 < x1", "¬(x0 < x1)"),
