@@ -89,6 +89,13 @@ class OpenDoorTests(unittest.TestCase):
         self.assertEqual("weaker", self.verdict("Works", ADD, RET)[0])
         # adrp x1, the next page; ldr x0, [x1]; ret
         self.assertEqual("no", self.verdict("Works", 0xB0000001, 0xF9400020, RET)[0])
+        # adrp x1, the next page; ldr x0, [x1, x0, lsl #3]; ret: a table of the program file, the index is an argument
+        fits, why = self.verdict("Works", 0xB0000001, 0xF8607820, RET)
+        self.assertEqual("no", fits)
+        self.assertIn("instruction 1 uses a place in the program file", why)
+        self.assertEqual("no", self.verdict("Works", 0xB0000001, 0x8B000021, 0xF9400020, RET)[0])   # the same with add x1, x1, x0
+        # ldr x1, [sp, #8]; ldr x0, [x1]; ret
+        self.assertIn("keeps an address on its stack", self.verdict("Works", 0xF94007E1, 0xF9400020, RET)[1])
         self.assertEqual("no", self.verdict("Works", 0xF9400120, RET)[0])        # ldr x0, [x9]
         self.assertIn("only fills", self.verdict("Works", 0xF900011F, RET)[1])   # str xzr, [x8]
         self.assertEqual("no", self.verdict("Works", 0x14000000)[0])             # b to itself: no return

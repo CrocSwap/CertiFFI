@@ -325,16 +325,20 @@ def forms(f):
     form("Updates", writing + [targets, empty], needs=[count, behind(stores), sources])
     form("Overlap", writing + [target, empty], needs=[count, narrow], weaker=[single("Updates")])
     # `Works` counts places from x0 to x7 (x8 for a result struct), from SP, and from pointers that such a place holds.
-    fixed_place = [a for a in lost if a["source"] & {"program", "call", "unknown"}]
+    # An argument may be mixed in, as in `table[x]`: so all accesses are looked at, not only those without an argument.
+    fixed_place = [a for a in other if a["source"] & {"program", "call", "unknown"}]
+    reloaded = [a for a in data if a["source"] & {"stack"}]
     high = [a for a in other if {int(x[1:]) for x in arguments(a["source"])} - set(range(9))]
     followed = [a for a in other if "memory" in a["source"]]
-    form("Memory.Works", [returns, (fixed_place, "this text needs addresses that come from arguments or from pointers in memory, but " +
-                                    at(fixed_place, "uses another one", "use other ones")),
+    form("Memory.Works", [returns, (fixed_place, "this text needs addresses that come only from arguments or from pointers in memory, but " +
+                                    at(fixed_place, "uses", "use") + " a place in the program file or the result of a call"),
                           (high, "this text allows only x0 to x7 as pointers, and x8 for a struct that the function fills, but " + at(high, "uses another register", "use another register"))],
          weaker=[(not other and not f.outside, f"the function touches no data of the caller, and {'Calls' if calls else 'Frame' if stack else 'Scalar'} says the same in a shorter way")],
          needs=[(True, "by hand only: it is in Works.lean, you prove Certified there"),
                 (True, "all data lies in structs of fixed size, or in arrays whose length is fixed, is in a register or in a struct, is computed from such a number, is given by an end pointer, or ends at a stop value"),
                 (followed, "each pointer that is read from memory stands at a fixed offset in such a struct (place .stored): " + at(followed, "uses one", "use one")),
+                (reloaded, "the function keeps an address on its stack and takes it from there again: check that it comes from an argument or from such a pointer: " +
+                 at(reloaded, "uses it", "use it")),
                 (stores, "no written area overlaps another one, or the claim names the pair"),
                 (any("x8" in a["source"] for a in other), "x8 points to a struct that the function only fills"),
                 (calls, "each called function returns, and the claim names its code"),
