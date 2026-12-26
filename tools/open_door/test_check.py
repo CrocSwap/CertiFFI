@@ -244,7 +244,7 @@ class CallTests(unittest.TestCase):
 
     def test_every_reached_function_must_be_named_and_nothing_else(self):
         elf = self.elf({"h": (ADD, RET), "g": (("bl", "h"), RET), "f": (ADD, ("bl", "g"), RET)})
-        self.assertEqual(paths.reached(elf, "f", ["g", "h"]), (["h", "g"], {1: "g"}))   # the deepest first
+        self.assertEqual(paths.reached(elf, "f", ["g", "h"]), (["h", "g"], {1: "g"}, {}))   # the deepest first
         self.assertEqual(paths.reached(elf, "f", ["h", "g"])[0], ["h", "g"])
         self.assertIn("add --callee h", self.refused(elf, "f", ["g"]))
         self.assertIn("add --callee g", self.refused(elf, "f", ["h"]))
@@ -258,16 +258,17 @@ class CallTests(unittest.TestCase):
 
     def test_an_address_with_two_names_takes_the_one_given(self):
         elf = self.elf({"g": (ADD, RET), "f": (ADD, ("bl", "g"), RET)}, {"alias": "g"})
-        self.assertEqual(paths.reached(elf, "f", ["g"]), (["g"], {1: "g"}))
-        self.assertEqual(paths.reached(elf, "f", ["alias"]), (["alias"], {1: "alias"}))
+        self.assertEqual(paths.reached(elf, "f", ["g"]), (["g"], {1: "g"}, {}))
+        self.assertEqual(paths.reached(elf, "f", ["alias"]), (["alias"], {1: "alias"}, {}))
         self.assertIn("give exactly one of them", self.refused(elf, "f", ["g", "alias"]))
-        self.assertIn("give exactly one of them", self.refused(elf, "f", []))
+        self.assertEqual(paths.reached(elf, "f", []), ([], {}, {("f", 1): ("alias or g", PC)}))
 
     def test_without_callees_paths_names_the_callee(self):
         elf = self.elf({"g": (ADD, RET), "f": (ADD, ("bl", "g"), RET)})
         with self.assertRaises(SystemExit) as stop:
             paths.write(elf, "f", [], self.dir / "out")
-        self.assertEqual(str(stop.exception), "ERROR: f calls g at instruction 1: add --callee g, or prove only a function without calls")
+        self.assertEqual(str(stop.exception), "ERROR: every way through f comes to a call that is left out, so there is nothing to prove: "
+                         "g at instruction 1. If the function needs it, add --callee g, or --cut 1")
 
     def test_ways_end_before_a_call_and_start_after_it(self):
         elf = self.elf({"g": (ADD, RET), "f": (ADD, ("bl", "g"), ADD, RET)})
@@ -336,7 +337,7 @@ class CallTests(unittest.TestCase):
         (self.dir / "OpenDoor/g.lean").write_text(check.written(elf, "g")[0])
         (self.dir / "OpenDoor/g/Proof.lean").unlink()
         self.assertIn("missing", self.judged_again(elf, "f", ["--callee", "g"], answer)[0])
-        self.assertIn("add --callee g", self.refused(elf, "f", []))
+        self.assertEqual(paths.reached(elf, "f", [])[2], {("f", 1): ("g", PC)})
 
     def test_a_call_without_callee_is_named_as_not_compared(self):
         functions = {"g": (ADD, RET), "f": (ADD, ("bl", "g"), RET)}
@@ -347,6 +348,75 @@ class CallTests(unittest.TestCase):
         said, _ = self.judged(functions, "g", [], answer)
         self.assertNotIn("calls", said.split("CHECKED, NOT A PASS")[1])
 
+
+    NEVER = {"stop": (ADD,), "g": (ADD, RET),                         # f: cbz x0, 3; bl g; ret; bl stop (the last one)
+             "f": (0xB4000060, ("bl", "g"), RET, ("bl", "stop"))}
+
+    SAID = "Nothing is said about calls of f that take a way left out"
+
+    def test_never_leaves_out_the_ways_to_the_call_and_names_them(self):
+        elf = self.elf(self.NEVER)
+        self.assertEqual(paths.reached(elf, "f", ["g"], ["stop"])[::2], (["g"], {("f", 3): ("stop", PC)}))
+        lines, target = paths.write(elf, "f", [], self.dir / "out", callees=["g"], never=["stop"])
+        self.assertEqual(lines[0], "LEFT OUT: the way 0 3 comes to the call of stop at 3. Branches on it: 0 -> 3 (cbz)")
+        self.assertIn(self.SAID, lines[1])
+        self.assertEqual([line.split(",")[0] for line in lines if line.startswith("path")],
+                         ["path0: from 0 to the call of g at 1", "path1: from 2 to return at 2"])
+        self.assertIn("path1", target.read_text())
+        self.assertNotIn("path2", target.read_text())
+
+    def test_without_callees_every_way_to_a_call_is_left_out_and_named_first(self):
+        elf = self.elf({"stop": (ADD,), "f": (0xB4000040, RET, ("bl", "stop"))}, {"halt": "stop"})
+        for options, name in (((), "halt or stop"), (("stop",), "stop"), (("halt",), "halt")):
+            lines, _ = paths.write(elf, "f", [], self.dir / "out", never=options)
+            self.assertEqual(lines[0], f"LEFT OUT: the way 0 2 comes to the call of {name} at 2. Branches on it: 0 -> 2 (cbz)")
+            self.assertIn(self.SAID, lines[1])
+            self.assertTrue(lines[2].startswith("path0: from 0 to return at 1"))
+        self.assertIn("names of one address", self.refused(elf, "f", ["halt"], ["stop"]))
+
+    def test_a_tail_call_on_a_side_way_is_left_out(self):              # cbz x0, 2; ret; b stop
+        elf = self.elf({"stop": (ADD, RET), "f": (0xB4000040, RET, 0x14000000 | (-4 & 0x3FFFFFF))})
+        lines, _ = paths.write(elf, "f", [], self.dir / "out")
+        self.assertIn("comes to the call of stop at 2", lines[0])
+
+    def test_a_cut_at_a_call_ends_the_way_there_and_starts_behind_it(self):
+        elf = self.elf({"g": (ADD, RET), "f": (ADD, ("bl", "g"), ADD, RET)})
+        lines, _ = paths.write(elf, "f", [1], self.dir / "out")
+        text = "\n".join(lines)
+        self.assertNotIn("LEFT OUT", text)
+        self.assertIn("from 0 to the call of g at 1", text)
+        self.assertIn("from 2 to return at 3", text)
+
+    def test_flags_on_a_way_left_out_do_not_stop_paths(self):          # cbz x0, 2; ret; b 3; b.eq 4; bl stop
+        elf = self.elf({"stop": (ADD,), "f": (0xB4000040, RET, 0x14000001, 0x54000020, ("bl", "stop"))})
+        self.assertIn("LEFT OUT: the way 0 2 3 4", paths.write(elf, "f", [], self.dir / "out")[0][0])
+
+    def test_an_address_without_a_name_is_left_out_as_a_number(self):  # cbz x0, 2; ret; bl to no function's entry
+        elf = self.elf({"g": (ADD, ADD, RET), "f": (0xB4000040, RET, 0x94000000 | (-4 & 0x3FFFFFF))})
+        lines, _ = paths.write(elf, "f", [], self.dir / "out")
+        self.assertIn(f"comes to the call of {PC + 4:#x} at 2", lines[0])
+        only = self.elf({"g": (ADD, ADD, RET), "f": (0x94000000 | (-2 & 0x3FFFFFF), RET)})
+        with self.assertRaises(SystemExit) as stop:
+            paths.write(only, "f", [], self.dir / "out")
+        self.assertIn(f"{PC + 4:#x} at instruction 0. If the function needs it, add --cut 1", str(stop.exception))
+
+    def test_never_is_refused_where_it_says_nothing(self):
+        elf = self.elf(self.NEVER)
+        self.assertIn("add --callee stop, or --never stop", self.refused(elf, "f", ["g"]))
+        self.assertIn("--never x: no call of it in f, g", self.refused(elf, "f", ["g"], ["stop", "x"]))
+        self.assertIn("with --callee and with --never", self.refused(elf, "f", ["g"], ["g"]))
+
+    def test_check_names_the_calls_left_out_in_the_first_lines(self):
+        answer = {"claim": "", "statement": "S", "example": "E", "definitions": [], "axioms": [], "replayed": 1}
+        inner = {"stop": (ADD,), "g": (0xB4000040, RET, ("bl", "stop")), "f": (ADD, ("bl", "g"), RET)}
+        for functions, options, first in ((self.NEVER, ["--callee", "g", "--never", "stop"], "The function calls stop at instruction 3."),
+                                          (inner, ["--callee", "g", "--never", "stop"], "The callee g calls stop at instruction 2."),
+                                          ({"g": (ADD, RET), "f": (ADD, ("bl", "g"), RET)}, [], "The function calls g at instruction 1.")):
+            said, run = self.judged(functions, "f", options, answer)
+            self.assertTrue(said.startswith(first + " Its code was not compared.\nNothing is said about runs that come to such a call"), said)
+            self.assertEqual(said.count("The statement says nothing about an input that its conditions leave out"), 2)   # first and last
+            self.assertIn(first, said.split("CHECKED, NOT A PASS")[1])
+            self.assertNotIn("stop", " ".join(map(str, run.call_args.args)))
 
     def test_a_call_through_a_register_is_named(self):                 # blr x8
         BLR = 0xD63F0100

@@ -20,6 +20,8 @@ one of the six claims of the library that take a list of called codes (Scalar, C
 Memory.Chained, Memory.Certified) about its own code, with no premises; the caller's list must be written out and
 hold every callee: `Calls 64 code [g.code] ...`, not `∀ plan E s, ...` and not a definition of your own around it.
 A call through a register (BLR, BR) is named in the output: the tool does not know where it leads.
+Without --callee each call is only named, in the first lines and at the end: its code was not compared. With --callee every
+function must be given, or named with --never as for paths: then it brings no files, and its calls are named in the same way.
 
 It is not a pass of the tool. Nothing here judges whether the statement says what was asked for.
 Lean runs commands in a file while it compiles it. So this script runs the code of the four files on your computer. It
@@ -114,6 +116,16 @@ def register_lines(data, names):
             "and no code was compared for it." for n in names for i in through_registers(data, n)]
 
 
+def call_lines(name, gone):
+    """What a reader must know of the calls whose code was not compared. `gone` is the third result of paths.reached."""
+    out = [f"{'The function' if fn == name else 'The callee ' + fn} calls {other} at instruction {i}. Its code was not compared."
+           for (fn, i), (other, _) in sorted(gone.items(), key=lambda x: (x[0][0] != name, x[0]))]
+    if out:
+        out.append("Nothing is said about runs that come to such a call, unless the statement names the code of the called function. "
+                   "The statement says nothing about an input that its conditions leave out, not even that the program stops.")
+    return out
+
+
 def written(elf, name, loose=()):
     """What listing.py writes for this function, and the alignment of each access in it."""
     try:
@@ -152,6 +164,7 @@ def main():
     parser.add_argument("--any-address", action="append", default=[], type=int, metavar="N", help="the same numbers as for listing and paths")
     parser.add_argument("--callee", action="append", default=[], metavar="NAME",
                         help="a function that this one reaches, with its own proof by hand in DIR; the deepest first")
+    parser.add_argument("--never", action="append", default=[], metavar="NAME", help="the same names as for paths")
     parser.add_argument("--lean", help="a command that runs lean with DIR on its search path, in place of lake")
     opts = parser.parse_args()
     folder, name = opts.dir.resolve(), opts.function
@@ -164,7 +177,10 @@ def main():
             raise SystemExit(f"ERROR: --callee {c}: letters, digits and _ only, once, and not the function itself")
     # The order of paths: what each one reaches comes before it.
     from tools.open_door import paths
-    order, _ = paths.reached(opts.elf, name, names) if names else ([], {})
+    order, _, gone = paths.reached(opts.elf, name, names, opts.never)
+    unknown = call_lines(name, gone)
+    if unknown:
+        print("\n".join(unknown) + "\n", flush=True)
     callees, files = [], []
     for c in order:
         at, ws = function(data, c)
@@ -205,8 +221,6 @@ def main():
         print(f"\nCHECKED, NOT A PASS: a new kernel accepts the proof of the statement above. Nobody has compared the statement "
               f"with the request.\n{claim}\nThe statement names OpenDoor.{name}.code. The kernel has compared this code with the "
               f"{len(words)} instructions at {address:#x} that this script read from the program file, sha256 {hashlib.sha256(data).hexdigest()}.")
-        for call in listing.describe(opts.elf, name, opts.any_address)[0].get("calls", []):
-            print(f"The function calls {' or '.join(call['names']) or hex(call['address'])} at instruction {call['index']}. Its code was not compared.")
         for line in register_lines(data, [name]):
             print(line)
     else:
@@ -218,6 +232,8 @@ def main():
         for line in register_lines(data, [name, *(c for c, *_ in callees)]):
             print(line)
         print("A statement can also speak of code in other ways. That code was not compared. Read the statement.")
+    if unknown:
+        print("\n".join(unknown))
     if opts.any_address:
         print(f"Loads at any address: {', '.join(map(str, sorted(set(opts.any_address))))}. Nothing is said about the alignment of these accesses.")
 

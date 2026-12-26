@@ -164,7 +164,7 @@ def _function(name, pc, words, calls):
     return Function(name, pc, words, rows, widths, tuple(calls))
 
 
-def _calls(found, words, entries, stub):
+def _calls(found, words, entries, stub, never=frozenset()):
     """Resolve direct calls before the instruction checks, so that a message names the callee."""
     from . import call_graph
     from .compose import ENCODINGS
@@ -172,13 +172,13 @@ def _calls(found, words, entries, stub):
     graph = {}
     for name, code in words.items():
         rows = [decode(name, i, w, ENCODINGS, allow_dit_sys=True) for i, w in enumerate(code)]
-        graph[name] = call_graph.calls(name, rows, declared[name], declared, entries, stub)
+        graph[name] = call_graph.calls(name, rows, declared[name], declared, entries, stub, never)
     call_graph.check(graph)
     return graph
 
 
-def load_image(path, symbols):
-    """Resolve static function symbols in declaration order, independent of ELF order."""
+def load_image(path, symbols, never=frozenset()):
+    """Resolve static function symbols in declaration order, independent of ELF order. `never`: see call_graph.calls."""
     names = tuple(_ident(name) for name in symbols)
     require(names and len(names) == len(set(names)), "empty or duplicate declarations")
     data = Path(path).read_bytes()
@@ -190,7 +190,7 @@ def load_image(path, symbols):
     spans = sorted((pc, pc + size) for pc, size, _ in found.values())
     require(all(a[1] <= b[0] for a, b in zip(spans, spans[1:])), "overlapping functions")
     words = {name: _words(data, name, found[name], segments) for name in names}
-    graph = _calls(found, words, entries, lambda address: _stub(data, sections, segments, chosen, address))
+    graph = _calls(found, words, entries, lambda address: _stub(data, sections, segments, chosen, address), never)
     functions = {name: _function(name, found[name][0], words[name], graph[name]) for name in names}
     for name, fn in functions.items():
         loader.check(data, name, fn.pc, fn.words)

@@ -8,9 +8,15 @@ code from one cut to the next. The first instruction and each return are cuts. A
 of an instruction that every round passes, counted from 0, as a rule its first. The file says nothing about what the
 function should do. The checks of the program file and of the instructions are those of the generator, unchanged.
 
-A function that calls others needs --callee NAME for each function that it reaches, also through other callees. Each
+A function that calls others: a way that comes to a call is left out, and the first lines of the output name it. The call
+stays in the listing, and no theorem is written for the way. So nothing is said about calls that take it: your statement
+must exclude them by a condition, or your proof must show that the branch to it is never taken.
+
+If the function needs the call, give --callee NAME for each function that it reaches, also through other callees. Each
 way then also ends just before a BL, and the next way starts just after it. The BL, the called function and its RET
-are not in the file: that step is yours, from the claim of the called function (PathCall.call in PathCalls.lean).
+are not in the file: that step is yours, from the claim of the called function (PathCall.call in PathCalls.lean). With
+--callee every call must be named: give --never NAME for one whose ways are to be left out (__stack_chk_fail, abort).
+Without a proof of the callee, --cut N at the call ends the way there and starts the next behind it.
 
 This is no pass: the statement and its proof are yours.
 """
@@ -31,15 +37,18 @@ from tools.open_door import check, listing  # noqa: E402
 LIMIT = 64
 
 
-def segments(rows, cuts, calls=frozenset()):
+def segments(rows, cuts, calls=frozenset(), never=frozenset(), left=None):
     """Every way from a cut to the next cut or to a return. `Path` ends with a return, `Segment` before a cut. The BLs
-    in `calls` are cuts at which ways end, but at which none starts."""
-    found = []
+    in `calls` are cuts at which ways end, but at which none starts. A way that comes to an instruction in `never` is
+    left out and goes into the list `left` with its branches."""
+    found, left = [], [] if left is None else left
     for start in (c for c in cuts if c not in calls):
         open_ways = [(start, (), ())]
         while open_ways:
             i, words, edges = open_ways.pop()
-            if words and i in cuts:
+            if i in never:
+                left.append(((*words, i), edges))
+            elif words and i in cuts:
                 found.append(Segment("block", words, edges, i))
             elif not 0 <= i < len(rows):
                 raise SystemExit(f"ERROR: instruction {words[-1]} leads out of the function")
@@ -53,7 +62,7 @@ def segments(rows, cuts, calls=frozenset()):
                 for target in reversed(tuple(dict.fromkeys(rows[i].targets))):
                     chosen = edges if rows[i].flow == "next" else (*edges, (i, target))
                     open_ways.append((target, (*words, i), chosen))
-            if len(found) + len(open_ways) > LIMIT:
+            if len(found) + len(open_ways) + len(left) > LIMIT:
                 raise SystemExit(f"ERROR: more than {LIMIT} ways between the cuts: add a cut where ways meet")
     return tuple(found)
 
@@ -65,20 +74,22 @@ def moves_sp(row):
     return row.tag.endswith(("Pre", "Post")) and memory(row)[0] == 31
 
 
-def flag_keepers(rows):
+def flag_keepers(rows, used):
     """The branches on a register behind which an instruction still reads the flags of an earlier comparison.
 
     The step rules of `b` and of `stp` with SP written first forget the flags, and there is no other rule. The path would then ask for
     `none = some ...`, which nobody can prove, so it stops here. This looks past the cuts, too: the state at a cut would say `none`.
+    Only the instructions in `used` count: a way that is left out needs no flags.
     """
     keep = set()
-    for i, row in enumerate(rows):
+    for i in used:
+        row = rows[i]
         if row.tag not in ("cbz", "cbnz", "tbz", "tbnz", "jump", "stpPre"):
             continue
         seen, todo = set(), list(row.targets)
         while todo:
             j = todo.pop()
-            if j in seen or not 0 <= j < len(rows):
+            if j in seen or j not in used:
                 continue
             seen.add(j)
             entry = TABLE.get(rows[j].tag)
@@ -93,12 +104,12 @@ def flag_keepers(rows):
     return frozenset(keep)
 
 
-def program(rows, cuts, calls=frozenset()):
+def program(rows, cuts, calls=frozenset(), never=frozenset(), left=None):
     rows = tuple(rows)
     check_rows(rows)
-    ways = segments(rows, cuts, calls)
-    keep = flag_keepers(rows)
+    ways = segments(rows, cuts, calls, never, left)
     reached = sorted({i for way in ways for i in way.words})
+    keep = flag_keepers(rows, reached)
     # OPEN_FRAME: one register of 32 or 64 bits on the stack, also with write-back. The path then asks for `stackOK`, as for pairs.
     steps = {i: step_at(i, rows[i], (w for w in ways if i in w.words), frame=OPEN_FRAME) for i in reached}
     blocks = tuple(Block(i, (i,), (steps[i],), rows[i].targets) for i in reached)
@@ -117,25 +128,41 @@ def table(rows, ways, calls={}):
         out.append(f"path{k}: from {way.words[0]} to {end}, instructions {' '.join(map(str, way.words))}; {taken}")
     for i, callee in sorted(calls.items()):
         out.append(f"call at {i}: {rows[i].tag} {callee}. Not in the file: prove this step from the claim of {callee}. "
-                   f"The next way starts at {i + 1}")
+                   f"The next way starts at {i + 1}" if rows[i].tag == "bl" and i + 1 < len(rows) else
+                   f"call at {i}: {rows[i].tag} {callee}. Not in the file, and no way starts behind it")
     return out
 
 
-def reached(elf, name, callees):
-    """The functions that `name` reaches, the deepest first, and its BLs {number: name}. Every one of them must be
-    named with --callee, and nothing else."""
-    order, sites = [], {}
+def reached(elf, name, callees, never=()):
+    """The functions that `name` reaches, the deepest first, and its BLs {number: name}. With callees every one of them
+    must be named, and nothing else. Without callees every call of `name` is left out. A call of a function in `never` is left out, too. Third result: the calls left out,
+    {(function, number): (name, address)}. An address without a name is given as the number that the messages print."""
+    order, sites, left = [], {}, {}
+    if both := set(callees) & set(never):
+        raise SystemExit(f"ERROR: {min(both)} is given with --callee and with --never")
 
     def visit(fn, path):
         try:
             report, text = listing.describe(elf, fn)
         except ValueError as exc:
+            if not callees:
+                return      # The loader says more about it.
             raise SystemExit(f"ERROR: {fn}: {exc}") from None
+        if text is None and not callees:
+            return
         if text is None:
             raise SystemExit(f"ERROR: the library has no name for an instruction of {fn}, so there is no listing, "
                              "and its calls can't be read")
         for call in report["calls"]:
             names = call["names"]
+            if gone := [n for n in never if n in names or n == f"{call['address']:#x}"]:
+                if any(n in callees for n in names):
+                    raise SystemExit(f"ERROR: {fn}, instruction {call['index']}: {' and '.join(names)} are names of one address, given with --callee and with --never")
+                left[fn, call["index"]] = gone[0], call["address"]
+                continue
+            if not callees:
+                left[fn, call["index"]] = " or ".join(names) or f"{call['address']:#x}", call["address"]
+                continue
             # One address may have several names (memcpy and an alias): the one given with --callee counts.
             given = [n for n in names if n in callees] if len(names) > 1 else names
             if call["tail"] or len(given) != 1:
@@ -155,46 +182,56 @@ def reached(elf, name, callees):
     visit(name, (name,))
     missing = [c for c in order if c not in callees]
     extra = [c for c in callees if c not in order]
+    unused = [n for n in never if n not in {n for n, _ in left.values()}]
     if missing:
-        raise SystemExit(f"ERROR: {name} reaches {missing[0]}: add --callee {missing[0]}")
+        raise SystemExit(f"ERROR: {name} reaches {missing[0]}: add --callee {missing[0]}, or --never {missing[0]} to leave out the ways to it")
     if extra:
         raise SystemExit(f"ERROR: --callee {extra[0]}: {name} does not reach it")
-    return order, sites
+    if unused:
+        raise SystemExit(f"ERROR: --never {unused[0]}: no call of it in {', '.join([name, *order])}")
+    return order, sites, left
 
 
-def write(elf, name, cuts, out, loose=(), callees=()):
-    if not callees:
-        try:
-            calls = listing.describe(elf, name)[0]["calls"]
-        except (ValueError, KeyError):
-            calls = []
-        if calls:
-            first = calls[0]
-            target = first["names"][0] if first["names"] else f"{first['address']:#x}"
-            raise SystemExit(f"ERROR: {name} calls {target} at instruction {first['index']}: "
-                             + ("a call by a plain branch at the end (a tail call) isn't supported here" if first["tail"] else
-                                f"add --callee {target}, or prove only a function without calls" if first["names"] else
-                                "that address has no name, so --callee can't name it. Prove only a function without calls"))
-    order, sites = reached(elf, name, callees) if callees else ((), {})
-    fn = linked.load_image(elf, [*order, name])[name]
-    if fn.calls and not callees:
-        raise SystemExit("ERROR: this function calls others: not supported here")
+def write(elf, name, cuts, out, loose=(), callees=(), never=()):
+    order, sites, gone = reached(elf, name, callees, never)
+    fn = linked.load_image(elf, [*order, name], frozenset(address for _, address in gone.values()))[name]
     wrong = [c for c in cuts if not 0 < c < len(fn.rows)]
     if wrong:
         raise SystemExit(f"ERROR: --cut {wrong[0]}: the function has instructions 0 to {len(fn.rows) - 1}, and 0 is always a cut")
     if len(fn.rows) - 1 in sites:
         raise SystemExit(f"ERROR: the call at {len(fn.rows) - 1} is the last instruction: nothing comes back to it")
-    calls = frozenset(sites)
-    cuts = sorted({0, *cuts} | calls | {i + 1 for i in calls})
+    gone = {i: other for (caller, i), (other, _) in gone.items() if caller == name}
+    sites |= {i: gone.pop(i) for i in cuts if i in gone}    # A cut at a call: the way ends there, the step is the user's.
+    calls, left = frozenset(sites), []
+    cuts = sorted({0, *cuts} | calls | {i + 1 for i in calls if fn.rows[i].tag == "bl" and i + 1 < len(fn.rows)})
+    if gone and not segments(fn.rows, cuts, calls, frozenset(gone)):
+        bl = [i for i in gone if fn.rows[i].tag == "bl"]
+        raise SystemExit(f"ERROR: every way through {name} comes to a call that is left out, so there is nothing to prove: "
+                         + ", ".join(f"{other} at instruction {i}" + ("" if i in bl else " (by a plain branch, a tail call: not supported here)")
+                                     for i, other in sorted(gone.items()))
+                         + (". If the function needs it, add " + ("" if gone[min(bl)].startswith("0x") else f"--callee {gone[min(bl)].split(' or ')[0]}, or ")
+                            + f"--cut {min(bl) or 1}" if bl else ""))
     loose = listing.any_address(fn.rows, loose)
     # With a new SP in the state, Lean can't compare two states: "maximum recursion depth". So state each step for any earlier state.
-    plan = replace(program(fn.rows, cuts, calls), byte_aligned_loads=loose, separate=any(map(moves_sp, fn.rows)))
+    plan = replace(program(fn.rows, cuts, calls, frozenset(gone), left), byte_aligned_loads=loose, separate=any(map(moves_sp, fn.rows)))
     fn = replace(fn, widths=tuple(1 if i in loose else w for i, w in enumerate(fn.widths)))
     text = certification._paths(f"OpenDoor.{name}", "Steps", {name: fn}, {name: plan})
     target = pathlib.Path(out) / "OpenDoor" / name / "Paths.lean"
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(text, encoding="utf-8")
-    return table(fn.rows, plan.paths, sites), target
+    return out_of(fn.rows, name, gone, left) + table(fn.rows, plan.paths, sites), target
+
+
+def out_of(rows, name, gone, left):
+    """The first lines of the output: one for each way that was left out, and what that means."""
+    out = []
+    for words, edges in left:
+        taken = ", ".join(f"{i} -> {j} ({rows[i].tag})" for i, j in edges if rows[i].flow == "branch") or "none"
+        out.append(f"LEFT OUT: the way {' '.join(map(str, words))} comes to the call of {gone[words[-1]]} at {words[-1]}. Branches on it: {taken}")
+    if out:
+        out.append(f"Nothing is said about calls of {name} that take a way left out: there is no theorem for it. Your statement must exclude them by "
+                   "a condition, or your proof must show that the branch is not taken. If the function needs the call, give --callee NAME, or --cut N at the call.")
+    return out
 
 
 def main():
@@ -206,11 +243,13 @@ def main():
                         help="the load at instruction N may start at any address; give listing and check the same numbers")
     parser.add_argument("--callee", action="append", default=[], metavar="NAME",
                         help="a function that this one reaches by BL, also through others; give each one once")
+    parser.add_argument("--never", action="append", default=[], metavar="NAME",
+                        help="a called function that does not come back (__stack_chk_fail, abort); the ways to its call are left out")
     parser.add_argument("--out", required=True, type=pathlib.Path)
     opts = parser.parse_args()
     check.function(opts.elf.read_bytes(), opts.function)  # A wrong file or name ends here, with a clear line.
     try:
-        lines, target = write(opts.elf, opts.function, opts.cut, opts.out, opts.any_address, opts.callee)
+        lines, target = write(opts.elf, opts.function, opts.cut, opts.out, opts.any_address, opts.callee, opts.never)
     except Gap as gap:
         raise SystemExit(f"ERROR: refused: {gap}") from None
     except ValueError as exc:
