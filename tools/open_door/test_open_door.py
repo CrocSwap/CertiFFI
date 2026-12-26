@@ -104,6 +104,26 @@ class OpenDoorTests(unittest.TestCase):
         self.assertEqual("possible", fits)
         self.assertIn("shuts out the path that runs past the end", why)
 
+    def test_an_index_does_not_make_a_place_in_the_program_file_an_argument(self):
+        table = 0xB0000001, 0xF8607820, RET                          # adrp x1; ldr x0, [x1, x0, lsl #3]; ret
+        added = 0xB0000001, 0x8B000021, 0xF9400020, RET              # adrp x1; add x1, x1, x0; ldr x0, [x1]; ret
+        for words in (table, added):
+            self.assertEqual(set(), self.possible(*words))
+            for form in ("Tables", "ReadsBlocks"):
+                self.assertIn("starts from a place in the program file", self.verdict(form, *words)[1])
+        # ldr x0, [x0, x1, lsl #3]; ret: two arguments
+        self.assertLessEqual({"Tables", "ReadsBlocks", "Works"}, self.possible(0xF8617800, RET))
+        # ldr x2, [x0]; ldr x0, [x1, x2, lsl #3]; ret: the index comes from memory
+        self.assertLessEqual({"Tables", "Works"}, self.possible(0xF9400002, 0xF8627820, RET))
+
+    def test_a_call_may_give_the_index_but_not_the_pointer(self):
+        # bl g; ldr x0, [x19, x0, lsl #3]; ret, and without x19. x19 is no argument, so x1 is first moved there.
+        index = 0xAA0103F3, 0x94000003, 0xF8607A60, RET              # mov x19, x1; bl g; ldr x0, [x19, x0, lsl #3]; ret
+        fits, why = self.verdict("Works", *index, others={"g": (RET,)})
+        self.assertEqual("possible", fits)
+        self.assertIn("only the index", why)
+        self.assertEqual("no", self.verdict("Works", 0x94000003, 0xF9400000, RET, others={"g": (RET,)})[0])
+
     def test_the_end_address_is_no_second_array(self):
         # cmp x0, x1; b.eq 5; ldr x2, [x0]; ldur x3, [x1, #-8]; add x0, x2, x3; ret
         both = 0xEB01001F, 0x54000080, 0xF9400002, 0xF85F8023, 0x8B030040, RET

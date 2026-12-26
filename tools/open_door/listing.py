@@ -234,7 +234,8 @@ def forms(f):
     other = [a for a in data if "sp" not in a["source"]]
     loads, stores = [a for a in other if not a["store"]], [a for a in other if a["store"]]
     calls = [i for i, _ in f.calls + f.tails]
-    lost = [a for a in other if not arguments(a["source"])]
+    # `table[x]` has an argument in its address, too, but starts in the program file. An index can come from memory or from a call.
+    lost = [a for a in other if not arguments(a["source"]) or a["source"] & {"program", "unknown"}]
     def apart(some, n=2):
         """`n` accesses with addresses from arguments, of which no two can have theirs from the same argument."""
         first = {frozenset(arguments(a["source"])): a for a in reversed(some)}
@@ -325,8 +326,8 @@ def forms(f):
     form("Updates", writing + [targets, empty], needs=[count, behind(stores), sources])
     form("Overlap", writing + [target, empty], needs=[count, narrow], weaker=[single("Updates")])
     # `Works` counts places from x0 to x7 (x8 for a result struct), from SP, and from pointers that such a place holds.
-    # An argument may be mixed in, as in `table[x]`: so all accesses are looked at, not only those without an argument.
-    fixed_place = [a for a in other if a["source"] & {"program", "call", "unknown"}]
+    fixed_place = [a for a in lost if a["source"] & {"program", "call", "unknown"}]
+    called = [a for a in other if "call" in a["source"] and a not in fixed_place]
     reloaded = [a for a in data if a["source"] & {"stack"}]
     high = [a for a in other if {int(x[1:]) for x in arguments(a["source"])} - set(range(9))]
     followed = [a for a in other if "memory" in a["source"]]
@@ -339,6 +340,7 @@ def forms(f):
                 (followed, "each pointer that is read from memory stands at a fixed offset in such a struct (place .stored): " + at(followed, "uses one", "use one")),
                 (reloaded, "the function keeps an address on its stack and takes it from there again: check that it comes from an argument or from such a pointer: " +
                  at(reloaded, "uses it", "use it")),
+                (called, "the result of a call is only the index, not the pointer: " + at(called, "uses it for its address", "use it for their addresses")),
                 (stores, "no written area overlaps another one, or the claim names the pair"),
                 (any("x8" in a["source"] for a in other), "x8 points to a struct that the function only fills"),
                 (calls, "each called function returns, and the claim names its code"),
