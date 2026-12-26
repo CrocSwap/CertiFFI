@@ -309,7 +309,7 @@ certify Demo.f (s : roStruct One @ x0) (x : U32 @ x1) returns U32 @ x0 frame 0 k
                "the whole result of the program or of the model.\n")
         text = matrix.summary(report)
         self.assertTrue(text.startswith(
-            "Value goal for pass 2. Look first whether each goal can be false for some input. If it can, most likely the model, "
+            matrix.NOT_PASSED + "Value goal for pass 2. Look first whether each goal can be false for some input. If it can, most likely the model, "
             f"the certify line or the program is wrong. If it is true for every input, {end}⊢ a = b\n"), text)
         self.assertIn("It starts where pass 1 stopped. If a goal can be false, find the cause, correct it and run pass 1 again. "
                       "Otherwise write the proof in that file, directly after the steps that lead to the goal, and run it with --pass 2 "

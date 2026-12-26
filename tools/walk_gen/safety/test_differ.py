@@ -101,6 +101,15 @@ class HookTests(unittest.TestCase):
         self.assertTrue(more.startswith(matrix.summary(report) + "\nThe program and the model of Demo.f differ"))
         self.assertIn("\nGoals-alone.lean in the output folder has each open goal alone", more)
 
+    def test_an_open_comparison_begins_with_not_passed(self):
+        report = dict(self.OPEN, author_errors="Author-errors.txt")
+        for more in ({}, dict(exhausted=True), dict(value_goals=None, undecided=True), dict(value_goals=None, program_value="x")):
+            self.assertTrue(matrix.summary({**report, **more}).startswith("NOT PASSED. This run gives no certificate."), more)
+        # The other refusals say so themselves, and pass 2 and the way by hand have their own words.
+        for other in (dict(attempt=2), dict(status="gap", stage="generate", reason="x"), dict(value_goals=None), dict(first_error="x"),
+                      dict(said="x", by_hand=True), dict(wrong_type=["m", "a", "b"])):
+            self.assertNotIn("NOT PASSED", matrix.summary({**report, **other}), other)
+
     def test_a_failure_of_the_step_is_only_noted(self):
         with TemporaryDirectory() as tmp:
             out = Path(tmp)

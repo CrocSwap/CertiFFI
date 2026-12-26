@@ -439,7 +439,7 @@ With gcc and with clang for AArch64 Linux this printed `fffffff0`: `len` is the 
 
 ### If it is refused
 
-Many refusals start with `Refused:` and the function. Then comes the address of the instruction and the reason. If the code and the model differ, the message can also start with `Value goal for pass 2.` and show an equation after `⊢`. Then check the model and the offsets first. The tool can't tell a wrong model from a right one that needs a proof. If the message starts with `Tool limit or unsupported input`, the tool usually does not know an instruction or a form of code that the compiler chose. This alone does not mean that your model or your layout is wrong. Another compiler or `-O1` may give code that the tool can read. That does not help with a field at an odd place in a packed struct: such a field is not supported.
+Many refusals start with `Refused:` and the function. Then comes the address of the instruction and the reason. If the code and the model differ, the message can also start with `NOT PASSED.`, then `Value goal for pass 2.`, and show an equation after `⊢`. Then check the model and the offsets first. The tool can't tell a wrong model from a right one that needs a proof. If the message starts with `Tool limit or unsupported input`, the tool usually does not know an instruction or a form of code that the compiler chose. This alone does not mean that your model or your layout is wrong. Another compiler or `-O1` may give code that the tool can read. That does not help with a field at an odd place in a packed struct: such a field is not supported.
 
 What to do about some of the messages:
 

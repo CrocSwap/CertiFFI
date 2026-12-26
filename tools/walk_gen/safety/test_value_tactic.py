@@ -134,7 +134,7 @@ class ValueTactic(unittest.TestCase):
         self.assertTrue(matrix.exhausted(matrix.leading_error("error: Gen/Image.lean:9:4: (deterministic) timeout at `whnf`")))
         report = {"status": "command_failed", "stage": "Author", "attempt": 1, "value_goals": "⊢ goal"}
         self.assertNotIn("budget", matrix.summary(report))
-        self.assertTrue(matrix.summary(report | {"exhausted": True}).startswith("The default proof ran out"))
+        self.assertTrue(matrix.summary(report | {"exhausted": True}).startswith(matrix.NOT_PASSED + "The default proof ran out"))
 
     def test_no_function(self):
         text = TAIL.replace("search xs k lo hi = search xs k 0 xs.length", "lo ≤ hi")
