@@ -529,7 +529,8 @@ SAME_BITS = (
     # First one equation for each bit. The rules below then only see bits with a fixed number, which they can compute.
     "(try simp only [BitVec.eq_of_getLsbD_eq_iff, Nat.forall_lt_succ_right, Nat.not_lt_zero, _root_.false_implies, "
     "_root_.implies_true, _root_.true_and]); "
-    "simp (maxSteps := 200000) (disch := decide) only [reversed32, reversed64, choice, BitVec.eq_of_getLsbD_eq_iff, Nat.forall_lt_succ_right, "
+    # The number of steps is a limit on time: 1000 of them took about 1.2 s. At the limit `simp` fails, and `first` goes on.
+    "simp (maxSteps := 20000) (disch := decide) only [reversed32, reversed64, choice, BitVec.eq_of_getLsbD_eq_iff, Nat.forall_lt_succ_right, "
     + ", ".join("BitVec.getLsbD_" + n for n in
                 "or and xor not shiftLeft ushiftRight setWidth allOnes extractLsb' signExtend rotateRight rotateLeft sshiftRight "
                 "reverse ofNat zero of_ge".split()) +
@@ -539,6 +540,12 @@ SAME_BITS = (
     "decide_false, Bool.and_true, Bool.true_and, Bool.and_false, Bool.false_and, Bool.or_false, Bool.false_or, Bool.not_true, "
     "Bool.not_false, Bool.false_eq_true, Bool.true_eq_false, ↓reduceIte, _root_.and_true, _root_.true_and] "
     "<;> (repeat' apply And.intro) <;> first | rfl | grind only)")
+
+
+# Compilers write a rotation to the left by n as one to the right by w - n.
+TURNED = ("(try simp (disch := decide) only [(show ∀ (w : Nat) (x : BitVec w) (n : Nat), 0 < n ∧ n < w → x.rotateLeft n = "
+          "x.rotateRight (w - n) from fun w x n h => by rw [BitVec.rotateLeft_def, BitVec.rotateRight_def, Nat.mod_eq_of_lt h.2, "
+          "Nat.mod_eq_of_lt (by omega : w - n < w), Nat.sub_sub_self (Nat.le_of_lt h.2)]; exact BitVec.or_comm _ _), Nat.reduceSub])")
 
 
 def _names(text, keyword):
@@ -618,7 +625,7 @@ def _scalar_start(fn, model, words, short=False, packed=(), products=False):
     return f"first | {bits}({first} <;> {CASES}) | ({first} <;> {ONE_BIT} <;> {CASES}) | ({opened}; "
 
 
-def _scalar(fn, model, words, rules, hidden, cases=1, *, helpers=(), types=(), fields="", bits="", short=False):
+def _scalar(fn, model, words, rules, hidden, cases=1, *, helpers=(), types=(), fields="", bits="", short=False, turned=False):
     """Compare the values case by case, before broad simp can reorder them.
 
     The low bits of a register that holds a narrow argument get the name of that
@@ -627,7 +634,8 @@ def _scalar(fn, model, words, rules, hidden, cases=1, *, helpers=(), types=(), f
     the names of the library in it. A failed grind reports a contradiction goal, so
     it backtracks to the simplified equality. Lean still checks closure. The short
     form only has the steps that lead to that goal. fields: rules for the fields of structs. bits: one more attempt, directly
-    before the last one. It costs time only for goals that none of the attempts before it closes.
+    before the last one. It costs time only for goals that none of the attempts before it closes. turned: the author
+    rotates to the left.
     """
     plain, conditions = PLAIN + ", " + BITS + fields, CONDITIONS + fields
     if words:
@@ -651,6 +659,8 @@ def _scalar(fn, model, words, rules, hidden, cases=1, *, helpers=(), types=(), f
     return (f"first | ({chain}) | ({opened}; (try simp [{model}, {conditions}]) <;> "
             f"{BLOCK_CASES}) | ({opened}; simp [{rules}, {hidden}] <;> first | rfl | grind only) "
             f"| ({opened}; (try simp [{model}, {conditions}]) <;> {ONE_BIT} <;> {BLOCK_CASES}) "
+            # The last attempt, with the rotations turned. Bit by bit the same goal can take minutes.
+            + (f"| ({opened}; (try simp [{rules}]) <;> ({TURNED} <;> first | rfl | grind only); done) " if turned else "")
             # Without the names: bits of an argument and of its register are only equal if both are bits of the register.
             + (f"| (unfold {fn}.scalarValue; (try simp only [{plain}]); (try simp [{model}, {conditions}]) <;> {bits}) "
                if bits else "") +
@@ -679,7 +689,8 @@ def _structs(text, fn, model, a, cases, short):
     rules = ", ".join([model, *helpers, "BitVec.xor_comm", "BitVec.add_comm", "BitVec.mul_comm",
                        f"{scalar}.shiftFactor", "BitVec.or_comm", CONDITIONS])
     proof = _scalar(fn, model, {n.name: n.bits for n in a.numbers if n.bits < 64}, rules, hidden, cases,
-                    helpers=helpers, types=_names(text, "abbrev"), fields=fields, bits=SAME_BITS, short=short)
+                    helpers=helpers, types=_names(text, "abbrev"), fields=fields, bits=SAME_BITS, short=short,
+                    turned="rotateLeft" in typed_spec._headers(text))
     split = [f"(rcases {p.name} with _ | {p.name})" for p in a.structs if p.null]
     named = "".join(f"; (try rw [show {place} = {name} from rfl])" for place, name in struct_text.places(a))
     return " <;> ".join([*split, f"(({proof}){named})"])
