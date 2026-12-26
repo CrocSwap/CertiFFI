@@ -393,6 +393,7 @@ class OpenDoorTests(unittest.TestCase):
     # The instructions of the finished examples in docs/by-hand/examples.
     EXAMPLES = {
         "total": (0xF9400401, 0xB9400000, 0x9B017C00, RET),
+        "pick": (0x92400C00, 0x90000001, 0x9109C021, 0xB8607820, RET),
         "sum_ab": (0xA9400001, 0x8B000020, RET),
         "set_b": (0xF9000401, RET),
         "draw": (0xA9400400, 0xB40000A1, 0x8B000800, 0xF1000421, 0x91000400, 0x54FFFFA1, RET),
@@ -434,6 +435,14 @@ class OpenDoorTests(unittest.TestCase):
         self.assertTrue(last.endswith(" --function f --dir out --callee g --callee h --never abort"))
         self.assertIn("examples/sum_ab. With --callee the check accepts only the six claims named in chapter 11, not a statement of your own. Then run: ", last)
         self.assertNotIn("the six claims", paths.go_on(rows, "p.elf", "f", "out", (), (), ["abort"]))
+
+    def test_which_advice_other_calls_get(self):
+        call = lambda *names, tail=False: dict(index=3, address=0x40, names=list(names), tail=tail)
+        self.assertEqual(listing.for_calls([]), "")
+        self.assertTrue(listing.for_calls([call("g")]).endswith(
+            " If you can't prove a called function, see --assumed in chapter 1, or --never if it doesn't come back."))
+        self.assertNotIn("see --assumed", listing.for_calls([call("g", tail=True)]))
+        self.assertIn(" At instruction 3 it calls 0x40 by a plain branch at its end (a tail call). ", listing.for_calls([call(tail=True)]))
 
     def test_nothing_found_names_the_parts(self):
         with tempfile.TemporaryDirectory() as folder:

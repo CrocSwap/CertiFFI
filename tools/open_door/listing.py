@@ -497,11 +497,40 @@ def describe(path, name, loose=()):
 WITH_CALLEE = " With --callee the check accepts only the six claims named in chapter 11, not a statement of your own."
 
 
-def go_on(report):
+def library(elf, name):
+    """{function of the C library: its BLs in `name`}, for those that `check --library` takes in this program file. So the
+    hint and the check agree on the linker's stubs, tail calls and programs that need the loader."""
+    from . import check     # It imports this file.
+    found = {}
+    for contract in check.CONTRACTS:
+        try:
+            found |= {given: sites for given, (*_, sites) in check.library_calls(elf, name, [contract]).items()}
+        except (SystemExit, ValueError):
+            pass
+    return found
+
+
+def tail_call(index, names, address):
+    return (f" At instruction {index} it calls {' or '.join(names) or f'{address:#x}'} by a plain branch at its end (a tail call). Neither "
+            "--callee, --assumed nor --library supports that. The compiler option -fno-optimize-sibling-calls can avoid it; that is "
+            "another program, so ask first.")
+
+
+def for_calls(calls, library=()):
+    """What a function with calls needs besides."""
+    known = {i for sites in dict(library).values() for i in sites}
+    others = [c for c in calls if not c["tail"] and c["names"] and c["index"] not in known]
+    return ((WITH_CALLEE if calls else "")
+            + (" If you can't prove a called function, see --assumed in chapter 1, or --never if it doesn't come back." if others else "")
+            + (" For memcpy, memset and memcmp there is --library, see chapter 13." if known else "")
+            + "".join(tail_call(c["index"], c["names"], c["address"]) for c in calls if c["tail"]))
+
+
+def go_on(report, library=()):
     """The last line: what to do next. Nothing if `paths` would refuse an instruction, or if no path returns."""
     if report["gaps"] or not report["steps"]["shortest"]:
         return []
-    then = "Then let tools/open_door/paths.py write the step proofs, see chapter 5." + (WITH_CALLEE if report["calls"] else "")
+    then = "Then let tools/open_door/paths.py write the step proofs, see chapter 5." + for_calls(report["calls"], library)
     if all(form["fits"] == "no" for form in report["forms"]):
         return ["None of these claim texts fits, but that is not the end. Go on: write a statement of your own, see chapter 4 of "
                 f"docs/by-hand/README.md; examples/set_b there has one. {then}"]
@@ -542,7 +571,7 @@ def main(argv=None):
         print(f"No Lean text, for the reasons above. Written: {here}.json")
         return 1
     print(f"Written: {here}.lean and {here}.json")
-    print("\n".join(["This is a reading aid. Nothing is proved.", *go_on(report)]))
+    print("\n".join(["This is a reading aid. Nothing is proved.", *go_on(report, library(args.elf, args.function))]))
     return 0
 
 

@@ -4,12 +4,13 @@ import contextlib
 import io
 import json
 from pathlib import Path
+import struct
 import sys
 import tempfile
 import unittest
 from unittest import mock
 
-from . import check, tricks_library      # First: it puts tools/ on the path.
+from . import check, listing, paths, tricks_library      # First: it puts tools/ on the path.
 from .test_check import laid
 from .test_open_door import ADD, PC, RET
 from walk_gen.safety import test_flags
@@ -116,6 +117,56 @@ class LibraryTests(unittest.TestCase):
         self.assertIn("CHECKED, CONDITIONAL on memcpy", said)
         self.assertEqual([str(p.relative_to(self.dir)) for p in asked.call_args.args[1]],
                          ["OpenDoor/f.lean", *(f"OpenDoor/f/{part}.lean" for part in check.PARTS)])
+
+    def last_lines(self, data, name, cuts=(), *options):
+        """What listing and paths really print at the end for a program file, and whether check takes --library memcpy or memset."""
+        with tempfile.TemporaryDirectory() as folder:
+            elf = Path(folder) / "p.elf"
+            elf.write_bytes(data)
+            with contextlib.redirect_stdout(io.StringIO()) as listed:
+                listing.main(["--elf", str(elf), "--function", name, "--out", folder])
+            argv = ["paths", "--elf", str(elf), "--function", name, "--out", folder, *(x for c in cuts for x in ("--cut", str(c))), *options]
+            with mock.patch("sys.argv", argv), contextlib.redirect_stdout(io.StringIO()) as written:
+                try:
+                    paths.main()
+                except SystemExit as why:
+                    print(why)
+            taken = []
+            for given in ("memcpy", "memset"):
+                with contextlib.suppress(SystemExit):
+                    taken += check.library_calls(elf, name, [given])
+            return listed.getvalue().splitlines()[-1], written.getvalue().splitlines()[-1], taken
+
+    def test_the_hint_on_the_c_library_agrees_with_the_check(self):
+        at_13 = "there is --library, see chapter 13."
+        tail = (" At instruction 1 it calls memcpy by a plain branch at its end (a tail call). Neither --callee, --assumed nor --library "
+                "supports that. The compiler option -fno-optimize-sibling-calls can avoid it; that is another program, so ask first.")
+        code = {"memcpy": (ADD, RET), "f": (ADD, 0x94000000 | (-3 & 0x3FFFFFF), RET)}
+        listed, last, taken = self.last_lines(laid(code), "f", [1])
+        self.assertEqual(taken, ["memcpy"])
+        self.assertIn(at_13, listed)
+        self.assertNotIn("see --assumed", listed)
+        self.assertIn("see chapters 4, 6 to 10 and 13 of docs/by-hand/README.md. The closest finished example is in docs/by-hand/examples/put.", last)
+        self.assertTrue(last.endswith(" --library memcpy"), last)
+        for options in (["--callee", "memcpy"], ["--never", "memcpy"]):
+            self.assertNotIn("--library", self.last_lines(laid(code), "f", [1], *options)[1])
+        # A tail call: check refuses it, so no hint may lead there.
+        listed, last, taken = self.last_lines(laid(code | {"f": (ADD, 0x14000000 | (-3 & 0x3FFFFFF))}), "f", [1])
+        self.assertEqual(taken, [])
+        self.assertTrue(listed.endswith(tail), listed)
+        self.assertIn(tail + " Then run: ", last)
+        self.assertNotIn("--library", listed.replace(tail, "") + last.replace(tail, ""))
+        # A static C library: the BL goes to the linker's stub of an IFUNC, which has no name of its own.
+        data = bytearray(test_flags.program())
+        struct.pack_into("<3I", data, 0x200, ADD, 0x94000000 | (0x300 - 0x204) // 4, RET)
+        size = struct.pack("<QQ", test_flags.BASE + 0x200, 8)
+        self.assertEqual(data.count(size), 1)
+        data = bytes(data).replace(size, struct.pack("<QQ", test_flags.BASE + 0x200, 12))
+        listed, last, taken = self.last_lines(data, "top", [1])
+        self.assertEqual(taken, ["memset"])
+        self.assertIn(at_13, listed)
+        self.assertIn("examples/fill.", last)
+        self.assertTrue(last.endswith(" --library memset"), last)
 
     def test_not_together_with_callees(self):
         said, run = self.check(TWO, "f", ["--library", "memcpy", "--callee", "memcpy"], ANSWER)
