@@ -52,9 +52,10 @@ WHAT IT DOES NOT SAY.
 The tool must say this in its pass message for the function at hand.
 
 WHAT A TOOL MUST REFUSE for now. `meet` with more than one `.same` entry: the check asks each entry alone, and two that hold at once can leave out calls
-that nobody is told about. For the same reason every header for which `easy` (WorksMeet.lean) says `false`: there two struct pointers that may be equal, also
-pointers loaded from memory, could force a written area onto another one. For the rest the tool must name each pair in `doubtful` in its message. `Certified` asks
-neither question. And `Chained`, for lists: it has no header check. This is what a tool must do; it does not say that a tool does it already.
+that nobody is told about. For the same reason every header for which `easy` (WorksMeet.lean) says `false`: `easy` cannot rule out there that two struct pointers
+that may be equal, also pointers loaded from memory, force a written area onto another one. For some of these headers the refusal is stricter than needed. For the
+headers that `easy` accepts, the tool must name each pair in `doubtful` in its message. `Certified` asks neither question. And `Chained`, for lists: it has no
+header check. This is what a tool must do; it does not say that a tool does it already.
 
 `CertiFFI.Card.Tests.Works.Headers` has headers with the expected answer, among them the example above. The tool for functions that write one struct uses
 this claim. Its results are PROVISIONAL, not passes. -/
