@@ -2453,6 +2453,10 @@ certify Demo.get (p : roTable U8 @ x0 fixed 2) returns U32 @ x0 frame 0 keeps ab
         self.assertTrue(joined.startswith(f"by first | (({regular}); done) | ("))
         self.assertTrue(joined.endswith(f" | ({regular})"))
         self.assertEqual(joined.count(self.STEP), 1)
+        # Without such an operation ac_rfl cannot help, and it can use up the budget before the step (sqlite3Get4byte).
+        only = matrix.author((text % "++").replace("<<< 8", "").replace("+++", "++"), "Test", 1)[0].split("models join\n")[1].strip()
+        self.assertTrue(only.endswith(f" | ({regular})"))
+        self.assertLess(only.index(self.STEP), only.index("ac_rfl"))
         short = matrix.author(text % "|||", "Test", 1, short=True)[0]
         self.assertNotIn(self.STEP, short)
         self.assertNotIn("ac_rfl", short)  # After a timeout, this one is asked for the goal.
