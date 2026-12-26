@@ -305,7 +305,7 @@ class StructTextTests(unittest.TestCase):
         """The goal of a complete run was only `False`. The mark above it says which call it is about."""
         one = struct_spec.interfaces(author(TOKEN, "(t : roStruct Token @ x0 or null) returns U32 @ x0"))[1]["f"]
         head = "error: CertiFFI/Programs/M/Author.lean:10:0: unsolved goals\n"
-        said = "The goal is about a call with t = NULL. There the model gets `none`."
+        said = "This goal is about a call with t = 0 (NULL). There the model gets `none` for t."
         self.assertEqual(struct_text.null_goals(one, head + "case none\n⊢ False\n", "⊢ False"), said)
         found = dict(status="command_failed", stage="Author", attempt=1, abi="struct", value_goals="⊢ False",
                      structs=dict(null_goals=said))
@@ -313,7 +313,12 @@ class StructTextTests(unittest.TestCase):
         some = "case some\nt : Token\n⊢ t.kind = t.len\n"
         self.assertEqual(struct_text.null_goals(one, head + some, "⊢ t.kind = t.len"), "")
         self.assertEqual(struct_text.null_goals(one, head + "case none\n⊢ False\n\n" + some, "⊢ False\n⊢ t.kind = t.len"),
-                         "Goal 1 is about a call with t = NULL. There the model gets `none`.")
+                         "Goal 1 is about a call with t = 0 (NULL). There the model gets `none` for t.")
+        self.assertEqual(struct_text.null_goals(one, head + "case none\n⊢ False\n\ncase none\n⊢ 1 = 2\n", "⊢ False\n⊢ 1 = 2"),
+                         "Goals 1 and 2 are about calls with t = 0 (NULL). There the model gets `none` for t.")
+        # An Option of the model itself: Lean lists t, so the pointer is not NULL here.
+        for listed in ("t : Token", "n t : Token", "t✝ : Token"):
+            self.assertEqual(struct_text.null_goals(one, head + f"case none\n{listed}\n⊢ False\n", "⊢ False"), "")
         # The log has other goals than the message, two arguments may be NULL, or none may: nothing is said.
         self.assertEqual(struct_text.null_goals(one, head + "case none\n⊢ False\n", "⊢ False\n⊢ False"), "")
         two = "(t : roStruct Token @ x0 or null) (u : roStruct Token @ x1 or null) returns U32 @ x0"
