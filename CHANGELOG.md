@@ -19,6 +19,9 @@
   stays open in pass 1.
 - Only the way in which Lean looks for the proof has changed. The statements of the certificates and the checks at the
   end are the same, so a pass means what it meant before.
+- **Proofs by hand: every run, interrupted calls, and tables.** Two new pages of the handbook show how to get from
+  "there is a run" to every run without interruption, what can be said about calls that Linux interrupts, and how to
+  prove a function that reads a constant table in the program file.
 - **A search can now return a 32-bit choice between two 32-bit arguments,** for example the smaller one, or one of them
   or else the other plus 1. Before, the tool refused such functions. Arguments of 8 or 16 bits are still refused there,
   unless the code first fills the upper bits with zeros or with the sign, in a form that the tool knows.
