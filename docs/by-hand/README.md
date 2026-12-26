@@ -81,9 +81,9 @@ A refusal closes one way, not all of them. If it is a protection (see above), st
    - `LEFT OUT: the way ...`: no theorem is written for that way to a call. If no input that you were asked about can take it, prove that the branch is not taken. Otherwise exclude it by a condition in your statement, and say in the letter for which inputs nothing is shown.
    - `add --callee X, or --never X`: prove `X` first, then name it. If `X` calls others, begin with the one that calls nothing. If `X` never comes back, name it with `--never`.
    - An address need not be a multiple of the size: `--any-address`, see [chapter 5](#loads-at-any-address).
-   - No claim text fits: ask the person whether you may prove a statement of your own, see [chapter 4](#4-which-claim-text-fits). Not together with `--callee`, see [chapter 11](#11-the-last-step-and-what-to-tell-the-person).
+   - No claim text fits: write a statement of your own, see [chapter 4](#4-which-claim-text-fits). Not together with `--callee`, see [chapter 11](#11-the-last-step-and-what-to-tell-the-person).
 3. **What exactly is refused?** Run `listing` and `paths` ([chapter 5](#5-from-the-program-file-to-lean)) before you decide anything. `listing` names the instructions for which `paths` writes no step. Look at all of them, not only at the first. If the person can compile again, other [compiler flags](../MATRIX.md#compiler-flags) often avoid them. That is another program: ask first, and name the file that you proved.
-4. **Can you prove a part?** For example only the calls in which the pointer is not NULL, or a function that this one calls. The condition must stand in the statement: `Works` has `allowed` for it, for the other claim texts you need a statement of your own (again not together with `--callee`), and for that the person must agree (chapter 4). This helps if the proof is too hard. It does not help against a refused instruction, because `paths` then refuses the whole function. A call is different: `paths` leaves out the ways that come to it, and a condition that excludes them is enough. Say in the letter what is missing compared with the request. The person decides whether that is enough.
+4. **Can you prove a part?** For example only the calls in which the pointer is not NULL, or a function that this one calls. The condition must stand in the statement: `Works` has `allowed` for it, for the other claim texts write a statement of your own (again not together with `--callee`), see chapter 4. This helps if the proof is too hard. It does not help against a refused instruction, because `paths` then refuses the whole function. A call is different: `paths` leaves out the ways that come to it, and a condition that excludes them is enough. Say in the letter what is missing compared with the request. The person decides whether that is enough.
 5. **Is it only Lean that says no?** An error in your proof is not a refusal. See [chapter 12](#12-when-lean-is-stuck).
 
 **Good reasons to stop:** a protection. An instruction without a step, or a call or jump through a register, in a program that can't be compiled differently. A called function that is far too large to prove. The time that the person gave you is over.
@@ -155,7 +155,7 @@ It prints the claim texts that it knows with `possible`, `possible if`, `weaker`
 
 **Loops are fine.** The text says nothing about how the code works. `draw` uses `ReadsBlocks` with a loop.
 
-**If no text fits, stop.** Send the person the statement that you would prove, in plain words, and ask. If you can't ask, that message is your result. Go on only if they agree.
+**If no text fits, write a statement of your own.** First send it to the person in plain words, and ask. If you can't ask, you may go on. Then the first paragraph of the letter gives this statement in plain words, says that nobody has agreed to it, and says what the request asks for and this statement does not say. Never call the result agreed, or a pass.
 
 A statement of your own must say all of this. What is missing must be named in the letter:
 - what the function returns or writes,
@@ -168,7 +168,7 @@ A statement of your own must say all of this. What is missing must be named in t
 
 ### Pointers that are read from memory
 
-`listing` names `Works` for this, with `possible if`. How to fill it in and prove it by hand, with NULL and with stores through the pointer: [followed-pointer.md](followed-pointer.md), examples [ahead](examples/ahead) and [touch](examples/touch). If `Works` doesn't fit, you need a statement of your own, as in [set_b](examples/set_b/Proof.lean). Ask first.
+`listing` names `Works` for this, with `possible if`. How to fill it in and prove it by hand, with NULL and with stores through the pointer: [followed-pointer.md](followed-pointer.md), examples [ahead](examples/ahead) and [touch](examples/touch). If `Works` doesn't fit, write a statement of your own, as in [set_b](examples/set_b/Proof.lean), see chapter 4.
 
 If the function writes, say also which blocks must not overlap. If a pointer may be null, or a size may be too small, and the code tests this before the load, write the condition on the memory as `test passed → ...`. Otherwise your theorem says nothing about the calls that the test is there for.
 
@@ -228,6 +228,8 @@ Measured: `Paths.lean` took 10 to 250 seconds (the long ones have loops), `Proof
 You don't need to write a step for each instruction yourself. The library has about 100 step theorems (`step...Timed` in `CertiFFI/Card/Walk`), and `paths` puts the right ones together for each way through the function.
 
 **An instruction that `paths` does not take.** `listing` says at once: "`paths` does not write the step proof for this instruction with these operands". The same instruction can be fine with other operands. `ldr x2, [x0, #8]` is, `ldr xzr, [x0, #8]` is not. Don't edit the generated files to get around it.
+
+**A store with a negative offset that does not move the pointer,** for example `stur w2, [x0, #-1]` or `stp w2, w3, [x0, #-4]`: `listing` and `paths` accept it, but in our tests Lean used up 8 GB of memory on `Paths.lean` and gave no message. This is a fault of the tool, not of your function. We have no tested way around it yet.
 
 ### Loads at any address
 
@@ -439,7 +441,7 @@ If you can't use `lake` there, add `--lean COMMAND`, a command that runs `lean` 
 
 The command takes the library as it was last built, and it does not notice if that is out of date. After an update of the checkout build it again first, see [Building](../BUILDING.md#building).
 
-With `--callee` every function, also a leaf, needs one of the six claims `Scalar`, `Calls`, `ArrayCalls`, `Memory.Works`, `Memory.Chained` and `Memory.Certified`, for example `Calls ... f [] ...`, without premises. The caller's list must be written out and name every function that it reaches, except those that you give with `--never`. `Frame` or a statement that begins with `∀` is refused.
+With `--callee` every function, also a leaf, needs one of the six claims `Scalar`, `Calls`, `ArrayCalls`, `Memory.Works`, `Memory.Chained` and `Memory.Certified`, for example `Calls ... f [] ...`, without premises. The caller's list must be written out and name every function that it reaches, except those that you give with `--never`. `Frame`, `Guarded` or a statement that begins with `∀` is refused.
 
 It compiles your files. Then a program of its own reads only the compiled result, without your macros and notations: a new Lean kernel checks every declaration of your four files again, on top of the library, and the program compares the instructions with those in the program file. It compares the instructions of your function and, with `--callee`, those of the functions that you name. It compares neither data that they read from the file nor the code of any other function that they call. The command prints your statement, the definitions that it uses, the example and the axioms, then a line `CHECKED, NOT A PASS: …`, and at the end what the proof does not cover. That part belongs in your letter. Without the line `CHECKED, NOT A PASS` nothing is checked, and the message says why. If your code has `adr` or `adrp`, one more line comes before that part: `The code takes addresses in the program file (…). No data bytes were compared.` This line can be missing although the code reads such data, for example when the address comes in a register or is built from numbers. Allowed are only the axioms `propext`, `Classical.choice` and `Quot.sound`. `sorryAx` means that something is not proved. `Proof.lean` and `Example.lean` may import only the library, `OpenDoor.NAME`, its `Paths` and its `Proof`. Words such as `macro`, `#eval` or `axiom` are refused, also in a comment.
 
