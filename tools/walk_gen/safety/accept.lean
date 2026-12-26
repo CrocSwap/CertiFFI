@@ -3055,7 +3055,8 @@ def carried (E h : Expr) : MetaM Expr := do
   let args := type.getAppArgs
   return mkApp (mkAppN (mkConst theorem_) (places.map (args[·]!)).toArray) h
 
-/-- The claim for calls that Linux interrupts (`Claim.Interruptible`), with the same conditions and the same result. It
+/-- The claim for calls that Linux interrupts (`Claim.InterruptibleFrom`), with the same conditions and the same result. It
+also covers real starts in which declared pages are absent; `InterruptibleFrom.own` gives `Claim.Interruptible`. It
 is made from the claim of the library, so it needs no generated text and holds for every form. The access plan is the one of
 the functions in `Loaded`. With `limit`, it contains the limit of `make`. -/
 def interrupted (claim proof : Expr) (limit : Bool) : MetaM Limit :=
@@ -3081,9 +3082,9 @@ def interrupted (claim proof : Expr) (limit : Bool) : MetaM Limit :=
     let scope := parts[3]!
     let done := parts.back!
     let shown := if parts.size == 6
-      then mkAppN (mkConst (claims ++ `Returns.interruptible)) #[E, s, scope, done, pc, functions, parts[4]!, fits, ends, le, yes, good, start]
-      else mkAppN (mkConst (claims ++ `Stops.interruptible)) #[E, s, scope, done, pc, functions, ends, yes, good, start]
-    let type := mkAppN (mkConst (claims ++ `Interruptible)) #[E, s, scope, fits, done]
+      then mkAppN (mkConst (claims ++ `Returns.interruptibleFrom)) #[E, s, scope, done, pc, functions, parts[4]!, fits, ends, le, yes, good, start]
+      else mkAppN (mkConst (claims ++ `Stops.interruptibleFrom)) #[E, s, scope, done, pc, functions, ends, yes, good, start]
+    let type := mkAppN (mkConst (claims ++ `InterruptibleFrom)) #[E, s, scope, fits, done]
     if type.containsFVar plan.fvarId! then throwError "the result names the access plan"
     let rest := xs.erase plan
     return ⟨a, b, (← mkForallFVars rest type).replaceFVar plan own, (← mkLambdaFVars rest shown).replaceFVar plan own⟩
@@ -3941,7 +3942,7 @@ unsafe def accept (ns layout : Name) (request : String) : IO Json := do
     untouched written allowed consts
   if asked.any fun r => r.scalar.isSome || r.widths.isSome then
     for m in [`CertiFFI.Card.Entry.CallSafety.Claim, `CertiFFI.Card.Entry.CallSafety.StepLimit,
-        `CertiFFI.Card.Entry.CallSafety.InterruptedClaim] do
+        `CertiFFI.Card.Entry.CallSafety.InterruptedClaim, `CertiFFI.Card.Entry.InterruptedTwin] do
       imports := imports.push { module := m }
   -- Also if the generated modules do not import them: otherwise they could define these names themselves.
   if asked.any fun r => isStruct r.interface then

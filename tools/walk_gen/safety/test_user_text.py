@@ -85,7 +85,8 @@ class ImportTests(unittest.TestCase):
                  "Counted LayoutMachine LocalValues LoopCounted LoopProgress LoopReady LoopVisit Outcome Prepare Recover "
                  "Saved StepLimit Versions Visit InterruptedClaim")
         other = {f"CertiFFI.Card.Entry.CallSafety.{n}" for n in entry.split()} | {
-            "CertiFFI.Card.Entry.RecordedLift", "CertiFFI.Card.Walk.Continuation", "CertiFFI.Card.Walk.Listing",
+            "CertiFFI.Card.Entry.InterruptedTwin", "CertiFFI.Card.Entry.RecordedLift", "CertiFFI.Card.Walk.Continuation",
+            "CertiFFI.Card.Walk.Listing",
             "CertiFFI.Card.Walk.BranchFlags"}  # only tools/open_door asks compose.py for it (keep_flags); no certificate does
         self.assertGreater(len(written - other), 40)
         self.assertEqual(written - other - allowed, set())

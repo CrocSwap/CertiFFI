@@ -336,6 +336,24 @@ class Acceptance(unittest.TestCase):
             self.assertEqual(result["status"], "invalid", change)
 
 
+class ClaimModules(unittest.TestCase):
+    def sent(self, commands, args):
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(matrix.subprocess, "run") as run:
+            run.return_value.returncode = 0
+            matrix.record_command(Path(d), "acceptance", args, dict(commands=commands))
+            return [call.args[0] for call in run.call_args_list]
+
+    def test_they_are_built_before_acceptance(self):
+        """This form does not import them, and `lake env` would take what is there: an outdated module, or none."""
+        lake = ["lake", "--packages=mirrors.json"]
+        ask = [*lake, "env", "lean", "--run", "accept"]
+        build = [*lake, "build", "CertiFFI.Card"]
+        for claim in (matrix.CLAIM, matrix.INTERRUPTED_CLAIM, matrix.ARRAY_CALLS):
+            self.assertTrue(claim.startswith("CertiFFI.Card."))
+        self.assertEqual(self.sent({}, ask), [build, ask])
+        self.assertEqual(self.sent({"Claim": {}}, ask), [ask])
+
+
 class OwnFile(unittest.TestCase):
     """D4365: functions that write a struct have an acceptance file of their own, so that no other form runs a line changed for them."""
 

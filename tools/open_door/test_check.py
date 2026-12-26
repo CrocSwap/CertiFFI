@@ -11,7 +11,7 @@ import tempfile
 import unittest
 from unittest import mock
 
-from . import check, paths
+from . import check, index, paths
 from .test_open_door import ADD, PC, RET, program
 from walk_gen.encodings import decode
 from walk_gen.kernel_encodings import ALL_ENCODINGS as ENCODINGS
@@ -50,6 +50,56 @@ class CheckTests(unittest.TestCase):
             except SystemExit as stop:
                 return str(stop), run
         return out.getvalue(), run
+
+    def test_the_library_must_be_up_to_date(self):
+        """Lake answers 0, 3 (it would have to build something) or another number. Only 0 lets Lean start."""
+        for code, says in ((0, None), (3, 'ERROR: The library is not built, or not up to date. Run the last four commands under "Building" in '
+                                       "docs/BUILDING.md first. Only what has changed is built again; the first time this can take hours."),
+                           (1, "ERROR: lake build --no-build failed in this checkout:\nno such package")):
+            asked = []
+
+            def lake(command, **_):
+                asked.append(command)
+                build = command[1] == "build"
+                return mock.Mock(returncode=code if build else 0, stderr="", stdout="no such package" if build else "/lean\n/library\n")
+            for work, then in ((lambda: check.lean_command(self.dir), ["lake", "env", "printenv", "LEAN", "LEAN_PATH"]),
+                               (lambda: index.build(self.dir / "index"), ["lake", "env", "lean"])):
+                asked.clear()
+                with self.subTest(code=code, then=then), mock.patch("subprocess.run", lake):
+                    if says:
+                        self.assertEqual(self.ends(work), says)
+                    elif then[-1] == "lean":
+                        with self.assertRaisesRegex(RuntimeError, "Is it built"):      # The answer above is no index.
+                            work()
+                    else:
+                        self.assertEqual(work(), ["env", f"LEAN_PATH=/library:{self.dir}", "/lean"])
+                    self.assertEqual(asked[0], ["lake", "build", "--no-build"])
+                    self.assertEqual([c[:len(then)] for c in asked[1:]], [] if says else [then])
+
+    def test_lake_is_asked_for_direct_imports(self):
+        """The default target does not hold every module of the projects below CertiFFI."""
+        files = [self.dir / "A.lean", self.dir / "B.lean"]
+        files[0].write_text("module\npublic import CertiFFI.Card.X\npublic import IsaWitness.Two\nimport OpenDoor.f\nimport Lean\n")
+        files[1].write_text("module\nmeta import all OSWitness.«One»\nimport IsaWitness.Two\n")
+        names = ["IsaWitness.Two", "OSWitness.One"]
+        for code, says in ((0, None),
+                           (3, "ERROR: Your files import modules that are not built, or not up to date. Run this first: lake build " + " ".join(names)),
+                           (1, "ERROR: lake can't check the modules that your files import (IsaWitness.Two, OSWitness.One):\nunknown target")):
+            asked = []
+
+            def lake(command, **_):
+                asked.append(command)
+                return mock.Mock(returncode=code if len(command) > 3 else 0, stdout="unknown target")
+            with self.subTest(code=code), mock.patch("subprocess.run", lake):
+                if says:
+                    self.assertEqual(self.ends(lambda: check.current_library(files)), says)
+                else:
+                    check.current_library(files)
+                self.assertEqual(asked, [["lake", "build", "--no-build"], ["lake", "build", "--no-build", *names]])
+        with mock.patch.object(check, "current_library") as library, mock.patch("subprocess.run") as run:
+            run.return_value = mock.Mock(returncode=0, stdout="/lean\n/library\n")
+            check.lean_command(self.dir, files)
+        library.assert_called_once_with(files)
 
     def test_words_of_the_program_file(self):
         self.assertEqual(check.function(self.elf.read_bytes(), "f"), (PC, [ADD, RET]))
@@ -139,6 +189,9 @@ class CheckTests(unittest.TestCase):
         said, run = self.main(*[(0, "")] * 4, (0, "noise\n" + json.dumps(good)))
         self.assertIn("CHECKED, NOT A PASS", said)
         self.assertIn("not one of the library's claims about this code", said)
+        line = ("\nWith --lean, this script can't know whether the compiled library is up to date. "
+                "If it is not, the result can rest on old parts of it.\n")
+        self.assertIn(line + check.limits("")[0], said)           # Before what the proof does not cover.
         self.assertEqual(run.call_args.args[-4:], (str(self.dir), str(PC), f"{ADD},{RET}", "1,1"))
         for answer in ((1, json.dumps(good)), (0, '{"failed": "no"}'), (1, '{"failed": "no"}'), (0, ""), (1, "crash")):
             said, _ = self.main(*[(0, "")] * 4, answer)
@@ -342,10 +395,10 @@ class CallTests(unittest.TestCase):
             for part in check.PARTS:
                 (self.dir / "OpenDoor" / fn / f"{part}.lean").write_text("-- nothing\n")
             (self.dir / "OpenDoor" / f"{fn}.lean").write_text(check.written(elf, fn)[0])
-        argv = ["check", "--elf", str(elf), "--function", name, "--dir", str(self.dir), "--lean", "lean", *options]
+        self.argv = ["check", "--elf", str(elf), "--function", name, "--dir", str(self.dir), "--lean", "lean", *options]
         out, said = io.StringIO(), None
         with mock.patch.object(check, "run", side_effect=lambda *a: (0, json.dumps(answer)) if "--run" in a[0] else (0, "")) as run, \
-                mock.patch.object(sys, "argv", argv), contextlib.redirect_stdout(out):
+                mock.patch.object(sys, "argv", self.argv), contextlib.redirect_stdout(out):
             try:
                 check.main()
             except SystemExit as stop:
@@ -376,6 +429,11 @@ class CallTests(unittest.TestCase):
         self.assertIn("CHECKED, NOT A PASS", said)
         self.assertIn(f"  g at {PC:#x}, 2 instructions\n", said)
         self.assertIn("That code was not compared", said)
+        # Without --lean, lake is asked about the imports of all these files.
+        with mock.patch.object(check, "lean_command", side_effect=SystemExit("asked")) as asked, mock.patch.object(
+                sys, "argv", [x for x in self.argv if x not in ("--lean", "lean")]), contextlib.redirect_stdout(io.StringIO()):
+            self.assertRaisesRegex(SystemExit, "asked", check.main)
+        self.assertEqual([str(f) for f in asked.call_args.args[1]], compiled)
 
     def test_a_wrong_or_changed_callee_listing_is_refused(self):
         functions = {"g": (ADD, RET), "f": (ADD, ("bl", "g"), RET)}

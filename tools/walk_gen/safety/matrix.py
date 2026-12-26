@@ -26,8 +26,8 @@ from ..encodings import require
 
 # It imports Claim.lean.
 CLAIM = "CertiFFI.Card.Entry.CallSafety.StepLimit"
-# Acceptance needs it for the theorem on interrupted calls.
-INTERRUPTED_CLAIM = "CertiFFI.Card.Entry.CallSafety.InterruptedClaim"
+# Acceptance needs it for the theorem on interrupted calls. It imports InterruptedClaim.lean.
+INTERRUPTED_CLAIM = "CertiFFI.Card.Entry.InterruptedTwin"
 ARRAY_CALLS = "CertiFFI.Card.Entry.CallSafety.ArrayCalls"    # Claim.ArrayCalls, in a module of its own.
 BY_HAND = "The proof came from outside and was checked. The model was not judged.\n"
 REPEATS = ("With a proof by hand almost any model can pass that agrees with the code, also one that only repeats the code. "
@@ -2504,6 +2504,10 @@ def stopped_outside(rc, log):
 
 
 def record_command(out, key, args, report):
+    if key == "acceptance" and "Claim" not in report["commands"] and args[0] == "lake" and "env" in args:
+        # Acceptance loads modules by name, and `lake env` builds nothing. A form that has not asked for the claims would
+        # get outdated modules, or none. All that acceptance loads belongs to this target or to the generated files.
+        record_command(out, "Claim", [*args[:args.index("env")], "build", "CertiFFI.Card"], report)
     path = out / (key + ".log")
     start = time.monotonic()
     with path.open("xb") as log:

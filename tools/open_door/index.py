@@ -20,6 +20,7 @@ import sys
 import tempfile
 
 from ..walk_gen.safety.step_table import TABLE
+from .check import current_library
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
@@ -191,7 +192,10 @@ def program(root=ROOT):
     return (HERE / "index.lean").read_text().replace("import Lean\n", f"import Lean\n{imports}\n", 1)
 
 
-def build(out, lean=("lake", "env", "lean")):
+def build(out, lean=None):
+    if lean is None:
+        current_library()
+        lean = ("lake", "env", "lean")
     out.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory() as folder:
         file, raw = Path(folder) / "Index.lean", Path(folder) / "raw.jsonl"

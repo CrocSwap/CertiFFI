@@ -41,6 +41,7 @@ PARTS = ("Paths", "Proof", "Example")
 REFUSED = re.compile(r"#eval|(?<![\w.])(?:run_cmd|run_elab|run_meta|run_tac|by_elab|elab|elab_rules|macro|macro_rules|syntax|"
                      r"declare_syntax_cat|initialize|builtin_initialize|unsafe|implemented_by|extern|csimp|native_decide|"
                      r"bv_decide|axiom|sorry|admit)(?![\w.])|skipKernelTC|ofReduceBool")
+IMPORT = re.compile(r"\bimport\s+(?:all\s+)?([\w.«»']+)")
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 from tools.open_door import listing  # noqa: E402
@@ -73,8 +74,31 @@ def function(data, name):
     return value, list(struct.unpack_from(f"<{length // 4}I", data, offset))
 
 
-def lean_command(folder):
+def current_library(files=()):
+    """Stop unless the compiled library belongs to the sources of this checkout. `lake env` builds nothing, so without
+    this an old library would be used in silence, for example after an update. `--no-build` only looks. The default target
+    holds all of CertiFFI. Of the projects below it, it holds only what CertiFFI uses. So lake is asked for what `files` import, too."""
+    def ask(*modules):
+        done = subprocess.run(["lake", "build", "--no-build", *modules], cwd=ROOT, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        return done.returncode, done.stdout[-3000:]
+    status, said = ask()
+    if status == 3:               # What lake answers if it would have to build something.
+        raise SystemExit('ERROR: The library is not built, or not up to date. Run the last four commands under "Building" in docs/BUILDING.md '
+                         "first. Only what has changed is built again; the first time this can take hours.")
+    if status != 0:
+        raise SystemExit("ERROR: lake build --no-build failed in this checkout:\n" + said)
+    more = sorted({m.replace("«", "").replace("»", "") for file in files for m in IMPORT.findall(file.read_text(encoding="utf-8"))
+                   if m.split(".")[0] not in ("OpenDoor", "CertiFFI", "Init", "Std", "Lean", "Lake")})
+    status, said = ask(*more) if more else (0, "")
+    if status == 3:
+        raise SystemExit("ERROR: Your files import modules that are not built, or not up to date. Run this first: lake build " + " ".join(more))
+    if status != 0:
+        raise SystemExit(f"ERROR: lake can't check the modules that your files import ({', '.join(more)}):\n{said}")
+
+
+def lean_command(folder, files=()):
     """The lean of this checkout, with its built library and DIR on the search path."""
+    current_library(files)
     done = subprocess.run(["lake", "env", "printenv", "LEAN", "LEAN_PATH"], cwd=ROOT, text=True, capture_output=True)
     if done.returncode != 0 or len(done.stdout.split()) != 2:
         raise SystemExit("ERROR: lake env failed in this checkout:\n" + done.stderr)
@@ -251,7 +275,7 @@ def main():
     text, widths = written(opts.elf, name, opts.any_address)
     if mine[0].read_text(encoding="utf-8") != text:
         raise SystemExit(f"NOT CHECKED: {mine[0].relative_to(folder)} is not what `listing` writes for this program file. Run `listing` again, and give both the same --any-address")
-    command = opts.lean.split() if opts.lean else lean_command(folder)
+    command = opts.lean.split() if opts.lean else lean_command(folder, files)
     for file in files:
         # Nothing that an earlier run left behind may count.
         for old in file.parent.glob(file.stem + ".olean*"):
@@ -293,6 +317,8 @@ def main():
         print("\n".join(unknown))
     if opts.any_address:
         print(f"Loads at any address: {', '.join(map(str, sorted(set(opts.any_address))))}. Nothing is said about the alignment of these accesses.")
+    if opts.lean:
+        print("With --lean, this script can't know whether the compiled library is up to date. If it is not, the result can rest on old parts of it.")
     print("\n".join(limits(result["claim"], result.get("assumed", ()))))
 
 

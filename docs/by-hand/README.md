@@ -437,9 +437,7 @@ python3 -B -m tools.open_door.check --elf F --function NAME --dir work
 
 The check command needs about 8 GB of memory, even for small functions, which is more than compiling needs. On one slow core it took 2.5 minutes for a function with one way through it and 5.5 minutes for one with four. If it stops for lack of memory, it has neither accepted nor refused your proof.
 
-If you can't use `lake` there, add `--lean COMMAND`, a command that runs `lean` with the library and with `work` on its search path.
-
-The command takes the library as it was last built, and it does not notice if that is out of date. After an update of the checkout build it again first, see [Building](../BUILDING.md#building).
+The command first asks `lake` whether the whole library is built and up to date, and stops if it is not. In that case build it again, see [Building](../BUILDING.md#building). If you can't use `lake` there, add `--lean COMMAND`, a command that runs `lean` with the library and with `work` on its search path. The command then can't know whether the library is up to date, and says so.
 
 With `--callee` every function, also a leaf, needs one of the six claims `Scalar`, `Calls`, `ArrayCalls`, `Memory.Works`, `Memory.Chained` and `Memory.Certified`, for example `Calls ... f [] ...`, without premises. The caller's list must be written out and name every function that it reaches, except those that you give with `--never`. `Frame`, `Guarded` or a statement that begins with `∀` is refused.
 

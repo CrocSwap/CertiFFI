@@ -31,6 +31,11 @@
   tool certified nothing. Before, other lines could stand above it, for example the lines about a loop. The line about
   the bytes of a fixed table now comes only with a pass, inside the message. Before, it went to stderr, also when
   there was no pass.
+- **Two commands for proofs by hand now stop if the library is outdated.** After an update without a new build, a
+  result could rest on old compiled parts of the library. The command that checks a proof and the command that makes
+  the search index now stop and say so. With `--lean` the check can't know it, and says that. For a function that
+  writes a struct, the tool now builds the modules with the claims before its last check, as it did for all other
+  functions. If you have a result from a checkout that was updated and not built again, build and run it again.
 - **Two messages for an open goal say more.** If two arrays may overlap and the model is wrong, the tool now shows the
   goal that Lean could not prove. Before, it said only that a check had failed. And in pass 1, if a goal is about a
   call with 0 (NULL) for a struct pointer, the tool says so. It does this only if exactly one argument may be 0.
@@ -74,6 +79,10 @@
   theorem now also covers functions that read structs, calls that have not returned yet, and other threads that write
   to memory outside the declared part. It still has more conditions than the certificate: see "Interrupted runs" in the
   guide. If the tool can't prove it, the certificate still counts, and the message names the reason.
+- **New in the library: calls that start with pages missing from memory.** The second theorem of a pass, about interrupted
+  runs, asks that everything is in memory at the start. `AbsentStart.interrupted` carries the result over to a start with
+  missing pages. It assumes three more things about Linux, and you do this step in Lean yourself: the tool does not do it
+  for you. See "Pages that are missing at the start" in the guide.
 - **A pass now shows a limit on the number of instructions**, for example `at most 2 + 5 * n`, where n is the number of
   elements. Lean proves it for every run without interruption of a call that meets the conditions. Loops with a
   `decreases` line show none yet. It is no limit on time.

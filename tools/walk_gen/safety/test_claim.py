@@ -360,7 +360,7 @@ LIMITS = {
     "overlap": (2, 6), "record": (4, 9), "struct": (3, 0), "fill": (3, 4), "fill to end": (3, 3), "copy": (3, 4),
     "mixed widths": (2, 4), "update": (2, 5), "combine": (3, 7), "combine in place": (3, 7),
 }
-INTERRUPTED = ["interrupted: proved", "interrupted: the access plan is not shown to be the one of the code"]
+INTERRUPTED = ["interrupted: proved, InterruptibleFrom", "interrupted: the access plan is not shown to be the one of the code"]
 LIMIT = """import accepting
 open Lean PageOne in
 unsafe def limit (env : Kernel.Environment) (c : Compared) : IO Unit := do
@@ -382,7 +382,13 @@ must not do, and neither must the claim of another function. -/
 unsafe def interruption (env : Kernel.Environment) (c : Compared) (loaded : Option (Name × (Expr → Expr))) : IO Unit := do
   let ask (c : Compared) (loaded) : IO String := do
     let found := match ← always env `Always c with | (.ok _, _) => true | _ => false
-    return match ← interruptible env `Interrupted c found loaded with | .ok _ => "proved" | .error why => why
+    match ← interruptible env `Interrupted c found loaded with
+    | .ok env =>
+      -- The statement of the theorem that acceptance added, not only that there is one.
+      let names (n : Name) := (env.find? `Interrupted).any fun d => (d.type.find? (·.isConstOf n)).isSome
+      return if names `CertiFFI.Card.Entry.CallSafety.Claim.InterruptibleFrom then "proved, InterruptibleFrom"
+        else "proved, but the statement does not name InterruptibleFrom"
+    | .error why => return why
   IO.println s!"interrupted: {← ask c loaded}"
   if let some (_, statement) := loaded then
     IO.println s!"interrupted: {← ask c (some (``trivial, statement))}"
@@ -394,7 +400,8 @@ unsafe def main (args : List String) : IO Unit := do
   initSearchPath (← findSysroot)
   searchPathRef.modify (System.FilePath.mk root :: ·)
   let env := (← importModules #[{ module := ns.toName ++ `Gen.Witnesses }, { module := `CertiFFI.Card.Entry.CallSafety.StepLimit },
-    { module := `CertiFFI.Card.Entry.CallSafety.InterruptedClaim }] {} 0).toKernelEnv
+    { module := `CertiFFI.Card.Entry.CallSafety.InterruptedClaim },
+    { module := `CertiFFI.Card.Entry.InterruptedTwin }] {} 0).toKernelEnv
   let all ← IO.ofExcept (requests asked)
   for r in all do
     let some (bits, result, reaches) := r.scalar | IO.println "not scalar"
@@ -414,6 +421,7 @@ unsafe def main (args : List String) : IO Unit := do
   let env := (← importModules #[{ module := `Check.Gen.Image }, { module := `CertiFFI.Card.Entry.CallSafety.Claim },
     { module := `CertiFFI.Card.Entry.CallSafety.StepLimit },
     { module := `CertiFFI.Card.Entry.CallSafety.InterruptedClaim },
+    { module := `CertiFFI.Card.Entry.InterruptedTwin },
     { module := `CertiFFI.Card.Entry.CallSafety.StructClaim }, { module := `CertiFFI.Card.Entry.CallSafety.StructCertify }]
     {} 0).toKernelEnv
   for j in ← IO.ofExcept (Json.parse asked >>= (·.getArr?)) do
