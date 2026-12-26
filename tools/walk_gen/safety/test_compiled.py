@@ -10,8 +10,9 @@ import sys
 from tempfile import TemporaryDirectory
 import time
 import unittest
+from unittest.mock import patch
 
-from .compiled import BROKEN, CHANGED, Compiled
+from .compiled import BROKEN, CHANGED, CheckerError, Compiled
 
 # Called as Lake is: `env lean -j1 --root=FOLDER -o OLEAN TEXT`. The text says what the stand-in does.
 STAND_IN = """import os, pathlib, sys, time
@@ -69,7 +70,7 @@ class CompiledTests(unittest.TestCase):
 
     def test_no_question_before_the_check(self):
         one = self.start()
-        with self.assertRaisesRegex(RuntimeError, CHANGED):
+        with self.assertRaisesRegex(CheckerError, CHANGED):
             one.question("model")
 
     def test_a_change_after_the_check_stops_the_run(self):
@@ -82,7 +83,7 @@ class CompiledTests(unittest.TestCase):
             one.finish({})
             one.question("model")
             change(one)
-            with self.assertRaisesRegex(RuntimeError, CHANGED):
+            with self.assertRaisesRegex(CheckerError, CHANGED):
                 one.question("accept")
             one.end()
             self.assertTrue(one.folder.exists(), "the folder stays, so that one can look at it")
@@ -96,19 +97,19 @@ class CompiledTests(unittest.TestCase):
             one = self.start()
             one.process.wait()
             change(one)
-            with self.assertRaisesRegex(RuntimeError, CHANGED):
+            with self.assertRaisesRegex(CheckerError, CHANGED):
                 one.finish({})
             one.end()
             shutil.rmtree(one.folder)
 
     def test_a_text_that_does_not_compile_stops_the_run(self):
         one = self.start("broken")
-        with self.assertRaisesRegex(RuntimeError, BROKEN):
+        with self.assertRaisesRegex(CheckerError, BROKEN):
             one.finish(report := {})
         one.end()
         self.assertEqual((report, (one.folder / "build.log").read_text()), ({}, "error: broken text\n"))
         shutil.rmtree(self.out / "acceptance")
-        with self.assertRaisesRegex(RuntimeError, CHANGED):
+        with self.assertRaisesRegex(CheckerError, CHANGED):
             self.start("nothing").finish({})
 
     def test_a_compiler_that_was_killed_is_named_as_stopped(self):
@@ -131,6 +132,13 @@ class CompiledTests(unittest.TestCase):
         with self.assertRaises(ProcessLookupError):
             os.kill(pid, 0)
         self.assertFalse(one.folder.exists())
+
+    def test_a_folder_that_cannot_be_removed_changes_no_result(self):
+        one = self.start()
+        one.finish({})
+        with patch("shutil.os.rmdir", side_effect=OSError("not empty")), patch("shutil.os.unlink", side_effect=OSError("busy")):
+            one.end()
+        self.assertTrue(one.folder.exists())
 
     @unittest.skipUnless(shutil.which("lean"), "needs Lean")
     def test_with_lean_the_answers_are_those_of_the_text(self):

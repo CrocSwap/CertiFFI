@@ -20,7 +20,7 @@ from . import (alone, call_graph, certification, differ, divide_value, elfwords,
 from . import interrupted as interrupts
 from .loop_memory import EXTENDS_PRE
 from .certification import form
-from .compiled import STAGE as CHECKER, Compiled
+from .compiled import STAGE as CHECKER, CheckerError, Compiled
 from .compose import Gap
 from .local_dispatch import witness_kinds
 from ..encodings import require
@@ -3022,8 +3022,12 @@ def run_case(elf, source_file, attempt, out, ns, gen, result, by_hand=False):
         def ask(key, *args):
             """Run the checker as a program. It never elaborates the author's file."""
             # The first question still runs from the text, while the same text is compiled for the others.
-            command, given = ([*lake, "env", "lean", "-j1", "--run", str(ACCEPT), *args], {}) if key == "syntax" else (
-                checker.question(*args))
+            try:
+                command, given = ([*lake, "env", "lean", "-j1", "--run", str(ACCEPT), *args], {}) if key == "syntax" else (
+                    checker.question(*args))
+            except CheckerError:
+                result["stage"] = CHECKER
+                raise
             try:
                 log = record_command(out, key, command, result, **given)
             except RuntimeError:
@@ -3133,6 +3137,8 @@ def run_case(elf, source_file, attempt, out, ns, gen, result, by_hand=False):
                 try:
                     spans = ask("pass2", "syntax", str((out / "pass2.lean").resolve()),
                                 str(user_text.begin(text.encode(), whole, ns, 2)), READERS.get(kind, CERTIFY))["proofs"]
+                except CheckerError:
+                    raise
                 except (RuntimeError, ValueError):
                     spans = []  # Lean cannot read the file. The next line says whose fault this is.
                 try:

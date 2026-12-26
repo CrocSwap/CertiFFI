@@ -655,6 +655,10 @@ certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi
             def command(out, key, args, report):
                 commands[key] = args
                 Told.steps.append("run " + key)
+                if key == stop == "Author":  # An open goal, so that the tool writes a file for pass 2.
+                    log = "error: Author.lean:9:4: unsolved goals\nx : BitVec 64\n⊢ x + 1 = x + 2\n"
+                    (out / "Author.log").write_text(log)
+                    report["value_goals"] = matrix.value_goals(matrix.author_errors(log))
                 if key == stop:
                     raise RuntimeError(f"{key} exited 1")
                 return json.dumps(answers[key]) if key in answers else ""
@@ -694,20 +698,23 @@ certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi
             def finish(told, report):
                 if kill:
                     report["stopped_after"] = 7
-                raise RuntimeError(why)
+                raise compiled.CheckerError(why)
             with patch.object(Told, "finish", finish):
                 commands, steps, report = run(None)
             self.assertEqual((steps, "Author" in commands), (["start", "run syntax", "end"], False))
             self.assertTrue(summary(report).startswith(why if kill else f"Check failed at the tool's own checker. {why}"), summary(report))
             self.assertNotIn("may contain only", summary(report))
-        for key in ("model", "accept"):
-            def question(told, asked, *args):
-                if asked == key:
-                    raise RuntimeError(compiled.CHANGED)
-                return ["compiled", asked, *args], {}
+        for key, stop in (("model", None), ("accept", None), ("syntax", "Author")):  # The last one reads the file for pass 2.
+            asked = []
+
+            def question(told, name, *args):
+                asked.append(name)
+                if name == key:
+                    raise compiled.CheckerError(compiled.CHANGED)
+                return ["compiled", name, *args], {}
             with patch.object(Told, "question", question):
-                report = run(None)[2]
-            self.assertEqual(summary(report), f"Check failed at {'model' if key == 'model' else 'acceptance'}. {compiled.CHANGED}")
+                report = run(stop)[2]
+            self.assertEqual((asked[-1], summary(report)), (key, f"Check failed at the tool's own checker. {compiled.CHANGED}"))
 
     def test_an_answer_of_a_checker_that_crashed_does_not_count(self):
         """The checker prints its whole answer and dies at its end. The answer looks right, but the run must not pass."""

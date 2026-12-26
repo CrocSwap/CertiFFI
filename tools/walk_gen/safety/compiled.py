@@ -27,10 +27,13 @@ BROKEN = ("The tool's own checker did not compile, so there is no verdict. This 
           "that file to the tool owner.")
 
 
+class CheckerError(RuntimeError):
+    """The checker itself failed. Not a ValueError: that is a refusal of the author's file."""
+
+
 def require(ok, why):
-    """A RuntimeError, because a ValueError is a refusal of the author's file."""
     if not ok:
-        raise RuntimeError(why)
+        raise CheckerError(why)
 
 
 class Compiled:
@@ -83,4 +86,5 @@ class Compiled:
             os.killpg(self.process.pid, signal.SIGKILL)
             self.process.wait()
         if not self.keep:
-            shutil.rmtree(self.folder)
+            # A process below Lake can still write for a moment. A folder that stays must not change the result of the run.
+            shutil.rmtree(self.folder, ignore_errors=True)
