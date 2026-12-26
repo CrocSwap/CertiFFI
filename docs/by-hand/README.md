@@ -38,6 +38,8 @@ Twelve complete examples of the long way are in [examples](examples), each with 
 | [one](examples/one) | saves `x19`, keeps a local number, restores both | the function's own stack |
 | [pick](examples/pick) | `return tab[x & 15];` | a constant table in the program file |
 | [bytesum](examples/bytesum) | one loop writes 8 bytes into an array on the stack, a second one adds them | a function that checks the stack guard of the compiler |
+| [put](examples/put) | `memcpy(to, from, n); return n;` | a call of memcpy. The result is CONDITIONAL, see [chapter 13](#13-a-call-of-memcpy-memset-or-memcmp-a-conditional-result) |
+| [fill](examples/fill) | `memset(p, c, n); return n;` | the same for memset, without a letter of its own |
 
 Pages for one subject each:
 
@@ -71,7 +73,7 @@ Don't change a check in the tool or in the library. If a command below refuses y
 - **You need the call, and the function has a name:** give `--callee NAME` to `paths` and `check` for each function that is reached, also through others. Each of them needs its own proof by hand. Then a call that you do not name is refused. For one that never comes back, for example `__stack_chk_fail`, give `--never NAME` too, to both commands: the ways to it are left out.
 - **You need only the part before or behind the call:** `--cut N`, where the call is instruction N. One way ends there and the next starts behind it. The step over the call is yours to prove.
 
-(The tool itself also accepts some calls, see [Several functions](../MATRIX.md#several-functions-and-calls-between-them).) Not supported here: with `--callee`, recursion, a call by a plain branch at the end, and a call to an address that has no name in the ELF file; and in every case calls and jumps through a register, vector instructions, and an instruction that the library has no rule for. `listing` or `paths` refuses these and says so.
+For memcpy, memset and memcmp of the C library see chapter 13. (The tool itself also accepts some calls, see [Several functions](../MATRIX.md#several-functions-and-calls-between-them).) Not supported here: with `--callee`, recursion, a call by a plain branch at the end, and a call to an address that has no name in the ELF file; and in every case calls and jumps through a register, vector instructions, and an instruction that the library has no rule for. `listing` or `paths` refuses these and says so.
 
 ### Before you stop
 
@@ -220,7 +222,7 @@ L=$(lake env printenv LEAN); P=$(lake env printenv LEAN_PATH)          # once, i
 cd work && LEAN_PATH=$P:$PWD $L OpenDoor/NAME/Proof.lean -o OpenDoor/NAME/Proof.olean
 ```
 
-Measured: `Paths.lean` took 10 to 250 seconds (the long ones have loops), `Proof.lean` 4 to 10, `Example.lean` 14 to 30. Lean needed up to 6 GB of memory.
+Measured: `Paths.lean` took 10 to 250 seconds (the long ones have loops), `Proof.lean` 4 to 10, `Example.lean` 14 to 30. Lean needed up to 6 GB of memory. `check --library` for `put` needed 8.1 GB: less than 4 GB of its own, the rest were files of the library. Lean's option `-M` counts both. `check` sets no such limit; if you set one, take `-M 12000`. We have not tried a computer with only 8 GB.
 
 **Compile less often.** In our trial, most of the computer's time went into compiling the same file again after an error, in one case 23 of 36 runs failed.
 
@@ -485,6 +487,7 @@ If you did not finish, say in the first sentence what is missing. An honest part
 | a proof takes minutes and no line is wrong | [slow-proofs.md](slow-proofs.md): six causes, each with its cure |
 | `object file … does not exist` | compile the file before it (chapter 5) |
 | `maximum number of heartbeats` | don't unfold everything. State one register at a time |
+| `(deterministic) timeout at whnf` at a whole theorem, or a file that takes minutes | often a `rfl` about one part of a state, for example `(path3.out image a).sp = a.sp`: Lean may compare the whole states. Run `python3 -B -m tools.open_door.states --function NAME --out work` after `paths`. It adds one small lemma for each part to `Paths.lean`, which `check` accepts, and the tactic `flat_NAME` that uses them. Then write `by flat_NAME` for `rfl`. It doesn't follow a register or memory that the step changes |
 | `sorryAx` in the axioms | an error further up. Repair the first error first |
 
 **Work like this:** compile, read all errors, begin with the first, since later ones can follow from it, and repair all that you understand before you compile again. Put `sorry` for the parts that you do later, and see that the rest holds. The check command refuses a file with `sorry`, so compile single files while you work. If a step doesn't move for an hour, go back to the example that is closest and compare line by line. If it still doesn't move, see whether you can prove a part ([Before you stop](#before-you-stop), point 4). Then report where you are.
@@ -492,3 +495,31 @@ If you did not finish, say in the first sentence what is missing. An honest part
 **If it can't be proved.** The reason can be your proof, your model or the program. Work out the result for a few small inputs by hand: from the request, from your model, and from the instructions. The model must say what the person ASKED FOR, so that a reader can compare it with the request. Don't change the model only to make the proof go through.
 
 If the program does something else than was asked for, stop and say so: give one input, what was asked for, and what the program returns. "There is no proof, and this is why" is a good result. If somebody else has to believe that the claim is wrong, prove that: [false-claim.md](false-claim.md).
+
+## 13. A call of memcpy, memset or memcmp: a CONDITIONAL result
+
+The code of these functions is in the C library, and nobody has proved it here. You can still prove your own function, if the statement says what it assumes about them. The result is then **conditional**, and you must say so in the first line to the person: "CONDITIONAL on memcpy: nobody has shown that the memcpy of this program does what the theorem assumes."
+
+What is assumed stands in `CertiFFI/Card/Entry/CallSafety/LibraryCalls.lean`: read `AssumedAt` and `memcpy` there first. In short: each call that your function really makes comes back, without a system call and without an interrupt on the way; it gives the result that the C standard describes; it keeps x19 to x29, the stack pointer, the lower halves of v8 to v15 and the page tables; in memory it changes only the target and `room` bytes below the stack pointer. `room` can be a number that you choose. In `put` it stays open: the theorem holds for every multiple of 16 for which the assumption is true.
+
+**When you can't use it.** The program must be linked with `-static`. In a dynamically linked program the first call may run the loader, and then the assumption is false. The tool refuses it. Other functions of the C library have no contract here.
+
+1. Files: `listing` as in chapter 5. For `paths` give a cut at each BL: `--cut 4` if instruction 4 is the `bl memcpy`. One way ends before the call, the next begins behind it.
+2. Statement: this is a statement of your own, see [chapter 4](#4-which-claim-text-fits) first. Copy `Owes` and `Puts` from [put/Proof.lean](examples/put/Proof.lean). It must have this form, with `plan`, `E` and `s` bound by `∀`:
+
+```lean
+∀ (plan : AccessPlan) (E : Env) (s : State) (room : Nat), Called code [] plan E s <|
+  room % 16 = 0 → AssumedAt Library.memcpy E room s memcpyPC [callPC] → StackGiven (32 + room) E s → … →
+  EndedLibrary [memcpyPC] none plan E s (Frame 32 s) fun t => …
+```
+
+   `memcpyPC` is the address in the BL, `[callPC]` the addresses of **all** BLs to it, in their order. 32 is the stack frame of `put`. `EndedLibrary` says nothing about memory by itself: write in the last part which bytes are as before.
+3. Proof: `Reached.start`, `.own (path0.body …)` up to the BL, `Reached.memcpy` for the call, `.own (path1.body …)` behind it, `.finish` for the return. At the BL you need x0 to x2 and the stack pointer; `Site.of`, `Source.ofEntry` and `Target.ofEntry` make the premises of the call from them. Behind it `Behind.saved` gives x19 to x29, `Behind.slot` a register that you saved in your frame, `Behind.same` all other memory. x1 to x18 and the flags are unknown there.
+4. Example: copy [put/Example.lean](examples/put/Example.lean). At the address of the call it puts a small memcpy of the library, `Own.memcpyCode`, for which the assumption is proved (`Own.memcpyAssumed`; `Own.memsetAssumed` for memset). Besides `runs` the check asks for `can_hold`: all premises and conditions can hold together. Its type is that of `result` with `False` for what is promised at the end, and `¬` in front.
+5. Check: `python3 -B -m tools.open_door.check --elf F --function NAME --dir work --library memcpy`. It compares the address and all BLs with the program file. Without `--library` it refuses the statement. The last lines begin with `CHECKED, CONDITIONAL on memcpy at 0x…, NOT A PASS`, and each assumption is printed as `ASSUMED, NOT PROVED`.
+
+If the program file has the code under another name, write `--library NAME=memcpy`. `--library` and `--callee` don't work together yet.
+
+Tell the person, besides the nine points of chapter 11: which function is assumed, at which address, how many bytes of stack it may use, or that this stays open, and that the example uses our own small memcpy, not the one in their program. The theorem says nothing about calls that Linux interrupts, about how long the function takes, or about what memcpy leaves in the vector registers, except the lower halves of v8 to v15.
+
+`examples/fill` is the same for memset; it has no letter of its own. For memcmp use `Reached.memcmp`: only the sign of the result is known. There is no example and no small memcmp in the library yet. For `can_hold` you would have to write and prove one.
