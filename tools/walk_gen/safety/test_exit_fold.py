@@ -9,7 +9,7 @@ from . import exit_witnesses
 from .exit_fold import _value_goal, analyze, emit_reduction
 from .exit_spec import Array, Scalar, Search
 from .exit_value import Joined, Test
-from .stated_names import modules, unstated
+from .stated_names import BOUNDS_RULE, modules, unstated
 
 NE, EQ = 1, 0
 
@@ -497,6 +497,11 @@ class JoinedTests(unittest.TestCase):
                 self.assertTrue(any(name.split(".")[-1] in n for n in unstated(*cut, given=given)), name)
         used = texts[1].replace("Exit.pickW", "Exit.pickQ")
         self.assertIn("Exit.pickQ", unstated(texts[0], used, *texts[2:], given=given))
+        # The local rule for bounds is let through letter by letter. Another one is read like the rest.
+        self.assertEqual(texts[0].count(BOUNDS_RULE), 1)
+        for new in (BOUNDS_RULE.replace("decide", "decideQ"), BOUNDS_RULE + "\nlocal macro_rules | `(tactic| other) => `(tactic| lemmaQ)"):
+            with self.subTest(rule=new):
+                self.assertTrue(any(n.endswith("Q") for n in unstated(texts[0].replace(BOUNDS_RULE, new), *texts[1:], given=given)))
 
     def test_refusals(self):
         L, bad = JoinedTests.L, []

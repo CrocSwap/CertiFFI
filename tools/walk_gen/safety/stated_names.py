@@ -38,6 +38,9 @@ Sail.BitVec.castWidth Sail.BitVec.updateSubrange Sail.BitVec.zeroExtend State Tr
 Vector.replicate Vector.setIfInBounds_eq_of_size_le absurd beq_iff_eq.mpr congrArg decide_eq_false decide_eq_true none seeReset some
 """.split())
 
+# The one local rule that certification.module writes. Its words are syntax, not names. Any other text is read as usual.
+BOUNDS_RULE = "local macro_rules | `(tactic| get_elem_tactic_extensible) => `(tactic| decide)"
+
 
 def modules(rows, plan):
     """The texts for one function, in the order of their imports. The examples may be missing."""
@@ -151,7 +154,7 @@ def unstated(*texts, given=()):
             if head == "open":
                 opened += [n.removeprefix("_root_.") for n in part.split()[1:]]
                 continue
-            if head in ("module", "public", "import", "set_option", "attribute"):
+            if head in ("module", "public", "import", "set_option", "attribute") or part.strip() == BOUNDS_RULE:
                 continue
             here = ".".join(filter(None, spaces)).split(".")
             roots = ["", *(".".join(here[:k + 1]) for k in range(len(here))), *opened]
