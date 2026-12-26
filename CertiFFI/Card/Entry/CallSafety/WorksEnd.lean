@@ -6,7 +6,9 @@ public import CertiFFI.Card.Entry.CallSafety.InterruptedClaim
 public import CertiFFI.Card.Entry.CallSafety.StepLimit
 
 /-! What follows from `Works` when the number of instructions is not named: every run without interruption ends with this result, and what holds when Linux
-interrupts the call. Both for every combination of blocks, arrays, stack and called functions. UNREVIEWED DRAFT, splice-eb69 (D4371). -/
+interrupts the call. Both for every combination of blocks, arrays, stack and called functions. Read whole by one AI agent that did not write it,
+26 December 2026: no fault found. That reader was not asked whether a file written to deceive could misuse these statements. For an interrupted call,
+nothing here promises that it returns. -/
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Entry.CallSafety.Claim.Memory
 open CertiFFI.Card.Entry.CallSafety CertiFFI.Card.Walk CertiFFI.Card.Walk.Region CertiFFI.Card.Walk.OpStep CertiFFI.Card.Entry.CallSafety.Claim
