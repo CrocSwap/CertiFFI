@@ -3875,12 +3875,117 @@ def c_tactic(root, mods):
     return v
 
 
+# ---------------------------------------------------------------- C-tests
+
+# Script tests that start Lean (five) or read a linked package (fidelity, ruling). C-tests does not run them; it names them on every run.
+TESTS_NOT_RUN = tuple(f"tools/test-{n}.py" for n in ("card-aux", "card-selector", "conditional", "fidelity", "image-closure",
+                                                   "ret-closure", "ruling"))
+TESTS_EXTRA = ("tools/ct_kernel/ct_listing_check_test.py",)     # a test by another name
+TEST_SECONDS = 900                                              # for one file, with room for a loaded machine
+# Files in which every test skips itself without a built library. A new one is red: a file must not go silent unseen.
+TESTS_ALL_SKIPPED = tuple(f"tools/walk_gen/safety/test_{n}.py" for n in ("accept", "accept_struct", "notes_compiled", "struct_claim"))
+SKIP_REASON = re.compile(r"build CertiFFI\.[\w.]+ first|needs Lean|no output file")      # any other reason is red
+
+
+def tool_tests(files):
+    """The Python test files of tools/: tools/**/test_*.py (unittest) and tools/**/test-*.py (scripts)."""
+    return sorted(f for f in files if f in TESTS_EXTRA or re.fullmatch(r"tools/(?:.*/)?test[_-][^/]*\.py", f))
+
+
+def unittest_result(out):
+    """(what is wrong or None, tests run, {reason: tests skipped}) from the output of `unittest -v` with exit code 0."""
+    last = next((l for l in reversed(out.splitlines()) if l.strip()), "no output")
+    ran = re.search(r"^Ran (\d+) tests? in ", out, re.M)
+    if not ran or not re.match(r"OK\b", last):          # an early exit with code 0 is no pass
+        return f"exit code 0, but no result of unittest: {last[:200]}", 0, {}
+    if int(ran[1]) == 0:                                # code 5 only since Python 3.12
+        return "runs no test", 0, {}
+    why = collections.Counter(re.findall(r"\.\.\. skipped ['\"](.*)['\"]$", out, re.M))
+    told = re.search(r"skipped=(\d+)", last)
+    if sum(why.values()) != (int(told[1]) if told else 0):
+        return f"skipped tests without a reason that can be read: {last[:200]}", 0, {}
+    other = [w for w in why if not SKIP_REASON.fullmatch(w)]
+    return f"skipped for a reason that is not in SKIP_REASON: {other[0]}" if other else None, int(ran[1]), why
+
+
+def run_test_file(tree, rel):
+    """(what is wrong or None, tests run, {reason: tests skipped}) of one test file, in a process group of its own."""
+    import signal
+    unit = os.path.basename(rel).startswith("test_")
+    # The tests of walk_gen name their package walk_gen, all others start from the root of the tree.
+    top = "tools" if rel.startswith("tools/walk_gen/") else ""
+    name = os.path.relpath(rel, top or ".")[:-3].replace("/", ".")
+    cmd = [sys.executable, "-B"] + (["-m", "unittest", "-v", name] if unit else [rel])
+    # No Lean and no lake on this PATH: a test that needs them skips itself.
+    env = {k: os.environ[k] for k in ("HOME", "TMPDIR") if k in os.environ}
+    env.update(PATH="/usr/bin:/bin", LC_ALL="C.UTF-8", PYTHONDONTWRITEBYTECODE="1", PYTHONPATH=os.path.join(tree, top))
+    r = subprocess.Popen(cmd, cwd=tree, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                         stderr=subprocess.STDOUT, start_new_session=True)
+    try:
+        out = r.communicate(timeout=TEST_SECONDS)[0].decode("utf-8", "replace")
+    except subprocess.TimeoutExpired:
+        os.killpg(r.pid, signal.SIGKILL)
+        r.communicate()
+        return f"no end after {TEST_SECONDS} s", 0, {}
+    last = next((l for l in reversed(out.splitlines()) if l.strip()), "no output")
+    if r.returncode:
+        named = re.findall(r"^(?:ERROR|FAIL): (\S+)", out, re.M)
+        return f"exit code {r.returncode}: {', '.join(named[:5]) or last[:200]}", 0, {}
+    if unit:
+        return unittest_result(out)
+    return None if out.strip() else "exit code 0, but no output", 0, {}     # each script says at its end what it checked
+
+
+def c_tests(root, mods):
+    """Every Python test file of tools/ passes, each in its own process, in a copy of the tracked files outside
+    the land tree. The copy has no .lake, so no built library and no packages. NOT SHOWN: the tests that skip
+    themselves there, the scripts of TESTS_NOT_RUN, whether a script that ends well has tested anything, the tests
+    under CertiFFI/Programs, and tools/test-hook-*.sh."""
+    import tempfile
+    from concurrent.futures import ThreadPoolExecutor
+    r = subprocess.run(["git", "-C", root, "ls-files", "-z"], capture_output=True)
+    if r.returncode:
+        return [f"C-tests: git ls-files failed: {r.stderr.decode('utf-8', 'replace').strip()[:200]}"]
+    files = [f for f in r.stdout.decode().split("\0") if f]
+    tests = tool_tests(files)
+    v = [f"{f}: listed in TESTS_NOT_RUN or TESTS_EXTRA, but not in the tree"
+         for f in (*TESTS_NOT_RUN, *TESTS_EXTRA) if f not in files]
+    v += [f"{f}: listed in TESTS_ALL_SKIPPED, but not run" for f in TESTS_ALL_SKIPPED if f not in tests or f in TESTS_NOT_RUN]
+    run = [f for f in tests if f not in TESTS_NOT_RUN]
+    if not run:
+        return v + ["C-tests: no test files under tools/"]
+    with tempfile.TemporaryDirectory(prefix="c-tests.") as tmp:
+        tree = os.path.join(os.path.realpath(tmp), "tree")
+        for f in files:
+            to = os.path.join(tree, f)
+            os.makedirs(os.path.dirname(to), exist_ok=True)
+            shutil.copy2(os.path.join(root, f), to, follow_symlinks=False)
+        cores = len(os.sched_getaffinity(0)) if hasattr(os, "sched_getaffinity") else 1
+        with ThreadPoolExecutor(min(4, cores)) as pool:
+            found = list(pool.map(lambda f: run_test_file(tree, f), run))
+    v += [f"{f}: {bad}" for f, (bad, _, _) in zip(run, found) if bad]
+    skipped = sum((collections.Counter(w) for _, _, w in found), collections.Counter())
+    v.append(f"INFO {len(run)} test files, {sum(n for _, n, _ in found)} tests, {sum(skipped.values())} of them skipped")
+    v += [f"INFO skipped {n}: {why}" for why, n in sorted(skipped.items(), key=lambda x: (-x[1], x[0]))]
+    for f, (bad, n, w) in zip(run, found):
+        silent = n > 0 and sum(w.values()) == n
+        if silent:
+            v.append(f"INFO every test skipped, shows nothing here: {f} ({n})")
+        if not bad and silent != (f in TESTS_ALL_SKIPPED):
+            v.append(f"{f}: " + ("every test skips itself, and the file is not in TESTS_ALL_SKIPPED" if silent
+                                 else "is in TESTS_ALL_SKIPPED, but runs tests; drop the row"))
+    v += [f"INFO script, green by its exit code and some output alone: {f}" for f in run if not os.path.basename(f).startswith("test_")]
+    v += [f"INFO not run (needs Lean or a package): {f}" for f in TESTS_NOT_RUN]
+    return v
+
+
 GATES = [("G-dep", g_dep), ("C-layer", c_layer), ("C-importall", c_importall), ("C-card", c_card),
          ("C-generic", c_generic), ("C-thin", c_thin), ("C-split", c_split), ("C-claim", c_claim), ("C-fixture", c_fixture), ("G-exec", g_exec),
          ("C-time", c_time), ("G-ledger", g_ledger), ("G-lock", g_lock),
          ("C-srcpin", c_srcpin), ("C-flow", c_flow), ("C-gen", c_gen), ("C-const", c_const),
          ("C-regress", c_regress), ("C-regen", c_regen), ("C-constraint", c_constraint),
-         ("C-evidence", c_evidence), ("C-release", c_release), ("C-level", c_level), ("C-ctkernel", c_ctkernel), ("C-tactic", c_tactic)]
+         ("C-evidence", c_evidence), ("C-release", c_release), ("C-level", c_level), ("C-ctkernel", c_ctkernel), ("C-tactic", c_tactic),
+         ("C-tests", c_tests)]
 # Doug D2589: release / claim-review checks. Not run on a land or master update; `gates.py --release` runs them
 # (they block a release cut). C-bridge is a coverage report (INFO only).
 RELEASE_GATES = [("C-imgbind", c_imgbind), ("C-wkind", c_wkind), ("C-fidelity", c_fidelity), ("C-cover", c_cover),
