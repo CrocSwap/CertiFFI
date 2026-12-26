@@ -40,7 +40,9 @@ may break a range and are then not covered. A pointer that is never aligned is n
 
 WHAT IT DOES NOT SAY.
 * Nothing about calls that break a condition of the header: a struct pointer that is NULL without `or null`, a written area that overlaps another one undeclared, a
-  value outside its range, memory that is not mapped yet. An array at NULL with 0 elements IS covered; with more, address 0 would have to be mapped.
+  value outside its range, memory that is not mapped yet. An array at NULL with 0 elements IS covered. With more elements, do not rely on it: its bytes
+  from address 0 on would have to be mapped. And in this claim a place counted from a NULL pointer, such as `after p 8`, has address 0 too, not 8; so two arrays
+  counted from one NULL pointer would both begin at address 0 and overlap.
 * Not that your calls meet the conditions, and not that the usual calls do. `satisfiable` shows ONE call. The check refuses known mistakes, not every misleading header.
 * Not that the header fits your C or Rust type, nor that the model is what you want.
 * Not that your program file holds these instructions. Lean does not know the file: the tool must compare the two.
@@ -50,10 +52,12 @@ WHAT IT DOES NOT SAY.
 The tool must say this in its pass message for the function at hand.
 
 WHAT A TOOL MUST REFUSE for now. `meet` with more than one `.same` entry: the check asks each entry alone, and two that hold at once can leave out calls
-that nobody is told about. For the same reason two or more struct pointers beside a written area, also pointers loaded from memory. And `Chained`, for
-lists: it has no header check.
+that nobody is told about. For the same reason every header for which `easy` (WorksMeet.lean) says `false`: there two struct pointers that may be equal, also
+pointers loaded from memory, could force a written area onto another one. For the rest the tool must name each pair in `doubtful` in its message. `Certified` asks
+neither question. And `Chained`, for lists: it has no header check. This is what a tool must do; it does not say that a tool does it already.
 
-`CertiFFI.Card.Tests.Works.Headers` has headers with the expected answer, among them the example above. No certificate uses this claim yet. -/
+`CertiFFI.Card.Tests.Works.Headers` has headers with the expected answer, among them the example above. The tool for functions that write one struct uses
+this claim. Its results are PROVISIONAL, not passes. -/
 @[expose] public noncomputable section
 open CertiFFI.Card.Entry.CallSafety CertiFFI.Card.Walk CertiFFI.Card.Walk.Region CertiFFI.Card.Walk.OpStep
 open CertiFFI.Card.Walk.CalleeFrame CertiFFI.Card.Rules.Release.Export
@@ -262,7 +266,9 @@ this array is declared with `.endAt r`.
 `anywhere n`: `n` numbers of 8 bytes that may start at any address, for loads of 8 bytes at a fixed offset. The elements are the bytes, 8 * n of them; the model
 gets the numbers with `words8`. See `alignedFor` for what is then not said.
 `given`: the claim says nothing here about the length; an equation in `allowed` would have to fix it. The header check refuses `given`.
-An array has no `or null`: at address 0 it is covered with 0 elements; with more, its bytes from address 0 on would have to be mapped. -/
+An array has no `or null`: at NULL it is covered with 0 elements. With more elements, do not rely on it: its bytes from address 0 on would have to be
+mapped. And in this claim a place counted from a NULL pointer, such as `after p 8`, has address 0 too, not 8; so two arrays counted from one NULL pointer would
+both begin at address 0 and overlap. -/
 inductive Length
   | fixed (n : Nat) | reg (r : Nat) | endAt (r : Nat) | sum (fixed : Nat) (terms : List (Nat × Nat))
   | stored (p : Place) (offset size : Nat)
