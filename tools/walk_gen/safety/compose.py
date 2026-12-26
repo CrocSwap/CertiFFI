@@ -74,6 +74,9 @@ class Program:
     returns: tuple
     inputs: dict | None
     byte_aligned_loads: frozenset[int] = frozenset()
+    open_frame: bool = False  # only tools.open_door: see loop_memory.OPEN_FRAME
+    separate: bool = False  # only tools.open_door: state each step for any earlier state, see compose_render.isolate
+    keep_flags: frozenset[int] = frozenset()  # only tools.open_door: these branches keep the flags, see BranchFlags.lean
 
     def arguments(self, path):
         """Positional names following the initial snapshot in pathN.body."""
@@ -100,6 +103,8 @@ def scalar_imports(program):
     imports = []
     if isinstance(program.skeleton, LocalLoop):
         imports.append("CertiFFI.Card.Entry.CallSafety.TransferOps")
+    if program.keep_flags:
+        imports.append("CertiFFI.Card.Walk.BranchFlags")
     if "nop" in tags:
         imports.append("CertiFFI.Card.Walk.OpStepNop")
     if tags & extra:

@@ -26,10 +26,12 @@ def alignment(row):
     return 16 if row.tag == "stpPre" else access(row)[1]
 
 
-def render(i, row, pre, post, scope):
+def render(i, row, pre, post, scope, byte_aligned=False):
     """Return new data binders, required facts, outgoing snapshot and one recorded step."""
     rn, lane, (rt, rt2), off, wb = access(row)
     tag = row.tag
+    if byte_aligned and tag != "ldp":
+        raise Unsupported("byte alignment requires LDP with an offset")
     wr = tag.startswith("st")
     bits, size = 8*lane, 2*lane
     g, sp, fl, view = (f"{pre}.{k}" for k in ("g", "sp", "fl", "V"))
@@ -44,7 +46,7 @@ def render(i, row, pre, post, scope):
     word = "X" if lane == 8 else "W"
     method = {"ldp": f"Ldp{word}", "stp": f"Stp{word}Half", "stpPre": "StpPre",
               "stpPost": "StpPost", "ldpPost": "LdpPostFlags", "ldpPre": "LdpPre"}[tag]
-    needs = [f"(span{i} : SpanAt {scope} {address} {size} {alignment(row)})"]
+    needs = [f"(span{i} : SpanAt {scope} {address} {size} {1 if byte_aligned else alignment(row)})"]
     stack = "(by intro h; contradiction)"
     if rn == 31:
         stack = f"stack{i}"

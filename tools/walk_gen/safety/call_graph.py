@@ -19,7 +19,7 @@ class Call:
     word: int
     tag: str      # bl, or jump for a tail call
     target: int   # absolute address
-    callee: str
+    callee: str | None    # None: the caller of `calls` named this address as one that is never reached
 
     @property
     def tail(self):
@@ -41,18 +41,22 @@ def _gap(name, word, tag, reason):
     return Gap(word, tag, "call", f"in {name}: {reason}")
 
 
-def calls(name, rows, pc, declared, symbols, chosen=lambda address: ()):
+def calls(name, rows, pc, declared, symbols, chosen=lambda address: (), never=frozenset()):
     """Resolve every call of one function.
 
     `declared` maps certified names to entry addresses. `symbols` maps entry
     addresses to all function names of the ELF, for the messages. `chosen` gives
-    the names behind the stub of a function that is picked at start (IFUNC).
+    the names behind the stub of a function that is picked at start (IFUNC). Calls of an address in `never` are kept
+    without a callee; only tools/open_door gives such addresses, and no proof goes over such a call.
     """
     entries = {address: callee for callee, address in declared.items()}
     found = []
     for word, tag, address in sites(rows, pc):
         if tag not in ("bl", "jump"):
             raise _gap(name, word, tag, f"conditional branch to {address:#x} outside the function")
+        if address in never:
+            found.append(Call(name, word, tag, address, None))
+            continue
         if tag == "bl" and word + 1 == len(rows):
             raise _gap(name, word, tag, "a call is the last instruction, so it would return past "
                                         "the end of the function")
@@ -75,6 +79,8 @@ def check(graph):
     def visit(name):
         path.append(name)
         for call in graph[name]:
+            if call.callee is None:
+                continue
             if call.callee in path:
                 cycle = " → ".join([*path[path.index(call.callee):], call.callee])
                 raise _gap(name, call.word, call.tag, f"recursive call {cycle}. Recursion is not covered: a "
@@ -89,7 +95,7 @@ def check(graph):
             visit(name)
     for name, found in graph.items():
         for call in found:
-            if position[call.callee] > position[name]:
+            if call.callee is not None and position[call.callee] > position[name]:
                 raise _gap(name, call.word, call.tag, f"calls {call.callee}, which is certified later. "
                                                       f"Move the certify line of {call.callee} before {name}")
 

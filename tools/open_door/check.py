@@ -13,6 +13,16 @@ OpenDoor.NAME.result, the example is OpenDoor.NAME.Example.runs. Exit status 0 m
   the form "if ..., then ...". Whether the statement says something useful about the code is for a reader to see;
 * both rest on the three standard axioms only.
 
+A function that calls others: give --callee NAME for each function that it reaches, also through other callees. Each
+needs its own four files in DIR. They are compiled in the same run, before those of the caller; the code of each is
+compared with the same program file, and each must pass this check itself. With callees, every statement must be
+one of the six claims of the library that take a list of called codes (Scalar, Calls, ArrayCalls, Memory.Works,
+Memory.Chained, Memory.Certified) about its own code, with no premises; the caller's list must be written out and
+hold every callee: `Calls 64 code [g.code] ...`, not `∀ plan E s, ...` and not a definition of your own around it.
+A call through a register (BLR, BR) is named in the output: the tool does not know where it leads.
+Without --callee each call is only named, in the first lines and at the end: its code was not compared. With --callee every
+function must be given, or named with --never as for paths: then it brings no files, and its calls are named in the same way.
+
 It is not a pass of the tool. Nothing here judges whether the statement says what was asked for.
 Lean runs commands in a file while it compiles it. So this script runs the code of the four files on your computer. It
 refuses the usual words for that, but don't use it on files from somebody whom you don't trust.
@@ -94,9 +104,36 @@ def strangers(folder):
     return [p for p in folder.rglob("*.olean*") if p.relative_to(folder).parts[0] != "OpenDoor"]
 
 
-def written(elf, name):
+def through_registers(data, name):
+    """The instructions of a function that call or jump to an address in a register (BLR, BR), by number."""
+    _, words = function(data, name)
+    rows, _ = listing.rows_of(name, words)
+    return [i for i, row in enumerate(rows) if row is not None and row.tag in ("br", "blr")]
+
+
+def register_lines(data, names):
+    return [f"Instruction {i} of {n} calls or jumps to an address in a register. The tool does not know where it leads, "
+            "and no code was compared for it." for n in names for i in through_registers(data, n)]
+
+
+def call_lines(name, gone):
+    """What a reader must know of the calls whose code was not compared. `gone` is the third result of paths.reached."""
+    out = [f"{'The function' if fn == name else 'The callee ' + fn} calls "
+           + (f"itself at instruction {i}." if fn in other.split(" or ") else f"{other} at instruction {i}. Its code was not compared.")
+           for (fn, i), (other, _) in sorted(gone.items(), key=lambda x: (x[0][0] != name, x[0]))]
+    if out:
+        out.append("The statement says something about runs that come to such a call only if it names the code of the called function "
+                   "or assumes what that function does. Look for this in the statement. "
+                   "The statement says nothing about an input that its conditions leave out, not even that the program stops.")
+    return out
+
+
+def written(elf, name, loose=()):
     """What listing.py writes for this function, and the alignment of each access in it."""
-    _, text = listing.describe(elf, name)
+    try:
+        _, text = listing.describe(elf, name, loose)
+    except ValueError as exc:
+        raise SystemExit(f"ERROR: {exc}") from None
     if text is None:
         raise SystemExit("ERROR: the library has no name for an instruction of this function, so there is no listing")
     count, = map(int, re.findall(r"^  count := (\d+)$", text, re.M))
@@ -116,11 +153,13 @@ def data_line(elf, name):
     return f"The code takes addresses in the program file ({where}). No data bytes were compared."
 
 
-def judge(command, folder, name, address, words, widths):
+def judge(command, folder, name, address, words, widths, callees=()):
     if found := strangers(folder):
         raise SystemExit(f"NOT CHECKED: {found[0]} is a compiled file outside OpenDoor/. Remove it")
+    more = [f"{c}:{a}:{','.join(map(str, ws))}:{','.join(map(str, xs))}:proved"
+            for c, a, ws, xs, p in callees]
     status, text = run([*command, "--run"], folder, ROOT / "tools/open_door/judge.lean", name, str(folder), str(address),
-                       ",".join(map(str, words)), ",".join(map(str, widths)))
+                       ",".join(map(str, words)), ",".join(map(str, widths)), *more)
     try:
         result = json.loads(text.strip().splitlines()[-1])
     except (IndexError, ValueError):
@@ -135,17 +174,42 @@ def main():
     parser.add_argument("--elf", required=True, type=pathlib.Path)
     parser.add_argument("--function", required=True)
     parser.add_argument("--dir", required=True, type=pathlib.Path)
+    parser.add_argument("--any-address", action="append", default=[], type=int, metavar="N", help="the same numbers as for listing and paths")
+    parser.add_argument("--callee", action="append", default=[], metavar="NAME",
+                        help="a function that this one reaches, with its own proof by hand in DIR; the deepest first")
+    parser.add_argument("--never", action="append", default=[], metavar="NAME", help="the same names as for paths")
     parser.add_argument("--lean", help="a command that runs lean with DIR on its search path, in place of lake")
     opts = parser.parse_args()
     folder, name = opts.dir.resolve(), opts.function
     if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", name):
         raise SystemExit("ERROR: --function: letters, digits and _ only")
     data = opts.elf.read_bytes()
+    names = list(opts.callee)
+    for c in names:
+        if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", c) or c == name or names.count(c) > 1:
+            raise SystemExit(f"ERROR: --callee {c}: letters, digits and _ only, once, and not the function itself")
+    # The order of paths: what each one reaches comes before it.
+    from tools.open_door import paths
+    order, _, gone = paths.reached(opts.elf, name, names, opts.never)
+    unknown = call_lines(name, gone)
+    if unknown:
+        print("\n".join(unknown) + "\n", flush=True)
+    callees, files = [], []
+    for c in order:
+        at, ws = function(data, c)
+        some = sources(folder, c)
+        own, xs = written(opts.elf, c)
+        if some[0].read_text(encoding="utf-8") != own:
+            raise SystemExit(f"NOT CHECKED: {some[0].relative_to(folder)} is not what `listing` writes for this program file. Run `listing` again"
+                             " without --any-address: that option is for the function itself, not for the functions it calls")
+        callees.append((c, at, ws, xs, True))
+        files += some
     address, words = function(data, name)
-    files = sources(folder, name)
-    text, widths = written(opts.elf, name)
-    if files[0].read_text(encoding="utf-8") != text:
-        raise SystemExit(f"NOT CHECKED: {files[0].relative_to(folder)} is not what `listing` writes for this program file. Run `listing` again")
+    mine = sources(folder, name)
+    files += mine
+    text, widths = written(opts.elf, name, opts.any_address)
+    if mine[0].read_text(encoding="utf-8") != text:
+        raise SystemExit(f"NOT CHECKED: {mine[0].relative_to(folder)} is not what `listing` writes for this program file. Run `listing` again, and give both the same --any-address")
     command = opts.lean.split() if opts.lean else lean_command(folder)
     for file in files:
         # Nothing that an earlier run left behind may count.
@@ -157,18 +221,37 @@ def main():
         if status:
             print(text)
             raise SystemExit("NOT CHECKED: Lean does not accept this file")
-    result = judge(command, folder, name, address, words, widths)
+    result = judge(command, folder, name, address, words, widths, callees)
     print(f"\nTHE STATEMENT, OpenDoor.{name}.result:\n{result['statement']}\n\nWHAT IT USES FROM THE FILES:")
     print("\n".join(result["definitions"]) or "none")
-    print(f"\nTHE EXAMPLE, OpenDoor.{name}.Example.runs:\n{result['example']}\n\nAXIOMS: {', '.join(result['axioms']) or 'none'}")
+    for other in result.get("callees", []):
+        print(f"\nTHE STATEMENT OF A CALLEE, {other['theorem']}, checked in the same way:\n{other['statement']}")
+    print(f"\nTHE EXAMPLE, {result.get('example_name', f'OpenDoor.{name}.Example.runs')}:\n{result['example']}\n\nAXIOMS: {', '.join(result['axioms']) or 'none'}")
     claim = (f"The statement applies {result['claim']} of the library. It holds only under the conditions of that claim. "
              "Read \"What a pass means and assumes\" in docs/MATRIX.md." if result["claim"] else
              "The statement is not one of the library's claims about this code. Nobody has checked what it leaves out.")
-    print(f"\nCHECKED, NOT A PASS: a new kernel accepts the proof of the statement above. Nobody has compared the statement "
-          f"with the request.\n{claim}\nThe statement names OpenDoor.{name}.code. The kernel has compared this code with the "
-          f"{len(words)} instructions at {address:#x} that this script read from the program file, sha256 {hashlib.sha256(data).hexdigest()}.")
-    if line := data_line(opts.elf, name):
-        print(line)
+    if not callees:
+        print(f"\nCHECKED, NOT A PASS: a new kernel accepts the proof of the statement above. Nobody has compared the statement "
+              f"with the request.\n{claim}\nThe statement names OpenDoor.{name}.code. The kernel has compared this code with the "
+              f"{len(words)} instructions at {address:#x} that this script read from the program file, sha256 {hashlib.sha256(data).hexdigest()}.")
+        for line in register_lines(data, [name]):
+            print(line)
+    else:
+        print(f"\nCHECKED, NOT A PASS: a new kernel accepts the proof of the statement above"
+              f". Nobody has compared the statement with the request.\n{claim}\nThe kernel has compared the code of these "
+              f"functions with the program file, sha256 {hashlib.sha256(data).hexdigest()}:")
+        for c, at, ws, _, _ in [(name, address, words, widths, True), *callees]:
+            print(f"  {c} at {at:#x}, {len(ws)} instructions")
+        for line in register_lines(data, [name, *(c for c, *_ in callees)]):
+            print(line)
+        print("A statement can also speak of code in other ways. That code was not compared. Read the statement.")
+    for fn in (name, *(c for c, *_ in callees)):
+        if line := data_line(opts.elf, fn):
+            print(line if fn == name else line.replace("The code takes", f"The code of {fn} takes", 1))
+    if unknown:
+        print("\n".join(unknown))
+    if opts.any_address:
+        print(f"Loads at any address: {', '.join(map(str, sorted(set(opts.any_address))))}. Nothing is said about the alignment of these accesses.")
 
 
 if __name__ == "__main__":

@@ -11,7 +11,7 @@ import tempfile
 import unittest
 
 from ..walk_gen.safety.loader import PAGE_SIZES
-from . import index, listing
+from . import index, listing, paths
 
 ROOT = Path(__file__).resolve().parents[2]
 ADD, RET, NOP = 0x8B010000, 0xD65F03C0, 0xD503201F       # add x0, x0, x1; ret; nop
@@ -60,7 +60,8 @@ class OpenDoorTests(unittest.TestCase):
                 if re.search(r"\(f : Code\)", head) and head.rstrip().endswith("Prop"):
                     found.add(name)
         found -= {"Called", "ReadsBlocks.Satisfiable"}  # Parts of a claim, not one.
-        self.assertEqual(found, set(self.forms(ADD, RET)))
+        self.assertIn("structure Certified (f : Code)", (folder / "Works.lean").read_text(encoding="utf-8"))
+        self.assertEqual(found | {"Works"}, set(self.forms(ADD, RET)))
 
     def test_numbers_only(self):
         self.assertEqual({"Scalar", "Exact"}, self.possible(ADD, RET))
@@ -68,17 +69,97 @@ class OpenDoorTests(unittest.TestCase):
 
     def test_one_load(self):                                        # ldr x0, [x0, #8]
         got = self.possible(0xF9400400, RET)
-        self.assertEqual({"Tables", "ReadsBlocks"}, got)            # An array may be empty, but this always reads.
+        self.assertEqual({"Tables", "ReadsBlocks", "Works"}, got)            # An array may be empty, but this always reads.
 
-    def verdict(self, form, *words):
-        report, _ = self.describe(*words)
+    def verdict(self, form, *words, **rest):
+        report, _ = self.describe(*words, **rest)
         return next((x["fits"], " ".join(x["why"] + x["must_check"])) for x in report["forms"] if x["form"].endswith("." + form))
 
     def test_store_of_an_argument_must_not_change_the_new_contents(self):    # str x1, [x0, #8]
-        self.assertEqual({"InPlace"}, self.possible(0xF9000401, RET))
+        self.assertEqual({"InPlace", "Works"}, self.possible(0xF9000401, RET))
         self.assertIn("Nothing of another argument may be left in what instruction 0 stores", self.verdict("InPlace", 0xF9000401, RET)[1])
         # ldr w2, [x0]; bfi x1, x2, #0, #32; str w1, [x0]; ret: x1 is only in bits that are not stored.
         self.assertEqual("possible", self.verdict("InPlace", 0xB9400002, 0xB3407C41, 0xB9000001, RET)[0])
+
+    def test_works_takes_followed_pointers_and_paths_without_a_return(self):
+        followed = 0xF9400001, 0xF9400020, RET                       # ldr x1, [x0]; ldr x0, [x1]; ret
+        self.assertEqual({"Works"}, self.possible(*followed))
+        self.assertIn("(place .stored): instruction 1 uses one", self.verdict("Works", *followed)[1])
+        self.assertNotIn(".stored", self.verdict("Works", 0xF9400400, RET)[1])
+        self.assertEqual("weaker", self.verdict("Works", ADD, RET)[0])
+        # adrp x1, the next page; ldr x0, [x1]; ret
+        self.assertEqual("no", self.verdict("Works", 0xB0000001, 0xF9400020, RET)[0])
+        # adrp x1, the next page; ldr x0, [x1, x0, lsl #3]; ret: a table of the program file, the index is an argument
+        fits, why = self.verdict("Works", 0xB0000001, 0xF8607820, RET)
+        self.assertEqual("no", fits)
+        self.assertIn("instruction 1 uses a place in the program file", why)
+        self.assertEqual("no", self.verdict("Works", 0xB0000001, 0x8B000021, 0xF9400020, RET)[0])   # the same with add x1, x1, x0
+        # ldr x1, [sp, #8]; ldr x0, [x1]; ret
+        self.assertIn("keeps an address on its stack", self.verdict("Works", 0xF94007E1, 0xF9400020, RET)[1])
+        self.assertEqual("no", self.verdict("Works", 0xF9400120, RET)[0])        # ldr x0, [x9]
+        self.assertIn("only fills", self.verdict("Works", 0xF900011F, RET)[1])   # str xzr, [x8]
+        self.assertEqual("no", self.verdict("Works", 0x14000000)[0])             # b to itself: no return
+        # cbz x0, 2; ret; bl to another function, which never returns
+        fits, why = self.verdict("Works", 0xB4000040, RET, 0x94000001, others={"g": (RET,)})
+        self.assertEqual("possible", fits)
+        self.assertIn("shuts out the path that runs past the end", why)
+
+    def test_an_index_does_not_make_a_place_in_the_program_file_an_argument(self):
+        table = 0xB0000001, 0xF8607820, RET                          # adrp x1; ldr x0, [x1, x0, lsl #3]; ret
+        added = 0xB0000001, 0x8B000021, 0xF9400020, RET              # adrp x1; add x1, x1, x0; ldr x0, [x1]; ret
+        for words in (table, added):
+            self.assertEqual(set(), self.possible(*words))
+            for form in ("Tables", "ReadsBlocks"):
+                self.assertIn("starts from a place in the program file", self.verdict(form, *words)[1])
+        # ldr x0, [x0, x1, lsl #3]; ret: two arguments
+        self.assertLessEqual({"Tables", "ReadsBlocks", "Works"}, self.possible(0xF8617800, RET))
+        # ldr x2, [x0]; ldr x0, [x1, x2, lsl #3]; ret: the index comes from memory
+        nested = 0xF9400002, 0xF8627820, RET
+        self.assertLessEqual({"Tables", "Works"}, self.possible(*nested))
+        self.assertIn("only the index, not the pointer: instruction 1 uses it", self.verdict("Tables", *nested)[1])
+        self.assertNotIn("only the index", self.verdict("Tables", 0xF8617800, RET)[1])
+        # ldr x1, [x0]; ldr x0, [x1, x2, lsl #3]; ret: p->data[i], and only Works can say it
+        behind = 0xF9400001, 0xF8627820, RET
+        self.assertEqual("possible", self.verdict("Works", *behind)[0])
+        self.assertNotIn("only the index", self.verdict("Works", *behind)[1])
+        self.assertIn("only the index", self.verdict("Tables", *behind)[1])
+
+    def test_every_origin_of_an_address_alone_and_beside_an_argument(self):
+        # x19 is argument x1, and x9 the value of the given origin. Then a load or a store at x9, or at x9 + 8 * x19.
+        keep = 0xAA0103F3                                            # mov x19, x1
+        origins = {"program": (0xB0000009,),                         # adrp x9
+                   "memory": (0xF9400269,),                          # ldr x9, [x19]
+                   "call": (0x94000004, 0xAA0003E9),                 # bl g; mov x9, x0
+                   "argument": (0xAA0203E9,)}                        # mov x9, x2
+        loads = {"alone": 0xF9400120, "beside": 0xF8737920}          # ldr x0, ...
+        stores = {"alone": 0xF900013F, "beside": 0xF833793F}         # str xzr, ...
+        # (does the older text fit, does it ask for the index), then the same for Works
+        expected = {("program", "alone"): ("no", "no", ""), ("program", "beside"): ("no", "no", ""),
+                    ("memory", "alone"): ("no", "possible", "place .stored"), ("memory", "beside"): ("possible", "possible", "place .stored"),
+                    ("call", "alone"): ("no", "no", ""), ("call", "beside"): ("no", "possible", "the result of a call is only the index"),
+                    ("argument", "alone"): ("possible", "possible", ""), ("argument", "beside"): ("possible", "possible", "")}
+        for older, accesses in (("Tables", loads), ("InPlace", stores)):
+            for (origin, how), (old, works, words) in expected.items():
+                with self.subTest(older, origin=origin, how=how):
+                    code = (keep, *origins[origin], accesses[how], RET)
+                    others = {"g": (RET,)} if origin == "call" else None
+                    if origin == "call":                             # `bl` counts from its own place to the end of f.
+                        code = (keep, 0x94000000 | len(code) - 1, *code[2:])
+                    report, _ = self.describe(*code, others=others)
+                    found = {x["form"].rsplit(".", 1)[1]: x for x in report["forms"]}
+                    self.assertEqual((old, works), (found[older]["fits"], found["Works"]["fits"]))
+                    text = " ".join(found["Works"]["must_check"])
+                    self.assertIn(words, text)
+                    self.assertEqual(origin == "call" and works == "possible", "only the index" in text)
+                    self.assertEqual((origin, how) == ("memory", "beside"), "only the index" in " ".join(found[older]["must_check"]))
+
+    def test_a_call_may_give_the_index_but_not_the_pointer(self):
+        # bl g; ldr x0, [x19, x0, lsl #3]; ret, and without x19. x19 is no argument, so x1 is first moved there.
+        index = 0xAA0103F3, 0x94000003, 0xF8607A60, RET              # mov x19, x1; bl g; ldr x0, [x19, x0, lsl #3]; ret
+        fits, why = self.verdict("Works", *index, others={"g": (RET,)})
+        self.assertEqual("possible", fits)
+        self.assertIn("only the index", why)
+        self.assertEqual("no", self.verdict("Works", 0x94000003, 0xF9400000, RET, others={"g": (RET,)})[0])
 
     def test_the_end_address_is_no_second_array(self):
         # cmp x0, x1; b.eq 5; ldr x2, [x0]; ldur x3, [x1, #-8]; add x0, x2, x3; ret
@@ -148,8 +229,8 @@ class OpenDoorTests(unittest.TestCase):
         self.assertIn("x18", report["instructions"][0]["writes"])
         self.assertNotIn("x19", report["instructions"][0]["writes"])
 
-    def test_loaded_pointer_has_no_claim_text(self):                # ldr x0, [x0]; ldr x0, [x0]
-        self.assertEqual(set(), self.possible(0xF9400000, 0xF9400000, RET))
+    def test_a_loaded_pointer_has_only_works(self):                # ldr x0, [x0]; ldr x0, [x0]
+        self.assertEqual({"Works"}, self.possible(0xF9400000, 0xF9400000, RET))
 
     def test_loop_over_an_array(self):
         # cbz x1, 6; ldrb w3, [x0], #1; add x2, x2, x3; subs x1, x1, #1; b.ne 1; mov x0, x2; ret
@@ -168,6 +249,55 @@ class OpenDoorTests(unittest.TestCase):
         self.assertEqual([dict(index=1, address=PC + 16, names=["g"], tail=False)], report["calls"])
         self.assertIn("if i = 0 then 16 else if i = 2 then 8 else 1", text)
         self.assertEqual(["sp"], report["accesses"][0]["address_from"])
+
+    def test_steps_after_sub_sp_are_stated_for_any_state(self):
+        def parts(*words, cuts=()):
+            with tempfile.TemporaryDirectory() as folder:
+                path = Path(folder) / "p.elf"
+                path.write_bytes(program({"f": words}))
+                text = paths.write(path, "f", list(cuts), folder)[1].read_text()
+            return re.findall(r"  have part(\d+) \(a : StateSnap\)", text)
+        down, up = 0xD10043FF, 0x910043FF                          # sub sp, sp, #16; add sp, sp, #16
+        # mov x1, #1; add x2, sp, #8; nop; ldr x0, [x2]; add x0, x0, x1. No store through SP. Without `part` Lean ends with
+        # "maximum recursion depth" at mov.
+        self.assertEqual(list("0123456"), parts(down, 0xD2800021, 0x910023E2, NOP, 0xF9400040, ADD, up, RET))
+        # mov x1, #1; cut: add x0, x0, x1; subs x2, x2, #1; b.ne cut. A loop: the ways 0 1, 2 3 4 and 2 3 4 5.
+        self.assertEqual(list("012342345"), parts(down, 0xD2800021, ADD, 0xF1000442, 0x54FFFFC1, up, RET, cuts=[2]))
+        # A load or store can move SP, too. str x19, [sp, #-16]! or stp x29, x30, [sp, #-16]!, the same loop, then ldr or ldp.
+        for save, restore in ((0xF81F0FF3, 0xF84107F3), (0xA9BF7BFD, 0xA8C17BFD)):
+            self.assertEqual(list("012342345"), parts(save, 0xD2800021, ADD, 0xF1000442, 0x54FFFFC1, restore, RET, cuts=[2]))
+        self.assertEqual(list("012"), parts(0xF84107E1, ADD, NOP, RET))    # ldr x1, [sp], #16
+        # SP stays: the text is as before. The second one is add x2, sp, #8; add x0, x0, x1.
+        self.assertEqual([], parts(ADD, NOP, ADD, RET))
+        self.assertEqual([], parts(0x910023E2, ADD, RET))
+
+    def test_branches_keep_flags_that_are_read_behind_them(self):
+        def text(*words, cuts=()):
+            with tempfile.TemporaryDirectory() as folder:
+                path = Path(folder) / "p.elf"
+                path.write_bytes(program({"f": words}))
+                return paths.write(path, "f", list(cuts), folder)[1].read_text()
+        # cmp x0, x1; BRANCH to the last two; mov x0, x3; ret; csel x0, x0, x1, lt; ret
+        cmp, rest = 0xEB01001F, (0xAA0303E0, RET, 0x9A81B000, RET)
+        for rule, word in (("Cbnz", 0xB5000062), ("Cbz", 0xB4000062), ("Tbz", 0x36180062), ("Tbnz", 0x37180062)):
+            with self.subTest(rule):
+                kept = text(cmp, word, *rest)
+                self.assertIn(f"KeepFlags.step{rule}Timed", kept)
+                self.assertIn("public import CertiFFI.Card.Walk.BranchFlags\n", kept)
+                self.assertIn("abbrev checkedWords : List Nat := [0, 1, 2, 4]", kept)
+                # `none` stays only in the state at the entry, which knows nothing about the flags. No way asks for a proof about them.
+                self.assertNotIn("fl := none", kept)
+                self.assertNotIn("(flags", kept)
+                # A comparison behind the branch, or no reader: the text is as before.
+                for plain in (text(word, *rest[:2], cmp, *rest[2:]), text(cmp, word, *rest[:2], ADD, RET)):
+                    self.assertNotIn("BranchFlags", plain)
+                    self.assertNotIn("KeepFlags", plain)
+        # A cut between the branch and csel changes nothing: the state at the cut has the flags.
+        self.assertIn("KeepFlags.stepCbnzTimed", text(cmp, 0xB5000062, *rest, cuts=[4]))
+        # b to the next instruction, or stp x29, x30, [sp, #-16]!, before csel. Their rules forget the flags, so the tool stops.
+        for word in (0x14000001, 0xA9BF7BFD):
+            with self.assertRaisesRegex(SystemExit, r"instruction 2 \(csel\) reads flags that were set before instruction 1 "):
+                text(cmp, word, 0x9A81B000, RET)
 
     def test_registers_and_data(self):
         report, _ = self.describe(0xF9400400, RET)

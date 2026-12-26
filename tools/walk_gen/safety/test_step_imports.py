@@ -54,7 +54,8 @@ class Imports(unittest.TestCase):
             with self.subTest(tag):
                 step = loop_memory.step(row, 0, pre="t", post="u", address="a", addr_eq="e", span="s", perm="p", stack="k",
                                         data="d" if tag.startswith("ld") else None)
-                program = SimpleNamespace(blocks=[SimpleNamespace(steps=[SimpleNamespace(tag=tag)])], skeleton=None)
+                program = SimpleNamespace(blocks=[SimpleNamespace(steps=[SimpleNamespace(tag=tag)])], skeleton=None,
+                                          keep_flags=frozenset())
                 known = always | reach(compose.scalar_imports(program))
                 for theorem in re.findall(r"\bstep\w*Timed\b", step):
                     self.assertTrue(defined[theorem] & known, theorem)

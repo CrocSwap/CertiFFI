@@ -12,7 +12,11 @@ from unittest import mock
 
 from . import check, paths
 from .test_open_door import ADD, PC, RET, program
+from walk_gen.encodings import decode
+from walk_gen.kernel_encodings import ALL_ENCODINGS as ENCODINGS
+from walk_gen.safety import loop_memory
 
+LDRW, LDP, LDRPOST, LDUR = 0xB9400000, 0xA9400001, 0xF8408401, 0xB8401000  # ldr w0, [x0]; ldp x1, x0, [x0]; ldr x1, [x0], #8; ldur w0, [x0, #1]
 SUBS, BNE = 0xF1000400, 0x54FFFFE1                       # subs x0, x0, #1; b.ne to the instruction before
 
 
@@ -120,6 +124,364 @@ class DataLineTests(unittest.TestCase):
             self.assertEqual(check.data_line(elf, "one"),
                              "The code takes addresses in the program file (instruction 1). No data bytes were compared.")
             self.assertIn("(instructions 0 and 2)", check.data_line(elf, "two"))
+
+
+class StackTests(unittest.TestCase):
+    def test_one_register_on_the_stack_asks_for_the_alignment_of_sp(self):    # str x0, [sp, #8]; ldr x0, [sp, #8]
+        with tempfile.TemporaryDirectory() as folder:
+            elf = Path(folder) / "p.elf"
+            elf.write_bytes(program({"f": (0xF90007E0, 0xF94007E0, RET), "narrow": (0xB9000FE0, RET)}))
+            text = paths.write(elf, "f", [], folder)[1].read_text(encoding="utf-8")
+            self.assertIn("(stack0 : stackOK t.sp 31)", text)
+            self.assertRegex(text, r"\(stack1 : stackOK .*\.sp 31\)")
+            text = paths.write(elf, "narrow", [], folder)[1].read_text(encoding="utf-8")    # str w0, [sp, #12]
+            self.assertIn("(stack0 : stackOK t.sp 31)", text)
+            self.assertRegex(text, r"\(span0 : SpanAt P .* 4 4\)")
+
+    def test_a_saved_register_moves_sp_and_asks_for_its_alignment(self):
+        with tempfile.TemporaryDirectory() as folder:
+            elf = Path(folder) / "p.elf"
+            elf.write_bytes(program({"one": (0xF81E0FF3, 0xF84207F3, RET),      # str x19, [sp, #-32]!; ldr x19, [sp], #32
+                                     "half": (0xB81F0FF3, 0xB84107F3, RET),     # str w19, [sp, #-16]!; ldr w19, [sp], #16
+                                     "last": (0xF8100FF3, RET),                 # -256, the largest distance there is
+                                     "zero": (0xF81F0FFF, RET), "zero_back": (0xF84107FF, RET),    # xzr, which has the number of SP
+                                     "same": (0xF81F0C21, RET),                 # str x1, [x1, #-16]!
+                                     "other": (0xF81F0C20, RET)}))              # str x0, [x1, #-16]!
+            text = paths.write(elf, "one", [], folder)[1].read_text(encoding="utf-8")
+            self.assertIn("(stack0 : stackOK t.sp 31)", text)
+            self.assertRegex(text, r"\(stack1 : stackOK .*\.sp 31\)")
+            self.assertIn("BitVec.ofInt 64 (-32)", text)
+            text = paths.write(elf, "half", [], folder)[1].read_text(encoding="utf-8")
+            self.assertIn("(stack0 : stackOK t.sp 31)", text)
+            self.assertRegex(text, r"\(span0 : SpanAt P .* 4 4\)")
+            self.assertIn("BitVec.ofInt 64 (-256)", paths.write(elf, "last", [], folder)[1].read_text(encoding="utf-8"))
+            for name in ("zero", "zero_back", "same", "other"):
+                with self.subTest(name), self.assertRaises(ValueError):
+                    paths.write(elf, name, [], folder)
+
+    def test_the_generator_still_refuses_what_only_the_open_door_takes(self):
+        for word in (0xF81E0FF3, 0xF84207F3, 0xB9000FE0, 0xB9400FE0):
+            row = decode("f", 0, word, ENCODINGS)
+            for frame in (False, True):
+                with self.subTest(hex(word), frame=frame), self.assertRaises(ValueError):
+                    loop_memory.access(row, frame=frame)
+            loop_memory.access(row, frame=loop_memory.OPEN_FRAME)
+
+
+class AnyAddressTests(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.dir = Path(folder.name).resolve()
+        self.elf = self.dir / "p.elf"
+        self.elf.write_bytes(program({"w": (LDRW, RET), "pair": (LDP, RET), "post": (LDRPOST, RET), "off": (LDUR, RET)}))
+
+    def steps(self, name, loose):
+        return paths.write(self.elf, name, [], self.dir, loose)[1].read_text(encoding="utf-8")
+
+    def test_the_condition_on_the_address_goes_only_when_asked(self):
+        for name, size, align in ("w", 4, 4), ("pair", 16, 8), ("post", 8, 8):
+            with self.subTest(name):
+                self.assertRegex(self.steps(name, []), rf"\(span0 : .* {size} {align}\)")
+                loose = self.steps(name, [0])
+                self.assertRegex(loose, rf"\(span0 : .* {size} 1\)")
+                self.assertNotIn("(span0).aligned", loose)
+
+    def test_the_listing_names_the_exception(self):
+        text, widths = check.written(self.elf, "w", [0])
+        self.assertEqual(widths, [1, 1])
+        self.assertNotIn("theorem aligned : code.aligned", text)
+        self.assertIn("if i ∈ [0] then width i == 1", text)
+        self.assertIn("theorem aligned_except :", text)
+        self.assertEqual(check.written(self.elf, "w")[1], [4, 1])
+        self.assertIn("theorem aligned : code.aligned", check.written(self.elf, "w")[0])
+
+    def test_other_instructions_are_refused(self):
+        for name, number, why in ("off", 0, "(ldur) is not a load"), ("w", 1, "(ret) is not a load"), ("w", 2, "instructions 0 to 1"), ("w", -1, "instructions 0 to 1"):
+            with self.subTest(name=name, number=number):
+                with self.assertRaises(ValueError) as stop:
+                    self.steps(name, [number])
+                self.assertIn(why, str(stop.exception))
+                with self.assertRaises(SystemExit):
+                    check.written(self.elf, name, [number])
+
+
+
+
+def bl(at, to):
+    """bl from word `at` to word `to`, both counted from PC in the program file."""
+    return 0x94000000 | ((to - at) & 0x3FFFFFF)
+
+
+def laid(functions, aliases=None):
+    """The program with these functions, where a word ("bl", NAME) is a call of NAME. `aliases` gives a function a
+    second name, {ALIAS: NAME}, as a second symbol with the same address and size."""
+    start, at = {}, 0
+    for name, words in functions.items():
+        start[name], at = at, at + len(words)
+    data = program({name: tuple(bl(start[name] + i, start[w[1]]) if isinstance(w, tuple) else w
+                                for i, w in enumerate(words)) for name, words in functions.items()})
+    if not aliases:
+        return data
+    # The same file with more symbols: rebuilt by program() with the alias as a function of its own, then its address
+    # and size set to those of NAME.
+    names = list(functions) + list(aliases)
+    data = bytearray(program({name: tuple(bl(start[name] + i, start[w[1]]) if isinstance(w, tuple) else w
+                                          for i, w in enumerate(words)) for name, words in functions.items()} |
+                             {a: (RET,) for a in aliases}))
+    shoff, = struct.unpack_from("<Q", data, 0x28)
+    symoff, symsize = struct.unpack_from("<QQ", data, shoff + 2 * 64 + 24)
+    for k, alias in enumerate(aliases, start=len(functions) + 1):
+        target = aliases[alias]
+        struct.pack_into("<QQ", data, symoff + 24 * k + 8, PC + 4 * start[target], 4 * len(functions[target]))
+    return bytes(data)
+
+
+class CallTests(unittest.TestCase):
+    """Calls between functions: which ones paths asks for, and what check gives to judge.lean."""
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.dir = Path(folder.name).resolve()
+
+    def elf(self, functions, aliases=None):
+        path = self.dir / "p.elf"
+        path.write_bytes(laid(functions, aliases))
+        return path
+
+    def refused(self, *args):
+        with self.assertRaises(SystemExit) as stop:
+            paths.reached(*args)
+        return str(stop.exception)
+
+    def test_every_reached_function_must_be_named_and_nothing_else(self):
+        elf = self.elf({"h": (ADD, RET), "g": (("bl", "h"), RET), "f": (ADD, ("bl", "g"), RET)})
+        self.assertEqual(paths.reached(elf, "f", ["g", "h"]), (["h", "g"], {1: "g"}, {}))   # the deepest first
+        self.assertEqual(paths.reached(elf, "f", ["h", "g"])[0], ["h", "g"])
+        self.assertIn("add --callee h", self.refused(elf, "f", ["g"]))
+        self.assertIn("add --callee g", self.refused(elf, "f", ["h"]))
+        self.assertIn("--callee x: f does not reach it", self.refused(elf, "f", ["g", "h", "x"]))
+
+    def test_recursion_and_tail_calls_are_refused(self):
+        elf = self.elf({"g": (("bl", "f"), RET), "f": (("bl", "g"), RET)})
+        self.assertIn("Recursion", self.refused(elf, "f", ["g"]))
+        tail = self.elf({"g": (ADD, RET), "f": (ADD, 0x14000000 | (-2 & 0x3FFFFFF))})       # b g
+        self.assertIn("tail call", self.refused(tail, "f", ["g"]))
+
+    def test_an_address_with_two_names_takes_the_one_given(self):
+        elf = self.elf({"g": (ADD, RET), "f": (ADD, ("bl", "g"), RET)}, {"alias": "g"})
+        self.assertEqual(paths.reached(elf, "f", ["g"]), (["g"], {1: "g"}, {}))
+        self.assertEqual(paths.reached(elf, "f", ["alias"]), (["alias"], {1: "alias"}, {}))
+        self.assertIn("give exactly one of them", self.refused(elf, "f", ["g", "alias"]))
+        self.assertEqual(paths.reached(elf, "f", []), ([], {}, {("f", 1): ("alias or g", PC)}))
+
+    def test_without_callees_paths_names_the_callee(self):
+        elf = self.elf({"g": (ADD, RET), "f": (ADD, ("bl", "g"), RET)})
+        with self.assertRaises(SystemExit) as stop:
+            paths.write(elf, "f", [], self.dir / "out")
+        self.assertEqual(str(stop.exception), "ERROR: every way through f comes to a call that is left out, so no way is left for a proof: "
+                         "g at instruction 1. If you need the call, add --callee g, or --cut 1")
+
+    def test_ways_end_before_a_call_and_start_after_it(self):
+        elf = self.elf({"g": (ADD, RET), "f": (ADD, ("bl", "g"), ADD, RET)})
+        lines, target = paths.write(elf, "f", [], self.dir / "out", callees=["g"])
+        text = "\n".join(lines)
+        self.assertIn("from 0 to the call of g at 1", text)
+        self.assertIn("from 2 to return at 3", text)
+        self.assertIn("call at 1: bl g", text)
+        last = self.elf({"g": (ADD, RET), "f": (ADD, ("bl", "g"))})
+        with self.assertRaises(Exception) as stop:
+            paths.write(last, "f", [], self.dir / "out2", callees=["g"])
+        self.assertIn("last instruction", str(stop.exception))
+
+    def judged(self, functions, name, options, answer):
+        """check with --callee, Lean replaced: every file compiles, judge.lean answers `answer`."""
+        elf = self.elf(functions)
+        for fn in functions:
+            (self.dir / "OpenDoor" / fn).mkdir(parents=True, exist_ok=True)
+            for part in check.PARTS:
+                (self.dir / "OpenDoor" / fn / f"{part}.lean").write_text("-- nothing\n")
+            (self.dir / "OpenDoor" / f"{fn}.lean").write_text(check.written(elf, fn)[0])
+        argv = ["check", "--elf", str(elf), "--function", name, "--dir", str(self.dir), "--lean", "lean", *options]
+        out, said = io.StringIO(), None
+        with mock.patch.object(check, "run", side_effect=lambda *a: (0, json.dumps(answer)) if "--run" in a[0] else (0, "")) as run, \
+                mock.patch.object(sys, "argv", argv), contextlib.redirect_stdout(out):
+            try:
+                check.main()
+            except SystemExit as stop:
+                said = str(stop)
+        return said or out.getvalue(), run
+
+    def judged_again(self, elf, name, options, answer):
+        """check again on the files as they are now."""
+        argv = ["check", "--elf", str(elf), "--function", name, "--dir", str(self.dir), "--lean", "lean", *options]
+        out, said = io.StringIO(), None
+        with mock.patch.object(check, "run", side_effect=lambda *a: (0, json.dumps(answer)) if "--run" in a[0] else (0, "")) as run, \
+                mock.patch.object(sys, "argv", argv), contextlib.redirect_stdout(out):
+            try:
+                check.main()
+            except SystemExit as stop:
+                said = str(stop)
+        return said or out.getvalue(), run
+
+    def test_check_compiles_callees_first_and_passes_them_to_judge(self):
+        functions = {"g": (ADD, RET), "f": (ADD, ("bl", "g"), RET)}
+        answer = {"claim": "", "statement": "S", "example": "E", "definitions": [], "axioms": [], "replayed": 1,
+                  "assumed": [], "example_name": "OpenDoor.f.Example.runs"}
+        said, run = self.judged(functions, "f", ["--callee", "g"], answer)
+        compiled = [str(c.args[2]) for c in run.call_args_list if "--run" not in c.args[0]]
+        self.assertEqual([Path(c).name for c in compiled], ["g.lean", "Paths.lean", "Proof.lean", "Example.lean", "f.lean", "Paths.lean", "Proof.lean", "Example.lean"])
+        self.assertTrue(compiled[0].endswith("OpenDoor/g.lean") and compiled[4].endswith("OpenDoor/f.lean"))
+        self.assertEqual(run.call_args.args[-1], f"g:{PC}:{ADD},{RET}:1,1:proved")
+        self.assertIn("CHECKED, NOT A PASS", said)
+        self.assertIn(f"  g at {PC:#x}, 2 instructions\n", said)
+        self.assertIn("That code was not compared", said)
+
+    def test_a_wrong_or_changed_callee_listing_is_refused(self):
+        functions = {"g": (ADD, RET), "f": (ADD, ("bl", "g"), RET)}
+        answer = {"claim": "", "statement": "S", "example": "E", "definitions": [], "axioms": [], "replayed": 1}
+        elf = self.elf(functions)
+        said, _ = self.judged(functions, "f", ["--callee", "g"], answer)
+        self.assertIn("CHECKED", said)
+        (self.dir / "OpenDoor/g.lean").write_text(check.written(elf, "g")[0].replace("code", "code ", 1))
+        said, _ = self.judged_again(elf, "f", ["--callee", "g"], answer)
+        self.assertTrue(said.startswith("NOT CHECKED: OpenDoor/g.lean is not what `listing` writes"), said)
+        (self.dir / "OpenDoor/g.lean").write_text(check.written(elf, "g")[0])
+        (self.dir / "OpenDoor/g/Proof.lean").unlink()
+        self.assertIn("missing", self.judged_again(elf, "f", ["--callee", "g"], answer)[0])
+        self.assertEqual(paths.reached(elf, "f", [])[2], {("f", 1): ("g", PC)})
+
+    def test_program_data_is_named_for_every_function_compared(self):
+        adrp = 0xB0000001
+        answer = {"claim": "", "statement": "S", "example": "E", "definitions": [], "axioms": [], "replayed": 1}
+        line = "The code{} takes addresses in the program file (instruction {}). No data bytes were compared.\n"
+        for f, g in ((ADD, adrp), (adrp, ADD), (adrp, adrp), (ADD, ADD)):
+            said, _ = self.judged({"g": (g, RET), "f": (f, ("bl", "g"), RET)}, "f", ["--callee", "g"], answer)
+            with self.subTest(f=hex(f), g=hex(g)):
+                self.assertEqual(said.count(line.format("", 0)), int(f == adrp))
+                self.assertEqual(said.count(line.format(" of g", 0)), int(g == adrp))
+                self.assertEqual(said.count("No data bytes were compared"), (f == adrp) + (g == adrp))
+        said, _ = self.judged({"f": (ADD, adrp, RET)}, "f", [], answer)
+        self.assertIn(line.format("", 1), said)
+
+    def test_a_call_without_callee_is_named_as_not_compared(self):
+        functions = {"g": (ADD, RET), "f": (ADD, ("bl", "g"), RET)}
+        answer = {"claim": "", "statement": "S", "example": "E", "definitions": [], "axioms": [], "replayed": 1}
+        said, _ = self.judged(functions, "f", [], answer)
+        self.assertIn("CHECKED, NOT A PASS", said)
+        self.assertIn("The function calls g at instruction 1. Its code was not compared.", said)
+        said, _ = self.judged(functions, "g", [], answer)
+        self.assertNotIn("calls", said.split("CHECKED, NOT A PASS")[1])
+
+
+    NEVER = {"stop": (ADD,), "g": (ADD, RET),                         # f: cbz x0, 3; bl g; ret; bl stop (the last one)
+             "f": (0xB4000060, ("bl", "g"), RET, ("bl", "stop"))}
+
+    SAID = "There is no theorem for a run of f that takes a way left out"
+
+    def test_never_leaves_out_the_ways_to_the_call_and_names_them(self):
+        elf = self.elf(self.NEVER)
+        self.assertEqual(paths.reached(elf, "f", ["g"], ["stop"])[::2], (["g"], {("f", 3): ("stop", PC)}))
+        lines, target = paths.write(elf, "f", [], self.dir / "out", callees=["g"], never=["stop"])
+        self.assertEqual(lines[0], "LEFT OUT: the way 0 3 comes to the call of stop at instruction 3. Branches on it: 0 -> 3 (cbz)")
+        self.assertIn(self.SAID, lines[1])
+        self.assertEqual([line.split(",")[0] for line in lines if line.startswith("path")],
+                         ["path0: from 0 to the call of g at 1", "path1: from 2 to return at 2"])
+        self.assertIn("path1", target.read_text())
+        self.assertNotIn("path2", target.read_text())
+
+    def test_without_callees_every_way_to_a_call_is_left_out_and_named_first(self):
+        elf = self.elf({"stop": (ADD,), "f": (0xB4000040, RET, ("bl", "stop"))}, {"halt": "stop"})
+        for options, name in (((), "halt or stop"), (("stop",), "stop"), (("halt",), "halt")):
+            lines, _ = paths.write(elf, "f", [], self.dir / "out", never=options)
+            self.assertEqual(lines[0], f"LEFT OUT: the way 0 2 comes to the call of {name} at instruction 2. Branches on it: 0 -> 2 (cbz)")
+            self.assertIn(self.SAID, lines[1])
+            self.assertTrue(lines[2].startswith("path0: from 0 to return at 1"))
+        self.assertIn("names of one address", self.refused(elf, "f", ["halt"], ["stop"]))
+
+    def test_a_tail_call_on_a_side_way_is_left_out(self):              # cbz x0, 2; ret; b stop
+        elf = self.elf({"stop": (ADD, RET), "f": (0xB4000040, RET, 0x14000000 | (-4 & 0x3FFFFFF))})
+        lines, _ = paths.write(elf, "f", [], self.dir / "out")
+        self.assertIn("comes to the call of stop at instruction 2", lines[0])
+
+    def test_a_cut_at_a_call_ends_the_way_there_and_starts_behind_it(self):
+        elf = self.elf({"g": (ADD, RET), "f": (ADD, ("bl", "g"), ADD, RET)})
+        lines, _ = paths.write(elf, "f", [1], self.dir / "out")
+        text = "\n".join(lines)
+        self.assertNotIn("LEFT OUT", text)
+        self.assertIn("from 0 to the call of g at 1", text)
+        self.assertIn("from 2 to return at 3", text)
+
+    def test_flags_on_a_way_left_out_do_not_stop_paths(self):          # cbz x0, 2; ret; b 3; b.eq 4; bl stop
+        elf = self.elf({"stop": (ADD,), "f": (0xB4000040, RET, 0x14000001, 0x54000020, ("bl", "stop"))})
+        self.assertIn("LEFT OUT: the way 0 2 3 4", paths.write(elf, "f", [], self.dir / "out")[0][0])
+
+    def test_an_address_without_a_name_is_left_out_as_a_number(self):  # cbz x0, 2; ret; bl to no function's entry
+        elf = self.elf({"g": (ADD, ADD, RET), "f": (0xB4000040, RET, 0x94000000 | (-4 & 0x3FFFFFF))})
+        lines, _ = paths.write(elf, "f", [], self.dir / "out")
+        self.assertIn(f"comes to the call of {PC + 4:#x} at instruction 2", lines[0])
+        only = self.elf({"g": (ADD, ADD, RET), "f": (0x94000000 | (-2 & 0x3FFFFFF), RET)})
+        with self.assertRaises(SystemExit) as stop:
+            paths.write(only, "f", [], self.dir / "out")
+        self.assertIn(f"{PC + 4:#x} at instruction 0. If you need the call, add --cut 1", str(stop.exception))
+
+    def test_never_is_refused_where_it_says_nothing(self):
+        elf = self.elf(self.NEVER)
+        self.assertIn("add --callee stop, or --never stop", self.refused(elf, "f", ["g"]))
+        self.assertIn("--never x: no call of it in f, g", self.refused(elf, "f", ["g"], ["stop", "x"]))
+        self.assertIn("with --callee and with --never", self.refused(elf, "f", ["g"], ["g"]))
+
+    def test_check_names_the_calls_left_out_in_the_first_lines(self):
+        answer = {"claim": "", "statement": "S", "example": "E", "definitions": [], "axioms": [], "replayed": 1}
+        inner = {"stop": (ADD,), "g": (0xB4000040, RET, ("bl", "stop")), "f": (ADD, ("bl", "g"), RET)}
+        for functions, options, first in ((self.NEVER, ["--callee", "g", "--never", "stop"], "The function calls stop at instruction 3."),
+                                          (inner, ["--callee", "g", "--never", "stop"], "The callee g calls stop at instruction 2."),
+                                          ({"g": (ADD, RET), "f": (ADD, ("bl", "g"), RET)}, [], "The function calls g at instruction 1.")):
+            said, run = self.judged(functions, "f", options, answer)
+            self.assertTrue(said.startswith(first + " Its code was not compared.\nThe statement says something about runs that come to such a call only if it names the code of the called function or assumes what that function does."), said)
+            self.assertEqual(said.count("The statement says nothing about an input that its conditions leave out"), 2)   # first and last
+            self.assertIn(first, said.split("CHECKED, NOT A PASS")[1])
+            self.assertNotIn("stop", " ".join(map(str, run.call_args.args)))
+
+    def test_a_function_that_calls_itself_is_named_as_such(self):    # cbz x0, 3; add; ret; bl f
+        answer = {"claim": "", "statement": "S", "example": "E", "definitions": [], "axioms": [], "replayed": 1}
+        said, _ = self.judged({"f": (0xB4000060, ADD, RET, ("bl", "f"))}, "f", [], answer)
+        self.assertTrue(said.startswith("The function calls itself at instruction 3.\nThe statement says something"), said)
+        self.assertNotIn("not compared", said)
+
+    def test_a_call_at_instruction_0_gets_no_advice_to_cut_there(self):    # bl g; add; ret, with a cut behind the call
+        elf = self.elf({"g": (ADD, RET), "f": (("bl", "g"), ADD, RET)})
+        text = "\n".join(paths.write(elf, "f", [1], self.dir / "out")[0])
+        self.assertIn("give --callee NAME.", text)
+        self.assertNotIn("--cut", text)
+
+    def test_a_call_through_a_register_is_named(self):                 # blr x8
+        BLR = 0xD63F0100
+        answer = {"claim": "", "statement": "S", "example": "E", "definitions": [], "axioms": [], "replayed": 1}
+        line = "Instruction {} of {} calls or jumps to an address in a register. The tool does not know where it leads, and no code was compared for it."
+        said, _ = self.judged({"f": (ADD, BLR, RET)}, "f", [], answer)
+        self.assertIn(line.format(1, "f"), said)
+        said, _ = self.judged({"g": (ADD, RET), "f": (("bl", "g"), BLR, RET)}, "f", ["--callee", "g"], answer)
+        self.assertIn(line.format(1, "f"), said)
+        said, _ = self.judged({"g": (BLR, RET), "f": (ADD, ("bl", "g"), RET)}, "f", ["--callee", "g"], answer)
+        self.assertIn(line.format(0, "g"), said)
+        self.assertNotIn("of f calls or jumps", said)
+        said, _ = self.judged({"f": (ADD, RET)}, "f", [], answer)
+        self.assertNotIn("in a register", said)
+
+    def test_an_unknown_instruction_is_named_before_the_calls(self):    # udf #0 beside a bl
+        elf = self.elf({"g": (ADD, RET), "f": (0, ("bl", "g"), RET)})
+        said = self.refused(elf, "f", ["g"])
+        self.assertIn("no name for an instruction of f", said)
+        self.assertNotIn("does not reach", said)
+
+
+    def test_without_callees_a_tail_call_is_named_as_such(self):         # b g at the end
+        elf = self.elf({"g": (ADD, RET), "f": (ADD, 0x14000000 | (-2 & 0x3FFFFFF))})
+        with self.assertRaises(SystemExit) as stop:
+            paths.write(elf, "f", [], self.dir / "out")
+        self.assertIn("tail call", str(stop.exception))
+        self.assertNotIn("add --callee", str(stop.exception))
 
 
 if __name__ == "__main__":

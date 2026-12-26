@@ -234,7 +234,19 @@ def forms(f):
     other = [a for a in data if "sp" not in a["source"]]
     loads, stores = [a for a in other if not a["store"]], [a for a in other if a["store"]]
     calls = [i for i, _ in f.calls + f.tails]
-    lost = [a for a in other if not arguments(a["source"])]
+    # `table[x]` has an argument in its address, too, but starts in the program file. An index can come from memory or from a call.
+    lost = [a for a in other if not arguments(a["source"]) or a["source"] & {"program", "unknown"}]
+    which = "It" if len(lost) == 1 else "At least one"
+    far = (lost, "this text needs addresses that come from arguments, but " +
+           at(lost, "uses another one", "use other ones") +
+           (f". {which} starts from a place in the program file" if any("program" in a["source"] for a in lost)
+            else f". {which} was itself loaded from memory" if any("memory" in a["source"] for a in lost) else ""))
+    def only_index(kind, what):
+        some = [a for a in other if a not in lost and kind in a["source"]]
+        return some, f"{what} is only the index, not the pointer: " + at(some, "uses it for its address", "use it for their addresses")
+
+    index = only_index("memory", "the number that was loaded from memory")
+
     def apart(some, n=2):
         """`n` accesses with addresses from arguments, of which no two can have theirs from the same argument."""
         first = {frozenset(arguments(a["source"])): a for a in reversed(some)}
@@ -249,6 +261,8 @@ def forms(f):
     def form(name, no, *, needs=(), weaker=()):
         """`weaker`: tests with the reason why another text says at least as much. The first that holds counts."""
         weaker = [reason for test, reason in weaker if test]
+        if any(x is far for x in no):
+            needs = [*needs, index]
         no = [reason for test, reason in no if test]
         if no:
             out.append((name, "no", no, []))
@@ -274,11 +288,6 @@ def forms(f):
     form("Calls", basic + [(not calls, "this text is for functions that call another, and this one does not"), beside])
 
     framed = (stack, "this text allows no use of the stack, but " + at(stack, "uses it", "use it"))
-    which = "It" if len(lost) == 1 else "At least one"
-    far = (lost, "this text needs addresses that come from arguments, but " +
-           at(lost, "uses another one", "use other ones") +
-           (f". {which} starts from a place in the program file" if any("program" in a["source"] for a in lost)
-            else f". {which} was itself loaded from memory" if any("memory" in a["source"] for a in lost) else ""))
     reading = basic + [(stores, "this text says that memory stays as it was, but " + at(stores, "stores", "store")), framed, alone, far]
     idle = (not other, "the function reads no data, and Scalar says so")
     # With `ends`, a second argument holds the address behind the last element. So two arguments can lead to one array.
@@ -324,6 +333,26 @@ def forms(f):
     form("Writes", writing + [targets, empty], needs=[count, behind(stores), sources])
     form("Updates", writing + [targets, empty], needs=[count, behind(stores), sources])
     form("Overlap", writing + [target, empty], needs=[count, narrow], weaker=[single("Updates")])
+    # `Works` counts places from x0 to x7 (x8 for a result struct), from SP, and from pointers that such a place holds.
+    fixed_place = [a for a in lost if a["source"] & {"program", "call", "unknown"}]
+    reloaded = [a for a in data if a["source"] & {"stack"}]
+    high = [a for a in other if {int(x[1:]) for x in arguments(a["source"])} - set(range(9))]
+    followed = [a for a in other if "memory" in a["source"]]
+    form("Memory.Works", [returns, (fixed_place, "this text needs addresses that come only from arguments or from pointers in memory, but " +
+                                    at(fixed_place, "uses", "use") + " a place in the program file, the result of a call, or a value that the tool cannot trace"),
+                          (high, "this text allows only x0 to x7 as pointers, and x8 for a struct that the function fills, but " + at(high, "uses another register", "use another register"))],
+         weaker=[(not other and not f.outside, f"the function touches no data of the caller, and {'Calls' if calls else 'Frame' if stack else 'Scalar'} says the same in a shorter way")],
+         needs=[(True, "by hand only: it is in Works.lean, you prove Certified there"),
+                (True, "all data lies in structs of fixed size, or in arrays whose length is fixed, is in a register or in a struct, is computed from such a number, is given by an end pointer, or ends at a stop value"),
+                (followed, "a number from memory that leads to data is either an index, or a pointer that stands at a fixed offset in such a struct (place .stored): " + at(followed, "uses one", "use one")),
+                (reloaded, "the function keeps an address on its stack and takes it from there again: check that it comes from an argument or from such a pointer: " +
+                 at(reloaded, "uses it", "use it")),
+                only_index("call", "the result of a call"),        # A pointer from memory is allowed here.
+                (stores, "no written area overlaps another one, or the claim names the pair"),
+                (any("x8" in a["source"] for a in other), "x8 points to a struct that the function only fills"),
+                (calls, "each called function returns, and the claim names its code"),
+                (f.outside, "a condition on the inputs shuts out the path that runs past the end, for example a call that never returns. "
+                            "About these inputs the claim then says nothing")])
     return [dict(form=f"{CLAIM}.{name}", fits=verdict, why=reasons, must_check=conditions) for name, verdict, reasons, conditions in out]
 
 
@@ -331,10 +360,31 @@ def lean_name(name):
     return f"«{name}»" if name in KEYWORDS else name
 
 
-def lean(name, pc, words, rows, digest):
+# Loads whose library rule has no condition on the address.
+ANY_ADDRESS = ("ldrU", "ldrPost", "ldp")
+
+
+def any_address(rows, chosen):
+    """The chosen loads, after a check that the library has a rule for them without a condition on the address."""
+    for i in chosen:
+        if not 0 <= i < len(rows):
+            raise ValueError(f"--any-address {i}: the function has instructions 0 to {len(rows) - 1}")
+        if rows[i] is None or rows[i].tag not in ANY_ADDRESS:
+            tag = "unknown" if rows[i] is None else rows[i].tag
+            raise ValueError(f"--any-address {i}: instruction {i} ({tag}) is not a load that this is supported for: {', '.join(ANY_ADDRESS)}")
+    return frozenset(chosen)
+
+
+def lean(name, pc, words, rows, digest, loose=frozenset()):
     """One Lean module: `listing`, `code` and what the kernel can check about them alone."""
-    widths = [1 if (access := memory(row)) is None else 16 if row.tag == "stpPre" else access[1] for row in rows]
+    widths = [1 if i in loose or (access := memory(row)) is None else 16 if row.tag == "stpPre" else access[1] for i, row in enumerate(rows)]
     chain = "".join(f"if i = {i} then {w} else " for i, w in enumerate(widths) if w != 1)
+    alignment = "theorem aligned : code.aligned = true := by decide +kernel"
+    if loose:
+        alignment = f"""/-- Nothing is said about the alignment of the loads at the instructions {sorted(loose)}. Every other access has the
+alignment of the library, so `code.aligned` does not hold. -/
+theorem aligned_except : ((List.range listing.count).all fun i =>
+    if i ∈ {sorted(loose)} then width i == 1 else width i == Claim.align (ops i)) = true := by decide +kernel"""
     table = "\n".join(f"  {i:4} {pc + 4*i:#x}  {w:#010x}  {operand(row)}" for i, (w, row) in enumerate(zip(words, rows)))
     return f"""/- Written by tools/open_door/listing.py. Do not edit.
 Function {name} of the program file with sha256
@@ -375,7 +425,7 @@ def code : Claim.Code := ⟨{pc:#x}, listing, width⟩
 theorem words : (List.range listing.count).map listing.words = [{", ".join(f"{w:#010x}" for w in words)}] := by
   decide +kernel
 
-theorem aligned : code.aligned = true := by decide +kernel
+{alignment}
 
 /-- An access plan that fits this function alone. -/
 def accessPlan := Layout.plan (fun _ => code.pc) (fun _ => width) [listing]
@@ -410,10 +460,11 @@ def effects(row):
     return found
 
 
-def describe(path, name):
+def describe(path, name, loose=()):
     """The JSON report and the Lean text, or None if the function cannot be written as a listing."""
     digest, pc, words, names = read(path, name)
     rows, gaps = rows_of(name, words)
+    loose = any_address(rows, loose)
     report = dict(schema=SCHEMA, kind="reading aid, not a pass", file=dict(name=Path(path).name, sha256=digest),
                   function=name, address=pc, instructions=[], gaps=[dict(index=i, blocks=b, why=w) for i, b, w in gaps],
                   steps=None, loop=None, calls=[], accesses=[], forms=[], lean=None)
@@ -431,7 +482,7 @@ def describe(path, name):
         calls=called([(False, f.calls), (True, f.tails)]),
         accesses=[dict(index=a["index"], store=a["store"], address_from=sorted(a["source"])) for a in f.accesses],
         forms=forms(f), lean=f"{name}.lean")
-    return report, lean(name, pc, words, rows, digest)
+    return report, lean(name, pc, words, rows, digest, loose)
 
 
 def main(argv=None):
@@ -440,9 +491,11 @@ def main(argv=None):
     parser.add_argument("--function", required=True, help="the name of the function in it")
     parser.add_argument("--out", type=Path, required=True, metavar="DIR",
                         help="the files are DIR/OpenDoor/NAME.lean and DIR/OpenDoor/NAME.json")
+    parser.add_argument("--any-address", action="append", default=[], type=int, metavar="N",
+                        help="the load at instruction N may start at any address, not only at a multiple of its size; may be repeated")
     args = parser.parse_args(argv)
     try:
-        report, text = describe(args.elf, args.function)
+        report, text = describe(args.elf, args.function, args.any_address)
     except (ValueError, OSError) as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         return 2
