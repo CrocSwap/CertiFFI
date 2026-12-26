@@ -55,9 +55,9 @@ class LinkedPaths(unittest.TestCase):
                     cert = f"concrete_run _root_.{ns}.Demo.{name}.certified"
                     self.assertEqual(sources["Witnesses"].count(cert), count)
                 self.assertIn(f"⟨{entry:#x}, {entry+16:#x}⟩", sources["Paths"])
-                self.assertIn(f"mapping {entry}#64", sources["Witnesses"])
-                self.assertIn(f"mapping {entry+16}#64", sources["Witnesses"])
-                self.assertIn("Platform.Linked.mapping sites 256", sources["Witnesses"])
+                self.assertIn(f"mapping {entry}#64", sources["Cases"])
+                self.assertIn(f"mapping {entry+16}#64", sources["Cases"])
+                self.assertIn("Platform.Linked.mapping sites 256", sources["Cases"])
         self.elf.write_bytes(elf(2**48 - 24))
         with self.assertRaisesRegex(ValueError, "total.*48-bit"):
             certification.generate(self.elf, self.source, ns, author_module=ns + ".Demo", author_namespace=ns)

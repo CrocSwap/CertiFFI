@@ -123,10 +123,13 @@ class Linked(unittest.TestCase):
             self.load(data)
         gap = caught.exception
         self.assertEqual((gap.word, gap.tag, gap.phase, gap.reason),
-                         (7, "bl", "control", "call requires a callee contract"))
-        for invalid in (0x14000001, build_linked.scalar(1)[0]):
+                         (7, "bl", "call", "in total: a call is the last instruction, so it would return past the end of "
+                          "the function"))
+        # A jump into the next function is read as a tail call; an instruction before the end has no next one.
+        for invalid, why in ((0x14000001, "calls total2, which is certified later"),
+                             (build_linked.scalar(1)[0], "control edge")):
             struct.pack_into("<I", data, first + 28, invalid)
-            with self.subTest(word=invalid), self.assertRaisesRegex(ValueError, "control edge"):
+            with self.subTest(word=invalid), self.assertRaisesRegex(ValueError, why):
                 self.load(data)
 
     def test_relink(self):
