@@ -167,7 +167,8 @@ def _walk(rows, path):
             index = None
             if d is None:
                 index, opt, shift = f[-5:-2]
-                _need(opt in (3, 7), f"narrow address index at {i}")
+                _need(opt in (3, 7), f"the address at word {i} takes a 32-bit index (UXTW or SXTW). Loops need a 64-bit index: "
+                      "size_t or uint64_t in C, usize or u64 in Rust")
                 idx = (0, ()) if index == 31 else regs[index]
                 address = _add(regs[rn], idx, size if shift else 1)
             else:

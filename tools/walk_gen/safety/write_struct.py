@@ -502,9 +502,14 @@ class Memory(Loads):
             raise gap(f"this kind of store into {a.name} is not supported yet. Only single bytes at a variable place, {a.name}[i] = c, are")
         rm, option, shift, rn, rt = row.fields
         place, new = values.get(rm), values.get(rt) if rt != 31 else "0#64"
-        if option not in (2, 3) or shift or place is None:
+        if option == 6:
             raise gap(f"the store takes the index into {a.name} from a 32-bit number with a sign. This is not supported yet. An unsigned index, such as "
                       "size_t or uint32_t in C, avoids it")
+        if option not in (2, 3) or shift:
+            raise gap(f"the store into {a.name} uses a form of the index (SXTX, or LSL #0 written out) that is not supported. Compilers do not write it")
+        if place is None:
+            raise gap(f"nothing is known about x{rm}, which is the index into {a.name}. If it is an argument, declare it in the header, for example "
+                      f"(i : U64 @ x{rm})")
         if new is None:
             raise gap(f"nothing is known about x{rt}, which is stored in {a.name}. If it is an argument, declare it in the header, for example "
                       f"(c : U8 @ x{rt})")

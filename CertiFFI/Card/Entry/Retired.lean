@@ -51,7 +51,7 @@ def indexedByte (rn rm rt : BitVec 5) (opt : BitVec 3) (scale : BitVec 1)
   if opt = 3#3 ∧ scale = 0#1 ∧ rn.toNat ≠ 31 ∧ rm.toNat < 31 ∧ rt.toNat ≠ 31 then
     .memory ⟨rn,0,1,write,some (.reg rm)⟩
   else if opt.getLsbD 1 = true ∧ rn.toNat ≠ 31 ∧ rm.toNat < 31 ∧ rt.toNat ≠ 31 then
-    -- A 32-bit index (UXTW, SXTW). An index of bytes is never shifted.
+    -- A 32-bit index (UXTW, SXTW), and the two rare spellings of a 64-bit one (LSL #0, SXTX). An index of bytes is never shifted.
     .memory ⟨rn,0,1,write,some (.extended rm opt 0)⟩
   else .unsupported
 

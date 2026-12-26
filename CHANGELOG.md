@@ -19,7 +19,8 @@
 - **Loads and stores with a 32-bit index**: `LDRB W0, [X0, W1, UXTW]` in table lookups, and `STRB` with the same kind of
   address into the array of bytes that a field of a struct points to. Compilers write them for a `uint32_t` index. Lookups
   in a fixed table also take an index of type `int` (`SXTW`), if the code masks it below the length of the table. In the
-  array behind a field, an index that the store widens with its sign is still refused.
+  array behind a field, an index that the store widens with its sign is still refused, and so is
+  every 32-bit index in a loop.
 - **The tool can now check functions that write one struct, but it does not call the result a pass yet.** The function
   may read and change the fields, take numbers and return a number. It may also store single bytes in one array of bytes
   that a field of the struct points to. It may have branches, but no loop, call or stack frame, and only one struct
