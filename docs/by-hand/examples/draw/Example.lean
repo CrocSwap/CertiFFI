@@ -20,16 +20,16 @@ def part (ws : List (BitVec 32)) (j : Nat) : BitVec 8 := (ws[j / 4]?.getD 0).ext
 
 /-- Memory: the code at its address, the struct at 4096, 0 elsewhere. -/
 def page (i : Nat) : BitVec 8 :=
-  if 4196272 ≤ i ∧ i < 4196300 then part [0xa9400400, 0xb40000a1, 0x8b000800, 0xf1000421, 0x91000400, 0x54ffffa1, 0xd65f03c0] (i - 4196272) else
+  if 268437424 ≤ i ∧ i < 268437452 then part [0xa9400400, 0xb40000a1, 0x8b000800, 0xf1000421, 0x91000400, 0x54ffffa1, 0xd65f03c0] (i - 268437424) else
   if 4096 ≤ i ∧ i < 4112 then part [5, 0, 3, 0] (i - 4096) else 0
 
-def sites : List Nat := [4196272, 4196276, 4196280, 4196284, 4196288, 4196292, 4196296]
+def sites : List Nat := [268437424, 268437428, 268437432, 268437436, 268437440, 268437444, 268437448]
 def mapping := Platform.Linked.mapping sites 4096
 abbrev back := 0x3000#64
 abbrev machine := Platform.Linked.imageEnv page sites back
 abbrev args : SynCore.Input :=
   ⟨page, ((Vector.replicate 31 0).setIfInBounds 0 4096).setIfInBounds 30 back, 0x2000, false, 2#2⟩
-abbrev start := @Platform.Linked.state args mapping 4196272#64
+abbrev start := @Platform.Linked.state args mapping 268437424#64
 
 theorem checked : Platform.Linked.valid mapping page sites back = true := by decide +kernel
 
@@ -38,12 +38,12 @@ theorem placed : Loaded image accessPlan machine :=
     (pc := site image) (words := listing.words) (count := listing.count) (ret := back) (by decide +kernel))
 
 theorem entered : At machine (site image 0) start :=
-  Platform.Linked.initialAt (d := args) (i := 4196272) rfl checked (by decide +kernel)
+  Platform.Linked.initialAt (d := args) (i := 268437424) rfl checked (by decide +kernel)
 
 abbrev contents := Platform.Linked.structContents page 4096 block.parts
 
 theorem given : Claim.BlockGiven block start contents :=
-  Platform.Linked.structGiven (d := args) mapping 4196272#64 block 4096 rfl
+  Platform.Linked.structGiven (d := args) mapping 268437424#64 block 4096 rfl
     (by decide +kernel) (by decide +kernel) (by decide +kernel)
 
 /-- The result is written out: no condition is left. -/
