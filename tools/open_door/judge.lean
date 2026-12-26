@@ -4,7 +4,8 @@ import Lean
 /-! The last step of `check.py`, run as a program:
 `lean --run judge.lean NAME DIR ADDRESS WORD,... WIDTH,... [CALLEE:ADDRESS:WORD,...:WIDTH,...:KIND ...]`
 KIND is `proved` (the callee brings its four modules) or `assumed` (only its listing and Paths: its claim must be a
-premise of NAME's `result`).
+premise of NAME's `result`). In place of the callees: `library:CONTRACT:ADDRESS:SITE,...` for each function whose
+contract `Claim.Library.CONTRACT` the statement assumes; SITE is the address of each BL of NAME to it.
 
 It reads the four compiled modules of a proof by hand from DIR and sends each of their constants to a new kernel, on top
 of the library only. None of their macros, notations or commands is in force here. Then it asks that kernel whether
@@ -30,6 +31,10 @@ assumed callee must have one. The premises are printed as
 assumptions. `Example.runs` could not be proved without them, so `Example.satisfiable` stands in: a theorem
 `X.Satisfiable` of the library for the claim X of `result`, each argument the claim's argument of the same name.
 `Example.can_hold`, if there, must have the type built here from `result`: all premises are true, and all conditions can hold at once.
+
+A statement that reaches a name of the library's namespace Claim.Library, or `EndedLibrary`, also behind a definition, is
+refused without `library:`. With it the statement must have the form that `libraryShape` reads, each assumption must
+agree with the program file (address and BLs), and `Example.can_hold` must be there.
 
 It doesn't judge what the statement says. The library itself is taken as built, it is not checked again. -/
 open Lean
@@ -132,10 +137,10 @@ def sameCode (env : Kernel.Environment) (code : Name) (address : Nat) (words wid
   unless (env.addDeclCore 0 0 (.thmDecl { name := `OpenDoorCode, levelParams := [], type := equal (mkConst ``Bool) rows yes, value }) none).toBool do
     fail s!"an instruction in {code} is not the one that its word stands for"
 
-def shown (env : Environment) (e : Expr) : IO String := do
+def shown (env : Environment) (e : Expr) (lctx : LocalContext := {}) : IO String := do
   let options := ({} : Options).set `pp.proofs false
   let ctx : Core.Context := { fileName := "", fileMap := default, maxHeartbeats := 0, options }
-  let (text, _) ← ((Meta.ppExpr e).run' {}).toIO ctx { env }
+  let (text, _) ← ((Meta.ppExpr e).run' { lctx }).toIO ctx { env }
   return text.pretty 110
 
 /-- One called function: name, address, words, alignments, and whether it brings a proof. -/
@@ -245,8 +250,156 @@ partial def listItems (e : Expr) : Option (List Expr) :=
   | (``List.nil, #[_]) => some []
   | _ => none
 
+/-- One assumed library function: its contract, its address, and the addresses of all BLs to it, in their order. -/
+abbrev Assumption := String × Nat × List Nat
+
+def libraryNs : Name := claimNs ++ `Library
+def assumedAt : Name := libraryNs ++ `AssumedAt
+def libraryEnd : Name := claimNs ++ `Memory.EndedLibrary
+
+/-- The first name with `bad` that an expression reaches through types and definitions, the user's and the library's, and
+all names seen on the way. Proofs don't count. `seen`: names of an earlier search, from which nothing bad was reached. -/
+def reaches (env : Kernel.Environment) (bad : Name → Bool) (e : Expr) (seen : NameSet := {}) : Option Name × NameSet := Id.run do
+  let mut todo := e.getUsedConstants.toList
+  let mut seen := seen
+  while !todo.isEmpty do
+    let n := todo.head!
+    todo := todo.tail
+    if seen.contains n then continue
+    seen := seen.insert n
+    if bad n then return (some n, seen)
+    let some ci := env.find? n | continue
+    let parts := match ci with
+      | .defnInfo d => d.value.getUsedConstants.toList
+      | .opaqueInfo d => d.value.getUsedConstants.toList
+      | .inductInfo d => d.ctors
+      | .ctorInfo d => [d.induct]
+      | _ => []
+    todo := parts ++ ci.type.getUsedConstants.toList ++ todo
+  return (none, seen)
+
+/-- One step of the machine. Every relation of the library for a step or a run comes down to the last name, the function of the
+model that computes a step; the first two only make the refusal easier to read. Not found: a part of a step, for example the
+model's function for one instruction. -/
+def machineStep : List Name := [`CertiFFI.Card.Walk.cycleEdge, `OSWitness.Machine.SailCycleV42, `ArmFull.Functions.__TopLevel]
+
+/-- Names that make a premise, or the end of the statement, an assumption about what some code does: a run of the machine, and all of the namespace Claim.Library
+but the words for what the caller owes. Only `AssumedAt` may say such things, because only that is printed as assumed. -/
+def hiddenAssumption (n : Name) : Bool :=
+  n == libraryEnd || machineStep.contains n ||
+    libraryNs.isPrefixOf n && ![`Stack, `Frame, `Area, `Space, `MemcpyOwes].any fun w => (libraryNs ++ w).isPrefixOf n
+
+/-- What `libraryShape` found: the names in scope, for printing; for each assumption its premise, its `room`, and the
+other premises that speak of the same `room`; and the premises about `plan` or `E` that aren't among those. -/
+structure LibraryPart where
+  lctx : LocalContext
+  found : Array (Assumption × Expr × Expr × Array Expr)
+  machine : Array Expr
+
+/-- With `library:` the statement must have this form, after the user's own definitions are unfolded: `∀` and premises, in
+any order, once `Called code [] plan E s`, again `∀` and premises, and at the end `EndedLibrary [...] none plan E s ...`.
+`plan`, `E` and `s` are bound by a `∀`, so that no author can choose a machine in which the assumption is easy without a
+premise that says so. The premises about `plan` and `E` are printed. No premise but `AssumedAt`, and nothing in the end, may
+speak of a run of the machine or of what a library function does.
+Each `AssumedAt` is a premise by itself, about the same `E` and `s`. Its contract is one of the library, its address and
+its BLs are those of the program file, and the list in `EndedLibrary` holds just these addresses. -/
+def libraryShape (env : Kernel.Environment) (new : Std.HashMap Name ConstantInfo) (code : Name) (wanted : List Assumption)
+    (stmt : Expr) (what : Name) : IO LibraryPart := do
+  let unfoldHead (e : Expr) : Option Expr := match e.getAppFn with
+    | .const n us => match env.find? n with
+      | some (.defnInfo d) => some ((d.value.instantiateLevelParams d.levelParams us).beta e.getAppArgs).consumeMData
+      | _ => none
+    | _ => none
+  let ofUser (e : Expr) : Bool := e.getAppFn.constName?.any new.contains
+  let plain (e : Expr) : Expr := Id.run do
+    let mut e := e.consumeMData.headBeta
+    for _ in [0:1000] do
+      unless ofUser e do break
+      let some more := unfoldHead e | break
+      e := more
+    return e
+  for n in [assumedAt, libraryEnd] ++ machineStep do
+    unless (env.find? n).isSome && !new.contains n do fail s!"the library has no {n}"
+  let mut lctx : LocalContext := {}
+  let mut premises : Array Expr := #[]
+  let mut assumed : Array Expr := #[]
+  let mut called : Option (Array Expr) := none
+  let mut ended : Option (Array Expr) := none
+  let mut clean : NameSet := {}
+  -- While the premises that `Called` itself brings are read: the statement behind them.
+  let mut behind : Option Expr := none
+  let mut own : Array Expr := #[]
+  let mut e := stmt
+  for i in [0:10000] do
+    if behind == some e then behind := none
+    e := plain e
+    if let .forallE n d b bi := e then
+      let x : FVarId := ⟨.num `library i⟩
+      if (plain d).getAppFn.constName? == some assumedAt then assumed := assumed.push (plain d)
+      else
+        let (bad, seen) := reaches env hiddenAssumption d clean
+        clean := seen
+        if let some bad := bad then
+          fail s!"in {what}, a premise that is no AssumedAt speaks of {bad}. What is assumed about a called function must be a premise by itself: AssumedAt Library.memcpy E room s ADDRESS [BL, ...] → ..."
+        premises := premises.push d
+        if behind.isNone then own := own.push d
+      -- Two binders of one name are told apart in the output.
+      let shownName := if lctx.any (·.userName == n) then n.appendAfter s!"_{i}" else n
+      lctx := lctx.mkLocalDecl x shownName d bi
+      e := b.instantiate1 (.fvar x)
+    else if e.getAppFn.constName? == some (claimNs ++ `Called) then
+      if called.isSome then fail s!"{what} applies Called twice"
+      called := some e.getAppArgs
+      behind := e.getAppArgs.back?
+      let some more := unfoldHead e | fail s!"the library has no definition of Called"
+      e := more
+    else
+      if e.getAppFn.constName? == some libraryEnd then ended := some e.getAppArgs
+      break
+  let some #[f, codes, plan, E, s, _] := called | fail s!"the statement of {what} must apply Claim.Called to {code}, outside every other definition of the library"
+  let some #[library, steps, plan', E', s', scope, Done] := ended
+    | fail s!"the statement of {what} must end with EndedLibrary [ADDRESS, ...] none plan E s ..., after its premises"
+  unless f.consumeMData == mkConst code do fail s!"Called in {what} must be about {code} itself, written as that name"
+  unless (listItems codes).any (·.isEmpty) do fail s!"in {what}, the list of called codes must be [] together with --library"
+  let vars := #[plan, E, s].map (·.consumeMData)
+  unless vars.all (·.isFVar) && #[plan', E', s'].map (·.consumeMData) == vars do
+    fail s!"in {what}, plan, E and s must be bound by ∀, and be the same ones in Called and in EndedLibrary"
+  for (part, x) in [("steps", steps), ("scope", scope), ("Done", Done)] do
+    let (bad, seen) := reaches env hiddenAssumption x clean
+    clean := seen
+    if let some bad := bad then
+      fail s!"in {what}, the end of the statement ({part} of EndedLibrary) speaks of {bad}. What is assumed about a called function must be a premise by itself, not a condition in the end"
+  let bits (n : Nat) := mkApp2 (mkConst ``BitVec.ofNat) (mkRawNatLit 64) (mkRawNatLit n)
+  let long := mkApp (mkConst ``BitVec) (mkRawNatLit 64)
+  let list (ns : List Nat) := ns.foldr (fun n l => mkApp3 (mkConst ``List.cons [0]) long (bits n) l) (mkApp (mkConst ``List.nil [0]) long)
+  let same (a b : Expr) : Bool := !a.hasFVar && sameType env a b
+  let hex (n : Nat) := "0x" ++ String.ofList (Nat.toDigits 16 n)
+  let told (a : Assumption) : String := a.1 ++ " at " ++ hex a.2.1
+  let mut found := #[]
+  for d in assumed do
+    let #[c, E', room, s', target, sites] := d.getAppArgs | fail s!"in {what}, an AssumedAt has not all its arguments"
+    unless #[E', s'].map (·.consumeMData) == #[vars[1]!, vars[2]!] do fail s!"in {what}, an AssumedAt is not about the E and s of the claim"
+    let some a := wanted.find? fun a => same target (bits a.2.1)
+      | fail s!"in {what}, an assumption is about an address that no function given with --library has: {wanted.map told}"
+    unless plain c == mkConst (libraryNs ++ Name.mkSimple a.1) do
+      fail s!"in {what}, the contract assumed at {hex a.2.1} is not Library.{a.1}. Only the contracts of the library can be assumed"
+    unless same sites (list a.2.2) do
+      fail s!"in {what}, the list of calls of {a.1} must be all BLs to it in the program file, in their order, and no other address: {a.2.2.map hex}"
+    if found.any fun (b, _) => b.2.1 == a.2.1 then fail s!"in {what}, {a.1} at {hex a.2.1} is assumed twice"
+    if let (some bad, _) := reaches env hiddenAssumption room clean then fail s!"in {what}, the `room` of {a.1} speaks of {bad}"
+    let inRoom := (collectFVars {} room).fvarIds.filter fun x => !vars.contains (.fvar x)
+    let about := premises.filter fun p => inRoom.any p.containsFVar
+    found := found.push (a, d, room, about)
+  for a in wanted do
+    unless found.any fun (b, _) => b.2.1 == a.2.1 do fail s!"{a.1} is given with --library, but {what} has no premise AssumedAt about {hex a.2.1}"
+  let some items := listItems (plain library) | fail s!"in {what}, write the list of addresses in EndedLibrary out in place"
+  unless items.length == wanted.length && wanted.all fun a => items.any (same · (bits a.2.1)) do
+    fail s!"in {what}, the list in EndedLibrary must hold just the addresses of the assumed functions: {wanted.map (hex ·.2.1)}"
+  let machine := own.filter fun p => (p.containsFVar vars[0]!.fvarId! || p.containsFVar vars[1]!.fvarId!) && !found.any fun (_, _, _, about) => about.contains p
+  return { lctx, found, machine }
+
 unsafe def judge (name : String) (dir : System.FilePath) (address : Nat) (words widths : List Nat)
-    (callees : List Callee) : IO Json := do
+    (callees : List Callee) (library' : List Assumption := []) : IO Json := do
   let ns := `OpenDoor ++ Name.mkSimple name
   let four (n : Name) := [n, n ++ `Paths, n ++ `Proof, n ++ `Example]
   let others := callees.map fun c => `OpenDoor ++ Name.mkSimple c.1
@@ -357,8 +510,13 @@ unsafe def judge (name : String) (dir : System.FilePath) (address : Nat) (words 
   let result ← theoremAt (ns ++ `result)
   if callees.all (·.2.2.2.2) then
     let _ ← theoremAt (ns ++ `Example.runs)
-  unless result.type.getUsedConstants.contains code do fail s!"the statement of {result.name} does not mention {code}"
-  unless callees.isEmpty do codesOK result.type result.name
+  -- An assumed library function never goes unnoticed.
+  if library'.isEmpty then
+    if let (some n, _) := reaches env (fun n => n == libraryEnd || libraryNs.isPrefixOf n) result.type then
+      fail s!"the statement of {result.name} speaks of assumed library functions ({n}). Name each one: --library memcpy"
+  unless result.type.getUsedConstants.contains code || !library'.isEmpty do fail s!"the statement of {result.name} does not mention {code}"
+  unless callees.isEmpty && library'.isEmpty do codesOK result.type result.name
+  let part ← if library'.isEmpty then pure { lctx := {}, found := #[], machine := #[] } else libraryShape env new code library' result.type result.name
   -- Without callees nothing here is new: the old rule, the old output.
   let (assumed, body) ← if callees.isEmpty then pure (#[], result.type) else do
     let (a, b, _) ← shape result.type code result.name (others.map (· ++ `code))
@@ -410,7 +568,7 @@ unsafe def judge (name : String) (dir : System.FilePath) (address : Nat) (words 
       pure (sat, axioms)
   -- `Example.can_hold`, if there: a state in which all premises and all conditions hold at once. A premise is a closed
   -- claim about a compared code, so this proves that it is true.
-  let canHold ← if assumed.isEmpty then pure false else
+  let canHold ← if assumed.isEmpty && library'.isEmpty then pure false else
     match (if new.contains (ns ++ `Example.can_hold) then env.find? (ns ++ `Example.can_hold) else none) with
     | none => pure false
     | some (.thmInfo v) => do
@@ -422,6 +580,8 @@ unsafe def judge (name : String) (dir : System.FilePath) (address : Nat) (words 
       unless extra.isEmpty do fail s!"axioms beyond the standard ones in {v.name}: {extra.toList}"
       pure true
     | some _ => fail s!"{ns ++ `Example.can_hold} is not a theorem"
+  unless canHold || library'.isEmpty do
+    fail s!"{ns ++ `Example.can_hold} is missing. With --library it must show that all premises and conditions can hold together"
   -- For printing only: the library with its notations, and the user's names with their types.
   let mut full := library
   for (n, ci) in new do
@@ -447,9 +607,13 @@ unsafe def judge (name : String) (dir : System.FilePath) (address : Nat) (words 
   let shownCallees ← calleeStatements.mapM fun (n, ty) => do
     return Json.mkObj [("theorem", toJson n.toString), ("statement", toJson (← shown full ty))]
   let shownAssumed ← assumed.mapM (shown full)
+  let shownLibrary ← part.found.mapM fun ((c, a, sites), d, room, about) => do
+    return Json.mkObj [("contract", toJson c), ("address", toJson a), ("sites", toJson sites), ("premise", toJson (← shown full d part.lctx)),
+      ("room", toJson (← shown full room part.lctx)), ("about_room", toJson (← about.mapM (shown full · part.lctx)))]
   let functions := (name, address, true) :: callees.map fun c => (c.1, c.2.1, c.2.2.2.2)
   return .mkObj [("claim", toJson claim), ("statement", toJson (← shown full result.type)), ("example", toJson (← shown full shownEx.type)),
-    ("example_name", toJson shownEx.name.toString), ("assumed", toJson shownAssumed), ("can_hold", toJson canHold),
+    ("example_name", toJson shownEx.name.toString), ("assumed", toJson shownAssumed), ("can_hold", toJson canHold), ("library", toJson shownLibrary),
+    ("machine", toJson (← part.machine.mapM (shown full · part.lctx))),
     ("callees", toJson shownCallees),
     ("compared", toJson (functions.map fun (n, a, p) => Json.mkObj [("function", toJson n), ("address", toJson a),
       ("proved", toJson p)])),
@@ -461,11 +625,16 @@ unsafe def main (args : List String) : IO UInt32 := do
     match args with
     | name :: dir :: address :: words :: widths :: more =>
       let list (s : String) := (s.splitOn ",").map (·.toNat!)
+      let (assumptions, more) := more.partition (·.startsWith "library:")
+      let assumptions ← assumptions.mapM fun c => match c.splitOn ":" with
+        | [_, c, a, s] => pure (c, a.toNat!, list s)
+        | _ => fail s!"an assumed library function is library:CONTRACT:ADDRESS:SITE,..., not {c}"
+      unless assumptions.isEmpty || more.isEmpty do fail "library: and callees together are not supported"
       let callees ← more.mapM fun c => match c.splitOn ":" with
         | [n, a, w, x, "proved"] => pure (n, a.toNat!, list w, list x, true)
         | [n, a, w, x, "assumed"] => pure (n, a.toNat!, list w, list x, false)
         | _ => fail s!"a callee is NAME:ADDRESS:WORD,...:WIDTH,...:proved or :assumed, not {c}"
-      IO.println (← judge name dir address.toNat! (list words) (list widths) callees).compress
+      IO.println (← judge name dir address.toNat! (list words) (list widths) callees assumptions).compress
       return 0
     | _ => fail "usage: NAME DIR ADDRESS WORD,... WIDTH,... [CALLEE:ADDRESS:WORD,...:WIDTH,...:KIND ...]"
   catch e =>

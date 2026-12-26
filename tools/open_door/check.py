@@ -31,6 +31,13 @@ true and that all conditions can hold. For now `result` itself must be Scalar, C
 Memory.Chained or Memory.Certified is refused with --assumed. The example is then the library's own form of "the claim is not empty", `Example.satisfiable`, and
 the last lines say CHECKED, CONDITIONAL on NAME, NOT A PASS.
 
+Give --library NAME for memcpy, memset or memcmp of the C library, whose code nobody has proved (--library NAME=memcpy if the
+program file has another name for it). It brings no files. The statement then assumes the library's contract at the address
+of the call, by the premise `Claim.Library.AssumedAt`, and ends with `EndedLibrary`. The check compares the address and all
+BLs to it with the program file, and asks for Example.can_hold. Without --library a statement that speaks of assumed library
+functions is refused. The verdict says CONDITIONAL and names the functions. Not together with --callee or --assumed.
+A call through the dynamic linker is refused: its first call may run the loader. Link the program with -static.
+
 It is not a pass of the tool. Nothing here judges whether the statement says what was asked for.
 Lean runs commands in a file while it compiles it. So this script runs the code of the four files on your computer. It
 refuses the usual words for that, but don't use it on files from somebody whom you don't trust.
@@ -219,6 +226,57 @@ def call_lines(name, gone):
     return out
 
 
+CONTRACTS = ("memcpy", "memset", "memcmp")
+
+
+def library_calls(elf, name, chosen):
+    """The assumed library functions {name: (contract, address, how the program file names it, BLs by number)}. `chosen` holds
+    NAME or NAME=CONTRACT. Refused: what the program file doesn't show, and what the assumption can't mean."""
+    wanted = {}
+    for text in chosen:
+        given, _, contract = text.partition("=")
+        contract = contract or given
+        if contract not in CONTRACTS:
+            raise SystemExit(f"ERROR: --library {text}: the library has contracts for {', '.join(CONTRACTS)} only. If {given} is one of them "
+                             f"under another name, write --library {given}={CONTRACTS[0]}")
+        if given in wanted:
+            raise SystemExit(f"ERROR: --library {given} is given twice")
+        wanted[given] = contract
+    if not wanted:
+        return {}
+    data = elf.read_bytes()
+    sections, segments = listing.linked._tables(data)
+    entries, picked, found = {}, {}, {}
+    listing.linked._symbols(data, sections, set(), entries, picked)
+    address, words = function(data, name)
+    calls = listing.describe(elf, name)[0]["calls"]
+    for call in calls:
+        at = call["address"]
+        names, stub = entries.get(at, set()), listing.linked._stub(data, sections, segments, picked, at)
+        mine = sorted(wanted.keys() & (names | set(stub)))
+        if not mine:
+            continue
+        if len(mine) > 1:
+            raise SystemExit(f"ERROR: --library: {' and '.join(mine)} are names of one address. Give one of them")
+        given = mine[0]
+        if call["tail"]:
+            raise SystemExit(f"ERROR: instruction {call['index']} of {name} goes to {given} by a plain branch (a tail call). That isn't supported here")
+        if address <= at < address + 4 * len(words):
+            raise SystemExit(f"ERROR: {given} lies inside {name}")
+        how = "a function with this name" if given in names else "the linker's stub of an IFUNC with this name: the program picks the code when it starts"
+        old = found.setdefault(given, (wanted[given], at, how, []))
+        if old[1] != at:
+            raise SystemExit(f"ERROR: {name} calls {given} at two addresses, {old[1]:#x} and {at:#x}. That isn't supported here")
+        old[3].append(call["index"])
+    for given in wanted:
+        if given not in found:
+            far = [f"instruction {c['index']} calls {c['address']:#x}" for c in calls if not entries.get(c["address"])]
+            raise SystemExit(f"ERROR: --library {given}: the program file shows no call of {given} in {name}" + (
+                f". These calls go to addresses without a name: {', '.join(far)}. If the program is linked dynamically, the first such call may run "
+                "the loader, and then the assumption is false. Link it with -static" if far else ""))
+    return found
+
+
 def written(elf, name, loose=()):
     """What listing.py writes for this function, and the alignment of each access in it."""
     try:
@@ -244,11 +302,12 @@ def data_line(elf, name):
     return f"The code takes addresses in the program file ({where}). No data bytes were compared."
 
 
-def judge(command, folder, name, address, words, widths, callees=()):
+def judge(command, folder, name, address, words, widths, callees=(), library={}):
     if found := strangers(folder):
         raise SystemExit(f"NOT CHECKED: {found[0]} is a compiled file outside OpenDoor/. Remove it")
     more = [f"{c}:{a}:{','.join(map(str, ws))}:{','.join(map(str, xs))}:{'proved' if p else 'assumed'}"
             for c, a, ws, xs, p in callees]
+    more += [f"library:{contract}:{at}:{','.join(str(address + 4 * i) for i in sites)}" for contract, at, _, sites in library.values()]
     status, text = run([*command, "--run"], folder, ROOT / "tools/open_door/judge.lean", name, str(folder), str(address),
                        ",".join(map(str, words)), ",".join(map(str, widths)), *more)
     try:
@@ -271,6 +330,8 @@ def main():
     parser.add_argument("--never", action="append", default=[], metavar="NAME", help="the same names as for paths")
     parser.add_argument("--assumed", action="append", default=[], metavar="NAME",
                         help="a function that this one reaches, whose claim is a premise of result; the deepest first; result must be Scalar, Calls or ArrayCalls")
+    parser.add_argument("--library", action="append", default=[], metavar="NAME",
+                        help="memcpy, memset or memcmp of the C library, whose contract the statement assumes; NAME=memcpy for another name")
     parser.add_argument("--lean", help="a command that runs lean with DIR on its search path, in place of lake")
     opts = parser.parse_args()
     folder, name = opts.dir.resolve(), opts.function
@@ -284,7 +345,17 @@ def main():
             raise SystemExit(f"ERROR: --callee or --assumed {c}: letters, digits and _ only, once, and not the function itself")
     # The order of paths: what each one reaches comes before it.
     from tools.open_door import paths
+    try:
+        listing.linked._tables(data)
+    except ValueError as why:
+        raise SystemExit(f"ERROR: {why}. This check reads only a program with fixed addresses and without the loader. Link it with -static -no-pie") from None
     order, _, gone = paths.reached(opts.elf, name, names, opts.never)
+    if opts.library and names:
+        raise SystemExit("ERROR: --library doesn't go together with --callee or --assumed yet")
+    library = library_calls(opts.elf, name, opts.library)
+    gone = {at: other for at, other in gone.items() if at[1] not in {i for *_, sites in library.values() for i in sites}}
+    for func, (_, at, _, sites) in library.items():
+        print(f"ASSUMED, NOT PROVED: what {func} at {at:#x} does. {name} calls it at instruction {', '.join(map(str, sites))}.", flush=True)
     unknown = call_lines(name, gone)
     if unknown:
         print("\n".join(unknown) + "\n", flush=True)
@@ -316,7 +387,9 @@ def main():
         if status:
             print(text)
             raise SystemExit("NOT CHECKED: Lean does not accept this file")
-    result = judge(command, folder, name, address, words, widths, callees)
+    result = judge(command, folder, name, address, words, widths, callees, library)
+    if len(result.get("library", ())) != len(library):
+        raise SystemExit("NOT CHECKED: the judging program did not answer for each function given with --library")
     print(f"\nTHE STATEMENT, OpenDoor.{name}.result:\n{result['statement']}\n\nWHAT IT USES FROM THE FILES:")
     print("\n".join(result["definitions"]) or "none")
     for other in result.get("callees", []):
@@ -325,7 +398,29 @@ def main():
     claim = (f"The statement applies {result['claim']} of the library. It holds only under the conditions of that claim. "
              "Read \"What a pass means and assumes\" in docs/MATRIX.md." if result["claim"] else
              "The statement is not one of the library's claims about this code. Nobody has checked what it leaves out.")
-    if not callees:
+    if library:
+        on = " and ".join(f"{func} at {at:#x}" for func, (_, at, _, _) in library.items())
+        print(f"\nCHECKED, CONDITIONAL on {on}, NOT A PASS: a new kernel accepts the proof of the statement above. The statement "
+              "rests on the assumptions below, and nobody has proved them. If one of them is false, the statement says nothing.")
+        for func, (contract, at, how, sites) in library.items():
+            one, = [x for x in result["library"] if x["address"] == at]
+            print(f"ASSUMED, NOT PROVED: {one['premise']}\n"
+                  f"  In words: each call of {func} at instruction {', '.join(map(str, sites))} does what the contract {contract} in "
+                  "CertiFFI/Card/Entry/CallSafety/LibraryCalls.lean says, with no system call and no interrupt on the way.\n"
+                  f"  The program file has at {at:#x} {how}. These are all BL instructions of {name} to this address. A call through a register isn't among them, `listing` names it. Nobody has shown the assumption for that code.\n"
+                  f"  Bytes below the stack pointer that it may use: {one['room']}. A small number assumes more."
+                  + "".join(f"\n    Condition on it: {x}" for x in one["about_room"]))
+        for x in result["machine"]:
+            print(f"Condition on the machine or its memory plan, which the statement also makes: {x}")
+        print("Shown by Example.can_hold: a state exists in which all assumptions, and all conditions before the end of the statement, hold together. "
+              "A condition inside the end isn't covered. "
+              "It does not show that the assumptions hold for the code in this program file.")
+        print(f"Nobody has compared the statement with the request. Nobody has checked what it leaves out.\nThe kernel has compared "
+              f"OpenDoor.{name}.code with the {len(words)} instructions at {address:#x}, and each assumption's address and calls, with the program file, "
+              f"sha256 {hashlib.sha256(data).hexdigest()}.")
+        for line in register_lines(data, [name]):
+            print(line)
+    elif not callees:
         print(f"\nCHECKED, NOT A PASS: a new kernel accepts the proof of the statement above. Nobody has compared the statement "
               f"with the request.\n{claim}\nThe statement names OpenDoor.{name}.code. The kernel has compared this code with the "
               f"{len(words)} instructions at {address:#x} that this script read from the program file, sha256 {hashlib.sha256(data).hexdigest()}.")
@@ -363,7 +458,7 @@ def main():
         print(f"Loads at any address: {', '.join(map(str, sorted(set(opts.any_address))))}. Nothing is said about the alignment of these accesses.")
     if opts.lean:
         print("With --lean, this script can't know whether the compiled library is up to date. If it is not, the result can rest on old parts of it.")
-    print("\n".join(limits(result["claim"], result.get("assumed", ()))))
+    print("\n".join(limits(result["claim"], result.get("assumed") or library)))
 
 
 if __name__ == "__main__":

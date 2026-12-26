@@ -1,0 +1,118 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Add small lemmas about the states to Paths.lean, for a proof that stops at a time limit.
+
+    python3 -B -m tools.open_door.states --function NAME --out DIR
+
+DIR is the folder that `paths` wrote to. At the end of DIR/OpenDoor/NAME/Paths.lean it adds, for each state of each path,
+one lemma for the stack pointer, and one for memory, registers and flags where the step leaves them alone. The tactic
+`flat_NAME` rewrites with all of them. Then Lean doesn't have to compare two whole states. Each function has its own tactic,
+so that a proof can import the files of a callee. Run it again after `paths`; twice is the same as once. It replaces
+everything behind its own heading: write nothing below that line. A state in a form that it does not know is named and left
+out. If Lean refuses a lemma, run `paths` again and go on without this command.
+
+Lean checks every lemma. A mistake here can make a file fail or leave a lemma out. It can't prove anything wrong.
+"""
+import argparse
+import pathlib
+import re
+import sys
+
+MARK = "\n/-! ## Written by tools.open_door.states: the parts of each state. Write nothing below this line. -/\n"
+OPENS = """open CertiFFI.Card.Entry CertiFFI.Card.Entry.CallSafety CertiFFI.Card.Walk CertiFFI.Card.Walk.Region CertiFFI.Card.Walk.OpStep
+open CertiFFI.Card.Walk.CalleeFrame CertiFFI.Card.Rules.Release.Export
+open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Forms.Impl IsaWitness.Forms.Impl.Forms
+"""
+PATH = re.compile(r"^namespace (path\d+)\n(.*?)\n^end \1$", re.S | re.M)
+STATE = re.compile(r"^def (after\d+|out) (.*?) : StateSnap :=\s*(.*?)(?=\n\n|\ntheorem|\ndef|\Z)", re.S | re.M)
+PART = {"sp": 1, "V": 3, "g": 0, "fl": 2}
+
+
+def split(text):
+    """The parts of `a, b, c` at the commas outside all brackets."""
+    out, depth, cur = [], 0, ""
+    for ch in text:
+        depth += (ch in "([{⟨") - (ch in ")]}⟩")
+        if ch == "," and depth == 0:
+            out.append(cur.strip())
+            cur = ""
+        else:
+            cur += ch
+    return out + [cur.strip()]
+
+
+def parts(rhs):
+    """What a state says of its stack pointer, memory, registers and flags; None for a form that is not known."""
+    if rhs.startswith("(⟨") and rhs.endswith("⟩ : StateSnap)"):
+        rhs = rhs[1:-len(" : StateSnap)")]
+    if rhs.startswith("⟨") and rhs.endswith("⟩"):
+        fields = split(rhs[1:-1])
+        return {name: fields[i] for name, i in PART.items()} if len(fields) == 4 else None
+    changed = re.match(r"\{ (\(after\d+ [^()]*\)|t) with (\w+) := .* \}$", rhs, re.S)
+    if changed and (changed[2] not in PART or len(split(rhs[1:-1])) != 1):
+        return None
+    if not changed and not re.fullmatch(r"\(after\d+ [^()]*\)", rhs):
+        return None
+    before = changed[1] if changed else rhs
+    return {name: f"{before}.{name}" for name in PART if not (changed and changed[2] == name)}
+
+
+def lemmas(text):
+    """The Lean text for all paths, the names in it by path, and the states left out."""
+    body, names, left = [], {}, []
+    for path in PATH.finditer(text):
+        here = names.setdefault(path[1], [])
+        body.append(f"namespace {path[1]}")
+        for state in STATE.finditer(path[2]):
+            name, binders, rhs = state[1], state[2], state[3].strip()
+            found = parts(rhs)
+            if found is None:
+                left.append(f"{path[1]}.{name}")
+                continue
+            args = " ".join(re.findall(r"\((\w+) :", binders))
+            for part, value in found.items():
+                value = re.sub(r"^\(+(after\d+ [^()]*)\)+\.(\w+)$", r"(\1).\2", value).replace("(t).", "t.")
+                # A new stack pointer is said, too. New registers, memory or flags are not.
+                if part != "sp" and not re.fullmatch(r"(t|\(+after\d+ [^()]*\)+)\." + part, value):
+                    continue
+                body.append(f"theorem {name}_{part} {binders} : ({name} {args}).{part} = {value} := by dsimp only [{name}]")
+                here.append(f"{path[1]}.{name}_{part}")
+        body.append(f"end {path[1]}")
+    return body, names, left
+
+
+def written(text):
+    """The text behind the imports, the number of lemmas and the states left out."""
+    body, names, left = lemmas(text)
+    if not any(names.values()):
+        raise SystemExit("ERROR: no path with a state in this file")
+    space, = re.findall(r"^namespace (OpenDoor\.\S+)$", text[:PATH.search(text).start()], re.M)[-1:] or [None]
+    if space is None:
+        raise SystemExit("ERROR: no namespace OpenDoor... before the first path")
+    groups = [[*some, "base31"] for some in names.values() if some]
+    tactic = "; ".join("(try simp only [" + ", ".join(f"{space}.{n}" for n in some) + "])" for some in groups)
+    return "\n".join(["noncomputable section", OPENS + "set_option linter.unusedVariables false", f"namespace {space}", *body,
+                      "theorem base31 (g : Vector (BitVec 64) 31) (sp : BitVec 64) : baseOf g sp 31 = sp := rfl", f"end {space}",
+                      "/-- Writes the parts of a state of a path as those of the state before the path. -/",
+                      f'macro "flat_{space.split(".")[1]}" : tactic => `(tactic| ({tactic}))', "end", ""]), sum(map(len, names.values())), left
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--function", required=True)
+    parser.add_argument("--out", required=True, type=pathlib.Path)
+    opts = parser.parse_args(argv)
+    if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", opts.function):
+        raise SystemExit("ERROR: --function: letters, digits and _ only")
+    file = opts.out / "OpenDoor" / opts.function / "Paths.lean"
+    if not file.is_file():
+        raise SystemExit(f"ERROR: missing: {file}. Run paths first")
+    text = file.read_text(encoding="utf-8").split(MARK)[0]
+    new, count, left = written(text)
+    file.write_text(text + MARK + new, encoding="utf-8")
+    print(f"{count} lemmas added to {file}")
+    for name in left:
+        print(f"left out, a form that this script does not know: {name}")
+
+
+if __name__ == "__main__":
+    sys.exit(main())

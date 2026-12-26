@@ -1,0 +1,113 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Tests of states.py: text only, no Lean."""
+import contextlib
+import io
+import pathlib
+import re
+import tempfile
+import unittest
+
+from . import states as ps
+
+HEAD = "import OpenDoor.f\nnoncomputable section\nnamespace OpenDoor.f.Steps.f\n\n"
+PATHS = HEAD + """namespace path0
+
+def after0 (_img : Image) (t : StateSnap) : StateSnap :=
+  ⟨t.g.setIfInBounds 1 (h t.g, 2), t.sp, t.fl, t.V⟩
+
+def after1 (img : Image) (t : StateSnap) (d : BitVec 64) : StateSnap :=
+  (⟨((after0 img t)).g, ((after0 img t).sp + 32), ((after0 img t)).fl, patch ((after0 img t)).V 8⟩ : StateSnap)
+
+def after2 (img : Image) (t : StateSnap) (d : BitVec 64) : StateSnap :=
+  { (after1 img t d) with fl := none }
+
+def out (img : Image) (t : StateSnap) (d : BitVec 64) : StateSnap := (after2 img t d)
+
+theorem body : True := trivial
+
+end path0
+
+namespace path1
+
+def after3 (img : Image) (t : StateSnap) : StateSnap :=
+  ByteAccess.savePair t x y
+
+def out (img : Image) (t : StateSnap) : StateSnap := (after3 img t)
+
+end path1
+
+end OpenDoor.f.Steps.f
+end
+"""
+
+
+def run(text, times=1):
+    with tempfile.TemporaryDirectory() as d:
+        folder = pathlib.Path(d) / "OpenDoor" / "f"
+        folder.mkdir(parents=True)
+        (folder / "Paths.lean").write_text(text, encoding="utf-8")
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            for _ in range(times):
+                ps.main(["--function", "f", "--out", d])
+        return {p.name: p.read_text(encoding="utf-8") for p in folder.iterdir()}, out.getvalue()
+
+
+class States(unittest.TestCase):
+    def test_split_keeps_brackets_together(self):
+        self.assertEqual(ps.split("a (b, c), ⟨d, e⟩, {f, g}, h"), ["a (b, c)", "⟨d, e⟩", "{f, g}", "h"])
+
+    def test_which_parts_get_a_lemma(self):
+        _, names, left = ps.lemmas(PATHS)
+        # after0 changes a register; after1 the stack pointer (said) and memory (not said); after2 the flags.
+        self.assertEqual(names["path0"], ["path0." + n for n in (
+            "after0_sp", "after0_V", "after0_fl", "after1_sp", "after1_g", "after1_fl", "after2_sp", "after2_V", "after2_g",
+            "out_sp", "out_V", "out_g", "out_fl")])
+        self.assertEqual(left, ["path1.after3"])
+        self.assertEqual(len(names["path1"]), 4)
+
+    def test_text_of_a_lemma(self):
+        body, _, _ = ps.lemmas(PATHS)
+        self.assertIn("theorem after1_sp (img : Image) (t : StateSnap) (d : BitVec 64) : (after1 img t d).sp = ((after0 img t).sp + 32) "
+                      ":= by dsimp only [after1]", body)
+        self.assertIn("theorem after1_g (img : Image) (t : StateSnap) (d : BitVec 64) : (after1 img t d).g = (after0 img t).g "
+                      ":= by dsimp only [after1]", body)
+
+    def test_a_state_that_is_left_out_is_named(self):
+        files, out = run(PATHS)
+        self.assertIn("left out, a form that this script does not know: path1.after3\n", out)
+        self.assertTrue(out.startswith("17 lemmas added to "))
+        self.assertNotIn("after3_", files["Paths.lean"])
+
+    def test_flat_has_the_lemmas_of_all_paths(self):
+        files, _ = run(PATHS)
+        macro = [x for x in files["Paths.lean"].splitlines() if x.startswith("macro")]
+        self.assertEqual(len(macro), 1)
+        for name in ("OpenDoor.f.Steps.f.path0.after2_g", "OpenDoor.f.Steps.f.path1.out_sp", "OpenDoor.f.Steps.f.base31"):
+            self.assertIn(name, macro[0])
+
+    def test_twice_is_once(self):
+        once, twice = run(PATHS)[0], run(PATHS, 2)[0]
+        self.assertEqual(once, twice)
+        self.assertEqual(list(once), ["Paths.lean"])
+        self.assertTrue(once["Paths.lean"].startswith(PATHS))
+        self.assertEqual(once["Paths.lean"].count('macro "flat_f"'), 1)
+
+    def test_two_functions_have_two_tactics(self):
+        both = [run(text)[0]["Paths.lean"] for text in (PATHS, PATHS.replace("OpenDoor.f", "OpenDoor.g").replace("Steps.f", "Steps.g"))]
+        self.assertEqual([re.findall(r'^macro "(\w+)"', t, re.M) for t in both], [["flat_f"], ["flat_g"]])
+
+    def test_unknown_forms(self):
+        for rhs in ("f t", "⟨a, b, c⟩", "{ t with sp := a, fl := none }", "{ (f t) with fl := none }", "{ t with pc := a }"):
+            self.assertIsNone(ps.parts(rhs), rhs)
+
+    def test_refusals(self):
+        for text in ("", HEAD + "end\n", PATHS.replace("namespace OpenDoor.f.Steps.f", "namespace Other")):
+            with self.assertRaises(SystemExit):
+                run(text)
+        with self.assertRaises(SystemExit):
+            ps.main(["--function", "../f", "--out", "."])
+
+
+if __name__ == "__main__":
+    unittest.main()
