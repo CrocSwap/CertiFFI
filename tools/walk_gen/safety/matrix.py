@@ -892,9 +892,9 @@ def _author(text, ns, attempt, cases=None, *, short=False, divided={}):
         tactic = f"{start}{simplify} [{rules}]{finish}"
         if not arr and name in divided:
             tactic = _divided(f"{layout}.{name}", match[1], text, name, tactic, divided[name], short)
-        elif joins and not short:
+        if joins and not arr and not short:
             # Only after all the others: `first` does not catch a timeout, and many models with `++` need no more than them.
-            bits = _scalar_bits(f"{layout}.{name}", typed_spec.words(text, name), packed)
+            bits = _scalar_bits(f"{layout}.{name}", typed_spec.words(text, name), packed, name in divided)
             tactic = f"first | (({tactic}); done) | {bits} | ({tactic})"
         rendered += f"\n    by all_goals {tactic}\n"
     else:

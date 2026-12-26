@@ -13,7 +13,7 @@ from types import SimpleNamespace
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
-from . import certification, typed_spec, write_spec
+from . import certification, divide_value, typed_spec, write_spec
 from .compose import Gap
 from .loop_paths import Path as Segment
 from . import matrix, result_regs, scalar_value
@@ -2427,6 +2427,12 @@ certify Demo.put (c : U @ x0) (x : U @ x1) returns x0 frame 0 keeps abi
         self.assertTrue(text.endswith(f") | ({regular})"))
         self.assertEqual(text.count(self.STEP), 1)
         self.assertNotIn(self.STEP, self.proof(joined, short=True))
+        # A program that divides by a constant: also after the steps for divisions, and its products are read first.
+        divided = dict(divided={"put": divide_value.CLOSE})
+        plain, text = self.proof("x &&& 15", **divided).strip(), self.proof(joined, **divided).strip()
+        regular = plain.removeprefix("by all_goals ")
+        step = matrix._scalar_bits("Demo.put", {}, ["put", "field"], products=True)
+        self.assertEqual(text, f"by all_goals first | (({regular}); done) | {step} | ({regular})")
 
     def test_tables(self):
         """sqlite3Get4byte: four bytes of a table, joined. The last step leaves the same goal as without this one."""
