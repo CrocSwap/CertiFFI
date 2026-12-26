@@ -25,9 +25,10 @@ function must be given, or named with --never as for paths: then it brings no fi
 
 Give --assumed NAME instead for a callee without a proof here: it brings only OpenDoor/NAME.lean and its Paths, and its
 claim is a premise of `result`. Each premise must be one of the same six claims about the code of an assumed callee,
-written out in place, not behind a definition of your own. They are printed as assumptions, with the
-sentence that nobody has shown that they can be true, unless Example.can_hold shows a state where all of them and all
-conditions hold. The example is then the library's own form of "the claim is not empty", `Example.satisfiable`, and
+written out in place, not behind a definition of your own, and only one for each such callee. They are printed as
+assumptions, with the sentence that nobody has shown that they can be true, unless Example.can_hold proves that they are
+true and that all conditions can hold. For now `result` itself must be Scalar, Calls or ArrayCalls: a claim Memory.Works,
+Memory.Chained or Memory.Certified is refused with --assumed. The example is then the library's own form of "the claim is not empty", `Example.satisfiable`, and
 the last lines say CHECKED, CONDITIONAL on NAME, NOT A PASS.
 
 It is not a pass of the tool. Nothing here judges whether the statement says what was asked for.
@@ -253,7 +254,7 @@ def main():
                         help="a function that this one reaches, with its own proof by hand in DIR; the deepest first")
     parser.add_argument("--never", action="append", default=[], metavar="NAME", help="the same names as for paths")
     parser.add_argument("--assumed", action="append", default=[], metavar="NAME",
-                        help="a function that this one reaches, whose claim is a premise of result; the deepest first")
+                        help="a function that this one reaches, whose claim is a premise of result; the deepest first; result must be Scalar, Calls or ArrayCalls")
     parser.add_argument("--lean", help="a command that runs lean with DIR on its search path, in place of lake")
     opts = parser.parse_args()
     folder, name = opts.dir.resolve(), opts.function
@@ -318,10 +319,12 @@ def main():
         if result.get("assumed"):
             names = [c for c, *_, p in callees if not p]
             print(f"\nCHECKED, CONDITIONAL on {' and '.join(filter(None, [', '.join(names[:-1]), names[-1]]))}, NOT A PASS: a new kernel accepts the "
-                  "proof of the statement above. The statement rests on the assumptions below, and nobody has proved them here. "
+                  "proof of the statement above. The statement rests on the assumptions below"
+                  f"{'' if result.get('can_hold') else ', and nobody has proved them here'}. "
                   "If one of them is false, the statement says nothing.")
-            print("Shown: a state exists in which all conditions and all assumptions hold. It does not show that the assumptions "
-                  "hold for the code in this program file." if result.get("can_hold") else
+            print("Shown in Example.can_hold: the assumptions are true for the code compared below, and a state exists in which all "
+                  "conditions hold. So the statement holds without these assumptions. Give the callee with --callee to get it checked "
+                  "that way." if result.get("can_hold") else
                   "Nobody has shown that the assumptions can be true.")
             for premise in result["assumed"]:
                 print(f"ASSUMED, NOT PROVED: {premise}")

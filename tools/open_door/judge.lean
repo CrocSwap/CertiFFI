@@ -29,7 +29,7 @@ must be one of the six claims in `withCallees` about the code of an assumed call
 assumed callee must have one. The premises are printed as
 assumptions. `Example.runs` could not be proved without them, so `Example.satisfiable` stands in: a theorem
 `X.Satisfiable` of the library for the claim X of `result`, each argument the claim's argument of the same name.
-`Example.can_hold`, if there, must have the type built here from `result`: all premises and conditions hold at once.
+`Example.can_hold`, if there, must have the type built here from `result`: all premises are true, and all conditions can hold at once.
 
 It doesn't judge what the statement says. The library itself is taken as built, it is not checked again. -/
 open Lean
@@ -364,7 +364,8 @@ unsafe def judge (name : String) (dir : System.FilePath) (address : Nat) (words 
     let (a, b, _) ← shape result.type code result.name (others.map (· ++ `code))
     pure (a, b)
   -- A premise is allowed only for an assumed callee: each assumed callee has one that speaks of its code, and each
-  -- premise speaks of the code of an assumed callee. With --callee alone there are none.
+  -- premise speaks of the code of an assumed callee. With --callee alone there are none. One premise for each: two
+  -- about the same code could contradict each other.
   let assumedCodes := (callees.zip others).filterMap fun (c, o) => if c.2.2.2.2 then none else some (o ++ `code)
   let mut spoken : Array Name := #[]
   for d in assumed do
@@ -377,6 +378,7 @@ unsafe def judge (name : String) (dir : System.FilePath) (address : Nat) (words 
       | fail s!"the statement of {result.name} has a premise that is not about the code of a callee given with --assumed. Only those may be assumed"
     let (more, _, _) ← shape d own result.name
     unless more.isEmpty do fail s!"the premise about {own} has premises of its own"
+    if spoken.contains own then fail s!"the statement of {result.name} has two premises about {own}. Only one is allowed for each function given with --assumed"
     spoken := spoken.push own
   for c in assumedCodes do
     unless spoken.contains c do fail s!"{c} is given with --assumed, but no premise of {result.name} is a claim about it"
@@ -406,7 +408,8 @@ unsafe def judge (name : String) (dir : System.FilePath) (address : Nat) (words 
       let extra := axioms.filter fun a => !standard.contains a
       unless extra.isEmpty do fail s!"axioms beyond the standard ones: {extra.toList}"
       pure (sat, axioms)
-  -- `Example.can_hold`, if there: a state in which all premises and all conditions hold at once.
+  -- `Example.can_hold`, if there: a state in which all premises and all conditions hold at once. A premise is a closed
+  -- claim about a compared code, so this proves that it is true.
   let canHold ← if assumed.isEmpty then pure false else
     match (if new.contains (ns ++ `Example.can_hold) then env.find? (ns ++ `Example.can_hold) else none) with
     | none => pure false
