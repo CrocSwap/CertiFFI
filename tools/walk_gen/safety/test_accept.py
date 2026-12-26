@@ -14,7 +14,7 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
-from . import user_text, write_struct
+from . import divide_value, user_text, write_struct
 from .matrix import (ACCEPT, CERTIFY, READERS, author, check_reading, decision, form, pass_two, pass_two_many,
                      unread_names)
 from .test_user_text import proofs
@@ -454,6 +454,12 @@ theorem Stand.Concrete.count.{kind}Case.witnessed :
         hidden = "def q := '\"'\n" + cert("plusOne").strip() + " by simp [plusOne]\ndef r := '\"'\n"
         with self.assertRaises(ValueError):
             self.read(HEAD + ONE + TWO + hidden + cert("plusTwo"))
+
+    def test_closing_tactics_of_divisions(self):
+        """The tool writes these into the author file itself, so the check has to accept every one of them."""
+        for name in ("QUICK", "ORDER", "CLOSE"):
+            with self.subTest(name):
+                self.read(HEAD + ONE + f"theorem t : True := by\n  {getattr(divide_value, name)}\n" + cert("plusOne"))
 
     def test_namespaces(self):
         """Library namespaces can switch on notation, instances or numerals."""

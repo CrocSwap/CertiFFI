@@ -44,10 +44,13 @@ ARITH = ("bv_omega | (apply BitVec.eq_of_toNat_eq; simp only [BitVec.toNat_udiv,
           "Nat.reduceMod, Nat.reduceDiv, Nat.reduceSub, Nat.shiftRight_eq_div_pow] at *; omega)")
 # An equality with several signed quotients can be a sum with a different order
 # of terms. Keep the quotients as words. Rewriting to Nat and calling omega here
-# can take minutes before the author gets a goal. Count distinct applications
-# only, so one division and a proposed answer stay on the usual path.
-MANY_SIGNED = ("(run_tac do let n ← IO.mkRef 0; (← Lean.Elab.Tactic.getMainTarget).forEach "
-               "(fun e => do if e.isAppOfArity ``BitVec.sdiv 3 then n.modify (· + 1)); guard ((← n.get) ≥ 3))")
+# can take minutes before the author gets a goal. Only from three different
+# quotients on, so one division and a proposed answer stay on the usual path.
+# This text stands in the author file, where the check of its syntax allows no
+# `run_tac`. Two times fail_if_success: a test that leaves the goal as it is.
+# A quotient that stands only inside a counted one goes with it and is not counted.
+_QUOTIENT = "((conv in BitVec.sdiv _ _ => skip); generalize BitVec.sdiv _ _ = {})"
+MANY_SIGNED = f"(fail_if_success (fail_if_success ({'; '.join(_QUOTIENT.format(q) for q in ('q1', 'q2', 'q3'))})))"
 # Normalize complementary tests and split each decision once. The split and
 # ring step follow speed-proofs' ring.patch. Keep a failed branch visible here
 # so the outer first cannot retry the same arithmetic under a different name.
