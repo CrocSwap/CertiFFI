@@ -26,6 +26,8 @@ from ..encodings import require
 
 CLAIM = "CertiFFI.Card.Entry.CallSafety.Claim"
 BY_HAND = "The proof came from outside and was checked. The model was not judged.\n"
+REPEATS = ("With a proof by hand almost any model can pass that agrees with the code, also one that only repeats the code. "
+           "So read the model.\n")
 NO_WRAPS = ("The check for wrapping numbers did not run. So this message has no notes on numbers that wrap in the model. "
             "Check yourself where they can wrap.\n")
 CERTIFY = "CertiFFI.Card.Entry.CallSafety.Certify"
@@ -1981,6 +1983,7 @@ def passed(report):
             f"{NO_WRAPS if report.get('by_hand') and report.get('wraps', {}).get('ran') is False else ''}"
             f"{uninterrupted(report)}"
             f"{not_asked(report)}\n"
+            f"{REPEATS if report.get('by_hand') else ''}"
             f"{PLACES}\n"
             f"{narrow(report)}"
             f"{result_regs.lines(report)}"

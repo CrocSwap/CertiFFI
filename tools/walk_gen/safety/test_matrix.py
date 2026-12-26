@@ -1468,6 +1468,20 @@ class RenamedTests(unittest.TestCase):
             said = matrix.exchanged({**call, "parameters": names, "arguments": given})
             self.assertTrue(found in said if found else not said, (names, given, said))
 
+    def test_a_proof_by_hand_is_named_in_the_pass(self):
+        """The words of D4255 and D4379. Without --by-hand none of them stands in the message."""
+        report = dict(stage="complete", status="pass", abi="scalar", accepted={
+            "certificates": [{"theorem": "Demo.f.certified", "model": "f"}], "claims": ["f: compared"]})
+        texts = [matrix.BY_HAND, matrix.NO_WRAPS, matrix.REPEATS]
+        without, by_hand = matrix.passed(report), matrix.passed({**report, "by_hand": True, "wraps": {"ran": False}})
+        self.assertFalse([text for text in texts if text in without])
+        places = [by_hand.index(text) for text in ("PASS  ", *texts, matrix.PLACES)]
+        self.assertEqual(places, sorted(places))
+        self.assertLess(by_hand.index("The tool does not check that"), by_hand.index(matrix.REPEATS))
+        for text in texts:
+            by_hand = by_hand.replace(text, "", 1)
+        self.assertEqual(by_hand, without)
+
     def test_a_failure_of_a_hint_on_names_is_said(self):
         two = "certify Demo.f (a : U @ x0) (b : U @ x1) returns x0"
         call = {"in": "f", "line": 7, "text": "g a b", "callee": "g", "parameters": ["b", "a"], "arguments": ["a", "b"]}
