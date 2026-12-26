@@ -1366,8 +1366,17 @@ def loop_goals(detail):
     return "\n".join(fields) or value_goals(detail)
 
 
+# After a refusal before the proof. Many agents stopped there, and no message named the way by hand.
+NOT_THE_END = ("This need not be the end. If the certify line is right, go through \"Before you stop\" in docs/by-hand/README.md "
+               "before you report that the function can't be proved. Some functions that the tool refuses can be proved in Lean "
+               "by hand. The result is then usually a Lean theorem, not a pass.")
+
+
 def summary(report):
     result = _summary(report)
+    # The way by hand refuses the instructions for branch protection with the same words, see encodings.protection.
+    if report["status"] == "gap" and "adds for branch protection" not in report.get("reason", ""):
+        result += "\n" + NOT_THE_END
     if report["status"] not in ("pass", write_run.PROVISIONAL) and "request" in report:
         result += "\n" + request_text.block(report["request"], False).rstrip("\n")
     if report.get("preview"):

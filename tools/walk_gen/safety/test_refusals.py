@@ -6,7 +6,7 @@ import unittest
 from unittest.mock import patch
 
 from . import compose, linked, matrix
-from ..encodings import decode
+from ..encodings import PROTECTION, decode, protection
 from ..kernel_encodings import ALL_ENCODINGS
 
 ARRAY = "certify Demo.f (xs : roArray {} @ x0 length x1) returns x0 frame 0 keeps abi\n{}  models m\n"
@@ -61,6 +61,24 @@ class RefusalTests(unittest.TestCase):
             reason = self.reason(certify, *code)
         self.assertIn("cannot compute the end of this loop", reason)
         self.assertTrue(reason.endswith(f"not a fault found in your function. {says}"), reason)
+
+    def test_a_refusal_names_the_way_by_hand(self):
+        """Only a refusal before the proof. After an open goal or a fault in the author file the next step is another one."""
+        page = (Path(matrix.__file__).parents[3] / "docs/by-hand/README.md").read_text()
+        self.assertIn("### Before you stop\n", page)
+        self.assertIn('"Before you stop" in docs/by-hand/README.md', matrix.NOT_THE_END)
+        for more in ({}, {"abi": "structwrite"}, {"by_hand": True}):
+            lines = matrix.summary(dict(status="gap", stage="generate", reason="why", **more)).split("\n")
+            self.assertTrue(lines[0].endswith("why"))
+            self.assertEqual(lines[1:], [matrix.NOT_THE_END])
+        for other in (dict(status="invalid", stage="author syntax", reason="why"), dict(status="command_failed", stage="Gen.Image"),
+                      dict(status="command_failed", stage="Author", first_error="why")):
+            self.assertNotIn(matrix.NOT_THE_END, matrix.summary(other))
+        # tools/open_door refuses these, too, so the lines would lead nowhere.
+        for word in PROTECTION:
+            said = matrix.summary(dict(status="gap", stage="generate", reason=f"instruction 1 of f is {protection(word)}"))
+            self.assertIn("-mbranch-protection=none", said)
+            self.assertNotIn(matrix.NOT_THE_END, said)
 
     def test_addresses(self):
         scalar = "certify Demo.f (x : U @ x0) returns x0 frame 0 keeps abi\n  models m\n"

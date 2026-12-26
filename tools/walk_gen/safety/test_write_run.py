@@ -235,7 +235,7 @@ class Message(unittest.TestCase):
             self.assertNotIn("PROVISIONAL", text)
         # A wrong header is the user's to repair, so it is no "tool limit".
         text = matrix.summary(dict(abi="structwrite", status="gap", stage="generate", reason="why"))
-        self.assertEqual(text, "The tool cannot work with this input. It stopped at generate. why")
+        self.assertEqual(text, "The tool cannot work with this input. It stopped at generate. why\n" + matrix.NOT_THE_END)
 
     def test_a_right_model_can_stay_open(self):
         text = matrix.summary(dict(abi="structwrite", status="command_failed", stage="Gen.Proof"))
