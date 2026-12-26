@@ -111,6 +111,47 @@ def through_registers(data, name):
     return [i for i, row in enumerate(rows) if row is not None and row.tag in ("br", "blr")]
 
 
+CLAIMS = "CertiFFI.Card.Entry.CallSafety.Claim."
+# These claims say: there is a run with this result. Any other name gets the careful words, also a new one: `Memory.EveryRun`
+# says more, `Memory.WhenInterrupted` is about interrupted calls, and a `Satisfiable` says nothing of a run.
+ONE_RUN = frozenset(CLAIMS + n for n in (
+    "Scalar", "Exact", "Frame", "Calls", "Array", "ArrayLoop", "NumberLoop", "Tables", "TwoArrays", "Search", "SearchTwo", "Records",
+    "InPlace", "Writes", "Updates", "Overlap", "ArrayCalls", "ReadsBlocks", "Memory.Works", "Memory.Chained", "Memory.Certified"))
+
+
+def limits(claim, assumed=()):
+    """What a proof by hand does not cover (D4482). `claim`: the name of the library's claim that the statement applies, or ""."""
+    lines = ["WHAT THIS DOES NOT COVER. Say it in your answer, too:"]
+    if claim.startswith(CLAIMS) and claim.endswith("Satisfiable"):
+        lines.insert(0, "This statement says only that a start state exists. It says nothing about what the function does.")
+    if claim in ONE_RUN:
+        there = "there is a run without interruption from the first instruction to the return, with this result."
+        lines += [f"- {'If the assumptions above hold, the' if assumed else 'The'} theorem says that {there} It does not say that every run goes this way.",
+                  "- Interrupted calls. On Linux an interrupt can come at any time. For a call that is stopped by an interrupt, a page "
+                  "fault or a signal, this check shows nothing. That is a limit of the proof, not a fault found in the function."]
+    else:
+        lines += [f"- Every run. {'What the statement says is shown only if the assumptions above hold. ' if assumed else ''}"
+                  "If your statement says only that there is a run with this result, then it does not say that every run goes this way.",
+                  "- Interrupted calls. On Linux an interrupt can come at any time. If your statement does not speak of them itself, this "
+                  "check shows nothing for a call that is stopped by an interrupt, a page fault or a signal. That is a limit of the "
+                  "proof, not a fault found in the function."]
+    return lines + [
+        "- Anything that the statement does not say. If it does not say that a register or some memory is unchanged, don't say so either.",
+        "- Time. A number of instructions is not a time. Nothing here shows that the function is constant-time.",
+        "CONDITIONS. " + ("The theorem says something about a call only if these hold, and this command does not check them. "
+                          if claim in ONE_RUN else
+                          "The library's claims say something about a call only if these hold. A statement of your own may ask for "
+                          "more or less: read its premises. This command does not check the conditions. ")
+        + "They are only a selection: read \"What a pass means and assumes\" in docs/MATRIX.md.",
+        "- The program does not run in a virtual machine, as on many rented servers.",
+        "- The processor has FEAT_LSE2 and not FEAT_MTE2. On Linux, look at the line Features in /proc/cpuinfo: if uscat is missing "
+        "or mte is there, this condition does not hold.",
+        "- No interrupt is waiting when the function starts, and no debugger is active.",
+        "- The code is in memory at its address, with exactly the bytes in the file. All pages that the call uses are in memory "
+        "when it begins, and those that it writes are writable.",
+        "- No other thread, other process, signal handler or device changes the code, or memory that the function reads or writes."]
+
+
 def register_lines(data, names):
     return [f"Instruction {i} of {n} calls or jumps to an address in a register. The tool does not know where it leads, "
             "and no code was compared for it." for n in names for i in through_registers(data, n)]
@@ -252,6 +293,7 @@ def main():
         print("\n".join(unknown))
     if opts.any_address:
         print(f"Loads at any address: {', '.join(map(str, sorted(set(opts.any_address))))}. Nothing is said about the alignment of these accesses.")
+    print("\n".join(limits(result["claim"], result.get("assumed", ()))))
 
 
 if __name__ == "__main__":
