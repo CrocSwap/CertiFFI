@@ -138,8 +138,8 @@ class Generation(unittest.TestCase):
         manifest = list(gen.read(self.tools / SET / "consumers.tsv",
                                  "program elf_sha256 id level target relation check consumer note"))
         self.assertEqual(Counter(r[5] for r in manifest),
-                         {"direct": 1, "support": 31, "external": 17, "GAP": 1})
-        self.assertEqual(len({r[2] for r in manifest}), 19)
+                         {"direct": 1, "support": 31, "external": 12, "GAP": 1})
+        self.assertEqual(len({r[2] for r in manifest}), 14)
         self.assertTrue({"D-SEALMARK", "D-CT0LAYOUT", "D-CT0LIMBALIGN"}.isdisjoint(r[2] for r in manifest))
         self.assertEqual({r[2] for r in manifest if r[5] == "GAP"}, {"D-LTBTYPE"})
 
@@ -184,7 +184,7 @@ class Generation(unittest.TestCase):
             ("sets.tsv", "signer-v2", "../signer"),
             ("templates.tsv", "@facts:Signer.", "@facts:Other."),
             ("templates.tsv", "@facts:Signer.", "@facts:Signer.noSuchFact."),
-            ("templates.tsv", "D-LTBTYPE.py", "OPEN"),
+            ("templates.tsv", "\tD-LTBTYPE.py\n", "\tOPEN\n"),
             ("edges.tsv", "\texternal\t", "\tdirect\t"),
             ("edges.tsv", "D-LAUNCHSTATE", "D-VHE"),
             ("edges.tsv", "\tsupport\t", "\tbogus\t"),

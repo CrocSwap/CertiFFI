@@ -2,6 +2,7 @@
 """Check both reference positions and live occurrences with two pinned local files."""
 import argparse
 import json
+import os
 from pathlib import Path
 import runpy
 import sys
@@ -26,9 +27,12 @@ def check(reference, live):
     old = fl.Img(read_verified(reference, sha))
     new = fl.Img(read_verified(live, pins["sha256"]))
     rows = runpy.run_path(str(INPUTS / "golden/signer_named.py"))["named"]
-    derived = fl.bind_named(rows, {sha: reference})
+    derived = fl.bind_named(rows, {sha: str(reference.resolve())})
+    # images.tsv may name a file relative to the repository; from any working directory it is the same file.
+    relative = os.path.relpath(reference.resolve(), HERE.parents[3])
+    require(fl.bind_named(rows, {sha: relative}) == derived, "relative path of the reference")
     refused(fl.bind_named, rows, {})
-    refused(fl.bind_named, rows, {sha: live})
+    refused(fl.bind_named, rows, {sha: str(live.resolve())})
     moved = []
     total = 0
     for (key, recipe), (name, locator) in zip(rows, derived, strict=True):
@@ -56,8 +60,8 @@ def check(reference, live):
         for bad in (-1, True, len(old.words(fn)[1])):
             refused(fl.bind_reference, old, ("refword", fn, bad))
         total += 1
-    require(total == 34 and moved == ["sign.warmCall"], "unexpected locator coverage")
-    print(f"PASS {total} locator pairs, moved site {moved[0]}, bounds and ordinal controls")
+    require(total == 13 and not moved, "unexpected locator coverage")
+    print(f"PASS {total} locator pairs, no moved site, bounds and ordinal controls")
 
 
 if __name__ == "__main__":

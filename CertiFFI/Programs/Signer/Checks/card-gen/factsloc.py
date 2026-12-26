@@ -185,7 +185,7 @@ def bind_named(locs, images):
     if raw.startswith("@inputs/"):
         path = Path(os.environ.get("CF_INPUTS_DIR", str(Path.home() / ".cache" / "certiffi-inputs"))) / raw[len("@inputs/"):]
     elif not os.path.isabs(raw) and not raw.startswith("~"):
-        path = root / raw
+        path = Path(__file__).resolve().parents[5] / raw
     else:
         path = Path(raw).expanduser()
     with os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), "rb") as f:

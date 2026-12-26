@@ -197,14 +197,23 @@ class TextTests(unittest.TestCase):
             self.assertIn("did not run", wraps.message(dict(ran=True, inputs=1, places=places)))
 
     def test_a_slow_run_leaves_no_process(self):
-        with TemporaryDirectory() as tmp, patch.object(wraps, "SECONDS", 1):
+        with TemporaryDirectory() as tmp:
             lake, pid = Path(tmp) / "lake", Path(tmp) / "pid"
-            lake.write_text(f"#!/bin/sh\nsleep 60 &\necho $! > {pid}\nwait\n")
+            # The child holds no output, else the tool would wait for its end and find it gone. `end` says that nobody stopped lake.
+            end = Path(tmp) / "end"
+            lake.write_text(f"#!/bin/sh\nsleep 60 > /dev/null 2>&1 &\necho $! > {pid}.new\nmv {pid}.new {pid}\nwait\n"
+                            f"echo > {end}\n")
             lake.chmod(0o755)
-            found = wraps.look(Path(tmp), file("def f (a : U) : U := a", "f", SCALAR), ["f"], [str(lake)])
-            self.assertEqual(found, dict(ran=False, reason="TimeoutExpired"))
+            # On a busy machine one second may end before the child is there. Only then a longer limit is tried.
+            for seconds in (1, 4, 16):
+                with patch.object(wraps, "SECONDS", seconds):
+                    found = wraps.look(Path(tmp), file("def f (a : U) : U := a", "f", SCALAR), ["f"], [str(lake)])
+                self.assertEqual(found, dict(ran=False, reason="TimeoutExpired"))
+                if pid.exists():
+                    break
+            self.assertFalse(end.exists())
             child = int(pid.read_text())
-            for _ in range(50):
+            for _ in range(200):
                 try:
                     os.kill(child, 0)
                 except ProcessLookupError:

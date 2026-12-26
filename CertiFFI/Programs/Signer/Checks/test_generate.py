@@ -58,7 +58,7 @@ def check_waypoint(inputs, img, signer):
 
 
 def check_kit(img, base):
-    addr, words = img.words("mi_free")
+    addr, words = img.words("signer_arena_seal_mark")
     kit = fixtures.kit_fields(img, base)
     require(kit["kitEntry"] == addr and kit["kitDisplacement"] + 8 == 4 * len(words),
             "current placement mismatch")
