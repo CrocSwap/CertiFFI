@@ -137,7 +137,7 @@ class SearchTests(unittest.TestCase):
             self.assertIn("fun x y => x == y", goal(make(data=EQ), search()))
         # A reversed count branch leaves the loop after one visit.
         for make in (countdown, indexed):
-            with self.assertRaisesRegex(Gap, "comparison that ends the loop"):
+            with self.assertRaisesRegex(Gap, "cannot read the test that ends this loop"):
                 goal(make(latch=EQ), search())
 
     def test_wrong_constants(self):

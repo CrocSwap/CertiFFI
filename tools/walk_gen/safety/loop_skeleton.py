@@ -261,11 +261,15 @@ def _bound(rows, paths, exits, steps, fixed):
                 for offset in ((delta, 0) if cond == 3 else (delta,)):
                     if _tested(rows, paths, k, r, other, offset):
                         return i, dst, k, r, other, cond, offset
-    down = [f"x{r} down by {-d}" for r, d in sorted(steps.items()) if d < -1]
-    raise Unsupported("no comparison that ends the loop against a fixed bound was found. " + (
-        f"The loop counts {' and '.join(down)}, which often is the number of bytes that remain. Supported loops "
-        "compare an index or a pointer with the end, or count elements down by one" if down else
-        "Supported loops compare an index or a pointer with the end, or count elements down by one"))
+    pointers = {memory(rows[i])[0] for path in paths for i in path if memory(rows[i])}
+    down = [f"x{r} down by {-d}" for r, d in sorted(steps.items()) if d < -1 and r not in pointers]
+    raise Unsupported("the tool cannot read the test that ends this loop. " + (
+        f"The loop counts {' and '.join(down)}, which often is the number of bytes that remain. " if down else "") +
+        "The tool reads a 64-bit index or pointer that moves up by a fixed step and is compared with an end in a "
+        "register, or a count that goes down by one to 0. If the loop goes backward through an array and the order does "
+        "not matter, go forward. If the index is a 32-bit type such as unsigned int, use size_t. If the number of "
+        "rounds is fixed in the code, pass it as an argument. This is a limit of the tool, not a fault found in your "
+        "function")
 
 
 def discover(rows, entry=0):
@@ -314,7 +318,10 @@ def discover(rows, entry=0):
         kind, length = "countdown", start
     else:
         end = initial[bound]
-        _need(end is not None, "unknown limit origin")
+        _need(end is not None, "the tool cannot compute the end of this loop from the arguments. If the count is a "
+              "32-bit type such as unsigned int or int, use size_t for the count and the index. If the function computes "
+              "or loads the end itself, for example n / 4 or a minimum, pass the length or the end as an argument. This "
+              "is a limit of the tool, not a fault found in your function")
         kind = "pointer-end" if any(c.base == r for c in cursors.values()) else "count-up"
         # The reversed operand order is established for end pointers only.
         _need(kind == "pointer-end" or rows[test].fields[-1] not in REVERSED_ORDER,
