@@ -20,6 +20,8 @@ class Entry:
     sp_dest: bool
 
     def reads(self, row, mem):
+        if self.mode == "sign":
+            return frozenset({30, 31})
         f = row.fields
         regs = {f[i] for i in self.sources} - {31}
         if self.sp_source is not None:
@@ -36,6 +38,8 @@ class Entry:
     def writes(self, row, mem, preserved=()):
         if self.mode == "call":
             return (frozenset(range(32)) - set(preserved)) | {30}
+        if self.mode == "sign":
+            return frozenset({30})
         if self.mode == "memory":
             rn, _, lanes, _, wb = mem
             regs = set(lanes) - {31} if row.tag.startswith("ld") else set()
@@ -85,7 +89,9 @@ def _entries():
     add("csinc csneg csel csinv", (1, 3), flags="r")
     add("ccmpReg", (1, 3), None, flags="rw", mode="compare")
     add("ccmpImm ccmnImm", (3,), None, flags="rw", mode="compare")
-    add("nop", dest=None, mode="nop")
+    add("nop bti", dest=None, mode="nop")
+    # The return address in X30 is signed or checked with SP and the kernel's key.
+    add("paciasp autiasp", dest=None, mode="sign")
     add("ret cbz cbnz tbz tbnz", (-1,), None, mode="control")
     add("condBranch", dest=None, flags="r", mode="control", rules="Bcond")
     add("jump", dest=None, mode="control")

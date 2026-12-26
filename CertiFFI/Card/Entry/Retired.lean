@@ -138,6 +138,7 @@ def shape : Listing.Op → Shape
   | .cbnz _ | .tbz _ | .tbnz _ => .noData
   | .udiv _ | .sdiv _ | .clz _ | .smulh _ | .eonShift _
   | .addExtend _ | .subExtend _ | .addsExtend _ | .subsExtend _ | .umaddl _ | .smaddl _ | .msub _ | .adr _ | .nop
+  | .paciasp | .autiasp | .bti _
   | .ccmpReg _ | .ccmpImm _ | .ccmnImm _ => .noData
   | .adc _ | .sbc _ | .sbcs _ | .addShift _ | .subsShift _ | .addsImm _
   | .rbit _ | .rev16 _ | .andsImm _ => .noData
@@ -188,11 +189,11 @@ theorem Access.Valid.normalAt {E : Env} {P : VA → Prop} {p : RunStep} {d : Acc
 open IsaWitness.Std.Cycle.Proof
 open IsaWitness.Release.Export.FormInventory (fullInventory)
 
-/-- The form-wide check remains mandatory except for exact HINT #0.
-At that row require the no-retry property at the actual reset pre-state. -/
+/-- The form-wide check remains mandatory except for exact HINT #0, PACIASP and AUTIASP.
+At those rows require the no-retry property at the actual reset pre-state. -/
 def RetrySafe (s : State) (op : Listing.Op) : Prop :=
   match op with
-  | .nop => ∀ t, ¬ NoTargetRetryV2 Rat fullInventory (seeReset s) t
+  | .nop | .paciasp | .autiasp => ∀ t, ¬ NoTargetRetryV2 Rat fullInventory (seeReset s) t
   | _ => CardNoRetry.NonRaiserWord op.encode = true
 
 theorem RetrySafe.of_word {s : State} {op : Listing.Op}
@@ -201,14 +202,30 @@ theorem RetrySafe.of_word {s : State} {op : Listing.Op}
   split
   · rw [show CardNoRetry.NonRaiserWord Listing.Op.nop.encode = false by decide +kernel] at nr
     contradiction
+  · rw [show CardNoRetry.NonRaiserWord Listing.Op.paciasp.encode = false by decide +kernel] at nr
+    contradiction
+  · rw [show CardNoRetry.NonRaiserWord Listing.Op.autiasp.encode = false by decide +kernel] at nr
+    contradiction
   · exact nr
 
 theorem RetrySafe.ordinary {s : State} {op : Listing.Op} (h : RetrySafe s op)
-    (ne : op ≠ .nop) : CardNoRetry.NonRaiserWord op.encode = true := by
+    (ne : ¬ op.single = true) : CardNoRetry.NonRaiserWord op.encode = true := by
   unfold RetrySafe at h
   split at h
-  · contradiction
+  · exact absurd rfl ne
+  · exact absurd rfl ne
+  · exact absurd rfl ne
   · exact h
+
+/-- At a word whose form can ask for a second decoding, the property holds for this visit. -/
+theorem RetrySafe.visit {s : State} {op : Listing.Op} (h : RetrySafe s op) (e : op.single = true) :
+    ∀ t, ¬ NoTargetRetryV2 Rat fullInventory (seeReset s) t := by
+  unfold Listing.Op.single at e
+  split at e
+  · exact h
+  · exact h
+  · exact h
+  · cases e
 
 structure Retired (E : Env) (P : VA → Prop) (p : RunStep) (op : Listing.Op) (align : Nat) : Prop where
   code : E.code p.pre.regs._PC op.encode

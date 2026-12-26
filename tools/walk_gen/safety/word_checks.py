@@ -5,7 +5,7 @@ Every step needs two facts of its word: it goes on to the next word or to a chec
 no exception of its own (`NonRaiserWord`). Checked word by word, the kernel repeats most of the work each time.
 """
 # RET fails the check, and Finish.atRet does not ask for it. The other rules check their word themselves.
-_UNASKED = frozenset({"ret", "nop", "cbz", "condBranch"})
+_UNASKED = frozenset({"ret", "nop", "bti", "paciasp", "autiasp", "cbz", "condBranch"})
 SINGLE = "(continues_of_ok (by decide +kernel)) (by decide +kernel)"
 
 
@@ -24,8 +24,27 @@ def asked(program):
                    if program.rows[i].tag not in _UNASKED or i in program.keep_flags})
 
 
+def signs(program):
+    """Does a recorded path sign or check a return address?"""
+    return any(program.rows[i].tag in ("paciasp", "autiasp") for path in program.paths for i in path.words[:path.before_ret])
+
+
 def theorems(program):
-    return lemmas(asked(program))
+    return lemmas(asked(program)) + (key_lemmas(program) if signs(program) else "")
+
+
+def key_lemmas(program):
+    """In a function that signs: no word of a recorded path changes the key."""
+    words = sorted({i for path in program.paths for i in path.words[:path.before_ret]})
+    return f"""
+abbrev keyWords : List Nat := {words}
+
+theorem keys_ok : keyWords.all (fun i => Pac.keyCheck (listing.words i)) = true := by
+  decide +kernel
+
+theorem word_key (i : Nat) (mem : i ∈ keyWords) : Pac.KeyOk (listing.words i) :=
+  Pac.keyOk_of_all keys_ok i mem
+"""
 
 
 def lemmas(words):

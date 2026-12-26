@@ -11,6 +11,7 @@ from . import certification, interrupted, test_known_call as known, test_known_r
 from .call_graph import calls
 from .compose import ENCODINGS
 from .linked import _function
+from .compose import BY_HAND
 from .step_table import TABLE
 
 ADD1, RET, cert = known.ADD1, known.RET, known.cert
@@ -150,7 +151,11 @@ class InterruptedTests(unittest.TestCase):
         plain, memory, none = interrupted.PLAIN, interrupted.MEMORY, interrupted.NO_RETRY
         self.assertFalse(plain & memory or plain & none or memory & none)
         recorded = {t for t, e in TABLE.items() if e.mode != "system"} - {"br", "blr"}
-        self.assertEqual(recorded, plain | memory | none)
+        self.assertEqual(recorded, plain | memory | none | BY_HAND)
+        # `load_image` refuses these, and they have no row in the Lean table.
+        self.assertFalse(BY_HAND & interrupted.LOOKUP)
+        for tag in BY_HAND:
+            self.assertTrue(interrupted.no_entry(SimpleNamespace(tag=tag, fields=()), 1))
 
     def test_forms_without_retry_proof_are_refused(self):
         self.assertEqual(interrupted.NO_RETRY, {"ldrsbPost", "ldrshPost", "ldrswPost"})
@@ -186,7 +191,8 @@ class InterruptedTests(unittest.TestCase):
                            ("br x1", 0xD61F0020), ("blr x1", 0xD63F0020), ("ldp x0, x1, [x0, #16]!", 0xA9C10400),
                            ("ldp x0, x0, [x1, #16]!", 0xA9C10020), ("ldr x0, [x0, #8]!", 0xF8408C00), ("ldrb w0, [x0, #1]!", 0x38401C00),
                            ("ldrh w0, [x0, #2]!", 0x78402C00), ("strb w0, [x0, #1]!", 0x38001C00), ("strh w0, [x0, #2]!", 0x78002C00),
-                           ("strh w0, [x0], #2", 0x78002400), ("clz x0, x1", 0xDAC01020)):
+                           ("strh w0, [x0], #2", 0x78002400), ("clz x0, x1", 0xDAC01020), ("bti c", 0xD503245F),
+                           ("paciasp", 0xD503233F), ("autiasp", 0xD50323BF)):
             with self.subTest(text), self.assertRaises(ValueError):
                 _function("f", 0x1000, (word, ret), ())
         for text, word in (("ldp w0, w1, [x2]", 0x29400440), ("ldrh w0, [x1]", 0x79400020), ("str x0, [x1]", 0xF9000020),

@@ -139,15 +139,19 @@ def edges(i, tag, fields):
     return "next", (i + 1,)
 
 
-# Compilers add these for branch protection. The tool has no step for them.
+# Compilers add these for branch protection.
 PROTECTION = {0xD503233F: "paciasp", 0xD503237F: "pacibsp", 0xD50323BF: "autiasp", 0xD50323FF: "autibsp", 0xD65F0BFF: "retaa",
               0xD65F0FFF: "retab", 0xD503241F: "bti", 0xD503245F: "bti c", 0xD503249F: "bti j", 0xD50324DF: "bti jc"}
+# `certify` refuses these too, but tools/open_door/paths.py has a step for them.
+BY_HAND = {word for word, name in PROTECTION.items() if name.split()[0] in ("paciasp", "autiasp", "bti")}
 
 
 def protection(word):
     """What to say about an instruction of branch protection, or an empty text."""
     name = PROTECTION.get(word)
-    return name and (f"{name}, which the compiler adds for branch protection. The tool has no step for it. If you can compile the function "
+    why = ("The tool gives no pass for a function with it, because the theorem about interrupted runs does not cover it yet. "
+           "For a proof by hand, tools/open_door/paths.py writes its step." if word in BY_HAND else "The tool has no step for it.")
+    return name and (f"{name}, which the compiler adds for branch protection. {why} If you can compile the function "
                      "yourself, -mbranch-protection=none leaves it out; but that is another program, without this protection. "
                      'Read "Branch protection" in docs/MATRIX.md first') or ""
 

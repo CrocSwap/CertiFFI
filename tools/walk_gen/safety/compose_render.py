@@ -3,7 +3,7 @@
 import re
 
 from ..emit_block import _fields_ctor
-from .compose import Gap, scalar, FLAG_READERS
+from .compose import Gap, scalar, FLAG_READERS, SIGNING
 from .flag_value import CONDITIONAL, stored
 from .loop_paths import Segment
 from .transfer import memory
@@ -57,7 +57,7 @@ def register(i, row, pre, scope, state, at, snap, *, need_flags=False):
             snap = f"ready{i}"
     term = info["step"]("ok", i+1)
     rule, args = term.split(" good det ", 1)
-    if args.count(word_checks.SINGLE) != int(row.tag != "nop"):
+    if args.count(word_checks.SINGLE) != int(row.tag not in ("nop", "bti")):
         raise ValueError(f"word {i} {row.tag}: expected one pair of word checks in the step")
     args = args.replace(word_checks.SINGLE, word_checks.both(i))
     proof = f"""  have step{i} := {rule}Timed good det (s₀ := s) (g := {pre}.g)
@@ -67,10 +67,25 @@ def register(i, row, pre, scope, state, at, snap, *, need_flags=False):
     if row.tag == "nop":
         return pre, proof + f"""  have h{i} := Recorded.nop (P := {scope}) r{i} det {at}
     (l.code {i} (by decide)) (l.planAt {i} (by decide))"""
+    if row.tag == "bti":
+        return pre, proof + f"""  have h{i} := Recorded.noData (P := {scope}) r{i} det {at} (op := listing.op {i})
+    (l.code {i} (by decide)) (l.planAt {i} (by decide)) (by decide +kernel) (by decide +kernel) rfl"""
     proof += f"""  have h{i} := Recorded.noData (P := {scope}) r{i} det {at} (op := listing.op {i})
     (l.code {i} (by decide)) (l.planAt {i} (by decide))
     {word_checks.continues(i)}.ne (word_noRaise {i} (by decide)) rfl"""
     return "⟨"+", ".join(rhs)+"⟩", setup + proof
+
+
+def signing(i, row, pre, scope, at, snap, key):
+    """PACIASP or AUTIASP. The new X30 is a value of the path; one premise says what it is, one that it is an address."""
+    x = f"lr{i}"
+    signed, plain = (x, f"({pre}.g[30])") if row.tag == "paciasp" else (f"{pre}.g[30]", x)
+    needs = [f"(link{i} : {signed} = Pac.linkAt s {plain} {pre}.sp)",
+             f"(user{i} : ∀ i, Pac.topBit s ≤ i → {plain}.getLsbD i = false)"]
+    rhs = f"⟨{pre}.g.setIfInBounds 30 {x}, {pre}.sp, {pre}.fl, {pre}.V⟩"
+    return x, needs, rhs, f"""  obtain ⟨v{i},r{i},a{i},s{i},h{i}⟩ := Recorded.{row.tag}At (P := {scope}) (s := s) (t := {pre}) good det sign
+    (l.code {i} (by decide)) (l.code {i+1} (by decide)) (l.planAt {i} (by decide))
+    (by simp [Layout.pc, BitVec.add_assoc]) link{i} user{i} {at} {snap} {key}"""
 
 
 def register_branch(i, row, target, pre, scope, base, state, at, snap, keep=False):
@@ -158,16 +173,26 @@ def render(program, path, *, scope, pre, post, image_type, base, names_only=Fals
     concrete = False
     compared = False  # the flags come from a conditional comparison
     split = spills(program) or program.separate
+    # In a function that signs, every path carries the key: one path can sign and another check.
+    signs = word_checks.signs(program)
+    key = "key"
+    if signs and finish:
+        raise Gap(start, rows[start].tag, "step", "a signed return address has no written exit")
     for i in path.words[:path.before_ret]:
         row = rows[i]
         step = steps[i]
         name = f"after{i}"
         outer = None
         held = split and concrete and step.flags_in and row.flow == "next" and not step.access
-        if split:
+        if split and row.tag not in SIGNING:
             outer = prev, state, at, snap, len(needs)
             prev, state, at, snap = "a", "u", "cur", "snap"
-        if step.rule == "loop_pair.render":
+        if row.tag in SIGNING:
+            data, required, rhs, proof = signing(i, row, prev, scope, at, snap, key)
+            loads.append(data)
+            args += f" ({data} : BitVec 64)"
+            needs.extend(required)
+        elif step.rule == "loop_pair.render":
             if row.tag == "stpPre":
                 concrete = False
             from . import loop_pair
@@ -248,15 +273,19 @@ def render(program, path, *, scope, pre, post, image_type, base, names_only=Fals
         definitions.append(f"def {name} {binders} : StateSnap :=\n  {rhs}")
         prev = f"({name} img {pre}{''.join(' '+d for d in loads)})"
         proofs.append(proof)
+        if signs:
+            proofs.append(f"  have key{i} := {key}.step sign (l.code {i} (by decide)) (word_key {i} (by decide)) {at} r{i}")
+            key = f"key{i}"
         state, at, snap = f"v{i}", f"a{i}", f"s{i}"
         run = f"({run}.append r{i})" if run else f"r{i}"
         log = f"({log}.append h{i})" if log else f"h{i}"
     binders = args if prev != pre else args.replace("(img :", "(_img :", 1)
     definitions.append(f"def {post} {binders} : StateSnap := {prev}")
+    end = f"⟨{snap},{key}⟩" if signs else snap
     if run:
-        proofs.append(f"  exact ⟨{state},{run},{at},{snap},{log}⟩")
+        proofs.append(f"  exact ⟨{state},{run},{at},{end},{log}⟩")
     else:
-        proofs.append("  exact ⟨u,Run.refl E u,cur,snap,SysRun.refl E u,fun _ k =>\n    ⟨[],[k],[],.nil _ _,rfl,fun _ mem => by cases mem⟩⟩")
+        proofs.append(f"  exact ⟨u,Run.refl E u,cur,{end},SysRun.refl E u,fun _ k =>\n    ⟨[],[k],[],.nil _ _,rfl,fun _ mem => by cases mem⟩⟩")
     names = (*loads, *(item[1:].split()[0] for item in needs))
     if names_only:
         return names
@@ -288,6 +317,12 @@ theorem finish {{img : {image_type}}} {{plan : AccessPlan}} {{E : Env}}
   obtain ⟨v,pathRun,cursor,result,log⟩ := body l good det s {scope} {params} u atStart initial
 {indent(ret, "  ")}
 """
+    before, after, intro = f"(atSnap s {pre})", f"(atSnap s {out})", "intro u cur snap"
+    if signs:
+        before = f"(fun u => atSnap s {pre} u ∧ Pac.SameKey s u)"
+        after = f"(fun v => atSnap s {out} v ∧ Pac.SameKey s v)"
+        intro = "rintro u cur ⟨snap,key⟩"
+        signature = "(sign : Pac.Signing (seeReset s).regs) " + signature
     return f"""namespace path{index}
 {defs}
 
@@ -295,8 +330,8 @@ theorem body {{img : {image_type}}} {{plan : AccessPlan}} {{E : Env}}
     (l : Loaded img plan E) (good : E.Safe) (det : CodeDet E.code)
     (s : State) ({scope} : BitVec 64 → Prop) {signature}{assumptions} :
     RecordedContractN plan E {scope} {path.before_ret} (site img {start}) (site img {stop})
-      (atSnap s {pre}) (atSnap s {out}) := by
-  intro u cur snap
+      {before} {after} := by
+  {intro}
 {tactics}
 {terminal}
 end path{index}

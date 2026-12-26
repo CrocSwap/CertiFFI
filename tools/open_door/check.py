@@ -32,8 +32,8 @@ Memory.Chained or Memory.Certified is refused with --assumed. The example is the
 the last lines say CHECKED, CONDITIONAL on NAME, NOT A PASS.
 A premise promises more than a result: V0 to V31, FPCR and other registers are as before, and nothing runs but the codes that
 it names. So the check reads the code of each assumed function, and of all that it reaches (`follow`), and refuses a premise
-that this code can break: an instruction without a listing, a system instruction, BR or BLR, ADR or ADRP, a call given with
---never. The judge refuses one whose list of called codes is too short, that keeps a register which is written, or that is a
+that this code can break: an instruction that signs or checks the return address, one without a listing, a system instruction,
+BR or BLR, ADR or ADRP, a call given with --never. The judge refuses one whose list of called codes is too short, that keeps a register which is written, or that is a
 Scalar about a function that uses data. That the premise is true is not shown by this.
 
 Give --library NAME for memcpy, memset or memcmp of the C library, whose code nobody has proved (--library NAME=memcpy if the
@@ -65,6 +65,7 @@ HEAD = re.compile(r"\s*(?:(?:module|prelude)\b|(?:public\s+)?(?:meta\s+)?import\
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 from tools.open_door import listing  # noqa: E402
+from tools.walk_gen.encodings import PROTECTION  # noqa: E402
 
 
 def function(data, name):
@@ -317,6 +318,11 @@ def follow(elf, assumed, given, never=()):
                 raise SystemExit(f"ERROR: {g}: {exc}") from None
             for row in report["instructions"]:
                 i, op = row["index"], row["op"]
+                signs = PROTECTION.get(int(row["word"], 16), "bti")
+                if not signs.startswith("bti"):                     # bti changes nothing that a claim speaks of, and needs no condition.
+                    stop(c, g, i, f"this is {signs}, so {g} signs or checks its return address. The assumption promises that {c} comes back "
+                                  "with x30 as before. With this instruction that holds only under the conditions in docs/MATRIX.md, "
+                                  "\"Branch protection\", and no claim that can be assumed here has a place for them.")
                 if op is None:
                     why, = [gap["why"] for gap in report["gaps"] if gap["index"] == i and gap["blocks"] == "listing"]
                     stop(c, g, i, f"{why}. Nobody can see here whether it changes something that the assumption promises to keep, for example V0 to V31.")

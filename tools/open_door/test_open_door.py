@@ -57,7 +57,7 @@ class OpenDoorTests(unittest.TestCase):
     def test_branch_protection_is_named(self):
         report, _ = self.describe(0xD503245F, 0xD503235F, RET)
         said = [x["why"] for x in report["gaps"]]
-        self.assertTrue(said[0].startswith("this is bti c, which the compiler adds for branch protection. "))
+        self.assertTrue(said[0].startswith("this is bti c, which the compiler adds for branch protection. The tool gives no pass"))
         self.assertTrue(said[1].startswith("the library has no name for this instruction"))
 
     def test_every_claim_text_of_the_library_is_judged(self):
@@ -70,6 +70,20 @@ class OpenDoorTests(unittest.TestCase):
         found -= {"Called", "ReadsBlocks.Satisfiable"}  # Parts of a claim, not one.
         self.assertIn("structure Certified (f : Code)", (folder / "Works.lean").read_text(encoding="utf-8"))
         self.assertEqual(found | {"Works"}, set(self.forms(ADD, RET)))
+
+    def test_branch_protection_with_a_step(self):
+        """The step alone must not make a function look possible that every certify line refuses."""
+        signed = (0xD503233F, 0xA9BF7BFD, 0xA8C17BFD, 0xD50323BF, RET)   # paciasp; stp; ldp; autiasp; ret
+        for words, at in ((signed, [0, 3]), ((0xD503245F, ADD, RET), [0])):
+            report, text = self.describe(*words)
+            self.assertEqual(at, [x["index"] for x in report["gaps"]])
+            for gap in report["gaps"]:
+                self.assertEqual("step", gap["blocks"])
+                self.assertIn("The tool gives no pass for a function with it", gap["why"])
+            self.assertIsNotNone(text)                                # A proof by hand can still use the listing.
+        self.assertEqual({"no"}, set(self.forms(*signed).values()))
+        self.assertIn('no place for the conditions in docs/MATRIX.md, "Branch protection"', self.verdict("Frame", *signed)[1])
+        self.assertEqual({"Scalar", "Exact"}, self.possible(0xD503245F, ADD, RET))
 
     def test_numbers_only(self):
         self.assertEqual({"Scalar", "Exact"}, self.possible(ADD, RET))
@@ -403,7 +417,8 @@ class OpenDoorTests(unittest.TestCase):
         "touch": (0xA9408402, 0x91000421, 0xF9000801, 0xD2800000, 0xB4000082, 0xF9400040, 0x52800061, 0xB9001441, RET),
         "sum": (0xB9400803, 0x34000143, 0xF9400001, 0xD2800000, 0x8B234823, NOP, 0xB8404422, 0x8B020000, 0xEB03003F, 0x54FFFFA1, RET,
                 0xD2800000, RET),
-        "one": (0xF81E0FF3, 0x8B010013, 0xF9000FE0, 0xF9400FE0, 0xCB000260, 0xF84207F3, RET)}
+        "one": (0xF81E0FF3, 0x8B010013, 0xF9000FE0, 0xF9400FE0, 0xCB000260, 0xF84207F3, RET),
+        "room": (0xD503233F, 0xA9BF7BFD, 0xA8C17BFD, 0xD50323BF, RET)}      # paciasp; stp; ldp; autiasp; ret
 
     def test_each_finished_example_is_closest_to_itself(self):
         for name, words in self.EXAMPLES.items():
@@ -473,6 +488,36 @@ class OpenDoorTests(unittest.TestCase):
 
     def test_every_instruction_has_a_step_rule_to_look_for(self):
         self.assertEqual(set(index.TABLE), set().union(*index.STEP_RULES.values()))
+
+    def written(self, *words, cuts=()):
+        with tempfile.TemporaryDirectory() as folder:
+            elf = Path(folder) / "p.elf"
+            elf.write_bytes(program({"f": words}))
+            with contextlib.redirect_stdout(io.StringIO()):
+                paths.write(elf, "f", list(cuts), Path(folder))
+            return (Path(folder) / "OpenDoor/f/Paths.lean").read_text()
+
+    def test_a_signed_return_address_gives_named_premises(self):   # paciasp; stp x29, x30, [sp, #-16]!; ldp; autiasp; ret
+        text = self.written(0xD503233F, 0xA9BF7BFD, 0xA8C17BFD, 0xD50323BF, RET)
+        for part in ("(sign : Pac.Signing (seeReset s).regs)", "(link0 : lr0 = Pac.linkAt s (t.g[30]) t.sp)",
+                     "(user0 : ", "(user3 : ", "Recorded.paciaspAt", "Recorded.autiaspAt",
+                     "(fun u => atSnap s t u ∧ Pac.SameKey s u)", "keyWords : List Nat := [0, 1, 2, 3]",
+                     "have key0 := key.step sign", "have key3 := key2.step sign", "⟨s3,key3⟩"):
+            self.assertIn(part, text)
+        self.assertNotIn("KeyText", text)                        # Nothing is asked of the rest of the program.
+
+    def test_every_path_of_a_signing_function_carries_the_key(self):   # paciasp; cbz x0, 3; add; autiasp; ret, cut at the add
+        text = self.written(0xD503233F, 0xB4000040, ADD, 0xD50323BF, RET, cuts=[2])
+        self.assertEqual(text.count("theorem body "), text.count("Pac.SameKey s u)"))
+        self.assertEqual(text.count("theorem body "), text.count("Pac.SameKey s v)"))
+
+    def test_other_functions_get_no_premise_on_the_key(self):
+        for words in ((ADD, RET), (0xD503245F, ADD, RET)):          # the second begins with bti c
+            text = self.written(*words)
+            for part in ("KeyText", "Signing", "SameKey"):
+                self.assertNotIn(part, text)
+            self.assertEqual("public import CertiFFI.Card.Entry.SignRetry\n" in text, words[0] != ADD)
+        self.assertIn("stepBtiTimed good det", text)
 
     def test_find(self):
         entry = dict(name="CertiFFI.Card.X.stepLdp", statement="ReadOK here", doc=None, purpose="step", ops=["ldp"],

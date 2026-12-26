@@ -13,7 +13,7 @@ from unittest import mock
 
 from . import check, index, paths
 from .test_open_door import ADD, PC, RET, program
-from walk_gen.encodings import decode
+from walk_gen.encodings import PROTECTION, decode
 from walk_gen.kernel_encodings import ALL_ENCODINGS as ENCODINGS
 from walk_gen.safety import loop_memory
 
@@ -389,6 +389,22 @@ class CallTests(unittest.TestCase):
         self.assertEqual(str(stop.exception), "ERROR: every way through f comes to a call that is left out, so no way is left for a proof: "
                          "g at instruction 1. If you need the call, add --callee g, or --cut 1")
 
+    def test_a_call_of_a_signing_function_names_the_key(self):
+        signed = (0xD503233F, 0xA9BF7BFD, ("bl", "g"), 0xA8C17BFD, 0xD50323BF, RET)     # paciasp; stp; bl g; ldp; autiasp; ret
+        lines, target = paths.write(self.elf({"g": (ADD, RET), "f": signed}), "f", [], self.dir / "out", callees=["g"])
+        self.assertTrue(lines[0].startswith("THE SIGNING KEY: f signs or checks its return address and calls g at instruction 2."))
+        for part in ("no example of a proof", "`check --callee` refuses it", "not tried", "Pac.SameKey.recorded", "Recorded.extend"):
+            self.assertIn(part, lines[0])
+        text = target.read_text()
+        self.assertEqual(text.count("theorem body "), 2)                    # The path behind the call asks for the same key, too.
+        self.assertEqual(text.count("(fun u => atSnap s t u ∧ Pac.SameKey s u)"), 2)
+        plain, target = paths.write(self.elf({"g": (0xD503233F, 0xD50323BF, RET), "f": (ADD, ("bl", "g"), ADD, RET)}), "f", [], self.dir / "out2", callees=["g"])
+        self.assertTrue(plain[0].startswith("SIGNED RETURN ADDRESSES: f reaches functions that sign or check their return address: g. So a claim about f"))
+        self.assertIn("`check --callee` refuses it", plain[0])
+        self.assertNotIn("SameKey", target.read_text())
+        quiet, _ = paths.write(self.elf({"g": (ADD, RET), "f": (ADD, ("bl", "g"), ADD, RET)}), "f", [], self.dir / "out3", callees=["g"])
+        self.assertNotIn("SIGNING", "\n".join(quiet))
+
     def test_ways_end_before_a_call_and_start_after_it(self):
         elf = self.elf({"g": (ADD, RET), "f": (ADD, ("bl", "g"), ADD, RET)})
         lines, target = paths.write(elf, "f", [], self.dir / "out", callees=["g"])
@@ -529,7 +545,6 @@ class CallTests(unittest.TestCase):
             return self.followed({"g": (ADD, *words, RET), "f": (ADD, ("bl", "g"), RET)}, ["g"])
         for word in self.UNKNOWN:
             self.assertRegex(said(word), r"^ERROR: --assumed g: instruction 1 of g: the library has no name .* for example V0 to V31\." + self.FALSE + "$")
-        self.assertRegex(said(0xD503233F), r"instruction 1 of g: this is .*Nobody can see here")                         # paciasp
         for word, op in self.SYSTEM.items():
             self.assertEqual(said(word), f"ERROR: --assumed g: instruction 1 of g: this is a system instruction ({op}). The assumption "
                                          "promises a run without such an instruction, so it would be false." + self.FALSE)
@@ -537,6 +552,22 @@ class CallTests(unittest.TestCase):
             self.assertIn("instruction 1 of g: this jump or call goes to an address in a register. Nobody can see here what runs there.", said(word))
         for word in (0x10000001, 0x90000001):                                                                           # adr x1; adrp x1
             self.assertIn("instruction 1 of g: it takes the address of something in the program file.", said(word))
+
+    def test_an_assumed_function_may_contain_bti_but_not_sign_its_return_address(self):
+        """Without this, a callee that listing.py can read since the step proofs for paciasp would pass, although no claim has the conditions."""
+        for word, name in PROTECTION.items():
+            with self.subTest(name=name):
+                found = self.followed({"g": (word, ADD, RET), "f": (("bl", "g"), RET)}, ["g"])
+                if name.startswith("bti"):
+                    self.assertEqual(found, {"g": ([], [0], False)})
+                    continue
+                self.assertEqual(found, f"ERROR: --assumed g: instruction 0 of g: this is {name}, so g signs or checks its return address. The "
+                                 "assumption promises that g comes back with x30 as before. With this instruction that holds only under the "
+                                 "conditions in docs/MATRIX.md, \"Branch protection\", and no claim that can be assumed here has a place for "
+                                 "them." + self.FALSE)
+                # Also in a function that the assumed one reaches.
+                deeper = self.followed({"h": (word, RET), "g": (("bl", "h"), RET), "f": (("bl", "g"), RET)}, ["g"], ["g", "h"])
+                self.assertIn(f"instruction 0 of h: this is {name}, so h signs or checks its return address. The assumption promises that g ", deeper)
 
     def test_the_same_in_a_function_that_an_assumed_one_reaches(self):
         for word in (self.UNKNOWN[0], 0xD51B4400, 0xD63F0020, 0x90000001):

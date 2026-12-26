@@ -78,6 +78,9 @@
   tool can still take several minutes until it answers.
 - **Functions that write a struct:** for a wrong model of a struct with many fields, the tool now shows the open goal
   much sooner. In our example with 16 fields it took 91 seconds instead of 766.
+- **Proofs by hand: step proofs for `paciasp`, `autiasp` and `bti`, for runs without interruption.** Compilers add these
+  for branch protection. The tool itself still refuses them. `docs/MATRIX.md`, "Branch protection", names two more
+  conditions that such a proof needs. An example is in `docs/by-hand/examples/room`.
 - **New: `--by-hand`, for a function on numbers whose loop the tool refuses.** The tool cuts the loop into questions
   about values. You prove them in Lean, or your AI agent does. Only a fixed list of tactics is allowed; the tool
   prints it. Lean checks the proof, and the tool then prints a pass. The pass says at the top that the proof came from

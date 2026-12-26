@@ -604,6 +604,10 @@ def _emit_step_info(
         step = lambda _ok, nxt: (
             f"stepNop good det {code_i()} {code_nxt(nxt)} {dk} {hnext_pf()} {dk}"
         )
+    elif tag == "bti":
+        step = lambda _ok, nxt: (
+            f"stepBti good det ({ctor}) {code_i()} {code_nxt(nxt)} {dk} {hnext_pf()} {dk} {dk}"
+        )
     elif tag == "sb":
         is_sys_step = True
         ok_fields.append((f"hFeatSb_{i}", "featureAt s₀.regs .FEAT_SB = true"))

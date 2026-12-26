@@ -35,16 +35,15 @@ theorem retiredCycle {p : RunStep} {op : Listing.Op} {d : Nat}
   obtain ⟨cfg,acc,_,start⟩ := r.start
   have H := start.H
   rw [← SvebM1b.canon_eq_full I0 hI0] at H
-  by_cases nop : op = .nop
-  · subst op
-    obtain ⟨_,_,top,outcome,_⟩ := IsaWitness.Std.Cycle.Proof.s3ClassifiedScopedV2_proved
+  by_cases nop : op.single = true
+  · obtain ⟨_,_,top,outcome,_⟩ := IsaWitness.Std.Cycle.Proof.s3ClassifiedScopedV2_proved
       (canon := IsaWitness.Forms.Export.Inventory.canon I0 hI0)
       Rat fullInventory (seeReset p.pre) cfg acc H start.hcs start.hWR start.hRS
     have run : (ArmFull.Functions.__TopLevel (real := Rat) () : SailM Unit)
         (seeReset p.pre) = .ok () p.post := cy
     rw [run] at top
     cases top
-    exact CardCycle.userCycle_of_el0 run (outcome.resolve_right (h.nr _)) el
+    exact CardCycle.userCycle_of_el0 run (outcome.resolve_right (h.nr.visit nop _)) el
   have scope : InScope (seeReset p.pre) (seeReset p.pre).regs._PC acc cfg := by
     cases H.tr <;> assumption
   have sc : IsaWitness.ModelIface.Arch.S3Fetch.FetchScopeF (seeReset p.pre) :=

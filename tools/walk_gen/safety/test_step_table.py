@@ -1,12 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
 """Compare the executable emitter registry with Lean and exercise each entry."""
+import ast
 from pathlib import Path
 import re
 import unittest
 
 from ..encodings import decode
 from ..kernel_encodings import ALL_ENCODINGS
-from .compose import Gap, _step, compose, scalar
+from .compose import BY_HAND, SIGNING, Gap, _step, compose, scalar
 from .compose_listing import emit
 from .linked import _page_row
 from .scalar import operation
@@ -39,7 +40,7 @@ class Coverage(unittest.TestCase):
         self.assertFalse(NO_STEP & TABLE.keys())
         self.assertEqual(tags, TABLE.keys() | NO_STEP)
         rules = set()
-        for path in (*WALK.glob("OpStep*.lean"), WALK / "Divide.lean"):
+        for path in (*WALK.glob("OpStep*.lean"), WALK / "Divide.lean", WALK / "Pac/Empty.lean", WALK / "Pac/Function.lean"):
             names = re.findall(r"\btheorem\s+(step\w+)", path.read_text())
             rules.update(name.removesuffix("Timed") for name in names)
         self.assertEqual(rules, {name for entry in TABLE.values() for name in entry.rules})
@@ -78,6 +79,24 @@ class Coverage(unittest.TestCase):
                     _page_row("test", 2, example(tag).word)
                 self.assertEqual((ctx.exception.word, ctx.exception.tag), (2, tag))
 
+    def test_by_hand_only(self):
+        """Every certify line reads its function through `load_image`, which refuses these unless it is asked."""
+        self.assertEqual(set(BY_HAND), {"bti", *SIGNING})
+        for tag in BY_HAND:
+            with self.subTest(tag=tag):
+                word = example(tag).word
+                with self.assertRaisesRegex(Gap, f"^instruction 2 of test is {tag}.*, which the compiler adds for branch protection. The tool gives no pass") as ctx:
+                    _page_row("test", 2, word)
+                self.assertEqual((ctx.exception.word, ctx.exception.tag), (2, tag))
+                self.assertEqual(_page_row("test", 2, word, by_hand=True).tag, tag)
+        tools = Path(__file__).resolve().parents[2]
+        def asks(node):     # load_image(..., by_hand=...) under any name of the module, or with ** where nobody sees what is passed
+            return (isinstance(node, ast.Call) and getattr(node.func, "attr", getattr(node.func, "id", "")) == "load_image"
+                    and any(k.arg in (None, "by_hand") for k in node.keywords))
+        texts = {str(p.relative_to(tools)): p.read_text() for p in tools.rglob("*.py")}
+        asking = {name for name, text in texts.items() if "load_image" in text and any(map(asks, ast.walk(ast.parse(text))))}
+        self.assertEqual(asking, {"open_door/paths.py"})
+
     def test_sturb_reached_and_dead(self):
         row = decode("store", 0, 0x381f93ff, ALL_ENCODINGS)
         ret = example("ret")
@@ -107,6 +126,12 @@ class Coverage(unittest.TestCase):
                 elif entry.mode == "call":
                     with self.assertRaisesRegex(ValueError, "callee contract"):
                         _step(0, row)
+                elif entry.mode == "sign":
+                    self.assertIn(tag, SIGNING)
+                    self.assertEqual(_step(0, row).rule, f"Recorded.{tag}At")
+                    # No certify line states what the signing key must be, so none may pass.
+                    with self.assertRaisesRegex(Gap, "The tool gives no pass for a function with it"):
+                        compose([row, example("ret")])
                 else:
                     framed = tag == "strPre"
                     step = _step(0, row, frame=framed)

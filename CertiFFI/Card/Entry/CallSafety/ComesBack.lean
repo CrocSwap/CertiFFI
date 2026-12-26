@@ -233,9 +233,18 @@ theorem land {pc : BitVec 64} {op : Listing.Op} (good : E.Safe) (cur : Cursor E.
       unfold SailCycleV42 at x cycle
       injection x.symm.trans cycle
     exact notNop rfl (by rw [← cur.ready.atPC, ← post.pc, same]; exact stop)
+  -- PACIASP and AUTIASP do not pass the word check.
+  have plain : ¬ op.single = true := by
+    intro e
+    unfold Listing.Op.single at e
+    split at e
+    · exact ne rfl
+    · rcases word (by simp) with h | h <;> exact absurd h (by decide +kernel)
+    · rcases word (by simp) with h | h <;> exact absurd h (by decide +kernel)
+    · cases e
   have user : UserCycle Rat fullInventory a t := CertiFFI.Card.Walk.Bare.userCycle cur.ready (fun hw =>
     CardNoRetry.not_noTargetRetry (fun _ _ h => h) (fun sF sX drawn x g reach hf =>
-      CardNoRetry.nonRaiser_of_word (nr.ordinary ne) g (hw sF sX drawn x reach ▸ hf))) cycle el
+      CardNoRetry.nonRaiser_of_word (nr.ordinary plain) g (hw sF sX drawn x reach ▸ hf))) cycle el
   have av : FormAvoidsOkPL @CycleKeepsUserSplitPT.scallPT CycleKeepsUserSplitPL.userPcall fullInventory rebuildAvoid op.encode := by
     rcases word ne with ok | ret
     · exact formAvoidsOkPL_append_left (continues_of_ok ok).av
@@ -350,7 +359,15 @@ theorem comesBack (good : E.Safe) (det : CodeDet E.code) (loaded : Loaded plan E
   · rw [← same]
     -- `returnsTo` compares words, `land` compares `op`. A word that is NOP under another `op` is excluded by `nr`.
     refine test.2.2 fun e => ?_
-    have raise := r.nr.ordinary h
+    have plain : ¬ op.single = true := by
+      intro s
+      unfold Listing.Op.single at s
+      split at s
+      · exact h rfl
+      · rw [same] at e; exact absurd e (by decide +kernel)
+      · rw [same] at e; exact absurd e (by decide +kernel)
+      · cases s
+    have raise := r.nr.ordinary plain
     rw [← same, e] at raise
     exact absurd raise (by decide +kernel)
 

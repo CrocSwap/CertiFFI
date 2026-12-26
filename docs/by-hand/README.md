@@ -22,7 +22,7 @@ This handbook is for an AI agent, or a person, who has a compiled function that 
 | Check and report | 11 | a line `CHECKED, NOT A PASS` and a letter |
 | Lean is stuck | 12 | |
 
-Fourteen complete examples of the long way are in [examples](examples). Each has a proof and an example state, and all but `fill` have a letter. Lean has checked all of them. The results of `put` and `fill` are CONDITIONAL, see chapter 13.
+Fifteen complete examples of the long way are in [examples](examples). Each has a proof and an example state, and all but `fill` have a letter. Lean has checked all of them. The results of `put` and `fill` are CONDITIONAL, see chapter 13.
 
 | Example | Code | Shows |
 |---|---|---|
@@ -38,10 +38,11 @@ Fourteen complete examples of the long way are in [examples](examples). Each has
 | [one](examples/one) | saves `x19`, keeps a local number, restores both | the function's own stack |
 | [pick](examples/pick) | `return tab[x & 15];` | a constant table in the program file |
 | [bytesum](examples/bytesum) | one loop writes 8 bytes into an array on the stack, a second one adds them | a function that checks the stack guard of the compiler |
+| [room](examples/room) | `return n + (n >> 3) + 13;`, compiled with branch protection ([signed.c](examples/signed.c)) | `paciasp` and `autiasp`, a stack frame, and a statement with two more conditions. Read [Branch protection](../MATRIX.md#branch-protection) first |
 | [put](examples/put) | `memcpy(to, from, n); return n;` | a call of memcpy. The result is CONDITIONAL, see [chapter 13](#13-a-call-of-memcpy-memset-or-memcmp-a-conditional-result) |
 | [fill](examples/fill) | `memset(p, c, n); return n;` | the same for memset, without a letter of its own |
 
-[bytefar](examples/bytefar/False.lean) is not one of the fourteen. It is a wrong program, and the proof that the claim is false for it, see [stack-guard.md](stack-guard.md#a-wrong-program-that-the-guard-misses).
+[bytefar](examples/bytefar/False.lean) is not one of the fifteen. It is a wrong program, and the proof that the claim is false for it, see [stack-guard.md](stack-guard.md#a-wrong-program-that-the-guard-misses).
 
 Pages for one subject each:
 
@@ -322,6 +323,7 @@ Look at the statement, not only at the name. Don't invent names. If a search fin
 | Instruction (64 bits) | Lemma | Value |
 |---|---|---|
 | `add x, x, x{, lsl #k}` | `Scalar.addLslX` | `g[n] + g[m] <<< k` |
+| `add x, x, x, lsr #k` | `addLsrX` in [room/Proof.lean](examples/room/Proof.lean), copy it | `g[n] + g[m] >>> k` |
 | `sub x, x, x` | `Scalar.subRegX` | `g[n] - g[m]` |
 | `add` / `sub` with a constant | `Transfer.addImm` / `Scalar.subX` | `g[n] + c` / `g[n] - c` |
 | `mul`, `madd` | `Scalar.mulX`, `Scalar.maddX` | `g[n] * g[m]`, `g[a] + g[n] * g[m]` |

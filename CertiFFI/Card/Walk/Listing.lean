@@ -126,6 +126,9 @@ inductive Op where
   | ccmnImm : Conditional.CcmnImm.Fields → Op
   | adr : AddressRelative.Adr.Fields → Op
   | nop : Op
+  | paciasp : Op
+  | autiasp : Op
+  | bti : Branch.BTI.Fields → Op
   | br : Branch.BR.Fields → Op
   | blr : Branch.BLR.Fields → Op
   | strPre : LoadStore.StrImmPre.Fields → Op
@@ -252,6 +255,10 @@ def Op.form : Op → Form
   | .adr _ => AddressRelative.Adr.form
   -- The inventory classifies the NOP alias as HINT #0.
   | .nop => System.Hint.form
+  -- PACIASP is decoded first as a hint, then as its own form.
+  | .paciasp => System.Hint.form
+  | .autiasp => System.Autia.form
+  | .bti _ => Branch.BTI.form
   | .br _ => Branch.BR.form
   | .blr _ => Branch.BLR.form
   | .strPre _ => LoadStore.StrImmPre.form
@@ -377,6 +384,9 @@ def Op.encode : Op → BitVec 32
   | .ccmnImm x => Conditional.CcmnImm.encode x
   | .adr x => AddressRelative.Adr.encode x
   | .nop => System.Hint.encode ⟨0#4, 0#3, by decide +kernel⟩
+  | .paciasp => System.Hint.encode ⟨3#4, 1#3, by decide +kernel⟩
+  | .autiasp => System.Autia.encode ⟨1#1, 1#1⟩
+  | .bti x => Branch.BTI.encode x
   | .br x => Branch.BR.encode x
   | .blr x => Branch.BLR.encode x
   | .strPre x => LoadStore.StrImmPre.encode x
@@ -391,6 +401,11 @@ def Op.encode : Op → BitVec 32
   | .strbPre x => LoadStore.StrbImmPre.encode x
   | .strhPre x => LoadStore.StrhImmPre.encode x
   | .strhPost x => LoadStore.StrhImmPost.encode x
+
+/-- Instructions whose form can ask for a second decoding: no-retry is proved for the single word, not for the form. -/
+def Op.single : Op → Bool
+  | .nop | .paciasp | .autiasp => true
+  | _ => false
 
 /-- The byte, halfword and signed post-index forms, whose base register is written back. -/
 def Op.postIndexed : Op → Bool

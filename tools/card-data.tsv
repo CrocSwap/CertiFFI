@@ -2515,3 +2515,12 @@ IsaWitness.Release.Export.TwoRunReachExec.pipeValue	IsaWitness.Release.Export.Tw
 IsaWitness.Release.Export.TwoRunReachExec.reachFp	IsaWitness.Release.Export.TwoRunReachExec
 IsaWitness.Release.Export.TwoRunReplayReady.integerWrites	IsaWitness.Release.Export.TwoRunReplayReady
 IsaWitness.Std.Cycle.eretWord	IsaWitness.Cycle.Interface.MachinePrimitives
+IsaWitness.ModelIface.Step.S3Pac.pacKeyBits	IsaWitness.ModelIface.Step.Cycle.Internal.S3Pac.Tail
+IsaWitness.ModelIface.Step.S3Pac.keyedTailF	IsaWitness.ModelIface.Step.Cycle.Internal.S3Pac.Prefix
+IsaWitness.ModelIface.Step.S3Pac.RcSame	IsaWitness.ModelIface.Step.Cycle.Internal.S3Pac.Body
+IsaWitness.ModelIface.Step.S3Pac.SameS	IsaWitness.ModelIface.Step.Cycle.Internal.S3Pac.Body
+IsaWitness.Std.Regime.tbiPair	IsaWitness.Base.Interface.Regime
+IsaWitness.Std.PacOp.run	IsaWitness.Base.Interface.FormSchema
+ArmFull.Functions.AddPAC	ArmFull.Fn.M0240
+ArmFull.Functions.Auth	ArmFull.Fn.M0253
+ArmFull.Functions.HasUnprivileged	ArmFull.Fn.M0049

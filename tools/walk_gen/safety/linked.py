@@ -105,9 +105,9 @@ def _stub(data, sections, segments, chosen, address):
     return ()
 
 
-def _page_row(name, i, word, *, call=False):
+def _page_row(name, i, word, *, call=False, by_hand=False):
     # Diagnose unsupported envelopes and calls before the generic CFG checks.
-    from .compose import ENCODINGS, Gap
+    from .compose import BY_HAND, ENCODINGS, Gap, by_hand_gap
     from .step_table import TABLE
     row = decode(name, i, word, ENCODINGS, allow_dit_sys=True)
     if row.tag in ("br", "blr"):
@@ -119,6 +119,8 @@ def _page_row(name, i, word, *, call=False):
         raise Gap(i, row.tag, "step", "system step requires DIT/SSBS envelope")
     if entry.mode == "call" and not call:
         raise Gap(i, row.tag, "control", "call requires a callee contract")
+    if row.tag in BY_HAND and not by_hand:
+        raise by_hand_gap(i, row, name)
     return row
 
 
@@ -145,9 +147,9 @@ def _words(data, name, extent, segments):
     return tuple(w for w, in struct.iter_unpack("<I", _slice(data, file, size)))
 
 
-def _function(name, pc, words, calls):
+def _function(name, pc, words, calls, by_hand=False):
     leaving = {call.word: call for call in calls}
-    rows = tuple(_page_row(name, i, w, call=i in leaving) for i, w in enumerate(words))
+    rows = tuple(_page_row(name, i, w, call=i in leaving, by_hand=by_hand) for i, w in enumerate(words))
     require(any(row.tag == "ret" for row in rows) or any(c.tail for c in calls), f"missing RET: {name}")
     for i, row in enumerate(rows):
         if row.tag == "ret":
@@ -177,8 +179,9 @@ def _calls(found, words, entries, stub, never=frozenset()):
     return graph
 
 
-def load_image(path, symbols, never=frozenset()):
-    """Resolve static function symbols in declaration order, independent of ELF order. `never`: see call_graph.calls."""
+def load_image(path, symbols, never=frozenset(), *, by_hand=False):
+    """Resolve static function symbols in declaration order, independent of ELF order. `never`: see call_graph.calls.
+    `by_hand` lets the instructions of `compose.BY_HAND` in. Only the step proofs for a proof by hand may ask for that."""
     names = tuple(_ident(name) for name in symbols)
     require(names and len(names) == len(set(names)), "empty or duplicate declarations")
     data = Path(path).read_bytes()
@@ -191,7 +194,7 @@ def load_image(path, symbols, never=frozenset()):
     require(all(a[1] <= b[0] for a, b in zip(spans, spans[1:])), "overlapping functions")
     words = {name: _words(data, name, found[name], segments) for name in names}
     graph = _calls(found, words, entries, lambda address: _stub(data, sections, segments, chosen, address), never)
-    functions = {name: _function(name, found[name][0], words[name], graph[name]) for name in names}
+    functions = {name: _function(name, found[name][0], words[name], graph[name], by_hand) for name in names}
     for name, fn in functions.items():
         loader.check(data, name, fn.pc, fn.words)
     return functions

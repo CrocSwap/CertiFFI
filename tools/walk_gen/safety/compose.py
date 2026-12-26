@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Plan the recorded paths of a decoded function, independently of its model."""
 from dataclasses import dataclass
-from ..encodings import decode
+from ..encodings import decode, protection
 from ..ct1 import decode_bitmasks_valid
 from ..kernel_encodings import ALL_ENCODINGS
 from ..emit_block import OFFSET_LOADS, _emit_step_info
@@ -166,6 +166,8 @@ def _step(i, row, *, frame=False):
             raise ValueError("coincident successors need a proof covering both guard values")
         if not rule or (t == "ret" and row.fields != (30,)):
             raise ValueError("unsupported control transfer")
+    elif t in SIGNING:
+        rule = f"Recorded.{t}At"
     elif entry.mode == "memory" and t in loop_pair.TAGS:
         loop_pair.access(row)
         rule = "loop_pair.render"
@@ -177,12 +179,26 @@ def _step(i, row, *, frame=False):
     else:
         _check_scalar(row)
     reads = entry.reads(row, mem)
-    if row.flow == "next" and not mem:
+    if row.flow == "next" and not mem and t not in SIGNING:
         rule = scalar(i, row, "t")["step"]("ok", i+1).split()[0] + "Timed"
         if rule.removesuffix("Timed") not in entry.rules:
             raise ValueError(f"unexpected recorded rule {rule} for {t}")
     return Step(i, t, reads, entry.writes(row, mem),
                 entry.flags_in, entry.flags_out, mem, rule)
+
+
+# Steps with a premise on the signing key. Only tools/open_door/paths.py writes them; its author gives the premises.
+SIGNING = ("paciasp", "autiasp")
+# `linked.load_image` refuses these for every certify line: a certified function also gets the theorem about interrupted runs,
+# and they have no part in it yet.
+BY_HAND = frozenset({"bti", *SIGNING})
+
+
+def by_hand_gap(i, row, name="the function"):
+    """The message is the one of `encodings.decode`, without the internal names of a Gap."""
+    gap = Gap(i, row.tag, "step", protection(row.word))
+    gap.args = (f"instruction {i} of {name} is {gap.reason}",)
+    return gap
 
 
 def check_rows(rows):
@@ -207,6 +223,9 @@ def compose(rows, skeleton=None, *, entry=0, inputs=None, count_reg=None, value_
     if not 0 <= entry < len(rows):
         raise Gap(entry, "entry", "decode", "outside listing")
     check_rows(rows)
+    for i, row in enumerate(rows):
+        if row.tag in SIGNING:
+            raise by_hand_gap(i, row)
     try:
         if local_read is not None:
             from .local_steps import local_loop

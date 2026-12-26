@@ -29,7 +29,7 @@ import sys
 
 sys.path[:0] = [str(pathlib.Path(__file__).resolve().parents[1]), str(pathlib.Path(__file__).resolve().parents[2])]
 from walk_gen.safety import certification, linked  # noqa: E402
-from walk_gen.safety.compose import TABLE, Block, Gap, Program, check_rows, step_at  # noqa: E402
+from walk_gen.safety.compose import BY_HAND, SIGNING, TABLE, Block, Gap, Program, check_rows, step_at  # noqa: E402
 from walk_gen.safety.loop_memory import OPEN_FRAME, far_store  # noqa: E402
 from walk_gen.safety.loop_paths import Path, Segment  # noqa: E402
 from walk_gen.safety.transfer import memory  # noqa: E402
@@ -195,7 +195,9 @@ def reached(elf, name, callees, never=()):
 
 def write(elf, name, cuts, out, loose=(), callees=(), never=()):
     order, sites, gone = reached(elf, name, callees, never)
-    fn = linked.load_image(elf, [*order, name], frozenset(address for _, address in gone.values()))[name]
+    image = linked.load_image(elf, [*order, name], frozenset(address for _, address in gone.values()), by_hand=True)
+    fn = image[name]
+    signers = [f for f in (name, *order) if any(row.tag in SIGNING for row in image[f].rows)]
     wrong = [c for c in cuts if not 0 < c < len(fn.rows)]
     if wrong:
         raise SystemExit(f"ERROR: --cut {wrong[0]}: the function has instructions 0 to {len(fn.rows) - 1}, and 0 is always a cut")
@@ -218,10 +220,28 @@ def write(elf, name, cuts, out, loose=(), callees=(), never=()):
     plan = replace(program(fn.rows, cuts, calls, frozenset(gone), left), byte_aligned_loads=loose, separate=any(moves_sp(r) or far_store(r) for r in fn.rows))
     fn = replace(fn, widths=tuple(1 if i in loose else w for i, w in enumerate(fn.widths)))
     text = certification._paths(f"OpenDoor.{name}", "Steps", {name: fn}, {name: plan})
+    if any(row.tag in BY_HAND for row in fn.rows):
+        # Written here and not by the generator, so that no certificate can import these steps.
+        text = text.replace("\npublic import ", "\npublic import CertiFFI.Card.Entry.SignRetry\npublic import ", 1)
     target = pathlib.Path(out) / "OpenDoor" / name / "Paths.lean"
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(text, encoding="utf-8")
-    return out_of(fn.rows, name, gone, left) + table(fn.rows, plan.paths, sites), target
+    return over_calls(name, sites, signers) + out_of(fn.rows, name, gone, left) + table(fn.rows, plan.paths, sites), target
+
+
+def over_calls(name, sites, signers):
+    """The first line of the output if there is a call, and this function or one that it reaches signs its return address."""
+    if not sites or not signers:
+        return []
+    refused = ("We have no example of a proof for such a function yet, and `check --callee` refuses it: "
+               "no claim text that it accepts has a place for the conditions in docs/MATRIX.md, \"Branch protection\".")
+    if name not in signers:
+        return [f"SIGNED RETURN ADDRESSES: {name} reaches functions that sign or check their return address: {', '.join(signers)}. "
+                f'So a claim about {name} needs the conditions in docs/MATRIX.md, "Branch protection", too. {refused}']
+    calls = ", ".join(f"{other} at instruction {i}" for i, other in sorted(sites.items()))
+    return [f"THE SIGNING KEY: {name} signs or checks its return address and calls {calls}. {refused} The path behind each call has the "
+            "premise that the key is still the same (Pac.SameKey). By reading only, not tried: Pac.SameKey.recorded gives it for a plan that "
+            "has only the rows of the called function, and Recorded.extend brings that record back to the full plan"]
 
 
 def out_of(rows, name, gone, left):
@@ -248,6 +268,8 @@ def closest(rows, loose=(), never=(), library=()):
     f = listing.Facts(rows)
     other = [a for a in f.accesses if "sp" not in a["source"]]      # Not the function's own stack.
     stores = [a for a in other if a["store"]]
+    if any(row.tag in SIGNING for row in rows):                     # Its claim needs two more conditions, whatever else it does.
+        return "room"
     if "__stack_chk_fail" in never:
         return "bytesum"
     if library:

@@ -470,6 +470,7 @@ def align : Listing.Op → Nat
   | .asrv _ | .rorv _ | .movk _ | .movn _ | .msr _ | .msrImm _ | .sb | .addExtend _ | .subExtend _ | .subsExtend _
   | .udiv _ | .sdiv _ | .clz _ | .smulh _ | .eonShift _
   | .addsExtend _ | .umaddl _ | .smaddl _ | .msub _ | .ccmpReg _ | .ccmpImm _ | .ccmnImm _ | .adr _ | .nop
+  | .paciasp | .autiasp | .bti _
   | .br _ | .blr _ => 1
 where
   /-- The size bit of the instruction: registers of 64 bits when it is 1, of 32 bits when it is 0. -/

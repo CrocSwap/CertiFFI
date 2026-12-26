@@ -21,8 +21,10 @@ def output(*command):
 
 
 def refused(word):
-    """`listing` names a reason why `paths` writes no step for this instruction."""
-    return bool(rows_of("f", (word,))[1])
+    """`listing` names a reason why `paths` writes no step for this instruction. Of the three in ASIDE it says that the tool
+    gives no pass; `paths` writes their steps if the library names them."""
+    rows, gaps = rows_of("f", (word,))
+    return bool(gaps) and not (rows[0] and rows[0].tag in ASIDE)
 
 
 def main():
@@ -52,17 +54,16 @@ def main():
                     except Exception:
                         seen[word] = None, True
                 kind, bad = seen[word]
+                without &= not bad or name in ASIDE
                 if kind is None:
                     unknown[name] += 1
                     whole = False
-                    without &= name in ASIDE
                     continue
                 kinds[kind] += 1
                 call |= kind == "bl"
                 if bad and kind in TABLE:
                     lost[kind] += 1
                 whole &= not bad
-                without &= not bad
             functions += 1
             shipped += whole
             aside += without

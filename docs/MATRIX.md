@@ -114,9 +114,18 @@ In these cases the flags often do not help:
 - One loop with an `if` inside, which gcc can turn into two loops. In one test, `-fno-thread-jumps` in addition prevented that.
 
 ### Branch protection
-Some Linux distributions, such as Ubuntu 24.04, build their libraries with branch protection. Such functions contain `paciasp`, `autiasp` or `bti`, and the tool has no step for these instructions. It then says, for example: `instruction 0 of f is paciasp, which the compiler adds for branch protection`. So a library as your system ships it often can't be proved here.
+Some Linux distributions, such as Ubuntu 24.04, build their libraries with branch protection. Such functions contain `paciasp`, `autiasp` or `bti`, and the tool refuses them. It then says, for example: `instruction 0 of room is paciasp, which the compiler adds for branch protection. The tool gives no pass for a function with it, because the theorem about interrupted runs does not cover it yet.` So the tool can't prove a library as your system ships it if its functions contain these instructions.
 
 If you can build the library yourself, gcc and clang leave these instructions out with `-mbranch-protection=none`. That is another program. The proof holds for it, and the library on your system stays unproved. You also give up what these instructions are for: they make it harder to take over a program through a changed return address or jump.
+
+For a proof by hand, `tools/open_door/paths.py` writes the step proofs of these three instructions. It reads programs with fixed addresses, not shared libraries. Such a proof covers runs without interruption only. For `paciasp` and `autiasp` it needs two more conditions. The tool does not check them, so name them in your letter:
+
+- The chip signs with the method QARMA3, not with QARMA5 or a method of its maker, and neither the system nor the firmware stops these instructions.
+- The return address is an ordinary one: all bits above the address space of the program are 0.
+
+The function's own instructions leave the signing key alone. That is no condition: the step proofs show it for each instruction. While the function runs without interruption, nothing else on this processor can change the key. The example [room](by-hand/examples/room) shows a whole proof.
+
+Such a proof can show that the function returns to its caller. It does not show that the protection protects: a changed return address is not always caught, and what happens after a failed check depends on the chip. With 48-bit addresses the signature has 15 bits, or 7 if the kernel ignores the top byte. An older signed address with the same key and the same stack pointer passes, too.
 
 ### Loops that run a pointer up to an end pointer
 

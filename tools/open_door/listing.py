@@ -21,7 +21,7 @@ import sys
 from ..walk_gen.encodings import decode, protection
 from ..walk_gen.render import cases, operand
 from ..walk_gen.safety import linked, loader
-from ..walk_gen.safety.compose import ENCODINGS, Gap, step_at
+from ..walk_gen.safety.compose import BY_HAND, ENCODINGS, SIGNING, Gap, step_at
 from ..walk_gen.safety.loop_memory import OPEN_FRAME
 from ..walk_gen.safety.step_table import TABLE
 from ..walk_gen.safety.transfer import memory
@@ -75,6 +75,8 @@ def rows_of(name, words):
         entry = TABLE.get(row.tag)
         if row.tag in ("br", "blr"):
             gaps.append((i, "step", "this jump or call goes to an address in a register, and nothing here shows which addresses are possible"))
+        elif row.tag in BY_HAND:
+            gaps.append((i, "step", f"this is {protection(word)}"))
         elif entry is None:
             gaps.append((i, "step", "the library has no theorem yet that a proof can use for this instruction"))
         elif entry.mode == "system":
@@ -285,7 +287,10 @@ def forms(f):
     touches = (data, "this text says that the function touches no data, but " + at(data, "loads or stores", "load or store"))
     alone = (calls, f"this text cannot name a called function, and instruction {calls[0] if calls else 0} calls one")
     beside = (other, "this text allows only the stack frame, but " + at(other, "uses another address", "use other addresses"))
-    basic = [returns, off]
+    signs = [i for i in f.reached if f.rows[i].tag in SIGNING]
+    key = (signs, f"this text has no place for the conditions in docs/MATRIX.md, \"Branch protection\", and instruction {signs[0] if signs else 0} signs or checks the "
+           "return address. State the conditions in a claim of your own")
+    basic = [returns, off, key]
     extra = sorted(set(f.written) - {0, 31})
     form("Scalar", basic + [touches])
     form("Exact", basic + [touches, alone], needs=[
@@ -347,7 +352,7 @@ def forms(f):
     reloaded = [a for a in data if a["source"] & {"stack"}]
     high = [a for a in other if {int(x[1:]) for x in arguments(a["source"])} - set(range(9))]
     followed = [a for a in other if "memory" in a["source"]]
-    form("Memory.Works", [returns, (fixed_place, "this text needs addresses that come only from arguments or from pointers in memory, but " +
+    form("Memory.Works", [returns, key, (fixed_place, "this text needs addresses that come only from arguments or from pointers in memory, but " +
                                     at(fixed_place, "uses", "use") + " a place in the program file, the result of a call, or a value that the tool cannot trace"),
                           (high, "this text allows only x0 to x7 as pointers, and x8 for a struct that the function fills, but " + at(high, "uses another register", "use another register"))],
          weaker=[(not other and not f.outside, f"the function touches no data of the caller, and {'Calls' if calls else 'Frame' if stack else 'Scalar'} says the same in a shorter way")],
