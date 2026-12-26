@@ -92,7 +92,7 @@ class HookTests(unittest.TestCase):
         self.assertTrue(matrix.goal_left(self.OPEN))
         self.assertTrue(matrix.goal_left(dict(self.OPEN, value_goals=None, undecided=True)))
         for change in (dict(status="pass"), dict(status="gap"), dict(stage="Gen.Image"), dict(attempt=2), dict(by_hand=True),
-                       dict(abi="array"), dict(abi="values"), dict(abi="structwrite"), dict(value_goals=None), dict(first_error="x"),
+                       dict(abi="array"), dict(abi="values"), dict(abi="overlap"), dict(abi="structwrite"), dict(value_goals=None), dict(first_error="x"),
                        dict(wrong_type=["m", "a", "b"]), dict(stopped_after=3)):
             self.assertFalse(matrix.goal_left({**self.OPEN, **change}), change)
 
@@ -116,12 +116,43 @@ class HookTests(unittest.TestCase):
     def test_a_failure_of_the_step_is_only_noted(self):
         with TemporaryDirectory() as tmp:
             out = Path(tmp)
-            self.assertEqual(differ.look(out, ["lake", "build", "X"]), dict(ran=False, reason="FileNotFoundError"))
+            self.assertEqual(differ.look(out, ["lake", "build", "X"], {"f"}), dict(ran=False, reason="FileNotFoundError"))
             (out / "input.lean").write_text(FILE)
             (out / "Author.lean").write_text(BEFORE + FILE + "    by rfl\n")
-            self.assertEqual(differ.look(out, ["true", "build", "X"]), dict(ran=False, reason="see differ.log"))
+            self.assertEqual(differ.look(out, ["true", "build", "X"], {"f"}), dict(ran=False, reason="see differ.log"))
             with patch.object(differ, "SECONDS", 0.2):
-                self.assertEqual(differ.look(out, ["sh", "-c", "sleep 60", "build", "X"]), dict(ran=False, reason="see differ.log"))
+                self.assertEqual(differ.look(out, ["sh", "-c", "sleep 60", "build", "X"], {"f"}), dict(ran=False, reason="see differ.log"))
+
+    def test_a_caller_needs_a_proof_of_what_it_calls(self):
+        """f returns g(x) * 2 and has the right model. The model of g is wrong, and it stands in the goal of f (R1)."""
+        lines = [dict(found(dict(name="x", value="0"), name="Demo.g.certified"), calls=False),
+                 dict(found(dict(name="x", value="0"), name="Demo.f.certified", program="4"), calls=True),
+                 dict(name="Demo.h.certified", found=False, tried=9, calls=True)]
+        with TemporaryDirectory() as tmp:
+            out = Path(tmp)
+            (out / "input.lean").write_text(FILE)
+            (out / "Author.lean").write_text(BEFORE + FILE)
+            (out / "said").write_text("".join(f"DIFFER\t{json.dumps(x)}\n" for x in lines))
+            lake = ["sh", "-c", f"cat {out / 'said'}", "build", "X"]
+            for open_ones, kept in (({"g"}, ["Demo.g"]), ({"g", "f"}, ["Demo.g"]), ({"f"}, ["Demo.g", "Demo.f"]), (None, ["Demo.g"])):
+                result = differ.look(out, lake, open_ones)
+                self.assertEqual([x["name"] for x in result["functions"] if "skipped" not in x], kept, open_ones)
+                self.assertNotIn("Demo.h", differ.message(result, "In certify Demo.h:\n⊢ x = 1"))
+            self.assertNotIn("The program gives 4", differ.message(differ.look(out, lake, {"g"})))
+
+    def test_which_functions_have_no_proof(self):
+        author = "theorem own : 1 = 1 := by\n  rfl\ncertify Demo.g models m\n    by x\ncertify Demo.f models m\n    by x\n"
+        with TemporaryDirectory() as tmp:
+            out = Path(tmp)
+            (out / "Author.lean").write_text(author)
+            for lines, want in (((3,), {"g"}), ((3, 6), {"g", "f"}), ((6, 6), {"f"}), ((2, 3), None), ((), None)):
+                (out / "Author.log").write_text("".join(f"error: X/Author.lean:{n}:0: unsolved goals\n⊢ x = 1\n" for n in lines))
+                self.assertEqual(matrix.unproved(out), want, lines)
+
+    def test_the_rules_have_a_row_in_the_lock(self):
+        lock = (Path(__file__).parents[2] / "lock.tsv").read_text()
+        for name in ("differ.lean", "differ.py", "alone.py"):
+            self.assertIn(f"\ttools/walk_gen/safety/{name}\t", lock)
 
     def test_the_proofs_are_replaced_and_the_text_stays(self):
         text = FILE + "certify Demo.g (y : U32 @ x0) returns U32 @ x0 frame 0 keeps abi models m\n"
@@ -215,6 +246,16 @@ class LeanTests(unittest.TestCase):
                 "(xs : List (BitVec 8)) : xs.reverse.reverse = xs"):
             self.assertFalse(entry["found"], entry)
             self.assertGreater(entry["tried"], 50, entry)
+
+    def test_a_caller_is_recognized(self):
+        head = """def program (child : BitVec 64 → BitVec 64) (x : BitVec 64) : BitVec 64 := child x * 2
+def mg (x : BitVec 64) : BitVec 64 := x + 2
+def mf (x : BitVec 64) : BitVec 64 := (x + 1) * 2
+"""
+        calls, handed, alone_ = self.run_on("(x : BitVec 64) : program mg x = mf x", "(x : BitVec 64) : program id x = mf x",
+                                            "(x : BitVec 64) : x + 1 = mf x", head=head)
+        self.assertEqual([x["calls"] for x in (calls, handed, alone_)], [True, True, False])
+        self.assertEqual((calls["program"], calls["model"]), ("4", "2"))
 
     def test_a_condition_is_respected(self):
         small, size, both = self.run_on("(x : BitVec 64) (h : x ≤ 9#64) : x / 10 = 0#64", "(xs : List (BitVec 8)) (h : xs.length = 4) : xs.length = 4",

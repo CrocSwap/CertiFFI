@@ -20,7 +20,8 @@ COUNT = 20000            # sample inputs for each function, at most
 SECONDS = 30             # for the whole run, with the start of Lean
 MILLISECONDS = 6000      # for each function; less if there are several
 MEMORY = 20 << 30       # bytes that the run can reserve. The library that Lean maps counts for 12 GB of it.
-FORMS = (None, "scalar", "struct", "table", "search", "record", "map", "fixed", "overlap")
+# Not `overlap`: its goal speaks of more lists than a call can have, so an input could be one that no call has.
+FORMS = (None, "scalar", "struct", "table", "search", "record", "map", "fixed")
 SHOWN = 16               # numbers of one list in the message
 _MODELS = re.compile(r"\bmodels\s+[A-Za-z_][A-Za-z_0-9.]*")
 
@@ -61,9 +62,12 @@ def _run(args, log, errors):
                 raise
 
 
-def look(out, build):
-    """One entry for each function. `build` is the command that built the author's part. A failure of this step is noted and
-    changes nothing else."""
+def look(out, build, unproved):
+    """One entry for each function. `build` is the command that built the author's part, `unproved` the functions that Lean
+    reported an error for, or None if that is not clear. A failure of this step is noted and changes nothing else.
+
+    In the goal of a caller the model of the called function stands for its code. That is the program only if the called
+    function is proved. So a caller is left out unless it is the only one without a proof."""
     try:
         text = (out / "input.lean").read_text()
         # With several functions a proof stands after each certify line, so only the text up to the first one is whole.
@@ -80,8 +84,12 @@ def look(out, build):
         if not found:
             return dict(ran=False, reason="see differ.log")
         for entry in found:
-            entry["name"] = entry["name"].removesuffix(".certified")
-            if entry.get("found"):
+            name = entry["name"].removesuffix(".certified")
+            entry["name"] = name
+            if entry.get("calls") and unproved != {name.split(".", 1)[-1]}:
+                entry.clear()
+                entry.update(name=name, skipped="calls a function that may have no proof")
+            elif entry.get("found"):
                 entry["shown"] = shown(entry, text)
         return dict(ran=True, functions=found)
     except Exception as exc:  # A help for the author must never cost a run its result.

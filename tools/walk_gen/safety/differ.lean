@@ -190,6 +190,20 @@ def differs (l r : Expr) : MetaM (Option (Val × Val)) := do
   let some _ ← prove? (mkNot (← mkEq l r)) | throwError "not decided"
   return some (a, b)
 
+/-- Whether the program's side can rest on the model of another function. In a caller's goal that model stands in place of
+the called code. The generated files know nothing of the author's file, so a definition from it, or a function handed over
+as an argument, can only come from there. A form that hands over functions of its own counts as well, which is harmless. -/
+def usesModels (parts : Array Expr) : MetaM Bool := do
+  let env ← getEnv
+  for e in parts do
+    if e.getUsedConstants.any fun c => env.contains c && (env.getModuleIdxFor? c).isNone then return true
+    let todo ← IO.mkRef false
+    Meta.forEachExpr e fun x => do
+      if let .app _ a := x then
+        if (← observing? (do return (← whnf (← inferType a)).isForall)) == some true then todo.set true
+    if ← todo.get then return true
+  return false
+
 /-- Say what was found. `differ.py` reads this line. -/
 def say (fields : List (String × Json)) : IO Unit := do
   IO.println s!"\nDIFFER\t{(Json.mkObj fields).compress}"
@@ -205,6 +219,7 @@ def look (g : MVarId) (count ms : Nat) : TacticM Unit := g.withContext do
     let t ← instantiateMVars d.type
     return if ← isProp t then some t else none
   if goal.hasMVar || conditions.any (·.hasMVar) then say [("name", owner), ("skipped", "an open value")]; return
+  let calls := toJson (← usesModels (conditions.push l))
   let words ← numbers goal
   let fixed ← fixedSizes conditions
   let sizes := fixed ++ #[2, 0, 1, 3, 4, 8] ++ fixed
@@ -254,13 +269,13 @@ def look (g : MVarId) (count ms : Nat) : TacticM Unit := g.withContext do
           let low := match ← lowBits r f.fvarId! with | some n => toJson n | none => .null
           inputs := inputs.push (Json.mkObj [("name", toString d.userName.eraseMacroScopes),
             ("given", toJson (!d.userName.hasMacroScopes)), ("value", (← value v).json), ("low", low)])
-      say [("name", owner), ("found", true), ("tried", toJson tried), ("inputs", .arr inputs),
+      say [("name", owner), ("found", true), ("calls", calls), ("tried", toJson tried), ("inputs", .arr inputs),
         ("program", best.1.json), ("model", best.2.json)]
       return
     catch e =>
       dropped := dropped + 1
       if why == "" then why := ((← e.toMessageData.toString).take 200).toString
-  say [("name", owner), ("found", false), ("tried", toJson tried), ("dropped", toJson dropped), ("why", why)]
+  say [("name", owner), ("found", false), ("calls", calls), ("tried", toJson tried), ("dropped", toJson dropped), ("why", why)]
 
 /-- Look at each open goal, then leave it without a proof. -/
 elab "differ" count:num ms:num : tactic => do

@@ -1255,6 +1255,16 @@ def only_comparison(out):
     return bool(lines) and all(_declaration_at(text, int(n))[0] == "certify" for n in lines)
 
 
+def unproved(out):
+    """The functions, without the layout, for whose certify line Lean reported an error. None if an error stands elsewhere."""
+    errors = module_errors((out / "Author.log").read_text(errors="replace"), "Author.lean")
+    text = (out / "Author.lean").read_text()
+    found = [_declaration_at(text, int(n)) for n in re.findall(r"(?m)^(?:error: )?(?:.*/)?Author\.lean:(\d+):\d+:", errors)]
+    if not found or any(kind != "certify" for kind, _ in found):
+        return None
+    return {name.split(".", 1)[-1] for _, name in found}
+
+
 def full_goals(out, narrow=()):
     """The goals of the comparison. The message shortens long ones, the file for pass 2 must not."""
     for log in (out / "Author.log", out / "Goals.log"):  # The second one only exists if the first proof ran out of its budget.
@@ -3347,9 +3357,12 @@ def main():
         require(inventory(elf, user, out, "after") == before, "source or inputs changed")
         if note and result["status"] == "pass":
             result["wraps"] = note()
+        if result["status"] == "command_failed" and result["stage"] == "Author":
+            # The next steps take up to a minute. Whoever stops the tool then still has the result.
+            write_json(out / "result.json", result)
         if goal_left(result):
             # After the verdict and the last check. It only tells the author more about the goal.
-            result["differ"] = differ.look(out, result["commands"]["Author"]["argv"])
+            result["differ"] = differ.look(out, result["commands"]["Author"]["argv"], unproved(out))
         if (result["status"] == "command_failed" and result["stage"] == "Author" and result.get("value_goals") and not
                 any(result.get(x) for x in ("by_hand", "wrong_type", "first_error", "stopped_after", "goals_cut"))):
             result["alone"] = alone.write(out, result["author_errors"], result["commands"]["Author"]["argv"])
