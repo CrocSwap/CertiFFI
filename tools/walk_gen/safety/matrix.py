@@ -892,7 +892,9 @@ def _author(text, ns, attempt, cases=None, *, short=False, divided={}):
             rules = f"{fn}.model, {match[1]}"
             finish = f" <;> congr 1 <;> funext acc d <;> simp only [{steps}]"
         if kind == "overlap":
-            finish = " <;> congr 1 <;> funext acc pair <;> rcases pair with ⟨v | j, i⟩ <;> rfl"
+            # `rfl` alone fails with an error of its own. The steps after it leave the goal, which the message can show.
+            finish = (" <;> congr 1 <;> funext acc pair <;> rcases pair with ⟨v | j, i⟩ <;> "
+                      f"(first | rfl | simp only [{rules}] | skip)")
         if kind == "map":
             # Prefer a closed proof, also element by element. The last attempt leaves the
             # simplified list equation for the author.
