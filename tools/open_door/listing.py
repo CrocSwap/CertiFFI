@@ -236,6 +236,14 @@ def forms(f):
     calls = [i for i, _ in f.calls + f.tails]
     # `table[x]` has an argument in its address, too, but starts in the program file. An index can come from memory or from a call.
     lost = [a for a in other if not arguments(a["source"]) or a["source"] & {"program", "unknown"}]
+    which = "It" if len(lost) == 1 else "At least one"
+    far = (lost, "this text needs addresses that come from arguments, but " +
+           at(lost, "uses another one", "use other ones") +
+           (f". {which} starts from a place in the program file" if any("program" in a["source"] for a in lost)
+            else f". {which} was itself loaded from memory" if any("memory" in a["source"] for a in lost) else ""))
+    mixed = [a for a in other if a not in lost and a["source"] & {"memory", "call"}]
+    index = (mixed, "a number from memory or from a call is only the index, not the pointer: " +
+             at(mixed, "uses one for its address", "use one for their addresses"))
     def apart(some, n=2):
         """`n` accesses with addresses from arguments, of which no two can have theirs from the same argument."""
         first = {frozenset(arguments(a["source"])): a for a in reversed(some)}
@@ -250,6 +258,8 @@ def forms(f):
     def form(name, no, *, needs=(), weaker=()):
         """`weaker`: tests with the reason why another text says at least as much. The first that holds counts."""
         weaker = [reason for test, reason in weaker if test]
+        if any(x is far for x in no):
+            needs = [*needs, index]
         no = [reason for test, reason in no if test]
         if no:
             out.append((name, "no", no, []))
@@ -275,11 +285,6 @@ def forms(f):
     form("Calls", basic + [(not calls, "this text is for functions that call another, and this one does not"), beside])
 
     framed = (stack, "this text allows no use of the stack, but " + at(stack, "uses it", "use it"))
-    which = "It" if len(lost) == 1 else "At least one"
-    far = (lost, "this text needs addresses that come from arguments, but " +
-           at(lost, "uses another one", "use other ones") +
-           (f". {which} starts from a place in the program file" if any("program" in a["source"] for a in lost)
-            else f". {which} was itself loaded from memory" if any("memory" in a["source"] for a in lost) else ""))
     reading = basic + [(stores, "this text says that memory stays as it was, but " + at(stores, "stores", "store")), framed, alone, far]
     idle = (not other, "the function reads no data, and Scalar says so")
     # With `ends`, a second argument holds the address behind the last element. So two arguments can lead to one array.
@@ -327,12 +332,11 @@ def forms(f):
     form("Overlap", writing + [target, empty], needs=[count, narrow], weaker=[single("Updates")])
     # `Works` counts places from x0 to x7 (x8 for a result struct), from SP, and from pointers that such a place holds.
     fixed_place = [a for a in lost if a["source"] & {"program", "call", "unknown"}]
-    called = [a for a in other if "call" in a["source"] and a not in fixed_place]
     reloaded = [a for a in data if a["source"] & {"stack"}]
     high = [a for a in other if {int(x[1:]) for x in arguments(a["source"])} - set(range(9))]
     followed = [a for a in other if "memory" in a["source"]]
     form("Memory.Works", [returns, (fixed_place, "this text needs addresses that come only from arguments or from pointers in memory, but " +
-                                    at(fixed_place, "uses", "use") + " a place in the program file or the result of a call"),
+                                    at(fixed_place, "uses", "use") + " a place in the program file, the result of a call, or a value that the tool cannot trace"),
                           (high, "this text allows only x0 to x7 as pointers, and x8 for a struct that the function fills, but " + at(high, "uses another register", "use another register"))],
          weaker=[(not other and not f.outside, f"the function touches no data of the caller, and {'Calls' if calls else 'Frame' if stack else 'Scalar'} says the same in a shorter way")],
          needs=[(True, "by hand only: it is in Works.lean, you prove Certified there"),
@@ -340,7 +344,7 @@ def forms(f):
                 (followed, "each pointer that is read from memory stands at a fixed offset in such a struct (place .stored): " + at(followed, "uses one", "use one")),
                 (reloaded, "the function keeps an address on its stack and takes it from there again: check that it comes from an argument or from such a pointer: " +
                  at(reloaded, "uses it", "use it")),
-                (called, "the result of a call is only the index, not the pointer: " + at(called, "uses it for its address", "use it for their addresses")),
+                index,
                 (stores, "no written area overlaps another one, or the claim names the pair"),
                 (any("x8" in a["source"] for a in other), "x8 points to a struct that the function only fills"),
                 (calls, "each called function returns, and the claim names its code"),

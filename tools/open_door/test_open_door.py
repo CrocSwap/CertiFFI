@@ -114,7 +114,11 @@ class OpenDoorTests(unittest.TestCase):
         # ldr x0, [x0, x1, lsl #3]; ret: two arguments
         self.assertLessEqual({"Tables", "ReadsBlocks", "Works"}, self.possible(0xF8617800, RET))
         # ldr x2, [x0]; ldr x0, [x1, x2, lsl #3]; ret: the index comes from memory
-        self.assertLessEqual({"Tables", "Works"}, self.possible(0xF9400002, 0xF8627820, RET))
+        nested = 0xF9400002, 0xF8627820, RET
+        self.assertLessEqual({"Tables", "Works"}, self.possible(*nested))
+        for form in ("Tables", "Works"):
+            self.assertIn("only the index, not the pointer: instruction 1 uses one", self.verdict(form, *nested)[1])
+        self.assertNotIn("only the index", self.verdict("Tables", 0xF8617800, RET)[1])
 
     def test_a_call_may_give_the_index_but_not_the_pointer(self):
         # bl g; ldr x0, [x19, x0, lsl #3]; ret, and without x19. x19 is no argument, so x1 is first moved there.
