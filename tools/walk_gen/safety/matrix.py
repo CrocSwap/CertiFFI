@@ -832,7 +832,8 @@ def _author(text, ns, attempt, cases=None, *, short=False, divided={}):
             elif packed and not short:
                 rendered += f"\n    by first | ({tactic}; done) | ({tactic}; {_packed(packed)}) | {narrow}({tactic}{last})\n"
             elif narrow and not short:
-                rendered += f"\n    by first | ({tactic}; done) | {narrow}({tactic}{last})\n"
+                first = f"({tactic}{last})" if reorders else tactic      # a goal that only ac_rfl closes costs what it did before
+                rendered += f"\n    by first | ({first}; done) | {narrow}({tactic}{last})\n"
             else:
                 rendered += f"\n    by {tactic}{last}\n"
             return rendered, layout, name, arr
