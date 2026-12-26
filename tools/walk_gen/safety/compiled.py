@@ -16,10 +16,19 @@ import secrets
 import shutil
 import signal
 import subprocess
+import time
 
-from ..encodings import require
+STAGE = "the tool's own checker"
+CHANGED = ("Files of the tool's own checker changed during the run, so there is no verdict. This does not say that your model or "
+           "your file is wrong. Nothing else may write into the output folder while the tool runs.")
+BROKEN = ("The tool's own checker did not compile. This is not a fault of your file. Report acceptance/build.log in the output "
+          "folder to the tool owner.")
 
-CHANGED = "the compiled acceptance changed during the run"
+
+def require(ok, why):
+    """A RuntimeError, because a ValueError is a refusal of the author's file."""
+    if not ok:
+        raise RuntimeError(why)
 
 
 class Compiled:
@@ -27,6 +36,7 @@ class Compiled:
         """Start to compile a copy of the file `text` in the new folder `folder`."""
         self.text, self.folder, self.lake = text, folder.resolve(), lake
         self.name, self.files, self.keep = "Acceptance" + secrets.token_hex(16), None, False
+        self.start = time.monotonic()
         self.folder.mkdir()
         copy, self.main = self.folder / f"{self.name}.lean", self.folder / "Run.lean"
         copy.write_bytes(text.read_bytes())
@@ -44,16 +54,18 @@ class Compiled:
             found[file.name] = sha256(file.read_bytes()).hexdigest()
         return found
 
-    def finish(self):
-        """Wait for the compiler. Call this before any code of the author runs. Returns the hashes for the report."""
+    def finish(self, report):
+        """Wait for the compiler. Call this before any code of the author runs. The hashes go into the report."""
         rc, self.keep = self.process.wait(), True
-        require(rc == 0, "the acceptance did not compile: " + (self.folder / "build.log").read_text(errors="replace")[:600])
+        if rc in (137, -9):  # Killed. `lake env` turns the signal of its child into 128 + 9.
+            report["stopped_after"] = round(time.monotonic() - self.start)
+        require(rc == 0, BROKEN)
         files = self.hashes()
         require(set(files) == {"Run.lean", "build.log", f"{self.name}.lean", f"{self.name}.olean"}, CHANGED)
         require(files[f"{self.name}.lean"] == sha256(self.text.read_bytes()).hexdigest() and
                 self.main.read_text() == f"import {self.name}\n", CHANGED)
         self.files, self.keep = files, False
-        return files
+        report["acceptance_files"] = files
 
     def question(self, *args):
         """The command for one question, and the environment in which Lean finds the module."""

@@ -11,7 +11,7 @@ from tempfile import TemporaryDirectory
 import time
 import unittest
 
-from .compiled import CHANGED, Compiled
+from .compiled import BROKEN, CHANGED, Compiled
 
 # Called as Lake is: `env lean -j1 --root=FOLDER -o OLEAN TEXT`. The text says what the stand-in does.
 STAND_IN = """import os, pathlib, sys, time
@@ -20,6 +20,10 @@ words = text.read_text()
 if "slow" in words:
     (olean.parent.parent / "pid").write_text(str(os.getpid()))
     time.sleep(60)
+if "killed" in words:
+    os.kill(os.getpid(), 9)
+if "137" in words:
+    sys.exit(137)
 if "broken" in words:
     print("error: broken text"); sys.exit(1)
 if "nothing" not in words:
@@ -43,7 +47,9 @@ class CompiledTests(unittest.TestCase):
 
     def test_a_question_runs_the_compiled_form_of_the_text(self):
         one = self.start()
-        files = one.finish()
+        report = {}
+        one.finish(report)
+        files = report["acceptance_files"]
         self.assertEqual(files[f"{one.name}.lean"], sha256(self.text.read_bytes()).hexdigest())
         command, given = one.question("model", "x")
         self.assertEqual(command[-4:], ["--run", str(self.out / "acceptance/Run.lean"), "model", "x"])
@@ -55,15 +61,15 @@ class CompiledTests(unittest.TestCase):
 
     def test_each_run_has_a_name_of_its_own(self):
         first = self.start()
-        first.finish()
+        first.finish({})
         first.end()
         second = self.start()
-        second.finish()
+        second.finish({})
         self.assertNotEqual(first.name, second.name)
 
     def test_no_question_before_the_check(self):
         one = self.start()
-        with self.assertRaisesRegex(ValueError, CHANGED):
+        with self.assertRaisesRegex(RuntimeError, CHANGED):
             one.question("model")
 
     def test_a_change_after_the_check_stops_the_run(self):
@@ -73,10 +79,10 @@ class CompiledTests(unittest.TestCase):
                        lambda one: (one.folder / f"{one.name}.olean").unlink(), lambda one: (one.folder / "Init").mkdir(),
                        lambda one: (one.folder / "link").symlink_to(self.text)):
             one = self.start()
-            one.finish()
+            one.finish({})
             one.question("model")
             change(one)
-            with self.assertRaisesRegex(ValueError, CHANGED):
+            with self.assertRaisesRegex(RuntimeError, CHANGED):
                 one.question("accept")
             one.end()
             self.assertTrue(one.folder.exists(), "the folder stays, so that one can look at it")
@@ -90,17 +96,29 @@ class CompiledTests(unittest.TestCase):
             one = self.start()
             one.process.wait()
             change(one)
-            with self.assertRaisesRegex(ValueError, CHANGED):
-                one.finish()
+            with self.assertRaisesRegex(RuntimeError, CHANGED):
+                one.finish({})
             one.end()
             shutil.rmtree(one.folder)
 
     def test_a_text_that_does_not_compile_stops_the_run(self):
-        with self.assertRaisesRegex(ValueError, "the acceptance did not compile: error: broken text"):
-            self.start("broken").finish()
+        one = self.start("broken")
+        with self.assertRaisesRegex(RuntimeError, BROKEN):
+            one.finish(report := {})
+        one.end()
+        self.assertEqual((report, (one.folder / "build.log").read_text()), ({}, "error: broken text\n"))
         shutil.rmtree(self.out / "acceptance")
-        with self.assertRaisesRegex(ValueError, CHANGED):
-            self.start("nothing").finish()
+        with self.assertRaisesRegex(RuntimeError, CHANGED):
+            self.start("nothing").finish({})
+
+    def test_a_compiler_that_was_killed_is_named_as_stopped(self):
+        """Signal 9, as from the kernel when memory runs out; and 137, as `lake env` gives it."""
+        for words in ("killed", "137"):
+            one = self.start(words)
+            with self.assertRaises(RuntimeError):
+                one.finish(report := {})
+            self.assertEqual(list(report), ["stopped_after"])
+            shutil.rmtree(one.folder)
 
     def test_the_end_of_the_run_stops_a_compiler_that_still_runs(self):
         one = self.start("slow")
@@ -119,7 +137,7 @@ class CompiledTests(unittest.TestCase):
         self.text.write_text("import Lean\ndef main (args : List String) : IO UInt32 := do\n"
                              "  IO.println (Lean.toJson args).compress\n  return if args.length = 2 then 0 else 3\n")
         one = Compiled(self.text, self.out / "acceptance", [])  # `env` alone, so no project of Lake is needed.
-        one.finish()
+        one.finish({})
         for args in (["accept", "a b"], ["accept"]):
             command, given = one.question(*args)
             got = subprocess.run(command, capture_output=True, text=True, **given)

@@ -16,7 +16,7 @@ from unittest.mock import patch
 from . import certification, divide_value, typed_spec, write_spec
 from .compose import Gap
 from .loop_paths import Path as Segment
-from . import matrix, result_regs, scalar_value
+from . import compiled, matrix, result_regs, scalar_value
 from .matrix import (FULL, author, author_errors, check_reading, decision, declared_shape, main, other_reading, record_command,
                      run_case, summary)
 
@@ -28,9 +28,9 @@ class Told:
     def __init__(self, text, folder, lake):
         self.steps.append("start")
 
-    def finish(self):
+    def finish(self, report):
         self.steps.append("finish")
-        return {"Run.lean": "hash"}
+        report["acceptance_files"] = {"Run.lean": "hash"}
 
     def question(self, key, *args):
         self.steps.append(key)
@@ -689,6 +689,25 @@ certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi
         self.assertEqual(run("Author")[1][:4], ["start", "run syntax", "finish", "run Author"])
         self.assertEqual((Told.steps[-1], Told.steps.count("end")), ("end", 1))
         self.assertEqual(run("Certify")[1], [])
+        # If the checker itself fails, the message must not blame the author's file.
+        for kill, why in ((False, compiled.BROKEN), (False, compiled.CHANGED), (True, "Lean was stopped from outside after 7 seconds")):
+            def finish(told, report):
+                if kill:
+                    report["stopped_after"] = 7
+                raise RuntimeError(why)
+            with patch.object(Told, "finish", finish):
+                commands, steps, report = run(None)
+            self.assertEqual((steps, "Author" in commands), (["start", "run syntax", "end"], False))
+            self.assertTrue(summary(report).startswith(why if kill else f"Check failed at the tool's own checker. {why}"), summary(report))
+            self.assertNotIn("may contain only", summary(report))
+        for key in ("model", "accept"):
+            def question(told, asked, *args):
+                if asked == key:
+                    raise RuntimeError(compiled.CHANGED)
+                return ["compiled", asked, *args], {}
+            with patch.object(Told, "question", question):
+                report = run(None)[2]
+            self.assertEqual(summary(report), f"Check failed at {'model' if key == 'model' else 'acceptance'}. {compiled.CHANGED}")
 
     def test_an_answer_of_a_checker_that_crashed_does_not_count(self):
         """The checker prints its whole answer and dies at its end. The answer looks right, but the run must not pass."""

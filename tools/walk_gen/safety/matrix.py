@@ -20,7 +20,7 @@ from . import (alone, call_graph, certification, differ, divide_value, elfwords,
 from . import interrupted as interrupts
 from .loop_memory import EXTENDS_PRE
 from .certification import form
-from .compiled import Compiled
+from .compiled import STAGE as CHECKER, Compiled
 from .compose import Gap
 from .local_dispatch import witness_kinds
 from ..encodings import require
@@ -2475,7 +2475,7 @@ def _summary(report):
     if status == "unproved":
         return report["questions"]
     if status == "command_failed":
-        if "stopped_after" in report and (stage == "Author" or stage.startswith("Gen.")):
+        if "stopped_after" in report and (stage in ("Author", CHECKER) or stage.startswith("Gen.")):
             if stage == "Author" and any(report.get(x) for x in ("wrong_type", "first_error", "value_goals")):
                 # Lean had reported something before it was stopped. That comes first.
                 after = report["stopped_after"]
@@ -3082,7 +3082,9 @@ def run_case(elf, source_file, attempt, out, ns, gen, result, by_hand=False):
         record_command(out, "Certify", [*lake, "build", READERS.get(kind, CERTIFY)], result)
         checker = Compiled(ACCEPT, out / "acceptance", lake)
         reading = ask("syntax", "syntax", rendered, start, READERS.get(kind, CERTIFY), *(["hand"] if by_hand else []))
-        result["acceptance_files"] = checker.finish()  # Before any code of the author runs.
+        syntax, result["stage"] = result["stage"], CHECKER
+        checker.finish(result)  # Before any code of the author runs.
+        result["stage"] = syntax
         check_reading(text, reading)
         result["stage"] = "copy of the author file"
         result["proofs"] = reading.get("proofs")
