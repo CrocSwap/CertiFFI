@@ -4,6 +4,7 @@ import unittest
 
 from ..compose_cases import listing
 from .compose import ENCODINGS, Gap, compose
+from . import exit_witnesses
 from .exit_fold import _value_goal, analyze, emit_reduction
 from .exit_spec import Array, Scalar, Search
 
@@ -227,3 +228,47 @@ class SearchTests(unittest.TestCase):
         text = emit_reduction(plan(headed(), search()))
         self.assertIn("Exit.headed", text)
         self.assertIn("Exit.headSteps 0 6 8 3 xs.length", text)
+
+
+def one_array(load, *middle, leave):
+    """One array in X0 with its length in X1. The loop leaves with 1 if the flags of `middle` satisfy `leave`."""
+    n = len(middle)
+    return [("cbz", 1, n+5, 1), load, *middle, ("condBranch", 5, leave), ("subsImm", 1, 1, 1, 1, 0),
+            ("condBranch", -n-3, NE), ("movz", 0, 0, 0, 0), ("ret", 30), ("movz", 0, 0, 1, 0), ("ret", 30)]
+
+
+class ExampleTests(unittest.TestCase):
+    """The concrete example: scalar arguments, one element that goes on and one that leaves."""
+    abi = search(((1, 0),), 1, ((32, 2),))
+    BYTE, SIGNED, KEY = ("ldrbPost", 1, 0, 8), ("ldrsbPost", 1, 1, 0, 8), ("subsShift", 0, 0, 2, 0, 8, 31)
+
+    def check(self, p):
+        keys, on, out = exit_witnesses._examples(p)
+        for item, want in ((on, False), (out, True)):
+            env = {f"k{j}": exit_witnesses.Bits(k, a.bits) for j, (k, a) in enumerate(zip(keys, p.search.scalars))}
+            env |= {v: exit_witnesses.Bits(z, 8*a.width) for v, z, a in zip("xy", item, p.search.arrays)}
+            self.assertEqual(bool(exit_witnesses._evaluator(p)(env)), want)
+        self.assertTrue(all(0 <= k < 1 << a.bits for k, a in zip(keys, p.search.scalars)))
+        return keys
+
+    def test_signed_byte(self):
+        # The usual value 128 is above every signed byte, so x >= k (GE) and x > k (GT) never hold for it.
+        for leave in (10, 12):
+            p = plan(one_array(self.SIGNED, self.KEY, leave=leave), self.abi)
+            self.assertNotEqual(self.check(p), [128])
+
+    def test_usual_values_first(self):
+        self.assertEqual(self.check(plan(one_array(self.BYTE, self.KEY, leave=EQ), self.abi)), [128])
+
+    def test_message(self):
+        said = ("the tool tried some inputs and did not find both an example where the loop leaves early and one where it "
+                "goes on. Such inputs can still exist.")
+        zero = ("subsImm", 0, 31, 8, 0, 0)
+        # No unsigned number is below zero (LO).
+        with self.assertRaises(ValueError) as caught:
+            exit_witnesses._examples(plan(one_array(self.BYTE, zero, leave=3), search(((1, 0),), 1)))
+        self.assertEqual(str(caught.exception), said)
+        with self.assertRaises(ValueError) as caught:
+            exit_witnesses._examples(plan(one_array(self.BYTE, ("orr", 0, 0, 2, 0, 8, 8), zero, leave=3), self.abi))
+        self.assertEqual(str(caught.exception), said + " Values tried for the scalar arguments: "
+                         "0, 1, 7, 128, 4294967288, 4294967294, 4294967295.")
