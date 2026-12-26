@@ -198,21 +198,17 @@ def _reduce(program, interface, index, taken, frame=None, outputs=None, calls=No
             arguments.clear()
             proof.append(f"have {target} := by")
             start = len(proof)
-            if taken is not None or i and not step.reads or "BitVec.setWidth 32" in raw or any(program.rows[w].tag == "smulh" for w in words[:i]):
-                # Check instruction conversion independently of the full snapshot chain.
-                # With W registers, a constant or a signed product before it, Lean would reduce all steps before this one.
-                abstract = {r: f"baseRegs[{r}]" for r in step.reads}
-                sp = _at(i) + ".sp" if i else "s.regs.SP_EL0"
-                rhs, rule = reduce(word, row, "baseRegs", abstract, flags="fl", sp=sp)
-                bind = " (fl : BitVec 4)" if step.flags_in else ""
-                arg = f" {raw_flags}" if step.flags_in else ""
-                proof.extend([
-                    f"  have stepEq := fun (baseRegs : Vector (BitVec 64) 31){bind} =>",
-                    f"    (show _ = {rhs} from {rule})",
-                    f"  have h := stepEq {_g(i)}{arg}"])
-            else:
-                proof.append(f"  have h := {lemma}")
-                proof.append(f"  change _ = {raw} at h")
+            # Check instruction conversion independently of the full snapshot chain.
+            # Lean would otherwise reduce all steps before this one, and each value uses the earlier ones several times.
+            abstract = {r: f"baseRegs[{r}]" for r in step.reads}
+            sp = _at(i) + ".sp" if i else "s.regs.SP_EL0"
+            rhs, rule = reduce(word, row, "baseRegs", abstract, flags="fl", sp=sp)
+            bind = " (fl : BitVec 4)" if step.flags_in else ""
+            arg = f" {raw_flags}" if step.flags_in else ""
+            proof.extend([
+                f"  have stepEq := fun (baseRegs : Vector (BitVec 64) 31){bind} =>",
+                f"    (show _ = {rhs} from {rule})",
+                f"  have h := stepEq {_g(i)}{arg}"])
             for reg in sorted(step.reads):
                 proof.append(f"  rw [arg{i}_{reg}] at h")
             if step.flags_in:
@@ -223,7 +219,7 @@ def _reduce(program, interface, index, taken, frame=None, outputs=None, calls=No
                 proof.append(f"  have plain : _ = {shown} := hv.trans ({reading.rule.format(test=f'test{i}')})")
                 value = "plain"
             if dest == "NZCV" and opened:
-                proof.append(f"  exact (show {_at(i+1)}.fl = some _ from rfl).trans (congrArg some {value})")
+                proof.append(f"  exact congrArg some {value}")
             elif dest == "NZCV":
                 proof.append(f"  exact {value}")
             else:

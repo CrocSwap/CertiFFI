@@ -279,21 +279,17 @@ def reduce(program, index, words, entry, structs=None, decisions=None, plain=Non
             arguments.clear()
             proof.append(f"have {target.format(name)} := by")
             start = len(proof)
-            if inblock or i and not step.reads or "BitVec.setWidth 32" in raw:
-                # Check instruction conversion independently of the full snapshot chain.
-                # With W registers or a constant, Lean would reduce all steps before this one.
-                abstract = {r: f"baseRegs[{r}]" for r in step.reads}
-                sp = snap(i) + ".sp" if i else "s.regs.SP_EL0"
-                rhs, rule = rule_for(word, row, "baseRegs", abstract, flags="fl", sp=sp)
-                bind = " (fl : BitVec 4)" if step.flags_in else ""
-                arg = f" {raw_flags}" if step.flags_in else ""
-                proof.extend([
-                    f"  have stepEq := fun (baseRegs : Vector (BitVec 64) 31){bind} =>",
-                    f"    (show _ = {rhs} from {rule})",
-                    f"  have h := stepEq {_g(i)}{arg}"])
-            else:
-                proof.append(f"  have h := {lemma}")
-                proof.append(f"  change _ = {raw} at h")
+            # Check instruction conversion independently of the full snapshot chain.
+            # Lean would otherwise reduce all steps before this one, and each value uses the earlier ones several times.
+            abstract = {r: f"baseRegs[{r}]" for r in step.reads}
+            sp = snap(i) + ".sp" if i else "s.regs.SP_EL0"
+            rhs, rule = rule_for(word, row, "baseRegs", abstract, flags="fl", sp=sp)
+            bind = " (fl : BitVec 4)" if step.flags_in else ""
+            arg = f" {raw_flags}" if step.flags_in else ""
+            proof.extend([
+                f"  have stepEq := fun (baseRegs : Vector (BitVec 64) 31){bind} =>",
+                f"    (show _ = {rhs} from {rule})",
+                f"  have h := stepEq {_g(i)}{arg}"])
             for reg in sorted(step.reads):
                 proof.append(f"  rw [arg{i}_{reg}] at h")
             if step.flags_in:
@@ -305,7 +301,7 @@ def reduce(program, index, words, entry, structs=None, decisions=None, plain=Non
                 proof.append(f"  have plain : _ = {shown} := {value}.trans ({rule})")
                 value = "plain"
             if dest == "NZCV" and opened:
-                proof.append(f"  exact (show {snap(i+1)}.fl = some _ from rfl).trans (congrArg some {value})")
+                proof.append(f"  exact congrArg some {value}")
             elif dest == "NZCV":
                 proof.append(f"  exact {value}")
             else:
