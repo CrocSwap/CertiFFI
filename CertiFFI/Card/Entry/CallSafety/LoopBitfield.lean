@@ -88,9 +88,9 @@ private theorem putByte_bit {w : Nat} (x y : BitVec w) (a b i : Nat) (hi : i < w
   · simp [h, hi, t, Nat.le_of_not_lt h, show i-b < w by omega, show i-b < 8 by omega]
   · simp [h, hi, t, show i-b < w by omega, show ¬ i-b < 8 by omega]
 
-private theorem reverse16Low (x : BitVec 32) : Reversal.Byte.swap .W16 x =
+private theorem reverse16Low (x : BitVec 32) :
+    putByte x 24 16 (putByte x 16 24 (putByte x 8 0 (putByte x 0 8 0))) =
     (x.extractLsb' 16 8 ++ x.extractLsb' 24 8 ++ x.extractLsb' 0 8 ++ x.extractLsb' 8 8 :) := by
-  change putByte x 24 16 (putByte x 16 24 (putByte x 8 0 (putByte x 0 8 0))) = _
   apply BitVec.eq_of_getLsbD_eq
   intro i hi
   have small : i < 32 := hi
@@ -98,11 +98,11 @@ private theorem reverse16Low (x : BitVec 32) : Reversal.Byte.swap .W16 x =
   repeat' first | omega | split
   all_goals rw [decide_eq_true (by omega), Bool.true_and] <;> (congr 1 <;> omega)
 
-private theorem reverse16Full (x : BitVec 64) : Reversal.Byte.swap .X16 x =
+private theorem reverse16Full (x : BitVec 64) :
+    putByte x 56 48 (putByte x 48 56 (putByte x 40 32 (putByte x 32 40 (putByte x 24 16 (putByte x 16 24
+    (putByte x 8 0 (putByte x 0 8 0))))))) =
     (x.extractLsb' 48 8 ++ x.extractLsb' 56 8 ++ x.extractLsb' 32 8 ++ x.extractLsb' 40 8 ++
      x.extractLsb' 16 8 ++ x.extractLsb' 24 8 ++ x.extractLsb' 0 8 ++ x.extractLsb' 8 8 :) := by
-  change putByte x 56 48 (putByte x 48 56 (putByte x 40 32 (putByte x 32 40 (putByte x 24 16 (putByte x 16 24
-    (putByte x 8 0 (putByte x 0 8 0))))))) = _
   apply BitVec.eq_of_getLsbD_eq
   intro i hi
   have small : i < 64 := hi
@@ -119,7 +119,8 @@ theorem reverse16W (rn : BitVec 5) :
        (BitVec.setWidth 32 (KitL1.rd64G rn g)).extractLsb' 8 8 :) := by
   have low : KitL1.rd32G rn g = BitVec.setWidth 32 (KitL1.rd64G rn g) :=
     (lowRead g rn).trans (BitVec.setWidth_eq_extractLsb' (by decide)).symm
-  change BitVec.setWidth 64 (Reversal.Byte.swap .W16 (KitL1.rd32G rn g)) = _
+  change BitVec.setWidth 64 (putByte (KitL1.rd32G rn g) 24 16 (putByte (KitL1.rd32G rn g) 16 24
+    (putByte (KitL1.rd32G rn g) 8 0 (putByte (KitL1.rd32G rn g) 0 8 0)))) = _
   rw [low, reverse16Low]
 
 /-- `REV16` of an X register. -/
