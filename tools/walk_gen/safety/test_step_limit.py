@@ -33,9 +33,17 @@ class StepLimitTests(unittest.TestCase):
 
     def test_none(self):
         text = said((LOOP, dict(why="decreases")))
-        self.assertIn("none shown. The loop has a `decreases` line", text)
+        self.assertIn("none shown. For a proof by hand, and for a loop with a `decreases` line, the tool has no useful limit yet.", text)
         self.assertNotIn("at most", text)
         self.assertIn("a gap in the tool, not a fault", said((SCALAR, dict(why="no limit is known"))))
+
+    def test_a_proof_by_hand(self):
+        """It has the same reason, also without a loop. So the line must not say that there is a loop or a `decreases` line."""
+        text = matrix.summary(dict(status="pass", stage="complete", abi="hand", by_hand=True, symbols=["bump"], accepted=dict(
+            certificates=[dict(theorem="Demo.bump.certified", model="bump")], claims=["bump: NumberLoop"], interface=[SCALAR],
+            limits=[dict(symbol="bump", why="decreases")])))
+        self.assertIn(f"{step_limit.HEAD}: none shown. For a proof by hand, ", text)
+        self.assertNotIn("The loop has", text)
 
     def test_calls(self):
         text = said((SCALAR, dict(constant=9, each=0)), calls=True)

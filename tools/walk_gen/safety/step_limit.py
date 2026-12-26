@@ -14,7 +14,7 @@ COUNTED = "The return instruction is counted{}."
 # matrix.TIME follows directly: nothing about time, and not constant-time.
 NOT = ("In our model this holds for every run without interruption, if the call meets the CONDITIONS below. The limit can be higher than "
        "what the function needs. It counts instructions and is no limit on time or cycles.")
-NONE = {"decreases": "none shown. The loop has a `decreases` line, and for such loops the tool has no useful limit yet"}
+NONE = {"decreases": "none shown. For a proof by hand, and for a loop with a `decreases` line, the tool has no useful limit yet"}
 MISSING = "none shown. The tool found none. This is a gap in the tool, not a fault found in your function"
 
 
