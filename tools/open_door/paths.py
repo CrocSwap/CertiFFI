@@ -12,7 +12,7 @@ A function that calls others: a way that comes to a call is left out, and the fi
 stays in the listing, and no theorem is written for the way. So nothing is said about calls that take it: your statement
 must exclude them by a condition, or your proof must show that the branch to it is never taken.
 
-If the function needs the call, give --callee NAME for each function that it reaches, also through other callees. Each
+If you need the call, give --callee NAME for each function that it reaches, also through other callees. Each
 way then also ends just before a BL, and the next way starts just after it. The BL, the called function and its RET
 are not in the file: that step is yours, from the claim of the called function (PathCall.call in PathCalls.lean). With
 --callee every call must be named: give --never NAME for one whose ways are to be left out (__stack_chk_fail, abort).
@@ -206,10 +206,10 @@ def write(elf, name, cuts, out, loose=(), callees=(), never=()):
     cuts = sorted({0, *cuts} | calls | {i + 1 for i in calls if fn.rows[i].tag == "bl" and i + 1 < len(fn.rows)})
     if gone and not segments(fn.rows, cuts, calls, frozenset(gone)):
         bl = [i for i in gone if fn.rows[i].tag == "bl"]
-        raise SystemExit(f"ERROR: every way through {name} comes to a call that is left out, so there is nothing to prove: "
+        raise SystemExit(f"ERROR: every way through {name} comes to a call that is left out, so no way is left for a proof: "
                          + ", ".join(f"{other} at instruction {i}" + ("" if i in bl else " (by a plain branch, a tail call: not supported here)")
                                      for i, other in sorted(gone.items()))
-                         + (". If the function needs it, add " + ("" if gone[min(bl)].startswith("0x") else f"--callee {gone[min(bl)].split(' or ')[0]}, or ")
+                         + (". If you need the call, add " + ("" if gone[min(bl)].startswith("0x") else f"--callee {gone[min(bl)].split(' or ')[0]}, or ")
                             + f"--cut {min(bl) or 1}" if bl else ""))
     loose = listing.any_address(fn.rows, loose)
     # With a new SP in the state, Lean can't compare two states: "maximum recursion depth". So state each step for any earlier state.
@@ -227,10 +227,10 @@ def out_of(rows, name, gone, left):
     out = []
     for words, edges in left:
         taken = ", ".join(f"{i} -> {j} ({rows[i].tag})" for i, j in edges if rows[i].flow == "branch") or "none"
-        out.append(f"LEFT OUT: the way {' '.join(map(str, words))} comes to the call of {gone[words[-1]]} at {words[-1]}. Branches on it: {taken}")
+        out.append(f"LEFT OUT: the way {' '.join(map(str, words))} comes to the call of {gone[words[-1]]} at instruction {words[-1]}. Branches on it: {taken}")
     if out:
-        out.append(f"Nothing is said about calls of {name} that take a way left out: there is no theorem for it. Your statement must exclude them by "
-                   "a condition, or your proof must show that the branch is not taken. If the function needs the call, give --callee NAME, or --cut N at the call.")
+        out.append(f"There is no theorem for a run of {name} that takes a way left out. Your statement must exclude such runs by "
+                   "a condition, or your proof must show that the branch is not taken. If you need the call, give --callee NAME, or --cut N at the call.")
     return out
 
 

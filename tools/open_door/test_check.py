@@ -267,8 +267,8 @@ class CallTests(unittest.TestCase):
         elf = self.elf({"g": (ADD, RET), "f": (ADD, ("bl", "g"), RET)})
         with self.assertRaises(SystemExit) as stop:
             paths.write(elf, "f", [], self.dir / "out")
-        self.assertEqual(str(stop.exception), "ERROR: every way through f comes to a call that is left out, so there is nothing to prove: "
-                         "g at instruction 1. If the function needs it, add --callee g, or --cut 1")
+        self.assertEqual(str(stop.exception), "ERROR: every way through f comes to a call that is left out, so no way is left for a proof: "
+                         "g at instruction 1. If you need the call, add --callee g, or --cut 1")
 
     def test_ways_end_before_a_call_and_start_after_it(self):
         elf = self.elf({"g": (ADD, RET), "f": (ADD, ("bl", "g"), ADD, RET)})
@@ -352,13 +352,13 @@ class CallTests(unittest.TestCase):
     NEVER = {"stop": (ADD,), "g": (ADD, RET),                         # f: cbz x0, 3; bl g; ret; bl stop (the last one)
              "f": (0xB4000060, ("bl", "g"), RET, ("bl", "stop"))}
 
-    SAID = "Nothing is said about calls of f that take a way left out"
+    SAID = "There is no theorem for a run of f that takes a way left out"
 
     def test_never_leaves_out_the_ways_to_the_call_and_names_them(self):
         elf = self.elf(self.NEVER)
         self.assertEqual(paths.reached(elf, "f", ["g"], ["stop"])[::2], (["g"], {("f", 3): ("stop", PC)}))
         lines, target = paths.write(elf, "f", [], self.dir / "out", callees=["g"], never=["stop"])
-        self.assertEqual(lines[0], "LEFT OUT: the way 0 3 comes to the call of stop at 3. Branches on it: 0 -> 3 (cbz)")
+        self.assertEqual(lines[0], "LEFT OUT: the way 0 3 comes to the call of stop at instruction 3. Branches on it: 0 -> 3 (cbz)")
         self.assertIn(self.SAID, lines[1])
         self.assertEqual([line.split(",")[0] for line in lines if line.startswith("path")],
                          ["path0: from 0 to the call of g at 1", "path1: from 2 to return at 2"])
@@ -369,7 +369,7 @@ class CallTests(unittest.TestCase):
         elf = self.elf({"stop": (ADD,), "f": (0xB4000040, RET, ("bl", "stop"))}, {"halt": "stop"})
         for options, name in (((), "halt or stop"), (("stop",), "stop"), (("halt",), "halt")):
             lines, _ = paths.write(elf, "f", [], self.dir / "out", never=options)
-            self.assertEqual(lines[0], f"LEFT OUT: the way 0 2 comes to the call of {name} at 2. Branches on it: 0 -> 2 (cbz)")
+            self.assertEqual(lines[0], f"LEFT OUT: the way 0 2 comes to the call of {name} at instruction 2. Branches on it: 0 -> 2 (cbz)")
             self.assertIn(self.SAID, lines[1])
             self.assertTrue(lines[2].startswith("path0: from 0 to return at 1"))
         self.assertIn("names of one address", self.refused(elf, "f", ["halt"], ["stop"]))
@@ -377,7 +377,7 @@ class CallTests(unittest.TestCase):
     def test_a_tail_call_on_a_side_way_is_left_out(self):              # cbz x0, 2; ret; b stop
         elf = self.elf({"stop": (ADD, RET), "f": (0xB4000040, RET, 0x14000000 | (-4 & 0x3FFFFFF))})
         lines, _ = paths.write(elf, "f", [], self.dir / "out")
-        self.assertIn("comes to the call of stop at 2", lines[0])
+        self.assertIn("comes to the call of stop at instruction 2", lines[0])
 
     def test_a_cut_at_a_call_ends_the_way_there_and_starts_behind_it(self):
         elf = self.elf({"g": (ADD, RET), "f": (ADD, ("bl", "g"), ADD, RET)})
@@ -394,11 +394,11 @@ class CallTests(unittest.TestCase):
     def test_an_address_without_a_name_is_left_out_as_a_number(self):  # cbz x0, 2; ret; bl to no function's entry
         elf = self.elf({"g": (ADD, ADD, RET), "f": (0xB4000040, RET, 0x94000000 | (-4 & 0x3FFFFFF))})
         lines, _ = paths.write(elf, "f", [], self.dir / "out")
-        self.assertIn(f"comes to the call of {PC + 4:#x} at 2", lines[0])
+        self.assertIn(f"comes to the call of {PC + 4:#x} at instruction 2", lines[0])
         only = self.elf({"g": (ADD, ADD, RET), "f": (0x94000000 | (-2 & 0x3FFFFFF), RET)})
         with self.assertRaises(SystemExit) as stop:
             paths.write(only, "f", [], self.dir / "out")
-        self.assertIn(f"{PC + 4:#x} at instruction 0. If the function needs it, add --cut 1", str(stop.exception))
+        self.assertIn(f"{PC + 4:#x} at instruction 0. If you need the call, add --cut 1", str(stop.exception))
 
     def test_never_is_refused_where_it_says_nothing(self):
         elf = self.elf(self.NEVER)
