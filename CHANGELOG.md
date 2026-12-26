@@ -53,19 +53,20 @@
   with an example. We have tested this with small functions in C (gcc, clang) and with five in Rust (`rustc -C
   opt-level=2`). A larger function can still be too much for the tool: from rustc, one with six conditions joined by
   `&&` passed, and one with eight ran out of its budget of steps.
-- **The constant-time result now also covers runs during which others write to memory.** Before, a write by another
-  processor core or a device to any memory of the computer ended the runs that it covers. Now only a change to memory
-  that the comparison itself uses does: its code, the two numbers and the page table entries for the code and the
-  numbers. All other memory may also differ at the start of the two runs. This is a new, third part of the theorem. The
-  two earlier parts have not changed. The README now also names two conditions that it did not name before: the
-  processor's system registers must be the same at the start of both runs, and where Arm leaves something open, the
-  result assumes the same choice in both.
+- **The constant-time result now also covers runs during which others write to memory.** Before, the result did not
+  cover a run during which another processor core or a device wrote to any memory of the computer. Of these runs, it now
+  leaves out only those during which somebody else changes memory that the comparison itself uses: its code, the two
+  numbers and the page table entries for the code and the numbers. All other memory may also differ at the start of the
+  two runs. This is a new, third part of the theorem. The two earlier parts have not changed. The README now also names
+  two conditions that it did not name before: the processor's system registers must be the same at the start of both
+  runs, and where Arm leaves something open, the result assumes the same choice in both.
 - **Correction of 2026-12-25: the README promised too much about the constant-time result.** It said that every
   uninterrupted run of the comparison has a matching run. The theorem covers only runs in which also no other processor
   core and no device writes to any memory of the computer between two instructions, not even to memory that the program
-  does not use. On a busy computer we expect such runs to be rare. The README said it from then on; the entry above has
-  made the result wider since. The README also names a condition of the results about the comparison and signing that
-  was missing: while the function runs, nobody else may change memory that the program can see. No theorem has changed.
+  does not use. On a busy computer we expect such runs to be rare. The README has said so since then. The entry above
+  has made the result wider since. The README also names a condition of the results about the comparison and signing
+  that was missing: while the function runs, nobody else may change memory that the program can see. The correction
+  changed no theorem.
 - **Pass 1 now proves more models as you would write them.** In a reduction you may give a step a name, such as
   `larger` in `xs.foldl larger 0`. Before, the goal stayed open unless you wrote the function inline. The guide says
   which helpers this covers. And for a function that reads 64-bit words from fixed tables, the model may have other
