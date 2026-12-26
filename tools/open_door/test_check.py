@@ -597,6 +597,28 @@ class CallTests(unittest.TestCase):
         # Two that call each other end, too. paths.reached refuses them.
         self.assertEqual(self.followed({"g": (("bl", "h"), RET), "h": (("bl", "g"), RET)}, ["g"], ["g", "h"]), {"g": (["h"], [30], False)})
 
+    def test_an_assumed_function_must_return_and_its_writes_must_be_known(self):
+        def said(*words):
+            return self.followed({"g": words, "f": (("bl", "g"), RET)}, ["g"], ["g", "f"])
+        PAST = ("instruction 1 of g: this is the last instruction of the function, and it is no return and no jump. So the function may run on "
+                "behind it. Nobody can see here what runs there." + self.FALSE)
+        self.assertEqual(said(0xDAC01009, RET), "ERROR: --assumed g: instruction 0 of g: the library does not say which registers this instruction (clz) "
+                         "writes. Nobody can see here whether it changes something that the assumption promises to keep." + self.FALSE)
+        self.assertEqual(said(ADD, 0xD65F0120), "ERROR: --assumed g: instruction 1 of g: it returns through another register than x30. The assumption "
+                         "promises a return to the caller, and nobody can see here where this one goes." + self.FALSE)      # ret x9
+        for last in (ADD, 0xB4FFFFE0, ("bl", "f")):                                                                         # cbz x0, the first
+            self.assertEqual(said(ADD, last), "ERROR: --assumed g: " + PAST)
+        self.assertEqual(said(ADD, 0x14000000), "ERROR: --assumed g: no way through g leads to a return. The assumption promises that the function "
+                         "returns, so it would be false." + self.FALSE)                                                     # b to itself
+        self.assertEqual(said(ADD, 0xB4000000, RET), {"g": ([], [0], False)})                                               # A loop with a way out.
+        self.assertEqual(said(RET, 0xD65F0120), {"g": ([], [], False)})                                                     # Code that no way reaches.
+        # A stack guard ends in a call that is given with --never. That is the reason to name.
+        self.assertIn("ERROR: --assumed g: instruction 2 of g: it calls k, which is given with --never.",
+                      self.followed({"k": (ADD, RET), "g": (0xB4000040, RET, ("bl", "k")), "f": (("bl", "g"), RET)}, ["g"], ["g", "k"], never=("k",)))
+        # The same one function deeper.
+        self.assertIn("ERROR: --assumed g: no way through k leads to a return.",
+                      self.followed({"k": (0x14000000,), "g": (("bl", "k"), RET), "f": (("bl", "g"), RET)}, ["g"], ["g", "k"]))
+
     def test_a_register_that_is_saved_and_restored_is_not_written(self):
         SAVE, LOAD, MOV = 0xA9BE4FF4, 0xA8C24FF4, 0xD28000F3       # stp x20, x19, [sp, #-32]!; ldp x20, x19, [sp], #32; mov x19, #7
         def wrote(*words):

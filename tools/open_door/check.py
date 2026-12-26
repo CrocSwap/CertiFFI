@@ -335,6 +335,9 @@ def follow(elf, assumed, given, never=()):
                 if op in ("adr", "adrp"):
                     stop(c, g, i, "it takes the address of something in the program file. The assumption can't allow the function to use data there. If the "
                                   "function uses any, the assumption is false.")
+                if row["reads"] is None:
+                    stop(c, g, i, f"the library does not say which registers this instruction ({op}) writes. Nobody can see here whether it "
+                                  "changes something that the assumption promises to keep.")
                 # What a called function writes is read from its own code, not from the calling convention.
                 changed = {r for r in row["writes"] if r != "sp"} if op != "bl" else {"x30"}
                 writes |= {int(r[1:]) for r in changed if int(r[1:]) <= 18 or r not in back}
@@ -346,6 +349,23 @@ def follow(elf, assumed, given, never=()):
                                               "assumed function that no run comes there.")
                 # A call without a name, or by a plain branch, is refused by paths.reached.
                 todo += [n for n in names if n in given][:1] or names[:1]
+            # The claims speak of runs that come back to the caller: some way must lead to `ret` through x30. A way that leaves
+            # the function at its end or through another register is none.
+            rows, seen, ways = report["instructions"], set(), [0]
+            while ways:
+                if (i := ways.pop()) not in seen and 0 <= i < len(rows):
+                    seen.add(i)
+                    ways += [i + 1] if rows[i]["op"] == "bl" else rows[i]["next"]
+            for i in sorted(seen):
+                if rows[i]["op"] == "ret" and rows[i]["fields"] != [30]:
+                    stop(c, g, i, "it returns through another register than x30. The assumption promises a return to the caller, and nobody can see "
+                                  "here where this one goes.")
+                if i + 1 == len(rows) and rows[i]["op"] not in ("jump", "ret"):
+                    stop(c, g, i, "this is the last instruction of the function, and it is no return and no jump. So the function may run on behind it. "
+                                  "Nobody can see here what runs there.")
+            if not any(rows[i]["op"] == "ret" for i in seen) and not any(call["tail"] for call in report["calls"]):
+                raise SystemExit(f"ERROR: --assumed {c}: no way through {g} leads to a return. The assumption promises that the function returns, so it "
+                                 "would be false. If an assumption is false, the statement says nothing.")
         found[c] = reached[1:], sorted(writes), data
     return found
 
