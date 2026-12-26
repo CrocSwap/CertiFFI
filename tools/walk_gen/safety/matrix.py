@@ -2373,6 +2373,13 @@ def _summary(report):
     if status == "unproved":
         return report["questions"]
     if status == "command_failed":
+        if "stopped_after" in report and (stage == "Author" or stage.startswith("Gen.")):
+            if stage == "Author" and any(report.get(x) for x in ("wrong_type", "first_error", "value_goals")):
+                # Lean had reported something before it was stopped. That comes first.
+                after = report["stopped_after"]
+                return (_summary({k: v for k, v in report.items() if k != "stopped_after"}) +
+                        f"\nLean was then stopped from outside after {after} seconds, so other errors may be missing.")
+            return STOPPED.format(report["stopped_after"])
         if stage == "Author":
             if report.get("said"):
                 return hand.UNFINISHED + "\n\n" + report["said"]
@@ -2460,6 +2467,15 @@ def _summary(report):
     return f"{prefix} at {stage}. {report.get('reason', '')}"
 
 
+STOPPED = ("Lean was stopped from outside after {} seconds, for example by a time or memory limit on this machine. "
+           "This does not say that your model or your file is wrong.")
+
+
+def stopped_outside(rc, log):
+    """Lean was killed (signal 9). Lean itself cannot write anything then. Lake ends with 1 and names the code of Lean in its log."""
+    return rc in (137, -9) or re.search(r"(?m)^error: Lean exited with code 137$", log) is not None
+
+
 def record_command(out, key, args, report):
     path = out / (key + ".log")
     start = time.monotonic()
@@ -2469,6 +2485,8 @@ def record_command(out, key, args, report):
                                     seconds=round(time.monotonic()-start, 2))
     text = path.read_text(errors="replace")
     if rc:
+        if (key == "Author" or key.startswith("Gen.")) and stopped_outside(rc, text):
+            report["stopped_after"] = round(report["commands"][key]["seconds"])
         if key.startswith("Gen."):
             errors = module_errors(text, key.replace(".", "/") + ".lean")
             report["generated_error"] = bool(errors)
