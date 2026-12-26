@@ -2376,7 +2376,8 @@ def _summary(report):
                         if report.get("pass2") else "")
                 cut = (f"\nThe goals above are cut in the middle: one can end too early or be missing. {report['goals_cut']} in the "
                        "output folder has all of it." if report.get("goals_cut") else "")
-                return label + "\n" + report["value_goals"] + cut + more + also
+                null = report.get("structs", {}).get("null_goals")
+                return label + "\n" + report["value_goals"] + (f"\n{null}" if null else "") + cut + more + also
             if report.get("program_value"):
                 return ("The comparison with the model did not finish. Check the model against the value "
                         "that the program computes, or supply a proof in pass 2.\n" + report["program_value"] + also)
@@ -2923,6 +2924,9 @@ def run_case(elf, source_file, attempt, out, ns, gen, result, by_hand=False):
                                            (out / "Author.lean").read_text(), text, result["author_errors"])
             if kind == "struct" and result.get("value_goals"):
                 result["structs"]["bytes"] = struct_text.shown_bytes(interfaces[name], result["value_goals"])
+                if "author_errors" in result:
+                    result["structs"]["null_goals"] = struct_text.null_goals(
+                        interfaces[name], (out / result["author_errors"]).read_text(errors="replace"), result["value_goals"])
             elif kind == "struct" and "author_errors" in result:
                 result["structs"]["hint"] = struct_spec.field_hint(text, (out / result["author_errors"]).read_text())
             # Not if a number does not fit its type, or if a lemma of the author is open: the file says that the

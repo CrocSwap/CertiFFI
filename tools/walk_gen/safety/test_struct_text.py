@@ -301,6 +301,26 @@ class StructTextTests(unittest.TestCase):
         self.assertEqual(struct_text.shown_bytes(abi, "⊢ r.right - r.left = r.left - r.right"), "left 0-3, right 8-11")
         self.assertEqual(struct_text.shown_bytes(abi, "⊢ r.right = t.len"), "Rect.right 8-11, Token.len 4-7")
 
+    def test_a_goal_about_null_says_so(self):
+        """The goal of a complete run was only `False`. The mark above it says which call it is about."""
+        one = struct_spec.interfaces(author(TOKEN, "(t : roStruct Token @ x0 or null) returns U32 @ x0"))[1]["f"]
+        head = "error: CertiFFI/Programs/M/Author.lean:10:0: unsolved goals\n"
+        said = "The goal is about a call with t = NULL. There the model gets `none`."
+        self.assertEqual(struct_text.null_goals(one, head + "case none\n⊢ False\n", "⊢ False"), said)
+        found = dict(status="command_failed", stage="Author", attempt=1, abi="struct", value_goals="⊢ False",
+                     structs=dict(null_goals=said))
+        self.assertIn("\n⊢ False\n" + said, matrix.summary(found))
+        some = "case some\nt : Token\n⊢ t.kind = t.len\n"
+        self.assertEqual(struct_text.null_goals(one, head + some, "⊢ t.kind = t.len"), "")
+        self.assertEqual(struct_text.null_goals(one, head + "case none\n⊢ False\n\n" + some, "⊢ False\n⊢ t.kind = t.len"),
+                         "Goal 1 is about a call with t = NULL. There the model gets `none`.")
+        # The log has other goals than the message, two arguments may be NULL, or none may: nothing is said.
+        self.assertEqual(struct_text.null_goals(one, head + "case none\n⊢ False\n", "⊢ False\n⊢ False"), "")
+        two = "(t : roStruct Token @ x0 or null) (u : roStruct Token @ x1 or null) returns U32 @ x0"
+        for header in (two, "(t : roStruct Token @ x0) returns U32 @ x0"):
+            abi = struct_spec.interfaces(author(TOKEN, header))[1]["f"]
+            self.assertEqual(struct_text.null_goals(abi, head + "case none\n⊢ False\n", "⊢ False"), "")
+
     def test_unknown_field(self):
         text = author(TOKEN, "(t : roStruct Token @ x0) returns U32 @ x0", defs="def tokenLen (t : Token) := t.size\n")
         hint = struct_spec.field_hint(text, "error: Invalid field `size`: The environment does not contain `Prod.size`")

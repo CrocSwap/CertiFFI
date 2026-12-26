@@ -135,6 +135,28 @@ def shown_bytes(abi, goal):
     return ", ".join(f"{s + '.' if several else ''}{f['name']} {_bytes(f)}" for s, f in found)
 
 
+def null_goals(abi, detail, goals):
+    """Which open goals are about a call with NULL. Lean marks them `case none`; the goal itself can be just `False`.
+
+    Only with one argument that may be NULL: with several the order of the marks is not fixed here. And only if the
+    log has the goals that the message shows. Else nothing, because a wrong name is worse than none."""
+    null = [p["name"] for p in record("", abi)["pointers"] if p["null"]]
+    lines = detail.splitlines()
+    tops = [i for i, line in enumerate(lines) if line.startswith("⊢ ")]
+    if len(null) != 1 or len(tops) != sum(line.startswith("⊢ ") for line in goals.splitlines()):
+        return ""
+    def mark(i):
+        while i > 0 and not lines[i].startswith("case ") and lines[i-1].strip() and "unsolved goals" not in lines[i-1]:
+            i -= 1
+        return lines[i]
+    found = [k for k, i in enumerate(tops, 1) if mark(i) == "case none"]
+    if not found:
+        return ""
+    what = "The goal is" if len(tops) == 1 else (
+        f"Goal {found[0]} is" if len(found) == 1 else f"Goals {', '.join(map(str, found[:-1]))} and {found[-1]} are")
+    return f"{what} about a call with {null[0]} = NULL. There the model gets `none`."
+
+
 def goal_bytes(report):
     found = report.get("structs", {}).get("bytes")
     return f"\nBytes: {found}." if found else ""

@@ -1571,6 +1571,15 @@ certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi
             with self.subTest(bad), self.assertRaises(ValueError):
                 check_reading(text, {**reading, "certify": bad, "models": ["f", "g"][:len(bad)]})
 
+    def test_overlap_proof_leaves_its_goal(self):
+        """A bare `rfl` at the end fails with an error of its own, and the message had no goal to show."""
+        text = ("abbrev U32 := BitVec 32\nlayout Demo from image using AAPCS64\n"
+                "certify Demo.a (d : rwArray U32 @ x0 length x2) (s : roArray U32 @ x1 length x2) returns void "
+                "overlap d s frame 0 keeps abi\n  models f\n")
+        rendered = author(text, "Test", 1)[0]
+        self.assertIn("rcases pair with ⟨v | j, i⟩ <;> (first | rfl | simp only [", rendered)
+        self.assertTrue(rendered.rstrip().endswith("| skip)"), rendered[-200:])
+
     def test_active_run_is_untouched(self):
         with TemporaryDirectory() as tmp:
             root = Path(tmp).resolve()
