@@ -1453,6 +1453,11 @@ certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi
             with self.subTest(name):
                 self.assertEqual(matrix.narrow_count(line, [*other, word, 0x340000E1]), "")
         self.assertEqual(matrix.narrow_count(line.replace("length", "endAt"), [0x340000E1]), "")
+        for reason, whole in (("not supported", "not supported. Use it."), ("Not in all.", "Not in all. Use it."),
+                              ("a fault (back path [1 → 2])", "a fault (back path [1 → 2]). Use it."),
+                              ("Is it?\n", "Is it? Use it.")):
+            self.assertEqual(matrix.and_then(reason, "Use it."), whole)
+            self.assertEqual(matrix.and_then(reason, ""), reason)
 
     def test_what_a_pass_speaks_about(self):
         line = "certify Demo.f (x : U @ x0) (y : U @ x1) returns x0 frame 0 keeps abi\n  models f"

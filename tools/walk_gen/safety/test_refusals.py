@@ -52,6 +52,16 @@ class RefusalTests(unittest.TestCase):
             with self.subTest(reason=reason):
                 self.assertIn(reason, self.reason(certify, *words))
 
+    def test_sentence_about_the_count(self):
+        """gcc -O2, `for (unsigned i = 0; i < n; i++) d[i] += 7`: cbz w1, then add x2, x0, w1, uxtw #2."""
+        certify = "certify Demo.f (d : rwArray U32 @ x0 length x1) returns void frame 0 keeps abi\n  models m\n"
+        code = (0x340000E1, 0x8B214802, 0xB9400001, 0x11001C21, 0xB8004401, 0xEB02001F, 0x54FFFF81, RET)
+        says = "The count in x1 seems to be read as 32 bits, but length x1 means all 64 bits. Use size_t for the count."
+        with patch.object(matrix.elfwords, "read", return_value=(None, {"f": (0x4000, code)})):
+            reason = self.reason(certify, *code)
+        self.assertIn("cannot compute the end of this loop", reason)
+        self.assertTrue(reason.endswith(f"not a fault found in your function. {says}"), reason)
+
     def test_addresses(self):
         scalar = "certify Demo.f (x : U @ x0) returns x0 frame 0 keeps abi\n  models m\n"
         self.assertIn("declare it with roTable", self.reason(scalar, ADRP, RET))

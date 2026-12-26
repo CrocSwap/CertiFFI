@@ -58,6 +58,46 @@ class SkeletonTest(unittest.TestCase):
                                  ("ret", 30)))
         self.assertEqual((shape.head, shape.test, shape.early), (0, 0, ((3, 4),)))
 
+    def test_no_guard_before_the_loop(self):
+        """The first loop is right for a count of 0. The second is not, and the third has no count."""
+        top = [("movz", 1, 0, 0, 5), compare(1, 5), ("condBranch", 5, 0), ("ldrReg", 1, 5, 3, 1, 0, 3),
+               ("strReg", 1, 5, 3, 1, 0, 3), ("addImm", 1, 5, 5, 1, 0), ("jump", -5), ("ret", 30)]
+        always = [("movz", 1, 0, 0, 5), ("ldrReg", 1, 5, 3, 1, 0, 3), ("strReg", 1, 5, 3, 1, 0, 3),
+                  ("addImm", 1, 5, 5, 1, 0), compare(1, 5), ("condBranch", -4, 1), ("ret", 30)]
+        fixed = always.copy()
+        fixed[4] = ("subsImm", 1, 31, 5, 50, 0)
+        for name, ops in (("top", top), ("always", always), ("fixed", fixed)):
+            with self.subTest(name), self.assertRaisesRegex(Unsupported, "cannot find a test before the loop"):
+                discover(listing(*ops))
+
+    def test_end_that_is_not_read(self):
+        """The first two go backward, as gcc compiles it. The third compares with a number."""
+        def body(*tail):
+            return [("ldrReg", 0, 2, 3, 1, 0, 3), ("strReg", 0, 2, 3, 1, 0, 3), *tail, ("ret", 30)]
+        index = [("cbz", 1, 7, 1), ("subImm", 1, 2, 1, 1, 0),
+                 *body(("subImm", 1, 2, 2, 1, 0), ("addsImm", 1, 31, 2, 1, 0), ("condBranch", -4, 1))]
+        pointer = [("cbz", 1, 7, 1), ("addShift", 1, 0, 1, 2, 0, 1), ("ldrPre", 0, -4, 1, 3), ("strU", 0, 0, 1, 3),
+                   compare(1, 0), ("condBranch", -3, 1), ("nop",), ("ret", 30)]
+        fixed = [("cbz", 1, 7, 1), ("movz", 1, 0, 0, 2),
+                 *body(("addImm", 1, 2, 2, 1, 0), ("subsImm", 1, 31, 2, 50, 0), ("condBranch", -4, 1))]
+        for name, ops in (("index down to -1", index), ("pointer down", pointer), ("50 rounds", fixed)):
+            with self.subTest(name), self.assertRaisesRegex(Unsupported, "cannot read the test that ends this loop. The tool reads"):
+                discover(listing(*ops))
+        # The count of bytes is still named, but a pointer that moves down is not.
+        both = [("cbz", 1, 6, 2), ("ldrPre", 0, -4, 1, 3), ("strU", 0, 0, 1, 3), ("subImm", 1, 2, 2, 4, 0),
+                ("cbnz", 1, -3, 2), ("nop",), ("ret", 30)]
+        with self.assertRaisesRegex(Unsupported, "The loop counts x2 down by 4, which often is"):
+            discover(listing(*both))
+
+    def test_end_that_is_not_computed(self):
+        """A 32-bit count and a quarter of the count, each as the end of a loop that moves up."""
+        for name, end in (("n / 4", ("ubfm", 1, 1, 2, 63, 1, 1)), ("32 bits", ("ubfm", 1, 1, 0, 31, 1, 1))):
+            ops = [("cbz", 1, 9, 1), end, *index_loop()[1:-1]]
+            ops[6] = compare(1, 5)
+            ops += [("nop",), ("ret", 30)]
+            with self.subTest(name), self.assertRaisesRegex(Unsupported, "cannot compute the end of this loop from the arg"):
+                discover(listing(*ops))
+
     def test_rejections(self):
         for make, word, bad in (
             (fold, 2, ("cbnz", 1, 5, 5)),                  # inverted bypass

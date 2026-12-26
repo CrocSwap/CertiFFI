@@ -60,6 +60,21 @@ class MapTests(unittest.TestCase):
         with self.assertRaisesRegex(Gap, reason):
             plan(ops, abi)
 
+    def test_claims_nothing_about_the_function(self):
+        """The first two store a value of the allowed kind that the tool has no term for."""
+        limit = [("cbz", 1, 7, 1), ("ldrU", 0, 0, 0, 8), ("subsShift", 0, 0, 2, 0, 8, 31), ("csel", 0, 2, 9, 8, 8),
+                 ("strPost", 0, 4, 0, 8), ("subsImm", 1, 1, 1, 1, 0), ("condBranch", -5, 1), ("ret", 30)]
+        index = [("cbz", 1, 6, 1), ("movz", 1, 0, 0, 3), ("strReg", 0, 3, 3, 1, 0, 3), ("addImm", 1, 3, 3, 1, 0),
+                 compare(1, 3), ("condBranch", -3, 1), ("ret", 30)]
+        for name, ops, abi in (
+                ("x > m ? m : x", limit, shape("rw", 32, Operand(1, "scalar", 32, 2), bound=1)),
+                ("x >> 3, signed", walk(lambda x: ("sbfm", 0, 0, 3, 31, x, x)), WALK),
+                ("i", index, shape("wo", 32, bound=1))):
+            with self.subTest(name):
+                self.refuse(ops, abi, "the tool cannot show that the stored value is computed only from the elements "
+                            "of this visit, the number arguments and fixed numbers. If it is, this is a limit of the tool, "
+                            "not a fault found in your function")
+
     def test_values(self):
         for ops, abi, term, down in (
                 (xor(), XOR, "List.zipWith (fun e0 e1 => e0 ^^^ e1) l0 l1", False),
@@ -181,6 +196,44 @@ class MapTests(unittest.TestCase):
         self.assertEqual(plan([copy_bound, *body], abi).program.skeleton.counter, 3)
         self.refuse(body, replace(abi, end=True), "loop bound disagrees with endAt x2")
 
+    def test_register_from_visit_to_visit(self):
+        """X9 is 3 * i, then a constant that each visit sets again, and last the sum of the elements so far."""
+        def body(add, store, change):
+            return [("cbz", 1, 8, 1), ("movz", 0, 0, 0, 9), ("ldrU", 0, 0, 0, 8), add, ("strPost", 0, 4, 0, store), change,
+                    ("subsImm", 1, 1, 1, 1, 0), ("condBranch", -5, 1), ("ret", 30)]
+        use, nop = ("addShift", 0, 0, 9, 0, 8, 8), ("movz", 0, 0, 0, 10)
+        for name, ops in (("3 * i", body(use, 8, ("addImm", 0, 9, 9, 3, 0))), ("same", body(use, 8, ("movz", 0, 0, 0, 9))),
+                          ("sum", body(("addShift", 0, 0, 8, 0, 9, 9), 9, nop))):
+            with self.subTest(name):
+                self.refuse(ops, WALK, "cannot follow X9 from one visit to the next.* earlier elements is not supported. If "
+                            "X9 holds no such value, this is a limit of the tool")
+
+    def test_original_pointer_computed_back(self):
+        """The function saves X0 and puts it back, so it does return the pointer."""
+        ops = [("cbz", 1, 8, 1), ("orr", 1, 0, 0, 0, 31, 3), ("ldrU", 0, 0, 0, 8), seven(8), ("strPost", 0, 4, 0, 8),
+               ("subsImm", 1, 1, 1, 1, 0), ("condBranch", -4, 1), ("orr", 1, 0, 3, 0, 31, 0), ("ret", 30)]
+        self.refuse(ops, replace(WALK, returns=True), "cannot show that the function returns the original pointer to the "
+                    "array in X0.* If it does, this is a limit of the tool")
+        self.assertEqual(result_term(plan(ops, WALK), ""), "l0.map (fun e0 => e0 + 7#32)")
+
+    def test_bits_cleared_in_the_loop(self):
+        """The code uses only four bits of X2, which is declared with eight."""
+        ops = [("cbz", 1, 7, 1), ("ldrU", 0, 0, 0, 8), ("andImm", 0, 0, 0, 3, 2, 9), ("addShift", 0, 0, 9, 0, 8, 8),
+               ("strPost", 0, 4, 0, 8), ("subsImm", 1, 1, 1, 1, 0), ("condBranch", -5, 1), ("ret", 30)]
+        self.refuse(ops, shape("rw", 32, Operand(1, "scalar", 8, 2), bound=1),
+                    "only the declared 8 bits of X2.* If it does not, this is a limit of the tool")
+
+    def test_conditional_increment(self):
+        """CSET is read only as the step of the count. Here it is stored, stored in part, or not stored."""
+        def body(x, *ops):
+            return [("cbz", 1, 7, 1), ("ldrU", 0, 0, 0, 8), ("subsShift", 0, 0, 2, 0, 8, 31), *ops,
+                    ("strPost", 0, 4, 0, x), ("subsImm", 1, 1, 1, 1, 0), ("condBranch", -5, 1), ("ret", 30)]
+        abi = shape("rw", 32, Operand(1, "scalar", 32, 2), bound=1)
+        for x, op in ((9, ("csinc", 0, 31, 1, 31, 9)), (9, ("csinc", 0, 8, 1, 8, 9)), (8, ("csinc", 0, 31, 1, 31, 9))):
+            with self.subTest(op=op, stored=x):
+                self.refuse(body(x, op), abi, "can read CSINC .* only in one form, as a part of counting the "
+                            "remaining elements down. It cannot read it here: this is a limit of the tool, not a fault")
+
     def test_sixteen_bit_fill(self):
         """gcc, `for (i < n) d[i] = v` with uint16_t: STRH before the pointer moves by one element."""
         def fill(store):
@@ -210,7 +263,7 @@ class MapTests(unittest.TestCase):
         self.refuse(xor(), shape("wo", 8, source(1, 8, 1)), "declare it rwArray")
         self.refuse(xor(), shape("rw", 8, source(1, 8, 0), dst=1), "store into the source array at X0")
         self.refuse(falling(), shape("rw", 32, bound=1), "declare it woArray")
-        self.refuse(walk(seven), replace(WALK, returns=True), "declare returns void")
+        self.refuse(walk(seven), replace(WALK, returns=True), "in X0. If the function does not return it, declare returns void")
         self.refuse(copy(), shape("wo", 8, source(1, 8, 6), source(2, 8, 5), dst=7, bound=3),
                     "the source at X5 never reaches the result")
 
@@ -219,7 +272,7 @@ class MapTests(unittest.TestCase):
         ops = walk(lambda x: ("addShift", 0, 0, x, 0, 9, 9))
         ops = [("movz", 0, 0, 0, 9), ("cbz", 1, 6, 1), *ops[1:4], ("strPost", 0, 4, 0, 9), *ops[5:]]
         self.refuse(ops, WALK, "from one visit to the next")
-        self.refuse(falling(cell=1), shape("wo", 32, bound=1), "address, a counter")
+        self.refuse(falling(cell=1), shape("wo", 32, bound=1), "cannot show that the stored value")
         wide = [("cbz", 1, 4, 1), ("subsImm", 1, 1, 1, 1, 0), ("strPost", 0, 4, 0, 2), ("condBranch", -2, 1),
                 ("ret", 30)]
         for bits, ok in ((8, False), (16, False), (32, True), (64, True)):
@@ -227,7 +280,8 @@ class MapTests(unittest.TestCase):
             if ok:
                 self.assertIn("v1", plan(wide, abi).result.replace("xs.", ""))
             else:
-                self.refuse(wide, abi, f"above its declared {bits} bits")
+                self.refuse(wide, abi, f"only the declared {bits} bits of X2. If the code really uses higher bits, "
+                            "declare it BitVec 32")
         masked = [("andImm", 0, 0, 0, 7, 2, 2), *wide]
         abi = shape("wo", 32, Operand(1, "scalar", 8, 2), bound=1)
         self.assertEqual(plan(masked, abi).result, "BitVec.setWidth 32 xs.v1")

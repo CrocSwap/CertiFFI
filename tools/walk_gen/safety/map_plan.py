@@ -9,6 +9,7 @@ refusals. map_fold emits the equations and Lean checks them.
 from dataclasses import dataclass
 
 from .compose import Gap, compose
+from .exit_value import LIMIT
 from .loop_condition import producer
 from .loop_memory import access
 from .loop_stop import REVERSED_ORDER, cursor_order
@@ -156,7 +157,8 @@ def _visit(p, a, path, heads):
                 need(p.skeleton.kind == "countdown" and p.skeleton.counter == a.bound
                      and not a.end and row.fields[1:4] == (31, 0, 31) and row.fields[-1] < 31
                      and test.tag == "subsImm" and test.fields == (1, 31, a.bound, 0, 0),
-                     "conditional unit needs a zero test of the remaining count")
+                     "in a loop that writes an array, the tool can read CSINC (also shown as CSET or CINC) only in one "
+                     f"form, as a part of counting the remaining elements down. It cannot read it here: {LIMIT}")
             need(not any(s.access for b in p.blocks for s in b.steps if s.word == i),
                  "memory access outside the declared arrays")
             if (out := _transfer(i, row, state)):
@@ -178,7 +180,8 @@ def _visit(p, a, path, heads):
             need(array is a.dst, f"store into the source array at X{array.reg}")
             need(stored is None, "second store in one visit")
             value = constant(0) if rt == 31 else state[rt].node if rt in state else None
-            need(value, "the stored register depends on an address, a counter or an earlier visit")
+            need(value, "the tool cannot show that the stored value is computed only from the elements of this visit, "
+                        f"the number arguments and fixed numbers. If it is, {LIMIT}")
             stored = element(value, a.dst.bits, i, row)
         else:
             need(array is not a.dst or a.dst.view == "rw",
@@ -243,14 +246,17 @@ def analyze(p, a):
     for r in sorted(live):
         change = after[r]
         need(change is not None and change[1] == _reg(r)[1],
-             f"X{r} carries a value from one visit to the next, so element i depends on more than index i",
+             f"the tool cannot follow X{r} from one visit to the next. It can follow only a 64-bit register that stays "
+             "the same or moves by the same fixed step in each visit. A value that depends on earlier elements is not "
+             f"supported. If X{r} holds no such value, {LIMIT}",
              sk.head, paths["back"])
         need(r in states["enter"], f"X{r} is read before it is set", sk.head)
         heads.append(Head(r, states["enter"][r], change[0]))
     if a.returns:
         need(next(h for h in heads if h.reg == a.dst.reg) == Head(a.dst.reg, _entry(a)[a.dst.reg], 0)
              and states["skip"][a.dst.reg] == _entry(a)[a.dst.reg],
-             f"X{a.dst.reg} does not keep the original destination, so declare returns void", sk.head)
+             f"the tool cannot show that the function returns the original pointer to the array in X{a.dst.reg}. If the "
+             f"function does not return it, declare returns void. If it does, {LIMIT}", sk.head)
     seen = [_visit(p, a, paths[k], heads) for k in ("back", "exit")]
     need(seen[0] == seen[1], "the last visit stores a different value", sk.head)
     (text, used), down = seen[0]

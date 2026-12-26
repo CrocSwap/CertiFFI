@@ -348,9 +348,17 @@ def narrow_count(text, words):
         extended = w & 0x1F200000 == 0x0B200000 and rm == r and w >> 13 & 3 == 2  # UXTW or SXTW
         if w >> 31 and not extended:
             return ""
-        return (f" The count in x{r} seems to be read as 32 bits, but length x{r} means all 64 bits. "
+        return (f"The count in x{r} seems to be read as 32 bits, but length x{r} means all 64 bits. "
                 "Use size_t for the count.")
     return ""
+
+
+def and_then(reason, more):
+    """One more sentence behind a reason. Most reasons have no full stop at their end, some have one."""
+    if not more:
+        return reason
+    reason = reason.rstrip()
+    return f"{reason}{'' if reason.endswith(('.', '!', '?')) else '.'} {more}"
 
 
 def preamble(ns, *, budget=False):
@@ -3107,7 +3115,7 @@ def run_case(elf, source_file, attempt, out, ns, gen, result, by_hand=False):
             if isinstance(exc, Gap) and len(result.get("symbols", ())) == 1:
                 try:
                     fn, = result["symbols"]
-                    reason += narrow_count(text, elfwords.read(elf, [fn])[1][fn][1])
+                    reason = and_then(reason, narrow_count(text, elfwords.read(elf, [fn])[1][fn][1]))
                 except (OSError, ValueError):
                     pass  # Only an explanation is missing.
         result.update(status=status, reason=reason)

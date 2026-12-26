@@ -13,6 +13,7 @@ from .compose import Gap
 from .loop_memory import SIGNED, access, effective
 
 N = "xs.length"
+LIMIT = "this is a limit of the tool, not a fault found in your function"
 
 
 @dataclass(frozen=True)
@@ -290,7 +291,9 @@ class Walk:
                    f"  change {prev}.g[{rn}] + _ = _", f"  rw [{fact}]", "  " + close]
         else:
             if kind != "cursor":
-                self.gap(i, "address is not the current element of a declared array")
+                self.gap(i, "the tool cannot show that this address is the current element of a declared array. "
+                         "Check that the function reads only the declared arrays, and in each visit only the "
+                         f"element of that visit. If that is right, {LIMIT}")
             _, arr, a = base.role
             width = self.search.arrays[arr].width
             if width * a + off:
@@ -821,7 +824,9 @@ class Walk:
                 texts.append(v.wide)
             else:
                 low, used = low32(v)
-                if v.raw is not None:
+                if v.raw is not None and self.search.scalars[v.raw].bits == 32:
+                    used = [f"← Exit.low32 {v.wide}"]  # the low half is the whole declared argument
+                elif v.raw is not None:
                     low, used = f"(BitVec.setWidth 32 {v.wide})", []
                 texts.append(low)
                 rules += used

@@ -58,7 +58,7 @@ class ReversalTests(unittest.TestCase):
 
     def test_not_an_element(self):
         for reg in (0, 1):
-            with self.subTest(reg), self.assertRaisesRegex(Gap, "depends on an address, a counter"):
+            with self.subTest(reg), self.assertRaisesRegex(Gap, "cannot show that the stored value is computed only from"):
                 plan(loop(("rev", 1, 1, reg, 8), wide=1), LONG)
 
     def test_import(self):
