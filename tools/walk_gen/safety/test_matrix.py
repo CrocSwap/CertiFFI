@@ -22,6 +22,39 @@ from .matrix import (FULL, author, author_errors, check_reading, decision, decla
 
 
 class MatrixTests(unittest.TestCase):
+    def test_pass_2_shows_the_first_error_of_the_author(self):
+        head = "import A\nopen A\n"
+        text = ("def m (x : BitVec 64) := x\nlayout Demo from image using AAPCS64\n"
+                "certify Demo.f (x : U @ x0) returns x0 frame 0 keeps abi models m by\n  exact wrong x\n")
+        def shown(errors, attempt=2, text=text, author=None):
+            report = dict(stage="Author", status="command_failed", commands={}, attempt=attempt, abi="scalar", symbols=["f"], layout="Demo")
+            with TemporaryDirectory() as tmp, self.assertRaises(RuntimeError):
+                (Path(tmp) / "input.lean").write_text(text)
+                (Path(tmp) / "Author.lean").write_text(head + text if author is None else author)
+                record_command(Path(tmp), "Author", [sys.executable, "-c", f"print({errors!r}); raise SystemExit(1)"], report)
+            return summary(report)
+        place = "error: X/Author.lean:6:8: "
+        one, two = place + "Unknown identifier `wrong`", "error: X/Author.lean:7:0: a later one"
+        # The two lines that the tool puts above the file are not counted.
+        self.assertEqual(shown(one + "\n" + two), "Author check failed. See Author-errors.txt\nLean's first error:\n"
+                         "line 4, column 9: Unknown identifier `wrong`")
+        # Pass 1 is the tool's own proof.
+        self.assertEqual(shown(one, attempt=1), "Author check failed. See Author-errors.txt")
+        # An open goal is shown once.
+        goal = shown(place + "unsolved goals\nx : BitVec 64\n⊢ x = 1#64")
+        self.assertEqual((goal.count("⊢ x = 1#64"), goal.count("first error")), (1, 0))
+        # An error before the open goal is named too.
+        both = shown(one + "\nerror: X/Author.lean:5:0: unsolved goals\nx : BitVec 64\n⊢ x = 1#64")
+        self.assertIn("⊢ x = 1#64\nLean's first error:\nline 4, column 9: Unknown identifier `wrong`", both)
+        late = shown(place + "(deterministic) timeout at `whnf`, maximum number of heartbeats (200000) has been reached")
+        self.assertIn("This decides nothing", late)
+        self.assertIn("\nline 4, column 9: (deterministic) timeout", late)
+        long = shown(place + "no\n" + "\n".join(f"  row {i}" for i in range(80)))
+        self.assertIn("  row 23\nThis is only the start of it. All of it is in Author-errors.txt in the output folder.", long)
+        self.assertNotIn("row 24", long)
+        # If the author's text is not found in the file that Lean read, Lean's own place stays.
+        self.assertIn(one, shown(one, author="something else"))
+
     def test_word_reduction_precedes_reordering(self):
         source = """abbrev U32 := BitVec 32
 layout Unit from image using AAPCS64

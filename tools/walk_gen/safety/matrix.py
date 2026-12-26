@@ -13,10 +13,10 @@ import subprocess
 from textwrap import indent
 import time
 
-from . import (call_graph, certification, divide_value, elfwords, exit_spec, flags, hand, known_call, linked, map_spec,
-               map_witnesses, record_spec, request_text, result_regs, sign_tests, step_limit, struct_spec, struct_text,
-               struct_witnesses, table_spec, typed_spec, user_text, value_loop, value_tactic, value_trace, wraps,
-               write_run, write_spec)
+from . import (alone, call_graph, certification, differ, divide_value, elfwords, exit_spec, flags, hand, known_call,
+               linked, map_spec, map_witnesses, record_spec, request_text, result_regs, sign_tests, step_limit,
+               struct_spec, struct_text, struct_witnesses, table_spec, typed_spec, user_text, value_loop, value_tactic,
+               value_trace, wraps, write_run, write_spec)
 from . import interrupted as interrupts
 from .loop_memory import EXTENDS_PRE
 from .certification import form
@@ -1374,6 +1374,10 @@ NOT_THE_END = ("This need not be the end. If the certify line is right, go throu
 
 def summary(report):
     result = _summary(report)
+    if said := differ.message(report.get("differ", {}), report.get("value_goals", "")):
+        result += "\n" + said
+    if report.get("alone"):
+        result += "\n" + alone.WORDS.format(report["alone"])
     # The way by hand refuses the instructions for branch protection with the same words, see encodings.protection.
     if report["status"] == "gap" and "adds for branch protection" not in report.get("reason", ""):
         result += "\n" + NOT_THE_END
@@ -2463,6 +2467,9 @@ def _summary(report):
             if report.get("said"):
                 return hand.UNFINISHED + "\n\n" + report["said"]
             taken = report.get("taken_name")
+            # In pass 2 the proof is the author's own, so the place of its first error helps. An open goal is shown anyway.
+            own = report.get("own_error")
+            own = "\nLean's first error:\n" + own if own and not re.match(r"\S.*: unsolved goals", own) else ""
             # Beside an open goal the name is only a second possible cause, so the goal stays in front.
             also = "\nAlso: " + taken.replace("This is probably why", "This may be why") if taken else ""
             if report.get("wrong_type"):
@@ -2495,18 +2502,18 @@ def _summary(report):
                 cut = (f"\nThe goals above are cut in the middle: one can end too early or be missing. {report['goals_cut']} in the "
                        "output folder has all of it." if report.get("goals_cut") else "")
                 null = report.get("structs", {}).get("null_goals")
-                return label + "\n" + report["value_goals"] + "".join(f"\n{x}" for x in (null, false_goals(report["value_goals"])) if x) + cut + more + also
+                return label + "\n" + report["value_goals"] + "".join(f"\n{x}" for x in (null, false_goals(report["value_goals"])) if x) + own + cut + more + also
             if report.get("program_value"):
                 return ("The comparison with the model did not finish. This decides nothing: the model can be right or wrong. "
                         "Check the model against the value that the program computes, or supply a proof in pass 2.\n" + report["program_value"] + also)
             if report.get("undecided"):
                 return ("The comparison with the model did not finish. This decides nothing: the model can be right or wrong. "
-                        "Check the model, or supply a proof in pass 2. See " + report["author_errors"] + also)
+                        "Check the model, or supply a proof in pass 2. See " + report["author_errors"] + own + also)
             if taken:
                 return f"Check failed at {stage}. {taken}"
             if hint := report.get("structs", {}).get("hint"):
                 return f"Author check failed.\n{hint}\nLean's own text is in {report['author_errors']}."
-            return "Author check failed. See " + report.get("author_errors", "Author.log")
+            return "Author check failed. See " + report.get("author_errors", "Author.log") + own
         if stage in ("Gen.Paths", "Gen.Image", "Gen.Cases", "Gen.Witnesses"):
             if report.get("taken_name"):
                 return f"Check failed at {stage}. {report['taken_name']}"
@@ -2595,6 +2602,8 @@ def record_command(out, key, args, report):
                     report.get("abi"), goals_with_facts)
             text = (out / "input.lean").read_text() if (out / "input.lean").is_file() else ""
             models = re.findall(r"\bmodels\s+(\S+)", text)
+            if key == "Author" and not first_pass and text:
+                report["own_error"] = own_error(out, detail, text, note.name)
             if key == "Author" and (wrong := wrong_type(detail, models)):
                 report["wrong_type"], report["other_widths"] = wrong, other_widths(*wrong[1:], text)
             elif key == "Author" and (first := first_error(detail)):
@@ -2734,6 +2743,23 @@ def leading_error(errors):
     if not starts:
         return errors
     return "\n".join(lines[starts[0]:(starts[1] if len(starts) > 1 else len(lines))])
+
+
+def own_error(out, detail, text, name, limit=25):
+    """Lean's first error in the author's own proof, with the line of the author's file, cut to `limit` lines."""
+    whole = (out / "Author.lean").read_text() if (out / "Author.lean").is_file() else ""
+    lines = hand.said(leading_error(detail), whole, text, name).split("\n")
+    if len(lines) > limit:
+        lines[limit:] = [f"This is only the start of it. All of it is in {name} in the output folder."]
+    return "\n".join(lines)
+
+
+def goal_left(report):
+    """Whether pass 1 ended with an open comparison, in a form whose goal is one equation of program and model."""
+    return (report["status"] == "command_failed" and report["stage"] == "Author" and report["attempt"] == 1 and
+            not report.get("by_hand") and report.get("abi") in differ.FORMS and "stopped_after" not in report and
+            not any(report.get(x) for x in ("wrong_type", "first_error")) and
+            any(report.get(x) for x in ("value_goals", "undecided")))
 
 
 def exhausted(log):
@@ -3313,6 +3339,12 @@ def main():
         require(inventory(elf, user, out, "after") == before, "source or inputs changed")
         if note and result["status"] == "pass":
             result["wraps"] = note()
+        if goal_left(result):
+            # After the verdict and the last check. It only tells the author more about the goal.
+            result["differ"] = differ.look(out, result["commands"]["Author"]["argv"])
+        if (result["status"] == "command_failed" and result["stage"] == "Author" and result.get("value_goals") and not
+                any(result.get(x) for x in ("by_hand", "wrong_type", "first_error", "stopped_after", "goals_cut"))):
+            result["alone"] = alone.write(out, result["author_errors"], result["commands"]["Author"]["argv"])
         if result["status"] == "pass" and result.get("abi") == "structwrite":
             # Only here, after every check: a form that is not fully reviewed ends with a status of its own.
             result["status"] = write_run.PROVISIONAL
