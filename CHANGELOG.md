@@ -34,9 +34,10 @@
   `larger` in `xs.foldl larger 0`. Before, the goal stayed open unless you wrote the function inline. The guide says
   which helpers this covers. And for a function that reads 64-bit words from fixed tables, the model may have other
   brackets or another order of `|||`, `^^^`, `&&&` or `+` than the program. What a pass means has not changed.
-- **Pass 1 can now prove more models with packed bit fields**, for example a date, a colour, a device register or four bytes
-  that form one word. This concerns functions on numbers and functions that read a fixed table, if the model shifts and
-  also masks or joins (`<<<` or `>>>` together with `&&&` or `|||`). Before, such a goal could stay open although the
+- **Pass 1 can now prove more models with packed bit fields**, for example a date, a colour, a device register or four
+  bytes that form one word. This concerns functions on numbers and functions that read a fixed table, if the model
+  shifts and also masks or joins (`<<<` or `>>>` together with `&&&` or `|||`). For a function on numbers the tool may
+  skip this if the code of the function has branch instructions. Before, such a goal could stay open although the
   model was right. What a pass means has not changed.
 - A function that calls others with `bl` may now have conditional branches itself, so a call may lie on some of its
   paths only. It may have no loop and at most 16 paths.
