@@ -23,7 +23,7 @@ These are the words for `bytesum`. Change the name, the two addresses and, if it
 > - They lie apart from the stack of `bytesum` and from everything that it may write.
 >
 > *Proved, for every value of the guard and for every call that meets the conditions:*
-> - `bytesum` gives the result of your model. The result and the fields of your structs do not depend on the guard.
+> - `bytesum` gives the result of your model. The result does not depend on the guard.
 > - When `bytesum` checks the guard, the copy on the stack still has the value of the guard, so the check succeeds and `__stack_chk_fail` is not called.
 >
 > *Not checked:*

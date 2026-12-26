@@ -61,6 +61,11 @@ python3 tools/prebuild.py       # generates Lean files from those inputs, and ch
 lake build
 ```
 
+**After every update of the checkout,** for example with `git pull`, run the last four commands again before you use
+the tools. Until then a result can rest on old compiled parts of the library, even if the message names the new
+commit. The tools do not always notice this. If you have a result from a checkout that was updated and not built
+again, build and run it again.
+
 Run `lake env true` before `prebuild.py` so the OSWitness generator is available.
 The prebuild step prepares both the CertiFFI sources and the OSWitness machine profile.
 

@@ -352,6 +352,9 @@ python3 tools/prebuild.py
 lake build
 ```
 
+After every update of the checkout, for example with `git pull`, run the last four commands again before you use the
+tools. Until then a result can rest on old parts of the library. [More](docs/BUILDING.md#building).
+
 [Building and checking](docs/BUILDING.md) covers requirements, the Docker image, build times and the test suite.
 
 ## What you still have to trust

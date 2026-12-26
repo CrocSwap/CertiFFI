@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- **Proofs by hand can do more.** The handbook `docs/by-hand/README.md` shows how to prove in Lean a function that the
+  tool refuses. What you get there is a Lean theorem, not a pass. New: functions that call other functions, if each
+  called function has its own proof by hand, or if your statement leaves out the inputs that lead to the call;
+  functions that check the stack guard of the compiler, in programs linked with `-static -no-pie`; seven more
+  examples; and a list of what to try before you stop. The check command now also prints what such a proof does not
+  cover.
+- **Libraries with branch protection:** the refusal now names the instruction, for example `paciasp`, and says what
+  you can do.
+- **Known fault: build again after every update.** Until then a result can rest on old compiled parts of the library,
+  and the tools do not always notice. `docs/BUILDING.md` says what to do.
 - **CertiFFI can now be built on computers other than our GB10.** Before, the preparation stopped there. We have
   built everything from nothing on a rented Arm server and on a rented Intel server. Such a build uses facts
   recorded on our GB10 and says nothing about the computer it runs on. It needs about 40 GB of disk;
