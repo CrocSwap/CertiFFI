@@ -490,13 +490,14 @@ class CallTests(unittest.TestCase):
         self.assertIn("ASSUMED: its proof is not here", said)
         answer["can_hold"] = True
         said, _ = self.judged(functions, "f", ["--assumed", "g"], answer)
-        self.assertIn("\nCHECKED, CONDITIONAL on g, NOT A PASS: a new kernel accepts the proof of the statement above. The statement rests on "
-                      "the assumptions below. If one of them is false, the statement says nothing.\n"
+        self.assertIn("\nCHECKED, CONDITIONAL on g, NOT A PASS: a new kernel accepts the proof of the statement above. The statement names "
+                      "the assumptions below.\n"
                       "Shown in Example.can_hold: the assumptions are true for the code compared below, and a state exists in which all "
                       "conditions hold. So the statement holds without these assumptions. Give the callee with --callee to get it checked "
                       "that way.\nASSUMED, shown in Example.can_hold: P\n", said)
         self.assertNotIn("NOT PROVED", said)
         self.assertNotIn("nobody has proved", said)
+        self.assertNotIn("If one of them is false", said)
         self.assertNotIn("can be true", said)
         self.assertRegex(said, r"\n  g at 0x[0-9a-f]+, 2 instructions, ASSUMED, shown in Example\.can_hold\n")
         self.assertNotIn("proof is not here", said)

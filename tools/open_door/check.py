@@ -430,9 +430,9 @@ def main():
         if result.get("assumed"):
             names = [c for c, *_, p in callees if not p]
             print(f"\nCHECKED, CONDITIONAL on {' and '.join(filter(None, [', '.join(names[:-1]), names[-1]]))}, NOT A PASS: a new kernel accepts the "
-                  "proof of the statement above. The statement rests on the assumptions below"
-                  f"{'' if result.get('can_hold') else ', and nobody has proved them here'}. "
-                  "If one of them is false, the statement says nothing.")
+                  "proof of the statement above. " + ("The statement names the assumptions below." if result.get("can_hold") else
+                  "The statement rests on the assumptions below, and nobody has proved them here. If one of them is false, the "
+                  "statement says nothing."))
             print("Shown in Example.can_hold: the assumptions are true for the code compared below, and a state exists in which all "
                   "conditions hold. So the statement holds without these assumptions. Give the callee with --callee to get it checked "
                   "that way." if result.get("can_hold") else
