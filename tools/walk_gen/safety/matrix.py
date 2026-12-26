@@ -542,10 +542,16 @@ SAME_BITS = (
     "<;> (repeat' apply And.intro) <;> first | rfl | grind only)")
 
 
-# Compilers write a rotation to the left by n as one to the right by w - n.
-TURNED = ("(try simp (disch := decide) only [(show ∀ (w : Nat) (x : BitVec w) (n : Nat), 0 < n ∧ n < w → x.rotateLeft n = "
-          "x.rotateRight (w - n) from fun w x n h => by rw [BitVec.rotateLeft_def, BitVec.rotateRight_def, Nat.mod_eq_of_lt h.2, "
-          "Nat.mod_eq_of_lt (by omega : w - n < w), Nat.sub_sub_self (Nat.le_of_lt h.2)]; exact BitVec.or_comm _ _), Nat.reduceSub])")
+# Compilers write a rotation to the left by n as one to the right by w - n. An author can also write a full turn or more.
+_TURN = "show ∀ (w : Nat) (x : BitVec w) (n : Nat), {} from fun w x n h => by {}"
+TURNED = "(try simp (disch := decide) only [" + ", ".join(f"({_TURN.format(rule, proof)})" for rule, proof in (
+    ("0 < n % w ∧ 0 < w → x.rotateLeft n = x.rotateRight (w - n % w)",
+     "rw [BitVec.rotateLeft_def, BitVec.rotateRight_def, Nat.mod_eq_of_lt (by omega : w - n % w < w), "
+     "Nat.sub_sub_self (Nat.le_of_lt (Nat.mod_lt n h.2))]; exact BitVec.or_comm _ _"),
+    ("n % w = 0 → x.rotateLeft n = x",
+     "rw [BitVec.rotateLeft_def, h]; apply BitVec.eq_of_getLsbD_eq; intro i hi; simp [BitVec.getLsbD_of_ge x (w + i) (by omega)]"),
+    ("w ≤ n → x.rotateRight n = x.rotateRight (n % w)", "rw [BitVec.rotateRight_def, BitVec.rotateRight_def, Nat.mod_mod]"),
+    ("n = 0 → x.rotateRight n = x", "subst h; rw [BitVec.rotateRight_def, Nat.zero_mod]; simp"))) + ", Nat.reduceSub, Nat.reduceMod])"
 
 
 def _names(text, keyword):
@@ -635,7 +641,7 @@ def _scalar(fn, model, words, rules, hidden, cases=1, *, helpers=(), types=(), f
     it backtracks to the simplified equality. Lean still checks closure. The short
     form only has the steps that lead to that goal. fields: rules for the fields of structs. bits: one more attempt, directly
     before the last one. It costs time only for goals that none of the attempts before it closes. turned: the author
-    rotates to the left.
+    rotates.
     """
     plain, conditions = PLAIN + ", " + BITS + fields, CONDITIONS + fields
     if words:
@@ -690,7 +696,7 @@ def _structs(text, fn, model, a, cases, short):
                        f"{scalar}.shiftFactor", "BitVec.or_comm", CONDITIONS])
     proof = _scalar(fn, model, {n.name: n.bits for n in a.numbers if n.bits < 64}, rules, hidden, cases,
                     helpers=helpers, types=_names(text, "abbrev"), fields=fields, bits=SAME_BITS, short=short,
-                    turned="rotateLeft" in typed_spec._headers(text))
+                    turned="rotate" in typed_spec._headers(text))
     split = [f"(rcases {p.name} with _ | {p.name})" for p in a.structs if p.null]
     named = "".join(f"; (try rw [show {place} = {name} from rfl])" for place, name in struct_text.places(a))
     return " <;> ".join([*split, f"(({proof}){named})"])

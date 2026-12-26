@@ -170,14 +170,14 @@ class PassOneTests(unittest.TestCase):
         self.assertNotIn(matrix.SAME_BITS, matrix.author(text, "Test", 1, short=True)[0])
         self.assertNotIn(matrix.SAME_BITS, author(table_text(4, "a[0]?.getD 0")))
 
-    def test_a_rotation_to_the_left_is_turned_before_the_bits(self):
+    def test_rotations_are_turned_before_the_bits(self):
         text = (HEAD.replace("AAPCS64\n", "AAPCS64\n  struct Token size 8 [kind : U8 @ 0, len : U32 @ 4]\n") +
                 "def model (t : Token) : U32 := t.len.rotateLeft 8\n"
                 "certify Demo.f (t : roStruct Token @ x0) returns U32 @ x0 frame 0 keeps abi models model")
         before, after = author(text).split(matrix.SAME_BITS)
         self.assertEqual((before.count(matrix.TURNED), after.count(matrix.TURNED)), (1, 0))
         self.assertNotIn(matrix.TURNED, matrix.author(text, "Test", 1, short=True)[0])
-        self.assertNotIn(matrix.TURNED, author(text.replace("rotateLeft", "rotateRight")))
+        self.assertNotIn(matrix.TURNED, author(text.replace(".rotateLeft 8", "")))
 
     def test_goals(self):
         text, all_ = goals(), list(cases())
