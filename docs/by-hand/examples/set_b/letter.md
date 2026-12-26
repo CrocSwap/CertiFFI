@@ -1,6 +1,6 @@
 You asked: "Prove that set_b writes v into field b and changes nothing else."
 
-**None of the claim texts that `listing` names fits a store into one field, so I wrote the statement myself,** from words of the library. You agreed to it in plain words before I proved it. Nobody else has compared the Lean text with them. Please do.
+**I wrote the statement myself, from words of the library.** `listing` also names the claim text `Works` for this function. I did not use it. You agreed to it in plain words before I proved it. Nobody else has compared the Lean text with them. Please do.
 
 **Proved in Lean.** From the first instruction there is a run of 2 instructions to the return address. The 8 bytes at x0 + 8 then hold v, and every other byte below 2^55 that the program can read is as before. The theorem says that there is such a run without interruption. It does not say that every run goes this way. A call that an interrupt, a page fault or a signal stops is not covered.
 

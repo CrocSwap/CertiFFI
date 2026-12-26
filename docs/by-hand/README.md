@@ -22,7 +22,7 @@ This handbook is for an AI agent, or a person, who has a compiled function that 
 | Check and report | 11 | a line `CHECKED, NOT A PASS` and a letter |
 | Lean is stuck | 12 | |
 
-Four complete examples of the long way are in [examples](examples), each with proof, example state and letter. Lean has checked all of them.
+Ten complete examples of the long way are in [examples](examples), each with proof, example state and letter. Lean has checked all of them.
 
 | Example | Code | Shows |
 |---|---|---|
@@ -30,6 +30,21 @@ Four complete examples of the long way are in [examples](examples), each with pr
 | [sum_ab](examples/sum_ab) | `return p->a + p->b;` | one instruction that loads two fields (`ldp`). **Start here, it is the shortest.** |
 | [set_b](examples/set_b) | `p->b = v;` | a store, and a statement of our own |
 | [draw](examples/draw) | a loop over the fields of a struct | branches and a loop |
+| [mark](examples/mark) | `p->a = v; p->c = w;` | two stores |
+| [read32](examples/read32) | `memcpy(&v, p, 4); return v;` | a load at any address, and bytes joined to one number |
+| [ahead](examples/ahead) | `return q->len + q->slot->pos;` | a pointer that is itself read from memory |
+| [touch](examples/touch) | `q->seen += 1; if (q->slot) { q->slot->err = 3; return q->slot->pos; } return 0;` | the same with stores, and a pointer that may be NULL |
+| [sum](examples/sum) | `for (i = 0; i < l->count; i++) r += l->item[i];` | an array behind a pointer, with a loop |
+| [one](examples/one) | saves `x19`, keeps a local number, restores both | the function's own stack |
+
+Pages for one subject each:
+
+| Page | For |
+|---|---|
+| [followed-pointer.md](followed-pointer.md) | pointers and arrays whose address stands in a struct |
+| [single-steps.md](single-steps.md) | one proved step for each instruction |
+| [slow-proofs.md](slow-proofs.md) | Lean needs minutes, or does not come to an end |
+| [false-claim.md](false-claim.md) | how to show that a claim is wrong |
 
 The tool itself accepts `total` and `sum_ab`. They are here because they are easy to read. For such a function use the tool. For `set_b` it gives a provisional result, see chapter 1. The example is here to show a store by hand, for functions that the tool does not take.
 
@@ -44,7 +59,7 @@ If it refuses, **read the reason first.** There are two kinds.
 - **A gap:** no `certify` line fits, or the message says that this kind of code isn't supported. Example: `scalar code with a loop needs a loop clause`. Go on with chapter 2: for a function on numbers it ends in a real pass. Take the long way only if chapter 2 doesn't fit.
 - **A protection:** the refusal is there to protect the person. Examples: a constant that doesn't fit its type, a program that is loaded at a random address, code that is writable or shares a page with other data, a function below 0x8000. **Never go around these by hand.** Change the program, or stop and say why.
 
-Don't change a check in the tool or in the library. If a command below refuses your function, that is the end of this way. Report it.
+Don't change a check in the tool or in the library. If a command below refuses your function, don't stop at once: go through [Before you stop](#before-you-stop).
 
 **If the function calls others.** Without further options `paths` leaves out every way that comes to a call. Its first lines name each such way, the branches on it and the called function. There is no theorem for a way that is left out. So your statement needs a condition that excludes the inputs that go there, or your proof must show that no input does. Say in your letter which calls are left out, and for which inputs your theorem therefore says nothing.
 
@@ -52,6 +67,28 @@ Don't change a check in the tool or in the library. If a command below refuses y
 - **You need only the part before or behind the call:** `--cut N`, where the call is instruction N. One way ends there and the next starts behind it. The step over the call is yours to prove.
 
 (The tool itself also accepts some calls, see [Several functions](../MATRIX.md#several-functions-and-calls-between-them).) Not supported here: with `--callee`, recursion, a call by a plain branch at the end, and a call to an address that has no name in the ELF file; and in every case calls and jumps through a register, vector instructions, and an instruction that the library has no rule for. `listing` or `paths` refuses these and says so.
+
+### Before you stop
+
+A refusal closes one way, not all of them. If it is a protection (see above), stop. Otherwise go through this list first, in this order. In our own trial, the four proofs by hand that showed all that was asked took an agent between 20 and 60 minutes.
+
+1. **Is the request true?** Choose a few inputs, also 0, the largest value, NULL and an empty array. Work out by hand what the function returns, and run the program with them if you can. If one result is not what was asked for, you are done: report the input, what was asked for, and what came out. If it goes wrong only for an input that no caller is meant to pass, such as NULL, the request is not false: make that a condition, and say so.
+2. **Does the message only ask for something?**
+   - `add --cut 6`: run `paths` again with it. Every loop needs a cut.
+   - `more than 64 ways between the cuts`: add a cut where several ways meet.
+   - `LEFT OUT: the way ...`: no theorem is written for that way to a call. If no input that you were asked about can take it, prove that the branch is not taken. Otherwise exclude it by a condition in your statement, and say in the letter for which inputs nothing is shown.
+   - `add --callee X, or --never X`: prove `X` first, then name it. If `X` calls others, begin with the one that calls nothing. If `X` never comes back, name it with `--never`.
+   - An address need not be a multiple of the size: `--any-address`, see [chapter 5](#loads-at-any-address).
+   - No claim text fits: ask the person whether you may prove a statement of your own, see [chapter 4](#4-which-claim-text-fits). Not together with `--callee`, see [chapter 11](#11-the-last-step-and-what-to-tell-the-person).
+3. **What exactly is refused?** Run `listing` and `paths` ([chapter 5](#5-from-the-program-file-to-lean)) before you decide anything. `listing` names the instructions for which `paths` writes no step. Look at all of them, not only at the first. If the person can compile again, other [compiler flags](../MATRIX.md#compiler-flags) often avoid them. That is another program: ask first, and name the file that you proved.
+4. **Can you prove a part?** For example only the calls in which the pointer is not NULL, or a function that this one calls. The condition must stand in the statement: `Works` has `allowed` for it, for the other claim texts you need a statement of your own (again not together with `--callee`), and for that the person must agree (chapter 4). This helps if the proof is too hard. It does not help against a refused instruction, because `paths` then refuses the whole function. A call is different: `paths` leaves out the ways that come to it, and a condition that excludes them is enough. Say in the letter what is missing compared with the request. The person decides whether that is enough.
+5. **Is it only Lean that says no?** An error in your proof is not a refusal. See [chapter 12](#12-when-lean-is-stuck).
+
+**Good reasons to stop:** a protection. An instruction without a step, or a call or jump through a register, in a program that can't be compiled differently. A called function that is far too large to prove. The time that the person gave you is over.
+
+**Then report,** the first point in the first sentence: what is not proved; which instruction or message stopped you; what is proved instead, with the name of the theorem, or "nothing"; what you tried; what you only tested. With a `sorry` left, nothing is proved.
+
+**Never make a result sound larger so that you need not stop.** "Not shown, because the function calls X" is a good answer. A theorem about something else, given as the answer to the request, is not. "I found no proof" does not mean that the function is wrong, and passed tests do not mean that it is right.
 
 ## 2. Numbers only: let the tool ask the questions
 
@@ -70,7 +107,7 @@ python3 -B -m tools.walk_gen.safety.matrix --head "$(git rev-parse HEAD)" --by-h
 - **`FromN image v x0 x1 …`** says: a call that stands at instruction N, with these values in these registers, returns `v`. There is one for the start and one for each loop.
 - **`wayK`** are theorems that the tool proves for you. Each goes along one way through the code. `(next : From4 …)` leads to a loop, `(result : … = v)` to the return, `when…` are the branch conditions.
 
-3. Prove `From0` for your model, above the `certify` line. For each loop write one theorem of your own, by induction, **for every start of a round, not only the first.** In [power.lean](examples/power/power.lean) it is `rounds`: from any `r`, `n`, `x` the loop returns `r * x ^ n`. If a loop does not end for some input that the certify line allows, the claim is false and has no proof. Don't change the model to get around that. Say so in your answer, and name the input.
+3. Prove `From0` for your model, above the `certify` line. For each loop write one theorem of your own, by induction, **for every start of a round, not only the first.** Say what holds in every round, what gets smaller in every round (the induction runs over that), and why a 64-bit counter does not wrap. In [power.lean](examples/power/power.lean) it is `rounds`: from any `r`, `n`, `x` the loop returns `r * x ^ n`. If a loop does not end for some input that the certify line allows, the claim is false and has no proof. Don't change the model to get around that. Say so in your answer, and name the input.
 4. Change the last line to `models m by`, write `exact` and your theorem after it, and run the same command again with a new `--out` folder.
 
 The proof is about `BitVec` and `Nat` only. No machine state appears. Tactics that change what Lean reads, new axioms, `sorry`, `native_decide` and `bv_decide` are refused by name.
@@ -81,7 +118,7 @@ If the tool answers `Tool limit or tool fault`, your proof was not judged. Don't
 
 ## 3. What a claim says, and what it never says
 
-A claim text is a Lean definition in `CertiFFI/Card/Entry/CallSafety/Claim.lean` or `StructClaim.lean`. Most have this form:
+A claim text is a Lean definition in `CertiFFI/Card/Entry/CallSafety/Claim.lean`, `StructClaim.lean` or `Works.lean`. Most have this form:
 
 > **If** the code is loaded at its address, the processor and the system are as the library's model wants them, and the caller supplies the memory that the text names, and x30 holds a return address below 2^55 outside the code, **then there is** a run without interruption that takes this many instructions, returns to that address, touches only the named data, and leaves this value.
 
@@ -92,6 +129,8 @@ A claim text never says:
 - anything about a call that an interrupt, a page fault or a signal stops,
 - anything about the condition flags afterwards,
 - that your model is what the person wanted.
+
+**Conditions that the statement does not show.** `Called` stands for four things: the code is loaded (`Loaded`), nobody writes to it and the return address lies outside (`Env.Safe`), each address holds one instruction (`CodeDet`), and the processor is about to run the first instruction in the state that the library expects (`At`). `At` contains the most: the program runs in 64-bit user mode, no interrupt is pending, the system does not pass interrupts on to a guest (so programs inside a virtual machine are not covered), debugging is off, the processor has LSE2 but not MTE2, and alignment checking is off. That is not all of it. The words "What a pass means and assumes" in [MATRIX.md](../MATRIX.md) are the full list. Name the conditions in your letter, also those that the statement hides behind these four names.
 
 ## 4. Which claim text fits?
 
@@ -124,6 +163,12 @@ A statement of your own must say all of this. What is missing must be named in t
 - every condition on the caller.
 
 [set_b](examples/set_b/Proof.lean) shows one, built only from words of the library (`Claim.Called`, `Claim.Returns`, `atState`).
+
+### Pointers that are read from memory
+
+`listing` names `Works` for this, with `possible if`. How to fill it in and prove it by hand, with NULL and with stores through the pointer: [followed-pointer.md](followed-pointer.md), examples [ahead](examples/ahead) and [touch](examples/touch). If `Works` doesn't fit, you need a statement of your own, as in [set_b](examples/set_b/Proof.lean). Ask first.
+
+If the function writes, say also which blocks must not overlap. If a pointer may be null, or a size may be too small, and the code tests this before the load, write the condition on the memory as `test passed → ...`. Otherwise your theorem says nothing about the calls that the test is there for.
 
 ## 5. From the program file to Lean
 
@@ -172,6 +217,32 @@ cd work && LEAN_PATH=$P:$PWD $L OpenDoor/NAME/Proof.lean -o OpenDoor/NAME/Proof.
 
 Measured: `Paths.lean` took 10 to 250 seconds (the long ones have loops), `Proof.lean` 4 to 10, `Example.lean` 14 to 30. Lean needed up to 6 GB of memory.
 
+**Compile less often.** In our trial, most of the computer's time went into compiling the same file again after an error, in one case 23 of 36 runs failed.
+
+- Compile `NAME.lean` and `Paths.lean` once. Don't use `check` to look for errors: it compiles everything again.
+- Compile the statement first, with `sorry` as its proof. A mistake in it then costs one run.
+- Make many small theorems, for example one for each register that you need. Lean goes on after an error, so one run shows you an error in each of them, not only the first. Repair all that you understand before the next run.
+
+You don't need to write a step for each instruction yourself. The library has about 100 step theorems (`step...Timed` in `CertiFFI/Card/Walk`), and `paths` puts the right ones together for each way through the function.
+
+**An instruction that `paths` does not take.** `listing` says at once: "`paths` does not write the step proof for this instruction with these operands". The same instruction can be fine with other operands. `ldr x2, [x0, #8]` is, `ldr xzr, [x0, #8]` is not. Don't edit the generated files to get around it.
+
+### Loads at any address
+
+`listing` and `paths` ask for an address that is a multiple of the size. That is right for fields of a struct. Code that reads files or messages often loads a number from any address, for example with `memcpy`. Then give `listing`, `paths` and `check` the number of the instruction that loads, as the listing counts them:
+
+```
+python3 -B -m tools.open_door.listing --elf F --function NAME --any-address 0 --out work
+```
+
+It works for `ldr` of 32 or 64 bits with a constant offset or with post-increment, and for `ldp` with a constant offset. The offset must be a multiple of the size. A load at an odd distance, for example `memcpy(&v, p + 1, 4)`, becomes `ldur`, and that is refused, like every other kind of load with this option. The listing's theorem about alignment is then called `aligned_except` and names the exceptions.
+
+Don't leave the alignment condition in when a caller can pass any address: the proof is then right, but it says nothing about those calls.
+
+### The stack
+
+`paths` reads loads and stores of one register of 32 or 64 bits on the stack: `str` and `ldr` with a constant offset, `stur`, `ldur`, and a register that is saved with write-back, as in `str x19, [sp, #-32]!` … `ldr x19, [sp], #32`; also pairs with `stp` and `ldp`. Refused on the stack: loads and stores of 1 and 2 bytes, `str` that moves SP afterwards, `ldr` that moves SP before, and `xzr` saved with write-back. Each one adds a condition `stackOK … 31` to the path: SP is a multiple of 16 there. If a distance is no multiple of 16, the proof gets stuck at the next access on the stack: that is the program, not you. Say in the letter how many bytes below SP must be there and writable, and that SP is a multiple of 16.
+
 ## 6. One load and one return
 
 Copy [sum_ab/Proof.lean](examples/sum_ab/Proof.lean) and change it. Its three parts are the same in every proof.
@@ -202,6 +273,22 @@ Both talk about the address `Claim.arg 64 s 0 + BitVec.ofNat 64 off`. `Paths.lea
 
 Then `path0.body …` gives the run up to the return, and `Finish.atRet (i := index of ret) …` adds the return.
 
+### Two errors that we met several times
+
+- `rw [addr]` inside the arguments of `path0.body` can fail with "Did not find an occurrence of the pattern", although the term looks the same. State the condition before it as a `have` with the words `path0.after0 image ...`, as in the examples.
+- `maximum recursion depth` with a value that an instruction computes, for example the page of an `adrp`: don't use `congr` or `simp` on the whole register file. State the value as a theorem of its own, for ALL registers and SP, and put it in with `congrArg`:
+
+```lean
+theorem pageValue (g : Vector (BitVec 64) 31) (sp : BitVec 64) :
+    KitL1.addrRelU true (AddressRelative.Adrp.operands ⟨0, 0, 1⟩) (snapRegs (site image 1) g sp 0#4) = 0x400000#64 :=
+  (show _ = Sail.BitVec.updateSubrange (site image 1) 11 0 0#12 + 0#64 from rfl).trans (by decide +kernel)
+
+have w1 : (path0.after1 image t).g = (path0.after0 image t).g.setIfInBounds 1 0x400000#64 :=
+  congrArg (fun z => (path0.after0 image t).g.setIfInBounds 1 z) (pageValue _ _)
+```
+
+The same error, or `excessive memory consumption`, comes from `rfl` for an equation such as `(path0.after0 image t).g = t.g` after an instruction that moves SP: Lean compares the whole states first. Never let Lean compare two whole states. State one small equation for each state and each part (registers, SP, memory), for any SP, and rewrite with them: `snap_regs` and `snap_memory` in [one](examples/one/Proof.lean).
+
 ## 7. Find lemmas
 
 1. The table in chapter 8 and the file [Values.lean](Values.lean).
@@ -214,7 +301,7 @@ python3 -B -m tools.open_door.index find index WORD --core
 
 3. In Lean: `#check @Finish.atRet` prints a statement.
 
-Look at the statement, not only at the name. Don't invent names. If a search finds nothing, look in the four examples for the same instruction.
+Look at the statement, not only at the name. Don't invent names. If a search finds nothing, look in the examples for the same instruction.
 
 ## 8. From registers to the model
 
@@ -246,7 +333,22 @@ theorem after1 (t : StateSnap) : (path2.out image t).g[1] = t.g[1] - 1 := by
 
 **All arithmetic wraps.** `a + b` in `BitVec 64` is the sum modulo 2^64. Put this into the letter.
 
-## 9. Branches, stores, loops
+### Memory
+
+`wordView V p n d` says: in the memory `V`, the `n` bytes from `p` on hold the number `d`, lowest byte first. The names stand in `CertiFFI.Card.Entry.CallSafety.Versions`, except where the table says otherwise.
+
+| You have | You want | Lemma |
+|---|---|---|
+| single readable bytes | one readable number | `joined` in [read32](examples/read32/Proof.lean), made from `View.packWord` |
+| two neighbours of any size | one number | `Claim.Memory.wordView_join`, import `CertiFFI.Card.Entry.CallSafety.WorksRules` |
+| one number | a part of it | `wordView.lane` |
+| a store | the place holds the value | `wordView.ofPatch` |
+| a store | every other byte is as before | `Effect.ofWord`; for one byte `outside` in [mark](examples/mark/Proof.lean) |
+| a value, then a store elsewhere | the value is still there | `(Effect.keep ... apart)` with `wordView.carry`, import `CertiFFI.Card.Entry.CallSafety.VersionSnapshots` |
+| two places at fixed distances from one address | they are apart | `Apart.offset` |
+| two blocks that don't overlap | parts of them are apart | `Apart.subranges` |
+
+## 9. Branches, stores, loops, the stack
 
 Example: [draw/Proof.lean](examples/draw/Proof.lean).
 
@@ -292,6 +394,12 @@ Split with `by_cases none : n = 0#64`. Prove the run up to the return in both ca
 
 **Stores.** The condition is `WriteNormalOK E s address size`. After the store the memory is `patch …`. `Versions.wordView.ofPatch` says that the place holds the value, `Versions.Effect.ofWord` that every other byte is as before. Example: [set_b](examples/set_b/Proof.lean).
 
+With several stores the memory is one `patch` around the other, the last store outside. Go from the outside in: the last store with `ofPatch`, each earlier one with `ofPatch` and then `carry` over the later stores. Example: [mark](examples/mark/Proof.lean).
+
+**The function's own stack.** The claim is `Claim.Frame`. Go in four steps, as [one](examples/one/Proof.lean) does: SAVE (the slot holds the caller's register after its store), USE (the slot of the local number holds it), KEEP (a store beside a slot leaves it as it is), RESTORE (the last load brings the old value back, and SP is as at the start). The lemmas are in `CertiFFI.Card.Entry.CallSafety.FrameSlots`. The caller promises nothing about what the stack bytes hold, so a slot is known only from its store on.
+
+Not shown here, because we have not tried it: stores at any address, and 8-byte or 2-byte loads at any address except those named in chapter 5.
+
 ## 10. The example state
 
 A theorem of the form "if …, then …" says nothing if its conditions can never hold together. So build one start state that meets **all** of them, and apply `result` to it. No condition may be left.
@@ -307,6 +415,8 @@ Copy [sum_ab/Example.lean](examples/sum_ab/Example.lean) and change:
 | `value` | the result for these numbers, computed by Lean with `decide +kernel` |
 | `runs` | the number of steps and the result, written out |
 
+Readable memory in an example comes from `Platform.Linked.readElement`, writable memory from `Platform.Linked.Mapping.outputWindow`. The two stand in different namespaces.
+
 - Use small numbers that are different from each other, so that a mix-up of two fields shows.
 - With a loop take at least 2 rounds. Compute the number of steps yourself: `draw` with 3 rounds takes 15.
 - Struct with 3 or more fields: `contents.2.2.1[0]` and so on.
@@ -321,6 +431,8 @@ This state is built from page tables that we chose. It is a state of the library
 python3 -B -m tools.open_door.check --elf F --function NAME --dir work
 ```
 
+The check command needs about 8 GB of memory, even for small functions, which is more than compiling needs. On one slow core it took 2.5 minutes for a function with one way through it and 5.5 minutes for one with four. If it stops for lack of memory, it has neither accepted nor refused your proof.
+
 If you can't use `lake` there, add `--lean COMMAND`, a command that runs `lean` with the library and with `work` on its search path.
 
 With `--callee` every function, also a leaf, needs one of the six claims `Scalar`, `Calls`, `ArrayCalls`, `Memory.Works`, `Memory.Chained` and `Memory.Certified`, for example `Calls ... f [] ...`, without premises. The caller's list must be written out and name every function that it reaches, except those that you give with `--never`. `Frame` or a statement that begins with `∀` is refused.
@@ -333,9 +445,9 @@ Lean runs code in a file while it compiles it. Don't use the command on files fr
 
 Write the letter from [the letter of draw](examples/draw/letter.md). It must have these nine points. Most of them were missing or wrong in letters of earlier agents.
 
-1. **What was asked.** Quote the request. Say that you wrote the model, that nobody else has checked it, and ask the person to compare. If the statement is yours too, say so, and say whether they agreed to it.
+1. **What was asked.** Quote the request. Say that you wrote the model, that nobody else has checked it, and ask the person to compare. If the statement is yours too, say so, and say whether they agreed to it. Don't copy `You agreed to it` from an example if nobody did.
 2. **"There is a run", not "it always returns".** A call that an interrupt, a page fault or a signal stops is not covered.
-3. **What the caller must supply,** in numbers: the alignment, how many bytes must be readable, that the memory is present, that nobody else changes it during the call. And that the code is in memory at its address with exactly these bytes. If the function reads data from the program file, for example a table: that these bytes stand at that address, too. The check command compares only the instructions, not such data. Compare the numbers in the printed statement with the bytes in the file yourself, and say in the letter that you did, or that nobody did. If the statement names the code of a function that is called: the check command does not compare that code with the program file. Say so in the letter. For a store also: the bytes are readable at one address only, and hold no page-table entries.
+3. **What the caller must supply,** in numbers: the alignment, how many bytes must be readable, that the memory is present, that nobody else changes it during the call. And that the code is in memory at its address with exactly these bytes. If the function reads data from the program file, for example a table: that these bytes stand at that address, too. The check command compares only the instructions, not such data. Compare the numbers in the printed statement with the bytes in the file yourself, and say in the letter that you did, or that nobody did. If the statement names the code of a function that is called: without `--callee` the check command does not compare that code with the program file. Say so in the letter. For a store also: the bytes are readable at one address only, and hold no page-table entries. For an array: the alignment and the limit 2^55 of its start hold also when it has no elements. So an empty list whose pointer was never set is not covered.
 4. **What is unchanged, and what is not stated.** Name the registers that the code overwrites. The theorem says nothing about them, except for the result. Not stated: the flags and the upper bits of SVE registers.
 5. **How the values are read.** Offset, size, unsigned or signed, and that the result is cut to 64 bits.
 6. **Which code.** Address, number of instructions, sha256 of the program file. The file was read outside Lean. A copy of the code elsewhere, for example inlined into a caller, is not covered. Lean knows nothing of the C text.
@@ -356,9 +468,18 @@ If you did not finish, say in the first sentence what is missing. An honest part
 | `bv_omega` fails with a product of two variables | it can't do that. Use `rw` with `BitVec.mul_comm`, `BitVec.add_comm` … |
 | `unknown tactic` | Mathlib isn't here. No `ring`, `linarith`, `norm_num`, `beta_reduce`, `nlinarith` |
 | `Ambiguous term` | write the full name, for example `IsaWitness.Forms.Impl.LdstKit.storeData` |
-| a strange error near a name | `run` and `keep` are reserved words here. Take other names |
+| `unexpected token`, or a strange error, at a name of yours or of a C function | the name is a reserved word. With the imports of our examples these are reserved in addition to the words of Lean: `allowing`, `as`, `inlining`, `keep`, `reusing`, `run`, `take`. Of Lean's own words these surprise most: `at`, `by`, `end`, `from`, `have`, `in`, `include`, `infix`, `initialize`, `local`, `match`, `meta`, `notation`, `open`, `prefix`, `postfix`, `private`, `public`, `recall`, `repeat`, `scoped`, `seal`, `section`, `show`, `then`, `until`, `using`, `where`, `with`. Take another name |
+| `maximum recursion depth has been reached`, `deep recursion`, `excessive memory consumption` | Lean compares two whole states, or two different SPs. State one register, SP or the memory at a time, each as a theorem of its own, for a variable state (chapter 6). For `adrp`: the page address as a theorem for every start value |
+| `(kernel) deep recursion detected` at the line of a theorem | Lean means the whole theorem, not that line, and larger limits don't help. Often the cause is a `dsimp` or `rfl` on a fact about a state. Prove that fact with `rw` or `simp only`. To find it, make the steps theorems of their own: then the message names the one that fails |
+| `whnf` time-outs far from the cause | the same cause: `rfl`, `exact` or `repeat` compares states. Simplify after each step |
+| `maximum number of heartbeats` in a function with several returns, and no single step is slow | one theorem for each return instead of one for all |
+| a proof takes minutes and no line is wrong | [slow-proofs.md](slow-proofs.md): six causes, each with its cure |
 | `object file … does not exist` | compile the file before it (chapter 5) |
 | `maximum number of heartbeats` | don't unfold everything. State one register at a time |
 | `sorryAx` in the axioms | an error further up. Repair the first error first |
 
-**Work like this:** change one thing, compile, read the first error. Put `sorry` for the parts that you do later, and see that the rest holds. The check command refuses a file with `sorry`, so compile single files while you work. If a step doesn't move for an hour, go back to the example that is closest and compare line by line. If it still doesn't move, stop and report where you are.
+**Work like this:** compile, read all errors, begin with the first, since later ones can follow from it, and repair all that you understand before you compile again. Put `sorry` for the parts that you do later, and see that the rest holds. The check command refuses a file with `sorry`, so compile single files while you work. If a step doesn't move for an hour, go back to the example that is closest and compare line by line. If it still doesn't move, see whether you can prove a part ([Before you stop](#before-you-stop), point 4). Then report where you are.
+
+**If it can't be proved.** The reason can be your proof, your model or the program. Work out the result for a few small inputs by hand: from the request, from your model, and from the instructions. The model must say what the person ASKED FOR, so that a reader can compare it with the request. Don't change the model only to make the proof go through.
+
+If the program does something else than was asked for, stop and say so: give one input, what was asked for, and what the program returns. "There is no proof, and this is why" is a good result. If somebody else has to believe that the claim is wrong, prove that: [false-claim.md](false-claim.md).
