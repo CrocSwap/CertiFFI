@@ -345,6 +345,7 @@ theorem Stand.Concrete.count.{kind}Case.witnessed :
                      'elab "zap" : tactic => return', "theorem Demo.bump.certified : True := trivial")
     BY_HAND = (
         "(n : Nat) : n = 0 ∨ 0 < n := by\n  cases n\n  · left; rfl\n  · rename_i k; right; omega",
+        "(a b : Nat) (h : a + 0 = b) : a + 0 = b + 0 := by\n  simp only [Nat.add_zero] at h ⊢\n  exact h", ": 2 + 3 = 3 + 2 := Nat.add_comm ..",
         ": ∀ j < 3, j ≤ 2 := fun j h => by omega", ": ∃ j ≤ 3, j ≠ 0 := ⟨1, by omega, by omega⟩", ": ∀ j ≠ 0, 0 < j := fun j h => by omega",
         ": 2 + 2 = 4 := by decide +kernel", "(a : Nat) : a + 0 = a := calc a + 0 = a := Nat.add_zero a",
         "(p q : Prop) (hp : p) (hq : q) : p ∧ q ∨ q := by\n  first | (left; constructor <;> assumption) | (right; assumption)",

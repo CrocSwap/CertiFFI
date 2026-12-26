@@ -144,10 +144,10 @@ def proofForms : NameSet := .ofList [
   ``Tactic.subst, ``Tactic.specialize, ``Tactic.generalize, ``Tactic.generalizeArg, ``Tactic.clear, ``Tactic.revert, ``Tactic.rename, ``Tactic.renameI,
   ``Tactic.split, ``Tactic.rwSeq, ``Tactic.rewriteSeq, ``Tactic.rwRuleSeq, ``Tactic.rwRule, ``Tactic.rwa, ``Tactic.rwaAt, ``Tactic.optConfig, ``Tactic.configItem,
   ``Tactic.posConfigItem, ``Tactic.simp, ``Tactic.simpAll, ``Tactic.dsimp, ``Tactic.simpLemma, ``Tactic.simpErase, ``Tactic.simpStar, ``Tactic.simpArgs,
-  ``Tactic.simpPre, ``Tactic.simpPost, ``Tactic.discharger, ``Tactic.simpa, ``Tactic.simpaArgsRest, ``Tactic.location, ``Tactic.locationHyp,
+  ``Tactic.simpPre, ``Tactic.simpPost, ``Tactic.discharger, ``Tactic.simpa, ``Tactic.simpaArgsRest, ``Tactic.location, ``Tactic.locationHyp, ``Tactic.locationType,
   ``Tactic.locationWildcard, ``Tactic.unfold, ``Tactic.omega, ``Tactic.tacticBv_omega, ``Tactic.decide, ``Lean.Elab.Tactic.Ext.ext, ``tacticFunext___, ``Lean.calcTactic, ``Lean.calcSteps, ``Lean.calcFirstStep, ``Lean.calcStep, ``Lean.calc, ``Tactic.congr,
   ``Tactic.acRfl, ``Tactic.injection, ``Tactic.nestedTactic, ``Tactic.unknown,
-  ``Term.haveI, ``Term.have, ``Term.suffices, ``Term.syntheticHole, ``Term.explicit, ``Term.namedArgument, ``Term.byTactic, ``Term.app, ``Term.nomatch, ``Term.fun,
+  ``Term.haveI, ``Term.have, ``Term.suffices, ``Term.syntheticHole, ``Term.explicit, ``Term.namedArgument, ``Term.byTactic, ``Term.app, ``Term.ellipsis, ``Term.nomatch, ``Term.fun,
   ``Term.structInst, ``Term.structInstFields, ``Lean.explicitBinders, ``Lean.unbracketedExplicitBinders, ``Lean.bracketedExplicitBinders,
   ``Lean.«binderPred<_», ``Lean.«binderPred≤_», ``Lean.«binderPred≠_»,
   ``Termination.terminationBy, ``Termination.decreasingBy, ``Command.theorem, ``Command.declModifiers, ``Command.docComment]

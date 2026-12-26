@@ -22,7 +22,7 @@ theorem way1 {img : Image} {v x0 x1 x2 : BitVec 64}
     (next : From1 img v (BitVec.setWidth 64 ((BitVec.setWidth 32 ((BitVec.setWidth 64 ((BitVec.setWidth 128 x0 * BitVec.setWidth 128 x1) >>> (64 : Nat))) + (BitVec.setWidth 64 ((BitVec.setWidth 128 x0 * BitVec.setWidth 128 x1) >>> (64 : Nat))) * x1)) * (BitVec.setWidth 32 x1))) (x1 - 1#64) ((BitVec.setWidth 64 ((BitVec.setWidth 32 ((BitVec.setWidth 64 ((BitVec.setWidth 128 x0 * BitVec.setWidth 128 x1) >>> (64 : Nat))) + (BitVec.setWidth 64 ((BitVec.setWidth 128 x0 * BitVec.setWidth 128 x1) >>> (64 : Nat))) * x1)) * (BitVec.setWidth 32 x1))) - x2 * x1)) : From1 img v x0 x1 x2
 
 theorem way2 {img : Image} {v x0 x1 x2 : BitVec 64}
-    (when6 : ¬(x1 ≠ 1#64))
+    (when6 : x1 = 1#64)
     (result : (BitVec.setWidth 64 ((BitVec.setWidth 32 ((BitVec.setWidth 64 ((BitVec.setWidth 128 x0 * BitVec.setWidth 128 x1) >>> (64 : Nat))) + (BitVec.setWidth 64 ((BitVec.setWidth 128 x0 * BitVec.setWidth 128 x1) >>> (64 : Nat))) * x1)) * (BitVec.setWidth 32 x1))) = v) : From1 img v x0 x1 x2"""
 
 
@@ -84,6 +84,11 @@ class QuestionTests(unittest.TestCase):
                 one.emit()
                 for head in one.heads:
                     self.assertNotRegex(head, r"Sail|ArmFull|: Int")
+
+    def test_opposite(self):
+        for prop, other in (("x1 = 0#64", "x1 ≠ 0#64"), ("v2 ≠ v3 + 1#32", "v2 = v3 + 1#32"), ("x0 < x1", "¬(x0 < x1)"),
+                            ("(x0 = 1#64) ∧ (x1 ≠ 2#64)", "¬((x0 = 1#64) ∧ (x1 ≠ 2#64))"), ("f (x0 = x1)", "¬(f (x0 = x1))")):
+            self.assertEqual(hand.opposite(prop), other)
 
     def test_the_printed_form_stays(self):
         """Finished proofs use this form, for example in `rw`. Whoever changes it breaks them: say so where the change is announced."""

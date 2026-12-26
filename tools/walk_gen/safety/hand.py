@@ -340,8 +340,10 @@ def replace(text, texts, atom=False):
 
 
 def opposite(prop):
-    m = re.fullmatch(r"([^=≠∧∨]+) ([=≠]) (0#\d+)", prop)
-    return f"{m[1]} {'≠' if m[2] == '=' else '='} {m[3]}" if m else f"¬({prop})"
+    m = re.fullmatch(r"([^=≠∧∨¬<≤]+) ([=≠]) ([^=≠∧∨¬<≤]+)", prop)
+    if not m or any(side.count("(") != side.count(")") for side in (m[1], m[3])):
+        return f"¬({prop})"
+    return f"{m[1]} {'≠' if m[2] == '=' else '='} {m[3]}"
 
 
 def emit(fn, interface, program):
