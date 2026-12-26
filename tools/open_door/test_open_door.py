@@ -330,8 +330,8 @@ class OpenDoorTests(unittest.TestCase):
                               base_moves_by=None), first["data"])
 
     def test_listing_says_at_once_what_paths_refuses(self):
-        # ldr xzr, [x0, #8]; ldr x2, [x0, xzr]; str x2, [x0, #8]!; ldp x2, xzr, [x0]
-        for word in (0xF940041F, 0xF87F6802, 0xF8008C02, 0xA9407C02):
+        # ldr xzr, [x0, #8]; ldr x2, [x0, xzr]; str x2, [x0, #8]!; ldp x2, xzr, [x0]; cbz x0, the next instruction
+        for word in (0xF940041F, 0xF87F6802, 0xF8008C02, 0xA9407C02, 0xB4000020):
             report, text = self.describe(word, RET)
             self.assertEqual([(0, "paths")], [(gap["index"], gap["blocks"]) for gap in report["gaps"]], hex(word))
             self.assertIsNotNone(text)                               # A proof by hand is still possible.

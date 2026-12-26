@@ -81,7 +81,7 @@ def rows_of(name, words):
             gaps.append((i, "step", "no claim text here allows a system instruction (a processor setting or a barrier)"))
         elif row.tag == "ret" and row.fields != (30,):
             gaps.append((i, "step", "the function returns through another register than x30"))
-        elif row.flow == "next":
+        elif row.flow in ("next", "branch"):
             try:
                 step_at(i, row, frame=OPEN_FRAME)                    # The same question that `paths` asks.
             except Gap:
