@@ -962,6 +962,16 @@ certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi
                 record_command(Path(tmp), "Gen.Cases", [sys.executable, "-c", f"print({log!r}); raise SystemExit(1)"], report)
             self.assertEqual("ran out of its budget" in summary(report), "timeout" in word)
             self.assertEqual("Lean rejected" in summary(report), "timeout" not in word)
+        # Lean was killed. Under lake the exit code is 1, and only the log names 137.
+        for stage in ("Gen.Image", "Author"):
+            for log, code, stopped in (("", 137, True), ("error: Lean exited with code 137\n", 1, True), ("", 1, False),
+                                       ("info: Lean exited with code 137 before\n", 1, False)):
+                report = dict(stage=stage, status="command_failed", commands={})
+                with TemporaryDirectory() as tmp, self.assertRaises(RuntimeError):
+                    record_command(Path(tmp), stage, [sys.executable, "-c", f"print({log!r}, end=''); raise SystemExit({code})"], report)
+                self.assertEqual(summary(report) == "Lean was stopped from outside after 0 seconds, for example by a time or memory limit "
+                                                    "on this machine. This does not say that your model or your file is wrong.", stopped)
+                self.assertEqual("failed" in summary(report), not stopped)
         for abi in ("array", "scalar"):
             text = summary(dict(stage="complete", status="pass", layout="Unit", symbol="test", abi=abi,
                                 accepted={"certificates": [{"theorem": "Unit.test.certified", "model": "f"}], "claims": ["test: compared"]}))
