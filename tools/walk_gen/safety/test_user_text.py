@@ -29,7 +29,25 @@ def proofs(copy, count):
     return found
 
 
+def bare_words(tree):
+    """The constants that are one word with a capital letter, such as "Table": the generators keep names of modules so.
+
+    Not the rest of an f-string after a {..}: in f"import A.{child}Joint" the name is longer than the word "Joint".
+    """
+    rests = {id(after) for node in ast.walk(tree) if isinstance(node, ast.JoinedStr)
+             for before, after in zip(node.values, node.values[1:]) if isinstance(before, ast.FormattedValue)}
+    return [node.value for node in ast.walk(tree) if isinstance(node, ast.Constant) and isinstance(node.value, str)
+            and id(node) not in rests and re.fullmatch(r"[A-Z]\w+", node.value)]
+
+
 class ImportTests(unittest.TestCase):
+    def test_bare_words(self):
+        for text, words in (('x = "Joint"', ["Joint"]), ('x = ("Table", "Joint")', ["Table", "Joint"]),
+                            ('x = f"import A.{child}Joint"', []), ('x = f"Joint{n}"', ["Joint"]),
+                            ('x = f"import A.{\'Joint\'}"', ["Joint"]), ('x = f"A.{child}Joint" + "Joint"', ["Joint"])):
+            with self.subTest(text):
+                self.assertEqual(sorted(bare_words(ast.parse(text))), sorted(words))
+
     def test_list_has_what_the_generator_writes(self):
         """A new import in the generator needs a line in accept.lean, and a look at the notations it brings."""
         here = Path(__file__).parent
@@ -52,14 +70,14 @@ class ImportTests(unittest.TestCase):
         for file in sorted(here.glob("*.py")):
             if file.name.startswith("test_"):
                 continue
-            for node in ast.walk(ast.parse(file.read_text())):
+            tree = ast.parse(file.read_text())
+            found = [f"CertiFFI.Card.Entry.CallSafety.{word}" for word in bare_words(tree)]
+            for node in ast.walk(tree):
                 if isinstance(node, ast.Constant) and isinstance(node.value, str):
                     names = re.findall(r"^(?:import )?(CertiFFI(?:\.\w+)+)$", node.value, re.M)
-                    names += re.findall(r"import (CertiFFI(?:\.\w+)+)", node.value)
-                    if re.fullmatch(r"[A-Z]\w+", node.value):
-                        names.append(f"CertiFFI.Card.Entry.CallSafety.{node.value}")
-                    names = {n for n in names if (here.parents[2] / (n.replace(".", "/") + ".lean")).is_file()}
-                    (writes if file.name.startswith("write_") else written).update(names)
+                    found += names + re.findall(r"import (CertiFFI(?:\.\w+)+)", node.value)
+            found = {n for n in found if (here.parents[2] / (n.replace(".", "/") + ".lean")).is_file()}
+            (writes if file.name.startswith("write_") else written).update(found)
         # Modules that no generated Paths or Image imports: those of the examples and of interrupted runs, which come
         # after the author's file, those of the checker, and those of the generators for the signer and for examples
         # that stand alone.
