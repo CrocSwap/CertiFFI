@@ -282,12 +282,14 @@ Then `path0.body …` gives the run up to the return, and `Finish.atRet (i := in
 - `rw [addr]` inside the arguments of `path0.body` can fail with "Did not find an occurrence of the pattern", although the term looks the same. State the condition before it as a `have` with the words `path0.after0 image ...`, as in the examples.
 - `maximum recursion depth` with a value that an instruction computes, for example the page of an `adrp`: don't use `congr` or `simp` on the whole register file. State the value as a theorem of its own, for ALL registers and SP, and put it in with `congrArg`:
 
+`PAGE` stands for the value that the `adrp` computes in your program. Write it in hexadecimal, with `#64` at the end. The other numbers in this block are those of our example.
+
 ```lean
 theorem pageValue (g : Vector (BitVec 64) 31) (sp : BitVec 64) :
-    KitL1.addrRelU true (AddressRelative.Adrp.operands ⟨0, 0, 1⟩) (snapRegs (site image 1) g sp 0#4) = 0x400000#64 :=
+    KitL1.addrRelU true (AddressRelative.Adrp.operands ⟨0, 0, 1⟩) (snapRegs (site image 1) g sp 0#4) = PAGE :=
   (show _ = Sail.BitVec.updateSubrange (site image 1) 11 0 0#12 + 0#64 from rfl).trans (by decide +kernel)
 
-have w1 : (path0.after1 image t).g = (path0.after0 image t).g.setIfInBounds 1 0x400000#64 :=
+have w1 : (path0.after1 image t).g = (path0.after0 image t).g.setIfInBounds 1 PAGE :=
   congrArg (fun z => (path0.after0 image t).g.setIfInBounds 1 z) (pageValue _ _)
 ```
 

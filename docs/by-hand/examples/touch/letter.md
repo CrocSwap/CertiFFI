@@ -10,7 +10,7 @@ You asked: "Prove what touch does: it counts seen up, and if slot is not NULL it
 
 **How the values are read.** The first struct has 24 bytes: `len` at 0, `slot` at 8, `seen` at 16, each 64 bits. The second has 24 bytes: `pos` at 0 and `cap` at 8 with 64 bits, `kind` at 16 and `err` at 20 with 32 bits. Lowest byte first. `seen` + 1 is cut to 64 bits: after 2^64 - 1 comes 0.
 
-**Which code.** The 9 instructions of `touch` at 0x410010 in hand.elf, sha256 da7163a419cdc29a35559d205edd114a679a9965fe824804806256dc7ca3dd38. I read the file outside Lean. A copy of the code elsewhere, for example inlined into a caller, is not covered. Lean knows nothing of the C text.
+**Which code.** The 9 instructions of `touch` in hand.elf, at the address that this file gives for it, sha256 da7163a419cdc29a35559d205edd114a679a9965fe824804806256dc7ca3dd38. I read the file outside Lean. A copy of the code elsewhere, for example inlined into a caller, is not covered. Lean knows nothing of the C text.
 
 **The system.** The theorem does not cover a program in a virtual machine, as on many rented servers. The processor, the system, the program and the call must be as listed in docs/MATRIX.md, "What a pass means and assumes". For example: all pages of the code and the data are already in memory, no interrupt is pending when the function is entered, and no debugger is active. I tested no computer against that list.
 

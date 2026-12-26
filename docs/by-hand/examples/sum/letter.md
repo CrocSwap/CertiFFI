@@ -10,7 +10,7 @@ You asked: "Prove that sum returns the sum of the elements of the list."
 
 **How the values are read.** The struct has 16 bytes: `item` at 0 with 64 bits, `count` at 8 and `room` at 12 with 32 bits. Lowest byte first. The function does not look at `room`.
 
-**Which code.** The 13 instructions of `sum` at 0x410000 in array.elf, sha256 50ab5a1ed6595024be91e7473c1442f198ce5977a47935a2a4e8fad7269c01e1. I read the file outside Lean. A copy of the code elsewhere, for example inlined into a caller, is not covered. Lean knows nothing of the C text.
+**Which code.** The 13 instructions of `sum` in array.elf, at the address that this file gives for it, sha256 50ab5a1ed6595024be91e7473c1442f198ce5977a47935a2a4e8fad7269c01e1. I read the file outside Lean. A copy of the code elsewhere, for example inlined into a caller, is not covered. Lean knows nothing of the C text.
 
 **The system.** The theorem does not cover a program in a virtual machine, as on many rented servers. The processor, the system, the program and the call must be as listed in docs/MATRIX.md, "What a pass means and assumes". For example: all pages of the code and the data are already in memory, no interrupt is pending when the function is entered, and no debugger is active. I tested no computer against that list.
 
