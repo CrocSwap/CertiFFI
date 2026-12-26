@@ -49,7 +49,9 @@ ARITH = ("bv_omega | (apply BitVec.eq_of_toNat_eq; simp only [BitVec.toNat_udiv,
 # This text stands in the author file, where the check of its syntax allows no
 # `run_tac`. Two times fail_if_success: a test that leaves the goal as it is.
 # A quotient that stands only inside a counted one goes with it and is not counted.
-_QUOTIENT = "((conv in BitVec.sdiv _ _ => skip); generalize BitVec.sdiv _ _ = {})"
+# generalize can add an unused variable if the pattern is absent. A counted
+# quotient must occur in the goal, so its new variable cannot be cleared.
+_QUOTIENT = "(generalize BitVec.sdiv _ _ = {0}; fail_if_success clear {0})"
 MANY_SIGNED = f"(fail_if_success (fail_if_success ({'; '.join(_QUOTIENT.format(q) for q in ('q1', 'q2', 'q3'))})))"
 # Normalize complementary tests and split each decision once. The split and
 # ring step follow speed-proofs' ring.patch. Keep a failed branch visible here
