@@ -581,7 +581,8 @@ def emit_reduction(plan):
     binders = " ".join(f"{{{v} : List (BitVec {8*a.width})}}" for v, a in zip(s.lists, s.arrays))
     order = ("enter", "back", "stop", "last") if plan.headed else ("skip", "enter", "back", "stop", "last")
     paths = "\n".join(_visit(plan, kind) for kind in order)
-    joins = f"{JOIN}\n" if isinstance(plan.hit, Joined) else ""
+    # A CSEL behind either exit can use a joined test, too.
+    joins = f"{JOIN}\n" if re.search(r"\bjoined(And|Or)\b", paths) else ""
     # A path uses a small part of this budget.
     return f"""set_option linter.unusedVariables false
 set_option maxHeartbeats 400000

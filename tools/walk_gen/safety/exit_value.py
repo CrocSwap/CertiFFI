@@ -144,7 +144,7 @@ class Joined:
         return self.left.leaves + self.right.leaves
 
 
-# The generated file states these only if an exit test is joined.
+# The generated file states these only if one of its paths uses them.
 JOIN = """theorem joinedAnd {c d fl arm n : BitVec 4} {p q : Bool} (first : condHolds c fl = p)
     (second : condHolds d arm = q) (rest : condHolds d n = false) :
     condHolds d (if condHolds c fl then arm else n) = (p && q) := by

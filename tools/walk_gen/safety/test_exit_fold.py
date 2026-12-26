@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 """Search loops: roles, exits and list goals must follow the instructions, not a listing."""
+import re
 import unittest
 
 from ..compose_cases import listing
@@ -8,6 +9,7 @@ from . import exit_witnesses
 from .exit_fold import _value_goal, analyze, emit_reduction
 from .exit_spec import Array, Scalar, Search
 from .exit_value import Joined, Test
+from .stated_names import modules, unstated
 
 NE, EQ = 1, 0
 
@@ -18,9 +20,13 @@ def search(arrays=((1, 0), (1, 1)), bound=2, scalars=(), end=False, result=0, bi
                   bound, end, end and len(arrays) == 2, result, bits, **kw)
 
 
-def plan(ops, abi):
+def plan(ops, abi, names=True):
+    """The analysis. Every text that a test gets this way must state the names that it uses."""
     rows = listing(*ops, encodings=ENCODINGS)
-    return analyze(compose(rows, inputs=abi.inputs), abi)
+    found = analyze(compose(rows, inputs=abi.inputs), abi)
+    if names and (missing := unstated(*modules(rows, found), given=("Demo.f.certified",))):
+        raise AssertionError(f"names that nobody states: {missing}")
+    return found
 
 
 def goal(ops, abi):
@@ -278,7 +284,7 @@ class JoinedTests(unittest.TestCase):
         for leave in (0, 1, 2, 3, 8, 9, 10, 11, 12, 13):
             for under in (1, 3, 12):
                 for back in range(16):
-                    p = plan(joined(self.K, JoinedTests.L(under, 8, back), leave=leave), self.abi)
+                    p = plan(joined(self.K, JoinedTests.L(under, 8, back), leave=leave), self.abi, names=back in (0, 15))
                     hit = exit_witnesses._evaluator(p)
                     for x in (4, 5, 6, 0x80000000, 0x80000001, 0x80000002):
                         first = order(x, keys["k0"])
@@ -325,6 +331,57 @@ class JoinedTests(unittest.TestCase):
         self.assertEqual(text.count("theorem joinedOr"), 1)
         self.assertIn("(datum : ((x == k0) || (x == k1)) = false)".replace("k0", "(key0 s)").replace("k1", "(key1 s)"), text)
         self.assertNotIn("theorem joined", emit_reduction(plan(countdown(), search())))
+
+    def behind(self, *chain, middle=None, leave=EQ, cond=NE):
+        """A CSET behind the exit reads the flags of `chain`. The exit test is `middle`."""
+        ops = joined(*(middle or [self.K]), leave=leave)
+        return [*ops[:-2], *chain, ("csinc", 0, 31, cond, 31, 0), ("ret", 30)]
+
+    def test_joined_only_behind_the_exit(self):
+        nine, L = ("subsImm", 0, 31, 8, 9, 0), JoinedTests.L
+        both = [self.K, L(NE, 8, 4)]
+        for chain, middle, leave, used, shown in (
+                ([nine, L(NE, 8, 4)], None, EQ, "And", "(x != 9#32) && (x != k1)"),
+                ([nine, L(EQ, 8, 0)], None, EQ, "Or", "(x != 9#32) || (x != k1)"),
+                ([nine, L(EQ, 8, 0)], both, EQ, "Or", "(x != 9#32) || (x != k1)")):
+            with self.subTest(used=used, middle=middle):
+                found = plan(self.behind(*chain, middle=middle, leave=leave), self.abi)
+                self.assertEqual(isinstance(found.hit, Joined), middle is not None)
+                text = emit_reduction(found)
+                self.assertIn(f"theorem joined{used} ", text)
+                self.assertEqual(text.count("theorem joinedOr"), 1)
+                self.assertIn(shown, _value_goal(found)[4])
+
+    def test_joined_only_on_the_count_exit(self):
+        ops = [("cbz", 1, 6, 1), ("ldrPost", 0, 4, 0, 8), self.K, ("condBranch", 7, EQ), ("subsImm", 1, 1, 1, 1, 0),
+               ("condBranch", -4, NE), ("subsImm", 0, 31, 2, 9, 0), ("ccmpReg", 0, 3, NE, 2, 4),
+               ("csinc", 0, 31, NE, 31, 0), ("ret", 30), ("movz", 0, 0, 5, 0), ("ret", 30)]
+        found = plan(ops, self.abi)
+        self.assertNotIsInstance(found.hit, Joined)
+        self.assertEqual(emit_reduction(found).count("theorem joinedAnd "), 1)
+        self.assertIn("if ((k0 != 9#32) && (k0 != k1)) then 0#32 else 1#32", _value_goal(found)[4])
+
+    def test_flags_read_twice_behind_the_exit(self):
+        ops = self.behind(("subsImm", 0, 31, 8, 9, 0), JoinedTests.L(NE, 8, 4), ("csinc", 0, 31, EQ, 31, 6))
+        ops[-1:] = [("addShift", 0, 0, 6, 1, 0, 0), ("ret", 30)]
+        text = emit_reduction(plan(ops, self.abi))
+        self.assertIn("joinedAnd (", text)
+        self.assertIn("joinedOr (", text)
+        self.assertEqual(text.count("theorem joined"), 2)
+
+    def test_missing_name_is_seen(self):
+        rows = listing(*self.behind(("subsImm", 0, 31, 8, 9, 0), JoinedTests.L(NE, 8, 4)), encodings=ENCODINGS)
+        texts = modules(rows, analyze(compose(rows, inputs=self.abi.inputs), self.abi))
+        given = ("Demo.f.certified",)
+        self.assertEqual(unstated(*texts, given=given), {})
+        self.assertIn("Demo.f.certified", unstated(*texts))
+        for name in ("joinedAnd", "skipPath", "key1", "Head", "steps", "Input.inside0"):
+            with self.subTest(name=name):
+                cut = [re.sub(rf"\b(theorem|def|abbrev) {re.escape(name)}\b", r"\1 other", t) for t in texts]
+                self.assertNotEqual(cut, texts)
+                self.assertTrue(any(name.split(".")[-1] in n for n in unstated(*cut, given=given)), name)
+        used = texts[1].replace("Exit.pickW", "Exit.pickQ")
+        self.assertIn("Exit.pickQ", unstated(texts[0], used, *texts[2:], given=given))
 
     def test_refusals(self):
         L, bad = JoinedTests.L, []
