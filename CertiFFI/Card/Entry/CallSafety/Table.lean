@@ -72,6 +72,22 @@ theorem uxtw_addr (base x : BitVec 64) (sh : Nat) (hs : sh ≤ 3) :
   · exact append_addr base (x.setWidth 32) 2
   · exact append_addr base (x.setWidth 32) 3
 
+private theorem append_sign (x : BitVec 32) (sh : Nat) (h : x.toNat < 2^31) :
+    (BitVec.append x (0#sh)).signExtend 64 = (BitVec.append x (0#sh)).setWidth 64 := by
+  apply BitVec.signExtend_eq_setWidth_of_msb_false
+  have top : x.msb = false := by rw [BitVec.msb_eq_false_iff_two_mul_lt]; omega
+  exact (BitVec.msb_append (x := x) (y := 0#sh)).trans (by simp [top])
+
+/-- An index of type `int` (SXTW). Below 2^31 its sign bit is clear, so it is the same place as without a sign. -/
+theorem sxtw_addr (base x : BitVec 64) (sh : Nat) (hs : sh ≤ 3) (hx : x.toNat < 2^31) :
+    base + AddSubExtend.regValue (AddSubExtend.kind 6#3) sh x = addr base (2^sh) x.toNat := by
+  have low : (x.setWidth 32).toNat = x.toNat := by
+    rw [BitVec.toNat_setWidth]; exact Nat.mod_eq_of_lt (Nat.lt_trans hx (by decide))
+  have wide : AddSubExtend.regValue (AddSubExtend.kind 6#3) sh x = AddSubExtend.regValue (AddSubExtend.kind 2#3) sh x := by
+    rcases (by omega : sh = 0 ∨ sh = 1 ∨ sh = 2 ∨ sh = 3) with rfl | rfl | rfl | rfl <;>
+      exact append_sign (x.setWidth 32) _ (low ▸ hx)
+  rw [wide, uxtw_addr base x sh hs, low]
+
 theorem uxtx_addr (base x : BitVec 64) (sh : Nat) (hs : sh ≤ 3) :
     base + AddSubExtend.regValue (AddSubExtend.kind 3#3) sh x =
       addr base (2^sh) x.toNat := by

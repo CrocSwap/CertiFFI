@@ -52,10 +52,10 @@ class TableLookup(unittest.TestCase):
     def test_scaled_reads(self):
         for size, tag, extra in ((1, "ldrbReg", ()), (2, "ldrhReg", ()),
                                  (4, "ldrReg", (0,)), (8, "ldrReg", (1,))):
-            for opt in (2, 3):
+            for opt in (2, 3, 6):
                 header = ONE.replace("U8", f"BitVec {8*size}")
                 body = render(header, MASK, (tag, *extra, 2, opt, 1, 1, 0))
-                self.assertIn("uxtw_addr" if opt == 2 else "uxtx_addr", body)
+                self.assertIn({2: "uxtw_addr", 3: "uxtx_addr", 6: "sxtw_addr"}[opt], body)
                 self.assertIn(f"let d1 : BitVec {8*size}", body)
 
     def test_width_and_mask(self):
@@ -77,7 +77,8 @@ class TableLookup(unittest.TestCase):
             (ONE, [MASK, ("addImm", 1, 2, 2, 1, 0), READ], "no proved bound"),
             (ONE, [MASK, ("ldrhReg", 2, 3, 1, 1, 0)], "load width"),
             (ONE, [("ldrbU", 256, 1, 0)], "constant address"),
-            (ONE, [MASK, ("ldrbReg", 2, 7, 0, 1, 0)], "zero-extended"),
+            (ONE, [MASK, ("ldrbReg", 2, 7, 0, 1, 0)], "expected a scalar index"),
+            (ONE.replace("256", "255"), [MASK, ("ldrbReg", 2, 6, 0, 1, 0)], "no proved bound"),
             (ONE, [("strbU", 0, 1, 0)], "read-only"),
             (ONE, [("ldrbU", 0, 1, 1), MASK, READ], "unchanged table base")):
             with self.subTest(reason=reason), self.assertRaisesRegex(Gap, reason):
