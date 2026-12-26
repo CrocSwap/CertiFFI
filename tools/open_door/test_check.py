@@ -130,6 +130,7 @@ class StackTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             elf = Path(folder) / "p.elf"
             elf.write_bytes(program({"one": (0xF81E0FF3, 0xF84207F3, RET),      # str x19, [sp, #-32]!; ldr x19, [sp], #32
+                                     "half": (0xB81F0FF3, 0xB84107F3, RET),     # str w19, [sp, #-16]!; ldr w19, [sp], #16
                                      "last": (0xF8100FF3, RET),                 # -256, the largest distance there is
                                      "zero": (0xF81F0FFF, RET), "zero_back": (0xF84107FF, RET),    # xzr, which has the number of SP
                                      "same": (0xF81F0C21, RET),                 # str x1, [x1, #-16]!
@@ -138,6 +139,9 @@ class StackTests(unittest.TestCase):
             self.assertIn("(stack0 : stackOK t.sp 31)", text)
             self.assertRegex(text, r"\(stack1 : stackOK .*\.sp 31\)")
             self.assertIn("BitVec.ofInt 64 (-32)", text)
+            text = paths.write(elf, "half", [], folder)[1].read_text(encoding="utf-8")
+            self.assertIn("(stack0 : stackOK t.sp 31)", text)
+            self.assertRegex(text, r"\(span0 : SpanAt P .* 4 4\)")
             self.assertIn("BitVec.ofInt 64 (-256)", paths.write(elf, "last", [], folder)[1].read_text(encoding="utf-8"))
             for name in ("zero", "zero_back", "same", "other"):
                 with self.subTest(name), self.assertRaises(ValueError):
