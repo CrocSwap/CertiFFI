@@ -104,7 +104,7 @@ class HookTests(unittest.TestCase):
     def test_an_open_comparison_begins_with_not_passed(self):
         report = dict(self.OPEN, author_errors="Author-errors.txt")
         for more in ({}, dict(exhausted=True), dict(value_goals=None, undecided=True), dict(value_goals=None, program_value="x")):
-            self.assertTrue(matrix.summary({**report, **more}).startswith("NOT PASSED. This run gives no certificate."), more)
+            self.assertTrue(matrix.summary({**report, **more}).startswith("NOT PASSED. This alone doesn't mean that the function has a fault.\n"), more)
         # The other refusals say so themselves, and pass 2 and the way by hand have their own words.
         for other in (dict(attempt=2), dict(status="gap", stage="generate", reason="x"), dict(value_goals=None), dict(first_error="x"),
                       dict(said="x", by_hand=True), dict(wrong_type=["m", "a", "b"])):
@@ -154,6 +154,14 @@ z : Nat
         self.assertEqual(alone.example(*first), "example (k_1 : BitVec 64) (y : BitVec 32) (h_2 : y =\n  1#32) (h_1 : 2 < k_1.toNat) :\n"
                          "    y + 1#32 =\n    y := by\n  sorry\n")
         self.assertEqual(alone.example(*second), "example (y : BitVec 32) :\n    y = 0#32 := by\n  sorry\n")
+
+    def test_every_goal_is_in_the_file(self):
+        with TemporaryDirectory() as tmp:
+            out = Path(tmp)
+            (out / "input.lean").write_text(FILE)
+            (out / "e.txt").write_text("error: X/Author.lean:1:0: unsolved goals\n" + "".join(f"y : BitVec 32\n⊢ y = {i}#32\n\n" for i in range(9)))
+            self.assertEqual(alone.write(out, "e.txt", ["sh", "-c", "echo 'declaration uses `sorry`'", "build", "X"]), alone.FILE)
+            self.assertEqual((out / alone.FILE).read_text().count("\nexample "), 9)
 
     def test_the_layout_gives_the_types(self):
         text = FILE.replace("AAPCS64\n", "AAPCS64\n  struct T size 12 [a : U32 @ 0, b : U32 @ 4, c : U8[4] @ 8]\n").replace("(y : U32 @ x0)", "(t : roStruct T @ x0)")

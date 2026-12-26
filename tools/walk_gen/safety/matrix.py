@@ -1374,7 +1374,7 @@ NOT_THE_END = ("This need not be the end. If the certify line is right, go throu
 
 # Only what is true in every such case: parts of the proof, such as the use of memory, may already be through.
 OPEN_COMPARISON = ("Value goal for pass 2.", "The default proof ran out of its budget.", "The comparison with the model did not finish.")
-NOT_PASSED = ("NOT PASSED. This run gives no certificate. That alone does not mean that the program or the model has a fault.\n")
+NOT_PASSED = "NOT PASSED. This alone doesn't mean that the function has a fault.\n"
 
 
 def summary(report):

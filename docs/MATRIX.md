@@ -1378,7 +1378,7 @@ When Lean reports an unsolved goal, the console can show the remaining expressio
 
 If pass 1 leaves a goal, the tool tries sample inputs on it. If the program and the model differ for one of them, the message shows this input and both values, and you can check them by hand. The input meets the conditions that the certify line states. If none is found, that doesn't show that they agree: a difference for a few inputs out of 2^64 is hardly ever found by trying. The tool does not try inputs for loops with an invariant and for functions that write structs.
 
-A run of pass 2 takes a minute or more. To try a proof faster, use `Goals-alone.lean` in the output folder. It has each open goal alone, with your definitions, and its third line says how to run it. Lean needs a few seconds for it. When the proof works there, copy it into your file and run pass 2. The rules for author files hold for this proof, too. Only that run counts. The file is missing if Lean cannot read the goal in this form.
+A run of pass 2 takes a minute or more. To try a proof faster, use `Goals-alone.lean` in the output folder. It has each open goal alone, with your definitions, and its third line says how to run it. Lean needs a few seconds for it. When the proof works there, copy it into your file and run pass 2. Only that run counts. The rules for author files hold for this proof, too. The file is missing if Lean cannot read the goal in this form.
 
 ### Array example
 

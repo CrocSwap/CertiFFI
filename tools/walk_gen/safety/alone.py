@@ -15,7 +15,6 @@ from .typed_spec import _headers
 
 FILE = "Goals-alone.lean"
 SECONDS = 20
-MOST = 5        # goals in the file
 HEAD = """-- Open goals, each alone, to try a proof quickly. A proof here says nothing about the program: only a run of the tool does.
 -- The rules for author files hold for this proof, too.
 -- Replace a `sorry` by your proof and run this in the repository:  lake env lean FILE
@@ -108,7 +107,7 @@ def write(out, errors, build):
     """The name of the file, or None. `build` is the command that built the author's part."""
     path = out / FILE
     try:
-        found = goals((out / errors).read_text())[:MOST]
+        found = goals((out / errors).read_text())
         if not found or any(":=" in kind for facts, _ in found for _, kind in facts):
             return None
         body = definitions((out / "input.lean").read_text()) + "\n" + "\n".join(example(*x) for x in found)

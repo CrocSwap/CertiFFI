@@ -19,6 +19,10 @@
   stays open in pass 1.
 - Only the way in which Lean looks for the proof has changed. The statements of the certificates and the checks at the
   end are the same, so a pass means what it meant before.
+- **After a failed proof the tool says more.** If pass 1 leaves a goal, the message begins with NOT PASSED. The tool then
+  tries sample inputs and shows one on which the program and the model differ, if it finds one. After pass 2 it shows
+  Lean's first error. A small file, `Goals-alone.lean`, has the open goals alone, so that a proof can be tried in
+  seconds. What counts as a pass has not changed.
 - **Proofs by hand: functions that call memcpy, memset or memcmp.** With `--library` the check accepts a statement that
   assumes what these functions do, in programs linked with `-static`. The first line then says CONDITIONAL and names the
   function. It is not a pass.
