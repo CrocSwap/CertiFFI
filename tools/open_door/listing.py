@@ -354,7 +354,7 @@ def lean(name, pc, words, rows, digest, loose=frozenset()):
     if loose:
         alignment = f"""/-- Nothing is said about the alignment of the loads at the instructions {sorted(loose)}. Every other access has the
 alignment of the library, so `code.aligned` does not hold. -/
-theorem aligned : ((List.range listing.count).all fun i =>
+theorem aligned_except : ((List.range listing.count).all fun i =>
     if i ∈ {sorted(loose)} then width i == 1 else width i == Claim.align (ops i)) = true := by decide +kernel"""
     table = "\n".join(f"  {i:4} {pc + 4*i:#x}  {w:#010x}  {operand(row)}" for i, (w, row) in enumerate(zip(words, rows)))
     return f"""/- Written by tools/open_door/listing.py. Do not edit.

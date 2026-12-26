@@ -111,6 +111,18 @@ class CheckTests(unittest.TestCase):
         self.assertIn("instructions 0 to 1", self.ends(paths.write, self.elf, "f", [2], self.dir / "out"))
 
 
+class StackTests(unittest.TestCase):
+    def test_one_register_on_the_stack_asks_for_the_alignment_of_sp(self):    # str x0, [sp, #8]; ldr x0, [sp, #8]
+        with tempfile.TemporaryDirectory() as folder:
+            elf = Path(folder) / "p.elf"
+            elf.write_bytes(program({"f": (0xF90007E0, 0xF94007E0, RET), "narrow": (0xB9000FE0, RET)}))
+            text = paths.write(elf, "f", [], folder)[1].read_text(encoding="utf-8")
+            self.assertIn("(stack0 : stackOK t.sp 31)", text)
+            self.assertRegex(text, r"\(stack1 : stackOK .*\.sp 31\)")
+            with self.assertRaisesRegex(ValueError, "strU needs an ordinary base"):    # str w0, [sp, #12]
+                paths.write(elf, "narrow", [], folder)
+
+
 class AnyAddressTests(unittest.TestCase):
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
@@ -135,6 +147,7 @@ class AnyAddressTests(unittest.TestCase):
         self.assertEqual(widths, [1, 1])
         self.assertNotIn("theorem aligned : code.aligned", text)
         self.assertIn("if i ∈ [0] then width i == 1", text)
+        self.assertIn("theorem aligned_except :", text)
         self.assertEqual(check.written(self.elf, "w")[1], [4, 1])
         self.assertIn("theorem aligned : code.aligned", check.written(self.elf, "w")[0])
 
