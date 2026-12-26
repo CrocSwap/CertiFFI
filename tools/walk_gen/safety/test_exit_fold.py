@@ -4,6 +4,7 @@ import unittest
 
 from ..compose_cases import listing
 from .compose import ENCODINGS, Gap, compose
+from . import exit_witnesses
 from .exit_fold import _value_goal, analyze, emit_reduction
 from .exit_spec import Array, Scalar, Search
 
@@ -227,3 +228,117 @@ class SearchTests(unittest.TestCase):
         text = emit_reduction(plan(headed(), search()))
         self.assertIn("Exit.headed", text)
         self.assertIn("Exit.headSteps 0 6 8 3 xs.length", text)
+
+
+def joined(*middle, leave=EQ, load=("ldrPost", 0, 4, 0, 8), out=("movz", 0, 0, 1, 0), last=("movz", 0, 0, 0, 0)):
+    """One array of words in X0 with its length in X1. The flags of `middle` decide the exit."""
+    n = len(middle)
+    return [("cbz", 1, n+5, 1), load, *middle, ("condBranch", 5, leave), ("subsImm", 1, 1, 1, 1, 0),
+            ("condBranch", -n-3, NE), last, ("ret", 30), out, ("ret", 30)]
+
+
+def wide_text():
+    """Two texts: leave at the first zero or difference (wcsncmp)."""
+    return [("cbz", 1, 9, 2), ("ldrPost", 0, 4, 0, 3), ("ldrPost", 0, 4, 1, 4), ("subsImm", 0, 31, 3, 0, 0),
+            ("ccmpReg", 0, 3, NE, 4, 0), ("condBranch", 6, NE), ("subsImm", 1, 2, 2, 1, 0),
+            ("condBranch", -6, NE), ("nop",), ("movz", 0, 0, 0, 0), ("ret", 30),
+            ("subsShift", 0, 0, 4, 0, 3, 31), ("csinc", 0, 31, 9, 31, 0), ("ret", 30)]
+
+
+class JoinedTests(unittest.TestCase):
+    """Exit tests of several comparisons: CMP, CMN or TST, then CCMP or CCMN."""
+    K, L = ("subsShift", 0, 0, 2, 0, 8, 31), lambda *a: ("ccmpReg", 0, 3, *a)
+    abi = search(((4, 0),), 1, ((32, 2), (32, 3)))
+
+    def hit(self, *middle, abi=None, **kw):
+        text = goal(joined(*middle, **kw), abi or self.abi)
+        return text.removeprefix("Exit.first (fun x => ").partition(") (fun x => 1#32)")[0]
+
+    def test_two_arrays(self):
+        self.assertIn("Exit.first2 (fun x y => (x == 0#32) || (y != x))",
+                      goal(wide_text(), search(((4, 0), (4, 1)))))
+
+    def test_fallback_decides_and_or(self):
+        L = JoinedTests.L
+        # Fallback 4 sets Z, so it satisfies EQ. Fallback 0 does not.
+        self.assertEqual(self.hit(self.K, L(NE, 8, 4)), "(x == k0) || (x == k1)")
+        self.assertEqual(self.hit(self.K, L(NE, 8, 0)), "(x != k0) && (x == k1)")
+        self.assertEqual(self.hit(self.K, L(EQ, 8, 4), leave=NE), "(x == k0) && (x != k1)")
+        self.assertEqual(self.hit(self.K, L(EQ, 8, 0), leave=NE), "(x != k0) || (x != k1)")
+
+    def test_every_fallback(self):
+        # The formula agrees with the machine for all 16 fallbacks and all supported conditions.
+        def order(a, b):
+            n, z = (a - b) >> 31 & 1, a == b
+            c, v = a >= b, ((a ^ b) & (a ^ a - b)) >> 31 & 1
+            return n << 3 | z << 2 | c << 1 | v
+        from .compare_value import holds
+        keys = {"k0": 5, "k1": 0x80000001}
+        for leave in (0, 1, 2, 3, 8, 9, 10, 11, 12, 13):
+            for under in (1, 3, 12):
+                for back in range(16):
+                    p = plan(joined(self.K, JoinedTests.L(under, 8, back), leave=leave), self.abi)
+                    hit = exit_witnesses._evaluator(p)
+                    for x in (4, 5, 6, 0x80000000, 0x80000001, 0x80000002):
+                        first = order(x, keys["k0"])
+                        flags = order(x, keys["k1"]) if holds(under, first) else back
+                        env = {n: exit_witnesses.Bits(v, 32) for n, v in dict(keys, x=x).items()}
+                        self.assertEqual(bool(hit(env)), holds(leave, flags), (leave, under, back, x))
+
+    def test_chain(self):
+        abi = search(((4, 0),), 1, ((32, 2), (32, 3), (32, 4)))
+        L = JoinedTests.L
+        text = self.hit(self.K, L(NE, 8, 4), ("ccmpReg", 0, 4, NE, 8, 4), abi=abi)
+        self.assertEqual(text, "((x == k0) || (x == k1)) || (x == k2)")
+        text = self.hit(self.K, L(NE, 8, 4), ("ccmpReg", 0, 4, EQ, 8, 4), abi=abi, leave=NE)
+        self.assertEqual(text, "((x == k0) || (x == k1)) && (x != k2)")
+
+    def test_immediate_negative_and_mask(self):
+        self.assertEqual(self.hit(self.K, ("ccmpImm", 0, 7, NE, 8, 4)), "(x == k0) || (x == 7#32)")
+        self.assertEqual(self.hit(self.K, ("ccmnImm", 0, 7, NE, 8, 4)), "(x == k0) || (x == 4294967289#32)")
+        self.assertEqual(self.hit(("addsImm", 0, 31, 8, 1, 0), ("ccmpImm", 0, 7, NE, 8, 4)),
+                         "(x == 4294967295#32) || (x == 7#32)")
+        self.assertEqual(self.hit(("andsImm", 0, 0, 0, 1, 8, 31), JoinedTests.L(EQ, 8, 0), abi=self.abi),
+                         "((x &&& 3#32) == 0#32) && (x == k1)")
+
+    def test_widths_and_signs(self):
+        wide = search(((8, 0),), 1, ((64, 2), (64, 3)))
+        text = self.hit(("subsShift", 1, 0, 2, 0, 8, 31), ("ccmpReg", 1, 3, 13, 8, 0), leave=11,
+                        load=("ldrPost", 1, 8, 0, 8), abi=wide)
+        self.assertEqual(text, "(BitVec.sle x k0) && (BitVec.slt x k1)")
+        byte = search(((1, 0),), 1, ((32, 2), (32, 3)))
+        text = self.hit(("subsImm", 0, 31, 8, 9, 0), ("ccmpImm", 0, 3, 8, 8, 0), leave=9,
+                        load=("ldrbPost", 1, 0, 8), abi=byte)
+        # Fallback 0 has no carry, so it satisfies LS.
+        self.assertEqual(text, "decide (x ≤ 9#8) || decide (x ≤ 3#8)")
+
+    def test_later_uses_judge_the_fallback_again(self):
+        # Fallback 6 satisfies HS and not HI.
+        ops = joined(self.K, JoinedTests.L(NE, 8, 6), leave=2, out=("csinc", 0, 31, 9, 31, 0))
+        text = goal(ops, self.abi)
+        self.assertIn("(fun x => (x == k0) || decide (k1 ≤ x))", text)
+        self.assertIn("if ((x == k0) || decide (x ≤ k1)) then 0#32 else 1#32", text)
+
+    def test_lemmas_only_for_joined_tests(self):
+        text = emit_reduction(plan(joined(self.K, JoinedTests.L(NE, 8, 4)), self.abi))
+        self.assertEqual(text.count("theorem joinedOr"), 1)
+        self.assertIn("(datum : ((x == k0) || (x == k1)) = false)".replace("k0", "(key0 s)").replace("k1", "(key1 s)"), text)
+        self.assertNotIn("theorem joined", emit_reduction(plan(countdown(), search())))
+
+    def test_refusals(self):
+        L, bad = JoinedTests.L, []
+        bad.append((joined(self.K, L(NE, 8, 4), leave=4), "sign or overflow"))
+        bad.append((joined(self.K, L(4, 8, 4)), "sign or overflow"))
+        bad.append((joined(self.K, L(14, 8, 4)), "condition AL"))
+        bad.append((joined(self.K, ("ccmnImm", 0, 0, NE, 8, 4)), "unsupported comparison form"))
+        # A comparison with a negative number alone stays outside.
+        bad.append((joined(("addsImm", 0, 31, 8, 1, 0)), "unsupported comparison form"))
+        # The failed test does not simply pin the last element.
+        bad.append(([("movz", 0, 0, 0, 8), *joined(self.K, L(NE, 8, 4), last=("orr", 0, 0, 8, 0, 31, 0))],
+                    "depends on the last element"))
+        # The count is part of the conditional comparison.
+        ops = joined(self.K, ("ccmpReg", 1, 1, NE, 1, 4))
+        bad.append((ops, "joins the count"))
+        for ops, why in bad:
+            with self.subTest(why=why), self.assertRaisesRegex(Gap, why):
+                goal(ops, self.abi)

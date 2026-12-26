@@ -9,6 +9,7 @@ from dataclasses import dataclass, replace
 import re
 
 from . import flag_value, scalar
+from .compare_value import holds
 from .compose import Gap
 from .loop_memory import SIGNED, access, effective
 
@@ -94,17 +95,73 @@ class Test:
         other = {"le": "lt", "lt": "le", "sle": "slt", "slt": "sle"}[self.rel]
         return Test(other, self.right, self.left)
 
+    def opposite(self):
+        """Prove that self is the Boolean opposite of the negated test."""
+        if self.rel == "eq":
+            return f"(Bool.not_not ({self.left} == {self.right})).symm"
+        if self.rel in ("ne", "nobit"):
+            return "rfl"
+        if self.rel == "bit":
+            return "(Bool.not_not _).symm"
+        lemma = {"le": "notLt", "lt": "notLe", "sle": "notSlt", "slt": "notSle"}[self.rel]
+        return f"(Exit.{lemma} {self.right} {self.left}).symm"
+
     def flip(self, datum):
         """From datum about the negated test, prove the opposite answer for self."""
-        turned = f"(congrArg not {datum})"
-        if self.rel == "eq":
-            return f"(Bool.not_not ({self.left} == {self.right})).symm.trans {turned}"
-        if self.rel in ("ne", "nobit"):
-            return turned
-        if self.rel == "bit":
-            return f"(Bool.not_not _).symm.trans {turned}"
-        lemma = {"le": "notLt", "lt": "notLe", "sle": "notSlt", "slt": "notSle"}[self.rel]
-        return f"(Exit.{lemma} {self.right} {self.left}).symm.trans {turned}"
+        turned, opposite = f"(congrArg not {datum})", self.opposite()
+        return turned if opposite == "rfl" else f"{opposite}.trans {turned}"
+
+    @property
+    def leaves(self):
+        return (self,)
+
+
+@dataclass(frozen=True)
+class Joined:
+    """Two tests joined by CCMP or CCMN. Each side is a Test or joined again."""
+    op: str
+    left: object
+    right: object
+
+    def __str__(self):
+        return f"({self.left} {self.op} {self.right})"
+
+    def negate(self):
+        return Joined("||" if self.op == "&&" else "&&", self.left.negate(), self.right.negate())
+
+    def opposite(self):
+        """De Morgan, from the same statement about each side."""
+        a, b = (f"(show {t} = !{t.negate()} from {t.opposite()})" for t in (self.left, self.right))
+        word, rule = ("and", "not_or") if self.op == "&&" else ("or", "not_and")
+        return (f"((congr (congrArg {word} {a}) {b}).trans "
+                f"(Bool.{rule} {self.left.negate()} {self.right.negate()}).symm)")
+
+    def flip(self, datum):
+        return f"{self.opposite()}.trans (congrArg not {datum})"
+
+    @property
+    def leaves(self):
+        return self.left.leaves + self.right.leaves
+
+
+# The generated file states these only if an exit test is joined.
+JOIN = """theorem joinedAnd {c d fl arm n : BitVec 4} {p q : Bool} (first : condHolds c fl = p)
+    (second : condHolds d arm = q) (rest : condHolds d n = false) :
+    condHolds d (if condHolds c fl then arm else n) = (p && q) := by
+  subst first second
+  cases condHolds c fl
+  · exact rest
+  · rfl
+
+theorem joinedOr {c d fl arm n : BitVec 4} {p q : Bool} (first : condHolds c fl = !p)
+    (second : condHolds d arm = q) (rest : condHolds d n = true) :
+    condHolds d (if condHolds c fl then arm else n) = (p || q) := by
+  subst second
+  rw [first]
+  cases p
+  · rfl
+  · exact rest
+"""
 
 
 _CONDITIONS = {0: ("eq", "eq", False), 1: ("ne", "ne", False), 2: ("hs", "le", True),
@@ -175,6 +232,9 @@ class Flags:
     left: tuple | None = None
     right: tuple | None = None
     roles: tuple | None = None
+    negated: str | None = None   # turns an addition of a constant into a comparison
+    chain: tuple | None = None   # condition, flags before it and fallback of a conditional comparison
+    held: str | None = None      # proof that the state holds the flags of a conditional comparison
 
 
 class Walk:
@@ -221,9 +281,17 @@ class Walk:
 
     def push(self, i, eq, updates):
         """Enter the state after word i with the given register updates."""
-        nxt = f"v{i}"
+        nxt, prev = f"v{i}", self.state
         self.lines += eq
         self.names.append(nxt)
+        if self.flags and self.flags.chain:
+            # The kernel must not compute conditional flags. Carry the proof of what the state holds.
+            held = self.flags.held
+            same = (f"(show {nxt}.fl = some ({prev}.fl.getD 0#4) from rfl).trans "
+                    f"(congrArg some ({flag_value.read_back(held)}))" if self.steps[i].flags_in and
+                    self.p.rows[i].flow == "next" else f"(show {nxt}.fl = {prev}.fl from rfl).trans {held}")
+            self.lines.append(f"have held{i} : {nxt}.fl = some ({self.flags.machine}) := {same}")
+            self.flags = replace(self.flags, held=f"held{i}")
         self.writes.append((f"eq{i}", [r for r, _ in updates]))
         for k, (r, v) in enumerate(updates):
             name = f"w{i}_{r}"
@@ -371,10 +439,11 @@ class Walk:
                 rules += [u for u in used if u not in rules]
         return machine, lemma, expr, facts, rules
 
-    def equation(self, name, machine, lemma, facts, rules, extra=None):
+    def equation(self, name, machine, lemma, facts, rules, extra=None, flags=None):
         prev = self.state
-        out = [f"have {name} := (fun (g : Vector (BitVec 64) 31) (sp : BitVec 64) =>",
-               f"  show _ = {machine} from {lemma}) {prev}.g {prev}.sp"]
+        bind, arg = (" (fl : BitVec 4)", f" {flags}") if flags else ("", "")
+        out = [f"have {name} := (fun (g : Vector (BitVec 64) 31) (sp : BitVec 64){bind} =>",
+               f"  show _ = {machine} from {lemma}) {prev}.g {prev}.sp{arg}"]
         out += [f"rw [{f}] at {name}" for f in dict.fromkeys(facts)]
         if rules:
             out.append(f"simp only [{', '.join(rules)}] at {name}")
@@ -427,8 +496,12 @@ class Walk:
             return
         step = self.steps[i]
         flags = None
+        if t in flag_value.CONDITIONAL:
+            self.join(i, row)
+            return
         if step.flags_out:
             flags = self.produce(i, row)
+            self.flags = None
         if t in ("csel", "csinc", "csinv", "csneg"):
             self.choose(i, row)
             return
@@ -557,8 +630,7 @@ class Walk:
         ext = self.key_extended(row)
         if ext:
             rules = [*rules, f"Exit.keyExt _ {ext[1]} (by decide)"]
-        end = lemma.index(f" = {machine} by ")
-        term = re.sub(r"\bg\b", f"{self.state}.g", re.sub(r"\bsp\b", f"{self.state}.sp", lemma[len("(show "):end]))
+        term = self.machine(machine, lemma)
         self.lines += self.equation(f"z{i}", machine, lemma, facts, rules)
         if t in ("andsImm", "andsShift"):
             value = expr.removeprefix("FlagValue.logical ")
@@ -567,22 +639,64 @@ class Walk:
             key = f"(key{ext[0]} s)"
             b = (f"(BitVec.signExtend 32 {key})", None, None, None, (key, ext[1], 32))
             return Flags(i, width, term, None, self.operand(f[4], 32), b, None)
+        if t == "addsImm" and f[1] == 31 and f[2] < 31 and f[3]:
+            return self.compared(i, width, term, f[2], None, f[3] << (12 * f[4]), add=True)
         if t not in ("subsImm", "subsShift") or t == "subsShift" and (f[1] or f[3]):
             return Flags(i, width, term, None)
         left = f[2] if t == "subsImm" else f[4]
         right = None if t == "subsImm" else f[2]
+        return self.compared(i, width, term, left, right, f[3] << (12 * f[4]) if right is None else None)
+
+    def machine(self, machine, lemma):
+        """The flags as the instruction computes them, over the current state."""
+        term = lemma[len("(show "):lemma.index(f" = {machine} by ")]
+        return re.sub(r"\bg\b", f"{self.state}.g", re.sub(r"\bsp\b", f"{self.state}.sp", term))
+
+    def join(self, i, row):
+        """A conditional comparison: compare if the condition holds, else install constant flags."""
+        t, (sf, rhs, cond, rn, fallback) = row.tag, row.fields
+        before, prev, width = self.flags, self.state, 64 if sf else 32
+        if before is None:
+            self.gap(i, "no comparison reaches this use of the flags")
+        if cond > 13:
+            self.gap(i, "conditional comparison under condition AL")
+        if before.held is None:
+            held = f"held{before.word}_{i}"
+            self.lines.append(f"have {held} : {prev}.fl = some ({before.machine}) := rfl")
+            before = replace(before, held=held)
+        machine, lemma, _, facts, rules = self.substitute(i, row, flag_value.nzcv, flags="fl")
+        now = f"({prev}.fl.getD 0#4)"
+        term = re.sub(r"\bfl\b", lambda _: now, self.machine(machine, lemma))
+        self.lines += self.equation(f"z{i}", machine, lemma, facts, rules, flags=now)
+        right, c = (rhs, None) if t == "ccmpReg" else (None, rhs)
+        if t == "ccmnImm" and not c:
+            self.gap(i, "unsupported comparison form")
+        flags = self.compared(i, width, term, rn, right, c, add=t == "ccmnImm")
+        self.enter(i)
+        self.flags = None
+        self.push(i, [f"have eq{i} : v{i}.g = {prev}.g := rfl"], [])
+        self.lines.append(f"have held{i} : v{i}.fl = some ({term}) := rfl")
+        self.flags = replace(flags, chain=(cond, before, fallback), held=f"held{i}")
+
+    def compared(self, i, width, term, left, right, c, add=False):
+        """Flags of a comparison of X[left] with X[right], or with the constant c if right is None."""
+        negated = None
+        if add:
+            minus = -c % 2**width
+            negated = (f"CompareValue.negate {'(.inr rfl)' if width == 64 else '(.inl rfl)'} "
+                       f"{self.operand(left, width)[0]} {c}#{width} {minus}#{width} (by decide)")
+            c = minus
         roles = None
         a = self.operand(left, width)
         if right is None:
-            c = f[3] << (12 * f[4])
             b = (f"{c}#{width}", None, c, None)
         else:
             b = self.operand(right, width)
-        if width == 64:
+        if width == 64 and not add:
             va = self.regs.get(left)
             vb = constant(b[2]) if right is None else (constant(0) if right == 31 else self.regs[right])
             roles = (va, vb)
-        return Flags(i, width, term, None, a, b, roles)
+        return Flags(i, width, term, None, a, b, roles, negated)
 
     def natural(self, v):
         """The numeric meaning of a count or address, for omega."""
@@ -640,11 +754,33 @@ class Walk:
             return ["  rw [" + ",\n    ".join(rules) + "]", f"  exact {decide}"]
         return answer, prove
 
-    def condition(self, i, cond):
+    def condition(self, i, cond, fl=None):
         """Classify the flags reaching word i as a count or a data test."""
-        fl = self.flags
+        fl = fl or self.flags
         if fl is None:
             self.gap(i, "no comparison reaches this use of the flags")
+        if fl is self.flags and fl.negated and not fl.chain:
+            self.gap(i, "unsupported comparison form")
+        kind, found, proof = self.relation(i, cond, fl)
+        if fl.chain:
+            found, proof = self.both(i, cond, fl, kind, found, proof)
+        return kind, found, f"(congrArg (condHolds {cond}#4) z{fl.word}).trans ({proof})"
+
+    def both(self, i, cond, fl, kind, second, proof):
+        """Join the test of a conditional comparison with the condition it stands under."""
+        under, before, fallback = fl.chain
+        other, first, given = self.condition(i, under, before)
+        if "count" in (kind, other):
+            self.gap(i, "one conditional comparison joins the count with a data test")
+        given = f"(congrArg (condHolds {under}#4) ({flag_value.read_back(before.held)})).trans ({given})"
+        rest = holds(cond, fallback)
+        if rest:
+            given, first = f"({given}).trans {first.opposite()}", first.negate()
+        return (Joined("||" if rest else "&&", first, second),
+                f"joined{'Or' if rest else 'And'} ({given}) ({proof}) (by decide +kernel)")
+
+    def relation(self, i, cond, fl):
+        """The meaning of a condition right after one comparison, whatever condition it stands under."""
         if fl.logical:
             if cond not in (0, 1):
                 self.gap(i, "only the zero test of a logical result is supported")
@@ -652,21 +788,21 @@ class Walk:
             proof = f"FlagValue.logicalZero {fl.logical}"
             if cond:
                 test, proof = test.negate(), f"congrArg not ({proof})"
-            return "data", test, f"(congrArg (condHolds {cond}#4) z{fl.word}).trans ({proof})"
+            return "data", test, proof
         if fl.roles:
             found = self.count(i, cond, *fl.roles)
             if found:
                 rule = _CONDITIONS[cond][0]
-                start = (f"(congrArg (condHolds {cond}#4) z{fl.word}).trans "
-                         f"((Exit.{rule}64 {fl.roles[0].wide} {fl.roles[1].wide}).trans ?_)")
-                return "count", found, start
+                return "count", found, f"(Exit.{rule}64 {fl.roles[0].wide} {fl.roles[1].wide}).trans ?_"
         if fl.left is None:
             self.gap(i, "unsupported comparison form")
         try:
             test, proof = compare(cond, fl.left, fl.right, fl.width)
         except ValueError as exc:
             self.gap(i, str(exc))
-        return "data", test, f"(congrArg (condHolds {cond}#4) z{fl.word}).trans ({proof})"
+        if fl.negated:
+            proof = f"(congrArg (condHolds {cond}#4) ({fl.negated})).trans ({proof})"
+        return "data", test, proof
 
     def visits(self):
         """Sample visits (index, length) that satisfy everything this path has decided."""
@@ -699,14 +835,14 @@ class Walk:
         word = str(truth).lower()
         if t == "jump":
             self.enter(i)
-            self.push(i, [f"have eq{i} : v{i}.g = {prev}.g := rfl"], [])
             self.flags = None
+            self.push(i, [f"have eq{i} : v{i}.g = {prev}.g := rfl"], [])
             return
         if t == "condBranch":
             cond = f[-1]
             kind, found, proof = self.condition(i, cond)
             goal = f"have guard{i} : ∃ fl, {prev}.fl = some fl ∧ condHolds {cond}#4 fl = {word} := by"
-            head = f"  refine ⟨{self.flags.machine}, rfl, ?_⟩"
+            head = f"  refine ⟨{self.flags.machine}, {self.flags.held or 'rfl'}, ?_⟩"
             if kind == "count":
                 self.settle(i, truth, found)
                 self.lines += [goal, head, f"  refine {proof}", *found[1](truth)]
@@ -810,6 +946,8 @@ class Walk:
         sources = sorted({r for r in (rn, rm) if r != 31})
         facts = [self.fact(r) for r in sources]
         flags = f"({prev}.fl.getD 0#4)"
+        if self.flags.chain:
+            proof = f"(congrArg (condHolds {cond}#4) ({flag_value.read_back(self.flags.held)})).trans ({proof})"
         machine, lemma = flag_value.operation(i, row, "g", {r: f"g[{r}]" for r in sources},
                                               flags=flags, sp="sp")
         self.lines += self.equation(f"q{i}", machine, lemma, facts, [])
