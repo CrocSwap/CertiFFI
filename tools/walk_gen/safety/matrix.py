@@ -1156,6 +1156,20 @@ def has_facts(goals):
     return any(not line.startswith(("⊢", " ", "case ", "In certify ", NO_LINK)) for line in goals.splitlines())
 
 
+FALSE = ("A goal is just `False`. Often this means one of two things. Either the code and the model give different results in "
+         "this case: compute both for one input and compare. Or this case cannot happen: then prove that")
+
+
+def false_goals(goals):
+    """What to do with a goal that is just `False`, or "" if there is none. It names the facts only if each such goal has some."""
+    above, listed = [], set()
+    for line in goals.splitlines():
+        if line == "⊢ False":
+            listed.add(has_facts("\n".join(above)))
+        above = [] if line.startswith("⊢ ") else [*above, line]
+    return FALSE + (" from the facts listed with the goal." if listed == {True} else ".") if listed else ""
+
+
 def low_links(goals, detail, narrow):
     """Say above each goal how a full register belongs to the argument that is its low part, if the goal needs it.
 
@@ -2472,7 +2486,7 @@ def _summary(report):
                 cut = (f"\nThe goals above are cut in the middle: one can end too early or be missing. {report['goals_cut']} in the "
                        "output folder has all of it." if report.get("goals_cut") else "")
                 null = report.get("structs", {}).get("null_goals")
-                return label + "\n" + report["value_goals"] + (f"\n{null}" if null else "") + cut + more + also
+                return label + "\n" + report["value_goals"] + "".join(f"\n{x}" for x in (null, false_goals(report["value_goals"])) if x) + cut + more + also
             if report.get("program_value"):
                 return ("The comparison with the model did not finish. This decides nothing: the model can be right or wrong. "
                         "Check the model against the value that the program computes, or supply a proof in pass 2.\n" + report["program_value"] + also)

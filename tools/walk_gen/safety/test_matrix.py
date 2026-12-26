@@ -2662,6 +2662,22 @@ certify Demo.get (p : roTable U8 @ x0 fixed 2) returns U32 @ x0 frame 0 keeps ab
                     self.assertTrue(proof.endswith(") STATE)"))
 
 
+class FalseGoalTests(unittest.TestCase):
+    def test_what_to_do_with_it(self):
+        plain, facts = matrix.FALSE + ".", matrix.FALSE + " from the facts listed with the goal."
+        for goals, said in (("⊢ False", plain), ("case none\n⊢ False", plain), ("x : BitVec 64\nh : x = 0#64\n⊢ False", facts),
+                            # The facts of another goal do not count.
+                            ("h : x = 0#64\n⊢ x = 1#64\n⊢ False", plain), ("h : x = 0#64\n⊢ False\n⊢ False", plain),
+                            ("⊢ x = 1#64", ""), ("⊢ False = p", ""), ("h : False\n⊢ x = 1#64", "")):
+            with self.subTest(goals=goals):
+                self.assertEqual(matrix.false_goals(goals), said)
+
+    def test_in_the_message(self):
+        report = dict(status="command_failed", stage="Author", attempt=1, abi="scalar", value_goals="⊢ False", pass2="Author-pass2.lean")
+        self.assertIn(f"\n⊢ False\n{matrix.FALSE}.\nAuthor-pass2.lean", summary(report))
+        self.assertNotIn(matrix.FALSE, summary({**report, "value_goals": "⊢ 1 = 2"}))
+
+
 class ExclusiveOrTests(unittest.TestCase):
     def test_not_of_exclusive_or(self):
         """EON: `~(a ^ b)` has its own attempt, after the two that close most goals. Only a real run shows that Lean takes it."""
