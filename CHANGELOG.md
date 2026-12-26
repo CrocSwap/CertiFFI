@@ -16,6 +16,9 @@
   `SMULH`, `EON` and `SUB` with a widened register are still refused. Loads and stores that move the pointer first,
   such as `LDR X2, [X1, #8]!`, have their proofs now, but no kind of function accepts them yet.
   Functions that write a struct still refuse `UDIV` and `SDIV`.
+- **Byte loads and stores with a 32-bit index**: `LDRB W0, [X0, W1, UXTW]` in table lookups, and `STRB` with the same kind
+  of address into the array of bytes that a field of a struct points to. Compilers write them for a `uint32_t` index. In
+  that array an index that the store widens with its sign (`SXTW`) is still refused.
 - **The tool can now check functions that write one struct, but it does not call the result a pass yet.** The function
   may read and change the fields, take numbers and return a number. It may also store single bytes in one array of bytes
   that a field of the struct points to. It may have branches, but no loop, call or stack frame, and only one struct

@@ -614,6 +614,8 @@ certify Demo.buf_put (b : rwStruct Buf @ x0) (d : rwArray U8 @ b.data length b.c
 
 In the model the array `d` is a list, and `d.set i c` is `d` with `c` at place `i`, counted from 0. The model gets the array after the struct and gives it back as the last part of its result. The result then also says that at the return `d` holds what the model says: here, if the buffer is not full, the byte at place `len` is `c`, and all others are as before. So a function that stores the byte at another place in `d` is refused. Everything outside the struct and `d` stays. **The result does not say that the memory is there.** The length comes from the field `cap`. If the array is shorter than `cap` says, the function may write past its end, and no message finds that. If `len` is above `cap`, this function also writes outside, so the condition behind `requires` is needed. `disjoint b d` must stand there: for calls in which the array and the struct overlap nothing is said. The place in the array (here `len`) must be a field or an argument, with the value that it had at the call. The address and the length of the array must be fields of the struct. Not supported: loads from the array, elements other than U8, a second array, and `or null` together with an array.
 
+The place may be a 64-bit number, such as `size_t`, or an unsigned 32-bit number, such as a `uint32_t` field. A place of type `int` is refused if the compiler widens it with its sign in the store (`SXTW`).
+
 ### If a write is refused
 
 | The message says | What to do |
