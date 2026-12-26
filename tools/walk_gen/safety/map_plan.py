@@ -223,7 +223,7 @@ def analyze(p, a):
     need(p.writes <= set(range(18)), "a preserved register is written")
     for i, row in enumerate(p.rows):
         need(row.tag not in ("ldrbReg", "strbReg") or row.fields[1:3] == (3, 0), "this form of the byte access (SXTX, or LSL #0 written out) is not "
-             "supported in a loop that writes an array. Compilers do not write it", i)
+             "supported in a loop that writes an array", i)
     need(sk.kind in ("countdown", "count-up", "pointer-end") and
          abs(sk.step) in ((a.size,) if sk.kind == "pointer-end" else (1, a.size)),
          "expected a count that moves by one, or a pointer or byte offset that moves by one element", sk.head)

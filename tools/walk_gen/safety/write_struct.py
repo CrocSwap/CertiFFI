@@ -506,7 +506,7 @@ class Memory(Loads):
             raise gap(f"the store takes the index into {a.name} from a 32-bit number with a sign. This is not supported yet. An unsigned index, such as "
                       "size_t or uint32_t in C, avoids it")
         if option not in (2, 3) or shift:
-            raise gap(f"the store into {a.name} uses a form of the index (SXTX, or LSL #0 written out) that is not supported. Compilers do not write it")
+            raise gap(f"the store into {a.name} uses a form of the index (SXTX, or LSL #0 written out) that is not supported")
         if place is None:
             raise gap(f"nothing is known about x{rm}, which is the index into {a.name}. If it is an argument, declare it in the header, for example "
                       f"(i : U64 @ x{rm})")

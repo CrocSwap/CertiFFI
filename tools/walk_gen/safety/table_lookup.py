@@ -71,10 +71,15 @@ def _access(i, row, table, values, bounds):
             reject("constant address outside declared elements")
         return str(off // size), "decide", "rfl"
     rm, opt, shift = loop_memory._index(row)
-    if 1 << shift != size or opt not in (2, 3, 6) or rm not in values:
-        reject("expected a scalar index scaled by the element width")
+    if rm not in values:
+        reject(f"the index into the table comes from x{rm}, and x{rm} does not hold a number here. "
+               "It can hold, for example, the address of the table")
+    if opt not in (2, 3, 6):
+        reject("this form of the index into the table (SXTX) is not supported")
+    if 1 << shift != size:
+        reject(f"one step of the index moves the address by {1 << shift}, and an element of the table has {size} bytes. This is not supported yet")
     if opt == 6 and table.extent > 2**31:
-        reject("a signed 32-bit index cannot reach all declared elements")
+        reject(f"the table has more than {2**31} elements. An index of type int cannot reach all of them")
     x = values[rm]
     bound = bounds.get(rm)
     if opt == 2 and 2**32 <= table.extent:
