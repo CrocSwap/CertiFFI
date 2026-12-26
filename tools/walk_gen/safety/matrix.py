@@ -16,7 +16,7 @@ import time
 from . import (call_graph, certification, divide_value, elfwords, exit_spec, flags, known_call, linked, map_spec,
                map_witnesses, record_spec, request_text, result_regs, sign_tests, step_limit, struct_spec, struct_text,
                struct_witnesses, table_spec, typed_spec, user_text, value_loop, value_tactic, value_trace, wraps,
-               write_spec)
+               write_run, write_spec)
 from . import interrupted as interrupts
 from .loop_memory import EXTENDS_PRE
 from .certification import form
@@ -1228,7 +1228,7 @@ def loop_goals(detail):
 
 def summary(report):
     result = _summary(report)
-    if report["status"] != "pass" and "request" in report:
+    if report["status"] not in ("pass", write_run.PROVISIONAL) and "request" in report:
         result += "\n" + request_text.block(report["request"], False).rstrip("\n")
     if report.get("preview"):
         label = "Value loop" if report["status"] == "pass" else "Candidate value loop (unproved)"
@@ -1237,7 +1237,6 @@ def summary(report):
 
 
 # The guide holds the full list. `At` in the theorem is the exact condition.
-# DRAFT (D4271): the words wait for review-citable-ccbd and Doug.
 INTERRUPTED = (
     "for more than the certificate: a GB10 core under Linux at EL2, declared memory in "
     "ordinary RAM with no second mapping of a writable byte, no instruction "
@@ -2278,6 +2277,8 @@ def open_goal(report):
 
 
 def _summary(report):
+    if report.get("abi") == "structwrite":
+        return write_run.summary(sys.modules[__name__], report)
     status, stage = report["status"], report["stage"]
     if status == "pass":
         return passed(report)
@@ -2678,6 +2679,8 @@ def run_case(elf, source_file, attempt, out, ns, gen, result):
         line = request_text.misplaced(text)
         require(not line, f"author file line {line}: a line with {request_text.MARK} belongs to the request, and the "
                 "request stands at the top of the file, from line 1 on and without a gap")
+        if write_run.declared(text):
+            return write_run.run(sys.modules[__name__], elf, source_file, text, attempt, out, ns, gen, result)
         if struct_spec.declared(text):
             # Decided before the header is read, so that a refused header names its function too.
             result["structs"] = dict(function=struct_text.function(text))
@@ -2922,7 +2925,8 @@ def run_case(elf, source_file, attempt, out, ns, gen, result):
             reason = f"Generation stopped before checking the value proof. {reason}"
             if isinstance(exc, Gap) and len(result.get("symbols", ())) == 1:
                 try:
-                    reason += narrow_count(text, elfwords.read(elf, names)[1][name][1])
+                    fn, = result["symbols"]
+                    reason += narrow_count(text, elfwords.read(elf, [fn])[1][fn][1])
                 except (OSError, ValueError):
                     pass  # Only an explanation is missing.
         result.update(status=status, reason=reason)
@@ -2956,7 +2960,7 @@ def prepare_folder(folder, out):
         require(folder.is_dir(), "expected a generated source directory")
         require(not subprocess.check_output(["git", "ls-files", "-z", "--", str(folder)]),
                 "refusing to move tracked sources")
-        allowed = {"Author.lean", "Gen/Paths.lean", "Gen/Image.lean", "Gen/Cases.lean", "Gen/Witnesses.lean"}
+        allowed = {"Author.lean", "Gen/Paths.lean", "Gen/Image.lean", "Gen/Cases.lean", "Gen/Witnesses.lean", "Gen/Types.lean", "Gen/Proof.lean"}
         for path in folder.rglob("*"):
             name = path.relative_to(folder).as_posix()
             require(not path.is_symlink() and ((name == "Gen" and path.is_dir()) or
@@ -3032,11 +3036,15 @@ def main():
             require(digest(path) == digest(out/(module+".lean")) == expected, "generated file changed")
         if result["status"] == "pass":
             # Once more with the path of the command line, whatever run_case did with its own.
-            require(user_text.files(opts.author, out, ns, opts.attempt, result["proofs"]) == result["author"],
-                    "the author file changed")
+            again = (digest(opts.author) if result.get("abi") == "structwrite" else
+                     user_text.files(opts.author, out, ns, opts.attempt, result["proofs"]))
+            require(again == result["author"], "the author file changed")
         require(inventory(elf, user, out, "after") == before, "source or inputs changed")
         if note and result["status"] == "pass":
             result["wraps"] = note()
+        if result["status"] == "pass" and result.get("abi") == "structwrite":
+            # Only here, after every check: a form that is not fully reviewed ends with a status of its own.
+            result["status"] = write_run.PROVISIONAL
     except Exception as exc:
         result.update(status="error", reason=f"{type(exc).__name__}: {exc}")
     finally:
@@ -3048,13 +3056,16 @@ def main():
                 if child.is_dir() and not any(child.iterdir()):
                     child.rmdir()
         lock.close()
-        if result["status"] != "pass":
+        if result["status"] not in ("pass", write_run.PROVISIONAL):
             # A late failure must not leave an entry that reads like a certificate.
             result.pop("accepted", None)
             (out/"acceptance.log").unlink(missing_ok=True)
-        write_json(out/"result.json", result)
+        # `accepted` stays a sign of a pass, also for a script that does not look at the status.
+        provisional = result["status"] == write_run.PROVISIONAL
+        write_json(out/"result.json", {"checked" if provisional and k == "accepted" else k: v for k, v in result.items()})
     print(summary(result))
-    return int(result["status"] != "pass")
+    # 2 is a wrong option. A script that waits for 0 does not take a provisional result for a pass.
+    return {"pass": 0, write_run.PROVISIONAL: 3}.get(result["status"], 1)
 
 
 if __name__ == "__main__":

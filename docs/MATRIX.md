@@ -18,6 +18,7 @@ Each row shows the arguments and return clause after `certify Demo.symbol`. Use 
 | [Value-dependent loop](#value-dependent-loops) | Scalar arguments, optionally preceded by one counted read-only array, then `returns x0` | `loop (lo hi) invariant (…)` followed by `decreases (…)` |
 | [Fixed table](#fixed-read-only-tables) | `(t : roTable U8 @ x1 fixed 16) (x : U @ x0) returns x0` | None |
 | [Struct behind a pointer](#structs-behind-pointers-read-only), read only | `(t : roStruct Token @ x0 or null) (n : U32 @ x1) returns U32 @ x0`. One or more structs, then numbers | None. Declare Token in the layout |
+| [Struct that the function writes](#functions-that-write-one-struct) | `(q : rwStruct Quota @ x0) returns U32 @ x0`. Exactly one struct pointer. Numbers may stand before or after it. New form, not fully reviewed: its result is `PROVISIONAL`, not `PASS` | None. Declare Quota in the layout |
 | Records with selector | `(rows : roArray Row @ x0 length x1) (k : U32 @ x2) returns x0` | Declare Row in the layout |
 | Compare or search, may stop early | `(a : roArray U8 @ x0 length x2) (b : roArray U8 @ x1 length x2) returns U32 @ x0`. One or two arrays, then scalars. See [Searches that stop early](#searches-that-stop-early) | None. Leave out the `loop` clause |
 | [Element-wise write](#element-by-element) | `(dst : rwArray U8 @ x0 length x2) (src : roArray U8 @ x1 length x2) returns void disjointOrSame dst src` | None |
@@ -271,7 +272,7 @@ Every offset and the stride must be multiples of the corresponding field size. P
 
 ## Structs behind pointers, read only
 
-Use `roStruct` for a function that gets the address of a struct, reads fields and returns one number. Branches are fine. Loops, calls, a stack frame and writing are not supported. We have tested this with small functions only: in C, compiled with gcc and clang, and five in Rust, compiled with `rustc -C opt-level=2`. With gcc -O2 these passed, among others: the sum of two array elements, a test whether a point `x`, `y` lies in a rectangle (four conditions, compiled to branches), the sum over three pointers that may each be NULL, and a function on a struct with 64 fields and 65536 bytes. One function that rounds up to a multiple of 4 passed in pass 2 with a short proof. The Rust functions return a field behind an `Option<&Token>`, multiply the difference of two fields by a number, add a field of two `Option<&Token>`, test whether a point lies in a rectangle (four conditions joined by `&&`), and the same for a box (six conditions). A larger function can still be too much for the tool, for example one Rust function with eight conditions joined by `&&`, see [If it is refused](#if-it-is-refused). The Rust run with six conditions took 8 minutes on our GB10, the other four took 2 to 4 minutes each. They used about 8 GB of memory, so use a computer with more than 8 GB.
+Use `roStruct` for a function that gets the address of a struct, reads fields and returns one number. Branches are fine. Loops, calls and a stack frame are not supported. For a function that writes a struct see [Functions that write one struct](#functions-that-write-one-struct). That form is not fully reviewed: its result is `PROVISIONAL`, not `PASS`. We have tested the read-only form with small functions only: in C, compiled with gcc and clang, and five in Rust, compiled with `rustc -C opt-level=2`. With gcc -O2 these passed, among others: the sum of two array elements, a test whether a point `x`, `y` lies in a rectangle (four conditions, compiled to branches), the sum over three pointers that may each be NULL, and a function on a struct with 64 fields and 65536 bytes. One function that rounds up to a multiple of 4 passed in pass 2 with a short proof. The Rust functions return a field behind an `Option<&Token>`, multiply the difference of two fields by a number, add a field of two `Option<&Token>`, test whether a point lies in a rectangle (four conditions joined by `&&`), and the same for a box (six conditions). A larger function can still be too much for the tool, for example one Rust function with eight conditions joined by `&&`, see [If it is refused](#if-it-is-refused). The Rust run with six conditions took 8 minutes on our GB10, the other four took 2 to 4 minutes each. They used about 8 GB of memory, so use a computer with more than 8 GB.
 
 **1. The function.** Save this as `token.c` in your input directory and build it there, on an AArch64 Linux machine.
 
@@ -441,7 +442,7 @@ What to do about some of the messages:
 | `t can be 0 here, and the code loads from it` | The code does not test for NULL. Remove `or null` if the caller must not pass 0. Otherwise the function has a bug. |
 | `in no field of Token` | Declare the missing field. If those bytes are padding, the compiler loads more than your source names. Try another compiler or `-O1`. |
 | `but Token has only 24 bytes` | Check the size. If it is right, the code reads outside the struct. Do not make the size larger to get a pass. |
-| `the code writes` | This form is only for functions that read. |
+| `the code writes` | This form is only for functions that read. If the function writes one struct, see [Functions that write one struct](#functions-that-write-one-struct). The result there is `PROVISIONAL`, not `PASS`. |
 | `the address comes from field` | The function follows a pointer stored in the struct. If you can, pass the inner struct as an argument of its own. |
 | `extends its sign` | The code widens a signed field. Try to return the narrow value and widen it in the caller. |
 | `one register receives bytes` | The compiler loads several fields at once. In Rust, `==` on a struct often does this. gcc can also join comparisons of single fields. Declare one wider number field over these bytes, as described above for bit fields, if it is not larger than the alignment of the struct. Or try `-O1` or another compiler. |
@@ -474,6 +475,183 @@ A register has no sign. If the caller reads x0 as signed, compare the model with
 **Not for inlined copies.** Compilers often inline a small function like this one. A copy of the function elsewhere is not covered, for example where the compiler has inlined it into a caller or made a variant of its own.
 
 All conditions under [What a pass means and assumes](#what-a-pass-means-and-assumes) apply as well. For example, programs inside a virtual machine are not covered.
+
+## Functions that write one struct
+
+Use `rwStruct` for a function that gets the address of one struct and changes its fields. The struct may be any argument in X0 to X7. The function may read fields, take numbers as further arguments and return a number. Branches are fine. Loops, calls, a stack frame and a second struct pointer, also a read-only one, are not supported. Read [Structs behind pointers, read only](#structs-behind-pointers-read-only) first: the build, the layout, the `struct` line and the assertion lines work as there, with two differences. A 64-bit result is written `returns U64 @ x0`, not `returns x0`. And if a field has its source name in quotes, the assertion lines use your own name for it. Put the name of your source there before you compile them.
+
+**The result of this form is not a pass.** If the proof succeeds, the message begins with `PROVISIONAL`, not with `PASS`, and the tool ends with exit code 3, not 0. If the tool's check works as intended, Lean checks the proof, as it does for a pass. But the form is new, and its check is not fully reviewed. Until it is, the tool calls no result of it a pass. Three parts of the check have been examined only by their author: how it reads your author file, how it treats two files that the tool writes itself, and the part that runs the steps of the check one after the other. A fault there could make the result speak about another claim or another model than the ones in your file, or let a result through whose proof was not checked in full. So compare the claim and the model in the message with your author file. That finds some such faults, not all. One other reader has examined the claim and its rules in the library. In the tool, this reader has examined most of the parts that write the proof, and those that look for the example call and write the message. The rest of the tool's code for this form has been examined only in part. No version of the tool will say `PASS` for this form before a person has read the parts that only their author has examined so far. That reading is needed. It may not be all that is needed.
+
+**What to do with the result.** What Lean has checked is the same kind of claim as for a pass. What is missing is the full review of the tool around it, and nothing that you do replaces that. Compare four things yourself: the claim and the model with your author file, the model with what the function should do, the `struct` line with your type, and the conditions in the message with your callers. Where only a pass counts, for example in an automatic test, do not count exit code 3 as success. Tell others that the result is provisional.
+
+For a call that meets the conditions and is not interrupted, a provisional result says two things about memory at the return:
+
+- **What is written.** Every field in the `struct` line has the value that your model gives. This includes the fields that the model leaves alone: they have their old value.
+- **What stays.** The call itself changes no other byte that the program can read. This includes the padding of the struct and everything outside it, except an array that the certify line names (see [If a field points to an array](#if-a-field-points-to-an-array)).
+
+**1. The function.** This C function takes one from a quota. If the limit is reached, it counts the refusal. Save it as `quota.c` and build it with `gcc -O2 -static -no-pie -o quota.elf quota.c`.
+
+```c
+#include <stdint.h>
+
+typedef struct { uint32_t used; uint32_t limit; uint64_t refused; } Quota;
+
+int quota_take(Quota *q) {
+  if (q->used >= q->limit) { q->refused++; return 0; }
+  q->used++;
+  return 1;
+}
+int main(void) { return 0; }
+```
+
+**2. The author file.** Save this as `QuotaTake.lean`.
+
+```lean
+--| Take one from the quota and return 1. If the limit is reached, count the refusal and return 0.
+layout Demo from image using AAPCS64
+  struct Quota size 16 [used : U32 @ 0, limit : U32 @ 4, refused : U64 @ 8]
+def quotaTake (q : Quota) : BitVec 32 × Quota :=
+  if q.limit ≤ q.used then (0, q.with_refused (q.refused + 1))
+  else (1, q.with_used (q.used + 1))
+certify Demo.quota_take (q : rwStruct Quota @ x0) returns U32 @ x0 frame 0 keeps abi models quotaTake
+```
+
+- **The new value of the struct.** `q.with_used v` is `q` with the value `v` in the field `used`. All other fields are as in `q`. The tool makes one such `with_` for each field of the `struct` line. For two fields write one behind the other: `(q.with_used 0).with_refused 0`. If nothing changes, the model gives `q` back.
+- **Old and new values.** In the model, `q` is always the struct as it was at the call. C reads the new value after a store, Lean does not. For `q->used++; q->refused = q->used;` write `(q.with_used (q.used + 1)).with_refused ((q.used + 1).setWidth 64)`.
+- **Arguments and return value.** The model gets its arguments in the order of the certify line. Number arguments are U8, U16, U32 or U64. For an `int32_t` write U32. If the function also returns a number, the model gives a pair: first the number, then the struct. Its type is `BitVec 32 × Quota`. In the certify line write `returns U32 @ x0`, or U8, U16 or U64. A C `int` is U32 here, because a register has no sign. For a function without a result write `returns void`. The model then gives only the struct: `def f (q : Quota) : Quota := ...`. The tool then checks no result. If your function returns an error code, declare it.
+- **Numbers wrap.** `q.used + 1` has 32 bits, as in the code. After 4294967295 comes 0, in the model and in the program. The message does not warn you about this.
+
+**3. The check.** Run it as in [step 4 of the read-only form](#structs-behind-pointers-read-only), with `quota.elf` and `QuotaTake.lean`. This run took 109 seconds on one core of our GB10.
+
+**4. What comes out.** If the proof succeeds, the message begins with `PROVISIONAL  Demo.quota_take.certified`, and the exit code is 3. The name still ends in `.certified`. That is the name of the theorem, not a verdict. Code 1 means refused or failed, code 2 wrong options. The message then shows your claim and your model. It also gives a limit on the number of instructions, and a part on interrupted calls. In two places it says:
+
+```text
+When a call that meets the conditions returns without an interruption, q holds what the model says. The call itself changes no other byte that the program can read, also not the bytes of q that are in no field. If a field of your type lies there, or behind the 16 bytes of the `struct` line, this check does not say whether the function should have set it.
+...
+- The caller must supply for q (x0): the address of 16 bytes that the program can read and write, of ordinary memory, a multiple of 8, ending at or below 2^55. Each byte must be readable by the program at one address only, apart from tagged forms, and hold no page-table entries. 0 is not allowed: for q = 0 nothing is said. For an address that does not meet these conditions nothing is said.
+```
+
+All 16 bytes must be writable, also the field `limit`, which this function only reads. At the end stand the assertion lines for C and Rust. Compile them with your source, see step 6 of the read-only form.
+
+**The assertion lines do not find a field that you left out.** Compare the `struct` line with your type yourself, field by field. If a field is missing there, the message says that the function leaves its bytes alone. It does not tell you that a field lies there.
+
+### NULL: a function that clears a flag
+
+```c
+typedef struct { uint64_t id; uint8_t active; uint32_t uses; } Session;
+
+void session_close(Session *s) {
+  if (!s) return;
+  s->active = 0;
+}
+```
+
+```lean
+--| Mark the session as not active. If there is no session (NULL), do nothing.
+layout Demo from image using AAPCS64
+  struct Session size 16 [id : U64 @ 0, active : U8 @ 8, uses : U32 @ 12]
+def sessionClose : Option Session → Option Session
+  | none => none
+  | some s => some (s.with_active 0)
+certify Demo.session_close (s : rwStruct Session @ x0 or null) returns void frame 0 keeps abi models sessionClose
+```
+
+For a file of your own, add `#include <stdint.h>` and a `main` as in `quota.c`. With `or null` the model gets an `Option` and gives one back: `none` for NULL, `some` for a struct. It must give `none` for `none` and `some` for `some`, because a function cannot make a struct out of NULL. With a return value the type is `BitVec 32 × Option Session`, and the NULL case is, for example, `(0, none)`. For NULL the result says that the call changes no byte. Without `or null` it says nothing about calls with NULL. Bytes 9 to 11 are padding. The call does not change them. The message has a WARNING here: for `sessionClose` it shows only your own text, not how Lean reads it, because Lean rewrites a `match`. This is a limit of the tool. It does not mean that a fault was found in the model. Check the brackets in your text yourself.
+
+### Rust: a statistic
+
+```rust
+#[repr(C)]
+pub struct Stats { count: u32, last: u32, largest: u32 }
+
+#[no_mangle]
+#[inline(never)]
+pub extern "C" fn stats_add(s: &mut Stats, x: u32) {
+    s.count = s.count.wrapping_add(1);
+    s.last = x;
+    if x > s.largest { s.largest = x; }
+}
+```
+
+```lean
+--| Add x to the statistics: count it, and remember the last and the largest value.
+layout Demo from image using AAPCS64
+  struct Stats size 12 [count : U32 @ 0, last : U32 @ 4, largest : U32 @ 8]
+def statsAdd (s : Stats) (x : BitVec 32) : Stats :=
+  ((s.with_count (s.count + 1)).with_last x).with_largest
+    (if s.largest < x then x else s.largest)
+certify Demo.stats_add (s : rwStruct Stats @ x0) (x : U32 @ x1) returns void frame 0 keeps abi models statsAdd
+```
+
+`<` and `≤` compare without a sign, like `u32`, also for a field that you declare as I32. If your source compares signed numbers, such as C `int` or Rust `i32`, write `s.largest.slt x` for `<` and `s.largest.sle x` for `≤`. With a plain `<` the model says something else than the program as soon as a number is negative. Such a model is normally refused. Add a `main` that calls the function, and build as in the read-only form. A `&mut Stats` is never NULL. For an `Option<&mut Stats>` write `or null`.
+
+### A condition on the call
+
+If the function is right only for some calls, put the condition between the result and `frame 0`: `returns void requires (q.used.toNat ≤ q.limit.toNat) frame 0 keeps abi`. Put the whole condition in brackets. You can compare fields of type U8 to U64, number arguments and decimal constants. Write `.toNat` behind each field and argument. Only `≤`, `<` and `∧` are allowed: no `=`, `≥`, `∨` or `¬`, and no arithmetic. Fields of type I8 to I64 cannot be used here. Together with `or null` this is not supported yet. For calls that do not meet the condition the result says nothing: the function may then even write outside the struct. Nobody checks your callers.
+
+**A warning that you must not skip.** Take a function `clamp` with the line `if (r->hi < r->lo) r->hi = r->lo;` and the condition `requires (r.lo.toNat ≤ r.hi.toNat)`. The condition leaves only calls in which there is nothing to do. The tool looks for a call that meets the conditions and in which your model changes the struct. Here it finds none, and the message says:
+
+```text
+WARNING: The tool found no call in which `clamp` changes r. Perhaps there is one that it did not find. Check that your model really writes r: a model that never changes it may not be what was asked for. The condition behind `requires` can also exclude all calls in which something changes. Then a function that does nothing would get this result, too.
+```
+
+The warning can also come for a right model, because the search does not know every instruction. If the warning is missing, the tool found one such call, and Lean has checked it. That does not show that your condition is the right one.
+
+### If a field points to an array
+
+The function may also store single bytes in one array of bytes that a field points to. Take `typedef struct { uint8_t *data; size_t len; size_t cap; } Buf;` and `int buf_put(Buf *b, uint8_t c)` with the body `if (b->len == b->cap) return 0; b->data[b->len] = c; b->len++; return 1;`.
+
+```lean
+--| Append the byte c to the buffer and return 1. If the buffer is full, change nothing and return 0.
+layout Demo from image using AAPCS64
+  struct Buf size 24 [data : U64 @ 0, len : U64 @ 8, cap : U64 @ 16]
+def bufPut (b : Buf) (d : List (BitVec 8)) (c : BitVec 8) : BitVec 32 × Buf × List (BitVec 8) :=
+  if b.len = b.cap then (0, b, d) else (1, b.with_len (b.len + 1), d.set b.len.toNat c)
+certify Demo.buf_put (b : rwStruct Buf @ x0) (d : rwArray U8 @ b.data length b.cap) (c : U8 @ x1) returns U32 @ x0 disjoint b d requires (b.len.toNat ≤ b.cap.toNat) frame 0 keeps abi models bufPut
+```
+
+In the model the array `d` is a list, and `d.set i c` is `d` with `c` at place `i`, counted from 0. The model gets the array after the struct and gives it back as the last part of its result. The result then also says that at the return `d` holds what the model says: here, if the buffer is not full, the byte at place `len` is `c`, and all others are as before. So a function that stores the byte at another place in `d` is refused. Everything outside the struct and `d` stays. **The result does not say that the memory is there.** The length comes from the field `cap`. If the array is shorter than `cap` says, the function may write past its end, and no message finds that. If `len` is above `cap`, this function also writes outside, so the condition behind `requires` is needed. `disjoint b d` must stand there: for calls in which the array and the struct overlap nothing is said. The place in the array (here `len`) must be a field or an argument, with the value that it had at the call. The address and the length of the array must be fields of the struct. Not supported: loads from the array, elements other than U8, a second array, and `or null` together with an array.
+
+### If a write is refused
+
+| The message says | What to do |
+| --- | --- |
+| `the code tests whether s is NULL, but the header does not allow NULL` | Add `or null`, and take and give an `Option` in the model. |
+| `also when s is NULL` | The code does not test for NULL before it uses the struct. Leave `or null` out if no caller passes NULL. Otherwise the function has a bug. |
+| `is in no field of` | The code touches bytes that your `struct` line does not name. Declare the missing field. If the bytes are padding, declare them as a field of their own, and say in the model what it holds afterwards. |
+| `has only 16 bytes` | Check the size. If it is right, the function writes or reads outside the struct. Do not make the size larger to get a result. |
+| `only a part of the field`, `one register receives` | The code writes or loads a part of a field, or loads several fields at once. If your source has smaller fields there, declare those. Otherwise try `-O1` or another compiler. |
+| `never writes q` | Use `roStruct`. |
+| `2 struct pointers` | Pass the values from the second struct as numbers. |
+| `copies memory through a vector register` | Compilers do this for two neighbouring fields. In C, `-mgeneral-regs-only` avoids it. |
+| `also moves the register that holds the address`, `also moves the pointer q` | The compiler joined a load or store with a step of the pointer. Compilers do this often. Try `-O1` or another compiler, or name the fields directly (`q->used = 0`) instead of stepping a pointer through them. If the register is sp, see the next row. |
+| `the function uses the stack (sp)` | The function keeps something on the stack. Without optimization (`-O0`) this is normal: use `-O2`. Otherwise try another compiler. A smaller function, or one with fewer variables, can help. |
+| `takes the address of data in the program file` | The function uses a global variable, a constant table or a text. If it needs one value from there, let the caller read it and pass it as a number. |
+| `calls g`, `calls another function` | Not supported, also not with a second certify line. If the called function is small and in the same file, put its code in place with `static inline` in C or `#[inline]` in Rust. A call of `memset` or `memcpy` can come from the compiler: assign the fields one by one. |
+| `has a loop` | Not supported. If your source has none, the compiler made one, for example to clear memory. Try `-O1`. |
+| `the code uses an unsigned division (udiv)`, `a signed division (sdiv)` | The function divides by a variable. Let the caller divide and pass the result as a number. A division by a constant in the source usually needs no such instruction with `-O2`. |
+| `Lean could not prove that the program does what the model says` | Check the model, the offsets and the certify line first. Look for a `<` or `≤` between signed numbers, see `slt` above. It can also be a limit of the tool, see below. |
+| `Lean did not finish the proof` | Most likely this is a limit of the tool. It is not a finding about your code. Write the model closer to the code, or try `-O1` or another compiler. If that does not help, report `Gen.Proof.log`. |
+
+**The result is about the file that you checked.** If you change options or the compiler to get it, ship the build that you checked.
+
+A proof of your own is not possible yet for a function that writes a struct: neither with `--pass 2`, nor with `by` behind the name of the model. If a right model stays open, write it closer to the code, for example with the same order of the calculations.
+
+Also not supported:
+- `woStruct`, for a struct that the function only fills. If the caller always passes bytes that can be read, write `rwStruct`. The model may ignore the old values.
+- a struct above 1024 bytes, one with an array as a field, or a place in the struct that the code computes, such as `q->a[i]`
+- a function that returns or stores the address of the struct, or compares it with another address: a model does not see addresses
+- a signed field that the code widens, for example an `int32_t` that is added to an `int64_t`, and atomic instructions
+
+### What a result on a write does not say
+
+The limits of [the read-only form](#what-a-pass-does-not-say) and of [every pass](#what-a-pass-means-and-assumes) apply. In addition:
+
+- **The order of the stores.** Memory is compared only at the return. The function may write the fields in any order, and it may write a field twice.
+- **Other threads.** The result assumes that nobody else changes the struct, or an array of the certify line, during the call. It also does not say what another thread sees while the function runs. In `stats_add`, such a thread may find `count` new and `largest` old. Use a lock that the other thread takes too.
+- **Calls that you left out.** Nothing is said for calls that `requires` excludes, for NULL without `or null`, or for an address that is not a multiple of the alignment.
+- **Freed memory.** If the struct was freed, but its bytes can still be read and written, the tool treats it as valid.
+- **Interrupted calls.** The theorem covers only calls without an interrupt, a page fault or a signal. If the tool can prove it, the result has a second theorem for interrupts and page faults, but not for signals. It has [its own conditions](#interrupted-runs). If there is none, the message says so.
 
 ## Value-dependent loops
 
@@ -1346,7 +1524,7 @@ The exact statement of a pass is called `Spec`. The generator writes it. Lean pr
 - **Register values.** The memory attribute register that is used for the program's own memory uses no reserved encodings and none that need a missing feature. That is MAIR_EL2 if Linux runs at EL2 in host mode (VHE), as on our GB10, and MAIR_EL1 otherwise. The other memory attribute registers may hold any value. Firmware leaves the EL3 controls for GCS, SME and permission indirection at zero. The sizes and counts that the processor reports are within the architecture's limits.
 - **Model.** The proof reads the current page tables on every access. It does not model outdated TLB entries. That is why there is the condition on `madvise(MADV_DONTNEED)` and cached pages above. The Linux version we use also lacks the fix for a fault that no condition on the program helps against, see [Linux versions with known faults](#linux-versions-with-known-faults). We assume that this fault does not happen. Our model treats the physical addresses 0x2C000000 to 0x2C00FFFF and 0x3C000000 to 0x3C00FFFF as devices, so no page table and no page mapped in the program's address range may lie there.
 
-What the theorem asks for is stated exactly in `Spec`, in `Gen.Image.lean` in the output directory. Our library states it in CertiFFI/Card/Entry/CallSafety/Claim.lean, for structs in StructClaim.lean and for a function with an array that calls others in ArrayCalls.lean beside it, and the definitions used there. `Called` asks for the code, the processor and the system. `Returns` and `Stops` ask for the return address. The definition for each form of the `certify` line asks for its arrays, structs, tables, stack frame and written memory. `At` in CertiFFI/Card/Walk/Region.lean, which `Called` uses, is only the part about the processor, the system and the code in memory.
+What the theorem asks for is stated exactly in `Spec`, in `Gen.Image.lean` in the output directory. Our library states it in CertiFFI/Card/Entry/CallSafety/Claim.lean, for structs in StructClaim.lean and for a function with an array that calls others in ArrayCalls.lean beside it, and the definitions used there. A function that writes a struct has no `Spec` and no `Gen.Image.lean`. The program that checks the result writes the whole statement itself, from the claim in `Works.lean` in the same folder. `Called` asks for the code, the processor and the system. `Returns` and `Stops` ask for the return address. The definition for each form of the `certify` line asks for its arrays, structs, tables, stack frame and written memory. `At` in CertiFFI/Card/Walk/Region.lean, which `Called` uses, is only the part about the processor, the system and the code in memory.
 
 **What we assume beside the theorem.** The theorem does not ask for these three points, because our model does not contain Arm's rules for them. The three points below are not the only assumptions of this kind. The README lists more under [What you still have to trust](../README.md#what-you-still-have-to-trust). They apply to every pass, unless an item there says otherwise. Two examples: our Arm model assumes more order between memory accesses than Arm guarantees, and a real chip can have faults that our model doesn't have.
 
@@ -1358,7 +1536,7 @@ The examples show that the assumptions can hold together. For a straight-line sc
 
 ## Interrupted runs
 
-In every run the tool also tries to prove a second theorem for each function. Acceptance builds it from the claim of the library that the certificate was compared with. This works for every form of the certify line, also for functions that read structs, but not for every instruction. It is about a function that is called as its certificate allows, on a GB10 running Linux at EL2. Under the conditions below, however often a timer or device interrupt or a page fault stops the call, if it returns, then at its first return it has the certified result: the same registers and the same contents of its code, arrays, tables and stack as the run without interruptions. Whether it returns or not, the function itself changes no byte outside the area that the certificate lets it write, at no moment of the call. This is about bytes that the program can read.
+In every run the tool also tries to prove a second theorem for each function. Acceptance builds it from the claim of the library that the certificate was compared with. This works for every form of the certify line, also for functions that read or write structs, but not for every instruction. It is about a function that is called as its certificate allows, on a GB10 running Linux at EL2. Under the conditions below, however often a timer or device interrupt or a page fault stops the call, if it returns, then at its first return it has the certified result: the same registers and the same contents of its code, arrays, structs, tables and stack as the run without interruptions. Whether it returns or not, the function itself changes no byte outside the area that the certificate lets it write, at no moment of the call. This is about bytes that the program can read.
 
 "The same registers" are X0 through X30, SP, PC, the condition flags, DIT, SSBS, BTYPE, IL, FPCR, FPSR, the thread pointers and the low 128 bits of V0 through V31. The upper parts of the SVE registers are not promised. "Changes a byte" is about values: storing the value that is already there does not count.
 
@@ -1414,11 +1592,11 @@ The claims also don't promise that X30, the flags, FPSR and the other vector reg
 
 ## Reading the result
 
-**If you are an AI agent and use this tool for somebody.** The first sentence of your report says, in the words of the person who asked, whether the function does what they asked: yes, no, only if (name the condition), or not shown. The same paragraph says what the tool has certified, or that it has certified nothing. If you found that the function does something wrong, say there too what goes wrong, for which input, and how you know it, also when the tool refused the function. A pass alone is not a yes. It compares the program with your model, not with the request. If the tool passed, say also that the certificate covers only runs that Linux does not interrupt. Say also that it does not cover a program in a virtual machine, as on many rented servers. If you don't know where the program will run, ask. If the pass message has a paragraph that begins with INTERRUPTED RUNS, say that interrupted runs are covered only if Linux gives back the registers, the memory and the processor settings after every interruption, and only under the other conditions in [Interrupted runs](#interrupted-runs), for example that nobody else changes the memory that the function uses, and no virtual machine since the computer was started. Say that it does not promise that an interrupted call returns. Say that signal handlers, system calls and debuggers are not covered, and point to this paragraph of the pass message. If the message has a paragraph that begins with NO RESULT FOR INTERRUPTED RUNS, say that the pass proves nothing about a call that Linux interrupts, and that on Linux this can happen at any time. In both cases say that the pass assumes conditions at the start of the call that the tool does not test, and point to [What a pass means and assumes](#what-a-pass-means-and-assumes). Name the program file that you checked, with its sha256. If the person uses another file, for example after a new build, or if you changed the function, say in the same paragraph that the pass is not about theirs.
+**If you are an AI agent and use this tool for somebody.** The first sentence of your report says, in the words of the person who asked, whether the function does what they asked: yes, no, only if (name the condition), or not shown. The same paragraph says what the tool has certified, or that it has certified nothing. If you found that the function does something wrong, say there too what goes wrong, for which input, and how you know it, also when the tool refused the function. A pass alone is not a yes. It compares the program with your model, not with the request. If the message has a line that begins with `PROVISIONAL` instead of `PASS`, say in the same paragraph that the tool gave no pass, and why: the tool reports that Lean has checked the proof, but the tool's check for this form is not fully reviewed. Do not write that the function passed. Say also everything that this paragraph asks you to say after a pass. If the tool passed, say also that the certificate covers only runs that Linux does not interrupt. Say also that it does not cover a program in a virtual machine, as on many rented servers. If you don't know where the program will run, ask. If the pass message has a paragraph that begins with INTERRUPTED RUNS, say that interrupted runs are covered only if Linux gives back the registers, the memory and the processor settings after every interruption, and only under the other conditions in [Interrupted runs](#interrupted-runs), for example that nobody else changes the memory that the function uses, and no virtual machine since the computer was started. Say that it does not promise that an interrupted call returns. Say that signal handlers, system calls and debuggers are not covered, and point to this paragraph of the pass message. If the message has a paragraph that begins with NO RESULT FOR INTERRUPTED RUNS, say that the pass proves nothing about a call that Linux interrupts, and that on Linux this can happen at any time. In both cases say that the pass assumes conditions at the start of the call that the tool does not test, and point to [What a pass means and assumes](#what-a-pass-means-and-assumes). Name the program file that you checked, with its sha256. If the person uses another file, for example after a new build, or if you changed the function, say in the same paragraph that the pass is not about theirs.
 
-Exit code zero is the only sign of success. `result.json` then has status `pass` and an `accepted` entry with the theorem, the model and the axioms. After any failure there is no such entry, even if Lean had already built the author file.
+Exit code zero is the only sign of a pass. With any other code there is no pass. After a pass, `result.json` has status `pass` and an `accepted` entry with the theorem, the model and the axioms. For a form that is not fully reviewed yet, at present functions that write a struct, a result that the tool reports as checked by Lean and acceptance ends with exit code 3 and status `provisional`. Its entry is called `checked`, not `accepted`, so that no script takes it for a pass. Its message begins with `PROVISIONAL`, not with `PASS`, and says what nobody but the author has reviewed. Do not treat it as a pass. After any failure there is neither entry, even if Lean had already built the author file.
 
-The last step does not rely on the author file's own Lean session. A separate program reads the compiled modules of this run and sends every definition and proof in them to a new Lean kernel. It writes down the expected statement itself, with your model's name and the registers, bounds and overlap relation of your `certify` line, and asks the kernel whether the certificate proves exactly that. The definition of that statement, `Spec`, comes from the generator. You find it in `Gen.Image.lean` in the output directory. Lean also proves that `Spec` gives a claim of our library, with the registers, bounds and overlap of your `certify` line, and that this claim asks no more of the caller than `Spec` does. The library's claims do not come from the generator. They are in `CertiFFI/Card/Entry/CallSafety/Claim.lean`, for structs in `StructClaim.lean` and for a function with an array that calls others in `ArrayCalls.lean` beside it. Four details are still filled in by the generator: the number of steps, from which register on the registers are kept (X18 at the latest), whether a table may start at any address, and for a function that calls others, which functions must be loaded. Lean proves the claim with these details, but you did not choose them. The second theorem, about interrupted calls, is not compared in this way. The same program writes its statement itself, from that claim of our library with the same four details. Apart from them, this statement does not come from the generator either. If a function has no claim of our library, the tool stops. The address and the instructions are compared: a second reader, which shares no code with the generator, takes them from your binary again, and the kernel checks that both readings agree. Both readers trust the binary's symbol table for the address and size of the function. The program also collects the axioms from the same data and allows only `propext`, `Classical.choice` and `Quot.sound`. This step checks the proofs again. In tests of functions that write arrays, the final check took 1.8 to 4 minutes. It maps several GB of library files and needs about 3 GB of memory of its own. If the run ends without a message, look for an out-of-memory stop.
+The last step does not rely on the author file's own Lean session. A separate program reads the compiled modules of this run and sends every definition and proof in them to a new Lean kernel. It writes down the expected statement itself, with your model's name and the registers, bounds and overlap relation of your `certify` line, and asks the kernel whether the certificate proves exactly that. The definition of that statement, `Spec`, comes from the generator. You find it in `Gen.Image.lean` in the output directory. Lean also proves that `Spec` gives a claim of our library, with the registers, bounds and overlap of your `certify` line, and that this claim asks no more of the caller than `Spec` does. A function that writes a struct has no `Spec` and no `Gen.Image.lean`. The program that checks the result writes the whole statement itself, from the claim in `CertiFFI/Card/Entry/CallSafety/Works.lean`. The library's claims do not come from the generator. They are in `CertiFFI/Card/Entry/CallSafety/Claim.lean`, for structs in `StructClaim.lean` and for a function with an array that calls others in `ArrayCalls.lean` beside it. Four details are still filled in by the generator: the number of steps, from which register on the registers are kept (X18 at the latest), whether a table may start at any address, and for a function that calls others, which functions must be loaded. Lean proves the claim with these details, but you did not choose them. The second theorem, about interrupted calls, is not compared in this way. The same program writes its statement itself, from that claim of our library with the same four details. Apart from them, this statement does not come from the generator either. If a function has no claim of our library, the tool stops. The address and the instructions are compared: a second reader, which shares no code with the generator, takes them from your binary again, and the kernel checks that both readings agree. Both readers trust the binary's symbol table for the address and size of the function. The program also collects the axioms from the same data and allows only `propext`, `Classical.choice` and `Quot.sound`. This step checks the proofs again. In tests of functions that write arrays, the final check took 1.8 to 4 minutes. It maps several GB of library files and needs about 3 GB of memory of its own. If the run ends without a message, look for an out-of-memory stop.
 
 | Where it stopped | Meaning and next step |
 | --- | --- |

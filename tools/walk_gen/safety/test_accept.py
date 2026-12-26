@@ -14,7 +14,7 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
-from . import user_text
+from . import user_text, write_struct
 from .matrix import (ACCEPT, CERTIFY, READERS, author, check_reading, decision, form, pass_two, pass_two_many,
                      unread_names)
 from .test_user_text import proofs
@@ -296,6 +296,11 @@ theorem Stand.Concrete.count.{kind}Case.witnessed :
     def test_honest_files(self):
         guide = (ROOT / "docs/MATRIX.md").read_text()
         blocks = [b for b in re.findall(r"```lean\n(.*?)```", guide, re.S) if "certify" in b]
+        # Functions that write a struct have a reader of their own, `read-write`. Here only the generator reads their lines.
+        written, blocks = [b for b in blocks if "rwStruct" in b], [b for b in blocks if "rwStruct" not in b]
+        for block in written:
+            with self.subTest(block.split("certify ")[1].split(" ")[0]):
+                self.assertEqual(write_struct.header(block).model, re.search(r"models (\w+)", block)[1])
         self.assertGreaterEqual(len(blocks), 6)
         for block in blocks:
             text = block if "layout" in block else HEAD + block

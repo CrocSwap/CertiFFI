@@ -280,8 +280,10 @@ program's second signing call, the one with the real key, at least these points 
 This list may not be complete.
 
 CertiFFI isn't ready to certify a whole program of your own. The tool can already check some small functions, of the
-kinds listed in the [guide](docs/MATRIX.md). Expect it to refuse many others. If you'd like to follow the method or
-build on it, this is a good time to look.
+kinds listed in the [guide](docs/MATRIX.md). Expect it to refuse many others. For functions that
+write a struct, the tool so far gives only a provisional result, not a pass, because parts of its check have been
+reviewed only by their author ([guide](docs/MATRIX.md#functions-that-write-one-struct)). If you'd like to follow the
+method or build on it, this is a good time to look.
 
 ## How it works
 

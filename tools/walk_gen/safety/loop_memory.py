@@ -47,7 +47,7 @@ def access(row, *, frame=False):
         return rn, size, rt, off, wb
     if row.tag == "ldrhPost" or row.tag in SIGNED_POST:
         return rn, size, rt, off, wb
-    zero = rt == 31 and row.tag in ("strPost", "strU", "strbU", "strbPost")
+    zero = rt == 31 and row.tag in ("strPost", "strU", "strhU", "strbU", "strbPost")
     link = rn == 31 and row.fields == LINK.get(row.tag)
     slot = frame and size == 8 and (link or row.tag in ("ldrU", "strU", "ldur", "stur"))
     if row.tag in LINK and (rn == 31 or row.tag == "strPre") and not (frame and link):

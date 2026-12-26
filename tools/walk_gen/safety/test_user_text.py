@@ -34,14 +34,21 @@ class ImportTests(unittest.TestCase):
         """A new import in the generator needs a line in accept.lean, and a look at the notations it brings."""
         here = Path(__file__).parent
         library = here.parents[2] / "CertiFFI/Card/Entry/CallSafety"
-        body = re.search(r"def libraryImports : List Name :=\n(.*?)\n\n", (here / "accept.lean").read_text(), re.S)[1]
+        accept = (here / "accept.lean").read_text()
+        body = re.search(r"def libraryImports : List Name :=\n(.*?)\n\n", accept, re.S)[1]
         entry, walk, rest = body.split("].map")
         allowed = {f"CertiFFI.Card.Entry.CallSafety.{n}" for n in re.findall(r'"(\w+)"', entry)}
         allowed |= {f"CertiFFI.Card.Walk.{n}" for n in re.findall(r'"(\w+)"', walk)}
         allowed |= set(re.findall(r"`(CertiFFI[\w.]+KitStpW)", rest))
-        for name in allowed:
+        # Functions that write a struct have a list of their own. No other generator may write its modules.
+        apart = (here / "accept_write.lean").read_text()
+        self.assertEqual(body, re.search(r"def libraryImports : List Name :=\n(.*?)\n\n", apart, re.S)[1])
+        body = re.search(r"def writeImports : List Name :=\n(.*?)\n\n", apart, re.S)[1]
+        own = set(re.findall(r"`(CertiFFI(?:\.\w+)+)[,\]]", body)) | {f"CertiFFI.Card.Entry.CallSafety.{n}" for n in re.findall(r'"(\w+)"', body)}
+        self.assertEqual(len(own), 5)
+        for name in allowed | own:
             self.assertTrue((here.parents[2] / (name.replace(".", "/") + ".lean")).is_file(), name)
-        written = set()
+        written, writes = set(), set()
         for file in sorted(here.glob("*.py")):
             if file.name.startswith("test_"):
                 continue
@@ -51,7 +58,8 @@ class ImportTests(unittest.TestCase):
                     names += re.findall(r"import (CertiFFI(?:\.\w+)+)", node.value)
                     if re.fullmatch(r"[A-Z]\w+", node.value):
                         names.append(f"CertiFFI.Card.Entry.CallSafety.{node.value}")
-                    written |= {n for n in names if (here.parents[2] / (n.replace(".", "/") + ".lean")).is_file()}
+                    names = {n for n in names if (here.parents[2] / (n.replace(".", "/") + ".lean")).is_file()}
+                    (writes if file.name.startswith("write_") else written).update(names)
         # Modules that no generated Paths or Image imports: those of the examples and of interrupted runs, which come
         # after the author's file, those of the checker, and those of the generators for the signer and for examples
         # that stand alone.
@@ -63,6 +71,8 @@ class ImportTests(unittest.TestCase):
         self.assertGreater(len(written - other), 40)
         self.assertEqual(written - other - allowed, set())
         self.assertEqual(other & allowed, set())
+        self.assertGreater(len(writes), 10)
+        self.assertEqual(writes - allowed - own, set())
 
     def test_list_has_what_the_examples_import(self):
         """accept.lean refuses every other import of `Gen.Cases`, so each form of examples needs its module in the list."""

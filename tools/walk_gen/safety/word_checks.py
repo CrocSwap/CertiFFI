@@ -25,7 +25,10 @@ def asked(program):
 
 
 def theorems(program):
-    words = asked(program)
+    return lemmas(asked(program))
+
+
+def lemmas(words):
     if not words:
         return ""
     return f"""
