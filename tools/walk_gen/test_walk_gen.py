@@ -110,6 +110,15 @@ class WalkGenEncodingTests(unittest.TestCase):
             (0xF83FFBFF, "strReg", (1, 31, 7, 1, 31, 31)),
             (0x381003FF, "sturb", (256, 31, 31)),
             (0x380FF021, "sturb", (255, 1, 1)),
+            (0x781003FF, "sturh", (256, 31, 31)),
+            (0x780FF021, "sturh", (255, 1, 1)),
+            (0x385003FF, "ldurb", (256, 31, 31)),
+            (0x385F8061, "ldurb", (504, 3, 1)),
+            (0x785003FF, "ldurh", (256, 31, 31)),
+            (0x78407008, "ldurh", (7, 0, 8)),
+            (0xCB20C129, "subExtend", (1, 0, 6, 0, 9, 9)),
+            (0x4B2113E0, "subExtend", (0, 1, 0, 4, 31, 0)),
+            (0xCB3FF01F, "subExtend", (1, 31, 7, 4, 0, 31)),
             (0x0B2113E0, "addExtend", (0, 1, 0, 4, 31, 0)),
             (0x8B3FF01F, "addExtend", (1, 31, 7, 4, 0, 31)),
             (0x9BA20C20, "umaddl", (2, 3, 1, 0)),
@@ -210,6 +219,34 @@ class WalkGenEncodingTests(unittest.TestCase):
             self.assertEqual(f"hAl_{i}" in lean, tag not in ("ldrsbU", "ldursb"))
             self.assertEqual(f"hSp_{i}" in lean, rows[i].fields[-2] == 31)
 
+    def test_unsigned_unscaled(self):
+        from walk_gen.emit_block import can_emit_blocks, render_blocks
+        from walk_gen.render import EmitConfig, Span
+
+        cfg = EmitConfig(ns="Test.Gen", import_prefix="Test.Gen")
+        # Loads and stores of a byte or halfword at a signed offset, then SUB with an extended register.
+        words = [0x385003FF, 0x385F8061, 0x785003FF, 0x78407008, 0x781003FF, 0x78001008,
+                 0xCB20C129, 0xCB2263FF, 0xD65F03C0]
+        rows = [decode("offset", i, w, ALL_ENCODINGS) for i, w in enumerate(words)]
+        self.assertTrue(can_emit_blocks(rows))
+        lean = render_blocks(cfg, Span("Offsets", "offset", len(rows), len(rows), "T", "t", ""), 0, rows)
+        self.assertIn("Timed 8 E", lean)
+        for i, tag in enumerate(("ldurb", "ldurb", "ldurh", "ldurh")):
+            self.assertIn(f"stepOffsetLoadTimed good det (OffsetRead.{tag} ", lean)
+            self.assertIn(f"false (Sail.BitVec.castWidth d_{i})", lean)
+            self.assertIn(f"hRead_{i}", lean)
+        for i in (4, 5):
+            self.assertIn(f"hWr_{i}", lean)
+        self.assertEqual(lean.count("stepSturhTimed good det "), 2)
+        for i in range(6):
+            self.assertEqual(f"hAl_{i}" in lean, i >= 2)
+            self.assertEqual(f"hSp_{i}" in lean, i in (0, 2, 4))
+        for step in ("SubExtendGpr", "SubExtendSp"):
+            self.assertIn(f"step{step}Timed ", lean)
+        self.assertIn("extendedValue true (AddSubExtend.Sub.operands ", lean)
+        for module in ("OpStepSigned", "OpStepIndexed", "OpStepScalar"):
+            self.assertIn("CertiFFI.Card.Walk." + module, lean)
+
     def test_extended_add_and_cmp(self):
         from walk_gen.emit_block import can_emit_blocks, render_blocks
         from walk_gen.render import EmitConfig, Span
@@ -230,7 +267,7 @@ class WalkGenEncodingTests(unittest.TestCase):
         self.assertIn("b0_sp_3", lean)
         self.assertIn("b0_fl_6", lean)
         for sf in range(2):
-            for base in (0x0B200000, 0x6B200000):
+            for base in (0x0B200000, 0x4B200000, 0x6B200000):
                 for opt in range(8):
                     for shift in range(8):
                         word = sf << 31 | base | 31 << 16 | opt << 13 | shift << 10 | 0x3FF
@@ -338,6 +375,22 @@ class WalkGenEncodingTests(unittest.TestCase):
             (0x5AC0094A, "rev"),         # rev w10, w10
             (0xDAC00D08, "rev"),         # rev x8, x8
             (0x5AC00400, "rev16"),       # rev16 w0, w0
+            (0x9AC20820, "udiv"),        # udiv x0, x1, x2
+            (0x1AC20820, "udiv"),        # udiv w0, w1, w2
+            (0x9AC20C20, "sdiv"),        # sdiv x0, x1, x2
+            (0x1ADF0C20, "sdiv"),        # sdiv w0, w1, wzr
+            (0xDAC01020, "clz"),         # clz x0, x1
+            (0x5AC01020, "clz"),         # clz w0, w1
+            (0x9B427C20, "smulh"),       # smulh x0, x1, x2
+            (0xCA220020, "eonShift"),    # eon x0, x1, x2
+            (0x4AA21C20, "eonShift"),    # eon w0, w1, w2, asr #7
+            (0xF8408E68, "ldrPre"),      # ldr x8, [x19, #8]!
+            (0xB85FCC20, "ldrPre"),      # ldr w0, [x1, #-4]!
+            (0x38401C20, "ldrbPre"),     # ldrb w0, [x1, #1]!
+            (0x78402C20, "ldrhPre"),     # ldrh w0, [x1, #2]!
+            (0x381FFC20, "strbPre"),     # strb w0, [x1, #-1]!
+            (0x78002C3F, "strhPre"),     # strh wzr, [x1, #2]!
+            (0x7800443F, "strhPost"),    # strh wzr, [x1], #4
             (0xDAC00508, "rev16"),       # rev16 x8, x8
             (0x9AD626A8, "lsrv"),        # lsr x8, x21, x22
             (0xF2C00028, "movk"),        # movk x8, #0x1, lsl #32

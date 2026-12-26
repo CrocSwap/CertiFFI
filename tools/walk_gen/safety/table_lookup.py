@@ -178,7 +178,7 @@ def reduction(fn, abi, program):
             raise Gap(i, row.tag, "table", "expected a single read-only access")
         if (row.tag in ("adr", "adrp") or
                 row.tag in ("addImm", "subImm", "addsImm", "subsImm") and row.fields[2] == 31 or
-                row.tag in ("addExtend", "subsExtend") and row.fields[4] == 31):
+                row.tag in ("addExtend", "subExtend", "subsExtend") and row.fields[4] == 31):
             raise Gap(i, row.tag, "table", address_reason(row.tag))
         if len(step.writes) != 1 or step.flags_in:
             raise Gap(i, row.tag, "table", "expected a scalar result or single load")

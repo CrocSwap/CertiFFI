@@ -100,6 +100,8 @@ def _transfer(i, row, state):
         return None
     if t == "rev16":
         raise Gap(i, t, "array map", "REV16 is not supported in a loop over an array")
+    if t in ("udiv", "sdiv", "smulh", "eonShift"):
+        raise Gap(i, t, "array map", f"{t.removesuffix('Shift').upper()} is not supported in a loop over an array")
     if t == "csinc":
         # _visit checks the reaching compare. Only the counter may use this unit.
         return rd, Value("1#64")
@@ -160,6 +162,8 @@ def _visit(p, a, path, heads):
             if (out := _transfer(i, row, state)):
                 state[out[0]] = out[1]
             continue
+        need(not row.tag.endswith("Pre"), "an access that moves the pointer first (pre-index) is not supported in a "
+                                          "loop that writes an array")
         owner = next((x for x in (a.dst, *a.sources) if w.terms == ((x.reg, 1),)), None)
         if owner:
             need(w.size == owner.size,

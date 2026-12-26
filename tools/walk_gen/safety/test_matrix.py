@@ -2495,6 +2495,31 @@ certify Demo.get (p : roTable U8 @ x0 fixed 2) returns U32 @ x0 frame 0 keeps ab
                     self.assertTrue(proof.endswith(") STATE)"))
 
 
+class ExclusiveOrTests(unittest.TestCase):
+    def test_not_of_exclusive_or(self):
+        """EON: `~(a ^ b)` has its own attempt, after the two that close most goals. Only a real run shows that Lean takes it."""
+        for cases in (matrix.CASES, matrix.BLOCK_CASES):
+            self.assertTrue(cases.startswith(f"first | rfl | grind only | {matrix.NOT_XOR} | "))
+
+
+class DivisionTests(unittest.TestCase):
+    """D4298: the line on UDIV and SDIV comes from the program, not from the model."""
+
+    def test_which_words(self):
+        both = matrix.DIVISION + matrix.SMALLEST
+        for words, text in (((0x9AC20820,), matrix.DIVISION), ((0x1AC20820,), matrix.DIVISION),  # udiv x, udiv w
+                            ((0x9AC20C20,), both), ((0x1ADF0C20,), both),  # sdiv x, sdiv w0, w1, wzr
+                            ((0x9AC20820, 0x9AC20C20), both), ((0x9AC22020, 0x9BC27C20, 0x9B427C20, 0xD65F03C0), "")):
+            self.assertEqual(matrix.division((0xD503201F, *words)), text, list(map(hex, words)))
+
+    def test_in_the_message(self):
+        report = dict(stage="complete", status="pass", abi="scalar", shifts=True, accepted={
+            "certificates": [{"theorem": "Demo.f.certified", "model": "f"}], "claims": ["f: Scalar"]})
+        self.assertNotIn(matrix.DIVISION, summary({**report, "division": ""}))
+        lines = summary({**report, "division": matrix.division([0x9AC20C20])}).split("\n")
+        self.assertEqual(lines[lines.index(matrix.SHIFTS) - 1], matrix.DIVISION + matrix.SMALLEST)
+
+
 class ByZeroTests(unittest.TestCase):
     """D3946 (R3 0acc): the line on dividing by 0, unless every divisor is a written number other than 0."""
 

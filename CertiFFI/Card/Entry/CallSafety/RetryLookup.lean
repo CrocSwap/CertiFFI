@@ -114,6 +114,21 @@ def retryOk : Listing.Op → Nat → Bool
   | .stp x, d => decide (dbytes (StpOffset.dsz x) ∣ d)
   | .stpPre x, d => decide (dbytes (StpPre.dsz x) ∣ d) && decide (StpPre.ovST x = false)
   | .stpPost x, d => decide (dbytes (StpPost.dsz x) ∣ d) && decide (StpPost.ovST x = false)
+  | .subExtend _, _ => true
+  | .smulh _, _ => true
+  | .eonShift _, _ => true
+  | .udiv _, _ => true
+  | .sdiv _, _ => true
+  | .ldurb _, _ => true
+  | .ldurh x, d => decide (2 ∣ d)
+  | .sturh x, d => decide (dbytes (Sturh.dsz x) ∣ d)
+  | .strhPost x, d => decide (dbytes (StrhImmPost.dsz x) ∣ d) && decide (StrhImmPost.overlap x = false)
+  | .strbPre x, d => decide (dbytes (StrbImmPre.dsz x) ∣ d) && decide (StrbImmPre.overlap x = false)
+  | .strhPre x, d => decide (dbytes (StrhImmPre.dsz x) ∣ d) && decide (StrhImmPre.overlap x = false)
+  | .ldrPre x, _ => decide (LdrImmPre.overlap x = false)
+  | .ldrbPre x, _ => decide (LdrbImmPre.overlap x = false)
+  | .ldrhPre x, d => decide (2 ∣ d) && decide (LdrhImmPre.overlap x = false)
+  | .ldpPre x, d => decide (dbytes (LdpPre.dsz x) = 4 → 4 ∣ d) && decide (LdpPre.ovWB x = false) && decide (LdpPre.ovLDP x = false)
   | .nop, _ => true
   | _, _ => false
 
@@ -280,6 +295,39 @@ theorem retryOf {op : Listing.Op} {d : Nat} (h : retryOk op d = true) : Retry op
   | stpPost x =>
     simp only [retryOk, Bool.and_eq_true, decide_eq_true_eq] at h
     exact Replayed.stpPost x h.1 h.2
+  | subExtend x => exact Replayed.subExtend x
+  | smulh x => exact Replayed.smulh x
+  | eonShift x => exact Replayed.eonShift x
+  | udiv x => exact Replayed.udiv x
+  | sdiv x => exact Replayed.sdiv x
+  | ldurb x => exact Replayed.ldurb x
+  | ldurh x =>
+    simp only [retryOk, Bool.and_eq_true, decide_eq_true_eq] at h
+    exact Replayed.ldurh x h
+  | sturh x =>
+    simp only [retryOk, Bool.and_eq_true, decide_eq_true_eq] at h
+    exact Replayed.sturh x h
+  | strhPost x =>
+    simp only [retryOk, Bool.and_eq_true, decide_eq_true_eq] at h
+    exact Replayed.strhPost x h.1 h.2
+  | strbPre x =>
+    simp only [retryOk, Bool.and_eq_true, decide_eq_true_eq] at h
+    exact Replayed.strbPre x h.1 h.2
+  | strhPre x =>
+    simp only [retryOk, Bool.and_eq_true, decide_eq_true_eq] at h
+    exact Replayed.strhPre x h.1 h.2
+  | ldrPre x =>
+    simp only [retryOk, Bool.and_eq_true, decide_eq_true_eq] at h
+    exact Replayed.ldrPre x h
+  | ldrbPre x =>
+    simp only [retryOk, Bool.and_eq_true, decide_eq_true_eq] at h
+    exact Replayed.ldrbPre x h
+  | ldrhPre x =>
+    simp only [retryOk, Bool.and_eq_true, decide_eq_true_eq] at h
+    exact Replayed.ldrhPre x h.1 h.2
+  | ldpPre x =>
+    simp only [retryOk, Bool.and_eq_true, decide_eq_true_eq] at h
+    exact Replayed.ldpPre x h.1.1 h.1.2 h.2
   | nop => exact nopReplayable
   | _ => exact absurd h (by simp [retryOk])
 

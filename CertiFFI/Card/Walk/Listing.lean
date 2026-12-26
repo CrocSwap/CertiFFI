@@ -100,6 +100,8 @@ inductive Op where
   | ldrsbU : LoadStore.LdrsbImmU.Fields → Op
   | ldrshU : LoadStore.LdrshImmU.Fields → Op
   | ldrswU : LoadStore.LdrswImmU.Fields → Op
+  | ldurb : LoadStore.Ldurb.Fields → Op
+  | ldurh : LoadStore.Ldurh.Fields → Op
   | ldursb : LoadStore.Ldursb.Fields → Op
   | ldursh : LoadStore.Ldursh.Fields → Op
   | ldursw : LoadStore.Ldursw.Fields → Op
@@ -111,7 +113,9 @@ inductive Op where
   | sb : Op
   | strReg : LoadStore.StrReg.Fields → Op
   | sturb : LoadStore.Sturb.Fields → Op
+  | sturh : LoadStore.Sturh.Fields → Op
   | addExtend : AddSubExtend.Add.Fields → Op
+  | subExtend : AddSubExtend.Sub.Fields → Op
   | subsExtend : AddSubExtend.Subs.Fields → Op
   | addsExtend : AddSubExtend.Adds.Fields → Op
   | umaddl : Multiply.Umaddl.Fields → Op
@@ -125,6 +129,17 @@ inductive Op where
   | br : Branch.BR.Fields → Op
   | blr : Branch.BLR.Fields → Op
   | strPre : LoadStore.StrImmPre.Fields → Op
+  | udiv : Divide.Udiv.Fields → Op
+  | sdiv : Divide.Sdiv.Fields → Op
+  | clz : LeadingCount.Clz.Fields → Op
+  | smulh : Multiply.Smulh.Fields → Op
+  | eonShift : LogicalShift.Eon.Fields → Op
+  | ldrPre : LoadStore.LdrImmPre.Fields → Op
+  | ldrbPre : LoadStore.LdrbImmPre.Fields → Op
+  | ldrhPre : LoadStore.LdrhImmPre.Fields → Op
+  | strbPre : LoadStore.StrbImmPre.Fields → Op
+  | strhPre : LoadStore.StrhImmPre.Fields → Op
+  | strhPost : LoadStore.StrhImmPost.Fields → Op
 
 def Op.form : Op → Form
   | .ldp _ => LoadStore.LdpOffset.form
@@ -210,6 +225,8 @@ def Op.form : Op → Form
   | .ldrsbU _ => LoadStore.LdrsbImmU.form
   | .ldrshU _ => LoadStore.LdrshImmU.form
   | .ldrswU _ => LoadStore.LdrswImmU.form
+  | .ldurb _ => LoadStore.Ldurb.form
+  | .ldurh _ => LoadStore.Ldurh.form
   | .ldursb _ => LoadStore.Ldursb.form
   | .ldursh _ => LoadStore.Ldursh.form
   | .ldursw _ => LoadStore.Ldursw.form
@@ -221,7 +238,9 @@ def Op.form : Op → Form
   | .sb => System.Sb.form
   | .strReg _ => LoadStore.StrReg.form
   | .sturb _ => LoadStore.Sturb.form
+  | .sturh _ => LoadStore.Sturh.form
   | .addExtend _ => AddSubExtend.Add.form
+  | .subExtend _ => AddSubExtend.Sub.form
   | .subsExtend _ => AddSubExtend.Subs.form
   | .addsExtend _ => AddSubExtend.Adds.form
   | .umaddl _ => Multiply.Umaddl.form
@@ -236,6 +255,17 @@ def Op.form : Op → Form
   | .br _ => Branch.BR.form
   | .blr _ => Branch.BLR.form
   | .strPre _ => LoadStore.StrImmPre.form
+  | .udiv _ => Divide.Udiv.form
+  | .sdiv _ => Divide.Sdiv.form
+  | .clz _ => LeadingCount.Clz.form
+  | .smulh _ => Multiply.Smulh.form
+  | .eonShift _ => LogicalShift.Eon.form
+  | .ldrPre _ => LoadStore.LdrImmPre.form
+  | .ldrbPre _ => LoadStore.LdrbImmPre.form
+  | .ldrhPre _ => LoadStore.LdrhImmPre.form
+  | .strbPre _ => LoadStore.StrbImmPre.form
+  | .strhPre _ => LoadStore.StrhImmPre.form
+  | .strhPost _ => LoadStore.StrhImmPost.form
 
 def Op.encode : Op → BitVec 32
   | .ldp x => LoadStore.LdpOffset.encode x
@@ -321,6 +351,8 @@ def Op.encode : Op → BitVec 32
   | .ldrsbU x => LoadStore.LdrsbImmU.encode x
   | .ldrshU x => LoadStore.LdrshImmU.encode x
   | .ldrswU x => LoadStore.LdrswImmU.encode x
+  | .ldurb x => LoadStore.Ldurb.encode x
+  | .ldurh x => LoadStore.Ldurh.encode x
   | .ldursb x => LoadStore.Ldursb.encode x
   | .ldursh x => LoadStore.Ldursh.encode x
   | .ldursw x => LoadStore.Ldursw.encode x
@@ -332,7 +364,9 @@ def Op.encode : Op → BitVec 32
   | .sb => System.Sb.encode ()
   | .strReg x => LoadStore.StrReg.encode x
   | .sturb x => LoadStore.Sturb.encode x
+  | .sturh x => LoadStore.Sturh.encode x
   | .addExtend x => AddSubExtend.Add.encode x
+  | .subExtend x => AddSubExtend.Sub.encode x
   | .subsExtend x => AddSubExtend.Subs.encode x
   | .addsExtend x => AddSubExtend.Adds.encode x
   | .umaddl x => Multiply.Umaddl.encode x
@@ -346,6 +380,17 @@ def Op.encode : Op → BitVec 32
   | .br x => Branch.BR.encode x
   | .blr x => Branch.BLR.encode x
   | .strPre x => LoadStore.StrImmPre.encode x
+  | .udiv x => Divide.Udiv.encode x
+  | .sdiv x => Divide.Sdiv.encode x
+  | .clz x => LeadingCount.Clz.encode x
+  | .smulh x => Multiply.Smulh.encode x
+  | .eonShift x => LogicalShift.Eon.encode x
+  | .ldrPre x => LoadStore.LdrImmPre.encode x
+  | .ldrbPre x => LoadStore.LdrbImmPre.encode x
+  | .ldrhPre x => LoadStore.LdrhImmPre.encode x
+  | .strbPre x => LoadStore.StrbImmPre.encode x
+  | .strhPre x => LoadStore.StrhImmPre.encode x
+  | .strhPost x => LoadStore.StrhImmPost.encode x
 
 /-- The byte, halfword and signed post-index forms, whose base register is written back. -/
 def Op.postIndexed : Op → Bool

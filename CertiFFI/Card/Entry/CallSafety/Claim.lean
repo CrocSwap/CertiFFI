@@ -451,21 +451,24 @@ def align : Listing.Op → Nat
   | .ldp x => register x.sf | .ldpPre x => register x.sf | .ldpPost x => register x.sf
   | .stp x => register x.sf | .stpPost x => register x.sf
   | .ldrU x => register x.v | .ldrPost x => register x.v | .ldrReg x => register x.v | .ldur x => register x.v
+  | .ldrPre x => register x.v
   | .strU x => register x.v | .strPre x => register x.v | .strPost x => register x.v
   | .strReg x => register x.v | .stur x => register x.v
   | .ldrswU _ | .ldrswReg _ | .ldursw _ | .ldrswPost _ => 4
-  | .ldrhU _ | .ldrhPost _ | .ldrhReg _ | .ldrshU _ | .ldrshPost _ | .ldrshReg _ | .ldursh _ | .strhU _ | .strhReg _
+  | .ldrhU _ | .ldrhPost _ | .ldrhReg _ | .ldrshU _ | .ldrshPost _ | .ldrshReg _ | .ldursh _ | .ldurh _ | .strhU _ | .strhReg _
+  | .sturh _ | .ldrhPre _ | .strhPre _ | .strhPost _
       => 2
   -- One byte.
   | .ldrbU _ | .strbU _ | .ldrbPost _ | .strbPost _ | .ldrbReg _ | .ldrsbReg _ | .strbReg _ | .ldrsbU _
-  | .ldursb _ | .ldrsbPost _ | .sturb _ => 1
+  | .ldursb _ | .ldurb _ | .ldrsbPost _ | .sturb _ | .ldrbPre _ | .strbPre _ => 1
   -- No access to data.
   | .orn _ | .bic _ | .andShift _ | .orr _ | .subShift _ | .subsShift _ | .addShift _ | .ubfm _ | .andsImm _
   | .andImm _ | .ret _ | .condBranch _ | .addImm _ | .subsImm _ | .subImm _ | .movz _ | .bl _ | .jump _
   | .adrp _ | .csinc _ | .cbz _ | .cbnz _ | .tbz _ | .tbnz _ | .mrs _ | .addsShift _ | .addsImm _ | .adc _
   | .adcs _ | .sbc _ | .sbcs _ | .madd _ | .umulh _ | .sbfm _ | .bfm _ | .extr _ | .csel _ | .csinv _ | .csneg _
   | .eorShift _ | .eorImm _ | .orrImm _ | .andsShift _ | .bicsShift _ | .rev _ | .rbit _ | .rev16 _ | .lslv _ | .lsrv _
-  | .asrv _ | .rorv _ | .movk _ | .movn _ | .msr _ | .msrImm _ | .sb | .addExtend _ | .subsExtend _
+  | .asrv _ | .rorv _ | .movk _ | .movn _ | .msr _ | .msrImm _ | .sb | .addExtend _ | .subExtend _ | .subsExtend _
+  | .udiv _ | .sdiv _ | .clz _ | .smulh _ | .eonShift _
   | .addsExtend _ | .umaddl _ | .smaddl _ | .msub _ | .ccmpReg _ | .ccmpImm _ | .ccmnImm _ | .adr _ | .nop
   | .br _ | .blr _ => 1
 where

@@ -23,14 +23,15 @@ LIBRARY = "CertiFFI.Card.Entry.CallSafety.RetryPlan"
 CALLS = "CertiFFI.Card.Entry.CallSafety.RetryCalls"
 # The forms with a retry proof in `replay_row`. A form that is not listed is refused by name.
 PLAIN = frozenset("""
-    addImm subImm subsImm addsImm addShift subShift subsShift addsShift addExtend subsExtend addsExtend
-    adc adcs sbc sbcs madd msub umulh umaddl smaddl orn bic andShift orr eorShift andsShift bicsShift
+    addImm subImm subsImm addsImm addShift subShift subsShift addsShift addExtend subExtend subsExtend addsExtend
+    adc adcs sbc sbcs madd msub umulh smulh umaddl smaddl udiv sdiv orn bic andShift orr eorShift eonShift andsShift bicsShift
     andImm andsImm eorImm orrImm ubfm sbfm bfm extr rev rbit rev16 lslv lsrv asrv rorv movz movk movn
     csel csinc csinv csneg ccmpReg ccmpImm ccmnImm adr adrp nop
     ret condBranch cbz cbnz tbz tbnz jump bl""".split())
 MEMORY = frozenset("""
-    ldp ldpPost stp stpPre stpPost ldrU strU ldrPost strPost strPre ldur stur
-    ldrbU strbU ldrbPost strbPost sturb ldrhU strhU ldrhPost
+    ldp ldpPost ldpPre stp stpPre stpPost ldrU strU ldrPost strPost strPre ldrPre ldur stur
+    ldrbU strbU ldrbPost strbPost sturb sturh ldurb ldurh ldrhU strhU ldrhPost strhPost
+    ldrbPre ldrhPre strbPre strhPre
     ldrsbU ldrshU ldrswU ldursb ldursh ldursw
     ldrReg strReg ldrbReg strbReg ldrhReg strhReg ldrsbReg ldrshReg ldrswReg""".split())
 # Recorded forms without a retry proof yet, refused by name on purpose: the signed loads that advance the pointer.

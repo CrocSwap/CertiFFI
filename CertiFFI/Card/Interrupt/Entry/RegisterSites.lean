@@ -9,6 +9,23 @@ public import CertiFFI.Card.Interrupt.Entry.ReadInventory
 namespace CertiFFI.Card.Interrupt.Entry
 open CertiFFI.Card.Interrupt
 def regLimits : Limits := ⟨decoderReads,[.branchTargetException],[]⟩
+
+open CertiFFI.Card.Interrupt.Replay IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Forms.Impl in
+/-- The twin of `ReadyAt.atCases` for a form whose value uses the model's real numbers (`UDIV`, `SDIV`). -/
+theorem readyAtReal {Rel : State → State → Prop} {Stop : State → State → State → exception → State → Prop}
+    {R S : List Loc} {okCall : {α : Type} → State → Call α → Prop} {am mem : Memory} {ar r : Regs}
+    {real : Type} [Sail.SailReal real] (kit : Kit Rel Stop S replayWrites @okCall)
+    {see : Int} {ks : List Nat} {F : Type} {E : RealBtiStep.ExecSpec F} {x : F}
+    (ref : CertiFFI.Card.Walk.Unfaulted r) (act : CertiFFI.Card.Walk.Unfaulted ar)
+    (h : ReadyAt Rel Stop R am (Register.SEE.set see ar) mem (Register.SEE.set see r) (E.prog real x))
+    {c : Case F} (hc : c ∈ RealBtiStep.cases E see ks) : ReadyAt Rel Stop R am ar mem r (c.prog real x) := by
+  have base {c : Case F} (hc : c ∈ BtiStep.cases (E.forCarrier real) see ks) :=
+    ReadyAt.atCases (real := real) kit (E := E.forCarrier real) ref act h hc
+  rcases List.mem_cons.1 hc with rfl | hc
+  · exact base (c := BtiStep.caseOff (E.forCarrier real) see ks) List.mem_cons_self
+  rcases List.mem_cons.1 hc with rfl | hc
+  · exact base (c := BtiStep.caseOn (E.forCarrier real) see ks) (List.mem_cons_of_mem _ List.mem_cons_self)
+  · cases hc
 end CertiFFI.Card.Interrupt.Entry
 end
 
@@ -29,6 +46,8 @@ private def operands (w : Nat) : TacticM (Name × List (Nat × Nat) × Bool) := 
   | 0x3a000000 => return (`AddSubCarry.Adcs,carry,false)
   | 0x5a000000 => return (`AddSubCarry.Sbc,carry,false)
   | 0x7a000000 => return (`AddSubCarry.Sbcs,carry,false)
+  | 0x1ac00800 => return (`Divide.Udiv,carry,false)
+  | 0x1ac00c00 => return (`Divide.Sdiv,carry,false)
   | 0x1ac02000 => return (`VariableShift.Lslv,carry,false)
   | 0x1ac02400 => return (`VariableShift.Lsrv,carry,false)
   | 0x1ac02800 => return (`VariableShift.Asrv,carry,false)
@@ -44,18 +63,23 @@ private def operands (w : Nat) : TacticM (Name × List (Nat × Nat) × Bool) := 
     return (`Multiply.Smaddl,[(16,5),(10,5),(5,5),(0,5)],false)
   if w &&& 0xffe0fc00 == 0x9bc07c00 then
     return (`Multiply.Umulh,[(16,5),(5,5),(0,5)],false)
+  if w &&& 0xffe0fc00 == 0x9b407c00 then
+    return (`Multiply.Smulh,[(16,5),(5,5),(0,5)],false)
   if w &&& 0x7fa00000 == 0x13800000 then
     return (`Extract.Extr,[(31,1),(22,1),(16,5),(10,6),(5,5),(0,5)],false)
   if w &&& 0x7ffffc00 == 0x5ac00000 then
     return (`Reversal.Rbit,[(31,1),(5,5),(0,5)],false)
   if w &&& 0x7ffffc00 == 0x5ac00400 then
     return (`Reversal.Rev16,[(31,1),(5,5),(0,5)],false)
+  if w &&& 0x7ffffc00 == 0x5ac01000 then
+    return (`LeadingCount.Clz,[(31,1),(5,5),(0,5)],false)
   if w &&& 0x7ffff800 == 0x5ac00800 then
     return (`Reversal.Rev,[(31,1),(10,1),(5,5),(0,5)],false)
   let extend := [(31,1),(16,5),(13,3),(10,3),(5,5),(0,5)]
   match w &&& 0x7fe00000 with
   | 0x0b200000 => return (`AddSubExtend.Add,extend,false)
   | 0x2b200000 => return (`AddSubExtend.Adds,extend,false)
+  | 0x4b200000 => return (`AddSubExtend.Sub,extend,false)
   | 0x6b200000 => return (`AddSubExtend.Subs,extend,false)
   | _ => pure ()
   match w &&& 0x7f800000 with
@@ -88,6 +112,7 @@ private def operands (w : Nat) : TacticM (Name × List (Nat × Nat) × Bool) := 
       | 0x0a200000 => pure `LogicalShift.Bic
       | 0x6a200000 => pure `LogicalShift.Bics
       | 0x4a000000 => pure `LogicalShift.Eor
+      | 0x4a200000 => pure `LogicalShift.Eon
       | 0x2a000000 => pure `LogicalShift.Orr
       | 0x2a200000 => pure `LogicalShift.Orn
       | _ => throwError "unsupported register instruction"
@@ -128,6 +153,8 @@ elab "register_site " kit:ident ", " sub:ident ", " ref:ident ", " act:ident : t
         split
         · exact ReadyAt.fault
         apply ReadyAt.directOpen small))
+    else if name.getPrefix == `Divide then
+      `(tactic| (apply readyAtReal small $ref $act _ hc (x := $x); apply ReadyAt.directOpen small))
     else `(tactic| (apply ReadyAt.atCases small $ref $act _ hc (x := $x); apply ReadyAt.directOpen small))
   -- A flag-setting form that also writes a register: `Direct.setOver`, see there.
   let flags := match name with

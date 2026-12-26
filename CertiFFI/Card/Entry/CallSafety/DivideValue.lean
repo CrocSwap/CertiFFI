@@ -492,6 +492,18 @@ theorem umulh (x m : BitVec 64) : ArmFull.Functions.integer_subrange ((x.toNat :
     BitVec.toNat_ofNat, Nat.shiftRight_eq_div_pow, Nat.mod_eq_of_lt (a := x.toNat) (by omega),
     Nat.mod_eq_of_lt (a := m.toNat) (by omega), Nat.mod_eq_of_lt (a := _ * _) (by omega)]
 
+theorem highInt (n : Int) :
+    ArmFull.Functions.integer_subrange n 127 64 = (BitVec.ofInt 128 n >>> 64).setWidth 64 := by
+  apply BitVec.eq_of_toNat_eq
+  change (BitVec.extractLsb' 64 64 (BitVec.ofInt 129 n)).toNat = (BitVec.setWidth 64 (BitVec.ofInt 128 n >>> 64)).toNat
+  rw [BitVec.extractLsb'_toNat, BitVec.toNat_setWidth, BitVec.toNat_ushiftRight, BitVec.toNat_ofInt, BitVec.toNat_ofInt,
+    Nat.shiftRight_eq_div_pow, Nat.shiftRight_eq_div_pow]
+  omega
+
+theorem smulh (x m : BitVec 64) : ArmFull.Functions.integer_subrange (x.toInt * m.toInt) 127 64 =
+    ((x.signExtend 128 * m.signExtend 128) >>> 64).setWidth 64 := by
+  rw [highInt, BitVec.ofInt_mul]; rfl
+
 theorem umaddl {v : Nat} (a : BitVec 64) (x m : BitVec v) :
     ArmFull.Functions.integer_subrange ((a.toNat : Int) + (x.toNat : Int) * (m.toNat : Int)) 63 0 =
       a + x.setWidth 64 * m.setWidth 64 := by

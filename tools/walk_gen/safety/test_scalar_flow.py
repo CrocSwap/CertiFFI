@@ -111,6 +111,15 @@ class LongTests(unittest.TestCase):
         _, proof = reduction(code, abi, scalar_blocks.program(code, abi.scalar_inputs))
         self.assertEqual(proof.count("have stepEq := fun (baseRegs"), 1)
 
+    def test_steps_behind_a_signed_product_are_proved_for_any_registers(self):
+        # gcc writes x / 7 as SMULH, ASR and SUB. Lean ran out of budget in the ASR.
+        code, abi = rows(("smulh", 0, 0, 0), ("sbfm", 1, 1, 1, 63, 0, 0), ("subShift", 1, 0, 0, 63, 0, 0), RET), Interface(0, 0)
+        program = scalar_blocks.program(code, abi.scalar_inputs)
+        path = scalar_path._reduce(program, abi, 0, None)[1]
+        for name, proof in (("path", path if isinstance(path, str) else "\n".join(path)), ("reduction", reduction(code, abi, program)[1])):
+            with self.subTest(name=name):
+                self.assertEqual(proof.count("have stepEq := fun (baseRegs"), 2)
+
     def test_word_steps_are_proved_for_any_registers(self):
         steps = {"xor": ("eorShift", 0, 1, 0, 13, 0, 0), "add": ("addShift", 0, 1, 0, 31, 0, 0),
                  "asr": ("sbfm", 0, 0, 2, 31, 0, 0), "field": ("ubfm", 0, 0, 3, 7, 0, 0), "mul": ("madd", 0, 0, 31, 0, 0)}

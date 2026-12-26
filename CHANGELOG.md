@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **The tool knows more instructions**: division by a value in a register (`UDIV`, `SDIV`), `SMULH`, `EON`, `SUB` with a
+  widened register, `LDURB`, `LDURH` and `STURH`. If a function divides, the pass message says what the processor does where C
+  promises nothing: dividing by 0 gives 0, and the smallest signed number divided by -1 gives itself. Loops that fill an array
+  of 16-bit elements with `STRH W2, [X3], #2`, as gcc makes them, are now accepted. In loops that write an array, division,
+  `SMULH`, `EON` and `SUB` with a widened register are still refused. Loads and stores that move the pointer first,
+  such as `LDR X2, [X1, #8]!`, have their proofs now, but no kind of function accepts them yet.
+  Functions that write a struct still refuse `UDIV` and `SDIV`.
 - **The tool can now check functions that write one struct, but it does not call the result a pass yet.** The function
   may read and change the fields, take numbers and return a number. It may also store single bytes in one array of bytes
   that a field of the struct points to. It may have branches, but no loop, call or stack frame, and only one struct
@@ -12,7 +19,7 @@
   through whose proof was not checked in full. No version of the tool will say `PASS` for this form before a person has
   read the parts that only their author has examined so far. That reading is needed. It may not be all that is needed.
   The guide has a new section with examples in C and Rust.
-- A loop that stores zero in 16-bit elements (`strh wzr`) can now pass, if the store has no index and no post-index.
+- A loop that stores zero in 16-bit elements (`strh wzr`) can now pass, if the store has no index register.
 - **Every pass now tries to say what holds when Linux interrupts the call.** The option `--interrupted` is no longer needed. The second
   theorem now also covers functions that read structs, calls that have not returned yet, and other threads that write
   to memory outside the declared part. It still has more conditions than the certificate: see "Interrupted runs" in the

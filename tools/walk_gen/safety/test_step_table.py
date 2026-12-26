@@ -15,7 +15,7 @@ from .transfer import memory, writes, writes_flags
 
 
 WALK = Path(__file__).resolve().parents[3] / "CertiFFI/Card/Walk"
-NO_STEP = {"br", "blr", "ldpPre"}
+NO_STEP = {"br", "blr", "clz"}
 
 
 def example(tag):
@@ -39,7 +39,7 @@ class Coverage(unittest.TestCase):
         self.assertFalse(NO_STEP & TABLE.keys())
         self.assertEqual(tags, TABLE.keys() | NO_STEP)
         rules = set()
-        for path in WALK.glob("OpStep*.lean"):
+        for path in (*WALK.glob("OpStep*.lean"), WALK / "Divide.lean"):
             names = re.findall(r"\btheorem\s+(step\w+)", path.read_text())
             rules.update(name.removesuffix("Timed") for name in names)
         self.assertEqual(rules, {name for entry in TABLE.values() for name in entry.rules})
@@ -72,8 +72,7 @@ class Coverage(unittest.TestCase):
 
     def test_page_gaps(self):
         for tags, reason in (("br blr", "target set"), ("bl", "callee contract"),
-                             ("mrs msr msrImm sb", "envelope"),
-                             ("ldpPre", "step theorem")):
+                             ("mrs msr msrImm sb", "envelope")):
             for tag in tags.split():
                 with self.subTest(tag=tag), self.assertRaisesRegex(Gap, reason) as ctx:
                     _page_row("test", 2, example(tag).word)

@@ -29,6 +29,8 @@ INDEXED_TRANSFERS = INDEXED_LOADS | {"strReg", "strbReg", "strhReg"}
 # Post-index loads: tag, bits read, form name and whether the value is sign-extended.
 POST_LOADS = {"ldrbPost": (8, "Ldrb", False), "ldrhPost": (16, "Ldrh", False),
               "ldrsbPost": (8, "Ldrsb", True), "ldrshPost": (16, "Ldrsh", True), "ldrswPost": (32, "Ldrsw", True)}
+# Other single transfers that also write their base register.
+WRITEBACK = frozenset(("strbPost", "strhPost", "ldrPre", "ldrbPre", "ldrhPre", "strbPre", "strhPre"))
 SMALL = [(10, 12), RN, RT]
 COMPARE = [SF, (5, 19), RT]
 INDEX = [(12, 9), RN, RT]
@@ -161,9 +163,9 @@ def decode(symbol, i, word, encodings=ENCODINGS, allow_dit_sys=False):
     if tag in INDEXED_TRANSFERS:
         # UXTW, LSL, SXTW, SXTX. Byte transfers have shift zero for either S bit.
         require(fields[-4] & 2 != 0, f"reserved register offset at {where}")
-    if tag in ("addExtend", "addsExtend", "subsExtend"):
+    if tag in ("addExtend", "addsExtend", "subExtend", "subsExtend"):
         require(fields[3] <= 4, f"reserved extended shift at {where}")
-    if tag in POST_LOADS or tag == "strbPost":
+    if tag in POST_LOADS or tag in WRITEBACK:
         # The writeback must not target the transfer register.
         require(fields[-2] != fields[-1] or fields[-2] == 31,
                 f"writeback overlap at {where}")

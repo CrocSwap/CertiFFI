@@ -125,6 +125,31 @@ theorem addExtendGpr {s : State} {pc : BitVec 64} {w : BitVec 32}
     rw [writeDst_gpr, extView]
     rfl
 
+theorem subExtendGpr {s : State} {pc : BitVec 64} {w : BitVec 32}
+    (r : Ready s pc w) (g : RegGuard s w) (x : Sub.Fields)
+    (cf : classifyForm w = some Sub.form) (enc : Sub.data.encode x = w)
+    (good : bad (Sub.operands x) = false) (dst : x.Rd.toNat < 31) :
+    ∃ t, SailCycleV42 Rat s t ∧ t.regs.PSTATE.EL = 0#2 ∧
+      RegPost s t w x.Rd.toNat (extendedValue true (Sub.operands x) (gprVec (projRegs s))
+        (projRegs s).sp).1 (userNZCV (projRegs s)) := by
+  let o := Sub.operands x
+  have hw (m : Regs) := writeDst_hW false x.Rd (extResult true o m).1 m
+  refine regForm r g _ Sub.data rfl cf _ _ sites (writeResult false true o) (footprint false o) x enc
+    (btiCases_shape (execSpec false true Sub.operands) _ _ x _ _ _ ?_ Rat)
+    (fun m => ⟨(hw m).1, (hw m).2.1, congrArg (·.EL) (hw m).2.2⟩) x.Rd.toNat
+    (fun u => (extendedValue true o (gprVec u) u.sp).1) ?_
+    userNZCV (hWf_keep _ (fun m => (hw m).2.2))
+    (fun m => writeDst_kept false x.Rd (extResult true o m).1 m (.inl dst))
+    (fun m => extraKept_writeDst false x.Rd (extResult true o m).1 m)
+  · change execProg false true (Sub.operands x) = _
+    unfold execProg
+    rw [good]
+    rfl
+  · intro m _
+    rw [extWrite]
+    rw [writeDst_gpr, extView]
+    rfl
+
 theorem subsExtend {s : State} {pc : BitVec 64} {w : BitVec 32}
     (r : Ready s pc w) (g : RegGuard s w) (x : Subs.Fields)
     (cf : classifyForm w = some Subs.form) (enc : Subs.data.encode x = w)
@@ -250,6 +275,66 @@ theorem addExtendSp {s : State} {pc : BitVec 64} {w : BitVec 32}
     (CanonDraws.canon_seeClean _ rfl) (CanonDraws.canon_drawsSafe _ rfl Rat)
     H cyc r.el w (hfw_of_fetch B.hfetch) Add.form Add.data rfl cf Add.form.seeIndex [] sites wr (footprint false o) x enc prog (site Add.form.seeIndex)
     hw (fun u => (extendedValue false o (gprVec u) u.sp).1)
+    hsp hkeep hend
+  exact ⟨t, cyc.1, cyc.2.2.2, cyc, logged cyc.1, hv, he, hp, hsp, hg, flags,
+    Step.bytes_of_reach IsaWitness.Export.C2.cfgAtControlLocal IsaWitness.Export.S4.s4_fetchInstr
+      H reach g.sep hm cfg⟩
+
+theorem subExtendSp {s : State} {pc : BitVec 64} {w : BitVec 32}
+    (r : Ready s pc w) (g : RegGuard s w) (x : Sub.Fields)
+    (cf : classifyForm w = some Sub.form) (enc : Sub.data.encode x = w)
+    (good : bad (Sub.operands x) = false) (dst : ¬ x.Rd.toNat < 31) :
+    ∃ t, SailCycleV42 Rat s t ∧ t.regs.PSTATE.EL = 0#2 ∧
+      SpPost s t (extendedValue true (Sub.operands x) (gprVec (projRegs s)) (projRegs s).sp).1 := by
+  let o := Sub.operands x
+  let wr := writeResult false true o
+  have prog : ∀ k ∈ Sub.data.cases, RegShape Sub.form.seeIndex [] sites wr
+      (footprint false o) (k.prog Rat x) := by
+    refine btiCases_shape (execSpec false true Sub.operands) _ _ x _ _ _ ?_ Rat
+    change execProg false true (Sub.operands x) = _
+    unfold execProg
+    rw [good]
+    rfl
+  have hw (m : Regs) : (wr m)._PC = m._PC ∧
+      Register.__BranchTaken.get (wr m) = Register.__BranchTaken.get m ∧
+      (wr m).PSTATE.EL = m.PSTATE.EL := by
+    have h := writeDst_hW false x.Rd (extResult true o m).1 m
+    exact ⟨h.1, h.2.1, congrArg (·.EL) h.2.2⟩
+  have hsp (m : State) (_ : m.regs.PSTATE.EL = 0#2) :
+      (wr m.regs).SP_EL0 = (extendedValue true o (gprVec (projRegs m)) (projRegs m).sp).1 := by
+    have hd : ¬ o.Rd.toNat < 31 := dst
+    simp only [wr, extWrite, IsaWitness.Forms.Impl.Forms.AddSubImm.writeDst, hd, ↓reduceDIte, Bool.false_eq_true,
+      ↓reduceIte, extView]
+  have hkeep (m : Regs) : (wr m).gpr = m.gpr ∧ (wr m).PSTATE = m.PSTATE ∧
+      (wr m)._Z = m._Z ∧ (wr m).FPSR = m.FPSR ∧ ExtraKept m (wr m) := by
+    have hd : ¬ o.Rd.toNat < 31 := dst
+    refine ⟨?_, ?_, ?_, ?_, extraKept_writeDst false x.Rd (extResult true o m).1 m⟩ <;>
+      simp only [wr, extWrite, IsaWitness.Forms.Impl.Forms.AddSubImm.writeDst, hd, ↓reduceDIte, Bool.false_eq_true, ↓reduceIte]
+  obtain ⟨c, a, q, B⟩ := r.start
+  have H := B.H
+  rw [← canon_eq_full I₀ rfl] at H
+  have site : LineCert.siteReg w (seeReset s) := by
+    rintro idx m ⟨sF, draw, hr⟩ y hy
+    have h := site_bti IsaWitness.Export.S4.s4_fetchInstr idx B.H hr g.bt
+    unfold btiFault at h ⊢
+    rw [hy]; exact h
+  have arm := CardRegArm.regArm (real := Rat) I₀ rfl (fun _ _ h => h)
+    Sub.form Sub.data rfl (seeReset s) w cf Sub.form.seeIndex [] sites wr (footprint false o) x enc prog (fun m => (hw m).2.2)
+    (fun f m d hr => site Sub.form.seeIndex m ⟨f, d, hr⟩) IsaWitness.Export.S4.s4_fetchInstr H
+  obtain ⟨t, cyc⟩ := r.progress g.nr arm
+  obtain ⟨_, h1, h2⟩ := Step.cycle_hops B g.av cyc
+  have cfg : ∀ q, cfgAt t q = cfgAt (seeReset s) q := by
+    intro q
+    rw [← IsaWitness.Std.Leak.AtEL.Irq.cfgAt_seeReset t q]
+    exact (h2.2 q).trans (h1.2 q)
+  have hend := kit_hend_of (w := w) H B.hcs B.hWR B.hRS cyc.1
+  obtain ⟨_, ⟨_, _, reach⟩, _, hp, hm, hsp, hg, flags, hv, _, he⟩ := regForm_sp I₀ rfl
+    IsaWitness.Export.C2.cfgAtControlLocal IsaWitness.Export.S4.s4_fetchInstr
+    ⟨IsaWitness.Export.CallNoSee.primNoSee_call
+      IsaWitness.ModelIface.Step.Export.ModelCallsNoSee.modelCallsNoSee⟩
+    (CanonDraws.canon_seeClean _ rfl) (CanonDraws.canon_drawsSafe _ rfl Rat)
+    H cyc r.el w (hfw_of_fetch B.hfetch) Sub.form Sub.data rfl cf Sub.form.seeIndex [] sites wr (footprint false o) x enc prog (site Sub.form.seeIndex)
+    hw (fun u => (extendedValue true o (gprVec u) u.sp).1)
     hsp hkeep hend
   exact ⟨t, cyc.1, cyc.2.2.2, cyc, logged cyc.1, hv, he, hp, hsp, hg, flags,
     Step.bytes_of_reach IsaWitness.Export.C2.cfgAtControlLocal IsaWitness.Export.S4.s4_fetchInstr

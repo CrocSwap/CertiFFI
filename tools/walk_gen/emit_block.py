@@ -23,6 +23,9 @@ SIGNED_OFFSETS = {
     "ldrsbU": "LdrsbImmU", "ldrshU": "LdrshImmU", "ldrswU": "LdrswImmU",
     "ldursb": "Ldursb", "ldursh": "Ldursh", "ldursw": "Ldursw",
 }
+UNSIGNED_OFFSETS = {"ldurb": "Ldurb", "ldurh": "Ldurh"}
+# All loads that go through `OffsetRead`.
+OFFSET_LOADS = {**SIGNED_OFFSETS, **UNSIGNED_OFFSETS}
 REGISTER_BRANCH_TAGS = frozenset({"cbz", "cbnz", "tbz", "tbnz"})
 CONDITIONAL_TAGS = REGISTER_BRANCH_TAGS | {"condBranch"}
 BLOCK_END_TAGS = CONDITIONAL_TAGS | {"jump"}
@@ -85,12 +88,13 @@ SUPPORTED_BLOCK_TAGS = frozenset({
     "orr", "andShift", "bic", "orn", "eorShift", "andsShift", "bicsShift",
     "andImm", "orrImm", "eorImm",
     "movz", "movk", "movn", "adrp", "extr", "rev", "madd", "umulh",
-    "bfm", "sbfm", "ubfm", "lsrv", "adr", "umaddl", "smaddl", "msub", "addExtend", "addsExtend", "subsExtend",
+    "bfm", "sbfm", "ubfm", "lsrv", "adr", "umaddl", "smaddl", "msub", "addExtend", "addsExtend",
+    "subExtend", "subsExtend",
     "adc", "adcs", "sbc", "sbcs",
     "csel", "csinc", "csinv", "csneg", "ccmpReg", "ccmpImm", "ccmnImm",
     "ldp", "stp", "stpPre", "stpPost", "ldpPost",
     "ldrU", "ldur", "strU", "stur", "ldrPost", "strPost",
-    *SIGNED_OFFSETS, *INDEXED_TRANSFERS, *POST_LOADS, "sturb", "ldrbU", "strbU", "strbPost",
+    *OFFSET_LOADS, *INDEXED_TRANSFERS, *POST_LOADS, "sturb", "sturh", "ldrbU", "strbU", "strbPost",
     *BLOCK_END_TAGS,
     "nop", "sb", "mrs", "msr", "msrImm",
 })
@@ -287,13 +291,14 @@ def _emit_step_info(
             f"{_fn} good det ({ctor}) {code_i()} {code_nxt(nxt)} "
             f"{cont_i()} {nr_i()} {hnext_pf()} {dk} {dk} {dk}"
         )
-    elif tag in ("orr", "andShift", "bic", "orn", "eorShift"):
+    elif tag in ("orr", "andShift", "bic", "orn", "eorShift", "eonShift"):
         cfg_map = {
             "orr": ("stepOrr", "LogicalShift.Orr", ".LogicalOp_ORR", "false"),
             "andShift": ("stepAndReg", "LogicalShift.And", ".LogicalOp_AND", "false"),
             "bic": ("stepBic", "LogicalShift.Bic", ".LogicalOp_AND", "true"),
             "orn": ("stepOrn", "LogicalShift.Orn", ".LogicalOp_ORR", "true"),
             "eorShift": ("stepEorReg", "LogicalShift.Eor", ".LogicalOp_EOR", "false"),
+            "eonShift": ("stepEonReg", "LogicalShift.Eon", ".LogicalOp_EOR", "true"),
         }
         fn_name, mod_name, lop, inv = cfg_map[tag]
         g_rhs = (
@@ -351,19 +356,19 @@ def _emit_step_info(
             f"{_fn} good det ({ctor}) {code_i()} {code_nxt(nxt)} "
             f"{cont_i()} {nr_i()} {hnext_pf()} {dk} {dk} {dk}"
         )
-    elif tag in ("addExtend", "addsExtend", "subsExtend"):
-        sub = tag == "subsExtend"
-        sets = tag != "addExtend"
-        form = {"addsExtend": "Adds", "subsExtend": "Subs", "addExtend": "Add"}[tag]
+    elif tag in ("addExtend", "addsExtend", "subExtend", "subsExtend"):
+        sub = tag in ("subExtend", "subsExtend")
+        sets = tag in ("addsExtend", "subsExtend")
+        form = {"addsExtend": "Adds", "subsExtend": "Subs", "addExtend": "Add", "subExtend": "Sub"}[tag]
         op = f"(AddSubExtend.{form}.operands ({ctor}))"
         value = f"(extendedValue {'true' if sub else 'false'} {op} {g_expr} {sp_expr})"
         rd = f[-1]
         if not sets and rd == 31:
             sp_rhs = f"{value}.1"
-            fn_name = "stepAddExtendSp"
+            fn_name = f"step{form}ExtendSp"
         else:
             g_rhs = f"{g_expr}.setIfInBounds {rd} {value}.1"
-            fn_name = f"step{form}Extend" if sets else "stepAddExtendGpr"
+            fn_name = f"step{form}Extend" + ("" if sets else "Gpr")
         if sets:
             fl_rhs = f"{value}.2"
             fl_some_out = True
@@ -397,7 +402,15 @@ def _emit_step_info(
             f"stepRev good det ({ctor}) {code_i()} {code_nxt(nxt)} "
             f"{cont_i()} {nr_i()} {hnext_pf()} {dk} {dk} {_sh} rfl"
         )
-    elif tag in ("madd", "umulh", "msub", "umaddl", "smaddl"):
+    elif placed and tag in ("udiv", "sdiv"):
+        form = "Divide." + tag.capitalize()
+        value = f"Divide.value {str(tag == 'udiv').lower()}"
+        g_rhs = f"{g_expr}.setIfInBounds {f[-1]} (CertiFFI.Card.Walk.{value} ({form}.operands {ctor}) {g_expr})"
+        step = lambda _ok, nxt: (
+            f"step{tag.capitalize()} good det ({ctor}) {code_i()} {code_nxt(nxt)} "
+            f"{cont_i()} {nr_i()} {hnext_pf()} {dk} {dk}"
+        )
+    elif tag in ("madd", "umulh", "smulh", "msub", "umaddl", "smaddl"):
         fn_name = "step" + tag.capitalize()
         mod_name = "Multiply." + tag.capitalize()
         rd = f[-1]
@@ -650,11 +663,12 @@ def _emit_step_info(
             f"{cont_i()} {nr_i()} {hnext_pf()} {dk} {dk} "
             f"{dk} {dk} {dk} rfl {dk} {dk} {ok_acc}.hSp_{i} {ok_acc}.hRead_{i}"
         )
-    elif tag in ("ldrU", "ldur") or tag in SIGNED_OFFSETS:
+    elif tag in ("ldrU", "ldur") or tag in OFFSET_LOADS:
         rn, rt = f[-2:]
         signed = tag in SIGNED_OFFSETS
-        if signed:
-            mod_name = "LoadStore." + SIGNED_OFFSETS[tag]
+        offset_read = tag in OFFSET_LOADS
+        if offset_read:
+            mod_name = "LoadStore." + OFFSET_LOADS[tag]
             fn_name = "stepOffsetLoad"
         else:
             mod_name = "LoadStore.LdrImmU" if tag == "ldrU" else "LoadStore.Ldur"
@@ -665,7 +679,7 @@ def _emit_step_info(
         va_expr = f"(baseOf {g_expr} {sp_expr} {_bv(rn, 5)} + {mod_name}.offset ({ctor}))"
         n_expr = f"(IsaWitness.Forms.Impl.LdstKit.dbytes ({mod_name}.dsz ({ctor})))"
         ok_fields.append((f"hRead_{i}", f"ReadOK s₀ {V_expr} {va_expr} {n_expr} {d_v}"))
-        byte = tag in ("ldrsbU", "ldursb")
+        byte = tag in ("ldrsbU", "ldursb", "ldurb")
         if not byte:
             ok_fields.append((f"hAl_{i}", f"Mem.Store.isAligned {va_expr} {n_expr} = true"))
         if rn == 31:
@@ -678,16 +692,16 @@ def _emit_step_info(
         def _step_ldr(ok_acc, nxt, _rn=rn, _ctor=ctor, _fn=fn_name, _dv=d_v):
             if _rn == 31:
                 sp_arg = f"{ok_acc}.hSp_{i}"
-            elif signed:
+            elif offset_read:
                 sp_arg = f"(fun h => by change {_rn} = 31 at h; contradiction)"
             else:
                 sp_arg = "(fun h => by simp at h)"
             align = ("(Table.alignedByte _)"
                      if byte else f"{ok_acc}.hAl_{i}")
             operand = f"({_ctor})"
-            if signed:
+            if offset_read:
                 operand = f"(OffsetRead.{tag} ({_ctor}))"
-            rt_arg = "" if signed else f"{dk} "
+            rt_arg = "" if offset_read else f"{dk} "
             return (
                 f"{_fn} good det {operand} {_dv} {code_i()} {code_nxt(nxt)} "
                 f"{cont_i()} {nr_i()} {hnext_pf()} {dk} {dk} "
@@ -898,10 +912,11 @@ def _emit_step_info(
                 f"{cont_i()} {nr_i()} {hnext_pf()} {dk} {dk} {dk} rfl {sp_arg} {ok_acc}.hRead_{i}"
             )
         step = _step_ldrbu
-    elif tag in ("strbU", "sturb"):
+    elif tag in ("strbU", "sturb", "sturh"):
         _, rn, rt = f
-        form = "StrbImmU" if tag == "strbU" else "Sturb"
-        fn = "stepStrbU" if tag == "strbU" else "stepSturb"
+        form = {"strbU": "StrbImmU", "sturb": "Sturb", "sturh": "Sturh"}[tag]
+        fn = "step" + tag[0].upper() + tag[1:]
+        half = tag == "sturh"
         va_expr = f"(baseOf {g_expr} {sp_expr} {_bv(rn, 5)} + LoadStore.{form}.offset ({ctor}))"
         n_expr = f"(IsaWitness.Forms.Impl.LdstKit.dbytes (LoadStore.{form}.dsz ({ctor})))"
         ok_fields.append((f"hWr_{i}", f"WriteOK E s₀ {va_expr} {n_expr}"))
@@ -912,11 +927,15 @@ def _emit_step_info(
             f"(Sail.BitVec.castWidth (m := {n_expr} * 8) "
             f"(IsaWitness.Forms.Impl.LdstKit.storeData (LoadStore.{form}.dsz ({ctor})) {_bv(rt, 5)} (KitL1.onGpr {g_expr}))).extractLsb' (8 * j) 8)"
         )
+        if half:
+            ok_fields.append((f"hAl_{i}", f"Mem.Store.isAligned {va_expr} {n_expr} = true"))
         def _step_strbu(ok_acc, nxt, _rn=rn, _ctor=ctor):
             sp_arg = f"{ok_acc}.hSp_{i}" if _rn == 31 else "(fun h => by simp at h)"
+            width = "(by unfold Table.Width; decide) " if half else ""
+            align = f" {ok_acc}.hAl_{i}" if half else ""
             return (
                 f"{fn} good det ({_ctor}) {code_i()} {code_nxt(nxt)} "
-                f"{cont_i()} {nr_i()} {hnext_pf()} {dk} {dk} rfl {sp_arg} {ok_acc}.hWr_{i}"
+                f"{cont_i()} {nr_i()} {hnext_pf()} {dk} {dk} rfl {sp_arg} {width}{ok_acc}.hWr_{i}{align}"
             )
         step = _step_strbu
     elif tag in POST_LOADS:
@@ -1018,11 +1037,11 @@ def render_blocks(cfg: EmitConfig, span: Span, pc: int, rows, *, segments=None, 
         imports.append("CertiFFI.Card.Walk.OpStepCompare")
     if any(rows[i].tag == "nop" for i in all_idxs):
         imports.append("CertiFFI.Card.Walk.OpStepNop")
-    if any(rows[i].tag in ("adr", "addExtend", "addsExtend", "subsExtend", "umaddl", "smaddl", "msub") for i in all_idxs):
+    if any(rows[i].tag in ("adr", "addExtend", "addsExtend", "subExtend", "subsExtend", "umaddl", "smaddl", "msub") for i in all_idxs):
         imports.append("CertiFFI.Card.Walk.OpStepScalar")
-    if any(rows[i].tag in SIGNED_OFFSETS or POST_LOADS.get(rows[i].tag, (0, 0, False))[2] for i in all_idxs):
+    if any(rows[i].tag in OFFSET_LOADS or POST_LOADS.get(rows[i].tag, (0, 0, False))[2] for i in all_idxs):
         imports.append("CertiFFI.Card.Walk.OpStepSigned")
-    if any(rows[i].tag in INDEXED_TRANSFERS or rows[i].tag == "sturb" for i in all_idxs):
+    if any(rows[i].tag in INDEXED_TRANSFERS or rows[i].tag in ("sturb", "sturh") for i in all_idxs):
         imports.append("CertiFFI.Card.Walk.OpStepIndexed")
     body = [
         f"open {cfg.ns}.{span.name}",
@@ -1249,8 +1268,8 @@ def render_blocks(cfg: EmitConfig, span: Span, pc: int, rows, *, segments=None, 
             "stepLdrsbPost", "stepLdrshPost", "stepLdrswPost",
             "stepCcmpReg", "stepCcmpImm", "stepCcmnImm",
             "stepNop", "stepAdr", "stepMsub", "stepUmaddl", "stepSmaddl",
-            "stepAddExtendGpr", "stepAddExtendSp", "stepSubsExtend", "stepAddsExtend",
-            "stepIndexedLoad", "stepStrbRegExt", "stepStrhReg", "stepStrReg", "stepSturb", "stepLdrbU", "stepLdur", "stepStpPost", "stepStrPost", "stepStrbPost",
+            "stepAddExtendGpr", "stepAddExtendSp", "stepSubExtendGpr", "stepSubExtendSp", "stepSubsExtend", "stepAddsExtend",
+            "stepIndexedLoad", "stepStrbRegExt", "stepStrhReg", "stepStrReg", "stepSturb", "stepSturh", "stepLdrbU", "stepLdur", "stepStpPost", "stepStrPost", "stepStrbPost",
             "stepLdpX", "stepOrr", "stepSubsImm", "stepCsinc",
             "stepMovk", "stepAddsShift", "stepSbc", "stepSbfm",
             "stepMovz", "stepAddsImm", "stepUbfm",

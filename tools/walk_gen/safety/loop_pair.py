@@ -6,13 +6,14 @@ from . import word_checks
 from .transfer import memory
 
 
-TAGS = frozenset(("ldp", "stp", "ldpPost", "stpPre", "stpPost"))
+TAGS = frozenset(("ldp", "stp", "ldpPost", "ldpPre", "stpPre", "stpPost"))
 
 
 def access(row):
     t = row.tag
     rn, lane, regs, off, wb = memory(row)
-    if t not in TAGS or (t in ("ldpPost", "stpPre") and rn != 31):
+    # No frame ends with a pre-indexed load, so LDP pre-index is for ordinary base registers.
+    if t not in TAGS or (t in ("ldpPost", "stpPre") and rn != 31) or (t == "ldpPre" and rn == 31):
         raise Unsupported(f"{t} needs a supported pair base")
     if wb is not None and lane != 8:
         raise Unsupported(f"{t} needs 64-bit writeback lanes")
@@ -42,7 +43,7 @@ def render(i, row, pre, post, scope):
     data = [] if wr else [(f"lo{i}", bits), (f"hi{i}", bits)]
     word = "X" if lane == 8 else "W"
     method = {"ldp": f"Ldp{word}", "stp": f"Stp{word}Half", "stpPre": "StpPre",
-              "stpPost": "StpPost", "ldpPost": "LdpPostFlags"}[tag]
+              "stpPost": "StpPost", "ldpPost": "LdpPostFlags", "ldpPre": "LdpPre"}[tag]
     needs = [f"(span{i} : SpanAt {scope} {address} {size} {alignment(row)})"]
     stack = "(by intro h; contradiction)"
     if rn == 31:
@@ -69,11 +70,13 @@ def render(i, row, pre, post, scope):
         needs.append(f"(perm{i} : ReadOK s {view} {address} {size} {value})")
         recorded = f"⟨rfl,{value},perm{i}⟩"
         side = (f"rfl (by decide) (by decide) rfl (by decide) (by decide) {concrete_sp} perm{i}"
-                if tag == "ldpPost" else f"rfl (by decide) (by decide) (by decide) rfl {stack} perm{i}")
+                if tag == "ldpPost" else f"rfl (by decide) (by decide) (by decide) (by decide) rfl {stack} perm{i}"
+                if tag == "ldpPre" else f"rfl (by decide) (by decide) (by decide) rfl {stack} perm{i}")
         for r, name in ((rt, f"lo{i}"), (rt2, f"hi{i}")):
             val = name if lane == 8 else f"(Sail.BitVec.zeroExtend {name} 64)"
             g = f"({g}.setIfInBounds {r} {val})"
-    if post_index:
+    if post_index or tag == "ldpPre":
+        # Pre-index writes back the address of the access itself.
         updated = f"({base} + BitVec.ofInt 64 ({wb}))"
         if rn == 31:
             sp = updated

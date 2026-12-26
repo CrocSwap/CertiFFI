@@ -178,7 +178,8 @@ macro "free_row " d:ident x:ident " by " t:term : tactic => `(tactic| (
   have small := h.kit.restrict (S := openReads ($d).reads) fun l hl => h.reads (openReads_mono st.reads hl)
   first
     | exact ReadyAt.atCases small h.ref h.act (x := $x) ($t small) hc
-    | exact guardedAny small h.ref h.act (x := $x) ($t small) hc))
+    | exact guardedAny small h.ref h.act (x := $x) ($t small) hc
+    | exact readyAtReal small h.ref h.act (x := $x) ($t small) hc))
 theorem addImm (x : AddSubImm.Fields) {d : Nat} : Replayable (.addImm x) d := by free_row AddSubImm.Add.data x by (addSubImm · _ _ _)
 theorem addsImm (x : AddSubImm.Fields) {d : Nat} : Replayable (.addsImm x) d := by free_row AddSubImm.Adds.data x by (addSubImm · _ _ _)
 theorem subImm (x : AddSubImm.Fields) {d : Nat} : Replayable (.subImm x) d := by free_row AddSubImm.Sub.data x by (addSubImm · _ _ _)
@@ -226,5 +227,11 @@ theorem rbit (x : Reversal.Rbit.Fields) {d : Nat} : Replayable (.rbit x) d := by
 theorem rev16 (x : Reversal.Rev16.Fields) {d : Nat} : Replayable (.rev16 x) d := by free_row Reversal.Rev16.data x by (byteRev · _)
 theorem adr (x : AddressRelative.Adr.Fields) {d : Nat} : Replayable (.adr x) d := by free_row AddressRelative.Adr.data x by (gprResult · _ _ _ fun _ _ => rfl)
 theorem adrp (x : AddressRelative.Adrp.Fields) {d : Nat} : Replayable (.adrp x) d := by free_row AddressRelative.Adrp.data x by (gprResult · _ _ _ fun _ _ => rfl)
+theorem subExtend (x : AddSubExtend.Sub.Fields) {d : Nat} : Replayable (.subExtend x) d := by free_row AddSubExtend.Sub.data x by (extend · _ _ _)
+theorem smulh (x : Multiply.Smulh.Fields) {d : Nat} : Replayable (.smulh x) d := by free_row Multiply.Smulh.data x by (multiply · _ _)
+theorem eonShift (x : LogicalShift.Eon.Fields) {d : Nat} : Replayable (.eonShift x) d := by free_row LogicalShift.Eon.data x by (logicalShift · _ _ _ _)
+theorem udiv (x : Divide.Udiv.Fields) {d : Nat} : Replayable (.udiv x) d := by free_row Divide.Udiv.data x by (gprResult · _ _ _ fun _ _ => rfl)
+theorem sdiv (x : Divide.Sdiv.Fields) {d : Nat} : Replayable (.sdiv x) d := by free_row Divide.Sdiv.data x by (gprResult · _ _ _ fun _ _ => rfl)
+theorem clz (x : LeadingCount.Clz.Fields) {d : Nat} : Replayable (.clz x) d := by free_row LeadingCount.Clz.data x by (gprResult · _ _ _ fun _ _ => rfl)
 end CertiFFI.Card.Entry.Replayed
 end

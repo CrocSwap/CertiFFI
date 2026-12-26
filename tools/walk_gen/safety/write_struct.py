@@ -369,6 +369,13 @@ class Memory(Loads):
         facts = ["eq_self" if x == "eq_self" else f"(show ({BASE} = 0#64) = False from {x})" for x in used]
         return f"(show ({prop}) = ({short}) by simp only [{', '.join(facts)}, {_LOGIC}])"
 
+    def computed(self, word, row, text, values):
+        # The message of this form does not say yet what the processor does where C promises nothing.
+        for mask, value, name in UNKNOWN if row.tag in ("udiv", "sdiv") else ():
+            if row.word & mask == value:
+                raise Gap(word, row.tag, "struct", f"the code uses {name}. For a function that writes a struct it is not supported yet")
+        super().computed(word, row, text, values)
+
     def contents(self, values):
         p, = self.case.interface.structs
         return contents(p.struct, [values[CELL + k] for k in range(len(p.struct.fields))])

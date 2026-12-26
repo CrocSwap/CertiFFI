@@ -67,12 +67,18 @@ def shape : Listing.Op → Shape
       IsaWitness.Forms.Impl.LdstKit.dbytes (LoadStore.StrReg.dsz x),true,some (.extended x.Rm x.opt (LoadStore.StrReg.shiftOf x))⟩
   | .sturb x => .memory ⟨x.Rn,LoadStore.Sturb.offset x,
       IsaWitness.Forms.Impl.LdstKit.dbytes (LoadStore.Sturb.dsz x),true,none⟩
+  | .sturh x => .memory ⟨x.Rn,LoadStore.Sturh.offset x,
+      IsaWitness.Forms.Impl.LdstKit.dbytes (LoadStore.Sturh.dsz x),true,none⟩
   | .ldrsbU x => .memory ⟨x.Rn,LoadStore.LdrsbImmU.offset x,
       IsaWitness.Forms.Impl.LdstKit.dbytes (LoadStore.LdrsbImmU.dsz x),false,none⟩
   | .ldrshU x => .memory ⟨x.Rn,LoadStore.LdrshImmU.offset x,
       IsaWitness.Forms.Impl.LdstKit.dbytes (LoadStore.LdrshImmU.dsz x),false,none⟩
   | .ldrswU x => .memory ⟨x.Rn,LoadStore.LdrswImmU.offset x,
       IsaWitness.Forms.Impl.LdstKit.dbytes (LoadStore.LdrswImmU.dsz x),false,none⟩
+  | .ldurb x => .memory ⟨x.Rn,LoadStore.Ldurb.offset x,
+      IsaWitness.Forms.Impl.LdstKit.dbytes (LoadStore.Ldurb.dsz x),false,none⟩
+  | .ldurh x => .memory ⟨x.Rn,LoadStore.Ldurh.offset x,
+      IsaWitness.Forms.Impl.LdstKit.dbytes (LoadStore.Ldurh.dsz x),false,none⟩
   | .ldursb x => .memory ⟨x.Rn,LoadStore.Ldursb.offset x,
       IsaWitness.Forms.Impl.LdstKit.dbytes (LoadStore.Ldursb.dsz x),false,none⟩
   | .ldursh x => .memory ⟨x.Rn,LoadStore.Ldursh.offset x,
@@ -93,6 +99,18 @@ def shape : Listing.Op → Shape
       IsaWitness.Forms.Impl.LdstKit.dbytes (LoadStore.StrImmPost.dsz x),true,none⟩
   | .strPre x => .memory ⟨x.Rn,LoadStore.StrImmPre.offset x,
       IsaWitness.Forms.Impl.LdstKit.dbytes (LoadStore.StrImmPre.dsz x),true,none⟩
+  | .ldrPre x => .memory ⟨x.Rn,LoadStore.LdrImmPre.offset x,
+      IsaWitness.Forms.Impl.LdstKit.dbytes (LoadStore.LdrImmPre.dsz x),false,none⟩
+  | .ldrbPre x => .memory ⟨x.Rn,LoadStore.LdrbImmPre.offset x,
+      IsaWitness.Forms.Impl.LdstKit.dbytes (LoadStore.LdrbImmPre.dsz x),false,none⟩
+  | .ldrhPre x => .memory ⟨x.Rn,LoadStore.LdrhImmPre.offset x,
+      IsaWitness.Forms.Impl.LdstKit.dbytes (LoadStore.LdrhImmPre.dsz x),false,none⟩
+  | .strbPre x => .memory ⟨x.Rn,LoadStore.StrbImmPre.offset x,
+      IsaWitness.Forms.Impl.LdstKit.dbytes (LoadStore.StrbImmPre.dsz x),true,none⟩
+  | .strhPre x => .memory ⟨x.Rn,LoadStore.StrhImmPre.offset x,
+      IsaWitness.Forms.Impl.LdstKit.dbytes (LoadStore.StrhImmPre.dsz x),true,none⟩
+  | .strhPost x => .memory ⟨x.Rn,0,
+      IsaWitness.Forms.Impl.LdstKit.dbytes (LoadStore.StrhImmPost.dsz x),true,none⟩
   | .ldrhPost x => .memory ⟨x.Rn,0,2,false,none⟩
   | .ldrsbPost x => .memory ⟨x.Rn,0,1,false,none⟩
   | .ldrshPost x => .memory ⟨x.Rn,0,2,false,none⟩
@@ -109,11 +127,14 @@ def shape : Listing.Op → Shape
   | .strbU x => .memory ⟨x.Rn,LoadStore.StrbImmU.offset x,1,true,none⟩
   | .stpPre x => .memory ⟨x.Rn,LoadStore.StpPre.offset x,
       2 * IsaWitness.Forms.Impl.LdstKit.dbytes (LoadStore.StpPre.dsz x),true,none⟩
+  | .ldpPre x => .memory ⟨x.Rn,LoadStore.LdpPre.offset x,
+      2 * IsaWitness.Forms.Impl.LdstKit.dbytes (LoadStore.LdpPre.dsz x),false,none⟩
   | .ldpPost x => .memory ⟨x.Rn,0,
       2 * IsaWitness.Forms.Impl.LdstKit.dbytes (LoadStore.LdpPost.dsz x),false,none⟩
   | .lslv _ | .asrv _ | .rorv _ | .csneg _ => .noData
   | .cbnz _ | .tbz _ | .tbnz _ => .noData
-  | .addExtend _ | .addsExtend _ | .subsExtend _ | .umaddl _ | .smaddl _ | .msub _ | .adr _ | .nop
+  | .udiv _ | .sdiv _ | .clz _ | .smulh _ | .eonShift _
+  | .addExtend _ | .subExtend _ | .addsExtend _ | .subsExtend _ | .umaddl _ | .smaddl _ | .msub _ | .adr _ | .nop
   | .ccmpReg _ | .ccmpImm _ | .ccmnImm _ => .noData
   | .adc _ | .sbc _ | .sbcs _ | .addShift _ | .subsShift _ | .addsImm _
   | .rbit _ | .rev16 _ | .andsImm _ => .noData

@@ -316,7 +316,7 @@ def shown_warnings(parts):
 def vector(reason):
     """A word that no form can decode is often a vector instruction. The class is in bits 25 to 28.
 
-    Other frequent ones are divisions, and LDRSB, LDRSH or LDRSW that moves the pointer before it reads.
+    Other frequent ones are LDRSB, LDRSH and LDRSW that move the pointer before they read.
     The post-index form decodes, so only the pre-index form reaches this test.
     """
     word = re.search(r"walker form at \S+ (0x[0-9a-f]{8})$", reason)
@@ -324,12 +324,6 @@ def vector(reason):
     # Bits 11:10 = 11 is the pre-index form. LDRSW (size 2) with bit 22 set is unallocated.
     if bits & 0x3FA00C00 == 0x38800C00 and bits >> 30 != 3 and not (bits >> 30 == 2 and bits >> 22 & 1):
         return f". This instruction {EXTENDS_PRE}"
-    if bits & 0x7FE0F800 == 0x1AC00800:  # UDIV, SDIV
-        return ". This instruction divides by a value in a register. The tool does not support that yet"
-    if bits & 0xFFE0FC00 == 0x9B407C00:  # SMULH
-        return (". This instruction gives the upper half of a signed 64-bit product. The tool does not support it yet. "
-                "Compilers often use it to divide a signed 64-bit number by a constant. The tool supports such a "
-                "division only if the constant is a power of two")
     if bits & 0x0C000000 != 0x0C000000:
         return ""
     return f". {flags.VECTOR}"
@@ -432,11 +426,13 @@ SIGNED = ("Int.bmod_def, BitVec.toInt_eq_toNat_cond, BitVec.toNat_ofInt, ← Bit
 SINGLE = (f"{BRANCH}.maskValue, {BRANCH}.getBit, BitVec.msb_eq_decide, decide_eq_true_eq, BitVec.toNat_add, "
           "BitVec.toNat_sub, BitVec.toNat_mul, BitVec.toNat_udiv, BitVec.toNat_umod, BitVec.toNat_ushiftRight, "
           f"Nat.shiftRight_eq_div_pow, Nat.div_one, Nat.mul_one, {LITERALS}")
+# EON computes `x ^^^ ~~~y`. Authors and compilers also write `~~~(x ^^^ y)`, which linear arithmetic does not relate to it.
+NOT_XOR = "(simp only [← BitVec.not_xor_right, ← BitVec.not_xor_left, BitVec.xor_comm]; done)"
 # Close an equation between conditional values. Every case is linear arithmetic.
-CASES = ("first | rfl | grind only | ((repeat' split) <;> first | rfl | bv_omega | "
+CASES = (f"first | rfl | grind only | {NOT_XOR} | ((repeat' split) <;> first | rfl | bv_omega | "
          f"((try simp only [{RANGES}] at *); simp only [{SIGNED}] at *; bv_omega))")
 # The same for block proofs, which also test single bits.
-BLOCK_CASES = ("first | rfl | grind only | ((repeat' split) <;> first | rfl | bv_omega | "
+BLOCK_CASES = (f"first | rfl | grind only | {NOT_XOR} | ((repeat' split) <;> first | rfl | bv_omega | "
                f"((try simp only [{RANGES}] at *); simp only [{SIGNED}, {SINGLE}] at *; bv_omega))")
 # `x == a || x == b` is compiled to one masked comparison if a and b differ in one bit. The first
 # rewrite fails if there is no such mask, so other goals cost little here.
@@ -1471,6 +1467,11 @@ def pointers(report):
 SHIFTS = ("The code shifts by a number that it gets at run time. The processor uses only the remainder of this number "
           "after division by the width, 32 or 64. So a shift by the full width changes nothing. In C such a shift is "
           "undefined.")
+# D4298: what UDIV and SDIV do where C says nothing.
+DIVISION = ("The code divides by a value in a register. On this processor, dividing by 0 gives 0 and does not stop the "
+            "program. In C it is undefined.")
+SMALLEST = (" For a signed division, the smallest number divided by -1 gives the smallest number again, because the "
+            "positive one does not fit. In C this is undefined, too.")
 
 
 # Row 25 (R3 de35): vm.mmap_min_addr is 32768 on the GB10 (measured 19:52Z).
@@ -1512,6 +1513,12 @@ def high_registers(report):
 def shifts_at_run_time(words):
     """Whether one of the words is LSLV, LSRV or ASRV, in 32 or 64 bits."""
     return any((w & 0x7FE0F000) == 0x1AC02000 and (w >> 10) & 3 != 3 for w in words)
+
+
+def division(words):
+    """The line on UDIV and SDIV, or "" if the code has neither."""
+    signed = {bool(w & 0x400) for w in words if w & 0x7FE0F800 == 0x1AC00800}
+    return (DIVISION + SMALLEST * (True in signed)) if signed else ""
 
 
 SAME = " If two arrays are declared, they must have equal length."
@@ -2278,6 +2285,7 @@ def passed(report):
             + (report["unsigned"] + "\n" if report.get("unsigned") else "")
             + (ROUNDS + "\n" if report.get("rounds") else "")
             + (BY_ZERO + "\n" if report.get("divides") else "")
+            + (report["division"] + "\n" if report.get("division") else "")
             + (SHIFTS + "\n" if report.get("shifts") else "")
             + f"{notes(report)}"
             f"{step_limit.lines(report)}"
@@ -3002,6 +3010,7 @@ def run_case(elf, source_file, attempt, out, ns, gen, result, by_hand=False):
             require(code[fn][0] >= LOWEST, low_address(fn, code[fn][0]))
         if any(shifts_at_run_time(code[fn][1]) for fn in names):
             result["shifts"] = True
+        result["division"] = division([w for fn in names for w in code[fn][1]])
         compared, left = ([c.split(":")[0] for c in accepted[k]] for k in ("claims", "unclaimed"))
         require(sorted(compared + left) == sorted(names) and [fn for fn in names if fn in compared] == compared,
                 "the tool did not compare every generated claim with the library. This is a fault of the tool, not of "

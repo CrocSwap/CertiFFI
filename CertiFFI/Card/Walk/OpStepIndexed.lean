@@ -423,5 +423,54 @@ theorem stepSturb {E : Env} (good : E.Safe) (det : CodeDet E.code)
           (storeData (Sturb.dsz x) x.Rt (KitL1.onGpr g))).extractLsb' (8 * j) 8))) :=
   Timed.forget (stepSturbTimed good det x mem nextMem hw nr hnext cf enc addr hsp wr)
 
+theorem stepSturhTimed {E : Env} (good : E.Safe) (det : CodeDet E.code)
+    {pc nextPC : BitVec 64} {w nextW : BitVec 32}
+    {s₀ : State} {g : Vector (BitVec 64) 31} {sp : BitVec 64}
+    {fl : Option (BitVec 4)} {V : Bytes} {b : BitVec 64}
+    (x : Sturh.Fields)
+    (mem : E.code pc w) (nextMem : E.code nextPC nextW) (hw : Continues w)
+    (nr : CardNoRetry.NonRaiserWord w = true)
+    (hnext : pc + 4#64 = nextPC)
+    (cf : classifyForm w = some Sturh.form)
+    (enc : Sturh.encode x = w)
+    (addr : baseOf g sp x.Rn + Sturh.offset x = b)
+    (hsp : stackOK sp x.Rn)
+    (sz : Table.Width (dbytes (Sturh.dsz x)))
+    (wr : WriteOK E s₀ b (dbytes (Sturh.dsz x)))
+    (al : Mem.Store.isAligned b (dbytes (Sturh.dsz x)) = true) :
+    Timed 1 E pc nextPC (atState s₀ g sp fl V)
+      (atState s₀ g sp fl (patch V b (dbytes (Sturh.dsz x))
+        (fun j => (Sail.BitVec.castWidth (m := dbytes (Sturh.dsz x) * 8)
+          (storeData (Sturh.dsz x) x.Rt (KitL1.onGpr g))).extractLsb' (8 * j) 8))) :=
+  contractOfStoreTimed good det mem nextMem hw hnext wr.access.low wr.inW fun s _ cur hSt => by
+    have hva : KitStore.storeVAB x.Rn (Sturh.offset x) s.regs = b := by
+      change KitLdpPost.baseVal x.Rn s.regs + Sturh.offset x = b
+      rw [baseVal_of_atState hSt, addr]
+    obtain ⟨t, hc, hel, wp⟩ := sturh cur.ready x cf enc
+      (writeGuard_of_atState cur hw nr hSt hva hsp sz wr.access al)
+    rw [hva, storeData_of_atState hSt] at wp
+    exact ⟨t, hc, hel, wp⟩
+
+theorem stepSturh {E : Env} (good : E.Safe) (det : CodeDet E.code)
+    {pc nextPC : BitVec 64} {w nextW : BitVec 32}
+    {s₀ : State} {g : Vector (BitVec 64) 31} {sp : BitVec 64}
+    {fl : Option (BitVec 4)} {V : Bytes} {b : BitVec 64}
+    (x : Sturh.Fields)
+    (mem : E.code pc w) (nextMem : E.code nextPC nextW) (hw : Continues w)
+    (nr : CardNoRetry.NonRaiserWord w = true)
+    (hnext : pc + 4#64 = nextPC)
+    (cf : classifyForm w = some Sturh.form)
+    (enc : Sturh.encode x = w)
+    (addr : baseOf g sp x.Rn + Sturh.offset x = b)
+    (hsp : stackOK sp x.Rn)
+    (sz : Table.Width (dbytes (Sturh.dsz x)))
+    (wr : WriteOK E s₀ b (dbytes (Sturh.dsz x)))
+    (al : Mem.Store.isAligned b (dbytes (Sturh.dsz x)) = true) :
+    Contract E pc nextPC (atState s₀ g sp fl V)
+      (atState s₀ g sp fl (patch V b (dbytes (Sturh.dsz x))
+        (fun j => (Sail.BitVec.castWidth (m := dbytes (Sturh.dsz x) * 8)
+          (storeData (Sturh.dsz x) x.Rt (KitL1.onGpr g))).extractLsb' (8 * j) 8))) :=
+  Timed.forget (stepSturhTimed good det x mem nextMem hw nr hnext cf enc addr hsp sz wr al)
+
 end CertiFFI.Card.Walk.OpStep
 end

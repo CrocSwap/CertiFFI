@@ -3,7 +3,7 @@
 import unittest
 
 from ..encodings import Row
-from .transfer import Expr, trace, writes
+from .transfer import Expr, memory, trace, writes
 
 
 def ins(tag, *fields):
@@ -27,11 +27,36 @@ class IndexedTransfer(unittest.TestCase):
             ("strReg", (1, 2, 6, 1, 1, 3), Expr(2, -16)),
             ("ldrbReg", (2, 2, 0, 1, 2), Expr(2, 2**32-2)),
             ("sturb", (511, 1, 0), Expr(2, -1)),
+            ("sturh", (510, 1, 0), Expr(2, -2)),
+            ("ldurb", (504, 1, 2), Expr(2, -8)),
+            ("ldurh", (7, 1, 2), Expr(2, 7)),
         ):
             row = ins(tag, *fields)
             step = trace([index, row])[-1]
             self.assertEqual(step.access.ea, expected)
-            self.assertEqual(writes(row), {2} if tag == "ldrbReg" else set())
+            self.assertEqual(writes(row), {2} if tag.startswith("ld") else set())
+            self.assertEqual(step.access.size, 8 if tag == "strReg" else 2 if tag.endswith("h") else 1)
+            self.assertEqual(step.access.write, tag.startswith("st"))
+
+    def test_moved_base(self):
+        """Pre-index: the access is at the new base. Post-index: at the old one. Both write the same new base."""
+        for tag, fields, at, size in (
+            ("ldrPre", (1, 8, 1, 2), 8, 8), ("ldrPre", (0, 508, 1, 2), -4, 4), ("ldrbPre", (1, 1, 2), 1, 1),
+            ("ldrhPre", (510, 1, 2), -2, 2), ("strbPre", (511, 1, 2), -1, 1), ("strhPre", (2, 1, 31), 2, 2),
+            ("strhPost", (4, 1, 31), 0, 2), ("ldpPre", (1, 2, 3, 1, 2), 16, 8), ("ldpPre", (1, 126, 3, 1, 2), -16, 8),
+        ):
+            with self.subTest(tag=tag, fields=fields):
+                row = ins(tag, *fields)
+                step, = trace([row])
+                self.assertEqual((step.access.ea, step.access.write), (Expr(2, at), tag.startswith("st")))
+                self.assertEqual(memory(row)[1], size)
+                self.assertEqual(step.after.regs[1], Expr(2, 4 if tag == "strhPost" else at))
+                self.assertEqual(writes(row), {1, 2, 3} if tag == "ldpPre" else {1, 2} if tag.startswith("ld") else {1})
+
+    def test_moved_base_is_no_transfer_register(self):
+        for row in (ins("ldrPre", 1, 8, 1, 1), ins("strhPost", 2, 1, 1), ins("ldpPre", 1, 2, 1, 1, 2)):
+            with self.assertRaisesRegex(ValueError, "overlapping writeback"):
+                memory(row)
 
     def test_zero_and_base_alias(self):
         step, = trace([ins("ldrbReg", 31, 3, 0, 4, 4)])

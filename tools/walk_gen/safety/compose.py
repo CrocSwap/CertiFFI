@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from ..encodings import decode
 from ..ct1 import decode_bitmasks_valid
 from ..kernel_encodings import ALL_ENCODINGS
-from ..emit_block import _emit_step_info
+from ..emit_block import OFFSET_LOADS, _emit_step_info
 from . import loop_memory, loop_pair, loop_paths, loop_window
 from .loop_skeleton import discover, Unsupported
 from .transfer import memory
@@ -104,11 +104,11 @@ def scalar_imports(program):
         imports.append("CertiFFI.Card.Walk.OpStepNop")
     if tags & extra:
         imports.append("CertiFFI.Card.Walk.OpStepShiftSelect")
-    if tags & {"rbit", "rev16", "andsImm"}:
+    if tags & {"rbit", "rev16", "andsImm", "smulh", "eonShift"}:
         imports.append("CertiFFI.Card.Walk.OpStepLogic")
-    if "strPre" in tags:
+    if tags & {"strPre", "ldpPre", "ldrPre", "ldrbPre", "ldrhPre", "strbPre", "strhPre", "strhPost"}:
         imports.append("CertiFFI.Card.Walk.OpStepPre")
-    if tags & {"ldrsbPost", "ldrshPost", "ldrswPost"}:
+    if tags & {"ldrsbPost", "ldrshPost", "ldrswPost", *OFFSET_LOADS}:
         imports.append("CertiFFI.Card.Walk.OpStepSigned")
     return tuple(imports)
 
@@ -138,7 +138,7 @@ def _check_scalar(row):
     arithmetic = t in ("addShift", "subShift", "addsShift", "subsShift")
     if arithmetic and f[1] == 3:
         raise ValueError("reserved add/sub shift")
-    if arithmetic or t in ("orr", "bic", "orn", "andShift", "eorShift", "andsShift", "bicsShift"):
+    if arithmetic or t in ("orr", "bic", "orn", "andShift", "eorShift", "eonShift", "andsShift", "bicsShift"):
         if not f[0] and f[3] >= 32:
             raise ValueError("shift exceeds 32-bit operand")
 
