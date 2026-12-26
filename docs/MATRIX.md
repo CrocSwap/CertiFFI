@@ -125,7 +125,7 @@ For a proof by hand, `tools/open_door/paths.py` writes the step proofs of these 
 
 The function's own instructions leave the signing key alone. That is no condition: the step proofs show it for each instruction. While the function runs without interruption, nothing else on this processor can change the key. The example [room](by-hand/examples/room) shows a whole proof.
 
-Such a proof can show that the function returns to its caller. It does not show that the protection protects: a changed return address is not always caught, and what happens after a failed check depends on the chip. With 48-bit addresses the signature has 15 bits, or 7 if the kernel ignores the top byte. An older signed address with the same key and the same stack pointer passes, too.
+Such a proof can show that the function returns to its caller. It does not show that the protection protects: a changed return address is not always caught, and what happens after a failed check depends on the chip. With 48-bit addresses the signature has 7 bits on Linux. (A kernel that does not ignore the top byte would give it 15.) An older signed address with the same key and the same stack pointer passes, too.
 
 ### Loops that run a pointer up to an end pointer
 

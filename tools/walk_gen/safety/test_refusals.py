@@ -6,7 +6,7 @@ import unittest
 from unittest.mock import patch
 
 from . import compose, linked, matrix
-from ..encodings import PROTECTION, decode, protection
+from ..encodings import BY_HAND, PROTECTION, decode, protection
 from ..kernel_encodings import ALL_ENCODINGS
 
 ARRAY = "certify Demo.f (xs : roArray {} @ x0 length x1) returns x0 frame 0 keeps abi\n{}  models m\n"
@@ -74,11 +74,13 @@ class RefusalTests(unittest.TestCase):
         for other in (dict(status="invalid", stage="author syntax", reason="why"), dict(status="command_failed", stage="Gen.Image"),
                       dict(status="command_failed", stage="Author", first_error="why")):
             self.assertNotIn(matrix.NOT_THE_END, matrix.summary(other))
-        # tools/open_door refuses these, too, so the lines would lead nowhere.
-        for word in PROTECTION:
-            said = matrix.summary(dict(status="gap", stage="generate", reason=f"instruction 1 of f is {protection(word)}"))
-            self.assertIn("-mbranch-protection=none", said)
-            self.assertNotIn(matrix.NOT_THE_END, said)
+        # tools/open_door has a step for paciasp, autiasp and bti. It refuses the others, too, so there the lines would lead nowhere.
+        self.assertEqual({PROTECTION[word].split()[0] for word in BY_HAND}, {"paciasp", "autiasp", "bti"})
+        for word, name in PROTECTION.items():
+            with self.subTest(name=name):
+                said = matrix.summary(dict(status="gap", stage="generate", reason=f"instruction 1 of f is {protection(word)}"))
+                self.assertIn("-mbranch-protection=none", said)
+                self.assertEqual(word in BY_HAND, matrix.NOT_THE_END in said)
 
     def test_addresses(self):
         scalar = "certify Demo.f (x : U @ x0) returns x0 frame 0 keeps abi\n  models m\n"

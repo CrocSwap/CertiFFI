@@ -1396,8 +1396,8 @@ def summary(report):
         result += "\n" + said
     if report.get("alone"):
         result += "\n" + alone.WORDS.format(report["alone"])
-    # The way by hand refuses the instructions for branch protection with the same words, see encodings.protection.
-    if report["status"] == "gap" and "adds for branch protection" not in report.get("reason", ""):
+    # The way by hand has no step for some instructions of branch protection either, see encodings.protection.
+    if report["status"] == "gap" and "adds for branch protection. The tool has no step for it." not in report.get("reason", ""):
         result += "\n" + NOT_THE_END
     if report["status"] not in ("pass", write_run.PROVISIONAL) and "request" in report:
         result += "\n" + request_text.block(report["request"], False).rstrip("\n")

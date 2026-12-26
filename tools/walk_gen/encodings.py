@@ -153,7 +153,7 @@ def protection(word):
            "For a proof by hand, tools/open_door/paths.py writes its step." if word in BY_HAND else "The tool has no step for it.")
     return name and (f"{name}, which the compiler adds for branch protection. {why} If you can compile the function "
                      "yourself, -mbranch-protection=none leaves it out; but that is another program, without this protection. "
-                     'Read "Branch protection" in docs/MATRIX.md first') or ""
+                     'Read "Branch protection" in docs/MATRIX.md first.') or ""
 
 
 def decode(symbol, i, word, encodings=ENCODINGS, allow_dit_sys=False):
