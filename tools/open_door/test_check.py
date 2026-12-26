@@ -96,11 +96,28 @@ class CheckTests(unittest.TestCase):
 
     def test_says_what_is_not_covered(self):
         good = {"claim": "", "statement": "S", "example": "E", "definitions": [], "axioms": ["propext"], "replayed": 1}
-        for claim, words in (("", "if your statement says only that there is a run"), ("Claim.Scalar", "It does not say that every run goes this way.")):
-            said = self.main(*[(0, "")] * 4, (0, json.dumps(good | {"claim": claim})))[0]
-            for part in ("CHECKED, NOT A PASS", "WHAT THIS DOES NOT COVER", words, "Interrupted calls.", "virtual machine", "No interrupt is waiting", "changes the code"):
-                self.assertIn(part, said)
+        def said(claim, **more):
+            return self.main(*[(0, "")] * 4, (0, json.dumps(good | {"claim": claim and check.CLAIMS + claim} | more)))[0]
+        one, exists = "The theorem says that there is a run", "says only that a start state exists"
+        for claim in ("Scalar", "Memory.Works"):
+            self.assertIn(one, said(claim))
+            self.assertNotIn("If your statement does not speak of them itself", said(claim))
+        for claim in ("", "Memory.EveryRun", "Memory.WhenInterrupted", "Calls.Satisfiable", "Memory.Satisfiable", "New"):
+            text = said(claim)
+            self.assertNotIn(one, text)
+            self.assertIn("If your statement does not speak of them itself", text)
+            self.assertIn("read its premises", text)
+            self.assertEqual(claim.endswith("Satisfiable"), exists in text, claim)
+            for part in ("CHECKED, NOT A PASS", "WHAT THIS DOES NOT COVER", "virtual machine", "No interrupt is waiting", "changes the code"):
+                self.assertIn(part, text)
+        self.assertIn("If the assumptions above hold, the theorem says", said("Scalar", assumed=["A"]))
+        self.assertIn("only if the assumptions above hold", said("", assumed=["A"]))
         self.assertNotIn("WHAT THIS DOES NOT COVER", self.main((0, ""), (1, "error"))[0])
+
+    def test_the_names_of_the_claims_exist(self):
+        texts = "".join(p.read_text(encoding="utf-8") for p in (check.ROOT / "CertiFFI/Card/Entry/CallSafety").glob("*.lean"))
+        for name in check.ONE_RUN:
+            self.assertRegex(texts, rf"(?m)^(?:noncomputable )?(?:def|structure) {name.rsplit('.', 1)[1]} ", name)
 
     def test_judge_decides(self):
         good = {"claim": "", "statement": "S", "example": "E", "definitions": [], "axioms": ["propext"], "replayed": 1}
