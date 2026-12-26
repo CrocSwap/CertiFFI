@@ -94,7 +94,7 @@ A claim text never says:
 python3 -B -m tools.open_door.listing --elf F --function NAME --out work
 ```
 
-It prints each claim text of the library with `possible`, `possible if`, `weaker` or `no`, and why. After `possible if` stands what you must check yourself. A `no` rests on a rough reading and can be wrong. Read the definition of each `possible` one in the library. The two that you need most:
+It prints the claim texts that it knows with `possible`, `possible if`, `weaker` or `no`, and why. After `possible if` stands what you must check yourself. A `no` rests on a rough reading and can be wrong. It does not know every text of the library. Read the definition of each `possible` one in the library. The two that you need most:
 
 | Claim text | For a function that |
 |---|---|
