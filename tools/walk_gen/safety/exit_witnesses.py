@@ -194,9 +194,9 @@ def _examples(plan):
             return keys, found[False], found[True]
         tried.append(keys)
     named = sorted({v for keys in tried for v in keys})
-    require(False, "the tool tried some inputs and found no example where the loop leaves early and one where it goes on. "
-            "There can still be such inputs" +
-            (f". Values tried for the scalar arguments: {', '.join(map(str, named))}" if named else ""))
+    require(False, "the tool tried some inputs and did not find both an example where the loop leaves early and one where "
+            "it goes on. Such inputs can still exist. This is a limit of the tool, not a fault found in your function." +
+            (f" Values tried for the scalar arguments (shown as unsigned numbers): {', '.join(map(str, named))}." if named else ""))
 
 
 def _pair(plan, keys, wide):

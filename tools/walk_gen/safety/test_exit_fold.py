@@ -405,6 +405,10 @@ class ExampleTests(unittest.TestCase):
         # x < 0 and x >= 5 (signed) never holds.
         p = plan(signed_bytes(("subsImm", 0, 31, 8, 0, 0), ("ccmpImm", 0, 5, 11, 8, 8), leave=10), self.abi)
         self.assertEqual(str(p.hit), "((BitVec.slt x 0#8) && (BitVec.sle 5#8 x))")
-        with self.assertRaisesRegex(ValueError, "tried some inputs and found no example.*There can still be such inputs. "
-                                                "Values tried for the scalar arguments: 0, 1, .*128, 129"):
+        with self.assertRaises(ValueError) as caught:
             exit_witnesses._examples(p)
+        self.assertEqual(str(caught.exception),
+                         "the tool tried some inputs and did not find both an example where the loop leaves early and one where "
+                         "it goes on. Such inputs can still exist. This is a limit of the tool, not a fault found in your function. "
+                         "Values tried for the scalar arguments (shown as unsigned numbers): "
+                         "0, 1, 5, 7, 128, 129, 4294967288, 4294967294, 4294967295.")
