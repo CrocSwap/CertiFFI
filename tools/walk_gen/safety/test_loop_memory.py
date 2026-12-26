@@ -92,15 +92,10 @@ class MemoryTests(unittest.TestCase):
                         continue
                     row = decode("test", 0, word, ENCODINGS)
                     with self.subTest(tag=row.tag, opt=opt, scale=scale):
-                        if row.tag == "ldrbReg" or (opt, scale) == (3, 0):
-                            program = compose((row, ret))
-                            self.assertEqual(program.blocks[0].steps[0].rule, "loop_memory.step")
-                            if (opt, scale) != (3, 0):
-                                proof = program.render(program.paths[0])
-                                self.assertIn("stepIndexedLoadTimed", proof)
-                                self.assertIn(f"regOffsetG 2 {opt} 0", proof)
-                        else:
-                            with self.assertRaises(Gap) as ctx:
-                                compose((row, ret))
-                            gap = ctx.exception
-                            self.assertEqual((gap.word, gap.tag, gap.phase), (0, row.tag, "step"))
+                        program = compose((row, ret))
+                        self.assertEqual(program.blocks[0].steps[0].rule, "loop_memory.step")
+                        if (opt, scale) != (3, 0):
+                            proof = program.render(program.paths[0])
+                            step = "IndexedLoad" if row.tag == "ldrbReg" else "StrbRegExt"
+                            self.assertIn(f"step{step}Timed", proof)
+                            self.assertIn(f"regOffsetG 2 {opt} 0", proof)

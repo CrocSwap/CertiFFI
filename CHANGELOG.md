@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **The first line of the message is now always the result:** `PASS`, `PROVISIONAL`, or another line, and then the
+  tool certified nothing. Before, other lines could stand above it, for example the lines about a loop. The line about
+  the bytes of a fixed table now comes only with a pass, inside the message. Before, it went to stderr, also when
+  there was no pass.
+- **Two messages for an open goal say more.** If two arrays may overlap and the model is wrong, the tool now shows the
+  goal that Lean could not prove. Before, it said only that a check had failed. And in pass 1, if a goal is about a
+  call with 0 (NULL) for a struct pointer, the tool says so. It does this only if exactly one argument may be 0.
 - **New: `--by-hand`, for a function on numbers whose loop the tool refuses.** The tool cuts the loop into questions
   about values. You prove them in Lean, or your AI agent does. Only a fixed list of tactics is allowed; the tool
   prints it. Lean checks the proof, and the tool then prints a pass. The pass says at the top that the proof came from
@@ -16,6 +23,11 @@
   `SMULH`, `EON` and `SUB` with a widened register are still refused. Loads and stores that move the pointer first,
   such as `LDR X2, [X1, #8]!`, have their proofs now, but no kind of function accepts them yet.
   Functions that write a struct still refuse `UDIV` and `SDIV`.
+- **Loads and stores with a 32-bit index**: `LDRB W0, [X0, W1, UXTW]` in table lookups, and `STRB` with the same kind of
+  address into the array of bytes that a field of a struct points to. Compilers write them for a `uint32_t` index. Lookups
+  in a fixed table also take an index of type `int` (`SXTW`), if the code masks it below the length of the table. In the
+  array behind a field, an index that the store widens with its sign is still refused, and so is
+  every 32-bit index in a loop.
 - **The tool can now check functions that write one struct, but it does not call the result a pass yet.** The function
   may read and change the fields, take numbers and return a number. It may also store single bytes in one array of bytes
   that a field of the struct points to. It may have branches, but no loop, call or stack frame, and only one struct

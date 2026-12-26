@@ -96,6 +96,15 @@ class MapTests(unittest.TestCase):
                 # The index moves before the store, so the store hits the next element.
                 self.refuse(ops, XOR, "not element i")
 
+    def test_other_forms_of_a_byte_index(self):
+        for at in (2, 5):                               # the load, the store
+            for option, shift, reason in ((2, 0, "32-bit index"), (6, 0, "32-bit index"), (7, 0, "not supported in a loop"), (3, 1, "not supported in a loop")):
+                ops = xor()
+                tag, rm, _, _, rn, rt = ops[at]
+                ops[at] = (tag, rm, option, shift, rn, rt)
+                with self.subTest(tag, option=option, shift=shift):
+                    self.refuse(ops, XOR, reason)
+
     def test_store_before_load(self):
         ops = xor()
         ops[2], ops[5] = ("strbReg", 3, 3, 0, 0, 5), ("ldrbReg", 3, 3, 0, 0, 4)

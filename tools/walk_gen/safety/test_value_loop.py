@@ -72,7 +72,11 @@ class ValueHeader(unittest.TestCase):
             self.assertIn("Recorded accessPlan machine", proof)
             self.assertNotIn("decreases", proof)
             self.assertEqual(report["status"], "command_failed")
-            self.assertIn("loop (lo, hi) initially (0, xs.length)", matrix.summary(report))
+            text = matrix.summary(report)
+            self.assertIn("loop (lo, hi) initially (0, xs.length)", text)
+            # The refusal comes first, the loop behind it.
+            self.assertTrue(text.startswith(matrix._summary(report)))
+            self.assertTrue(text.endswith("\n\nCandidate value loop (unproved)\n" + report["preview"]))
             self.assertIn("continue with ((lo + 1), (hi - 1))", report["preview"])
             self.assertEqual(report["stage"], "toolchain")
 

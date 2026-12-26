@@ -823,10 +823,18 @@ def _author(text, ns, attempt, cases=None, *, short=False, divided={}):
                       f"Option.getD_some, dite_eq_left, {table}.low_index, BitVec.xor_comm]")
             # ac_rfl can use up the budget. It only helps if the author's functions have an operation that it can reorder.
             reorders = re.search(r"\|\|\||\^\^\^|&&&|\*|\+", typed_spec._headers(text).replace("++", ""))
+            # An index that the load itself extends (UXTW, SXTW) is a number of 32 bits, widened and perhaps cut again.
+            cut = any(a.bits < 64 for a in interfaces[name].scalars)
+            narrow = "" if not cut else (f"({tactic}; simp (disch := decide) only [← BitVec.setWidth_eq_extractLsb', "
+                                         "BitVec.setWidth_setWidth_of_le, BitVec.toNat_setWidth_of_le, BitVec.setWidth_eq]"
+                                         f"{' <;> with_reducible ac_rfl' if reorders else ''}; done) | ")
             if joins and reorders and not short:
-                rendered += f"\n    by first | (({tactic}{last}); done) | ({tactic}; {_packed(packed)}) | ({tactic}{last})\n"
+                rendered += f"\n    by first | (({tactic}{last}); done) | ({tactic}; {_packed(packed)}) | {narrow}({tactic}{last})\n"
             elif packed and not short:
-                rendered += f"\n    by first | ({tactic}; done) | ({tactic}; {_packed(packed)}) | ({tactic}{last})\n"
+                rendered += f"\n    by first | ({tactic}; done) | ({tactic}; {_packed(packed)}) | {narrow}({tactic}{last})\n"
+            elif narrow and not short:
+                first = f"({tactic}{last})" if reorders else tactic      # a goal that only ac_rfl closes costs what it did before
+                rendered += f"\n    by first | ({first}; done) | {narrow}({tactic}{last})\n"
             else:
                 rendered += f"\n    by {tactic}{last}\n"
             return rendered, layout, name, arr
@@ -892,7 +900,9 @@ def _author(text, ns, attempt, cases=None, *, short=False, divided={}):
             rules = f"{fn}.model, {match[1]}"
             finish = f" <;> congr 1 <;> funext acc d <;> simp only [{steps}]"
         if kind == "overlap":
-            finish = " <;> congr 1 <;> funext acc pair <;> rcases pair with ⟨v | j, i⟩ <;> rfl"
+            # `rfl` alone fails with an error of its own. The steps after it leave the goal, which the message can show.
+            finish = (" <;> congr 1 <;> funext acc pair <;> rcases pair with ⟨v | j, i⟩ <;> "
+                      f"(first | rfl | simp only [{rules}] | skip)")
         if kind == "map":
             # Prefer a closed proof, also element by element. The last attempt leaves the
             # simplified list equation for the author.
@@ -1268,7 +1278,10 @@ def summary(report):
         result += "\n" + request_text.block(report["request"], False).rstrip("\n")
     if report.get("preview"):
         label = "Value loop" if report["status"] == "pass" else "Candidate value loop (unproved)"
-        return f"{label}\n{report['preview']}\n{result}"
+        result += f"\n\n{label}\n{report['preview']}"
+    # The result comes first: whoever reads only the first line reads PASS or the refusal.
+    if report.get("witness_bytes") and report["status"] == "pass":
+        result += "\n" + report["witness_bytes"]
     return result
 
 
@@ -2371,7 +2384,8 @@ def _summary(report):
                         if report.get("pass2") else "")
                 cut = (f"\nThe goals above are cut in the middle: one can end too early or be missing. {report['goals_cut']} in the "
                        "output folder has all of it." if report.get("goals_cut") else "")
-                return label + "\n" + report["value_goals"] + cut + more + also
+                null = report.get("structs", {}).get("null_goals")
+                return label + "\n" + report["value_goals"] + (f"\n{null}" if null else "") + cut + more + also
             if report.get("program_value"):
                 return ("The comparison with the model did not finish. Check the model against the value "
                         "that the program computes, or supply a proof in pass 2.\n" + report["program_value"] + also)
@@ -2816,8 +2830,7 @@ def run_case(elf, source_file, attempt, out, ns, gen, result, by_hand=False):
             result["table_bytes"], result["table_pages"] = count, pages
             unit = "byte" if count == 1 else "bytes"
             page = "page" if pages == 1 else "pages"
-            print(f"The concrete table witness checks {count} {unit} on {pages} {page}.",
-                  file=sys.stderr, flush=True)
+            result["witness_bytes"] = f"The concrete table witness checks {count} {unit} on {pages} {page}."
 
         def put(module, data):
             file = gen.joinpath(*module.split(".")).with_suffix(".lean")
@@ -2919,6 +2932,9 @@ def run_case(elf, source_file, attempt, out, ns, gen, result, by_hand=False):
                                            (out / "Author.lean").read_text(), text, result["author_errors"])
             if kind == "struct" and result.get("value_goals"):
                 result["structs"]["bytes"] = struct_text.shown_bytes(interfaces[name], result["value_goals"])
+                if "author_errors" in result and attempt == 1 and not by_hand:  # Else the proof is the author's own.
+                    result["structs"]["null_goals"] = struct_text.null_goals(
+                        interfaces[name], (out / result["author_errors"]).read_text(errors="replace"), result["value_goals"])
             elif kind == "struct" and "author_errors" in result:
                 result["structs"]["hint"] = struct_spec.field_hint(text, (out / result["author_errors"]).read_text())
             # Not if a number does not fit its type, or if a lemma of the author is open: the file says that the
@@ -3105,8 +3121,6 @@ def main():
                         help="you prove the questions about values yourself. Without a proof in the file the tool writes the questions. "
                         "With a proof it checks the proof.")
     opts = parser.parse_args()
-    if opts.interrupted:
-        print("--interrupted is no longer needed: every run looks for this theorem.", flush=True)
     if opts.by_hand:
         opts.attempt = 2
     elf, user, out = opts.elf.resolve(), opts.author.resolve(), opts.out.resolve()
@@ -3192,6 +3206,8 @@ def main():
         provisional = result["status"] == write_run.PROVISIONAL
         write_json(out/"result.json", {"checked" if provisional and k == "accepted" else k: v for k, v in result.items()})
     print(summary(result))
+    if opts.interrupted:
+        print("--interrupted is no longer needed: every run looks for this theorem.")
     # 2 is a wrong option. A script that waits for 0 does not take a provisional result for a pass.
     return {"pass": 0, write_run.PROVISIONAL: 3}.get(result["status"], 1)
 

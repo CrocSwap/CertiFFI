@@ -520,7 +520,25 @@ theorem ldrbReg (x : LdrbReg.Fields) {d : Nat} : Replayable (.ldrbReg x) d := by
     | .memory q => q.Valid E P p d := rec.access
   unfold indexedByte at acc
   by_cases conds : x.opt = 3#3 ∧ x.S = 0#1 ∧ x.Rn.toNat ≠ 31 ∧ x.Rm.toNat < 31 ∧ x.Rt.toNat ≠ 31
-  case neg => rw [ite_eq_right conds] at acc; exact acc.elim
+  case neg =>
+    rw [ite_eq_right conds] at acc
+    by_cases wide : x.opt.getLsbD 1 = true ∧ x.Rn.toNat ≠ 31 ∧ x.Rm.toNat < 31 ∧ x.Rt.toNat ≠ 31
+    case neg => rw [ite_eq_right wide] at acc; exact acc.elim
+    rw [ite_eq_left wide] at acc
+    have ov := wide.1
+    have valid := (show Access.Valid E P p _ d from acc)
+    have span := valid.span
+    refine accessSingle LdrbReg.data x indexLimits rfl (Limits.ofTest (by decide +kernel)) h.short (by decide +kernel) (by decide +kernel)
+      h.kit h.ref h.act (by decide +kernel) (ks := [4551, 4552, 4553]) (q := loadSingleProg (.reg x.Rm (AddSubExtend.kind x.opt) (LdrbReg.shiftOf x)) (LdrbReg.dsz x) (LdrbReg.regsz x) false x.Rn x.Rt) (by
+        intro c hc
+        cases hc with
+        | head => exact ⟨false, by change IsaWitness.Forms.Impl.BtiStep.decodePrefix _ _ (LdrbReg.D false x) = _; unfold LdrbReg.D; rw [ov]; rfl⟩
+        | tail _ hc => cases hc with
+          | head => exact ⟨true, by change IsaWitness.Forms.Impl.BtiStep.decodePrefix _ _ (LdrbReg.D true x) = _; unfold LdrbReg.D; rw [ov]; rfl⟩
+          | tail _ hc => cases hc) (h.calls _ .MemOp_LOAD) (h.late _ _) ?_
+    apply AccessProgram.indexed
+    case mem => intro r e s f; subst r; subst s; exact loadOne e1 s1 span n1 (show Access.Read _ _ _ from valid.permission).clean (by rw [show LdrbReg.shiftOf x = 0 from (show LdrbReg.shiftOf x = if x.S = 1#1 then 0 else 0 from rfl).trans (ite_self 0)]; exact indexedAddress h.gpr h.sp)
+    case sp => intro eq r e; subst r; exact h.stack _ (alignedStack (valid.stack eq))
   rw [ite_eq_left conds] at acc
   obtain ⟨hopt, hS, _⟩ := conds
   have ov : x.opt.getLsbD 1 = true := by rw [hopt]; decide
@@ -547,7 +565,25 @@ theorem strbReg (x : StrbReg.Fields) {d : Nat} (al : dbytes (StrbReg.dsz x) ∣ 
     | .memory q => q.Valid E P p d := rec.access
   unfold indexedByte at acc
   by_cases conds : x.opt = 3#3 ∧ x.S = 0#1 ∧ x.Rn.toNat ≠ 31 ∧ x.Rm.toNat < 31 ∧ x.Rt.toNat ≠ 31
-  case neg => rw [ite_eq_right conds] at acc; exact acc.elim
+  case neg =>
+    rw [ite_eq_right conds] at acc
+    by_cases wide : x.opt.getLsbD 1 = true ∧ x.Rn.toNat ≠ 31 ∧ x.Rm.toNat < 31 ∧ x.Rt.toNat ≠ 31
+    case neg => rw [ite_eq_right wide] at acc; exact acc.elim
+    rw [ite_eq_left wide] at acc
+    have ov := wide.1
+    have valid := (show Access.Valid E P p _ d from acc)
+    have span := valid.span
+    refine accessSingle StrbReg.data x indexLimits rfl (Limits.ofTest (by decide +kernel)) h.short (by decide +kernel) (by decide +kernel)
+      h.kit h.ref h.act (by decide +kernel) (ks := [4572, 4573, 4574]) (q := storeSingleProg (.reg x.Rm (AddSubExtend.kind x.opt) (StrbReg.shiftOf x)) (StrbReg.dsz x) x.Rn x.Rt) (by
+        intro c hc
+        cases hc with
+        | head => exact ⟨false, by change IsaWitness.Forms.Impl.BtiStep.decodePrefix _ _ (StrbReg.D false x) = _; unfold StrbReg.D; rw [ov]; rfl⟩
+        | tail _ hc => cases hc with
+          | head => exact ⟨true, by change IsaWitness.Forms.Impl.BtiStep.decodePrefix _ _ (StrbReg.D true x) = _; unfold StrbReg.D; rw [ov]; rfl⟩
+          | tail _ hc => cases hc) (h.calls _ .MemOp_STORE) (h.late _ _) ?_
+    apply AccessProgram.writeIndexed
+    case mem => intro r e s f; subst r; subst s; exact storeOne e1 s1 span al (by rw [show StrbReg.shiftOf x = 0 from (show StrbReg.shiftOf x = if x.S = 1#1 then 0 else 0 from rfl).trans (ite_self 0)]; exact indexedAddress h.gpr h.sp)
+    case sp => intro eq r e; subst r; exact h.stack _ (alignedStack (valid.stack eq))
   rw [ite_eq_left conds] at acc
   obtain ⟨hopt, hS, _⟩ := conds
   have ov : x.opt.getLsbD 1 = true := by rw [hopt]; decide

@@ -240,6 +240,14 @@ theorem array_address {base start root r i : BitVec 64} (hb : base = root) (hs :
   subst hb hi
   rw [hs, Nat.one_mul, BitVec.ofNat_toNat, BitVec.setWidth_eq]
 
+/-- The same for an index of 32 bits, which the store itself widens (UXTW). -/
+theorem array_address_narrow {base start root r x i : BitVec 64} (hb : base = root) (hs : start = root) (hr : r = x)
+    (hi : (x.setWidth 32).setWidth 64 = i) :
+    base + AddSubExtend.regValue (AddSubExtend.kind 2#3) 0 r = start + BitVec.ofNat 64 (1 * i.toNat) := by
+  subst hb hr hi
+  rw [hs, wide_nat (by decide)]
+  exact Table.uxtw_addr base r 0 (by decide)
+
 /-- A store of one element, beside the struct. -/
 theorem array_store {b : Block} {a : ArrayArg} {s : State} {V : Bytes} {k i : Nat} {ys : List (BitVec (a.size * 8))} {x : Contents b.parts}
     {p : BitVec 64} {d v : BitVec (a.size * 8)} (addr : p = a.place.address s + BitVec.ofNat 64 (a.size * i)) (data : d = v)
