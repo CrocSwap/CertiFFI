@@ -113,6 +113,11 @@ In these cases the flags often do not help:
 - Floating-point numbers, also if they are only copied.
 - One loop with an `if` inside, which gcc can turn into two loops. In one test, `-fno-thread-jumps` in addition prevented that.
 
+### Branch protection
+Some Linux distributions, such as Ubuntu 24.04, build their libraries with branch protection. Such functions contain `paciasp`, `autiasp` or `bti`, and the tool has no step for these instructions. It then says, for example: `instruction 0 of f is paciasp, which the compiler adds for branch protection`. So a library as your system ships it often can't be proved here.
+
+If you can build the library yourself, gcc and clang leave these instructions out with `-mbranch-protection=none`. That is another program. The proof holds for it, and the library on your system stays unproved. You also give up what these instructions are for: they make it harder to take over a program through a changed return address or jump.
+
 ### Loops that run a pointer up to an end pointer
 
 A loop of the form `while (p < end) { ... *p++ ... }` is accepted for reductions over a read-only array and for

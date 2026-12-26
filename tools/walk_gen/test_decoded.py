@@ -14,6 +14,7 @@ from walk_gen.cli import generate_from_listings
 from walk_gen.ct0_route import listings
 from walk_gen.ct0 import generate_ct0_from_listings
 from walk_gen.decoded import Listings
+from walk_gen.encodings import decode
 
 
 RET = 0xD65F03C0
@@ -25,6 +26,15 @@ def function(name, *words):
 
 
 class TestDecoded(unittest.TestCase):
+    def test_branch_protection_is_named(self):
+        # The words are those of the GNU assembler for these names.
+        for word, name in {0xD503233F: "paciasp", 0xD50323BF: "autiasp", 0xD65F0BFF: "retaa", 0xD503245F: "bti c"}.items():
+            with self.subTest(name), self.assertRaisesRegex(ValueError, f"^instruction 2 of f is {name}, which the compiler adds"):
+                decode("f", 2, word)
+        for word in (0xD503235F, 0xD50320FF, 0xD65F0BDF):         # Neighbours: all others keep the old message.
+            with self.assertRaisesRegex(ValueError, f"walker form at f\\[0\\] {word:#010x}$"):
+                decode("f", 0, word)
+
     def test_immutable_rows_and_edges_within_one_run(self):
         fn = function("copy", *LOOP)
         data = {"functions": [fn]}

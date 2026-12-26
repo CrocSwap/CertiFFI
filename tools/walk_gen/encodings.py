@@ -139,10 +139,23 @@ def edges(i, tag, fields):
     return "next", (i + 1,)
 
 
+# Compilers add these for branch protection. The tool has no step for them.
+PROTECTION = {0xD503233F: "paciasp", 0xD503237F: "pacibsp", 0xD50323BF: "autiasp", 0xD50323FF: "autibsp", 0xD65F0BFF: "retaa",
+              0xD65F0FFF: "retab", 0xD503241F: "bti", 0xD503245F: "bti c", 0xD503249F: "bti j", 0xD50324DF: "bti jc"}
+
+
+def protection(word):
+    """What to say about an instruction of branch protection, or an empty text."""
+    name = PROTECTION.get(word)
+    return name and (f"{name}, which the compiler adds for branch protection. The tool has no step for it. If you can compile the function "
+                     'yourself, use -mbranch-protection=none, and read "Branch protection" in docs/MATRIX.md first') or ""
+
+
 def decode(symbol, i, word, encodings=ENCODINGS, allow_dit_sys=False):
     where = f"{symbol}[{i}] {word:#010x}"
     hits = [(tag, base, layout) for tag, base, mask, layout in encodings
             if word & mask == base]
+    require(hits or not protection(word), f"instruction {i} of {symbol} is {protection(word)}")
     require(0 <= word < 1 << 32 and len(hits) == 1,
             f"unsupported or ambiguous walker form at {where}")
     tag, base, layout = hits[0]

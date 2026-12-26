@@ -18,7 +18,7 @@ import json
 from pathlib import Path
 import sys
 
-from ..walk_gen.encodings import decode
+from ..walk_gen.encodings import decode, protection
 from ..walk_gen.render import cases, operand
 from ..walk_gen.safety import linked, loader
 from ..walk_gen.safety.compose import ENCODINGS
@@ -65,7 +65,9 @@ def rows_of(name, words):
             row = decode(name, i, word, ENCODINGS, allow_dit_sys=True)
             memory(row)
         except ValueError:
-            gaps.append((i, "listing", "the library has no name for this instruction, so it cannot be written as a listing"))
+            known = protection(word)
+            gaps.append((i, "listing", f"this is {known}" if known else
+                         "the library has no name for this instruction, so it cannot be written as a listing"))
             rows.append(None)
             continue
         rows.append(row)
