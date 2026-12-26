@@ -57,6 +57,23 @@ class MemoryTests(unittest.TestCase):
                      "(off := BitVec.ofInt 64 (136))", "(ha)", "(allowed).toWriteOK"):
             self.assertIn(part, text)
 
+    def test_far_stores_use_a_variable_address(self):
+        """A store with a negative offset, unless it moves the pointer. Lean ran out of 8 GB on these."""
+        from ..encodings import decode
+        from . import loop_pair
+        from .compose import ENCODINGS
+        from .loop_memory import far_store
+        rows = {name: decode("test", 0, word, ENCODINGS) for name, word in dict(
+            stur=0xb81fc001, sturh=0x781fe001, sturb=0x381ff001, sturUp=0xb8001001, ldur=0xb85fc001,
+            strPost=0xb81fc401, strPre=0xb81fcc01, stp=0x293f8c02, stpUp=0x29010c02).items()}
+        self.assertEqual([n for n, r in rows.items() if far_store(r)], ["stur", "sturh", "sturb", "stp"])
+        for name, expected in (("stp", 1), ("stpUp", 0)):
+            _, needs, result, proof = loop_pair.render(0, rows[name], "t", "(after0 img t)", "P", far=far_store(rows[name]))
+            self.assertEqual(proof.count("have store0 (B : BitVec 64)"), expected)
+            self.assertEqual(proof.count("  have mem0 := store0 _ rfl span0 perm0"), expected)
+            self.assertNotIn("patch t.V B", result)
+            self.assertTrue(all("BitVec.ofInt 64" in n for n in needs))
+
     def test_sp_slot_needs_a_frame(self):
         for tag in ("ldrU", "strU", "ldur", "stur"):
             row = op(tag, 1, 1, 31, 6) if tag.endswith("U") else op(tag, 1, 8, 31, 6)

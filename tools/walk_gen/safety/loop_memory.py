@@ -89,6 +89,14 @@ def effective(row, pre, *, frame=True):
     return f"({base} + {delta})"
 
 
+FAR = frozenset(("stur", "sturh", "sturb", "stp"))
+
+
+def far_store(row):
+    """True for a store with a negative offset. Proofs by hand (Program.separate) need word_checks.any_address for it."""
+    return row.tag in FAR and memory(row)[3] < 0
+
+
 def _check_data(row, data):
     if row.tag.startswith("ld") != (data is not None):
         raise Unsupported(f"{row.tag} needs data exactly for a read")

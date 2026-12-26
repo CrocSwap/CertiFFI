@@ -29,7 +29,7 @@ import sys
 sys.path[:0] = [str(pathlib.Path(__file__).resolve().parents[1]), str(pathlib.Path(__file__).resolve().parents[2])]
 from walk_gen.safety import certification, linked  # noqa: E402
 from walk_gen.safety.compose import TABLE, Block, Gap, Program, check_rows, step_at  # noqa: E402
-from walk_gen.safety.loop_memory import OPEN_FRAME  # noqa: E402
+from walk_gen.safety.loop_memory import OPEN_FRAME, far_store  # noqa: E402
 from walk_gen.safety.loop_paths import Path, Segment  # noqa: E402
 from walk_gen.safety.transfer import memory  # noqa: E402
 from tools.open_door import check, listing  # noqa: E402
@@ -213,7 +213,8 @@ def write(elf, name, cuts, out, loose=(), callees=(), never=()):
                             + f"--cut {min(bl) or 1}" if bl else ""))
     loose = listing.any_address(fn.rows, loose)
     # With a new SP in the state, Lean can't compare two states: "maximum recursion depth". So state each step for any earlier state.
-    plan = replace(program(fn.rows, cuts, calls, frozenset(gone), left), byte_aligned_loads=loose, separate=any(map(moves_sp, fn.rows)))
+    # A store with a negative offset: Lean's kernel compares the addresses of two memories by counting up to 2^64 minus the offset.
+    plan = replace(program(fn.rows, cuts, calls, frozenset(gone), left), byte_aligned_loads=loose, separate=any(moves_sp(r) or far_store(r) for r in fn.rows))
     fn = replace(fn, widths=tuple(1 if i in loose else w for i, w in enumerate(fn.widths)))
     text = certification._paths(f"OpenDoor.{name}", "Steps", {name: fn}, {name: plan})
     target = pathlib.Path(out) / "OpenDoor" / name / "Paths.lean"

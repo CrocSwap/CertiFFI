@@ -26,8 +26,8 @@ def alignment(row):
     return 16 if row.tag == "stpPre" else access(row)[1]
 
 
-def render(i, row, pre, post, scope, byte_aligned=False):
-    """Return new data binders, required facts, outgoing snapshot and one recorded step."""
+def render(i, row, pre, post, scope, byte_aligned=False, far=False):
+    """Return new data binders, required facts, outgoing snapshot and one recorded step. `far`: see loop_memory.far_store."""
     rn, lane, (rt, rt2), off, wb = access(row)
     tag = row.tag
     if byte_aligned and tag != "ldp":
@@ -62,9 +62,13 @@ def render(i, row, pre, post, scope, byte_aligned=False):
         if tag != "stpPre":
             le = "KitStp.stpLE" if lane == 8 else "KitStp.stpLEW"
             store = "IsaWitness.Forms.Impl.LdstKit.storeData"
-            view = (f"patch {view} {address} {size} (fun j => "
-                    f"({le} ({store} {bits} {rt} (KitL1.onGpr {g})) "
+            pair = (f"(fun j => ({le} ({store} {bits} {rt} (KitL1.onGpr {g})) "
                     f"({store} {bits} {rt2} (KitL1.onGpr {g}))).extractLsb' (8 * j) 8)")
+            if far:
+                span, post, addr_eq = address, f"⟨{g}, {sp}, {fl}, patch {view} B {size} {pair}⟩", "hB"
+                side = f"rfl (by decide) hB {stack} perm{i} (beq_iff_eq.mpr span{i}.aligned)"
+                params = " (b := B)"
+            view = f"patch {view} {address} {size} {pair}"
     else:
         params += f" (lo := lo{i}) (hi := hi{i})"
         pair = "SvebM1b.pair16" if lane == 8 else "Pair32.pair8"
@@ -91,6 +95,8 @@ def render(i, row, pre, post, scope, byte_aligned=False):
         result = f"⟨{g}, {sp}, {fl}, {view}⟩"
         call = (f"step{method}Timed good det (s₀ := s) (g := {pre}.g) "
                 f"(sp := {pre}.sp) (fl := {pre}.fl) (V := {pre}.V)")
+    if far:
+        address = "B"
     proof = f"""  have mem{i}Timed := {call}{params}
     {_fields_ctor(row)} (l.code {i} (by decide)) (l.code {i+1} (by decide))
     {word_checks.both(i)}
@@ -101,4 +107,6 @@ def render(i, row, pre, post, scope, byte_aligned=False):
     (l.planAt {i} (by decide)) det (l.code {i} (by decide))
     {word_checks.both(i)} rfl
     {addr_eq} {stack} (by decide) span{i} {recorded} mem{i}Timed"""
+    if far:
+        proof = word_checks.any_address(i, proof, address=span, size=size, alignment=lane, scope=scope, pre=pre, post=post)
     return data, needs, result, proof
