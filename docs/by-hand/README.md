@@ -22,7 +22,7 @@ This handbook is for an AI agent, or a person, who has a compiled function that 
 | Check and report | 11 | a line `CHECKED, NOT A PASS` and a letter |
 | Lean is stuck | 12 | |
 
-Eleven complete examples of the long way are in [examples](examples), each with proof, example state and letter. Lean has checked all of them.
+Twelve complete examples of the long way are in [examples](examples), each with proof, example state and letter. Lean has checked all of them.
 
 | Example | Code | Shows |
 |---|---|---|
@@ -36,6 +36,7 @@ Eleven complete examples of the long way are in [examples](examples), each with 
 | [touch](examples/touch) | `q->seen += 1; if (q->slot) { q->slot->err = 3; return q->slot->pos; } return 0;` | the same with stores, and a pointer that may be NULL |
 | [sum](examples/sum) | `for (i = 0; i < l->count; i++) r += l->item[i];` | an array behind a pointer, with a loop |
 | [one](examples/one) | saves `x19`, keeps a local number, restores both | the function's own stack |
+| [pick](examples/pick) | `return tab[x & 15];` | a constant table in the program file |
 | [bytesum](examples/bytesum) | one loop writes 8 bytes into an array on the stack, a second one adds them | a function that checks the stack guard of the compiler |
 
 Pages for one subject each:
@@ -44,6 +45,8 @@ Pages for one subject each:
 |---|---|
 | [stack-guard.md](stack-guard.md) | functions that check the stack guard of the compiler |
 | [followed-pointer.md](followed-pointer.md) | pointers and arrays whose address stands in a struct |
+| [program-data.md](program-data.md) | tables and addresses in the program file |
+| [every-run.md](every-run.md) | from "there is a run" to every run, and to calls that Linux interrupts |
 | [single-steps.md](single-steps.md) | one proved step for each instruction |
 | [slow-proofs.md](slow-proofs.md) | Lean needs minutes, or does not come to an end |
 | [false-claim.md](false-claim.md) | how to show that a claim is wrong |
@@ -127,7 +130,7 @@ A claim text is a Lean definition in `CertiFFI/Card/Entry/CallSafety/Claim.lean`
 `NumberLoop` and `ArrayLoop` give no number of instructions, only that there is one.
 
 A claim text never says:
-- that **every** run goes this way (the library can prove more from the claim, with `Claim.Always`, but this handbook does not use that yet),
+- that **every** run goes this way. For many claims two lines more prove that, see [every-run.md](every-run.md),
 - anything about a call that an interrupt, a page fault or a signal stops,
 - anything about the condition flags afterwards,
 - that your model is what the person wanted.
@@ -401,6 +404,8 @@ Split with `by_cases none : n = 0#64`. Prove the run up to the return in both ca
 With several stores the memory is one `patch` around the other, the last store outside. Go from the outside in: the last store with `ofPatch`, each earlier one with `ofPatch` and then `carry` over the later stores. Example: [mark](examples/mark/Proof.lean).
 
 **The function's own stack.** The claim is `Claim.Frame`. Go in four steps, as [one](examples/one/Proof.lean) does: SAVE (the slot holds the caller's register after its store), USE (the slot of the local number holds it), KEEP (a store beside a slot leaves it as it is), RESTORE (the last load brings the old value back, and SP is as at the start). The lemmas are in `CertiFFI.Card.Entry.CallSafety.FrameSlots`. The caller promises nothing about what the stack bytes hold, so a slot is known only from its store on.
+
+**Tables in the program file:** [program-data.md](program-data.md).
 
 Not shown here, because we have not tried it: stores at any address, and 8-byte or 2-byte loads at any address except those named in chapter 5.
 
