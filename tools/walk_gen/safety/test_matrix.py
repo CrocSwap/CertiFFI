@@ -115,6 +115,21 @@ certify Unit.f (a : U32 @ x3) (b : U32 @ x2) returns U32 @ x1 frame 0 keeps abi
             self.assertIn("This decides nothing: the model can be right or wrong.", text)
             self.assertNotIn("scalarValue", text)
 
+    def test_a_model_named_like_its_argument(self):
+        def proof(model, first, helper="twice"):
+            text = (f"layout Demo from image using AAPCS64\ndef {helper} (x : BitVec 64) : BitVec 64 := x + x\n"
+                    f"def {model} (m d : BitVec 64) : BitVec 64 := {helper} m - d\n"
+                    f"certify Demo.g ({first} : BitVec 64 @ x0) (d : BitVec 64 @ x1) returns x0 frame 0 keeps abi models {model}")
+            views = [author(text, "Test", 1, cases, short=short, divided=divided)[0].split(f"models {model}", 1)[1]
+                     for cases, divided in ((None, {}), ({"g": 4}, {}), ({"g": 4}, {"g": "done"})) for short in (False, True)]
+            return "\n".join(views)
+        plain = proof("total", "m")
+        self.assertNotIn("_root_", plain)
+        # Only the definition gets its full name. Everything else is as with a name of its own.
+        self.assertEqual(proof("m", "m").replace("_root_.m", "total"), plain)
+        self.assertEqual(proof("total", "m", helper="d").count("_root_.d"), plain.count("twice"))
+        self.assertNotIn("_root_", proof("m", "a"))
+
     def test_pass_two_file(self):
         source = """abbrev U32 := BitVec 32
 layout Unit from image using AAPCS64

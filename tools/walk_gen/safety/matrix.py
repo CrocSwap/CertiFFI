@@ -589,6 +589,14 @@ def _helpers(text, model=None):
     return [n for n in _names(text, "def") if n not in reached.get(n, ()) and (model is None or n in reached.get(model, ()))]
 
 
+def _say(text):
+    """How a proof names a definition of the author. An argument of the certify line can have the same name. In the proof
+    that name means the argument, so the definition gets its full name."""
+    line = re.search(r"(?s)\bcertify\b.*?\bmodels\b", typed_spec._headers(text))
+    shared = set(_names(text, "def")) & set(re.findall(r"\(\s*(\w+)\s*:", line[0] if line else ""))
+    return lambda name: f"_root_.{name}" if name in shared else name
+
+
 # Above this number of combinations of decisions a proof by cases takes minutes or does not finish.
 SPLIT = 256
 
@@ -706,7 +714,9 @@ def _structs(text, fn, model, a, cases, short):
                f"from fun a b => congrArg (BitVec.setWidth 64) ({low}.mul32 a b))"
                f", ↓(show ∀ a b c : BitVec 32, BitVec.setWidth 64 ({product.format('c')}) = BitVec.setWidth 64 (c + a * b) "
                f"from fun a b c => congrArg (BitVec.setWidth 64) ({low}.madd32 a b c))")
-    helpers = [*(n for n in _helpers(text) if n != model), *struct_text.projections(a)]
+    say = _say(text)
+    helpers = [*(say(n) for n in _helpers(text) if n != model), *struct_text.projections(a)]
+    model = say(model)
     rules = ", ".join([model, *helpers, "BitVec.xor_comm", "BitVec.add_comm", "BitVec.mul_comm",
                        f"{scalar}.shiftFactor", "BitVec.or_comm", CONDITIONS])
     proof = _scalar(fn, model, {n.name: n.bits for n in a.numbers if n.bits < 64}, rules, hidden, cases,
@@ -721,7 +731,7 @@ def _divided(fn, model, text, name, regular, closing, short=False):
     """The steps for a function that may divide by a constant, before the regular ones."""
     words = typed_spec.words(text, name)
     plain = f"{PLAIN}, {NARROW}" if set(words.values()) & {8, 16} else PLAIN
-    model = ", ".join([model, *(n for n in _helpers(text) if n != model)])
+    model = ", ".join(map(_say(text), [model, *(n for n in _helpers(text) if n != model)]))
     hidden = not _names(text, "def")  # In a section or a namespace.
     if short:
         return f"({divide_value.steps(fn, model, plain, words, keep=True)})"
@@ -836,13 +846,14 @@ def _author(text, ns, attempt, cases=None, *, short=False, divided={}):
         require(match, "pass 1 ends at models NAME without by")
         if kind == "search":
             return rendered + exit_spec.tactic(interfaces[name], match[1]), layout, name, arr
-        rules = match[1] + ", List.foldl_append, BitVec.xor_comm, BitVec.add_comm, BitVec.mul_comm"
+        say = _say(text) if kind is None and not arr else str
+        rules = say(match[1]) + ", List.foldl_append, BitVec.xor_comm, BitVec.add_comm, BitVec.mul_comm"
         if kind is None and interfaces[name].parameters:
             rules += ", List.count_append, List.count_cons, BitVec.ofNat_add"
         if kind == "values":
             rendered += value_tactic.tactic(text, interfaces[name], match[1], short)
             return rendered, layout, name, arr
-        packed = [match[1], *(n for n in _helpers(text) if n != match[1])] if packs or joins else ()
+        packed = [*map(say, [match[1], *(n for n in _helpers(text) if n != match[1])])] if packs or joins else ()
         if kind == "table":
             table = table_spec.TABLE
             # The two sides may still differ in brackets and order. A failed ac_rfl leaves the goal as it was, and
@@ -901,8 +912,8 @@ def _author(text, ns, attempt, cases=None, *, short=False, divided={}):
             hidden = ", ".join([*(f"{scalar}.{lemma}" for lemma in ("mask_low", "low_sub", "low_or", "low_const")),
                                 "CertiFFI.Card.Walk.WordResult.low_widen"])
             rules += f", {scalar}.shiftFactor, BitVec.or_comm, {CONDITIONS}"
-            tactic = _scalar(f"{layout}.{name}", match[1], typed_spec.words(text, name),
-                             rules, hidden, cases[name], helpers=[n for n in _helpers(text) if n != match[1]],
+            tactic = _scalar(f"{layout}.{name}", say(match[1]), typed_spec.words(text, name),
+                             rules, hidden, cases[name], helpers=[say(n) for n in _helpers(text) if n != match[1]],
                              types=_names(text, "abbrev"), short=short)
             if name in divided and cases[name] <= SPLIT:
                 tactic = _divided(f"{layout}.{name}", match[1], text, name, tactic, divided[name], short)
@@ -914,7 +925,7 @@ def _author(text, ns, attempt, cases=None, *, short=False, divided={}):
             rules += ", CertiFFI.Card.Walk.WordResult.low_widen"
             rules += f", {scalar}.shiftFactor, BitVec.or_comm, {CONDITIONS}"
         if not arr:
-            start = _scalar_start(f"{layout}.{name}", match[1], typed_spec.words(text, name), short, packed if packs else (),
+            start = _scalar_start(f"{layout}.{name}", say(match[1]), typed_spec.words(text, name), short, packed if packs else (),
                                   name in divided)
         # Failed grind reports a contradiction goal. Backtrack so the author
         # sees the simplified value equality instead. Lean still checks closure.
