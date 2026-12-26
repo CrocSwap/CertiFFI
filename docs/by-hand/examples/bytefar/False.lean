@@ -221,7 +221,7 @@ theorem fillEnd : (path2.out image t).g = ((path1.out image t).g.setIfInBounds 1
   rw [p11.1, p11.2.1, p11.2.2, p10.1, p10.2.1, p10.2.2, same, oneX, Transfer.zeroX]
   exact ⟨rfl, rfl, rfl⟩
 
-/-- The branch back is taken exactly when x1 is not 9 yet. -/
+/-- The branch back is taken exactly when x1 is not 10 yet. -/
 theorem fillAgain : ∃ fl, (path1.after14 image t).fl = some fl ∧ condHolds 1 fl = decide (t.g[1] + 1#64 ≠ 10#64) := by
   refine ⟨_, rfl, ?_⟩
   rw [flags10]
@@ -279,7 +279,7 @@ theorem place {t : StateSnap} {bottom : BitVec 64} {i : Nat} (start : t.g[2] = b
 /-- What both loops leave alone, and where they are: `i` rounds are done. -/
 structure Common (s : State) (bottom v : BitVec 64) (i : Nat) (t : StateSnap) : Prop where
   sp : t.sp = bottom + BitVec.ofNat 64 0
-  /-- x29 has another value until instruction 31 loads it back. -/
+  /-- x29 has another value. Instruction 31 loads it back, but this run never comes there. -/
   same : ∀ j (hj : j < 31), 4 ≤ j → j ≠ 29 → t.g[j] = s.regs.gpr[j]
   start : t.g[2] = bottom
   count : t.g[1] = BitVec.ofNat 64 (i + 1)
