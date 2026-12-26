@@ -180,6 +180,19 @@ class PassOneTests(unittest.TestCase):
         self.assertNotIn(matrix.SAME_BITS, matrix.author(text, "Test", 1, short=True)[0])
         self.assertNotIn(matrix.SAME_BITS, author(table_text(4, "a[0]?.getD 0")))
 
+    def test_rotations_are_turned_before_the_bits(self):
+        text = (HEAD.replace("AAPCS64\n", "AAPCS64\n  struct Token size 8 [kind : U8 @ 0, len : U32 @ 4]\n") +
+                "def model (t : Token) : U32 := t.len.rotateLeft 8\n"
+                "certify Demo.f (t : roStruct Token @ x0) returns U32 @ x0 frame 0 keeps abi models model")
+        before, after = author(text).split(matrix.SAME_BITS)
+        self.assertEqual((before.count(matrix.TURNED), after.count(matrix.TURNED)), (1, 0))
+        self.assertNotIn(matrix.TURNED, matrix.author(text, "Test", 1, short=True)[0])
+        self.assertNotIn(matrix.TURNED, author(text.replace(".rotateLeft 8", "")))
+        shifts = author(text.replace("t.len.rotateLeft 8", "t.len >>> 24 ||| t.len <<< 8"))
+        self.assertIn(matrix.TURNED, shifts)
+        # A smaller number of steps loses right models: two of them passed only with more than 20000.
+        self.assertIn("maxSteps := 200000", matrix.SAME_BITS)
+
     def test_goals(self):
         text, all_ = goals(), list(cases())
         self.assertEqual((text.count("example"), text.count("fail_if_success")), (len(all_), sum(not c[-1] for c in all_)))
