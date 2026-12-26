@@ -22,8 +22,10 @@ def _shift(g, f, ctor, src):
     args = (f"(KitL1.operandG {bits} {rn} {g}) (KitL1.operandG {bits} {rd} {g}) "
             f"{masks}.1 {masks}.2 {r} {s} {str(left).lower()}")
     rotation = "rfl" if r else "(by simp [IsaWitness.ModelIface.Model.ROR])"
-    proof = (f"congrArg (BitVec.setWidth 64) (Scalar.shiftAlias {args} (by decide) "
-             f"{rotation} (by apply BitVec.eq_of_toNat_eq; decide +kernel))")
+    # `( :)`: the value of the lemma first. With the wanted value first, Lean unfolds `x <<< n` one bit
+    # at a time, and each bit doubles the work.
+    proof = (f"(congrArg (BitVec.setWidth 64) (Scalar.shiftAlias {args} (by decide) "
+             f"{rotation} (by apply BitVec.eq_of_toNat_eq; decide +kernel)) :)")
     return value, proof
 
 

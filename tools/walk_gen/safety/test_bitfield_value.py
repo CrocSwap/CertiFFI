@@ -77,6 +77,7 @@ class BitfieldValueTests(unittest.TestCase):
                 for r, s, op in ((k, width - 1, ">>>"), ((width - k) % width, width - k - 1, "<<<")):
                     value, proof = self.value("ubfm", (sf, sf, r, s, 1, 1))
                     self.assertIn("Scalar.shiftAlias", proof)
+                    self.assertTrue(proof.startswith("(congrArg ") and proof.endswith(" :)"))
                     self.assertEqual("BitVec.setWidth 32" in value, not sf)
                     if k:
                         self.assertIn(f"{op} ({k} : Nat)", value)

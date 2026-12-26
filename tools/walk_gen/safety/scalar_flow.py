@@ -480,6 +480,11 @@ class Flow:
         facts = "".join(f" out{r}" for r in sorted(self.live[j] - {"NZCV"}))
         if "NZCV" in self.live[j]:
             facts += " flagsOut"
+        if cur != "cur":
+            # With the type stated first, Lean compares two states field by field. Without it, Lean unfolded
+            # the values of the whole path: two functions with some 20 steps did not end in 900 seconds.
+            state = f"⟨{out}.g, s.regs.SP_EL0, {out}.fl, (initial s).V⟩"
+            snap = f"(show atSnap s {state} {cur.replace('cur', 'u')} from {snap})"
         return f"(block{j} l good det low lr{self.given}{names} (g := {out}.g) (fl := {out}.fl)\n    {cur} {snap} kept1{facts})"
 
     def _return(self, node, done, reached):

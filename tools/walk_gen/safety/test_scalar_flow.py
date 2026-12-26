@@ -105,11 +105,11 @@ class ConditionalCompareTests(unittest.TestCase):
 
 
 class LongTests(unittest.TestCase):
-    def test_late_constants_are_proved_for_any_registers(self):
+    def test_constants_are_proved_for_any_registers(self):
         code = rows(("movz", 1, 0, 9, 1), ("eorShift", 1, 1, 0, 13, 0, 0), ("movz", 1, 0, 10, 1), RET)
         abi = Interface(0, 0)
         _, proof = reduction(code, abi, scalar_blocks.program(code, abi.scalar_inputs))
-        self.assertEqual(proof.count("have stepEq := fun (baseRegs"), 1)
+        self.assertEqual(proof.count("have stepEq := fun (baseRegs"), 3)
 
     def test_steps_behind_a_signed_product_are_proved_for_any_registers(self):
         # gcc writes x / 7 as SMULH, ASR and SUB. Lean ran out of budget in the ASR.
@@ -124,13 +124,13 @@ class LongTests(unittest.TestCase):
         steps = {"xor": ("eorShift", 0, 1, 0, 13, 0, 0), "add": ("addShift", 0, 1, 0, 31, 0, 0),
                  "asr": ("sbfm", 0, 0, 2, 31, 0, 0), "field": ("ubfm", 0, 0, 3, 7, 0, 0), "mul": ("madd", 0, 0, 31, 0, 0)}
         for name, step in steps.items():
-            for sf, expected in ((0, 2), (1, 0)):
+            for sf in (0, 1):
                 wide = (step[0], sf, sf, *step[3:4], 63 if name == "asr" else step[4], *step[5:]) if "bfm" in step[0] else (
                     step[0], sf, *step[2:])
                 code, abi = rows(*[wide if sf else step] * 2, RET), Interface(0, 0)
                 _, proof = reduction(code, abi, scalar_blocks.program(code, abi.scalar_inputs))
                 with self.subTest(name=name, sf=sf):
-                    self.assertEqual(proof.count("have stepEq := fun (baseRegs"), expected)
+                    self.assertEqual(proof.count("have stepEq := fun (baseRegs"), 2)
 
     def test_long_functions_get_a_larger_budget(self):
         for n, line in ((20, ""), (21, "set_option maxHeartbeats 2205000 in\n"),
@@ -179,6 +179,14 @@ class FlowTests(unittest.TestCase):
         self.assertEqual(proof.count("Finish.atRet"), 1)
         # Only the result changes, so the whole register file is known.
         self.assertEqual(proof.count("apply Vector.ext"), 1)
+
+    def test_a_new_state_stands_with_its_type(self):
+        _, proof = self.reduce([compare(0, 0), branch(12, 3), add(0, 0, 1), RET,
+                                ("subImm", 1, 0, 0, 1, 0), ("jump", (1 << 26) - 2)])
+        typed = proof.count("(show atSnap s ⟨")
+        self.assertGreaterEqual(typed, 2)
+        self.assertEqual(typed, len(re.findall(r"\n *cur[12] ", proof)))
+        self.assertNotRegex(proof, r"\n *cur[12] snap")
 
     def test_distinct_returns(self):
         # A NOP preserves the comparison. One side returns the input.
