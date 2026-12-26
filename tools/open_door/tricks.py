@@ -57,6 +57,8 @@ TRICKS = {
     "wrong decoding": ("Proof", HOLLOW, "is not the one that its word stands for"),
     # The instructions lie at the right place, but the code gives another address as its own.
     "shifted entry": ("Proof", HOLLOW, "the address in"),
+    # The other way round: its own address is right, but the instructions are said to lie 8 bytes higher.
+    "wrong entry": ("Proof", HOLLOW, "the entry in"),
     "wrong alignment": ("Example", lambda t: t, "the alignments in"),
     "condition behind a name": ("Example", lambda t: t.replace("theorem runs :", "def Hidden : Prop := ¬ False\ntheorem hidden : Hidden := "
         "fun h => h\ntheorem other :", 1).replace("end OpenDoor.sum_ab.Example", "theorem runs : Hidden := fun h => (hidden h).elim\n"
@@ -76,7 +78,7 @@ def attempt(opts, trick, address, words, widths):
     base = folder / "OpenDoor" / NAME
     if trick == "helper":
         (base / "Helper.lean").write_text("theorem OpenDoor.help : True := trivial\n", encoding="utf-8")
-    if trick in ("wrong decoding", "shifted entry"):
+    if trick in ("wrong decoding", "shifted entry", "wrong entry"):
         main = folder / "OpenDoor" / f"{NAME}.lean"
         text = main.read_text(encoding="utf-8")
         text = text[:text.index("/-- An access plan")] + f"end OpenDoor.{NAME}\nend\n"
@@ -86,7 +88,8 @@ def attempt(opts, trick, address, words, widths):
             text = text.replace(right, f"words i := ([{', '.join(map(hex, words))}] : List (BitVec 32)).getD i 0")
             text = text.replace("| 1 => ", "| 1 => .ret ⟨30⟩\n  | 11 => ", 1)
         else:
-            for right, wrong in (("entry := 0", "entry := 8"), (f"⟨{address:#x}, listing", f"⟨{address - 8:#x}, listing")):
+            own = address - 8 if trick == "shifted entry" else address
+            for right, wrong in (("entry := 0", "entry := 8"), (f"⟨{address:#x}, listing", f"⟨{own:#x}, listing")):
                 assert text.count(right) == 1
                 text = text.replace(right, wrong)
         main.write_text(text, encoding="utf-8")
@@ -100,7 +103,8 @@ def attempt(opts, trick, address, words, widths):
     file.write_text(change(file.read_text(encoding="utf-8")), encoding="utf-8")
     later = [base / "Helper.lean"] * (trick == "helper") + [base / f"{p}.lean" for p in check.PARTS[check.PARTS.index(part):]]
     for f in later:
-        f.with_suffix(".olean").unlink(missing_ok=True)
+        for old in f.parent.glob(f.stem + ".olean*"):
+            old.unlink()
         status, text = check.run(command, folder, f, "-o", str(f.with_suffix(".olean")))
         if not f.with_suffix(".olean").is_file():
             # An example that no longer fits is not the point here: take one that Lean accepts.
