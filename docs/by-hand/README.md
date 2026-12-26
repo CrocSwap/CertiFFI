@@ -31,11 +31,13 @@ Four complete examples of the long way are in [examples](examples), each with pr
 | [set_b](examples/set_b) | `p->b = v;` | a store, and a statement of our own |
 | [draw](examples/draw) | a loop over the fields of a struct | branches and a loop |
 
-The tool itself accepts `total` and `sum_ab`. They are here because they are easy to read. For such a function use the tool.
+The tool itself accepts `total` and `sum_ab`. They are here because they are easy to read. For such a function use the tool. For `set_b` it gives a provisional result, see chapter 1. The example is here to show a store by hand, for functions that the tool does not take.
 
 ## 1. Is it really refused, and why?
 
 Run the tool with the closest `certify` line in [MATRIX.md](../MATRIX.md). If it passes, stop. A pass has more than your theorem will. A separate program builds the expected statement itself and compares it with the one proved. And a pass holds for every run without interruption, not only for one, and it tries a second theorem for calls that Linux interrupts.
+
+For a function that writes one struct the tool can answer `PROVISIONAL`, with exit code 3. That is not a pass: the tool's check of this form is not fully reviewed. Stop there too. A proof by hand does not make up for the missing review, and its theorem says less: it is about one run, and nobody but you compares its statement with the code's purpose. Give the person the whole message, and say that the result is provisional. See [Functions that write one struct](../MATRIX.md#functions-that-write-one-struct).
 
 If it refuses, **read the reason first.** There are two kinds.
 
