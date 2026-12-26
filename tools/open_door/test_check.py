@@ -389,7 +389,7 @@ class CallTests(unittest.TestCase):
         self.assertIn("last instruction", str(stop.exception))
 
     def judged(self, functions, name, options, answer):
-        """check with --callee, Lean replaced: every file compiles, judge.lean answers `answer`."""
+        """check with --callee or --assumed, Lean replaced: every file compiles, judge.lean answers `answer`."""
         elf = self.elf(functions)
         for fn in functions:
             (self.dir / "OpenDoor" / fn).mkdir(parents=True, exist_ok=True)
@@ -462,6 +462,26 @@ class CallTests(unittest.TestCase):
                 self.assertEqual(said.count("No data bytes were compared"), (f == adrp) + (g == adrp))
         said, _ = self.judged({"f": (ADD, adrp, RET)}, "f", [], answer)
         self.assertIn(line.format("", 1), said)
+
+    def test_an_assumed_callee_brings_two_files_and_is_printed(self):
+        functions = {"g": (ADD, RET), "f": (ADD, ("bl", "g"), RET)}
+        answer = {"claim": "", "statement": "P → S", "example": "E", "definitions": [], "axioms": [], "replayed": 1,
+                  "assumed": ["P"], "example_name": "OpenDoor.f.Example.satisfiable"}
+        said, run = self.judged(functions, "f", ["--assumed", "g"], answer)
+        compiled = [Path(str(c.args[2])).name for c in run.call_args_list if "--run" not in c.args[0]]
+        self.assertEqual(compiled, ["g.lean", "Paths.lean", "f.lean", "Paths.lean", "Proof.lean", "Example.lean"])
+        self.assertEqual(run.call_args.args[-1], f"g:{PC}:{ADD},{RET}:1,1:assumed")
+        self.assertIn("NOT A PASS: a new kernel accepts the proof of the statement above, if the assumptions below hold. "
+                      "If one of them is false, the statement says nothing.\nNobody has shown that this assumption can be true.\n"
+                      "Nobody has shown it for the function in this program.\nASSUMED, NOT PROVED: P\n", said)
+        answer["can_hold"] = True
+        said, _ = self.judged(functions, "f", ["--assumed", "g"], answer)
+        self.assertIn("\nShown: a state exists in which all conditions and this assumption hold.\n"
+                      "Nobody has shown it for the function in this program.\n", said)
+        self.assertNotIn("can be true", said)
+        self.assertIn("CHECKED, CONDITIONAL, NOT A PASS", said)
+        self.assertIn("ASSUMED: its proof is not here", said)
+        self.assertNotIn("\nCHECKED, NOT A PASS", said)
 
     def test_a_call_without_callee_is_named_as_not_compared(self):
         functions = {"g": (ADD, RET), "f": (ADD, ("bl", "g"), RET)}

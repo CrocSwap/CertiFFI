@@ -2,7 +2,9 @@
 import Lean
 
 /-! The last step of `check.py`, run as a program:
-`lean --run judge.lean NAME DIR ADDRESS WORD,... WIDTH,... [CALLEE:ADDRESS:WORD,...:WIDTH,...:proved ...]`
+`lean --run judge.lean NAME DIR ADDRESS WORD,... WIDTH,... [CALLEE:ADDRESS:WORD,...:WIDTH,...:KIND ...]`
+KIND is `proved` (the callee brings its four modules) or `assumed` (only its listing and Paths: its claim must be a
+premise of NAME's `result`).
 
 It reads the four compiled modules of a proof by hand from DIR and sends each of their constants to a new kernel, on top
 of the library only. None of their macros, notations or commands is in force here. Then it asks that kernel whether
@@ -21,6 +23,13 @@ own code, with no premises, and its list of called codes must be written out and
 list must hold every callee. A code of the statement that was not compared, or one written out with
 `Claim.Code.mk`, ends the check. Every proposition of the library's namespace Claim about a code `f` must stand in
 `withCallees` or `notWithCallees`. Without callees nothing of this is asked: the rule is the old one.
+
+A proved callee has no premises. An assumed callee brings only its listing and Paths. Each premise of NAME's `result`
+must be one of the six claims in `withCallees` about the code of an assumed callee, written out in place, and each
+assumed callee must have one. The premises are printed as
+assumptions. `Example.runs` could not be proved without them, so `Example.satisfiable` stands in: a theorem
+`X.Satisfiable` of the library for the claim X of `result`, each argument the claim's argument of the same name.
+`Example.can_hold`, if there, must have the type built here from `result`: all premises and conditions hold at once.
 
 It doesn't judge what the statement says. The library itself is taken as built, it is not checked again. -/
 open Lean
@@ -165,6 +174,24 @@ def isCode (env : Kernel.Environment) (type : Expr) : IO Bool := do
   let (head, _) ← ((Meta.whnf type).run' {}).toIO ctx { env := .ofKernelEnv env }
   return head.consumeMData == mkConst (claimNs ++ `Code)
 
+/-- The statement opened down to its last condition: every binder, also those inside the library's claim after its
+definitions are unfolded, with `False` in the place of what the claim promises at the end. By the kernel alone. -/
+partial def opened (env : Kernel.Environment) (lctx : LocalContext) (depth : Nat) (e : Expr) : IO Expr := do
+  let some e := (Kernel.whnf (.ofKernelEnv env) lctx e).toOption | fail "the kernel can't open the statement of result"
+  match e with
+  | .forallE n d b bi =>
+    let x : FVarId := ⟨.num `canHold depth⟩
+    let body ← opened env (lctx.mkLocalDecl x n d bi) (depth + 1) (b.instantiate1 (.fvar x))
+    return .forallE n d (body.abstract #[.fvar x]) bi
+  | _ => return mkConst ``False
+
+/-- The type that `Example.can_hold` must have: not every state that meets all premises and conditions fails, so
+there is one that meets them all. The proof file can't choose it: it is built here from `result`. -/
+def canHoldType (env : Kernel.Environment) (stmt : Expr) : IO Expr := return mkNot (← opened env {} 0 stmt)
+
+/-- Whether two closed types are the same for the kernel. -/
+def sameType (env : Kernel.Environment) (a b : Expr) : Bool := (Kernel.isDefEq (.ofKernelEnv env) {} a b).toOption == some true
+
 /-- The claims of the library that take a list of called codes. With callees every statement must apply one of
 them (ct2, r1). -/
 def withCallees : List Name :=
@@ -223,7 +250,8 @@ unsafe def judge (name : String) (dir : System.FilePath) (address : Nat) (words 
   let ns := `OpenDoor ++ Name.mkSimple name
   let four (n : Name) := [n, n ++ `Paths, n ++ `Proof, n ++ `Example]
   let others := callees.map fun c => `OpenDoor ++ Name.mkSimple c.1
-  let mods := others.flatMap four ++ four ns
+  let two (n : Name) := [n, n ++ `Paths]
+  let mods := ((callees.zip others).flatMap fun (c, o) => if c.2.2.2.2 then four o else two o) ++ four ns
   let dir ← IO.FS.realPath dir
   let mut imports : Array Import := #[{ module := `CertiFFI.Card.Entry.CallSafety.Claim }, { module := `CertiFFI.Card.Entry.CallSafety.LayoutPlan }]
   let mut new : Std.HashMap Name ConstantInfo := {}
@@ -320,22 +348,77 @@ unsafe def judge (name : String) (dir : System.FilePath) (address : Nat) (words 
   -- Each callee is checked as a function of its own first.
   let mut calleeStatements := #[]
   for (c, other) in callees.zip others do
+    unless c.2.2.2.2 do continue
     let (r, _, _) ← checkOne other
     let (assumed, _, _) ← shape r.type (other ++ `code) r.name
-    unless assumed.isEmpty do fail s!"the statement of {r.name} has premises. A callee given with --callee must be proved without them"
+    unless assumed.isEmpty do fail s!"the statement of {r.name} has premises. A callee given with --callee must be proved without them; give it with --assumed"
     codesOK r.type r.name
     calleeStatements := calleeStatements.push (r.name, r.type)
   let result ← theoremAt (ns ++ `result)
-  let _ ← theoremAt (ns ++ `Example.runs)
+  if callees.all (·.2.2.2.2) then
+    let _ ← theoremAt (ns ++ `Example.runs)
   unless result.type.getUsedConstants.contains code do fail s!"the statement of {result.name} does not mention {code}"
   unless callees.isEmpty do codesOK result.type result.name
   -- Without callees nothing here is new: the old rule, the old output.
   let (assumed, body) ← if callees.isEmpty then pure (#[], result.type) else do
     let (a, b, _) ← shape result.type code result.name (others.map (· ++ `code))
     pure (a, b)
-  unless assumed.isEmpty do
-    fail s!"the statement of {result.name} has premises. With --callee it must have none: each callee is proved"
-  let (_, shownEx, axioms) ← checkOne ns
+  -- A premise is allowed only for an assumed callee: each assumed callee has one that speaks of its code, and each
+  -- premise speaks of the code of an assumed callee. With --callee alone there are none.
+  let assumedCodes := (callees.zip others).filterMap fun (c, o) => if c.2.2.2.2 then none else some (o ++ `code)
+  let mut spoken : Array Name := #[]
+  for d in assumed do
+    let d := d.consumeMData
+    let some head := d.getAppFn.constName? | fail s!"the statement of {result.name} has a premise that is not a claim of the library"
+    unless withCallees.contains head && !new.contains head && (env.find? head).isSome do
+      fail s!"the statement of {result.name} has the premise {head} ... . Only a claim of the library about a callee given with --assumed may be assumed: one of {withCallees}, written out in place"
+    let about := (((params env head).idxOf? `f).bind (d.getAppArgs[·]?)).map (·.consumeMData)
+    let some own := assumedCodes.find? fun c => about == some (mkConst c)
+      | fail s!"the statement of {result.name} has a premise that is not about the code of a callee given with --assumed. Only those may be assumed"
+    let (more, _, _) ← shape d own result.name
+    unless more.isEmpty do fail s!"the premise about {own} has premises of its own"
+    spoken := spoken.push own
+  for c in assumedCodes do
+    unless spoken.contains c do fail s!"{c} is given with --assumed, but no premise of {result.name} is a claim about it"
+  -- `runs` is the example unless a callee is assumed: it shows that all conditions can hold together. With an assumed
+  -- callee it could not be proved, so the library's own form of "the claim is not empty" stands in: its arguments
+  -- must all be arguments of the claim in `result`.
+  let (shownEx, axioms) ← if assumed.isEmpty || callees.all (·.2.2.2.2) then do
+      let (_, runs, axioms) ← checkOne ns
+      pure (runs, axioms)
+    else do
+      let sat ← theoremAt (ns ++ `Example.satisfiable)
+      let some head := (match body.getAppFn with | .const n _ => some n | _ => none) | fail s!"{result.name} is not a claim of the library"
+      unless claimNs.isPrefixOf head && !new.contains head do fail s!"{result.name} is not a claim of the library"
+      let form := head ++ `Satisfiable
+      unless (env.find? form).isSome && !new.contains form do fail s!"the library has no {form}, so a claim with an assumed callee can't be checked this way"
+      unless sat.type.consumeMData.getAppFn.constName? == some form do
+        fail s!"{sat.name} must be {form}"
+      -- Each argument of Satisfiable is the argument of the same name in the claim.
+      let claimNames := params env head
+      let satArgs := sat.type.consumeMData.getAppArgs
+      for (n, x) in (params env form).zip satArgs do
+        let some j := claimNames.idxOf? n | fail s!"{form} has a parameter {n} that {head} does not have"
+        unless body.getAppArgs[j]? == some x do
+          fail s!"{sat.name} is not about the same {n} as {result.name}"
+      unless satArgs.size == (params env form).size do fail s!"{sat.name} must give {form} all its arguments"
+      let (_, axioms) ← below env [sat.name, result.name]
+      let extra := axioms.filter fun a => !standard.contains a
+      unless extra.isEmpty do fail s!"axioms beyond the standard ones: {extra.toList}"
+      pure (sat, axioms)
+  -- `Example.can_hold`, if there: a state in which all premises and all conditions hold at once.
+  let canHold ← if assumed.isEmpty then pure false else
+    match (if new.contains (ns ++ `Example.can_hold) then env.find? (ns ++ `Example.can_hold) else none) with
+    | none => pure false
+    | some (.thmInfo v) => do
+      let want ← canHoldType env result.type
+      unless sameType env v.type want do
+        fail s!"{v.name} does not have the type that this check builds from {result.name}: ¬ (all premises and conditions → False)"
+      let (_, more) ← below env [v.name]
+      let extra := more.filter fun a => !standard.contains a
+      unless extra.isEmpty do fail s!"axioms beyond the standard ones in {v.name}: {extra.toList}"
+      pure true
+    | some _ => fail s!"{ns ++ `Example.can_hold} is not a theorem"
   -- For printing only: the library with its notations, and the user's names with their types.
   let mut full := library
   for (n, ci) in new do
@@ -360,10 +443,13 @@ unsafe def judge (name : String) (dir : System.FilePath) (address : Nat) (words 
     | _ => ""
   let shownCallees ← calleeStatements.mapM fun (n, ty) => do
     return Json.mkObj [("theorem", toJson n.toString), ("statement", toJson (← shown full ty))]
-  let functions := (name, address) :: callees.map fun c => (c.1, c.2.1)
+  let shownAssumed ← assumed.mapM (shown full)
+  let functions := (name, address, true) :: callees.map fun c => (c.1, c.2.1, c.2.2.2.2)
   return .mkObj [("claim", toJson claim), ("statement", toJson (← shown full result.type)), ("example", toJson (← shown full shownEx.type)),
-    ("example_name", toJson shownEx.name.toString), ("callees", toJson shownCallees),
-    ("compared", toJson (functions.map fun (n, a) => Json.mkObj [("function", toJson n), ("address", toJson a)])),
+    ("example_name", toJson shownEx.name.toString), ("assumed", toJson shownAssumed), ("can_hold", toJson canHold),
+    ("callees", toJson shownCallees),
+    ("compared", toJson (functions.map fun (n, a, p) => Json.mkObj [("function", toJson n), ("address", toJson a),
+      ("proved", toJson p)])),
     ("definitions", toJson defs), ("axioms", toJson (axioms.map toString)), ("replayed", toJson new.size)]
 
 unsafe def main (args : List String) : IO UInt32 := do
@@ -374,10 +460,11 @@ unsafe def main (args : List String) : IO UInt32 := do
       let list (s : String) := (s.splitOn ",").map (·.toNat!)
       let callees ← more.mapM fun c => match c.splitOn ":" with
         | [n, a, w, x, "proved"] => pure (n, a.toNat!, list w, list x, true)
-        | _ => fail s!"a callee is NAME:ADDRESS:WORD,...:WIDTH,...:proved, not {c}"
+        | [n, a, w, x, "assumed"] => pure (n, a.toNat!, list w, list x, false)
+        | _ => fail s!"a callee is NAME:ADDRESS:WORD,...:WIDTH,...:proved or :assumed, not {c}"
       IO.println (← judge name dir address.toNat! (list words) (list widths) callees).compress
       return 0
-    | _ => fail "usage: NAME DIR ADDRESS WORD,... WIDTH,... [CALLEE:ADDRESS:WORD,...:WIDTH,...:proved ...]"
+    | _ => fail "usage: NAME DIR ADDRESS WORD,... WIDTH,... [CALLEE:ADDRESS:WORD,...:WIDTH,...:KIND ...]"
   catch e =>
     IO.println (Json.mkObj [("failed", toJson e.toString)]).compress
     return 1

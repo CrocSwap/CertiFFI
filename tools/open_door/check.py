@@ -23,6 +23,13 @@ A call through a register (BLR, BR) is named in the output: the tool does not kn
 Without --callee each call is only named, in the first lines and at the end: its code was not compared. With --callee every
 function must be given, or named with --never as for paths: then it brings no files, and its calls are named in the same way.
 
+Give --assumed NAME instead for a callee without a proof here: it brings only OpenDoor/NAME.lean and its Paths, and its
+claim is a premise of `result`. Each premise must be one of the same six claims about the code of an assumed callee,
+written out in place, not behind a definition of your own. They are printed as assumptions, with the
+sentence that nobody has shown that they can be true, unless Example.can_hold shows a state where all of them and all
+conditions hold. The example is then the library's own form of "the claim is not empty", `Example.satisfiable`, and
+the last lines say CHECKED, CONDITIONAL, NOT A PASS.
+
 It is not a pass of the tool. Nothing here judges whether the statement says what was asked for.
 Lean runs commands in a file while it compiles it. So this script runs the code of the four files on your computer. It
 refuses the usual words for that, but don't use it on files from somebody whom you don't trust.
@@ -113,10 +120,10 @@ def run(command, folder, file, *more):
     return done.returncode, done.stdout
 
 
-def sources(folder, name):
-    """The four files, in the order in which Lean compiles them."""
+def sources(folder, name, parts=PARTS):
+    """The four files, in the order in which Lean compiles them. An assumed callee has only the first two."""
     base = folder / "OpenDoor"
-    files = [base / f"{name}.lean", *(base / name / f"{part}.lean" for part in PARTS)]
+    files = [base / f"{name}.lean", *(base / name / f"{part}.lean" for part in parts)]
     for file in files:
         if not file.is_file():
             raise SystemExit(f"ERROR: missing: {file}")
@@ -223,7 +230,7 @@ def data_line(elf, name):
 def judge(command, folder, name, address, words, widths, callees=()):
     if found := strangers(folder):
         raise SystemExit(f"NOT CHECKED: {found[0]} is a compiled file outside OpenDoor/. Remove it")
-    more = [f"{c}:{a}:{','.join(map(str, ws))}:{','.join(map(str, xs))}:proved"
+    more = [f"{c}:{a}:{','.join(map(str, ws))}:{','.join(map(str, xs))}:{'proved' if p else 'assumed'}"
             for c, a, ws, xs, p in callees]
     status, text = run([*command, "--run"], folder, ROOT / "tools/open_door/judge.lean", name, str(folder), str(address),
                        ",".join(map(str, words)), ",".join(map(str, widths)), *more)
@@ -245,16 +252,19 @@ def main():
     parser.add_argument("--callee", action="append", default=[], metavar="NAME",
                         help="a function that this one reaches, with its own proof by hand in DIR; the deepest first")
     parser.add_argument("--never", action="append", default=[], metavar="NAME", help="the same names as for paths")
+    parser.add_argument("--assumed", action="append", default=[], metavar="NAME",
+                        help="a function that this one reaches, whose claim is a premise of result; the deepest first")
     parser.add_argument("--lean", help="a command that runs lean with DIR on its search path, in place of lake")
     opts = parser.parse_args()
     folder, name = opts.dir.resolve(), opts.function
     if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", name):
         raise SystemExit("ERROR: --function: letters, digits and _ only")
     data = opts.elf.read_bytes()
-    names = list(opts.callee)
+    given = [(c, True) for c in opts.callee] + [(c, False) for c in opts.assumed]
+    names = [c for c, _ in given]
     for c in names:
         if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", c) or c == name or names.count(c) > 1:
-            raise SystemExit(f"ERROR: --callee {c}: letters, digits and _ only, once, and not the function itself")
+            raise SystemExit(f"ERROR: --callee or --assumed {c}: letters, digits and _ only, once, and not the function itself")
     # The order of paths: what each one reaches comes before it.
     from tools.open_door import paths
     order, _, gone = paths.reached(opts.elf, name, names, opts.never)
@@ -262,14 +272,15 @@ def main():
     if unknown:
         print("\n".join(unknown) + "\n", flush=True)
     callees, files = [], []
+    proved = dict(given)
     for c in order:
         at, ws = function(data, c)
-        some = sources(folder, c)
+        some = sources(folder, c, PARTS if proved[c] else PARTS[:1])
         own, xs = written(opts.elf, c)
         if some[0].read_text(encoding="utf-8") != own:
             raise SystemExit(f"NOT CHECKED: {some[0].relative_to(folder)} is not what `listing` writes for this program file. Run `listing` again"
                              " without --any-address: that option is for the function itself, not for the functions it calls")
-        callees.append((c, at, ws, xs, True))
+        callees.append((c, at, ws, xs, proved[c]))
         files += some
     address, words = function(data, name)
     mine = sources(folder, name)
@@ -304,11 +315,20 @@ def main():
         for line in register_lines(data, [name]):
             print(line)
     else:
-        print(f"\nCHECKED, NOT A PASS: a new kernel accepts the proof of the statement above"
-              f". Nobody has compared the statement with the request.\n{claim}\nThe kernel has compared the code of these "
+        verdict = "CHECKED, CONDITIONAL, NOT A PASS" if result.get("assumed") else "CHECKED, NOT A PASS"
+        print(f"\n{verdict}: a new kernel accepts the proof of the statement above" +
+              (", if the assumptions below hold. If one of them is false, the statement says nothing" if result.get("assumed") else "") +
+              ".")
+        if result.get("assumed"):
+            print("Shown: a state exists in which all conditions and this assumption hold." if result.get("can_hold") else
+                  "Nobody has shown that this assumption can be true.")
+            print("Nobody has shown it for the function in this program.")
+            for premise in result["assumed"]:
+                print(f"ASSUMED, NOT PROVED: {premise}")
+        print(f"Nobody has compared the statement with the request.\n{claim}\nThe kernel has compared the code of these "
               f"functions with the program file, sha256 {hashlib.sha256(data).hexdigest()}:")
-        for c, at, ws, _, _ in [(name, address, words, widths, True), *callees]:
-            print(f"  {c} at {at:#x}, {len(ws)} instructions")
+        for c, at, ws, _, p in [(name, address, words, widths, True), *callees]:
+            print(f"  {c} at {at:#x}, {len(ws)} instructions" + ("" if p else ", ASSUMED: its proof is not here"))
         for line in register_lines(data, [name, *(c for c, *_ in callees)]):
             print(line)
         print("A statement can also speak of code in other ways. That code was not compared. Read the statement.")
