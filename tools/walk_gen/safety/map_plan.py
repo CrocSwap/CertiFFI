@@ -181,7 +181,7 @@ def _visit(p, a, path, heads):
             need(stored is None, "second store in one visit")
             value = constant(0) if rt == 31 else state[rt].node if rt in state else None
             need(value, "the tool cannot show that the stored value is computed only from the elements of this visit, "
-                        f"the arguments and fixed numbers. If it is, {LIMIT}")
+                        f"the number arguments and fixed numbers. If it is, {LIMIT}")
             stored = element(value, a.dst.bits, i, row)
         else:
             need(array is not a.dst or a.dst.view == "rw",

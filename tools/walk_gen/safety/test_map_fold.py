@@ -72,7 +72,7 @@ class MapTests(unittest.TestCase):
                 ("i", index, shape("wo", 32, bound=1))):
             with self.subTest(name):
                 self.refuse(ops, abi, "the tool cannot show that the stored value is computed only from the elements "
-                            "of this visit, the arguments and fixed numbers. If it is, this is a limit of the tool, "
+                            "of this visit, the number arguments and fixed numbers. If it is, this is a limit of the tool, "
                             "not a fault found in your function")
 
     def test_values(self):
