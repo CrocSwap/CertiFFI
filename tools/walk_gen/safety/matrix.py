@@ -463,6 +463,21 @@ ONE_BIT = ("(have oneOff : ∀ {w : Nat} (m k c : BitVec w), (~~~k).toNat = 2 ^ 
 PACKED = ("BitVec.ushiftRight_and_distrib, BitVec.shiftLeft_and_distrib, BitVec.reduceUShiftRight, BitVec.reduceHShiftRight, "
           "BitVec.reduceShiftLeft, BitVec.reduceHShiftLeft, BitVec.reduceAnd, BitVec.reduceOr, BitVec.ofNat_eq_ofNat, "
           "BitVec.natCast_eq_ofNat, List.getElem?_eq_getElem, Option.getD_some")
+# Bytes that the machine puts side by side (rev, rev16). Lean writes their width as a sum such as 8 + 8, so its own rules for
+# the bits of a joined value do not fit. As shifts joined by `|||` they do.
+JOINED = ("(have joinedBits : ∀ {n m : Nat} (x : BitVec n) (y : BitVec m), @HAppend.hAppend (BitVec n) "
+          "(BitVec m) (BitVec (n + m)) _ x y = (BitVec.setWidth (n + m) x <<< m ||| BitVec.setWidth (n + m) "
+          "y : BitVec (n + m)) := by (intro n m x y; apply BitVec.eq_of_getLsbD_eq; intro i hi; rw "
+          "[BitVec.getLsbD_append]; simp only [BitVec.getLsbD_or, BitVec.getLsbD_shiftLeft, "
+          "BitVec.getLsbD_setWidth]; rcases Nat.lt_or_ge i m with h | h <;> first | (simp [h, hi]; done) | "
+          "(simp [Nat.not_lt.mpr h, hi, BitVec.getLsbD_of_ge y i h]; intro _; omega))); ")
+# REV has a name of its own in the library. As joined bytes it is read like rev16. `certification` imports the two
+# lemmas for a program with a REV. Without it the names are unknown, and `try` leaves the goal as it was.
+_REV, _LOOP = "CertiFFI.Card.Entry.CallSafety.Scalar.reverseValue", "CertiFFI.Card.Entry.CallSafety.StoreLoop"
+REVERSED = (f"(try simp only [(show ∀ v : BitVec 64, {_REV} false v = BitVec.setWidth 64 ({_LOOP}.reverse32 (BitVec.setWidth 32 v)) "
+            f"from fun v => (BitVec.setWidth_eq _).symm.trans ({_LOOP}.Low.rev32 (Nat.le_refl 64) rfl)), "
+            f"(show ∀ v : BitVec 64, {_REV} true v = {_LOOP}.reverse64 v from fun v => (BitVec.setWidth_eq _).symm.trans "
+            f"(({_LOOP}.Low.rev64 (BitVec.setWidth_eq v)).trans (BitVec.setWidth_eq _))), {_LOOP}.reverse32, {_LOOP}.reverse64]); ")
 BITWISE = ("first | done | (apply BitVec.eq_of_getLsbD_eq; intro i hi; "
            "(repeat (first | (exfalso; omega) | (rcases i with _ | i; · (simp [BitVec.getLsbD_rotateRight, "
            "BitVec.getLsbD_setWidth, BitVec.getLsbD_extractLsb', Bool.or_comm, Bool.or_left_comm, Bool.or_assoc]; done)))); done)")
@@ -565,9 +580,28 @@ def _packs(text):
     return any(op in code for op in ("&&&", "|||")) and any(op in code for op in ("<<<", ">>>"))
 
 
+def _joins(text):
+    """Whether the author's functions put fields side by side with `++`."""
+    return "++" in typed_spec._headers(text)
+
+
 def _packed(names):
     """The steps for packed bit fields. names: the author's functions that are unfolded."""
-    return f"(try simp (disch := omega) only [{', '.join(names)}, {PACKED}]); {BITWISE}"
+    return f"{REVERSED}{JOINED}(try simp (disch := omega) only [{', '.join(names)}, joinedBits, {PACKED}]); {BITWISE}"
+
+
+def _scalar_opened(fn, words):
+    plain = PLAIN + (f", {NARROW}" if set(words.values()) & {8, 16} else "")
+    return (f"unfold {fn}.scalarValue; (try unfold {fn}.branchTaken); (try unfold {fn}.onTaken); (try unfold {fn}.onFall); "
+            f"(try simp only [{plain}])")
+
+
+def _scalar_bits(fn, words, packed, products=False):
+    """Bit by bit, a narrow argument keeps its link to the register. The code may read both."""
+    # A product of the machine is read before anything rewrites its factors.
+    value = f"unfold {fn}.scalarValue; "
+    machine = f"(try simp (disch := decide +kernel) only [{divide_value.MACHINE}]); " if products else ""
+    return f"({_scalar_opened(fn, words).replace(value, value + machine, 1)}; {_packed(packed)})"
 
 
 def _scalar_start(fn, model, words, short=False, packed=(), products=False):
@@ -578,22 +612,13 @@ def _scalar_start(fn, model, words, short=False, packed=(), products=False):
     argument. The upper bits do not occur in a goal that can be proved.
     packed has the functions of an author who packs bit fields. products: the code may multiply.
     """
-    plain, conditions = PLAIN, CONDITIONS
-    if set(words.values()) & {8, 16}:
-        plain += f", {NARROW}"
-        conditions += f", {NARROW}"
-    opened = (f"unfold {fn}.scalarValue; (try unfold {fn}.branchTaken); (try unfold {fn}.onTaken); (try unfold {fn}.onFall); "
-              f"(try simp only [{plain}])")
-    # Bit by bit, a narrow argument keeps its link to the register. The code may read both.
-    linked = opened
+    conditions = CONDITIONS + (f", {NARROW}" if set(words.values()) & {8, 16} else "")
+    opened = _scalar_opened(fn, words)
     opened += "".join(f"; {name}" for _, _, name in _low(words, short))
     if short:
         return f"({opened}; "
     first = f"{opened}; (try simp [{model}, {conditions}])"
-    # A product of the machine is read before anything rewrites its factors.
-    value = f"unfold {fn}.scalarValue; "
-    machine = f"(try simp (disch := decide +kernel) only [{divide_value.MACHINE}]); " if products else ""
-    bits = f"({linked.replace(value, value + machine, 1)}; {_packed(packed)}) | " if packed else ""
+    bits = f"{_scalar_bits(fn, words, packed, products)} | " if packed else ""
     return f"first | {bits}({first} <;> {CASES}) | ({first} <;> {ONE_BIT} <;> {CASES}) | ({opened}; "
 
 
@@ -772,6 +797,7 @@ def _author(text, ns, attempt, cases=None, *, short=False, divided={}):
     name, = interfaces
     arr = kind not in (None, "values") or interfaces[name].length is not None
     packs = _packs(text) and (not arr or kind == "table")
+    joins = not packs and _joins(text) and (not arr or kind == "table")
     rendered = preamble(ns, budget=(kind in ("fixed", "values", "struct") or name in (cases or ())) and attempt == 1) + text
     masked = typed_spec._headers(text).rstrip()
     require(re.search(rf"(?m)^[ \t]*layout[ \t]+{re.escape(layout)}[ \t]+from[ \t]+"
@@ -788,7 +814,7 @@ def _author(text, ns, attempt, cases=None, *, short=False, divided={}):
         if kind == "values":
             rendered += value_tactic.tactic(text, interfaces[name], match[1], short)
             return rendered, layout, name, arr
-        packed = [match[1], *(n for n in _helpers(text) if n != match[1])] if packs else ()
+        packed = [match[1], *(n for n in _helpers(text) if n != match[1])] if packs or joins else ()
         if kind == "table":
             table = table_spec.TABLE
             # The two sides may still differ in brackets and order. A failed ac_rfl leaves the goal as it was, and
@@ -799,7 +825,11 @@ def _author(text, ns, attempt, cases=None, *, short=False, divided={}):
                       f"exact {table}.mask_lt _ _ (by decide) | exact {table}.width_lt _ (by decide) "
                       f"| decide)) only [{layout}.{name}.tableValue, {match[1]}, List.getElem?_eq_getElem, "
                       f"Option.getD_some, dite_eq_left, {table}.low_index, BitVec.xor_comm]")
-            if packed and not short:
+            # ac_rfl can use up the budget. It only helps if the author's functions have an operation that it can reorder.
+            reorders = re.search(r"\|\|\||\^\^\^|&&&|\*|\+", typed_spec._headers(text).replace("++", ""))
+            if joins and reorders and not short:
+                rendered += f"\n    by first | (({tactic}{last}); done) | ({tactic}; {_packed(packed)}) | ({tactic}{last})\n"
+            elif packed and not short:
                 rendered += f"\n    by first | ({tactic}; done) | ({tactic}; {_packed(packed)}) | ({tactic}{last})\n"
             else:
                 rendered += f"\n    by {tactic}{last}\n"
@@ -848,7 +878,8 @@ def _author(text, ns, attempt, cases=None, *, short=False, divided={}):
             rules += ", CertiFFI.Card.Walk.WordResult.low_widen"
             rules += f", {scalar}.shiftFactor, BitVec.or_comm, {CONDITIONS}"
         if not arr:
-            start = _scalar_start(f"{layout}.{name}", match[1], typed_spec.words(text, name), short, packed, name in divided)
+            start = _scalar_start(f"{layout}.{name}", match[1], typed_spec.words(text, name), short, packed if packs else (),
+                                  name in divided)
         # Failed grind reports a contradiction goal. Backtrack so the author
         # sees the simplified value equality instead. Lean still checks closure.
         finish = "" if arr else ")" if short else " <;> first | rfl | grind only | skip)"
@@ -877,6 +908,10 @@ def _author(text, ns, attempt, cases=None, *, short=False, divided={}):
         tactic = f"{start}{simplify} [{rules}]{finish}"
         if not arr and name in divided:
             tactic = _divided(f"{layout}.{name}", match[1], text, name, tactic, divided[name], short)
+        if joins and not arr and not short:
+            # Only after all the others: `first` does not catch a timeout, and many models with `++` need no more than them.
+            bits = _scalar_bits(f"{layout}.{name}", typed_spec.words(text, name), packed, name in divided)
+            tactic = f"first | (({tactic}); done) | {bits} | ({tactic})"
         rendered += f"\n    by all_goals {tactic}\n"
     else:
         require(_PROVED.search(masked), _unproved([name]))
@@ -2349,6 +2384,16 @@ def _summary(report):
                         "the tool in the proof it wrote. A pass-2 proof cannot fix this. If the function is long, try a "
                         "smaller one or another compiler setting: in one test gcc -O2 passed where clang did not. If it is "
                         f"short, or if that does not help, report {stage}.log to the tool owner.")
+            if ranges := report.get("open_ranges"):
+                tested = ["   (if " in goal for goal in ranges]
+                where = " in which the test behind it is true" if any(tested) else ""
+                bare = "A line without a test must hold in every round. " if any(tested) and not all(tested) else ""
+                return (f"Check failed at Gen.Image. Each line below must hold in every round of the loop{where}. {bare}"
+                        "The tool could not show them:\n" + "".join(f"  {goal}\n" for goal in ranges) +
+                        "The tool does not use your `invariant` or `decreases` line here. So a change there does not help, and a "
+                        "proof in pass 2 does not help either. Can one of these lines be false in such a round? Then a number in the "
+                        "loop can wrap around, or the loop can read outside an array. Look at the program and at the certify line. "
+                        "If all of them hold in every such round, this is a limit of the tool, not a fault in your file.")
             if report.get("generated_error"):
                 return (f"Tool limit or tool fault in {stage}. Lean rejected the checker's generated proof. A pass-2 "
                         "proof cannot fix this. The tool may have written a wrong proof: then it is a fault of the tool, not "
@@ -2384,6 +2429,8 @@ def record_command(out, key, args, report):
             # Only if the first error is the timeout. A later one can follow from an earlier error, such as a
             # metavariable that a mismatch left open.
             report["generated_timeout"] = exhausted(leading_error(errors))
+            if key == "Gen.Image" and "value_names" in report and (source := out / "Gen.Image.lean").is_file():
+                report["open_ranges"] = open_ranges(source.read_text(), errors, report["value_names"])
         if (key == "Gen.Witnesses" and report["generated_error"] or key == "Author") and (taken := taken_name(out, key)):
             report["taken_name"] = taken
         if key in ("Author", "Goals") and (detail := author_errors(text)):
@@ -2503,6 +2550,29 @@ def reached(report):
                              "not show that your callers meet the conditions.\n")
     return "".join(lines) or ("The certificate assumes that the code of every function that is called is in memory "
                               "exactly as in this program file, at the same addresses.\n")
+
+
+def open_ranges(source, errors, names):
+    """What `value_bounds.safety` could not show for a loop with values, in the names of the author. Nothing if another
+    proof failed first: then the cause is a different one."""
+    lines = source.splitlines()
+    goals = []
+    for at in re.findall(r"(?m)^(?:error: )?(?:.*/)?Image\.lean:(\d+):\d+:", errors):
+        start = next((i for i in range(min(int(at), len(lines)) - 1, -1, -1) if lines[i].startswith("theorem ")), None)
+        if start is None or not re.match(r"theorem range\d+_\d+ ", lines[start]):
+            if not goals:
+                return []
+            continue
+        end = next(i for i in range(start, len(lines)) if lines[i].endswith(" := by"))
+        goal = lines[end].removesuffix(" := by").strip()
+        # The tests of the program before this step. Without them the line can be false, also in a right loop.
+        if tests := re.findall(r"\(g\d+ : (.*?)\)(?= \(g\d+ :| :$)", " ".join(line.strip() for line in lines[start:end])):
+            tests = [re.sub(r"^¬\(([^=≠<≤¬∧∨]*) = ([^=≠<≤¬∧∨]*)\)$", r"\1 ≠ \2", test) for test in tests]
+            goal += "   (if " + " and ".join(re.sub(r"^¬\((.*)\)$", r"not \1", test) for test in tests) + ")"
+        goal = re.sub(r"\b([av]\d+)(\.toNat)?\b", lambda m: names.get(m[1], m[1]), goal)
+        if goal not in goals:
+            goals.append(goal)
+    return goals
 
 
 def leading_error(errors):
@@ -2788,6 +2858,8 @@ def run_case(elf, source_file, attempt, out, ns, gen, result, by_hand=False):
             preview = value_trace.preview(program, abi, segments)
             result["preview"] = preview.render(abi, "")
             result["value_array"] = arr
+            result["value_names"] = {f"{kind}{i}": label for kind, labels in (
+                ("a", [label for label, *_ in abi.arguments]), ("v", abi.values)) for i, label in enumerate(labels)}
             modules = certification.value_modules(ns, layout, fn, abi, program)
         else:
             modules = certification.generate(elf, source, ns, by_hand=by_hand)
@@ -2826,10 +2898,13 @@ def run_case(elf, source_file, attempt, out, ns, gen, result, by_hand=False):
             build("Author")
         except RuntimeError:
             # The last attempts for tables and structs are only for goals that stay open otherwise. They must not hide one.
-            if (kind in ("values", "table", "struct") and attempt == 1 and "value_goals" not in result and
+            # Only with one certify line: `goals_by_function` does not read the log of the second run.
+            scalar = kind is None and not arr and len(names) == 1
+            if ((scalar or kind in ("values", "table", "struct")) and attempt == 1 and "value_goals" not in result and
                     exhausted(module_errors((out / "Author.log").read_text(errors="replace"), "Author.lean"))):
                 result["exhausted"] = True
-                show_goals(out, text, ns, lake, result, certification.cases(elf, text) if kind == "struct" else None)
+                show_goals(out, text, ns, lake, result, certification.cases(elf, text) if scalar or kind == "struct" else None,
+                           certification.divided(elf, text) if scalar else {})
             misfit(out, text, source, start, ns, lake, result)
             if by_hand and "author_errors" in result:
                 result["said"] = hand.said((out / result["author_errors"]).read_text(errors="replace"),

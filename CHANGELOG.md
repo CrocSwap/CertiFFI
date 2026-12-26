@@ -54,6 +54,13 @@
   shifts and also masks or joins (`<<<` or `>>>` together with `&&&` or `|||`). For a function on numbers the tool may
   skip this if the code of the function has branch instructions. Before, such a goal could stay open although the
   model was right. What a pass means has not changed.
+- **Pass 1 can now prove `ntohs`, `ntohl` and a swap of all eight bytes on a plain number**, where the program
+  exchanges the bytes with `rev16` or `rev`. Before, the two models of `ntohs` that we tried stayed open in pass 1.
+- **If the default proof runs out of its budget on a function that takes only numbers, the message now shows the open
+  goal.** Before, it showed none. This works only for an author file with one certify line.
+- **A loop can now pass if one value counts up and another counts down**, each by one in every round.
+- **If the tool cannot show that a number of a loop stays in its range, the message now names what it could not
+  show.** Before, it asked you to report a fault of the tool.
 - A function that calls others with `bl` may now have conditional branches itself, so a call may lie on some of its
   paths only. It may have no loop and at most 16 paths.
 - A function without branches may now go on after a call to a function with one conditional branch, for example a

@@ -13,7 +13,7 @@ from types import SimpleNamespace
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
-from . import certification, typed_spec, write_spec
+from . import certification, divide_value, typed_spec, write_spec
 from .compose import Gap
 from .loop_paths import Path as Segment
 from . import matrix, result_regs, scalar_value
@@ -679,6 +679,48 @@ certify Unit.f (x : U @ x0) returns x0 frame 0 keeps abi
         matrix.kept_at_most(["total: Array, keeps x0 to x30", "bump: Exact", "top: Calls, keeps x18 to x30, with b loaded"])
         with self.assertRaisesRegex(ValueError, "top: the claim keeps x19 to x30 only"):
             matrix.kept_at_most(["top: Calls, keeps x19 to x30, with b loaded"])
+
+    def test_the_goal_after_a_timeout(self):
+        """A scalar function whose default proof runs out of its budget is asked for its goal once more.
+        An array is not, nor are two functions."""
+        array = ("layout Demo from image using AAPCS64\ndef total (xs : List (BitVec 64)) : BitVec 64 := 0\n"
+                 "certify Demo.bump (xs : roArray U @ x0 length x1) returns x0 frame 0 keeps abi\n"
+                 "  loop xs.prefix p => total p\n  models total\n")
+        scalar = ("layout Demo from image using AAPCS64\ndef total (x : BitVec 64) : BitVec 64 := x + 1\n"
+                  "certify Demo.bump (x : U @ x0) returns x0 frame 0 keeps abi\n  models total\n")
+        two = scalar + "certify Demo.next (x : U @ x0) returns x0 frame 0 keeps abi\n  models total\n"
+        timeout, still_open = "(deterministic) timeout at `whnf`", "unsolved goals\n⊢ x = y"
+        for text, error, want in ((scalar, timeout, True), (scalar, still_open, False), (array, timeout, False),
+                                  (two, timeout, False)):
+            asked = []
+
+            def checker(out, key, command, result):
+                asked.append(key)
+                if key.endswith("Author"):
+                    (out / "Author.log").write_text(f"error: Author.lean:9:4: {error}\n")
+                    raise RuntimeError("Author exited 1")
+                if key == "Goals":
+                    raise RuntimeError("Goals exited 1")
+                return json.dumps({"models": ["total"], "certify": ["certify"], "proofs": [], "theorems": []}) if key == "syntax" else ""
+            with self.subTest(text=text, error=error), TemporaryDirectory() as tmp:
+                out = Path(tmp)
+                elf, source = out / "bump.elf", out / "Input.lean"
+                elf.write_bytes(b"")
+                source.write_text(text)
+                report = {"sources": {}, "commands": {}}
+                with (patch.object(certification, "generate", return_value={"Image": "", "Witnesses": ""}),
+                      patch.object(certification, "cases", return_value={}), patch.object(certification, "divided", return_value={}),
+                      patch.object(matrix, "record_command", side_effect=checker), patch.object(matrix, "misfit"),
+                      patch.object(matrix, "local_mirrors", return_value=["lake"]), patch.object(matrix, "other_result", return_value=None),
+                      patch.object(matrix, "check_reading"), patch.object(matrix.user_text, "files", return_value="same")):
+                    try:
+                        run_case(elf, source, 1, out, "Test", out / "tmp", report)
+                    except RuntimeError:
+                        pass
+                self.assertIn("Author", asked, report)
+                self.assertEqual("Goals" in asked, want, asked)
+                self.assertNotEqual(report.get("status"), "pass")
+                self.assertEqual(report.get("exhausted", False), want)
 
     def test_no_claim_stays_uncompared(self):
         """The request forgets to ask for a claim, of an array or of a scalar function. Then nothing compares it."""
@@ -2356,7 +2398,7 @@ def field (x : U) : U := %s
 def put (c x : U) : U := (c &&& ~~~0xF00#64) ||| field x
 certify Demo.put (c : U @ x0) (x : U @ x1) returns x0 frame 0 keeps abi
   models put"""
-    STEP = "apply BitVec.eq_of_getLsbD_eq"
+    STEP = "rcases i with _ | i"
 
     def proof(self, body, **more):
         return matrix.author(self.TEXT % body, "Test", 1, **more)[0].split("models put\n")[1]
@@ -2384,6 +2426,29 @@ certify Demo.put (c : U @ x0) (x : U @ x1) returns x0 frame 0 keeps abi
         self.assertNotIn("generalize", step)
         self.assertIn("generalize BitVec.setWidth 16 x = x", others)
 
+    def test_joined_bytes_are_read_as_shifts(self):
+        """ntohs on a number: rev16 joins bytes, and no rule for their bits fitted the width 8 + 8 + 8 + 8."""
+        text = self.proof("(x &&& 15) <<< 8")
+        self.assertLess(text.index("(have joinedBits : "), text.index("only [put, field, joinedBits, "))
+        self.assertEqual(matrix.JOINED.count("("), matrix.JOINED.count(")"))
+        self.assertNotIn("joinedBits", self.proof("x &&& 15"))
+
+    def test_models_that_only_join(self):
+        """ntohs written with `++` has no shift. What passes without the step still passes: the step comes after it."""
+        joined = "(x.extractLsb' 0 32 ++ x.extractLsb' 32 32 :)"
+        plain, text = self.proof("x &&& 15").strip(), self.proof(joined).strip()
+        regular = plain.removeprefix("by all_goals ")
+        self.assertTrue(text.startswith(f"by all_goals first | (({regular}); done) | (unfold Demo.put.scalarValue; "))
+        self.assertTrue(text.endswith(f") | ({regular})"))
+        self.assertEqual(text.count(self.STEP), 1)
+        self.assertNotIn(self.STEP, self.proof(joined, short=True))
+        # A program that divides by a constant: also after the steps for divisions, and its products are read first.
+        divided = dict(divided={"put": divide_value.CLOSE})
+        plain, text = self.proof("x &&& 15", **divided).strip(), self.proof(joined, **divided).strip()
+        regular = plain.removeprefix("by all_goals ")
+        step = matrix._scalar_bits("Demo.put", {}, ["put", "field"], products=True)
+        self.assertEqual(text, f"by all_goals first | (({regular}); done) | {step} | ({regular})")
+
     def test_tables(self):
         """sqlite3Get4byte: four bytes of a table, joined. The last step leaves the same goal as without this one."""
         text = """abbrev U8 := BitVec 8
@@ -2397,6 +2462,16 @@ certify Demo.get (p : roTable U8 @ x0 fixed 2) returns U32 @ x0 frame 0 keeps ab
         self.assertNotIn(self.STEP, plain)
         self.assertIn(self.STEP, packed)
         self.assertTrue(packed.endswith(f" | ({plain.removeprefix('by ')})"))
+        # Only joined: ac_rfl also comes before the step, so a table that passes with it still passes.
+        joined = matrix.author((text % "+").replace("def join", "def two (a b : U8) : BitVec 16 := a ++ b\ndef join"), "Test", 1)[0]
+        joined, regular = joined.split("models join\n")[1].strip(), plain.removeprefix("by ")
+        self.assertTrue(joined.startswith(f"by first | (({regular}); done) | ("))
+        self.assertTrue(joined.endswith(f" | ({regular})"))
+        self.assertEqual(joined.count(self.STEP), 1)
+        # Without such an operation ac_rfl cannot help, and it can use up the budget before the step (sqlite3Get4byte).
+        only = matrix.author((text % "++").replace("<<< 8", "").replace("+++", "++"), "Test", 1)[0].split("models join\n")[1].strip()
+        self.assertTrue(only.endswith(f" | ({regular})"))
+        self.assertLess(only.index(self.STEP), only.index("ac_rfl"))
         short = matrix.author(text % "|||", "Test", 1, short=True)[0]
         self.assertNotIn(self.STEP, short)
         self.assertNotIn("ac_rfl", short)  # After a timeout, this one is asked for the goal.

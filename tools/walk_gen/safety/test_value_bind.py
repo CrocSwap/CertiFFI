@@ -6,13 +6,42 @@ from types import SimpleNamespace
 
 from ..compose_cases import listing as code
 from ..encodings import decode
-from . import linked, witnesses, certification, value_bounds, value_goals, value_link, value_loop, value_segment, value_spec, value_trace, value_visit
+from . import linked, matrix, witnesses, certification, value_bounds, value_goals, value_link, value_loop, value_segment, value_spec, value_trace, value_visit
 from .compose import Gap
 from .test_loop_paths import ret
 from .value_bind import bind
 
 
 class Bindings(unittest.TestCase):
+    def test_a_counter_beside_a_value_that_goes_down(self):
+        """count_up: i + 1 < 2^64 follows only from i + j. In steps of 2 the sum is not enough: j may pass 0."""
+        for step, want in ((1, ["v1 + v0 ≤ a0.toNat"]), (2, [])):
+            rows = code(("movz", 1, 0, 0, 0), ("cbz", 1, 4, 1), ("addImm", 1, 0, 0, step, 0), ("subImm", 1, 1, 1, step, 0),
+                        ("jump", -3), ret)
+            header = value_loop.ValueInterface((("x", 64, 1, None),), 0, ("i", "j"), "True", "j")
+            with self.subTest(step=step):
+                program = certification.plan(SimpleNamespace(name="count", rows=rows), header)
+                em = value_visit.Emitter(program, header, value_trace.visits(program, header))
+                self.assertEqual(value_bounds.candidates(em), want)
+                source = "theorem other : True := by\n  trivial\n" + value_bounds.safety(em)
+                at = source[:source.index("omega")].count("\n") + 1
+                names = {"a0": "x", "v0": "i", "v1": "j"}
+                error = "error: CertiFFI/Programs/M/Gen/Image.lean:{}:7: omega could not prove the goal:"
+                self.assertEqual(matrix.open_ranges(source, error.format(at), names),
+                                 [f"(i + {step}) < 2^64   (if j ≠ 0)"])
+                # 2 ≤ j is false at the end of every such loop. The test before the step belongs to it.
+                at = source[:source.rindex("omega")].count("\n") + 1
+                self.assertEqual(matrix.open_ranges(source, error.format(at), names), [f"{step} ≤ j   (if j ≠ 0)"])
+                self.assertEqual(matrix.open_ranges(source, error.format(2) + "\n" + error.format(at), names), [])
+        text = matrix.summary(dict(stage="Gen.Image", status="command_failed", generated_error=True, open_ranges=["(i + 2) < 2^64"]))
+        self.assertIn("could not show them:\n  (i + 2) < 2^64\nThe tool does not use your `invariant`", text)
+        self.assertNotIn("Report Gen.Image.log", text)
+        self.assertIn("in every round of the loop. The tool", text)
+        text = matrix.summary(dict(stage="Gen.Image", status="command_failed", generated_error=True, open_ranges=["2 ≤ j   (if j ≠ 0)"]))
+        self.assertIn("in every round of the loop in which the test behind it is true. The tool", text)
+        text = matrix.summary(dict(stage="Gen.Image", status="command_failed", generated_error=True, open_ranges=["2 ≤ j   (if j ≠ 0)", "i < n"]))
+        self.assertIn("is true. A line without a test must hold in every round. The tool", text)
+
     def test_digit_count(self):
         # The loop consumes four bits at a time. Zero has a separate return.
         for n, acc in [(1, 0), (3, 9)]:
