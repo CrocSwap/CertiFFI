@@ -380,8 +380,8 @@ theorem Stand.Concrete.count.{kind}Case.witnessed :
             begin = user_text.begin(text.encode(), source.encode(), self.NS, 2)
             asked.append(f"syntax|{self.dir}/case{i}.lean|{begin}|{CERTIFY}|hand")
         lines = []
-        for i in range(0, len(asked), 10):  # Lean keeps every environment that it has read: all files at once need more than 12 GB.
-            run = self.lean("--run", str(self.dir / "all.lean"), *asked[i:i+10])
+        for i in range(0, len(asked), 5):  # Lean keeps every environment that it has read: ten files need up to 15 GB.
+            run = self.lean("--run", str(self.dir / "all.lean"), *asked[i:i+5])
             self.assertEqual(run.returncode, 0, run.stdout)
             lines += run.stdout.splitlines()
         self.assertEqual(len(lines), len(cases), lines[-3:])
