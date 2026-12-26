@@ -17,8 +17,8 @@ set_option maxRecDepth 16000
 set_option maxHeartbeats 2000000
 open Steps.set_b
 
-/-! ## 1. The claim. No claim form of the library fits a store of a number at x0 + 8. So this statement is our own,
-built only from words of the library. -/
+/-! ## 1. The claim. This statement is our own, built only from words of the library. `listing` also names the claim text
+`Works` for this function. It is not used here. -/
 
 
 /-- The function writes `v` to the 8 bytes at `p + 8`, reads nothing, and leaves every other byte below 2^55 that the

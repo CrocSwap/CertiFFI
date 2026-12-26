@@ -1,0 +1,45 @@
+# When Lean does not come to an end: six causes, each with its cure
+
+Each was found by cutting a real proof until one line was left. The times are from one machine and only show the difference. None of the cures changes a statement. Causes 1 to 5 were found in proofs that the tool wrote; the same lines can stand in a proof by hand.
+
+**1. One step proved for the real registers.** Lean unfolds the whole chain of states behind them.
+- Slow: `have h := step_lemma (after9 img t).g; change _ = wanted at h`
+- Fast: first `have stepEq := fun (r : Vector (BitVec 64) 31) => (show _ = r[1] &&& r[4] from step_lemma r)`, then `have h := stepEq (after9 img t).g`, then `rw` with the known values.
+- A function with 38 steps: the proof stopped at Lean's limit after about 400 s; now 11 s.
+
+**2. A shift by a constant, with the wanted value given first.** Lean opens `x <<< 40` bit by bit, and each bit doubles the work.
+- Slow: `show _ = b <<< 40 from congrArg (BitVec.setWidth 64) (lemma ...)`
+- Fast: `show _ = b <<< 40 from (congrArg (BitVec.setWidth 64) (lemma ...) :)`. The `( :)` makes Lean read the lemma first.
+- By 3: 1.6 s both ways. By 20 or 40: limit after 12 s; now 1.3 to 1.7 s.
+
+**3. A new state handed on without its type.** Lean then searches how the two states fit and opens the values of the whole path.
+- Slow: `exact next_block (g := out.g) (fl := out.fl) cur snap ...`
+- Fast: first `have typed : atSnap s ⟨out.g, s.regs.SP_EL0, out.fl, (initial s).V⟩ u := snap`, then `exact next_block ... cur typed ...`.
+- NOT enough: `(show atSnap ... from snap)` or `(id (α := ...) snap)` inside the call. Measured: still no end after 180 s.
+- One block of a loop: limit after 98 s; now 6 s.
+
+**4. A model with many `let` lines given to `simp`.** `simp` copies each value to every place where it is used.
+- First try `unfold code_value my_model; with_reducible rfl`. If both are written in the same steps, it takes 1 s. If not, it says no in 1 s.
+- The function with 38 steps again: `simp` stopped at its limit, although code and model were the same in all 39 lines.
+- Don't give a model the name of its own argument (`def m (m : ...)`). `unfold m` then means the argument, and a right model fails.
+
+**5. A sum of three or more signed divisions given to `omega`.** The number of cases explodes.
+- Split the decisions first, then `grind only` on the words:
+```
+(repeat' (split <;> (try simp only [*, ite_true, ite_false, not_true_eq_false, not_false_eq_true]))) <;> grind only
+```
+- A date function with /4, /100 and /400: more than 15 GB of memory; now 208 s, everything included.
+
+**6. A fact about the memory used many steps after it was stated.** A step that changes only registers leaves the memory as it was, but Lean finds that out by unfolding every register write in between, again at each use.
+- State the equality once, before the use, and rewrite all facts with it:
+```
+have view : (path0.out image t).V = t.V := by delta path0.out path0.after9 path0.after8; dsimp only
+rw [← view] at mem rest h104
+```
+- Which facts: all that name a memory: `mem`, `rest`, what the fields and the ARRAY ELEMENTS hold at the start, and what you stored yourself. The same for the stack pointer.
+- When: at each load, store, call, and at the return. After a store, carry the facts stated behind the store.
+- How to see it: the lines up to the return are quick, and `exact` at the return takes minutes.
+- One function with loads, stores and a call: 190 s, now 23 s. Most of it was ONE fact that was missing in the list behind `at`. So put every fact about memory that you need later into the list.
+- After `sub sp` this can still fail: Lean accepts the step, and then the kernel runs out of memory. Then state the lemma for variables instead of real states (`snap_regs` and `snap_memory` in [one](examples/one/Proof.lean)). In one example 131 s and 7 GB became 14 s and 0.3 GB.
+
+**How to find the line:** put `sorry` after the first half of the proof and measure, then halve again. If you have several cores, try several cuts at the same time.
