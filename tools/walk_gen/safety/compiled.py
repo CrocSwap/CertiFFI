@@ -20,9 +20,11 @@ import time
 
 STAGE = "the tool's own checker"
 CHANGED = ("Files of the tool's own checker changed during the run, so there is no verdict. This does not say that your model or "
-           "your file is wrong. Nothing else may write into the output folder while the tool runs.")
-BROKEN = ("The tool's own checker did not compile. This is not a fault of your file. Report acceptance/build.log in the output "
-          "folder to the tool owner.")
+           "your file is wrong. Nothing else may write into the output folder while the tool runs. Run it again with a new "
+           "output folder.")
+BROKEN = ("The tool's own checker did not compile, so there is no verdict. This is not a fault of your file. Look in "
+          "acceptance/build.log in the output folder: perhaps the computer ran out of memory or disk space. If not, report "
+          "that file to the tool owner.")
 
 
 def require(ok, why):
