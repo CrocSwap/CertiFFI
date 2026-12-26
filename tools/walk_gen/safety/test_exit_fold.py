@@ -464,6 +464,18 @@ class JoinedTests(unittest.TestCase):
         self.assertEqual(emit_reduction(found).count("theorem joinedAnd "), 1)
         self.assertIn("if ((k0 != 9#32) && (k0 != k1)) then 0#32 else 1#32", _value_goal(found)[4])
 
+    def test_joined_exit_and_a_choice_of_two_arguments(self):
+        """Each half alone was refused before: the joined test, and the 32-bit choice of two 32-bit arguments."""
+        both, order = [self.K, JoinedTests.L(NE, 8, 4)], ("subsShift", 0, 0, 3, 0, 2, 31)
+        # if (x == k0 || x == k1) return k0 <= k1 ? k0 : k1;
+        ops = joined(*both)
+        text = goal([*ops[:-2], order, ("csel", 0, 3, 9, 2, 0), ("ret", 30)], self.abi)
+        self.assertIn("(fun x => (x == k0) || (x == k1)) (fun x => if decide (k0 ≤ k1) then k0 else k1) 0#32", text)
+        # The choice reads the joined flags again. Fallback 4 has no carry, so HS fails for it.
+        for cond, shown in ((EQ, "(x == k0) || (x == k1)"), (2, "(x != k0) && decide (k1 ≤ x)")):
+            text = goal([*ops[:-2], ("csel", 0, 3, cond, 2, 0), ("ret", 30)], self.abi)
+            self.assertIn(f"(fun x => if ({shown}) then k0 else k1) 0#32", text)
+
     def test_flags_read_twice_behind_the_exit(self):
         ops = self.behind(("subsImm", 0, 31, 8, 9, 0), JoinedTests.L(NE, 8, 4), ("csinc", 0, 31, EQ, 31, 6))
         ops[-1:] = [("addShift", 0, 0, 6, 1, 0, 0), ("ret", 30)]
