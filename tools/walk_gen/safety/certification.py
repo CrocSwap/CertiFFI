@@ -86,6 +86,8 @@ module
 {header}
 
 @[expose] public noncomputable section
+-- Check constant register bounds before general arithmetic in a large local context.
+local macro_rules | `(tactic| get_elem_tactic_extensible) => `(tactic| decide)
 {body.rstrip()}
 end
 """
@@ -134,12 +136,20 @@ def _paths(namespace, layout, functions, programs, *, finish=False, local=()):
     return module(names, "\n".join(blocks))
 
 
-def _reduction(fn, interface, program):
+def _reduction(fn, interface, program, *, callee=None):
     if local_dispatch.selects(fn.rows, interface):
         spec = typed_spec.emit(fn.rows, interface, steps=local_dispatch.COST)
         return spec + "\n" + local_dispatch.reduction(fn.rows, interface, program)
     if interface.length is None:
-        steps, proof = scalar.reduction(fn.rows, interface, program)
+        if callee is None:
+            steps, proof = scalar.reduction(fn.rows, interface, program)
+        else:
+            facts = known_return.leaf(fn, interface, program, callee)
+            if callee.exact or interface.frame:
+                steps, proof = scalar.reduction(fn.rows, interface, program)
+                proof += "\n" + facts
+            else:
+                steps, proof = scalar_path.reduction(fn.rows, interface, program, callee=facts)
         spec = typed_spec.emit(fn.rows, interface, steps=steps)
     else:
         fold = array_fold.analyze(program, interface)
@@ -268,14 +278,15 @@ def generate(elf, source, namespace, *, author_module=None, author_namespace="",
                 contracts[name], body = known_call.reduction(
                     known_call.Tail(fn, interfaces[name], child, namespace, layout, program, author_namespace))
             else:
-                body = _reduction(fn, interfaces[name], program)
+                callee = None
                 if branching and interfaces[name].length is not None:
                     public[name] = call_paths.array_contract(fn, interfaces[name])
                 if interfaces[name].length is None and name not in local:
                     contracts[name] = known_call.leaf(fn, interfaces[name],
                                                       scalar.reduction(fn.rows, interfaces[name], program)[0])
                     if name in called:
-                        body += "\n" + known_return.leaf(fn, interfaces[name], program, contracts[name])
+                        callee = contracts[name]
+                body = _reduction(fn, interfaces[name], program, callee=callee)
         except Gap as gap:
             if gap.paths:
                 raise

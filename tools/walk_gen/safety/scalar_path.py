@@ -347,11 +347,12 @@ def before_theorem(interface, branched):
 {widen}"""
 
 
-def reduction(rows, interface, program, *, before=False):
+def reduction(rows, interface, program, *, before=False, callee=None):
     """Return the exact input-dependent cost (if needed) and scalar proof.
 
     With `before`, return only the theorem that ends at the RET, for a caller that
     continues afterwards. It uses the definitions of the scalar proof.
+    With `callee`, reuse those facts to prove the frameless non-exact Spec.
     """
     declared, interface = interface, (replace(interface, input_bits=(64,) * len(interface.inputs), result_bits=64)
                                       if before else interface)
@@ -428,6 +429,20 @@ def reduction(rows, interface, program, *, before=False):
     if before:
         theorem = before_theorem(declared, cost is not None)
         return cost, limit + theorem + text.replace("(fun _ => False)", "scope") + "\n"
+    if callee is not None:
+        # before already establishes the path up to RET. A frameless leaf has
+        # an empty memory effect. An exact snapshot still needs its stronger proof.
+        assert not interface.frame and not exact_scalar(rows, interface)
+        definition += "\n\n" + callee.rstrip("\n")
+        unit = " ".join("_" for _ in inputs)
+        regs = " ".join(f"s.regs.gpr[{r}]" for r in inputs)
+        answer = narrowed("answer", interface.result_bits)
+        text = f"""  obtain ⟨dst, g, V, pathRun, log, pc, snap, effect, same, answer⟩ :=
+    (before (f := scalarValue) (fun {unit} => rfl) (scope := fun _ => False) l good det start).finish
+      good det low (fun _ h => (h.1 30 (by decide) (by decide)).trans lr)
+  have view : V = (initial s).V := funext fun q => effect q (Nat.zero_le _)
+  rw [view] at snap
+  exact ⟨dst, pathRun, log, pc, g, snap, same, {answer}.trans (value {regs})⟩"""
     return cost, definition + "\n\n" + limit + theorem + text + "\n"
 
 

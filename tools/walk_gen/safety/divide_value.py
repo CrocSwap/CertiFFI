@@ -38,11 +38,24 @@ FINISH = (f"{NUMBERS}, {CONSTANTS}, {NEGATIVE}, " + _rules("foldRemainder", "fol
           f"BitVec.sle_eq_decide, BitVec.slt_eq_decide, decide_eq_true_eq, {GROUND}")
 EXPAND = _rules("remainder", "remainderInt", "constantLast")
 # `rfl` with unfolding would count up to the divisor.
-LINEAR = ("first | with_reducible rfl | bv_omega | (apply BitVec.eq_of_toNat_eq; simp only [BitVec.toNat_udiv, "
+ARITH = ("bv_omega | (apply BitVec.eq_of_toNat_eq; simp only [BitVec.toNat_udiv, "
           "BitVec.toNat_umod, BitVec.toNat_setWidth, BitVec.toNat_ofNat, BitVec.toNat_add, BitVec.toNat_sub, "
           "BitVec.toNat_mul, BitVec.toNat_neg, BitVec.toNat_ushiftRight, BitVec.lt_def, BitVec.le_def, Nat.reducePow, "
           "Nat.reduceMod, Nat.reduceDiv, Nat.reduceSub, Nat.shiftRight_eq_div_pow] at *; omega)")
-CLOSE = (f"first | done | {LINEAR[8:]} | (simp only [BitVec.add_comm, BitVec.mul_comm]; done) | "
+# An equality with several signed quotients can be a sum with a different order
+# of terms. Keep the quotients as words. Rewriting to Nat and calling omega here
+# can take minutes before the author gets a goal. Count distinct applications
+# only, so one division and a proposed answer stay on the usual path.
+MANY_SIGNED = ("(run_tac do let n ← IO.mkRef 0; (← Lean.Elab.Tactic.getMainTarget).forEach "
+               "(fun e => do if e.isAppOfArity ``BitVec.sdiv 3 then n.modify (· + 1)); guard ((← n.get) ≥ 3))")
+# Normalize complementary tests and split each decision once. The split and
+# ring step follow speed-proofs' ring.patch. Keep a failed branch visible here
+# so the outer first cannot retry the same arithmetic under a different name.
+SIGNED_SUM = (f"({MANY_SIGNED}; (try simp only [← Int.not_lt, ← BitVec.not_lt, ite_not]); "
+              "(repeat' (split <;> (try simp only [*, ite_true, ite_false, not_true_eq_false, not_false_eq_true]))) "
+              "<;> (first | grind only | skip))")
+LINEAR = f"first | with_reducible rfl | {ARITH}"
+CLOSE = (f"first | done | with_reducible rfl | {SIGNED_SUM} | {ARITH} | (simp only [BitVec.add_comm, BitVec.mul_comm]; done) | "
          f"((try simp (disch := decide +kernel) only [{EXPAND}]); (try generalize BitVec.sdiv _ _ = q); (repeat' split) <;> {LINEAR})")
 
 # omega can search for many minutes in sums of products of variables. A sum in another order needs no search.
