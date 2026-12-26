@@ -327,13 +327,14 @@ def main():
                   "that way." if result.get("can_hold") else
                   "Nobody has shown that the assumptions can be true.")
             for premise in result["assumed"]:
-                print(f"ASSUMED, NOT PROVED: {premise}")
+                print(f"{'ASSUMED, shown in Example.can_hold' if result.get('can_hold') else 'ASSUMED, NOT PROVED'}: {premise}")
         else:
             print("\nCHECKED, NOT A PASS: a new kernel accepts the proof of the statement above.")
         print(f"Nobody has compared the statement with the request.\n{claim}\nThe kernel has compared the code of these "
               f"functions with the program file, sha256 {hashlib.sha256(data).hexdigest()}:")
         for c, at, ws, _, p in [(name, address, words, widths, True), *callees]:
-            print(f"  {c} at {at:#x}, {len(ws)} instructions" + ("" if p else ", ASSUMED: its proof is not here"))
+            print(f"  {c} at {at:#x}, {len(ws)} instructions" + ("" if p else
+                  ", ASSUMED, shown in Example.can_hold" if result.get("can_hold") else ", ASSUMED: its proof is not here"))
         for line in register_lines(data, [name, *(c for c, *_ in callees)]):
             print(line)
         print("A statement can also speak of code in other ways. That code was not compared. Read the statement.")

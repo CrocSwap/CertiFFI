@@ -474,16 +474,19 @@ class CallTests(unittest.TestCase):
         self.assertIn("\nCHECKED, CONDITIONAL on g, NOT A PASS: a new kernel accepts the proof of the statement above. The statement rests on "
                       "the assumptions below, and nobody has proved them here. If one of them is false, the statement says nothing.\n"
                       "Nobody has shown that the assumptions can be true.\nASSUMED, NOT PROVED: P\nNobody has compared", said)
+        self.assertIn("ASSUMED: its proof is not here", said)
         answer["can_hold"] = True
         said, _ = self.judged(functions, "f", ["--assumed", "g"], answer)
         self.assertIn("\nCHECKED, CONDITIONAL on g, NOT A PASS: a new kernel accepts the proof of the statement above. The statement rests on "
                       "the assumptions below. If one of them is false, the statement says nothing.\n"
                       "Shown in Example.can_hold: the assumptions are true for the code compared below, and a state exists in which all "
                       "conditions hold. So the statement holds without these assumptions. Give the callee with --callee to get it checked "
-                      "that way.\nASSUMED, NOT PROVED: P\n", said)
+                      "that way.\nASSUMED, shown in Example.can_hold: P\n", said)
+        self.assertNotIn("NOT PROVED", said)
         self.assertNotIn("nobody has proved", said)
         self.assertNotIn("can be true", said)
-        self.assertIn("ASSUMED: its proof is not here", said)
+        self.assertRegex(said, r"\n  g at 0x[0-9a-f]+, 2 instructions, ASSUMED, shown in Example\.can_hold\n")
+        self.assertNotIn("proof is not here", said)
         self.assertNotIn("\nCHECKED, NOT A PASS", said)
 
     def test_the_first_line_names_every_assumed_function_and_no_other(self):
