@@ -178,6 +178,10 @@ class PassOneTests(unittest.TestCase):
         self.assertEqual((before.count(matrix.TURNED), after.count(matrix.TURNED)), (1, 0))
         self.assertNotIn(matrix.TURNED, matrix.author(text, "Test", 1, short=True)[0])
         self.assertNotIn(matrix.TURNED, author(text.replace(".rotateLeft 8", "")))
+        shifts = author(text.replace("t.len.rotateLeft 8", "t.len >>> 24 ||| t.len <<< 8"))
+        self.assertIn(matrix.TURNED, shifts)
+        # A smaller number of steps loses right models: two of them passed only with more than 20000.
+        self.assertIn("maxSteps := 200000", matrix.SAME_BITS)
 
     def test_goals(self):
         text, all_ = goals(), list(cases())
