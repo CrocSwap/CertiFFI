@@ -19,6 +19,11 @@
   stays open in pass 1.
 - Only the way in which Lean looks for the proof has changed. The statements of the certificates and the checks at the
   end are the same, so a pass means what it meant before.
+- **Proofs by hand: functions that call memcpy, memset or memcmp.** With `--library` the check accepts a statement that
+  assumes what these functions do, in programs linked with `-static`. The first line then says CONDITIONAL and names the
+  function. It is not a pass.
+- **Proofs by hand: a called function can be assumed.** With `--assumed` the check accepts a statement that assumes what
+  a called function does. The first line then says CONDITIONAL and names the function. It is not a pass.
 - **Proofs by hand: every run, interrupted calls, and tables.** Two new pages of the handbook show how to get from
   "there is a run" to every run without interruption, what can be said about calls that Linux interrupts, and how to
   prove a function that reads a constant table in the program file.
