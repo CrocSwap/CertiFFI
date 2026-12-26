@@ -1,5 +1,5 @@
 #include <stdint.h>
-/* examples.elf: gcc 13.3 -O2 -static -no-pie */
+/* examples.elf: gcc 13.3 -O2 -static -no-pie -Wl,-Ttext-segment=0x10000000 */
 struct item { uint32_t count; uint64_t price; };
 struct pair { uint64_t a; uint64_t b; };
 uint64_t total(const struct item *p) { return p->price * p->count; }
