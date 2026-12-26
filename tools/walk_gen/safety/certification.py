@@ -79,6 +79,24 @@ def path_source(fn, program, *, finish=False):
                                  for path in program.paths)])
 
 
+# Check constant register bounds before general arithmetic in a large local context.
+BOUNDS = "local macro_rules | `(tactic| get_elem_tactic_extensible) => `(tactic| decide)"
+
+
+def _with_bounds(body):
+    """The rule at the start of each outer namespace. There the name that Lean gives it belongs to the program, and `local`
+    ends with the namespace."""
+    lines, inside = [], None
+    for line in body.split("\n"):
+        lines.append(line)
+        if inside is None and line.startswith("namespace "):
+            inside = line.removeprefix("namespace ")
+            lines.append(BOUNDS)
+        elif line == f"end {inside}":
+            inside = None
+    return "\n".join(lines)
+
+
 def module(imports, body):
     header = "\n".join("public import " + name for name in imports)
     return f"""/- SPDX-License-Identifier: Apache-2.0 -/
@@ -86,9 +104,7 @@ module
 {header}
 
 @[expose] public noncomputable section
--- Check constant register bounds before general arithmetic in a large local context.
-local macro_rules | `(tactic| get_elem_tactic_extensible) => `(tactic| decide)
-{body.rstrip()}
+{_with_bounds(body.rstrip())}
 end
 """
 
