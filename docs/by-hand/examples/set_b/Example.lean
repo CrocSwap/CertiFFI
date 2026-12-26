@@ -20,10 +20,10 @@ def part (ws : List (BitVec 32)) (j : Nat) : BitVec 8 := (ws[j / 4]?.getD 0).ext
 
 /-- Memory: the code at its address, the struct at 4096, 0 elsewhere. -/
 def page (i : Nat) : BitVec 8 :=
-  if 4196288 ≤ i ∧ i < 4196296 then part [0xf9000401, 0xd65f03c0] (i - 4196288) else
+  if 268437440 ≤ i ∧ i < 268437448 then part [0xf9000401, 0xd65f03c0] (i - 268437440) else
   if 4096 ≤ i ∧ i < 4112 then part [1, 2, 3, 4] (i - 4096) else 0
 
-def sites : List Nat := [4196288, 4196292]
+def sites : List Nat := [268437440, 268437444]
 /-- Page 1, that is 4096 to 8191, may be written. -/
 def mapping := Platform.Linked.mappingFor sites 4096 [1]
 abbrev back := 0x3000#64
@@ -32,7 +32,7 @@ abbrev machine := Platform.Linked.outputEnv page sites back 4104 8
 abbrev args : SynCore.Input :=
   ⟨page, (((Vector.replicate 31 0).setIfInBounds 0 4096).setIfInBounds 1 0x1122334455667788).setIfInBounds 30 back,
     0x2000, false, 2#2⟩
-abbrev start := @Platform.Linked.state args mapping 4196288#64
+abbrev start := @Platform.Linked.state args mapping 268437440#64
 
 theorem checked : Platform.Linked.valid mapping page sites back = true := by decide +kernel
 theorem writable : mapping.outputOK 4104 8 = true := by decide +kernel
@@ -47,10 +47,10 @@ theorem placed : Loaded image accessPlan machine :=
     (pc := site image) (words := listing.words) (count := listing.count) (ret := back) (by decide +kernel))
 
 theorem entered : At machine (site image 0) start :=
-  Platform.Linked.initialAt (d := args) (i := 4196288) rfl checked (by decide +kernel)
+  Platform.Linked.initialAt (d := args) (i := 268437440) rfl checked (by decide +kernel)
 
 theorem grant : WriteNormalOK machine start (4096#64 + 8) 8 :=
-  Platform.Linked.Mapping.outputWindow (d := args) 4196288#64 writable 4104 8 (by omega) (by omega)
+  Platform.Linked.Mapping.outputWindow (d := args) 268437440#64 writable 4104 8 (by omega) (by omega)
 
 /-- The result is written out: no condition is left. -/
 theorem runs : ∃ t, Run machine 2 start t ∧
