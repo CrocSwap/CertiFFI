@@ -21,7 +21,8 @@ import sys
 from ..walk_gen.encodings import decode
 from ..walk_gen.render import cases, operand
 from ..walk_gen.safety import linked, loader
-from ..walk_gen.safety.compose import ENCODINGS
+from ..walk_gen.safety.compose import ENCODINGS, Gap, step_at
+from ..walk_gen.safety.loop_memory import OPEN_FRAME
 from ..walk_gen.safety.step_table import TABLE
 from ..walk_gen.safety.transfer import memory
 
@@ -78,6 +79,12 @@ def rows_of(name, words):
             gaps.append((i, "step", "no claim text here allows a system instruction (a processor setting or a barrier)"))
         elif row.tag == "ret" and row.fields != (30,):
             gaps.append((i, "step", "the function returns through another register than x30"))
+        elif row.flow == "next":
+            try:
+                step_at(i, row, frame=OPEN_FRAME)                    # The same question that `paths` asks.
+            except Gap:
+                gaps.append((i, "paths", "`paths` does not write the step proof for this instruction with these operands. "
+                                         "The library may still have a theorem for it"))
     return rows, gaps
 
 

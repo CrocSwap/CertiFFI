@@ -278,6 +278,16 @@ class OpenDoorTests(unittest.TestCase):
         self.assertEqual(dict(store=False, base="x0", offset=8, index=None, bytes=8, element=8, registers=["x0"],
                               base_moves_by=None), first["data"])
 
+    def test_listing_says_at_once_what_paths_refuses(self):
+        # ldr xzr, [x0, #8]; ldr x2, [x0, xzr]; str x2, [x0, #8]!; ldp x2, xzr, [x0]
+        for word in (0xF940041F, 0xF87F6802, 0xF8008C02, 0xA9407C02):
+            report, text = self.describe(word, RET)
+            self.assertEqual([(0, "paths")], [(gap["index"], gap["blocks"]) for gap in report["gaps"]], hex(word))
+            self.assertIsNotNone(text)                               # A proof by hand is still possible.
+        # ldr x2, [x0, #8]; ldr x2, [sp, #8]; str xzr, [x0, #8]; ldr x2, [x0, w1, uxtw #3]
+        for word in (0xF9400402, 0xF94007E2, 0xF900041F, 0xF8615802):
+            self.assertEqual([], self.describe(word, RET)[0]["gaps"], hex(word))
+
     def test_unknown_instruction_gives_no_lean_text(self):          # udf #0
         report, text = self.describe(0, RET)
         self.assertIsNone(text)
