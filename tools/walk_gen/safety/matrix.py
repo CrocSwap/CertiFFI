@@ -466,6 +466,13 @@ JOINED = ("(have joinedBits : ∀ {n m : Nat} (x : BitVec n) (y : BitVec m), @HA
           "[BitVec.getLsbD_append]; simp only [BitVec.getLsbD_or, BitVec.getLsbD_shiftLeft, "
           "BitVec.getLsbD_setWidth]; rcases Nat.lt_or_ge i m with h | h <;> first | (simp [h, hi]; done) | "
           "(simp [Nat.not_lt.mpr h, hi, BitVec.getLsbD_of_ge y i h]; intro _; omega))); ")
+# REV has a name of its own in the library. As joined bytes it is read like rev16. `certification` imports the two
+# lemmas for a program with a REV. Without it the names are unknown, and `try` leaves the goal as it was.
+_REV, _LOOP = "CertiFFI.Card.Entry.CallSafety.Scalar.reverseValue", "CertiFFI.Card.Entry.CallSafety.StoreLoop"
+REVERSED = (f"(try simp only [(show ∀ v : BitVec 64, {_REV} false v = BitVec.setWidth 64 ({_LOOP}.reverse32 (BitVec.setWidth 32 v)) "
+            f"from fun v => (BitVec.setWidth_eq _).symm.trans ({_LOOP}.Low.rev32 (Nat.le_refl 64) rfl)), "
+            f"(show ∀ v : BitVec 64, {_REV} true v = {_LOOP}.reverse64 v from fun v => (BitVec.setWidth_eq _).symm.trans "
+            f"(({_LOOP}.Low.rev64 (BitVec.setWidth_eq v)).trans (BitVec.setWidth_eq _))), {_LOOP}.reverse32, {_LOOP}.reverse64]); ")
 BITWISE = ("first | done | (apply BitVec.eq_of_getLsbD_eq; intro i hi; "
            "(repeat (first | (exfalso; omega) | (rcases i with _ | i; · (simp [BitVec.getLsbD_rotateRight, "
            "BitVec.getLsbD_setWidth, BitVec.getLsbD_extractLsb', Bool.or_comm, Bool.or_left_comm, Bool.or_assoc]; done)))); done)")
@@ -575,7 +582,7 @@ def _joins(text):
 
 def _packed(names):
     """The steps for packed bit fields. names: the author's functions that are unfolded."""
-    return f"{JOINED}(try simp (disch := omega) only [{', '.join(names)}, joinedBits, {PACKED}]); {BITWISE}"
+    return f"{REVERSED}{JOINED}(try simp (disch := omega) only [{', '.join(names)}, joinedBits, {PACKED}]); {BITWISE}"
 
 
 def _scalar_opened(fn, words):

@@ -44,6 +44,9 @@ def plan(fn, interface):
     return compose(fn.rows, inputs=inputs, count_reg=None if interface.end else bound)
 
 
+REVERSE = "CertiFFI.Card.Entry.CallSafety.ReverseValue"
+
+
 def cases(elf, source):
     """Combinations of decisions in each declared function that is proved block by block."""
     if struct_spec.declared(source):
@@ -188,7 +191,7 @@ def generate(elf, source, namespace, *, author_module=None, author_namespace="")
         paths = _paths(namespace, layout, functions, {name: program})
         body = table_lookup.reduction(fn, abi, program)
         image = module([namespace + ".Gen.Paths", "CertiFFI.Card.Entry.CallSafety.LoopScalar",
-                        "CertiFFI.Card.Entry.CallSafety.Table"],
+                        "CertiFFI.Card.Entry.CallSafety.Table", *([REVERSE] if any(row.tag == "rev" for row in fn.rows) else [])],
                        section(f"{namespace}.{layout}.{name}", body))
         modules = {"Paths": paths, "Image": image}
         if author_module is not None:
@@ -282,6 +285,9 @@ def generate(elf, source, namespace, *, author_module=None, author_namespace="")
     if not record and any(interfaces[name].length is None and divide_value.divides(fn.rows)
                           for name, fn in functions.items()):
         imports.append(divide_value.LIBRARY)
+    if not record and any(interfaces[name].length is None and any(row.tag == "rev" for row in fn.rows)
+                          for name, fn in functions.items()):
+        imports.append(REVERSE)
     if any(fn.calls for fn in functions.values()):
         imports.append(known_call.LIBRARY)
     if called or branching:
@@ -400,7 +406,7 @@ def _generate_written(elf, source, namespace, *, author_module, author_namespace
         imports.append("CertiFFI.Card.Walk.Uxtx")
     reduction = fold.emit_reduction(plan, abi.lean_abi)
     if "StoreLoop.reverse" in reduction:
-        imports.append("CertiFFI.Card.Entry.CallSafety.ReverseValue")
+        imports.append(REVERSE)
     image = module(imports, section(f"{namespace}.{layout}.{name}", reduction))
     if author_module is None:
         return {"Paths": paths, "Image": image}

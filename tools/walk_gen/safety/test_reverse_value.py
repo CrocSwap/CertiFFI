@@ -6,7 +6,7 @@ from unittest.mock import patch
 
 from ..compose_cases import listing
 from ..encodings import decode
-from . import array_fold, certification, linked, scalar
+from . import array_fold, certification, linked, matrix, scalar
 from .compose import ENCODINGS, Gap, compose
 from .map_fold import result_term
 from .map_spec import Map, Operand
@@ -72,6 +72,21 @@ class ReversalTests(unittest.TestCase):
                 image = certification.generate(None, header, "Check")["Image"]
                 self.assertEqual("CertiFFI.Card.Entry.CallSafety.ReverseValue\n" in image, wanted)
                 self.assertEqual("StoreLoop.Low.rev32" in image, wanted)
+
+    def test_import_without_a_loop(self):
+        """Pass 1 reads REV as joined bytes with two lemmas of this module (ntohl). `try` hides it if they are missing."""
+        for reg, load in (("x : U32 @ x0", []), ("t : roTable U32 @ x0 fixed 1", [("ldrU", 0, 0, 0, 0)])):
+            header = (f"layout Demo from image using AAPCS64\ncertify Demo.f ({reg}) returns U32 @ x0 frame 0 keeps abi "
+                      "models f\n")
+            for op, wanted in (("rev", 0, 0, 0, 0), True), (("orn", 0, 0, 0, 0, 31, 0), False):
+                rows = tuple(listing(*load, op, ("ret", 30)))
+                fn = linked._function("f", 0x80001000, tuple(row.word for row in rows), ())
+                with self.subTest(reg, wanted=wanted), patch.object(linked, "load_image", return_value={"f": fn}):
+                    image = certification.generate(None, header, "Check")["Image"]
+                    self.assertEqual(f"{certification.REVERSE}\n" in image, wanted)
+                    self.assertEqual("Scalar.reverseValue" in image, wanted)
+        self.assertIn("Low.rev32", matrix._packed(["f"]))
+        self.assertIn("Low.rev64", matrix._packed(["f"]))
 
     def test_other_reversals(self):
         # REV32 on X8, and a word that no instruction has. Only one bit differs from REV or REV16.
