@@ -98,7 +98,8 @@ def sameCode (env : Kernel.Environment) (code : Name) (address : Nat) (words wid
   let equal (type a b : Expr) := mkApp3 (mkConst ``Eq [1]) type a b
   let refl (type a : Expr) := mkApp2 (mkConst ``Eq.refl [1]) type a
   for (what, type, value) in [
-      ("address", equal long pc (bits 64 address), refl long pc),
+      ("address", equal long (field `pc) (bits 64 address), refl long (field `pc)),
+      ("entry", equal long pc (bits 64 address), refl long pc),
       ("instructions", equal lists all list32,
         mkApp3 (mkConst ``of_decide_eq_true) (equal lists all list32) test (refl (mkConst ``Bool) (mkConst ``true))),
       ("alignments", equal nats (each (mkConst ``Nat) (field `width)) (list (mkConst ``Nat) (widths.map mkRawNatLit)),

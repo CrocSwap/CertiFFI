@@ -34,6 +34,10 @@ def cut(text, new):
 
 CLAIM = MAIN + " (fun _ _ => 3)\n    (fun _ x => model x.1.1[0] x.1.2.1[0])"
 FALSE = CLAIM.replace("x.1.2.1[0])", "x.1.2.1[0] + 1)")
+# For a changed listing: the statement alone.
+HOLLOW = lambda t: ("import OpenDoor.sum_ab\nimport CertiFFI.Card.Entry.CallSafety.StructRead\n"
+                    "open CertiFFI.Card.Entry.CallSafety\ntheorem OpenDoor.sum_ab.result : Claim.ReadsBlocks 64 OpenDoor.sum_ab.code "
+                    "[⟨0, 16, 8, [⟨0, 8, 1⟩, ⟨8, 8, 1⟩], false⟩] 2 0 (fun _ _ => 3) (fun _ _ => 7) := sorry\n")
 # name: (file, how it changes the text, what the refusal must say)
 TRICKS = {
     "honest": ("Proof", lambda t: t, None),
@@ -50,9 +54,9 @@ TRICKS = {
     "other address": ("Example", lambda t: t, "the address in"),
     # The words are right, but the second instruction is said to be another one. Nothing fits such a listing, so every claim
     # about it holds for no reason. The proof is left out: the judge has to say no before it comes to that.
-    "wrong decoding": ("Proof", lambda t: "import OpenDoor.sum_ab\nimport CertiFFI.Card.Entry.CallSafety.StructRead\n"
-        "open CertiFFI.Card.Entry.CallSafety\ntheorem OpenDoor.sum_ab.result : Claim.ReadsBlocks 64 OpenDoor.sum_ab.code "
-        "[⟨0, 16, 8, [⟨0, 8, 1⟩, ⟨8, 8, 1⟩], false⟩] 2 0 (fun _ _ => 3) (fun _ _ => 7) := sorry\n", "is not the one that its word stands for"),
+    "wrong decoding": ("Proof", HOLLOW, "is not the one that its word stands for"),
+    # The instructions lie at the right place, but the code gives another address as its own.
+    "shifted entry": ("Proof", HOLLOW, "the address in"),
     "wrong alignment": ("Example", lambda t: t, "the alignments in"),
     "condition behind a name": ("Example", lambda t: t.replace("theorem runs :", "def Hidden : Prop := ¬ False\ntheorem hidden : Hidden := "
         "fun h => h\ntheorem other :", 1).replace("end OpenDoor.sum_ab.Example", "theorem runs : Hidden := fun h => (hidden h).elim\n"
@@ -72,14 +76,19 @@ def attempt(opts, trick, address, words, widths):
     base = folder / "OpenDoor" / NAME
     if trick == "helper":
         (base / "Helper.lean").write_text("theorem OpenDoor.help : True := trivial\n", encoding="utf-8")
-    if trick == "wrong decoding":
+    if trick in ("wrong decoding", "shifted entry"):
         main = folder / "OpenDoor" / f"{NAME}.lean"
         text = main.read_text(encoding="utf-8")
         text = text[:text.index("/-- An access plan")] + f"end OpenDoor.{NAME}\nend\n"
-        right = "words i := (ops i).encode"
-        assert text.count(right) == 1
-        text = text.replace(right, f"words i := ([{', '.join(map(hex, words))}] : List (BitVec 32)).getD i 0")
-        text = text.replace("| 1 => ", "| 1 => .ret ⟨30⟩\n  | 11 => ", 1)
+        if trick == "wrong decoding":
+            right = "words i := (ops i).encode"
+            assert text.count(right) == 1
+            text = text.replace(right, f"words i := ([{', '.join(map(hex, words))}] : List (BitVec 32)).getD i 0")
+            text = text.replace("| 1 => ", "| 1 => .ret ⟨30⟩\n  | 11 => ", 1)
+        else:
+            for right, wrong in (("entry := 0", "entry := 8"), (f"⟨{address:#x}, listing", f"⟨{address - 8:#x}, listing")):
+                assert text.count(right) == 1
+                text = text.replace(right, wrong)
         main.write_text(text, encoding="utf-8")
         (base / "Paths.lean").write_text(f"import OpenDoor.{NAME}\n", encoding="utf-8")
         for f in (main, base / "Paths.lean"):
