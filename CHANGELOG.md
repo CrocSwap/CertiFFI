@@ -21,6 +21,14 @@
   cover.
 - **Libraries with branch protection:** the refusal now names the instruction, for example `paciasp`, and says what
   you can do.
+- **Two commands for proofs by hand now stop if the library is outdated.** After an update without a new build, a
+  result could rest on old compiled parts of the library. The command that checks a proof and the command that makes
+  the search index now stop and say so. With `--lean` the check can't know it, and says that. For a function that
+  writes a struct, the tool now builds the modules with the claims before its last check, as it did for all other
+  functions. If you have a result from a checkout that was updated and not built again, build and run it again.
+- **Proofs by hand: stores with a negative offset now work,** for example `stur w2, [x0, #-1]` or
+  `stp w2, w3, [x0, #-4]`. Before, `paths` accepted them, but Lean ran out of memory on the file that it wrote, and
+  gave no message.
 - **Known fault: build again after every update.** Until then a result can rest on old compiled parts of the library,
   and the tools do not always notice. `docs/BUILDING.md` says what to do.
 - **CertiFFI can now be built on computers other than our GB10.** Before, the preparation stopped there. We have
@@ -31,11 +39,6 @@
   tool certified nothing. Before, other lines could stand above it, for example the lines about a loop. The line about
   the bytes of a fixed table now comes only with a pass, inside the message. Before, it went to stderr, also when
   there was no pass.
-- **Two commands for proofs by hand now stop if the library is outdated.** After an update without a new build, a
-  result could rest on old compiled parts of the library. The command that checks a proof and the command that makes
-  the search index now stop and say so. With `--lean` the check can't know it, and says that. For a function that
-  writes a struct, the tool now builds the modules with the claims before its last check, as it did for all other
-  functions. If you have a result from a checkout that was updated and not built again, build and run it again.
 - **Two messages for an open goal say more.** If two arrays may overlap and the model is wrong, the tool now shows the
   goal that Lean could not prove. Before, it said only that a check had failed. And in pass 1, if a goal is about a
   call with 0 (NULL) for a struct pointer, the tool says so. It does this only if exactly one argument may be 0.

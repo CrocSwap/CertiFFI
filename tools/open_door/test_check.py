@@ -84,12 +84,13 @@ class CheckTests(unittest.TestCase):
         names = ["IsaWitness.Two", "OSWitness.One"]
         for code, says in ((0, None),
                            (3, "ERROR: Your files import modules that are not built, or not up to date. Run this first: lake build " + " ".join(names)),
-                           (1, "ERROR: lake can't check the modules that your files import (IsaWitness.Two, OSWitness.One):\nunknown target")):
+                           (1, "ERROR: lake can't check the modules that your files import (IsaWitness.Two, OSWitness.One). Is each name right? "
+                               "lake says: error: unknown target `IsaWitness.Two`")):
             asked = []
 
             def lake(command, **_):
                 asked.append(command)
-                return mock.Mock(returncode=code if len(command) > 3 else 0, stdout="unknown target")
+                return mock.Mock(returncode=code if len(command) > 3 else 0, stdout="info: a notice\nerror: unknown target `IsaWitness.Two`\n")
             with self.subTest(code=code), mock.patch("subprocess.run", lake):
                 if says:
                     self.assertEqual(self.ends(lambda: check.current_library(files)), says)

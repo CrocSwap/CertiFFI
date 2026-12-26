@@ -93,7 +93,9 @@ def current_library(files=()):
     if status == 3:
         raise SystemExit("ERROR: Your files import modules that are not built, or not up to date. Run this first: lake build " + " ".join(more))
     if status != 0:
-        raise SystemExit(f"ERROR: lake can't check the modules that your files import ({', '.join(more)}):\n{said}")
+        errors = "\n".join(line for line in said.splitlines() if line.startswith("error:"))
+        raise SystemExit(f"ERROR: lake can't check the modules that your files import ({', '.join(more)}). Is each name right? "
+                         f"lake says: {errors or said}")
 
 
 def lean_command(folder, files=()):

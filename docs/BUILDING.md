@@ -66,6 +66,10 @@ the tools. Until then a result can rest on old compiled parts of the library, ev
 commit. The tools do not always notice this. If you have a result from a checkout that was updated and not built
 again, build and run it again.
 
+If a run of the tool was stopped in the middle, it can leave a folder `CertiFFI/Programs/Matrix…` behind. The commands
+for proofs by hand can then say that the library is not up to date, although nothing is wrong with it. If no run of the
+tool is going on in this checkout, delete that folder. `git status` shows it.
+
 Run `lake env true` before `prebuild.py` so the OSWitness generator is available.
 The prebuild step prepares both the CertiFFI sources and the OSWitness machine profile.
 
