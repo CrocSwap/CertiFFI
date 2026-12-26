@@ -141,8 +141,10 @@ in C4, never premised).
 * b-in `inputsAdmissible` (D-SEALRES): at every card entry the card's inputs (the two limb
   objects, the card code) lie in regions with the needed permissions, inside `F`, and `F` is clear
   of the rseq kernel fields, the unfaulted stack reserve and the lazy-free pages of that record;
-  the window's ranges are resident there (`RangeOK` at `s0`, D2133 residentAtEntry; the signer's
-  seal-to-entry bridge is D-SEALRES (b)) and `rseq_cs` reads 0 (D2133 rseqCsClear, D-RSEQ). -/
+  the window's ranges are resident there (`RangeOK` at `s0`, D2133 residentAtEntry) and `rseq_cs`
+  reads 0 (D2133 rseqCsClear, D-RSEQ). For the signer, D-SEALRES (b) gives only that every page of `F`
+  lies in a live locked mapping. Linux may take such a page out of the page table for a moment, so (b)
+  alone does not give that the ranges are resident at the entry; that stays a premise here. -/
 structure ProgBehaviour (vvar vdso : VA)
     (fa : List (List Nat) → Nat → (Fin 6 → BitVec 64) → SeccompAction)
     (real : Type) [SailReal real] (D : DeploymentConstraints (OSWitness.Linux.linuxOS vvar vdso fa))
@@ -209,8 +211,9 @@ def RegionExact (k : OSWitness.Linux.LinuxK) (s : State) : Prop :=
 
 /-- **OPEN (P-side route, D2133; was reviewer-2 ASK-1).** On a permission-exact state, every
 window whose ranges lie in regions with the needed permissions has `RangeOK` there: how a program
-discharges `Admissible.residentAtEntry` from a region-exactness fact at the entry (for the signer,
-at the seal plus the D-SEALRES (b) bridge). -/
+discharges `Admissible.residentAtEntry` from a region-exactness fact at the entry. For the signer,
+such a fact at the seal does not carry over to the entry by D-SEALRES (b) alone, because a locked
+page may be absent for a moment. -/
 def rangeOK_of_regionExact_claim : Prop :=
   ∀ (k : OSWitness.Linux.LinuxK) (s : State), RegionExact k s →
     ∀ (Rd Rx Rw : VA → Prop),
