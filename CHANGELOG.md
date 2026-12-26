@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **Twenty messages about refused loops now say what the tool could not show.** Before, some of them named a fault that
+  the function did not have, and one gave advice that gave up a right claim. They are about searches, sums and loops
+  that write an array. If we know a change to the code that often helps, the message names it, for example `size_t` for
+  a 32-bit count, or a loop that goes forward. These changes are to the words only: no function is accepted or refused
+  because of them.
 - **The first line of the message is now always the result:** `PASS`, `PROVISIONAL`, or another line, and then the
   tool certified nothing. Before, other lines could stand above it, for example the lines about a loop. The line about
   the bytes of a fixed table now comes only with a pass, inside the message. Before, it went to stderr, also when
