@@ -171,12 +171,13 @@ def withCallees : List Name :=
   [`Scalar, `Calls, `ArrayCalls, `Memory.Works, `Memory.Chained, `Memory.Certified].map (claimNs ++ ·)
 
 /-- Every other constant of the library's namespace Claim that takes a code `f` and is a proposition: claim texts
-without a list of called codes, and helpers that say nothing about what a function does. Not with callees. -/
+without a list of called codes, statements that follow from `Memory.Works` and are proved beside it (EveryRun,
+WhenInterrupted), and helpers that say nothing about what a function does. Not with callees. -/
 def notWithCallees : List Name :=
-  [`Array, `ArrayLoop, `Exact, `Frame, `InPlace, `NumberLoop, `Overlap, `ReadsBlocks, `Records, `Search, `SearchTwo,
+  [`Array, `ArrayLoop, `Exact, `Frame, `Guarded, `InPlace, `NumberLoop, `Overlap, `ReadsBlocks, `Records, `Search, `SearchTwo,
     `Tables, `TwoArrays, `Updates, `Writes,
-    `Called, `ArrayCalls.Satisfiable, `Calls.Satisfiable, `Memory.Satisfiable, `ReadsBlocks.Satisfiable,
-    `Scalar.Satisfiable].map (claimNs ++ ·)
+    `Called, `ArrayCalls.Satisfiable, `Calls.Satisfiable, `Memory.EveryRun, `Memory.Satisfiable, `Memory.WhenInterrupted,
+    `ReadsBlocks.Satisfiable, `Scalar.Satisfiable].map (claimNs ++ ·)
 
 /-- The constants of the namespace Claim in `env` that take a code `f` and are propositions, and are in neither list.
 A new one in the library must be sorted into a list before a check with callees can pass. The examples under
@@ -275,7 +276,9 @@ unsafe def judge (name : String) (dir : System.FilePath) (address : Nat) (words 
     let (assumed, body) ← premises env new stmt
     let some head := body.getAppFn.constName? | fail s!"the statement of {what} is not a claim of the library, after its premises"
     unless withCallees.contains head && !new.contains head && (env.find? head).isSome do
-      fail s!"the statement of {what} is not one of the claims of the library that take a list of called codes, after its premises: it is {head}"
+      let beside := if head == claimNs ++ `Memory.EveryRun || head == claimNs ++ `Memory.WhenInterrupted then
+        " Make Memory.Works the statement of `result`, and prove this one from it as a second theorem." else ""
+      fail s!"with --callee, the statement of {what} must be one of Scalar, Calls, ArrayCalls, Memory.Works, Memory.Chained and Memory.Certified. It is {head}.{beside}"
     let names := params env head
     let args := body.getAppArgs
     let arg (n : Name) : Option Expr := (names.idxOf? n).bind (args[·]?)

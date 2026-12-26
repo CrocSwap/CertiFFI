@@ -3,6 +3,7 @@
 import contextlib
 import io
 import json
+import re
 from pathlib import Path
 import struct
 import sys
@@ -118,6 +119,20 @@ class CheckTests(unittest.TestCase):
         texts = "".join(p.read_text(encoding="utf-8") for p in (check.ROOT / "CertiFFI/Card/Entry/CallSafety").glob("*.lean"))
         for name in check.ONE_RUN:
             self.assertRegex(texts, rf"(?m)^(?:noncomputable )?(?:def|structure) {name.rsplit('.', 1)[1]} ", name)
+
+    def test_without_assumed_functions_nothing_is_said_of_them(self):
+        for name in [*check.ONE_RUN, check.CLAIMS + "Satisfiable", check.CLAIMS + "Memory.EveryRun", "", "Mine.f"]:
+            self.assertNotIn("assumptions above", "\n".join(check.limits(name)), name)
+
+    def test_the_judge_sorts_claims_that_exist(self):
+        """Lean decides whether the two lists are complete (`unsorted`). Here: no name twice, and each is in the library."""
+        judge = (check.ROOT / "tools/open_door/judge.lean").read_text(encoding="utf-8")
+        lists = [re.findall(r"`([A-Za-z.]+)", re.search(rf"def {name} : List Name :=\n(.*?)\.map", judge, re.S)[1]) for name in ("withCallees", "notWithCallees")]
+        self.assertEqual(len(set(sum(lists, []))), len(sum(lists, [])))
+        self.assertLessEqual({"Memory.EveryRun", "Memory.WhenInterrupted", "Memory.Satisfiable", "Guarded"}, set(lists[1]))
+        texts = "".join(p.read_text(encoding="utf-8") for p in (check.ROOT / "CertiFFI/Card/Entry/CallSafety").glob("*.lean"))
+        for name in sum(lists, []):
+            self.assertRegex(texts, rf"(?m)^(?:noncomputable )?(?:def|structure) (?:[A-Za-z]+\.)?{name.rsplit('.', 1)[-1]}\b", name)
 
     def test_judge_decides(self):
         good = {"claim": "", "statement": "S", "example": "E", "definitions": [], "axioms": ["propext"], "replayed": 1}
