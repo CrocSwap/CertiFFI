@@ -21,7 +21,7 @@ def both(i):
 def asked(program):
     """The words of the recorded paths whose steps take the two facts."""
     return sorted({i for path in program.paths for i in path.words[:path.before_ret]
-                   if program.rows[i].tag not in _UNASKED})
+                   if program.rows[i].tag not in _UNASKED or i in program.keep_flags})
 
 
 def theorems(program):

@@ -271,6 +271,34 @@ class OpenDoorTests(unittest.TestCase):
         self.assertEqual([], parts(ADD, NOP, ADD, RET))
         self.assertEqual([], parts(0x910023E2, ADD, RET))
 
+    def test_branches_keep_flags_that_are_read_behind_them(self):
+        def text(*words, cuts=()):
+            with tempfile.TemporaryDirectory() as folder:
+                path = Path(folder) / "p.elf"
+                path.write_bytes(program({"f": words}))
+                return paths.write(path, "f", list(cuts), folder)[1].read_text()
+        # cmp x0, x1; BRANCH to the last two; mov x0, x3; ret; csel x0, x0, x1, lt; ret
+        cmp, rest = 0xEB01001F, (0xAA0303E0, RET, 0x9A81B000, RET)
+        for rule, word in (("Cbnz", 0xB5000062), ("Cbz", 0xB4000062), ("Tbz", 0x36180062), ("Tbnz", 0x37180062)):
+            with self.subTest(rule):
+                kept = text(cmp, word, *rest)
+                self.assertIn(f"KeepFlags.step{rule}Timed", kept)
+                self.assertIn("public import CertiFFI.Card.Walk.BranchFlags\n", kept)
+                self.assertIn("abbrev checkedWords : List Nat := [0, 1, 2, 4]", kept)
+                # `none` stays only in the state at the entry, which knows nothing about the flags. No way asks for a proof about them.
+                self.assertNotIn("fl := none", kept)
+                self.assertNotIn("(flags", kept)
+                # A comparison behind the branch, or no reader: the text is as before.
+                for plain in (text(word, *rest[:2], cmp, *rest[2:]), text(cmp, word, *rest[:2], ADD, RET)):
+                    self.assertNotIn("BranchFlags", plain)
+                    self.assertNotIn("KeepFlags", plain)
+        # A cut between the branch and csel changes nothing: the state at the cut has the flags.
+        self.assertIn("KeepFlags.stepCbnzTimed", text(cmp, 0xB5000062, *rest, cuts=[4]))
+        # b to the next instruction, or stp x29, x30, [sp, #-16]!, before csel. Their rules forget the flags, so the tool stops.
+        for word in (0x14000001, 0xA9BF7BFD):
+            with self.assertRaisesRegex(SystemExit, r"instruction 2 \(csel\) reads flags that were set before instruction 1 "):
+                text(cmp, word, 0x9A81B000, RET)
+
     def test_registers_and_data(self):
         report, _ = self.describe(0xF9400400, RET)
         first = report["instructions"][0]

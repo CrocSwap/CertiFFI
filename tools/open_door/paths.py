@@ -22,7 +22,7 @@ import sys
 
 sys.path[:0] = [str(pathlib.Path(__file__).resolve().parents[1]), str(pathlib.Path(__file__).resolve().parents[2])]
 from walk_gen.safety import certification, linked  # noqa: E402
-from walk_gen.safety.compose import Block, Gap, Program, check_rows, step_at  # noqa: E402
+from walk_gen.safety.compose import TABLE, Block, Gap, Program, check_rows, step_at  # noqa: E402
 from walk_gen.safety.loop_memory import OPEN_FRAME  # noqa: E402
 from walk_gen.safety.loop_paths import Path, Segment  # noqa: E402
 from walk_gen.safety.transfer import memory  # noqa: E402
@@ -65,16 +65,45 @@ def moves_sp(row):
     return row.tag.endswith(("Pre", "Post")) and memory(row)[0] == 31
 
 
+def flag_keepers(rows):
+    """The branches on a register behind which an instruction still reads the flags of an earlier comparison.
+
+    The step rules of `b` and of `stp` with SP written first forget the flags, and there is no other rule. The path would then ask for
+    `none = some ...`, which nobody can prove, so it stops here. This looks past the cuts, too: the state at a cut would say `none`.
+    """
+    keep = set()
+    for i, row in enumerate(rows):
+        if row.tag not in ("cbz", "cbnz", "tbz", "tbnz", "jump", "stpPre"):
+            continue
+        seen, todo = set(), list(row.targets)
+        while todo:
+            j = todo.pop()
+            if j in seen or not 0 <= j < len(rows):
+                continue
+            seen.add(j)
+            entry = TABLE.get(rows[j].tag)
+            if entry and entry.flags_in:
+                if row.tag in ("jump", "stpPre"):
+                    raise SystemExit(f"ERROR: instruction {j} ({rows[j].tag}) reads flags that were set before instruction {i} ({row.tag}). "
+                                     "The step rule of that instruction forgets the flags, so nobody could finish the proof: not supported here")
+                keep.add(i)
+                break
+            if rows[j].flow != "call" and not (entry and entry.flags_out):  # A called function may change the flags.
+                todo.extend(rows[j].targets)
+    return frozenset(keep)
+
+
 def program(rows, cuts, calls=frozenset()):
     rows = tuple(rows)
     check_rows(rows)
     ways = segments(rows, cuts, calls)
+    keep = flag_keepers(rows)
     reached = sorted({i for way in ways for i in way.words})
     # OPEN_FRAME: one register of 32 or 64 bits on the stack, also with write-back. The path then asks for `stackOK`, as for pairs.
     steps = {i: step_at(i, rows[i], (w for w in ways if i in w.words), frame=OPEN_FRAME) for i in reached}
     blocks = tuple(Block(i, (i,), (steps[i],), rows[i].targets) for i in reached)
     return Program(rows, None, blocks, ways, {}, frozenset().union(*(s.writes for s in steps.values())),
-                   tuple(i for i in reached if rows[i].tag == "ret"), None, open_frame=True)
+                   tuple(i for i in reached if rows[i].tag == "ret"), None, open_frame=True, keep_flags=keep)
 
 
 def table(rows, ways, calls={}):

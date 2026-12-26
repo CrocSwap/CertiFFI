@@ -73,24 +73,24 @@ def register(i, row, pre, scope, state, at, snap, *, need_flags=False):
     return "⟨"+", ".join(rhs)+"⟩", setup + proof
 
 
-def register_branch(i, row, target, pre, scope, base, state, at, snap):
+def register_branch(i, row, target, pre, scope, base, state, at, snap, keep=False):
     """Use the selected successor for the step and the encoded destination for the low-PC proof."""
     dest = row.targets[0]
     imm, rt = row.fields[-2:]
-    if row.tag == "cbnz":
+    if row.tag in ("cbz", "cbnz"):
         test = f"cbzIsZero {row.fields[0]} {rt} {pre}.g"
         lemma, bits = "bcond_taken_eq", 19
     else:
         test = f"tbzIsZero {row.fields[0]} {row.fields[1]} {rt} {pre}.g"
         lemma, bits = "tbz_taken_eq", 14
-    if row.tag != "tbz":
+    if row.tag in ("cbnz", "tbnz"):
         test = f"(!{test})"
     taken = target == dest
     need = f"(guard{i} : {test} = {str(taken).lower()})"
     result = f"exact eq{i}" if taken else "simp [Layout.pc, BitVec.add_assoc]"
     proof = f"""  have eq{i} : Table.destination (Layout.pc ({base}) listing {i}) {imm}#{bits} = Layout.pc ({base}) listing {dest} :=
     {lemma} ({base}) listing.entry {i} {dest} {imm} (by decide +kernel)
-  have step{i} := step{row.tag.capitalize()}Timed good det (s₀ := s) (g := {pre}.g)
+  have step{i} := {'KeepFlags.' if keep else ''}step{row.tag.capitalize()}Timed good det (s₀ := s) (g := {pre}.g)
     (sp := {pre}.sp) (fl := {pre}.fl) (V := {pre}.V) {_fields_ctor(row)}
     (l.code {i} (by decide)) (l.code {target} (by decide))
     {word_checks.both(i)} (by decide +kernel) rfl
@@ -103,7 +103,7 @@ def register_branch(i, row, target, pre, scope, base, state, at, snap):
   have h{i} := Recorded.noData (P := {scope}) r{i} det {at} (op := listing.op {i})
     (l.code {i} (by decide)) (l.planAt {i} (by decide))
     {word_checks.continues(i)}.ne (word_noRaise {i} (by decide)) rfl"""
-    return f"{{ {pre} with fl := none }}", [need], proof
+    return pre if keep else f"{{ {pre} with fl := none }}", [need], proof
 
 
 def branch_check(i, row):
@@ -113,9 +113,9 @@ def branch_check(i, row):
             "  decide +kernel\n")
 
 
-def branch(i, row, target, pre, scope, base, at, snap, state="u", checked=False):
-    if row.tag in ("cbnz", "tbz", "tbnz"):
-        return register_branch(i, row, target, pre, scope, base, state, at, snap)
+def branch(i, row, target, pre, scope, base, at, snap, state="u", checked=False, keep=False):
+    if keep or row.tag in ("cbnz", "tbz", "tbnz"):
+        return register_branch(i, row, target, pre, scope, base, state, at, snap, keep)
     dest = row.targets[0]
     taken = str(target == dest).lower()
     fields = _fields_ctor(row)
@@ -222,9 +222,9 @@ def render(program, path, *, scope, pre, post, image_type, base, names_only=Fals
             if i not in edges:
                 raise Gap(i, row.tag, "edge", "missing branch decision")
             rhs, required, proof = branch(i, row, edges[i], prev, scope, base, at, snap, state,
-                                         checked=isinstance(path, Segment))
+                                         checked=isinstance(path, Segment), keep=i in program.keep_flags)
             needs.extend(required)
-            if row.tag in ("cbz", "cbnz", "tbz", "tbnz", "jump"):
+            if row.tag in ("cbz", "cbnz", "tbz", "tbnz", "jump") and i not in program.keep_flags:
                 concrete = False
         if outer:
             prev, state, at, snap, count = outer
