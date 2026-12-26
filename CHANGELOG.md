@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **New: `--by-hand`, for a function on numbers whose loop the tool refuses.** The tool cuts the loop into questions
+  about values. You prove them in Lean, or your AI agent does. Only a fixed list of tactics is allowed; the tool
+  prints it. Lean checks the proof, and the tool then prints a pass. The pass says at the top that the proof came from
+  outside and that the model was not judged. With such a proof a model can pass that only repeats the code, so read
+  the model. The function may take numbers of up to 64 bits and must return one 64-bit number. It may not touch
+  memory, call another function or have a stack frame. Instructions that the tool does not know are still refused. The
+  handbook is `docs/by-hand/README.md`.
 - **The tool knows more instructions**: division by a value in a register (`UDIV`, `SDIV`), `SMULH`, `EON`, `SUB` with a
   widened register, `LDURB`, `LDURH` and `STURH`. If a function divides, the pass message says what the processor does where C
   promises nothing: dividing by 0 gives 0, and the smallest signed number divided by -1 gives itself. Loops that fill an array
