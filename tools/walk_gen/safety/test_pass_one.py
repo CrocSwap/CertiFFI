@@ -155,7 +155,7 @@ class PassOneTests(unittest.TestCase):
         text = ("abbrev U := BitVec 64\nabbrev U8 := BitVec 8\nabbrev U32 := BitVec 32\nlayout Demo from image using AAPCS64\n"
                 "def m (t : List U8) (x : U32) : U := (t[(x &&& 15#32).toNat]?.getD 0).setWidth 64\n"
                 "certify Demo.f (t : roTable U8 @ x0 fixed 16) (x : U32 @ x1) returns x0 frame 0 keeps abi models m")
-        step = "BitVec.setWidth_setWidth_of_le, BitVec.setWidth_eq]; done) | ("
+        step = "BitVec.toNat_setWidth_of_le, BitVec.setWidth_eq] <;> with_reducible ac_rfl; done"
         self.assertEqual(author(text).count(step), 1)
         self.assertNotIn(step, matrix.author(text, "Test", 1, short=True)[0])
         self.assertNotIn(step, author(text.replace("x : U32", "x : U").replace("15#32", "15#64")))

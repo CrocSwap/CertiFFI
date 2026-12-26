@@ -821,12 +821,13 @@ def _author(text, ns, attempt, cases=None, *, short=False, divided={}):
                       f"exact {table}.mask_lt _ _ (by decide) | exact {table}.width_lt _ (by decide) "
                       f"| decide)) only [{layout}.{name}.tableValue, {match[1]}, List.getElem?_eq_getElem, "
                       f"Option.getD_some, dite_eq_left, {table}.low_index, BitVec.xor_comm]")
-            # An index that the load itself extends (UXTW) is a number of 32 bits, widened and cut again.
-            cut = any(a.bits < 64 for a in interfaces[name].scalars)
-            narrow = "" if not cut else (f"({tactic}; simp (disch := decide) only [← BitVec.setWidth_eq_extractLsb', "
-                                         "BitVec.setWidth_setWidth_of_le, BitVec.setWidth_eq]; done) | ")
             # ac_rfl can use up the budget. It only helps if the author's functions have an operation that it can reorder.
             reorders = re.search(r"\|\|\||\^\^\^|&&&|\*|\+", typed_spec._headers(text).replace("++", ""))
+            # An index that the load itself extends (UXTW, SXTW) is a number of 32 bits, widened and perhaps cut again.
+            cut = any(a.bits < 64 for a in interfaces[name].scalars)
+            narrow = "" if not cut else (f"({tactic}; simp (disch := decide) only [← BitVec.setWidth_eq_extractLsb', "
+                                         "BitVec.setWidth_setWidth_of_le, BitVec.toNat_setWidth_of_le, BitVec.setWidth_eq]"
+                                         f"{' <;> with_reducible ac_rfl' if reorders else ''}; done) | ")
             if joins and reorders and not short:
                 rendered += f"\n    by first | (({tactic}{last}); done) | ({tactic}; {_packed(packed)}) | {narrow}({tactic}{last})\n"
             elif packed and not short:
