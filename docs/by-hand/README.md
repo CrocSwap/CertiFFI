@@ -41,11 +41,13 @@ Fourteen complete examples of the long way are in [examples](examples). Each has
 | [put](examples/put) | `memcpy(to, from, n); return n;` | a call of memcpy. The result is CONDITIONAL, see [chapter 13](#13-a-call-of-memcpy-memset-or-memcmp-a-conditional-result) |
 | [fill](examples/fill) | `memset(p, c, n); return n;` | the same for memset, without a letter of its own |
 
+[bytefar](examples/bytefar/False.lean) is not one of the fourteen. It is a wrong program, and the proof that the claim is false for it, see [stack-guard.md](stack-guard.md#a-wrong-program-that-the-guard-misses).
+
 Pages for one subject each:
 
 | Page | For |
 |---|---|
-| [stack-guard.md](stack-guard.md) | functions that check the stack guard of the compiler |
+| [stack-guard.md](stack-guard.md) | functions that check the stack guard of the compiler, and a wrong program that the guard misses |
 | [followed-pointer.md](followed-pointer.md) | pointers and arrays whose address stands in a struct |
 | [program-data.md](program-data.md) | tables and addresses in the program file |
 | [every-run.md](every-run.md) | from "there is a run" to every run, and to calls that Linux interrupts |

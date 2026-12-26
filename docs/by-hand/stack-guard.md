@@ -77,6 +77,34 @@ The row in bold is the heart of the proof. In a loop it needs the bound of the i
 
 **The example state** needs numbers in the slot and in the guard too. Write their pages into `page` and `mappingFor`, as in [bytesum/Example.lean](examples/bytesum/Example.lean).
 
+## A wrong program that the guard misses
+
+`bytefar` is a program of our own, made wrong on purpose. It is the machine code of `bytesum` with one number changed: the first loop makes one round more and writes one byte past the array. There is a theorem about it in [bytefar/False.lean](examples/bytefar/False.lean).
+
+**In a program of our own, made wrong on purpose, one byte is written past an array. In our runs it ends with the right result, and the stack guard reports nothing. Lean proves that our claim is false for this program: the claim has to hold for every value of the guard, not only for those that Linux chooses.**
+
+**Why the guard misses it.** gcc puts the copy of the guard directly behind the array, so the stray byte lands in the copy. After 8 shifts x is 0, so that byte is 0. The lowest byte of the guard is 0 on Linux. So the copy does not change, and the check at the end of the function finds nothing. In our runs (gcc 13.3.0) the program returned the right number 200 times out of 200 for x = 1, and 200 times out of 200 for x = 0x0807060504030201. Control: the same machine code, changed so that the stray byte is not 0, stops with "stack smashing detected".
+
+**What Lean proves.** `claim_false`: `Claim.Guarded`, with the same registers, stack and slot as for `bytesum`, is false for `bytefar`, whatever number of steps and whatever result one writes into it. `reached`: for every guard whose lowest byte is not 0, and every x, the run comes to the call of `__stack_chk_fail`. The row in bold above is where the proof of `bytesum` cannot be used: it needs i < 8, and here there is a round i = 8.
+
+**What must be said with it:**
+- The proof finds this mistake because it covers every value of the guard, also those that Linux does not choose. A statement only about guards whose lowest byte is 0 would hold for the wrong program too, with its own number of instructions. (This is from reading the code. It is not proved.)
+- It does **not** show that such a proof finds every write past an array. One inside the function's own 32 bytes of stack that touches neither the copy of the guard nor a number used later stays unseen. A write outside these 32 bytes the claim does not allow at all.
+- If you write the same mistake in C (`i < 9` for `i < 8`), gcc prints a warning ("iteration 8 invokes undefined behavior"), because it can see the bound. So this is not a mistake that only a proof can find.
+- The claim allows the function only its own instructions. What the code of that call would do is not asked.
+- It says nothing about stack guards in general, and nothing about how often such mistakes happen.
+- `bytesum`, the right program, is proved by hand. It is not certified by the tool.
+
+**To check it yourself,** in the folder of guard.c:
+
+```
+gcc -O2 -fstack-protector-strong -S guard.c -o bytefar.s
+sed -i -e '0,/cmp\tx1, 9/s//cmp\tx1, 10/' -e 's/bytesum/bytefar/g' bytefar.s      # the first of the two compares, and the name
+gcc -static -no-pie -Wl,-Ttext-segment=0x10000000 bytefar.s -o bytefar.elf
+```
+
+Then run `listing`, and `paths` with `--never __stack_chk_fail --cut 10 --cut 18 --cut 30`, both with `--function bytefar`. The third cut stands at the branch to the call, because here you show that it IS taken. Put `False.lean` beside `Paths.lean` and compile it (chapter 5 of the [handbook](README.md)). `check` is not for this file: it wants a `result` and an example state. `False.lean` has its example state in section 6.
+
 ## Not supported
 
 A function that also reads or writes memory of its caller, calls other functions, or returns nothing: there is no claim text with the guard for it yet. If you need one, see chapter 4. The tool itself still refuses functions with the guard.

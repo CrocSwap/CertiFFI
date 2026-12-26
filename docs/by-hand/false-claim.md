@@ -46,6 +46,16 @@ Here the result may be right, for example if the claim lends 16 bytes of stack a
 
 This needs no second proof of the function. It becomes long if the access comes late in the run.
 
+## Way 3: the run comes to a call that the claim does not allow
+
+A claim allows only the instructions of the functions that it names. If some input leads to another call, for example of `abort` or `__stack_chk_fail`, the claim is false. The complete example is [bytefar](examples/bytefar/False.lean), a wrong program from the page on the [stack guard](stack-guard.md#a-wrong-program-that-the-guard-misses):
+
+1. prove with the step proofs that the run comes to the call, and after how many instructions (`reached`; there it is 122);
+2. use `claim` for the example call. It gives a second run from the same state, one that returns;
+3. two such runs go through the same states (`comparePaths`; copy it, the library keeps it private). So compare the two numbers of instructions. If the claim's number is smaller, the first run went on after the return address. If it is equal, the return address is the start of the called function. If it is larger, the claim's run went through the call, but `Recorded.visits` says that it uses only allowed instructions. None of the three is possible.
+
+You need no result and no right claim for this. So the theorem can say more: false for every number of steps and every result.
+
 ## What such a proof does not say
 
 - It says that this one claim is false. It does not say that the function is wrong, nor what the right claim is.
