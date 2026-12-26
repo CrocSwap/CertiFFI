@@ -74,6 +74,7 @@ class Program:
     returns: tuple
     inputs: dict | None
     byte_aligned_loads: frozenset[int] = frozenset()
+    open_frame: bool = False  # only tools.open_door: see loop_memory.OPEN_FRAME
 
     def arguments(self, path):
         """Positional names following the initial snapshot in pathN.body."""

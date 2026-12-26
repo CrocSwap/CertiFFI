@@ -26,6 +26,8 @@ SUPPORTED = EXTENDED | SIGNED | frozenset(OFFSET_LOADS) | {"sturb", "sturh"} | f
                        "ldrPre", "ldrbPre", "ldrhPre", "strbPre", "strhPre", "strhPost"))
 # The common prologue and epilogue of a function that saves only its return address.
 LINK = {"strPre": (1, 496, 31, 30), "ldrPost": (1, 16, 31, 30)}
+# Only for proofs by hand (tools.open_door): any register and distance in LINK's two forms, and 32-bit slots.
+OPEN_FRAME = "open"
 
 
 def _extended(row):
@@ -37,7 +39,7 @@ def access(row, *, frame=False):
     """Validate execution operands and return base, bytes, register, offset and writeback.
 
     Only a declared frame permits a fixed offset from SP. Its proof supplies the SP alignment.
-    With SP writeback only the pair in LINK is accepted.
+    With SP writeback only the pair in LINK is accepted, unless `frame` is OPEN_FRAME.
     """
     if row.tag not in SUPPORTED:
         raise Unsupported(f"no recorded scalar step for {row.tag}")
@@ -49,8 +51,9 @@ def access(row, *, frame=False):
     if row.tag == "ldrhPost" or row.tag in SIGNED_POST:
         return rn, size, rt, off, wb
     zero = rt == 31 and row.tag in ("strPost", "strU", "strhU", "strbU", "strbPost", "strbPre", "strhPre", "strhPost")
-    link = rn == 31 and row.fields == LINK.get(row.tag)
-    slot = frame and size == 8 and (link or row.tag in ("ldrU", "strU", "ldur", "stur"))
+    wide = frame == OPEN_FRAME
+    link = rn == 31 and (row.fields == LINK.get(row.tag) or wide and row.tag in LINK and rt != 31)
+    slot = frame and (size == 8 or wide and size == 4) and (link or row.tag in ("ldrU", "strU", "ldur", "stur"))
     if row.tag in LINK and (rn == 31 or row.tag == "strPre") and not (frame and link):
         need = "is supported on SP only" if row.tag == "strPre" else "needs an ordinary base and data register. On SP it is supported only"
         raise Unsupported(f"{row.tag} {need} in str x30, [sp, #-16]! or ldr x30, [sp], #16, in a declared frame")
@@ -72,9 +75,9 @@ def _index(row):
     return rm, opt, shift
 
 
-def effective(row, pre):
+def effective(row, pre, *, frame=True):
     """Address of this access, before any writeback."""
-    rn, _, _, off, wb = access(row, frame=True)
+    rn, _, _, off, wb = access(row, frame=frame)
     base = f"baseOf ({pre}).g ({pre}).sp {rn}"
     if wb is not None and not row.tag.endswith("Pre"):
         return f"({base})"
@@ -107,9 +110,9 @@ def loaded(row, data):
     return f"({data}.setWidth 64)", f"Transfer.loadW {data} (by decide)"
 
 
-def result(row, pre, address, data=None):
+def result(row, pre, address, data=None, *, frame=True):
     """Produce a StateSnap term, preserving flags and untouched live bytes."""
-    rn, size, rt, _, wb = access(row, frame=True)
+    rn, size, rt, _, wb = access(row, frame=frame)
     _check_data(row, data)
     if row.tag == "sturb":
         fields = "⟨" + ",".join(map(str, row.fields)) + "⟩"
@@ -138,14 +141,14 @@ def result(row, pre, address, data=None):
 
 def step(row, word, *, pre, post, address, addr_eq, span, perm, data=None,
          anchor="s", placed="l", good="good", det="det", scope="P", name="mem", stack=None,
-         byte_aligned=False):
+         byte_aligned=False, frame=True):
     """Render a RecordedContractN from the instruction and reached facts.
 
     The caller validates the listing, chooses a fresh name, and supplies
     address equality, SpanAt and ReadOK or WriteNormalOK. The named post
     must match result() definitionally. No permission follows from decoding.
     """
-    rn, size, _, off, wb = access(row, frame=True)
+    rn, size, _, off, wb = access(row, frame=frame)
     _check_data(row, data)
     write = data is None
     fields = "⟨" + ",".join(map(str, row.fields)) + "⟩"
@@ -209,7 +212,7 @@ def step(row, word, *, pre, post, address, addr_eq, span, perm, data=None,
     recorded = f"({perm})" if write else f"⟨rfl,({data}),({perm})⟩"
     addr = f"({addr_eq})"
     if wb is not None and not row.tag.endswith("Pre"):
-        addr = f"((BitVec.add_zero _).trans ({addr_eq} : {effective(row, pre)} = ({address})))"
+        addr = f"((BitVec.add_zero _).trans ({addr_eq} : {effective(row, pre, frame=frame)} = ({address})))"
     return f"""  have {name}Timed := step{method}Timed ({good}) ({det}) (s₀ := {anchor})
     (g := ({pre}).g) (sp := ({pre}).sp) (fl := ({pre}).fl) (V := ({pre}).V)
     (b := {address}) {fields}{operand}

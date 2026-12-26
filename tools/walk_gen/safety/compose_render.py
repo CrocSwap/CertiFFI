@@ -182,7 +182,8 @@ def render(program, path, *, scope, pre, post, image_type, base, names_only=Fals
             from . import loop_memory
             rn, size, lanes, _, _ = step.access
             data = None
-            address = f"({loop_memory.effective(row, prev)})"
+            frame = loop_memory.OPEN_FRAME if program.open_frame else True
+            address = f"({loop_memory.effective(row, prev, frame=frame)})"
             if row.tag.startswith("ld"):
                 data = f"d{i}"
                 loads.append(data)
@@ -195,12 +196,12 @@ def render(program, path, *, scope, pre, post, image_type, base, names_only=Fals
             needs += [f"(span{i} : SpanAt {scope} {address} {size} {alignment})", f"(perm{i} : {perm})"]
             if rn == 31:
                 needs.append(f"(stack{i} : stackOK {prev}.sp 31)")
-            rhs = loop_memory.result(row, prev, address, data=data)
+            rhs = loop_memory.result(row, prev, address, data=data, frame=frame)
             new = "_after" if outer else f"({name} img {pre} {' '.join(loads)})"
             proof = loop_memory.step(row, i, pre=prev, post=new, address=address,
                                      addr_eq="rfl", span=f"span{i}", perm=f"perm{i}",
                                      data=data, scope=scope, name=f"mem{i}", stack=f"stack{i}",
-                                     byte_aligned=byte_aligned)
+                                     byte_aligned=byte_aligned, frame=frame)
             proof = "  " + proof.strip() + f"\n  obtain ⟨v{i},r{i},a{i},s{i},h{i}⟩ := mem{i} {state} {at} {snap}"
         elif row.flow == "next":
             # An isolated step starts in any state, so it must be told that the state holds the flags.

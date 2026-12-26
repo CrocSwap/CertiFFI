@@ -12,6 +12,9 @@ from unittest import mock
 
 from . import check, paths
 from .test_open_door import ADD, PC, RET, program
+from walk_gen.encodings import decode
+from walk_gen.kernel_encodings import ALL_ENCODINGS as ENCODINGS
+from walk_gen.safety import loop_memory
 
 LDRW, LDP, LDRPOST, LDUR = 0xB9400000, 0xA9400001, 0xF8408401, 0xB8401000  # ldr w0, [x0]; ldp x1, x0, [x0]; ldr x1, [x0], #8; ldur w0, [x0, #1]
 SUBS, BNE = 0xF1000400, 0x54FFFFE1                       # subs x0, x0, #1; b.ne to the instruction before
@@ -119,8 +122,34 @@ class StackTests(unittest.TestCase):
             text = paths.write(elf, "f", [], folder)[1].read_text(encoding="utf-8")
             self.assertIn("(stack0 : stackOK t.sp 31)", text)
             self.assertRegex(text, r"\(stack1 : stackOK .*\.sp 31\)")
-            with self.assertRaisesRegex(ValueError, "strU needs an ordinary base"):    # str w0, [sp, #12]
-                paths.write(elf, "narrow", [], folder)
+            text = paths.write(elf, "narrow", [], folder)[1].read_text(encoding="utf-8")    # str w0, [sp, #12]
+            self.assertIn("(stack0 : stackOK t.sp 31)", text)
+            self.assertRegex(text, r"\(span0 : SpanAt P .* 4 4\)")
+
+    def test_a_saved_register_moves_sp_and_asks_for_its_alignment(self):
+        with tempfile.TemporaryDirectory() as folder:
+            elf = Path(folder) / "p.elf"
+            elf.write_bytes(program({"one": (0xF81E0FF3, 0xF84207F3, RET),      # str x19, [sp, #-32]!; ldr x19, [sp], #32
+                                     "last": (0xF8100FF3, RET),                 # -256, the largest distance there is
+                                     "zero": (0xF81F0FFF, RET), "zero_back": (0xF84107FF, RET),    # xzr, which has the number of SP
+                                     "same": (0xF81F0C21, RET),                 # str x1, [x1, #-16]!
+                                     "other": (0xF81F0C20, RET)}))              # str x0, [x1, #-16]!
+            text = paths.write(elf, "one", [], folder)[1].read_text(encoding="utf-8")
+            self.assertIn("(stack0 : stackOK t.sp 31)", text)
+            self.assertRegex(text, r"\(stack1 : stackOK .*\.sp 31\)")
+            self.assertIn("BitVec.ofInt 64 (-32)", text)
+            self.assertIn("BitVec.ofInt 64 (-256)", paths.write(elf, "last", [], folder)[1].read_text(encoding="utf-8"))
+            for name in ("zero", "zero_back", "same", "other"):
+                with self.subTest(name), self.assertRaises(ValueError):
+                    paths.write(elf, name, [], folder)
+
+    def test_the_generator_still_refuses_what_only_the_open_door_takes(self):
+        for word in (0xF81E0FF3, 0xF84207F3, 0xB9000FE0, 0xB9400FE0):
+            row = decode("f", 0, word, ENCODINGS)
+            for frame in (False, True):
+                with self.subTest(hex(word), frame=frame), self.assertRaises(ValueError):
+                    loop_memory.access(row, frame=frame)
+            loop_memory.access(row, frame=loop_memory.OPEN_FRAME)
 
 
 class AnyAddressTests(unittest.TestCase):

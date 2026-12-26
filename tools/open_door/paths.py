@@ -18,6 +18,7 @@ import sys
 sys.path[:0] = [str(pathlib.Path(__file__).resolve().parents[1]), str(pathlib.Path(__file__).resolve().parents[2])]
 from walk_gen.safety import certification, linked  # noqa: E402
 from walk_gen.safety.compose import Block, Gap, Program, check_rows, step_at  # noqa: E402
+from walk_gen.safety.loop_memory import OPEN_FRAME  # noqa: E402
 from walk_gen.safety.loop_paths import Path, Segment  # noqa: E402
 from tools.open_door import check, listing  # noqa: E402
 
@@ -55,11 +56,11 @@ def program(rows, cuts):
     check_rows(rows)
     ways = segments(rows, cuts)
     reached = sorted({i for way in ways for i in way.words})
-    # `frame`: one register may be stored to or loaded from SP plus a number. The path then asks for `stackOK`, as for pairs.
-    steps = {i: step_at(i, rows[i], (w for w in ways if i in w.words), frame=True) for i in reached}
+    # OPEN_FRAME: one register of 32 or 64 bits on the stack, also with write-back. The path then asks for `stackOK`, as for pairs.
+    steps = {i: step_at(i, rows[i], (w for w in ways if i in w.words), frame=OPEN_FRAME) for i in reached}
     blocks = tuple(Block(i, (i,), (steps[i],), rows[i].targets) for i in reached)
     return Program(rows, None, blocks, ways, {}, frozenset().union(*(s.writes for s in steps.values())),
-                   tuple(i for i in reached if rows[i].tag == "ret"), None)
+                   tuple(i for i in reached if rows[i].tag == "ret"), None, open_frame=True)
 
 
 def table(rows, ways):
