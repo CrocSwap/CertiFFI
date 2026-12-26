@@ -11,7 +11,7 @@ public import CertiFFI.Card.Entry.CallSafety.PlatformStruct
 /-! `void move(struct pt *d, const struct pt *s) { *d = *s; }`, where `d = s` is permitted, written by hand as `ldp`, `stp`, `ret`.
 gcc 13.3 gives the same three instructions with x2 and x3.
 It shows: the header rule `easy` accepts two struct pointers that may be equal, and the right program gets a certificate. `MoveFalse` has the wrong one.
-It also shows one whole call with `d = s` that meets every premise of the claim: `satisfiable_same`. -/
+It also shows one whole call with `d = s` that meets every premise of the claim: `satisfiable_same`; `works_same` gives its run. -/
 @[expose] public noncomputable section
 open CertiFFI.Card.Entry CertiFFI.Card.Entry.CallSafety CertiFFI.Card.Walk CertiFFI.Card.Walk.Region CertiFFI.Card.Walk.OpStep
 open CertiFFI.Card.Walk.CalleeFrame CertiFFI.Card.Rules.Release.Export CertiFFI.Card.Interrupt
@@ -413,6 +413,13 @@ theorem certified : Certified code [] [dst, src] [] [] both false 10 .void [] []
   shiftsTold := by decide +kernel
   satisfiable := satisfiable
   works := works
+
+/-- The premises in `satisfiable_same` are all that `Works` asks for: with them the claim gives a run for a call with `d = s`. -/
+theorem works_same : ∃ plan E s, arg 64 s 0 = arg 64 s 1 ∧
+    ∃ t, Run E 3 s t ∧ Recorded plan E (InAreas (here s)) 3 s t ∧ t.regs._PC = E.ret := by
+  obtain ⟨plan, E, s, xs, ys, same, loaded, safe, det, start, low, link, inputs, all, supply, allowed, _, stack, _, apart, _⟩ := satisfiable_same
+  obtain ⟨t, path, log, stop, _⟩ := works plan E s loaded safe det start inputs xs all ys supply allowed stack apart low link
+  exact ⟨plan, E, s, same, t, path, log, stop⟩
 
 end CertiFFI.Card.Entry.CallSafety.Claim.Memory.MoveDemo
 end
