@@ -9,6 +9,8 @@
   memory. With more time or memory the old version might have proved these three and the calculation with dates. The
   other four are examples of our own with signed divisions. Sixteen functions that passed before still pass, in 52
   minutes together instead of 60. Most were measured once, on a rented Arm server with many other runs beside it.
+- **A run of the tool that passes is shorter.** The tool's own checker is compiled once in each run, where Lean read its
+  text three times before.
 - **Large constants no longer stop a right model.** `(a + 65535) / 65536`, or a limit such as 1000000 in the model,
   could leave a goal open or end in "maximum recursion depth has been reached". More models with `BitVec.ult` or
   `BitVec.ule` close now, too, and a model may have the same name as an argument of the certify line.
