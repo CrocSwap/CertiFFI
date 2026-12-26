@@ -150,6 +150,16 @@ class PassOneTests(unittest.TestCase):
             with self.subTest(names=names, change=change[:20]):
                 self.assertEqual(re.findall(r"_root_\.(\w+)", author(fold_text(ty, change))), names)
 
+    def test_an_index_that_the_load_extends(self):
+        """UXTW: one more attempt, which must close the goal, and only if a number is narrower than a register."""
+        text = ("abbrev U := BitVec 64\nabbrev U8 := BitVec 8\nabbrev U32 := BitVec 32\nlayout Demo from image using AAPCS64\n"
+                "def m (t : List U8) (x : U32) : U := (t[(x &&& 15#32).toNat]?.getD 0).setWidth 64\n"
+                "certify Demo.f (t : roTable U8 @ x0 fixed 16) (x : U32 @ x1) returns x0 frame 0 keeps abi models m")
+        step = "BitVec.setWidth_setWidth_of_le, BitVec.setWidth_eq]; done) | ("
+        self.assertEqual(author(text).count(step), 1)
+        self.assertNotIn(step, matrix.author(text, "Test", 1, short=True)[0])
+        self.assertNotIn(step, author(text.replace("x : U32", "x : U").replace("15#32", "15#64")))
+
     def test_brackets_are_tried_last(self):
         text = table_text(4, "a[0]?.getD 0")
         last = " <;> first | with_reducible ac_rfl | skip\n"

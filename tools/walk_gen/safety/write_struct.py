@@ -503,7 +503,8 @@ class Memory(Loads):
         rm, option, shift, rn, rt = row.fields
         place, new = values.get(rm), values.get(rt) if rt != 31 else "0#64"
         if option != 3 or shift or place is None:
-            raise gap(f"the index into {a.name} is extended by the store itself. This is not supported yet. An unsigned index avoids it")
+            raise gap(f"the store takes the index into {a.name} from a 32-bit number. Only a 64-bit number is supported there: size_t or uint64_t "
+                      "in C, usize or u64 in Rust")
         if new is None:
             raise gap(f"nothing is known about x{rt}, which is stored in {a.name}. If it is an argument, declare it in the header, for example "
                       f"(c : U8 @ x{rt})")
@@ -1336,10 +1337,6 @@ def vector_advice(text):
         return (f"instruction {m[1]} of the function ({m[2]}): {why.rstrip('. ')}. For a function that writes a struct, calls are not supported yet, also not with "
                 "a second certify line. If the called function is small and in the same file, the compiler can put its code in place: static inline in C, "
                 "#[inline] in Rust")
-    m = re.match(r"word (\d+) strbReg .*needs an unscaled full-width GPR index", text)
-    if m:
-        return (f"instruction {m[1]} of the function stores a byte at a place that it takes from a 32-bit number. Only a 64-bit number is supported "
-                "there: size_t or uint64_t in C, usize or u64 in Rust")
     m = re.match(r"word (\d+) (\w+(?:Pre|Post)) \[step\]: ", text)
     if m:
         return (f"instruction {m[1]} of the function ({m[2]}) also moves the register that holds the address. This is not supported yet. If that register "
