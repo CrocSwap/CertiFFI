@@ -1,0 +1,201 @@
+# SPDX-License-Identifier: Apache-2.0
+"""tools.open_door.memory: what it writes, and what it refuses."""
+import pathlib
+import re
+import subprocess
+import sys
+import tempfile
+import unittest
+
+from . import memory
+
+LOG = "struct Log size 32 align 8 [full : U64 @ 0, buf : U64 @ 8, next : U64 @ 16, cap : U32 @ 24]\n"
+COUNT = "struct Count size 8 align 4 [n : U32 @ 0, last : U32 @ 4]\n"
+PUT = ("memory (l : rwStruct Log @ x0) (c : rwStruct Count @ l.full or null) (d : rwArray U64 @ l.buf length l.cap) (v : U64 @ x1)\n"
+       "  returns U32 @ x0 position l.next in d")
+
+
+def text(source):
+    return memory.Writer("f", memory.read(source), source, "R").text()
+
+
+class MemoryTests(unittest.TestCase):
+    def refused(self, source, *words):
+        with self.assertRaises(SystemExit) as stop:
+            text(source)
+        for w in words:
+            self.assertIn(w, str(stop.exception))
+
+    def test_blocks_are_what_the_line_says(self):
+        out = text(LOG + COUNT + PUT)
+        self.assertIn("abbrev lBlock : Block := ⟨.reg 0, 32, 8, [⟨0, 8, 1, []⟩, ⟨8, 8, 1, []⟩, ⟨16, 8, 1, []⟩, ⟨24, 4, 1, []⟩], .update, false, false⟩", out)
+        self.assertIn("abbrev cBlock : Block := ⟨.stored (.reg 0) 0, 8, 4, [⟨0, 4, 1, []⟩, ⟨4, 4, 1, []⟩], .update, true, false⟩", out)
+        self.assertIn("abbrev dArray : ArrayArg := ⟨8, .stored (.reg 0) 8, .stored (.reg 0) 24 4, .update⟩", out)
+        self.assertIn("  next : Nat", out)
+        self.assertIn("(view s x ys).l.next ≤ (view s x ys).d.length", out)
+        self.assertNotIn("sorry", out)
+
+    def test_a_length_can_be_a_multiple(self):
+        self.assertIn(".computed (.stored (.reg 0) 24 4 false) 0 1 2", text(LOG + COUNT + PUT.replace("length l.cap", "length 2 * l.cap")))
+
+    def test_what_is_only_read_does_not_appear_in_the_result(self):
+        out = text(LOG + "memory (l : roStruct Log @ x0) (d : rwArray U64 @ l.buf length l.cap) (v : U64 @ x1) returns void")
+        after = out[out.index("structure After where"):out.index("def After.on")]
+        self.assertIn("  d : List (BitVec 64)", after)
+        self.assertNotIn("  l : ", after)
+        self.assertIn("def Claim (model : Mem → BitVec 64 → After)", out)
+        self.assertIn("back s x (model (view s x ys) (arg 64 s 1))", out)
+        self.assertNotIn("theorem store_l_", out)
+        self.assertIn("theorem store_d ", out)
+
+    def test_what_may_be_null_is_an_option(self):
+        out = text(LOG + COUNT + PUT)
+        self.assertIn("  c : Option Count", out)
+        self.assertIn("m0.c = none → cBlock.base s = 0", out)
+
+    def test_refusals(self):
+        self.refused(LOG, "no memory line")
+        self.refused(PUT, "no struct line for Log")
+        self.refused(LOG + LOG + COUNT + PUT, "declared twice")
+        self.refused(LOG.replace("@ 16", "@ 12") + COUNT + PUT, "next at 12")
+        self.refused(LOG.replace("size 32", "size 24") + COUNT + PUT, "ends at 28")
+        self.refused(LOG.replace("align 8", "align 4") + COUNT + PUT, "align 4")
+        self.refused(LOG + COUNT + PUT.replace("l.cap", "l.size"), "no field size")
+        self.refused(LOG + COUNT + PUT.replace("@ l.buf", "@ l.cap"), "no field cap of 8 bytes")
+        self.refused(LOG + COUNT + PUT.replace("(v : U64 @ x1)", "(v : U64 @ x1) (w : U32 @ x1)"), "one register")
+        self.refused(LOG + COUNT + PUT.replace("(v : U64 @ x1)", "(v : U32 @ x0)"), "x0 holds an address")
+        one = LOG + "memory (l : rwStruct Log @ x0) (a : rwArray U64 @ l.buf length l.cap) returns void"
+        memory.read(one)
+        self.refused(one.replace("returns", "(b : roArray U64 @ l.buf length l.cap) returns"), "l.buf is the address of two things")
+        self.refused(one.replace("length l.cap", "length l.buf"), "its length l.buf is an address")
+        self.refused(one.replace("length l.cap", "length l.next") + " position l.next in a", "its length l.next is an address")
+        self.refused(one.replace("length l.cap", "length 0"), "a length of 0 elements")
+        self.refused(one.replace("length l.cap", "length 0 * l.cap"), "a length of 0 elements")
+        self.refused(one + " requires (m.l.cap = 0", "the brackets do not match")
+        self.refused(LOG + COUNT + PUT.replace("(v :", "(c :"), "taken")
+        self.refused(LOG + COUNT + PUT.replace("position l.next in d", "position l.next in c"), "c is no array")
+        self.refused(LOG + COUNT + PUT.replace("position l.next in d", "position l.buf in d"), "address of something")
+        self.refused(LOG + COUNT + PUT.replace("l.buf length l.cap", "c.n length l.cap"), "no field n of 8 bytes")
+        self.refused(LOG + "memory (l : roStruct Log @ x0) returns void", "nothing to prove")
+        for mark in ("-- /-! ## 3. -/", "-- -/ import Lean /-", "-- -/", "-- /-"):
+            self.refused(LOG + COUNT + PUT + mark, "holds /- or -/")
+        self.refused(LOG + "memory (l : rwStruct Log @ x9) returns void", "not an argument")
+
+    def test_requires_is_a_closed_list(self):
+        base = LOG + COUNT + PUT
+        ok = lambda r: self.assertIn("def allowed", text(base + " requires " + r))
+        # honest requires still pass
+        ok("m.l.next = 0")
+        ok("m.l.cap = 0 ∧ m.d.length = 0")
+        ok("(∃ i : Nat, m.l.next = i)")
+        ok("∀ i < m.l.cap, 0 = 0")
+        ok("∀ (i : Nat) (j : Nat), i < j → i ≤ j")   # several binder brackets
+        ok("[]")                                    # a bracket at the front must not crash the write-out
+        ok("m.l.cap ≠ 0#32")                          # BitVec literal, the manual's own example (memory.md)
+        ok("m.l.cap ≠ 0x10#32")
+        ok("m.l.cap ≠ 0x0 ∧ m.d.length < 5")
+        ok("m.c.isSome")                             # an or-null argument: the pointer is there
+        ok("m.c.isNone")
+        ok("m.l.cap % 2 = 0")                        # an even field (the % form)
+        ok("m.l.cap.toNat < 4294967296")             # a number wider than the field: write .toNat
+        ok("m.l.cap.toNat ≤ m.d.length")
+        self.refused(base + " requires m.c.isSome = true", "'true'", "front")      # no = true; short form says it
+        self.refused(base + " requires m.c ≠ none", "'none'", "front")             # none is not allowed
+        self.refused(base + " requires m.l.isSome", "isSome", "or null")           # l is not an or-null argument
+        self.refused(base + " requires ∃ isSome : Nat, m.l.next = 0", "isSome")   # isSome may not be bound
+        self.refused(base + " requires m.l.cap.toNat < 2 ^ 32", "'^'", "not allowed")   # write the power as a number
+        self.refused(base + " requires m.l#cap = 0", "'#'", "not allowed")               # # only inside a number
+        # 1a: a generated name may not be bound; a bound name is out of scope past its bracket
+        self.refused(base + " requires (∃ s : Nat, s = 0) ∧ s.regs.gpr[0] = 0", "bound variable", "'s'")
+        self.refused(base + " requires (∃ i : Nat, i = 0) ∧ i = 0", "'i'", "front")
+        # 1b: a field or a keyword at the front of a term is refused; names come only after a dot
+        self.refused(base + " requires m.l.cap = 0 axiom size", "'axiom'", "front")
+        self.refused(base + " requires m.l.cap = 0 sorry", "'sorry'", "front")
+        self.refused(base + " requires open m", "'open'", "front")
+        # 1c: ASCII only (an Arabic-Indic digit is not a number here)
+        self.refused(base + " requires m.l.cap < ٣", "٣", "not allowed")
+
+    def test_every_real_requires_passes(self):
+        """A later tightening of the token list may not silently refuse a `requires` the manual, the
+        examples or our kept descriptions use. Every one of them must still pass."""
+        root = pathlib.Path(__file__).resolve().parents[2]
+        # the manual: each `requires ...` shown in docs/by-hand/memory.md, against this file's example
+        # structs (Log, Count and the arguments l, c, d, v of PUT, which the manual also uses).
+        man = (root / "docs/by-hand/memory.md").read_text(encoding="utf-8")
+        spans = [sp[len("requires "):] for sp in re.findall(r"`([^`]*)`", man) if sp.startswith("requires ")]
+        self.assertTrue(spans, "found no `requires` line in docs/by-hand/memory.md")   # a source of 0 must fail
+        self.assertIn("m.l.cap ≠ 0#32", spans)       # the line-30 example, word for word
+        # (no manual or kept `requires` is refused on purpose today; if one ever is -- e.g. a `^` power --
+        #  it must be listed here with its reason, never dropped from the scan silently.)
+        for r in spans:
+            with self.subTest(manual=r):
+                text(LOG + COUNT + PUT + " requires " + r)      # must not raise
+        # our kept memory descriptions (.mem): each must still generate, with its own `requires` if any
+        mems = sorted(root.glob("docs/**/*.mem")) + sorted(root.glob("tools/**/*.mem"))
+        self.assertTrue(mems, "no .mem description found")
+        for mem in mems:
+            with self.subTest(mem=mem.name):
+                text(mem.read_text(encoding="utf-8"))           # must not raise
+
+    def test_a_pointer_behind_one_that_may_be_null_is_refused(self):
+        self.refused(LOG + "memory (l : rwStruct Log @ x0 or null) (d : rwArray U64 @ l.buf length l.cap) returns void", "may be NULL", "not supported")
+
+    def test_a_written_position_gets_the_second_statement(self):
+        out = text(LOG + COUNT + PUT)
+        self.assertIn("(let r := (model (view s x ys) (arg 64 s 1)).2; r.l.next ≤ r.d.length)", out)
+        self.assertIn("theorem within ", out)
+        self.assertNotIn("Within", text(LOG + COUNT + PUT.replace("rwStruct Log", "roStruct Log")))      # not written: nothing to say
+        self.assertNotIn("Within", text(LOG + COUNT + PUT.replace(" position l.next in d", "")))
+
+    def test_the_claim_does_not_read_the_memory_of_the_state(self):
+        """`Certified.named`: two states with the same arguments and contents have the same claim, whatever their memories hold."""
+        out = text(LOG + COUNT + PUT)
+        claim = out[out.index("/-! ## 2. The claim"):out.index("/-! ## 3. ")]
+        for word in ("place.address", "itemAt s", "memory s", ".base s"):
+            self.assertNotIn(word, claim.replace("`itemAt` counts", ""))
+        self.assertIn("def dStart (_ : State) (x : Ins blocks) : BitVec 64 := x.1.2.1[0]", claim)
+        self.assertIn("theorem named ", out)
+
+    def test_the_example_call(self):
+        from types import SimpleNamespace
+        from tools.open_door import memory_example
+        source = LOG + COUNT + PUT
+        writer = memory.Writer("f", memory.read(source), source, "R")
+        writer.text()
+        fn = SimpleNamespace(pc=0x10000000, words=[0xd65f03c0])
+        out = memory_example.write(writer, fn, {"l.cap": 5, "l.next": 4})
+        # l at 2^32, c behind it, d on the next multiple of 16; the position is the address of element 4
+        self.assertIn("(#v[0x100000020#64], #v[0x100000030#64], #v[0x100000050#64], #v[0x5#32], ())", out)
+        self.assertIn("def structs_ : Ins blocks := (l_is, (some c_is), ())", out)      # the counter is there: no area without bytes
+        with self.assertRaises(SystemExit) as stop:
+            memory_example.write(writer, fn, {"l.nix": 1})
+        self.assertIn("no such number", str(stop.exception))
+
+    def test_names_that_lean_reads_itself(self):
+        out = text(LOG.replace("next", "end") + COUNT.replace("last", "at") + PUT.replace("l.next", "l.end"))
+        for piece in ("  «end» : Nat", "  «at» : BitVec 32", "{ m.l with «end» := k }", "r.l.«end» ≤ r.d.length", "theorem load_l_end "):
+            self.assertIn(piece, out)
+        self.assertIsNone(re.search(r"\.(end|at)\b", out[out.index("-/"):]))      # behind the head, which repeats the description
+        self.refused(LOG.replace("struct Log", "struct State") + COUNT + PUT.replace("rwStruct Log", "rwStruct State"), "struct State", "another name")
+
+    def test_a_length_with_a_sign_is_refused(self):
+        self.refused(LOG.replace("cap : U32", "cap : I32") + COUNT + PUT, "number with a sign", "-1 would be read as the largest number of its size")
+        one = "memory (d : rwArray U64 @ x0 length n) (n : I64 @ x1) returns void"
+        self.refused(one, "number with a sign")
+        text(one.replace("I64", "U64"))
+
+    def test_the_command_writes_one_file(self):
+        with tempfile.TemporaryDirectory() as folder:
+            folder = pathlib.Path(folder)
+            (folder / "m").write_text(LOG + COUNT + PUT)
+            root = pathlib.Path(__file__).resolve().parents[2]
+            done = subprocess.run([sys.executable, "-B", "-m", "tools.open_door.memory", "--function", "f", "--memory", str(folder / "m"),
+                                   "--out", str(folder / "out")], cwd=root, text=True, capture_output=True)
+            self.assertEqual(done.returncode, 0, done.stderr)
+            self.assertIn("The statement itself is not proved yet", done.stdout)
+            files = [p.relative_to(folder / "out").as_posix() for p in (folder / "out").rglob("*") if p.is_file()]
+            self.assertEqual(files, ["OpenDoor/f/Memory.lean"])
+
+
+if __name__ == "__main__":
+    unittest.main()

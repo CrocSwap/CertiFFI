@@ -1,0 +1,4 @@
+struct S size 40 align 8 [f : U64 @ 8, g : U64 @ 16, h : U64 @ 24, n : U32 @ 32]
+struct T size 4 align 4 [c : U32 @ 0]
+memory (l : rwStruct S @ x0) (e : rwStruct T @ l.f or null) (d : rwArray U32 @ l.g length 2 * l.n) (v : U32 @ x1)
+  returns void position l.h in d requires m.l.h % 2 = 0

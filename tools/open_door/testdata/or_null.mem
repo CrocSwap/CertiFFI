@@ -1,0 +1,3 @@
+struct A size 48 align 8 [a : U64 @ 0, b : U64 @ 8, c : U64 @ 40]
+struct B size 24 align 8 [d : U64 @ 0, e : U64 @ 8]
+memory (l : rwStruct A @ x0) (t : rwStruct B @ l.b or null) (n : rwStruct B @ x1) (addr : U64 @ x1) returns void requires m.l.c = 0#64 ∨ m.t.isSome

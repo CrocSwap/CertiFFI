@@ -1,0 +1,148 @@
+# Functions that read or write memory: describe it once
+
+For structs, arrays, pointers that stand in a struct, and pointers into an array. You describe the memory in a few lines. The command `memory` writes the statement for your model and proves every load and store for it. **In your proof you see values and questions such as `i < length`, no addresses.**
+
+It does not fit yet: the function's own stack, a load that keeps the sign, an index register with other instructions than `ldr`, an array whose length is only the distance of two pointers, a list of structs, calls. The command refuses these and names the instruction. Then use [followed-pointer.md](followed-pointer.md).
+
+## The steps
+
+The example is this function. Lean has checked its proof, and `check` ends with `CHECKED, NOT A PASS`: the result is a Lean theorem, not a pass of the tool. All its files, with the letter: [examples/log_add](examples/log_add).
+
+```c
+struct log { struct count *full; uint64_t *buf; uint64_t *next; uint32_t cap; };
+void log_add(struct log *l, uint64_t v) { for (uint32_t i = 0; i < l->cap; i++) l->buf[i] += v; }
+```
+
+**1. Describe the memory**, in a file `log_add.mem`:
+
+```
+struct Log size 32 align 8 [full : U64 @ 0, buf : U64 @ 8, next : U64 @ 16, cap : U32 @ 24]
+memory (l : roStruct Log @ x0) (d : rwArray U64 @ l.buf length l.cap) (v : U64 @ x1) returns void
+```
+
+| You write | It means |
+|---|---|
+| `roStruct`, `rwStruct`, `roArray`, `rwArray` | only read, or read and written |
+| `@ x0`, `@ l.buf` | the address is in this register, or in this field |
+| `or null` behind the place of a struct | the pointer may be NULL. The model gets `none` or `some …` |
+| `length l.cap`, `length 2 * l.cap`, `length n`, `length 16` | a field, a multiple of it, a U64 argument, a fixed number |
+| `position l.next in d` at the end | this field points to an element of `d`, or right behind the last one. In the model it is the number of the element |
+| `requires m.l.cap ≠ 0#32` at the very end | one more condition on the call, in the words of the model |
+| `(self : U64 @ x0)` beside `(l : … @ x0)` | the address itself as a number, if the function stores it or gives it back |
+
+In `requires` you may use only `m` with its parts (`m.l.cap`, `m.d.length`), `toNat` and `toInt`, for an argument with
+`or null` also `isSome` and `isNone`, numbers such as `5`, `0x10` and `0#32`, `∀` and `∃` with a type or a bound
+(`∀ i < m.l.cap, …`), the signs `∧ ∨ ¬ → ↔ = ≠ < > ≤ ≥ + - * / %` and round brackets. Conditions on single
+elements of an array are not possible here. Write a power as a number: `4294967296`, not `2 ^ 32`. Anything else is
+refused, and the message says why.
+
+**A number has the width of the field that you compare it with.** For a U32 field `4294967296` is 0, so
+`m.l.cap < 4294967296` is never true, and Lean does not warn you. For such numbers, and to compare a field with a
+length, write `.toNat`.
+
+| You want to say | Write |
+|---|---|
+| the field is an even number | `requires m.l.cap % 2 = 0` |
+| a limit that does not fit into the field | `requires m.l.cap.toNat < 4294967296` |
+| `d` has at least as many elements as the field says | `requires m.l.cap.toNat ≤ m.d.length` |
+| `c`, declared as `(c : rwStruct Count @ l.full or null)`, is not NULL | `requires m.c.isSome`. You can't name its fields here |
+
+List every field of a struct, with its offset. Bytes that no field names stay as they are, and the theorem says so.
+
+**2. Run the commands**, after `listing`. The loop of this function begins at instruction 4:
+
+```
+python3 -B -m tools.open_door.paths  --elf F --function log_add --cut 4 --out DIR
+python3 -B -m tools.open_door.memory --elf F --function log_add --cut 4 --memory log_add.mem --out DIR
+```
+
+Now read section 1 and 6 of `DIR/OpenDoor/log_add/Memory.lean`: `Mem` is what your model gets, `After` or `Mem` is what it gives, and each `wayK` is one way through the code. For example:
+
+```lean
+theorem way2 (c : Ctx plan E s m0) …
+    (in4 : x0 < m.d.length)
+    (le8b : x3 ≤ m.d.length)
+    (when8 : x0 + 1 ≠ x3)
+    (next : From4 plan E s m0 r { m with d := (m.d.set x0 ((m.d[x0]) + x1)) } (x0 + 1) x1 x3) :
+    From4 plan E s m0 r m x0 x1 x3
+```
+
+Read it backwards: to show that a call at instruction 4 ends as `r` says, show that `x0` is an index, that the branch goes this way, and that the call one round later ends so. `x0` and `x3` are addresses in the registers. Here they are the numbers of the elements.
+
+**3. Write `Proof.lean`:** the model, and `prove` with one `wayK` for each way. The command prints the statement. Write it out, `check` wants to see the code in it.
+
+```lean
+import OpenDoor.log_add.Memory
+noncomputable section
+namespace OpenDoor.log_add
+open CertiFFI.Card.Entry CertiFFI.Card.Entry.CallSafety CertiFFI.Card.Entry.CallSafety.Claim.Memory CertiFFI.Card.Walk.Region IsaWitness.Std
+
+def model (m : Mem) (v : BitVec 64) : After := { d := m.d.map (· + v) }
+
+/-- What the function still has to do from element i on. -/
+def fromOn (v : BitVec 64) (i : Nat) (xs : List (BitVec 64)) : List (BitVec 64) := xs.take i ++ (xs.drop i).map (· + v)
+theorem fromOn_last (v : BitVec 64) (i : Nat) (xs : List (BitVec 64)) (h : i < xs.length) (last : i + 1 = xs.length) :
+    fromOn v i xs = xs.set i (xs[i] + v) := by
+  unfold fromOn; apply List.ext_getElem <;> grind
+theorem fromOn_step (v : BitVec 64) (i : Nat) (xs : List (BitVec 64)) (h : i < xs.length) :
+    fromOn v i xs = fromOn v (i + 1) (xs.set i (xs[i] + v)) := by
+  unfold fromOn; apply List.ext_getElem <;> grind
+
+/-- The loop: n rounds are left after this one. -/
+theorem loop {plan : AccessPlan} {E : Env} {s : State} {m0 : Mem} (c : Ctx plan E s m0) (v : BitVec 64) :
+    ∀ (n i : Nat) (m : Mem), m.l = m0.l → i + 1 + n = m.d.length → From4 plan E s m0 { d := fromOn v i m.d } m i v m.d.length
+  | 0, i, m, same, left => way3 c (by omega) (by omega) (by omega) (by rw [fromOn_last v i m.d (by omega) (by omega)]) same
+  | n + 1, i, m, same, left => way2 c (by omega) (by omega) (by omega) (by
+      have next := loop c v n (i + 1) { m with d := m.d.set i (m.d[i] + v) } same (by simp; omega)
+      rw [fromOn_step v i m.d (by omega)]
+      simpa using next)
+
+theorem result : Works code [] blocks arrays [] [] false 18 (.void) [] allowed (fun _ _ _ => 0) none (value model) :=
+  prove fun {_ _ _ m0} c v => by
+  have count := c.call.d_count
+  by_cases none_ : m0.l.cap = 0#32
+  · exact way0 c none_ (by simp [model, List.eq_nil_of_length_eq_zero (count.trans (by rw [none_]; rfl))])
+  · have some_ : m0.l.cap.toNat ≠ 0 := fun h => none_ (BitVec.eq_of_toNat_eq h)
+    have go := loop c v (m0.d.length - 1) 0 m0 rfl (by omega)
+    rw [count] at go
+    exact way1 c none_ (by simpa [fromOn, model] using go)
+end OpenDoor.log_add
+```
+
+**4. The example call** is written for you, and Lean checks it: the areas lie one behind the other, a length is 3, a position is 1. It also has the theorem `can_hold`, which `check` asks for. Choose other numbers with `--value`:
+
+```
+python3 -B -m tools.open_door.memory --elf F --function log_add --memory log_add.mem --out DIR --example --value l.cap=5
+```
+
+If these numbers do not meet your `requires`, Lean refuses `Example.lean`. Then choose others with `--value`.
+
+**5.** `check` as in [chapter 11](README.md#11-the-last-step-and-what-to-tell-the-person). It writes `Memory.lean` again from your description and compares. So don't edit that file: change the description and run `memory` again.
+
+## What helps in the proof
+
+| You need | You write |
+|---|---|
+| the length of `d` as a field | `c.call.d_count` |
+| a position is not behind the end | `c.call.l_next_in`, for `position l.next in d` |
+| your `requires` | `c.call.required` |
+| a pointer that may be NULL | `cases h : m0.c with`, and hand `h` to the way |
+| a branch | `by_cases`, with the text of `whenK` |
+
+- **Write constants as `1#32`, not `1`,** in the model and in `by_cases`. They mean the same, but `rw` does not see that.
+- To show `result : r = …`, begin with `rw [model, ite_eq_left h]` or `ite_eq_right`. If two sides then only look alike, add `rfl`.
+- After `List.set`, `simp` knows the new length: `List.length_set`.
+
+## Two traps in the model
+
+- **`List.set` past the end does nothing, without a word**, and `m.d[i]?.getD 0` gives 0 there. The ways ask you whether the *function* stays inside. For each index in the *model's own* text ask yourself whether it is `< length`, and say in the letter what happens if not.
+- **If the function stores a position,** `Memory.lean` has a second statement, `Within`. The claim alone counts positions modulo 2^64, so it would also accept one that is 2^61 elements too far. Prove `theorem position : Within model := within fun call => …` beside `result`. `check` refuses the proof without it. Write both for the same model, and the printed statement as it is: `check` refuses any other one here. One more condition on the call goes into the description, with `requires`.
+
+## What to tell the person, besides chapter 11
+
+1. **All areas lie apart,** if one of them is written: the structs, the arrays and the counter that a field points to. A pointer from one area into another, or into the struct itself, is not covered, except for a `position`.
+2. **NULL:** without `or null` the pointer must not be NULL, also where the function does not look at it.
+3. **Which area.** The one that the field pointed to **when the function was called**. Positions count from the start of the array at the call, also those afterwards.
+4. **What stays:** everything that is only read, the bytes between the fields, and all other memory that the program can read.
+5. **A length with a sign** (`int n`) is refused. If it is never negative, write `U32` and say that calls with a negative number are left out.
+6. Each `requires`, in plain words. It is a condition on the caller, not something that you have shown.

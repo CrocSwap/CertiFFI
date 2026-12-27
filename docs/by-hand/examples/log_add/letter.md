@@ -1,0 +1,19 @@
+You asked: "Prove that log_add adds v to every element of the list."
+
+**I wrote the model and the description of the memory.** Nobody else has compared them with what you want. Please do. The claim text is `Works` of the library. The command `memory` wrote it from the description, and `check` has compared the two. `Certified` contains it, together with the library's check of the statement and one call that meets every condition.
+
+**Proved in Lean.** Let n be the unsigned 32-bit number that `cap` held when the function was called, and let the array be the n numbers of 64 bits from the address in `buf` on. From the first instruction there is a run to the return address. At its end every element of the array is its old value plus v, modulo 2^64, and nothing else in memory has changed. The function returns nothing. The theorem names no number of instructions. It says that there is such a run without interruption. It does not say that every run goes this way. A call that an interrupt, a page fault or a signal stops is not covered.
+
+**What the caller must supply.** x0 is not 0 and a multiple of 8, and the 32 bytes of the struct end at or below 2^55. The address in `buf` is a multiple of 8 and at most 2^55, also if n is 0: an address that was never set may not be. The 8n bytes from there on end at or below 2^55. The struct and all n elements are present, ordinary memory and readable. The elements are also writable, at one address only, and hold no page-table entries. **The array must not overlap the struct.** Lean does not know whether the struct or the array was freed. The code is in memory at its address with exactly the bytes named below. During the call no other thread, process, signal handler or device changes this memory. If another thread or process writes it before the call, it must be handed over properly, for example with a lock. The return address is in x30, is below 2^55 and lies outside the code.
+
+**Afterwards.** In that run x18 to x30, the stack pointer and every byte outside the array that the program can read are as before, also the struct. The function touches no other data. The code overwrites x0, x2 and x3. The theorem says nothing about x0 to x17, the condition flags and the upper bits of the SVE registers.
+
+**How the values are read.** The struct has 32 bytes: `full` at 0, `buf` at 8 and `next` at 16 with 64 bits, `cap` at 24 with 32 bits. Lowest byte first. The function does not look at `full`, `next` and the last 4 bytes. v is the whole of x1.
+
+**Which code.** The 10 instructions of `log_add` in log.elf, at the address that this file gives for it, sha256 a16ac15379cf7e960e48519e6862d53faff7cc74045d9362daf75c2f3bb0f2a1. I read the file outside Lean. A copy of the code elsewhere, for example inlined into a caller, is not covered. Lean knows nothing of the C text.
+
+**The system.** The theorem does not cover a program in a virtual machine, as on many rented servers. The processor, the system, the program and the call must be as listed in docs/MATRIX.md, "What a pass means and assumes". For example: all pages of the code and the data are already in memory, no interrupt is pending when the function is entered, and no debugger is active. I tested no computer against that list.
+
+**Example.** x0 = 0x100000000, `buf` = 0x100000020, `cap` = 3, elements 9, 16 and 23, v = 5. For this call the theorem gives the elements 14, 21 and 28. This is a state of the library's model, not a measurement on a computer. It shows that the conditions can hold together.
+
+This is a Lean theorem, not a pass of the CertiFFI tool: `OpenDoor.log_add.result` (`Works`) and `OpenDoor.log_add.Example.runs` (`Certified`), each with the axioms propext, Classical.choice and Quot.sound. The handbook's check command (`tools.open_door.check`) ended with `CHECKED, NOT A PASS`. For a pass, a separate program also builds the expected statement itself and compares it with the one proved. That was not done here.

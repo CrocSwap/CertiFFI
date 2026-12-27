@@ -42,6 +42,11 @@
   tries sample inputs and shows one on which the program and the model differ, if it finds one. After pass 2 it shows
   Lean's first error. A small file, `Goals-alone.lean`, has the open goals alone, so that a proof can be tried in
   seconds. What counts as a pass has not changed.
+- **Proofs by hand: a command for structs, arrays and pointers.** The new command `memory` writes the statement from a
+  short description of the memory and proves the loads and stores. For each struct that the function writes, it also
+  proves that the value of the model can be read back from what is written, so no field is lost. If a field holds a
+  position in an array, this needs a model that keeps the position within the array. For arrays it proves nothing of
+  this kind. `docs/by-hand/memory.md` shows it with an example. The result is a Lean theorem, not a pass.
 - **Proofs by hand: functions that call memcpy, memset or memcmp.** With `--library` the check accepts a statement that
   assumes what these functions do, in programs linked with `-static`. The first line then says CONDITIONAL and names the
   function. It is not a pass.

@@ -22,7 +22,7 @@ This handbook is for an AI agent, or a person, who has a compiled function that 
 | Check and report | 11 | a line `CHECKED, NOT A PASS` and a letter |
 | Lean is stuck | 12 | |
 
-Fifteen complete examples of the long way are in [examples](examples). Each has a proof and an example state, and all but `fill` have a letter. Lean has checked all of them. The results of `put` and `fill` are CONDITIONAL, see chapter 13.
+Sixteen complete examples of the long way are in [examples](examples). Each has a proof and an example state, and all but `fill` have a letter. Lean has checked all of them. The results of `put` and `fill` are CONDITIONAL, see chapter 13.
 
 | Example | Code | Shows |
 |---|---|---|
@@ -35,6 +35,7 @@ Fifteen complete examples of the long way are in [examples](examples). Each has 
 | [ahead](examples/ahead) | `return q->len + q->slot->pos;` | a pointer that is itself read from memory |
 | [touch](examples/touch) | `q->seen += 1; if (q->slot) { q->slot->err = 3; return q->slot->pos; } return 0;` | the same with stores, and a pointer that may be NULL |
 | [sum](examples/sum) | `for (i = 0; i < l->count; i++) r += l->item[i];` | an array behind a pointer, with a loop |
+| [log_add](examples/log_add) | `for (i = 0; i < l->cap; i++) l->buf[i] += v;` | an array behind a pointer that is written, with the command `memory` |
 | [one](examples/one) | saves `x19`, keeps a local number, restores both | the function's own stack |
 | [pick](examples/pick) | `return tab[x & 15];` | a constant table in the program file |
 | [bytesum](examples/bytesum) | one loop writes 8 bytes into an array on the stack, a second one adds them | a function that checks the stack guard of the compiler |
@@ -42,13 +43,14 @@ Fifteen complete examples of the long way are in [examples](examples). Each has 
 | [put](examples/put) | `memcpy(to, from, n); return n;` | a call of memcpy. The result is CONDITIONAL, see [chapter 13](#13-a-call-of-memcpy-memset-or-memcmp-a-conditional-result) |
 | [fill](examples/fill) | `memset(p, c, n); return n;` | the same for memset, without a letter of its own |
 
-[bytefar](examples/bytefar/False.lean) is not one of the fifteen. It is a wrong program, and the proof that the claim is false for it, see [stack-guard.md](stack-guard.md#a-wrong-program-that-the-guard-misses).
+[bytefar](examples/bytefar/False.lean) is not one of the sixteen. It is a wrong program, and the proof that the claim is false for it, see [stack-guard.md](stack-guard.md#a-wrong-program-that-the-guard-misses).
 
 Pages for one subject each:
 
 | Page | For |
 |---|---|
 | [stack-guard.md](stack-guard.md) | functions that check the stack guard of the compiler, and a wrong program that the guard misses |
+| [memory.md](memory.md) | Structs, arrays and pointers with the command `memory`: it writes the statement and proves the loads and stores. The way without it: [followed-pointer.md](followed-pointer.md) |
 | [followed-pointer.md](followed-pointer.md) | pointers and arrays whose address stands in a struct |
 | [program-data.md](program-data.md) | tables and addresses in the program file |
 | [every-run.md](every-run.md) | from "there is a run" to every run, and to calls that Linux interrupts |
@@ -184,7 +186,7 @@ A statement of your own must say all of this. What is missing must be named in t
 
 ### Pointers that are read from memory
 
-`listing` names `Works` for this, with `possible if`. How to fill it in and prove it by hand, with NULL and with stores through the pointer: [followed-pointer.md](followed-pointer.md), examples [ahead](examples/ahead) and [touch](examples/touch). If `Works` doesn't fit, write a statement of your own, as in [set_b](examples/set_b/Proof.lean), see chapter 4.
+There are two ways. You can try the command `memory`: it writes the statement and proves the loads and stores, see [memory.md](memory.md). Or do it by hand: `listing` names `Works` for this, with `possible if`. How to fill it in and prove it by hand, with NULL and with stores through the pointer: [followed-pointer.md](followed-pointer.md), examples [ahead](examples/ahead) and [touch](examples/touch). If `Works` doesn't fit, write a statement of your own, as in [set_b](examples/set_b/Proof.lean), see chapter 4.
 
 If the function writes, say also which blocks must not overlap. If a pointer may be null, or a size may be too small, and the code tests this before the load, write the condition on the memory as `test passed → ...`. Otherwise your theorem says nothing about the calls that the test is there for.
 
