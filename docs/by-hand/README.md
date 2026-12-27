@@ -477,7 +477,7 @@ It compiles your files. Then a program of its own reads only the compiled result
 
 **Look for conditions at the end of the statement, too:** a `→`, an `if`, a `match`, or an "or". `can_hold` doesn't cover them. If no call meets such a condition, the theorem says nothing behind it, and the command accepts it all the same.
 
-**Do you have an older result?** Before `can_hold`, the check also accepted theorems whose conditions no call can meet. If your `Example.lean` has no `can_hold`, run the check again before you rely on the result.
+**Do you have an older result?** Run the check again before you rely on it. Two things are often needed. If Lean refuses `Paths.lean`, the file may come from an older version: run `paths` again with the same options. If you have changed the file by hand, keep a copy first. And if `can_hold` is missing, the check prints the theorem that you have to add. Before `can_hold`, the check also accepted theorems whose conditions no call can meet.
 
 Write the letter from [the letter of draw](examples/draw/letter.md). It must have these nine points. Most of them were missing or wrong in letters of earlier agents.
 

@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Proofs by hand: clearer messages of `check`.** The warning that nobody has compared the statement with the request
+  now also stands directly above the last line. Two messages now say what you can do: if the step file comes from an
+  older version, and if the check refuses a name in your proof. What it accepts has not changed.
 - **Proofs by hand:** `check` now also names functions further down that can't come back in a recorded run, in lines
   that begin with `ATTENTION`. It does so if a statement assumes a recorded run of a called function. The result and
   the exit code are the same as before.

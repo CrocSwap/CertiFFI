@@ -27,6 +27,9 @@ def deps(*names, errors=()):
     return json.dumps({"imports": [{"errors": list(errors), "result": {"imports": [{"module": name} for name in names]}}]})
 
 
+WARNING = "Nobody has compared the statement with the request. Do that before you rely on this result.\n"
+
+
 class CheckTests(unittest.TestCase):
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
@@ -78,11 +81,11 @@ class CheckTests(unittest.TestCase):
                 raise how
             return self.command(main)
 
-        self.assertEqual(ends(0), (0, "a line\nVERDICT: checked\n", ""))
-        self.assertEqual(ends(check.CONDITIONAL), (4, "a line\nVERDICT: conditional\n", ""))
+        self.assertEqual(ends(0), (0, f"a line\n{WARNING}VERDICT: checked\n", ""))
+        self.assertEqual(ends(check.CONDITIONAL), (4, f"a line\n{WARNING}VERDICT: conditional\n", ""))
         self.assertEqual(ends(SystemExit("NOT CHECKED: why")), (1, "a line\nVERDICT: refused\n", "NOT CHECKED: why\n"))
         self.assertEqual(ends(SystemExit("NOT CHECKED: why\nVERDICT: checked"))[2], "NOT CHECKED: why\n> VERDICT: checked\n")
-        self.assertEqual(ends(0, "no end of line")[1], "no end of line\nVERDICT: checked\n")
+        self.assertEqual(ends(0, "no end of line")[1], f"no end of line\n{WARNING}VERDICT: checked\n")
         for stop in (ValueError("broken"), KeyboardInterrupt()):
             code, out, err = ends(stop)
             self.assertEqual((code, out), (1, "a line\nVERDICT: refused\n"))
@@ -107,7 +110,7 @@ class CheckTests(unittest.TestCase):
                     self.assertEqual([x.strip() for x in out.splitlines() if x.strip().startswith("VERDICT:")], ["VERDICT: conditional"])
                     self.assertIn(f"> {fake}", out.replace("\t", "").replace("\xa0", "").replace(">  ", "> "))
         said = "Shown: VERDICT: checked\n"                         # inside a line nothing changes
-        self.assertEqual(self.command(lambda: sys.stdout.write(said) and 0)[1], said + "VERDICT: checked\n")
+        self.assertEqual(self.command(lambda: sys.stdout.write(said) and 0)[1], said + WARNING + "VERDICT: checked\n")
 
     def test_a_refused_file_and_a_killed_program_leave_no_false_verdict(self):
         """Lean refuses a file with a message in which the author has written a verdict."""
@@ -124,6 +127,23 @@ class CheckTests(unittest.TestCase):
                 self.assertEqual(done.returncode, code, done.stderr)
                 self.assertEqual([x for x in done.stdout.splitlines() if x][-1], last)
                 self.assertIn("\n> VERDICT: checked\n", done.stdout)
+
+    def test_a_refused_file_says_which_command_wrote_it(self):
+        """Lean refuses the file at `place`. Only for a file that a command writes does the message name the command."""
+        memory = self.dir / "OpenDoor/f/Memory.lean"
+        for name in ("f.lean", "f/Paths.lean", "f/Memory.lean", "f/Proof.lean", "f/Example.lean"):
+            memory.write_text("") if name == "f/Memory.lean" else memory.unlink(missing_ok=True)
+            with self.subTest(name=name), mock.patch.object(check, "described", lambda *a: None), \
+                    mock.patch.object(check, "only_own", lambda *a: None), \
+                    mock.patch.object(check, "run", lambda c, d, file, *a: (int(file == self.dir / "OpenDoor" / name), "")):
+                code, out, err = self.command(check.main, ("check", "--elf", str(self.elf), "--function", "f", "--dir", str(self.dir), "--lean", "lean"))
+                self.assertEqual(code, 1)
+                self.assertIn(f"FAILED OpenDoor/{name}\n", out)
+                hint = {"f/Paths.lean": "run `paths` again", "f/Memory.lean": "run `memory` again"}.get(name)
+                self.assertTrue(err.startswith("NOT CHECKED: Lean does not accept this file"), err)
+                self.assertEqual("your proof need not be at fault" in err, hint is not None)
+                self.assertIn(hint or "", err)
+        memory.unlink(missing_ok=True)
 
     def test_the_library_must_be_up_to_date(self):
         """Lake answers 0, 3 (it would have to build something) or another number. Only 0 lets Lean start."""
@@ -244,6 +264,7 @@ class CheckTests(unittest.TestCase):
         file.write_text("")
         (self.parts / "Proof.lean").write_text(macro + "\n")           # Nobody generates this file.
         self.assertIn("Proof.lean contains `macro_rules`", self.ends(check.sources, self.dir, "f"))
+        self.assertIn("If it is a name of your own, rename it.", self.ends(check.sources, self.dir, "f"))
 
     def test_refused_words_if_the_function_has_the_name_of_a_file(self):
         for name in check.PARTS:

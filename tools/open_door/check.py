@@ -211,7 +211,8 @@ def sources(folder, name, parts=PARTS):
         # NAME.lean is compared with what `listing` writes. `paths` writes this one macro line, and only the whole line is passed over.
         text = "\n".join(line for line in file.read_text(encoding="utf-8").split("\n") if file.stem != "Paths" or line != BOUNDS)
         if file != files[0] and (word := refused(text)):
-            raise SystemExit(f"NOT CHECKED: {file.relative_to(folder)} contains `{word}`. This check refuses the word, also in a comment")
+            raise SystemExit(f"NOT CHECKED: {file.relative_to(folder)} contains `{word}`. This check refuses the word, also in a comment."
+                             " If it is a name of your own, rename it. That changes nothing in what you prove.")
     return files
 
 
@@ -755,7 +756,10 @@ def main():
         print(f"{'FAILED' if status else 'ok    '} {file.relative_to(folder)}", flush=True)
         if status:
             print(text)
-            raise SystemExit("NOT CHECKED: Lean does not accept this file")
+            writer = {"Paths": "paths", "Memory": "memory"}.get(file.stem) if file.parent != folder / "OpenDoor" else None
+            raise SystemExit("NOT CHECKED: Lean does not accept this file" + (
+                f". If `{writer}` wrote it with an older version of the library, your proof need not be at fault: run `{writer}` again"
+                " with the same options." if writer else ""))
     result = judge(command, folder, name, address, words, widths, callees, library, followed)
     if len(result.get("library", ())) != len(library):
         raise SystemExit("NOT CHECKED: the judging program did not answer for each function given with --library")
@@ -913,6 +917,8 @@ def command():
     if why is not None:
         print(FOREIGN.sub("> ", why), file=sys.stderr, flush=True)
         code = 1
+    if code in (0, CONDITIONAL):
+        print("Nobody has compared the statement with the request. Do that before you rely on this result.")
     print("VERDICT: " + {0: "checked", CONDITIONAL: "conditional", 1: "refused"}[code], flush=True)
     return code
 
