@@ -364,13 +364,18 @@ class CheckTests(unittest.TestCase):
 
     def test_every_example_shows_that_its_conditions_can_hold(self):
         found = [p.parent.name for p in (check.ROOT / "docs/by-hand/examples").glob("*/Example.lean") if "can_hold : ¬" in p.read_text(encoding="utf-8")]
-        self.assertEqual(len(found), 19)
+        self.assertEqual(len(found), 20)
         self.assertEqual(sorted(found), sorted(p.parent.name for p in (check.ROOT / "docs/by-hand/examples").glob("*/Proof.lean")))
 
     def test_the_names_of_the_claims_exist(self):
         texts = "".join(p.read_text(encoding="utf-8") for p in (check.ROOT / "CertiFFI/Card/Entry/CallSafety").glob("*.lean"))
         for name in check.ONE_RUN:
             self.assertRegex(texts, rf"(?m)^(?:noncomputable )?(?:def|structure) {name.rsplit('.', 1)[1]} ", name)
+
+    def test_the_conditions_of_signing_are_named(self):
+        for name in check.ONE_RUN:
+            self.assertEqual("QARMA3" in " ".join(check.limits(name)), name in check.SIGNED, name)
+        self.assertEqual(len(check.SIGNED), 2)
 
     def test_without_assumed_functions_nothing_is_said_of_them(self):
         for name in [*check.ONE_RUN, check.CLAIMS + "Satisfiable", check.CLAIMS + "Memory.EveryRun", "", "Mine.f"]:

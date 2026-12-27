@@ -118,7 +118,7 @@ Some Linux distributions, such as Ubuntu 24.04, build their libraries with branc
 
 If you can build the library yourself, gcc and clang leave these instructions out with `-mbranch-protection=none`. That is another program. The proof holds for it, and the library on your system stays unproved. You also give up what these instructions are for: they make it harder to take over a program through a changed return address or jump.
 
-For a proof by hand, `tools/open_door/paths.py` writes the step proofs of these three instructions. It reads programs with fixed addresses, not shared libraries. Such a proof covers runs without interruption only. For `paciasp` and `autiasp` it needs two more conditions. The tool does not check them, so name them in your letter:
+For a proof by hand, `tools/open_door/paths.py` writes the step proofs of these three instructions. It reads programs with fixed addresses. Programs and shared libraries that Linux loads at any address it reads only for functions that use nothing but their arguments, the memory that these point to, and their own stack, see [Any address](by-hand/any-address.md). Such a proof covers runs without interruption only. For `paciasp` and `autiasp` it needs two more conditions. The tool does not check them, so name them in your letter:
 
 - The chip signs with the method QARMA3, not with QARMA5 or a method of its maker, and neither the system nor the firmware stops these instructions.
 - The return address is an ordinary one: all bits above the address space of the program are 0.

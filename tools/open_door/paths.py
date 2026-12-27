@@ -40,7 +40,7 @@ from walk_gen.safety.transfer import memory  # noqa: E402
 from walk_gen.encodings import decode  # noqa: E402
 from walk_gen.render import operand  # noqa: E402
 from walk_gen.safety.compose import ENCODINGS  # noqa: E402
-from tools.open_door import check, listing, vectors  # noqa: E402
+from tools.open_door import check, listing, shifted, vectors  # noqa: E402
 
 LIMIT = 64
 
@@ -216,7 +216,10 @@ def reached(elf, name, callees, never=()):
 
 def write(elf, name, cuts, out, loose=(), callees=(), never=()):
     order, sites, gone = reached(elf, name, callees, never)
-    image = linked.load_image(elf, [*order, name], frozenset(address for _, address in gone.values()), by_hand=True, other=vectors.decode)
+    if shifted.movable(data := pathlib.Path(elf).read_bytes()):       # Such a function has no calls so far.
+        image = {name: linked._function(name, *shifted.function(data, name), {}, True, vectors.decode)}
+    else:
+        image = linked.load_image(elf, [*order, name], frozenset(address for _, address in gone.values()), by_hand=True, other=vectors.decode)
     fn = image[name]
     apart = frozenset(i for i, row in enumerate(fn.rows) if vectors.is_vector(row))
     signers = [f for f in (name, *order) if any(row.tag in SIGNING for row in image[f].rows)]
@@ -242,6 +245,8 @@ def write(elf, name, cuts, out, loose=(), callees=(), never=()):
     plan = replace(program(fn.rows, cuts, calls, frozenset(gone), left), byte_aligned_loads=loose, separate=any(moves_sp(r) or far_store(r) for r in fn.rows))
     fn = replace(fn, widths=tuple(1 if i in loose or i in apart else w for i, w in enumerate(fn.widths)))
     text = certification._paths(f"OpenDoor.{name}", "Steps", {name: fn}, {name: plan})
+    if shifted.movable(data):
+        text = anywhere(text, name, fn.pc)
     below = [c for c in order if any(map(vectors.is_vector, image[c].rows))]
     if apart or below:
         text = with_vectors(text, name, fn.rows)
@@ -252,6 +257,24 @@ def write(elf, name, cuts, out, loose=(), callees=(), never=()):
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(text, encoding="utf-8")
     return over_calls(name, sites, signers) + out_of(fn.rows, name, gone, left) + table(fn.rows, plan.paths, sites) + vector_calls(name, sites, below), target
+
+
+def anywhere(text, name, pc):
+    """The file for a function whose address Linux chooses: `image` gets the load address. The steps hold for every image already."""
+    at = f"image.{name}PC"
+    for old, new in (("CertiFFI.Card.Entry.CallSafety.LayoutPlan\n", "CertiFFI.Card.Entry.CallSafety.Anywhere\n"),
+                     (f"def image : Image := ⟨{pc:#x}⟩", f"def image (base : BitVec 64) : Image := ⟨base + {pc:#x}⟩"),
+                     (f"def accessPlan := Layout.plan (fun _ => {at})", f"def accessPlan (base : BitVec 64) := Layout.plan (fun _ => (image base).{name}PC)"),
+                     ("theorem loaded {E : Env}\n    (h : ∀ i < listing.count, E.code (site image i)",
+                      "theorem loaded {E : Env} {base : BitVec 64} (page : base.toNat % 4096 = 0) (low : base.toNat < 2^54)\n"
+                      "    (h : ∀ i < listing.count, E.code (site (image base) i)"),
+                     ("    Loaded image accessPlan E :=\n", "    Loaded (image base) (accessPlan base) E :=\n"),
+                     (f"  Layout.placed (base := fun _ => {at}) (width := fun _ => width)\n    (ts := [listing]) (by decide +kernel) (by simp) h (by decide +kernel)\n",
+                      f"  Layout.placed_moved (address := {pc:#x}) (by decide +kernel) page low h (by decide +kernel)\n")):
+        if text.count(old) != 1:
+            raise ValueError(f"the step proofs are not as expected: {text.count(old)} times {old!r}")
+        text = text.replace(old, new)
+    return text
 
 
 def with_vectors(text, name, rows):
@@ -326,7 +349,7 @@ def closest(rows, loose=(), never=(), library=()):
     if any(vectors.is_vector(row) for row in rows):
         return "clear8" if any(vectors.is_constant(row) for row in rows) else "copy4"
     if any(row.tag in SIGNING for row in rows):                     # Its claim needs two more conditions, whatever else it does.
-        return "room"
+        return "unset" if other else "room"
     if "__stack_chk_fail" in never:
         return "bytesum"
     if library:
@@ -379,6 +402,8 @@ def main():
     print("\n".join(lines))
     print(f"wrote {target}\nprogram file sha256 {hashlib.sha256(opts.elf.read_bytes()).hexdigest()}\n"
           "These are step proofs, not a pass. What the function should do, and the proof of it, are still to be written.")
+    if shifted.movable(opts.elf.read_bytes()):
+        print(shifted.HOW)
     rows, _ = listing.rows_of(opts.function, listing.read(opts.elf, opts.function)[2])
     print(go_on(rows, opts.elf, opts.function, opts.out, opts.any_address, opts.callee, opts.never,
                 assumed_calls(opts.elf, opts.function, opts.cut, opts.callee, opts.never),

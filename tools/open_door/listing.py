@@ -24,7 +24,7 @@ from ..walk_gen.render import cases
 from ..walk_gen.safety import linked, loader
 from ..walk_gen.safety.compose import BY_HAND, ENCODINGS, SIGNING, Gap, step_at
 from ..walk_gen.safety.loop_memory import OPEN_FRAME
-from . import vectors
+from . import shifted, vectors
 from .vectors import entry_of, is_store, is_vector, memory, operand
 
 SCHEMA = 2
@@ -39,6 +39,8 @@ def read(path, name):
     """The digest of the file, the address of the function, its words, and the names at other addresses."""
     linked._ident(name)
     data = Path(path).read_bytes()
+    if shifted.movable(data):      # Linux chooses the address. The number here is the one in the file.
+        return sha256(data).hexdigest(), *shifted.function(data, name), {}
     sections, segments = linked._tables(data)
     names = {}
     found = linked._symbols(data, sections, {name}, names)
@@ -411,11 +413,14 @@ def any_address(rows, chosen):
     return frozenset(chosen)
 
 
-def lean(name, pc, words, rows, digest, loose=frozenset()):
+def lean(name, pc, words, rows, digest, loose=frozenset(), moved=False):
     """One Lean module: `listing`, `code` and what the kernel can check about them alone."""
     widths = [1 if i in loose or is_vector(row) or (access := memory(row)) is None else 16 if row.tag == "stpPre" else access[1] for i, row in enumerate(rows)]
     chain = "".join(f"if i = {i} then {w} else " for i, w in enumerate(widths) if w != 1)
     alignment = "theorem aligned : code.aligned = true := by decide +kernel"
+    if moved:
+        alignment = """theorem aligned (base : BitVec 64) : (code base).aligned = true :=
+  (by decide +kernel : ((List.range listing.count).all fun i => width i == Claim.align (listing.op i)) = true)"""
     if loose:
         alignment = f"""/-- Nothing is said about the alignment of the loads at the instructions {sorted(loose)}. Every other access has the
 alignment of the library, so `code.aligned` does not hold. -/
@@ -432,7 +437,7 @@ Nothing in this file proves that the program file holds these words. Compare the
 -/
 module
 public import CertiFFI.Card.Entry.CallSafety.LayoutPlan
-public import CertiFFI.Card.Entry.CallSafety.Claim
+public import CertiFFI.Card.Entry.CallSafety.{"Anywhere" if moved else "Claim"}
 
 @[expose] public noncomputable section
 namespace OpenDoor.{lean_name(name)}
@@ -454,8 +459,8 @@ def listing : Listing.Text where
 /-- The alignment of each access to data, in bytes. -/
 def width ({"i" if chain else "_"} : Nat) : Nat := {chain}1
 
-/-- What the claim texts call the code of the function. -/
-def code : Claim.Code := ⟨{pc:#x}, listing, width⟩
+/-- What the claim texts call the code of the function.{" Linux moves the whole file by `base`." if moved else ""} -/
+def code{" (base : BitVec 64)" if moved else ""} : Claim.Code := ⟨{"base + " if moved else ""}{pc:#x}, listing, width⟩
 
 /-- The instructions above are these words. -/
 theorem words : (List.range listing.count).map listing.words = [{", ".join(f"{w:#010x}" for w in words)}] := by
@@ -463,17 +468,30 @@ theorem words : (List.range listing.count).map listing.words = [{", ".join(f"{w:
 
 {alignment}
 
-/-- An access plan that fits this function alone. -/
-def accessPlan := Layout.plan (fun _ => code.pc) (fun _ => width) [listing]
-
-theorem loaded {{E : Env}} (h : ∀ i < listing.count, E.code (Layout.pc code.pc listing i) (listing.words i)) :
-    Layout.Placed accessPlan E code.pc listing width :=
-  Layout.placed (base := fun _ => code.pc) (width := fun _ => width)
-    (ts := [listing]) (by decide +kernel) (by simp) h (by decide +kernel)
+{placed(pc, moved)}
 
 end OpenDoor.{lean_name(name)}
 end
 """
+
+
+def placed(pc, moved):
+    """The access plan of the listing, and that the loaded function fits it."""
+    if not moved:
+        return """/-- An access plan that fits this function alone. -/
+def accessPlan := Layout.plan (fun _ => code.pc) (fun _ => width) [listing]
+
+theorem loaded {E : Env} (h : ∀ i < listing.count, E.code (Layout.pc code.pc listing i) (listing.words i)) :
+    Layout.Placed accessPlan E code.pc listing width :=
+  Layout.placed (base := fun _ => code.pc) (width := fun _ => width)
+    (ts := [listing]) (by decide +kernel) (by simp) h (by decide +kernel)"""
+    return f"""/-- An access plan that fits this function alone. -/
+def accessPlan (base : BitVec 64) := Layout.plan (fun _ => (code base).pc) (fun _ => width) [listing]
+
+theorem loaded {{E : Env}} {{base : BitVec 64}} (page : base.toNat % 4096 = 0) (low : base.toNat < 2^54)
+    (h : ∀ i < listing.count, E.code (Layout.pc (code base).pc listing i) (listing.words i)) :
+    Layout.Placed (accessPlan base) E (code base).pc listing width :=
+  Layout.placed_moved (address := {pc:#x}) (by decide +kernel) page low h (by decide +kernel)"""
 
 
 def register(r):
@@ -519,7 +537,7 @@ def describe(path, name, loose=()):
         calls=called([(False, f.calls), (True, f.tails)]),
         accesses=[dict(index=a["index"], store=a["store"], address_from=sorted(a["source"])) for a in f.accesses],
         forms=forms(f), lean=f"{name}.lean")
-    return report, lean(name, pc, words, rows, digest, loose)
+    return report, lean(name, pc, words, rows, digest, loose, shifted.movable(Path(path).read_bytes()))
 
 
 WITH_CALLEE = " With --callee the check accepts only the eight claims named in chapter 11, not a statement of your own."
@@ -599,6 +617,8 @@ def main(argv=None):
         print(f"No Lean text, for the reasons above. Written: {here}.json")
         return 1
     print(f"Written: {here}.lean and {here}.json")
+    if shifted.movable(Path(args.elf).read_bytes()):
+        print(shifted.HOW)
     print("\n".join(["This is a reading aid. Nothing is proved.", *go_on(report, library(args.elf, args.function))]))
     return 0
 

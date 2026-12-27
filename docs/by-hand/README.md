@@ -22,7 +22,7 @@ This handbook is for an AI agent, or a person, who has a compiled function that 
 | Check and report | 11 | a line `CHECKED, NOT A PASS` and a letter |
 | Lean is stuck | 12 | |
 
-Nineteen complete examples of the long way are in [examples](examples). Each has a proof and an example state, and all but `fill` have a letter. Lean has checked all of them. The results of `put` and `fill` are CONDITIONAL, see chapter 13.
+Twenty complete examples of the long way are in [examples](examples). Each has a proof and an example state, and all but `fill` have a letter. Lean has checked all of them. The results of `put` and `fill` are CONDITIONAL, see chapter 13.
 
 | Example | Code | Shows |
 |---|---|---|
@@ -40,13 +40,14 @@ Nineteen complete examples of the long way are in [examples](examples). Each has
 | [pick](examples/pick) | `return tab[x & 15];` | a constant table in the program file |
 | [bytesum](examples/bytesum) | one loop writes 8 bytes into an array on the stack, a second one adds them | a function that checks the stack guard of the compiler |
 | [room](examples/room) | `return n + (n >> 3) + 13;`, compiled with branch protection ([signed.c](examples/signed.c)) | `paciasp` and `autiasp`, a stack frame, and a statement with two more conditions. Read [Branch protection](../MATRIX.md#branch-protection) first |
+| [unset](examples/unset) | `return t->id == -1;` ([unset.c](examples/unset.c)) | a program that Linux loads at any address, see [any-address.md](any-address.md), and a pointer in a function that signs its return address |
 | [copy4](examples/copy4) | `*to = *from;` for a struct of 32 bytes | a copy through vector registers, see [vector-registers.md](vector-registers.md) |
 | [clear8](examples/clear8) | `*p = (struct eight){0};` for a struct of 64 bytes ([clear.c](examples/clear.c)) | a struct that is cleared through a vector register, see [vector-registers.md](vector-registers.md) |
 | [copy4_ok](examples/copy4_ok) | `copy4(to, from); return 0;` | a function that calls another one, here one with vector registers, see [vector-registers.md](vector-registers.md) |
 | [put](examples/put) | `memcpy(to, from, n); return n;` | a call of memcpy. The result is CONDITIONAL, see [chapter 13](#13-a-call-of-memcpy-memset-or-memcmp-a-conditional-result) |
 | [fill](examples/fill) | `memset(p, c, n); return n;` | the same for memset, without a letter of its own |
 
-[bytefar](examples/bytefar/False.lean) is not one of the nineteen. It is a wrong program, and the proof that the claim is false for it, see [stack-guard.md](stack-guard.md#a-wrong-program-that-the-guard-misses).
+[bytefar](examples/bytefar/False.lean) is not one of the twenty. It is a wrong program, and the proof that the claim is false for it, see [stack-guard.md](stack-guard.md#a-wrong-program-that-the-guard-misses).
 
 Pages for one subject each:
 
@@ -57,6 +58,7 @@ Pages for one subject each:
 | [followed-pointer.md](followed-pointer.md) | pointers and arrays whose address stands in a struct |
 | [program-data.md](program-data.md) | tables and addresses in the program file |
 | [vector-registers.md](vector-registers.md) | functions that load or store vector registers, or clear memory through them |
+| [any-address.md](any-address.md) | programs and shared libraries that Linux loads at any address |
 | [every-run.md](every-run.md) | from "there is a run" to every run, and to calls that Linux interrupts |
 | [single-steps.md](single-steps.md) | one proved step for each instruction |
 | [slow-proofs.md](slow-proofs.md) | Lean needs minutes, or does not come to an end |
@@ -73,7 +75,7 @@ For a function that writes one struct the tool can answer `PROVISIONAL`, with ex
 If it refuses, **read the reason first.** There are two kinds.
 
 - **A gap:** no `certify` line fits, or the message says that this kind of code isn't supported. Example: `scalar code with a loop needs a loop clause`. Go on with chapter 2: for a function on numbers it ends in a real pass. Take the long way only if chapter 2 doesn't fit.
-- **A protection:** the refusal is there to protect the person. Examples: a constant that doesn't fit its type, a program that is loaded at a random address, code that is writable or shares a page with other data, a function below 0x8000. **Never go around these by hand.** Change the program, or stop and say why. The branch protection that compilers add (`paciasp`, `autiasp`, `bti`) is not meant here: that refusal is a gap, see [Branch protection](../MATRIX.md#branch-protection).
+- **A protection:** the refusal is there to protect the person. Examples: a constant that doesn't fit its type, code that is writable or shares a page with other data, a function below 0x8000. **Never go around these by hand.** Change the program, or stop and say why. The branch protection that compilers add (`paciasp`, `autiasp`, `bti`) is not meant here: that refusal is a gap, see [Branch protection](../MATRIX.md#branch-protection). A program without a fixed address is a gap, too, for functions that use nothing but their arguments, the memory that these point to, and their own stack: see [any-address.md](any-address.md).
 
 Don't change a check in the tool or in the library. If a command below refuses your function, don't stop at once: go through [Before you stop](#before-you-stop).
 

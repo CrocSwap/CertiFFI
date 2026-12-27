@@ -104,13 +104,18 @@ def refused(text):
 HEAD = re.compile(r"\s*(?:(?:module|prelude)\b|(?:public\s+)?(?:meta\s+)?import\s+(?:all\s+)?((?:«[^»]*»|[\w.'!?])+))")
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
-from tools.open_door import listing, vectors  # noqa: E402
+from tools.open_door import listing, shifted, vectors  # noqa: E402
 from tools.walk_gen.encodings import PROTECTION  # noqa: E402
 from tools.walk_gen.safety.certification import BOUNDS  # noqa: E402
 
 
 def function(data, name):
     """Address and 32-bit words of one function, read with the standard library only (ELF64, little-endian)."""
+    if shifted.movable(data):
+        try:
+            return shifted.function(data, name)
+        except ValueError as why:
+            raise SystemExit(f"ERROR: {why}") from None
     if data[:6] != b"\x7fELF\x02\x01" or struct.unpack_from("<HH", data, 16) != (2, 183):
         raise SystemExit("ERROR: not a little-endian ELF64 program for AArch64 with fixed addresses")
     start, = struct.unpack_from("<Q", data, 40)
@@ -278,7 +283,8 @@ CLAIMS = "CertiFFI.Card.Entry.CallSafety.Claim."
 ONE_RUN = frozenset(CLAIMS + n for n in (
     "Scalar", "Exact", "Frame", "Calls", "Array", "ArrayLoop", "NumberLoop", "Tables", "TwoArrays", "Search", "SearchTwo", "Records",
     "InPlace", "Writes", "Updates", "Overlap", "ArrayCalls", "ReadsBlocks", "Memory.Works", "Memory.Chained", "Memory.Certified", "Guarded",
-    "Memory.WorksVector", "Memory.CertifiedVector"))
+    "Memory.WorksVector", "Memory.CertifiedVector", "FrameSigned", "Memory.WorksSigned"))
+SIGNED = frozenset(CLAIMS + n for n in ("FrameSigned", "Memory.WorksSigned"))
 VECTOR = frozenset(CLAIMS + n for n in ("Memory.WorksVector", "Memory.CertifiedVector"))
 RESULTS = ("none", "integer", "pointer")
 
@@ -348,7 +354,10 @@ def limits(claim, assumed=(), shown=False):
         "- No interrupt is waiting when the function starts, and no debugger is active.",
         "- The code is in memory at its address, with exactly the bytes in the file. All pages that the call uses are in memory "
         "when it begins, and those that it writes are writable.",
-        "- No other thread, other process, signal handler or device changes the code, or memory that the function reads or writes."]
+        "- No other thread, other process, signal handler or device changes the code, or memory that the function reads or writes."] + (
+        ["- The function signs its return address. The chip signs with the method QARMA3, not with QARMA5 or a method of its maker, and neither the "
+         "system nor the firmware stops these instructions. Read \"Branch protection\" in docs/MATRIX.md.",
+         "- The return address is an ordinary one: all bits above the address space of the program are 0."] if claim in SIGNED else [])
 
 
 def register_lines(data, names):
@@ -662,13 +671,35 @@ def data_line(elf, name):
     return f"The code takes addresses in the program file ({where}). No data bytes were compared."
 
 
-def judge(command, folder, name, address, words, widths, callees=(), library={}, followed={}):
+def landing_lines(data):
+    """The first lines of the answer if the file is built for BTI."""
+    if not shifted.movable(data) or not shifted.File(data).bti:
+        return []
+    return ["WHICH CALLS THIS COVERS: only a direct call (BL). This file is built for BTI, so Linux guards the pages of its code. For a call through a "
+            "function pointer or through the loader's table (PLT) this result says NOTHING. That is how other files usually call a function of a shared library."]
+
+
+def moved_lines(data, name, address):
+    """What is said and trusted besides, if Linux chooses the address of the file."""
+    if not shifted.movable(data):
+        return []
+    loader = shifted.File(data).loader
+    return [f"FOR EVERY LOAD ADDRESS. Linux chooses where this file lies. The statement holds for every distance `base` that is a multiple of 4096 and below 2^54; "
+            f"Linux places programs far below that. {address:#x} is the address in the file, and in memory it is base + {address:#x}.",
+            f"TRUSTED FOR THIS, not proved: {shifted.TRUST}",
+            (f"The file names the loader {loader}." if loader else "The file names no loader. A library is loaded by the loader of the program that uses it, and in a static program the start code of the program itself does this work.")
+            + f" If Linux starts another loader, if the loader takes another library of the same name, or if another file takes over the name {name}, a call can run other code, and this result is not about it.",
+            "Example.can_hold shows that the conditions can hold for ONE load address, 0x10000000, which this script chose. By the same example they can hold for nearly every load address. That is an argument on paper, not proved in Lean."]
+
+
+def judge(command, folder, name, address, words, widths, callees=(), library={}, followed={}, moved=False):
     if found := strangers(folder):
         raise SystemExit(f"NOT CHECKED: {found[0]} is a compiled file outside OpenDoor/. Remove it")
     more = [f"{c}:{a}:{','.join(map(str, ws))}:{','.join(map(str, xs))}:"
             + ("proved" if p else "assumed:{}:{}:{}".format(*(",".join(map(str, x)) for x in followed[c][:2]), "data" if followed[c][2] else "no-data"))
             for c, a, ws, xs, p in callees]
     more += [f"library:{contract}:{at}:{','.join(str(address + 4 * i) for i in sites)}" for contract, at, _, sites in library.values()]
+    more += ["anywhere"] if moved else []
     status, text = run([*command, "--run"], folder, ROOT / "tools/open_door/judge.lean", name, str(folder), str(address),
                        ",".join(map(str, words)), ",".join(map(str, widths)), *more)
     try:
@@ -707,9 +738,14 @@ def main():
             raise SystemExit(f"ERROR: --callee or --assumed {c}: letters, digits and _ only, once, and not the function itself")
     # The order of paths: what each one reaches comes before it.
     from tools.open_door import paths
+    moved = shifted.movable(data)
+    if moved and (names or opts.library or opts.never):
+        raise SystemExit("ERROR: --callee, --assumed, --library and --never are not supported yet for a file that is loaded at any address")
     try:
-        listing.linked._tables(data)
+        shifted.File(data) if moved else listing.linked._tables(data)
     except ValueError as why:
+        if moved:
+            raise SystemExit(f"ERROR: {why}") from None
         raise SystemExit(f"ERROR: {why}. This check reads only a program with fixed addresses and without the loader. Link it with -static -no-pie") from None
     followed = follow(opts.elf, opts.assumed, names, opts.never)
     order, _, gone = paths.reached(opts.elf, name, names, opts.never)
@@ -760,7 +796,7 @@ def main():
             raise SystemExit("NOT CHECKED: Lean does not accept this file" + (
                 f". If `{writer}` wrote it with an older version of the library, your proof need not be at fault: run `{writer}` again"
                 " with the same options." if writer else ""))
-    result = judge(command, folder, name, address, words, widths, callees, library, followed)
+    result = judge(command, folder, name, address, words, widths, callees, library, followed, moved)
     if len(result.get("library", ())) != len(library):
         raise SystemExit("NOT CHECKED: the judging program did not answer for each function given with --library")
     own = own_assumptions(opts.elf, name, result.get("own", []), gone, opts.never, through_registers(data, name))
@@ -769,6 +805,8 @@ def main():
     false = f"Nobody has proved {'these assumptions. If one of them' if several else 'this assumption. If it'} is false, this result says NOTHING."
     if result["claim"] in VECTOR and not opts.result:
         ask_for_result(name, used)
+    for line in landing_lines(data):
+        print(f"\n{line}")
     print(f"\nTHE STATEMENT, OpenDoor.{name}.result:\n{result['statement']}")
     definitions = result["definitions"]
     for fn, said in memories.items():
@@ -828,7 +866,7 @@ def main():
                "is assumed below." if own else "\nCHECKED, NOT A PASS: a new kernel accepts the proof of the statement above.")
               + " Nobody has compared the statement with the request.\n" + "".join(x + "\n" for x in own) + f"{claim}\nThe statement names OpenDoor.{name}.code. The kernel has compared this code with the "
               f"{len(words)} instructions at {address:#x} that this script read from the program file, sha256 {hashlib.sha256(data).hexdigest()}.")
-        for line in register_lines(data, [name]):
+        for line in [*moved_lines(data, name, address), *register_lines(data, [name])]:
             print(line)
     else:
         if result.get("assumed"):

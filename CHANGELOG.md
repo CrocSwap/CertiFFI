@@ -19,6 +19,14 @@
   without an assumption, so a script saw no difference. The last line of the output is new, too: `VERDICT: checked`,
   `VERDICT: conditional` or `VERDICT: refused`. If you have a script that goes on only after code 0, it now stops at a
   conditional result.
+- **Proofs by hand: programs and libraries that Linux loads at any address.** Most installed programs are of this kind.
+  Until now `listing`, `paths` and `check` refused them. Now they read them, for functions that use nothing but their
+  arguments, the memory that these point to, and their own stack. The theorem holds for every load address. Few
+  functions are of this kind: in `bash` 68 of the 1,671 that the file names. Three claim texts are new: `Anywhere` says
+  it for every load address, and `FrameSigned` and `WorksSigned` are for functions that sign their return address, as
+  most functions of Ubuntu packages do. If a file is built for BTI, only direct calls are covered. One thing is trusted
+  in addition: what Linux and the loader do with the file. `check` says it in its answer. `certify` still refuses these
+  programs, so there is no pass. A new page of the handbook shows the way, with the example `unset`.
 - **Proofs by hand: functions that use vector registers.** Compilers often copy a struct through vector registers.
   Before, the commands for proofs by hand could not handle such a function. The new claim `WorksVector` allows it, for
   functions that use these registers only to load and store data. It demands more of the caller and promises less: the

@@ -418,7 +418,8 @@ class OpenDoorTests(unittest.TestCase):
         "sum": (0xB9400803, 0x34000143, 0xF9400001, 0xD2800000, 0x8B234823, NOP, 0xB8404422, 0x8B020000, 0xEB03003F, 0x54FFFFA1, RET,
                 0xD2800000, RET),
         "one": (0xF81E0FF3, 0x8B010013, 0xF9000FE0, 0xF9400FE0, 0xCB000260, 0xF84207F3, RET),
-        "room": (0xD503233F, 0xA9BF7BFD, 0xA8C17BFD, 0xD50323BF, RET)}      # paciasp; stp; ldp; autiasp; ret
+        "room": (0xD503233F, 0xA9BF7BFD, 0xA8C17BFD, 0xD50323BF, RET),      # paciasp; stp; ldp; autiasp; ret
+        "unset": (0xD503233F, 0xA9BF7BFD, 0x910003FD, 0xF9400000, 0xA8C17BFD, 0xD50323BF, 0xB100041F, 0x1A9F17E0, RET)}
 
     def test_each_finished_example_is_closest_to_itself(self):
         for name, words in self.EXAMPLES.items():
