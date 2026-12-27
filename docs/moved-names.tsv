@@ -1,4 +1,4 @@
-# Names that moved to IsaWitness: the old name and the new one. Private names and names that Lean makes are left out.
+# Names that moved to IsaWitness or OSWitness: the old name and the new one. Private names and names that Lean makes are left out.
 # Only the names changed, with one exception: seven facts in CertiFFI/Card/Rules/Release/Export/SveV1Closed.lean
 # (the six facts arch_ArchFacts_* that are still in this file, and arch_Fetch_Receipt_Lo32_Open) kept their name and text,
 # but Lean now fills a hidden argument of the statement with another proof of the same thing. Lean accepts the old and the new statement as equal by rfl.

@@ -52,6 +52,10 @@
   `IsaWitness.Release.Export.KitMem.Untagged`. More than 300 files moved, too. If your proof imports one that is
   gone, import the file from IsaWitness; most are in `IsaWitness/Release/Export`, some with `Facts` at the end of the
   name. What a pass means does not change.
+- **Some more names moved, to OSWitness.** 95 names of facts and definitions about Linux and about the start of a
+  program now come from OSWitness. They stand in the same list, [docs/moved-names.tsv](docs/moved-names.tsv). If a proof
+  by hand of yours names one of them, write the new name, and import the file from OSWitness: `CertiFFI.Deploy.Seccomp`,
+  for example, is now `OSWitness.Linux.Seccomp`. Their content does not change.
 - **More functions now pass within the same limits.** In our measurements we allowed 15 minutes for each run of Lean,
   of which a function needs several, and 15 GB of memory. Nine functions now pass that did not before, with the same
   models. Four are from OpenSSL and libsecp256k1; three of these had run out of time, for example
