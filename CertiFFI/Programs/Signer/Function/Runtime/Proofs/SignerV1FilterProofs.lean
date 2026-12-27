@@ -75,7 +75,7 @@ private theorem s9 (nr : Nat) (args : Fin 6 → BitVec 64) (f acc : Nat) :
 
 private theorem s10 (nr : Nat) (args : Fin 6 → BitVec 64) (f acc : Nat) :
     OSWitness.Linux.Seccomp.run v1Prog OSWitness.Linux.Seccomp.archAarch64 nr args (f + 1) 10 acc =
-      .killProcess := by
+      2147483648 := by
   simp [OSWitness.Linux.Seccomp.run, v1Prog, OSWitness.Linux.Seccomp.loadAbs, OSWitness.Linux.Seccomp.retAction, lo, hi, OSWitness.Linux.Seccomp.archAarch64]
 
 private theorem s11 (nr : Nat) (args : Fin 6 → BitVec 64) (f acc : Nat) :
@@ -324,7 +324,7 @@ private theorem s54 (nr : Nat) (args : Fin 6 → BitVec 64) (f acc : Nat) :
 
 private theorem s55 (nr : Nat) (args : Fin 6 → BitVec 64) (f acc : Nat) :
     OSWitness.Linux.Seccomp.run v1Prog OSWitness.Linux.Seccomp.archAarch64 nr args (f + 1) 55 acc =
-      .allow := by
+      2147418112 := by
   simp [OSWitness.Linux.Seccomp.run, v1Prog, OSWitness.Linux.Seccomp.loadAbs, OSWitness.Linux.Seccomp.retAction, lo, hi, OSWitness.Linux.Seccomp.archAarch64]
 
 private theorem s56 (nr : Nat) (args : Fin 6 → BitVec 64) (f acc : Nat) :
@@ -468,7 +468,7 @@ private theorem s80 (nr : Nat) (args : Fin 6 → BitVec 64) (f acc : Nat) :
 
 private theorem s81 (nr : Nat) (args : Fin 6 → BitVec 64) (f acc : Nat) :
     OSWitness.Linux.Seccomp.run v1Prog OSWitness.Linux.Seccomp.archAarch64 nr args (f + 1) 81 acc =
-      .allow := by
+      2147418112 := by
   simp [OSWitness.Linux.Seccomp.run, v1Prog, OSWitness.Linux.Seccomp.loadAbs, OSWitness.Linux.Seccomp.retAction, lo, hi, OSWitness.Linux.Seccomp.archAarch64]
 
 private theorem s82 (nr : Nat) (args : Fin 6 → BitVec 64) (f acc : Nat) :
@@ -506,7 +506,7 @@ private theorem s87 (nr : Nat) (args : Fin 6 → BitVec 64) (f acc : Nat) :
 
 private theorem s88 (nr : Nat) (args : Fin 6 → BitVec 64) (f acc : Nat) :
     OSWitness.Linux.Seccomp.run v1Prog OSWitness.Linux.Seccomp.archAarch64 nr args (f + 1) 88 acc =
-      .allow := by
+      2147418112 := by
   simp [OSWitness.Linux.Seccomp.run, v1Prog, OSWitness.Linux.Seccomp.loadAbs, OSWitness.Linux.Seccomp.retAction, lo, hi, OSWitness.Linux.Seccomp.archAarch64]
 
 private theorem s89 (nr : Nat) (args : Fin 6 → BitVec 64) (f acc : Nat) :
@@ -566,24 +566,32 @@ private theorem s98 (nr : Nat) (args : Fin 6 → BitVec 64) (f acc : Nat) :
 
 private theorem s99 (nr : Nat) (args : Fin 6 → BitVec 64) (f acc : Nat) :
     OSWitness.Linux.Seccomp.run v1Prog OSWitness.Linux.Seccomp.archAarch64 nr args (f + 1) 99 acc =
-      .allow := by
+      2147418112 := by
   simp [OSWitness.Linux.Seccomp.run, v1Prog, OSWitness.Linux.Seccomp.loadAbs, OSWitness.Linux.Seccomp.retAction, lo, hi, OSWitness.Linux.Seccomp.archAarch64]
 
 private theorem s100 (nr : Nat) (args : Fin 6 → BitVec 64) (f acc : Nat) :
     OSWitness.Linux.Seccomp.run v1Prog OSWitness.Linux.Seccomp.archAarch64 nr args (f + 1) 100 acc =
-      .allow := by
+      2147418112 := by
   simp [OSWitness.Linux.Seccomp.run, v1Prog, OSWitness.Linux.Seccomp.loadAbs, OSWitness.Linux.Seccomp.retAction, lo, hi, OSWitness.Linux.Seccomp.archAarch64]
 
 private theorem s101 (nr : Nat) (args : Fin 6 → BitVec 64) (f acc : Nat) :
     OSWitness.Linux.Seccomp.run v1Prog OSWitness.Linux.Seccomp.archAarch64 nr args (f + 1) 101 acc =
-      .killProcess := by
+      2147483648 := by
   simp [OSWitness.Linux.Seccomp.run, v1Prog, OSWitness.Linux.Seccomp.loadAbs, OSWitness.Linux.Seccomp.retAction, lo, hi, OSWitness.Linux.Seccomp.archAarch64]
+
+/-- `SECCOMP_RET_ALLOW`. -/
+private theorem allow1 : OSWitness.Linux.Seccomp.retAction 2147418112 = .allow := by
+  simp [OSWitness.Linux.Seccomp.retAction, OSWitness.Linux.Seccomp.actionOf]
+
+/-- `SECCOMP_RET_KILL_PROCESS`. -/
+private theorem kill1 : OSWitness.Linux.Seccomp.retAction 2147483648 = .killProcess := by
+  simp [OSWitness.Linux.Seccomp.retAction, OSWitness.Linux.Seccomp.actionOf]
 
 set_option maxRecDepth 20000 in
 /-- The v1 program's decision is `v1Act`, for every syscall and argument. -/
 theorem v1Prog_eval (nr : Nat) (args : Fin 6 → BitVec 64) :
     OSWitness.Linux.Seccomp.eval v1Prog OSWitness.Linux.Seccomp.archAarch64 nr args = v1Act nr args := by
-  show OSWitness.Linux.Seccomp.run v1Prog OSWitness.Linux.Seccomp.archAarch64 nr args (101 + 1) 0 0 = _
+  show OSWitness.Linux.Seccomp.retAction (OSWitness.Linux.Seccomp.run v1Prog OSWitness.Linux.Seccomp.archAarch64 nr args (101 + 1) 0 0) = _
   simp only [
     s0, s1, s2, s3, s4, s5, s6, s7, s8, s9, s10, s11, s12, s13, s14, s15, s16, s17, s18, s19,
     s20, s21, s22, s23, s24, s25, s26, s27, s28, s29, s30, s31, s32, s33, s34, s35, s36, s37,
@@ -591,16 +599,16 @@ theorem v1Prog_eval (nr : Nat) (args : Fin 6 → BitVec 64) :
     s56, s57, s58, s59, s60, s61, s62, s63, s64, s65, s66, s67, s68, s69, s70, s71, s72, s73,
     s74, s75, s76, s77, s78, s79, s80, s81, s82, s83, s84, s85, s86, s87, s88, s89, s90, s91,
     s92, s93, s94, s95, s96, s97, s98, s99, s100, s101]
-  simp only [v1Act, ↓reduceIte]
+  simp only [v1Act, apply_ite OSWitness.Linux.Seccomp.retAction, allow1, kill1, ↓reduceIte]
 
 /-- With the v1 filter installed (alone), the decision is `v1Act`. -/
 theorem seccompFa_v1 (nr : Nat) (args : Fin 6 → BitVec 64) :
     OSWitness.Linux.Seccomp.seccompFa [v1Prog] nr args = v1Act nr args := by
-  simp only [OSWitness.Linux.Seccomp.seccompFa, List.foldl, v1Prog_eval, OSWitness.Linux.Seccomp.worse]
-  cases v1Act nr args <;> rfl
+  rw [OSWitness.Linux.Seccomp.seccompFa_one, v1Prog_eval]
 
 /-- With no filter installed, every call is allowed. -/
 theorem seccompFa_nil (nr : Nat) (args : Fin 6 → BitVec 64) :
-    OSWitness.Linux.Seccomp.seccompFa [] nr args = .allow := rfl
+    OSWitness.Linux.Seccomp.seccompFa [] nr args = .allow := by
+  simp [OSWitness.Linux.Seccomp.seccompFa, OSWitness.Linux.Seccomp.answer, OSWitness.Linux.Seccomp.retAction, OSWitness.Linux.Seccomp.actionOf, OSWitness.Linux.Seccomp.allowWord]
 
 end CertiFFI.Programs.Signer.Runtime.SignerV1Filter
