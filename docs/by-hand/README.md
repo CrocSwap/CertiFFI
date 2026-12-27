@@ -22,7 +22,7 @@ This handbook is for an AI agent, or a person, who has a compiled function that 
 | Check and report | 11 | a line `CHECKED, NOT A PASS` and a letter |
 | Lean is stuck | 12 | |
 
-Seventeen complete examples of the long way are in [examples](examples). Each has a proof and an example state, and all but `fill` have a letter. Lean has checked all of them. The results of `put` and `fill` are CONDITIONAL, see chapter 13.
+Eighteen complete examples of the long way are in [examples](examples). Each has a proof and an example state, and all but `fill` have a letter. Lean has checked all of them. The results of `put` and `fill` are CONDITIONAL, see chapter 13.
 
 | Example | Code | Shows |
 |---|---|---|
@@ -41,10 +41,11 @@ Seventeen complete examples of the long way are in [examples](examples). Each ha
 | [bytesum](examples/bytesum) | one loop writes 8 bytes into an array on the stack, a second one adds them | a function that checks the stack guard of the compiler |
 | [room](examples/room) | `return n + (n >> 3) + 13;`, compiled with branch protection ([signed.c](examples/signed.c)) | `paciasp` and `autiasp`, a stack frame, and a statement with two more conditions. Read [Branch protection](../MATRIX.md#branch-protection) first |
 | [copy4](examples/copy4) | `*to = *from;` for a struct of 32 bytes | a copy through vector registers, see [vector-registers.md](vector-registers.md) |
+| [copy4_ok](examples/copy4_ok) | `copy4(to, from); return 0;` | a function that calls another one, here one with vector registers, see [vector-registers.md](vector-registers.md) |
 | [put](examples/put) | `memcpy(to, from, n); return n;` | a call of memcpy. The result is CONDITIONAL, see [chapter 13](#13-a-call-of-memcpy-memset-or-memcmp-a-conditional-result) |
 | [fill](examples/fill) | `memset(p, c, n); return n;` | the same for memset, without a letter of its own |
 
-[bytefar](examples/bytefar/False.lean) is not one of the seventeen. It is a wrong program, and the proof that the claim is false for it, see [stack-guard.md](stack-guard.md#a-wrong-program-that-the-guard-misses).
+[bytefar](examples/bytefar/False.lean) is not one of the eighteen. It is a wrong program, and the proof that the claim is false for it, see [stack-guard.md](stack-guard.md#a-wrong-program-that-the-guard-misses).
 
 Pages for one subject each:
 

@@ -748,7 +748,8 @@ unsafe def judge (name : String) (dir : System.FilePath) (address : Nat) (words 
     for n in reached new stmt compared do
       let some ci := new[n]? | continue
       if !compared.contains n && (← isCode env ci.type) then
-        fail s!"the statement of {what} uses the code {n}, which was not compared with the program file. Give its function with --callee"
+        fail <| s!"the statement of {what} uses the code {n}, which was not compared with the program file. Give its function with --callee. "
+          ++ s!"If {n} is only a name of your own for one of {compared}, write the name from this list in its place"
       -- A code of the library is no code of this program file either.
       for m in ci.type.getUsedConstants ++ ((ci.value? (allowOpaque := true)).elim #[] (·.getUsedConstants)) do
         if new.contains m || compared.contains m then continue

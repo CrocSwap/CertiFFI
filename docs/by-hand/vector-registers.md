@@ -26,14 +26,16 @@ SimdRecord.Contract.lift l keeps (fun _ l => path0.body l good det s P t) v
 
 **Calls.** As a rule, `Works` can't be proved for a function that calls one with only `WorksVector`. It needs `WorksVector`, too, and so does every caller above it. A function that itself loads or stores a vector register can't be given with `--assumed` yet: prove it, and give it with `--callee`.
 
-**The step of the call** is `PathCall.callWorksVector`. We have no finished example of such a caller yet. We have only tried that the parts fit, for a function that saves x29 and x30, calls `copy4` and returns 7. The order was:
+**A caller, step by step.** [copy4_ok](examples/copy4_ok) is a finished example: a function that saves x29 and x30, calls `copy4` and returns 0. Its proof has the same parts as this list.
 
-1. `path0`, brought into the form with vector registers by `Contract.lift`, up to the BL.
-2. `PathCall.callWorksVector` with the `result` of the called function. It gives you the state `w` after the call, and `Left`: what the call has left alone, for example the stack pointer, and your saved registers in memory if they lie outside the bytes that the called function may write.
-3. `path1` from `w`, by `Contract.lift` again. `PathCall.nextSnap` gives the state that it starts from.
-4. `SimdRecord.finish` for the RET, with the three pieces joined by `append`.
+1. Prove the called function first, with all its files. Then run `paths` for the caller with `--callee copy4`. Don't choose the claim text from `listing` alone: it looks at one function only, so it can say that `Calls` or `Works` is possible for the caller. `paths` with `--callee` looks at the called functions, too, and says that you need `WorksVector`.
+2. In the statement, name the code of the called function as `OpenDoor.copy4.code`. If you give it a name of your own, `check` refuses the statement.
+3. The way up to the BL: `path0.body`, brought into the form with vector registers by `Contract.lift`. Write one small lemma for each thing that you need later: the stack pointer, the registers, which bytes have changed, and what the stack slots hold.
+4. The call: `PathCall.callWorksVector` with the `result` of the called function. For every state `v` at its first instruction you must prove two things: `Supplied`, the conditions of its theorem, and that all memory that it may touch belongs to yours. Its pointers come from `enter.argAt`. Hand on a struct that it reads or updates with `PathCall.passNow`, and one that it only fills with `PathCall.passFill`. If it uses stack, see `lend` and `lent_inside` in `JointStack.lean`; `copy4` uses none.
+5. After the call you have a state `w` and `Left`, what holds after the call. `Left.away`: memory that lies apart from all that it writes is as before, for example your stack slots. `PathCall.wrote`: what a struct holds that it has written. `Left.saved`: the registers that it must keep.
+6. The way behind the BL: `path1.body` from `w`, by `Contract.lift` again. `PathCall.nextSnap` gives the state that it starts from. Then `SimdRecord.finish` for the RET, with the three pieces joined by `append`.
 
-What the function owes the called one (its memory, the stack) we left open there. You have to prove it.
+In the example state both functions must be in memory. `Layout.plan` finds the address of a function from its instructions, so it needs a small case split, see `place` and `widths` in [Example.lean](examples/copy4_ok/Example.lean).
 
 **Words for your letter.** Put them beside the other points of chapter 11, and change the name:
 

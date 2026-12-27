@@ -12,7 +12,7 @@ You asked: "Prove that copy4 copies the struct and changes nothing else."
 
 **How the values are read.** Four numbers of 64 bits at 0, 8, 16 and 24, lowest byte first.
 
-**Which code.** The 3 instructions of `copy4` at 0x100008b0 in wide.elf, sha256 e845949908d11cff9a8d5117c6864e0be012711095629192832d395e77d411c0. I read the file outside Lean. A copy of the code elsewhere, for example inlined into a caller, is not covered. Lean knows nothing of the C text. I looked up in the declaration that `copy4` returns nothing.
+**Which code.** The 3 instructions of `copy4` at 0x100008b0 in wide.elf, sha256 9c20b44517733e8fd059553ac82898548d729d6f8f2472d6492f06fef0654cfd. I read the file outside Lean. A copy of the code elsewhere, for example inlined into a caller, is not covered. Lean knows nothing of the C text. I looked up in the declaration that `copy4` returns nothing.
 
 **The system.** The theorem does not cover a program in a virtual machine, as on many rented servers. The processor, the system, the program and the call must be as listed in docs/MATRIX.md, "What a pass means and assumes". For example: all pages of the code and the data are already in memory, no interrupt is pending when the function is entered, and no debugger is active. I tested no computer against that list.
 

@@ -279,7 +279,8 @@ def vector_calls(name, sites, below):
     if not sites or not below:
         return []
     return [f"VECTOR REGISTERS: {name} reaches functions that use them: {', '.join(below)}. So {name} needs WorksVector, too. The step of a call is "
-            "PathCall.callWorksVector in WorksVectorCall.lean. Bring each way into the same form with SimdRecord.Contract.lift, see docs/by-hand/vector-registers.md"]
+            "PathCall.callWorksVector in WorksVectorCall.lean. Bring each way into the same form with SimdRecord.Contract.lift, see docs/by-hand/vector-registers.md. A finished example of such a caller is in "
+            "docs/by-hand/examples/copy4_ok"]
 
 
 def over_calls(name, sites, signers):

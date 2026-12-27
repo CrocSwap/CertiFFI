@@ -11,6 +11,10 @@
   answer for these types. It can't compare your answer with the C declaration. Interrupted calls are not covered yet. A
   new page of the handbook shows the way, with the example `copy4`. Such a proof is not a pass, and the tool itself
   still gives no pass for these functions.
+- **Proofs by hand: an example of a function that calls one with vector registers.** The handbook goes through it step
+  by step, with the finished example `copy4_ok`: it calls `copy4` and returns 0. It is also the first example with
+  `--callee`. A new lemma, `passFill`, hands on a struct that the called function only fills. If a statement uses a name
+  of your own for the code of a called function, `check` still refuses it, but now says what to write instead.
 - **Proofs by hand: Lean could give up on a file that `paths` writes.** This could happen if the function loads
   or stores two registers with one instruction (`ldp`, `stp`) outside the stack. The file now has a shorter proof
   at this place. For one function, Lean gave up after 206 seconds; now it accepts the file in 49. What is proved

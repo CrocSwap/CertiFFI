@@ -130,6 +130,8 @@ class VectorTests(unittest.TestCase):
             lines, target = paths.write(elf, "f", [], folder, callees=["g"])
             self.assertEqual(["path0", "path1", "call at 1", "VECTOR REGISTERS"], [line.split(":")[0] for line in lines])
             self.assertIn("f reaches functions that use them: g.", lines[-1])
+            example = lines[-1].rsplit(" ", 1)[1]
+            self.assertTrue((check.ROOT / example / "Proof.lean").is_file(), example)
             text = target.read_text()
             self.assertEqual((1, 1, 0), (text.count("theorem keeps :"), text.count("import CertiFFI.Card.Entry.CallSafety.SimdSteps\n"), text.count("namespace vector")))
 
