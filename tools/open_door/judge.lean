@@ -198,6 +198,7 @@ def isCode (env : Kernel.Environment) (type : Expr) : IO Bool := do
 
 def calledName : Name := claimNs ++ `Called
 def certifiedNames : List Name := [claimNs ++ `Memory.Certified, claimNs ++ `Memory.CertifiedVector]
+def vectorNames : List Name := [claimNs ++ `Memory.WorksVector, claimNs ++ `Memory.CertifiedVector]
 
 /-- The definition at the head of an expression, unfolded once. -/
 def unfoldOnce (env : Kernel.Environment) (e : Expr) : Option Expr := do
@@ -690,6 +691,10 @@ unsafe def judge (name : String) (dir : System.FilePath) (address : Nat) (words 
   -- stores a fixed position the kernel computes that 2^61 elements of 8 bytes are 0 bytes, and the two are the same for it.
   let position (n : Name) (stmt : Expr) : IO (Option TheoremVal) := do
     unless stated.contains n do return none
+    -- `memory` writes `Claim` with `Memory.Works` only, so no claim for vector registers can be compared with it. Said here by name.
+    if let some head := (behindUser env new stmt).getAppFn.constName? then
+      if vectorNames.contains head then
+        fail s!"{n ++ `result} states {head}, a claim for functions with vector registers, and the description of this function has a field with `position`. Positions can be checked only with Memory.Works so far. This is a limit of the check and says nothing about your proof"
     let some (.thmInfo p) := new[n ++ `position]?
       | fail s!"{n ++ `position} is missing, or it is not a theorem. The function stores a position, and the claim in `result` counts positions modulo 2^64 only. Prove beside it: theorem position : Within model := within ..."
     let .app within model := p.type.consumeMData | fail s!"{p.name} must be `Within model`, about the model of {n ++ `result}. It is {p.type}"

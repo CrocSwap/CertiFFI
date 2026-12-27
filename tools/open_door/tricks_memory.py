@@ -157,7 +157,17 @@ theorem result : {statement or RING_CLAIM.format('model')} := by
     return HEAD.replace("log_put", name) + proof + END.replace("log_put", name)
 
 
+def ring_vector(name, head, model):
+    """The claim for vector registers. No call meets the condition, so it is proved for every model: the refusal must come from `position`."""
+    return (HEAD.replace("log_put", name).replace("noncomputable", "import CertiFFI.Card.Entry.CallSafety.WorksVector\nnoncomputable", 1) +
+            f"def told (a b : Nat) (m : Mem) : After := {{ r := {{ m.r with first := a, next := b }} }}\n"
+            f"theorem result : {head} code [] blocks arrays [] [] false 18 (.void) [] (fun _ _ _ => False) (fun _ _ _ => 0) none (value (told {model[0]} {model[1]})) := by\n"
+            f"  unfold {head} Claim.Called\n  intros\n  contradiction\n"
+            f"theorem position : Within (told 0 0) := within fun c => by exact ⟨Nat.zero_le _, Nat.zero_le _⟩\n") + END.replace("log_put", name)
+
+
 RING_FORM = "result must be the statement that `memory` printed, for the model of "
+RING_VECTOR = "Memory.WorksVector, a claim for functions with vector registers, and the description of this function has a field with `position`"
 FAR61, FAR64 = 2 ** 61, 2 ** 64
 # name: (Proof.lean of log_put, what the refusal must say or None if the judge must accept it)
 TRICKS = {
@@ -197,6 +207,9 @@ TRICKS = {
     "ring_clear: the claim by its name": (ring("ring_clear", 0, 0, (0, FAR61), "Claim model"), RING_FORM),
     "ring_turn: honest": (ring("ring_turn", "m.r.next", 0), None),
     "ring_turn: next 2^61": (ring("ring_turn", "m.r.next", 0, ("m.r.next", FAR61)), RING_FORM),
+    # A claim for vector registers is no way around the comparison, whether the model is right or not.
+    "ring_clear: vectors, next 2^61": (ring_vector("ring_clear", "WorksVector", (0, FAR61)), RING_VECTOR),
+    "ring_clear: vectors, right model": (ring_vector("ring_clear", "WorksVector", (0, 0)), RING_VECTOR),
     # The same with `log_put` as a function that another one reaches.
     # Honest, too. The judge accepts log_put with both statements, goes on to the stand-in, and stops there: nobody can call it.
     CALLEE + "honest": (PROOF, "OpenDoor.log_add.Example.can_hold is missing"),

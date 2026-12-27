@@ -8,6 +8,7 @@ import tempfile
 import unittest
 
 from . import memory
+from .test_check import RET, laid
 
 LOG = "struct Log size 32 align 8 [full : U64 @ 0, buf : U64 @ 8, next : U64 @ 16, cap : U32 @ 24]\n"
 COUNT = "struct Count size 8 align 4 [n : U32 @ 0, last : U32 @ 4]\n"
@@ -195,6 +196,22 @@ class MemoryTests(unittest.TestCase):
             self.assertIn("The statement itself is not proved yet", done.stdout)
             files = [p.relative_to(folder / "out").as_posix() for p in (folder / "out").rglob("*") if p.is_file()]
             self.assertEqual(files, ["OpenDoor/f/Memory.lean"])
+
+    def test_vector_registers_are_refused_with_the_program(self):
+        """ldp q0, q1, [x1]; stp q0, q1, [x0]; ret. Before, this ended in a traceback."""
+        with tempfile.TemporaryDirectory() as folder:
+            folder = pathlib.Path(folder)
+            (folder / "m").write_text(LOG + "memory (l : rwStruct Log @ x0) returns void")
+            (folder / "elf").write_bytes(laid({"f": (0xAD400420, 0xAD000400, RET), "g": (RET,)}))
+            for function, more, status in (("f", (), 1), ("f", ("--example",), 1), ("g", (), 0)):
+                (folder / "out/OpenDoor").mkdir(parents=True, exist_ok=True)
+                done = subprocess.run([sys.executable, "-B", "-m", "tools.open_door.memory", "--elf", str(folder / "elf"), "--function", function,
+                                       "--memory", str(folder / "m"), "--out", str(folder / "out"), *more],
+                                      cwd=pathlib.Path(__file__).resolve().parents[2], text=True, capture_output=True)
+                self.assertEqual("uses vector registers, first at instruction 0" in done.stderr, bool(status), done.stderr)
+                self.assertNotIn("Traceback", done.stderr)
+                self.assertEqual(done.returncode, status, done.stderr)
+                self.assertEqual((folder / "out/OpenDoor" / function / "Memory.lean").exists(), not status)
 
 
 if __name__ == "__main__":

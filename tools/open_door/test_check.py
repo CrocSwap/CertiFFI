@@ -275,7 +275,7 @@ class CheckTests(unittest.TestCase):
 
     def test_every_example_shows_that_its_conditions_can_hold(self):
         found = [p.parent.name for p in (check.ROOT / "docs/by-hand/examples").glob("*/Example.lean") if "can_hold : ¬" in p.read_text(encoding="utf-8")]
-        self.assertEqual(len(found), 16)
+        self.assertEqual(len(found), 17)
         self.assertEqual(sorted(found), sorted(p.parent.name for p in (check.ROOT / "docs/by-hand/examples").glob("*/Proof.lean")))
 
     def test_the_names_of_the_claims_exist(self):

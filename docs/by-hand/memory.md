@@ -4,6 +4,8 @@ For structs, arrays, pointers that stand in a struct, and pointers into an array
 
 It does not fit yet: the function's own stack, a load that keeps the sign, an index register with other instructions than `ldr`, an array whose length is only the distance of two pointers, a list of structs, calls. The command refuses these and names the instruction. Then use [followed-pointer.md](followed-pointer.md).
 
+**Vector registers.** With `--elf` the command refuses a function that uses them, and names the instruction. Without `--elf` it still writes the statement and the rules for the memory. Write `WorksVector` in place of `Works` in `Proof.lean` and leave the rest of the printed statement as it is. Then prove the ways and the example by hand, see [vector-registers.md](vector-registers.md). If a field has `position`, `check` refuses this for now.
+
 ## The steps
 
 The example is this function. Lean has checked its proof, and `check` ends with `CHECKED, NOT A PASS`: the result is a Lean theorem, not a pass of the tool. All its files, with the letter: [examples/log_add](examples/log_add).

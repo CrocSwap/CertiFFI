@@ -1121,6 +1121,16 @@ def example(opts, source):
     print(f"wrote {target}\nIt expects your `model` and `theorem result : Claim model` in Proof.lean, in the namespace OpenDoor.{opts.function}.")
 
 
+def no_vectors(elf, function):
+    """The ways and the example call know no vector registers."""
+    from tools.open_door import check
+    if used := check.uses_vectors(elf.read_bytes(), function):
+        stop(f"{function} uses vector registers, first at instruction {used[0]}. With --elf this command can't handle them yet. "
+             "Without --elf it writes the statement and the rules for the memory. In Proof.lean write `WorksVector` in place of `Works` "
+             "and leave the rest of the printed statement as it is. Then prove the ways and the example by hand, see docs/by-hand/vector-registers.md. "
+             "A field with `position` can't be checked together with vector registers yet")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--function", required=True)
@@ -1135,6 +1145,8 @@ def main():
     source = opts.memory.read_text(encoding="utf-8")
     if opts.cut and not opts.elf:
         parser.error("--cut needs --elf")
+    if opts.elf:
+        no_vectors(opts.elf, opts.function)
     if opts.example:
         if not opts.elf:
             parser.error("--example needs --elf")

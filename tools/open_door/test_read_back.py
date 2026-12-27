@@ -200,7 +200,9 @@ class ManualAndModelWithoutLean(unittest.TestCase):
         text = self._write(_MODEL_DESC)
         other = _MODEL_DESC.replace("m.l.cap \u2260 0#32", "m.l.full \u2260 0#64")
         self.assertNotEqual(_MODEL_DESC, other, "could not plant the changed requires")
-        self.assertNotEqual(self._write(other), text, "a changed description must change the text")
+        def body(s):     # Memory.lean repeats the description in its head, so the whole texts always differ
+            return s.split("-/", 1)[1]
+        self.assertNotEqual(body(self._write(other)), body(text), "a changed description must change the text")
 
 
 if __name__ == "__main__":
