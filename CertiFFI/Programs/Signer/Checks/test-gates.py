@@ -2343,7 +2343,7 @@ if scenario("constraint"):   # C-constraint (Doug D2306/D2307): the deployment-c
     PH, PS = "planthelper", "plantscript"
     SC = "CertiFFI/Programs/Signer/Checks/card-gen"
     d = ccopy("glock-closure-import")   # a locked generator gains a same-directory import
-    cedit(d, f"{SC}/sealdata.py", lambda x: x + f"\nimport {PH}\n")
+    cedit(d, f"{SC}/factsderive.py", lambda x: x + f"\nimport {PH}\n")
     write(d, f"{SC}/{PH}.py", "X = 1\n")
     relock_test(d)
     unrow(d, f"{SC}/{PH}.py")
