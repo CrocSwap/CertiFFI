@@ -36,7 +36,8 @@ theorem seal_env_fields {L : Launcher} (chain : EnvChain (linuxOS vvar vdso fa) 
     refine ⟨(IsaWitness.Release.Export.SvebEnvRebuild.SamePend.of_eq (hq.trans h.1.symm)).trans ih.1, ?_⟩
     obtain ⟨_, lock, stack, hseal⟩ := ih
     rcases D.envNamed _ _ _ _ _ he with
-      ⟨hk, _⟩ | ⟨hk, _⟩ | ⟨⟨_, _, hk, _⟩, _⟩ | ⟨⟨_, _, hk, _⟩, _⟩ | ⟨hk, _⟩ | ⟨hk, _⟩
+      ⟨hk, _⟩ | ⟨hk, _⟩ | ⟨⟨_, _, hk, _⟩, _⟩ | ⟨⟨_, _, hk, _⟩, _⟩ | ⟨hk, _⟩ | ⟨hk, _⟩ |
+      ⟨⟨_, _, _, _, _, _, hk⟩, _⟩
     all_goals
       rw [hk] at lock stack hseal
       exact ⟨lock, stack, fun hs => hseal

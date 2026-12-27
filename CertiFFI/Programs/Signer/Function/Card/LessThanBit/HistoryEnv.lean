@@ -39,7 +39,7 @@ theorem viewKept_same (h : SameRM s p) :
 private theorem envSC_kernel {u u' : UserSide}
     (h : EnvStepSC (linuxOS vvar vdso fa) k tid u k' u') :
     k'.rseqReg tid = k.rseqReg tid ∧ ∀ va, k'.lazyFree va → k.lazyFree va := by
-  rcases h with ⟨rfl, _⟩ | ⟨rfl, _⟩ | hc | hl | ⟨rfl, _⟩
+  rcases h with ⟨rfl, _⟩ | ⟨rfl, _⟩ | hc | hl | ⟨rfl, _⟩ | ⟨⟨_, _, _, _, _, _, rfl⟩, _⟩
   · exact ⟨rfl, fun _ h => h⟩
   · exact ⟨rfl, fun _ h => h⟩
   · obtain ⟨st, lz, eq, sub⟩ := hc.1
@@ -48,6 +48,7 @@ private theorem envSC_kernel {u u' : UserSide}
   · obtain ⟨st, lz, eq, sub⟩ := hl.1
     subst k'
     exact ⟨rfl, sub⟩
+  · exact ⟨rfl, fun _ h => h⟩
   · exact ⟨rfl, fun _ h => h⟩
 
 theorem viewKept_envSC (h : EnvStepSC (linuxOS vvar vdso fa) k tid (userSide s) k' (userSide p))
@@ -61,7 +62,7 @@ theorem viewKept_envSC (h : EnvStepSC (linuxOS vvar vdso fa) k tid (userSide s) 
     change ((userSide p).mem va <|> k.stored va) = ((userSide s).mem va <|> k.stored va)
     rw [e]
   refine ⟨userRegs_eq regs, ?_⟩
-  rcases h with ⟨hk, hv⟩ | ⟨hk, hh⟩ | hc | hl | ⟨hk, hr⟩
+  rcases h with ⟨hk, hv⟩ | ⟨hk, hh⟩ | hc | hl | ⟨hk, hr⟩ | ⟨⟨_, _, _, _, _, _, hk⟩, hu⟩
   · subst k'
     have hm : MemConfinedT (vvarBytes k) (userSide s).mem (userSide p).mem := by
       have := hv.2.2.1
@@ -85,6 +86,8 @@ theorem viewKept_envSC (h : EnvStepSC (linuxOS vvar vdso fa) k tid (userSide s) 
       simp only [show (linuxOS vvar vdso fa).threads.rseq = linuxRseqOf from rfl,
         linuxRseqOf, reg, Option.map_some] at hr
       exact hr.1 va (rseq r reg va hf)
+  · subst k'
+    exact ⟨fun _ => rfl, fun va _ => mem va (congrFun (congrArg UserSide.mem hu) va)⟩
 
 variable {real : Type} [Sail.SailReal real] {D : DeploymentConstraints (linuxOS vvar vdso fa)}
   {tidOf : Nat → Nat} {main : Nat} {s0 : State} {kS : LinuxK} {seq : List RunStep}

@@ -16,7 +16,8 @@ facts of `k`. Per `EnvStep` (GB10 Linux contract):
 * `RseqUpdate`: `rseq_cs` is `zeroFields` (spine3): kept or all `0`;
 * `HwFlagUpdate`: user memory kept;
 * `VvarUpdate` / `PeerWrite`: memory changes only at vvar bytes / synchronization locations and
-  other threads' footprints, which `RseqCsIsolated` keeps away from `rseq_cs`.
+  other threads' footprints, which `RseqCsIsolated` keeps away from `rseq_cs`;
+* `SignalArrival`: only the pending signals change, and `LinuxQuiet` doesn't speak of them.
 `RseqCsIsolated tid k` is a fact of `k`'s registration, vvar bytes, synchronization set and owners,
 which no environment step changes. `quiet_envChain`: an environment chain keeps both. -/
 @[expose] public section
@@ -90,7 +91,7 @@ theorem quiet_envStep {tid : Nat} {F : VA → Prop} {k k' : LinuxK} {u u' : User
       LinuxQuiet tid F k u' := fun u' hm =>
     linuxQuiet_of_bytes hq Iff.rfl rfl rfl (fun _ _ h => h) fun a ha i hi8 =>
       .inl (kept _ (hm a ha i hi8))
-  rcases h with ⟨hk, hv⟩ | ⟨hk, hh⟩ | hc | hl | ⟨hk, hr⟩ | ⟨hk, hp⟩
+  rcases h with ⟨hk, hv⟩ | ⟨hk, hh⟩ | hc | hl | ⟨hk, hr⟩ | ⟨hk, hp⟩ | ⟨⟨_, _, _, _, _, _, hk⟩, hu⟩
   · -- vvar update: memory kept outside the vvar bytes
     rw [hk]
     have hm : MemConfinedT (vvarBytes k) u.mem u'.mem := by
@@ -134,6 +135,9 @@ theorem quiet_envStep {tid : Nat} {F : VA → Prop} {k k' : LinuxK} {u u' : User
     rcases hp.2.2 _ hne with hs | ⟨t', ht', hfp, -⟩
     · exact hsy hs
     · exact how t' ht' hfp
+  · -- a signal from outside: only the pending signals change
+    subst hk hu
+    exact ⟨linuxQuiet_of_bytes hq Iff.rfl rfl rfl (fun _ _ h => h) fun _ _ _ _ => .inl rfl, hi⟩
 
 /-- Same registers and memory: the same user side's memory, so `LinuxQuiet` carries over. -/
 theorem linuxQuiet_of_sameRM {tid : Nat} {F : VA → Prop} {k : LinuxK} {s q : State}
