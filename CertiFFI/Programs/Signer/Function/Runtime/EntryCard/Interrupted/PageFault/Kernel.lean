@@ -150,14 +150,15 @@ def handledFault (t : St) : RunStep where
   post := t
 
 /-- What Linux's rule says of a data abort at `v`, for the class `c`: the abort is a read or a
-write (bit 6 of `esr`); on an access the regions allow it is resolved or, rarely, a signal. -/
+write (bit 6 of `esr`). On an access the regions allow it is resolved or, rarely, a signal. On another access it is a
+signal. -/
 def Ruled (esr : BitVec 64) (v : VA) (c : FaultClass) : Prop :=
   (space.Allows kernelE v (if esr.getLsbD 6 then .write else .read) ∧
     (c = .resolved ∨ c = .unresolved ⟨7⟩ ∨
       ((0x24#6 == 0x24#6 && esr.extractLsb' 0 6 == 0x11#6) = true ∧ c = .unresolved ⟨11⟩) ∨
       (kernelE.stackReserve v ∧ c = .unresolved ⟨11⟩))) ∨
-  (¬ space.Allows kernelE v (if esr.getLsbD 6 then .write else .read) ∧ (c = .unresolved ⟨11⟩ ∨
-    (0x24#6 = 0x24#6 ∧ esr.extractLsb' 0 6 = 0x21#6 ∧ c = .unresolved ⟨7⟩)))
+  (¬ space.Allows kernelE v (if esr.getLsbD 6 then .write else .read) ∧
+    (c = .unresolved ⟨11⟩ ∨ (0x24#6 = 0x24#6 ∧ esr.extractLsb' 0 6 = 0x21#6 ∧ c = .unresolved ⟨7⟩)))
 
 theorem ruled (f : Faulted sE e hole) (c : FaultClass) :
     (linuxOS record.vvar record.vdso record.fa).faults.classify (entryOf sE e) kernelE (0 : Nat) c ↔
@@ -192,10 +193,8 @@ theorem resolvedEvent {O : OSContract} {ent : Entry} {u u' : UserSide} {k k' : O
     | .resolved => ∃ k' u', O.faults.resolve ent k tid k' ∧ u'.regs = u.regs ∧
         (∀ va, O.space.region k' va = O.space.region k va) ∧
         (∀ va, O.space.content k' u' va = O.space.content k u va) ∧ O.ReturnToUser u' k' tid o
-    | .emulated => ∃ v, O.faults.emulatedValue ent k v ∧ O.ReturnToUser { u with regs :=
-        { u.regs with
-          gpr := fun j => if j.val = (ent.esr.extractLsb' 5 5).toNat then v else u.regs.gpr j
-          pc := u.regs.pc + 4#64 } } k tid o
+    | .emulated => ∃ v, O.faults.emulatedValue ent k v ∧
+        O.ReturnToUser { u with regs := emulatedRegs ent v u.regs } k tid o
     | .unresolved sig => O.Deliver u k tid sig true o
     | .silent => ∃ u' k', O.faults.silent u k tid u' k' ∧ O.ReturnToUser u' k' tid o
   exact (show Exists P from ⟨.resolved, cls, k', u', res, regs, region, content, ret⟩)
