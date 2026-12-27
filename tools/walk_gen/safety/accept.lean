@@ -2773,12 +2773,12 @@ def keptMessage (symbol : Name) (what : String) : String :=
   s!"the generated claim of {symbol} {what} with x0 to x18 as its first kept register. A claim that does not keep " ++
     "x18 to x30 is refused. Report this to the tool owner"
 
-/-- Put the call of the example `name` of `r` into `claim`: what `claim` says of this call, and whether each array of the call has
-an element. `none` if the example does not meet every condition of `claim`. The text of the example is the generator's, and it could
-leave a condition out or say less than the certificate. So take only the state and the proofs that it gives to `certified`, and let the
-kernel give the same to `claim`. -/
+/-- Put the call of the example `name` of `r` into `claim`: what `claim` says of this call, whether each array of the call has
+an element, and for each struct argument with `or null` whether the struct is there. `none` if the example does not meet every
+condition of `claim`. The text of the example is the generator's, and it could leave a condition out or say less than the certificate.
+So take only the state and the proofs that it gives to `certified`, and let the kernel give the same to `claim`. -/
 def exampleCall (env : Kernel.Environment) (ns : Name) (r : Request) (certified : Name) (claim : Expr) (name : Name) :
-    Option (Expr × Bool) := do
+    Option (Expr × Bool × List Bool) := do
   let example_ := ns ++ `Concrete ++ r.symbol ++ name
   let mut e := mkConst (example_ ++ `witnessed)
   -- `witnessed` is `concrete_run certified`, and that uses `certified.2 plan machine start ...`.
@@ -2793,9 +2793,21 @@ def exampleCall (env : Kernel.Environment) (ns : Name) (r : Request) (certified 
   let some_ (e : Expr) := let e := whnf e
     e.isAppOf ``List.cons || e.isAppOf ``Nat.succ || match e with | .lit (.natVal n) => n != 0 | _ => false
   let mut elements := true
+  let mut there := []
+  let nulls : List Bool ← if isStruct r.interface then (structHeader r.interface).toOption.map (·.structs.map (·.null)) else some []
   let mut rest := claim
   for x in given do
     let .forallE _ type body _ := whnf rest | none
+    if type.isAppOf `CertiFFI.Card.Entry.CallSafety.Claim.Ins then
+      -- The contents of the structs. With `none` the claim asks that the pointer is 0 (`Claim.All`), and `given` proves it.
+      let mut left := x
+      for null in nulls do
+        let (``Prod.mk, #[_, _, one, more]) := (whnf left).getAppFnArgs | none
+        if null then
+          let one := whnf one
+          unless one.isAppOf ``Option.some || one.isAppOf ``Option.none do none
+          there := there ++ [one.isAppOf ``Option.some]
+        left := more
     let type := whnf type
     if type.isAppOf ``List then elements := elements && some_ x
     if let .const kind _ := type then
@@ -2805,7 +2817,7 @@ def exampleCall (env : Kernel.Environment) (ns : Name) (r : Request) (certified 
   if (whnf rest).isForall then none  -- a condition without a proof
   if (env.addDeclCore 0 0 (.thmDecl { name := `PageOneExample, levelParams := [], type := mkForall `h .default claim rest
                                       value := mkLambda `h .default claim (mkAppN (mkBVar 0) given) }) none).toBool then
-    return (rest, elements)
+    return (rest, elements, there)
   none
 
 /-! ## A limit on the number of instructions
@@ -4109,14 +4121,20 @@ unsafe def accept (ns layout : Name) (request : String) : IO Json := do
     let body := new[ns ++ layout ++ r.symbol ++ `Spec]?.bind (·.value?) |>.map (·.beta #[mkConst (ns ++ `image), r.shape, mkConst r.model])
     let some (``And, #[_, conditions]) := body.map (·.getAppFnArgs) | fail s!"{r.symbol}.Spec has no conditions. Report this to the tool owner"
     let calls := r.cases.map fun c => (ns ++ `Concrete ++ r.symbol ++ c ++ `witnessed, exampleCall env ns r cert conditions c)
-    if compared.contains r.symbol && !calls.any (fun (_, call) => call matches some (_, true)) then
+    if compared.contains r.symbol && !calls.any (fun (_, call) => call matches some (_, true, _)) then
       fail (s!"{r.symbol}: no example shows that a call with at least one element in each array can meet the conditions of the " ++
         "certificate, so it might cover no such call at all. The tool makes these examples itself. Check the sizes in the certify line. " ++
         "If they are right, this is a fault of the tool, not of your file. Report this to the tool owner")
-    for (proof, call) in calls do
-      let some (type, _) := call
+    let structs ← if isStruct r.interface then (·.structs) <$> IO.ofExcept (structHeader r.interface) else pure []
+    for ((proof, call), i) in calls.zipIdx do
+      let some (type, _, there) := call
         | fail (s!"the example {proof} is not a call that meets the conditions of the certificate. This is a fault of the tool, " ++
           "not of your file. Report this to the tool owner")
+      -- In example number i the j-th argument with `or null` is 0 if bit j of i is set. So number 0, `structCase`, has every struct.
+      unless there == (List.range (structs.filter (·.null)).length).map (fun j => !i.testBit j) do
+        fail (s!"the example {proof} does not run with the structs that it stands for: " ++
+          (if i == 0 then "every struct has to be present" else "exactly the arguments that it stands for have to be 0") ++
+          ". This is a fault of the tool, not of your file. Report this to the tool owner")
       -- `Result` is the generator's text and could say less.
       unless (env.addDeclCore 0 0 (.thmDecl { name := `PageOneExample, levelParams := [], type, value := mkConst proof }) none).toBool do
         fail (s!"the example {proof} does not state what the certificate says of its call. This is a fault of the tool, not of " ++

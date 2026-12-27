@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- If a function only reads a struct and the pointer to it may be NULL, the tool runs one example with the struct and
+  one with NULL (with several such pointers, one for each combination). It now checks more strictly that each
+  example is of the kind that it stands for. The tool writes these examples itself.
 - **Proofs by hand: clearer messages of `check`.** The warning that nobody has compared the statement with the request
   now also stands directly above the last line. Two messages now say what you can do: if the step file comes from an
   older version, and if the check refuses a name in your proof. What it accepts has not changed.

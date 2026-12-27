@@ -547,6 +547,41 @@ def flipped : Token → Token → U32 := flip beyond
         with self.assertRaisesRegex(ValueError, "the examples should be structCase, nullCase1, but the request names structCase"):
             self.answer(self.text(self.MODEL), change, cases=["structCase"])
 
+    def runs_as(self, made, case, other):
+        """The example `case` runs with the state of `other`. Its own state keeps other names, for `satisfiable`."""
+        import re
+
+        text = made["Cases"]
+        part = lambda name: text[text.index(f"namespace {name}\n"):text.index(f"\nend {name}\n")]
+        old, state = part(case), part(other)
+        state = state[state.index("abbrev args"):state.index("def Result ")]
+        if "theorem present " in state:
+            state = state[:state.index("theorem present ")]
+        at = old.index("def Result ")
+        words = r"(?<![\w.])(args|start|entered|given\d*|pointer\d+|xs)(?!\w)"
+        return {**made, "Cases": self.changed(text, (old, re.sub(words, r"\1Own", old[:at]) + state + old[at:]))}
+
+    def test_an_example_runs_with_its_own_structs(self):
+        for case, other, reason in (("structCase", "nullCase1", "every struct has to be present"),
+                                    ("nullCase1", "structCase", "exactly the arguments that it stands for have to be 0")):
+            with self.subTest(case), self.assertRaisesRegex(
+                    ValueError, rf"the example \S+\.{case}\.witnessed does not run with the structs that it stands for: {reason}\."):
+                self.answer(self.text(self.MODEL), lambda made: self.runs_as(made, case, other))
+
+    TWO = "def tokenLen : Option Token → Option Token → U32 | some t, _ => t.len | none, _ => 0\n"
+
+    def two(self):
+        return self.changed(self.text(self.TWO), ("(t : roStruct Token @ x0 or null)",
+                                                  "(t : roStruct Token @ x0 or null) (u : roStruct Token @ x1 or null)"))
+
+    def test_examples_with_two_structs(self):
+        """Each of the four examples has other structs. No example but the first has both."""
+        self.assertEqual(self.answer(self.two())["claims"], ["f: ReadsBlocks, keeps x1 to x30"])
+        for case, other in (("nullCase1", "nullCase2"), ("nullCase2", "nullCase3"), ("structCase", "nullCase2")):
+            with self.subTest(case), self.assertRaisesRegex(
+                    ValueError, rf"the example \S+\.{case}\.witnessed does not run with the structs that it stands for"):
+                self.answer(self.two(), lambda made: self.runs_as(made, case, other))
+
     def test_struct_words_without_struct(self):
         """`Row.structABI` of the author is no layout, and no message may speak of a layout."""
         text = HEAD + "def Row.structABI : U := 1\ndef plusOne (x : U) := x + Row.structABI\n" + cert("plusOne")
