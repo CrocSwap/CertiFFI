@@ -14,30 +14,32 @@ OpenDoor.NAME.result, the example is OpenDoor.NAME.Example.runs. Exit status 0 m
 * the statement of `result` names this code, `result` is among the theorems below `runs`, and the type of `runs` is not of
   the form "if ..., then ...". What `runs` says, and whether the statement says something useful about the code, is for a reader to see;
 * the conditions of `result` can hold together: OpenDoor.NAME.Example.can_hold proves it. The judge builds the type that this theorem
-  must have and prints it when the theorem is missing. Not needed for Memory.Certified, which holds such a proof itself;
+  must have and prints it when the theorem is missing. Not needed for Memory.Certified and
+  Memory.CertifiedVector, which hold such a proof themselves;
 * both rest on the three standard axioms only.
 
 A function that calls others: give --callee NAME for each function that it reaches, also through other callees. Each
 needs its own four files in DIR. They are compiled in the same run, before those of the caller; the code of each is
 compared with the same program file, and each must pass this check itself, `can_hold` included. With callees, every statement must be
-one of the six claims of the library that take a list of called codes (Scalar, Calls, ArrayCalls, Memory.Works,
-Memory.Chained, Memory.Certified) about its own code, with no premises; the caller's list must be written out and
+one of the eight claims of the library that take a list of called codes (Scalar, Calls, ArrayCalls, Memory.Works,
+Memory.Chained, Memory.Certified, Memory.WorksVector, Memory.CertifiedVector) about its own code, with no premises; the caller's list must be written out and
 hold every callee: `Calls 64 code [g.code] ...`, not `∀ plan E s, ...` and not a definition of your own around it.
 A call through a register (BLR, BR) is named in the output: the tool does not know where it leads.
 Without --callee each call is only named, in the first lines and at the end: its code was not compared. With --callee every
 function must be given, or named with --never as for paths: then it brings no files, and its calls are named in the same way.
 
 Give --assumed NAME instead for a callee without a proof here: it brings only OpenDoor/NAME.lean and its Paths, and its
-claim is a premise of `result`. Each premise must be one of the same six claims about the code of an assumed callee,
+claim is a premise of `result`. Each premise must be one of the same claims about the code of an assumed callee,
 written out in place, not behind a definition of your own, and only one for each such callee. They are printed as
 assumptions, with the sentence that nobody has shown that they can be true, unless Example.can_hold proves that they are
-true and that all conditions can hold. For now `result` itself must be Scalar, Calls or ArrayCalls: a claim Memory.Works,
-Memory.Chained or Memory.Certified is refused with --assumed. The example is then the library's own form of "the claim is not empty", `Example.satisfiable`, and
+true and that all conditions can hold. For now `result` itself must be Scalar, Calls or ArrayCalls: the other five
+claims are refused with --assumed. The example is then the library's own form of "the claim is not empty", `Example.satisfiable`, and
 the last lines say CHECKED, CONDITIONAL on NAME, NOT A PASS.
 A premise promises more than a result: V0 to V31, FPCR and other registers are as before, and nothing runs but the codes that
 it names. So the check reads the code of each assumed function, and of all that it reaches (`follow`), and refuses a premise
-that this code can break: an instruction that signs or checks the return address, one without a listing, a system instruction,
-BR or BLR, ADR or ADRP, a call given with --never. The judge refuses one whose list of called codes is too short, that keeps a register which is written, or that is a
+that this code can break: an instruction that signs or checks the return address, one without a listing, a load or store of a
+vector register, a system instruction, BR or BLR, ADR or ADRP, a call given with --never. The judge refuses one whose list of
+called codes is too short, that keeps a register which is written, or that is a
 Scalar about a function that uses data. That the premise is true is not shown by this.
 
 Give --library NAME for memcpy, memset or memcmp of the C library, whose code nobody has proved (--library NAME=memcpy if the
@@ -93,7 +95,7 @@ def refused(text):
 HEAD = re.compile(r"\s*(?:(?:module|prelude)\b|(?:public\s+)?(?:meta\s+)?import\s+(?:all\s+)?((?:«[^»]*»|[\w.'!?])+))")
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
-from tools.open_door import listing  # noqa: E402
+from tools.open_door import listing, vectors  # noqa: E402
 from tools.walk_gen.encodings import PROTECTION  # noqa: E402
 from tools.walk_gen.safety.certification import BOUNDS  # noqa: E402
 
@@ -258,7 +260,42 @@ CLAIMS = "CertiFFI.Card.Entry.CallSafety.Claim."
 # says more, `Memory.WhenInterrupted` is about interrupted calls, and a `Satisfiable` says nothing of a run.
 ONE_RUN = frozenset(CLAIMS + n for n in (
     "Scalar", "Exact", "Frame", "Calls", "Array", "ArrayLoop", "NumberLoop", "Tables", "TwoArrays", "Search", "SearchTwo", "Records",
-    "InPlace", "Writes", "Updates", "Overlap", "ArrayCalls", "ReadsBlocks", "Memory.Works", "Memory.Chained", "Memory.Certified", "Guarded"))
+    "InPlace", "Writes", "Updates", "Overlap", "ArrayCalls", "ReadsBlocks", "Memory.Works", "Memory.Chained", "Memory.Certified", "Guarded",
+    "Memory.WorksVector", "Memory.CertifiedVector"))
+VECTOR = frozenset(CLAIMS + n for n in ("Memory.WorksVector", "Memory.CertifiedVector"))
+RESULTS = ("none", "integer", "pointer")
+
+
+def uses_vectors(data, name):
+    """The numbers of the instructions that use vector registers."""
+    return [i for i, row in enumerate(listing.rows_of(name, function(data, name)[1])[0]) if listing.is_vector(row)]
+
+
+def ask_for_result(name, used):
+    who = (f"{name} uses vector registers" if name in used else f"{name} reaches {listed(used)}, and there vector registers are used" if used else
+           f"the statement about {name} is the library's claim for functions with vector registers")
+    raise SystemExit(f"NOT CHECKED: {who}. C returns double, float and vectors in v0, and the library's claims say "
+                     "nothing about v0, so a wrong result would not be seen. Look at its declaration and add --result none, "
+                     f"--result integer or --result pointer. If {name} returns double, float, a vector or a struct made of these, "
+                     "it can't be checked here.")
+
+
+def vector_lines(claim, used, result):
+    """What a proof about a function with vector registers does not cover (D4580). `used`: the functions that use them. The library's other
+    claims promise that V0 to V31 are as before, and that is then proved."""
+    if claim not in VECTOR and (claim or not used):
+        return []
+    own = claim not in VECTOR
+    return ["VECTOR REGISTERS. Say this in your answer, too:",
+            ("- Your statement is not the library's claim for vector registers. Read in it what it asks and promises about them. The library's claim says:"
+             if own else "- The program must be allowed to run vector instructions. Ordinary Linux programs are, most kernel code is not."),
+            "- After the call only the lower halves of v8 to v15 (d8 to d15) are sure to be as before. v0 to v7, v16 to v31 and the upper halves "
+            "of v8 to v15 may hold anything.",
+            "- Copies of the data can stay in these registers after the return, also of secret data.",
+            f"- The theorem does not say what v0 holds, so if the C function returns double, float, a vector or a struct made of these, this result says nothing about it. You said with --result: {result}. "
+            "Nobody has checked this against the declaration of the function.",
+            "- A function that calls this one needs a statement that allows for changed vector registers." if own else
+            "- As a rule, a function that calls this one needs this claim text, too."]
 
 
 def limits(claim, assumed=(), shown=False):
@@ -422,6 +459,10 @@ def follow(elf, assumed, given, never=()):
                 if op is None:
                     why, = [gap["why"] for gap in report["gaps"] if gap["index"] == i and gap["blocks"] == "listing"]
                     stop(c, g, i, f"{why}. Nobody can see here whether it changes something that the assumption promises to keep, for example V0 to V31.")
+                if op.startswith(vectors.PREFIX):
+                    stop(c, g, i, "it loads or stores a vector register. The assumption can promise that V0 to V31 are as before, and that is false if they are "
+                                  "loaded. Without the right to run vector instructions the call does not even return. Assumed functions with vector "
+                                  "registers are not supported yet: prove this one, and give it with --callee.")
                 if op in SYSTEM:
                     stop(c, g, i, f"this is a system instruction ({op}). The assumption promises a run without such an instruction, so it would be false.")
                 if op in ("br", "blr"):
@@ -580,6 +621,7 @@ def main():
                         help="a function that this one reaches, whose claim is a premise of result; the deepest first; result must be Scalar, Calls or ArrayCalls")
     parser.add_argument("--library", action="append", default=[], metavar="NAME",
                         help="memcpy, memset or memcmp of the C library, whose contract the statement assumes; NAME=memcpy for another name")
+    parser.add_argument("--result", choices=RESULTS, help="what the function returns by its declaration; needed if it uses vector registers")
     parser.add_argument("--lean", help="a command that runs lean with DIR on its search path, in place of lake")
     opts = parser.parse_args()
     folder, name = opts.dir.resolve(), opts.function
@@ -601,6 +643,9 @@ def main():
     order, _, gone = paths.reached(opts.elf, name, names, opts.never)
     if opts.library and names:
         raise SystemExit("ERROR: --library doesn't go together with --callee or --assumed yet")
+    used = [f for f in [name, *names] if uses_vectors(data, f)]
+    if used and not opts.result:
+        ask_for_result(name, used)
     library = library_calls(opts.elf, name, opts.library)
     gone = {at: other for at, other in gone.items() if at[1] not in {i for *_, sites in library.values() for i in sites}}
     for func, (_, at, _, sites) in library.items():
@@ -647,6 +692,8 @@ def main():
     several = len(result.get("own", [])) > 1
     mine_too = f"{'assumptions' if several else 'an assumption'} in its own statement"
     false = f"Nobody has proved {'these assumptions. If one of them' if several else 'this assumption. If it'} is false, this result says NOTHING."
+    if result["claim"] in VECTOR and not opts.result:
+        ask_for_result(name, used)
     print(f"\nTHE STATEMENT, OpenDoor.{name}.result:\n{result['statement']}")
     definitions = result["definitions"]
     for fn, said in memories.items():
@@ -742,7 +789,8 @@ def main():
         print(f"Loads at any address: {', '.join(map(str, sorted(set(opts.any_address))))}. Nothing is said about the alignment of these accesses.")
     if opts.lean:
         print("With --lean, this script can't know whether the compiled library is up to date. If it is not, the result can rest on old parts of it.")
-    print("\n".join(limits(result["claim"], result.get("assumed") or library or own, result.get("shown_by") in ("can_hold", "certified"))))
+    print("\n".join(vector_lines(result["claim"], used, opts.result) + limits(
+        result["claim"], result.get("assumed") or library or own, result.get("shown_by") in ("can_hold", "certified"))))
 
 
 if __name__ == "__main__":

@@ -20,12 +20,12 @@ import re
 import sys
 
 from ..walk_gen.encodings import decode, protection
-from ..walk_gen.render import cases, operand
+from ..walk_gen.render import cases
 from ..walk_gen.safety import linked, loader
 from ..walk_gen.safety.compose import BY_HAND, ENCODINGS, SIGNING, Gap, step_at
 from ..walk_gen.safety.loop_memory import OPEN_FRAME
-from ..walk_gen.safety.step_table import TABLE
-from ..walk_gen.safety.transfer import memory
+from . import vectors
+from .vectors import entry_of, is_store, is_vector, memory, operand
 
 SCHEMA = 2
 CLAIM = "CertiFFI.Card.Entry.CallSafety.Claim"
@@ -73,13 +73,16 @@ def rows_of(name, words):
             row = decode(name, i, word, ENCODINGS, allow_dit_sys=True)
             memory(row)
         except ValueError:
+            if (row := vectors.decode(i, word)) is not None:
+                rows.append(row)
+                continue
             known = protection(word)
             gaps.append((i, "listing", f"this is {known}" if known else
                          "the library has no name for this instruction, so it cannot be written as a listing"))
             rows.append(None)
             continue
         rows.append(row)
-        entry = TABLE.get(row.tag)
+        entry = entry_of(row)
         if row.tag in ("br", "blr"):
             gaps.append((i, "step", "this jump or call goes to an address in a register, and nothing here shows which addresses are possible"))
         elif row.tag in BY_HAND:
@@ -192,7 +195,7 @@ class Facts:
                 source = regs[base]
                 if offset is None and row.fields[-5] != 31:
                     source = source | regs[row.fields[-5]]
-                store = row.tag.startswith("st")
+                store = is_store(row)
                 value = frozenset().union(*(regs[r] for r in lanes if r != 31)) if store else frozenset()
                 self.accesses.append(dict(index=i, store=store, size=size, lanes=len(lanes), offset=offset,
                                           base=base, source=source, value=value))
@@ -203,20 +206,20 @@ class Facts:
 
     @staticmethod
     def writes(row):
-        entry = TABLE.get(row.tag)
+        entry = entry_of(row)
         if row.tag in ("bl", "blr"):
             return frozenset(range(19)) | {30}              # x18 too: Linux does not reserve it.
         if entry is None:
             mem = memory(row)
             if mem is None:
                 return frozenset()
-            regs = set() if row.tag.startswith("st") else set(mem[2]) - {31}
+            regs = set() if is_store(row) else set(mem[2]) - {31}
             return frozenset(regs | ({mem[0]} if mem[4] is not None else set()))
         return entry.writes(row, memory(row))
 
     def effect(self, i, regs):
         row, out = self.rows[i], dict(regs)
-        mem, entry = memory(row), TABLE.get(row.tag)
+        mem, entry = memory(row), entry_of(row)
         if row.tag in ("bl", "blr"):
             source = frozenset(["call"])
         elif row.tag in ("adr", "adrp"):
@@ -242,6 +245,11 @@ def at(accesses, one="", more=""):
     if len(some) < 2:
         return f"instruction {''.join(some)} {one}".rstrip()
     return f"instructions {', '.join(some[:-1])} and {some[-1]} {more}".rstrip()
+
+
+VECTOR_NEEDS = ["the program may run vector instructions, as ordinary Linux programs may, but most kernel code may not",
+                "the function does not return double, float, a vector or a struct made of these: the claim says nothing about v0",
+                "as a rule, a caller of the function needs this claim text, too"]
 
 
 def forms(f):
@@ -374,6 +382,13 @@ def forms(f):
                 (calls, "each called function returns, and the claim names its code"),
                 (f.outside, "a condition on the inputs shuts out the path that runs past the end, for example a call that never returns. "
                             "About these inputs the claim then says nothing")])
+    found = [i for i in f.reached if is_vector(f.rows[i])]
+    works = next(x for x in out if x[0] == "Memory.Works")
+    if found:
+        reason = f"this text says that all vector registers stay as they were, but instruction {found[0]} uses one"
+        out = [(name, "no", [reason], []) for name, *_ in out]
+        out.append(("Memory.WorksVector", works[1], works[2], [
+            "by hand only: it is in WorksVector.lean, you prove WorksVector, or CertifiedVector there", *VECTOR_NEEDS, *works[3][1:]] if works[1] == "possible" else []))
     return [dict(form=f"{CLAIM}.{name}", fits=verdict, why=reasons, must_check=conditions) for name, verdict, reasons, conditions in out]
 
 
@@ -398,7 +413,7 @@ def any_address(rows, chosen):
 
 def lean(name, pc, words, rows, digest, loose=frozenset()):
     """One Lean module: `listing`, `code` and what the kernel can check about them alone."""
-    widths = [1 if i in loose or (access := memory(row)) is None else 16 if row.tag == "stpPre" else access[1] for i, row in enumerate(rows)]
+    widths = [1 if i in loose or is_vector(row) or (access := memory(row)) is None else 16 if row.tag == "stpPre" else access[1] for i, row in enumerate(rows)]
     chain = "".join(f"if i = {i} then {w} else " for i, w in enumerate(widths) if w != 1)
     alignment = "theorem aligned : code.aligned = true := by decide +kernel"
     if loose:
@@ -468,16 +483,17 @@ def register(r):
 def effects(row):
     """The registers and flags that an instruction uses and changes, and its access to data. The registers of a
     call are those that a called function may change by the calling convention."""
-    mem, entry = memory(row), TABLE.get(row.tag)
+    mem, entry = memory(row), entry_of(row)
     found = dict(reads=None if entry is None else [register(r) for r in sorted(entry.reads(row, mem))],
                  writes=[register(r) for r in sorted(Facts.writes(row))],
                  reads_flags=entry and entry.flags_in, writes_flags=entry and entry.flags_out, data=None)
     if mem:
         base, size, lanes, offset, back = mem
         found["data"] = dict(
-            store=row.tag.startswith("st"), base=register(base), offset=offset,
+            store=is_store(row), base=register(base), offset=offset,
             index=register(row.fields[-5]) if offset is None and row.fields[-5] != 31 else None,
-            bytes=size * len(lanes), element=size, registers=["zero" if r == 31 else f"x{r}" for r in lanes], base_moves_by=back)
+            bytes=size * len(lanes), element=size // len(vectors.registers(row)) if is_vector(row) else size,
+            registers=vectors.registers(row) if is_vector(row) else ["zero" if r == 31 else f"x{r}" for r in lanes], base_moves_by=back)
     return found
 
 
@@ -506,7 +522,7 @@ def describe(path, name, loose=()):
     return report, lean(name, pc, words, rows, digest, loose)
 
 
-WITH_CALLEE = " With --callee the check accepts only the six claims named in chapter 11, not a statement of your own."
+WITH_CALLEE = " With --callee the check accepts only the eight claims named in chapter 11, not a statement of your own."
 
 
 def library(elf, name):

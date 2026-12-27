@@ -105,10 +105,12 @@ def _stub(data, sections, segments, chosen, address):
     return ()
 
 
-def _page_row(name, i, word, *, call=False, by_hand=False):
+def _page_row(name, i, word, *, call=False, by_hand=False, other=None):
     # Diagnose unsupported envelopes and calls before the generic CFG checks.
     from .compose import BY_HAND, ENCODINGS, Gap, by_hand_gap
     from .step_table import TABLE
+    if other and (row := other(i, word)) is not None:
+        return row
     row = decode(name, i, word, ENCODINGS, allow_dit_sys=True)
     if row.tag in ("br", "blr"):
         raise Gap(i, row.tag, "control", "indirect transfer needs a proven target set")
@@ -147,9 +149,9 @@ def _words(data, name, extent, segments):
     return tuple(w for w, in struct.iter_unpack("<I", _slice(data, file, size)))
 
 
-def _function(name, pc, words, calls, by_hand=False):
+def _function(name, pc, words, calls, by_hand=False, other=None):
     leaving = {call.word: call for call in calls}
-    rows = tuple(_page_row(name, i, w, call=i in leaving, by_hand=by_hand) for i, w in enumerate(words))
+    rows = tuple(_page_row(name, i, w, call=i in leaving, by_hand=by_hand, other=other) for i, w in enumerate(words))
     require(any(row.tag == "ret" for row in rows) or any(c.tail for c in calls), f"missing RET: {name}")
     for i, row in enumerate(rows):
         if row.tag == "ret":
@@ -166,22 +168,23 @@ def _function(name, pc, words, calls, by_hand=False):
     return Function(name, pc, words, rows, widths, tuple(calls))
 
 
-def _calls(found, words, entries, stub, never=frozenset()):
+def _calls(found, words, entries, stub, never=frozenset(), other=None):
     """Resolve direct calls before the instruction checks, so that a message names the callee."""
     from . import call_graph
     from .compose import ENCODINGS
     declared = {name: found[name][0] for name in words}
     graph = {}
     for name, code in words.items():
-        rows = [decode(name, i, w, ENCODINGS, allow_dit_sys=True) for i, w in enumerate(code)]
+        rows = [other and other(i, w) or decode(name, i, w, ENCODINGS, allow_dit_sys=True) for i, w in enumerate(code)]
         graph[name] = call_graph.calls(name, rows, declared[name], declared, entries, stub, never)
     call_graph.check(graph)
     return graph
 
 
-def load_image(path, symbols, never=frozenset(), *, by_hand=False):
+def load_image(path, symbols, never=frozenset(), *, by_hand=False, other=None):
     """Resolve static function symbols in declaration order, independent of ELF order. `never`: see call_graph.calls.
-    `by_hand` lets the instructions of `compose.BY_HAND` in. Only the step proofs for a proof by hand may ask for that."""
+    `by_hand` lets the instructions of `compose.BY_HAND` in. Only the step proofs for a proof by hand may ask for that.
+    `other`: a second decoder, asked first, for instructions that the tool for certificates does not know. Same rule."""
     names = tuple(_ident(name) for name in symbols)
     require(names and len(names) == len(set(names)), "empty or duplicate declarations")
     data = Path(path).read_bytes()
@@ -193,8 +196,8 @@ def load_image(path, symbols, never=frozenset(), *, by_hand=False):
     spans = sorted((pc, pc + size) for pc, size, _ in found.values())
     require(all(a[1] <= b[0] for a, b in zip(spans, spans[1:])), "overlapping functions")
     words = {name: _words(data, name, found[name], segments) for name in names}
-    graph = _calls(found, words, entries, lambda address: _stub(data, sections, segments, chosen, address), never)
-    functions = {name: _function(name, found[name][0], words[name], graph[name], by_hand) for name in names}
+    graph = _calls(found, words, entries, lambda address: _stub(data, sections, segments, chosen, address), never, other)
+    functions = {name: _function(name, found[name][0], words[name], graph[name], by_hand, other) for name in names}
     for name, fn in functions.items():
         loader.check(data, name, fn.pc, fn.words)
     return functions

@@ -19,14 +19,14 @@ It prints one JSON object. A nonzero exit means that nothing was accepted.
 
 Each CALLEE (a function that NAME reaches by BL) brings its own modules. They are replayed into the same kernel,
 its `code` is compared in the same way, and its `result` and `Example.runs` must hold as for NAME. With callees each
-statement must apply one of the six claims of the library that take a list of called codes (`withCallees`) to its
+statement must apply one of the eight claims of the library that take a list of called codes (`withCallees`) to its
 own code, with no premises, and its list of called codes must be written out and hold only compared codes. NAME's
 list must hold every callee. A code of the statement that was not compared, or one written out with
 `Claim.Code.mk`, ends the check. Every proposition of the library's namespace Claim about a code `f` must stand in
 `withCallees` or `notWithCallees`. Without callees nothing of this is asked: the rule is the old one.
 
 A proved callee has no premises. An assumed callee brings only its listing and Paths. Each premise of NAME's `result`
-must be one of the six claims in `withCallees` about the code of an assumed callee, written out in place, and each
+must be one of the claims in `withCallees` about the code of an assumed callee, written out in place, and each
 assumed callee must have one. The premises are printed as
 assumptions. A premise that must be false is refused: its list of called codes leaves out one that the function reaches, it
 keeps a register that the function writes, or it is a Scalar, which allows no data, about a function that uses some. check.py
@@ -37,7 +37,7 @@ reads this from the program file and gives it here (`Followed`). `Example.runs` 
 Without an assumed callee `Example.can_hold` must be there, for NAME and for each proved callee: `runs` says what its author likes,
 also `True`, and conditions that contradict each other would go unnoticed. So that no condition is hidden from it, a statement must
 come to `Claim.Called` about its own code exactly once when its `∀`, premises and definitions are opened, and not inside an `∧` or an
-`∨`. One exception: `Memory.Certified` holds such a proof itself (`satisfiable`). If the statement assumes what some code does
+`∨`. One exception: `Memory.Certified` and `Memory.CertifiedVector` hold such a proof themselves (`satisfiable`). If the statement assumes what some code does
 (`ownAssumptions`), a `can_hold` without these premises is enough, and the answer says so: with them nobody may be able to prove it,
 and without this rule a harmless assumption in front would hide conditions that contradict each other.
 A condition inside what the statement promises at the end is not seen here.
@@ -197,7 +197,7 @@ def isCode (env : Kernel.Environment) (type : Expr) : IO Bool := do
   return head.consumeMData == mkConst (claimNs ++ `Code)
 
 def calledName : Name := claimNs ++ `Called
-def certifiedName : Name := claimNs ++ `Memory.Certified
+def certifiedNames : List Name := [claimNs ++ `Memory.Certified, claimNs ++ `Memory.CertifiedVector]
 
 /-- The definition at the head of an expression, unfolded once. -/
 def unfoldOnce (env : Kernel.Environment) (e : Expr) : Option Expr := do
@@ -243,11 +243,11 @@ def behindUser (env : Kernel.Environment) (new : Std.HashMap Name ConstantInfo) 
     e := more.consumeMData.headBeta
   return e
 
-/-- Whether the statement is the library's `Memory.Certified` about this code. It is a structure with the field `satisfiable`: one
+/-- Whether the statement is the library's `Memory.Certified` or `Memory.CertifiedVector` about this code. Both are structures with the field `satisfiable`: one
 state that meets all conditions. Behind a `∀` or a premise it would not be enough. -/
 def isCertified (env : Kernel.Environment) (new : Std.HashMap Name ConstantInfo) (stmt : Expr) (own : Name) : Bool :=
   let e := behindUser env new stmt
-  e.getAppFn.constName? == some certifiedName && !new.contains certifiedName && (env.find? certifiedName).isSome &&
+  certifiedNames.any (fun n => e.getAppFn.constName? == some n && !new.contains n && (env.find? n).isSome) &&
     (e.getAppArgs[0]?.map (·.consumeMData)) == some (mkConst own)
 
 /-- Whether two closed terms, mostly types, are the same for the kernel. -/
@@ -256,7 +256,8 @@ def sameType (env : Kernel.Environment) (a b : Expr) : Bool := (Kernel.isDefEq (
 /-- The claims of the library that take a list of called codes. With callees every statement must apply one of
 them (ct2, r1). -/
 def withCallees : List Name :=
-  [`Scalar, `Calls, `ArrayCalls, `Memory.Works, `Memory.Chained, `Memory.Certified].map (claimNs ++ ·)
+  [`Scalar, `Calls, `ArrayCalls, `Memory.Works, `Memory.Chained, `Memory.Certified,
+    `Memory.WorksVector, `Memory.CertifiedVector].map (claimNs ++ ·)
 
 /-- Every other constant of the library's namespace Claim that takes a code `f` and is a proposition: claim texts
 without a list of called codes, statements that follow from `Memory.Works` and are proved beside it (EveryRun,
@@ -264,7 +265,7 @@ WhenInterrupted), and helpers that say nothing about what a function does. Not w
 def notWithCallees : List Name :=
   [`Array, `ArrayLoop, `Exact, `Frame, `Guarded, `InPlace, `NumberLoop, `Overlap, `ReadsBlocks, `Records, `Search, `SearchTwo,
     `Tables, `TwoArrays, `Updates, `Writes,
-    `Called, `ArrayCalls.Satisfiable, `Calls.Satisfiable, `Memory.EveryRun, `Memory.Satisfiable, `Memory.WhenInterrupted,
+    `Called, `ArrayCalls.Satisfiable, `Calls.Satisfiable, `Memory.EveryRun, `Memory.Satisfiable, `Memory.SatisfiableVector, `Memory.WhenInterrupted,
     `ReadsBlocks.Satisfiable, `Scalar.Satisfiable].map (claimNs ++ ·)
 
 /-- The constants of the namespace Claim in `env` that take a code `f` and are propositions, and are in neither list.
@@ -593,7 +594,7 @@ def pasted (env : Environment) (e : Expr) : IO String := do
   return (← shown env e).replace " +++" " ++"
 
 /-- Whether all conditions of the statement `stmt` of `result` can hold together: `canHold` is a theorem of the type built here, or
-the statement is `Memory.Certified`. `own`: the statement assumes what some code does; then a proof without these premises is enough, and
+the statement is one of `certifiedNames`. `own`: the statement assumes what some code does; then a proof without these premises is enough, and
 "without" is given back. `known`: constants whose axioms were checked before.
 Otherwise what shows it, "" if nothing does and that is allowed (`free`). Beside it the wanted type. -/
 def conditionsHold (env : Kernel.Environment) (new : Std.HashMap Name ConstantInfo) (full : Environment) (code result canHold : Name)
@@ -715,11 +716,11 @@ unsafe def judge (name : String) (dir : System.FilePath) (address : Nat) (words 
     -- With an assumed callee the example is the library's `Satisfiable` of the claim in `result`, and only these three have it.
     let few := !need.isEmpty && callees.any (!·.2.2.2.2)
     if few && !([`Scalar, `Calls, `ArrayCalls].map (claimNs ++ ·)).contains head then
-      fail s!"with --assumed, the statement of {what} must be one of Scalar, Calls and ArrayCalls, after its premises. Here it is {head}. This is a limit of the check and says nothing about your proof. If you can prove the called function, use --callee: there six claims are possible, see chapter 11 of the handbook."
+      fail s!"with --assumed, the statement of {what} must be one of Scalar, Calls and ArrayCalls, after its premises. Here it is {head}. This is a limit of the check and says nothing about your proof. If you can prove the called function, use --callee: there eight claims are possible, see chapter 11 of the handbook."
     unless withCallees.contains head && !new.contains head && (env.find? head).isSome do
       let beside := if head == claimNs ++ `Memory.EveryRun || head == claimNs ++ `Memory.WhenInterrupted then
         " Make Memory.Works the statement of `result`, and prove this one from it as a second theorem." else ""
-      fail s!"with --callee, the statement of {what} must be one of Scalar, Calls, ArrayCalls, Memory.Works, Memory.Chained and Memory.Certified. It is {head}.{beside}"
+      fail s!"with --callee, the statement of {what} must be one of Scalar, Calls, ArrayCalls, Memory.Works, Memory.Chained, Memory.Certified, Memory.WorksVector and Memory.CertifiedVector. It is {head}.{beside}"
     let names := params env head
     let args := body.getAppArgs
     let arg (n : Name) : Option Expr := (names.idxOf? n).bind (args[·]?)

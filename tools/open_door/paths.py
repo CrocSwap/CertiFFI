@@ -18,6 +18,10 @@ are not in the file: that step is yours, from the claim of the called function (
 --callee every call must be named: give --never NAME for one whose ways are to be left out (__stack_chk_fail, abort).
 Without a proof of the callee, --cut N at the call ends the way there and starts the next behind it.
 
+A load or store of a vector register is no part of a way: the way ends before it, and the next one starts behind it. Instruction N has the
+theorem `vectorN.step`. `SimdRecord.Contract.lift l keeps (fun _ l => pathK.body l ...) v` brings a way into the same form, and
+`Contract.seq` joins the two.
+
 This is no pass: the statement and its proof are yours.
 """
 import argparse
@@ -33,7 +37,10 @@ from walk_gen.safety.compose import BY_HAND, SIGNING, TABLE, Block, Gap, Program
 from walk_gen.safety.loop_memory import OPEN_FRAME, far_store  # noqa: E402
 from walk_gen.safety.loop_paths import Path, Segment  # noqa: E402
 from walk_gen.safety.transfer import memory  # noqa: E402
-from tools.open_door import check, listing  # noqa: E402
+from walk_gen.encodings import decode  # noqa: E402
+from walk_gen.render import operand  # noqa: E402
+from walk_gen.safety.compose import ENCODINGS  # noqa: E402
+from tools.open_door import check, listing, vectors  # noqa: E402
 
 LIMIT = 64
 
@@ -105,12 +112,22 @@ def flag_keepers(rows, used):
     return frozenset(keep)
 
 
+NOP = 0xD503201F
+
+
 def program(rows, cuts, calls=frozenset(), never=frozenset(), left=None):
-    rows = tuple(rows)
+    """The vector instructions of `rows` must be in `calls`, too: no way goes through one, and `vectors.step` writes their steps."""
+    apart = frozenset(i for i, row in enumerate(rows) if vectors.is_vector(row))
+    if not apart <= frozenset(calls) or any(vectors.decode(i, rows[i].word) != rows[i] for i in apart):
+        raise ValueError("a vector instruction inside a way, or one that was not read from its word")
+    # Such an instruction leaves the flags alone. Here a NOP stands in its place, which also does.
+    rows = tuple(decode("paths", i, NOP, ENCODINGS) if i in apart else row for i, row in enumerate(rows))
     check_rows(rows)
     ways = segments(rows, cuts, calls, never, left)
+    if apart:       # The return itself is no step of a way, so nothing is left of a way that has only the return.
+        ways = tuple(way for way in ways if isinstance(way, Segment) or len(way.words) > 1 or way.words[0] - 1 not in apart)
     reached = sorted({i for way in ways for i in way.words})
-    keep = flag_keepers(rows, reached)
+    keep = flag_keepers(rows, sorted({*reached, *apart}))
     # OPEN_FRAME: one register of 32 or 64 bits on the stack, also with write-back. The path then asks for `stackOK`, as for pairs.
     steps = {i: step_at(i, rows[i], (w for w in ways if i in w.words), frame=OPEN_FRAME) for i in reached}
     blocks = tuple(Block(i, (i,), (steps[i],), rows[i].targets) for i in reached)
@@ -124,9 +141,13 @@ def table(rows, ways, calls={}):
     out = []
     for k, way in enumerate(ways):
         end = (f"the call of {calls[way.stop]} at {way.stop}" if isinstance(way, Segment) and way.stop in calls else
+               f"the vector instruction {way.stop}" if isinstance(way, Segment) and vectors.is_vector(rows[way.stop]) else
                f"cut {way.stop}" if isinstance(way, Segment) else f"return at {way.words[-1]}")
         taken = ", ".join(f"{i} -> {j}" for i, j in way.edges) or "no branch"
         out.append(f"path{k}: from {way.words[0]} to {end}, instructions {' '.join(map(str, way.words))}; {taken}")
+    for i, row in enumerate(rows):
+        if vectors.is_vector(row):
+            out.append(f"vector{i}: from {i} to {i + 1}, instruction {i} ({row.form} {', '.join(vectors.registers(row))})")
     for i, callee in sorted(calls.items()):
         out.append(f"call at {i}: {rows[i].tag} {callee}. Not in the file: prove this step from the claim of {callee}. "
                    f"The next way starts at {i + 1}" if rows[i].tag == "bl" and i + 1 < len(rows) else
@@ -195,8 +216,9 @@ def reached(elf, name, callees, never=()):
 
 def write(elf, name, cuts, out, loose=(), callees=(), never=()):
     order, sites, gone = reached(elf, name, callees, never)
-    image = linked.load_image(elf, [*order, name], frozenset(address for _, address in gone.values()), by_hand=True)
+    image = linked.load_image(elf, [*order, name], frozenset(address for _, address in gone.values()), by_hand=True, other=vectors.decode)
     fn = image[name]
+    apart = frozenset(i for i, row in enumerate(fn.rows) if vectors.is_vector(row))
     signers = [f for f in (name, *order) if any(row.tag in SIGNING for row in image[f].rows)]
     wrong = [c for c in cuts if not 0 < c < len(fn.rows)]
     if wrong:
@@ -205,8 +227,8 @@ def write(elf, name, cuts, out, loose=(), callees=(), never=()):
         raise SystemExit(f"ERROR: the call at {len(fn.rows) - 1} is the last instruction: nothing comes back to it")
     gone = {i: other for (caller, i), (other, _) in gone.items() if caller == name}
     sites |= {i: gone.pop(i) for i in cuts if i in gone}    # A cut at a call: the way ends there, the step is the user's.
-    calls, left = frozenset(sites), []
-    cuts = sorted({0, *cuts} | calls | {i + 1 for i in calls if fn.rows[i].tag == "bl" and i + 1 < len(fn.rows)})
+    calls, left = frozenset(sites) | apart, []
+    cuts = sorted({0, *cuts} | calls | {i + 1 for i in calls if (i in apart or fn.rows[i].tag == "bl") and i + 1 < len(fn.rows)})
     if gone and not segments(fn.rows, cuts, calls, frozenset(gone)):
         bl = [i for i in gone if fn.rows[i].tag == "bl"]
         raise SystemExit(f"ERROR: every way through {name} comes to a call that is left out, so no way is left for a proof: "
@@ -218,15 +240,46 @@ def write(elf, name, cuts, out, loose=(), callees=(), never=()):
     # With a new SP in the state, Lean can't compare two states: "maximum recursion depth". So state each step for any earlier state.
     # A store with a negative offset: Lean's kernel compares the addresses of two memories by counting up to 2^64 minus the offset.
     plan = replace(program(fn.rows, cuts, calls, frozenset(gone), left), byte_aligned_loads=loose, separate=any(moves_sp(r) or far_store(r) for r in fn.rows))
-    fn = replace(fn, widths=tuple(1 if i in loose else w for i, w in enumerate(fn.widths)))
+    fn = replace(fn, widths=tuple(1 if i in loose or i in apart else w for i, w in enumerate(fn.widths)))
     text = certification._paths(f"OpenDoor.{name}", "Steps", {name: fn}, {name: plan})
+    below = [c for c in order if any(map(vectors.is_vector, image[c].rows))]
+    if apart or below:
+        text = with_vectors(text, name, fn.rows)
     if any(row.tag in BY_HAND for row in fn.rows):
         # Written here and not by the generator, so that no certificate can import these steps.
         text = text.replace("\npublic import ", "\npublic import CertiFFI.Card.Entry.SignRetry\npublic import ", 1)
     target = pathlib.Path(out) / "OpenDoor" / name / "Paths.lean"
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(text, encoding="utf-8")
-    return over_calls(name, sites, signers) + out_of(fn.rows, name, gone, left) + table(fn.rows, plan.paths, sites), target
+    return over_calls(name, sites, signers) + out_of(fn.rows, name, gone, left) + table(fn.rows, plan.paths, sites) + vector_calls(name, sites, below), target
+
+
+def with_vectors(text, name, rows):
+    """The file with the vector instructions: their names in the list of instructions, one theorem for each, and the check for `Contract.lift`."""
+    end = f"\nend OpenDoor.{name}.Steps.{name}\nend\n"
+    if not text.endswith(end):
+        raise ValueError("the end of the file is not as expected")
+    for i, row in enumerate(rows):
+        if vectors.is_vector(row):
+            line = f"\n  | {i} => {operand(row)}\n"
+            if text.count(line) != 1:
+                raise ValueError(f"the line of instruction {i} is not as expected")
+            text = text.replace(line, f"\n  | {i} => {vectors.operand(row)}\n")
+    steps = [vectors.step(i, row) for i, row in enumerate(rows) if vectors.is_vector(row)]
+    keeps = """/-- No instruction here can switch vector instructions off. For `SimdRecord.Contract.lift`, which carries a `pathK.body` over
+to states with vector registers. -/
+theorem keeps : ((List.range listing.count).all fun i => SimdRecord.keepsVectors (listing.op i)) = true := by
+  decide +kernel
+"""
+    return "public import CertiFFI.Card.Entry.CallSafety.SimdSteps\npublic import ".join(text.split("public import ", 1)).removesuffix(end) + "\n" + "\n".join([keeps, *steps]) + end
+
+
+def vector_calls(name, sites, below):
+    """One line if a function that this one reaches uses vector registers."""
+    if not sites or not below:
+        return []
+    return [f"VECTOR REGISTERS: {name} reaches functions that use them: {', '.join(below)}. So {name} needs WorksVector, too. The step of a call is "
+            "PathCall.callWorksVector in WorksVectorCall.lean. Bring each way into the same form with SimdRecord.Contract.lift, see docs/by-hand/vector-registers.md"]
 
 
 def over_calls(name, sites, signers):
@@ -268,6 +321,8 @@ def closest(rows, loose=(), never=(), library=()):
     f = listing.Facts(rows)
     other = [a for a in f.accesses if "sp" not in a["source"]]      # Not the function's own stack.
     stores = [a for a in other if a["store"]]
+    if any(vectors.is_vector(row) for row in rows):
+        return "copy4"
     if any(row.tag in SIGNING for row in rows):                     # Its claim needs two more conditions, whatever else it does.
         return "room"
     if "__stack_chk_fail" in never:
