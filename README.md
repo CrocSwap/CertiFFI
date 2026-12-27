@@ -387,6 +387,13 @@ check your own if you use another one. The list may not be complete. If you miss
   that.
 - **Fetching instructions.** The processor must run the code that is in memory. For this we have an argument from
   Linux's source, not a proof.
+- **Our Arm model and the GB10.** We know of four places where they differ. In one of them the model allows more than
+  the GB10: if a program runs the cache instruction `IC IVAU` on memory that it may execute but not read, it goes on in
+  the model, and the GB10 stops it. The others are about traps for floating-point errors, two fields of the register
+  FPCR, and the cache instruction `DC CVAU` on an address without memory. Lean checks that the code of our three results
+  has none of these instructions. So these four differences don't keep the results from fitting a real call. The tool
+  gives no pass for code with such an instruction. If you prove code with such an instruction by hand, the result says
+  nothing about these cases on a GB10.
 - **Faults in the chip.** Real processors have faults that our Arm model doesn't have. For at least two that Arm has
   published (X925 3273600 and A725 3711914) we don't know whether the firmware of our machine protects against them.
 - **Virtual machines that ran before.** They can leave hidden settings of the processor changed. We know one that
