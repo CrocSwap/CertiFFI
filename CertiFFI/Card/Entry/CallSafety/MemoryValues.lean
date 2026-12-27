@@ -33,6 +33,20 @@ def blockObj (s : State) (b : Block) (inside : Inside b.size b.parts) (y : Conte
 def maybeObj (s : State) (b : Block) (inside : Inside b.size b.parts) : Option (Contents b.parts) → Obj
   | some y => blockObj s b inside y
   | none => ⟨⟨b.use.writes, b.base s, 0⟩, fun _ => True, fun _ h => h⟩
+/-! For `simp` Lean makes helper theorems about `blockObj` and `maybeObj`, such as `blockObj.congr_simp`. It writes them into the first file that
+needs them. If that is a `Memory.lean`, two such files hold the same name, and `check` refuses them together. The four theorems here use
+them, so they stand in this file, and no `Memory.lean` gets them. -/
+theorem blockObj_same (s : State) (b : Block) (inside : Inside b.size b.parts) {y z : Contents b.parts} (h : y = z) :
+    blockObj s b inside y = blockObj s b inside z := blockObj.congr_simp s s rfl b inside y z h
+theorem blockObj_area (s : State) (b : Block) (inside : Inside b.size b.parts) (y : Contents b.parts) :
+    (blockObj s b inside y).area = ⟨b.use.writes, b.base s, b.size⟩ := by rw [blockObj.eq_1]
+theorem maybeObj_same (s : State) (b : Block) (inside : Inside b.size b.parts) {y z : Option (Contents b.parts)} (h : y = z) :
+    maybeObj s b inside y = maybeObj s b inside z := maybeObj.congr_simp s s rfl b inside y z h
+theorem maybeObj_area (s : State) (b : Block) (inside : Inside b.size b.parts) (y : Option (Contents b.parts)) :
+    (maybeObj s b inside y).area = ⟨b.use.writes, b.base s, if y.isSome then b.size else 0⟩ := by
+  cases y with
+  | none => rw [maybeObj.eq_2]; rfl
+  | some z => rw [maybeObj.eq_1, blockObj_area]; rfl
 theorem items_fit {size i k n : Nat} (hi : i + k ≤ n) : size * i + size * k ≤ size * n := by
   rw [← Nat.mul_add]; exact Nat.mul_le_mul_left size hi
 /-- An array of `n` elements. `n` is fixed at the call. -/

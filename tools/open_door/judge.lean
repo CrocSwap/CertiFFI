@@ -560,6 +560,7 @@ unsafe def load (dir : System.FilePath) (mods : List Name) (refusal : Name → N
   let mut imports : Array Import := #[{ module := `CertiFFI.Card.Entry.CallSafety.Claim }, { module := `CertiFFI.Card.Entry.CallSafety.LayoutPlan }]
   let mut new : Std.HashMap Name ConstantInfo := {}
   let mut stated : List Name := []
+  let mut home : Std.HashMap Name Name := {}
   for m in mods do
     let (imps, consts) ← constantsIn (modToFilePath dir m "olean")
     for i in imps do
@@ -570,7 +571,13 @@ unsafe def load (dir : System.FilePath) (mods : List Name) (refusal : Name → N
         fail s!"{i.module} is not the one of the library"
       unless imports.any (·.module == i.module) do imports := imports.push { module := i.module }
     for (n, ci) in consts do
-      if new.contains n then fail s!"{n} is declared twice"
+      if let some first := home[n]? then
+        -- Memory.lean is what `memory` writes, so here it is a helper theorem that Lean adds, not a name of the user.
+        if first.getString! == "Memory" && m.getString! == "Memory" then
+          fail <| s!"{n} is declared twice, in {first} and in {m}. This is a limit of the check and says nothing against your functions: Lean writes the same helper theorem into both files. "
+            ++ "In one check, give only one function a Memory.lean. For each other function write the statement and the proof by hand, as in docs/by-hand/examples/copy4_ok"
+        fail s!"{n} is declared twice, in {first} and in {m}"
+      home := home.insert n m
       new := new.insert n ci
       if n == n.getPrefix ++ `Within && m == n.getPrefix ++ `Memory then stated := n.getPrefix :: stated
   -- The notations of the library, for printing. The user's modules are not among the imports.

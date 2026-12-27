@@ -14,6 +14,9 @@ far. The elements have 8 bytes, so the address is the same, and `result` holds f
 
 `ring_clear` and `ring_turn` store a FIXED position. --prepare writes a program with these two from the instructions below. For the
 kernel `value model` is then the same as `value good`: it computes both addresses.
+
+`reset_count` calls `zero_count`, and both have a Memory.lean. Their proofs stand in testdata/two_descriptions: the one of `reset_count` uses the
+theorem of `zero_count`. --prepare runs `check` on them together, and it must accept them.
 """
 import argparse
 import pathlib
@@ -166,6 +169,9 @@ def ring_vector(name, head, model):
             f"theorem position : Within (told 0 0) := within fun c => by exact ⟨Nat.zero_le _, Nat.zero_le _⟩\n") + END.replace("log_put", name)
 
 
+# str wzr, [x0]; str wzr, [x0, #4]; ret. stp x29, x30, [sp, #-16]!; mov x29, sp; bl zero_count; ldp x29, x30, [sp], #16; ret.
+PAIR = {"zero_count": (0xB900001F, 0xB900041F, RET), "reset_count": (0xA9BF7BFD, 0x910003FD, ("bl", "zero_count"), 0xA8C17BFD, RET)}
+PAIR_DATA = check.ROOT / "tools/open_door/testdata/two_descriptions"
 RING_FORM = "result must be the statement that `memory` printed, for the model of "
 RING_VECTOR = "Memory.WorksVector, a claim for functions with vector registers, and the description of this function has a field with `position`"
 FAR61, FAR64 = 2 ** 61, 2 ** 64
@@ -217,8 +223,10 @@ TRICKS = {
     CALLEE + "other model behind the right one": (far(claim("(second (value good) theirs)"), GOOD), FORM),
     # The conditions of a callee are compared before its second statement.
     CALLEE + "wider condition": (other(claim(allowed="wider"), "by rw [widerIs]; exact goodResult"), "OpenDoor.log_put.Example.can_hold does not say"),
-    # Two functions with a Memory.lean in one check: Lean writes the same help theorems into both. A limit, not a wrong statement.
-    CALLEE + "both described": (PROOF, "is declared twice"),
+    # Both functions have a Memory.lean. No name is declared twice, so the judge comes as far as in "honest".
+    CALLEE + "both described": (PROOF, "OpenDoor.log_add.Example.can_hold is missing"),
+    # A name of the library in both files, with two statements. Such a name is refused, whatever it says.
+    CALLEE + "both described, one name twice": (PROOF, "In one check, give only one function a Memory.lean"),
 }
 # A stand-in for a function that calls log_put: log_add does not, but for the judge it is enough that its statement names the code.
 # The statement allows no call and so says nothing. That is not the question here.
@@ -262,11 +270,25 @@ def prepare(opts):
         tool("memory", rings, name, *out, "--memory", str(opts.dir / "ring.mem"), "--example")
         (opts.dir / "OpenDoor" / name / "Proof.lean").write_text(TRICKS[f"{name}: honest"][0], encoding="utf-8")
         status |= whole(opts, rings.elf, name)
-    return status
+    pair = argparse.Namespace(elf=opts.dir / "pair.elf")
+    pair.elf.write_bytes(laid(PAIR))
+    memory = ("--out", str(opts.dir), "--memory", str(PAIR_DATA / "count.mem"))
+    for name in PAIR:
+        call = name == "reset_count"
+        tool("listing", pair, name, "--out", str(opts.dir))
+        tool("paths", pair, name, "--out", str(opts.dir), *(("--callee", "zero_count") if call else ()))
+        if call:        # With --elf the command refuses a function that calls another one.
+            subprocess.run([sys.executable, "-B", "-m", "tools.open_door.memory", "--function", name, *memory], cwd=check.ROOT, check=True)
+        else:
+            tool("memory", pair, name, *memory)
+            tool("memory", pair, name, *memory, "--example")
+        for part in ("Proof", "Example") if call else ("Proof",):
+            shutil.copy(PAIR_DATA / f"{name}.{part}.lean", opts.dir / "OpenDoor" / name / f"{part}.lean")
+    return status | whole(opts, pair.elf, "reset_count", "--callee", "zero_count")
 
 
-def whole(opts, elf, name):
-    return subprocess.run([sys.executable, "-B", "-m", "tools.open_door.check", "--elf", str(elf), "--function", name, "--dir", str(opts.dir),
+def whole(opts, elf, name, *more):
+    return subprocess.run([sys.executable, "-B", "-m", "tools.open_door.check", "--elf", str(elf), "--function", name, *more, "--dir", str(opts.dir),
                            "--lean", opts.lean.replace("{dir}", str(opts.dir))], cwd=check.ROOT).returncode
 
 
@@ -296,10 +318,15 @@ def attempt(opts, trick):
         files.append((own, "Example", None))
     callees = []
     if trick.startswith(CALLEE):
-        if trick != CALLEE + "both described":
+        if "both described" not in trick:
             for old in (folder / "OpenDoor" / CALLER).glob("Memory.*"):
                 old.unlink()
-            files.append((CALLER, "Proof", CALLER_PROOF))
+        if "one name twice" in trick:
+            def twice(name, k):
+                text = (opts.dir / "OpenDoor" / name / "Memory.lean").read_text(encoding="utf-8")
+                return (name, "Memory", text + f"theorem CertiFFI.Card.Entry.CallSafety.Claim.Memory.twice : {k} = {k} := rfl\n")
+            files = [twice(own, 1), *files, twice(CALLER, 2)]
+        files.append((CALLER, "Proof", CALLER_PROOF))
         files.append((CALLER, "Example", example(CALLER)))
         callees = [(own, *described(opts, own), True)]
     for name, part, new in files:

@@ -15,6 +15,11 @@
   by step, with the finished example `copy4_ok`: it calls `copy4` and returns 0. It is also the first example with
   `--callee`. A new lemma, `passFill`, hands on a struct that the called function only fills. If a statement uses a name
   of your own for the code of a called function, `check` still refuses it, but now says what to write instead.
+- **Proofs by hand: a caller and the functions that it calls can each have a memory description.** Until now `check`
+  refused two functions with a `Memory.lean` in one check, also if both proofs were right: Lean had written the same
+  helper theorem into both files. The library now holds these theorems itself. No rule of the check has changed. If
+  another helper theorem ever stands in two files, `check` still refuses them, and the message now says that this is a
+  limit and what to do.
 - **Proofs by hand: Lean could give up on a file that `paths` writes.** This could happen if the function loads
   or stores two registers with one instruction (`ldp`, `stp`) outside the stack. The file now has a shorter proof
   at this place. For one function, Lean gave up after 206 seconds; now it accepts the file in 49. What is proved

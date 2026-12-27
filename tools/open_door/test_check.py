@@ -897,6 +897,15 @@ memory (l : rwStruct Log @ x0) (d : rwArray U64 @ l.buf length l.cap) returns vo
             self.assertRegex(head, r"\(reaches : List Code\)", claim)
             self.assertRegex(head, r"\((?:\w+ )*kept(?: \w+)* : Nat\)", claim)
 
+    def test_the_judge_says_that_two_memory_files_are_a_limit(self):
+        judge = (check.ROOT / "tools/open_door/judge.lean").read_text(encoding="utf-8")
+        said = judge[judge.index("if let some first := home[n]?"):judge.index("home := home.insert n m")]
+        self.assertIn("This is a limit of the check and says nothing against your functions", said)
+        self.assertEqual(said.count("fail "), 2)        # With these words or without them: a name declared twice is refused.
+        way, = re.findall(r"as in (docs/by-hand/examples/\w+)", said)
+        self.assertTrue((check.ROOT / way / "Proof.lean").is_file())
+        self.assertFalse((check.ROOT / way / "Memory.lean").exists())
+
     def test_the_claim_for_vector_registers_needs_result_without_such_an_instruction_too(self):
         answer = {"claim": check.CLAIMS + "Memory.WorksVector", "statement": "S", "example": "E", "definitions": [], "axioms": [], "replayed": 1}
         said, _ = self.judged({"f": (ADD, RET)}, "f", [], answer)

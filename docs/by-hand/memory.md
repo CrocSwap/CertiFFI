@@ -121,6 +121,10 @@ If these numbers do not meet your `requires`, Lean refuses `Example.lean`. Then 
 
 **5.** `check` as in [chapter 11](README.md#11-the-last-step-and-what-to-tell-the-person). It writes `Memory.lean` again from your description and compares. So don't edit that file: change the description and run `memory` again.
 
+**With `--callee`** the caller and the called functions can each have a `Memory.lean`. For the caller write it without `--elf`, because the command refuses a function with a call. Then prove its ways by hand, as in [examples/copy4_ok](examples/copy4_ok). A caller that uses its own stack can't have a field with `position`: `check` wants the printed statement there, and that has no stack.
+
+If `check` says `is declared twice`, Lean has written the same helper theorem of the library into two of these files. That is a limit of the check, also if all proofs are right. The library holds the helper theorems of all descriptions that we have tried, so you should not meet it. If you do, only one function can keep its description. If one of them stores a position, take that one: a statement by hand counts positions modulo 2^64 only, and `check` doesn't ask for more there. If more than one of them stores a position, say in your answer that for the others the position is only known modulo 2^64. For each other function write the statement and the proof by hand, without `Memory.lean`.
+
 ## What helps in the proof
 
 | You need | You write |

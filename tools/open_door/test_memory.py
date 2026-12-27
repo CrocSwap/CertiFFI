@@ -7,7 +7,7 @@ import sys
 import tempfile
 import unittest
 
-from . import memory
+from . import check, memory
 from .test_check import RET, laid
 
 LOG = "struct Log size 32 align 8 [full : U64 @ 0, buf : U64 @ 8, next : U64 @ 16, cap : U32 @ 24]\n"
@@ -171,6 +171,12 @@ class MemoryTests(unittest.TestCase):
         with self.assertRaises(SystemExit) as stop:
             memory_example.write(writer, fn, {"l.nix": 1})
         self.assertIn("no such number", str(stop.exception))
+
+    def test_the_library_holds_the_helper_theorems_that_lean_would_write(self):
+        """Lean writes a helper theorem of the library into the first file that needs it. In two Memory.lean files it would be declared twice."""
+        rules = (check.ROOT / "CertiFFI/Card/Entry/CallSafety/MemoryValues.lean").read_text(encoding="utf-8")
+        for name in ("blockObj.congr_simp", "blockObj.eq_1", "maybeObj.congr_simp", "maybeObj.eq_1", "maybeObj.eq_2"):
+            self.assertRegex(rules, rf"(?m)^(?!.*`{re.escape(name)}`).*\b{re.escape(name)}\b", name)
 
     def test_names_that_lean_reads_itself(self):
         out = text(LOG.replace("next", "end") + COUNT.replace("last", "at") + PUT.replace("l.next", "l.end"))
