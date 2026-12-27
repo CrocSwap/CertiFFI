@@ -1,5 +1,7 @@
 # When the tool refuses your function: a proof by hand
 
+**Known gap in the check command.** It can print `CHECKED, NOT A PASS` for a theorem that says nothing. This happens if the conditions of the theorem contradict each other, so that no call meets them. The command does not notice this yet. We are working on it. Until then, look into `Example.lean` yourself: `result` must be applied there to a start state with numbers, with a proof for every condition. If the example shows less, for example only `True`, nothing shows that your theorem speaks about any call. In a PASS the tool, not the author, writes the claim and the examples.
+
 This handbook is for an AI agent, or a person, who has a compiled function that the CertiFFI tool refuses. It shows how to prove in Lean what the machine code does, with the library's own words, and how to report it.
 
 **There are two ways.**
