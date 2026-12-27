@@ -689,7 +689,7 @@ def moved_lines(data, name, address):
             f"TRUSTED FOR THIS, not proved: {shifted.TRUST}",
             (f"The file names the loader {loader}." if loader else "The file names no loader. A library is loaded by the loader of the program that uses it, and in a static program the start code of the program itself does this work.")
             + f" If Linux starts another loader, if the loader takes another library of the same name, or if another file takes over the name {name}, a call can run other code, and this result is not about it.",
-            "Example.can_hold shows that the conditions can hold for ONE load address, 0x10000000, which this script chose. By the same example they can hold for nearly every load address. That is an argument on paper, not proved in Lean."]
+            "Example.can_hold shows that the conditions can hold for ONE load address, 0x10000000, which this script chose. It is an example, not a proof for all."]
 
 
 def judge(command, folder, name, address, words, widths, callees=(), library={}, followed={}, moved=False):

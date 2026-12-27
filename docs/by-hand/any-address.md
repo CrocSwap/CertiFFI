@@ -41,7 +41,7 @@ Almost every function of an Ubuntu package signs its return address. Then the pr
 - `blocks`, `arrays` or `inputs` name another register than x0 to x7, or there are more than 64 blocks and arrays,
 - `stack` or `frame` is not a number, or `frame` is above 8 MiB.
 
-**3. The example must be small.** `Example.can_hold` shows a call that meets all conditions. It uses the load address 0x10000000, and the stack and all blocks and arrays together may have at most 8 MiB. That is what `Small` says in its type. `check` prints the whole type if yours is another one. Why: a claim could ask for an array so large that no room is left for the program, and it would then say nothing about any call. This shows it for one load address. For nearly every other one it is an argument on paper, not proved in Lean.
+**3. The example must be small.** `Example.can_hold` shows a call that meets all conditions. It uses the load address 0x10000000, and the stack and all blocks and arrays together may have at most 8 MiB. That is what `Small` says in its type. `check` prints the whole type if yours is another one. Why: a claim could ask for an array so large that no room is left for the program, and it would then say nothing about any call. This shows it for one load address, not for all.
 
 **4. Every run.** `always` of [every-run.md](every-run.md) works here, too, for each load address. That page shows how to write it. Every.lean has it also for `FrameSigned` and `WorksSigned`. Nobody has tried `interrupted` with these files, and for the two signed claims there is no such theorem.
 
