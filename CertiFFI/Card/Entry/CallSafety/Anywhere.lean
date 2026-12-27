@@ -44,10 +44,11 @@ def byArguments (blocks : List Block) (arrays : List ArrayArg) (inputs : List Re
 Why the example must be small: a claim may demand, through a length in a register, an array that covers every address where Linux puts a program.
 Its conditions then contradict each other for all these load addresses, and an example for one other address would not show it.
 Why a small one is enough: in the forms that `check` accepts, only the place of the code depends on the load address. So the same call, with the code
-moved and with the right to write cut to its own areas, meets the conditions for every other load address at which the code meets none of its areas,
-none of the pointers in memory that lead to them, and not its return address. At most 64 blocks and arrays with 8 MiB together rule out only a few
-thousand places. `Anywhere` speaks of 2^42 places, and Linux chooses from 2^18 to 2^33 of them, depending on its setting. This argument is not proved
-in Lean. -/
+moved and with the right to write cut to its own areas, meets the conditions for every other load address at which Linux puts programs and the code meets
+none of its areas, none of the pointers in memory that lead to them, and not its return address. At most 64 blocks and arrays with 8 MiB together
+rule out only a few thousand places. `Anywhere` speaks of 2^42 places, and Linux chooses from 2^18 to 2^33 of them, depending on its setting. It
+assumes that each pointer, length and amount that is read from memory lies in a declared block, and each part inside its block; `check` does not test
+this yet. This argument is not proved in Lean. -/
 def most : Nat := 2^23
 
 open IsaWitness.Std in
