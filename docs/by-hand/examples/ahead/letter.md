@@ -12,7 +12,7 @@ You asked: "Prove that ahead returns q->len + q->slot->pos."
 
 **Which code.** The 4 instructions of `ahead` in hand.elf, at the address that this file gives for it, sha256 da7163a419cdc29a35559d205edd114a679a9965fe824804806256dc7ca3dd38. I read the file outside Lean. A copy of the code elsewhere, for example inlined into a caller, is not covered. Lean knows nothing of the C text.
 
-**The system.** The theorem does not cover a program in a virtual machine, as on many rented servers. The processor, the system, the program and the call must be as listed in docs/MATRIX.md, "What a pass means and assumes". For example: all pages of the code and the data are already in memory, no interrupt is pending when the function is entered, and no debugger is active. I tested no computer against that list.
+**The system.** The theorem does not cover a program in a virtual machine, as on many rented servers. The processor, the system, the program and the call must be as listed in docs/MATRIX.md, "What a pass means and assumes". For example: all pages of the code and the data are already in memory, no interrupt is pending when the function is entered, and no debugger is active. I tested no computer against that list. Nothing is shown about time.
 
 **Example.** x0 = 0x100000000, `len` = 16, `slot` = 0x100000020, `pos` = 19. For this call the theorem gives 35. This is a state of the library's model, not a measurement on a computer. It shows that the conditions can hold together.
 

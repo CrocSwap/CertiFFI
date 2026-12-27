@@ -12,7 +12,7 @@ I wrote the model, and nobody else has checked that it says what you asked for. 
 
 **Which code.** The 4 instructions of `total` at 0x100007b0 in examples.elf, sha256 866917ca80bfd474524b3791f88e6ba09e6e2ae0d9a4fe008c75a9b515478536. I read the file outside Lean, and Lean compared the words with those in the theorem. A copy of the code elsewhere, for example inlined into a caller, is not covered. Lean knows nothing of the C text.
 
-**The system.** The theorem does not cover a program in a virtual machine, as on many rented servers. The processor, the system, the program and the call must be as listed in docs/MATRIX.md, "What a pass means and assumes". For example: all pages of the code and the data are already in memory, no interrupt is pending when the function is entered, it is entered by a direct call, no debugger is active, and the program does not use madvise(MADV_DONTNEED). I tested no computer against that list.
+**The system.** The theorem does not cover a program in a virtual machine, as on many rented servers. The processor, the system, the program and the call must be as listed in docs/MATRIX.md, "What a pass means and assumes". For example: all pages of the code and the data are already in memory, no interrupt is pending when the function is entered, it is entered by a direct call, no debugger is active, and the program does not use madvise(MADV_DONTNEED). I tested no computer against that list. Nothing is shown about time.
 
 **Example.** With count = 3, price = 7 and all bits set in the 4 bytes between them, at address 4096, the result is 21. This is a state of the library's model, not a measurement on a computer. It shows that the conditions can hold together.
 

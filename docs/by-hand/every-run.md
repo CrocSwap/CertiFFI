@@ -17,7 +17,7 @@ theorem every_run : type_of% (Every.ReadsBlocks.always result) := Every.ReadsBlo
 
 `type_of%` takes over the statement, so that you don't have to write it out. Print it with `#check` and read it. **`check` does not show these two theorems.** A new kernel accepts them with the rest of the file, but you must put their statements into the letter yourself, from `#check`, and look at `#print axioms`. What you may tell the person, here for `draw` (with a stack or arrays, name these, too):
 
-> Every run without interruption of a call that meets the conditions above returns after exactly 3 + 4 * count instructions, with this result: it cannot get stuck, run forever or return something else. This also holds if others write to memory meanwhile, as long as they leave alone what the call uses: its code, the struct and the page table entries for them.
+> Every run without interruption of a call that meets the conditions above returns after exactly 3 + 4 * count instructions, with this result: it cannot get stuck, run forever or return something else. This also holds if others write to memory meanwhile, as long as they leave alone what the call uses: its code, the struct and the page table entries for them. The number counts the function's own instructions. How long the system or other programs keep it waiting is not said.
 
 "It cannot get stuck" is a statement of the model: the processor carries out the next instruction. The theorem speaks of the run up to its first return. If others write meanwhile, the registers and the bytes that the call uses are as stated; other memory is as the others left it.
 

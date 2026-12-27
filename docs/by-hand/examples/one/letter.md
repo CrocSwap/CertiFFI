@@ -12,7 +12,7 @@ You asked: "Prove that one returns b and gives x19 and the stack pointer back as
 
 **Which code.** The 7 instructions of `one` in one.elf, at the address that this file gives for it, sha256 288601f9200a903c73e6202e9cde89c140e1129d8ef322ca575a93de2d5d2d13. I read the file outside Lean. A copy of the code elsewhere, for example inlined into a caller, is not covered. Lean knows nothing of the C text.
 
-**The system.** The theorem does not cover a program in a virtual machine, as on many rented servers. The processor, the system, the program and the call must be as listed in docs/MATRIX.md, "What a pass means and assumes". For example: all pages of the code and the stack are already in memory, no interrupt is pending when the function is entered, and no debugger is active. I tested no computer against that list.
+**The system.** The theorem does not cover a program in a virtual machine, as on many rented servers. The processor, the system, the program and the call must be as listed in docs/MATRIX.md, "What a pass means and assumes". For example: all pages of the code and the stack are already in memory, no interrupt is pending when the function is entered, and no debugger is active. I tested no computer against that list. Nothing is shown about time.
 
 **Example.** With a = 9, b = 5, x19 = 111 and the stack pointer at 8192, x0 is 5 at the end, and x19 is 111. This is a state of the library's model, not a measurement on a computer. It shows that the conditions can hold together.
 

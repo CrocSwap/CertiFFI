@@ -20,7 +20,7 @@ Lean has proved that the instructions of `room` leave the signing key alone. If 
 
 **Which code.** The 8 instructions of `room` at 0x100007f0 in signed.elf, sha256 31d3580430d9d82f84d801919a23cdfe5b3664429f9fb8cd9ce7bd564efc917b. I read the file outside Lean, and Lean compared the words with those in the theorem. A copy of the code elsewhere, for example inlined into a caller, is not covered. Lean knows nothing of the C text.
 
-**The system.** The theorem does not cover a program in a virtual machine, as on many rented servers. The processor, the system, the program and the call must be as listed in docs/MATRIX.md, "What a pass means and assumes". For example: all pages of the code and the data are already in memory, no interrupt is pending when the function is entered, it is entered by a direct call, no debugger is active, and the program does not use madvise(MADV_DONTNEED). I tested no computer against that list.
+**The system.** The theorem does not cover a program in a virtual machine, as on many rented servers. The processor, the system, the program and the call must be as listed in docs/MATRIX.md, "What a pass means and assumes". For example: all pages of the code and the data are already in memory, no interrupt is pending when the function is entered, it is entered by a direct call, no debugger is active, and the program does not use madvise(MADV_DONTNEED). I tested no computer against that list. Nothing is shown about time.
 
 **Example.** With n = 1000 the function returns 1138, on a machine of the model where signing is switched on. This is a state of the library's model, not a measurement on a computer. It shows that the conditions can hold together.
 

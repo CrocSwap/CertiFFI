@@ -12,7 +12,7 @@ You asked: "Prove that pick returns entry x & 15 of the table."
 
 **Which code.** The 5 instructions of `pick` in nums.elf, at the address that this file gives for it, sha256 2778cf8a713b33cc337e0efc911356af4687b6219f961ed0bfb7414fd41f91bd. All addresses hold for this file only: after a new link they can change. I read the file outside Lean. A copy of the code elsewhere, for example inlined into a caller, is not covered. Lean knows nothing of the C text.
 
-**The system.** The theorem does not cover a program in a virtual machine, as on many rented servers. The processor, the system, the program and the call must be as listed in docs/MATRIX.md, "What a pass means and assumes". For example: all pages of the code and the table are already in memory, no interrupt is pending when the function is entered, and no debugger is active. I tested no computer against that list.
+**The system.** The theorem does not cover a program in a virtual machine, as on many rented servers. The processor, the system, the program and the call must be as listed in docs/MATRIX.md, "What a pass means and assumes". For example: all pages of the code and the table are already in memory, no interrupt is pending when the function is entered, and no debugger is active. I tested no computer against that list. Nothing is shown about time.
 
 **Example.** With x0 = 18 the function returns entry 2, which is 4. This is a state of the library's model, not a measurement on a computer. It shows that the conditions can hold together.
 

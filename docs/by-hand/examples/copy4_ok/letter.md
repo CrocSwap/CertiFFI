@@ -16,7 +16,7 @@ You asked: "Prove that copy4_ok copies the struct, returns 0 and changes nothing
 
 **Which code.** The 6 instructions of `copy4_ok` at 0x100008e0 and the 3 instructions of `copy4` at 0x100008b0 in wide.elf, sha256 9c20b44517733e8fd059553ac82898548d729d6f8f2472d6492f06fef0654cfd. I read the file outside Lean. A copy of the code elsewhere, for example inlined into a caller, is not covered. Lean knows nothing of the C text. I looked up in the declaration that `copy4_ok` returns an `int`.
 
-**The system.** The theorem does not cover a program in a virtual machine, as on many rented servers. The processor, the system, the program and the call must be as listed in docs/MATRIX.md, "What a pass means and assumes". For example: all pages of the code and the data are already in memory, no interrupt is pending when the function is entered, and no debugger is active. I tested no computer against that list.
+**The system.** The theorem does not cover a program in a virtual machine, as on many rented servers. The processor, the system, the program and the call must be as listed in docs/MATRIX.md, "What a pass means and assumes". For example: all pages of the code and the data are already in memory, no interrupt is pending when the function is entered, and no debugger is active. I tested no computer against that list. Nothing is shown about time.
 
 **Example.** `to` = 0x100000000, `from` = 0x100000040 with the numbers 10, 126, 3 and 4, the stack pointer is 0x100000030, and vector instructions may run. This is a state of the library's model, not a measurement on a computer. It meets all conditions of the theorem, so they can hold together.
 

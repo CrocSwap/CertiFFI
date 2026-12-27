@@ -50,7 +50,7 @@ ret
 - **Join:** `one.seq two` makes two steps into one and keeps the list of accesses (`Plain.both`).
 - **Finish:** `Finish.atRet` adds the `ret`. The result is a `Claim.Returns`: there is a run of 3 instructions to the return, after it x0 = k + s->b, and the other registers, the stack pointer and the memory are as before. It touches nothing outside `P` (`Whole.returns` in [Whole.lean](steps/Whole.lean)).
 
-"The memory" means here: every byte at an address without a tag in its top byte. A loop needs an induction on top of the steps, see section 9 of the chapter on proofs by hand.
+"The memory" means here: every byte at an address below 2^55. A loop needs an induction on top of the steps, see section 9 of the chapter on proofs by hand.
 
 ## 4. When Linux interrupts the call
 

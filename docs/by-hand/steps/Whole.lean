@@ -11,7 +11,7 @@ open OpenDoor.five OpenDoor.five.Steps.five
 set_option autoImplicit false
 namespace Whole
 
-/-- What the call leaves behind: x0 = x1 + d; x1 to x30, the stack pointer and every byte at an address without a tag in its top byte as before. -/
+/-- What the call leaves behind: x0 = x1 + d; x1 to x30, the stack pointer and every byte at an address below 2^55 as before. -/
 def Done (s : State) (d : BitVec 64) (t : State) : Prop :=
   t.regs.gpr = s.regs.gpr.setIfInBounds 0 (s.regs.gpr[1] + d) ∧ t.regs.SP_EL0 = s.regs.SP_EL0 ∧
   ∀ p, IsaWitness.Release.Export.KitMem.Untagged p → (initial s).V p = Translate.el0ReadByte? (seeReset t) p

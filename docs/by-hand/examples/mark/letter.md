@@ -12,7 +12,7 @@ You asked: "Prove that mark writes v into field a and w into field c, and change
 
 **Which code.** The 3 instructions of `mark` at 0x100007d0 in memory.elf, sha256 377d72caffb0fee0d43808080cc37cfbeceadf85bc09921d82e4672426416899. I read the file outside Lean, and Lean compared the words with those in the theorem. A copy of the code elsewhere, for example inlined into a caller, is not covered. Lean knows nothing of the C text.
 
-**The system.** The theorem does not cover a program in a virtual machine, as on many rented servers. The processor, the system, the program and the call must be as listed in docs/MATRIX.md, "What a pass means and assumes". For example: all pages of the code and the data are already in memory, no interrupt is pending when the function is entered, it is entered by a direct call, no debugger is active, and the program does not use madvise(MADV_DONTNEED). I tested no computer against that list.
+**The system.** The theorem does not cover a program in a virtual machine, as on many rented servers. The processor, the system, the program and the call must be as listed in docs/MATRIX.md, "What a pass means and assumes". For example: all pages of the code and the data are already in memory, no interrupt is pending when the function is entered, it is entered by a direct call, no debugger is active, and the program does not use madvise(MADV_DONTNEED). I tested no computer against that list. Nothing is shown about time.
 
 **Example.** With x0 = 4096, v = 0x11 and w = 0x22, the 8 bytes at 4096 hold 0x11 and the 8 bytes at 4112 hold 0x22 at the end. This is a state of the library's model, not a measurement on a computer. It shows that the conditions can hold together.
 
