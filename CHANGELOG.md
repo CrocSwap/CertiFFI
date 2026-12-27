@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+- **Repaired: `check` could show a wrong description of the memory.** This concerns proofs by hand made with the
+  command `memory`, since that command came on 27 December. With certain lines in the author's files, the description
+  that `check` printed was not the one that Lean had checked. No theorem was false: Lean had proved the right
+  statement, but a reader could take it for another one. Now `check` refuses such lines in the helper files, and it
+  also shows the definitions that Lean has checked. If you got such a proof from somebody else, run `check` again.
+
+  Still true for every proof by hand: the author can give names, signs and numbers a meaning of their own. `check`
+  prints these definitions under WHAT IT USES FROM THE FILES, but it does not point at them yet. Read all of them.
+- **Repaired: `check` did not name every way out of a function (proofs by hand).** If the last instruction of a
+  function can run on into the code behind it, `check` said nothing about that. Now it names this code. That also
+  happens after a call that never comes back, such as `abort`, because `check` can't know that. With `--callee` or
+  `--never`, it now always refuses a branch with a condition that leaves the function. No theorem was false: the
+  statement leaves such runs out or says nothing about them. But the answer did not tell you so. If your function
+  doesn't end with a return or a plain jump, run `check` again.
 - If a function only reads a struct and the pointer to it may be NULL, the tool runs one example with the struct and
   one with NULL (with several such pointers, one for each combination). It now checks more strictly that each
   example is of the kind that it stands for. The tool writes these examples itself.
