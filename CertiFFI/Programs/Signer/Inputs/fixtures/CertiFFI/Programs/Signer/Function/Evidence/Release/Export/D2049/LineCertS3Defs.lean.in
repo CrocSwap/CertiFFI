@@ -23,7 +23,7 @@ public import CertiFFI.Card.Rules.Release.Export.SvebCardKit
 namespace CertiFFI.Programs.Signer.Function.Evidence.Release.Export.D2049.LineCertS3
 set_option autoImplicit false
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof
-open IsaWitness.Std.Release CertiFFI.Card.Rules.Release.Export.S3Rebuild
+open IsaWitness.Std.Release CertiFFI.Card.Rules.Release.Export.S3Rebuild IsaWitness.Release.Export.S3Rebuild
 open CertiFFI.Card.Rules.Release.Export.S3RebuildStart
 open CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbCt0Witness (stK regsK)
 open CertiFFI.Card.Rules.Release.Export.SveV1Closed
@@ -31,8 +31,8 @@ open CertiFFI.Card.Rules.Release.Export.LineCert (siteReg siteRet siteBl siteLdp
 open CertiFFI.Card.Execution.Assumptions
 open CertiFFI.Card.Rules.Release.Export
 open IsaWitness.Release IsaWitness.Release.Export
-open CertiFFI.Card.Rules.Release.Export.SvebM1b CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPL
-open CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPT CertiFFI.Card.Rules.Release.Export.S3RebuildCfg
+open CertiFFI.Card.Rules.Release.Export.SvebM1b CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPL IsaWitness.Release.Export.CycleKeepsUserSplitPL
+open CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPT IsaWitness.Release.Export.CycleKeepsUserSplitPT CertiFFI.Card.Rules.Release.Export.S3RebuildCfg
 open CertiFFI.Card.Rules.Release.Export.CardCycle CertiFFI.Card.Rules.Release.Export.CardNoRetry
 open IsaWitness.ModelIface.Arch.Export.QuietPoll (QuietPend)
 open CertiFFI.Card.Rules.Release.Export.CardCycle

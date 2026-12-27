@@ -18,7 +18,7 @@ open IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof
 open IsaWitness.Release.Export.FaultProjection
 open IsaWitness.Release.Export.TwoRunReplayReady
 open CertiFFI.Card.Rules.Release.Export
-attribute [local instance] SveV1Closed.step_StepFacts SveV1Closed.modelFacts_ForArch
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch
 open Sail ArmFull ArmFull.Functions
 set_option autoImplicit false
 set_option maxRecDepth 40000

@@ -13,7 +13,7 @@ set_option autoImplicit false
 heads. The run position is the return from v1_seal (postSealRootOff),
 distinct from the frame marker after the later call to sign (sealOff).
 The footprint depends on the launch record's vvar and rseq placement. -/
-def signerImage (r : LaunchRecord) (img : CertiFFI.Card.Rules.Std.UserView.Abi.Image) : CardImage where
+def signerImage (r : LaunchRecord) (img : IsaWitness.Std.UserView.Abi.Image) : CardImage where
   img := img
   cardOff := Facts.lessThanBitOff
   sealOff := Facts.sealOff

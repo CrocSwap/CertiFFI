@@ -89,7 +89,7 @@ theorem ret_decode_run {real : Type} [SailReal real] [SailReal.Laws real]
             (Register.SEE.set Forms.Branch.RET.form.seeIndex s.regs))
           (Forms.Branch.Compare.gprValue x.Rn.toNat
             (Register.SEE.set Forms.Branch.RET.form.seeIndex s.regs))) u.regs := by
-  haveI := CertiFFI.Card.Rules.Release.Export.SveV1Closed.arch_S3ProfileOff
+  haveI := IsaWitness.Release.Export.SveV1Closed.arch_S3ProfileOff
   haveI := IsaWitness.Std.SveV1.stepSupplier
   obtain ⟨s2, hr, hm, hrun⟩ := btiStep_decode_run_at rfl
     IsaWitness.Release.FormsStep.BranchGcs.step_ret_form x pc hu hbf h
@@ -100,7 +100,7 @@ theorem ret_decode_run {real : Type} [SailReal real] [SailReal.Laws real]
     (Register.SEE.set Forms.Branch.RET.form.seeIndex s.regs)
   obtain ⟨t', hok, u, ⟨hKu, hKm, hKr⟩, ht', hm'⟩ :=
     CertiFFI.Card.Rules.Release.Export.SvebM1b.ret_prog_run_K x.Rn s2
-      (by rw [hr]; exact CertiFFI.Card.Rules.Release.Export.ExcCallOk.gcsPushAtOff hg)
+      (by rw [hr]; exact IsaWitness.Release.Export.ExcCallOk.gcsPushAtOff hg)
     (fun u => StepReady u ∧ u.mem = s.mem ∧ Footprint.restore CycleAmbient R0 u.regs = R0)
     (fun st h1 h2 => ⟨IsaWitness.Export.RetWriteKeep.stepReady_same_regs
         (by rw [h1, hr]; rfl) hWK, h2.trans hm, by

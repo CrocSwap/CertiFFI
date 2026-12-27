@@ -17,6 +17,7 @@ registers (as `SvebEnvRebuild.kept_of_regs`); the walk facts by `cfgAt_seeReset`
 unchanged); alignment and endianness by `noAlignCheck_of_agree` / `littleEndian_of_agree`.
 Instances: the closed `SveV1Closed` ones.
 -/
+open IsaWitness.Release.Export.CycleKeepsUser (agree_seeReset answers_unique kmc_of_agree)
 @[expose] public noncomputable section
 open CertiFFI.Card.Rules.Release.Export.CycleKeepsUser
 open CertiFFI.Card.Rules.Release.Export.S3RebuildMem
@@ -30,10 +31,10 @@ open CertiFFI.Card.Rules.Release.Export.S3RebuildCfg
 set_option autoImplicit false
 
 section
-attribute [local instance] CertiFFI.Card.Rules.Release.Export.SveV1Closed.modelFacts_Model_LocFrame_Restore
-attribute [local instance] CertiFFI.Card.Rules.Release.Export.SveV1Closed.arch_ArchFacts_Translate
-attribute [local instance] CertiFFI.Card.Rules.Release.Export.SveV1Closed.step_S3MemHelpers
-attribute [local instance] CertiFFI.Card.Rules.Release.Export.SveV1Closed.step_StepFacts
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_Model_LocFrame_Restore
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Translate
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_S3MemHelpers
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts
 
 /-- `SEE` overlaps none of the rebuild locations. -/
 theorem agree_rebuild_seeReset (s : State) : Agree rebuildLocs s.regs (seeReset s).regs :=

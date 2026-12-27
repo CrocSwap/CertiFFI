@@ -31,7 +31,7 @@ example (s : State) :
 
 /-- The final instruction address is excluded by the actual entry guard. -/
 example {a0 a1 a2 a3 b0 b1 b2 b3 base pa pb ret lb : BitVec 64}
-    {img : CertiFFI.Card.Rules.Std.UserView.Abi.Image} {s : State}
+    {img : IsaWitness.Std.UserView.Abi.Image} {s : State}
     (entry : CardEntryU a0 a1 a2 a3 b0 b1 b2 b3 base pa pb ret lb img (userSide s)) :
     ret ≠ base + 136#64 :=
   fun eq => entry.retLine ⟨34, by decide, eq⟩

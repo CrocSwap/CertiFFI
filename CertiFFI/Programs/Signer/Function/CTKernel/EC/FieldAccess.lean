@@ -5,6 +5,7 @@ public import CertiFFI.Programs.Signer.Function.CTKernel.EC.CmovBudget
 public import CertiFFI.Programs.Signer.Function.CTKernel.EC.NormLink
 
 /-! Concrete field access and transitive depths for the EC call sites. -/
+open IsaWitness.Release.Export.KitMem (InFoot)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.CTKernel.EC
 open CertiFFI.Card.Walk CertiFFI.Card.Walk.Region CertiFFI.Card.Walk.OpStep

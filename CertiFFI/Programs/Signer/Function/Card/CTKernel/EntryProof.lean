@@ -21,7 +21,7 @@ open CertiFFI.Programs.Signer.Function.Card.EcdsaSign (Bytes)
 open CertiFFI.Programs.Signer.Function.Card.EcdsaSign
 open CertiFFI.Programs.Signer.Function.CTKernel
 open KernelLayout
-attribute [local instance] SveV1Closed.step_StepFacts
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts
 set_option autoImplicit false
 set_option maxRecDepth 20000
 

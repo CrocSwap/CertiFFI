@@ -3,6 +3,7 @@ module
 public import CertiFFI.Programs.Signer.Function.Runtime.Proofs.ReachedStep
 
 /-! Single-step trust on a card entry with a non-entry successor. -/
+open IsaWitness.Std.UserView.Abi (Image)
 public section
 set_option autoImplicit false
 namespace CertiFFI.Programs.Signer.Runtime.Reached
@@ -10,13 +11,13 @@ open OSWitness.Machine OSWitness.Contract OSWitness.Deploy OSWitness.Standard
 open OSWitness.Linux (linuxOS LinuxK)
 open CertiFFI.Programs.Signer.Function.Card.LessThanBit
 open IsaWitness.Std (State)
-open CertiFFI.Card.Rules.Std.UserView.Abi (Image)
+open IsaWitness.Std.UserView.Abi (Image)
 open T3 (runN)
 
 theorem body {vvar vdso : VA} {fa : List (List Nat) → Nat → (Fin 6 → BitVec 64) → SeccompAction}
     {D : DeploymentConstraints (linuxOS vvar vdso fa)}
     {tidOf : Nat → Nat} {main : Nat} {F : VA → Prop} {base lb pa pb : BitVec 64}
-    {img : CertiFFI.Card.Rules.Std.UserView.Abi.Image} {sealOff : Nat} {s t : State} {k : LinuxK}
+    {img : IsaWitness.Std.UserView.Abi.Image} {sealOff : Nat} {s t : State} {k : LinuxK}
     {a0 a1 a2 a3 b0 b1 b2 b3 ret : BitVec 64}
     (hU : CardEntryU a0 a1 a2 a3 b0 b1 b2 b3 base pa pb ret lb img (userSide s))
     (hq : LinuxQuiet (tidOf main) F k (userSide s)) (hi : RseqCsIsolated (tidOf main) k)

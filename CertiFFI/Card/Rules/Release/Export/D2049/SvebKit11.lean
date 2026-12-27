@@ -4,7 +4,7 @@ public import CertiFFI.Card.Tests.State.CardW11
 public import CertiFFI.Card.Rules.Release.Export.SvebStepHyps
 public import CertiFFI.Card.Rules.Release.Export.SvebCardKit
 public import CertiFFI.Card.Rules.Release.Export.SvebNextCfg
-public import CertiFFI.Card.Rules.Release.Export.SvebReachFrame
+public import IsaWitness.Release.Export.SvebReachFrame
 public import CertiFFI.Card.Rules.Release.Export.CanonDraws
 public import CertiFFI.Card.Rules.Release.Export.S3RebuildCfg
 /-!
@@ -26,7 +26,7 @@ open CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPL
 open CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPLWitness
 open CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPT
 open CertiFFI.Card.Rules.Release.Export.S3Rebuild
-open CertiFFI.Card.Rules.Release.Export.S3Rebuild.Start
+open IsaWitness.Release.Export.S3Rebuild.Start
 open CertiFFI.Card.Rules.Release.Export.S3RebuildCfg
 open CertiFFI.Card.Rules.Release.Export.S3RebuildStartW11
 open CertiFFI.Card.Rules.Release.Export.SvebM1b
@@ -64,10 +64,10 @@ theorem w_hcfg_next :
     IsaWitness.Std.Cycle.InventoryWitnesses} => Exists fun {s : IsaWitness.Std.State} => Exists
     fun {t : IsaWitness.Std.State} => Exists fun {c : IsaWitness.Std.Translate.Cfg} => Exists
     fun {acc : ArmFull.AccessDescriptor} => Exists fun {w : BitVec 32} => Exists fun {sF :
-    IsaWitness.Std.State} => And (CertiFFI.Card.Rules.Release.Export.S3Rebuild.Start real inv s c acc w
+    IsaWitness.Std.State} => And (IsaWitness.Release.Export.S3Rebuild.Start real inv s c acc w
     sF) (And (IsaWitness.Std.Cycle.FormAvoidsOkPL
-    (@CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPT.scallPT)
-    CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPL.userPcall inv
+    (@IsaWitness.Release.Export.CycleKeepsUserSplitPT.scallPT)
+    IsaWitness.Release.Export.CycleKeepsUserSplitPL.userPcall inv
     CertiFFI.Card.Rules.Release.Export.S3RebuildCfg.rebuildAvoid w) (And (IsaWitness.Std.Cycle.UserCycle
     real inv s t) (And (instLTNat.lt c.oaBits 56) (And (Eq ((IsaWitness.Std.Cycle.seeReset
     t).regs._PC.getLsbD 55) ((IsaWitness.Std.Cycle.seeReset s).regs._PC.getLsbD 55)) (∀ (a :
@@ -134,7 +134,7 @@ theorem w_hcfg_next :
       hbti (fun r => ⟨rfl, rfl, rfl⟩) InstrFrame.endFp
       (CertiFFI.Card.Rules.Release.Export.SvebM1b.hend_of B.H B.hcs B.hWR B.hRS hcyc.1)
   obtain ⟨hTI, -, -⟩ := IsaWitness.Std.SveV1.fetchTaken hCL hS4
-    (CertiFFI.Card.Rules.Release.Export.SvebM1b.reachFetchHyp B.H) hre
+    (IsaWitness.Release.Export.SvebM1b.reachFetchHyp B.H) hre
   have hIn : InScope (seeReset st) (seeReset st).regs._PC acc c := by
     cases B.H.tr <;> assumption
   have hc := hIn.cfg

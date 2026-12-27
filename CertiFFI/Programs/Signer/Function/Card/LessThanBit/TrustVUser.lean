@@ -4,6 +4,7 @@ public import CertiFFI.Card.Rules.UserView.Interface.Abi
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.ViewBytes
 public import CertiFFI.Card.OS.Standard.V1AbiDefs
 
+open IsaWitness.Std.UserView.Abi (Image)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.Card.LessThanBit
 open CertiFFI.Card.Rules.Std.UserView.Abi

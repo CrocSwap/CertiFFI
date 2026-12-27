@@ -18,7 +18,7 @@ theorem bl_decode_ok_ready {real : Type} [SailReal real] [SailReal.Laws real]
     (hsr : StepReady s) (hg : featureAt s.regs .FEAT_GCS = false) :
     ∃ t, (__DecodeA64 (real := real) pc (Forms.Branch.BL.data.encode x) : SailM Unit) s =
       .ok () t := by
-  haveI := CertiFFI.Card.Rules.Release.Export.SveV1Closed.arch_S3ProfileOff
+  haveI := IsaWitness.Release.Export.SveV1Closed.arch_S3ProfileOff
   haveI := IsaWitness.Std.SveV1.stepSupplier
   refine btiStep_decode_ok_at rfl IsaWitness.Release.FormsStep.BranchGcs.step_bl_form x pc hu
     hbf ?_
@@ -26,7 +26,7 @@ theorem bl_decode_ok_ready {real : Type} [SailReal real] [SailReal.Laws real]
   have hWK := IsaWitness.Export.BranchWriteKeep.stepReady_link s Forms.Branch.BL.form.seeIndex
     (Forms.Branch.BL.returnAddress s.regs) hsr
   obtain ⟨t, hok, -⟩ := CertiFFI.Card.Rules.Release.Export.KitBranch.bl_prog_run_K x s2
-    (by rw [hr]; exact CertiFFI.Card.Rules.Release.Export.ExcCallOk.gcsPushAtOff hg) StepReady
+    (by rw [hr]; exact IsaWitness.Release.Export.ExcCallOk.gcsPushAtOff hg) StepReady
     (fun st h1 _ => IsaWitness.Export.RetWriteKeep.stepReady_same_regs (by rw [h1, hr]; rfl) hWK)
     (fun st op hs => by
       obtain ⟨t, run, mem, tags, ev, -, rest⟩ :=

@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import IsaWitness.Std.MemModel.Interface.Run
 public import IsaWitness.Std.MemModel.Interface.Thread
 
 /-!
@@ -22,28 +23,12 @@ Guards (reviewer-2, `docs/memmodel/O-LINUX-B.md`):
   even when steps touch unrelated addresses, unlike requiring `Cat.ob` to contain `boundaryOrder`).
 -/
 
+open IsaWitness.Std.MemModel.Conformance (AtomicAgent HwRunStep HwRunTrace)
 namespace CertiFFI.Card.Rules.Std.MemModel.Conformance
 open IsaWitness.Std.MemModel IsaWitness.Std.MemModel.Conformance
 
 set_option autoImplicit false
 @[expose] public section
-
-/-- Who performs an atomic (non-cycle) step of a run: the OS on the thread's behalf (an exception
-entry up to its return), or the environment (another agent: timer page, page-table flags, …). -/
-inductive AtomicAgent where
-  | os
-  | env
-
-/-- One step of a run: a hardware cycle (its observed trace), or an atomic OS/environment step
-with the bytes it writes. -/
-inductive HwRunStep where
-  | cycle (tr : HwTrace)
-  | atomic (who : AtomicAgent) (writes : List (Addr × BitVec 8))
-
-/-- A run as observed: the initial memory and its steps in order. -/
-structure HwRunTrace where
-  init : Addr → BitVec 8
-  steps : List HwRunStep
 
 /-- Apply byte writes to a memory, in order (later writes win). -/
 def applyWrites (m : Addr → BitVec 8) (ws : List (Addr × BitVec 8)) : Addr → BitVec 8 :=
@@ -74,11 +59,6 @@ def OSAtomicObligation (ExecutesRun : HwRunTrace → Prop) (StepOK : HwRunTrace 
   ∀ R : HwRunTrace, ExecutesRun R →
     ∀ (i : Nat) (who : AtomicAgent) (ws : List (Addr × BitVec 8)),
       R.steps[i]? = some (.atomic who ws) → StepOK R i
-
-/-- Per-step non-init event carrier (lives in `Type 0`). -/
-abbrev HwRunStep.evType : HwRunStep → Type
-  | .cycle tr => { e : tr.carrier // (tr.base.ev e).tid.isSome = true }
-  | .atomic _ ws => Fin ws.length
 
 /-- Multi-agent event carrier of a run `R` (lives in `Type 0`): shared initial writes (`R.init`)
 plus the non-init user events of each cycle and size-1 external writes of each atomic step. -/

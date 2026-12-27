@@ -9,11 +9,12 @@ public import CertiFFI.Card.Rules.Release.Export.SvebSiteMem
 
 /-! Consequences of a fetch descriptor update for the card's view and
 memory ranges. The instruction and its actual update come from IsaWitness. -/
+open IsaWitness.Release.Export.FlagSteps (FlagStep rawMemOf)
 @[expose] public noncomputable section
 open IsaWitness.Release.Export.FormInventory
 open IsaWitness.Release.Export.SvcCycle
 open CertiFFI.Card.Rules.Release.TwoRun
-open CertiFFI.Card.Rules.Release.TwoRun.FlagStep
+open IsaWitness.Release.Export.FlagSteps.FlagStep
 namespace CertiFFI.Card.Rules.Release.Export.FetchUpdateView
 open IsaWitness.Release.Export.ReadReadyView (NormalLeaf)
 open Sail ArmFull ArmFull.Functions

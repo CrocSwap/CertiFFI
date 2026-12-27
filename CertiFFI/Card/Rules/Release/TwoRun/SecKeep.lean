@@ -2,7 +2,7 @@
 module
 public import CertiFFI.Card.Rules.Release.TwoRun.SecKeepDefs
 public import CertiFFI.Card.Rules.Release.Export.SvebCycleTaken
-public import CertiFFI.Card.Rules.Release.Export.SvebLeafFlags
+public import IsaWitness.Release.Export.SvebLeafFlags
 public import IsaWitness.Release.Export.TwoRunSeeReset
 public import CertiFFI.Card.Rules.Release.TwoRun.CycleFetchPairHDE
 public import CertiFFI.Card.Rules.Release.Export.S3RebuildCfg
@@ -165,8 +165,8 @@ theorem normalLeaf_of_taken2
     have hc' : Translate.cfgAt s va = some c := by
       rwa [cfgAt_seeReset] at hc
     exact hn c hc' level a d tp hlf
-  have hn_t0 := CertiFFI.Card.Rules.Release.Export.SvebLeafFlags.normalLeaf_of_taken t2 c2'
-    (CertiFFI.Card.Rules.Release.Export.SvebLeafFlags.normalLeaf_of_taken t1 c1 hn0)
+  have hn_t0 := IsaWitness.Release.Export.SvebLeafFlags.normalLeaf_of_taken t2 c2'
+    (IsaWitness.Release.Export.SvebLeafFlags.normalLeaf_of_taken t1 c1 hn0)
   intro c hc level a d tp hlf
   have hc' : Translate.cfgAt (seeReset t) va = some c := by
     rwa [cfgAt_seeReset]

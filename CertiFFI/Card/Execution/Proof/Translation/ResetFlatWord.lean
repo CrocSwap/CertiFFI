@@ -5,6 +5,7 @@ public import CertiFFI.Card.Execution.Proof.WordFromFlat
 public import CertiFFI.Card.Execution.Proof.Entry.ResetRun
 public import IsaWitness.ModelIface.Step.Interface.S3Undef
 
+open IsaWitness.Release.Export.Proof.Entry (RunStatePremises)
 @[expose] public noncomputable section
 
 open IsaWitness.ModelIface.Model

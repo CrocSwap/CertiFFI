@@ -4,6 +4,7 @@ public import CertiFFI.Card.Rules.Release.Export.CardJoinKit
 public import CertiFFI.Card.Rules.Release.Export.GicPendingMono
 public import CertiFFI.Card.Rules.Release.Export.S3Rebuild
 /-! Quietness transported across a directly framed instruction. -/
+open IsaWitness.Release.Export.S3Rebuild (Start)
 @[expose] public section
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof
 open CertiFFI.Card.Rules.Release.Export.S3Rebuild CertiFFI.Card.Rules.Release.Export.S3RebuildCfg
@@ -22,8 +23,8 @@ theorem quiet_of_frame {real : Type} [SailReal real] [SailReal.Laws real]
     (hraw : Agree rebuildLocs (seeReset u).regs t.regs)
     (hc : UserCycle real inv u t) (hq : QuietPend u.regs) : QuietPend t.regs := by
   haveI := IsaWitness.Std.SveV1.stepSupplier
-  have hag := CycleKeepsUser.agree_comp hraw
-    (CycleKeepsUser.agree_seeReset see_rebuildLocs t)
+  have hag := IsaWitness.Release.Export.CycleKeepsUser.agree_comp hraw
+    (IsaWitness.Release.Export.CycleKeepsUser.agree_seeReset see_rebuildLocs t)
   have hc0 : ∃ c1, Translate.cfgAt (seeReset u) (seeReset u).regs._PC = some c1 := by
     rcases B.H.tr with ⟨hs⟩ | ⟨_, _, hs⟩ <;> exact ⟨_, hs.cfg⟩
   obtain ⟨c1, hc1⟩ := hc0

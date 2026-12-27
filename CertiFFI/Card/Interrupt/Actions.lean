@@ -15,7 +15,7 @@ open IsaWitness.Std.Translate IsaWitness.Std.Mem.Store
 open IsaWitness.Release.Export.TwoRunActionFrame
 open IsaWitness.ModelIface.Step.Export.PairRetrySupply
 open CertiFFI.Card.Rules.Release.Export
-attribute [local instance] SveV1Closed.step_StepFacts SveV1Closed.modelFacts_ForArch
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch
 set_option autoImplicit false
 
 def UserByte (s : State) (q : Nat) : Prop :=
@@ -62,7 +62,7 @@ theorem readEffects {value : BitVec (n * 8)}
     intro q hq
     rw [mem]
     exact IsaWitness.ModelIface.Arch.ArchFacts.Memory.Internal.StorePair.Facts.applyUpdate_isSome
-      (hMF := SveV1Closed.modelFacts_ForArch) _ _ _ _ hq
+      (hMF := IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch) _ _ _ _ hq
   obtain ⟨alt,chosen,_,_,_,_,_,_,frame⟩ := IsaWitness.ModelIface.Step.Export.CardAbort.readPost_physFrame post
   intro x byte
   exact frame x fun u hu range => byte.outside tables cfg chosen ⟨u,hu,range⟩

@@ -55,7 +55,7 @@ theorem machineScope_of_inScope {s : State} {va : BitVec 64} {acc acc' : AccessD
     (hEL : runVal (ArmFull.Functions.TranslationRegime ArmFull.Functions.EL0) s =
       some .Regime_EL20)
     (hk : acc'.acctype = acc.acctype) (hss : acc'.ss = acc.ss) :
-    CertiFFI.Card.Rules.Release.Export.ReadReadyView.MachineScope s acc' := by
+    IsaWitness.Release.Export.ReadReadyView.MachineScope s acc' := by
   have reg : ∀ {va' : BitVec 64} {c' : Cfg}, cfgAt s va' = some c' → c'.regime = .Regime_EL20 :=
     fun hc' => by
       obtain ⟨_, hfc⟩ := IsaWitness.Std.Translate.Proof.cfgAt_facts hc'
@@ -120,7 +120,7 @@ theorem ldp_hcall_of_ready
       obtain ⟨c, hI⟩ := inScope_of_ldpScope hS' D
       exact machineScope_of_inScope hI hS'.1.el20 rfl rfl) hacc'.1 hacc'.2
     (fun i hi => by rw [V.readByte]; exact hrd i hi)
-    (fun i hi => CertiFFI.Card.Rules.Release.Export.ReadReadyView.unalignedReadOk_of_normal
+    (fun i hi => IsaWitness.Release.Export.ReadReadyView.unalignedReadOk_of_normal
       (by rw [V.readByte]; exact hrd i hi) (V.leaf _ (hn i hi))) hlow
 
 end CertiFFI.Card.Rules.Release.TwoRun.LdpHcallReady

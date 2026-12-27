@@ -37,9 +37,9 @@ through `Bridge.runBars`. The candidate execution `ex` over `RunEvB` has `rf` 2â
 open CertiFFI.Card.Rules.Std.MemModel
 open CertiFFI.Card.Rules.Release.Export.MemModelSeqlockRun
 open CertiFFI.Card.Rules.Std.MemModel.Bridge
-open CertiFFI.Card.Rules.Std.MemModel.Bridge.RunAgent
-open CertiFFI.Card.Rules.Std.MemModel.Bridge.RunStep
-open CertiFFI.Card.Rules.Std.MemModel.Bridge.RunTrace
+open IsaWitness.Std.MemModel.Bridge.RunAgent
+open IsaWitness.Std.MemModel.Bridge.RunStep
+open IsaWitness.Std.MemModel.Bridge.RunTrace
 open CertiFFI.Card.Rules.Std.MemModel.Conformance
 open CertiFFI.Card.Rules.Std.MemModel.Conformance.RunEv
 open CertiFFI.Card.Rules.Std.MemModel.Conformance.RunEvB
@@ -83,7 +83,7 @@ theorem ev_cases (e : E) :
 
 theorem init_val (a : Addr) : (ex.ev (.mem (.init a))).val = 0 := by
   simp [ex, Conformance.runBaseEvB, Conformance.runBaseEvMT, Conformance.runBaseEv,
-    RunTrace.toIface, memFn, run]
+    IsaWitness.Std.MemModel.Bridge.RunTrace.toIface, memFn, run]
 
 /-- Memory events (not barriers) have location `locOf` and size 1. -/
 theorem loc_ev (e : E) (h : (ex.ev e).isW = true âˆ¨ (ex.ev e).isR = true) :

@@ -71,7 +71,7 @@ theorem byteEventCases (k : Nat → Prog) (invalid bti : Bool) (s : State)
   · obtain ⟨e, t, error⟩ := (Facts.ae_bte (pcBits v)).err v
     exact .inl ⟨.bti v frame bad, e, t, bad.trans error⟩
 
-open IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof Leak
+open IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof Leak IsaWitness.Std.Leak
 
 theorem byteDecoderLog {real : Type} [SailReal real] {key : DeltaKey}
     (p : Program key) (step : Step p) (body : Bool → p.Fields → Prog)

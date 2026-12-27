@@ -10,6 +10,10 @@ keeps, between the cycle starts `seeReset s` and `seeReset t`: the configuration
 `ReadDescDisjoint`, `WriteNoAlias` of any footprint, the code image (given its bytes kept), and
 `QuietPend`. From `cycle_hops`, the `Hop` lemmas and `quiet_keep`; no form-specific reasoning.
 -/
+open IsaWitness.Release.Export.CycleKeepsUserSplitPL (userPcall)
+open IsaWitness.Release.Export.CycleKeepsUserSplitPT (scallPT)
+open IsaWitness.Release.Export.KitMem (WriteNoAlias)
+open IsaWitness.Release.Export.S3Rebuild (Start)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step
 open CertiFFI.Card.Rules.Release.Export

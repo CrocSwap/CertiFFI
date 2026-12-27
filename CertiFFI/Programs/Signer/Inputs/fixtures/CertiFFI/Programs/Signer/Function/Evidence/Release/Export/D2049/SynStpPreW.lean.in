@@ -19,7 +19,7 @@ the target `0x140`.
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof
 open IsaWitness.Std.Release CertiFFI.Card.Rules.Release.Export.S3Rebuild
 open CertiFFI.Card.Rules.Release.Export.S3RebuildStart
-open CertiFFI.Card.Rules.Release.Export.SveV1Closed
+open CertiFFI.Card.Rules.Release.Export.SveV1Closed IsaWitness.Release.Export.SveV1Closed
 open CertiFFI.Programs.Signer.Function.Evidence.Release.Export.D2049.LineCertS3 (WithS3Facts s4F cclF pnsF)
 open CertiFFI.Card.Rules.Release.Export.LineCert ( Ready)
 open IsaWitness.ModelIface.Arch.Export.QuietPoll (QuietPend)
@@ -125,7 +125,7 @@ private theorem readyP {real : Type} [SailReal real] [SailReal.Laws real] :
 
 private theorem hcanon0 : ∀ f W, IsaWitness.Release.Export.FormInventory.fullInventory f = some W →
     (IsaWitness.Forms.Export.Inventory.canon I0 hI0) f = some W := fun f W h => by
-  rw [SvebM1b.canon_eq_full I0 hI0]; exact h
+  rw [IsaWitness.Release.Export.SvebM1b.canon_eq_full I0 hI0]; exact h
 
 open IsaWitness.Std.Translate IsaWitness.Std.UserView in
 /-- **The pair-store site at `SynStpPre.stS`**, for any `S3HypFullG` there (the 16 bytes at VA
@@ -139,9 +139,9 @@ private theorem siteP {canon inv : InventoryWitnesses} {c : Translate.Cfg}
   have hIn : IsaWitness.Std.Translate.InScope SynStpPre.stS SynStpPre.stS.regs._PC acc c := by
     cases H.tr <;> assumption
   have hnu := SynStpPreArm.hnuWd hIn.cfg H.hacc
-  obtain ⟨-, -, -, hbe, hlse⟩ := SvebM1b.site_mem seeP H reach
+  obtain ⟨-, -, -, hbe, hlse⟩ := IsaWitness.Release.Export.SvebM1b.site_mem seeP H reach
   have hsp0 : s0.regs.SP_EL0 = SynStpPre.stS.regs.SP_EL0 :=
-    (IsaWitness.Std.SveV1.prefixView s4F (SvebM1b.reachFetchHyp H) reach).2.2.2.1
+    (IsaWitness.Std.SveV1.prefixView s4F (IsaWitness.Release.Export.SvebM1b.reachFetchHyp H) reach).2.2.2.1
   refine ⟨SvebM1b.site_bti s4F _ H reach SynStpPre.btype, fun _ => ?_, hlse, hbe, ?_⟩
   · unfold IsaWitness.Forms.Impl.LdstKit.spBad
     have hsee : (ArmFull.Register.SEE.set seeP s0.regs).SP_EL0 = s0.regs.SP_EL0 := rfl
@@ -150,8 +150,8 @@ private theorem siteP {canon inv : InventoryWitnesses} {c : Translate.Cfg}
         ArmFull.Functions.Align_bits SynStpPre.stS.regs.SP_EL0 16) = false := by decide +kernel
     rw [h0, Bool.and_false]
   intro st D hr hm
-  obtain ⟨-, -, hg⟩ := SvebM1b.site_view cclF s4F H reach SynStpPre.readDescDisjoint hr hm
-  have hva : KitLdpPost.baseVal SynStpPreArm.fieldsP.Rn st.regs +
+  obtain ⟨-, -, hg⟩ := IsaWitness.Release.Export.SvebM1b.site_view cclF s4F H reach SynStpPre.readDescDisjoint hr hm
+  have hva : IsaWitness.Release.Export.KitLdpPost.baseVal SynStpPreArm.fieldsP.Rn st.regs +
       IsaWitness.Forms.Impl.Forms.LoadStore.StpPre.offset SynStpPreArm.fieldsP =
       0x@@page1_320:x@@#64 := by
     rw [KitLdpPost.baseVal_congr _ hg (by rw [hr]; exact hsp0)]
@@ -221,7 +221,7 @@ theorem w_armStpPre : ∀ {real : Type} [SailReal real] [SailReal.Laws real],
   fun {real} _ _ => by
     obtain ⟨c, acc, sF, B⟩ := SynStpPreArm.startWd real
     have H := B.H
-    rw [SynStpPre.seeReset_stS, ← SvebM1b.canon_eq_full I0 hI0] at H
+    rw [SynStpPre.seeReset_stS, ← IsaWitness.Release.Export.SvebM1b.canon_eq_full I0 hI0] at H
     exact ⟨_, _, I0, hI0, missingSysValid, modelFacts_ForArch, withS3Facts ⟨step_S3Undef,
       arch_S3ProfileOff, step_StepFacts, IsaWitness.Release.Export.FormInventory.fullInventory, s4F,
       arch_ArchFacts_Open_Translate_IgpCongr, inferInstance, hcanon0, SynStpPre.stS, c, acc, H,

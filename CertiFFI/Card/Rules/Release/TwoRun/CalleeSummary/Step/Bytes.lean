@@ -11,6 +11,7 @@ keeps every EL0 byte. `bytes_of_store`: a planned store (`PlannedWritePost` at t
 `st`, as the kit `_mem` lemmas give it) keeps every low byte outside the footprint and reads the
 stored data inside it, from `ReadDescDisjoint s` and `WriteNoAlias s` (`st_view`).
 -/
+open IsaWitness.Release.Export.KitMem (InFoot WriteNoAlias)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step
 open CertiFFI.Card.Rules.Release.Export
@@ -46,10 +47,10 @@ theorem bytes_of_reach (hCL : IsaWitness.Std.ArchFacts.CfgAtControlLocal)
     (hmem : t.mem = s0.mem) (hcfg : ∀ x, cfgAt t x = cfgAt s x) (x : BitVec 64) :
     el0ReadByte? t x = el0ReadByte? s x := by
   obtain ⟨-, cfg, -⟩ :=
-    IsaWitness.Std.SveV1.fetchTaken hCL hS4 (SvebM1b.reachFetchHyp H) reach
+    IsaWitness.Std.SveV1.fetchTaken hCL hS4 (IsaWitness.Release.Export.SvebM1b.reachFetchHyp H) reach
   exact (IsaWitness.Cycle.Proof.User.Translation.el0ReadByte_of_cfg
     (fun q => (hcfg q).trans (cfg q).symm) hmem x).trans
-    (SvebM1b.reach_el0ReadByte hCL hS4 H reach sep x)
+    (IsaWitness.Release.Export.SvebM1b.reach_el0ReadByte hCL hS4 H reach sep x)
 
 /-- **A planned store's byte view, stated at the cycle start.** -/
 theorem bytes_of_store (hCL : IsaWitness.Std.ArchFacts.CfgAtControlLocal)

@@ -3,6 +3,7 @@ module
 public import CertiFFI.Card.Walk.Run
 
 /-! Reference-side facts shared by interrupted instruction proofs. -/
+open IsaWitness.Release.Export.KitMem (Untagged)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Interrupt
 open OSWitness.Contract OSWitness.Machine OSWitness.Linux
@@ -42,7 +43,7 @@ theorem Reference.tagged (h : Reference P p w) {i : Nat} (hi : i < 4) :
 
 theorem Reference.byteLow (h : Reference P p w) {i : Nat} (hi : i < 4) :
     (p.pre.regs._PC + BitVec.ofNat 64 i).getLsbD 55 = false := by
-  apply Untagged.low
+  apply IsaWitness.Release.Export.KitMem.Untagged.low
   unfold Untagged
   have := h.low
   rw [BitVec.toNat_add, BitVec.toNat_ofNat]

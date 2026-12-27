@@ -11,7 +11,7 @@ public import CertiFFI.Card.Rules.Release.Export.SveV1Closed
 
 The shared S3HypFullG joint instances (boss 2026-12-17 10:05Z, surge single builder), for the
 D2049 witnesses of claims that need `S3HypFullG` together with a real `ReachExec` (sve-b's rows;
-see `D2049.S3HypFullGRows`). Each bundle is ONE state where `S3Rebuild.Start` (S3HypFullG +
+see `D2049.S3HypFullGRows`). Each bundle is ONE state where `IsaWitness.Release.Export.S3Rebuild.Start` (S3HypFullG +
 CfgScope + WitnessedRetry + run/retry scope + fetch + CycleReadyKept + userP), a `UserCycle`
 and a `ReachExec` of the fetched word's decode hold together, for every lawful `real`:
 * `w11Bundle`: W11 (`W11.st`, `ADD X0, X0, #0`), with the rebuild obligation
@@ -36,9 +36,9 @@ open IsaWitness.ModelIface.Model IsaWitness.Std.Release IsaWitness.Std.Translate
 open IsaWitness.Release.Export.CodeFetchView
 open CertiFFI.Card.Rules.Release.Export.CodeFetchView
 open CertiFFI.Card.Rules.Release.Export.CardCycle CertiFFI.Card.Rules.Release.Export.CardCore
-open CertiFFI.Card.Rules.Release.Export.S3Rebuild CertiFFI.Card.Rules.Release.Export.S3RebuildStartW11
+open CertiFFI.Card.Rules.Release.Export.S3Rebuild IsaWitness.Release.Export.S3Rebuild CertiFFI.Card.Rules.Release.Export.S3RebuildStartW11
 open CertiFFI.Card.Rules.Release.Export.S3RebuildCfg
-open CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPT CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPL
+open CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPT IsaWitness.Release.Export.CycleKeepsUserSplitPT CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPL IsaWitness.Release.Export.CycleKeepsUserSplitPL
 open Sail ArmFull ArmFull.Functions IsaWitness.Release
 open IsaWitness.Release.Export
 

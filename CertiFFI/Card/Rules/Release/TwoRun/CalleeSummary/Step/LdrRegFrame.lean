@@ -14,6 +14,8 @@ The `KitLoadFrame` / `KitLoadR` twins for `regLoadProg` (`Rn ≠ SP`):
   `t` as at `s`.
 -/
 
+open IsaWitness.Release.Export.KitLoad (plannedReadU_run)
+open IsaWitness.Release.Export.SvebM1b (PlannedReadPost reachFetchHyp reach_regs site_view)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.KitLoadReg
 open CertiFFI.Card.Rules.Std.Cycle

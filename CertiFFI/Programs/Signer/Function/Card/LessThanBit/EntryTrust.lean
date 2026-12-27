@@ -18,6 +18,7 @@ and transfers from the run by `hys`. `CardEntryS` holds the system side, from `T
 * `EL = 0` is a hypothesis: neither half carries it, and `userSide`'s `pc`/`btype` are the live
   `_PC`/`PSTATE.BTYPE` only at EL0 (they are `ELR`/`SPSR` bits otherwise).
 -/
+open IsaWitness.Std.UserView.Abi (Image)
 @[expose] public section
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.UserView
 open CertiFFI.Card.Rules.Std.UserView.Abi
@@ -72,9 +73,9 @@ private theorem cardEntry_of_split {a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64} {base p
       code := hcode, codeIs := hU.codeIs, start := hU.start, objA := hA, objB := hB
       rdd := hS.rdd
       leafA := fun i hi => hS.leafA i hi (by
-        rw [CertiFFI.Card.Rules.Release.Export.SeeResetView.el0ReadByte?_seeReset, (hdata i hi).1]; rfl)
+        rw [IsaWitness.Release.Export.SeeResetView.el0ReadByte?_seeReset, (hdata i hi).1]; rfl)
       leafB := fun i hi => hS.leafB i hi (by
-        rw [CertiFFI.Card.Rules.Release.Export.SeeResetView.el0ReadByte?_seeReset, (hdata i hi).2]; rfl)
+        rw [IsaWitness.Release.Export.SeeResetView.el0ReadByte?_seeReset, (hdata i hi).2]; rfl)
       boundA := hU.boundA, boundB := hU.boundB, walks := hS.walks, boundBase := hU.boundBase
       regime := hS.host.1, tge := hS.host.2.1, irq := hS.host.2.2
       chip := hS.chip, os := hS.os, run := hS.run, cfgScope := hS.cfgScope, emu := hS.emu

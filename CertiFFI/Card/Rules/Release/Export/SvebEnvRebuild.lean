@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import IsaWitness.Release.Export.SvebEnvRebuild
 public import IsaWitness.Release.Interface.InstructionBytes
 public import CertiFFI.Card.Execution.Assumptions.Premises
 public import CertiFFI.Card.Rules.Release.Export.S3Rebuild
@@ -13,6 +14,10 @@ memory, supplied by the caller), there is a `Start` at `p` fetching that word. E
 is carried by the register equality; every memory-dependent fact (the fetch, its walk and
 translation outcome, `noResidual`, the data-memory backing) comes from the hypotheses at `p`.
 -/
+open IsaWitness.Release.Export.CycleKeepsUser (answers_unique census_of_agree keepLocs kmc_of_agree midLocs)
+open IsaWitness.Release.Export.CycleKeepsUserOk (userP)
+open IsaWitness.Release.Export.S3Rebuild (Start)
+open IsaWitness.Release.Export.SvebEnvRebuild (SamePend)
 @[expose] public noncomputable section
 open CertiFFI.Card.Execution.Assumptions
 open CertiFFI.Card.Execution.Assumptions.L1CycleStartPremises357S
@@ -22,9 +27,9 @@ open CertiFFI.Card.Rules.Release.Export.CycleKeepsUser
 open CertiFFI.Card.Rules.Release.Export.CycleKeepsUserOk
 open CertiFFI.Card.Rules.Release.Export.S3Rebuild
 open CertiFFI.Card.Rules.Release.Export.S3Rebuild.NextWordFacts
-open CertiFFI.Card.Rules.Release.Export.S3Rebuild.Start
+open IsaWitness.Release.Export.S3Rebuild.Start
 open CertiFFI.Card.Rules.Release.Export.S3RebuildCfg
-open CertiFFI.Card.Rules.Release.Export.S3RebuildCfg.CfgCarry
+open IsaWitness.Release.Export.S3RebuildCfg.CfgCarry
 open CertiFFI.Card.Rules.Release.Export.WordRunOfCode
 open CertiFFI.Card.Rules.Release.Instruction.Translation.Scope357
 namespace CertiFFI.Card.Rules.Release.Export.SvebEnvRebuild
@@ -77,50 +82,6 @@ theorem kept_of_regs {a b : State} (h : b.regs = a.regs) (hNS : NonSecureCycle a
   have emB : ModelEmulatorOff b := by unfold ModelEmulatorOff at hEmu ⊢; rw [h]; exact hEmu
   exact ⟨⟨h ▸ el0, h ▸ nrw, h ▸ aa64, h ▸ na32, h ▸ ipar, h ▸ senc, h ▸ cen, h ▸ see, h ▸ notx,
     ⟨kmcB, hOff, cqB, h ▸ cr⟩⟩, scB, emB⟩
-
-/-- The registers `b` are `a` except that the pending interrupt may differ. -/
-def SamePend (a b : Regs) : Prop := ∃ x, b = Register.__GIC_Pending.set x a
-
-theorem SamePend.of_eq {a b : Regs} (h : b = a) : SamePend a b := by
-  subst h
-  refine ⟨Register.__GIC_Pending.get b, ?_⟩
-  have same : b.bank_Option_InterruptID.set .__GIC_Pending
-      (b.bank_Option_InterruptID .__GIC_Pending) = b.bank_Option_InterruptID := by
-    funext x; cases x <;> rfl
-  simp [Register.__GIC_Pending, same]
-
-theorem SamePend.trans {a b c : Regs} (h : SamePend a b) (h' : SamePend b c) : SamePend a c := by
-  obtain ⟨x, rfl⟩ := h
-  obtain ⟨y, rfl⟩ := h'
-  refine ⟨y, ?_⟩
-  have twice : (a.bank_Option_InterruptID.set .__GIC_Pending x).set .__GIC_Pending y =
-      a.bank_Option_InterruptID.set .__GIC_Pending y := by
-    funext z; cases z <;> rfl
-  simp [Register.__GIC_Pending, twice]
-
-/-- The pending interrupt is not a location the rebuild depends on. -/
-theorem SamePend.agree {a b : Regs} (h : SamePend a b) {ls : List Loc}
-    (free : ls.all (fun l => !(Loc.bOption_InterruptID .__GIC_Pending).overlaps l) = true) :
-    Agree ls a b := by
-  obtain ⟨x, rfl⟩ := h
-  intro l hl
-  have hno : (Loc.bOption_InterruptID .__GIC_Pending).overlaps l = false := by
-    simpa using List.all_eq_true.1 free l hl
-  have frame := IsaWitness.Std.Loc.copy_frame (.bOption_InterruptID .__GIC_Pending) l hno
-    (Register.__GIC_Pending.set x a) a
-  have e : (Loc.bOption_InterruptID .__GIC_Pending).copy (Register.__GIC_Pending.set x a) a =
-      Register.__GIC_Pending.set x a := by
-    simp [Loc.copy, Register.__GIC_Pending]
-  rw [e] at frame
-  exact frame l (by simp)
-
-theorem SamePend.seeReset {s p : State} (h : SamePend s.regs p.regs) :
-    SamePend (seeReset s).regs (seeReset p).regs := by
-  obtain ⟨x, h⟩ := h
-  refine ⟨x, ?_⟩
-  change Register.SEE.set (-1) p.regs = _
-  rw [h]
-  rfl
 
 /-- `kept_of_regs` when the pending interrupt may differ. -/
 theorem kept_of_pend {a b : State} (h : SamePend a.regs b.regs) (hNS : NonSecureCycle a.regs)

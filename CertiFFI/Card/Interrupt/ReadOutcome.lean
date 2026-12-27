@@ -9,7 +9,7 @@ open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Translate IsaWitn
 open IsaWitness.ModelIface.Step.Export.PairRetrySupply IsaWitness.ModelIface.Step.Export.ScalarLdpSupply
 open IsaWitness.Release.Export.TwoRunCallNodes IsaWitness.Release.Export.TwoRunCallProfile
 open CertiFFI.Card.Rules.Release.Export
-attribute [local instance] SveV1Closed.step_StepFacts SveV1Closed.modelFacts_ForArch
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch
 set_option autoImplicit false
 set_option maxRecDepth 20000
 set_option maxHeartbeats 4000000
@@ -63,7 +63,7 @@ theorem CallFacts.single (h : CallFacts P s c) (w : n = 4 ∨ n = 8) (sp : SpanA
   · have mis : isAligned v n = false := Bool.eq_false_iff.mpr fun a =>
       q (IsaWitness.Std.Mem.Store.inQuantity16_of_aligned (by omega) a)
     have bad := IsaWitness.ModelIface.Arch.ArchFacts.Memory.Internal.StoreUnaligned.Facts.isAligned1_false
-      (hMF := SveV1Closed.modelFacts_ForArch) v n (by omega) mis
+      (hMF := IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch) v n (by omega) mis
     exact ReadOutcome.ofBytes (pair := false) (by rcases w with rfl | rfl <;> rfl)
       (h.bytePath sp (by omega) false bad q tc D rfl)
 
@@ -76,7 +76,7 @@ theorem CallFacts.misalignedPair (h : CallFacts P s c) (sp : SpanAt P v 16 al)
     have := inQuantity16_toNat inside (by decide) (by decide)
     omega
   have bad := IsaWitness.ModelIface.Arch.ArchFacts.Memory.Internal.StoreUnaligned.Facts.isAligned1_false
-    (hMF := SveV1Closed.modelFacts_ForArch) v 8 (by decide) (by simp [isAligned,mis])
+    (hMF := IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch) v 8 (by decide) (by simp [isAligned,mis])
   exact ReadOutcome.ofBytes (pair := true) rfl
     (h.bytePath sp (.inr (.inr rfl)) true bad q tc D rfl)
 

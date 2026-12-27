@@ -5,6 +5,7 @@ public import IsaWitness.Cycle.Export.InstructionFacts.Proof.User.ReadableLeaf
 public import IsaWitness.ModelIface.Arch.Interface.S3Fetch
 public import IsaWitness.ModelIface.Arch.Interface.ArchFacts.Fetch.FetchControl
 
+open IsaWitness.Release.Export.Assumptions (RunPremises)
 @[expose] public noncomputable section
 
 /-! # User Lane L1: `WordPremises.of_flat` (D1040, v10 `FetchAlternative` + `WordFromFlat`) -/

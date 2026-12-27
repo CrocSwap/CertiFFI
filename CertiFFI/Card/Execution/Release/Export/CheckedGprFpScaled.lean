@@ -2,6 +2,8 @@
 module
 public import CertiFFI.Card.Execution.Release.Export.GprFpExit
 
+open IsaWitness.Release.Export.Access (AccessExit CheckedAccess FpEntry TrapProjection)
+open IsaWitness.Release.Export.Access.AccessExit (closed)
 @[expose] public noncomputable section
 open IsaWitness
 open IsaWitness.Release.Export.UserAccess
@@ -41,7 +43,7 @@ private theorem fromWidth (tr : TrapProjection) {W : Footprint} {x : State} (rea
   · apply good
   split
   · apply good
-  · exact eodW tr bti AccessExit.undefined
+  · exact eodW tr bti IsaWitness.Release.Export.Access.AccessExit.undefined
 
 private theorem toWidth (tr : TrapProjection) {W : Footprint} {x : State} (real : Type) [SailReal
     real] [SailReal.Laws real]
@@ -59,7 +61,7 @@ private theorem toWidth (tr : TrapProjection) {W : Footprint} {x : State} (real 
   · apply good
   split
   · apply good
-  · exact eodW tr bti AccessExit.undefined
+  · exact eodW tr bti IsaWitness.Release.Export.Access.AccessExit.undefined
 
 def formsGprFpScaled : List Form :=
   [FromIntScaled.Scvtf.form, FromIntScaled.Ucvtf.form, ToIntScaled.Fcvtzs.form,
@@ -68,17 +70,17 @@ def formsGprFpScaled : List Form :=
 theorem checkedGprFpScaled [RestoreComposeMono.Facts] (tr : TrapProjection) :
     CheckedAccess formsGprFpScaled := by
   refine
-    CheckedAccess.realCons FromIntScaled.Scvtf.data rfl FromIntScaled.Scvtf.body rfl ?_ <|
-    CheckedAccess.realCons FromIntScaled.Ucvtf.data rfl FromIntScaled.Ucvtf.body rfl ?_ <|
-    CheckedAccess.realCons ToIntScaled.Fcvtzs.data rfl ToIntScaled.Fcvtzs.body rfl ?_ <|
-    CheckedAccess.realCons ToIntScaled.Fcvtzu.data rfl ToIntScaled.Fcvtzu.body rfl ?_ <|
-    CheckedAccess.realCons Fjcvtzs.data rfl Fjcvtzs.body rfl ?_ <|
-    CheckedAccess.nil
+    CertiFFI.Card.Execution.Release.Export.Access.CheckedAccess.realCons FromIntScaled.Scvtf.data rfl FromIntScaled.Scvtf.body rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Access.CheckedAccess.realCons FromIntScaled.Ucvtf.data rfl FromIntScaled.Ucvtf.body rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Access.CheckedAccess.realCons ToIntScaled.Fcvtzs.data rfl ToIntScaled.Fcvtzs.body rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Access.CheckedAccess.realCons ToIntScaled.Fcvtzu.data rfl ToIntScaled.Fcvtzu.body rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Access.CheckedAccess.realCons Fjcvtzs.data rfl Fjcvtzs.body rfl ?_ <|
+    IsaWitness.Release.Export.Access.CheckedAccess.nil
   · intro W x R _ _ b v
     unfold FromIntScaled.Scvtf.body
     erw [Impl.Case.ofLawful_prog]
     apply closed.bumps
-    have bad : AccessExit W x (FromIntScaled.reject b) := eodW tr b AccessExit.undefined
+    have bad : AccessExit W x (FromIntScaled.reject b) := eodW tr b IsaWitness.Release.Export.Access.AccessExit.undefined
     unfold FromIntScaled.Scvtf.tail
     cases Format.select v.ftype with
     | none => exact bad
@@ -89,7 +91,7 @@ theorem checkedGprFpScaled [RestoreComposeMono.Facts] (tr : TrapProjection) :
     unfold FromIntScaled.Ucvtf.body
     erw [Impl.Case.ofLawful_prog]
     apply closed.bumps
-    have bad : AccessExit W x (FromIntScaled.reject b) := eodW tr b AccessExit.undefined
+    have bad : AccessExit W x (FromIntScaled.reject b) := eodW tr b IsaWitness.Release.Export.Access.AccessExit.undefined
     unfold FromIntScaled.Ucvtf.tail
     cases Format.select v.ftype with
     | none => exact bad
@@ -100,7 +102,7 @@ theorem checkedGprFpScaled [RestoreComposeMono.Facts] (tr : TrapProjection) :
     unfold ToIntScaled.Fcvtzs.body
     erw [Impl.Case.ofLawful_prog]
     apply closed.bumps
-    have bad : AccessExit W x (ToIntScaled.reject b) := eodW tr b AccessExit.undefined
+    have bad : AccessExit W x (ToIntScaled.reject b) := eodW tr b IsaWitness.Release.Export.Access.AccessExit.undefined
     unfold ToIntScaled.Fcvtzs.tail
     cases Format.select v.ftype with
     | none => exact bad
@@ -111,7 +113,7 @@ theorem checkedGprFpScaled [RestoreComposeMono.Facts] (tr : TrapProjection) :
     unfold ToIntScaled.Fcvtzu.body
     erw [Impl.Case.ofLawful_prog]
     apply closed.bumps
-    have bad : AccessExit W x (ToIntScaled.reject b) := eodW tr b AccessExit.undefined
+    have bad : AccessExit W x (ToIntScaled.reject b) := eodW tr b IsaWitness.Release.Export.Access.AccessExit.undefined
     unfold ToIntScaled.Fcvtzu.tail
     cases Format.select v.ftype with
     | none => exact bad
@@ -121,6 +123,6 @@ theorem checkedGprFpScaled [RestoreComposeMono.Facts] (tr : TrapProjection) :
   · intro W x R _ _ b v
     unfold Fjcvtzs.body
     apply closed.bumps
-    exact closed.test (eodW tr b (javascript (real := R) tr _ _)) (eodW tr b AccessExit.undefined)
+    exact closed.test (eodW tr b (javascript (real := R) tr _ _)) (eodW tr b IsaWitness.Release.Export.Access.AccessExit.undefined)
 
 end CertiFFI.Card.Execution.Release.Export.Access

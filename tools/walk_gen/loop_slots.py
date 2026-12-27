@@ -58,7 +58,7 @@ def _local_saves(slots):
         proof.append(f"""  · exact old.span{off}
   · intro j hj
     refine Eq.trans ?_ (old.value{off} j hj)
-    rw [SeeResetView.el0ReadByte?_seeReset,SeeResetView.el0ReadByte?_seeReset]
+    rw [IsaWitness.Release.Export.SeeResetView.el0ReadByte?_seeReset,IsaWitness.Release.Export.SeeResetView.el0ReadByte?_seeReset]
     exact ret.frame _ (ret.mem.low _ (old.span{off}.covers j hj))
       ((ok.dst{off}).excludes ok.output old.span{off} j hj)
       ((ok.stack{off}).excludes ok.budget old.span{off} j hj)""")

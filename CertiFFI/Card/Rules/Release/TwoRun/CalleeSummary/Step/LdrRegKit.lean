@@ -15,6 +15,8 @@ extended and shifted (`regValue ext sh`, after the `extendSites` bumps), then ON
 binding `P` are hypotheses.
 -/
 
+open IsaWitness.Release.Export.KitLoad (bumps_run)
+open IsaWitness.Release.Export.SvebM1b (run_bump run_choose run_peek run_setRegs run_skip run_test)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.KitLoadReg
 open CertiFFI.Card.Rules.Std.Cycle

@@ -6,6 +6,8 @@ public import CertiFFI.Card.Execution.Release.Export.CheckedLogic
 public import CertiFFI.Card.Execution.Release.Export.CheckedInteger
 
 /-! # User L2 (M9) Integer projection cases and the residual obligation. -/
+open IsaWitness.Release.Export.Faults (CheckedFaults DirectEntryProjection ErrorCallQ FaultCase simpleKinds)
+open IsaWitness.Release.Export.Proof.Effects (ErrorCalls)
 @[expose] public noncomputable section
 open IsaWitness.Release.Export.FormInventory
 open IsaWitness.ModelIface.Model

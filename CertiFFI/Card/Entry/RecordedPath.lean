@@ -48,7 +48,7 @@ theorem conseq (pre : ∀ s, A s → P s) (c : RecordedPath plan E scope pc next
 
 variable {s₀ : State} {g : Vector (BitVec 64) 31} {sp : BitVec 64}
   {fl : Option (BitVec 4)} {V : Bytes} {w : BitVec 32} {align : Nat}
-attribute [local instance] SveV1Closed.step_StepFacts
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts
 
 theorem ret (good : E.Safe) (det : CodeDet E.code)
     (placed : plan pc = some (.ret retX30Fields,align))

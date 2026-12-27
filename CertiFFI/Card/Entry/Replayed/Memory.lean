@@ -4,6 +4,7 @@ public import CertiFFI.Card.Interrupt.Entry.CT0ReplayPlan
 public import CertiFFI.Card.Entry.CallSafety.RetryPlan
 /-! Loads and stores, also pairs and those that advance the pointer: each may be cut off and started again, for any operands. Proved once here,
 so no program needs a retry proof of its own. `CallSafety.RetryLookup` collects them. -/
+open IsaWitness.Release.Export.KitLdpPost (baseVal)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Entry.Replayed
 open CertiFFI.Card.Interrupt CertiFFI.Card.Interrupt.Replay CertiFFI.Card.Interrupt.Entry
@@ -18,7 +19,7 @@ set_option maxHeartbeats 1000000
 
 open IsaWitness.Forms.Impl.Forms.LoadStore IsaWitness.Forms.Impl.LdstKit
 open CertiFFI.Card.Rules.Release.Export
-open KitLdpPost (baseVal)
+open IsaWitness.Release.Export.KitLdpPost (baseVal)
 open CertiFFI.Card.Rules.Release.Export.LineCert
 variable {P : VA → Prop} {p : RunStep} {v a : VA} {n al : Nat}
 

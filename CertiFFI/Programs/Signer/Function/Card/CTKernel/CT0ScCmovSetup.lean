@@ -24,44 +24,44 @@ open CtScCmovBlocks
 open CT0ScIsZero (Setup zeroStep extraFor AuthorityFor PairSource ImageAt physicalOfImageAt authorityFor_cursor same_run sourceOfRead unsnoc)
 open CertiFFI.Card.Rules.Release.TwoRun.LdpReadOk (ldpVA)
 set_option autoImplicit false
-attribute [local instance] SveV1Closed.missingSysValid SveV1Closed.step_StepFacts
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.missingSysValid IsaWitness.Release.Export.SveV1Closed.step_StepFacts
 attribute [local instance] IsaWitness.Release.Export.FormInventory.formsOpen
-attribute [local instance] SveV1Closed.s3V2Top_Facts
-attribute [local instance] SveV1Closed.modelFacts_ForArch
-attribute [local instance] SveV1Closed.modelFacts_Kit_Memory_Security
-attribute [local instance] SveV1Closed.arch_ArchFacts_Translate
-attribute [local instance] SveV1Closed.arch_ArchFacts_Translate_PropsWalk
-attribute [local instance] SveV1Closed.arch_ArchFacts_Fetch_FetchWord
-attribute [local instance] SveV1Closed.step_S3ExecSet
-attribute [local instance] SveV1Closed.step_S3ExecChain
-attribute [local instance] SveV1Closed.step_S3MemHelpers
-attribute [local instance] SveV1Closed.arch_S3Fetch
-attribute [local instance] SveV1Closed.modelFacts_Add_PairReads
-attribute [local instance] SveV1Closed.arch_ArchFacts_Translate_L2_TopAddr
-attribute [local instance] SveV1Closed.arch_ArchFacts_Translate_L2_TopFull
-attribute [local instance] SveV1Closed.arch_ArchFacts_Translate_L2_TopFrame
-attribute [local instance] SveV1Closed.arch_ArchFacts_Translate_WpDet
-attribute [local instance] SveV1Closed.arch_ArchFacts_Translate_L2_Loop
-attribute [local instance] SveV1Closed.arch_ArchFacts_Translate_L2_Pre
-attribute [local instance] SveV1Closed.arch_ArchFacts_Translate_L2_AFDB
-attribute [local instance] SveV1Closed.arch_ArchFacts_Translate_L2_Igp
-attribute [local instance] SveV1Closed.arch_ArchFacts_Translate_L2_S1Top
-attribute [local instance] SveV1Closed.arch_ArchFacts_Translate_L2_Tail
-attribute [local instance] SveV1Closed.arch_ArchFacts_Fetch_FetchTransport
-attribute [local instance] SveV1Closed.arch_ArchFacts_Fetch_FetchControl
-attribute [local instance] SveV1Closed.s3V2Top_Leaves
-attribute [local instance] SveV1Closed.arch_ArchFacts_Exception_RestoreAlg
-attribute [local instance] SveV1Closed.arch_ArchFacts_Exception_RestoreCompose
-attribute [local instance] SveV1Closed.arch_ArchFacts_Exception_RestoreComposeMono
-attribute [local instance] SveV1Closed.modelFacts_Model_EndOfDecode
-attribute [local instance] SveV1Closed.arch_ArchFacts_Debug_Off_Pmu
-attribute [local instance] SveV1Closed.step_UserEndFrame
-attribute [local instance] SveV1Closed.modelFacts_Model_LocFrame_Restore
-attribute [local instance] SveV1Closed.step_S3Undef
-attribute [local instance] SveV1Closed.arch_S3ProfileOff
-attribute [local instance] SveV1Closed.arch_S3Interrupt
-attribute [local instance] SveV1Closed.step_S3SyncEnd
-attribute [local instance] SveV1Closed.arch_ArchFacts_Open_Translate_IgpCongr
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.s3V2Top_Facts
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_Kit_Memory_Security
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Translate
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Translate_PropsWalk
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Fetch_FetchWord
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_S3ExecSet
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_S3ExecChain
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_S3MemHelpers
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_S3Fetch
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_Add_PairReads
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Translate_L2_TopAddr
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Translate_L2_TopFull
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Translate_L2_TopFrame
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Translate_WpDet
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Translate_L2_Loop
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Translate_L2_Pre
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Translate_L2_AFDB
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Translate_L2_Igp
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Translate_L2_S1Top
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Translate_L2_Tail
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Fetch_FetchTransport
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Fetch_FetchControl
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.s3V2Top_Leaves
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Exception_RestoreAlg
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Exception_RestoreCompose
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Exception_RestoreComposeMono
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_Model_EndOfDecode
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Debug_Off_Pmu
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_UserEndFrame
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_Model_LocFrame_Restore
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_S3Undef
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_S3ProfileOff
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_S3Interrupt
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_S3SyncEnd
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Open_Translate_IgpCongr
 
 
 open CertiFFI.Programs.Signer.Function.Card.CTKernel.CT0Frames
@@ -85,7 +85,7 @@ theorem storeSiteBase {E : Env} {s : State} {pc : BitVec 64} {w : BitVec 32} {x 
     (al : Mem.Store.isAligned (pairVa x s) 8 = true) :
     siteStpOffHalf w x (seeReset s) := by
   obtain ⟨c, a, f, B⟩ := cur.ready.start
-  have hva : KitLdpPost.baseVal x.Rn (seeReset s).regs + StpOffset.offset x = pairVa x s := by
+  have hva : IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn (seeReset s).regs + StpOffset.offset x = pairVa x s := by
     unfold pairVa seeReset
     rw [KitLdpPost.baseVal_see]
   refine siteStpOffHalf_of_view (inv := fullInventory) IsaWitness.Export.C2.cfgAtControlLocal

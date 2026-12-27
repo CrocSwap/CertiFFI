@@ -4,7 +4,7 @@ public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.D2049.Sv
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.IscSealWitnessStart
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.IscSealWitnessSys
 public import CertiFFI.Card.Rules.Release.Export.SvebCycleTaken
-public import CertiFFI.Card.Rules.Release.Export.SvebLeafFlags
+public import CertiFFI.Card.Rules.Release.Export.SvebCycleTaken
 public import CertiFFI.Card.Rules.Release.Export.SvebViewKeep
 public import CertiFFI.Card.Rules.Release.Export.SvebAbiView
 public import CertiFFI.Card.Rules.Release.Export.S3RebuildMem
@@ -53,40 +53,40 @@ theorem w_readsBacked : ∃ (va : BitVec 64) (c : Cfg), cfgAt stS va = some c �
   | cons a _ => intro _; exact ⟨a, List.mem_cons_self, 0, by decide⟩
 
 theorem w_dom_of_taken : ∃ s e : State, TakenInv s e ∧ ∃ a, (s.mem.get? a).isSome = true :=
-  ⟨stS, stS, CertiFFI.Card.Rules.Release.Export.S3RebuildMem.takenInv_refl stS, 0, mem0⟩
+  ⟨stS, stS, IsaWitness.Release.Export.S3RebuildMem.takenInv_refl stS, 0, mem0⟩
 
 theorem w_reads_of_taken : ∃ (_ : IsaWitness.ModelIface.ModelFacts.ForArch),
     IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.PropsWalk.Facts ∧
     ∃ s e : State, TakenInv s e ∧ ∃ (va : BitVec 64) (c : Cfg), cfgAt s va = some c :=
-  ⟨CertiFFI.Card.Rules.Release.Export.SveV1Closed.modelFacts_ForArch,
-    CertiFFI.Card.Rules.Release.Export.SveV1Closed.arch_ArchFacts_Translate_PropsWalk,
-    stS, stS, CertiFFI.Card.Rules.Release.Export.S3RebuildMem.takenInv_refl stS, 0#64, c0, c0_eq⟩
+  ⟨IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch,
+    IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Translate_PropsWalk,
+    stS, stS, IsaWitness.Release.Export.S3RebuildMem.takenInv_refl stS, 0#64, c0, c0_eq⟩
 
 theorem w_fetchPA_of_taken : ∃ (_ : IsaWitness.ModelIface.ModelFacts.ForArch),
     IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.PropsWalk.Facts ∧
     ∃ s e : State, TakenInv s e ∧ (∀ x : BitVec 64, cfgAt e x = cfgAt s x) ∧
       ∃ x : BitVec 64, (el0FetchPA? s x).isSome = true :=
-  ⟨CertiFFI.Card.Rules.Release.Export.SveV1Closed.modelFacts_ForArch,
-    CertiFFI.Card.Rules.Release.Export.SveV1Closed.arch_ArchFacts_Translate_PropsWalk,
-    stS, stS, CertiFFI.Card.Rules.Release.Export.S3RebuildMem.takenInv_refl stS, fun _ => rfl,
+  ⟨IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch,
+    IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Translate_PropsWalk,
+    stS, stS, IsaWitness.Release.Export.S3RebuildMem.takenInv_refl stS, fun _ => rfl,
     BitVec.ofNat 64 0x48, (CertiFFI.Programs.Signer.Function.Evidence.Release.Export.IscSealWitness.readByte 0x48 (by decide)).2⟩
 
 theorem w_normalLeaf_of_taken : ∃ (_ : IsaWitness.ModelIface.ModelFacts.ForArch),
     IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.PropsWalk.Facts ∧
     ∃ s e : State, TakenInv s e ∧ (∀ x : BitVec 64, cfgAt e x = cfgAt s x) ∧
       ∃ x : BitVec 64, IsaWitness.Release.Export.ReadReadyView.NormalLeaf s x :=
-  ⟨CertiFFI.Card.Rules.Release.Export.SveV1Closed.modelFacts_ForArch,
-    CertiFFI.Card.Rules.Release.Export.SveV1Closed.arch_ArchFacts_Translate_PropsWalk,
-    stS, stS, CertiFFI.Card.Rules.Release.Export.S3RebuildMem.takenInv_refl stS, fun _ => rfl,
+  ⟨IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch,
+    IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Translate_PropsWalk,
+    stS, stS, IsaWitness.Release.Export.S3RebuildMem.takenInv_refl stS, fun _ => rfl,
     BitVec.ofNat 64 0x48, CertiFFI.Programs.Signer.Function.Evidence.Release.Export.IscSealWitness.normalLeaf 0x48 (by decide)⟩
 
 theorem w_readDesc_of_taken : ∃ (_ : IsaWitness.ModelIface.ModelFacts.ForArch),
     IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.PropsWalk.Facts ∧
     ∃ s e : State, TakenInv s e ∧ (∀ x : BitVec 64, cfgAt e x = cfgAt s x) ∧
       IsaWitness.Cycle.Proof.User.Translation.ReadDescDisjoint s :=
-  ⟨CertiFFI.Card.Rules.Release.Export.SveV1Closed.modelFacts_ForArch,
-    CertiFFI.Card.Rules.Release.Export.SveV1Closed.arch_ArchFacts_Translate_PropsWalk,
-    stS, stS, CertiFFI.Card.Rules.Release.Export.S3RebuildMem.takenInv_refl stS, fun _ => rfl,
+  ⟨IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch,
+    IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Translate_PropsWalk,
+    stS, stS, IsaWitness.Release.Export.S3RebuildMem.takenInv_refl stS, fun _ => rfl,
     CertiFFI.Programs.Signer.Function.Evidence.Release.Export.IscSealWitness.readDescDisjoint⟩
 
 theorem w_fetch_ok_step : ∃ (_ : IsaWitness.ModelIface.ModelFacts.ForArch),
@@ -95,8 +95,8 @@ theorem w_fetch_ok_step : ∃ (_ : IsaWitness.ModelIface.ModelFacts.ForArch),
       (∀ y : Nat, y ∈ (translate c m ⟨true, false, false, true⟩ va).reads →
         DescStep c (readDesc m c.ee y) (readDesc m' c.ee y)) ∧
       (okResult (translate c m ⟨true, false, false, true⟩ va)).isSome = true :=
-  ⟨CertiFFI.Card.Rules.Release.Export.SveV1Closed.modelFacts_ForArch,
-    CertiFFI.Card.Rules.Release.Export.SveV1Closed.arch_ArchFacts_Translate_PropsWalk,
+  ⟨IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch,
+    IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Translate_PropsWalk,
     c0, memOf stS, memOf stS, 0#64, fun _ _ => descStep_refl _ _, fa_ok⟩
 
 theorem w_abiView_congr : ∃ s t : State,

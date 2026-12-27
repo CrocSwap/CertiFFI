@@ -22,7 +22,7 @@ open IsaWitness.Std.MemModel.Bridge
 set_option autoImplicit false
 noncomputable section
 
-private def cycles (s u v : State) : List RunStep :=
+private def cycles (s u v : State) : List _root_.OSWitness.Machine.RunStep :=
   [⟨0, false, .cycle, s, u⟩, ⟨0, false, .cycle, u, v⟩]
 
 private theorem replay (m : PhysMem) (log : List Sail.ConcurrencyInterfaceV1.Event)
@@ -52,11 +52,11 @@ variable {vvar vdso : VA} {fa : List (List Nat) → Nat → (Fin 6 → BitVec 64
 private theorem two (D : DeploymentConstraints (linuxOS vvar vdso fa))
     {out : List (BitVec 8) × List (BitVec 8)}
     (el : s.regs.PSTATE.EL = 0#2) (a : Step Rat s u) (b : Step Rat u v)
-    (rec : ∀ (i : Nat) (t : RunStep), (cycles s u v)[i]? = some t →
+    (rec : ∀ (i : Nat) (t : _root_.OSWitness.Machine.RunStep), (cycles s u v)[i]? = some t →
       Recorded P (runN 0 s [u, v] out) (cycles s u v) i t) :
     SeqRunKWith (linuxOS vvar vdso fa) Rat D id (Recorded P (runN 0 s [u, v] out))
       0 (runN 0 s [u, v] out) k (cycles s u v) [k, k, k] := by
-  have index (i : Nat) (t : RunStep) (h : (cycles s u v)[i]? = some t) :
+  have index (i : Nat) (t : _root_.OSWitness.Machine.RunStep) (h : (cycles s u v)[i]? = some t) :
       (i = 0 ∧ t = ⟨0, false, .cycle, s, u⟩) ∨ (i = 1 ∧ t = ⟨0, false, .cycle, u, v⟩) := by
     match i with
     | 0 => exact .inl ⟨rfl, (Option.some.inj h).symm⟩
@@ -113,7 +113,7 @@ example (D : DeploymentConstraints (linuxOS vvar vdso fa)) :
   obtain ⟨d, hd, hd'⟩ := observe b (SingleThread 0 x)
   let proj := insertN ⟨fun _ _ => none⟩ x [c, d]
   have atObs (i : Nat) : proj.obs x i = [c, d][i]? := insertN_obs _ _
-  have recs : ∀ (i : Nat) (t : RunStep), (cycles launch u v)[i]? = some t →
+  have recs : ∀ (i : Nat) (t : _root_.OSWitness.Machine.RunStep), (cycles launch u v)[i]? = some t →
       Recorded proj x (cycles launch u v) i t := by
     intro i t ht
     match i with

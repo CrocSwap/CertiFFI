@@ -17,6 +17,7 @@ import IsaWitness.ModelIface.Arch.Export.EntryIesbObserved
 import IsaWitness.ModelIface.Arch.Export.SpePre
 import IsaWitness.ModelIface.Arch.Export.Pmu
 
+open IsaWitness.Release.Export.Assumptions (RunPremises)
 @[expose] public noncomputable section
 open CertiFFI.Card.Execution.Assumptions
 open IsaWitness.ModelIface.Model

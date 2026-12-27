@@ -14,7 +14,7 @@ open OSWitness.Contract OSWitness.Machine
 open IsaWitness.Std IsaWitness.Std.Translate IsaWitness.Std.Translate.Proof
 open IsaWitness.Std.Mem.Store
 open CertiFFI.Card.Rules.Release.Export
-attribute [local instance] SveV1Closed.step_StepFacts SveV1Closed.modelFacts_ForArch
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch
 set_option autoImplicit false
 
 structure WalkFrame (s t : State) : Prop where
@@ -63,7 +63,7 @@ theorem WalkFrame.ofUpdates (cfg : ∀ v, cfgAt t v = cfgAt s v)
     obtain ⟨us,valid,frame⟩ := plan v c hc
     have e := attrs_guarded_after_updates c (memOf s) us valid a v
     have same : translate c (memOf t) a v = translate c (applyUs c.ee (memOf s) us) a v := by
-      apply IsaWitness.Std.Translate.readSetLocal (hMF := SveV1Closed.modelFacts_ForArch)
+      apply IsaWitness.Std.Translate.readSetLocal (hMF := IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch)
       intro d hd i hi
       rw [e.1] at hd
       exact (frame a d hd i hi).symm

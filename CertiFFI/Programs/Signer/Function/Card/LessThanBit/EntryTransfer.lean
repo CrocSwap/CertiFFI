@@ -12,8 +12,8 @@ set_option autoImplicit false
 /-- At either EL0 endpoint, isolate exactly the branch and illegal-state obligations
 left by the width and debug/transaction facts. The user view reads live IL only at EL0. -/
 theorem run_iff {s : State} (el : s.regs.PSTATE.EL = 0#2)
-    (width : s.regs.PSTATE.nRW = 0#1) (user : CycleKeepsUserOk.userP (seeReset s)) :
-    S3RebuildStart.EntryRun (seeReset s) ↔
+    (width : s.regs.PSTATE.nRW = 0#1) (user : IsaWitness.Release.Export.CycleKeepsUserOk.userP (seeReset s)) :
+    IsaWitness.Release.Export.S3RebuildStart.EntryRun (seeReset s) ↔
       BttNotReset s.regs ∧ (userSide s).regs.il = 0#1 := by
   have live : (userSide s).regs.il = s.regs.PSTATE.IL := by
     simp [userSide, OSWitness.Machine.userRegs, el]

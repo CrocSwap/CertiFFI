@@ -9,6 +9,7 @@ instruction once the source fetch and direct displacement have been justified.
 Neither a word census nor an absence of stored pointers bounds the values of
 registers at reachable indirect branches. In particular, no conclusion here
 excludes an indirect jump, a return, or a Linux resume to the entry. -/
+open IsaWitness.Release.Export.S3Rebuild (Start)
 public section
 namespace CertiFFI.Programs.Signer.Function.Card.LessThanBit.EntryBL
 open CertiFFI.Card.Rules.Release.Export CertiFFI.Card.Rules.Std.Cycle

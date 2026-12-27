@@ -5,6 +5,7 @@ public import CertiFFI.Card.Rules.Release.TwoRun.LdpExact
 public import CertiFFI.Card.Rules.Release.TwoRun.LdpReadFacts
 
 /-! Sufficient machine and translation facts for a paired read through SP or a GPR. -/
+open IsaWitness.Release.Export.ReadReadyView (readReady_of_view unalignedReadOk_of_normal)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Rules.Release.TwoRun.LdpExact
 open IsaWitness.Release.TwoRun IsaWitness.Release.TwoRun.LdpScope
@@ -20,8 +21,8 @@ open LdpHcallReady ReadReadyView ReadReadyViewTc
 set_option autoImplicit false
 set_option maxHeartbeats 1200000
 set_option maxRecDepth 20000
-attribute [local instance] SveV1Closed.step_StepFacts SveV1Closed.modelFacts_ForArch
-attribute [local instance] SveV1Closed.modelFacts_Add_PairReads
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_Add_PairReads
 
 
 /-- The machine scope may be obtained at a different aligned address.

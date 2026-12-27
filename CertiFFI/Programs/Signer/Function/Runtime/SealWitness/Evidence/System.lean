@@ -4,6 +4,7 @@ public import CertiFFI.Programs.Signer.Function.Runtime.SealWitness.Evidence.Joi
 public import CertiFFI.Programs.Signer.Function.Runtime.SealWitness.Arch.Start
 public import CertiFFI.Programs.Signer.Function.Runtime.Link.ExercisePath
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.EntryTransferFramed
+open IsaWitness.Release.Export.SveV1Closed (arch_ArchFacts_Translate_PropsWalk modelFacts_ForArch step_StepFacts)
 public section
 namespace CertiFFI.Programs.Signer.Runtime.Seal.Evidence.Join
 open CertiFFI.Card.Interrupt.Entry (HostCfg)
@@ -35,14 +36,14 @@ theorem system {s : State} {base pa pb : VA} {w : BitVec 32}
   have H := B.H
   have hK := B.hK
   have hC := cfgCarry_of_hyp H
-  have ch : CertiFFI.Card.Execution.Assumptions.ChipPremises (seeReset s) :=
+  have ch : IsaWitness.Release.Export.Assumptions.ChipPremises (seeReset s) :=
     ⟨hK.ready.aa64el0, hK.ready.noAArch32Above, hK.ready.implementationParameters,
       hK.ready.securityEncoding,hK.ready.census,hC.intCfg,hC.nonSecure,hC.gcsEnRes0,
       hC.ls64Dep,hC.noMteStoreOnly,hC.mte4PAuth2,⟨hC.esm,hC.pien⟩⟩
   have os : OsMaintainedPremises (seeReset s) :=
     ⟨hK.ready.cfg.software,hK.ready.cfg.debugOff,hK.ready.cfg.catchQuiet,
       hK.ready.cfg.cycleReady,hC.syncCfg,H.memCfg,hC.pmuUserOff,H.noStep,H.hdataBacked⟩
-  have run : S3RebuildStart.EntryRun (seeReset s) :=
+  have run : IsaWitness.Release.Export.S3RebuildStart.EntryRun (seeReset s) :=
     ⟨H.ready.el0,H.ready.aarch64,H.ready.seeClean,H.ready.noTx,H.hnoReset,H.hnoIllegal⟩
   have feat (a : Feature) : featureAt s.regs a = featureAt state.regs a :=
     (IsaWitness.Std.Cycle.InstrFrame.featureAt_of_agree agree

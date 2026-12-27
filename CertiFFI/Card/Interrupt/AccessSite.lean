@@ -3,6 +3,7 @@ module
 public import CertiFFI.Card.Interrupt.ReplayAt
 public import IsaWitness.ModelIface.Core.Export.CardProg
 
+open IsaWitness.Release.Export.SveV1Closed (I0)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Interrupt.Replay
 open IsaWitness.Std IsaWitness.ModelIface.Model

@@ -74,7 +74,7 @@ theorem fetch_of_fetchReady {pubMem : Nat → Prop} {u : State}
     ⟨hr.el0, hr.a64, hr.legal, hr.aligned, hr.ssOff, acc, c, hacc,
       inScope_of_fetchInstrRegs_none hin⟩
   obtain ⟨t', ht⟩ := IsaWitness.ModelIface.Arch.S3Fetch.Facts.s4_fetchInstr_mapped
-    (self := CertiFFI.Card.Rules.Release.Export.SveV1Closed.arch_S3Fetch) u hsc _ (fetchWord_of_code hc)
+    (self := IsaWitness.Release.Export.SveV1Closed.arch_S3Fetch) u hsc _ (fetchWord_of_code hc)
   exact ⟨t', ht⟩
 
 /-- At a fetch-ready state whose PC holds code bytes `b0 … b3` in the EL0 view, every

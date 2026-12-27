@@ -258,7 +258,7 @@ open {name}Blocks {name}Records EC IsaWitness.Std.Translate
 open CertiFFI.Card.Entry CertiFFI.Card.Rules.Release.Export KitMem SvebM1b
 open IsaWitness.Forms.Impl.Forms FunctionEntry
 {"open Live (loc)" if timing.live else "open FunctionEntry (env)"}
-attribute [local instance] SveV1Closed.step_StepFacts
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts
 
 private abbrev origin := Shared.base {name}.listing
 private abbrev Rows (plan : AccessPlan) :=
@@ -311,7 +311,7 @@ private theorem body{timing.args} (h : Ready env P z s₀) (rows : Rows plan)
   have saved : SavedPair (el0ReadByte? (seeReset t)) (z.stack + {slot}#64) s₀.regs.gpr[29] z.lr := by
     apply tu.saved.transport
     intro j hj
-    rw [SeeResetView.el0ReadByte?_seeReset,SeeResetView.el0ReadByte?_seeReset]
+    rw [IsaWitness.Release.Export.SeeResetView.el0ReadByte?_seeReset,IsaWitness.Release.Export.SeeResetView.el0ReadByte?_seeReset]
     apply res.frame _ (tu.mem.low _ (sv.covers j hj))
     · have st : SpanAt P (z.stack + {own}#64) 32 8 :=
         h.frame.subspan {own} (by decide) rfl (by decide) (by decide)
@@ -481,7 +481,7 @@ def _counted(plan, rows, child_steps):
 namespace {ns}
 open CertiFFI.Card.Entry IsaWitness.Std.Translate OSWitness.Linux
 open CertiFFI.Card.Rules.Release.Export KitMem SvebM1b
-attribute [local instance] SveV1Closed.step_StepFacts
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts
 variable {{E : Env}} {{P : VA → Prop}} {{z : Args}} {{s₀ : State}} {{plan : AccessPlan}}
 
 abbrev Placed (plan : AccessPlan) := ∀ i < {name}.count,
@@ -730,7 +730,7 @@ def _region(plan, rows, body, suffix, imports=(), opens=(), *, bundled=True, sha
 namespace {ns}
 open {scopes}
 open FunctionEntry (env)
-attribute [local instance] SveV1Closed.step_StepFacts
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts
 
 def loc (i : Nat) : VA := Shared.base {name}.listing + {name}.entry + BitVec.ofNat 64 (4 * i)
 

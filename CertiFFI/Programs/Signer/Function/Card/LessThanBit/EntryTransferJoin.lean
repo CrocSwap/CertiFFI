@@ -7,6 +7,7 @@ public import CertiFFI.Card.Execution.Memory.Translation.AsyncMaintained
 public import CertiFFI.Card.Bridge.ModelIface.Step.Export.DebugOffRegs
 public import CertiFFI.Card.Rules.Release.Export.SveV1Closed
 
+open IsaWitness.Release.Export.SveV1Closed (modelFacts_Add_PairReads modelFacts_ForArch step_S3ExecSet step_StepFacts)
 public section
 namespace CertiFFI.Programs.Signer.Function.Card.LessThanBit.EntryTransfer
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.UserView

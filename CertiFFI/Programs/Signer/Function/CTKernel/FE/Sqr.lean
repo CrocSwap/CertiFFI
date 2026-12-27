@@ -9,6 +9,7 @@ public import CertiFFI.Programs.Signer.Function.CTKernel.FE.Static
 1 `bl` call to `ct_fe_mul`, 16B local stack frame `[sp1, sp1 + 16)`, 80B including callees). Joins generated
 `CtFeSqrWalk.walk_run` with `FE.Spec.{FeMemAt, feSqr}` via an abstract `ct_fe_mul` callee contract. -/
 
+open IsaWitness.Release.Export.KitMem (InFoot Untagged)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.CTKernel.FE
 open CertiFFI.Math.Limbs4
@@ -32,7 +33,7 @@ open Sail ArmFull ArmFull.Functions
 set_option autoImplicit false
 set_option maxRecDepth 40000
 set_option maxHeartbeats 4000000
-attribute [local instance] SveV1Closed.step_StepFacts
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts
 
 private theorem sqr_checked : (List.range count).all (checks listing) = true := by
   decide +kernel

@@ -22,13 +22,14 @@ bundle) backs a data translation's whole 4 KiB page, and the page offset is kept
 inside one page is backed byte by byte. At an unmapped `va` the backing clause is vacuous.
 -/
 
+open IsaWitness.Release.Export.ReadReadyView (AccScope MachineScope inScope_of_view)
 @[expose] public section
 namespace CertiFFI.Card.Rules.Release.Export.TwoRunLdpScope
 open CertiFFI.Card.Rules.Release.Export
 open CertiFFI.Card.Rules.Std.Cycle
 open Sail ArmFull IsaWitness.Std IsaWitness.Std.Translate IsaWitness.ModelIface.Model
 open IsaWitness.Std.Mem.Store IsaWitness.Std.Cycle IsaWitness.Release.TwoRun
-open CertiFFI.Card.Rules.Release.Export.ReadReadyView (MachineScope AccScope inScope_of_view)
+open IsaWitness.Release.Export.ReadReadyView (MachineScope AccScope inScope_of_view)
 set_option autoImplicit false
 
 variable [IsaWitness.ModelIface.ModelFacts.ForArch]

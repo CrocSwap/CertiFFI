@@ -19,8 +19,8 @@ open CertiFFI.Programs.Signer.Function.Card.LessThanBit
 set_option autoImplicit false
 
 section Log
-variable {main main' n : Nat} {k k' l l' : LinuxK} {s t v : State} {xs ys : List RunStep} {ks ls : List LinuxK}
-  {os ps : List V1ProcessFrame.Source} {o : V1ProcessFrame.Source} {st : RunStep}
+variable {main main' n : Nat} {k k' l l' : LinuxK} {s t v : State} {xs ys : List _root_.OSWitness.Machine.RunStep} {ks ls : List LinuxK}
+  {os ps : List V1ProcessFrame.Source} {o : V1ProcessFrame.Source} {st : _root_.OSWitness.Machine.RunStep}
 
 /-- An instruction only adds to the events. -/
 private theorem stepLog (h : cycleEdge main k st o l) :
@@ -117,7 +117,7 @@ private theorem quiet (p : PathOf (cycleEdge main) k s xs ks os l t) : ∀ x ∈
 /-- A run with writes from outside, from a start that differs only in unused bytes, goes on like the run without them. -/
 private theorem finishes {used : Nat → Prop} {ret : VA} {q : State} (c : UserFirst main k s ret xs t)
     (len : xs.length = n) (sub : ∀ a, UsedBy n s a → used a) (el : s.regs.PSTATE.EL = 0#2) (at_q : Agrees used s q)
-    {ys : List RunStep} {ls : List LinuxK} {ps : List V1ProcessFrame.Source}
+    {ys : List _root_.OSWitness.Machine.RunStep} {ls : List LinuxK} {ps : List V1ProcessFrame.Source}
     (other : PathOf (Shared used main) k q ys ls ps l v) (away : ∀ st ∈ ys, ¬ CardReturned ret st.pre) :
     ∃ zs w, UserFirst main l v ret zs w ∧ own ys + zs.length = n ∧ Agrees used t w := by
   obtain ⟨ks, os, path, back, first⟩ := c

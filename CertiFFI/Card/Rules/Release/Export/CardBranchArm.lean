@@ -13,6 +13,7 @@ SEE-retry route cannot happen, since the first classified case never raises. The
 `KitBranchFrame`'s (`b_prog_run_K`, `cond_prog_run_K`, `compare_prog_run_K`).
 -/
 
+open IsaWitness.Release.Export.SvebM1b (reachFetchHyp reach_regs site_mem)
 @[expose] public noncomputable section
 open CertiFFI.Card.Rules.Release.Export.CardCycle
 namespace CertiFFI.Card.Rules.Release.Export.KitBranch

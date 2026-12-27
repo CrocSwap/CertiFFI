@@ -4,6 +4,7 @@ public import CertiFFI.Card.Rules.Release.Export.MemModelMPWitness
 public import CertiFFI.Card.Rules.Release.Export.MemModelConcurrencyWitness
 public import CertiFFI.Card.Rules.Release.Export.MemModelLLSCWitness
 public import CertiFFI.Card.Rules.Release.Export.MemModelSeqlockBarWitness
+open IsaWitness.Std.MemModel.Bridge (RunTrace)
 @[expose] public section
 /-!
 # D2049 joint witnesses for Lane CO memmodel exports, batch 2 (boss 084521)
@@ -26,7 +27,7 @@ open CertiFFI.Card.Rules.Release.Export.MemModelRunB
 open CertiFFI.Card.Rules.Release.Export.MemModelSeqlockRun
 open CertiFFI.Card.Rules.Release.Export.MemModelSeqlockRunWitness.Bar
 open CertiFFI.Card.Rules.Std.MemModel.Bridge
-open CertiFFI.Card.Rules.Std.MemModel.Bridge.RunTrace
+open IsaWitness.Std.MemModel.Bridge.RunTrace
 open CertiFFI.Card.Rules.Std.MemModel.Conformance
 open CertiFFI.Card.Rules.Std.MemModel.Conformance.RunEv
 namespace CertiFFI.Card.Rules.Release.Export.MemModelD2049W2
@@ -85,7 +86,7 @@ singleton `{runB, thr}` (inhabited: `Bar.exec_runB`). `runB` is HAND-BUILT (the 
 with `s0 = default` and hardware memory `∅`), not a Sail execution, so per D2049 this does NOT
 discharge the Sail C2 premise, which remains W1/W3/W4 (burn-5 N1). -/
 theorem seq_conformsBar :
-    ∃ (C : ChipMemConfig) (ExecutesRun : MemModelRunB.SailRunB → (Nat → Nat) → Prop),
+    ∃ (C : ChipMemConfig) (ExecutesRun : IsaWitness.Release.Export.MemModelRunB.SailRunB → (Nat → Nat) → Prop),
       MemModelSeqlockRun.ConformsRunMTBarSail C ExecutesRun :=
   ⟨⟨{}, nofun, nofun, nofun, rfl, rfl⟩, _, MemModelSeqlockRunWitness.Bar.conformsBar _⟩
 

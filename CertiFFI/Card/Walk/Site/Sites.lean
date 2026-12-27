@@ -14,6 +14,7 @@ from `BTYPE = 0` and what the trace invariant knows at `u`:
 * `siteStoreUB_of_view`: a single store's site from EL0-writability of its bytes at `u`
   (`store_writeReady_af`), alignment, and the SP alignment for `Rn = 31`.
 -/
+open IsaWitness.Release.Export.SvebM1b (reachFetchHyp site_view)
 @[expose] public section
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.UserView
 open IsaWitness.Std.Cycle.Proof CertiFFI.Card.Execution.Proof IsaWitness.Cycle.Proof.S3V2.SeeRetryInv

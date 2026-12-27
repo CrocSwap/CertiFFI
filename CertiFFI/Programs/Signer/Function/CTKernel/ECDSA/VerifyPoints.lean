@@ -4,6 +4,7 @@ public import CertiFFI.Programs.Signer.Function.CTKernel.EC.PointLink
 public import CertiFFI.Programs.Signer.Function.CTKernel.ECDSA.VerifyEffect
 
 /-! Bridge the actual point contracts to the byte view used by the generated verifier blocks. -/
+open IsaWitness.Release.Export.KitMem (Untagged)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.CTKernel.ECDSA.Inner.V
 open CertiFFI.Programs.Signer.Function.Card.EcdsaSign
@@ -22,7 +23,7 @@ open CertiFFI.Math.Limbs4 Scalar.Math Walk.CalleeFrame
 open EC CertiFFI.Math.WeierstrassJac FE
 open IsaWitness.Std.Translate IsaWitness.Std.UserView
 open CertiFFI.Card.Rules.Release.Export.KitMem
-attribute [local instance] SveV1Closed.step_StepFacts
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts
 set_option maxRecDepth 40000
 
 structure Jacobian (s : State) (V : Walk.Bytes) (p : BitVec 64) (a : GejVal) : Prop where

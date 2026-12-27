@@ -45,11 +45,11 @@ theorem belowTables {v : VA} {p : Nat} (h : el0ReadPA? stateH v = some p) : p < 
   have := placeOf low
   unfold physAt root; omega
 
-theorem wna (v : VA) (n : Nat) : KitMem.WriteNoAlias stateH v n := by
+theorem wna (v : VA) (n : Nat) : IsaWitness.Release.Export.KitMem.WriteNoAlias stateH v n := by
   refine ⟨?_,?_,?_⟩
   · intro x _ j hj p h hx
     refine ⟨j,hj,BitVec.eq_of_toNat_eq ?_⟩
-    unfold KitMem.untag
+    unfold IsaWitness.Release.Export.KitMem.untag
     rw [BitVec.toNat_and,BitVec.toNat_and,
       show (0x00ffffffffffffff#64).toNat = 2^56-1 by rfl,
       Nat.and_two_pow_sub_one_eq_mod,Nat.and_two_pow_sub_one_eq_mod]

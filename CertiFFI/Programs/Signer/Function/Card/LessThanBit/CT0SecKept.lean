@@ -2,7 +2,7 @@
 module
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.CT0Step
 public import CertiFFI.Card.Rules.Release.Export.SvebCycleTaken
-public import CertiFFI.Card.Rules.Release.Export.SvebLeafFlags
+public import CertiFFI.Card.Rules.Release.Export.SvebCycleTaken
 public import CertiFFI.Card.Bridge.Release.Export.TwoRunSeeReset
 public import CertiFFI.Card.Rules.Release.TwoRun.CycleFetchPairHDE
 public import CertiFFI.Card.Rules.Release.Export.CT0FetchScope
@@ -18,6 +18,8 @@ Proves `CT0Step.SecKept` for `LessThanBit` without extra hypotheses:
 * `Inv (k + 1) t` supplies `S3HypFullG` at `seeReset t`, and `CodePAs` at `k + 1` supplies
   `¬ sec (pa + i)` for `FetchReady (fun p => ¬ sec p) t`. -/
 
+open IsaWitness.Release.Export.CycleKeepsUserSplitPL (userPcall)
+open IsaWitness.Release.Export.CycleKeepsUserSplitPT (scallPT)
 @[expose] public section
 set_option autoImplicit false
 
@@ -145,8 +147,8 @@ private theorem limbPAs_of_taken2
     rwa [CertiFFI.Card.Rules.Release.Export.SvebM1b.el0_seeReset] at h
   have hn_t0 : IsaWitness.Release.Export.ReadReadyView.NormalLeaf (seeReset t)
       (p + 8 + BitVec.ofNat 64 i) :=
-    CertiFFI.Card.Rules.Release.Export.SvebLeafFlags.normalLeaf_of_taken t2 c2'
-      (CertiFFI.Card.Rules.Release.Export.SvebLeafFlags.normalLeaf_of_taken t1 c1 hn_s)
+    IsaWitness.Release.Export.SvebLeafFlags.normalLeaf_of_taken t2 c2'
+      (IsaWitness.Release.Export.SvebLeafFlags.normalLeaf_of_taken t1 c1 hn_s)
   have hn_t : IsaWitness.Release.Export.ReadReadyView.NormalLeaf t (p + 8 + BitVec.ofNat 64 i) := by
     intro c hc level a d tp hlf
     have hc' : Translate.cfgAt (seeReset t) (p + 8 + BitVec.ofNat 64 i) = some c := by
@@ -168,7 +170,7 @@ private theorem limbPAs_of_taken2
         { fetch := false, read := true, write := false, aligned := true }
         (p + 8#64 + BitVec.ofNat 64 i)) = none := hok_s
     obtain ⟨c', pa0, u0, hc', -, hok', -⟩ :=
-      CertiFFI.Card.Rules.Release.Export.ReadReadyView.readAt_of_view (al := true) hr_s
+      IsaWitness.Release.Export.ReadReadyView.readAt_of_view (al := true) hr_s
         (fun h => Bool.noConfusion h)
     have hcc : c' = c := Option.some.inj (hc'.symm.trans hc_s0')
     subst hcc

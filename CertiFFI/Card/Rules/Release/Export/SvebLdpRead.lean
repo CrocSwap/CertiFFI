@@ -1,6 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Card.Rules.Release.Export.SvebLdpReadDefs
+public import IsaWitness.Release.Export.SvebLdpReadDefs
 public import CertiFFI.Card.Rules.Release.Export.SvebLdpStep
 public import IsaWitness.ModelIface.Arch.Export.SvebReadPlan
 public import IsaWitness.ModelIface.Arch.Export.UserReadRegs
@@ -18,6 +18,7 @@ plan's update. `ldp_step_planned` is `ldp_step` with that read: the read hypothe
 `ReadReady` at every reachable post-prefix state, and the register frame `hframe` is discharged.
 -/
 
+open IsaWitness.Release.Export.SvebM1b (PlannedReadPost)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Rules.Release.Export.SvebM1b
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof

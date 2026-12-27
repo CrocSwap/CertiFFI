@@ -38,8 +38,8 @@ theorem missing : el0FetchPA? stF stF.regs._PC = none := by
   rw [memOf_stF, LtbWitness.mem]
   decide +kernel
 
-theorem userP : CycleKeepsUserOk.userP stF := by
-  unfold CycleKeepsUserOk.userP
+theorem userP : IsaWitness.Release.Export.CycleKeepsUserOk.userP stF := by
+  unfold IsaWitness.Release.Export.CycleKeepsUserOk.userP
   decide +kernel
 
 theorem emu : ModelEmulatorOff stF := by

@@ -17,8 +17,8 @@ open CT0KernelEnv CT0ScIsZero
 set_option autoImplicit false
 set_option maxRecDepth 40000
 set_option maxHeartbeats 4000000
-attribute [local instance] SveV1Closed.missingSysValid SveV1Closed.step_StepFacts
-attribute [local instance] SveV1Closed.modelFacts_Model_LocFrame_Restore
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.missingSysValid IsaWitness.Release.Export.SveV1Closed.step_StepFacts
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_Model_LocFrame_Restore
 attribute [local instance] IsaWitness.Release.Export.FormInventory.formsOpen
 
 open KitL1

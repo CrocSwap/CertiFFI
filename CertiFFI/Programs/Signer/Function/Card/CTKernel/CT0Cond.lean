@@ -29,8 +29,8 @@ set_option autoImplicit false
 set_option maxRecDepth 50000
 set_option maxHeartbeats 4000000
 
-attribute [local instance] SveV1Closed.missingSysValid SveV1Closed.step_StepFacts
-attribute [local instance] SveV1Closed.modelFacts_Model_LocFrame_Restore
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.missingSysValid IsaWitness.Release.Export.SveV1Closed.step_StepFacts
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_Model_LocFrame_Restore
 attribute [local instance] IsaWitness.Release.Export.FormInventory.formsOpen
 
 local notation "I₀" => (IsaWitness.Forms.Export.instance
@@ -42,7 +42,7 @@ open CertiFFI.Programs.Signer.Function.Evidence.Release.Export
 open CertiFFI.Card.Bridge.Release.Export.InstructionFacts.TwoRun.FetchReadyFrame
 open CertiFFI.Card.Rules.Release.TwoRun
 open IsaWitness.Forms.TwoRun
-attribute [local instance] SveV1Closed.modelFacts_ForArch SveV1Closed.arch_ArchFacts_Exception_RestoreAlg
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Exception_RestoreAlg
 open CT0HundCard
 
 def word (x : Forms.Branch.BCond.Fields) := Forms.Branch.BCond.data.encode x

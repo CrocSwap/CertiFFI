@@ -3,6 +3,8 @@ module
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.HistoryReady
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.EntryTransferKept
 
+open IsaWitness.Release.Export.SveV1Closed (missingSysValid s3V2Top_Facts)
+open IsaWitness.Std.UserView.Abi (Image)
 public section
 namespace CertiFFI.Programs.Signer.Function.Card.LessThanBit.History
 open CertiFFI.Card.Rules.Std.UserView.Abi IsaWitness.Std.UserView IsaWitness.Std.UserView.Abi CertiFFI.Card.OS.Standard

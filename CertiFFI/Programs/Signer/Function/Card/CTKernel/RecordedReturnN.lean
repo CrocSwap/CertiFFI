@@ -4,6 +4,7 @@ public import CertiFFI.Programs.Signer.Function.Card.CTKernel.RecordedReturn
 public import CertiFFI.Programs.Signer.Function.CTKernel.EC.BlockGlue
 
 /-! Variable-width child frames relative to the state immediately before BL. -/
+open IsaWitness.Release.Export.KitMem (InFoot Untagged)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.Card.CTKernel.Standalone
 open CertiFFI.Card.Walk CertiFFI.Card.Walk.OpStep CertiFFI.Card.Walk.Region
@@ -12,7 +13,7 @@ open CertiFFI.Programs.Signer.Function.CTKernel
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Translate IsaWitness.Std.UserView
 open OSWitness.Machine
 set_option autoImplicit false
-attribute [local instance] SveV1Closed.step_StepFacts
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts
 
 structure ReturnsN (_E : Env) (P : VA → Prop) (dst stack : VA) (size depth : Nat)
     (s t : State) : Prop where
@@ -44,6 +45,6 @@ theorem ReturnsN.ofEC {E : Env} {P : VA → Prop} {dst stack : VA} {size depth :
       rw [EC.InStackScratch,sp,BitVec.add_sub_cancel]
       exact fun h => stk (rangeFoot h)
     rw [frame q ⟨low,fun h => out (rangeFoot h),outside⟩,bl.frame,
-      SeeResetView.el0ReadByte?_seeReset]
+      IsaWitness.Release.Export.SeeResetView.el0ReadByte?_seeReset]
 
 end CertiFFI.Programs.Signer.Function.Card.CTKernel.Standalone

@@ -210,7 +210,7 @@ theorem one (D : DeploymentConstraints record.os) (o : Open s) (p : MachineProfi
 /-! The concrete start. -/
 variable (i : Fin 2)
 
-attribute [local instance] SveV1Closed.step_StepFacts in
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts in
 theorem sameMap : userMap cs = userMap state := by
   have hm : cs.mem = state.mem := by
     have h : ∀ bt m, (initial bt m).mem = m := fun _ _ => rfl

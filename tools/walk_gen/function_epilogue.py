@@ -78,7 +78,7 @@ namespace {ns}
 open {name}Blocks {name}Records EC IsaWitness.Std.Translate
 open CertiFFI.Card.Entry CertiFFI.Card.Rules.Release.Export KitMem SvebM1b
 open IsaWitness.Forms.Impl.Forms
-attribute [local instance] SveV1Closed.step_StepFacts
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts
 
 {kept}theorem epilogue {{E : Env}} {{P : VA → Prop}} {{plan : AccessPlan}} {{a : Args}} {{s₀ s : State}}
     (good : E.Safe) (det : CodeDet E.code)
@@ -262,7 +262,7 @@ attribute [local instance] SveV1Closed.step_StepFacts
     return text.removesuffix("end\n") + f"""
 namespace {ns}.Sequence
 {context}open CertiFFI.Card.Entry OSWitness.Linux CertiFFI.Card.Rules.Release.Export KitMem IsaWitness.Std.Translate
-attribute [local instance] SveV1Closed.step_StepFacts
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts
 
 theorem body {{E : Env}} {{P : VA → Prop}} {{plan : AccessPlan}} {{a : Args}}{anchor}{binders}
     (k : LinuxK) (good : E.Safe) (det : OpStep.CodeDet E.code)
@@ -295,7 +295,7 @@ theorem returned {{E : Env}} {{P : VA → Prop}} {{plan : AccessPlan}} {{a : Arg
   intro s t h ret step
 {carry}  refine ⟨fun q hq => step.walk.normal (h.1.normal q hq),h.1.low,?_⟩
   intro q hq
-  rw [SeeResetView.el0ReadByte?_seeReset,ret.frame]
+  rw [IsaWitness.Release.Export.SeeResetView.el0ReadByte?_seeReset,ret.frame]
   exact h.1.present q hq
 
 /-- The continuation is lookahead only. Its step is charged to the caller. -/

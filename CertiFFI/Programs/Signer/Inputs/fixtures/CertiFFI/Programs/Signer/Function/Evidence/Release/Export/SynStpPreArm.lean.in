@@ -48,9 +48,9 @@ open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.
 open IsaWitness.Std.Translate IsaWitness.Std.UserView IsaWitness.Std.Release
 open IsaWitness.Release.Export.CodeFetchView
 open CertiFFI.Card.Rules.Release.Export.CodeFetchView
-open CertiFFI.Card.Rules.Release.Export.S3Rebuild CertiFFI.Card.Rules.Release.Export.S3RebuildStart
+open CertiFFI.Card.Rules.Release.Export.S3Rebuild IsaWitness.Release.Export.S3Rebuild CertiFFI.Card.Rules.Release.Export.S3RebuildStart
 open IsaWitness.Forms.Impl IsaWitness.Std.Mem.Store
-open IsaWitness.Cycle.Proof.S3V2.SeeRetryInv CertiFFI.Card.Rules.Release.Export.SvebM1b
+open IsaWitness.Cycle.Proof.S3V2.SeeRetryInv CertiFFI.Card.Rules.Release.Export.SvebM1b IsaWitness.Release.Export.SvebM1b
 open ArmFull.Functions
 
 local instance : IsaWitness.ModelIface.Step.StepFacts := IsaWitness.Std.SveV1.stepSupplier
@@ -175,9 +175,9 @@ open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.
 open IsaWitness.Std.Translate IsaWitness.Std.UserView IsaWitness.Std.Release
 open IsaWitness.Release.Export.CodeFetchView
 open CertiFFI.Card.Rules.Release.Export.CodeFetchView
-open CertiFFI.Card.Rules.Release.Export.S3Rebuild CertiFFI.Card.Rules.Release.Export.S3RebuildStart
+open CertiFFI.Card.Rules.Release.Export.S3Rebuild IsaWitness.Release.Export.S3Rebuild CertiFFI.Card.Rules.Release.Export.S3RebuildStart
 open IsaWitness.Forms.Impl IsaWitness.Std.Mem.Store
-open IsaWitness.Cycle.Proof.S3V2.SeeRetryInv CertiFFI.Card.Rules.Release.Export.SvebM1b
+open IsaWitness.Cycle.Proof.S3V2.SeeRetryInv CertiFFI.Card.Rules.Release.Export.SvebM1b IsaWitness.Release.Export.SvebM1b
 open ArmFull.Functions
 
 /-- Closed form of `hnuWd` (C17, hypothesis-free); its precondition is inhabited:

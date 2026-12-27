@@ -11,7 +11,7 @@ open Region OpStep Sail ArmFull
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.UserView
 open IsaWitness.Forms.Impl.Forms IsaWitness.Forms.System.Missing11
 open CertiFFI.Card.Rules.Release.Export
-attribute [local instance] SveV1Closed.step_StepFacts
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts
 set_option autoImplicit false
 set_option maxRecDepth 20000
 

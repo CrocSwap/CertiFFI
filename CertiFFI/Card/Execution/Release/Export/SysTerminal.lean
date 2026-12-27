@@ -4,6 +4,7 @@ public import IsaWitness.Cycle.Export.InstructionFacts.Proof.User.RegisterProjec
 public import CertiFFI.Card.Execution.Release.Export.DispatchAtCall
 public import CertiFFI.Card.Execution.Release.Export.TrapAllProjected
 
+open IsaWitness.Release.Export.Proof.Effects (TakenRegs)
 public section
 open IsaWitness.Cycle.Proof.User.Faults
 open IsaWitness.Release.Export.FormInventory
@@ -11,7 +12,7 @@ open Sail ArmFull ArmFull.Functions
 open IsaWitness.ModelIface.Model
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof IsaWitness.Std.UserView
 open IsaWitness.Std.Exception IsaWitness.Std.Regime IsaWitness.Cycle.Proof.User CertiFFI.Card.Execution.Proof
-open IsaWitness.Cycle.Proof.User.Effects CertiFFI.Card.Execution.Proof.Effects CertiFFI.Card.Execution.Proof.Faults
+open IsaWitness.Cycle.Proof.User.Effects CertiFFI.Card.Execution.Proof.Effects
 open IsaWitness.ModelIface.Step.S3DcVa IsaWitness.ModelIface.Step.S3SysRegDispatch
 open IsaWitness.Release.Export.FormInventory CertiFFI.Card.Execution.Release.Export.Retry
 

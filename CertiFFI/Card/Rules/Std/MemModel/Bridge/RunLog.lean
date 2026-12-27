@@ -1,7 +1,8 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Card.Rules.Std.MemModel.Bridge.RunData
+public import IsaWitness.Release.Export.MemModelRunData
 
+open IsaWitness.Std.MemModel.Bridge (RunStep RunTrace)
 public section
 namespace CertiFFI.Card.Rules.Std.MemModel.Bridge
 open Sail Sail.ConcurrencyInterfaceV1

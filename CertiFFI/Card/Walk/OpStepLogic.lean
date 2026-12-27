@@ -77,7 +77,7 @@ open CertiFFI.Card.Walk.Region
 open KitMem S3Rebuild S3RebuildCfg SvebM1b CycleKeepsUser
 open IsaWitness.Forms.Impl IsaWitness.Forms.Impl.Forms
 set_option autoImplicit false
-attribute [local instance] SveV1Closed.step_StepFacts
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts
 theorem stepSmulhTimed {E : Env} (good : E.Safe) (det : CodeDet E.code)
     {pc nextPC : BitVec 64} {w nextW : BitVec 32}
     {s₀ : State} {g : Vector (BitVec 64) 31} {sp : BitVec 64}

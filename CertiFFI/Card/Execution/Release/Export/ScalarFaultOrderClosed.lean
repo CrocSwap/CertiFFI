@@ -9,6 +9,7 @@ import IsaWitness.ModelIface.Step.Export.S3Undef
 
 /-! # User Lane L2 (`#246` `ScalarFaultOrder`): sticky FPSR + trap under `ScalarFP.lower` -/
 
+open IsaWitness.Release.Export.Access (FpEntry FpStop)
 @[expose] public noncomputable section
 open IsaWitness.Release
 open IsaWitness.Std IsaWitness.ModelIface.Model
@@ -28,7 +29,7 @@ local instance : FpEntry := fpEntry
 produces `fpTrapExit ∧ ProjRegsFP` on trap, completely closed down to Sail. -/
 theorem fpOnly_lower_closed {α : Type} {m : Effects α} (hm : FpOnly m)
     {k : α → Prog} (hk : ∀ a, FpStop (k a)) : FpStop (m.lower k) :=
-  FpOnly.lower hm hk
+  IsaWitness.Release.Export.Access.FpOnly.lower hm hk
 
 end CertiFFI.Card.Execution.Release.Export.ScalarFaultOrderClosed
 end

@@ -5,6 +5,10 @@ public import CertiFFI.Card.Rules.Release.Export.CalleeSummary.Defs
 public import CertiFFI.Card.Rules.Release.Export.S3RebuildStart
 public import CertiFFI.Card.Rules.Release.Export.SveV1Closed
 
+open IsaWitness.Release.Export.Assumptions (ChipPremises)
+open IsaWitness.Release.Export.CycleKeepsUserOk (userP)
+open IsaWitness.Release.Export.S3RebuildStart (EntryRun)
+open IsaWitness.Release.Export.SveV1Closed (I0 arch_S3Fetch missingSysValid s3V2Top_Facts s3V2Top_Leaves step_StepFacts)
 public section
 namespace CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary
 open CertiFFI.Card.Execution.Assumptions

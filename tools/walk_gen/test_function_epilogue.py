@@ -63,7 +63,7 @@ class EpilogueTests(unittest.TestCase):
         self.assertEqual(nested.count("clear.inChild.inLeft.inShared.here"), 1)
         self.assertNotIn("clear.inShared.here", nested)
         tail = output.split(".Sequence\n", 1)[1]
-        self.assertIn("attribute [local instance] SveV1Closed.step_StepFacts", tail)
+        self.assertIn("attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts", tail)
         for word in ("reg19", "s₀.regs.gpr.get ⟨30, by decide⟩", "packedBytes", "Spills.Saved.reads", "seg1Body",
                      "Spills.restore", "Live.loc 6", "first.append lastLog"):
             self.assertIn(word,output)

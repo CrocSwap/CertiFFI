@@ -17,6 +17,9 @@ kit's memory loads, as `SvebUserFrameV1.ldp_userV1R` for the offset pair:
   separately.
 -/
 
+open IsaWitness.Release.Export.KitLdpPost (baseVal)
+open IsaWitness.Release.Export.KitLoad (plannedReadU_run)
+open IsaWitness.Release.Export.SvebM1b (reach_regs)
 @[expose] public noncomputable section
 open CertiFFI.Card.Rules.Release.Export.SvebM1b
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof

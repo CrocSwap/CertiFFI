@@ -2,6 +2,7 @@
 module
 public import CertiFFI.Programs.Signer.Function.Card.CTKernel.CT0TableMiddle
 
+open IsaWitness.Release.Export.KitMem (Untagged)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.Card.CTKernel.TableRecorded
 open CertiFFI.Card.Walk CertiFFI.Card.Walk.Region CertiFFI.Card.Walk.OpStep
@@ -13,7 +14,7 @@ open OSWitness.Machine
 set_option autoImplicit false
 set_option maxRecDepth 40000
 set_option maxHeartbeats 700000
-attribute [local instance] SveV1Closed.step_StepFacts
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts
 
 open CertiFFI.Programs.Signer.Function.CTKernel.EC CtGeCmovBlocks
 open IsaWitness.Forms.Impl IsaWitness.Forms.Impl.Forms

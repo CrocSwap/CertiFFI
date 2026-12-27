@@ -45,11 +45,11 @@ theorem bttNotReset : IsaWitness.Std.UserView.BttNotReset stC.regs := by
   rw [e] at h
   cases h
 
-theorem entryRun : CertiFFI.Card.Rules.Release.Export.S3RebuildStart.EntryRun stC :=
+theorem entryRun : IsaWitness.Release.Export.S3RebuildStart.EntryRun stC :=
   ⟨el, by decide +kernel, by decide +kernel, by decide +kernel, bttNotReset, il⟩
 
-theorem userP : CertiFFI.Card.Rules.Release.Export.CycleKeepsUserOk.userP stC := by
-  unfold CertiFFI.Card.Rules.Release.Export.CycleKeepsUserOk.userP; decide +kernel
+theorem userP : IsaWitness.Release.Export.CycleKeepsUserOk.userP stC := by
+  unfold IsaWitness.Release.Export.CycleKeepsUserOk.userP; decide +kernel
 
 theorem emu : ModelEmulatorOff stC := by unfold ModelEmulatorOff; decide +kernel
 

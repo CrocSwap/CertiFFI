@@ -18,11 +18,11 @@ open CertiFFI.Card.Rules.Release.Export KitLdpExact KitTwoRunStep SvebM1b LdpWor
 set_option autoImplicit false
 set_option maxHeartbeats 1600000
 set_option maxRecDepth 40000
-attribute [local instance] SveV1Closed.step_StepFacts SveV1Closed.modelFacts_ForArch
-attribute [local instance] SveV1Closed.modelFacts_Add_PairReads
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_Add_PairReads
 
 theorem normalEvents : NormalEvents := by
-  letI := SveV1Closed.modelFacts_ForArch.Kit_LoadStore_Reads
+  letI := IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch.Kit_LoadStore_Reads
   intro pub pubMem r₀ I inv ctl sub igp s t x y va tc D a b lo sys ls lt res ret left right
   by_cases aligned : va.toNat % 8 = 0
   · unfold NormalFacts scopeAddress at ls lt
@@ -63,8 +63,8 @@ open CertiFFI.Card.Rules.Release.Export
 set_option autoImplicit false
 set_option maxHeartbeats 1600000
 set_option maxRecDepth 40000
-attribute [local instance] SveV1Closed.step_StepFacts SveV1Closed.modelFacts_ForArch
-attribute [local instance] SveV1Closed.modelFacts_Add_PairReads
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_Add_PairReads
 
 /-- Preserve the four-byte window across each possible translation update. -/
 private theorem ready4 {pub : Nat → Prop} {va : BitVec 64} {acc : AccessDescriptor}

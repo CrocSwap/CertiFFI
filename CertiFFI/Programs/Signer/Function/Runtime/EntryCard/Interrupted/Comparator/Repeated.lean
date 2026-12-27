@@ -22,7 +22,7 @@ open CertiFFI.Programs.Signer.Runtime (SignerFootprint)
 open CertiFFI.Card.Interrupt.Entry (CardReturned)
 open CertiFFI.Programs.Signer.Runtime.EntryCard.Interrupted
 open OSWitness.Standard.SealStep OSWitness.Deploy.MemLink OSWitness.Standard.SealHardware
-attribute [local instance] SveV1Closed.step_StepFacts
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts
 set_option autoImplicit false
 set_option maxRecDepth 40000
 set_option maxHeartbeats 2000000

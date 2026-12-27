@@ -14,13 +14,18 @@ word's rebuild obligation), the same premises hold at `seeReset t`: `ChipPremise
 fields `S3RebuildFromFrame.rebuild` assembles before it needs the next word; no next-word fact is
 used here. Data-memory backing comes from `S3RebuildMem.next_dataBacked`.
 -/
+open IsaWitness.Release.Export.Assumptions (ChipPremises)
+open IsaWitness.Release.Export.CycleKeepsUserOk (userP)
+open IsaWitness.Release.Export.CycleKeepsUserSplitPL (userPcall)
+open IsaWitness.Release.Export.CycleKeepsUserSplitPT (scallPT)
+open IsaWitness.Release.Export.S3Rebuild (Start)
 @[expose] public noncomputable section
 open CertiFFI.Card.Execution.Assumptions
 open CertiFFI.Card.Rules.Release.Export.CycleKeepsUserOk
 open CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPL
 open CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPT
-open CertiFFI.Card.Rules.Release.Export.S3Rebuild.Start
-open CertiFFI.Card.Rules.Release.Export.S3RebuildCfg.CfgCarry
+open IsaWitness.Release.Export.S3Rebuild.Start
+open IsaWitness.Release.Export.S3RebuildCfg.CfgCarry
 open CertiFFI.Card.Rules.Release.Export.S3RebuildMem
 open CertiFFI.Card.Rules.Release.Export.S3RebuildStart
 namespace CertiFFI.Card.Rules.Release.Export.S3EntryOfFrame
@@ -42,7 +47,7 @@ theorem entry_of_frame {real : Type} [SailReal real] [SailReal.Laws real]
     (hav : FormAvoidsOkPL @scallPT userPcall inv rebuildAvoid w)
     (hcyc : UserCycle real inv s t) :
     ChipPremises (seeReset t) ∧ OsMaintainedPremises (seeReset t) ∧
-      S3RebuildStart.EntryRun (seeReset t) ∧ CfgScope (seeReset t) ∧
+      IsaWitness.Release.Export.S3RebuildStart.EntryRun (seeReset t) ∧ CfgScope (seeReset t) ∧
       ModelEmulatorOff (seeReset t) ∧ userP (seeReset t) := by
   haveI := IsaWitness.Std.SveV1.stepSupplier
   haveI := IsaWitness.Export.S3Fetch.facts

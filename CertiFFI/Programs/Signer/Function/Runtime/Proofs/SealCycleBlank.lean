@@ -22,7 +22,7 @@ noncomputable section
 
 /-- A guarded launch suffices for the unpinned empty history. -/
 theorem emptyComponentAt (r : LaunchRecord) (F : ArmFull.Feature → Bool)
-    (img : CertiFFI.Card.Rules.Std.UserView.Abi.Image) (C : ChipMemConfig)
+    (img : IsaWitness.Std.UserView.Abi.Image) (C : ChipMemConfig)
     (s₀ : IsaWitness.Std.State)
     (init : r.os.launch.init s₀ (V1LaunchK.launchKFor s₀ (r.tidOf r.main)) (r.tidOf r.main))
     (safe : FrameSafe r.base Facts.sealOff (userSide s₀)) :
@@ -61,7 +61,7 @@ theorem emptyComponentAt (r : LaunchRecord) (F : ArmFull.Feature → Bool)
 /-- Empty projection on exactly the same execution and base as the
 excess control. The guard checks launch. No hit or pin is claimed. -/
 theorem emptyComponent (r : LaunchRecord) (F : ArmFull.Feature → Bool)
-    (img : CertiFFI.Card.Rules.Std.UserView.Abi.Image) (C : ChipMemConfig) :
+    (img : IsaWitness.Std.UserView.Abi.Image) (C : ChipMemConfig) :
     let x := runN r.main launch [] ([],[])
     let D := signerD r [] (fun _ => []) F (· = x)
     let I := signerImage r img
@@ -79,7 +79,7 @@ theorem emptyComponent (r : LaunchRecord) (F : ArmFull.Feature → Bool)
 inhabits component trust, while the extra observation prevents even the
 unpinned component, hence every launched variant. -/
 theorem projectionContrast (seed : LaunchRecord) (F : ArmFull.Feature → Bool)
-    (img : CertiFFI.Card.Rules.Std.UserView.Abi.Image) (C : ChipMemConfig) :
+    (img : IsaWitness.Std.UserView.Abi.Image) (C : ChipMemConfig) :
     ∃ (base : VA) (P : CycleProj),
       let r := {seed with base := base}
       let x := runN r.main launch [] ([],[])

@@ -19,6 +19,7 @@ beside `LtbWitnessSys`/`LtbWitnessStart`; the other entry facts are in `LtbIrqWi
 interrupt goes to EL2 and is not masked by `PSTATE.I` at EL0) and lands at EL2 in the IRQ vector
 slot, with the saved user context `stC`'s user registers and `stC`'s EL0 configuration and memory.
 -/
+open IsaWitness.Release.Export.Assumptions (ChipPremises)
 open Sail ArmFull ArmFull.Functions IsaWitness.Std IsaWitness.Std.UserView
 open IsaWitness.ModelIface.Model
 open IsaWitness.Std.Translate IsaWitness.Std.Cycle IsaWitness.Std.Release

@@ -12,6 +12,7 @@ public import CertiFFI.Card.Rules.Release.Export.SvebLdp
 `__BranchTaken := true`, where `address = normalizedAddress r X[n]`.
 -/
 
+open IsaWitness.Release.Export.SvebM1b (run_bump run_peek run_setRegs run_skip run_test)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Rules.Release.Export.SvebM1b
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Forms.Impl

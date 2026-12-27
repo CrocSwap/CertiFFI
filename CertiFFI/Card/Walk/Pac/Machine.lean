@@ -22,6 +22,7 @@ public import CertiFFI.Card.Walk.ByteBudget
 
 /-! An example machine with signing switched on, for examples of proofs by hand. It is the library's example machine (PlatformMap to
 PlatformStack) with one change, `turn`: key A in its registers and the kernel's switch for it on. -/
+open IsaWitness.Release.Export.Assumptions (ChipPremises)
 open Sail Sail.ConcurrencyInterfaceV1 ArmFull ArmFull.Functions IsaWitness.Std
 
 @[expose] public noncomputable section
@@ -223,7 +224,7 @@ theorem tableLayout (h : m.checked = true) {c : Cfg} (ok : m.treeOK c = true) :
 variable [d : SynCore.Input] (m : Mapping) (entry : BitVec 64)
 
 theorem cfg (v : BitVec 64) : cfgAt (state m entry) v = cfgAt onBase v := by
-  haveI := SveV1Closed.step_StepFacts
+  haveI := IsaWitness.Release.Export.SveV1Closed.step_StepFacts
   have b : ∀ (s : State) (b : BitVec 2), cfgAt { s with regs := { s.regs with PSTATE := { s.regs.PSTATE with BTYPE := b } } } v = cfgAt s v := by
     intro s b
     refine CertiFFI.Card.Bridge.ModelIface.Step.Export.C2.cfgAtControlLocal s _ v fun l hl => ?_
@@ -282,7 +283,7 @@ theorem walk (h : m.checked = true) {v : BitVec 64} {c : Cfg}
     (hc : cfgAt (state m entry) v = some c) (acc : Translate.Access) :
     translate c (memOf (state m entry)) acc v = translate c m.tableByte acc v := by
   symm
-  apply SveV1Closed.arch_ArchFacts_Translate_PropsWalk.readSetLocal
+  apply IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Translate_PropsWalk.readSetLocal
   intro a ha j hj
   obtain ⟨p,hp,lo,hi,al⟩ := tree_reads (layout h v c hc) acc v a ha
   have := tab h p hp
@@ -449,7 +450,7 @@ set_option autoImplicit false
 set_option maxRecDepth 20000
 set_option maxHeartbeats 2000000
 open CertiFFI.Card.Execution.Assumptions
-open CertiFFI.Card.Execution.Assumptions.ChipPremises
+open IsaWitness.Release.Export.Assumptions.ChipPremises
 open IsaWitness.Std.Regime IsaWitness.Std.Cycle.Proof IsaWitness.ModelIface.Step.S3DcVa
 namespace Mapping
 variable [d : SynCore.Input] (m : Mapping) (entry : BitVec 64)
@@ -542,11 +543,11 @@ theorem reset : seeReset (state m entry) = state m entry := by
   unfold seeReset
   rw [e]
 
-theorem entryRun : CertiFFI.Card.Rules.Release.Export.S3RebuildStart.EntryRun (state m entry) :=
+theorem entryRun : IsaWitness.Release.Export.S3RebuildStart.EntryRun (state m entry) :=
   ⟨SynCore.el, by input_decide, by input_decide, by input_decide, SynCore.bttNotReset, SynCore.il⟩
 
-theorem userP : CertiFFI.Card.Rules.Release.Export.CycleKeepsUserOk.userP (state m entry) := by
-  unfold CertiFFI.Card.Rules.Release.Export.CycleKeepsUserOk.userP
+theorem userP : IsaWitness.Release.Export.CycleKeepsUserOk.userP (state m entry) := by
+  unfold IsaWitness.Release.Export.CycleKeepsUserOk.userP
   input_decide
 
 theorem emu : ModelEmulatorOff (state m entry) := by unfold ModelEmulatorOff; input_decide
@@ -735,9 +736,9 @@ private theorem scopeAt (low : entry.toNat < 2^55) :
   exact h.trans (by decide)
 
 omit d in
-private theorem chipMem {s : State} (chip : CertiFFI.Card.Execution.Assumptions.ChipPremises s)
+private theorem chipMem {s : State} (chip : IsaWitness.Release.Export.Assumptions.ChipPremises s)
     (mem : Std.ExtHashMap Nat (BitVec 8)) :
-    CertiFFI.Card.Execution.Assumptions.ChipPremises { s with mem := mem } :=
+    IsaWitness.Release.Export.Assumptions.ChipPremises { s with mem := mem } :=
   ⟨chip.aa64el0, chip.noAArch32Above, chip.implementationParameters, chip.securityEncoding,
     chip.census, chip.intCfg, chip.nonSecure, chip.gcsEnRes0, chip.ls64Dep, chip.noMteStoreOnly,
     chip.mte4PAuth2, chip.el3SysTrapRes0⟩
@@ -816,7 +817,7 @@ open CertiFFI.Card.Rules.Release.Export CertiFFI.Card.Rules.Release.TwoRun.Calle
 open IsaWitness.Std IsaWitness.Std.Translate IsaWitness.Std.Release IsaWitness.Std.Cycle
 open IsaWitness.ModelIface.Arch.L3A.Tree
 set_option autoImplicit false
-attribute [local instance] SveV1Closed.modelFacts_ForArch
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch
 
 def label (m : Mapping) (frame : Nat) := (m.prefixes[frame / 4096]?).getD 0
 
@@ -833,7 +834,7 @@ def inverseOK (m : Mapping) : Bool :=
 variable {m : Mapping} [d : SynCore.Input]
 
 theorem noAlias (h : m.inverseOK = true) (entry v : BitVec 64) (n : Nat)
-    (low : v.toNat + n ≤ 2^55) : KitMem.WriteNoAlias (state m entry) v n := by
+    (low : v.toNat + n ≤ 2^55) : IsaWitness.Release.Export.KitMem.WriteNoAlias (state m entry) v n := by
   unfold inverseOK at h
   rw [Bool.and_eq_true] at h
   obtain ⟨hm,inv⟩ := h

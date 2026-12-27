@@ -5,6 +5,7 @@ public import CertiFFI.Card.Execution.Cycle.Export.SimdStructL5BP1
 
 /-! # User D1167: Full `FaultOrder` on all 11 GPR Pair Load/Store forms (Row 291) -/
 
+open IsaWitness.Release.Export.Faults (FaultArg FaultOrder)
 @[expose] public noncomputable section
 open IsaWitness
 open IsaWitness.Release.Export.FormInventory

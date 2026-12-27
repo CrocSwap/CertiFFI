@@ -265,7 +265,7 @@ theorem ct_sc_cmov_half (E : Env) (good : E.Safe)
   | 0 =>
     intro s hAt ⟨hR, hA, hW, hlow, hx0, hx1, hx2, hFr⟩
     obtain ⟨hpc, cur⟩ := at_cursor hAt hmem hdet
-    have hbase : KitLdpPost.baseVal f0.Rn s.regs + LdpOffset.offset f0 = aPtr := by
+    have hbase : IsaWitness.Release.Export.KitLdpPost.baseVal f0.Rn s.regs + LdpOffset.offset f0 = aPtr := by
       rw [baseVal_gpr (by decide), show LdpOffset.offset f0 = 0#64 by decide]; simp [f0, hx1]
     have hg : PairGuard s (words 0) f0 a.d0 a.d1 :=
       ⟨by decide +kernel, by decide +kernel, rfl, by decide +kernel, by decide, by decide,
@@ -308,7 +308,7 @@ theorem ct_sc_cmov_half (E : Env) (good : E.Safe)
   | 2 =>
     intro s hAt ⟨hR, hA, hW, hlow, hx0, hx1, hx8, hx9, hx13, hFr⟩
     obtain ⟨hpc, cur⟩ := at_cursor hAt hmem hdet
-    have hbase : KitLdpPost.baseVal f2.Rn s.regs + LdpOffset.offset f2 = rPtr := by
+    have hbase : IsaWitness.Release.Export.KitLdpPost.baseVal f2.Rn s.regs + LdpOffset.offset f2 = rPtr := by
       rw [baseVal_gpr (by decide), show LdpOffset.offset f2 = 0#64 by decide]; simp [f2, hx0]
     have hg : PairGuard s (words 2) f2 r.d0 r.d1 :=
       ⟨by decide +kernel, by decide +kernel, rfl, by decide +kernel, by decide, by decide,
@@ -374,7 +374,7 @@ theorem ct_sc_cmov_half (E : Env) (good : E.Safe)
   | 5 =>
     intro s hAt ⟨hR, hA, hW, hlow, hx0, hx1, hx8, hx12, hx9, hx10, hx11, hx13, hFr⟩
     obtain ⟨hpc, cur⟩ := at_cursor hAt hmem hdet
-    have hbase : KitLdpPost.baseVal f5.Rn s.regs + LdpOffset.offset f5 = rPtr + 16#64 := by
+    have hbase : IsaWitness.Release.Export.KitLdpPost.baseVal f5.Rn s.regs + LdpOffset.offset f5 = rPtr + 16#64 := by
       rw [baseVal_gpr (by decide), show LdpOffset.offset f5 = 16#64 by decide]; simp [f5, hx0]
     have hg : PairGuard s (words 5) f5 r.d2 r.d3 :=
       ⟨by decide +kernel, by decide +kernel, rfl, by decide +kernel, by decide, by decide,
@@ -511,7 +511,7 @@ theorem ct_sc_cmov_half (E : Env) (good : E.Safe)
   | 11 =>
     intro s hAt ⟨hA, hW, hlow, hx0, hx1, hx8, hx12, hx9, hx10, hx11, hx14, hx15, hFr⟩
     obtain ⟨hpc, cur⟩ := at_cursor hAt hmem hdet
-    have hbase : KitLdpPost.baseVal f11.Rn s.regs + LdpOffset.offset f11 = aPtr + 16#64 := by
+    have hbase : IsaWitness.Release.Export.KitLdpPost.baseVal f11.Rn s.regs + LdpOffset.offset f11 = aPtr + 16#64 := by
       rw [baseVal_gpr (by decide), show LdpOffset.offset f11 = 16#64 by decide]; simp [f11, hx1]
     have hg : PairGuard s (words 11) f11 a.d2 a.d3 :=
       ⟨by decide +kernel, by decide +kernel, rfl, by decide +kernel, by decide, by decide,

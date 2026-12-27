@@ -18,7 +18,7 @@ open CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary
 open S3Rebuild CycleKeepsUser KitMem
 open OSWitness.Machine OSWitness.Contract
 set_option autoImplicit false
-attribute [local instance] SveV1Closed.modelFacts_Model_LocFrame_Restore
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_Model_LocFrame_Restore
 
 namespace Table
 variable {a : Table} {s₀ s : State} {i : Nat}

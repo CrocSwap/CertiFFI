@@ -27,6 +27,7 @@ public import CertiFFI.Card.Walk.CalleeFrame
 /-! Shared single-step `Region.Contract` lifters, memory-access predicates, and 64-bit
 ALU evaluation lemmas for D2902/D2903 `ct_fe.c` walk proofs. -/
 
+open IsaWitness.Release.Export.KitMem (InFoot TagEq untag)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.CTKernel.FE
 open CertiFFI.Card.Walk
@@ -45,7 +46,7 @@ open Sail ArmFull ArmFull.Functions
 set_option autoImplicit false
 set_option maxRecDepth 20000
 set_option maxHeartbeats 2000000
-attribute [local instance] SveV1Closed.step_StepFacts
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts
 
 /-! ### 1. Deterministic code image helper -/
 

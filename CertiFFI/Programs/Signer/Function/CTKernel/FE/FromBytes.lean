@@ -13,6 +13,7 @@ public import CertiFFI.Card.Walk.ExtrRev
 `CtFeFromBytesWalk.walk_run` with `FE.ClangBridge.rev64_eq_be64OfBytes` and
 `FE.Spec.{Bytes32MemAt, FeMemAt, feFromBytes}`. -/
 
+open IsaWitness.Release.Export.KitMem (InFoot TagEq)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.CTKernel.FE
 open CertiFFI.Math.Limbs4
@@ -36,7 +37,7 @@ open Sail ArmFull ArmFull.Functions
 set_option autoImplicit false
 set_option maxRecDepth 40000
 set_option maxHeartbeats 4000000
-attribute [local instance] SveV1Closed.step_StepFacts SveV1Closed.modelFacts_ForArch
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch
 
 private theorem fb_checked : (List.range count).all (checks listing) = true := by
   decide +kernel
@@ -145,7 +146,7 @@ private theorem fb_loadView {E : Env} {pc : BitVec 64} {w : BitVec 32} {s : Stat
     (hx1 : s.regs.gpr[1] = bPtr) (hbRead : FeReadAccess s bPtr)
     (hword : Word64At s (bPtr + BitVec.ofNat 64 (8 * k)) v) :
     LoadView s w LdrImmU.form.seeIndex 64 1#5 (BitVec.ofNat 64 (8 * k)) v := by
-  have hbase : KitLdpPost.baseVal 1#5 s.regs + BitVec.ofNat 64 (8 * k) =
+  have hbase : IsaWitness.Release.Export.KitLdpPost.baseVal 1#5 s.regs + BitVec.ofNat 64 (8 * k) =
       bPtr + BitVec.ofNat 64 (8 * k) := by
     change s.regs.gpr[1] + BitVec.ofNat 64 (8 * k) = _; rw [hx1]
   refine ⟨nr, formAvoidsOkPL_append_left hw.av, ?_, cur.sep,

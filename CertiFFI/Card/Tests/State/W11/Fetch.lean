@@ -4,6 +4,7 @@ public import CertiFFI.Card.Tests.State.W11.GoodCode
 public import CertiFFI.Card.Execution.Assumptions.Premises
 public import CertiFFI.Card.Tests.State.W11.Debug
 
+open IsaWitness.Release.Export.Assumptions (RunPremises)
 @[expose] public noncomputable section
 open CertiFFI.Card.Execution.Assumptions
 open Sail ArmFull ArmFull.Functions

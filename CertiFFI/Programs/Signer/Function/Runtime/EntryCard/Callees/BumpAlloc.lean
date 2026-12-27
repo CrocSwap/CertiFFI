@@ -6,6 +6,7 @@ public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.Callees.BumpAl
 for `lean_alloc_small_object_core(unsigned sz)` in `signer_alloc.c`, plus bridge to
 `BumpArena.allocStep` and `BumpArena.ArenaInv` (Piece 1). -/
 
+open IsaWitness.Release.Export.KitMem (Untagged)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Runtime.EntryCard.Callees
 open CertiFFI.Card.Interrupt.Entry
@@ -13,7 +14,8 @@ open OSWitness.Standard OSWitness.Linux OSWitness.Contract OSWitness.Machine
 open OSWitness.Standard.SealStep
 open CertiFFI.Card.Rules.Release.Export
 open CertiFFI.Card.Rules.Release.Export.CalleeSummary (AbiFrame SysFrame Resumes)
-open CertiFFI.Card.Rules.Release.Export.KitMem (TagClosed Untagged)
+open CertiFFI.Card.Rules.Release.Export.KitMem (TagClosed)
+open IsaWitness.Release.Export.KitMem (Untagged)
 open CertiFFI.Card.Rules.Release.Export.SvebM1b (ExtraKept extraKept_refl)
 open CertiFFI.Card.Walk
 open CertiFFI.Card.Walk.Region
@@ -25,7 +27,7 @@ open Sail ArmFull ArmFull.Functions
 set_option autoImplicit false
 set_option maxRecDepth 20000
 set_option maxHeartbeats 2000000
-attribute [local instance] SveV1Closed.missingSysValid SveV1Closed.step_StepFacts
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.missingSysValid IsaWitness.Release.Export.SveV1Closed.step_StepFacts
 attribute [local instance] IsaWitness.Release.Export.FormInventory.formsOpen
 
 private theorem ldr64_dbytes (off : BitVec 12) (rn rt : BitVec 5) :

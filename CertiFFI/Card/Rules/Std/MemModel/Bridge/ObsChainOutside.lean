@@ -24,6 +24,8 @@ Composes `Interface/RunB7.lean` (`BlocksAtBoundariesOutside`, `SeqlockReadOnly`,
   preserves `MemFlagsOnlyAt descAddrs`.
 -/
 
+open IsaWitness.Std.MemModel.Bridge (RunTrace)
+open IsaWitness.Std.MemModel.Conformance.HwRunStep (atomic cycle)
 namespace CertiFFI.Card.Rules.Std.MemModel.Bridge
 open IsaWitness.Std.MemModel IsaWitness.Std.MemModel.Bridge
 open IsaWitness.Std.MemModel
@@ -304,8 +306,8 @@ theorem obs_eq_replay_at_outside {v : Variant} {R : RunTrace} {inSec : Nat → P
     (hc : Cat.Consistent v ex)
     (hbb : Conformance.BlocksAtBoundariesOutside inSec v R.toIface ex)
     (hro : Conformance.SeqlockReadOnly inSec R.toIface)
-    (hcov : ∀ x, RunStep.cycle x ∈ R.steps → ∀ e ∈ x.log, Covered armCls e)
-    (hrange : ∀ x, RunStep.cycle x ∈ R.steps → ∀ e ∈ x.log, InRange e)
+    (hcov : ∀ x, IsaWitness.Std.MemModel.Bridge.RunStep.cycle x ∈ R.steps → ∀ e ∈ x.log, Covered armCls e)
+    (hrange : ∀ x, IsaWitness.Std.MemModel.Bridge.RunStep.cycle x ∈ R.steps → ∀ e ∈ x.log, InRange e)
     (k : Fin (runBs R).length) (hk : (runBs R)[k].isWrite = false)
     (hnotk : ¬ (toRunEv R (.inl k)).inSeqlockCycle inSec) :
     runObs R k = (runBs R)[k].val := by
@@ -358,8 +360,8 @@ theorem obs_chain_cycle_outside {v : Variant} (R : RunTrace) (inSec : Nat → Pr
     (hc : Cat.Consistent v ex)
     (hbb : Conformance.BlocksAtBoundariesOutside inSec v R.toIface ex)
     (hro : Conformance.SeqlockReadOnly inSec R.toIface)
-    (hcov : ∀ x, RunStep.cycle x ∈ R.steps → ∀ e ∈ x.log, Covered armCls e)
-    (hrange : ∀ x, RunStep.cycle x ∈ R.steps → ∀ e ∈ x.log, InRange e)
+    (hcov : ∀ x, IsaWitness.Std.MemModel.Bridge.RunStep.cycle x ∈ R.steps → ∀ e ∈ x.log, Covered armCls e)
+    (hrange : ∀ x, IsaWitness.Std.MemModel.Bridge.RunStep.cycle x ∈ R.steps → ∀ e ∈ x.log, InRange e)
     (i : Nat) (x : HwTrace) (hst : R.steps[i]? = some (.cycle x))
     (hnoti : ¬ inSec i) :
     (bytesOfLog armCls x.log (memAt R i) 0 0).map rv = obsList x := by
@@ -412,13 +414,13 @@ theorem obs_chain_cycle_outside {v : Variant} (R : RunTrace) (inSec : Nat → Pr
 /-- **B7b bridge**: discharges `O-RunChain` for every cycle `i` OUTSIDE `inSec` FROM
 `ConformsRunV2BOutside` + `SeqlockReadOnly` (cycles inside `inSec` rest on `SeqlockPassEquiv`). -/
 theorem run_userCycleSCRun_at_memAt_outside {α : Type} (p : M α) (hp : ReadLogged p)
-    (C : ChipMemConfig) (inSec : Conformance.HwRunTrace → Nat → Prop)
-    (ExecutesRun : Conformance.HwRunTrace → Prop)
+    (C : ChipMemConfig) (inSec : IsaWitness.Std.MemModel.Conformance.HwRunTrace → Nat → Prop)
+    (ExecutesRun : IsaWitness.Std.MemModel.Conformance.HwRunTrace → Prop)
     (hconf : Conformance.ConformsRunV2BOutside C inSec ExecutesRun)
     (R : RunTrace) (hR : ExecutesRun R.toIface)
     (hro : Conformance.SeqlockReadOnly (inSec R.toIface) R.toIface)
-    (hcov : ∀ x, RunStep.cycle x ∈ R.steps → ∀ e ∈ x.log, Covered armCls e)
-    (hrange : ∀ x, RunStep.cycle x ∈ R.steps → ∀ e ∈ x.log, InRange e)
+    (hcov : ∀ x, IsaWitness.Std.MemModel.Bridge.RunStep.cycle x ∈ R.steps → ∀ e ∈ x.log, Covered armCls e)
+    (hrange : ∀ x, IsaWitness.Std.MemModel.Bridge.RunStep.cycle x ∈ R.steps → ∀ e ∈ x.log, InRange e)
     (i : Nat) (x : HwTrace) (hst : R.steps[i]? = some (.cycle x))
     (hnoti : ¬ inSec R.toIface i)
     (s0 : St) (m' : Mem)
@@ -506,7 +508,7 @@ theorem memFlagsOnlyAt_envStep_of_envDescFlagsOnly {R : RunTrace}
     {m1 : Mem} (hm : MemFlagsOnlyAt descAddrs m1 (memAt R i)) :
     MemFlagsOnlyAt descAddrs m1 (memAt R (i + 1)) := by
   have hstI : R.toIface.steps[i]? = some (.atomic .env ws) := by
-    simp [RunTrace.toIface, hst, RunStep.toIface, RunAgent.toIface]
+    simp [IsaWitness.Std.MemModel.Bridge.RunTrace.toIface, hst, IsaWitness.Std.MemModel.Bridge.RunStep.toIface, IsaWitness.Std.MemModel.Bridge.RunAgent.toIface]
   have hflag : ∀ p ∈ ws, Conformance.FlagsOnlyByte (p.1.toNat % 8) (memFn (memAt R i) p.1) p.2 := by
     intro p hp
     have h1 := henv i ws hwin hstI p hp (honly p hp)

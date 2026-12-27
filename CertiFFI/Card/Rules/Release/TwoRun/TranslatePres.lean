@@ -28,6 +28,7 @@ descriptors), so `FlagStep` models flag-only memory transitions; compose with a 
 across user `STR` steps.
 -/
 
+open IsaWitness.Release.Export.FlagSteps (FlagStep rawMemOf)
 public section
 namespace CertiFFI.Card.Rules.Release.TwoRun
 open IsaWitness.Release.TwoRun

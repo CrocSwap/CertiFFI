@@ -17,7 +17,7 @@ open IsaWitness.ModelIface.Model
 open IsaWitness.Forms.Impl.Mem (accGPR0)
 open IsaWitness.Release.Export.TwoRunCallNodes
 open CertiFFI.Card.Rules.Release.Export
-attribute [local instance] SveV1Closed.step_StepFacts SveV1Closed.modelFacts_ForArch
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch
 set_option autoImplicit false
 set_option maxRecDepth 24000
 
@@ -30,7 +30,7 @@ theorem DataStart.readResult {v : VA} {n al : Nat} {u t : State} {x y : BitVec (
     (pr : ReadPrefix r u) (pa : ReadPrefix a t) :
     x = y ∧ PairMem P p.pre s u.mem t.mem := by
   constructor
-  · apply SvebM1b.eq_of_bytes
+  · apply IsaWitness.Release.Export.SvebM1b.eq_of_bytes
     intro j hj
     obtain ⟨q,px,bx⟩ := left j hj
     obtain ⟨z,py,by'⟩ := right j hj

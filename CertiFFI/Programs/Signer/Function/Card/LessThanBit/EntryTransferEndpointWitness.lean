@@ -23,7 +23,7 @@ theorem endpoint_input (vvar vdso : VA)
     ∃ D : DeploymentConstraints (linuxOS vvar vdso fa),
       CardEntryS 0x80#64 0#64 0#64 stS ∧
       EnvChain (linuxOS vvar vdso fa) D tid (kW tid) stS (kW tid) stS ∧
-      S3RebuildStart.EntryRun (seeReset stS) ∧
+      IsaWitness.Release.Export.S3RebuildStart.EntryRun (seeReset stS) ∧
       Register.BTypeNext.get (seeReset stS).regs = 0#2 ∧ stS.regs.«__ThisInstrEnc» ≠ .__T16 ∧
       ∃ bad, linuxResumeInv bad (kW tid) tid ∧ userSide bad = userSide stS ∧
         ¬ EnvChain (linuxOS vvar vdso fa) D tid (kW tid) stS (kW tid) bad := by

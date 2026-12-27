@@ -10,7 +10,7 @@ import CertiFFI.Card.Bridge.Release.Export.SveV1.Step
 /-!
 # `Release.Export.S3HypFullGWitness`: the shared S3 start bundle at the CT0 entry (D2049)
 
-The single shared instance (boss 2026-12-17 10:05Z) of `S3Rebuild.Start` — `S3HypFullG` together
+The single shared instance (boss 2026-12-17 10:05Z) of `IsaWitness.Release.Export.S3Rebuild.Start` — `S3HypFullG` together
 with `CfgScope`, `WitnessedRetry`, the run and retry scopes, the fetch of the first word,
 `CycleReadyKept` and `userP` — at a real state: lessThanBit's CT0 witness entry
 `LtbCt0Witness.stK k` (PC `0x80`, the card's words `LtbWitness.cardWord` on the code page, both
@@ -35,7 +35,7 @@ open IsaWitness.ModelIface.Model
 open IsaWitness.Std.Translate IsaWitness.Std.Cycle IsaWitness.Std.Release
 open IsaWitness.Release.Export.CodeFetchView
 open CertiFFI.Card.Rules.Release.Export.CodeFetchView
-open CertiFFI.Card.Rules.Release.Export.S3Rebuild CertiFFI.Card.Rules.Release.Export.S3RebuildStart
+open CertiFFI.Card.Rules.Release.Export.S3Rebuild IsaWitness.Release.Export.S3Rebuild CertiFFI.Card.Rules.Release.Export.S3RebuildStart
 open CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbCt0Witness
 open CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbWitness (pageByte)
 open IsaWitness.Forms.Impl IsaWitness.Std.Cycle.Proof

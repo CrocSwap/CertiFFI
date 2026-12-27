@@ -2,7 +2,7 @@
 module
 
 public import CertiFFI.Card.Rules.Release.Export.S3RebuildMem
-public import CertiFFI.Card.Rules.Release.Export.SvebLeafFlags
+public import IsaWitness.Release.Export.SvebLeafFlags
 public import IsaWitness.Cycle.Export.SveV1.V
 
 /-!
@@ -20,15 +20,18 @@ a `dbmWritable` leaf (`AArch64_S1ApplyOutputPerms`), so the EL0 permissions are 
 privately as in `SvebLeafFlags`, whose file is unchanged.
 -/
 
+open IsaWitness.Release.Export.CycleKeepsUserSplitPL (userPcall)
+open IsaWitness.Release.Export.CycleKeepsUserSplitPT (scallPT)
+open IsaWitness.Release.Export.S3Rebuild (Start)
 @[expose] public noncomputable section
 open CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPL
 open CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPT
 open CertiFFI.Card.Rules.Release.Export.S3Rebuild
-open CertiFFI.Card.Rules.Release.Export.S3Rebuild.Start
+open IsaWitness.Release.Export.S3Rebuild.Start
 open CertiFFI.Card.Rules.Release.Export.S3RebuildCfg
 open Sail ArmFull IsaWitness.Std IsaWitness.Std.Translate IsaWitness.ModelIface.Model
 open IsaWitness.Std.Cycle
-open IsaWitness.Std.Cycle.Proof CertiFFI.Card.Rules.Release.Export.SvebM1b
+open IsaWitness.Std.Cycle.Proof IsaWitness.Release.Export.SvebM1b
 namespace CertiFFI.Card.Rules.Release.Export.SvebCycleTaken
 set_option autoImplicit false
 

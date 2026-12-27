@@ -6,6 +6,7 @@ public import CertiFFI.Card.Rules.Release.Export.SvebViewKeep
 import IsaWitness.Cycle.Export.UserReadMap
 
 /-! A walk may change the byte value. A readable low address retains its backing. -/
+open IsaWitness.Release.Export.KitMem (Untagged)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Walk
 open CertiFFI.Card.Interrupt CertiFFI.Card.Rules.Release.Export KitMem
@@ -13,8 +14,8 @@ open CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary
 open IsaWitness.Std IsaWitness.Std.Translate
 open IsaWitness.Cycle.Proof.User.Translation (ReadDescDisjoint readPA_before)
 open OSWitness.Contract OSWitness.Machine OSWitness.Linux
-attribute [local instance] SveV1Closed.modelFacts_ForArch SveV1Closed.step_StepFacts
-attribute [local instance] SveV1Closed.arch_ArchFacts_Translate_PropsWalk
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch IsaWitness.Release.Export.SveV1Closed.step_StepFacts
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Translate_PropsWalk
 set_option autoImplicit false
 
 variable {s t : State} {x : VA}

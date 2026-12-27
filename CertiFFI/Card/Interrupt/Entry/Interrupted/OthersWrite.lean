@@ -18,8 +18,8 @@ open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Translate IsaWitness.Mod
 open IsaWitness.Std.MemModel.Bridge IsaWitness.Std.UserView
 open CertiFFI.Card.Interrupt CertiFFI.Card.Interrupt.Entry CertiFFI.Card.Rules.Release.Export
 open CertiFFI.Card.Rules.Release.Export.KitMem (TagClosed)
-attribute [local instance] SveV1Closed.step_StepFacts SveV1Closed.modelFacts_ForArch
-attribute [local instance] SveV1Closed.step_S3MemHelpers SveV1.stepSupplier
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_S3MemHelpers SveV1.stepSupplier
 set_option autoImplicit false
 set_option maxRecDepth 40000
 set_option maxHeartbeats 2000000
@@ -43,7 +43,7 @@ theorem written_get {q : Nat} (ne : p ≠ q) : (written s p b).mem.get? q = s.me
 theorem written_walk (free : NoTable s p) {v : VA} {c : Cfg} (h : cfgAt s v = some c)
     (a : IsaWitness.Std.Translate.Access) :
     translate c (memOf (written s p b)) a v = translate c (memOf s) a v := by
-  apply IsaWitness.Std.Translate.readSetLocal (hMF := SveV1Closed.modelFacts_ForArch)
+  apply IsaWitness.Std.Translate.readSetLocal (hMF := IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch)
   intro d hd i hi
   have g := written_get (s := s) (b := b) (free v c h a d hd i hi)
   unfold memOf
@@ -178,7 +178,7 @@ theorem written_access (free : NoTable s p) (lowOf : ∀ v q, EntryY.translated 
 that the program itself can write, outside the declared memory. Somebody else may write any value `b` there. This
 is a step `Others`, and the conditions still hold afterwards; that needs nothing more. If the program can also read at `x`,
 in the same place and in ordinary memory, it reads `b` there afterwards. -/
-theorem others_write {st : RunStep} {x : VA} (el : st.pre.regs.PSTATE.EL = 0#2)
+theorem others_write {st : _root_.OSWitness.Machine.RunStep} {x : VA} (el : st.pre.regs.PSTATE.EL = 0#2)
     (config : entryConfig r P (MachineProfile entry) k st.pre) (out : ¬ TagClosed P x) (low : x.getLsbD 55 = false)
     (can : IsaWitness.Std.Leak.el0WritePA? st.pre x = some p) (post : st.post = written st.pre p b) :
     Others P (entryConfig r P (MachineProfile entry)) k st .environment k ∧

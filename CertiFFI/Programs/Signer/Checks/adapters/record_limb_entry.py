@@ -90,12 +90,12 @@ module
 namespace {ns}
 open CertiFFI.Card.Entry CertiFFI.Card.Walk CertiFFI.Card.Walk.Region CertiFFI.Card.Walk.OpStep
 open CertiFFI.Card.Rules.Release.Export CertiFFI.Card.Interrupt
-open KitMem
+open KitMem IsaWitness.Release.Export.KitMem
 open CertiFFI.Math.WeierstrassJac CertiFFI.Math.Limbs4
 open OSWitness.Linux OSWitness.Machine IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.UserView
 open {program().card} {program().card}.Standalone {program().kernel} {program().kernel}.FE {program().kernel}.EC.Secp256k1Table
 open {program().kernel}.Gen.{name}RecordedBlocks (Scope)
-attribute [local instance] SveV1Closed.step_StepFacts
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts
 set_option autoImplicit false
 set_option maxHeartbeats 4000000
 set_option maxRecDepth 40000

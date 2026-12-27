@@ -6,6 +6,8 @@ public import CertiFFI.Card.Rules.Std.MemModel.Interface.Run
 public import CertiFFI.Card.Rules.Std.MemModel.Interface.RunB7
 
 /-! A nonempty execution witness for the boundary-order obligation. -/
+open IsaWitness.Std.MemModel.Conformance (HwRunTrace)
+open IsaWitness.Std.MemModel.Conformance.HwRunTrace (init steps)
 namespace CertiFFI.Card.Rules.Std.MemModel.Conformance
 open IsaWitness.Std.MemModel IsaWitness.Std.MemModel.Conformance
 

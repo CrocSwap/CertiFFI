@@ -1,7 +1,8 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import IsaWitness.Release.Export.KitLdpPost
 public import CertiFFI.Card.Rules.Release.Export.KitLdpPostData
-public import CertiFFI.Card.Rules.Release.Export.KitLdpPostDefs
+public import IsaWitness.Release.Export.KitLdpPostDefs
 public import CertiFFI.Card.Rules.Release.Export.SvebLdpStep
 
 /-!
@@ -16,6 +17,8 @@ whose fault is excluded by hypothesis: reviewer-3 S4/L4), does ONE paired 16-byt
 outcome is a hypothesis.
 -/
 
+open IsaWitness.Release.Export.KitLdpPost (baseVal run_baseProg)
+open IsaWitness.Release.Export.SvebM1b (run_bump run_choose run_peek run_setRegs run_skip run_test)
 @[expose] public noncomputable section
 open CertiFFI.Card.Rules.Release.Export.SvebM1b
 namespace CertiFFI.Card.Rules.Release.Export.KitLdpPost
@@ -23,27 +26,6 @@ open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.
 open IsaWitness.Std.UserView IsaWitness.Cycle.Proof.User IsaWitness.Cycle.Proof.S3V2.SeeRetryInv
 open IsaWitness.Forms.Impl CertiFFI.Card.Rules.Release.Export.SvebM1b
 set_option autoImplicit false
-
-theorem run_baseProg (Rn : BitVec 5) (s : State)
-    (hsp : Rn.toNat = 31 → IsaWitness.Forms.Impl.LdstKit.spBad s.regs = false) : ∃ s',
-    (∀ k, (IsaWitness.Forms.Impl.LdstKit.baseProg Rn k).run s = (k (baseVal Rn s.regs)).run s') ∧
-      s'.regs = s.regs ∧ s'.mem = s.mem := by
-  by_cases h : Rn.toNat = 31
-  · obtain ⟨s1, h1, r1, m1⟩ := run_bump 1352 s
-    obtain ⟨s2, h2, r2, m2⟩ :=
-      run_skip (fun r => IsaWitness.Forms.Impl.LdstKit.regime0Sites r ++ [667]) s1
-    have e2 : s2.regs = s.regs := r2.trans r1
-    refine ⟨s2, fun k => ?_, e2, m2.trans m1⟩
-    have hb : IsaWitness.Forms.Impl.LdstKit.spBad s2.regs = false := by rw [e2]; exact hsp h
-    unfold IsaWitness.Forms.Impl.LdstKit.baseProg IsaWitness.Forms.Impl.LdstKit.spCheckProg
-    rw [ite_eq_left_of_eq_true _ _ (eq_true h), h1, h2, run_test, hb]
-    simp only [Bool.false_eq_true, ite_false]
-    rw [run_peek, e2]
-    simp only [baseVal, h, ite_true]
-  · refine ⟨s, fun k => ?_, rfl, rfl⟩
-    unfold IsaWitness.Forms.Impl.LdstKit.baseProg
-    rw [ite_eq_right_of_eq_false _ _ (eq_false h), run_peek]
-    simp only [baseVal, h, ite_false]
 
 theorem postLoad_run (Rn Rt Rt2 : BitVec 5) (off : BitVec 64) (s : State)
     (hsp : Rn.toNat = 31 → IsaWitness.Forms.Impl.LdstKit.spBad s.regs = false)

@@ -4,13 +4,14 @@ public import CertiFFI.Card.Interrupt.AccessProgram
 
 /-! Scalar stores at an unscaled immediate or at a register offset. Neither
 form writes the base back, so the tail after the memory call is empty. -/
+open IsaWitness.Release.Export.KitLdpPost (baseVal)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Interrupt
 open IsaWitness.Std IsaWitness.ModelIface.Model
 open IsaWitness.Forms.Impl.LdstKit
 open CertiFFI.Card.Rules.Release.Export
 open CertiFFI.Card.Rules.Release.Export.LineCert
-open KitLdpPost (baseVal)
+open IsaWitness.Release.Export.KitLdpPost (baseVal)
 set_option autoImplicit false
 
 variable {R : Regs → Prop} {allow : ∀ {α : Type}, (AccessDescriptor → Mem.Call α) → Prop}

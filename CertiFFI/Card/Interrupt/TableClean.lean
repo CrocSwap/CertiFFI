@@ -3,6 +3,7 @@ module
 public import CertiFFI.Card.Interrupt.Allowed
 public import CertiFFI.Card.Walk.Step
 
+open IsaWitness.Release.Export.KitMem (Untagged)
 @[expose] public section
 namespace CertiFFI.Card.Interrupt
 open CertiFFI.Card.Walk CertiFFI.Card.Interrupt.Replay
@@ -10,7 +11,7 @@ open CertiFFI.Card.Rules.Release.Export.KitMem
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Translate
 open OSWitness.Contract OSWitness.Machine OSWitness.Linux
 set_option autoImplicit false
-attribute [local instance] CertiFFI.Card.Rules.Release.Export.SveV1Closed.step_StepFacts
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts
 
 variable {a : Table} {s t : State} {p : RunStep} {i main : Nat} {k : LinuxK}
 

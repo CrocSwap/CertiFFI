@@ -7,13 +7,14 @@ public import CertiFFI.Card.Entry.CallSafety.JointSecond
 The frame is the `F` bytes directly below the stack pointer at the entry, from SP - F to SP; bytes below SP - F are lent to the callee. An array of the frame is an
 ordinary array of the claim's kind with the place `.belowSP m`. What it holds is known from the first store on, or from the certificate of a callee
 that fills it; nothing is promised before. -/
+open IsaWitness.Release.Export.KitMem (Untagged)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Entry.CallSafety.Joint
 open CertiFFI.Card.Walk CertiFFI.Card.Walk.Region CertiFFI.Card.Walk.OpStep
 open CertiFFI.Card.Walk.CalleeFrame CertiFFI.Card.Rules.Release.Export
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.UserView OSWitness.Machine
 open Versions (Apart SameOn Effect wordView)
-open KitMem (Untagged)
+open IsaWitness.Release.Export.KitMem (Untagged)
 open Claim (Code Loaded only)
 open Claim.Memory PathCall
 set_option autoImplicit false
@@ -270,7 +271,7 @@ theorem localGiven {c : ArrayArg} {r m : Nat} {xs : List (BitVec (c.size * 8))} 
     exact Nat.mod_eq_zero_of_dvd (Nat.dvd_sub (Nat.dvd_trans sixteen (Nat.dvd_of_mod_eq_zero room.aligned)) (Nat.dvd_of_mod_eq_zero lane))
   · rw [start]; exact grantAt enter grant.toNormal (words_present (reads use))
   · rw [start]
-    refine words_same (reads use) fun j hj => enter.memoryAt (KitMem.Untagged.of_lt ?_)
+    refine words_same (reads use) fun j hj => enter.memoryAt (CertiFFI.Card.Rules.Release.Export.KitMem.Untagged.of_lt ?_)
     rw [BitVec.toNat_add, BitVec.toNat_ofNat]
     omega
   · rw [start]; exact writeGrantAt enter grant
@@ -284,7 +285,7 @@ theorem localAfter {size m r n : Nat} {V : Bytes} {ys : List (BitVec (size * 8))
   rw [start] at after
   have a := room.room
   have b := room.low
-  refine ⟨rfl, words_same after fun j hj => eq _ (KitMem.Untagged.of_lt ?_)⟩
+  refine ⟨rfl, words_same after fun j hj => eq _ (CertiFFI.Card.Rules.Release.Export.KitMem.Untagged.of_lt ?_)⟩
   have hj : j < size * ys.length := hj
   show (below s m + BitVec.ofNat 64 j).toNat < 2 ^ 55
   rw [BitVec.toNat_add, below_nat room le, BitVec.toNat_ofNat]
@@ -361,7 +362,7 @@ theorem localWrote {c : Block} {r m : Nat} {V : Bytes} {y : Contents c.parts} (e
   have b := room.low
   have after := after.1
   rw [start] at after
-  refine Holds.carry (size := c.size) (fun j hj => eq _ (KitMem.Untagged.of_lt ?_)) c.parts y inside after
+  refine Holds.carry (size := c.size) (fun j hj => eq _ (CertiFFI.Card.Rules.Release.Export.KitMem.Untagged.of_lt ?_)) c.parts y inside after
   have a := room.room
   rw [BitVec.toNat_add, below_nat room le, BitVec.toNat_ofNat]
   omega

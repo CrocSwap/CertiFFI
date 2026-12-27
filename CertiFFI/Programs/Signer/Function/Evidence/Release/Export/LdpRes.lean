@@ -39,6 +39,7 @@ read byte by byte (`ReadResidentCross.byte_resident`). `ldp_res_of_cycle` states
 hypotheses (a user cycle ending at EL0). EL2&0 (VHE host) regime only.
 -/
 
+open IsaWitness.Release.Export.SvebM1b (reachFetchHyp reach_regs run_bump run_choose run_peek run_setRegs run_skip run_test site_mem site_view)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LdpRes
 open CertiFFI.Card.Rules.Release.Export
@@ -918,7 +919,7 @@ private theorem ldp_read_both [IsaWitness.ModelIface.ModelFacts.ForArch]
   have hNonSec : IsaWitness.Std.UserView.NonSecureCycle st.regs := eS.1.1.1.2
   have hTme : featureAt st.regs .FEAT_TME = false := eS.1.1.2.1.1.2.1
   have accOk : ∀ (D' : AccessDescriptor) (r : Regs), IsaWitness.Release.TwoRun.AccRegsOk r →
-      CertiFFI.Card.Rules.Release.Export.ReadReadyView.MachineScope st
+      IsaWitness.Release.Export.ReadReadyView.MachineScope st
         (IsaWitness.Forms.Impl.Mem.accGPR0 .MemOp_LOAD false false true D' r) := by
     intro D' r hr
     have S := CertiFFI.Card.Rules.Release.Export.ReadReadyView.accScope_accGPR0 D' r hr.1 hr.2

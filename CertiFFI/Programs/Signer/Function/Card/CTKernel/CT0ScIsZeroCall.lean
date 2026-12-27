@@ -18,7 +18,7 @@ open CtScIsZeroBlocks CT0KernelEnv CT0Linked
 set_option autoImplicit false
 set_option maxRecDepth 40000
 set_option maxHeartbeats 4000000
-attribute [local instance] SveV1Closed.step_StepFacts
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts
 
 /-- The only data read by the leaf, specified before the call. -/
 def ScalarReads (s : State) : Prop :=

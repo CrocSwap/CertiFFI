@@ -4,6 +4,7 @@ public import IsaWitness.ModelIface.Arch.Export.InstructionFacts.Memory.Internal
 public import CertiFFI.Card.Execution.Cycle.Export.FaultRun
 public import CertiFFI.Card.Execution.Release.Export.BytePrefix
 
+open IsaWitness.Std.Leak.StoreLoop (finish progress start)
 @[expose] public noncomputable section
 open IsaWitness.Std
 open IsaWitness.Std.Leak

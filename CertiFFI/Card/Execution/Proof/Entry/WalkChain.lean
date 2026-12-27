@@ -2,6 +2,7 @@
 module
 public import CertiFFI.Card.Execution.Proof.Translation.AsyncCode
 
+open IsaWitness.Release.Export.Proof.Translation (CodeBytesKept WalkBytesKept)
 @[expose] public noncomputable section
 open Sail ArmFull IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Translate
 open IsaWitness.Cycle.Proof.User.Translation

@@ -32,13 +32,13 @@ def siteStpOffW (w : BitVec 32) (x : Forms.LoadStore.StpOffset.Fields) (u : Stat
         false ∧
     ∀ (st : State) (D : AccessDescriptor), st.regs = Register.SEE.set
         Forms.LoadStore.StpOffset.form.seeIndex s0.regs → st.mem = s0.mem →
-      IsaWitness.Std.Leak.WriteReady st (KitLdpPost.baseVal x.Rn st.regs +
+      IsaWitness.Std.Leak.WriteReady st (IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn st.regs +
           Forms.LoadStore.StpOffset.offset x)
         (IsaWitness.Forms.Impl.Mem.accGPR0 .MemOp_STORE false false (Forms.LoadStore.StpOffset.tc x) D st.regs)
         (IsaWitness.Forms.Impl.LdstKit.pbytes2 32) true false ∧
-      isAligned (KitLdpPost.baseVal x.Rn st.regs + Forms.LoadStore.StpOffset.offset x)
+      isAligned (IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn st.regs + Forms.LoadStore.StpOffset.offset x)
           (IsaWitness.Forms.Impl.LdstKit.pbytes2 32 / 2) = true ∧
-      inQuantity16 (KitLdpPost.baseVal x.Rn st.regs + Forms.LoadStore.StpOffset.offset x)
+      inQuantity16 (IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn st.regs + Forms.LoadStore.StpOffset.offset x)
           (IsaWitness.Forms.Impl.LdstKit.pbytes2 32)
 
 
@@ -53,11 +53,11 @@ def siteStpOffWHalf (w : BitVec 32) (x : Forms.LoadStore.StpOffset.Fields) (u : 
         false ∧
     ∀ (st : State) (D : AccessDescriptor), st.regs = Register.SEE.set
         Forms.LoadStore.StpOffset.form.seeIndex s0.regs → st.mem = s0.mem →
-      IsaWitness.Std.Leak.WriteReady st (KitLdpPost.baseVal x.Rn st.regs +
+      IsaWitness.Std.Leak.WriteReady st (IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn st.regs +
           Forms.LoadStore.StpOffset.offset x)
         (IsaWitness.Forms.Impl.Mem.accGPR0 .MemOp_STORE false false (Forms.LoadStore.StpOffset.tc x) D st.regs)
         (IsaWitness.Forms.Impl.LdstKit.pbytes2 32) true false ∧
-      isAligned (KitLdpPost.baseVal x.Rn st.regs + Forms.LoadStore.StpOffset.offset x)
+      isAligned (IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn st.regs + Forms.LoadStore.StpOffset.offset x)
           (IsaWitness.Forms.Impl.LdstKit.pbytes2 32 / 2) = true
 
 end CertiFFI.Card.Walk.Pair32

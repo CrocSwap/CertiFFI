@@ -5,6 +5,7 @@ public import CertiFFI.Programs.Signer.Function.CTKernel.EC.Addresses
 public import CertiFFI.Programs.Signer.Function.CTKernel.EC.AffineBudget
 public import CertiFFI.Programs.Signer.Function.CTKernel.EC.FieldLink
 
+open IsaWitness.Release.Export.KitMem (Untagged)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.CTKernel.EC
 

@@ -4,6 +4,7 @@ public import CertiFFI.Card.Execution.Release.Export.FpEntryExit
 
 /-! FP trap routing checks EL2 availability along the branch that takes the exception. -/
 
+open IsaWitness.Release.Export.Access (FpEntry FpStop)
 @[expose] public noncomputable section
 open IsaWitness.Release.Export.UserAccess
 open Sail ArmFull ArmFull.Functions
@@ -50,7 +51,7 @@ private theorem askAt {k : Bool → Prog} (yes : ∀ {x s}, ExecW x s →
   unfold Impl.SimdAccess.askEL2
   refine testAt (fun h2 => testAt (fun h3 => ?_) (fun h3 => yes h ?_)) (fun _ => @no x s h)
   · change StopAt s (.bump 490 _)
-    have step := FpStop.bumped 490 h
+    have step := IsaWitness.Release.Export.Access.FpStop.bumped 490 h
     intro e t run
     rw [run_bump_l2] at run
     refine testAt (s := bumpState 490 s) (fun ns => yes step ?_)
@@ -63,7 +64,7 @@ private theorem askAt {k : Bool → Prog} (yes : ∀ {x s}, ExecW x s →
     · change Impl.SimdAccess.secureEL2 s.regs = true at se
       intro e t hr
       simp only [Impl.BtiStep.bumps, List.foldr_cons, List.foldr_nil, run_bump_l2] at hr
-      have endStep := FpStop.bumped 488 (FpStop.bumped 487 (FpStop.bumped 490 step))
+      have endStep := IsaWitness.Release.Export.Access.FpStop.bumped 488 (IsaWitness.Release.Export.Access.FpStop.bumped 487 (IsaWitness.Release.Export.Access.FpStop.bumped 490 step))
       refine testAt (fun ok => yes endStep ?_) (fun _ => @no _ _ endStep) hr
       change Impl.SimdAccess.secureEL2Allowed s.regs = true at ok
       change (Impl.SimdAccess.hasEL2 s.regs && (!Impl.SimdAccess.hasEL3 s.regs ||
@@ -103,7 +104,7 @@ variable [IsaWitness.Cycle.Proof.S3V2Top.Leaves]
 theorem fpStopPrefix (except : FPExc) (fpcr : BitVec 64) {p : Prog} (hp : FpStop p) :
     FpStop (takeFP except) ∧ FpStop (processException except fpcr p) := by
   letI := fpEntry
-  exact ⟨FpStop.trap except, FpStop.process except fpcr hp⟩
+  exact ⟨IsaWitness.Release.Export.Access.FpStop.trap except, IsaWitness.Release.Export.Access.FpStop.process except fpcr hp⟩
 
 theorem fpEffectsPrefix {α : Type} {m : Effects α} (hm : FpOnly m)
     {k : α → Prog} (hk : ∀ a, FpStop (k a)) :
@@ -112,6 +113,6 @@ theorem fpEffectsPrefix {α : Type} {m : Effects α} (hm : FpOnly m)
         ProjRegsFP (projRegs s) (projRegs t) := by
   letI := fpEntry
   intro x s h e t run
-  exact (FpOnly.lower hm hk) h run
+  exact (IsaWitness.Release.Export.Access.FpOnly.lower hm hk) h run
 
 end CertiFFI.Card.Execution.Release.Export.Access

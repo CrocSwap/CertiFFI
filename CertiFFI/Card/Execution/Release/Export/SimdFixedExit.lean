@@ -3,6 +3,8 @@ module
 public import CertiFFI.Card.Execution.Release.Export.FpProgramConversions
 public import CertiFFI.Card.Execution.Release.Export.CheckedFpScalar
 
+open IsaWitness.Release.Export.Access (AccessExit FpEntry FpStop TrapProjection)
+open IsaWitness.Release.Export.Access.AccessExit (checkAdvSimd)
 @[expose] public noncomputable section
 open IsaWitness.Release.Export.UserAccess
 open IsaWitness.Std IsaWitness.ModelIface.Model
@@ -34,31 +36,31 @@ theorem simdFromFixed [SailReal.Laws real] (site : Nat) (fmt : Format) {w : Nat}
   unfold SimdFromFixed.programAt
   apply checkAdvSimd tr
   apply of_fpStop
-  apply FpStop.peek
+  apply IsaWitness.Release.Export.Access.FpStop.peek
   intro op
-  apply FpStop.control.bump
-  apply FpStop.peek
+  apply IsaWitness.Release.Export.Access.FpStop.control.bump
+  apply IsaWitness.Release.Export.Access.FpStop.peek
   intro fpcr
   have lanes (seed : BitVec 128) :
       FpStop (SimdFromFixed.laneProgram (real := real) fmt g fraction unsigned fpcr op d seed) := by
     unfold SimdFromFixed.laneProgram
-    apply FpStop.rangeTransfer
+    apply CertiFFI.Card.Execution.Release.Export.Access.FpStop.rangeTransfer
     · intro i acc next hnext
       unfold SimdFromFixed.stepProg SimdFromFixed.compute
-      apply FpOnly.lower
+      apply IsaWitness.Release.Export.Access.FpOnly.lower
       · apply FpOnly.integerToFloatAt
       · intro v; apply hnext
-    · intro final; exact FpStop.writeV _ _
+    · intro final; exact IsaWitness.Release.Export.Access.FpStop.writeV _ _
   have result (b : Bool) :
       FpStop (SimdFromFixed.resultProg (real := real) fmt g fraction unsigned fpcr op d b) := by
     unfold SimdFromFixed.resultProg
     split
-    · exact FpStop.peek lanes
+    · exact IsaWitness.Release.Export.Access.FpStop.peek lanes
     · exact lanes _
   unfold SimdFromFixed.mergeProg
   intro x s hs e t hr
   split at hr
-  · exact FpStop.merging (fun _ => fpcr) result hs hr
+  · exact CertiFFI.Card.Execution.Release.Export.Access.FpStop.merging (fun _ => fpcr) result hs hr
   · exact result false hs hr
 
 theorem simdToFixed (site : Nat) (fmt : Format) {w : Nat}
@@ -69,32 +71,32 @@ theorem simdToFixed (site : Nat) (fmt : Format) {w : Nat}
   unfold SimdToFixed.programAt
   apply checkAdvSimd tr
   apply of_fpStop
-  apply FpStop.peek
+  apply IsaWitness.Release.Export.Access.FpStop.peek
   intro op
-  apply FpStop.control.bump
-  apply FpStop.peek
+  apply IsaWitness.Release.Export.Access.FpStop.control.bump
+  apply IsaWitness.Release.Export.Access.FpStop.peek
   intro fpcr
   have lanes (seed : BitVec 128) :
       FpStop (SimdToFixed.laneProgram (real := real) fmt g fraction mode unsigned fpcr op d seed)
           := by
     unfold SimdToFixed.laneProgram
-    apply FpStop.rangeTransfer
+    apply CertiFFI.Card.Execution.Release.Export.Access.FpStop.rangeTransfer
     · intro i acc next hnext
       unfold SimdToFixed.stepProg
-      apply FpOnly.lower
+      apply IsaWitness.Release.Export.Access.FpOnly.lower
       · apply FpOnly.floatToIntegerScaled
       · intro v; apply hnext
-    · intro final; exact FpStop.writeV _ _
+    · intro final; exact IsaWitness.Release.Export.Access.FpStop.writeV _ _
   have result (b : Bool) :
       FpStop (SimdToFixed.resultProg (real := real) fmt g fraction mode unsigned fpcr op d b) := by
     unfold SimdToFixed.resultProg
     split
-    · exact FpStop.peek lanes
+    · exact IsaWitness.Release.Export.Access.FpStop.peek lanes
     · exact lanes _
   unfold SimdToFixed.mergeProg
   intro x s hs e t hr
   split at hr
-  · exact FpStop.merging (fun _ => fpcr) result hs hr
+  · exact CertiFFI.Card.Execution.Release.Export.Access.FpStop.merging (fun _ => fpcr) result hs hr
   · exact result false hs hr
 
 end AccessExit

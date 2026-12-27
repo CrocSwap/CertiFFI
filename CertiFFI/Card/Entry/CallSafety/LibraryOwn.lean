@@ -26,6 +26,7 @@ proof by hand: put these instructions into the machine of your start state, at t
 The two parts `Steps` were written by tools/open_door/paths.py for these instructions; one byte in each round, from the last to the first:
   copyAll:  cbz x2, 1f;  sub x2, x2, #1;  ldrb w3, [x1, x2];  strb w3, [x0, x2];  b copyAll;  1: ret
   fillAll:  cbz x2, 1f;  sub x2, x2, #1;  strb w1, [x0, x2];  b fillAll;  1: ret -/
+open IsaWitness.Release.Export.KitMem (Untagged)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Entry.CallSafety.Claim.Library.Own.copyAll
 open CertiFFI.Card.Entry CertiFFI.Card.Entry.CallSafety
@@ -76,7 +77,7 @@ open CertiFFI.Card.Interrupt
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.UserView
 open IsaWitness.Forms.Impl IsaWitness.Forms.Impl.Forms
 open OSWitness.Machine
-attribute [local instance] SveV1Closed.step_StepFacts
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts
 set_option autoImplicit false
 set_option maxRecDepth 16000
 set_option maxHeartbeats 2000000
@@ -97,7 +98,7 @@ open CertiFFI.Card.Interrupt
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.UserView
 open IsaWitness.Forms.Impl IsaWitness.Forms.Impl.Forms
 open OSWitness.Machine
-attribute [local instance] SveV1Closed.step_StepFacts
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts
 set_option autoImplicit false
 set_option maxRecDepth 16000
 set_option maxHeartbeats 2000000
@@ -263,7 +264,7 @@ open CertiFFI.Card.Interrupt
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.UserView
 open IsaWitness.Forms.Impl IsaWitness.Forms.Impl.Forms
 open OSWitness.Machine
-attribute [local instance] SveV1Closed.step_StepFacts
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts
 set_option autoImplicit false
 set_option maxRecDepth 16000
 set_option maxHeartbeats 2000000
@@ -284,7 +285,7 @@ open CertiFFI.Card.Interrupt
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.UserView
 open IsaWitness.Forms.Impl IsaWitness.Forms.Impl.Forms
 open OSWitness.Machine
-attribute [local instance] SveV1Closed.step_StepFacts
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts
 set_option autoImplicit false
 set_option maxRecDepth 16000
 set_option maxHeartbeats 2000000
@@ -391,7 +392,8 @@ open CertiFFI.Card.Interrupt (SpanAt)
 open IsaWitness.Std IsaWitness.Std.Cycle OSWitness.Machine
 open OSWitness.Linux (LinuxK)
 open OSWitness.Standard.SealStep (PathOf)
-open KitMem (Untagged InFootX)
+open KitMem (InFootX)
+open IsaWitness.Release.Export.KitMem (Untagged)
 open CertiFFI.Card.Entry.CallSafety.Claim.Memory.WriteGen (data_b)
 set_option autoImplicit false
 set_option maxRecDepth 16000

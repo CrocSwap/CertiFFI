@@ -5,6 +5,9 @@ public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.CT0CenLocs
 public import CertiFFI.Card.Rules.Release.Export.SvebLdpAvoid
 public import CertiFFI.Card.Rules.Release.Export.SveV1Closed
 
+open IsaWitness.Release.Export.CycleKeepsUserSplitPL (userPcall)
+open IsaWitness.Release.Export.CycleKeepsUserSplitPT (scallPT)
+open IsaWitness.Release.Export.SvebM1b (formAvoidsOkPL_of_checkL)
 @[expose] public section
 namespace CertiFFI.Programs.Signer.Function.Card.CTKernel.CT0ScCmov
 open CertiFFI.Card.Rules.Release.Export
@@ -16,7 +19,7 @@ open CycleKeepsUserOk CycleKeepsUserSplitPL CycleKeepsUserSplitPT S3RebuildCfg S
 open IsaWitness.Release.Export.FormInventory (fullInventory)
 set_option maxRecDepth 40000
 set_option maxHeartbeats 6000000
-attribute [local instance] SveV1Closed.modelFacts_ForArch SveV1Closed.step_StepFacts
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch IsaWitness.Release.Export.SveV1Closed.step_StepFacts
 
 private def memClear (k : Nat) : Prop :=
   FormAvoidsOkPL @scallPT userPcall fullInventory (rebuildAvoid ++ walkLocs)

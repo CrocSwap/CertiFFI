@@ -13,7 +13,7 @@ public import CertiFFI.Card.Rules.Release.Export.KitL1Step
 public import CertiFFI.Card.Rules.Release.Export.KitL1Arm
 public import CertiFFI.Card.Rules.Release.Export.SvebStepHyps
 public import CertiFFI.Card.Rules.Release.Export.SvebNextCfg
-public import CertiFFI.Card.Rules.Release.Export.SvebReachFrame
+public import IsaWitness.Release.Export.SvebReachFrame
 public import CertiFFI.Card.Rules.Release.Export.SvebCardKit
 public import CertiFFI.Card.Rules.Release.Export.CanonDraws
 
@@ -37,7 +37,7 @@ structure Ready (s : State) (pc : BitVec 64) (w : BitVec 32) : Prop where
   aligned : pc.toNat % 4 = 0
   code : ∃ b0 b1 b2 b3, codeWord b0 b1 b2 b3 = w ∧ CodeAtPC (seeReset s) pc b0 b1 b2 b3
   backed : ∀ i < 4, Step.FetchBacked (seeReset s) (pc + BitVec.ofNat 64 i)
-  start : ∃ c acc f, S3Rebuild.Start Rat fullInventory s c acc w f
+  start : ∃ c acc f, IsaWitness.Release.Export.S3Rebuild.Start Rat fullInventory s c acc w f
 
 /-- The path records each source state and its actual successful EL0 successor.
 Each adjacent pair shares the same intermediate state. -/

@@ -1,6 +1,8 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Card.Rules.Std.MemModel.Bridge.LinearizeCarrier
+open IsaWitness.Std.MemModel.Bridge (RunStep RunTrace)
+open IsaWitness.Std.MemModel.Bridge.RunStep (atomic cycle)
 public section
 /-!
 # Option B (B4): Linearization `co`/`rf` ordering from `Cat.Consistent` + `BlocksAtBoundaries`
@@ -83,10 +85,10 @@ private theorem stepBaseEv_tid_aux (n : Nat) (st : RunStep) (y : st.toIface.evTy
     cases e0 with
     | inr _ => simp [Bridge.toIface, toExec, evOf] at hne
     | inl k =>
-      simp only [Conformance.stepBaseEv, RunStep.toIface, Bool.false_eq_true, ↓reduceIte]
+      simp only [Conformance.stepBaseEv, IsaWitness.Std.MemModel.Bridge.RunStep.toIface, Bool.false_eq_true, ↓reduceIte]
       split <;> simp [Bridge.toIface, toExec, evOf]
 
-private theorem stepBaseEv_cast_ob (n : Nat) {s1 s2 : Conformance.HwRunStep} (h : s1 = s2)
+private theorem stepBaseEv_cast_ob (n : Nat) {s1 s2 : IsaWitness.Std.MemModel.Conformance.HwRunStep} (h : s1 = s2)
     (x : s1.evType) :
     Conformance.stepBaseEv n s1 x = Conformance.stepBaseEv n s2 (h ▸ x) := by
   cases h; rfl
@@ -124,7 +126,7 @@ private theorem stepPo_of_localLt (R : RunTrace) (i : Fin R.toIface.steps.length
     (hlt : (runEvLocalIdx R i e1).val < (runEvLocalIdx R i e2).val) :
     Conformance.stepPo R.toIface.steps[i] e1 e2 := by
   have hstep := toIface_step_get R i
-  have hcast : ∀ {s1 s2 : Conformance.HwRunStep} (h : s1 = s2) (a b : s1.evType),
+  have hcast : ∀ {s1 s2 : IsaWitness.Std.MemModel.Conformance.HwRunStep} (h : s1 = s2) (a b : s1.evType),
       Conformance.stepPo s1 a b ↔ Conformance.stepPo s2 (h ▸ a) (h ▸ b) := by
     intro s1 s2 h a b; cases h; exact Iff.rfl
   rw [hcast hstep e1 e2]
@@ -412,8 +414,8 @@ theorem linearize_obs_eq_replay {v : Variant} (R : RunTrace)
     (hr : Conformance.RealizesRunV2 v R.toIface ex)
     (hc : Cat.Consistent v ex)
     (hbb : Conformance.BlocksAtBoundaries v R.toIface ex)
-    (hcov : ∀ x, RunStep.cycle x ∈ R.steps → ∀ e ∈ x.log, Covered armCls e)
-    (hrange : ∀ x, RunStep.cycle x ∈ R.steps → ∀ e ∈ x.log, InRange e) :
+    (hcov : ∀ x, IsaWitness.Std.MemModel.Bridge.RunStep.cycle x ∈ R.steps → ∀ e ∈ x.log, Covered armCls e)
+    (hrange : ∀ x, IsaWitness.Std.MemModel.Bridge.RunStep.cycle x ∈ R.steps → ∀ e ∈ x.log, InRange e) :
     (asTrace R).bs.map rv = obsList (asTrace R) :=
   obs_eq_replay_seq v (asTrace R) ((asTrace R).exec (linSrc R ex hr))
     ⟨linSrc R ex hr, linSrc_validSrc R ex hr, rfl⟩

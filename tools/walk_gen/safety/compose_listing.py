@@ -29,7 +29,7 @@ open CertiFFI.Card.Interrupt
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.UserView
 open IsaWitness.Forms.Impl IsaWitness.Forms.Impl.Forms
 open OSWitness.Machine
-attribute [local instance] SveV1Closed.step_StepFacts
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts
 set_option autoImplicit false
 set_option maxRecDepth 16000
 set_option maxHeartbeats 2000000

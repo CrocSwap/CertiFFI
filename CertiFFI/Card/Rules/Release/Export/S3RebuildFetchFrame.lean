@@ -6,12 +6,14 @@ public import IsaWitness.ModelIface.Step.Export.UserFetchPayload
 public import IsaWitness.ModelIface.Arch.Export.S3Straddle
 
 /-! Fetch configuration after an instruction with a directly proved frame. -/
+open IsaWitness.Release.Export.CycleKeepsUser (agree_comp agree_seeReset)
+open IsaWitness.Release.Export.S3Rebuild (Start)
 @[expose] public section
 
 open CertiFFI.Card.Rules.Release.Export.S3Rebuild
-open CertiFFI.Card.Rules.Release.Export.S3Rebuild.Start
+open IsaWitness.Release.Export.S3Rebuild.Start
 open CertiFFI.Card.Rules.Release.Export.S3RebuildCfg
-open CertiFFI.Card.Rules.Release.Export.S3RebuildCfg.CfgCarry
+open IsaWitness.Release.Export.S3RebuildCfg.CfgCarry
 namespace CertiFFI.Card.Rules.Release.Export.S3RebuildFromFrame
 open CertiFFI.Card.Rules.Release.Export.CycleKeepsUser
 open Sail ArmFull ArmFull.Functions

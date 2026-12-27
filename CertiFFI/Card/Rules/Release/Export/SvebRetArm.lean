@@ -11,6 +11,7 @@ public import CertiFFI.Card.Rules.Release.Export.ExcCallOk
 public import IsaWitness.ModelIface.Arch.Export.S3ProfileOff
 public import IsaWitness.ModelIface.Step.Export.HalfA4
 public import IsaWitness.ModelIface.Step.Export.RetWriteKeep
+open IsaWitness.Release.Export.SvebM1b (reachFetchHyp run_bump run_peek run_setRegs run_skip run_test site_mem)
 @[expose] public noncomputable section
 open CertiFFI.Card.Execution.Assumptions
 open CertiFFI.Card.Rules.Release.Export.CardCycle
@@ -148,9 +149,9 @@ theorem ret_arm {Q : ∀ {α : Type}, State → Call α → Prop} {V : Prog → 
     eu.1.1.1.1
   have hFr : ExecFrame (Register.SEE.set Forms.Branch.RET.form.seeIndex sX.regs) := eu.1.1.2.1
   have hgcs0 : featureAt (Register.SEE.set Forms.Branch.RET.form.seeIndex sX.regs) .FEAT_GCS =
-      false := CertiFFI.Card.Rules.Release.Export.ExcCallOk.gcsOff
+      false := IsaWitness.Release.Export.ExcCallOk.gcsOff
     (s := { sX with regs := Register.SEE.set Forms.Branch.RET.form.seeIndex sX.regs })
-    (CertiFFI.Card.Rules.Release.Export.ExcCallOk.excCtx_of hSR.off hSR.user hFr)
+    (IsaWitness.Release.Export.ExcCallOk.excCtx_of hSR.off hSR.user hFr)
   have hWK := IsaWitness.Export.RetWriteKeep.stepReady_ret sX Forms.Branch.RET.form.seeIndex
     (IsaWitness.Std.SveV1.sveFetchFrame (reachFetchHyp H) hre H.memCfg).1.1
   -- the run of any RET case program from `sX`
@@ -160,7 +161,7 @@ theorem ret_arm {Q : ∀ {α : Type}, State → Call α → Prop} {V : Prog → 
     intro d' hd' c' hc'
     obtain ⟨s', hrun, e', m'⟩ := btiShape_run _ _ _ _ (hshape d' hd' c' hc') sX hb0
     have hgcs : IsaWitness.Forms.Impl.Forms.Branch.gcsPushAt s'.regs = false := by
-      rw [e']; exact CertiFFI.Card.Rules.Release.Export.ExcCallOk.gcsPushAtOff hgcs0
+      rw [e']; exact IsaWitness.Release.Export.ExcCallOk.gcsPushAtOff hgcs0
     obtain ⟨t, hok, u', ku', ht, -⟩ := ret_prog_run_K x.Rn s' hgcs StepReady
       (fun st h1 _ => IsaWitness.Std.UserView.CycleReads.stepReady_same_regs
         (s := { sX with regs := retRegs (Register.SEE.set Forms.Branch.RET.form.seeIndex
@@ -267,9 +268,9 @@ theorem ret_gpr_K {Q : ∀ {α : Type}, State → Call α → Prop} {V : Prog �
         { sX with regs := Register.SEE.set Forms.Branch.RET.form.seeIndex sX.regs } := eu.1.1.1.1
     have hFr : ExecFrame (Register.SEE.set Forms.Branch.RET.form.seeIndex sX.regs) := eu.1.1.2.1
     have hgcs0 : featureAt (Register.SEE.set Forms.Branch.RET.form.seeIndex sX.regs) .FEAT_GCS =
-        false := CertiFFI.Card.Rules.Release.Export.ExcCallOk.gcsOff
+        false := IsaWitness.Release.Export.ExcCallOk.gcsOff
       (s := { sX with regs := Register.SEE.set Forms.Branch.RET.form.seeIndex sX.regs })
-      (CertiFFI.Card.Rules.Release.Export.ExcCallOk.excCtx_of hSR.off hSR.user hFr)
+      (IsaWitness.Release.Export.ExcCallOk.excCtx_of hSR.off hSR.user hFr)
     have hWK := IsaWitness.Export.RetWriteKeep.stepReady_ret sX Forms.Branch.RET.form.seeIndex
       (IsaWitness.Std.SveV1.sveFetchFrame (reachFetchHyp H) hre H.memCfg).1.1
     have runK : ∀ (d' : DecodedForm inv) (hd' : classify inv w' = some d')
@@ -284,7 +285,7 @@ theorem ret_gpr_K {Q : ∀ {α : Type}, State → Call α → Prop} {V : Prog �
       intro d' hd' c' hc'
       obtain ⟨s', hrun, e', m'⟩ := btiShape_run _ _ _ _ (hshape d' hd' c' hc') sX hb0
       have hgcs : IsaWitness.Forms.Impl.Forms.Branch.gcsPushAt s'.regs = false := by
-        rw [e']; exact CertiFFI.Card.Rules.Release.Export.ExcCallOk.gcsPushAtOff hgcs0
+        rw [e']; exact IsaWitness.Release.Export.ExcCallOk.gcsPushAtOff hgcs0
       obtain ⟨t1, hok, u', ⟨-, ug, um⟩, ht, hm⟩ := ret_prog_run_K x.Rn s' hgcs
         (fun st => StepReady st ∧ st.regs.gpr = sX.regs.gpr ∧ st.mem = sX.mem)
         (fun st h1 h2 => ⟨IsaWitness.Std.UserView.CycleReads.stepReady_same_regs

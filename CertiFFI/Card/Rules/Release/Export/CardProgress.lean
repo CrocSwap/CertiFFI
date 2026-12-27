@@ -45,7 +45,7 @@ the real cycle request).
 
 @[expose] public section
 open CertiFFI.Card.Execution.Assumptions
-open CertiFFI.Card.Execution.Assumptions.ChipPremises
+open IsaWitness.Release.Export.Assumptions.ChipPremises
 open CertiFFI.Card.Rules.Std.Cycle
 set_option autoImplicit false
 

@@ -4,6 +4,7 @@ public import CertiFFI.Card.Rules.Release.TwoRun.ScalarLoad
 public import CertiFFI.Card.Rules.Release.TwoRun.LdpReadFacts
 
 /-! Sufficient machine and translation facts for a 64-bit unsigned-offset load. -/
+open IsaWitness.Release.Export.ReadReadyView (readAt_of_view)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Rules.Release.TwoRun.ScalarLoad
 open IsaWitness.Release.TwoRun IsaWitness.Release.TwoRun.LdpScope
@@ -18,8 +19,8 @@ open LdpHcallReady ReadReadyView
 set_option autoImplicit false
 set_option maxHeartbeats 1200000
 set_option maxRecDepth 20000
-attribute [local instance] SveV1Closed.step_StepFacts SveV1Closed.modelFacts_ForArch
-attribute [local instance] SveV1Closed.modelFacts_Add_PairReads
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_Add_PairReads
 
 
 structure Facts (pub : Nat → Prop) (va : BitVec 64) (s : State) : Prop where

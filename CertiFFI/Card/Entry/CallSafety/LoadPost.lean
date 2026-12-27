@@ -16,7 +16,7 @@ open KitMem S3Rebuild S3RebuildCfg SvebM1b CycleKeepsUser
 open IsaWitness.Forms.Impl IsaWitness.Forms.Impl.Forms IsaWitness.Forms.Impl.Forms.LoadStore
 open IsaWitness.Forms.Impl.LdstKit (dbytes loadVal)
 open CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step
-attribute [local instance] SveV1Closed.step_StepFacts
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts
 set_option autoImplicit false
 
 variable {plan : AccessPlan} {scope : VA → Prop} {align : Nat} {E : Env}

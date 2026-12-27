@@ -7,6 +7,7 @@ public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.Mrs
 import IsaWitness.Release.Export.UserSveReached
 /-! Successful execution arm for an in-scope TPIDR_EL0 read, including the
 impossibility of a first-case SEE retry after a successful register read. -/
+open IsaWitness.Release.Export.SvebM1b (reachFetchHyp)
 @[expose] public noncomputable section
 open Sail ArmFull IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof
 open IsaWitness.Std.UserView IsaWitness.Release.Export CertiFFI.Card.Rules.Release.Export.SvebM1b

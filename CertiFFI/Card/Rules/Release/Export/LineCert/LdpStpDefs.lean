@@ -1,15 +1,16 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Card.Rules.Release.Export.KitLdpPostDefs
-public import CertiFFI.Card.Rules.Release.Export.SvebLdpReadDefs
+public import IsaWitness.Release.Export.KitLdpPostDefs
+public import IsaWitness.Release.Export.SvebLdpReadDefs
 public import IsaWitness.Forms.Export.InstructionData.PairAccess
 public import IsaWitness.Cycle.Interface.Outcome
 public import IsaWitness.ModelIface.Step.Export.InstructionData.FlatAccess
 
+open IsaWitness.Release.Export.SvebM1b (PlannedReadPost)
 @[expose] public section
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.UserView
 open IsaWitness.Std.Mem.Store IsaWitness.Forms.Impl
-open CertiFFI.Card.Rules.Release.Export.SvebM1b
+open IsaWitness.Release.Export.SvebM1b
 
 namespace CertiFFI.Card.Rules.Release.Export.LineCert
 set_option autoImplicit false
@@ -27,11 +28,11 @@ def siteLdpPost (w : BitVec 32) (x : Forms.LoadStore.LdpPost.Fields) (lo hi : Bi
         false ∧
     (∀ (st t1 : State) (v : BitVec (IsaWitness.Forms.Impl.LdstKit.pbytes2 64 * 8)),
       st.regs = Register.SEE.set Forms.LoadStore.LdpPost.form.seeIndex s0.regs → st.mem = s0.mem →
-      PlannedReadPost st (CertiFFI.Card.Rules.Release.Export.KitLdpPost.baseVal x.Rn s0.regs) (IsaWitness.Forms.Impl.LdstKit.pbytes2 64) v t1 →
+      PlannedReadPost st (IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn s0.regs) (IsaWitness.Forms.Impl.LdstKit.pbytes2 64) v t1 →
       v.extractLsb' 0 64 = lo ∧ v.extractLsb' 64 64 = hi) ∧
     ∀ (st : State) (D : AccessDescriptor), st.regs = Register.SEE.set
         Forms.LoadStore.LdpPost.form.seeIndex s0.regs → st.mem = s0.mem →
-      IsaWitness.Std.Leak.ReadReady st (CertiFFI.Card.Rules.Release.Export.KitLdpPost.baseVal x.Rn s0.regs)
+      IsaWitness.Std.Leak.ReadReady st (IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn s0.regs)
         (IsaWitness.Forms.Impl.Mem.accGPR0 .MemOp_LOAD false false true D (Register.SEE.set
             Forms.LoadStore.LdpPost.form.seeIndex s0.regs))
         (IsaWitness.Forms.Impl.LdstKit.pbytes2 64) true
@@ -49,12 +50,12 @@ def siteLdpB (w : BitVec 32) (x : Forms.LoadStore.LdpOffset.Fields) (lo hi : Bit
         false ∧
     (∀ (st t1 : State) (v : BitVec (IsaWitness.Forms.Impl.LdstKit.pbytes2 64 * 8)),
       st.regs = Register.SEE.set Forms.LoadStore.LdpOffset.form.seeIndex s0.regs → st.mem = s0.mem →
-      PlannedReadPost st (CertiFFI.Card.Rules.Release.Export.KitLdpPost.baseVal x.Rn s0.regs + Forms.LoadStore.LdpOffset.offset x)
+      PlannedReadPost st (IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn s0.regs + Forms.LoadStore.LdpOffset.offset x)
           (IsaWitness.Forms.Impl.LdstKit.pbytes2 64) v t1 →
       v.extractLsb' 0 64 = lo ∧ v.extractLsb' 64 64 = hi) ∧
     ∀ (st : State) (D : AccessDescriptor), st.regs = Register.SEE.set
         Forms.LoadStore.LdpOffset.form.seeIndex s0.regs → st.mem = s0.mem →
-      IsaWitness.Std.Leak.ReadReady st (CertiFFI.Card.Rules.Release.Export.KitLdpPost.baseVal x.Rn s0.regs +
+      IsaWitness.Std.Leak.ReadReady st (IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn s0.regs +
           Forms.LoadStore.LdpOffset.offset x)
         (IsaWitness.Forms.Impl.Mem.accGPR0 .MemOp_LOAD false false (Forms.LoadStore.LdpOffset.tc x) D
             (Register.SEE.set Forms.LoadStore.LdpOffset.form.seeIndex s0.regs))
@@ -72,13 +73,13 @@ def siteStpPre (w : BitVec 32) (x : Forms.LoadStore.StpPre.Fields) (u : State) :
         false ∧
     ∀ (st : State) (D : AccessDescriptor), st.regs = Register.SEE.set
         Forms.LoadStore.StpPre.form.seeIndex s0.regs → st.mem = s0.mem →
-      IsaWitness.Std.Leak.WriteReady st (CertiFFI.Card.Rules.Release.Export.KitLdpPost.baseVal x.Rn st.regs +
+      IsaWitness.Std.Leak.WriteReady st (IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn st.regs +
           Forms.LoadStore.StpPre.offset x)
         (IsaWitness.Forms.Impl.Mem.accGPR0 .MemOp_STORE false false (Forms.LoadStore.StpPre.tc x) D st.regs)
         (IsaWitness.Forms.Impl.LdstKit.pbytes2 64) true false ∧
-      isAligned (CertiFFI.Card.Rules.Release.Export.KitLdpPost.baseVal x.Rn st.regs + Forms.LoadStore.StpPre.offset x)
+      isAligned (IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn st.regs + Forms.LoadStore.StpPre.offset x)
           (IsaWitness.Forms.Impl.LdstKit.pbytes2 64 / 2) = true ∧
-      inQuantity16 (CertiFFI.Card.Rules.Release.Export.KitLdpPost.baseVal x.Rn st.regs + Forms.LoadStore.StpPre.offset x)
+      inQuantity16 (IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn st.regs + Forms.LoadStore.StpPre.offset x)
           (IsaWitness.Forms.Impl.LdstKit.pbytes2 64)
 
 /-- The STP offset site facts at `u` for `w = encode x`, any base. -/
@@ -93,13 +94,13 @@ def siteStpOff (w : BitVec 32) (x : Forms.LoadStore.StpOffset.Fields) (u : State
         false ∧
     ∀ (st : State) (D : AccessDescriptor), st.regs = Register.SEE.set
         Forms.LoadStore.StpOffset.form.seeIndex s0.regs → st.mem = s0.mem →
-      IsaWitness.Std.Leak.WriteReady st (CertiFFI.Card.Rules.Release.Export.KitLdpPost.baseVal x.Rn st.regs +
+      IsaWitness.Std.Leak.WriteReady st (IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn st.regs +
           Forms.LoadStore.StpOffset.offset x)
         (IsaWitness.Forms.Impl.Mem.accGPR0 .MemOp_STORE false false (Forms.LoadStore.StpOffset.tc x) D st.regs)
         (IsaWitness.Forms.Impl.LdstKit.pbytes2 64) true false ∧
-      isAligned (CertiFFI.Card.Rules.Release.Export.KitLdpPost.baseVal x.Rn st.regs + Forms.LoadStore.StpOffset.offset x)
+      isAligned (IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn st.regs + Forms.LoadStore.StpOffset.offset x)
           (IsaWitness.Forms.Impl.LdstKit.pbytes2 64 / 2) = true ∧
-      inQuantity16 (CertiFFI.Card.Rules.Release.Export.KitLdpPost.baseVal x.Rn st.regs + Forms.LoadStore.StpOffset.offset x)
+      inQuantity16 (IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn st.regs + Forms.LoadStore.StpOffset.offset x)
           (IsaWitness.Forms.Impl.LdstKit.pbytes2 64)
 
 end CertiFFI.Card.Rules.Release.Export.LineCert

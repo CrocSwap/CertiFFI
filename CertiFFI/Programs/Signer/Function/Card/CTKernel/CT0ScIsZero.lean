@@ -44,8 +44,8 @@ open CertiFFI.Programs.Signer.Function.CTKernel.Gen
 set_option autoImplicit false
 variable (hidden : Nat → Bool)
 
-attribute [local instance] SveV1Closed.missingSysValid SveV1Closed.step_StepFacts
-attribute [local instance] SveV1Closed.modelFacts_Model_LocFrame_Restore
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.missingSysValid IsaWitness.Release.Export.SveV1Closed.step_StepFacts
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_Model_LocFrame_Restore
 attribute [local instance] IsaWitness.Release.Export.FormInventory.formsOpen
 
 local notation "I₀" => (IsaWitness.Forms.Export.instance

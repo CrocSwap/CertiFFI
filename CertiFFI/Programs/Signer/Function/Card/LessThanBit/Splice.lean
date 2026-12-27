@@ -2,6 +2,7 @@
 module
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.SuffixViewAt
 
+open IsaWitness.Std.UserView.Abi (Image)
 @[expose] public section
 set_option autoImplicit false
 

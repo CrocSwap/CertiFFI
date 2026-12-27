@@ -29,9 +29,9 @@ open IsaWitness.ModelIface.Arch.ArchFacts.Exception.Internal
 set_option autoImplicit false
 set_option maxRecDepth 20000
 
-attribute [local instance] CertiFFI.Card.Rules.Release.Export.SveV1Closed.modelFacts_ForArch
-  CertiFFI.Card.Rules.Release.Export.SveV1Closed.arch_ArchFacts_Exception_RestoreComposeMono
-  CertiFFI.Card.Rules.Release.Export.SveV1Closed.modelFacts_Model_LocFrame_Restore
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch
+  IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Exception_RestoreComposeMono
+  IsaWitness.Release.Export.SveV1Closed.modelFacts_Model_LocFrame_Restore
 
 theorem retBase_stK (k : Bool) : RetBase (stK k) :=
   have h := retDecodeNoErr_nonvacuous k
@@ -50,7 +50,7 @@ theorem retBase_st0 (k : Bool) : RetBase (st0 k) := by
     dsimp only [st0]
     exact RestoreComposeMono.Facts.restore_frame_mono
       (A := [.bInt .SEE]) (by decide)
-      (CertiFFI.Card.Rules.Release.Export.CycleKeepsUser.seeSet_restore (-1) (stK k).regs)
+      (IsaWitness.Release.Export.CycleKeepsUser.seeSet_restore (-1) (stK k).regs)
   exact retBase_stepInv.keep (stK k) (st0 k) (retBase_stK k) (And.intro hm (And.intro hr hf))
 
 /-- E-ret at word 34: the record at the base, the start label met at `st0 k`, and the decode of

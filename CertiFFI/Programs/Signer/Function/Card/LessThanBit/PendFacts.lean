@@ -15,6 +15,9 @@ An environment chain keeps every register except the model's pending interrupt (
 pending interrupt is not a translation control and no premise reads it. So the program's view, the
 memory backing, the chip premises and the kernel-maintained premises carry over.
 -/
+open IsaWitness.Release.Export.Assumptions (ChipPremises)
+open IsaWitness.Release.Export.CycleKeepsUser (census_of_agree)
+open IsaWitness.Release.Export.SvebEnvRebuild (SamePend)
 public section
 namespace CertiFFI.Programs.Signer.Function.Card.LessThanBit.PendFacts
 open Sail ArmFull IsaWitness.Std IsaWitness.Std.Translate IsaWitness.Std.Cycle
@@ -22,7 +25,8 @@ open IsaWitness.Std.UserView IsaWitness.Std.Release IsaWitness.ModelIface.Model
 open OSWitness.Machine OSWitness.Contract
 open CertiFFI.Card.Execution.Assumptions
 open CertiFFI.Card.Rules.Release.Export CertiFFI.Card.Rules.Release.Export.CT0AluCard
-open CertiFFI.Card.Rules.Release.Export.SvebEnvRebuild (SamePend kept_of_pend)
+open CertiFFI.Card.Rules.Release.Export.SvebEnvRebuild (kept_of_pend)
+open IsaWitness.Release.Export.SvebEnvRebuild (SamePend)
 open CertiFFI.Card.Rules.Release.Export.CycleKeepsUser CertiFFI.Card.Rules.Release.Export.S3RebuildCfg
 set_option autoImplicit false
 

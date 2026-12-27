@@ -37,7 +37,7 @@ open IsaWitness.Std.Cycle.Proof IsaWitness.Std.Translate
 /-- The register-only system facts of a state (read at the cycle start `seeReset s`). -/
 structure SysCfgR (s : State) : Prop where
   host : HostCfg (seeReset s)
-  chip : CertiFFI.Card.Execution.Assumptions.ChipPremises (seeReset s)
+  chip : IsaWitness.Release.Export.Assumptions.ChipPremises (seeReset s)
   software : KernelMaintainedCfg (seeReset s).regs
   debugOff : Debug.Off (seeReset s)
   catchQuiet : Exception.CatchQuiet (seeReset s)
@@ -45,10 +45,10 @@ structure SysCfgR (s : State) : Prop where
   syncCfg : UserView.CycleSynchronousEntryConfig (seeReset s).regs
   pmuUserOff : PerfUserAccessOff (seeReset s)
   noStep : (seeReset s).regs.PSTATE.SS = 0#1
-  run : CertiFFI.Card.Rules.Release.Export.S3RebuildStart.EntryRun (seeReset s)
+  run : IsaWitness.Release.Export.S3RebuildStart.EntryRun (seeReset s)
   cfgScope : IsaWitness.Std.Cycle.Proof.CfgScope (seeReset s)
   emu : ModelEmulatorOff (seeReset s)
-  user : CertiFFI.Card.Rules.Release.Export.CycleKeepsUserOk.userP (seeReset s)
+  user : IsaWitness.Release.Export.CycleKeepsUserOk.userP (seeReset s)
   cfg0 : ∃ (c : Translate.Cfg) (acc : AccessDescriptor), ifetchAcc (seeReset s) = some acc ∧
     Translate.InScope (seeReset s) (seeReset s).regs._PC acc c ∧ c.oaBits < 56
   btypeNext : Register.BTypeNext.get (seeReset s).regs = 0#2

@@ -4,6 +4,8 @@ public import CertiFFI.Card.Execution.Release.Export.Faults
 
 /-! # User L2 (M9) Fault ordering for the guarded and real BTI cases. -/
 
+open IsaWitness.Release.Export.Faults (FaultOrder)
+open IsaWitness.Release.Export.Faults.FaultOrder (call closed decode fail)
 @[expose] public noncomputable section
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof
 open IsaWitness.ModelIface.Model

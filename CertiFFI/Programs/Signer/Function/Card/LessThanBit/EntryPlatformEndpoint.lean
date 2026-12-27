@@ -8,6 +8,7 @@ import CertiFFI.Card.Execution.Cycle.Export.MemFetchAsync
 import CertiFFI.Card.Bridge.ModelIface.Step.EntryRegime
 import CertiFFI.Card.Bridge.Release.Export.SveV1.Step
 
+open IsaWitness.Release.Export.SvebEnvRebuild (SamePend)
 public section
 namespace CertiFFI.Programs.Signer.Function.Card.LessThanBit.EntryPlatformEndpoint
 open CertiFFI.Card.Interrupt.Entry (HostCfg)
@@ -15,7 +16,8 @@ open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.
 open OSWitness.Contract OSWitness.Deploy OSWitness.Standard
 open CertiFFI.Card.Rules.Release.Export
 open IsaWitness.Std.Leak.WalkRegime
-open CertiFFI.Card.Rules.Release.Export.SvebEnvRebuild (SamePend kept_of_pend)
+open CertiFFI.Card.Rules.Release.Export.SvebEnvRebuild (kept_of_pend)
+open IsaWitness.Release.Export.SvebEnvRebuild (SamePend)
 set_option autoImplicit false
 
 private theorem hostEq {s t : State} (pend : SamePend s.regs t.regs) (host : HostCfg s)
@@ -47,7 +49,7 @@ theorem atPre {O : OSContract} {D : DeploymentConstraints O} {tid : O.Tid}
     {ka kb : O.K} {a b : State} {base pa pb : BitVec 64}
     (prior : CardEntryS base pa pb a) (chain : EnvChain O D tid ka a kb b) :
     ChipConfAt b ∧ HostCfg (seeReset b) ∧ IsaWitness.Std.Cycle.Proof.CfgScope (seeReset b) ∧
-      ModelEmulatorOff (seeReset b) ∧ CycleKeepsUserOk.userP (seeReset b) ∧
+      ModelEmulatorOff (seeReset b) ∧ IsaWitness.Release.Export.CycleKeepsUserOk.userP (seeReset b) ∧
       Register.__tlb_enabled.get b.regs = false := by
   have pend := (envChain_regs chain).seeReset
   have kept := kept_of_pend pend prior.chip.nonSecure (kept_of_entry prior)
@@ -59,7 +61,7 @@ theorem atPre {O : OSContract} {D : DeploymentConstraints O} {tid : O.Tid}
   · exact chip
   · rw [eq]; exact prior.feat
   · rw [eq]; exact prior.featOff
-  · unfold CycleKeepsUserOk.userP
+  · unfold IsaWitness.Release.Export.CycleKeepsUserOk.userP
     rw [reset]; exact prior.user
   · rw [eq]; exact prior.tlb
 

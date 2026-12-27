@@ -5,6 +5,8 @@ public import CertiFFI.Programs.Signer.Function.Card.CTKernel.EntryCard
 
 /-! The signing kernel's entry conditions hold again after the kernel's return. -/
 
+open IsaWitness.Release.Export.CycleKeepsUserOk (userP_det)
+open IsaWitness.Release.Export.S3RebuildCfg (CfgCarry)
 @[expose] public noncomputable section
 
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof IsaWitness.Std.UserView
@@ -18,7 +20,7 @@ open IsaWitness.Forms.Impl
 open OSWitness.Machine
 set_option autoImplicit false
 namespace CertiFFI.Programs.Signer.Runtime.EntryCard.Interrupted.CtSign
-attribute [local instance] SveV1Closed.missingSysValid SveV1Closed.step_StepFacts
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.missingSysValid IsaWitness.Release.Export.SveV1Closed.step_StepFacts
 
 open Forms.LogicalShift S3RebuildStart CycleKeepsUserOk
 
@@ -71,7 +73,7 @@ theorem system (h : Returned s t) (w : Rest s t) (see : Sees s.regs t.regs)
   have cf := H.cfg
   have mm := H.mem
   have mo := H.memo
-  have hS : Agree CertiFFI.Card.Rules.Release.Export.CycleKeepsUser.keepLocs (seeReset s).regs (seeReset t).regs :=
+  have hS : Agree IsaWitness.Release.Export.CycleKeepsUser.keepLocs (seeReset s).regs (seeReset t).regs :=
     fun l hl => ag l (CertiFFI.Card.Rules.Release.Export.S3RebuildCfg.keepLocs_sub l hl)
   have eF := featureAt_of_agree h.rebuild (rLocs_sub (.field .FeatureImpl) (by simp [rLocs, cfgLocs]))
   have eS := featureAt_of_agree hS (by decide)

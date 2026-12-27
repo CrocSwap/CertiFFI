@@ -31,11 +31,11 @@ theorem emulator (m : Memory) : ModelEmulatorOff (start m) := by
   have h : ModelEmulatorOff (testState) := by unfold ModelEmulatorOff; decide +kernel
   exact h
 
-theorem user (m : Memory) : CycleKeepsUserOk.userP (start m) := by
-  have h : CycleKeepsUserOk.userP (testState) := by unfold CycleKeepsUserOk.userP; decide +kernel
+theorem user (m : Memory) : IsaWitness.Release.Export.CycleKeepsUserOk.userP (start m) := by
+  have h : IsaWitness.Release.Export.CycleKeepsUserOk.userP (testState) := by unfold IsaWitness.Release.Export.CycleKeepsUserOk.userP; decide +kernel
   exact h
 
-theorem entryRun (m : Memory) : S3RebuildStart.EntryRun (start m) := by
+theorem entryRun (m : Memory) : IsaWitness.Release.Export.S3RebuildStart.EntryRun (start m) := by
   have taken : (match (testState).regs.Branchtypetaken with
     | .BranchType_RESET => false | _ => true) = true := by decide +kernel
   have hb : BttNotReset (testState).regs := by

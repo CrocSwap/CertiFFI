@@ -6,13 +6,14 @@ public import CertiFFI.Card.Entry.CallSafety.JointBranch
 /-! A jump (`B`) into a certified function as the LAST step of a caller with structs.
 The callee returns to OUR caller: x30 already holds our return address `E.ret`. So the callee's entry is that of a call from the address
 `E.ret - 4`, and all that is known about a call (`Entry`, `passNow`, `updated`, `Left`) holds here too. -/
+open IsaWitness.Release.Export.KitMem (Untagged)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Entry.CallSafety.PathCall
 open CertiFFI.Card.Walk CertiFFI.Card.Walk.Region CertiFFI.Card.Walk.OpStep
 open CertiFFI.Card.Walk.CalleeFrame CertiFFI.Card.Rules.Release.Export
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.UserView OSWitness.Machine
 open Versions (Apart SameOn wordView)
-open KitMem (Untagged)
+open IsaWitness.Release.Export.KitMem (Untagged)
 open Claim (Code Loaded only)
 open Claim.Memory Joint
 set_option autoImplicit false

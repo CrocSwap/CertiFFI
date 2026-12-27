@@ -7,6 +7,7 @@ public import CertiFFI.Card.Rules.Release.Export.SvebSiteFrame
 /-! Transitions for individual saved locations and a checked child projection.
 Only the finite location and mask checks reduce over candidate data. The SP,
 live bytes and preserved registers come from the actual reached snapshots. -/
+open IsaWitness.Release.Export.SvebM1b (eq_of_bytes)
 @[expose] public section
 namespace CertiFFI.Card.Entry.CallSafety.Saved
 open CertiFFI.Card.Walk.OpStep

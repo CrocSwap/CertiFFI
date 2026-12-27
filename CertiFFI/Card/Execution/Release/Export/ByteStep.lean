@@ -4,6 +4,7 @@ public import CertiFFI.Card.Execution.Release.Export.ByteProgress
 public import IsaWitness.Release.Export.InstructionFacts.Instruction.Atomic.AtomicStoreByte
 public import IsaWitness.ModelIface.Step.Export.InstructionFacts.TwoRun.Internal.Trace.Leak.Flat.FlatCore
 
+open IsaWitness.Std.Leak.StoreLoop (progress)
 @[expose] public noncomputable section
 open IsaWitness
 open IsaWitness.Std

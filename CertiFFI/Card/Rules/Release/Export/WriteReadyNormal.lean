@@ -2,6 +2,7 @@
 module
 public import CertiFFI.Card.Rules.Release.Export.WriteReadyViewAF
 /-! Non-ordered GPR writes to Normal memory, including half-aligned pairs. -/
+open IsaWitness.Release.Export.ReadReadyView (AccScope MachineScope bit55_of)
 @[expose] public noncomputable section
 open IsaWitness.Release.Export.ReadReadyView (NormalLeaf)
 open CertiFFI.Card.Rules.Release.Export.ReadReadyView

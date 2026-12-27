@@ -6,13 +6,14 @@ public import CertiFFI.Card.Entry.CallSafety.WorksWrite
 
 /-! one theorem for each kind of step that joint_local.py writes: a store into the own frame, forgetting old
 slots, a load, and a call whose struct or array is a buffer of the own frame. The frame is `frame N ps`: `ps` lists the known slots, of any width. -/
+open IsaWitness.Release.Export.KitMem (Untagged)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Entry.CallSafety.Joint
 open CertiFFI.Card.Walk CertiFFI.Card.Walk.Region CertiFFI.Card.Walk.OpStep
 open CertiFFI.Card.Walk.CalleeFrame CertiFFI.Card.Rules.Release.Export
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.UserView OSWitness.Machine
 open Versions (Apart SameOn Effect wordView)
-open KitMem (Untagged)
+open IsaWitness.Release.Export.KitMem (Untagged)
 open Claim (Code Loaded only)
 open Claim.Memory PathCall
 set_option autoImplicit false

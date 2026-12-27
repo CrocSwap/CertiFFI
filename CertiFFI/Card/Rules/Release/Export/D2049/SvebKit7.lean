@@ -9,7 +9,7 @@ public import CertiFFI.Card.Rules.Release.Export.SvebUserKeptProj
 public import CertiFFI.Card.Rules.Release.Export.SvebCardKit
 public import CertiFFI.Card.Rules.Release.Export.SvebRetArm
 public import CertiFFI.Card.Rules.Release.Export.SvebStepHyps
-public import CertiFFI.Card.Rules.Release.Export.SvebReachFrame
+public import IsaWitness.Release.Export.SvebReachFrame
 public import CertiFFI.Card.Rules.Release.Export.SvebBtypeEnd
 /-!
 # IsaWitness.Release.Export.D2049.SvebKit7: D2049 joint witnesses (Doug D2189), batch 7

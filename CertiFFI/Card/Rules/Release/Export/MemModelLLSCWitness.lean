@@ -32,11 +32,11 @@ Candidate execution `ex`: `rf` init→0, 1→3; `co` = writes of `c` in step ord
 open CertiFFI.Card.Rules.Std.MemModel
 open CertiFFI.Card.Rules.Release.Export.MemModelConcurrency
 open CertiFFI.Card.Rules.Std.MemModel.Bridge
-open CertiFFI.Card.Rules.Std.MemModel.Bridge.RunStep
-open CertiFFI.Card.Rules.Std.MemModel.Bridge.RunTrace
+open IsaWitness.Std.MemModel.Bridge.RunStep
+open IsaWitness.Std.MemModel.Bridge.RunTrace
 open CertiFFI.Card.Rules.Std.MemModel.Conformance
-open CertiFFI.Card.Rules.Std.MemModel.Conformance.HwRunStep
-open CertiFFI.Card.Rules.Std.MemModel.Conformance.HwRunTrace
+open IsaWitness.Std.MemModel.Conformance.HwRunStep
+open IsaWitness.Std.MemModel.Conformance.HwRunTrace
 open CertiFFI.Card.Rules.Std.MemModel.Conformance.RunEv
 namespace CertiFFI.Card.Rules.Release.Export.MemModelLLSCWitness
 set_option autoImplicit false
@@ -71,7 +71,7 @@ theorem failed_stxr_no_event (e : (T.steps[(⟨2, by decide⟩ : Fin T.steps.len
   · simp [Bridge.toIface, toExec, evOf] at hs
 
 theorem init_val (a : Addr) : (Conformance.runBaseEvMT T thr (.init a)).val = 0 := by
-  simp [Conformance.runBaseEvMT, Conformance.runBaseEv, RunTrace.toIface, memFn, run]
+  simp [Conformance.runBaseEvMT, Conformance.runBaseEv, IsaWitness.Std.MemModel.Bridge.RunTrace.toIface, memFn, run]
 
 theorem loc_ev (e : Conformance.RunEv T) :
     (ex.ev e).loc = some (locOf' e) ∧ (ex.ev e).size = 1 := by

@@ -4,6 +4,7 @@ public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.EntryPlatformMe
 import CertiFFI.Card.Rules.Release.Export.SveV1Closed
 import CertiFFI.Card.Bridge.Release.Export.SveV1.Step
 
+open IsaWitness.Release.Export.SveV1Closed (step_S3MemHelpers)
 public section
 namespace CertiFFI.Programs.Signer.Function.Card.LessThanBit.EntryPlatform
 open CertiFFI.Card.Interrupt.Entry (HostCfg)

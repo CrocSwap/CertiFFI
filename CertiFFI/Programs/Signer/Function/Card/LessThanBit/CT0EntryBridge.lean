@@ -10,6 +10,7 @@ public import CertiFFI.Card.Bridge.ModelIface.Step.Export.UserDebugRegisters
 
 `card_mid_step` / `card_mid_start` with `SecKept` discharged by `CT0SecKept.secKept` (launch-1). -/
 
+open IsaWitness.Std.UserView.Abi (Image)
 @[expose] public section
 set_option autoImplicit false
 
@@ -124,7 +125,7 @@ theorem agree_back [IsaWitness.ModelIface.ModelFacts.Model.LocFrame.Restore.Fact
   have h : Agree ls (seeReset s).regs
       (Register.SEE.set (Register.SEE.get s.regs) (seeReset s).regs) := fun l hl =>
     IsaWitness.ModelIface.ModelFacts.Model.LocFrame.Restore.Facts.agree_of_restore
-      (CertiFFI.Card.Rules.Release.Export.CycleKeepsUser.seeSet_restore (Register.SEE.get s.regs)
+      (IsaWitness.Release.Export.CycleKeepsUser.seeSet_restore (Register.SEE.get s.regs)
         (seeReset s).regs) (fun x hx => by
         rw [List.mem_singleton] at hx; subst hx; exact hls l hl) l (List.mem_singleton_self l)
   rwa [see_back] at h
@@ -145,13 +146,13 @@ theorem entry_regs (base pa pb : BitVec 64) (s : State)
       H.ready.aa64el0, H.ready.census.pmuCounters⟩
   have hNS : IsaWitness.Std.UserView.NonSecureCycle s.regs := H.nonSecure
   have hK : KernelMaintainedCfg s.regs :=
-    CertiFFI.Card.Rules.Release.Export.CycleKeepsUser.kmc_of_agree (agree_back (by decide +kernel) s) rfl
+    IsaWitness.Release.Export.CycleKeepsUser.kmc_of_agree (agree_back (by decide +kernel) s) rfl
       hK0 hK0.mair
   have hOff : Debug.Off s := by
     obtain ⟨m, ⟨⟨wv, hw, hde, tda, st⟩, hecc, edecr⟩, spe, speIdle, brbe⟩ := H.ready.cfg.debugOff
-    have ew := CertiFFI.Card.Rules.Release.Export.CycleKeepsUser.answers_unique hw (IsaWitness.Std.Debug.edscr_answers (seeReset s))
+    have ew := IsaWitness.Release.Export.CycleKeepsUser.answers_unique hw (IsaWitness.Std.Debug.edscr_answers (seeReset s))
     have eB : Exception.edscrB (seeReset s).regs = Exception.edscrB s.regs := rfl
-    have e0 := CertiFFI.Card.Rules.Release.Export.CycleKeepsUser.answers_unique hecc
+    have e0 := IsaWitness.Release.Export.CycleKeepsUser.answers_unique hecc
       (IsaWitness.Std.Debug.edeccr_answers (seeReset s))
     have hecc' := IsaWitness.Std.Debug.edeccr_answers s
     have e1 : BitVec.slice (Register.OSECCR_EL1.get (seeReset s).regs) 0 32 =
@@ -322,7 +323,7 @@ theorem entry_limbPAs {p : BitVec 64} {sec : Nat → Prop} {s : State}
   intro i hi
   obtain ⟨h1, h2⟩ := hR i hi
   refine ⟨?_, ?_, hsec i hi⟩
-  · rw [CertiFFI.Card.Rules.Release.Export.SeeResetView.el0ReadByte?_seeReset] at h1; exact h1
+  · rw [IsaWitness.Release.Export.SeeResetView.el0ReadByte?_seeReset] at h1; exact h1
   · intro c hc'; rw [← hc] at hc'; have := h2 c hc'; rw [hm] at this; exact this
 
 omit hCL hS4 hP hClean hDraws in

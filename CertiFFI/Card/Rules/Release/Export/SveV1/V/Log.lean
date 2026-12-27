@@ -17,6 +17,7 @@ import IsaWitness.ModelIface.Arch.Export.S3TakeExcSveSme
 import IsaWitness.ModelIface.Step.Export.S3DataAbort
 import IsaWitness.ModelIface.Core.Export.ModelFacts
 
+open IsaWitness.Release.Export.Faults (availableEL2)
 open CertiFFI.Card.Rules.Std.SveV1
 open IsaWitness.Std
 open IsaWitness.Std.SveV1

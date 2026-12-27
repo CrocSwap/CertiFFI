@@ -10,9 +10,10 @@ import IsaWitness.ModelIface.Step.Export.S3SyncEnd
 import IsaWitness.Release.Export.SveV1.Step
 import IsaWitness.Release.Export.InstructionFacts.S3V2Wiring
 
+open IsaWitness.Release.Export.Assumptions (ChipPremises RunPremises)
 public section
 open CertiFFI.Card.Execution.Assumptions
-open CertiFFI.Card.Execution.Assumptions.ChipPremises
+open IsaWitness.Release.Export.Assumptions.ChipPremises
 open Sail ArmFull ArmFull.Functions
 open IsaWitness.Std IsaWitness.Std.UserView IsaWitness.Std.SveV1
 open IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof IsaWitness.Std.Release

@@ -9,6 +9,7 @@ import IsaWitness.ModelIface.Arch.Export.S4
 import IsaWitness.ModelIface.Arch.Export.S3TakeExcSveSme
 import IsaWitness.ModelIface.Core.Export.ModelFacts
 
+open IsaWitness.Release.Export.Faults (availableEL2)
 public section
 open CertiFFI.Card.Rules.Std.SveV1
 open IsaWitness.Std

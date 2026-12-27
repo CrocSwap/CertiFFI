@@ -54,13 +54,13 @@ theorem img (j : Nat) (hj : j ≤ 8) :
   exact ⟨h.1, h.2, allBack _⟩
 
 theorem disj (i : Nat) (_ : 4 ≤ i) (hi : i < 12) :
-    ¬ KitMem.InFoot (pairAddr stP x) (IsaWitness.Forms.Impl.LdstKit.pbytes2 64)
+    ¬ IsaWitness.Release.Export.KitMem.InFoot (pairAddr stP x) (IsaWitness.Forms.Impl.LdstKit.pbytes2 64)
         (0#64 + BitVec.ofNat 64 i) := by
   rw [address]
   rintro ⟨j, hj, eq⟩
   change j < 16 at hj
   have e := congrArg BitVec.toNat eq
-  simp only [KitMem.untag, BitVec.toNat_and, show (0x00ffffffffffffff#64).toNat =
+  simp only [IsaWitness.Release.Export.KitMem.untag, BitVec.toNat_and, show (0x00ffffffffffffff#64).toNat =
       2 ^ 56 - 1 by decide, Nat.and_two_pow_sub_one_eq_mod,
       BitVec.toNat_add, BitVec.toNat_ofNat] at e
   omega

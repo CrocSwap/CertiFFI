@@ -31,8 +31,8 @@ set_option autoImplicit false
 set_option maxHeartbeats 1800000
 set_option maxRecDepth 40000
 
-attribute [local instance] SveV1Closed.missingSysValid SveV1Closed.step_StepFacts
-attribute [local instance] SveV1Closed.modelFacts_Model_LocFrame_Restore
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.missingSysValid IsaWitness.Release.Export.SveV1Closed.step_StepFacts
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_Model_LocFrame_Restore
 attribute [local instance] IsaWitness.Release.Export.FormInventory.formsOpen
 
 theorem endSP {s t : State} {r0 : Regs} (h : LoadInv r0 s)
@@ -133,7 +133,7 @@ open IsaWitness.Forms
 local notation "I₀" => (IsaWitness.Forms.Export.instance
   (Q := @CensusEncQV2)
   (V := IsaWitness.Release.Export.FormInventory.quiet))
-attribute [local instance] SveV1Closed.modelFacts_Add_PairReads
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_Add_PairReads
 
 theorem preStoreWith {allow : Nat → Prop} {gate : StpWord.Gate}
     (events : StpWord.GuardedEvents gate 16 8) (x : Fields) (sf : x.sf = 1#1)
@@ -154,9 +154,9 @@ theorem preStoreWith {allow : Nat → Prop} {gate : StpWord.Gate}
   intro D
   have hv := (IsaWitness.Forms.Export.Inventory.fullInstance I₀ rfl).valid form data rfl
   have same {s t : State} (ag : Agree (kernelPub f) s.regs t.regs) : addr x s = addr x t := by
-    simp only [addr,KitLdpPost.baseVal,rn,ite_true]
+    simp only [addr,IsaWitness.Release.Export.KitLdpPost.baseVal,rn,ite_true]
     exact congrArg (fun q => q + offset x) (spAgree (s := s.regs) (t := t.regs) ag)
-  letI := SveV1Closed.modelFacts_ForArch.Kit_LoadStore_Reads
+  letI := IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch.Kit_LoadStore_Reads
   refine StpPreWord.decode (L := kernelLab f sec) (I := D.sinv) (J := fun s => EndCore s ∧ True)
     events hv sf good (fun s h _ => sp s h.2.2) ?_ ?_ ?_ ?_ ?_ (fun _ _ => trivial) ?_
   · intro s hs

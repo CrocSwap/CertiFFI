@@ -17,7 +17,7 @@ phasec card-interface exports of `LtbCt0Scope`/`LtbCt0Witness`, `SeeResetView`, 
 (`views_seeReset`), `CanonDraws`, `AbiBytes` and `UserMidThisInstr`. The CT0 rows at lessThanBit's
 pair `stK true` / `stK false` (the secret limb at VA `0x8`, read PA by `readByte_stK`); the ABI
 rows read that limb through `SvebAbiView.abiView (stK true)` (`read64_of_bytes`); the code view
-at the CT0 entry (`LineCertS3.codeAt0`); the canonical instance `SveV1Closed.I0` with the ADD
+at the CT0 entry (`LineCertS3.codeAt0`); the canonical instance `IsaWitness.Release.Export.SveV1Closed.I0` with the ADD
 form's witness; `userMid` from W11's real ADD cycle (`S3HypFullGBundles.w11Bundle`, its reach).
 Statements are the generated joint types. Not here: `EntryReadsView.psr_*_of_reads` (no landed
 exception-entry `EntryQ.Reads` instance yet).
@@ -29,7 +29,7 @@ namespace CertiFFI.Programs.Signer.Function.Evidence.Release.Export.D2049.SvebKi
 open CertiFFI.Card.Rules.Release.Export
 open IsaWitness.Release IsaWitness.Release.Export
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Translate IsaWitness.Std.UserView.Abi
-open CertiFFI.Card.Rules.Release.Export.SvebAbiView CertiFFI.Card.Rules.Release.Export.SveV1Closed
+open CertiFFI.Card.Rules.Release.Export.SvebAbiView CertiFFI.Card.Rules.Release.Export.SveV1Closed IsaWitness.Release.Export.SveV1Closed
 
 set_option maxRecDepth 20000
 set_option maxHeartbeats 1000000
@@ -40,8 +40,8 @@ attribute [local instance] missingSysValid modelFacts_ForArch modelFacts_Kit_Mem
   arch_ArchFacts_Translate arch_ArchFacts_Translate_PropsWalk arch_ArchFacts_Fetch_FetchWord
   step_S3ExecSet step_S3ExecChain step_S3MemHelpers arch_S3Fetch step_StepFacts
 
-/-- D2049 joint witness of: EntryReadsView.views_seeReset, SeeResetView.el0FetchPA?_seeReset,
-SeeResetView.el0ReadByte?_seeReset. -/
+/-- D2049 joint witness of: EntryReadsView.views_seeReset, IsaWitness.Release.Export.SeeResetView.el0FetchPA?_seeReset,
+IsaWitness.Release.Export.SeeResetView.el0ReadByte?_seeReset. -/
 theorem w_stepFacts :
     IsaWitness.ModelIface.Step.StepFacts := by
   exact IsaWitness.Std.SveV1.stepSupplier
@@ -179,7 +179,7 @@ theorem w_canon_drawsSafe :
   have hc : 0 < ((classify IsaWitness.Release.Export.FormInventory.fullInventory
       0x@@addZero:x@@#32).get hs).witness.spec.cases.length := by revert hs; decide +kernel
   exact ⟨_, _, I0, hI0, missingSysValid, Rat, inferInstance, _, _,
-    by rw [CertiFFI.Card.Rules.Release.Export.SvebM1b.canon_eq_full]; exact ((classify _ _).get hs).inInv,
+    by rw [IsaWitness.Release.Export.SvebM1b.canon_eq_full]; exact ((classify _ _).get hs).inInv,
     List.exists_mem_of_length_pos hc⟩
 
 /-- D2049 joint witness of: UserMidThisInstr.userMid_thisInstr. -/

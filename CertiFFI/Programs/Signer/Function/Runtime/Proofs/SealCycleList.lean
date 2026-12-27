@@ -35,7 +35,7 @@ theorem cycleList {r : LaunchRecord} {D : DeploymentConstraints r.os}
     (output : r.os.Output k = out) :
     let x := runN r.main s ys out
     let Q := insertN P x cs
-    let steps := cs.map (fun c => RunStep.mk r.main false .cycle c.start c.post)
+    let steps := cs.map (fun c => _root_.OSWitness.Machine.RunStep.mk r.main false .cycle c.start c.post)
     let ks := List.replicate (cs.length + 1) k
     LaunchK r.os r.tidOf r.main x k ∧
     SeqRunKWith r.os Rat D r.tidOf (Recorded Q x) r.main x k steps ks ∧
@@ -45,7 +45,7 @@ theorem cycleList {r : LaunchRecord} {D : DeploymentConstraints r.os}
   obtain ⟨_,posts,starts,els,_⟩ := miss
   have launch : x.start r.main = some s := ite_eq_left rfl
   have lk : LaunchK r.os r.tidOf r.main x k := ⟨s,launch,init⟩
-  have pos (i : Nat) (t : RunStep) (h : steps[i]? = some t) :
+  have pos (i : Nat) (t : _root_.OSWitness.Machine.RunStep) (h : steps[i]? = some t) :
       ∃ c, cs[i]? = some c ∧ t = ⟨r.main,false,.cycle,c.start,c.post⟩ := by
     simp only [steps,List.getElem?_map,Option.map_eq_some_iff] at h
     obtain ⟨c,hc,eq⟩ := h

@@ -51,7 +51,7 @@ def emit_frame(plan, rows, fields, *, live=False, raw=False):
     text = hdr + f"""
 namespace {ns}
 open {name}Blocks {name}Records EC IsaWitness.Std.Translate
-open CertiFFI.Card.Entry CertiFFI.Card.Rules.Release.Export KitMem SvebM1b
+open CertiFFI.Card.Entry CertiFFI.Card.Rules.Release.Export KitMem IsaWitness.Release.Export.KitMem SvebM1b
 open IsaWitness.Forms.Impl.Forms
 
 {begin}theorem tail{args} {{P : VA → Prop}} {{z : Args}} {{s₀ : State}} {{plan : AccessPlan}}
@@ -175,8 +175,8 @@ open IsaWitness.Forms.Impl.Forms
     simp only [block{k}_out,b{k}_g_{end}]
     rw [getElem_setIfInBounds_ne _ (by omega) (by omega),getElem_setIfInBounds_ne _ (by omega) (by omega)]
   · intro q low
-    letI := SveV1Closed.step_StepFacts
-    rw [← SeeResetView.el0ReadByte?_seeReset t,snap.2.2.2.2 q low]
-    exact SeeResetView.el0ReadByte?_seeReset s q
+    letI := IsaWitness.Release.Export.SveV1Closed.step_StepFacts
+    rw [← IsaWitness.Release.Export.SeeResetView.el0ReadByte?_seeReset t,snap.2.2.2.2 q low]
+    exact IsaWitness.Release.Export.SeeResetView.el0ReadByte?_seeReset s q
 """
     return text + f"end {ns}\nend\n"

@@ -18,8 +18,8 @@ open CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun.LdpReadFactsAgree
 open LdpExact LdpReadFacts
 set_option autoImplicit false
 set_option maxHeartbeats 1600000
-attribute [local instance] SveV1Closed.step_StepFacts SveV1Closed.modelFacts_ForArch
-attribute [local instance] SveV1Closed.modelFacts_Add_PairReads
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_Add_PairReads
 
 variable {n : Nat} {s t : State} {w : BitVec 32} {pub : Nat → Prop} {anchor va : BitVec 64}
 
@@ -88,8 +88,8 @@ theorem spObs (hk : ObsKeep s t) : t.regs.SP_EL0 = s.regs.SP_EL0 := by
   exact e.symm
 
 theorem baseObs (hk : ObsKeep s t) (rn : BitVec 5) :
-    KitLdpPost.baseVal rn t.regs = KitLdpPost.baseVal rn s.regs := by
-  unfold KitLdpPost.baseVal
+    IsaWitness.Release.Export.KitLdpPost.baseVal rn t.regs = IsaWitness.Release.Export.KitLdpPost.baseVal rn s.regs := by
+  unfold IsaWitness.Release.Export.KitLdpPost.baseVal
   have e : t.regs.gpr = s.regs.gpr := by
     ext i hi : 1
     exact hk.gpr ⟨i,hi⟩

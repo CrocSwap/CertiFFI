@@ -21,7 +21,7 @@ open IsaWitness.Forms.Impl.LdstKit (dbytes pbytes2 storeData loadVal)
 open CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step
 open KitLoadReg
 set_option autoImplicit false
-attribute [local instance] SveV1Closed.step_StepFacts
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts
 
 theorem stepLdrbRegTimed {E : Env} (good : E.Safe) (det : CodeDet E.code)
     {pc nextPC : BitVec 64} {w nextW : BitVec 32}
@@ -100,7 +100,7 @@ theorem stepStrbRegTimed {E : Env} (good : E.Safe) (det : CodeDet E.code)
           (storeData (StrbReg.dsz x) x.Rt (KitL1.onGpr g))).extractLsb' (8 * j) 8))) :=
   contractOfStoreTimed good det mem nextMem hw hnext wr.access.low wr.inW fun s _ cur hSt => by
     have hva : KitStore.storeVAB x.Rn (KitL1.rd64G x.Rm s.regs.gpr) s.regs = b := by
-      change KitLdpPost.baseVal x.Rn s.regs + KitL1.rd64G x.Rm s.regs.gpr = b
+      change IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn s.regs + KitL1.rd64G x.Rm s.regs.gpr = b
       rw [baseVal_of_atState hSt, hSt.2.1, addr]
     obtain ⟨t, hc, hel, wp⟩ := strbReg cur.ready x cf enc opt scale rn
       (writeGuard_of_atState cur hw nr hSt hva (fun h => (rn h).elim)
@@ -205,7 +205,7 @@ theorem stepStrbRegExtTimed {E : Env} (good : E.Safe) (det : CodeDet E.code)
           (storeData (StrbReg.dsz x) x.Rt (KitL1.onGpr g))).extractLsb' (8 * j) 8))) :=
   contractOfStoreTimed good det mem nextMem hw hnext wr.access.low wr.inW fun s _ cur hSt => by
     have hva : KitStore.storeVAB x.Rn (indexOffset x.Rm x.opt (StrbReg.shiftOf x) s.regs.gpr) s.regs = b := by
-      change KitLdpPost.baseVal x.Rn s.regs + indexOffset x.Rm x.opt (StrbReg.shiftOf x) s.regs.gpr = b
+      change IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn s.regs + indexOffset x.Rm x.opt (StrbReg.shiftOf x) s.regs.gpr = b
       rw [baseVal_of_atState hSt, hSt.2.1, addr]
     obtain ⟨t, hc, hel, wp⟩ := strbRegExt cur.ready x cf enc opt
       (writeGuard_of_atState cur hw nr hSt hva hsp
@@ -258,7 +258,7 @@ theorem stepStrRegTimed {E : Env} (good : E.Safe) (det : CodeDet E.code)
           (storeData (StrReg.dsz x) x.Rt (KitL1.onGpr g))).extractLsb' (8 * j) 8))) :=
   contractOfStoreTimed good det mem nextMem hw hnext wr.access.low wr.inW fun s _ cur hSt => by
     have hva : KitStore.storeVAB x.Rn (indexOffset x.Rm x.opt (StrReg.shiftOf x) s.regs.gpr) s.regs = b := by
-      change KitLdpPost.baseVal x.Rn s.regs + indexOffset x.Rm x.opt (StrReg.shiftOf x) s.regs.gpr = b
+      change IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn s.regs + indexOffset x.Rm x.opt (StrReg.shiftOf x) s.regs.gpr = b
       rw [baseVal_of_atState hSt, hSt.2.1, addr]
     obtain ⟨t, hc, hel, wp⟩ := strReg cur.ready x cf enc opt
       (writeGuard_of_atState cur hw nr hSt hva hsp sz wr.access al)
@@ -309,7 +309,7 @@ theorem stepStrhRegTimed {E : Env} (good : E.Safe) (det : CodeDet E.code)
           (storeData (StrhReg.dsz x) x.Rt (KitL1.onGpr g))).extractLsb' (8 * j) 8))) :=
   contractOfStoreTimed good det mem nextMem hw hnext wr.access.low wr.inW fun s _ cur hSt => by
     have hva : KitStore.storeVAB x.Rn (indexOffset x.Rm x.opt (StrhReg.shiftOf x) s.regs.gpr) s.regs = b := by
-      change KitLdpPost.baseVal x.Rn s.regs + indexOffset x.Rm x.opt (StrhReg.shiftOf x) s.regs.gpr = b
+      change IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn s.regs + indexOffset x.Rm x.opt (StrhReg.shiftOf x) s.regs.gpr = b
       rw [baseVal_of_atState hSt, hSt.2.1, addr]
     obtain ⟨t, hc, hel, wp⟩ := strhReg cur.ready x cf enc opt
       (writeGuard_of_atState cur hw nr hSt hva hsp sz wr.access al)
@@ -395,7 +395,7 @@ theorem stepSturbTimed {E : Env} (good : E.Safe) (det : CodeDet E.code)
           (storeData (Sturb.dsz x) x.Rt (KitL1.onGpr g))).extractLsb' (8 * j) 8))) :=
   contractOfStoreTimed good det mem nextMem hw hnext wr.access.low wr.inW fun s _ cur hSt => by
     have hva : KitStore.storeVAB x.Rn (Sturb.offset x) s.regs = b := by
-      change KitLdpPost.baseVal x.Rn s.regs + Sturb.offset x = b
+      change IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn s.regs + Sturb.offset x = b
       rw [baseVal_of_atState hSt, addr]
     obtain ⟨t, hc, hel, wp⟩ := sturb cur.ready x cf enc
       (writeGuard_of_atState cur hw nr hSt hva hsp
@@ -444,7 +444,7 @@ theorem stepSturhTimed {E : Env} (good : E.Safe) (det : CodeDet E.code)
           (storeData (Sturh.dsz x) x.Rt (KitL1.onGpr g))).extractLsb' (8 * j) 8))) :=
   contractOfStoreTimed good det mem nextMem hw hnext wr.access.low wr.inW fun s _ cur hSt => by
     have hva : KitStore.storeVAB x.Rn (Sturh.offset x) s.regs = b := by
-      change KitLdpPost.baseVal x.Rn s.regs + Sturh.offset x = b
+      change IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn s.regs + Sturh.offset x = b
       rw [baseVal_of_atState hSt, addr]
     obtain ⟨t, hc, hel, wp⟩ := sturh cur.ready x cf enc
       (writeGuard_of_atState cur hw nr hSt hva hsp sz wr.access al)

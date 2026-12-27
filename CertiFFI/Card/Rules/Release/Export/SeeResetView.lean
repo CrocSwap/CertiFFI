@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import IsaWitness.Release.Export.SeeResetView
 public import IsaWitness.ModelIface.Step.Export.InterruptView
 public import CertiFFI.Card.Rules.Release.Export.CodeFetchView
 
@@ -12,6 +13,7 @@ code-bytes predicate `CodeAtPC` agree at `s` and `seeReset s`. For cards that st
 the run state and the cycle-start facts at `seeReset s` (example `Entry`).
 -/
 
+open IsaWitness.Release.Export.SeeResetView (el0FetchPA?_seeReset el0ReadByte?_seeReset)
 open IsaWitness.Release.Export.CodeFetchView
 set_option autoImplicit false
 namespace CertiFFI.Card.Rules.Release.Export.SeeResetView
@@ -20,16 +22,6 @@ open CertiFFI.Card.Rules.Release.Export.CodeFetchView
 
 public section
 variable [IsaWitness.ModelIface.Step.StepFacts]
-
-theorem el0ReadByte?_seeReset (s : State) (va : BitVec 64) :
-    el0ReadByte? (seeReset s) va = el0ReadByte? s va := by
-  simp only [el0ReadByte?, IsaWitness.Std.Leak.AtEL.Irq.cfgAt_seeReset]
-  rfl
-
-theorem el0FetchPA?_seeReset (s : State) (va : BitVec 64) :
-    el0FetchPA? (seeReset s) va = el0FetchPA? s va := by
-  simp only [el0FetchPA?, IsaWitness.Std.Leak.AtEL.Irq.cfgAt_seeReset]
-  rfl
 
 /-- Code bytes in the EL0 views at `s` are code bytes at the cycle start `seeReset s`. -/
 theorem codeAtPC_seeReset {s : State} {pc : BitVec 64} {b0 b1 b2 b3 : BitVec 8}

@@ -2,6 +2,8 @@
 module
 public import CertiFFI.Card.Execution.Release.Export.AccessDecode
 
+open IsaWitness.Release.Export.Access (AccessExit CheckedAccess TrapProjection)
+open IsaWitness.Release.Export.Access.AccessExit (checkAdvSimd closed writeV)
 @[expose] public noncomputable section
 open IsaWitness.Release.Export.FormInventory
 open IsaWitness.Std IsaWitness.ModelIface.Model
@@ -10,7 +12,7 @@ open IsaWitness.Forms.Impl IsaWitness.Forms.Impl.Forms.ScalarFP
 open IsaWitness.Cycle.Proof.User CertiFFI.Card.Execution.Proof IsaWitness.Cycle.Proof.User.Effects CertiFFI.Card.Execution.Proof.Effects
 
 namespace CertiFFI.Card.Execution.Release.Export.Access
-open IsaWitness.Release.Export.FormInventory CertiFFI.Card.Execution.Release.Export.Retry
+open IsaWitness.Release.Export.FormInventory
 set_option autoImplicit false
 open IsaWitness.Forms IsaWitness.Forms.Impl.SimdControlFacts
 open IsaWitness.ModelIface.Arch.ArchFacts.Exception.Internal
@@ -47,9 +49,9 @@ theorem CheckedAccess.btiCons [RestoreComposeMono.Facts] [IsaWitness.Cycle.Proof
     rw [casesEq] at hc
     simp only [Impl.BtiStep.cases, List.mem_cons, List.not_mem_nil, or_false] at hc
     rcases hc with rfl | rfl
-    · exact AccessExit.decodePrefix hd hs _ (AccessExit.closed.bumps ks (body a))
-    · exact AccessExit.decodePrefix hd hs _
-        (AccessExit.closed.bumps ks (AccessExit.eodW tr true (body a)))
+    · exact IsaWitness.Release.Export.Access.AccessExit.decodePrefix hd hs _ (IsaWitness.Release.Export.Access.AccessExit.closed.bumps ks (body a))
+    · exact IsaWitness.Release.Export.Access.AccessExit.decodePrefix hd hs _
+        (IsaWitness.Release.Export.Access.AccessExit.closed.bumps ks (CertiFFI.Card.Execution.Release.Export.Access.AccessExit.eodW tr true (body a)))
   · exact rest _ tail _ hw
 
 theorem AccessExit.cryptoVec {W : Footprint} {x : State} (tr : TrapProjection)
@@ -69,51 +71,51 @@ def formsCrypto : List Form :=
 theorem checkedCrypto [RestoreComposeMono.Facts] [IsaWitness.Cycle.Proof.S3V2Top.Leaves] (tr :
     TrapProjection) : CheckedAccess formsCrypto := by
   refine
-    CheckedAccess.btiCons tr AESD.data rfl _ rfl ?_ <|
-    CheckedAccess.btiCons tr AESE.data rfl _ rfl ?_ <|
-    CheckedAccess.btiCons tr AESIMC.data rfl _ rfl ?_ <|
-    CheckedAccess.btiCons tr AESMC.data rfl _ rfl ?_ <|
-    CheckedAccess.btiCons tr BCAX.data rfl _ rfl ?_ <|
-    CheckedAccess.btiCons tr EOR3.data rfl _ rfl ?_ <|
-    CheckedAccess.btiCons tr PMULL.data rfl _ rfl ?_ <|
-    CheckedAccess.btiCons tr RAX1.data rfl _ rfl ?_ <|
-    CheckedAccess.btiCons tr SHA1C.data rfl _ rfl ?_ <|
-    CheckedAccess.btiCons tr SHA1H.data rfl _ rfl ?_ <|
-    CheckedAccess.btiCons tr SHA1M.data rfl _ rfl ?_ <|
-    CheckedAccess.btiCons tr SHA1P.data rfl _ rfl ?_ <|
-    CheckedAccess.btiCons tr SHA1SU0.data rfl _ rfl ?_ <|
-    CheckedAccess.btiCons tr SHA1SU1.data rfl _ rfl ?_ <|
-    CheckedAccess.btiCons tr SHA256H2.data rfl _ rfl ?_ <|
-    CheckedAccess.btiCons tr SHA256H.data rfl _ rfl ?_ <|
-    CheckedAccess.btiCons tr SHA256SU0.data rfl _ rfl ?_ <|
-    CheckedAccess.btiCons tr SHA256SU1.data rfl _ rfl ?_ <|
-    CheckedAccess.btiCons tr SHA512H2.data rfl _ rfl ?_ <|
-    CheckedAccess.btiCons tr SHA512H.data rfl _ rfl ?_ <|
-    CheckedAccess.btiCons tr SHA512SU0.data rfl _ rfl ?_ <|
-    CheckedAccess.btiCons tr SHA512SU1.data rfl _ rfl ?_ <|
-    CheckedAccess.btiCons tr SM3PARTW1.data rfl _ rfl ?_ <|
-    CheckedAccess.btiCons tr SM3PARTW2.data rfl _ rfl ?_ <|
-    CheckedAccess.btiCons tr SM3SS1.data rfl _ rfl ?_ <|
-    CheckedAccess.btiCons tr SM3TT1A.data rfl _ rfl ?_ <|
-    CheckedAccess.btiCons tr SM3TT1B.data rfl _ rfl ?_ <|
-    CheckedAccess.btiCons tr SM3TT2A.data rfl _ rfl ?_ <|
-    CheckedAccess.btiCons tr SM3TT2B.data rfl _ rfl ?_ <|
-    CheckedAccess.btiCons tr SM4E.data rfl _ rfl ?_ <|
-    CheckedAccess.btiCons tr SM4EKEY.data rfl _ rfl ?_ <|
-    CheckedAccess.btiCons tr XAR.data rfl _ rfl ?_ <|
-    CheckedAccess.nil
+    CertiFFI.Card.Execution.Release.Export.Access.CheckedAccess.btiCons tr AESD.data rfl _ rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Access.CheckedAccess.btiCons tr AESE.data rfl _ rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Access.CheckedAccess.btiCons tr AESIMC.data rfl _ rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Access.CheckedAccess.btiCons tr AESMC.data rfl _ rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Access.CheckedAccess.btiCons tr BCAX.data rfl _ rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Access.CheckedAccess.btiCons tr EOR3.data rfl _ rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Access.CheckedAccess.btiCons tr PMULL.data rfl _ rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Access.CheckedAccess.btiCons tr RAX1.data rfl _ rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Access.CheckedAccess.btiCons tr SHA1C.data rfl _ rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Access.CheckedAccess.btiCons tr SHA1H.data rfl _ rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Access.CheckedAccess.btiCons tr SHA1M.data rfl _ rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Access.CheckedAccess.btiCons tr SHA1P.data rfl _ rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Access.CheckedAccess.btiCons tr SHA1SU0.data rfl _ rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Access.CheckedAccess.btiCons tr SHA1SU1.data rfl _ rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Access.CheckedAccess.btiCons tr SHA256H2.data rfl _ rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Access.CheckedAccess.btiCons tr SHA256H.data rfl _ rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Access.CheckedAccess.btiCons tr SHA256SU0.data rfl _ rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Access.CheckedAccess.btiCons tr SHA256SU1.data rfl _ rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Access.CheckedAccess.btiCons tr SHA512H2.data rfl _ rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Access.CheckedAccess.btiCons tr SHA512H.data rfl _ rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Access.CheckedAccess.btiCons tr SHA512SU0.data rfl _ rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Access.CheckedAccess.btiCons tr SHA512SU1.data rfl _ rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Access.CheckedAccess.btiCons tr SM3PARTW1.data rfl _ rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Access.CheckedAccess.btiCons tr SM3PARTW2.data rfl _ rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Access.CheckedAccess.btiCons tr SM3SS1.data rfl _ rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Access.CheckedAccess.btiCons tr SM3TT1A.data rfl _ rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Access.CheckedAccess.btiCons tr SM3TT1B.data rfl _ rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Access.CheckedAccess.btiCons tr SM3TT2A.data rfl _ rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Access.CheckedAccess.btiCons tr SM3TT2B.data rfl _ rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Access.CheckedAccess.btiCons tr SM4E.data rfl _ rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Access.CheckedAccess.btiCons tr SM4EKEY.data rfl _ rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Access.CheckedAccess.btiCons tr XAR.data rfl _ rfl ?_ <|
+    IsaWitness.Release.Export.Access.CheckedAccess.nil
   all_goals
     intro W x a
     first
-    | exact AccessExit.closed.test (AccessExit.cryptoVec tr _ _ _) AccessExit.undefined
-    | exact AccessExit.closed.test (AccessExit.checkAdvSimd tr
-        (AccessExit.closed.bumps _ (AccessExit.writeV _ _))) AccessExit.undefined
+    | exact IsaWitness.Release.Export.Access.AccessExit.closed.test (CertiFFI.Card.Execution.Release.Export.Access.AccessExit.cryptoVec tr _ _ _) IsaWitness.Release.Export.Access.AccessExit.undefined
+    | exact IsaWitness.Release.Export.Access.AccessExit.closed.test (IsaWitness.Release.Export.Access.AccessExit.checkAdvSimd tr
+        (IsaWitness.Release.Export.Access.AccessExit.closed.bumps _ (IsaWitness.Release.Export.Access.AccessExit.writeV _ _))) IsaWitness.Release.Export.Access.AccessExit.undefined
     | unfold PMULL.exec
       simp only
       split
-      · apply AccessExit.cryptoVec tr
+      · apply CertiFFI.Card.Execution.Release.Export.Access.AccessExit.cryptoVec tr
       · split
-        · exact AccessExit.closed.test (AccessExit.cryptoVec tr _ _ _) AccessExit.undefined
-        · exact AccessExit.undefined
+        · exact IsaWitness.Release.Export.Access.AccessExit.closed.test (CertiFFI.Card.Execution.Release.Export.Access.AccessExit.cryptoVec tr _ _ _) IsaWitness.Release.Export.Access.AccessExit.undefined
+        · exact IsaWitness.Release.Export.Access.AccessExit.undefined
 
 end CertiFFI.Card.Execution.Release.Export.Access

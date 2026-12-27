@@ -10,6 +10,8 @@ signed-offset form (`LineCert.siteStpOff`, `KitStp.stpOff_gpr`, `stpOff_memF`): 
 the GPRs and `SP_EL0` are kept; every low byte outside the 16 written reads as at `seeReset s`,
 and the written bytes read back `stpLE` of the pair.
 -/
+open IsaWitness.Release.Export.KitMem (InFoot WriteNoAlias)
+open IsaWitness.Release.Export.SvebM1b (reach_regs)
 @[expose] public section
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.UserView
 open IsaWitness.Std.Cycle.Proof CertiFFI.Card.Execution.Proof IsaWitness.Cycle.Proof.S3V2.SeeRetryInv
@@ -84,19 +86,19 @@ theorem stpOffStepF (k : Nat) (x : IsaWitness.Forms.Impl.Forms.LoadStore.StpOffs
     (hR : StepReady I hI (real := real) inv words Site k (seeReset s))
     (hcyc : UserCycle real inv s t)
     (sep : IsaWitness.Cycle.Proof.User.Translation.ReadDescDisjoint (seeReset s))
-    (hna : WriteNoAlias (seeReset s) (KitLdpPost.baseVal x.Rn s.regs +
+    (hna : WriteNoAlias (seeReset s) (IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn s.regs +
       IsaWitness.Forms.Impl.Forms.LoadStore.StpOffset.offset x)
       (IsaWitness.Forms.Impl.LdstKit.pbytes2 64))
     (hcfg : ∀ q, Translate.cfgAt t q = Translate.cfgAt (seeReset s) q) :
     t.regs._PC = s.regs._PC + 4#64 ∧
       t.regs.gpr = s.regs.gpr ∧ t.regs.SP_EL0 = s.regs.SP_EL0 ∧
       (∀ q : BitVec 64, q.getLsbD 55 = false →
-        ¬ InFoot (KitLdpPost.baseVal x.Rn s.regs +
+        ¬ InFoot (IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn s.regs +
           IsaWitness.Forms.Impl.Forms.LoadStore.StpOffset.offset x)
           (IsaWitness.Forms.Impl.LdstKit.pbytes2 64) q →
         Translate.el0ReadByte? t q = Translate.el0ReadByte? (seeReset s) q) ∧
       ∀ j < IsaWitness.Forms.Impl.LdstKit.pbytes2 64,
-        Translate.el0ReadByte? t (KitLdpPost.baseVal x.Rn s.regs +
+        Translate.el0ReadByte? t (IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn s.regs +
           IsaWitness.Forms.Impl.Forms.LoadStore.StpOffset.offset x + BitVec.ofNat 64 j) =
           some ((KitStp.stpLE (IsaWitness.Forms.Impl.LdstKit.storeData 64 x.Rt s.regs)
             (IsaWitness.Forms.Impl.LdstKit.storeData 64 x.Rt2 s.regs)).extractLsb' (8 * j) 8) := by
@@ -116,9 +118,9 @@ theorem stpOffStepF (k : Nat) (x : IsaWitness.Forms.Impl.Forms.LoadStore.StpOffs
     rw [est]; exact (hsl _ hsite sExec ⟨sF, drawn, reach⟩).2.2.2.1
   have hgg : st.regs.gpr = s.regs.gpr := by
     rw [est, see_gpr, gpr_of_projRegs hp]; rfl
-  have hva : KitLdpPost.baseVal x.Rn st.regs +
+  have hva : IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn st.regs +
       IsaWitness.Forms.Impl.Forms.LoadStore.StpOffset.offset x =
-      KitLdpPost.baseVal x.Rn s.regs +
+      IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn s.regs +
         IsaWitness.Forms.Impl.Forms.LoadStore.StpOffset.offset x := by
     rw [est, KitLdpPost.baseVal_see, baseVal_proj hp]
     rfl
@@ -152,7 +154,7 @@ theorem stpOffKeep (k : Nat) (x : IsaWitness.Forms.Impl.Forms.LoadStore.StpOffse
   have hU := userKept_of_endAgree (fun l hl => ha l hl)
   have hX := extraKept_of_endAgree (fun l hl => ha l hl)
   rw [hsm] at hU hX
-  have hk := stpRegs_keep x.Rn false (KitLdpPost.baseVal x.Rn
+  have hk := stpRegs_keep x.Rn false (IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn
     (Register.SEE.set IsaWitness.Forms.Impl.Forms.LoadStore.StpOffset.form.seeIndex sExec.regs) +
       IsaWitness.Forms.Impl.Forms.LoadStore.StpOffset.offset x) t1.regs
   refine ⟨fun i => ?_, ?_⟩
@@ -189,10 +191,10 @@ theorem stpOffFlags (k : Nat) (x : IsaWitness.Forms.Impl.Forms.LoadStore.StpOffs
   have hPx : sExec.regs.PSTATE = (seeReset s).regs.PSTATE := (reach_regs hS4 H reach).2.2
   have hU := userKept_of_endAgree (fun l hl => ha l hl)
   rw [hsm] at hU
-  have hps : (KitStp.stpRegs x.Rn false (KitLdpPost.baseVal x.Rn
+  have hps : (KitStp.stpRegs x.Rn false (IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn
       (Register.SEE.set IsaWitness.Forms.Impl.Forms.LoadStore.StpOffset.form.seeIndex sExec.regs) +
         IsaWitness.Forms.Impl.Forms.LoadStore.StpOffset.offset x) t1.regs).PSTATE = s.regs.PSTATE := by
-    have hsr : ∀ r : Regs, (KitStp.stpRegs x.Rn false (KitLdpPost.baseVal x.Rn (Register.SEE.set IsaWitness.Forms.Impl.Forms.LoadStore.StpOffset.form.seeIndex sExec.regs) + IsaWitness.Forms.Impl.Forms.LoadStore.StpOffset.offset x) r).PSTATE = r.PSTATE := fun r => by unfold KitStp.stpRegs IsaWitness.Forms.Impl.LdstKit.speGPR; simp only [Bool.false_eq_true, ↓reduceIte]; split <;> rfl
+    have hsr : ∀ r : Regs, (KitStp.stpRegs x.Rn false (IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn (Register.SEE.set IsaWitness.Forms.Impl.Forms.LoadStore.StpOffset.form.seeIndex sExec.regs) + IsaWitness.Forms.Impl.Forms.LoadStore.StpOffset.offset x) r).PSTATE = r.PSTATE := fun r => by unfold KitStp.stpRegs IsaWitness.Forms.Impl.LdstKit.speGPR; simp only [Bool.false_eq_true, ↓reduceIte]; split <;> rfl
     rw [hsr, hPW.1, est]; exact hPx
   exact ⟨hU.2.2.1.trans (congrArg _ hps), hU.2.2.2.1.trans (congrArg _ hps),
     hU.2.2.2.2.1.trans (congrArg _ hps), hU.2.2.2.2.2.1.trans (congrArg _ hps)⟩

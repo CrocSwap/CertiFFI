@@ -14,6 +14,8 @@ advances by 4, `Xt`/`Xt2` get the low/high halves bound by `hreach`, and the bas
 as `base + imm` (`SP_EL0` for `Rn = 31`, else `X[Rn]`).
 -/
 
+open IsaWitness.Release.Export.KitLdpPost (baseVal)
+open IsaWitness.Release.Export.SvebM1b (PlannedReadPost)
 @[expose] public noncomputable section
 open CertiFFI.Card.Rules.Release.Export.KitL1
 open CertiFFI.Card.Rules.Release.Export.SvebM1b

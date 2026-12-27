@@ -5,6 +5,7 @@ public import IsaWitness.Release.Export.UserFpOnlyConversions
 
 /-! # User L2 (M9) Successful scalar FP write continuations. -/
 
+open IsaWitness.Release.Export.Access (FpStop)
 @[expose] public noncomputable section
 open IsaWitness
 open IsaWitness.Release.Export.UserAccess

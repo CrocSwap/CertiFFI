@@ -36,7 +36,7 @@ open IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.UserView
 open IsaWitness.Chip IsaWitness.Chip.GB10 Exception.SvcDecode Exception.Iesb Exception
 set_option autoImplicit false
 attribute [local instance] stepSupplier
-open Leak
+open Leak IsaWitness.Std.Leak
 set_option maxRecDepth 18000
 
 variable {real : Type} [SailReal real] {s f x t : State}

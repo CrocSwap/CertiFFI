@@ -2,6 +2,8 @@
 module
 public import CertiFFI.Card.Execution.Release.Export.FaultVectorKit
 
+open IsaWitness.Release.Export.Faults (CheckedFaults FaultOrder)
+open IsaWitness.Release.Export.Faults.FaultOrder (call choice closed done fail write)
 @[expose] public noncomputable section
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Forms
 open IsaWitness.Forms.Impl IsaWitness.Forms.Impl.SimdControlFacts
@@ -78,11 +80,11 @@ theorem cntdFinish (imm4 : BitVec 4) (pattern rd : BitVec 5) :
 end FaultOrder
 
 theorem checkedCntd : CheckedFaults [Sve.Cntd.form] := by
-  refine CheckedFaults.of_data Sve.Cntd.data rfl ?_ CheckedFaults.nil
-  refine ⟨by decide +kernel, FaultOrder.eodCases Sve.Cntd.body _ [] ?_⟩
+  refine CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data Sve.Cntd.data rfl ?_ IsaWitness.Release.Export.Faults.CheckedFaults.nil
+  refine ⟨by decide +kernel, CertiFFI.Card.Execution.Release.Export.Faults.FaultOrder.eodCases Sve.Cntd.body _ [] ?_⟩
   intro b x
-  exact FaultOrder.closed.test
-    (FaultOrder.eodW b (FaultOrder.checkSVE (FaultOrder.cntdFinish _ _ _)))
-    (FaultOrder.eodW b FaultOrder.fail)
+  exact IsaWitness.Release.Export.Faults.FaultOrder.closed.test
+    (CertiFFI.Card.Execution.Release.Export.Faults.FaultOrder.eodW b (CertiFFI.Card.Execution.Release.Export.Faults.FaultOrder.checkSVE (CertiFFI.Card.Execution.Release.Export.Faults.FaultOrder.cntdFinish _ _ _)))
+    (CertiFFI.Card.Execution.Release.Export.Faults.FaultOrder.eodW b IsaWitness.Release.Export.Faults.FaultOrder.fail)
 
 end CertiFFI.Card.Execution.Release.Export.Faults

@@ -5,6 +5,9 @@ public import CertiFFI.Card.Execution.Assumptions.Premises
 public import CertiFFI.Card.Rules.Release.Export.S3Rebuild
 /-! Rebuild using a frame proved for the executed instruction. Useful when a whole
 call kind admits effects that the particular encoding excludes. -/
+open IsaWitness.Release.Export.CycleKeepsUser (agree_comp agree_seeReset keepLocs)
+open IsaWitness.Release.Export.CycleKeepsUserOk (userP userP_det)
+open IsaWitness.Release.Export.S3Rebuild (Start)
 @[expose] public noncomputable section
 open CertiFFI.Card.Execution.Assumptions
 open CertiFFI.Card.Execution.Assumptions.L1CycleStartPremises357S
@@ -13,8 +16,8 @@ open CertiFFI.Card.Rules.Release.Export.CodeFetchView
 open CertiFFI.Card.Rules.Release.Export.CycleKeepsUser
 open CertiFFI.Card.Rules.Release.Export.CycleKeepsUserOk
 open CertiFFI.Card.Rules.Release.Export.S3Rebuild.NextWordFacts
-open CertiFFI.Card.Rules.Release.Export.S3Rebuild.Start
-open CertiFFI.Card.Rules.Release.Export.S3RebuildCfg.CfgCarry
+open IsaWitness.Release.Export.S3Rebuild.Start
+open IsaWitness.Release.Export.S3RebuildCfg.CfgCarry
 open CertiFFI.Card.Rules.Release.Export.WordRunOfCode
 open CertiFFI.Card.Rules.Release.Instruction.Translation.Scope357
 namespace CertiFFI.Card.Rules.Release.Export.S3RebuildFromFrame

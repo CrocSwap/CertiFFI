@@ -7,6 +7,7 @@ import IsaWitness.ModelIface.Step.Export.UserWaitEntry
 import IsaWitness.Release.Export.SveV1.Step
 import IsaWitness.Release.Export.InstructionFacts.S3V2Wiring
 
+open IsaWitness.Release.Export.Proof.Effects (TakenRegs)
 public section
 open IsaWitness.Cycle.Proof.User.Faults
 open Sail ArmFull ArmFull.Functions

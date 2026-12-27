@@ -28,7 +28,7 @@ open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.
 open IsaWitness.Std.Translate IsaWitness.Std.UserView IsaWitness.Std.Release
 open IsaWitness.Cycle.Proof.S3V2.SeeRetryInv
 open CertiFFI.Card.Rules.Release.Export.SvebM1b
-open CertiFFI.Card.Rules.Release.Export.S3Rebuild
+open CertiFFI.Card.Rules.Release.Export.S3Rebuild IsaWitness.Release.Export.S3Rebuild
 open IsaWitness.Forms.Impl
 open ArmFull.Functions
 open CertiFFI.Card.Rules.Std.UserView.Abi

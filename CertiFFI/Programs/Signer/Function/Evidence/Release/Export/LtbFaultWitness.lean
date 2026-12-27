@@ -20,6 +20,7 @@ last-level PTE inside a mapped table, the shape of a page the kernel has unmappe
 location, so `stF` has `stC`'s EL0 configuration at every VA (`cfgAt_stF`). The register entry
 facts are re-decided on `stF.regs`.
 -/
+open IsaWitness.Release.Export.Assumptions (ChipPremises)
 open Sail ArmFull ArmFull.Functions IsaWitness.Std IsaWitness.Std.UserView
 open IsaWitness.ModelIface.Model
 open IsaWitness.Std.Translate IsaWitness.Std.Cycle IsaWitness.Std.Release

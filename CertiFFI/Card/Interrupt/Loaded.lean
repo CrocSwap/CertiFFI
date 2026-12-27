@@ -42,7 +42,7 @@ theorem sameLoad (span : SpanAt P v n al) (left : Tables s) (right : Tables r)
       el0ReadPA? s (v + BitVec.ofNat 64 j) = some p →
       el0ReadPA? r (v + BitVec.ofNat 64 j) = some q → s.mem.get? p = r.mem.get? q) :
     x = y := by
-  apply SvebM1b.eq_of_bytes
+  apply IsaWitness.Release.Export.SvebM1b.eq_of_bytes
   intro j hj
   obtain ⟨p,px,bx⟩ := loadedByte span left profile load post hj
   obtain ⟨q,qy,by'⟩ := loadedByte span right profile' load' post' hj

@@ -3,6 +3,7 @@ module
 public import CertiFFI.Card.Execution.Release.Export.SystemTable
 public import CertiFFI.Card.Execution.Release.Export.TimedCase
 
+open IsaWitness.Release.Export.Faults (FaultOrder)
 @[expose] public noncomputable section
 open IsaWitness.Release.Export.FormInventory
 open Sail ArmFull ArmFull.Functions
@@ -34,23 +35,23 @@ private theorem call (h : SystemHintOp) : Good (Hint.callP h) :=
     fun _ => And.intro (fun _ _ => trivial) (fun _ => trivial)⟩
 
 private theorem test {c : State → Bool} {p q : Prog} (h : Good p) (k : Good q) :
-    Good (.test c p q) := ⟨FaultOrder.closed.test h.1 k.1,fun _ => And.intro (h.2 _) (k.2 _)⟩
+    Good (.test c p q) := ⟨IsaWitness.Release.Export.Faults.FaultOrder.closed.test h.1 k.1,fun _ => And.intro (h.2 _) (k.2 _)⟩
 
 private theorem fail {e : State → exception} : Good (.raise e) :=
-  ⟨FaultOrder.fail, fun _ => trivial⟩
+  ⟨IsaWitness.Release.Export.Faults.FaultOrder.fail, fun _ => trivial⟩
 
-private theorem done : Good .done := ⟨FaultOrder.done, fun _ => trivial⟩
+private theorem done : Good .done := ⟨IsaWitness.Release.Export.Faults.FaultOrder.done, fun _ => trivial⟩
 
 private theorem eod (b : Bool) {p : Prog} (h : Good p) : Good (Impl.EodCases.eodW b p) := by
   cases b
   · exact h
-  · refine ⟨FaultOrder.closed.test
-      (FaultOrder.call (fun _ h => h) (fun _ => trivial) (fun _ => h.1)) h.1,?_⟩
+  · refine ⟨IsaWitness.Release.Export.Faults.FaultOrder.closed.test
+      (IsaWitness.Release.Export.Faults.FaultOrder.call (fun _ h => h) (fun _ => trivial) (fun _ => h.1)) h.1,?_⟩
     exact fun _ => And.intro (And.intro (fun _ _ => trivial) (fun _ => h.2 _)) (h.2 _)
 
 private theorem decode (see : Int) (ks : List Nat) {p : Prog} (h : Good p) :
     Good (IsaWitness.Std.BtiStep.decodePrefix see ks p) := by
-  refine ⟨FaultOrder.decode see ks h.1,?_⟩
+  refine ⟨IsaWitness.Release.Export.Faults.FaultOrder.decode see ks h.1,?_⟩
   suffices ∀ G, (IsaWitness.Std.BtiStep.bumps ks p).CallArgs @Only G from fun _ => this _
   induction ks with
   | nil => exact h.2

@@ -10,6 +10,8 @@ import IsaWitness.ModelIface.Arch.Export.UserEntryFlags
 import IsaWitness.ModelIface.Arch.Export.UserEntryVlow
 
 public noncomputable section
+open IsaWitness.Release.Export.Faults (ErrorCallQ)
+open IsaWitness.Release.Export.Proof.Effects (ErrorCalls)
 open IsaWitness.Release
 open IsaWitness.Release.Export.FormInventory
 open Sail ArmFull ArmFull.Functions
@@ -21,9 +23,9 @@ set_option autoImplicit false
 set_option maxHeartbeats 800000
 local instance : IsaWitness.ModelIface.Step.StepFacts := SveV1.stepSupplier
 open IsaWitness.ModelIface.Model
-open IsaWitness.Cycle.Proof.User.Effects CertiFFI.Card.Execution.Proof.Effects CertiFFI.Card.Execution.Proof.Faults
+open IsaWitness.Cycle.Proof.User.Effects CertiFFI.Card.Execution.Proof.Effects
 open IsaWitness.ModelIface.Step.S3DcVa IsaWitness.ModelIface.Step.S3SysCallsSub
-open CertiFFI.Card.Execution.Release.Export.Faults
+open IsaWitness.Release.Export.Faults
 
 open IsaWitness.Release.Export.FormInventory CertiFFI.Card.Execution.Release.Export.Retry
 

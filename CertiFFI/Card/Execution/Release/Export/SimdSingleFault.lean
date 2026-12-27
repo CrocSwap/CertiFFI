@@ -5,6 +5,7 @@ public import CertiFFI.Card.Execution.Cycle.Export.SimdStructL5BP1
 
 /-! # User D1167: Full `FaultOrder` on all 10 Vector Single-Register Load/Store forms (Row 314) -/
 
+open IsaWitness.Release.Export.Faults (FaultArg FaultOrder)
 @[expose] public noncomputable section
 open IsaWitness
 open IsaWitness.Release.Export.FormInventory
@@ -218,7 +219,7 @@ private theorem fo_quiet {p : Prog} (h : p.Calls [] ∧ p.Raises []) : FaultOrde
 private theorem fo_loadVector (size : VectorTransferSize) (rt : Fin 32) (addr : BitVec 64)
     (acc : AccessDescriptor) : FaultOrder (loadVector size rt addr acc) := by
   unfold loadVector loadVectorThen
-  refine FaultOrder.call (fun _ h => h) (fun _ => trivial) fun v => ?_
+  refine IsaWitness.Release.Export.Faults.FaultOrder.call (fun _ h => h) (fun _ => trivial) fun v => ?_
   exact fo_quiet (eo_then_quiet (eo_writeV_quiet rt (fun _ => v)) speSIMDFPTail_quiet)
 
 private theorem fo_storeVector (size : VectorTransferSize) (rt : Fin 32) (addr : BitVec 64)
@@ -226,7 +227,7 @@ private theorem fo_storeVector (size : VectorTransferSize) (rt : Fin 32) (addr :
   unfold storeVector storeVectorThen
   apply fo_peek
   intro _
-  exact FaultOrder.call (fun _ h => h) (fun _ => trivial) fun _ => fo_quiet speSIMDFPTail_quiet
+  exact IsaWitness.Release.Export.Faults.FaultOrder.call (fun _ h => h) (fun _ => trivial) fun _ => fo_quiet speSIMDFPTail_quiet
 
 private theorem fo_base (rn : BitVec 5) {k : BitVec 64 → Prog} (h : ∀ a, FaultOrder (k a)) :
     FaultOrder (baseProg rn k) := by
@@ -239,17 +240,17 @@ private theorem fo_base (rn : BitVec 5) {k : BitVec 64 → Prog} (h : ∀ a, Fau
 private theorem fo_acc (op : MemOp) (tc : Bool) {k : AccessDescriptor → Prog}
     (h : ∀ v, FaultOrder (k v)) : FaultOrder (Std.Mem.accASIMDProg op false tc k) := by
   unfold Std.Mem.accASIMDProg
-  apply FaultOrder.choice
+  apply IsaWitness.Release.Export.Faults.FaultOrder.choice
   intro v
   exact fo_peek (f := Std.Mem.accASIMD0 op false tc v) h
 
 private theorem fo_ordered (size : VectorTransferSize) (load : Bool) (rn : BitVec 5)
     (rt : Fin 32) (offset : BitVec 64) : FaultOrder (orderedVectorProg size load rn rt offset) := by
   unfold orderedVectorProg
-  apply FaultOrder.adv
+  apply IsaWitness.Release.Export.Faults.FaultOrder.adv
   unfold vectorMemoryBaseProg
-  apply FaultOrder.closed.bump
-  apply FaultOrder.closed.bump
+  apply IsaWitness.Release.Export.Faults.FaultOrder.closed.bump
+  apply IsaWitness.Release.Export.Faults.FaultOrder.closed.bump
   apply fo_acc
   intro a
   apply fo_base
@@ -446,32 +447,32 @@ theorem checkedExtra : ∀ g ∈ extraForms, ∀ w : FormWitness g, fullInventor
     extraCons Forms.SimdFpOrdered.Ldapur.data rfl ?_ <|
     extraCons Forms.SimdFpOrdered.Stlur.data rfl ?_ <|
     fun _ h => nomatch h
-  · apply FaultOrder.cases Forms.SimdFpLiteral.exec _ []
+  · apply IsaWitness.Release.Export.Faults.FaultOrder.cases Forms.SimdFpLiteral.exec _ []
     intro v
     change FaultOrder (Forms.SimdFpLiteral.program v)
     unfold Forms.SimdFpLiteral.program
     split
-    · exact FaultOrder.fail
+    · exact IsaWitness.Release.Export.Faults.FaultOrder.fail
     · unfold vectorLiteralProg
       apply fo_peek
       intro addr
-      apply FaultOrder.fpen
+      apply IsaWitness.Release.Export.Faults.FaultOrder.fpen
       apply fo_acc
       intro acc
       exact fo_loadVector _ _ _ _
-  · apply FaultOrder.cases Forms.SimdFpOrdered.Ldapur.exec _ []
+  · apply IsaWitness.Release.Export.Faults.FaultOrder.cases Forms.SimdFpOrdered.Ldapur.exec _ []
     intro v
     change FaultOrder (Forms.SimdFpOrdered.Ldapur.program v)
     unfold Forms.SimdFpOrdered.Ldapur.program Forms.SimdFpOrdered.orderedProg
     split
-    · exact FaultOrder.fail
+    · exact IsaWitness.Release.Export.Faults.FaultOrder.fail
     · exact fo_ordered _ _ _ _ _
-  · apply FaultOrder.cases Forms.SimdFpOrdered.Stlur.exec _ []
+  · apply IsaWitness.Release.Export.Faults.FaultOrder.cases Forms.SimdFpOrdered.Stlur.exec _ []
     intro v
     change FaultOrder (Forms.SimdFpOrdered.Stlur.program v)
     unfold Forms.SimdFpOrdered.Stlur.program Forms.SimdFpOrdered.orderedProg
     split
-    · exact FaultOrder.fail
+    · exact IsaWitness.Release.Export.Faults.FaultOrder.fail
     · exact fo_ordered _ _ _ _ _
 
 end CertiFFI.Card.Execution.Release.Export.SimdSingleFault

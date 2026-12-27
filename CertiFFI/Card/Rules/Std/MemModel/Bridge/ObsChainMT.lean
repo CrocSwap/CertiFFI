@@ -1,6 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Card.Rules.Std.MemModel.Bridge.LinearizeMT
+open IsaWitness.Std.MemModel.Bridge (RunTrace)
 public section
 /-!
 # Lane CO stage C1: N-thread observation chain (B4/B5 conclusions for N threads)
@@ -82,8 +83,8 @@ theorem linearize_obs_eq_replay_MT (R : RunTrace)
     (ex : CandidateExec (Conformance.RunEv R.toIface))
     (hr : Conformance.RealizesRunMT v R.toIface thr ex) (hc : Cat.Consistent v ex)
     (hfwd : Conformance.CrossAgentForward R.toIface thr ex)
-    (hcov : ∀ x, RunStep.cycle x ∈ R.steps → ∀ e ∈ x.log, Covered armCls e)
-    (hrange : ∀ x, RunStep.cycle x ∈ R.steps → ∀ e ∈ x.log, InRange e) :
+    (hcov : ∀ x, IsaWitness.Std.MemModel.Bridge.RunStep.cycle x ∈ R.steps → ∀ e ∈ x.log, Covered armCls e)
+    (hrange : ∀ x, IsaWitness.Std.MemModel.Bridge.RunStep.cycle x ∈ R.steps → ∀ e ∈ x.log, InRange e) :
     (asTrace R).bs.map rv = obsList (asTrace R) :=
   obs_eq_replay_seq v (asTrace R)
     ((asTrace R).exec (linSrc R (stShadow R ex) (stShadow_realizes hr)))
@@ -97,8 +98,8 @@ log from the chained sequential memory `memAt R i`. -/
 theorem obs_chain_cycle_MT (R : RunTrace) (ex : CandidateExec (Conformance.RunEv R.toIface))
     (hr : Conformance.RealizesRunMT v R.toIface thr ex) (hc : Cat.Consistent v ex)
     (hfwd : Conformance.CrossAgentForward R.toIface thr ex)
-    (hcov : ∀ x, RunStep.cycle x ∈ R.steps → ∀ e ∈ x.log, Covered armCls e)
-    (hrange : ∀ x, RunStep.cycle x ∈ R.steps → ∀ e ∈ x.log, InRange e)
+    (hcov : ∀ x, IsaWitness.Std.MemModel.Bridge.RunStep.cycle x ∈ R.steps → ∀ e ∈ x.log, Covered armCls e)
+    (hrange : ∀ x, IsaWitness.Std.MemModel.Bridge.RunStep.cycle x ∈ R.steps → ∀ e ∈ x.log, InRange e)
     (i : Nat) (x : HwTrace) (hst : R.steps[i]? = some (.cycle x)) :
     (bytesOfLog armCls x.log (memAt R i) 0 0).map rv = obsList x := by
   have hi : i < R.steps.length := Nat.lt_of_not_ge fun hge => by
@@ -150,8 +151,8 @@ theorem run_userCycleSCRun_at_memAt_MT {α : Type} (p : M α) (hp : ReadLogged p
     (R : RunTrace) (ex : CandidateExec (Conformance.RunEv R.toIface))
     (hr : Conformance.RealizesRunMT v R.toIface thr ex) (hc : Cat.Consistent v ex)
     (hfwd : Conformance.CrossAgentForward R.toIface thr ex)
-    (hcov : ∀ x, RunStep.cycle x ∈ R.steps → ∀ e ∈ x.log, Covered armCls e)
-    (hrange : ∀ x, RunStep.cycle x ∈ R.steps → ∀ e ∈ x.log, InRange e)
+    (hcov : ∀ x, IsaWitness.Std.MemModel.Bridge.RunStep.cycle x ∈ R.steps → ∀ e ∈ x.log, Covered armCls e)
+    (hrange : ∀ x, IsaWitness.Std.MemModel.Bridge.RunStep.cycle x ∈ R.steps → ∀ e ∈ x.log, InRange e)
     (i : Nat) (x : HwTrace) (hst : R.steps[i]? = some (.cycle x))
     (s0 : St) (m' : Mem)
     (hlog : newEvents {s0 with mem := m'} (p {s0 with mem := m'}) = x.log)

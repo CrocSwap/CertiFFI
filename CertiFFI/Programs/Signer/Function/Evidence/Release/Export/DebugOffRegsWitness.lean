@@ -23,7 +23,7 @@ set_option autoImplicit false
 /-- **D2049 witness of `DebugOffRegs.debugOff_of_regs`.** -/
 theorem debugOff_of_regs_witness :
     IsaWitness.ModelIface.Step.StepFacts ∧ ∃ s t : State, t.regs = s.regs ∧ Debug.Off s :=
-  ⟨CertiFFI.Card.Rules.Release.Export.SveV1Closed.step_StepFacts, stK true,
+  ⟨IsaWitness.Release.Export.SveV1Closed.step_StepFacts, stK true,
     { stK true with mem := (stK true).mem.insert 0 0xAA }, rfl, off true⟩
 
 end CertiFFI.Programs.Signer.Function.Evidence.Release.Export.DebugOffRegsWitness

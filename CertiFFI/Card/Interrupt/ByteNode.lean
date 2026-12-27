@@ -10,7 +10,7 @@ open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Translate IsaWitn
 open IsaWitness.ModelIface.Step.Export.PairRetrySupply IsaWitness.ModelIface.Step.Export.ScalarLdpSupply
 open IsaWitness.Release.Export.TwoRunCallNodes IsaWitness.Release.Export.TwoRunCallProfile
 open CertiFFI.Card.Rules.Release.Export
-attribute [local instance] SveV1Closed.step_StepFacts SveV1Closed.modelFacts_ForArch
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch
 set_option autoImplicit false
 set_option maxRecDepth 20000
 set_option maxHeartbeats 4000000
@@ -45,7 +45,7 @@ theorem byteNode (ctl : Controls s c) (sc : InScope s v acc c) (gpr : acc.acctyp
       exact ⟨_,_,_,_,ok,normal,bound,fun i hi => Option.isSome_iff_exists.mpr (bytes i hi)⟩
     obtain ⟨x,t,run,post⟩ :=
       IsaWitness.ModelIface.Arch.ArchFacts.Memory.Internal.LoadSingle.Facts.readSingleChunk_run
-        (hMF := SveV1Closed.modelFacts_ForArch)
+        (hMF := IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch)
         flag false sc lr ctl.memory (by decide) (by decide) q good (by simp [ord])
     refine .inl ⟨_,t,?_,readPostAligned gpr post⟩
     unfold AArch64_MemSingle_read

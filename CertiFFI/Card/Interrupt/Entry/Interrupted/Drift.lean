@@ -19,6 +19,7 @@ Arm's model does this in a separate step (`__CycleEnd`) that no instruction runs
 it: every register outside `settings` may change. Memory, the registers a program can see and the
 machine settings stay.
 -/
+open IsaWitness.Release.Export.CycleKeepsUser (agree_comp agree_nRW agree_seeReset agree_tstate census_of_agree kmc_of_agree midLocs nonSecure_of_agree secEnc_of_agree)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Entry.Interrupted
 open OSWitness.Contract OSWitness.Machine OSWitness.Linux OSWitness.Standard
@@ -31,8 +32,8 @@ open IsaWitness.ModelIface.ModelFacts.Model.LocFrame.Alg.Facts (agree_symm agree
 open CertiFFI.Card.Interrupt CertiFFI.Card.Rules.Release.Export
 open CertiFFI.Card.Rules.Release.Export.S3RebuildCfg
 open CertiFFI.Card.Rules.Release.Export.CycleKeepsUser
-attribute [local instance] SveV1Closed.step_StepFacts SveV1Closed.modelFacts_ForArch
-attribute [local instance] SveV1Closed.step_S3MemHelpers SveV1.stepSupplier
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_S3MemHelpers SveV1.stepSupplier
 open CertiFFI.Card.Interrupt.Entry
 set_option autoImplicit false
 set_option maxRecDepth 40000
@@ -159,7 +160,7 @@ private theorem Drift.replay (h : Drift s t) (old : ReplayProfile entry s) :
 private theorem Drift.ready (h : Drift s t) (u : UserReadyCycle s)
     (see : Register.SEE.get t.regs < 0) : UserReadyCycle t := by
   have a := h.rebuild
-  have c : Agree CertiFFI.Card.Rules.Release.Export.CycleKeepsUser.keepLocs s.regs t.regs := agree_sub (by decide +kernel) a
+  have c : Agree IsaWitness.Release.Export.CycleKeepsUser.keepLocs s.regs t.regs := agree_sub (by decide +kernel) a
   have m : Agree midLocs s.regs t.regs := agree_sub (by decide +kernel) a
   have f := featureAt_of_agree c (by decide)
   have census := census_of_agree c u.census
@@ -311,14 +312,14 @@ theorem Drift.keeps (h : Drift s t) :
 
 /-- PROPOSED step of the real machine: hardware raises interrupt `i`. Only the pending state changes;
 the kernel record, memory and every other register stay. -/
-def ArrivalStep (k l : LinuxK) (st : RunStep) : Prop :=
+def ArrivalStep (k l : LinuxK) (st : _root_.OSWitness.Machine.RunStep) : Prop :=
   st.env = true ∧ l = k ∧ (∃ i, st.post =
       { st.pre with regs := Register.__GIC_Pending.set (some i) st.pre.regs }) ∧
     ∃ a b c, st.kind = .atomic a b c none ∧ (∀ p, ¬ a p) ∧ (∀ p, ¬ b p) ∧ (∀ p, ¬ c p)
 
 /-- The proposed step meets what the interrupted-run theorem asks of every step that is not an
 instruction (`EntryY.Restores`), with no new condition on the user's side. -/
-theorem ArrivalStep.restores {l : LinuxK} {st : RunStep} (h : ArrivalStep k l st)
+theorem ArrivalStep.restores {l : LinuxK} {st : _root_.OSWitness.Machine.RunStep} (h : ArrivalStep k l st)
     (c : entryConfig r P (MachineProfile entry) k st.pre) :
     Same P k st.pre l st.post ∧ entryConfig r P (MachineProfile entry) l st.post := by
   obtain ⟨_, rfl, ⟨i, eq⟩, _⟩ := h

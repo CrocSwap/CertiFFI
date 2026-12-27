@@ -4,7 +4,7 @@ public import CertiFFI.Card.Rules.Release.TwoRun.LeafUpdateViewDefs
 public import IsaWitness.Cycle.Export.S3CallSub
 public import CertiFFI.Card.Rules.Release.Export.SvebCycleTaken
 public import CertiFFI.Card.Rules.Release.Export.SvebViewKeep
-public import CertiFFI.Card.Rules.Release.Export.SvebReachFrame
+public import IsaWitness.Release.Export.SvebReachFrame
 public import IsaWitness.Release.Export.InstructionFacts.TwoRun.CoreFrame
 public import IsaWitness.ModelIface.Step.Export.RetWriteKeep
 /-!
@@ -48,9 +48,9 @@ theorem takenInv_leafUpdate {s : State} {va : BitVec 64} {c : Cfg} {acc : Access
     (hc : cfgAt s va = some c) (halt : alt ∈ (translate c (memOf s) acc va).alts) :
     TakenInv s (upd s c alt) := by
   cases hu : alt.update with
-  | none => rw [upd_none s c alt hu]; exact CertiFFI.Card.Rules.Release.Export.S3RebuildMem.takenInv_refl s
+  | none => rw [upd_none s c alt hu]; exact IsaWitness.Release.Export.S3RebuildMem.takenInv_refl s
   | some u =>
-    exact takenInv_update_at' (CertiFFI.Card.Rules.Release.Export.S3RebuildMem.takenInv_refl s) hc halt
+    exact takenInv_update_at' (IsaWitness.Release.Export.S3RebuildMem.takenInv_refl s) hc halt
       hu rfl (by simp [hu])
 
 omit hMF hAS hPW hSP in
@@ -74,7 +74,7 @@ theorem fetchPA_leafUpdate {s : State} {va : BitVec 64} {c : Cfg} {acc : Access}
 theorem normalLeaf_leafUpdate {s : State} {va : BitVec 64} {c : Cfg} {acc : Access} {alt : Alt}
     (hc : cfgAt s va = some c) (halt : alt ∈ (translate c (memOf s) acc va).alts)
     {x : BitVec 64} (h : NormalLeaf s x) : NormalLeaf (upd s c alt) x :=
-  CertiFFI.Card.Rules.Release.Export.SvebLeafFlags.normalLeaf_of_taken (takenInv_leafUpdate hc halt)
+  IsaWitness.Release.Export.SvebLeafFlags.normalLeaf_of_taken (takenInv_leafUpdate hc halt)
     (cfgAt_leafUpdate s c alt) h
 
 omit hAS hSP in

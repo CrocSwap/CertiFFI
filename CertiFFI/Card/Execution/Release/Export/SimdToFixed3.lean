@@ -2,6 +2,7 @@
 module
 public import CertiFFI.Card.Execution.Release.Export.SimdFixedExit
 
+open IsaWitness.Release.Export.Access (AccessExit CheckedAccess FpEntry TrapProjection)
 @[expose] public noncomputable section
 open IsaWitness.Release.Export.UserAccess
 open IsaWitness.Std IsaWitness.ModelIface.Model
@@ -29,39 +30,39 @@ def formsSimdToFixed3 : List Form :=
 theorem checkedSimdToFixed3 [RestoreComposeMono.Facts] (tr : TrapProjection) :
     CheckedAccess formsSimdToFixed3 := by
   refine
-    CheckedAccess.realCons FcvtpsHalfScalar.data rfl FcvtpsHalfScalar.body rfl ?_ <|
-    CheckedAccess.realCons FcvtpsFullScalar.data rfl FcvtpsFullScalar.body rfl ?_ <|
-    CheckedAccess.realCons FcvtpsHalfVector.data rfl FcvtpsHalfVector.body rfl ?_ <|
-    CheckedAccess.realCons FcvtpsFullVector.data rfl FcvtpsFullVector.body rfl ?_ <|
-    CheckedAccess.realCons FcvtpuHalfScalar.data rfl FcvtpuHalfScalar.body rfl ?_ <|
-    CheckedAccess.realCons FcvtpuFullScalar.data rfl FcvtpuFullScalar.body rfl ?_ <|
-    CheckedAccess.realCons FcvtpuHalfVector.data rfl FcvtpuHalfVector.body rfl ?_ <|
-    CheckedAccess.realCons FcvtpuFullVector.data rfl FcvtpuFullVector.body rfl ?_ <|
-    CheckedAccess.nil
+    CertiFFI.Card.Execution.Release.Export.Access.CheckedAccess.realCons FcvtpsHalfScalar.data rfl FcvtpsHalfScalar.body rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Access.CheckedAccess.realCons FcvtpsFullScalar.data rfl FcvtpsFullScalar.body rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Access.CheckedAccess.realCons FcvtpsHalfVector.data rfl FcvtpsHalfVector.body rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Access.CheckedAccess.realCons FcvtpsFullVector.data rfl FcvtpsFullVector.body rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Access.CheckedAccess.realCons FcvtpuHalfScalar.data rfl FcvtpuHalfScalar.body rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Access.CheckedAccess.realCons FcvtpuFullScalar.data rfl FcvtpuFullScalar.body rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Access.CheckedAccess.realCons FcvtpuHalfVector.data rfl FcvtpuHalfVector.body rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Access.CheckedAccess.realCons FcvtpuFullVector.data rfl FcvtpuFullVector.body rfl ?_ <|
+    IsaWitness.Release.Export.Access.CheckedAccess.nil
   · intro W x R _ _ b v
     unfold FcvtpsHalfScalar.body
     erw [Impl.Case.ofLawful_prog]
     have good {fmt : Format} {w : Nat} (g : SimdToFixed.Geometry fmt w) :
         AccessExit W x (FcvtpsHalfScalar.valid R b g v) := by
       unfold FcvtpsHalfScalar.valid
-      apply AccessExit.eodW tr
+      apply CertiFFI.Card.Execution.Release.Export.Access.AccessExit.eodW tr
       first | unfold SimdToFixed.program | unfold SimdToFixed.bulkProgram
-      apply AccessExit.simdToFixed tr
+      apply CertiFFI.Card.Execution.Release.Export.Access.AccessExit.simdToFixed tr
     unfold FcvtpsHalfScalar.tail
     repeat' first
       | split
       | apply good
-      | exact AccessExit.eodW tr b AccessExit.undefined
-      | apply AccessExit.closed.test
+      | exact CertiFFI.Card.Execution.Release.Export.Access.AccessExit.eodW tr b IsaWitness.Release.Export.Access.AccessExit.undefined
+      | apply IsaWitness.Release.Export.Access.AccessExit.closed.test
   · intro W x R _ _ b v
     unfold FcvtpsFullScalar.body
     erw [Impl.Case.ofLawful_prog]
     have good {fmt : Format} {w : Nat} (g : SimdToFixed.Geometry fmt w) :
         AccessExit W x (FcvtpsFullScalar.valid R b g v) := by
       unfold FcvtpsFullScalar.valid
-      apply AccessExit.eodW tr
+      apply CertiFFI.Card.Execution.Release.Export.Access.AccessExit.eodW tr
       first | unfold SimdToFixed.program | unfold SimdToFixed.bulkProgram
-      apply AccessExit.simdToFixed tr
+      apply CertiFFI.Card.Execution.Release.Export.Access.AccessExit.simdToFixed tr
     unfold FcvtpsFullScalar.tail
     repeat' first
       | split
@@ -74,29 +75,29 @@ theorem checkedSimdToFixed3 [RestoreComposeMono.Facts] (tr : TrapProjection) :
     have good {fmt : Format} {w : Nat} (g : SimdToFixed.Geometry fmt w) :
         AccessExit W x (FcvtpsHalfVector.valid R b g v) := by
       unfold FcvtpsHalfVector.valid
-      apply AccessExit.eodW tr
+      apply CertiFFI.Card.Execution.Release.Export.Access.AccessExit.eodW tr
       first | unfold SimdToFixed.program | unfold SimdToFixed.bulkProgram
-      apply AccessExit.simdToFixed tr
+      apply CertiFFI.Card.Execution.Release.Export.Access.AccessExit.simdToFixed tr
     unfold FcvtpsHalfVector.tail
     repeat' first
       | split
       | apply good
-      | exact AccessExit.eodW tr b AccessExit.undefined
-      | apply AccessExit.closed.test
+      | exact CertiFFI.Card.Execution.Release.Export.Access.AccessExit.eodW tr b IsaWitness.Release.Export.Access.AccessExit.undefined
+      | apply IsaWitness.Release.Export.Access.AccessExit.closed.test
   · intro W x R _ _ b v
     unfold FcvtpsFullVector.body
     erw [Impl.Case.ofLawful_prog]
     have good {fmt : Format} {w : Nat} (g : SimdToFixed.Geometry fmt w) :
         AccessExit W x (FcvtpsFullVector.valid R b g v) := by
       unfold FcvtpsFullVector.valid
-      apply AccessExit.eodW tr
+      apply CertiFFI.Card.Execution.Release.Export.Access.AccessExit.eodW tr
       first | unfold SimdToFixed.program | unfold SimdToFixed.bulkProgram
-      apply AccessExit.simdToFixed tr
+      apply CertiFFI.Card.Execution.Release.Export.Access.AccessExit.simdToFixed tr
     unfold FcvtpsFullVector.tail
     repeat' first
       | split
       | apply good
-      | exact AccessExit.eodW tr b AccessExit.undefined
+      | exact CertiFFI.Card.Execution.Release.Export.Access.AccessExit.eodW tr b IsaWitness.Release.Export.Access.AccessExit.undefined
       | apply AccessExit.closed.test
   · intro W x R _ _ b v
     unfold FcvtpuHalfScalar.body
@@ -104,24 +105,24 @@ theorem checkedSimdToFixed3 [RestoreComposeMono.Facts] (tr : TrapProjection) :
     have good {fmt : Format} {w : Nat} (g : SimdToFixed.Geometry fmt w) :
         AccessExit W x (FcvtpuHalfScalar.valid R b g v) := by
       unfold FcvtpuHalfScalar.valid
-      apply AccessExit.eodW tr
+      apply CertiFFI.Card.Execution.Release.Export.Access.AccessExit.eodW tr
       first | unfold SimdToFixed.program | unfold SimdToFixed.bulkProgram
-      apply AccessExit.simdToFixed tr
+      apply CertiFFI.Card.Execution.Release.Export.Access.AccessExit.simdToFixed tr
     unfold FcvtpuHalfScalar.tail
     repeat' first
       | split
       | apply good
-      | exact AccessExit.eodW tr b AccessExit.undefined
-      | apply AccessExit.closed.test
+      | exact CertiFFI.Card.Execution.Release.Export.Access.AccessExit.eodW tr b IsaWitness.Release.Export.Access.AccessExit.undefined
+      | apply IsaWitness.Release.Export.Access.AccessExit.closed.test
   · intro W x R _ _ b v
     unfold FcvtpuFullScalar.body
     erw [Impl.Case.ofLawful_prog]
     have good {fmt : Format} {w : Nat} (g : SimdToFixed.Geometry fmt w) :
         AccessExit W x (FcvtpuFullScalar.valid R b g v) := by
       unfold FcvtpuFullScalar.valid
-      apply AccessExit.eodW tr
+      apply CertiFFI.Card.Execution.Release.Export.Access.AccessExit.eodW tr
       first | unfold SimdToFixed.program | unfold SimdToFixed.bulkProgram
-      apply AccessExit.simdToFixed tr
+      apply CertiFFI.Card.Execution.Release.Export.Access.AccessExit.simdToFixed tr
     unfold FcvtpuFullScalar.tail
     repeat' first
       | split
@@ -134,29 +135,29 @@ theorem checkedSimdToFixed3 [RestoreComposeMono.Facts] (tr : TrapProjection) :
     have good {fmt : Format} {w : Nat} (g : SimdToFixed.Geometry fmt w) :
         AccessExit W x (FcvtpuHalfVector.valid R b g v) := by
       unfold FcvtpuHalfVector.valid
-      apply AccessExit.eodW tr
+      apply CertiFFI.Card.Execution.Release.Export.Access.AccessExit.eodW tr
       first | unfold SimdToFixed.program | unfold SimdToFixed.bulkProgram
-      apply AccessExit.simdToFixed tr
+      apply CertiFFI.Card.Execution.Release.Export.Access.AccessExit.simdToFixed tr
     unfold FcvtpuHalfVector.tail
     repeat' first
       | split
       | apply good
-      | exact AccessExit.eodW tr b AccessExit.undefined
-      | apply AccessExit.closed.test
+      | exact CertiFFI.Card.Execution.Release.Export.Access.AccessExit.eodW tr b IsaWitness.Release.Export.Access.AccessExit.undefined
+      | apply IsaWitness.Release.Export.Access.AccessExit.closed.test
   · intro W x R _ _ b v
     unfold FcvtpuFullVector.body
     erw [Impl.Case.ofLawful_prog]
     have good {fmt : Format} {w : Nat} (g : SimdToFixed.Geometry fmt w) :
         AccessExit W x (FcvtpuFullVector.valid R b g v) := by
       unfold FcvtpuFullVector.valid
-      apply AccessExit.eodW tr
+      apply CertiFFI.Card.Execution.Release.Export.Access.AccessExit.eodW tr
       first | unfold SimdToFixed.program | unfold SimdToFixed.bulkProgram
-      apply AccessExit.simdToFixed tr
+      apply CertiFFI.Card.Execution.Release.Export.Access.AccessExit.simdToFixed tr
     unfold FcvtpuFullVector.tail
     repeat' first
       | split
       | apply good
-      | exact AccessExit.eodW tr b AccessExit.undefined
+      | exact CertiFFI.Card.Execution.Release.Export.Access.AccessExit.eodW tr b IsaWitness.Release.Export.Access.AccessExit.undefined
       | apply AccessExit.closed.test
 
 end CertiFFI.Card.Execution.Release.Export.Access

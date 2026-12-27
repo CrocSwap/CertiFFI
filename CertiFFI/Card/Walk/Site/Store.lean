@@ -13,6 +13,7 @@ the EL0 byte view: given the read-descriptor separation and the write's no-alias
 `seeReset s`, and the configuration kept to `t`, every low byte outside the write reads as at
 `seeReset s`, and the written bytes read back the stored data.
 -/
+open IsaWitness.Release.Export.KitMem (InFoot WriteNoAlias)
 @[expose] public section
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.UserView
 open IsaWitness.Std.Cycle.Proof CertiFFI.Card.Execution.Proof IsaWitness.Cycle.Proof.S3V2.SeeRetryInv
@@ -30,8 +31,8 @@ set_option autoImplicit false
 
 /-- `baseVal` reads only the user view. -/
 theorem baseVal_proj {a b : State} (h : projRegs a = projRegs b) (Rn : BitVec 5) :
-    KitLdpPost.baseVal Rn a.regs = KitLdpPost.baseVal Rn b.regs := by
-  unfold KitLdpPost.baseVal
+    IsaWitness.Release.Export.KitLdpPost.baseVal Rn a.regs = IsaWitness.Release.Export.KitLdpPost.baseVal Rn b.regs := by
+  unfold IsaWitness.Release.Export.KitLdpPost.baseVal
   split
   · exact congrArg UserRegs.sp h
   · unfold IsaWitness.Forms.Impl.Forms.AddSubShift.rd64
@@ -126,7 +127,7 @@ theorem storeStepB (k : Nat) {f : Form} (D : FormData f)
       dsz Rn Rt off hE IsaWitness.Release.Export.DrawsPure.pure_AccessDescriptor (hsl _ hsite)
       InstrFrame.endFp hend
   have hva : storeVAB Rn off st.regs = storeVAB Rn off s.regs := by
-    show KitLdpPost.baseVal Rn st.regs + off = KitLdpPost.baseVal Rn s.regs + off
+    show IsaWitness.Release.Export.KitLdpPost.baseVal Rn st.regs + off = IsaWitness.Release.Export.KitLdpPost.baseVal Rn s.regs + off
     rw [est, KitLdpPost.baseVal_see, baseVal_proj hp]
     rfl
   have hdat : IsaWitness.Forms.Impl.LdstKit.storeData dsz Rt st.regs =
@@ -150,24 +151,24 @@ theorem stpPreStepF (k : Nat) (x : IsaWitness.Forms.Impl.Forms.LoadStore.StpPre.
     (hR : StepReady I hI (real := real) inv words Site k (seeReset s))
     (hcyc : UserCycle real inv s t)
     (sep : IsaWitness.Cycle.Proof.User.Translation.ReadDescDisjoint (seeReset s))
-    (hna : WriteNoAlias (seeReset s) (KitLdpPost.baseVal x.Rn s.regs +
+    (hna : WriteNoAlias (seeReset s) (IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn s.regs +
       IsaWitness.Forms.Impl.Forms.LoadStore.StpPre.offset x)
       (IsaWitness.Forms.Impl.LdstKit.pbytes2 64))
     (hcfg : ∀ q, Translate.cfgAt t q = Translate.cfgAt (seeReset s) q) :
     t.regs._PC = s.regs._PC + 4#64 ∧
       t.regs.gpr = (if x.Rn.toNat ≠ 31 then s.regs.gpr.setIfInBounds x.Rn.toNat
-          (KitLdpPost.baseVal x.Rn s.regs + IsaWitness.Forms.Impl.Forms.LoadStore.StpPre.offset x)
+          (IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn s.regs + IsaWitness.Forms.Impl.Forms.LoadStore.StpPre.offset x)
         else s.regs.gpr) ∧
       t.regs.SP_EL0 = (if x.Rn.toNat = 31 then
-          KitLdpPost.baseVal x.Rn s.regs + IsaWitness.Forms.Impl.Forms.LoadStore.StpPre.offset x
+          IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn s.regs + IsaWitness.Forms.Impl.Forms.LoadStore.StpPre.offset x
         else s.regs.SP_EL0) ∧
       (∀ q : BitVec 64, q.getLsbD 55 = false →
-        ¬ InFoot (KitLdpPost.baseVal x.Rn s.regs +
+        ¬ InFoot (IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn s.regs +
           IsaWitness.Forms.Impl.Forms.LoadStore.StpPre.offset x)
           (IsaWitness.Forms.Impl.LdstKit.pbytes2 64) q →
         Translate.el0ReadByte? t q = Translate.el0ReadByte? (seeReset s) q) ∧
       ∀ j < IsaWitness.Forms.Impl.LdstKit.pbytes2 64,
-        Translate.el0ReadByte? t (KitLdpPost.baseVal x.Rn s.regs +
+        Translate.el0ReadByte? t (IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn s.regs +
           IsaWitness.Forms.Impl.Forms.LoadStore.StpPre.offset x + BitVec.ofNat 64 j) =
           some ((KitStp.stpLE (IsaWitness.Forms.Impl.LdstKit.storeData 64 x.Rt s.regs)
             (IsaWitness.Forms.Impl.LdstKit.storeData 64 x.Rt2 s.regs)).extractLsb' (8 * j) 8) := by
@@ -187,9 +188,9 @@ theorem stpPreStepF (k : Nat) (x : IsaWitness.Forms.Impl.Forms.LoadStore.StpPre.
     rw [est]; exact (hsl _ hsite sExec ⟨sF, drawn, reach⟩).2.2.2.1
   have hgg : st.regs.gpr = s.regs.gpr := by
     rw [est, see_gpr, gpr_of_projRegs hp]; rfl
-  have hva : KitLdpPost.baseVal x.Rn st.regs +
+  have hva : IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn st.regs +
       IsaWitness.Forms.Impl.Forms.LoadStore.StpPre.offset x =
-      KitLdpPost.baseVal x.Rn s.regs + IsaWitness.Forms.Impl.Forms.LoadStore.StpPre.offset x := by
+      IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn s.regs + IsaWitness.Forms.Impl.Forms.LoadStore.StpPre.offset x := by
     rw [est, KitLdpPost.baseVal_see, baseVal_proj hp]
     rfl
   rw [hva, KitStp.stpData_le _ _ _ hbe, storeData_congr 64 x.Rt hgg,

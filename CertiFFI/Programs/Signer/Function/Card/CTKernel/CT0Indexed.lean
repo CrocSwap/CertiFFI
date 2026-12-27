@@ -21,8 +21,8 @@ open CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun.LdpReadFactsAgree
 open ScalarIndex LdpReadFacts CT0ScIsZero
 set_option autoImplicit false
 set_option maxHeartbeats 1600000
-attribute [local instance] SveV1Closed.step_StepFacts SveV1Closed.modelFacts_ForArch
-attribute [local instance] SveV1Closed.modelFacts_Add_PairReads
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_Add_PairReads
 
 variable {len : Nat} {s t : State} {w : BitVec 32} {pub : Nat → Prop} {va : BitVec 64}
 
@@ -75,7 +75,7 @@ theorem walkStart (x : Op) (h : WalkCongr.WalkRegsEqHDE s.regs t.regs) :
 
 open IsaWitness.Forms.Impl.Forms.AddSubShift (writeX64)
 open CT0Load (sysNs secretAgree)
-attribute [local instance] SveV1Closed.modelFacts_Model_LocFrame_Restore
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_Model_LocFrame_Restore
 
 def wb (x : Op) (s : State) (r : Regs) :=
   if x.post then writeX64 x.rn (base x s + x.offset) r else r
@@ -147,7 +147,7 @@ theorem pairedRead (events : ScalarLoad.ReadEvents) (x : Op)
       ∀ s, D.sinv s → ∃ u, (__DecodeExecute (real := Rat) .__A64 (word x) :
         SailM Unit) s = .ok () u := by
   intro D
-  letI := SveV1Closed.modelFacts_ForArch.Kit_LoadStore_Reads
+  letI := IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch.Kit_LoadStore_Reads
   refine Read.decode (L := kernelLab f sec) (I := D.sinv) (J := fun s => EndCore s ∧ True)
     events (kernelPub g) hv shape ?_ ?_ ?_ ?_ (fun _ _ => trivial) ?_
   · intro s hs
@@ -202,7 +202,7 @@ theorem pairedWriteWith {allow : Nat → Prop} (events : ScalarStore.WriteEvents
       ∀ s, D.sinv s → ∃ u, (__DecodeExecute (real := Rat) .__A64 (word x) :
         SailM Unit) s = .ok () u := by
   intro D
-  letI := SveV1Closed.modelFacts_ForArch.Kit_LoadStore_Reads
+  letI := IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch.Kit_LoadStore_Reads
   refine Write.decode (L := kernelLab f sec) (I := D.sinv) (J := fun s => EndCore s ∧ True)
     events hv shape ?_ ?_ ?_ ?_ ?_ (fun _ _ => trivial) ?_
   · intro s hs
@@ -283,7 +283,7 @@ theorem pairedStore (x : Op) (rt2 : BitVec 5)
       ∀ s, D.sinv s → ∃ u, (__DecodeExecute (real := Rat) .__A64 (word x) :
         SailM Unit) s = .ok () u := by
   intro D
-  letI := SveV1Closed.modelFacts_ForArch.Kit_LoadStore_Reads
+  letI := IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch.Kit_LoadStore_Reads
   refine PairIndex.decode (L := kernelLab f sec) (I := D.sinv) (J := fun s => EndCore s ∧ True)
     events hv shape ?_ (fun s h => allow s h.2.2) ?_ ?_ ?_ ?_ (fun _ _ => trivial) ?_
   · intro s hs

@@ -29,6 +29,12 @@ landed CT0 entry facts (`chip`, `maintained`, `entryRun`, `cfgScope`, `emu`, `us
 `codeByte_stK`); word 0's static facts are decided. `WithS3Facts` is the fact-class conjunction
 every S3-level export's joint type carries (the class binders the D2189 generator keeps).
 -/
+open IsaWitness.Release.Export.Assumptions (ChipPremises)
+open IsaWitness.Release.Export.CycleKeepsUserSplitPL (userPcall)
+open IsaWitness.Release.Export.CycleKeepsUserSplitPT (scallPT)
+open IsaWitness.Release.Export.S3Rebuild (Start)
+open IsaWitness.Release.Export.S3RebuildStart (EntryRun)
+open IsaWitness.Release.Export.SveV1Closed (I0 arch_ArchFacts_Debug_Off_Pmu arch_ArchFacts_Exception_RestoreAlg arch_ArchFacts_Exception_RestoreCompose arch_ArchFacts_Exception_RestoreComposeMono arch_ArchFacts_Fetch_FetchControl arch_ArchFacts_Fetch_FetchTransport arch_ArchFacts_Fetch_FetchWord arch_ArchFacts_Translate arch_ArchFacts_Translate_L2_AFDB arch_ArchFacts_Translate_L2_Igp arch_ArchFacts_Translate_L2_Loop arch_ArchFacts_Translate_L2_Pre arch_ArchFacts_Translate_L2_S1Top arch_ArchFacts_Translate_L2_Tail arch_ArchFacts_Translate_L2_TopAddr arch_ArchFacts_Translate_L2_TopFrame arch_ArchFacts_Translate_L2_TopFull arch_ArchFacts_Translate_PropsWalk arch_ArchFacts_Translate_WpDet arch_S3Fetch arch_S3Interrupt arch_S3ProfileOff missingSysValid modelFacts_Add_PairReads modelFacts_ForArch modelFacts_Kit_Memory_Security modelFacts_Model_EndOfDecode modelFacts_Model_LocFrame_Restore s3V2Top_Facts s3V2Top_Leaves step_S3ExecChain step_S3ExecSet step_S3MemHelpers step_S3SyncEnd step_S3Undef step_StepFacts step_UserEndFrame)
 @[expose] public section
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof
 open IsaWitness.Std.Release CertiFFI.Card.Rules.Release.Export.S3Rebuild
@@ -134,7 +140,7 @@ theorem cfgScope_s0 : CfgScope (seeReset s0) := by
   rw [seeReset_s0]; exact LtbCt0Witness.cfgScope true
 theorem emu_s0 : ModelEmulatorOff (seeReset s0) := by
   rw [seeReset_s0]; exact LtbCt0Witness.emu true
-theorem userP_s0 : CertiFFI.Card.Rules.Release.Export.CycleKeepsUserOk.userP (seeReset s0) := by
+theorem userP_s0 : IsaWitness.Release.Export.CycleKeepsUserOk.userP (seeReset s0) := by
   rw [seeReset_s0]; exact LtbCt0Witness.userP true
 
 /-- **D2189 joint witness of `LineCert.lineInit`** at `stK true`. -/
@@ -148,7 +154,7 @@ theorem w_lineInit : ∀ {real : Type} [SailReal real] [SailReal.Laws real],
       (e0 e1 e2 e3 : BitVec 8),
       ChipPremises (seeReset s) ∧ OsMaintainedPremises (seeReset s) ∧ EntryRun (seeReset s) ∧
       CfgScope (seeReset s) ∧ ModelEmulatorOff (seeReset s) ∧
-      CertiFFI.Card.Rules.Release.Export.CycleKeepsUserOk.userP (seeReset s) ∧
+      IsaWitness.Release.Export.CycleKeepsUserOk.userP (seeReset s) ∧
       (featureAt (seeReset s).regs .FEAT_LS64 = true → ∀ f ∈ ls64Forms, inv f = none) ∧
       (∀ (f : Form) (w : FormWitness f), inv f = some w →
         IsaWitness.Release.Export.FormInventory.fullInventory f = some w) ∧
@@ -176,7 +182,7 @@ theorem w_readyInit : ∀ {real : Type} [SailReal real] [SailReal.Laws real],
       (e0 e1 e2 e3 : BitVec 8),
       ChipPremises (seeReset s) ∧ OsMaintainedPremises (seeReset s) ∧ EntryRun (seeReset s) ∧
       CfgScope (seeReset s) ∧ ModelEmulatorOff (seeReset s) ∧
-      CertiFFI.Card.Rules.Release.Export.CycleKeepsUserOk.userP (seeReset s) ∧
+      IsaWitness.Release.Export.CycleKeepsUserOk.userP (seeReset s) ∧
       (featureAt (seeReset s).regs .FEAT_LS64 = true → ∀ f ∈ ls64Forms, inv f = none) ∧
       (∀ (f : Form) (w : FormWitness f), inv f = some w →
         IsaWitness.Release.Export.FormInventory.fullInventory f = some w) ∧
@@ -281,7 +287,7 @@ private theorem hyp0 : ∃ (c : Translate.Cfg) (acc : AccessDescriptor),
 private theorem hypI0 : ∃ (c : Translate.Cfg) (acc : AccessDescriptor),
     S3HypFullG (IsaWitness.Forms.Export.Inventory.canon I0 hI0)
       IsaWitness.Release.Export.FormInventory.fullInventory (seeReset s0) c acc := by
-  rw [CertiFFI.Card.Rules.Release.Export.SvebM1b.canon_eq_full I0 hI0]; exact hyp0
+  rw [IsaWitness.Release.Export.SvebM1b.canon_eq_full I0 hI0]; exact hyp0
 
 private theorem sr0 (w : BitVec 32) : siteReg w (seeReset s0) := by
   obtain ⟨c, acc, H⟩ := hyp0
@@ -848,8 +854,8 @@ private theorem view1 {real : Type} [SailReal real] [SailReal.Laws real] (t : St
     have hn : IsaWitness.Release.Export.ReadReadyView.NormalLeaf (seeReset s0)
         (BitVec.ofNat 64 (0x8 + i)) := by
       rw [seeReset_s0]; exact LtbCt0Witness.normalLeaf_stK true _ (by omega)
-    exact CertiFFI.Card.Rules.Release.Export.SvebLeafFlags.normalLeaf_of_taken t2 c2'
-      (CertiFFI.Card.Rules.Release.Export.SvebLeafFlags.normalLeaf_of_taken t1 c1 hn)
+    exact IsaWitness.Release.Export.SvebLeafFlags.normalLeaf_of_taken t2 c2'
+      (IsaWitness.Release.Export.SvebLeafFlags.normalLeaf_of_taken t1 c1 hn)
 
 /-- **Word 1's LDP site at the next cycle's start** (`siteLdp_of_view` at `view1`). -/
 private theorem site1At {real : Type} [SailReal real] [SailReal.Laws real] (t : State)

@@ -28,6 +28,7 @@ with zero type mismatches across the entire EC call DAG:
 Standard 3 axioms only.
 -/
 
+open IsaWitness.Release.Export.KitMem (Untagged)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.CTKernel.EC
 

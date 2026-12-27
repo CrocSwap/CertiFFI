@@ -2,7 +2,7 @@
 module
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.D2049.S3HypFullGRet
 public import CertiFFI.Card.Rules.Release.Export.SvebRetArm
-public import CertiFFI.Card.Rules.Release.Export.SvebCanon
+public import CertiFFI.Card.Rules.Release.Export.SveV1Closed
 public import CertiFFI.Card.Rules.Release.Export.SvebSiteMem
 public import CertiFFI.Card.Rules.Release.Export.SvebStepHyps
 public import CertiFFI.Card.Rules.Release.Export.CanonDraws
@@ -23,7 +23,8 @@ open IsaWitness.Release IsaWitness.Release.Export
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof IsaWitness.Std.UserView
 open IsaWitness.ModelIface.Model IsaWitness.Std.Release IsaWitness.Std.Translate
 open CertiFFI.Programs.Signer.Function.Evidence.Release.Export.D2049.LineCertS3Ret (stR seeReset_R)
-open CertiFFI.Card.Rules.Release.Export.SveV1Closed (I0 hI0)
+open CertiFFI.Card.Rules.Release.Export.SveV1Closed (hI0)
+open IsaWitness.Release.Export.SveV1Closed (I0)
 open Sail ArmFull ArmFull.Functions IsaWitness.Export
 
 local instance : IsaWitness.ModelIface.Step.StepFacts := IsaWitness.Std.SveV1.stepSupplier
@@ -104,15 +105,15 @@ theorem w_ret_gpr_K :
   have hRS := B.hRS
   have hf := B.hfetch
   rw [hst] at hcs hWR hRS hf
-  haveI := CertiFFI.Card.Rules.Release.Export.SveV1Closed.missingSysValid
+  haveI := IsaWitness.Release.Export.SveV1Closed.missingSysValid
   have H' : S3HypFullG (IsaWitness.Forms.Export.Inventory.canon I0 hI0)
       IsaWitness.Release.Export.FormInventory.fullInventory stR c acc := by
-    rw [CertiFFI.Card.Rules.Release.Export.SvebM1b.canon_eq_full]; exact H
+    rw [IsaWitness.Release.Export.SvebM1b.canon_eq_full]; exact H
   have hbt : stR.regs.PSTATE.BTYPE = 0#2 := by
     rw [← hst]; exact CertiFFI.Programs.Signer.Function.Evidence.Release.Export.D2049.LineCertS3Ret.btype_R
   have hend := CertiFFI.Card.Rules.Release.Export.SvebM1b.hend_of (w := 0x@@ltb34:x@@#32) H hcs hWR hRS hc.1
   refine ⟨@CensusEncQV2, IsaWitness.Release.Export.FormInventory.quiet, I0, hI0,
-    CertiFFI.Card.Rules.Release.Export.SveV1Closed.missingSysValid, inferInstance,
+    IsaWitness.Release.Export.SveV1Closed.missingSysValid, inferInstance,
     inferInstance, inferInstance, inferInstance, inferInstance, inferInstance, inferInstance,
     inferInstance, inferInstance, inferInstance, inferInstance, inferInstance, inferInstance,
     inferInstance,
@@ -200,15 +201,15 @@ theorem w_ret_gpr_KR :
   have hRS := B.hRS
   have hf := B.hfetch
   rw [hst] at hcs hWR hRS hf
-  haveI := CertiFFI.Card.Rules.Release.Export.SveV1Closed.missingSysValid
+  haveI := IsaWitness.Release.Export.SveV1Closed.missingSysValid
   have H' : S3HypFullG (IsaWitness.Forms.Export.Inventory.canon I0 hI0)
       IsaWitness.Release.Export.FormInventory.fullInventory stR c acc := by
-    rw [CertiFFI.Card.Rules.Release.Export.SvebM1b.canon_eq_full]; exact H
+    rw [IsaWitness.Release.Export.SvebM1b.canon_eq_full]; exact H
   have hbt : stR.regs.PSTATE.BTYPE = 0#2 := by
     rw [← hst]; exact CertiFFI.Programs.Signer.Function.Evidence.Release.Export.D2049.LineCertS3Ret.btype_R
   have hend := CertiFFI.Card.Rules.Release.Export.SvebM1b.hend_of (w := 0x@@ltb34:x@@#32) H hcs hWR hRS hc.1
   refine ⟨@CensusEncQV2, IsaWitness.Release.Export.FormInventory.quiet, I0, hI0,
-    CertiFFI.Card.Rules.Release.Export.SveV1Closed.missingSysValid, inferInstance,
+    IsaWitness.Release.Export.SveV1Closed.missingSysValid, inferInstance,
     inferInstance, inferInstance, inferInstance, inferInstance, inferInstance, inferInstance,
     inferInstance, inferInstance, inferInstance, inferInstance, inferInstance, inferInstance,
     inferInstance,

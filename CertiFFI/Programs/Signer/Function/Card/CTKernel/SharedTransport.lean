@@ -56,10 +56,10 @@ theorem accessOK {scope : VA → Prop} : EntryY.AccessOK scope k (state i) :=
   descriptor.accessOK (keyBytes i) (edit i) ram rfl (.refl cs) (walkAccess (bt := .ctKernel))
 
 theorem dataBacked : DataMemoryBacked (state i) := by
-  haveI := SveV1Closed.step_S3MemHelpers
+  haveI := IsaWitness.Release.Export.SveV1Closed.step_S3MemHelpers
   haveI := SveV1.stepSupplier
   have run := entryRun (bt := .ctKernel) (memoryOf .ctKernel)
-  have ch : CertiFFI.Card.Execution.Assumptions.ChipPremises (seeReset (stateOf .ctKernel)) := (chip (bt := .ctKernel) (memoryOf .ctKernel)).chip
+  have ch : IsaWitness.Release.Export.Assumptions.ChipPremises (seeReset (stateOf .ctKernel)) := (chip (bt := .ctKernel) (memoryOf .ctKernel)).chip
   rw [resetState] at ch
   apply descriptor.dataBacked (keyBytes i) (edit i) ram rfl
   exact S3RebuildMem.littleEndian_of_agree (descriptor.agree (keyBytes i) (s := cs) (seed := seed) rfl)

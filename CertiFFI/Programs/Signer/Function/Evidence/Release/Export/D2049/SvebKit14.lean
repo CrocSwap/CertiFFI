@@ -47,10 +47,10 @@ theorem w_s3Rebuild :
     => Exists fun {acc : ArmFull.AccessDescriptor} => Exists fun {w : BitVec 32} => Exists
     fun {sF : IsaWitness.Std.State} => Exists fun {b0 : BitVec 8} => Exists fun {b1 :
     BitVec 8} => Exists fun {b2 : BitVec 8} => Exists fun {b3 : BitVec 8} => And
-    (CertiFFI.Card.Rules.Release.Export.S3Rebuild.Start real inv s c acc w sF) (And
+    (IsaWitness.Release.Export.S3Rebuild.Start real inv s c acc w sF) (And
     (IsaWitness.Std.Cycle.FormAvoidsOkPL
-    (@CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPT.scallPT)
-    CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPL.userPcall inv
+    (@IsaWitness.Release.Export.CycleKeepsUserSplitPT.scallPT)
+    IsaWitness.Release.Export.CycleKeepsUserSplitPL.userPcall inv
     CertiFFI.Card.Rules.Release.Export.S3RebuildCfg.rebuildAvoid w) (And
     (IsaWitness.Std.Cycle.UserCycle real inv s t) (And
     (IsaWitness.Std.Cycle.DataMemoryBacked (IsaWitness.Std.Cycle.seeReset t))
@@ -77,10 +77,10 @@ theorem w_s3RebuildFull :
     => Exists fun {acc : ArmFull.AccessDescriptor} => Exists fun {w : BitVec 32} => Exists
     fun {sF : IsaWitness.Std.State} => Exists fun {b0 : BitVec 8} => Exists fun {b1 :
     BitVec 8} => Exists fun {b2 : BitVec 8} => Exists fun {b3 : BitVec 8} => And
-    (CertiFFI.Card.Rules.Release.Export.S3Rebuild.Start real inv s c acc w sF) (And
+    (IsaWitness.Release.Export.S3Rebuild.Start real inv s c acc w sF) (And
     (IsaWitness.Std.Cycle.FormAvoidsOkPL
-    (@CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPT.scallPT)
-    CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPL.userPcall inv
+    (@IsaWitness.Release.Export.CycleKeepsUserSplitPT.scallPT)
+    IsaWitness.Release.Export.CycleKeepsUserSplitPL.userPcall inv
     CertiFFI.Card.Rules.Release.Export.S3RebuildCfg.rebuildAvoid w) (And
     (IsaWitness.Std.Cycle.UserCycle real inv s t)
     (CertiFFI.Card.Rules.Release.Export.S3Rebuild.NextWordFacts inv (IsaWitness.Std.Cycle.seeReset
@@ -102,13 +102,13 @@ theorem w_start_of_entry :
     ∀ {real : Type} [Sail.SailReal real] [Sail.SailReal.Laws real], Exists fun {inv :
     IsaWitness.Std.Cycle.InventoryWitnesses} => Exists fun {s : IsaWitness.Std.State} =>
     Exists fun {b0 : BitVec 8} => Exists fun {b1 : BitVec 8} => Exists fun {b2 : BitVec 8}
-    => Exists fun {b3 : BitVec 8} => And (CertiFFI.Card.Execution.Assumptions.ChipPremises
+    => Exists fun {b3 : BitVec 8} => And (IsaWitness.Release.Export.Assumptions.ChipPremises
     (IsaWitness.Std.Cycle.seeReset s)) (And (IsaWitness.Std.Release.OsMaintainedPremises
     (IsaWitness.Std.Cycle.seeReset s)) (And
-    (CertiFFI.Card.Rules.Release.Export.S3RebuildStart.EntryRun (IsaWitness.Std.Cycle.seeReset s))
+    (IsaWitness.Release.Export.S3RebuildStart.EntryRun (IsaWitness.Std.Cycle.seeReset s))
     (And (IsaWitness.Std.Cycle.Proof.CfgScope (IsaWitness.Std.Cycle.seeReset s)) (And
     (IsaWitness.Std.Cycle.ModelEmulatorOff (IsaWitness.Std.Cycle.seeReset s)) (And
-    (CertiFFI.Card.Rules.Release.Export.CycleKeepsUserOk.userP (IsaWitness.Std.Cycle.seeReset s))
+    (IsaWitness.Release.Export.CycleKeepsUserOk.userP (IsaWitness.Std.Cycle.seeReset s))
     (And (CertiFFI.Card.Rules.Release.Export.S3Rebuild.NextWordFacts inv
     (IsaWitness.Std.Cycle.seeReset s) b0 b1 b2 b3) (And (Eq (IsaWitness.Std.featureAt
     (IsaWitness.Std.Cycle.seeReset s).regs ArmFull.Feature.FEAT_LS64) Bool.true → ∀ (f :
@@ -168,7 +168,7 @@ theorem w_dataBacked_of_taken :
         (IsaWitness.Export.C2.cfgAtControlLocal (seeReset st) sX va aX).symm
     have hTI : TakenInv sX (seeReset t) :=
       takenInv_congr' hend.memPreserved hend.tagsPreserved hW.2.2.2.2.2
-    exact ⟨CertiFFI.Card.Rules.Release.Export.SveV1Closed.modelFacts_ForArch, inferInstance, sX,
+    exact ⟨IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch, inferInstance, sX,
       seeReset t, hBX, hcfg, hTI, hle⟩
 
 /-- D2049 joint witness of: S3RebuildMem.littleEndian_of_agree. -/

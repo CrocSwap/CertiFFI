@@ -1,7 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.SynBArm
-public import CertiFFI.Card.Rules.Release.Export.SvebCanon
+public import CertiFFI.Card.Rules.Release.Export.SveV1Closed
 public import CertiFFI.Card.Rules.Release.Export.SveV1Closed
 public import CertiFFI.Card.Rules.Release.Export.CanonDraws
 public import CertiFFI.Card.Rules.Release.Export.KitBranchStep
@@ -101,14 +101,14 @@ theorem w_bArm : ∀ {real : Type} [SailReal real] [SailReal.Laws real],
   obtain ⟨c, acc, sF, B⟩ := CertiFFI.Programs.Signer.Function.Evidence.Release.Export.SynBArm.startB real
   have H := B.H
   rw [SynB.seeReset_stS] at H
-  haveI := CertiFFI.Card.Rules.Release.Export.SveV1Closed.missingSysValid
+  haveI := IsaWitness.Release.Export.SveV1Closed.missingSysValid
   exact ⟨@IsaWitness.Std.Cycle.Proof.CensusEncQV2, IsaWitness.Release.Export.FormInventory.quiet,
-    CertiFFI.Card.Rules.Release.Export.SveV1Closed.I0, CertiFFI.Card.Rules.Release.Export.SveV1Closed.hI0,
-    CertiFFI.Card.Rules.Release.Export.SveV1Closed.missingSysValid, inferInstance, inferInstance,
+    IsaWitness.Release.Export.SveV1Closed.I0, CertiFFI.Card.Rules.Release.Export.SveV1Closed.hI0,
+    IsaWitness.Release.Export.SveV1Closed.missingSysValid, inferInstance, inferInstance,
     inferInstance, inferInstance, inferInstance, inferInstance, inferInstance, inferInstance,
     inferInstance, inferInstance, inferInstance, inferInstance, inferInstance, inferInstance,
     _, SynB.stS, _, c, acc,
-    fun f W h => by rw [CertiFFI.Card.Rules.Release.Export.SvebM1b.canon_eq_full]; exact h,
+    fun f W h => by rw [IsaWitness.Release.Export.SvebM1b.canon_eq_full]; exact h,
     IsaWitness.Export.S4.s4_fetchInstr, H, bW, CertiFFI.Programs.Signer.Function.Evidence.Release.Export.SynBArm.clsB, 4#26,
     CertiFFI.Programs.Signer.Function.Evidence.Release.Export.SynBArm.encB,
     fun sF sX drawn reach s' hs' => bti H sX ⟨sF, drawn, reach⟩ s' hs'⟩
@@ -159,14 +159,14 @@ theorem w_b_gpr_K : ∀ {real : Type} [SailReal real] [SailReal.Laws real],
   have hWR := B.hWR
   have hRS := B.hRS
   rw [SynB.seeReset_stS] at H hcs hWR hRS
-  haveI := CertiFFI.Card.Rules.Release.Export.SveV1Closed.missingSysValid
+  haveI := IsaWitness.Release.Export.SveV1Closed.missingSysValid
   have H' : S3HypFullG (IsaWitness.Forms.Export.Inventory.canon
-      CertiFFI.Card.Rules.Release.Export.SveV1Closed.I0 CertiFFI.Card.Rules.Release.Export.SveV1Closed.hI0)
+      IsaWitness.Release.Export.SveV1Closed.I0 CertiFFI.Card.Rules.Release.Export.SveV1Closed.hI0)
       IsaWitness.Release.Export.FormInventory.fullInventory SynB.stS c acc := by
-    rw [CertiFFI.Card.Rules.Release.Export.SvebM1b.canon_eq_full]; exact H
+    rw [IsaWitness.Release.Export.SvebM1b.canon_eq_full]; exact H
   exact ⟨@IsaWitness.Std.Cycle.Proof.CensusEncQV2, IsaWitness.Release.Export.FormInventory.quiet,
-    CertiFFI.Card.Rules.Release.Export.SveV1Closed.I0, CertiFFI.Card.Rules.Release.Export.SveV1Closed.hI0,
-    CertiFFI.Card.Rules.Release.Export.SveV1Closed.missingSysValid, inferInstance, inferInstance,
+    IsaWitness.Release.Export.SveV1Closed.I0, CertiFFI.Card.Rules.Release.Export.SveV1Closed.hI0,
+    IsaWitness.Release.Export.SveV1Closed.missingSysValid, inferInstance, inferInstance,
     inferInstance, inferInstance, inferInstance, inferInstance, inferInstance, inferInstance,
     inferInstance, inferInstance, inferInstance, inferInstance, inferInstance, inferInstance,
     _, SynB.stS, t, c, acc,

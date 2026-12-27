@@ -98,7 +98,7 @@ theorem ret (good : E.Safe) (det : CodeDet E.code) (site : RetSite E pc next)
 
 section
 open OSWitness.Machine
-attribute [local instance] SveV1Closed.step_StepFacts
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts
 
 /-- Carry the caller's snapshot anchor through a placed internal RET. -/
 theorem returnThroughLR {w : BitVec 32} {s₀ : State} {A : StateSnap → Prop}

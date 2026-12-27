@@ -107,7 +107,7 @@ COMMON = {text: phrase for phrase, texts in {
     "The function is called directly": ["Register.BTypeNext.get (seeReset s).regs = 0#2"],
     "covered only if the first page of the function is not BTI-guarded": ["BranchOk s"],
     "well-formed address translation": ["i < 4 ⊢ Step.FetchBacked (seeReset s) (pc + BitVec.ofNat 64 i)"],
-    POINTER: ["S3Rebuild.Start Rat fullInventory s c acc w f", "CfgScope (seeReset s)", "userP (seeReset s)",
+    POINTER: ["IsaWitness.Release.Export.S3Rebuild.Start Rat fullInventory s c acc w f", "CfgScope (seeReset s)", "userP (seeReset s)",
               "S3HypFullG IsaWitness.Release.Export.FormInventory.fullInventory inv (seeReset s) c acc",
               "WitnessedRetry inv (seeReset s) c acc", "S3RunScope real @LandScopeQ357S inv (seeReset s)",
               "S3RetryScope real @LandScopeQ357S inv (seeReset s)", "CycleReadyKept (seeReset s)"],

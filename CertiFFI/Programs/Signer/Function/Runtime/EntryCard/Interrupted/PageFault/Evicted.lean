@@ -18,9 +18,9 @@ open CertiFFI.Card.Rules.Release.Export CertiFFI.Card.Rules.Release.TwoRun.Calle
 open OSWitness.Machine OSWitness.Standard OSWitness.Linux OSWitness.Contract
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Translate IsaWitness.Std.UserView
 open IsaWitness.Cycle.Proof.User.Translation (ReadDescDisjoint)
-attribute [local instance] SveV1Closed.step_StepFacts SveV1Closed.modelFacts_ForArch
-attribute [local instance] SveV1Closed.arch_ArchFacts_Translate_PropsWalk
-attribute [local instance] SveV1Closed.step_S3MemHelpers
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Translate_PropsWalk
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_S3MemHelpers
 set_option autoImplicit false
 set_option maxRecDepth 20000
 set_option maxHeartbeats 2500000

@@ -42,11 +42,11 @@ structure Inputs (r : Launch) (D : DeploymentConstraints r.os) (M : RealSys)
 
 variable {r : Launch} {D : DeploymentConstraints r.os} {M : RealSys}
   {C : ChipMemConfig} {P : VA → Prop} {Config : LinuxK → State → Prop}
-  {k l : LinuxK} {s t : State} {xs : List RunStep} {ks : List LinuxK}
+  {k l : LinuxK} {s t : State} {xs : List _root_.OSWitness.Machine.RunStep} {ks : List LinuxK}
   {ls : List (Option CycleObs × Source)}
 
 theorem Inputs.covered (h : Inputs r D M C P Config) {c : CycleObs}
-    {st : RunStep} {src : Source} (action : M.step k st (some c,src) l)
+    {st : _root_.OSWitness.Machine.RunStep} {src : Source} (action : M.step k st (some c,src) l)
     (valid : Config k st.pre)
     (fetch : st.pre.regs.PSTATE.EL = 0#2 → CertiFFI.Card.Interrupt.FetchNoGIC.FetchOffGIC st.pre) :
     Thread.CoveredTTW Thread.armCls c.trace.log ∧ (∀ e ∈ c.trace.log, Thread.InRange e) := by
@@ -54,7 +54,7 @@ theorem Inputs.covered (h : Inputs r D M C P Config) {c : CycleObs}
   exact coverageOfStep (machineClassification Rat (EL0.hTop_el0 Rat)) h.shape h.isa action ctl tables origins
 
 /-- Retain hardware and memory evidence at each raw observed cycle. -/
-@[expose] def Observed (xs : List RunStep) (ls : List (Option CycleObs × Source)) : Prop :=
+@[expose] def Observed (xs : List _root_.OSWitness.Machine.RunStep) (ls : List (Option CycleObs × Source)) : Prop :=
   ∀ (i : Nat) st c src, xs[i]? = some st → ls[i]? = some (some c,src) →
     src = .user ∧ Label st (some c) ∧ PointwiseHwISAC Rat c ∧
     ReadsLatest c ∧ Thread.CoveredTTW Thread.armCls c.trace.log ∧
@@ -75,7 +75,7 @@ theorem Inputs.observed (h : Inputs r D M C P Config)
 
 /-- Only user cycles and exception entries on the selected path consume
 a translation residual check. Each check uses the actual pre-state PC. -/
-@[expose] def Fetches (xs : List RunStep) (ls : List (Option CycleObs × Source)) : Prop :=
+@[expose] def Fetches (xs : List _root_.OSWitness.Machine.RunStep) (ls : List (Option CycleObs × Source)) : Prop :=
   ∀ (i : Nat) st label, xs[i]? = some st → ls[i]? = some label → FetchAttempt st label.2
 
 /-- Attribution and complete selection of this path remain explicit. -/
@@ -129,7 +129,7 @@ theorem execution {X : LinuxK → State → Prop} (h : Inputs r D M C P Config)
 
 /-- Specialize the one uninterrupted witness to all actual first returns.
 The entry state is fixed before quantifying over paths. -/
-theorem realTransfer {ret : VA} {N : Nat} {W : List RunStep → VA → Prop}
+theorem realTransfer {ret : VA} {N : Nat} {W : List _root_.OSWitness.Machine.RunStep → VA → Prop}
     {post : LinuxK → State → Prop} (h : Inputs r D M C P Config)
     (pureRun : progress r.main N ret W (post k) k s)
     (valid : Config k s) (cover : Coverage r.main P Config k s ret)

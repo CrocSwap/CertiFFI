@@ -10,7 +10,7 @@ open IsaWitness.Forms.Impl.Mem (accGPR0)
 open IsaWitness.Release.Export.TwoRunCallNodes
 open IsaWitness.Release.Export.TwoRunPairRetry
 open CertiFFI.Card.Rules.Release.Export
-attribute [local instance] SveV1Closed.step_StepFacts SveV1Closed.modelFacts_ForArch
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch
 open OSWitness.Contract OSWitness.Machine OSWitness.Linux
 set_option autoImplicit false
 

@@ -13,6 +13,8 @@ import IsaWitness.ModelIface.Step.Export.UserBti
 import IsaWitness.ModelIface.Step.Export.UserSyncEnd
 import IsaWitness.ModelIface.Step.Export.S3Undef
 
+open IsaWitness.Release.Export.Faults (ErrorCallQ)
+open IsaWitness.Release.Export.Proof.Effects (ErrorCalls TakenRegs)
 @[expose] public noncomputable section
 open IsaWitness.Cycle.Proof.User.Faults
 open IsaWitness.Release

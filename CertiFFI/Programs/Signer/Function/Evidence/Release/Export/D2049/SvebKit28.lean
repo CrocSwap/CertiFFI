@@ -21,6 +21,8 @@ The resident case of each `S3RebuildR` claim, at real states:
 The faulting case (`S3RebuildR.FaultStart`) is a conclusion, so it needs no witness here.
 -/
 
+open IsaWitness.Release.Export.S3Rebuild (Start)
+open IsaWitness.Release.Export.SveV1Closed (arch_ArchFacts_Debug_Off_Pmu arch_ArchFacts_Exception_RestoreAlg arch_ArchFacts_Exception_RestoreCompose arch_ArchFacts_Exception_RestoreComposeMono arch_ArchFacts_Fetch_FetchControl arch_ArchFacts_Fetch_FetchTransport arch_ArchFacts_Fetch_FetchWord arch_ArchFacts_Translate arch_ArchFacts_Translate_L2_AFDB arch_ArchFacts_Translate_L2_Igp arch_ArchFacts_Translate_L2_Loop arch_ArchFacts_Translate_L2_Pre arch_ArchFacts_Translate_L2_S1Top arch_ArchFacts_Translate_L2_Tail arch_ArchFacts_Translate_L2_TopAddr arch_ArchFacts_Translate_L2_TopFrame arch_ArchFacts_Translate_L2_TopFull arch_ArchFacts_Translate_PropsWalk arch_ArchFacts_Translate_WpDet arch_S3Fetch arch_S3Interrupt arch_S3ProfileOff missingSysValid modelFacts_Add_PairReads modelFacts_ForArch modelFacts_Kit_Memory_Security modelFacts_Model_EndOfDecode modelFacts_Model_LocFrame_Restore s3V2Top_Facts s3V2Top_Leaves step_S3ExecChain step_S3ExecSet step_S3MemHelpers step_S3SyncEnd step_S3Undef step_StepFacts step_UserEndFrame)
 @[expose] public noncomputable section
 set_option autoImplicit false
 
@@ -209,8 +211,8 @@ theorem w_s3RebuildR : ∀ {real : Type} [SailReal real] [SailReal.Laws real],
     ∃ (inv : InventoryWitnesses) (s t : State) (c : Cfg) (acc : AccessDescriptor) (w : BitVec 32)
       (sF : State) (b0 b1 b2 b3 : BitVec 8),
       Start real inv s c acc w sF ∧
-      FormAvoidsOkPL (@CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPT.scallPT)
-        CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPL.userPcall inv
+      FormAvoidsOkPL (@IsaWitness.Release.Export.CycleKeepsUserSplitPT.scallPT)
+        IsaWitness.Release.Export.CycleKeepsUserSplitPL.userPcall inv
         CertiFFI.Card.Rules.Release.Export.S3RebuildCfg.rebuildAvoid w ∧
       UserCycle real inv s t ∧ DataMemoryBacked (seeReset t) ∧
       NextWordFactsR inv (seeReset t) b0 b1 b2 b3 := by

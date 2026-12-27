@@ -5,6 +5,9 @@ public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.D2049.Sv
 public import CertiFFI.Card.Rules.Release.Export.S3RebuildFetchFrame
 /-! Joint witnesses for the instruction-frame route. The CT0 load gives a
 backed next word. The W11 add gives the descriptor and VA range facts. -/
+open IsaWitness.Release.Export.CycleKeepsUserSplitPL (userPcall)
+open IsaWitness.Release.Export.CycleKeepsUserSplitPT (retryScopePT runScopePT scallPT)
+open IsaWitness.Release.Export.S3Rebuild (Start)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.Evidence.Release.Export.D2049.AllocFrame
 open CertiFFI.Card.Rules.Release.Export

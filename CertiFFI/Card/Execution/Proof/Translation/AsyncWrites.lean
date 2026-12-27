@@ -3,6 +3,7 @@ module
 public import CertiFFI.Card.Execution.Proof.Translation.AsyncCode
 public import IsaWitness.Cycle.Export.InstructionFacts.Proof.User.Translation.AsyncDescWrites
 
+open IsaWitness.Release.Export.Proof.Translation (CodeBytesKept WalkBytesKept)
 @[expose] public noncomputable section
 
 /-! # User Lane L3A (M8): `AsyncWrites` — single-step and chained disjoint-write transport -/

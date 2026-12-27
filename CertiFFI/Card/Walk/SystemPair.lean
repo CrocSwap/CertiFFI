@@ -22,7 +22,7 @@ private theorem see (closed : ClosedWrites obs replayWrites) (eq : Agree obs r.r
       {r with regs := Register.SEE.set i r.regs} {a with regs := Register.SEE.set i a.regs} := by
   apply (RegPair.start (r := r) (a := a) replayWrites eq).update closed
     (g := fun _ => Register.SEE.set i) (fp := [.bInt .SEE])
-  · exact fun _ => CycleKeepsUser.seeSet_restore i
+  · exact fun _ => IsaWitness.Release.Export.CycleKeepsUser.seeSet_restore i
   · exact by decide +kernel
   · intro l hl
     obtain rfl := List.mem_singleton.mp hl

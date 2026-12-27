@@ -8,6 +8,9 @@ public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.TraceRun
 cycles from the trace's start ends at `pcs m` with `TInv M m` (`trace_prefix` at
 `trace_user_run`'s body). A summary's `Holds` uses it for the visited-PC clause.
 -/
+open IsaWitness.Release.Export.CycleKeepsUserSplitPL (userPcall)
+open IsaWitness.Release.Export.CycleKeepsUserSplitPT (scallPT)
+open IsaWitness.Release.Export.S3Rebuild (Start)
 @[expose] public section
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.UserView
 open IsaWitness.Std.Cycle.Proof CertiFFI.Card.Execution.Proof IsaWitness.Cycle.Proof.S3V2.SeeRetryInv

@@ -6,6 +6,7 @@ public import IsaWitness.ModelIface.Step.Export.UserPacCheck
 public import IsaWitness.ModelIface.Step.Export.C2
 public import CertiFFI.Card.Execution.Cycle.Export.FaultRun
 
+open IsaWitness.Release.Export.Proof.Effects (TakenRegs)
 open IsaWitness.Cycle.Proof.User.Faults
 open IsaWitness.Release.Export.UserEntry
 open IsaWitness.ModelIface.Step.S3DcVa IsaWitness.ModelIface.Step.S3Pac

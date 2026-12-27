@@ -3,6 +3,7 @@ module
 public import CertiFFI.Programs.Signer.Function.CTKernel.EC.DoubleBudget
 public import CertiFFI.Programs.Signer.Function.CTKernel.EC.TableSelect
 
+open IsaWitness.Release.Export.KitMem (Untagged)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.CTKernel.EC
 open CertiFFI.Card.Walk CertiFFI.Card.Walk.Region CertiFFI.Card.Walk.OpStep

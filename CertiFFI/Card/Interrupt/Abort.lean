@@ -16,8 +16,8 @@ open IsaWitness.ModelIface.Step.Export.ScalarLdpSupply
 open IsaWitness.Release.Export.FaultProjection
 open IsaWitness.Release.Export.TwoRunActionFrame
 open CertiFFI.Card.Rules.Release.Export
-attribute [local instance] SveV1Closed.step_StepFacts SveV1Closed.modelFacts_ForArch
-  SveV1Closed.step_S3SyncEnd SveV1Closed.step_UserEndFrame
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch
+  IsaWitness.Release.Export.SveV1Closed.step_S3SyncEnd IsaWitness.Release.Export.SveV1Closed.step_UserEndFrame
 set_option autoImplicit false
 set_option maxRecDepth 30000
 set_option maxHeartbeats 1800000
@@ -77,7 +77,7 @@ private theorem readFaultWalk {alt : Alt} {ac : IsaWitness.Std.Translate.Access}
       unfold memOf
       rw [bytes,← ee]
       exact congrFun (IsaWitness.ModelIface.Arch.ArchFacts.Memory.Internal.StorePair.Facts.memOf_applyUpdate
-        (hMF := SveV1Closed.modelFacts_ForArch) c.ee s.mem u) (y+j)
+        (hMF := IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch) c.ee s.mem u) (y+j)
 
 theorem finishDataAbort {flag : Bool} (h : AbortedAt s c acc flag v t) (mode : flag = true ∨ acc.write = false) (tables : Tables s)
     (host : c.regime = .Regime_EL20) (save : SaveFeatures s)
@@ -95,7 +95,7 @@ theorem finishDataAbort {flag : Bool} (h : AbortedAt s c acc flag v t) (mode : f
     intro q hq
     rw [bytes,mem]
     exact IsaWitness.ModelIface.Arch.ArchFacts.Memory.Internal.StorePair.Facts.applyUpdate_isSome
-      (hMF := SveV1Closed.modelFacts_ForArch) _ _ _ _ hq
+      (hMF := IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch) _ _ _ _ hq
   have walk : WalkFrame s t := by
     rcases mode with rfl | rd
     · exact walkOfNoStore (abortFrame ⟨ready,frame⟩ scope host data witness) tables present

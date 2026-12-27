@@ -19,6 +19,7 @@ card's entry data abstracted.
 entry, `CardEntryU`, the static `F`, `CardEntryS ∧ ResidentX`). `TrustV`, `TrustVP` and `TrustVL`
 are unchanged (row D-TRUSTV keeps its constant and hash).
 -/
+open IsaWitness.Std.UserView.Abi (Image)
 @[expose] public section
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.UserView
 open IsaWitness.Std.UserView.Abi OSWitness.Machine OSWitness.Contract OSWitness.Standard

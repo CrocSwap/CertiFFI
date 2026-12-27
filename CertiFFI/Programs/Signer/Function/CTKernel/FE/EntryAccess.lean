@@ -6,6 +6,7 @@ public import CertiFFI.Programs.Signer.Function.CTKernel.FE.Step
 /-! Permissions for a field call inside a larger stack allocation. The callee
 uses the bytes below its incoming SP. A caller may place 32-byte operands
 at any multiple of eight above that SP, including across pair boundaries. -/
+open IsaWitness.Release.Export.KitMem (InFoot)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.CTKernel.FE
 open CertiFFI.Card.Walk CertiFFI.Card.Walk.Region CertiFFI.Card.Walk.OpStep

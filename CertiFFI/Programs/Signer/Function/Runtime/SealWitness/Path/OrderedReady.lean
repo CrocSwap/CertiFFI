@@ -1,6 +1,8 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Card.Rules.Release.Export.ReadReadyViewTc
+open IsaWitness.Release.Export.ReadReadyView (MachineScope readReady_congr readReady_of_view unalignedReadOk_of_normal)
+open IsaWitness.Release.Export.SvebM1b (site_mem site_view)
 @[expose] public section
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof
 open IsaWitness.Std.Translate IsaWitness.Std.UserView IsaWitness.Std.Release
@@ -67,7 +69,7 @@ theorem orderedReady [IsaWitness.ModelIface.ModelFacts.ForArch]
   have rdU : ∀ x, el0ReadByte? U x = el0ReadByte? st x := fun x =>
     (IsaWitness.Cycle.Proof.User.Translation.el0ReadByte_of_cfg cst hmU x).symm
   have disU : IsaWitness.Cycle.Proof.User.Translation.ReadDescDisjoint U :=
-    (CertiFFI.Card.Execution.Memory.Translation.read_frame (fun x => (cst x).symm) hmU.symm).1 dis
+    (IsaWitness.Memory.Translation.read_frame (fun x => (cst x).symm) hmU.symm).1 dis
   have hbU : ∀ i < n, (el0ReadByte? U (va + BitVec.ofNat 64 i)).isSome := fun i hi => by
     rw [rdU, rd]; exact hb i hi
   have hnU : ∀ i < n, NormalLeaf U (va + BitVec.ofNat 64 i) := fun i hi c' hc' => by
@@ -87,7 +89,7 @@ theorem orderedReady [IsaWitness.ModelIface.ModelFacts.ForArch]
     simp [IsaWitness.Std.Mem.tmeFlag, hTme]
   have A : IsaWitness.Std.Mem.Store.DataLoadAcc (IsaWitness.Forms.Impl.Mem.accAcqRel0
       .MemOp_LOAD tc D U.regs) := ⟨Or.inl rfl, rfl, rfl, rfl, rfl, rfl⟩
-  have S : CertiFFI.Card.Rules.Release.Export.ReadReadyView.AccScope
+  have S : IsaWitness.Release.Export.ReadReadyView.AccScope
       (IsaWitness.Forms.Impl.Mem.accAcqRel0 .MemOp_LOAD tc D U.regs) :=
     ⟨eu.1.1.1.1.user.el0, hss, Or.inl rfl, htme, rfl, rfl, rfl, rfl, rfl⟩
   have M :

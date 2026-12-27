@@ -17,6 +17,8 @@ public import CertiFFI.Card.Rules.Release.Export.SvebRetAvoid
 `rebuildAvoid` only (it writes the BTYPE locations): `hav_ret` (`SvebM1b.formAvoidsOkPL_ret`), for
 `next_agree` across the RET cycle. -/
 
+open IsaWitness.Release.Export.CycleKeepsUserSplitPL (userPcall)
+open IsaWitness.Release.Export.CycleKeepsUserSplitPT (scallPT)
 @[expose] public section
 namespace CertiFFI.Programs.Signer.Function.Card.LessThanBit.Hav
 open Sail ArmFull IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof

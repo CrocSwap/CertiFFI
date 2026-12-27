@@ -32,7 +32,7 @@ CT0 witness state `stK true` (the closed `S3ProfileOff` facts: every profiling o
 from a debug-off user state). -/
 theorem setDataVA_low_witness :
     ∃ (va : BitVec 64) (s t : State), SPESetDataVirtualAddress va s = .ok () t := by
-  obtain ⟨t, h, -⟩ := CertiFFI.Card.Rules.Release.Export.SveV1Closed.arch_S3ProfileOff.profileOff
+  obtain ⟨t, h, -⟩ := IsaWitness.Release.Export.SveV1Closed.arch_S3ProfileOff.profileOff
     (CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbCt0Witness.stK true) (.speSetDataVA 0#64)
     (CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbCt0Witness.off true)
     (CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbCt0Witness.user true)

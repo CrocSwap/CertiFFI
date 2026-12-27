@@ -10,7 +10,7 @@ open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Translate IsaWitn
 open IsaWitness.ModelIface.Step.Export.PairRetrySupply IsaWitness.ModelIface.Step.Export.ScalarLdpSupply
 open IsaWitness.Release.Export.TwoRunCallNodes IsaWitness.Release.Export.TwoRunCallProfile
 open CertiFFI.Card.Rules.Release.Export
-attribute [local instance] SveV1Closed.step_StepFacts SveV1Closed.modelFacts_ForArch
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch
 set_option autoImplicit false
 set_option maxRecDepth 20000
 set_option maxHeartbeats 4000000
@@ -51,7 +51,7 @@ theorem CallFacts.bytePath (h : CallFacts P s c) (sp : SpanAt P v n al)
     rw [gpr]
     unfold runVal
     rw [IsaWitness.ModelIface.Arch.ArchFacts.LoadStore.Pair.Facts.bigEndian_run
-      (hMF := SveV1Closed.modelFacts_ForArch) s sc.execEL0 sc.aarch64 sc.noA32 sc.aa64el0,
+      (hMF := IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch) s sc.execEL0 sc.aarch64 sc.noA32 sc.aa64el0,
       h.controls.little]
   let valid := fun (_ : Nat) (r : Regs) (m : Std.ExtHashMap Nat (BitVec 8)) =>
     ∀ u : State, u.regs = r → u.mem = m → ReadPrefix s u
@@ -71,7 +71,7 @@ theorem CallFacts.bytePath (h : CallFacts P s c) (sp : SpanAt P v n al)
     (terminal := fun _ => ReadStop s c acc) (n := n) sc lr h.controls.memory
     (fun t frame =>
       IsaWitness.ModelIface.Arch.ArchFacts.Memory.Internal.MemReadCross.Facts.unalignedFaultsL_run
-        (hMF := SveV1Closed.modelFacts_ForArch) (u := t) sc lr ord h.controls.memory frame.1)
+        (hMF := IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch) (u := t) sc lr ord h.controls.memory frame.1)
     (by omega) pair mis crossing (by rw [gpr]; rfl) valid init byteAt lane
   rcases out with ⟨x, u, ok, _, pre, bytes⟩ | ⟨u, err, _, _, stop, _⟩
   · exact .inl ⟨x, u, ok, bytes little, pre u rfl rfl⟩

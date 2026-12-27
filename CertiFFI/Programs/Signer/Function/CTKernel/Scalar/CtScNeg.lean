@@ -389,7 +389,7 @@ private theorem step_0_15 (E : Env) (good : E.Safe)
   | 1 =>
     intro s hAt ⟨hL, hW, hx0, hx1, hx9, hFr⟩
     obtain ⟨hpc, cur⟩ := at_cursor hAt hmem hdet
-    have hbase : KitLdpPost.baseVal f1.Rn s.regs + LdpOffset.offset f1 = aPtr := by
+    have hbase : IsaWitness.Release.Export.KitLdpPost.baseVal f1.Rn s.regs + LdpOffset.offset f1 = aPtr := by
       rw [baseVal_gpr (by decide), show LdpOffset.offset f1 = 0#64 by decide]; simp [f1, hx1]
     have hg : PairGuard s (words 1) f1 a.d0 a.d1 :=
       ⟨by decide +kernel, by decide +kernel, rfl, by decide +kernel,
@@ -708,7 +708,7 @@ private theorem step_16_28 (E : Env) (good : E.Safe)
   | 16 =>
     intro s hAt ⟨hL, hW, hx0, hx1, hx8, hx9, hx11, hx12, hFr⟩
     obtain ⟨hpc, cur⟩ := at_cursor hAt hmem hdet
-    have hbase : KitLdpPost.baseVal f16.Rn s.regs + LdpOffset.offset f16 = aPtr + 16#64 := by
+    have hbase : IsaWitness.Release.Export.KitLdpPost.baseVal f16.Rn s.regs + LdpOffset.offset f16 = aPtr + 16#64 := by
       rw [baseVal_gpr (by decide), show LdpOffset.offset f16 = 16#64 by decide]; simp [f16, hx1]
     have hg : PairGuard s (words 16) f16 a.d2 a.d3 :=
       ⟨by decide +kernel, by decide +kernel, rfl, by decide +kernel,

@@ -10,6 +10,7 @@ public import CertiFFI.Programs.Signer.Function.CTKernel.Gen.CtFeSubBlocks
 `CtFeSubBlocks.{block0, block1}` with `FE.ClangBridge.sub_clang_eq` and `FE.Spec.feSub`
 via an abstract `ct_fe_norm` callee contract (`SubNormCalleeContract`). -/
 
+open IsaWitness.Release.Export.KitMem (InFoot Untagged)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.CTKernel.FE
 open CertiFFI.Math.Limbs4
@@ -32,7 +33,7 @@ open Sail ArmFull ArmFull.Functions
 set_option autoImplicit false
 set_option maxRecDepth 40000
 set_option maxHeartbeats 4000000
-attribute [local instance] SveV1Closed.step_StepFacts
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts
 
 /-! ### 1. Pure `patch` / `ReadOK` / `WriteNormalOK` helpers -/
 
@@ -1067,26 +1068,26 @@ theorem ct_fe_sub_contract (E : Env) (good : E.Safe) (hdet : FE.CodeDet E)
   have hfe37 : FeMemAt s37 rPtr uVal := by
     refine ⟨?_, ?_, ?_, ?_⟩
     · intro j hj
-      rw [← el0ReadByte_seeReset, hView37 _ (Untagged.of_lt (by have := hEnt.rWrite.low; simp only [BitVec.toNat_add, BitVec.toNat_ofNat]; omega))]
+      rw [← el0ReadByte_seeReset, hView37 _ (CertiFFI.Card.Rules.Release.Export.KitMem.Untagged.of_lt (by have := hEnt.rWrite.low; simp only [BitVec.toNat_add, BitVec.toNat_ofNat]; omega))]
       unfold block0_out; dsimp only; unfold b0_V_37; rw [haddr36]
       rw [sub_patch_miss (hR_disj j (by omega))]
       unfold b0_V_32; rw [haddr31, sub_patch_hit (by omega) (by decide)]
       rw [hsd _ 8#5 8 (by decide) (by decide), hsd _ 10#5 10 (by decide) (by decide), halg.2.1, halg.2.2.1, stpLE_extractLsb_lo _ _ hj]
     · intro j hj
       have ha8 := sub_off_add rPtr 8 j
-      rw [← el0ReadByte_seeReset, hView37 _ (Untagged.of_lt (by rw [ha8]; have := hEnt.rWrite.low; simp only [BitVec.toNat_add, BitVec.toNat_ofNat]; omega))]
+      rw [← el0ReadByte_seeReset, hView37 _ (CertiFFI.Card.Rules.Release.Export.KitMem.Untagged.of_lt (by rw [ha8]; have := hEnt.rWrite.low; simp only [BitVec.toNat_add, BitVec.toNat_ofNat]; omega))]
       unfold block0_out; dsimp only; unfold b0_V_37; rw [haddr36, ha8]
       rw [sub_patch_miss (hR_disj (8 + j) (by omega))]
       unfold b0_V_32; rw [haddr31, sub_patch_hit (by omega) (by decide)]
       rw [hsd _ 8#5 8 (by decide) (by decide), hsd _ 10#5 10 (by decide) (by decide), halg.2.1, halg.2.2.1, stpLE_extractLsb_hi _ _ hj]
     · intro j hj
-      rw [← el0ReadByte_seeReset, hView37 _ (Untagged.of_lt (by have := hEnt.rWrite.low; simp only [BitVec.toNat_add, BitVec.toNat_ofNat]; omega))]
+      rw [← el0ReadByte_seeReset, hView37 _ (CertiFFI.Card.Rules.Release.Export.KitMem.Untagged.of_lt (by have := hEnt.rWrite.low; simp only [BitVec.toNat_add, BitVec.toNat_ofNat]; omega))]
       unfold block0_out; dsimp only; unfold b0_V_37; rw [haddr36, sub_patch_hit (by omega) (by decide)]
       rw [hsd _ 11#5 11 (by decide) (by decide), hsd _ 8#5 8 (by decide) (by decide), halg.2.2.2.2.1, halg.2.2.2.2.2.1, stpLE_extractLsb_lo _ _ hj]
     · intro j hj
       have ha24 : rPtr + 24#64 + BitVec.ofNat 64 j = rPtr + 16#64 + BitVec.ofNat 64 (8 + j) := by
         rw [sub_off_add rPtr 24 j, sub_off_add rPtr 16 (8 + j), show 16 + (8 + j) = 24 + j by omega]
-      rw [← el0ReadByte_seeReset, hView37 _ (Untagged.of_lt (by have := hEnt.rWrite.low; simp only [BitVec.toNat_add, BitVec.toNat_ofNat]; omega))]
+      rw [← el0ReadByte_seeReset, hView37 _ (CertiFFI.Card.Rules.Release.Export.KitMem.Untagged.of_lt (by have := hEnt.rWrite.low; simp only [BitVec.toNat_add, BitVec.toNat_ofNat]; omega))]
       unfold block0_out; dsimp only; unfold b0_V_37; rw [haddr36, ha24, sub_patch_hit (by omega) (by decide)]
       rw [hsd _ 11#5 11 (by decide) (by decide), hsd _ 8#5 8 (by decide) (by decide), halg.2.2.2.2.1, halg.2.2.2.2.2.1, stpLE_extractLsb_hi _ _ hj]
   -- Saved x29, x30 on stack at s37
@@ -1096,7 +1097,7 @@ theorem ct_fe_sub_contract (E : Env) (good : E.Safe) (hdet : FE.CodeDet E)
     hEnt.disjRS j hj (by rcases h with ⟨i, hi, heq⟩; exact ⟨i, by omega, heq⟩)
   have hw29_37 : Word64At s37 sp1 s₀.regs.gpr[29] := by
     intro j hj
-    rw [← el0ReadByte_seeReset, hView37 _ (Untagged.of_lt (by have := hEnt.stk.low; simp only [BitVec.toNat_add, BitVec.toNat_ofNat]; omega))]
+    rw [← el0ReadByte_seeReset, hView37 _ (CertiFFI.Card.Rules.Release.Export.KitMem.Untagged.of_lt (by have := hEnt.stk.low; simp only [BitVec.toNat_add, BitVec.toNat_ofNat]; omega))]
     unfold block0_out; dsimp only; unfold b0_V_37; rw [haddr36, sub_patch_miss (hS_not_r16 j (by omega))]
     unfold b0_V_32; rw [haddr31, sub_patch_miss (hS_not_r0 j (by omega))]
     unfold b0_V_1; rw [sub_stpPre_off, sub_patch_hit (by omega) (by decide)]
@@ -1104,7 +1105,7 @@ theorem ct_fe_sub_contract (E : Env) (good : E.Safe) (hdet : FE.CodeDet E)
   have hw30_37 : Word64At s37 (sp1 + 8#64) s₀.regs.gpr[30] := by
     intro j hj
     have ha8 := sub_off_add sp1 8 j
-    rw [← el0ReadByte_seeReset, hView37 _ (Untagged.of_lt (by rw [ha8]; have := hEnt.stk.low; simp only [BitVec.toNat_add, BitVec.toNat_ofNat]; omega))]
+    rw [← el0ReadByte_seeReset, hView37 _ (CertiFFI.Card.Rules.Release.Export.KitMem.Untagged.of_lt (by rw [ha8]; have := hEnt.stk.low; simp only [BitVec.toNat_add, BitVec.toNat_ofNat]; omega))]
     unfold block0_out; dsimp only; unfold b0_V_37; rw [haddr36, ha8, sub_patch_miss (hS_not_r16 (8 + j) (by omega))]
     unfold b0_V_32; rw [haddr31, sub_patch_miss (hS_not_r0 (8 + j) (by omega))]
     unfold b0_V_1; rw [sub_stpPre_off, sub_patch_hit (by omega) (by decide)]
@@ -1197,10 +1198,10 @@ theorem ct_fe_sub_contract (E : Env) (good : E.Safe) (hdet : FE.CodeDet E)
     rRead := hRRead38.carry hWalk39
     rWrite := hRWrite38.carry hWalk39
     res := ⟨
-      fun j hj => by rw [hViewEq _ (Untagged.of_lt (by simp only [BitVec.toNat_add, BitVec.toNat_ofNat]; omega))]; exact hFe38'.1 j hj,
-      fun j hj => by rw [hViewEq _ (Untagged.of_lt (by simp only [BitVec.toNat_add, BitVec.toNat_ofNat]; omega))]; exact hFe38'.2.1 j hj,
-      fun j hj => by rw [hViewEq _ (Untagged.of_lt (by simp only [BitVec.toNat_add, BitVec.toNat_ofNat]; omega))]; exact hFe38'.2.2.1 j hj,
-      fun j hj => by rw [hViewEq _ (Untagged.of_lt (by simp only [BitVec.toNat_add, BitVec.toNat_ofNat]; omega))]; exact hFe38'.2.2.2 j hj⟩
+      fun j hj => by rw [hViewEq _ (CertiFFI.Card.Rules.Release.Export.KitMem.Untagged.of_lt (by simp only [BitVec.toNat_add, BitVec.toNat_ofNat]; omega))]; exact hFe38'.1 j hj,
+      fun j hj => by rw [hViewEq _ (CertiFFI.Card.Rules.Release.Export.KitMem.Untagged.of_lt (by simp only [BitVec.toNat_add, BitVec.toNat_ofNat]; omega))]; exact hFe38'.2.1 j hj,
+      fun j hj => by rw [hViewEq _ (CertiFFI.Card.Rules.Release.Export.KitMem.Untagged.of_lt (by simp only [BitVec.toNat_add, BitVec.toNat_ofNat]; omega))]; exact hFe38'.2.2.1 j hj,
+      fun j hj => by rw [hViewEq _ (CertiFFI.Card.Rules.Release.Export.KitMem.Untagged.of_lt (by simp only [BitVec.toNat_add, BitVec.toNat_ofNat]; omega))]; exact hFe38'.2.2.2 j hj⟩
     memFrame := fun q hlo hnotR hnotS => by
       rw [hViewEq q hlo, hFrame38 q hlo hnotR hnotS]
   }

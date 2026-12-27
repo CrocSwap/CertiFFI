@@ -15,6 +15,8 @@ import IsaWitness.ModelIface.Arch.Export.UserEntryFlags
 import IsaWitness.ModelIface.Step.Export.S3Undef
 
 public noncomputable section
+open IsaWitness.Release.Export.Access (AccessExit CheckedAccess TrapProjection)
+open IsaWitness.Release.Export.Faults (availableEL2)
 open IsaWitness.Release
 open IsaWitness.Release.Export.UserAccess
 open Sail ArmFull ArmFull.Functions
@@ -88,7 +90,7 @@ theorem trapProjection : TrapProjection := by
 
 theorem checkAdvSimd_actual {W : Footprint} {x : State} {p : Prog} (h : AccessExit W x p) :
     AccessExit W x (IsaWitness.Forms.Impl.SimdAccess.checkAdvSimd p) :=
-  AccessExit.checkAdvSimd trapProjection h
+  IsaWitness.Release.Export.Access.AccessExit.checkAdvSimd trapProjection h
 
 
 theorem checkedFpImm_actual : CheckedAccess formsFpImm := checkedFpImm trapProjection

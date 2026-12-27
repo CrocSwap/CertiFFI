@@ -23,7 +23,7 @@ open CertiFFI.Card.Rules.Release.Export.CardNoRetry
 open CertiFFI.Card.Rules.Release.Export.CardProgress
 open CertiFFI.Card.Rules.Release.Export.CardRegArm
 open CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPLWitness
-open CertiFFI.Card.Rules.Release.Export.S3Rebuild.Start
+open IsaWitness.Release.Export.S3Rebuild.Start
 open CertiFFI.Card.Rules.Release.Export.S3RebuildStartW11
 open CertiFFI.Card.Rules.Release.Export.SveV1Closed
 open CertiFFI.Card.Rules.Release.Export.SvebM1b
@@ -40,25 +40,25 @@ open CertiFFI.Card.Rules.Release.Export.S3Rebuild CertiFFI.Card.Rules.Release.Ex
 open CertiFFI.Card.Rules.Release.Export.CardW11
 open CertiFFI.Card.Tests.State.W11
 open Sail ArmFull ArmFull.Functions
-attribute [local instance] CertiFFI.Card.Rules.Release.Export.SveV1Closed.modelFacts_ForArch
-attribute [local instance] CertiFFI.Card.Rules.Release.Export.SveV1Closed.modelFacts_Kit_Memory_Security
-attribute [local instance] CertiFFI.Card.Rules.Release.Export.SveV1Closed.arch_ArchFacts_Translate
-attribute [local instance] CertiFFI.Card.Rules.Release.Export.SveV1Closed.arch_ArchFacts_Translate_PropsWalk
-attribute [local instance] CertiFFI.Card.Rules.Release.Export.SveV1Closed.arch_ArchFacts_Fetch_FetchWord
-attribute [local instance] CertiFFI.Card.Rules.Release.Export.SveV1Closed.step_S3ExecSet
-attribute [local instance] CertiFFI.Card.Rules.Release.Export.SveV1Closed.step_S3ExecChain
-attribute [local instance] CertiFFI.Card.Rules.Release.Export.SveV1Closed.step_S3MemHelpers
-attribute [local instance] CertiFFI.Card.Rules.Release.Export.SveV1Closed.arch_S3Fetch
-attribute [local instance] CertiFFI.Card.Rules.Release.Export.SveV1Closed.modelFacts_Add_PairReads
-attribute [local instance] CertiFFI.Card.Rules.Release.Export.SveV1Closed.s3V2Top_Leaves
-attribute [local instance] CertiFFI.Card.Rules.Release.Export.SveV1Closed.arch_ArchFacts_Exception_RestoreAlg
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_Kit_Memory_Security
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Translate
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Translate_PropsWalk
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Fetch_FetchWord
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_S3ExecSet
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_S3ExecChain
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_S3MemHelpers
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_S3Fetch
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_Add_PairReads
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.s3V2Top_Leaves
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Exception_RestoreAlg
 attribute [local instance]
-  CertiFFI.Card.Rules.Release.Export.SveV1Closed.arch_ArchFacts_Exception_RestoreCompose
+  IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Exception_RestoreCompose
 attribute [local instance]
-  CertiFFI.Card.Rules.Release.Export.SveV1Closed.arch_ArchFacts_Exception_RestoreComposeMono
-attribute [local instance] CertiFFI.Card.Rules.Release.Export.SveV1Closed.arch_S3Interrupt
-attribute [local instance] CertiFFI.Card.Rules.Release.Export.SveV1Closed.step_S3SyncEnd
-attribute [local instance] CertiFFI.Card.Rules.Release.Export.SveV1Closed.step_StepFacts
+  IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Exception_RestoreComposeMono
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_S3Interrupt
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_S3SyncEnd
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts
 
 /-- The closed S3 V2 facts at `fullInventory`. -/
 theorem s3Facts :
@@ -317,17 +317,17 @@ theorem w_progress_of_codeG :
     Bool.true))))))))))))))))) := by
   intro real _ _
   obtain ⟨c, acc, H, hcs, wr, hS, hq, hfw, sc, hok⟩ := w11Facts real
-  haveI := CertiFFI.Card.Rules.Release.Export.SveV1Closed.missingSysValid
-  have hc : IsaWitness.Forms.Export.Inventory.canon CertiFFI.Card.Rules.Release.Export.SveV1Closed.I0
+  haveI := IsaWitness.Release.Export.SveV1Closed.missingSysValid
+  have hc : IsaWitness.Forms.Export.Inventory.canon IsaWitness.Release.Export.SveV1Closed.I0
       CertiFFI.Card.Rules.Release.Export.SveV1Closed.hI0 =
         IsaWitness.Release.Export.FormInventory.fullInventory :=
-    CertiFFI.Card.Rules.Release.Export.SvebM1b.canon_eq_full _ _
+    IsaWitness.Release.Export.SvebM1b.canon_eq_full _ _
   rw [← hc] at H
-  exact ⟨_, _, CertiFFI.Card.Rules.Release.Export.SveV1Closed.I0,
+  exact ⟨_, _, IsaWitness.Release.Export.SveV1Closed.I0,
     CertiFFI.Card.Rules.Release.Export.SveV1Closed.hI0,
-    CertiFFI.Card.Rules.Release.Export.SveV1Closed.missingSysValid, inferInstance, inferInstance,
+    IsaWitness.Release.Export.SveV1Closed.missingSysValid, inferInstance, inferInstance,
     inferInstance, inferInstance, inferInstance, inferInstance, inferInstance, inferInstance,
-    inferInstance, CertiFFI.Card.Rules.Release.Export.SveV1Closed.s3V2Top_Facts, _, _, c, acc, H, hcs,
+    inferInstance, IsaWitness.Release.Export.SveV1Closed.s3V2Top_Facts, _, _, c, acc, H, hcs,
     wr, hS, hq, _, hfw, sc, hok, CertiFFI.Card.Rules.Release.Export.CardNoRetry.nonRaiser_w11⟩
 
 /-- D2049 joint witness of `CardJoinKit.userCycle_of_run`:
@@ -386,18 +386,18 @@ theorem w_userCycle_of_run :
     (Eq t.regs.PSTATE.EL (BitVec.ofNat 2 0))))))))))))))))) := by
   intro real _ _
   obtain ⟨c, acc, H, hcs, wr, hS, hq, hfw, sc, hok⟩ := w11Facts real
-  haveI := CertiFFI.Card.Rules.Release.Export.SveV1Closed.missingSysValid
-  have hc : IsaWitness.Forms.Export.Inventory.canon CertiFFI.Card.Rules.Release.Export.SveV1Closed.I0
+  haveI := IsaWitness.Release.Export.SveV1Closed.missingSysValid
+  have hc : IsaWitness.Forms.Export.Inventory.canon IsaWitness.Release.Export.SveV1Closed.I0
       CertiFFI.Card.Rules.Release.Export.SveV1Closed.hI0 =
         IsaWitness.Release.Export.FormInventory.fullInventory :=
-    CertiFFI.Card.Rules.Release.Export.SvebM1b.canon_eq_full _ _
+    IsaWitness.Release.Export.SvebM1b.canon_eq_full _ _
   rw [← hc] at H
   obtain ⟨t, hrun, hel⟩ := run_w11 real
-  exact ⟨_, _, CertiFFI.Card.Rules.Release.Export.SveV1Closed.I0,
+  exact ⟨_, _, IsaWitness.Release.Export.SveV1Closed.I0,
     CertiFFI.Card.Rules.Release.Export.SveV1Closed.hI0,
-    CertiFFI.Card.Rules.Release.Export.SveV1Closed.missingSysValid, inferInstance, inferInstance,
+    IsaWitness.Release.Export.SveV1Closed.missingSysValid, inferInstance, inferInstance,
     inferInstance, inferInstance, inferInstance, inferInstance, inferInstance, inferInstance,
-    CertiFFI.Card.Rules.Release.Export.SveV1Closed.s3V2Top_Facts, _, c, acc, _, t, H, hcs, wr, hS, _,
+    IsaWitness.Release.Export.SveV1Closed.s3V2Top_Facts, _, c, acc, _, t, H, hcs, wr, hS, _,
     hfw, sc, CertiFFI.Card.Rules.Release.Export.CardNoRetry.nonRaiser_w11, hrun, hel⟩
 
 end CertiFFI.Card.Rules.Release.Export.D2049.SvebKit25

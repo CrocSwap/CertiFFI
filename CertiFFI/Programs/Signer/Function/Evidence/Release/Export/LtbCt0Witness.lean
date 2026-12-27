@@ -29,6 +29,7 @@ which is not Linux-realistic (real keys are not in text pages; the label is PA-g
 legal); it shows CT0's entry relation non-vacuous, not that a
 scope state runs the card's 35 cycles (a separate run-existence fact).
 -/
+open IsaWitness.Release.Export.Assumptions (ChipPremises)
 open Sail ArmFull ArmFull.Functions IsaWitness.Std IsaWitness.Std.UserView
 open IsaWitness.ModelIface.Model
 open IsaWitness.Std.Translate IsaWitness.Std.Cycle IsaWitness.Std.Release

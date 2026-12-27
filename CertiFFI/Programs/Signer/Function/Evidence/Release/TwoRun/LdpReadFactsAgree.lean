@@ -49,8 +49,8 @@ theorem ldpScope_of_agree {pubMem : Nat → Prop} {va : BitVec 64} {s t : State}
     (hde : _get_EDSCR_Type_HDE (Register._EDSCR.get t.regs) = 0#1)
     (h : LdpScope pubMem va s) : LdpScope pubMem va t := by
   letI : IsaWitness.ModelIface.Step.StepFacts := IsaWitness.Std.SveV1.stepSupplier
-  letI := CertiFFI.Card.Rules.Release.Export.SveV1Closed.arch_ArchFacts_Translate
-  letI := CertiFFI.Card.Rules.Release.Export.SveV1Closed.step_S3MemHelpers
+  letI := IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Translate
+  letI := IsaWitness.Release.Export.SveV1Closed.step_S3MemHelpers
   obtain ⟨c, hc⟩ := cfg_of_ldpScope h
   obtain ⟨hL, hacc, hp⟩ := h
   have hmo : memOf t = memOf s := by unfold memOf; rw [hm]
@@ -84,7 +84,7 @@ theorem ldpScope_of_agree {pubMem : Nat → Prop} {va : BitVec 64} {s t : State}
   · rw [show Register.__tlb_enabled.get t.regs = Register.__tlb_enabled.get s.regs from
       (IsaWitness.Std.agree_bBool hag .__tlb_enabled (by decide +kernel)).symm]
     exact hL.tlbOff
-  · letI := CertiFFI.Card.Rules.Release.Export.SveV1Closed.modelFacts_Kit_Memory_Security
+  · letI := IsaWitness.Release.Export.SveV1Closed.modelFacts_Kit_Memory_Security
     have hsc : Register.SCTLR_EL2.get t.regs = Register.SCTLR_EL2.get s.regs :=
       (IsaWitness.Std.agree_b64 hag .SCTLR_EL2 (by decide +kernel)).symm
     have hsec := security0_nonSecure' hns

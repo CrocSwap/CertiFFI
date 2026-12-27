@@ -26,7 +26,7 @@ open CertiFFI.Programs.Signer.Runtime.Seal.Evidence.Join
 set_option autoImplicit false
 set_option maxRecDepth 40000
 set_option maxHeartbeats 3500000
-attribute [local instance] SveV1Closed.step_StepFacts
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts
 variable (i : Fin 2)
 
 theorem reset : seeReset (state i) = state i := by
@@ -149,7 +149,7 @@ theorem resident : CtSignResident layout args (state i) := by
 
 open CertiFFI.Card.Entry
 open CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary
-attribute [local instance] SveV1Closed.modelFacts_ForArch
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch
 
 theorem walks : FetchBackedScope (ctCodeScope layout) (seeReset (state i)) := by
   rw [reset]

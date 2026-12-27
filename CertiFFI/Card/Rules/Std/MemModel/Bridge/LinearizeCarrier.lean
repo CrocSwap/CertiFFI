@@ -1,9 +1,12 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import IsaWitness.Release.Export.MemModelLinearizeCarrier
 public import CertiFFI.Card.Rules.Std.MemModel.Bridge.RunTrace
 public import IsaWitness.Std.MemModel.Bridge.Export.InstructionData.ExecIface
 public import IsaWitness.Std.MemModel.Bridge.Export.InstructionFacts.ExecIface
 public import CertiFFI.Card.Rules.Std.MemModel.Interface.Run
+open IsaWitness.Std.MemModel.Bridge (RunStep RunTrace)
+open IsaWitness.Std.MemModel.Bridge.RunStep (atomic cycle)
 public section
 /-!
 # Option B (B3): Linearization carrier bijection, metadata agreement, and `rf` transport
@@ -30,20 +33,6 @@ namespace CertiFFI.Card.Rules.Std.MemModel.Bridge
 open IsaWitness.Std.MemModel IsaWitness.Std.MemModel.Bridge
 set_option autoImplicit false
 open IsaWitness.Std.MemModel.Bridge.Thread
-
-/-- Convert a bridge `RunAgent` to `Conformance.AtomicAgent`. -/
-@[expose] def RunAgent.toIface : RunAgent → Conformance.AtomicAgent
-  | .os => .os
-  | .env => .env
-
-/-- Convert a bridge `RunStep` to `Conformance.HwRunStep`. -/
-@[expose] def RunStep.toIface : RunStep → Conformance.HwRunStep
-  | .cycle x => .cycle (Bridge.toIface x)
-  | .atomic who ws => .atomic who.toIface ws
-
-/-- Convert a bridge `RunTrace` to `Conformance.HwRunTrace`. -/
-@[expose] def RunTrace.toIface (R : RunTrace) : Conformance.HwRunTrace :=
-  ⟨memFn R.init, R.steps.map RunStep.toIface⟩
 
 /-! ## `bytesOfLog` metadata invariance -/
 
@@ -276,16 +265,16 @@ theorem locateStep_of_offset : ∀ (ss : List RunStep) (i : Fin ss.length)
 
 /-- Map a step index of `R.toIface` to the corresponding step index of `R`. -/
 @[expose] def stepFinOf (R : RunTrace) (i : Fin R.toIface.steps.length) : Fin R.steps.length :=
-  ⟨i.val, by simpa [RunTrace.toIface] using i.isLt⟩
+  ⟨i.val, by simpa [IsaWitness.Std.MemModel.Bridge.RunTrace.toIface] using i.isLt⟩
 
 /-- Map a step index of `R` to the corresponding step index of `R.toIface`. -/
 @[expose] def stepFinTo (R : RunTrace) (i : Fin R.steps.length) : Fin R.toIface.steps.length :=
-  ⟨i.val, by simp [RunTrace.toIface]⟩
+  ⟨i.val, by simp [IsaWitness.Std.MemModel.Bridge.RunTrace.toIface]⟩
 
 theorem toIface_step_get (R : RunTrace) (i : Fin R.toIface.steps.length) :
     R.toIface.steps[i] = (R.steps[stepFinOf R i]).toIface := by
-  change (R.steps.map RunStep.toIface)[i.val]'(by simpa [RunTrace.toIface] using i.isLt) =
-    (R.steps[i.val]'(by simpa [RunTrace.toIface] using i.isLt)).toIface
+  change (R.steps.map IsaWitness.Std.MemModel.Bridge.RunStep.toIface)[i.val]'(by simpa [IsaWitness.Std.MemModel.Bridge.RunTrace.toIface] using i.isLt) =
+    (R.steps[i.val]'(by simpa [IsaWitness.Std.MemModel.Bridge.RunTrace.toIface] using i.isLt)).toIface
   exact List.getElem_map _
 
 /-- Extract the local index of a step event of `R.toIface`. -/
@@ -331,7 +320,7 @@ theorem fromRunEv_toRunEv (R : RunTrace) (e : BEv (runBs R)) :
       change idx.val < (runObsList R).length
       rw [← runObsList_length R]; exact idx.isLt
     let r := locateStep R.steps idx.val hp
-    have hcast : ∀ {a b : Conformance.HwRunStep} (h : a = b) (v : b.evType),
+    have hcast : ∀ {a b : IsaWitness.Std.MemModel.Conformance.HwRunStep} (h : a = b) (v : b.evType),
         h ▸ (h.symm ▸ v) = v := fun h _ => by cases h; rfl
     have hloc : localIdxOf R.steps[stepFinOf R (stepFinTo R r.1)]
         (toIface_step_get R (stepFinTo R r.1) ▸ (toIface_step_get R (stepFinTo R r.1)).symm ▸
@@ -493,13 +482,13 @@ theorem runBs_at_step (R : RunTrace) (i : Fin R.steps.length) :
 
 /-! ## Event metadata agreement between `runBaseEv R.toIface` and `evOfT` on `asTrace R` -/
 
-private theorem stepBaseEv_cast (n : Nat) {s1 s2 : Conformance.HwRunStep} (h : s1 = s2)
+private theorem stepBaseEv_cast (n : Nat) {s1 s2 : IsaWitness.Std.MemModel.Conformance.HwRunStep} (h : s1 = s2)
     (x : s1.evType) :
     Conformance.stepBaseEv n s1 x = Conformance.stepBaseEv n s2 (h ▸ x) := by
   cases h; rfl
 
 private theorem localIdxOf_cast {s1 s2 : RunStep} (h : s1 = s2) (x : s1.toIface.evType) :
-    (localIdxOf s1 x).val = (localIdxOf s2 (congrArg RunStep.toIface h ▸ x)).val := by
+    (localIdxOf s1 x).val = (localIdxOf s2 (congrArg IsaWitness.Std.MemModel.Bridge.RunStep.toIface h ▸ x)).val := by
   cases h; rfl
 
 private theorem stepBaseEv_agree_aux (R : RunTrace) (i : Fin R.toIface.steps.length)
@@ -549,7 +538,7 @@ private theorem stepBaseEv_agree_aux (R : RunTrace) (i : Fin R.toIface.steps.len
             ⟨k.val, by rw [hst]; simp [stepObsList]⟩⟩ : Fin (runBs R).length)] =
           (bytesOfLog armCls c.log (memAt R i.val) acc' inst')[k.val]'hk_len := hki
       dsimp only
-      simp only [hloc_val, Conformance.stepBaseEv, RunStep.toIface, evOfT, hki']
+      simp only [hloc_val, Conformance.stepBaseEv, IsaWitness.Std.MemModel.Bridge.RunStep.toIface, evOfT, hki']
       rcases hmeta with ⟨hw_eq, ha_eq, hv_eq⟩
       by_cases hw : c.bs[k.val].isWrite = true
       · have hw1 : (bytesOfLog armCls c.log (memAt R i.val) acc' inst')[k.val].isWrite = true :=
@@ -571,7 +560,7 @@ private theorem stepBaseEv_agree_aux (R : RunTrace) (i : Fin R.toIface.steps.len
         (bytesOfLog armCls (atomicLog ws) (memAt R i.val) acc' inst')[y.val]'(by
           rw [bytesOfLog_atomicLog_length]; exact y.isLt) := hki
     dsimp only
-    simp [Conformance.stepBaseEv, RunStep.toIface, localIdxOf, evOfT, hki', hat.1, hat.2.1,
+    simp [Conformance.stepBaseEv, IsaWitness.Std.MemModel.Bridge.RunStep.toIface, localIdxOf, evOfT, hki', hat.1, hat.2.1,
       hat.2.2, Event.isW, Event.isR]; exact ⟨rfl, rfl⟩
 
 /-- Exact event metadata agreement between `Conformance.runBaseEv R.toIface e` and the linearized
@@ -584,7 +573,7 @@ theorem runBaseEv_agree (R : RunTrace) (e : Conformance.RunEv R.toIface) :
     evM.loc = evL.loc ∧ evM.size = 1 ∧ evM.val = evL.val := by
   cases e with
   | init a =>
-    simp [Conformance.runBaseEv, RunTrace.toIface, fromRunEv, evOfT, Event.isW, Event.isR]
+    simp [Conformance.runBaseEv, IsaWitness.Std.MemModel.Bridge.RunTrace.toIface, fromRunEv, evOfT, Event.isW, Event.isR]
   | step i x =>
     obtain ⟨acc', inst', hget⟩ := runBs_at_step R (stepFinOf R i)
     have hbase : Conformance.runBaseEv R.toIface (.step i x) =

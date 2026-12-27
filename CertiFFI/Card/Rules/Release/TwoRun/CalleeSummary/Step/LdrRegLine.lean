@@ -98,7 +98,7 @@ theorem regLoadArm
         (hshape d' hd' c' hc') sX hb0 hpure
         (fun _ st t => t.regs = st.regs)
         (fun st D h1 h2 => by
-          obtain ⟨v, t, hrun, hpost⟩ := KitLoad.plannedReadU_run (hr0 st D h1 h2)
+          obtain ⟨v, t, hrun, hpost⟩ := IsaWitness.Release.Export.KitLoad.plannedReadU_run (hr0 st D h1 h2)
           exact ⟨v, t, hrun, (hpost.1 : t.regs = st.regs)⟩)
     refine ⟨t, hok, ?_⟩
     rw [hr, CardMemArm.loadRegs_el, hPv, est]

@@ -4,6 +4,7 @@ public import CertiFFI.Card.Execution.Release.Export.Faults
 
 /-! # User L2 (M9) Fault order for the 16 VectorArith forms. -/
 
+open IsaWitness.Release.Export.Faults (CheckedFaults)
 open IsaWitness.Std IsaWitness.Forms.Impl.Forms
 namespace CertiFFI.Card.Execution.Release.Export.Faults
 set_option autoImplicit false
@@ -29,32 +30,32 @@ def formsVectorArith : List Form :=
 
 theorem checkedVectorArith : CheckedFaults formsVectorArith := by
   refine
-    CheckedFaults.of_data VectorArithmetic.AbsScalar.data rfl ?_ <|
-    CheckedFaults.of_data VectorArithmetic.AbsVector.data rfl ?_ <|
-    CheckedFaults.of_data VectorArithmetic.NegScalar.data rfl ?_ <|
-    CheckedFaults.of_data VectorArithmetic.NegVector.data rfl ?_ <|
-    CheckedFaults.of_data VectorArithmetic.AddScalar.data rfl ?_ <|
-    CheckedFaults.of_data VectorArithmetic.AddVector.data rfl ?_ <|
-    CheckedFaults.of_data VectorArithmetic.SubScalar.data rfl ?_ <|
-    CheckedFaults.of_data VectorArithmetic.SubVector.data rfl ?_ <|
-    CheckedFaults.of_data VectorArithmetic.Cls.data rfl ?_ <|
-    CheckedFaults.of_data VectorArithmetic.Clz.data rfl ?_ <|
-    CheckedFaults.of_data VectorArithmetic.CmgeZeroScalar.data rfl ?_ <|
-    CheckedFaults.of_data VectorArithmetic.Cnt.data rfl ?_ <|
-    CheckedFaults.of_data VectorArithmetic.Rbit.data rfl ?_ <|
-    CheckedFaults.of_data VectorArithmetic.Rev16.data rfl ?_ <|
-    CheckedFaults.of_data VectorArithmetic.Rev32.data rfl ?_ <|
-    CheckedFaults.of_data VectorArithmetic.Rev64.data rfl ?_ <|
-    CheckedFaults.nil
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data VectorArithmetic.AbsScalar.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data VectorArithmetic.AbsVector.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data VectorArithmetic.NegScalar.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data VectorArithmetic.NegVector.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data VectorArithmetic.AddScalar.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data VectorArithmetic.AddVector.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data VectorArithmetic.SubScalar.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data VectorArithmetic.SubVector.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data VectorArithmetic.Cls.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data VectorArithmetic.Clz.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data VectorArithmetic.CmgeZeroScalar.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data VectorArithmetic.Cnt.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data VectorArithmetic.Rbit.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data VectorArithmetic.Rev16.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data VectorArithmetic.Rev32.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data VectorArithmetic.Rev64.data rfl ?_ <|
+    IsaWitness.Release.Export.Faults.CheckedFaults.nil
   all_goals
     refine ⟨by decide +kernel, ?_⟩
-    first | apply FaultOrder.cases | apply FaultOrder.fieldCases
+    first | apply IsaWitness.Release.Export.Faults.FaultOrder.cases | apply CertiFFI.Card.Execution.Release.Export.Faults.FaultOrder.fieldCases
     intro x
     first
-    | apply FaultOrder.vector
-    | apply FaultOrder.guarded
-      · apply FaultOrder.vector
-      · exact FaultOrder.fail
+    | apply IsaWitness.Release.Export.Faults.FaultOrder.vector
+    | apply CertiFFI.Card.Execution.Release.Export.Faults.FaultOrder.guarded
+      · apply IsaWitness.Release.Export.Faults.FaultOrder.vector
+      · exact IsaWitness.Release.Export.Faults.FaultOrder.fail
 
 end
 end CertiFFI.Card.Execution.Release.Export.Faults

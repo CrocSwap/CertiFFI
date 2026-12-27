@@ -4,6 +4,8 @@ public import CertiFFI.Card.Rules.Release.Export.KitStpExact
 public import CertiFFI.Card.Rules.Release.Export.KitTwoRunStep
 
 /-! Exact state at the paired load, including the occurrence counters of the prefix. -/
+open IsaWitness.Release.Export.KitLdpPost (baseVal)
+open IsaWitness.Release.Export.SvebM1b (run_peek run_setRegs run_test)
 @[expose] public noncomputable section
 open CertiFFI.Card.Rules.Release.Export.KitLdpPost
 open CertiFFI.Card.Rules.Release.Export.SvebM1b

@@ -3,6 +3,7 @@ module
 import IsaWitness.ModelIface.Arch.Export.InstructionFacts.Memory.Internal.MemReadPair
 public import CertiFFI.Card.Execution.Release.Export.HalfProgress
 
+open IsaWitness.Std.Leak.StoreLoop (progress start)
 @[expose] public noncomputable section
 open IsaWitness
 open IsaWitness.Std

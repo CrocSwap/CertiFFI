@@ -4,6 +4,7 @@ public import CertiFFI.Card.Execution.Release.Export.StructureCase
 public import CertiFFI.Card.Execution.Release.Export.FullCensus
 public import CertiFFI.Card.Execution.Cycle.Export.SimdStructL5BP1
 
+open IsaWitness.Release.Export.Faults (FaultArg FaultOrder)
 @[expose] public noncomputable section
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Forms
 open IsaWitness.Forms.Impl IsaWitness.Forms.Impl.LdstKit
@@ -39,20 +40,20 @@ theorem base (rn : BitVec 5) {k : BitVec 64 → Prog} (h : ∀ b, FaultOrder (k 
     FaultOrder (baseProg rn k) := by
   unfold baseProg
   split
-  · exact FaultOrder.closed.bump (skip (FaultOrder.closed.test
-      (FaultOrder.call (fun _ h => h) (fun _ => trivial) (fun _ => peek h)) (peek h)))
+  · exact IsaWitness.Release.Export.Faults.FaultOrder.closed.bump (skip (IsaWitness.Release.Export.Faults.FaultOrder.closed.test
+      (IsaWitness.Release.Export.Faults.FaultOrder.call (fun _ h => h) (fun _ => trivial) (fun _ => peek h)) (peek h)))
   · exact peek h
 
 theorem start (sites : List Nat) (rn : BitVec 5) (tag : Bool)
     {k : AccessDescriptor → BitVec 64 → Prog} (next : ∀ acc addr, FaultOrder (k acc addr)) :
     FaultOrder (structureBaseProg sites false rn tag k) :=
-  FaultOrder.adv (FaultOrder.closed.bumps sites
-    (FaultOrder.choice fun _ => skip (peek fun acc => base rn (next acc))))
+  IsaWitness.Release.Export.Faults.FaultOrder.adv (IsaWitness.Release.Export.Faults.FaultOrder.closed.bumps sites
+    (IsaWitness.Release.Export.Faults.FaultOrder.choice fun _ => skip (peek fun acc => base rn (next acc))))
 
 theorem store (sz : StructureSize) (e : Nat) (rt : Fin 32) (addr : BitVec 64)
     (acc : AccessDescriptor) {k : Prog} (h : FaultOrder k) :
     FaultOrder (storeStructureLane sz e rt addr acc k) :=
-  peek fun _ => FaultOrder.call (fun _ h => h) (fun _ => trivial) (fun _ => h)
+  peek fun _ => IsaWitness.Release.Export.Faults.FaultOrder.call (fun _ h => h) (fun _ => trivial) (fun _ => h)
 
 theorem single (f : SingleStructureFormat false) (rn : BitVec 5)
     (post : Option (BitVec 5)) (rt : Fin 32) :

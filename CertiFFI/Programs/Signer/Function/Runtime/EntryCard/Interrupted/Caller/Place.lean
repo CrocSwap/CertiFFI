@@ -10,6 +10,7 @@ public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.Interrupted.Pa
 /-! The interrupted instruction inside the callee: what the state there has in common with the start, and
 the real return that goes back to it. -/
 
+open IsaWitness.Release.Export.CycleKeepsUser (agree_comp agree_seeReset)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Runtime.EntryCard.Interrupted.Caller
 section Place
@@ -25,9 +26,9 @@ open CertiFFI.Card.Walk CertiFFI.Card.Walk.Region
 open CertiFFI.Programs.Signer.Runtime.Seal CertiFFI.Programs.Signer.Runtime.Seal.ArchWitness
 open CertiFFI.Programs.Signer.Runtime.EntryCard
 open CertiFFI.Programs.Signer.Runtime.EntryCard.Interrupted.Caller.HandlerRun (userR landed spsr)
-attribute [local instance] SveV1Closed.step_StepFacts SveV1Closed.modelFacts_ForArch
-attribute [local instance] SveV1Closed.step_S3MemHelpers SveV1.stepSupplier
-attribute [local instance] SveV1Closed.modelFacts_Model_LocFrame_Restore
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_S3MemHelpers SveV1.stepSupplier
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_Model_LocFrame_Restore
 set_option autoImplicit false
 set_option maxRecDepth 40000
 set_option maxHeartbeats 2000000
@@ -171,7 +172,7 @@ open CertiFFI.Programs.Signer.Runtime.Seal
 open CertiFFI.Programs.Signer.Runtime.EntryCard
 open CertiFFI.Programs.Signer.Runtime.EntryCard.Interrupted.Caller.HandlerRun (landed Runs)
 set_option autoImplicit false
-attribute [local instance] SveV1Closed.step_StepFacts
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts
 set_option maxRecDepth 40000
 set_option maxHeartbeats 1000000
 
@@ -189,16 +190,16 @@ def Apart (v : VA) : Prop := v.toNat < 0x70000000
 theorem unwritten {v : VA} (far : Apart v) : ¬ TagClosed env.writes v := by
   rintro ⟨y, ⟨j, hj, rfl⟩, tag⟩
   unfold Apart at far
-  have clear : ∀ w : VA, w.toNat < 2^55 → KitMem.untag w = w := by
+  have clear : ∀ w : VA, w.toNat < 2^55 → IsaWitness.Release.Export.KitMem.untag w = w := by
     intro w hw
     apply BitVec.eq_of_toNat_eq
-    unfold KitMem.untag
+    unfold IsaWitness.Release.Export.KitMem.untag
     rw [BitVec.toNat_and, show (0x00ffffffffffffff#64).toNat = 2^56 - 1 from rfl,
       Nat.and_two_pow_sub_one_eq_mod, Nat.mod_eq_of_lt (by omega)]
   have l : low.toNat = 0x7000efe0 := by decide +kernel
   have sum : (low + BitVec.ofNat 64 j).toNat = low.toNat + j := by
     rw [BitVec.toNat_add, BitVec.toNat_ofNat]; omega
-  unfold KitMem.TagEq at tag
+  unfold IsaWitness.Release.Export.KitMem.TagEq at tag
   rw [clear v (by omega), clear _ (by omega)] at tag
   rw [tag, sum] at far
   omega
@@ -278,8 +279,8 @@ theorem reached (r : Run env m sC x) (profile : MachineProfile sC x) (at_ : x.re
   have a := r.agree
   rw [sC_reset] at a
   have e := r.extra
-  exact ⟨CycleKeepsUser.agree_comp a
-    (flip (CycleKeepsUser.agree_seeReset (ls := S3RebuildCfg.rebuildLocs) (by decide +kernel) x)), profile,
+  exact ⟨IsaWitness.Release.Export.CycleKeepsUser.agree_comp a
+    (flip (IsaWitness.Release.Export.CycleKeepsUser.agree_seeReset (ls := S3RebuildCfg.rebuildLocs) (by decide +kernel) x)), profile,
     ⟨e.1, e.2.2.2.1, e.2.2.2.2⟩, r.vec, at_, e.2.1.trans (by rw [regs0]; rfl),
     e.2.2.1.trans (by rw [regs0]; rfl), btype, flags.1, flags.2.1, flags.2.2.1, flags.2.2.2⟩
 

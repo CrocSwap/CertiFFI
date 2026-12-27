@@ -8,7 +8,7 @@ open CertiFFI.Card.Interrupt CertiFFI.Card.Rules.Release.Export
 open OSWitness.Machine IsaWitness.Std IsaWitness.Std.Cycle
 open IsaWitness.Forms.Impl.Forms IsaWitness.Forms.Impl.Forms.LoadStore
 open IsaWitness.Forms.Impl.LdstKit (storeData)
-attribute [local instance] SveV1Closed.step_StepFacts
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts
 set_option autoImplicit false
 
 /-- Keep the stack update and the two stored lanes under one symbolic snapshot. -/

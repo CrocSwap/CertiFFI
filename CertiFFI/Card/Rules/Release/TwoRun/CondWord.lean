@@ -89,7 +89,7 @@ theorem direct_decode_post {real : Type} [SailReal real] [SailReal.Laws real]
     (hs : I s) :
     ∃ t, (__DecodeA64 (real := real) pc (d.encode x) : SailM Unit) s =
       .ok () t ∧ I t := by
-  haveI := CertiFFI.Card.Rules.Release.Export.SveV1Closed.arch_S3ProfileOff
+  haveI := IsaWitness.Release.Export.SveV1Closed.arch_S3ProfileOff
   haveI := IsaWitness.Std.SveV1.stepSupplier
   have prof := (inv.prof s hs).1
   refine btiStep_post_at (E := spec.exec) (see := form.seeIndex)

@@ -1,6 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Card.Rules.Std.MemModel.Bridge.LinearizeOb
+open IsaWitness.Std.MemModel.Bridge (RunTrace)
 public section
 /-!
 # Option B (B5): Per-cycle `obs_chain` from `ConformsRunV2B`
@@ -70,8 +71,8 @@ theorem obs_chain_cycle {v : Variant} (R : RunTrace)
     (hr : Conformance.RealizesRunV2 v R.toIface ex)
     (hc : Cat.Consistent v ex)
     (hbb : Conformance.BlocksAtBoundaries v R.toIface ex)
-    (hcov : ∀ x, RunStep.cycle x ∈ R.steps → ∀ e ∈ x.log, Covered armCls e)
-    (hrange : ∀ x, RunStep.cycle x ∈ R.steps → ∀ e ∈ x.log, InRange e)
+    (hcov : ∀ x, IsaWitness.Std.MemModel.Bridge.RunStep.cycle x ∈ R.steps → ∀ e ∈ x.log, Covered armCls e)
+    (hrange : ∀ x, IsaWitness.Std.MemModel.Bridge.RunStep.cycle x ∈ R.steps → ∀ e ∈ x.log, InRange e)
     (i : Nat) (x : HwTrace) (hst : R.steps[i]? = some (.cycle x)) :
     (bytesOfLog armCls x.log (memAt R i) 0 0).map rv = obsList x := by
   have hi : i < R.steps.length := Nat.lt_of_not_ge fun hge => by
@@ -120,11 +121,11 @@ theorem obs_chain_cycle {v : Variant} (R : RunTrace)
 plus `Covered armCls` / `InRange` on cycle logs) implies whole-run and per-cycle
 observation-equals-replay from `memAt R i`. -/
 theorem obs_chain_of_conformsRunV2B (C : ChipMemConfig)
-    (ExecutesRun : Conformance.HwRunTrace → Prop)
+    (ExecutesRun : IsaWitness.Std.MemModel.Conformance.HwRunTrace → Prop)
     (hconf : Conformance.ConformsRunV2B C ExecutesRun)
     (R : RunTrace) (hR : ExecutesRun R.toIface)
-    (hcov : ∀ x, RunStep.cycle x ∈ R.steps → ∀ e ∈ x.log, Covered armCls e)
-    (hrange : ∀ x, RunStep.cycle x ∈ R.steps → ∀ e ∈ x.log, InRange e) :
+    (hcov : ∀ x, IsaWitness.Std.MemModel.Bridge.RunStep.cycle x ∈ R.steps → ∀ e ∈ x.log, Covered armCls e)
+    (hrange : ∀ x, IsaWitness.Std.MemModel.Bridge.RunStep.cycle x ∈ R.steps → ∀ e ∈ x.log, InRange e) :
     (asTrace R).bs.map rv = obsList (asTrace R) ∧
       ∀ (i : Nat) (x : HwTrace), R.steps[i]? = some (.cycle x) →
         (bytesOfLog armCls x.log (memAt R i) 0 0).map rv = obsList x := by
@@ -138,11 +139,11 @@ theorem obs_chain_of_conformsRunV2B (C : ChipMemConfig)
 `p` from `{s0 with mem := memAt R i}` matches the hardware run (ending with `memAt R (i + 1)`)
 and logs `x.log`. -/
 theorem run_userCycleSCRun_at_memAt {α : Type} (p : M α) (hp : ReadLogged p)
-    (C : ChipMemConfig) (ExecutesRun : Conformance.HwRunTrace → Prop)
+    (C : ChipMemConfig) (ExecutesRun : IsaWitness.Std.MemModel.Conformance.HwRunTrace → Prop)
     (hconf : Conformance.ConformsRunV2B C ExecutesRun)
     (R : RunTrace) (hR : ExecutesRun R.toIface)
-    (hcov : ∀ x, RunStep.cycle x ∈ R.steps → ∀ e ∈ x.log, Covered armCls e)
-    (hrange : ∀ x, RunStep.cycle x ∈ R.steps → ∀ e ∈ x.log, InRange e)
+    (hcov : ∀ x, IsaWitness.Std.MemModel.Bridge.RunStep.cycle x ∈ R.steps → ∀ e ∈ x.log, Covered armCls e)
+    (hrange : ∀ x, IsaWitness.Std.MemModel.Bridge.RunStep.cycle x ∈ R.steps → ∀ e ∈ x.log, InRange e)
     (i : Nat) (x : HwTrace) (hst : R.steps[i]? = some (.cycle x))
     (s0 : St) (m' : Mem)
     (hlog : newEvents {s0 with mem := m'} (p {s0 with mem := m'}) = x.log)

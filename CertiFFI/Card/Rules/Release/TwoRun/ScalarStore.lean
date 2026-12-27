@@ -5,6 +5,7 @@ public import CertiFFI.Card.Rules.Release.TwoRun.StoreFrame
 public import CertiFFI.Card.Rules.Release.Export.KitStoreExact
 
 /-! Exact execution of unsigned-offset scalar stores, including the state entering the memory call. -/
+open IsaWitness.Release.Export.SvebM1b (run_setRegs run_test)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Rules.Release.TwoRun.ScalarStore
 open IsaWitness.Release.TwoRun
@@ -17,8 +18,8 @@ open IsaWitness.Cycle.Proof.User IsaWitness.Cycle.Proof.S3V2.SeeRetryInv
 set_option autoImplicit false
 set_option maxHeartbeats 1400000
 set_option maxRecDepth 20000
-attribute [local instance] SveV1Closed.step_StepFacts SveV1Closed.modelFacts_ForArch
-attribute [local instance] SveV1Closed.modelFacts_Add_PairReads
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_Add_PairReads
 
 
 open IsaWitness.Forms

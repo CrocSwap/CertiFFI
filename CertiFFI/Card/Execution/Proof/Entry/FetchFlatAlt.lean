@@ -3,6 +3,7 @@ module
 public import CertiFFI.Card.Execution.Assumptions.Premises
 public import CertiFFI.Card.Execution.Proof.WordFromFlat
 
+open IsaWitness.Release.Export.Assumptions (RunPremises)
 @[expose] public noncomputable section
 open Sail ArmFull IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.UserView
 open IsaWitness.Std.Translate IsaWitness.Std.Release IsaWitness.Cycle.Proof.User

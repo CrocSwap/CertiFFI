@@ -27,8 +27,8 @@ set_option maxRecDepth 20000
 set_option maxHeartbeats 2000000
 abbrev goalPC : VA := compPC
 
-attribute [local instance] SveV1Closed.step_StepFacts SveV1Closed.modelFacts_ForArch
-attribute [local instance] SveV1Closed.arch_ArchFacts_Translate_PropsWalk
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Translate_PropsWalk
 
 /-- The state `s` with the byte at physical address `q` set to `b`. -/
 @[expose] noncomputable def poke (s : State) (q : Nat) (b : BitVec 8) : State :=
@@ -54,7 +54,7 @@ theorem poke_hop {s : State} (backed : DataMemoryBacked s) {va : BitVec 64} {q :
     obtain ⟨at', nG, gp, alts⟩ := IsaWitness.Cycle.Proof.User.Translation.okResult_some w
     refine ⟨?_, fun v => poke_cfg s q b v⟩
     exact IsaWitness.Std.Cycle.Proof.S3V2Surge.takenInv_store' backed
-      (S3RebuildMem.takenInv_refl s) hc rfl rfl (by rw [alts]; exact List.mem_singleton_self _)
+      (IsaWitness.Release.Export.S3RebuildMem.takenInv_refl s) hc rfl rfl (by rw [alts]; exact List.mem_singleton_self _)
       rfl (n := 1) b (fun i hi => by omega) rfl rfl
 
 
@@ -340,8 +340,8 @@ theorem sysPoke {s t : State} {base pa pb : BitVec 64} (sys : CardEntryS base pa
   have tr {P : State → Prop} (h : P s) (k : ∀ u v : State, u.regs = v.regs → P u → P v) : P t :=
     k s t regs.symm h
   refine ⟨hop.rdd sys.rdd,
-    fun i hi _ => SvebLeafFlags.normalLeaf_of_taken hop.1 hop.2 (sys.leafA i hi (rdA i hi)),
-    fun i hi _ => SvebLeafFlags.normalLeaf_of_taken hop.1 hop.2 (sys.leafB i hi (rdB i hi)),
+    fun i hi _ => IsaWitness.Release.Export.SvebLeafFlags.normalLeaf_of_taken hop.1 hop.2 (sys.leafA i hi (rdA i hi)),
+    fun i hi _ => IsaWitness.Release.Export.SvebLeafFlags.normalLeaf_of_taken hop.1 hop.2 (sys.leafB i hi (rdB i hi)),
     ?_, G.host, G.chip, G.os, G.run, G.cfgScope, G.emu, G.user, G.cfg0,
     by rw [rr]; exact sys.btypeNext, by rw [regs]; exact sys.feat, by rw [regs]; exact sys.featOff,
     by rw [regs]; exact sys.tlb, by rw [regs]; exact sys.a64⟩

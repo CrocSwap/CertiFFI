@@ -107,7 +107,7 @@ theorem fetchPrefix_ok {pubMem : Nat → Prop} {t : State} {b0 b1 b2 b3 : BitVec
     ∃ f u, (userFetchAddr >>= fun pc =>
       (__FetchInstr pc : SailM (__InstrEnc × BitVec 32))) t = .ok f u := by
   haveI := IsaWitness.Std.SveV1.stepSupplier
-  have ha := userFetchAddr_run' (hF := CertiFFI.Card.Rules.Release.Export.SveV1Closed.arch_S3Fetch) t
+  have ha := userFetchAddr_run' (hF := IsaWitness.Release.Export.SveV1Closed.arch_S3Fetch) t
     hr.a64
   have hr1 := CertiFFI.Card.Rules.Release.TwoRun.FetchPre.fetchReady_fetchAddrSet hr
   have hc1 := codeAtPC_fetchAddr hc
@@ -117,7 +117,7 @@ theorem fetchPrefix_ok {pubMem : Nat → Prop} {t : State} {b0 b1 b2 b3 : BitVec
     ⟨hr1.el0, hr1.a64, hr1.legal, hr1.aligned, hr1.ssOff, acc, c, hacc,
       inScope_of_fetchInstrRegs_none hin⟩
   obtain ⟨u, hu⟩ := IsaWitness.ModelIface.Arch.S3Fetch.Facts.s4_fetchInstr_mapped
-    (self := CertiFFI.Card.Rules.Release.Export.SveV1Closed.arch_S3Fetch) _ hsc _ (fetchWord_of_code hc1)
+    (self := IsaWitness.Release.Export.SveV1Closed.arch_S3Fetch) _ hsc _ (fetchWord_of_code hc1)
   refine ⟨(.__A64, codeWord b0 b1 b2 b3), u, ?_⟩
   simp only [bind, EStateM.bind, ha]
   exact hu
@@ -140,7 +140,7 @@ theorem userMid_eq (w : BitVec 32) {u : State}
     (h : Register.__emulator_termination_opcode.get u.regs = none) :
     userMid .__A64 w u = EStateM.bind (PMUEvent PMU_EVENT_INST_SPEC) (fun _ v =>
       SPEPreExecution () (midState w v (midCond v))) u := by
-  haveI := CertiFFI.Card.Rules.Release.Export.SveV1Closed.modelFacts_ForArch
+  haveI := IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch
   exact userMid_run' w u h
 
 /-- **(2a) decode and execute.** With debug off, a state whose `__DecodeA64` of `w` at its PC

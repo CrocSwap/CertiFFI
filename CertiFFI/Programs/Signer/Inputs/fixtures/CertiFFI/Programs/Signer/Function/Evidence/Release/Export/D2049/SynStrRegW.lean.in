@@ -13,7 +13,7 @@ public import CertiFFI.Card.Rules.Release.Export.LineCert.LdstReg
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof
 open IsaWitness.Std.Release CertiFFI.Card.Rules.Release.Export.S3Rebuild
 open CertiFFI.Card.Rules.Release.Export.S3RebuildStart
-open CertiFFI.Card.Rules.Release.Export.SveV1Closed
+open CertiFFI.Card.Rules.Release.Export.SveV1Closed IsaWitness.Release.Export.SveV1Closed
 open CertiFFI.Programs.Signer.Function.Evidence.Release.Export.D2049.LineCertS3 (WithS3Facts s4F cclF pnsF)
 open CertiFFI.Card.Rules.Release.Export.LineCert
     (SingleMode SingleCase storeSingleProg siteStoreSingle offsetAt Ready)
@@ -86,13 +86,13 @@ private abbrev mode : SingleMode := .reg 2#5 (IsaWitness.Forms.Impl.Forms.AddSub
 
 private theorem hcanon0 : ∀ f W, IsaWitness.Release.Export.FormInventory.fullInventory f = some W →
     (IsaWitness.Forms.Export.Inventory.canon I0 hI0) f = some W := fun f W h => by
-  rw [SvebM1b.canon_eq_full I0 hI0]; exact h
+  rw [IsaWitness.Release.Export.SvebM1b.canon_eq_full I0 hI0]; exact h
 
 private theorem offsetSite {canon inv : InventoryWitnesses} {c : Translate.Cfg}
     {acc : AccessDescriptor} (H : S3HypFullG canon inv SynStrReg.stS c acc) :
     offsetAt mode strW seeW 0x60#64 SynStrReg.stS := by
   intro s0 ⟨sF, drawn, reach⟩
-  obtain ⟨-, -, hg⟩ := SvebM1b.site_view cclF s4F H reach SynStrReg.readDescDisjoint
+  obtain ⟨-, -, hg⟩ := IsaWitness.Release.Export.SvebM1b.site_view cclF s4F H reach SynStrReg.readDescDisjoint
     (st := { s0 with regs := Register.SEE.set seeW s0.regs }) rfl rfl
   unfold SingleMode.offset mode
   unfold IsaWitness.Forms.Impl.Forms.AddSubShift.rd64
@@ -122,12 +122,12 @@ private theorem siteW {canon inv : InventoryWitnesses} {c : Translate.Cfg}
   intro s0 ⟨sF, drawn, reach⟩
   refine ⟨SvebM1b.site_bti s4F _ H reach SynStrReg.btype, (fun h => absurd h (by decide)), ?_⟩
   intro st D hr hm
-  obtain ⟨-, -, hg⟩ := SvebM1b.site_view cclF s4F H reach SynStrReg.readDescDisjoint hr hm
+  obtain ⟨-, -, hg⟩ := IsaWitness.Release.Export.SvebM1b.site_view cclF s4F H reach SynStrReg.readDescDisjoint hr hm
   have hIn : IsaWitness.Std.Translate.InScope SynStrReg.stS SynStrReg.stS.regs._PC acc c := by
     cases H.tr <;> assumption
   have hnu := SynStrRegArm.hnuW hIn.cfg H.hacc
-  have hbase : KitLdpPost.baseVal 0#5 st.regs + mode.delta 0x60#64 = 0x160#64 := by
-    simp only [KitLdpPost.baseVal, show (0#5).toNat ≠ 31 by decide, ite_false,
+  have hbase : IsaWitness.Release.Export.KitLdpPost.baseVal 0#5 st.regs + mode.delta 0x60#64 = 0x160#64 := by
+    simp only [IsaWitness.Release.Export.KitLdpPost.baseVal, show (0#5).toNat ≠ 31 by decide, ite_false,
       IsaWitness.Forms.Impl.Forms.AddSubShift.rd64]
     rw [hg]
     decide +kernel
@@ -226,7 +226,7 @@ theorem w_armStoreSingle : ∀ {real : Type} [SailReal real] [SailReal.Laws real
   fun {real} _ _ => by
     obtain ⟨c, acc, sF, B⟩ := SynStrRegArm.startW real
     have H := B.H
-    rw [SynStrReg.seeReset_stS, ← SvebM1b.canon_eq_full I0 hI0] at H
+    rw [SynStrReg.seeReset_stS, ← IsaWitness.Release.Export.SvebM1b.canon_eq_full I0 hI0] at H
     exact ⟨_, _, I0, hI0, missingSysValid, modelFacts_ForArch, withS3Facts ⟨step_S3Undef,
       arch_S3ProfileOff, step_StepFacts, IsaWitness.Release.Export.FormInventory.fullInventory, s4F,
       hcanon0, SynStrReg.stS, c, acc, H,

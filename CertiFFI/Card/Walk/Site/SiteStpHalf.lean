@@ -4,6 +4,7 @@ public import CertiFFI.Card.Walk.Site.StpOffHalf
 public import CertiFFI.Card.Walk.Site.SitesC3
 public import CertiFFI.Card.Rules.Release.Export.WriteReadyNormalAF
 
+open IsaWitness.Release.Export.SvebM1b (reachFetchHyp site_mem site_view)
 @[expose] public section
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.UserView
 open IsaWitness.Std.Cycle.Proof CertiFFI.Card.Execution.Proof IsaWitness.Cycle.Proof.S3V2.SeeRetryInv
@@ -79,13 +80,13 @@ theorem siteStpOffHalf_of_view {canon : InventoryWitnesses} {u : State} {c : Tra
     (sep : IsaWitness.Cycle.Proof.User.Translation.ReadDescDisjoint u)
     (hspA : x.Rn.toNat = 31 →
       (u.regs.SP_EL0 != ArmFull.Functions.Align_bits u.regs.SP_EL0 16) = false)
-    (hw : ∀ i < 16, (el0Write? u (KitLdpPost.baseVal x.Rn u.regs +
+    (hw : ∀ i < 16, (el0Write? u (IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn u.regs +
       IsaWitness.Forms.Impl.Forms.LoadStore.StpOffset.offset x + BitVec.ofNat 64 i)).isSome)
-    (hn : ∀ i < 16, ReadReadyView.NormalLeaf u (KitLdpPost.baseVal x.Rn u.regs +
+    (hn : ∀ i < 16, ReadReadyView.NormalLeaf u (IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn u.regs +
       IsaWitness.Forms.Impl.Forms.LoadStore.StpOffset.offset x + BitVec.ofNat 64 i))
-    (hal : isAligned (KitLdpPost.baseVal x.Rn u.regs +
+    (hal : isAligned (IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn u.regs +
       IsaWitness.Forms.Impl.Forms.LoadStore.StpOffset.offset x) 8 = true)
-    (hlow : (KitLdpPost.baseVal x.Rn u.regs +
+    (hlow : (IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn u.regs +
       IsaWitness.Forms.Impl.Forms.LoadStore.StpOffset.offset x).toNat + 16 ≤ 2 ^ 55) :
     siteStpOffHalf w x u := by
   haveI : IsaWitness.ModelIface.Arch.ArchFacts.Memory.Internal.StorePair.Facts :=
@@ -101,12 +102,12 @@ theorem siteStpOffHalf_of_view {canon : InventoryWitnesses} {u : State} {c : Tra
       s0.regs).SP_EL0 = s0.regs.SP_EL0 from rfl, hsp, hspA h31, Bool.and_false]
   · obtain ⟨-, -, hg⟩ := site_view hCL hS4 H reach sep hr hm
     have hspt : st.regs.SP_EL0 = u.regs.SP_EL0 := by rw [hr]; exact hsp
-    have hbase : KitLdpPost.baseVal x.Rn st.regs = KitLdpPost.baseVal x.Rn u.regs :=
+    have hbase : IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn st.regs = IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn u.regs :=
       KitLdpPost.baseVal_congr x.Rn hg hspt
     have h16 : IsaWitness.Forms.Impl.LdstKit.pbytes2 64 = 16 := by decide
     rw [hbase, h16]
     exact ⟨store_writeReady_normal_af hCL hS4 H reach hr hm hw
-      (fun i hi => SvebLeafFlags.normalLeaf_site hCL hS4 H reach hr hm (hn i hi))
+      (fun i hi => IsaWitness.Release.Export.SvebLeafFlags.normalLeaf_site hCL hS4 H reach hr hm (hn i hi))
       (by decide) (pair := true) (fun _ => Or.inr rfl) hlow _ D, hal⟩
 
 end SitesC3

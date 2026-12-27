@@ -117,7 +117,7 @@ theorem ct_sc_is_zero_contract (E : Env) (good : E.Safe)
     intro s hAt hInv
     obtain ⟨hpc, cur⟩ := at_cursor hAt hmem hdet
     obtain ⟨hL, hx0, hFr⟩ := hInv
-    have hbase : KitLdpPost.baseVal f0.Rn s.regs + LdpOffset.offset f0 = ptr := by
+    have hbase : IsaWitness.Release.Export.KitLdpPost.baseVal f0.Rn s.regs + LdpOffset.offset f0 = ptr := by
       rw [baseVal_gpr (by decide), show LdpOffset.offset f0 = 0#64 by decide]; simp [f0, hx0]
     have hg : PairGuard s (words 0) f0 a.d0 a.d1 :=
       ⟨by decide +kernel, by decide +kernel, rfl, by decide +kernel,
@@ -136,7 +136,7 @@ theorem ct_sc_is_zero_contract (E : Env) (good : E.Safe)
     intro s hAt hInv
     obtain ⟨hpc, cur⟩ := at_cursor hAt hmem hdet
     obtain ⟨hL, hx0, hx8, hx9, hFr⟩ := hInv
-    have hbase : KitLdpPost.baseVal f1.Rn s.regs + LdpOffset.offset f1 = ptr + 16#64 := by
+    have hbase : IsaWitness.Release.Export.KitLdpPost.baseVal f1.Rn s.regs + LdpOffset.offset f1 = ptr + 16#64 := by
       rw [baseVal_gpr (by decide), show LdpOffset.offset f1 = 16#64 by decide]; simp [f1, hx0]
     have hg : PairGuard s (words 1) f1 a.d2 a.d3 :=
       ⟨by decide +kernel, by decide +kernel, rfl, by decide +kernel,

@@ -17,7 +17,7 @@ open IsaWitness.Forms.Impl.Forms.LoadStore
 open IsaWitness.Forms.Impl.LdstKit (dbytes pbytes2 storeData loadVal)
 open CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step
 set_option autoImplicit false
-attribute [local instance] SveV1Closed.step_StepFacts
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts
 
 theorem stepOffsetLoadTimed {E : Env} (good : E.Safe) (det : CodeDet E.code)
     {pc nextPC : BitVec 64} {w nextW : BitVec 32}

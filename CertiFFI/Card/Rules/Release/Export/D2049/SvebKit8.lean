@@ -14,13 +14,16 @@ The `S3Rebuild.Start` / `UserCycle` rows at the concrete readable start `W11.st`
 word check over `rebuildAvoid ++ btLocs` (`formAvoidsOkPL_of_checkL`, decided by the kernel)
 with `hti` from `hti_of_s3`.
 -/
+open IsaWitness.Release.Export.CycleKeepsUserSplitPL (userPcall)
+open IsaWitness.Release.Export.CycleKeepsUserSplitPT (scallPT)
+open IsaWitness.Release.Export.S3Rebuild (Start)
 @[expose] public noncomputable section
 open IsaWitness.Release.Export.FormInventory
 open CertiFFI.Card.Rules.Release.Export.CardW11
 open CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPL
 open CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPT
 open CertiFFI.Card.Rules.Release.Export.S3Rebuild
-open CertiFFI.Card.Rules.Release.Export.S3Rebuild.Start
+open IsaWitness.Release.Export.S3Rebuild.Start
 open CertiFFI.Card.Rules.Release.Export.S3RebuildCfg
 open CertiFFI.Card.Rules.Release.Export.S3RebuildStartW11
 open CertiFFI.Card.Rules.Release.Export.SvebM1b
@@ -34,10 +37,10 @@ open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof IsaWitness.S
 open IsaWitness.ModelIface.Model IsaWitness.Std.Translate IsaWitness.Std.Release
 open CertiFFI.Card.Tests.State.W11 CertiFFI.Card.Rules.Release.Export.CodeFetchView
 open IsaWitness.Release.Export.FormInventory (fullInventory)
-open CertiFFI.Card.Rules.Release.Export.S3Rebuild (Start)
+open IsaWitness.Release.Export.S3Rebuild (Start)
 open CertiFFI.Card.Rules.Release.Export.S3RebuildCfg (rebuildAvoid)
-open CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPT (scallPT)
-open CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPL (userPcall)
+open IsaWitness.Release.Export.CycleKeepsUserSplitPT (scallPT)
+open IsaWitness.Release.Export.CycleKeepsUserSplitPL (userPcall)
 
 local instance : IsaWitness.ModelIface.Step.StepFacts := IsaWitness.Std.SveV1.stepSupplier
 local instance : IsaWitness.Cycle.Proof.S3V2Top.Leaves := IsaWitness.Release.s3V2Leaves_of_remaining
@@ -54,7 +57,7 @@ theorem av_bt : FormAvoidsOkPL @scallPT userPcall fullInventory
     (rebuildAvoid ++ CertiFFI.Card.Rules.Release.Export.SvebM1b.btLocs)
     (codeWord 0x00#8 0x00#8 0x00#8 0x91#8) := by
   rw [hw]
-  exact CertiFFI.Card.Rules.Release.Export.SvebM1b.formAvoidsOkPL_of_checkL (by decide +kernel)
+  exact IsaWitness.Release.Export.SvebM1b.formAvoidsOkPL_of_checkL (by decide +kernel)
     (CertiFFI.Card.Rules.Release.Export.SvebM1b.calls_of_btiL (by decide +kernel))
 
 theorem eret : (codeWord 0x00#8 0x00#8 0x00#8 0x91#8).extractLsb' 12 20 ≠

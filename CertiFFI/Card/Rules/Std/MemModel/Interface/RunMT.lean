@@ -30,6 +30,7 @@ OS/environment agents to N user threads sharing one candidate execution:
   (stage C3), so the obs-chain proof is stated once over it.
 -/
 
+open IsaWitness.Std.MemModel.Conformance (HwRunTrace)
 namespace CertiFFI.Card.Rules.Std.MemModel.Conformance
 open IsaWitness.Std.MemModel IsaWitness.Std.MemModel.Conformance
 

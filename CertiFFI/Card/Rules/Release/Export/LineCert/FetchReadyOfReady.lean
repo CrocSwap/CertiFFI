@@ -52,7 +52,7 @@ theorem cfgAt_fetchInstrRegs_none (u : State) (va : BitVec 64) :
     Translate.cfgAt
       { u with regs := IsaWitness.ModelIface.Step.TwoRun.fetchInstrRegs u.regs none } va =
       Translate.cfgAt u va := by
-  haveI := CertiFFI.Card.Rules.Release.Export.SveV1Closed.step_StepFacts
+  haveI := IsaWitness.Release.Export.SveV1Closed.step_StepFacts
   exact (CertiFFI.Card.Rules.Release.TwoRun.cfgAt_eq_of_walkRegsEqHDE_closed
     (walkRegsEqHDE_of_walkRegsEq (walkRegsEq_fetchInstrRegs_none u.regs)) va).symm
 
@@ -135,8 +135,8 @@ theorem fetchReady_of_s3 {canon inv : InventoryWitnesses} {u : State} {c : Trans
     (hreg : ∀ c' : Translate.Cfg, Translate.cfgAt u u.regs._PC = some c' →
       c'.regime = .Regime_EL20) :
     IsaWitness.Release.TwoRun.FetchReady pubMem u := by
-  haveI := CertiFFI.Card.Rules.Release.Export.SveV1Closed.step_StepFacts
-  haveI := CertiFFI.Card.Rules.Release.Export.SveV1Closed.arch_S3Fetch
+  haveI := IsaWitness.Release.Export.SveV1Closed.step_StepFacts
+  haveI := IsaWitness.Release.Export.SveV1Closed.arch_S3Fetch
   have hscope : Translate.InScope u u.regs._PC acc c := by
     cases H.tr with
     | mapped hI _ _ => exact hI

@@ -10,6 +10,7 @@ public import CertiFFI.Programs.Signer.Function.CTKernel.FE.Static
 supports full `r = a` aliasing and disjoint `r, a`). Joins generated `CtFeCmovWalk.walk_run`
 with `FE.ClangBridge.cmov_clang_eq` and `FE.Spec.FeMemAt`. -/
 
+open IsaWitness.Release.Export.KitMem (InFoot)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.CTKernel.FE
 open CertiFFI.Math.Limbs4
@@ -33,7 +34,7 @@ open Sail ArmFull ArmFull.Functions
 set_option autoImplicit false
 set_option maxRecDepth 40000
 set_option maxHeartbeats 4000000
-attribute [local instance] SveV1Closed.step_StepFacts SveV1Closed.modelFacts_ForArch
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch
 
 private theorem cmov_checked : (List.range count).all (checks listing) = true := by
   decide +kernel
@@ -171,7 +172,7 @@ private theorem cmov_loadView {E : Env} {pc : BitVec 64} {w : BitVec 32} {s : St
     (hx1 : s.regs.gpr[1] = aPtr) (haRead : FeReadAccess s aPtr)
     (hword : Word64At s (aPtr + BitVec.ofNat 64 (8 * k)) v) :
     LoadView s w LdrImmU.form.seeIndex 64 1#5 (BitVec.ofNat 64 (8 * k)) v := by
-  have hbase : KitLdpPost.baseVal 1#5 s.regs + BitVec.ofNat 64 (8 * k) =
+  have hbase : IsaWitness.Release.Export.KitLdpPost.baseVal 1#5 s.regs + BitVec.ofNat 64 (8 * k) =
       aPtr + BitVec.ofNat 64 (8 * k) := by
     change s.regs.gpr[1] + BitVec.ofNat 64 (8 * k) = _
     rw [hx1]
@@ -394,7 +395,7 @@ theorem ct_fe_cmov_contract
       intro s _ cur ⟨hb, h2, hr, ha⟩
       refine ⟨r.d0, r.d1, ⟨by decide +kernel, by decide +kernel, rfl, by decide +kernel, by decide, by decide,
         hnr, formAvoidsOkPL_append_left hcont.av, cur.bt, by intro h; simp at h, ?_⟩, ?_⟩
-      · have hbase : KitLdpPost.baseVal (⟨1, 0, 12, 0, 9⟩ : LdpOffset.Fields).Rn s.regs + LdpOffset.offset ⟨1, 0, 12, 0, 9⟩ = rPtr := by
+      · have hbase : IsaWitness.Release.Export.KitLdpPost.baseVal (⟨1, 0, 12, 0, 9⟩ : LdpOffset.Fields).Rn s.regs + LdpOffset.offset ⟨1, 0, 12, 0, 9⟩ = rPtr := by
           change s.regs.gpr[0] + 0#64 = rPtr; rw [hb.x0, BitVec.add_zero]
         rw [hbase]
         exact ldpView_of_word64At cur.sep hr.1 hr.2.1
@@ -711,7 +712,7 @@ theorem ct_fe_cmov_contract
       intro s _ cur ⟨hb, h8, h11, h9, ho0, hr2, hr3, ha2, ha3⟩
       refine ⟨r.d2, r.d3, ⟨by decide +kernel, by decide +kernel, rfl, by decide +kernel, by decide, by decide,
         hnr, formAvoidsOkPL_append_left hcont.av, cur.bt, by intro h; simp at h, ?_⟩, ?_⟩
-      · have hbase : KitLdpPost.baseVal (⟨1, 2, 12, 0, 10⟩ : LdpOffset.Fields).Rn s.regs + LdpOffset.offset ⟨1, 2, 12, 0, 10⟩ = rPtr + 16#64 := by
+      · have hbase : IsaWitness.Release.Export.KitLdpPost.baseVal (⟨1, 2, 12, 0, 10⟩ : LdpOffset.Fields).Rn s.regs + LdpOffset.offset ⟨1, 2, 12, 0, 10⟩ = rPtr + 16#64 := by
           change s.regs.gpr[0] + 16#64 = rPtr + 16#64; rw [hb.x0]
         rw [hbase]
         have hr3' : Word64At s (rPtr + 16#64 + 8#64) r.d3 := by

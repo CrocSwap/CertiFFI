@@ -13,7 +13,7 @@ open OSWitness.Linux OSWitness.Standard
 open IsaWitness.Std IsaWitness.Std.UserView IsaWitness.Std.Cycle IsaWitness.Std.Translate
 open CertiFFI.Card.Rules.Release.Export
 open CertiFFI.Card.Rules.Release.Export.KitMem (TagClosed)
-attribute [local instance] SveV1Closed.modelFacts_ForArch SveV1Closed.step_StepFacts
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch IsaWitness.Release.Export.SveV1Closed.step_StepFacts
 set_option autoImplicit false
 set_option maxRecDepth 20000
 
@@ -35,7 +35,7 @@ theorem fetchAt {s : State} {P : VA → Prop} {l : LinuxK}
   · have lane (i : Nat) (hi : i < 4) : BackedRam s (pa + i) := by
       obtain ⟨cfg,walk⟩ :=
         IsaWitness.ModelIface.Arch.ArchFacts.Fetch.FetchWord.Facts.fetchWord_translateLane
-          (hMF := SveV1Closed.modelFacts_ForArch) s _ c sc.cfg aligned pa up ok i hi
+          (hMF := IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch) s _ c sc.cfg aligned pa up ok i hi
       have tr : el0FetchPA? s (s.regs._PC + BitVec.ofNat 64 i) = some (pa + i) := by
         unfold el0FetchPA?
         unfold fetchAccess at walk
@@ -50,7 +50,7 @@ theorem fetchAt {s : State} {P : VA → Prop} {l : LinuxK}
       WordRunOfCode.hpa_of_oa (u := s) oa pa up ok,?_⟩
     intro i hi
     exact IsaWitness.ModelIface.Arch.ArchFacts.Memory.Internal.StorePair.Facts.applyUpdate_isSome
-      (hMF := SveV1Closed.modelFacts_ForArch) _ _ _ _ (lane i hi).1
+      (hMF := IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch) _ _ _ _ (lane i hi).1
   · exact .fault k lvl sc mem (by rw [fa]; exact fault)
 
 end CertiFFI.Card.Interrupt.EarlyControls

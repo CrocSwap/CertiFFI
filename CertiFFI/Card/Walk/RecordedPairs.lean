@@ -9,7 +9,7 @@ namespace CertiFFI.Card.Walk
 open CertiFFI.Card.Entry CertiFFI.Card.Interrupt CertiFFI.Card.Interrupt.Replay
 open OSWitness.Machine IsaWitness.Std IsaWitness.Std.Cycle
 open OpStep Region
-attribute [local instance] CertiFFI.Card.Rules.Release.Export.SveV1Closed.step_StepFacts
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts
 set_option autoImplicit false
 
 def noAccess : Shape → Bool

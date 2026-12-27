@@ -4,7 +4,9 @@ public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.D2049.Sy
 public import CertiFFI.Card.Rules.Release.Export.KitStpHalf
 public import CertiFFI.Card.Rules.Release.Export.WriteReadyNormalAF
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.D2049.HalfSite
-public import CertiFFI.Card.Rules.Release.Export.SvebLeafFlags
+public import CertiFFI.Card.Rules.Release.Export.SvebCycleTaken
+open IsaWitness.Release.Export.ReadReadyView (AccScope MachineScope)
+open IsaWitness.Release.Export.SveV1Closed (arch_ArchFacts_Open_Translate_IgpCongr)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.Evidence.Release.Export.D2049.HalfReady
 open CertiFFI.Card.Rules.Release.Export
@@ -67,9 +69,9 @@ theorem wReady :
   let D := acc
   let va := dst
   let n := 16
-  obtain ⟨bu, mu, eu, -, -⟩ := SvebM1b.site_mem see H hx
+  obtain ⟨bu, mu, eu, -, -⟩ := IsaWitness.Release.Export.SvebM1b.site_mem see H hx
   obtain ⟨-, cfg, alt, ha, hm0⟩ :=
-    IsaWitness.Std.SveV1.fetchTaken cclF s4F (SvebM1b.reachFetchHyp H) hx
+    IsaWitness.Std.SveV1.fetchTaken cclF s4F (IsaWitness.Release.Export.SvebM1b.reachFetchHyp H) hx
   have hfa : accessOf acc true = fetchAccess :=
     IsaWitness.ModelIface.Arch.S3Fetch.Facts.ifetchAcc_access H.hacc
   have halt : alt ∈ (translate c (memOf stS) fetchAccess stS.regs._PC).alts := hfa ▸ ha
@@ -80,7 +82,7 @@ theorem wReady :
   have hwU : ∀ i < n, (el0Write? U (va + BitVec.ofNat 64 i)).isSome := fun i hi =>
     el0Write?_of_afOnly_fetch hc₀ halt cU hm0 (destination.2 i hi)
   have hnU : ∀ i < n, NormalLeaf U (va + BitVec.ofNat 64 i) :=
-    fun i hi => SvebLeafFlags.normalLeaf_site (st := U) (see := see) cclF s4F H hx rfl rfl
+    fun i hi => IsaWitness.Release.Export.SvebLeafFlags.normalLeaf_site (st := U) (see := see) cclF s4F H hx rfl rfl
       (destination.1 i hi)
   have hNonSec : IsaWitness.Std.UserView.NonSecureCycle U.regs := eu.1.1.1.2
   have hTme : featureAt U.regs .FEAT_TME = false := eu.1.1.2.1.1.2.1
@@ -95,7 +97,7 @@ theorem wReady :
   have A := dataStoreAcc_accGPR0 tc D U.regs
   have S := accScope_accGPR0 tc D U.regs hss htme
   have M :
-      ReadReadyView.MachineScope U
+      IsaWitness.Release.Export.ReadReadyView.MachineScope U
         (IsaWitness.Forms.Impl.Mem.accGPR0 .MemOp_STORE false false tc D U.regs) := by
     obtain ⟨c1, sc⟩ := IsaWitness.Std.Cycle.Proof.S3V2Surge.inScope_of_execInvW' bu eu va _
       S.el0 S.nonsecure S.kind S.plain
@@ -121,7 +123,7 @@ theorem wCall :
   obtain ⟨c, acc, f, u, d, H, hx⟩ := reach
   let st := { u with regs := Register.SEE.set SynStpOffW.seeP u.regs }
   have hn : ∀ i < 16, NormalLeaf st (dst + BitVec.ofNat 64 i) :=
-    fun i hi => SvebLeafFlags.normalLeaf_site (st := st) (see := SynStpOffW.seeP)
+    fun i hi => IsaWitness.Release.Export.SvebLeafFlags.normalLeaf_site (st := st) (see := SynStpOffW.seeP)
       cclF s4F H hx rfl rfl (destination.1 i hi)
   have hw := store_writeReady_normal_af (st := st) (see := SynStpOffW.seeP) (pair := true)
     cclF s4F H hx rfl rfl destination.2 hn (by decide) (by decide) (by decide) true acc

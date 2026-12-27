@@ -45,7 +45,7 @@ open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.
 open IsaWitness.Std.Translate IsaWitness.Std.UserView IsaWitness.Std.Release
 open IsaWitness.Release.Export.CodeFetchView
 open CertiFFI.Card.Rules.Release.Export.CodeFetchView
-open CertiFFI.Card.Rules.Release.Export.S3Rebuild CertiFFI.Card.Rules.Release.Export.S3RebuildStart
+open CertiFFI.Card.Rules.Release.Export.S3Rebuild IsaWitness.Release.Export.S3Rebuild CertiFFI.Card.Rules.Release.Export.S3RebuildStart
 open IsaWitness.Forms.Impl
 
 local instance : IsaWitness.ModelIface.Step.StepFacts := IsaWitness.Std.SveV1.stepSupplier
@@ -161,7 +161,7 @@ open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.
 open IsaWitness.Std.Translate IsaWitness.Std.UserView IsaWitness.Std.Release
 open IsaWitness.Release.Export.CodeFetchView
 open CertiFFI.Card.Rules.Release.Export.CodeFetchView
-open CertiFFI.Card.Rules.Release.Export.S3Rebuild CertiFFI.Card.Rules.Release.Export.S3RebuildStart
+open CertiFFI.Card.Rules.Release.Export.S3Rebuild IsaWitness.Release.Export.S3Rebuild CertiFFI.Card.Rules.Release.Export.S3RebuildStart
 open IsaWitness.Forms.Impl
 
 /-- Closed form of `hnuW` (C17, hypothesis-free); its precondition is inhabited:

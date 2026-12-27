@@ -1,6 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Card.Rules.Release.Export.S3RebuildStartDefs
+public import IsaWitness.Release.Export.S3RebuildStartDefs
 public import IsaWitness.Release.Interface.InstructionBytes
 public import CertiFFI.Card.Execution.Assumptions.Premises
 public import CertiFFI.Card.Rules.Release.Export.S3RebuildMem
@@ -12,9 +12,13 @@ public import CertiFFI.Card.Rules.Release.Export.S3RebuildMem
 `ModelEmulatorOff`, `userP` and the first word's `NextWordFacts`. It is the assembly half of
 `s3Rebuild`. With it the card's chain is `start_of_entry`, then `s3RebuildFull` per cycle.
 -/
+open IsaWitness.Release.Export.Assumptions (ChipPremises RunPremises)
+open IsaWitness.Release.Export.CycleKeepsUserOk (userP)
+open IsaWitness.Release.Export.S3Rebuild (Start)
+open IsaWitness.Release.Export.S3RebuildStart (EntryRun)
 @[expose] public noncomputable section
 open CertiFFI.Card.Execution.Assumptions
-open CertiFFI.Card.Execution.Assumptions.RunPremises
+open IsaWitness.Release.Export.Assumptions.RunPremises
 open CertiFFI.Card.Execution.Memory.Translation.Scope357
 open CertiFFI.Card.Rules.Release.Export.CodeFetchView
 open CertiFFI.Card.Rules.Release.Export.S3Rebuild.NextWordFacts

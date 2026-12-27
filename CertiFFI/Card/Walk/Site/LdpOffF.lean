@@ -14,6 +14,8 @@ import CertiFFI.Card.Bridge.Release.Export.UserSveReached
 `KitLoad.ldpPost_gprR` (`KitLoadR`) for the post-index pair. `ldpStepRB`: `ldpStepR` for any
 base, including `SP`.
 -/
+open IsaWitness.Release.Export.KitLdpPost (baseVal)
+open IsaWitness.Release.Export.SvebM1b (PlannedReadPost reachFetchHyp site_view)
 @[expose] public section
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.UserView
 open IsaWitness.Std.Cycle.Proof CertiFFI.Card.Execution.Proof IsaWitness.Cycle.Proof.S3V2.SeeRetryInv

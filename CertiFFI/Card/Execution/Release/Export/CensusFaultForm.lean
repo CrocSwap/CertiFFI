@@ -12,6 +12,8 @@ import IsaWitness.ModelIface.Step.Export.UserBti
 import IsaWitness.ModelIface.Step.Export.UserSyncEnd
 import IsaWitness.ModelIface.Step.Export.S3Undef
 
+open IsaWitness.Release.Export.Faults (ErrorCallQ FaultCase FaultOrder)
+open IsaWitness.Release.Export.Proof.Effects (ErrorCalls)
 @[expose] public noncomputable section
 open IsaWitness.Release
 open CertiFFI.Card.Execution.Assumptions

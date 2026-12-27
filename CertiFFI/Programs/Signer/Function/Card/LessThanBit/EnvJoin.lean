@@ -9,6 +9,7 @@ the line, from `TrustV`'s `OwnStepW` endpoint clause. The register part rides on
 `EnvChain`'s register equality (`envChain_regs`, `card_envInv` over `SvebEnvRebuild`); the
 endpoint's bytes come from `x_of_viewKept`, its walk and system facts from `CardEntryS`.
 -/
+open IsaWitness.Release.Export.SvebEnvRebuild (SamePend)
 @[expose] public section
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.UserView
 open IsaWitness.Std.Cycle.Proof IsaWitness.Cycle.Proof.User CertiFFI.Card.Rules.Release.Export.SvebM1b
@@ -17,7 +18,7 @@ open CertiFFI.Card.Rules.Release.Export.CardCycle CertiFFI.Card.Rules.Release.Ex
 open CertiFFI.Card.Rules.Release.Export.CardNoRetryG
 open OSWitness.Machine OSWitness.Contract OSWitness.Deploy OSWitness.Standard
 open CertiFFI.Card.OS.Standard.V1Join
-open CertiFFI.Card.Rules.Release.Export.SvebEnvRebuild (SamePend)
+open IsaWitness.Release.Export.SvebEnvRebuild (SamePend)
 
 namespace CertiFFI.Programs.Signer.Function.Card.LessThanBit
 set_option linter.unusedSectionVars false
@@ -25,13 +26,13 @@ set_option autoImplicit false
 
 /-- An environment chain keeps the registers (`SameRM` at each link, `q'.regs = q.regs`). -/
 theorem envChain_regs {O : OSContract} {D : DeploymentConstraints O} {tid : O.Tid} {k k' : O.K}
-    {s p : State} (h : EnvChain O D tid k s k' p) : CertiFFI.Card.Rules.Release.Export.SvebEnvRebuild.SamePend s.regs p.regs := by
+    {s p : State} (h : EnvChain O D tid k s k' p) : IsaWitness.Release.Export.SvebEnvRebuild.SamePend s.regs p.regs := by
   induction h with
   | done h => exact .of_eq h.1.symm
-  | env h1 _ hq _ _ ih => exact (SamePend.of_eq (hq.trans h1.1.symm)).trans ih
+  | env h1 _ hq _ _ ih => exact (IsaWitness.Release.Export.SvebEnvRebuild.SamePend.of_eq (hq.trans h1.1.symm)).trans ih
   | arrive h1 ha _ ih =>
     obtain ⟨i, rfl⟩ := ha
-    exact ((SamePend.of_eq h1.1.symm).trans ⟨some i, rfl⟩).trans ih
+    exact ((IsaWitness.Release.Export.SvebEnvRebuild.SamePend.of_eq h1.1.symm).trans ⟨some i, rfl⟩).trans ih
 
 variable {Q : ∀ {α : Type}, State → Call α → Prop} {V : Prog → Prop}
   (I : IsaWitness.Forms.Api.Instance Q V) (hI : I.data = IsaWitness.Forms.Export.data)
@@ -98,7 +99,7 @@ theorem card_body_env {O : OSContract} {F : VA → Prop} {k kp : O.K} {s p : Sta
     (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs)
     (body : BodyXV I hI inv (XView base g0.x0 g0.x1 a0 a1 a2 a3 b0 b1 b2 b3)
       a0 a1 a2 a3 b0 b1 b2 b3 base g0 s)
-    (hreg : CertiFFI.Card.Rules.Release.Export.SvebEnvRebuild.SamePend s.regs p.regs)
+    (hreg : IsaWitness.Release.Export.SvebEnvRebuild.SamePend s.regs p.regs)
     (hFc : ∀ va, InFc base g0.x0 g0.x1 va → F va)
     (hV : ViewKept O F k (userSide s) kp (userSide p))
     (hR : ResidentX base g0.x0 g0.x1 p)
@@ -109,19 +110,19 @@ theorem card_body_env {O : OSContract} {F : VA → Prop} {k kp : O.K} {s p : Sta
   obtain ⟨hC, -, hA, hB, hpa, hpb, -, hbase⟩ := hX
   have hCs : CodeImage base s := fun j hj => by
     simpa only [IsaWitness.Release.Export.CodeFetchView.CodeAtPC,
-      CertiFFI.Card.Rules.Release.Export.SeeResetView.el0ReadByte?_seeReset,
-      CertiFFI.Card.Rules.Release.Export.SeeResetView.el0FetchPA?_seeReset] using hC j hj
+      IsaWitness.Release.Export.SeeResetView.el0ReadByte?_seeReset,
+      IsaWitness.Release.Export.SeeResetView.el0FetchPA?_seeReset] using hC j hj
   have hDs : DataImage g0.x0 g0.x1 a0 a1 a2 a3 b0 b1 b2 b3 s := fun i hi => by
-    exact ⟨(CertiFFI.Card.Rules.Release.Export.SeeResetView.el0ReadByte?_seeReset s _).symm.trans
+    exact ⟨(IsaWitness.Release.Export.SeeResetView.el0ReadByte?_seeReset s _).symm.trans
       (hA i hi).1,
-      (CertiFFI.Card.Rules.Release.Export.SeeResetView.el0ReadByte?_seeReset s _).symm.trans (hB i hi).1⟩
+      (IsaWitness.Release.Export.SeeResetView.el0ReadByte?_seeReset s _).symm.trans (hB i hi).1⟩
   obtain ⟨hCp, hDp⟩ := x_of_viewKept base g0.x0 g0.x1 a0 a1 a2 a3 b0 b1 b2 b3 hFc hV hCs hDs hR
   have hrdA : ∀ i, i < 32 → Translate.el0ReadByte? (seeReset p)
       (g0.x0 + 8 + BitVec.ofNat 64 i) = some (limbByte a0 a1 a2 a3 i) := fun i hi => by
-    rw [CertiFFI.Card.Rules.Release.Export.SeeResetView.el0ReadByte?_seeReset]; exact (hDp i hi).1
+    rw [IsaWitness.Release.Export.SeeResetView.el0ReadByte?_seeReset]; exact (hDp i hi).1
   have hrdB : ∀ i, i < 32 → Translate.el0ReadByte? (seeReset p)
       (g0.x1 + 8 + BitVec.ofNat 64 i) = some (limbByte b0 b1 b2 b3 i) := fun i hi => by
-    rw [CertiFFI.Card.Rules.Release.Export.SeeResetView.el0ReadByte?_seeReset]; exact (hDp i hi).2
+    rw [IsaWitness.Release.Export.SeeResetView.el0ReadByte?_seeReset]; exact (hDp i hi).2
   have hXp : XView base g0.x0 g0.x1 a0 a1 a2 a3 b0 b1 b2 b3 p :=
     ⟨fun j hj => CertiFFI.Card.Rules.Release.Export.SeeResetView.codeAtPC_seeReset (hCp j hj), hS.rdd,
       fun i hi => ⟨hrdA i hi, hS.leafA i hi (by rw [hrdA i hi]; rfl)⟩,

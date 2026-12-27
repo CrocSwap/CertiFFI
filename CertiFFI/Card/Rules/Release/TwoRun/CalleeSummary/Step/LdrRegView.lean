@@ -84,7 +84,7 @@ theorem loadBindsR_of_view (hCL : IsaWitness.Std.ArchFacts.CfgAtControlLocal)
         some (val.extractLsb' (8 * i) 8)) :
     loadBindsR w see 64 64 false Rn Rm ext sh val u := by
   intro s0 ⟨sF, drawn, reach⟩ st t1 v hr hm hp
-  obtain ⟨rd, dis, hg⟩ := SvebM1b.site_view hCL hS4 H reach sep hr hm
+  obtain ⟨rd, dis, hg⟩ := IsaWitness.Release.Export.SvebM1b.site_view hCL hS4 H reach sep hr hm
   have hg0 : s0.regs.gpr = u.regs.gpr := by rw [← hg, hr]; rfl
   have hbase : IsaWitness.Std.Forms.AddSubShift.rd64 Rn s0.regs =
       IsaWitness.Std.Forms.AddSubShift.rd64 Rn u.regs := by
@@ -96,13 +96,13 @@ theorem loadBindsR_of_view (hCL : IsaWitness.Std.ArchFacts.CfgAtControlLocal)
       (IsaWitness.Std.Forms.AddSubShift.rd64 Rn u.regs
           + regOff Rm ext sh u.regs + BitVec.ofNat 64 i) =
         some (val.extractLsb' (8 * i) 8) := fun i hi => by rw [rd]; exact hb i hi
-  have pv := SvebM1b.plannedRead_view hp dis (fun i hi => by rw [hrd i hi]; rfl)
+  have pv := IsaWitness.Release.Export.SvebM1b.plannedRead_view hp dis (fun i hi => by rw [hrd i hi]; rfl)
     (fun h => by
       have h8 : isAligned (IsaWitness.Std.Forms.AddSubShift.rd64 Rn u.regs
           + regOff Rm ext sh u.regs) 8 =
         false := h
       rw [hal] at h8; cases h8)
-  have hv : v = val := SvebM1b.eq_of_bytes fun i hi => by
+  have hv : v = val := IsaWitness.Release.Export.SvebM1b.eq_of_bytes fun i hi => by
     have hi8 : i < 8 := hi
     exact Option.some.inj ((pv i hi8).symm.trans (hrd i hi8))
   apply BitVec.eq_of_toNat_eq
@@ -125,7 +125,7 @@ theorem loadBindsR_of_view_w (hCL : IsaWitness.Std.ArchFacts.CfgAtControlLocal)
         some (d.extractLsb' (8 * i) 8)) :
     loadBindsR w see 32 32 false Rn Rm ext sh (d.zeroExtend 64) u := by
   intro s0 ⟨sF, drawn, reach⟩ st t1 v hr hm hp
-  obtain ⟨rd, dis, hg⟩ := SvebM1b.site_view hCL hS4 H reach sep hr hm
+  obtain ⟨rd, dis, hg⟩ := IsaWitness.Release.Export.SvebM1b.site_view hCL hS4 H reach sep hr hm
   have hg0 : s0.regs.gpr = u.regs.gpr := by rw [← hg, hr]; rfl
   have hbase : IsaWitness.Std.Forms.AddSubShift.rd64 Rn s0.regs =
       IsaWitness.Std.Forms.AddSubShift.rd64 Rn u.regs := by
@@ -137,13 +137,13 @@ theorem loadBindsR_of_view_w (hCL : IsaWitness.Std.ArchFacts.CfgAtControlLocal)
       (IsaWitness.Std.Forms.AddSubShift.rd64 Rn u.regs
           + regOff Rm ext sh u.regs + BitVec.ofNat 64 i) =
         some (d.extractLsb' (8 * i) 8) := fun i hi => by rw [rd]; exact hb i hi
-  have pv := SvebM1b.plannedRead_view hp dis (fun i hi => by rw [hrd i hi]; rfl)
+  have pv := IsaWitness.Release.Export.SvebM1b.plannedRead_view hp dis (fun i hi => by rw [hrd i hi]; rfl)
     (fun h => by
       have h4 : isAligned (IsaWitness.Std.Forms.AddSubShift.rd64 Rn u.regs
           + regOff Rm ext sh u.regs) 4 =
         false := h
       rw [hal] at h4; cases h4)
-  have hv : v = d := SvebM1b.eq_of_bytes (n := 4) fun i hi => by
+  have hv : v = d := IsaWitness.Release.Export.SvebM1b.eq_of_bytes (n := 4) fun i hi => by
     have hi4 : i < 4 := hi
     exact Option.some.inj ((pv i hi4).symm.trans (hrd i hi4))
   apply BitVec.eq_of_toNat_eq

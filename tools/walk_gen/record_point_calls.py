@@ -232,7 +232,7 @@ open CertiFFI.Card.Walk (BlPost)
 open CertiFFI.Card.Walk.Site (el0ReadByte_seeReset)
 open {program().card} {program().card}.Standalone {program().card}.Shared
 open Gen.{name}RecordedBlocks (Scope)
-attribute [local instance] SveV1Closed.step_StepFacts
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts
 set_option autoImplicit false
 set_option maxRecDepth 40000
 set_option maxHeartbeats 4000000

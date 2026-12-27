@@ -17,14 +17,14 @@ set_option autoImplicit false
 theorem initial_input :
     MatchesChipFull gb10 stS.regs ∧ ThisInstrA64 stS.regs ∧
       Register.BTypeNext.get stS.regs = 0#2 ∧ stS.regs.PSTATE.EL = 0#2 ∧
-      stS.regs.PSTATE.nRW = 0#1 ∧ CycleKeepsUserOk.userP (seeReset stS) ∧
+      stS.regs.PSTATE.nRW = 0#1 ∧ IsaWitness.Release.Export.CycleKeepsUserOk.userP (seeReset stS) ∧
       BttNotReset stS.regs ∧ (userSide stS).regs.il = 0#1 :=
   ⟨matched, rfl, rfl, el, by decide +kernel, userP, bttNotReset, by decide +kernel⟩
 
 /-- The initializer is inhabited, but an A64 latch and the same chip
 match still permit a nonzero pending type at the same PC. -/
 theorem initial_control :
-    S3RebuildStart.EntryRun (seeReset stS) ∧
+    IsaWitness.Release.Export.S3RebuildStart.EntryRun (seeReset stS) ∧
     Register.BTypeNext.get (seeReset stS).regs = 0#2 ∧ stS.regs.«__ThisInstrEnc» ≠ .__T16 ∧
     ∃ bad : State, bad.regs._PC = stS.regs._PC ∧ MatchesChipFull gb10 bad.regs ∧
       ThisInstrA64 bad.regs ∧ bad.regs.PSTATE.BTYPE = 0#2 ∧

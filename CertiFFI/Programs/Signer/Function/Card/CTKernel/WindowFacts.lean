@@ -3,6 +3,7 @@ module
 public import CertiFFI.Programs.Signer.Function.Card.CTKernel.SharedWindows
 
 /-! Access facts at the current entry. The byte view changes after a store. -/
+open IsaWitness.Release.Export.KitMem (InFoot Untagged)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.Card.CTKernel.Standalone
 open CertiFFI.Card.Walk CertiFFI.Card.Walk.CalleeFrame CertiFFI.Card.Interrupt
@@ -10,7 +11,7 @@ open CertiFFI.Card.Rules.Release.Export KitMem SvebM1b
 open CertiFFI.Programs.Signer.Function.CTKernel FE
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Translate IsaWitness.Std.UserView
 open OSWitness.Machine OpStep Region
-attribute [local instance] SveV1Closed.step_StepFacts
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts
 set_option autoImplicit false
 set_option maxRecDepth 40000
 attribute [local instance] Load.signed
@@ -40,7 +41,7 @@ theorem mapped {lr : VA} (e : Shared.FunctionEntry lr) (i : Fin 2) :
     unfold Untagged
     omega
   intro q h
-  rw [SeeResetView.el0ReadByte?_seeReset]
+  rw [IsaWitness.Release.Export.SeeResetView.el0ReadByte?_seeReset]
   exact e.present i h
 
 theorem Mapped.pair (h : Mapped P s) (span : SpanAt P p 16 a) :
@@ -72,7 +73,7 @@ theorem Mapped.jump {imm : BitVec 26} (h : Mapped P s)
     (bp : BlPost s t imm) (run : Run E 1 s t) : Mapped P t := by
   refine ⟨fun q hq => run.walk.normal (h.normal q hq),h.low,?_⟩
   intro q hq
-  rw [SeeResetView.el0ReadByte?_seeReset,bp.frame]
+  rw [IsaWitness.Release.Export.SeeResetView.el0ReadByte?_seeReset,bp.frame]
   exact h.present _ hq
 
 theorem slices (h : ByteBudget E s p n) (off : Nat) (fit : off + m ≤ n) :

@@ -44,7 +44,7 @@ theorem signerFootprint_lowHalf (r : LaunchRecord) : CertiFFI.Card.LowHalfFootpr
 the signer's card base `r.base + Facts.lessThanBitOff` and seal offset `Facts.sealOff`. Premise: `TrustV`
 (D-TRUSTV). -/
 theorem card_v1C'_signer (r : LaunchRecord) (path : List UInt8) (fp : State → List Buffer)
-    (F₀ : ArmFull.Feature → Bool) (E : RealRun → Prop) (img : CertiFFI.Card.Rules.Std.UserView.Abi.Image)
+    (F₀ : ArmFull.Feature → Bool) (E : RealRun → Prop) (img : IsaWitness.Std.UserView.Abi.Image)
     (hTV : TrustV r.vvar r.vdso r.fa Rat (signerD r path fp F₀ E) r.tidOf r.main
       (SignerFootprint r) (r.base + BitVec.ofNat 64 Facts.lessThanBitOff) r.base img Facts.sealOff) :
     type_of% (LessThanBitClose.card_v1C'_closed (D := signerD r path fp F₀ E)
@@ -58,7 +58,7 @@ theorem card_v1C'_signer (r : LaunchRecord) (path : List UInt8) (fp : State → 
 (D-TRUSTVL). CONDITIONAL (see module). -/
 theorem card_v1C_launched_closed (r : LaunchRecord) (path : List UInt8)
     (fp : State → List Buffer) (F₀ : ArmFull.Feature → Bool) (E : RealRun → Prop)
-    (img : CertiFFI.Card.Rules.Std.UserView.Abi.Image)
+    (img : IsaWitness.Std.UserView.Abi.Image)
     (hTV : TrustVL r.vvar r.vdso r.fa Rat (signerD r path fp F₀ E) r.tidOf r.main
       (SignerFootprint r) (r.base + BitVec.ofNat 64 Facts.lessThanBitOff) r.base img Facts.sealOff
       (r.base + BitVec.ofNat 64 SignerImage.entryOff) (ImageAtLaunch r)) :

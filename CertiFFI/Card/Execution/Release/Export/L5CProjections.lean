@@ -16,6 +16,7 @@ public import IsaWitness.ModelIface.Step.Export.UserWalkV3
 
 /-! # User D1210: `DataAbortProjection` (#195), `RaiseProjection` (#196), `QueryProjection` (#201) -/
 
+open IsaWitness.Release.Export.Proof.Effects (set_census)
 @[expose] public noncomputable section
 open IsaWitness.Cycle.Proof.User.Faults
 open Sail Sail.ConcurrencyInterfaceV1 ArmFull ArmFull.Functions

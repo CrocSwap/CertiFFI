@@ -4,6 +4,9 @@ public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.EntryBL.Complet
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.EntryTransferSail
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun.CalleeSummary.DecRef.AvoidBl
 
+open IsaWitness.Release.Export.CycleKeepsUserSplitPL (userPcall)
+open IsaWitness.Release.Export.CycleKeepsUserSplitPT (scallPT)
+open IsaWitness.Release.Export.SvebM1b (writesOkL)
 @[expose] public section
 namespace CertiFFI.Programs.Signer.Function.Card.LessThanBit.EntryBL
 open CertiFFI.Card.Rules.Release.Export

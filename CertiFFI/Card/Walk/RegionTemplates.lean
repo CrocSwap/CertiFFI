@@ -12,6 +12,7 @@ public import CertiFFI.Card.Walk.Bl
 /-! Generic single-instruction `Region.Contract` lifters and reusable SESE templates
 (`blCall`, `incDiamond`, `decDiamond`) proved once on abstract inputs (D2883, LESSONS 2026-11-19). -/
 
+open IsaWitness.Release.Export.KitMem (InFoot)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Walk.Region
 open OSWitness.Machine OSWitness.Contract OSWitness.Linux OSWitness.Deploy
@@ -21,7 +22,7 @@ open CertiFFI.Card.Rules.Release.Export
 open CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary
 open KitMem S3Rebuild S3RebuildCfg SvebM1b CycleKeepsUser
 set_option autoImplicit false
-attribute [local instance] SveV1Closed.modelFacts_Model_LocFrame_Restore SveV1Closed.step_StepFacts
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_Model_LocFrame_Restore IsaWitness.Release.Export.SveV1Closed.step_StepFacts
 
 /-- Lift any no-write single-cycle post-state into `Region.Run E 1 s t ∧ Region.At E nextPC t`,
 automatically deriving `Agree rebuildLocs` from `next_agree` and `OwnWritesView` from `noWrite`. -/
@@ -156,7 +157,7 @@ instead land on a page that is not guarded, when `E.clears` is `False`. -/
 theorem stepNoWriteWithBti {E : Env} (good : E.Safe) {pc nextPC : BitVec 64} {w nextW : BitVec 32}
     {s t : State} (mem : E.code pc w) (nextMem : E.code nextPC nextW)
     (atPC : s.regs._PC = pc) (cur : Cursor E.code s pc w)
-    (av : FormAvoidsOkPL @CycleKeepsUserSplitPT.scallPT CycleKeepsUserSplitPL.userPcall
+    (av : FormAvoidsOkPL @IsaWitness.Release.Export.CycleKeepsUserSplitPT.scallPT IsaWitness.Release.Export.CycleKeepsUserSplitPL.userPcall
       IsaWitness.Release.Export.FormInventory.fullInventory rebuildAvoid w)
     (cyc : UserCycle Rat IsaWitness.Release.Export.FormInventory.fullInventory s t)
     (hp : t.regs._PC = nextPC)

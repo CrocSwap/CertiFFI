@@ -9,7 +9,7 @@ public import CertiFFI.Card.Rules.Release.Export.LineCert.Defs
 public import CertiFFI.Card.Rules.Release.Export.SvebD2Arms
 public import IsaWitness.Release.Export.DrawsPure
 public import CertiFFI.Card.Rules.Release.Export.SvebSiteMem
-public import CertiFFI.Card.Rules.Release.Export.SvebLeafFlags
+public import IsaWitness.Release.Export.SvebLeafFlags
 /-!
 # `Release.Export.LineCert.Ldp`: the 64-bit LDP (offset) words of any line
 
@@ -20,9 +20,10 @@ and `Rt := lo`, `Rt2 := hi` (`ldp_gpr`). `armLdp`: the progress arm (`SvebM1b.ld
 `LdpView`, `siteLdp_of_view`: the site from the view facts of the 16 bytes read (the example’s
 `ldp_site`).
 -/
+open IsaWitness.Release.Export.SvebM1b (site_mem site_view)
 @[expose] public section
 open CertiFFI.Card.Rules.Release.Export.CardCycle
-open CertiFFI.Card.Rules.Release.Export.SvebLeafFlags
+open IsaWitness.Release.Export.SvebLeafFlags
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.UserView
 open IsaWitness.Std.Cycle.Proof IsaWitness.Cycle.Proof.User IsaWitness.Cycle.Proof.S3V2.SeeRetryInv
 open CertiFFI.Card.Rules.Release.Export.SvebM1b
@@ -139,12 +140,12 @@ theorem siteLdp_of_view {canon : InventoryWitnesses} {u : State} {c : Translate.
   · intro st t1 v hr hm hp
     rw [hrd] at hp
     exact ldp_value_of_view hCL hS4 H reach sep hb hr hm
-      (fun i hi => CertiFFI.Card.Rules.Release.Export.SvebLeafFlags.normalLeaf_site hCL hS4 H reach hr hm
+      (fun i hi => IsaWitness.Release.Export.SvebLeafFlags.normalLeaf_site hCL hS4 H reach hr hm
         (hn i hi)) hp
   · intro st D hr hm
     rw [hrd]
     exact ldp_readReady hCL hS4 H reach sep hr hm (fun i hi => by rw [hb i hi]; rfl)
-      (fun i hi => CertiFFI.Card.Rules.Release.Export.SvebLeafFlags.normalLeaf_site hCL hS4 H reach hr hm
+      (fun i hi => IsaWitness.Release.Export.SvebLeafFlags.normalLeaf_site hCL hS4 H reach hr hm
         (hn i hi)) hlow D
 
 end Ldp

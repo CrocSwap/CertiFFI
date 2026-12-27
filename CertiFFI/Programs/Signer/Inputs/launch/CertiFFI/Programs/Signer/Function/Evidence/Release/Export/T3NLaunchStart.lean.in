@@ -21,7 +21,7 @@ entry facts, from `stS` to `T3NLaunch.launch`:
 @[expose] public noncomputable section
 set_option autoImplicit false
 namespace CertiFFI.Programs.Signer.Function.Evidence.Release.Export.T3NLaunch
-open CertiFFI.Card.Execution.Assumptions
+open CertiFFI.Card.Execution.Assumptions IsaWitness.Release.Export.Assumptions
 open CertiFFI.Card.Rules.Release.Export
 open IsaWitness.Std IsaWitness.Std.Translate IsaWitness.Std.Release IsaWitness.ModelIface.Model
 open IsaWitness.Release.Instruction.Translation IsaWitness.Std.Leak IsaWitness.ModelIface.Step.Leak.L3A.Mapped
@@ -217,11 +217,11 @@ theorem bttNotReset : IsaWitness.Std.UserView.BttNotReset launch.regs := by
   rw [e] at h
   cases h
 
-theorem entryRun : CertiFFI.Card.Rules.Release.Export.S3RebuildStart.EntryRun launch :=
+theorem entryRun : IsaWitness.Release.Export.S3RebuildStart.EntryRun launch :=
   ⟨el, by decide +kernel, by decide +kernel, by decide +kernel, bttNotReset, il⟩
 
-theorem userP : CertiFFI.Card.Rules.Release.Export.CycleKeepsUserOk.userP launch := by
-  unfold CertiFFI.Card.Rules.Release.Export.CycleKeepsUserOk.userP; decide +kernel
+theorem userP : IsaWitness.Release.Export.CycleKeepsUserOk.userP launch := by
+  unfold IsaWitness.Release.Export.CycleKeepsUserOk.userP; decide +kernel
 
 theorem emu : ModelEmulatorOff launch := by unfold ModelEmulatorOff; decide +kernel
 

@@ -1,9 +1,9 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import IsaWitness.ModelIface.Core.Interface.Model
-public import CertiFFI.Card.Rules.Release.Export.KitLdpPostDefs
+public import IsaWitness.Release.Export.KitLdpPostDefs
 public import CertiFFI.Card.Rules.Release.Export.KitStoreUSpDefs
-public import CertiFFI.Card.Rules.Release.Export.SvebLdpReadDefs
+public import IsaWitness.Release.Export.SvebLdpReadDefs
 public import IsaWitness.Cycle.Export.InstructionData.Proof.S3V2.SeeRetryInv
 public import IsaWitness.Forms.Export.Inventory
 public import IsaWitness.ModelIface.Arch.Interface.S3Fetch
@@ -17,15 +17,16 @@ public import IsaWitness.ModelIface.Step.Interface.S3MemHelpers
 public import IsaWitness.ModelIface.Step.Interface.S3Undef
 public import IsaWitness.ModelIface.Step.Interface.UserEndFrame
 
+open IsaWitness.Release.Export.SvebM1b (PlannedReadPost)
 @[expose] public section
 open IsaWitness.ModelIface.Model
 
-open CertiFFI.Card.Rules.Release.Export.KitLdpPost
+open IsaWitness.Release.Export.KitLdpPost
 
 open CertiFFI.Card.Rules.Release.Export.KitStore
 open IsaWitness.Std IsaWitness.Std.Cycle
 
-open CertiFFI.Card.Rules.Release.Export.SvebM1b
+open IsaWitness.Release.Export.SvebM1b
 open IsaWitness.Std.Mem.Store
 namespace CertiFFI.Card.Rules.Release.Export.LineCert
 set_option linter.unusedSectionVars false
@@ -41,7 +42,7 @@ def siteLoadUB (w : BitVec 32) (see : Int) (dsz : Nat) (Rn : BitVec 5) (off : Bi
     (Rn.toNat = 31 → IsaWitness.Forms.Impl.LdstKit.spBad (Register.SEE.set see s0.regs) = false) ∧
     ∀ (st : State) (Dc : AccessDescriptor),
       st.regs = Register.SEE.set see s0.regs → st.mem = s0.mem →
-      IsaWitness.Std.Leak.ReadReady st (KitLdpPost.baseVal Rn s0.regs + off)
+      IsaWitness.Std.Leak.ReadReady st (IsaWitness.Release.Export.KitLdpPost.baseVal Rn s0.regs + off)
         (IsaWitness.Forms.Impl.Mem.accGPR0 .MemOp_LOAD false false (Rn.toNat != 31) Dc
           (Register.SEE.set see s0.regs))
         (IsaWitness.Forms.Impl.LdstKit.dbytes dsz) false
@@ -53,7 +54,7 @@ def loadBindsB (w : BitVec 32) (see : Int) (dsz regsz : Nat) (sg : Bool) (Rn : B
   ∀ s0 : State, (∃ sF drawn, ReachExec u sF s0 drawn w) →
     ∀ (st t1 : State) (v : BitVec (IsaWitness.Forms.Impl.LdstKit.dbytes dsz * 8)),
       st.regs = Register.SEE.set see s0.regs → st.mem = s0.mem →
-      PlannedReadPost st (KitLdpPost.baseVal Rn s0.regs + off)
+      PlannedReadPost st (IsaWitness.Release.Export.KitLdpPost.baseVal Rn s0.regs + off)
         (IsaWitness.Forms.Impl.LdstKit.dbytes dsz) v t1 →
       IsaWitness.Forms.Impl.LdstKit.loadVal dsz regsz sg (Sail.BitVec.castWidth v) = val
 

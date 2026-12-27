@@ -2,7 +2,7 @@
 module
 public import CertiFFI.Card.Walk.Memory
 public import CertiFFI.Card.Rules.Release.Export.BranchOk
-public import CertiFFI.Card.Rules.Release.Export.SvebLeafFlags
+public import IsaWitness.Release.Export.SvebLeafFlags
 public import CertiFFI.Card.Rules.Release.Export.SvebCycleTaken
 public import IsaWitness.ModelIface.Arch.Export.ArchFacts
 /-!
@@ -16,8 +16,8 @@ namespace CertiFFI.Card.Walk
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.UserView IsaWitness.Std.Translate
 open CertiFFI.Card.Rules.Release.Export
 set_option autoImplicit false
-attribute [local instance] SveV1Closed.modelFacts_ForArch
-attribute [local instance] SveV1Closed.arch_ArchFacts_Translate_PropsWalk
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Translate_PropsWalk
 
 /-- The successful guarded view names its one alternative. The proof goes by the shape of the
 result, so it needs no fact about how `okGuarded` matches. -/
@@ -102,7 +102,7 @@ theorem unguarded_of_taken {s t : State} (step : TakenInv s t)
       (fun y hy => step.2.2.1 q c _ hc y hy) (result_of_guarded h)
     obtain ⟨g, hg⟩ := guarded_of_result ok
     obtain ⟨l, a, d', p, leaf, bit⟩ := guarded_leaf c (memOf t) fetchAccess q g hg
-    obtain ⟨d, leaf₀, same⟩ := SvebLeafFlags.leaf_step c (memOf s) (memOf t) fetchAccess q
+    obtain ⟨d, leaf₀, same⟩ := IsaWitness.Release.Export.SvebLeafFlags.leaf_step c (memOf s) (memOf t) fetchAccess q
       (fun y hy => step.2.2.1 q c _ hc y hy) l a d' p leaf
     obtain ⟨l₀, a₀, d₀, p₀, old, bit₀⟩ := guarded_leaf c (memOf s) fetchAccess q false h
     rw [leaf₀] at old

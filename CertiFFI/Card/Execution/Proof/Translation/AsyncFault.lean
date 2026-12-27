@@ -2,6 +2,7 @@
 module
 public import CertiFFI.Card.Execution.Proof.Translation.AsyncCode
 
+open IsaWitness.Release.Export.Proof.Translation (WalkBytesKept)
 @[expose] public noncomputable section
 
 /-! # User Lane L3A (M8): `AsyncFault` — faulting fetch preservation under walk-disjoint writes -/

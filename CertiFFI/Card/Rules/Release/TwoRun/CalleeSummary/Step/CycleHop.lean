@@ -13,6 +13,10 @@ state and on to `seeReset t` (the argument of `S3RebuildMem.next_dataBacked`). T
 along a hop: `ReadDescDisjoint`, `WriteNoAlias` of any footprint, EL0 fetchability, and the fetch
 walk's reads with their backing. No new hypothesis; no form-specific reasoning.
 -/
+open IsaWitness.Release.Export.CycleKeepsUserSplitPL (userPcall)
+open IsaWitness.Release.Export.CycleKeepsUserSplitPT (scallPT)
+open IsaWitness.Release.Export.KitMem (WriteNoAlias)
+open IsaWitness.Release.Export.S3Rebuild (Start)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step
 open CertiFFI.Card.Rules.Release.Export
@@ -57,7 +61,7 @@ theorem cycle_hops {real : Type} [SailReal real] [SailReal.Laws real]
       (cfgAt_of_agree hAg va).trans
         (IsaWitness.Export.C2.cfgAtControlLocal (seeReset s) sX va aX).symm
     obtain ⟨ti, cfg, -⟩ := IsaWitness.Std.SveV1.fetchTaken IsaWitness.Export.C2.cfgAtControlLocal
-      IsaWitness.Export.S4.s4_fetchInstr (SvebM1b.reachFetchHyp B.H) hreach
+      IsaWitness.Export.S4.s4_fetchInstr (IsaWitness.Release.Export.SvebM1b.reachFetchHyp B.H) hreach
     exact ⟨sX, ⟨ti, cfg⟩,
       takenInv_congr' hend.memPreserved hend.tagsPreserved hW.2.2.2.2.2, hcfg⟩
 

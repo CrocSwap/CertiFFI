@@ -17,6 +17,9 @@ summarized callees and backward branches included), with `words k` the word at `
   `LineCert.rebuild_of_next`, `QuietPend` kept (`hq`); the last step gives `Fin`. Gives the run
   (`trace_run`) and that every run of length `n` ends in `Fin` (`trace_all`).
 -/
+open IsaWitness.Release.Export.CycleKeepsUserSplitPL (userPcall)
+open IsaWitness.Release.Export.CycleKeepsUserSplitPT (scallPT)
+open IsaWitness.Release.Export.S3Rebuild (Start)
 @[expose] public section
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.UserView
 open IsaWitness.Std.Cycle.Proof CertiFFI.Card.Execution.Proof IsaWitness.Cycle.Proof.S3V2.SeeRetryInv

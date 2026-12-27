@@ -17,9 +17,10 @@ Walk congruence reduces both virtual-address halves to a fixed register configur
 Only the descriptor checks distinguish the two page permissions.
 -/
 
+open IsaWitness.Release.Export.Assumptions (ChipPremises)
 @[expose] public noncomputable section
 open CertiFFI.Card.Execution.Assumptions
-open CertiFFI.Card.Execution.Assumptions.ChipPremises
+open IsaWitness.Release.Export.Assumptions.ChipPremises
 open CertiFFI.Card.Rules.Release.Export.SynCore.Input
 open CertiFFI.Card.Tests.State.W11
 set_option autoImplicit false
@@ -64,7 +65,7 @@ omit d in
 private theorem cfg_btype (s : State) (b : BitVec 2) (va : BitVec 64) :
     cfgAt { s with regs := { s.regs with PSTATE := { s.regs.PSTATE with BTYPE := b } } } va =
       cfgAt s va := by
-  haveI := CertiFFI.Card.Rules.Release.Export.SveV1Closed.step_StepFacts
+  haveI := IsaWitness.Release.Export.SveV1Closed.step_StepFacts
   refine CertiFFI.Card.Bridge.ModelIface.Step.Export.C2.cfgAtControlLocal s _ va fun l hl => ?_
   have free : (IsaWitness.Std.ArchFacts.translationControlLocs.all fun l =>
       !(Loc.pstate .BTYPE).overlaps l) = true := by decide +kernel

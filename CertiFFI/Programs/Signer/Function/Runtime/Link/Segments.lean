@@ -13,7 +13,7 @@ set_option autoImplicit false
 open CertiFFI.Programs.Signer.Function.Card.LessThanBit
 
 theorem preList (n : Nat) (u : State) (xs : List State) :
-    (edges n u xs).map RunStep.pre = xs := by
+    (edges n u xs).map _root_.OSWitness.Machine.RunStep.pre = xs := by
   induction xs with
   | nil => rfl
   | cons x xs ih => simp [edges,action,ih]

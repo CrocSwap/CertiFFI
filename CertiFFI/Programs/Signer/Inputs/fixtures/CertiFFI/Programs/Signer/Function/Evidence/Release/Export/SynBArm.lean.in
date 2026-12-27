@@ -16,7 +16,7 @@ public import CertiFFI.Card.Bridge.Release.Export.DrawsPure
 
 At `SynB.stS`: the word `b #+16` (`0x@@isc42:x@@`, isCanonical word 42's encoding) at PC
 `0x@@page0_72:x@@` on W2b's recorded rx page.
-* `startB`: `S3Rebuild.Start` there;
+* `startB`: `IsaWitness.Release.Export.S3Rebuild.Start` there;
 * `b_arm`: `KitBranch.bArm` applies with every hypothesis discharged (BTI from
   `SvebM1b.site_bti`);
 * `cycleB`: a user cycle exists (`CardCore.progress_of_code` with the arm).
@@ -50,7 +50,7 @@ open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.
 open IsaWitness.Std.Translate IsaWitness.Std.UserView IsaWitness.Std.Release
 open IsaWitness.Release.Export.CodeFetchView
 open CertiFFI.Card.Rules.Release.Export.CodeFetchView
-open CertiFFI.Card.Rules.Release.Export.S3Rebuild CertiFFI.Card.Rules.Release.Export.S3RebuildStart
+open CertiFFI.Card.Rules.Release.Export.S3Rebuild IsaWitness.Release.Export.S3Rebuild CertiFFI.Card.Rules.Release.Export.S3RebuildStart
 open IsaWitness.Forms.Impl
 
 local instance : IsaWitness.ModelIface.Step.StepFacts := IsaWitness.Std.SveV1.stepSupplier

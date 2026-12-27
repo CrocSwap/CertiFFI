@@ -1,6 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Programs.Signer.Function.Runtime.Link.Bridge
+open IsaWitness.Std.UserView.Abi (Image)
 public section
 namespace CertiFFI.Programs.Signer.Runtime.Seal.Paths
 open Sail OSWitness.Machine OSWitness.Contract OSWitness.Deploy OSWitness.Linux OSWitness.Standard
@@ -18,7 +19,7 @@ variable {g : Setup} {a : Input} {r : LaunchRecord} {real : Type} [SailReal real
 variable (br : Bridge g a r real D M term S rp)
 include br
 
-variable {k₀ : LinuxK} {s₀ : State} {seq : List RunStep} {ks : List LinuxK}
+variable {k₀ : LinuxK} {s₀ : State} {seq : List _root_.OSWitness.Machine.RunStep} {ks : List LinuxK}
   {os : List (Option CycleObs × V1ProcessFrame.Source)} {kf : LinuxK} {sf : State}
   (x : X g a r k₀ s₀) (path : RealPath M k₀ s₀ seq ks os kf sf)
 include x path

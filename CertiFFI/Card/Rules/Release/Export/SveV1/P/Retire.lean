@@ -35,7 +35,6 @@ import IsaWitness.Release.Export.UserSveMatched
 public section
 open CertiFFI.Card.Execution.Std.SveV1
 open CertiFFI.Card.Rules.Std.SveV1.RegisterExit
-open CertiFFI.Card.Rules.Std.SveV1.RegisterRelease
 open CertiFFI.Card.Rules.Std.SveV1.SelectedRelease
 open IsaWitness.Std
 open IsaWitness.Std.SveV1

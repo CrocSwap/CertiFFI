@@ -28,7 +28,7 @@ theorem paired_layout {s t : State} {base pa pb : BitVec 64} {r : Regs}
     (s₁ := s) (s₂ := t) hw
   have tr (v : BitVec 64) (c : Cfg) (hc : cfgAt s v = some c) (acc : Access) :
       translate c (memOf t) acc v = translate c (memOf s) acc v := by
-    apply SveV1Closed.arch_ArchFacts_Translate_PropsWalk.readSetLocal
+    apply IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Translate_PropsWalk.readSetLocal
     intro a ha i hi
     have publicByte := operand_tables sys v c acc
       (by rwa [LineCert.FetchReadyOfReady.cfgAt_fetchInstrRegs_none]) a ha i hi

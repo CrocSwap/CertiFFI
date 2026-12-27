@@ -6,6 +6,8 @@ public import CertiFFI.Card.Rules.Release.Export.TwoRunRegAgree
 public import CertiFFI.Card.Rules.Release.Export.CycleKeepsUser
 public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.Keeps
 
+open IsaWitness.Release.Export.SveV1Closed (I0 arch_ArchFacts_Debug_Off_Pmu arch_ArchFacts_Exception_RestoreAlg arch_ArchFacts_Exception_RestoreCompose arch_ArchFacts_Exception_RestoreComposeMono arch_ArchFacts_Fetch_FetchControl arch_ArchFacts_Fetch_FetchTransport arch_ArchFacts_Fetch_FetchWord arch_ArchFacts_Open_Translate_IgpCongr arch_ArchFacts_Translate arch_ArchFacts_Translate_L2_AFDB arch_ArchFacts_Translate_L2_Igp arch_ArchFacts_Translate_L2_Loop arch_ArchFacts_Translate_L2_Pre arch_ArchFacts_Translate_L2_S1Top arch_ArchFacts_Translate_L2_Tail arch_ArchFacts_Translate_L2_TopAddr arch_ArchFacts_Translate_L2_TopFrame arch_ArchFacts_Translate_L2_TopFull arch_ArchFacts_Translate_PropsWalk arch_ArchFacts_Translate_WpDet arch_S3Fetch arch_S3Interrupt arch_S3ProfileOff missingSysValid modelFacts_Add_PairReads modelFacts_ForArch modelFacts_Kit_Memory_Security modelFacts_Model_EndOfDecode modelFacts_Model_LocFrame_Restore s3V2Top_Facts s3V2Top_Leaves step_S3ExecChain step_S3ExecSet step_S3MemHelpers step_S3SyncEnd step_S3Undef step_StepFacts step_UserEndFrame)
+open IsaWitness.Std.UserView.Abi (Image)
 public section
 namespace CertiFFI.Programs.Signer.Function.Card.PublicInverseLoop.Comparator
 open CertiFFI.Programs.Signer.Function.Card.LessThanBit
@@ -60,7 +62,7 @@ theorem Frame.refl (s : State) : Frame s s :=
   ⟨regFrameV1_refl _, TwoRunRegAgree.agree_refl _ _, Step.Keeps.refl _, fun _ _ => rfl⟩
 
 theorem Frame.trans (f : Frame s u) (h : Frame u t) : Frame s t :=
-  ⟨regFrameV1_trans f.1 h.1, CycleKeepsUser.agree_comp f.2.1 h.2.1,
+  ⟨regFrameV1_trans f.1 h.1, IsaWitness.Release.Export.CycleKeepsUser.agree_comp f.2.1 h.2.1,
     f.2.2.1.trans h.2.2.1, fun x hx => (h.2.2.2 x hx).trans (f.2.2.2 x hx)⟩
 
 private theorem tls {A B : Regs} (k : Bank_BitVec_64) (h : B.bank_BitVec_64 k = A.bank_BitVec_64 k) :

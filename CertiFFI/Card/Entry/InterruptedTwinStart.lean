@@ -13,7 +13,7 @@ open CertiFFI.Card.Walk CertiFFI.Card.Walk.Region
 open CertiFFI.Card.Interrupt CertiFFI.Card.Interrupt.Entry
 open CertiFFI.Card.Rules.Release.Export KitMem
 open CertiFFI.Card.Execution.Assumptions
-attribute [local instance] SveV1Closed.step_StepFacts
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts
 set_option autoImplicit false
 set_option maxRecDepth 20000
 

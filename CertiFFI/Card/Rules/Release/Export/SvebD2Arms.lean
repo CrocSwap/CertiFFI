@@ -1,8 +1,9 @@
 module
 public import CertiFFI.Card.Rules.Release.Export.SvebLdpStep
-public import CertiFFI.Card.Rules.Release.Export.SvebReachFrame
+public import IsaWitness.Release.Export.SvebReachFrame
 public import CertiFFI.Card.Rules.Release.Export.SvebLdpRead
 public import CertiFFI.Card.Rules.Release.Export.CardCycle
+open IsaWitness.Release.Export.SvebM1b (reach_regs)
 @[expose] public section
 open CertiFFI.Card.Rules.Release.Export.CardCycle
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof

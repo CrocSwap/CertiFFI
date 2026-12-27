@@ -11,7 +11,7 @@ open CertiFFI.Card.Rules.Release.Export
 open IsaWitness.Release IsaWitness.Release.Export
 open IsaWitness.Std IsaWitness.Std.Translate IsaWitness.Std.Cycle IsaWitness.Std.UserView
 open IsaWitness.Release.Export.CodeFetchView
-open CertiFFI.Card.Rules.Release.Export.S3Rebuild CertiFFI.Card.Rules.Release.Export.CodeFetchView
+open CertiFFI.Card.Rules.Release.Export.S3Rebuild IsaWitness.Release.Export.S3Rebuild CertiFFI.Card.Rules.Release.Export.CodeFetchView
 open CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbData CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbDataArm
 open Sail ArmFull ArmFull.Functions
 set_option autoImplicit false

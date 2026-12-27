@@ -61,7 +61,7 @@ private theorem trans {a b c : Regs} (h1 : Footprint.restore retFp a b = a)
 theorem retRegs_flat (see : Int) (r : Regs) :
     Footprint.restore retFp r
       (CertiFFI.Card.Rules.Release.Export.SvebM1b.retRegs (Register.SEE.set see r)) = r :=
-  trans (mono (by decide) (CertiFFI.Card.Rules.Release.Export.CycleKeepsUser.seeSet_restore see r))
+  trans (mono (by decide) (IsaWitness.Release.Export.CycleKeepsUser.seeSet_restore see r))
     (trans (mono (by decide) (btn_frames _)) (mono (by decide) (btt_frames _)))
 
 /-- **Flat `RET`**: every normal return of `RET Xn`'s decode is a `RetFrame` step. -/

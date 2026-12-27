@@ -4,6 +4,7 @@ public import CertiFFI.Card.Interrupt.Entry.Interrupted.AfterReturn
 
 /-! From the list of registers that a return cycle writes to what the state after it keeps. -/
 
+open IsaWitness.Release.Export.CycleKeepsUser (agree_comp)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Interrupt.Entry.Interrupted.AfterReturn
 open OSWitness.Contract OSWitness.Machine OSWitness.Linux OSWitness.Standard
@@ -16,8 +17,8 @@ open IsaWitness.ModelIface.ModelFacts.Model.LocFrame.Alg.Facts (agree_symm agree
 open CertiFFI.Card.Interrupt CertiFFI.Card.Rules.Release.Export
 open CertiFFI.Card.Rules.Release.Export.S3RebuildCfg
 open CertiFFI.Card.Rules.Release.Export.CycleKeepsUser
-attribute [local instance] SveV1Closed.step_StepFacts SveV1Closed.modelFacts_ForArch
-attribute [local instance] SveV1Closed.step_S3MemHelpers SveV1.stepSupplier
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_S3MemHelpers SveV1.stepSupplier
 set_option autoImplicit false
 set_option maxRecDepth 40000
 set_option maxHeartbeats 2000000

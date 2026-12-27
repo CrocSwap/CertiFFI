@@ -262,7 +262,7 @@ private theorem limbPAs_seeReset [IsaWitness.ModelIface.Step.StepFacts] {p : Bit
   obtain ⟨hread, hnorm, hsec⟩ := h i hi
   have hcfgEq := cfgAt_seeReset s (p + 8 + BitVec.ofNat 64 i)
   refine ⟨?_, ?_, ?_⟩
-  · rw [CertiFFI.Card.Rules.Release.Export.SeeResetView.el0ReadByte?_seeReset]; exact hread
+  · rw [IsaWitness.Release.Export.SeeResetView.el0ReadByte?_seeReset]; exact hread
   · intro c hc
     exact hnorm c (hcfgEq.symm.trans hc)
   · intro c hc pa u hok

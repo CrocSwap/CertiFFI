@@ -2,6 +2,8 @@
 module
 public import CertiFFI.Card.Execution.Release.Export.GprFpExit
 
+open IsaWitness.Release.Export.Access (AccessExit CheckedAccess FpEntry TrapProjection)
+open IsaWitness.Release.Export.Access.AccessExit (closed)
 @[expose] public noncomputable section
 open IsaWitness
 open IsaWitness.Release.Export.UserAccess
@@ -31,18 +33,18 @@ def formsGprFpRound : List Form :=
 theorem checkedGprFpRound [RestoreComposeMono.Facts] (tr : TrapProjection) :
     CheckedAccess formsGprFpRound := by
   refine
-    CheckedAccess.realCons Fcvtms.data rfl Fcvtms.body rfl ?_ <|
-    CheckedAccess.realCons Fcvtmu.data rfl Fcvtmu.body rfl ?_ <|
-    CheckedAccess.realCons Fcvtns.data rfl Fcvtns.body rfl ?_ <|
-    CheckedAccess.realCons Fcvtnu.data rfl Fcvtnu.body rfl ?_ <|
-    CheckedAccess.realCons Fcvtps.data rfl Fcvtps.body rfl ?_ <|
-    CheckedAccess.realCons Fcvtpu.data rfl Fcvtpu.body rfl ?_ <|
-    CheckedAccess.nil
+    CertiFFI.Card.Execution.Release.Export.Access.CheckedAccess.realCons Fcvtms.data rfl Fcvtms.body rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Access.CheckedAccess.realCons Fcvtmu.data rfl Fcvtmu.body rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Access.CheckedAccess.realCons Fcvtns.data rfl Fcvtns.body rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Access.CheckedAccess.realCons Fcvtnu.data rfl Fcvtnu.body rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Access.CheckedAccess.realCons Fcvtps.data rfl Fcvtps.body rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Access.CheckedAccess.realCons Fcvtpu.data rfl Fcvtpu.body rfl ?_ <|
+    IsaWitness.Release.Export.Access.CheckedAccess.nil
   · intro W x R _ _ b v
     unfold Fcvtms.body
     erw [Impl.Case.ofLawful_prog]
     apply closed.bumps
-    have bad : AccessExit W x (ToFixedForms.invalid b) := eodW tr b AccessExit.undefined
+    have bad : AccessExit W x (ToFixedForms.invalid b) := eodW tr b IsaWitness.Release.Export.Access.AccessExit.undefined
     have good (fmt : Format) : AccessExit W x (Fcvtms.valid R b fmt v) := by
       unfold Fcvtms.valid
       apply eodW tr
@@ -58,7 +60,7 @@ theorem checkedGprFpRound [RestoreComposeMono.Facts] (tr : TrapProjection) :
     unfold Fcvtmu.body
     erw [Impl.Case.ofLawful_prog]
     apply closed.bumps
-    have bad : AccessExit W x (ToFixedForms.invalid b) := eodW tr b AccessExit.undefined
+    have bad : AccessExit W x (ToFixedForms.invalid b) := eodW tr b IsaWitness.Release.Export.Access.AccessExit.undefined
     have good (fmt : Format) : AccessExit W x (Fcvtmu.valid R b fmt v) := by
       unfold Fcvtmu.valid
       apply eodW tr
@@ -74,7 +76,7 @@ theorem checkedGprFpRound [RestoreComposeMono.Facts] (tr : TrapProjection) :
     unfold Fcvtns.body
     erw [Impl.Case.ofLawful_prog]
     apply closed.bumps
-    have bad : AccessExit W x (ToFixedForms.invalid b) := eodW tr b AccessExit.undefined
+    have bad : AccessExit W x (ToFixedForms.invalid b) := eodW tr b IsaWitness.Release.Export.Access.AccessExit.undefined
     have good (fmt : Format) : AccessExit W x (Fcvtns.valid R b fmt v) := by
       unfold Fcvtns.valid
       apply eodW tr
@@ -90,7 +92,7 @@ theorem checkedGprFpRound [RestoreComposeMono.Facts] (tr : TrapProjection) :
     unfold Fcvtnu.body
     erw [Impl.Case.ofLawful_prog]
     apply closed.bumps
-    have bad : AccessExit W x (ToFixedForms.invalid b) := eodW tr b AccessExit.undefined
+    have bad : AccessExit W x (ToFixedForms.invalid b) := eodW tr b IsaWitness.Release.Export.Access.AccessExit.undefined
     have good (fmt : Format) : AccessExit W x (Fcvtnu.valid R b fmt v) := by
       unfold Fcvtnu.valid
       apply eodW tr
@@ -106,7 +108,7 @@ theorem checkedGprFpRound [RestoreComposeMono.Facts] (tr : TrapProjection) :
     unfold Fcvtps.body
     erw [Impl.Case.ofLawful_prog]
     apply closed.bumps
-    have bad : AccessExit W x (ToFixedForms.invalid b) := eodW tr b AccessExit.undefined
+    have bad : AccessExit W x (ToFixedForms.invalid b) := eodW tr b IsaWitness.Release.Export.Access.AccessExit.undefined
     have good (fmt : Format) : AccessExit W x (Fcvtps.valid R b fmt v) := by
       unfold Fcvtps.valid
       apply eodW tr
@@ -122,7 +124,7 @@ theorem checkedGprFpRound [RestoreComposeMono.Facts] (tr : TrapProjection) :
     unfold Fcvtpu.body
     erw [Impl.Case.ofLawful_prog]
     apply closed.bumps
-    have bad : AccessExit W x (ToFixedForms.invalid b) := eodW tr b AccessExit.undefined
+    have bad : AccessExit W x (ToFixedForms.invalid b) := eodW tr b IsaWitness.Release.Export.Access.AccessExit.undefined
     have good (fmt : Format) : AccessExit W x (Fcvtpu.valid R b fmt v) := by
       unfold Fcvtpu.valid
       apply eodW tr

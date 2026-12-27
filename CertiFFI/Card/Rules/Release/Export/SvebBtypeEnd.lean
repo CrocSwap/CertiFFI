@@ -1,4 +1,5 @@
 module
+public import IsaWitness.Release.Export.SvebBtypeEnd
 public import CertiFFI.Card.Rules.Release.Export.SvebBtypeEndDefs
 public import CertiFFI.Card.Rules.Release.Export.CensusSteps
 public import CertiFFI.Card.Rules.Release.Export.S3Rebuild
@@ -15,12 +16,16 @@ cycle start (the prefix does not write it), so the next cycle's `BTYPE` is the s
 previous cycle end this gives `BTYPE = 0`, hence no BTI fault (`SvebSiteMem.site_bti`).
 -/
 
+open IsaWitness.Release.Export.CycleKeepsUserSplitPL (userPcall userPcall_at_exec userPcall_det)
+open IsaWitness.Release.Export.CycleKeepsUserSplitPT (callOkUnder_scallPT hk_exc retryScopePT runScopePT scallPT)
+open IsaWitness.Release.Export.S3Rebuild (Start)
+open IsaWitness.Release.Export.SvebM1b (formAvoidsOkPL_of_checkL form_mem_filter)
 @[expose] public section
 open CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPL
 open CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPLWitness
 open CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPT
 open CertiFFI.Card.Rules.Release.Export.ExcCallOk
-open CertiFFI.Card.Rules.Release.Export.S3Rebuild.Start
+open IsaWitness.Release.Export.S3Rebuild.Start
 open CertiFFI.Card.Rules.Release.Export.S3RebuildCfg
 open CertiFFI.Card.Rules.Release.Export.UserMidThisInstr
 namespace CertiFFI.Card.Rules.Release.Export.SvebM1b
@@ -161,42 +166,6 @@ end Start
 
 /-! ### The per-word obligation over any list (generalizes `formAvoidsOkPL_rebuild_of_check`) -/
 
-theorem form_mem_filter {w : BitVec 32}
-    {d : DecodedForm IsaWitness.Release.Export.FormInventory.fullInventory}
-    (hd : classify IsaWitness.Release.Export.FormInventory.fullInventory w = some d ∨
-      ∃ see, classifyAbove IsaWitness.Release.Export.FormInventory.fullInventory see w = some d) :
-    d.form ∈ allForms.filter (matchesForm · w) := by
-  rcases hd with hd | ⟨see, hd⟩
-  · have h := IsaWitness.Cycle.Proof.User.classify_form hd
-    exact List.mem_filter.2 ⟨List.mem_of_find?_eq_some h, by simpa using List.find?_some h⟩
-  · have h := IsaWitness.Cycle.Proof.User.classifyAbove_form hd
-    have hm := List.find?_some h
-    simp only [Bool.and_eq_true] at hm
-    exact List.mem_filter.2 ⟨List.mem_of_find?_eq_some h, hm.2⟩
-
-/-- `formAvoidsOkPL_rebuild_of_check` over any list `ls`. -/
-theorem formAvoidsOkPL_of_checkL {ls : List Loc} {w : BitVec 32} (hw : writesOkL ls w = true)
-    (hcalls : ∀ d : DecodedForm IsaWitness.Release.Export.FormInventory.fullInventory,
-      (classify IsaWitness.Release.Export.FormInventory.fullInventory w = some d ∨
-        ∃ see, classifyAbove IsaWitness.Release.Export.FormInventory.fullInventory see w = some d) →
-      ∀ k ∈ d.witness.effects.calls, ∃ ws, (CallFrames k ws ∨ CallOkUnder @scallPT userPcall k ws)
-        ∧ ∀ y ∈ ws, ∀ l ∈ ls, y.overlaps l = false) :
-    FormAvoidsOkPL @scallPT userPcall IsaWitness.Release.Export.FormInventory.fullInventory ls w := by
-  intro d hd
-  have hc := List.all_eq_true.1 hw d.form (form_mem_filter hd)
-  rw [d.inInv] at hc
-  simp only [List.all_eq_true, Bool.or_eq_true, beq_iff_eq, Bool.not_eq_true'] at hc
-  refine ⟨fun cs hcs real _ _ x => ?_, hcalls d hd⟩
-  refine IsaWitness.Cycle.Proof.S3V2.CensusFp.ProgSetsSat.imp' ?_
-    (IsaWitness.Cycle.Proof.S3V2.CensusFp.ProgSetsSat.and
-      (IsaWitness.Cycle.Proof.S3V2.CensusFp.progSetsSat_of_writes
-        (d.witness.effects.writes_ok cs hcs real x))
-      (CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPLWitness.census_steps d.inInv real cs hcs x))
-  rintro _ fp ⟨hw, hcen⟩ y hy l hl
-  rcases hc y (hw y hy) l hl with e | e
-  · subst e; exact CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPLWitness.census_EL hcen y hy
-  · exact e
-
 /-- `calls_of_bti` over any list (the BTI call frames nothing: `ws = []`). -/
 theorem calls_of_btiL {ls : List Loc} {w : BitVec 32}
     (hb : ((allForms.filter (matchesForm · w)).all fun f =>
@@ -214,8 +183,8 @@ theorem calls_of_btiL {ls : List Loc} {w : BitVec 32}
   simp only [List.all_eq_true, decide_eq_true_eq] at hc
   rw [hc k hk]
   exact ⟨[], .inr (callOkUnder_scallPT (hk_exc rfl)
-    (CertiFFI.Card.Rules.Release.Export.ExcCallOk.excCallOk_bti _ _
-      fun _ h => CertiFFI.Card.Rules.Release.Export.ExcCallOk.excCtx_of h.2.2.1 h.2.2.2.1 h.2.2.2.2.1)),
+    (IsaWitness.Release.Export.ExcCallOk.excCallOk_bti _ _
+      fun _ h => IsaWitness.Release.Export.ExcCallOk.excCtx_of h.2.2.1 h.2.2.2.1 h.2.2.2.2.1)),
     by simp⟩
 
 /-- The obligation over `ls ++ ls'` gives it over `ls`. -/

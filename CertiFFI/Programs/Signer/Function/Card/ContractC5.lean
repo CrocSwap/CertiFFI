@@ -13,6 +13,7 @@ OS-maintained field of `SysCfgR` / `SysCfgM` (`software`, `debugOff`, `catchQuie
 `syncCfg`, `pmuUserOff`, `noStep`; `memCfg`, `dataBacked`); the remaining fields (chip, host,
 run and fetch facts, `ReadDescDisjoint`) are not fixed by the OS and stay hypotheses.
 -/
+open IsaWitness.Release.Export.Assumptions (ChipPremises)
 public section
 set_option autoImplicit false
 
@@ -45,9 +46,9 @@ theorem sysCfg_of_resume {O : OSContract} (D : DeploymentConstraints O) {s : Sta
     (hbe : IsaWitness.Std.LdstKit.BigEnd.bigEndPre s.regs) (hU : Debug.UserCtx s)
     (hNS : UserView.NonSecureCycle s.regs)
     (host : HostCfg (seeReset s)) (chip : ChipPremises (seeReset s))
-    (run : CertiFFI.Card.Rules.Release.Export.S3RebuildStart.EntryRun (seeReset s))
+    (run : IsaWitness.Release.Export.S3RebuildStart.EntryRun (seeReset s))
     (cfgScope : CfgScope (seeReset s)) (emu : ModelEmulatorOff (seeReset s))
-    (user : CertiFFI.Card.Rules.Release.Export.CycleKeepsUserOk.userP (seeReset s))
+    (user : IsaWitness.Release.Export.CycleKeepsUserOk.userP (seeReset s))
     (cfg0 : ∃ (c : Translate.Cfg) (acc : ArmFull.AccessDescriptor),
       ifetchAcc (seeReset s) = some acc ∧
       Translate.InScope (seeReset s) (seeReset s).regs._PC acc c ∧ c.oaBits < 56)

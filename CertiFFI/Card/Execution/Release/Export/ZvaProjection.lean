@@ -11,6 +11,7 @@ import IsaWitness.Release.Export.InstructionFacts.S3V2Wiring
 import IsaWitness.ModelIface.Arch.Export.UserEntryVlow
 import IsaWitness.ModelIface.Arch.Export.UserEntryFlags
 
+open IsaWitness.Release.Export.Proof.Effects (TakenRegs)
 public section
 open IsaWitness.Release
 open IsaWitness.Cycle.Proof.User.Faults
@@ -19,7 +20,7 @@ open Sail ArmFull ArmFull.Functions
 open IsaWitness.ModelIface.Model
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof IsaWitness.Std.UserView
 open IsaWitness.Std.Exception IsaWitness.Std.Regime IsaWitness.Cycle.Proof.User CertiFFI.Card.Execution.Proof
-open IsaWitness.Cycle.Proof.User.Effects CertiFFI.Card.Execution.Proof.Effects CertiFFI.Card.Execution.Proof.Faults
+open IsaWitness.Cycle.Proof.User.Effects CertiFFI.Card.Execution.Proof.Effects
 open IsaWitness.ModelIface.Step.S3DcVa IsaWitness.ModelIface.Step.S3SysCallsSub
 open IsaWitness.ModelIface.Step.S3Zva IsaWitness.Cycle.Proof.S3V2.DcClosed
 open IsaWitness.Release.Export.FormInventory CertiFFI.Card.Execution.Release.Export.Retry IsaWitness.Release.Instruction.Syndrome

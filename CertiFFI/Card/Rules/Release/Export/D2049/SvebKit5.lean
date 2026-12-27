@@ -17,7 +17,7 @@ location list. The Boolean checks and the classification are decided by the kern
 open IsaWitness.Release.Export.FormInventory
 open CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPL
 open CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPT
-open CertiFFI.Card.Rules.Release.Export.ProfileCallOk
+open IsaWitness.Release.Export.ProfileCallOk
 open CertiFFI.Card.Rules.Release.Export.SvebM1b
 namespace CertiFFI.Card.Rules.Release.Export.D2049.SvebKit5
 set_option autoImplicit false
@@ -63,8 +63,8 @@ theorem add_hb : ((List.filter (fun x => matchesForm x add) allForms).all fun f 
         decide (k = CallKind.branchTargetException)) = true := by
   decide +kernel
 
-theorem ret_w : CertiFFI.Card.Rules.Release.Export.SvebM1b.writesOkL [] ret = true := by decide +kernel
-theorem ldr_w : CertiFFI.Card.Rules.Release.Export.SvebM1b.writesOkL [] ldr = true := by decide +kernel
+theorem ret_w : IsaWitness.Release.Export.SvebM1b.writesOkL [] ret = true := by decide +kernel
+theorem ldr_w : IsaWitness.Release.Export.SvebM1b.writesOkL [] ldr = true := by decide +kernel
 
 theorem ret_d : ∃ d : DecodedForm fullInventory,
     (classify fullInventory ret = some d ∨ ∃ see, classifyAbove fullInventory see ret = some d) ∧
@@ -101,14 +101,14 @@ theorem w_form_mem_filter : ∃ (w : BitVec 32) (d : DecodedForm fullInventory),
   ⟨ret, _, .inl (Option.some_get ret_cls).symm⟩
 
 theorem w_formAvoidsOkPL_ret : ∃ (ls : List Loc) (w : BitVec 32),
-    CertiFFI.Card.Rules.Release.Export.SvebM1b.writesOkL ls w = true ∧
+    IsaWitness.Release.Export.SvebM1b.writesOkL ls w = true ∧
     ((List.filter (fun x => matchesForm x w) allForms).all fun f =>
       match fullInventory f with
       | none => true
       | some W => W.effects.calls.all fun k =>
           decide (k = CallKind.branchTargetException) || decide (k = CallKind.gcsPop) ||
             decide (k = CallKind.profile)) = true ∧
-    ∀ (y : Loc), y ∈ CertiFFI.Card.Rules.Release.Export.ProfileCallOk.profileWs → ∀ (l : Loc), l ∈ ls →
+    ∀ (y : Loc), y ∈ IsaWitness.Release.Export.ProfileCallOk.profileWs → ∀ (l : Loc), l ∈ ls →
       y.overlaps l = false :=
   ⟨[], ret, ret_w, ret_hb, (fun _ _ _ h => nomatch h)⟩
 
@@ -119,7 +119,7 @@ theorem w_calls_of_retL : ∃ (ls : List Loc) (w : BitVec 32),
       | some W => W.effects.calls.all fun k =>
           decide (k = CallKind.branchTargetException) || decide (k = CallKind.gcsPop) ||
             decide (k = CallKind.profile)) = true ∧
-    (∀ (y : Loc), y ∈ CertiFFI.Card.Rules.Release.Export.ProfileCallOk.profileWs → ∀ (l : Loc), l ∈ ls →
+    (∀ (y : Loc), y ∈ IsaWitness.Release.Export.ProfileCallOk.profileWs → ∀ (l : Loc), l ∈ ls →
       y.overlaps l = false) ∧
     ∃ d : DecodedForm fullInventory,
       (classify fullInventory w = some d ∨ ∃ see, classifyAbove fullInventory see w = some d) ∧
@@ -137,13 +137,13 @@ theorem w_calls_of_btiL : ∃ (_ : List Loc) (w : BitVec 32),
   ⟨[], add, add_hb, add_d⟩
 
 theorem w_formAvoidsOkPL_of_checkL : ∃ (ls : List Loc) (w : BitVec 32),
-    CertiFFI.Card.Rules.Release.Export.SvebM1b.writesOkL ls w = true ∧
+    IsaWitness.Release.Export.SvebM1b.writesOkL ls w = true ∧
     ∀ d : DecodedForm fullInventory,
       (classify fullInventory w = some d ∨ ∃ see, classifyAbove fullInventory see w = some d) →
       ∀ k : CallKind, k ∈ d.witness.effects.calls →
         ∃ ws, (CallFrames k ws ∨
-            CallOkUnder (@CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPT.scallPT)
-              CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPL.userPcall k ws) ∧
+            CallOkUnder (@IsaWitness.Release.Export.CycleKeepsUserSplitPT.scallPT)
+              IsaWitness.Release.Export.CycleKeepsUserSplitPL.userPcall k ws) ∧
           ∀ y : Loc, y ∈ ws → ∀ l : Loc, l ∈ ls → y.overlaps l = false :=
   ⟨[], ret, ret_w,
     CertiFFI.Card.Rules.Release.Export.SvebM1b.calls_of_retL ret_hb (fun _ _ _ h => nomatch h)⟩
@@ -151,14 +151,14 @@ theorem w_formAvoidsOkPL_of_checkL : ∃ (ls : List Loc) (w : BitVec 32),
 theorem w_formAvoidsOkPL_append_left : ∃ (S : ∀ {α : Type}, State → Call α → Prop)
     (P : State → Prop) (inv : InventoryWitnesses) (ls ls' : List Loc) (w : BitVec 32),
     FormAvoidsOkPL (fun {α} => S) P inv (ls ++ ls') w :=
-  ⟨@CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPT.scallPT,
-    CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPL.userPcall, fullInventory, [], [], ret,
+  ⟨@IsaWitness.Release.Export.CycleKeepsUserSplitPT.scallPT,
+    IsaWitness.Release.Export.CycleKeepsUserSplitPL.userPcall, fullInventory, [], [], ret,
     CertiFFI.Card.Rules.Release.Export.SvebM1b.formAvoidsOkPL_ret ret_w ret_hb (fun _ _ _ h => nomatch h)⟩
 
 theorem w_formAvoidsOkPL_mem : IsaWitness.ModelIface.ModelFacts.ForArch ∧
     IsaWitness.ModelIface.Step.StepFacts ∧
     ∃ (ls : List Loc) (w : BitVec 32),
-    CertiFFI.Card.Rules.Release.Export.SvebM1b.writesOkL ls w = true ∧
+    IsaWitness.Release.Export.SvebM1b.writesOkL ls w = true ∧
     ((List.filter (fun x => matchesForm x w) allForms).all fun f =>
       match fullInventory f with
       | none => true

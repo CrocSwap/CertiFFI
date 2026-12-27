@@ -8,12 +8,17 @@ public import CertiFFI.Card.Rules.Release.Export.SvebRetAvoid
 `GcsCallsPT.gcsPushPT_user`). `formAvoidsOkPL_bl`: `hav` at such a word from per-word Boolean
 checks. `lean_dec_ref_cold`'s `bl mi_free` is the first BL on a callee trace.
 -/
+open IsaWitness.Release.Export.CycleKeepsUserSplitPL (userPcall)
+open IsaWitness.Release.Export.CycleKeepsUserSplitPT (callOkUnder_scallPT hk_exc scallPT)
+open IsaWitness.Release.Export.GcsCallsPT (gcsPopPT_user gcsPushPT_user profilePT_user)
+open IsaWitness.Release.Export.ProfileCallOk (profileWs)
+open IsaWitness.Release.Export.SvebM1b (formAvoidsOkPL_of_checkL form_mem_filter writesOkL)
 @[expose] public section
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof IsaWitness.Std.UserView
 open IsaWitness.ModelIface.Model
 open CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPL CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPT
 open CertiFFI.Card.Rules.Release.Export.S3RebuildCfg CertiFFI.Card.Rules.Release.Export.GcsCallsPT
-open CertiFFI.Card.Rules.Release.Export.ProfileCallOk CertiFFI.Card.Rules.Release.Export.SvebM1b
+open IsaWitness.Release.Export.ProfileCallOk CertiFFI.Card.Rules.Release.Export.SvebM1b
 namespace CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun.CalleeSummary.DecRef
 open CertiFFI.Card.Rules.Release.Export
 open CertiFFI.Card.Rules.Std.Cycle
@@ -40,8 +45,8 @@ theorem calls_of_blL {ls : List Loc} {w : BitVec 32}
   simp only [List.all_eq_true, Bool.or_eq_true, decide_eq_true_eq] at hc
   rcases hc k hk with ((e | e) | e) | e <;> subst e
   · exact ⟨[], .inr (callOkUnder_scallPT (hk_exc rfl)
-      (CertiFFI.Card.Rules.Release.Export.ExcCallOk.excCallOk_bti _ _
-        fun _ h => CertiFFI.Card.Rules.Release.Export.ExcCallOk.excCtx_of h.2.2.1 h.2.2.2.1 h.2.2.2.2.1)),
+      (IsaWitness.Release.Export.ExcCallOk.excCallOk_bti _ _
+        fun _ h => IsaWitness.Release.Export.ExcCallOk.excCtx_of h.2.2.1 h.2.2.2.1 h.2.2.2.2.1)),
       by simp⟩
   · exact ⟨[], .inr gcsPopPT_user, by simp⟩
   · exact ⟨_, .inr profilePT_user, hp⟩

@@ -1,6 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Card.Rules.Release.Export.MemModelSeqlockSection
+open IsaWitness.Std.MemModel.Bridge (RunTrace)
 @[expose] public section
 /-!
 # D2049 joint witnesses for Lane CO memmodel exports, batch 3 (boss 084521)
@@ -20,9 +21,9 @@ quiescent-writer case; a writer-after-pass run would exercise clause 2 (not requ
 open CertiFFI.Card.Rules.Std.MemModel
 open CertiFFI.Card.Rules.Release.Export.MemModelSeqlockRun
 open CertiFFI.Card.Rules.Std.MemModel.Bridge
-open CertiFFI.Card.Rules.Std.MemModel.Bridge.RunTrace
+open IsaWitness.Std.MemModel.Bridge.RunTrace
 open CertiFFI.Card.Rules.Std.MemModel.Conformance
-open CertiFFI.Card.Rules.Std.MemModel.Conformance.HwRunTrace
+open IsaWitness.Std.MemModel.Conformance.HwRunTrace
 open CertiFFI.Card.Rules.Std.MemModel.Conformance.RunEvB
 open CertiFFI.Card.Rules.Std.MemModel.Seqlock
 namespace CertiFFI.Card.Rules.Release.Export.MemModelD2049W3

@@ -9,7 +9,7 @@ namespace CertiFFI.Card.Walk.OpStep
 open CertiFFI.Card.Entry CertiFFI.Card.Walk.Region
 open CertiFFI.Card.Rules.Release.Export KitMem SvebM1b
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.UserView
-attribute [local instance] SveV1Closed.step_StepFacts
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts
 set_option autoImplicit false
 
 variable {E : Env} {s₀ s : State} {v : StateSnap} {p : BitVec 64} {n : Nat}

@@ -28,6 +28,7 @@ Generic machinery for straight-line EL0 function cards (D1743: no program names)
   (`stepSafe_line` composed with `stepSplitG` and `entryToReturnG`).
 -/
 
+open IsaWitness.Release.Export.SvebM1b (PlannedReadPost)
 @[expose] public section
 open CertiFFI.Card.Rules.Std.Cycle
 namespace CertiFFI.Card.Rules.Release.Export.SvebM1b

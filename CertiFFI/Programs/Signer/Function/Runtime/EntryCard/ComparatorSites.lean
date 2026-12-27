@@ -5,6 +5,8 @@ public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.NonRaisers
 public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.Progress
 public import CertiFFI.Card.Interrupt.SpanAt
 
+open IsaWitness.Release.Export.SveV1Closed (missingSysValid s3V2Top_Facts)
+open IsaWitness.Std.UserView.Abi (Image)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Runtime.EntryCard
 open CertiFFI.Card.Interrupt.Entry
@@ -13,7 +15,7 @@ open CertiFFI.Programs.Signer.Function.Card.LessThanBit
 open CertiFFI.Programs.Signer.Function.Card.PublicInverseLoop
 open CertiFFI.Card.Rules.Release.Export
 open CertiFFI.Card.Rules.Std.Cycle
-open CertiFFI.Card.Rules.Std.UserView.Abi (Image)
+open IsaWitness.Std.UserView.Abi (Image)
 open IsaWitness.Std (State)
 open IsaWitness.Std.Cycle (UserCycle)
 open SveV1Closed
@@ -45,7 +47,7 @@ def ComparatorSites (P : VA → Prop) (Config : LinuxK → State → Prop) (k : 
     (Translate.el0FetchPA? entry p.pre.regs._PC).isSome → Reference P p (words i) → PairAt P i p.pre →
     p.pre.regs.PSTATE.BTYPE = 0#2 →
     Register.BTypeNext.get (seeReset p.pre).regs = 0#2 →
-    (∃ c acc f, S3Rebuild.Start Rat Words.invNoLs64 p.pre c acc (words i) f) →
+    (∃ c acc f, IsaWitness.Release.Export.S3Rebuild.Start Rat Words.invNoLs64 p.pre c acc (words i) f) →
     (∃ a b d, CertiFFI.Card.Walk.Decoded (inv := Words.invNoLs64) p.pre p.post (words i) a b d ∧
       ((__DecodeA64 (real := Rat) a.regs._PC.toNat (words i) : SailM Unit) a = .ok () b →
         (∀ l : Loc, (∀ y ∈ IsaWitness.Std.Cycle.InstrFrame.endFp, y.overlaps l = false) →
@@ -80,7 +82,7 @@ theorem ComparatorSites.forms {entry : State} (sites : ComparatorSites P Config 
   obtain ⟨pos,line,pend⟩ := Comparator.prefix_at hyp hi before
   have frame := Comparator.frame_step hi line step
   obtain ⟨c,acc,hyp,cs,wr,rs,fetched,_,_,rt,kept,user,⟨f,fetch⟩,_,_,next,_,bt⟩ := line.1.2
-  have start : S3Rebuild.Start Rat Words.invNoLs64 p.pre c acc (words i) f :=
+  have start : IsaWitness.Release.Export.S3Rebuild.Start Rat Words.invNoLs64 p.pre c acc (words i) f :=
     ⟨hyp,cs,wr,rs,rt,fetch,kept,user⟩
   obtain ⟨m,_,out,d,_,ran⟩ := CertiFFI.Card.Walk.ranOfCycle step fetched
   have nr := nonRaiserComparator hi

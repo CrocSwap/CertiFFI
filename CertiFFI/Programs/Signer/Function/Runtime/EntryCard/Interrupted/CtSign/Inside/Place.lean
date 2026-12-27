@@ -5,6 +5,7 @@ public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.Interrupted.Ct
 
 /-! The registers at the interrupted instruction, in the form that the return was computed for. -/
 
+open IsaWitness.Release.Export.CycleKeepsUser (agree_comp agree_seeReset)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Runtime.EntryCard.Interrupted.CtSign.Inside
 open OSWitness.Contract OSWitness.Machine OSWitness.Linux OSWitness.Standard
@@ -19,9 +20,9 @@ open CertiFFI.Card.Walk CertiFFI.Card.Walk.Region
 open CertiFFI.Programs.Signer.Runtime.Seal CertiFFI.Programs.Signer.Runtime.Seal.ArchWitness
 open CertiFFI.Programs.Signer.Runtime.EntryCard
 open CertiFFI.Programs.Signer.Runtime.EntryCard.Interrupted.CtSign.Inside.HandlerRun (userR landed spsr)
-attribute [local instance] SveV1Closed.step_StepFacts SveV1Closed.modelFacts_ForArch
-attribute [local instance] SveV1Closed.step_S3MemHelpers SveV1.stepSupplier
-attribute [local instance] SveV1Closed.modelFacts_Model_LocFrame_Restore
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_S3MemHelpers SveV1.stepSupplier
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_Model_LocFrame_Restore
 set_option autoImplicit false
 set_option maxRecDepth 40000
 set_option maxHeartbeats 2000000

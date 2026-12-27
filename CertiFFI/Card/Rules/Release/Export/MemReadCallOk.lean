@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import IsaWitness.Release.Export.MemReadCallOk
 public import IsaWitness.ModelIface.Arch.Export.InstructionFacts.Memory.Internal.CallFootprintOk.Ok15Debug
 public import IsaWitness.ModelIface.Step.Export.MemReadOkCall
 public import CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPL
@@ -23,6 +24,7 @@ Also proves kernel-checked (`decide +kernel`) disjointness of `memReadOkWrites15
 plus a non-vacuity witness for `MemErrCtx`.
 -/
 
+open IsaWitness.Release.Export.CycleKeepsUserSplitPL (avoidLocs)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Rules.Release.Export.MemReadCallOk
 open Sail Sail.ConcurrencyInterfaceV1
@@ -38,88 +40,6 @@ set_option autoImplicit false
 section Main
 variable [hMF : IsaWitness.ModelIface.ModelFacts.ForArch]
   [hSF : IsaWitness.ModelIface.Step.StepFacts]
-
-/-- `CallOkUnder S P .read memReadOkWrites15` for any call scope `S` and any precondition `P`
-implying `MemErrCtx` (`[StepFacts]` is discharged by `IsaWitness.Std.SveV1.stepSupplier`). -/
-theorem memRead_callOkUnder (S : ∀ {α : Type}, State → Call α → Prop) (P : State → Prop)
-    (hP : ∀ s, P s → MemErrCtx s) :
-    CallOkUnder S P .read memReadOkWrites15 := by
-  intro α c hk s _ hs
-  have hm := hP s hs
-  cases c with
-  | mem mc =>
-    cases mc with
-    | read va sz acc =>
-      refine ⟨fun v s' hok l hdisj => ?_, fun e s' herr => ⟨fun he => ?_, fun x hx => ?_⟩⟩
-      · exact memRead_ok15_agree va sz acc s s' v hm.1.1 hm.1.2.1 hm.1.2.2 hok l hdisj
-      · change ArmFull.Functions.Mem_read va sz acc s = .error e s' at herr
-        subst he
-        exact .inl (memRead_errEl va sz acc s s' hm herr)
-      · change ArmFull.Functions.Mem_read va sz acc s = .error e s' at herr
-        exact memRead_nonsee va sz acc s x s' (hx ▸ herr)
-    | _ => cases hk
-  | exc e => cases e <;> cases hk
-  | sys op => cases op <;> cases hk
-  | userSys op => cases op <;> cases hk
-  | _ => cases hk
-
-/-- `CallOkUnder S P .readP memReadOkWrites15` for any call scope `S` and any precondition `P`
-implying `MemErrCtx` (`[StepFacts]` is discharged by `IsaWitness.Std.SveV1.stepSupplier`). -/
-theorem memReadP_callOkUnder (S : ∀ {α : Type}, State → Call α → Prop) (P : State → Prop)
-    (hP : ∀ s, P s → MemErrCtx s) :
-    CallOkUnder S P .readP memReadOkWrites15 := by
-  intro α c hk s _ hs
-  have hm := hP s hs
-  cases c with
-  | mem mc =>
-    cases mc with
-    | readP va sz acc ispair =>
-      refine ⟨fun v s' hok l hdisj => ?_, fun e s' herr => ⟨fun he => ?_, fun x hx => ?_⟩⟩
-      · exact memReadP_ok15_agree va sz acc ispair s s' v hm.1.1 hm.1.2.1 hm.1.2.2 hok l hdisj
-      · change ArmFull.Functions.Mem_read__1 va sz acc ispair s = .error e s' at herr
-        subst he
-        exact .inl (memReadP_errEl va sz acc ispair s s' hm herr)
-      · change ArmFull.Functions.Mem_read__1 va sz acc ispair s = .error e s' at herr
-        exact memReadP_nonsee va sz acc ispair s x s' (hx ▸ herr)
-    | _ => cases hk
-  | exc e => cases e <;> cases hk
-  | sys op => cases op <;> cases hk
-  | userSys op => cases op <;> cases hk
-  | _ => cases hk
-
-omit hMF hSF in
-/-- `userPcall` already entails `FEAT_TME = false` via `ExecFrame` (`CycleSynchronousEntryConfig`).
--/
-theorem tme_of_userPcall (s : State) (h : userPcall s) : featureAt s.regs .FEAT_TME = false :=
-  h.2.2.2.2.1.1.2.1
-
-omit hSF in
-/-- `userPcall` directly implies `MemErrCtx` (no extra hypothesis beyond `userPcall`). -/
-theorem userPcall_memErrCtx (s : State) (hs : userPcall s) : MemErrCtx s := by
-  have htme : featureAt s.regs .FEAT_TME = false := tme_of_userPcall s hs
-  obtain ⟨hp, _, hOff, hUser, _, _, _⟩ := hs
-  obtain ⟨wv, hw, hde, _, st⟩ := hOff.noHalt.edscr
-  have ew : wv = edscrB s.regs :=
-    answers_unique hw (IsaWitness.Std.Debug.edscr_answers s)
-  have hhde : ArmFull.Functions._get_EDSCR_Type_HDE (edscrB s.regs) = 0#1 := ew ▸ hde
-  have hhalt : haltedB s.regs = false := by
-    unfold haltedB
-    rcases st with st | st <;> (rw [← ew, st]; decide)
-  exact ⟨hp.1, htme, hhalt, hhde, hUser.aarch64⟩
-
-/-- `CallOkUnder S userPcall .read memReadOkWrites15` at any call scope `S`
-(plugs directly into `cycleKeepsUserSplitPT` and `S3Rebuild`; `[StepFacts]` is discharged by
-`IsaWitness.Std.SveV1.stepSupplier`). -/
-theorem memRead_callOkUnder_userPcall (S : ∀ {α : Type}, State → Call α → Prop) :
-    CallOkUnder S userPcall .read memReadOkWrites15 :=
-  memRead_callOkUnder S userPcall userPcall_memErrCtx
-
-/-- `CallOkUnder S userPcall .readP memReadOkWrites15` at any call scope `S`
-(plugs directly into `cycleKeepsUserSplitPT` and `S3Rebuild`; `[StepFacts]` is discharged by
-`IsaWitness.Std.SveV1.stepSupplier`). -/
-theorem memReadP_callOkUnder_userPcall (S : ∀ {α : Type}, State → Call α → Prop) :
-    CallOkUnder S userPcall .readP memReadOkWrites15 :=
-  memReadP_callOkUnder S userPcall userPcall_memErrCtx
 
 end Main
 

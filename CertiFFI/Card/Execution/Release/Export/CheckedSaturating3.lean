@@ -2,6 +2,7 @@
 module
 public import CertiFFI.Card.Execution.Release.Export.SaturatingExit
 
+open IsaWitness.Release.Export.Access (CheckedAccess TrapProjection)
 @[expose] public noncomputable section
 open IsaWitness.Release.Export.UserAccess
 open IsaWitness.Std IsaWitness.ModelIface.Model
@@ -31,40 +32,40 @@ set_option maxHeartbeats 2000000
 theorem checkedSaturating3 [RestoreComposeMono.Facts] [IsaWitness.Cycle.Proof.S3V2Top.Leaves]
     (tr : TrapProjection) : CheckedAccess formsSaturating3 := by
   refine
-    CheckedAccess.btiCons tr VectorArithmetic.SqdmlslIndexedScalar.data rfl _ rfl ?_ <|
-    CheckedAccess.btiCons tr VectorArithmetic.SqdmlslIndexedVector.data rfl _ rfl ?_ <|
-    CheckedAccess.btiCons tr VectorArithmetic.SqrshrnScalar.data rfl _ rfl ?_ <|
-    CheckedAccess.eodCons VectorArithmetic.SqrshrnVector.data rfl _ rfl ?_ <|
-    CheckedAccess.btiCons tr VectorArithmetic.SqrshrunScalar.data rfl _ rfl ?_ <|
-    CheckedAccess.eodCons VectorArithmetic.SqrshrunVector.data rfl _ rfl ?_ <|
-    CheckedAccess.btiCons tr VectorArithmetic.SqshrnScalar.data rfl _ rfl ?_ <|
-    CheckedAccess.btiCons tr VectorArithmetic.SqshrnVector.data rfl _ rfl ?_ <|
-    CheckedAccess.btiCons tr VectorArithmetic.SqshrunScalar.data rfl _ rfl ?_ <|
-    CheckedAccess.btiCons tr VectorArithmetic.SqshrunVector.data rfl _ rfl ?_ <|
-    CheckedAccess.btiCons tr VectorArithmetic.SqxtnScalar.data rfl _ rfl ?_ <|
-    CheckedAccess.btiCons tr VectorArithmetic.SqxtnVector.data rfl _ rfl ?_ <|
-    CheckedAccess.btiCons tr VectorArithmetic.SqxtunScalar.data rfl _ rfl ?_ <|
-    CheckedAccess.btiCons tr VectorArithmetic.SqxtunVector.data rfl _ rfl ?_ <|
-    CheckedAccess.btiCons tr VectorArithmetic.UqrshrnScalar.data rfl _ rfl ?_ <|
-    CheckedAccess.eodCons VectorArithmetic.UqrshrnVector.data rfl _ rfl ?_ <|
-    CheckedAccess.btiCons tr VectorArithmetic.UqshrnScalar.data rfl _ rfl ?_ <|
-    CheckedAccess.btiCons tr VectorArithmetic.UqshrnVector.data rfl _ rfl ?_ <|
-    CheckedAccess.btiCons tr VectorArithmetic.UqxtnScalar.data rfl _ rfl ?_ <|
-    CheckedAccess.btiCons tr VectorArithmetic.UqxtnVector.data rfl _ rfl ?_ <|
-    CheckedAccess.nil
+    CertiFFI.Card.Execution.Release.Export.Access.CheckedAccess.btiCons tr VectorArithmetic.SqdmlslIndexedScalar.data rfl _ rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Access.CheckedAccess.btiCons tr VectorArithmetic.SqdmlslIndexedVector.data rfl _ rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Access.CheckedAccess.btiCons tr VectorArithmetic.SqrshrnScalar.data rfl _ rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Access.CheckedAccess.eodCons VectorArithmetic.SqrshrnVector.data rfl _ rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Access.CheckedAccess.btiCons tr VectorArithmetic.SqrshrunScalar.data rfl _ rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Access.CheckedAccess.eodCons VectorArithmetic.SqrshrunVector.data rfl _ rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Access.CheckedAccess.btiCons tr VectorArithmetic.SqshrnScalar.data rfl _ rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Access.CheckedAccess.btiCons tr VectorArithmetic.SqshrnVector.data rfl _ rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Access.CheckedAccess.btiCons tr VectorArithmetic.SqshrunScalar.data rfl _ rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Access.CheckedAccess.btiCons tr VectorArithmetic.SqshrunVector.data rfl _ rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Access.CheckedAccess.btiCons tr VectorArithmetic.SqxtnScalar.data rfl _ rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Access.CheckedAccess.btiCons tr VectorArithmetic.SqxtnVector.data rfl _ rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Access.CheckedAccess.btiCons tr VectorArithmetic.SqxtunScalar.data rfl _ rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Access.CheckedAccess.btiCons tr VectorArithmetic.SqxtunVector.data rfl _ rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Access.CheckedAccess.btiCons tr VectorArithmetic.UqrshrnScalar.data rfl _ rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Access.CheckedAccess.eodCons VectorArithmetic.UqrshrnVector.data rfl _ rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Access.CheckedAccess.btiCons tr VectorArithmetic.UqshrnScalar.data rfl _ rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Access.CheckedAccess.btiCons tr VectorArithmetic.UqshrnVector.data rfl _ rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Access.CheckedAccess.btiCons tr VectorArithmetic.UqxtnScalar.data rfl _ rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Access.CheckedAccess.btiCons tr VectorArithmetic.UqxtnVector.data rfl _ rfl ?_ <|
+    IsaWitness.Release.Export.Access.CheckedAccess.nil
   all_goals
     intro W x
     first
     | (intro b a
        first
-       | refine AccessExit.closed.bumps _ (AccessExit.eodW tr _ ?_)
-       | refine AccessExit.eodW tr _ ?_
-       | refine AccessExit.closed.test (AccessExit.closed.bumps _ (AccessExit.eodW tr _ ?_))
-            (AccessExit.eodW tr _ AccessExit.undefined)
-       | refine AccessExit.ite (AccessExit.raiseSee _) (AccessExit.eodW tr _ ?_))
+       | refine IsaWitness.Release.Export.Access.AccessExit.closed.bumps _ (CertiFFI.Card.Execution.Release.Export.Access.AccessExit.eodW tr _ ?_)
+       | refine CertiFFI.Card.Execution.Release.Export.Access.AccessExit.eodW tr _ ?_
+       | refine IsaWitness.Release.Export.Access.AccessExit.closed.test (IsaWitness.Release.Export.Access.AccessExit.closed.bumps _ (CertiFFI.Card.Execution.Release.Export.Access.AccessExit.eodW tr _ ?_))
+            (CertiFFI.Card.Execution.Release.Export.Access.AccessExit.eodW tr _ IsaWitness.Release.Export.Access.AccessExit.undefined)
+       | refine CertiFFI.Card.Execution.Release.Export.Access.AccessExit.ite (CertiFFI.Card.Execution.Release.Export.Access.AccessExit.raiseSee _) (CertiFFI.Card.Execution.Release.Export.Access.AccessExit.eodW tr _ ?_))
     | intro a
     first
-    | exact AccessExit.satGuarded tr _ _ _ _ _ _
+    | exact CertiFFI.Card.Execution.Release.Export.Access.AccessExit.satGuarded tr _ _ _ _ _ _
     | exact AccessExit.featureWrap _ _ (AccessExit.satGuarded tr _ _ _ _ _) _
     | exact AccessExit.satProg tr _ _ _
 end CertiFFI.Card.Execution.Release.Export.Access

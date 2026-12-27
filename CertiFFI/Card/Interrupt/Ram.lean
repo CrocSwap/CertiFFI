@@ -18,7 +18,7 @@ open IsaWitness.Std.Cycle (BackedRam)
 open IsaWitness.Std.Kit.Closure.UserOnly (ReadBacked)
 open IsaWitness.Cycle.Proof.User.Translation (okResult_some)
 open CertiFFI.Card.Rules.Release.Export
-attribute [local instance] SveV1Closed.step_StepFacts SveV1Closed.modelFacts_ForArch
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch
 set_option autoImplicit false
 set_option maxRecDepth 20000
 

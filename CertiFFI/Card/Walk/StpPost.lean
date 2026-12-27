@@ -15,6 +15,9 @@ Generic post-index 64-bit pair store step with 8-byte alignment, supporting both
 and stack (`Rn = 31`) base writeback, preserving NZCV flags and `ExtraKept`.
 -/
 
+open IsaWitness.Release.Export.CycleKeepsUserSplitPL (userPcall)
+open IsaWitness.Release.Export.CycleKeepsUserSplitPT (scallPT)
+open IsaWitness.Release.Export.SvebM1b (canon_eq_full reachFetchHyp reach_regs site_mem site_view)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Walk
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof IsaWitness.Std.UserView
@@ -44,47 +47,47 @@ set_option autoImplicit false
 set_option maxRecDepth 20000
 set_option maxHeartbeats 3500000
 
-attribute [local instance] SveV1Closed.missingSysValid SveV1Closed.step_StepFacts
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.missingSysValid IsaWitness.Release.Export.SveV1Closed.step_StepFacts
 attribute [local instance] IsaWitness.Release.Export.FormInventory.formsOpen
 local notation "I₀" => (IsaWitness.Forms.Export.instance (Q := @CensusEncQV2)
   (V := IsaWitness.Release.Export.FormInventory.quiet))
 
-attribute [local instance] SveV1Closed.s3V2Top_Facts
-attribute [local instance] SveV1Closed.modelFacts_ForArch
-attribute [local instance] SveV1Closed.modelFacts_Kit_Memory_Security
-attribute [local instance] SveV1Closed.arch_ArchFacts_Translate
-attribute [local instance] SveV1Closed.arch_ArchFacts_Translate_PropsWalk
-attribute [local instance] SveV1Closed.arch_ArchFacts_Fetch_FetchWord
-attribute [local instance] SveV1Closed.step_S3ExecSet
-attribute [local instance] SveV1Closed.step_S3ExecChain
-attribute [local instance] SveV1Closed.step_S3MemHelpers
-attribute [local instance] SveV1Closed.arch_S3Fetch
-attribute [local instance] SveV1Closed.modelFacts_Add_PairReads
-attribute [local instance] SveV1Closed.arch_ArchFacts_Translate_L2_TopAddr
-attribute [local instance] SveV1Closed.arch_ArchFacts_Translate_L2_TopFull
-attribute [local instance] SveV1Closed.arch_ArchFacts_Translate_L2_TopFrame
-attribute [local instance] SveV1Closed.arch_ArchFacts_Translate_WpDet
-attribute [local instance] SveV1Closed.arch_ArchFacts_Translate_L2_Loop
-attribute [local instance] SveV1Closed.arch_ArchFacts_Translate_L2_Pre
-attribute [local instance] SveV1Closed.arch_ArchFacts_Translate_L2_AFDB
-attribute [local instance] SveV1Closed.arch_ArchFacts_Translate_L2_Igp
-attribute [local instance] SveV1Closed.arch_ArchFacts_Translate_L2_S1Top
-attribute [local instance] SveV1Closed.arch_ArchFacts_Translate_L2_Tail
-attribute [local instance] SveV1Closed.arch_ArchFacts_Fetch_FetchTransport
-attribute [local instance] SveV1Closed.arch_ArchFacts_Fetch_FetchControl
-attribute [local instance] SveV1Closed.s3V2Top_Leaves
-attribute [local instance] SveV1Closed.arch_ArchFacts_Exception_RestoreAlg
-attribute [local instance] SveV1Closed.arch_ArchFacts_Exception_RestoreCompose
-attribute [local instance] SveV1Closed.arch_ArchFacts_Exception_RestoreComposeMono
-attribute [local instance] SveV1Closed.modelFacts_Model_EndOfDecode
-attribute [local instance] SveV1Closed.arch_ArchFacts_Debug_Off_Pmu
-attribute [local instance] SveV1Closed.step_UserEndFrame
-attribute [local instance] SveV1Closed.modelFacts_Model_LocFrame_Restore
-attribute [local instance] SveV1Closed.step_S3Undef
-attribute [local instance] SveV1Closed.arch_S3ProfileOff
-attribute [local instance] SveV1Closed.arch_S3Interrupt
-attribute [local instance] SveV1Closed.step_S3SyncEnd
-attribute [local instance] SveV1Closed.arch_ArchFacts_Open_Translate_IgpCongr
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.s3V2Top_Facts
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_Kit_Memory_Security
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Translate
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Translate_PropsWalk
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Fetch_FetchWord
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_S3ExecSet
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_S3ExecChain
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_S3MemHelpers
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_S3Fetch
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_Add_PairReads
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Translate_L2_TopAddr
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Translate_L2_TopFull
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Translate_L2_TopFrame
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Translate_WpDet
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Translate_L2_Loop
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Translate_L2_Pre
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Translate_L2_AFDB
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Translate_L2_Igp
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Translate_L2_S1Top
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Translate_L2_Tail
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Fetch_FetchTransport
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Fetch_FetchControl
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.s3V2Top_Leaves
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Exception_RestoreAlg
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Exception_RestoreCompose
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Exception_RestoreComposeMono
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_Model_EndOfDecode
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Debug_Off_Pmu
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_UserEndFrame
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_Model_LocFrame_Restore
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_S3Undef
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_S3ProfileOff
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_S3Interrupt
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_S3SyncEnd
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Open_Translate_IgpCongr
 private local instance instStoreLocalStpPost : IsaWitness.ModelIface.Arch.ArchFacts.Memory.Internal.StoreLocal.Facts :=
   IsaWitness.ModelIface.Step.StepFacts.Arch_ArchFacts_Memory_Internal_StoreLocal_Facts
 private local instance instStorePairStpPost : IsaWitness.ModelIface.Arch.ArchFacts.Memory.Internal.StorePair.Facts :=
@@ -99,10 +102,10 @@ def siteStpPost (w : BitVec 32) (x : StpPost.Fields) (u : State) : Prop :=
     IsaWitness.Forms.Impl.LdstKit.bigEnd (Register.SEE.set StpPost.form.seeIndex s0.regs) = false ∧
     ∀ (st : State) (D : AccessDescriptor), st.regs = Register.SEE.set
         StpPost.form.seeIndex s0.regs → st.mem = s0.mem →
-      IsaWitness.Std.Leak.WriteReady st (KitLdpPost.baseVal x.Rn st.regs)
+      IsaWitness.Std.Leak.WriteReady st (IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn st.regs)
         (IsaWitness.Forms.Impl.Mem.accGPR0 .MemOp_STORE false false (StpPost.tc x) D st.regs)
         (IsaWitness.Forms.Impl.LdstKit.pbytes2 64) true false ∧
-      Mem.Store.isAligned (KitLdpPost.baseVal x.Rn st.regs)
+      Mem.Store.isAligned (IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn st.regs)
         (IsaWitness.Forms.Impl.LdstKit.pbytes2 64 / 2) = true
 
 private theorem siteStpPost_of_view {canon : InventoryWitnesses} {u : State} {c : Translate.Cfg}
@@ -110,10 +113,10 @@ private theorem siteStpPost_of_view {canon : InventoryWitnesses} {u : State} {c 
     (H : S3HypFullG canon fullInventory u c acc) (hbt : BranchOk u)
     (sep : IsaWitness.Cycle.Proof.User.Translation.ReadDescDisjoint u)
     (hspA : x.Rn.toNat = 31 → (u.regs.SP_EL0 != Align_bits u.regs.SP_EL0 16) = false)
-    (hw : ∀ i < 16, (el0Write? u (KitLdpPost.baseVal x.Rn u.regs + BitVec.ofNat 64 i)).isSome)
-    (hn : ∀ i < 16, IsaWitness.Release.Export.ReadReadyView.NormalLeaf u (KitLdpPost.baseVal x.Rn u.regs + BitVec.ofNat 64 i))
-    (hal : Mem.Store.isAligned (KitLdpPost.baseVal x.Rn u.regs) 8 = true)
-    (hlow : (KitLdpPost.baseVal x.Rn u.regs).toNat + 16 ≤ 2 ^ 55) :
+    (hw : ∀ i < 16, (el0Write? u (IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn u.regs + BitVec.ofNat 64 i)).isSome)
+    (hn : ∀ i < 16, IsaWitness.Release.Export.ReadReadyView.NormalLeaf u (IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn u.regs + BitVec.ofNat 64 i))
+    (hal : Mem.Store.isAligned (IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn u.regs) 8 = true)
+    (hlow : (IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn u.regs).toNat + 16 ≤ 2 ^ 55) :
     siteStpPost w x u := by
   rintro s0 ⟨sF, drawn, reach⟩
   have hsp : s0.regs.SP_EL0 = u.regs.SP_EL0 :=
@@ -127,13 +130,13 @@ private theorem siteStpPost_of_view {canon : InventoryWitnesses} {u : State} {c 
   · obtain ⟨-, -, hg⟩ := site_view IsaWitness.Export.C2.cfgAtControlLocal
       IsaWitness.Export.S4.s4_fetchInstr H reach sep hr hm
     have hspt : st.regs.SP_EL0 = u.regs.SP_EL0 := by rw [hr]; exact hsp
-    have hbase : KitLdpPost.baseVal x.Rn st.regs = KitLdpPost.baseVal x.Rn u.regs :=
+    have hbase : IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn st.regs = IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn u.regs :=
       KitLdpPost.baseVal_congr x.Rn hg hspt
     have h16 : IsaWitness.Forms.Impl.LdstKit.pbytes2 64 = 16 := by decide
     rw [hbase, h16]
     exact ⟨store_writeReady_normal_af IsaWitness.Export.C2.cfgAtControlLocal
       IsaWitness.Export.S4.s4_fetchInstr H reach hr hm hw
-      (fun i hi => SvebLeafFlags.normalLeaf_site IsaWitness.Export.C2.cfgAtControlLocal
+      (fun i hi => IsaWitness.Release.Export.SvebLeafFlags.normalLeaf_site IsaWitness.Export.C2.cfgAtControlLocal
         IsaWitness.Export.S4.s4_fetchInstr H reach hr hm (hn i hi))
       (by decide) (pair := true) (fun _ => Or.inr rfl) hlow _ D, hal⟩
 
@@ -147,13 +150,13 @@ structure StpPostGuard (s : State) (w : BitVec 32) (x : StpPost.Fields) : Prop w
   bt : BranchOk s
   oa : ∀ c, cfgAt (seeReset s) s.regs._PC = some c → c.oaBits < 56
   sep : IsaWitness.Cycle.Proof.User.Translation.ReadDescDisjoint (seeReset s)
-  noAlias : KitMem.WriteNoAlias (seeReset s) (KitLdpPost.baseVal x.Rn s.regs)
+  noAlias : IsaWitness.Release.Export.KitMem.WriteNoAlias (seeReset s) (IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn s.regs)
     (IsaWitness.Forms.Impl.LdstKit.pbytes2 64)
   sp : x.Rn.toNat = 31 → (s.regs.SP_EL0 != Align_bits s.regs.SP_EL0 16) = false
-  wr : ∀ i < 16, (el0Write? (seeReset s) (KitLdpPost.baseVal x.Rn s.regs + BitVec.ofNat 64 i)).isSome
-  nl : ∀ i < 16, IsaWitness.Release.Export.ReadReadyView.NormalLeaf (seeReset s) (KitLdpPost.baseVal x.Rn s.regs + BitVec.ofNat 64 i)
-  al : Mem.Store.isAligned (KitLdpPost.baseVal x.Rn s.regs) 8 = true
-  low : (KitLdpPost.baseVal x.Rn s.regs).toNat + 16 ≤ 2 ^ 55
+  wr : ∀ i < 16, (el0Write? (seeReset s) (IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn s.regs + BitVec.ofNat 64 i)).isSome
+  nl : ∀ i < 16, IsaWitness.Release.Export.ReadReadyView.NormalLeaf (seeReset s) (IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn s.regs + BitVec.ofNat 64 i)
+  al : Mem.Store.isAligned (IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn s.regs) 8 = true
+  low : (IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn s.regs).toNat + 16 ≤ 2 ^ 55
 
 structure StpPostPost (s t : State) (x : StpPost.Fields) : Prop where
   cycle : UserCycle Rat fullInventory s t
@@ -164,15 +167,15 @@ structure StpPostPost (s t : State) (x : StpPost.Fields) : Prop where
     t.regs.PSTATE.C = s.regs.PSTATE.C ∧ t.regs.PSTATE.V = s.regs.PSTATE.V
   pc : t.regs._PC = s.regs._PC + 4#64
   gpr : t.regs.gpr = (if x.Rn.toNat ≠ 31 then
-    s.regs.gpr.setIfInBounds x.Rn.toNat (KitLdpPost.baseVal x.Rn s.regs + StpPost.offset x)
+    s.regs.gpr.setIfInBounds x.Rn.toNat (IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn s.regs + StpPost.offset x)
     else s.regs.gpr)
   sp : t.regs.SP_EL0 = (if x.Rn.toNat = 31 then
-    KitLdpPost.baseVal x.Rn s.regs + StpPost.offset x else s.regs.SP_EL0)
+    IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn s.regs + StpPost.offset x else s.regs.SP_EL0)
   frame : ∀ q : BitVec 64, q.getLsbD 55 = false →
-    ¬ KitMem.InFoot (KitLdpPost.baseVal x.Rn s.regs) (IsaWitness.Forms.Impl.LdstKit.pbytes2 64) q →
+    ¬ IsaWitness.Release.Export.KitMem.InFoot (IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn s.regs) (IsaWitness.Forms.Impl.LdstKit.pbytes2 64) q →
     el0ReadByte? t q = el0ReadByte? (seeReset s) q
   bytes : ∀ j < IsaWitness.Forms.Impl.LdstKit.pbytes2 64,
-    el0ReadByte? t (KitLdpPost.baseVal x.Rn s.regs + BitVec.ofNat 64 j) =
+    el0ReadByte? t (IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn s.regs + BitVec.ofNat 64 j) =
       some ((KitStp.stpLE (IsaWitness.Forms.Impl.LdstKit.storeData 64 x.Rt s.regs)
         (IsaWitness.Forms.Impl.LdstKit.storeData 64 x.Rt2 s.regs)).extractLsb' (8 * j) 8)
 
@@ -215,7 +218,7 @@ theorem stpPost {s : State} {pc : BitVec 64} {w : BitVec 32} {x : StpPost.Fields
     rw [est]; exact (site sExec ⟨sF, drawn, reach⟩).2.2.2.1
   have hgg : st.regs.gpr = s.regs.gpr := by
     rw [est, see_gpr, gpr_of_projRegs hp]; rfl
-  have hva : KitLdpPost.baseVal x.Rn st.regs = KitLdpPost.baseVal x.Rn s.regs := by
+  have hva : IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn st.regs = IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn s.regs := by
     rw [est, KitLdpPost.baseVal_see, baseVal_proj hp]; rfl
   have hPW' := hPW
   rw [hva, KitStp.stpData_le _ _ _ hbe, storeData_congr 64 x.Rt hgg,
@@ -228,7 +231,7 @@ theorem stpPost {s : State} {pc : BitVec 64} {w : BitVec 32} {x : StpPost.Fields
   have hU := userKept_of_endAgree (fun l hl => ha l hl)
   have hX := extraKept_of_endAgree (fun l hl => ha l hl)
   rw [hsm] at hU hX
-  have hk := stpRegs_keep x.Rn true (KitLdpPost.baseVal x.Rn
+  have hk := stpRegs_keep x.Rn true (IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn
     (Register.SEE.set StpPost.form.seeIndex sExec.regs) + StpPost.offset x) t1.regs
   have hv : ∀ i : Fin 32, (t.regs._Z[i]).extractLsb' 0 128 = (s.regs._Z[i]).extractLsb' 0 128 := by
     intro i
@@ -242,7 +245,7 @@ theorem stpPost {s : State} {pc : BitVec 64} {w : BitVec 32} {x : StpPost.Fields
     exact extraKept_trans hk.2 hX
   have hfl : t.regs.PSTATE.N = s.regs.PSTATE.N ∧ t.regs.PSTATE.Z = s.regs.PSTATE.Z ∧
       t.regs.PSTATE.C = s.regs.PSTATE.C ∧ t.regs.PSTATE.V = s.regs.PSTATE.V := by
-    have hps : (KitStp.stpRegs x.Rn true (KitLdpPost.baseVal x.Rn
+    have hps : (KitStp.stpRegs x.Rn true (IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn
         (Register.SEE.set StpPost.form.seeIndex sExec.regs) + StpPost.offset x) t1.regs).PSTATE =
         s.regs.PSTATE := by
       have hsr : ∀ (a : BitVec 64) (r : Regs), (KitStp.stpRegs x.Rn true a r).PSTATE = r.PSTATE :=

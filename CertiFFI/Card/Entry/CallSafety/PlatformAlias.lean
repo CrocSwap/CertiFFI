@@ -5,6 +5,7 @@ import CertiFFI.Card.Tests.State.W11.Slots
 
 /-! A single mapped page makes low reads injective up to the top byte.
 All walks read descriptors below the page, including write walks. -/
+open IsaWitness.Release.Export.KitMem (WriteNoAlias untag)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Entry.CallSafety.PlatformWrite
 open CertiFFI.Card.Tests.State CertiFFI.Card.Rules.Release.Export

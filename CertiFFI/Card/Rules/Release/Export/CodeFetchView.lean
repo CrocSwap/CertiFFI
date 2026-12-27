@@ -3,6 +3,7 @@ module
 public import CertiFFI.Card.Rules.Release.Export.InstructionFetchView
 public import CertiFFI.Card.Rules.UserView.Interface.Abi
 
+open IsaWitness.Std.UserView.Abi (Image)
 @[expose] public noncomputable section
 
 namespace CertiFFI.Card.Rules.Release.Export.CodeFetchView

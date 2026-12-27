@@ -10,6 +10,7 @@ public import CertiFFI.Card.Interrupt.KeepControls
 
 /-! What the state after the kernel's return instruction keeps. -/
 
+open IsaWitness.Release.Export.CycleKeepsUser (agree_comp agree_nRW agree_seeReset agree_tstate answers_unique census_of_agree midLocs nonSecure_of_agree secEnc_of_agree)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Interrupt.Entry.Interrupted.AfterReturn
 open OSWitness.Contract OSWitness.Machine OSWitness.Linux OSWitness.Standard
@@ -22,8 +23,8 @@ open IsaWitness.ModelIface.ModelFacts.Model.LocFrame.Alg.Facts (agree_symm agree
 open CertiFFI.Card.Interrupt CertiFFI.Card.Rules.Release.Export
 open CertiFFI.Card.Rules.Release.Export.S3RebuildCfg
 open CertiFFI.Card.Rules.Release.Export.CycleKeepsUser
-attribute [local instance] SveV1Closed.step_StepFacts SveV1Closed.modelFacts_ForArch
-attribute [local instance] SveV1Closed.step_S3MemHelpers SveV1.stepSupplier
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_S3MemHelpers SveV1.stepSupplier
 set_option autoImplicit false
 set_option maxRecDepth 40000
 set_option maxHeartbeats 2000000
@@ -171,7 +172,7 @@ theorem Returned.kmc (h : Returned s t) (old : KernelMaintainedCfg s.regs)
 theorem Returned.ready (h : Returned s t) (u : UserReadyCycle s) (ns : NonSecureCycle s.regs)
     (see : Register.SEE.get t.regs < 0) : UserReadyCycle t := by
   have a := h.rebuild
-  have c : Agree CertiFFI.Card.Rules.Release.Export.CycleKeepsUser.keepLocs s.regs t.regs := agree_sub (by decide +kernel) a
+  have c : Agree IsaWitness.Release.Export.CycleKeepsUser.keepLocs s.regs t.regs := agree_sub (by decide +kernel) a
   have m : Agree midLocs s.regs t.regs := agree_sub (by decide +kernel) a
   have f := featureAt_of_agree c (by decide)
   have census := census_of_agree c u.census

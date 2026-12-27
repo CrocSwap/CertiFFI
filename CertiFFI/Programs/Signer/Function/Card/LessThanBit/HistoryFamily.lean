@@ -4,13 +4,14 @@ public import CertiFFI.Programs.Signer.Function.Card.ContractRepackProofs
 public import CertiFFI.Programs.Signer.Function.Deploy.TrustVGNCProofs
 
 /-! Specialize the family guard at the two limb pointers and return PC. -/
+open IsaWitness.Std.UserView.Abi (Image)
 public section
 namespace CertiFFI.Programs.Signer.Function.Card.LessThanBit.History
 open CertiFFI.Programs.Signer.Function.Deploy
 open CertiFFI.Programs.Signer.Function.Card.ContractRepack
 open OSWitness.Contract OSWitness.Machine OSWitness.Standard OSWitness.Deploy OSWitness.Linux
 open IsaWitness.Std (State)
-open CertiFFI.Card.Rules.Std.UserView.Abi (Image)
+open IsaWitness.Std.UserView.Abi (Image)
 set_option autoImplicit false
 
 /-- Extra writes in a containing window remain checked at every address.

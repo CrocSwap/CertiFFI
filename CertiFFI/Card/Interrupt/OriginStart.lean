@@ -13,7 +13,7 @@ open IsaWitness.ModelIface.Model IsaWitness.ModelIface
 open IsaWitness.ModelIface.ModelFacts.Model.LocFrame.Alg.Facts (agree_symm agree_of_frames)
 open CertiFFI.Card.Rules.Release.Export
 open ArmFull ArmFull.Functions
-attribute [local instance] SveV1Closed.modelFacts_ForArch SveV1Closed.step_StepFacts
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch IsaWitness.Release.Export.SveV1Closed.step_StepFacts
 set_option autoImplicit false
 set_option maxRecDepth 40000
 set_option maxHeartbeats 2000000
@@ -47,7 +47,7 @@ theorem MachineProfile.mmu (h : MachineProfile entry s) :
     _get_SCTLR_EL2_Type_M (Register.SCTLR_EL2.get s.regs) = 1#1 := by
   obtain ⟨c,cfg⟩ := Option.isSome_iff_exists.mp (h.dataAtStart.cfg 0)
   obtain ⟨_,facts⟩ := Arch.ArchFacts.Translate.Internal.Facts.Facts.cfgAt_facts
-    (hMF := SveV1Closed.modelFacts_ForArch) cfg
+    (hMF := IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch) cfg
   have on := facts.s1
   rw [h.replay.2.2.2.1 _ _ cfg] at on
   change some (_get_SCTLR_EL2_Type_M (Register.SCTLR_EL2.get s.regs) == 1#1) = some true at on

@@ -17,6 +17,7 @@ import IsaWitness.ModelIface.Step.Export.UserBti
 import IsaWitness.ModelIface.Step.Export.UserSyncEnd
 import IsaWitness.ModelIface.Step.Export.S3Undef
 
+open IsaWitness.Release.Export.Faults (availableEL2)
 @[expose] public noncomputable section
 open IsaWitness
 open IsaWitness.Cycle.Proof.User.Faults

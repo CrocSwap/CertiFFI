@@ -60,7 +60,7 @@ theorem Apart.windows {m : Nat} (h : Apart p n q m) (l : SpanAt P p n a) (r : Sp
   simp only [BitVec.toNat_add,BitVec.toNat_ofNat]
   omega
 
-attribute [local instance] SveV1Closed.step_StepFacts
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts
 
 theorem SavedPair.resume {E : Region.Env} {u t : State} {snap : StateSnap}
     {dst stack : VA} {depth : Nat}
@@ -72,9 +72,9 @@ theorem SavedPair.resume {E : Region.Env} {u t : State} {snap : StateSnap}
   apply h.transport
   intro j hj
   have low := child.mem.low _ (here.covers j hj)
-  rw [SeeResetView.el0ReadByte?_seeReset,child.frame _ low
+  rw [IsaWitness.Release.Export.SeeResetView.el0ReadByte?_seeReset,child.frame _ low
     (out.excludes output here j hj) (stk.excludes budget here j hj),
-    ← SeeResetView.el0ReadByte?_seeReset,atU.2.2.2.2 _ low]
+    ← IsaWitness.Release.Export.SeeResetView.el0ReadByte?_seeReset,atU.2.2.2.2 _ low]
 
 end CertiFFI.Programs.Signer.Function.Card.CTKernel.Standalone
 end

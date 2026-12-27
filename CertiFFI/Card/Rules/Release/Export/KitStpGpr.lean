@@ -16,6 +16,7 @@ bytes, `Xt2` the high 8: `stpLE_lo`, `stpLE_hi`) at `base + imm`, and the GPR fi
 except, for pre-index, the writeback `base + imm` (`SP_EL0` for `Rn = 31`, else `X[Rn]`).
 -/
 
+open IsaWitness.Release.Export.KitLdpPost (baseVal)
 @[expose] public noncomputable section
 open CertiFFI.Card.Rules.Release.Export.KitL1
 open CertiFFI.Card.Rules.Release.Export.KitLdpPost

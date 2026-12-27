@@ -14,6 +14,8 @@ pair at `baseVal x.Rn s.regs` and writes back `baseVal x.Rn s.regs + StpPost.off
 (`SP_EL0` when `x.Rn = 31`, GPR `x.Rn` otherwise).
 -/
 
+open IsaWitness.Release.Export.KitLdpPost (baseVal run_baseProg)
+open IsaWitness.Release.Export.SvebM1b (reachFetchHyp run_bump run_choose run_peek run_setRegs run_skip run_test)
 @[expose] public noncomputable section
 open Sail Sail.ConcurrencyInterfaceV1 ArmFull ArmFull.Functions
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof IsaWitness.Std.UserView

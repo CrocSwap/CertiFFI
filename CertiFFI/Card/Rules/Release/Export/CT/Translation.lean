@@ -12,7 +12,6 @@ import IsaWitness.ModelIface.Arch.Export.S3Straddle
 public noncomputable section
 open CertiFFI.Card.Rules.Release.CT.Placed
 open CertiFFI.Card.Rules.Release.CT.PublicWalk
-open CertiFFI.Card.Rules.Release.CT.Translation
 open IsaWitness.ModelIface.Model IsaWitness.Std IsaWitness.Std.Translate
 open IsaWitness.Std.CT IsaWitness.Std.Leak
 namespace CertiFFI.Card.Rules.Release.CT

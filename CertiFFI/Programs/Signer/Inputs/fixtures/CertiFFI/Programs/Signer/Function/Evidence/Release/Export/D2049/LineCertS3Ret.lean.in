@@ -17,17 +17,17 @@ hypotheses are met there.
 @[expose] public section
 open Sail ArmFull IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle
 open IsaWitness.Std.Cycle.Proof IsaWitness.Std.Release CertiFFI.Card.Rules.Release.Export.S3Rebuild
-open CertiFFI.Card.Rules.Release.Export.S3RebuildStart
+open CertiFFI.Card.Rules.Release.Export.S3RebuildStart IsaWitness.Release.Export.S3RebuildStart
 open CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbCt0Witness (stK regsK)
 open ArmFull.Functions IsaWitness.Std.UserView IsaWitness.Std.Translate
 open IsaWitness.Release.Instruction.Translation IsaWitness.ModelIface.Arch.L3A.Chain
-open CertiFFI.Card.Rules.Release.Export.SveV1Closed
+open CertiFFI.Card.Rules.Release.Export.SveV1Closed IsaWitness.Release.Export.SveV1Closed
 open CertiFFI.Card.Rules.Release.Export.LineCert (siteReg siteRet Ready)
 open CertiFFI.Programs.Signer.Function.Evidence.Release.Export.D2049.LineCertS3
   (WithS3Facts cclF s4F pnsF retW)
 open IsaWitness.ModelIface.Arch.Export.QuietPoll (QuietPend)
 namespace CertiFFI.Programs.Signer.Function.Evidence.Release.Export.D2049.LineCertS3Ret
-open CertiFFI.Card.Execution.Assumptions
+open CertiFFI.Card.Execution.Assumptions IsaWitness.Release.Export.Assumptions
 open CertiFFI.Card.Rules.Release.Export
 open IsaWitness.Release IsaWitness.Release.Export
 set_option autoImplicit false
@@ -148,7 +148,7 @@ theorem osR : OsMaintainedPremises stR :=
     memCfg := memR
     dataBacked := dbR }
 theorem emuR : ModelEmulatorOff stR := LtbCt0Witness.emu true
-theorem userPR : CertiFFI.Card.Rules.Release.Export.CycleKeepsUserOk.userP stR := LtbCt0Witness.userP true
+theorem userPR : IsaWitness.Release.Export.CycleKeepsUserOk.userP stR := LtbCt0Witness.userP true
 theorem runR : EntryRun stR := { LtbCt0Witness.entryRun true with }
 theorem cfgScopeR : CfgScope stR := LtbCt0Witness.cfgScope true
 
@@ -327,7 +327,7 @@ theorem os_R : OsMaintainedPremises (seeReset stR) := by rw [seeReset_R]; exact 
 theorem run_R : EntryRun (seeReset stR) := by rw [seeReset_R]; exact runR
 theorem cfgScope_R : CfgScope (seeReset stR) := by rw [seeReset_R]; exact cfgScopeR
 theorem emu_R : ModelEmulatorOff (seeReset stR) := by rw [seeReset_R]; exact emuR
-theorem userP_R : CertiFFI.Card.Rules.Release.Export.CycleKeepsUserOk.userP (seeReset stR) := by
+theorem userP_R : IsaWitness.Release.Export.CycleKeepsUserOk.userP (seeReset stR) := by
   rw [seeReset_R]; exact userPR
 
 theorem houtR : ¬ CertiFFI.Card.Rules.Release.Export.SvebM1b.InLine 0x108#64 1 0#64 := by

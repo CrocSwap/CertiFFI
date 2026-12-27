@@ -5,6 +5,7 @@ public import CertiFFI.Programs.Signer.Function.Card.ContractRepack
 public import CertiFFI.Card.Rules.Release.Export.CT0LdpHcall
 public import CertiFFI.Card.Rules.Release.Export.CT0ViewDecode
 
+open IsaWitness.Release.Export.SveV1Closed (modelFacts_Add_PairReads modelFacts_ForArch step_S3ExecSet step_StepFacts)
 public section
 namespace CertiFFI.Programs.Signer.Function.Card.LessThanBit.History
 open CertiFFI.Programs.Signer.Function.Card.ContractRepack

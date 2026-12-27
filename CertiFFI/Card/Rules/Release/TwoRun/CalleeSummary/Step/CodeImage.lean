@@ -73,7 +73,7 @@ theorem CodeImg.seeReset {u : State} {base : BitVec 64} {len : Nat} {img : Nat â
     CodeImg (IsaWitness.Std.Cycle.seeReset u) base len img â†”
       CodeImg u base len img := by
   unfold CodeImg FetchBacked
-  simp only [SeeResetView.el0ReadByte?_seeReset, SeeResetView.el0FetchPA?_seeReset,
+  simp only [IsaWitness.Release.Export.SeeResetView.el0ReadByte?_seeReset, IsaWitness.Release.Export.SeeResetView.el0FetchPA?_seeReset,
     IsaWitness.Std.Leak.AtEL.Irq.cfgAt_seeReset]
   rfl
 end

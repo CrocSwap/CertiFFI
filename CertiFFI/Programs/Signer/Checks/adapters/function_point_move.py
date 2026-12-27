@@ -57,7 +57,7 @@ def emit_point_move(plan, source, binding, *, keep=False):
                     "CertiFFI.Card.Entry.FunctionalAdapter", f"{program().kernel}.{module}"]) + f"""
 namespace {ns}
 open CertiFFI.Card.Entry CertiFFI.Card.Rules.Release.Export EC OSWitness.Linux
-open IsaWitness.Std.Translate KitMem
+open IsaWitness.Std.Translate KitMem IsaWitness.Release.Export.KitMem
 
 abbrev Placed (plan : AccessPlan) := ∀ i < {name}.count,
     plan (Live.loc i) = some ({name}.operands i,8)

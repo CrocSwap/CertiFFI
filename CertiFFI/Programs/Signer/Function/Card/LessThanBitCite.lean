@@ -92,7 +92,7 @@ are VACUOUS: this instance is not a frame result (reviewer-2). **NOT CITABLE for
 theorem card_v1C {vvar vdso : VA}
     {fa : List (List Nat) → Nat → (Fin 6 → BitVec 64) → SeccompAction}
     {D : DeploymentConstraints (linuxOS vvar vdso fa)} {tidOf : Nat → Nat} {main : Nat}
-    {F : VA → Prop} (base lb : BitVec 64) (img : CertiFFI.Card.Rules.Std.UserView.Abi.Image)
+    {F : VA → Prop} (base lb : BitVec 64) (img : IsaWitness.Std.UserView.Abi.Image)
     (hfull : inv = Words.invNoLs64)
     (sealOff : Nat)
     (hTV : TrustV vvar vdso fa real D tidOf main F base lb img sealOff) :

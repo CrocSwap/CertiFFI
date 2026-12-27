@@ -10,6 +10,7 @@ public import CertiFFI.Programs.Signer.Function.CTKernel.Gen.CtFeMulBlocks
 5-stage `Nat`-sum proof (`p == a*b`, `fold1 == p_lo + p_hi * feC`, `u % feP == (a*b) % feP`)
 and an abstract `ct_fe_norm` callee contract (`MulNormCalleeContract`). -/
 
+open IsaWitness.Release.Export.KitMem (InFoot Untagged)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.CTKernel.FE
 open CertiFFI.Math.Limbs4
@@ -32,7 +33,7 @@ open Sail ArmFull ArmFull.Functions
 set_option autoImplicit false
 set_option maxRecDepth 40000
 set_option maxHeartbeats 4000000
-attribute [local instance] SveV1Closed.step_StepFacts
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts
 
 /-! ### 1. Pure `patch` / `ReadOK` / `WriteOK` / `Stack64MulAccess` helpers -/
 
@@ -1673,24 +1674,24 @@ theorem ct_fe_mul_contract (E : Env) (good : E.Safe) (hdet : FE.CodeDet E)
   have hfe126 : FeMemAt s126 rPtr uMul := by
     refine ⟨?_, ?_, ?_, ?_⟩
     · intro j hj
-      rw [← el0ReadByte_seeReset, hView126 _ (Untagged.of_lt (by have := hEnt.rWrite.low; simp only [BitVec.toNat_add, BitVec.toNat_ofNat]; omega))]
+      rw [← el0ReadByte_seeReset, hView126 _ (CertiFFI.Card.Rules.Release.Export.KitMem.Untagged.of_lt (by have := hEnt.rWrite.low; simp only [BitVec.toNat_add, BitVec.toNat_ofNat]; omega))]
       unfold block0_out; dsimp only; unfold b0_V_126; rw [haddr125, mul_patch_miss (hR_disj j (by omega))]
       unfold b0_V_123; rw [haddr122, mul_patch_hit (by omega) (by decide)]
       rw [hsd _ 8#5 8 (by decide) (by decide), hsd _ 10#5 10 (by decide) (by decide), stpLE_extractLsb_lo _ _ hj]
     · intro j hj
       have ha8 := mul_off_add rPtr 8 j
-      rw [← el0ReadByte_seeReset, hView126 _ (Untagged.of_lt (by rw [ha8]; have := hEnt.rWrite.low; simp only [BitVec.toNat_add, BitVec.toNat_ofNat]; omega))]
+      rw [← el0ReadByte_seeReset, hView126 _ (CertiFFI.Card.Rules.Release.Export.KitMem.Untagged.of_lt (by rw [ha8]; have := hEnt.rWrite.low; simp only [BitVec.toNat_add, BitVec.toNat_ofNat]; omega))]
       unfold block0_out; dsimp only; unfold b0_V_126; rw [haddr125, ha8, mul_patch_miss (hR_disj (8 + j) (by omega))]
       unfold b0_V_123; rw [haddr122, mul_patch_hit (by omega) (by decide)]
       rw [hsd _ 8#5 8 (by decide) (by decide), hsd _ 10#5 10 (by decide) (by decide), stpLE_extractLsb_hi _ _ hj]
     · intro j hj
-      rw [← el0ReadByte_seeReset, hView126 _ (Untagged.of_lt (by have := hEnt.rWrite.low; simp only [BitVec.toNat_add, BitVec.toNat_ofNat]; omega))]
+      rw [← el0ReadByte_seeReset, hView126 _ (CertiFFI.Card.Rules.Release.Export.KitMem.Untagged.of_lt (by have := hEnt.rWrite.low; simp only [BitVec.toNat_add, BitVec.toNat_ofNat]; omega))]
       unfold block0_out; dsimp only; unfold b0_V_126; rw [haddr125, mul_patch_hit (by omega) (by decide)]
       rw [hsd _ 8#5 8 (by decide) (by decide), hsd _ 9#5 9 (by decide) (by decide), stpLE_extractLsb_lo _ _ hj]
     · intro j hj
       have ha24 : rPtr + 24#64 + BitVec.ofNat 64 j = rPtr + 16#64 + BitVec.ofNat 64 (8 + j) := by
         rw [mul_off_add rPtr 24 j, mul_off_add rPtr 16 (8 + j), show 16 + (8 + j) = 24 + j by omega]
-      rw [← el0ReadByte_seeReset, hView126 _ (Untagged.of_lt (by have := hEnt.rWrite.low; simp only [BitVec.toNat_add, BitVec.toNat_ofNat]; omega))]
+      rw [← el0ReadByte_seeReset, hView126 _ (CertiFFI.Card.Rules.Release.Export.KitMem.Untagged.of_lt (by have := hEnt.rWrite.low; simp only [BitVec.toNat_add, BitVec.toNat_ofNat]; omega))]
       unfold block0_out; dsimp only; unfold b0_V_126; rw [haddr125, ha24, mul_patch_hit (by omega) (by decide)]
       rw [hsd _ 8#5 8 (by decide) (by decide), hsd _ 9#5 9 (by decide) (by decide), stpLE_extractLsb_hi _ _ hj]
   have hS_disj_off : ∀ {k2 off : Nat}, k2 < 4 → off < 64 → (off < 16 * k2 ∨ 16 * k2 + 16 ≤ off) →
@@ -1706,7 +1707,7 @@ theorem ct_fe_mul_contract (E : Env) (good : E.Safe) (hdet : FE.CodeDet E)
       el0ReadByte? s126 (sp1 + BitVec.ofNat 64 j) =
       b0_V_8 base g (sp1 + 64#64) none V₀ a.d0 a.d1 b.d0 b.d1 b.d2 b.d3 a.d2 a.d3 (sp1 + BitVec.ofNat 64 j) := by
     intro j hj
-    rw [← el0ReadByte_seeReset, hView126 _ (Untagged.of_lt (by have := hEnt.stk.low; simp only [BitVec.toNat_add, BitVec.toNat_ofNat]; omega))]
+    rw [← el0ReadByte_seeReset, hView126 _ (CertiFFI.Card.Rules.Release.Export.KitMem.Untagged.of_lt (by have := hEnt.stk.low; simp only [BitVec.toNat_add, BitVec.toNat_ofNat]; omega))]
     unfold block0_out; dsimp only; unfold b0_V_126; rw [haddr125]
     rw [mul_patch_miss (fun h => hEnt.disjRS j hj (inFoot_sub (by omega : 16 + 16 ≤ 32) h))]
     unfold b0_V_123; rw [haddr122]
@@ -1916,10 +1917,10 @@ theorem ct_fe_mul_contract (E : Env) (good : E.Safe) (hdet : FE.CodeDet E)
     rRead := hRRead127.carry hWalk131
     rWrite := hRWrite127.carry hWalk131
     res := ⟨
-      fun j hj => by rw [hViewEq _ (Untagged.of_lt (by simp only [BitVec.toNat_add, BitVec.toNat_ofNat]; omega))]; exact hFe127'.1 j hj,
-      fun j hj => by rw [hViewEq _ (Untagged.of_lt (by simp only [BitVec.toNat_add, BitVec.toNat_ofNat]; omega))]; exact hFe127'.2.1 j hj,
-      fun j hj => by rw [hViewEq _ (Untagged.of_lt (by simp only [BitVec.toNat_add, BitVec.toNat_ofNat]; omega))]; exact hFe127'.2.2.1 j hj,
-      fun j hj => by rw [hViewEq _ (Untagged.of_lt (by simp only [BitVec.toNat_add, BitVec.toNat_ofNat]; omega))]; exact hFe127'.2.2.2 j hj⟩
+      fun j hj => by rw [hViewEq _ (CertiFFI.Card.Rules.Release.Export.KitMem.Untagged.of_lt (by simp only [BitVec.toNat_add, BitVec.toNat_ofNat]; omega))]; exact hFe127'.1 j hj,
+      fun j hj => by rw [hViewEq _ (CertiFFI.Card.Rules.Release.Export.KitMem.Untagged.of_lt (by simp only [BitVec.toNat_add, BitVec.toNat_ofNat]; omega))]; exact hFe127'.2.1 j hj,
+      fun j hj => by rw [hViewEq _ (CertiFFI.Card.Rules.Release.Export.KitMem.Untagged.of_lt (by simp only [BitVec.toNat_add, BitVec.toNat_ofNat]; omega))]; exact hFe127'.2.2.1 j hj,
+      fun j hj => by rw [hViewEq _ (CertiFFI.Card.Rules.Release.Export.KitMem.Untagged.of_lt (by simp only [BitVec.toNat_add, BitVec.toNat_ofNat]; omega))]; exact hFe127'.2.2.2 j hj⟩
     memFrame := fun q hlo hnotR hnotS => by
       rw [hViewEq q hlo, hFrame127 q hlo hnotR hnotS]
   }

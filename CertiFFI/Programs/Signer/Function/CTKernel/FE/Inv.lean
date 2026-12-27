@@ -12,6 +12,7 @@ public import CertiFFI.Card.Walk.Immediate
 Joins generated `CtFeInvWalk` with `FE.Spec.{feInvChain, feInvChain_mod, FeMemAt}` so the output
 `Limbs4` at `rPtr` satisfies `res.val = a.val ^ (feP - 2) % feP ∧ FeCanonical res`. -/
 
+open IsaWitness.Release.Export.KitMem (InFoot Untagged)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.CTKernel.FE
 open CertiFFI.Math.Limbs4
@@ -37,7 +38,7 @@ open Sail ArmFull ArmFull.Functions
 set_option autoImplicit false
 set_option maxRecDepth 40000
 set_option maxHeartbeats 4000000
-attribute [local instance] SveV1Closed.step_StepFacts SveV1Closed.modelFacts_ForArch
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch
 
 /-! ### 1. Pure addition-chain math bridge (`Limbs4` ↔ `feInvChain_mod`) -/
 
@@ -1554,7 +1555,7 @@ theorem ct_fe_inv_contract
     refine ⟨s₀.regs.gpr[20], s₀.regs.gpr[19], ⟨by decide +kernel, by decide +kernel, rfl, by decide +kernel,
       by decide, by decide, hnr, formAvoidsOkPL_append_left hcont.av, cur.bt,
       fun _ => by rw [hf.sp]; exact by simpa using hf.stk.own.alignBits 0 (by decide), ?_⟩, ?_⟩
-    · have hbase : KitLdpPost.baseVal (⟨1, 26, 19, 31, 20⟩ : LdpOffset.Fields).Rn s.regs +
+    · have hbase : IsaWitness.Release.Export.KitLdpPost.baseVal (⟨1, 26, 19, 31, 20⟩ : LdpOffset.Fields).Rn s.regs +
           LdpOffset.offset ⟨1, 26, 19, 31, 20⟩ = sp1 + 208#64 := by
         change s.regs.SP_EL0 + 208#64 = _; rw [hf.sp]
       rw [hbase]
@@ -1598,7 +1599,7 @@ theorem ct_fe_inv_contract
     refine ⟨s₀.regs.gpr[29], s₀.regs.gpr[30], ⟨by decide +kernel, by decide +kernel, rfl, by decide +kernel,
       by decide, by decide, hnr, formAvoidsOkPL_append_left hcont.av, cur.bt,
       fun _ => by rw [hsp]; exact by simpa using hstk.own.alignBits 0 (by decide), ?_⟩, ?_⟩
-    · have hbase : KitLdpPost.baseVal (⟨1, 24, 30, 31, 29⟩ : LdpOffset.Fields).Rn s.regs +
+    · have hbase : IsaWitness.Release.Export.KitLdpPost.baseVal (⟨1, 24, 30, 31, 29⟩ : LdpOffset.Fields).Rn s.regs +
           LdpOffset.offset ⟨1, 24, 30, 31, 29⟩ = sp1 + 192#64 := by
         change s.regs.SP_EL0 + 192#64 = _; rw [hsp]
       rw [hbase]

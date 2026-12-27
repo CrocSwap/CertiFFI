@@ -17,8 +17,8 @@ open CertiFFI.Card.Rules.Release.Export
 open Sail ArmFull ArmFull.Functions IsaWitness.Std IsaWitness.Std.Cycle
 open IsaWitness.Std.SveV1
 open IsaWitness.Std.UserView (fetchWord?)
-attribute [local instance] SveV1Closed.step_StepFacts
-attribute [local instance] SveV1Closed.modelFacts_Model_EndOfDecode
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_Model_EndOfDecode
 set_option autoImplicit false
 set_option maxRecDepth 20000
 

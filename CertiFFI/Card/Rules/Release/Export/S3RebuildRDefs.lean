@@ -1,14 +1,15 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Card.Rules.Release.Export.CycleKeepsUserOkDefs
+public import IsaWitness.Release.Export.CycleKeepsUserOkDefs
 public import IsaWitness.Cycle.Interface.StateFacts
 public import IsaWitness.Cycle.Interface.UserCycleOk
 public import IsaWitness.Release.Export.FormInventory
 public import IsaWitness.Release.Interface.InstructionBytes
 
+open IsaWitness.Release.Export.CycleKeepsUserOk (userP)
 @[expose] public noncomputable section
 
-open CertiFFI.Card.Rules.Release.Export.CycleKeepsUserOk
+open IsaWitness.Release.Export.CycleKeepsUserOk
 
 namespace CertiFFI.Card.Rules.Release.Export.S3RebuildR
 open IsaWitness.Release.Export.CodeFetchView
@@ -17,7 +18,7 @@ open Sail ArmFull
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof IsaWitness.Std.UserView
 open IsaWitness.Std.Translate IsaWitness.Std.Release IsaWitness.Release
 
-open CertiFFI.Card.Rules.Release.Export.CycleKeepsUserOk
+open IsaWitness.Release.Export.CycleKeepsUserOk
 
 set_option autoImplicit false
 

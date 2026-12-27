@@ -8,13 +8,14 @@ public import IsaWitness.ModelIface.Core.Interface.Vocab
 public import IsaWitness.Std.MemModel.Bridge.Export.InstructionData.HardwareTrace
 public import IsaWitness.Std.MemModel.Export.InstructionFacts.OrderConsistent
 
+open IsaWitness.Std.MemModel.Bridge (RunTrace)
 @[expose] public section
 open CertiFFI.Card.Rules.Std.MemModel
 
 open CertiFFI.Card.Rules.Std.MemModel.Bridge
-open CertiFFI.Card.Rules.Std.MemModel.Bridge.RunAgent
-open CertiFFI.Card.Rules.Std.MemModel.Bridge.RunStep
-open CertiFFI.Card.Rules.Std.MemModel.Bridge.RunTrace
+open IsaWitness.Std.MemModel.Bridge.RunAgent
+open IsaWitness.Std.MemModel.Bridge.RunStep
+open IsaWitness.Std.MemModel.Bridge.RunTrace
 open CertiFFI.Card.Rules.Std.MemModel.Conformance
 
 open CertiFFI.Card.Rules.Std.MemModel.Conformance.RunEv

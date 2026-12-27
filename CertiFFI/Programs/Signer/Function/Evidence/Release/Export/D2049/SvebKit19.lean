@@ -31,8 +31,8 @@ theorem w_psr_of_reads : IsaWitness.ModelIface.ModelFacts.ForArch ∧
     ∃ s : State, s.regs.PSTATE.nRW = 0#1 ∧ featureAt s.regs .FEAT_AA64EL0 = true ∧
     ∃ (q : EntryQ) (el : BitVec 2) (rec : ArmFull.ExceptionRecord) (off : Int),
       q.Reads el rec off s := by
-  haveI := CertiFFI.Card.Rules.Release.Export.SveV1Closed.modelFacts_ForArch
-  haveI := CertiFFI.Card.Rules.Release.Export.SveV1Closed.modelFacts_Add_PairReads
+  haveI := IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch
+  haveI := IsaWitness.Release.Export.SveV1Closed.modelFacts_Add_PairReads
   haveI := IsaWitness.Std.SveV1.stepSupplier
   haveI : IsaWitness.ModelIface.Arch.ArchFacts.Fetch.FetchCongr.Open := inferInstance
   have same : Drive.Same (stK true) (stK true) := ⟨rfl, rfl, rfl, rfl⟩
@@ -55,7 +55,7 @@ theorem w_psr_of_reads : IsaWitness.ModelIface.ModelFacts.ForArch ∧
     (by rw [regs_stK]; exact el) cfg record
   obtain ⟨q, -, hq, -⟩ :=
     ((IsaWitness.Std.Exception.Iesb.takeException_observed _ er _ _ _ ctx quiet).2 _ _ taken).2
-  exact ⟨inferInstance, CertiFFI.Card.Rules.Release.Export.SveV1Closed.modelFacts_Model_EndOfDecode,
+  exact ⟨inferInstance, IsaWitness.Release.Export.SveV1Closed.modelFacts_Model_EndOfDecode,
     stK true, by rw [regs_stK]; exact nRW, by rw [regs_stK]; decide +kernel, q, _, er, 0, hq⟩
 
 end CertiFFI.Programs.Signer.Function.Evidence.Release.Export.D2049.SvebKit19

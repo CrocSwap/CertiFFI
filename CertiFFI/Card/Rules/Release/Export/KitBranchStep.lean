@@ -24,6 +24,7 @@ descriptor flags). `BL`'s GCS push is off from the readiness at the SEE-set exec
 * `bl_gpr_K`: `BL imm26`, next PC the target and `X30 := PC + 4`.
 -/
 
+open IsaWitness.Release.Export.SvebM1b (reachFetchHyp site_mem)
 @[expose] public noncomputable section
 open CertiFFI.Card.Rules.Release.Export.ExcCallOk
 namespace CertiFFI.Card.Rules.Release.Export.KitBranch
@@ -601,9 +602,9 @@ theorem bl_gpr_K {Q : ∀ {α : Type}, State → Call α → Prop} {V : Prog →
     have hFr : ExecFrame (Register.SEE.set Impl.Forms.Branch.BL.form.seeIndex sX.regs) :=
       eu.1.1.2.1
     have hgcs0 : featureAt (Register.SEE.set Impl.Forms.Branch.BL.form.seeIndex sX.regs)
-        .FEAT_GCS = false := CertiFFI.Card.Rules.Release.Export.ExcCallOk.gcsOff
+        .FEAT_GCS = false := IsaWitness.Release.Export.ExcCallOk.gcsOff
       (s := { sX with regs := Register.SEE.set Impl.Forms.Branch.BL.form.seeIndex sX.regs })
-      (CertiFFI.Card.Rules.Release.Export.ExcCallOk.excCtx_of hSR.off hSR.user hFr)
+      (IsaWitness.Release.Export.ExcCallOk.excCtx_of hSR.off hSR.user hFr)
     have hWK := IsaWitness.Export.BranchWriteKeep.stepReady_link sX
       Impl.Forms.Branch.BL.form.seeIndex (Impl.Forms.Branch.BL.returnAddress sX.regs) hR0
     have runK : ∀ (d' : DecodedForm inv) (hd' : classify inv w' = some d')
@@ -621,7 +622,7 @@ theorem bl_gpr_K {Q : ∀ {α : Type}, State → Call α → Prop} {V : Prog →
       intro d' hd' c' hc'
       obtain ⟨s', hrun, e', m'⟩ := btiShape_run _ _ _ _ (hshape d' hd' c' hc') sX hb0
       have hgcs : Impl.Forms.Branch.gcsPushAt s'.regs = false := by
-        rw [e']; exact CertiFFI.Card.Rules.Release.Export.ExcCallOk.gcsPushAtOff hgcs0
+        rw [e']; exact IsaWitness.Release.Export.ExcCallOk.gcsPushAtOff hgcs0
       obtain ⟨t1, hok, u', ⟨-, ug, um⟩, ht, hm⟩ := bl_prog_run_K x s' hgcs
         (fun st => StepReady st ∧ st.regs.gpr = sX.regs.gpr.set 30
           (Impl.Forms.Branch.BL.returnAddress sX.regs) (by decide) ∧ st.mem = sX.mem)

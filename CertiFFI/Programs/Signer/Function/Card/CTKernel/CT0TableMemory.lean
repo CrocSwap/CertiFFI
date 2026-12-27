@@ -3,6 +3,7 @@ module
 public import CertiFFI.Programs.Signer.Function.Card.CTKernel.CT0TableEntry
 public import CertiFFI.Card.Rules.Release.Export.SeeResetView
 
+open IsaWitness.Release.Export.KitMem (Untagged)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.Card.CTKernel.TableRecorded
 open CertiFFI.Card.Walk CertiFFI.Card.Walk.Region CertiFFI.Card.Walk.OpStep
@@ -14,7 +15,7 @@ open OSWitness.Machine
 set_option autoImplicit false
 set_option maxRecDepth 40000
 set_option maxHeartbeats 4000000
-attribute [local instance] SveV1Closed.step_StepFacts
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts
 
 noncomputable abbrev bytes (s : State) := el0ReadByte? (seeReset s)
 def Filled (V : CertiFFI.Card.Walk.Bytes) := ∀ q, scope q → (V q).isSome
@@ -62,7 +63,7 @@ theorem Live.next (h : Live s) (w : Walks (seeReset s) (seeReset t))
 
 theorem Live.jump (h : Live s) (w : Walks (seeReset s) (seeReset t))
     (eq : ∀ q, el0ReadByte? t q = bytes s q) : Live t :=
-  h.next w (fun q _ => (SeeResetView.el0ReadByte?_seeReset t q).trans (eq q)) h.present
+  h.next w (fun q _ => (IsaWitness.Release.Export.SeeResetView.el0ReadByte?_seeReset t q).trans (eq q)) h.present
 
 theorem Live.word (h : Live s) (fill : Filled V) (span : SpanAt scope p 8 8) :
     ∃ d, ReadOK s V p 8 d := by

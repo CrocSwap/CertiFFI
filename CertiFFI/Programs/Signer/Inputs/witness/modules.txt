@@ -92,7 +92,7 @@ CertiFFI.Card.Rules.Release.Export.MemModelSeqlockSection
 CertiFFI.Card.Rules.Release.Export.Nop
 CertiFFI.Card.Rules.Release.Export.OsMaintainedSeeReset
 CertiFFI.Card.Rules.Release.Export.QuietOff
-CertiFFI.Card.Rules.Release.Export.ReadAccess
+IsaWitness.Release.Export.ReadAccess
 CertiFFI.Card.Rules.Release.Export.ReadReadyView
 CertiFFI.Card.Rules.Release.Export.ReadReadyViewTc
 CertiFFI.Card.Rules.Release.Export.S3EntryOfFrame
@@ -106,7 +106,7 @@ CertiFFI.Card.Rules.Release.Export.S3RebuildStart
 CertiFFI.Card.Rules.Release.Export.SeeResetView
 CertiFFI.Card.Rules.Release.Export.SvebAbiView
 CertiFFI.Card.Rules.Release.Export.SvebBtypeEnd
-CertiFFI.Card.Rules.Release.Export.SvebCanon
+IsaWitness.Release.Export.SvebCanon
 CertiFFI.Card.Rules.Release.Export.SvebCardKit
 CertiFFI.Card.Rules.Release.Export.SvebCodeLeaf
 CertiFFI.Card.Rules.Release.Export.SvebCycleFrame
@@ -116,10 +116,10 @@ CertiFFI.Card.Rules.Release.Export.SvebFetchLeaf
 CertiFFI.Card.Rules.Release.Export.SvebLdp
 CertiFFI.Card.Rules.Release.Export.SvebLdpAgree
 CertiFFI.Card.Rules.Release.Export.SvebLdpAvoid
-CertiFFI.Card.Rules.Release.Export.SvebLeafFlags
+IsaWitness.Release.Export.SvebLeafFlags
 CertiFFI.Card.Rules.Release.Export.SvebNextCfg
 CertiFFI.Card.Rules.Release.Export.SvebNextR
-CertiFFI.Card.Rules.Release.Export.SvebReachFrame
+IsaWitness.Release.Export.SvebReachFrame
 CertiFFI.Card.Rules.Release.Export.SvebRetArm
 CertiFFI.Card.Rules.Release.Export.SvebRetAvoid
 CertiFFI.Card.Rules.Release.Export.SvebSiteFrame

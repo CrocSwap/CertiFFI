@@ -13,7 +13,7 @@ open CertiFFI.Card.Rules.Release.Export CertiFFI.Card.Rules.Release.TwoRun.Calle
 open IsaWitness.Std IsaWitness.Std.Translate IsaWitness.Std.Release IsaWitness.Std.Cycle
 open IsaWitness.ModelIface.Arch.L3A.Tree
 set_option autoImplicit false
-attribute [local instance] SveV1Closed.modelFacts_ForArch
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch
 
 def label (m : Mapping) (frame : Nat) := (m.prefixes[frame / 4096]?).getD 0
 
@@ -30,7 +30,7 @@ def inverseOK (m : Mapping) : Bool :=
 variable {m : Mapping} [d : SynCore.Input]
 
 theorem noAlias (h : m.inverseOK = true) (entry v : BitVec 64) (n : Nat)
-    (low : v.toNat + n ≤ 2^55) : KitMem.WriteNoAlias (state m entry) v n := by
+    (low : v.toNat + n ≤ 2^55) : IsaWitness.Release.Export.KitMem.WriteNoAlias (state m entry) v n := by
   unfold inverseOK at h
   rw [Bool.and_eq_true] at h
   obtain ⟨hm,inv⟩ := h

@@ -24,6 +24,7 @@ import IsaWitness.Release.Export.InstructionFacts.S3V2Wiring
 
 /-! # User Lane L2 (`#131` `RetryQuietJoin`): full-inventory retry path with empty V3 data trace -/
 
+open IsaWitness.Release.Export.Faults (availableEL2)
 @[expose] public noncomputable section
 open IsaWitness
 open IsaWitness.Release

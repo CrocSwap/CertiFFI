@@ -4,9 +4,10 @@ public import IsaWitness.ModelIface.Step.Export.InstructionFacts.TwoRun.Internal
 public import CertiFFI.Card.Execution.Assumptions.Premises
 public import CertiFFI.Card.Rules.Release.Export.FetchFrame68
 
+open IsaWitness.Release.Export.Assumptions (RunPremises)
 public section
 open CertiFFI.Card.Execution.Assumptions
-open CertiFFI.Card.Execution.Assumptions.RunPremises
+open IsaWitness.Release.Export.Assumptions.RunPremises
 open Sail ArmFull ArmFull.Functions
 open IsaWitness.Std IsaWitness.Std.Translate IsaWitness.Std.Release
 open IsaWitness.Std.Leak.WalkRegime

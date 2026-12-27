@@ -1,6 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPLDefs
+public import IsaWitness.Release.Export.CycleKeepsUserSplitPL
+public import IsaWitness.Release.Export.CycleKeepsUserSplitPLDefs
 public import IsaWitness.Release.Export.FormInventory
 public import CertiFFI.Card.Rules.Release.Export.CycleKeepsUserOk
 public import IsaWitness.Cycle.Export.InstructionFacts.Proof.InstrFrame.CycleFrameSplitPL
@@ -25,6 +26,9 @@ userPcall keepLocs avoidLocs`, with every model fact from the exports.
 - `cycleKeepsUserSplitP` and `cycleKeepsUserSplit` follow by `cycleKeepsUserSplitP_of_PL` and
   `cycleKeepsUserSplit_of_P`.
 -/
+open IsaWitness.Release.Export.CycleKeepsUser (agree_comp agree_seeReset keepLocs keepLocs_reach)
+open IsaWitness.Release.Export.CycleKeepsUserOk (userP userP_det)
+open IsaWitness.Release.Export.CycleKeepsUserSplitPL (avoidLocs userPcall userPcall_at_exec userPcall_det)
 @[expose] public noncomputable section
 open IsaWitness.Release.Export.FormInventory
 open CertiFFI.Card.Rules.Release.Export.CycleKeepsUser
@@ -40,73 +44,8 @@ set_option autoImplicit false
 
 open IsaWitness.ModelIface.ModelFacts.Model.LocFrame.Restore.Facts (agree_refl agree_trans)
 
-theorem agree_EL {ls : List Loc} {r r' : Regs} (h : Agree ls r r')
-    (hm : Loc.pstate .EL ∈ ls) : r.PSTATE.EL = r'.PSTATE.EL := by
-  have := congrArg (fun q : Regs => q.PSTATE.EL) (h _ hm)
-  simpa [Loc.copy, PField.set, PField.get] using this
-
-theorem agree_enc {ls : List Loc} {r r' : Regs} (h : Agree ls r r')
-    (hm : Loc.field .«__ThisInstrEnc» ∈ ls) : r.«__ThisInstrEnc» = r'.«__ThisInstrEnc» := by
-  have := congrArg (fun q : Regs => q.«__ThisInstrEnc») (h _ hm); simpa [Loc.copy] using this
-
 section Det
 variable [IsaWitness.ModelIface.Step.StepFacts]
-
-theorem userPcall_det : PDetermined userPcall avoidLocs := by
-  intro a b h ⟨hp, hc, hOff, hUser, hEF, hNS, hKMC⟩
-  have hS : Agree keepLocs a.regs b.regs := agree_sub (by decide) h
-  have hM : Agree midLocs a.regs b.regs := agree_sub (by decide) h
-  have hED : a.regs.bank_BitVec_32 ._EDSCR = b.regs.bank_BitVec_32 ._EDSCR :=
-    agree_b32' h ._EDSCR (by decide)
-  have eF := featureAt_of_agree hS (by decide)
-  have hcensus : CensusReady b.regs := census_of_agree hS hc
-  have hNSt : NonSecureCycle b.regs := nonSecure_of_agree hM hNS
-  have hKMCt : KernelMaintainedCfg b.regs :=
-    kmc_of_agree hM hED hKMC hcensus.encoding.mairEncodings
-  have htEL : b.regs.PSTATE.EL = 0#2 := by rw [← agree_EL h (by decide)]; exact hUser.el0
-  have hnRW : b.regs.PSTATE.nRW = 0#1 := by rw [← agree_nRW hM (by decide)]; exact hUser.aarch64
-  have hNA : featureAt b.regs .FEAT_AA32EL1 = false ∧ featureAt b.regs .FEAT_AA32EL2 = false ∧
-      featureAt b.regs .FEAT_AA32EL3 = false :=
-    ⟨(eF _).symm.trans hUser.noAArch32Above.1, (eF _).symm.trans hUser.noAArch32Above.2.1,
-      (eF _).symm.trans hUser.noAArch32Above.2.2⟩
-  have hUserT : Debug.UserCtx b :=
-    ⟨htEL, hnRW, hNA, secEnc_of_agree hM hUser.securityEncoding, (eF _).symm.trans hUser.aa64el0,
-      hcensus.pmuCounters⟩
-  have hOffT : Debug.Off b := by
-    obtain ⟨wv, hw, hde, tda, st⟩ := hOff.noHalt.edscr
-    have ew := answers_unique hw (IsaWitness.Std.Debug.edscr_answers a)
-    have eB : Exception.edscrB b.regs = Exception.edscrB a.regs := by
-      unfold Exception.edscrB
-      simp only [Register._EDSCR, Register.MDCCSR_EL0, Regs.ref_BitVec_32, Regs.ref_BitVec_64,
-        hED, ← agree_b64' hM .MDCCSR_EL0 (by decide)]
-    have e0 := answers_unique hOff.noHalt.edeccr (IsaWitness.Std.Debug.edeccr_answers a)
-    have eO := agree_b64' hM .OSECCR_EL1 (by decide)
-    have hecc := IsaWitness.Std.Debug.edeccr_answers b
-    rw [show BitVec.slice (Register.OSECCR_EL1.get b.regs) 0 32 = 0#32 by
-      show BitVec.slice (b.regs.bank_BitVec_64 .OSECCR_EL1) 0 32 = 0#32
-      rw [← eO]; exact e0.symm] at hecc
-    refine ⟨?_, ⟨⟨Exception.edscrB b.regs, IsaWitness.Std.Debug.edscr_answers b, ?_, ?_, ?_⟩,
-      hecc, ?_⟩, IsaWitness.ModelIface.Step.Export.UserDebugRegisters.speOff_of_regs hUserT hNSt
-      hKMCt, ?_, IsaWitness.ModelIface.Step.Export.UserDebugRegisters.brbeOff_of_regs hUserT hNSt
-      hKMCt⟩
-    · show _get_MDSCR_EL1_Type_SS (b.regs.bank_BitVec_64 .MDSCR_EL1) = 0#1 ∧
-        _get_MDSCR_EL1_Type_MDE (b.regs.bank_BitVec_64 .MDSCR_EL1) = 0#1
-      rw [← agree_b64' hM .MDSCR_EL1 (by decide)]; exact hOff.mdscr
-    · rw [eB, ← ew]; exact hde
-    · rw [eB, ← ew]; exact tda
-    · rw [eB, ← ew]; exact st
-    · show _get_EDECR_Type_RCE (b.regs.bank_BitVec_32 .EDECR) = 0#1 ∧
-        _get_EDECR_Type_OSUCE (b.regs.bank_BitVec_32 .EDECR) = 0#1 ∧
-        _get_EDECR_Type_SS (b.regs.bank_BitVec_32 .EDECR) = 0#1 ∧
-        _get_EDECR_Type_PME (b.regs.bank_BitVec_32 .EDECR) = 0#1
-      rw [← agree_b32' hM .EDECR (by decide)]; exact hOff.noHalt.edecr
-    · show b.regs.bank_Bool .SPESampleInFlight = false
-      rw [← agree_bBool' hM .SPESampleInFlight (by decide)]; exact hOff.speIdle
-  have hEFt : ExecFrame b.regs := by
-    refine ⟨syncCfg_of_agree hM (by decide) (by decide) (by decide) hEF.1, ?_⟩
-    unfold ThisInstrA64
-    rw [← agree_enc h (by decide)]; exact hEF.2
-  exact ⟨userP_det a b hS hp, hcensus, hOffT, hUserT, hEFt, hNSt, hKMCt⟩
 
 end Det
 
@@ -132,25 +71,6 @@ variable
   [IsaWitness.ModelIface.Step.S3ExecSet.Facts]
   [IsaWitness.ModelIface.Step.S3ExecChain.Facts]
   [IsaWitness.ModelIface.Step.S3MemHelpers.Facts] [IsaWitness.ModelIface.Step.StepFacts]
-
-omit hPmu hUE hSE [IsaWitness.Cycle.Proof.S3V2Top.Leaves]
-  [IsaWitness.ModelIface.Arch.ArchFacts.Exception.Internal.RestoreAlg.Facts]
-  [IsaWitness.ModelIface.Arch.ArchFacts.Exception.Internal.RestoreCompose.Facts]
-  [IsaWitness.ModelIface.Arch.ArchFacts.Exception.Internal.RestoreComposeMono.Facts]
-  [IsaWitness.ModelIface.ModelFacts.Model.EndOfDecode.Facts]
-  [IsaWitness.ModelIface.ModelFacts.Base.Draw.Facts] [IsaWitness.ModelIface.Step.StepFacts] in
-/-- `userPcall` at every reach's executing state: S3's `ExecW sX sX`, and the reach frame on
-`keepLocs` for `userP` and the census. -/
-theorem userPcall_at_exec (hS4 : IsaWitness.Std.Cycle.s4_fetchInstr_stmt)
-    {inv : InventoryWitnesses} {s : State} {c : Translate.Cfg} {acc : AccessDescriptor}
-    (H : S3HypFullG canon inv s c acc) (hK : CycleReadyKept s) (hP : userP s) :
-    ∀ sF sX drawn w, ReachExec s sF sX drawn w → userPcall sX := by
-  intro sF sX drawn w reach
-  have a1 : Agree keepLocs s.regs sX.regs :=
-    reachExec_agree keepLocs_reach hS4 (fetchHyp_of_s3 H) reach
-  obtain ⟨⟨⟨⟨hOff, hUser, -, -⟩, hNS⟩, hEF, hKMC, -, -, -⟩, -⟩ :=
-    (hF.reachExec_execInv H reach).1
-  exact ⟨userP_det _ _ a1 hP, census_of_agree a1 hK.1.census, hOff, hUser, hEF, hNS, hKMC⟩
 
 /-- **M1a (P5-6b), generic in the model facts.** -/
 theorem cycleKeepsSplit_gen (hS4 : IsaWitness.Std.Cycle.s4_fetchInstr_stmt) :

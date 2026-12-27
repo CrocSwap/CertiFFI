@@ -8,9 +8,10 @@ public import IsaWitness.Cycle.Interface.S4
 public import IsaWitness.ModelIface.Step.Export.SveV1.M
 public import IsaWitness.ModelIface.Step.Export.UserFetchPayload
 
+open IsaWitness.Release.Export.Assumptions (RunPremises)
 public section
 open CertiFFI.Card.Execution.Assumptions
-open CertiFFI.Card.Execution.Assumptions.RunPremises
+open IsaWitness.Release.Export.Assumptions.RunPremises
 open Sail ArmFull ArmFull.Functions
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.UserView IsaWitness.Std.Release
 open IsaWitness.Std.Translate IsaWitness.Std.Leak IsaWitness.Std.Leak.FetchND.V3

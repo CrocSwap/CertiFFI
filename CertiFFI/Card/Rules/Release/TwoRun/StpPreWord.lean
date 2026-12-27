@@ -4,6 +4,7 @@ public import CertiFFI.Card.Rules.Release.TwoRun.StpWord
 public import CertiFFI.Card.Rules.Release.Export.KitStpExact
 
 /-! Exact execution of pre-indexed STP, including the state entering the memory call. -/
+open IsaWitness.Release.Export.KitLdpPost (baseVal)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Rules.Release.TwoRun.StpPreWord
 open StpWord (Gate GuardedEvents callsWith)
@@ -17,8 +18,8 @@ open IsaWitness.Forms.Impl.Forms.LoadStore.StpPre
 set_option autoImplicit false
 set_option maxHeartbeats 1400000
 set_option maxRecDepth 20000
-attribute [local instance] SveV1Closed.step_StepFacts SveV1Closed.modelFacts_ForArch
-attribute [local instance] SveV1Closed.modelFacts_Add_PairReads
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_Add_PairReads
 
 def seen (s : State) : State := { s with regs := Register.SEE.set form.seeIndex s.regs }
 def start (x : Fields) (s : State) : State := before x.Rn (seen s)

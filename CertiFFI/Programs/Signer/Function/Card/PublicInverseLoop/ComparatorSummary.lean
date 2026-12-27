@@ -6,6 +6,7 @@ public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.TrustVUser
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.FrameDefs
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.WordsInventory
 
+open IsaWitness.Std.UserView.Abi (Image)
 public section
 namespace CertiFFI.Programs.Signer.Function.Card.PublicInverseLoop.Comparator
 open CertiFFI.Card.Rules.Release.Export.CalleeSummary

@@ -16,6 +16,8 @@ hypothesis), reads `X[Rt]` and `X[Rt2]` (`storeData`), does ONE paired 16-byte w
 write call's outcome is a hypothesis; `KitStoreUMem`'s planned-write post discharges it.
 -/
 
+open IsaWitness.Release.Export.KitLdpPost (baseVal run_baseProg)
+open IsaWitness.Release.Export.SvebM1b (run_bump run_choose run_peek run_setRegs run_skip run_test)
 @[expose] public noncomputable section
 open CertiFFI.Card.Rules.Release.Export.KitLdpPost
 open CertiFFI.Card.Rules.Release.Export.SvebM1b

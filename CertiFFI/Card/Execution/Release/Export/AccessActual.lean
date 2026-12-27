@@ -9,6 +9,7 @@ import IsaWitness.ModelIface.Arch.Export.UserEntryFlags
 import IsaWitness.ModelIface.Step.Export.S3Undef
 
 public noncomputable section
+open IsaWitness.Release.Export.Access (AccessExit CheckedAccess FpEntry)
 open IsaWitness
 open IsaWitness.Release
 open IsaWitness.Release.Export.UserAccess
@@ -28,19 +29,19 @@ variable {W : Footprint} {x : State} {real : Type} [SailReal real]
 
 theorem AccessExit.fmadd_actual [SailReal.Laws real] (f : Fmadd.Fields) :
     AccessExit W x (Fmadd.program real f) :=
-  AccessExit.fmadd trapProjection real f
+  CertiFFI.Card.Execution.Release.Export.Access.AccessExit.fmadd trapProjection real f
 
 theorem AccessExit.toIntCore_actual (fmt : Format) (size : Convert.IntSize) (d : BitVec 5)
     (n : Fin 32) (unsigned : Bool) (mode : ToFixed.Rounding) (first last fraction : Nat) :
     AccessExit W x (Forms.ScalarFP.ToInt.programCore (real := real) fmt size d n unsigned mode
       first last fraction) :=
-  AccessExit.toIntCore trapProjection fmt size d n unsigned mode first last fraction
+  CertiFFI.Card.Execution.Release.Export.Access.AccessExit.toIntCore trapProjection fmt size d n unsigned mode first last fraction
 
 theorem AccessExit.simdToFixed_actual (site : Nat) (fmt : Format) {w : Nat}
     (g : SimdToFixed.Geometry fmt w) (fraction : Nat) (mode : ToFixed.Rounding)
     (unsigned : Bool) (d n : Fin 32) :
     AccessExit W x (SimdToFixed.programAt (real := real) site fmt g fraction mode unsigned d n) :=
-  AccessExit.simdToFixed trapProjection site fmt g fraction mode unsigned d n
+  CertiFFI.Card.Execution.Release.Export.Access.AccessExit.simdToFixed trapProjection site fmt g fraction mode unsigned d n
 
 theorem checkedFpArithmetic_actual : CheckedAccess formsFpArithmetic :=
   checkedFpArithmetic trapProjection

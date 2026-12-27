@@ -3,6 +3,7 @@ module
 public import CertiFFI.Card.Rules.UserView.Interface.Abi
 public import OSWitness.Contract.Spec
 
+open IsaWitness.Std.UserView.Abi (Image)
 @[expose] public section
 namespace CertiFFI.Programs.Signer.Function.Card.LessThanBit
 open CertiFFI.Card.Rules.Std.UserView.Abi

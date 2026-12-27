@@ -17,7 +17,7 @@ set_option maxHeartbeats 2000000
 /-- One synthetic state, the same selected match and the same fetch descriptor
 for both entry projections. Discard the example's width proof and rederive it. -/
 theorem readyExample :
-    ChipConfAt stS ∧ HostCfg (seeReset stS) ∧ CycleKeepsUserOk.userP (seeReset stS) ∧
+    ChipConfAt stS ∧ HostCfg (seeReset stS) ∧ IsaWitness.Release.Export.CycleKeepsUserOk.userP (seeReset stS) ∧
     IsaWitness.Std.Cycle.Proof.CfgScope (seeReset stS) ∧
     ∃ (cfg : Translate.Cfg) (access : AccessDescriptor),
       ifetchAcc (seeReset stS) = some access ∧
@@ -43,7 +43,7 @@ theorem wrongEL {s : State} (h : s.regs.PSTATE.EL ≠ 0#2)
   fun hscope => h hscope.execEL0
 
 theorem unsetCount {s : State} (h : s.regs.bank_Int .NUM_WATCHPOINTS = -1) :
-    ¬ CycleKeepsUserOk.userP (seeReset s) :=
+    ¬ IsaWitness.Release.Export.CycleKeepsUserOk.userP (seeReset s) :=
   fun user => user.1.2.1 h
 
 theorem enabledSpm {s : State}

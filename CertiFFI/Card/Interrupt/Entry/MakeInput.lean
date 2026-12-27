@@ -12,7 +12,7 @@ open OSWitness.Machine OSWitness.Linux
 open IsaWitness.Std IsaWitness.Std.Translate IsaWitness.ModelIface.Model
 open IsaWitness.Release.Export.FaultProjection
 open CertiFFI.Card.Rules.Release.Export
-attribute [local instance] SveV1Closed.step_StepFacts SveV1Closed.modelFacts_ForArch
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch
 set_option autoImplicit false
 set_option maxRecDepth 40000
 set_option maxHeartbeats 2000000
@@ -23,7 +23,7 @@ open IsaWitness.Chip IsaWitness.Release.Export.TwoRunReachExec
 open ArmFull ArmFull.Functions OSWitness.Standard
 open CertiFFI.Card.Rules.Release.Export.KitMem (TagClosed)
 open IsaWitness.Std.Cycle.Proof
-attribute [local instance] SveV1Closed.modelFacts_Model_EndOfDecode
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_Model_EndOfDecode
 
 open IsaWitness.Release.Export.TwoRunCallProfile
 variable {P : VA → Prop} {entry s a f : State} {c : Cfg} {acc : AccessDescriptor}

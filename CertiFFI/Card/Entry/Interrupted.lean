@@ -20,6 +20,7 @@ returns, then at its first return the user registers and the declared memory are
 certified run, and no attempted instruction changed a byte outside the declared destination. It does
 not say that an interrupted call returns.
 -/
+open IsaWitness.Release.Export.Assumptions (ChipPremises)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Entry.Interrupted
 open OSWitness.Contract OSWitness.Machine OSWitness.Linux OSWitness.Deploy OSWitness.Standard
@@ -30,7 +31,7 @@ open CertiFFI.Card.Walk CertiFFI.Card.Walk.Region CertiFFI.Card.Interrupt
 open CertiFFI.Card.Execution.Assumptions CertiFFI.Card.Rules.Release.Export
 open CertiFFI.Card.Interrupt.Replay KitMem
 open CertiFFI.Card.Interrupt.Entry
-attribute [local instance] SveV1Closed.step_StepFacts
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts
 set_option autoImplicit false
 set_option maxRecDepth 20000
 
@@ -42,7 +43,7 @@ structure Entry (P : VA → Prop) (k : LinuxK) (s : State) : Prop where
   chip : ChipPremises (seeReset s)
   /-- Debugging, profiling and the other settings Linux maintains for a user program. -/
   os : IsaWitness.Std.Release.OsMaintainedPremises (seeReset s)
-  run : S3RebuildStart.EntryRun (seeReset s)
+  run : IsaWitness.Release.Export.S3RebuildStart.EntryRun (seeReset s)
   /-- Linux runs at EL2 and takes the interrupts. -/
   host : HostCfg (seeReset s)
   /-- Declared memory is ordinary RAM, and a writable byte of it has no second mapping. -/
@@ -80,7 +81,7 @@ def Result (r : Launch) (P : VA → Prop) (k : LinuxK) (ret : VA) (W : VA → Pr
 
 /-- An instruction may be interrupted and retried at every recorded visit. -/
 def Retry (op : Listing.Op) (align : Nat) : Prop :=
-  ∀ {E : Env} {P : VA → Prop} {p : RunStep}, Retired E P p op align → OrdinaryRow P p op.encode
+  ∀ {E : Env} {P : VA → Prop} {p : _root_.OSWitness.Machine.RunStep}, Retired E P p op align → OrdinaryRow P p op.encode
 
 variable {r : Launch} {P Q : VA → Prop} {plan : AccessPlan} {E : Env} {k : LinuxK}
   {s t : State} {n : Nat} {pc : VA} {D : DeploymentConstraints r.os} {M : RealSys}
@@ -124,7 +125,7 @@ theorem Entry.config (x : Entry P k s) (atPC : At E pc s) :
   rw [ite_eq_left cursor.ready.el]
   exact ⟨controls, x.access⟩
 
-theorem endLevel {main : Nat} {l : LinuxK} {xs : List RunStep} {ks os}
+theorem endLevel {main : Nat} {l : LinuxK} {xs : List _root_.OSWitness.Machine.RunStep} {ks os}
     (path : PathOf (cycleEdge main) k s xs ks os l t) (start : s.regs.PSTATE.EL = 0#2) :
     t.regs.PSTATE.EL = 0#2 := by
   induction path with

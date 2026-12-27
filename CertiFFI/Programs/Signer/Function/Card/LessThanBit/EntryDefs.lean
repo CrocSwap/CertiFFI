@@ -8,6 +8,9 @@ public import CertiFFI.Card.Rules.Release.Export.SvebAbiView
 public import CertiFFI.Card.Rules.Release.Export.CycleKeepsUserOk
 public import CertiFFI.Card.Rules.Release.Export.S3RebuildStart
 
+open IsaWitness.Release.Export.Assumptions (ChipPremises)
+open IsaWitness.Release.Export.S3RebuildStart (EntryRun)
+open IsaWitness.Std.UserView.Abi (Image)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.Card.LessThanBit
 open CertiFFI.Card.Rules.Std.UserView.Abi
@@ -103,7 +106,7 @@ structure CardEntry (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (base pa pb ret lb : V
   run : EntryRun (seeReset s)
   cfgScope : CfgScope (seeReset s)
   emu : ModelEmulatorOff (seeReset s)
-  user : CertiFFI.Card.Rules.Release.Export.CycleKeepsUserOk.userP (seeReset s)
+  user : IsaWitness.Release.Export.CycleKeepsUserOk.userP (seeReset s)
   ls64 : featureAt (seeReset s).regs .FEAT_LS64 = true → ∀ f ∈ ls64Forms, inv f = none
   canon : ∀ (f : Form) (w : FormWitness f), inv f = some w →
     IsaWitness.Release.Export.FormInventory.fullInventory f = some w

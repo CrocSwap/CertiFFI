@@ -7,6 +7,7 @@ public import CertiFFI.Card.Rules.Release.Export.TwoRunBranch
 /-! Check the actual decoder metadata of an instruction. The summary
 bounds the possible draw labels, not the draws taken on a particular
 path. In particular a descriptor draw does not imply equal descriptors. -/
+open IsaWitness.Release.Export.SveV1Closed (I0)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Interrupt
 open IsaWitness.ModelIface.Model IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Forms

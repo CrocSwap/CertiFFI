@@ -2,6 +2,8 @@
 module
 public import CertiFFI.Card.Rules.Std.MemModel.Bridge.ObsChainMT
 public import CertiFFI.Card.Rules.Std.MemModel.Interface.RunMTX
+open IsaWitness.Std.MemModel.Bridge (RunStep RunTrace)
+open IsaWitness.Std.MemModel.Bridge.RunStep (atomic cycle)
 public section
 /-!
 # Lane CO: structure of N-thread realisations
@@ -43,7 +45,7 @@ theorem localLt_of_stepPo_MT (R : RunTrace) (i : Fin R.toIface.steps.length)
     (e1 e2 : (R.toIface.steps[i]).evType) (h : Conformance.stepPo R.toIface.steps[i] e1 e2) :
     (runEvLocalIdx R i e1).val < (runEvLocalIdx R i e2).val := by
   have hstep := toIface_step_get R i
-  have hcast : ∀ {s1 s2 : Conformance.HwRunStep} (h : s1 = s2) (a b : s1.evType),
+  have hcast : ∀ {s1 s2 : IsaWitness.Std.MemModel.Conformance.HwRunStep} (h : s1 = s2) (a b : s1.evType),
       Conformance.stepPo s1 a b ↔ Conformance.stepPo s2 (h ▸ a) (h ▸ b) := by
     intro s1 s2 h a b; cases h; exact Iff.rfl
   rw [hcast hstep e1 e2] at h

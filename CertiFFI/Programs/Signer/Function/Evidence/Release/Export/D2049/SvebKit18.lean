@@ -11,6 +11,7 @@ FEAT_LS64_V/ACCDATA). `stM` is lessThanBit's CT0 state `stK true` with FEAT_MTE4
 FEAT_PAuth2 (151), FEAT_LS64 (157) and FEAT_LS64_V (159) set; every `CfgCarry` field is decided
 at it, so both premises hold at a state that carries the whole structure.
 -/
+open IsaWitness.Release.Export.S3RebuildCfg (CfgCarry)
 @[expose] public noncomputable section
 set_option autoImplicit false
 

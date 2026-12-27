@@ -10,6 +10,7 @@ public import CertiFFI.Card.Execution.Release.Export.CheckedVectorShiftCompare
 public import CertiFFI.Card.Execution.Release.Export.CryptoFaultOrder
 public import CertiFFI.Card.Execution.Release.Export.TransferFaultOrder
 
+open IsaWitness.Release.Export.Faults (CheckedFaults)
 @[expose] public noncomputable section
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Forms
 open IsaWitness.Forms.Impl IsaWitness.Forms.Impl.SimdControlFacts

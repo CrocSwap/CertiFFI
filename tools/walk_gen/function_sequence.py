@@ -331,7 +331,7 @@ def _sequence_header(ns, name, modules):
 namespace {ns}.Sequence
 open {name}Blocks {name}Records EC IsaWitness.Std.Translate
 open CertiFFI.Card.Entry CertiFFI.Card.Rules.Release.Export KitMem SvebM1b OSWitness.Linux
-attribute [local instance] SveV1Closed.step_StepFacts
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts
 variable {{E : Env}} {{P : VA → Prop}} {{plan : AccessPlan}} {{a : Args}} {{s₀ : State}}
 """
 

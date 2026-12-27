@@ -13,13 +13,14 @@ its RET by register values alone. `call` resumes the caller after the BL. The
 public contract of the callee is used only for its model: hide the caller's next
 instruction, so that the contract applies to the link address. Both runs then end
 in the same state. -/
+open IsaWitness.Release.Export.KitMem (Untagged)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Entry.CallSafety.KnownReturn
 open CertiFFI.Card.Walk CertiFFI.Card.Walk.Region CertiFFI.Card.Walk.OpStep
 open CertiFFI.Card.Walk.CalleeFrame CertiFFI.Card.Rules.Release.Export
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.UserView OSWitness.Machine
 open Versions (Effect)
-open KitMem (Untagged)
+open IsaWitness.Release.Export.KitMem (Untagged)
 set_option autoImplicit false
 
 variable {plan : AccessPlan} {E : Env} {scope : VA → Prop} {base childBase next : BitVec 64}

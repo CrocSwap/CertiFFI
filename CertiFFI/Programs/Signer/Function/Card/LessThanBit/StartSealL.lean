@@ -13,6 +13,7 @@ prefix view (the same `k0`, `ys`, `ksp` of `StartSeal`'s existential), for `trus
 Definitions and projections only. No premise, no axiom.
 -/
 
+open IsaWitness.Std.UserView.Abi (Image)
 @[expose] public section
 set_option autoImplicit false
 

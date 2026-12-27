@@ -20,7 +20,7 @@ open Sail ArmFull ArmFull.Functions
 open IsaWitness.Release.Export.FormInventory CertiFFI.Card.Execution.Release.Export.Retry
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof IsaWitness.Std.UserView
 open IsaWitness.Std.Release IsaWitness.Std.Exception IsaWitness.Cycle.Proof.User CertiFFI.Card.Execution.Proof
-open CertiFFI.Card.Execution.Release.Export.Faults
+open IsaWitness.Release.Export.Faults
 namespace CertiFFI.Card.Execution.Memory.Lanes
 set_option autoImplicit false
 set_option maxRecDepth 8192

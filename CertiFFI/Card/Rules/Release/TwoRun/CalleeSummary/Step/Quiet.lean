@@ -12,6 +12,9 @@ keeps `QuietPend`: `HCR_EL2` is among the rebuild locations (`next_agree`,
 (`GicPendingMono.instrCycle_gicPendingMono`). The argument of `D2049.LineCertS3.keep1`, for any
 word.
 -/
+open IsaWitness.Release.Export.CycleKeepsUserSplitPL (userPcall)
+open IsaWitness.Release.Export.CycleKeepsUserSplitPT (scallPT)
+open IsaWitness.Release.Export.S3Rebuild (Start)
 @[expose] public section
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof
 open CertiFFI.Card.Rules.Release.Export.S3Rebuild CertiFFI.Card.Rules.Release.Export.S3RebuildCfg

@@ -29,7 +29,7 @@ open OSWitness.Machine
 open CertiFFI.Programs.Signer.Runtime.Seal.ProgramWitness CertiFFI.Programs.Signer.Runtime.SealWitness.Path
 open IsaWitness.Release.Export.CodeFetchView (codeWord)
 open IsaWitness.ModelIface.Arch.Export.QuietPoll (QuietPend)
-open S3Rebuild S3RebuildCfg.CfgCarry
+open S3Rebuild IsaWitness.Release.Export.S3RebuildCfg.CfgCarry
 open Forms.LogicalShift S3RebuildStart CycleKeepsUserOk
 open IsaWitness.Release.Export.CodeFetchView (CodeAtPC)
 open CertiFFI.Programs.Signer.Runtime.EntryCard.Interrupted CertiFFI.Programs.Signer.Runtime.EntryCard

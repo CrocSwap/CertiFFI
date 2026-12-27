@@ -7,6 +7,7 @@ public import CertiFFI.Card.Entry.InterruptedTwinStartConditions
 after Linux has taken the page of its two inputs away. The declared memory is the first instruction and the eight
 bytes that it loads. -/
 
+open IsaWitness.Release.Export.KitMem (TagEq)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Runtime.EntryCard.Interrupted.PageFault.Twin
 open CertiFFI.Card.Interrupt.Entry
@@ -21,13 +22,14 @@ open CertiFFI.Programs.Signer.Function.Card.LessThanBit (words)
 open CertiFFI.Card.Entry.Interrupted CertiFFI.Card.Entry.Interrupted.TwinPlan
 open CertiFFI.Card.Entry.Interrupted.TwinKeys
 open CertiFFI.Card.Walk CertiFFI.Card.Interrupt
-open CertiFFI.Card.Rules.Release.Export.KitMem (TagClosed TagEq)
+open CertiFFI.Card.Rules.Release.Export.KitMem (TagClosed)
+open IsaWitness.Release.Export.KitMem (TagEq)
 open OSWitness.Machine OSWitness.Standard OSWitness.Linux OSWitness.Contract
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Translate IsaWitness.Std.UserView
-attribute [local instance] CertiFFI.Card.Rules.Release.Export.SveV1Closed.step_StepFacts
-attribute [local instance] CertiFFI.Card.Rules.Release.Export.SveV1Closed.modelFacts_ForArch
-attribute [local instance] CertiFFI.Card.Rules.Release.Export.SveV1Closed.arch_ArchFacts_Translate_PropsWalk
-attribute [local instance] CertiFFI.Card.Rules.Release.Export.SveV1Closed.step_S3MemHelpers
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Translate_PropsWalk
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_S3MemHelpers
 set_option autoImplicit false
 set_option maxRecDepth 40000
 set_option maxHeartbeats 2500000
@@ -62,7 +64,7 @@ theorem Fine.congr {b : Bool} {v u : VA} (e : untag v = untag u) (h : Fine b u) 
 
 theorem untagEq {v u : VA} (h : TagEq v u) : untag v = untag u := by
   have h := congrArg BitVec.toNat h
-  unfold CertiFFI.Card.Rules.Release.Export.KitMem.untag at h
+  unfold IsaWitness.Release.Export.KitMem.untag at h
   rw [BitVec.toNat_and, BitVec.toNat_and] at h
   have m : (0x00ffffffffffffff#64).toNat = 2 ^ 56 - 1 := by decide
   rw [m, Nat.and_two_pow_sub_one_eq_mod, Nat.and_two_pow_sub_one_eq_mod] at h

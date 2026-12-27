@@ -56,8 +56,8 @@ def limb_prelude(spec, ns, imports, inputs):
     text = header + f"""
 namespace {ns}
 open CertiFFI.Card.Entry CertiFFI.Math.Limbs4 Scalar Scalar.Math OSWitness.Linux
-open CertiFFI.Card.Rules.Release.Export KitMem SvebM1b IsaWitness.Std.Translate
-attribute [local instance] SveV1Closed.step_StepFacts
+open CertiFFI.Card.Rules.Release.Export KitMem IsaWitness.Release.Export.KitMem SvebM1b IsaWitness.Std.Translate
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts
 variable {{E : Env}} {{P : VA → Prop}} {{z : Args}} {{s₀ : State}} {{plan : AccessPlan}}
 
 private theorem readPair {{p : VA}} (mapped : Mapped P s₀) (span : SpanAt P p 32 8) :
@@ -234,7 +234,7 @@ theorem liveReturn {{u : State}} {{imm : BitVec 26}}
         rw [q.2.1]
         exact saved i hi ge) (by
         intro v q x lowX away stk
-        rw [← SeeResetView.el0ReadByte?_seeReset v,q.2.2.2.2 x lowX]
+        rw [← IsaWitness.Release.Export.SeeResetView.el0ReadByte?_seeReset v,q.2.2.2.2 x lowX]
         unfold Scalar.{name}.patchLimbs4
         rw [untouched (disj_sub_window (off := 16) (subSize := 16) (by decide) away)]
         rw [untouched (p := z.p0) (n := 16) (q := x) (by simpa using disj_sub_window (off := 0) (subSize := 16) (by decide) away)]
@@ -245,7 +245,7 @@ theorem liveReturn {{u : State}} {{imm : BitVec 26}}
             text += f"""        rw [bot{i},untouched (disj_sub_window (off := {i}) (subSize := 16) (by decide) stk)]
 """
     text += f"""        unfold V
-        rw [SeeResetView.el0ReadByte?_seeReset])
+        rw [IsaWitness.Release.Export.SeeResetView.el0ReadByte?_seeReset])
   refine ⟨{"" if bounded else "a,b,"}v,t,⟨{"ha,hb," if bounded else ""}h.reg0,dst,h.reg1,ra,h.reg2,rb,initial⟩,run,cur,
     ⟨g',fl',⟨value.2.2.1,?_⟩,value⟩,last,out,ret,log⟩
   intro i hi ge

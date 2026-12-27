@@ -36,8 +36,8 @@ def emit_limb_test(plan, rows, source):
     return header + f"""
 namespace {ns}
 open CertiFFI.Card.Entry CertiFFI.Math.Limbs4 Scalar Scalar.Math OSWitness.Linux
-open CertiFFI.Card.Rules.Release.Export KitMem SvebM1b IsaWitness.Std.Translate
-attribute [local instance] SveV1Closed.step_StepFacts
+open CertiFFI.Card.Rules.Release.Export KitMem IsaWitness.Release.Export.KitMem SvebM1b IsaWitness.Std.Translate
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts
 variable {{E : Env}} {{P : VA → Prop}} {{z : Args}} {{s₀ : State}} {{plan : AccessPlan}}
 
 def Input (z : Args) (s₀ : State) (a : Limbs4) : State → Prop :=
@@ -119,8 +119,8 @@ def attach_limb(ns, name, end, *, output=False, update=False):
 """
     if not output:
         text += """  · intro q lowQ
-    rw [rp.frame,SeeResetView.el0ReadByte?_seeReset,unchanged q lowQ,bl.frame,
-      SeeResetView.el0ReadByte?_seeReset]
+    rw [rp.frame,IsaWitness.Release.Export.SeeResetView.el0ReadByte?_seeReset,unchanged q lowQ,bl.frame,
+      IsaWitness.Release.Export.SeeResetView.el0ReadByte?_seeReset]
 """
     text += """  · intro x y hit
     unfold omitPC at hit

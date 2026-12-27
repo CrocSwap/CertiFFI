@@ -241,7 +241,7 @@ def emit_field_chain(plan, plans, rows, *, raw=False, internal=False):
 namespace {ns}
 open CertiFFI.Card.Entry CertiFFI.Math.Limbs4 FE OSWitness.Linux
 open CertiFFI.Card.Rules.Release.Export KitMem IsaWitness.Std.Translate
-attribute [local instance] SveV1Closed.step_StepFacts
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts
 
 variable {{E : Env}} {{P : VA → Prop}} {{z : Args}} {{s₀ : State}} {{plan : AccessPlan}}
 """

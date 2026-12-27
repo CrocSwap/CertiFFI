@@ -21,7 +21,7 @@ def resultFrame (r : LaunchRecord) (k : LinuxK) (s : State) (F : VA → Prop) (d
     k (userSide s) l (userSide t)
 
 def Returns (r : LaunchRecord) (M : RealSys) (k : LinuxK) (s : State)
-    (N : Nat) (ret : VA) (W : List RunStep → VA → Prop) (post : LinuxK → State → Prop) : Prop :=
+    (N : Nat) (ret : VA) (W : List _root_.OSWitness.Machine.RunStep → VA → Prop) (post : LinuxK → State → Prop) : Prop :=
   ∃ ps refK refO z, PathOf (user r.main) k s ps refK refO k z ∧
     ps.length ≤ N ∧ CardReturned ret z ∧ (∀ p ∈ ps, ¬ CardReturned ret p.pre) ∧
     post k z ∧ boundedWrites W ps ∧
@@ -34,7 +34,7 @@ variable {r : LaunchRecord} {D : DeploymentConstraints r.os} {M : RealSys}
   {C : ChipMemConfig} {Config : LinuxK → State → Prop} {k : LinuxK} {s : State}
 
 theorem Inputs.returns (h : Inputs r D M C (SignerFootprint r) Config)
-    {N depth : Nat} {ret : VA} {F : VA → Prop} {result : BitVec 64 → Prop} {W : List RunStep → VA → Prop}
+    {N depth : Nat} {ret : VA} {F : VA → Prop} {result : BitVec 64 → Prop} {W : List _root_.OSWitness.Machine.RunStep → VA → Prop}
     (run : progress r.main N ret W (resultFrame r k s F depth result k) k s)
     (valid : Config k s) (cover : Coverage r.main (SignerFootprint r) Config k s ret)
     (stable : StableWrites W) (sub : ∀ v, F v → SignerFootprint r v) :

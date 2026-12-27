@@ -31,7 +31,7 @@ def recordedSys (main : Nat) (atomic : Edge) : RealSys where
       st.post.mem = replayWrites c.trace.log c.trace.mem ∧ Recorded Rat True c) ∨
     (o.1 = none ∧ atomic k st o.2 l)
 
-variable {r : LaunchRecord} {s : State} {k l : LinuxK} {st : RunStep} {atomic : Edge}
+variable {r : LaunchRecord} {s : State} {k l : LinuxK} {st : _root_.OSWitness.Machine.RunStep} {atomic : Edge}
   {P : VA → Prop} {D : DeploymentConstraints r.os} {controls : State → Prop}
 
 /-- Any completed user step from a configured state is an edge of the machine. -/
@@ -116,7 +116,7 @@ theorem recordedPhysical (D : DeploymentConstraints r.os) (C : ChipMemConfig)
   ⟨m.shape,m.isa,m.labels,m.c2,m.single,m.y⟩
 
 /-- An uninterrupted run in the supported fragment is a path of the machine. -/
-theorem recordedPath {t : State} {xs : List RunStep} {ks : List LinuxK} {os : List Source}
+theorem recordedPath {t : State} {xs : List _root_.OSWitness.Machine.RunStep} {ks : List LinuxK} {os : List Source}
     {k l : LinuxK} {u : State} (facts : CoreFacts s.regs)
     (path : PathOf (user r.main) k u xs ks os l t)
     (init : entryConfig r P (MachineProfile s) k u)
@@ -137,7 +137,7 @@ theorem recordedPath {t : State} {xs : List RunStep} {ks : List LinuxK} {os : Li
     obtain ⟨ls,tail,labels⟩ := ih next (fun p h => all p (.tail _ h))
     exact ⟨_,.cons eq edge tail,by simp [labels]⟩
 
-theorem RowEvidence.atFetch {P : VA → Prop} {p : RunStep} {w : BitVec 32}
+theorem RowEvidence.atFetch {P : VA → Prop} {p : _root_.OSWitness.Machine.RunStep} {w : BitVec 32}
     (ev : RowEvidence P p w) : NoResidual.AtFetch p.pre := by
   obtain ⟨c,acc,h,_⟩ := ev.fetch
   refine ⟨c,acc,?_,(IsaWitness.Release.Export.TwoRunSeeReset.ifetchAcc_seeReset p.pre).symm.trans
@@ -147,7 +147,7 @@ theorem RowEvidence.atFetch {P : VA → Prop} {p : RunStep} {w : BitVec 32}
   | mapped h _ _ => exact h.cfg
   | fault _ _ h _ _ => exact h.cfg
 
-private theorem stuck {n : Nat} {k l : LinuxK} {u t : State} {xs : List RunStep}
+private theorem stuck {n : Nat} {k l : LinuxK} {u t : State} {xs : List _root_.OSWitness.Machine.RunStep}
     {ks : List LinuxK} {os : List Source} (path : PathOf (user n) k u xs ks os l t)
     (loop : SailCycleV42 Rat u u) : t = u := by
   induction path with
@@ -163,7 +163,7 @@ private theorem stuck {n : Nat} {k l : LinuxK} {u t : State} {xs : List RunStep}
     rw [← same] at ih
     exact ih loop
 
-private theorem moves {n : Nat} {k l : LinuxK} {u t : State} {xs : List RunStep}
+private theorem moves {n : Nat} {k l : LinuxK} {u t : State} {xs : List _root_.OSWitness.Machine.RunStep}
     {ks : List LinuxK} {os : List Source} (path : PathOf (user n) k u xs ks os l t) :
     ∀ p ∈ xs, p.post = p.pre → t = p.pre := by
   induction path with
@@ -179,7 +179,7 @@ private theorem moves {n : Nat} {k l : LinuxK} {u t : State} {xs : List RunStep}
     · exact ih p mem same
 
 private theorem visited {P : VA → Prop} {cfg : LinuxK → State → Prop} {n : Nat}
-    {k l : LinuxK} {u t : State} {xs : List RunStep} {ks : List LinuxK} {os : List Source}
+    {k l : LinuxK} {u t : State} {xs : List _root_.OSWitness.Machine.RunStep} {ks : List LinuxK} {os : List Source}
     (path : PathOf (user n) k u xs ks os l t)
     (init : cfg k u) (all : Supported P cfg k xs) : ∀ p ∈ xs, cfg k p.pre := by
   induction path with
@@ -194,7 +194,7 @@ private theorem visited {P : VA → Prop} {cfg : LinuxK → State → Prop} {n :
     · exact base
     · exact ih next (fun p h => all p (.tail _ h)) p mem
 
-private theorem pathStep {n : Nat} {k l : LinuxK} {u t : State} {xs : List RunStep}
+private theorem pathStep {n : Nat} {k l : LinuxK} {u t : State} {xs : List _root_.OSWitness.Machine.RunStep}
     {ks : List LinuxK} {os : List Source} (path : PathOf (user n) k u xs ks os l t) :
     ∀ p ∈ xs, ∃ a b o, user n a p o b := by
   induction path with
@@ -208,7 +208,7 @@ private theorem pathStep {n : Nat} {k l : LinuxK} {u t : State} {xs : List RunSt
 /-- Every fetch of the uninterrupted comparator run is free of translation
 choices the architecture leaves open. -/
 theorem comparatorFetches {e : LArgs} (x : XL r e k s) (facts : CoreFacts s.regs)
-    (access : InitialAccess r k s) {t : State} {xs : List RunStep} {ks : List LinuxK}
+    (access : InitialAccess r k s) {t : State} {xs : List _root_.OSWitness.Machine.RunStep} {ks : List LinuxK}
     {os : List Source} (path : PathOf (user r.main) k s xs ks os k t)
     (done : CardReturned e.ret t) (first : ∀ p ∈ xs, ¬ CardReturned e.ret p.pre) :
     ∀ p ∈ xs, NoResidual.AtFetch p.pre := by

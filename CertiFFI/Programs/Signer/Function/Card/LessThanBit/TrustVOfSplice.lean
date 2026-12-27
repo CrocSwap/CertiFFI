@@ -4,6 +4,7 @@ public import CertiFFI.Card.OS.MemLink.Interface
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.Splice
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.SealPos
 
+open IsaWitness.Std.UserView.Abi (Image)
 @[expose] public section
 set_option autoImplicit false
 

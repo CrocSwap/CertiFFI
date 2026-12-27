@@ -6,6 +6,10 @@ public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.CT0CenLocsDefs
 
 /-! Shared write and call checks for leaf instructions. A word must pass
 the membership test for every matching form, including candidates on retry. -/
+open IsaWitness.Release.Export.CycleKeepsUserSplitPL (userPcall)
+open IsaWitness.Release.Export.CycleKeepsUserSplitPT (scallPT)
+open IsaWitness.Release.Export.SvebM1b (formAvoidsOkPL_of_checkL)
+open IsaWitness.Release.Export.Walk (candidates)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.Card.CTKernel.CT0LeafForms
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof IsaWitness.Std.UserView
@@ -18,7 +22,7 @@ open MemReadCallOk IsaWitness.Std.Mem.CallFootprintOk
 set_option autoImplicit false
 set_option maxRecDepth 40000
 set_option maxHeartbeats 4000000
-attribute [local instance] SveV1Closed.step_StepFacts SveV1Closed.modelFacts_ForArch
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch
 attribute [local instance] IsaWitness.Release.Export.FormInventory.formsOpen
 
 def memory : List Form :=

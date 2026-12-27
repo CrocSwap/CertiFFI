@@ -14,6 +14,7 @@ public import CertiFFI.Card.Execution.Release.Export.SimdToFixed2
 public import CertiFFI.Card.Execution.Release.Export.SimdToFixed3
 public import CertiFFI.Card.Execution.Release.Export.SimdToFixed4
 
+open IsaWitness.Release.Export.Access (CheckedAccess FpEntry TrapProjection)
 @[expose] public noncomputable section
 open IsaWitness.Release.Export.UserAccess
 open IsaWitness.Std IsaWitness.ModelIface.Model

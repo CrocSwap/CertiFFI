@@ -27,7 +27,7 @@ theorem Built.replaceData {G : VA → Prop} (h : Built G k s t Page place w x Ta
   have cf (v : VA) : cfgAt (remade s m) v = cfgAt t v := (remade_cfg s m v).trans (h.cfg v).symm
   have walk (v : VA) (c : Cfg) (got : cfgAt t v = some c) (a : Translate.Access) :
       translate c (memOf (remade s m)) a v = translate c (memOf t) a v := by
-    apply IsaWitness.Std.Translate.readSetLocal (hMF := SveV1Closed.modelFacts_ForArch)
+    apply IsaWitness.Std.Translate.readSetLocal (hMF := IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch)
     intro d rd i hi
     have eq := tables _ (h.reads v c a got d rd i hi)
     simp only [memOf, remade, Std.ExtHashMap.getD_eq_getD_getElem?, ← Std.ExtHashMap.get?_eq_getElem?, eq]

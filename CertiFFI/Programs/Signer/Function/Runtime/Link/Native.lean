@@ -3,6 +3,7 @@ module
 public import CertiFFI.Programs.Signer.Function.Runtime.Link.Model
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBitClose
 
+open IsaWitness.Std.UserView.Abi (Image)
 public section
 namespace CertiFFI.Programs.Signer.Runtime.Seal.Paths
 open Sail OSWitness.Machine OSWitness.Contract OSWitness.Deploy OSWitness.Linux OSWitness.Standard
@@ -15,9 +16,9 @@ set_option autoImplicit false
 open CertiFFI.Card.Rules.Std.UserView.Abi
 variable {r : LaunchRecord} {real : Type} [SailReal real]
   {D : DeploymentConstraints r.os} {k kf : LinuxK} {s sf : State}
-  {seq : List RunStep} {ks v : List LinuxK} {os : List (Option CycleObs)}
+  {seq : List _root_.OSWitness.Machine.RunStep} {ks v : List LinuxK} {os : List (Option CycleObs)}
 
-theorem prev (r : LaunchRecord) (s : State) (seq : List RunStep) (kf : LinuxK) (i : Nat) :
+theorem prev (r : LaunchRecord) (s : State) (seq : List _root_.OSWitness.Machine.RunStep) (kf : LinuxK) (i : Nat) :
     prevState (runOf r.vvar r.vdso r.fa r.main s seq kf) r.main (threadStates seq r.main) i =
     sufPrev r.main s seq i := by
   cases i with

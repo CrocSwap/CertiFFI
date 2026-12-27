@@ -19,9 +19,9 @@ open CertiFFI.Card.OS.Standard (abiView)
 local notation "plus" => IsaWitness.Std.UserView.Abi.addr
 open CertiFFI.Programs.Signer.Runtime.SealWitness.Path CertiFFI.Card.Rules.Release.Export
 open CertiFFI.Card.OS.Standard IsaWitness.Std.Cycle
-attribute [local instance] SveV1Closed.step_StepFacts SveV1Closed.modelFacts_ForArch SveV1Closed.arch_ArchFacts_Translate_PropsWalk
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Translate_PropsWalk
 
-@[expose] def comparatorImage : CertiFFI.Card.Rules.Std.UserView.Abi.Image := ⟨Facts.lessThanBitOff,140,codeBytes⟩
+@[expose] def comparatorImage : IsaWitness.Std.UserView.Abi.Image := ⟨Facts.lessThanBitOff,140,codeBytes⟩
 
 private theorem walked {s t : State} (path : Walks s t) (v : VA)
     (h : (Translate.el0FetchPA? s v).isSome) :

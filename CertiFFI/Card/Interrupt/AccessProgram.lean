@@ -10,6 +10,7 @@ public import CertiFFI.Card.Rules.Release.Export.KitStoreUGpr
 
 /-! A GPR access uses an independently drawn descriptor. On the selected
 path, no other draw or call remains after the memory operation. -/
+open IsaWitness.Release.Export.KitLdpPost (baseVal)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Interrupt
 open IsaWitness.Std IsaWitness.ModelIface.Model
@@ -70,7 +71,7 @@ inductive AccessProgram (R : Regs → Prop)
 
 variable {R : Regs → Prop} {allow : ∀ {α : Type}, (AccessDescriptor → Mem.Call α) → Prop}
 
-open CertiFFI.Card.Rules.Release.Export.KitLdpPost (baseVal)
+open IsaWitness.Release.Export.KitLdpPost (baseVal)
 
 theorem DescriptorBody.base {n : BitVec 5} {k : AccessDescriptor → BitVec 64 → Prog}
     (sp : n.toNat = 31 → ∀ r, R r → spBad r = false)

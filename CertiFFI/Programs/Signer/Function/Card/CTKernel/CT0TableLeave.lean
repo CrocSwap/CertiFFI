@@ -13,7 +13,7 @@ open OSWitness.Machine
 set_option autoImplicit false
 set_option maxRecDepth 40000
 set_option maxHeartbeats 700000
-attribute [local instance] SveV1Closed.step_StepFacts
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts
 
 open CertiFFI.Programs.Signer.Function.CTKernel.EC CtGeCmovBlocks
 open IsaWitness.Forms.Impl IsaWitness.Forms.Impl.Forms
@@ -126,7 +126,7 @@ theorem leaveGroup (hi : i < 15) (h : Frame i s) (k : ∀ t, ScanInv i t → Q t
   intro z rp w
   apply k
   refine advance a' ⟨rp.sp.trans a'.sp,?_,?_⟩ ?_ w
-    (fun q _ => (SeeResetView.el0ReadByte?_seeReset z q).trans (rp.frame q))
+    (fun q _ => (IsaWitness.Release.Export.SeeResetView.el0ReadByte?_seeReset z q).trans (rp.frame q))
   all_goals rw [rp.gpr]; first | exact a'.ptr | exact a'.count | exact a'.out
 end CertiFFI.Programs.Signer.Function.Card.CTKernel.TableRecorded
 end

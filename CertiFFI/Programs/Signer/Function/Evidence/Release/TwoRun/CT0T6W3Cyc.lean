@@ -14,6 +14,11 @@ word 0 (whose 16-byte pair at VA `0x48` is `(lo0 k, 0)`, the secret limb byte), 
 claim.
 -/
 
+open IsaWitness.Release.Export.Assumptions (ChipPremises)
+open IsaWitness.Release.Export.CycleKeepsUserSplitPL (userPcall)
+open IsaWitness.Release.Export.CycleKeepsUserSplitPT (scallPT)
+open IsaWitness.Release.Export.S3RebuildStart (EntryRun)
+open IsaWitness.Release.Export.SveV1Closed (I0 arch_ArchFacts_Debug_Off_Pmu arch_ArchFacts_Exception_RestoreAlg arch_ArchFacts_Exception_RestoreCompose arch_ArchFacts_Exception_RestoreComposeMono arch_ArchFacts_Fetch_FetchControl arch_ArchFacts_Fetch_FetchTransport arch_ArchFacts_Fetch_FetchWord arch_ArchFacts_Translate arch_ArchFacts_Translate_L2_AFDB arch_ArchFacts_Translate_L2_Igp arch_ArchFacts_Translate_L2_Loop arch_ArchFacts_Translate_L2_Pre arch_ArchFacts_Translate_L2_S1Top arch_ArchFacts_Translate_L2_Tail arch_ArchFacts_Translate_L2_TopAddr arch_ArchFacts_Translate_L2_TopFrame arch_ArchFacts_Translate_L2_TopFull arch_ArchFacts_Translate_PropsWalk arch_ArchFacts_Translate_WpDet arch_S3Fetch arch_S3Interrupt arch_S3ProfileOff missingSysValid modelFacts_Add_PairReads modelFacts_ForArch modelFacts_Kit_Memory_Security modelFacts_Model_EndOfDecode modelFacts_Model_LocFrame_Restore s3V2Top_Facts s3V2Top_Leaves step_S3ExecChain step_S3ExecSet step_S3MemHelpers step_S3SyncEnd step_S3Undef step_StepFacts step_UserEndFrame)
 @[expose] public section
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof
 open IsaWitness.Std.Release IsaWitness.Release.Export CertiFFI.Card.Rules.Release.Export.S3Rebuild
@@ -28,7 +33,7 @@ open CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPT CertiFFI.Card.Rule
 open CertiFFI.Card.Rules.Release.Export.CardCycle CertiFFI.Card.Rules.Release.Export.CardNoRetry
 open IsaWitness.ModelIface.Arch.Export.QuietPoll (QuietPend)
 namespace CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun.CT0T6W3
-open CertiFFI.Card.Execution.Assumptions (ChipPremises)
+open IsaWitness.Release.Export.Assumptions (ChipPremises)
 open CertiFFI.Card.Rules.Release.Export
 open CertiFFI.Programs.Signer.Function.Evidence.Release.Export
 open CertiFFI.Card.Rules.Release.TwoRun
@@ -84,7 +89,7 @@ theorem cfgScopeK : CfgScope (seeReset (stK k)) := by
   rw [LtbCt0Witness.seeReset_stK]; exact LtbCt0Witness.cfgScope k
 theorem emuK : ModelEmulatorOff (seeReset (stK k)) := by
   rw [LtbCt0Witness.seeReset_stK]; exact LtbCt0Witness.emu k
-theorem userPK : CertiFFI.Card.Rules.Release.Export.CycleKeepsUserOk.userP (seeReset (stK k)) := by
+theorem userPK : IsaWitness.Release.Export.CycleKeepsUserOk.userP (seeReset (stK k)) := by
   rw [LtbCt0Witness.seeReset_stK]; exact LtbCt0Witness.userP k
 theorem quietK : QuietPend (stK k).regs := by
   rw [LtbCt0Witness.regs_stK]; exact LtbCt0Witness.quiet

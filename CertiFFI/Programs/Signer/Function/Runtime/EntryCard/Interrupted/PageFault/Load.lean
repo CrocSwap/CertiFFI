@@ -14,6 +14,9 @@ public import CertiFFI.Programs.Signer.Function.Card.PublicInverseLoop.Comparato
 /-! An `ldp` whose first byte has no readable translation is one whole cycle into the kernel: a
 data abort that reports the address of the load, with the user state and memory unchanged. -/
 
+open IsaWitness.Release.Export.S3Rebuild (Start)
+open IsaWitness.Release.Export.SveV1Closed (I0 arch_ArchFacts_Debug_Off_Pmu arch_ArchFacts_Exception_RestoreAlg arch_ArchFacts_Exception_RestoreCompose arch_ArchFacts_Exception_RestoreComposeMono arch_ArchFacts_Fetch_FetchControl arch_ArchFacts_Fetch_FetchTransport arch_ArchFacts_Fetch_FetchWord arch_ArchFacts_Translate arch_ArchFacts_Translate_L2_AFDB arch_ArchFacts_Translate_L2_Igp arch_ArchFacts_Translate_L2_Loop arch_ArchFacts_Translate_L2_Pre arch_ArchFacts_Translate_L2_S1Top arch_ArchFacts_Translate_L2_Tail arch_ArchFacts_Translate_L2_TopAddr arch_ArchFacts_Translate_L2_TopFrame arch_ArchFacts_Translate_L2_TopFull arch_ArchFacts_Translate_PropsWalk arch_ArchFacts_Translate_WpDet arch_S3Fetch arch_S3Interrupt arch_S3ProfileOff missingSysValid modelFacts_Add_PairReads modelFacts_ForArch modelFacts_Kit_Memory_Security modelFacts_Model_EndOfDecode modelFacts_Model_LocFrame_Restore s3V2Top_Facts s3V2Top_Leaves step_S3ExecChain step_S3ExecSet step_S3MemHelpers step_S3SyncEnd step_S3Undef step_StepFacts step_UserEndFrame)
+open IsaWitness.Release.Export.SvebM1b (canon_eq_full reachFetchHyp site_mem)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Runtime.EntryCard.Interrupted.PageFault
 open Sail ArmFull ArmFull.Functions
@@ -307,7 +310,7 @@ def first : IsaWitness.Forms.Impl.Forms.LoadStore.LdpOffset.Fields := ⟨1#1, 1#
 byte has no readable translation, the first cycle ends in the kernel. -/
 theorem comparator_faults {real : Type} [SailReal real] [SailReal.Laws real] {s sF : State} {c : Cfg}
     {acc : AccessDescriptor}
-    (B : S3Rebuild.Start real fullInventory s c acc (words 0) sF)
+    (B : IsaWitness.Release.Export.S3Rebuild.Start real fullInventory s c acc (words 0) sF)
     (hst : seeReset s = s) (hal : s.regs._PC.toNat % 4 = 0)
     (sep : IsaWitness.Cycle.Proof.User.Translation.ReadDescDisjoint s)
     (host : ∀ x c', cfgAt s x = some c' → c'.regime = .Regime_EL20)

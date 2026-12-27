@@ -32,7 +32,7 @@ theorem outcome {s f m t r' : State} {drawn : __InstrEnc × BitVec 32} {w : BitV
       e = .Error_ExceptionTaken () ∧ ∃ v, userEnd x = .ok () v ∧
         Retry P k p l s v ∧ v.regs.PSTATE.EL ≠ 0#2) :
     Outcome P Config k p l s t := by
-  letI := CertiFFI.Card.Rules.Release.Export.SveV1Closed.modelFacts_Model_EndOfDecode
+  letI := IsaWitness.Release.Export.SveV1Closed.modelFacts_Model_EndOfDecode
   rcases finish (good := fun v => Commit P k p l s v ∧ (v.regs.PSTATE.EL = 0#2 → Config l v))
     (bad := fun v => Retry P k p l s v ∧ v.regs.PSTATE.EL ≠ 0#2)
     off reach running cycle decoded commit stop with ⟨c,cfg⟩ | ⟨r,away⟩

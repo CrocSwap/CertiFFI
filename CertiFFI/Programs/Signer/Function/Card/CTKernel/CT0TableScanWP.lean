@@ -3,6 +3,7 @@ module
 public import CertiFFI.Programs.Signer.Function.Card.CTKernel.CT0TableMemory
 public import CertiFFI.Programs.Signer.Function.Card.CTKernel.CT0TableLoop
 
+open IsaWitness.Release.Export.KitMem (Untagged)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.Card.CTKernel.TableRecorded
 open CertiFFI.Card.Walk CertiFFI.Card.Walk.Region CertiFFI.Card.Walk.OpStep
@@ -14,7 +15,7 @@ open OSWitness.Machine
 set_option autoImplicit false
 set_option maxRecDepth 40000
 set_option maxHeartbeats 700000
-attribute [local instance] SveV1Closed.step_StepFacts
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts
 
 open CtTableSelectBlocks CertiFFI.Programs.Signer.Function.CTKernel.EC
 noncomputable def pub : CT0Table.Public := ⟨0,Shared.layout.rodataBase + 72#64,bottom,top⟩
@@ -60,7 +61,7 @@ theorem prepareWP (child : GroupProof) (h : ScanInv i s) (hi : i < 15)
   intro u bp w
   have b : ScanInv i u := by
     refine advance a ⟨bp.sp.trans a.sp,?_,?_⟩ ?_ w
-      (fun q _ => (SeeResetView.el0ReadByte?_seeReset u q).trans (bp.frame q))
+      (fun q _ => (IsaWitness.Release.Export.SeeResetView.el0ReadByte?_seeReset u q).trans (bp.frame q))
     all_goals rw [bp.gpr]; simp; first | exact a.ptr | exact a.count | exact a.out
   refine child hi b ?_ ?_ ?_ (fun _ h' => k _ h')
   · rw [bp.gpr]; simp; exact args.dst

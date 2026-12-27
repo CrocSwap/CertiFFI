@@ -13,8 +13,8 @@ def _header(ns, imports):
     return lean_header().replace(program().card+".WindowFacts", "\npublic import ".join(imports)) + f"""
 namespace {ns}
 open CertiFFI.Card.Entry CertiFFI.Card.Rules.Release.Export OSWitness.Linux
-open CertiFFI.Math.WeierstrassJac EC EC.Secp256k1Table IsaWitness.Std.Translate KitMem
-attribute [local instance] SveV1Closed.step_StepFacts
+open CertiFFI.Math.WeierstrassJac EC EC.Secp256k1Table IsaWitness.Std.Translate KitMem IsaWitness.Release.Export.KitMem
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts
 """
 
 

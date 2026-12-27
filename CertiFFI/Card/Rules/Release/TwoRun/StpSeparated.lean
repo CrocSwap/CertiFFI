@@ -14,8 +14,8 @@ open IsaWitness.Std.MemModel.Bridge.WalkDisj.Export
 open CertiFFI.Card.Rules.Release.Export
 open StoreFrame
 set_option autoImplicit false
-attribute [local instance] SveV1Closed.step_StepFacts SveV1Closed.modelFacts_Add_PairReads
-attribute [local instance] SveV1Closed.modelFacts_ForArch
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts IsaWitness.Release.Export.SveV1Closed.modelFacts_Add_PairReads
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch
 
 def TableFacts (pub : Nat → Prop) (va : BitVec 64) (s : State) :=
   ∃ tab : Nat → Prop, (∀ p, tab p → pub p) ∧ Facts tab va s
@@ -23,7 +23,7 @@ def TableFacts (pub : Nat → Prop) (va : BitVec 64) (s : State) :=
 /-- The existing no-alias check excludes every store destination from
 every walk. This property can now travel via the ordinary STP frames. -/
 theorem Facts.tables {pub allow : Nat → Prop} {va : BitVec 64} {s : State}
-    (h : Facts pub va s allow) (dis : KitMem.WriteNoAlias s va 16) : TableFacts pub va s := by
+    (h : Facts pub va s allow) (dis : IsaWitness.Release.Export.KitMem.WriteNoAlias s va 16) : TableFacts pub va s := by
   let tab := fun p => pub p ∧ ∀ j < 16, el0ReadPA? s (va + BitVec.ofNat 64 j) ≠ some p
   have reads : TablesPublic tab s := by
     intro q c ac cfg a ha i hi

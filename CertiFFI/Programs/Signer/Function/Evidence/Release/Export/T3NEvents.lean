@@ -8,6 +8,9 @@ public import CertiFFI.Card.Rules.Release.Export.FetchOnly
 public import CertiFFI.Card.Rules.Release.Export.FetchFrame68
 public import CertiFFI.Card.Bridge.ModelIface.Step.Export.UserFetchBound
 public import CertiFFI.Card.Bridge.ModelIface.Step.Export.UserCycleEvents
+open IsaWitness.Release.Export.Assumptions (RunPremises)
+open IsaWitness.Release.Export.S3Rebuild (Start)
+open IsaWitness.Release.Export.SvebM1b (reachFetchHyp)
 @[expose] public noncomputable section
 set_option autoImplicit false
 namespace CertiFFI.Programs.Signer.Function.Evidence.Release.Export.T3NLaunch

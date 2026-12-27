@@ -31,7 +31,7 @@ open IsaWitness.ModelIface.Arch.ArchFacts.Exception.Internal in
 theorem nonSecure_retFrame_witness :
     ∃ s t, CT0RetCard.RetFrame s t ∧ NonSecureCycle s.regs := by
   haveI := IsaWitness.Std.SveV1.stepSupplier
-  haveI := CertiFFI.Card.Rules.Release.Export.SveV1Closed.arch_ArchFacts_Exception_RestoreComposeMono
+  haveI := IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Exception_RestoreComposeMono
   refine ⟨stK true, st0 true, ⟨?_, ?_, ?_⟩, (chip true).nonSecure⟩
   · dsimp only [st0]
   · dsimp only [st0]
@@ -39,7 +39,7 @@ theorem nonSecure_retFrame_witness :
   · dsimp only [st0]
     exact RestoreComposeMono.Facts.restore_frame_mono
       (A := [.bInt .SEE]) (by decide)
-      (CertiFFI.Card.Rules.Release.Export.CycleKeepsUser.seeSet_restore (-1) _)
+      (IsaWitness.Release.Export.CycleKeepsUser.seeSet_restore (-1) _)
 
 /-- `AluBase` with `NonSecureCycle`: the internal ALU invariant record and its closure facts. -/
 theorem aluStepInv_and_witness :

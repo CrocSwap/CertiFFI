@@ -15,7 +15,7 @@ open CtTableSelectBlocks CtTableSelectRecorded OSWitness.Machine
 set_option autoImplicit false
 set_option maxRecDepth 40000
 set_option maxHeartbeats 4000000
-attribute [local instance] SveV1Closed.step_StepFacts
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts
 
 theorem epilogue {t : State} (h : ScanInv 15 t) :
     CtTableSelectRecorded.pre3 env scope base (fun s => s.regs.gpr[30] = env.ret) t := by

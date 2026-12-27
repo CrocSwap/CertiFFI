@@ -6,6 +6,7 @@ public import OSWitness.Standard.V1SealStep
 /-! A sequence of actual uninterrupted instructions, including the
 last instruction at a call or return boundary. No fetch past that cut
 is needed to obtain a run. -/
+open IsaWitness.Release.Export.CycleKeepsUser (agree_comp)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Walk
 open OSWitness.Machine OSWitness.Contract OSWitness.Linux OSWitness.Deploy
@@ -14,7 +15,7 @@ open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.UserView
 open CertiFFI.Card.Rules.Release.Export
 open KitMem S3RebuildCfg SvebM1b CycleKeepsUser
 set_option autoImplicit false
-attribute [local instance] SveV1Closed.modelFacts_Model_LocFrame_Restore
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_Model_LocFrame_Restore
 
 /-- The OS remains fixed throughout an uninterrupted run. -/
 def cycleEdge (main : Nat) (k : LinuxK) (st : RunStep)

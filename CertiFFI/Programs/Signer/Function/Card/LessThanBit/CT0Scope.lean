@@ -15,6 +15,9 @@ locations of `Mem_read`'s OK frame (`GICC_CTLR`, `SPESampleCounterPending/Valid`
 `__GIC_Active`), and leaves `__GIC_Pending` unchanged or `none` from a `QuietPend` start
 (`GicPendingMono`). -/
 
+open IsaWitness.Release.Export.CycleKeepsUserSplitPL (avoidLocs userPcall)
+open IsaWitness.Release.Export.CycleKeepsUserSplitPT (scallPT)
+open IsaWitness.Release.Export.S3Rebuild (Start)
 @[expose] public section
 namespace CertiFFI.Programs.Signer.Function.Card.LessThanBit.CT0Scope
 open CertiFFI.Card.Rules.Release.Export.TwoRunRegAgree (agree_bank64 agree_bank128 agree_bank32

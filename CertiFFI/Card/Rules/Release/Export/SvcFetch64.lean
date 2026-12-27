@@ -14,10 +14,11 @@ public import IsaWitness.Cycle.Export.InstructionFacts.Proof.User.SeeProjection
 public import CertiFFI.Card.Execution.Proof.ProjOfExec
 public import IsaWitness.Cycle.Export.InstructionFacts.Proof.User.EntryProjection
 
+open IsaWitness.Release.Export.Assumptions (ChipPremises RunPremises)
 public section
 open CertiFFI.Card.Execution.Assumptions
-open CertiFFI.Card.Execution.Assumptions.ChipPremises
-open CertiFFI.Card.Execution.Assumptions.RunPremises
+open IsaWitness.Release.Export.Assumptions.ChipPremises
+open IsaWitness.Release.Export.Assumptions.RunPremises
 open Sail ArmFull ArmFull.Functions
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof IsaWitness.Std.UserView
 open IsaWitness.Std.Release IsaWitness.Std.SveV1 IsaWitness.Std.Exception.SvcDecode

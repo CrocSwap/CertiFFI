@@ -35,8 +35,8 @@ theorem debugOff_of_agree_witness :
           ArmFull.Functions._get_EDSCR_Type_TDA (Exception.edscrB s.regs) ∧
         ArmFull.Functions._get_EDSCR_Type_STATUS (Exception.edscrB t.regs) =
           ArmFull.Functions._get_EDSCR_Type_STATUS (Exception.edscrB s.regs) := by
-  refine ⟨CertiFFI.Card.Rules.Release.Export.SveV1Closed.modelFacts_ForArch, ?_⟩
-  haveI := CertiFFI.Card.Rules.Release.Export.SveV1Closed.step_StepFacts
+  refine ⟨IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch, ?_⟩
+  haveI := IsaWitness.Release.Export.SveV1Closed.step_StepFacts
   haveI := CertiFFI.Card.Rules.Release.Export.SveV1Closed.arch_ArchFacts_Debug_Config
   have h := bookKeep_pipeReg (stK true)
   exact ⟨inferInstance, inferInstance, stK true, setReg pipeReg () (stK true), off true, h.mem,

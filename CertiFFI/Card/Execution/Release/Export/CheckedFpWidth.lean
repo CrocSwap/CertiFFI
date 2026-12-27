@@ -5,6 +5,7 @@ public import IsaWitness.Release.Export.UserFpOnlyPrecision
 
 /-! # User L2 (M9) FP widening and narrowing. -/
 
+open IsaWitness.Release.Export.Access (CheckedAccess FpEntry FpStop TrapProjection)
 @[expose] public noncomputable section
 open IsaWitness.Release.Export.UserAccess
 open IsaWitness.Std IsaWitness.ModelIface.Model
@@ -32,53 +33,53 @@ theorem FpStop.widenLane (src dst : Format) {w out : Nat} (op : BitVec w) (i :
     {next : BitVec out → Prog} (h : ∀ v, FpStop (next v)) :
     FpStop (SimdWidenFP.laneProgram (real := real) src dst op i prior next) := by
   unfold SimdWidenFP.laneProgram
-  exact FpStop.fpLane _ _ (fun c => FpOnly.convertPrecision (real := real) src dst _ c) fun _ => h _
+  exact CertiFFI.Card.Execution.Release.Export.Access.FpStop.fpLane _ _ (fun c => FpOnly.convertPrecision (real := real) src dst _ c) fun _ => h _
 
 theorem widen_body (g : SimdWidenFP.Layout) (high : Bool) (d n : Fin 32) :
     FpStop (.peek (Impl.Forms.VectorArithmetic.Parts.read high n) (fun op =>
       .choose 4241 (.bits 128) (SimdWidenFP.loopProgram (real := real) g op d))) :=
-  FpStop.peek fun _ => FpStop.choose (d := Undef.bits 128) trivial fun _ =>
-    FpStop.rangeTransfer _ _ _ _ (fun _ _ _ hk => FpStop.widenLane _ _ _ _ _ hk)
-        fun _ => FpStop.writeV _ _
+  IsaWitness.Release.Export.Access.FpStop.peek fun _ => IsaWitness.Release.Export.Access.FpStop.choose (d := Undef.bits 128) trivial fun _ =>
+    CertiFFI.Card.Execution.Release.Export.Access.FpStop.rangeTransfer _ _ _ _ (fun _ _ _ hk => CertiFFI.Card.Execution.Release.Export.Access.FpStop.widenLane _ _ _ _ _ hk)
+        fun _ => IsaWitness.Release.Export.Access.FpStop.writeV _ _
 
 theorem narrow_body (g : SimdNarrowFP.Layout) (high : Bool) (d n : Fin 32) :
     FpStop (.peek (Impl.SimdReg.readV n 128) (fun op =>
       .choose 4243 (.bits 64) (SimdNarrowFP.loopProgram (real := real) g op high d))) :=
-  FpStop.peek fun _ => FpStop.choose (d := Undef.bits 64) trivial fun _ =>
-    FpStop.rangeTransfer _ _ _ _ (fun _ _ _ hk => FpStop.widenLane _ _ _ _ _ hk)
-        fun _ => FpStop.writeV _ _
+  IsaWitness.Release.Export.Access.FpStop.peek fun _ => IsaWitness.Release.Export.Access.FpStop.choose (d := Undef.bits 64) trivial fun _ =>
+    CertiFFI.Card.Execution.Release.Export.Access.FpStop.rangeTransfer _ _ _ _ (fun _ _ _ hk => CertiFFI.Card.Execution.Release.Export.Access.FpStop.widenLane _ _ _ _ _ hk)
+        fun _ => IsaWitness.Release.Export.Access.FpStop.writeV _ _
 
 omit [IsaWitness.Cycle.Proof.S3V2Top.Leaves] [FpEntry] in
 theorem oddWrite (g : SimdOddNarrow.Shape) (d : Fin 32) (merge : Bool) (out : BitVec 128) :
     FpStop (SimdOddNarrow.write g d merge out) := by
   unfold SimdOddNarrow.write
   split
-  · exact FpStop.writeV _ _
-  · cases g <;> exact FpStop.writeV _ _
+  · exact IsaWitness.Release.Export.Access.FpStop.writeV _ _
+  · cases g <;> exact IsaWitness.Release.Export.Access.FpStop.writeV _ _
 
 theorem oddLoop (g : SimdOddNarrow.Shape) (d : Fin 32) (operand : BitVec (2 *
     g.width)) (fpcr : BitVec 64)
     (merge : Bool) (seed : BitVec 128) :
     FpStop (SimdOddNarrow.loopProgram (real := real) g d operand fpcr merge seed) := by
   unfold SimdOddNarrow.loopProgram
-  refine FpStop.rangeTransfer _ _ _ _ (fun _ _ _ hk => ?_) (oddWrite g d merge)
+  refine CertiFFI.Card.Execution.Release.Export.Access.FpStop.rangeTransfer _ _ _ _ (fun _ _ _ hk => ?_) (oddWrite g d merge)
   unfold SimdOddNarrow.stepProg
-  exact FpOnly.lower (FpOnly.convertWithMode (real := real) _ _ _ _ _) fun _ => hk _
+  exact IsaWitness.Release.Export.Access.FpOnly.lower (FpOnly.convertWithMode (real := real) _ _ _ _ _) fun _ => hk _
 
 theorem odd_body (g : SimdOddNarrow.Shape) (d n : Fin 32) :
     FpStop (.peek (Impl.SimdReg.readV n (2 * g.width)) (fun operand =>
       .peek fpcrAt (SimdOddNarrow.mergeProg (real := real) g d operand))) := by
-  refine FpStop.peek fun operand => FpStop.peek fun fpcr => ?_
+  refine IsaWitness.Release.Export.Access.FpStop.peek fun operand => IsaWitness.Release.Export.Access.FpStop.peek fun fpcr => ?_
   have res : ∀ merge, FpStop (SimdOddNarrow.resultProg (real := real) g d operand fpcr merge) := by
     intro merge
     unfold SimdOddNarrow.resultProg
     split
-    · exact FpStop.peek fun _ => oddLoop g d operand fpcr true _
+    · exact IsaWitness.Release.Export.Access.FpStop.peek fun _ => oddLoop g d operand fpcr true _
     · exact oddLoop g d operand fpcr false _
   show FpStop (SimdOddNarrow.mergeProg (real := real) g d operand fpcr)
   unfold SimdOddNarrow.mergeProg
   split
-  · exact FpStop.merging (fun _ => fpcr) (k := SimdOddNarrow.resultProg (real :=
+  · exact CertiFFI.Card.Execution.Release.Export.Access.FpStop.merging (fun _ => fpcr) (k := SimdOddNarrow.resultProg (real :=
       real) g d operand fpcr) res
   · exact res false
 
@@ -88,44 +89,44 @@ def formsFpWidth : List Form :=
 theorem checkedFpWidth [RestoreComposeMono.Facts] (tr : TrapProjection) :
     CheckedAccess formsFpWidth := by
   refine
-    CheckedAccess.realCons Fcvtl.data rfl Fcvtl.body rfl ?_ <|
-    CheckedAccess.realCons Fcvtn.data rfl Fcvtn.body rfl ?_ <|
-    CheckedAccess.realCons FcvtxnScalar.data rfl FcvtxnScalar.body rfl ?_ <|
-    CheckedAccess.realCons FcvtxnVector.data rfl FcvtxnVector.body rfl ?_ <|
-    CheckedAccess.nil
+    CertiFFI.Card.Execution.Release.Export.Access.CheckedAccess.realCons Fcvtl.data rfl Fcvtl.body rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Access.CheckedAccess.realCons Fcvtn.data rfl Fcvtn.body rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Access.CheckedAccess.realCons FcvtxnScalar.data rfl FcvtxnScalar.body rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Access.CheckedAccess.realCons FcvtxnVector.data rfl FcvtxnVector.body rfl ?_ <|
+    IsaWitness.Release.Export.Access.CheckedAccess.nil
   · intro W x R _ _ b a
     unfold Fcvtl.body
     erw [IsaWitness.Forms.Impl.Case.ofLawful_prog]
-    apply AccessExit.eodW tr
-    apply AccessExit.checkAdvSimd tr
-    apply AccessExit.of_fpStop
+    apply CertiFFI.Card.Execution.Release.Export.Access.AccessExit.eodW tr
+    apply IsaWitness.Release.Export.Access.AccessExit.checkAdvSimd tr
+    apply CertiFFI.Card.Execution.Release.Export.Access.AccessExit.of_fpStop
     apply widen_body
   · intro W x R _ _ b a
     unfold Fcvtn.body
     erw [IsaWitness.Forms.Impl.Case.ofLawful_prog]
-    apply AccessExit.eodW tr
-    apply AccessExit.checkAdvSimd tr
-    apply AccessExit.of_fpStop
+    apply CertiFFI.Card.Execution.Release.Export.Access.AccessExit.eodW tr
+    apply IsaWitness.Release.Export.Access.AccessExit.checkAdvSimd tr
+    apply CertiFFI.Card.Execution.Release.Export.Access.AccessExit.of_fpStop
     apply narrow_body
   · intro W x R _ _ b a
     unfold FcvtxnScalar.body
     erw [IsaWitness.Forms.Impl.Case.ofLawful_prog]
     unfold FcvtxnScalar.tail
     split
-    · exact AccessExit.eodW tr b AccessExit.undefined
-    apply AccessExit.eodW tr
-    apply AccessExit.checkAdvSimd tr
-    apply AccessExit.of_fpStop
+    · exact CertiFFI.Card.Execution.Release.Export.Access.AccessExit.eodW tr b IsaWitness.Release.Export.Access.AccessExit.undefined
+    apply CertiFFI.Card.Execution.Release.Export.Access.AccessExit.eodW tr
+    apply IsaWitness.Release.Export.Access.AccessExit.checkAdvSimd tr
+    apply CertiFFI.Card.Execution.Release.Export.Access.AccessExit.of_fpStop
     apply odd_body
   · intro W x R _ _ b a
     unfold FcvtxnVector.body
     erw [IsaWitness.Forms.Impl.Case.ofLawful_prog]
     unfold FcvtxnVector.tail
     split
-    · exact AccessExit.eodW tr b AccessExit.undefined
-    apply AccessExit.eodW tr
-    apply AccessExit.checkAdvSimd tr
-    apply AccessExit.of_fpStop
+    · exact CertiFFI.Card.Execution.Release.Export.Access.AccessExit.eodW tr b IsaWitness.Release.Export.Access.AccessExit.undefined
+    apply CertiFFI.Card.Execution.Release.Export.Access.AccessExit.eodW tr
+    apply IsaWitness.Release.Export.Access.AccessExit.checkAdvSimd tr
+    apply CertiFFI.Card.Execution.Release.Export.Access.AccessExit.of_fpStop
     apply odd_body
 
 end CertiFFI.Card.Execution.Release.Export.Access

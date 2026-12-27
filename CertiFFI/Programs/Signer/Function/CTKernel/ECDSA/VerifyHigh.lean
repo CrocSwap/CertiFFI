@@ -17,7 +17,7 @@ open CertiFFI.Math.Limbs4
 open Scalar Scalar.Math
 set_option autoImplicit false
 set_option maxRecDepth 8192
-attribute [local instance] SveV1Closed.step_StepFacts
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts
 
 variable {E : Env} {s₀ : State}
 

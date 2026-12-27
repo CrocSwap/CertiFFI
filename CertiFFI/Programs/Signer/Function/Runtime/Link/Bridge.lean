@@ -14,7 +14,7 @@ open OSWitness.Standard.SealStep LinkConsumers
 set_option autoImplicit false
 
 /-- Keep all raw indices, including the gaps between consecutive CPU labels. -/
-@[expose] def Exact (k : LinuxK) (s : State) (seq : List RunStep)
+@[expose] def Exact (k : LinuxK) (s : State) (seq : List _root_.OSWitness.Machine.RunStep)
     (ks : List LinuxK) (os : List (Option CycleObs × V1ProcessFrame.Source)) (b : Receipt) : Prop :=
   b.kernel = k ∧ b.start = s ∧ b.history.seq = seq ∧ b.history.ks = ks ∧
     (∀ i, b.labels i = ((os[i]?).map Prod.fst).join) ∧
@@ -46,7 +46,7 @@ theorem bridge
   exact ⟨⟨o.actual, o.atomicOK, o.termFP⟩, o.repark, t, f, all, src, inp⟩
 
 theorem Exact.atCycle {k s seq ks os b} (h : Exact k s seq ks os b)
-    {i : Nat} {st : RunStep} {c : CycleObs}
+    {i : Nat} {st : _root_.OSWitness.Machine.RunStep} {c : CycleObs}
     (action : seq[i]? = some st) (cycle : ((os[i]?).map Prod.fst).join = some c) :
     b.history.seq[i]? = some st ∧ b.labels i = some c := by
   rw [h.2.2.1, h.2.2.2.2.1 i, cycle]

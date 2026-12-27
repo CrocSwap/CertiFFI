@@ -82,7 +82,7 @@ theorem loadBinds_of_view (hCL : IsaWitness.Std.ArchFacts.CfgAtControlLocal)
         some (val.extractLsb' (8 * i) 8)) :
     loadBinds w see 64 64 false Rn off val u := by
   intro s0 ⟨sF, drawn, reach⟩ st t1 v hr hm hp
-  obtain ⟨rd, dis, hg⟩ := SvebM1b.site_view hCL hS4 H reach sep hr hm
+  obtain ⟨rd, dis, hg⟩ := IsaWitness.Release.Export.SvebM1b.site_view hCL hS4 H reach sep hr hm
   have hg0 : s0.regs.gpr = u.regs.gpr := by rw [← hg, hr]; rfl
   have hbase : IsaWitness.Forms.Impl.Forms.AddSubShift.rd64 Rn s0.regs =
       IsaWitness.Forms.Impl.Forms.AddSubShift.rd64 Rn u.regs := by
@@ -91,12 +91,12 @@ theorem loadBinds_of_view (hCL : IsaWitness.Std.ArchFacts.CfgAtControlLocal)
   have hrd : ∀ i < 8, el0ReadByte? st
       (IsaWitness.Forms.Impl.Forms.AddSubShift.rd64 Rn u.regs + off + BitVec.ofNat 64 i) =
         some (val.extractLsb' (8 * i) 8) := fun i hi => by rw [rd]; exact hb i hi
-  have pv := SvebM1b.plannedRead_view hp dis (fun i hi => by rw [hrd i hi]; rfl)
+  have pv := IsaWitness.Release.Export.SvebM1b.plannedRead_view hp dis (fun i hi => by rw [hrd i hi]; rfl)
     (fun h => by
       have h8 : isAligned (IsaWitness.Forms.Impl.Forms.AddSubShift.rd64 Rn u.regs + off) 8 =
         false := h
       rw [hal] at h8; cases h8)
-  have hv : v = val := SvebM1b.eq_of_bytes fun i hi => by
+  have hv : v = val := IsaWitness.Release.Export.SvebM1b.eq_of_bytes fun i hi => by
     have hi8 : i < 8 := hi
     exact Option.some.inj ((pv i hi8).symm.trans (hrd i hi8))
   apply BitVec.eq_of_toNat_eq
@@ -109,23 +109,23 @@ theorem loadBindsB_of_view (hCL : IsaWitness.Std.ArchFacts.CfgAtControlLocal)
     {c : Translate.Cfg} {acc : AccessDescriptor} (H : S3HypFullG canon inv u c acc)
     (sep : IsaWitness.Cycle.Proof.User.Translation.ReadDescDisjoint u) (w : BitVec 32) (see : Int)
     (Rn : BitVec 5) (off val : BitVec 64)
-    (hal : isAligned (KitLdpPost.baseVal Rn u.regs + off) 8 = true)
-    (hb : ∀ i < 8, el0ReadByte? u (KitLdpPost.baseVal Rn u.regs + off + BitVec.ofNat 64 i) =
+    (hal : isAligned (IsaWitness.Release.Export.KitLdpPost.baseVal Rn u.regs + off) 8 = true)
+    (hb : ∀ i < 8, el0ReadByte? u (IsaWitness.Release.Export.KitLdpPost.baseVal Rn u.regs + off + BitVec.ofNat 64 i) =
       some (val.extractLsb' (8 * i) 8)) :
     loadBindsB w see 64 64 false Rn off val u := by
   intro s0 ⟨sF, drawn, reach⟩ st t1 v hr hm hp
-  obtain ⟨rd, dis, hg⟩ := SvebM1b.site_view hCL hS4 H reach sep hr hm
+  obtain ⟨rd, dis, hg⟩ := IsaWitness.Release.Export.SvebM1b.site_view hCL hS4 H reach sep hr hm
   have hg0 : s0.regs.gpr = u.regs.gpr := by rw [← hg, hr]; rfl
   have hsp : s0.regs.SP_EL0 = u.regs.SP_EL0 :=
-    (IsaWitness.Std.SveV1.prefixView hS4 (SvebM1b.reachFetchHyp H) reach).2.2.2.1
+    (IsaWitness.Std.SveV1.prefixView hS4 (IsaWitness.Release.Export.SvebM1b.reachFetchHyp H) reach).2.2.2.1
   rw [KitLdpPost.baseVal_congr Rn hg0 hsp] at hp
-  have hrd : ∀ i < 8, el0ReadByte? st (KitLdpPost.baseVal Rn u.regs + off + BitVec.ofNat 64 i) =
+  have hrd : ∀ i < 8, el0ReadByte? st (IsaWitness.Release.Export.KitLdpPost.baseVal Rn u.regs + off + BitVec.ofNat 64 i) =
       some (val.extractLsb' (8 * i) 8) := fun i hi => by rw [rd]; exact hb i hi
-  have pv := SvebM1b.plannedRead_view hp dis (fun i hi => by rw [hrd i hi]; rfl)
+  have pv := IsaWitness.Release.Export.SvebM1b.plannedRead_view hp dis (fun i hi => by rw [hrd i hi]; rfl)
     (fun h => by
-      have h8 : isAligned (KitLdpPost.baseVal Rn u.regs + off) 8 = false := h
+      have h8 : isAligned (IsaWitness.Release.Export.KitLdpPost.baseVal Rn u.regs + off) 8 = false := h
       rw [hal] at h8; cases h8)
-  have hv : v = val := SvebM1b.eq_of_bytes fun i hi => by
+  have hv : v = val := IsaWitness.Release.Export.SvebM1b.eq_of_bytes fun i hi => by
     have hi8 : i < 8 := hi
     exact Option.some.inj ((pv i hi8).symm.trans (hrd i hi8))
   apply BitVec.eq_of_toNat_eq
@@ -145,7 +145,7 @@ theorem loadBinds_of_view_w (hCL : IsaWitness.Std.ArchFacts.CfgAtControlLocal)
         some (d.extractLsb' (8 * i) 8)) :
     loadBinds w see 32 32 false Rn off (d.zeroExtend 64) u := by
   intro s0 ⟨sF, drawn, reach⟩ st t1 v hr hm hp
-  obtain ⟨rd, dis, hg⟩ := SvebM1b.site_view hCL hS4 H reach sep hr hm
+  obtain ⟨rd, dis, hg⟩ := IsaWitness.Release.Export.SvebM1b.site_view hCL hS4 H reach sep hr hm
   have hg0 : s0.regs.gpr = u.regs.gpr := by rw [← hg, hr]; rfl
   have hbase : IsaWitness.Forms.Impl.Forms.AddSubShift.rd64 Rn s0.regs =
       IsaWitness.Forms.Impl.Forms.AddSubShift.rd64 Rn u.regs := by
@@ -154,12 +154,12 @@ theorem loadBinds_of_view_w (hCL : IsaWitness.Std.ArchFacts.CfgAtControlLocal)
   have hrd : ∀ i < 4, el0ReadByte? st
       (IsaWitness.Forms.Impl.Forms.AddSubShift.rd64 Rn u.regs + off + BitVec.ofNat 64 i) =
         some (d.extractLsb' (8 * i) 8) := fun i hi => by rw [rd]; exact hb i hi
-  have pv := SvebM1b.plannedRead_view hp dis (fun i hi => by rw [hrd i hi]; rfl)
+  have pv := IsaWitness.Release.Export.SvebM1b.plannedRead_view hp dis (fun i hi => by rw [hrd i hi]; rfl)
     (fun h => by
       have h4 : isAligned (IsaWitness.Forms.Impl.Forms.AddSubShift.rd64 Rn u.regs + off) 4 =
         false := h
       rw [hal] at h4; cases h4)
-  have hv : v = d := SvebM1b.eq_of_bytes (n := 4) fun i hi => by
+  have hv : v = d := IsaWitness.Release.Export.SvebM1b.eq_of_bytes (n := 4) fun i hi => by
     have hi4 : i < 4 := hi
     exact Option.some.inj ((pv i hi4).symm.trans (hrd i hi4))
   apply BitVec.eq_of_toNat_eq
@@ -173,23 +173,23 @@ theorem loadBindsB_of_view_w (hCL : IsaWitness.Std.ArchFacts.CfgAtControlLocal)
     {c : Translate.Cfg} {acc : AccessDescriptor} (H : S3HypFullG canon inv u c acc)
     (sep : IsaWitness.Cycle.Proof.User.Translation.ReadDescDisjoint u) (w : BitVec 32) (see : Int)
     (Rn : BitVec 5) (off : BitVec 64) (d : BitVec 32)
-    (hal : isAligned (KitLdpPost.baseVal Rn u.regs + off) 4 = true)
-    (hb : ∀ i < 4, el0ReadByte? u (KitLdpPost.baseVal Rn u.regs + off + BitVec.ofNat 64 i) =
+    (hal : isAligned (IsaWitness.Release.Export.KitLdpPost.baseVal Rn u.regs + off) 4 = true)
+    (hb : ∀ i < 4, el0ReadByte? u (IsaWitness.Release.Export.KitLdpPost.baseVal Rn u.regs + off + BitVec.ofNat 64 i) =
       some (d.extractLsb' (8 * i) 8)) :
     loadBindsB w see 32 32 false Rn off (d.zeroExtend 64) u := by
   intro s0 ⟨sF, drawn, reach⟩ st t1 v hr hm hp
-  obtain ⟨rd, dis, hg⟩ := SvebM1b.site_view hCL hS4 H reach sep hr hm
+  obtain ⟨rd, dis, hg⟩ := IsaWitness.Release.Export.SvebM1b.site_view hCL hS4 H reach sep hr hm
   have hg0 : s0.regs.gpr = u.regs.gpr := by rw [← hg, hr]; rfl
   have hsp : s0.regs.SP_EL0 = u.regs.SP_EL0 :=
-    (IsaWitness.Std.SveV1.prefixView hS4 (SvebM1b.reachFetchHyp H) reach).2.2.2.1
+    (IsaWitness.Std.SveV1.prefixView hS4 (IsaWitness.Release.Export.SvebM1b.reachFetchHyp H) reach).2.2.2.1
   rw [KitLdpPost.baseVal_congr Rn hg0 hsp] at hp
-  have hrd : ∀ i < 4, el0ReadByte? st (KitLdpPost.baseVal Rn u.regs + off + BitVec.ofNat 64 i) =
+  have hrd : ∀ i < 4, el0ReadByte? st (IsaWitness.Release.Export.KitLdpPost.baseVal Rn u.regs + off + BitVec.ofNat 64 i) =
       some (d.extractLsb' (8 * i) 8) := fun i hi => by rw [rd]; exact hb i hi
-  have pv := SvebM1b.plannedRead_view hp dis (fun i hi => by rw [hrd i hi]; rfl)
+  have pv := IsaWitness.Release.Export.SvebM1b.plannedRead_view hp dis (fun i hi => by rw [hrd i hi]; rfl)
     (fun h => by
-      have h4 : isAligned (KitLdpPost.baseVal Rn u.regs + off) 4 = false := h
+      have h4 : isAligned (IsaWitness.Release.Export.KitLdpPost.baseVal Rn u.regs + off) 4 = false := h
       rw [hal] at h4; cases h4)
-  have hv : v = d := SvebM1b.eq_of_bytes (n := 4) fun i hi => by
+  have hv : v = d := IsaWitness.Release.Export.SvebM1b.eq_of_bytes (n := 4) fun i hi => by
     have hi4 : i < 4 := hi
     exact Option.some.inj ((pv i hi4).symm.trans (hrd i hi4))
   apply BitVec.eq_of_toNat_eq

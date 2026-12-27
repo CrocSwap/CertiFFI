@@ -15,7 +15,7 @@ open CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step
 open CertiFFI.Card.Rules.Release.Export
 open Sail ArmFull ArmFull.Functions
 set_option autoImplicit false
-attribute [local instance] CertiFFI.Card.Rules.Release.Export.SveV1Closed.step_StepFacts
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts
 
 variable {Rel : State → State → Prop}
   {Stop : State → State → State → exception → State → Prop}

@@ -130,7 +130,7 @@ theorem retFrame_bankBool (h : RetFrame s t) (k : Bank_Bool)
 /-- The EL0 views are kept by a RET step. -/
 theorem retFrame_viewKeep (h : RetFrame s t) : CT0AluCard.ViewKeep s t :=
   haveI := IsaWitness.Std.SveV1.stepSupplier
-  haveI := CertiFFI.Card.Rules.Release.Export.SveV1Closed.modelFacts_Model_LocFrame_Restore
+  haveI := IsaWitness.Release.Export.SveV1Closed.modelFacts_Model_LocFrame_Restore
   CT0AluCard.ViewKeep.ofInt (CertiFFI.Card.Rules.Release.TwoRun.RetWord.retFrame_viewKeep h)
 
 end frame
@@ -167,9 +167,9 @@ theorem retWord_spairP {er : Event → Event} {real : Type} [SailReal real] [Sai
       (__DecodeExecute (real := real) .__A64 (Impl.Forms.Branch.RET.data.encode x))
       (__DecodeExecute (real := real) .__A64 (Impl.Forms.Branch.RET.data.encode x)) :=
   haveI := IsaWitness.Std.SveV1.stepSupplier
-  haveI := CertiFFI.Card.Rules.Release.Export.SveV1Closed.modelFacts_ForArch
-  haveI := CertiFFI.Card.Rules.Release.Export.SveV1Closed.arch_ArchFacts_Exception_RestoreAlg
-  haveI := CertiFFI.Card.Rules.Release.Export.SveV1Closed.arch_ArchFacts_Exception_RestoreComposeMono
+  haveI := IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch
+  haveI := IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Exception_RestoreAlg
+  haveI := IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Exception_RestoreComposeMono
   CertiFFI.Card.Rules.Release.TwoRun.RetWord.retWord_spairP x hI hR hf hpc hvl hrn hbr hspe hpm hamb
 
 /-! ## E-ret with BRBE absent (D2049 (2), option (b))
@@ -213,9 +213,9 @@ theorem retWord_spairPF {er : Event → Event} {real : Type} [SailReal real] [Sa
       (__DecodeExecute (real := real) .__A64 (Impl.Forms.Branch.RET.data.encode x))
       (__DecodeExecute (real := real) .__A64 (Impl.Forms.Branch.RET.data.encode x)) :=
   haveI := IsaWitness.Std.SveV1.stepSupplier
-  haveI := CertiFFI.Card.Rules.Release.Export.SveV1Closed.modelFacts_ForArch
-  haveI := CertiFFI.Card.Rules.Release.Export.SveV1Closed.arch_ArchFacts_Exception_RestoreAlg
-  haveI := CertiFFI.Card.Rules.Release.Export.SveV1Closed.arch_ArchFacts_Exception_RestoreComposeMono
+  haveI := IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch
+  haveI := IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Exception_RestoreAlg
+  haveI := IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Exception_RestoreComposeMono
   CertiFFI.Card.Rules.Release.TwoRun.RetBrbeF.retWord_spairPF x hI hR hf hpc hvl hrn hbr hspe hpm hamb
 
 end CertiFFI.Programs.Signer.Function.Evidence.Release.Export.CT0RetCard

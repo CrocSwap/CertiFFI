@@ -1,16 +1,17 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.LdrRegKitDefs
-public import CertiFFI.Card.Rules.Release.Export.SvebLdpReadDefs
+public import IsaWitness.Release.Export.SvebLdpReadDefs
 public import IsaWitness.ModelIface.Step.Export.InstructionData.FlatAccess
 public import IsaWitness.Cycle.Interface.Outcome
 public import IsaWitness.ModelIface.Core.Interface.ModelDefs.Kit.LoadStore.Single.Defs
 public import IsaWitness.ModelIface.Core.Interface.ModelDefs.Kit.Memory.Defs.AccDescEL0
 
+open IsaWitness.Release.Export.SvebM1b (PlannedReadPost)
 @[expose] public section
 namespace CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step
 open IsaWitness.ModelIface.Model IsaWitness.Std IsaWitness.Std.Cycle
-open CertiFFI.Card.Rules.Release.Export.SvebM1b CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.KitLoadReg
+open IsaWitness.Release.Export.SvebM1b CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.KitLoadReg
 set_option autoImplicit false
 
 /-- The register-offset load site facts at `u` for word `w` (`Rn ≠ SP`): no BTI fault, and every

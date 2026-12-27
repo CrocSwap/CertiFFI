@@ -4,6 +4,7 @@ public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.T3NPageD
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.T3NReadyDefs
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.T3NWordsDefs
 
+open IsaWitness.Release.Export.S3Rebuild (Start)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.Evidence.Release.Export.T3NLaunch
 set_option autoImplicit false

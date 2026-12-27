@@ -15,7 +15,7 @@ open IsaWitness.ModelIface
 open CertiFFI.Card.Interrupt CertiFFI.Card.Interrupt.Entry CertiFFI.Card.Rules.Release.Export
 open CertiFFI.Card.Rules.Release.Export.KitMem (TagClosed)
 open OSWitness.Deploy
-attribute [local instance] SveV1Closed.modelFacts_ForArch
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch
 set_option autoImplicit false
 
 /-- A real byte without a read mapping is saved by Linux, with the same
@@ -55,11 +55,11 @@ theorem sameRead (rv : InRange s v false) (ru : InRange s u false) (tag : TagAli
   obtain ⟨lv, c, cfg, ok⟩ := rv
   obtain ⟨lu, d, dg, good⟩ := ru
   have same := Arch.S3Straddle.Facts.cfgAt_sameVARange
-    (hMF := SveV1Closed.modelFacts_ForArch) s v u (lu.trans lv.symm)
+    (hMF := IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch) s v u (lu.trans lv.symm)
   rw [same, cfg] at dg
   cases dg
   have bits : c.iaBits ≤ 56 := by
-    have := Arch.S3Straddle.Facts.txsz_ge_12 (hMF := SveV1Closed.modelFacts_ForArch) cfg
+    have := Arch.S3Straddle.Facts.txsz_ge_12 (hMF := IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch) cfg
     unfold Cfg.iaBits
     omega
   cases mode : c.tbi with

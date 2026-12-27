@@ -21,9 +21,9 @@ open IsaWitness.Forms.Impl.Forms.LoadStore
 set_option autoImplicit false
 set_option maxRecDepth 60000
 set_option maxHeartbeats 4000000
-attribute [local instance] SveV1Closed.step_StepFacts SveV1Closed.modelFacts_ForArch
-attribute [local instance] SveV1Closed.arch_ArchFacts_Exception_RestoreAlg
-attribute [local instance] SveV1Closed.modelFacts_Model_LocFrame_Restore
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Exception_RestoreAlg
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_Model_LocFrame_Restore
 
 open CertiFFI.Card.Walk CertiFFI.Card.Walk.Region CertiFFI.Card.Walk.OpStep
 open CertiFFI.Card.Rules.Std.Cycle CertiFFI.Card.Walk.CT0Step
@@ -32,7 +32,7 @@ open CtFeIsZeroBlocks CT0Linked CT0CallTiming
 
 open CT0Plan CT0LabelPlan CtFeIsZeroRoute
 open CtFeIsZero (listing)
-attribute [local instance] SveV1Closed.missingSysValid IsaWitness.Release.Export.FormInventory.formsOpen
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.missingSysValid IsaWitness.Release.Export.FormInventory.formsOpen
 
 variable {c : Context} {E : Env} {sp : BitVec 64}
 

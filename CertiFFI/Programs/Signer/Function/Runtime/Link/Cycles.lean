@@ -13,17 +13,17 @@ open CertiFFI.Programs.Signer.Runtime.SealWitness.Path
 open CertiFFI.Card.OS.Standard.Call
 set_option autoImplicit false
 
-@[expose] def action (n : Nat) (s t : State) : RunStep := ⟨n,false,.cycle,s,t⟩
+@[expose] def action (n : Nat) (s t : State) : _root_.OSWitness.Machine.RunStep := ⟨n,false,.cycle,s,t⟩
 
 /-- Adjacent edges of the generated state sequence. The last state is
 separate so it can close a prefix without an extra transition. -/
-@[expose] def edges (n : Nat) (u : State) : List State → List RunStep
+@[expose] def edges (n : Nat) (u : State) : List State → List _root_.OSWitness.Machine.RunStep
   | [] => []
   | s :: xs => action n s (xs.headD u) :: edges n u xs
 
 /-- Model-only label. The log is the exact Sail suffix and read bytes are
 the model results. No hardware observation or conformance is asserted. -/
-@[expose] def label (n : Nat) (st : RunStep) : CycleObs where
+@[expose] def label (n : Nat) (st : _root_.OSWitness.Machine.RunStep) : CycleObs where
   pre := st.pre
   post := st.post
   trace := {
@@ -32,7 +32,7 @@ the model results. No hardware observation or conformance is asserted. -/
     obs := fun i => (Thread.bytesOfLog Thread.armCls (suffix st.pre st.post) st.pre.mem 0 0)[i].val
     singleThreaded := st.n = n }
 
-@[expose] def labels (n : Nat) (seq : List RunStep) := seq.map (fun st => some (label n st))
+@[expose] def labels (n : Nat) (seq : List _root_.OSWitness.Machine.RunStep) := seq.map (fun st => some (label n st))
 
 theorem head {s xs u} (p : Steps s xs u) : xs.headD u = s := by cases p <;> rfl
 

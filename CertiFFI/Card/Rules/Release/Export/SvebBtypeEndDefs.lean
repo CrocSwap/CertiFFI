@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import IsaWitness.Release.Export.SvebBtypeEndDefs
 public import IsaWitness.Cycle.Export.InstructionData.Proof.S3V2.Class
 public import IsaWitness.ModelIface.Arch.Interface.S3Fetch
 public import IsaWitness.ModelIface.Core.Interface.ModelFacts.Model.LocFrame.Restore
@@ -49,14 +50,6 @@ section Start
 variable {real : Type} [SailReal real] [SailReal.Laws real] {inv : InventoryWitnesses}
   {s t : State} {c : Translate.Cfg} {acc : AccessDescriptor} {w : BitVec 32} {sF : State}
 end Start
-
-/-- The declared-writes check of word `w` against `ls` (`PSTATE.EL` excepted: the census covers
-it). -/
-noncomputable def writesOkL (ls : List Loc) (w : BitVec 32) : Bool :=
-  (allForms.filter (matchesForm · w)).all fun f =>
-    match IsaWitness.Release.Export.FormInventory.fullInventory f with
-    | none => true
-    | some W => W.effects.writes.all fun x => ls.all fun l => l == .pstate .EL || !x.overlaps l
 
 section StartS3
 end StartS3

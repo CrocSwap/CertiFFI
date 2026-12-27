@@ -3,6 +3,7 @@ module
 public import CertiFFI.Card.Execution.Assumptions.Premises
 public import CertiFFI.Card.Tests.State.W11.Backed
 
+open IsaWitness.Release.Export.Assumptions (ChipPremises)
 @[expose] public noncomputable section
 open CertiFFI.Card.Execution.Assumptions
 open Sail ArmFull ArmFull.Functions

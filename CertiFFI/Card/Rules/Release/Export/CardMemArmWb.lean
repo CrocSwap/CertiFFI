@@ -17,6 +17,7 @@ BTI fault, the SP alignment check for `Rn = 31`, and the planned access
 (`accessAt post base off`).
 -/
 
+open IsaWitness.Release.Export.KitLdpPost (baseVal)
 @[expose] public noncomputable section
 open CertiFFI.Card.Rules.Release.Export.CardCycle
 open CertiFFI.Card.Rules.Release.Export.KitLdpPost
@@ -105,7 +106,7 @@ theorem loadWbArm
         (fun _ st t => t.regs = st.regs)
         (fun st D h1 h2 => by
           rw [baseVal_see]
-          obtain ⟨v, t, hrun, hpost⟩ := KitLoad.plannedReadU_run (hr0 st D h1 h2)
+          obtain ⟨v, t, hrun, hpost⟩ := IsaWitness.Release.Export.KitLoad.plannedReadU_run (hr0 st D h1 h2)
           exact ⟨v, t, hrun, (hpost.1 : t.regs = st.regs)⟩)
     refine ⟨t, hok, ?_⟩
     rw [hr, (KitLoadPost.wbRegs_frame _ _ _ _ _).2.2, hPv, est]

@@ -10,9 +10,9 @@ import IsaWitness.ModelIface.Core.Export.ModelFactsAdd
 
 public noncomputable section
 open CertiFFI.Card.Execution.Assumptions
-open CertiFFI.Card.Execution.Assumptions.ChipPremises
+open IsaWitness.Release.Export.Assumptions.ChipPremises
 open CertiFFI.Card.Execution.Assumptions.L1CycleStartPremises357S
-open CertiFFI.Card.Execution.Assumptions.RunPremises
+open IsaWitness.Release.Export.Assumptions.RunPremises
 open CertiFFI.Card.Rules.Release.CT.Related
 open IsaWitness.ModelIface.Model IsaWitness.Std IsaWitness.Std.Translate IsaWitness.Std.UserView
 open IsaWitness.Std.CT IsaWitness.Std.Leak IsaWitness.Std.Mem

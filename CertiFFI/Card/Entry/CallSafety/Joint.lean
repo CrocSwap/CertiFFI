@@ -6,12 +6,13 @@ public import CertiFFI.Card.Entry.CallSafety.JointPathBlocks
 
 /-! Does ONE kind of theorem, "from here the function returns with this value", carry
 calls, loops and written structs together? `Comes` is `BranchValue.Ends` with a limit in place of the exact number of steps. -/
+open IsaWitness.Release.Export.KitMem (Untagged)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Entry.CallSafety.Joint
 open CertiFFI.Card.Walk CertiFFI.Card.Walk.Region CertiFFI.Card.Walk.OpStep
 open CertiFFI.Card.Walk.CalleeFrame CertiFFI.Card.Rules.Release.Export
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.UserView OSWitness.Machine
-open KitMem (Untagged)
+open IsaWitness.Release.Export.KitMem (Untagged)
 open Claim (Code only)
 open Claim.Memory PathCall
 set_option autoImplicit false
@@ -57,7 +58,7 @@ variable {plan : AccessPlan} {E : Env} {scope : VA → Prop} {base target pc : B
   {f : Code} {reaches : List Code} {s u v : State} {out w : StateSnap} {V : Bytes}
 
 theorem plain {p : BitVec 64} {n j : Nat} (low : p.toNat + n ≤ 2^55) (hj : j < n) : Untagged (p + BitVec.ofNat 64 j) := by
-  refine KitMem.Untagged.of_lt ?_
+  refine CertiFFI.Card.Rules.Release.Export.KitMem.Untagged.of_lt ?_
   rw [BitVec.toNat_add, BitVec.toNat_ofNat]
   omega
 

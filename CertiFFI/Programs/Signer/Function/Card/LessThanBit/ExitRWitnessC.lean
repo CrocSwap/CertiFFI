@@ -5,6 +5,7 @@ public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.ExitRB
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.D2049.LtbDataExit
 /-! D2483. Model witness for the data abort inputs at word zero.
 The code fetch succeeds and the right limb is absent. No image binding. -/
+open IsaWitness.Release.Export.SveV1Closed (I0)
 @[expose] public noncomputable section
 set_option autoImplicit false
 set_option maxRecDepth 20000
@@ -15,7 +16,7 @@ open CertiFFI.Card.Rules.Release.Export
 open CertiFFI.Programs.Signer.Function.Evidence.Release.Export
 open IsaWitness.Release.Export CertiFFI.Card.Rules.Release.Export.SveV1Closed
 open Sail ArmFull ArmFull.Functions
-attribute [local instance] SveV1Closed.missingSysValid
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.missingSysValid
 namespace CertiFFI.Programs.Signer.Function.Card.LessThanBit.ExitRWitnessC
 open CertiFFI.Card.Interrupt.Entry (HostCfg)
 open CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbData
@@ -106,7 +107,7 @@ theorem joint (real : Type) [SailReal real] [SailReal.Laws real] :
     .inl LtbDataExit.host.2, mapped, miss, t, cycle, ne⟩
   refine ⟨rfl, ⟨c, acc, ?_, B.hcs, B.hWR, B.hRS, ?_, ?_, B.hRT, B.hK, B.hP, ?_, ?_, ?_, ?_⟩,
     fun r => False.elim (miss (by rwa [seeReset_stS] at r))⟩
-  · rw [SvebM1b.canon_eq_full]; exact B.H
+  · rw [IsaWitness.Release.Export.SvebM1b.canon_eq_full]; exact B.H
   · intro w s h
     rw [B.hfetch] at h
     cases h

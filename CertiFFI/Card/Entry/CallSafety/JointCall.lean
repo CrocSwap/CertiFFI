@@ -7,12 +7,13 @@ public import CertiFFI.Card.Entry.CallSafety.JointSecond
 callee writes. The areas of the claim are the caller's own stack, then one area for EVERY struct of the header, `written = false` for those only read.
 A struct only read need not be in `bs`: `readNow` gives its contents from what is unchanged.
 `Now` says what the structs hold, not that these values are permitted ones (`Valid`). For what a callee wrote, `callAllAt` says it beside the cut (`BlocksAfter`). -/
+open IsaWitness.Release.Export.KitMem (Untagged)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Entry.CallSafety.Joint
 open CertiFFI.Card.Walk CertiFFI.Card.Walk.Region CertiFFI.Card.Walk.OpStep
 open CertiFFI.Card.Walk.CalleeFrame CertiFFI.Card.Rules.Release.Export
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.UserView OSWitness.Machine
-open KitMem (Untagged)
+open IsaWitness.Release.Export.KitMem (Untagged)
 open Claim (Code Loaded only)
 open Claim.Memory PathCall
 set_option autoImplicit false

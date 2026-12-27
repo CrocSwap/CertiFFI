@@ -14,9 +14,9 @@ open OSWitness.Machine IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Transl
 open EntryCT0
 set_option autoImplicit false
 set_option maxRecDepth 40000
-attribute [local instance] SveV1Closed.step_StepFacts SveV1Closed.modelFacts_ForArch
-attribute [local instance] SveV1Closed.modelFacts_Add_PairReads SveV1Closed.arch_ArchFacts_Open_Translate_IgpCongr
-attribute [local instance] SveV1Closed.arch_ArchFacts_Translate_PropsWalk
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_Add_PairReads IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Open_Translate_IgpCongr
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Translate_PropsWalk
 
 theorem innerWrite (q : VA)
     (scope : ctInnerStack (args.sp0 - 32#64) q ∨ ctRodataScope layout q)

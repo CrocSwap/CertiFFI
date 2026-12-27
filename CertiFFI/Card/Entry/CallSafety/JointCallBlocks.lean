@@ -6,13 +6,14 @@ public import CertiFFI.Card.Entry.CallSafety.JointPathAfter
 /-! A call from any state of a caller that has several structs and arrays, and a frame. The callee has its own list of structs
 and arrays. Each of them lies in ONE area of the caller, its owner: the whole of it, or a part. `mine` are the caller's areas:
 its stack, then `rest`. -/
+open IsaWitness.Release.Export.KitMem (Untagged)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Entry.CallSafety.PathCall
 open CertiFFI.Card.Walk CertiFFI.Card.Walk.Region CertiFFI.Card.Walk.OpStep
 open CertiFFI.Card.Walk.CalleeFrame CertiFFI.Card.Rules.Release.Export
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.UserView OSWitness.Machine
 open Versions (Apart SameOn wordView)
-open KitMem (Untagged)
+open IsaWitness.Release.Export.KitMem (Untagged)
 open Claim (Code Loaded only)
 open Claim.Memory Joint
 set_option autoImplicit false

@@ -6,10 +6,11 @@ public import CertiFFI.Card.Interrupt.AccessStore
 public import CertiFFI.Card.Walk.MemoryDecode
 public import CertiFFI.Card.Interrupt.Entry.SiteInputs
 
+open IsaWitness.Release.Export.KitLdpPost (baseVal)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Interrupt.Entry
 open CertiFFI.Card.Interrupt CertiFFI.Card.Interrupt.Replay
-open CertiFFI.Card.Rules.Release.Export.KitLdpPost (baseVal)
+open IsaWitness.Release.Export.KitLdpPost (baseVal)
 open IsaWitness.Std IsaWitness.ModelIface.Model
 open IsaWitness.Forms.Impl.LdstKit (spBad)
 open OSWitness.Machine

@@ -61,7 +61,7 @@ per-boundary statement (see `CardLtbV1`). -/
 def CardLtbV1Body (vvar vdso : VA)
     (fa : List (List Nat) → Nat → (Fin 6 → BitVec 64) → SeccompAction)
     (D : DeploymentConstraints (linuxOS vvar vdso fa)) (tidOf : Nat → Nat) (main : Nat)
-    (F : VA → Prop) (base lb : BitVec 64) (img : CertiFFI.Card.Rules.Std.UserView.Abi.Image)
+    (F : VA → Prop) (base lb : BitVec 64) (img : IsaWitness.Std.UserView.Abi.Image)
     (sealOff : Nat) (res : BitVec 64 → BitVec 64 → BitVec 64 → BitVec 64 → BitVec 64 →
       BitVec 64 → BitVec 64 → BitVec 64 → BitVec 64)
     (Fr : (linuxOS vvar vdso fa).K → UserSide → (linuxOS vvar vdso fa).K → UserSide → Prop)

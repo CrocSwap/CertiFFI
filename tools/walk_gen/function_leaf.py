@@ -138,8 +138,8 @@ theorem leafExact{signature} := by
         same = """
   have same : ∀ q, Untagged q → el0ReadByte? t q = el0ReadByte? s q := by
     intro q low
-    letI := SveV1Closed.step_StepFacts
-    rw [← SeeResetView.el0ReadByte?_seeReset t,← SeeResetView.el0ReadByte?_seeReset s]
+    letI := IsaWitness.Release.Export.SveV1Closed.step_StepFacts
+    rw [← IsaWitness.Release.Export.SeeResetView.el0ReadByte?_seeReset t,← IsaWitness.Release.Export.SeeResetView.el0ReadByte?_seeReset s]
     exact snap.2.2.2.2 q low""" if self.read_only else ""
         prefix = "theorem prefix0 " + pieces[1]
         head = f"theorem {exact}{signature}{stronger}"

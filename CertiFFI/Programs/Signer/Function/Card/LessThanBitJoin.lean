@@ -28,6 +28,8 @@ The remaining inputs and their classes are listed at `card_v1X`.
 Scope (reviewer-2, boss (b3)): guaranteed up to the thread's first kernel entry; past it, only
 while the view presents each entry as a resume event. The stop is exactly `Final ∨ EL ≠ 0`.
 -/
+open IsaWitness.Release.Export.CycleKeepsUserSplitPL (userPcall)
+open IsaWitness.Release.Export.CycleKeepsUserSplitPT (scallPT)
 @[expose] public section
 open CertiFFI.Card.Rules.Std.Cycle
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.UserView
@@ -840,14 +842,14 @@ private theorem rseqCsIsolated_of_isoV {tid : Nat} {k k' : OSWitness.Linux.Linux
 /-- An env chain keeps the registers (copy of `EnvJoin.envChain_regs`, needed before it). -/
 private theorem envChain_regsJ {O : OSContract} {D : DeploymentConstraints O} {tid : O.Tid}
     {k k' : O.K} {s p : State} (h : EnvChain O D tid k s k' p) : 
-    CertiFFI.Card.Rules.Release.Export.SvebEnvRebuild.SamePend s.regs p.regs := by
+    IsaWitness.Release.Export.SvebEnvRebuild.SamePend s.regs p.regs := by
   induction h with
   | done h => exact .of_eq h.1.symm
   | env h1 _ hq _ _ ih =>
-    exact (CertiFFI.Card.Rules.Release.Export.SvebEnvRebuild.SamePend.of_eq (hq.trans h1.1.symm)).trans ih
+    exact (IsaWitness.Release.Export.SvebEnvRebuild.SamePend.of_eq (hq.trans h1.1.symm)).trans ih
   | arrive h1 ha _ ih =>
     obtain ⟨i, rfl⟩ := ha
-    exact ((CertiFFI.Card.Rules.Release.Export.SvebEnvRebuild.SamePend.of_eq h1.1.symm).trans ⟨some i, rfl⟩).trans ih
+    exact ((IsaWitness.Release.Export.SvebEnvRebuild.SamePend.of_eq h1.1.symm).trans ⟨some i, rfl⟩).trans ih
 
 /-- The window is downward closed. -/
 private theorem inWindow_mono {x : RealRun} {main : Nat} {ys : List State} {i0 : Nat}
@@ -862,7 +864,7 @@ theorem card_viewT {vvar vdso : VA}
     {D : DeploymentConstraints (linuxOS vvar vdso fa)} {tidOf : Nat → Nat} {main : Nat}
     {F : VA → Prop}
     (base lb : BitVec 64)
-    (img : CertiFFI.Card.Rules.Std.UserView.Abi.Image)
+    (img : IsaWitness.Std.UserView.Abi.Image)
     (hfull : inv = Words.invNoLs64)
     (hRes : ∀ (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) k p t s' k',
       BodyXV I hI inv (XView base g0.x0 g0.x1 a0 a1 a2 a3 b0 b1 b2 b3) a0 a1 a2 a3 b0 b1 b2 b3
@@ -1079,7 +1081,7 @@ theorem card_v1T {vvar vdso : VA}
     {F : VA → Prop}
     {L : RealRun → (linuxOS vvar vdso fa).K → List State → List (linuxOS vvar vdso fa).K → Prop}
     (base lb : BitVec 64)
-    (img : CertiFFI.Card.Rules.Std.UserView.Abi.Image)
+    (img : IsaWitness.Std.UserView.Abi.Image)
     (hfull : inv = Words.invNoLs64)
     (hRes : ∀ (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) k p t s' k',
       BodyXV I hI inv (XView base g0.x0 g0.x1 a0 a1 a2 a3 b0 b1 b2 b3) a0 a1 a2 a3 b0 b1 b2 b3

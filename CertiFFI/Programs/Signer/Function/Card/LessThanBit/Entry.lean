@@ -23,6 +23,7 @@ x0/x1 and the card is not the ELF entry).
 * Bridge: `Release.Export.SeeResetView` (`seeReset` writes only `SEE`, not a translation-control
   location, and keeps memory), so the EL0 read view and `CodeImage` agree at `s` and `seeReset s`.
 -/
+open IsaWitness.Std.UserView.Abi (Image)
 @[expose] public section
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.UserView
 open CertiFFI.Card.Rules.Std.UserView.Abi
@@ -117,8 +118,8 @@ theorem h0_of_entry (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (base pa pb ret lb : V
     rw [hE.x0, hE.x1]
     refine ⟨hcodeR, hE.rdd, fun i hi => ⟨?_, hE.leafA i hi⟩, fun i hi => ⟨?_, hE.leafB i hi⟩,
       hE.boundA, hE.boundB, hE.walks, hE.boundBase⟩
-    · rw [CertiFFI.Card.Rules.Release.Export.SeeResetView.el0ReadByte?_seeReset]; exact (hdata i hi).1
-    · rw [CertiFFI.Card.Rules.Release.Export.SeeResetView.el0ReadByte?_seeReset]; exact (hdata i hi).2
+    · rw [IsaWitness.Release.Export.SeeResetView.el0ReadByte?_seeReset]; exact (hdata i hi).1
+    · rw [IsaWitness.Release.Export.SeeResetView.el0ReadByte?_seeReset]; exact (hdata i hi).2
   have hpcR : (seeReset s).regs._PC = base := hE.pc
   have hcode0 : ∃ e0 e1 e2 e3 : BitVec 8, codeWord e0 e1 e2 e3 = words 0 ∧
       CodeAtPC (seeReset s) (seeReset s).regs._PC e0 e1 e2 e3 := by

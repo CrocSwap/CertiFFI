@@ -15,6 +15,8 @@ Inhabits `CtSignX L a img F₀ sk msg nd r k s ∧ OnCore s ∧ EntryY.AccessOK 
 directly on a concrete GB10-shaped state derived from `Seal.ArchWitness.stateOf .ctKernel`
 (patching only `SP_EL0` and `gpr[0..4]` to point to mapped, disjoint low-half regions).
 Zero `sorry`, zero axioms; no execution is claimed here (proofs attach in Phase 2e). -/
+open IsaWitness.Release.Export.Assumptions (ChipPremises)
+open IsaWitness.Release.Export.Assumptions.ChipPremises (aa64el0 census el3SysTrapRes0 gcsEnRes0 implementationParameters intCfg ls64Dep mte4PAuth2 noAArch32Above noMteStoreOnly nonSecure securityEncoding)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.Card.CTKernel
 open CertiFFI.Card.Interrupt.Entry
@@ -42,7 +44,7 @@ set_option autoImplicit false
 set_option maxRecDepth 40000
 set_option maxHeartbeats 4000000
 
-attribute [local instance] SveV1Closed.step_StepFacts
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts
 
 /-- Patch only `SP_EL0` and `gpr` in a state, preserving memory and all system/PSTATE/ID/PC
 registers. -/
@@ -242,7 +244,7 @@ private theorem patchGprSp_chip {s : State} {sp : BitVec 64} {g : Vector (BitVec
   el3SysTrapRes0 := h.el3SysTrapRes0
 
 private theorem patchGprSp_run {s : State} {sp : BitVec 64} {g : Vector (BitVec 64) 31}
-    (h : S3RebuildStart.EntryRun s) : S3RebuildStart.EntryRun (patchGprSp s sp g) := by
+    (h : IsaWitness.Release.Export.S3RebuildStart.EntryRun s) : IsaWitness.Release.Export.S3RebuildStart.EntryRun (patchGprSp s sp g) := by
   obtain ⟨h1, h2, h3, h4, h5, h6⟩ := h
   exact ⟨h1, h2, h3, h4, h5, h6⟩
 
@@ -251,8 +253,8 @@ private theorem patchGprSp_emu {s : State} {sp : BitVec 64} {g : Vector (BitVec 
   unfold ModelEmulatorOff at h ⊢; exact h
 
 private theorem patchGprSp_user {s : State} {sp : BitVec 64} {g : Vector (BitVec 64) 31}
-    (h : CycleKeepsUserOk.userP s) : CycleKeepsUserOk.userP (patchGprSp s sp g) := by
-  unfold CycleKeepsUserOk.userP at h ⊢; exact h
+    (h : IsaWitness.Release.Export.CycleKeepsUserOk.userP s) : IsaWitness.Release.Export.CycleKeepsUserOk.userP (patchGprSp s sp g) := by
+  unfold IsaWitness.Release.Export.CycleKeepsUserOk.userP at h ⊢; exact h
 
 private theorem patchGprSp_pending {s : State} {sp : BitVec 64} {g : Vector (BitVec 64) 31}
     (h : IsaWitness.ModelIface.Arch.Export.QuietPoll.QuietPend s.regs) :
@@ -805,7 +807,7 @@ private theorem patchGprSp_osMaintained {s : State} {sp : BitVec 64} {g : Vector
     (hU : Debug.UserCtx s)
     (hNS : NonSecureCycle s.regs) :
     IsaWitness.Std.Release.OsMaintainedPremises (patchGprSp s sp g) := by
-  haveI := SveV1Closed.step_S3MemHelpers
+  haveI := IsaWitness.Release.Export.SveV1Closed.step_S3MemHelpers
   haveI := SveV1.stepSupplier
   have hA := patchGprSp_agree_rebuild s sp g
   have kmcB : KernelMaintainedCfg (patchGprSp s sp g).regs := patchGprSp_software h.software
@@ -815,9 +817,9 @@ private theorem patchGprSp_osMaintained {s : State} {sp : BitVec 64} {g : Vector
   have hNSB : NonSecureCycle (patchGprSp s sp g).regs := hNS
   have hOff : Debug.Off (patchGprSp s sp g) := by
     obtain ⟨wv, hw, hde, tda, st⟩ := h.debugOff.noHalt.edscr
-    have ew := CertiFFI.Card.Rules.Release.Export.CycleKeepsUser.answers_unique hw (IsaWitness.Std.Debug.edscr_answers s)
+    have ew := IsaWitness.Release.Export.CycleKeepsUser.answers_unique hw (IsaWitness.Std.Debug.edscr_answers s)
     have eB : Exception.edscrB (patchGprSp s sp g).regs = Exception.edscrB s.regs := rfl
-    have e0 := CertiFFI.Card.Rules.Release.Export.CycleKeepsUser.answers_unique h.debugOff.noHalt.edeccr
+    have e0 := IsaWitness.Release.Export.CycleKeepsUser.answers_unique h.debugOff.noHalt.edeccr
       (IsaWitness.Std.Debug.edeccr_answers s)
     have hecc := IsaWitness.Std.Debug.edeccr_answers (patchGprSp s sp g)
     rw [show BitVec.slice (Register.OSECCR_EL1.get (patchGprSp s sp g).regs) 0 32 = 0#32 from
@@ -900,14 +902,14 @@ private theorem witness_memOS :
   have hchip_cs : ChipPremises cs := by
     have h0 : ChipPremises (seeReset cs) := (chip (bt := .ctKernel) (memoryOf .ctKernel)).chip
     rw [resetState] at h0; exact h0
-  have hrun_cs : S3RebuildStart.EntryRun cs := entryRun (bt := .ctKernel) (memoryOf .ctKernel)
+  have hrun_cs : IsaWitness.Release.Export.S3RebuildStart.EntryRun cs := entryRun (bt := .ctKernel) (memoryOf .ctKernel)
   have hos_cs : IsaWitness.Std.Release.OsMaintainedPremises cs :=
     maintained (bt := .ctKernel) (memoryOf .ctKernel) dataBacked
   have hchip : ChipPremises witnessState := patchGprSp_chip hchip_cs
-  have hrun : S3RebuildStart.EntryRun witnessState := patchGprSp_run hrun_cs
+  have hrun : IsaWitness.Release.Export.S3RebuildStart.EntryRun witnessState := patchGprSp_run hrun_cs
   have hemu : ModelEmulatorOff witnessState :=
     patchGprSp_emu (emulator (bt := .ctKernel) (memoryOf .ctKernel))
-  have huser : CycleKeepsUserOk.userP witnessState :=
+  have huser : IsaWitness.Release.Export.CycleKeepsUserOk.userP witnessState :=
     patchGprSp_user (Runtime.Seal.ArchWitness.user (bt := .ctKernel) (memoryOf .ctKernel))
   have hrdd : IsaWitness.Cycle.Proof.User.Translation.ReadDescDisjoint (seeReset witnessState) := by
     rw [witness_reset]

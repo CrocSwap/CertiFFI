@@ -4,6 +4,7 @@ public import CertiFFI.Card.OS.MemLink.RunTrust
 public import CertiFFI.Card.Rules.UserView.Interface.Abi
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.TrustVDefs
 
+open IsaWitness.Std.UserView.Abi (Image)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.Card.LessThanBit
 open CertiFFI.Card.Rules.Std.UserView.Abi

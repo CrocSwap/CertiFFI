@@ -20,7 +20,7 @@ public import CertiFFI.Card.Rules.Release.Export.MemModelRun
 open CertiFFI.Card.Rules.Std.MemModel
 open CertiFFI.Card.Rules.Release.Export.MemModelRun
 open CertiFFI.Card.Rules.Std.MemModel.Conformance
-open CertiFFI.Card.Rules.Std.MemModel.Conformance.HwRunTrace
+open IsaWitness.Std.MemModel.Conformance.HwRunTrace
 namespace CertiFFI.Card.Rules.Release.Export.MemModelD2049W5
 set_option autoImplicit false
 open IsaWitness.Std.MemModel IsaWitness.Std.MemModel.Bridge
@@ -42,7 +42,7 @@ theorem seq_rank_eq_loc :
 end Seq
 
 theorem run_memAt_succ : ∃ (_endMem : Conformance.HwTrace → Addr → BitVec 8)
-    (R : Conformance.HwRunTrace) (i : Nat) (st : Conformance.HwRunStep), R.steps[i]? = some st :=
+    (R : IsaWitness.Std.MemModel.Conformance.HwRunTrace) (i : Nat) (st : IsaWitness.Std.MemModel.Conformance.HwRunStep), R.steps[i]? = some st :=
   ⟨MemModelRun.endMemG, MemModelMPWitness.T, 0, _, rfl⟩
 
 theorem run_endMemG_toIface : ∃ x : HwTrace, (∀ e ∈ x.log, Thread.Covered Thread.armCls e) ∧

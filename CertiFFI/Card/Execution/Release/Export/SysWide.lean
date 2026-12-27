@@ -11,19 +11,21 @@ import IsaWitness.ModelIface.Arch.Export.UserEntryFlags
 import IsaWitness.ModelIface.Arch.Export.UserEntryVlow
 
 public noncomputable section
+open IsaWitness.Release.Export.Faults (ErrorCallQ)
+open IsaWitness.Release.Export.Proof.Effects (TakenRegs)
 open IsaWitness.Cycle.Proof.User.Faults
 open Sail ArmFull ArmFull.Functions
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof IsaWitness.Std.UserView
-open IsaWitness.Std.Exception IsaWitness.Std.Regime IsaWitness.Cycle.Proof.User CertiFFI.Card.Execution.Proof
+open IsaWitness.Std.Exception IsaWitness.Std.Regime IsaWitness.Cycle.Proof.User
 open IsaWitness.ModelIface.Arch.ArchFacts.Exception.Internal
 namespace CertiFFI.Card.Execution.Release.Export.SysErrorCalls
 set_option autoImplicit false
 set_option maxHeartbeats 800000
 local instance : IsaWitness.ModelIface.Step.StepFacts := SveV1.stepSupplier
 open IsaWitness.ModelIface.Model
-open IsaWitness.Cycle.Proof.User.Effects CertiFFI.Card.Execution.Proof.Effects CertiFFI.Card.Execution.Proof.Faults
+open IsaWitness.Cycle.Proof.User.Effects IsaWitness.Release.Export.Proof.Effects
 open IsaWitness.ModelIface.Step.S3DcVa IsaWitness.ModelIface.Step.S3SysCallsSub
-open CertiFFI.Card.Execution.Release.Export.Faults
+open IsaWitness.Release.Export.Faults
 
 private theorem anyTrap (W : Footprint) (r : State) : Trap024OK W r (fun _ => True) := by
   have preserve : EdscrPreserved12 := fun el rec ret off s t hel ctx quiet brbe take =>

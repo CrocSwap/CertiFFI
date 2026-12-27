@@ -5,6 +5,9 @@ public import CertiFFI.Card.Rules.Release.Export.S3EntryOfFrame
 public import CertiFFI.Card.Rules.Release.Export.SvebBtypeEnd
 public import CertiFFI.Card.Rules.Release.Export.TwoRunCycleKeep
 
+open IsaWitness.Release.Export.CycleKeepsUserSplitPL (userPcall)
+open IsaWitness.Release.Export.CycleKeepsUserSplitPT (scallPT)
+open IsaWitness.Release.Export.S3Rebuild (Start)
 public section
 namespace CertiFFI.Programs.Signer.Function.Card.LessThanBit.EntryTransfer
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.UserView
@@ -21,7 +24,7 @@ theorem after_cycle {real : Type} [SailReal real] [SailReal.Laws real]
     (start : Start real inv s c acc w sF)
     (avoid : FormAvoidsOkPL @scallPT userPcall inv rebuildAvoid w)
     (step : UserCycle real inv s t) :
-    S3RebuildStart.EntryRun (seeReset t) ∧
+    IsaWitness.Release.Export.S3RebuildStart.EntryRun (seeReset t) ∧
       Register.BTypeNext.get (seeReset t).regs = 0#2 ∧
       t.regs.«__ThisInstrEnc» ≠ .__T16 := by
   refine ⟨(S3EntryOfFrame.entry_of_frame start avoid step).2.2.1,

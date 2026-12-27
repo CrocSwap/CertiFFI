@@ -4,10 +4,10 @@ public import CertiFFI.Programs.Signer.Function.Card.LessThanBit
 public import CertiFFI.Card.Rules.Release.Export.S3RebuildMem
 public import CertiFFI.Card.Rules.Release.Export.S3RebuildStart
 public import CertiFFI.Card.Rules.Release.Export.SvebBtypeEnd
-public import CertiFFI.Card.Rules.Release.Export.SvebCanon
+public import CertiFFI.Card.Rules.Release.Export.SveV1Closed
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.Words
 public import CertiFFI.Card.Rules.Release.Export.SvebNextCfg
-public import CertiFFI.Card.Rules.Release.Export.SvebLeafFlags
+public import CertiFFI.Card.Rules.Release.Export.SvebCycleTaken
 public import CertiFFI.Card.Rules.Release.Export.SvebCycleTaken
 public import CertiFFI.Card.Rules.Release.Export.SvebEnvRebuild
 public import CertiFFI.Card.Rules.Release.Export.SvebViewKeep
@@ -17,7 +17,7 @@ public import CertiFFI.Card.Rules.Release.Export.SvebSiteMem
 # CertiFFI.Programs.Signer.Function.Card.LessThanBit.Rebuild
 
 Card v2: `hRebuild` from `S3RebuildMem.s3RebuildFull`. `Ready k` at `seeReset s` is an
-`S3Rebuild.Start` at `s` (`start_of_ready`); one user cycle and the next word facts give a
+`IsaWitness.Release.Export.S3Rebuild.Start` at `s` (`start_of_ready`); one user cycle and the next word facts give a
 `Start` at the next state, hence `Ready (k+1)` with the next `Site` (`rebuild_of_next`). What is
 left per index: `hav` (the per-word rebuild obligation, over `rebuildAvoid ++ btLocs`),
 non-ERET words, the next-word facts and the next site (given
@@ -30,14 +30,14 @@ premises and view facts of the first word (code bytes, fetch scope, LDP view, BT
 open CertiFFI.Card.Rules.Std.Cycle
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.UserView
 open IsaWitness.Std.Cycle.Proof IsaWitness.Cycle.Proof.User IsaWitness.Cycle.Proof.S3V2.SeeRetryInv
-open CertiFFI.Card.Rules.Release.Export.SvebM1b CertiFFI.Card.Rules.Release.Export.S3Rebuild
-open CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPL CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPT
+open CertiFFI.Card.Rules.Release.Export.SvebM1b IsaWitness.Release.Export.SvebM1b CertiFFI.Card.Rules.Release.Export.S3Rebuild IsaWitness.Release.Export.S3Rebuild
+open CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPL IsaWitness.Release.Export.CycleKeepsUserSplitPL CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPT IsaWitness.Release.Export.CycleKeepsUserSplitPT
 open IsaWitness.Release.Export.CodeFetchView CertiFFI.Card.Rules.Release.Export.CodeFetchView IsaWitness.Release
-open CertiFFI.Card.Rules.Release.Export.S3RebuildCfg CertiFFI.Card.Rules.Release.Export.S3RebuildStart
+open CertiFFI.Card.Rules.Release.Export.S3RebuildCfg CertiFFI.Card.Rules.Release.Export.S3RebuildStart IsaWitness.Release.Export.S3RebuildStart
 open IsaWitness.Std.Release
 
 namespace CertiFFI.Programs.Signer.Function.Card.LessThanBit
-open CertiFFI.Card.Execution.Assumptions
+open CertiFFI.Card.Execution.Assumptions IsaWitness.Release.Export.Assumptions
 set_option linter.unusedSectionVars false
 set_option autoImplicit false
 
@@ -463,12 +463,12 @@ private theorem ldp_site {canon : InventoryWitnesses} {u : State} {c : Translate
   · intro st t1 v hr hm hp
     rw [hrd] at hp
     exact ldp_value_of_view hCL hS4 H reach sep hb hr hm
-      (fun i hi => CertiFFI.Card.Rules.Release.Export.SvebLeafFlags.normalLeaf_site hCL hS4 H reach hr hm
+      (fun i hi => IsaWitness.Release.Export.SvebLeafFlags.normalLeaf_site hCL hS4 H reach hr hm
         (hn i hi)) hp
   · intro st D hr hm
     rw [hrd]
     exact ldp_readReady hCL hS4 H reach sep hr hm (fun i hi => by rw [hb i hi]; rfl)
-      (fun i hi => CertiFFI.Card.Rules.Release.Export.SvebLeafFlags.normalLeaf_site hCL hS4 H reach hr hm
+      (fun i hi => IsaWitness.Release.Export.SvebLeafFlags.normalLeaf_site hCL hS4 H reach hr hm
         (hn i hi)) hlow D
 
 /-- **The LDP sites at 1, 12, 15 from their view facts.** -/
@@ -545,7 +545,7 @@ theorem card_init (X : State → Prop) (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (ba
     (chip : ChipPremises (seeReset s)) (os : OsMaintainedPremises (seeReset s))
     (run : EntryRun (seeReset s)) (hcs : CfgScope (seeReset s))
     (hemu : ModelEmulatorOff (seeReset s))
-    (hU : CertiFFI.Card.Rules.Release.Export.CycleKeepsUserOk.userP (seeReset s))
+    (hU : IsaWitness.Release.Export.CycleKeepsUserOk.userP (seeReset s))
     (hls : featureAt (seeReset s).regs .FEAT_LS64 = true → ∀ f ∈ ls64Forms, inv f = none)
     (hcanon : ∀ (f : Form) (w : FormWitness f), inv f = some w →
       IsaWitness.Release.Export.FormInventory.fullInventory f = some w)
@@ -623,7 +623,7 @@ theorem card_initV (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (base : BitVec 64)
     (chip : ChipPremises (seeReset s)) (os : OsMaintainedPremises (seeReset s))
     (run : EntryRun (seeReset s)) (hcs : CfgScope (seeReset s))
     (hemu : ModelEmulatorOff (seeReset s))
-    (hU : CertiFFI.Card.Rules.Release.Export.CycleKeepsUserOk.userP (seeReset s))
+    (hU : IsaWitness.Release.Export.CycleKeepsUserOk.userP (seeReset s))
     (hls : featureAt (seeReset s).regs .FEAT_LS64 = true → ∀ f ∈ ls64Forms, inv f = none)
     (hcanon : ∀ (f : Form) (w : FormWitness f), inv f = some w →
       IsaWitness.Release.Export.FormInventory.fullInventory f = some w)
@@ -1288,8 +1288,8 @@ private theorem body_xview (base pa pb a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 
     exact hR x hx
   have nl : ∀ x, IsaWitness.Release.Export.ReadReadyView.NormalLeaf (seeReset s) x →
       IsaWitness.Release.Export.ReadReadyView.NormalLeaf (seeReset t) x := fun x h =>
-    CertiFFI.Card.Rules.Release.Export.SvebLeafFlags.normalLeaf_of_taken t2 c2'
-      (CertiFFI.Card.Rules.Release.Export.SvebLeafFlags.normalLeaf_of_taken t1 c1 h)
+    IsaWitness.Release.Export.SvebLeafFlags.normalLeaf_of_taken t2 c2'
+      (IsaWitness.Release.Export.SvebLeafFlags.normalLeaf_of_taken t1 c1 h)
   have fp : ∀ x, (Translate.el0FetchPA? (seeReset s) x).isSome →
       (Translate.el0FetchPA? (seeReset t) x).isSome := fun x h =>
     CertiFFI.Card.Rules.Release.Export.SvebCycleTaken.fetchPA_of_taken t2 c2'
@@ -1468,7 +1468,7 @@ theorem card_envInv (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (base : BitVec 64) (g0
     (k : Nat) (hk : k < 35) (s p : State)
     (hI' : Inv I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 g0 k s)
     (hpc : s.regs._PC = base + BitVec.ofNat 64 (4 * k))
-    (hreg : CertiFFI.Card.Rules.Release.Export.SvebEnvRebuild.SamePend s.regs p.regs)
+    (hreg : IsaWitness.Release.Export.SvebEnvRebuild.SamePend s.regs p.regs)
     (hXp : XView base g0.x0 g0.x1 a0 a1 a2 a3 b0 b1 b2 b3 p)
     (hdb : DataMemoryBacked (seeReset p))
     (hcfg : ∃ (c : Translate.Cfg) (acc : AccessDescriptor), ifetchAcc (seeReset p) = some acc ∧
@@ -1529,7 +1529,7 @@ theorem card_resumeInv (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (base : BitVec 64) 
     (chip : ChipPremises (seeReset s)) (os : OsMaintainedPremises (seeReset s))
     (hrun : EntryRun (seeReset s)) (hcs : CfgScope (seeReset s))
     (hemu : ModelEmulatorOff (seeReset s))
-    (hU : CertiFFI.Card.Rules.Release.Export.CycleKeepsUserOk.userP (seeReset s))
+    (hU : IsaWitness.Release.Export.CycleKeepsUserOk.userP (seeReset s))
     (hls : featureAt (seeReset s).regs .FEAT_LS64 = true → ∀ f ∈ ls64Forms, inv f = none)
     (hcfg0 : ∃ (c : Translate.Cfg) (acc : AccessDescriptor), ifetchAcc (seeReset s) = some acc ∧
       Translate.InScope (seeReset s) (seeReset s).regs._PC acc c ∧ c.oaBits < 56)

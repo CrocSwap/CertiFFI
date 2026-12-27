@@ -24,7 +24,7 @@ open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof IsaWitness.S
 open IsaWitness.ModelIface.Model IsaWitness.Std.Release IsaWitness.Std.Translate
 open IsaWitness.Release.Export.CodeFetchView
 open CertiFFI.Card.Rules.Release.Export.CodeFetchView
-open CertiFFI.Card.Rules.Release.Export.S3Rebuild CertiFFI.Card.Rules.Release.Export.S3RebuildStart
+open CertiFFI.Card.Rules.Release.Export.S3Rebuild IsaWitness.Release.Export.S3Rebuild CertiFFI.Card.Rules.Release.Export.S3RebuildStart
 open CertiFFI.Card.Rules.Release.Export.CardCycle CertiFFI.Card.Rules.Release.Export.CardCore
 open CertiFFI.Programs.Signer.Function.Evidence.Release.Export.SynLdpXArm
 open IsaWitness.Forms.Impl
@@ -81,17 +81,17 @@ private theorem armX (real : Type) [SailReal real] [SailReal.Laws real] :
     (fun _ _ h => h) hS4 H 0x@@irqPair:x@@#32 clsP fieldsP encodeX rfl (by decide +kernel)
     IsaWitness.Release.Export.DrawsPure.pure_AccessDescriptor
     (fun s0 ⟨sF, drawn, reach⟩ => by
-      obtain ⟨-, -, hg⟩ := CertiFFI.Card.Rules.Release.Export.SvebM1b.site_view hCL hS4 H reach
+      obtain ⟨-, -, hg⟩ := IsaWitness.Release.Export.SvebM1b.site_view hCL hS4 H reach
         SynLdpX.readDescDisjoint
         (st := { s0 with regs :=
           (Register.SEE.set Forms.LoadStore.LdpOffset.form.seeIndex s0.regs) }) rfl rfl
       obtain ⟨-, -, -, -, hlse⟩ :=
-        CertiFFI.Card.Rules.Release.Export.SvebM1b.site_mem Forms.LoadStore.LdpOffset.form.seeIndex H reach
+        IsaWitness.Release.Export.SvebM1b.site_mem Forms.LoadStore.LdpOffset.form.seeIndex H reach
       refine ⟨CertiFFI.Card.Rules.Release.Export.SvebM1b.site_bti hS4 _ H reach SynLdpX.btype,
         fun h => absurd h (by decide +kernel), hlse, ?_⟩
       intro st D hr hm
-      have hbase : CertiFFI.Card.Rules.Release.Export.KitLdpPost.baseVal fieldsP.Rn s0.regs = 0x143#64 := by
-        unfold CertiFFI.Card.Rules.Release.Export.KitLdpPost.baseVal
+      have hbase : IsaWitness.Release.Export.KitLdpPost.baseVal fieldsP.Rn s0.regs = 0x143#64 := by
+        unfold IsaWitness.Release.Export.KitLdpPost.baseVal
           IsaWitness.Forms.Impl.Forms.AddSubShift.rd64
         rw [show s0.regs.gpr = SynLdpX.stS.regs.gpr from hg]
         have h31 : ¬ fieldsP.Rn.toNat = 31 := by decide
@@ -104,7 +104,7 @@ private theorem armX (real : Type) [SailReal real] [SailReal.Laws real] :
         (fun i hi => by rw [va_x]; exact (SynLdpX.readByte_F ⟨0x153 + i, by omega⟩).1 ▸ rfl)
         (fun i hi => by
           rw [va_x]
-          exact CertiFFI.Card.Rules.Release.Export.SvebLeafFlags.normalLeaf_site hCL hS4 H reach hr hm
+          exact IsaWitness.Release.Export.SvebLeafFlags.normalLeaf_site hCL hS4 H reach hr hm
             (SynLdpX.normalLeaf_F ⟨0x153 + i, by omega⟩))
         (by decide +kernel) D)
 

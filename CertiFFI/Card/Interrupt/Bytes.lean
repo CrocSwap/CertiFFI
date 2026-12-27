@@ -5,6 +5,7 @@ public import CertiFFI.Card.Interrupt.Step
 /-! Discharge virtual effects from bytewise physical changes. At a fault
 only the completed bytes need agree with the reference store. Translation
 is taken before entry, including for the aliases of the store. -/
+open IsaWitness.Release.Export.KitMem (TagEq untag)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Interrupt
 open OSWitness.Contract OSWitness.Machine OSWitness.Linux OSWitness.Deploy

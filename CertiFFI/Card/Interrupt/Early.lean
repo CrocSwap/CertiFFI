@@ -17,7 +17,7 @@ open IsaWitness.Std.Translate hiding userRegs
 open IsaWitness.Release.Export.FaultProjection
 open IsaWitness.Release.Export.TwoRunMachineTop
 open CertiFFI.Card.Rules.Release.Export
-attribute [local instance] SveV1Closed.step_StepFacts
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts
 set_option autoImplicit false
 set_option maxRecDepth 20000
 
@@ -55,7 +55,7 @@ theorem earlyRetry (el : s.regs.PSTATE.EL = 0#2)
     left
     apply content_of_raw
     change el0ReadByte? t v = el0ReadByte? s v
-    rw [← SeeResetView.el0ReadByte?_seeReset s]
+    rw [← IsaWitness.Release.Export.SeeResetView.el0ReadByte?_seeReset s]
     change el0ReadByte? t v = el0ReadByte? (resetSeeV42 s) v
     have maps : memOf t = memOf (resetSeeV42 s) := by unfold memOf; rw [mem]
     simp only [el0ReadByte?,cfg,maps,mem]

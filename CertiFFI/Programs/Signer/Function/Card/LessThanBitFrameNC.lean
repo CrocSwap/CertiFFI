@@ -101,7 +101,7 @@ side condition `hFlow`: `F` lies in the low half (bit 55 clear; the cited frame 
 theorem card_v1C'PNC {vvar vdso : VA}
     {fa : List (List Nat) → Nat → (Fin 6 → BitVec 64) → SeccompAction}
     {D : DeploymentConstraints (linuxOS vvar vdso fa)} {tidOf : Nat → Nat} {main : Nat}
-    {F : VA → Prop} (base lb : BitVec 64) (img : CertiFFI.Card.Rules.Std.UserView.Abi.Image)
+    {F : VA → Prop} (base lb : BitVec 64) (img : IsaWitness.Std.UserView.Abi.Image)
     (hfull : inv = Words.invNoLs64) (sealOff : Nat)
     (hFlow : CertiFFI.Card.LowHalfFootprint F)
     {L : RealRun → (linuxOS vvar vdso fa).K → List State → List (linuxOS vvar vdso fa).K → Prop}
@@ -184,7 +184,7 @@ D2118 sibling form) from the NON-CALL `TrustVLNC` (Doug D2, guard (A)). -/
 theorem card_v1C'_launched_nc {vvar vdso : VA}
     {fa : List (List Nat) → Nat → (Fin 6 → BitVec 64) → SeccompAction}
     {D : DeploymentConstraints (linuxOS vvar vdso fa)} {tidOf : Nat → Nat} {main : Nat}
-    {F : VA → Prop} (base lb : BitVec 64) (img : CertiFFI.Card.Rules.Std.UserView.Abi.Image)
+    {F : VA → Prop} (base lb : BitVec 64) (img : IsaWitness.Std.UserView.Abi.Image)
     (hfull : inv = Words.invNoLs64) (sealOff : Nat) (hFlow : CertiFFI.Card.LowHalfFootprint F)
     {entryPC : VA} {AtLaunch : (linuxOS vvar vdso fa).K → State → Prop}
     (hTV : CertiFFI.Programs.Signer.Function.Deploy.TrustVLNC vvar vdso fa real D tidOf main F base lb img sealOff

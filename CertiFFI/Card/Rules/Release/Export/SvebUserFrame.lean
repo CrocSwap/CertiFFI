@@ -7,6 +7,7 @@ public import CertiFFI.Card.Rules.Release.Export.SvebCycleFrame
 public import CertiFFI.Card.Rules.Release.Export.SvebCardKit
 public import CertiFFI.Card.Rules.Release.Export.SvebRetArm
 
+open IsaWitness.Release.Export.SvebM1b (PlannedReadPost reachFetchHyp site_mem)
 @[expose] public section
 /-! [X] The user-register frame of a card's cycle (example, Frame at return, F1a).
 
@@ -324,9 +325,9 @@ theorem ret_user_K {Q : ∀ {α : Type}, State → Call α → Prop} {V : Prog �
         { sX with regs := Register.SEE.set Forms.Branch.RET.form.seeIndex sX.regs } := eu.1.1.1.1
     have hFr : ExecFrame (Register.SEE.set Forms.Branch.RET.form.seeIndex sX.regs) := eu.1.1.2.1
     have hgcs0 : featureAt (Register.SEE.set Forms.Branch.RET.form.seeIndex sX.regs) .FEAT_GCS =
-        false := CertiFFI.Card.Rules.Release.Export.ExcCallOk.gcsOff
+        false := IsaWitness.Release.Export.ExcCallOk.gcsOff
       (s := { sX with regs := Register.SEE.set Forms.Branch.RET.form.seeIndex sX.regs })
-      (CertiFFI.Card.Rules.Release.Export.ExcCallOk.excCtx_of hSR.off hSR.user hFr)
+      (IsaWitness.Release.Export.ExcCallOk.excCtx_of hSR.off hSR.user hFr)
     have hWK := IsaWitness.Export.RetWriteKeep.stepReady_ret sX Forms.Branch.RET.form.seeIndex
       (IsaWitness.Std.SveV1.sveFetchFrame (reachFetchHyp H) hre H.memCfg).1.1
     have runK : ∀ (d' : DecodedForm inv) (hd' : classify inv w' = some d')
@@ -335,7 +336,7 @@ theorem ret_user_K {Q : ∀ {α : Type}, State → Call α → Prop} {V : Prog �
       intro d' hd' c' hc'
       obtain ⟨s', hrun, e', m'⟩ := btiShape_run _ _ _ _ (hshape d' hd' c' hc') sX hb0
       have hgcs : IsaWitness.Forms.Impl.Forms.Branch.gcsPushAt s'.regs = false := by
-        rw [e']; exact CertiFFI.Card.Rules.Release.Export.ExcCallOk.gcsPushAtOff hgcs0
+        rw [e']; exact IsaWitness.Release.Export.ExcCallOk.gcsPushAtOff hgcs0
       obtain ⟨t1, hok, u', ⟨-, uk, -⟩, ht, -⟩ := ret_prog_run_K x.Rn s' hgcs
         (fun st => StepReady st ∧ UserKept sX.regs st.regs ∧ st.mem = sX.mem)
         (fun st h1 h2 => ⟨IsaWitness.Std.UserView.CycleReads.stepReady_same_regs

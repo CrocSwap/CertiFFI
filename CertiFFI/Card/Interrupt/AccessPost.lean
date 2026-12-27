@@ -6,12 +6,13 @@ public import CertiFFI.Card.Rules.Release.Export.KitStorePost
 
 /-! The descriptor sees the original address on post-indexed scalar accesses.
 The base writeback is a register-only tail after the successful memory call. -/
+open IsaWitness.Release.Export.KitLdpPost (baseVal)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Interrupt
 open IsaWitness.Std IsaWitness.ModelIface.Model
 open IsaWitness.Forms.Impl.LdstKit
 open CertiFFI.Card.Rules.Release.Export
-open KitLdpPost (baseVal)
+open IsaWitness.Release.Export.KitLdpPost (baseVal)
 set_option autoImplicit false
 
 variable {R : Regs → Prop} {allow : ∀ {α : Type}, (AccessDescriptor → Mem.Call α) → Prop}

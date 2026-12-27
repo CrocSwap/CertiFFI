@@ -4,7 +4,7 @@ public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.D2049.Sy
 public import CertiFFI.Card.Rules.Release.Export.KitStpHalf
 public import CertiFFI.Card.Rules.Release.Export.WriteReadyNormalAF
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.D2049.HalfSite
-public import CertiFFI.Card.Rules.Release.Export.SvebLeafFlags
+public import CertiFFI.Card.Rules.Release.Export.SvebCycleTaken
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.Evidence.Release.Export.D2049.HalfAF
 open CertiFFI.Card.Rules.Release.Export
@@ -80,7 +80,7 @@ theorem storeAF :
     _, _, stS, f, u, st, c, acc, d, _, SynStpOffW.seeP, H, h, rfl, rfl,
     dst, 16, destination.2, ?_, by decide, true, by decide, by decide⟩
   intro i hi
-  exact SvebLeafFlags.normalLeaf_site (st := st) (see := SynStpOffW.seeP)
+  exact IsaWitness.Release.Export.SvebLeafFlags.normalLeaf_site (st := st) (see := SynStpOffW.seeP)
     cclF s4F H h rfl rfl (destination.1 i hi)
 
 end CertiFFI.Programs.Signer.Function.Evidence.Release.Export.D2049.HalfAF

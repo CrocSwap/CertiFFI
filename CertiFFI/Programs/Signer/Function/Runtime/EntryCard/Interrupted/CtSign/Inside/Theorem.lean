@@ -27,7 +27,7 @@ open IsaWitness.Std.MemModel IsaWitness.Std.Cycle
 open CertiFFI.Programs.Signer.Runtime.Seal.Evidence.Join
 open CertiFFI.Programs.Signer.Runtime.EntryCard.Interrupted.CtSign.Inside.HandlerRun (nextPC)
 set_option autoImplicit false
-attribute [local instance] CertiFFI.Card.Rules.Release.Export.SveV1Closed.step_StepFacts
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts
 set_option maxRecDepth 40000
 set_option maxHeartbeats 1000000
 

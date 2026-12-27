@@ -40,7 +40,7 @@ theorem w_start :
     IsaWitness.Std.Cycle.InventoryWitnesses} => Exists fun {s : IsaWitness.Std.State} =>
     Exists fun {c : IsaWitness.Std.Translate.Cfg} => Exists fun {acc :
     ArmFull.AccessDescriptor} => Exists fun {w : BitVec 32} => Exists fun {sF :
-    IsaWitness.Std.State} => CertiFFI.Card.Rules.Release.Export.S3Rebuild.Start real inv s c acc w
+    IsaWitness.Std.State} => IsaWitness.Release.Export.S3Rebuild.Start real inv s c acc w
     sF := by
   letI := CertiFFI.Card.Rules.Release.Export.D2049.RatCarrier.ratReal
   haveI := CertiFFI.Card.Rules.Release.Export.D2049.RatCarrier.ratLaws
@@ -64,7 +64,7 @@ theorem w_start_mk :
     (And (Eq (ArmFull.Functions.__FetchInstr (IsaWitness.Std.Cycle.seeReset s).regs._PC
     (IsaWitness.Std.Cycle.seeReset s)) (EStateM.Result.ok (ArmFull.__InstrEnc.__A64, w)
     sF)) (And (IsaWitness.Std.Cycle.CycleReadyKept (IsaWitness.Std.Cycle.seeReset s))
-    (CertiFFI.Card.Rules.Release.Export.CycleKeepsUserOk.userP (IsaWitness.Std.Cycle.seeReset
+    (IsaWitness.Release.Export.CycleKeepsUserOk.userP (IsaWitness.Std.Cycle.seeReset
     s)))))))) := by
   letI := CertiFFI.Card.Rules.Release.Export.D2049.RatCarrier.ratReal
   haveI := CertiFFI.Card.Rules.Release.Export.D2049.RatCarrier.ratLaws
@@ -80,10 +80,10 @@ theorem w_next :
     IsaWitness.Std.Cycle.InventoryWitnesses} => Exists fun {s : IsaWitness.Std.State} =>
     Exists fun {t : IsaWitness.Std.State} => Exists fun {c : IsaWitness.Std.Translate.Cfg}
     => Exists fun {acc : ArmFull.AccessDescriptor} => Exists fun {w : BitVec 32} => Exists
-    fun {sF : IsaWitness.Std.State} => And (CertiFFI.Card.Rules.Release.Export.S3Rebuild.Start real
+    fun {sF : IsaWitness.Std.State} => And (IsaWitness.Release.Export.S3Rebuild.Start real
     inv s c acc w sF) (And (IsaWitness.Std.Cycle.FormAvoidsOkPL
-    (@CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPT.scallPT)
-    CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPL.userPcall inv
+    (@IsaWitness.Release.Export.CycleKeepsUserSplitPT.scallPT)
+    IsaWitness.Release.Export.CycleKeepsUserSplitPL.userPcall inv
     CertiFFI.Card.Rules.Release.Export.S3RebuildCfg.rebuildAvoid w) (IsaWitness.Std.Cycle.UserCycle
     real inv s t)) := by
   intro real _ _
@@ -97,7 +97,7 @@ theorem w_next_noReset :
     IsaWitness.Std.Cycle.InventoryWitnesses} => Exists fun {s : IsaWitness.Std.State} =>
     Exists fun {t : IsaWitness.Std.State} => Exists fun {c : IsaWitness.Std.Translate.Cfg}
     => Exists fun {acc : ArmFull.AccessDescriptor} => Exists fun {w : BitVec 32} => Exists
-    fun {sF : IsaWitness.Std.State} => And (CertiFFI.Card.Rules.Release.Export.S3Rebuild.Start real
+    fun {sF : IsaWitness.Std.State} => And (IsaWitness.Release.Export.S3Rebuild.Start real
     inv s c acc w sF) (IsaWitness.Std.Cycle.UserCycle real inv s t) := by
   intro real _ _
   obtain ⟨c, acc, sF, t, sF', sX, drawn, B, hav, hcyc, -, -⟩ :=
@@ -109,7 +109,7 @@ S3RebuildStart.EntryRun.noTx, S3RebuildStart.EntryRun.el0, S3RebuildStart.EntryR
 S3RebuildStart.EntryRun.hnoIllegal. -/
 theorem w_entryRun :
     Exists fun {u : IsaWitness.Std.State} =>
-    CertiFFI.Card.Rules.Release.Export.S3RebuildStart.EntryRun u := by
+    IsaWitness.Release.Export.S3RebuildStart.EntryRun u := by
   exact ⟨_, CertiFFI.Programs.Signer.Function.Evidence.Release.Export.D2049.LineCertS3.run_s0⟩
 
 /-- D2049 joint witness of: S3RebuildStart.EntryRun.mk._flat_ctor. -/
@@ -176,7 +176,7 @@ theorem w_bigEndPre :
 /-- D2049 joint witness of: S3RebuildStart.runPremises_entry. -/
 theorem w_runPremises :
     Exists fun {u : IsaWitness.Std.State} => Exists fun {c : IsaWitness.Std.Translate.Cfg}
-    => Exists fun {acc : ArmFull.AccessDescriptor} => CertiFFI.Card.Execution.Assumptions.RunPremises u
+    => Exists fun {acc : ArmFull.AccessDescriptor} => IsaWitness.Release.Export.Assumptions.RunPremises u
     c acc := by
   obtain ⟨c, acc, run, -, -⟩ := fetch
   exact ⟨_, c, acc, run⟩

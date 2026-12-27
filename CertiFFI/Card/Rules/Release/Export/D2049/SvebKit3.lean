@@ -1,6 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Card.Rules.Release.Export.SvebCanon
+public import IsaWitness.Release.Export.SvebCanon
 public import CertiFFI.Card.Rules.Release.Export.SvebCycleFrame
 public import CertiFFI.Card.Rules.Release.Export.SveV1Closed
 public import CertiFFI.Card.Rules.Release.Export.TwoRunRegAgree
@@ -33,7 +33,7 @@ theorem w_canon_eq_full : ∃ (Q : ∀ {α : Type}, IsaWitness.Std.State → Isa
     I.data = IsaWitness.Forms.Export.data ∧
       IsaWitness.Forms.Export.Inventory.MissingSysValid (fun {α} => Q) V :=
   ⟨@IsaWitness.Std.Cycle.Proof.CensusEncQV2, IsaWitness.Release.Export.FormInventory.quiet,
-    CertiFFI.Card.Rules.Release.Export.SveV1Closed.I0, CertiFFI.Card.Rules.Release.Export.SveV1Closed.hI0,
-    CertiFFI.Card.Rules.Release.Export.SveV1Closed.missingSysValid⟩
+    IsaWitness.Release.Export.SveV1Closed.I0, CertiFFI.Card.Rules.Release.Export.SveV1Closed.hI0,
+    IsaWitness.Release.Export.SveV1Closed.missingSysValid⟩
 
 end CertiFFI.Card.Rules.Release.Export.D2049.SvebKit3

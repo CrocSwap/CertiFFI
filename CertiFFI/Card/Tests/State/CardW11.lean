@@ -28,7 +28,7 @@ open CertiFFI.Card.Rules.Release.Export.CardNoRetry
 open CertiFFI.Card.Rules.Release.Export.CardProgress
 open CertiFFI.Card.Rules.Release.Export.CardRegArm
 open CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPLWitness
-open CertiFFI.Card.Rules.Release.Export.S3Rebuild.Start
+open IsaWitness.Release.Export.S3Rebuild.Start
 open CertiFFI.Card.Rules.Release.Export.S3RebuildStartW11
 open CertiFFI.Card.Rules.Release.Export.SvebM1b
 set_option autoImplicit false

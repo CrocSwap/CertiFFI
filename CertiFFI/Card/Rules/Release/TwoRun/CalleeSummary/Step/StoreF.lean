@@ -18,6 +18,8 @@ change). `FetchKept s t`: every low VA's EL0 fetch physical address is unchanged
 second component, at the fetch access), so `Step.fetchPA_locality` applies to the plan fold
 (`writeCallPlan`). No new hypothesis.
 -/
+open IsaWitness.Release.Export.KitLdpPost (baseVal)
+open IsaWitness.Release.Export.KitMem (WriteNoAlias)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step
 open CertiFFI.Card.Rules.Release.Export

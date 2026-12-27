@@ -4,6 +4,7 @@ public import CertiFFI.Card.Rules.Release.TwoRun.StpFacts
 public import CertiFFI.Programs.Signer.Function.Card.CTKernel.CT0ScIsZeroDecode
 
 /-! Private store facts across the register and fetch frames of a CT0 word. -/
+open IsaWitness.Release.Export.KitLdpPost (baseVal)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.Card.CTKernel.CT0Stp
 open Sail ArmFull ArmFull.Functions
@@ -18,8 +19,8 @@ open CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun.LdpReadFactsAgree
 open StpWord LdpReadFacts
 set_option autoImplicit false
 set_option maxHeartbeats 1600000
-attribute [local instance] SveV1Closed.step_StepFacts SveV1Closed.modelFacts_ForArch
-attribute [local instance] SveV1Closed.modelFacts_Add_PairReads
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_Add_PairReads
 
 variable {allow : Nat → Prop}
 variable {s t : State} {w : BitVec 32} {pub : Nat → Prop} {va : BitVec 64}
@@ -118,8 +119,8 @@ theorem addrSame (x : Fields) (rn : x.Rn.toNat ≠ 31)
 open CT0ScIsZero IsaWitness.Forms.Impl IsaWitness.Forms
 open IsaWitness.Std.Cycle.Proof IsaWitness.Std.Leak
 open CertiFFI.Card.Rules.Release.Export.SvebM1b
-attribute [local instance] SveV1Closed.missingSysValid
-attribute [local instance] SveV1Closed.modelFacts_Model_LocFrame_Restore
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.missingSysValid
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_Model_LocFrame_Restore
 attribute [local instance] IsaWitness.Release.Export.FormInventory.formsOpen
 local notation "I₀" => (IsaWitness.Forms.Export.instance
   (Q := @CensusEncQV2)
@@ -139,7 +140,7 @@ theorem pairedAtBase (events : WriteEvents) (x : Fields) (sf : x.sf = 1#1)
         SailM Unit) s = .ok () u := by
   intro D
   have hv := (IsaWitness.Forms.Export.Inventory.fullInstance I₀ rfl).valid form data rfl
-  letI := SveV1Closed.modelFacts_ForArch.Kit_LoadStore_Reads
+  letI := IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch.Kit_LoadStore_Reads
   refine StpWord.decode (L := kernelLab f sec) (I := D.sinv) (J := fun s => EndCore s ∧ True)
     events hv sf good (fun s h => sp s h.2.2) ?_ ?_ ?_ ?_ ?_ (fun _ _ => trivial) ?_
   · intro s hs

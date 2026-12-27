@@ -8,6 +8,7 @@ public import CertiFFI.Card.Rules.Release.Export.CardBranchArm
 public import CertiFFI.Card.Rules.Release.Export.KitBranchFrame
 public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.Branch
 
+open IsaWitness.Release.Export.SvebM1b (reachFetchHyp reach_regs run_bump run_peek run_setRegs)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Runtime.SealWitness.Path
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof IsaWitness.Std.UserView

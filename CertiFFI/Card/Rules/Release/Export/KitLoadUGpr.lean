@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import IsaWitness.Release.Export.KitLoadUGpr
 public import CertiFFI.Card.Rules.Release.Export.KitLoadU
 public import CertiFFI.Card.Rules.Release.Export.SvebCardKit
 import IsaWitness.Release.Export.UserSveReached
@@ -15,6 +16,8 @@ bytes), and sets `X[Rt]` to the value `val` that `hreach` binds to `loadVal` of 
 The value lemmas (`loadVal` per width and signedness) are separate.
 -/
 
+open IsaWitness.Release.Export.KitLoad (plannedReadU_run)
+open IsaWitness.Release.Export.SvebM1b (PlannedReadPost)
 @[expose] public noncomputable section
 open CertiFFI.Card.Rules.Release.Export.SvebM1b
 namespace CertiFFI.Card.Rules.Release.Export.KitLoad
@@ -48,35 +51,6 @@ theorem loadRegs_gpr (Rt : BitVec 5) (v : BitVec 64) (r : Regs) (hRt : Rt.toNat 
   unfold loadRegs
   dsimp only
   split <;> simp only [hs, hw]
-
-/-- `plannedRead_run` for the single (non-pair) read call `Mem.Call.read`. -/
-theorem plannedReadU_run
-    [IsaWitness.ModelIface.ModelFacts.ForArch]
-    [IsaWitness.ModelIface.Arch.ArchFacts.Fetch.FetchWord.Facts]
-    [IsaWitness.ModelIface.ModelFacts.Add.PairReads.Facts]
-    [IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.TopAddr.Facts]
-    [IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.TopFull.Facts]
-    [IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.TopFrame.Facts]
-    [IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.WpDet.Facts]
-    [IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.Loop.Facts]
-    [IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.Pre.Facts]
-    [IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.AFDB.Facts]
-    [IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.Igp.Facts]
-    [IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.S1Top.Facts]
-    [IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.Tail.Facts]
-    [IsaWitness.ModelIface.Arch.ArchFacts.Fetch.FetchTransport.Facts]
-    [IsaWitness.ModelIface.Arch.ArchFacts.Fetch.FetchControl.Facts]
-    {s : State} {va : BitVec 64} {acc : AccessDescriptor} {n : Nat}
-    (h : IsaWitness.Std.Leak.ReadReady s va acc n false) :
-    ∃ v t, (Call.mem (Mem.Call.read va n acc)).run s = .ok v t ∧
-      PlannedReadPost s va n v t := by
-  obtain ⟨c, plan, hI, hA, hM, hsz, hps, hsc, hpe, hpo, hbk, hlt, hord, -, hlow⟩ := h
-  obtain ⟨v, t, hrun, hrd, -, -, -, hby, hmem, -⟩ :=
-    IsaWitness.Std.Mem.Store.SvebM1b.readCallPlan s va acc n false c plan hI hA hM hsz hps hsc
-      hpe hpo hbk hlt hord
-  exact ⟨v, t, hrd rfl, readCallPlan_regs hI hA hM hsz hps hsc hpe hpo hbk hlt hord hrun,
-    c, plan, hpe, hby, hmem, fun hdis =>
-      (readFrameOfPlan hI hA hM hsz hps hsc hpe hpo hbk hlt hord hlow hdis (Or.inl hrun)).2⟩
 
 variable {Q : ∀ {α : Type}, State → Call α → Prop} {V : Prog → Prop}
   (I : IsaWitness.Forms.Api.Instance Q V) (hI : I.data = IsaWitness.Forms.Export.data)

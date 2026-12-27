@@ -5,6 +5,7 @@ public import CertiFFI.Card.Execution.Release.Export.ProfileOrdered
 
 /-! # User D1167: Full `ProfileOrder` + `CallArgs @FaultArg` for Exclusive (303) & Ordered (315) -/
 
+open IsaWitness.Release.Export.Faults (FaultArg)
 @[expose] public noncomputable section
 open IsaWitness.Release.Export.FormInventory
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Forms

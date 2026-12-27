@@ -4,6 +4,7 @@ public import CertiFFI.Programs.Signer.Function.Runtime.SealWitness.Arch.Tables
 public import CertiFFI.Card.Bridge.Release.Instruction.Translation.TreeDisjoint
 import CertiFFI.Card.Rules.Release.Export.SveV1Closed
 
+open IsaWitness.Release.Export.SveV1Closed (modelFacts_ForArch)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Runtime.Seal.ArchWitness
 variable {bt : ProgramWitness.Boot}

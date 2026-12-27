@@ -15,7 +15,7 @@ the host regime/TGE/IRQ, the fetch configuration at the PC (`cfg0`), backed walk
 
 @[expose] public noncomputable section
 open CertiFFI.Card.Execution.Assumptions
-open CertiFFI.Card.Execution.Assumptions.ChipPremises
+open IsaWitness.Release.Export.Assumptions.ChipPremises
 open CertiFFI.Card.Rules.Release.Export.CycleKeepsUserOk
 open CertiFFI.Card.Rules.Release.Export.S3RebuildStart
 open CertiFFI.Card.Tests.State.W11
@@ -76,11 +76,11 @@ theorem bttNotReset : IsaWitness.Std.UserView.BttNotReset stS.regs := by
   rw [e] at h
   cases h
 
-theorem entryRun : CertiFFI.Card.Rules.Release.Export.S3RebuildStart.EntryRun stS :=
+theorem entryRun : IsaWitness.Release.Export.S3RebuildStart.EntryRun stS :=
   ⟨el, by decide +kernel, by decide +kernel, by decide +kernel, bttNotReset, il⟩
 
-theorem userP : CertiFFI.Card.Rules.Release.Export.CycleKeepsUserOk.userP stS := by
-  unfold CertiFFI.Card.Rules.Release.Export.CycleKeepsUserOk.userP; decide +kernel
+theorem userP : IsaWitness.Release.Export.CycleKeepsUserOk.userP stS := by
+  unfold IsaWitness.Release.Export.CycleKeepsUserOk.userP; decide +kernel
 
 theorem emu : ModelEmulatorOff stS := by unfold ModelEmulatorOff; decide +kernel
 

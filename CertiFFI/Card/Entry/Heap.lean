@@ -8,7 +8,7 @@ Table separation follows from the source's memory backing invariant. -/
 namespace CertiFFI.Card.Entry
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Translate
 set_option autoImplicit false
-attribute [local instance] CertiFFI.Card.Rules.Release.Export.SveV1Closed.modelFacts_ForArch
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch
 
 /-- An address in the page of a successful data-write translation. -/
 def WritablePage (s : State) (p : Nat) : Prop :=
@@ -35,7 +35,7 @@ theorem HeapEdit.descriptor (e : HeapEdit s t) (ram : DataMemoryBacked s)
   unfold pageBase at last first
   omega
 
-attribute [local instance] CertiFFI.Card.Rules.Release.Export.SveV1Closed.arch_ArchFacts_Translate_PropsWalk
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Translate_PropsWalk
 
 theorem HeapEdit.translation (e : HeapEdit s t) (ram : DataMemoryBacked s)
     {x : BitVec 64} {c : Cfg} (cfg : cfgAt s x = some c) (a : Access) :

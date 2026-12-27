@@ -14,6 +14,7 @@ ADD/SUB (immediate) with `Rd = 31` and no `S` writes `SP_EL0` (`add sp, sp, #n`;
 * `addSubImm_hWs`, `addSubImm_hWk` (`Rd = 31`, no `S`): ADD/SUB (immediate)'s write meets them
   with `G = (addSubImmU op x ·).1`.
 -/
+open IsaWitness.Release.Export.SvebM1b (reach_regs)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Rules.Release.Export.KitL1
 open IsaWitness.ModelIface.Model IsaWitness.Forms.Impl IsaWitness.Std.UserView

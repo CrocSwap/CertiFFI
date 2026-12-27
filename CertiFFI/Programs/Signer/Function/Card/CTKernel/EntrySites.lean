@@ -16,7 +16,7 @@ open KitMem
 open CertiFFI.Programs.Signer.Runtime (LaunchRecord)
 open CertiFFI.Programs.Signer.Runtime.EntryCard
 open CertiFFI.Programs.Signer.Function.Card.EcdsaSign (Bytes)
-attribute [local instance] SveV1Closed.step_StepFacts
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts
 set_option autoImplicit false
 set_option maxRecDepth 20000
 

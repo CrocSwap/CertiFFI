@@ -21,6 +21,7 @@ encoding latch. The memory facts move along the cycle's two `TakenInv` hops
 (`SvebCycleTaken.cycle_taken`) with the configuration kept; the register facts along the rebuild
 agreement (`next_agree`).
 -/
+open IsaWitness.Release.Export.Assumptions (ChipPremises)
 @[expose] public noncomputable section
 set_option autoImplicit false
 
@@ -72,9 +73,9 @@ theorem ldp0_post (real : Type) [SailReal real] [SailReal.Laws real] :
       _get_HCR_EL2_Type_TGE (Register.HCR_EL2.get (seeReset t).regs) = 1#1 ∧
       _get_SCR_EL3_Type_IRQ (Register.SCR_EL3.get (seeReset t).regs) = 0#1 ∧
       ChipPremises (seeReset t) ∧ OsMaintainedPremises (seeReset t) ∧
-      S3RebuildStart.EntryRun (seeReset t) ∧ CfgScope (seeReset t) ∧
+      IsaWitness.Release.Export.S3RebuildStart.EntryRun (seeReset t) ∧ CfgScope (seeReset t) ∧
       ModelEmulatorOff (seeReset t) ∧
-      CertiFFI.Card.Rules.Release.Export.CycleKeepsUserOk.userP (seeReset t) ∧
+      IsaWitness.Release.Export.CycleKeepsUserOk.userP (seeReset t) ∧
       (∃ (c : Cfg) (acc : AccessDescriptor), ifetchAcc (seeReset t) = some acc ∧
         InScope (seeReset t) (seeReset t).regs._PC acc c ∧ c.oaBits < 56) ∧
       Register.BTypeNext.get (seeReset t).regs = 0#2 ∧
@@ -97,7 +98,7 @@ theorem ldp0_post (real : Type) [SailReal real] [SailReal.Laws real] :
     haveI : IsaWitness.Cycle.Proof.S3V2Top.Facts IsaWitness.Release.Export.FormInventory.fullInventory :=
       s3V2Facts_of_remaining IsaWitness.Release.Export.FormInventory.fullInstance rfl
     exact rebuild_agree IsaWitness.Export.S4.s4_fetchInstr B.H B.hcs B.hWR B.hRS
-      (CycleKeepsUserSplitPT.runScopePT B.H B.hRS) (CycleKeepsUserSplitPT.retryScopePT B.H B.hRT)
+      (IsaWitness.Release.Export.CycleKeepsUserSplitPT.runScopePT B.H B.hRS) (IsaWitness.Release.Export.CycleKeepsUserSplitPT.retryScopePT B.H B.hRT)
       B.hfetch hav B.hK B.hP hcyc
   obtain ⟨chip, os, run, cs, emu, up⟩ := S3EntryOfFrame.entry_of_frame B hav hcyc
   have hb := readsBacked_taken ti2 c2' (readsBacked_taken ti1 c1 readsBacked)
@@ -128,8 +129,8 @@ theorem ldp0_post (real : Type) [SailReal real] [SailReal.Laws real] :
     ?_, TwoRunCycleKeep.enc_a64 B hav hcyc⟩
   · exact (IsaWitness.Cycle.Proof.User.Translation.read_map_taken ti2 c2').1
       ((IsaWitness.Cycle.Proof.User.Translation.read_map_taken ti1 c1).1 readDescDisjoint)
-  · exact SvebLeafFlags.normalLeaf_of_taken ti2 c2'
-      (SvebLeafFlags.normalLeaf_of_taken ti1 c1 (normalLeaf i hi))
+  · exact IsaWitness.Release.Export.SvebLeafFlags.normalLeaf_of_taken ti2 c2'
+      (IsaWitness.Release.Export.SvebLeafFlags.normalLeaf_of_taken ti1 c1 (normalLeaf i hi))
   · rw [hreg.1]; exact regime
   · rw [show Register.HCR_EL2.get (seeReset t).regs = Register.HCR_EL2.get stS.regs from
       hreg.2.1]

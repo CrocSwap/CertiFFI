@@ -3,6 +3,7 @@ module
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.HistoryFrame
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.EntryTransferSail
 
+open IsaWitness.Release.Export.SveV1Closed (I0 missingSysValid s3V2Top_Facts)
 public section
 namespace CertiFFI.Programs.Signer.Function.Card.LessThanBit.History
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof IsaWitness.Std.Release

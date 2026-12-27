@@ -7,6 +7,9 @@ public import CertiFFI.Programs.Signer.Function.Card.CTKernel.SharedFacts
 instruction in memory. The four bytes lie outside everything that the signer reads or writes, so its
 entry conditions hold as before. -/
 
+open IsaWitness.Release.Export.Assumptions (ChipPremises)
+open IsaWitness.Release.Export.CycleKeepsUserOk (userP)
+open IsaWitness.Release.Export.S3RebuildStart (EntryRun)
 @[expose] public noncomputable section
 
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof IsaWitness.Std.UserView
@@ -22,7 +25,7 @@ set_option autoImplicit false
 open CertiFFI.Programs.Signer.Runtime.Seal.ProgramWitness
 open CertiFFI.Programs.Signer.Runtime.SealWitness.Path
 namespace CertiFFI.Programs.Signer.Runtime.EntryCard.Interrupted.CtSign
-attribute [local instance] SveV1Closed.missingSysValid SveV1Closed.step_StepFacts
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.missingSysValid IsaWitness.Release.Export.SveV1Closed.step_StepFacts
 
 open Forms.LogicalShift S3RebuildStart CycleKeepsUserOk
 
@@ -66,10 +69,10 @@ theorem facts {s t : State} (h : CertiFFI.Card.Entry.Facts s) (m : Interrupted.S
     ⟨run.el0, run.aarch64, chip.noAArch32Above, chip.securityEncoding, chip.aa64el0, chip.census.pmuCounters⟩
   have off : Debug.Off t := by
     obtain ⟨wv, hw, hde, tda, st⟩ := h.os.debugOff.noHalt.edscr
-    have ew := CertiFFI.Card.Rules.Release.Export.CycleKeepsUser.answers_unique hw
+    have ew := IsaWitness.Release.Export.CycleKeepsUser.answers_unique hw
       (IsaWitness.Std.Debug.edscr_answers s)
     have eB : Exception.edscrB t.regs = Exception.edscrB s.regs := by rw [m.regs]
-    have e0 := CertiFFI.Card.Rules.Release.Export.CycleKeepsUser.answers_unique h.os.debugOff.noHalt.edeccr
+    have e0 := IsaWitness.Release.Export.CycleKeepsUser.answers_unique h.os.debugOff.noHalt.edeccr
       (IsaWitness.Std.Debug.edeccr_answers s)
     have hecc := IsaWitness.Std.Debug.edeccr_answers t
     rw [m.regs, show BitVec.slice (Register.OSECCR_EL1.get s.regs) 0 32 = 0#32 from e0.symm] at hecc

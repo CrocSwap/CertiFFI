@@ -14,7 +14,7 @@ open IsaWitness.Release.Export.FormInventory
 open Sail ArmFull ArmFull.Functions
 open IsaWitness.ModelIface.Model
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof IsaWitness.Std.UserView
-open CertiFFI.Card.Execution.Proof.Faults IsaWitness.ModelIface.Step.S3SysRegDispatch
+open IsaWitness.ModelIface.Step.S3SysRegDispatch
 open IsaWitness.Release.Export.FormInventory CertiFFI.Card.Execution.Release.Export.Retry
 
 namespace CertiFFI.Card.Execution.Release.Export.SysErrorCalls

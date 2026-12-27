@@ -2,6 +2,8 @@
 module
 public import CertiFFI.Card.Execution.Release.Export.CheckedFpImm
 
+open IsaWitness.Release.Export.Faults (FaultOrder)
+open IsaWitness.Release.Export.Faults.FaultOrder (decode)
 @[expose] public noncomputable section
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Forms
 open IsaWitness.Forms.Impl IsaWitness.Forms.Impl.SimdControlFacts
@@ -33,7 +35,7 @@ theorem FaultOrder.pairSpec {F : Type} {wide : F → Bool} (selected : (x : F) �
     FaultOrder ((VectorArithmetic.PairSpec.exec selected dst width sites value reads).prog x) := by
   simp only [VectorArithmetic.PairSpec.exec]
   split
-  · exact FaultOrder.fail
-  · apply FaultOrder.vector
+  · exact IsaWitness.Release.Export.Faults.FaultOrder.fail
+  · apply IsaWitness.Release.Export.Faults.FaultOrder.vector
 
 end CertiFFI.Card.Execution.Release.Export.Faults

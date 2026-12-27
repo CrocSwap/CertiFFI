@@ -9,6 +9,7 @@ Automatically discharges `Cursor.advance` low-half and code-disjointness side co
 `Env.Safe`, so each instruction template (register op, load, store, branch, call) and each
 SESE RC diamond (`IncDiamond` / `DecDiamond`) is a small, uniform wrapper. -/
 
+open IsaWitness.Release.Export.KitMem (InFoot)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Walk.Region
 open OSWitness.Machine OSWitness.Contract OSWitness.Linux OSWitness.Deploy
@@ -18,16 +19,16 @@ open CertiFFI.Card.Rules.Release.Export
 open KitMem S3RebuildCfg SvebM1b CycleKeepsUser
 open CertiFFI.Card.Walk.Site (el0ReadByte_seeReset)
 set_option autoImplicit false
-attribute [local instance] SveV1Closed.modelFacts_Model_LocFrame_Restore SveV1Closed.step_StepFacts
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_Model_LocFrame_Restore IsaWitness.Release.Export.SveV1Closed.step_StepFacts
 
 theorem Env.Safe.half {E : Env} (good : E.Safe) {p : BitVec 64} {w : BitVec 32} (h : E.code p w) :
     p.getLsbD 55 = false :=
-  (Untagged.of_lt (by have e := good.low p w h; omega)).low
+  (CertiFFI.Card.Rules.Release.Export.KitMem.Untagged.of_lt (by have e := good.low p w h; omega)).low
 
 theorem Env.Safe.codeByteLow {E : Env} (good : E.Safe) {p : BitVec 64} {w : BitVec 32}
     (h : E.code p w) {i : Nat} (hi : i < 4) :
     (p + BitVec.ofNat 64 i).getLsbD 55 = false := by
-  refine (Untagged.of_lt ?_).low
+  refine (CertiFFI.Card.Rules.Release.Export.KitMem.Untagged.of_lt ?_).low
   have e := good.low p w h
   rw [BitVec.toNat_add, BitVec.toNat_ofNat]
   omega

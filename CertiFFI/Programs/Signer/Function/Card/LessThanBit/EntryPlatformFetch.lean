@@ -10,6 +10,8 @@ import CertiFFI.Card.Bridge.ModelIface.Core.Export.ModelFactsAdd
 import CertiFFI.Card.Bridge.ModelIface.Arch.Export.ArchFacts
 import CertiFFI.Card.Execution.Cycle.Export.MemFetchAsync
 
+open IsaWitness.Release.Export.Proof.Translation (WalkBytesKept)
+open IsaWitness.Release.Export.SveV1Closed (arch_ArchFacts_Translate modelFacts_ForArch step_S3ExecChain step_S3MemHelpers)
 public section
 namespace CertiFFI.Programs.Signer.Function.Card.LessThanBit.EntryPlatformEndpoint
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.UserView
@@ -40,7 +42,7 @@ theorem fetchAtPre {O : OSContract} {D : DeploymentConstraints O} {tid : O.Tid}
     rw [fetch, Option.map_some] at h
     exact Option.some.inj h
   have bytes : WalkBytesKept (seeReset a) (seeReset b) (seeReset a).regs._PC acc c := by
-    unfold CertiFFI.Card.Execution.Proof.Translation.WalkBytesKept
+    unfold IsaWitness.Release.Export.Proof.Translation.WalkBytesKept
     rw [access]
     exact kept c scope.cfg
   have walk := CertiFFI.Card.Execution.Cycle.Export.MemFetchAsync.walk bytes
@@ -48,7 +50,7 @@ theorem fetchAtPre {O : OSContract} {D : DeploymentConstraints O} {tid : O.Tid}
   have pc : (seeReset b).regs._PC = (seeReset a).regs._PC := by
     obtain ⟨_, reset⟩ := pend
     rw [reset]; rfl
-  have noReset : CertiFFI.Card.Rules.Release.Export.S3RebuildStart.EntryRun (seeReset a) := prior.run
+  have noReset : IsaWitness.Release.Export.S3RebuildStart.EntryRun (seeReset a) := prior.run
   have exec : CycleExecReady (seeReset b) :=
     ⟨⟨ready.ready.cfg.debugOff, ⟨ready.ready.el0, ready.ready.aarch64, ready.ready.noAArch32Above,
       ready.ready.securityEncoding, ready.ready.aa64el0, ready.ready.census.pmuCounters⟩,

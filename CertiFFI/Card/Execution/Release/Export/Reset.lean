@@ -9,6 +9,8 @@ public import CertiFFI.Card.Execution.Proof.Entry.ResetRun
 public import IsaWitness.ModelIface.Step.Export.UserResetFetch
 
 public noncomputable section
+open IsaWitness.Release.Export.Assumptions (RunPremises)
+open IsaWitness.Release.Export.Proof.Entry (RunStatePremises)
 open CertiFFI.Card.Execution.Assumptions
 open CertiFFI.Card.Execution.Proof.Entry
 open IsaWitness.ModelIface.Model

@@ -2,6 +2,7 @@
 module
 public import CertiFFI.Card.Execution.Release.Export.FaultVectorKit
 
+open IsaWitness.Release.Export.Faults (CheckedFaults)
 @[expose] public noncomputable section
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Forms
 open IsaWitness.Forms.Impl IsaWitness.Forms.Impl.SimdControlFacts
@@ -42,83 +43,83 @@ def formsVectorPairs : List Form :=
 
 theorem checkedVectorPairs : CheckedFaults formsVectorPairs := by
   refine
-    CheckedFaults.of_data VectorArithmetic.Uadalp.data rfl ?_ <|
-    CheckedFaults.of_data VectorArithmetic.Uaddlv.data rfl ?_ <|
-    CheckedFaults.of_data VectorArithmetic.SmlalVector.data rfl ?_ <|
-    CheckedFaults.of_data VectorArithmetic.SmlslVector.data rfl ?_ <|
-    CheckedFaults.of_data VectorArithmetic.UmlalVector.data rfl ?_ <|
-    CheckedFaults.of_data VectorArithmetic.UmlslVector.data rfl ?_ <|
-    CheckedFaults.of_data VectorArithmetic.Saddl.data rfl ?_ <|
-    CheckedFaults.of_data VectorArithmetic.Uaddw.data rfl ?_ <|
-    CheckedFaults.of_data VectorArithmetic.Ssubl.data rfl ?_ <|
-    CheckedFaults.of_data VectorArithmetic.Uaddl.data rfl ?_ <|
-    CheckedFaults.of_data VectorArithmetic.Usubl.data rfl ?_ <|
-    CheckedFaults.of_data VectorArithmetic.Saddw.data rfl ?_ <|
-    CheckedFaults.of_data VectorArithmetic.Ssubw.data rfl ?_ <|
-    CheckedFaults.of_data VectorArithmetic.Usubw.data rfl ?_ <|
-    CheckedFaults.of_data VectorArithmetic.Cmhs.data rfl ?_ <|
-    CheckedFaults.of_data VectorArithmetic.SabaVector.data rfl ?_ <|
-    CheckedFaults.of_data VectorArithmetic.SabdVector.data rfl ?_ <|
-    CheckedFaults.of_data VectorArithmetic.UabaVector.data rfl ?_ <|
-    CheckedFaults.of_data VectorArithmetic.UabdVector.data rfl ?_ <|
-    CheckedFaults.of_data VectorArithmetic.SmullVector.data rfl ?_ <|
-    CheckedFaults.of_data VectorArithmetic.UmullVector.data rfl ?_ <|
-    CheckedFaults.of_data VectorArithmetic.Sminv.data rfl ?_ <|
-    CheckedFaults.of_data VectorArithmetic.Umaxp.data rfl ?_ <|
-    CheckedFaults.of_data VectorArithmetic.CmeqZero.data rfl ?_ <|
-    CheckedFaults.of_data VectorArithmetic.AddpScalar.data rfl ?_ <|
-    CheckedFaults.of_data VectorArithmetic.Shll.data rfl ?_ <|
-    CheckedFaults.of_data VectorArithmetic.ShaddVector.data rfl ?_ <|
-    CheckedFaults.of_data VectorArithmetic.UhaddVector.data rfl ?_ <|
-    CheckedFaults.of_data VectorArithmetic.ShsubVector.data rfl ?_ <|
-    CheckedFaults.of_data VectorArithmetic.UhsubVector.data rfl ?_ <|
-    CheckedFaults.of_data VectorArithmetic.SrhaddVector.data rfl ?_ <|
-    CheckedFaults.of_data VectorArithmetic.UrhaddVector.data rfl ?_ <|
-    CheckedFaults.of_data VectorArithmetic.SmaxVector.data rfl ?_ <|
-    CheckedFaults.of_data VectorArithmetic.SminVector.data rfl ?_ <|
-    CheckedFaults.of_data VectorArithmetic.UmaxVector.data rfl ?_ <|
-    CheckedFaults.of_data VectorArithmetic.UminVector.data rfl ?_ <|
-    CheckedFaults.of_data VectorArithmetic.Xtn.data rfl ?_ <|
-    CheckedFaults.of_data VectorArithmetic.Sshll.data rfl ?_ <|
-    CheckedFaults.of_data VectorArithmetic.Uaddlp.data rfl ?_ <|
-    CheckedFaults.of_data VectorArithmetic.AddpVector.data rfl ?_ <|
-    CheckedFaults.of_data VectorArithmetic.MulVector.data rfl ?_ <|
-    CheckedFaults.of_data VectorArithmetic.PmulVector.data rfl ?_ <|
-    CheckedFaults.of_data VectorArithmetic.Saddlp.data rfl ?_ <|
-    CheckedFaults.of_data VectorArithmetic.Ushl.data rfl ?_ <|
-    CheckedFaults.of_data VectorArithmetic.Smaxv.data rfl ?_ <|
-    CheckedFaults.of_data VectorArithmetic.Uminv.data rfl ?_ <|
-    CheckedFaults.of_data VectorArithmetic.Saddlv.data rfl ?_ <|
-    CheckedFaults.of_data VectorArithmetic.Uminp.data rfl ?_ <|
-    CheckedFaults.of_data VectorArithmetic.Addv.data rfl ?_ <|
-    CheckedFaults.of_data VectorArithmetic.Cmhi.data rfl ?_ <|
-    CheckedFaults.of_data VectorArithmetic.Smaxp.data rfl ?_ <|
-    CheckedFaults.of_data VectorArithmetic.SabalVector.data rfl ?_ <|
-    CheckedFaults.of_data VectorArithmetic.SabdlVector.data rfl ?_ <|
-    CheckedFaults.of_data VectorArithmetic.UabalVector.data rfl ?_ <|
-    CheckedFaults.of_data VectorArithmetic.UabdlVector.data rfl ?_ <|
-    CheckedFaults.of_data VectorArithmetic.CmeqReg.data rfl ?_ <|
-    CheckedFaults.of_data VectorArithmetic.Sminp.data rfl ?_ <|
-    CheckedFaults.of_data VectorArithmetic.Sadalp.data rfl ?_ <|
-    CheckedFaults.of_data VectorArithmetic.Umaxv.data rfl ?_ <|
-    CheckedFaults.of_data VectorArithmetic.CmltZero.data rfl ?_ <|
-    CheckedFaults.of_data VectorArithmetic.Addhn.data rfl ?_ <|
-    CheckedFaults.of_data VectorArithmetic.Raddhn.data rfl ?_ <|
-    CheckedFaults.of_data VectorArithmetic.Rsubhn.data rfl ?_ <|
-    CheckedFaults.of_data VectorArithmetic.Subhn.data rfl ?_ <|
-    CheckedFaults.of_data VectorArithmetic.Ushll.data rfl ?_ <|
-    CheckedFaults.of_data VectorArithmetic.ShlVector.data rfl ?_ <|
-    CheckedFaults.of_data VectorArithmetic.CmgeZero.data rfl ?_ <|
-    CheckedFaults.of_data VectorArithmetic.MlaVector.data rfl ?_ <|
-    CheckedFaults.of_data VectorArithmetic.MlsVector.data rfl ?_ <|
-    CheckedFaults.of_data VectorArithmetic.Shrn.data rfl ?_ <|
-    CheckedFaults.nil
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data VectorArithmetic.Uadalp.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data VectorArithmetic.Uaddlv.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data VectorArithmetic.SmlalVector.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data VectorArithmetic.SmlslVector.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data VectorArithmetic.UmlalVector.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data VectorArithmetic.UmlslVector.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data VectorArithmetic.Saddl.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data VectorArithmetic.Uaddw.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data VectorArithmetic.Ssubl.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data VectorArithmetic.Uaddl.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data VectorArithmetic.Usubl.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data VectorArithmetic.Saddw.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data VectorArithmetic.Ssubw.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data VectorArithmetic.Usubw.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data VectorArithmetic.Cmhs.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data VectorArithmetic.SabaVector.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data VectorArithmetic.SabdVector.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data VectorArithmetic.UabaVector.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data VectorArithmetic.UabdVector.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data VectorArithmetic.SmullVector.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data VectorArithmetic.UmullVector.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data VectorArithmetic.Sminv.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data VectorArithmetic.Umaxp.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data VectorArithmetic.CmeqZero.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data VectorArithmetic.AddpScalar.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data VectorArithmetic.Shll.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data VectorArithmetic.ShaddVector.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data VectorArithmetic.UhaddVector.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data VectorArithmetic.ShsubVector.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data VectorArithmetic.UhsubVector.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data VectorArithmetic.SrhaddVector.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data VectorArithmetic.UrhaddVector.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data VectorArithmetic.SmaxVector.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data VectorArithmetic.SminVector.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data VectorArithmetic.UmaxVector.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data VectorArithmetic.UminVector.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data VectorArithmetic.Xtn.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data VectorArithmetic.Sshll.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data VectorArithmetic.Uaddlp.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data VectorArithmetic.AddpVector.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data VectorArithmetic.MulVector.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data VectorArithmetic.PmulVector.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data VectorArithmetic.Saddlp.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data VectorArithmetic.Ushl.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data VectorArithmetic.Smaxv.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data VectorArithmetic.Uminv.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data VectorArithmetic.Saddlv.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data VectorArithmetic.Uminp.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data VectorArithmetic.Addv.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data VectorArithmetic.Cmhi.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data VectorArithmetic.Smaxp.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data VectorArithmetic.SabalVector.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data VectorArithmetic.SabdlVector.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data VectorArithmetic.UabalVector.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data VectorArithmetic.UabdlVector.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data VectorArithmetic.CmeqReg.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data VectorArithmetic.Sminp.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data VectorArithmetic.Sadalp.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data VectorArithmetic.Umaxv.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data VectorArithmetic.CmltZero.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data VectorArithmetic.Addhn.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data VectorArithmetic.Raddhn.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data VectorArithmetic.Rsubhn.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data VectorArithmetic.Subhn.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data VectorArithmetic.Ushll.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data VectorArithmetic.ShlVector.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data VectorArithmetic.CmgeZero.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data VectorArithmetic.MlaVector.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data VectorArithmetic.MlsVector.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data VectorArithmetic.Shrn.data rfl ?_ <|
+    IsaWitness.Release.Export.Faults.CheckedFaults.nil
   all_goals
     refine ⟨by decide +kernel, ?_⟩
-    first | apply FaultOrder.cases | apply FaultOrder.fieldCases
+    first | apply IsaWitness.Release.Export.Faults.FaultOrder.cases | apply CertiFFI.Card.Execution.Release.Export.Faults.FaultOrder.fieldCases
     intro x
     first
-    | apply FaultOrder.pairSpec
+    | apply CertiFFI.Card.Execution.Release.Export.Faults.FaultOrder.pairSpec
     | apply FaultOrder.vector
     | exact FaultOrder.guarded (FaultOrder.vector _ _ _) FaultOrder.fail
 

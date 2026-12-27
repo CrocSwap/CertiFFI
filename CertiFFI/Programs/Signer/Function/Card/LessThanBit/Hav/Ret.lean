@@ -4,6 +4,8 @@ public import CertiFFI.Card.Rules.Release.Export.SvebRetAvoid
 
 /-! **`hav` at the return word** (index 34): `SvebM1b.formAvoidsOkPL_ret`. Split from `Hav` (Doug D2451: every module under C-time 60 s). -/
 
+open IsaWitness.Release.Export.CycleKeepsUserSplitPL (userPcall)
+open IsaWitness.Release.Export.CycleKeepsUserSplitPT (scallPT)
 @[expose] public section
 namespace CertiFFI.Programs.Signer.Function.Card.LessThanBit.Hav
 open Sail ArmFull IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof

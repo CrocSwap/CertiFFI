@@ -17,9 +17,9 @@ The instruction latch and pending type each need independent initialization. -/
 theorem initial {s : State} (matched : MatchesChipFull gb10 s.regs)
     (last : ThisInstrA64 s.regs) (pending : Register.BTypeNext.get s.regs = 0#2)
     (el : s.regs.PSTATE.EL = 0#2) (width : s.regs.PSTATE.nRW = 0#1)
-    (user : CycleKeepsUserOk.userP (seeReset s)) (branch : BttNotReset s.regs)
+    (user : IsaWitness.Release.Export.CycleKeepsUserOk.userP (seeReset s)) (branch : BttNotReset s.regs)
     (legal : (userSide s).regs.il = 0#1) :
-    S3RebuildStart.EntryRun (seeReset s) ∧
+    IsaWitness.Release.Export.S3RebuildStart.EntryRun (seeReset s) ∧
       Register.BTypeNext.get (seeReset s).regs = 0#2 ∧ s.regs.«__ThisInstrEnc» ≠ .__T16 :=
   ⟨(run_iff el width user).mpr ⟨branch, legal⟩, pending, (EntryA64.initialized s matched last).2.2⟩
 

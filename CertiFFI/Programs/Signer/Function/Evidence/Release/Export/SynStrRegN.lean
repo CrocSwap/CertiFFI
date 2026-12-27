@@ -10,6 +10,7 @@ W2 = -2 with X2's upper half nonzero: sxtw must sign-extend W2 and ignore the up
 -/
 
 
+open IsaWitness.Release.Export.Assumptions (ChipPremises)
 @[expose] public noncomputable section
 set_option autoImplicit false
 namespace CertiFFI.Programs.Signer.Function.Evidence.Release.Export.SynStrRegN
@@ -43,9 +44,9 @@ theorem chip : ChipPremises stS := @SynCore.chip inputs
 theorem maintained : OsMaintainedPremises stS := @SynCore.maintained inputs
 theorem cfgScope : CfgScope stS := @SynCore.cfgScope inputs
 theorem seeReset_stS : seeReset stS = stS := @SynCore.seeReset_stS inputs
-theorem entryRun : CertiFFI.Card.Rules.Release.Export.S3RebuildStart.EntryRun stS :=
+theorem entryRun : IsaWitness.Release.Export.S3RebuildStart.EntryRun stS :=
   @SynCore.entryRun inputs
-theorem userP : CertiFFI.Card.Rules.Release.Export.CycleKeepsUserOk.userP stS := @SynCore.userP inputs
+theorem userP : IsaWitness.Release.Export.CycleKeepsUserOk.userP stS := @SynCore.userP inputs
 theorem emu : ModelEmulatorOff stS := @SynCore.emu inputs
 theorem cfg0 : ∃ (c : Translate.Cfg) (acc : AccessDescriptor), ifetchAcc stS = some acc ∧
     Translate.InScope stS stS.regs._PC acc c ∧ c.oaBits < 56 :=

@@ -37,6 +37,10 @@ the code (PA `0x20080 …`). `CodePAs` is byte-level, so the witness is valid, b
 model-level layout. D-CT0LAYOUT excludes code-page sharing. The same limitation applies to
 the paired model, as `distinct_controls` shows for all 140 code bytes. -/
 
+open IsaWitness.Release.Export.CycleKeepsUserSplitPL (userPcall)
+open IsaWitness.Release.Export.CycleKeepsUserSplitPT (scallPT)
+open IsaWitness.Release.Export.S3Rebuild (Start)
+open IsaWitness.Release.Export.SveV1Closed (I0)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.Card.LessThanBit.CT0EntryWitness
 open CertiFFI.Card.Rules.Std.Cycle
@@ -45,43 +49,43 @@ open CertiFFI.Programs.Signer.Function.Card.LessThanBit
 open CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbSealWitness (stS)
 open CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbSealWitnessCT0
 
-attribute [local instance] CertiFFI.Card.Rules.Release.Export.SveV1Closed.missingSysValid
-attribute [local instance] CertiFFI.Card.Rules.Release.Export.SveV1Closed.s3V2Top_Facts
-attribute [local instance] CertiFFI.Card.Rules.Release.Export.SveV1Closed.modelFacts_ForArch
-attribute [local instance] CertiFFI.Card.Rules.Release.Export.SveV1Closed.modelFacts_Kit_Memory_Security
-attribute [local instance] CertiFFI.Card.Rules.Release.Export.SveV1Closed.arch_ArchFacts_Translate
-attribute [local instance] CertiFFI.Card.Rules.Release.Export.SveV1Closed.arch_ArchFacts_Translate_PropsWalk
-attribute [local instance] CertiFFI.Card.Rules.Release.Export.SveV1Closed.arch_ArchFacts_Fetch_FetchWord
-attribute [local instance] CertiFFI.Card.Rules.Release.Export.SveV1Closed.step_S3ExecSet
-attribute [local instance] CertiFFI.Card.Rules.Release.Export.SveV1Closed.step_S3ExecChain
-attribute [local instance] CertiFFI.Card.Rules.Release.Export.SveV1Closed.step_S3MemHelpers
-attribute [local instance] CertiFFI.Card.Rules.Release.Export.SveV1Closed.arch_S3Fetch
-attribute [local instance] CertiFFI.Card.Rules.Release.Export.SveV1Closed.modelFacts_Add_PairReads
-attribute [local instance] CertiFFI.Card.Rules.Release.Export.SveV1Closed.arch_ArchFacts_Translate_L2_TopAddr
-attribute [local instance] CertiFFI.Card.Rules.Release.Export.SveV1Closed.arch_ArchFacts_Translate_L2_TopFull
-attribute [local instance] CertiFFI.Card.Rules.Release.Export.SveV1Closed.arch_ArchFacts_Translate_L2_TopFrame
-attribute [local instance] CertiFFI.Card.Rules.Release.Export.SveV1Closed.arch_ArchFacts_Translate_WpDet
-attribute [local instance] CertiFFI.Card.Rules.Release.Export.SveV1Closed.arch_ArchFacts_Translate_L2_Loop
-attribute [local instance] CertiFFI.Card.Rules.Release.Export.SveV1Closed.arch_ArchFacts_Translate_L2_Pre
-attribute [local instance] CertiFFI.Card.Rules.Release.Export.SveV1Closed.arch_ArchFacts_Translate_L2_AFDB
-attribute [local instance] CertiFFI.Card.Rules.Release.Export.SveV1Closed.arch_ArchFacts_Translate_L2_Igp
-attribute [local instance] CertiFFI.Card.Rules.Release.Export.SveV1Closed.arch_ArchFacts_Translate_L2_S1Top
-attribute [local instance] CertiFFI.Card.Rules.Release.Export.SveV1Closed.arch_ArchFacts_Translate_L2_Tail
-attribute [local instance] CertiFFI.Card.Rules.Release.Export.SveV1Closed.arch_ArchFacts_Fetch_FetchTransport
-attribute [local instance] CertiFFI.Card.Rules.Release.Export.SveV1Closed.arch_ArchFacts_Fetch_FetchControl
-attribute [local instance] CertiFFI.Card.Rules.Release.Export.SveV1Closed.s3V2Top_Leaves
-attribute [local instance] CertiFFI.Card.Rules.Release.Export.SveV1Closed.arch_ArchFacts_Exception_RestoreAlg
-attribute [local instance] CertiFFI.Card.Rules.Release.Export.SveV1Closed.arch_ArchFacts_Exception_RestoreCompose
-attribute [local instance] CertiFFI.Card.Rules.Release.Export.SveV1Closed.arch_ArchFacts_Exception_RestoreComposeMono
-attribute [local instance] CertiFFI.Card.Rules.Release.Export.SveV1Closed.modelFacts_Model_EndOfDecode
-attribute [local instance] CertiFFI.Card.Rules.Release.Export.SveV1Closed.arch_ArchFacts_Debug_Off_Pmu
-attribute [local instance] CertiFFI.Card.Rules.Release.Export.SveV1Closed.step_UserEndFrame
-attribute [local instance] CertiFFI.Card.Rules.Release.Export.SveV1Closed.modelFacts_Model_LocFrame_Restore
-attribute [local instance] CertiFFI.Card.Rules.Release.Export.SveV1Closed.step_S3Undef
-attribute [local instance] CertiFFI.Card.Rules.Release.Export.SveV1Closed.arch_S3ProfileOff
-attribute [local instance] CertiFFI.Card.Rules.Release.Export.SveV1Closed.arch_S3Interrupt
-attribute [local instance] CertiFFI.Card.Rules.Release.Export.SveV1Closed.step_S3SyncEnd
-attribute [local instance] CertiFFI.Card.Rules.Release.Export.SveV1Closed.step_StepFacts
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.missingSysValid
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.s3V2Top_Facts
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_Kit_Memory_Security
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Translate
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Translate_PropsWalk
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Fetch_FetchWord
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_S3ExecSet
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_S3ExecChain
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_S3MemHelpers
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_S3Fetch
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_Add_PairReads
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Translate_L2_TopAddr
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Translate_L2_TopFull
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Translate_L2_TopFrame
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Translate_WpDet
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Translate_L2_Loop
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Translate_L2_Pre
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Translate_L2_AFDB
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Translate_L2_Igp
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Translate_L2_S1Top
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Translate_L2_Tail
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Fetch_FetchTransport
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Fetch_FetchControl
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.s3V2Top_Leaves
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Exception_RestoreAlg
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Exception_RestoreCompose
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Exception_RestoreComposeMono
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_Model_EndOfDecode
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Debug_Off_Pmu
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_UserEndFrame
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_Model_LocFrame_Restore
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_S3Undef
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_S3ProfileOff
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_S3Interrupt
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_S3SyncEnd
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts
 attribute [local instance] CertiFFI.Card.Rules.Release.Export.SveV1Closed.arch_ArchFacts_Debug_Config
 attribute [local instance] CertiFFI.Card.Rules.Release.Export.SveV1Closed.arch_ArchFacts_Exception_AbortHandoff_Part1
 attribute [local instance] CertiFFI.Card.Rules.Release.Export.SveV1Closed.arch_ArchFacts_Exception_EntryCatchRuns
@@ -91,7 +95,7 @@ attribute [local instance] CertiFFI.Card.Rules.Release.Export.SveV1Closed.arch_A
 attribute [local instance] CertiFFI.Card.Rules.Release.Export.SveV1Closed.arch_Fetch_Receipt_Lo32_Open
 attribute [local instance] CertiFFI.Card.Rules.Release.Export.SveV1Closed.modelFacts_Model_Regime
 attribute [local instance] CertiFFI.Card.Rules.Release.Export.SveV1Closed.modelFacts_Model_SimdAccess
-attribute [local instance] CertiFFI.Card.Rules.Release.Export.SveV1Closed.arch_ArchFacts_Open_Translate_IgpCongr
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Open_Translate_IgpCongr
 
 theorem limb_stS : ∀ i, i < 32 → ∀ c, Translate.cfgAt stS (0#64 + 8 + BitVec.ofNat 64 i) = some c →
     ∀ q u, Translate.okResult (Translate.translate c (Translate.memOf stS)
@@ -125,25 +129,26 @@ theorem walkBase_stS : WalkBase stS.regs stS := by
 /-- **Condition (A) at the joint witness** (reviewer-2 MED-1): every hypothesis of `condA` holds at
 `stS` for `secW` and `stS.regs`, so its conclusion does. -/
 theorem condA_witness :
-    CardEntryC CertiFFI.Card.Rules.Release.Export.SveV1Closed.I0 CertiFFI.Card.Rules.Release.Export.SveV1Closed.hI0
+    CardEntryC IsaWitness.Release.Export.SveV1Closed.I0 CertiFFI.Card.Rules.Release.Export.SveV1Closed.hI0
       (real := Rat) 0x80#64 0#64 0#64 secW stS ∧
     LtbScope 0x80#64 0#64 0#64 secW stS.regs 0 stS :=
-  CT0EntryBridge.condA (I := CertiFFI.Card.Rules.Release.Export.SveV1Closed.I0)
+  CT0EntryBridge.condA (I := IsaWitness.Release.Export.SveV1Closed.I0)
     (hI := CertiFFI.Card.Rules.Release.Export.SveV1Closed.hI0) (real := Rat)
     (hCL := IsaWitness.Export.C2.cfgAtControlLocal) (hS4 := IsaWitness.Export.S4.s4_fetchInstr)
     (hP := ⟨IsaWitness.Export.CallNoSee.primNoSee_call
       IsaWitness.ModelIface.Step.Export.ModelCallsNoSee.modelCallsNoSee⟩)
     (hClean := CertiFFI.Card.Rules.Release.Export.CanonDraws.canon_seeClean
-      (I := CertiFFI.Card.Rules.Release.Export.SveV1Closed.I0)
+      (I := IsaWitness.Release.Export.SveV1Closed.I0)
       (hI := CertiFFI.Card.Rules.Release.Export.SveV1Closed.hI0))
     (hDraws := CertiFFI.Card.Rules.Release.Export.CanonDraws.canon_drawsSafe
-      (I := CertiFFI.Card.Rules.Release.Export.SveV1Closed.I0)
+      (I := IsaWitness.Release.Export.SveV1Closed.I0)
       (hI := CertiFFI.Card.Rules.Release.Export.SveV1Closed.hI0) Rat)
     _ _ _ _ _ _ _ _ _ _ _ _ _ imgW secW stS.regs stS
     cardEntryU_stS cardEntryS_stS CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbSealWitness.el
     limb_stS limb_stS codePAs_stS tables_stS (by decide) (by decide) quietPend_stS walkBase_stS
 
-open CertiFFI.Card.Rules.Release.Export.SveV1Closed (I0 hI0)
+open CertiFFI.Card.Rules.Release.Export.SveV1Closed (hI0)
+open IsaWitness.Release.Export.SveV1Closed (I0)
 open CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbCt0Witness (stK secK)
 
 /-- Apply condition A at both of the distinct-object model starts. Their
@@ -202,9 +207,9 @@ theorem ct0C_witness :
     ∃ (base pa pb : BitVec 64) (sec : Nat → Prop) (r0 : ArmFull.Regs), True ∧
       ∃ (s s' t : State)
         (_ : IsaWitness.Std.TwoRun.SLow (ltbLab base pa pb sec r0 0) s s')
-        (_ : CardEntryC CertiFFI.Card.Rules.Release.Export.SveV1Closed.I0
+        (_ : CardEntryC IsaWitness.Release.Export.SveV1Closed.I0
           CertiFFI.Card.Rules.Release.Export.SveV1Closed.hI0 (real := Rat) base pa pb sec s)
-        (_ : CardEntryC CertiFFI.Card.Rules.Release.Export.SveV1Closed.I0
+        (_ : CardEntryC IsaWitness.Release.Export.SveV1Closed.I0
           CertiFFI.Card.Rules.Release.Export.SveV1Closed.hI0 (real := Rat) base pa pb sec s')
         (_ : IsaWitness.Std.Leak.UserContentRegsEq s.regs s'.regs)
         (_ : RunG (UserCycle Rat Words.invNoLs64) 35 s t) (t' : State),
@@ -213,7 +218,7 @@ theorem ct0C_witness :
           t.regs._PC = s.regs.gpr[30] ∧ t'.regs._PC = t.regs._PC ∧
           IsaWitness.Std.TwoRun.Low (ltbLab base pa pb sec r0 35).lab t t' := by
   obtain ⟨hLow, hU, ⟨t, hR, -⟩, -⟩ := CT0Run.ct0_runs_discharged
-    (I := CertiFFI.Card.Rules.Release.Export.SveV1Closed.I0)
+    (I := IsaWitness.Release.Export.SveV1Closed.I0)
     (hI := CertiFFI.Card.Rules.Release.Export.SveV1Closed.hI0) (real := Rat)
   have pair := CT0EntryBridge.condA_pair I0 hI0 (real := Rat)
     CT0WF.cfgAtControlLocal CT0WF.s4_fetchInstr CT0WF.primNoSee
@@ -236,14 +241,14 @@ open IsaWitness.Std.Cycle.InstrFrame IsaWitness.Std.Cycle.Proof IsaWitness.Std.R
 /-- Joint input to EntryTransfer.after_cycle at the first cycle of the distinct-operand
 model run. The witness uses the code page for the data and does not supply D-CT0LAYOUT. -/
 theorem first_cycle_input :
-    CardEntryC SveV1Closed.I0 SveV1Closed.hI0 (real := Rat) 0x80#64 0#64 0x40#64 secK (stK true) ∧
+    CardEntryC IsaWitness.Release.Export.SveV1Closed.I0 SveV1Closed.hI0 (real := Rat) 0x80#64 0#64 0x40#64 secK (stK true) ∧
     ∃ c acc sF t, Start Rat Words.invNoLs64 (stK true) c acc (words 0) sF ∧
       FormAvoidsOkPL @scallPT userPcall Words.invNoLs64 rebuildAvoid (words 0) ∧
       UserCycle Rat Words.invNoLs64 (stK true) t := by
   obtain ⟨-, entry, -, -, ⟨_, run⟩, -⟩ := CT0Run.ct0C_nonvacuous
-    (I := SveV1Closed.I0) (hI := SveV1Closed.hI0) (real := Rat)
+    (I := IsaWitness.Release.Export.SveV1Closed.I0) (hI := SveV1Closed.hI0) (real := Rat)
   obtain ⟨_, _, _, _, _, _, _, _, _, -, -, -, -, inv, -⟩ := entry.1
-  obtain ⟨c, acc, sF, start⟩ := start_of_ready SveV1Closed.I0 SveV1Closed.hI0
+  obtain ⟨c, acc, sF, start⟩ := start_of_ready IsaWitness.Release.Export.SveV1Closed.I0 SveV1Closed.hI0
     Words.invNoLs64 _ _ _ _ _ _ _ _ 0 (stK true) inv.2
   cases run with
   | succ step _ =>

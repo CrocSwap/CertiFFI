@@ -5,7 +5,7 @@ public import CertiFFI.Card.Rules.Release.Export.WriteReadyNormal
 @[expose] public noncomputable section
 open IsaWitness.Release.Export.ReadReadyView (NormalLeaf)
 open CertiFFI.Card.Rules.Release.Export.ReadReadyView
-open CertiFFI.Card.Rules.Release.Export.ReadReadyView.AccScope
+open IsaWitness.Release.Export.ReadReadyView.AccScope
 open CertiFFI.Card.Rules.Release.Export.SvebM1b
 open CertiFFI.Card.Rules.Release.Export.WriteReadyView
 namespace CertiFFI.Card.Rules.Release.Export.WriteReadyViewAF
@@ -57,9 +57,9 @@ theorem store_writeReady_normal_af [IsaWitness.ModelIface.ModelFacts.ForArch]
   let U : State := { s0 with regs := Register.SEE.set see s0.regs }
   have hrU : st.regs = U.regs := hr
   have hmU : st.mem = U.mem := hm
-  obtain ⟨bu, mu, eu, -, -⟩ := SvebM1b.site_mem see H reach
+  obtain ⟨bu, mu, eu, -, -⟩ := IsaWitness.Release.Export.SvebM1b.site_mem see H reach
   obtain ⟨-, cfg, alt, ha, hm0⟩ :=
-    IsaWitness.Std.SveV1.fetchTaken hCL hS4 (SvebM1b.reachFetchHyp H) reach
+    IsaWitness.Std.SveV1.fetchTaken hCL hS4 (IsaWitness.Release.Export.SvebM1b.reachFetchHyp H) reach
   have hfa : accessOf acc true = fetchAccess :=
     IsaWitness.ModelIface.Arch.S3Fetch.Facts.ifetchAcc_access H.hacc
   have halt : alt ∈ (translate c (memOf s) fetchAccess s.regs._PC).alts := hfa ▸ ha
@@ -89,7 +89,7 @@ theorem store_writeReady_normal_af [IsaWitness.ModelIface.ModelFacts.ForArch]
   have A := dataStoreAcc_accGPR0 tc D U.regs
   have S := accScope_accGPR0 tc D U.regs hss htme
   have M :
-      ReadReadyView.MachineScope U
+      IsaWitness.Release.Export.ReadReadyView.MachineScope U
         (IsaWitness.Forms.Impl.Mem.accGPR0 .MemOp_STORE false false tc D U.regs) := by
     obtain ⟨c1, sc⟩ := IsaWitness.Std.Cycle.Proof.S3V2Surge.inScope_of_execInvW' bu eu va _
       S.el0 S.nonsecure S.kind S.plain

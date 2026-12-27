@@ -15,7 +15,7 @@ open CertiFFI.Card.Rules.Std.SveV1
 open IsaWitness.Std
 open IsaWitness.Std.SveV1
 namespace CertiFFI.Card.Execution.Std.SveV1
-open IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.UserView Leak
+open IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.UserView Leak IsaWitness.Std.Leak
 open IsaWitness.ModelIface.Step.Cycle.L3A
 set_option autoImplicit false
 attribute [local instance] stepSupplier

@@ -2,6 +2,7 @@
 module
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.D2049.SynStpOffW
 public import CertiFFI.Card.Rules.Release.Export.KitStpHalf
+open IsaWitness.Release.Export.KitLdpPost (baseVal)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.Evidence.Release.Export.D2049.HalfMem
 open CertiFFI.Card.Rules.Release.Export

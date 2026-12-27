@@ -5,6 +5,7 @@ public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.FrameHop
 public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.FrameQuiet
 /-! Trace composition from concrete cycle frames. In particular, the word's whole call kind
 need not have a common frame if the executed instruction has one. -/
+open IsaWitness.Release.Export.S3Rebuild (Start)
 @[expose] public section
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.UserView
 open IsaWitness.Std.Cycle.Proof CertiFFI.Card.Execution.Proof IsaWitness.Cycle.Proof.S3V2.SeeRetryInv

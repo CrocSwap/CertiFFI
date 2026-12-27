@@ -4,6 +4,7 @@ public import CertiFFI.Card.Rules.Release.Export.KitStoreExact
 public import CertiFFI.Card.Rules.Release.Export.KitLoadU
 
 /-! Exact occurrence counters and state at an unsigned-offset scalar load. -/
+open IsaWitness.Release.Export.SvebM1b (run_peek run_setRegs run_test)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Rules.Release.Export.KitLoadExact
 open IsaWitness.Std.TwoRun IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof

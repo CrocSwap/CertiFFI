@@ -4,12 +4,13 @@ public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.SealCycleRun
 public import OSWitness.Standard.Statements
 public import CertiFFI.Card.Rules.Release.Export.SvebEnvRebuild
 
+open IsaWitness.Release.Export.SvebEnvRebuild (SamePend)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.Card.LessThanBit.SealCycle
 open CertiFFI.Card.OS.MemLink
 open OSWitness.Machine OSWitness.Contract OSWitness.Standard OSWitness.Deploy.MemLink
 open IsaWitness.Std (State)
-open CertiFFI.Card.Rules.Release.Export.SvebEnvRebuild (SamePend)
+open IsaWitness.Release.Export.SvebEnvRebuild (SamePend)
 set_option autoImplicit false
 
 open OSWitness.Deploy

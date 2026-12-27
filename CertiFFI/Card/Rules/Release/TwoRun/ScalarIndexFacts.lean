@@ -7,6 +7,7 @@ public import CertiFFI.Card.Rules.Release.TwoRun.ScalarIndex
 public import CertiFFI.Card.Rules.Release.TwoRun.LdpExactFacts
 
 /-! Sufficient machine and translation facts for scalar stack and post-index accesses. -/
+open IsaWitness.Release.Export.ReadReadyView (inScope_of_view readAt_of_view translate_unaligned_eq)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Rules.Release.TwoRun.ScalarIndex
 open IsaWitness.Release.TwoRun IsaWitness.Release.TwoRun.LdpScope
@@ -21,8 +22,8 @@ open LdpHcallReady ReadReadyView
 set_option autoImplicit false
 set_option maxHeartbeats 1200000
 set_option maxRecDepth 20000
-attribute [local instance] SveV1Closed.step_StepFacts SveV1Closed.modelFacts_ForArch
-attribute [local instance] SveV1Closed.modelFacts_Add_PairReads
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_Add_PairReads
 
 
 

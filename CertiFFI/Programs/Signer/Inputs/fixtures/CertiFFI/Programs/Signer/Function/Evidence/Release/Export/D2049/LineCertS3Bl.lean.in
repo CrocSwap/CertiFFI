@@ -15,13 +15,13 @@ branch target `0x50` is below `2^55`: `blStep`'s hypotheses are met.
 @[expose] public section
 open Sail ArmFull IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle
 open IsaWitness.Std.Cycle.Proof IsaWitness.Std.Release CertiFFI.Card.Rules.Release.Export.S3Rebuild
-open CertiFFI.Card.Rules.Release.Export.S3RebuildStart
-open CertiFFI.Card.Rules.Release.Export.SveV1Closed
+open CertiFFI.Card.Rules.Release.Export.S3RebuildStart IsaWitness.Release.Export.S3RebuildStart
+open CertiFFI.Card.Rules.Release.Export.SveV1Closed IsaWitness.Release.Export.SveV1Closed
 open CertiFFI.Card.Rules.Release.Export.LineCert (siteBl Ready)
 open CertiFFI.Programs.Signer.Function.Evidence.Release.Export.D2049.LineCertS3 (WithS3Facts cclF s4F pnsF)
 open CertiFFI.Programs.Signer.Function.Evidence.Release.Export.IscVarBl (stS)
 namespace CertiFFI.Programs.Signer.Function.Evidence.Release.Export.D2049.LineCertS3Bl
-open CertiFFI.Card.Execution.Assumptions
+open CertiFFI.Card.Execution.Assumptions IsaWitness.Release.Export.Assumptions
 open CertiFFI.Card.Rules.Release.Export
 open IsaWitness.Release IsaWitness.Release.Export
 set_option autoImplicit false
@@ -83,7 +83,7 @@ theorem run_B : EntryRun (seeReset stS) := by rw [IscVarBl.seeReset_stS]; exact 
 theorem cfgScope_B : CfgScope (seeReset stS) := by
   rw [IscVarBl.seeReset_stS]; exact IscVarBl.cfgScope
 theorem emu_B : ModelEmulatorOff (seeReset stS) := by rw [IscVarBl.seeReset_stS]; exact IscVarBl.emu
-theorem userP_B : CertiFFI.Card.Rules.Release.Export.CycleKeepsUserOk.userP (seeReset stS) := by
+theorem userP_B : IsaWitness.Release.Export.CycleKeepsUserOk.userP (seeReset stS) := by
   rw [IscVarBl.seeReset_stS]; exact IscVarBl.userP
 
 /-- The `BL`'s target (`0x48 + 8`) is below `2^55`. -/

@@ -46,6 +46,7 @@ quantified on its own (burn-3 MED-1 on S1a; the M1 binding gap).
   - `TrustBodyRun` on the suffix.
 -/
 
+open IsaWitness.Std.UserView.Abi (Image)
 @[expose] public section
 set_option autoImplicit false
 

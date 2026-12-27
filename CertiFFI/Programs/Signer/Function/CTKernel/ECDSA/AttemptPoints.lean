@@ -22,7 +22,7 @@ open CertiFFI.Math.Limbs4 Scalar.Math Walk.CalleeFrame
 open EC CertiFFI.Math.WeierstrassJac FE
 open IsaWitness.Std.Translate IsaWitness.Std.UserView
 open CertiFFI.Card.Rules.Release.Export.KitMem
-attribute [local instance] SveV1Closed.step_StepFacts
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts
 set_option maxRecDepth 40000
 
 open V (TableView Curve Effect Protected resumeView unlinked Reads Jacobian affineRead slots disjoint jpost JPost)

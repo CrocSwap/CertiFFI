@@ -10,6 +10,7 @@ public import CertiFFI.Programs.Signer.Function.CTKernel.FE.Static
 0 calls, 0 stack). Joins generated `CtFeNormWalk.walk_run` with `FE.ClangBridge.norm_clang_eq`
 and `FE.Spec.{FeMemAt, feNorm, feNorm_val, feNorm_canonical}`. -/
 
+open IsaWitness.Release.Export.KitMem (InFoot)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.CTKernel.FE
 open CertiFFI.Math.Limbs4
@@ -32,7 +33,7 @@ open Sail ArmFull ArmFull.Functions
 set_option autoImplicit false
 set_option maxRecDepth 40000
 set_option maxHeartbeats 4000000
-attribute [local instance] SveV1Closed.step_StepFacts
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts
 
 private theorem norm_checked : (List.range count).all (checks listing) = true := by
   decide +kernel
@@ -373,7 +374,7 @@ theorem ct_fe_norm_contract
       refine ⟨r.d0, r.d1, ⟨by decide +kernel, by decide +kernel, rfl, by decide +kernel,
         by decide, by decide, hnr, formAvoidsOkPL_append_left hcont.av, cur.bt,
         by intro h; simp at h, ?_⟩, ?_⟩
-      · have hbase : KitLdpPost.baseVal (⟨1, 0, 10, 0, 9⟩ : LdpOffset.Fields).Rn s.regs +
+      · have hbase : IsaWitness.Release.Export.KitLdpPost.baseVal (⟨1, 0, 10, 0, 9⟩ : LdpOffset.Fields).Rn s.regs +
             LdpOffset.offset ⟨1, 0, 10, 0, 9⟩ = rPtr := by
           change s.regs.gpr[0] + 0#64 = rPtr; rw [hb.x0, BitVec.add_zero]
         rw [hbase]
@@ -422,7 +423,7 @@ theorem ct_fe_norm_contract
       refine ⟨r.d2, r.d3, ⟨by decide +kernel, by decide +kernel, rfl, by decide +kernel,
         by decide, by decide, hnr, formAvoidsOkPL_append_left hcont.av, cur.bt,
         by intro h; simp at h, ?_⟩, ?_⟩
-      · have hbase : KitLdpPost.baseVal (⟨1, 2, 12, 0, 11⟩ : LdpOffset.Fields).Rn s.regs +
+      · have hbase : IsaWitness.Release.Export.KitLdpPost.baseVal (⟨1, 2, 12, 0, 11⟩ : LdpOffset.Fields).Rn s.regs +
             LdpOffset.offset ⟨1, 2, 12, 0, 11⟩ = rPtr + 16#64 := by
           change s.regs.gpr[0] + 16#64 = rPtr + 16#64; rw [hb.x0]
         rw [hbase]

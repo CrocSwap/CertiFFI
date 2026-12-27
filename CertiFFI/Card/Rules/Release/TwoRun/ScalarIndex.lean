@@ -7,6 +7,7 @@ public import CertiFFI.Card.Rules.Release.TwoRun.ScalarStore
 public import CertiFFI.Card.Rules.Release.Export.KitScalarExact
 
 /-! Exact execution of scalar offsets and post-index accesses, including the state entering the memory call. -/
+open IsaWitness.Release.Export.SvebM1b (run_setRegs run_test)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Rules.Release.TwoRun.ScalarIndex
 open IsaWitness.Release.TwoRun
@@ -19,8 +20,8 @@ open IsaWitness.Cycle.Proof.User IsaWitness.Cycle.Proof.S3V2.SeeRetryInv
 set_option autoImplicit false
 set_option maxHeartbeats 1400000
 set_option maxRecDepth 20000
-attribute [local instance] SveV1Closed.step_StepFacts SveV1Closed.modelFacts_ForArch
-attribute [local instance] SveV1Closed.modelFacts_Add_PairReads
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_Add_PairReads
 
 
 open IsaWitness.Forms
@@ -48,7 +49,7 @@ def word (x : Op) := x.data.encode x.fields
 def seen (x : Op) (s : State) : State :=
   skipState x.ks {s with regs := Register.SEE.set x.form.seeIndex s.regs}
 def start (x : Op) (s : State) := KitScalarExact.start x.l1 x.l2 x.rn (seen x s)
-def base (x : Op) (s : State) := KitLdpPost.baseVal x.rn (seen x s).regs
+def base (x : Op) (s : State) := IsaWitness.Release.Export.KitLdpPost.baseVal x.rn (seen x s).regs
 def addr (x : Op) (s : State) := if x.post then base x s else base x s + x.offset
 def tc (x : Op) := x.post || x.rn.toNat != 31
 

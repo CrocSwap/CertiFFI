@@ -16,6 +16,7 @@ both disjoint `rPtr`/`aPtr` and in-place `rPtr = aPtr`) with stack depth
 Standard 3 axioms only.
 -/
 
+open IsaWitness.Release.Export.KitMem (Untagged)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.CTKernel.EC
 
@@ -37,7 +38,7 @@ open KitMem S3Rebuild S3RebuildCfg SvebM1b CycleKeepsUser
 
 set_option autoImplicit false
 set_option maxHeartbeats 1500000
-attribute [local instance] SveV1Closed.modelFacts_Model_LocFrame_Restore SveV1Closed.step_StepFacts
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_Model_LocFrame_Restore IsaWitness.Release.Export.SveV1Closed.step_StepFacts
 
 /-! ## Entry Precondition, Linked Sites, & 224-Byte Frame Layout -/
 

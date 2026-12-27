@@ -7,11 +7,12 @@ public import CertiFFI.Programs.Signer.Function.Card.CTKernel.WindowFacts
 
 /-! The data scope consists of low addresses. Tagged aliases enter only
 when widening the existing execution log for its outer consumer. -/
+open IsaWitness.Release.Export.KitMem (Untagged)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.Card.CTKernel
 open CertiFFI.Card.Walk.Region CertiFFI.Card.Entry CertiFFI.Card.Interrupt
 open CertiFFI.Card.Rules.Release.Export KitMem SvebM1b IsaWitness.Std.UserView
-attribute [local instance] SveV1Closed.step_StepFacts
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts
 open CertiFFI.Programs.Signer.Function.Card.EcdsaSign (Bytes)
 open CertiFFI.Programs.Signer.Runtime (LaunchRecord)
 open OSWitness.Machine OSWitness.Linux IsaWitness.Std IsaWitness.Std.Cycle
@@ -28,7 +29,7 @@ theorem CtSignX.mappedData {img : CtKernelImage} {F : ArmFull.Feature → Bool}
     unfold Untagged
     omega
   intro q h
-  rw [SeeResetView.el0ReadByte?_seeReset]
+  rw [IsaWitness.Release.Export.SeeResetView.el0ReadByte?_seeReset]
   exact x.resident.read q (.inr h)
 
 theorem CtSignX.storeCoverage {img : CtKernelImage} {F : ArmFull.Feature → Bool}

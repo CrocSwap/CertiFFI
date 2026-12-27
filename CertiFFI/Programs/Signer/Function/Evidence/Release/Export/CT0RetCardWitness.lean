@@ -26,7 +26,7 @@ open IsaWitness.ModelIface.Arch.ArchFacts.Exception.Internal
 (the start state of word 34's `RET X30`, `RetWordWitness.retBase_st0`) is a `RetFrame` step. -/
 theorem retFrame_witness : ∃ s t, RetFrame s t := by
   haveI := IsaWitness.Std.SveV1.stepSupplier
-  haveI := CertiFFI.Card.Rules.Release.Export.SveV1Closed.arch_ArchFacts_Exception_RestoreComposeMono
+  haveI := IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Exception_RestoreComposeMono
   refine ⟨CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbCt0Witness.stK true, st0 true, ?_, ?_, ?_⟩
   · dsimp only [st0]
   · dsimp only [st0]
@@ -34,7 +34,7 @@ theorem retFrame_witness : ∃ s t, RetFrame s t := by
   · dsimp only [st0]
     exact RestoreComposeMono.Facts.restore_frame_mono
       (A := [.bInt .SEE]) (by decide)
-      (CertiFFI.Card.Rules.Release.Export.CycleKeepsUser.seeSet_restore (-1) _)
+      (IsaWitness.Release.Export.CycleKeepsUser.seeSet_restore (-1) _)
 
 /-- `retFrame_bank64`'s hypotheses: a real RET step, a `Bank_BitVec_64` entry off `retFp`. -/
 theorem retFrame_bank64_witness :
@@ -96,7 +96,7 @@ theorem retStepInv_of_parts_witness :
       (∀ s, I s → ImplementationParametersWellFormed s.regs) ∧
       (∀ s, I s → CensusReady s.regs) :=
   haveI := IsaWitness.Std.SveV1.stepSupplier
-  haveI := CertiFFI.Card.Rules.Release.Export.SveV1Closed.modelFacts_Model_LocFrame_Restore
+  haveI := IsaWitness.Release.Export.SveV1Closed.modelFacts_Model_LocFrame_Restore
   ⟨CertiFFI.Card.Rules.Release.TwoRun.RetWord.RetBase, CertiFFI.Card.Rules.Release.TwoRun.RetWord.retBase_stepInv.keep, fun _ h => h.1.off,
     fun _ h => h.1.user, fun _ h => h.1.cycle.emulatorOff, fun _ h => h.1.cycle.edesrZero,
     fun _ h => h.1.btt, fun _ h => h.2.1.1, fun _ h => h.2.1.2.2, fun _ h => h.2.2.1,
@@ -115,7 +115,7 @@ theorem retWord_spairP_witness :
         Loc.bBitVec_64 .PMSIDR_EL1 ∈ P ∧ (∀ l ∈ P, ∀ w ∈ CycleAmbient, w.overlaps l = false) :=
   fun {_} _ _ =>
   haveI := IsaWitness.Std.SveV1.stepSupplier
-  haveI := CertiFFI.Card.Rules.Release.Export.SveV1Closed.modelFacts_Model_LocFrame_Restore
+  haveI := IsaWitness.Release.Export.SveV1Closed.modelFacts_Model_LocFrame_Restore
   have j := TwoRun.cyclePubP_joint
   ⟨id, CertiFFI.Card.Rules.Release.TwoRun.RetWord.RetBase, TwoRun.cyclePubP, fun _ => True,
     fun s => Register.SEE.get s.regs = -1, CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun.RetWord.retX30,
@@ -127,7 +127,7 @@ theorem retWord_spairP_witness :
 theorem retBaseF_stepInvF :
     RetStepInvF (fun s => CertiFFI.Card.Rules.Release.TwoRun.RetWord.RetBase s ∧ featureAt s.regs .FEAT_BRBE = false) :=
   haveI := IsaWitness.Std.SveV1.stepSupplier
-  haveI := CertiFFI.Card.Rules.Release.Export.SveV1Closed.modelFacts_Model_LocFrame_Restore
+  haveI := IsaWitness.Release.Export.SveV1Closed.modelFacts_Model_LocFrame_Restore
   ⟨fun s t h hf => ⟨CertiFFI.Card.Rules.Release.TwoRun.RetWord.retBase_stepInv.keep s t h.1 hf,
       (CertiFFI.Card.Rules.Release.TwoRun.RetWord.retFrame_featureAt hf _).trans h.2⟩,
     fun _ h => h.1.1, fun _ h => ⟨h.1.2.1.1, h.1.2.1.2.1, h.2⟩, fun _ h => h.1.2.2.1,

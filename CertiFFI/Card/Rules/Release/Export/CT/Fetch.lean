@@ -13,7 +13,7 @@ import IsaWitness.ModelIface.Core.Export.ModelFactsAdd
 public noncomputable section
 open CertiFFI.Card.Execution.Assumptions
 open CertiFFI.Card.Execution.Assumptions.L1CycleStartPremises357S
-open CertiFFI.Card.Execution.Assumptions.RunPremises
+open IsaWitness.Release.Export.Assumptions.RunPremises
 open CertiFFI.Card.Rules.Release.CT.Related
 open CertiFFI.Card.Rules.Release.CT.Translation
 open IsaWitness.ModelIface.Model IsaWitness.Std IsaWitness.Std.Translate IsaWitness.Std.UserView

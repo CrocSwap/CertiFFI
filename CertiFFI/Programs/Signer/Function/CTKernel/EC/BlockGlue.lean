@@ -21,6 +21,11 @@ callee contracts (`FeCallees`, `GejCmovCalleeContract`, etc.):
    `gejMemAt_of_atState`, and `patch` readback helpers.
 -/
 
+open IsaWitness.Release.Export.CycleKeepsUserSplitPL (userPcall)
+open IsaWitness.Release.Export.CycleKeepsUserSplitPT (scallPT)
+open IsaWitness.Release.Export.KitMem (Untagged)
+open IsaWitness.Release.Export.SvebM1b (writesOkL)
+open IsaWitness.Release.Export.Walk (candidates pathCalls)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.CTKernel.EC
 
@@ -45,7 +50,7 @@ open Sail ArmFull
 
 set_option autoImplicit false
 set_option maxRecDepth 20000
-attribute [local instance] SveV1Closed.modelFacts_Model_LocFrame_Restore SveV1Closed.step_StepFacts
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_Model_LocFrame_Restore IsaWitness.Release.Export.SveV1Closed.step_StepFacts
 
 /-! ## `Walks` Threading Through Any `Region.Contract` -/
 
@@ -523,7 +528,7 @@ theorem untagged_of_inRange {base : BitVec 64} {n : Nat} (hlow : base.toNat + n 
     {va : BitVec 64} (h : InRange base n va) : Untagged va := by
   obtain ⟨j, hj, hva⟩ := h
   subst hva
-  refine Untagged.of_lt ?_
+  refine CertiFFI.Card.Rules.Release.Export.KitMem.Untagged.of_lt ?_
   rw [BitVec.toNat_add, BitVec.toNat_ofNat]
   omega
 

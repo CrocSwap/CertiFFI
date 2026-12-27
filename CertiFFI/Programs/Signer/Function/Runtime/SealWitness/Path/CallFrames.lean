@@ -12,9 +12,11 @@ public import CertiFFI.Card.Rules.Release.Export.LineCert.LdpStp
 public import CertiFFI.Card.Rules.Release.Export.LineCert.Rebuild
 
 public import CertiFFI.Card.Walk.CallFrames
+open IsaWitness.Release.Export.Walk (pathCalls)
 public section
 namespace CertiFFI.Programs.Signer.Runtime.SealWitness.Path
-export CertiFFI.Card.Walk (pathCalls ChecksFor fpLocs KeepsFP)
+export CertiFFI.Card.Walk (ChecksFor fpLocs KeepsFP)
+export IsaWitness.Release.Export.Walk (pathCalls)
 namespace ChecksFor
 export CertiFFI.Card.Walk.ChecksFor (avoids «keep» cont indirectKeep indirect)
 end ChecksFor

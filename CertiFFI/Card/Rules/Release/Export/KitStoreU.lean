@@ -16,6 +16,8 @@ outcome and the state relation `P` are hypotheses (`hreach`), stated at every re
 pre-execute state. The planned-write discharge of `hreach` is a separate lemma.
 -/
 
+open IsaWitness.Release.Export.KitLoad (bumps_run)
+open IsaWitness.Release.Export.SvebM1b (run_bump run_choose run_peek run_setRegs run_skip run_test)
 @[expose] public noncomputable section
 open CertiFFI.Card.Rules.Release.Export.KitLoad
 open CertiFFI.Card.Rules.Release.Export.SvebM1b

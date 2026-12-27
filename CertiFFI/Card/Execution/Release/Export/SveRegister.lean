@@ -78,7 +78,7 @@ private theorem registerLog {p : Prog} (calls : p.Calls guards) :
   | raise => intro _ s z h; cases h
 
 
-open Leak
+open Leak IsaWitness.Std.Leak
 
 private theorem registerEvents {real : Type} [SailReal real] {k : DeltaKey}
     (p : Program k) (facts : ProgramFacts p) (only : p.calls = guards)

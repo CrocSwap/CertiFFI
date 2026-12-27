@@ -13,6 +13,8 @@ import IsaWitness.ModelIface.Arch.Export.UserEntryFlags
 import IsaWitness.ModelIface.Arch.Export.UserEntryVlow
 
 public noncomputable section
+open IsaWitness.Release.Export.Faults (availableEL2)
+open IsaWitness.Release.Export.Proof.Effects (TakenRegs)
 open IsaWitness.Cycle.Proof.User.Faults
 open Sail ArmFull ArmFull.Functions
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof IsaWitness.Std.UserView

@@ -79,7 +79,7 @@ the first block and the first stop:
 def CardLtbV1 (vvar vdso : VA)
     (fa : List (List Nat) → Nat → (Fin 6 → BitVec 64) → SeccompAction)
     (D : DeploymentConstraints (linuxOS vvar vdso fa)) (tidOf : Nat → Nat) (main : Nat)
-    (F : VA → Prop) (base lb : BitVec 64) (img : CertiFFI.Card.Rules.Std.UserView.Abi.Image)
+    (F : VA → Prop) (base lb : BitVec 64) (img : IsaWitness.Std.UserView.Abi.Image)
     (sealOff : Nat) (res : BitVec 64 → BitVec 64 → BitVec 64 → BitVec 64 → BitVec 64 →
       BitVec 64 → BitVec 64 → BitVec 64 → BitVec 64)
     (Fr : (linuxOS vvar vdso fa).K → UserSide → (linuxOS vvar vdso fa).K → UserSide → Prop)
@@ -96,7 +96,7 @@ instance is `W := ⊥`, `depth := 0` (F4). -/
 abbrev CardLtbV1F (vvar vdso : VA)
     (fa : List (List Nat) → Nat → (Fin 6 → BitVec 64) → SeccompAction)
     (D : DeploymentConstraints (linuxOS vvar vdso fa)) (tidOf : Nat → Nat) (main : Nat)
-    (F : VA → Prop) (base lb : BitVec 64) (img : CertiFFI.Card.Rules.Std.UserView.Abi.Image)
+    (F : VA → Prop) (base lb : BitVec 64) (img : IsaWitness.Std.UserView.Abi.Image)
     (sealOff : Nat) (res : BitVec 64 → BitVec 64 → BitVec 64 → BitVec 64 → BitVec 64 →
       BitVec 64 → BitVec 64 → BitVec 64 → BitVec 64) (W : VA → Prop) (depth : Nat) : Prop :=
   CardLtbV1 I hI inv vvar vdso fa D tidOf main F base lb img sealOff res
@@ -112,7 +112,7 @@ its non-vacuity witness at a fixed `D` is pending (surge's OSW v1Deploy fixes; r
 def CardLtbV1Launched (vvar vdso : VA)
     (fa : List (List Nat) → Nat → (Fin 6 → BitVec 64) → SeccompAction)
     (D : DeploymentConstraints (linuxOS vvar vdso fa)) (tidOf : Nat → Nat) (main : Nat)
-    (F : VA → Prop) (base lb : BitVec 64) (img : CertiFFI.Card.Rules.Std.UserView.Abi.Image)
+    (F : VA → Prop) (base lb : BitVec 64) (img : IsaWitness.Std.UserView.Abi.Image)
     (sealOff : Nat) (res : BitVec 64 → BitVec 64 → BitVec 64 → BitVec 64 → BitVec 64 →
       BitVec 64 → BitVec 64 → BitVec 64 → BitVec 64) (W : VA → Prop) (depth : Nat)
     (entryPC : VA) (AtLaunch : (linuxOS vvar vdso fa).K → State → Prop) : Prop :=

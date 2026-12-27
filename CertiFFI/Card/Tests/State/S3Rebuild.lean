@@ -3,6 +3,7 @@ module
 public import CertiFFI.Card.Rules.Release.Export.S3Rebuild
 public import CertiFFI.Card.Tests.State.CycleKeepsUserSplitPLWitness
 
+open IsaWitness.Release.Export.S3Rebuild (Start)
 public section
 namespace CertiFFI.Card.Rules.Release.Export.S3Rebuild
 open Sail ArmFull IsaWitness.ModelIface.Model IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Release

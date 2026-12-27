@@ -24,6 +24,10 @@ IDs, the SPE sample counters), which a memory read's OK path may write.
   alongside its `rebuildAvoid ++ btLocs` check (the same form-list filter).
 -/
 
+open IsaWitness.Release.Export.CycleKeepsUser (agree_comp agree_seeReset)
+open IsaWitness.Release.Export.CycleKeepsUserSplitPL (userPcall userPcall_at_exec userPcall_det)
+open IsaWitness.Release.Export.CycleKeepsUserSplitPT (retryScopePT runScopePT scallPT)
+open IsaWitness.Release.Export.S3Rebuild (Start)
 public section
 namespace CertiFFI.Card.Rules.Release.TwoRun
 open CertiFFI.Card.Rules.Std.Cycle
@@ -32,7 +36,7 @@ open IsaWitness.ModelIface.Model
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof IsaWitness.Std.UserView
 open IsaWitness.Std.Cycle.InstrFrame IsaWitness.Release
 open IsaWitness.ModelIface.Step.S3ExecChain (userMidFp)
-open CertiFFI.Card.Rules.Release.Export.CycleKeepsUser (agree_seeReset agree_comp)
+open IsaWitness.Release.Export.CycleKeepsUser (agree_seeReset agree_comp)
 open CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPL CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPT
 open CertiFFI.Card.Rules.Release.Export.S3RebuildCfg CertiFFI.Card.Rules.Release.Export.S3Rebuild
 set_option autoImplicit false
@@ -49,7 +53,7 @@ theorem walkLocs_see : ∀ l ∈ walkLocs, (Loc.bInt .SEE).overlaps l = false :=
 
 /-- RET's profile footprint avoids `walkLocs`. -/
 theorem walk_profile :
-    ∀ y ∈ CertiFFI.Card.Rules.Release.Export.ProfileCallOk.profileWs, ∀ l ∈ walkLocs,
+    ∀ y ∈ IsaWitness.Release.Export.ProfileCallOk.profileWs, ∀ l ∈ walkLocs,
       y.overlaps l = false := by
   decide +kernel
 

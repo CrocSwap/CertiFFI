@@ -31,7 +31,7 @@ set_option maxRecDepth 40000
 and `EntryRun` (`os.software` + `run.el0` + `run.aarch64`). -/
 theorem observerControlsOfEntry {s : State}
     (os : IsaWitness.Std.Release.OsMaintainedPremises (seeReset s))
-    (run : CertiFFI.Card.Rules.Release.Export.S3RebuildStart.EntryRun (seeReset s)) :
+    (run : IsaWitness.Release.Export.S3RebuildStart.EntryRun (seeReset s)) :
     Soft (seeReset s) ∧ ExtDebugQuiet (seeReset s) ∧ EL0.EL0 (seeReset s) := by
   have soft : Soft (seeReset s) := Soft.ofMaintained os.software
   exact ⟨soft, extDebug_of_maintained os.software, soft.el0 run.el0 run.aarch64⟩

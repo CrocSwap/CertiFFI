@@ -5,6 +5,7 @@ public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.EntryMem
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.TrustVUser
 public import CertiFFI.Card.OS.Standard.V1Abi
 
+open IsaWitness.Std.UserView.Abi (Image)
 public section
 namespace CertiFFI.Programs.Signer.Function.Card.LessThanBit.EntryTransfer
 open IsaWitness.Std IsaWitness.Std.Translate IsaWitness.Std.UserView.Abi

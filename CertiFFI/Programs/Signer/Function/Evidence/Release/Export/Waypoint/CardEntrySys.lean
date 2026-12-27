@@ -12,6 +12,7 @@ hence `dataBacked` and `readDescDisjoint`; the registers are `IscVarL.stS`'s exc
 EL0 ones, so IscVarLSys's register facts re-run verbatim (section `Regs`).
 -/
 
+open IsaWitness.Release.Export.Assumptions (ChipPremises)
 @[expose] public noncomputable section
 set_option autoImplicit false
 namespace CertiFFI.Programs.Signer.Function.Evidence.Release.Export.Waypoint.CardEntry

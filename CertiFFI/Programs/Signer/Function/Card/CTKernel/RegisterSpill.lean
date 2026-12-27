@@ -3,6 +3,7 @@ module
 public import CertiFFI.Programs.Signer.Function.Card.CTKernel.SavedPair
 
 /-! A saved register or register pair in the current byte view. -/
+open IsaWitness.Release.Export.KitMem (InFoot Untagged)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.Card.CTKernel.Standalone
 open CertiFFI.Card.Walk CertiFFI.Card.Walk.Region CertiFFI.Card.Walk.OpStep CertiFFI.Card.Interrupt
@@ -43,7 +44,7 @@ theorem Apart.slices {l r : Nat} (frame : SpanAt P p n a) (x y : Nat)
   simp only [BitVec.toNat_add,BitVec.toNat_ofNat]
   omega
 
-attribute [local instance] SveV1Closed.step_StepFacts
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts
 
 theorem Spill.carry {u t : State} {snap : StateSnap}
     {dst stack : VA} {depth width : Nat}
@@ -56,9 +57,9 @@ theorem Spill.carry {u t : State} {snap : StateSnap}
     Spill (el0ReadByte? (seeReset t)) q n d := by
   intro j hj
   have low := mem.low _ (here.covers j hj)
-  rw [SeeResetView.el0ReadByte?_seeReset,frame _ low
+  rw [IsaWitness.Release.Export.SeeResetView.el0ReadByte?_seeReset,frame _ low
     (out.excludes output here j hj) (stk.excludes budget here j hj),
-    ← SeeResetView.el0ReadByte?_seeReset,atU.2.2.2.2 _ low,h j hj]
+    ← IsaWitness.Release.Export.SeeResetView.el0ReadByte?_seeReset,atU.2.2.2.2 _ low,h j hj]
 
 end CertiFFI.Programs.Signer.Function.Card.CTKernel.Standalone
 end

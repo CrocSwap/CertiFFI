@@ -6,7 +6,7 @@ public import CertiFFI.Card.Rules.Release.Export.CardFetchOk
 public import CertiFFI.Card.Rules.Release.Export.D2049.SvebKit25
 public import CertiFFI.Card.Rules.Release.Export.D2049.RatCarrier
 public import CertiFFI.Card.Rules.Release.Export.SveV1Closed
-public import CertiFFI.Card.Rules.Release.Export.SvebCanon
+public import IsaWitness.Release.Export.SvebCanon
 
 /-!
 # `Release.Export.D2049.IrqwV2f4Kit`: D2049 witness for `CardFetchOk.el0_fetch_ok` (D2376 V2f-4)
@@ -16,6 +16,7 @@ the cycle ends at EL0, export instance `SveV1Closed.I0` (`canon I0 hI0 = fullInv
 carrier (the allowlisted `SailReal.Laws` hoists `real`).
 -/
 
+open IsaWitness.Release.Export.SveV1Closed (I0 arch_ArchFacts_Debug_Off_Pmu arch_ArchFacts_Exception_RestoreAlg arch_ArchFacts_Exception_RestoreCompose arch_ArchFacts_Exception_RestoreComposeMono arch_ArchFacts_Fetch_FetchControl arch_ArchFacts_Fetch_FetchTransport arch_ArchFacts_Fetch_FetchWord arch_ArchFacts_Translate arch_ArchFacts_Translate_L2_AFDB arch_ArchFacts_Translate_L2_Igp arch_ArchFacts_Translate_L2_Loop arch_ArchFacts_Translate_L2_Pre arch_ArchFacts_Translate_L2_S1Top arch_ArchFacts_Translate_L2_Tail arch_ArchFacts_Translate_L2_TopAddr arch_ArchFacts_Translate_L2_TopFrame arch_ArchFacts_Translate_L2_TopFull arch_ArchFacts_Translate_PropsWalk arch_ArchFacts_Translate_WpDet arch_S3Fetch arch_S3Interrupt arch_S3ProfileOff missingSysValid modelFacts_Add_PairReads modelFacts_ForArch modelFacts_Kit_Memory_Security modelFacts_Model_EndOfDecode modelFacts_Model_LocFrame_Restore s3V2Top_Facts s3V2Top_Leaves step_S3ExecChain step_S3ExecSet step_S3MemHelpers step_S3SyncEnd step_S3Undef step_StepFacts step_UserEndFrame)
 @[expose] public noncomputable section
 
 open IsaWitness.Release.Export.FormInventory
@@ -107,7 +108,7 @@ theorem w_el0_fetch_ok :
   have H' : S3HypFullG (IsaWitness.Forms.Export.Inventory.canon I0 hI0)
       IsaWitness.Release.Export.FormInventory.fullInventory
       (seeReset CertiFFI.Card.Tests.State.W11.st) c acc := by
-    rw [CertiFFI.Card.Rules.Release.Export.SvebM1b.canon_eq_full]; exact H
+    rw [IsaWitness.Release.Export.SvebM1b.canon_eq_full]; exact H
   have hal : (seeReset CertiFFI.Card.Tests.State.W11.st).regs._PC.toNat % 4 = 0 := by
     rw [CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPLWitness.seeReset_st]; decide +kernel
   refine ⟨_, _, I0, hI0, missingSysValid, inferInstance, ?_⟩
@@ -139,7 +140,7 @@ theorem w_fetch_mapped_of_allOk :
   have H' : S3HypFullG (IsaWitness.Forms.Export.Inventory.canon I0 hI0)
       IsaWitness.Release.Export.FormInventory.fullInventory
       (seeReset CertiFFI.Card.Tests.State.W11.st) c acc := by
-    rw [CertiFFI.Card.Rules.Release.Export.SvebM1b.canon_eq_full]; exact H
+    rw [IsaWitness.Release.Export.SvebM1b.canon_eq_full]; exact H
   have hal : (seeReset CertiFFI.Card.Tests.State.W11.st).regs._PC.toNat % 4 = 0 := by
     rw [CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPLWitness.seeReset_st]; decide +kernel
   have ok := CertiFFI.Card.Rules.Release.Export.CardFetchOk.allOk_of_el0 I0 hI0 H' hcs wr hS hal hrun hel

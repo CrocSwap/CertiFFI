@@ -1,8 +1,9 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPLDefs
+public import IsaWitness.Release.Export.CycleKeepsUserSplitPLDefs
 public import IsaWitness.Base.Interface.FormSchema
 
+open IsaWitness.Release.Export.CycleKeepsUserSplitPL (avoidLocs)
 @[expose] public noncomputable section
 
 namespace CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPLWitness
@@ -10,7 +11,7 @@ open Sail ArmFull
 
 open IsaWitness.Std
 
-open CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPL
+open IsaWitness.Release.Export.CycleKeepsUserSplitPL
 
 set_option autoImplicit false
 

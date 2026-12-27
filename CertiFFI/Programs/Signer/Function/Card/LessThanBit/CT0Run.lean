@@ -40,6 +40,8 @@ leaves it unchanged or `none`), which `ct0_runs_discharged` instantiates by laun
 existence rests `StepProgG` (`Progress.progress`).
 -/
 
+open IsaWitness.Release.Export.CycleKeepsUserSplitPL (userPcall)
+open IsaWitness.Release.Export.CycleKeepsUserSplitPT (scallPT)
 @[expose] public section
 open CertiFFI.Card.Rules.Std.Cycle
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.UserView

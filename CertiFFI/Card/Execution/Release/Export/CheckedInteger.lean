@@ -4,6 +4,7 @@ public import CertiFFI.Card.Execution.Release.Export.GuardedCases
 
 /-! # User L2 (M9) Fault order for the 34 Integer forms. -/
 
+open IsaWitness.Release.Export.Faults (CheckedFaults FaultOrder)
 open IsaWitness.Std IsaWitness.Forms.Impl.Forms
 namespace CertiFFI.Card.Execution.Release.Export.Faults
 set_option autoImplicit false
@@ -52,133 +53,133 @@ def formsInteger : List Form :=
 
 theorem checkedInteger : CheckedFaults formsInteger := by
   refine
-    CheckedFaults.of_data Cssc.Abs.data rfl ?_ <|
-    CheckedFaults.of_data FlagManipulate.Axflag.data rfl ?_ <|
-    CheckedFaults.of_data Conditional.CcmnReg.data rfl ?_ <|
-    CheckedFaults.of_data Conditional.CcmpReg.data rfl ?_ <|
-    CheckedFaults.of_data Conditional.CcmnImm.data rfl ?_ <|
-    CheckedFaults.of_data Conditional.CcmpImm.data rfl ?_ <|
-    CheckedFaults.of_data FlagManipulate.Cfinv.data rfl ?_ <|
-    CheckedFaults.of_data Cssc.Cnt.data rfl ?_ <|
-    CheckedFaults.of_data Crc.Crc32.data rfl ?_ <|
-    CheckedFaults.of_data Crc.Crc32c.data rfl ?_ <|
-    CheckedFaults.of_data Conditional.Csel.data rfl ?_ <|
-    CheckedFaults.of_data Conditional.Csinc.data rfl ?_ <|
-    CheckedFaults.of_data Conditional.Csinv.data rfl ?_ <|
-    CheckedFaults.of_data Conditional.Csneg.data rfl ?_ <|
-    CheckedFaults.of_data Cssc.Ctz.data rfl ?_ <|
-    CheckedFaults.of_data Multiply.Madd.data rfl ?_ <|
-    CheckedFaults.of_data Multiply.Msub.data rfl ?_ <|
-    CheckedFaults.of_data FlagManipulate.Rmif.data rfl ?_ <|
-    CheckedFaults.of_data Divide.Sdiv.data rfl ?_ <|
-    CheckedFaults.of_data Divide.Udiv.data rfl ?_ <|
-    CheckedFaults.of_data FlagManipulate.Setf.data rfl ?_ <|
-    CheckedFaults.of_data Multiply.Smaddl.data rfl ?_ <|
-    CheckedFaults.of_data MultiplySubLong.Smsubl.data rfl ?_ <|
-    CheckedFaults.of_data Multiply.Umaddl.data rfl ?_ <|
-    CheckedFaults.of_data MultiplySubLong.Umsubl.data rfl ?_ <|
-    CheckedFaults.of_data Cssc.Smax.data rfl ?_ <|
-    CheckedFaults.of_data Cssc.Smin.data rfl ?_ <|
-    CheckedFaults.of_data Multiply.Smulh.data rfl ?_ <|
-    CheckedFaults.of_data Multiply.Umulh.data rfl ?_ <|
-    CheckedFaults.of_data SubtractPointer.Subp.data rfl ?_ <|
-    CheckedFaults.of_data SubtractPointer.Subps.data rfl ?_ <|
-    CheckedFaults.of_data Cssc.Umax.data rfl ?_ <|
-    CheckedFaults.of_data Cssc.Umin.data rfl ?_ <|
-    CheckedFaults.of_data FlagManipulate.Xaflag.data rfl ?_ <|
-    CheckedFaults.nil
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data Cssc.Abs.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data FlagManipulate.Axflag.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data Conditional.CcmnReg.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data Conditional.CcmpReg.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data Conditional.CcmnImm.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data Conditional.CcmpImm.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data FlagManipulate.Cfinv.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data Cssc.Cnt.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data Crc.Crc32.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data Crc.Crc32c.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data Conditional.Csel.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data Conditional.Csinc.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data Conditional.Csinv.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data Conditional.Csneg.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data Cssc.Ctz.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data Multiply.Madd.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data Multiply.Msub.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data FlagManipulate.Rmif.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data Divide.Sdiv.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data Divide.Udiv.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data FlagManipulate.Setf.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data Multiply.Smaddl.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data MultiplySubLong.Smsubl.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data Multiply.Umaddl.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data MultiplySubLong.Umsubl.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data Cssc.Smax.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data Cssc.Smin.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data Multiply.Smulh.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data Multiply.Umulh.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data SubtractPointer.Subp.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data SubtractPointer.Subps.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data Cssc.Umax.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data Cssc.Umin.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data FlagManipulate.Xaflag.data rfl ?_ <|
+    IsaWitness.Release.Export.Faults.CheckedFaults.nil
   all_goals
     refine ⟨by decide +kernel, ?_⟩
     first
-    | apply FaultOrder.cases
-    | apply FaultOrder.fieldCases
-    | apply FaultOrder.realBtiCases; intro real inst
+    | apply IsaWitness.Release.Export.Faults.FaultOrder.cases
+    | apply CertiFFI.Card.Execution.Release.Export.Faults.FaultOrder.fieldCases
+    | apply CertiFFI.Card.Execution.Release.Export.Faults.FaultOrder.realBtiCases; intro real inst
     intro x
   next =>
-    exact FaultOrder.closed.test
-      (FaultOrder.closed.bumps _ FaultOrder.write) FaultOrder.fail
+    exact IsaWitness.Release.Export.Faults.FaultOrder.closed.test
+      (IsaWitness.Release.Export.Faults.FaultOrder.closed.bumps _ IsaWitness.Release.Export.Faults.FaultOrder.write) IsaWitness.Release.Export.Faults.FaultOrder.fail
   next =>
-    exact FaultOrder.closed.test FaultOrder.write FaultOrder.fail
+    exact IsaWitness.Release.Export.Faults.FaultOrder.closed.test IsaWitness.Release.Export.Faults.FaultOrder.write IsaWitness.Release.Export.Faults.FaultOrder.fail
   next =>
-    exact FaultOrder.closed.bumps _ (FaultOrder.closed.test (branch _ _ _) (branch _ _ _))
+    exact IsaWitness.Release.Export.Faults.FaultOrder.closed.bumps _ (IsaWitness.Release.Export.Faults.FaultOrder.closed.test (branch _ _ _) (branch _ _ _))
   next =>
-    exact FaultOrder.closed.bumps _ (FaultOrder.closed.test (branch _ _ _) (branch _ _ _))
+    exact IsaWitness.Release.Export.Faults.FaultOrder.closed.bumps _ (IsaWitness.Release.Export.Faults.FaultOrder.closed.test (branch _ _ _) (branch _ _ _))
   next =>
-    exact FaultOrder.closed.bumps _ (FaultOrder.closed.test (branch _ _ _) (branch _ _ _))
+    exact IsaWitness.Release.Export.Faults.FaultOrder.closed.bumps _ (IsaWitness.Release.Export.Faults.FaultOrder.closed.test (branch _ _ _) (branch _ _ _))
   next =>
-    exact FaultOrder.closed.bumps _ (FaultOrder.closed.test (branch _ _ _) (branch _ _ _))
+    exact IsaWitness.Release.Export.Faults.FaultOrder.closed.bumps _ (IsaWitness.Release.Export.Faults.FaultOrder.closed.test (branch _ _ _) (branch _ _ _))
   next =>
-    exact FaultOrder.closed.test FaultOrder.write FaultOrder.fail
+    exact IsaWitness.Release.Export.Faults.FaultOrder.closed.test IsaWitness.Release.Export.Faults.FaultOrder.write IsaWitness.Release.Export.Faults.FaultOrder.fail
   next =>
-    exact FaultOrder.closed.test
-      (FaultOrder.closed.bumps _ FaultOrder.write) FaultOrder.fail
-  next =>
-    simp only [Crc.execSpec, Crc.execProg, Crc.resultProg]
-    refine FaultOrder.closed.test ?_ FaultOrder.fail
-    split
-    · exact FaultOrder.fail
-    exact FaultOrder.closed.bumps _ FaultOrder.write
+    exact IsaWitness.Release.Export.Faults.FaultOrder.closed.test
+      (IsaWitness.Release.Export.Faults.FaultOrder.closed.bumps _ IsaWitness.Release.Export.Faults.FaultOrder.write) IsaWitness.Release.Export.Faults.FaultOrder.fail
   next =>
     simp only [Crc.execSpec, Crc.execProg, Crc.resultProg]
-    refine FaultOrder.closed.test ?_ FaultOrder.fail
+    refine IsaWitness.Release.Export.Faults.FaultOrder.closed.test ?_ IsaWitness.Release.Export.Faults.FaultOrder.fail
     split
-    · exact FaultOrder.fail
-    exact FaultOrder.closed.bumps _ FaultOrder.write
+    · exact IsaWitness.Release.Export.Faults.FaultOrder.fail
+    exact IsaWitness.Release.Export.Faults.FaultOrder.closed.bumps _ IsaWitness.Release.Export.Faults.FaultOrder.write
   next =>
-    exact FaultOrder.closed.bumps _ (FaultOrder.closed.test (branch _ _ _) (branch _ _ _))
+    simp only [Crc.execSpec, Crc.execProg, Crc.resultProg]
+    refine IsaWitness.Release.Export.Faults.FaultOrder.closed.test ?_ IsaWitness.Release.Export.Faults.FaultOrder.fail
+    split
+    · exact IsaWitness.Release.Export.Faults.FaultOrder.fail
+    exact IsaWitness.Release.Export.Faults.FaultOrder.closed.bumps _ IsaWitness.Release.Export.Faults.FaultOrder.write
   next =>
-    exact FaultOrder.closed.bumps _ (FaultOrder.closed.test (branch _ _ _) (branch _ _ _))
+    exact IsaWitness.Release.Export.Faults.FaultOrder.closed.bumps _ (IsaWitness.Release.Export.Faults.FaultOrder.closed.test (branch _ _ _) (branch _ _ _))
   next =>
-    exact FaultOrder.closed.bumps _ (FaultOrder.closed.test (branch _ _ _) (branch _ _ _))
+    exact IsaWitness.Release.Export.Faults.FaultOrder.closed.bumps _ (IsaWitness.Release.Export.Faults.FaultOrder.closed.test (branch _ _ _) (branch _ _ _))
   next =>
-    exact FaultOrder.closed.bumps _ (FaultOrder.closed.test (branch _ _ _) (branch _ _ _))
+    exact IsaWitness.Release.Export.Faults.FaultOrder.closed.bumps _ (IsaWitness.Release.Export.Faults.FaultOrder.closed.test (branch _ _ _) (branch _ _ _))
   next =>
-    exact FaultOrder.closed.test
-      (FaultOrder.closed.bumps _ FaultOrder.write) FaultOrder.fail
+    exact IsaWitness.Release.Export.Faults.FaultOrder.closed.bumps _ (IsaWitness.Release.Export.Faults.FaultOrder.closed.test (branch _ _ _) (branch _ _ _))
   next =>
-    exact FaultOrder.closed.bumps _ FaultOrder.write
+    exact IsaWitness.Release.Export.Faults.FaultOrder.closed.test
+      (IsaWitness.Release.Export.Faults.FaultOrder.closed.bumps _ IsaWitness.Release.Export.Faults.FaultOrder.write) IsaWitness.Release.Export.Faults.FaultOrder.fail
   next =>
-    exact FaultOrder.closed.bumps _ FaultOrder.write
+    exact IsaWitness.Release.Export.Faults.FaultOrder.closed.bumps _ IsaWitness.Release.Export.Faults.FaultOrder.write
   next =>
-    exact FaultOrder.closed.test FaultOrder.write FaultOrder.fail
+    exact IsaWitness.Release.Export.Faults.FaultOrder.closed.bumps _ IsaWitness.Release.Export.Faults.FaultOrder.write
   next =>
-    exact FaultOrder.closed.bumps _ FaultOrder.write
+    exact IsaWitness.Release.Export.Faults.FaultOrder.closed.test IsaWitness.Release.Export.Faults.FaultOrder.write IsaWitness.Release.Export.Faults.FaultOrder.fail
   next =>
-    exact FaultOrder.closed.bumps _ FaultOrder.write
+    exact IsaWitness.Release.Export.Faults.FaultOrder.closed.bumps _ IsaWitness.Release.Export.Faults.FaultOrder.write
   next =>
-    exact FaultOrder.closed.test FaultOrder.write FaultOrder.fail
+    exact IsaWitness.Release.Export.Faults.FaultOrder.closed.bumps _ IsaWitness.Release.Export.Faults.FaultOrder.write
   next =>
-    exact FaultOrder.closed.bumps _ FaultOrder.write
+    exact IsaWitness.Release.Export.Faults.FaultOrder.closed.test IsaWitness.Release.Export.Faults.FaultOrder.write IsaWitness.Release.Export.Faults.FaultOrder.fail
   next =>
-    exact FaultOrder.closed.bumps _ FaultOrder.write
+    exact IsaWitness.Release.Export.Faults.FaultOrder.closed.bumps _ IsaWitness.Release.Export.Faults.FaultOrder.write
   next =>
-    exact FaultOrder.closed.bumps _ FaultOrder.write
+    exact IsaWitness.Release.Export.Faults.FaultOrder.closed.bumps _ IsaWitness.Release.Export.Faults.FaultOrder.write
   next =>
-    exact FaultOrder.closed.bumps _ FaultOrder.write
+    exact IsaWitness.Release.Export.Faults.FaultOrder.closed.bumps _ IsaWitness.Release.Export.Faults.FaultOrder.write
   next =>
-    exact FaultOrder.closed.test
-      (FaultOrder.closed.bumps _ FaultOrder.write) FaultOrder.fail
+    exact IsaWitness.Release.Export.Faults.FaultOrder.closed.bumps _ IsaWitness.Release.Export.Faults.FaultOrder.write
   next =>
-    exact FaultOrder.closed.test
-      (FaultOrder.closed.bumps _ FaultOrder.write) FaultOrder.fail
+    exact IsaWitness.Release.Export.Faults.FaultOrder.closed.test
+      (IsaWitness.Release.Export.Faults.FaultOrder.closed.bumps _ IsaWitness.Release.Export.Faults.FaultOrder.write) IsaWitness.Release.Export.Faults.FaultOrder.fail
   next =>
-    exact FaultOrder.closed.bumps _ FaultOrder.write
+    exact IsaWitness.Release.Export.Faults.FaultOrder.closed.test
+      (IsaWitness.Release.Export.Faults.FaultOrder.closed.bumps _ IsaWitness.Release.Export.Faults.FaultOrder.write) IsaWitness.Release.Export.Faults.FaultOrder.fail
   next =>
-    exact FaultOrder.closed.bumps _ FaultOrder.write
+    exact IsaWitness.Release.Export.Faults.FaultOrder.closed.bumps _ IsaWitness.Release.Export.Faults.FaultOrder.write
   next =>
-    exact FaultOrder.closed.test
-      (FaultOrder.closed.bumps _ FaultOrder.write) FaultOrder.fail
+    exact IsaWitness.Release.Export.Faults.FaultOrder.closed.bumps _ IsaWitness.Release.Export.Faults.FaultOrder.write
   next =>
-    exact FaultOrder.closed.test
-      (FaultOrder.closed.bumps _ FaultOrder.write) FaultOrder.fail
+    exact IsaWitness.Release.Export.Faults.FaultOrder.closed.test
+      (IsaWitness.Release.Export.Faults.FaultOrder.closed.bumps _ IsaWitness.Release.Export.Faults.FaultOrder.write) IsaWitness.Release.Export.Faults.FaultOrder.fail
   next =>
-    exact FaultOrder.closed.test
-      (FaultOrder.closed.bumps _ FaultOrder.write) FaultOrder.fail
+    exact IsaWitness.Release.Export.Faults.FaultOrder.closed.test
+      (IsaWitness.Release.Export.Faults.FaultOrder.closed.bumps _ IsaWitness.Release.Export.Faults.FaultOrder.write) IsaWitness.Release.Export.Faults.FaultOrder.fail
   next =>
-    exact FaultOrder.closed.test
-      (FaultOrder.closed.bumps _ FaultOrder.write) FaultOrder.fail
+    exact IsaWitness.Release.Export.Faults.FaultOrder.closed.test
+      (IsaWitness.Release.Export.Faults.FaultOrder.closed.bumps _ IsaWitness.Release.Export.Faults.FaultOrder.write) IsaWitness.Release.Export.Faults.FaultOrder.fail
   next =>
-    exact FaultOrder.closed.test FaultOrder.write FaultOrder.fail
+    exact IsaWitness.Release.Export.Faults.FaultOrder.closed.test
+      (IsaWitness.Release.Export.Faults.FaultOrder.closed.bumps _ IsaWitness.Release.Export.Faults.FaultOrder.write) IsaWitness.Release.Export.Faults.FaultOrder.fail
+  next =>
+    exact IsaWitness.Release.Export.Faults.FaultOrder.closed.test IsaWitness.Release.Export.Faults.FaultOrder.write IsaWitness.Release.Export.Faults.FaultOrder.fail
 
 end
 end CertiFFI.Card.Execution.Release.Export.Faults

@@ -13,6 +13,7 @@ every VA, the same low EL0 byte reads, `ReadDescDisjoint`, `WriteNoAlias` of any
 every EL0-fetchable VA stays fetchable. The fetch's descriptor-flag update is the only memory
 change (`SveV1.fetchTaken`'s `TakenInv`).
 -/
+open IsaWitness.Release.Export.KitMem (WriteNoAlias)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step
 open CertiFFI.Card.Rules.Release.Export
@@ -75,13 +76,13 @@ theorem st_view [IsaWitness.ModelIface.ModelFacts.ForArch]
       (∀ va n, WriteNoAlias s va n → WriteNoAlias st va n) ∧
       (∀ x, (el0FetchPA? s x).isSome → (el0FetchPA? st x).isSome) := by
   obtain ⟨ti, cfg, -⟩ :=
-    IsaWitness.Std.SveV1.fetchTaken hCL hS4 (SvebM1b.reachFetchHyp H) reach
+    IsaWitness.Std.SveV1.fetchTaken hCL hS4 (IsaWitness.Release.Export.SvebM1b.reachFetchHyp H) reach
   have cst : ∀ x, cfgAt st x = cfgAt s0 x := fun x =>
     (IsaWitness.ModelIface.Arch.ArchFacts.Fetch.FetchTransport.Facts.cfgAt_regs_only
       { s0 with regs := Register.SEE.set see s0.regs } st x hr).trans
       (IsaWitness.ModelIface.Step.S3Undef.Facts.see_cfgAt s0 see x)
   have call : ∀ x, cfgAt st x = cfgAt s x := fun x => (cst x).trans (cfg x)
-  obtain ⟨rd, dis, -⟩ := SvebM1b.site_view hCL hS4 H reach sep hr hm
+  obtain ⟨rd, dis, -⟩ := IsaWitness.Release.Export.SvebM1b.site_view hCL hS4 H reach sep hr hm
   refine ⟨call, rd, dis, fun va n h => ?_, fun x hx => ?_⟩
   · have e := writeNoAlias_taken ti cfg h
     obtain ⟨e1, e2, e3⟩ := e

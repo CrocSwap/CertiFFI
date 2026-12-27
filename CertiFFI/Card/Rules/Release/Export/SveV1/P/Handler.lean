@@ -4,7 +4,6 @@ public import CertiFFI.Card.Rules.Release.Export.SveV1.P.HandlerDefs
 public import CertiFFI.Card.Rules.Release.Export.SveV1.P.Selected
 
 public section
-open CertiFFI.Card.Rules.Std.SveV1.RegisterRelease
 open CertiFFI.Card.Rules.Std.SveV1.TerminalExit
 open IsaWitness.Std
 open IsaWitness.Std.SveV1

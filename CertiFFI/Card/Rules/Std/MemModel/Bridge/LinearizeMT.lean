@@ -2,6 +2,9 @@
 module
 public import CertiFFI.Card.Rules.Std.MemModel.Bridge.ObsChain
 public import CertiFFI.Card.Rules.Std.MemModel.Interface.RunMT
+open IsaWitness.Std.MemModel.Bridge (RunStep RunTrace)
+open IsaWitness.Std.MemModel.Bridge.RunStep (atomic cycle)
+open IsaWitness.Std.MemModel.Conformance.HwRunStep (atomic cycle)
 public section
 /-!
 # Lane CO stage C1: per-thread trace bridge for N-thread runs
@@ -36,7 +39,7 @@ metadata and Option B program order. -/
     CandidateExec (Conformance.RunEv R.toIface) :=
   { ex with ev := Conformance.runBaseEv R.toIface, po := Conformance.runPo R.toIface }
 
-theorem stepBaseEv_tid_isSome (n : Nat) (st : Conformance.HwRunStep) (y : st.evType) :
+theorem stepBaseEv_tid_isSome (n : Nat) (st : IsaWitness.Std.MemModel.Conformance.HwRunStep) (y : st.evType) :
     (Conformance.stepBaseEv n st y).tid.isSome = true := by
   cases st with
   | atomic _ _ => rfl
@@ -45,7 +48,7 @@ theorem stepBaseEv_tid_isSome (n : Nat) (st : Conformance.HwRunStep) (y : st.evT
     simp only [Conformance.stepBaseEv]
     split <;> exact he
 
-theorem runPo_of_runPoMT_lift (Rt : Conformance.HwRunTrace) (thr : Nat → Nat)
+theorem runPo_of_runPoMT_lift (Rt : IsaWitness.Std.MemModel.Conformance.HwRunTrace) (thr : Nat → Nat)
     (rel : ∀ tr : Conformance.HwTrace, Rel tr.carrier) {a b : Conformance.RunEv Rt}
     (hl : Conformance.liftCycleRel Rt rel a b) (hp : Conformance.runPoMT Rt thr a b) :
     Conformance.runPo Rt a b := by
@@ -224,7 +227,7 @@ theorem stepPo_of_localLt_MT (R : RunTrace) (i : Fin R.toIface.steps.length)
     (hlt : (runEvLocalIdx R i e1).val < (runEvLocalIdx R i e2).val) :
     Conformance.stepPo R.toIface.steps[i] e1 e2 := by
   have hstep := toIface_step_get R i
-  have hcast : ∀ {s1 s2 : Conformance.HwRunStep} (h : s1 = s2) (a b : s1.evType),
+  have hcast : ∀ {s1 s2 : IsaWitness.Std.MemModel.Conformance.HwRunStep} (h : s1 = s2) (a b : s1.evType),
       Conformance.stepPo s1 a b ↔ Conformance.stepPo s2 (h ▸ a) (h ▸ b) := by
     intro s1 s2 h a b; cases h; exact Iff.rfl
   rw [hcast hstep e1 e2]

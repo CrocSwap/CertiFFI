@@ -1,7 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import IsaWitness.ModelIface.Core.Interface.Model
-public import CertiFFI.Card.Rules.Release.Export.SvebLdpReadDefs
+public import IsaWitness.Release.Export.SvebLdpReadDefs
 public import CertiFFI.Card.Rules.Release.Export.SvebSiteFrameDefs
 public import IsaWitness.Cycle.Export.UserReadMapping
 public import IsaWitness.Cycle.Export.InstructionData.Proof.S3V2.SeeRetryInv
@@ -18,6 +18,7 @@ public import IsaWitness.ModelIface.Step.Interface.S3Undef
 public import IsaWitness.ModelIface.Step.Interface.UserEndFrame
 public import IsaWitness.Release.Interface.NormalLeaf
 
+open IsaWitness.Release.Export.SvebM1b (PlannedReadPost)
 @[expose] public section
 open IsaWitness.ModelIface.Model
 

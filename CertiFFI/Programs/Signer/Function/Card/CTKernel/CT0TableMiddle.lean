@@ -13,7 +13,7 @@ open OSWitness.Machine
 set_option autoImplicit false
 set_option maxRecDepth 40000
 set_option maxHeartbeats 4000000
-attribute [local instance] SveV1Closed.step_StepFacts
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts
 
 open CertiFFI.Programs.Signer.Function.CTKernel.EC CtGeCmovBlocks
 open IsaWitness.Forms.Impl IsaWitness.Forms.Impl.Forms
@@ -30,7 +30,7 @@ theorem invoke (f : FieldProof) (hi : i < 15) (h : Frame i s) (off : Nat)
   have l := h.live.jump w bp.frame
   have a : Frame i t := by
     refine h.carry l bp.sp ?_ ?_ ?_ (fun q _ _ =>
-      (SeeResetView.el0ReadByte?_seeReset t q).trans (bp.frame q))
+      (IsaWitness.Release.Export.SeeResetView.el0ReadByte?_seeReset t q).trans (bp.frame q))
     all_goals rw [bp.gpr]; simp
   have db : SpanAt scope (top - 120#64 + BitVec.ofNat 64 off) 32 8 := by
     have b := stackSpan (3976 + off) 32 (by omega) (by omega)

@@ -14,9 +14,11 @@ The card's entry premises of `start_of_entry` all hold at `W11.st` for its word 
 `CfgScope`, `ModelEmulatorOff`, `userP` and `NextWordFacts`. `CodeAtPC` is decided per byte
 over `memOf st = byte` (`W11.mem`), as `W11.fetch` decides its fetch.
 -/
+open IsaWitness.Release.Export.CycleKeepsUserOk (userP)
+open IsaWitness.Release.Export.S3Rebuild (Start)
 @[expose] public noncomputable section
 open CertiFFI.Card.Execution.Assumptions
-open CertiFFI.Card.Execution.Assumptions.RunPremises
+open IsaWitness.Release.Export.Assumptions.RunPremises
 open CertiFFI.Card.Rules.Release.Export.CycleKeepsUserOk
 open CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPLWitness
 open CertiFFI.Card.Rules.Release.Export.S3Rebuild

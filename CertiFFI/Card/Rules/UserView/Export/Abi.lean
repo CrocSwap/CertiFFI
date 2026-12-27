@@ -4,6 +4,7 @@ public import CertiFFI.Card.Rules.UserView.Interface.Abi
 
 /-! # `UserView.Export.Abi`: the laws of the EL0 ABI vocabulary (Doug D1743) -/
 
+open IsaWitness.Std.UserView.Abi (Image)
 public section
 namespace CertiFFI.Card.Rules.Std.UserView.Abi
 open IsaWitness.Std.UserView.Abi

@@ -5,6 +5,7 @@ public import CertiFFI.Card.Bridge.ModelIface.Arch.Export.UserTree
 import CertiFFI.Card.Rules.Release.Export.CT0Frame
 import CertiFFI.Card.Rules.Release.Export.SveV1Closed
 
+open IsaWitness.Release.Export.SveV1Closed (modelFacts_ForArch)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Runtime.Seal.HighWitness
 open ArchWitness

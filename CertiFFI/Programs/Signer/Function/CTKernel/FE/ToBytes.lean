@@ -12,6 +12,7 @@ public import CertiFFI.Card.Walk.ExtrRev
 1 `bl` call to `ct_fe_norm`, 64B stack frame `[sp1, sp1 + 64)`). Joins generated
 `CtFeToBytesWalk.walk_run` with `FE.Spec.{FeMemAt, Bytes32MemAt, feToBytes}`. -/
 
+open IsaWitness.Release.Export.KitMem (InFoot)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.CTKernel.FE
 open CertiFFI.Math.Limbs4
@@ -36,7 +37,7 @@ open Sail ArmFull ArmFull.Functions
 set_option autoImplicit false
 set_option maxRecDepth 40000
 set_option maxHeartbeats 4000000
-attribute [local instance] SveV1Closed.step_StepFacts SveV1Closed.modelFacts_ForArch
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch
 
 private theorem tb_checked : (List.range count).all (checks listing) = true := by
   decide +kernel
@@ -452,7 +453,7 @@ theorem ct_fe_to_bytes_contract
     refine ⟨a.d0, a.d1, ⟨by decide +kernel, by decide +kernel, rfl, by decide +kernel,
       by decide, by decide, hnr, formAvoidsOkPL_append_left hcont.av, cur.bt,
       by intro h; simp at h, ?_⟩, ?_⟩
-    · have hbase : KitLdpPost.baseVal (⟨1, 0, 9, 1, 8⟩ : LdpOffset.Fields).Rn s.regs +
+    · have hbase : IsaWitness.Release.Export.KitLdpPost.baseVal (⟨1, 0, 9, 1, 8⟩ : LdpOffset.Fields).Rn s.regs +
           LdpOffset.offset ⟨1, 0, 9, 1, 8⟩ = aPtr := by
         change s.regs.gpr[1] + 0#64 = aPtr; rw [hx1, BitVec.add_zero]
       rw [hbase]
@@ -667,7 +668,7 @@ theorem ct_fe_to_bytes_contract
     refine ⟨a.d2, a.d3, ⟨by decide +kernel, by decide +kernel, rfl, by decide +kernel,
       by decide, by decide, hnr, formAvoidsOkPL_append_left hcont.av, cur.bt,
       by intro h; simp at h, ?_⟩, ?_⟩
-    · have hbase : KitLdpPost.baseVal (⟨1, 2, 10, 1, 8⟩ : LdpOffset.Fields).Rn s.regs +
+    · have hbase : IsaWitness.Release.Export.KitLdpPost.baseVal (⟨1, 2, 10, 1, 8⟩ : LdpOffset.Fields).Rn s.regs +
           LdpOffset.offset ⟨1, 2, 10, 1, 8⟩ = aPtr + 16#64 := by
         change s.regs.gpr[1] + 16#64 = _; rw [hx1]
       rw [hbase]
@@ -762,7 +763,7 @@ theorem ct_fe_to_bytes_contract
     refine ⟨(feNorm a).d2, (feNorm a).d3, ⟨by decide +kernel, by decide +kernel, rfl, by decide +kernel,
       by decide, by decide, hnr, formAvoidsOkPL_append_left hcont.av, cur.bt,
       fun _ => by rw [hsp]; exact by simpa using hstk.budget.alignBits 0 (by decide), ?_⟩, ?_⟩
-    · have hbase : KitLdpPost.baseVal (⟨1, 2, 8, 31, 9⟩ : LdpOffset.Fields).Rn s.regs +
+    · have hbase : IsaWitness.Release.Export.KitLdpPost.baseVal (⟨1, 2, 8, 31, 9⟩ : LdpOffset.Fields).Rn s.regs +
           LdpOffset.offset ⟨1, 2, 8, 31, 9⟩ = sp1 + 16#64 := by
         change s.regs.SP_EL0 + 16#64 = _; rw [hsp]
       rw [hbase]
@@ -798,7 +799,7 @@ theorem ct_fe_to_bytes_contract
     refine ⟨(feNorm a).d0, (feNorm a).d1, ⟨by decide +kernel, by decide +kernel, rfl, by decide +kernel,
       by decide, by decide, hnr, formAvoidsOkPL_append_left hcont.av, cur.bt,
       fun _ => by rw [hsp]; exact by simpa using hstk.budget.alignBits 0 (by decide), ?_⟩, ?_⟩
-    · have hbase : KitLdpPost.baseVal (⟨1, 0, 10, 31, 11⟩ : LdpOffset.Fields).Rn s.regs +
+    · have hbase : IsaWitness.Release.Export.KitLdpPost.baseVal (⟨1, 0, 10, 31, 11⟩ : LdpOffset.Fields).Rn s.regs +
           LdpOffset.offset ⟨1, 0, 10, 31, 11⟩ = sp1 := by
         change s.regs.SP_EL0 + 0#64 = _; rw [hsp, BitVec.add_zero]
       rw [hbase]
@@ -830,7 +831,7 @@ theorem ct_fe_to_bytes_contract
     refine ⟨s₀.regs.gpr[29], s₀.regs.gpr[30], ⟨by decide +kernel, by decide +kernel, rfl, by decide +kernel,
       by decide, by decide, hnr, formAvoidsOkPL_append_left hcont.av, cur.bt,
       fun _ => by rw [hsp]; exact by simpa using hstk.budget.alignBits 0 (by decide), ?_⟩, ?_⟩
-    · have hbase : KitLdpPost.baseVal (⟨1, 4, 30, 31, 29⟩ : LdpOffset.Fields).Rn s.regs +
+    · have hbase : IsaWitness.Release.Export.KitLdpPost.baseVal (⟨1, 4, 30, 31, 29⟩ : LdpOffset.Fields).Rn s.regs +
           LdpOffset.offset ⟨1, 4, 30, 31, 29⟩ = sp1 + 32#64 := by
         change s.regs.SP_EL0 + 32#64 = _; rw [hsp]
       rw [hbase]
@@ -1028,7 +1029,7 @@ theorem ct_fe_to_bytes_contract
     refine step_ldr64_contract good hdet hmem hnext hcont hpc ⟨1, 6, 31, 19⟩
       (by decide +kernel) (by decide +kernel) (by decide) ?_
     intro s _ cur ⟨hsp, hcal, hbytes, hx19m, hstk, hoW, hmem0⟩
-    have hbase : KitLdpPost.baseVal 31#5 s.regs + LdrImmU.offset ⟨1, 6, 31, 19⟩ = sp1 + 48#64 := by
+    have hbase : IsaWitness.Release.Export.KitLdpPost.baseVal 31#5 s.regs + LdrImmU.offset ⟨1, 6, 31, 19⟩ = sp1 + 48#64 := by
       change s.regs.SP_EL0 + 48#64 = _; rw [hsp]
     have hlv : LoadView s (words 20) LdrImmU.form.seeIndex 64 31#5 (LdrImmU.offset ⟨1, 6, 31, 19⟩) s₀.regs.gpr[19] := by
       refine ⟨hnr, formAvoidsOkPL_append_left hcont.av, ?_, cur.sep,

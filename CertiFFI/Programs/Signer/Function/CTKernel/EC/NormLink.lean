@@ -13,7 +13,7 @@ open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Translate IsaWitness.Std
 open OSWitness.Machine
 open KitMem S3Rebuild S3RebuildCfg SvebM1b CycleKeepsUser
 open Gen.CtFeNorm Gen.CtFeNormWalk
-attribute [local instance] SveV1Closed.step_StepFacts
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts
 set_option autoImplicit false
 
 structure NormAccess (E : Env) (r : BitVec 64) (s : State) : Prop where

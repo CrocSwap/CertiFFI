@@ -15,7 +15,7 @@ open CtTableSelectBlocks CtTableSelectRecorded OSWitness.Machine
 set_option autoImplicit false
 set_option maxRecDepth 40000
 set_option maxHeartbeats 4000000
-attribute [local instance] SveV1Closed.step_StepFacts
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts
 
 theorem slotSpan (k n : Nat) (fit : 8*k+n ≤ 4096) :
     SpanAt scope (bottom + BitVec.ofNat 64 (8*k)) n 8 := by

@@ -18,7 +18,7 @@ implement `FEAT_HBC`, so the program sets SEE, takes the `FEAT_HBC` test's else 
 @[expose] public noncomputable section
 open IsaWitness.Release.Export.FormInventory
 open CertiFFI.Card.Rules.Release.Export.SveV1Closed
-open CertiFFI.Card.Rules.Release.Export.SvebM1b
+open IsaWitness.Release.Export.SvebM1b
 open CertiFFI.Card.Tests.State.W11
 set_option autoImplicit false
 
@@ -87,13 +87,13 @@ theorem w_noSee_of_nonRaiserG {real : Type} [Sail.SailReal real] [Sail.SailReal.
         IsaWitness.Forms.Export.Inventory.canon I hI f = some W ∧ cs ∈ W.spec.cases ∧
           (cs.prog real x).run sX = .error (.User e) s1 := by
   obtain ⟨s1, e, run⟩ := caseOff_run (real := real)
-  haveI := CertiFFI.Card.Rules.Release.Export.SveV1Closed.missingSysValid
-  have hc : IsaWitness.Forms.Export.Inventory.canon CertiFFI.Card.Rules.Release.Export.SveV1Closed.I0
+  haveI := IsaWitness.Release.Export.SveV1Closed.missingSysValid
+  have hc : IsaWitness.Forms.Export.Inventory.canon IsaWitness.Release.Export.SveV1Closed.I0
       CertiFFI.Card.Rules.Release.Export.SveV1Closed.hI0 = fullInventory :=
-    CertiFFI.Card.Rules.Release.Export.SvebM1b.canon_eq_full _ _
-  refine ⟨_, _, CertiFFI.Card.Rules.Release.Export.SveV1Closed.I0,
+    IsaWitness.Release.Export.SvebM1b.canon_eq_full _ _
+  refine ⟨_, _, IsaWitness.Release.Export.SveV1Closed.I0,
     CertiFFI.Card.Rules.Release.Export.SveV1Closed.hI0,
-    CertiFFI.Card.Rules.Release.Export.SveV1Closed.missingSysValid, Forms.Branch.BCCond.form,
+    IsaWitness.Release.Export.SveV1Closed.missingSysValid, Forms.Branch.BCCond.form,
     bcCond_notRaiser, wBC, csOff, (⟨0, 0⟩ : Forms.Branch.BCCond.Fields),
     CertiFFI.Card.Tests.State.W11.st, s1, e, ?_, caseOff_mem, run⟩
   rw [hc]

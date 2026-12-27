@@ -109,7 +109,7 @@ any frame `Fr` and own-writes `Ow` (so it carries over to `CardLtbV1F`). -/
 private theorem cardLtbV1_spec {vvar vdso : VA}
     {fa : List (List Nat) → Nat → (Fin 6 → BitVec 64) → SeccompAction}
     {D : DeploymentConstraints (linuxOS vvar vdso fa)} {tidOf : Nat → Nat} {main : Nat}
-    {F : VA → Prop} {base lb : BitVec 64} {img : CertiFFI.Card.Rules.Std.UserView.Abi.Image} {sealOff : Nat}
+    {F : VA → Prop} {base lb : BitVec 64} {img : IsaWitness.Std.UserView.Abi.Image} {sealOff : Nat}
     {Fr : (linuxOS vvar vdso fa).K → UserSide → (linuxOS vvar vdso fa).K → UserSide → Prop}
     {Ow : UserSide → UserSide → UserSide → Prop}
     (h : CardLtbV1 I hI inv vvar vdso fa D tidOf main F base lb img sealOff
@@ -125,7 +125,7 @@ only (`Sealed`). Premises: `TrustV` and the five model facts, as `card_v1C`. -/
 private theorem ltbSpec_v1S {vvar vdso : VA}
     {fa : List (List Nat) → Nat → (Fin 6 → BitVec 64) → SeccompAction}
     {D : DeploymentConstraints (linuxOS vvar vdso fa)} {tidOf : Nat → Nat} {main : Nat}
-    {F : VA → Prop} (base lb : BitVec 64) (img : CertiFFI.Card.Rules.Std.UserView.Abi.Image)
+    {F : VA → Prop} (base lb : BitVec 64) (img : IsaWitness.Std.UserView.Abi.Image)
     (hfull : inv = Words.invNoLs64) (sealOff : Nat)
     (hTV : TrustV vvar vdso fa real D tidOf main F base lb img sealOff) :
     CardLtbV1 I hI inv vvar vdso fa D tidOf main F base lb img sealOff specRes (fun _ _ _ _ => True)
@@ -141,7 +141,7 @@ Premises: `TrustV` and the five model facts, as `card_v1C'`. -/
 private theorem ltbSpec_v1S' {vvar vdso : VA}
     {fa : List (List Nat) → Nat → (Fin 6 → BitVec 64) → SeccompAction}
     {D : DeploymentConstraints (linuxOS vvar vdso fa)} {tidOf : Nat → Nat} {main : Nat}
-    {F : VA → Prop} (base lb : BitVec 64) (img : CertiFFI.Card.Rules.Std.UserView.Abi.Image)
+    {F : VA → Prop} (base lb : BitVec 64) (img : IsaWitness.Std.UserView.Abi.Image)
     (hfull : inv = Words.invNoLs64) (sealOff : Nat)
     (hFlow : ∀ va, F va → va.getLsbD 55 = false)
     (hTV : TrustV vvar vdso fa real D tidOf main F base lb img sealOff) :

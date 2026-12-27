@@ -64,7 +64,7 @@ theorem normStop : NormBase (stopAt E lr) p s t ↔ NormBase E p s t := by
     first | assumption | apply writeStop.mp; assumption | apply writeStop.mpr; assumption
 
 open IsaWitness.Std.Translate IsaWitness.Std.UserView
-attribute [local instance] SveV1Closed.step_StepFacts
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts
 
 /-- Decode the current memory, including any writes made by the caller. -/
 theorem Mapped.word {P : VA → Prop} (h : Mapped P s)
@@ -83,7 +83,7 @@ theorem Mapped.word {P : VA → Prop} (h : Mapped P s)
   change f j = some ((hi ++ lo).extractLsb' (8 * j) 8) at part
   unfold f at part
   rw [ite_eq_left hj,BitVec.extractLsb'_append_eq_of_add_le (by omega)] at part
-  rw [SeeResetView.el0ReadByte?_seeReset] at part
+  rw [IsaWitness.Release.Export.SeeResetView.el0ReadByte?_seeReset] at part
   exact part
 
 theorem Mapped.value {P : VA → Prop} (h : Mapped P s) (span : SpanAt P p 32 8) :

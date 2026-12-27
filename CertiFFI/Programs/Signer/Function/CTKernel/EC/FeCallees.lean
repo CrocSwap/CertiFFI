@@ -24,6 +24,7 @@ Each contract:
   `.rodata` table residency.
 -/
 
+open IsaWitness.Release.Export.KitMem (Untagged)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.CTKernel.EC
 

@@ -26,7 +26,7 @@ open IsaWitness.Forms.System.Missing11
 open Sail ArmFull
 set_option autoImplicit false
 set_option maxRecDepth 20000
-attribute [local instance] SveV1Closed.step_StepFacts
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts
 
 /-- Machine snapshot extended with `PSTATE.DIT`, `PSTATE.SSBS`, and `FeatureImpl` (carried
 from `s₀` across steps via `Agree rebuildLocs`). -/
@@ -122,7 +122,7 @@ theorem stepStpPostTimed {E : Env} (good : E.Safe) (det : CodeDet E.code)
   obtain ⟨atPC, w', mem', cur'⟩ := hAt
   have heq : w' = w := det pc w' w mem' mem
   subst heq
-  have hva : KitLdpPost.baseVal x.Rn s.regs = b := by rw [baseVal_of_atState hSt, addr]
+  have hva : IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn s.regs = b := by rw [baseVal_of_atState hSt, addr]
   have h16 : pbytes2 64 = 16 := by decide
   have acc := wr.access.carry hSt.1
   have guard : StpPostGuard s w' x :=

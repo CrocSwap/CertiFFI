@@ -7,6 +7,7 @@ public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.Interrupted.Co
 
 /-! The comparator interrupted after its first instruction. -/
 
+open IsaWitness.Release.Export.SveV1Closed (arch_ArchFacts_Debug_Off_Pmu arch_ArchFacts_Exception_RestoreAlg arch_ArchFacts_Exception_RestoreCompose arch_ArchFacts_Exception_RestoreComposeMono arch_ArchFacts_Fetch_FetchControl arch_ArchFacts_Fetch_FetchTransport arch_ArchFacts_Fetch_FetchWord arch_ArchFacts_Open_Translate_IgpCongr arch_ArchFacts_Translate arch_ArchFacts_Translate_L2_AFDB arch_ArchFacts_Translate_L2_Igp arch_ArchFacts_Translate_L2_Loop arch_ArchFacts_Translate_L2_Pre arch_ArchFacts_Translate_L2_S1Top arch_ArchFacts_Translate_L2_Tail arch_ArchFacts_Translate_L2_TopAddr arch_ArchFacts_Translate_L2_TopFrame arch_ArchFacts_Translate_L2_TopFull arch_ArchFacts_Translate_PropsWalk arch_ArchFacts_Translate_WpDet arch_S3Fetch arch_S3Interrupt arch_S3ProfileOff missingSysValid modelFacts_Add_PairReads modelFacts_ForArch modelFacts_Kit_Memory_Security modelFacts_Model_EndOfDecode modelFacts_Model_LocFrame_Restore s3V2Top_Facts s3V2Top_Leaves step_S3ExecChain step_S3ExecSet step_S3MemHelpers step_S3SyncEnd step_S3Undef step_StepFacts step_UserEndFrame)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Runtime.EntryCard.Interrupted.Comparator.InsideStart
 open CertiFFI.Card.Interrupt.Entry CertiFFI.Card.Interrupt.Entry.Interrupted
@@ -154,13 +155,13 @@ theorem base (zero : e.b = Inputs.zeroWords) : Base v (userR g1 sp0 pc1) := by
   have el := InsideRun.level half.line
   have flat := CertiFFI.Programs.Signer.Runtime.EntryCard.Interrupted.Comparator.Landed.base
   have dis : ∀ l ∈ kept, (Loc.bInt .SEE).overlaps l = false := by decide +kernel
-  have seeV : Agree kept v.regs (seeReset v).regs := CycleKeepsUser.agree_seeReset dis v
+  have seeV : Agree kept v.regs (seeReset v).regs := IsaWitness.Release.Export.CycleKeepsUser.agree_seeReset dis v
   have pcg : Agree kept sC.regs (userR g1 sp0 pc1) := by
     have p : Agree kept sC.regs { sC.regs with _PC := pc1 } :=
       one (l := .field ._PC) (g := fun r => { r with _PC := pc1 })
         (by intro r; rfl) (by decide +kernel) _
     rw [eval]
-    exact CycleKeepsUser.agree_comp p (gprFree _ _)
+    exact IsaWitness.Release.Export.CycleKeepsUser.agree_comp p (gprFree _ _)
   have kt : Agree kept sC.regs v.regs := by
     intro l hl
     rcases List.mem_append.mp hl with h | h
@@ -170,13 +171,13 @@ theorem base (zero : e.b = Inputs.zeroWords) : Base v (userR g1 sp0 pc1) := by
         rw [List.mem_singleton] at hx; subst hx; exact ag
       have two : Agree [l] v.regs (seeReset v).regs := fun x hx => by
         rw [List.mem_singleton] at hx; subst hx; exact seeV x hl
-      exact CycleKeepsUser.agree_comp one (back two) l (.head _)
+      exact IsaWitness.Release.Export.CycleKeepsUser.agree_comp one (back two) l (.head _)
     · have one : Agree [l] sC.regs (seeReset v).regs := fun x hx => by
         rw [List.mem_singleton] at hx; subst hx; exact back p.fields x h
       have two : Agree [l] v.regs (seeReset v).regs := fun x hx => by
         rw [List.mem_singleton] at hx; subst hx; exact seeV x hl
-      exact CycleKeepsUser.agree_comp one (back two) l (.head _)
-  refine ⟨CycleKeepsUser.agree_comp (back kt) pcg, ?_, ?_, ?_, ?_⟩
+      exact IsaWitness.Release.Export.CycleKeepsUser.agree_comp one (back two) l (.head _)
+  refine ⟨IsaWitness.Release.Export.CycleKeepsUser.agree_comp (back kt) pcg, ?_, ?_, ?_, ?_⟩
   · have bt0 : sC.regs.PSTATE.BTYPE = 0#2 := by rw [empty]; decide +kernel
     have el0 : sC.regs.PSTATE.EL = 0#2 := flat.el
     obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, bt⟩ := half.line.1.2

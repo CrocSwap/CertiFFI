@@ -18,7 +18,7 @@ open IsaWitness.Std.Translate IsaWitness.Std.Mem.Store
 open IsaWitness.Forms.Impl.Mem (accGPR0)
 open IsaWitness.Release.Export.TwoRunCallNodes IsaWitness.Release.Export.TwoRunCallProfile
 open CertiFFI.Card.Rules.Release.Export CertiFFI.Card.Rules.Release.Export.KitMem
-attribute [local instance] SveV1Closed.step_StepFacts SveV1Closed.modelFacts_ForArch
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch
 set_option autoImplicit false
 set_option maxRecDepth 20000
 
@@ -37,7 +37,7 @@ open IsaWitness.Std.Regime IsaWitness.Std.Leak.WalkRegime ArmFull ArmFull.Functi
 /-- EL2 is in control wherever the memory calls run. -/
 theorem CallFacts.host (h : CallFacts P s c) : hostOn s.regs = true := by
   obtain ⟨_,f⟩ := IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.Facts.Facts.cfgAt_facts
-    (hMF := SveV1Closed.modelFacts_ForArch) (h.cfg 0#64 (by decide))
+    (hMF := IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch) (h.cfg 0#64 (by decide))
   have reg := f.regime
   rw [CertiFFI.Card.Bridge.ModelIface.Step.EntryRegime.runVal_regime s h.controls.ready.2.1,
     h.controls.regime] at reg

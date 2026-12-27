@@ -9,7 +9,7 @@ open CertiFFI.Card.Rules.Release.Export
 open CertiFFI.Programs.Signer.Function.CTKernel.ECDSA
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.UserView
 open KitMem SvebM1b IsaWitness.Std.Translate
-attribute [local instance] SveV1Closed.step_StepFacts
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts
 set_option autoImplicit false
 
 /-- Both loads in instruction order, on the live bytes at child entry. -/

@@ -8,6 +8,10 @@ public import CertiFFI.Card.Rules.Release.TwoRun.CoreFrameOff
 public import CertiFFI.Card.Rules.Release.Export.CardProgress
 public import CertiFFI.Card.Tests.State.CardProgress
 
+open IsaWitness.Release.Export.Assumptions (ChipPremises)
+open IsaWitness.Release.Export.CycleKeepsUserOk (userP)
+open IsaWitness.Release.Export.S3RebuildStart (EntryRun)
+open IsaWitness.Release.Export.SveV1Closed (I0 arch_ArchFacts_Translate missingSysValid step_S3MemHelpers step_StepFacts)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.EntryW11
 open CertiFFI.Card.Execution.Assumptions

@@ -2,6 +2,7 @@
 module
 public import CertiFFI.Card.Execution.Release.Export.FaultVectorKit
 
+open IsaWitness.Release.Export.Faults (CheckedFaults)
 @[expose] public noncomputable section
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Forms
 open IsaWitness.Forms.Impl IsaWitness.Forms.Impl.SimdControlFacts
@@ -16,62 +17,62 @@ def formsVectorEod : List Form :=
 
 theorem checkedVectorEod : CheckedFaults formsVectorEod := by
   refine
-    CheckedFaults.of_data VectorArithmetic.Smmla.data rfl ?_ <|
-    CheckedFaults.of_data VectorArithmetic.Ummla.data rfl ?_ <|
-    CheckedFaults.of_data VectorArithmetic.Usmmla.data rfl ?_ <|
-    CheckedFaults.of_data VectorArithmetic.Rshrn.data rfl ?_ <|
-    CheckedFaults.of_data VectorArithmetic.SudotElement.data rfl ?_ <|
-    CheckedFaults.of_data VectorArithmetic.UsdotElement.data rfl ?_ <|
-    CheckedFaults.of_data VectorArithmetic.UsdotVector.data rfl ?_ <|
-    CheckedFaults.nil
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data VectorArithmetic.Smmla.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data VectorArithmetic.Ummla.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data VectorArithmetic.Usmmla.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data VectorArithmetic.Rshrn.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data VectorArithmetic.SudotElement.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data VectorArithmetic.UsdotElement.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data VectorArithmetic.UsdotVector.data rfl ?_ <|
+    IsaWitness.Release.Export.Faults.CheckedFaults.nil
   · exact ⟨by decide +kernel, by
-        apply FaultOrder.eodCases
+        apply CertiFFI.Card.Execution.Release.Export.Faults.FaultOrder.eodCases
         intro b x
-        apply FaultOrder.closed.test
-        · apply FaultOrder.closed.bumps
-          apply FaultOrder.eodW
-          apply FaultOrder.pairSpec
-        · exact FaultOrder.eodW b FaultOrder.fail⟩
+        apply IsaWitness.Release.Export.Faults.FaultOrder.closed.test
+        · apply IsaWitness.Release.Export.Faults.FaultOrder.closed.bumps
+          apply CertiFFI.Card.Execution.Release.Export.Faults.FaultOrder.eodW
+          apply CertiFFI.Card.Execution.Release.Export.Faults.FaultOrder.pairSpec
+        · exact CertiFFI.Card.Execution.Release.Export.Faults.FaultOrder.eodW b IsaWitness.Release.Export.Faults.FaultOrder.fail⟩
   · exact ⟨by decide +kernel, by
-        apply FaultOrder.eodCases
+        apply CertiFFI.Card.Execution.Release.Export.Faults.FaultOrder.eodCases
         intro b x
-        apply FaultOrder.closed.test
-        · apply FaultOrder.closed.bumps
-          apply FaultOrder.eodW
-          apply FaultOrder.pairSpec
-        · exact FaultOrder.eodW b FaultOrder.fail⟩
+        apply IsaWitness.Release.Export.Faults.FaultOrder.closed.test
+        · apply IsaWitness.Release.Export.Faults.FaultOrder.closed.bumps
+          apply CertiFFI.Card.Execution.Release.Export.Faults.FaultOrder.eodW
+          apply CertiFFI.Card.Execution.Release.Export.Faults.FaultOrder.pairSpec
+        · exact CertiFFI.Card.Execution.Release.Export.Faults.FaultOrder.eodW b IsaWitness.Release.Export.Faults.FaultOrder.fail⟩
   · exact ⟨by decide +kernel, by
-        apply FaultOrder.eodCases
+        apply CertiFFI.Card.Execution.Release.Export.Faults.FaultOrder.eodCases
         intro b x
-        apply FaultOrder.closed.test
-        · apply FaultOrder.closed.bumps
-          apply FaultOrder.eodW
-          apply FaultOrder.pairSpec
-        · exact FaultOrder.eodW b FaultOrder.fail⟩
+        apply IsaWitness.Release.Export.Faults.FaultOrder.closed.test
+        · apply IsaWitness.Release.Export.Faults.FaultOrder.closed.bumps
+          apply CertiFFI.Card.Execution.Release.Export.Faults.FaultOrder.eodW
+          apply CertiFFI.Card.Execution.Release.Export.Faults.FaultOrder.pairSpec
+        · exact CertiFFI.Card.Execution.Release.Export.Faults.FaultOrder.eodW b IsaWitness.Release.Export.Faults.FaultOrder.fail⟩
   · exact ⟨by decide +kernel, by
-        apply FaultOrder.eodCases
+        apply CertiFFI.Card.Execution.Release.Export.Faults.FaultOrder.eodCases
         intro b x
-        apply FaultOrder.guarded
-        · exact FaultOrder.fail
-        · apply FaultOrder.eodW
-          apply FaultOrder.pairSpec⟩
+        apply CertiFFI.Card.Execution.Release.Export.Faults.FaultOrder.guarded
+        · exact IsaWitness.Release.Export.Faults.FaultOrder.fail
+        · apply CertiFFI.Card.Execution.Release.Export.Faults.FaultOrder.eodW
+          apply CertiFFI.Card.Execution.Release.Export.Faults.FaultOrder.pairSpec⟩
   · exact ⟨by decide +kernel, by
-        apply FaultOrder.cases
+        apply IsaWitness.Release.Export.Faults.FaultOrder.cases
         intro x
-        apply FaultOrder.closed.test
-        · apply FaultOrder.pairSpec
-        · exact FaultOrder.fail⟩
+        apply IsaWitness.Release.Export.Faults.FaultOrder.closed.test
+        · apply CertiFFI.Card.Execution.Release.Export.Faults.FaultOrder.pairSpec
+        · exact IsaWitness.Release.Export.Faults.FaultOrder.fail⟩
   · exact ⟨by decide +kernel, by
-        apply FaultOrder.cases
+        apply IsaWitness.Release.Export.Faults.FaultOrder.cases
         intro x
-        apply FaultOrder.closed.test
-        · apply FaultOrder.pairSpec
-        · exact FaultOrder.fail⟩
+        apply IsaWitness.Release.Export.Faults.FaultOrder.closed.test
+        · apply CertiFFI.Card.Execution.Release.Export.Faults.FaultOrder.pairSpec
+        · exact IsaWitness.Release.Export.Faults.FaultOrder.fail⟩
   · exact ⟨by decide +kernel, by
-        apply FaultOrder.cases
+        apply IsaWitness.Release.Export.Faults.FaultOrder.cases
         intro x
-        apply FaultOrder.closed.test
-        · apply FaultOrder.pairSpec
-        · exact FaultOrder.fail⟩
+        apply IsaWitness.Release.Export.Faults.FaultOrder.closed.test
+        · apply CertiFFI.Card.Execution.Release.Export.Faults.FaultOrder.pairSpec
+        · exact IsaWitness.Release.Export.Faults.FaultOrder.fail⟩
 
 end CertiFFI.Card.Execution.Release.Export.Faults

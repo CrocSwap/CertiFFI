@@ -16,6 +16,8 @@ invariant at both ends (`inv0_stK`, `step_coreM'`), `hav` from the card's census
 binders in `CT0Close`.
 -/
 
+open IsaWitness.Release.Export.CycleKeepsUserSplitPL (userPcall)
+open IsaWitness.Release.Export.CycleKeepsUserSplitPT (scallPT)
 @[expose] public section
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.UserView
 open IsaWitness.Std.Cycle.Proof IsaWitness.Cycle.Proof.User IsaWitness.Cycle.Proof.S3V2.SeeRetryInv
@@ -89,7 +91,7 @@ theorem ct0_exports_nonvacuous (k : Bool) :
       (∀ f, featureAt t.regs f = featureAt (stK k).regs f) ∧
       t.regs.«__ThisInstrEnc» = .__A64 ∧
       IsaWitness.Release.TwoRun.LdpScope.LdpScope (fun p => ¬ secK p) 0x48#64 (seeReset (stK k)) ∧
-      ∀ (D : AccessDescriptor), CertiFFI.Card.Rules.Release.Export.ReadReadyView.MachineScope
+      ∀ (D : AccessDescriptor), IsaWitness.Release.Export.ReadReadyView.MachineScope
         (seeReset (stK k))
         (Mem.accGPR0 .MemOp_LOAD false false true D (seeReset (stK k)).regs) := by
   have h0 := inv0_stK I hI CT0WF.cfgAtControlLocal CT0WF.s4_fetchInstr CT0WF.primNoSee

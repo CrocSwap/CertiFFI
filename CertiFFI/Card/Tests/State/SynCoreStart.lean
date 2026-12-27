@@ -12,7 +12,7 @@ Establish the start conditions at the original address and at other low entry PC
 
 @[expose] public noncomputable section
 open CertiFFI.Card.Execution.Assumptions
-open CertiFFI.Card.Execution.Assumptions.ChipPremises
+open IsaWitness.Release.Export.Assumptions.ChipPremises
 open CertiFFI.Card.Rules.Release.Export.CycleKeepsUserOk
 open CertiFFI.Card.Rules.Release.Export.S3RebuildStart
 open CertiFFI.Card.Rules.Release.Export.SynCore.Input
@@ -57,11 +57,11 @@ theorem bttNotReset : IsaWitness.Std.UserView.BttNotReset stS.regs := by
   rw [e] at h
   cases h
 
-theorem entryRun : CertiFFI.Card.Rules.Release.Export.S3RebuildStart.EntryRun stS :=
+theorem entryRun : IsaWitness.Release.Export.S3RebuildStart.EntryRun stS :=
   ⟨el, by input_decide, by input_decide, by input_decide, bttNotReset, il⟩
 
-theorem userP : CertiFFI.Card.Rules.Release.Export.CycleKeepsUserOk.userP stS := by
-  unfold CertiFFI.Card.Rules.Release.Export.CycleKeepsUserOk.userP; input_decide
+theorem userP : IsaWitness.Release.Export.CycleKeepsUserOk.userP stS := by
+  unfold IsaWitness.Release.Export.CycleKeepsUserOk.userP; input_decide
 
 theorem emu : ModelEmulatorOff stS := by unfold ModelEmulatorOff; input_decide
 
@@ -87,11 +87,11 @@ theorem reset : seeReset (state entry) = state entry := by
   unfold seeReset
   rw [e]
 
-theorem entryRun : CertiFFI.Card.Rules.Release.Export.S3RebuildStart.EntryRun (state entry) :=
+theorem entryRun : IsaWitness.Release.Export.S3RebuildStart.EntryRun (state entry) :=
   ⟨el, by input_decide, by input_decide, by input_decide, bttNotReset, il⟩
 
-theorem userP : CertiFFI.Card.Rules.Release.Export.CycleKeepsUserOk.userP (state entry) := by
-  unfold CertiFFI.Card.Rules.Release.Export.CycleKeepsUserOk.userP
+theorem userP : IsaWitness.Release.Export.CycleKeepsUserOk.userP (state entry) := by
+  unfold IsaWitness.Release.Export.CycleKeepsUserOk.userP
   input_decide
 
 theorem emu : ModelEmulatorOff (state entry) := by unfold ModelEmulatorOff; input_decide

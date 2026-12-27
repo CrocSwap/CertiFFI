@@ -5,6 +5,8 @@ public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.StView
 public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.CycleHop
 public import CertiFFI.Card.Rules.Release.Export.S3RebuildFromFrame
 /-! Data backing and translation hops from the exact frame of an executed instruction. -/
+open IsaWitness.Release.Export.CycleKeepsUser (agree_comp agree_seeReset)
+open IsaWitness.Release.Export.S3Rebuild (Start)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step
 open CertiFFI.Card.Rules.Release.Export
@@ -56,7 +58,7 @@ theorem hops_of_frame {real : Type} [SailReal real] [SailReal.Laws real]
       (cfgAt_of_agree hAg va).trans
         (IsaWitness.Export.C2.cfgAtControlLocal (seeReset s) sX va aX).symm
     obtain ⟨ti, cfg, -⟩ := IsaWitness.Std.SveV1.fetchTaken IsaWitness.Export.C2.cfgAtControlLocal
-      IsaWitness.Export.S4.s4_fetchInstr (SvebM1b.reachFetchHyp B.H) hreach
+      IsaWitness.Export.S4.s4_fetchInstr (IsaWitness.Release.Export.SvebM1b.reachFetchHyp B.H) hreach
     have hTI : TakenInv sX (seeReset t) :=
       takenInv_congr' hend.memPreserved hend.tagsPreserved hW.2.2.2.2.2
     have hBX := (IsaWitness.Std.SveV1.sveFetchFrame hFH hreach B.H.memCfg).2.1

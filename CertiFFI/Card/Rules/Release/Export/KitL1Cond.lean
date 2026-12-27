@@ -74,7 +74,7 @@ theorem condSel_run (incr invt : Bool) (o : IsaWitness.Forms.Impl.Forms.Conditio
       .ok () t ∧ SelPost incr invt o s.regs t.regs ∧ t.mem = s.mem := by
   simp only [IsaWitness.Forms.Impl.Forms.Conditional.execProg,
     IsaWitness.Forms.Impl.Forms.Conditional.drawSites, IsaWitness.Forms.Impl.BtiStep.bumps,
-    List.foldr, IsaWitness.Std.Prog.run_bump, SvebM1b.run_test,
+    List.foldr, IsaWitness.Std.Prog.run_bump, IsaWitness.Release.Export.SvebM1b.run_test,
     IsaWitness.Forms.Impl.Forms.Conditional.branchProg, IsaWitness.Std.Prog.run_setRegs,
     IsaWitness.Forms.Impl.Forms.Conditional.sampleProg]
   have h1 : (bumpState 669 (bumpState 4095 s)).regs = s.regs := rfl
@@ -105,7 +105,7 @@ theorem condSel_run (incr invt : Bool) (o : IsaWitness.Forms.Impl.Forms.Conditio
         (IsaWitness.Forms.Impl.Forms.Conditional.selectValue incr invt
           (IsaWitness.Forms.Impl.Forms.Conditional.holds o.condition s.regs.PSTATE) o s.regs) s.regs
       exact ⟨writeX64_gprA _ _ _, h1, h2, k0, k1, k2, k3, k4, k5, k6⟩
-    rw [SvebM1b.run_test]
+    rw [IsaWitness.Release.Export.SvebM1b.run_test]
     split
     · refine ⟨_, rfl, ?_, m1⟩
       obtain ⟨g, p, b, ps, sp, z, fc, fs, t1, t2⟩ := hu

@@ -13,9 +13,11 @@ public import CertiFFI.Card.Rules.Release.Export.KitBranchFrame
 public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.Branch
 
 public import CertiFFI.Card.Walk.Checks
+open IsaWitness.Release.Export.Walk (candidates)
 public section
 namespace CertiFFI.Programs.Signer.Runtime.SealWitness.Path
-export CertiFFI.Card.Walk (candidates RegChecks)
+export CertiFFI.Card.Walk (RegChecks)
+export IsaWitness.Release.Export.Walk (candidates)
 namespace RegChecks
 export CertiFFI.Card.Walk.RegChecks (cont)
 end RegChecks

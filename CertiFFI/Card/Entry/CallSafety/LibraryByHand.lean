@@ -16,13 +16,15 @@ the registers and the memory are those of `out`. Four steps:
   `Reached.memcpy / memset / memcmp` over a BL; `Reached.call` for any other contract
   `Reached.finish`                   the return; gives `EndedLibrary`
 Behind a call you know x19 to x29, the stack pointer, the memory and what the contract gives. x1 to x18 and the flags are NOT known. -/
+open IsaWitness.Release.Export.KitMem (Untagged)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Entry.CallSafety.Claim.Library
 open CertiFFI.Card.Entry CertiFFI.Card.Entry.CallSafety
 open CertiFFI.Card.Walk CertiFFI.Card.Walk.Region CertiFFI.Card.Walk.OpStep CertiFFI.Card.Walk.CalleeFrame
 open CertiFFI.Card.Entry.CallSafety.Claim.Memory
 open CertiFFI.Card.Rules.Release.Export
-open KitMem (Untagged InFootX)
+open KitMem (InFootX)
+open IsaWitness.Release.Export.KitMem (Untagged)
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.UserView OSWitness.Machine
 open OSWitness.Linux (LinuxK)
 open OSWitness.Standard.SealStep (PathOf)

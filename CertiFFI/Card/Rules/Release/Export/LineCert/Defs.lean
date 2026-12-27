@@ -1,6 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Card.Rules.Release.Export.CycleKeepsUserOkDefs
+public import IsaWitness.Release.Export.CycleKeepsUserOkDefs
 public import IsaWitness.Cycle.Interface.S3.Hyp
 public import IsaWitness.Cycle.Interface.S3.V2
 public import IsaWitness.Cycle.Interface.SeeReset
@@ -21,7 +21,7 @@ Per-kind site constructors: `siteReg` (register forms: no BTI fault at any SEE-s
 stays the card's (its address depends on the LDP's fields and the limb values).
 -/
 @[expose] public section
-open CertiFFI.Card.Rules.Release.Export.CycleKeepsUserOk
+open IsaWitness.Release.Export.CycleKeepsUserOk
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.UserView
 open IsaWitness.Std.Cycle.Proof
 
@@ -57,7 +57,7 @@ variable {Q : ∀ {α : Type}, State → Call α → Prop} {V : Prog → Prop}
 /-- The rebuild's start facts for word `k` at `u` (the example’s `StartX` at `words`). -/
 def StartX (k : Nat) (u : State) : Prop :=
   S3RetryScope real @LandScopeQ357S inv u ∧ CycleReadyKept u ∧
-    CertiFFI.Card.Rules.Release.Export.CycleKeepsUserOk.userP u ∧
+    IsaWitness.Release.Export.CycleKeepsUserOk.userP u ∧
     (∃ sF, __FetchInstr u.regs._PC u = .ok (.__A64, words k) sF) ∧
     fetchWord? u u.regs._PC = some (words k) ∧ u.regs._PC.toNat % 4 = 0 ∧
     Register.BTypeNext.get u.regs = 0#2 ∧

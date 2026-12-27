@@ -1,6 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Card.Rules.Release.Export.CycleKeepsUserOkDefs
+public import IsaWitness.Release.Export.CycleKeepsUserOk
+public import IsaWitness.Release.Export.CycleKeepsUserOkDefs
 public import IsaWitness.Release.Export.FormInventory
 public import CertiFFI.Card.Rules.Release.Export.CycleKeepsUser
 public import IsaWitness.Cycle.Export.InstructionFacts.Proof.InstrFrame.CycleFrameOk
@@ -18,6 +19,8 @@ model fact from the exports. It is `cycleKeepsUser`'s proof with the cycle frame
 or `TSTATE.depth = 0`). It reads only `keepLocs` (`userP_det`), so the frame carries it to every call
 site and to the next reset.
 -/
+open IsaWitness.Release.Export.CycleKeepsUser (agree_comp agree_nRW agree_seeReset agree_tstate answers_unique census_of_agree keepLocs keepLocs_reach kmc_of_agree midLocs nonSecure_of_agree secEnc_of_agree)
+open IsaWitness.Release.Export.CycleKeepsUserOk (userP userP_det)
 @[expose] public noncomputable section
 open IsaWitness.Release.Export.FormInventory
 open CertiFFI.Card.Rules.Std.Cycle
@@ -30,16 +33,6 @@ open CertiFFI.Card.Rules.Release.Export.CycleKeepsUser
 set_option autoImplicit false
 
 open IsaWitness.ModelIface.ModelFacts.Model.LocFrame.Restore.Facts (agree_refl agree_trans)
-
-theorem userP_det : PDetermined userP keepLocs := by
-  intro a b h ⟨⟨h1, h2, h3⟩, h4⟩
-  refine ⟨⟨?_, ?_, ?_⟩, ?_⟩
-  · rw [← agree_bInt' h .NUM_BREAKPOINTS (by decide)]; exact h1
-  · rw [← agree_bInt' h .NUM_WATCHPOINTS (by decide)]; exact h2
-  · rw [← agree_bInt' h .«__num_ctx_breakpoints» (by decide)]; exact h3
-  · rcases h4 with h4 | h4
-    · exact .inl ((featureAt_of_agree h (by decide) _).symm.trans h4)
-    · exact .inr (by rw [← agree_tstate h (by decide)]; exact h4)
 
 section Main
 variable [hPmu : IsaWitness.ModelIface.Arch.ArchFacts.Debug.Internal.Off.Pmu.Facts]

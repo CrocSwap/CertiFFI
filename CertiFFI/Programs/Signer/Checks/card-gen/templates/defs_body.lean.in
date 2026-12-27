@@ -19,7 +19,7 @@ def LdpView (va lo hi : BitVec 64) (u : State) : Prop :=
 {LDPSITE}
 {SITE}
 /-- The rebuild's remaining start facts for word `k` at `u` (with `Ready`'s S3 fields, exactly
-`S3Rebuild.Start` at `u`): retry scope, kept readiness, user state, the fetch of `words k`, the EL0
+`IsaWitness.Release.Export.S3Rebuild.Start` at `u`): retry scope, kept readiness, user state, the fetch of `words k`, the EL0
 fetch word in the code view (`fetchWord_of_code`), PC alignment, `BTypeNext = 0` (every
 instruction end resets it; the BTYPE carry needs it), and the fetch configuration output size
 below 56 bits (the next word's `hcfg`, `SvebM1b.hcfg_next`), and `PSTATE.BTYPE = 0` (the site

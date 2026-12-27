@@ -100,7 +100,7 @@ private theorem memOf_stMUxn : memOf stMUxn = byteCUxn := by
 private theorem cfgAt_stMUxn_80 : cfgAt stMUxn 0x80#64 = cfgAt LtbSealWitnessM.stS 0#64 := by
   have hregs : cfgAt stMUxn 0x80#64 = cfgAt LtbSealWitnessM.stS 0x80#64 :=
     IsaWitness.ModelIface.Arch.ArchFacts.Fetch.FetchTransport.Facts.cfgAt_regs_only
-      (hMF := CertiFFI.Card.Rules.Release.Export.SveV1Closed.modelFacts_ForArch)
+      (hMF := IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch)
       LtbSealWitnessM.stS stMUxn 0x80#64 rfl
   exact hregs.trans (LtbSealWitnessM.cfgAt_low 0x80 (by omega))
 

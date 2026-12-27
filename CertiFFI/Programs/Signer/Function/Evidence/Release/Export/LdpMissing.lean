@@ -9,6 +9,8 @@ public import CertiFFI.Card.Rules.Release.Export.CodeFetchView
 public import CertiFFI.Card.Bridge.ModelIface.Step.Export.UserSyncEnd
 import CertiFFI.Card.Bridge.ModelIface.Arch.Export.UserEntryFlags
 public import CertiFFI.Card.Rules.Release.Export.S3RebuildStart
+open IsaWitness.Release.Export.S3Rebuild (Start)
+open IsaWitness.Release.Export.SveV1Closed (I0 arch_ArchFacts_Debug_Off_Pmu arch_ArchFacts_Exception_RestoreAlg arch_ArchFacts_Exception_RestoreCompose arch_ArchFacts_Exception_RestoreComposeMono arch_ArchFacts_Fetch_FetchControl arch_ArchFacts_Fetch_FetchTransport arch_ArchFacts_Fetch_FetchWord arch_ArchFacts_Translate arch_ArchFacts_Translate_L2_AFDB arch_ArchFacts_Translate_L2_Igp arch_ArchFacts_Translate_L2_Loop arch_ArchFacts_Translate_L2_Pre arch_ArchFacts_Translate_L2_S1Top arch_ArchFacts_Translate_L2_Tail arch_ArchFacts_Translate_L2_TopAddr arch_ArchFacts_Translate_L2_TopFrame arch_ArchFacts_Translate_L2_TopFull arch_ArchFacts_Translate_PropsWalk arch_ArchFacts_Translate_WpDet arch_S3Fetch arch_S3Interrupt arch_S3ProfileOff missingSysValid modelFacts_Add_PairReads modelFacts_ForArch modelFacts_Kit_Memory_Security modelFacts_Model_EndOfDecode modelFacts_Model_LocFrame_Restore s3V2Top_Facts s3V2Top_Leaves step_S3ExecChain step_S3ExecSet step_S3MemHelpers step_S3SyncEnd step_S3Undef step_StepFacts step_UserEndFrame)
 @[expose] public noncomputable section
 set_option autoImplicit false
 namespace CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LdpMissing
@@ -94,7 +96,7 @@ theorem exitOfMissing {real : Type} [SailReal real] [SailReal.Laws real]
       ⟨hrun, hout, fun cls hc => CertiFFI.Card.Rules.Release.Export.CardCycle.cycleExc_el_ne0 hc h0, h0⟩
     have H' : S3HypFullG (IsaWitness.Forms.Export.Inventory.canon I0 hI0)
         IsaWitness.Release.Export.FormInventory.fullInventory (seeReset s) c acc := by
-      rw [CertiFFI.Card.Rules.Release.Export.SvebM1b.canon_eq_full]; exact B.H
+      rw [IsaWitness.Release.Export.SvebM1b.canon_eq_full]; exact B.H
     have hres := CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LdpRes.ldp_res_of_cycle I0 hI0 C2.cfgAtControlLocal
       S4.s4_fetchInstr H' (by rw [hst]; exact sep)
       (by rw [hst]; exact host) (by rw [hst]; exact bt) huc w0

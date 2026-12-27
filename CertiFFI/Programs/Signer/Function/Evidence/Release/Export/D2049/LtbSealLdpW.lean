@@ -9,6 +9,9 @@ At the real sealed entry `LtbSealWitnessR2.stS` (phasec's `WitnessR.stR`): the s
 successful user cycle of the card's word 0 (`ldp x8, x11, [x1, #8]`, `LtbSealLdp.ldp0_cycle`)
 and the word's rebuild obligation (`LtbSealLdp.hav0`), for every lawful `real`.
 -/
+open IsaWitness.Release.Export.CycleKeepsUserSplitPL (userPcall)
+open IsaWitness.Release.Export.CycleKeepsUserSplitPT (scallPT)
+open IsaWitness.Release.Export.S3Rebuild (Start)
 @[expose] public noncomputable section
 set_option autoImplicit false
 

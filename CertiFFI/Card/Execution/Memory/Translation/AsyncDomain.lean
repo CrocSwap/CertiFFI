@@ -3,6 +3,8 @@ module
 public import CertiFFI.Card.Execution.Assumptions.Premises
 public import CertiFFI.Card.Execution.Memory.Translation.AsyncRun
 
+open IsaWitness.Release.Export.Assumptions (RunPremises)
+open IsaWitness.Release.Export.Proof.Translation (WalkBytesKept)
 @[expose] public noncomputable section
 open CertiFFI.Card.Execution.Assumptions
 open IsaWitness.Std

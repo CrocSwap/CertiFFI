@@ -14,7 +14,7 @@ open CertiFFI.Programs.Signer.Function.CTKernel FE
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Translate IsaWitness.Std.UserView
 open OSWitness.Machine
 open CertiFFI.Card.Rules.Release.Export
-attribute [local instance] SveV1Closed.step_StepFacts
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts
 set_option autoImplicit false
 set_option maxRecDepth 40000
 attribute [local instance] Load.signed
@@ -48,7 +48,7 @@ theorem present {q : VA} (h : scope q) : (el0ReadByte? (e.start i) q).isSome := 
     · exact .inr (.inl ⟨j,by omega,hq⟩)
     exact .inl ro
   have rd := (resident i).read q (.inr data)
-  rw [← CertiFFI.Card.Rules.Release.Export.SeeResetView.el0ReadByte?_seeReset]
+  rw [← IsaWitness.Release.Export.SeeResetView.el0ReadByte?_seeReset]
   have eq := (redirectFrame e.pc e.gpr e.sp (state i)).cfg q
   change cfgAt (seeReset (e.start i)) q = cfgAt (seeReset (state i)) q at eq
   have mem : (seeReset (e.start i)).mem = (seeReset (state i)).mem := rfl

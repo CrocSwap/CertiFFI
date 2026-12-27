@@ -18,6 +18,7 @@ the PC advances by 4, memory is `PlannedWritePost` of the entry value of
 (`SP_EL0` for `Rn = 31`, else `X[Rn]`); no other GPR changes.
 -/
 
+open IsaWitness.Release.Export.KitLdpPost (baseVal)
 @[expose] public noncomputable section
 open CertiFFI.Card.Rules.Release.Export.KitL1
 open CertiFFI.Card.Rules.Release.Export.SvebM1b
@@ -29,7 +30,8 @@ open IsaWitness.Std.Mem.Store IsaWitness.Std.Translate
 open IsaWitness.Forms.Impl CertiFFI.Card.Rules.Release.Export.SvebM1b
 open CertiFFI.Card.Rules.Release.Export.KitLoad
 open CertiFFI.Card.Rules.Release.Export.KitMem
-open CertiFFI.Card.Rules.Release.Export.KitLdpPost (baseVal baseVal_see baseVal_congr)
+open CertiFFI.Card.Rules.Release.Export.KitLdpPost (baseVal_see baseVal_congr)
+open IsaWitness.Release.Export.KitLdpPost (baseVal)
 open CertiFFI.Card.Rules.Release.Export.KitLoadPost (accessAt)
 set_option autoImplicit false
 

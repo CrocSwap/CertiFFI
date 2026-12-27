@@ -5,6 +5,8 @@ public import IsaWitness.Release.Export.UserFpOnlyCompare
 
 /-! # User L2 (M9) FP compare, sign and min/max exits. -/
 
+open IsaWitness.Release.Export.Access (AccessExit CheckedAccess FpEntry FpStop TrapProjection)
+open IsaWitness.Release.Export.Access.AccessExit (checkFpen closed)
 @[expose] public noncomputable section
 open IsaWitness.Release.Export.UserAccess
 open IsaWitness.Std IsaWitness.ModelIface.Model
@@ -57,8 +59,8 @@ theorem FpStop.compareCalculate (fmt : Format) (n m : Fin 32)
     (compareZero signalAll : Bool) (sample : Option Bool) :
     FpStop (Compare.calculate (real := real) fmt n m compareZero signalAll sample) := by
   unfold Compare.calculate
-  exact FpStop.peek fun a => FpStop.peek fun b => FpStop.peek fun fpcr =>
-    FpOnly.lower (FpOnly.compareValue (real := real) fmt a b signalAll fpcr) (FpStop.compare sample)
+  exact IsaWitness.Release.Export.Access.FpStop.peek fun a => IsaWitness.Release.Export.Access.FpStop.peek fun b => IsaWitness.Release.Export.Access.FpStop.peek fun fpcr =>
+    IsaWitness.Release.Export.Access.FpOnly.lower (FpOnly.compareValue (real := real) fmt a b signalAll fpcr) (CertiFFI.Card.Execution.Release.Export.Access.FpStop.compare sample)
 
 namespace AccessExit
 variable {W : Footprint} {x : State} (tr : TrapProjection)
@@ -71,17 +73,17 @@ theorem compare (kind : Compare.Selection) (fmt : Format) (n m : Fin 32) (signal
   apply checkFpen tr
   apply of_fpStop
   cases kind with
-  | uncond b => exact FpStop.compareCalculate (real := real) fmt n m b signalAll none
+  | uncond b => exact CertiFFI.Card.Execution.Release.Export.Access.FpStop.compareCalculate (real := real) fmt n m b signalAll none
   | cond cond fallback =>
-    exact FpStop.control.bump (FpStop.control.test
-      (FpStop.compareCalculate (real := real) fmt n m false signalAll (some true))
-      (FpStop.compare (some false) fallback))
+    exact IsaWitness.Release.Export.Access.FpStop.control.bump (IsaWitness.Release.Export.Access.FpStop.control.test
+      (CertiFFI.Card.Execution.Release.Export.Access.FpStop.compareCalculate (real := real) fmt n m false signalAll (some true))
+      (CertiFFI.Card.Execution.Release.Export.Access.FpStop.compare (some false) fallback))
 
 theorem fcmp (bti : Bool) (v : Fcmp.Fields) :
     AccessExit W x (Fcmp.body real bti v) := by
   have good (fmt : Format) : AccessExit W x (Fcmp.valid real bti fmt v) :=
     eodW tr bti (compare tr (real := real) _ _ _ _ _)
-  have bad : AccessExit W x (Fcmp.invalid bti) := eodW tr bti AccessExit.undefined
+  have bad : AccessExit W x (Fcmp.invalid bti) := eodW tr bti IsaWitness.Release.Export.Access.AccessExit.undefined
   unfold Fcmp.body
   cases Format.select v.ftype with
   | none => exact bad
@@ -94,7 +96,7 @@ theorem fcmpe (bti : Bool) (v : Fcmpe.Fields) :
     AccessExit W x (Fcmpe.body real bti v) := by
   have good (fmt : Format) : AccessExit W x (Fcmpe.valid real bti fmt v) :=
     eodW tr bti (compare tr (real := real) _ _ _ _ _)
-  have bad : AccessExit W x (Fcmpe.invalid bti) := eodW tr bti AccessExit.undefined
+  have bad : AccessExit W x (Fcmpe.invalid bti) := eodW tr bti IsaWitness.Release.Export.Access.AccessExit.undefined
   unfold Fcmpe.body
   cases Format.select v.ftype with
   | none => exact bad
@@ -107,7 +109,7 @@ theorem fccmp (bti : Bool) (v : Fccmp.Fields) :
     AccessExit W x (Fccmp.body real bti v) := by
   have good (fmt : Format) : AccessExit W x (Fccmp.valid real bti fmt v) :=
     eodW tr bti (compare tr (real := real) _ _ _ _ _)
-  have bad : AccessExit W x (Fccmp.invalid bti) := eodW tr bti AccessExit.undefined
+  have bad : AccessExit W x (Fccmp.invalid bti) := eodW tr bti IsaWitness.Release.Export.Access.AccessExit.undefined
   unfold Fccmp.body
   cases Format.select v.ftype with
   | none => exact bad
@@ -120,7 +122,7 @@ theorem fccmpe (bti : Bool) (v : Fccmpe.Fields) :
     AccessExit W x (Fccmpe.body real bti v) := by
   have good (fmt : Format) : AccessExit W x (Fccmpe.valid real bti fmt v) :=
     eodW tr bti (compare tr (real := real) _ _ _ _ _)
-  have bad : AccessExit W x (Fccmpe.invalid bti) := eodW tr bti AccessExit.undefined
+  have bad : AccessExit W x (Fccmpe.invalid bti) := eodW tr bti IsaWitness.Release.Export.Access.AccessExit.undefined
   unfold Fccmpe.body
   cases Format.select v.ftype with
   | none => exact bad
@@ -135,7 +137,7 @@ theorem fccmpe (bti : Bool) (v : Fccmpe.Fields) :
 theorem sign (neg : Bool) (fmt : Format) (d n : Fin 32) :
     AccessExit W x (Sign.program real neg fmt d n) := by
   unfold Sign.program
-  apply AccessExit.calc tr
+  apply CertiFFI.Card.Execution.Release.Export.Access.AccessExit.calc tr
   intro a ctrl
   apply FpOnly.sign
 
@@ -143,7 +145,7 @@ theorem fabs (bti : Bool) (v : Fabs.Fields) :
     AccessExit W x (Fabs.body real bti v) := by
   have good (fmt : Format) : AccessExit W x (Fabs.valid real bti fmt v) :=
     closed.bumps _ (eodW tr bti (sign tr (real := real) _ _ _ _))
-  have bad : AccessExit W x (Fabs.invalid bti) := eodW tr bti AccessExit.undefined
+  have bad : AccessExit W x (Fabs.invalid bti) := eodW tr bti IsaWitness.Release.Export.Access.AccessExit.undefined
   unfold Fabs.body
   cases Format.select v.ftype with
   | none => exact bad
@@ -156,7 +158,7 @@ theorem fneg (bti : Bool) (v : Fneg.Fields) :
     AccessExit W x (Fneg.body real bti v) := by
   have good (fmt : Format) : AccessExit W x (Fneg.valid real bti fmt v) :=
     closed.bumps _ (eodW tr bti (sign tr (real := real) _ _ _ _))
-  have bad : AccessExit W x (Fneg.invalid bti) := eodW tr bti AccessExit.undefined
+  have bad : AccessExit W x (Fneg.invalid bti) := eodW tr bti IsaWitness.Release.Export.Access.AccessExit.undefined
   unfold Fneg.body
   cases Format.select v.ftype with
   | none => exact bad
@@ -171,7 +173,7 @@ variable [SailReal.Laws real]
 theorem minMax (fmt : Format) (minimum numeric : Bool) (d n m : Fin 32) :
     AccessExit W x (MinMax.program (real := real) fmt minimum numeric d n m) := by
   unfold MinMax.program
-  apply AccessExit.calc tr
+  apply CertiFFI.Card.Execution.Release.Export.Access.AccessExit.calc tr
   intro a ctrl
   apply FpOnly.minMaxValue
 
@@ -180,7 +182,7 @@ theorem scalarMinMax (site : Nat) (bti minimum numeric : Bool) (ftype : BitVec 2
   have good (fmt : Format) :
       AccessExit W x (MinMax.accept real site bti fmt minimum numeric d n m) :=
     closed.bump (eodW tr bti (minMax tr (real := real) fmt minimum numeric d n m))
-  have bad : AccessExit W x (MinMax.reject bti) := eodW tr bti AccessExit.undefined
+  have bad : AccessExit W x (MinMax.reject bti) := eodW tr bti IsaWitness.Release.Export.Access.AccessExit.undefined
   unfold MinMax.scalarProg
   cases Format.select ftype with
   | none => exact bad
@@ -230,36 +232,36 @@ def formsFpCompareSign : List Form :=
 theorem checkedFpCompareSign [RestoreComposeMono.Facts] (tr : TrapProjection) :
     CheckedAccess formsFpCompareSign := by
   refine
-    CheckedAccess.realCons Fcmp.data rfl Fcmp.body rfl ?_ <|
-    CheckedAccess.realCons Fcmpe.data rfl Fcmpe.body rfl ?_ <|
-    CheckedAccess.realCons Fccmp.data rfl Fccmp.body rfl ?_ <|
-    CheckedAccess.realCons Fccmpe.data rfl Fccmpe.body rfl ?_ <|
-    CheckedAccess.realCons Fabs.data rfl Fabs.body rfl ?_ <|
-    CheckedAccess.realCons Fneg.data rfl Fneg.body rfl ?_ <|
-    CheckedAccess.realCons MinMax.Fmin.data rfl MinMax.Fmin.body rfl ?_ <|
-    CheckedAccess.realCons MinMax.Fmax.data rfl MinMax.Fmax.body rfl ?_ <|
-    CheckedAccess.realCons MinMax.Fminnm.data rfl MinMax.Fminnm.body rfl ?_ <|
-    CheckedAccess.realCons MinMax.Fmaxnm.data rfl MinMax.Fmaxnm.body rfl ?_ <|
-    CheckedAccess.nil
+    CertiFFI.Card.Execution.Release.Export.Access.CheckedAccess.realCons Fcmp.data rfl Fcmp.body rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Access.CheckedAccess.realCons Fcmpe.data rfl Fcmpe.body rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Access.CheckedAccess.realCons Fccmp.data rfl Fccmp.body rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Access.CheckedAccess.realCons Fccmpe.data rfl Fccmpe.body rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Access.CheckedAccess.realCons Fabs.data rfl Fabs.body rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Access.CheckedAccess.realCons Fneg.data rfl Fneg.body rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Access.CheckedAccess.realCons MinMax.Fmin.data rfl MinMax.Fmin.body rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Access.CheckedAccess.realCons MinMax.Fmax.data rfl MinMax.Fmax.body rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Access.CheckedAccess.realCons MinMax.Fminnm.data rfl MinMax.Fminnm.body rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Access.CheckedAccess.realCons MinMax.Fmaxnm.data rfl MinMax.Fmaxnm.body rfl ?_ <|
+    IsaWitness.Release.Export.Access.CheckedAccess.nil
   · intro W x R _ _ b a
-    exact AccessExit.fcmp tr b a
+    exact CertiFFI.Card.Execution.Release.Export.Access.AccessExit.fcmp tr b a
   · intro W x R _ _ b a
-    exact AccessExit.fcmpe tr b a
+    exact CertiFFI.Card.Execution.Release.Export.Access.AccessExit.fcmpe tr b a
   · intro W x R _ _ b a
-    exact AccessExit.fccmp tr b a
+    exact CertiFFI.Card.Execution.Release.Export.Access.AccessExit.fccmp tr b a
   · intro W x R _ _ b a
-    exact AccessExit.fccmpe tr b a
+    exact CertiFFI.Card.Execution.Release.Export.Access.AccessExit.fccmpe tr b a
   · intro W x R _ _ b a
-    exact AccessExit.fabs tr b a
+    exact CertiFFI.Card.Execution.Release.Export.Access.AccessExit.fabs tr b a
   · intro W x R _ _ b a
-    exact AccessExit.fneg tr b a
+    exact CertiFFI.Card.Execution.Release.Export.Access.AccessExit.fneg tr b a
   · intro W x R _ _ b a
-    exact AccessExit.fmin tr b a
+    exact CertiFFI.Card.Execution.Release.Export.Access.AccessExit.fmin tr b a
   · intro W x R _ _ b a
-    exact AccessExit.fmax tr b a
+    exact CertiFFI.Card.Execution.Release.Export.Access.AccessExit.fmax tr b a
   · intro W x R _ _ b a
-    exact AccessExit.fminnm tr b a
+    exact CertiFFI.Card.Execution.Release.Export.Access.AccessExit.fminnm tr b a
   · intro W x R _ _ b a
-    exact AccessExit.fmaxnm tr b a
+    exact CertiFFI.Card.Execution.Release.Export.Access.AccessExit.fmaxnm tr b a
 
 end CertiFFI.Card.Execution.Release.Export.Access

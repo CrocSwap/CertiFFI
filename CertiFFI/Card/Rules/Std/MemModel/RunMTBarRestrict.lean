@@ -3,6 +3,7 @@ module
 public import IsaWitness.Std.MemModel.Export.InstructionData.CatEmbed
 public import IsaWitness.Std.MemModel.Export.InstructionFacts.CatEmbed
 public import CertiFFI.Card.Rules.Std.MemModel.Interface.RunMTBar
+open IsaWitness.Std.MemModel.Conformance (HwRunTrace)
 public section
 /-!
 # Dropping barrier events (Lane CO, O-RunBarriers; burn-5 r4 recommendation (a))

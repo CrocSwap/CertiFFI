@@ -560,7 +560,7 @@ theorem selShape_run_exact {see : Int} {ks : List Nat} {incr invt : Bool}
     refine (bumps_run_exact [4095, 669] _ u).trans ?_
     simp only [IsaWitness.Forms.Impl.Forms.Conditional.branchProg,
       IsaWitness.Forms.Impl.Forms.Conditional.sampleProg, selExecRegs, skipState_regs,
-      CertiFFI.Card.Rules.Release.Export.SvebM1b.run_test, IsaWitness.Std.Prog.run_setRegs]
+      IsaWitness.Release.Export.SvebM1b.run_test, IsaWitness.Std.Prog.run_setRegs]
     cases IsaWitness.Forms.Impl.Forms.Conditional.holds o.condition u.regs.PSTATE <;>
       simp only [Bool.false_eq_true, ↓reduceIte] <;>
       split <;> rfl

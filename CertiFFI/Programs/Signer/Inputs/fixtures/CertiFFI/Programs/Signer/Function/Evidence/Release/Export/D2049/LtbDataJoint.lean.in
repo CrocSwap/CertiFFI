@@ -7,7 +7,7 @@ open CertiFFI.Card.Rules.Release.Export
 open IsaWitness.Release IsaWitness.Release.Export
 open CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbData CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbDataExit
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.UserView
-open CertiFFI.Card.Rules.Release.Export.S3Rebuild CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbDataArm
+open CertiFFI.Card.Rules.Release.Export.S3Rebuild IsaWitness.Release.Export.S3Rebuild CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbDataArm
 open IsaWitness.Forms.Impl
 open IsaWitness.Forms.Impl.Forms.AddSubShift (rd64)
 open Sail ArmFull ArmFull.Functions

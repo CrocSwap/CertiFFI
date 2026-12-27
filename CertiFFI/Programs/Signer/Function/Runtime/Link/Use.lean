@@ -29,7 +29,7 @@ The per-log TTW premise is needed separately. -/
 theorem eventRange
     (walk : TTWCoveredArm (obsOf S rp))
     (bounds : ∀ k s seq ks os kf sf, X g a r k s → RealPath M k s seq ks os kf sf →
-      ∀ (i : Nat) (st : RunStep) (c : CycleObs), seq[i]? = some st → st.kind = .cycle → ((os[i]?).map Prod.fst).join = some c →
+      ∀ (i : Nat) (st : _root_.OSWitness.Machine.RunStep) (c : CycleObs), seq[i]? = some st → st.kind = .cycle → ((os[i]?).map Prod.fst).join = some c →
       ∀ e ∈ c.trace.log, Thread.InRange e) :
     SealCovRange S.actual := by
   apply (coverage br.inputs walk).mpr

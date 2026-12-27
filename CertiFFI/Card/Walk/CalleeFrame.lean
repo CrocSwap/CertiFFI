@@ -14,6 +14,7 @@ public import CertiFFI.Card.Walk.OpStep
 * `RetSite` + `compose_ret` closes a pre-`RET` contract `Contract E entry retSite Pre Mid`
   through `RET X30` (`0xd65f03c0#32`) to a full call-to-LR `Contract E entry retPC Pre Post`. -/
 
+open IsaWitness.Release.Export.KitMem (InFoot TagEq untag)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Walk.CalleeFrame
 open CertiFFI.Card.Walk
@@ -27,7 +28,7 @@ open IsaWitness.Forms.Impl IsaWitness.Forms.Impl.Forms
 open IsaWitness.Release.Export.ReadReadyView (NormalLeaf)
 open Sail ArmFull
 set_option autoImplicit false
-attribute [local instance] SveV1Closed.step_StepFacts
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts
 
 /-! ### 1. Transitive stack-budget permissions (`StackBudget`) -/
 
@@ -308,7 +309,7 @@ theorem step_ret_at {E : Env} (good : E.Safe) (det : CodeDet E.code)
   obtain ⟨atPC, w', mem', cur'⟩ := hAt
   have heq : w' = retX30Word := det retSite w' retX30Word mem' hret.mem
   subst heq
-  have hav : FormAvoidsOkPL @CycleKeepsUserSplitPT.scallPT CycleKeepsUserSplitPL.userPcall
+  have hav : FormAvoidsOkPL @IsaWitness.Release.Export.CycleKeepsUserSplitPT.scallPT IsaWitness.Release.Export.CycleKeepsUserSplitPL.userPcall
       IsaWitness.Release.Export.FormInventory.fullInventory rebuildAvoid retX30Word := by
     have h1 := retX30_av
     simp only [wordRetAvoidsOk, Bool.and_eq_true] at h1

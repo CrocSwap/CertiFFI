@@ -5,12 +5,13 @@ public import CertiFFI.Card.Entry.CallSafety.JointWrite
 /-! A callee with ANY number of structs. Each comes from one struct of the caller, all of it or a part (`Hand`). Two of them may come from the same
 struct of the caller if they do not overlap there, or if the callee writes neither (`NoMeet`, which Lean computes). `callHandsAt` is the call; the lemmas
 about `Hand` supply its premises. What a struct of the caller holds afterwards: `Mid.start`, one `Mid.step` for each part that the callee wrote, `Mid.finish`. -/
+open IsaWitness.Release.Export.KitMem (Untagged)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Entry.CallSafety.Joint
 open CertiFFI.Card.Walk CertiFFI.Card.Walk.Region CertiFFI.Card.Walk.OpStep
 open CertiFFI.Card.Walk.CalleeFrame CertiFFI.Card.Rules.Release.Export
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.UserView OSWitness.Machine
-open KitMem (Untagged)
+open IsaWitness.Release.Export.KitMem (Untagged)
 open Claim (Code Loaded only)
 open Claim.Memory PathCall
 set_option autoImplicit false

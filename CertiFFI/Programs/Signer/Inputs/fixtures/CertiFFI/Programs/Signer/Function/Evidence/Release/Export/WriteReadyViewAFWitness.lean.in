@@ -18,7 +18,7 @@ open Sail ArmFull
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof
 open IsaWitness.Std.UserView IsaWitness.Std.Translate IsaWitness.Std.Mem.Store
 open IsaWitness.Std.Release IsaWitness.Forms.Impl
-open CertiFFI.Card.Rules.Release.Export.S3Rebuild CertiFFI.Card.Rules.Release.Export.S3RebuildStart
+open CertiFFI.Card.Rules.Release.Export.S3Rebuild IsaWitness.Release.Export.S3Rebuild CertiFFI.Card.Rules.Release.Export.S3RebuildStart
 open CertiFFI.Card.Rules.Release.Export.WriteReadyViewAF
 set_option autoImplicit false
 
@@ -58,9 +58,9 @@ theorem store_writeReady_af_at_iscVarW (real : Type) [SailReal real] [SailReal.L
     (fun s0 ⟨sF, drawn, reach⟩ => by
       refine ⟨SvebM1b.site_bti hS4 _ H reach IscVarW.btype, fun h => absurd h (by decide), ?_⟩
       intro st D hr hm
-      obtain ⟨-, -, hg⟩ := SvebM1b.site_view hCL hS4 H reach IscVarW.readDescDisjoint hr hm
+      obtain ⟨-, -, hg⟩ := IsaWitness.Release.Export.SvebM1b.site_view hCL hS4 H reach IscVarW.readDescDisjoint hr hm
       have hbase : KitStore.storeVAB 0#5 0x140#64 st.regs = 0x140#64 := by
-        unfold KitStore.storeVAB KitLdpPost.baseVal IsaWitness.Forms.Impl.Forms.AddSubShift.rd64
+        unfold KitStore.storeVAB IsaWitness.Release.Export.KitLdpPost.baseVal IsaWitness.Forms.Impl.Forms.AddSubShift.rd64
         rw [hg]
         have h31 : ¬ (0#5 : BitVec 5).toNat = 31 := by decide
         simp only [h31, ite_false]

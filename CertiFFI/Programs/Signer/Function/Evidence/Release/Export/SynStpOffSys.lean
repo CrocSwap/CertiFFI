@@ -12,6 +12,7 @@ The tables are a tree (`L3A.Tree`): `layout` at every VA (decided at the two VA 
 `dataBacked` and `readDescDisjoint`; the registers are `IscVarL.stS`'s except the EL0 ones.
 -/
 
+open IsaWitness.Release.Export.Assumptions (ChipPremises)
 @[expose] public noncomputable section
 set_option autoImplicit false
 namespace CertiFFI.Programs.Signer.Function.Evidence.Release.Export.SynStpOff

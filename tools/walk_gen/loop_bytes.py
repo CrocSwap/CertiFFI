@@ -134,7 +134,7 @@ namespace {ns}
 open {name}Blocks FunctionEntry CertiFFI.Card.Entry IsaWitness.Std.Translate
 open CertiFFI.Card.Rules.Release.Export KitMem SvebM1b IsaWitness.Forms.Impl.Forms
 open FunctionEntry (env)
-attribute [local instance] SveV1Closed.step_StepFacts
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts
 {''.join(code)}
 end {ns}
 end

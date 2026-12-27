@@ -7,13 +7,14 @@ the BL. The caller, or an earlier callee, may have written its structs since its
 struct `b` holds now. After the call `updated` gives `BlockHolds` again, but only for a whole struct handed on with the same
 fields. For a part or another layout, `wrote` gives the callee's view, and `updatedPart` in CallBlocks.lean leads back.
 Not covered: `loose` or `fill` blocks of the caller, and structs in the caller's own frame. -/
+open IsaWitness.Release.Export.KitMem (Untagged)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Entry.CallSafety.PathCall
 open CertiFFI.Card.Walk CertiFFI.Card.Walk.Region CertiFFI.Card.Walk.OpStep
 open CertiFFI.Card.Walk.CalleeFrame CertiFFI.Card.Rules.Release.Export
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.UserView OSWitness.Machine
 open Versions (Apart SameOn)
-open KitMem (Untagged)
+open IsaWitness.Release.Export.KitMem (Untagged)
 open Claim (Code Loaded only)
 open Claim.Memory
 set_option autoImplicit false
@@ -204,7 +205,7 @@ theorem wrote {c : Block} {y : Contents c.parts} {p : BitVec 64} (enter : Entry 
   subst at'
   have plain : ∀ j < c.size, Untagged (c.base v + BitVec.ofNat 64 j) := by
     intro j hj
-    refine KitMem.Untagged.of_lt ?_
+    refine CertiFFI.Card.Rules.Release.Export.KitMem.Untagged.of_lt ?_
     rw [BitVec.toNat_add, BitVec.toNat_ofNat]
     omega
   refine ⟨Holds.carry (fun j hj => eq _ (plain j hj)) c.parts y inside after.1, fun j hj pad => ?_⟩

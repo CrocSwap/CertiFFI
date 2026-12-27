@@ -10,7 +10,7 @@ set_option autoImplicit false
 
 /-- C1: the pure chip-conformance (b) fields of `CardEntryS` at view state `s`. -/
 structure ChipConfAt (s : State) : Prop where
-  chip : CertiFFI.Card.Execution.Assumptions.ChipPremises (seeReset s)
+  chip : IsaWitness.Release.Export.Assumptions.ChipPremises (seeReset s)
   feat : featureAt s.regs .FEAT_DIT = true ∧ featureAt s.regs .FEAT_SSBS = true
   /-- FEAT_NV2, FEAT_GCS, FEAT_PMUv3_ICNTR not implemented (Doug D2404 (a)). -/
   featOff : featureAt s.regs .FEAT_NV2 = false ∧ featureAt s.regs .FEAT_GCS = false ∧

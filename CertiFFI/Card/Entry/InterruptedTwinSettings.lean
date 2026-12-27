@@ -12,7 +12,7 @@ open OSWitness.Contract OSWitness.Machine OSWitness.Linux OSWitness.Standard
 open IsaWitness.Std IsaWitness.Std.Translate IsaWitness.ModelIface
 open CertiFFI.Card.Interrupt CertiFFI.Card.Rules.Release.Export KitMem
 open ArmFull ArmFull.Functions
-attribute [local instance] SveV1Closed.modelFacts_ForArch
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch
 set_option autoImplicit false
 set_option maxRecDepth 20000
 
@@ -42,7 +42,7 @@ theorem sizes (cfg : cfgAt s v = some c) :
     granuleBits c.tgx < c.iaBits ∧
     c.iaBits - 1 - granuleBits c.tgx < stride c.tgx * 4 ∧ c.iaBits ≤ 52 := by
   obtain ⟨wp, f⟩ := Arch.ArchFacts.Translate.Internal.Facts.Facts.cfgAt_facts
-    (hMF := SveV1Closed.modelFacts_ForArch) cfg
+    (hMF := IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch) cfg
   obtain ⟨mn, mx, lo, hi, x, y⟩ := f.txsz
   have zero := f.zero
   simp only [Bool.and_eq_true, beq_iff_eq] at zero

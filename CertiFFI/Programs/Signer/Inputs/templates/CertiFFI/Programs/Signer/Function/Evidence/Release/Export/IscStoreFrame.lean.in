@@ -31,7 +31,7 @@ open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.
 open IsaWitness.Std.Translate IsaWitness.Std.UserView IsaWitness.Std.Release
 open IsaWitness.Cycle.Proof.S3V2.SeeRetryInv
 open CertiFFI.Card.Rules.Release.Export.SvebM1b
-open CertiFFI.Card.Rules.Release.Export.S3Rebuild
+open CertiFFI.Card.Rules.Release.Export.S3Rebuild IsaWitness.Release.Export.S3Rebuild
 open IsaWitness.Forms.Impl IsaWitness.Std.Mem.Store
 open ArmFull.Functions
 
@@ -189,7 +189,7 @@ theorem readyW
   intro s0 ⟨sF, drawn, reach⟩
   refine ⟨SvebM1b.site_bti hS4 _ H reach IscVarW.btype, ?_⟩
   intro st D hr hm
-  obtain ⟨-, -, hg⟩ := SvebM1b.site_view hCL hS4 H reach IscVarW.readDescDisjoint hr hm
+  obtain ⟨-, -, hg⟩ := IsaWitness.Release.Export.SvebM1b.site_view hCL hS4 H reach IscVarW.readDescDisjoint hr hm
   have hbase : KitStore.storeVA 0#5 0x140#64 st.regs = 0x140#64 := by
     unfold KitStore.storeVA IsaWitness.Forms.Impl.Forms.AddSubShift.rd64
     rw [hg]
@@ -214,14 +214,14 @@ theorem readyWa
         st.regs = Register.SEE.set Forms.LoadStore.StpOffset.form.seeIndex s0.regs →
         st.mem = s0.mem →
         IsaWitness.Std.Leak.WriteReady st
-          (KitLdpPost.baseVal (stpXWa).Rn st.regs + Forms.LoadStore.StpOffset.offset stpXWa)
+          (IsaWitness.Release.Export.KitLdpPost.baseVal (stpXWa).Rn st.regs + Forms.LoadStore.StpOffset.offset stpXWa)
           (IsaWitness.Forms.Impl.Mem.accGPR0 .MemOp_STORE false false
             (Forms.LoadStore.StpOffset.tc stpXWa) D st.regs)
           (IsaWitness.Forms.Impl.LdstKit.pbytes2 64) true false ∧
-        isAligned (KitLdpPost.baseVal (stpXWa).Rn st.regs + Forms.LoadStore.StpOffset.offset stpXWa)
+        isAligned (IsaWitness.Release.Export.KitLdpPost.baseVal (stpXWa).Rn st.regs + Forms.LoadStore.StpOffset.offset stpXWa)
           (IsaWitness.Forms.Impl.LdstKit.pbytes2 64 / 2) = true ∧
         inQuantity16
-          (KitLdpPost.baseVal (stpXWa).Rn st.regs + Forms.LoadStore.StpOffset.offset stpXWa)
+          (IsaWitness.Release.Export.KitLdpPost.baseVal (stpXWa).Rn st.regs + Forms.LoadStore.StpOffset.offset stpXWa)
           (IsaWitness.Forms.Impl.LdstKit.pbytes2 64) := by
   haveI := IsaWitness.Export.S3Fetch.facts
   haveI := IsaWitness.Release.Export.FormInventory.formsOpen
@@ -231,16 +231,16 @@ theorem readyWa
   have hIn : InScope IscVarWa.stS IscVarWa.stS.regs._PC acc c := by cases H.tr <;> assumption
   have hnu := IscStpArms.hnuWa hIn.cfg H.hacc
   intro s0 ⟨sF, drawn, reach⟩
-  obtain ⟨-, -, -, -, hlse⟩ := SvebM1b.site_mem Forms.LoadStore.StpOffset.form.seeIndex H reach
+  obtain ⟨-, -, -, -, hlse⟩ := IsaWitness.Release.Export.SvebM1b.site_mem Forms.LoadStore.StpOffset.form.seeIndex H reach
   refine ⟨SvebM1b.site_bti hS4 _ H reach IscVarWa.btype, fun h => absurd h (by decide), hlse,
     ?_⟩
   intro st D hr hm
-  obtain ⟨-, -, hg⟩ := SvebM1b.site_view hCL hS4 H reach IscVarWa.readDescDisjoint hr hm
+  obtain ⟨-, -, hg⟩ := IsaWitness.Release.Export.SvebM1b.site_view hCL hS4 H reach IscVarWa.readDescDisjoint hr hm
   have hoff : Forms.LoadStore.StpOffset.offset stpXWa = 0x140#64 := by decide +kernel
-  have hva : KitLdpPost.baseVal (stpXWa).Rn st.regs + Forms.LoadStore.StpOffset.offset stpXWa =
+  have hva : IsaWitness.Release.Export.KitLdpPost.baseVal (stpXWa).Rn st.regs + Forms.LoadStore.StpOffset.offset stpXWa =
       0x140#64 := by
     rw [hoff]
-    unfold KitLdpPost.baseVal IsaWitness.Forms.Impl.Forms.AddSubShift.rd64
+    unfold IsaWitness.Release.Export.KitLdpPost.baseVal IsaWitness.Forms.Impl.Forms.AddSubShift.rd64
     rw [hg]
     have h31 : ¬ (stpXWa).Rn.toNat = 31 := by decide
     simp only [h31, ite_false]
@@ -266,14 +266,14 @@ theorem readyWb
         st.regs = Register.SEE.set Forms.LoadStore.StpPre.form.seeIndex s0.regs →
         st.mem = s0.mem →
         IsaWitness.Std.Leak.WriteReady st
-          (KitLdpPost.baseVal (stpXWb).Rn st.regs + Forms.LoadStore.StpPre.offset stpXWb)
+          (IsaWitness.Release.Export.KitLdpPost.baseVal (stpXWb).Rn st.regs + Forms.LoadStore.StpPre.offset stpXWb)
           (IsaWitness.Forms.Impl.Mem.accGPR0 .MemOp_STORE false false
             (Forms.LoadStore.StpPre.tc stpXWb) D st.regs)
           (IsaWitness.Forms.Impl.LdstKit.pbytes2 64) true false ∧
-        isAligned (KitLdpPost.baseVal (stpXWb).Rn st.regs + Forms.LoadStore.StpPre.offset stpXWb)
+        isAligned (IsaWitness.Release.Export.KitLdpPost.baseVal (stpXWb).Rn st.regs + Forms.LoadStore.StpPre.offset stpXWb)
           (IsaWitness.Forms.Impl.LdstKit.pbytes2 64 / 2) = true ∧
         inQuantity16
-          (KitLdpPost.baseVal (stpXWb).Rn st.regs + Forms.LoadStore.StpPre.offset stpXWb)
+          (IsaWitness.Release.Export.KitLdpPost.baseVal (stpXWb).Rn st.regs + Forms.LoadStore.StpPre.offset stpXWb)
           (IsaWitness.Forms.Impl.LdstKit.pbytes2 64) := by
   haveI := IsaWitness.Export.S3Fetch.facts
   haveI := IsaWitness.Release.Export.FormInventory.formsOpen
@@ -283,16 +283,16 @@ theorem readyWb
   have hIn : InScope IscVarWb.stS IscVarWb.stS.regs._PC acc c := by cases H.tr <;> assumption
   have hnu := IscStpArms.hnuWb hIn.cfg H.hacc
   intro s0 ⟨sF, drawn, reach⟩
-  obtain ⟨-, -, -, -, hlse⟩ := SvebM1b.site_mem Forms.LoadStore.StpPre.form.seeIndex H reach
+  obtain ⟨-, -, -, -, hlse⟩ := IsaWitness.Release.Export.SvebM1b.site_mem Forms.LoadStore.StpPre.form.seeIndex H reach
   refine ⟨SvebM1b.site_bti hS4 _ H reach IscVarWb.btype, fun h => absurd h (by decide), hlse,
     ?_⟩
   intro st D hr hm
-  obtain ⟨-, -, hg⟩ := SvebM1b.site_view hCL hS4 H reach IscVarWb.readDescDisjoint hr hm
+  obtain ⟨-, -, hg⟩ := IsaWitness.Release.Export.SvebM1b.site_view hCL hS4 H reach IscVarWb.readDescDisjoint hr hm
   have hoff : Forms.LoadStore.StpPre.offset stpXWb = 0x140#64 := by decide +kernel
-  have hva : KitLdpPost.baseVal (stpXWb).Rn st.regs + Forms.LoadStore.StpPre.offset stpXWb =
+  have hva : IsaWitness.Release.Export.KitLdpPost.baseVal (stpXWb).Rn st.regs + Forms.LoadStore.StpPre.offset stpXWb =
       0x140#64 := by
     rw [hoff]
-    unfold KitLdpPost.baseVal IsaWitness.Forms.Impl.Forms.AddSubShift.rd64
+    unfold IsaWitness.Release.Export.KitLdpPost.baseVal IsaWitness.Forms.Impl.Forms.AddSubShift.rd64
     rw [hg]
     have h31 : ¬ (stpXWb).Rn.toNat = 31 := by decide
     simp only [h31, ite_false]

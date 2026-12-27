@@ -2,7 +2,7 @@ module
 
 public import CertiFFI.Card.Rules.Release.Export.SvebBtypeEnd
 public import CertiFFI.Card.Rules.Release.Export.MemReadCallOk
-public import CertiFFI.Card.Rules.Release.Export.MemWriteCallOk
+public import IsaWitness.Release.Export.MemWriteCallOk
 
 /-!
 # The rebuild + BTYPE-carry avoid obligation at load words (card v2, `hav` at LDP)
@@ -13,6 +13,11 @@ reads (`read`, `readP`) or the writes (`write`, `writeP`, `writePO`) meets the p
 calls use launch-1's `MemReadCallOk` / `MemWriteCallOk` userPcall adapters (one footprint).
 -/
 
+open IsaWitness.Release.Export.CycleKeepsUserSplitPL (userPcall)
+open IsaWitness.Release.Export.CycleKeepsUserSplitPT (callOkUnder_scallPT hk_exc scallPT)
+open IsaWitness.Release.Export.MemReadCallOk (memReadP_callOkUnder_userPcall memRead_callOkUnder_userPcall)
+open IsaWitness.Release.Export.MemWriteCallOk (memWritePO_callOkUnder_userPcall memWriteP_callOkUnder_userPcall memWrite_callOkUnder_userPcall)
+open IsaWitness.Release.Export.SvebM1b (formAvoidsOkPL_of_checkL form_mem_filter writesOkL)
 @[expose] public section
 
 open CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPL
@@ -26,7 +31,7 @@ open IsaWitness.Std.Cycle.InstrFrame IsaWitness.ModelIface.Model
 open CertiFFI.Card.Rules.Release.Export.CycleKeepsUserOk CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPL
 open CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPT CertiFFI.Card.Rules.Release.Export.S3RebuildCfg
 open CertiFFI.Card.Rules.Release.Export.S3Rebuild CertiFFI.Card.Rules.Release.Export.MemReadCallOk
-open CertiFFI.Card.Rules.Release.Export.MemWriteCallOk
+open IsaWitness.Release.Export.MemWriteCallOk
 open IsaWitness.Std.Mem.CallFootprintOk
 
 set_option autoImplicit false
@@ -55,12 +60,12 @@ theorem calls_of_memL [IsaWitness.ModelIface.ModelFacts.ForArch]
   simp only [List.all_eq_true, Bool.or_eq_true, decide_eq_true_eq] at hc
   rcases hc k hk with (((((e | e) | e) | e) | e) | e) | e <;> subst e
   · exact ⟨[], .inr (callOkUnder_scallPT (hk_exc rfl)
-      (CertiFFI.Card.Rules.Release.Export.ExcCallOk.excCallOk_bti _ _
-        fun _ h => CertiFFI.Card.Rules.Release.Export.ExcCallOk.excCtx_of h.2.2.1 h.2.2.2.1 h.2.2.2.2.1)),
+      (IsaWitness.Release.Export.ExcCallOk.excCallOk_bti _ _
+        fun _ h => IsaWitness.Release.Export.ExcCallOk.excCtx_of h.2.2.1 h.2.2.2.1 h.2.2.2.2.1)),
       by simp⟩
   · exact ⟨[], .inr (callOkUnder_scallPT (hk_exc rfl)
-      (CertiFFI.Card.Rules.Release.Export.ExcCallOk.excCallOk_spAlign _ _
-        fun _ h => CertiFFI.Card.Rules.Release.Export.ExcCallOk.excCtx_of h.2.2.1 h.2.2.2.1 h.2.2.2.2.1)),
+      (IsaWitness.Release.Export.ExcCallOk.excCallOk_spAlign _ _
+        fun _ h => IsaWitness.Release.Export.ExcCallOk.excCtx_of h.2.2.1 h.2.2.2.1 h.2.2.2.2.1)),
       by simp⟩
   · exact ⟨_, .inr (memRead_callOkUnder_userPcall _), hr⟩
   · exact ⟨_, .inr (memReadP_callOkUnder_userPcall _), hr⟩

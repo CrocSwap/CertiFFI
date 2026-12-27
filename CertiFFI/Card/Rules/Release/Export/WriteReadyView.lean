@@ -26,10 +26,11 @@ hypothesis, or discharge it from a premise with an argument (`HA = 0` in the dep
 code pages kept young) with a premises row; the alternative is C2 `TranslationStable`.
 -/
 
+open IsaWitness.Release.Export.ReadReadyView (AccScope MachineScope bit55_of byte_toNat)
 @[expose] public noncomputable section
 open CertiFFI.Card.Rules.Release.Export.ReadReadyView
-open CertiFFI.Card.Rules.Release.Export.ReadReadyView.AccScope
-open CertiFFI.Card.Rules.Release.Export.ReadReadyView.MachineScope
+open IsaWitness.Release.Export.ReadReadyView.AccScope
+open IsaWitness.Release.Export.ReadReadyView.MachineScope
 open CertiFFI.Card.Rules.Release.Export.SvebM1b
 open CertiFFI.Card.Rules.Release.Export.SvebViewKeep
 namespace CertiFFI.Card.Rules.Release.Export.WriteReadyView
@@ -261,9 +262,9 @@ theorem store_writeReady [IsaWitness.ModelIface.ModelFacts.ForArch]
   let U : State := { s0 with regs := Register.SEE.set see s0.regs }
   have hrU : st.regs = U.regs := hr
   have hmU : st.mem = U.mem := hm
-  obtain ⟨bu, mu, eu, -, -⟩ := SvebM1b.site_mem see H reach
+  obtain ⟨bu, mu, eu, -, -⟩ := IsaWitness.Release.Export.SvebM1b.site_mem see H reach
   obtain ⟨-, cfg, alt, ha, hm0⟩ :=
-    IsaWitness.Std.SveV1.fetchTaken hCL hS4 (SvebM1b.reachFetchHyp H) reach
+    IsaWitness.Std.SveV1.fetchTaken hCL hS4 (IsaWitness.Release.Export.SvebM1b.reachFetchHyp H) reach
   rw [hnu alt ha] at hm0
   have cU : ∀ q, cfgAt U q = cfgAt s q := fun q =>
     (IsaWitness.ModelIface.Step.S3Undef.Facts.see_cfgAt s0 see q).trans (cfg q)

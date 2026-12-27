@@ -33,8 +33,8 @@ set_option autoImplicit false
 set_option maxHeartbeats 1800000
 set_option maxRecDepth 40000
 
-attribute [local instance] SveV1Closed.missingSysValid SveV1Closed.step_StepFacts
-attribute [local instance] SveV1Closed.modelFacts_Model_LocFrame_Restore
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.missingSysValid IsaWitness.Release.Export.SveV1Closed.step_StepFacts
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_Model_LocFrame_Restore
 attribute [local instance] IsaWitness.Release.Export.FormInventory.formsOpen
 
 
@@ -42,8 +42,8 @@ open IsaWitness.Forms.TwoRun IsaWitness.ModelIface.Step.TwoRun
 open IsaWitness.Release.TwoRun.LdpScope
 open CertiFFI.Card.Rules.Release.TwoRun LdpExact
 open CertiFFI.Programs.Signer.Function.Evidence.Release.Export
-attribute [local instance] SveV1Closed.modelFacts_Add_PairReads SveV1Closed.modelFacts_ForArch
-attribute [local instance] SveV1Closed.arch_ArchFacts_Translate_PropsWalk
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_Add_PairReads IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Translate_PropsWalk
 
 def Inv (pub : Nat → Prop) (r0 : Regs) (s : State) : Prop :=
   LoadInv r0 s ∧ (∃ va, LdpScope pub va s) ∧
@@ -102,7 +102,7 @@ theorem postEq (x : Op) (sp : x.post = true → x.rn.toNat = 31) {s u : State} {
   by_cases h : x.post = true
   · have eoff : Register.SPESampleInFlight.get
         {(write x a (seen x s).regs) with SP_EL0 := s.regs.SP_EL0 + x.off} = false := off
-    simp only [h,ite_true,KitLdpExact.complete,KitLdpPost.baseVal,sp h]
+    simp only [h,ite_true,KitLdpExact.complete,IsaWitness.Release.Export.KitLdpPost.baseVal,sp h]
     split
     · rename_i he
       exact False.elim (Bool.false_ne_true (eoff.symm.trans he))
@@ -145,7 +145,7 @@ theorem pairedAtWith (anchor : BitVec 64 → BitVec 64)
       rw [start,KitLdpExact.enter_eq,skipState_mem]
     exact j.2.2.2.1 _ _ eq (CT0AluCard.viewKeep_sameRegs eq mem)
       (j.2.2.2.2 _ s (l s h))
-  letI := SveV1Closed.modelFacts_ForArch.Kit_LoadStore_Reads
+  letI := IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch.Kit_LoadStore_Reads
   refine LdpExact.decodeWith events (pub := kernelPub f) (out := kernelPub f) (A := D.sinv)
     (J := fun s => EndCore s ∧ True) hv (closed (fun p => ¬ sec p) r0)
     (fun l hl => kernelPub_of_cyclePubE f (cyclePub_sub_E l (List.mem_append_right _ hl))
@@ -206,7 +206,7 @@ theorem pairedAt (x : Op)
         SailM Unit) s = .ok () u := by
   refine pairedAtWith id x ?_ hv lt floor wb f secret secret2 sec r0 X alu sp facts addressEq
   intro pub mem r I i c u g s t v y va tc D a b h sys l m rx ry left right
-  letI := SveV1Closed.modelFacts_ForArch.Kit_LoadStore_Reads
+  letI := IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch.Kit_LoadStore_Reads
   exact observe i c u g x.size h sys (l.aligned tc x.size) (m.aligned tc x.size) rx ry left right
 
 end CertiFFI.Programs.Signer.Function.Card.CTKernel.CT0Pop

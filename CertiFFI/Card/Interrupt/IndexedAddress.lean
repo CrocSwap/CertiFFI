@@ -6,6 +6,7 @@ public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.LdrRegOff
 
 /-! The address of a register-offset access, once from the machine registers and
 once from the register file and stack pointer that the recorded step names. -/
+open IsaWitness.Release.Export.KitLdpPost (baseVal)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Interrupt
 open IsaWitness.ModelIface.Model
@@ -13,7 +14,7 @@ open IsaWitness.Forms.Impl.Forms.AddSubExtend (kind)
 open CertiFFI.Card.Rules.Release.Export
 open CertiFFI.Card.Rules.Release.Export.LineCert
 open CertiFFI.Card.Walk CertiFFI.Card.Walk.OpStep
-open KitLdpPost (baseVal)
+open IsaWitness.Release.Export.KitLdpPost (baseVal)
 set_option autoImplicit false
 
 variable {r q : Regs} {rn rm : BitVec 5}

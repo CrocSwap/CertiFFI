@@ -11,7 +11,7 @@ open OSWitness.Machine OSWitness.Deploy
 open IsaWitness.Std (State)
 open IsaWitness.Std.Translate IsaWitness.Std.UserView
 open CertiFFI.Card.Rules.Release.Export
-attribute [local instance] SveV1Closed.modelFacts_ForArch SveV1Closed.step_StepFacts
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch IsaWitness.Release.Export.SveV1Closed.step_StepFacts
 set_option autoImplicit false
 
 /-- The signed fetch premise concerns this occurrence at its own PC.

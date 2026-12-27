@@ -23,7 +23,7 @@ open OSWitness.Deploy OSWitness.Standard.SealStep OSWitness.Standard.SealHardwar
 open IsaWitness.Std.MemModel IsaWitness.Std.MemModel.Bridge
 open IsaWitness.Std.MemModel.Bridge.WalkDisj IsaWitness.Std.MemModel.Bridge.WalkDisj.Origins
 open CertiFFI.Programs.Signer.Function.Card.EcdsaSign
-attribute [local instance] SveV1Closed.step_StepFacts
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts
 set_option autoImplicit false
 set_option maxRecDepth 20000
 

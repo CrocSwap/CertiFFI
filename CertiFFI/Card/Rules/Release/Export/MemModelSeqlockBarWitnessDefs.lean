@@ -6,18 +6,20 @@ public import CertiFFI.Card.Rules.Std.MemModel.Bridge.RunTrace
 public import CertiFFI.Card.Rules.Std.MemModel.Interface.Run
 public import IsaWitness.ModelIface.Core.Interface.S1
 
+open IsaWitness.Release.Export.MemModelRunB (SailRunB SailStepB)
+open IsaWitness.Std.MemModel.Bridge (RunStep)
 @[expose] public section
 open CertiFFI.Card.Rules.Std.MemModel
 open CertiFFI.Card.Rules.Release.Export.MemModelRunB
 
-open CertiFFI.Card.Rules.Release.Export.MemModelRunB.SailStepB
+open IsaWitness.Release.Export.MemModelRunB.SailStepB
 
 open CertiFFI.Card.Rules.Std.MemModel.Bridge
-open CertiFFI.Card.Rules.Std.MemModel.Bridge.RunAgent
-open CertiFFI.Card.Rules.Std.MemModel.Bridge.RunStep
-open CertiFFI.Card.Rules.Std.MemModel.Bridge.RunTrace
+open IsaWitness.Std.MemModel.Bridge.RunAgent
+open IsaWitness.Std.MemModel.Bridge.RunStep
+open IsaWitness.Std.MemModel.Bridge.RunTrace
 open CertiFFI.Card.Rules.Std.MemModel.Conformance
-open CertiFFI.Card.Rules.Std.MemModel.Conformance.AtomicAgent
+open IsaWitness.Std.MemModel.Conformance.AtomicAgent
 namespace CertiFFI.Card.Rules.Release.Export.MemModelSeqlockRunWitness.Bar
 set_option autoImplicit false
 

@@ -4,12 +4,13 @@ public import CertiFFI.Card.Entry.CallSafety.JointCall
 
 /-! A callee that updates one struct: all of the caller's struct `b`, or the bytes from `off` on. The caller's other structs `others` are as before,
 and so are the bytes of `b` that the callee did not get. -/
+open IsaWitness.Release.Export.KitMem (Untagged)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Entry.CallSafety.Joint
 open CertiFFI.Card.Walk CertiFFI.Card.Walk.Region CertiFFI.Card.Walk.OpStep
 open CertiFFI.Card.Walk.CalleeFrame CertiFFI.Card.Rules.Release.Export
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.UserView OSWitness.Machine
-open KitMem (Untagged)
+open IsaWitness.Release.Export.KitMem (Untagged)
 open Claim (Code Loaded only)
 open Claim.Memory PathCall
 set_option autoImplicit false

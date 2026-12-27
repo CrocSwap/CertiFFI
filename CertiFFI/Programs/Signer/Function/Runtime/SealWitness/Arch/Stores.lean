@@ -49,12 +49,12 @@ theorem belowTables {v : VA} {p : Nat} (h : el0ReadPA? (stateOf bt) v = some p) 
   obtain ⟨rfl,low⟩ := readPA h
   unfold physAt root; omega
 
-theorem wna (v : VA) (n : Nat) : KitMem.WriteNoAlias (seeReset (stateOf bt)) v n := by
+theorem wna (v : VA) (n : Nat) : IsaWitness.Release.Export.KitMem.WriteNoAlias (seeReset (stateOf bt)) v n := by
   rw [resetState]
   refine ⟨?_,?_,?_⟩
   · intro x _ j hj p h hx
     refine ⟨j,hj,BitVec.eq_of_toNat_eq ?_⟩
-    unfold KitMem.untag
+    unfold IsaWitness.Release.Export.KitMem.untag
     rw [BitVec.toNat_and,BitVec.toNat_and,
       show (0x00ffffffffffffff#64).toNat = 2^56-1 by rfl,
       Nat.and_two_pow_sub_one_eq_mod,Nat.and_two_pow_sub_one_eq_mod]

@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import IsaWitness.Release.Export.DirectExit
 public import IsaWitness.ModelIface.Arch.Export.InstructionFacts.Exception.Internal.S3El3TrapHandoffs
 public import IsaWitness.ModelIface.Step.Export.InstructionFacts.Cycle.Internal.CycleAssembly
 public import CertiFFI.Card.Execution.Release.Export.FpEntryExit
@@ -7,6 +8,8 @@ public import CertiFFI.Card.Execution.Release.Export.IntegerCases
 
 /-! Direct exception calls preserve the faulting PC for each admitted exception level. -/
 
+open IsaWitness.Release.Export.Faults (DirectEntryProjection ErrorCallQ FaultCase availableEL2 simpleKinds)
+open IsaWitness.Release.Export.Proof.Effects (ErrorCalls)
 open IsaWitness.Release.Export.FormInventory
 open Sail ArmFull ArmFull.Functions
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof IsaWitness.Std.UserView
@@ -18,14 +21,6 @@ open IsaWitness.Release.Export.FormInventory CertiFFI.Card.Execution.Release.Exp
 namespace CertiFFI.Card.Execution.Release.Export.Faults
 set_option autoImplicit false
 public section
-
-theorem availableEL2 {r : Regs} (h : SimdAccess.el2At r = true) :
-    haveEL r EL2 = true := by
-  unfold SimdAccess.el2At SimdAccess.hasEL2 at h
-  unfold haveEL
-  simp only [Bool.and_eq_true] at h
-  simp only [show (EL2 == EL0 || EL2 == EL1) = false from rfl, show (EL2 == EL2) = true from rfl,
-    Bool.false_eq_true, ite_false, ite_true, h.1, Bool.true_or]
 
 variable [IsaWitness.ModelIface.ModelFacts.ForArch]
   [IsaWitness.ModelIface.ModelFacts.Add.PairReads.Facts] [IsaWitness.ModelIface.Step.StepFacts]

@@ -21,6 +21,11 @@ public import CertiFFI.Card.Walk.AddSub
 dischargers, GPR frame helpers, instruction-value evaluators, and 4-limb memory
 predicates for Phase 2 `ct_sc_*` proofs (D2915). -/
 
+open IsaWitness.Release.Export.CycleKeepsUserSplitPL (userPcall)
+open IsaWitness.Release.Export.CycleKeepsUserSplitPT (scallPT)
+open IsaWitness.Release.Export.KitMem (InFoot)
+open IsaWitness.Release.Export.SvebM1b (writesOkL)
+open IsaWitness.Release.Export.Walk (candidates)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.CTKernel.Scalar
 open OSWitness.Machine OSWitness.Contract OSWitness.Linux OSWitness.Deploy
@@ -36,8 +41,8 @@ open CertiFFI.Card.Walk.Region
 open CertiFFI.Card.Walk.Site (el0ReadByte_seeReset)
 open KitMem KitL1 S3Rebuild S3RebuildCfg SvebM1b CycleKeepsUser
 set_option autoImplicit false
-attribute [local instance] SveV1Closed.modelFacts_Model_LocFrame_Restore SveV1Closed.step_StepFacts
-attribute [local instance] SveV1Closed.modelFacts_ForArch
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_Model_LocFrame_Restore IsaWitness.Release.Export.SveV1Closed.step_StepFacts
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch
 
 /-- A 4×64-bit little-endian `Limbs4` value stored at `[ptr .. ptr + 31]` with
 two valid `LdpView` pairs (`[ptr..ptr+15]` and `[ptr+16..ptr+31]`). -/
@@ -132,7 +137,7 @@ theorem ldpView_of_noWrite {E : Env} {s t : State} {va lo hi : BitVec 64} {n : N
   refine ⟨cur'.sep, ?_, fun j hj => run.walk.normal (hv.2.2.1 j hj), hv.2.2.2⟩
   intro j hj
   have hlo : (va + BitVec.ofNat 64 j).getLsbD 55 = false := by
-    refine (Untagged.of_lt ?_).low
+    refine (CertiFFI.Card.Rules.Release.Export.KitMem.Untagged.of_lt ?_).low
     have hlow := hv.2.2.2
     rw [BitVec.toNat_add, BitVec.toNat_ofNat]
     omega
@@ -189,8 +194,8 @@ private theorem flagZ (n z c v : BitVec 1) :
     rcases bit1 c with rfl | rfl <;> rcases bit1 v with rfl | rfl <;> decide
 
 theorem baseVal_gpr {rn : BitVec 5} (hlt : rn.toNat < 31) (s : State) :
-    KitLdpPost.baseVal rn s.regs = s.regs.gpr[rn.toNat]'hlt := by
-  simp only [KitLdpPost.baseVal, ite_eq_right (Nat.ne_of_lt hlt),
+    IsaWitness.Release.Export.KitLdpPost.baseVal rn s.regs = s.regs.gpr[rn.toNat]'hlt := by
+  simp only [IsaWitness.Release.Export.KitLdpPost.baseVal, ite_eq_right (Nat.ne_of_lt hlt),
     IsaWitness.Forms.Impl.Forms.AddSubShift.rd64,
     Vector.getElem?_eq_getElem hlt, Option.getD_some]
 
@@ -311,7 +316,7 @@ theorem ldpView_of_pairPost_disj {E : Env} {s t : State} {va va' d0 d1 : BitVec 
   refine ⟨cur'.sep, ?_, fun j hj => run.walk.normal (hv.2.2.1 j hj), hv.2.2.2⟩
   intro j hj
   have hlo : (va' + BitVec.ofNat 64 j).getLsbD 55 = false := by
-    refine (Untagged.of_lt ?_).low
+    refine (CertiFFI.Card.Rules.Release.Export.KitMem.Untagged.of_lt ?_).low
     have hlow := hv.2.2.2
     rw [BitVec.toNat_add, BitVec.toNat_ofNat]; omega
   rw [el0ReadByte_seeReset, post.frame _ hlo (hdisj j hj)]

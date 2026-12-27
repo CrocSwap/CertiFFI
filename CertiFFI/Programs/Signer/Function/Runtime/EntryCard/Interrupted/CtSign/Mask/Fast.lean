@@ -5,6 +5,7 @@ public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.Interrupted.Ct
 /-! A faster check for one word. Each of the 786 instruction forms is judged once; a word then only has
 to miss the few suspect forms. -/
 
+open IsaWitness.Release.Export.Walk (candidates pathCalls)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Runtime.EntryCard.Interrupted.CtSign.Mask
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.ModelIface.Model

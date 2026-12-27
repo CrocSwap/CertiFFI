@@ -5,6 +5,8 @@ public import CertiFFI.Programs.Signer.Function.Card.CTKernel.CT0Destination
 
 
 /-! Carry the initial walk environment along an exact straight-line execution. -/
+open IsaWitness.Release.Export.CycleKeepsUserSplitPL (userPcall)
+open IsaWitness.Release.Export.CycleKeepsUserSplitPT (scallPT)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.Card.CTKernel.CT0PairLeaf
 open Sail ArmFull ArmFull.Functions
@@ -28,10 +30,10 @@ open IsaWitness.Forms.Impl.Forms.LoadStore
 set_option autoImplicit false
 set_option maxRecDepth 40000
 set_option maxHeartbeats 5000000
-attribute [local instance] SveV1Closed.missingSysValid SveV1Closed.step_StepFacts
-attribute [local instance] SveV1Closed.modelFacts_Model_LocFrame_Restore
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.missingSysValid IsaWitness.Release.Export.SveV1Closed.step_StepFacts
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_Model_LocFrame_Restore
 attribute [local instance] IsaWitness.Release.Export.FormInventory.formsOpen
-attribute [local instance] SveV1Closed.modelFacts_ForArch SveV1Closed.arch_ArchFacts_Debug_Config
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch SveV1Closed.arch_ArchFacts_Debug_Config
 
 
 
@@ -83,7 +85,7 @@ theorem step {Source : State → BitVec 64 → Prop} (check : p.Checked) (safe :
     have ag : Agree g4Locs (seeReset s).regs t.regs := by
       refine pairAgree (x := p.ld k) (lo := lo) (hi := hi) cur.ready
         ⟨cf,enc,sf,ov,rt,rt2,nr,drop,cur.bt,fun e => False.elim (rn e),?_⟩ rn tc last
-      unfold KitLdpPost.baseVal
+      unfold IsaWitness.Release.Export.KitLdpPost.baseVal
       simp only [rn,↓reduceIte]
       exact view
     exact hu.step cur.ready drop last (walkStep cur.ready av (fun _ h => h) ag last hu.walk)

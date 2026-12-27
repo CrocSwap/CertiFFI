@@ -70,7 +70,7 @@ CertiFFI.Card.Execution.Release.Export.EntryCycleFull
 CertiFFI.Card.Execution.Release.Export.EntryFlagsCycle
 CertiFFI.Card.Execution.Release.Export.EntryHostCycle
 CertiFFI.Card.Execution.Release.Export.EntryQuietJoin
-CertiFFI.Card.Execution.Release.Export.ErrorCallScope
+IsaWitness.Release.Export.ErrorCallScope
 CertiFFI.Card.Execution.Release.Export.ErrorCensus
 CertiFFI.Card.Execution.Release.Export.ErrorCensusCases
 CertiFFI.Card.Execution.Release.Export.ErrorCensusClosed
@@ -81,7 +81,7 @@ CertiFFI.Card.Execution.Release.Export.ExclPairOrder
 CertiFFI.Card.Execution.Release.Export.ExclPairSuccess
 CertiFFI.Card.Execution.Release.Export.ExclReads
 CertiFFI.Card.Execution.Release.Export.ExclusiveCensus
-CertiFFI.Card.Execution.Release.Export.FaultCase
+IsaWitness.Release.Export.FaultCase
 CertiFFI.Card.Execution.Release.Export.FaultCases
 CertiFFI.Card.Execution.Release.Export.FaultOrderProfile
 CertiFFI.Card.Execution.Release.Export.FaultQuantity
@@ -99,7 +99,7 @@ CertiFFI.Card.Execution.Release.Export.FpProgram
 CertiFFI.Card.Execution.Release.Export.FpProgramConversions
 CertiFFI.Card.Execution.Release.Export.FpRoute
 CertiFFI.Card.Execution.Release.Export.FpSticky
-CertiFFI.Card.Execution.Release.Export.FpStop
+IsaWitness.Release.Export.FpStop
 CertiFFI.Card.Execution.Release.Export.FpTrapClass
 CertiFFI.Card.Execution.Release.Export.FullCensus
 CertiFFI.Card.Execution.Release.Export.GprFpExit
@@ -500,7 +500,7 @@ CertiFFI.Card.Rules.Release.Export.MemModelSeqlockRun
 CertiFFI.Card.Rules.Release.Export.MemModelSeqlockRunWitness
 CertiFFI.Card.Rules.Release.Export.MemModelSeqlockSection
 CertiFFI.Card.Rules.Release.Export.MemReadCallOk
-CertiFFI.Card.Rules.Release.Export.MemWriteCallOk
+IsaWitness.Release.Export.MemWriteCallOk
 CertiFFI.Card.Rules.Release.Export.Nop
 CertiFFI.Card.Rules.Release.Export.Observed.AddressRows
 CertiFFI.Card.Rules.Release.Export.Observed.Complements
@@ -512,7 +512,7 @@ CertiFFI.Card.Rules.Release.Export.OsMaintainedSeeReset
 CertiFFI.Card.Rules.Release.Export.PollRegisters77
 CertiFFI.Card.Rules.Release.Export.PollScope64
 CertiFFI.Card.Rules.Release.Export.PollVector81
-CertiFFI.Card.Rules.Release.Export.ProfileCallOk
+IsaWitness.Release.Export.ProfileCallOk
 CertiFFI.Card.Rules.Release.Export.QuietOff
 CertiFFI.Card.Rules.Release.Export.ReadReadyView
 CertiFFI.Card.Rules.Release.Export.ReadReadyViewTc
@@ -666,7 +666,7 @@ CertiFFI.Card.Rules.Release.Export.SveV1.V.Writes
 CertiFFI.Card.Rules.Release.Export.SveV1Closed
 CertiFFI.Card.Rules.Release.Export.SvebAbiView
 CertiFFI.Card.Rules.Release.Export.SvebBtypeEnd
-CertiFFI.Card.Rules.Release.Export.SvebCanon
+IsaWitness.Release.Export.SvebCanon
 CertiFFI.Card.Rules.Release.Export.SvebCardKit
 CertiFFI.Card.Rules.Release.Export.SvebCardLineExact
 CertiFFI.Card.Rules.Release.Export.SvebCodeLeaf
@@ -681,10 +681,10 @@ CertiFFI.Card.Rules.Release.Export.SvebLdpAgree
 CertiFFI.Card.Rules.Release.Export.SvebLdpAvoid
 CertiFFI.Card.Rules.Release.Export.SvebLdpRead
 CertiFFI.Card.Rules.Release.Export.SvebLdpStep
-CertiFFI.Card.Rules.Release.Export.SvebLeafFlags
+IsaWitness.Release.Export.SvebLeafFlags
 CertiFFI.Card.Rules.Release.Export.SvebNextCfg
 CertiFFI.Card.Rules.Release.Export.SvebNextR
-CertiFFI.Card.Rules.Release.Export.SvebReachFrame
+IsaWitness.Release.Export.SvebReachFrame
 CertiFFI.Card.Rules.Release.Export.SvebRegForm
 CertiFFI.Card.Rules.Release.Export.SvebRegFormStep
 CertiFFI.Card.Rules.Release.Export.SvebRet

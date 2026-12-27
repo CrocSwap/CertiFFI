@@ -5,6 +5,8 @@ public import CertiFFI.Card.Rules.Release.Export.MemModelRunMT
 public import CertiFFI.Card.Rules.Std.MemModel.Export.Concurrency
 public import CertiFFI.Card.Rules.Std.MemModel.Export.ConcurrencyRuns
 public import CertiFFI.Card.Rules.Std.MemModel.Bridge.Export.ConcurrencyRuns
+open IsaWitness.Release.Export.MemModelRunB (SailRunB)
+open IsaWitness.Std.MemModel.Bridge (RunTrace)
 public section
 /-!
 # Run-level seqlock reader over Sail runs (Lane CO, O-RunBarriers; burn-5 r4 B1)
@@ -30,12 +32,12 @@ consumer cannot supply its own.
 
 open CertiFFI.Card.Rules.Std.MemModel
 open CertiFFI.Card.Rules.Release.Export.MemModelRunB
-open CertiFFI.Card.Rules.Release.Export.MemModelRunB.SailRunB
+open IsaWitness.Release.Export.MemModelRunB.SailRunB
 open CertiFFI.Card.Rules.Release.Export.MemModelRunMT
 open CertiFFI.Card.Rules.Std.MemModel.Bridge
-open CertiFFI.Card.Rules.Std.MemModel.Bridge.RunTrace
+open IsaWitness.Std.MemModel.Bridge.RunTrace
 open CertiFFI.Card.Rules.Std.MemModel.Conformance
-open CertiFFI.Card.Rules.Std.MemModel.Conformance.HwRunTrace
+open IsaWitness.Std.MemModel.Conformance.HwRunTrace
 open CertiFFI.Card.Rules.Std.MemModel.Conformance.RunEvB
 open CertiFFI.Card.Rules.Std.MemModel.Seqlock
 namespace CertiFFI.Card.Rules.Release.Export.MemModelSeqlockRun

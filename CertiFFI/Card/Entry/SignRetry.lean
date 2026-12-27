@@ -5,6 +5,7 @@ public import CertiFFI.Card.Walk.Pac.Function
 
 /-! PACIASP and AUTIASP as recorded steps. PACIASP is decoded twice, and the second decoding has a target. AUTIASP is
 decoded once. The proof for AUTIASP asks for the settings of `Signing`. -/
+open IsaWitness.Release.Export.CycleKeepsUser (agree_comp)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Entry
 open CertiFFI.Card.Walk CertiFFI.Card.Walk.Pac CertiFFI.Card.Walk.Region CertiFFI.Card.Walk.OpStep
@@ -15,7 +16,7 @@ open IsaWitness.Release.Export.FormInventory (fullInventory)
 open OSWitness.Machine IsaWitness.Std.TwoRun
 set_option autoImplicit false
 set_option maxRecDepth 20000
-attribute [local instance] SveV1Closed.step_StepFacts SveV1Closed.arch_S3Fetch SveV1Closed.modelFacts_ForArch SveV1Closed.modelFacts_Model_LocFrame_Restore
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts IsaWitness.Release.Export.SveV1Closed.arch_S3Fetch IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch IsaWitness.Release.Export.SveV1Closed.modelFacts_Model_LocFrame_Restore
 
 /-- The word that the cycle executes is the one the cursor names. -/
 theorem wordHere {s : State} {code : Text} {w w' : BitVec 32} (cur : Cursor code s s.regs._PC w)

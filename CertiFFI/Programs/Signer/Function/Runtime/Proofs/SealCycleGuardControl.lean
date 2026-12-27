@@ -27,7 +27,7 @@ witness base places the saved LR at the chosen marker. This fixture
 does not assert a signer ELF launch, a valid load base or any execution
 outside the singleton specified here. -/
 theorem guardControl (seed : LaunchRecord) (F : ArmFull.Feature → Bool)
-    (img : CertiFFI.Card.Rules.Std.UserView.Abi.Image) (C : ChipMemConfig) :
+    (img : IsaWitness.Std.UserView.Abi.Image) (C : ChipMemConfig) :
     let r := {seed with base := lbW Facts.lessThanBitOff}
     let x := runN r.main stR [] ([],[])
     let D := signerD r [] (fun _ => []) F (· = x)

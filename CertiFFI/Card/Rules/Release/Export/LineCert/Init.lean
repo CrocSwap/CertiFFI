@@ -11,6 +11,9 @@ its code bytes, fetch scope and decided static facts) the entry is a rebuild `St
 first site (`hsite0`, from that `Start` and `BTYPE = 0`) then gives `Ready 0 (seeReset s)`, and with
 the register predicate at 0, `Inv 0 s` (`lineInit`).
 -/
+open IsaWitness.Release.Export.Assumptions (ChipPremises)
+open IsaWitness.Release.Export.S3Rebuild (Start)
+open IsaWitness.Release.Export.S3RebuildStart (EntryRun)
 @[expose] public section
 open CertiFFI.Card.Execution.Assumptions
 open CertiFFI.Card.Rules.Release.Export.CycleKeepsUserOk
@@ -72,7 +75,7 @@ theorem readyInit (s : State) {e0 e1 e2 e3 : BitVec 8}
     (chip : ChipPremises (seeReset s)) (os : OsMaintainedPremises (seeReset s))
     (run : EntryRun (seeReset s)) (hcs : CfgScope (seeReset s))
     (hemu : ModelEmulatorOff (seeReset s))
-    (hU : CertiFFI.Card.Rules.Release.Export.CycleKeepsUserOk.userP (seeReset s))
+    (hU : IsaWitness.Release.Export.CycleKeepsUserOk.userP (seeReset s))
     (hls : featureAt (seeReset s).regs .FEAT_LS64 = true → ∀ f ∈ ls64Forms, inv f = none)
     (hcanon : ∀ (f : Form) (w : FormWitness f), inv f = some w →
       IsaWitness.Release.Export.FormInventory.fullInventory f = some w)
@@ -90,7 +93,7 @@ theorem lineInit (Regs : Nat → Vector (BitVec 64) 31 → Prop) (s : State) {e0
     (chip : ChipPremises (seeReset s)) (os : OsMaintainedPremises (seeReset s))
     (run : EntryRun (seeReset s)) (hcs : CfgScope (seeReset s))
     (hemu : ModelEmulatorOff (seeReset s))
-    (hU : CertiFFI.Card.Rules.Release.Export.CycleKeepsUserOk.userP (seeReset s))
+    (hU : IsaWitness.Release.Export.CycleKeepsUserOk.userP (seeReset s))
     (hls : featureAt (seeReset s).regs .FEAT_LS64 = true → ∀ f ∈ ls64Forms, inv f = none)
     (hcanon : ∀ (f : Form) (w : FormWitness f), inv f = some w →
       IsaWitness.Release.Export.FormInventory.fullInventory f = some w)

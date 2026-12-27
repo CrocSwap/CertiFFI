@@ -4,7 +4,7 @@ public import CertiFFI.Card.Rules.Release.Export.ReadReadyView
 public import CertiFFI.Card.Rules.Release.Export.S3RebuildStart
 public import CertiFFI.Card.Rules.Release.Export.CardMemArm
 public import CertiFFI.Card.Rules.Release.Export.SvebSiteMem
-public import CertiFFI.Card.Rules.Release.Export.SvebLeafFlags
+public import IsaWitness.Release.Export.SvebLeafFlags
 /-!
 # `Release.Export.ReadReadyViewTc`: the single-load `ReadReady` for any tag-check flag
 
@@ -14,6 +14,8 @@ base); an `SP`-based load (`Rn = 31`, D2286 Ph1.3) plans its read with the flag 
 `dataLoadAcc_accGPR0T`, `accScope_accGPR0T`, `ldr_readReadyT`.
 -/
 
+open IsaWitness.Release.Export.ReadReadyView (MachineScope readReady_congr readReady_of_view unalignedReadOk_of_normal)
+open IsaWitness.Release.Export.SvebM1b (site_mem site_view)
 @[expose] public noncomputable section
 set_option autoImplicit false
 
@@ -46,7 +48,7 @@ theorem dataLoadAcc_accGPR0T (tc : Bool) (D : AccessDescriptor) (r : Regs) :
 theorem accScope_accGPR0T (tc : Bool) (D : AccessDescriptor) (r : Regs)
     (hss : IsaWitness.Std.Mem.security0 r = SecurityState.SS_NonSecure)
     (htme : IsaWitness.Std.Mem.tmeFlag r = false) :
-    CertiFFI.Card.Rules.Release.Export.ReadReadyView.AccScope
+    IsaWitness.Release.Export.ReadReadyView.AccScope
       (IsaWitness.Std.Mem.accGPR0 .MemOp_LOAD false false tc D r) :=
   ⟨rfl, hss, Or.inl rfl, htme, rfl, rfl, rfl, rfl, rfl⟩
 
@@ -106,7 +108,7 @@ theorem ldr_readReadyT [IsaWitness.ModelIface.ModelFacts.ForArch]
   have rdU : ∀ x, el0ReadByte? U x = el0ReadByte? st x := fun x =>
     (IsaWitness.Cycle.Proof.User.Translation.el0ReadByte_of_cfg cst hmU x).symm
   have disU : IsaWitness.Cycle.Proof.User.Translation.ReadDescDisjoint U :=
-    (CertiFFI.Card.Execution.Memory.Translation.read_frame (fun x => (cst x).symm) hmU.symm).1 dis
+    (IsaWitness.Memory.Translation.read_frame (fun x => (cst x).symm) hmU.symm).1 dis
   have hbU : ∀ i < 8, (el0ReadByte? U (va + BitVec.ofNat 64 i)).isSome := fun i hi => by
     rw [rdU, rd]; exact hb i hi
   have hnU : ∀ i < 8, NormalLeaf U (va + BitVec.ofNat 64 i) := fun i hi c' hc' => by
@@ -198,7 +200,7 @@ theorem ldp_readReadyT [IsaWitness.ModelIface.ModelFacts.ForArch]
   have rdU : ∀ x, el0ReadByte? U x = el0ReadByte? st x := fun x =>
     (IsaWitness.Cycle.Proof.User.Translation.el0ReadByte_of_cfg cst hmU x).symm
   have disU : IsaWitness.Cycle.Proof.User.Translation.ReadDescDisjoint U :=
-    (CertiFFI.Card.Execution.Memory.Translation.read_frame (fun x => (cst x).symm) hmU.symm).1 dis
+    (IsaWitness.Memory.Translation.read_frame (fun x => (cst x).symm) hmU.symm).1 dis
   have hbU : ∀ i < 16, (el0ReadByte? U (va + BitVec.ofNat 64 i)).isSome := fun i hi => by
     rw [rdU, rd]; exact hb i hi
   have hnU : ∀ i < 16, IsaWitness.Release.Export.ReadReadyView.NormalLeaf U (va + BitVec.ofNat 64

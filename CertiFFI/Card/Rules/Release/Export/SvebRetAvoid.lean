@@ -12,6 +12,11 @@ over any `ls` that `profileWs` avoids (the GcsCallsPT userPcall adapters).
 `formAvoidsOkPL_ret`: `hav` at such a word from per-word Boolean checks.
 -/
 
+open IsaWitness.Release.Export.CycleKeepsUserSplitPL (userPcall)
+open IsaWitness.Release.Export.CycleKeepsUserSplitPT (callOkUnder_scallPT hk_exc scallPT)
+open IsaWitness.Release.Export.GcsCallsPT (gcsPopPT_user profilePT_user)
+open IsaWitness.Release.Export.ProfileCallOk (profileWs)
+open IsaWitness.Release.Export.SvebM1b (formAvoidsOkPL_of_checkL form_mem_filter writesOkL)
 @[expose] public section
 
 open CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPL
@@ -25,7 +30,7 @@ open IsaWitness.Std.Cycle.InstrFrame IsaWitness.ModelIface.Model
 open CertiFFI.Card.Rules.Release.Export.CycleKeepsUserOk CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPL
 open CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPT CertiFFI.Card.Rules.Release.Export.S3RebuildCfg
 open CertiFFI.Card.Rules.Release.Export.S3Rebuild CertiFFI.Card.Rules.Release.Export.GcsCallsPT
-open CertiFFI.Card.Rules.Release.Export.ProfileCallOk
+open IsaWitness.Release.Export.ProfileCallOk
 
 set_option autoImplicit false
 
@@ -49,8 +54,8 @@ theorem calls_of_retL {ls : List Loc} {w : BitVec 32}
   simp only [List.all_eq_true, Bool.or_eq_true, decide_eq_true_eq] at hc
   rcases hc k hk with (e | e) | e <;> subst e
   · exact ⟨[], .inr (callOkUnder_scallPT (hk_exc rfl)
-      (CertiFFI.Card.Rules.Release.Export.ExcCallOk.excCallOk_bti _ _
-        fun _ h => CertiFFI.Card.Rules.Release.Export.ExcCallOk.excCtx_of h.2.2.1 h.2.2.2.1 h.2.2.2.2.1)),
+      (IsaWitness.Release.Export.ExcCallOk.excCallOk_bti _ _
+        fun _ h => IsaWitness.Release.Export.ExcCallOk.excCtx_of h.2.2.1 h.2.2.2.1 h.2.2.2.2.1)),
       by simp⟩
   · exact ⟨[], .inr gcsPopPT_user, by simp⟩
   · exact ⟨_, .inr profilePT_user, hp⟩

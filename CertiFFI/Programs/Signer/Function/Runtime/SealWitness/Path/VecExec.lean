@@ -3,6 +3,8 @@ module
 public import CertiFFI.Card.Bridge.ModelIface.Core.Export.ModelFacts
 public import CertiFFI.Programs.Signer.Function.Runtime.SealWitness.Path.VecPair
 
+open IsaWitness.Release.Export.KitLdpPost (baseVal)
+open IsaWitness.Release.Export.SvebM1b (run_choose run_peek run_skip)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Runtime.SealWitness.Path
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.UserView IsaWitness.ModelIface.Model
@@ -15,7 +17,7 @@ set_option maxRecDepth 20000
 set_option maxHeartbeats 3500000
 
 open IsaWitness.Forms.Impl.LdstKit (ldrVectorPairProg pairPrefix readVectorPair pairUnknown vectorPairExit)
-open KitLdpPost (baseVal)
+open IsaWitness.Release.Export.KitLdpPost (baseVal)
 
 def QAddr (rn : BitVec 5) (off : BitVec 64) (r : Regs) (i : Int) :=
   Sail.BitVec.addInt (baseVal rn r + off) i
@@ -50,11 +52,11 @@ theorem runPairQ (rn : BitVec 5) (i j : Fin 32) (off : BitVec 64) (s : State)
     rw [hu, ← hx]
     exact main u eu mu
   intro u eu mu
-  obtain ⟨a,ha,ea,ma⟩ := KitLoad.bumps_run
+  obtain ⟨a,ha,ea,ma⟩ := IsaWitness.Release.Export.KitLoad.bumps_run
     IsaWitness.Forms.Impl.LdstKit.VectorPairAddressing.offset.sites u
   obtain ⟨D,b,hb,eb,mb⟩ := run_choose 769 _ IsaWitness.Release.Export.DrawsPure.pure_AccessDescriptor a
   obtain ⟨c,hc,ec,mc⟩ := run_skip IsaWitness.Forms.Impl.Mem.accVectorSites b
-  obtain ⟨d,hd,ed,md⟩ := KitLdpPost.run_baseProg rn c (fun h => False.elim (rn' h))
+  obtain ⟨d,hd,ed,md⟩ := IsaWitness.Release.Export.KitLdpPost.run_baseProg rn c (fun h => False.elim (rn' h))
   have e : c.regs = s.regs := by rw [ec, eb, ea, eu]
   have m : c.mem = s.mem := by rw [mc, mb, ma, mu]
   obtain ⟨l,hl,el,ml⟩ := read d D (ed.trans e) (md.trans m) 0 v (.inl ⟨rfl,rfl⟩)

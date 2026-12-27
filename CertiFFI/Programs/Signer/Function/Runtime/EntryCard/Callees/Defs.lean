@@ -9,6 +9,7 @@ public import CertiFFI.Programs.Signer.Function.Runtime.SealWitness.Path.Cursor
 /-! D2712. Shared shape of the function-entry contracts of IsCanonical's
 callees. The cut is the callee's first instruction. Nothing here mentions
 a later state in an entry predicate. -/
+open IsaWitness.Release.Export.Assumptions (ChipPremises)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Runtime.EntryCard.Callees
 open CertiFFI.Card.Interrupt.Entry
@@ -29,10 +30,10 @@ structure SysEntry (s : State) : Prop where
   host : HostCfg (seeReset s)
   chip : ChipPremises (seeReset s)
   os : IsaWitness.Std.Release.OsMaintainedPremises (seeReset s)
-  run : CertiFFI.Card.Rules.Release.Export.S3RebuildStart.EntryRun (seeReset s)
+  run : IsaWitness.Release.Export.S3RebuildStart.EntryRun (seeReset s)
   cfgScope : IsaWitness.Std.Cycle.Proof.CfgScope (seeReset s)
   emu : ModelEmulatorOff (seeReset s)
-  user : CertiFFI.Card.Rules.Release.Export.CycleKeepsUserOk.userP (seeReset s)
+  user : IsaWitness.Release.Export.CycleKeepsUserOk.userP (seeReset s)
   cfg0 : ∃ (c : Translate.Cfg) (acc : AccessDescriptor), ifetchAcc (seeReset s) = some acc ∧
     Translate.InScope (seeReset s) (seeReset s).regs._PC acc c ∧ c.oaBits < 56
   btypeNext : Register.BTypeNext.get (seeReset s).regs = 0#2

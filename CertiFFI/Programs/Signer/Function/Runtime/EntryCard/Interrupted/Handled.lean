@@ -52,7 +52,7 @@ theorem silent {s : IsaWitness.Std.State} (q : Quiet s) :
   · rw [eq]; exact rseqRedirect_of_critical _ none
 
 /-- The kernel's part as one step: from the state with the pending interrupt to the return. -/
-def handled (s t : IsaWitness.Std.State) : RunStep where
+def handled (s t : IsaWitness.Std.State) : _root_.OSWitness.Machine.RunStep where
   n := record.main
   env := false
   kind := .atomic (fun p => t.mem[p]? ≠ s.mem[p]?) (fun p => t.mem[p]? ≠ s.mem[p]?)
@@ -101,8 +101,8 @@ theorem interrupt_handled {P : VA → Prop} {entry s t : IsaWitness.Std.State}
     fun _ => eret, ⟨⟨?_, fun v _ => ?_⟩, fun _ _ h => (nomatch h), cfg'⟩⟩
   · rintro v w ⟨y, hy, vy⟩ vw
     refine ⟨y, hy, ?_⟩
-    have e : CertiFFI.Card.Rules.Release.Export.KitMem.TagEq v w := by
-      unfold CertiFFI.Card.Rules.Release.Export.KitMem.TagEq CertiFFI.Card.Rules.Release.Export.KitMem.untag
+    have e : IsaWitness.Release.Export.KitMem.TagEq v w := by
+      unfold IsaWitness.Release.Export.KitMem.TagEq IsaWitness.Release.Export.KitMem.untag
       apply BitVec.eq_of_toNat_eq
       rw [BitVec.toNat_and, BitVec.toNat_and,
         show (0x00ffffffffffffff#64).toNat = 2 ^ 56 - 1 from rfl,

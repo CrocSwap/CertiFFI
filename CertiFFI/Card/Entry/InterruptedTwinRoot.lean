@@ -12,7 +12,7 @@ open OSWitness.Contract OSWitness.Machine OSWitness.Linux OSWitness.Standard
 open IsaWitness.Std IsaWitness.Std.Translate IsaWitness.ModelIface
 open CertiFFI.Card.Interrupt CertiFFI.Card.Rules.Release.Export KitMem
 open ArmFull ArmFull.Functions
-attribute [local instance] SveV1Closed.modelFacts_ForArch
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch
 set_option autoImplicit false
 set_option maxRecDepth 20000
 
@@ -43,7 +43,7 @@ theorem rootBase_lt (e : Entry P k s) (cfg : cfgAt s v = some c) :
   obtain ⟨i, core⟩ := e.core
   have no := core.2.2 .FEAT_LPA false (by unfold IsaWitness.Chip.GB10.core; split <;> rfl)
   obtain ⟨wp, facts⟩ := Arch.ArchFacts.Translate.Internal.Facts.Facts.cfgAt_facts
-    (hMF := SveV1Closed.modelFacts_ForArch) cfg
+    (hMF := IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch) cfg
   have lpa : c.lpa = false := by
     have lp : some (featureAt s.regs .FEAT_LPA) = some c.lpa := facts.lpa
     exact (Option.some.inj lp).symm.trans no
@@ -73,7 +73,7 @@ private theorem firstRead {m : Translate.PhysMem} (enabled : Enabled c)
   have start : c.descAddr c.startLevel c.tableBase0 0 = c.tableBase0 := by
     simp [Cfg.descAddr, field]
   rw [Arch.ArchFacts.Translate.Internal.PropsWalk.Facts.translate_reads
-    (hMF := SveV1Closed.modelFacts_ForArch) _ _ _ _
+    (hMF := IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch) _ _ _ _
     (by simp only [enabled.1, enabled.2.1, ok]; decide)]
   rw [Cfg.walkFrom]
   simp only [start, inside out, Bool.false_eq_true, ite_false, List.mem_cons, true_or]
@@ -111,7 +111,7 @@ theorem settings_iff (e : Entry P k s) (cfg : cfgAt s 0 = some c) :
 /-- Every real lower-half translation sees the same configuration. -/
 theorem lowConfig (cfg : cfgAt s v = some c) (low : v.getLsbD 55 = false)
     (u : VA) (lo : u.getLsbD 55 = false) : cfgAt s u = some c :=
-  (Arch.S3Straddle.Facts.cfgAt_sameVARange (hMF := SveV1Closed.modelFacts_ForArch)
+  (Arch.S3Straddle.Facts.cfgAt_sameVARange (hMF := IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch)
     s v u (lo.trans low.symm)).trans cfg
 
 theorem lower (e : Entry P k s) : ∃ c, cfgAt s 0 = some c := by

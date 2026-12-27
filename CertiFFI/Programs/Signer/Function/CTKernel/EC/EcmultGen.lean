@@ -21,6 +21,7 @@ Standard 3 axioms only.
 
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.CTKernel.EC
+open IsaWitness.Release.Export.KitMem (Untagged)
 
 open OSWitness.Machine OSWitness.Contract OSWitness.Linux OSWitness.Deploy
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Translate IsaWitness.Std.UserView
@@ -40,7 +41,7 @@ open KitMem S3Rebuild S3RebuildCfg SvebM1b CycleKeepsUser
 
 set_option autoImplicit false
 set_option maxHeartbeats 1500000
-attribute [local instance] SveV1Closed.modelFacts_Model_LocFrame_Restore SveV1Closed.step_StepFacts
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_Model_LocFrame_Restore IsaWitness.Release.Export.SveV1Closed.step_StepFacts
 
 /-! ## Callee Contracts, Linked Sites, & 224-Byte Frame Precondition -/
 

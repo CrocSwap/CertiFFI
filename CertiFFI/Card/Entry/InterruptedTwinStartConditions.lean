@@ -16,7 +16,7 @@ open CertiFFI.Card.Rules.Release.Export.KitMem (TagClosed)
 open IsaWitness.Release.Export.CodeFetchView (codeWord)
 open OSWitness.Contract OSWitness.Machine OSWitness.Linux OSWitness.Deploy
 open IsaWitness.Std IsaWitness.Std.Translate IsaWitness.Std.UserView
-attribute [local instance] CertiFFI.Card.Rules.Release.Export.SveV1Closed.modelFacts_ForArch
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch
 set_option autoImplicit false
 variable {E : Env} {s : State} {scope declared : BitVec 64 → Prop} {c : Cfg} {ps : List Nat} {launch : Launch} {kernel : LinuxK}
 

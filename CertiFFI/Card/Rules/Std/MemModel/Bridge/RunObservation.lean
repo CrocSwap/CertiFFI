@@ -2,6 +2,7 @@
 module
 public import CertiFFI.Card.Rules.Std.MemModel.Bridge.RunLog
 
+open IsaWitness.Std.MemModel.Bridge (RunStep RunTrace)
 public section
 namespace CertiFFI.Card.Rules.Std.MemModel.Bridge
 open Sail Sail.ConcurrencyInterfaceV1

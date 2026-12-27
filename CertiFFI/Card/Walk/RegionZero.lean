@@ -12,7 +12,7 @@ open IsaWitness.Std IsaWitness.Std.Cycle
 open CertiFFI.Card.Rules.Release.Export
 open KitMem S3RebuildCfg SvebM1b CycleKeepsUser
 set_option autoImplicit false
-attribute [local instance] SveV1Closed.modelFacts_Model_LocFrame_Restore
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_Model_LocFrame_Restore
 
 structure Cursor (code : Text) (s : State) (pc : BitVec 64) (w : BitVec 32) : Prop where
   ready : Ready s pc w

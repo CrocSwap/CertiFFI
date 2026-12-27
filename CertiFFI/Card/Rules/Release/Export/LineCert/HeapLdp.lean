@@ -19,6 +19,8 @@ Like `MemDep`, `MemOnly` is over the hardware view `el0ReadByte?` (residency on 
 content-view (XC) variant follows D2376 V3b.
 -/
 
+open IsaWitness.Release.Export.CycleKeepsUserSplitPL (userPcall)
+open IsaWitness.Release.Export.CycleKeepsUserSplitPT (scallPT)
 @[expose] public section
 
 open CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPL
@@ -115,7 +117,7 @@ private theorem ldp_lowView [IsaWitness.ModelIface.Arch.ArchFacts.Memory.Interna
     IsaWitness.Release.Export.DrawsPure.pure_AccessDescriptor hRt hRt2 lo hi (hsl _ hsite) hend
     (hsep _ hsite) hcfg
   rw [hfr va h55]
-  exact CertiFFI.Card.Rules.Release.Export.SeeResetView.el0ReadByte?_seeReset s va
+  exact IsaWitness.Release.Export.SeeResetView.el0ReadByte?_seeReset s va
 
 /-- **A view-only heap predicate over low VAs crosses an LDP word** (the per-word `hH` of
 `line_run_H` at a load). -/

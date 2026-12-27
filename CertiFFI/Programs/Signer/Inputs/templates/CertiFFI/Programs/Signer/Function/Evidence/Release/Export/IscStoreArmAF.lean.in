@@ -15,13 +15,13 @@ hardware AF `0 -> 1` update (`alt.update.isSome`).
 
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.Evidence.Release.Export.IscStoreArmAF
-open CertiFFI.Card.Execution.Assumptions
+open CertiFFI.Card.Execution.Assumptions IsaWitness.Release.Export.Assumptions
 open IsaWitness.Release IsaWitness.Release.Export CertiFFI.Card.Rules.Release.Export
 open Sail ArmFull ArmFull.Functions
 open IsaWitness.Std IsaWitness.Std.Translate IsaWitness.Std.Release IsaWitness.ModelIface.Model
 open IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof IsaWitness.Std.UserView IsaWitness.Forms.Impl
 open IsaWitness.Release.Export.CodeFetchView
-open CertiFFI.Card.Rules.Release.Export.S3Rebuild CertiFFI.Card.Rules.Release.Export.S3RebuildStart
+open CertiFFI.Card.Rules.Release.Export.S3Rebuild IsaWitness.Release.Export.S3Rebuild CertiFFI.Card.Rules.Release.Export.S3RebuildStart IsaWitness.Release.Export.S3RebuildStart
 open CertiFFI.Card.Rules.Release.Export.WriteReadyViewAF CertiFFI.Programs.Signer.Function.Evidence.Release.Export.IscVarWAF
 set_option autoImplicit false
 set_option maxRecDepth 20000
@@ -147,9 +147,9 @@ theorem startAF (real : Type) [SailReal real] [SailReal.Laws real] :
     have h := IscVarW.cfgScope; unfold CfgScope at h ⊢; rw [regs_eq]; exact h
   have hemu : ModelEmulatorOff stAF := by
     have h := IscVarW.emu; unfold ModelEmulatorOff at h ⊢; rw [regs_eq]; exact h
-  have hup : CertiFFI.Card.Rules.Release.Export.CycleKeepsUserOk.userP stAF := by
+  have hup : IsaWitness.Release.Export.CycleKeepsUserOk.userP stAF := by
     have h := IscVarW.userP
-    unfold CertiFFI.Card.Rules.Release.Export.CycleKeepsUserOk.userP at h ⊢; rw [regs_eq]; exact h
+    unfold IsaWitness.Release.Export.CycleKeepsUserOk.userP at h ⊢; rw [regs_eq]; exact h
   have h := start_of_entry (real := real) (s := stAF) (by rw [hst]; exact hchip)
     (by rw [hst]; exact maintained) (by rw [hst]; exact hentry)
     (by rw [hst]; exact hcs) (by rw [hst]; exact hemu)
@@ -194,9 +194,9 @@ theorem storeU_arm_af0 (real : Type) [SailReal real] [SailReal.Laws real] :
     (fun s0 ⟨sF, drawn, reach⟩ => by
       refine ⟨SvebM1b.site_bti hS4 _ H reach (.inl IscVarW.btype), fun h => absurd h (by decide), ?_⟩
       intro st D hr hm
-      obtain ⟨-, -, hg⟩ := SvebM1b.site_view hCL hS4 H reach readDescDisjoint hr hm
+      obtain ⟨-, -, hg⟩ := IsaWitness.Release.Export.SvebM1b.site_view hCL hS4 H reach readDescDisjoint hr hm
       have hbase : KitStore.storeVAB 0#5 0x140#64 st.regs = 0x140#64 := by
-        unfold KitStore.storeVAB KitLdpPost.baseVal IsaWitness.Forms.Impl.Forms.AddSubShift.rd64
+        unfold KitStore.storeVAB IsaWitness.Release.Export.KitLdpPost.baseVal IsaWitness.Forms.Impl.Forms.AddSubShift.rd64
         rw [hg]
         have h31 : ¬ (0#5 : BitVec 5).toNat = 31 := by decide
         simp only [h31, ite_false]

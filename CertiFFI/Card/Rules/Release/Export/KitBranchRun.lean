@@ -18,12 +18,13 @@ true`) of a `K` state when the branch is taken, and a `K` state's registers when
 * `b_prog_run_K`, `bl_link_run_K`, `cond_prog_run_K`, `compare_prog_run_K`: the form programs.
 -/
 
+open IsaWitness.Release.Export.SvebM1b (run_bump run_choose run_peek run_setRegs run_skip run_test)
 @[expose] public noncomputable section
 open CertiFFI.Card.Rules.Release.Export.SvebM1b
 namespace CertiFFI.Card.Rules.Release.Export.KitBranch
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Forms IsaWitness.Forms.Impl
-open CertiFFI.Card.Rules.Release.Export.SvebM1b (run_bump run_skip run_peek run_setRegs run_test run_call
-  run_choose retWrite)
+open CertiFFI.Card.Rules.Release.Export.SvebM1b (run_call retWrite)
+open IsaWitness.Release.Export.SvebM1b (run_bump run_skip run_peek run_setRegs run_test run_choose)
 set_option autoImplicit false
 
 /-- The taken tail's profiling and target write. -/

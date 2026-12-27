@@ -7,10 +7,12 @@ public import CertiFFI.Card.Rules.Std.MemModel.Interface.RunMTBar
 public import IsaWitness.ModelIface.Core.Interface.Vocab
 public import IsaWitness.Std.MemModel.Export.InstructionData.Cat.AArch64
 
+open IsaWitness.Release.Export.MemModelRunB (SailRunB)
+open IsaWitness.Std.MemModel.Conformance (HwRunTrace)
 public section
 open CertiFFI.Card.Rules.Std.MemModel
 open CertiFFI.Card.Rules.Release.Export.MemModelRunB
-open CertiFFI.Card.Rules.Release.Export.MemModelRunB.SailRunB
+open IsaWitness.Release.Export.MemModelRunB.SailRunB
 
 open CertiFFI.Card.Rules.Std.MemModel.Bridge
 

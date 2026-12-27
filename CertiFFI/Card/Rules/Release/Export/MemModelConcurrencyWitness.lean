@@ -44,11 +44,11 @@ are finite case checks over the twelve event classes (`ev_cases`).
 open CertiFFI.Card.Rules.Std.MemModel
 open CertiFFI.Card.Rules.Release.Export.MemModelConcurrency
 open CertiFFI.Card.Rules.Std.MemModel.Bridge
-open CertiFFI.Card.Rules.Std.MemModel.Bridge.RunAgent
-open CertiFFI.Card.Rules.Std.MemModel.Bridge.RunStep
-open CertiFFI.Card.Rules.Std.MemModel.Bridge.RunTrace
+open IsaWitness.Std.MemModel.Bridge.RunAgent
+open IsaWitness.Std.MemModel.Bridge.RunStep
+open IsaWitness.Std.MemModel.Bridge.RunTrace
 open CertiFFI.Card.Rules.Std.MemModel.Conformance
-open CertiFFI.Card.Rules.Std.MemModel.Conformance.HwRunTrace
+open IsaWitness.Std.MemModel.Conformance.HwRunTrace
 open CertiFFI.Card.Rules.Std.MemModel.Conformance.RunEv
 namespace CertiFFI.Card.Rules.Release.Export.MemModelConcurrencyWitness
 set_option autoImplicit false
@@ -93,7 +93,7 @@ theorem ev_cases (e : Conformance.RunEv T) :
     | 8, _, ⟨.inr a, h⟩ => simp [Bridge.toIface, toExec, evOf] at h
 
 theorem init_val (a : Addr) : (Conformance.runBaseEvMT T thr (.init a)).val = 0 := by
-  simp [Conformance.runBaseEvMT, Conformance.runBaseEv, RunTrace.toIface, memFn, run]
+  simp [Conformance.runBaseEvMT, Conformance.runBaseEv, IsaWitness.Std.MemModel.Bridge.RunTrace.toIface, memFn, run]
 
 /-! ## Event metadata -/
 

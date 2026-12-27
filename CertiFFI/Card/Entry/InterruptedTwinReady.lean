@@ -7,6 +7,7 @@ public import IsaWitness.Release.Export.TwoRunEntryFetch
 
 /-! The twin stands ready at the first instruction. The conditions on the real start speak about its registers and about
 the content of the code bytes. The page of the first instruction may be absent there. -/
+open IsaWitness.Release.Export.CycleKeepsUserOk (userP)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Entry.Interrupted
 open OSWitness.Contract OSWitness.Machine OSWitness.Linux OSWitness.Standard OSWitness.Deploy
@@ -21,8 +22,8 @@ open CertiFFI.Card.Interrupt CertiFFI.Card.Interrupt.Entry
 open CertiFFI.Card.Rules.Release.Export CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary KitMem
 open CertiFFI.Card.Rules.Release.Export.S3Rebuild CertiFFI.Card.Rules.Release.Export.CycleKeepsUserOk
 open CertiFFI.Card.Execution.Assumptions
-attribute [local instance] SveV1Closed.step_StepFacts SveV1Closed.modelFacts_ForArch
-attribute [local instance] SveV1Closed.missingSysValid IsaWitness.Release.Export.FormInventory.formsOpen
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.missingSysValid IsaWitness.Release.Export.FormInventory.formsOpen
 set_option autoImplicit false
 set_option maxRecDepth 20000
 

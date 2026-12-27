@@ -13,6 +13,7 @@ public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.UFrame
 read-descriptor separation at `seeReset s` and the configuration kept to `t`, every low VA reads
 the same byte at `t` as at `seeReset s`.
 -/
+open IsaWitness.Release.Export.SvebM1b (reachFetchHyp site_view)
 @[expose] public section
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.UserView
 open IsaWitness.Std.Cycle.Proof CertiFFI.Card.Execution.Proof IsaWitness.Cycle.Proof.S3V2.SeeRetryInv
@@ -35,8 +36,8 @@ theorem el0ReadByte_seeReset [IsaWitness.ModelIface.Step.StepFacts] (t : State) 
   rfl
 
 theorem baseVal_rd64 {Rn : BitVec 5} (hRn : Rn.toNat ≠ 31) (r : Regs) :
-    KitLdpPost.baseVal Rn r = IsaWitness.Forms.Impl.Forms.AddSubShift.rd64 Rn r := by
-  unfold KitLdpPost.baseVal
+    IsaWitness.Release.Export.KitLdpPost.baseVal Rn r = IsaWitness.Forms.Impl.Forms.AddSubShift.rd64 Rn r := by
+  unfold IsaWitness.Release.Export.KitLdpPost.baseVal
   split
   · exact absurd ‹_› hRn
   · rfl
@@ -184,9 +185,9 @@ theorem ldpPostStepR (k : Nat) (x : IsaWitness.Forms.Impl.Forms.LoadStore.LdpPos
             (hi (seeReset s))
         else ((s.regs.gpr.setIfInBounds x.Rt.toNat (lo (seeReset s))).setIfInBounds
           x.Rt2.toNat (hi (seeReset s))).setIfInBounds x.Rn.toNat
-          (KitLdpPost.baseVal x.Rn s.regs
+          (IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn s.regs
               + IsaWitness.Forms.Impl.Forms.LoadStore.LdpPost.offset x)) ∧
-      t.regs.SP_EL0 = (if x.Rn.toNat = 31 then KitLdpPost.baseVal x.Rn s.regs +
+      t.regs.SP_EL0 = (if x.Rn.toNat = 31 then IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn s.regs +
           IsaWitness.Forms.Impl.Forms.LoadStore.LdpPost.offset x else s.regs.SP_EL0) ∧
       ∀ q : BitVec 64, q.getLsbD 55 = false →
         Translate.el0ReadByte? t q = Translate.el0ReadByte? (seeReset s) q := by
@@ -241,7 +242,7 @@ theorem loadStepRB (k : Nat) {f : Form} (D : FormData f)
       (fun s0 hr => by
         obtain ⟨hb, hsp, hc⟩ := hsl _ hsite s0 hr
         refine ⟨hb, hsp, fun st Dc e m => ?_⟩
-        obtain ⟨v, t, hrun, hpost⟩ := KitLoad.plannedReadU_run (hc st Dc e m)
+        obtain ⟨v, t, hrun, hpost⟩ := IsaWitness.Release.Export.KitLoad.plannedReadU_run (hc st Dc e m)
         obtain ⟨sF, drawn, reach⟩ := hr
         have hsv := site_view hCL hS4 H reach sep e m
         obtain ⟨-, cfg, -⟩ := IsaWitness.Std.SveV1.fetchTaken hCL hS4 (reachFetchHyp H) reach

@@ -4,6 +4,7 @@ public import CertiFFI.Card.Execution.Assumptions.Premises
 public import IsaWitness.Cycle.Export.UserZero
 public import CertiFFI.Card.Execution.Memory.Translation.AsyncRun
 
+open IsaWitness.Release.Export.Assumptions (RunPremises)
 @[expose] public noncomputable section
 open CertiFFI.Card.Execution.Assumptions
 open IsaWitness.Std

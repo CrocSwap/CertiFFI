@@ -9,6 +9,7 @@ public import CertiFFI.Programs.Signer.Function.CTKernel.FE.Static
 1 `bl` call to `ct_fe_sub`, 48B local stack frame `[sp1, sp1 + 48)`, 64B including callees). Joins generated
 `CtFeNegWalk.walk_run` with `FE.Spec.{FeMemAt, feNeg}` via an abstract `ct_fe_sub` callee contract. -/
 
+open IsaWitness.Release.Export.KitMem (InFoot Untagged)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.CTKernel.FE
 open CertiFFI.Math.Limbs4
@@ -32,7 +33,7 @@ open Sail ArmFull ArmFull.Functions
 set_option autoImplicit false
 set_option maxRecDepth 40000
 set_option maxHeartbeats 4000000
-attribute [local instance] SveV1Closed.step_StepFacts
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts
 
 private theorem neg_checked : (List.range count).all (checks listing) = true := by
   decide +kernel
@@ -464,7 +465,7 @@ theorem ct_fe_neg_contract
     refine ⟨s₀.regs.gpr[29], s₀.regs.gpr[30],
       ⟨by decide +kernel, by decide +kernel, rfl, by decide +kernel, by decide, by decide,
        hnr, formAvoidsOkPL_append_left hcont.av, cur.bt, fun _ => by rw [hsp]; simpa using hown.alignBits 0 (by decide), ?_⟩, ?_⟩
-    · have hbase : KitLdpPost.baseVal (⟨1, 4, 30, 31, 29⟩ : LdpOffset.Fields).Rn s.regs +
+    · have hbase : IsaWitness.Release.Export.KitLdpPost.baseVal (⟨1, 4, 30, 31, 29⟩ : LdpOffset.Fields).Rn s.regs +
           LdpOffset.offset ⟨1, 4, 30, 31, 29⟩ = sp1 + 32#64 := by
         change s.regs.SP_EL0 + 32#64 = sp1 + 32#64; rw [hsp]
       rw [hbase]

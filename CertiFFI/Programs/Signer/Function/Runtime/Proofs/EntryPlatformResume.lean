@@ -3,6 +3,7 @@ module
 public import CertiFFI.Programs.Signer.Function.Runtime.Proofs.SealEnvironment
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.EntryPlatformAlignment
 
+open IsaWitness.Release.Export.SveV1Closed (arch_ArchFacts_Translate modelFacts_Model_LocFrame_Restore step_S3MemHelpers step_StepFacts)
 public section
 namespace CertiFFI.Programs.Signer.Runtime.T3
 open CertiFFI.Card.Interrupt.Entry (HostCfg)

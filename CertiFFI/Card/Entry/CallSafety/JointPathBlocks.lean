@@ -5,13 +5,14 @@ public import CertiFFI.Card.Entry.CallSafety.WorksRules
 
 /-! A call on one path of a certified caller, to a function whose certificate is `Works`: it gets structs, arrays and
 numbers. The callee is known by this certificate only. -/
+open IsaWitness.Release.Export.KitMem (Untagged)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Entry.CallSafety.PathCall
 open CertiFFI.Card.Walk CertiFFI.Card.Walk.Region CertiFFI.Card.Walk.OpStep
 open CertiFFI.Card.Walk.CalleeFrame CertiFFI.Card.Rules.Release.Export
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.UserView OSWitness.Machine
 open Versions (Effect Apart SameOn)
-open KitMem (Untagged)
+open IsaWitness.Release.Export.KitMem (Untagged)
 open Claim (Code Loaded only)
 open Claim.Memory
 set_option autoImplicit false
@@ -28,7 +29,7 @@ theorem grantAt {p : BitVec 64} {size : Nat} (enter : Entry E target pc s out v)
   refine ⟨⟨normal.low, fun j hj => enter.regs.walks.normal (normal.normal j hj)⟩, fun j hj => ?_⟩
   have low := normal.low
   have plain : Untagged (p + BitVec.ofNat 64 j) := by
-    refine KitMem.Untagged.of_lt ?_
+    refine CertiFFI.Card.Rules.Release.Export.KitMem.Untagged.of_lt ?_
     rw [BitVec.toNat_add, BitVec.toNat_ofNat]
     omega
   have same : Claim.memory v (p + BitVec.ofNat 64 j) = out.V (p + BitVec.ofNat 64 j) := enter.memoryAt plain
@@ -43,7 +44,7 @@ theorem holdsAt {p : BitVec 64} {size : Nat} (enter : Entry E target pc s out v)
   intro ps x fit h
   refine Claim.Memory.Holds.carry (size := size) ?_ ps x fit h
   intro j hj
-  refine enter.memoryAt (KitMem.Untagged.of_lt ?_)
+  refine enter.memoryAt (CertiFFI.Card.Rules.Release.Export.KitMem.Untagged.of_lt ?_)
   rw [BitVec.toNat_add, BitVec.toNat_ofNat]
   omega
 

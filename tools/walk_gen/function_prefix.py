@@ -81,7 +81,7 @@ def emit_prefix(plan, rows, block, fields, *, leaf=None, isolated=False, keep_pa
     text = header + f"""
 namespace {ns}
 open {name}Blocks {name}Records EC IsaWitness.Std.Translate
-open CertiFFI.Card.Entry CertiFFI.Card.Rules.Release.Export KitMem SvebM1b
+open CertiFFI.Card.Entry CertiFFI.Card.Rules.Release.Export KitMem IsaWitness.Release.Export.KitMem SvebM1b
 open IsaWitness.Forms.Impl.Forms
 
 theorem prefix{k} {{E : Env}} {{P : VA → Prop}} {{a : Args}} {{s : State}} {{plan : AccessPlan}}
@@ -266,9 +266,9 @@ theorem prefix{k} {{E : Env}} {{P : VA → Prop}} {{a : Args}} {{s : State}} {{p
         text += f"""
   have same : ∀ q, Untagged q → ¬ InFoot a.p0 32 q → {stack}el0ReadByte? t q = el0ReadByte? s q := by
     intro q low miss{" scratch" if raw else ""}
-    letI := SveV1Closed.step_StepFacts
-    rw [← SeeResetView.el0ReadByte?_seeReset t,out.2.2.2.2 q low,
-      ← SeeResetView.el0ReadByte?_seeReset s]
+    letI := IsaWitness.Release.Export.SveV1Closed.step_StepFacts
+    rw [← IsaWitness.Release.Export.SeeResetView.el0ReadByte?_seeReset t,out.2.2.2.2 q low,
+      ← IsaWitness.Release.Export.SeeResetView.el0ReadByte?_seeReset s]
     change b{k}_V_{stores[-1]+1} {full} q = V q
 """
         for i in reversed(stores):

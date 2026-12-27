@@ -10,6 +10,7 @@ public import CertiFFI.Card.Walk.Subs
 1 `bl` call to `ct_fe_norm`, 48B stack frame `[sp1, sp1 + 48)`). Joins generated
 `CtFeIsZeroWalk.walk_run` with `FE.Spec.{feIsZero, feIsZero_spec}` via `NormCalleeContract`. -/
 
+open IsaWitness.Release.Export.KitMem (InFoot)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.CTKernel.FE
 open CertiFFI.Math.Limbs4
@@ -32,7 +33,7 @@ open Sail ArmFull ArmFull.Functions
 set_option autoImplicit false
 set_option maxRecDepth 40000
 set_option maxHeartbeats 4000000
-attribute [local instance] SveV1Closed.step_StepFacts
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts
 
 private theorem isz_checked : (List.range count).all (checks listing) = true := by
   decide +kernel
@@ -359,7 +360,7 @@ theorem ct_fe_is_zero_contract
     refine ⟨a.d0, a.d1, ⟨by decide +kernel, by decide +kernel, rfl, by decide +kernel,
       by decide, by decide, hnr, formAvoidsOkPL_append_left hcont.av, cur.bt,
       by intro h; simp at h, ?_⟩, ?_⟩
-    · have hbase : KitLdpPost.baseVal (⟨1, 0, 9, 0, 8⟩ : LdpOffset.Fields).Rn s.regs +
+    · have hbase : IsaWitness.Release.Export.KitLdpPost.baseVal (⟨1, 0, 9, 0, 8⟩ : LdpOffset.Fields).Rn s.regs +
           LdpOffset.offset ⟨1, 0, 9, 0, 8⟩ = aPtr := by
         change s.regs.gpr[0] + 0#64 = aPtr; rw [hx0, BitVec.add_zero]
       rw [hbase]
@@ -481,7 +482,7 @@ theorem ct_fe_is_zero_contract
     refine ⟨a.d2, a.d3, ⟨by decide +kernel, by decide +kernel, rfl, by decide +kernel,
       by decide, by decide, hnr, formAvoidsOkPL_append_left hcont.av, cur.bt,
       by intro h; simp at h, ?_⟩, ?_⟩
-    · have hbase : KitLdpPost.baseVal (⟨1, 2, 10, 0, 8⟩ : LdpOffset.Fields).Rn s.regs +
+    · have hbase : IsaWitness.Release.Export.KitLdpPost.baseVal (⟨1, 2, 10, 0, 8⟩ : LdpOffset.Fields).Rn s.regs +
           LdpOffset.offset ⟨1, 2, 10, 0, 8⟩ = aPtr + 16#64 := by
         change s.regs.gpr[0] + 16#64 = aPtr + 16#64; rw [hx0]
       rw [hbase]
@@ -596,7 +597,7 @@ theorem ct_fe_is_zero_contract
     refine ⟨(feNorm a).d0, (feNorm a).d1,
       ⟨by decide +kernel, by decide +kernel, rfl, by decide +kernel, by decide, by decide,
        hnr, formAvoidsOkPL_append_left hcont.av, cur.bt, fun _ => by rw [hsp]; exact by simpa using hstk.alignBits 0 (by decide), ?_⟩, ?_⟩
-    · have hbase : KitLdpPost.baseVal (⟨1, 0, 9, 31, 8⟩ : LdpOffset.Fields).Rn s.regs +
+    · have hbase : IsaWitness.Release.Export.KitLdpPost.baseVal (⟨1, 0, 9, 31, 8⟩ : LdpOffset.Fields).Rn s.regs +
           LdpOffset.offset ⟨1, 0, 9, 31, 8⟩ = sp1 := by
         change s.regs.SP_EL0 + 0#64 = sp1; rw [hsp, BitVec.add_zero]
       rw [hbase]
@@ -624,7 +625,7 @@ theorem ct_fe_is_zero_contract
     refine ⟨(feNorm a).d2, (feNorm a).d3,
       ⟨by decide +kernel, by decide +kernel, rfl, by decide +kernel, by decide, by decide,
        hnr, formAvoidsOkPL_append_left hcont.av, cur.bt, fun _ => by rw [hsp]; exact by simpa using hstk.alignBits 0 (by decide), ?_⟩, ?_⟩
-    · have hbase : KitLdpPost.baseVal (⟨1, 2, 11, 31, 10⟩ : LdpOffset.Fields).Rn s.regs +
+    · have hbase : IsaWitness.Release.Export.KitLdpPost.baseVal (⟨1, 2, 11, 31, 10⟩ : LdpOffset.Fields).Rn s.regs +
           LdpOffset.offset ⟨1, 2, 11, 31, 10⟩ = sp1 + 16#64 := by
         change s.regs.SP_EL0 + 16#64 = sp1 + 16#64; rw [hsp]
       rw [hbase]
@@ -655,7 +656,7 @@ theorem ct_fe_is_zero_contract
     refine ⟨s₀.regs.gpr[29], s₀.regs.gpr[30],
       ⟨by decide +kernel, by decide +kernel, rfl, by decide +kernel, by decide, by decide,
        hnr, formAvoidsOkPL_append_left hcont.av, cur.bt, fun _ => by rw [hsp]; exact by simpa using hstk.alignBits 0 (by decide), ?_⟩, ?_⟩
-    · have hbase : KitLdpPost.baseVal (⟨1, 4, 30, 31, 29⟩ : LdpOffset.Fields).Rn s.regs +
+    · have hbase : IsaWitness.Release.Export.KitLdpPost.baseVal (⟨1, 4, 30, 31, 29⟩ : LdpOffset.Fields).Rn s.regs +
           LdpOffset.offset ⟨1, 4, 30, 31, 29⟩ = sp1 + 32#64 := by
         change s.regs.SP_EL0 + 32#64 = sp1 + 32#64; rw [hsp]
       rw [hbase]

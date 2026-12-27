@@ -34,7 +34,7 @@ open IsaWitness.Release IsaWitness.Release.Export CertiFFI.Card.Rules.Release.Ex
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof
 open IsaWitness.Std.Translate IsaWitness.Std.UserView IsaWitness.Std.Release
 open IsaWitness.Release.Export.CodeFetchView
-open CertiFFI.Card.Rules.Release.Export.S3Rebuild CertiFFI.Card.Rules.Release.Export.S3RebuildStart
+open CertiFFI.Card.Rules.Release.Export.S3Rebuild IsaWitness.Release.Export.S3Rebuild CertiFFI.Card.Rules.Release.Export.S3RebuildStart
 open IsaWitness.Forms.Impl
 
 local instance : IsaWitness.ModelIface.Step.StepFacts := IsaWitness.Std.SveV1.stepSupplier
@@ -367,15 +367,15 @@ theorem stpOffArm_w (real : Type) [SailReal real] [SailReal.Laws real] :
     IsaWitness.Release.Export.DrawsPure.pure_AccessDescriptor
     (fun s0 ⟨sF, drawn, reach⟩ => by
       obtain ⟨-, -, -, -, hlse⟩ :=
-        SvebM1b.site_mem Forms.LoadStore.StpOffset.form.seeIndex H reach
+        IsaWitness.Release.Export.SvebM1b.site_mem Forms.LoadStore.StpOffset.form.seeIndex H reach
       refine ⟨SvebM1b.site_bti hS4 _ H reach IscVarWa.btype, fun h => absurd h (by decide),
         hlse, ?_⟩
       intro st D hr hm
-      obtain ⟨-, -, hg⟩ := SvebM1b.site_view hCL hS4 H reach IscVarWa.readDescDisjoint hr hm
-      have hva : KitLdpPost.baseVal x.Rn st.regs + Forms.LoadStore.StpOffset.offset x =
+      obtain ⟨-, -, hg⟩ := IsaWitness.Release.Export.SvebM1b.site_view hCL hS4 H reach IscVarWa.readDescDisjoint hr hm
+      have hva : IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn st.regs + Forms.LoadStore.StpOffset.offset x =
           0x140#64 := by
         rw [hoff]
-        unfold KitLdpPost.baseVal IsaWitness.Forms.Impl.Forms.AddSubShift.rd64
+        unfold IsaWitness.Release.Export.KitLdpPost.baseVal IsaWitness.Forms.Impl.Forms.AddSubShift.rd64
         rw [hg]
         have h31 : ¬ x.Rn.toNat = 31 := by decide
         simp only [h31, ite_false]
@@ -418,14 +418,14 @@ theorem stpPreArm_w (real : Type) [SailReal real] [SailReal.Laws real] :
     IsaWitness.Release.Export.DrawsPure.pure_AccessDescriptor
     (fun s0 ⟨sF, drawn, reach⟩ => by
       obtain ⟨-, -, -, -, hlse⟩ :=
-        SvebM1b.site_mem Forms.LoadStore.StpPre.form.seeIndex H reach
+        IsaWitness.Release.Export.SvebM1b.site_mem Forms.LoadStore.StpPre.form.seeIndex H reach
       refine ⟨SvebM1b.site_bti hS4 _ H reach IscVarWb.btype, fun h => absurd h (by decide),
         hlse, ?_⟩
       intro st D hr hm
-      obtain ⟨-, -, hg⟩ := SvebM1b.site_view hCL hS4 H reach IscVarWb.readDescDisjoint hr hm
-      have hva : KitLdpPost.baseVal x.Rn st.regs + Forms.LoadStore.StpPre.offset x = 0x140#64 := by
+      obtain ⟨-, -, hg⟩ := IsaWitness.Release.Export.SvebM1b.site_view hCL hS4 H reach IscVarWb.readDescDisjoint hr hm
+      have hva : IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn st.regs + Forms.LoadStore.StpPre.offset x = 0x140#64 := by
         rw [hoff]
-        unfold KitLdpPost.baseVal IsaWitness.Forms.Impl.Forms.AddSubShift.rd64
+        unfold IsaWitness.Release.Export.KitLdpPost.baseVal IsaWitness.Forms.Impl.Forms.AddSubShift.rd64
         rw [hg]
         have h31 : ¬ x.Rn.toNat = 31 := by decide
         simp only [h31, ite_false]
@@ -468,15 +468,15 @@ theorem stpOffWArm_w (real : Type) [SailReal real] [SailReal.Laws real] :
     IsaWitness.Release.Export.DrawsPure.pure_AccessDescriptor
     (fun s0 ⟨sF, drawn, reach⟩ => by
       obtain ⟨-, -, -, -, hlse⟩ :=
-        SvebM1b.site_mem Forms.LoadStore.StpOffset.form.seeIndex H reach
+        IsaWitness.Release.Export.SvebM1b.site_mem Forms.LoadStore.StpOffset.form.seeIndex H reach
       refine ⟨SvebM1b.site_bti hS4 _ H reach IscVarWc.btype, fun h => absurd h (by decide),
         hlse, ?_⟩
       intro st D hr hm
-      obtain ⟨-, -, hg⟩ := SvebM1b.site_view hCL hS4 H reach IscVarWc.readDescDisjoint hr hm
-      have hva : KitLdpPost.baseVal x.Rn st.regs + Forms.LoadStore.StpOffset.offset x =
+      obtain ⟨-, -, hg⟩ := IsaWitness.Release.Export.SvebM1b.site_view hCL hS4 H reach IscVarWc.readDescDisjoint hr hm
+      have hva : IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn st.regs + Forms.LoadStore.StpOffset.offset x =
           0x20#64 := by
         rw [hoff]
-        unfold KitLdpPost.baseVal IsaWitness.Forms.Impl.Forms.AddSubShift.rd64
+        unfold IsaWitness.Release.Export.KitLdpPost.baseVal IsaWitness.Forms.Impl.Forms.AddSubShift.rd64
         rw [hg]
         have h31 : ¬ x.Rn.toNat = 31 := by decide
         simp only [h31, ite_false]

@@ -4,6 +4,7 @@ public import CertiFFI.Card.Execution.Release.Export.CheckedGprFpBase
 public import CertiFFI.Card.Execution.Release.Export.CheckedGprFpRound
 public import CertiFFI.Card.Execution.Release.Export.CheckedGprFpScaled
 
+open IsaWitness.Release.Export.Access (CheckedAccess FpEntry TrapProjection)
 @[expose] public noncomputable section
 open IsaWitness.Release.Export.UserAccess
 open IsaWitness.Std IsaWitness.ModelIface.Model

@@ -15,7 +15,7 @@ open CtTableSelectBlocks CtTableSelectRecorded OSWitness.Machine
 set_option autoImplicit false
 set_option maxRecDepth 40000
 set_option maxHeartbeats 4000000
-attribute [local instance] SveV1Closed.step_StepFacts
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts
 
 private theorem outside (V : Bytes) (a : VA) (n : Nat) (f : Nat → BitVec 8)
     (ha : a.toNat + n ≤ (top - 48#64).toNat) (j : Nat) (hj : j < 16) :

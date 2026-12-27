@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import IsaWitness.Release.Export.WordScope357
 public import CertiFFI.Card.Execution.Memory.Translation.Scope357.Inventory
 public import IsaWitness.Cycle.Export.S7
 public import IsaWitness.Cycle.Export.UserReadMap
@@ -11,6 +12,7 @@ public import IsaWitness.Release.Export.InstructionFacts.S3V2Wiring
 public import IsaWitness.Release.Export.InstructionFacts.FormsStepAll
 public import IsaWitness.ModelIface.Core.Export.MemCallAcc
 
+open IsaWitness.Memory.Translation.Scope357 (forms quiet)
 @[expose] public noncomputable section
 open IsaWitness.Release
 open IsaWitness.Release.Instruction.Translation.Scope357
@@ -22,18 +24,7 @@ set_option autoImplicit false
 set_option maxRecDepth 6000
 set_option maxHeartbeats 1500000
 
-
 open IsaWitness.Std.SummaryPhase0
-
-abbrev quiet : Prog → Prop :=
-  (·.ViewQuietTS Exception.Iesb.entryReadLocs PartTakenTerm)
-
-theorem forms : IsaWitness.Forms.Open @CensusEncQV2 quiet where
-  step := IsaWitness.Release.FormsStepAll.formsStep_all
-  callArgs_ok := by
-    haveI := IsaWitness.ModelIface.Core.Export.memCallAccFacts
-    exact IsaWitness.Forms.Export.CallArgs.callArgs_ok
-  viewQuiet_ok := IsaWitness.Forms.Export.ViewQuiet.viewQuiet_ok
 
 def inventory : IsaWitness.Forms.Api.Instance @CensusEncQV2 quiet :=
   haveI := missingSysStep_inst
@@ -56,6 +47,5 @@ theorem runScope_of_word357S (real : Type) [SailReal real] (inv : InventoryWitne
   rw [← henc] at hw
   obtain ⟨f, W, hi, x⟩ := d
   exact scoped_instance inventory rfl f W (hcanon f W hi) cs hE.1 real x hw
-
 
 end CertiFFI.Card.Execution.Memory.Translation.Scope357

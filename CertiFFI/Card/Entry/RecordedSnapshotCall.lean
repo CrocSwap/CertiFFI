@@ -10,7 +10,7 @@ open CertiFFI.Card.Walk CertiFFI.Card.Walk.Region CertiFFI.Card.Walk.OpStep
 open CertiFFI.Card.Walk.CalleeFrame CertiFFI.Card.Rules.Release.Export
 open KitMem OSWitness.Machine IsaWitness.Std IsaWitness.Std.Cycle
 set_option autoImplicit false
-attribute [local instance] SveV1Closed.step_StepFacts
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts
 
 theorem snapshotCallExact {plan : AccessPlan} {E : Env} {scope : VA → Prop}
     {s₀ : State} {t : StateSnap} {pc target : VA} {w : BitVec 32} {imm : BitVec 26}

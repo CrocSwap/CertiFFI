@@ -34,6 +34,8 @@ write (`sB`, `CycleRegFrame.bookKeep_fetchAddr`; `sB_moves`: `ShouldAdvanceSS` f
 every list disjoint from the bookkeeping footprint (decided).
 -/
 
+open IsaWitness.Release.Export.ReadReadyView (AccScope MachineScope UnalignedReadOk readReady_of_view unalignedReadOk_of_normal viewPlan)
+open IsaWitness.Std.UserView.Abi (Image)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.Evidence.Release.Export.D2049.CardP1Rrv
 open CertiFFI.Card.Tests.State
@@ -111,7 +113,7 @@ theorem answers_unique_witness :
 
 /-- `census_of_agree`: `stS` (census-ready) and its fetch-address write, on `keepLocs`. -/
 theorem census_of_agree_witness :
-    ∃ (r r' : Regs), Agree CertiFFI.Card.Rules.Release.Export.CycleKeepsUser.keepLocs r r' ∧ CensusReady r :=
+    ∃ (r r' : Regs), Agree IsaWitness.Release.Export.CycleKeepsUser.keepLocs r r' ∧ CensusReady r :=
   ⟨stS.regs, sB.regs, agreeB (by decide), census⟩
 
 private theorem mairB : MairEncodingsWellFormed sB.regs := by
@@ -125,26 +127,26 @@ private theorem mairB : MairEncodingsWellFormed sB.regs := by
 /-- `kmc_of_agree`: `stS` (kernel-maintained) and its fetch-address write (well-formed MAIR
 encodings; `EDSCR` untouched), on `midLocs`. -/
 theorem kmc_of_agree_witness :
-    ∃ (r r' : Regs), Agree CertiFFI.Card.Rules.Release.Export.CycleKeepsUser.midLocs r r' ∧
+    ∃ (r r' : Regs), Agree IsaWitness.Release.Export.CycleKeepsUser.midLocs r r' ∧
       r.bank_BitVec_32 Bank_BitVec_32._EDSCR = r'.bank_BitVec_32 Bank_BitVec_32._EDSCR ∧
       KernelMaintainedCfg r ∧ MairEncodingsWellFormed r' :=
   ⟨stS.regs, sB.regs, agreeB (by decide), rfl, software, mairB⟩
 
 /-- `midLocs_end`: a location of `midLocs` and one of `endFp` (their heads). -/
 theorem midLocs_end_witness :
-    ∃ (l : Loc), l ∈ CertiFFI.Card.Rules.Release.Export.CycleKeepsUser.midLocs ∧
+    ∃ (l : Loc), l ∈ IsaWitness.Release.Export.CycleKeepsUser.midLocs ∧
       ∃ (x : Loc), x ∈ InstrFrame.endFp :=
   ⟨_, List.head_mem (by decide), _, List.head_mem (by decide)⟩
 
 /-- `nonSecure_of_agree`: `stS` (a Non-secure cycle) and its fetch-address write, on `midLocs`. -/
 theorem nonSecure_of_agree_witness :
-    ∃ (r r' : Regs), Agree CertiFFI.Card.Rules.Release.Export.CycleKeepsUser.midLocs r r' ∧
+    ∃ (r r' : Regs), Agree IsaWitness.Release.Export.CycleKeepsUser.midLocs r r' ∧
       NonSecureCycle r :=
   ⟨stS.regs, sB.regs, agreeB (by decide), nonSecure_stS⟩
 
 /-- `secEnc_of_agree`: `stS` (valid security encoding) and its fetch-address write. -/
 theorem secEnc_of_agree_witness :
-    ∃ (r r' : Regs), Agree CertiFFI.Card.Rules.Release.Export.CycleKeepsUser.midLocs r r' ∧
+    ∃ (r r' : Regs), Agree IsaWitness.Release.Export.CycleKeepsUser.midLocs r r' ∧
       SecurityEncodingValid r :=
   ⟨stS.regs, sB.regs, agreeB (by decide), by unfold SecurityEncodingValid; decide +kernel⟩
 
@@ -478,7 +480,8 @@ section Code
 open CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbCt0Witness
 set_option maxRecDepth 20000
 open IsaWitness.Std.UserView.Abi (View addr)
-open CertiFFI.Card.Rules.Std.UserView.Abi (Image CodeAt)
+open CertiFFI.Card.Rules.Std.UserView.Abi (CodeAt)
+open IsaWitness.Std.UserView.Abi (Image)
 
 private theorem codeK : CodeAtPC (stK true) (stK true).regs._PC (LtbWitness.pageByte 0x80)
     (LtbWitness.pageByte 0x81) (LtbWitness.pageByte 0x82) (LtbWitness.pageByte 0x83) := by
@@ -498,13 +501,13 @@ private theorem fetchK : ∃ (w' : BitVec 32) (sF : State),
     (__FetchInstr (stK true).regs._PC : SailM (__InstrEnc × BitVec 32)) (stK true) =
       .ok (.__A64, w') sF :=
   let ⟨t, ht⟩ := IsaWitness.ModelIface.Arch.S3Fetch.Facts.s4_fetchInstr_mapped
-    (self := CertiFFI.Card.Rules.Release.Export.SveV1Closed.arch_S3Fetch) (stK true) scopeK _
+    (self := IsaWitness.Release.Export.SveV1Closed.arch_S3Fetch) (stK true) scopeK _
     (fetchWord_of_code codeK)
   ⟨_, t, ht⟩
 
 private theorem addrK (k : Nat) (hk : k < 4) :
     addr (imgK.start 0#64) k = BitVec.ofNat 64 (0x80 + k) := by
-  simp only [Image.start, addr, imgK]
+  simp only [IsaWitness.Std.UserView.Abi.Image.start, addr, imgK]
   apply BitVec.eq_of_toNat_eq; simp; all_goals omega
 
 private theorem codeAtK :
@@ -549,7 +552,7 @@ theorem hfw_of_code_witness :
         CodeAtPC s s.regs._PC b0 b1 b2 b3 ∧
         ∃ (w' : BitVec 32) (sF : State),
           (__FetchInstr s.regs._PC : SailM (__InstrEnc × BitVec 32)) s = .ok (.__A64, w') sF :=
-  ⟨CertiFFI.Card.Rules.Release.Export.SveV1Closed.arch_S3Fetch, _, _, _, _, _, scopeK, codeK, fetchK⟩
+  ⟨IsaWitness.Release.Export.SveV1Closed.arch_S3Fetch, _, _, _, _, _, scopeK, codeK, fetchK⟩
 
 /-- `hfw_of_codeAt`: the same fetch, with the code word given by the view's image. -/
 theorem hfw_of_codeAt_witness :
@@ -564,7 +567,7 @@ theorem hfw_of_codeAt_witness :
                 .ok (.__A64, w') sF := by
   have hpc : (stK true).regs._PC = addr (imgK.start 0#64) 0 := by
     rw [addrK 0 (by decide), regs_stK, pc]
-  exact ⟨CertiFFI.Card.Rules.Release.Export.SveV1Closed.arch_S3Fetch, stK true, _, fun _ => rfl,
+  exact ⟨IsaWitness.Release.Export.SveV1Closed.arch_S3Fetch, stK true, _, fun _ => rfl,
     fun _ => rfl, scopeK, _, _, codeAtK, 0, by decide, hpc, fetchK⟩
 
 end Code
@@ -608,7 +611,7 @@ theorem cycleKeeps_gen_witness :
           IsaWitness.Std.Cycle.s4_fetchInstr_stmt :=
   ⟨inferInstance, inferInstance, inferInstance, _, s3V2Facts_full, inferInstance, inferInstance,
     inferInstance, inferInstance, inferInstance, inferInstance, inferInstance, inferInstance,
-    CertiFFI.Card.Rules.Release.Export.SveV1Closed.arch_S3Fetch, inferInstance, inferInstance,
+    IsaWitness.Release.Export.SveV1Closed.arch_S3Fetch, inferInstance, inferInstance,
     inferInstance, inferInstance, inferInstance, inferInstance, inferInstance, inferInstance,
     IsaWitness.Export.S4.s4_fetchInstr⟩
 
@@ -678,9 +681,9 @@ theorem retire_edscr_witness :
   have nsP := nonSecure_of_config hcfg (chip true).nonSecure
   obtain ⟨t, hU⟩ := IsaWitness.Std.UserView.userEnd_ok_of_ready
     (CertiFFI.Programs.Signer.Function.Evidence.Release.Export.CT0EpilogueCard.epilogueReady_of_off hRP.off hRP.user nsP)
-  exact ⟨CertiFFI.Card.Rules.Release.Export.SveV1Closed.arch_ArchFacts_Debug_Off_Pmu,
-    CertiFFI.Card.Rules.Release.Export.SveV1Closed.step_UserEndFrame,
-    CertiFFI.Card.Rules.Release.Export.SveV1Closed.step_S3SyncEnd, _, sP, t, hready, (chip true).nonSecure,
+  exact ⟨IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Debug_Off_Pmu,
+    IsaWitness.Release.Export.SveV1Closed.step_UserEndFrame,
+    IsaWitness.Release.Export.SveV1Closed.step_S3SyncEnd, _, sP, t, hready, (chip true).nonSecure,
     el, hP, hU⟩
 
 end Retire

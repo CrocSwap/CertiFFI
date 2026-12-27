@@ -120,9 +120,9 @@ private theorem scopeAt (low : entry.toNat < 2^55) :
   exact h.trans (by decide)
 
 omit d in
-private theorem chipMem {s : State} (chip : CertiFFI.Card.Execution.Assumptions.ChipPremises s)
+private theorem chipMem {s : State} (chip : IsaWitness.Release.Export.Assumptions.ChipPremises s)
     (mem : Std.ExtHashMap Nat (BitVec 8)) :
-    CertiFFI.Card.Execution.Assumptions.ChipPremises { s with mem := mem } :=
+    IsaWitness.Release.Export.Assumptions.ChipPremises { s with mem := mem } :=
   ⟨chip.aa64el0, chip.noAArch32Above, chip.implementationParameters, chip.securityEncoding,
     chip.census, chip.intCfg, chip.nonSecure, chip.gcsEnRes0, chip.ls64Dep, chip.noMteStoreOnly,
     chip.mte4PAuth2, chip.el3SysTrapRes0⟩

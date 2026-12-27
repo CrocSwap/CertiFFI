@@ -3,7 +3,9 @@ module
 public import IsaWitness.Cycle.Export.InstructionFacts.Proof.User.RegisterProjection
 public import IsaWitness.Cycle.Export.S3CallSub
 public import IsaWitness.Release.Export.UserReadAlignProjection
-public import CertiFFI.Card.Execution.Release.Export.ErrorCallScope
+public import IsaWitness.Release.Export.ErrorCallScope
+open IsaWitness.Release.Export.Faults (ErrorCallQ)
+open IsaWitness.Release.Export.Proof.Effects (ErrorCalls TakenRegs)
 @[expose] public noncomputable section
 open IsaWitness.Cycle.Proof.User.Faults
 open Sail Sail.ConcurrencyInterfaceV1 ArmFull ArmFull.Functions
@@ -12,8 +14,8 @@ open IsaWitness.Std.UserView IsaWitness.Std.Exception IsaWitness.Std.Exception.I
 open IsaWitness.Std.Mem.Store
 open IsaWitness.Std.Mem.ExclusiveMonitor IsaWitness.Std.Translate IsaWitness.Std.Translate.Proof
 open IsaWitness.Std.Cycle.Proof.S3V2Surge
-open CertiFFI.Card.Execution.Proof.Faults IsaWitness.Cycle.Proof.User.Effects CertiFFI.Card.Execution.Proof.Effects
-open CertiFFI.Card.Execution.Release.Export.Faults IsaWitness.Release.Instruction.Syndrome
+open IsaWitness.Cycle.Proof.User.Effects IsaWitness.Release.Export.Proof.Effects
+open IsaWitness.Release.Export.Faults IsaWitness.Release.Instruction.Syndrome
 open IsaWitness.ModelIface.Arch.ArchFacts.Exception.Internal
 namespace CertiFFI.Card.Execution.Release.Export.Monitor
 set_option autoImplicit false

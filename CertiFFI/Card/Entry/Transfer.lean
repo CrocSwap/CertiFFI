@@ -11,6 +11,10 @@ public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.CodeImageDef
 /-! Re-establish the cycle-start environment at a different function
 entry. States are at the SEE reset boundary. No execution between the
 two states is required. Instruction data are checked separately. -/
+open IsaWitness.Release.Export.Assumptions (ChipPremises)
+open IsaWitness.Release.Export.CycleKeepsUser (agree_nRW agree_tstate answers_unique census_of_agree kmc_of_agree midLocs nonSecure_of_agree secEnc_of_agree)
+open IsaWitness.Release.Export.CycleKeepsUserOk (userP userP_det)
+open IsaWitness.Release.Export.S3RebuildCfg (CfgCarry)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Entry
 open Sail Sail.ConcurrencyInterfaceV1 ArmFull ArmFull.Functions
@@ -25,11 +29,11 @@ open CycleKeepsUser CycleKeepsUserOk S3RebuildCfg
 set_option autoImplicit false
 set_option maxRecDepth 20000
 set_option maxHeartbeats 3000000
-attribute [local instance] SveV1Closed.step_StepFacts SveV1Closed.modelFacts_ForArch
-attribute [local instance] SveV1Closed.arch_ArchFacts_Translate SveV1Closed.arch_ArchFacts_Translate_PropsWalk
-attribute [local instance] SveV1Closed.step_S3ExecChain SveV1Closed.step_S3MemHelpers
-attribute [local instance] SveV1Closed.modelFacts_Model_LocFrame_Restore
-attribute [local instance] SveV1Closed.arch_ArchFacts_Debug_Off_Pmu
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Translate IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Translate_PropsWalk
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_S3ExecChain IsaWitness.Release.Export.SveV1Closed.step_S3MemHelpers
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_Model_LocFrame_Restore
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Debug_Off_Pmu
 
 def Host (s : State) : Prop :=
   Translate.runVal (TranslationRegime EL0) s = some .Regime_EL20 ∧
@@ -40,7 +44,7 @@ structure Facts (s : State) : Prop where
   host : Host s
   chip : ChipPremises s
   os : OsMaintainedPremises s
-  run : S3RebuildStart.EntryRun s
+  run : IsaWitness.Release.Export.S3RebuildStart.EntryRun s
   cfgScope : CfgScope s
   emu : ModelEmulatorOff s
   user : userP s
@@ -61,7 +65,7 @@ private theorem ready (h : Facts s) (ha : Agree rebuildLocs s.regs t.regs)
     (htEL : t.regs.PSTATE.EL = 0#2) (hSEE : Register.SEE.get t.regs < 0) :
     CycleReadyKept t := by
   have hr : Agree rLocs s.regs t.regs := agree_sub rLocs_sub ha
-  have hS : Agree CertiFFI.Card.Rules.Release.Export.CycleKeepsUser.keepLocs s.regs t.regs := agree_sub (by decide) hr
+  have hS : Agree IsaWitness.Release.Export.CycleKeepsUser.keepLocs s.regs t.regs := agree_sub (by decide) hr
   have hM : Agree midLocs s.regs t.regs := agree_sub (by decide) hr
   have hOff := h.os.debugOff
   have hNS := h.chip.nonSecure

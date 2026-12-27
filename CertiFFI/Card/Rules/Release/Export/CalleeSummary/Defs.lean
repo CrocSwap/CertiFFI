@@ -30,6 +30,7 @@ Imports: besides the kit, `Defs` imports one library module,
 `Release.TwoRun.CalleeSummary.Step.CodeImage`, for the def `Step.FetchBacked` used in `Resumes`.
 No library theorem is re-exported.
 -/
+open IsaWitness.Release.Export.S3Rebuild (Start)
 @[expose] public section
 open CertiFFI.Card.Rules.Release.Export.KitMem
 open CertiFFI.Card.Rules.Release.Export.LineCert

@@ -10,6 +10,7 @@ A claim is used at a state `t` with all declared pages present. Each theorem her
 arrays, tables, structs, memory that is written, and the stack. `Interrupt.content kernel s` is the memory of the real
 start `s`: the byte in memory, or the one that Linux keeps.
 The first use of these steps, for a read-only array and a stack frame, is by isc-entry-b4f1 (review of D4293). -/
+open IsaWitness.Release.Export.KitMem (InFoot Untagged)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Entry.CallSafety.Claim
 open CertiFFI.Card.Walk CertiFFI.Card.Walk.Region CertiFFI.Card.Walk.OpStep CertiFFI.Card.Walk.CalleeFrame

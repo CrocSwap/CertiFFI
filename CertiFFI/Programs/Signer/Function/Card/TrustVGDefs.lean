@@ -2,6 +2,7 @@
 module
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.TrustV
 
+open IsaWitness.Std.UserView.Abi (Image)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.Card.TrustVG
 set_option autoImplicit false

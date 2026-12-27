@@ -9,6 +9,8 @@ public import CertiFFI.Programs.Signer.Function.Card.CTKernel.CT0ScalarFrame
 public import CertiFFI.Programs.Signer.Function.Card.CTKernel.CT0DecodeVisit
 
 /-! Read the memory views for CT0 directly from the retired instruction. -/
+open IsaWitness.Release.Export.CycleKeepsUserSplitPL (userPcall)
+open IsaWitness.Release.Export.CycleKeepsUserSplitPT (scallPT)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.Card.CTKernel.CT0Decode
 open Sail ArmFull ArmFull.Functions
@@ -26,11 +28,11 @@ open IsaWitness.Forms.Impl.Forms.LoadStore
 set_option autoImplicit false
 set_option maxRecDepth 40000
 set_option maxHeartbeats 4000000
-attribute [local instance] SveV1Closed.missingSysValid SveV1Closed.step_StepFacts
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.missingSysValid IsaWitness.Release.Export.SveV1Closed.step_StepFacts
 attribute [local instance] IsaWitness.Release.Export.FormInventory.formsOpen
-attribute [local instance] SveV1Closed.modelFacts_ForArch
-attribute [local instance] SveV1Closed.arch_ArchFacts_Exception_RestoreAlg
-attribute [local instance] SveV1Closed.modelFacts_Model_LocFrame_Restore
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Exception_RestoreAlg
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_Model_LocFrame_Restore
 
 
 open CertiFFI.Card.Entry OSWitness.Machine
@@ -103,8 +105,8 @@ theorem setupLdp {x : LdpOffset.Fields} {r0 : Regs}
   have ag := CT0Frames.pairAgreeBase h.cursor.ready guard cyc
   exact init.step h.cursor.ready drop cyc (CT0Frames.walkStep h.cursor.ready av (fun _ a => a) ag cyc init.walk) zero
 
-attribute [local instance] SveV1Closed.s3V2Top_Leaves SveV1Closed.s3V2Top_Facts SveV1Closed.arch_ArchFacts_Translate_PropsWalk
-attribute [local instance] SveV1Closed.modelFacts_Kit_Memory_Security SveV1Closed.arch_ArchFacts_Translate
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.s3V2Top_Leaves IsaWitness.Release.Export.SveV1Closed.s3V2Top_Facts IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Translate_PropsWalk
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_Kit_Memory_Security IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Translate
 
 theorem setupLdr {x : LdrImmU.Fields} {r0 : Regs}
     (h : Retired E P p (.ldrU x) align) (v : x.v = 1#1)
@@ -374,7 +376,7 @@ theorem retiredLdpPost {x : LdpPost.Fields} (point : Point) (h : Retired E P p (
   have b : d.Valid E P p 8 := a
   have perm : Access.Read p (d.addr p.pre) d.size := b.permission
   have normal := b.normalAt (atRetirement h) rfl rfl
-  have base : d.addr p.pre = KitLdpPost.baseVal x.Rn (seeReset p.pre).regs := by
+  have base : d.addr p.pre = IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn (seeReset p.pre).regs := by
     change _ + (0#64) = _
     rw [BitVec.add_zero]
     rfl

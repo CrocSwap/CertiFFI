@@ -36,8 +36,8 @@ open IsaWitness.ModelIface.Step.CycleEndAgree
 namespace CertiFFI.Card.Rules.Release.Export.CT0CycleEnd
 set_option autoImplicit false
 
-attribute [local instance] CertiFFI.Card.Rules.Release.Export.SveV1Closed.step_StepFacts
-attribute [local instance] CertiFFI.Card.Rules.Release.Export.SveV1Closed.modelFacts_Model_LocFrame_Restore
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_Model_LocFrame_Restore
 
 /-- **D2278(3)**: under `PmeOff`, `__CycleEnd ()` agrees on `obsPub` from states that agree on
 `cycReads ++ obsPub`. A per-cycle-end lemma; see the module doc for its use across two runs. -/

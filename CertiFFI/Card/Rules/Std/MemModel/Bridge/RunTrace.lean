@@ -4,6 +4,8 @@ public import IsaWitness.Std.MemModel.Bridge.Export.InstructionFacts.ExecEnd
 public import IsaWitness.Std.MemModel.Bridge.Export.InstructionFacts.ExecRead
 public import CertiFFI.Card.Rules.Std.MemModel.Bridge.RunObservation
 public import IsaWitness.Std.MemModel.Bridge.Export.InstructionFacts.Trace
+open IsaWitness.Std.MemModel.Bridge (RunStep RunTrace)
+open IsaWitness.Std.MemModel.Bridge.RunStep (atomic cycle)
 public section
 /-!
 # Option B (B1): Sail-format run carrier, linearized log, and prefix/offset lemmas
@@ -51,7 +53,7 @@ theorem atomicLog_inRange (ws : List (Addr × BitVec 8)) :
   exact atomicEvent_inRange w
 
 theorem runLog_covered (R : RunTrace)
-    (hcov : ∀ x, RunStep.cycle x ∈ R.steps → ∀ e ∈ x.log, Covered armCls e) :
+    (hcov : ∀ x, IsaWitness.Std.MemModel.Bridge.RunStep.cycle x ∈ R.steps → ∀ e ∈ x.log, Covered armCls e) :
     ∀ e ∈ runLog R, Covered armCls e := by
   intro e he
   rcases List.mem_flatMap.1 he with ⟨st, hst, hes⟩
@@ -60,7 +62,7 @@ theorem runLog_covered (R : RunTrace)
   | atomic _ ws => exact atomicLog_covered ws e hes
 
 theorem runLog_inRange (R : RunTrace)
-    (hrange : ∀ x, RunStep.cycle x ∈ R.steps → ∀ e ∈ x.log, InRange e) :
+    (hrange : ∀ x, IsaWitness.Std.MemModel.Bridge.RunStep.cycle x ∈ R.steps → ∀ e ∈ x.log, InRange e) :
     ∀ e ∈ runLog R, InRange e := by
   intro e he
   rcases List.mem_flatMap.1 he with ⟨st, hst, hes⟩
@@ -210,21 +212,21 @@ theorem runObs_cycle_eq (R : RunTrace) (i : Nat) (x : HwTrace) (h : R.steps[i]? 
       runObs R ⟨stepOffset R i + k.val, hk⟩ = x.obs k := by
   have hi : i < R.steps.length := Nat.lt_of_not_ge fun hge => by
     simp [List.getElem?_eq_none hge] at h
-  have hsplit : R.steps = R.steps.take i ++ [RunStep.cycle x] ++ R.steps.drop (i + 1) := by
+  have hsplit : R.steps = R.steps.take i ++ [IsaWitness.Std.MemModel.Bridge.RunStep.cycle x] ++ R.steps.drop (i + 1) := by
     calc R.steps
       _ = R.steps.take i ++ R.steps.drop i := (List.take_append_drop i R.steps).symm
-      _ = R.steps.take i ++ (RunStep.cycle x :: R.steps.drop (i + 1)) := by
+      _ = R.steps.take i ++ (IsaWitness.Std.MemModel.Bridge.RunStep.cycle x :: R.steps.drop (i + 1)) := by
         rw [List.drop_eq_getElem_cons hi]
-        have hg : R.steps[i] = RunStep.cycle x := by
+        have hg : R.steps[i] = IsaWitness.Std.MemModel.Bridge.RunStep.cycle x := by
           simpa [List.getElem?_eq_getElem hi] using h
         rw [hg]
-      _ = R.steps.take i ++ [RunStep.cycle x] ++ R.steps.drop (i + 1) := by
+      _ = R.steps.take i ++ [IsaWitness.Std.MemModel.Bridge.RunStep.cycle x] ++ R.steps.drop (i + 1) := by
         simp [List.append_assoc]
   have hobs : runObsList R =
       (R.steps.take i).flatMap stepObsList ++ List.ofFn x.obs ++
         (R.steps.drop (i + 1)).flatMap stepObsList := by
     calc runObsList R
-      _ = (R.steps.take i ++ [RunStep.cycle x] ++ R.steps.drop (i + 1)).flatMap stepObsList :=
+      _ = (R.steps.take i ++ [IsaWitness.Std.MemModel.Bridge.RunStep.cycle x] ++ R.steps.drop (i + 1)).flatMap stepObsList :=
         congrArg (List.flatMap stepObsList) hsplit
       _ = _ := by simp [List.flatMap_append, stepObsList]
   have hk_isLt : k.val < (bytesOfLog armCls x.log x.mem 0 0).length := k.isLt

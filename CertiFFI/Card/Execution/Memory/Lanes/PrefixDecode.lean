@@ -10,6 +10,8 @@ import IsaWitness.ModelIface.Step.Export.UserBti
 import IsaWitness.ModelIface.Step.Export.UserSyncEnd
 import IsaWitness.ModelIface.Step.Export.S3Undef
 
+open IsaWitness.Release.Export.Faults (simpleKinds)
+open IsaWitness.Release.Export.Proof.Effects (set_census)
 @[expose] public noncomputable section
 open IsaWitness.Release
 open IsaWitness.Release.Export.FormInventory

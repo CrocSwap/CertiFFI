@@ -6,7 +6,7 @@ public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.IscVarPS
 public import CertiFFI.Card.Tests.State.S3RebuildStartW11
 public import CertiFFI.Card.Rules.Release.Export.CardMemArm
 public import CertiFFI.Card.Rules.Release.Export.SvebSiteMem
-public import CertiFFI.Card.Rules.Release.Export.SvebLeafFlags
+public import CertiFFI.Card.Rules.Release.Export.SvebCycleTaken
 public import CertiFFI.Card.Bridge.ModelIface.Arch.Export.S4
 public import CertiFFI.Card.Bridge.ModelIface.Step.Export.C2
 public import CertiFFI.Card.Bridge.Release.Export.DrawsPure
@@ -17,7 +17,7 @@ public import CertiFFI.Card.Bridge.Release.Export.DrawsPure
 The isCanonical page has neither an unsigned-offset `LDR` nor a post-index `LDP`, so each arm is
 witnessed at a variant of `IscSealWitness.stS` with word 0 swapped (`IscVarL`, `IscVarP`; every
 other byte, register and proof as `stS`'s):
-* `startL` / `startP`: `S3Rebuild.Start` at the variant (as `IscLdpArm.start_of_entry_stS`);
+* `startL` / `startP`: `IsaWitness.Release.Export.S3Rebuild.Start` at the variant (as `IscLdpArm.start_of_entry_stS`);
 * `loadU_arm`: `loadUArm` at `ldr x8, [x0, #8]` (form `LdrImmU`), every hypothesis discharged;
   the 8-byte `ReadReady` from `ldr_readReady` (`SvebM1b.ldp_readReady`'s proof at `n = 8`,
   `pair = false`);
@@ -32,9 +32,9 @@ namespace CertiFFI.Programs.Signer.Function.Evidence.Release.Export.IscLoadArms
 open IsaWitness.Release IsaWitness.Release.Export CertiFFI.Card.Rules.Release.Export
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof
 open IsaWitness.Std.Translate IsaWitness.Std.UserView IsaWitness.Std.Release
-open CertiFFI.Card.Rules.Release.Export.SvebM1b
+open CertiFFI.Card.Rules.Release.Export.SvebM1b IsaWitness.Release.Export.SvebM1b
 open IsaWitness.Release.Export.CodeFetchView
-open CertiFFI.Card.Rules.Release.Export.S3Rebuild CertiFFI.Card.Rules.Release.Export.S3RebuildStart
+open CertiFFI.Card.Rules.Release.Export.S3Rebuild IsaWitness.Release.Export.S3Rebuild CertiFFI.Card.Rules.Release.Export.S3RebuildStart
 open IsaWitness.Forms.Impl
 
 local instance : IsaWitness.ModelIface.Step.StepFacts := IsaWitness.Std.SveV1.stepSupplier
@@ -101,7 +101,7 @@ theorem ldr_readReady [IsaWitness.ModelIface.ModelFacts.ForArch]
   have rdU : ∀ x, el0ReadByte? U x = el0ReadByte? st x := fun x =>
     (IsaWitness.Cycle.Proof.User.Translation.el0ReadByte_of_cfg cst hmU x).symm
   have disU : IsaWitness.Cycle.Proof.User.Translation.ReadDescDisjoint U :=
-    (CertiFFI.Card.Execution.Memory.Translation.read_frame (fun x => (cst x).symm) hmU.symm).1 dis
+    (IsaWitness.Memory.Translation.read_frame (fun x => (cst x).symm) hmU.symm).1 dis
   have hbU : ∀ i < 8, (el0ReadByte? U (va + BitVec.ofNat 64 i)).isSome := fun i hi => by
     rw [rdU, rd]; exact hb i hi
   have hnU : ∀ i < 8, NormalLeaf U (va + BitVec.ofNat 64 i) := fun i hi c' hc' => by
@@ -288,13 +288,13 @@ theorem loadU_arm (real : Type) [SailReal real] [SailReal.Laws real] :
     ldrX (by decide +kernel) 64 64 false 0#5 8#5 8#64 (by rw [← hoff]; rfl)
     IsaWitness.Release.Export.DrawsPure.pure_AccessDescriptor
     (fun s0 ⟨sF, drawn, reach⟩ => by
-      obtain ⟨-, -, hg⟩ := SvebM1b.site_view hCL hS4 H reach IscVarL.readDescDisjoint
+      obtain ⟨-, -, hg⟩ := IsaWitness.Release.Export.SvebM1b.site_view hCL hS4 H reach IscVarL.readDescDisjoint
         (st := { s0 with regs :=
           (Register.SEE.set Forms.LoadStore.LdrImmU.form.seeIndex s0.regs) }) rfl rfl
       refine ⟨SvebM1b.site_bti hS4 _ H reach IscVarL.btype, fun h => absurd h (by decide), ?_⟩
       intro st D hr hm
-      have hbase : KitLdpPost.baseVal 0#5 s0.regs = 0#64 := by
-        unfold KitLdpPost.baseVal IsaWitness.Forms.Impl.Forms.AddSubShift.rd64
+      have hbase : IsaWitness.Release.Export.KitLdpPost.baseVal 0#5 s0.regs = 0#64 := by
+        unfold IsaWitness.Release.Export.KitLdpPost.baseVal IsaWitness.Forms.Impl.Forms.AddSubShift.rd64
         rw [show s0.regs.gpr = IscVarL.stS.regs.gpr from hg]
         have h31 : ¬ (0#5 : BitVec 5).toNat = 31 := by decide
         simp only [h31, if_false]
@@ -305,7 +305,7 @@ theorem loadU_arm (real : Type) [SailReal real] [SailReal.Laws real] :
         (fun i hi => by rw [va8]; exact (IscVarL.readByte (8 + i) (by omega)).1 ▸ rfl)
         (fun i hi => by
           rw [va8]
-          exact SvebLeafFlags.normalLeaf_site hCL hS4 H reach hr hm
+          exact IsaWitness.Release.Export.SvebLeafFlags.normalLeaf_site hCL hS4 H reach hr hm
             (IscVarL.normalLeaf (8 + i) (by omega)))
         (by decide +kernel) D)
 
@@ -334,17 +334,17 @@ theorem ldpPost_arm (real : Type) [SailReal real] [SailReal.Laws real] :
     (by decide +kernel)
     IsaWitness.Release.Export.DrawsPure.pure_AccessDescriptor
     (fun s0 ⟨sF, drawn, reach⟩ => by
-      obtain ⟨-, -, hg⟩ := SvebM1b.site_view hCL hS4 H reach IscVarP.readDescDisjoint
+      obtain ⟨-, -, hg⟩ := IsaWitness.Release.Export.SvebM1b.site_view hCL hS4 H reach IscVarP.readDescDisjoint
         (st := { s0 with regs :=
           (Register.SEE.set Forms.LoadStore.LdpPost.form.seeIndex s0.regs) }) rfl rfl
       obtain ⟨-, -, -, -, hlse⟩ :=
-        SvebM1b.site_mem Forms.LoadStore.LdpPost.form.seeIndex H reach
+        IsaWitness.Release.Export.SvebM1b.site_mem Forms.LoadStore.LdpPost.form.seeIndex H reach
       refine ⟨SvebM1b.site_bti hS4 _ H reach IscVarP.btype, fun h => absurd h (by decide +kernel),
         hlse, ?_⟩
       intro st D hr hm
-      have hbase : KitLdpPost.baseVal ldpPX.Rn
+      have hbase : IsaWitness.Release.Export.KitLdpPost.baseVal ldpPX.Rn
           (Register.SEE.set Forms.LoadStore.LdpPost.form.seeIndex s0.regs) = 0#64 := by
-        unfold KitLdpPost.baseVal IsaWitness.Forms.Impl.Forms.AddSubShift.rd64
+        unfold IsaWitness.Release.Export.KitLdpPost.baseVal IsaWitness.Forms.Impl.Forms.AddSubShift.rd64
         rw [show (Register.SEE.set Forms.LoadStore.LdpPost.form.seeIndex s0.regs).gpr =
           IscVarP.stS.regs.gpr from hg]
         have h31 : ¬ ldpPX.Rn.toNat = 31 := by decide
@@ -355,7 +355,7 @@ theorem ldpPost_arm (real : Type) [SailReal real] [SailReal.Laws real] :
         (fun i hi => by rw [va0]; exact (IscVarP.readByte i (by omega)).1 ▸ rfl)
         (fun i hi => by
           rw [va0]
-          exact SvebLeafFlags.normalLeaf_site hCL hS4 H reach hr hm
+          exact IsaWitness.Release.Export.SvebLeafFlags.normalLeaf_site hCL hS4 H reach hr hm
             (IscVarP.normalLeaf i (by omega)))
         (by decide +kernel) D)
 

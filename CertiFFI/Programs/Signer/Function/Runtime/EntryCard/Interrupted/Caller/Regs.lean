@@ -127,11 +127,11 @@ theorem emulator (m : Memory) : ModelEmulatorOff (mk m) := by
   have h : ModelEmulatorOff (mk ∅) := by unfold ModelEmulatorOff; decide +kernel
   exact h
 
-theorem user (m : Memory) : CycleKeepsUserOk.userP (mk m) := by
-  have h : CycleKeepsUserOk.userP (mk ∅) := by unfold CycleKeepsUserOk.userP; decide +kernel
+theorem user (m : Memory) : IsaWitness.Release.Export.CycleKeepsUserOk.userP (mk m) := by
+  have h : IsaWitness.Release.Export.CycleKeepsUserOk.userP (mk ∅) := by unfold IsaWitness.Release.Export.CycleKeepsUserOk.userP; decide +kernel
   exact h
 
-theorem entryRun (m : Memory) : S3RebuildStart.EntryRun (mk m) := by
+theorem entryRun (m : Memory) : IsaWitness.Release.Export.S3RebuildStart.EntryRun (mk m) := by
   have taken : (match (mk ∅).regs.Branchtypetaken with
     | .BranchType_RESET => false | _ => true) = true := by decide +kernel
   have hb : BttNotReset (mk ∅).regs := by
@@ -212,10 +212,10 @@ open CertiFFI.Card.Execution.Memory.Translation IsaWitness.Std.Leak
 open IsaWitness.ModelIface.Step.Leak.L3A.Mapped
 open IsaWitness.ModelIface.Arch.L3A.Chain IsaWitness.Std.Cycle IsaWitness.Std.UserView
 open Sail ArmFull ArmFull.Functions
-attribute [local instance] CertiFFI.Card.Rules.Release.Export.SveV1Closed.modelFacts_ForArch
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch
 set_option maxRecDepth 20000
 set_option maxHeartbeats 3000000
-attribute [local instance] CertiFFI.Card.Rules.Release.Export.SveV1Closed.step_StepFacts
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts
 theorem memEq : memOf s0 = memOf (stateOf ProgramWitness.Boot.«seal») := by
   unfold memOf; rw [s0_mem]
 theorem cfgEq (v : BitVec 64) : cfgAt s0 v = cfgAt state v :=
@@ -223,11 +223,11 @@ theorem cfgEq (v : BitVec 64) : cfgAt s0 v = cfgAt state v :=
     S3RebuildCfg.rebuildLocs) state.regs pcC (Vector.ofFn callX)
     (by decide +kernel) (by decide +kernel)) v
 theorem s0_reset : seeReset s0 = s0 := reset memory
-theorem s0_chip : CertiFFI.Card.Execution.Assumptions.ChipPremises s0 := by
+theorem s0_chip : IsaWitness.Release.Export.Assumptions.ChipPremises s0 := by
   have h := (chip memory).chip
   rwa [reset] at h
 theorem s0_little (k : AccessType) : runVal (BigEndian k) s0 = some false := by
-  haveI := SveV1Closed.step_S3MemHelpers
+  haveI := IsaWitness.Release.Export.SveV1Closed.step_S3MemHelpers
   haveI := SveV1.stepSupplier
   have now := entryRun memory
   have old := ArchWitness.entryRun (bt := .seal) memory

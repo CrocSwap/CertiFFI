@@ -17,7 +17,7 @@ open IsaWitness.Std.MemModel IsaWitness.Std.MemModel.Bridge
 set_option autoImplicit false
 
 variable {P : VA → Prop} {Config : LinuxK → State → Prop} {k l m : LinuxK} {s t u z : State}
-  {p st : RunStep} {ps xs : List RunStep} {ks : List LinuxK} {os : List Source} {o : Source}
+  {p st : _root_.OSWitness.Machine.RunStep} {ps xs : List _root_.OSWitness.Machine.RunStep} {ks : List LinuxK} {os : List Source} {o : Source}
   {ret : VA} {r : Launch} {D : DeploymentConstraints r.os}
 
 /-- One action before the first instruction has committed. -/
@@ -52,7 +52,7 @@ private theorem advanceOpen {q : LinuxK} (h : candidate r D P Config l st o q)
   | wake | repark | environment =>
     exact .inl ⟨ne,fun _ hv => False.elim hv.2,sync.move restore.kept⟩
 
-theorem Along.writes {A : VA → Prop} {todo : List RunStep} (h : Along P k ps xs ks os todo)
+theorem Along.writes {A : VA → Prop} {todo : List _root_.OSWitness.Machine.RunStep} (h : Along P k ps xs ks os todo)
     (safe : boundedWrites (fun _ => A) ps) : attempts (fun _ => A) xs os := by
   induction h with
   | stop => intro i a src hp; simp at hp
@@ -75,7 +75,7 @@ interrupt: by `Along`, each completed step of `xs` belongs to one instruction of
 is left. Between two instructions the user registers and the declared memory are the same as at that point (`mid`). If the
 next instruction was interrupted in its middle, some of the bytes that it writes may be written already. Before the first
 instruction has completed, the branch type (BTYPE) may differ. -/
-def StandsAt (main : Nat) (P : VA → Prop) (k : LinuxK) (s z : State) (ps xs : List RunStep) (ks : List LinuxK)
+def StandsAt (main : Nat) (P : VA → Prop) (k : LinuxK) (s z : State) (ps xs : List _root_.OSWitness.Machine.RunStep) (ks : List LinuxK)
     (os : List Source) (m : LinuxK) (u : State) : Prop :=
   ∃ done todo mid ka oa kb ob, done ++ todo = ps ∧ PathOf (user main) k s done ka oa k mid ∧
     PathOf (user main) k mid todo kb ob k z ∧ Along P k ps xs ks os todo ∧
@@ -184,7 +184,7 @@ open CertiFFI.Card.Walk CertiFFI.Card.Walk.Region CertiFFI.Card.Interrupt
 open CertiFFI.Card.Execution.Assumptions CertiFFI.Card.Rules.Release.Export
 open CertiFFI.Card.Interrupt.Replay KitMem
 open CertiFFI.Card.Interrupt.Entry
-attribute [local instance] SveV1Closed.step_StepFacts
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts
 set_option autoImplicit false
 set_option maxRecDepth 20000
 

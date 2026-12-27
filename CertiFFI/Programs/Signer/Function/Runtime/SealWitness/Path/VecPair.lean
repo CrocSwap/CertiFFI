@@ -3,6 +3,7 @@ module
 public import CertiFFI.Card.Bridge.ModelIface.Core.Export.ModelFacts
 public import CertiFFI.Programs.Signer.Function.Runtime.SealWitness.Path.VecWrite
 
+open IsaWitness.Release.Export.SvebM1b (run_test)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Runtime.SealWitness.Path
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.UserView IsaWitness.ModelIface.Model

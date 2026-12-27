@@ -12,13 +12,14 @@ public import CertiFFI.Card.Entry.CallSafety.KnownReturn
 
 /-! A call on one path of a certified caller. The callee is known by its public claim only. It can loop and read an
 array. The caller goes on after the BL in a new snapshot of its own entry state. -/
+open IsaWitness.Release.Export.KitMem (Untagged)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Entry.CallSafety.PathCall
 open CertiFFI.Card.Walk CertiFFI.Card.Walk.Region CertiFFI.Card.Walk.OpStep
 open CertiFFI.Card.Walk.CalleeFrame CertiFFI.Card.Rules.Release.Export
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.UserView OSWitness.Machine
 open Versions (Effect Apart SameOn)
-open KitMem (Untagged)
+open IsaWitness.Release.Export.KitMem (Untagged)
 set_option autoImplicit false
 
 /-- What the callee finds at its first instruction: `KnownReturn.Entry`, and also the memory. `pc` is the address
@@ -189,7 +190,7 @@ theorem elementsAt {size ptr bound ptr' bound' : Nat} {ends ends' : Bool} {xs : 
         Claim.arg 64 s ptr + BitVec.ofNat 64 (size * j + a) := by
       rw [BitVec.add_assoc, ← BitVec.ofNat_add]
     have plain : Untagged (Claim.arg 64 s ptr + BitVec.ofNat 64 (size * j + a)) := by
-      refine KitMem.Untagged.of_lt ?_
+      refine CertiFFI.Card.Rules.Release.Export.KitMem.Untagged.of_lt ?_
       rw [BitVec.toNat_add, BitVec.toNat_ofNat]
       omega
     have old := r.bytes a ha

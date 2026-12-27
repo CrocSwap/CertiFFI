@@ -58,6 +58,7 @@ card's entry states. Definitions only; a `deployment-premise` row (constant `Tru
   so an IRQ entry right after the `BL` would otherwise satisfy `CardEntryU` (reviewer-2).
 * `trustV_seqView`: `TrustV` gives `SeqViewV1` for the same view (`ownStepW_own` forgets `P`).
 -/
+open IsaWitness.Std.UserView.Abi (Image)
 @[expose] public section
 set_option autoImplicit false
 

@@ -15,7 +15,7 @@ open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Translate IsaWitness.Std
 open IsaWitness.Forms.Impl IsaWitness.Forms.Impl.Forms
 open Sail ArmFull
 set_option autoImplicit false
-attribute [local instance] SveV1Closed.modelFacts_Model_LocFrame_Restore SveV1Closed.step_StepFacts
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_Model_LocFrame_Restore IsaWitness.Release.Export.SveV1Closed.step_StepFacts
 
 theorem terminalRet {E : Env} {pc : BitVec 64} {s₀ : State} {v : StateSnap}
     (good : E.Safe) (det : CodeDet E.code) (mem : E.code pc retX30Word)
@@ -25,7 +25,7 @@ theorem terminalRet {E : Env} {pc : BitVec 64} {s₀ : State} {v : StateSnap}
   rintro s ⟨atPC,w,code,cur⟩ h
   have eq := det pc w retX30Word code mem
   subst w
-  have av : FormAvoidsOkPL @CycleKeepsUserSplitPT.scallPT CycleKeepsUserSplitPL.userPcall
+  have av : FormAvoidsOkPL @IsaWitness.Release.Export.CycleKeepsUserSplitPT.scallPT IsaWitness.Release.Export.CycleKeepsUserSplitPL.userPcall
       IsaWitness.Release.Export.FormInventory.fullInventory rebuildAvoid retX30Word := by
     have chk : wordRetAvoidsOk retX30Word = true := by decide +kernel
     simp only [wordRetAvoidsOk,Bool.and_eq_true] at chk

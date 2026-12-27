@@ -28,6 +28,7 @@ load-exclusive/store-exclusive pair across cycles. This module adds the run-leve
   "no write at all intervenes in `co` between the read's source and the write".
 -/
 
+open IsaWitness.Std.MemModel.Conformance (HwRunTrace)
 namespace CertiFFI.Card.Rules.Std.MemModel.Conformance
 open IsaWitness.Std.MemModel IsaWitness.Std.MemModel.Conformance
 

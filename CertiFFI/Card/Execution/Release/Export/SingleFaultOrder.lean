@@ -5,6 +5,7 @@ public import CertiFFI.Card.Execution.Cycle.Export.SimdStructL5BP1
 
 /-! # User D1167: Full `FaultOrder` on all 9 Register-Offset Load/Store forms (Row 302) -/
 
+open IsaWitness.Release.Export.Faults (FaultArg FaultOrder)
 @[expose] public noncomputable section
 open IsaWitness
 open IsaWitness.Release.Export.FormInventory

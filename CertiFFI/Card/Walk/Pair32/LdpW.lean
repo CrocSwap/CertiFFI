@@ -9,6 +9,11 @@ public import CertiFFI.Card.Rules.Release.Export.KitLoadFrame
 /-! 32-bit signed-offset load pair (`LDP Wt, Wt2, [Xn|SP, #imm]`, `sf = 0#1`), zero-extending
 each 32-bit word into `X[Rt]` and `X[Rt2]` (D2936 Step 1). -/
 
+open IsaWitness.Release.Export.CycleKeepsUserSplitPL (userPcall)
+open IsaWitness.Release.Export.CycleKeepsUserSplitPT (scallPT)
+open IsaWitness.Release.Export.ReadReadyView (MachineScope readReady_congr readReady_of_view unalignedReadOk_of_normal)
+open IsaWitness.Release.Export.SvebM1b (PlannedReadPost eq_of_bytes plannedRead_view reachFetchHyp run_bump run_choose run_peek run_setRegs run_skip run_test site_mem site_view)
+open IsaWitness.Release.Export.Walk (AtExec)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Walk.Pair32
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof IsaWitness.Std.UserView
@@ -34,47 +39,47 @@ open OSWitness.Machine
 set_option autoImplicit false
 set_option maxRecDepth 20000
 set_option maxHeartbeats 3500000
-attribute [local instance] SveV1Closed.missingSysValid SveV1Closed.step_StepFacts
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.missingSysValid IsaWitness.Release.Export.SveV1Closed.step_StepFacts
 attribute [local instance] IsaWitness.Release.Export.FormInventory.formsOpen
 local notation "I₀" => (IsaWitness.Forms.Export.instance (Q := @CensusEncQV2)
   (V := IsaWitness.Release.Export.FormInventory.quiet))
 
-attribute [local instance] SveV1Closed.s3V2Top_Facts
-attribute [local instance] SveV1Closed.modelFacts_ForArch
-attribute [local instance] SveV1Closed.modelFacts_Kit_Memory_Security
-attribute [local instance] SveV1Closed.arch_ArchFacts_Translate
-attribute [local instance] SveV1Closed.arch_ArchFacts_Translate_PropsWalk
-attribute [local instance] SveV1Closed.arch_ArchFacts_Fetch_FetchWord
-attribute [local instance] SveV1Closed.step_S3ExecSet
-attribute [local instance] SveV1Closed.step_S3ExecChain
-attribute [local instance] SveV1Closed.step_S3MemHelpers
-attribute [local instance] SveV1Closed.arch_S3Fetch
-attribute [local instance] SveV1Closed.modelFacts_Add_PairReads
-attribute [local instance] SveV1Closed.arch_ArchFacts_Translate_L2_TopAddr
-attribute [local instance] SveV1Closed.arch_ArchFacts_Translate_L2_TopFull
-attribute [local instance] SveV1Closed.arch_ArchFacts_Translate_L2_TopFrame
-attribute [local instance] SveV1Closed.arch_ArchFacts_Translate_WpDet
-attribute [local instance] SveV1Closed.arch_ArchFacts_Translate_L2_Loop
-attribute [local instance] SveV1Closed.arch_ArchFacts_Translate_L2_Pre
-attribute [local instance] SveV1Closed.arch_ArchFacts_Translate_L2_AFDB
-attribute [local instance] SveV1Closed.arch_ArchFacts_Translate_L2_Igp
-attribute [local instance] SveV1Closed.arch_ArchFacts_Translate_L2_S1Top
-attribute [local instance] SveV1Closed.arch_ArchFacts_Translate_L2_Tail
-attribute [local instance] SveV1Closed.arch_ArchFacts_Fetch_FetchTransport
-attribute [local instance] SveV1Closed.arch_ArchFacts_Fetch_FetchControl
-attribute [local instance] SveV1Closed.s3V2Top_Leaves
-attribute [local instance] SveV1Closed.arch_ArchFacts_Exception_RestoreAlg
-attribute [local instance] SveV1Closed.arch_ArchFacts_Exception_RestoreCompose
-attribute [local instance] SveV1Closed.arch_ArchFacts_Exception_RestoreComposeMono
-attribute [local instance] SveV1Closed.modelFacts_Model_EndOfDecode
-attribute [local instance] SveV1Closed.arch_ArchFacts_Debug_Off_Pmu
-attribute [local instance] SveV1Closed.step_UserEndFrame
-attribute [local instance] SveV1Closed.modelFacts_Model_LocFrame_Restore
-attribute [local instance] SveV1Closed.step_S3Undef
-attribute [local instance] SveV1Closed.arch_S3ProfileOff
-attribute [local instance] SveV1Closed.arch_S3Interrupt
-attribute [local instance] SveV1Closed.step_S3SyncEnd
-attribute [local instance] SveV1Closed.arch_ArchFacts_Open_Translate_IgpCongr
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.s3V2Top_Facts
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_Kit_Memory_Security
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Translate
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Translate_PropsWalk
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Fetch_FetchWord
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_S3ExecSet
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_S3ExecChain
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_S3MemHelpers
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_S3Fetch
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_Add_PairReads
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Translate_L2_TopAddr
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Translate_L2_TopFull
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Translate_L2_TopFrame
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Translate_WpDet
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Translate_L2_Loop
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Translate_L2_Pre
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Translate_L2_AFDB
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Translate_L2_Igp
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Translate_L2_S1Top
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Translate_L2_Tail
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Fetch_FetchTransport
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Fetch_FetchControl
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.s3V2Top_Leaves
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Exception_RestoreAlg
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Exception_RestoreCompose
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Exception_RestoreComposeMono
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_Model_EndOfDecode
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Debug_Off_Pmu
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_UserEndFrame
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_Model_LocFrame_Restore
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_S3Undef
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_S3ProfileOff
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_S3Interrupt
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_S3SyncEnd
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Open_Translate_IgpCongr
 
 /-- Two 32-bit little-endian words packed into 8 bytes (low word first). -/
 def pair8 (lo hi : BitVec 32) : BitVec (8 * 8) := (hi ++ lo).cast (by decide)
@@ -165,7 +170,7 @@ structure PairWGuard (s : State) (w : BitVec 32) (x : LdpOffset.Fields) (lo hi :
   av : FormAvoidsOkPL @scallPT userPcall fullInventory rebuildAvoid w
   bt : BranchOk s
   sp : x.Rn.toNat = 31 → (s.regs.SP_EL0 != Align_bits s.regs.SP_EL0 16) = false
-  view : LdpWView (KitLdpPost.baseVal x.Rn s.regs + LdpOffset.offset x) lo hi (seeReset s)
+  view : LdpWView (IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn s.regs + LdpOffset.offset x) lo hi (seeReset s)
 
 structure PairWLoaded (s : State) (x : LdpOffset.Fields) (lo hi : BitVec 32) (a b : State) : Prop where
   kept : UserKeptV1 a.regs b.regs
@@ -195,7 +200,7 @@ private theorem pairLoadW_run (Rn Rt Rt2 : BitVec 5) (off : BitVec 64) (tc : Boo
     (hpure : (Undef.model ModelGen.AccessDescriptor).Pure)
     (P : BitVec (IsaWitness.Forms.Impl.LdstKit.pbytes2 32 * 8) → State → State → Prop)
     (hcall : ∀ (st : State) (D : AccessDescriptor), st.regs = s.regs → st.mem = s.mem →
-      ∃ v t, (Call.mem (Mem.Call.readP (KitLdpPost.baseVal Rn s.regs + off)
+      ∃ v t, (Call.mem (Mem.Call.readP (IsaWitness.Release.Export.KitLdpPost.baseVal Rn s.regs + off)
         (IsaWitness.Forms.Impl.LdstKit.pbytes2 32)
         (IsaWitness.Forms.Impl.Mem.accGPR0 .MemOp_LOAD false false tc D s.regs) true)).run st =
           .ok v t ∧ P v st t) :
@@ -210,7 +215,7 @@ private theorem pairLoadW_run (Rn Rt Rt2 : BitVec 5) (off : BitVec 64) (tc : Boo
   obtain ⟨s5, h5, r5, m5⟩ := run_skip IsaWitness.Forms.Impl.Mem.accSites s4
   have e5 : s5.regs = s.regs := by rw [r5, r4, r3, r2, r1]
   have f5 : s5.mem = s.mem := by rw [m5, m4, m3, m2, m1]
-  obtain ⟨s5', h5', r5', m5'⟩ := KitLdpPost.run_baseProg Rn s5 (fun h => by rw [e5]; exact hsp h)
+  obtain ⟨s5', h5', r5', m5'⟩ := IsaWitness.Release.Export.KitLdpPost.run_baseProg Rn s5 (fun h => by rw [e5]; exact hsp h)
   obtain ⟨v, t1, hc, hP⟩ := hcall s5' D (r5'.trans e5) (m5'.trans f5)
   obtain ⟨s6, h6, r6, m6⟩ := run_bump 739 t1
   obtain ⟨s7, h7, r7, m7⟩ := run_skip IsaWitness.Forms.Impl.LdstKit.regime0Sites s6
@@ -272,7 +277,7 @@ theorem ldpW_readReady
   have rdU : ∀ x, el0ReadByte? U x = el0ReadByte? st x := fun x =>
     (IsaWitness.Cycle.Proof.User.Translation.el0ReadByte_of_cfg cst hmU x).symm
   have disU : IsaWitness.Cycle.Proof.User.Translation.ReadDescDisjoint U :=
-    (CertiFFI.Card.Execution.Memory.Translation.read_frame (fun x => (cst x).symm) hmU.symm).1 dis
+    (IsaWitness.Memory.Translation.read_frame (fun x => (cst x).symm) hmU.symm).1 dis
   have hbU : ∀ i < 8, (el0ReadByte? U (va + BitVec.ofNat 64 i)).isSome := fun i hi => by
     rw [rdU, rd]; exact hb i hi
   have hnU : ∀ i < 8, IsaWitness.Release.Export.ReadReadyView.NormalLeaf U (va + BitVec.ofNat 64 i) :=
@@ -342,44 +347,44 @@ theorem pairOffW {s : State} {pc : BitVec 64} {w : BitVec 32} {x : LdpOffset.Fie
         show (seeReset s).regs.SP_EL0 = s.regs.SP_EL0 from rfl, g.sp h31, Bool.and_false]
     obtain ⟨z, hz, ez, mz⟩ := btiShape_run _ _ _ _ hp a (fun t e => by
       unfold btiFault at hbti ⊢; rw [e]; exact hbti)
-    have hbase : KitLdpPost.baseVal x.Rn a.regs = KitLdpPost.baseVal x.Rn (seeReset s).regs := by
+    have hbase : IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn a.regs = IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn (seeReset s).regs := by
       have hg : a.regs.gpr = (seeReset s).regs.gpr :=
         (site_view hCL hS4 H reach sep (st := { a with regs := Register.SEE.set see a.regs }) rfl rfl).2.2
       have hsp := (IsaWitness.Std.SveV1.prefixView hS4 (reachFetchHyp H) reach).2.2.2.1
       exact KitLdpPost.baseVal_congr x.Rn hg hsp
-    have hbase_s : KitLdpPost.baseVal x.Rn a.regs + LdpOffset.offset x =
-        KitLdpPost.baseVal x.Rn s.regs + LdpOffset.offset x := by
+    have hbase_s : IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn a.regs + LdpOffset.offset x =
+        IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn s.regs + LdpOffset.offset x := by
       rw [hbase]; unfold seeReset; rw [KitLdpPost.baseVal_see]
     obtain ⟨st, v, u, b, est, mst, ⟨hv, hveq⟩, hok, hmem, hreg⟩ :=
       pairLoadW_run x.Rn x.Rt x.Rt2 (LdpOffset.offset x) (LdpOffset.tc x) z
         (fun h => by rw [ez]; exact hspA h) (by rw [ez]; exact hlse)
         IsaWitness.Release.Export.DrawsPure.pure_AccessDescriptor
-        (fun v st t => PlannedReadPost st (KitLdpPost.baseVal x.Rn s.regs + LdpOffset.offset x)
+        (fun v st t => PlannedReadPost st (IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn s.regs + LdpOffset.offset x)
           (IsaWitness.Forms.Impl.LdstKit.pbytes2 32) v t ∧ v = (pair8 lo hi).cast (by decide))
         (fun st D e m => by
           have hst_e : st.regs = Register.SEE.set see a.regs := e.trans ez
           have hst_m : st.mem = a.mem := m.trans mz
           have hrr := ldpW_readReady hCL hS4 H reach sep hst_e hst_m
             (fun i hi => by rw [hb i hi]; rfl)
-            (fun i hi => CertiFFI.Card.Rules.Release.Export.SvebLeafFlags.normalLeaf_site
+            (fun i hi => IsaWitness.Release.Export.SvebLeafFlags.normalLeaf_site
               hCL hS4 H reach hst_e hst_m (hn i hi))
             hlow (LdpOffset.tc x) D
-          have hva_z : KitLdpPost.baseVal x.Rn z.regs + LdpOffset.offset x =
-              KitLdpPost.baseVal x.Rn s.regs + LdpOffset.offset x := by
+          have hva_z : IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn z.regs + LdpOffset.offset x =
+              IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn s.regs + LdpOffset.offset x := by
             rw [ez, KitLdpPost.baseVal_see, hbase_s]
           rw [hva_z]
           have hrr' : IsaWitness.Std.Leak.ReadReady st
-              (KitLdpPost.baseVal x.Rn s.regs + LdpOffset.offset x)
+              (IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn s.regs + LdpOffset.offset x)
               (IsaWitness.Forms.Impl.Mem.accGPR0 .MemOp_LOAD false false (LdpOffset.tc x) D z.regs)
               (IsaWitness.Forms.Impl.LdstKit.pbytes2 32) true := by
             rw [ez]; exact hrr
           obtain ⟨v, t, hrun, post⟩ := plannedRead_run hrr'
           obtain ⟨rd, dis, -⟩ := site_view hCL hS4 H reach sep hst_e hst_m
-          have hr' : ∀ i < 8, (el0ReadByte? st (KitLdpPost.baseVal x.Rn s.regs + LdpOffset.offset x +
+          have hr' : ∀ i < 8, (el0ReadByte? st (IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn s.regs + LdpOffset.offset x +
               BitVec.ofNat 64 i)).isSome := fun i hi => by rw [rd, hb i hi]; rfl
           have pv := plannedRead_view (n := 8) (v := v) post dis hr' (fun _ i hi =>
             unalignedReadOk_of_normal (hr' i hi)
-              (CertiFFI.Card.Rules.Release.Export.SvebLeafFlags.normalLeaf_site
+              (IsaWitness.Release.Export.SvebLeafFlags.normalLeaf_site
                 hCL hS4 H reach hst_e hst_m (hn i hi)))
           have hve : (v : BitVec (8 * 8)) = pair8 lo hi := eq_of_bytes fun i hi' =>
             Option.some.inj ((pv i hi').symm.trans ((rd _).trans (hb i hi')))

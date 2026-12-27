@@ -5,6 +5,7 @@ public import CertiFFI.Card.Execution.Proof.Translation.FlatCodeFrame
 public import CertiFFI.Card.Execution.Proof.WordFromFlat
 public import CertiFFI.Card.Execution.Proof.Translation.AsyncVisible
 
+open IsaWitness.Release.Export.Assumptions (RunPremises)
 @[expose] public noncomputable section
 open IsaWitness.ModelIface.Model
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof

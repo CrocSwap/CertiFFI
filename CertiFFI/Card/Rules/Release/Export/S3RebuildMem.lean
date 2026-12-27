@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import IsaWitness.Release.Export.S3RebuildMem
 public import IsaWitness.Release.Interface.InstructionBytes
 public import CertiFFI.Card.Rules.Release.Export.S3Rebuild
 import IsaWitness.ModelIface.Core.Export.ModelFacts
@@ -22,11 +23,14 @@ type needs `runVal_bigEndian_nv2` (`SCTLR_EL2.EE` under `FEAT_NV2`).
 OPEN after this module: the first cycle's `Start` (M1a OPEN (e)); the joint witness (a `UserCycle`
 from a `Start` state), pending the D2 progress fix (reviewer-2 R5 LOW-1).
 -/
+open IsaWitness.Release.Export.CycleKeepsUserSplitPL (userPcall)
+open IsaWitness.Release.Export.CycleKeepsUserSplitPT (scallPT)
+open IsaWitness.Release.Export.S3Rebuild (Start)
 @[expose] public noncomputable section
 open CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPL
 open CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPT
 open CertiFFI.Card.Rules.Release.Export.S3Rebuild
-open CertiFFI.Card.Rules.Release.Export.S3Rebuild.Start
+open IsaWitness.Release.Export.S3Rebuild.Start
 open CertiFFI.Card.Rules.Release.Export.S3RebuildCfg
 namespace CertiFFI.Card.Rules.Release.Export.S3RebuildMem
 open IsaWitness.Release.Export.CodeFetchView
@@ -34,11 +38,6 @@ open IsaWitness.Std IsaWitness.Std.Translate IsaWitness.Std.UserView
 open ArmFull ArmFull.Functions IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof
 open IsaWitness.Std.Cycle.Proof.S3V2Surge
 set_option autoImplicit false
-
-/-- `TakenInv` is reflexive. -/
-theorem takenInv_refl (s : State) : TakenInv s s :=
-  ⟨rfl, fun _ h => (h rfl).elim,
-    fun _ _ _ _ _ _ => ⟨fun _ _ _ => rfl, id, fun _ => rfl, .inr rfl⟩, fun _ h => h⟩
 
 /-- **R3a.** `DataMemoryBacked` along `TakenInv` with the configuration kept. -/
 theorem dataBacked_of_taken [IsaWitness.ModelIface.ModelFacts.ForArch]

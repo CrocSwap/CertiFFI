@@ -10,6 +10,7 @@ public import CertiFFI.Card.CardFrame
 public import CertiFFI.Card.Bridge.Sail.AbstractRealRat
 public import CertiFFI.Card.Rules.Release.Export.SveV1Closed
 
+open IsaWitness.Std.UserView.Abi (Image)
 public section
 namespace CertiFFI.Programs.Signer.Runtime.Seal.LinkConsumers
 open Sail OSWitness.Machine OSWitness.Contract OSWitness.Deploy OSWitness.Linux OSWitness.Standard

@@ -6,6 +6,7 @@ public import CertiFFI.Card.Execution.Release.Export.CheckedFpCompare
 
 /-! # User L2 (M9) Programs built from FP-only effects and total writes. -/
 
+open IsaWitness.Release.Export.Access (FpEntry FpStop)
 @[expose] public noncomputable section
 open IsaWitness
 open IsaWitness.Release.Export.UserAccess
@@ -43,12 +44,12 @@ theorem stop [IsaWitness.ModelIface.ModelFacts.ForArch]
     [IsaWitness.Cycle.Proof.S3V2Top.Leaves] [FpEntry] {p : Prog} (h : FpProgram p) :
     FpStop p := by
   induction h with
-  | finish h => exact FpStop.of_returns h
-  | peek _ ih => exact FpStop.peek ih
-  | choose hd _ ih => exact FpStop.choose hd ih
-  | test _ _ a b => exact FpStop.control.test a b
-  | bump _ ih => exact FpStop.control.bump ih
-  | lower hm _ ih => exact FpOnly.lower hm ih
+  | finish h => exact CertiFFI.Card.Execution.Release.Export.Access.FpStop.of_returns h
+  | peek _ ih => exact IsaWitness.Release.Export.Access.FpStop.peek ih
+  | choose hd _ ih => exact IsaWitness.Release.Export.Access.FpStop.choose hd ih
+  | test _ _ a b => exact IsaWitness.Release.Export.Access.FpStop.control.test a b
+  | bump _ ih => exact IsaWitness.Release.Export.Access.FpStop.control.bump ih
+  | lower hm _ ih => exact IsaWitness.Release.Export.Access.FpOnly.lower hm ih
 
 theorem control : ControlClosed FpProgram := ⟨test, bump⟩
 

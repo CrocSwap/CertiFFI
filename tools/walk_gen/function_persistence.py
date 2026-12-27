@@ -52,8 +52,8 @@ def emit_persistence(plan, plans, rows, fields):
     text = lean_header().replace(f"{program().card}.WindowFacts", "\npublic import ".join(imports))
     text += f"""
 namespace {ns}
-open IsaWitness.Std.Translate CertiFFI.Card.Rules.Release.Export KitMem SvebM1b
-attribute [local instance] SveV1Closed.step_StepFacts
+open IsaWitness.Std.Translate CertiFFI.Card.Rules.Release.Export KitMem IsaWitness.Release.Export.KitMem SvebM1b
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts
 
 structure Live (P : VA → Prop) (a : Args) (s₀ : State) (anchor : Nat → Option VA)
     (s : State) : Prop where
@@ -129,9 +129,9 @@ theorem resume_{pcs[0]} {{n : Nat}} (h : Ready E P a s₀) (live : Live P a s₀
       exact {proof}
 """
             proofs = " ".join(f"(sep{k}.excludes win{k} slot i hi)" for k in range(len(windows)))
-            text += f"""    rw [SeeResetView.el0ReadByte?_seeReset,
+            text += f"""    rw [IsaWitness.Release.Export.SeeResetView.el0ReadByte?_seeReset,
       frame _ (mem.low _ (slot.covers i hi)) {proofs},
-      ← SeeResetView.el0ReadByte?_seeReset,live.saved.slot{j} i hi]
+      ← IsaWitness.Release.Export.SeeResetView.el0ReadByte?_seeReset,live.saved.slot{j} i hi]
 """
         for pc in pcs[1:]:
             text += f"\nabbrev resume_{pc} := @resume_{pcs[0]}\n"

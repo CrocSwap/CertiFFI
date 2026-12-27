@@ -3,6 +3,7 @@ module
 public import CertiFFI.Card.Execution.Release.Export.CheckedTable
 public import CertiFFI.Card.Execution.Release.Export.CheckedCrypto
 
+open IsaWitness.Release.Export.Access (AccessExit CheckedAccess TrapProjection)
 @[expose] public noncomputable section
 open IsaWitness.Release.Export.FormInventory
 open IsaWitness.Release.Export.UserAccess
@@ -26,7 +27,7 @@ theorem satStore_returns {w : Nat} (dst : Fin 32) (result : BitVec w × Bool) :
   unfold SaturatingResult.store
   split
   · intro s
-    rw [Prog.run_setRegs]
+    rw [_root_.IsaWitness.Std.Prog.run_setRegs]
     exact writeV_returns dst (fun _ => result.1) _
   · exact writeV_returns _ _
 
@@ -44,9 +45,9 @@ theorem satProg (tr : TrapProjection) {w : Nat} (sites : List Nat) (dst : Fin 32
   BitVec w × Bool) :
     AccessExit W x (SaturatingResult.prog sites dst value) := by
   unfold SaturatingResult.prog
-  apply AccessExit.checkAdvSimd tr
-  apply AccessExit.of_fpStop
-  exact FpStop.control.bumps sites (FpStop.peek fun r => FpStop.of_returns (satStore_returns dst r))
+  apply IsaWitness.Release.Export.Access.AccessExit.checkAdvSimd tr
+  apply CertiFFI.Card.Execution.Release.Export.Access.AccessExit.of_fpStop
+  exact IsaWitness.Release.Export.Access.FpStop.control.bumps sites (IsaWitness.Release.Export.Access.FpStop.peek fun r => CertiFFI.Card.Execution.Release.Export.Access.FpStop.of_returns (satStore_returns dst r))
 
 theorem satGuarded (tr : TrapProjection) {F : Type} {G : F → Type} {n : F → Nat} (geometry : (a : F)
   → Option (G a))
@@ -58,14 +59,14 @@ theorem satGuarded (tr : TrapProjection) {F : Type} {G : F → Type} {n : F → 
     | none => .raise (fun _ => .Error_Undefined ())
     | some g => SaturatingResult.prog (sites a g) (dst a) (value a g))
   split
-  · exact AccessExit.undefined
+  · exact IsaWitness.Release.Export.Access.AccessExit.undefined
   · exact satProg tr _ _ _
 
 omit [RestoreAlg.Facts] in
 theorem featureWrap {F : Type} (f : Feature) (E : Impl.BtiStep.ExecSpec F) (hE : ∀ a, AccessExit W x
   (E.prog a))
     (a : F) : AccessExit W x ((Impl.FeatureProgram.wrap f E).prog a) :=
-  AccessExit.closed.test (hE a) AccessExit.undefined
+  IsaWitness.Release.Export.Access.AccessExit.closed.test (hE a) IsaWitness.Release.Export.Access.AccessExit.undefined
 
 end
 
@@ -79,8 +80,8 @@ theorem ite {c : Prop} [Decidable c] {p q : Prog} (hp : AccessExit W x p) (hq : 
 theorem raiseSee (msg : String) : AccessExit W x (.raise fun _ => .Error_See msg) := by
   intro G _ t _ _ u
   refine ⟨fun e he _ _ => ?_, fun he => ?_⟩
-  · rw [Prog.run_raise] at he; cases he; rfl
-  · rw [Prog.run_raise] at he; cases he
+  · rw [_root_.IsaWitness.Std.Prog.run_raise] at he; cases he; rfl
+  · rw [_root_.IsaWitness.Std.Prog.run_raise] at he; cases he
 
 end AccessExit
 variable [IsaWitness.ModelIface.ModelFacts.ForArch]
@@ -116,8 +117,8 @@ theorem CheckedAccess.eodCons [RestoreComposeMono.Facts] [IsaWitness.Cycle.Proof
     rw [casesEq] at hc
     simp only [Impl.EodCases.cases, List.mem_cons, List.not_mem_nil, or_false] at hc
     rcases hc with rfl | rfl
-    · exact AccessExit.decodePrefix hd hs _ (body false a)
-    · exact AccessExit.decodePrefix hd hs _ (body true a)
+    · exact IsaWitness.Release.Export.Access.AccessExit.decodePrefix hd hs _ (body false a)
+    · exact IsaWitness.Release.Export.Access.AccessExit.decodePrefix hd hs _ (body true a)
   · exact rest _ tail _ hw
 
 end CertiFFI.Card.Execution.Release.Export.Access

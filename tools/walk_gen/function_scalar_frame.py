@@ -112,7 +112,7 @@ theorem liveReturn {{u : State}} {{imm : BitVec 26}}
         rw [q.2.1]
         exact saved i hi ge) (by
         rintro v ⟨_,_,_,stable,q⟩ x lowX away stk
-        rw [← SeeResetView.el0ReadByte?_seeReset v,q.2.2.2.2 x lowX]
+        rw [← IsaWitness.Release.Export.SeeResetView.el0ReadByte?_seeReset v,q.2.2.2.2 x lowX]
         unfold Scalar.CtScMul.patchLimbs4
         rw [show g[0] = z.p0 from h.reg0]
         rw [untouched (disj_sub_window (off := 16) (subSize := 16) (by decide) away)]
@@ -120,7 +120,7 @@ theorem liveReturn {{u : State}} {{imm : BitVec 26}}
           (by simpa using disj_sub_window (off := 0) (subSize := 16) (by decide) away)]
         rw [stable x (by rw [bot]; exact awayByte stk)]
         unfold V
-        rw [SeeResetView.el0ReadByte?_seeReset])
+        rw [IsaWitness.Release.Export.SeeResetView.el0ReadByte?_seeReset])
   exact ⟨a,m,v,t,⟨h.reg0,dst,h.reg1,ra,initial⟩,run,cur,value,last,out,ret,log⟩
 
 end {ns}

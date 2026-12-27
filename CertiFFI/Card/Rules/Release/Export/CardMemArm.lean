@@ -23,6 +23,8 @@ at every SEE-set state) and runs the kit's case lemma with the planned call's po
 * `stpOffArm`, `stpPreArm` (64-bit), `stpOffWArm` (32-bit): `stp`, offset / pre-index.
 -/
 
+open IsaWitness.Release.Export.KitLdpPost (baseVal)
+open IsaWitness.Release.Export.SvebM1b (reach_regs)
 @[expose] public noncomputable section
 open CertiFFI.Card.Rules.Release.Export.CardCycle
 open CertiFFI.Card.Rules.Release.Export.KitLdpPost
@@ -120,7 +122,7 @@ theorem loadUArm
         (hshape d' hd' c' hc') sX hb0 hsp0 hpure
         (fun _ st t => t.regs = st.regs)
         (fun st D h1 h2 => by
-          obtain ⟨v, t, hrun, hpost⟩ := KitLoad.plannedReadU_run (hr0 st D h1 h2)
+          obtain ⟨v, t, hrun, hpost⟩ := IsaWitness.Release.Export.KitLoad.plannedReadU_run (hr0 st D h1 h2)
           exact ⟨v, t, hrun, (hpost.1 : t.regs = st.regs)⟩)
     refine ⟨t, hok, ?_⟩
     rw [hr, loadRegs_el, hPv, est]

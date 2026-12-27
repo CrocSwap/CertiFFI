@@ -18,14 +18,17 @@ call's outcome is a hypothesis, as in `KitLdpPost`. Only successful
 execution is described.
 -/
 
+open IsaWitness.Release.Export.KitLdpPost (baseVal run_baseProg)
+open IsaWitness.Release.Export.KitLoad (bumps_run)
+open IsaWitness.Release.Export.SvebM1b (run_bump run_choose run_peek run_setRegs run_skip run_test)
 @[expose] public noncomputable section
 open CertiFFI.Card.Rules.Release.Export.SvebM1b
 namespace CertiFFI.Card.Rules.Release.Export.KitLoadPost
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof
 open IsaWitness.Std.UserView IsaWitness.Cycle.Proof.User IsaWitness.Cycle.Proof.S3V2.SeeRetryInv
 open IsaWitness.Forms.Impl CertiFFI.Card.Rules.Release.Export.SvebM1b
-open CertiFFI.Card.Rules.Release.Export.KitLdpPost (baseVal run_baseProg)
-open CertiFFI.Card.Rules.Release.Export.KitLoad (bumps_run)
+open IsaWitness.Release.Export.KitLdpPost (baseVal run_baseProg)
+open IsaWitness.Release.Export.KitLoad (bumps_run)
 set_option autoImplicit false
 
 /-- The registers after `Rt := val`, the base writeback to `a` and the SPE

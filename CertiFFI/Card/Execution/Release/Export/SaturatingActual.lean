@@ -8,6 +8,7 @@ import IsaWitness.ModelIface.Arch.Export.UserEntryFlags
 import IsaWitness.ModelIface.Step.Export.S3Undef
 
 public noncomputable section
+open IsaWitness.Release.Export.Access (AccessExit)
 open IsaWitness.Std IsaWitness.ModelIface.Model
 open IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof
 open IsaWitness.Forms IsaWitness.Forms.Impl IsaWitness.Forms.Impl.Forms
@@ -21,7 +22,7 @@ variable {W : Footprint} {x : State}
 
 theorem satStore_actual {w : Nat} (dst : Fin 32) (result : BitVec w × Bool) :
     AccessExit W x (SaturatingResult.store dst result) :=
-  of_fpStop (FpStop.of_returns (satStore_returns dst result))
+  of_fpStop (CertiFFI.Card.Execution.Release.Export.Access.FpStop.of_returns (satStore_returns dst result))
 
 theorem satProg_actual {w : Nat} (sites : List Nat) (dst : Fin 32)
     (value : Regs → BitVec w × Bool) :

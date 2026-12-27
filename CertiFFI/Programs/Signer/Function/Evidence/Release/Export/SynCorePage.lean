@@ -35,7 +35,7 @@ private theorem sameWalk (va : BitVec 64) (c : Cfg) (hc : cfgAt stS va = some c)
   change ChainLayout c (memOf stS) W11.tbM W11.tbM 0x20000 at hl
   rw [mem] at hl
   symm
-  apply SveV1Closed.arch_ArchFacts_Translate_PropsWalk.readSetLocal
+  apply IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Translate_PropsWalk.readSetLocal
   intro a ha i hi
   obtain ⟨l, h, _, ub, _⟩ := chain_reads hl acc va a ha
   unfold W11.tbM at ub

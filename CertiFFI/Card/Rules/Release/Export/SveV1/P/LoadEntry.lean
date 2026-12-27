@@ -5,7 +5,6 @@ public import CertiFFI.Card.Rules.Release.Export.SveV1.P.Handler
 
 public section
 open CertiFFI.Card.Execution.Std.SveV1
-open CertiFFI.Card.Rules.Std.SveV1.RegisterRelease
 open IsaWitness.Std
 open IsaWitness.Std.SveV1
 namespace CertiFFI.Card.Rules.Std.SveV1

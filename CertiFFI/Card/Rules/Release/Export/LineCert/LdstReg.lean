@@ -12,6 +12,9 @@ import IsaWitness.Release.Export.UserSveReached
 /-! Single-register loads and stores. The classified case fixes the program, including
 the extension and scaling of the index. A site supplies the resulting displacement
 on all reachable execution states, so the existing byte-view bindings apply unchanged. -/
+open IsaWitness.Release.Export.KitLdpPost (baseVal run_baseProg)
+open IsaWitness.Release.Export.KitLoad (bumps_run)
+open IsaWitness.Release.Export.SvebM1b (PlannedReadPost run_bump run_choose run_peek run_setRegs run_skip run_test)
 @[expose] public noncomputable section
 open CertiFFI.Card.Rules.Release.Export.CardCycle
 open CertiFFI.Card.Rules.Release.Export.CardMemArm
@@ -27,7 +30,7 @@ open IsaWitness.Std.Mem.Store
 
 namespace CertiFFI.Card.Rules.Release.Export.KitLoadW
 open IsaWitness.Forms.Impl.LdstKit (speGPR loadProg loadVal dbytes spBad)
-open CertiFFI.Card.Rules.Release.Export.KitLdpPost (baseVal run_baseProg)
+open IsaWitness.Release.Export.KitLdpPost (baseVal run_baseProg)
 open IsaWitness.Forms.Impl
 set_option autoImplicit false
 
@@ -185,20 +188,21 @@ set_option linter.unusedSectionVars false
 set_option autoImplicit false
 
 open IsaWitness.Forms.Impl
-open CertiFFI.Card.Rules.Release.Export.KitLdpPost (baseVal baseVal_see)
+open CertiFFI.Card.Rules.Release.Export.KitLdpPost (baseVal_see)
+open IsaWitness.Release.Export.KitLdpPost (baseVal)
 open IsaWitness.Forms.Impl.LdstKit (loadProg storeProg dbytes)
 open IsaWitness.Forms.Impl.Forms.AddSubExtend (regValue extendSites)
 open IsaWitness.Forms.Impl.Forms.AddSubShift (rd64)
 
 open CertiFFI.Card.Rules.Release.Export.KitLoadW
-open CertiFFI.Card.Rules.Release.Export.KitLoad (bumps_run)
+open IsaWitness.Release.Export.KitLoad (bumps_run)
 open IsaWitness.Forms.Impl.LdstKit (spBad speGPR setX wbTail speTail setBase setSP)
 
 private theorem runPrefix (see : Int) (ks : List Nat) (q p : Prog) (hp : SingleCase see ks q p)
     (s : State) (hb : btiFault { s with regs := Register.SEE.set see s.regs } = false) :
     ∃ t, t.regs = Register.SEE.set see s.regs ∧ t.mem = s.mem ∧ p.run s = q.run t := by
   obtain ⟨b, rfl⟩ := hp
-  obtain ⟨t, ht, hr, hm⟩ := KitLoad.bumps_run ks { s with regs := Register.SEE.set see s.regs }
+  obtain ⟨t, ht, hr, hm⟩ := IsaWitness.Release.Export.KitLoad.bumps_run ks { s with regs := Register.SEE.set see s.regs }
   refine ⟨t, hr, hm, ?_⟩
   unfold IsaWitness.Forms.Impl.BtiStep.decodePrefix IsaWitness.Forms.Impl.EodCases.eodW
   rw [run_setRegs]
@@ -295,7 +299,7 @@ private theorem loadRun (m : SingleMode) (see : Int) (ks : List Nat) (dsz regsz 
       (fun v st t => PlannedReadPost st (baseVal Rn s.regs + m.delta off) (dbytes dsz) v t)
       (fun st D e h => by
         rw [ea, baseVal_see, addr]
-        exact KitLoad.plannedReadU_run (hc st D (e.trans ea) (h.trans ma)))
+        exact IsaWitness.Release.Export.KitLoad.plannedReadU_run (hc st D (e.trans ea) (h.trans ma)))
   let y := IsaWitness.Forms.Impl.LdstKit.loadVal dsz regsz sg (Sail.BitVec.castWidth v)
   refine ⟨t, y, ha.trans hok, ?_, fun val h => h s hr st t1 v (est.trans ea) (mst.trans ma) hv⟩
   rw [hv.1, est, ea, baseVal_see] at ht
@@ -444,7 +448,7 @@ private theorem storeRun (m : SingleMode) (see : Int) (ks : List Nat) (dsz : Nat
   obtain ⟨s4, h4, r4, m4⟩ := run_skip IsaWitness.Forms.Impl.Mem.accSites s3
   have e4 : s4.regs = Register.SEE.set see s.regs := by rw [r4, r3, r2, r1, ea]
   have f4 : s4.mem = s.mem := by rw [m4, m3, m2, m1, ma]
-  obtain ⟨st, h5, r5, m5⟩ := KitLdpPost.run_baseProg Rn s4 (fun h => by rw [e4]; exact hsp h)
+  obtain ⟨st, h5, r5, m5⟩ := IsaWitness.Release.Export.KitLdpPost.run_baseProg Rn s4 (fun h => by rw [e4]; exact hsp h)
   obtain ⟨hw, hal⟩ := hc st D (r5.trans e4) (m5.trans f4)
   obtain ⟨t1, ht, hpost⟩ := KitStore.writeCall_post hw rfl rfl hal
     (Sail.BitVec.castWidth (IsaWitness.Forms.Impl.LdstKit.storeData dsz Rt st.regs))

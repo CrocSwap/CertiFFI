@@ -3,6 +3,7 @@ module
 public import CertiFFI.Card.Interrupt.SpanAt
 public import CertiFFI.Card.Interrupt.AccessSite
 
+open IsaWitness.Release.Export.KitMem (Untagged)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Interrupt.Replay
 open IsaWitness.Std IsaWitness.ModelIface.Model
@@ -15,7 +16,7 @@ def Unchanged (p : RunStep) : Prop :=
 def CleanSpan (p : RunStep) (v : VA) (n : Nat) : Prop :=
   ∀ i < n, userMem p.pre (v + BitVec.ofNat 64 i) = userMem p.post (v + BitVec.ofNat 64 i)
 
-open CertiFFI.Card.Rules.Release.Export.KitMem (Untagged)
+open IsaWitness.Release.Export.KitMem (Untagged)
 
 theorem CleanSpan.ofView {P : VA → Prop} {v : VA} {n a : Nat} {p : RunStep}
     (span : SpanAt P v n a)

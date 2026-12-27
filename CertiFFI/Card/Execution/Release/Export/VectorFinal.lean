@@ -3,6 +3,7 @@ module
 public import CertiFFI.Card.Execution.Release.Export.CheckedVectorShiftCompare
 public import CertiFFI.Card.Execution.Release.Export.CheckedVectorLoops
 
+open IsaWitness.Release.Export.Faults (CheckedFaults)
 public section
 namespace CertiFFI.Card.Execution.Release.Export.Faults
 

@@ -1,6 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Card.Rules.Release.Export.MemModelMPWitness
+open IsaWitness.Std.MemModel.Bridge (RunTrace)
 @[expose] public section
 /-!
 # D2049 joint witness for `MemModelConcurrency.crossAgentForward_of_drf`, batch 4 (boss 084521)
@@ -13,7 +14,7 @@ steps is step order (`mp_rank_key`). The run is hand-built (D2049; the Sail prem
 -/
 open CertiFFI.Card.Rules.Std.MemModel
 open CertiFFI.Card.Rules.Std.MemModel.Bridge
-open CertiFFI.Card.Rules.Std.MemModel.Bridge.RunTrace
+open IsaWitness.Std.MemModel.Bridge.RunTrace
 open CertiFFI.Card.Rules.Std.MemModel.Conformance
 namespace CertiFFI.Card.Rules.Release.Export.MemModelD2049W4
 set_option autoImplicit false

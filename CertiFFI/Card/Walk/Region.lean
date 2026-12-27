@@ -15,6 +15,7 @@ counts and per-step `Cursor` witnesses, and `Region.RelContract` provides relati
 (`RelContract.seq`, `RelContract.branch` under public-determined branch conditions) so CT/secrecy
 can be layered on later without redoing functional chunk proofs. -/
 
+open IsaWitness.Release.Export.CycleKeepsUser (agree_comp)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Walk.Region
 open OSWitness.Machine OSWitness.Contract OSWitness.Linux OSWitness.Deploy
@@ -23,7 +24,7 @@ open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.UserView
 open CertiFFI.Card.Rules.Release.Export
 open KitMem S3RebuildCfg SvebM1b CycleKeepsUser
 set_option autoImplicit false
-attribute [local instance] SveV1Closed.modelFacts_Model_LocFrame_Restore
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_Model_LocFrame_Restore
 
 /-- Execution environment for a region: code image, allowed PC region, write allowance,
 and return target that must not be hit strictly inside the region. -/

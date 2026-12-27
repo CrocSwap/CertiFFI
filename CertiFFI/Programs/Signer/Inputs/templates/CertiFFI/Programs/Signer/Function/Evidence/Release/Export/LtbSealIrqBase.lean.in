@@ -27,7 +27,7 @@ open CertiFFI.Card.Execution.Memory.Translation IsaWitness.ModelIface.Arch.L3A.C
 open CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbSealWitness (stS)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbSealIrqWitness
-open CertiFFI.Card.Execution.Assumptions
+open CertiFFI.Card.Execution.Assumptions IsaWitness.Release.Export.Assumptions
 open IsaWitness.Release IsaWitness.Release.Export
 set_option autoImplicit false
 attribute [local instance] IsaWitness.Std.SveV1.stepSupplier

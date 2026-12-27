@@ -2,7 +2,7 @@
 module
 public import IsaWitness.Cycle.Export.InstructionFacts.Proof.User.RegisterProjection
 public import CertiFFI.Card.Execution.Release.Export.GuardActual
-public import CertiFFI.Card.Execution.Release.Export.ErrorCallScope
+public import IsaWitness.Release.Export.ErrorCallScope
 public import IsaWitness.Release.Export.UserSpAlignProjection
 import IsaWitness.Release.Export.SveV1.Step
 import IsaWitness.Release.Export.InstructionFacts.S3V2Wiring
@@ -10,6 +10,9 @@ import IsaWitness.ModelIface.Arch.Export.UserEntryFlags
 import IsaWitness.ModelIface.Step.Export.UserBti
 
 public noncomputable section
+open IsaWitness.Release.Export.Access (AccessExit)
+open IsaWitness.Release.Export.Faults (ErrorCallQ availableEL2 simpleKinds)
+open IsaWitness.Release.Export.Proof.Effects (ErrorCalls TakenRegs)
 open IsaWitness.Cycle.Proof.User.Faults
 open Sail ArmFull ArmFull.Functions
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof IsaWitness.Std.UserView
@@ -25,7 +28,7 @@ local instance : IsaWitness.ModelIface.Step.StepFacts := SveV1.stepSupplier
 theorem guards {W : Footprint} {x : State} {p : Prog} (h : AccessExit W x p) :
     (∀ b, AccessExit W x (IsaWitness.Forms.Impl.EodCases.eodW b p)) ∧
     AccessExit W x (IsaWitness.Forms.Impl.SimdAccess.checkAdvSimd p) :=
-  ⟨fun b => AccessExit.eodW trapProjection b h, checkAdvSimd_actual h⟩
+  ⟨fun b => CertiFFI.Card.Execution.Release.Export.Access.AccessExit.eodW trapProjection b h, checkAdvSimd_actual h⟩
 
 private theorem system {s : State} (ready : CycleExecReady s) (frame : ExecFrame s.regs)
     (el : BitVec 2) (ec : Int) (scope : PartTakenQ s (.exc (.systemAccessTrap el ec))) :

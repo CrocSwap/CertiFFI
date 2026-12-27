@@ -18,6 +18,8 @@ plus an explicit `SP`). The stores write registers only by the `SEE` reset, the 
 and the SPE tail; the write call keeps every register (`PlannedWritePost`).
 -/
 
+open IsaWitness.Release.Export.KitLdpPost (baseVal)
+open IsaWitness.Release.Export.SvebM1b (reach_regs)
 @[expose] public noncomputable section
 open CertiFFI.Card.Rules.Release.Export.KitBranch
 open CertiFFI.Card.Rules.Release.Export.KitLdpPost

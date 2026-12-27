@@ -27,6 +27,7 @@ the generated block predicate covers the body but leaves the final word unspecif
 Their code premises therefore include the RET word. Callers that use these blocks
 frame untagged addresses, matching the generated memory view. -/
 
+open IsaWitness.Release.Export.KitMem (InFoot TagEq Untagged)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.CTKernel.FE
 open CertiFFI.Math.Limbs4
@@ -45,11 +46,11 @@ set_option maxHeartbeats 4000000
 
 /-! ### 0. Shared frame, alignment, and disjointness helpers -/
 
-attribute [local instance] SveV1Closed.step_StepFacts
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts
 
 private theorem low_offset {va : BitVec 64} {n j : Nat} (h : va.toNat + n ≤ 2 ^ 55) (hj : j < n) :
     Untagged (va + BitVec.ofNat 64 j) := by
-  apply Untagged.of_lt
+  apply CertiFFI.Card.Rules.Release.Export.KitMem.Untagged.of_lt
   simp only [BitVec.toNat_add, BitVec.toNat_ofNat]
   omega
 

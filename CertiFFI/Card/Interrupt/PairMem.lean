@@ -13,7 +13,7 @@ open IsaWitness.Std (State)
 open IsaWitness.Std.Translate
 open IsaWitness.Std.MemModel.Bridge.WalkDisj.Export
 open CertiFFI.Card.Rules.Release.Export
-attribute [local instance] SveV1Closed.step_StepFacts SveV1Closed.modelFacts_ForArch
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch
 set_option autoImplicit false
 
 structure PairMem (P : VA → Prop) (s t : State) (m n : Memory) : Prop where
@@ -26,7 +26,7 @@ variable {P : VA → Prop} {k l : LinuxK} {p : RunStep} {s t r a u b : State}
 
 theorem WalkFrame.toMem (f : WalkFrame s t) : WalkFrame s {s with mem := t.mem} :=
   ⟨fun v => IsaWitness.ModelIface.Arch.ArchFacts.Fetch.FetchTransport.Facts.cfgAt_regs_only
-    (hMF := SveV1Closed.modelFacts_ForArch) s _ v rfl,f.reads,f.attrs,f.gp,f.present,f.clean⟩
+    (hMF := IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch) s _ v rfl,f.reads,f.attrs,f.gp,f.present,f.clean⟩
 
 theorem walkOfMem (f : WalkFrame s {s with mem := t.mem})
     (cfg : ∀ v, cfgAt t v = cfgAt s v) : WalkFrame s t :=

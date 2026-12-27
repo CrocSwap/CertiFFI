@@ -24,7 +24,7 @@ namespace CertiFFI.Programs.Signer.Function.Evidence.Release.Export.G4TpiWitness
 open CertiFFI.Card.Rules.Release.Export
 open IsaWitness.Release IsaWitness.Release.Export
 
-attribute [local instance] CertiFFI.Card.Rules.Release.Export.SveV1Closed.step_StepFacts
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts
 
 /-- The witness states differ in `PSTATE.I`. -/
 theorem stI_mask_ne : stI.regs.PSTATE.I ≠ (stK true).regs.PSTATE.I := by

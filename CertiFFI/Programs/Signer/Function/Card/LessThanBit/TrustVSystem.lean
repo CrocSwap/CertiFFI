@@ -20,12 +20,12 @@ structure CardEntryS (base pa pb : BitVec 64) (s : State) : Prop where
     IsaWitness.Release.Export.ReadReadyView.NormalLeaf (seeReset s) (pb + 8 + BitVec.ofNat 64 i)
   walks : FetchBacked base (seeReset s)
   host : HostCfg (seeReset s)
-  chip : CertiFFI.Card.Execution.Assumptions.ChipPremises (seeReset s)
+  chip : IsaWitness.Release.Export.Assumptions.ChipPremises (seeReset s)
   os : IsaWitness.Std.Release.OsMaintainedPremises (seeReset s)
-  run : CertiFFI.Card.Rules.Release.Export.S3RebuildStart.EntryRun (seeReset s)
+  run : IsaWitness.Release.Export.S3RebuildStart.EntryRun (seeReset s)
   cfgScope : IsaWitness.Std.Cycle.Proof.CfgScope (seeReset s)
   emu : ModelEmulatorOff (seeReset s)
-  user : CertiFFI.Card.Rules.Release.Export.CycleKeepsUserOk.userP (seeReset s)
+  user : IsaWitness.Release.Export.CycleKeepsUserOk.userP (seeReset s)
   cfg0 : ∃ (c : Translate.Cfg) (acc : AccessDescriptor), ifetchAcc (seeReset s) = some acc ∧
     Translate.InScope (seeReset s) (seeReset s).regs._PC acc c ∧ c.oaBits < 56
   btypeNext : Register.BTypeNext.get (seeReset s).regs = 0#2

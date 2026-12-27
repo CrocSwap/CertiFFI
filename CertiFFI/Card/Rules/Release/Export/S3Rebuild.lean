@@ -36,6 +36,12 @@ OPEN (named hypotheses of `s3Rebuild`, none a model or chip premise):
 the cycle kept its code bytes (the A-F7 footprint and code outside the store footprint; for
 store-free cycles this is immediate).
 -/
+open IsaWitness.Release.Export.CycleKeepsUser (agree_comp agree_seeReset)
+open IsaWitness.Release.Export.CycleKeepsUserOk (userP)
+open IsaWitness.Release.Export.CycleKeepsUserSplitPL (userPcall)
+open IsaWitness.Release.Export.CycleKeepsUserSplitPT (retryScopePT runScopePT scallPT)
+open IsaWitness.Release.Export.S3Rebuild (Start)
+open IsaWitness.Release.Export.S3RebuildCfg (CfgCarry)
 @[expose] public noncomputable section
 open IsaWitness.Release.Export.FormInventory
 namespace CertiFFI.Card.Rules.Release.Export.BttKeep
@@ -98,7 +104,7 @@ open CertiFFI.Card.Rules.Release.Export.CycleKeepsUserOk
 open CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPL
 open CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPLWitness
 open CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPT
-open CertiFFI.Card.Rules.Release.Export.S3RebuildCfg.CfgCarry
+open IsaWitness.Release.Export.S3RebuildCfg.CfgCarry
 open CertiFFI.Card.Rules.Release.Export.WordRunOfCode
 open CertiFFI.Card.Rules.Release.Instruction.Translation.Scope357
 namespace CertiFFI.Card.Rules.Release.Export.S3Rebuild

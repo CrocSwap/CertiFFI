@@ -5,6 +5,7 @@ public import CertiFFI.Card.Walk.ByteBudget
 /-! Permission and mapping witnesses at a reached state. A mapping can
 change physical pages at any byte. The byte view for a load comes from
 the current snapshot, independently of the permission witnesses. -/
+open IsaWitness.Release.Export.KitMem (InFoot)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Entry.CallSafety.Access
 open CertiFFI.Card.Walk CertiFFI.Card.Walk.Region CertiFFI.Card.Walk.OpStep
@@ -12,7 +13,7 @@ open CertiFFI.Card.Rules.Release.Export KitMem
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Translate IsaWitness.Std.UserView
 open IsaWitness.Release.Export.ReadReadyView (NormalLeaf)
 set_option autoImplicit false
-attribute [local instance] SveV1Closed.step_StepFacts
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts
 
 structure Normal (s : State) (b : BitVec 64) (n : Nat) : Prop where
   low : b.toNat + n ≤ 2 ^ 55

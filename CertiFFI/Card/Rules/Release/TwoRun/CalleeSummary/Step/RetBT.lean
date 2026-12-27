@@ -11,6 +11,7 @@ writes `BTypeNext := 0` (`SvebRet.retRegs`); the quiet profiling calls keep `BTy
 `SvebM1b.ret_gpr_KR`'s, with `__ThisInstr` at the executing state (`SvebM1b.hti_of_s3`) in place of
 the target bound. `SvebM1b.next_btype` does not apply: `RET` writes `BTypeNext`.
 -/
+open IsaWitness.Release.Export.SvebM1b (reachFetchHyp site_mem)
 @[expose] public section
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.UserView
 open IsaWitness.Std.Cycle.Proof CertiFFI.Card.Execution.Proof IsaWitness.Cycle.Proof.S3V2.SeeRetryInv
@@ -107,9 +108,9 @@ theorem ret_btype_K {Q : ∀ {α : Type}, State → Call α → Prop} {V : Prog 
         { sX with regs := Register.SEE.set Forms.Branch.RET.form.seeIndex sX.regs } := eu.1.1.1.1
     have hFr : ExecFrame (Register.SEE.set Forms.Branch.RET.form.seeIndex sX.regs) := eu.1.1.2.1
     have hgcs0 : featureAt (Register.SEE.set Forms.Branch.RET.form.seeIndex sX.regs) .FEAT_GCS =
-        false := CertiFFI.Card.Rules.Release.Export.ExcCallOk.gcsOff
+        false := IsaWitness.Release.Export.ExcCallOk.gcsOff
       (s := { sX with regs := Register.SEE.set Forms.Branch.RET.form.seeIndex sX.regs })
-      (CertiFFI.Card.Rules.Release.Export.ExcCallOk.excCtx_of hSR.off hSR.user hFr)
+      (IsaWitness.Release.Export.ExcCallOk.excCtx_of hSR.off hSR.user hFr)
     have hWK := IsaWitness.Export.RetWriteKeep.stepReady_ret sX Forms.Branch.RET.form.seeIndex
       (IsaWitness.Std.SveV1.sveFetchFrame (reachFetchHyp H) hre H.memCfg).1.1
     have runK : ∀ (d' : DecodedForm inv) (hd' : classify inv w' = some d')
@@ -120,7 +121,7 @@ theorem ret_btype_K {Q : ∀ {α : Type}, State → Call α → Prop} {V : Prog 
       intro d' hd' c' hc'
       obtain ⟨s', hrun, e', m'⟩ := btiShape_run _ _ _ _ (hshape d' hd' c' hc') sX hb0
       have hgcs : IsaWitness.Forms.Impl.Forms.Branch.gcsPushAt s'.regs = false := by
-        rw [e']; exact CertiFFI.Card.Rules.Release.Export.ExcCallOk.gcsPushAtOff hgcs0
+        rw [e']; exact IsaWitness.Release.Export.ExcCallOk.gcsPushAtOff hgcs0
       obtain ⟨t1, hok, u', ⟨-, ub, ut⟩, ht, -⟩ := ret_prog_run_K x.Rn s' hgcs
         (fun st => StepReady st ∧ Register.BTypeNext.get st.regs = 0#2 ∧
           Register.__ThisInstr.get st.regs = Register.__ThisInstr.get sX.regs)

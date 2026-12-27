@@ -4,6 +4,7 @@ public import CertiFFI.Card.Entry.AccessSpan
 
 /-! Recover a recorded store's scope from its functional write permission
 and the data mapping on the same original state. -/
+open IsaWitness.Release.Export.KitMem (Untagged)
 @[expose] public section
 namespace CertiFFI.Card.Entry
 open CertiFFI.Card.Interrupt CertiFFI.Card.Walk.Region CertiFFI.Card.Walk.OpStep

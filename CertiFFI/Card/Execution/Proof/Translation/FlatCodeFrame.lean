@@ -3,6 +3,7 @@ module
 public import CertiFFI.Card.Execution.Assumptions.Premises
 public import IsaWitness.Cycle.Interface.StateFacts
 
+open IsaWitness.Release.Export.Assumptions (ChipPremises)
 @[expose] public noncomputable section
 
 /-! # User Lane L3A (M5/M8): `FlatCodeFrame` — `flatWordAt` frame on 4 PC bytes -/

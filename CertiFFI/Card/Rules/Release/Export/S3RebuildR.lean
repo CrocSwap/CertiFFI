@@ -24,6 +24,9 @@ migration cannot supply that. This file rebuilds S3 at `t` without it:
   faulting start `FaultStart` at `t` (every fetch alternative faults; S3's `.fault` arm).
 -/
 
+open IsaWitness.Release.Export.CycleKeepsUserSplitPL (userPcall)
+open IsaWitness.Release.Export.CycleKeepsUserSplitPT (scallPT)
+open IsaWitness.Release.Export.S3Rebuild (Start)
 @[expose] public noncomputable section
 
 open CertiFFI.Card.Execution.Assumptions
@@ -32,9 +35,9 @@ open CertiFFI.Card.Execution.Memory.Translation.Scope357
 open CertiFFI.Card.Rules.Release.Export.CycleKeepsUserOk
 open CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPL
 open CertiFFI.Card.Rules.Release.Export.S3Rebuild
-open CertiFFI.Card.Rules.Release.Export.S3Rebuild.Start
+open IsaWitness.Release.Export.S3Rebuild.Start
 open CertiFFI.Card.Rules.Release.Export.S3RebuildCfg
-open CertiFFI.Card.Rules.Release.Export.S3RebuildCfg.CfgCarry
+open IsaWitness.Release.Export.S3RebuildCfg.CfgCarry
 open CertiFFI.Card.Rules.Release.Export.WordRunOfCode
 open CertiFFI.Card.Rules.Release.Instruction.Translation.Scope357
 namespace CertiFFI.Card.Rules.Release.Export.S3RebuildR

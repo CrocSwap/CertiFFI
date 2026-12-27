@@ -1,7 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.EntryPlatformHost
-public import CertiFFI.Card.Rules.Release.Export.CycleKeepsUserOkDefs
+public import CertiFFI.Card.Rules.Release.Export.LineCert.Defs
 public import CertiFFI.Card.Bridge.Release.EntryReady
 
 public section
@@ -18,7 +18,7 @@ theorem userAt {s : State} (m : MatchesChipFull gb10 s.regs)
     (hw : Register.NUM_WATCHPOINTS.get s.regs = (debugResources.watchpoints : Int))
     (hc : Register.__num_ctx_breakpoints.get s.regs =
       (debugResources.contextAwareBreakpoints : Int)) :
-    CycleKeepsUserOk.userP (seeReset s) :=
+    IsaWitness.Release.Export.CycleKeepsUserOk.userP (seeReset s) :=
   IsaWitness.Release.Export.EntryUser.initialized s debugResources hb hw hc
     (.inl (entryCore s m).intCfg.2.2.1)
 

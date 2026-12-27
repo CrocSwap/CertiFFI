@@ -10,13 +10,15 @@ of such a call (`AssumedAt`), and what the caller's theorem then says (`EndedLib
 
 A theorem with the premise `AssumedAt` is CONDITIONAL. Nothing here says that the assumption is true of any real library.
 Real library functions copy with vector registers, and nobody has proved their steps. So only the two ends of the call are assumed. -/
+open IsaWitness.Release.Export.KitMem (Untagged)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Entry.CallSafety.Claim.Library
 open CertiFFI.Card.Entry CertiFFI.Card.Entry.CallSafety
 open CertiFFI.Card.Walk CertiFFI.Card.Walk.Region CertiFFI.Card.Walk.OpStep CertiFFI.Card.Walk.CalleeFrame
 open CertiFFI.Card.Rules.Release.Export
 open CertiFFI.Card.Entry.CallSafety.Claim.Memory
-open KitMem (Untagged InFootX)
+open KitMem (InFootX)
+open IsaWitness.Release.Export.KitMem (Untagged)
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.UserView
 open OSWitness.Machine
 open OSWitness.Linux (LinuxK)

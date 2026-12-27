@@ -22,7 +22,7 @@ open CertiFFI.Programs.Signer.Runtime.Seal
 open CertiFFI.Programs.Signer.Runtime.EntryCard
 open CertiFFI.Programs.Signer.Runtime.EntryCard.Interrupted.CtSign.Inside.HandlerRun (landed Runs)
 set_option autoImplicit false
-attribute [local instance] SveV1Closed.step_StepFacts
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts
 set_option maxRecDepth 40000
 set_option maxHeartbeats 1000000
 
@@ -38,13 +38,13 @@ theorem unwritten {v : VA} (low : Apart v) : ¬ TagClosed signer.writes v := by
   have st : (Shared.args.sp0 - 4128#64).toNat = 0x7000dfe0 := by decide +kernel
   unfold Apart at low
   have go : ∀ (b : VA) (n : Nat) (y : VA), v.toNat < b.toNat ∨ b.toNat + n ≤ v.toNat → b.toNat + n < 2^55 →
-      inRange b n y → ¬ KitMem.TagEq v y := by
+      inRange b n y → ¬ IsaWitness.Release.Export.KitMem.TagEq v y := by
     rintro b n _ le fit ⟨j, hj, rfl⟩ tag
-    unfold KitMem.TagEq at tag
-    have clear : ∀ w : VA, w.toNat < 2^55 → KitMem.untag w = w := by
+    unfold IsaWitness.Release.Export.KitMem.TagEq at tag
+    have clear : ∀ w : VA, w.toNat < 2^55 → IsaWitness.Release.Export.KitMem.untag w = w := by
       intro w hw
       apply BitVec.eq_of_toNat_eq
-      unfold KitMem.untag
+      unfold IsaWitness.Release.Export.KitMem.untag
       rw [BitVec.toNat_and, show (0x00ffffffffffffff#64).toNat = 2^56 - 1 from rfl,
         Nat.and_two_pow_sub_one_eq_mod, Nat.mod_eq_of_lt (by omega)]
     have sum : (b + BitVec.ofNat 64 j).toNat = b.toNat + j := by
@@ -90,8 +90,8 @@ theorem reached (r : SysRun signer m (start i) x) (profile : MachineProfile (sta
     (ssbs : x.regs.PSTATE.SSBS = 0#1) (flags : flagsMatch (some f) x) : Reached i f pc x := by
   have a := r.agree
   rw [start_reset] at a
-  exact ⟨CycleKeepsUser.agree_comp a
-    (flip (CycleKeepsUser.agree_seeReset (ls := S3RebuildCfg.rebuildLocs) (by decide +kernel) x)), profile, r.extra, r.vec, at_, dit, ssbs, btype,
+  exact ⟨IsaWitness.Release.Export.CycleKeepsUser.agree_comp a
+    (flip (IsaWitness.Release.Export.CycleKeepsUser.agree_seeReset (ls := S3RebuildCfg.rebuildLocs) (by decide +kernel) x)), profile, r.extra, r.vec, at_, dit, ssbs, btype,
     flags.1, flags.2.1, flags.2.2.1, flags.2.2.2⟩
 
 /-- A real return instruction goes back to this state, and leaves what a program can see. -/

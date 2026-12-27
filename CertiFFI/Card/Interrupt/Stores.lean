@@ -78,10 +78,10 @@ theorem storeEffects {x : BitVec (8 * n)} (sp : SpanAt P v n al) (tables : Table
     obtain ⟨alt,_,p,_,_,_,_,_,mem,_⟩ := post
     intro q hq
     rw [mem,IsaWitness.ModelIface.Arch.ArchFacts.Memory.Internal.StorePair.Facts.storeBytes_eq_range
-      (hMF := CertiFFI.Card.Rules.Release.Export.SveV1Closed.modelFacts_ForArch)]
+      (hMF := IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch)]
     exact insertsPresent (List.range n) p (fun i => x.extractLsb' (8 * i) 8) _ q
       (IsaWitness.ModelIface.Arch.ArchFacts.Memory.Internal.StorePair.Facts.applyUpdate_isSome
-        (hMF := CertiFFI.Card.Rules.Release.Export.SveV1Closed.modelFacts_ForArch) _ _ _ _ hq)
+        (hMF := IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch) _ _ _ _ hq)
   refine ⟨walkOfAction f tables present (fun i hi => ⟨_,sp.lowByte hi,.inr (.inl
     (lane (i := i) hi))⟩),?_⟩
   obtain ⟨alt,chosen,p,_,_,_,ok,_,inside,out⟩ := pairPost_physFrame post

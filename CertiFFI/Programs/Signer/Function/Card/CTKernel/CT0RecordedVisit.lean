@@ -6,6 +6,7 @@ public import CertiFFI.Programs.Signer.Function.Card.CTKernel.CT0PlanDomain
 /-! Recover the user cycles and the label-plan visit at an actual recorded
 position. The cursor and retry evidence justify classifying the raw cycle.
 Repeated visits share the static binding, never the dynamic pre-state. -/
+open IsaWitness.Release.Export.SveV1Closed (I0 arch_ArchFacts_Exception_RestoreAlg arch_ArchFacts_Exception_RestoreCompose arch_ArchFacts_Exception_RestoreComposeMono arch_S3Fetch arch_S3Interrupt missingSysValid modelFacts_ForArch s3V2Top_Facts s3V2Top_Leaves step_S3SyncEnd)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.Card.CTKernel.CT0Recorded
 open CertiFFI.Card.Walk CertiFFI.Card.Walk.Region CertiFFI.Card.Entry
@@ -34,7 +35,7 @@ theorem retiredCycle {p : RunStep} {op : Listing.Op} {d : Nat}
   have r := h.cursor.ready
   obtain ⟨cfg,acc,_,start⟩ := r.start
   have H := start.H
-  rw [← SvebM1b.canon_eq_full I0 hI0] at H
+  rw [← IsaWitness.Release.Export.SvebM1b.canon_eq_full I0 hI0] at H
   by_cases nop : op.single = true
   · obtain ⟨_,_,top,outcome,_⟩ := IsaWitness.Std.Cycle.Proof.s3ClassifiedScopedV2_proved
       (canon := IsaWitness.Forms.Export.Inventory.canon I0 hI0)

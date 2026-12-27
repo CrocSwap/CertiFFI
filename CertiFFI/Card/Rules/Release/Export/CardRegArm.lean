@@ -2,7 +2,7 @@
 module
 public import CertiFFI.Card.Rules.Release.Export.CardCycle
 public import CertiFFI.Card.Rules.Release.Export.SvebRegForm
-public import CertiFFI.Card.Rules.Release.Export.SvebReachFrame
+public import IsaWitness.Release.Export.SvebReachFrame
 /-!
 # IsaWitness.Release.Export.CardRegArm
 
@@ -57,7 +57,7 @@ theorem regArm [IsaWitness.ModelIface.ModelFacts.ForArch]
     refine ⟨t, hrun, ?_⟩
     rw [hregs, hWel]
     show (Register.SEE.get sExec.regs, sExec.regs.PSTATE).2.EL = 0#2
-    rw [(SvebM1b.reach_regs hS4 H reach).2.2]
+    rw [(IsaWitness.Release.Export.SvebM1b.reach_regs hS4 H reach).2.2]
     exact H.ready.el0
   · obtain ⟨t, hrun, _⟩ := SvebM1b.regForm_case_run I hI hcanon f D hdata w hcf see ks
       sites Wr fp x hx hprog d0 hcl0 c0 hc0 sX (hbti sF sX drawn reach)

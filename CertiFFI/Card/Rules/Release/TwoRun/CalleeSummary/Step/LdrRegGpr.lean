@@ -13,6 +13,8 @@ does (`PlannedReadPost`: bytes from the plan, at `X[Rn] + regOff Rm ext sh`, `db
 and sets `X[Rt]` to the value `val` that `hreach` binds to `loadVal` of the read bytes.
 -/
 
+open IsaWitness.Release.Export.KitLoad (plannedReadU_run)
+open IsaWitness.Release.Export.SvebM1b (PlannedReadPost)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.KitLoadReg
 open CertiFFI.Card.Rules.Std.Cycle

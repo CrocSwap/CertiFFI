@@ -23,8 +23,8 @@ open CertiFFI.Card.Interrupt (rawRead Separated)
 open CertiFFI.Card.Walk CertiFFI.Card.Rules.Release.Export
 open CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary
 open IsaWitness.Std.Cycle.Proof.S3V2Surge
-attribute [local instance] SveV1Closed.modelFacts_ForArch SveV1Closed.step_StepFacts
-attribute [local instance] SveV1Closed.arch_ArchFacts_Translate_PropsWalk
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch IsaWitness.Release.Export.SveV1Closed.step_StepFacts
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Translate_PropsWalk
 variable {s t : State} {c : Cfg} {a : Access} {bt : Boot} {v : VA} {p : Nat}
 
 /-- Neither boot permits a mixed device fetch. Every successful
@@ -237,7 +237,7 @@ theorem accessOfResetWalk {F : VA → Prop} (k : Walks (seeReset (stateOf bt)) (
   rw [resetState] at k
   have hop : Step.Hop (seeReset t) t :=
     ⟨⟨rfl,fun _ ne => (ne rfl).elim,fun v c a h =>
-        (S3RebuildMem.takenInv_refl t).2.2.1 v c a ((Leak.AtEL.Irq.cfgAt_seeReset t v).symm.trans h),
+        (IsaWitness.Release.Export.S3RebuildMem.takenInv_refl t).2.2.1 v c a ((Leak.AtEL.Irq.cfgAt_seeReset t v).symm.trans h),
       fun _ h => h⟩,fun v => (Leak.AtEL.Irq.cfgAt_seeReset t v).symm⟩
   exact walkAccess (.snoc k hop)
 

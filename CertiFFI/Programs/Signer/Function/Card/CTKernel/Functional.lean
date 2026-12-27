@@ -41,7 +41,7 @@ namespace Shared
 open OSWitness.Contract OSWitness.Deploy
 open IsaWitness.Std.MemModel IsaWitness.Std.MemModel.Bridge
 open CertiFFI.Card.Interrupt CertiFFI.Card.Rules.Release.Export
-attribute [local instance] SveV1Closed.step_StepFacts
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts
 
 /-- Entry controls, the first nonce invocation and the conditional physical
 inputs all use the same initial state. No returning trace is required. -/

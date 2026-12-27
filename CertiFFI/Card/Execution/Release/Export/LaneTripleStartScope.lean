@@ -9,6 +9,8 @@ import IsaWitness.Release.Export.InstructionFacts.S3V2Wiring
 
 /-! # User Lane L5D (`#373` `LaneTripleStart`): `tripleStart` preserves 357S premises & `CfgScope` -/
 
+open IsaWitness.Release.Export.Assumptions.ChipPremises (aa64el0 census el3SysTrapRes0 gcsEnRes0 implementationParameters intCfg ls64Dep mte4PAuth2 noAArch32Above noMteStoreOnly nonSecure securityEncoding)
+open IsaWitness.Release.Export.Assumptions.RunPremises (aarch64 el0 hacc hnoIllegal hnoReset noResidual noTx seeClean tr)
 @[expose] public noncomputable section
 open CertiFFI.Card.Execution.Assumptions
 open Sail ArmFull ArmFull.Functions

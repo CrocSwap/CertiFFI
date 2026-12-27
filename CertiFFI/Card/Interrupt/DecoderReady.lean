@@ -1,7 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import IsaWitness.Release.Export.TwoRunReachExec
-import CertiFFI.Card.Rules.Release.Export.HostRegime
+import IsaWitness.Release.Export.HostRegime
 
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Interrupt
@@ -75,7 +75,7 @@ theorem decoderReady {s f m : State} {c : Translate.Cfg} {acc : AccessDescriptor
   · simpa only [BrbeRecordsWellFormed,e8,features] using old.brbeRecords
   · simpa only [RmeDependencies,features] using old.rmeDependencies
   · simpa only [Res0WalkWellFormed,features] using old.encoding.res0Walk
-  · exact CertiFFI.Card.Rules.Release.Export.HostRegime.mair_congr old.encoding.mairEncodings feat
+  · exact IsaWitness.Release.Export.HostRegime.mair_congr old.encoding.mairEncodings feat
       (bitEq .SCR_EL3 (by decide +kernel)) (bitEq .HCR_EL2 (by decide +kernel)) scr e9 e10
   · simp [GptConfigWellFormed,frame.ready.2.1]
   · simpa only [RealmEL2,features] using old.encoding.realmEL2

@@ -2,6 +2,7 @@
 module
 public import CertiFFI.Card.Execution.Release.Export.FaultVectorKit
 
+open IsaWitness.Release.Export.Faults (CheckedFaults)
 @[expose] public noncomputable section
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Forms
 open IsaWitness.Forms.Impl IsaWitness.Forms.Impl.SimdControlFacts
@@ -31,50 +32,50 @@ def formsVectorShiftCompare : List Form :=
 
 theorem checkedVectorShiftCompare : CheckedFaults formsVectorShiftCompare := by
   refine
-    CheckedFaults.of_data VectorArithmetic.CmeqZeroScalar.data rfl ?_ <|
-    CheckedFaults.of_data VectorArithmetic.CmgtZeroScalar.data rfl ?_ <|
-    CheckedFaults.of_data VectorArithmetic.CmgtZero.data rfl ?_ <|
-    CheckedFaults.of_data VectorArithmetic.CmleZeroScalar.data rfl ?_ <|
-    CheckedFaults.of_data VectorArithmetic.CmleZero.data rfl ?_ <|
-    CheckedFaults.of_data VectorArithmetic.CmeqRegScalar.data rfl ?_ <|
-    CheckedFaults.of_data VectorArithmetic.CmtstScalar.data rfl ?_ <|
-    CheckedFaults.of_data VectorArithmetic.Cmtst.data rfl ?_ <|
-    CheckedFaults.of_data VectorArithmetic.CmgeRegScalar.data rfl ?_ <|
-    CheckedFaults.of_data VectorArithmetic.CmgeReg.data rfl ?_ <|
-    CheckedFaults.of_data VectorArithmetic.CmgtRegScalar.data rfl ?_ <|
-    CheckedFaults.of_data VectorArithmetic.CmgtReg.data rfl ?_ <|
-    CheckedFaults.of_data VectorArithmetic.CmhiScalar.data rfl ?_ <|
-    CheckedFaults.of_data VectorArithmetic.CmhsScalar.data rfl ?_ <|
-    CheckedFaults.of_data VectorArithmetic.CmltZeroScalar.data rfl ?_ <|
-    CheckedFaults.of_data VectorArithmetic.ShlScalar.data rfl ?_ <|
-    CheckedFaults.of_data VectorArithmetic.SliScalar.data rfl ?_ <|
-    CheckedFaults.of_data VectorArithmetic.SliVector.data rfl ?_ <|
-    CheckedFaults.of_data VectorArithmetic.SriScalar.data rfl ?_ <|
-    CheckedFaults.of_data VectorArithmetic.SriVector.data rfl ?_ <|
-    CheckedFaults.of_data VectorArithmetic.SrshrScalar.data rfl ?_ <|
-    CheckedFaults.of_data VectorArithmetic.SrshrVector.data rfl ?_ <|
-    CheckedFaults.of_data VectorArithmetic.SrsraScalar.data rfl ?_ <|
-    CheckedFaults.of_data VectorArithmetic.SrsraVector.data rfl ?_ <|
-    CheckedFaults.of_data VectorArithmetic.SshrScalar.data rfl ?_ <|
-    CheckedFaults.of_data VectorArithmetic.SshrVector.data rfl ?_ <|
-    CheckedFaults.of_data VectorArithmetic.SsraScalar.data rfl ?_ <|
-    CheckedFaults.of_data VectorArithmetic.SsraVector.data rfl ?_ <|
-    CheckedFaults.of_data VectorArithmetic.UrshrScalar.data rfl ?_ <|
-    CheckedFaults.of_data VectorArithmetic.UrshrVector.data rfl ?_ <|
-    CheckedFaults.of_data VectorArithmetic.UrsraScalar.data rfl ?_ <|
-    CheckedFaults.of_data VectorArithmetic.UrsraVector.data rfl ?_ <|
-    CheckedFaults.of_data VectorArithmetic.UshrScalar.data rfl ?_ <|
-    CheckedFaults.of_data VectorArithmetic.UshrVector.data rfl ?_ <|
-    CheckedFaults.of_data VectorArithmetic.UsraScalar.data rfl ?_ <|
-    CheckedFaults.of_data VectorArithmetic.UsraVector.data rfl ?_ <|
-    CheckedFaults.nil
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data VectorArithmetic.CmeqZeroScalar.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data VectorArithmetic.CmgtZeroScalar.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data VectorArithmetic.CmgtZero.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data VectorArithmetic.CmleZeroScalar.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data VectorArithmetic.CmleZero.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data VectorArithmetic.CmeqRegScalar.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data VectorArithmetic.CmtstScalar.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data VectorArithmetic.Cmtst.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data VectorArithmetic.CmgeRegScalar.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data VectorArithmetic.CmgeReg.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data VectorArithmetic.CmgtRegScalar.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data VectorArithmetic.CmgtReg.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data VectorArithmetic.CmhiScalar.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data VectorArithmetic.CmhsScalar.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data VectorArithmetic.CmltZeroScalar.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data VectorArithmetic.ShlScalar.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data VectorArithmetic.SliScalar.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data VectorArithmetic.SliVector.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data VectorArithmetic.SriScalar.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data VectorArithmetic.SriVector.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data VectorArithmetic.SrshrScalar.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data VectorArithmetic.SrshrVector.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data VectorArithmetic.SrsraScalar.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data VectorArithmetic.SrsraVector.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data VectorArithmetic.SshrScalar.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data VectorArithmetic.SshrVector.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data VectorArithmetic.SsraScalar.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data VectorArithmetic.SsraVector.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data VectorArithmetic.UrshrScalar.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data VectorArithmetic.UrshrVector.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data VectorArithmetic.UrsraScalar.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data VectorArithmetic.UrsraVector.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data VectorArithmetic.UshrScalar.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data VectorArithmetic.UshrVector.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data VectorArithmetic.UsraScalar.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data VectorArithmetic.UsraVector.data rfl ?_ <|
+    IsaWitness.Release.Export.Faults.CheckedFaults.nil
   all_goals
     refine ⟨by decide +kernel, ?_⟩
-    first | apply FaultOrder.cases | apply FaultOrder.fieldCases
+    first | apply IsaWitness.Release.Export.Faults.FaultOrder.cases | apply CertiFFI.Card.Execution.Release.Export.Faults.FaultOrder.fieldCases
     intro x
     first
-    | apply FaultOrder.pairSpec
-    | apply FaultOrder.vector
-    | exact FaultOrder.guarded (FaultOrder.vector _ _ _) FaultOrder.fail
+    | apply CertiFFI.Card.Execution.Release.Export.Faults.FaultOrder.pairSpec
+    | apply IsaWitness.Release.Export.Faults.FaultOrder.vector
+    | exact CertiFFI.Card.Execution.Release.Export.Faults.FaultOrder.guarded (IsaWitness.Release.Export.Faults.FaultOrder.vector _ _ _) IsaWitness.Release.Export.Faults.FaultOrder.fail
 
 end CertiFFI.Card.Execution.Release.Export.Faults

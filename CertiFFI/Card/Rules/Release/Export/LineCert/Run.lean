@@ -12,6 +12,9 @@ half (`hregs`, from the per-word step lemmas), the last step (`hlast`), the rebu
 (`hav`, `hw`, `hN`, `hS`), the arms (`harm`, `hnr`) and that the oracle `Q` is kept.
 `line_run_all` is the universal companion (`Line.line_all`, `Line.line_prefix`).
 -/
+open IsaWitness.Release.Export.CycleKeepsUserSplitPL (userPcall)
+open IsaWitness.Release.Export.CycleKeepsUserSplitPT (scallPT)
+open IsaWitness.Release.Export.S3Rebuild (Start)
 @[expose] public section
 open CertiFFI.Card.Rules.Release.Export.CardCycle
 open CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPL

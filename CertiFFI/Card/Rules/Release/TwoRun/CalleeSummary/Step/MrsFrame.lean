@@ -10,6 +10,8 @@ public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.Mrs
 import IsaWitness.Release.Export.UserSveReached
 /-! Exact frame at the end of a TPIDR_EL0 cycle. The system call kind covers
 writes as well as reads, so the proof uses the decoded instruction's effect directly. -/
+open IsaWitness.Release.Export.CycleKeepsUser (agree_comp seeSet_restore)
+open IsaWitness.Release.Export.SvebM1b (reachFetchHyp)
 @[expose] public noncomputable section
 open Sail ArmFull IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof
 open IsaWitness.Std.UserView IsaWitness.Release.Export CertiFFI.Card.Rules.Release.Export.SvebM1b

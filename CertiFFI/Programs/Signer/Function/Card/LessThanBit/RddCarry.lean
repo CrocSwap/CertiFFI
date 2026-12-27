@@ -14,6 +14,9 @@ crossing LDP sets the first page's access flag and faults on the second page.
 None of these steps needs the next word or its data to be resident.
 -/
 
+open IsaWitness.Release.Export.CycleKeepsUserSplitPL (userPcall)
+open IsaWitness.Release.Export.CycleKeepsUserSplitPT (scallPT)
+open IsaWitness.Release.Export.S3Rebuild (Start)
 @[expose] public section
 namespace CertiFFI.Programs.Signer.Function.Card.LessThanBit
 open Sail ArmFull IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle

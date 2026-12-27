@@ -10,8 +10,8 @@ public section
 namespace CertiFFI.Card.Interrupt.EarlyControls
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.UserView IsaWitness.ModelIface.Model
 open CertiFFI.Card.Rules.Release.Export
-attribute [local instance] SveV1Closed.modelFacts_ForArch SveV1Closed.arch_ArchFacts_Translate
-  SveV1Closed.step_S3ExecChain SveV1Closed.step_S3MemHelpers
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Translate
+  IsaWitness.Release.Export.SveV1Closed.step_S3ExecChain IsaWitness.Release.Export.SveV1Closed.step_S3MemHelpers
 set_option autoImplicit false
 
 /-- Rebuild the descriptor at the actual PC, including after a remap.

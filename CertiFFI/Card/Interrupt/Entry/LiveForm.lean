@@ -17,7 +17,7 @@ open OSWitness.Machine OSWitness.Linux
 open IsaWitness.Std IsaWitness.Std.Translate IsaWitness.ModelIface.Model
 open IsaWitness.Release.Export.FaultProjection
 open CertiFFI.Card.Rules.Release.Export
-attribute [local instance] SveV1Closed.step_StepFacts SveV1Closed.modelFacts_ForArch
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch
 set_option autoImplicit false
 set_option maxRecDepth 40000
 set_option maxHeartbeats 2000000
@@ -28,13 +28,13 @@ open IsaWitness.Chip IsaWitness.Release.Export.TwoRunReachExec
 open ArmFull ArmFull.Functions OSWitness.Standard
 open CertiFFI.Card.Rules.Release.Export.KitMem (TagClosed)
 open IsaWitness.Std.Cycle.Proof
-attribute [local instance] SveV1Closed.modelFacts_Model_EndOfDecode
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_Model_EndOfDecode
 attribute [local instance] CertiFFI.Card.Interrupt.userEntryFlags CertiFFI.Card.Interrupt.userEntryVlow
 
 open IsaWitness.Release.Export.TwoRunMachineTop
 variable {P : VA → Prop} {k : LinuxK} {p : RunStep} {w : BitVec 32}
   {entry : State} {tid : Nat}
-attribute [local instance] SveV1Closed.step_S3SyncEnd
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_S3SyncEnd
 
 /-- The step theorem for a reference with any BTYPE that its page accepts. -/
 theorem liveOpenForm (ev : OpenEvidence P p w) (row : FullResidue entry P p w)
@@ -104,7 +104,7 @@ theorem liveOpenSystemForm {code : CertiFFI.Card.Walk.Text}
     cur.ready.endedOfSuccess ?_ ref.cycle ref.elPost⟩
   obtain ⟨op,rfl⟩ := word
   obtain ⟨_,_,_,start⟩ := cur.ready.start
-  have fetch := SvebM1b.reachFetchHyp start.H
+  have fetch := IsaWitness.Release.Export.SvebM1b.reachFetchHyp start.H
   intro f a drawn reach
   have pass : CertiFFI.Card.Walk.Unfaulted a.regs := by
     exact passOfReach cur.bt (reachFrame fetch reach)

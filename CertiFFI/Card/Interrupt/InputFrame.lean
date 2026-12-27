@@ -14,7 +14,7 @@ open IsaWitness.Std.UserView (fetchAccess)
 open IsaWitness.Release.Export.TwoRunReachExec
 open CertiFFI.Card.Rules.Release.Export
 open CertiFFI.Card.Rules.Release.Export.KitMem (TagClosed)
-attribute [local instance] SveV1Closed.step_StepFacts
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts
 set_option autoImplicit false
 
 def Tables (s : State) : Prop :=
@@ -64,7 +64,7 @@ theorem inputOfFetch {c : Cfg} (h : ReachFrame (resetSeeV42 s) t c)
   · intro q hq
     rw [upd.bytes]
     exact IsaWitness.ModelIface.Arch.ArchFacts.Memory.Internal.StorePair.Facts.applyUpdate_isSome
-      (hMF := SveV1Closed.modelFacts_ForArch) _ _ _ _ hq
+      (hMF := IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch) _ _ _ _ hq
   · intro v c' hc
     obtain ⟨valid,memory⟩ := upd.valid hc
     exact ⟨_,valid,fun _ d _ i _ => congrFun memory (d + i)⟩

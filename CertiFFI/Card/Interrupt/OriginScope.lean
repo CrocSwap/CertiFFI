@@ -20,7 +20,7 @@ open IsaWitness.Std.MemModel.Bridge.WalkDisj.Origins
 open IsaWitness.ModelIface.Model
 open CertiFFI.Card.Rules.Release.Export
 open ArmFull ArmFull.Functions
-attribute [local instance] SveV1Closed.modelFacts_ForArch SveV1Closed.step_StepFacts
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch IsaWitness.Release.Export.SveV1Closed.step_StepFacts
 set_option autoImplicit false
 set_option maxRecDepth 40000
 

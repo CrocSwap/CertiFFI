@@ -39,8 +39,8 @@ set_option linter.unusedSectionVars false
 set_option autoImplicit false
 
 private theorem baseVal_ne {Rn : BitVec 5} (hRn : Rn.toNat ≠ 31) (r : Regs) :
-    KitLdpPost.baseVal Rn r = IsaWitness.Forms.Impl.Forms.AddSubShift.rd64 Rn r := by
-  unfold KitLdpPost.baseVal
+    IsaWitness.Release.Export.KitLdpPost.baseVal Rn r = IsaWitness.Forms.Impl.Forms.AddSubShift.rd64 Rn r := by
+  unfold IsaWitness.Release.Export.KitLdpPost.baseVal
   split
   · exact absurd ‹_› hRn
   · rfl

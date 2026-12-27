@@ -2,6 +2,13 @@
 module
 public import CertiFFI.Programs.Signer.Function.Card.CTKernel.CT0ScIsZeroCert
 public import CertiFFI.Card.Walk.CallFrames
+open IsaWitness.Release.Export.CycleKeepsUserSplitPL (userPcall)
+open IsaWitness.Release.Export.CycleKeepsUserSplitPT (callOkUnder_scallPT hk_exc scallPT)
+open IsaWitness.Release.Export.ExcCallOk (ExcCtx excCallOk_bti excCtx_of)
+open IsaWitness.Release.Export.GcsCallsPT (gcsPopPT_user gcsPushPT_user profilePT_user)
+open IsaWitness.Release.Export.ProfileCallOk (profileWs)
+open IsaWitness.Release.Export.SvebM1b (formAvoidsOkPL_of_checkL form_mem_filter writesOkL)
+open IsaWitness.Release.Export.Walk (candidates)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.Card.CTKernel.CT0ScIsZero
 open CertiFFI.Card.Walk CertiFFI.Card.Rules.Release.Export
@@ -10,18 +17,18 @@ open IsaWitness.Std.Cycle.InstrFrame IsaWitness.ModelIface.Model
 open CertiFFI.Programs.Signer.Function.Card.LessThanBit.CT0CenLocs
 open CycleKeepsUserOk CycleKeepsUserSplitPL CycleKeepsUserSplitPT S3RebuildCfg S3Rebuild SvebM1b
 open IsaWitness.Release.Export.FormInventory (fullInventory)
-open ProfileCallOk MemReadCallOk
+open IsaWitness.Release.Export.ProfileCallOk MemReadCallOk
 set_option maxRecDepth 40000
 set_option maxHeartbeats 4000000
-attribute [local instance] SveV1Closed.modelFacts_ForArch SveV1Closed.step_StepFacts
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch IsaWitness.Release.Export.SveV1Closed.step_StepFacts
 
 def regList := rebuildAvoid ++ (walkLocs ++ g4Locs)
 def memList := rebuildAvoid ++ walkLocs
 
 open GcsCallsPT ExcCallOk IsaWitness.Std.Mem.CallFootprintOk
-attribute [local instance] SveV1Closed.missingSysValid SveV1Closed.s3V2Top_Facts
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.missingSysValid IsaWitness.Release.Export.SveV1Closed.s3V2Top_Facts
 attribute [local instance] IsaWitness.Release.Export.FormInventory.formsOpen
-attribute [local instance] SveV1Closed.arch_S3ProfileOff
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_S3ProfileOff
 
 private theorem profileSafe : ∀ y ∈ profileWs, ∀ l ∈ regList, y.overlaps l = false := by
   decide +kernel

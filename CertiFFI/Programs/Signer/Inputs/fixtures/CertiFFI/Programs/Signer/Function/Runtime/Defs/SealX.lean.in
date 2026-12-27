@@ -82,8 +82,8 @@ structure Arch (a : Input) (r : LaunchRecord) (s : State) : Prop where
   controls : IsaWitness.Release.EntryScopeFields s
   host : HostCfg (seeReset s)
   os : IsaWitness.Std.Release.OsMaintainedPremises (seeReset s)
-  run : CertiFFI.Card.Rules.Release.Export.S3RebuildStart.EntryRun (seeReset s)
-  user : CertiFFI.Card.Rules.Release.Export.CycleKeepsUserOk.userP (seeReset s)
+  run : IsaWitness.Release.Export.S3RebuildStart.EntryRun (seeReset s)
+  user : IsaWitness.Release.Export.CycleKeepsUserOk.userP (seeReset s)
   cfg : ∃ c acc, IsaWitness.Std.UserView.ifetchAcc (seeReset s) = some acc ∧
     IsaWitness.Std.Translate.InScope (seeReset s) s.regs._PC acc c ∧ c.oaBits < 56
   reads : IsaWitness.Cycle.Proof.User.Translation.ReadDescDisjoint (seeReset s)

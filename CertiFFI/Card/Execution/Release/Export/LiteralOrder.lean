@@ -2,6 +2,7 @@
 module
 public import CertiFFI.Card.Execution.Release.Export.SingleFaultOrder
 public import CertiFFI.Card.Execution.Release.Export.CheckedTable
+open IsaWitness.Release.Export.Faults (FaultOrder)
 @[expose] public noncomputable section
 open IsaWitness
 open IsaWitness.Release.Export.FormInventory

@@ -2,6 +2,8 @@
 module
 public import CertiFFI.Card.Execution.Release.Export.CheckedTable
 
+open IsaWitness.Release.Export.Access (FpEntry TrapProjection)
+open IsaWitness.Release.Export.Faults (DirectEntryProjection ErrorCallQ simpleKinds)
 @[expose] public noncomputable section
 open IsaWitness.Release.Export.FormInventory
 open IsaWitness.ModelIface.Model
@@ -31,7 +33,7 @@ variable {real : Type} [SailReal real] [SailReal.Laws real]
 include H reach form args entry
 
 theorem static_exit
-    (simple : Effects.ErrorCalls @ErrorCallQ (censusWritesFp d.witness) simpleKinds x @PartTakenTerm)
+    (simple : IsaWitness.Release.Export.Proof.Effects.ErrorCalls @ErrorCallQ (censusWritesFp d.witness) simpleKinds x @PartTakenTerm)
     (mem : d.form ∈ formsFaultFamilies ∨ d.form ∈ integerForms) :
     FormExitFP (cs.prog real d.fields) x r := by
   apply ExactFormExit.fp
@@ -41,7 +43,7 @@ theorem static_exit
 
 def ProfileCalls (W : Footprint) (r : State) : Prop :=
   ∀ ks : List CallKind, (∀ k ∈ ks, k ∉ censusExcludedCalls) → CallKind.takeException ∉ ks →
-    Effects.ErrorCalls @ErrorCallQ W ks r @PartTakenTerm
+    IsaWitness.Release.Export.Proof.Effects.ErrorCalls @ErrorCallQ W ks r @PartTakenTerm
 
 theorem profile_exit
     (calls : ProfileCalls (censusWritesFp d.witness) r)
@@ -62,7 +64,7 @@ theorem census_exit
 /-- Specialize the computed form partition at the decoded witness. Remaining groups
 are identified by membership, so callers can dispatch them separately. -/
 theorem partition_exit [FpEntry]
-    (simple : Effects.ErrorCalls @ErrorCallQ (censusWritesFp d.witness) simpleKinds x @PartTakenTerm)
+    (simple : IsaWitness.Release.Export.Proof.Effects.ErrorCalls @ErrorCallQ (censusWritesFp d.witness) simpleKinds x @PartTakenTerm)
     (calls : ProfileCalls (censusWritesFp d.witness) r) (tr : TrapProjection)
     (sys : d.form ∉ residualOther) (st : d.form ∉ IsaWitness.Cycle.Proof.User.Lanes.formsStructureLoads)
       :

@@ -2,6 +2,8 @@
 module
 public import CertiFFI.Card.Execution.Release.Export.SimdFixedExit
 
+open IsaWitness.Release.Export.Access (AccessExit CheckedAccess FpEntry TrapProjection)
+open IsaWitness.Release.Export.Access.AccessExit (closed)
 @[expose] public noncomputable section
 open IsaWitness.Release.Export.UserAccess
 open IsaWitness.Std IsaWitness.ModelIface.Model
@@ -31,7 +33,7 @@ theorem AccessExit.scaledFromFixed (tr : TrapProjection) {W : Footprint} {x : St
     [SailReal real] [SailReal.Laws real]
     (bti vector wide unsigned : Bool) (d n : Fin 32) (hi : BitVec 4) (lo : BitVec 3) :
     AccessExit W x (SimdScaledFromFixed.converted real bti vector wide unsigned d n hi lo) := by
-  have bad : AccessExit W x (SimdScaledFromFixed.reject bti) := eodW tr bti AccessExit.undefined
+  have bad : AccessExit W x (SimdScaledFromFixed.reject bti) := eodW tr bti IsaWitness.Release.Export.Access.AccessExit.undefined
   have width (fmt : Format) (f : SimdFromFixed.Fraction fmt) :
       AccessExit W x (SimdScaledFromFixed.byFormat real bti vector wide unsigned d n fmt f) := by
     cases vector <;> cases fmt <;> cases wide <;>
@@ -49,7 +51,7 @@ theorem AccessExit.scaledToFixed (tr : TrapProjection) {W : Footprint} {x : Stat
     [SailReal real] [SailReal.Laws real]
     (bti vector wide unsigned : Bool) (d n : Fin 32) (hi : BitVec 4) (lo : BitVec 3) :
     AccessExit W x (SimdScaledToFixed.converted real bti vector wide unsigned d n hi lo) := by
-  have bad : AccessExit W x (SimdScaledToFixed.reject bti) := eodW tr bti AccessExit.undefined
+  have bad : AccessExit W x (SimdScaledToFixed.reject bti) := eodW tr bti IsaWitness.Release.Export.Access.AccessExit.undefined
   have width (fmt : Format) (f : SimdToFixed.Fraction fmt) :
       AccessExit W x (SimdScaledToFixed.byFormat real bti vector wide unsigned d n fmt f) := by
     cases vector <;> cases fmt <;> cases wide <;>
@@ -72,54 +74,54 @@ def formsSimdScaled : List Form :=
 theorem checkedSimdScaled [RestoreComposeMono.Facts] (tr : TrapProjection) :
     CheckedAccess formsSimdScaled := by
   refine
-    CheckedAccess.realCons SimdScaledFromFixed.ScvtfScalar.data rfl
+    CertiFFI.Card.Execution.Release.Export.Access.CheckedAccess.realCons SimdScaledFromFixed.ScvtfScalar.data rfl
         SimdScaledFromFixed.ScvtfScalar.body rfl ?_ <|
-    CheckedAccess.realCons SimdScaledFromFixed.ScvtfVector.data rfl
+    CertiFFI.Card.Execution.Release.Export.Access.CheckedAccess.realCons SimdScaledFromFixed.ScvtfVector.data rfl
         SimdScaledFromFixed.ScvtfVector.body rfl ?_ <|
-    CheckedAccess.realCons SimdScaledFromFixed.UcvtfScalar.data rfl
+    CertiFFI.Card.Execution.Release.Export.Access.CheckedAccess.realCons SimdScaledFromFixed.UcvtfScalar.data rfl
         SimdScaledFromFixed.UcvtfScalar.body rfl ?_ <|
-    CheckedAccess.realCons SimdScaledFromFixed.UcvtfVector.data rfl
+    CertiFFI.Card.Execution.Release.Export.Access.CheckedAccess.realCons SimdScaledFromFixed.UcvtfVector.data rfl
         SimdScaledFromFixed.UcvtfVector.body rfl ?_ <|
-    CheckedAccess.realCons SimdScaledToFixed.FcvtzsScalar.data rfl
+    CertiFFI.Card.Execution.Release.Export.Access.CheckedAccess.realCons SimdScaledToFixed.FcvtzsScalar.data rfl
         SimdScaledToFixed.FcvtzsScalar.body rfl ?_ <|
-    CheckedAccess.realCons SimdScaledToFixed.FcvtzsVector.data rfl
+    CertiFFI.Card.Execution.Release.Export.Access.CheckedAccess.realCons SimdScaledToFixed.FcvtzsVector.data rfl
         SimdScaledToFixed.FcvtzsVector.body rfl ?_ <|
-    CheckedAccess.realCons SimdScaledToFixed.FcvtzuScalar.data rfl
+    CertiFFI.Card.Execution.Release.Export.Access.CheckedAccess.realCons SimdScaledToFixed.FcvtzuScalar.data rfl
         SimdScaledToFixed.FcvtzuScalar.body rfl ?_ <|
-    CheckedAccess.realCons SimdScaledToFixed.FcvtzuVector.data rfl
+    CertiFFI.Card.Execution.Release.Export.Access.CheckedAccess.realCons SimdScaledToFixed.FcvtzuVector.data rfl
         SimdScaledToFixed.FcvtzuVector.body rfl ?_ <|
-    CheckedAccess.nil
+    IsaWitness.Release.Export.Access.CheckedAccess.nil
   · intro W x R _ _ b v
     unfold SimdScaledFromFixed.ScvtfScalar.body
     erw [Impl.Case.ofLawful_prog]
-    apply AccessExit.scaledFromFixed tr
+    apply CertiFFI.Card.Execution.Release.Export.Access.AccessExit.scaledFromFixed tr
   · intro W x R _ _ b v
     unfold SimdScaledFromFixed.ScvtfVector.body
     erw [Impl.Case.ofLawful_prog]
-    apply AccessExit.scaledFromFixed tr
+    apply CertiFFI.Card.Execution.Release.Export.Access.AccessExit.scaledFromFixed tr
   · intro W x R _ _ b v
     unfold SimdScaledFromFixed.UcvtfScalar.body
     erw [Impl.Case.ofLawful_prog]
-    apply AccessExit.scaledFromFixed tr
+    apply CertiFFI.Card.Execution.Release.Export.Access.AccessExit.scaledFromFixed tr
   · intro W x R _ _ b v
     unfold SimdScaledFromFixed.UcvtfVector.body
     erw [Impl.Case.ofLawful_prog]
-    apply AccessExit.scaledFromFixed tr
+    apply CertiFFI.Card.Execution.Release.Export.Access.AccessExit.scaledFromFixed tr
   · intro W x R _ _ b v
     unfold SimdScaledToFixed.FcvtzsScalar.body
     erw [Impl.Case.ofLawful_prog]
-    apply AccessExit.scaledToFixed tr
+    apply CertiFFI.Card.Execution.Release.Export.Access.AccessExit.scaledToFixed tr
   · intro W x R _ _ b v
     unfold SimdScaledToFixed.FcvtzsVector.body
     erw [Impl.Case.ofLawful_prog]
-    apply AccessExit.scaledToFixed tr
+    apply CertiFFI.Card.Execution.Release.Export.Access.AccessExit.scaledToFixed tr
   · intro W x R _ _ b v
     unfold SimdScaledToFixed.FcvtzuScalar.body
     erw [Impl.Case.ofLawful_prog]
-    apply AccessExit.scaledToFixed tr
+    apply CertiFFI.Card.Execution.Release.Export.Access.AccessExit.scaledToFixed tr
   · intro W x R _ _ b v
     unfold SimdScaledToFixed.FcvtzuVector.body
     erw [Impl.Case.ofLawful_prog]
-    apply AccessExit.scaledToFixed tr
+    apply CertiFFI.Card.Execution.Release.Export.Access.AccessExit.scaledToFixed tr
 
 end CertiFFI.Card.Execution.Release.Export.Access

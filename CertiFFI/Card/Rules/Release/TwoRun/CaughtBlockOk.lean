@@ -91,8 +91,8 @@ theorem userMid_ok {S : SLab} (w : BitVec 32) {u : State}
     (hpmu : QuietChoicePair S (PMUEvent PMU_EVENT_INST_SPEC))
     (hsinvM : ∀ (v : State) (c : BitVec 4), S.sinv v → S.sinv (midState w v c))
     (hu : SLow S u u) : ∃ u', userMid .__A64 w u = .ok () u' := by
-  haveI := CertiFFI.Card.Rules.Release.Export.SveV1Closed.modelFacts_ForArch
-  haveI := CertiFFI.Card.Rules.Release.Export.SveV1Closed.arch_ArchFacts_Debug_Off_Pmu
+  haveI := IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch
+  haveI := IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Debug_Off_Pmu
   rw [userMid_run' w u (hemu u hu.2.1)]
   obtain ⟨v, hv, -⟩ := IsaWitness.Std.Debug.Off.pmu_quiet u (hoff u hu.2.1) (huser u hu.2.1)
     PMU_EVENT_INST_SPEC

@@ -14,7 +14,7 @@ open IsaWitness.Std IsaWitness.Std.Translate IsaWitness.Std.Release IsaWitness.M
 open CertiFFI.Card.Execution.Memory.Translation IsaWitness.Std.Leak IsaWitness.ModelIface.Step.Leak.L3A.Mapped
 open IsaWitness.ModelIface.Arch.L3A.Chain IsaWitness.Std.Cycle IsaWitness.Std.UserView
 open Sail ArmFull ArmFull.Functions
-attribute [local instance] CertiFFI.Card.Rules.Release.Export.SveV1Closed.modelFacts_ForArch
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch
 set_option maxRecDepth 20000
 set_option maxHeartbeats 3000000
 private def isSomeNS : Option SecurityState → Bool

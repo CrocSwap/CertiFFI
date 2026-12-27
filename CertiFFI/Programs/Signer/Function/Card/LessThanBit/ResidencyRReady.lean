@@ -52,7 +52,7 @@ def ReadySys (k : Nat) (u : State) : Prop :=
     (∀ w' sF, __FetchInstr u.regs._PC u = .ok (.__A64, w') sF → w' = words k) ∧
     u.regs.PSTATE.EL = 0#2 ∧
     S3RetryScope real @LandScopeQ357S inv u ∧ CycleReadyKept u ∧
-    CertiFFI.Card.Rules.Release.Export.CycleKeepsUserOk.userP u ∧ u.regs._PC.toNat % 4 = 0 ∧
+    IsaWitness.Release.Export.CycleKeepsUserOk.userP u ∧ u.regs._PC.toNat % 4 = 0 ∧
     Register.BTypeNext.get u.regs = 0#2 ∧
     (∀ c, Translate.cfgAt u u.regs._PC = some c → c.oaBits < 56) ∧
     u.regs.PSTATE.BTYPE = 0#2

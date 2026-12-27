@@ -20,7 +20,7 @@ public import CertiFFI.Card.Bridge.Release.Export.SveV1.Step
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Runtime.SealWitness.Path.Probe
 set_option autoImplicit false
-open CertiFFI.Card.Execution.Assumptions
+open CertiFFI.Card.Execution.Assumptions IsaWitness.Release.Export.Assumptions
 open CertiFFI.Card.Tests.State
 open CertiFFI.Card.Rules.Release.Export
 open IsaWitness.Release IsaWitness.Release.Export
@@ -30,10 +30,10 @@ open IsaWitness.ModelIface.Arch.L3A.Chain IsaWitness.Std.Cycle IsaWitness.Std.Us
 open Sail ArmFull ArmFull.Functions
 open IsaWitness.Std.Regime IsaWitness.Std.Cycle.Proof IsaWitness.ModelIface.Step.S3DcVa
 open IsaWitness.Release.Export.CodeFetchView
-open CertiFFI.Card.Rules.Release.Export.CodeFetchView CertiFFI.Card.Rules.Release.Export.S3Rebuild
+open CertiFFI.Card.Rules.Release.Export.CodeFetchView CertiFFI.Card.Rules.Release.Export.S3Rebuild IsaWitness.Release.Export.S3Rebuild
 open CertiFFI.Card.Rules.Release.Export.S3RebuildStart
 open IsaWitness.Std.Cycle.Proof
-open IsaWitness.Std.Cycle.Proof CertiFFI.Card.Rules.Release.Export.CycleKeepsUserOk
+open IsaWitness.Std.Cycle.Proof CertiFFI.Card.Rules.Release.Export.CycleKeepsUserOk IsaWitness.Release.Export.CycleKeepsUserOk
 open IsaWitness.Std.Cycle IsaWitness.Std.UserView
 
 
@@ -350,11 +350,11 @@ theorem bttNotReset : IsaWitness.Std.UserView.BttNotReset stP.regs := by
   rw [e] at h
   cases h
 
-theorem entryRun : CertiFFI.Card.Rules.Release.Export.S3RebuildStart.EntryRun stP :=
+theorem entryRun : IsaWitness.Release.Export.S3RebuildStart.EntryRun stP :=
   ⟨el, by decide +kernel, by decide +kernel, by decide +kernel, bttNotReset, il⟩
 
-theorem userP : CertiFFI.Card.Rules.Release.Export.CycleKeepsUserOk.userP stP := by
-  unfold CertiFFI.Card.Rules.Release.Export.CycleKeepsUserOk.userP; decide +kernel
+theorem userP : IsaWitness.Release.Export.CycleKeepsUserOk.userP stP := by
+  unfold IsaWitness.Release.Export.CycleKeepsUserOk.userP; decide +kernel
 
 theorem emu : ModelEmulatorOff stP := by unfold ModelEmulatorOff; decide +kernel
 
@@ -464,7 +464,7 @@ end B
 section S
 set_option maxRecDepth 20000
 set_option maxHeartbeats 4000000
-open IsaWitness.Std.Cycle.Proof CertiFFI.Card.Rules.Release.Export.CycleKeepsUserOk
+open IsaWitness.Std.Cycle.Proof CertiFFI.Card.Rules.Release.Export.CycleKeepsUserOk IsaWitness.Release.Export.CycleKeepsUserOk
 
 /-- The `STP pre-index` word's per-word facts at `stP`. -/
 theorem next_store : NextWordFacts IsaWitness.Release.Export.FormInventory.fullInventory stP

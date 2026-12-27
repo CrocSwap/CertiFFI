@@ -16,6 +16,8 @@ write at `baseVal Rn + off`, PC + 4, GPRs unchanged), `storeU_memB`. the example
 `str x?, [sp, #imm]`.
 -/
 
+open IsaWitness.Release.Export.KitLoad (bumps_run)
+open IsaWitness.Release.Export.SvebM1b (run_bump run_choose run_peek run_setRegs run_skip run_test)
 @[expose] public noncomputable section
 open CertiFFI.Card.Rules.Release.Export.KitLdpPost
 open CertiFFI.Card.Rules.Release.Export.KitLoad
@@ -46,7 +48,7 @@ theorem storeU_runB (dsz : Nat) (Rn Rt : BitVec 5) (off : BitVec 64)
   obtain ⟨s4, h4, r4, m4⟩ := run_skip IsaWitness.Forms.Impl.Mem.accSites s3
   have e4 : s4.regs = s.regs := by rw [r4, r3, r2, r1]
   have f4 : s4.mem = s.mem := by rw [m4, m3, m2, m1]
-  obtain ⟨s5, h5, r5, m5⟩ := KitLdpPost.run_baseProg Rn s4 (fun h => by rw [e4]; exact hsp h)
+  obtain ⟨s5, h5, r5, m5⟩ := IsaWitness.Release.Export.KitLdpPost.run_baseProg Rn s4 (fun h => by rw [e4]; exact hsp h)
   obtain ⟨t1, hc, hP⟩ := hcall s5 D (r5.trans e4) (m5.trans f4)
   refine ⟨s5, t1, { t1 with regs := storeRegs t1.regs }, r5.trans e4, m5.trans f4, hP, ?_, rfl,
     rfl⟩
@@ -324,7 +326,7 @@ theorem storeU_gprB
       (cs.prog real d.fields).run sExec = .ok () sMid →
       ∀ l : Loc, (∀ y ∈ InstrFrame.endFp, y.overlaps l = false) → Agree [l] sMid.regs t.regs) :
     ∃ (st t1 : State),
-      PlannedWritePost st (KitLdpPost.baseVal Rn s.regs + off)
+      PlannedWritePost st (IsaWitness.Release.Export.KitLdpPost.baseVal Rn s.regs + off)
         (IsaWitness.Forms.Impl.LdstKit.dbytes dsz)
         (Sail.BitVec.castWidth (IsaWitness.Forms.Impl.LdstKit.storeData dsz Rt s.regs)) t1 ∧
       t.mem = t1.mem ∧ t.regs._PC = s.regs._PC + 4#64 ∧ t.regs.gpr = s.regs.gpr := by
@@ -346,7 +348,7 @@ theorem storeU_gprB
   have hsg : st.regs.gpr = s.regs.gpr := by rw [est, see_gpr, hg]
   have hspE : sExec.regs.SP_EL0 = s.regs.SP_EL0 := by
     simpa [projRegs] using congrArg UserRegs.sp hp
-  have hrn : storeVAB Rn off st.regs = KitLdpPost.baseVal Rn s.regs + off := by
+  have hrn : storeVAB Rn off st.regs = IsaWitness.Release.Export.KitLdpPost.baseVal Rn s.regs + off := by
     unfold storeVAB
     rw [est, KitLdpPost.baseVal_see, KitLdpPost.baseVal_congr _ hg hspE]
   refine ⟨st, t1, ?_, hmt, hpc, ?_⟩

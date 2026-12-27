@@ -12,6 +12,7 @@ public import CertiFFI.Card.Rules.Release.Export.KitLoadUSp
   `KitStore.storeU_memB`.
 * `loadU_userV1B`, `ldp_userV1B`: a single load and an LDP (signed offset), any base.
 -/
+open IsaWitness.Release.Export.SvebM1b (reach_regs)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step
 open CertiFFI.Card.Rules.Release.Export
@@ -139,7 +140,7 @@ theorem loadU_userV1B
       ∀ (st : State) (Dc : AccessDescriptor),
         st.regs = Register.SEE.set see s0.regs → st.mem = s0.mem →
         IsaWitness.Std.Leak.ReadReady st
-          (KitLdpPost.baseVal Rn s0.regs + off)
+          (IsaWitness.Release.Export.KitLdpPost.baseVal Rn s0.regs + off)
           (IsaWitness.Forms.Impl.Mem.accGPR0 .MemOp_LOAD false false (Rn.toNat != 31) Dc
             (Register.SEE.set see s0.regs)) (IsaWitness.Forms.Impl.LdstKit.dbytes dsz) false)
     (hend : ∀ (sX sExec sMid : State) (d : DecodedForm inv) (cs : Case d.witness.spec.Fields),
@@ -154,7 +155,7 @@ theorem loadU_userV1B
       (fun s0 hr => by
         obtain ⟨hb, hsp, hc⟩ := hreach s0 hr
         refine ⟨hb, hsp, fun st Dc e m => ?_⟩
-        obtain ⟨v, t, hrun, hpost⟩ := KitLoad.plannedReadU_run (hc st Dc e m)
+        obtain ⟨v, t, hrun, hpost⟩ := IsaWitness.Release.Export.KitLoad.plannedReadU_run (hc st Dc e m)
         obtain ⟨_, _, hre⟩ := hr
         exact ⟨v, t, hrun, hpost.1, by rw [e]; exact (reach_regs hS4 H hre).2.2⟩)
       (fun _ st t h => by rw [h.1]; exact ⟨rfl, rfl, rfl⟩)
@@ -216,7 +217,7 @@ theorem ldp_userV1B
       featureAt s0.regs .FEAT_LSE2 = true ∧
       ∀ (st : State) (D : AccessDescriptor), st.regs = Register.SEE.set
           Forms.LoadStore.LdpOffset.form.seeIndex s0.regs → st.mem = s0.mem →
-        IsaWitness.Std.Leak.ReadReady st (KitLdpPost.baseVal x.Rn s0.regs +
+        IsaWitness.Std.Leak.ReadReady st (IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn s0.regs +
             Forms.LoadStore.LdpOffset.offset x)
           (IsaWitness.Forms.Impl.Mem.accGPR0 .MemOp_LOAD false false
             (Forms.LoadStore.LdpOffset.tc x) D (Register.SEE.set

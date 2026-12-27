@@ -6,6 +6,8 @@ public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.PendFacts
 public import CertiFFI.Card.Execution.Memory.Translation.AsyncMaintained
 public import CertiFFI.Card.Bridge.ModelIface.Step.Export.DebugOffRegs
 
+open IsaWitness.Release.Export.SveV1Closed (modelFacts_Add_PairReads modelFacts_ForArch step_S3ExecSet step_StepFacts)
+open IsaWitness.Release.Export.SvebEnvRebuild (SamePend)
 public section
 set_option autoImplicit false
 namespace CertiFFI.Programs.Signer.Runtime.T3
@@ -15,7 +17,7 @@ open CertiFFI.Card.Rules.Release.Export.OsMaintainedSeeReset
 open CertiFFI.Card.Rules.Release.Export.SveV1Closed
 open OSWitness.Machine OSWitness.Deploy OSWitness.Contract OSWitness.Standard OSWitness.Linux
 open IsaWitness.Std IsaWitness.Std.Release IsaWitness.Std.Cycle IsaWitness.Std.UserView
-open CertiFFI.Card.Rules.Release.Export.SvebEnvRebuild (SamePend)
+open IsaWitness.Release.Export.SvebEnvRebuild (SamePend)
 
 attribute [local instance] step_StepFacts step_S3ExecSet modelFacts_ForArch modelFacts_Add_PairReads
 variable {vvar vdso : OSWitness.Machine.VA}
@@ -31,7 +33,7 @@ theorem seal_env_fields {L : Launcher} (chain : EnvChain (linuxOS vvar vdso fa) 
   induction chain with
   | done h => exact ⟨.of_eq h.1.symm, rfl, rfl, id⟩
   | env h he hq _ _ ih =>
-    refine ⟨(SamePend.of_eq (hq.trans h.1.symm)).trans ih.1, ?_⟩
+    refine ⟨(IsaWitness.Release.Export.SvebEnvRebuild.SamePend.of_eq (hq.trans h.1.symm)).trans ih.1, ?_⟩
     obtain ⟨_, lock, stack, hseal⟩ := ih
     rcases D.envNamed _ _ _ _ _ he with
       ⟨hk, _⟩ | ⟨hk, _⟩ | ⟨⟨_, _, hk, _⟩, _⟩ | ⟨⟨_, _, hk, _⟩, _⟩ | ⟨hk, _⟩ | ⟨hk, _⟩
@@ -41,7 +43,7 @@ theorem seal_env_fields {L : Launcher} (chain : EnvChain (linuxOS vvar vdso fa) 
         ⟨hs.filter, hs.nnp, hs.dump, hs.single, hs.handlers, hs.locked⟩⟩
   | arrive h arrives _ ih =>
     obtain ⟨i, rfl⟩ := arrives
-    exact ⟨((SamePend.of_eq h.1.symm).trans ⟨some i, rfl⟩).trans ih.1, ih.2⟩
+    exact ⟨((IsaWitness.Release.Export.SvebEnvRebuild.SamePend.of_eq h.1.symm).trans ⟨some i, rfl⟩).trans ih.1, ih.2⟩
 
 theorem seal_env {L : Launcher} (chain : EnvChain (linuxOS vvar vdso fa) D tid k s kp p)
     : SamePend s.regs p.regs ∧ (SealedK L tid k → SealedK L tid kp) := by

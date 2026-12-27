@@ -24,7 +24,7 @@ run. Use the second T3N launch cycle as an excess observation at zero.
 The synthetic load base places the seal marker at that cycle's PC.
 No prefix of the empty execution ends at that PC. -/
 theorem excessControl (seed : LaunchRecord) (F : ArmFull.Feature → Bool)
-    (img : CertiFFI.Card.Rules.Std.UserView.Abi.Image) (C : ChipMemConfig) :
+    (img : IsaWitness.Std.UserView.Abi.Image) (C : ChipMemConfig) :
     ∃ (base : VA) (P : CycleProj),
       let r := {seed with base := base}
       let x := runN r.main launch [] ([],[])

@@ -14,6 +14,9 @@ at `s`: the fetch prefix (`site_view`) and the planned read's walk updates (`Pla
 them. This is the per-load input of the card's own-write view (`KitMem.ownWrites_flag`).
 -/
 
+open IsaWitness.Release.Export.KitLdpPost (baseVal)
+open IsaWitness.Release.Export.KitLoad (plannedReadU_run)
+open IsaWitness.Release.Export.SvebM1b (PlannedReadPost reachFetchHyp site_view)
 @[expose] public noncomputable section
 open CertiFFI.Card.Rules.Release.Export.KitL1
 open CertiFFI.Card.Rules.Release.Export.SvebM1b

@@ -17,7 +17,7 @@ set_option autoImplicit false
 set_option maxRecDepth 20000
 set_option maxHeartbeats 2000000
 open CertiFFI.Card.Execution.Assumptions
-open CertiFFI.Card.Execution.Assumptions.ChipPremises
+open IsaWitness.Release.Export.Assumptions.ChipPremises
 open IsaWitness.Std.Regime IsaWitness.Std.Cycle.Proof IsaWitness.ModelIface.Step.S3DcVa
 namespace Mapping
 variable [d : SynCore.Input] (m : Mapping) (entry : BitVec 64)
@@ -61,11 +61,11 @@ theorem reset : seeReset (state m entry) = state m entry := by
   unfold seeReset
   rw [e]
 
-theorem entryRun : CertiFFI.Card.Rules.Release.Export.S3RebuildStart.EntryRun (state m entry) :=
+theorem entryRun : IsaWitness.Release.Export.S3RebuildStart.EntryRun (state m entry) :=
   ⟨SynCore.el, by input_decide, by input_decide, by input_decide, SynCore.bttNotReset, SynCore.il⟩
 
-theorem userP : CertiFFI.Card.Rules.Release.Export.CycleKeepsUserOk.userP (state m entry) := by
-  unfold CertiFFI.Card.Rules.Release.Export.CycleKeepsUserOk.userP
+theorem userP : IsaWitness.Release.Export.CycleKeepsUserOk.userP (state m entry) := by
+  unfold IsaWitness.Release.Export.CycleKeepsUserOk.userP
   input_decide
 
 theorem emu : ModelEmulatorOff (state m entry) := by unfold ModelEmulatorOff; input_decide

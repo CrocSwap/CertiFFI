@@ -111,7 +111,7 @@ def emit_spills(plan, rows, fields):
     text += f"""
 namespace {ns}
 open {name}Blocks EC IsaWitness.Std.Translate
-open CertiFFI.Card.Rules.Release.Export KitMem SvebM1b
+open CertiFFI.Card.Rules.Release.Export KitMem IsaWitness.Release.Export.KitMem SvebM1b
 open IsaWitness.Forms.Impl.Forms
 """
     args = "(base : VA) (g : Vector VA 31) (sp : VA) (fl : Option (BitVec 4)) (V : CertiFFI.Card.Walk.Bytes)"

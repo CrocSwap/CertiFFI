@@ -1,7 +1,8 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Card.Rules.Release.Export.CycleKeepsUserDefs
-import CertiFFI.Card.Rules.Release.Export.HostRegime
+public import IsaWitness.Release.Export.CycleKeepsUser
+public import IsaWitness.Release.Export.CycleKeepsUserDefs
+import IsaWitness.Release.Export.HostRegime
 public import IsaWitness.Release.Export.FormInventory
 public import CertiFFI.Card.Execution.Release.Export.Retry
 public import IsaWitness.Release.Export.SveV1.Step
@@ -36,6 +37,7 @@ sources:
   they read to the reset state;
 - the reset changes only `SEE` (`seeSet_restore`), and gives `seeClean`.
 -/
+open IsaWitness.Release.Export.CycleKeepsUser (agree_comp agree_nRW agree_seeReset agree_tstate answers_unique census_of_agree keepLocs keepLocs_reach kmc_of_agree midLocs nonSecure_of_agree secEnc_of_agree)
 @[expose] public noncomputable section
 open IsaWitness.Release.Export.FormInventory
 namespace CertiFFI.Card.Rules.Release.Export.CycleKeepsUser
@@ -49,153 +51,17 @@ open IsaWitness.ModelIface.ModelFacts.Model.LocFrame.Restore.Facts (agree_refl a
 
 /-! ## Register facts -/
 
-theorem answers_unique {α : Type} {p : SailM α} {s : State} {v v' : α}
-    (h : Debug.Answers p s v) (h' : Debug.Answers p s v') : v = v' := by
-  obtain ⟨u, hu, -⟩ := h s ⟨rfl, rfl, rfl, rfl⟩
-  obtain ⟨u', hu', -⟩ := h' s ⟨rfl, rfl, rfl, rfl⟩
-  rw [hu] at hu'
-  cases hu'
-  rfl
-
-theorem agree_tstate {ls : List Loc} {r r' : Regs} (h : Agree ls r r')
-    (hm : Loc.field .TSTATE ∈ ls) : r.TSTATE = r'.TSTATE := by
-  have := congrArg (fun q : Regs => q.TSTATE) (h _ hm); simpa [Loc.copy] using this
-
 theorem agree_emu {ls : List Loc} {r r' : Regs} (h : Agree ls r r')
     (hm : Loc.field .«__emulator_termination_opcode» ∈ ls) :
     r.«__emulator_termination_opcode» = r'.«__emulator_termination_opcode» := by
   have := congrArg (fun q : Regs => q.«__emulator_termination_opcode») (h _ hm)
   simpa [Loc.copy] using this
 
-theorem agree_nRW {ls : List Loc} {r r' : Regs} (h : Agree ls r r')
-    (hm : Loc.pstate .nRW ∈ ls) : r.PSTATE.nRW = r'.PSTATE.nRW := by
-  have := congrArg (fun q : Regs => q.PSTATE.nRW) (h _ hm)
-  simpa [Loc.copy, PField.set, PField.get] using this
-
-theorem seeSet_restore (k : Int) (r : Regs) :
-    Footprint.restore [.bInt .SEE] r (Register.SEE.set k r) = r := by
-  simp only [Footprint.restore, List.foldl_cons, List.foldl_nil, Loc.copy,
-    Register.SEE, Regs.ref_Int]
-  have h : (r.bank_Int.set .SEE k).set .SEE (r.bank_Int .SEE) = r.bank_Int := by
-    funext x; by_cases hx : x = .SEE <;> simp [RegMap.set, hx]
-  rw [h]
-
-/-- The reset keeps every location other than `SEE`. -/
-theorem agree_seeReset [IsaWitness.ModelIface.ModelFacts.Model.LocFrame.Restore.Facts]
-    {ls : List Loc} (hls : ∀ l ∈ ls, (Loc.bInt .SEE).overlaps l = false)
-    (t : State) : Agree ls t.regs (seeReset t).regs :=
-  agree_of_singletons fun l hl =>
-    IsaWitness.ModelIface.ModelFacts.Model.LocFrame.Restore.Facts.agree_of_restore
-      (seeSet_restore (-1) t.regs) (fun x hx => by
-        rw [List.mem_singleton] at hx; subst hx; exact hls l hl)
-
-/-- Agreement composes through a middle state. -/
-theorem agree_comp [IsaWitness.ModelIface.ModelFacts.Model.LocFrame.Restore.Facts] {ls : List Loc}
-    {a b c : Regs} (h1 : Agree ls a b) (h2 : Agree ls b c) :
-    Agree ls a c :=
-  agree_of_singletons fun l hl => agree_trans (fun l' hl' => by
-    rw [List.mem_singleton] at hl'; subst hl'; exact h1 l' hl)
-    (fun l' hl' => by rw [List.mem_singleton] at hl'; subst hl'; exact h2 l' hl)
-
-theorem keepLocs_reach : ∀ l ∈ keepLocs, ∀ x ∈ prefixFp ++ fetchFp ++
-    IsaWitness.ModelIface.Step.S3ExecChain.userMidFp, x.overlaps l = false := by
-  decide +kernel
-
 theorem keepLocs_end : ∀ l ∈ keepLocs, ∀ x ∈ endFp, x.overlaps l = false := by
   decide +kernel
 
-/-- The census carries over registers that agree on `keepLocs`. -/
-theorem census_of_agree {r r' : Regs} (h : Agree keepLocs r r') (hc : CensusReady r) :
-    CensusReady r' := by
-  have eF := featureAt_of_agree h (by decide)
-  have eNB := agree_bInt' h .NUM_BREAKPOINTS (by decide)
-  have eNW := agree_bInt' h .NUM_WATCHPOINTS (by decide)
-  have eNC := agree_bInt' h .«__num_ctx_breakpoints» (by decide)
-  have eNP := agree_bInt' h .NUM_PMU_COUNTERS (by decide)
-  have ePA := agree_bInt' h .«__supported_pa_size» (by decide)
-  have eDZ := agree_b64' h .DCZID_EL0 (by decide)
-  have eBR := agree_b64' h .BRBIDR0_EL1 (by decide)
-  have eM1 := agree_b64' h .MAIR_EL1 (by decide)
-  have eM2 := agree_b64' h .MAIR_EL2 (by decide)
-  have eGP := agree_b64' h .GPCCR_EL3 (by decide)
-  obtain ⟨d, p, pa, z, b, rm, ⟨e1, e2, e3, e4⟩⟩ := hc
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ⟨?_, ?_, ?_, ?_⟩⟩
-  · unfold DebugResourcesWellFormed debugCountLimit at d ⊢
-    simp only [Register.NUM_BREAKPOINTS, Register.NUM_WATCHPOINTS,
-      Register.«__num_ctx_breakpoints», Regs.ref_Int, ← eNB, ← eNW, ← eNC, ← eF] at d ⊢
-    exact d
-  · unfold PmuCountersWellFormed at p ⊢
-    simp only [Register.NUM_PMU_COUNTERS, Regs.ref_Int, ← eNP] at p ⊢; exact p
-  · unfold PAMaxWellFormed at pa ⊢
-    simp only [Register.«__supported_pa_size», Regs.ref_Int, ← ePA] at pa ⊢; exact pa
-  · unfold ZeroBlockWellFormed at z ⊢
-    simp only [Register.DCZID_EL0, Regs.ref_BitVec_64, ← eDZ, ← eF] at z ⊢; exact z
-  · unfold BrbeRecordsWellFormed at b ⊢
-    simp only [Register.BRBIDR0_EL1, Regs.ref_BitVec_64, ← eBR, ← eF] at b ⊢; exact b
-  · unfold RmeDependencies at rm ⊢; simp only [← eF] at rm ⊢; exact rm
-  · unfold Res0WalkWellFormed at e1 ⊢; simp only [← eF] at e1 ⊢; exact e1
-  · exact HostRegime.mair_congr e2 (agree_features' h (by decide)).symm
-      (agree_b64' h .SCR_EL3 (by decide)).symm (agree_b64' h .HCR_EL2 (by decide)).symm
-      (agree_b32' h .SCR (by decide)).symm eM1.symm eM2.symm
-  · unfold GptConfigWellFormed at e3 ⊢
-    simp only [Register.GPCCR_EL3, Regs.ref_BitVec_64, ← eGP, ← eF] at e3 ⊢; exact e3
-  · unfold RealmEL2 at e4 ⊢; simp only [← eF] at e4 ⊢; exact e4
-
 theorem midLocs_end : ∀ l ∈ midLocs, ∀ x ∈ endFp, x.overlaps l = false := by
   decide +kernel
-
-theorem secEnc_of_agree {r r' : Regs} (h : Agree midLocs r r') (hc : SecurityEncodingValid r) :
-    SecurityEncodingValid r' := by
-  have eF := featureAt_of_agree h (by decide)
-  have eS := agree_b64' h .SCR_EL3 (by decide)
-  unfold SecurityEncodingValid effectiveSCR_EL3_NS rmeEL3 at hc ⊢
-  simp only [Register.SCR_EL3, Regs.ref_BitVec_64, ← eS, ← eF] at hc ⊢
-  exact hc
-
-theorem nonSecure_of_agree {r r' : Regs} (h : Agree midLocs r r') (hc : NonSecureCycle r) :
-    NonSecureCycle r' := by
-  have eF := featureAt_of_agree h (by decide)
-  have eS := agree_b64' h .SCR_EL3 (by decide)
-  obtain ⟨a, b, c⟩ := hc
-  refine ⟨(eF _).symm.trans a, ?_, ?_⟩
-  · simpa only [haveEL, eF] using b
-  · simpa only [Register.SCR_EL3, Regs.ref_BitVec_64, eS] using c
-
-/-- The kernel-maintained configuration carries over agreement on `midLocs` and `EDSCR` (the MAIR
-encodings come from the census side). -/
-theorem kmc_of_agree {r r' : Regs} (h : Agree midLocs r r')
-    (hE : r.bank_BitVec_32 ._EDSCR = r'.bank_BitVec_32 ._EDSCR) (hc : KernelMaintainedCfg r)
-    (hmair : MairEncodingsWellFormed r') : KernelMaintainedCfg r' := by
-  have h' : Agree (.bBitVec_32 ._EDSCR :: midLocs) r r' := by
-    intro l hl
-    rcases List.mem_cons.1 hl with rfl | hl
-    · show Loc.copy (.bBitVec_32 ._EDSCR) r r' = r'
-      simp only [Loc.copy]
-      rw [hE]
-      have e : RegMap.set r'.bank_BitVec_32 ._EDSCR (r'.bank_BitVec_32 ._EDSCR) =
-          r'.bank_BitVec_32 := by
-        funext k; by_cases hk : k = ._EDSCR <;> simp [RegMap.set, hk]
-      rw [e]
-    · exact h l hl
-  have eF := featureAt_of_agree h (by decide)
-  obtain ⟨atoms, ed, -, e0⟩ := hc
-  refine ⟨?_, ?_, ?_, ?_⟩
-  · refine Ctx.holds_of_agree h' _ (fun a ha => ?_) atoms
-    simp only [kernelMaintainedCfgAtoms, List.mem_cons, List.not_mem_nil, or_false] at ha
-    rcases ha with rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl <;>
-      exact ⟨_, rfl, by decide⟩
-  · rcases ed with ed | ed
-    · exact .inl ((Atom.holds_of_agree h' _ rfl (by decide)).symm.trans ed)
-    · exact .inr ((Atom.holds_of_agree h' _ rfl (by decide)).symm.trans ed)
-  · exact hmair
-  · have e1 := agree_b64' h .SCR_EL3 (by decide)
-    have e2 := agree_b64' h .HCR_EL2 (by decide)
-    have e3 := agree_b64' h .TCR_EL1 (by decide)
-    have e4 := agree_b64' h .TCR_EL2 (by decide)
-    have e5 := agree_b32' h .SCR (by decide)
-    have e6 := agree_features' h (by decide)
-    unfold EL0E0pd1 at e0 ⊢
-    rwa [← e1, ← e2, ← e3, ← e4, ← e5, ← e6]
 
 /-! ## The cycle -/
 

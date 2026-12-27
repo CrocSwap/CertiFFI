@@ -126,14 +126,14 @@ def Result (z : Args) (s₀ : State) (a : Limbs4) : State → Prop :=
         rw [q.2.1]
         exact saved i hi ge) (by
         intro v q x lowX away stk
-        rw [← SeeResetView.el0ReadByte?_seeReset v,q.2.2.2.2 x lowX]
+        rw [← IsaWitness.Release.Export.SeeResetView.el0ReadByte?_seeReset v,q.2.2.2.2 x lowX]
         unfold Scalar.CtScMul.patchLimbs4
         rw [untouched (disj_sub_window (off := 16) (subSize := 16) (by decide) away)]
         rw [untouched (p := z.p0) (n := 16) (q := x)
           (by simpa using disj_sub_window (off := 0) (subSize := 16) (by decide) away)]
         rw [stable x (by rw [bot]; exact awayByte stk)]
         unfold V
-        rw [SeeResetView.el0ReadByte?_seeReset])
+        rw [IsaWitness.Release.Export.SeeResetView.el0ReadByte?_seeReset])
   refine ⟨a,v,t,⟨h.reg0,dst,h.reg1,ra,z.x2.isLt,arg,initial⟩,run,cur,
     ⟨g',fl',⟨value.2.2.1,?_⟩,U,by simpa only [BitVec.add_neg_eq_sub] using stable,value⟩,last,out,ret,log⟩
   intro i hi ge

@@ -20,7 +20,7 @@ open Gen.CtEcdsaSignInnerBlocks
 set_option autoImplicit false
 set_option maxRecDepth 20000
 
-def observe (main : Nat) (st : RunStep) : CycleObs :=
+def observe (main : Nat) (st : _root_.OSWitness.Machine.RunStep) : CycleObs :=
   let s := st.pre
   let u := st.post
   let log := u.events.toList.drop s.events.size

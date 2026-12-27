@@ -8,6 +8,7 @@ public import CertiFFI.Card.Rules.Release.Export.KitStpGpr
 
 /-! # Half-aligned STP
 The two registers may span two 16-byte quantities. Each register is naturally aligned. -/
+open IsaWitness.Release.Export.KitLdpPost (baseVal)
 @[expose] public noncomputable section
 open CertiFFI.Card.Execution.Std.Leak.TypedMem.Recovered
 open CertiFFI.Card.Rules.Release.Export.KitL1

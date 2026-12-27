@@ -21,7 +21,7 @@ private ones, restated privately here, as that file restates `SvebLeafFlags`'s.
 open CertiFFI.Card.Rules.Release.Export.SvebCycleTaken
 open Sail ArmFull IsaWitness.Std IsaWitness.Std.Translate IsaWitness.ModelIface.Model
 open IsaWitness.Std.Cycle
-open IsaWitness.Std.Cycle.Proof CertiFFI.Card.Rules.Release.Export.SvebM1b
+open IsaWitness.Std.Cycle.Proof IsaWitness.Release.Export.SvebM1b
 open CertiFFI.Card.Rules.Release.Export.SvebCycleTaken (perms_step)
 namespace CertiFFI.Card.Rules.Release.Export.SvebFetchLeaf
 set_option autoImplicit false

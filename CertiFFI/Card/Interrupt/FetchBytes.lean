@@ -13,7 +13,7 @@ open IsaWitness.Std IsaWitness.Std.Translate IsaWitness.Std.UserView
 open IsaWitness.Release.Export.CodeFetchView
 open CertiFFI.Card.Rules.Release.Export
 open CertiFFI.Card.Rules.Release.Export.KitMem (TagClosed)
-attribute [local instance] SveV1Closed.step_StepFacts SveV1Closed.modelFacts_ForArch
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch
 set_option autoImplicit false
 set_option maxRecDepth 20000
 
@@ -62,7 +62,7 @@ theorem Access.fetchSame (a : Access P l s) (start : OpenStart P k p l s)
     (ref : el0ReadByte? (Cycle.seeReset p.pre) v = some b)
     {x : BitVec 8} (got : el0FetchByte? s v = some x) : x = b := by
   obtain ⟨pa,tr,byte⟩ := fetchPAByte sep lo got
-  rw [SeeResetView.el0ReadByte?_seeReset] at ref
+  rw [IsaWitness.Release.Export.SeeResetView.el0ReadByte?_seeReset] at ref
   have eq := a.readback start hv clean (.inr (.inr tr))
   change s.mem.get? pa = (el0ReadByte? p.pre v <|> OSWitness.Linux.space.stored k v) at eq
   rw [ref] at eq

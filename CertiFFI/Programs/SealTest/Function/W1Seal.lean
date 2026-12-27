@@ -26,6 +26,8 @@ proofs are re-run here as `LtbSealWitnessSys` re-runs them at `stS`: each regist
 decided on `stP.regs` and each memory fact uses `byteP_tables`.
 -/
 
+open IsaWitness.Release.Export.Assumptions (ChipPremises)
+open IsaWitness.Release.Export.S3Rebuild (Start)
 @[expose] public noncomputable section
 set_option autoImplicit false
 namespace CertiFFI.Programs.SealTest.Function.W1Seal
@@ -359,11 +361,11 @@ theorem bttNotReset : IsaWitness.Std.UserView.BttNotReset stP.regs := by
   rw [e] at h
   cases h
 
-theorem entryRun : CertiFFI.Card.Rules.Release.Export.S3RebuildStart.EntryRun stP :=
+theorem entryRun : IsaWitness.Release.Export.S3RebuildStart.EntryRun stP :=
   ⟨el, by decide +kernel, by decide +kernel, by decide +kernel, bttNotReset, il⟩
 
-theorem userP : CertiFFI.Card.Rules.Release.Export.CycleKeepsUserOk.userP stP := by
-  unfold CertiFFI.Card.Rules.Release.Export.CycleKeepsUserOk.userP; decide +kernel
+theorem userP : IsaWitness.Release.Export.CycleKeepsUserOk.userP stP := by
+  unfold IsaWitness.Release.Export.CycleKeepsUserOk.userP; decide +kernel
 
 theorem emu : ModelEmulatorOff stP := by unfold ModelEmulatorOff; decide +kernel
 
@@ -595,30 +597,30 @@ private theorem svcWord {c : Translate.Cfg} {acc : AccessDescriptor}
   rfl
 
 section Cycle
-attribute [local instance] SveV1Closed.modelFacts_ForArch
-attribute [local instance] SveV1Closed.modelFacts_Kit_Memory_Security
-attribute [local instance] SveV1Closed.arch_ArchFacts_Translate
-attribute [local instance] SveV1Closed.arch_ArchFacts_Translate_PropsWalk
-attribute [local instance] SveV1Closed.arch_ArchFacts_Fetch_FetchWord
-attribute [local instance] SveV1Closed.step_S3ExecSet
-attribute [local instance] SveV1Closed.step_S3ExecChain
-attribute [local instance] SveV1Closed.step_S3MemHelpers
-attribute [local instance] SveV1Closed.arch_S3Fetch
-attribute [local instance] SveV1Closed.modelFacts_Add_PairReads
-attribute [local instance] SveV1Closed.s3V2Top_Leaves
-attribute [local instance] SveV1Closed.arch_ArchFacts_Exception_RestoreAlg
-attribute [local instance] SveV1Closed.arch_ArchFacts_Exception_RestoreCompose
-attribute [local instance] SveV1Closed.arch_ArchFacts_Exception_RestoreComposeMono
-attribute [local instance] SveV1Closed.step_UserEndFrame
-attribute [local instance] SveV1Closed.modelFacts_Model_LocFrame_Restore
-attribute [local instance] SveV1Closed.step_S3Undef
-attribute [local instance] SveV1Closed.step_StepFacts
-attribute [local instance] SveV1Closed.missingSysValid
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_Kit_Memory_Security
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Translate
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Translate_PropsWalk
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Fetch_FetchWord
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_S3ExecSet
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_S3ExecChain
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_S3MemHelpers
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_S3Fetch
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_Add_PairReads
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.s3V2Top_Leaves
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Exception_RestoreAlg
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Exception_RestoreCompose
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Exception_RestoreComposeMono
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_UserEndFrame
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_Model_LocFrame_Restore
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_S3Undef
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.missingSysValid
 /-- The closed `S3V2Top.Facts` at `fullInventory` (`SveV1Closed.s3V2Top_Facts`, `canon_eq_full`). -/
 local instance s3V2Facts_full :
     IsaWitness.Cycle.Proof.S3V2Top.Facts IsaWitness.Release.Export.FormInventory.fullInventory := by
-  rw [← SvebM1b.canon_eq_full SveV1Closed.I0 rfl]
-  exact SveV1Closed.s3V2Top_Facts
+  rw [← IsaWitness.Release.Export.SvebM1b.canon_eq_full IsaWitness.Release.Export.SveV1Closed.I0 rfl]
+  exact IsaWitness.Release.Export.SveV1Closed.s3V2Top_Facts
 
 /-- **W1, D2049**: `svcCycle` at the seal's first state `stP`: the `SVC #0` cycle runs and ends in
 an SVC exception entry (EC `0x15`) to EL1/EL2 with `stP`'s EL0 configuration and memory, and

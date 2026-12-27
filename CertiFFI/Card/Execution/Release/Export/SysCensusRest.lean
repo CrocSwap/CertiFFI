@@ -3,13 +3,15 @@ module
 public import IsaWitness.ModelIface.Core.Export.InstructionFacts.P.Kit.Memory.Internal.MpamEL0
 public import IsaWitness.Cycle.Export.InstructionFacts.Proof.User.RegisterProjection
 public import CertiFFI.Card.Execution.Release.Export.FaultCases
-public import CertiFFI.Card.Execution.Release.Export.ErrorCallScope
+public import IsaWitness.Release.Export.ErrorCallScope
 public import CertiFFI.Card.Execution.Cycle.Export.SimdStructL5CP4
 public import IsaWitness.Cycle.Export.InstructionFacts.Proof.User.Syndrome.BtiCallProjection
 public import IsaWitness.Cycle.Export.InstructionFacts.Proof.User.Syndrome.SysAccessProjection
 
 /-! # User D1184 (`SysCensusRest`, Row 336): reached `systemSys` `ExactFormExit` via census -/
 
+open IsaWitness.Release.Export.Faults (ErrorCallQ FaultArg FaultOrder)
+open IsaWitness.Release.Export.Proof.Effects (ErrorCalls TakenRegs)
 @[expose] public noncomputable section
 open IsaWitness
 open IsaWitness.Cycle.Proof.User.Faults
@@ -20,7 +22,7 @@ open IsaWitness.ModelIface.Arch.ArchFacts.Exception.Internal
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof IsaWitness.Std.UserView
 open IsaWitness.Forms IsaWitness.Forms.System.Missing11
 open IsaWitness.Cycle.Proof.User.Effects CertiFFI.Card.Execution.Proof.Effects CertiFFI.Card.Execution.Proof.Faults IsaWitness.Cycle.Proof.User.Syndrome CertiFFI.Card.Execution.Proof.Syndrome
-open IsaWitness.Release.Export.FormInventory CertiFFI.Card.Execution.Release.Export.Retry CertiFFI.Card.Execution.Release.Export.Faults
+open IsaWitness.Release.Export.FormInventory CertiFFI.Card.Execution.Release.Export.Faults
 
 namespace CertiFFI.Card.Execution.Release.Export.SysCensusRest
 set_option autoImplicit false
@@ -34,8 +36,8 @@ private theorem faultOrder_eodW (b : Bool) {p : Prog} (h : FaultOrder p) :
     FaultOrder (EodCases.eodW b p) := by
   cases b
   · exact h
-  · exact FaultOrder.closed.test
-      (FaultOrder.call (fun _ h => h) (fun _ => trivial) (fun _ => h)) h
+  · exact IsaWitness.Release.Export.Faults.FaultOrder.closed.test
+      (IsaWitness.Release.Export.Faults.FaultOrder.call (fun _ h => h) (fun _ => trivial) (fun _ => h)) h
 
 private theorem faultOrder_eodCases {F : Type} (body : Bool → F → Prog) (see : Int) (ks : List Nat)
     (h : ∀ b x, FaultOrder (body b x)) :
@@ -44,8 +46,8 @@ private theorem faultOrder_eodCases {F : Type} (body : Bool → F → Prog) (see
   intro cs hc real _ x
   simp only [EodCases.cases, List.mem_cons, List.not_mem_nil, or_false] at hc
   rcases hc with rfl | rfl
-  · exact FaultOrder.decode see ks (h false x)
-  · exact FaultOrder.decode see ks (h true x)
+  · exact IsaWitness.Release.Export.Faults.FaultOrder.decode see ks (h false x)
+  · exact IsaWitness.Release.Export.Faults.FaultOrder.decode see ks (h true x)
 
 private theorem lastSys {α : Type} {c : State → Call α}
     (ht : ∀ s, PartTakenTerm (c s)) (ha : ∀ s, FaultArg s (c s)) :
@@ -62,48 +64,48 @@ private theorem orderDaif (field : PSTATEField) (operand : BitVec 4) :
   have base := orderWrite field operand
   have trap (el : BitVec 2) :
       FaultOrder (MsrImmediate.trapThen el (MsrImmediate.writePState field operand)) :=
-    FaultOrder.call (fun _ h => h) (fun _ => trivial) (fun _ => base)
+    IsaWitness.Release.Export.Faults.FaultOrder.call (fun _ h => h) (fun _ => trivial) (fun _ => base)
   have allTraps : FaultOrder (MsrImmediate.daifTrap field operand) := by
     unfold MsrImmediate.daifTrap
-    apply Forms.Impl.SimdControlFacts.askEL2 FaultOrder.closed
+    apply Forms.Impl.SimdControlFacts.askEL2 IsaWitness.Release.Export.Faults.FaultOrder.closed
     intro enabled
     cases enabled
     · exact trap EL1
-    · exact FaultOrder.closed.test (trap EL2) (trap EL1)
+    · exact IsaWitness.Release.Export.Faults.FaultOrder.closed.test (trap EL2) (trap EL1)
   unfold MsrImmediate.daif
-  apply Forms.Impl.SimdControlFacts.askHost FaultOrder.closed
+  apply Forms.Impl.SimdControlFacts.askHost IsaWitness.Release.Export.Faults.FaultOrder.closed
   intro host
   cases host
-  · exact FaultOrder.closed.test allTraps base
+  · exact IsaWitness.Release.Export.Faults.FaultOrder.closed.test allTraps base
   · exact allTraps
 
 private theorem orderSelected (op2 : BitVec 3) (crm : BitVec 4) :
     FaultOrder (MsrImmediate.selected op2 crm) := by
   have gated (feat : Feature) (f : PSTATEField) :
       FaultOrder (MsrImmediate.featureGate feat f crm) :=
-    FaultOrder.closed.test (orderWrite _ _) FaultOrder.fail
+    IsaWitness.Release.Export.Faults.FaultOrder.closed.test (orderWrite _ _) IsaWitness.Release.Export.Faults.FaultOrder.fail
   have hcases : op2 = 0#3 ∨ op2 = 1#3 ∨ op2 = 2#3 ∨ op2 = 3#3 ∨
       op2 = 4#3 ∨ op2 = 5#3 ∨ op2 = 6#3 ∨ op2 = 7#3 := by
     bv_omega
   rcases hcases with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
     simp only [MsrImmediate.selected] <;>
-    repeat' first | exact gated _ _ | exact FaultOrder.fail | exact orderDaif _ _ | split
+    repeat' first | exact gated _ _ | exact IsaWitness.Release.Export.Faults.FaultOrder.fail | exact orderDaif _ _ | split
 
 private theorem orderContinuation (op1 op2 : BitVec 3) (crm : BitVec 4) :
     FaultOrder (MsrImmediate.continuation op1 op2 crm) := by
   unfold MsrImmediate.continuation
-  apply FaultOrder.closed.bump
+  apply IsaWitness.Release.Export.Faults.FaultOrder.closed.bump
   split
-  · exact FaultOrder.closed.bump (orderSelected _ _)
-  · exact FaultOrder.fail
+  · exact IsaWitness.Release.Export.Faults.FaultOrder.closed.bump (orderSelected _ _)
+  · exact IsaWitness.Release.Export.Faults.FaultOrder.fail
 
 private theorem orderMsrImm (b : Bool) (x : MsrImmediate.Fields) :
     FaultOrder (MsrImmediate.body b x) := by
   unfold MsrImmediate.body
   split
-  · exact FaultOrder.fail
+  · exact IsaWitness.Release.Export.Faults.FaultOrder.fail
   · have base : FaultOrder (MsrImmediate.complete x) :=
-      FaultOrder.call (fun _ h => h) (fun _ => trivial)
+      IsaWitness.Release.Export.Faults.FaultOrder.call (fun _ h => h) (fun _ => trivial)
         (fun _ => orderContinuation _ _ _)
     exact faultOrder_eodW b base
 
@@ -112,9 +114,9 @@ private theorem orderSysSeq (c1 c2 : Call Unit)
     (h2 : ¬ PartTakenTerm c2 ∨ PartTakenTerm c2) :
     FaultOrder (sysSeq c1 c2) := by
   unfold sysSeq
-  refine FaultOrder.call (fun _ => nt1) fa1 fun _ => ?_
+  refine IsaWitness.Release.Export.Faults.FaultOrder.call (fun _ => nt1) fa1 fun _ => ?_
   rcases h2 with nt2 | t2
-  · exact FaultOrder.call (fun _ => nt2) fa2 fun _ => FaultOrder.done
+  · exact IsaWitness.Release.Export.Faults.FaultOrder.call (fun _ => nt2) fa2 fun _ => IsaWitness.Release.Export.Faults.FaultOrder.done
   · exact lastSys (fun _ => t2) fa2
 
 private theorem orderMrs (b : Bool) (x : Mrs.Fields) : FaultOrder (Mrs.body b x) :=
@@ -135,9 +137,9 @@ private theorem orderSysl (b : Bool) (x : Sysl.Fields) : FaultOrder (Sysl.body b
 
 private theorem orderSysp (b : Bool) (x : Sysp.Fields) : FaultOrder (Sysp.body b x) := by
   unfold Sysp.body
-  refine FaultOrder.closed.test (faultOrder_eodW b ?_) (faultOrder_eodW b FaultOrder.fail)
+  refine IsaWitness.Release.Export.Faults.FaultOrder.closed.test (faultOrder_eodW b ?_) (faultOrder_eodW b IsaWitness.Release.Export.Faults.FaultOrder.fail)
   split
-  · exact FaultOrder.fail
+  · exact IsaWitness.Release.Export.Faults.FaultOrder.fail
   · exact orderSysSeq _ _ (fun h => h) (fun _ => trivial) (fun _ => trivial)
       (Or.inl (fun h => h))
 

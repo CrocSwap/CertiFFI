@@ -13,6 +13,7 @@ so the push branch is not taken. The run is `KitBranchRun.bl_prog_run_K`, as in
 `KitBranchFrame.bl_userV1_K`. The call itself (what the callee does) is `CallRule.callRule`'s.
 -/
 
+open IsaWitness.Release.Export.SvebM1b (reachFetchHyp reach_regs site_mem)
 @[expose] public noncomputable section
 open CertiFFI.Card.Rules.Release.Export.CardCycle
 open CertiFFI.Card.Rules.Release.Export.ExcCallOk
@@ -78,9 +79,9 @@ theorem blArm {Q : ∀ {α : Type}, State → Call α → Prop} {V : Prog → Pr
   have hFr : ExecFrame (Register.SEE.set Impl.Forms.Branch.BL.form.seeIndex sX.regs) :=
     eu.1.1.2.1
   have hgcs0 : featureAt (Register.SEE.set Impl.Forms.Branch.BL.form.seeIndex sX.regs)
-      .FEAT_GCS = false := CertiFFI.Card.Rules.Release.Export.ExcCallOk.gcsOff
+      .FEAT_GCS = false := IsaWitness.Release.Export.ExcCallOk.gcsOff
     (s := { sX with regs := Register.SEE.set Impl.Forms.Branch.BL.form.seeIndex sX.regs })
-    (CertiFFI.Card.Rules.Release.Export.ExcCallOk.excCtx_of hSR.off hSR.user hFr)
+    (IsaWitness.Release.Export.ExcCallOk.excCtx_of hSR.off hSR.user hFr)
   have hWK := IsaWitness.Export.BranchWriteKeep.stepReady_link sX
     Impl.Forms.Branch.BL.form.seeIndex (Impl.Forms.Branch.BL.returnAddress sX.regs) hR0
   have runK : ∀ (d' : DecodedForm inv) (hd' : classify inv w = some d')
@@ -89,7 +90,7 @@ theorem blArm {Q : ∀ {α : Type}, State → Call α → Prop} {V : Prog → Pr
     intro d' hd' c' hc'
     obtain ⟨s', hrun, e', m'⟩ := btiShape_run _ _ _ _ (hshape d' hd' c' hc') sX hb0
     have hgcs : Impl.Forms.Branch.gcsPushAt s'.regs = false := by
-      rw [e']; exact CertiFFI.Card.Rules.Release.Export.ExcCallOk.gcsPushAtOff hgcs0
+      rw [e']; exact IsaWitness.Release.Export.ExcCallOk.gcsPushAtOff hgcs0
     obtain ⟨t1, hok, u', ⟨-, uk⟩, ht, -⟩ := bl_prog_run_K x s' hgcs
       (fun st => StepReady st ∧ UserKeptV1 sX.regs st.regs)
       (fun st h1 _ => ⟨IsaWitness.Std.UserView.CycleReads.stepReady_same_regs

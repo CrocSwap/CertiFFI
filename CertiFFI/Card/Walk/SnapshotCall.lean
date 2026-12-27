@@ -13,7 +13,7 @@ open CertiFFI.Card.Rules.Release.Export
 open IsaWitness.Forms.Impl IsaWitness.Forms.Impl.Forms
 open Region
 set_option autoImplicit false
-attribute [local instance] SveV1Closed.step_StepFacts
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts
 
 variable {E : Env} {s₀ : State} {pc entry finish next : BitVec 64}
   {P : StateSnap → Prop} {t : StateSnap}

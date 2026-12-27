@@ -2,6 +2,7 @@
 module
 public import CertiFFI.Programs.Signer.Function.CTKernel.Scalar.Common
 
+open IsaWitness.Release.Export.KitMem (InFoot)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.CTKernel.Scalar
 open OSWitness.Machine OSWitness.Contract OSWitness.Linux OSWitness.Deploy

@@ -4,6 +4,8 @@ public import CertiFFI.Card.Rules.Release.Export.KitLoadExact
 public import CertiFFI.Card.Rules.Release.Export.KitStorePost
 
 /-! Exact occurrence counters and state for stack and post-index scalar memory accesses. -/
+open IsaWitness.Release.Export.KitLdpPost (baseVal)
+open IsaWitness.Release.Export.SvebM1b (run_peek run_setRegs run_test)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Rules.Release.Export.KitScalarExact
 open IsaWitness.Std.TwoRun IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof
@@ -18,7 +20,7 @@ set_option maxRecDepth 40000
 set_option maxHeartbeats 2000000
 
 open CertiFFI.Card.Rules.Release.Export.KitLoad
-open CertiFFI.Card.Rules.Release.Export.KitLdpPost (baseVal)
+open IsaWitness.Release.Export.KitLdpPost (baseVal)
 open CertiFFI.Card.Rules.Release.Export.KitStore (storeRegs)
 open CertiFFI.Card.Rules.Release.Export.KitLoadPost (loadWbProg wbRegs)
 open CertiFFI.Card.Rules.Release.Export.KitStorePost (storeWbProg baseRegs)

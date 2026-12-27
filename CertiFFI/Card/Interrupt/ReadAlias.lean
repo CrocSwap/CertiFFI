@@ -17,7 +17,7 @@ open IsaWitness.Std.Translate
 open IsaWitness.Std.MemModel.Bridge.WalkDisj.Export
 open IsaWitness.ModelIface
 open CertiFFI.Card.Rules.Release.Export
-attribute [local instance] SveV1Closed.step_StepFacts SveV1Closed.modelFacts_ForArch
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch
 set_option autoImplicit false
 
 def UpperBlocked (s : State) : Prop :=
@@ -28,9 +28,9 @@ variable {s : State} {v w : VA} {p : Nat}
 theorem upperBlocked (rme : featureAt s.regs .FEAT_RME = false)
     (ctrl : IsaWitness.Std.Cycle.EL0E0pd1 s.regs) : UpperBlocked s := by
   intro v c cfg high
-  obtain ⟨_, h⟩ := Arch.ArchFacts.Translate.Internal.Facts.Facts.cfgAt_facts (hMF := SveV1Closed.modelFacts_ForArch) cfg
+  obtain ⟨_, h⟩ := Arch.ArchFacts.Translate.Internal.Facts.Facts.cfgAt_facts (hMF := IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch) cfg
   have r := Step.S3Straddle.Facts.el0_regime_e0pd1 rme h.regime ctrl
-  exact Arch.S3Straddle.Facts.e0pd_upper_tcr (hMF := SveV1Closed.modelFacts_ForArch) cfg high r.1 r.2.1 r.2.2
+  exact Arch.S3Straddle.Facts.e0pd_upper_tcr (hMF := IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch) cfg high r.1 r.2.1 r.2.2
 
 private theorem readResult (h : el0ReadPA? s v = some p) :
     ∃ c u, cfgAt s v = some c ∧
@@ -74,11 +74,11 @@ theorem readAlias (low : UpperBlocked s) (tag : TagAlias v w)
   have lw := low.low tr
   obtain ⟨c,u,cfg,x⟩ := readResult (el0ReadPA_of_el0WritePA s v write)
   obtain ⟨d,b,z,dg,y⟩ := resultOfView tr
-  have same := Arch.S3Straddle.Facts.cfgAt_sameVARange (hMF := SveV1Closed.modelFacts_ForArch) s v w (lw.trans lv.symm)
+  have same := Arch.S3Straddle.Facts.cfgAt_sameVARange (hMF := IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch) s v w (lw.trans lv.symm)
   rw [same,cfg] at dg
   cases dg
   have bits : c.iaBits ≤ 56 := by
-    have := Arch.S3Straddle.Facts.txsz_ge_12 (hMF := SveV1Closed.modelFacts_ForArch) cfg
+    have := Arch.S3Straddle.Facts.txsz_ge_12 (hMF := IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch) cfg
     unfold Cfg.iaBits; omega
   have e := lowTagRead bits lv lw tag x y
   unfold el0ReadPA?
@@ -94,7 +94,7 @@ theorem TagMode.symm {t : State} (h : TagMode s t) : TagMode t s :=
   fun v c d lo hv hw => (h v d c lo hw hv).symm
 
 private theorem bits56 {c : Cfg} (cfg : cfgAt s v = some c) : c.iaBits ≤ 56 := by
-  have := Arch.S3Straddle.Facts.txsz_ge_12 (hMF := SveV1Closed.modelFacts_ForArch) cfg
+  have := Arch.S3Straddle.Facts.txsz_ge_12 (hMF := IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch) cfg
   unfold Cfg.iaBits
   omega
 
@@ -108,13 +108,13 @@ theorem TagMode.readOther {t : State} {q : Nat}
   obtain ⟨c,u,cfg,x⟩ := readResult (el0ReadPA_of_el0WritePA s v write)
   obtain ⟨d,z,dg,y⟩ := readResult (el0ReadPA_of_el0WritePA t v other)
   have same := Arch.S3Straddle.Facts.cfgAt_sameVARange
-    (hMF := SveV1Closed.modelFacts_ForArch) t v w (lw.trans lv.symm)
+    (hMF := IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch) t v w (lw.trans lv.symm)
   cases h : d.tbi with
   | false =>
     have off := (mode v c d lv cfg dg).trans h
     obtain ⟨c',a,b,cfg',res⟩ := resultOfView tr
     rw [Arch.S3Straddle.Facts.cfgAt_sameVARange
-      (hMF := SveV1Closed.modelFacts_ForArch) s v w (lw.trans lv.symm),cfg] at cfg'
+      (hMF := IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch) s v w (lw.trans lv.symm),cfg] at cfg'
     cases cfg'
     unfold TagAlias at tag
     rw [Nat.mod_eq_of_lt (canonicalLow (bits56 cfg) off lv x),

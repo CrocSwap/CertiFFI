@@ -33,7 +33,7 @@ variable {P : VA → Prop} {Config : LinuxK → State → Prop} {k l : LinuxK}
   {p : RunStep} {s t : State}
 
 theorem Stages.form (h : Config k p.pre → Stages P Config k p) : Form P Config k p := by
-  letI := CertiFFI.Card.Rules.Release.Export.SveV1Closed.modelFacts_Model_EndOfDecode
+  letI := IsaWitness.Release.Export.SveV1Closed.modelFacts_Model_EndOfDecode
   intro pre l s cfg clean start el
   have h := h pre
   refine ⟨h.fetchOff l s cfg clean start el,fun t cy => ?_⟩

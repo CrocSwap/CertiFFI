@@ -19,18 +19,18 @@ open IsaWitness.Std.MemModel IsaWitness.Std.MemModel.Bridge
 set_option autoImplicit false
 
 /-- `Matches` for a reference `p :: ps` whose first instruction may be retried with BTYPE 0. -/
-inductive PointerMatches (P : VA → Prop) (k : LinuxK) (p : RunStep) (ps : List RunStep) :
-    List RunStep → List LinuxK → List Source → Prop
+inductive PointerMatches (P : VA → Prop) (k : LinuxK) (p : _root_.OSWitness.Machine.RunStep) (ps : List _root_.OSWitness.Machine.RunStep) :
+    List _root_.OSWitness.Machine.RunStep → List LinuxK → List Source → Prop
   | pause {xs ks os l q st o} :
       o ≠ .user → reflects (p :: ps) st o → PointerMatches P k p ps xs (q :: ks) os →
       PointerMatches P k p ps (st :: xs) (l :: q :: ks) (o :: os)
-  | commit {xs ks os l q} {st : RunStep} {o} :
+  | commit {xs ks os l q} {st : _root_.OSWitness.Machine.RunStep} {o} :
       (o = .user ∨ ∃ t, o = .entry t) → st.pre.regs.PSTATE.EL = 0#2 → Saved p.pre st.pre →
       subchange p st o → Same P k p.post q st.post → Matches P k ps xs (q :: ks) os →
       PointerMatches P k p ps (st :: xs) (l :: q :: ks) (o :: os)
 
 variable {P : VA → Prop} {Config : LinuxK → State → Prop} {k l m : LinuxK} {s t u z : State}
-  {p st : RunStep} {ps xs : List RunStep} {ks : List LinuxK} {os : List Source} {o : Source}
+  {p st : _root_.OSWitness.Machine.RunStep} {ps xs : List _root_.OSWitness.Machine.RunStep} {ks : List LinuxK} {os : List Source} {o : Source}
   {ret : VA} {r : Launch} {D : DeploymentConstraints r.os}
 
 theorem _root_.CertiFFI.Card.Interrupt.OpenStart.move {q : LinuxK} (h : OpenStart P k p l t) (g : Same P l t q u) :

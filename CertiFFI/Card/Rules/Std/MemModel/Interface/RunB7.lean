@@ -45,6 +45,7 @@ at the interface level and MUST be pinned by the deployment/ledger (leaving `Scr
   applying ONLY the env writes inside `[lo, hi)`.
 -/
 
+open IsaWitness.Std.MemModel.Conformance (HwRunTrace)
 namespace CertiFFI.Card.Rules.Std.MemModel.Conformance
 open IsaWitness.Std.MemModel IsaWitness.Std.MemModel.Conformance
 

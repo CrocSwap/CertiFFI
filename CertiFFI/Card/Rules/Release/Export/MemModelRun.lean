@@ -96,7 +96,7 @@ theorem endMemG_toIface (x : HwTrace) (hcov : ∀ e ∈ x.log, Thread.Covered Th
 
 /-- The sequential memory after step `i` is computed from the memory before it. -/
 theorem memAt_succ (endMem : Conformance.HwTrace → Addr → BitVec 8)
-    (R : Conformance.HwRunTrace) (i : Nat) (st : Conformance.HwRunStep)
+    (R : IsaWitness.Std.MemModel.Conformance.HwRunTrace) (i : Nat) (st : IsaWitness.Std.MemModel.Conformance.HwRunStep)
     (h : R.steps[i]? = some st) :
     Conformance.memAt endMem R (i + 1) =
       Conformance.stepMem endMem (Conformance.memAt endMem R i) st := by
@@ -106,18 +106,18 @@ theorem memAt_succ (endMem : Conformance.HwTrace → Addr → BitVec 8)
 state and memory for `HwISA`), or an atomic OS/environment step with its byte writes. -/
 inductive SailStep where
   | cycle (x : HwTrace) (s0 : IsaWitness.Std.Kit.Closure.St) (m' : Mem)
-  | atomic (who : Conformance.AtomicAgent) (writes : List (Addr × BitVec 8))
+  | atomic (who : IsaWitness.Std.MemModel.Conformance.AtomicAgent) (writes : List (Addr × BitVec 8))
 
 structure SailRun where
   init : Mem
   steps : List SailStep
 
-def SailStep.toIface : SailStep → Conformance.HwRunStep
+def SailStep.toIface : SailStep → IsaWitness.Std.MemModel.Conformance.HwRunStep
   | .cycle x _ _ => .cycle (Bridge.toIface x)
   | .atomic who ws => .atomic who ws
 
 /-- The generic run of a Sail-format run. -/
-def SailRun.toIface (R : SailRun) : Conformance.HwRunTrace :=
+def SailRun.toIface (R : SailRun) : IsaWitness.Std.MemModel.Conformance.HwRunTrace :=
   ⟨Thread.memFn R.init, R.steps.map SailStep.toIface⟩
 
 /-- The executed cycle traces: those of the cycles of the executed runs. -/
@@ -127,14 +127,14 @@ def CycleOf (ExecutesRun : SailRun → Prop) (tr : Conformance.HwTrace) : Prop :
     R.steps[i]? = some (SailStep.cycle x s0 m') ∧ tr = toIface x
 
 /-- The executed generic runs. -/
-def RunOf (ExecutesRun : SailRun → Prop) (R' : Conformance.HwRunTrace) : Prop :=
+def RunOf (ExecutesRun : SailRun → Prop) (R' : IsaWitness.Std.MemModel.Conformance.HwRunTrace) : Prop :=
   ∃ R, ExecutesRun R ∧ R' = R.toIface
 
 /-- **The concrete run-level conclusion**: each cycle starts from the sequential memory, ends with
 it updated by the replay of its log, and is the Sail run of `__TopLevel` from its initial state
 with that memory (`UserCycleSCRun`); each atomic step updates the sequential memory by its writes
 and satisfies `StepOK`. -/
-def SeqRunMem {real : Type} [Sail.SailReal real] (StepOK : Conformance.HwRunTrace → Nat → Prop)
+def SeqRunMem {real : Type} [Sail.SailReal real] (StepOK : IsaWitness.Std.MemModel.Conformance.HwRunTrace → Nat → Prop)
     (R : SailRun) : Prop :=
   ∀ (i : Nat) (st : SailStep), R.steps[i]? = some st →
     match st with
@@ -154,7 +154,7 @@ The end memory (`memAt … (i+1)` = the replay of the log) is proved (`memAt_suc
 `memAt_succ`. So the new proved content is the per-cycle Sail run at run scope; the cross-cycle
 memory evolution stays named, as option A intends (`docs/memmodel/GB10-C2-LEDGER.md` §5). -/
 theorem seqAArch64_memory_of_run {real : Type} [Sail.SailReal real] (C : ChipMemConfig)
-    (ExecutesRun : SailRun → Prop) (StepOK : Conformance.HwRunTrace → Nat → Prop)
+    (ExecutesRun : SailRun → Prop) (StepOK : IsaWitness.Std.MemModel.Conformance.HwRunTrace → Nat → Prop)
     (hC2 : Conformance.ConformsTraceV2 C (CycleOf ExecutesRun))
     (hisa : ∀ R, ExecutesRun R → ∀ (i : Nat) x s0 m',
       R.steps[i]? = some (SailStep.cycle x s0 m') →

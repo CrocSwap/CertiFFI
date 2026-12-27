@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import IsaWitness.Release.Export.KitLoadU
 public import CertiFFI.Card.Rules.Release.Export.KitLoadUDefs
 public import CertiFFI.Card.Rules.Release.Export.SvebLdpStep
 
@@ -15,6 +16,8 @@ branch-target check, ONE read of `dbytes dsz` bytes at `X[Rn] + off` through `ac
 value binding `P` are hypotheses (`hreach`), stated at every reachable pre-execute state.
 -/
 
+open IsaWitness.Release.Export.KitLoad (bumps_run)
+open IsaWitness.Release.Export.SvebM1b (run_bump run_choose run_peek run_setRegs run_skip run_test)
 @[expose] public noncomputable section
 open CertiFFI.Card.Rules.Release.Export.SvebM1b
 namespace CertiFFI.Card.Rules.Release.Export.KitLoad
@@ -23,19 +26,6 @@ open IsaWitness.Std.UserView IsaWitness.Cycle.Proof.User IsaWitness.Cycle.Proof.
 open IsaWitness.Forms.Impl CertiFFI.Card.Rules.Release.Export.SvebM1b
 set_option autoImplicit false
 variable {F : Type}
-
-theorem bumps_run (ks : List Nat) (s : State) : ∃ s',
-    (∀ p, (IsaWitness.Forms.Impl.BtiStep.bumps ks p).run s = p.run s') ∧ s'.regs = s.regs ∧
-      s'.mem = s.mem := by
-  induction ks generalizing s with
-  | nil => exact ⟨s, fun _ => rfl, rfl, rfl⟩
-  | cons k ks ih =>
-    obtain ⟨s1, h1, r1, m1⟩ := run_bump k s
-    obtain ⟨s2, h2, r2, m2⟩ := ih s1
-    refine ⟨s2, fun p => ?_, r2.trans r1, m2.trans m1⟩
-    simp only [IsaWitness.Forms.Impl.BtiStep.bumps, List.foldr]
-    rw [h1]
-    exact h2 p
 
 /-- **`loadUProg` run** (base `Rn ≠ SP`): the one read, then `Rt` and the SPE tail. -/
 theorem loadU_run (dsz regsz : Nat) (sg : Bool) (Rn Rt : BitVec 5) (off : BitVec 64)

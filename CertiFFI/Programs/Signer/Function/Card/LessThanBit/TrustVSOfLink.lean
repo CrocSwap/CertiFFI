@@ -18,7 +18,7 @@ variable {O : OSContract} {real : Type} [SailReal real] {D : DeploymentConstrain
 /-- The first recorded return selects one suffix. Its start predicate and
 the indexed view refer to the very same states and kernel records. -/
 theorem trustVS_of_link {C : ChipMemConfig} {P : CycleProj} {r : VA}
-    {Start : RealRun → State → O.K → List RunStep → List O.K → Prop}
+    {Start : RealRun → State → O.K → List _root_.OSWitness.Machine.RunStep → List O.K → Prop}
     (hC : C2At O D C P) (hI : HwISAC O real D P) (hR : CovRange O D P)
     (hL : TrustLinkFrom O real D tidOf P main (sealPos P r) Start)
     (single : ExecSingleThread O D main) (x : RealRun) (hx : D.Executes x)

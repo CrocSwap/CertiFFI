@@ -78,13 +78,13 @@ theorem sep : IsaWitness.Cycle.Proof.User.Translation.ReadDescDisjoint stP := by
   have := split_offset hp
   omega
 
-theorem wna : KitMem.WriteNoAlias stP 0x800#64 16 := by
+theorem wna : IsaWitness.Release.Export.KitMem.WriteNoAlias stP 0x800#64 16 := by
   refine ⟨?_, ?_, ?_⟩
   · intro x _ j hj pa h k
     refine ⟨j, hj, ?_⟩
     have e := Nat.add_left_cancel ((split_offset k).symm.trans (split_offset h))
     apply BitVec.eq_of_toNat_eq
-    simp only [KitMem.untag, BitVec.toNat_and, show (0x00ffffffffffffff#64).toNat =
+    simp only [IsaWitness.Release.Export.KitMem.untag, BitVec.toNat_and, show (0x00ffffffffffffff#64).toNat =
       2 ^ 56 - 1 by decide, Nat.and_two_pow_sub_one_eq_mod]
     exact e
   · intro j hj pa hp y c acc hc d hd

@@ -27,7 +27,7 @@ open IsaWitness.Release IsaWitness.Release.Export
 set_option autoImplicit false
 
 private abbrev hF : IsaWitness.ModelIface.ModelFacts.ForArch :=
-  CertiFFI.Card.Rules.Release.Export.SveV1Closed.modelFacts_ForArch
+  IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch
 
 private theorem pmu_run (k : Bool) (ev : BitVec 16) :
     ∃ t, (PMUEvent ev : SailM Unit) (LtbCt0Witness.stK k) = .ok () t := by
@@ -70,7 +70,7 @@ theorem pmuEvent_keeps_off_witness :
   let ⟨t, h⟩ := pmu_run true PMU_EVENT_INST_SPEC
   ⟨_, _, t, LtbCt0Witness.off true, h,
     @CertiFFI.Card.Rules.Release.Export.QuietOff.pmuEvent_keeps_off hF
-      CertiFFI.Card.Rules.Release.Export.SveV1Closed.step_StepFacts
+      IsaWitness.Release.Export.SveV1Closed.step_StepFacts
       CertiFFI.Card.Rules.Release.Export.SveV1Closed.arch_ArchFacts_Debug_Config _ _ _
       (LtbCt0Witness.off true) h⟩
 
@@ -83,7 +83,7 @@ theorem spePre_keeps_off_witness :
       (hMF := hF) (LtbCt0Witness.stK true) (LtbCt0Witness.off true)
   exact ⟨_, t, LtbCt0Witness.off true, h,
     @CertiFFI.Card.Rules.Release.Export.QuietOff.spePre_keeps_off hF
-      CertiFFI.Card.Rules.Release.Export.SveV1Closed.step_StepFacts
+      IsaWitness.Release.Export.SveV1Closed.step_StepFacts
       CertiFFI.Card.Rules.Release.Export.SveV1Closed.arch_ArchFacts_Debug_Config _ _
       (LtbCt0Witness.off true) h⟩
 
@@ -94,7 +94,7 @@ theorem pmuEvent_keeps_off_joint :
       ∃ (ev : BitVec 16) (s t : State), IsaWitness.Std.Debug.Off s ∧
         (PMUEvent ev : SailM Unit) s = .ok () t :=
   let ⟨t, h⟩ := pmu_run true PMU_EVENT_INST_SPEC
-  ⟨hF, CertiFFI.Card.Rules.Release.Export.SveV1Closed.step_StepFacts,
+  ⟨hF, IsaWitness.Release.Export.SveV1Closed.step_StepFacts,
     CertiFFI.Card.Rules.Release.Export.SveV1Closed.arch_ArchFacts_Debug_Config, _, _, t,
     LtbCt0Witness.off true, h⟩
 
@@ -105,7 +105,7 @@ theorem spePre_keeps_off_joint :
       ∃ (s t : State), IsaWitness.Std.Debug.Off s ∧
         (SPEPreExecution () : SailM Unit) s = .ok () t := by
   obtain ⟨s, t, h0, h, -⟩ := spePre_keeps_off_witness
-  exact ⟨hF, CertiFFI.Card.Rules.Release.Export.SveV1Closed.step_StepFacts,
+  exact ⟨hF, IsaWitness.Release.Export.SveV1Closed.step_StepFacts,
     CertiFFI.Card.Rules.Release.Export.SveV1Closed.arch_ArchFacts_Debug_Config, s, t, h0, h⟩
 
 end CertiFFI.Programs.Signer.Function.Evidence.Release.Export.QuietEdscrWitness

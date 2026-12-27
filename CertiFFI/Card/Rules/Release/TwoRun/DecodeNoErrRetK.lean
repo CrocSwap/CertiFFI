@@ -32,14 +32,14 @@ theorem ret_decode_ok_ready {real : Type} [SailReal real] [SailReal.Laws real]
     (hsr : StepReady s) (hg : featureAt s.regs .FEAT_GCS = false) :
     ∃ t, (__DecodeA64 (real := real) pc (Forms.Branch.RET.data.encode x) : SailM Unit) s =
       .ok () t := by
-  haveI := CertiFFI.Card.Rules.Release.Export.SveV1Closed.arch_S3ProfileOff
+  haveI := IsaWitness.Release.Export.SveV1Closed.arch_S3ProfileOff
   haveI := IsaWitness.Std.SveV1.stepSupplier
   refine btiStep_decode_ok_at rfl IsaWitness.Release.FormsStep.BranchGcs.step_ret_form x pc hu
     hbf ?_
   intro s2 hr hm
   have hWK := IsaWitness.Export.RetWriteKeep.stepReady_ret s Forms.Branch.RET.form.seeIndex hsr
   obtain ⟨t, hok, -⟩ := CertiFFI.Card.Rules.Release.Export.SvebM1b.ret_prog_run_K x.Rn s2
-    (by rw [hr]; exact CertiFFI.Card.Rules.Release.Export.ExcCallOk.gcsPushAtOff hg) StepReady
+    (by rw [hr]; exact IsaWitness.Release.Export.ExcCallOk.gcsPushAtOff hg) StepReady
     (fun st h1 _ => IsaWitness.Export.RetWriteKeep.stepReady_same_regs (by rw [h1, hr]; rfl) hWK)
     (fun st op hs => by
       obtain ⟨t, run, mem, tags, ev, -, rest⟩ :=

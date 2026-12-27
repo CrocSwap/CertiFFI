@@ -81,7 +81,7 @@ component hold but the signer pin cannot hold, independently of which
 kernel or layout is selected. The synthetic base wraps. No statement
 about a real signer deployment follows. -/
 theorem pinControl (seed : LaunchRecord) (F : ArmFull.Feature → Bool)
-    (img : CertiFFI.Card.Rules.Std.UserView.Abi.Image) (C : ChipMemConfig) :
+    (img : IsaWitness.Std.UserView.Abi.Image) (C : ChipMemConfig) :
     let r := {seed with base := lbW Facts.entryOff}
     let x := runN r.main stR [] ([],[])
     let D := signerD r [] (fun _ => []) F (· = x)

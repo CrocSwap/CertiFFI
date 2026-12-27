@@ -1,7 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Card.Interrupt.Entry.Dispatch
-import CertiFFI.Card.Rules.Release.Export.SvebReachFrame
+import IsaWitness.Release.Export.SvebReachFrame
 import CertiFFI.Card.Rules.Release.Export.InstructionFetchView
 
 public section
@@ -15,7 +15,7 @@ theorem OpenEvidence.fetch {P : VA → Prop} {p : RunStep} {w : BitVec 32}
     ∃ c acc, FetchHyp (resetSeeV42 p.pre) c acc ∧
       fetchWord? (resetSeeV42 p.pre) p.pre.regs._PC = some w := by
   obtain ⟨_,_,⟨c,acc,_,start⟩,_⟩ := row.startAndEnd
-  refine ⟨c,acc,SvebM1b.reachFetchHyp start.H,?_⟩
+  refine ⟨c,acc,IsaWitness.Release.Export.SvebM1b.reachFetchHyp start.H,?_⟩
   obtain ⟨_,_,_,_,eq,code⟩ := row.ref.code
   rw [← eq]
   exact CodeFetchView.fetchWord_of_code code

@@ -12,6 +12,7 @@ write (`KitStore.writePCall_post`: naturally aligned to 8, inside one 16-byte qu
 non-ordered). No writeback overlap (`ovST = false`, reviewer-3 S5).
 -/
 
+open IsaWitness.Release.Export.KitLdpPost (baseVal)
 @[expose] public noncomputable section
 open CertiFFI.Card.Execution.Std.Leak.TypedMem.Recovered
 open CertiFFI.Card.Rules.Release.Export.KitLdpPost

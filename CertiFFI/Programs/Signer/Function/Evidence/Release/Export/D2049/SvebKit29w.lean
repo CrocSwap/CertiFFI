@@ -48,8 +48,8 @@ theorem w_fetch_leaf_step : ∃ (_ : IsaWitness.ModelIface.ModelFacts.ForArch),
       (∀ y : Nat, y ∈ (translate c m ⟨true, false, false, true⟩ va).reads →
         DescStep c (readDesc m c.ee y) (readDesc m' c.ee y)) ∧
       (translate c m ⟨true, false, false, true⟩ va).residuals = [] := by
-  refine ⟨CertiFFI.Card.Rules.Release.Export.SveV1Closed.modelFacts_ForArch,
-    CertiFFI.Card.Rules.Release.Export.SveV1Closed.arch_ArchFacts_Translate_PropsWalk,
+  refine ⟨IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch,
+    IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Translate_PropsWalk,
     c0, mClr, CertiFFI.Programs.Signer.Function.Evidence.Release.Export.IscSealWitness.byteC, 0#64, fun y hy => ?_, clr_res⟩
   have h := List.all_eq_true.1 clr_reads y hy
   rcases Bool.or_eq_true_iff.1 h with h | h

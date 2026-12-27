@@ -14,7 +14,7 @@ open IsaWitness.Std.ArchFacts (translationControlLocs implementedLocs)
 open IsaWitness.ModelIface.Model
 open Sail Sail.ConcurrencyInterfaceV1 ArmFull ArmFull.Functions
 open CertiFFI.Card.Rules.Release.Export
-attribute [local instance] SveV1Closed.modelFacts_ForArch SveV1Closed.step_StepFacts
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch IsaWitness.Release.Export.SveV1Closed.step_StepFacts
 set_option autoImplicit false
 set_option maxRecDepth 40000
 set_option maxHeartbeats 2000000
@@ -152,7 +152,7 @@ theorem debugQuiet (h : OriginRegsEq s.regs u.regs) (b : Base s) :
   have mdscr : Register.MDSCR_EL1.get u.regs = Register.MDSCR_EL1.get s.regs :=
     (h.b64 .MDSCR_EL1 rfl).symm
   obtain ⟨g,_,generated,_⟩ := IsaWitness.ModelIface.Arch.ArchFacts.Fetch.FetchControl.Facts.generateNS
-    (hMF := SveV1Closed.modelFacts_ForArch) u el no32 valid (nonSecure h b)
+    (hMF := IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch) u el no32 valid (nonSecure h b)
   refine ⟨⟨g,by simp only [runVal, generated],.inr (mdscr ▸ b.mde)⟩,?_⟩
   exact IsaWitness.ModelIface.Arch.Export.CardArch.haltOff u rme no32 el
     (by rw [haltBit h]; exact b.hde)

@@ -7,12 +7,14 @@ import IsaWitness.Cycle.Export.S3StageB
 import IsaWitness.Release.Export.InstructionFacts.S3V2Wiring
 import IsaWitness.Release.Export.SveV1.Step
 
+open IsaWitness.Release.Export.Faults (ErrorCallQ)
+open IsaWitness.Release.Export.Proof.Effects (TakenRegs)
 public section
 open IsaWitness.Cycle.Proof.User.Faults
 open Sail ArmFull ArmFull.Functions
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof IsaWitness.Std.UserView
-open IsaWitness.Cycle.Proof.User CertiFFI.Card.Execution.Proof IsaWitness.Cycle.Proof.User.Effects CertiFFI.Card.Execution.Proof.Effects CertiFFI.Card.Execution.Proof.Faults
-open CertiFFI.Card.Execution.Release.Export.Faults
+open IsaWitness.Cycle.Proof.User IsaWitness.Cycle.Proof.User.Effects IsaWitness.Release.Export.Proof.Effects
+open IsaWitness.Release.Export.Faults
 
 namespace CertiFFI.Card.Execution.Release.Export.SysErrorCalls
 set_option autoImplicit false

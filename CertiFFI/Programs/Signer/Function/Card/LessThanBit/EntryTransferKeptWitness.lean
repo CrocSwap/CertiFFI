@@ -3,6 +3,7 @@ module
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.EntryTransferKept
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.EntryTransferCT
 
+open IsaWitness.Release.Export.SveV1Closed (I0 missingSysValid)
 public section
 namespace CertiFFI.Programs.Signer.Function.Card.LessThanBit.EntryTransfer
 open IsaWitness.Std IsaWitness.Std.Cycle

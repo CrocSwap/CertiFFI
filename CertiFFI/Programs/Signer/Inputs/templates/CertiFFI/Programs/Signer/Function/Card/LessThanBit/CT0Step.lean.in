@@ -41,7 +41,7 @@ open CertiFFI.Card.Rules.Release.Export.TwoRunRegAgree (agree_bank64 agree_bank1
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.UserView
 open IsaWitness.Std.Cycle.Proof IsaWitness.Cycle.Proof.User IsaWitness.Cycle.Proof.S3V2.SeeRetryInv
 open CertiFFI.Card.Rules.Release.Export.SvebM1b CertiFFI.Card.Rules.Release.Export.S3Rebuild
-open CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPL CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPT
+open CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPL IsaWitness.Release.Export.CycleKeepsUserSplitPL CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPT IsaWitness.Release.Export.CycleKeepsUserSplitPT
 open IsaWitness.Release.Export.CodeFetchView IsaWitness.Release
 open CertiFFI.Card.Rules.Release.Export.S3RebuildCfg CertiFFI.Card.Rules.Release.Export.S3RebuildStart
 open IsaWitness.Std.Release IsaWitness.Std.TwoRun IsaWitness.Release.TwoRun
@@ -87,7 +87,7 @@ theorem limbPAs_seeReset [IsaWitness.ModelIface.Step.StepFacts] {p : BitVec 64}
   intro i hi
   obtain ⟨h1, h2, h3⟩ := h i hi
   refine ⟨?_, ?_, ?_⟩
-  · rw [CertiFFI.Card.Rules.Release.Export.SeeResetView.el0ReadByte?_seeReset]; exact h1
+  · rw [IsaWitness.Release.Export.SeeResetView.el0ReadByte?_seeReset]; exact h1
   · intro c hc'; rw [hc] at hc'; rw [hm]; exact h2 c hc'
   · intro c hc'; rw [hc] at hc'; rw [hm]; exact h3 c hc'
 
@@ -184,8 +184,8 @@ theorem step_core (a0 a1 a2 a3 b0 b1 b2 b3 base : BitVec 64) (g0 : Rs) (r0 : Reg
     (fun l hl => List.mem_append_left (btLocs ++ CT0CenLocs.walkLocs) (avoidLocs_sub l hl))
     (fun l hl => List.mem_append_right rebuildAvoid (List.mem_append_right btLocs hl)) hcen hc
   have hag : Agree CT0CenLocs.walkLocs s.regs t.regs :=
-    CertiFFI.Card.Rules.Release.Export.CycleKeepsUser.agree_comp
-      (CertiFFI.Card.Rules.Release.Export.CycleKeepsUser.agree_seeReset (fun l hl => by
+    IsaWitness.Release.Export.CycleKeepsUser.agree_comp
+      (IsaWitness.Release.Export.CycleKeepsUser.agree_seeReset (fun l hl => by
       have h : (CT0CenLocs.walkLocs.all fun l => !(Loc.bInt .SEE).overlaps l) = true := by
         decide +kernel
       simpa using List.all_eq_true.1 h l hl) s) hag0
@@ -236,8 +236,8 @@ theorem g4_nonldp (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (k : Nat) (hk 
         (fun l hl => List.mem_append_left g4Locs (avoidLocs_sub l hl))
         (fun l hl => List.mem_append_right rebuildAvoid hl)
         (Words.formAvoidsOkPL_sub Words.invNoLs64_sub Cen4.cen4_ret) hc
-  exact g4Kept_of_agree (CertiFFI.Card.Rules.Release.Export.CycleKeepsUser.agree_comp
-    (CertiFFI.Card.Rules.Release.Export.CycleKeepsUser.agree_seeReset (fun l hl => by
+  exact g4Kept_of_agree (IsaWitness.Release.Export.CycleKeepsUser.agree_comp
+    (IsaWitness.Release.Export.CycleKeepsUser.agree_seeReset (fun l hl => by
       have h : (g4Locs.all fun l => !(Loc.bInt .SEE).overlaps l) = true := by decide +kernel
       simpa using List.all_eq_true.1 h l hl) s) hag0)
 
@@ -260,8 +260,8 @@ private theorem g4_ldp0 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (s t : S
   have hag : Agree g4Locs (seeReset s).regs t.regs := fun l hl =>
     ha l (by revert l; decide +kernel) (by revert l; decide +kernel)
       (by revert l; decide +kernel) l (List.mem_singleton_self l)
-  exact g4Kept_of_agree (CertiFFI.Card.Rules.Release.Export.CycleKeepsUser.agree_comp
-    (CertiFFI.Card.Rules.Release.Export.CycleKeepsUser.agree_seeReset (fun l hl => by
+  exact g4Kept_of_agree (IsaWitness.Release.Export.CycleKeepsUser.agree_comp
+    (IsaWitness.Release.Export.CycleKeepsUser.agree_seeReset (fun l hl => by
       revert l; decide +kernel) s) hag)
 
 omit hCL hS4 hP hClean hDraws in
@@ -283,8 +283,8 @@ private theorem g4_ldp1 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (s t : S
   have hag : Agree g4Locs (seeReset s).regs t.regs := fun l hl =>
     ha l (by revert l; decide +kernel) (by revert l; decide +kernel)
       (by revert l; decide +kernel) l (List.mem_singleton_self l)
-  exact g4Kept_of_agree (CertiFFI.Card.Rules.Release.Export.CycleKeepsUser.agree_comp
-    (CertiFFI.Card.Rules.Release.Export.CycleKeepsUser.agree_seeReset (fun l hl => by
+  exact g4Kept_of_agree (IsaWitness.Release.Export.CycleKeepsUser.agree_comp
+    (IsaWitness.Release.Export.CycleKeepsUser.agree_seeReset (fun l hl => by
       revert l; decide +kernel) s) hag)
 
 omit hCL hS4 hP hClean hDraws in
@@ -306,8 +306,8 @@ private theorem g4_ldp12 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (s t : 
   have hag : Agree g4Locs (seeReset s).regs t.regs := fun l hl =>
     ha l (by revert l; decide +kernel) (by revert l; decide +kernel)
       (by revert l; decide +kernel) l (List.mem_singleton_self l)
-  exact g4Kept_of_agree (CertiFFI.Card.Rules.Release.Export.CycleKeepsUser.agree_comp
-    (CertiFFI.Card.Rules.Release.Export.CycleKeepsUser.agree_seeReset (fun l hl => by
+  exact g4Kept_of_agree (IsaWitness.Release.Export.CycleKeepsUser.agree_comp
+    (IsaWitness.Release.Export.CycleKeepsUser.agree_seeReset (fun l hl => by
       revert l; decide +kernel) s) hag)
 
 omit hCL hS4 hP hClean hDraws in
@@ -329,8 +329,8 @@ private theorem g4_ldp15 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (s t : 
   have hag : Agree g4Locs (seeReset s).regs t.regs := fun l hl =>
     ha l (by revert l; decide +kernel) (by revert l; decide +kernel)
       (by revert l; decide +kernel) l (List.mem_singleton_self l)
-  exact g4Kept_of_agree (CertiFFI.Card.Rules.Release.Export.CycleKeepsUser.agree_comp
-    (CertiFFI.Card.Rules.Release.Export.CycleKeepsUser.agree_seeReset (fun l hl => by
+  exact g4Kept_of_agree (IsaWitness.Release.Export.CycleKeepsUser.agree_comp
+    (IsaWitness.Release.Export.CycleKeepsUser.agree_seeReset (fun l hl => by
       revert l; decide +kernel) s) hag)
 
 /-- **`G4Kept` at every word of the card.** -/
@@ -427,8 +427,8 @@ theorem step_coreM (a0 a1 a2 a3 b0 b1 b2 b3 base : BitVec 64) (g0 : Rs) (r0 : Re
     (fun l hl => List.mem_append_left (btLocs ++ CT0CenLocs.walkLocs) (avoidLocs_sub l hl))
     (fun l hl => List.mem_append_right rebuildAvoid (List.mem_append_right btLocs hl)) hcen hc
   have hag : Agree CT0CenLocs.walkLocs s.regs t.regs :=
-    CertiFFI.Card.Rules.Release.Export.CycleKeepsUser.agree_comp
-      (CertiFFI.Card.Rules.Release.Export.CycleKeepsUser.agree_seeReset (fun l hl => by
+    IsaWitness.Release.Export.CycleKeepsUser.agree_comp
+      (IsaWitness.Release.Export.CycleKeepsUser.agree_seeReset (fun l hl => by
       have h : (CT0CenLocs.walkLocs.all fun l => !(Loc.bInt .SEE).overlaps l) = true := by
         decide +kernel
       simpa using List.all_eq_true.1 h l hl) s) hag0

@@ -62,8 +62,8 @@ private theorem code_stR : ∀ j, j < 35 → ∃ b0 b1 b2 b3,
   exact ⟨_, _, _, _, r0, r1, r2, r3, f0, f1, f2, f3⟩
 
 section Closed
-attribute [local instance] CertiFFI.Card.Rules.Release.Export.SveV1Closed.modelFacts_ForArch
-  CertiFFI.Card.Rules.Release.Export.SveV1Closed.arch_ArchFacts_Fetch_FetchWord
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch
+  IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Fetch_FetchWord
   IsaWitness.Std.SveV1.stepSupplier
 
 /-- `CodeLeafOK` at the sealed entry (the conclusion `codeLeafOK_of_code` gives there). -/
@@ -87,8 +87,8 @@ theorem w_codeLeafOK_of_code : ∃ (_ : IsaWitness.ModelIface.ModelFacts.ForArch
       (∀ j, j < 35 → ∃ b0 b1 b2 b3,
         IsaWitness.Release.Export.CodeFetchView.CodeAtPC u (lineVA base j) b0 b1 b2 b3) ∧
       IsaWitness.Cycle.Proof.User.Translation.ReadDescDisjoint u :=
-  ⟨CertiFFI.Card.Rules.Release.Export.SveV1Closed.modelFacts_ForArch, IsaWitness.Std.SveV1.stepSupplier,
-    CertiFFI.Card.Rules.Release.Export.SveV1Closed.arch_ArchFacts_Fetch_FetchWord, 0x80#64,
+  ⟨IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch, IsaWitness.Std.SveV1.stepSupplier,
+    IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Fetch_FetchWord, 0x80#64,
     LtbSealWitnessR2.stS, by decide +kernel, by decide +kernel, code_stR,
     LtbSealWitnessR2.readDescDisjoint⟩
 
@@ -132,8 +132,8 @@ theorem w_codeLeafOK_of_taken : ∃ (_ : IsaWitness.ModelIface.ModelFacts.ForArc
     ∃ (base : BitVec 64) (s e : State), TakenInv s e ∧
       (∀ j, j < 35 → cfgAt e (lineVA base j) = cfgAt s (lineVA base j)) ∧
       CodeLeafOK base s :=
-  ⟨CertiFFI.Card.Rules.Release.Export.SveV1Closed.modelFacts_ForArch,
-    CertiFFI.Card.Rules.Release.Export.SveV1Closed.arch_ArchFacts_Translate_PropsWalk,
+  ⟨IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch,
+    IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Translate_PropsWalk,
     0#64, sC, CertiFFI.Programs.Signer.Function.Evidence.Release.Export.IscSealWitness.stS, takenC,
     fun _ _ => (cfg_sC _).symm, codeLeafOK_sC⟩
 

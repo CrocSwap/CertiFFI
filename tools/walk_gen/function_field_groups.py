@@ -102,7 +102,7 @@ def emit_grouped_return(plan, plans, link):
 namespace {ns}
 open CertiFFI.Card.Entry CertiFFI.Math.Limbs4 FE OSWitness.Linux
 open CertiFFI.Card.Rules.Release.Export KitMem IsaWitness.Std.Translate
-attribute [local instance] SveV1Closed.step_StepFacts
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts
 
 abbrev Placed (plan : AccessPlan) := ∀ i < {name}.count,
     plan (Live.loc i) = some ({name}.operands i,8)

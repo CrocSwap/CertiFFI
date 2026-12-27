@@ -17,6 +17,8 @@ its `.instr` outcome, the exception outcome being excluded by the cycle itself);
 word is the code word (`fetch_ok_of_reach`); the program run is `ok` by the ADD arm
 (`CardRegArm.regArm`, as in `CardW11`).
 -/
+open IsaWitness.Release.Export.CycleKeepsUserSplitPL (userPcall_at_exec)
+open IsaWitness.Release.Export.CycleKeepsUserSplitPT (retryScopePT runScopePT)
 @[expose] public noncomputable section
 open IsaWitness.Release.Export.FormInventory
 open CertiFFI.Card.Rules.Release.Export.CanonDraws
@@ -27,7 +29,7 @@ open CertiFFI.Card.Rules.Release.Export.CodeFetchView
 open CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPL
 open CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPLWitness
 open CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPT
-open CertiFFI.Card.Rules.Release.Export.S3Rebuild.Start
+open IsaWitness.Release.Export.S3Rebuild.Start
 open CertiFFI.Card.Rules.Release.Export.S3RebuildCfg
 open CertiFFI.Card.Rules.Release.Export.SvebM1b
 open CertiFFI.Card.Tests.State.W11
@@ -134,13 +136,13 @@ theorem w_hend_of : ∀ {real : Type} [SailReal real] [SailReal.Laws real],
 
 theorem hw : codeWord 0x00#8 0x00#8 0x00#8 0x91#8 = 0x91000000#32 := by decide
 
-theorem av_bt : FormAvoidsOkPL @CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPT.scallPT
-    CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPL.userPcall fullInventory
+theorem av_bt : FormAvoidsOkPL @IsaWitness.Release.Export.CycleKeepsUserSplitPT.scallPT
+    IsaWitness.Release.Export.CycleKeepsUserSplitPL.userPcall fullInventory
     (CertiFFI.Card.Rules.Release.Export.S3RebuildCfg.rebuildAvoid ++
       CertiFFI.Card.Rules.Release.Export.SvebM1b.btLocs)
     (codeWord 0x00#8 0x00#8 0x00#8 0x91#8) := by
   rw [hw]
-  exact CertiFFI.Card.Rules.Release.Export.SvebM1b.formAvoidsOkPL_of_checkL (by decide +kernel)
+  exact IsaWitness.Release.Export.SvebM1b.formAvoidsOkPL_of_checkL (by decide +kernel)
     (CertiFFI.Card.Rules.Release.Export.SvebM1b.calls_of_btiL (by decide +kernel))
 
 theorem eret : (codeWord 0x00#8 0x00#8 0x00#8 0x91#8).extractLsb' 12 20 ≠
@@ -188,12 +190,12 @@ theorem w_btype_end_splitPL : ∀ {real : Type} [SailReal real] [SailReal.Laws r
     inferInstance, inferInstance, inferInstance, inferInstance, inferInstance, inferInstance,
     inferInstance, inferInstance, inferInstance, inferInstance, inferInstance, inferInstance,
     inferInstance, inferInstance, inferInstance, fullInventory, seeReset st, c, acc,
-    @CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPT.scallPT,
-    CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPL.userPcall,
+    @IsaWitness.Release.Export.CycleKeepsUserSplitPT.scallPT,
+    IsaWitness.Release.Export.CycleKeepsUserSplitPL.userPcall,
     CertiFFI.Card.Rules.Release.Export.S3RebuildCfg.rebuildAvoid ++
       CertiFFI.Card.Rules.Release.Export.SvebM1b.btLocs,
     fun l hl => List.mem_append_right _ hl,
-    fun a b h => CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPL.userPcall_det a b
+    fun a b h => IsaWitness.Release.Export.CycleKeepsUserSplitPL.userPcall_det a b
       (agree_sub (fun l hl => List.mem_append_left _
         (CertiFFI.Card.Rules.Release.Export.S3RebuildCfg.avoidLocs_sub l hl)) h),
     hS4, B.H, B.hcs, B.hWR, B.hRS, runScopePT B.H B.hRS,

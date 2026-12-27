@@ -29,10 +29,10 @@ set_option maxHeartbeats 1800000
 open IsaWitness.Std.Regime IsaWitness.Std.Cycle.Proof IsaWitness.ModelIface.Step.S3DcVa
 open IsaWitness.Std.Leak IsaWitness.ModelIface.Step.Leak.L3A.Mapped
 
-theorem entryRun : CertiFFI.Card.Rules.Release.Export.S3RebuildStart.EntryRun stQ :=
+theorem entryRun : IsaWitness.Release.Export.S3RebuildStart.EntryRun stQ :=
   ⟨el, by decide +kernel, by decide +kernel, by decide +kernel, bttNotReset, il⟩
 
-theorem userP : CertiFFI.Card.Rules.Release.Export.CycleKeepsUserOk.userP stQ := by
+theorem userP : IsaWitness.Release.Export.CycleKeepsUserOk.userP stQ := by
   unfold stQ; exact LtbSealWitness.userP
 
 theorem emu : ModelEmulatorOff stQ := by unfold stQ; exact LtbSealWitness.emu

@@ -15,6 +15,7 @@ planned read (registers unchanged, `PlannedReadPost`), `pairRegs` (two general-r
 the SPE tail) and the cycle end (`endFp`).
 -/
 
+open IsaWitness.Release.Export.SvebM1b (PlannedReadPost reachFetchHyp)
 @[expose] public section
 set_option autoImplicit false
 

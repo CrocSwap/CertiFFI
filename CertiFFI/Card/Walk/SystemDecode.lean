@@ -18,7 +18,7 @@ open CertiFFI.Card.Interrupt
 set_option autoImplicit false
 set_option maxRecDepth 30000
 set_option maxHeartbeats 2000000
-attribute [local instance] SveV1Closed.step_StepFacts SveV1Closed.missingSysValid
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts IsaWitness.Release.Export.SveV1Closed.missingSysValid
 
 inductive SysOp where
   | sb
@@ -63,7 +63,7 @@ private theorem select {s : State} (h : Enabled s) {f : IsaWitness.Std.Form}
     (x : d.Fields) :
     ∃ c ∈ d.cases, (__DecodeA64 (real := Rat) s.regs._PC.toNat (d.encode x) : SailM Unit) s =
       (c.prog Rat x).run s := by
-  have v := (IsaWitness.Forms.Export.Inventory.fullInstance SveV1Closed.I0 SveV1Closed.hI0).valid f d data
+  have v := (IsaWitness.Forms.Export.Inventory.fullInstance IsaWitness.Release.Export.SveV1Closed.I0 SveV1Closed.hI0).valid f d data
   have r := h.ready f floor pos
   obtain ⟨c,hc,ctx⟩ := v.covers s r
   have step := v.step

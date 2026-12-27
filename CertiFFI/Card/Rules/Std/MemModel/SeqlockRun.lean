@@ -2,6 +2,8 @@
 module
 public import CertiFFI.Card.Rules.Std.MemModel.SeqlockReader
 public import CertiFFI.Card.Rules.Std.MemModel.Interface.RunMTBar
+open IsaWitness.Std.MemModel.Conformance (HwRunTrace)
+open IsaWitness.Std.MemModel.Conformance.HwRunStep (atomic cycle)
 public section
 /-!
 # Lane CO stage C3 consumer on runs: the seqlock reader with barrier events (O-RunBarriers)

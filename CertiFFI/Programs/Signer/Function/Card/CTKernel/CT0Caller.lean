@@ -23,11 +23,11 @@ open CertiFFI.Card.Walk.OpStep (stackOK)
 set_option autoImplicit false
 set_option maxRecDepth 50000
 set_option maxHeartbeats 3000000
-attribute [local instance] SveV1Closed.missingSysValid SveV1Closed.step_StepFacts
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.missingSysValid IsaWitness.Release.Export.SveV1Closed.step_StepFacts
 attribute [local instance] IsaWitness.Release.Export.FormInventory.formsOpen
-attribute [local instance] SveV1Closed.modelFacts_ForArch
-attribute [local instance] SveV1Closed.arch_ArchFacts_Exception_RestoreAlg
-attribute [local instance] SveV1Closed.modelFacts_Model_LocFrame_Restore
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Exception_RestoreAlg
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_Model_LocFrame_Restore
 
 def Core (c : Context) (s : State) := extraFor c.r0 c.sec (pairFields 0) False True s
 
@@ -131,8 +131,8 @@ local notation "I₀" => (IsaWitness.Forms.Export.instance
 
 theorem baseEq {f : Nat → Bool} {s t : Regs} (h : Agree (kernelPub f) s t)
     (rn : BitVec 5) (vis : rn.toNat < 31 → f rn.toNat = false) :
-    KitLdpPost.baseVal rn s = KitLdpPost.baseVal rn t := by
-  unfold KitLdpPost.baseVal
+    IsaWitness.Release.Export.KitLdpPost.baseVal rn s = IsaWitness.Release.Export.KitLdpPost.baseVal rn t := by
+  unfold IsaWitness.Release.Export.KitLdpPost.baseVal
   rw [CT0Stack.spAgree h]
   split
   · rfl
@@ -167,7 +167,7 @@ theorem loadDec (c : Context) (f : Nat → Bool) (x : LdpOffset.Fields)
     Dec c f f (LdpOffset.data.encode x) (Load c (LdpExact.offset x sf ov)) := by
   refine loadDecAt id ?_ c f x sf ov vis r r'
   intro pub mem r I i ctl u g s t x y va tc D a b h sys l m rx ry left right
-  letI := SveV1Closed.modelFacts_ForArch.Kit_LoadStore_Reads
+  letI := IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch.Kit_LoadStore_Reads
   exact LdpExact.observe i ctl u g (Or.inr rfl) h sys (l.aligned tc (Or.inr rfl)) (m.aligned tc (Or.inr rfl)) rx ry left right
 
 theorem storeDec (events : StpWord.WriteEvents) (c : Context) (f : Nat → Bool) (x : StpOffset.Fields)

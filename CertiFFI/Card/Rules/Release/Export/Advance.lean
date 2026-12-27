@@ -2,6 +2,7 @@
 module
 public import CertiFFI.Card.Rules.Release.Export.Nop
 
+open IsaWitness.Release.Export.S3Rebuild (Start)
 @[expose] public noncomputable section
 set_option autoImplicit false
 namespace CertiFFI.Card.Rules.Release.Export.Advance

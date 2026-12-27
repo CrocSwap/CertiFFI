@@ -1,6 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Card.Rules.Release.Export.MemModelSeqlockRunWitness
+open IsaWitness.Std.MemModel.Bridge (RunTrace)
 @[expose] public section
 /-!
 # Seqlock snapshot over a whole read section (Lane CO, O6)
@@ -26,9 +27,9 @@ Pinned vDSO (build-id a0e5875f…, `__kernel_clock_gettime` high-resolution loop
 
 open CertiFFI.Card.Rules.Std.MemModel
 open CertiFFI.Card.Rules.Std.MemModel.Bridge
-open CertiFFI.Card.Rules.Std.MemModel.Bridge.RunTrace
+open IsaWitness.Std.MemModel.Bridge.RunTrace
 open CertiFFI.Card.Rules.Std.MemModel.Conformance
-open CertiFFI.Card.Rules.Std.MemModel.Conformance.HwRunTrace
+open IsaWitness.Std.MemModel.Conformance.HwRunTrace
 open CertiFFI.Card.Rules.Std.MemModel.Conformance.RunEvB
 open CertiFFI.Card.Rules.Std.MemModel.Seqlock
 namespace CertiFFI.Card.Rules.Release.Export.MemModelSeqlockRun

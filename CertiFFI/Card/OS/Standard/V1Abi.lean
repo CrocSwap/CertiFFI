@@ -2,6 +2,7 @@
 module
 public import CertiFFI.Card.Rules.UserView.Interface.Abi
 public import CertiFFI.Card.OS.Standard.V1AbiDefs
+open IsaWitness.Std.UserView.Abi (Image)
 @[expose] public section
 namespace CertiFFI.Card.OS.Standard
 open CertiFFI.Card.Rules.Std.UserView.Abi

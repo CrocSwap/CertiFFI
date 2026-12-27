@@ -6,6 +6,8 @@ public import CertiFFI.Card.Execution.Assumptions.Premises
 public import IsaWitness.ModelIface.Arch.Export.UserAsync
 public import CertiFFI.Card.Execution.Cycle.Export.MemFetchAsync
 
+open IsaWitness.Release.Export.Assumptions (RunPremises)
+open IsaWitness.Release.Export.Proof.Translation (CodeBytesKept WalkBytesKept)
 @[expose] public noncomputable section
 open CertiFFI.Card.Execution.Assumptions
 open IsaWitness.Std

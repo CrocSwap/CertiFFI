@@ -26,6 +26,7 @@ relation (`applyUpdate` of a fetch-walk alternative, `SvcCycleAF`'s keeps) or re
 the `noUpd` fetch and say so at its witness. Not a CT0 claim.
 -/
 
+open IsaWitness.Release.Export.CycleKeepsUser (keepLocs)
 public section
 open Sail Sail.ConcurrencyInterfaceV1 ArmFull ArmFull.Functions
 open IsaWitness.Std IsaWitness.Std.Debug IsaWitness.Std.UserView
@@ -87,7 +88,7 @@ structure FpKeep (fp : List Loc) (s t : State) : Prop where
 abbrev BookKeep : State → State → Prop := FpKeep bookFp
 
 open IsaWitness.Std.ArchFacts (translationControlLocs)
-open CertiFFI.Card.Rules.Release.Export.CycleKeepsUser (keepLocs)
+open IsaWitness.Release.Export.CycleKeepsUser (keepLocs)
 
 section facts
 variable {fp : List Loc} {s t : State} (h : FpKeep fp s t)
@@ -178,7 +179,7 @@ theorem FpKeep.brbeOffR (hd : Disj fp IsaWitness.Release.TwoRun.brbeLocs :=
 theorem FpKeep.census (hd : Disj fp keepLocs :=
       by set_option maxRecDepth 30000 in decide) :
     CensusReady s.regs → CensusReady t.regs := fun hc =>
-  CertiFFI.Card.Rules.Release.Export.CycleKeepsUser.census_of_agree (h.agree hd) hc
+  IsaWitness.Release.Export.CycleKeepsUser.census_of_agree (h.agree hd) hc
 
 private theorem bank64 {reg : Bank_BitVec_64} (hd : Disj fp [.bBitVec_64 reg]) :
     t.regs.bank_BitVec_64 reg = s.regs.bank_BitVec_64 reg :=
@@ -314,7 +315,7 @@ theorem bookKeep_midState (w : BitVec 32) (u : State) (c : BitVec 4) :
   out := fun l hl => by
     have h1 := out_of_frames (midRest_frames w) (sub_of (by decide)) u.regs l hl
     have h2 := out_of_frames (cond_frames c) (sub_of (by decide)) (midRest w u.regs) l hl
-    exact CertiFFI.Card.Rules.Release.Export.CycleKeepsUser.agree_comp (ls := [l])
+    exact IsaWitness.Release.Export.CycleKeepsUser.agree_comp (ls := [l])
       (fun l' hl' => by simp at hl'; subst hl'; exact h1)
       (fun l' hl' => by simp at hl'; subst hl'; exact h2) l (List.mem_singleton_self l)
   hde := rfl

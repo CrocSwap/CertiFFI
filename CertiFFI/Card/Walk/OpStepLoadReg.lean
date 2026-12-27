@@ -17,7 +17,7 @@ open IsaWitness.Forms.Impl.LdstKit (dbytes pbytes2 storeData loadVal)
 open CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step
 open KitLoadReg
 set_option autoImplicit false
-attribute [local instance] SveV1Closed.step_StepFacts
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts
 
 /-- Read and extend the index from the snapshot before writing the destination. -/
 def regOffsetG (rm : BitVec 5) (opt : BitVec 3) (shift : Nat)

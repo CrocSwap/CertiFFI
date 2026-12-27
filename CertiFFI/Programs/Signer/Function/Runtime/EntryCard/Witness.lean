@@ -34,7 +34,7 @@ set_option autoImplicit false
 set_option maxRecDepth 20000
 set_option maxHeartbeats 2500000
 
-attribute [local instance] SveV1Closed.step_StepFacts
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts
 
 /-- Direct comparator entry state (`PC = pointer Facts.lessThanBitOff`, `X0 = comparatorArg0`,
 `X1 = comparatorArg1`, `X30 = entry`, same page tables and image memory as `stateOf .seal`). -/

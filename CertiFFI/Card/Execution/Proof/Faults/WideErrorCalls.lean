@@ -53,7 +53,7 @@ theorem wideErrorCalls {canon inv : InventoryWitnesses} {s sF r : State} {c : Tr
     (term : ∀ {α : Type}, Call α → Prop)
     (wide : ∀ k ∈ ks, k ∈ wideCallKinds)
     (sub : ∀ k ∈ ks, k ∈ d.witness.effects.calls) :
-    Effects.ErrorCalls @PartTakenQ W ks r @term := by
+    IsaWitness.Release.Export.Proof.Effects.ErrorCalls @PartTakenQ W ks r @term := by
   intro α a u hk hi hq
   have cen := hF.census_enc_v2 inv s c acc H _ _ d.inInv
   have hw := wide _ hk

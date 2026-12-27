@@ -38,11 +38,11 @@ theorem seeReset_stK (k : Bool) : seeReset (stK k) = stK k := by
   unfold seeReset
   rw [e']
 
-theorem entryRun (k : Bool) : CertiFFI.Card.Rules.Release.Export.S3RebuildStart.EntryRun (stK k) := by
+theorem entryRun (k : Bool) : IsaWitness.Release.Export.S3RebuildStart.EntryRun (stK k) := by
   refine ⟨el, ?_, ?_, ?_, bttNotReset, il⟩ <;> rw [regs_stK] <;> decide +kernel
 
-theorem userP (k : Bool) : CertiFFI.Card.Rules.Release.Export.CycleKeepsUserOk.userP (stK k) := by
-  unfold CertiFFI.Card.Rules.Release.Export.CycleKeepsUserOk.userP; rw [regs_stK]; decide +kernel
+theorem userP (k : Bool) : IsaWitness.Release.Export.CycleKeepsUserOk.userP (stK k) := by
+  unfold IsaWitness.Release.Export.CycleKeepsUserOk.userP; rw [regs_stK]; decide +kernel
 
 theorem emu (k : Bool) : ModelEmulatorOff (stK k) := by
   unfold ModelEmulatorOff; cases k <;> decide +kernel

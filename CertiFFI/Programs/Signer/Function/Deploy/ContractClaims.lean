@@ -39,7 +39,7 @@ def TrustVBodyNC (vvar vdso : VA)
     (fa : List (List Nat) → Nat → (Fin 6 → BitVec 64) → SeccompAction)
     (real : Type) [SailReal real] (D : DeploymentConstraints (OSWitness.Linux.linuxOS vvar vdso fa))
     (tidOf : Nat → Nat) (main : Nat) (F : VA → Prop) (base lb : BitVec 64)
-    (img : CertiFFI.Card.Rules.Std.UserView.Abi.Image) (sealOff : Nat)
+    (img : IsaWitness.Std.UserView.Abi.Image) (sealOff : Nat)
     (x : RealRun) (ys : List State) (ks : List OSWitness.Linux.LinuxK) : Prop :=
   let O := OSWitness.Linux.linuxOS vvar vdso fa
   ∀ (i0 : Nat) (s0 : State) (a0 a1 a2 a3 b0 b1 b2 b3 pa pb ret : BitVec 64),
@@ -63,7 +63,7 @@ def TrustVLNC (vvar vdso : VA)
     (fa : List (List Nat) → Nat → (Fin 6 → BitVec 64) → SeccompAction)
     (real : Type) [SailReal real] (D : DeploymentConstraints (OSWitness.Linux.linuxOS vvar vdso fa))
     (tidOf : Nat → Nat) (main : Nat) (F : VA → Prop) (base lb : BitVec 64)
-    (img : CertiFFI.Card.Rules.Std.UserView.Abi.Image) (sealOff : Nat) (entryPC : VA)
+    (img : IsaWitness.Std.UserView.Abi.Image) (sealOff : Nat) (entryPC : VA)
     (AtLaunch : OSWitness.Linux.LinuxK → State → Prop) : Prop :=
   ∀ x, D.Executes x → ∃ (k0 : OSWitness.Linux.LinuxK) (ys : List State)
       (ks : List OSWitness.Linux.LinuxK),
@@ -77,7 +77,7 @@ def trustVLNC_of_trustVL_claim : Prop :=
   ∀ (vvar vdso : VA) (fa : List (List Nat) → Nat → (Fin 6 → BitVec 64) → SeccompAction)
     (real : Type) [SailReal real] (D : DeploymentConstraints (OSWitness.Linux.linuxOS vvar vdso fa))
     (tidOf : Nat → Nat) (main : Nat) (F : VA → Prop) (base lb : BitVec 64)
-    (img : CertiFFI.Card.Rules.Std.UserView.Abi.Image) (sealOff : Nat) (entryPC : VA)
+    (img : IsaWitness.Std.UserView.Abi.Image) (sealOff : Nat) (entryPC : VA)
     (AtLaunch : OSWitness.Linux.LinuxK → State → Prop),
     TrustVL vvar vdso fa real D tidOf main F base lb img sealOff entryPC AtLaunch →
       TrustVLNC vvar vdso fa real D tidOf main F base lb img sealOff entryPC AtLaunch
@@ -85,7 +85,7 @@ def trustVLNC_of_trustVL_claim : Prop :=
 /-! ## Program facts at a load base -/
 
 /-- The card image of the program facts, in the card vocabulary's `Image`. -/
-def cardImage (P : CertiFFI.Abi.ProgramFacts) : CertiFFI.Card.Rules.Std.UserView.Abi.Image :=
+def cardImage (P : CertiFFI.Abi.ProgramFacts) : IsaWitness.Std.UserView.Abi.Image :=
   ⟨P.card.entry, P.card.len, P.card.code⟩
 
 /-- The launch at base `b` is in range (the D2081 tightening): page aligned, image below `2^47`. -/

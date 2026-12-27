@@ -8,6 +8,7 @@ public import CertiFFI.Card.Rules.Release.Export.CardCore
 public import CertiFFI.Card.Rules.Release.Export.SvebSiteMem
 public import CertiFFI.Card.Rules.Release.Export.SvebRegForm
 
+open IsaWitness.Release.Export.SvebM1b (reach_regs)
 @[expose] public noncomputable section
 set_option autoImplicit false
 namespace CertiFFI.Card.Rules.Release.Export.Nop

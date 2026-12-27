@@ -3,13 +3,15 @@ module
 public import CertiFFI.Card.Interrupt.KeepControls
 public import CertiFFI.Card.Interrupt.Early
 public import CertiFFI.Card.Execution.Assumptions.Premises
-public import CertiFFI.Card.Rules.Release.Export.S3RebuildStartDefs
+public import IsaWitness.Release.Export.S3RebuildStartDefs
 import CertiFFI.Card.Rules.Release.Export.S3RebuildMem
 import CertiFFI.Card.Rules.Release.Export.CycleKeepsUser
 import IsaWitness.Release.Export.SveV1.V.Fetch
 import IsaWitness.ModelIface.Step.Export.GprsScope
 import IsaWitness.ModelIface.Step.Export.TwoRunMidSubclass
 
+open IsaWitness.Release.Export.Assumptions (ChipPremises)
+open IsaWitness.Release.Export.CycleKeepsUser (agree_comp agree_nRW agree_seeReset agree_tstate answers_unique census_of_agree kmc_of_agree midLocs nonSecure_of_agree secEnc_of_agree)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Interrupt
 open OSWitness.Machine
@@ -22,7 +24,7 @@ open IsaWitness.Release.Export.TwoRunReachExec
 open IsaWitness.Release.Export.TwoRunReplayReady
 open CertiFFI.Card.Execution.Assumptions
 open CertiFFI.Card.Rules.Release.Export CycleKeepsUser
-attribute [local instance] SveV1Closed.step_StepFacts SveV1Closed.modelFacts_ForArch
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch
 set_option autoImplicit false
 set_option maxRecDepth 40000
 set_option maxHeartbeats 2000000
@@ -50,7 +52,7 @@ namespace EarlyControls
 variable {s a f t : State} {c : Translate.Cfg} {acc : AccessDescriptor}
 
 theorem ofEntry (chip : ChipPremises s) (os : OsMaintainedPremises s)
-    (run : S3RebuildStart.EntryRun s)
+    (run : IsaWitness.Release.Export.S3RebuildStart.EntryRun s)
     (tge : _get_HCR_EL2_Type_TGE (Register.HCR_EL2.get s.regs) = 1#1)
     (irq : _get_SCR_EL3_Type_IRQ (Register.SCR_EL3.get s.regs) = 0#1)
     (dit : featureAt s.regs .FEAT_DIT = true) (ssbs : featureAt s.regs .FEAT_SSBS = true)
@@ -79,7 +81,7 @@ open S3RebuildCfg
 /-- Rebuild debug answers from the reached decoder and carry census from the
 cycle start, following CycleKeepsUser.cycleKeeps_gen without a form inventory. -/
 private theorem after {sMid u : State} (hU : UserReadyCycle s)
-    (hW : ExecW sMid sMid) (hS : Agree CertiFFI.Card.Rules.Release.Export.CycleKeepsUser.keepLocs s.regs u.regs)
+    (hW : ExecW sMid sMid) (hS : Agree IsaWitness.Release.Export.CycleKeepsUser.keepLocs s.regs u.regs)
     (hM : Agree midLocs sMid.regs u.regs)
     (hED : u.regs.bank_BitVec_32 ._EDSCR = sMid.regs.bank_BitVec_32 ._EDSCR)
     (htEL : u.regs.PSTATE.EL = 0#2) (hSEE : Register.SEE.get u.regs < 0) :

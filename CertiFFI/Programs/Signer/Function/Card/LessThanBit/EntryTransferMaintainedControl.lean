@@ -3,6 +3,7 @@ module
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.EntryTransferMaintainedWitness
 public import CertiFFI.Card.Rules.Release.Export.QuietOff
 
+open IsaWitness.Release.Export.SveV1Closed (arch_ArchFacts_Translate modelFacts_ForArch modelFacts_Model_LocFrame_Restore step_S3MemHelpers step_StepFacts)
 public section
 namespace CertiFFI.Programs.Signer.Function.Card.LessThanBit.EntryTransfer
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.UserView IsaWitness.ModelIface.Model

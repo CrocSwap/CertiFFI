@@ -24,7 +24,7 @@ set_option maxRecDepth 40000
 set_option maxHeartbeats 4000000
 
 open CertiFFI.Card.Walk.AddChain
-attribute [local instance] SveV1Closed.step_StepFacts
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts
 
 /-- The exact result of the fixed addition chain, including the zero-input case. -/
 def inverse (a : ScLimbs) : ScLimbs :=

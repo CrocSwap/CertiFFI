@@ -2,6 +2,8 @@
 module
 public import CertiFFI.Card.Execution.Release.Export.FaultVectorKit
 
+open IsaWitness.Release.Export.Faults (CheckedFaults FaultOrder)
+open IsaWitness.Release.Export.Faults.FaultOrder (adv closed fail writeV)
 @[expose] public noncomputable section
 open IsaWitness
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Forms
@@ -36,46 +38,46 @@ def formsCryptoFaults : List Form :=
 
 theorem checkedCryptoFaults : CheckedFaults formsCryptoFaults := by
   refine
-    CheckedFaults.of_data Crypto.AESD.data rfl ?_ <|
-    CheckedFaults.of_data Crypto.AESE.data rfl ?_ <|
-    CheckedFaults.of_data Crypto.AESIMC.data rfl ?_ <|
-    CheckedFaults.of_data Crypto.AESMC.data rfl ?_ <|
-    CheckedFaults.of_data Crypto.BCAX.data rfl ?_ <|
-    CheckedFaults.of_data Crypto.EOR3.data rfl ?_ <|
-    CheckedFaults.of_data Crypto.PMULL.data rfl ?_ <|
-    CheckedFaults.of_data Crypto.RAX1.data rfl ?_ <|
-    CheckedFaults.of_data Crypto.SHA1C.data rfl ?_ <|
-    CheckedFaults.of_data Crypto.SHA1H.data rfl ?_ <|
-    CheckedFaults.of_data Crypto.SHA1M.data rfl ?_ <|
-    CheckedFaults.of_data Crypto.SHA1P.data rfl ?_ <|
-    CheckedFaults.of_data Crypto.SHA1SU0.data rfl ?_ <|
-    CheckedFaults.of_data Crypto.SHA1SU1.data rfl ?_ <|
-    CheckedFaults.of_data Crypto.SHA256H2.data rfl ?_ <|
-    CheckedFaults.of_data Crypto.SHA256H.data rfl ?_ <|
-    CheckedFaults.of_data Crypto.SHA256SU0.data rfl ?_ <|
-    CheckedFaults.of_data Crypto.SHA256SU1.data rfl ?_ <|
-    CheckedFaults.of_data Crypto.SHA512H2.data rfl ?_ <|
-    CheckedFaults.of_data Crypto.SHA512H.data rfl ?_ <|
-    CheckedFaults.of_data Crypto.SHA512SU0.data rfl ?_ <|
-    CheckedFaults.of_data Crypto.SHA512SU1.data rfl ?_ <|
-    CheckedFaults.of_data Crypto.SM3PARTW1.data rfl ?_ <|
-    CheckedFaults.of_data Crypto.SM3PARTW2.data rfl ?_ <|
-    CheckedFaults.of_data Crypto.SM3SS1.data rfl ?_ <|
-    CheckedFaults.of_data Crypto.SM3TT1A.data rfl ?_ <|
-    CheckedFaults.of_data Crypto.SM3TT1B.data rfl ?_ <|
-    CheckedFaults.of_data Crypto.SM3TT2A.data rfl ?_ <|
-    CheckedFaults.of_data Crypto.SM3TT2B.data rfl ?_ <|
-    CheckedFaults.of_data Crypto.SM4E.data rfl ?_ <|
-    CheckedFaults.of_data Crypto.SM4EKEY.data rfl ?_ <|
-    CheckedFaults.of_data Crypto.XAR.data rfl ?_ <|
-    CheckedFaults.nil
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data Crypto.AESD.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data Crypto.AESE.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data Crypto.AESIMC.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data Crypto.AESMC.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data Crypto.BCAX.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data Crypto.EOR3.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data Crypto.PMULL.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data Crypto.RAX1.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data Crypto.SHA1C.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data Crypto.SHA1H.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data Crypto.SHA1M.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data Crypto.SHA1P.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data Crypto.SHA1SU0.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data Crypto.SHA1SU1.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data Crypto.SHA256H2.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data Crypto.SHA256H.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data Crypto.SHA256SU0.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data Crypto.SHA256SU1.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data Crypto.SHA512H2.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data Crypto.SHA512H.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data Crypto.SHA512SU0.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data Crypto.SHA512SU1.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data Crypto.SM3PARTW1.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data Crypto.SM3PARTW2.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data Crypto.SM3SS1.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data Crypto.SM3TT1A.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data Crypto.SM3TT1B.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data Crypto.SM3TT2A.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data Crypto.SM3TT2B.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data Crypto.SM4E.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data Crypto.SM4EKEY.data rfl ?_ <|
+    CertiFFI.Card.Execution.Release.Export.Faults.CheckedFaults.of_data Crypto.XAR.data rfl ?_ <|
+    IsaWitness.Release.Export.Faults.CheckedFaults.nil
   all_goals
-    refine ⟨by decide +kernel, FaultOrder.cases _ _ _ (fun a => ?_)⟩
+    refine ⟨by decide +kernel, IsaWitness.Release.Export.Faults.FaultOrder.cases _ _ _ (fun a => ?_)⟩
     first
-     | exact FaultOrder.featureWrap _ _ (fun _ => FaultOrder.vector _ _ _) a
-     | exact FaultOrder.featureWrap _ _ (fun _ => FaultOrder.aes _ _ _) a
-     | exact FaultOrder.guarded (FaultOrder.vector _ _ _)
-         (FaultOrder.guarded (FaultOrder.featureWrap _ _ (fun _ => FaultOrder.vector _ _ _) a)
-             FaultOrder.fail)
+     | exact CertiFFI.Card.Execution.Release.Export.Faults.FaultOrder.featureWrap _ _ (fun _ => IsaWitness.Release.Export.Faults.FaultOrder.vector _ _ _) a
+     | exact CertiFFI.Card.Execution.Release.Export.Faults.FaultOrder.featureWrap _ _ (fun _ => CertiFFI.Card.Execution.Release.Export.Faults.FaultOrder.aes _ _ _) a
+     | exact CertiFFI.Card.Execution.Release.Export.Faults.FaultOrder.guarded (IsaWitness.Release.Export.Faults.FaultOrder.vector _ _ _)
+         (CertiFFI.Card.Execution.Release.Export.Faults.FaultOrder.guarded (CertiFFI.Card.Execution.Release.Export.Faults.FaultOrder.featureWrap _ _ (fun _ => IsaWitness.Release.Export.Faults.FaultOrder.vector _ _ _) a)
+             IsaWitness.Release.Export.Faults.FaultOrder.fail)
 
 end CertiFFI.Card.Execution.Release.Export.Faults

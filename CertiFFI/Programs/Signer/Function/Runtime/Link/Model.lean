@@ -14,9 +14,9 @@ open OSWitness.Standard.SealStep LinkConsumers
 set_option autoImplicit false
 variable {r : LaunchRecord} {real : Type} [SailReal real]
   {D : DeploymentConstraints r.os} {k kf : LinuxK} {s sf : State}
-  {seq : List RunStep} {ks : List LinuxK} {os : List (Option CycleObs)}
+  {seq : List _root_.OSWitness.Machine.RunStep} {ks : List LinuxK} {os : List (Option CycleObs)}
 
-private theorem localStep {st : RunStep} {o : Option CycleObs}
+private theorem localStep {st : _root_.OSWitness.Machine.RunStep} {o : Option CycleObs}
     (h : SealStep.SealStep r.vvar r.vdso r.fa real D r.tidOf r.main k st o kf) :
     st.n = r.main ∧ StepOK r.os real D (r.tidOf r.main) k kf st := by
   rcases h with ⟨c,_,⟨n,_,env,_,cyc,el,el'⟩,eq⟩ | ⟨_,n,act,_⟩

@@ -24,8 +24,8 @@ namespace CertiFFI.Programs.Signer.Function.Evidence.Release.Export.G4ChoiceOffW
 open CertiFFI.Card.Rules.Release.Export
 open IsaWitness.Release IsaWitness.Release.Export
 
-attribute [local instance] CertiFFI.Card.Rules.Release.Export.SveV1Closed.modelFacts_ForArch
-attribute [local instance] CertiFFI.Card.Rules.Release.Export.SveV1Closed.step_StepFacts
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts
 
 /-- `FEAT_PMUv3_ICNTR` is not implemented at the CT0 example registers. -/
 theorem noIcntr (k : Bool) : featureAt (stK k).regs .FEAT_PMUv3_ICNTR = false := by

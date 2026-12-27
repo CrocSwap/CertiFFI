@@ -1,4 +1,5 @@
 module
+public import IsaWitness.Release.Export.SvebSiteMem
 public import CertiFFI.Card.Rules.Release.Export.SvebSiteFrame
 public import IsaWitness.Release.Export.SveV1.V.Fetch
 public import IsaWitness.ModelIface.Arch.Export.ArchFacts
@@ -7,45 +8,19 @@ public import IsaWitness.Cycle.Export.UserReadMap
 public import IsaWitness.ModelIface.Step.Interface.S3DcKit
 public import CertiFFI.Card.Rules.Release.Export.PrefixGuarded
 public import CertiFFI.Card.Rules.Release.Export.BranchOk
+open IsaWitness.Release.Export.ReadReadyView (MachineScope readReady_congr readReady_of_view unalignedReadOk_of_normal)
+open IsaWitness.Release.Export.SvebM1b (reachFetchHyp reach_regs site_mem site_view)
 @[expose] public section
 open CertiFFI.Card.Execution.Memory.Translation
 open IsaWitness.Release.Export.ReadReadyView (NormalLeaf)
 open CertiFFI.Card.Rules.Release.Export.ReadReadyView
-open CertiFFI.Card.Rules.Release.Export.ReadReadyView.AccScope
+open IsaWitness.Release.Export.ReadReadyView.AccScope
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof
 open IsaWitness.Std.Translate
 
 namespace CertiFFI.Card.Rules.Release.Export.SvebM1b
 set_option autoImplicit false
 
-/-- **A/D.** At the SEE-set executing state: data memory backed, the memory premises, the
-read-state invariant, EL0 data little-endian (`bigEnd = false`, from `DataMemoryBacked`'s
-`littleEndian` through the model's `BigEndian`), and FEAT_LSE2 (`MemPremises.lse2`). -/
-theorem site_mem [IsaWitness.ModelIface.ModelFacts.ForArch]
-    [IsaWitness.ModelIface.ModelFacts.Add.PairReads.Facts]
-    [IsaWitness.ModelIface.Step.S3Undef.Facts]
-    {canon inv : InventoryWitnesses} {s sF s0 : State} {c : Translate.Cfg}
-    {acc : AccessDescriptor} {drawn : ArmFull.__InstrEnc × BitVec 32} {w : BitVec 32} (see : Int)
-    (H : S3HypFullG canon inv s c acc) (reach : ReachExec s sF s0 drawn w) :
-    DataMemoryBacked { s0 with regs := Register.SEE.set see s0.regs } ∧
-      Mem.Store.MemPremises { s0 with regs := Register.SEE.set see s0.regs } ∧
-      ExecInvW [] { s0 with regs := Register.SEE.set see s0.regs }
-        { s0 with regs := Register.SEE.set see s0.regs } ∧
-      IsaWitness.Forms.Impl.LdstKit.bigEnd (Register.SEE.set see s0.regs) = false ∧
-      featureAt s0.regs .FEAT_LSE2 = true := by
-  obtain ⟨phase, back, mem, ei⟩ :=
-    IsaWitness.Std.SveV1.sveFetchFrame (reachFetchHyp H) reach H.memCfg
-  have phaseU := IsaWitness.ModelIface.Step.S3Undef.Facts.see_ready (s := s0) see phase
-  obtain ⟨bu, mu, eu⟩ := IsaWitness.Std.SveV1.sveWalkFrame (see := see)
-    (u := { s0 with regs := Register.SEE.set see s0.regs }) back mem ei rfl rfl phaseU
-  refine ⟨bu, mu, eu, ?_, mem.lse2⟩
-  have uc := phaseU.1.user
-  have run :=
-    IsaWitness.ModelIface.Arch.ArchFacts.LoadStore.Pair.Facts.bigEndian_run (hMF := inferInstance)
-    { s0 with regs := Register.SEE.set see s0.regs } uc.el0 uc.aarch64 uc.noAArch32Above uc.aa64el0
-  have le := bu.littleEndian .AccessType_GPR
-  simp only [runVal, run, Option.some.injEq] at le
-  exact le
 open CertiFFI.Card.Rules.Release.Export.ReadReadyView in
 /-- **B/C.** The LDP's `ReadReady` at the case-program start state `st` (SEE set at the executing
 state, same memory), from the EL0 view at the cycle start: the 16 bytes readable, read/descriptor
@@ -100,7 +75,7 @@ theorem ldp_readReady [IsaWitness.ModelIface.ModelFacts.ForArch]
   have rdU : ∀ x, el0ReadByte? U x = el0ReadByte? st x := fun x =>
     (IsaWitness.Cycle.Proof.User.Translation.el0ReadByte_of_cfg cst hmU x).symm
   have disU : IsaWitness.Cycle.Proof.User.Translation.ReadDescDisjoint U :=
-    (CertiFFI.Card.Execution.Memory.Translation.read_frame (fun x => (cst x).symm) hmU.symm).1 dis
+    (IsaWitness.Memory.Translation.read_frame (fun x => (cst x).symm) hmU.symm).1 dis
   have hbU : ∀ i < 16, (el0ReadByte? U (va + BitVec.ofNat 64 i)).isSome := fun i hi => by
     rw [rdU, rd]; exact hb i hi
   have hnU : ∀ i < 16, NormalLeaf U (va + BitVec.ofNat 64 i) := fun i hi c' hc' => by

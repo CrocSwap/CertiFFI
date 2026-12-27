@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import IsaWitness.Release.Export.SvebRegForm
 public import CertiFFI.Card.Rules.Release.Export.SvebRegFormDefs
 public import IsaWitness.ModelIface.Core.Interface.ModelDefs.Model.BtiStep
 public import IsaWitness.ModelIface.Core.Interface.ModelDefs.Kit.EodCases.Defs
@@ -15,6 +16,7 @@ register function `W`. When the form does not raise for the given fields and the
 check does not fire, the run ends normally with registers `W (SEE.set see r)`.
 -/
 
+open IsaWitness.Release.Export.SvebM1b (bumps_run)
 @[expose] public section
 namespace CertiFFI.Card.Rules.Release.Export.SvebM1b
 open IsaWitness.Std IsaWitness.Std.BtiStep IsaWitness.ModelIface.Model IsaWitness.Std.Cycle
@@ -23,15 +25,6 @@ set_option autoImplicit false
 variable {Q : ∀ {α : Type}, State → Call α → Prop} {V : Prog → Prop}
   (I : IsaWitness.Forms.Api.Instance Q V) (hI : I.data = IsaWitness.Forms.Export.data)
   [IsaWitness.Forms.Export.Inventory.MissingSysValid Q V]
-
-theorem bumps_run (ks : List Nat) (p : Prog) (s : State) :
-    ∃ s', (bumps ks p).run s = p.run s' ∧ s'.regs = s.regs ∧ s'.mem = s.mem := by
-  induction ks generalizing s with
-  | nil => exact ⟨s, rfl, rfl, rfl⟩
-  | cons k ks ih =>
-    obtain ⟨s', h, e, m⟩ :=
-      ih { s with choiceOcc := s.choiceOcc.insert k (s.choiceOcc.getD k 0 + 1) }
-    exact ⟨s', h, e, m⟩
 
 theorem regProg_run (sites : List Nat) (W : Regs → Regs) (fp : Footprint) (s : State) :
     ∃ t, (regProg sites W fp).run s = .ok () t ∧ t.regs = W s.regs ∧ t.mem = s.mem := by

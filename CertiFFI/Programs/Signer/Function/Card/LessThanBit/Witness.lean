@@ -55,6 +55,7 @@ EL0 state classified IRQ because its PC `0x80` sits at the IRQ vector offset, no
 `EntryStep`. It does not show `OwnStep`'s resume arm (`EntryStep p t ∧ Event p t …`) realizable;
 burn-3's 17:50Z ruling accepted the `Event`-level form for the freeze.
 -/
+open IsaWitness.Std.UserView.Abi (Image)
 @[expose] public noncomputable section
 set_option autoImplicit false
 

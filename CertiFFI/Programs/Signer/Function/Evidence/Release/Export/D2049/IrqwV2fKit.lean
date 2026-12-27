@@ -8,7 +8,7 @@ public import CertiFFI.Card.Rules.Release.Export.CardFetchAbortExit
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbFaultWitness
 public import CertiFFI.Card.Rules.Release.Export.SveV1Closed
 public import CertiFFI.Card.Bridge.Cycle.Export.S3
-public import CertiFFI.Card.Rules.Release.Export.SvebCanon
+public import CertiFFI.Card.Rules.Release.Export.SveV1Closed
 public import CertiFFI.Card.Rules.Release.Export.D2049.RatCarrier
 import CertiFFI.Card.Bridge.ModelIface.Arch.Export.UserEntryFlags
 import CertiFFI.Card.Bridge.ModelIface.Step.Export.UserSyncEnd
@@ -24,6 +24,8 @@ the word premises hold because no alternative is ok). `WitnessedRetry` holds for
 `fetchFault_at`). The cycle and its level above EL0 are S3's own classification
 (`Export.S3.s3Classified`): every alternative faults, so the cycle ends in an exception entry.
 -/
+open IsaWitness.Release.Export.Assumptions (RunPremises)
+open IsaWitness.Release.Export.SveV1Closed (I0 arch_ArchFacts_Debug_Off_Pmu arch_ArchFacts_Exception_RestoreAlg arch_ArchFacts_Exception_RestoreCompose arch_ArchFacts_Exception_RestoreComposeMono arch_ArchFacts_Fetch_FetchControl arch_ArchFacts_Fetch_FetchTransport arch_ArchFacts_Fetch_FetchWord arch_ArchFacts_Translate arch_ArchFacts_Translate_L2_AFDB arch_ArchFacts_Translate_L2_Igp arch_ArchFacts_Translate_L2_Loop arch_ArchFacts_Translate_L2_Pre arch_ArchFacts_Translate_L2_S1Top arch_ArchFacts_Translate_L2_Tail arch_ArchFacts_Translate_L2_TopAddr arch_ArchFacts_Translate_L2_TopFrame arch_ArchFacts_Translate_L2_TopFull arch_ArchFacts_Translate_PropsWalk arch_ArchFacts_Translate_WpDet arch_S3Fetch arch_S3Interrupt arch_S3ProfileOff missingSysValid modelFacts_Add_PairReads modelFacts_ForArch modelFacts_Kit_Memory_Security modelFacts_Model_EndOfDecode modelFacts_Model_LocFrame_Restore s3V2Top_Facts s3V2Top_Leaves step_S3ExecChain step_S3ExecSet step_S3MemHelpers step_S3SyncEnd step_S3Undef step_StepFacts step_UserEndFrame)
 @[expose] public noncomputable section
 set_option autoImplicit false
 namespace CertiFFI.Programs.Signer.Function.Evidence.Release.Export.D2049.IrqwV2fKit
@@ -122,7 +124,7 @@ theorem faultBundle (real : Type) [SailReal real] [SailReal.Laws real] :
     ⟨chip, maintained, word, run⟩
   have H : S3HypFullG (IsaWitness.Forms.Export.Inventory.canon I0 hI0)
       IsaWitness.Release.Export.FormInventory.fullInventory stF c acc := by
-    rw [CertiFFI.Card.Rules.Release.Export.SvebM1b.canon_eq_full]
+    rw [IsaWitness.Release.Export.SvebM1b.canon_eq_full]
     exact CertiFFI.Card.Execution.Proof.l1CycleStart357S_toS3HypFullG start
   have hall' : ∃ k lvl, ∀ alt ∈ (translate c (memOf stF) (accessOf acc true) stF.regs._PC).alts,
       alt.outcome = .fault k lvl := ⟨.translation, 3, hall⟩

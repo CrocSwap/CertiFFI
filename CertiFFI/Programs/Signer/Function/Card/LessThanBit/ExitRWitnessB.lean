@@ -6,6 +6,7 @@ public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.D2049.Lt
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbFaultVhe
 /-! D2483. Model witness for the fetch abort inputs at word zero.
 The PC points into the missing page. No image binding. -/
+open IsaWitness.Release.Export.SveV1Closed (I0)
 @[expose] public noncomputable section
 set_option autoImplicit false
 set_option maxRecDepth 20000
@@ -16,7 +17,7 @@ open CertiFFI.Card.Rules.Release.Export
 open CertiFFI.Programs.Signer.Function.Evidence.Release.Export
 open IsaWitness.Release.Export CertiFFI.Card.Rules.Release.Export.SveV1Closed
 open Sail ArmFull ArmFull.Functions
-attribute [local instance] SveV1Closed.missingSysValid
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.missingSysValid
 namespace CertiFFI.Programs.Signer.Function.Card.LessThanBit.ExitRWitnessB
 open CertiFFI.Card.Interrupt.Entry (HostCfg)
 open CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbFaultWitness CertiFFI.Programs.Signer.Function.Evidence.Release.Export.D2049.IrqwV2fKit

@@ -6,6 +6,7 @@ public import CertiFFI.Programs.Signer.Function.CTKernel.FE.Link
 /-! Field-call memory obligations at a shared entry. The stack is partitioned
 into scratch space below the incoming SP and caller-owned buffers above it.
 Register arguments and contents are specific to the invocation. -/
+open IsaWitness.Release.Export.KitMem (InFoot)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.CTKernel.FE
 open CertiFFI.Card.Walk CertiFFI.Card.Walk.Region CertiFFI.Card.Walk.CalleeFrame

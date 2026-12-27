@@ -29,10 +29,10 @@ open IsaWitness.Forms.Impl.Forms.LoadStore
 set_option autoImplicit false
 set_option maxRecDepth 40000
 set_option maxHeartbeats 3000000
-attribute [local instance] SveV1Closed.missingSysValid SveV1Closed.step_StepFacts
-attribute [local instance] SveV1Closed.modelFacts_Model_LocFrame_Restore
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.missingSysValid IsaWitness.Release.Export.SveV1Closed.step_StepFacts
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_Model_LocFrame_Restore
 attribute [local instance] IsaWitness.Release.Export.FormInventory.formsOpen
-attribute [local instance] SveV1Closed.modelFacts_ForArch SveV1Closed.arch_ArchFacts_Debug_Config
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch SveV1Closed.arch_ArchFacts_Debug_Config
 
 
 
@@ -48,7 +48,7 @@ variable (p : Shape)
 open CertiFFI.Card.Rules.Release.TwoRun
 open CertiFFI.Card.Walk.RegionRelLoop (LockstepCert)
 open CT0Route
-attribute [local instance] SveV1Closed.arch_ArchFacts_Exception_RestoreAlg
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Exception_RestoreAlg
 
 /-- Unlike aligned views, a normal view needs only the actual readable bytes. -/
 abbrev NormalViews := p.ViewsWith (fun _ _ => True)
@@ -121,9 +121,9 @@ def normalWord [IsaWitness.ModelIface.ModelFacts.Model.LocFrame.Alg.Facts]
     obtain ⟨cur,phys,v⟩ := auth s hs
     refine normalAuth (E := E) (c := c) a.secret op cur phys (fun e => (rn e).elim) ?_
     have e : LdpExact.addr op (seeReset s) = ldpVA x (seeReset s).regs := by
-      change KitLdpPost.baseVal x.Rn (LdpExact.seen op (seeReset s)).regs + LdpOffset.offset x = _
+      change IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn (LdpExact.seen op (seeReset s)).regs + LdpOffset.offset x = _
       rw [LdpExact.seen,KitLdpPost.baseVal_see]
-      simp only [KitLdpPost.baseVal,LdpReadOk.ldpVA,show x.Rn.toNat ≠ 31 from rn,↓reduceIte]
+      simp only [IsaWitness.Release.Export.KitLdpPost.baseVal,LdpReadOk.ldpVA,show x.Rn.toNat ≠ 31 from rn,↓reduceIte]
     rw [e]
     exact (v.read hl).2
   exact (CT0Caller.word (c := c) (p := a) (q := b) dec

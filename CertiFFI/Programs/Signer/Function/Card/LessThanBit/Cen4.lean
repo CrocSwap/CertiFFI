@@ -12,6 +12,8 @@ public import CertiFFI.Card.Rules.Release.Export.SvebRetAvoid
 and the return word, `cen4_ret`) avoids the four GIC/SPE locations of `WalkBase` that are in
 `Mem_read`'s OK frame (`CT0CenLocs.g4Locs`), together with `Hav`'s lists. -/
 
+open IsaWitness.Release.Export.CycleKeepsUserSplitPL (userPcall)
+open IsaWitness.Release.Export.CycleKeepsUserSplitPT (scallPT)
 @[expose] public section
 namespace CertiFFI.Programs.Signer.Function.Card.LessThanBit.Cen4
 open Sail ArmFull IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof

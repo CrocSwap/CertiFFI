@@ -148,7 +148,7 @@ theorem walk (h : m.checked = true) {v : BitVec 64} {c : Cfg}
     (hc : cfgAt (state m entry) v = some c) (acc : Translate.Access) :
     translate c (memOf (state m entry)) acc v = translate c m.tableByte acc v := by
   symm
-  apply SveV1Closed.arch_ArchFacts_Translate_PropsWalk.readSetLocal
+  apply IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Translate_PropsWalk.readSetLocal
   intro a ha j hj
   obtain ⟨p,hp,lo,hi,al⟩ := tree_reads (layout h v c hc) acc v a ha
   have := tab h p hp

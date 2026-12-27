@@ -19,7 +19,7 @@ Coverage only (the `Rn /= 31` branch): the registered rows are `SynLdpPostSpW`'s
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof
 open IsaWitness.Std.Release CertiFFI.Card.Rules.Release.Export.S3Rebuild
 open CertiFFI.Card.Rules.Release.Export.S3RebuildStart
-open CertiFFI.Card.Rules.Release.Export.SveV1Closed
+open CertiFFI.Card.Rules.Release.Export.SveV1Closed IsaWitness.Release.Export.SveV1Closed
 open CertiFFI.Programs.Signer.Function.Evidence.Release.Export.D2049.LineCertS3 (WithS3Facts s4F cclF pnsF)
 open CertiFFI.Card.Rules.Release.Export.LineCert ( Ready)
 open IsaWitness.ModelIface.Arch.Export.QuietPoll (QuietPend)
@@ -120,7 +120,7 @@ private theorem readyP {real : Type} [SailReal real] [SailReal.Laws real] :
 
 private theorem hcanon0 : ∀ f W, IsaWitness.Release.Export.FormInventory.fullInventory f = some W →
     (IsaWitness.Forms.Export.Inventory.canon I0 hI0) f = some W := fun f W h => by
-  rw [SvebM1b.canon_eq_full I0 hI0]; exact h
+  rw [IsaWitness.Release.Export.SvebM1b.canon_eq_full I0 hI0]; exact h
 
 /-- The 16 bytes at the pair VA hold `loV`, `hiV`. -/
 private theorem page16 : ∀ i, i < 16 →
@@ -134,12 +134,12 @@ private theorem vaD (i : Nat) :
   simp only [BitVec.toNat_add, BitVec.toNat_ofNat]
   omega
 
-private theorem baseD : KitLdpPost.baseVal SynLdpPostArm.fieldsP.Rn SynLdpPost.stS.regs =
+private theorem baseD : IsaWitness.Release.Export.KitLdpPost.baseVal SynLdpPostArm.fieldsP.Rn SynLdpPost.stS.regs =
     0x@@page2_336:x@@#64 := by decide +kernel
 
 /-- **The pair view at `SynLdpPost.stS`**: the 16 bytes read hold `loV`, `hiV`. -/
 private theorem viewP :
-    LineCert.LdpView (KitLdpPost.baseVal SynLdpPostArm.fieldsP.Rn SynLdpPost.stS.regs)
+    LineCert.LdpView (IsaWitness.Release.Export.KitLdpPost.baseVal SynLdpPostArm.fieldsP.Rn SynLdpPost.stS.regs)
         SynLdpPost.loV SynLdpPost.hiV SynLdpPost.stS :=
   ⟨SynLdpPost.readDescDisjoint,
     fun i hi => by
@@ -220,7 +220,7 @@ theorem w_armLdpPost : ∀ {real : Type} [SailReal real] [SailReal.Laws real],
   fun {real} _ _ => by
     obtain ⟨c, acc, sF, B⟩ := SynLdpPostArm.startP real
     have H := B.H
-    rw [SynLdpPost.seeReset_stS, ← SvebM1b.canon_eq_full I0 hI0] at H
+    rw [SynLdpPost.seeReset_stS, ← IsaWitness.Release.Export.SvebM1b.canon_eq_full I0 hI0] at H
     exact ⟨_, _, I0, hI0, missingSysValid, modelFacts_ForArch, withS3Facts ⟨step_S3Undef,
       arch_S3ProfileOff, step_StepFacts, IsaWitness.Release.Export.FormInventory.fullInventory, s4F,
       hcanon0, SynLdpPost.stS, c, acc, H, pW, SynLdpPostArm.clsP, SynLdpPostArm.fieldsP, by
@@ -323,7 +323,7 @@ theorem w_siteLdpPost_of_view :
       S3HypFullG canon inv u c acc ∧ u.regs.PSTATE.BTYPE = 0#2 ∧
       (x.Rn.toNat = 31 →
         (u.regs.SP_EL0 != ArmFull.Functions.Align_bits u.regs.SP_EL0 16) = false) ∧
-      LineCert.LdpView (KitLdpPost.baseVal x.Rn u.regs) lo hi u := by
+      LineCert.LdpView (IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn u.regs) lo hi u := by
   obtain ⟨c, acc, H⟩ := hypV
   exact ⟨modelFacts_ForArch, modelFacts_Kit_Memory_Security, arch_ArchFacts_Translate,
     arch_ArchFacts_Translate_PropsWalk, arch_ArchFacts_Fetch_FetchWord, step_S3ExecSet,
@@ -433,7 +433,7 @@ theorem w_ldp_readReadyT : ∃ (_ : IsaWitness.ModelIface.ModelFacts.ForArch),
     fun i hi => by rw [vaD]; exact (SynLdpPost.readByte (0x@@page2_336:x@@ + i) (by omega)).1 ▸ rfl,
     fun i hi => by
       rw [vaD]
-      exact SvebLeafFlags.normalLeaf_site cclF s4F H r
+      exact IsaWitness.Release.Export.SvebLeafFlags.normalLeaf_site cclF s4F H r
         (st := { sX with regs := ArmFull.Register.SEE.set 0 sX.regs }) (see := 0) rfl rfl
         (SynLdpPost.normalLeaf (0x@@page2_336:x@@ + i) (by omega)),
     by decide⟩

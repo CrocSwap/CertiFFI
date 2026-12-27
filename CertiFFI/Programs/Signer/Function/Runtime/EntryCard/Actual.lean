@@ -25,7 +25,7 @@ open IsaWitness.Std.MemModel IsaWitness.Std.MemModel.Bridge
 
 variable {r : LaunchRecord} {D : DeploymentConstraints r.os} {M : RealSys}
   {C : ChipMemConfig} {P : VA → Prop} {Config : LinuxK → State → Prop}
-  {k l : LinuxK} {s t : State} {xs : List RunStep} {ks : List LinuxK}
+  {k l : LinuxK} {s t : State} {xs : List _root_.OSWitness.Machine.RunStep} {ks : List LinuxK}
   {ls : List (Option CycleObs × Source)}
 
 /-- Whole-system adequacy requires coverage outside a first-return path as well. -/

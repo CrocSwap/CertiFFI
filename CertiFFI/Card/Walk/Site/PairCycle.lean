@@ -12,6 +12,7 @@ public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.PairKeep
 siblings give the rest of the frame: `V0`-`V31` (low 128 bits) and `ExtraKept`, from the kit step
 (`stpPre_memF`, `KitLdpPost.ldpPost_step`), `PairKeep` and the end-of-instruction agreement.
 -/
+open IsaWitness.Release.Export.SvebM1b (reach_regs)
 @[expose] public section
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.UserView
 open IsaWitness.Std.Cycle.Proof CertiFFI.Card.Execution.Proof IsaWitness.Cycle.Proof.S3V2.SeeRetryInv
@@ -114,7 +115,7 @@ theorem stpPreKeep (k : Nat) (x : IsaWitness.Forms.Impl.Forms.LoadStore.StpPre.F
   have hU := userKept_of_endAgree (fun l hl => ha l hl)
   have hX := extraKept_of_endAgree (fun l hl => ha l hl)
   rw [hsm] at hU hX
-  have hk := stpRegs_keep x.Rn true (KitLdpPost.baseVal x.Rn
+  have hk := stpRegs_keep x.Rn true (IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn
     (Register.SEE.set IsaWitness.Forms.Impl.Forms.LoadStore.StpPre.form.seeIndex sExec.regs) +
       IsaWitness.Forms.Impl.Forms.LoadStore.StpPre.offset x) t1.regs
   refine ⟨fun i => ?_, ?_⟩
@@ -159,7 +160,7 @@ theorem ldpPostKeep (k : Nat) (x : IsaWitness.Forms.Impl.Forms.LoadStore.LdpPost
   have hPx : sExec.regs.PSTATE = (seeReset s).regs.PSTATE := by rw [est] at hPs; exact hPs
   have hU := userKept_of_endAgree (fun l hl => ha l hl)
   have hX := extraKept_of_endAgree (fun l hl => ha l hl)
-  have hk := postRegs_keep x.Rt x.Rt2 x.Rn (KitLdpPost.baseVal x.Rn
+  have hk := postRegs_keep x.Rt x.Rt2 x.Rn (IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn
     (Register.SEE.set IsaWitness.Forms.Impl.Forms.LoadStore.LdpPost.form.seeIndex sExec.regs) +
       IsaWitness.Forms.Impl.Forms.LoadStore.LdpPost.offset x) v t1.regs
   refine ⟨fun i => ?_, ?_, ?_⟩

@@ -25,7 +25,7 @@ def entryConfig (r : Launch) (P : VA → Prop) (profile : State → Prop) :=
   EntryY.Config (TagClosed P) (r.tidOf r.main) (entryControls profile)
 
 variable {r : Launch} {D : DeploymentConstraints r.os} {P : VA → Prop}
-  {profile : State → Prop} {k l : LinuxK} {st : RunStep} {src : Source}
+  {profile : State → Prop} {k l : LinuxK} {st : _root_.OSWitness.Machine.RunStep} {src : Source}
 
 theorem restoreOfY (y : EntryY.Atomic r.vvar r.vdso r.fa Rat D r.tidOf r.main
     (TagClosed P) (entryControls profile) k st src l) :

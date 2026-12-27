@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import IsaWitness.Release.Export.ReadVisible
 public import CertiFFI.Card.Execution.Assumptions.Premises
 public import IsaWitness.Cycle.Export.UserReadMap
 public import CertiFFI.Card.Execution.Memory.Translation.AsyncSameDrawWrites
@@ -8,6 +9,8 @@ public import CertiFFI.Card.Execution.Memory.Translation.AsyncRange
 public import CertiFFI.Card.Execution.Cycle.Export.AsyncProjection
 public import IsaWitness.ModelIface.Step.Interface.S3Undef
 
+open IsaWitness.Memory.Translation (read_frame)
+open IsaWitness.Release.Export.Proof.Translation (CodeBytesKept)
 @[expose] public noncomputable section
 open CertiFFI.Card.Execution.Assumptions
 open Sail ArmFull IsaWitness.Std IsaWitness.Std.UserView IsaWitness.Std.Cycle
@@ -18,23 +21,6 @@ open IsaWitness.Cycle.Proof.User.Entry CertiFFI.Card.Execution.Proof.Entry
 namespace CertiFFI.Card.Execution.Memory.Translation
 set_option autoImplicit false
 variable {s t : State}
-
-theorem read_frame (cfg : ∀ x, cfgAt t x = cfgAt s x) (mem : t.mem = s.mem) :
-    (ReadDescDisjoint s → ReadDescDisjoint t) ∧
-    ∀ P, ReadPAInjOn s P → ReadPAInjOn t P := by
-  have same : memOf t = memOf s := by funext a; simp only [memOf, mem]
-  have eq (x) : Translate.el0ReadPA? t x = Translate.el0ReadPA? s x := by
-    unfold Translate.el0ReadPA?
-    rw [cfg, same]
-  constructor
-  · intro dis x y c p hc hp a ha
-    rw [cfg] at hc
-    rw [eq] at hp
-    rw [same] at ha
-    exact dis x y c p hc hp a ha
-  · intro P inj x hx y p px py
-    rw [eq] at px py
-    exact inj x hx y p px py
 
 theorem reset_read_address [u : IsaWitness.ModelIface.Step.S3Undef.Facts] (s : State) :
     (ReadDescDisjoint s → ReadDescDisjoint (resetSeeState s)) ∧

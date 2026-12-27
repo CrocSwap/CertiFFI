@@ -18,8 +18,8 @@ open CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun.LdpReadFactsAgree
 open ScalarStore LdpReadFacts
 set_option autoImplicit false
 set_option maxHeartbeats 1600000
-attribute [local instance] SveV1Closed.step_StepFacts SveV1Closed.modelFacts_ForArch
-attribute [local instance] SveV1Closed.modelFacts_Add_PairReads
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_Add_PairReads
 
 variable {allow : Nat → Prop}
 variable {len alignment : Nat} {s t : State} {w : BitVec 32} {pub : Nat → Prop} {va : BitVec 64}
@@ -118,8 +118,8 @@ theorem addrSame (x : Op) (rn : x.rn.toNat ≠ 31)
 open CT0ScIsZero IsaWitness.Forms.Impl IsaWitness.Forms
 open IsaWitness.Std.Cycle.Proof IsaWitness.Std.Leak
 open CertiFFI.Card.Rules.Release.Export.SvebM1b
-attribute [local instance] SveV1Closed.missingSysValid
-attribute [local instance] SveV1Closed.modelFacts_Model_LocFrame_Restore
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.missingSysValid
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_Model_LocFrame_Restore
 attribute [local instance] IsaWitness.Release.Export.FormInventory.formsOpen
 local notation "I₀" => (IsaWitness.Forms.Export.instance
   (Q := @CensusEncQV2)
@@ -139,7 +139,7 @@ theorem pairedAt (events : WriteEvents) (x : Op)
       ∀ s, D.sinv s → ∃ u, (__DecodeExecute (real := Rat) .__A64 (word x) :
         SailM Unit) s = .ok () u := by
   intro D
-  letI := SveV1Closed.modelFacts_ForArch.Kit_LoadStore_Reads
+  letI := IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch.Kit_LoadStore_Reads
   refine ScalarStore.decode (L := kernelLab f sec) (I := D.sinv) (J := fun s => EndCore s ∧ True)
     events hv ?_ ?_ ?_ ?_ ?_ (fun _ _ => trivial) ?_
   · intro s hs

@@ -15,6 +15,8 @@ writeback, so no overlap side condition beyond `ovST = false`, which the form ca
 (generic in the size `n`). Card use: the example’s `stp w8, w9, [x0]` (Plan 2).
 -/
 
+open IsaWitness.Release.Export.KitLdpPost (baseVal run_baseProg)
+open IsaWitness.Release.Export.SvebM1b (run_bump run_choose run_peek run_setRegs run_skip run_test)
 @[expose] public noncomputable section
 open CertiFFI.Card.Rules.Release.Export.KitL1
 open CertiFFI.Card.Rules.Release.Export.KitLdpPost

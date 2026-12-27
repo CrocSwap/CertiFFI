@@ -17,6 +17,7 @@ public import CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun.CycleReg
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.CT0EpilogueCard
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun.DecodeNoErrRetWitness
 
+open IsaWitness.Std.UserView.Abi (Image)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.Evidence.Release.Export.D2049.CardP1Rrv
 set_option autoImplicit false
@@ -33,7 +34,8 @@ open CertiFFI.Programs.Signer.Function.Evidence.Release.Export.IscSealWitness
 open IsaWitness.ModelIface.Arch.S3Fetch (pipeReg setReg)
 open CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbCt0Witness
 open IsaWitness.Std.UserView.Abi (View addr)
-open CertiFFI.Card.Rules.Std.UserView.Abi (Image CodeAt)
+open CertiFFI.Card.Rules.Std.UserView.Abi (CodeAt)
+open IsaWitness.Std.UserView.Abi (Image)
 open CertiFFI.Programs.Signer.Function.Evidence.Release.Export.S3HypFullGBundles
 open IsaWitness.Std.UserView.CycleExecuteFrames (pmu_ready_config cycleConfig_eq)
 

@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import IsaWitness.Release.Export.KitMem
 public import CertiFFI.Card.Rules.Release.Export.KitMemDefs
 public import CertiFFI.Card.Rules.Release.Export.SvebLdpRead
 
@@ -24,6 +25,7 @@ on `Untagged` addresses the two agree (`inFoot_iff_inFootX`). Inclusion-defined 
 tag-closed with `TagClosed`, exclusion-defined ones tag-interior with `TagInterior`.
 -/
 
+open IsaWitness.Release.Export.KitMem (InFoot TagEq Untagged WriteNoAlias untag)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Rules.Release.Export.KitMem
 open IsaWitness.Std IsaWitness.Std.Mem.Store IsaWitness.Std.Translate
@@ -37,11 +39,6 @@ theorem le_tagClosed {F : BitVec 64 → Prop} {x : BitVec 64} (h : F x) : TagClo
   ⟨x, h, rfl⟩
 
 theorem Untagged.of_lt {x : BitVec 64} (h : x.toNat < 2 ^ 55) : Untagged x := h
-
-/-- An untagged address is low. -/
-theorem Untagged.low {x : BitVec 64} (h : Untagged x) : x.getLsbD 55 = false := by
-  rw [BitVec.getLsbD]
-  exact Nat.testBit_lt_two_pow h
 
 theorem inFoot_of_inFootX {va : BitVec 64} {n : Nat} {x : BitVec 64} (h : InFootX va n x) :
     InFoot va n x := by

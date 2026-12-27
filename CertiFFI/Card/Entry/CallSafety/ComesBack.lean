@@ -32,25 +32,25 @@ open OSWitness.Machine
 set_option autoImplicit false
 set_option maxRecDepth 20000
 set_option maxHeartbeats 2500000
-attribute [local instance] CertiFFI.Card.Rules.Release.Export.SveV1Closed.modelFacts_ForArch
-attribute [local instance] CertiFFI.Card.Rules.Release.Export.SveV1Closed.modelFacts_Kit_Memory_Security
-attribute [local instance] CertiFFI.Card.Rules.Release.Export.SveV1Closed.arch_ArchFacts_Translate
-attribute [local instance] CertiFFI.Card.Rules.Release.Export.SveV1Closed.arch_ArchFacts_Translate_PropsWalk
-attribute [local instance] CertiFFI.Card.Rules.Release.Export.SveV1Closed.arch_ArchFacts_Fetch_FetchWord
-attribute [local instance] CertiFFI.Card.Rules.Release.Export.SveV1Closed.step_S3ExecSet
-attribute [local instance] CertiFFI.Card.Rules.Release.Export.SveV1Closed.step_S3ExecChain
-attribute [local instance] CertiFFI.Card.Rules.Release.Export.SveV1Closed.step_S3MemHelpers
-attribute [local instance] CertiFFI.Card.Rules.Release.Export.SveV1Closed.arch_S3Fetch
-attribute [local instance] CertiFFI.Card.Rules.Release.Export.SveV1Closed.modelFacts_Add_PairReads
-attribute [local instance] CertiFFI.Card.Rules.Release.Export.SveV1Closed.s3V2Top_Leaves
-attribute [local instance] CertiFFI.Card.Rules.Release.Export.SveV1Closed.arch_ArchFacts_Exception_RestoreAlg
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_Kit_Memory_Security
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Translate
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Translate_PropsWalk
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Fetch_FetchWord
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_S3ExecSet
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_S3ExecChain
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_S3MemHelpers
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_S3Fetch
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_Add_PairReads
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.s3V2Top_Leaves
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Exception_RestoreAlg
 attribute [local instance]
-  CertiFFI.Card.Rules.Release.Export.SveV1Closed.arch_ArchFacts_Exception_RestoreCompose
+  IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Exception_RestoreCompose
 attribute [local instance]
-  CertiFFI.Card.Rules.Release.Export.SveV1Closed.arch_ArchFacts_Exception_RestoreComposeMono
-attribute [local instance] CertiFFI.Card.Rules.Release.Export.SveV1Closed.arch_S3Interrupt
-attribute [local instance] CertiFFI.Card.Rules.Release.Export.SveV1Closed.step_S3SyncEnd
-attribute [local instance] CertiFFI.Card.Rules.Release.Export.SveV1Closed.step_StepFacts
+  IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Exception_RestoreComposeMono
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_S3Interrupt
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_S3SyncEnd
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts
 
 local instance bareFacts : IsaWitness.Cycle.Proof.S3V2Top.Facts fullInventory :=
   IsaWitness.Release.s3V2Facts_of_remaining IsaWitness.Release.Export.FormInventory.fullInstance rfl
@@ -113,7 +113,7 @@ open IsaWitness.Release.Export.FormInventory (fullInventory)       -- land
 open KitMem S3Rebuild S3RebuildCfg SvebM1b                         -- land: `OwnWritesView`, `TagClosed`; proof: `rebuildAvoid`
 open OSWitness.Linux (LinuxK)
 open OSWitness.Standard.SealStep (PathOf)
-attribute [local instance] SveV1Closed.step_StepFacts              -- for `el0ReadByte_seeReset`
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts              -- for `el0ReadByte_seeReset`
 set_option autoImplicit false
 
 /-! ## 1. Statements -/
@@ -214,7 +214,7 @@ theorem carryFetch {p : BitVec 64} (h : FetchAt v p w) (walk : Walks (seeReset v
 private theorem codeLow (good : E.Safe) {q : BitVec 64} {b : BitVec 32} (h : E.code q b) {i : Nat} (hi : i < 4) :
     (q + BitVec.ofNat 64 i).getLsbD 55 = false := by
   have := good.low q b h
-  refine Untagged.low (Untagged.of_lt ?_)
+  refine IsaWitness.Release.Export.KitMem.Untagged.low (CertiFFI.Card.Rules.Release.Export.KitMem.Untagged.of_lt ?_)
   rw [BitVec.toNat_add, BitVec.toNat_ofNat]
   omega
 
@@ -245,7 +245,7 @@ theorem land {pc : BitVec 64} {op : Listing.Op} (good : E.Safe) (cur : Cursor E.
   have user : UserCycle Rat fullInventory a t := CertiFFI.Card.Walk.Bare.userCycle cur.ready (fun hw =>
     CardNoRetry.not_noTargetRetry (fun _ _ h => h) (fun sF sX drawn x g reach hf =>
       CardNoRetry.nonRaiser_of_word (nr.ordinary plain) g (hw sF sX drawn x reach ▸ hf))) cycle el
-  have av : FormAvoidsOkPL @CycleKeepsUserSplitPT.scallPT CycleKeepsUserSplitPL.userPcall fullInventory rebuildAvoid op.encode := by
+  have av : FormAvoidsOkPL @IsaWitness.Release.Export.CycleKeepsUserSplitPT.scallPT IsaWitness.Release.Export.CycleKeepsUserSplitPL.userPcall fullInventory rebuildAvoid op.encode := by
     rcases word ne with ok | ret
     · exact formAvoidsOkPL_append_left (continues_of_ok ok).av
     · rw [ret]                                                     -- as Walk/TerminalRet.lean:30-34
@@ -254,7 +254,7 @@ theorem land {pc : BitVec 64} {op : Listing.Op} (good : E.Safe) (cur : Cursor E.
       exact ChecksFor.avoids ⟨chk.1, chk.2⟩ rfl fun l hl => List.mem_append_left _ (List.mem_append_left _ hl)
   have top := good.low _ _ resume
   have half : next.getLsbD 55 = pc.getLsbD 55 :=
-    (Untagged.of_lt (by omega)).low.trans (Untagged.of_lt low).low.symm
+    (CertiFFI.Card.Rules.Release.Export.KitMem.Untagged.of_lt (by omega)).low.trans (CertiFFI.Card.Rules.Release.Export.KitMem.Untagged.of_lt low).low.symm
   exact ⟨stop, w, resume, (cur.advanceWithBti av user stop half (.inl clear) resume fun q b hq i hi => by
     rw [CertiFFI.Card.Walk.Site.el0ReadByte_seeReset]
     exact own _ (codeLow good hq hi) (good.clear q b hq i hi)).1⟩

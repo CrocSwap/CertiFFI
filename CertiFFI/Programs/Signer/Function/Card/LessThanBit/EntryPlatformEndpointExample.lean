@@ -23,7 +23,7 @@ theorem endpointExample (vvar vdso : VA)
       CardEntryS 0x80#64 0#64 0#64 stS ∧
       EnvChain (linuxOS vvar vdso fa) D tid (kW tid) stS (kW tid) stS ∧
       ChipConfAt stS ∧ HostCfg (seeReset stS) ∧ IsaWitness.Std.Cycle.Proof.CfgScope (seeReset stS) ∧
-      ModelEmulatorOff (seeReset stS) ∧ CycleKeepsUserOk.userP (seeReset stS) ∧
+      ModelEmulatorOff (seeReset stS) ∧ IsaWitness.Release.Export.CycleKeepsUserOk.userP (seeReset stS) ∧
       Register.__tlb_enabled.get stS.regs = false ∧
       ∃ bad : State, (userSide bad).regs = (userSide stS).regs ∧
         Register.__tlb_enabled.get bad.regs = true ∧

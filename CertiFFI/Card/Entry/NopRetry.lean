@@ -8,6 +8,7 @@ import CertiFFI.Card.Rules.Release.Export.SvebRegForm
 import CertiFFI.Card.Rules.Release.Export.Nop
 
 /-! HINT #0 cannot finish a visit through a targetless SEE retry. -/
+open IsaWitness.Release.Export.SvebM1b (reachFetchHyp)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Entry
 open CertiFFI.Card.Walk CertiFFI.Card.Walk.Region
@@ -19,8 +20,8 @@ open IsaWitness.Release.Export.FormInventory (fullInventory)
 open IsaWitness.Forms.Impl.Forms
 set_option autoImplicit false
 set_option maxRecDepth 20000
-attribute [local instance] SveV1Closed.step_StepFacts SveV1Closed.arch_S3Fetch
-attribute [local instance] SveV1Closed.modelFacts_ForArch
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts IsaWitness.Release.Export.SveV1Closed.arch_S3Fetch
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch
 
 /-- Only the zero-immediate encoding is covered. The fetch and the BTI check
 both use this visit's cursor. The candidate retry successor is arbitrary. -/
@@ -57,7 +58,7 @@ theorem nopNoRetry {s : State} {code : Text}
   rw [run] at err
   cases err
 
-attribute [local instance] SveV1Closed.missingSysValid
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.missingSysValid
 
 open Sail ArmFull ArmFull.Functions in
 /-- HINT #0 decodes successfully at every input reached from a ready state
@@ -71,7 +72,7 @@ theorem nopDecodes {s : State} {pc : BitVec 64} (r : Ready s pc Listing.Op.nop.e
   obtain ⟨_,_,_,start⟩ := r.start
   have ready := CertiFFI.Card.Interrupt.decoderReady (reachFetchHyp start.H) reach
     System.Hint.form (by decide +kernel) (by decide +kernel)
-  have valid := (IsaWitness.Forms.Export.Inventory.fullInstance SveV1Closed.I0 SveV1Closed.hI0).valid
+  have valid := (IsaWitness.Forms.Export.Inventory.fullInstance IsaWitness.Release.Export.SveV1Closed.I0 SveV1Closed.hI0).valid
     System.Hint.form System.Hint.data rfl
   obtain ⟨c,hc,ctx⟩ := valid.covers a ready
   have step := valid.step

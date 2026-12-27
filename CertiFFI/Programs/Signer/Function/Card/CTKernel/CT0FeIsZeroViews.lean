@@ -4,6 +4,9 @@ public import CertiFFI.Programs.Signer.Function.Card.CTKernel.CT0FeIsZeroRoute
 public import CertiFFI.Programs.Signer.Function.CTKernel.Gen.CtFeIsZeroBlocks
 
 /-! Carry caller memory views into the decoder and the walk environment. -/
+open IsaWitness.Release.Export.CycleKeepsUserSplitPL (userPcall)
+open IsaWitness.Release.Export.CycleKeepsUserSplitPT (scallPT)
+open IsaWitness.Release.Export.SvebM1b (formAvoidsOkPL_of_checkL)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.Card.CTKernel.CT0FeIsZero
 open Sail ArmFull ArmFull.Functions
@@ -20,9 +23,9 @@ open IsaWitness.Forms.Impl.Forms.LoadStore
 set_option autoImplicit false
 set_option maxRecDepth 60000
 set_option maxHeartbeats 5000000
-attribute [local instance] SveV1Closed.step_StepFacts SveV1Closed.modelFacts_ForArch
-attribute [local instance] SveV1Closed.arch_ArchFacts_Exception_RestoreAlg
-attribute [local instance] SveV1Closed.modelFacts_Model_LocFrame_Restore
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Exception_RestoreAlg
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_Model_LocFrame_Restore
 
 
 open CertiFFI.Card.Walk CertiFFI.Card.Walk.Region CertiFFI.Card.Walk.OpStep
@@ -35,7 +38,7 @@ open CertiFFI.Programs.Signer.Function.Card.LessThanBit.CT0CenLocs
 open CycleKeepsUserOk CycleKeepsUserSplitPT CycleKeepsUserSplitPL S3RebuildCfg S3Rebuild SvebM1b
 open IsaWitness.Std.Cycle.InstrFrame
 open CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun.CT0T6
-attribute [local instance] SveV1Closed.missingSysValid IsaWitness.Release.Export.FormInventory.formsOpen
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.missingSysValid IsaWitness.Release.Export.FormInventory.formsOpen
 
 open CT0Frames StoreFrame IsaWitness.Std.Mem.Store
 open CertiFFI.Programs.Signer.Function.Evidence.Release.Export
@@ -79,7 +82,7 @@ theorem storeCheck (imm : BitVec 26) {k : Nat} (h : writeAt k) :
   rcases h with rfl|rfl|rfl <;> simp only [instr,Nat.reduceEqDiff,↓reduceIte] <;> decide +kernel
 
 def pairAddr (x : LdpOffset.Fields) (s : State) :=
-  KitLdpPost.baseVal x.Rn s.regs + LdpOffset.offset x
+  IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn s.regs + LdpOffset.offset x
 
 structure Views (E : Env) (c : Context) (k : Nat) (s : State) : Prop where
   read : readAt k → stackOK s.regs.SP_EL0 (loadOp k).Rn ∧

@@ -14,7 +14,7 @@ open CT0Linked
 set_option autoImplicit false
 set_option maxRecDepth 40000
 
-attribute [local instance] CertiFFI.Card.Rules.Release.Export.SveV1Closed.step_StepFacts
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts
 
 def linked (pc : BitVec 64) (q : StateSnap) : StateSnap :=
   ⟨q.g.setIfInBounds 30 (pc + 4#64),q.sp,none,q.V⟩

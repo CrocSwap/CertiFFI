@@ -28,6 +28,9 @@ kind's frame is sve-c's `excCallOk_bti`, since `userPcall` gives its `ExcCtx` (`
 - Scopes: `runScope_of_word357S`, and `retryScope_of_word357S` for the SEE-retry arm.
 - Fetch: S4's mapped fetch (`s4_fetchInstr_mapped`), as in `UserActualFetch`.
 -/
+open IsaWitness.Release.Export.CycleKeepsUserOk (userP)
+open IsaWitness.Release.Export.CycleKeepsUserSplitPL (avoidLocs userPcall)
+open IsaWitness.Release.Export.CycleKeepsUserSplitPLWitness (census_EL census_steps)
 @[expose] public noncomputable section
 open IsaWitness.Release
 open IsaWitness.Release.Export.FormInventory
@@ -98,8 +101,8 @@ theorem formAvoidsOkPL :
     · subst e; exact census_EL hcen y hy
     · exact e
   · rw [hc.2 k hk]
-    exact CertiFFI.Card.Rules.Release.Export.ExcCallOk.excCallOk_bti _ _
-      fun _ h => CertiFFI.Card.Rules.Release.Export.ExcCallOk.excCtx_of h.2.2.1 h.2.2.2.1 h.2.2.2.2.1
+    exact IsaWitness.Release.Export.ExcCallOk.excCallOk_bti _ _
+      fun _ h => IsaWitness.Release.Export.ExcCallOk.excCtx_of h.2.2.1 h.2.2.2.1 h.2.2.2.2.1
 
 theorem retry_ok :
     ((allForms.filter (matchesForm · 0x91000000#32)).all fun f =>

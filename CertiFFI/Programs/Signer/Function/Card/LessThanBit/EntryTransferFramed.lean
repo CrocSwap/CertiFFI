@@ -4,11 +4,15 @@ public import CertiFFI.Card.Bridge.ModelIface.Arch.Export.UserReadRegs
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.EntryTransferFetch
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.EntryTransferCycle
 public import CertiFFI.Card.Rules.Release.Export.SvebCycleTaken
-public import CertiFFI.Card.Rules.Release.Export.SvebLeafFlags
+public import CertiFFI.Card.Rules.Release.Export.SvebCycleTaken
 public import CertiFFI.Card.Rules.Release.Export.SvebCycleFrame
 public import CertiFFI.Card.Rules.Release.Export.SvebViewKeep
 public import CertiFFI.Card.Rules.Release.Export.CardJoinKit
 
+open IsaWitness.Release.Export.CycleKeepsUserSplitPL (userPcall)
+open IsaWitness.Release.Export.CycleKeepsUserSplitPT (scallPT)
+open IsaWitness.Release.Export.S3Rebuild (Start)
+open IsaWitness.Release.Export.SveV1Closed (arch_ArchFacts_Translate_PropsWalk modelFacts_ForArch step_StepFacts)
 public section
 namespace CertiFFI.Programs.Signer.Function.Card.LessThanBit.EntryTransfer
 open CertiFFI.Card.Interrupt.Entry (HostCfg)
@@ -56,7 +60,7 @@ theorem after_frame {real : Type} [SailReal real] [SailReal.Laws real]
       (ok : (Translate.el0ReadByte? (seeReset s) x).isSome →
         IsaWitness.Release.Export.ReadReadyView.NormalLeaf (seeReset s) x) :
       IsaWitness.Release.Export.ReadReadyView.NormalLeaf (seeReset t) x :=
-    SvebLeafFlags.normalLeaf_of_taken second last (SvebLeafFlags.normalLeaf_of_taken first cfg
+    IsaWitness.Release.Export.SvebLeafFlags.normalLeaf_of_taken second last (IsaWitness.Release.Export.SvebLeafFlags.normalLeaf_of_taken first cfg
       (ok (by rw [SvebM1b.el0_seeReset]; exact resident.1 x hx)))
   have host : HostCfg (seeReset t) := by
     obtain ⟨_, hc⟩ := Option.isSome_iff_exists.mp (prior.os.dataBacked.cfg 0)

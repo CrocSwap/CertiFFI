@@ -136,7 +136,7 @@ theorem btiArm [IsaWitness.ModelIface.ModelFacts.ForArch]
   rcases hroute with ⟨hcl, rfl⟩ | ⟨d0, c0', e, hcl0, hc0, _, hrun0, _⟩
   · obtain ⟨t, h, hel⟩ := hrun d hcl cs hc sExec (hbti sF sExec drawn reach)
     refine ⟨t, h, ?_⟩
-    rw [hel, (SvebM1b.reach_regs hS4 H reach).2.2]
+    rw [hel, (IsaWitness.Release.Export.SvebM1b.reach_regs hS4 H reach).2.2]
     exact H.ready.el0
   · obtain ⟨t, h, _⟩ := hrun d0 hcl0 c0' hc0 sX (hbti sF sX drawn reach)
     rw [h] at hrun0

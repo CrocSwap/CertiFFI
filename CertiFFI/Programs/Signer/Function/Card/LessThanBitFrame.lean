@@ -141,7 +141,7 @@ include hCL hS4 hP hClean hDraws in
 theorem card_viewFrame {vvar vdso : VA}
     {fa : List (List Nat) → Nat → (Fin 6 → BitVec 64) → SeccompAction}
     {D : DeploymentConstraints (linuxOS vvar vdso fa)} {tidOf : Nat → Nat} {main : Nat}
-    {F : VA → Prop} (base lb : BitVec 64) (img : CertiFFI.Card.Rules.Std.UserView.Abi.Image)
+    {F : VA → Prop} (base lb : BitVec 64) (img : IsaWitness.Std.UserView.Abi.Image)
     (hfull : inv = Words.invNoLs64) (sealOff : Nat)
     (hFlow : LowHalfFootprint F)
     (x : RealRun) (k0 : OSWitness.Linux.LinuxK) (ys : List State) (ks : List OSWitness.Linux.LinuxK)
@@ -221,7 +221,7 @@ side condition `hFlow`: `F` lies in the low half (bit 55 clear; the cited frame 
 theorem card_v1C'P {vvar vdso : VA}
     {fa : List (List Nat) → Nat → (Fin 6 → BitVec 64) → SeccompAction}
     {D : DeploymentConstraints (linuxOS vvar vdso fa)} {tidOf : Nat → Nat} {main : Nat}
-    {F : VA → Prop} (base lb : BitVec 64) (img : CertiFFI.Card.Rules.Std.UserView.Abi.Image)
+    {F : VA → Prop} (base lb : BitVec 64) (img : IsaWitness.Std.UserView.Abi.Image)
     (hfull : inv = Words.invNoLs64) (sealOff : Nat)
     (hFlow : LowHalfFootprint F)
     {L : RealRun → (linuxOS vvar vdso fa).K → List State → List (linuxOS vvar vdso fa).K → Prop}
@@ -247,7 +247,7 @@ side condition `hFlow`: `F` lies in the low half (bit 55 clear; the cited frame 
 theorem card_v1C' {vvar vdso : VA}
     {fa : List (List Nat) → Nat → (Fin 6 → BitVec 64) → SeccompAction}
     {D : DeploymentConstraints (linuxOS vvar vdso fa)} {tidOf : Nat → Nat} {main : Nat}
-    {F : VA → Prop} (base lb : BitVec 64) (img : CertiFFI.Card.Rules.Std.UserView.Abi.Image)
+    {F : VA → Prop} (base lb : BitVec 64) (img : IsaWitness.Std.UserView.Abi.Image)
     (hfull : inv = Words.invNoLs64) (sealOff : Nat)
     (hFlow : LowHalfFootprint F)
     (hTV : TrustV vvar vdso fa real D tidOf main F base lb img sealOff) :
@@ -266,7 +266,7 @@ include hCL hS4 hP hClean hDraws in
 theorem card_v1C'_launched {vvar vdso : VA}
     {fa : List (List Nat) → Nat → (Fin 6 → BitVec 64) → SeccompAction}
     {D : DeploymentConstraints (linuxOS vvar vdso fa)} {tidOf : Nat → Nat} {main : Nat}
-    {F : VA → Prop} (base lb : BitVec 64) (img : CertiFFI.Card.Rules.Std.UserView.Abi.Image)
+    {F : VA → Prop} (base lb : BitVec 64) (img : IsaWitness.Std.UserView.Abi.Image)
     (hfull : inv = Words.invNoLs64) (sealOff : Nat) (hFlow : LowHalfFootprint F)
     {entryPC : VA} {AtLaunch : (linuxOS vvar vdso fa).K → State → Prop}
     (hTV : TrustVL vvar vdso fa real D tidOf main F base lb img sealOff entryPC AtLaunch) :

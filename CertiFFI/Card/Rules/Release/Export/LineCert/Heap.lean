@@ -27,6 +27,9 @@ its footprint `F` resident (mapped, EL0-readable). A content-view (XC) variant f
 V3b; until then a consumer over the content view must restate residency on `F`.
 -/
 
+open IsaWitness.Release.Export.CycleKeepsUserSplitPL (userPcall)
+open IsaWitness.Release.Export.CycleKeepsUserSplitPT (scallPT)
+open IsaWitness.Release.Export.S3Rebuild (Start)
 @[expose] public section
 open CertiFFI.Card.Rules.Release.Export.CardCycle
 open CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPL
@@ -96,8 +99,8 @@ variable
 private theorem memDep_seeReset [IsaWitness.ModelIface.Step.StepFacts] {F : BitVec 64 → Prop}
     {P : State → Prop} (h : MemDep F P) (s : State) :
     P (seeReset s) ↔ P s :=
-  ⟨h _ s (fun va _ => (SeeResetView.el0ReadByte?_seeReset s va).symm) rfl,
-    h s _ (fun va _ => SeeResetView.el0ReadByte?_seeReset s va) rfl⟩
+  ⟨h _ s (fun va _ => (IsaWitness.Release.Export.SeeResetView.el0ReadByte?_seeReset s va).symm) rfl,
+    h s _ (fun va _ => IsaWitness.Release.Export.SeeResetView.el0ReadByte?_seeReset s va) rfl⟩
 
 private theorem ready_siteH {Site H : Nat → State → Prop} {k : Nat} {u : State}
     (h : Ready I hI (real := real) inv words Site k u) (hH : H k u) :

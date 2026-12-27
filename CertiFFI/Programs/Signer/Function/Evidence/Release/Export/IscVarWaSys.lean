@@ -12,6 +12,7 @@ W11's chip, kernel-maintained, debug-off and memory-backing proofs, re-run at `s
 differ from W11's only in PC and SSBS, so each register-only fact is re-decided on `stS.regs`.
 -/
 
+open IsaWitness.Release.Export.Assumptions (ChipPremises)
 @[expose] public noncomputable section
 set_option autoImplicit false
 namespace CertiFFI.Programs.Signer.Function.Evidence.Release.Export.IscVarWa

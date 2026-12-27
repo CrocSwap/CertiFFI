@@ -12,7 +12,7 @@ open CertiFFI.Card.Walk CertiFFI.Card.Rules.Release.Export
 set_option autoImplicit false
 set_option maxHeartbeats 3000000
 set_option maxRecDepth 20000
-attribute [local instance] SveV1Closed.step_StepFacts SveV1Closed.modelFacts_ForArch SveV1Closed.arch_ArchFacts_Translate_PropsWalk
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Translate_PropsWalk
 
 variable (d : Descriptor) {s seed : State} (bytes : Nat → BitVec 8)
 

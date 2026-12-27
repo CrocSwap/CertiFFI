@@ -15,6 +15,8 @@ import IsaWitness.ModelIface.Step.Export.UserBti
 import IsaWitness.ModelIface.Step.Export.UserSyncEnd
 import IsaWitness.ModelIface.Step.Export.S3Undef
 
+open IsaWitness.Release.Export.Faults (ErrorCallQ FaultOrder nonDirect)
+open IsaWitness.Release.Export.Proof.Effects (ErrorCalls)
 @[expose] public noncomputable section
 open IsaWitness.Cycle.Proof.User.Faults
 open IsaWitness.Release
@@ -54,16 +56,16 @@ namespace Wait
 open IsaWitness.Forms.System.Missing11
 
 theorem order (i : Bool) (rd : BitVec 5) : FaultOrder (timedWaitProg i rd) := by
-  apply FaultOrder.peek
+  apply CertiFFI.Card.Execution.Release.Export.Faults.FaultOrder.peek
   intro timeout
   have wait : FaultOrder (.call (fun _ => .userSys (.timedWait
       (if i then .interrupt timeout else .event timeout))) (fun _ => .done)) :=
-    FaultOrder.call (fun _ h => h) (fun _ => trivial) (fun _ => FaultOrder.done)
-  refine FaultOrder.closed.test (FaultOrder.choice ?_) wait
+    IsaWitness.Release.Export.Faults.FaultOrder.call (fun _ h => h) (fun _ => trivial) (fun _ => IsaWitness.Release.Export.Faults.FaultOrder.done)
+  refine IsaWitness.Release.Export.Faults.FaultOrder.closed.test (IsaWitness.Release.Export.Faults.FaultOrder.choice ?_) wait
   intro b
   cases b
   · exact wait
-  · exact FaultOrder.fail
+  · exact IsaWitness.Release.Export.Faults.FaultOrder.fail
 
 def Checked {op : Form} (wit : FormWitness op) : Prop :=
   wit.effects.calls = [.branchTargetException,.timedWait] ∧
@@ -86,9 +88,9 @@ theorem checked {op : Form} (h : op ∈ systemTimedWait)
       · change Quiet (Loc.bInt .SEE :: waitStateLocsTW)
         unfold Quiet
         decide +kernel
-      refine FaultOrder.eodCases Wfet.body Wfet.form.seeIndex [] ?_
-      exact fun b y => FaultOrder.closed.test (FaultOrder.eodW b (order false y.rd))
-        (FaultOrder.eodW b FaultOrder.fail)
+      refine CertiFFI.Card.Execution.Release.Export.Faults.FaultOrder.eodCases Wfet.body Wfet.form.seeIndex [] ?_
+      exact fun b y => IsaWitness.Release.Export.Faults.FaultOrder.closed.test (CertiFFI.Card.Execution.Release.Export.Faults.FaultOrder.eodW b (order false y.rd))
+        (CertiFFI.Card.Execution.Release.Export.Faults.FaultOrder.eodW b IsaWitness.Release.Export.Faults.FaultOrder.fail)
     · contradiction
   · have table : fullInstance.data Wfit.form = some Wfit.data := rfl
     unfold fullInventory IsaWitness.Forms.Api.Instance.inventory at canon
@@ -102,9 +104,9 @@ theorem checked {op : Form} (h : op ∈ systemTimedWait)
       · change Quiet (Loc.bInt .SEE :: waitStateLocsTW)
         unfold Quiet
         decide +kernel
-      refine FaultOrder.eodCases Wfit.body Wfit.form.seeIndex [] ?_
-      exact fun b y => FaultOrder.closed.test (FaultOrder.eodW b (order true y.rd))
-        (FaultOrder.eodW b FaultOrder.fail)
+      refine CertiFFI.Card.Execution.Release.Export.Faults.FaultOrder.eodCases Wfit.body Wfit.form.seeIndex [] ?_
+      exact fun b y => IsaWitness.Release.Export.Faults.FaultOrder.closed.test (CertiFFI.Card.Execution.Release.Export.Faults.FaultOrder.eodW b (order true y.rd))
+        (CertiFFI.Card.Execution.Release.Export.Faults.FaultOrder.eodW b IsaWitness.Release.Export.Faults.FaultOrder.fail)
     · contradiction
 
 theorem calls {W : Footprint} (x : State)

@@ -127,15 +127,15 @@ private theorem walkFrom_reads_aligned8' [IsaWitness.ModelIface.ModelFacts.ForAr
 
 private theorem reads_aligned8 (c : Translate.Cfg) (m : Translate.PhysMem) (acc : Translate.Access)
     (va : BitVec 64) : ∀ d ∈ (translate c m acc va).reads, d % 8 = 0 := by
-  haveI := CertiFFI.Card.Rules.Release.Export.SveV1Closed.modelFacts_ForArch
-  haveI := CertiFFI.Card.Rules.Release.Export.SveV1Closed.arch_ArchFacts_Translate_PropsWalk
+  haveI := IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch
+  haveI := IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Translate_PropsWalk
   by_cases hc : (c.epd || c.vaOutOfRange acc va || c.e0pd) = true
   · unfold translate; simp [hc]
   · rw [IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.PropsWalk.Facts.translate_reads
       c m acc va hc]
     exact walkFrom_reads_aligned8' c m va 4 _ _ _
       (IsaWitness.ModelIface.Arch.S3Straddle.Facts.tableBase0_aligned
-        (hMF := CertiFFI.Card.Rules.Release.Export.SveV1Closed.modelFacts_ForArch) c)
+        (hMF := IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch) c)
 
 private theorem readDesc_congr (m m' : PhysMem) (ee : Bool) (a : Nat)
     (h : ∀ i < 8, m (a + i) = m' (a + i)) : readDesc m ee a = readDesc m' ee a := by
@@ -201,8 +201,8 @@ theorem w_fetchLeaf_of_taken : ∃ (_ : IsaWitness.ModelIface.ModelFacts.ForArch
       (translate c (memOf s) ⟨true, false, false, true⟩ x).residuals = [] ∧
       ∀ pa up, okResult (translate c (memOf s) ⟨true, false, false, true⟩ x) = some (pa, up) →
         ∀ i < 4, isMMIO (pa + i) = false ∧ (s.mem.get? (pa + i)).isSome :=
-  ⟨CertiFFI.Card.Rules.Release.Export.SveV1Closed.modelFacts_ForArch,
-    CertiFFI.Card.Rules.Release.Export.SveV1Closed.arch_ArchFacts_Translate_PropsWalk,
+  ⟨IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch,
+    IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Translate_PropsWalk,
     sC, stS, takenC, 0#64, c0, (cfg_sC _).trans c0_eq, by rw [memC]; exact clr_res, hbkC⟩
 
 end CertiFFI.Programs.Signer.Function.Evidence.Release.Export.D2049.SvebKit29b

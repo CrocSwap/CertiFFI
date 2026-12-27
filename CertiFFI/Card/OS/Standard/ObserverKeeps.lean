@@ -24,7 +24,7 @@ open CertiFFI.Card.Interrupt
 open CertiFFI.Card.Rules.Release.Export
 open Sail ArmFull ArmFull.Functions
 open OSWitness.Chip (idViewOf)
-attribute [local instance] SveV1Closed.step_StepFacts SveV1Closed.modelFacts_ForArch
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch
 set_option autoImplicit false
 set_option maxRecDepth 30000
 set_option maxHeartbeats 2000000

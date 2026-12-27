@@ -14,7 +14,7 @@ open CertiFFI.Card.Walk.Region
 open KitMem S3Rebuild S3RebuildCfg SvebM1b CycleKeepsUser
 open IsaWitness.Forms.Impl IsaWitness.Forms.Impl.Forms
 set_option autoImplicit false
-attribute [local instance] SveV1Closed.step_StepFacts
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts
 
 private theorem compareU_of_atState {imm sub : Bool} {o : Conditional.Operands}
     {pc : BitVec 64} {s₀ : State} {g : Vector (BitVec 64) 31} {sp : BitVec 64}

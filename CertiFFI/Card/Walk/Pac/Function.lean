@@ -20,6 +20,7 @@ public import CertiFFI.Card.Walk.Pac.Keeps
 public import CertiFFI.Card.Walk.Pac.Empty
 
 /-! A signed function with any body that has a contract. -/
+open IsaWitness.Release.Export.CycleKeepsUser (agree_comp)
 open Sail Sail.ConcurrencyInterfaceV1 ArmFull ArmFull.Functions IsaWitness.Std
 set_option maxRecDepth 20000
 set_option maxHeartbeats 2000000
@@ -45,7 +46,7 @@ open CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary
 open CertiFFI.Card.Walk.Region
 open Sail ArmFull ArmFull.Functions
 set_option autoImplicit false
-attribute [local instance] SveV1Closed.modelFacts_Model_LocFrame_Restore SveV1Closed.step_StepFacts
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_Model_LocFrame_Restore IsaWitness.Release.Export.SveV1Closed.step_StepFacts
 set_option maxRecDepth 20000
 set_option maxHeartbeats 3500000
 

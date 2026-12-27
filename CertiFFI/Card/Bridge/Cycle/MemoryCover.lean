@@ -36,7 +36,7 @@ open IsaWitness.Std.LdstKit IsaWitness.Std.LdstKit.BigEnd
 open IsaWitness.Cycle.Proof.User.Translation (ReadDescDisjoint)
 open IsaWitness.ModelIface.Model
 open CertiFFI.Card.Rules.Release.Export
-attribute [local instance] SveV1Closed.step_StepFacts SveV1Closed.modelFacts_ForArch
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch
 attribute [local instance] IsaWitness.Export.ArchS3Straddle.instFacts
 attribute [local instance] IsaWitness.Export.StepS3Straddle.instFacts
 set_option autoImplicit false
@@ -309,7 +309,7 @@ theorem el0ReadPA_page_of_write_ok {s : State} {va : BitVec 64} {c : Cfg}
   have hoa : 12 ≤ c.oaBits := Nat.le_trans (granuleBits_ge_12 c.tgx) hwf.2.2
   have hcfg' : cfgAt s (BitVec.ofNat 64 (va.toNat / 4096 * 4096 + off)) = some c :=
     (IsaWitness.ModelIface.Arch.S3Straddle.Facts.cfgAt_sameVARange
-      (hMF := SveV1Closed.modelFacts_ForArch) s va _
+      (hMF := IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch) s va _
       (bit55_eq_of_div_eq (pageShift_div va hoff))).trans hc
   unfold translate at halt
   by_cases hshort : (c.epd || c.vaOutOfRange a va || c.e0pd) = true
@@ -447,7 +447,7 @@ theorem bigEndian_all_run (s : State) (hp : bigEndPre s.regs)
       have q : IsFeatureImplemented .FEAT_NV2 (bumpState 739 s) =
           .ok (featureAt (bumpState 739 s).regs .FEAT_NV2) (bumpState 739 s) :=
         IsaWitness.ModelIface.Arch.ArchFacts.Exception.Feat.Facts.isFeatureImplemented_query
-          (hMF := SveV1Closed.modelFacts_ForArch) .FEAT_NV2 (bumpState 739 s)
+          (hMF := IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch) .FEAT_NV2 (bumpState 739 s)
       have hf : featureAt (bumpState 739 s).regs .FEAT_NV2 = false := hnv2
       rw [hf] at q
       exact q
@@ -459,7 +459,7 @@ theorem bigEndian_all_run (s : State) (hp : bigEndPre s.regs)
       rw [h0]; rfl
     have hu : UsingAArch32 () (bumpState 739 s) = .ok false (bumpState 739 s) :=
       IsaWitness.ModelIface.Arch.ArchFacts.Exception.Feat.Facts.usingAArch32_false
-        (hMF := SveV1Closed.modelFacts_ForArch) (bumpState 739 s) hp.2.1 haa64
+        (hMF := IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch) (bumpState 739 s) hp.2.1 haa64
     have hsc := IsaWitness.Std.LdstKit.sctlr1_run (bumpState 739 s) hp.1 hp.2.2.1 hp.2.2.2
     have hel : (bumpState 739 s).regs.PSTATE.EL = 0#2 := hp.1
     unfold BigEndian HaveNV2Ext
@@ -502,7 +502,7 @@ theorem cfgAt_low_eq {s : State} {v₀ : BitVec 64} {c₀ : Cfg}
     ∀ va : BitVec 64, va.getLsbD 55 = false → cfgAt s va = some c₀ := by
   intro va hlow
   exact (IsaWitness.ModelIface.Arch.S3Straddle.Facts.cfgAt_sameVARange
-    (hMF := SveV1Closed.modelFacts_ForArch) s v₀ va (hlow.trans hlow0.symm)).trans h0
+    (hMF := IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch) s v₀ va (hlow.trans hlow0.symm)).trans h0
 
 /-- Low-half `cfgAt` totality from a single low-half witness (`CardEntryS.cfg0`). -/
 theorem cfgAt_low_isSome {s : State} {v₀ : BitVec 64} {c₀ : Cfg}
@@ -522,7 +522,7 @@ theorem cfgAt_total_of_pair {s : State} {v₀ : BitVec 64} {c₀ : Cfg}
   · exact cfgAt_low_isSome h0 hlow0 va h55
   · have hhi55 : (1#64 <<< 55 : BitVec 64).getLsbD 55 = true := by decide
     rw [IsaWitness.ModelIface.Arch.S3Straddle.Facts.cfgAt_sameVARange
-      (hMF := SveV1Closed.modelFacts_ForArch) s (1#64 <<< 55) va (h55.trans hhi55.symm)]
+      (hMF := IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch) s (1#64 <<< 55) va (h55.trans hhi55.symm)]
     exact hhi
 
 /-- Under `EL0E0pd1` (`LinuxCfg.e0pd1`) and `FEAT_RME = false` (`D-NORME`), every upper-half

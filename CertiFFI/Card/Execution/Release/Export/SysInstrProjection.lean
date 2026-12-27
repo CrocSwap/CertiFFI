@@ -6,6 +6,8 @@ import IsaWitness.Release.Export.SveV1.Step
 import IsaWitness.Release.Export.InstructionFacts.S3V2Wiring
 import IsaWitness.Cycle.Export.S3SysCallsSub
 
+open IsaWitness.Release.Export.Faults (ErrorCallQ)
+open IsaWitness.Release.Export.Proof.Effects (TakenRegs)
 public section
 open IsaWitness.Cycle.Proof.User.Faults
 open IsaWitness.Release.Export.FormInventory
@@ -13,10 +15,10 @@ open Sail ArmFull ArmFull.Functions
 open IsaWitness.ModelIface.Model
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof IsaWitness.Std.UserView
 open IsaWitness.Std.Exception IsaWitness.Std.Regime IsaWitness.Cycle.Proof.User CertiFFI.Card.Execution.Proof
-open IsaWitness.Cycle.Proof.User.Effects CertiFFI.Card.Execution.Proof.Effects CertiFFI.Card.Execution.Proof.Faults
+open IsaWitness.Cycle.Proof.User.Effects CertiFFI.Card.Execution.Proof.Effects
 open IsaWitness.ModelIface.Step.S3DcVa IsaWitness.ModelIface.Step.S3SysCallsSub
 open IsaWitness.Cycle.Proof.S3V2.SysCalls IsaWitness.Cycle.Proof.S3V2.SysCallsSub
-open IsaWitness.Release.Export.FormInventory CertiFFI.Card.Execution.Release.Export.Retry CertiFFI.Card.Execution.Release.Export.Faults
+open IsaWitness.Release.Export.FormInventory CertiFFI.Card.Execution.Release.Export.Retry IsaWitness.Release.Export.Faults
 
 namespace CertiFFI.Card.Execution.Release.Export.SysErrorCalls
 set_option autoImplicit false

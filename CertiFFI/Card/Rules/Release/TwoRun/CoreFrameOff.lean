@@ -65,9 +65,9 @@ theorem debugOff_transport {s t : State} (hoff : Debug.Off s) (hu : Debug.UserCt
     Debug.Off t := by
   haveI := IsaWitness.Std.SveV1.stepSupplier
   obtain ⟨wv, hw, hde, tda, st⟩ := hoff.noHalt.edscr
-  have ew := CertiFFI.Card.Rules.Release.Export.CycleKeepsUser.answers_unique hw
+  have ew := IsaWitness.Release.Export.CycleKeepsUser.answers_unique hw
     (IsaWitness.Std.Debug.edscr_answers s)
-  have e0 := CertiFFI.Card.Rules.Release.Export.CycleKeepsUser.answers_unique hoff.noHalt.edeccr
+  have e0 := IsaWitness.Release.Export.CycleKeepsUser.answers_unique hoff.noHalt.edeccr
     (IsaWitness.Std.Debug.edeccr_answers s)
   have hecc := IsaWitness.Std.Debug.edeccr_answers t
   rw [show BitVec.slice (Register.OSECCR_EL1.get t.regs) 0 32 = 0#32 by

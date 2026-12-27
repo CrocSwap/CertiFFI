@@ -15,7 +15,7 @@ open CtFeCmovBlocks OSWitness.Machine
 set_option autoImplicit false
 set_option maxRecDepth 40000
 set_option maxHeartbeats 4000000
-attribute [local instance] SveV1Closed.step_StepFacts
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts
 
 private theorem subspan {p : VA} (h : SpanAt scope p 32 8)
     (off n : Nat) (fit : off+n ≤ 32) (al : off%8 = 0) :
@@ -177,7 +177,7 @@ theorem fieldWP : FieldProof := by
   refine k u (live.jump walk ret.frame) (ret.sp.trans post.2.2.1)
     (fun j hj => by rw [ret.gpr]; exact kept j hj) ?_
   intro q hq away
-  refine (SeeResetView.el0ReadByte?_seeReset u q).trans ((ret.frame q).trans ((post.2.2.2.2 q hq).trans ?_))
+  refine (IsaWitness.Release.Export.SeeResetView.el0ReadByte?_seeReset u q).trans ((ret.frame q).trans ((post.2.2.2.2 q hq).trans ?_))
   unfold b0_V_25 b0_V_21 b0_V_15 b0_V_10
   rw [D24,D20,D14,D9]
   exact (outside 24 (by decide) away).trans ((outside 16 (by decide) away).trans

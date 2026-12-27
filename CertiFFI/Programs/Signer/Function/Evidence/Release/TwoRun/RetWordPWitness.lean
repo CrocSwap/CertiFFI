@@ -38,9 +38,9 @@ theorem retPubW_ok :
 
 section witness
 open CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun.RetWordWitness CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbCt0Witness
-attribute [local instance] CertiFFI.Card.Rules.Release.Export.SveV1Closed.modelFacts_ForArch
-  CertiFFI.Card.Rules.Release.Export.SveV1Closed.arch_ArchFacts_Exception_RestoreComposeMono
-  CertiFFI.Card.Rules.Release.Export.SveV1Closed.modelFacts_Model_LocFrame_Restore
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch
+  IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Exception_RestoreComposeMono
+  IsaWitness.Release.Export.SveV1Closed.modelFacts_Model_LocFrame_Restore
 
 /-- D2049: `retWord_spairP` at a concrete public set, record, step-start condition and
 instruction, and a state meeting its start label. -/

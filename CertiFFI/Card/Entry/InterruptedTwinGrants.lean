@@ -7,6 +7,7 @@ public import CertiFFI.Card.Rules.Release.Export.SeeResetView
 /-! Entry grants for a generated certificate, using only At, Twin and
 Ready at its start. No read or write translation is required at the real
 start. Grants concern the cycle-start view of the all-present twin. -/
+open IsaWitness.Release.Export.KitMem (InFoot Untagged)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Entry.CallSafety.Claim
 open CertiFFI.Card.Walk CertiFFI.Card.Walk.Region
@@ -15,7 +16,7 @@ open CertiFFI.Card.Rules.Release.Export KitMem
 open OSWitness.Contract OSWitness.Machine OSWitness.Linux OSWitness.Standard OSWitness.Deploy
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Translate
 open IsaWitness.Release.Export.ReadReadyView (NormalLeaf)
-attribute [local instance] SveV1Closed.step_StepFacts
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts
 set_option autoImplicit false
 set_option maxRecDepth 20000
 
@@ -91,7 +92,7 @@ theorem Ready.memory_eq (h : Ready P k s t) (hv : TagClosed P v) (lo : Untagged 
     memory t v = Interrupt.content k s v := by
   obtain ⟨_, mem, real⟩ := h.bytes v hv (h.plain v hv lo false)
   unfold memory
-  rw [SeeResetView.el0ReadByte?_seeReset]
+  rw [IsaWitness.Release.Export.SeeResetView.el0ReadByte?_seeReset]
   exact mem.trans real.symm
 
 private theorem byteLow (low : b.toNat + n ≤ 2 ^ 55) {j : Nat} (lt : j < n) :

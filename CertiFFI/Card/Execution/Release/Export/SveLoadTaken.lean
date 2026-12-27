@@ -28,7 +28,7 @@ open Sail Sail.ConcurrencyInterfaceV1 ArmFull ArmFull.Functions
 open IsaWitness.Std IsaWitness.Std.UserView IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof
 open IsaWitness.Std.Translate IsaWitness.Std.Translate.Proof
 namespace CertiFFI.Card.Execution.Std.SveV1
-open Leak Leak.TypedMem
+open Leak IsaWitness.Std.Leak Leak.TypedMem
 open IsaWitness.Std.Cycle.Proof.S3V2Surge IsaWitness.Cycle.Proof.User.Translation
 set_option autoImplicit false
 open Bytes

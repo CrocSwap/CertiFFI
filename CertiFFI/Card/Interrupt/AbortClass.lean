@@ -17,8 +17,8 @@ open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof IsaWitness.S
 open IsaWitness.Std.UserView IsaWitness.Std.Release IsaWitness.Std.Exception
 open IsaWitness.Chip IsaWitness.Chip.GB10
 open CertiFFI.Card.Rules.Release.Export
-attribute [local instance] SveV1Closed.step_StepFacts SveV1Closed.modelFacts_ForArch
-  SveV1Closed.step_S3SyncEnd SveV1Closed.step_UserEndFrame
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch
+  IsaWitness.Release.Export.SveV1Closed.step_S3SyncEnd IsaWitness.Release.Export.SveV1Closed.step_UserEndFrame
 set_option autoImplicit false
 set_option maxHeartbeats 1000000
 

@@ -12,13 +12,15 @@ in `signer_alloc.c`), each compiled to a single `ret` (`0xd65f03c0`).
 Parameterized by any low, 4-byte-aligned entry address `entry : VA`, so no image
 addresses are pinned here; after the batched signer repin, each symbol instantiates
 `bumpFreeProgress` with its concrete VA. -/
+open IsaWitness.Release.Export.KitMem (Untagged)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Runtime.EntryCard.Callees
 open CertiFFI.Card.Interrupt.Entry
 open OSWitness.Standard OSWitness.Linux OSWitness.Contract OSWitness.Machine
 open CertiFFI.Card.Rules.Release.Export
 open CertiFFI.Card.Rules.Release.Export.CalleeSummary (AbiFrame)
-open CertiFFI.Card.Rules.Release.Export.KitMem (TagClosed Untagged)
+open CertiFFI.Card.Rules.Release.Export.KitMem (TagClosed)
+open IsaWitness.Release.Export.KitMem (Untagged)
 open CertiFFI.Card.Rules.Release.Export.S3RebuildCfg (rebuildAvoid)
 open CertiFFI.Card.Rules.Release.Export.SvebM1b (extraKept_refl)
 open CertiFFI.Card.Walk
@@ -26,7 +28,7 @@ open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.UserView IsaWitness.Std.
 set_option autoImplicit false
 set_option maxRecDepth 20000
 set_option maxHeartbeats 4000000
-attribute [local instance] SveV1Closed.step_StepFacts
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts
 
 /-- Encoded AArch64 `ret` (`RET X30`). -/
 def retWord : BitVec 32 := 0xd65f03c0#32

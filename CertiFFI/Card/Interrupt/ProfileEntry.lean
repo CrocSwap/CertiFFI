@@ -3,6 +3,7 @@ module
 public import CertiFFI.Card.Interrupt.MachineProfile
 import IsaWitness.Forms.Export.InstructionFacts.Common.Data0
 
+open IsaWitness.Release.Export.Assumptions (ChipPremises)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Interrupt
 open OSWitness.Machine
@@ -13,7 +14,7 @@ open IsaWitness.Std.Translate (cfgAt runVal)
 open IsaWitness.ModelIface.ModelFacts.Model.LocFrame.Alg.Facts (agree_symm agree_of_frames)
 open CertiFFI.Card.Execution.Assumptions
 open CertiFFI.Card.Rules.Release.Export
-attribute [local instance] SveV1Closed.step_StepFacts SveV1Closed.modelFacts_ForArch
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch
 set_option autoImplicit false
 set_option maxRecDepth 40000
 set_option maxHeartbeats 2000000
@@ -29,7 +30,7 @@ theorem templateReset (s : State) : Template s (resetSeeV42 s) := by
 
 theorem MachineProfile.ofEntry {s : State}
     (chip : ChipPremises (resetSeeV42 s)) (os : OsMaintainedPremises (resetSeeV42 s))
-    (run : S3RebuildStart.EntryRun (resetSeeV42 s))
+    (run : IsaWitness.Release.Export.S3RebuildStart.EntryRun (resetSeeV42 s))
     (host : runVal (TranslationRegime EL0) (resetSeeV42 s) = some .Regime_EL20)
     (tge : _get_HCR_EL2_Type_TGE (Register.HCR_EL2.get (resetSeeV42 s).regs) = 1#1)
     (irq : _get_SCR_EL3_Type_IRQ (Register.SCR_EL3.get (resetSeeV42 s).regs) = 0#1)
@@ -40,7 +41,7 @@ theorem MachineProfile.ofEntry {s : State}
   have regime : ∀ v d, cfgAt (resetSeeV42 s) v = some d → d.regime = .Regime_EL20 := by
     intro v d cfg
     obtain ⟨_,h⟩ := Arch.ArchFacts.Translate.Internal.Facts.Facts.cfgAt_facts
-      (hMF := SveV1Closed.modelFacts_ForArch) cfg
+      (hMF := IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch) cfg
     exact Option.some.inj (h.regime.symm.trans host)
   have early := EarlyControls.ofEntry chip os run tge irq dit ssbs bti
   refine ⟨⟨run.el0,run.aarch64,os.debugOff.speIdle,?_⟩,

@@ -12,6 +12,7 @@ Uses only card-interface modules (`IsaWitness.ModelIface.Step.Export.Dit`, `Sveb
 `SysTable.checkSystemAccess_off`) so `C-card` passes with zero vocabulary violations.
 -/
 
+open IsaWitness.Release.Export.SvebM1b (run_setRegs run_test)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Rules.Release.Export.KitEnvelopeSys
 open Sail ArmFull ArmFull.Functions

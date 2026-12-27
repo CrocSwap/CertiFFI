@@ -8,6 +8,7 @@ public import CertiFFI.Card.Entry.InterruptedTwinMapped
 of `pick` and `scale` and the page with the 32 stack bytes. Every condition of `AbsentStart` holds there. The
 certificate for `pick` is applied to this start in tools/regressions/CallerAbsent.lean. -/
 
+open IsaWitness.Release.Export.KitMem (TagEq)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Runtime.EntryCard.Interrupted.Caller.Absent
 open CertiFFI.Card.Interrupt.Entry
@@ -22,13 +23,14 @@ open CertiFFI.Card.Entry.Interrupted.TwinKeys
 open CertiFFI.Card.Entry.CallSafety.Claim (AbsentStart)
 open CertiFFI.Card.Walk CertiFFI.Card.Interrupt
 open CertiFFI.Card.Rules.Release.Export CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary
-open CertiFFI.Card.Rules.Release.Export.KitMem (TagClosed TagEq)
+open CertiFFI.Card.Rules.Release.Export.KitMem (TagClosed)
+open IsaWitness.Release.Export.KitMem (TagEq)
 open OSWitness.Machine OSWitness.Standard OSWitness.Linux OSWitness.Contract
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Translate IsaWitness.Std.UserView
 open IsaWitness.Release.Export.CodeFetchView (codeWord)
-attribute [local instance] SveV1Closed.step_StepFacts SveV1Closed.modelFacts_ForArch
-attribute [local instance] SveV1Closed.arch_ArchFacts_Translate_PropsWalk
-attribute [local instance] SveV1Closed.step_S3MemHelpers
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Translate_PropsWalk
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_S3MemHelpers
 set_option autoImplicit false
 set_option maxRecDepth 40000
 set_option maxHeartbeats 2500000
@@ -219,7 +221,7 @@ theorem Fine.gone {b : Bool} {v : VA} (h : Fine b v) : Gone v := by
   · exact .inl h.2.2.1
 theorem untagEq {v u : VA} (h : TagEq v u) : untag v = untag u := by
   have h := congrArg BitVec.toNat h
-  unfold CertiFFI.Card.Rules.Release.Export.KitMem.untag at h
+  unfold IsaWitness.Release.Export.KitMem.untag at h
   rw [BitVec.toNat_and, BitVec.toNat_and] at h
   have m : (0x00ffffffffffffff#64).toNat = 2 ^ 56 - 1 := by decide
   rw [m, Nat.and_two_pow_sub_one_eq_mod, Nat.and_two_pow_sub_one_eq_mod] at h

@@ -21,7 +21,7 @@ open OSWitness.Standard.SealStep
 set_option autoImplicit false
 set_option maxRecDepth 20000
 set_option maxHeartbeats 4000000
-attribute [local instance] SveV1Closed.step_StepFacts SveV1Closed.modelFacts_ForArch
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch
 
 /-- The ABI frame and the extra kept registers preserve the user side's saved registers. -/
 theorem preserved {s t : State} (hs : s.regs.PSTATE.EL = 0#2) (abi : AbiFrame s t)

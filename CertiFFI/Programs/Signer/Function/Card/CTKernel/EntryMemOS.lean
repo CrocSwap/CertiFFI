@@ -16,6 +16,7 @@ Co-owned by `trust-23-b467` (memory/OS/observer controls) and `runtime-arch-790c
 Uses `ScopedDataMemoryBacked` over `ctFullScope L a` (kernel `.text`, kernel `.rodata` tables,
 fixed 4128 B envelope+inner stack frame, and caller input/output buffers) with zero
 `[vvar]`/`[vdso]` claim. -/
+open IsaWitness.Release.Export.Assumptions (ChipPremises)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.Card.CTKernel
 open ArmFull ArmFull.Functions
@@ -124,10 +125,10 @@ theorem CtSignDisjoint.fullScope_low {L : CtKernelLayout} {a : CtSignArgs}
   obtain ⟨y, hy, hteq⟩ := hva
   have hylow : y.getLsbD 55 = false := bit55_false_of_lt_48 (h.low_half y hy)
   have hbit : va.getLsbD 55 = y.getLsbD 55 := by
-    have h1 : (CertiFFI.Card.Rules.Release.Export.KitMem.untag va).getLsbD 55 = va.getLsbD 55 := by
-      simp [CertiFFI.Card.Rules.Release.Export.KitMem.untag]
-    have h2 : (CertiFFI.Card.Rules.Release.Export.KitMem.untag y).getLsbD 55 = y.getLsbD 55 := by
-      simp [CertiFFI.Card.Rules.Release.Export.KitMem.untag]
+    have h1 : (IsaWitness.Release.Export.KitMem.untag va).getLsbD 55 = va.getLsbD 55 := by
+      simp [IsaWitness.Release.Export.KitMem.untag]
+    have h2 : (IsaWitness.Release.Export.KitMem.untag y).getLsbD 55 = y.getLsbD 55 := by
+      simp [IsaWitness.Release.Export.KitMem.untag]
     rw [← h1, ← h2]
     exact congrArg (fun w : BitVec 64 => w.getLsbD 55) hteq
   exact hbit.trans hylow
@@ -146,10 +147,10 @@ structure CtSignEntryMemOS (L : CtKernelLayout) (a : CtSignArgs)
   host       : HostCfg (seeReset s)
   chip       : ChipPremises (seeReset s)
   controls   : CertiFFI.Card.OS.Standard.Controls F₀ (seeReset s)
-  run        : CertiFFI.Card.Rules.Release.Export.S3RebuildStart.EntryRun (seeReset s)
+  run        : IsaWitness.Release.Export.S3RebuildStart.EntryRun (seeReset s)
   cfgScope   : IsaWitness.Std.Cycle.Proof.CfgScope (seeReset s)
   emu        : ModelEmulatorOff (seeReset s)
-  user       : CertiFFI.Card.Rules.Release.Export.CycleKeepsUserOk.userP (seeReset s)
+  user       : IsaWitness.Release.Export.CycleKeepsUserOk.userP (seeReset s)
   cfg0       : ∃ (c : Translate.Cfg) (acc : AccessDescriptor), ifetchAcc (seeReset s) = some acc ∧
                  Translate.InScope (seeReset s) (seeReset s).regs._PC acc c ∧ c.oaBits < 56
   hostVhe    : IsaWitness.Std.SimdAccess.hostAt (seeReset s).regs = true

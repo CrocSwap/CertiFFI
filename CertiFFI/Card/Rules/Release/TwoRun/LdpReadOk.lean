@@ -15,6 +15,7 @@ Through `ReadReadyView.readReady_of_view`, `readReady_congr` and `SvebM1b.planne
 Not a CT0 claim.
 -/
 
+open IsaWitness.Release.Export.ReadReadyView (MachineScope UnalignedReadOk readReady_congr readReady_of_view)
 @[expose] public noncomputable section
 open IsaWitness.ModelIface.Model IsaWitness.Std IsaWitness.Std.Translate IsaWitness.Std.Cycle
 open IsaWitness.Release.Export.ReadReadyView CertiFFI.Card.Rules.Release.Export.ReadReadyView

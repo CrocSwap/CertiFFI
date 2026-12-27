@@ -29,7 +29,7 @@ private theorem implLocs_bookFree : ∀ l ∈ CertiFFI.Programs.Signer.Function.
 
 /-- `CensusReady`'s reads are `BookFree`. -/
 private theorem keepLocs_bookFree :
-    ∀ l ∈ CertiFFI.Card.Rules.Release.Export.CycleKeepsUser.keepLocs, CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun.CT0T6.BookFree l = true := by
+    ∀ l ∈ IsaWitness.Release.Export.CycleKeepsUser.keepLocs, CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun.CT0T6.BookFree l = true := by
   decide +kernel
 
 /-- Equal `FeatureImpl` gives equal feature lookups. -/
@@ -66,7 +66,7 @@ theorem implParams_of_obsKeep {s t : State} (hk : CertiFFI.Programs.Signer.Funct
 /-- `ObsKeep` keeps `CensusReady`. -/
 theorem census_of_obsKeep {s t : State} (hk : CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun.CT0T6.ObsKeep s t) (h : CensusReady s.regs) :
     CensusReady t.regs :=
-  CertiFFI.Card.Rules.Release.Export.CycleKeepsUser.census_of_agree
+  IsaWitness.Release.Export.CycleKeepsUser.census_of_agree
     (fun l hl => hk.out l (keepLocs_bookFree l hl)) h
 
 end CertiFFI.Programs.Signer.Function.Evidence.Release.Export.ObsKeepFacts

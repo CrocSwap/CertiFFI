@@ -18,6 +18,8 @@ is written back as base plus offset (`SP_EL0` for `Rn = 31`, else `X[Rn]`,
 written after `Rt`).
 -/
 
+open IsaWitness.Release.Export.KitLdpPost (baseVal)
+open IsaWitness.Release.Export.SvebM1b (PlannedReadPost)
 @[expose] public noncomputable section
 open CertiFFI.Card.Rules.Release.Export.KitL1
 open CertiFFI.Card.Rules.Release.Export.SvebM1b
@@ -27,7 +29,8 @@ open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.
 open IsaWitness.Std.UserView IsaWitness.Cycle.Proof.User IsaWitness.Cycle.Proof.S3V2.SeeRetryInv
 open IsaWitness.Std.Mem.Store IsaWitness.Std.Translate
 open IsaWitness.Forms.Impl CertiFFI.Card.Rules.Release.Export.SvebM1b
-open CertiFFI.Card.Rules.Release.Export.KitLdpPost (baseVal baseVal_see baseVal_congr)
+open CertiFFI.Card.Rules.Release.Export.KitLdpPost (baseVal_see baseVal_congr)
+open IsaWitness.Release.Export.KitLdpPost (baseVal)
 set_option autoImplicit false
 
 private theorem wx_gpr (d : BitVec 5) (y : BitVec 64) (q : Regs) :
@@ -260,7 +263,7 @@ theorem loadWb_gpr
         refine ⟨hb, hsp, fun st Dc e m => ?_⟩
         have hva : baseVal Rn st.regs = baseVal Rn s0.regs := by rw [e, baseVal_see]
         rw [baseVal_see]
-        obtain ⟨v, t, hrun, hpost⟩ := KitLoad.plannedReadU_run (hc st Dc e m)
+        obtain ⟨v, t, hrun, hpost⟩ := IsaWitness.Release.Export.KitLoad.plannedReadU_run (hc st Dc e m)
         exact ⟨v, t, hrun, hva ▸ hpost, hbind st t v e m hpost⟩)
       (fun v st t hpost => by rw [hpost.1.1]; exact ⟨rfl, rfl, rfl⟩)
       InstrFrame.endFp hend

@@ -16,7 +16,7 @@ public import CertiFFI.Card.Bridge.Release.Export.DrawsPure
 
 At `IscVarW.stS` (the isCanonical entry with an EL0 read/write card page and word 0
 `str x8, [x0, #0x140]`, `x0 = 0`):
-* `startW`: `S3Rebuild.Start` there;
+* `startW`: `IsaWitness.Release.Export.S3Rebuild.Start` there;
 * `hnuW`: the fetch walk at the PC makes no hardware update (the leaf's AF is set), decided;
 * `writableW`: the 8 bytes at VA `0x140` are EL0-writable, decided;
 * `storeU_arm`: `storeUArm` applies with every hypothesis discharged; its per-state `WriteReady`
@@ -31,7 +31,7 @@ open IsaWitness.Release IsaWitness.Release.Export CertiFFI.Card.Rules.Release.Ex
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof
 open IsaWitness.Std.Translate IsaWitness.Std.UserView IsaWitness.Std.Release
 open IsaWitness.Release.Export.CodeFetchView
-open CertiFFI.Card.Rules.Release.Export.S3Rebuild CertiFFI.Card.Rules.Release.Export.S3RebuildStart
+open CertiFFI.Card.Rules.Release.Export.S3Rebuild IsaWitness.Release.Export.S3Rebuild CertiFFI.Card.Rules.Release.Export.S3RebuildStart
 open IsaWitness.Forms.Impl
 
 local instance : IsaWitness.ModelIface.Step.StepFacts := IsaWitness.Std.SveV1.stepSupplier
@@ -174,9 +174,9 @@ theorem storeU_arm (real : Type) [SailReal real] [SailReal.Laws real] :
     (fun s0 ⟨sF, drawn, reach⟩ => by
       refine ⟨SvebM1b.site_bti hS4 _ H reach IscVarW.btype, fun h => absurd h (by decide), ?_⟩
       intro st D hr hm
-      obtain ⟨-, -, hg⟩ := SvebM1b.site_view hCL hS4 H reach IscVarW.readDescDisjoint hr hm
+      obtain ⟨-, -, hg⟩ := IsaWitness.Release.Export.SvebM1b.site_view hCL hS4 H reach IscVarW.readDescDisjoint hr hm
       have hbase : KitStore.storeVAB 0#5 0x140#64 st.regs = 0x140#64 := by
-        unfold KitStore.storeVAB KitLdpPost.baseVal IsaWitness.Forms.Impl.Forms.AddSubShift.rd64
+        unfold KitStore.storeVAB IsaWitness.Release.Export.KitLdpPost.baseVal IsaWitness.Forms.Impl.Forms.AddSubShift.rd64
         rw [hg]
         have h31 : ¬ (0#5 : BitVec 5).toNat = 31 := by decide
         simp only [h31, if_false]

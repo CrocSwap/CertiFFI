@@ -15,10 +15,10 @@ open IsaWitness.Std IsaWitness.Std.UserView IsaWitness.Std.Translate
 open OSWitness.Contract OSWitness.Machine OSWitness.Standard.SealStep CT0Route
 open IsaWitness.Std.Cycle KitMem
 set_option autoImplicit false
-attribute [local instance] SveV1Closed.step_StepFacts SveV1Closed.modelFacts_ForArch
-attribute [local instance] SveV1Closed.modelFacts_Add_PairReads
-attribute [local instance] SveV1Closed.arch_ArchFacts_Open_Translate_IgpCongr
-attribute [local instance] SveV1Closed.arch_ArchFacts_Translate_PropsWalk
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_Add_PairReads
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Open_Translate_IgpCongr
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Translate_PropsWalk
 
 variable {E : Env} {P : BitVec 64 → Prop} {p : RunStep} {c : Context}
   {op : Listing.Op} {align : Nat} {a : State}

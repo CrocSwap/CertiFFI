@@ -30,6 +30,11 @@ Read-set evidence by name: `mdscr_mem_cfgLocs`, `hcr_mem_tc`, `sctlr1_mem_tc`, `
 NOT covered here (separate OPEN items): `BttNotReset` (R2, from S3's end facts), and
 `DataMemoryBacked`'s walk/page/table clauses (R3, memory).
 -/
+open IsaWitness.Release.Export.CycleKeepsUser (keepLocs midLocs nonSecure_of_agree)
+open IsaWitness.Release.Export.CycleKeepsUserOk (userP)
+open IsaWitness.Release.Export.CycleKeepsUserSplitPL (avoidLocs userPcall userPcall_at_exec userPcall_det)
+open IsaWitness.Release.Export.CycleKeepsUserSplitPT (callOkUnder_scallPT hk_exc scallPT)
+open IsaWitness.Release.Export.S3RebuildCfg (CfgCarry)
 @[expose] public noncomputable section
 open CertiFFI.Card.Rules.Release.Export.CycleKeepsUser
 open CertiFFI.Card.Rules.Release.Export.CycleKeepsUserOk
@@ -282,10 +287,10 @@ theorem formAvoidsOkPL_rebuild_of_check {w : BitVec 32} (hw : writesOkR w = true
     (IsaWitness.Cycle.Proof.S3V2.CensusFp.ProgSetsSat.and
       (IsaWitness.Cycle.Proof.S3V2.CensusFp.progSetsSat_of_writes
         (d.witness.effects.writes_ok cs hcs real x))
-      (CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPLWitness.census_steps d.inInv real cs hcs x))
+      (IsaWitness.Release.Export.CycleKeepsUserSplitPLWitness.census_steps d.inInv real cs hcs x))
   rintro _ fp ⟨hw, hcen⟩ y hy l hl
   rcases hc y (hw y hy) l hl with e | e
-  · subst e; exact CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPLWitness.census_EL hcen y hy
+  · subst e; exact IsaWitness.Release.Export.CycleKeepsUserSplitPLWitness.census_EL hcen y hy
   · exact e
 
 /-- The calls half when every call is `branchTargetException`. -/
@@ -313,8 +318,8 @@ theorem calls_of_bti {w : BitVec 32}
   simp only [List.all_eq_true, decide_eq_true_eq] at hc
   rw [hc k hk]
   exact ⟨[], .inr (callOkUnder_scallPT (hk_exc rfl)
-    (CertiFFI.Card.Rules.Release.Export.ExcCallOk.excCallOk_bti _ _
-      fun _ h => CertiFFI.Card.Rules.Release.Export.ExcCallOk.excCtx_of h.2.2.1 h.2.2.2.1 h.2.2.2.2.1)),
+    (IsaWitness.Release.Export.ExcCallOk.excCallOk_bti _ _
+      fun _ h => IsaWitness.Release.Export.ExcCallOk.excCtx_of h.2.2.1 h.2.2.2.1 h.2.2.2.2.1)),
     by simp⟩
 
 /-- **Non-vacuity**: the W11 word (`ADD X0, X0, #0`) meets the rebuild obligation. -/

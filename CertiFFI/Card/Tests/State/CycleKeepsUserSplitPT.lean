@@ -3,6 +3,9 @@ module
 public import CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPT
 public import CertiFFI.Card.Tests.State.CycleKeepsUserSplitPLWitness
 
+open IsaWitness.Release.Export.CycleKeepsUserOk (userP)
+open IsaWitness.Release.Export.CycleKeepsUserSplitPL (avoidLocs userPcall)
+open IsaWitness.Release.Export.CycleKeepsUserSplitPT (scallPT)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPT
 open Sail Sail.ConcurrencyInterfaceV1 ArmFull ArmFull.Functions

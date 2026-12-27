@@ -1,13 +1,14 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Card.Rules.Release.Export.KitLdpPostDefs
+public import IsaWitness.Release.Export.KitLdpPostDefs
 public import CertiFFI.Card.Rules.Release.Export.LineCert.Defs
 public import IsaWitness.ModelIface.Arch.Interface.Defs.Memory.Defs.StoreStmt
 public import IsaWitness.ModelIface.Step.Export.InstructionData.FlatAccess
 
 /-! Addressing modes and site predicates for single-register transfers. -/
+open IsaWitness.Release.Export.KitLdpPost (baseVal)
 @[expose] public noncomputable section
-open CertiFFI.Card.Rules.Release.Export.KitLdpPost
+open IsaWitness.Release.Export.KitLdpPost
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.UserView
 open IsaWitness.Std.Cycle.Proof
 open IsaWitness.Std.Mem.Store
@@ -40,7 +41,7 @@ set_option linter.unusedSectionVars false
 set_option autoImplicit false
 
 open IsaWitness.Forms.Impl
-open CertiFFI.Card.Rules.Release.Export.KitLdpPost (baseVal)
+open IsaWitness.Release.Export.KitLdpPost (baseVal)
 open IsaWitness.Forms.Impl.LdstKit (loadProg storeProg dbytes)
 open IsaWitness.Forms.Impl.Forms.AddSubExtend (regValue extendSites)
 open IsaWitness.Forms.Impl.Forms.AddSubShift (rd64)
@@ -105,7 +106,7 @@ def siteLoadSingle (m : SingleMode) (w : BitVec 32) (see : Int) (dsz : Nat)
     (Rn.toNat = 31 → IsaWitness.Forms.Impl.LdstKit.spBad (Register.SEE.set see s0.regs) = false) ∧
     ∀ (st : State) (Dc : AccessDescriptor),
       st.regs = Register.SEE.set see s0.regs → st.mem = s0.mem →
-      IsaWitness.Std.Leak.ReadReady st (KitLdpPost.baseVal Rn s0.regs + m.delta off)
+      IsaWitness.Std.Leak.ReadReady st (IsaWitness.Release.Export.KitLdpPost.baseVal Rn s0.regs + m.delta off)
         (IsaWitness.Forms.Impl.Mem.accGPR0 .MemOp_LOAD false false (m.tc Rn) Dc
           (Register.SEE.set see s0.regs))
         (IsaWitness.Forms.Impl.LdstKit.dbytes dsz) false

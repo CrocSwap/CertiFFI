@@ -22,7 +22,7 @@ open CertiFFI.Programs.Signer.Runtime.EntryCard.Interrupted.CtSign.Inside.Fetch 
 open CertiFFI.Programs.Signer.Runtime.Seal.ProgramWitness
 open CertiFFI.Programs.Signer.Function.Card.CTKernel OSWitness.Machine OSWitness.Contract
 open IsaWitness.Cycle.Proof.User.Translation (ReadDescDisjoint readPA_before)
-attribute [local instance] SveV1Closed.modelFacts_ForArch SveV1Closed.arch_ArchFacts_Translate_PropsWalk
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Translate_PropsWalk
 set_option autoImplicit false
 set_option maxRecDepth 20000
 set_option maxHeartbeats 2000000

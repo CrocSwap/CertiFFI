@@ -4,6 +4,8 @@ public import CertiFFI.Card.Walk.Listing
 public import CertiFFI.Card.Walk.OpStep
 
 /-! Static facts for the field routines. These routines contain no TLS reads. -/
+open IsaWitness.Release.Export.SvebM1b (writesOkL)
+open IsaWitness.Release.Export.Walk (candidates pathCalls)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.CTKernel.FE.Static
 open CertiFFI.Card.Walk hiding Text

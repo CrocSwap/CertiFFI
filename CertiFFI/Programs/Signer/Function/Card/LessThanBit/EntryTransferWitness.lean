@@ -14,7 +14,7 @@ set_option autoImplicit false
 /-- Model occupancy at one signer entry. No claim of deployment reachability. -/
 theorem run_input :
     stR.regs.PSTATE.EL = 0#2 ∧ stR.regs.PSTATE.nRW = 0#1 ∧
-    CycleKeepsUserOk.userP (seeReset stR) ∧ BttNotReset stR.regs ∧
+    IsaWitness.Release.Export.CycleKeepsUserOk.userP (seeReset stR) ∧ BttNotReset stR.regs ∧
     (userSide stR).regs.il = 0#1 ∧ Register.BTypeNext.get (seeReset stR).regs = 0#2 ∧
     stR.regs.«__ThisInstrEnc» ≠ .__T16 :=
   ⟨el_stR, by decide +kernel, LtbSealWitnessR2.userP, LtbSealWitnessR2.bttNotReset,
@@ -23,8 +23,8 @@ theorem run_input :
 /-- A reset branch invalidates the run even with a live legal instruction state. -/
 theorem reset_branch :
     ∃ s : State, s.regs.PSTATE.EL = 0#2 ∧ s.regs.PSTATE.nRW = 0#1 ∧
-      CycleKeepsUserOk.userP (seeReset s) ∧ (userSide s).regs.il = 0#1 ∧
-      ¬ S3RebuildStart.EntryRun (seeReset s) := by
+      IsaWitness.Release.Export.CycleKeepsUserOk.userP (seeReset s) ∧ (userSide s).regs.il = 0#1 ∧
+      ¬ IsaWitness.Release.Export.S3RebuildStart.EntryRun (seeReset s) := by
   let s := { stR with regs := Register.Branchtypetaken.set .BranchType_RESET stR.regs }
   exact ⟨s, el_stR, run_input.2.1, LtbSealWitnessR2.userP,
     (cardEntryU_stR 0).il, fun h => h.hnoReset rfl⟩

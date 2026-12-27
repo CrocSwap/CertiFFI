@@ -19,6 +19,9 @@ supplies the location list, the form-avoid hypothesis (its census) and the footp
 - `agree_pstate` (X3): agreement on a PSTATE field's location gives the field.
 -/
 
+open IsaWitness.Release.Export.CycleKeepsUserSplitPL (avoidLocs userPcall userPcall_at_exec userPcall_det)
+open IsaWitness.Release.Export.CycleKeepsUserSplitPT (retryScopePT runScopePT scallPT)
+open IsaWitness.Release.Export.S3Rebuild (Start)
 @[expose] public section
 namespace CertiFFI.Card.Rules.Release.Export.TwoRunCycleKeep
 open CertiFFI.Card.Rules.Std.Cycle
@@ -199,9 +202,9 @@ theorem regime_keep {real : Type} [SailReal real] [SailReal.Laws real]
   have hc2' : Translate.cfgAt t (seeReset t).regs._PC = some c2 := by
     rw [← IsaWitness.Std.Leak.AtEL.Irq.cfgAt_seeReset t]; exact hc2
   have e0 := (CertiFFI.Card.Rules.Release.Export.CardJoinKit.host_of_rebuildAgree (s' := seeReset s) hc1'
-    (CertiFFI.Card.Rules.Release.Export.CycleKeepsUser.agree_seeReset hSEE s)).1
+    (IsaWitness.Release.Export.CycleKeepsUser.agree_seeReset hSEE s)).1
   have e2 := (CertiFFI.Card.Rules.Release.Export.CardJoinKit.host_of_rebuildAgree (s' := seeReset t) hc2'
-    (CertiFFI.Card.Rules.Release.Export.CycleKeepsUser.agree_seeReset hSEE t)).1
+    (IsaWitness.Release.Export.CycleKeepsUser.agree_seeReset hSEE t)).1
   rw [← e2, e1, e0]
 
 end CertiFFI.Card.Rules.Release.Export.TwoRunCycleKeep

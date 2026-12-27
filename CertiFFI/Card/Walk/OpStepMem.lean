@@ -17,6 +17,7 @@ public import CertiFFI.Card.Walk.Read
 /-! Generic `Region.Contract` single-step lifters for memory instructions (`LDR`, `STR`, `LDUR`,
 `STUR`, `LDP` X, `STP` X/W, `STP` pre-index, `LDP` post-index) over `OpStep.atState` (D2936 Step 1). -/
 
+open IsaWitness.Release.Export.KitMem (InFoot)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Walk.OpStep
 open OSWitness.Machine OSWitness.Contract OSWitness.Linux OSWitness.Deploy
@@ -30,14 +31,14 @@ open IsaWitness.Forms.Impl.Forms.LoadStore
 open IsaWitness.Forms.Impl.LdstKit (dbytes pbytes2 storeData loadVal)
 open CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step
 set_option autoImplicit false
-attribute [local instance] SveV1Closed.step_StepFacts
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts
 
 theorem bytes_of_readOK {s₀ s : State} {g : Vector (BitVec 64) 31} {sp : BitVec 64}
     {fl : Option (BitVec 4)} {V : Bytes} {b : BitVec 64} {n : Nat} {d : BitVec (n * 8)}
     (hSt : atState s₀ g sp fl V s) (read : ReadOK s₀ V b n d) :
     ∀ j < n, el0ReadByte? (seeReset s) (b + BitVec.ofNat 64 j) = some (d.extractLsb' (8 * j) 8) := by
   intro j hj
-  rw [hSt.2.2.2.2 _ (Untagged.of_lt ?_)]
+  rw [hSt.2.2.2.2 _ (CertiFFI.Card.Rules.Release.Export.KitMem.Untagged.of_lt ?_)]
   · exact read.bytes j hj
   have bound := read.low
   rw [BitVec.toNat_add, BitVec.toNat_ofNat]
@@ -247,7 +248,7 @@ theorem stepStrhUTimed {E : Env} (good : E.Safe) (det : CodeDet E.code)
           (storeData (StrhImmU.dsz x) x.Rt (KitL1.onGpr g))).extractLsb' (8 * j) 8))) :=
   contractOfStoreTimed good det mem nextMem hw hnext wr.access.low wr.inW fun s _ cur hSt => by
     have hva : KitStore.storeVAB x.Rn (StrhImmU.offset x) s.regs = b := by
-      change KitLdpPost.baseVal x.Rn s.regs + StrhImmU.offset x = b
+      change IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn s.regs + StrhImmU.offset x = b
       rw [baseVal_of_atState hSt, addr]
     obtain ⟨t, hc, hel, wp⟩ := strhU cur.ready x cf enc
       (writeGuard_of_atState cur hw nr hSt hva hsp sz wr.access al)
@@ -275,7 +276,7 @@ theorem stepStrUTimed {E : Env} (good : E.Safe) (det : CodeDet E.code)
           (storeData (StrImmU.dsz x) x.Rt (KitL1.onGpr g))).extractLsb' (8 * j) 8))) :=
   contractOfStoreTimed good det mem nextMem hw hnext wr.access.low wr.inW fun s _ cur hSt => by
     have hva : KitStore.storeVAB x.Rn (StrImmU.offset x) s.regs = b := by
-      change KitLdpPost.baseVal x.Rn s.regs + StrImmU.offset x = b
+      change IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn s.regs + StrImmU.offset x = b
       rw [baseVal_of_atState hSt, addr]
     obtain ⟨t, hc, hel, wp⟩ := strU cur.ready x cf enc
       (writeGuard_of_atState cur hw nr hSt hva hsp sz wr.access al)
@@ -324,7 +325,7 @@ theorem stepSturTimed {E : Env} (good : E.Safe) (det : CodeDet E.code)
           (storeData (Stur.dsz x) x.Rt (KitL1.onGpr g))).extractLsb' (8 * j) 8))) :=
   contractOfStoreTimed good det mem nextMem hw hnext wr.access.low wr.inW fun s _ cur hSt => by
     have hva : KitStore.storeVAB x.Rn (Stur.offset x) s.regs = b := by
-      change KitLdpPost.baseVal x.Rn s.regs + Stur.offset x = b
+      change IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn s.regs + Stur.offset x = b
       rw [baseVal_of_atState hSt, addr]
     obtain ⟨t, hc, hel, wp⟩ := stur cur.ready x cf enc
       (writeGuard_of_atState cur hw nr hSt hva hsp sz wr.access al)
@@ -753,7 +754,7 @@ theorem loadWbView_of_atState {code : Text} {s₀ s : State} {pc : BitVec 64} {w
     (addr : baseOf g sp rn = b) (hsp : stackOK sp rn)
     (sz : Table.Width (dbytes dsz)) (read : ReadOK s₀ V b (dbytes dsz) d)
     (al : Mem.Store.isAligned b (dbytes dsz) = true) :
-    LoadWbView s w see dsz rn (KitLdpPost.baseVal rn s.regs) d := by
+    LoadWbView s w see dsz rn (IsaWitness.Release.Export.KitLdpPost.baseVal rn s.regs) d := by
   refine ⟨nr, formAvoidsOkPL_append_left hw.av, ?_, cur.sep,
     by rw [hSt.2.2.1]; exact hsp, sz,
     by rw [baseVal_of_atState hSt, addr]; exact bytes_of_readOK hSt read,
@@ -834,7 +835,7 @@ theorem stepStrPostTimed {E : Env} (good : E.Safe) (det : CodeDet E.code)
   obtain ⟨atPC, w', mem', cur'⟩ := hAt
   have heq : w' = w := det pc w' w mem' mem
   subst heq
-  have hva : KitLdpPost.baseVal x.Rn s.regs = b := by rw [baseVal_of_atState hSt, addr]
+  have hva : IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn s.regs = b := by rw [baseVal_of_atState hSt, addr]
   obtain ⟨t, _, _, r⟩ := storeWb cur'.ready StrImmPost.data rfl cf x enc
     StrImmPost.form.seeIndex [4519, 4520, 4521] 4463 4464
     (StrImmPost.dsz x) x.Rn x.Rt (StrImmPost.offset x) true true
@@ -952,7 +953,7 @@ theorem loadWbNormal_of_atState {code : Text} {s₀ s : State} {pc : BitVec 64} 
     (hSt : atState s₀ g sp fl V s)
     (addr : baseOf g sp rn = b) (hsp : stackOK sp rn)
     (sz : Table.Width (dbytes dsz)) (read : ReadOK s₀ V b (dbytes dsz) d) :
-    LoadWbNormal s w see dsz rn (KitLdpPost.baseVal rn s.regs) d := by
+    LoadWbNormal s w see dsz rn (IsaWitness.Release.Export.KitLdpPost.baseVal rn s.regs) d := by
   refine ⟨nr, formAvoidsOkPL_append_left hw.av, ?_, cur.sep,
     by rw [hSt.2.2.1]; exact hsp, sz,
     by rw [baseVal_of_atState hSt, addr]; exact bytes_of_readOK hSt read,
@@ -1094,7 +1095,7 @@ theorem stepStrbUTimed {E : Env} (good : E.Safe) (det : CodeDet E.code)
           (storeData (StrbImmU.dsz x) x.Rt (KitL1.onGpr g))).extractLsb' (8 * j) 8))) :=
   contractOfStoreTimed good det mem nextMem hw hnext wr.access.low wr.inW fun s _ cur hSt => by
     have hva : KitStore.storeVAB x.Rn (StrbImmU.offset x) s.regs = b := by
-      change KitLdpPost.baseVal x.Rn s.regs + StrbImmU.offset x = b
+      change IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn s.regs + StrbImmU.offset x = b
       rw [baseVal_of_atState hSt, addr]
     obtain ⟨t, hc, hel, wp⟩ := strbU cur.ready x cf enc
       (writeGuard_of_atState cur hw nr hSt hva hsp
@@ -1282,7 +1283,7 @@ theorem stepStrbPostTimed {E : Env} (good : E.Safe) (det : CodeDet E.code)
   obtain ⟨atPC, w', mem', cur'⟩ := hAt
   have heq : w' = w := det pc w' w mem' mem
   subst heq
-  have hva : KitLdpPost.baseVal x.Rn s.regs = b := by rw [baseVal_of_atState hSt, addr]
+  have hva : IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn s.regs = b := by rw [baseVal_of_atState hSt, addr]
   obtain ⟨t, _, _, r⟩ := strbPost cur'.ready x cf enc hov
     (writeGuard_of_atState cur' hw nr hSt hva hsp
       (by unfold dbytes Table.Width; decide)

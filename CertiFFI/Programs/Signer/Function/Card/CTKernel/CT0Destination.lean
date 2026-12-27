@@ -13,9 +13,9 @@ open CertiFFI.Card.Rules.Release.TwoRun.StoreFrame
 open EntryCT0
 set_option autoImplicit false
 set_option maxRecDepth 40000
-attribute [local instance] SveV1Closed.step_StepFacts SveV1Closed.modelFacts_ForArch
-attribute [local instance] SveV1Closed.modelFacts_Add_PairReads SveV1Closed.arch_ArchFacts_Open_Translate_IgpCongr
-attribute [local instance] SveV1Closed.arch_ArchFacts_Translate_PropsWalk
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_Add_PairReads IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Open_Translate_IgpCongr
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Translate_PropsWalk
 
 theorem initial {a : CtSignArgs} {s : State} {va : BitVec 64} {n : Nat}
     (secret : ∀ i < n, ctSignExitSecretVA a (va + BitVec.ofNat 64 i))
@@ -50,7 +50,7 @@ theorem carry {pub : Nat → Prop} {s t : State} {va : BitVec 64} {n : Nat}
       rw [cfg] at e e'
       have eq := CertiFFI.Card.Rules.Release.TwoRun.okResult_pa_eq_of_taken2
         (acc := ⟨false,false,true,true⟩) (pa1 := p) (pa3 := p') (u1 := u) (u3 := u')
-        (S3RebuildMem.takenInv_refl b) hop.1 cfg cfg e e'
+        (IsaWitness.Release.Export.S3RebuildMem.takenInv_refl b) hop.1 cfg cfg e e'
       exact eq.symm ▸ privateByte
 
 open CertiFFI.Card.Walk.Region CertiFFI.Card.Walk.OpStep

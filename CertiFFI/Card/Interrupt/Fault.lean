@@ -14,7 +14,7 @@ open IsaWitness.Std.Translate IsaWitness.Std.Mem.Store
 open IsaWitness.Release.Export.TwoRunCallNodes
 open IsaWitness.ModelIface.Model
 open CertiFFI.Card.Rules.Release.Export
-attribute [local instance] SveV1Closed.step_StepFacts SveV1Closed.modelFacts_ForArch
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch
 set_option autoImplicit false
 set_option maxRecDepth 20000
 
@@ -65,7 +65,7 @@ theorem DataStart.writeFault {low high actual : BitVec (8 * readHalf n)}
     have lo : v.getLsbD 55 = false := lowOfNat (by have := sp.low; omega)
     have hi : (upper v n).getLsbD 55 = false := lowOfNat (by have := (sp.second pr.width).low; omega)
     exact (IsaWitness.ModelIface.Arch.S3Straddle.Facts.cfgAt_sameVARange
-      (hMF := SveV1Closed.modelFacts_ForArch) r v (upper v n) (hi.trans lo.symm)).trans pr.scope.cfg
+      (hMF := IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch) r v (upper v n) (hi.trans lo.symm)).trans pr.scope.cfg
   obtain ⟨_,wh⟩ := storeEffects (sp.second pr.width) ((h.refWalk.trans fr).tables h.refTables)
     (.half (sp.second pr.width) (halfBounds pr.width).2 same pr.gpr) sr (pairOfScalar r1)
   obtain ⟨_,_,_,_,_,_,_,regs,_⟩ := a0

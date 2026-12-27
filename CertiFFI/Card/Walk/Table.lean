@@ -8,6 +8,7 @@ public import CertiFFI.Card.Rules.Release.Export.KitMem
 /-! A symbolic instruction schedule. Every field may depend on the input.
 The table describes expected values only. A step must still produce a
 machine successor and prove that it realizes the next row. -/
+open IsaWitness.Release.Export.KitMem (Untagged)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Walk
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Translate
@@ -74,13 +75,13 @@ theorem site (hi : i < a.len) : a.code (a.pc i) (a.word i) := ⟨i,hi,rfl,rfl⟩
 theorem Valid.half (h : a.Valid) (hi : i < a.len) :
     (a.pc i).getLsbD 55 = false := by
   have e := h.low i hi
-  exact (Untagged.of_lt (by omega)).low
+  exact (CertiFFI.Card.Rules.Release.Export.KitMem.Untagged.of_lt (by omega)).low
 
 theorem Valid.safe (h : a.Valid) :
     ∀ p w, a.code p w → ∀ j < 4, let q := p + BitVec.ofNat 64 j
       q.getLsbD 55 = false ∧ ¬ TagClosed a.writes q := by
   rintro _ _ ⟨k,hk,rfl,rfl⟩ j hj
-  refine ⟨Untagged.low (Untagged.of_lt ?_),h.clear k hk j hj⟩
+  refine ⟨IsaWitness.Release.Export.KitMem.Untagged.low (CertiFFI.Card.Rules.Release.Export.KitMem.Untagged.of_lt ?_),h.clear k hk j hj⟩
   have e := h.low k hk
   rw [BitVec.toNat_add, BitVec.toNat_ofNat]
   omega

@@ -23,7 +23,7 @@ set_option autoImplicit false
 most `steps` instructions. If it is at the return address, its state is `t`. In any case it can go on to `t`, and then
 it has `steps` instructions in all and is at the return address only at the end. -/
 def Only (E : Env) (steps : Nat) (s t : State) : Prop :=
-  ∀ (main : Nat) (k l : LinuxK) (xs : List RunStep) (ks : List LinuxK)
+  ∀ (main : Nat) (k l : LinuxK) (xs : List _root_.OSWitness.Machine.RunStep) (ks : List LinuxK)
     (os : List OSWitness.Standard.V1ProcessFrame.Source) (v : State),
     PathOf (cycleEdge main) k s xs ks os l v → (∀ x ∈ xs, x.pre.regs._PC ≠ E.ret) →
       xs.length ≤ steps ∧ (v.regs._PC = E.ret → v = t) ∧
@@ -38,12 +38,12 @@ def Touches (e : Sail.ConcurrencyInterfaceV1.Event) (a : Nat) : Prop :=
   | _ => False
 
 /-- The memory accesses that one step has logged. It is `RunStep.events` of OSWitness, which is no part of the interface. -/
-def logged (x : RunStep) : List Sail.ConcurrencyInterfaceV1.Event := x.post.events.toList.drop x.pre.events.size
+def logged (x : _root_.OSWitness.Machine.RunStep) : List Sail.ConcurrencyInterfaceV1.Event := x.post.events.toList.drop x.pre.events.size
 
 /-- The physical bytes that a run without interruption of at most `steps` instructions from `s` reads or writes: its
 code, the entries of the page tables that it needs, and its data. -/
 def UsedBy (steps : Nat) (s : State) (a : Nat) : Prop :=
-  ∃ (main : Nat) (k l : LinuxK) (xs : List RunStep) (ks : List LinuxK) (os : List OSWitness.Standard.V1ProcessFrame.Source) (v : State),
+  ∃ (main : Nat) (k l : LinuxK) (xs : List _root_.OSWitness.Machine.RunStep) (ks : List LinuxK) (os : List OSWitness.Standard.V1ProcessFrame.Source) (v : State),
     PathOf (cycleEdge main) k s xs ks os l v ∧ xs.length ≤ steps ∧ ∃ x ∈ xs, ∃ e ∈ logged x, Touches e a
 
 /-- The physical bytes on which it depends what the program reads at the address `q` in the state `s`: the entries of
@@ -60,16 +60,16 @@ def UsedFor (view : BitVec 64 → Prop) (steps : Nat) (s t : State) (a : Nat) : 
 
 /-- Somebody else writes to memory: another core, another program, the kernel on another core or a device. The bytes
 in `used` stay as they are, and so do the registers. -/
-def Outside (used : Nat → Prop) (k : LinuxK) (st : RunStep) (src : OSWitness.Standard.V1ProcessFrame.Source) (l : LinuxK) : Prop :=
+def Outside (used : Nat → Prop) (k : LinuxK) (st : _root_.OSWitness.Machine.RunStep) (src : OSWitness.Standard.V1ProcessFrame.Source) (l : LinuxK) : Prop :=
   src = .environment ∧ st.env = true ∧ k = l ∧
     ∃ m, st.post = { st.pre with mem := m } ∧ ∀ a, used a → m.get? a = st.pre.mem.get? a
 
 /-- An instruction of this thread, or a write from outside. -/
-def Shared (used : Nat → Prop) (main : Nat) (k : LinuxK) (st : RunStep) (src : OSWitness.Standard.V1ProcessFrame.Source) (l : LinuxK) : Prop :=
+def Shared (used : Nat → Prop) (main : Nat) (k : LinuxK) (st : _root_.OSWitness.Machine.RunStep) (src : OSWitness.Standard.V1ProcessFrame.Source) (l : LinuxK) : Prop :=
   cycleEdge main k st src l ∨ Outside used k st src l
 
 /-- The instructions of this thread in a run. -/
-def own (xs : List RunStep) : Nat := (xs.filter fun x => !x.env).length
+def own (xs : List _root_.OSWitness.Machine.RunStep) : Nat := (xs.filter fun x => !x.env).length
 
 /-- The same registers, and the same bytes in `used`. -/
 def Agrees (used : Nat → Prop) (s t : State) : Prop :=
@@ -81,7 +81,7 @@ address, its registers are those of `t`, and so are the bytes that it uses. In a
 `view` is any set of addresses, for example those of an array that the call writes. If others also leave alone the
 bytes through which the program sees these addresses, the program reads the same there as in `t`. -/
 def Every (E : Env) (steps : Nat) (s t : State) : Prop :=
-  ∀ (view : BitVec 64 → Prop) (main : Nat) (k l : LinuxK) (xs : List RunStep) (ks : List LinuxK)
+  ∀ (view : BitVec 64 → Prop) (main : Nat) (k l : LinuxK) (xs : List _root_.OSWitness.Machine.RunStep) (ks : List LinuxK)
     (os : List OSWitness.Standard.V1ProcessFrame.Source) (v : State),
     PathOf (Shared (UsedFor view steps s t) main) k s xs ks os l v → (∀ x ∈ xs, x.pre.regs._PC ≠ E.ret) →
       own xs ≤ steps ∧
@@ -136,7 +136,7 @@ private theorem replay {used : Nat → Prop} (es : List Sail.ConcurrencyInterfac
     | _ => exact And.intro (a := True) trivial r
 
 /-- One instruction on another memory with the same bytes where it reads and writes. -/
-private theorem cycle {used : Nat → Prop} {p : RunStep} {q : State} (run : SailCycleV42 Rat p.pre p.post)
+private theorem cycle {used : Nat → Prop} {p : _root_.OSWitness.Machine.RunStep} {q : State} (run : SailCycleV42 Rat p.pre p.post)
     (sub : ∀ e ∈ logged p, ∀ a, Touches e a → used a) (h : Agrees used p.pre q) :
     ∃ r, SailCycleV42 Rat q r ∧ Agrees used p.post r := by
   obtain ⟨m, rfl, same⟩ := h
@@ -159,7 +159,7 @@ private theorem cycle {used : Nat → Prop} {p : RunStep} {q : State} (run : Sai
     exact both.2
 
 section Others
-variable {main : Nat} {used : Nat → Prop} {a b c : LinuxK} {s t u v q : State} {xs ys : List RunStep}
+variable {main : Nat} {used : Nat → Prop} {a b c : LinuxK} {s t u v q : State} {xs ys : List _root_.OSWitness.Machine.RunStep}
   {ks ls : List LinuxK} {os ps : List OSWitness.Standard.V1ProcessFrame.Source} {ret : BitVec 64}
 
 private theorem only {x y z : State} (f : SailCycleV42 Rat x y) (g : SailCycleV42 Rat x z) : y = z := by
@@ -309,10 +309,10 @@ theorem Run.every {E : Env} {steps : Nat} (run : Run E steps s t) (ret : t.regs.
 end Others
 
 section Paths
-variable {main : Nat} {a b c : LinuxK} {s u v : State} {xs ys : List RunStep} {ks ls : List LinuxK}
+variable {main : Nat} {a b c : LinuxK} {s u v : State} {xs ys : List _root_.OSWitness.Machine.RunStep} {ks ls : List LinuxK}
   {os ps : List OSWitness.Standard.V1ProcessFrame.Source}
 
-private theorem samePost {p q : RunStep} {o r} {i j : LinuxK}
+private theorem samePost {p q : _root_.OSWitness.Machine.RunStep} {o r} {i j : LinuxK}
     (x : cycleEdge main a p o i) (y : cycleEdge main b q r j) (eq : p.pre = q.pre) : p.post = q.post := by
   have first := x.2.2.2.2.2.1
   have second := y.2.2.2.2.2.1

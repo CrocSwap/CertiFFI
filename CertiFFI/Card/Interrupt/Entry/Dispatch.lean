@@ -46,7 +46,7 @@ structure OpenEvidence (P : VA → Prop) (p : RunStep) (w : BitVec 32) : Prop wh
   plain : w.extractLsb' 12 20 ≠ 0xD69F0#20
   startAndEnd : ∃ inv : InventoryWitnesses,
     (∀ f W, inv f = some W → fullInventory f = some W) ∧
-    (∃ c acc f, S3Rebuild.Start Rat inv p.pre c acc w f) ∧
+    (∃ c acc f, IsaWitness.Release.Export.S3Rebuild.Start Rat inv p.pre c acc w f) ∧
     ∃ a b d, CertiFFI.Card.Walk.Decoded (inv := inv) p.pre p.post w a b d ∧
       ((__DecodeA64 (real := Rat) a.regs._PC.toNat w : SailM Unit) a = .ok () b →
         (∀ l : Loc, (∀ y ∈ IsaWitness.Std.Cycle.InstrFrame.endFp, y.overlaps l = false) →

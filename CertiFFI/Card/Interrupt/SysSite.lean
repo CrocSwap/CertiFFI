@@ -4,12 +4,13 @@ public import CertiFFI.Card.Interrupt.ReplayAt
 
 /-! Sites for every form with decoder metadata, including the system forms
 that the exported table omits. -/
+open IsaWitness.Release.Export.SveV1Closed (I0)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Interrupt
 open IsaWitness.ModelIface.Model IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Forms
 open CertiFFI.Card.Rules.Release.Export.SveV1Closed
 set_option autoImplicit false
-attribute [local instance] CertiFFI.Card.Rules.Release.Export.SveV1Closed.missingSysValid
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.missingSysValid
 
 variable {lim : Limits} {f : IsaWitness.Std.Form} {d : FormData f}
 

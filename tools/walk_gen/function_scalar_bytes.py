@@ -117,7 +117,7 @@ theorem liveReturn {{u : State}} {{imm : BitVec 26}}
     exact saved i hi ge
   have away : ∀ q, Untagged q → ¬ InFoot z.p0 32 q → el0ReadByte? v q = el0ReadByte? s₀ q := by
     intro q lowQ miss
-    rw [← SeeResetView.el0ReadByte?_seeReset v,value.2.2.2.2 q lowQ]
+    rw [← IsaWitness.Release.Export.SeeResetView.el0ReadByte?_seeReset v,value.2.2.2.2 q lowQ]
     unfold Scalar.{name}.{patch}
 """
     if incoming:
@@ -129,7 +129,7 @@ theorem liveReturn {{u : State}} {{imm : BitVec 26}}
         text += """    rw [untouched miss]
 """
     return text + f"""    unfold V
-    rw [SeeResetView.el0ReadByte?_seeReset]
+    rw [IsaWitness.Release.Export.SeeResetView.el0ReadByte?_seeReset]
   refine ⟨{x},v,t,input,run,cur,⟨g',fl',frame,{flag}value⟩,last,out,rp,
     Returns.ofRet bl rp last mem frame.1 frame.2 (fun q h miss _ => away q h miss),
     Recorded.append (log.extend ?_) tail⟩

@@ -3,6 +3,7 @@ module
 public import IsaWitness.ModelIface.Step.Export.InstructionFacts.Cycle.Internal.L4.IrqNoDataV3
 public import CertiFFI.Card.Rules.Release.TwoRun.Dit.EndDefs
 public import CertiFFI.Card.Rules.Release.TwoRun.Dit.Execute
+open IsaWitness.Release.Export.SveV1Closed (step_S3SyncEnd step_StepFacts step_UserEndFrame)
 @[expose] public noncomputable section
 open Sail ArmFull ArmFull.Functions IsaWitness.ModelIface.Model
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.UserView IsaWitness.Std.Regime

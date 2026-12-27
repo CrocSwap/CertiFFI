@@ -36,6 +36,9 @@ The 21-instruction fast path (`0..20`):
 - bridges the machine post-state directly to `BumpArena.allocStep` and `ArenaInv`
   from Piece 1 (`BumpArenaProofs.lean`). -/
 
+open IsaWitness.Release.Export.CycleKeepsUserSplitPL (userPcall)
+open IsaWitness.Release.Export.CycleKeepsUserSplitPT (scallPT)
+open IsaWitness.Release.Export.KitMem (Untagged)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Runtime.EntryCard.Callees
 open CertiFFI.Card.Interrupt.Entry
@@ -46,10 +49,11 @@ open CertiFFI.Card.Rules.Release.Export
 open CertiFFI.Card.Rules.Release.Export.CalleeSummary (AbiFrame SysFrame Resumes)
 open CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPT
 open CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPL
-open CertiFFI.Card.Rules.Release.Export.KitMem (TagClosed Untagged)
+open CertiFFI.Card.Rules.Release.Export.KitMem (TagClosed)
+open IsaWitness.Release.Export.KitMem (Untagged)
 open CertiFFI.Card.Rules.Release.Export.S3Rebuild
 open CertiFFI.Card.Rules.Release.Export.S3RebuildCfg
-open CertiFFI.Card.Rules.Release.Export.S3RebuildCfg.CfgCarry
+open IsaWitness.Release.Export.S3RebuildCfg.CfgCarry
 open CertiFFI.Card.Rules.Release.Export.SvebM1b (ExtraKept extraKept_refl)
 open CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary
 open CertiFFI.Card.Walk
@@ -66,44 +70,44 @@ open Sail ArmFull ArmFull.Functions
 set_option autoImplicit false
 set_option maxRecDepth 20000
 set_option maxHeartbeats 4000000
-attribute [local instance] SveV1Closed.missingSysValid SveV1Closed.step_StepFacts
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.missingSysValid IsaWitness.Release.Export.SveV1Closed.step_StepFacts
 attribute [local instance] IsaWitness.Release.Export.FormInventory.formsOpen
-attribute [local instance] SveV1Closed.s3V2Top_Facts
-attribute [local instance] SveV1Closed.modelFacts_ForArch
-attribute [local instance] SveV1Closed.modelFacts_Kit_Memory_Security
-attribute [local instance] SveV1Closed.arch_ArchFacts_Translate
-attribute [local instance] SveV1Closed.arch_ArchFacts_Translate_PropsWalk
-attribute [local instance] SveV1Closed.arch_ArchFacts_Fetch_FetchWord
-attribute [local instance] SveV1Closed.step_S3ExecSet
-attribute [local instance] SveV1Closed.step_S3ExecChain
-attribute [local instance] SveV1Closed.step_S3MemHelpers
-attribute [local instance] SveV1Closed.arch_S3Fetch
-attribute [local instance] SveV1Closed.modelFacts_Add_PairReads
-attribute [local instance] SveV1Closed.arch_ArchFacts_Translate_L2_TopAddr
-attribute [local instance] SveV1Closed.arch_ArchFacts_Translate_L2_TopFull
-attribute [local instance] SveV1Closed.arch_ArchFacts_Translate_L2_TopFrame
-attribute [local instance] SveV1Closed.arch_ArchFacts_Translate_WpDet
-attribute [local instance] SveV1Closed.arch_ArchFacts_Translate_L2_Loop
-attribute [local instance] SveV1Closed.arch_ArchFacts_Translate_L2_Pre
-attribute [local instance] SveV1Closed.arch_ArchFacts_Translate_L2_AFDB
-attribute [local instance] SveV1Closed.arch_ArchFacts_Translate_L2_Igp
-attribute [local instance] SveV1Closed.arch_ArchFacts_Translate_L2_S1Top
-attribute [local instance] SveV1Closed.arch_ArchFacts_Translate_L2_Tail
-attribute [local instance] SveV1Closed.arch_ArchFacts_Fetch_FetchTransport
-attribute [local instance] SveV1Closed.arch_ArchFacts_Fetch_FetchControl
-attribute [local instance] SveV1Closed.s3V2Top_Leaves
-attribute [local instance] SveV1Closed.arch_ArchFacts_Exception_RestoreAlg
-attribute [local instance] SveV1Closed.arch_ArchFacts_Exception_RestoreCompose
-attribute [local instance] SveV1Closed.arch_ArchFacts_Exception_RestoreComposeMono
-attribute [local instance] SveV1Closed.modelFacts_Model_EndOfDecode
-attribute [local instance] SveV1Closed.arch_ArchFacts_Debug_Off_Pmu
-attribute [local instance] SveV1Closed.step_UserEndFrame
-attribute [local instance] SveV1Closed.modelFacts_Model_LocFrame_Restore
-attribute [local instance] SveV1Closed.step_S3Undef
-attribute [local instance] SveV1Closed.arch_S3ProfileOff
-attribute [local instance] SveV1Closed.arch_S3Interrupt
-attribute [local instance] SveV1Closed.step_S3SyncEnd
-attribute [local instance] SveV1Closed.arch_ArchFacts_Open_Translate_IgpCongr
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.s3V2Top_Facts
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_Kit_Memory_Security
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Translate
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Translate_PropsWalk
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Fetch_FetchWord
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_S3ExecSet
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_S3ExecChain
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_S3MemHelpers
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_S3Fetch
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_Add_PairReads
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Translate_L2_TopAddr
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Translate_L2_TopFull
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Translate_L2_TopFrame
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Translate_WpDet
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Translate_L2_Loop
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Translate_L2_Pre
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Translate_L2_AFDB
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Translate_L2_Igp
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Translate_L2_S1Top
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Translate_L2_Tail
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Fetch_FetchTransport
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Fetch_FetchControl
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.s3V2Top_Leaves
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Exception_RestoreAlg
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Exception_RestoreCompose
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Exception_RestoreComposeMono
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_Model_EndOfDecode
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Debug_Off_Pmu
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_UserEndFrame
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_Model_LocFrame_Restore
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_S3Undef
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_S3ProfileOff
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_S3Interrupt
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_S3SyncEnd
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Open_Translate_IgpCongr
 
 local instance : IsaWitness.Cycle.Proof.S3V2Top.Facts fullInventory :=
   IsaWitness.Release.s3V2Facts_of_remaining IsaWitness.Release.Export.FormInventory.fullInstance rfl
@@ -213,7 +217,7 @@ theorem s1Store {E : Env} (good : E.Safe) (det : CodeDet E.code)
     (mem : E.code pc w) (nextMem : E.code nextPC nextW) (hw : CertiFFI.Card.Walk.Continues w)
     (hnext : pc + 4#64 = nextPC)
     (hlow : va.toNat + n ≤ 2 ^ 55)
-    (inW : ∀ q, KitMem.InFoot va n q → TagClosed E.writes q)
+    (inW : ∀ q, IsaWitness.Release.Export.KitMem.InFoot va n q → TagClosed E.writes q)
     (hstep : ∀ (s : State), s.regs._PC = pc → Cursor E.code s pc w → atState s₀ g sp fl V s →
       ∃ t, SailCycleV42 Rat s t ∧ t.regs.PSTATE.EL = 0#2 ∧ WritePost s t va n v) :
     StepContract E 1 pc nextPC (atState s₀ g sp fl V)
@@ -241,13 +245,13 @@ theorem s1Store {E : Env} (good : E.Safe) (det : CodeDet E.code)
       rw [hqEq] at hbyte
       exact hbyte
     · rw [ite_eq_right_iff.mpr (fun h => absurd h hIn)]
-      have hNotIn : ¬ KitMem.InFoot va n q := by
+      have hNotIn : ¬ IsaWitness.Release.Export.KitMem.InFoot va n q := by
         rintro ⟨j, hj, hteq⟩
-        have huj : Untagged (va + BitVec.ofNat 64 j) := Untagged.of_lt (by
+        have huj : Untagged (va + BitVec.ofNat 64 j) := CertiFFI.Card.Rules.Release.Export.KitMem.Untagged.of_lt (by
           rw [BitVec.toNat_add, BitVec.toNat_ofNat]; omega)
         have hqEq : q = va + BitVec.ofNat 64 j := by
-          have h1 : KitMem.untag q = q := KitMem.untag_of_lt (by unfold Untagged at hq; omega)
-          have h2 : KitMem.untag (va + BitVec.ofNat 64 j) = va + BitVec.ofNat 64 j :=
+          have h1 : IsaWitness.Release.Export.KitMem.untag q = q := KitMem.untag_of_lt (by unfold Untagged at hq; omega)
+          have h2 : IsaWitness.Release.Export.KitMem.untag (va + BitVec.ofNat 64 j) = va + BitVec.ofNat 64 j :=
             KitMem.untag_of_lt (by unfold Untagged at huj; omega)
           rw [← h1, ← h2]; exact hteq
         apply hIn
@@ -302,7 +306,7 @@ theorem s1StrU {E : Env} (good : E.Safe) (det : CodeDet E.code)
           (storeData (StrImmU.dsz x) x.Rt (KitL1.onGpr g))).extractLsb' (8 * j) 8))) :=
   s1Store good det mem nextMem hw hnext wr.access.low wr.inW fun s _ cur hSt => by
     have hva : KitStore.storeVAB x.Rn (StrImmU.offset x) s.regs = b := by
-      change KitLdpPost.baseVal x.Rn s.regs + StrImmU.offset x = b
+      change IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn s.regs + StrImmU.offset x = b
       rw [baseVal_of_atState hSt, addr]
     obtain ⟨t, hc, hel, wp⟩ := strU cur.ready x cf enc
       (writeGuard_of_atState cur hw nr hSt hva hsp sz wr.access al)
@@ -483,7 +487,7 @@ theorem finishRetLR {E : Env} (good : E.Safe) (det : CodeDet E.code)
     rw [← site.lr] at code back
     have img := Step.CodeImg.keepK run.walk.keeps (fun j hj => by
       rw [Site.el0ReadByte_seeReset, Site.el0ReadByte_seeReset]
-      refine run.frame _ (Untagged.low (Untagged.of_lt ?_)) (site.clear j hj)
+      refine run.frame _ (IsaWitness.Release.Export.KitMem.Untagged.low (CertiFFI.Card.Rules.Release.Export.KitMem.Untagged.of_lt ?_)) (site.clear j hj)
       rw [BitVec.toNat_add, BitVec.toNat_ofNat]
       omega) (Step.codeImg4 code back)
     have pt : (seeReset t).regs._PC = E.ret := hp
@@ -491,8 +495,8 @@ theorem finishRetLR {E : Env} (good : E.Safe) (det : CodeDet E.code)
       change t.regs._PC.getLsbD 55 = s.regs._PC.getLsbD 55
       have hpcLow := good.low pc bumpRetWord mem
       rw [hp, atPC]
-      have h1' : E.ret.getLsbD 55 = false := (Untagged.of_lt (by omega)).low
-      have h2' : pc.getLsbD 55 = false := (Untagged.of_lt (by omega)).low
+      have h1' : E.ret.getLsbD 55 = false := (CertiFFI.Card.Rules.Release.Export.KitMem.Untagged.of_lt (by omega)).low
+      have h2' : pc.getLsbD 55 = false := (CertiFFI.Card.Rules.Release.Export.KitMem.Untagged.of_lt (by omega)).low
       rw [h1', h2']
     have cfg' : cfgAt (seeReset t) (seeReset t).regs._PC = some c :=
       (cfgAt_of_agree ag _).trans

@@ -177,7 +177,7 @@ def ltbOff : VA := BitVec.ofNat 64 Facts.lessThanBitOff
 def sealOff : Nat := Facts.sealOff
 
 /-- `lessThanBit`'s pinned code image. -/
-def ltbImg : CertiFFI.Card.Rules.Std.UserView.Abi.Image := ⟨Facts.lessThanBitOff, Facts.lessThanBitSize,
+def ltbImg : IsaWitness.Std.UserView.Abi.Image := ⟨Facts.lessThanBitOff, Facts.lessThanBitSize,
   CertiFFI.Programs.Signer.Function.Card.LessThanBit.codeBytes⟩
 
 end CertiFFI.Programs.Signer.Runtime

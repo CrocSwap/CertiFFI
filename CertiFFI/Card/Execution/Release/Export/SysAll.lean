@@ -13,6 +13,8 @@ public import CertiFFI.Card.Execution.Release.Export.DispatchAtCall
 import IsaWitness.Release.Export.InstructionFacts.S3V2Wiring
 import IsaWitness.Release.Export.SveV1.Step
 
+open IsaWitness.Release.Export.Faults (ErrorCallQ)
+open IsaWitness.Release.Export.Proof.Effects (ErrorCalls)
 public section
 open IsaWitness.Release
 open CertiFFI.Card.Execution.Assumptions

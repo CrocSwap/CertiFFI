@@ -9,6 +9,7 @@ public import IsaWitness.ModelIface.Step.Export.SveV1.V.Trap
 public import IsaWitness.ModelIface.Decode.Export.InstructionFacts.FormsStep.SveV1.P.BodyPath
 public import IsaWitness.ModelIface.Step.Export.SveV1.M
 
+open IsaWitness.Release.Export.Faults (availableEL2)
 public section
 open IsaWitness.Std
 open IsaWitness.Std.SveV1
@@ -275,7 +276,7 @@ theorem lengthGateTrace (b : Bool) (phase : CycleExecReady s)
   rw [← ran]
   exact lengthPath (fun _ => .done) b s phase on off (fun _ u => ⟨u, rfl, rfl, rfl, id⟩)
 
-open Leak IsaWitness.ModelIface.Step.Cycle.L3A
+open Leak IsaWitness.Std.Leak IsaWitness.ModelIface.Step.Cycle.L3A
 
 theorem checkErrorSafe (p : Prog) (safe : ∀ t, GateFrame s t → p.run t ≠ .error (.User exc) z)
     (phase : CycleExecReady s) (matched : MatchesChipFull gb10 s.regs)

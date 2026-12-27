@@ -3,7 +3,7 @@ module
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.IscSealWitnessStart
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.IscSealWitnessSys
 public import CertiFFI.Card.Rules.Release.Export.SvebCycleTaken
-public import CertiFFI.Card.Rules.Release.Export.SvebLeafFlags
+public import CertiFFI.Card.Rules.Release.Export.SvebCycleTaken
 public import CertiFFI.Card.Rules.Release.Export.SvebViewKeep
 public import CertiFFI.Card.Rules.Release.Export.SvebAbiView
 public import CertiFFI.Card.Rules.Release.Export.S3RebuildMem

@@ -7,12 +7,13 @@ header that somebody writes. An array that is only read needs no place here, its
 The elements `ys` are a parameter of the cut, like the contents of the structs. So the head of a loop can say "the first i elements are new, the rest old"
 as one list. The number of elements is that of the call (`zs`) and never changes.
 `DataAll` is no new kind of cut: the arrays stand beside the facts about registers, so every lemma about `CutAll` applies. -/
+open IsaWitness.Release.Export.KitMem (Untagged)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Entry.CallSafety.Joint
 open CertiFFI.Card.Walk CertiFFI.Card.Walk.Region CertiFFI.Card.Walk.OpStep
 open CertiFFI.Card.Walk.CalleeFrame CertiFFI.Card.Rules.Release.Export
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.UserView OSWitness.Machine
-open KitMem (Untagged)
+open IsaWitness.Release.Export.KitMem (Untagged)
 open Claim (Code Loaded only arg)
 open Claim.Memory PathCall
 set_option autoImplicit false
@@ -144,7 +145,7 @@ theorem HandRow.pass (h : HandRow E s rest Regs a r use m zs) (known : Regs out)
     rw [byte]; rfl
   · show StoreLoop.Words (Claim.memory v) (arg 64 v r) a.size ys
     rw [start]
-    refine wordsCarry words fun j hj => enter.memoryAt (KitMem.Untagged.of_lt ?_)
+    refine wordsCarry words fun j hj => enter.memoryAt (CertiFFI.Card.Rules.Release.Export.KitMem.Untagged.of_lt ?_)
     rw [same] at hj
     rw [BitVec.toNat_add, BitVec.toNat_ofNat]
     omega
@@ -172,7 +173,7 @@ theorem HandRow.after (h : HandRow E s rest Regs a r use m zs) (known : Regs out
   obtain ⟨len, words⟩ := after
   have low := h.given.low
   rw [h.start known enter] at words
-  refine ⟨len.trans same, wordsCarry words fun j hj => eq _ (KitMem.Untagged.of_lt ?_)⟩
+  refine ⟨len.trans same, wordsCarry words fun j hj => eq _ (CertiFFI.Card.Rules.Release.Export.KitMem.Untagged.of_lt ?_)⟩
   rw [len, same] at hj
   rw [BitVec.toNat_add, BitVec.toNat_ofNat]
   omega

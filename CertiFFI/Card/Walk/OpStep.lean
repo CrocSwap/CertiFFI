@@ -34,6 +34,9 @@ public import CertiFFI.Card.Walk.Ret
 machine snapshot (`atState`), discharging `RegGuard`, `Cursor.advance`, `Continues`, `Walks`,
 and `OwnWritesView` once for all generated straight-line and basic-block walk proofs (D2936 Step 1). -/
 
+open IsaWitness.Release.Export.KitMem (InFoot Untagged untag)
+open IsaWitness.Release.Export.SvebM1b (writesOkL)
+open IsaWitness.Release.Export.Walk (candidates pathCalls)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Walk.OpStep
 open OSWitness.Machine OSWitness.Contract OSWitness.Linux OSWitness.Deploy
@@ -44,7 +47,7 @@ open CertiFFI.Card.Walk.Region
 open KitMem S3Rebuild S3RebuildCfg SvebM1b CycleKeepsUser
 open IsaWitness.Forms.Impl IsaWitness.Forms.Impl.Forms
 set_option autoImplicit false
-attribute [local instance] SveV1Closed.step_StepFacts
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts
 
 /-- Optional exact match on the 4 PSTATE NZCV condition flags (`none` leaves flags unconstrained). -/
 def flagsMatch (fl : Option (BitVec 4)) (s : State) : Prop :=
@@ -158,8 +161,8 @@ theorem nonRaiser_of_all {words : Nat → BitVec 32} {idxs : List Nat}
 
 theorem baseVal_of_atState {s₀ s : State} {g : Vector (BitVec 64) 31} {sp : BitVec 64}
     {fl : Option (BitVec 4)} {V : Bytes} (h : atState s₀ g sp fl V s) (r : BitVec 5) :
-    KitLdpPost.baseVal r s.regs = baseOf g sp r := by
-  unfold KitLdpPost.baseVal baseOf
+    IsaWitness.Release.Export.KitLdpPost.baseVal r s.regs = baseOf g sp r := by
+  unfold IsaWitness.Release.Export.KitLdpPost.baseVal baseOf
   rw [h.2.2.1, AddSubShift.rd64, h.2.1]
   rfl
 
@@ -464,7 +467,7 @@ theorem patch_bytes_of_store {va : BitVec 64} {n : Nat} {v : BitVec (n * 8)}
   · rw [ite_eq_right_iff.mpr (fun h => absurd h hIn)]
     have hNotIn : ¬ InFoot va n q := by
       rintro ⟨j, hj, hteq⟩
-      have huj : Untagged (va + BitVec.ofNat 64 j) := Untagged.of_lt (by
+      have huj : Untagged (va + BitVec.ofNat 64 j) := CertiFFI.Card.Rules.Release.Export.KitMem.Untagged.of_lt (by
         rw [BitVec.toNat_add, BitVec.toNat_ofNat]; omega)
       have hqEq : q = va + BitVec.ofNat 64 j := by
         have h1 : untag q = q := untag_of_lt (by unfold Untagged at hq; omega)
@@ -2245,7 +2248,7 @@ theorem stepRetTimed {E : Env} (good : E.Safe) (det : CodeDet E.code)
   obtain ⟨atPC, w', mem', cur'⟩ := hAt
   have heq : w' = w := det pc w' w mem' mem
   subst heq
-  have hav : FormAvoidsOkPL @CycleKeepsUserSplitPT.scallPT CycleKeepsUserSplitPL.userPcall
+  have hav : FormAvoidsOkPL @IsaWitness.Release.Export.CycleKeepsUserSplitPT.scallPT IsaWitness.Release.Export.CycleKeepsUserSplitPL.userPcall
       IsaWitness.Release.Export.FormInventory.fullInventory rebuildAvoid w' := by
     simp only [wordRetAvoidsOk, Bool.and_eq_true] at av
     exact ChecksFor.avoids ⟨av.1, av.2⟩ rfl rebuild_sub_fp

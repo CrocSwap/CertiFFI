@@ -28,6 +28,7 @@ D2286 Ph1.4. Lines of `ldp Xt, Xt2, [Xn|SP], #imm` (post-index), `ldp Xt, Xt2, [
 * `siteLdpPost_of_view`, `siteLdpB_of_view`: the load sites from the view facts of the
   16 bytes read (`LineCert.LdpView`), as `siteLdp_of_view`.
 -/
+open IsaWitness.Release.Export.SvebM1b (reachFetchHyp site_mem site_view)
 @[expose] public section
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.UserView
 open IsaWitness.Std.Cycle.Proof IsaWitness.Cycle.Proof.User IsaWitness.Cycle.Proof.S3V2.SeeRetryInv
@@ -104,9 +105,9 @@ theorem ldpPostStep (k : Nat) (x : Forms.LoadStore.LdpPost.Fields) (lo hi : BitV
       t.regs.gpr = (if x.Rn.toNat = 31 then
           (s.regs.gpr.setIfInBounds x.Rt.toNat lo).setIfInBounds x.Rt2.toNat hi
         else ((s.regs.gpr.setIfInBounds x.Rt.toNat lo).setIfInBounds x.Rt2.toNat hi).setIfInBounds
-          x.Rn.toNat (KitLdpPost.baseVal x.Rn s.regs + Forms.LoadStore.LdpPost.offset x)) ∧
+          x.Rn.toNat (IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn s.regs + Forms.LoadStore.LdpPost.offset x)) ∧
       t.regs.SP_EL0 = (if x.Rn.toNat = 31 then
-          KitLdpPost.baseVal x.Rn s.regs + Forms.LoadStore.LdpPost.offset x
+          IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn s.regs + Forms.LoadStore.LdpPost.offset x
         else s.regs.SP_EL0) := by
   obtain ⟨c0, acc, H, hcs, hWR, hRS, hf, hel, hsite, -⟩ := hR
   have hend := kit_hend_of (w := words k) H hcs hWR hRS hcyc.1
@@ -147,15 +148,15 @@ theorem stpPreStep
     (hR : Ready I hI (real := real) inv words Site k (seeReset s))
     (hcyc : UserCycle real inv s t) :
     (∃ (st t1 : State),
-      KitMem.PlannedWritePost st (KitLdpPost.baseVal x.Rn s.regs + Forms.LoadStore.StpPre.offset x)
+      KitMem.PlannedWritePost st (IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn s.regs + Forms.LoadStore.StpPre.offset x)
         (IsaWitness.Forms.Impl.LdstKit.pbytes2 64)
         (KitStp.stpLE (IsaWitness.Forms.Impl.LdstKit.storeData 64 x.Rt s.regs)
           (IsaWitness.Forms.Impl.LdstKit.storeData 64 x.Rt2 s.regs)) t1 ∧ t.mem = t1.mem) ∧
       t.regs._PC = s.regs._PC + 4#64 ∧
       t.regs.gpr = (if x.Rn.toNat ≠ 31 then s.regs.gpr.setIfInBounds x.Rn.toNat
-          (KitLdpPost.baseVal x.Rn s.regs + Forms.LoadStore.StpPre.offset x) else s.regs.gpr) ∧
+          (IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn s.regs + Forms.LoadStore.StpPre.offset x) else s.regs.gpr) ∧
       t.regs.SP_EL0 = (if x.Rn.toNat = 31 then
-          KitLdpPost.baseVal x.Rn s.regs + Forms.LoadStore.StpPre.offset x
+          IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn s.regs + Forms.LoadStore.StpPre.offset x
         else s.regs.SP_EL0) := by
   obtain ⟨c0, acc, H, hcs, hWR, hRS, hf, hel, hsite, -⟩ := hR
   have hend := kit_hend_of (w := words k) H hcs hWR hRS hcyc.1
@@ -177,7 +178,7 @@ theorem stpOffStep
     (hR : Ready I hI (real := real) inv words Site k (seeReset s))
     (hcyc : UserCycle real inv s t) :
     (∃ (st t1 : State),
-      KitMem.PlannedWritePost st (KitLdpPost.baseVal x.Rn s.regs +
+      KitMem.PlannedWritePost st (IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn s.regs +
           Forms.LoadStore.StpOffset.offset x)
         (IsaWitness.Forms.Impl.LdstKit.pbytes2 64)
         (KitStp.stpLE (IsaWitness.Forms.Impl.LdstKit.storeData 64 x.Rt s.regs)
@@ -270,7 +271,7 @@ theorem siteLdpPost_of_view {canon : InventoryWitnesses} {u : State} {c : Transl
     (H : S3HypFullG canon inv u c acc) (hbt : Walk.BranchOk u)
     (hspA : x.Rn.toNat = 31 →
       (u.regs.SP_EL0 != ArmFull.Functions.Align_bits u.regs.SP_EL0 16) = false)
-    (hv : LdpView (KitLdpPost.baseVal x.Rn u.regs) lo hi u) :
+    (hv : LdpView (IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn u.regs) lo hi u) :
     siteLdpPost w x lo hi u := by
   haveI : IsaWitness.ModelIface.Arch.ArchFacts.Memory.Internal.StorePair.Facts :=
     IsaWitness.ModelIface.Step.StepFacts.Arch_ArchFacts_Memory_Internal_StorePair_Facts
@@ -281,7 +282,7 @@ theorem siteLdpPost_of_view {canon : InventoryWitnesses} {u : State} {c : Transl
       s0.regs) }) rfl rfl
   have hsp : s0.regs.SP_EL0 = u.regs.SP_EL0 :=
     (IsaWitness.Std.SveV1.prefixView hS4 (reachFetchHyp H) reach).2.2.2.1
-  have hbase : KitLdpPost.baseVal x.Rn s0.regs = KitLdpPost.baseVal x.Rn u.regs :=
+  have hbase : IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn s0.regs = IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn u.regs :=
     KitLdpPost.baseVal_congr x.Rn hg hsp
   obtain ⟨-, -, -, hbe, hlse⟩ := site_mem Forms.LoadStore.LdpPost.form.seeIndex H reach
   refine ⟨site_bti hS4 _ H reach hbt, fun h31 => ?_, hlse, hbe, ?_, ?_⟩
@@ -291,12 +292,12 @@ theorem siteLdpPost_of_view {canon : InventoryWitnesses} {u : State} {c : Transl
   · intro st t1 v hr hm hp
     rw [hbase] at hp
     exact ldp_value_of_view hCL hS4 H reach sep hb hr hm
-      (fun i hi => CertiFFI.Card.Rules.Release.Export.SvebLeafFlags.normalLeaf_site hCL hS4 H reach hr hm
+      (fun i hi => IsaWitness.Release.Export.SvebLeafFlags.normalLeaf_site hCL hS4 H reach hr hm
         (hn i hi)) hp
   · intro st D hr hm
     rw [hbase]
     exact ldp_readReady hCL hS4 H reach sep hr hm (fun i hi => by rw [hb i hi]; rfl)
-      (fun i hi => CertiFFI.Card.Rules.Release.Export.SvebLeafFlags.normalLeaf_site hCL hS4 H reach hr hm
+      (fun i hi => IsaWitness.Release.Export.SvebLeafFlags.normalLeaf_site hCL hS4 H reach hr hm
         (hn i hi)) hlow D
 
 omit hP hClean hDraws in
@@ -308,7 +309,7 @@ theorem siteLdpB_of_view {canon : InventoryWitnesses} {u : State} {c : Translate
     (H : S3HypFullG canon inv u c acc) (hbt : Walk.BranchOk u)
     (hspA : x.Rn.toNat = 31 →
       (u.regs.SP_EL0 != ArmFull.Functions.Align_bits u.regs.SP_EL0 16) = false)
-    (hv : LdpView (KitLdpPost.baseVal x.Rn u.regs + Forms.LoadStore.LdpOffset.offset x) lo hi
+    (hv : LdpView (IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn u.regs + Forms.LoadStore.LdpOffset.offset x) lo hi
       u) :
     siteLdpB w x lo hi u := by
   haveI : IsaWitness.ModelIface.Arch.ArchFacts.Memory.Internal.StorePair.Facts :=
@@ -320,7 +321,7 @@ theorem siteLdpB_of_view {canon : InventoryWitnesses} {u : State} {c : Translate
       s0.regs) }) rfl rfl
   have hsp : s0.regs.SP_EL0 = u.regs.SP_EL0 :=
     (IsaWitness.Std.SveV1.prefixView hS4 (reachFetchHyp H) reach).2.2.2.1
-  have hbase : KitLdpPost.baseVal x.Rn s0.regs = KitLdpPost.baseVal x.Rn u.regs :=
+  have hbase : IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn s0.regs = IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn u.regs :=
     KitLdpPost.baseVal_congr x.Rn hg hsp
   obtain ⟨-, -, -, hbe, hlse⟩ := site_mem Forms.LoadStore.LdpOffset.form.seeIndex H reach
   refine ⟨site_bti hS4 _ H reach hbt, fun h31 => ?_, hlse, hbe, ?_, ?_⟩
@@ -330,13 +331,13 @@ theorem siteLdpB_of_view {canon : InventoryWitnesses} {u : State} {c : Translate
   · intro st t1 v hr hm hp
     rw [hbase] at hp
     exact ldp_value_of_view hCL hS4 H reach sep hb hr hm
-      (fun i hi => CertiFFI.Card.Rules.Release.Export.SvebLeafFlags.normalLeaf_site hCL hS4 H reach hr hm
+      (fun i hi => IsaWitness.Release.Export.SvebLeafFlags.normalLeaf_site hCL hS4 H reach hr hm
         (hn i hi)) hp
   · intro st D hr hm
     rw [hbase]
     exact CertiFFI.Card.Rules.Release.Export.ReadReadyViewTc.ldp_readReadyT hCL hS4 H reach sep hr hm
       (fun i hi => by rw [hb i hi]; rfl)
-      (fun i hi => CertiFFI.Card.Rules.Release.Export.SvebLeafFlags.normalLeaf_site hCL hS4 H reach hr hm
+      (fun i hi => IsaWitness.Release.Export.SvebLeafFlags.normalLeaf_site hCL hS4 H reach hr hm
         (hn i hi)) hlow _ D
 
 end LdpStp

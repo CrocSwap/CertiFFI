@@ -3,6 +3,8 @@ module
 public import CertiFFI.Card.Execution.Release.Export.SimdSingleFault
 public import CertiFFI.Card.Execution.Release.Export.FaultOrderProfile
 public import CertiFFI.Card.Execution.Release.Export.CheckedTable
+open IsaWitness.Release.Export.Faults (FaultOrder)
+open IsaWitness.Release.Export.Faults.FaultOrder (call choice closed done fail write)
 @[expose] public noncomputable section
 open IsaWitness.Release.Export.FormInventory
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Forms
@@ -127,24 +129,24 @@ theorem checkedWide : ∀ g ∈ formsWide, ∀ w : FormWitness g, fullInventory 
     CertiFFI.Card.Execution.Release.Export.SimdSingleFault.extraCons St64bv.data rfl ?_ <|
     CertiFFI.Card.Execution.Release.Export.SimdSingleFault.extraCons St64bv0.data rfl ?_ <|
     fun _ h => nomatch h
-  · refine FaultOrder.eodCases Ld64b.D Ld64b.form.seeIndex [] ?_
+  · refine CertiFFI.Card.Execution.Release.Export.Faults.FaultOrder.eodCases Ld64b.D Ld64b.form.seeIndex [] ?_
     intro b x
-    exact FaultOrder.closed.test (FaultOrder.eod b (FaultOrder.wideRead _ _ _))
-      (FaultOrder.eod b FaultOrder.fail)
+    exact IsaWitness.Release.Export.Faults.FaultOrder.closed.test (CertiFFI.Card.Execution.Release.Export.Faults.FaultOrder.eod b (CertiFFI.Card.Execution.Release.Export.Faults.FaultOrder.wideRead _ _ _))
+      (CertiFFI.Card.Execution.Release.Export.Faults.FaultOrder.eod b IsaWitness.Release.Export.Faults.FaultOrder.fail)
 
-  · refine FaultOrder.eodCases St64b.D St64b.form.seeIndex [] ?_
+  · refine CertiFFI.Card.Execution.Release.Export.Faults.FaultOrder.eodCases St64b.D St64b.form.seeIndex [] ?_
     intro b x
-    exact FaultOrder.closed.test (FaultOrder.eod b (FaultOrder.wideStore _ _ _))
-      (FaultOrder.eod b FaultOrder.fail)
+    exact IsaWitness.Release.Export.Faults.FaultOrder.closed.test (CertiFFI.Card.Execution.Release.Export.Faults.FaultOrder.eod b (CertiFFI.Card.Execution.Release.Export.Faults.FaultOrder.wideStore _ _ _))
+      (CertiFFI.Card.Execution.Release.Export.Faults.FaultOrder.eod b IsaWitness.Release.Export.Faults.FaultOrder.fail)
 
-  · refine FaultOrder.eodCases St64bv.D St64bv.form.seeIndex [] ?_
+  · refine CertiFFI.Card.Execution.Release.Export.Faults.FaultOrder.eodCases St64bv.D St64bv.form.seeIndex [] ?_
     intro b x
-    exact FaultOrder.closed.test (FaultOrder.eod b (FaultOrder.wideRet _ _ _ _))
-      (FaultOrder.eod b FaultOrder.fail)
+    exact IsaWitness.Release.Export.Faults.FaultOrder.closed.test (CertiFFI.Card.Execution.Release.Export.Faults.FaultOrder.eod b (CertiFFI.Card.Execution.Release.Export.Faults.FaultOrder.wideRet _ _ _ _))
+      (CertiFFI.Card.Execution.Release.Export.Faults.FaultOrder.eod b IsaWitness.Release.Export.Faults.FaultOrder.fail)
 
-  · refine FaultOrder.eodCases St64bv0.D St64bv0.form.seeIndex [] ?_
+  · refine CertiFFI.Card.Execution.Release.Export.Faults.FaultOrder.eodCases St64bv0.D St64bv0.form.seeIndex [] ?_
     intro b x
-    exact FaultOrder.closed.test (FaultOrder.eod b (FaultOrder.wideAcc _ _ _ _))
-      (FaultOrder.eod b FaultOrder.fail)
+    exact IsaWitness.Release.Export.Faults.FaultOrder.closed.test (CertiFFI.Card.Execution.Release.Export.Faults.FaultOrder.eod b (CertiFFI.Card.Execution.Release.Export.Faults.FaultOrder.wideAcc _ _ _ _))
+      (CertiFFI.Card.Execution.Release.Export.Faults.FaultOrder.eod b IsaWitness.Release.Export.Faults.FaultOrder.fail)
 
 end CertiFFI.Card.Execution.Release.Export.Faults

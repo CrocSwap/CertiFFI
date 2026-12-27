@@ -5,6 +5,9 @@ public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.D2049.Li
 public import CertiFFI.Card.Rules.Release.Export.LineCert.Pair
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.D2049.SvebKit16Defs
 
+open IsaWitness.Release.Export.CycleKeepsUserSplitPL (userPcall)
+open IsaWitness.Release.Export.CycleKeepsUserSplitPT (scallPT)
+open IsaWitness.Release.Export.S3Rebuild (Start)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.Evidence.Release.Export.D2049.PairW
 set_option autoImplicit false

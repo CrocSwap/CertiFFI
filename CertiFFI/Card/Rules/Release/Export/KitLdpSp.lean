@@ -13,6 +13,7 @@ reads at `SP_EL0 + imm` (`KitLdpPost.baseVal`, `run_baseProg`) under "no SP alig
 `baseVal Rn + imm`, PC + 4, `Xt := lo`, `Xt2 := hi`). the example’s `ldp x?, x?, [sp, #imm]`.
 -/
 
+open IsaWitness.Release.Export.SvebM1b (PlannedReadPost run_bump run_choose run_peek run_setRegs run_skip run_test)
 @[expose] public noncomputable section
 open CertiFFI.Card.Rules.Release.Export.KitLdpPost
 open CertiFFI.Card.Rules.Release.Export.SvebM1b
@@ -31,7 +32,7 @@ theorem pairLoad_runB (Rn Rt Rt2 : BitVec 5) (off : BitVec 64) (tc : Bool)
     (hpure : (Undef.model ModelGen.AccessDescriptor).Pure)
     (P : BitVec (IsaWitness.Forms.Impl.LdstKit.pbytes2 64 * 8) → State → State → Prop)
     (hcall : ∀ (st : State) (D : AccessDescriptor), st.regs = s.regs → st.mem = s.mem →
-      ∃ v t, (Call.mem (Mem.Call.readP (KitLdpPost.baseVal Rn s.regs + off)
+      ∃ v t, (Call.mem (Mem.Call.readP (IsaWitness.Release.Export.KitLdpPost.baseVal Rn s.regs + off)
         (IsaWitness.Forms.Impl.LdstKit.pbytes2 64)
         (IsaWitness.Forms.Impl.Mem.accGPR0 .MemOp_LOAD false false tc D s.regs) true)).run st =
           .ok v t ∧ P v st t) :
@@ -46,7 +47,7 @@ theorem pairLoad_runB (Rn Rt Rt2 : BitVec 5) (off : BitVec 64) (tc : Bool)
   obtain ⟨s5, h5, r5, m5⟩ := run_skip IsaWitness.Forms.Impl.Mem.accSites s4
   have e5 : s5.regs = s.regs := by rw [r5, r4, r3, r2, r1]
   have f5 : s5.mem = s.mem := by rw [m5, m4, m3, m2, m1]
-  obtain ⟨s5', h5', r5', m5'⟩ := KitLdpPost.run_baseProg Rn s5 (fun h => by rw [e5]; exact hsp h)
+  obtain ⟨s5', h5', r5', m5'⟩ := IsaWitness.Release.Export.KitLdpPost.run_baseProg Rn s5 (fun h => by rw [e5]; exact hsp h)
   obtain ⟨v, t1, hc, hP⟩ := hcall s5' D (r5'.trans e5) (m5'.trans f5)
   obtain ⟨s6, h6, r6, m6⟩ := run_bump 739 t1
   obtain ⟨s7, h7, r7, m7⟩ := run_skip IsaWitness.Forms.Impl.LdstKit.regime0Sites s6
@@ -101,7 +102,7 @@ theorem ldp_case_runB (real : Type) [SailReal real] (x : Forms.LoadStore.LdpOffs
     (P : BitVec (IsaWitness.Forms.Impl.LdstKit.pbytes2 64 * 8) → State → State → Prop)
     (hcall : ∀ (st : State) (D : AccessDescriptor),
       st.regs = Register.SEE.set Forms.LoadStore.LdpOffset.form.seeIndex s.regs → st.mem = s.mem →
-      ∃ v t, (Call.mem (Mem.Call.readP (KitLdpPost.baseVal x.Rn s.regs +
+      ∃ v t, (Call.mem (Mem.Call.readP (IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn s.regs +
         Forms.LoadStore.LdpOffset.offset x) (IsaWitness.Forms.Impl.LdstKit.pbytes2 64)
         (IsaWitness.Forms.Impl.Mem.accGPR0 .MemOp_LOAD false false (Forms.LoadStore.LdpOffset.tc
             x) D
@@ -174,7 +175,7 @@ theorem ldp_instrB
       ∀ (st : State) (D : AccessDescriptor),
         st.regs = Register.SEE.set Forms.LoadStore.LdpOffset.form.seeIndex s0.regs →
         st.mem = s0.mem →
-        ∃ v t, (Call.mem (Mem.Call.readP (KitLdpPost.baseVal x.Rn
+        ∃ v t, (Call.mem (Mem.Call.readP (IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn
           s0.regs + Forms.LoadStore.LdpOffset.offset x) (IsaWitness.Forms.Impl.LdstKit.pbytes2 64)
           (IsaWitness.Forms.Impl.Mem.accGPR0 .MemOp_LOAD false false (Forms.LoadStore.LdpOffset.tc
               x) D
@@ -263,7 +264,7 @@ theorem ldp_stepB
       ∀ (st : State) (D : AccessDescriptor),
         st.regs = Register.SEE.set Forms.LoadStore.LdpOffset.form.seeIndex s0.regs →
         st.mem = s0.mem →
-        ∃ v t, (Call.mem (Mem.Call.readP (KitLdpPost.baseVal x.Rn
+        ∃ v t, (Call.mem (Mem.Call.readP (IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn
           s0.regs + Forms.LoadStore.LdpOffset.offset x) (IsaWitness.Forms.Impl.LdstKit.pbytes2 64)
           (IsaWitness.Forms.Impl.Mem.accGPR0 .MemOp_LOAD false false (Forms.LoadStore.LdpOffset.tc
               x) D
@@ -364,12 +365,12 @@ theorem ldp_gprB
       (∀ (st t1 : State) (v : BitVec (IsaWitness.Forms.Impl.LdstKit.pbytes2 64 * 8)),
         st.regs = Register.SEE.set Forms.LoadStore.LdpOffset.form.seeIndex s0.regs → st.mem =
             s0.mem →
-        PlannedReadPost st (KitLdpPost.baseVal x.Rn s0.regs + Forms.LoadStore.LdpOffset.offset x)
+        PlannedReadPost st (IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn s0.regs + Forms.LoadStore.LdpOffset.offset x)
             (IsaWitness.Forms.Impl.LdstKit.pbytes2 64) v t1 →
         v.extractLsb' 0 64 = lo ∧ v.extractLsb' 64 64 = hi) ∧
       ∀ (st : State) (D : AccessDescriptor), st.regs = Register.SEE.set
           Forms.LoadStore.LdpOffset.form.seeIndex s0.regs → st.mem = s0.mem →
-        IsaWitness.Std.Leak.ReadReady st (KitLdpPost.baseVal x.Rn s0.regs +
+        IsaWitness.Std.Leak.ReadReady st (IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn s0.regs +
             Forms.LoadStore.LdpOffset.offset x)
           (IsaWitness.Forms.Impl.Mem.accGPR0 .MemOp_LOAD false false (Forms.LoadStore.LdpOffset.tc
               x) D (Register.SEE.set
@@ -380,13 +381,13 @@ theorem ldp_gprB
       (cs.prog real d.fields).run sExec = .ok () sMid →
       ∀ l : Loc, (∀ y ∈ InstrFrame.endFp, y.overlaps l = false) → Agree [l] sMid.regs t.regs) :
     ∃ (st t1 : State) (v : BitVec (IsaWitness.Forms.Impl.LdstKit.pbytes2 64 * 8)),
-      PlannedReadPost st (KitLdpPost.baseVal x.Rn s.regs + Forms.LoadStore.LdpOffset.offset x)
+      PlannedReadPost st (IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn s.regs + Forms.LoadStore.LdpOffset.offset x)
           (IsaWitness.Forms.Impl.LdstKit.pbytes2 64) v t1 ∧
       t.mem = t1.mem ∧ t.regs._PC = s.regs._PC + 4#64 ∧
       t.regs.gpr = (s.regs.gpr.setIfInBounds x.Rt.toNat lo).setIfInBounds x.Rt2.toNat hi := by
   obtain ⟨sExec, st, t1, v, hp, est, mst, ⟨hPv, hbe, hlo, hhi⟩, hmt, hpc, ha⟩ :=
     ldp_stepB I hI hCL hS4 hP hClean hDraws H hcyc hs0 w hfw hcf x hx hsf hne hpure
-      (fun v st t => PlannedReadPost st (KitLdpPost.baseVal x.Rn st.regs +
+      (fun v st t => PlannedReadPost st (IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn st.regs +
           Forms.LoadStore.LdpOffset.offset x)
           (IsaWitness.Forms.Impl.LdstKit.pbytes2 64) v t ∧
         IsaWitness.Forms.Impl.LdstKit.bigEnd st.regs = false ∧
@@ -394,8 +395,8 @@ theorem ldp_gprB
       (fun s0 hr => by
         obtain ⟨hb, hsp, hl, hbe, hbind, hc⟩ := hreach s0 hr
         refine ⟨hb, hsp, hl, fun st D e m => ?_⟩
-        have hva : KitLdpPost.baseVal x.Rn st.regs + Forms.LoadStore.LdpOffset.offset x =
-            KitLdpPost.baseVal x.Rn s0.regs + Forms.LoadStore.LdpOffset.offset x := by rw [e,
+        have hva : IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn st.regs + Forms.LoadStore.LdpOffset.offset x =
+            IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn s0.regs + Forms.LoadStore.LdpOffset.offset x := by rw [e,
                 KitLdpPost.baseVal_see]
         obtain ⟨v, t, hrun, hpost⟩ := plannedRead_run (hc st D e m)
         exact ⟨v, t, hrun, hva ▸ hpost, by rw [e]; exact hbe, hbind st t v e m hpost⟩)
@@ -404,8 +405,8 @@ theorem ldp_gprB
   have hg : sExec.regs.gpr = s.regs.gpr := gpr_of_projRegs hp
   have hspE : sExec.regs.SP_EL0 = s.regs.SP_EL0 := by
     simpa [projRegs] using congrArg UserRegs.sp hp
-  have hbase : KitLdpPost.baseVal x.Rn st.regs + Forms.LoadStore.LdpOffset.offset x =
-      KitLdpPost.baseVal x.Rn s.regs + Forms.LoadStore.LdpOffset.offset x := by
+  have hbase : IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn st.regs + Forms.LoadStore.LdpOffset.offset x =
+      IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn s.regs + Forms.LoadStore.LdpOffset.offset x := by
     rw [est, KitLdpPost.baseVal_see, KitLdpPost.baseVal_congr _ hg hspE]
   refine ⟨st, t1, v, hbase ▸ hPv, hmt, hpc, ?_⟩
   rw [gpr_of_endAgree ha, P.pairRegs_gpr _ _ _ _ (hPv.1 ▸ hbe) hRt hRt2, hPv.1, est, see_gpr, hg,

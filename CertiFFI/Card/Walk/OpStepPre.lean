@@ -20,7 +20,7 @@ open IsaWitness.Forms.Impl.Forms.LoadStore
 open IsaWitness.Forms.Impl.LdstKit (dbytes pbytes2 storeData loadVal)
 open CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step
 set_option autoImplicit false
-attribute [local instance] SveV1Closed.step_StepFacts
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts
 
 private theorem strPre_shape (x : StrImmPre.Fields)
     (hov : StrImmPre.overlap x = false) (real : Type) [Sail.SailReal real] :
@@ -65,9 +65,9 @@ theorem stepStrPreTimed {E : Env} (good : E.Safe) (det : CodeDet E.code)
   obtain ⟨atPC, w', mem', cur'⟩ := hAt
   have heq : w' = w := det pc w' w mem' mem
   subst heq
-  have back : KitLdpPost.baseVal x.Rn s.regs + StrImmPre.offset x = b := by
+  have back : IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn s.regs + StrImmPre.offset x = b := by
     rw [baseVal_of_atState hSt, addr]
-  have hva : KitLoadPost.accessAt false (KitLdpPost.baseVal x.Rn s.regs)
+  have hva : KitLoadPost.accessAt false (IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn s.regs)
       (StrImmPre.offset x) = b := back
   obtain ⟨t, _, _, r⟩ := storeWb cur'.ready StrImmPre.data rfl cf x enc
     StrImmPre.form.seeIndex [4522, 4523, 4524] 4463 4464
@@ -125,9 +125,9 @@ theorem stepStrbPreTimed {E : Env} (good : E.Safe) (det : CodeDet E.code)
   obtain ⟨atPC, w', mem', cur'⟩ := hAt
   have heq : w' = w := det pc w' w mem' mem
   subst heq
-  have back : KitLdpPost.baseVal x.Rn s.regs + StrbImmPre.offset x = b := by
+  have back : IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn s.regs + StrbImmPre.offset x = b := by
     rw [baseVal_of_atState hSt, addr]
-  have hva : KitLoadPost.accessAt false (KitLdpPost.baseVal x.Rn s.regs)
+  have hva : KitLoadPost.accessAt false (IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn s.regs)
       (StrbImmPre.offset x) = b := back
   obtain ⟨t, _, _, r⟩ := storeWb cur'.ready StrbImmPre.data rfl cf x enc
     StrbImmPre.form.seeIndex [4531, 4532, 4533] 4463 4464
@@ -189,9 +189,9 @@ theorem stepStrhPreTimed {E : Env} (good : E.Safe) (det : CodeDet E.code)
   obtain ⟨atPC, w', mem', cur'⟩ := hAt
   have heq : w' = w := det pc w' w mem' mem
   subst heq
-  have back : KitLdpPost.baseVal x.Rn s.regs + StrhImmPre.offset x = b := by
+  have back : IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn s.regs + StrhImmPre.offset x = b := by
     rw [baseVal_of_atState hSt, addr]
-  have hva : KitLoadPost.accessAt false (KitLdpPost.baseVal x.Rn s.regs)
+  have hva : KitLoadPost.accessAt false (IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn s.regs)
       (StrhImmPre.offset x) = b := back
   obtain ⟨t, _, _, r⟩ := storeWb cur'.ready StrhImmPre.data rfl cf x enc
     StrhImmPre.form.seeIndex [4540, 4541, 4542] 4463 4464
@@ -251,8 +251,8 @@ theorem stepStrhPostTimed {E : Env} (good : E.Safe) (det : CodeDet E.code)
   obtain ⟨atPC, w', mem', cur'⟩ := hAt
   have heq : w' = w := det pc w' w mem' mem
   subst heq
-  have back : KitLdpPost.baseVal x.Rn s.regs = b := by rw [baseVal_of_atState hSt, addr]
-  have hva : KitLoadPost.accessAt true (KitLdpPost.baseVal x.Rn s.regs)
+  have back : IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn s.regs = b := by rw [baseVal_of_atState hSt, addr]
+  have hva : KitLoadPost.accessAt true (IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn s.regs)
       (StrhImmPost.offset x) = b := back
   obtain ⟨t, _, _, r⟩ := storeWb cur'.ready StrhImmPost.data rfl cf x enc
     StrhImmPost.form.seeIndex [4537, 4538, 4539] 4463 4464
@@ -278,9 +278,9 @@ theorem loadPreView_of_atState {code : Text} {s₀ s : State} {pc : BitVec 64} {
     (addr : baseOf g sp rn + off = b) (hsp : stackOK sp rn)
     (sz : Table.Width (dbytes dsz)) (read : ReadOK s₀ V b (dbytes dsz) d)
     (al : Mem.Store.isAligned b (dbytes dsz) = true) :
-    LoadWbView s w see dsz rn (KitLoadPost.accessAt false (KitLdpPost.baseVal rn s.regs) off) d := by
-  have back : KitLoadPost.accessAt false (KitLdpPost.baseVal rn s.regs) off = b := by
-    change KitLdpPost.baseVal rn s.regs + off = b
+    LoadWbView s w see dsz rn (KitLoadPost.accessAt false (IsaWitness.Release.Export.KitLdpPost.baseVal rn s.regs) off) d := by
+  have back : KitLoadPost.accessAt false (IsaWitness.Release.Export.KitLdpPost.baseVal rn s.regs) off = b := by
+    change IsaWitness.Release.Export.KitLdpPost.baseVal rn s.regs + off = b
     rw [baseVal_of_atState hSt, addr]
   rw [back]
   refine ⟨nr, formAvoidsOkPL_append_left hw.av, ?_, cur.sep,
@@ -489,7 +489,7 @@ theorem stepLdpPreTimed {E : Env} (good : E.Safe) (det : CodeDet E.code)
   obtain ⟨atPC, w', mem', cur'⟩ := hAt
   have heq : w' = w := det pc w' w mem' mem
   subst heq
-  have back : KitLdpPost.baseVal x.Rn s.regs + LdpPre.offset x = b := by
+  have back : IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn s.regs + LdpPre.offset x = b := by
     rw [baseVal_of_atState hSt, addr]
   obtain ⟨t, _, _, r⟩ := ldpPre cur'.ready (x := x) (lo := lo) (hi := hi)
     ⟨cf, enc, sf, wb, ov, rt, rt2, nr, formAvoidsOkPL_append_left hw.av, cur'.bt,

@@ -24,8 +24,8 @@ open CertiFFI.Card.Tests.State
 open CertiFFI.Card.Rules.Release.Export
 open IsaWitness.Release IsaWitness.Release.Export
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof IsaWitness.Std.Cycle.InstrFrame
-open IsaWitness.Release CertiFFI.Card.Rules.Release.Export.S3Rebuild CertiFFI.Card.Rules.Release.Export.S3RebuildCfg
-open CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPL CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPT
+open IsaWitness.Release CertiFFI.Card.Rules.Release.Export.S3Rebuild CertiFFI.Card.Rules.Release.Export.S3RebuildCfg IsaWitness.Release.Export.S3RebuildCfg
+open CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPL CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPT IsaWitness.Release.Export.CycleKeepsUserSplitPT
 open CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPLWitness (seeReset_st)
 open CertiFFI.Card.Tests.State.W11 CertiFFI.Card.Rules.Release.Export.S3RebuildStartW11
 open CertiFFI.Card.Rules.Release.Export.SveV1Closed
@@ -39,7 +39,7 @@ S3RebuildCfg.CfgCarry.syncCfg, S3RebuildCfg.CfgCarry.noMteStoreOnly,
 S3RebuildCfg.CfgCarry.pmuUserOff, S3RebuildCfg.CfgCarry.intCfg, S3RebuildCfg.CfgCarry.noMTE2. -/
 theorem w_cfgCarry :
     Exists fun {s : IsaWitness.Std.State} =>
-    CertiFFI.Card.Rules.Release.Export.S3RebuildCfg.CfgCarry s := by
+    IsaWitness.Release.Export.S3RebuildCfg.CfgCarry s := by
   letI := CertiFFI.Card.Rules.Release.Export.D2049.RatCarrier.ratReal
   haveI := CertiFFI.Card.Rules.Release.Export.D2049.RatCarrier.ratLaws
   obtain ⟨c, acc, sF, B⟩ := start_of_entry_W11 Rat
@@ -49,7 +49,7 @@ theorem w_cfgCarry :
 /-- D2049 joint witness of: S3RebuildCfg.CfgCarry.gcsEnRes0. -/
 theorem w_cfgCarry_gcsEnRes0 :
     Exists fun {s : IsaWitness.Std.State} => And
-    (CertiFFI.Card.Rules.Release.Export.S3RebuildCfg.CfgCarry s) (Eq (IsaWitness.Std.featureAt
+    (IsaWitness.Release.Export.S3RebuildCfg.CfgCarry s) (Eq (IsaWitness.Std.featureAt
     s.regs ArmFull.Feature.FEAT_GCS) Bool.false) := by
   letI := CertiFFI.Card.Rules.Release.Export.D2049.RatCarrier.ratReal
   haveI := CertiFFI.Card.Rules.Release.Export.D2049.RatCarrier.ratLaws
@@ -60,7 +60,7 @@ theorem w_cfgCarry_gcsEnRes0 :
 /-- D2049 joint witness of: S3RebuildCfg.CfgCarry.esm. -/
 theorem w_cfgCarry_esm :
     Exists fun {s : IsaWitness.Std.State} => And
-    (CertiFFI.Card.Rules.Release.Export.S3RebuildCfg.CfgCarry s) (Eq (IsaWitness.Std.featureAt
+    (IsaWitness.Release.Export.S3RebuildCfg.CfgCarry s) (Eq (IsaWitness.Std.featureAt
     s.regs ArmFull.Feature.FEAT_SME) Bool.false) := by
   letI := CertiFFI.Card.Rules.Release.Export.D2049.RatCarrier.ratReal
   haveI := CertiFFI.Card.Rules.Release.Export.D2049.RatCarrier.ratLaws
@@ -71,7 +71,7 @@ theorem w_cfgCarry_esm :
 /-- D2049 joint witness of: S3RebuildCfg.CfgCarry.pien. -/
 theorem w_cfgCarry_pien :
     Exists fun {s : IsaWitness.Std.State} => And
-    (CertiFFI.Card.Rules.Release.Export.S3RebuildCfg.CfgCarry s) (And (Eq (IsaWitness.Std.featureAt
+    (IsaWitness.Release.Export.S3RebuildCfg.CfgCarry s) (And (Eq (IsaWitness.Std.featureAt
     s.regs ArmFull.Feature.FEAT_S1PIE) Bool.false) (Eq (IsaWitness.Std.featureAt s.regs
     ArmFull.Feature.FEAT_S1POE) Bool.false)) := by
   letI := CertiFFI.Card.Rules.Release.Export.D2049.RatCarrier.ratReal
@@ -138,7 +138,7 @@ theorem w_mem_rebuildLocs :
 /-- D2049 joint witness of: S3RebuildCfg.avoidLocs_sub. -/
 theorem w_mem_avoidLocs :
     Exists fun (l : IsaWitness.Std.Loc) => List.instMembership.mem
-    CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPL.avoidLocs l := by
+    IsaWitness.Release.Export.CycleKeepsUserSplitPL.avoidLocs l := by
   exact ⟨_, rLocs_avoid _
     (show Loc.pstate .EL ∈ rLocs by simp [rLocs])⟩
 
@@ -238,7 +238,7 @@ theorem w_cfgAt_of_agree :
 theorem w_cfgCarry_of_agree :
     Exists fun {a : IsaWitness.Std.State} => Exists fun {b : IsaWitness.Std.State} => And
     (IsaWitness.Std.Agree CertiFFI.Card.Rules.Release.Export.S3RebuildCfg.rebuildLocs a.regs
-    b.regs) (CertiFFI.Card.Rules.Release.Export.S3RebuildCfg.CfgCarry a) := by
+    b.regs) (IsaWitness.Release.Export.S3RebuildCfg.CfgCarry a) := by
   letI := CertiFFI.Card.Rules.Release.Export.D2049.RatCarrier.ratReal
   haveI := CertiFFI.Card.Rules.Release.Export.D2049.RatCarrier.ratLaws
   haveI := IsaWitness.Std.SveV1.stepSupplier
@@ -327,8 +327,8 @@ theorem w_formAvoidsOkPL_rebuild_of_check :
     IsaWitness.Std.CallKind), List.instMembership.mem d.witness.effects.calls k → Exists
     fun (ws : List IsaWitness.Std.Loc) => And (Or (IsaWitness.Std.CallFrames k ws)
     (IsaWitness.Std.Cycle.CallOkUnder
-    (@CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPT.scallPT)
-    CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPL.userPcall k ws)) (∀ (y :
+    (@IsaWitness.Release.Export.CycleKeepsUserSplitPT.scallPT)
+    IsaWitness.Release.Export.CycleKeepsUserSplitPL.userPcall k ws)) (∀ (y :
     IsaWitness.Std.Loc), List.instMembership.mem ws y → ∀ (l : IsaWitness.Std.Loc),
     List.instMembership.mem CertiFFI.Card.Rules.Release.Export.S3RebuildCfg.rebuildAvoid l → Eq
     (y.overlaps l) Bool.false)) := by
@@ -388,16 +388,16 @@ theorem w_rebuild_agree :
     (IsaWitness.Std.Cycle.Proof.S3RunScope real
     (@IsaWitness.Std.Cycle.Proof.LandScopeQ357S) inv s) (And
     (IsaWitness.Std.Cycle.Proof.S3RunScope real
-    (@CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPT.scallPT) inv s) (And
+    (@IsaWitness.Release.Export.CycleKeepsUserSplitPT.scallPT) inv s) (And
     (IsaWitness.Std.Cycle.S3RetryScope real
-    (@CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPT.scallPT) inv s) (And (Eq
+    (@IsaWitness.Release.Export.CycleKeepsUserSplitPT.scallPT) inv s) (And (Eq
     (ArmFull.Functions.__FetchInstr s.regs._PC s) (EStateM.Result.ok
     (ArmFull.__InstrEnc.__A64, w) sF)) (And (IsaWitness.Std.Cycle.FormAvoidsOkPL
-    (@CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPT.scallPT)
-    CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPL.userPcall inv
+    (@IsaWitness.Release.Export.CycleKeepsUserSplitPT.scallPT)
+    IsaWitness.Release.Export.CycleKeepsUserSplitPL.userPcall inv
     CertiFFI.Card.Rules.Release.Export.S3RebuildCfg.rebuildAvoid w) (And
     (IsaWitness.Std.Cycle.CycleReadyKept s) (And
-    (CertiFFI.Card.Rules.Release.Export.CycleKeepsUserOk.userP s) (IsaWitness.Std.Cycle.InstrCycle
+    (IsaWitness.Release.Export.CycleKeepsUserOk.userP s) (IsaWitness.Std.Cycle.InstrCycle
     real inv s t)))))))))))))))))))))))))))))) := by
   intro real _ _
   haveI := IsaWitness.Std.SveV1.stepSupplier

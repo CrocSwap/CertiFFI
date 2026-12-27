@@ -22,8 +22,8 @@ open CertiFFI.Programs.Signer.Runtime.EntryCard
 open CertiFFI.Programs.Signer.Runtime.Seal CertiFFI.Programs.Signer.Runtime.Seal.ProgramWitness
 open CertiFFI.Programs.Signer.Runtime.Seal.ArchWitness
 open CertiFFI.Programs.Signer.Runtime.Seal.Evidence CertiFFI.Programs.Signer.Runtime.Seal.Evidence.Join
-attribute [local instance] SveV1Closed.step_StepFacts SveV1Closed.modelFacts_ForArch
-attribute [local instance] SveV1Closed.step_S3MemHelpers
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_S3MemHelpers
 set_option autoImplicit false
 set_option maxRecDepth 40000
 set_option maxHeartbeats 2000000
@@ -46,8 +46,8 @@ def arrival (s : IsaWitness.Std.State) : RunStep where
 theorem closed (P : VA → Prop) : EntryY.Closed (KitMem.TagClosed P) := by
   rintro v w ⟨y, hy, vy⟩ vw
   refine ⟨y, hy, ?_⟩
-  have e : KitMem.TagEq v w := by
-    unfold KitMem.TagEq KitMem.untag
+  have e : IsaWitness.Release.Export.KitMem.TagEq v w := by
+    unfold IsaWitness.Release.Export.KitMem.TagEq IsaWitness.Release.Export.KitMem.untag
     apply BitVec.eq_of_toNat_eq
     rw [BitVec.toNat_and, BitVec.toNat_and, show (0x00ffffffffffffff#64).toNat = 2 ^ 56 - 1 from rfl,
       Nat.and_two_pow_sub_one_eq_mod, Nat.and_two_pow_sub_one_eq_mod]

@@ -5,6 +5,8 @@ public import IsaWitness.Release.Export.MemModelC2
 public import IsaWitness.Std.MemModel.Export.InstructionData.DRFSC
 public import IsaWitness.Std.MemModel.Export.InstructionData.SinglePE
 public import CertiFFI.Card.Rules.Std.MemModel.Export.Concurrency
+open IsaWitness.Release.Export.MemModelRunB (SailRunB)
+open IsaWitness.Std.MemModel.Bridge (RunTrace)
 public section
 /-!
 # Release Export: concurrency consumers (Lane CO, stages C2 and C3)
@@ -29,12 +31,12 @@ Combines the N-thread bridge (`Bridge.Export.Concurrency`) with the cat-level th
 
 open CertiFFI.Card.Rules.Std.MemModel
 open CertiFFI.Card.Rules.Release.Export.MemModelRunB
-open CertiFFI.Card.Rules.Release.Export.MemModelRunB.SailRunB
-open CertiFFI.Card.Rules.Release.Export.MemModelRunB.SailStepB
+open IsaWitness.Release.Export.MemModelRunB.SailRunB
+open IsaWitness.Release.Export.MemModelRunB.SailStepB
 open CertiFFI.Card.Rules.Release.Export.MemModelRunMT
 open CertiFFI.Card.Rules.Std.MemModel.Atomic
 open CertiFFI.Card.Rules.Std.MemModel.Bridge
-open CertiFFI.Card.Rules.Std.MemModel.Bridge.RunTrace
+open IsaWitness.Std.MemModel.Bridge.RunTrace
 open CertiFFI.Card.Rules.Std.MemModel.Conformance
 open CertiFFI.Card.Rules.Std.MemModel.Conformance.RunEv
 namespace CertiFFI.Card.Rules.Release.Export.MemModelConcurrency
@@ -236,7 +238,7 @@ which have no `po` or `hb` edge to user events, so it fails for runs where a sys
 location a thread later accesses. Use `seqAArch64_memory_of_run_weak` for such runs. -/
 theorem seqAArch64_memory_of_run_DRF {real : Type} [Sail.SailReal real] (C : ChipMemConfig)
     (ExecutesRun : SailRunB → (Nat → Nat) → Prop)
-    (StepOK : Conformance.HwRunTrace → Nat → Prop)
+    (StepOK : IsaWitness.Std.MemModel.Conformance.HwRunTrace → Nat → Prop)
     (hC2 : Conformance.ConformsRunMT C (RunOfMT ExecutesRun))
     (hdrf : ∀ R thr, ExecutesRun R thr →
       ∀ ex : CandidateExec (Conformance.RunEv R.toBridge.toIface),
@@ -245,19 +247,19 @@ theorem seqAArch64_memory_of_run_DRF {real : Type} [Sail.SailReal real] (C : Chi
           DRFSC.DataRaceFree C.variant ex ∧
             Conformance.StepForward R.toBridge.toIface (DRFSC.hb ex))
     (hlog : ∀ R thr, ExecutesRun R thr → ∀ (i : Nat) x s0 m',
-      R.steps[i]? = some (SailStepB.cycle x s0 m') →
+      R.steps[i]? = some (IsaWitness.Release.Export.MemModelRunB.SailStepB.cycle x s0 m') →
       newEvents {s0 with mem := m'}
         (ArmFull.Functions.__TopLevel (real := real) () {s0 with mem := m'}) = x.log)
     (hobs : ∀ R thr, ExecutesRun R thr → ∀ (i : Nat) x s0 m',
-      R.steps[i]? = some (SailStepB.cycle x s0 m') →
+      R.steps[i]? = some (IsaWitness.Release.Export.MemModelRunB.SailStepB.cycle x s0 m') →
       (Thread.bytesOfLog Thread.armCls x.log m' 0 0).map rv = obsList x)
     (hside : ∀ R thr, ExecutesRun R thr → ∀ (i : Nat) x s0 m',
-      R.steps[i]? = some (SailStepB.cycle x s0 m') → SideAt R i x m')
+      R.steps[i]? = some (IsaWitness.Release.Export.MemModelRunB.SailStepB.cycle x s0 m') → SideAt R i x m')
     (hcov : ∀ R thr, ExecutesRun R thr → ∀ (i : Nat) x s0 m',
-      R.steps[i]? = some (SailStepB.cycle x s0 m') →
+      R.steps[i]? = some (IsaWitness.Release.Export.MemModelRunB.SailStepB.cycle x s0 m') →
       ∀ e ∈ x.log, Thread.Covered Thread.armCls e)
     (hrange : ∀ R thr, ExecutesRun R thr → ∀ (i : Nat) x s0 m',
-      R.steps[i]? = some (SailStepB.cycle x s0 m') → ∀ e ∈ x.log, Thread.InRange e)
+      R.steps[i]? = some (IsaWitness.Release.Export.MemModelRunB.SailStepB.cycle x s0 m') → ∀ e ∈ x.log, Thread.InRange e)
     (hos : Conformance.OSAtomicObligation (RunOfMTRun ExecutesRun) StepOK) :
     ∀ R thr, ExecutesRun R thr → SeqRunMemB (real := real) StepOK R := by
   refine seqRunMemB_of_crossAgentForward C.variant ExecutesRun StepOK ?_ hlog hobs hside hcov
@@ -280,7 +282,7 @@ That is the separate obligation `MemModelRunMT.ThreadRegContinuity`, which `Exec
 carry for a per-thread reading (burn-5 r1 H5). -/
 theorem seqAArch64_memory_of_run_weak {real : Type} [Sail.SailReal real] (C : ChipMemConfig)
     (ExecutesRun : SailRunB → (Nat → Nat) → Prop)
-    (StepOK : Conformance.HwRunTrace → Nat → Prop)
+    (StepOK : IsaWitness.Std.MemModel.Conformance.HwRunTrace → Nat → Prop)
     (hC2 : Conformance.ConformsRunMTA C (RunOfMT ExecutesRun))
     (hdrf : ∀ R thr, ExecutesRun R thr →
       ∀ ex : CandidateExec (Conformance.RunEv R.toBridge.toIface),
@@ -289,19 +291,19 @@ theorem seqAArch64_memory_of_run_weak {real : Type} [Sail.SailReal real] (C : Ch
           DRFSC.DataRaceFreeAt C.variant ex Conformance.RunEv.IsUser ∧
             Conformance.StepForward R.toBridge.toIface (DRFSC.hb ex))
     (hlog : ∀ R thr, ExecutesRun R thr → ∀ (i : Nat) x s0 m',
-      R.steps[i]? = some (SailStepB.cycle x s0 m') →
+      R.steps[i]? = some (IsaWitness.Release.Export.MemModelRunB.SailStepB.cycle x s0 m') →
       newEvents {s0 with mem := m'}
         (ArmFull.Functions.__TopLevel (real := real) () {s0 with mem := m'}) = x.log)
     (hobs : ∀ R thr, ExecutesRun R thr → ∀ (i : Nat) x s0 m',
-      R.steps[i]? = some (SailStepB.cycle x s0 m') →
+      R.steps[i]? = some (IsaWitness.Release.Export.MemModelRunB.SailStepB.cycle x s0 m') →
       (Thread.bytesOfLog Thread.armCls x.log m' 0 0).map rv = obsList x)
     (hside : ∀ R thr, ExecutesRun R thr → ∀ (i : Nat) x s0 m',
-      R.steps[i]? = some (SailStepB.cycle x s0 m') → SideAt R i x m')
+      R.steps[i]? = some (IsaWitness.Release.Export.MemModelRunB.SailStepB.cycle x s0 m') → SideAt R i x m')
     (hcov : ∀ R thr, ExecutesRun R thr → ∀ (i : Nat) x s0 m',
-      R.steps[i]? = some (SailStepB.cycle x s0 m') →
+      R.steps[i]? = some (IsaWitness.Release.Export.MemModelRunB.SailStepB.cycle x s0 m') →
       ∀ e ∈ x.log, Thread.Covered Thread.armCls e)
     (hrange : ∀ R thr, ExecutesRun R thr → ∀ (i : Nat) x s0 m',
-      R.steps[i]? = some (SailStepB.cycle x s0 m') → ∀ e ∈ x.log, Thread.InRange e)
+      R.steps[i]? = some (IsaWitness.Release.Export.MemModelRunB.SailStepB.cycle x s0 m') → ∀ e ∈ x.log, Thread.InRange e)
     (hos : Conformance.OSAtomicObligation (RunOfMTRun ExecutesRun) StepOK) :
     ∀ R thr, ExecutesRun R thr → SeqRunMemB (real := real) StepOK R := by
   refine seqRunMemB_of_crossAgentForward C.variant ExecutesRun StepOK ?_ hlog hobs hside hcov

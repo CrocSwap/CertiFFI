@@ -5,6 +5,7 @@ public import CertiFFI.Card.Entry.InterruptedTwinGrants
 /-! Separate the Linux page contract from the user's mappings. A mapping
 has to contain a logical byte, even when reading it would take a fault.
 The code bytes also have to be the ones the certificate describes. -/
+open IsaWitness.Release.Export.KitMem (TagEq untag)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Entry.CallSafety.Claim
 open CertiFFI.Card.Walk CertiFFI.Card.Walk.Region
@@ -15,7 +16,7 @@ open CertiFFI.Card.Rules.Release.Export KitMem
 open OSWitness.Contract OSWitness.Machine OSWitness.Linux
 open IsaWitness.Std IsaWitness.Std.Translate IsaWitness.ModelIface
 open IsaWitness.Release.Export.CodeFetchView (codeWord)
-attribute [local instance] SveV1Closed.modelFacts_ForArch
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch
 set_option autoImplicit false
 
 /-- On declared bytes, VMA permissions are constant on an untagged page.

@@ -39,8 +39,8 @@ open CertiFFI.Programs.Signer.Function.CTKernel.Gen
 set_option autoImplicit false
 variable (hidden : Nat → Bool)
 
-attribute [local instance] SveV1Closed.missingSysValid SveV1Closed.step_StepFacts
-attribute [local instance] SveV1Closed.modelFacts_Model_LocFrame_Restore
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.missingSysValid IsaWitness.Release.Export.SveV1Closed.step_StepFacts
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_Model_LocFrame_Restore
 attribute [local instance] IsaWitness.Release.Export.FormInventory.formsOpen
 
 local notation "I₀" => (IsaWitness.Forms.Export.instance
@@ -147,7 +147,7 @@ theorem load_of_core {r0 : Regs} {s : State} {w : BitVec 32}
     (a : AluExtra s) : LoadInv r0 s :=
   ⟨⟨h.off, h.user, ⟨h.emu, h.edesr⟩, h.btt⟩, walk, a.1, h.icntr, h.ns⟩
 
-attribute [local instance] SveV1Closed.modelFacts_ForArch SveV1Closed.arch_ArchFacts_Debug_Config
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch SveV1Closed.arch_ArchFacts_Debug_Config
 theorem agreeReset {s t : State} {pub : List Loc} (h : Agree pub s.regs t.regs) :
     Agree pub (seeReset s).regs (seeReset t).regs := by
   intro l hl
@@ -231,7 +231,7 @@ theorem end6 {r0 : Regs} {s : State} (h : LoadInv r0 s)
     exact end_of_load_regs (loadInv_write o.Rd val _ ha) rfl
 
 open CertiFFI.Programs.Signer.Function.Evidence.Release.Export
-attribute [local instance] SveV1Closed.modelFacts_ForArch
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch
 
 def extraFor (r0 : Regs) (sec : Nat → Prop) (x : Forms.LoadStore.LdpOffset.Fields)
     (load ret : Prop) (s : State) : Prop :=
@@ -665,7 +665,7 @@ theorem prefixFacts {E : Env} (good : E.Safe) (det : CodeDet E.code)
     rw [BitVec.toNat_add, show (16#64).toNat = 16 from rfl]
     omega
 
-attribute [local instance] SveV1Closed.modelFacts_ForArch SveV1Closed.arch_ArchFacts_Translate_PropsWalk
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Translate_PropsWalk
 
 structure ImageAt (sec : Nat → Prop) (addr : Nat → BitVec 64) (count : Nat) (s : State) : Prop where
   tables : TablesPublic (fun p => ¬ sec p) s
@@ -689,7 +689,7 @@ theorem ImageAt.transport {sec : Nat → Prop} {addr : Nat → BitVec 64} {count
         (hop.1.2.2.1 _ _ fetchAccess cfg) (Option.isSome_iff_exists.mpr ⟨_, ok⟩)
       obtain ⟨⟨p, u⟩, ok'⟩ := Option.isSome_iff_exists.mp succ
       have eq := CertiFFI.Card.Rules.Release.TwoRun.okResult_pa_eq_of_taken2
-        (S3RebuildMem.takenInv_refl b) hop.1 cfg cfg ok ok'
+        (IsaWitness.Release.Export.S3RebuildMem.takenInv_refl b) hop.1 cfg cfg ok ok'
       exact ⟨c, p, u, (hop.2 _).trans cfg, reg, ok', eq.symm ▸ pub⟩
 
 theorem physicalOfImageAt {sec : Nat → Prop} {addr : Nat → BitVec 64} {count : Nat} {s : State} {r0 : Regs}
