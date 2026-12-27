@@ -19,6 +19,10 @@
   without an assumption, so a script saw no difference. The last line of the output is new, too: `VERDICT: checked`,
   `VERDICT: conditional` or `VERDICT: refused`. If you have a script that goes on only after code 0, it now stops at a
   conditional result.
+- **Proofs by hand: every run, for functions that sign their return address.** A proof with `FrameSigned` or
+  `WorksSigned` says that there is a run with the right result. `docs/by-hand/Every.lean` has the theorem that every run
+  without interruption ends with this result, also for each load address. Nothing about the instructions is proved
+  again. For calls that Linux interrupts there is no such theorem for these functions.
 - **Proofs by hand: programs and libraries that Linux loads at any address.** Most installed programs are of this kind.
   Until now `listing`, `paths` and `check` refused them. Now they read them, for functions that use nothing but their
   arguments, the memory that these point to, and their own stack. The theorem holds for every load address. Few

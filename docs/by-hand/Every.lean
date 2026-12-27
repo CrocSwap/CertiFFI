@@ -1,9 +1,11 @@
+import CertiFFI.Card.Entry.CallSafety.Anywhere
 import CertiFFI.Card.Entry.CallSafety.StepLimit
 import CertiFFI.Card.Entry.CallSafety.InterruptedClaim
 import CertiFFI.Card.Entry.CallSafety.RetryPlan
 import CertiFFI.Card.Entry.CallSafety.WorksCleared
 
-/-! From a finished proof to two stronger statements, for five claim texts. Nothing about the instructions is proved again.
+/-! From a finished proof to two stronger statements, for five claim texts. For `FrameSigned` and `WorksSigned`
+there is only the first one. Nothing about the instructions is proved again.
 `always`: every run without interruption. `interrupted`: the calls that Linux interrupts. See every-run.md. -/
 noncomputable section
 namespace Every
@@ -66,6 +68,12 @@ theorem Frame.always (h : Frame bits f kept result frame steps value) :
       Always plan E s (KitMem.InFootX (bottom s frame) frame) (fun n => n = steps s) (FrameDone kept result frame value s) :=
   fun plan E s l good det start grant room => (h plan E s l good det start grant room).always rfl
 
+/-- For a function that signs its return address. There is no `interrupted` for it. -/
+theorem FrameSigned.always (h : FrameSigned bits f kept result frame steps value) :
+    ∀ (plan : AccessPlan) (E : Env) (s : State), Called f [] plan E s <| CanSign s → ByteBudget E s (bottom s frame) frame → Room s frame →
+      Always plan E s (KitMem.InFootX (bottom s frame) frame) (fun n => n = steps s) (FrameDone kept result frame value s) :=
+  fun plan E s l good det start sign grant room => (h plan E s l good det start sign grant room).always rfl
+
 theorem Frame.interrupted (h : Frame bits f kept result frame steps value) (ok : retryable [f] = true) :
     ∀ (E : Env) (s : State), Called f [] (planOf [f]) E s <| ByteBudget E s (bottom s frame) frame → Room s frame →
       Interruptible E s (KitMem.InFootX (bottom s frame) frame) (fun n => n = steps s) (FrameDone kept result frame value s) :=
@@ -115,6 +123,24 @@ theorem Works.always (h : Works f reaches blocks arrays inputs meet free18 kept 
         (WorksDone free18 kept answer results value (stack s xs ys) s xs ys) := by
   intro plan E s l good det start ranges xs all ys supply ok grant apart
   have done := h plan E s l good det start ranges xs all ys supply ok grant apart
+  revert done
+  generalize steps.map (fun k => k s xs ys) = count
+  intro done low lr
+  cases count with
+  | none =>
+    obtain ⟨n, t, _, rest⟩ := Stops.always done low lr
+    exact ⟨n, t, (fun _ e => nomatch e), rest⟩
+  | some k => exact Returns.always (fits := Counted (some k)) done (fun _ e => Option.some.inj e) low lr
+
+/-- For a function that signs its return address. There is no `interrupted` for it. -/
+theorem WorksSigned.always (h : WorksSigned f reaches blocks arrays inputs meet free18 kept answer results allowed stack steps value) :
+    ∀ (plan : AccessPlan) (E : Env) (s : State), Called f reaches plan E s <| CanSign s →
+      (∀ w ∈ inputs, w.ok s.regs.gpr) → ∀ xs, Memory.All E s blocks xs → ∀ ys, Supply E s arrays ys → allowed s xs ys →
+      (stack s xs ys ≠ 0 → StackGiven (stack s xs ys) E s) → ApartAll meet (touched s (stack s xs ys) xs ys) →
+      Always plan E s (Memory.InAreas (touched s (stack s xs ys) xs ys)) (Counted (steps.map fun k => k s xs ys))
+        (WorksDone free18 kept answer results value (stack s xs ys) s xs ys) := by
+  intro plan E s l good det start sign ranges xs all ys supply ok grant apart
+  have done := h plan E s l good det start sign ranges xs all ys supply ok grant apart
   revert done
   generalize steps.map (fun k => k s xs ys) = count
   intro done low lr
