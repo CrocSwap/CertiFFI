@@ -2,7 +2,6 @@
 module
 public import IsaWitness.Chip.Interface.SveV1.V.Flags
 public import IsaWitness.ModelIface.Decode.Export.SveV1.V.Compare
-public import IsaWitness.ModelIface.Step.Export.InstructionFacts.Proof.SveV1.S.Outcome
 public import IsaWitness.ModelIface.Step.Export.InstructionFacts.Proof.SveV1.S.St1bBi
 public import IsaWitness.ModelIface.Step.Export.InstructionFacts.Proof.SveV1.S.St1bBr
 public import CertiFFI.Card.Rules.Release.Export.SveV1.P.Value

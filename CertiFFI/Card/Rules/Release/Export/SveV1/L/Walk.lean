@@ -6,7 +6,6 @@ public import IsaWitness.ModelIface.Step.Export.SveV1.L
 public import IsaWitness.ModelIface.Arch.Export.UserTranslateCtrl
 public import IsaWitness.ModelIface.Step.Export.InstructionFacts.TwoRun.Internal.Trace.DataTrace.ReadControls
 public import IsaWitness.Release.Export.UserReadState
-public import IsaWitness.ModelIface.Arch.Export.InstructionFacts.Proof.SveV1.L.Access
 public import IsaWitness.Release.Export.SveV1.L.Entry
 public import IsaWitness.Release.Export.UserWalkContract
 public import IsaWitness.Release.Export.UserReadMap

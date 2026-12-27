@@ -4,7 +4,6 @@ public import IsaWitness.Cycle.Export.InstructionFacts.Proof.User.Translation.S3
 public import IsaWitness.Cycle.Export.UserTranslationFacts
 public import IsaWitness.ModelIface.Step.Export.InstructionFacts.TwoRun.Internal.Trace.DataTrace.AtomicFailFrame
 public import IsaWitness.ModelIface.Step.Export.InstructionFacts.TwoRun.Internal.Trace.DataTrace.CutUniqueV3
-public import IsaWitness.ModelIface.Step.Export.InstructionFacts.TwoRun.Internal.Trace.DataTrace.NoSveTraceEq
 public import IsaWitness.ModelIface.Step.Export.InstructionFacts.TwoRun.Internal.Trace.DataTrace.OrderedCutV3
 public import IsaWitness.Release.Export.UserReadMap
 

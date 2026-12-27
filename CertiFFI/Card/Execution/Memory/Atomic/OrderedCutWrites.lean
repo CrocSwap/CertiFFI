@@ -2,8 +2,6 @@
 module
 public import CertiFFI.Card.Execution.Memory.Translation.FlatStoreCutUnique
 public import IsaWitness.ModelIface.Step.Export.InstructionFacts.TwoRun.Internal.Trace.DataTrace.OrderedCutLift
-public import IsaWitness.ModelIface.Step.Export.InstructionFacts.TwoRun.Internal.Trace.DataTrace.S3TypedWalkTraceV3
-public import IsaWitness.ModelIface.Step.Export.InstructionFacts.TwoRun.Internal.Trace.DataTrace.TypedReadDoneV3
 
 @[expose] public noncomputable section
 open IsaWitness.Std
