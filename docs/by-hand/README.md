@@ -85,7 +85,7 @@ Don't change a check in the tool or in the library. If a command below refuses y
   - **Look for the worst state that your assumption allows.** Examples: the vector registers hold other values, vector instructions are switched off, a pointer leads into the stack that the called function uses. If the function goes wrong there, exclude the state in the assumption, and prove that your call isn't in it.
   - **Try to refute it.** Run the real function from states that meet the assumption, unusual ones too. One wrong result refutes it. Many right ones don't prove it.
   - An example with a small function of your own in place of the called one shows only that some code meets the assumption. It doesn't show it for the code in the program.
-  - `check` says CONDITIONAL and prints the assumption. It refuses it only if none of the called functions can come back in such a run. It does not notice a wrong value, a wrong register, too little stack, or an instruction such as `mrs` on only some of the ways.
+  - `check` says CONDITIONAL and prints the assumption. It refuses it only if none of the called functions can come back in such a run. Otherwise it names those that can't in lines that begin with `ATTENTION`, also functions further down, as far as it finds them. It does not notice a wrong value, a wrong register, too little stack, or an instruction such as `mrs` on only some of the ways.
   - Tell the person in the first line: the result is CONDITIONAL, on which function, and that nobody has proved the assumption.
 - **You need only the part before or behind the call:** `--cut N`, where the call is instruction N. One way ends there and the next starts behind it. The step over the call is yours to prove.
 

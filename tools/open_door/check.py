@@ -60,6 +60,7 @@ refuses the usual words for that, but don't use it on files from somebody whom y
 """
 import argparse
 import contextlib
+import functools
 import hashlib
 import io
 import json
@@ -525,23 +526,32 @@ def follow(elf, assumed, given, never=()):
     return found
 
 
-def no_way_back(elf, fn, path=()):
+def reports(elf):
+    """What `describe` says of a function of this file, or None if it can't read it. Each function is read only once."""
+    @functools.cache
+    def report(fn):
+        try:
+            return listing.describe(elf, fn)[0]
+        except ValueError:
+            return None
+    return report
+
+
+def no_way_back(report, fn, path=()):
     """Why no recorded run of the library can go into `fn` and come back, or None if this check sees no reason. `Recorded` asks of each
     instruction that runs that the library has a name for it and that it is no system instruction (Retired.lean). Only such an
     instruction on every way counts here, not one for which only a ready step is missing, for example clz."""
-    try:
-        report, _ = listing.describe(elf, fn)
-    except ValueError:
+    if (known := report(fn)) is None:
         return None
-    rows, stops, leaves = report["instructions"], {}, set()
+    rows, stops, leaves = known["instructions"], {}, set()
     for row in rows:
         if row["op"] is None or row["op"] in SYSTEM:
             stops[row["index"]] = f"instruction {row['index']} of {fn} is " + (f"a system instruction ({row['op']})" if row["op"] else
                                                                                f"{int(row['word'], 16):#010x}, for which the library has no name")
         elif row["op"] in ("ret", "br"):
             leaves.add(row["index"])
-    for call in report["calls"]:
-        inner = no_way_back(elf, call["names"][0], (*path, fn)) if call["names"] and call["names"][0] not in (*path, fn) else None
+    for call in known["calls"]:
+        inner = no_way_back(report, call["names"][0], (*path, fn)) if call["names"] and call["names"][0] not in (*path, fn) else None
         if inner:
             stops[call["index"]] = f"instruction {call['index']} of {fn} calls {call['names'][0]}, and {inner}"
         elif call["tail"]:
@@ -562,6 +572,45 @@ def no_way_back(elf, fn, path=()):
     return stops[min(met)] + (f", and every way through {fn} meets it" if len(met) == 1 else f", and every way through {fn} meets this one or another such instruction")
 
 
+DEEP, SHOWN = 200, 5           # So many functions below the called ones are read at most, and so many get a line of their own.
+
+
+def deeper(report, name, gone, never):
+    """Functions that `name` reaches only through a called one, and that can't come back in a recorded run: [(names, function
+    that calls it, the way, why)], the nearest first, and whether all were read. It doesn't look behind such a function. The calls of a
+    function with an instruction without a name aren't known (`describe`), so this list can be too short."""
+    seen, queue, found = {n for n, _ in gone} | {name}, [], []
+    first = [(i, fn, other.split(" or ")) for (fn, i), (other, _) in sorted(gone.items())]
+    seen |= {n for _, _, names in first for n in names}
+    for i, fn, names in first:
+        if not {*names} & {*never} and names[0] not in [g for g, _ in queue] and not no_way_back(report, names[0]):
+            queue.append((names[0], (f"instruction {i} of {fn} calls {names[0]}",)))
+    for at, (g, way) in enumerate(queue):
+        if at == DEEP:
+            return found, False
+        for call in (report(g) or {"calls": []})["calls"]:
+            if not call["names"] or seen & {*call["names"]}:
+                continue
+            seen |= {*call["names"]}
+            fn = call["names"][0]
+            there = (*way, f"instruction {call['index']} of {g} calls {fn}")
+            if why := no_way_back(report, fn):
+                found.append((" or ".join(call["names"]), g, there, why))
+            else:
+                queue.append((fn, there))
+    return found, True
+
+
+def deeper_lines(report, name, gone, never):
+    found, whole = deeper(report, name, gone, never)
+    lines = [f"ATTENTION: {c} can't come back in such a run (`Recorded`): {why}. {name} reaches it through other functions: {', and '.join(way)}. "
+             f"An assumption that {c} comes back in such a run is false for this program file. This alone doesn't show that an assumption about {g} is false: "
+             f"there may be a way through {g} without {c}." for c, g, way, why in found[:SHOWN]]
+    if more := [c for c, _, _, _ in found[SHOWN:]]:
+        lines.append(f"ATTENTION: further functions that {name} reaches only through others can't come back in such a run: {', '.join(more)}.")
+    return lines + ([] if whole else [f"This check has read {DEEP} functions below the called ones, and no more. There can be others that can't come back."])
+
+
 def own_assumptions(elf, name, found, gone, never, registers):
     """The lines on premises of the statement that say what some code does. Stops if they can't be true for this program file."""
     if not found:
@@ -570,7 +619,8 @@ def own_assumptions(elf, name, found, gone, never, registers):
     for (fn, i), (other, _) in sorted(gone.items()):
         if other not in never:
             calls.setdefault(other, []).append(f"{i}" if fn == name else f"{i} of {fn}")
-    stuck = {c: why for c in calls if (why := no_way_back(elf, c.split(" or ")[0]))}
+    report = reports(elf)
+    stuck = {c: why for c in calls if (why := no_way_back(report, c.split(" or ")[0]))}
     if stuck and len(stuck) == len(calls) and not registers and any(x["recorded"] for x in found):
         which = next(x["theorem"] for x in found if x["recorded"])
         raise SystemExit(f"NOT CHECKED: {which} assumes a run (`Recorded`) of code that this check has not compared. No function that {name} calls can come "
@@ -582,7 +632,8 @@ def own_assumptions(elf, name, found, gone, never, registers):
                  "the premises can hold together, not that they hold for the code in this file. If you can prove the called function, give it with "
                  "--callee. If one of the claims for --assumed fits, use that: then its code is compared.")
     return lines + [f"ATTENTION: {c}, called at instruction {', '.join(calls[c])}, can't come back in such a run (`Recorded`): {why}. An assumption with `Recorded` "
-                    f"about {c} is false for this program file." for c, why in stuck.items()]
+                    f"about {c} is false for this program file." for c, why in stuck.items()] + (
+                        deeper_lines(report, name, gone, never) if any(x["recorded"] for x in found) else [])
 
 
 def written(elf, name, loose=()):

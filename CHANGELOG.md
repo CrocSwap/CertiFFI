@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Proofs by hand:** `check` now also names functions further down that can't come back in a recorded run, in lines
+  that begin with `ATTENTION`. It does so if a statement assumes a recorded run of a called function. The result and
+  the exit code are the same as before.
 - **The README is short now.** The full text about our three results stands in
   [What is proved](docs/WHAT-IS-PROVED.md), and the list of assumptions, faults and gaps in
   [What you still have to trust](docs/TRUST.md). No claim has changed, and the limits are the same as before.

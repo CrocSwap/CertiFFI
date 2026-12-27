@@ -687,6 +687,53 @@ class CallTests(unittest.TestCase):
         self.assertIn("\nATTENTION: g, called at instruction 0, can't come back in such a run (`Recorded`): instruction 0 of g is a system instruction (mrs)", said)
         self.assertIn("CHECKED, CONDITIONAL", self.with_premise({"g": (self.MRS, RET), "f": (("bl", "g"), 0xD63F0100, RET)}))      # blr x8
 
+    def test_a_function_further_down_that_cannot_come_back_is_named(self):
+        """f calls g, and g calls h on one of its ways only. h can't come back in a recorded run, g can."""
+        f, g, h = (("bl", "g"), RET), (self.CBZ2, ("bl", "h"), RET, RET), (self.MRS, RET)
+        said = self.with_premise({"h": h, "g": g, "f": f})
+        self.assertIn("\nCHECKED, CONDITIONAL on an assumption in its own statement, NOT A PASS.", said)
+        self.assertEqual(self.code, check.CONDITIONAL)
+        line = ("\nATTENTION: h can't come back in such a run (`Recorded`): instruction 0 of h is a system instruction (mrs), and every way through h meets it. "
+                "f reaches it through other functions: instruction 0 of f calls g, and instruction 1 of g calls h. An assumption that h comes back in such a run is false "
+                "for this program file. This alone doesn't show that an assumption about g is false: there may be a way through g without h.\n")
+        self.assertIn(line, said)
+        self.assertEqual(said.count("ATTENTION"), 1)
+        # One function more on the way. A function that f calls itself, one that can come back and one given with --never get no such line.
+        said = self.with_premise({"h": h, "g": g, "k": (self.CBZ2, ("bl", "g"), RET, RET), "f": (("bl", "k"), RET)})
+        self.assertIn("instruction 0 of f calls k, and instruction 1 of k calls g, and instruction 1 of g calls h. ", said)
+        self.assertIn("without h.\n", said)
+        said = self.with_premise({"h": h, "g": g, "f": (("bl", "g"), ("bl", "h"), RET)})
+        self.assertEqual(said.count("ATTENTION"), 1)
+        self.assertIn("ATTENTION: h, called at instruction 1, can't", said)
+        self.assertNotIn("ATTENTION", self.with_premise({"h": (ADD, RET), "g": g, "f": f}))
+        said = self.with_premise({"h": h, "g": g, "f": (self.CBZ2, ("bl", "g"), ("bl", "h"), RET)}, "--never", "h")
+        self.assertIn("CHECKED, CONDITIONAL", said)
+        self.assertNotIn("ATTENTION", said)
+        said = self.with_premise({"h": h, "g": (ADD, RET), "k": g, "f": (self.CBZ2, ("bl", "g"), ("bl", "k"), RET)}, "--never", "k")
+        self.assertNotIn("ATTENTION", said)                                             # h stands only behind k, the way that is left out
+        # Not without a recorded run, and not without an assumption.
+        self.assertNotIn("ATTENTION", self.with_premise({"h": h, "g": g, "f": f}, recorded=(False,)))
+        self.assertNotIn("ATTENTION", self.with_premise({"h": h, "g": g, "f": f}, recorded=()))
+        # Functions that call each other: the search ends.
+        said = self.with_premise({"h": h, "g": (self.CBZ2, ("bl", "k"), RET, RET), "k": (self.CBZ2, ("bl", "m"), RET, RET), "m": (self.CBZ2 + 32, ("bl", "k"), ("bl", "h"), RET, RET), "f": f})
+        self.assertEqual(said.count("ATTENTION: h can't"), 1)
+        self.assertNotIn("and no more", said)
+        said = self.with_premise({"h": h, "g": (self.CBZ2, ("bl", "k"), RET, RET), "k": (self.CBZ2 + 32, ("bl", "g"), ("bl", "h"), RET, RET), "f": f})
+        self.assertEqual(said.count("ATTENTION: h can't"), 1)
+
+    def test_many_functions_further_down_make_few_lines(self):
+        more = {f"h{i}": (self.MRS, RET) for i in range(7)}
+        g = (0xB4000000 | 15 << 5, *(("bl", h) for h in more), *[RET] * 8)            # cbz x0, over all calls
+        found = {**more, "g": g, "f": (("bl", "g"), RET)}
+        said = self.with_premise(found)
+        self.assertEqual([said.count(f"ATTENTION: h{i} can't come back") for i in range(7)], [1] * 5 + [0] * 2)
+        self.assertIn("\nATTENTION: further functions that f reaches only through others can't come back in such a run: h5, h6.\n", said)
+        self.assertNotIn("and no more", said)
+        with mock.patch.object(check, "DEEP", 1):
+            said = self.with_premise({"h": (self.MRS, RET), "k": (self.CBZ2, ("bl", "h"), RET, RET), "g": (self.CBZ2, ("bl", "k"), RET, RET), "f": (("bl", "g"), RET)})
+        self.assertNotIn("ATTENTION", said)
+        self.assertIn("\nThis check has read 1 functions below the called ones, and no more. There can be others that can't come back.\n", said)
+
     def test_an_assumption_beside_a_proved_callee_is_conditional(self):
         said = self.with_premise({"g": (ADD, RET), "f": (("bl", "g"), RET)}, "--callee", "g", of="g")
         self.assertEqual(self.code, check.CONDITIONAL)
