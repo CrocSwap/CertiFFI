@@ -38,6 +38,7 @@ theorem w : W code never := by
   contradiction
 """
 ALL = "∀ (plan : AccessPlan) (E : Env) (s : State), "
+C = "(Callee plan E s → W code never)"
 PICK = """structure Pick (f : Claim.Code) (plan : AccessPlan) (E : Env) (s : State) (n : Nat) : Prop where
   h : Nat.rec (motive := fun _ => Prop) True (fun _ _ => Callee plan E s → W f never) n
 """
@@ -70,6 +71,15 @@ TRICKS = {
     "in the condition of a Certified": ("""def mine : Allowed := fun _ _ _ => ∀ plan E s, Callee plan E s
 def Cert (f : Claim.Code) : Prop := Certified f [] [] [] [] [] false 18 .void [] [] [] mine (fun _ _ _ => 0) 0 none (fun _ _ _ => ((), (), ()))
 """, "Cert code ∨ True", "Or.inr True.intro", [True]),
+    # Found by ct2 in the second version: the left side of `=` is no index, and a constructor says something behind its last field.
+    "left of an equation": ("", ALL + C + " = True", "fun _ _ _ => propext ⟨fun _ => trivial, fun _ _ => w⟩", [True]),
+    "right of an equation": ("", ALL + "True = " + C, "fun _ _ _ => propext ⟨fun _ _ => w, fun _ => trivial⟩", [True]),
+    "decided to be false": ("", ALL + "@decide (Callee plan E s) (Classical.propDecidable _) = false ∨ W code never", "fun _ _ _ => Or.inr w", None),
+    "named by an equation": ("", ALL + "∃ q : Prop, " + C + " = q ∧ q", "fun _ _ _ => ⟨_, rfl, fun _ => w⟩", [True]),
+    "in the result of a constructor": ("inductive K (plan : AccessPlan) (E : Env) (s : State) : Prop → Prop\n  | mk : K plan E s " + C + "\n",
+                                       ALL + "∃ q : Prop, K plan E s q ∧ q", "fun _ _ _ => ⟨_, .mk, fun _ => w⟩", None),
+    "left of an equation in the end": ("", ALL + "Claim.Called code [] plan E s (" + C + " = True)",
+                                       "by unfold Claim.Called; intros; exact propext ⟨fun _ => trivial, fun _ _ => w⟩", [True]),
     # In each of these the two parts stand beside each other, and only something else says that the first is a premise of the second.
     "two arguments of a variable": ("", ALL + "∀ F : Prop → Prop → Prop, (∀ p q : Prop, (p → q) → F p q) → F (Callee plan E s) (W code never)",
                                     "fun _ _ _ _ h => h _ _ (fun _ => w)", [True, True]),

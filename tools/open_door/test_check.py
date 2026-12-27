@@ -136,10 +136,15 @@ class CheckTests(unittest.TestCase):
         for word in ("#eval 1", "run_cmd x", "macro_rules", "elab_rules", "elab \"x\"", "initialize", "axiom a : False",
                      "sorry", "by native_decide", "set_option debug.skipKernelTC true", "unsafe def x", "syntax \"x\" : term",
                      "@[command_elab foo] def x", "@[simp, term_elab foo] def x", "attribute [local tactic foo] x", "@[builtin_init x] def y", "@[term_parser] def x",
-                     "simproc x (_ + _) := y", "dsimproc_decl x (_) := y", "attribute\n  [app_unexpander f] x"):
+                     "simproc x (_ + _) := y", "dsimproc_decl x (_) := y", "attribute\n  [app_unexpander f] x",
+                     # A bracket in a text or a comment, a comment before the bracket, quotes, an attribute that nobody thought of.
+                     '@[deprecated "]" (since := "2026-01-01"), command_elab K] def x', "@[/- ] -/ command_elab K] def x", "attribute /- x -/ [command_elab K] x",
+                     "@[«command_elab» K] def x", "@[missing_docs_handler K] def x", "@[/- ] -/ missing_docs_handler K] def x", "attribute /- x -/ [quot_precheck K] x",
+                     '@[deprecated "]", tactic K] def x', "@[simp /- -/, init] def x", "attribute -- x\n [simp, init f] x", "grind_propagator ↑x (And) := y", "#widget x"):
             proof.write_text(f"theorem x : True := trivial\n{word}\n")
             self.assertIn("contains `", self.ends(check.sources, self.dir, "f"), word)
-        proof.write_text("@[simp] theorem elaborate : macros.syntax = x.axiom := by decide +kernel -- my_macro, tactic init\nattribute [local irreducible] x[tactic]\n")
+        proof.write_text("@[simp] theorem elaborate : macros.syntax = x.axiom := by decide +kernel -- my_macro, tactic init\nattribute [local irreducible] x[tactic]\n"
+                         "attribute [local instance] A.b\n@[expose, local simp ← high, grind =] def attributes := x\n@[ext\n] theorem my.attribute : @x [1] = y := z\nattribute [-simp] x\n")
         self.assertEqual(len(check.sources(self.dir, "f")), 4)
 
     def test_refused_words_in_the_file_of_the_steps(self):

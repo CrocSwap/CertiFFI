@@ -59,12 +59,18 @@ import subprocess
 import sys
 
 PARTS = ("Paths", "Proof", "Example")
+# A list of attributes in which nothing but these stands, also no comment and no text in quotes.
+ATTRIBUTE = (r"\s*(?:(?:local|scoped)\s+)?-?(?:simp|instance|default_instance|reducible|semireducible|irreducible|inline|noinline|always_inline|"
+             r"expose|no_expose|ext|congr|refl|symm|trans|coe|norm_cast|push_cast|match_pattern|elab_as_elim|grind)"
+             r"(?:\s*(?:=>|_=_|=_|[←→↑↓=])|\s+(?:low|mid|high|[0-9]+))*\s*")
+ATTRIBUTES = rf"\[{ATTRIBUTE}(?:,{ATTRIBUTE})*\]"
 # Words that run code while Lean reads the file, change what Lean reads, or go around the kernel. No proof needs them.
 REFUSED = re.compile(r"#eval|(?<![\w.])(?:run_cmd|run_elab|run_meta|run_tac|by_elab|elab|elab_rules|macro|macro_rules|syntax|"
                      r"declare_syntax_cat|initialize|builtin_initialize|unsafe|implemented_by|extern|csimp|native_decide|"
-                     r"bv_decide|axiom|sorry|admit|d?simproc(?:_decl)?)(?![\w.])|skipKernelTC|ofReduceBool|"
-                     # An attribute that registers a function of the author as a part of Lean.
-                     r"(?:@|\battribute\s*)\[[^\]]*\b(?:\w+_elab|tactic|\w*init|\w*parser\w*|\w*delab|\w*unexpander|\w*formatter|\w*parenthesizer|\w*linter)\b")
+                     r"bv_decide|axiom|sorry|admit|\w*simproc(?:_decl)?|\w*grind_propagator|show_panel_widgets|"
+                     r"\w+_elab|\w*parser|\w*delab|\w*unexpander|\w*formatter|\w*parenthesizer|\w*linter)(?![\w.])|#widget|skipKernelTC|ofReduceBool|"
+                     # Many attributes register a function of the author as a part of Lean. Only those that can't are let through.
+                     rf"(?:@(?=\[)(?!{ATTRIBUTES})|(?<![\w.])attribute(?![\w.])(?!\s*{ATTRIBUTES}))[^\x00-\x1f]{{0,60}}")
 HEAD = re.compile(r"\s*(?:(?:module|prelude)\b|(?:public\s+)?(?:meta\s+)?import\s+(?:all\s+)?((?:«[^»]*»|[\w.'!?])+))")
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
