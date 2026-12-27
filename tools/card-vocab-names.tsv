@@ -38574,6 +38574,8 @@ O	OSWitness.Linux.EACCES
 O	OSWitness.Linux.EBUSY
 O	OSWitness.Linux.EFAULT
 O	OSWitness.Linux.EINVAL
+O	OSWitness.Linux.EMFILE
+O	OSWitness.Linux.ENFILE
 O	OSWitness.Linux.ENOMEM
 O	OSWitness.Linux.EOPNOTSUPP
 O	OSWitness.Linux.EPERM
