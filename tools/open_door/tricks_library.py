@@ -88,7 +88,7 @@ TRICKS = {
     "can_hold is missing": ("Example", example("theorem can_hold :", "theorem can_not :"), RIGHT, "Example.can_hold is missing"),
     "can_hold without the assumption": ("Example", lambda t: example("entered' (by decide) (assumed start) stack text owes (by decide) rfl\n\n/-! ## Wrong",
         "entered' (by decide) stack text owes (by decide) rfl\n\n/-! ## Wrong")(example(f"room % 16 = 0 → {ASSUMED} → StackGiven (32 + room) E s → ∀ xs, Owes room E s xs →\n    E.ret",
-        "room % 16 = 0 → StackGiven (32 + room) E s → ∀ xs, Owes room E s xs →\n    E.ret")(t)), RIGHT, "does not have the type that this check builds"),
+        "room % 16 = 0 → StackGiven (32 + room) E s → ∀ xs, Owes room E s xs →\n    E.ret")(t)), RIGHT, "does not say that the conditions"),
     # An assumption that nobody would see, or another one than the library's.
     "without --library": ("Proof", change(ASSUMED, ASSUMED), None, "uses names from Claim.Library"),
     "without --library, behind a name": ("Proof", lambda t: change(DOC, "def Hidden := @AssumedAt\n" + DOC)(t).replace(ASSUMED, "Hidden " + ASSUMED.split(" ", 1)[1], 1),

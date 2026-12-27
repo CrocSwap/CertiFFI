@@ -91,7 +91,12 @@ def Cert (f : Claim.Code) : Prop := Certified f [] [] [] [] [] false 18 .void []
                              "fun _ _ _ b => by cases b; exact w; exact fun _ => w", [True]),
     "a function of a pair": ("", ALL + "∀ p : (Prop → Prop) × Nat, (∀ q : Prop, q → p.1 q) → p.1 (Callee plan E s → W code never)",
                              "fun _ _ _ _ h => h _ (fun _ => w)", [True]),
+    # The step relation is a parameter here. In the first the author hides an assumption in it, the second is honest (found by tester).
+    "in the steps of a path": ("", ALL + "∀ (k : OSWitness.Linux.LinuxK) (st : OSWitness.Machine.RunStep), OSWitness.Standard.SealStep.PathOf (fun _ _ (_ : Unit) _ => Callee plan E s → W code never) k st.pre [st] [k, k] [()] k st.post",
+                               "fun _ _ _ _ _ => .cons rfl (fun _ => w) (.nil _ _)", [True]),
     # Honest: a run is promised, not assumed.
+    "a promised path": ("", ALL + "∀ (main : Nat) (k : OSWitness.Linux.LinuxK), ∃ xs ks os t, OSWitness.Standard.SealStep.PathOf (cycleEdge main) k s xs ks os k t",
+                        "fun _ _ s _ k => ⟨[], [k], [], s, .nil k s⟩", []),
     "a promised run": ("", ALL + "W code never ∧ (E.Safe → ∃ (n : Nat) (t : State), n = 0 ∧ Run E n s t)", "fun _ E s => ⟨w, fun _ => ⟨0, s, rfl, Run.refl E s⟩⟩", []),
     "a promised run behind names": ("def Goes (E : Env) (s : State) (n : Nat) : Prop := ∃ t, Run E n s t\nstructure Both (f : Claim.Code) (E : Env) (s : State) : Prop where\n"
                                     "  claim : W f never\n  goes : ∀ b : Bool, if b then Goes E s 0 else ∃ n, Goes E s n\n", ALL + "Both code E s",

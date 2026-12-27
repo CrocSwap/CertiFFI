@@ -509,8 +509,9 @@ def ownAssumptions (env : Kernel.Environment) (new : Std.HashMap Name ConstantIn
       else match env.find? h with
       | some (.defnInfo d) => todo := todo.push ((d.value.instantiateLevelParams d.levelParams us).beta args)
       | some (.inductInfo d) =>
-        -- An index, such as a side of `=`, says something that no field shows. Then each argument counts: `a = b` has only `b` as an index.
-        if d.numIndices > 0 then premises := args
+        -- An index, such as the right side of `=`, says something that no field shows, and so does what a constructor puts there: for
+        -- `a = b` this is `a`. A parameter needs no line of its own: it says only what the fields and these two places show.
+        premises := args.extract d.numParams args.size
         for c in d.ctors do
           let some ci := env.find? c | fail s!"{c} is missing"
           let mut field := ci.type.instantiateLevelParams ci.levelParams us
@@ -521,7 +522,7 @@ def ownAssumptions (env : Kernel.Environment) (new : Std.HashMap Name ConstantIn
             lctx := lctx.mkLocalDecl x field.bindingName! field.bindingDomain! field.bindingInfo!
             todo := todo.push field.bindingDomain!
             field := field.bindingBody!.instantiate1 (.fvar x)
-          if d.numIndices > 0 then premises := premises ++ field.getAppArgs          -- what the constructor says about the indices
+          premises := premises ++ field.getAppArgs.extract d.numParams field.getAppNumArgs
       | some (.recInfo r) =>
         let some e' := (Kernel.whnf (.ofKernelEnv env) lctx e).toOption | fail s!"the kernel can't open the statement of {what}"
         if e'.getAppFn.isConstOf h then
