@@ -1,12 +1,16 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import IsaWitness.Release.Export.TwoRunSimdSteps
 public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.CodeImageDefs
+public import IsaWitness.Release.Export.TwoRunSimdBank
+public import CertiFFI.Card.Walk.VecOp
 public import CertiFFI.Card.Walk.Branch
 public import CertiFFI.Card.Walk.Mrs
 public import CertiFFI.Card.Walk.Csel
 public import CertiFFI.Card.Walk.PairStore
 public import CertiFFI.Card.Walk.Read
 
+open IsaWitness.Std.Cycle (plainForm)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Walk.Listing
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Forms.Impl.Forms
@@ -143,6 +147,15 @@ inductive Op where
   | strbPre : LoadStore.StrbImmPre.Fields → Op
   | strhPre : LoadStore.StrhImmPre.Fields → Op
   | strhPost : LoadStore.StrhImmPost.Fields → Op
+  | ldpV : SimdFpPair.LdpOffset.Fields → Op
+  | ldpVPost : SimdFpPair.LdpPost.Fields → Op
+  | stpV : SimdFpPair.StpOffset.Fields → Op
+  | ldrVPost : SimdFpImmediate.LdrPost.Fields → Op
+  | strVPost : SimdFpImmediate.StrPost.Fields → Op
+  | strVReg : SimdFpRegister.Str.Fields → Op
+  | vec : VecOp → Op
+  /-- Any vector or floating-point instruction that only works on registers and flags, by its word, see `registerOnly`. -/
+  | plain : BitVec 32 → Op
 
 def Op.form : Op → Form
   | .ldp _ => LoadStore.LdpOffset.form
@@ -273,6 +286,14 @@ def Op.form : Op → Form
   | .strbPre _ => LoadStore.StrbImmPre.form
   | .strhPre _ => LoadStore.StrhImmPre.form
   | .strhPost _ => LoadStore.StrhImmPost.form
+  | .ldpV _ => SimdFpPair.LdpOffset.form
+  | .ldpVPost _ => SimdFpPair.LdpPost.form
+  | .stpV _ => SimdFpPair.StpOffset.form
+  | .ldrVPost _ => SimdFpImmediate.LdrPost.form
+  | .strVPost _ => SimdFpImmediate.StrPost.form
+  | .strVReg _ => SimdFpRegister.Str.form
+  | .vec x => x.form
+  | .plain w => plainForm w
 
 def Op.encode : Op → BitVec 32
   | .ldp x => LoadStore.LdpOffset.encode x
@@ -401,6 +422,14 @@ def Op.encode : Op → BitVec 32
   | .strbPre x => LoadStore.StrbImmPre.encode x
   | .strhPre x => LoadStore.StrhImmPre.encode x
   | .strhPost x => LoadStore.StrhImmPost.encode x
+  | .ldpV x => SimdFpPair.LdpOffset.encode x
+  | .ldpVPost x => SimdFpPair.LdpPost.encode x
+  | .stpV x => SimdFpPair.StpOffset.encode x
+  | .ldrVPost x => SimdFpImmediate.LdrPost.encode x
+  | .strVPost x => SimdFpImmediate.StrPost.encode x
+  | .strVReg x => SimdFpRegister.Str.encode x
+  | .vec x => x.encode
+  | .plain w => w
 
 /-- Instructions whose form can ask for a second decoding: no-retry is proved for the single word, not for the form. -/
 def Op.single : Op → Bool

@@ -444,7 +444,9 @@ def Overlap (f : Code) (ptr src bound kept : Nat) (steps : List (BitVec (4 * 8))
         (value xs (StoreLoop.selectors (memory s) (arg 64 s ptr) (arg 64 s src) xs.length))
 
 /-- The alignment that an instruction needs for its access, in bytes. An instruction without a data
-access has 1, and so has an access to one byte. A pair that is stored with a new stack pointer has 16.
+access has 1, and so has an access to one byte. A pair that is stored with a new stack pointer has 16. An
+access of a vector register has 1. The machine here allows it at any byte address, because alignment checking is
+off, and the record then says nothing about the alignment of that access.
 Every instruction of `Listing.Op` is named, so a new one needs a decision here. -/
 def align : Listing.Op → Nat
   | .stpPre _ => 16
@@ -458,6 +460,9 @@ def align : Listing.Op → Nat
   | .ldrhU _ | .ldrhPost _ | .ldrhReg _ | .ldrshU _ | .ldrshPost _ | .ldrshReg _ | .ldursh _ | .ldurh _ | .strhU _ | .strhReg _
   | .sturh _ | .ldrhPre _ | .strhPre _ | .strhPost _
       => 2
+  -- Vector registers. All but `.plain` have an access.
+  | .ldpV _ | .ldpVPost _ | .stpV _ | .ldrVPost _ | .strVPost _ | .strVReg _
+  | .vec _ | .plain _ => 1
   -- One byte.
   | .ldrbU _ | .strbU _ | .ldrbPost _ | .strbPost _ | .ldrbReg _ | .ldrsbReg _ | .strbReg _ | .ldrsbU _
   | .ldursb _ | .ldurb _ | .ldrsbPost _ | .sturb _ | .ldrbPre _ | .strbPre _ => 1

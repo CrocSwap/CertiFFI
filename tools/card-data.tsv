@@ -1190,6 +1190,7 @@ IsaWitness.Forms.Impl.Forms.ScalarFP.trapProgram	IsaWitness.Forms.Common.Data1
 IsaWitness.Forms.Impl.Forms.SimdFpImmediate.LdrPost.data	IsaWitness.Forms.SimdFpImmediate.Table0
 IsaWitness.Forms.Impl.Forms.SimdFpImmediate.LdrPre.data	IsaWitness.Forms.SimdFpImmediate.Table0
 IsaWitness.Forms.Impl.Forms.SimdFpImmediate.Ldur.data	IsaWitness.Forms.SimdFpImmediate.Table0
+IsaWitness.Forms.Impl.Forms.SimdFpImmediate.Ldur.program	IsaWitness.Forms.SimdFpImmediate.Data
 IsaWitness.Forms.Impl.Forms.SimdFpImmediate.StrPost.data	IsaWitness.Forms.SimdFpImmediate.Table0
 IsaWitness.Forms.Impl.Forms.SimdFpImmediate.StrPre.data	IsaWitness.Forms.SimdFpImmediate.Table0
 IsaWitness.Forms.Impl.Forms.SimdFpImmediate.Stur.data	IsaWitness.Forms.SimdFpImmediate.Table0
@@ -2221,6 +2222,9 @@ IsaWitness.Release.Export.SvebEnvRebuild.SamePend	IsaWitness.Release.Export.Sveb
 IsaWitness.Release.Export.SvebM1b.PlannedReadPost	IsaWitness.Release.Export.SvebLdpReadDefs
 IsaWitness.Release.Export.SvebM1b.writesOkL	IsaWitness.Release.Export.SvebBtypeEndDefs
 IsaWitness.Release.Export.SvebM1b.writesOkL.match_1	IsaWitness.Release.Export.SvebBtypeEndDefs
+IsaWitness.Release.Export.TwoRunSimdSteps.Bank	IsaWitness.Release.Export.TwoRunSimdSteps
+IsaWitness.Release.Export.TwoRunSimdSteps.bank	IsaWitness.Release.Export.TwoRunSimdSteps
+IsaWitness.Release.Export.TwoRunSimdSteps.controls	IsaWitness.Release.Export.TwoRunSimdSteps
 IsaWitness.Release.Export.Walk.AtExec	IsaWitness.Release.Export.Walk.Straight
 IsaWitness.Release.Export.Walk.candidates	IsaWitness.Release.Export.Walk.Checks
 IsaWitness.Release.Export.Walk.pathCalls	IsaWitness.Release.Export.Walk.CallFrames
@@ -2244,6 +2248,7 @@ IsaWitness.Release.TwoRun.QuietChoicePair	IsaWitness.Release.TwoRun.CycleMidDefs
 IsaWitness.Release.TwoRun.RetWord.RetFrame	IsaWitness.Release.TwoRun.RetWordDefs
 IsaWitness.Release.TwoRun.RetWord.RetStepInv	IsaWitness.Release.TwoRun.RetWordDefs
 IsaWitness.Release.TwoRun.SFetchPairAt	IsaWitness.Release.TwoRun.CycleFetchAtDefs
+IsaWitness.Release.TwoRun.Simd.writeEnd	IsaWitness.Release.TwoRun.Simd.AccessDefs
 IsaWitness.Release.TwoRun.TpiChoicePair	IsaWitness.Release.TwoRun.CyclePrologueDefs
 IsaWitness.Release.TwoRun.addWritesB	IsaWitness.Release.TwoRun.BranchFrameDefs
 IsaWitness.Release.TwoRun.andWritesB	IsaWitness.Release.TwoRun.BranchFrameDefs
@@ -2333,6 +2338,8 @@ IsaWitness.Std.Cycle.classifyAbove.match_3	IsaWitness.Cycle.Interface.Outcome
 IsaWitness.Std.Cycle.interruptEntryFp	IsaWitness.Cycle.Interface.Outcome
 IsaWitness.Std.Cycle.machineTop	IsaWitness.Cycle.Interface.MachinePrimitives
 IsaWitness.Std.Cycle.matchesForm	IsaWitness.Base.Interface.Classify
+IsaWitness.Std.Cycle.plainForm	IsaWitness.Release.TwoRun.Simd.PlainForm
+IsaWitness.Std.Cycle.registerOnly	IsaWitness.Release.TwoRun.Simd.PlainForm
 IsaWitness.Std.Debug.CycleEnd.PmeOff	IsaWitness.ModelIface.Step.Agreement.CycleEnd.KitDefs
 IsaWitness.Std.Debug.CycleEnd.configReads	IsaWitness.ModelIface.Step.Agreement.CycleEnd.KitDefs
 IsaWitness.Std.DebugCountOk	IsaWitness.Base.Interface.Readiness
@@ -2466,6 +2473,14 @@ IsaWitness.Std.Release.Boundary.cycleSvcWord.match_1	IsaWitness.Cycle.Interface.
 IsaWitness.Std.Release.WordFetch357S	IsaWitness.Cycle.Interface.StateFacts
 IsaWitness.Std.Release.WordOK357S	IsaWitness.Cycle.Interface.StateFacts
 IsaWitness.Std.Release.flatWordAt	IsaWitness.Cycle.Interface.StateFacts
+IsaWitness.Std.Simd.Enabled	IsaWitness.Release.TwoRun.Simd.SimdBank
+IsaWitness.Std.Simd.KeepsControls	IsaWitness.Release.Export.TwoRunSimdControls
+IsaWitness.Std.Simd.ReadElement	IsaWitness.Release.Export.TwoRunSimdRead
+IsaWitness.Std.Simd.checkControls	IsaWitness.Release.Export.TwoRunSimdControls
+IsaWitness.Std.Simd.lane	IsaWitness.Release.TwoRun.Simd.SimdBank
+IsaWitness.Std.Simd.put	IsaWitness.Release.TwoRun.Simd.SimdBank
+IsaWitness.Std.Simd.read	IsaWitness.Release.TwoRun.Simd.SimdBank
+IsaWitness.Std.Simd.writeBase	IsaWitness.Release.Export.TwoRunSimdPrefix
 IsaWitness.Std.SimdAccess.afterEL2Query	IsaWitness.ModelIface.Core.Interface.ModelDefs.Model.SimdAccess.Defs
 IsaWitness.Std.SimdAccess.checkCptr	IsaWitness.ModelIface.Core.Interface.ModelDefs.Model.SimdAccess.Defs
 IsaWitness.Std.SimdAccess.checkStreaming	IsaWitness.ModelIface.Core.Interface.ModelDefs.Model.SimdAccess.Defs

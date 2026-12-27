@@ -55,7 +55,62 @@ def indexedByte (rn rm rt : BitVec 5) (opt : BitVec 3) (scale : BitVec 1)
     .memory ⟨rn,0,1,write,some (.extended rm opt 0)⟩
   else .unsupported
 
+def Shape.vectorPair (opc : BitVec 2) (rn : BitVec 5) (imm : BitVec 7)
+    (post write : Bool) : Shape :=
+  match SimdFpPair.pairSize opc with
+  | none => .unsupported
+  | some sz =>
+    .memory ⟨rn, if post then 0 else SimdFpPair.pairOffset sz imm,
+      2 * sz.transfer.bytes, write, none⟩
+
+def Shape.vectorPost (high : BitVec 1) (size : BitVec 2) (rn : BitVec 5)
+    (write : Bool) : Shape :=
+  match SimdFpUnsigned.transferSize high size with
+  | none => .unsupported
+  | some sz => .memory ⟨rn,0,sz.bytes,write,none⟩
+
+/-- A vector access at a fixed distance: `imm` bytes from the base register, or at the base register itself with `post`. -/
+def Shape.vectorAt (high : BitVec 1) (size : BitVec 2) (rn : BitVec 5) (off : IsaWitness.Forms.Impl.LdstKit.VectorTransferSize → BitVec 64)
+    (write : Bool) : Shape :=
+  match SimdFpUnsigned.transferSize high size with
+  | none => .unsupported
+  | some sz => .memory ⟨rn, off sz, sz.bytes, write, none⟩
+
+open Sail ArmFull ArmFull.Functions in
+def vecShape : Listing.VecOp → Shape
+  | .ldrU x => Shape.vectorAt x.high x.size x.rn (SimdFpUnsigned.offset · x.imm) false
+  | .strU x => Shape.vectorAt x.high x.size x.rn (SimdFpUnsigned.offset · x.imm) true
+  | .ldur x => Shape.vectorAt x.high x.size x.rn (fun _ => sign_extend x.imm 64) false
+  | .stur x => Shape.vectorAt x.high x.size x.rn (fun _ => sign_extend x.imm 64) true
+  | .ldrPre x => Shape.vectorAt x.high x.size x.rn (fun _ => sign_extend x.imm 64) false
+  | .strPre x => Shape.vectorAt x.high x.size x.rn (fun _ => sign_extend x.imm 64) true
+  | .ldrReg x =>
+    if SimdFpRegister.optionInvalid x.optionBits then .unsupported else
+    match SimdFpUnsigned.transferSize x.high x.size with
+    | none => .unsupported
+    | some sz => .memory ⟨x.rn,0,sz.bytes,false,some (.extended x.rm x.optionBits
+        (IsaWitness.Forms.Impl.LdstKit.registerShift sz (x.scaleBit == 1#1)))⟩
+  | .ldpPre x => if SimdFpPair.duplicates x.rt x.rt2 then .unsupported else Shape.vectorPair x.opc x.rn x.imm false false
+  | .stpPre x => Shape.vectorPair x.opc x.rn x.imm false true
+  | .stpPost x => Shape.vectorPair x.opc x.rn x.imm true true
+
 def shape : Listing.Op → Shape
+  | .vec x => vecShape x
+  -- The kind follows from the word alone. A load or a branch written as `.plain` is unsupported.
+  | .plain w => if (IsaWitness.Std.Cycle.classifyForm w).any IsaWitness.Std.Cycle.registerOnly then .noData else .unsupported
+  | .ldpV x => if SimdFpPair.duplicates x.rt x.rt2 then .unsupported
+      else Shape.vectorPair x.opc x.rn x.imm false false
+  | .ldpVPost x => if SimdFpPair.duplicates x.rt x.rt2 then .unsupported
+      else Shape.vectorPair x.opc x.rn x.imm true false
+  | .stpV x => Shape.vectorPair x.opc x.rn x.imm false true
+  | .ldrVPost x => Shape.vectorPost x.high x.size x.rn false
+  | .strVPost x => Shape.vectorPost x.high x.size x.rn true
+  | .strVReg x =>
+    if SimdFpRegister.optionInvalid x.optionBits then .unsupported else
+    match SimdFpUnsigned.transferSize x.high x.size with
+    | none => .unsupported
+    | some sz => .memory ⟨x.rn,0,sz.bytes,true,some (.extended x.rm x.optionBits
+        (IsaWitness.Forms.Impl.LdstKit.registerShift sz (x.scaleBit == 1#1)))⟩
   | .ldrhReg x => .memory ⟨x.Rn,0,
       IsaWitness.Forms.Impl.LdstKit.dbytes (LoadStore.LdrhReg.dsz x),false,some (.extended x.Rm x.opt (LoadStore.LdrhReg.shiftOf x))⟩
   | .ldrsbReg x => .memory ⟨x.Rn,0,
