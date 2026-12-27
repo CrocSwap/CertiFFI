@@ -47,11 +47,11 @@ theorem signing : Pac.Signing (seeReset start).regs := by
   · decide +kernel
   · decide +kernel
   · decide +kernel
-  · unfold Pac.NotTrapped; decide +kernel
+  · unfold IsaWitness.ModelIface.Step.Pac.NotTrapped; decide +kernel
 
 /-- The kernel's switch for signing is on. -/
-theorem on : Pac.switchedOn (seeReset start).regs = true := by
-  rw [still]; unfold Pac.switchedOn; decide +kernel
+theorem on : IsaWitness.ModelIface.Step.Pac.switchedOn (seeReset start).regs = true := by
+  rw [still]; unfold IsaWitness.ModelIface.Step.Pac.switchedOn; decide +kernel
 
 theorem top : Pac.topBit start = 48 := by
   unfold Pac.topBit
