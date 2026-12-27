@@ -5,15 +5,15 @@ public import CertiFFI.Programs.Signer.Function.Runtime.Defs.SealLauncher
 public import CertiFFI.Programs.Signer.Function.Runtime.Proofs.SignerProcessFrame
 public import OSWitness.Standard.Covered
 
-/-! For 51 system calls our Linux rules don't say everything that Linux does (`uncoveredCalls`). The record of a run may
-end at such a call as "not covered".
+/-! For some system calls our Linux rules don't say everything that Linux does (`uncoveredCalls`). The record of a run
+may end at such a call as "not covered".
 
 * The code of the comparison and of the signing function has no instruction that calls the kernel (`comparison`,
   `signing`). So neither function makes a system call itself.
-* While the program is sealed, its filter kills the process at each of the 51 calls. So no event there ends as "not
+* While the program is sealed, its filter kills the process at each of these calls. So no event there ends as "not
   covered" (`sealed_event`).
 
-Not shown here: that the program makes none of the 51 calls between its start and the seal. -/
+Not shown here: that the program makes none of these calls between its start and the seal. -/
 @[expose] public section
 namespace CertiFFI.Programs.Signer.Function.Card.SystemCalls
 open CertiFFI.Programs.Signer.Runtime CertiFFI.Programs.Signer.Runtime.EntryCard
