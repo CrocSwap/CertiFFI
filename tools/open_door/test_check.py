@@ -147,7 +147,8 @@ class CheckTests(unittest.TestCase):
                      "def x := «a»run_cmd y", "def x := 1..attribute [init] y", "def x := y@[init] def z", "def x := é.run_cmd y",
                      # Nor behind it.
                      "run_cmd.. y", "run_cmdΣ y", "run_cmd«y»", "def x := by exact Lean.ofReduceBool y", "theorem x : True := trivial .run_cmd y", "def x := y ?run_cmd z", "/- x -/run_cmd y",
-                     "def y : Nat := p.1run_cmd z", "def y : Nat := p.2.1run_cmd z", "def y := (3, 4).1run_cmd z", "def y := 'a'run_cmd z", "def y := Type 1run_cmd z",
+                     "def y : Nat := p.1run_cmd z", "def y : Nat := p.1simproc cheat (f _) := z", "def y : Nat := p.1run_cmdΣparser",
+                     "def y : Nat := p.1declare_config_elab elabConf Conf", "attribute\u00a0[simp] x", "def y : Nat := p.2.1run_cmd z", "def y := (3, 4).1run_cmd z", "def y := 'a'run_cmd z", "def y := Type 1run_cmd z",
                      "def y := !run_cmd z", "def y := #run_cmd z", "@[env_linter] def x",
                      "test_extern x", "register_sym_simp x where", "register_option x : Nat := y", "declare_config_elab_legacy x y", 'binder_predicate x " ≻ " y => z'):
             proof.write_text(f"theorem x : True := trivial\n{word}\n")
