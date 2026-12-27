@@ -4,4 +4,3 @@ module	CertiFFI.Card.Entry	calls, returns and whole runs of a function
 module	CertiFFI.Card.Interrupt	whole interrupted runs
 module	CertiFFI.Card.Runtime	contracts of functions
 module	CertiFFI.Card.Walk	walks over code: whole runs
-moves	CertiFFI.Card.Walk.Ready	one cycle: the conditions at its start; goes to IsaWitness next
