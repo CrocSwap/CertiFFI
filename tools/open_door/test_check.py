@@ -424,7 +424,8 @@ class CallTests(unittest.TestCase):
             (self.dir / "OpenDoor" / fn).mkdir(parents=True, exist_ok=True)
             for part in check.PARTS:
                 (self.dir / "OpenDoor" / fn / f"{part}.lean").write_text("-- nothing\n")
-            (self.dir / "OpenDoor" / f"{fn}.lean").write_text(check.written(elf, fn)[0])
+            with contextlib.suppress(SystemExit):       # no listing for an instruction without a name
+                (self.dir / "OpenDoor" / f"{fn}.lean").write_text(check.written(elf, fn)[0])
         self.argv = ["check", "--elf", str(elf), "--function", name, "--dir", str(self.dir), "--lean", "lean", *options]
         out, said = io.StringIO(), None
         with mock.patch.object(check, "run", side_effect=lambda *a: (0, json.dumps(answer)) if "--run" in a[0] else (0, "")) as run, \
@@ -446,6 +447,58 @@ class CallTests(unittest.TestCase):
             except SystemExit as stop:
                 said = str(stop)
         return said or out.getvalue(), run
+
+    MRS, CLZ, ADRP, B = 0xD53BD040, 0xDAC01000, 0x90000000, 0x14000000     # mrs x0, tpidr_el0; clz x0, x0; adrp x0, .; b .
+    CBZ2 = 0xB4000040                                                      # cbz x0, two instructions on
+
+    def with_premise(self, functions, *options, recorded=(True,), of="f"):
+        """check of `f` with a statement that has a premise about a run for each of `recorded`."""
+        own = [{"theorem": f"OpenDoor.{of}.result", "premise": f"Callee {i}", "recorded": r} for i, r in enumerate(recorded)]
+        return self.judged(functions, "f", options, {"claim": "", "statement": "S", "example": "E", "definitions": [], "axioms": [], "replayed": 1,
+                                                     "assumed": [], "callees": [], "example_name": "OpenDoor.f.Example.runs", "own": own})[0]
+
+    def test_an_assumption_in_an_own_definition_is_conditional(self):
+        f = (("bl", "g"), RET)
+        for g in ((ADD, RET), (self.CLZ, RET), (self.ADRP, RET), (self.CBZ2, self.MRS, RET)):      # a missing step, an address, another way
+            with self.subTest(g=g):
+                said = self.with_premise({"g": g, "f": f})
+                self.assertIn("\nCHECKED, CONDITIONAL on an assumption in its own statement, NOT A PASS. Nobody has proved this assumption. If it is false, "
+                              "this result says NOTHING.\n", said)
+                self.assertIn("\nASSUMED, NOT PROVED: Callee 0\n", said)
+                self.assertNotIn("CHECKED, NOT A PASS", said)
+                self.assertNotIn("ATTENTION", said)
+                self.assertIn("What the statement says is shown only if the assumptions above hold", said)
+        self.assertIn("CONDITIONAL on assumptions in its own statement, NOT A PASS. Nobody has proved these assumptions. If one of them is false",
+                      self.with_premise({"g": (ADD, RET), "f": f}, recorded=(True, False)))
+        self.assertIn("\nCHECKED, NOT A PASS: a new kernel accepts", self.with_premise({"g": (self.MRS, RET), "f": f}, recorded=()))
+
+    def test_an_assumption_that_cannot_be_true_is_refused(self):
+        f, word = (("bl", "g"), RET), 0xD4000001
+        for more, why in (({"g": (self.MRS, RET)}, "instruction 0 of g is a system instruction (mrs), and every way through g meets it"),
+                          ({"g": (self.CBZ2, self.MRS, self.MRS, RET)}, "instruction 1 of g is a system instruction (mrs), and every way through g meets this one or another"),
+                          ({"g": (ADD, word, RET)}, "instruction 1 of g is 0xd4000001, for which the library has no name, and every way through g meets it"),
+                          ({"h": (self.MRS, RET), "g": (ADD, ("bl", "h"), RET)}, "instruction 1 of g calls h, and instruction 0 of h is a system instruction (mrs)"),
+                          ({"g": (ADD, self.B)}, "no way through g leads to a return")):
+            with self.subTest(why=why):
+                said = self.with_premise(more | {"f": f})
+                self.assertTrue(said.startswith("NOT CHECKED: OpenDoor.f.result assumes a run (`Recorded`) of code that this check has not compared. No function that f calls "
+                                                "can come back in such a run. g, called at instruction 0: "), said)
+                self.assertIn(why, said)
+                self.assertTrue(said.endswith(" If the assumption is about g, it is false for this program file, and a theorem with a false assumption says nothing."), said)
+        said = self.with_premise({"g": (self.MRS, RET), "k": (ADD, self.B), "f": (("bl", "g"), ("bl", "k"), RET)})
+        self.assertIn("every way through g meets it. k, called at instruction 1: no way through k leads to a return. If the assumption is about one of them, ", said)
+        # A run that is not recorded can hold a system instruction, and another function may be the one that the premise means.
+        self.assertIn("CHECKED, CONDITIONAL", self.with_premise({"g": (self.MRS, RET), "f": f}, recorded=(False,)))
+        said = self.with_premise({"g": (self.MRS, RET), "k": (ADD, RET), "f": (("bl", "g"), ("bl", "k"), RET)})
+        self.assertIn("CHECKED, CONDITIONAL", said)
+        self.assertIn("\nATTENTION: g, called at instruction 0, can't come back in such a run (`Recorded`): instruction 0 of g is a system instruction (mrs)", said)
+        self.assertIn("CHECKED, CONDITIONAL", self.with_premise({"g": (self.MRS, RET), "f": (("bl", "g"), 0xD63F0100, RET)}))      # blr x8
+
+    def test_an_assumption_beside_a_proved_callee_is_conditional(self):
+        said = self.with_premise({"g": (ADD, RET), "f": (("bl", "g"), RET)}, "--callee", "g", of="g")
+        self.assertIn("\nCHECKED, CONDITIONAL on an assumption in its own statement, NOT A PASS.", said)
+        self.assertIn("ASSUMED, NOT PROVED: Callee 0\n  This stands in OpenDoor.g.result.", said)
+        self.assertNotIn("CHECKED, NOT A PASS", said)
 
     def test_check_compiles_callees_first_and_passes_them_to_judge(self):
         functions = {"g": (ADD, RET), "f": (ADD, ("bl", "g"), RET)}

@@ -404,6 +404,67 @@ def libraryShape (env : Kernel.Environment) (new : Std.HashMap Name ConstantInfo
   let machine := own.filter fun p => (p.containsFVar vars[0]!.fvarId! || p.containsFVar vars[1]!.fvarId!) && !found.any fun (_, _, _, about) => about.contains p
   return { lctx, found, machine }
 
+/-- The relation of the library for a run in which every instruction is a named one with an allowed shape. -/
+def recordedRun : Name := `CertiFFI.Card.Entry.Recorded
+
+/-- The premises that assume what some code does: each speaks of a step of the machine. The statement is opened by the kernel, so
+a premise is found behind definitions, inside a claim of the library, for example in its `allowed`, in a part of an `∧`, `∨` or `∃`,
+and in a structure of the user. `true` beside it: it speaks of a recorded run. What a statement promises is no premise. -/
+def ownAssumptions (env : Kernel.Environment) (new : Std.HashMap Name ConstantInfo) (stmt : Expr) (what : Name) :
+    IO (LocalContext × Array (Expr × Bool)) := do
+  for n in recordedRun :: machineStep do
+    unless (env.find? n).isSome && !new.contains n do fail s!"the library has no {n}"
+  let mut lctx : LocalContext := {}
+  let mut found : Array (Expr × Bool) := #[]
+  let mut clean : NameSet := {}
+  let mut opened : NameSet := {}
+  let mut todo : Array Expr := #[stmt]
+  let mut i := 0
+  while !todo.isEmpty do
+    i := i + 1
+    if i > 20000 then fail s!"the statement of {what} is too long for this check to find its premises"
+    let some e := (Kernel.whnf (.ofKernelEnv env) lctx todo.back!).toOption | fail s!"the kernel can't open the statement of {what}"
+    todo := todo.pop
+    let mut premises : Array Expr := #[]
+    match e with
+    | .forallE n d b bi | .lam n d b bi =>
+      let x : FVarId := ⟨.num `own i⟩
+      if e.isForall then premises := #[d]
+      let shownName := if lctx.any (·.userName == n) then n.appendAfter s!"_{i}" else n
+      lctx := lctx.mkLocalDecl x shownName d bi
+      todo := todo.push (b.instantiate1 (.fvar x))
+    | _ =>
+      let args := e.getAppArgs
+      match e.getAppFn.constName? with
+      | some ``Iff | some ``Eq | some ``HEq => premises := args      -- each side can stand for a premise of the other
+      | some ``ite | some ``dite => premises := args.extract 1 2; todo := todo ++ args.extract 3 5
+      | some h =>
+        if let (true, some (.inductInfo d)) := (new.contains h && !opened.contains h, env.find? h) then
+          opened := opened.insert h
+          for c in d.ctors do
+            let some ci := env.find? c | continue
+            let mut field := ci.type.instantiateLevelParams ci.levelParams e.getAppFn.constLevels!
+            let mut k := 0
+            while field.isForall do
+              i := i + 1
+              if h : k < min d.numParams args.size then field := field.bindingBody!.instantiate1 (args[k]'(by omega))
+              else
+                let x : FVarId := ⟨.num `own i⟩
+                lctx := lctx.mkLocalDecl x field.bindingName! field.bindingDomain! field.bindingInfo!
+                todo := todo.push field.bindingDomain!
+                field := field.bindingBody!.instantiate1 (.fvar x)
+              k := k + 1
+        else
+          -- For example ∧, ∨, ∃, or a case distinction that the kernel can't decide.
+          for a in args do
+            if (reaches env machineStep.contains a clean).1.isSome then todo := todo.push a
+      | none => pure ()
+    for d in premises do
+      let (bad, seen) := reaches env machineStep.contains d clean
+      if bad.isNone then clean := seen
+      else if !found.any (·.1 == d) then found := found.push (d, (reaches env (· == recordedRun) d).1.isSome)
+  return (lctx, found)
+
 unsafe def judge (name : String) (dir : System.FilePath) (address : Nat) (words widths : List Nat)
     (callees : List Callee) (library' : List Assumption := []) (followed : List Followed := []) : IO Json := do
   let ns := `OpenDoor ++ Name.mkSimple name
@@ -634,12 +695,19 @@ unsafe def judge (name : String) (dir : System.FilePath) (address : Nat) (words 
   let shownCallees ← calleeStatements.mapM fun (n, ty) => do
     return Json.mkObj [("theorem", toJson n.toString), ("statement", toJson (← shown full ty))]
   let shownAssumed ← assumed.mapM (shown full)
+  -- With --library `libraryShape` has refused every other premise about a run. The premises in `assumed` are printed already.
+  let mut shownOwn := #[]
+  if library'.isEmpty then
+    for (n, stmt) in #[(result.name, if callees.isEmpty then result.type else body)] ++ calleeStatements do
+      let (lctx, own) ← ownAssumptions env new stmt n
+      for (d, recorded) in own do
+        shownOwn := shownOwn.push (Json.mkObj [("theorem", toJson n.toString), ("premise", toJson (← shown full d lctx)), ("recorded", toJson recorded)])
   let shownLibrary ← part.found.mapM fun ((c, a, sites), d, room, about) => do
     return Json.mkObj [("contract", toJson c), ("address", toJson a), ("sites", toJson sites), ("premise", toJson (← shown full d part.lctx)),
       ("room", toJson (← shown full room part.lctx)), ("about_room", toJson (← about.mapM (shown full · part.lctx)))]
   let functions := (name, address, true) :: callees.map fun c => (c.1, c.2.1, c.2.2.2.2)
   return .mkObj [("claim", toJson claim), ("statement", toJson (← shown full result.type)), ("example", toJson (← shown full shownEx.type)),
-    ("example_name", toJson shownEx.name.toString), ("assumed", toJson shownAssumed), ("can_hold", toJson canHold), ("library", toJson shownLibrary),
+    ("example_name", toJson shownEx.name.toString), ("assumed", toJson shownAssumed), ("own", toJson shownOwn), ("can_hold", toJson canHold), ("library", toJson shownLibrary),
     ("machine", toJson (← part.machine.mapM (shown full · part.lctx))),
     ("callees", toJson shownCallees),
     ("compared", toJson (functions.map fun (n, a, p) => Json.mkObj [("function", toJson n), ("address", toJson a),

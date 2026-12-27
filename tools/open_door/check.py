@@ -370,6 +370,66 @@ def follow(elf, assumed, given, never=()):
     return found
 
 
+def no_way_back(elf, fn, path=()):
+    """Why no recorded run of the library can go into `fn` and come back, or None if this check sees no reason. `Recorded` asks of each
+    instruction that runs that the library has a name for it and that it is no system instruction (Retired.lean). Only such an
+    instruction on every way counts here, not one for which only a ready step is missing, for example clz."""
+    try:
+        report, _ = listing.describe(elf, fn)
+    except ValueError:
+        return None
+    rows, stops, leaves = report["instructions"], {}, set()
+    for row in rows:
+        if row["op"] is None or row["op"] in SYSTEM:
+            stops[row["index"]] = f"instruction {row['index']} of {fn} is " + (f"a system instruction ({row['op']})" if row["op"] else
+                                                                               f"{int(row['word'], 16):#010x}, for which the library has no name")
+        elif row["op"] in ("ret", "br"):
+            leaves.add(row["index"])
+    for call in report["calls"]:
+        inner = no_way_back(elf, call["names"][0], (*path, fn)) if call["names"] and call["names"][0] not in (*path, fn) else None
+        if inner:
+            stops[call["index"]] = f"instruction {call['index']} of {fn} calls {call['names'][0]}, and {inner}"
+        elif call["tail"]:
+            leaves.add(call["index"])
+    met, seen, ways = [], set(), [0]
+    while ways:
+        if (i := ways.pop()) in seen:
+            continue
+        seen.add(i)
+        if i in stops:
+            met.append(i)
+        elif i in leaves or not 0 <= i < len(rows):       # Nobody can see here what runs behind the last instruction.
+            return None
+        else:
+            ways += [i + 1] if rows[i]["op"] in ("bl", "blr") else rows[i]["next"]
+    if not met:
+        return f"no way through {fn} leads to a return"
+    return stops[min(met)] + (f", and every way through {fn} meets it" if len(met) == 1 else f", and every way through {fn} meets this one or another such instruction")
+
+
+def own_assumptions(elf, name, found, gone, never, registers):
+    """The lines on premises of the statement that say what some code does. Stops if they can't be true for this program file."""
+    if not found:
+        return []
+    calls = {}
+    for (fn, i), (other, _) in sorted(gone.items()):
+        if other not in never:
+            calls.setdefault(other, []).append(f"{i}" if fn == name else f"{i} of {fn}")
+    stuck = {c: why for c in calls if (why := no_way_back(elf, c.split(" or ")[0]))}
+    if stuck and len(stuck) == len(calls) and not registers and any(x["recorded"] for x in found):
+        which = next(x["theorem"] for x in found if x["recorded"])
+        raise SystemExit(f"NOT CHECKED: {which} assumes a run (`Recorded`) of code that this check has not compared. No function that {name} calls can come "
+                         "back in such a run. " + " ".join(f"{c}, called at instruction {', '.join(calls[c])}: {why}." for c, why in stuck.items())
+                         + f" If the assumption is about {'one of them' if len(stuck) > 1 else next(iter(stuck))}, it is false for this program file, and a "
+                         "theorem with a false assumption says nothing.")
+    lines = [f"ASSUMED, NOT PROVED: {x['premise']}" + ("" if x["theorem"] == f"OpenDoor.{name}.result" else f"\n  This stands in {x['theorem']}.") for x in found]
+    lines.append("Such a premise says what some code does. This check has not compared that code with the program file. An example with other code in its place shows only that "
+                 "the premises can hold together, not that they hold for the code in this file. If you can prove the called function, give it with "
+                 "--callee. If one of the claims for --assumed fits, use that: then its code is compared.")
+    return lines + [f"ATTENTION: {c}, called at instruction {', '.join(calls[c])}, can't come back in such a run (`Recorded`): {why}. An assumption with `Recorded` "
+                    f"about {c} is false for this program file." for c, why in stuck.items()]
+
+
 def written(elf, name, loose=()):
     """What listing.py writes for this function, and the alignment of each access in it."""
     try:
@@ -485,6 +545,10 @@ def main():
     result = judge(command, folder, name, address, words, widths, callees, library, followed)
     if len(result.get("library", ())) != len(library):
         raise SystemExit("NOT CHECKED: the judging program did not answer for each function given with --library")
+    own = own_assumptions(opts.elf, name, result.get("own", []), gone, opts.never, through_registers(data, name))
+    several = len(result.get("own", [])) > 1
+    mine_too = f"{'assumptions' if several else 'an assumption'} in its own statement"
+    false = f"Nobody has proved {'these assumptions. If one of them' if several else 'this assumption. If it'} is false, this result says NOTHING."
     print(f"\nTHE STATEMENT, OpenDoor.{name}.result:\n{result['statement']}\n\nWHAT IT USES FROM THE FILES:")
     print("\n".join(result["definitions"]) or "none")
     for other in result.get("callees", []):
@@ -516,8 +580,9 @@ def main():
         for line in register_lines(data, [name]):
             print(line)
     elif not callees:
-        print(f"\nCHECKED, NOT A PASS: a new kernel accepts the proof of the statement above. Nobody has compared the statement "
-              f"with the request.\n{claim}\nThe statement names OpenDoor.{name}.code. The kernel has compared this code with the "
+        print((f"\nCHECKED, CONDITIONAL on {mine_too}, NOT A PASS. {false}\nA new kernel accepts the proof of the statement above, which rests on what "
+               "is assumed below." if own else "\nCHECKED, NOT A PASS: a new kernel accepts the proof of the statement above.")
+              + " Nobody has compared the statement with the request.\n" + "".join(x + "\n" for x in own) + f"{claim}\nThe statement names OpenDoor.{name}.code. The kernel has compared this code with the "
               f"{len(words)} instructions at {address:#x} that this script read from the program file, sha256 {hashlib.sha256(data).hexdigest()}.")
         for line in register_lines(data, [name]):
             print(line)
@@ -534,8 +599,14 @@ def main():
                   "Nobody has shown that the assumptions can be true.")
             for premise in result["assumed"]:
                 print(f"{'ASSUMED, shown in Example.can_hold' if result.get('can_hold') else 'ASSUMED, NOT PROVED'}: {premise}")
+            if own:
+                print(f"IT RESTS ALSO on {mine_too}. {false}")
+        elif own:
+            print(f"\nCHECKED, CONDITIONAL on {mine_too}, NOT A PASS. {false}\nA new kernel accepts the proof of the statement above, which rests on what is assumed below.")
         else:
             print("\nCHECKED, NOT A PASS: a new kernel accepts the proof of the statement above.")
+        if own:
+            print("\n".join(own))
         print(f"Nobody has compared the statement with the request.\n{claim}\nThe kernel has compared the code of these "
               f"functions with the program file, sha256 {hashlib.sha256(data).hexdigest()}:")
         for c, at, ws, _, p in [(name, address, words, widths, True), *callees]:
@@ -553,7 +624,7 @@ def main():
         print(f"Loads at any address: {', '.join(map(str, sorted(set(opts.any_address))))}. Nothing is said about the alignment of these accesses.")
     if opts.lean:
         print("With --lean, this script can't know whether the compiled library is up to date. If it is not, the result can rest on old parts of it.")
-    print("\n".join(limits(result["claim"], result.get("assumed") or library)))
+    print("\n".join(limits(result["claim"], result.get("assumed") or library or own)))
 
 
 if __name__ == "__main__":
