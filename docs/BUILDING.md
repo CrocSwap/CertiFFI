@@ -2,6 +2,17 @@
 
 The [README](../README.md) has the short version. This page covers the details.
 
+**Where you can build.** We build on an NVIDIA GB10 (DGX Spark). We have also built everything from nothing on two
+rented servers with Ubuntu 24.04, one with an Arm processor and one with an Intel processor. The Lean source files
+were the same there, byte for byte. We have not tried AMD, macOS or Windows.
+[OSWitness](https://github.com/CrocSwap/OSWitness) needs facts about our GB10. On another computer the build takes
+them from our records, so it says nothing about the computer it runs on. If you have a GB10 of your own, read
+[this](#read-this-first) first. All this is about building. Our three results are limited to the GB10,
+as described in [What is proved](WHAT-IS-PROVED.md#where-it-stands). A pass on your own function is not limited to the GB10, but it has its own [conditions on the
+processor and the system](MATRIX.md#what-a-pass-means-and-assumes). For example, it doesn't cover a program in a
+virtual machine, and most rented servers are virtual machines. You can build and run the tool there, but a pass doesn't
+speak about programs that run there. The second theorem, about interrupted runs, is again only for the GB10.
+
 ## Read this first
 
 CertiFFI builds [OSWitness](https://github.com/CrocSwap/OSWitness), which needs two facts about a machine: the ID
@@ -62,6 +73,10 @@ python3 tools/prebuild.py       # generates Lean files from those inputs, and ch
 lake build
 ```
 
+The last command, `lake build`, takes about an hour: in four runs on rented Arm servers with 16 cores (Neoverse-V2) and
+61 GB of memory it took 65 to 67 minutes. If you are an AI agent, start it in the background and wait with one long
+command. Looking every few minutes costs you more than it tells you.
+
 **After every update of the checkout,** for example with `git pull`, run the last four commands again before you use
 the tools. Until then a result can rest on old compiled parts of the library, even if the message names the new
 commit. The tools do not always notice this. If you have a result from a checkout that was updated and not built
@@ -106,7 +121,7 @@ on our GB10 and have not tried all of them on another computer.
 |---|---|
 | `CertiFFI/Card/`, `CertiFFI/Abi/`, `CertiFFI/Math/` | Reusable machinery for any program |
 | `CertiFFI/Programs/Signer/` | The signing program: specifications, proofs and evidence |
-| `CertiFFI/Programs/Signer/Evidence/claims.tsv` | The proved statements. The README says which part of each we claim. |
-| `CertiFFI/Programs/Signer/Evidence/premises.tsv` | The recorded assumptions about the processor model. The conditions on machine, Linux and process are in the theorem statements; the README explains them. |
+| `CertiFFI/Programs/Signer/Evidence/claims.tsv` | The proved statements. [What is proved](WHAT-IS-PROVED.md) says which part of each we claim. |
+| `CertiFFI/Programs/Signer/Evidence/premises.tsv` | The recorded assumptions about the processor model. The conditions on machine, Linux and process are in the theorem statements; [What is proved](WHAT-IS-PROVED.md) and [What you still have to trust](TRUST.md) explain them. |
 | `tools/walk_gen/` | The tools that turn instructions into Lean |
 | `docs/design/card-pipeline.md` | How a function goes from binary to proof |

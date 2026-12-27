@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **The README is short now.** The full text about our three results stands in
+  [What is proved](docs/WHAT-IS-PROVED.md), and the list of assumptions, faults and gaps in
+  [What you still have to trust](docs/TRUST.md). No claim has changed, and the limits are the same as before.
 - **Proofs by hand: `check` ends with code 4 if a result is CONDITIONAL.** Until now it ended with 0, as for a result
   without an assumption, so a script saw no difference. The last line of the output is new, too: `VERDICT: checked`,
   `VERDICT: conditional` or `VERDICT: refused`. If you have a script that goes on only after code 0, it now stops at a
@@ -483,7 +486,7 @@
   and the function returns, the same result holds at its first return. (Since 2026-12-24 we no longer
   count this as a result, see below.) The proof does not show that every such run finishes. The
   constant-time result still covers only the comparison function.
-  [The README](README.md#what-the-signing-claim-covers) explains the entry and machine assumptions.
+  [What is proved](docs/WHAT-IS-PROVED.md#what-the-signing-claim-covers) explains the entry and machine assumptions.
 - The claims apply only on an NVIDIA GB10 under a Linux kernel running at EL2 (VHE host mode), not inside
   a virtual machine, in a single-threaded process with the signing program's signal and system-call
   restrictions, with no device memory mapped, and only when the function is called directly.
