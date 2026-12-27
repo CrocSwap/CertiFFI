@@ -58,6 +58,12 @@ Instructions are counted from 0.
 """
 
 
+def printed(name):
+    """The name of a function in the program file as the messages show it. One with a line break or another control character could
+    look like a line of ours, so it is shown in quotes, with the character written out."""
+    return name if name.isprintable() else repr(name)
+
+
 def rows_of(name, words):
     """The decoded instructions, None for a word that the library cannot name, and what is missing."""
     rows, gaps = [], []
@@ -489,7 +495,7 @@ def describe(path, name, loose=()):
     if None in rows:
         return report, None
     f = Facts(rows)
-    called = lambda sites: [dict(index=i, address=pc + 4*j, names=sorted(names.get(pc + 4*j, ())), tail=t) for t, s in sites for i, j in s]
+    called = lambda sites: [dict(index=i, address=pc + 4*j, names=sorted(map(printed, names.get(pc + 4*j, ()))), tail=t) for t, s in sites for i, j in s]
     report.update(
         steps=dict(shortest=f.shortest, longest=f.longest, without_called_functions=bool(f.calls or f.tails)), loop=f.loop and dict(zip(("from", "to"), f.loop)),
         unreached=[i for i in range(len(rows)) if i not in f.next],

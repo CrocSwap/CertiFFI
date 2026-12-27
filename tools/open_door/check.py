@@ -66,6 +66,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 from tools.open_door import listing  # noqa: E402
 from tools.walk_gen.encodings import PROTECTION  # noqa: E402
+from tools.walk_gen.safety.certification import BOUNDS  # noqa: E402
 
 
 def function(data, name):
@@ -157,7 +158,9 @@ def sources(folder, name, parts=PARTS):
     for file in files:
         if not file.is_file():
             raise SystemExit(f"ERROR: missing: {file}")
-        if file.name != f"{name}.lean" and file.stem != "Paths" and (word := REFUSED.search(file.read_text(encoding="utf-8"))):
+        # NAME.lean is compared with what `listing` writes. `paths` writes this one macro line, and only the whole line is passed over.
+        text = "\n".join(line for line in file.read_text(encoding="utf-8").split("\n") if file.stem != "Paths" or line != BOUNDS)
+        if file != files[0] and (word := REFUSED.search(text)):
             raise SystemExit(f"NOT CHECKED: {file.relative_to(folder)} contains `{word[0]}`. This check refuses the word, also in a comment")
     return files
 

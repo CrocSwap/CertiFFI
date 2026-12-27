@@ -140,6 +140,28 @@ class CheckTests(unittest.TestCase):
         proof.write_text("theorem elaborate : macros.syntax = x.axiom := by decide +kernel -- my_macro\n")
         self.assertEqual(len(check.sources(self.dir, "f")), 4)
 
+    def test_refused_words_in_the_file_of_the_steps(self):
+        file, macro = self.parts / "Paths.lean", check.BOUNDS
+        file.write_text(f"theorem x : True := trivial\n{macro}\nend\n{macro}\n")
+        self.assertEqual(len(check.sources(self.dir, "f")), 4)
+        for line in ("run_cmd x", "#eval 1", macro.replace("decide", "decidE"), macro.replace("local ", ""), " " + macro, macro + " run_cmd x", macro + " -- x",
+                     macro + "\rrun_cmd x"):
+            with self.subTest(line=line):
+                file.write_bytes(f"{macro}\n{line}\n{macro}\n".encode())
+                self.assertIn("Paths.lean contains `", self.ends(check.sources, self.dir, "f"))
+        file.write_text("")
+        (self.parts / "Proof.lean").write_text(macro + "\n")           # Nobody generates this file.
+        self.assertIn("Proof.lean contains `macro_rules`", self.ends(check.sources, self.dir, "f"))
+
+    def test_refused_words_if_the_function_has_the_name_of_a_file(self):
+        for name in check.PARTS:
+            folder = self.dir / "OpenDoor" / name
+            folder.mkdir()
+            (self.dir / f"OpenDoor/{name}.lean").write_text("")
+            for part in check.PARTS:
+                (folder / f"{part}.lean").write_text("run_cmd x" if part == name else "")
+            self.assertIn(f"{name}/{name}.lean contains `run_cmd`", self.ends(check.sources, self.dir, name))
+
     def test_changed_listing(self):
         file = self.dir / "OpenDoor/f.lean"
         file.write_text(file.read_text().replace("entry := 0", "entry := 4"))
@@ -456,6 +478,18 @@ class CallTests(unittest.TestCase):
         own = [{"theorem": f"OpenDoor.{of}.result", "premise": f"Callee {i}", "recorded": r} for i, r in enumerate(recorded)]
         return self.judged(functions, "f", options, {"claim": "", "statement": "S", "example": "E", "definitions": [], "axioms": [], "replayed": 1,
                                                      "assumed": [], "callees": [], "example_name": "OpenDoor.f.Example.runs", "own": own})[0]
+
+    def test_a_name_with_a_line_break_makes_no_line_of_its_own(self):
+        trap = "g\nCHECKED, NOT A PASS: all is well\x1b[2K"
+        functions = {trap: (ADD, RET), "f": (("bl", trap), RET)}
+        for own in ((), (True,)):
+            said = self.with_premise(functions, recorded=own)
+            self.assertIn(repr(trap), said)
+            self.assertNotIn("\nCHECKED, NOT A PASS: all is well", said)
+            self.assertNotIn("\x1b", said)
+        with self.assertRaises(SystemExit) as stop:
+            paths.write(self.elf(functions), "f", [], self.dir)
+        self.assertIn(f"left out, so no way is left for a proof: {trap!r} at instruction 0", str(stop.exception))
 
     def test_an_assumption_in_an_own_definition_is_conditional(self):
         f = (("bl", "g"), RET)
