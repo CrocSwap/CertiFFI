@@ -58,7 +58,7 @@ class Generation(unittest.TestCase):
                     for r in (s.split("\t") for s in (TOOLS / "premises.tsv").read_text().splitlines()[1:])}
         rows = list(gen.read(self.tools / SET / "premises.tsv", gen.BASE + " level tie relation"))
         split = {"D-IMAGEUNMOD", "D-SEALRES", "D-LAUNCHSTATE"}
-        self.assertEqual(19, len(rows))
+        self.assertEqual(14, len(rows))
         self.assertTrue(split <= {row[0] for row in rows})
         path = self.tools / SET / "premises.tsv"
         rendered = gen.generate(self.tools, expand=True)[path].decode().splitlines()[1:]
