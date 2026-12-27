@@ -96,6 +96,7 @@ def eval (prog : List Nat) (arch nr : Nat) (args : Fin 6 → BitVec 64) : Seccom
 def rank : SeccompAction → Nat
   | .killProcess => 0
   | .killThread => 1
+  | .killBySignal _ => 0
   | .trap => 2
   | .errno _ => 3
   | .log => 5

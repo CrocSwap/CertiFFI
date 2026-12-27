@@ -309,7 +309,8 @@ theorem launch_stS (vvar vdso : OSWitness.Machine.VA)
     (tid : Nat) :
     (OSWitness.Linux.linuxOS vvar vdso fa).launch.init CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbSealWitness.stS (execW tid) tid :=
   ⟨launchRegs_stS, V1LaunchK.launchKFor_launchK _ _, resumeBase_stS, CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbSealWitness.btype,
-    CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbSealWitness.dit, CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbSealWitness.ssbs, rfl⟩
+    CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbSealWitness.dit,
+    Or.inr CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbSealWitness.ssbs, rfl⟩
 
 /-! ## `TrustV`'s body at the launch run -/
 

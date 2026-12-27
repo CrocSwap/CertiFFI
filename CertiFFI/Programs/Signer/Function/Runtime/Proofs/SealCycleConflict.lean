@@ -97,7 +97,7 @@ theorem pinControl (seed : LaunchRecord) (F : ArmFull.Feature → Bool)
   intro r x D I P pc
   obtain ⟨miss,link,good⟩ := emptyComponentAt r F img C stR
     ⟨launchRegs_stR,V1LaunchK.launchKFor_launchK _ _,resumeBase_stR,
-      btype_stR,dit_stR,ssbs_stR,rfl⟩ cleanFrame
+      btype_stR,dit_stR,Or.inr ssbs_stR,rfl⟩ cleanFrame
   have bad := conflictPin r rfl
   refine ⟨rfl,link,miss,bad,fun K A => ⟨good K A,?_⟩⟩
   intro h

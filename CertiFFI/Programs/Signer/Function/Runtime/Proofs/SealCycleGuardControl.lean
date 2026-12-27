@@ -46,7 +46,7 @@ theorem guardControl (seed : LaunchRecord) (F : ArmFull.Feature → Bool)
   intro r x D I P
   obtain ⟨hx,single,link⟩ := emptyLinkAt r F P stR
     ⟨launchRegs_stR,V1LaunchK.launchKFor_launchK _ _,resumeBase_stR,
-      btype_stR,dit_stR,ssbs_stR,rfl⟩
+      btype_stR,dit_stR,Or.inr ssbs_stR,rfl⟩
   have miss : sealPos P (I.sealRet r.base) x = none := by
     apply sealPos_eq_none_iff.mpr
     intro i c h

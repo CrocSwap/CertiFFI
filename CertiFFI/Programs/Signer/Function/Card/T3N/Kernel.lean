@@ -46,7 +46,7 @@ theorem init_k0 (vvar vdso : VA)
     (st : VA → Option (BitVec 8)) (tid : Nat) :
     (OSWitness.Linux.linuxOS vvar vdso fa).launch.init launch (k0 st tid) tid :=
   ⟨launchRegs, launchK_k0 st tid, resumeBase, CertiFFI.Programs.Signer.Function.Evidence.Release.Export.T3NLaunch.btype, dit,
-    CertiFFI.Programs.Signer.Function.Evidence.Release.Export.T3NLaunch.ssbs_launch, rfl⟩
+    Or.inr CertiFFI.Programs.Signer.Function.Evidence.Release.Export.T3NLaunch.ssbs_launch, rfl⟩
 
 /-- v1's launch configuration holds at `k0`. -/
 theorem launchCfgK_k0 (path : List UInt8) (fp : IsaWitness.Std.State → List Buffer)

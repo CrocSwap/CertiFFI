@@ -147,7 +147,7 @@ private theorem rseqIso_kR (tid : Nat) : RseqCsIsolated tid (kR tid) := fun _ _ 
 
 private theorem launch_R (tid : Nat) : rA.os.launch.init sR (kR tid) tid :=
   ⟨launchRegs_stR, launchK_withStack (V1LaunchK.launchKFor_launchK _ _), resumeBase_stR,
-    btype_stR, dit_stR, ssbs_stR, rfl⟩
+    btype_stR, dit_stR, Or.inr ssbs_stR, rfl⟩
 
 /-- The run that launches thread `main` at `sR` and stops there (0 executed steps). -/
 private abbrev runR : RealRun := V1LaunchView.launchRun rA.os sR (kR (rA.tidOf rA.main)) rA.main
@@ -168,7 +168,7 @@ private theorem elL : sL.regs.PSTATE.EL = 0#2 := rfl
 
 private theorem launch_L (tid : Nat) : rA.os.launch.init sL (kL tid) tid :=
   ⟨launchRegs_sAt _, launchK_withStack (V1LaunchK.launchKFor_launchK _ _), resumeBase_sAt _, rfl, rfl,
-    rfl, rfl⟩
+    Or.inr rfl, rfl⟩
 
 /-- The run that launches thread `main` at `sL` and stops there. -/
 private abbrev runL : RealRun := V1LaunchView.launchRun rA.os sL (kL (rA.tidOf rA.main)) rA.main
