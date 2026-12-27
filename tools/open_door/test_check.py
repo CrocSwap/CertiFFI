@@ -604,6 +604,72 @@ class CallTests(unittest.TestCase):
         self.assertIn("ASSUMED, NOT PROVED: Callee 0\n  This stands in OpenDoor.g.result.", said)
         self.assertNotIn("CHECKED, NOT A PASS", said)
 
+    MEMORY = """struct Log size 32 align 8 [full : U64 @ 0, buf : U64 @ 8, next : U64 @ 16, cap : U32 @ 24] -- a remark
+memory (l : rwStruct Log @ x0) (d : rwArray U64 @ l.buf length l.cap) returns void position l.next in d"""
+    ANSWER = {"claim": "", "statement": "S", "example": "E", "axioms": [], "replayed": 1, "assumed": [], "example_name": "OpenDoor.f.Example.runs",
+              "definitions": ["def OpenDoor.f.lOf : A :=\n  raw", "inductive or structure OpenDoor.f.Log : Type", "def OpenDoor.f.Log.full : A :=\n  raw",
+                              "def OpenDoor.f.Mem.mk : A :=\n  raw", "def OpenDoor.f.model : B :=\n  the model", "def OpenDoor.f.lOfMine : C :=\n  c",
+                              "def OpenDoor.f.Mem.trick : C :=\n  c", "def OpenDoor.f.value.trick : C :=\n  c", "def OpenDoor.f.Within.weak : C :=\n  c",
+                              "def OpenDoor.f.Log.full.more : C :=\n  c"],
+              "positions": [{"theorem": "OpenDoor.f.position", "statement": "OpenDoor.f.Within OpenDoor.f.model"}]}
+
+    def with_memory(self, change=lambda text: text):
+        from tools.open_door import memory
+        self.judged({"f": (ADD, RET)}, "f", [], self.ANSWER)
+        text = memory.Writer("f", memory.read(self.MEMORY), self.MEMORY, memory.RULES).text()
+        (self.dir / "OpenDoor/f/Memory.lean").write_text(change(text))
+        return self.judged({"f": (ADD, RET)}, "f", [], self.ANSWER)
+
+    def test_the_memory_file_is_compiled_between_paths_and_proof(self):
+        old = self.dir / "OpenDoor/f/Memory.olean"
+        old.parent.mkdir(parents=True)
+        old.write_text("old")
+        said, run = self.with_memory()
+        self.assertEqual([Path(c.args[2]).name for c in run.call_args_list if "--deps-json" not in c.args and "--run" not in c.args[0]],
+                         ["f.lean", "Paths.lean", "Memory.lean", "Proof.lean", "Example.lean"])
+        self.assertIn("CHECKED, NOT A PASS", said)
+        old.write_text("old")
+        (old.parent / "Memory.lean").unlink()
+        said, _ = self.judged({"f": (ADD, RET)}, "f", [], self.ANSWER)
+        self.assertFalse(old.exists())
+        self.assertIn("  raw", said)
+        self.assertNotIn("THE MEMORY", said)
+
+    def test_the_description_is_shown_and_not_the_definitions_made_from_it(self):
+        said, _ = self.with_memory()
+        self.assertIn("  struct Log size 32 align 8 [full : U64 @ 0, buf : U64 @ 8, next : U64 @ 16, cap : U32 @ 24]\n  memory (l :", said)
+        self.assertNotIn("a remark", said)
+        self.assertNotIn("  raw", said)
+        self.assertIn("the model", said)
+        for name in ("lOfMine", "Mem.trick", "value.trick", "Within.weak", "Log.full.more"):       # only the exact names are hidden
+            self.assertIn(f"def OpenDoor.f.{name} : C", said)
+        self.assertIn("THE SECOND STATEMENT, OpenDoor.f.position, checked in the same way. It says that each position that the model gives is one in its "
+                      "array, or right behind its end:", said)
+        self.assertIn("OpenDoor.f.Within OpenDoor.f.model", said)
+
+    def test_an_edited_memory_file_is_refused(self):
+        for change in (lambda x: x.replace("⟨0, 8, 1, []⟩, ⟨8, 8, 1, []⟩", "⟨8, 8, 1, []⟩, ⟨0, 8, 1, []⟩"),        # two offsets exchanged
+                       lambda x: x.replace(" : Prop := x.1", " : Prop := 7 < s.regs.gpr[1].toNat ∧ x.1"),        # one more condition
+                       lambda x: x.replace("def Within", "def Other"),                                              # without the second statement
+                       lambda x: x.replace("full : U64 @ 0", "full : U64 @ 0, more : U32 @ 28"),                    # only the description
+                       lambda x: x.replace("import CertiFFI", "import OpenDoor.f.Own\nimport CertiFFI", 1),
+                       lambda x: x.split("/-! ## 3.")[0]):
+            seen = []
+            said, _ = self.with_memory(lambda x: seen.append(x != change(x)) or change(x))
+            self.assertEqual(seen, [True])
+            self.assertIn("NOT CHECKED: OpenDoor/f/Memory.lean: Memory.lean is not what `memory` writes", said)
+        # Marks of a comment in the description: what stands behind them was not compared, or stood outside the comment in front of the imports.
+        swap = lambda x: x.replace("⟨0, 8, 1, []⟩, ⟨8, 8, 1, []⟩", "⟨8, 8, 1, []⟩, ⟨0, 8, 1, []⟩")
+        for change in (lambda x: swap(x.replace("-- a remark", "-- /-! ## 3. -/")), lambda x: x.replace("-- a remark", "-- -/ import Lean /-"),
+                       lambda x: x.replace("-- a remark", "-- /-! ## 3."), lambda x: x.replace("-- a remark", "-- -/")):
+            seen = []
+            said, _ = self.with_memory(lambda x: seen.append(x != change(x)) or change(x))
+            self.assertEqual(seen, [True])
+            self.assertIn("NOT CHECKED: OpenDoor/f/Memory.lean: the description holds /- or -/", said)
+            self.assertNotIn("THE MEMORY", said)
+        self.assertIn("does not begin with a description", self.with_memory(lambda x: "-- mine\n")[0])
+        self.assertIn("contains `elab`", self.with_memory(lambda x: x + "elab")[0])
+
     def test_check_compiles_callees_first_and_passes_them_to_judge(self):
         functions = {"g": (ADD, RET), "f": (ADD, ("bl", "g"), RET)}
         answer = {"claim": "", "statement": "S", "example": "E", "definitions": [], "axioms": [], "replayed": 1,

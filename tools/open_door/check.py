@@ -3,10 +3,12 @@
 
     python3 -B -m tools.open_door.check --elf F --function NAME --dir DIR
 
-DIR/OpenDoor/NAME.lean and DIR/OpenDoor/NAME/{Paths,Proof,Example}.lean must exist. The main theorem is
+DIR/OpenDoor/NAME.lean and DIR/OpenDoor/NAME/{Paths,Proof,Example}.lean must exist. DIR/OpenDoor/NAME/Memory.lean, which
+the command `memory` writes, is compiled and judged with them if it is there: it must be what `memory` writes for the
+description in its head, and if it states `Within`, OpenDoor.NAME.position must prove that for the same model. The main theorem is
 OpenDoor.NAME.result, the example is OpenDoor.NAME.Example.runs. Exit status 0 means that judge.lean has found:
 
-* a new kernel accepts every declaration of the four files, on top of the library;
+* a new kernel accepts every declaration of these files, and of Memory.lean if there is one, on top of the library;
 * OpenDoor.NAME.code holds the address and the instructions of the function in the program file, decoded as the library
   decodes them, and the alignments that listing.py finds;
 * the statement of `result` names this code, `result` is among the theorems below `runs`, and the type of `runs` is not of
@@ -46,7 +48,7 @@ functions is refused. The verdict says CONDITIONAL and names the functions. Not 
 A call through the dynamic linker is refused: its first call may run the loader. Link the program with -static.
 
 It is not a pass of the tool. Nothing here judges whether the statement says what was asked for.
-Lean runs commands in a file while it compiles it. So this script runs the code of the four files on your computer. It
+Lean runs commands in a file while it compiles it. So this script runs the code of all these files on your computer. It
 refuses the usual words for that, but don't use it on files from somebody whom you don't trust.
 """
 import argparse
@@ -179,9 +181,15 @@ def run(command, folder, file, *more):
 
 
 def sources(folder, name, parts=PARTS):
-    """The four files, in the order in which Lean compiles them. An assumed callee has only the first two."""
+    """The four files, in the order in which Lean compiles them; Memory.lean of the command `memory` behind Paths.lean, if there is one.
+    An assumed callee has only the first two."""
     base = folder / "OpenDoor"
     files = [base / f"{name}.lean", *(base / name / f"{part}.lean" for part in parts)]
+    memory = base / name / "Memory.lean"
+    for old in memory.parent.glob("Memory.olean*"):
+        old.unlink()
+    if memory.is_file() and len(parts) > 1:
+        files.insert(2, memory)
     for file in files:
         if not file.is_file():
             raise SystemExit(f"ERROR: missing: {file}")
@@ -190,6 +198,25 @@ def sources(folder, name, parts=PARTS):
         if file != files[0] and (word := refused(text)):
             raise SystemExit(f"NOT CHECKED: {file.relative_to(folder)} contains `{word}`. This check refuses the word, also in a comment")
     return files
+
+
+def described(files, name):
+    """The description in the head of Memory.lean, and the names that the file declares for it. None without this file."""
+    for file in files:
+        if file.name == "Memory.lean" and file.parent.name == name:
+            from tools.open_door import memory
+            try:
+                return memory.compared(name, file.read_text(encoding="utf-8"))
+            except SystemExit as why:
+                raise SystemExit(f"NOT CHECKED: OpenDoor/{name}/Memory.lean: {str(why).removeprefix('ERROR: ')}") from None
+    return None
+
+
+def without(definitions, name, known):
+    """The definitions without those that Memory.lean itself declares: the description says them in a shorter way. Only these exact names,
+    so that a definition such as `Mem.trick` from another place is shown."""
+    own = re.compile(rf"\S+(?: or structure)? OpenDoor\.{name}\.({'|'.join(map(re.escape, known))}) :")
+    return [d for d in definitions if not own.match(d)]
 
 
 def strangers(folder):
@@ -583,6 +610,7 @@ def main():
         print("\n".join(unknown) + "\n", flush=True)
     callees, files = [], []
     proved = dict(given)
+    memories = {}
     for c in order:
         at, ws = function(data, c)
         some = sources(folder, c, PARTS if proved[c] else PARTS[:1])
@@ -591,10 +619,12 @@ def main():
             raise SystemExit(f"NOT CHECKED: {some[0].relative_to(folder)} is not what `listing` writes for this program file. Run `listing` again"
                              " without --any-address: that option is for the function itself, not for the functions it calls")
         callees.append((c, at, ws, xs, proved[c]))
+        memories[c] = described(some, c)
         files += some
     address, words = function(data, name)
     mine = sources(folder, name)
     files += mine
+    memories[name] = described(mine, name)
     text, widths = written(opts.elf, name, opts.any_address)
     if mine[0].read_text(encoding="utf-8") != text:
         raise SystemExit(f"NOT CHECKED: {mine[0].relative_to(folder)} is not what `listing` writes for this program file. Run `listing` again, and give both the same --any-address")
@@ -617,8 +647,20 @@ def main():
     several = len(result.get("own", [])) > 1
     mine_too = f"{'assumptions' if several else 'an assumption'} in its own statement"
     false = f"Nobody has proved {'these assumptions. If one of them' if several else 'this assumption. If it'} is false, this result says NOTHING."
-    print(f"\nTHE STATEMENT, OpenDoor.{name}.result:\n{result['statement']}\n\nWHAT IT USES FROM THE FILES:")
-    print("\n".join(result["definitions"]) or "none")
+    print(f"\nTHE STATEMENT, OpenDoor.{name}.result:\n{result['statement']}")
+    definitions = result["definitions"]
+    for fn, said in memories.items():
+        if said:
+            lines, known = said
+            definitions = without(definitions, fn, known)
+            print(f"\nTHE MEMORY of {fn}, as described. Memory.lean is what `memory` writes for these lines:\n  " + "\n  ".join(lines))
+            print(f"The names in OpenDoor.{fn} that come from these lines are not shown again below. In the model an address in a field with `position` "
+                  "is the number of an element, counted from the start of the array at the call.")
+    for second in result.get("positions", []):
+        print(f"\nTHE SECOND STATEMENT, {second['theorem']}, checked in the same way. It says that each position that the model gives is one in its array, "
+              f"or right behind its end:\n{second['statement']}")
+    print("\nWHAT IT USES FROM THE FILES:")
+    print("\n".join(definitions) or "none")
     for other in result.get("callees", []):
         print(f"\nTHE STATEMENT OF A CALLEE, {other['theorem']}, checked in the same way:\n{other['statement']}")
         if other.get("shown_by") == "without":
