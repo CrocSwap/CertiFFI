@@ -831,6 +831,7 @@ IsaWitness.Release.Export.SystemCases.residualOther_split	IsaWitness.Release.Exp
 IsaWitness.Release.Export.TwoRunEntryFetch.atEntry	IsaWitness.Release.Export.TwoRunEntryFetch	IsaWitness.Release.Export.TwoRunEntryFetch
 IsaWitness.Release.Export.TwoRunEntryFetch.outputWidth	IsaWitness.Release.Export.TwoRunEntryFetch	IsaWitness.Release.Export.TwoRunEntryFetch
 IsaWitness.Release.Export.TwoRunSimdSteps.lanes._proof_2	IsaWitness.Release.Export.TwoRunSimdSteps	IsaWitness.Release.Export.TwoRunSimdSteps
+IsaWitness.Release.Export.TwoRunSimdSteps.movi_program	IsaWitness.Release.Export.TwoRunSimdSteps	IsaWitness.Release.Export.TwoRunSimdSteps
 IsaWitness.Release.Export.TwoRunSimdSteps.writeMem	IsaWitness.Release.Export.TwoRunSimdSteps	IsaWitness.Release.Export.TwoRunSimdSteps
 IsaWitness.Release.Export.TwoRunSimdSteps.writeRegs	IsaWitness.Release.Export.TwoRunSimdSteps	IsaWitness.Release.Export.TwoRunSimdSteps
 IsaWitness.Release.Export.TwoRunSimdSteps.writeThen	IsaWitness.Release.Export.TwoRunSimdSteps	IsaWitness.Release.Export.TwoRunSimdSteps
@@ -1360,6 +1361,7 @@ IsaWitness.Std.Simd.readyElement	IsaWitness.Release.Export.TwoRunSimdRead	IsaWit
 IsaWitness.Std.Simd.s1Same	IsaWitness.Release.TwoRun.Simd.VectorStorePages	IsaWitness.Release.Export.TwoRunSimdBank
 IsaWitness.Std.Simd.sameSeparation	IsaWitness.Release.TwoRun.Simd.VectorStorePages	IsaWitness.Release.Export.TwoRunSimdBank
 IsaWitness.Std.Simd.singlePrefixRun	IsaWitness.Release.Export.TwoRunSimdPrefix	IsaWitness.Release.Export.TwoRunSimdPrefix
+IsaWitness.Std.Simd.vectorRun	IsaWitness.Release.TwoRun.Simd.VectorWriteCore	IsaWitness.Release.Export.TwoRunSimdBank
 IsaWitness.Std.Simd.writeBankRd	IsaWitness.Release.TwoRun.Simd.VectorWrite	IsaWitness.Release.Export.TwoRunSimdBank
 IsaWitness.Std.Simd.writeTaken	IsaWitness.Release.TwoRun.Simd.VectorStorePages	IsaWitness.Release.Export.TwoRunSimdBank
 IsaWitness.Std.SimdAccess.agree_pstateField	IsaWitness.ModelIface.Core.P.Model.SimdAccess	IsaWitness.ModelIface.Core.Export.InstructionFacts.P.Model.SimdAccess
