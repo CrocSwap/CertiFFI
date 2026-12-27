@@ -6,7 +6,8 @@
 The options are as for tricks.py, with the example `clear8`, whose first instruction is `movi v0.4s, #0`. Each wrong
 word is tried in four ways: the program holds it and the files say `movi v0.4s, #0`; the listing holds it and the program does not; the
 listing names it but keeps the right words; and the step theorem says it. The first three are asked of judge.lean alone, with a statement
-that needs no proof, the second one also of the whole command. The fourth one is for Lean itself. `honest` must be accepted.
+that needs no proof, the second one also of the whole command. The fourth one is for Lean itself. The `honest` cases must be
+accepted. Each refusal must give its own reason, so an error of another kind, such as a timeout, is never taken for one.
 """
 import argparse
 import pathlib
@@ -33,7 +34,8 @@ theorem OpenDoor.{NAME}.result : WorksVector OpenDoor.{NAME}.code [] [] [] [] []
 """
 USES = f"import OpenDoor.{NAME}.Proof\ntheorem OpenDoor.{NAME}.Example.runs : ∃ p : Prop, p := ⟨_, @OpenDoor.{NAME}.result⟩\n"
 OTHER, NOT_ITS_WORD = "the instructions in", "is not the one that its word stands for"
-TRICKS = ["honest", *(f"{way} {what}" for what in WRONG for way in ("program:", "listing:", "command:", "decoding:", "step:"))]
+NOT_WRITTEN, UNTRUE = "is not what `listing` writes for this program file", "Tactic `decide` proved that the proposition"
+TRICKS = ["honest", "command: honest", "step: honest", *(f"{way} {what}" for what in WRONG for way in ("program:", "listing:", "command:", "decoding:", "step:"))]
 
 
 def compiled(command, folder, base, files):
@@ -63,19 +65,28 @@ def attempt(opts, trick, address, words, widths):
     if way == "program":
         words, reason = [WRONG[what], *words[1:]], OTHER
     elif way == "command":      # The whole command, as a user runs it, with only the word in the listing changed.
-        main.write_text(once(listed, f"| 0 => .plain {RIGHT:#x}#32", f"| 0 => .plain {WRONG[what]:#x}#32"), encoding="utf-8")
+        if what != "honest":
+            main.write_text(once(listed, f"| 0 => .plain {RIGHT:#x}#32", f"| 0 => .plain {WRONG[what]:#x}#32"), encoding="utf-8")
         ran = subprocess.run([sys.executable, "-B", "-m", "tools.open_door.check", "--elf", str(opts.elf.resolve()), "--function", NAME, "--dir",
                               str(folder), "--result", "none", "--lean", " ".join(command)], cwd=check.ROOT, capture_output=True, text=True)
         said = " ".join((ran.stdout + ran.stderr).split())
-        red = ran.returncode not in (0, check.CONDITIONAL) and "VERDICT: checked" not in said
-        return ("ok, refused: " if red else "BAD: ACCEPTED: ") + said[:260]
+        if what == "honest":
+            return "ok, accepted" if ran.returncode == 0 and said.endswith("VERDICT: checked") else f"BAD: exit {ran.returncode}: {said[-600:]}"
+        if ran.returncode == 0 or "VERDICT: refused" not in said:
+            return f"BAD: exit {ran.returncode}: {said[-600:]}"
+        return ("ok, refused: " if NOT_WRITTEN in said else "WRONG REASON: ") + said[:260]
     elif way == "step":
         steps = (base / "Paths.lean").read_text(encoding="utf-8")
-        at = steps.index("SimdRecord.movi")
-        end = steps.index("\n\n", at)
-        old, new = SAID[what]
-        said = compiled(command, folder, base, [(base / "Paths.lean", steps[:at] + once(steps[at:end], old, new) + steps[end:])])
-        return "BAD: ACCEPTED" if said is None else "ok, Lean refuses it: " + " ".join(said.split())[:260]
+        proof = steps.index("SimdRecord.movi")
+        at, end = steps.rindex("\ntheorem ", 0, proof), steps.index("\n\n", proof)
+        old, new = SAID.get(what, ("", ""))
+        changed = steps[at:end] if what == "honest" else once(steps[at:end], old, new)
+        said = compiled(command, folder, base, [(base / "Paths.lean", steps[:at] + changed + steps[end:])])
+        if what == "honest" or said is None:
+            return "ok, accepted" if what == "honest" and said is None else "BAD: " + (said or "ACCEPTED")[:600]
+        said = " ".join(said.split())
+        about = "Imm.repeatImm" if what == "constant" else "Movi.Unrestricted.encode"      # What the kernel computes and finds to be wrong.
+        return ("ok, Lean refuses it: " if f"{UNTRUE} " in said and about in said.split(UNTRUE)[1][:200] else "WRONG REASON: ") + said[:400]
     elif way in ("listing", "decoding"):
         wrong = once(listed[:listed.index("/-- An access plan")] + f"end OpenDoor.{NAME}\nend\n", f"| 0 => .plain {RIGHT:#x}#32", f"| 0 => .plain {WRONG[what]:#x}#32")
         reason = OTHER
