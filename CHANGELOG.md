@@ -5,6 +5,10 @@
 - **Proofs by hand:** `check` now also names functions further down that can't come back in a recorded run, in lines
   that begin with `ATTENTION`. It does so if a statement assumes a recorded run of a called function. The result and
   the exit code are the same as before.
+- **Repaired: functions that write one struct were refused.** Since the first names moved on 27 December (see below),
+  the tool refused every function that writes one struct, also a right one, and its message pointed at your model.
+  Nothing false was accepted, and now such functions get their provisional result again: if the tool refused one of
+  yours, run it again.
 - **The README is short now.** The full text about our three results stands in
   [What is proved](docs/WHAT-IS-PROVED.md), and the list of assumptions, faults and gaps in
   [What you still have to trust](docs/TRUST.md). No claim has changed, and the limits are the same as before.
