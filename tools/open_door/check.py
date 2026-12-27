@@ -143,6 +143,10 @@ def imports(text):
     return names
 
 
+# Lake is asked for these without their names, or they come with Lean, or `only_own` looks at them.
+KNOWN = ("OpenDoor", "CertiFFI", "Init", "Std", "Lean", "Lake")
+
+
 def current_library(files=()):
     """Stop unless the compiled library belongs to the sources of this checkout. `lake env` builds nothing, so without
     this an old library would be used in silence, for example after an update. `--no-build` only looks. The default target
@@ -157,7 +161,7 @@ def current_library(files=()):
     if status != 0:
         raise SystemExit("ERROR: lake build --no-build failed in this checkout:\n" + said)
     more = sorted({m for file in files for m in imports(file.read_text(encoding="utf-8"))
-                   if m.split(".")[0] not in ("OpenDoor", "CertiFFI", "Init", "Std", "Lean", "Lake")})
+                   if m.split(".")[0] not in KNOWN})
     status, said = ask(*more) if more else (0, "")
     if status == 3:
         raise SystemExit("ERROR: Your files import modules that are not built, or not up to date. Run this first: lake build " + " ".join(more))
@@ -246,6 +250,9 @@ def only_own(command, folder, files):
             parts = tuple(a or b for a, b in re.findall(r"«([^»]*)»|([^.«»]+)", name))
             if parts not in own and (parts[:1] in ((), ("OpenDoor",)) or "«" in name or folder.joinpath(*parts[:-1], parts[-1] + ".olean").exists()):
                 raise SystemExit(f"NOT CHECKED: {file.relative_to(folder)} imports {name}, which is not one of the files of this check. Nothing was compiled")
+            # `current_library` asks lake only for what `imports` finds. A module that it misses could be an old one.
+            if parts[0] not in KNOWN and name not in imports(file.read_text(encoding="utf-8")):
+                raise SystemExit(f"NOT CHECKED: {file.relative_to(folder)} imports {name} in a form that this check can't read. Write it as `import {name}`, on a line of its own")
 
 
 def through_registers(data, name):

@@ -206,7 +206,7 @@ class CheckTests(unittest.TestCase):
         (self.dir / "elsewhere/X.olean").write_bytes(b"")
         (self.dir / "Linked").symlink_to(self.dir / "elsewhere")
         good = ["Init", "OpenDoor.f", "OpenDoor.f.Proof", "OpenDoor.«g.isra.0»", "CertiFFI.Card.Entry"]
-        def stops(text, status=0):
+        def stops(text, status=0, files=files):
             with mock.patch.object(check, "run", return_value=(status, text)) as run, mock.patch.object(check, "strangers", return_value=[]):
                 try:
                     check.only_own(["lean"], self.dir, files)
@@ -218,6 +218,14 @@ class CheckTests(unittest.TestCase):
         for name in ("OpenDoor.f.Extra", "OpenDoor", "OpenDoor.f.Paths℘", "OpenDoor.g.isra.«0»", "OpenDoor.g.isra.0", "«OpenDoor.f.Proof»", "«../evil»", "Linked.X", ""):
             with self.subTest(name=name):
                 self.assertIn(f"f.lean imports {name}, which is not one of the files", stops(deps(*good, name)))
+        listed = files[0].read_text()
+        for line, said in (("import IsaWitness.X", None), ("public meta import all IsaWitness.«X»", None), ("import«IsaWitness».X", "in a form that this check can't read"),
+                           ("import IsaWitness.X℘", "in a form that this check can't read")):
+            with self.subTest(line=line):
+                files[0].write_text(line + "\n")
+                answer = stops(deps("IsaWitness.X℘" if "℘" in line else "IsaWitness.X"), files=files[:1])
+                self.assertIn(said, answer) if said else self.assertIsNone(answer)
+        files[0].write_text(listed)
         for text, status in (("", 0), ("no text for a machine", 0), ("[]", 0), ("null", 0), ('{"imports": []}', 0), ('{"imports": [{"errors": ["no such file"]}]}', 0),
                              (deps(*good, errors=["unterminated comment"]), 0), (deps(*good), 1), ('{"imports": [{"errors": [], "result": {"imports": [{}]}}]}', 0)):
             with self.subTest(text=text, status=status):
