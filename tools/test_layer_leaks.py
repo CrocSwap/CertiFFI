@@ -3,9 +3,13 @@
 scenario "below" of test-gates.py, which needs a built library."""
 import hashlib
 import importlib.util
+import json
+import os
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 SPEC = importlib.util.spec_from_file_location("gates_below", Path(__file__).with_name("gates.py"))
 g = importlib.util.module_from_spec(SPEC)
@@ -83,14 +87,36 @@ class LayerLeaks(unittest.TestCase):
 
     def test_a_new_pin_may_renew_a_digest_but_brings_no_name(self):
         renewed = {("A.x", "arm", "9"), ("A.y", "os", "2")}
-        answer = g.below_verdict(renewed, renewed, OLD, pin_moved=True)
-        self.assertEqual(len(answer), 1)
-        self.assertTrue(answer[0].startswith("TO REVIEW: 1 rows"))
         more = OLD | {("A.z", "arm", "3")}
-        answer = g.below_verdict(more, more, OLD, pin_moved=True)
-        self.assertEqual(len(answer), 1)
-        self.assertIn("may only get shorter", answer[0])
-        self.assertEqual(g.below_allowed(renewed | more, OLD, False, True), renewed | OLD)
+        for pins in (("IsaWitness",), ("OSWitness",), ("IsaWitness", "OSWitness")):
+            answer = g.below_verdict(renewed, renewed, OLD, pin_moved=pins)
+            self.assertEqual(len(answer), 1)
+            self.assertTrue(answer[0].startswith("TO REVIEW: 1 rows"))
+            self.assertIn("this land changes the pin of " + " and ".join(pins) + ".", answer[0])
+            answer = g.below_verdict(more, more, OLD, pin_moved=pins)
+            self.assertEqual(len(answer), 1)
+            self.assertIn("may only get shorter", answer[0])
+            self.assertIn("A.z: a new statement", g.below_verdict(more, OLD, OLD, pin_moved=pins)[0])
+            self.assertEqual(g.below_allowed(renewed | more, OLD, False, pins), renewed | OLD)
+
+    def test_which_pin_moved(self):
+        def manifest(isa, os_, other):
+            return json.dumps({"packages": [{"name": n, "rev": r} for n, r in
+                                            (("IsaWitness", isa), ("OSWitness", os_), ("Other", other))]})
+        clean = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+        with tempfile.TemporaryDirectory() as root, mock.patch.dict(os.environ, clean, clear=True), \
+                mock.patch.object(g.ARGS, "base", None):
+            (Path(root) / "tools").mkdir()
+            for rel, text in ((g.BELOW, "constant\tlayer\tdigest\nA.x\tarm\t1\n"), (g.BELOW_STAY, "kind\tname\treason\n"),
+                              (g.BELOW_DEFS, "constant\tlayer\n"), ("lake-manifest.json", manifest("1", "1", "1"))):
+                (Path(root) / rel).write_text(text)
+            for args in (("init", "-q", "-b", "master"), ("add", "."),
+                         ("-c", "user.name=test", "-c", "user.email=test@invalid", "commit", "-q", "-m", "base")):
+                subprocess.run(["git", "-C", root, *args], check=True)
+            for revs, moved in ((("1", "1", "1"), ()), (("2", "1", "1"), ("IsaWitness",)), (("1", "2", "1"), ("OSWitness",)),
+                                (("2", "2", "1"), ("IsaWitness", "OSWitness")), (("1", "1", "2"), ())):
+                (Path(root) / "lake-manifest.json").write_text(manifest(*revs))
+                self.assertEqual(g.below_at_base(root), ({("A.x", "arm", "1")}, False, moved, set()))
 
     def test_a_long_answer_is_cut_but_stays_red(self):
         bad = g.below_verdict({(f"A.{i}", "arm", "1") for i in range(500)}, set(), set())

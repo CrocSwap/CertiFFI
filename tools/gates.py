@@ -1519,9 +1519,9 @@ def below_rows(text, where):
 
 
 def below_allowed(run, base, stays_changed, pin_moved):
-    """The rows of `run` that the list may hold: those of the land base; with a new IsaWitness pin also a new digest for a
-    name that is listed there (a definition that moves can change the text of a statement which names it); with a change of
-    tools/layer-stay.tsv every row, because old statements can become cases."""
+    """The rows of `run` that the list may hold: those of the land base; with a new pin of IsaWitness or OSWitness (`pin_moved`: which)
+    also a new digest for a name that is listed there (a definition that moves can change the text of a statement which names
+    it); with a change of tools/layer-stay.tsv every row, because old statements can become cases."""
     names = {n for n, _, _ in base}
     return {r for r in run if r in base or stays_changed or pin_moved and r[0] in names}
 
@@ -1535,7 +1535,7 @@ def below_read(root):
     return {(d, int(n)) for d, n, _ in rows}
 
 
-def below_verdict(run, listed, base, stays_changed=False, pin_moved=False, read=frozenset()):
+def below_verdict(run, listed, base, stays_changed=False, pin_moved=(), read=frozenset()):
     """`run`: what belongs below now. `listed`: the old cases that are allowed. `base`: the list at the land base (None: there
     was none). A new or changed statement is red; so is a row that is no longer true, and a list that grew, but for what
     below_allowed takes. A really new or changed statement cannot be told from such rows here, so they are red, too, until a
@@ -1550,7 +1550,7 @@ def below_verdict(run, listed, base, stays_changed=False, pin_moved=False, read=
         allowed = below_allowed(listed, base, stays_changed, pin_moved)
         v += [f"{BELOW}: the row of {n} is not at the land base; the list may only get shorter" for n, _, _ in sorted(listed - allowed)]
         if allowed - base:
-            why = BELOW_STAY if stays_changed else "the IsaWitness pin"
+            why = BELOW_STAY if stays_changed else "the pin of " + " and ".join(pin_moved)
             came = "".join("\t".join(r) + "\n" for r in sorted(allowed - base))
             sign = hashlib.sha256(came.encode()).hexdigest(), len(allowed - base)
             told = f"{sign[1]} rows are new or have a new digest; possible, because this land changes {why}"
@@ -1581,22 +1581,23 @@ def below_defs_verdict(run, listed, base):
 
 
 def below_at_base(root):
-    """The list at the land base, whether this land changes what stays, whether it moves the IsaWitness pin, and the definitions of
-    BELOW_DEFS there; None when the base has no such file (the land that brings the check)."""
+    """The list at the land base, whether this land changes what stays, which of the pins of IsaWitness and OSWitness it moves,
+    and the definitions of BELOW_DEFS there; None when the base has no such file (the land that brings the check)."""
     base = default_base(root)
     has = subprocess.run(["git", "-C", root, "ls-tree", "--name-only", base, "--", BELOW], capture_output=True, text=True)
     if has.returncode != 0:
         raise ValueError(f"cannot read the land base {base}: {has.stderr.strip()[:160]}")
     if not has.stdout.strip():
-        return None, False, False, None
+        return None, False, (), None
     show = lambda rel: subprocess.check_output(["git", "-C", root, "show", f"{base}:{rel}"], text=True)
 
     def here(rel):
         with open(os.path.join(root, rel), encoding="utf-8") as f:
             return f.read()
-    pin = lambda text: [p["rev"] for p in json.loads(text)["packages"] if p["name"] == "IsaWitness"]
+    pin = lambda text, name: [p["rev"] for p in json.loads(text)["packages"] if p["name"] == name]
+    old, new = show("lake-manifest.json"), here("lake-manifest.json")
     return (below_rows(show(BELOW), f"{base}:{BELOW}"), show(BELOW_STAY) != here(BELOW_STAY),
-            pin(show("lake-manifest.json")) != pin(here("lake-manifest.json")),
+            tuple(name for name in REPIN_PKGS if pin(old, name) != pin(new, name)),
             below_defs(show(BELOW_DEFS), f"{base}:{BELOW_DEFS}"))
 
 
@@ -1630,7 +1631,7 @@ def c_below(root, mods):
         own = top.returncode == 0 and os.path.realpath(top.stdout.strip()) == os.path.realpath(root)
         if not own and ARGS.base:
             return v + [f"--base {ARGS.base} given but {root} is not a git top level"]
-        base, *changes, base_defs = below_at_base(root) if own else (None, False, False, None)
+        base, *changes, base_defs = below_at_base(root) if own else (None, False, (), None)
         with open(os.path.join(root, BELOW_DEFS), encoding="utf-8") as f:
             defs = below_defs(f.read(), BELOW_DEFS)
         if base is None:
