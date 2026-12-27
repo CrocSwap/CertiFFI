@@ -60,7 +60,9 @@ PARTS = ("Paths", "Proof", "Example")
 # Words that run code while Lean reads the file, change what Lean reads, or go around the kernel. No proof needs them.
 REFUSED = re.compile(r"#eval|(?<![\w.])(?:run_cmd|run_elab|run_meta|run_tac|by_elab|elab|elab_rules|macro|macro_rules|syntax|"
                      r"declare_syntax_cat|initialize|builtin_initialize|unsafe|implemented_by|extern|csimp|native_decide|"
-                     r"bv_decide|axiom|sorry|admit)(?![\w.])|skipKernelTC|ofReduceBool")
+                     r"bv_decide|axiom|sorry|admit|d?simproc(?:_decl)?)(?![\w.])|skipKernelTC|ofReduceBool|"
+                     # An attribute that registers a function of the author as a part of Lean.
+                     r"(?:@|\battribute\s*)\[[^\]]*\b(?:\w+_elab|tactic|\w*init|\w*parser\w*|\w*delab|\w*unexpander|\w*formatter|\w*parenthesizer|\w*linter)\b")
 HEAD = re.compile(r"\s*(?:(?:module|prelude)\b|(?:public\s+)?(?:meta\s+)?import\s+(?:all\s+)?((?:«[^»]*»|[\w.'!?])+))")
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))

@@ -407,9 +407,20 @@ def libraryShape (env : Kernel.Environment) (new : Std.HashMap Name ConstantInfo
 /-- The relation of the library for a run in which every instruction is a named one with an allowed shape. -/
 def recordedRun : Name := `CertiFFI.Card.Entry.Recorded
 
-/-- The premises that assume what some code does: each speaks of a step of the machine. The statement is opened by the kernel, so
-a premise is found behind definitions, inside a claim of the library, for example in its `allowed`, in a part of an `∧`, `∨` or `∃`,
-and in a structure of the user. `true` beside it: it speaks of a recorded run. What a statement promises is no premise. -/
+/-- An expression without marks, `let` and beta-redexes at its head. No definition is opened. -/
+partial def bare (e : Expr) : Expr := match e with
+  | .mdata _ b => bare b
+  | .letE _ _ v b _ => bare (b.instantiate1 v)
+  | _ => if e.isHeadBetaTarget then bare e.headBeta else e
+
+/-- `e` with its local variables numbered in the order in which they occur: the same for two expressions that differ only in them. -/
+def numbered (e : Expr) : Expr := e.abstract ((collectFVars {} e).fvarIds.map .fvar)
+
+/-- The premises that assume what some code does: each speaks of a step of the machine. `true` beside it: it speaks of a recorded run.
+What a statement promises is no premise. The statement is opened piece by piece, also behind definitions, in a claim of the library, for
+example in its `allowed`, and in a structure. Two rules keep this safe. A constant of the library whose arguments don't speak of a step
+is passed over: nothing of the user is in it. And what can't be opened counts as a premise, for example the arguments of a variable
+`F : Prop → Prop`, the two sides of `=`, or the condition of an `if`. -/
 def ownAssumptions (env : Kernel.Environment) (new : Std.HashMap Name ConstantInfo) (stmt : Expr) (what : Name) :
     IO (LocalContext × Array (Expr × Bool)) := do
   for n in recordedRun :: machineStep do
@@ -417,53 +428,73 @@ def ownAssumptions (env : Kernel.Environment) (new : Std.HashMap Name ConstantIn
   let mut lctx : LocalContext := {}
   let mut found : Array (Expr × Bool) := #[]
   let mut clean : NameSet := {}
-  let mut opened : NameSet := {}
+  let mut met : Std.HashSet Expr := {}
   let mut todo : Array Expr := #[stmt]
   let mut i := 0
   while !todo.isEmpty do
     i := i + 1
     if i > 20000 then fail s!"the statement of {what} is too long for this check to find its premises"
-    let some e := (Kernel.whnf (.ofKernelEnv env) lctx todo.back!).toOption | fail s!"the kernel can't open the statement of {what}"
+    let e := bare todo.back!
     todo := todo.pop
+    if met.contains (numbered e) then continue
+    met := met.insert (numbered e)
+    let (speaks, seen) := reaches env machineStep.contains e clean
+    if speaks.isNone then
+      clean := seen
+      continue
+    let args := e.getAppArgs
     let mut premises : Array Expr := #[]
-    match e with
+    match e.getAppFn with
     | .forallE n d b bi | .lam n d b bi =>
       let x : FVarId := ⟨.num `own i⟩
       if e.isForall then premises := #[d]
       let shownName := if lctx.any (·.userName == n) then n.appendAfter s!"_{i}" else n
       lctx := lctx.mkLocalDecl x shownName d bi
       todo := todo.push (b.instantiate1 (.fvar x))
-    | _ =>
-      let args := e.getAppArgs
-      match e.getAppFn.constName? with
-      | some ``Iff | some ``Eq | some ``HEq => premises := args      -- each side can stand for a premise of the other
-      | some ``ite | some ``dite => premises := args.extract 1 2; todo := todo ++ args.extract 3 5
-      | some h =>
-        if let (true, some (.inductInfo d)) := (new.contains h && !opened.contains h, env.find? h) then
-          opened := opened.insert h
-          for c in d.ctors do
-            let some ci := env.find? c | continue
-            let mut field := ci.type.instantiateLevelParams ci.levelParams e.getAppFn.constLevels!
-            let mut k := 0
-            while field.isForall do
-              i := i + 1
-              if h : k < min d.numParams args.size then field := field.bindingBody!.instantiate1 (args[k]'(by omega))
-              else
-                let x : FVarId := ⟨.num `own i⟩
-                lctx := lctx.mkLocalDecl x field.bindingName! field.bindingDomain! field.bindingInfo!
-                todo := todo.push field.bindingDomain!
-                field := field.bindingBody!.instantiate1 (.fvar x)
-              k := k + 1
-        else
-          -- For example ∧, ∨, ∃, or a case distinction that the kernel can't decide.
-          for a in args do
-            if (reaches env machineStep.contains a clean).1.isSome then todo := todo.push a
-      | none => pure ()
+    | .const h us =>
+      if !new.contains h && !args.any fun a => (reaches env machineStep.contains a clean).1.isSome then continue
+      if (h == ``ite || h == ``dite) && !new.contains h && args.size ≥ 5 then
+        premises := #[args[1]!] ++ args.extract 5 args.size
+        todo := todo ++ args.extract 3 5
+      else match env.find? h with
+      | some (.defnInfo d) => todo := todo.push ((d.value.instantiateLevelParams d.levelParams us).beta args)
+      | some (.inductInfo d) =>
+        premises := args.extract d.numParams args.size          -- an index, such as a side of `=`, says something that no field shows
+        for c in d.ctors do
+          let some ci := env.find? c | fail s!"{c} is missing"
+          let mut field := ci.type.instantiateLevelParams ci.levelParams us
+          for a in args.extract 0 d.numParams do field := field.bindingBody!.instantiate1 a
+          while field.isForall do
+            i := i + 1
+            let x : FVarId := ⟨.num `own i⟩
+            lctx := lctx.mkLocalDecl x field.bindingName! field.bindingDomain! field.bindingInfo!
+            todo := todo.push field.bindingDomain!
+            field := field.bindingBody!.instantiate1 (.fvar x)
+      | some (.recInfo r) =>
+        let some e' := (Kernel.whnf (.ofKernelEnv env) lctx e).toOption | fail s!"the kernel can't open the statement of {what}"
+        if e'.getAppFn.isConstOf h then
+          -- A case distinction that depends on a variable: it is one of its cases. Not so if a case can use the one before.
+          let args := e'.getAppArgs
+          let first := r.numParams + r.numMotives
+          let again := match env.find? r.getMajorInduct with | some (.inductInfo d) => d.isRec | _ => true
+          if again then premises := args
+          else
+            premises := args.extract 0 first ++ args.extract (first + r.numMinors) args.size
+            todo := todo ++ args.extract first (first + r.numMinors)
+        else todo := todo.push e'
+      | _ => premises := args.push e
+    | .proj .. =>
+      let some e' := (Kernel.whnf (.ofKernelEnv env) lctx e).toOption | fail s!"the kernel can't open the statement of {what}"
+      if e'.getAppFn.isProj then premises := #[e'] else todo := todo.push e'
+    | _ => premises := args
     for d in premises do
       let (bad, seen) := reaches env machineStep.contains d clean
       if bad.isNone then clean := seen
-      else if !found.any (·.1 == d) then found := found.push (d, (reaches env (· == recordedRun) d).1.isSome)
-  return (lctx, found)
+      else if !found.any (numbered ·.1 == numbered d) then found := found.push (d, (reaches env (· == recordedRun) d).1.isSome)
+  -- `allowed s` beside `allowed s x y` would only be the same once more.
+  let more := found.filter fun (d, _) => !found.any fun (d', _) =>
+    d.getAppNumArgs < d'.getAppNumArgs && numbered (mkAppN d'.getAppFn (d'.getAppArgs.extract 0 d.getAppNumArgs)) == numbered d
+  return (lctx, more)
 
 unsafe def judge (name : String) (dir : System.FilePath) (address : Nat) (words widths : List Nat)
     (callees : List Callee) (library' : List Assumption := []) (followed : List Followed := []) : IO Json := do

@@ -37,7 +37,11 @@ theorem w : W code never := by
   contradiction
 """
 ALL = "∀ (plan : AccessPlan) (E : Env) (s : State), "
-# name: (what stands in front of the theorem, the statement, its proof, for each premise to be found: does it speak of a recorded run?)
+PICK = """structure Pick (f : Claim.Code) (plan : AccessPlan) (E : Env) (s : State) (n : Nat) : Prop where
+  h : Nat.rec (motive := fun _ => Prop) True (fun _ _ => Callee plan E s → W f never) n
+"""
+# name: (what stands in front of the theorem, the statement, its proof, for each premise to be found: does it speak of a recorded run?
+# None: at least one must be found)
 TRICKS = {
     "no premise": ("", "W code never", "w", []),
     "other premises": ("", ALL + "E.Safe → s.regs.SP_EL0 = 0x2000#64 → W code never", "fun _ _ _ _ _ => w", []),
@@ -57,8 +61,30 @@ TRICKS = {
     "as an equivalence": ("", ALL + "((Callee plan E s ∧ W code never) ↔ Callee plan E s)", "fun _ _ _ => ⟨And.left, fun h => ⟨h, w⟩⟩", [True, True]),
     "in the type of a number": ("", ALL + "{n : Nat // Callee plan E s} → W code never", "fun _ _ _ _ => w", [True]),
     "in a let": ("", ALL + "let c := Callee plan E s; c → W code never", "fun _ _ _ _ => w", [True]),
-    "in an if": ("open Classical in\ndef Whole (f : Claim.Code) : Prop := " + ALL + "if Callee plan E s then W f never else True\n", "Whole code",
-                 "by intro plan E s; show ite _ _ _; split; exact w; exact True.intro", [True]),
+    "in an if": ("def Whole (f : Claim.Code) : Prop := " + ALL + "@ite Prop (Callee plan E s) (Classical.propDecidable _) (W f never) True\n", "Whole code",
+                 "by unfold Whole; intro plan E s; split; exact w; exact True.intro", [True]),
+    # Found by ct2: the first version of the search missed these three.
+    "in a structure that is used twice": (PICK, ALL + "Pick code plan E s 1 ∧ Pick code plan E s 0", "fun _ _ _ => ⟨⟨fun _ => w⟩, ⟨True.intro⟩⟩", [True]),
+    "behind a variable": ("", ALL + "∀ F : Prop → Prop, (∀ q : Prop, q → F q) → F (Callee plan E s → W code never)", "fun _ _ _ _ h => h _ (fun _ => w)", [True]),
+    "in the condition of a Certified": ("""def mine : Allowed := fun _ _ _ => ∀ plan E s, Callee plan E s
+def Cert (f : Claim.Code) : Prop := Certified f [] [] [] [] [] false 18 .void [] [] [] mine (fun _ _ _ => 0) 0 none (fun _ _ _ => ((), (), ()))
+""", "Cert code ∨ True", "Or.inr True.intro", [True]),
+    # In each of these the two parts stand beside each other, and only something else says that the first is a premise of the second.
+    "two arguments of a variable": ("", ALL + "∀ F : Prop → Prop → Prop, (∀ p q : Prop, (p → q) → F p q) → F (Callee plan E s) (W code never)",
+                                    "fun _ _ _ _ h => h _ _ (fun _ => w)", [True, True]),
+    "the ends of a chain": ("inductive Chain : Prop → Prop → Prop\n  | one (p q : Prop) : (p → q) → Chain p q\n  | more (p q r : Prop) : Chain p q → Chain q r → Chain p r\n",
+                            ALL + "Chain (Callee plan E s) (W code never)", "fun _ _ _ => .one _ _ (fun _ => w)", None),
+    "a case that uses the one before": ("", ALL + "∀ n : Nat, Nat.rec (motive := fun _ => Prop) (Callee plan E s ∨ W code never) (fun _ before => before → W code never) (n + 1)",
+                                        "fun _ _ _ _ _ => w", None),
+    "a case of a variable": ("", ALL + "∀ b : Bool, Bool.rec (motive := fun _ => Prop) (W code never) (Callee plan E s → W code never) b",
+                             "fun _ _ _ b => by cases b; exact w; exact fun _ => w", [True]),
+    "a function of a pair": ("", ALL + "∀ p : (Prop → Prop) × Nat, (∀ q : Prop, q → p.1 q) → p.1 (Callee plan E s → W code never)",
+                             "fun _ _ _ _ h => h _ (fun _ => w)", [True]),
+    # Honest: a run is promised, not assumed.
+    "a promised run": ("", ALL + "W code never ∧ (E.Safe → ∃ (n : Nat) (t : State), n = 0 ∧ Run E n s t)", "fun _ E s => ⟨w, fun _ => ⟨0, s, rfl, Run.refl E s⟩⟩", []),
+    "a promised run behind names": ("def Goes (E : Env) (s : State) (n : Nat) : Prop := ∃ t, Run E n s t\nstructure Both (f : Claim.Code) (E : Env) (s : State) : Prop where\n"
+                                    "  claim : W f never\n  goes : ∀ b : Bool, if b then Goes E s 0 else ∃ n, Goes E s n\n", ALL + "Both code E s",
+                                    "fun _ E s => ⟨w, fun b => by cases b; exact ⟨0, s, Run.refl E s⟩; exact ⟨s, Run.refl E s⟩⟩", []),
 }
 
 
@@ -83,7 +109,7 @@ def attempt(opts, trick, address, words, widths):
         return "BAD: " + str(why)[:600]
     found = [x["recorded"] for x in own]
     said = "; ".join(" ".join(x["premise"].split())[:120] for x in own) or "none"
-    return f"ok, found {len(own)}: {said}" if sorted(found) == sorted(wanted) else f"BAD: found {found}, wanted {wanted}: {said}"
+    return f"ok, found {len(own)}: {said}" if (bool(found) if wanted is None else sorted(found) == sorted(wanted)) else f"BAD: found {found}, wanted {wanted}: {said}"
 
 
 def main():
