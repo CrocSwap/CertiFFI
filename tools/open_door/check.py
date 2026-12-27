@@ -233,13 +233,6 @@ def described(files, name):
     return None
 
 
-def without(definitions, name, known):
-    """The definitions without those that Memory.lean itself declares: the description says them in a shorter way. Only these exact names,
-    so that a definition such as `Mem.trick` from another place is shown."""
-    own = re.compile(rf"\S+(?: or structure)? OpenDoor\.{name}\.({'|'.join(map(re.escape, known))}) :")
-    return [d for d in definitions if not own.match(d)]
-
-
 def strangers(folder):
     """Compiled modules that could stand in for one of Lean or of the library."""
     return [p for p in folder.rglob("*.olean*") if p.relative_to(folder).parts[0] != "OpenDoor"]
@@ -824,11 +817,10 @@ def main():
     definitions = result["definitions"]
     for fn, said in memories.items():
         if said:
-            lines, known = said
-            definitions = without(definitions, fn, known)
+            lines, _ = said
             print(f"\nTHE MEMORY of {fn}, as described. Memory.lean is what `memory` writes for these lines:\n  " + "\n  ".join(lines))
-            print(f"The names in OpenDoor.{fn} that come from these lines are not shown again below. In the model an address in a field with `position` "
-                  "is the number of an element, counted from the start of the array at the call.")
+            print("The definitions that Lean has checked stand below, under WHAT IT USES FROM THE FILES. They count, not these lines. In the model an address "
+                  "in a field with `position` is the number of an element, counted from the start of the array at the call.")
     for second in result.get("positions", []):
         print(f"\nTHE SECOND STATEMENT, {second['theorem']}, checked in the same way. It says that each position that the model gives is one in its array, "
               f"or right behind its end:\n{second['statement']}")

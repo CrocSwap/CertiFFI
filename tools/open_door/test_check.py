@@ -853,14 +853,12 @@ memory (l : rwStruct Log @ x0) (d : rwArray U64 @ l.buf length l.cap) returns vo
         self.assertIn("  raw", said)
         self.assertNotIn("THE MEMORY", said)
 
-    def test_the_description_is_shown_and_not_the_definitions_made_from_it(self):
+    def test_the_description_is_shown_and_all_definitions(self):
         said, _ = self.with_memory()
         self.assertIn("  struct Log size 32 align 8 [full : U64 @ 0, buf : U64 @ 8, next : U64 @ 16, cap : U32 @ 24]\n  memory (l :", said)
         self.assertNotIn("a remark", said)
-        self.assertNotIn("  raw", said)
-        self.assertIn("the model", said)
-        for name in ("lOfMine", "Mem.trick", "value.trick", "Within.weak", "Log.full.more"):       # only the exact names are hidden
-            self.assertIn(f"def OpenDoor.f.{name} : C", said)
+        self.assertIn("\nThe definitions that Lean has checked stand below, under WHAT IT USES FROM THE FILES. They count, not these lines. ", said)
+        self.assertIn("\nWHAT IT USES FROM THE FILES:\n" + "\n".join(self.ANSWER["definitions"]) + "\n", said)      # all of them, in this order
         self.assertIn("THE SECOND STATEMENT, OpenDoor.f.position, checked in the same way. It says that each position that the model gives is one in its "
                       "array, or right behind its end:", said)
         self.assertIn("OpenDoor.f.Within OpenDoor.f.model", said)
