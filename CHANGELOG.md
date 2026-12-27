@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- **Proofs by hand: functions that use vector registers.** Compilers often copy a struct through vector registers.
+  Before, the commands for proofs by hand could not handle such a function. The new claim `WorksVector` allows it, for
+  functions that use these registers only to load and store data. It demands more of the caller and promises less: the
+  program must be allowed to run vector instructions, and after the call only d8 to d15 are sure to be as before. The
+  other vector registers may still hold copies of your data, also of secret data. The claim says nothing about a result
+  of type `double`, `float` or vector. So `check` asks for the type of the result with `--result`, and there is no
+  answer for these types. It can't compare your answer with the C declaration. Interrupted calls are not covered yet. A
+  new page of the handbook shows the way, with the example `copy4`. Such a proof is not a pass, and the tool itself
+  still gives no pass for these functions.
 - **Proofs by hand: Lean could give up on a file that `paths` writes.** This could happen if the function loads
   or stores two registers with one instruction (`ldp`, `stp`) outside the stack. The file now has a shorter proof
   at this place. For one function, Lean gave up after 206 seconds; now it accepts the file in 49. What is proved
