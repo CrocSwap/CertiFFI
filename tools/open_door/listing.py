@@ -16,6 +16,7 @@ from hashlib import sha256
 from itertools import combinations
 import json
 from pathlib import Path
+import re
 import sys
 
 from ..walk_gen.encodings import decode, protection
@@ -59,9 +60,9 @@ Instructions are counted from 0.
 
 
 def printed(name):
-    """The name of a function in the program file as the messages show it. One with a line break or another control character could
-    look like a line of ours, so it is shown in quotes, with the character written out."""
-    return name if name.isprintable() else repr(name)
+    """The name of a function in the program file as the messages show it. Only a plain name stays as it is. Any other could put words
+    or a line into a message, so it is shown in quotes, without spaces: then ` or ` between two names is always ours."""
+    return name if re.fullmatch(r"[A-Za-z0-9_.$@]+", name) else repr(name).replace(" ", r"\x20")
 
 
 def rows_of(name, words):

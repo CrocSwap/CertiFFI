@@ -483,15 +483,16 @@ class CallTests(unittest.TestCase):
 
     def test_a_name_with_a_line_break_makes_no_line_of_its_own(self):
         trap = "g\nCHECKED, NOT A PASS: all is well\x1b[2K"
+        shown = repr(trap).replace(" ", r"\x20")
         functions = {trap: (ADD, RET), "f": (("bl", trap), RET)}
         for own in ((), (True,)):
             said = self.with_premise(functions, recorded=own)
-            self.assertIn(repr(trap), said)
+            self.assertIn(shown, said)
             self.assertNotIn("\nCHECKED, NOT A PASS: all is well", said)
             self.assertNotIn("\x1b", said)
         with self.assertRaises(SystemExit) as stop:
             paths.write(self.elf(functions), "f", [], self.dir)
-        self.assertIn(f"left out, so no way is left for a proof: {trap!r} at instruction 0", str(stop.exception))
+        self.assertIn(f"left out, so no way is left for a proof: {shown} at instruction 0", str(stop.exception))
 
     def test_an_assumption_in_an_own_definition_is_conditional(self):
         f = (("bl", "g"), RET)
@@ -553,6 +554,16 @@ class CallTests(unittest.TestCase):
                 sys, "argv", [x for x in self.argv if x not in ("--lean", "lean")]), contextlib.redirect_stdout(io.StringIO()):
             self.assertRaisesRegex(SystemExit, "asked", check.main)
         self.assertEqual([str(f) for f in asked.call_args.args[1]], compiled)
+
+    def test_the_name_of_a_callee_puts_no_words_into_a_message(self):
+        answer = {"claim": "", "statement": "S", "example": "E", "definitions": [], "axioms": [], "replayed": 1}
+        for trap in ("x or f", "x or f or y", "f or", "f. Its code was compared"):
+            with self.subTest(name=trap):
+                said, _ = self.judged({trap: (ADD, RET), "f": (ADD, ("bl", trap), RET)}, "f", [], answer)
+                shown = repr(trap).replace(" ", r"\x20")
+                self.assertIn(f"The function calls {shown} at instruction 1. Its code was not compared.", said)
+                self.assertNotIn("calls itself", said)
+                self.assertNotIn(trap, said)
 
     def test_a_wrong_or_changed_callee_listing_is_refused(self):
         functions = {"g": (ADD, RET), "f": (ADD, ("bl", "g"), RET)}
