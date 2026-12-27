@@ -177,6 +177,45 @@ theorem callWorksVector {blocks : List Block} {arrays : List ArrayArg} {inputs :
   obtain ⟨w, after, left⟩ := Left.ofEnd enter rfl saves done
   exact ⟨v, d, w, n, enter, count, log, atNext, after, frame, still, left⟩
 
+/-- `Versions.Apart`, seen from the other side. -/
+theorem apartTurn {p q : BitVec 64} {n m : Nat} (h : Versions.Apart p n q m) : Versions.Apart q m p n := by
+  intro i hi
+  refine Nat.le_of_not_lt fun near => ?_
+  have far := h _ near
+  rw [BitVec.ofNat_toNat, BitVec.setWidth_eq, BitVec.add_comm q, BitVec.sub_add_cancel, BitVec.add_comm p, BitVec.add_sub_cancel, BitVec.toNat_ofNat] at far
+  exact absurd (Nat.lt_of_le_of_lt (Nat.mod_le _ _) hi) (Nat.not_lt.mpr far)
+
+/-- `passNow` for a callee that fills the struct: `c.use = .fill`. What the struct holds now is not known and not asked. The caller must be allowed to
+write it, so it has the struct as `.fill` or `.update`. `off`: the callee gets the part of the struct from byte `off` on. -/
+theorem passFill {b c : Block} {x : Contents b.parts} {y : Contents c.parts} {o : StateSnap} {off r : Nat} {fs : List Code} {next : BitVec 64}
+    (enter : Entry E target pc s o v) (given : BlockGiven b E s x) (may : b.use ≠ .read) (fill : c.use = .fill) (place : c.place = .reg r) (ne : r ≠ 30)
+    (pointer : Claim.reg 64 o.g r = b.base s + BitVec.ofNat 64 off) (fit : off + c.size ≤ b.size) (unit : b.align % c.align = 0)
+    (lane : off % c.align = 0) : BlockGiven c (only E fs next) v y := by
+  have low := given.low
+  have start : (b.base s + BitVec.ofNat 64 off).toNat = (b.base s).toNat + off := by
+    rw [BitVec.toNat_add, BitVec.toNat_ofNat]
+    omega
+  have some : (b.base s).toNat ≠ 0 := fun zero => given.some (BitVec.eq_of_toNat_eq zero)
+  have at' : c.base v = b.base s + BitVec.ofNat 64 off := by
+    rw [Block.base, place]
+    exact (enter.argAt ne 64).trans pointer
+  refine ⟨?_, ?_, ?_, fun reads => ?_, fun _ => ?_⟩
+  · rw [at']
+    intro zero
+    have e := congrArg BitVec.toNat zero
+    rw [start] at e
+    have z : (0 : BitVec 64).toNat = 0 := rfl
+    omega
+  · rw [at', start]
+    omega
+  · rw [at', start]
+    exact Nat.mod_eq_zero_of_dvd (Nat.dvd_add
+      (Nat.dvd_trans (Nat.dvd_of_mod_eq_zero unit) (Nat.dvd_of_mod_eq_zero given.aligned)) (Nat.dvd_of_mod_eq_zero lane))
+  · rw [fill] at reads
+    exact absurd reads (by decide)
+  · rw [at']
+    exact writeGrantAt enter ((given.write may).sub off c.size fit)
+
 /-- The caller's next vector snapshot: the general registers and memory of `Left`, and whatever the callee left in the vector registers. -/
 theorem nextSnap {w : StateSnap} {d : State} (after : atSnap s w d) (still : IsaWitness.Std.Simd.Enabled d) : Simd.atSnap s ⟨w, IsaWitness.Std.Simd.bank d⟩ d :=
   ⟨after, rfl, still⟩
