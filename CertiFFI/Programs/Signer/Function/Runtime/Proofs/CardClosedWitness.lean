@@ -627,7 +627,7 @@ private theorem notRet : sR.regs._PC ≠ 0#64 := by decide
 
 omit hc hp hs hr in
 private theorem nb1 :
-    ∀ j, 0 ≤ j → j < 1 → CertiFFI.Card.OS.Standard.V1Join.NoBlockAt rA.os Rat (D1 t)
+    ∀ j, 0 ≤ j → j < 1 → OSWitness.Standard.V1Join.NoBlockAt rA.os Rat (D1 t)
       (rA.tidOf rA.main) (run1 t) rA.main [t] [kr1,kr1] j := by
   intro j _ hj
   have : j = 0 := Nat.eq_zero_of_le_zero (Nat.le_of_lt_succ hj)
@@ -636,7 +636,7 @@ private theorem nb1 :
 
 omit hc he hp hs hr in
 private theorem ns1 (t : State) (P : OSWitness.Linux.LinuxK → State → Prop) :
-    ∀ j, 0 ≤ j → j < 1 → CertiFFI.Card.OS.Standard.V1Join.NoStopAt (O := rA.os)
+    ∀ j, 0 ≤ j → j < 1 → OSWitness.Standard.V1Join.NoStopAt (O := rA.os)
       (fun k s => (s.regs._PC = 0#64 ∧ P k s) ∨ s.regs.PSTATE.EL ≠ 0#2)
       (run1 t) rA.main [t] [kr1,kr1] j := by
   intro j _ hj p a h0 ha h

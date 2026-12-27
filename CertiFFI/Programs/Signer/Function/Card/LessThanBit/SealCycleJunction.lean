@@ -6,7 +6,7 @@ public import OSWitness.Standard.Statements
 open IsaWitness.Release.Export.SvebEnvRebuild (SamePend)
 public section
 namespace CertiFFI.Programs.Signer.Function.Card.LessThanBit.SealCycle
-open CertiFFI.Card.OS.MemLink
+open OSWitness.Deploy.MemLink
 open OSWitness.Machine OSWitness.Contract OSWitness.Standard OSWitness.Deploy.MemLink
 open IsaWitness.Std (State)
 open IsaWitness.Release.Export.SvebEnvRebuild (SamePend)

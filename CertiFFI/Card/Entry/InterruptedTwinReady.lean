@@ -21,7 +21,7 @@ open CertiFFI.Card.Walk CertiFFI.Card.Walk.Region
 open CertiFFI.Card.Interrupt CertiFFI.Card.Interrupt.Entry
 open CertiFFI.Card.Rules.Release.Export CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary KitMem
 open CertiFFI.Card.Rules.Release.Export.S3Rebuild CertiFFI.Card.Rules.Release.Export.CycleKeepsUserOk
-open CertiFFI.Card.Execution.Assumptions
+open OSWitness.Deploy.Execution.Assumptions
 attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch
 attribute [local instance] IsaWitness.Release.Export.SveV1Closed.missingSysValid IsaWitness.Release.Export.FormInventory.formsOpen
 set_option autoImplicit false

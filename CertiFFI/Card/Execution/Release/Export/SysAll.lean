@@ -1,7 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import IsaWitness.Release.Export.SysAll
-public import CertiFFI.Card.Execution.Assumptions.Premises
+public import OSWitness.Deploy.Execution.Premises
 public import IsaWitness.Release.Export.SysCensusRest
 import IsaWitness.ModelIface.Arch.Export.UserEntryFlags
 import IsaWitness.ModelIface.Arch.Export.UserEntryVlow
@@ -14,13 +14,15 @@ public import IsaWitness.Release.Export.DispatchAtCall
 import IsaWitness.Release.Export.InstructionFacts.S3V2Wiring
 import IsaWitness.Release.Export.SveV1.Step
 
+open OSWitness.Deploy.Execution.Assumptions (L1CycleStartPremises357S)
+open OSWitness.Deploy.Execution.Proof (l1CycleStart357S_toS3HypFullG)
 open IsaWitness.Release.Export.SysCensusRest (systemSys systemSys_exit)
 open IsaWitness.Release.Export.SysErrorCalls (cfgAtReach sysAtCall sysErrorCallsScoped)
 open IsaWitness.Release.Export.Faults (ErrorCallQ)
 open IsaWitness.Release.Export.Proof.Effects (ErrorCalls)
 public section
 open IsaWitness.Release
-open CertiFFI.Card.Execution.Assumptions
+open OSWitness.Deploy.Execution.Assumptions
 open IsaWitness.Release.Export.FormInventory
 open IsaWitness.Std.Release IsaWitness.Cycle.Proof.User CertiFFI.Card.Execution.Proof
 open Sail ArmFull ArmFull.Functions

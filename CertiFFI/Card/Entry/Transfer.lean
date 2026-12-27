@@ -1,6 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Card.Execution.Assumptions.Premises
+public import OSWitness.Deploy.Execution.Premises
 public import CertiFFI.Card.Rules.Release.Export.S3RebuildStart
 public import CertiFFI.Card.Rules.Release.Export.SveV1Closed
 public import CertiFFI.Card.Rules.Release.Export.SvebViewKeep
@@ -22,7 +22,7 @@ open IsaWitness.ModelIface.Model
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof IsaWitness.Std.UserView
 open IsaWitness.Std.Regime IsaWitness.Std.Cycle.InstrFrame IsaWitness.Release
 open IsaWitness.Std.Release
-open CertiFFI.Card.Execution.Assumptions
+open OSWitness.Deploy.Execution.Assumptions
 open CertiFFI.Card.Rules.Release.Export
 open CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary
 open CycleKeepsUser CycleKeepsUserOk S3RebuildCfg

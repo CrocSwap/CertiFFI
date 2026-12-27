@@ -6,6 +6,7 @@ public import CertiFFI.Card.OS.Standard.V1Witness
 public import CertiFFI.Card.OS.Standard.V1W11M.Profile
 public import OSWitness.Deploy.V1
 
+open OSWitness.Standard.V1W11M (stM)
 public section
 namespace CertiFFI.Programs.Signer.Runtime.T3
 open CertiFFI.Card.Interrupt.Entry (HostCfg)

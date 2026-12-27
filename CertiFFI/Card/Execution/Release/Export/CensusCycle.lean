@@ -2,7 +2,7 @@
 module
 public import CertiFFI.Card.Execution.Release.Export.VectorCycle
 public import IsaWitness.Release.Export.CensusCycle
-public import CertiFFI.Card.Execution.Assumptions.Premises
+public import OSWitness.Deploy.Execution.Premises
 public import IsaWitness.Release.Export.SystemStatic
 public import IsaWitness.Release.Export.MemoryCensus
 import IsaWitness.ModelIface.Step.Export.UserSvc
@@ -13,11 +13,13 @@ import IsaWitness.ModelIface.Step.Export.UserBti
 import IsaWitness.ModelIface.Step.Export.UserSyncEnd
 import IsaWitness.ModelIface.Step.Export.S3Undef
 
+open OSWitness.Deploy.Execution.Assumptions (L1CycleStartPremises357S)
+open OSWitness.Deploy.Execution.Proof (l1CycleStart357S_toS3HypFullG)
 open IsaWitness.Release.Export.Faults (CaseExit Remaining directEntry exactToCase exit_of_faultCase knownForms orderedExit remaining_cases)
 open IsaWitness.Release.Export.SystemCases (checkedSystemStatic systemStatic)
 @[expose] public noncomputable section
 open IsaWitness.Release
-open CertiFFI.Card.Execution.Assumptions
+open OSWitness.Deploy.Execution.Assumptions
 open IsaWitness.Release.Export.FormInventory
 open Sail ArmFull ArmFull.Functions
 open IsaWitness.Release.Export.FormInventory IsaWitness.Release.Export.Retry

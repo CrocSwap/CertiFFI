@@ -1,6 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Card.OS.MemLink.Interface
+public import OSWitness.Deploy.MemLink.SealPos
 public import CertiFFI.Card.OS.Standard.V1CallStep
 public import OSWitness.Standard.Statements
 
@@ -8,6 +8,7 @@ public import OSWitness.Standard.Statements
 the first cycle at that return. A launch pin belongs to the chosen view,
 including when there is no return and the view covers the whole run. -/
 
+open OSWitness.Deploy.MemLink (sealPos)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.OS.MemLink.Run
 open Sail OSWitness.Machine OSWitness.Contract OSWitness.Standard OSWitness.Deploy

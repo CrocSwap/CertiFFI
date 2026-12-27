@@ -1,7 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Card.OS.MemLink.RunTrust
-public import CertiFFI.Card.OS.MemLink.Interface
+public import CertiFFI.Card.OS.MemLink.RunTrust
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.ImageParams
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.StartSealL
 public import OSWitness.Deploy.MemLink.Interface

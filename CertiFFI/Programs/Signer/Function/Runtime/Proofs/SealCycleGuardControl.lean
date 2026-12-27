@@ -6,6 +6,7 @@ public import CertiFFI.Programs.Signer.Function.Runtime.Proofs.T3Launch
 public import CertiFFI.Programs.Signer.Function.Runtime.Defs.CardImageSigner
 public import CertiFFI.Programs.Signer.Function.Card.T3N.Kernel
 
+open OSWitness.Deploy.MemLink (sealPos)
 public section
 namespace CertiFFI.Programs.Signer.Runtime.SealCycle
 open CertiFFI.Programs.Signer.Function.Card.LessThanBit

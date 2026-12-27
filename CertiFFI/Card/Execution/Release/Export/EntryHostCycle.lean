@@ -1,24 +1,26 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Card.Execution.Assumptions.Premises
+public import OSWitness.Deploy.Execution.Premises
 public import IsaWitness.Cycle.Export.InstructionFacts.Proof.User.FetchProjection
 public import IsaWitness.Cycle.Export.InstructionFacts.Proof.User.SvcDecoded
 public import IsaWitness.Cycle.Export.InstructionFacts.Proof.User.SeeProjection
-public import CertiFFI.Card.Execution.Proof.ProjOfExec
+public import OSWitness.Deploy.Execution.ProjOfExec
 public import IsaWitness.Cycle.Export.InstructionFacts.Proof.User.EntryProjection
 public import IsaWitness.Cycle.Export.InstructionFacts.Proof.User.Entry.OtherCycleSyndrome
 public import CertiFFI.Card.Execution.Proof.Entry.RetryInventory
 public import IsaWitness.Cycle.Export.InstructionFacts.Proof.User.Entry.EntryEndRegs
 public import IsaWitness.Cycle.Export.UserStepConditions
-public import CertiFFI.Card.Execution.Proof.Entry.SvcHost
+public import OSWitness.Deploy.Execution.SvcHost
 public import CertiFFI.Card.Execution.Proof.Entry.SvcNoRetry
 public import CertiFFI.Card.Execution.Proof.Entry.EntryHostCycle
 public import IsaWitness.Release.Export.Proof.Entry.ResetRunFacts
 public import IsaWitness.Cycle.Export.S3V2
 
 public noncomputable section
+open OSWitness.Deploy.Execution.Assumptions (L1CycleStartPremises357S)
+open OSWitness.Deploy.Execution.Proof (l1CycleStart357S_toS3HypFullG)
 open IsaWitness.Release.Export.Proof.Entry (svcForm)
-open CertiFFI.Card.Execution.Assumptions
+open OSWitness.Deploy.Execution.Assumptions
 open IsaWitness.ModelIface.Model
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof IsaWitness.Std.UserView
 open IsaWitness.Std.Release IsaWitness.Cycle.Proof.User CertiFFI.Card.Execution.Proof IsaWitness.Cycle.Proof.User.Entry CertiFFI.Card.Execution.Proof.Entry

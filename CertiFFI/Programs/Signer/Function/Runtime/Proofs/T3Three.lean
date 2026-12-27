@@ -90,7 +90,7 @@ theorem recordThree (r : LaunchRecord) (out : List (BitVec 8) × List (BitVec 8)
 The final conjunct discharges that predicate for every recorded cycle. -/
 theorem never_three (a : Setup) (k : LinuxK) (ks : List LinuxK)
     (out : List (BitVec 8) × List (BitVec 8)) {u v : State}
-    (fa : a.r.fa = CertiFFI.Deploy.Seccomp.seccompFa)
+    (fa : a.r.fa = OSWitness.Linux.Seccomp.seccompFa)
     (cfg : LaunchCfgK (V1.v1LaunchCfg a.path a.fp) k (a.r.tidOf a.r.main))
     (img : ImageAtLaunch a.r k s) (rs : Replay s) (bs : Bare s)
     (el : s.regs.PSTATE.EL = 0#2)

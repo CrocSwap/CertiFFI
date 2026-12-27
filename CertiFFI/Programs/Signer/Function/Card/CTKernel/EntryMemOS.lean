@@ -1,7 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Card.Bridge.Cycle.ScopedMemory
-public import CertiFFI.Card.Execution.Assumptions.Premises
+public import CertiFFI.Card.Execution.Assumptions.Routes
 public import CertiFFI.Card.OS.Standard.ObserverControls
 public import CertiFFI.Card.Rules.Release.Export.KitMemDefs
 public import CertiFFI.Card.Rules.Release.Export.S3RebuildStart

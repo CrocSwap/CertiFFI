@@ -3,7 +3,7 @@ module
 public import IsaWitness.ModelIface.Step.Export.InstructionFacts.Cycle.Internal.S3Pac.Body
 public import CertiFFI.Card.Bridge.ModelIface.Step.Export.C2
 public import CertiFFI.Card.Bridge.Release.Instruction.Translation.TreeDisjoint
-public import CertiFFI.Card.Execution.Assumptions.Premises
+public import OSWitness.Deploy.Execution.Premises
 public import CertiFFI.Card.Rules.Release.Export.SveV1Closed
 public import IsaWitness.Base.Tools.InputDecide
 public import IsaWitness.ModelIface.Core.Export.ModelFacts
@@ -43,7 +43,7 @@ open IsaWitness.Cycle.Proof.S3V2
 open IsaWitness.Std.TwoRun
 open IsaWitness.Std.Cycle.Proof.S3V2Surge
 open CertiFFI.Card.Rules.Release.Export.CodeFetchView
-open CertiFFI.Card.Execution.Assumptions
+open OSWitness.Deploy.Execution.Assumptions
 open IsaWitness.Forms.System.Missing11
 open IsaWitness.Release.Export.FormInventory (fullInventory)
 open CertiFFI.Card.Rules.Release.Export

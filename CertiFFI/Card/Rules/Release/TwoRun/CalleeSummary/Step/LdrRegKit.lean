@@ -24,7 +24,7 @@ open CertiFFI.Card.Rules.Std.Cycle
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof
 open IsaWitness.Forms.Impl IsaWitness.Forms.Impl.LdstKit
 open CertiFFI.Card.Rules.Release.Export.KitLoad CertiFFI.Card.Rules.Release.Export.SvebM1b
-open IsaWitness.Std.UserView CertiFFI.Card.Execution.Proof IsaWitness.Cycle.Proof.S3V2.SeeRetryInv
+open IsaWitness.Std.UserView OSWitness.Deploy.Execution.Proof IsaWitness.Cycle.Proof.S3V2.SeeRetryInv
 set_option autoImplicit false
 
 /-- **`regLoadProg` run** (base `Rn ≠ SP`): read `X[Rm]`, the one read at `X[Rn] + regOff`, then

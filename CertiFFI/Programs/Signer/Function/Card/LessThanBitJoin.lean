@@ -4,7 +4,7 @@ public import CertiFFI.Programs.Signer.Function.Card.LessThanBitJoinData
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.EnvQuiet
 public import OSWitness.Standard.V1RseqIso
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit
-public import CertiFFI.Card.OS.Standard.V1Join
+public import OSWitness.Standard.V1Join
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.Progress
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.Rebuild
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.Exit
@@ -18,7 +18,7 @@ public import CertiFFI.Card.Rules.Release.Export.CardJoinKit
 /-!
 # CertiFFI.Programs.Signer.Function.Card.LessThanBitJoin (Phase C M1b' J5'/J6; D1746). A `defs` row: NOT citable.
 
-The lessThanBit card over a v1 sequential view (`CertiFFI.Card.OS.Standard.V1Join.line_join`):
+The lessThanBit card over a v1 sequential view (`OSWitness.Standard.V1Join.line_join`):
 `card_joinX` (generic in the kept image `X`, over the card's step safety) and `card_v1X` (the v1
 Linux deployment, `X := XView`, step safety from `card_stepSafeV`). Discharged here: `hUser`
 (`userCycle_of_sail`), `hHostCyc` (`hostCfg_cycle`), `hEntryQ` (`entryQ_of_route`), `hexit`
@@ -28,6 +28,7 @@ The remaining inputs and their classes are listed at `card_v1X`.
 Scope (reviewer-2, boss (b3)): guaranteed up to the thread's first kernel entry; past it, only
 while the view presents each entry as a resume event. The stop is exactly `Final ∨ EL ≠ 0`.
 -/
+open OSWitness.Standard.V1Join (BlockStep NoBlockAt NoStopAt ownStep_inv resume_quiet)
 open IsaWitness.Release.Export.CycleKeepsUserSplitPL (userPcall)
 open IsaWitness.Release.Export.CycleKeepsUserSplitPT (scallPT)
 @[expose] public section
@@ -38,7 +39,7 @@ open IsaWitness.Cycle.Proof.S3V2.SeeRetryInv
 open CertiFFI.Card.Rules.Release.Export.CardCycle CertiFFI.Card.Rules.Release.Export.CardNoRetry
 open CertiFFI.Card.Rules.Release.Export.CardNoRetryG
 open OSWitness.Machine OSWitness.Contract OSWitness.Deploy OSWitness.Standard
-open CertiFFI.Card.OS.Standard.V1Join
+open OSWitness.Standard.V1Join
 
 namespace CertiFFI.Programs.Signer.Function.Card.LessThanBit
 open CertiFFI.Card.Interrupt.Entry (HostCfg)

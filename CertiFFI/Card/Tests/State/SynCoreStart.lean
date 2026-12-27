@@ -1,6 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Card.Execution.Assumptions.Premises
+public import OSWitness.Deploy.Execution.Premises
 import IsaWitness.Base.Tools.InputDecide
 public import CertiFFI.Card.Tests.State.SynCoreSys
 public import CertiFFI.Card.Rules.Release.Export.S3RebuildStart
@@ -11,7 +11,7 @@ Establish the start conditions at the original address and at other low entry PC
 -/
 
 @[expose] public noncomputable section
-open CertiFFI.Card.Execution.Assumptions
+open OSWitness.Deploy.Execution.Assumptions
 open IsaWitness.Release.Export.Assumptions.ChipPremises
 open CertiFFI.Card.Rules.Release.Export.CycleKeepsUserOk
 open CertiFFI.Card.Rules.Release.Export.S3RebuildStart

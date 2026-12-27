@@ -27,7 +27,7 @@ set_option autoImplicit false
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.UserView
 open IsaWitness.Std.Cycle.Proof IsaWitness.Cycle.Proof.User
 open OSWitness.Machine OSWitness.Contract OSWitness.Deploy OSWitness.Standard
-open CertiFFI.Card.OS.Standard.V1Join
+open OSWitness.Standard.V1Join
 namespace CertiFFI.Programs.Signer.Function.Card.LessThanBit
 
 open Sail Sail.ConcurrencyInterfaceV1 ArmFull ArmFull.Functions

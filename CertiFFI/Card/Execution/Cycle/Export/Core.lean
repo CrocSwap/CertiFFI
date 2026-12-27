@@ -1,10 +1,10 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Card.Execution.Assumptions.Premises
+public import OSWitness.Deploy.Execution.Premises
 public import IsaWitness.Cycle.Export.InstructionFacts.Proof.User.ReadableLeaf
 public import IsaWitness.Release.Export.Proof.WordFromFlat
 public import IsaWitness.Cycle.Export.InstructionFacts.Proof.User.TakenRegsFP
-public import CertiFFI.Card.Execution.Proof.PremisesApi
+public import OSWitness.Deploy.Execution.PremisesApi
 public import IsaWitness.Cycle.Export.InstructionFacts.Proof.User.SvcClassify
 
 /-!
@@ -14,8 +14,9 @@ Exports `ReadableLeaf.fetch_read`, `WordPremises.of_flat`, `TakenRegsFP` algebra
 `L1CycleStartPremises` ↔ `S3HypFullG`, and `SvcClassify` (`classifyForm_svc`, `classify_form`).
 -/
 
+open OSWitness.Deploy.Execution.Proof (l1CycleStart357S_toL1 l1CycleStart357S_toS3HypFullG l1CycleStart_toS3HypFullG)
 open IsaWitness.Release.Export.Proof (altWord_of_fetch flatWordAt_eq_fetch svcHost_of_hcr wordPremises_of_flat)
-open CertiFFI.Card.Execution.Assumptions
+open OSWitness.Deploy.Execution.Assumptions
 namespace CertiFFI.Card.Execution.Cycle.Export.Core
 open IsaWitness.Cycle.Proof.User
 set_option autoImplicit false
@@ -35,7 +36,7 @@ export IsaWitness.Cycle.Proof.User (
   classifyAbove_form
   classifyFormAbove_svc
 )
-export CertiFFI.Card.Execution.Proof (l1CycleStart_toS3HypFullG l1CycleStart357S_toL1 l1CycleStart357S_toS3HypFullG)
+export OSWitness.Deploy.Execution.Proof (l1CycleStart_toS3HypFullG l1CycleStart357S_toL1 l1CycleStart357S_toS3HypFullG)
 export IsaWitness.Release.Export.Proof (altWord_of_fetch flatWordAt_eq_fetch wordPremises_of_flat svcHost_of_hcr)
 end
 

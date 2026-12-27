@@ -6,6 +6,7 @@ public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.RunTrust
 
 public import CertiFFI.Card.Bridge.Sail.AbstractRealRat
 
+open OSWitness.Deploy.MemLink (sealPos)
 public section
 namespace CertiFFI.Programs.Signer.Function.Card.LessThanBit.SealCycle
 open CertiFFI.Card.OS.MemLink

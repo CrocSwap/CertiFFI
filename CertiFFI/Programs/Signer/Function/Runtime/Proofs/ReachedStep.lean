@@ -1,9 +1,10 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Card.OS.Standard.V1Join
+public import OSWitness.Standard.V1Join
 public import CertiFFI.Programs.Signer.Function.Runtime.Defs.T3Never
 
 /-! D2504. A single successful user instruction at launch. -/
+open OSWitness.Standard.V1Join (NoBlockAt NoStopAt)
 public section
 set_option autoImplicit false
 namespace CertiFFI.Programs.Signer.Runtime.Reached
@@ -11,7 +12,7 @@ open CertiFFI.Card.Interrupt.Entry (CardReturned)
 open OSWitness.Machine OSWitness.Contract OSWitness.Deploy OSWitness.Standard
 open CertiFFI.Programs.Signer.Function.Card.LessThanBit
 open IsaWitness.Std (State)
-open CertiFFI.Card.OS.Standard.V1Join
+open OSWitness.Standard.V1Join
 open T3 (runN)
 variable {O : OSContract} {D : DeploymentConstraints O} {main : Nat}
     {tidOf : Nat → O.Tid} {k : O.K} {s t : State}

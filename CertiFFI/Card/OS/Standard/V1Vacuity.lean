@@ -1,6 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Card.OS.Standard.V1VacuityDefs
+open OSWitness.Standard.V1W11M (stM)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.OS.Standard.V1Vacuity
 open OSWitness.Deploy OSWitness.Deploy.V1 OSWitness.Linux OSWitness.Standard.V1Cfg

@@ -1,6 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Card.Execution.Assumptions.Premises
+public import OSWitness.Deploy.Execution.Premises
 public import CertiFFI.Card.Tests.State.SynLdpA
 public import CertiFFI.Card.Tests.State.W11.Debug
 import IsaWitness.Release.Export.SveV1.Step
@@ -14,7 +14,7 @@ differ from W11's only in PC and SSBS, so each register-only fact is re-decided 
 
 open IsaWitness.Release.Export.Assumptions (ChipPremises)
 @[expose] public noncomputable section
-open CertiFFI.Card.Execution.Assumptions
+open OSWitness.Deploy.Execution.Assumptions
 open IsaWitness.Release.Export.Assumptions.ChipPremises
 open CertiFFI.Card.Tests.State.W11
 set_option autoImplicit false

@@ -2,7 +2,7 @@
 module
 public import IsaWitness.Release.Export.TripleFamily
 public import IsaWitness.Release.Export.TripleFamilyDefs
-public import CertiFFI.Card.Execution.Assumptions.Premises
+public import OSWitness.Deploy.Execution.Premises
 public import CertiFFI.Card.Execution.Release.Export.LaneTripleClosed
 public import CertiFFI.Card.Execution.Release.Export.TripleRun
 public import CertiFFI.Card.Execution.Release.Export.StructureTop
@@ -12,7 +12,7 @@ public import IsaWitness.Cycle.Export.UserReadMap
 public import IsaWitness.Cycle.Export.InstructionFacts.Proof.User.FetchProjection
 public import IsaWitness.Cycle.Export.InstructionFacts.Proof.User.SvcDecoded
 public import IsaWitness.Cycle.Export.InstructionFacts.Proof.User.SeeProjection
-public import CertiFFI.Card.Execution.Proof.ProjOfExec
+public import OSWitness.Deploy.Execution.ProjOfExec
 public import IsaWitness.Cycle.Export.InstructionFacts.Proof.User.EntryProjection
 import IsaWitness.ModelIface.Step.Export.UserSvcObserver
 import IsaWitness.ModelIface.Arch.Export.S4
@@ -30,12 +30,13 @@ import IsaWitness.ModelIface.Step.Export.S3Undef
 import IsaWitness.ModelIface.Core.Export.ModelFacts
 import IsaWitness.ModelIface.Core.Export.ModelFactsAdd
 
+open OSWitness.Deploy.Execution.Assumptions (L1CycleStartPremises357S)
 open IsaWitness.Release.Export.LaneTripleStartScope (tripleStart_cfgScope)
 open IsaWitness.Release.Export.Memory.Triple (Image family)
 open IsaWitness.Release.Export.Proof.Structure (laneTriple_refutes_entryOffsetFP laneTriple_refutes_laneAgree0)
 @[expose] public noncomputable section
 open IsaWitness.Release
-open CertiFFI.Card.Execution.Assumptions
+open OSWitness.Deploy.Execution.Assumptions
 open IsaWitness.Release.Export.FormInventory
 open Sail Sail.ConcurrencyInterfaceV1 ArmFull ArmFull.Functions
 open IsaWitness.Release.Export.FormInventory IsaWitness.Release.Export.Retry
@@ -55,7 +56,7 @@ local instance : IsaWitness.Cycle.Proof.S3V2Top.Leaves := s3V2Leaves_of_remainin
 local instance : IsaWitness.Cycle.Proof.S3V2Top.Facts fullInventory :=
   s3V2Facts_of_remaining fullInstance rfl
 
-open IsaWitness.Cycle.Proof.User.Lanes CertiFFI.Card.Execution.Proof.Lanes IsaWitness.Std.Cycle.Proof.S3V2
+open IsaWitness.Cycle.Proof.User.Lanes OSWitness.Deploy.Execution.Proof.Lanes IsaWitness.Std.Cycle.Proof.S3V2
 open IsaWitness.Forms.Impl.Forms.SimdStructure
 open IsaWitness.Std.Exception.SvcDecode
 variable {s f x t : State} {c : Cfg} {acc : AccessDescriptor}

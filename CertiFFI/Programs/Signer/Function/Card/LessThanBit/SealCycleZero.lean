@@ -3,9 +3,10 @@ module
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.SealCycleDonor
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.SealCycleSamples
 
+open OSWitness.Deploy.MemLink (sealPos)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.Card.LessThanBit.SealCycle.ExcessSample
-open CertiFFI.Card.OS.MemLink
+open OSWitness.Deploy.MemLink
 open OSWitness.Deploy.MemLink OSWitness.Machine
 set_option autoImplicit false
 

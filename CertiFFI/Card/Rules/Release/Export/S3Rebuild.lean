@@ -2,7 +2,7 @@
 module
 public import CertiFFI.Card.Rules.Release.Export.S3RebuildDefs
 public import IsaWitness.Release.Export.FormInventory
-public import CertiFFI.Card.Execution.Assumptions.Premises
+public import OSWitness.Deploy.Execution.Premises
 public import CertiFFI.Card.Rules.Release.Export.S3RebuildCfg
 public import IsaWitness.Cycle.Export.InstructionFacts.Proof.InstrFrame.CycleFrameSplitPL
 public import IsaWitness.ModelIface.Step.Export.InstructionFacts.Proof.SveV1.C.End
@@ -36,6 +36,8 @@ OPEN (named hypotheses of `s3Rebuild`, none a model or chip premise):
 the cycle kept its code bytes (the A-F7 footprint and code outside the store footprint; for
 store-free cycles this is immediate).
 -/
+open OSWitness.Deploy.Execution.Assumptions (L1CycleStartPremises357S)
+open OSWitness.Deploy.Execution.Assumptions.L1CycleStartPremises357S (chip osMaintained runState word)
 open IsaWitness.Release.Export.CycleKeepsUser (agree_comp agree_seeReset)
 open IsaWitness.Release.Export.CycleKeepsUserOk (userP)
 open IsaWitness.Release.Export.CycleKeepsUserSplitPL (userPcall)
@@ -94,8 +96,7 @@ theorem instrCycle_bttKeep {s t : State} {c : Translate.Cfg} {acc : AccessDescri
 
 end CertiFFI.Card.Rules.Release.Export.BttKeep
 
-open CertiFFI.Card.Execution.Assumptions
-open CertiFFI.Card.Execution.Assumptions.L1CycleStartPremises357S
+open OSWitness.Deploy.Execution.Assumptions
 open IsaWitness.Release.Export.Assumptions.WordPremises357S
 open CertiFFI.Card.Execution.Memory.Translation.Scope357
 open CertiFFI.Card.Rules.Release.Export.CodeFetchView
@@ -191,7 +192,7 @@ theorem word_of_startG {inv : InventoryWitnesses} {u : State} {c : Translate.Cfg
   haveI := s3V2Leaves_of_remaining
   haveI : IsaWitness.Cycle.Proof.S3V2Top.Facts fullInventory :=
     s3V2Facts_of_remaining fullInstance rfl
-  have H := CertiFFI.Card.Execution.Proof.l1CycleStart357S_toS3HypFullG start
+  have H := OSWitness.Deploy.Execution.Proof.l1CycleStart357S_toS3HypFullG start
   rintro f x dr w ⟨b, reach, fetch, -⟩
   have facts : IsaWitness.Cycle.Proof.S3V2Top.Facts
       fullInventory := inferInstance
@@ -239,7 +240,7 @@ theorem s3Rebuild {real : Type} [SailReal real] [SailReal.Laws real] {inv : Inve
       word := hW
       runState := ⟨hK.ready.el0, hK.ready.aarch64, hK.ready.seeClean, hK.ready.noTx, hacc, tr,
         res, next_noReset B hcyc, next_noIllegal B hav hcyc⟩ }
-  have H' := CertiFFI.Card.Execution.Proof.l1CycleStart357S_toS3HypFullG start
+  have H' := OSWitness.Deploy.Execution.Proof.l1CycleStart357S_toS3HypFullG start
   have hword := word_of_startG start
   have hWR : WitnessedRetry inv (seeReset t) c' acc' := by
     intro alt halt pa a g p hok f0 f h0 hab

@@ -1,9 +1,10 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Card.OS.MemLink.Interface
+public import CertiFFI.Card.OS.MemLink.RunTrust
 public import CertiFFI.Programs.Signer.Function.Runtime.Proofs.T3Page
 public import CertiFFI.Programs.Signer.Function.Runtime.Proofs.T3Three
 public import CertiFFI.Programs.Signer.Function.Runtime.Proofs.T3View
+open OSWitness.Deploy.MemLink (sealPos)
 public section
 set_option autoImplicit false
 namespace CertiFFI.Programs.Signer.Runtime.T3
@@ -26,7 +27,7 @@ private theorem own {a : Setup} {k : LinuxK} {s t : State} {E : RealRun → Prop
 including the state after the last cycle. The trace condition is for this
 singleton deployment and does not constrain other executions. -/
 theorem never_launch (a : Setup) (k : LinuxK)
-    (fa : a.r.fa = CertiFFI.Deploy.Seccomp.seccompFa)
+    (fa : a.r.fa = OSWitness.Linux.Seccomp.seccompFa)
     (cfg : LaunchCfgK (V1.v1LaunchCfg a.path a.fp) k (a.r.tidOf a.r.main))
     (base : a.r.base = entry - BitVec.ofNat 64 Facts.entryOff)
     (stored : k.stored = CertiFFI.Abi.imageStored hexByteAt a.r.base SignerImage.segments)

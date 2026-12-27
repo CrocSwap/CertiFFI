@@ -1,6 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Programs.Signer.Function.Runtime.Link.GeneratedBody
+open OSWitness.Standard.V1Join (NoBlockAt NoStopAt)
 public section
 namespace CertiFFI.Programs.Signer.Runtime.Seal.Paths.Generated
 open Sail OSWitness.Machine OSWitness.Contract OSWitness.Deploy OSWitness.Linux OSWitness.Standard
@@ -14,7 +15,7 @@ open CertiFFI.Programs.Signer.Function.Card.LessThanBit
 open OSWitness.Standard.V1ProcessFrame
 open OSWitness.Standard.SealLink OSWitness.Standard.SealHardware
 open IsaWitness.Std.UserView IsaWitness.Std.UserView.Abi
-open CertiFFI.Card.OS.Standard.V1Join
+open OSWitness.Standard.V1Join
 
 theorem userAll {s xs u} (el : s.regs.PSTATE.EL = 0#2) (p : Steps s xs u) :
     ∀ a ∈ xs ++ [u], a.regs.PSTATE.EL = 0#2 := by

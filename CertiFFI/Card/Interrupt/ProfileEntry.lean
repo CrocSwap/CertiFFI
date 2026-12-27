@@ -12,7 +12,7 @@ open IsaWitness.Std IsaWitness.Std.UserView IsaWitness.ModelIface.Model
 open IsaWitness.Std.Cycle IsaWitness.Std.Release IsaWitness.ModelIface
 open IsaWitness.Std.Translate (cfgAt runVal)
 open IsaWitness.ModelIface.ModelFacts.Model.LocFrame.Alg.Facts (agree_symm agree_of_frames)
-open CertiFFI.Card.Execution.Assumptions
+open OSWitness.Deploy.Execution.Assumptions
 open CertiFFI.Card.Rules.Release.Export
 attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch
 set_option autoImplicit false

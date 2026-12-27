@@ -240,7 +240,7 @@ file	CertiFFI/Programs/Signer/Evidence/programs/signer-v2/consumers.tsv	b7bd3430
 file	CertiFFI/Programs/Signer/Evidence/programs/signer-v2/coverage.tsv	7dd391ef0a7342a89c0b93376eb087461c78b8a59ffe56815718aaf73a9c0874
 file	CertiFFI/Programs/Signer/Evidence/programs/signer-v2/premises.tsv	0e5fa224f061c4713f069f72efd7b0e83f0445f4379ccaf61aea9a7651753766
 file	CertiFFI/Programs/Signer/Evidence/records.tsv	8b74489b522c55968e95591e143599ca42608b7dfe51b631f7106c01748cd7c4
-file	CertiFFI/Programs/Signer/Inputs/SignerV1Filter.lean.in	656a196004ea7fc4f580ffc31b9fc4bffba335e3a452b01706b4810eddd3ee7b
+file	CertiFFI/Programs/Signer/Inputs/SignerV1Filter.lean.in	18d8f670d3a7a6909ec191994a17409e7dafda29bf607ffa0c52bbe15aa777b5
 file	CertiFFI/Programs/Signer/Inputs/SignerV2Filter.lean.in	e18a8cdf3c9af0d95bc953015332c55753edd6a90ccc2ce993d870c56845b0f0
 file	CertiFFI/Programs/Signer/Inputs/fixtures/CertiFFI/Programs/Signer/Function/Evidence/Release/Export/D2049/CTDit.lean.in	fe81f2d5c48eb4bc0902601e80afb110dd25e7851aa3296547ab3423e5587d30
 file	CertiFFI/Programs/Signer/Inputs/fixtures/CertiFFI/Programs/Signer/Function/Evidence/Release/Export/D2049/HalfSite.lean.in	28742cfd981463ecc5a0a5b940c09011f6507787098660bc7ac9dca34c430701
@@ -249,10 +249,10 @@ file	CertiFFI/Programs/Signer/Inputs/fixtures/CertiFFI/Programs/Signer/Function/
 file	CertiFFI/Programs/Signer/Inputs/fixtures/CertiFFI/Programs/Signer/Function/Evidence/Release/Export/D2049/IrqwV2gAKitDefs.lean.in	8e1c3332261b9a26b1354273ea4457664e11b4b744598fc94e68539401d2e3b4
 file	CertiFFI/Programs/Signer/Inputs/fixtures/CertiFFI/Programs/Signer/Function/Evidence/Release/Export/D2049/KitL1AdrpW.lean.in	de7833d61101e9fa09102b4b4cea2f55464488542a7f4a00f8e13a7a7de7ff1a
 file	CertiFFI/Programs/Signer/Inputs/fixtures/CertiFFI/Programs/Signer/Function/Evidence/Release/Export/D2049/KitPieW.lean.in	cd90b7b028e8171b3032e876be711c6778b77bde5bc032593c8b9bc921ba3361
-file	CertiFFI/Programs/Signer/Inputs/fixtures/CertiFFI/Programs/Signer/Function/Evidence/Release/Export/D2049/LineCertS3Bl.lean.in	54fbd40ae00979b595cf4b47cdff60c5bc3b56d38a70edf7e59cfd5f5b510990
+file	CertiFFI/Programs/Signer/Inputs/fixtures/CertiFFI/Programs/Signer/Function/Evidence/Release/Export/D2049/LineCertS3Bl.lean.in	16bbede7d17d32a6b2bb4e7f497a2832c358eb663187f9c8d6d55c156ca4d675
 file	CertiFFI/Programs/Signer/Inputs/fixtures/CertiFFI/Programs/Signer/Function/Evidence/Release/Export/D2049/LineCertS3BlDefs.lean.in	e41226689a448efe1f10846235d36f28e9dd273890bf21a88b24d7f55e3f860b
 file	CertiFFI/Programs/Signer/Inputs/fixtures/CertiFFI/Programs/Signer/Function/Evidence/Release/Export/D2049/LineCertS3Defs.lean.in	b54f0863f7d17a503bb566276b434bb879d9572aa7039ac697781047c1e51a5b
-file	CertiFFI/Programs/Signer/Inputs/fixtures/CertiFFI/Programs/Signer/Function/Evidence/Release/Export/D2049/LineCertS3Ret.lean.in	5aeef2733f8d4ce1ab4b23934d0ae94176c71ef3aaf0e0522e3932773e426069
+file	CertiFFI/Programs/Signer/Inputs/fixtures/CertiFFI/Programs/Signer/Function/Evidence/Release/Export/D2049/LineCertS3Ret.lean.in	8b07d486d3edea524d75e18fb0d0b978c2fc7c64684472c7c43a7e73e084f606
 file	CertiFFI/Programs/Signer/Inputs/fixtures/CertiFFI/Programs/Signer/Function/Evidence/Release/Export/D2049/LtbDataArm.lean.in	c3188c2112e4c60ee0c86a83561e6b4df515819cd28cb544fcf07d19b49d6c34
 file	CertiFFI/Programs/Signer/Inputs/fixtures/CertiFFI/Programs/Signer/Function/Evidence/Release/Export/D2049/LtbDataArmDefs.lean.in	5b03c367b65a6609c916a20cc7adab0d1d5af643486710e30ba3525ef4a54375
 file	CertiFFI/Programs/Signer/Inputs/fixtures/CertiFFI/Programs/Signer/Function/Evidence/Release/Export/D2049/LtbDataDefs.lean.in	0c510ee5d9daa0aa62ebde20b951f33f75a6da53bb3c54918cd11933bd8f6516
@@ -437,7 +437,7 @@ file	CertiFFI/Programs/Signer/Inputs/fixtures/CertiFFI/Programs/Signer/Function/
 file	CertiFFI/Programs/Signer/Inputs/fixtures/CertiFFI/Programs/Signer/Function/Evidence/Release/Export/Waypoint/CardEntryWit.lean.in	8e4d558cf715476efa29ee5374afe2e61702d895b493d4ab3c1fbc43a9e41294
 file	CertiFFI/Programs/Signer/Inputs/fixtures/CertiFFI/Programs/Signer/Function/Evidence/Release/Export/WriteReadyViewAFWitness.lean.in	83c8aca115dba3fd622e17b1309c2fe69c1afeac2c2464e318323056452c5c68
 file	CertiFFI/Programs/Signer/Inputs/fixtures/CertiFFI/Programs/Signer/Function/Runtime/Defs/CloneImage.lean.in	9105740687b0d26e8b1c0da56e766086dcc7a1dd5a65f600132459e95b90e08f
-file	CertiFFI/Programs/Signer/Inputs/fixtures/CertiFFI/Programs/Signer/Function/Runtime/Defs/SealX.lean.in	e426a93fb7643450a51ba4cb2c44070b1416000c2aeb7871b1f440e61d71264a
+file	CertiFFI/Programs/Signer/Inputs/fixtures/CertiFFI/Programs/Signer/Function/Runtime/Defs/SealX.lean.in	5d2ed16c6e3350cb2c21956ebedea49a8a5ea5e16ea05fdfd5ba23784d247d94
 file	CertiFFI/Programs/Signer/Inputs/golden/lessThanBit_spec.py	14c45e0c26466611dea71a0c8df39d960c0de5d954709531c8f1d367de6a9272
 file	CertiFFI/Programs/Signer/Inputs/golden/signer_facts_spec.py	08a7401d7aaa8cfc6a0b0179febae95898dda02c2d857181a70d8d42457d6ffa
 file	CertiFFI/Programs/Signer/Inputs/golden/signer_facts_v2_spec.py	743dd16a110ddeb3fd4724fc3620c83057f1c8072c5dd1932dce0342f9bc216c
@@ -460,7 +460,7 @@ file	CertiFFI/Programs/Signer/Inputs/launch/CertiFFI/Programs/Signer/Function/Ev
 file	CertiFFI/Programs/Signer/Inputs/launch/CertiFFI/Programs/Signer/Function/Evidence/Release/Export/T3NReady.lean.in	e59cdb916e07c73732e0d1ab100707a5e9888a53457649a04c0beaa7e9187f1c
 file	CertiFFI/Programs/Signer/Inputs/launch/CertiFFI/Programs/Signer/Function/Evidence/Release/Export/T3NStep.lean.in	3c49eca533e15028655409105a32f14be1111d293819b121bb7e35aa14127d35
 file	CertiFFI/Programs/Signer/Inputs/launch/CertiFFI/Programs/Signer/Function/Evidence/Release/Export/T3NWordsDefs.lean.in	1c6c11575c256a46c1cd132d0277592c1ef83d0b47c34d7e295cf045f8bccefa
-file	CertiFFI/Programs/Signer/Inputs/launch/CertiFFI/Programs/Signer/Function/Runtime/Proofs/T3N.lean.in	31d488d249161ddf6cbebf58451a254fdff3bfd9d4968bf6a84204261e7a2099
+file	CertiFFI/Programs/Signer/Inputs/launch/CertiFFI/Programs/Signer/Function/Runtime/Proofs/T3N.lean.in	ce44dac6d6758b1e106cac02813f3e81ca8a3019d4d821fe019a1e198840cb1e
 file	CertiFFI/Programs/Signer/Inputs/load.tsv	99a29ccded77f85552e5977970b47c9a220a3cb4c9a993c84e2a0a1884c9d185
 file	CertiFFI/Programs/Signer/Inputs/path/First.lean.in	f632744605b9712766853901060601fff815634342521863559c5c2b3f0e01dd
 file	CertiFFI/Programs/Signer/Inputs/path/Mem.lean.in	06fcb5206776b80c8341a8dcb229d55bf6d1d4ba5c2bc025c0e6b17511bba744
@@ -519,7 +519,7 @@ file	CertiFFI/Programs/Signer/Inputs/templates/CertiFFI/Programs/Signer/Function
 file	CertiFFI/Programs/Signer/Inputs/templates/CertiFFI/Programs/Signer/Function/Evidence/Release/Export/IscSealWitness.lean.in	f7d05ae3bac00232c3d24ca73e7c1efc90ad22049c78aeb92d1435216e07ba79
 file	CertiFFI/Programs/Signer/Inputs/templates/CertiFFI/Programs/Signer/Function/Evidence/Release/Export/IscSealWitnessPage.lean.in	9f57f3d32ef22c019e36b120dcebd930dc51c955bb9aaab142df818050603cd7
 file	CertiFFI/Programs/Signer/Inputs/templates/CertiFFI/Programs/Signer/Function/Evidence/Release/Export/IscStoreArm.lean.in	de4f714e5ccf4b09aa5812323d3a92e832268a17526bd38ce9c7d875c41b8809
-file	CertiFFI/Programs/Signer/Inputs/templates/CertiFFI/Programs/Signer/Function/Evidence/Release/Export/IscStoreArmAF.lean.in	42a6e311ee160a7985eca4fc5147a77d3b6d0c101d49d6baf7b0df672aa2ca62
+file	CertiFFI/Programs/Signer/Inputs/templates/CertiFFI/Programs/Signer/Function/Evidence/Release/Export/IscStoreArmAF.lean.in	c0169b3d08027354ad073497179c1c01c12050423227519918d52e91b7b5ac42
 file	CertiFFI/Programs/Signer/Inputs/templates/CertiFFI/Programs/Signer/Function/Evidence/Release/Export/IscStoreArmFields.lean.in	059fa220ca22339cd5bec17067e10cac74da07754c6bdff471aeb1ebb713dc46
 file	CertiFFI/Programs/Signer/Inputs/templates/CertiFFI/Programs/Signer/Function/Evidence/Release/Export/IscStoreFrame.lean.in	1107bae6e72b699438c9f71577f5d7930d79fc58df9e78d6667f48c89dc083ba
 file	CertiFFI/Programs/Signer/Inputs/templates/CertiFFI/Programs/Signer/Function/Evidence/Release/Export/IscStoreFrameFields.lean.in	ffc0cd0f1ea56092d995f8ecd66f9be5067854034eb623d0705e7a698a84d010
@@ -543,7 +543,7 @@ file	CertiFFI/Programs/Signer/Inputs/templates/CertiFFI/Programs/Signer/Function
 file	CertiFFI/Programs/Signer/Inputs/templates/CertiFFI/Programs/Signer/Function/Evidence/Release/Export/IscVarWcPage.lean.in	4b735aa2e6a1393108d157f2c044aad62193b3359c70b7d6af7194eaa07dbcca
 file	CertiFFI/Programs/Signer/Inputs/templates/CertiFFI/Programs/Signer/Function/Evidence/Release/Export/IscVarWd.lean.in	50c3089532c9609948a2ef41a44bc9a385762021b6c62d2e6787d2ef043e3b7c
 file	CertiFFI/Programs/Signer/Inputs/templates/CertiFFI/Programs/Signer/Function/Evidence/Release/Export/IscVarWdPage.lean.in	628d8c6644a60e2ae93a81e00be81e3554a23e57ae99666aa9e94bd1c295f326
-file	CertiFFI/Programs/Signer/Inputs/templates/CertiFFI/Programs/Signer/Function/Evidence/Release/Export/LtbSealIrqBase.lean.in	ff6c65f5490b840f14800851e87fe25c07d1815b8290404f364c5933f703ceec
+file	CertiFFI/Programs/Signer/Inputs/templates/CertiFFI/Programs/Signer/Function/Evidence/Release/Export/LtbSealIrqBase.lean.in	515de04ecead7064068ef47e27c5f8be45b612d9be52f247361df38a9a34dc09
 file	CertiFFI/Programs/Signer/Inputs/templates/CertiFFI/Programs/Signer/Function/Evidence/Release/Export/LtbSealLdp.lean.in	5ebe6891d9296f8f49812e43cb994188803a128eec72cdd49e762ec0eea0816c
 file	CertiFFI/Programs/Signer/Inputs/templates/CertiFFI/Programs/Signer/Function/Evidence/Release/Export/LtbSealLdpFields.lean.in	0decae42e0e22465e38d0e97f9b248df3ef6a6acd6251146d8d3306e1a951bd3
 file	CertiFFI/Programs/Signer/Inputs/templates/CertiFFI/Programs/Signer/Function/Evidence/Release/Export/LtbSealWitness.lean.in	349f07395cca6d210bcb07b9a1763b505bab22b9dbe53978df0ba954ce563d8e
@@ -558,7 +558,7 @@ file	CertiFFI/Programs/Signer/Inputs/templates/CertiFFI/Programs/Signer/Function
 file	CertiFFI/Programs/Signer/Inputs/templates/CertiFFI/Programs/Signer/Function/Evidence/Release/Export/LtbWitnessWord.lean.in	0114f7fb3c63904e1d963883c7e811e05c9312e4a84f90340f526fefbed34d92
 file	CertiFFI/Programs/Signer/Inputs/witness-r2.tsv	b4bc739376184e94ae1035e229787f0d630aea9efa14bb4467538b488d6571a4
 file	CertiFFI/Programs/Signer/Inputs/witness-states.tsv	baec4850dd594bb6e1b427ded57baefd3761ce16b41bab055d970d2a293f77fe
-file	CertiFFI/Programs/Signer/Inputs/witness/baseline.tsv	3a2333b071f1b4ec772e53687462e951238e7a38cc1d566c601f43198eaeef94
+file	CertiFFI/Programs/Signer/Inputs/witness/baseline.tsv	ef8607d34fc728a146c260e8760859229d49aa6aa33edc5017c15fbbcc51afa9
 file	CertiFFI/Programs/Signer/Inputs/witness/cited-legacy.txt	8ff3f65ab3f440a58590893b7a80bea37aebe55fafcdb8f4972249aa59fc1c92
 file	CertiFFI/Programs/Signer/Inputs/witness/cited-mods.txt	6903714c8d6619e138afa57ddfb4c62047acc004da7a8dd8d811b8fb85a1e493
 file	CertiFFI/Programs/Signer/Inputs/witness/claims.tsv	ffa47c672c61ccd710d5e131030bae75aea79a6c5b84489cf2d18bcffbc4797f
@@ -569,7 +569,7 @@ file	CertiFFI/Programs/Signer/Inputs/witness/lint-modules.txt	10699d28b05b3ad0b7
 file	CertiFFI/Programs/Signer/Inputs/witness/modules.txt	b6983e50d6e82b6e1201b68d773edd9a85876154e71393eac9142ac425607c5d
 file	CertiFFI/Programs/Signer/Inputs/witness/pairs.tsv	80733e3142e615cd1a9394f0672ff506e25df966ec13f14f0c6df742f4f5e03b
 file	CertiFFI/Programs/Signer/Inputs/witness/purpose.tsv	51d0384d3ed3f992e0a983ae9c6e15ae3e872b97df0773075c9c5df57027e30c
-file	CertiFFI/Programs/Signer/Inputs/witness/scan.txt	e9b5123b7fd0eee4c4a1a4d86c3a7558172cc5079e0842a56c05b9c0434b7fee
+file	CertiFFI/Programs/Signer/Inputs/witness/scan.txt	65c04548ed924357ee4a6694291ba0a649ad6c749a471ee3cec4eb2dc841ebc7
 file	CertiFFI/Programs/Signer/Inputs/witness/witnesses.tsv	9d059c9bd27a182ac29633a161c278b9f7cf0b16fb931252e250d1ae77316268
 file	CertiFFI/Programs/Signer/Spec/flow-check.py	cfb9291ffa0e0a435653c70596bec3f14f3d4bb6fa5888193e84bf88b857d54d
 file	CertiFFI/Programs/Signer/Spec/source-pin.py	57a3cdd163dedeef3a314197b9d5b67034296a048a7b8727759415112b17c24a

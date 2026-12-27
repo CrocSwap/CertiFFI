@@ -17,6 +17,8 @@ instruction's concrete execution (without requiring `FormAvoidsOkPL` / `Continue
 Also defines `Region.SysRun` (`ExtraKeptNoDitSsbs`) with lossless `Run.toSysRun` and `SysRun.toRun`.
 -/
 
+open OSWitness.Deploy.Execution.Assumptions (L1CycleStartPremises357S)
+open OSWitness.Deploy.Execution.Assumptions.L1CycleStartPremises357S (chip osMaintained runState word)
 open IsaWitness.Release.Export.Walk (Ready)
 open IsaWitness.Release.Export.CycleKeepsUser (agree_comp agree_nRW agree_seeReset agree_tstate answers_unique census_of_agree kmc_of_agree midLocs nonSecure_of_agree secEnc_of_agree seeSet_restore)
 open IsaWitness.Release.Export.CycleKeepsUserOk (userP userP_det)
@@ -35,7 +37,7 @@ open IsaWitness.Cycle.Proof.S3V2
 open IsaWitness.Std.TwoRun
 open IsaWitness.Std.Cycle.Proof.S3V2Surge
 open CertiFFI.Card.Rules.Release.Export.CodeFetchView
-open CertiFFI.Card.Execution.Assumptions
+open OSWitness.Deploy.Execution.Assumptions
 open IsaWitness.Forms.System.Missing11
 open IsaWitness.Release.Export.FormInventory (fullInventory)
 open CertiFFI.Card.Rules.Release.Export
@@ -433,7 +435,7 @@ theorem Region.stepSysNoWriteOfPost {E : Env} (good : E.Safe) {pc nextPC : BitVe
       word := hW
       runState := ⟨hK.ready.el0, hK.ready.aarch64, hK.ready.seeClean, hK.ready.noTx, hacc', tr,
         res, hnoReset, hnoIllegal⟩ }
-  have H' := CertiFFI.Card.Execution.Proof.l1CycleStart357S_toS3HypFullG startT
+  have H' := OSWitness.Deploy.Execution.Proof.l1CycleStart357S_toS3HypFullG startT
   have hword := word_of_startG startT
   have hWR : WitnessedRetry fullInventory (seeReset t) c acc' := by
     intro alt halt pa a0 g0 p0 hok f0 f1 h0 hab

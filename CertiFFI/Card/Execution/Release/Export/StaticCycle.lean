@@ -1,7 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import IsaWitness.Release.Export.StaticCycle
-public import CertiFFI.Card.Execution.Assumptions.Premises
+public import OSWitness.Deploy.Execution.Premises
 public import CertiFFI.Card.Execution.Release.Export.OtherActual
 public import CertiFFI.Card.Execution.Release.Export.PrimitiveGuards
 public import CertiFFI.Card.Execution.Release.Export.CheckedFaultFamilies
@@ -15,16 +15,18 @@ import IsaWitness.ModelIface.Step.Export.UserBti
 import IsaWitness.ModelIface.Step.Export.UserSyncEnd
 import IsaWitness.ModelIface.Step.Export.S3Undef
 
+open OSWitness.Deploy.Execution.Assumptions (L1CycleStartPremises357S)
+open OSWitness.Deploy.Execution.Proof (l1CycleStart357S_toS3HypFullG)
 open IsaWitness.Release.Export.Faults (staticForms staticRegs staticScope)
 open IsaWitness.Release.Export.Faults (CheckedFaults nonDirect simpleKinds)
 @[expose] public noncomputable section
 open IsaWitness.Release
-open CertiFFI.Card.Execution.Assumptions
+open OSWitness.Deploy.Execution.Assumptions
 open IsaWitness.Release.Export.FormInventory
 open Sail ArmFull ArmFull.Functions
 open IsaWitness.Release.Export.FormInventory IsaWitness.Release.Export.Retry CertiFFI.Card.Execution.Release.Export.Primitive
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof IsaWitness.Std.UserView
-open IsaWitness.Std.Release IsaWitness.Std.Exception IsaWitness.Cycle.Proof.User CertiFFI.Card.Execution.Proof
+open IsaWitness.Std.Release IsaWitness.Std.Exception IsaWitness.Cycle.Proof.User OSWitness.Deploy.Execution.Proof
 open IsaWitness.Forms.Impl.Forms
 namespace CertiFFI.Card.Execution.Release.Export.Faults
 set_option autoImplicit false

@@ -20,7 +20,7 @@ open IsaWitness.Release.Export.S3Rebuild (Start)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Runtime.Clone
 set_option autoImplicit false
-open CertiFFI.Card.Execution.Assumptions
+open OSWitness.Deploy.Execution.Assumptions
 open CertiFFI.Card.Tests.State
 open CertiFFI.Card.Rules.Release.Export
 open IsaWitness.Release IsaWitness.Release.Export

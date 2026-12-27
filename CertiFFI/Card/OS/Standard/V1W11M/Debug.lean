@@ -5,6 +5,7 @@ public import IsaWitness.Cycle.Interface.S3.Scope
 public import IsaWitness.ModelIface.Step.Export.UserDebugRegisters
 import IsaWitness.Release.Export.SveV1.Step
 
+open OSWitness.Standard.V1W11M (stM)
 @[expose] public noncomputable section
 open Sail ArmFull ArmFull.Functions
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Translate

@@ -14,6 +14,7 @@ so a statement taking them as hypotheses was vacuous.
   launch witness with every address a sync location is still a launch, while v1 declares no sync
   locations (`syncLocs0 = []`).
 -/
+open OSWitness.Standard.V1W11M (stM)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.OS.Standard.V1Vacuity
 open OSWitness.Deploy OSWitness.Deploy.V1 OSWitness.Linux OSWitness.Standard.V1Cfg

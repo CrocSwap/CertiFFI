@@ -2,7 +2,7 @@
 module
 public import CertiFFI.Card.Tests.State.S3RebuildStartW11Defs
 public import IsaWitness.Release.Interface.InstructionBytes
-public import CertiFFI.Card.Execution.Assumptions.Premises
+public import OSWitness.Deploy.Execution.Premises
 public import CertiFFI.Card.Rules.Release.Export.S3RebuildStart
 public import CertiFFI.Card.Tests.State.CycleKeepsUserSplitPLWitness
 /-!
@@ -17,7 +17,7 @@ over `memOf st = byte` (`W11.mem`), as `W11.fetch` decides its fetch.
 open IsaWitness.Release.Export.CycleKeepsUserOk (userP)
 open IsaWitness.Release.Export.S3Rebuild (Start)
 @[expose] public noncomputable section
-open CertiFFI.Card.Execution.Assumptions
+open OSWitness.Deploy.Execution.Assumptions
 open IsaWitness.Release.Export.Assumptions.RunPremises
 open CertiFFI.Card.Rules.Release.Export.CycleKeepsUserOk
 open CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPLWitness

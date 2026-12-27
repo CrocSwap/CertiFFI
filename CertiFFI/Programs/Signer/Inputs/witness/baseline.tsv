@@ -1121,12 +1121,12 @@ IsaWitness.Release.Export.ProfileCallOk.callOk_profile	IsaWitness.Release.Export
 IsaWitness.Release.Export.ProfileCallOk.edscr_copy_eq	IsaWitness.Release.Export.ProfileCallOk	legacy
 CertiFFI.Card.Rules.Release.Export.S3RebuildStartW11.readByte	CertiFFI.Card.Tests.State.S3RebuildStartW11	legacy
 CertiFFI.Card.Rules.Release.Export.S3RebuildStartW11.start_of_entry_W11	CertiFFI.Card.Tests.State.S3RebuildStartW11	legacy
-CertiFFI.Card.Rules.Release.Export.Svc64.fetchHyp	CertiFFI.Card.Rules.Release.Export.SvcFetch64	legacy
+OSWitness.Deploy.Execution.Svc64.fetchHyp	OSWitness.Deploy.Execution.SvcFetch64	legacy
 CertiFFI.Card.Rules.Release.Export.Svc64.pollRegisters77	CertiFFI.Card.Rules.Release.Export.PollRegisters77	legacy
 CertiFFI.Card.Rules.Release.Export.Svc64.pollTrace	CertiFFI.Card.Rules.Release.Export.PollScope64	legacy
 CertiFFI.Card.Rules.Release.Export.Svc64.pollVector81	CertiFFI.Card.Rules.Release.Export.PollVector81	legacy
 CertiFFI.Card.Rules.Release.Export.Svc64.start	CertiFFI.Card.Rules.Release.Export.SvcStart64	legacy
-CertiFFI.Card.Rules.Release.Export.Svc64.svcAlts	CertiFFI.Card.Rules.Release.Export.SvcFetch64	legacy
+OSWitness.Deploy.Execution.Svc64.svcAlts	OSWitness.Deploy.Execution.SvcFetch64	legacy
 CertiFFI.Card.Rules.Release.Export.Svc64.valid	CertiFFI.Card.Rules.Release.Export.SvcWord64	legacy
 CertiFFI.Card.Rules.Release.Export.SvcCycle.hostBodyFrame	CertiFFI.Card.Rules.Release.Export.SvcCycle	legacy
 CertiFFI.Card.Rules.Release.Export.SvcCycle.hostCallFrame	CertiFFI.Card.Rules.Release.Export.SvcCycle	legacy

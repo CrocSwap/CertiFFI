@@ -1,17 +1,18 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Card.Execution.Release.Export.TimedCase
-public import CertiFFI.Card.Execution.Assumptions.Premises
+public import OSWitness.Deploy.Execution.Premises
 public import CertiFFI.Card.Execution.Release.Export.SysAll
 public import CertiFFI.Card.Execution.Release.Export.Breakpoint
 public import CertiFFI.Card.Execution.Release.Export.HintCase
 public import CertiFFI.Card.Execution.Release.Export.SupervisorCase
 
+open OSWitness.Deploy.Execution.Assumptions (L1CycleStartPremises357S)
 open IsaWitness.Release.Export.Faults (CaseExit exactToCase)
 open IsaWitness.Release.Export.Memory.Lanes (residualOther)
 open IsaWitness.Release.Export.SystemCases (residualOther_split)
 public section
-open CertiFFI.Card.Execution.Assumptions
+open OSWitness.Deploy.Execution.Assumptions
 open IsaWitness.Release.Export.FormInventory
 open Sail ArmFull ArmFull.Functions
 open IsaWitness.ModelIface.Model

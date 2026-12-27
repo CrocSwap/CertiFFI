@@ -1,6 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Programs.Signer.Function.Runtime.Link.Consumers
+open OSWitness.Standard.V1Join (NoBlockAt NoStopAt)
 open IsaWitness.Release.Export.SveV1Closed (I0)
 open IsaWitness.Std.UserView.Abi (Image)
 public section
@@ -59,7 +60,7 @@ attribute [local instance] CertiFFI.Card.Rules.Release.Export.SveV1Closed.arch_F
 attribute [local instance high] CertiFFI.Card.Rules.Release.Export.SveV1Closed.modelFacts_Model_Regime
 attribute [local instance high] CertiFFI.Card.Rules.Release.Export.SveV1Closed.modelFacts_Model_SimdAccess
 attribute [local instance high] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Open_Translate_IgpCongr
-open IsaWitness.Std.UserView.Abi CertiFFI.Card.OS.Standard.V1Join
+open IsaWitness.Std.UserView.Abi OSWitness.Standard.V1Join
 open CertiFFI.Card.Rules.Release.Export.SveV1Closed
 open IsaWitness.Std.UserView IsaWitness.Std.Cycle
 

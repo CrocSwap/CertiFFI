@@ -1,9 +1,10 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Card.OS.MemLink.Proof
+public import OSWitness.Deploy.MemLink.SealPosFacts
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.HistoryRun
 public import OSWitness.Deploy.MemLink.Proof
 
+open OSWitness.Deploy.MemLink (sealPos sealPos_spec)
 @[expose] public section
 set_option autoImplicit false
 namespace CertiFFI.Programs.Signer.Function.Card.LessThanBit

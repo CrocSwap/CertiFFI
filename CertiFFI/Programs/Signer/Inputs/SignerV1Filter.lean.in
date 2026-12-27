@@ -1,6 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Deploy.Seccomp
+public import OSWitness.Linux.Seccomp
 /-! Generated from the pinned v1 filter. The decision function is checked separately. -/
 @[expose] public section
 set_option autoImplicit false

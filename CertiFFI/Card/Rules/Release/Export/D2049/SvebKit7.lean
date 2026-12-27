@@ -2,7 +2,7 @@
 module
 public import CertiFFI.Card.Rules.Release.Export.D2049.SvebKit7Defs
 public import IsaWitness.Release.Export.FormInventory
-public import CertiFFI.Card.Execution.Assumptions.Premises
+public import OSWitness.Deploy.Execution.Premises
 public import CertiFFI.Card.Tests.State.CardW11
 public import CertiFFI.Card.Tests.State.BttKeepWitness
 public import CertiFFI.Card.Rules.Release.Export.SvebUserKeptProj
@@ -19,9 +19,10 @@ cycle rows at the concrete readable start `W11.st` (word `0x91000000`, `ADD X0, 
 its S3 bundle (`L1CycleStartPremises357S` from `chip`, `maintained`, `code`, `run`), its
 mapped fetch (`S3Fetch.Facts.s4_fetchInstr_mapped`) and its user cycle (`CardW11`).
 -/
+open OSWitness.Deploy.Execution.Assumptions (L1CycleStartPremises357S)
 @[expose] public noncomputable section
 open IsaWitness.Release.Export.FormInventory
-open CertiFFI.Card.Execution.Assumptions
+open OSWitness.Deploy.Execution.Assumptions
 open CertiFFI.Card.Rules.Release.Export.CardW11
 open CertiFFI.Card.Rules.Release.Export.CodeFetchView
 open CertiFFI.Card.Rules.Release.Export.S3RebuildStartW11
@@ -118,7 +119,7 @@ theorem hyp_st : ∃ (c : Translate.Cfg) (acc : AccessDescriptor),
   obtain ⟨c, acc, run, good, ls⟩ := fetch
   have start : L1CycleStartPremises357S fullInventory fullInventory st c acc :=
     ⟨chip, maintained, code good ls, run⟩
-  exact ⟨c, acc, CertiFFI.Card.Execution.Proof.l1CycleStart357S_toS3HypFullG start⟩
+  exact ⟨c, acc, OSWitness.Deploy.Execution.Proof.l1CycleStart357S_toS3HypFullG start⟩
 
 theorem w_reachFetchHyp : ∃ (canon inv : InventoryWitnesses) (s : State) (c : Translate.Cfg)
     (acc : AccessDescriptor), S3HypFullG canon inv s c acc :=

@@ -1,14 +1,15 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Card.Execution.Assumptions.Premises
+public import OSWitness.Deploy.Execution.Premises
 public import CertiFFI.Card.Rules.Release.Export.CT.DecoderFrame
 public import CertiFFI.Card.Rules.Release.Export.CT.Fetch
 import IsaWitness.Release.Export.SveObserver
 import IsaWitness.ModelIface.Step.Export.UserSvcObserver
 
 public noncomputable section
+open OSWitness.Deploy.Execution.Assumptions (L1CycleStartPremises357S)
 open IsaWitness.Std.SveV1 (observedReach observedView stageEntry)
-open CertiFFI.Card.Execution.Assumptions
+open OSWitness.Deploy.Execution.Assumptions
 open IsaWitness.Std.SveV1
 open CertiFFI.Card.Rules.Release.CT.Layout
 open CertiFFI.Card.Rules.Release.CT.Placed

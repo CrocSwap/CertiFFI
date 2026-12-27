@@ -5,6 +5,7 @@ import CertiFFI.Programs.Signer.Function.Card.LessThanBit.SealCycleSamples
 import CertiFFI.Programs.Signer.Function.Card.LessThanBit.Witness
 import CertiFFI.Card.Bridge.Sail.AbstractRealRat
 
+open OSWitness.Deploy.MemLink (sealPos)
 noncomputable section
 namespace CertiFFI.Programs.Signer.Function.Card.LessThanBit.SealCycle.JunctionTest
 open CertiFFI.Card.OS.MemLink

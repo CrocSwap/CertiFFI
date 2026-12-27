@@ -3,7 +3,7 @@ module
 public import IsaWitness.Release.Export.Proof.Structure.LaneTripleCycle
 public import IsaWitness.Cycle.Export.InstructionFacts.Proof.User.Structure.LaneTripleStart
 public import IsaWitness.Cycle.Export.UserSimdStructL5A
-public import CertiFFI.Card.Execution.Proof.Lanes.StructureEntrySimdStruct
+public import OSWitness.Deploy.Execution.StructureEntrySimdStruct
 public import IsaWitness.Cycle.Export.UserSimdStructL5AP6
 public import IsaWitness.Cycle.Interface.StateFacts
 
@@ -29,7 +29,7 @@ open IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof IsaWitness.Std.Release
 open IsaWitness.Std.Exception.SvcDecode
 open IsaWitness.Cycle.Proof.User.Lanes
 
-open CertiFFI.Card.Execution.Proof.Lanes
+open OSWitness.Deploy.Execution.Proof.Lanes
 open IsaWitness.Cycle.Proof.User
 open IsaWitness.Cycle.Proof.User.Structure
 namespace CertiFFI.Card.Execution.Proof.Structure

@@ -1,7 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import IsaWitness.Release.Export.WideCensus
-public import CertiFFI.Card.Execution.Assumptions.Premises
+public import OSWitness.Deploy.Execution.Premises
 public import IsaWitness.Release.Export.WideOrder
 public import CertiFFI.Card.Execution.Release.Export.CensusCycle
 public import CertiFFI.Card.Execution.Cycle.Export.SimdStructL5BP4
@@ -15,13 +15,15 @@ import IsaWitness.ModelIface.Step.Export.UserBti
 import IsaWitness.ModelIface.Step.Export.UserSyncEnd
 import IsaWitness.ModelIface.Step.Export.S3Undef
 
+open OSWitness.Deploy.Execution.Assumptions (L1CycleStartPremises357S)
+open OSWitness.Deploy.Execution.Proof (l1CycleStart357S_toS3HypFullG)
 open IsaWitness.Release.Export.Faults (checkedWide directEntry exit_of_faultCase memorySubsetCalls wideKinds)
 open IsaWitness.Release.Export.Memory.Lanes (formsWide)
 open IsaWitness.Release.Export.Proof.Faults (wideErrorCalls)
 open IsaWitness.Release.Export.Faults (nonDirect)
 @[expose] public noncomputable section
 open IsaWitness.Release
-open CertiFFI.Card.Execution.Assumptions
+open OSWitness.Deploy.Execution.Assumptions
 open IsaWitness.Release.Export.FormInventory
 open Sail ArmFull ArmFull.Functions
 open IsaWitness.Release.Export.FormInventory IsaWitness.Release.Export.Retry

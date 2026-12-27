@@ -2,7 +2,7 @@
 module
 public import CertiFFI.Programs.Signer.Function.Runtime.Defs.T3Never
 public import CertiFFI.Programs.Signer.Function.Runtime.Defs.PremiseM2
-public import CertiFFI.Deploy.Seccomp
+public import OSWitness.Linux.Seccomp
 
 @[expose] public noncomputable section
 set_option autoImplicit false
@@ -47,7 +47,7 @@ def Never.proj (n : Never) (a : Setup) : CycleProj :=
 
 /-- Positive antecedent, same launch view and a nonempty recorded run. -/
 def Never.OK (n : Never) (a : Setup) : Prop :=
-  (a.r.fa = CertiFFI.Deploy.Seccomp.seccompFa) ∧
+  (a.r.fa = OSWitness.Linux.Seccomp.seccompFa) ∧
   (TraceOK a (n.run a) (n.proj a)) ∧
   (Miss a.r n.launch n.post n.obs) ∧
   (Launch a.r a.path a.fp (n.run a) n.k n.post n.launch) ∧

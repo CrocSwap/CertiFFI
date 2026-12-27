@@ -15,7 +15,7 @@ open IsaWitness.Release.Export.SvebM1b (reachFetchHyp)
 @[expose] public noncomputable section
 set_option autoImplicit false
 namespace CertiFFI.Programs.Signer.Function.Evidence.Release.Export.T3NLaunch
-open CertiFFI.Card.Execution.Assumptions
+open OSWitness.Deploy.Execution.Assumptions
 open CertiFFI.Card.Rules.Release.Export
 open CertiFFI.Card.Rules.Release.Export.Nop
 open IsaWitness.Release IsaWitness.Release.Export

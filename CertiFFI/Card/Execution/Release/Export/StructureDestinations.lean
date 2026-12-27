@@ -2,7 +2,7 @@
 module
 import IsaWitness.Release.Export.LaneFault
 public import IsaWitness.Cycle.Export.InstructionFacts.Proof.User.RegisterProjection
-public import CertiFFI.Card.Execution.Assumptions.Premises
+public import OSWitness.Deploy.Execution.Premises
 public import CertiFFI.Card.Execution.Release.Export.StructureReached
 public import CertiFFI.Card.Execution.Release.Export.SimdStructL5AP4
 import IsaWitness.ModelIface.Arch.Export.UserEntryVlow
@@ -14,11 +14,12 @@ import IsaWitness.ModelIface.Step.Export.UserBti
 import IsaWitness.ModelIface.Step.Export.UserSyncEnd
 import IsaWitness.ModelIface.Step.Export.S3Undef
 
+open OSWitness.Deploy.Execution.Assumptions (L1CycleStartPremises357S)
 open IsaWitness.Release.Export.Memory.Lanes (PriorRead)
 @[expose] public noncomputable section
 open IsaWitness.Cycle.Proof.User.Faults
 open IsaWitness.Release
-open CertiFFI.Card.Execution.Assumptions
+open OSWitness.Deploy.Execution.Assumptions
 open IsaWitness.Release.Export.FormInventory
 open IsaWitness.Release.Instruction.Lanes
 open Sail ArmFull ArmFull.Functions
@@ -36,7 +37,7 @@ local instance : IsaWitness.Cycle.Proof.S3V2Top.Leaves := s3V2Leaves_of_remainin
 local instance : IsaWitness.Cycle.Proof.S3V2Top.Facts fullInventory :=
   s3V2Facts_of_remaining fullInstance rfl
 
-open IsaWitness.Cycle.Proof.User.Lanes CertiFFI.Card.Execution.Proof.Lanes IsaWitness.Cycle.Proof.User.Effects IsaWitness.Release.Export.Proof.Effects
+open IsaWitness.Cycle.Proof.User.Lanes OSWitness.Deploy.Execution.Proof.Lanes IsaWitness.Cycle.Proof.User.Effects IsaWitness.Release.Export.Proof.Effects
 open IsaWitness.Cycle.Proof.User.Faults (BranchTail projRegs_of_execInvP)
 open IsaWitness.Std.Cycle.Proof.S3V2Surge
 open IsaWitness.Forms.Impl.SimdControlFacts

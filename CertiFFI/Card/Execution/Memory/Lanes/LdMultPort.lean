@@ -18,7 +18,7 @@ open IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof
 open IsaWitness.Std.Exception.SvcDecode
 
 namespace CertiFFI.Card.Execution.Memory.Lanes
-open IsaWitness.Cycle.Proof.User.Lanes CertiFFI.Card.Execution.Proof.Lanes
+open IsaWitness.Cycle.Proof.User.Lanes OSWitness.Deploy.Execution.Proof.Lanes
 set_option autoImplicit false
 
 variable {real : Type} [SailReal real] {inv : InventoryWitnesses} {s t : State}

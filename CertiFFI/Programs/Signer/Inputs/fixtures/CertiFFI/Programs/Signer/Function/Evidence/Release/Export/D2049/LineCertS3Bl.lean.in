@@ -116,7 +116,7 @@ private theorem hypB : ∃ (c : Translate.Cfg) (acc : AccessDescriptor),
     N.hcode N.hcls N.hldxp N.himp N.hesb N.h357 (fun h => absurd h (by rw [ls64_B]; decide))
     (fun _ _ h => h)
   have run := run_B
-  exact ⟨c, acc, CertiFFI.Card.Execution.Proof.l1CycleStart357S_toS3HypFullG
+  exact ⟨c, acc, OSWitness.Deploy.Execution.Proof.l1CycleStart357S_toS3HypFullG
     ⟨chip_B, os_B, hW, ⟨run.el0, run.aarch64, run.seeClean, run.noTx, hacc, tr, res,
       run.hnoReset, run.hnoIllegal⟩⟩⟩
 

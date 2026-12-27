@@ -8,7 +8,7 @@ public import CertiFFI.Card.Entry.CallSafety.PlatformRange
 public import CertiFFI.Card.Entry.CallSafety.PlatformStart
 public import CertiFFI.Card.Entry.CallSafety.PlatformTree
 public import CertiFFI.Card.Entry.CallSafety.Static
-public import CertiFFI.Card.Execution.Assumptions.Premises
+public import OSWitness.Deploy.Execution.Premises
 public import CertiFFI.Card.Rules.Release.Export.SveV1Closed
 public import CertiFFI.Card.Tests.State.SynCore
 public import CertiFFI.Card.Tests.State.SynCoreSysDefs
@@ -28,7 +28,7 @@ open Sail Sail.ConcurrencyInterfaceV1 ArmFull ArmFull.Functions IsaWitness.Std
 
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Walk.Pac.On
-open CertiFFI.Card.Entry.CallSafety CertiFFI.Card.Tests.State CertiFFI.Card.Execution.Assumptions
+open CertiFFI.Card.Entry.CallSafety CertiFFI.Card.Tests.State OSWitness.Deploy.Execution.Assumptions
 open CertiFFI.Card.Rules.Release.Export (SynCore.Input)
 set_option autoImplicit false
 set_option linter.unusedSectionVars false
@@ -450,7 +450,7 @@ open Sail ArmFull ArmFull.Functions
 set_option autoImplicit false
 set_option maxRecDepth 20000
 set_option maxHeartbeats 2000000
-open CertiFFI.Card.Execution.Assumptions
+open OSWitness.Deploy.Execution.Assumptions
 open IsaWitness.Release.Export.Assumptions.ChipPremises
 open IsaWitness.Std.Regime IsaWitness.Std.Cycle.Proof IsaWitness.ModelIface.Step.S3DcVa
 namespace Mapping

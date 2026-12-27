@@ -528,7 +528,7 @@ CertiFFI.Card.Rules.Release.Export.S3RebuildStart
 CertiFFI.Card.Rules.Release.Export.SeeResetView
 CertiFFI.Card.Rules.Release.Export.SvcCycle
 CertiFFI.Card.Rules.Release.Export.SvcCycleAF
-CertiFFI.Card.Rules.Release.Export.SvcFetch64
+OSWitness.Deploy.Execution.SvcFetch64
 CertiFFI.Card.Rules.Release.Export.SvcStart64
 CertiFFI.Card.Rules.Release.Export.SvcWord64
 CertiFFI.Card.Rules.Release.Export.SveV1.B.Dispatch

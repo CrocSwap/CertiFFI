@@ -15,7 +15,7 @@ open IsaWitness.ModelIface.Model
 open IsaWitness.Forms.Impl
 open IsaWitness.Std IsaWitness.Std.UserView IsaWitness.Std.Cycle
 open IsaWitness.Std.Cycle.Proof IsaWitness.Std.Release
-open IsaWitness.Cycle.Proof.User.Lanes CertiFFI.Card.Execution.Proof.Lanes
+open IsaWitness.Cycle.Proof.User.Lanes OSWitness.Deploy.Execution.Proof.Lanes
 
 namespace CertiFFI.Card.Execution.Memory.Lanes
 set_option autoImplicit false

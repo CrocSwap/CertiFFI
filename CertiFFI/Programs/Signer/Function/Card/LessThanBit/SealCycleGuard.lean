@@ -6,7 +6,7 @@ public import OSWitness.Standard.Statements
 
 public section
 namespace CertiFFI.Programs.Signer.Function.Card.LessThanBit.SealCycle
-open CertiFFI.Card.OS.MemLink
+open OSWitness.Deploy.MemLink
 open OSWitness.Machine OSWitness.Contract OSWitness.Standard OSWitness.Deploy.MemLink
 open IsaWitness.Std (State)
 set_option autoImplicit false

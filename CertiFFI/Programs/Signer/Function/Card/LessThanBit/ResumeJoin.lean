@@ -22,7 +22,7 @@ open IsaWitness.Cycle.Proof.S3V2.SeeRetryInv
 open CertiFFI.Card.Rules.Release.Export.CardCycle CertiFFI.Card.Rules.Release.Export.CardNoRetry
 open CertiFFI.Card.Rules.Release.Export.CardNoRetryG
 open OSWitness.Machine OSWitness.Contract OSWitness.Deploy OSWitness.Standard
-open CertiFFI.Card.OS.Standard.V1Join
+open OSWitness.Standard.V1Join
 
 
 namespace CertiFFI.Programs.Signer.Function.Card.LessThanBit

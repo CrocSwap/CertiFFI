@@ -1,6 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Card.Execution.Assumptions.Premises
+public import OSWitness.Deploy.Execution.Premises
 public import CertiFFI.Card.Rules.Release.Export.SvcWord64
 import IsaWitness.Release.Export.SveV1.Step
 import IsaWitness.ModelIface.Arch.Export.S3Fetch
@@ -9,9 +9,11 @@ import IsaWitness.ModelIface.Step.Export.S3Prefix
 import IsaWitness.ModelIface.Step.Export.UserSvc
 import IsaWitness.Release.Export.InstructionFacts.S3V2Wiring
 
+open OSWitness.Deploy.Execution.Assumptions (L1CycleStartPremises357S)
+open OSWitness.Deploy.Execution.Svc64 (fetchHyp svcAlts)
 open IsaWitness.Release.Export.Assumptions (ChipPremises RunPremises)
 public section
-open CertiFFI.Card.Execution.Assumptions
+open OSWitness.Deploy.Execution.Assumptions
 open ArmFull IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof
 open IsaWitness.Std.Release IsaWitness.Std.Exception.SvcDecode
 open IsaWitness.Cycle.Proof.User

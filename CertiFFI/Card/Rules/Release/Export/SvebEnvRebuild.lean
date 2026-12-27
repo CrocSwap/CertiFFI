@@ -2,7 +2,7 @@
 module
 public import IsaWitness.Release.Export.SvebEnvRebuild
 public import IsaWitness.Release.Interface.InstructionBytes
-public import CertiFFI.Card.Execution.Assumptions.Premises
+public import OSWitness.Deploy.Execution.Premises
 public import CertiFFI.Card.Rules.Release.Export.S3Rebuild
 /-!
 # SvebEnvRebuild: the cycle-start bundle across a register-preserving state change (B2 hEnv)
@@ -14,13 +14,14 @@ memory, supplied by the caller), there is a `Start` at `p` fetching that word. E
 is carried by the register equality; every memory-dependent fact (the fetch, its walk and
 translation outcome, `noResidual`, the data-memory backing) comes from the hypotheses at `p`.
 -/
+open OSWitness.Deploy.Execution.Assumptions (L1CycleStartPremises357S)
+open OSWitness.Deploy.Execution.Assumptions.L1CycleStartPremises357S (chip osMaintained runState word)
 open IsaWitness.Release.Export.CycleKeepsUser (answers_unique census_of_agree keepLocs kmc_of_agree midLocs)
 open IsaWitness.Release.Export.CycleKeepsUserOk (userP)
 open IsaWitness.Release.Export.S3Rebuild (Start)
 open IsaWitness.Release.Export.SvebEnvRebuild (SamePend)
 @[expose] public noncomputable section
-open CertiFFI.Card.Execution.Assumptions
-open CertiFFI.Card.Execution.Assumptions.L1CycleStartPremises357S
+open OSWitness.Deploy.Execution.Assumptions
 open CertiFFI.Card.Execution.Memory.Translation.Scope357
 open CertiFFI.Card.Rules.Release.Export.CodeFetchView
 open CertiFFI.Card.Rules.Release.Export.CycleKeepsUser
@@ -172,7 +173,7 @@ theorem env_start {real : Type} [SailReal real] [SailReal.Laws real] {inv : Inve
       word := hW
       runState := ⟨hK.ready.el0, hK.ready.aarch64, hK.ready.seeClean, hK.ready.noTx, hacc, tr,
         res, nRes, nIll⟩ }
-  have H' := CertiFFI.Card.Execution.Proof.l1CycleStart357S_toS3HypFullG start
+  have H' := OSWitness.Deploy.Execution.Proof.l1CycleStart357S_toS3HypFullG start
   have hword := word_of_startG start
   have hWR : WitnessedRetry inv (seeReset p) c' acc' := by
     intro alt halt pa a g q hok f0 f h0 hab

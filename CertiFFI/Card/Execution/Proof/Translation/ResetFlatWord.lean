@@ -1,6 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Card.Execution.Assumptions.Premises
+public import OSWitness.Deploy.Execution.Premises
 public import IsaWitness.Release.Export.Proof.WordFromFlat
 public import IsaWitness.Release.Export.Proof.Entry.ResetRunFacts
 public import IsaWitness.ModelIface.Step.Interface.S3Undef
@@ -15,7 +15,7 @@ open IsaWitness.ModelIface.Model
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof
 open IsaWitness.Std.UserView IsaWitness.Std.Translate IsaWitness.Std.Release
 
-open CertiFFI.Card.Execution.Assumptions
+open OSWitness.Deploy.Execution.Assumptions
 open IsaWitness.Release.Export.Proof.Entry
 open IsaWitness.Cycle.Proof.User
 namespace CertiFFI.Card.Execution.Proof.Translation

@@ -1,11 +1,12 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.TrustVBody
-public import CertiFFI.Card.OS.Standard.V1JoinDefs
+public import OSWitness.Standard.V1JoinDefs
 
+open OSWitness.Standard.V1Join (NoBlockAt NoStopAt)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.Card.LessThanBit
-open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.UserView IsaWitness.Std.Cycle.Proof IsaWitness.Cycle.Proof.User IsaWitness.Cycle.Proof.S3V2.SeeRetryInv CertiFFI.Card.Rules.Release.Export.SvebM1b OSWitness.Machine OSWitness.Contract OSWitness.Standard OSWitness.Deploy CertiFFI.Card.OS.Standard.V1Join
+open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.UserView IsaWitness.Std.Cycle.Proof IsaWitness.Cycle.Proof.User IsaWitness.Cycle.Proof.S3V2.SeeRetryInv CertiFFI.Card.Rules.Release.Export.SvebM1b OSWitness.Machine OSWitness.Contract OSWitness.Standard OSWitness.Deploy OSWitness.Standard.V1Join
 open OSWitness.Linux (linuxOS)
 set_option autoImplicit false
 

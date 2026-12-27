@@ -2,7 +2,7 @@
 module
 public import CertiFFI.Card.Interrupt.KeepControls
 public import CertiFFI.Card.Interrupt.Early
-public import CertiFFI.Card.Execution.Assumptions.Premises
+public import OSWitness.Deploy.Execution.Premises
 public import IsaWitness.Release.Export.S3RebuildStartDefs
 import CertiFFI.Card.Rules.Release.Export.S3RebuildMem
 import CertiFFI.Card.Rules.Release.Export.CycleKeepsUser
@@ -22,7 +22,7 @@ open IsaWitness.Std.SveV1 IsaWitness.Std.Release IsaWitness.Std.Regime
 open IsaWitness.Release.Export.FaultProjection
 open IsaWitness.Release.Export.TwoRunReachExec
 open IsaWitness.Release.Export.TwoRunReplayReady
-open CertiFFI.Card.Execution.Assumptions
+open OSWitness.Deploy.Execution.Assumptions
 open CertiFFI.Card.Rules.Release.Export CycleKeepsUser
 attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch
 set_option autoImplicit false

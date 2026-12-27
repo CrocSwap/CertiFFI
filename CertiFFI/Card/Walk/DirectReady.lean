@@ -79,7 +79,7 @@ open S3Rebuild IsaWitness.Release.Export.S3RebuildCfg.CfgCarry CycleKeepsUser Cy
 open IsaWitness.Std.Cycle.InstrFrame IsaWitness.Std.Cycle.Proof.S3V2Surge
 open IsaWitness.Release IsaWitness.Release.Export IsaWitness.Std.Regime
 open CertiFFI.Card.Rules.Std.Cycle
-open CertiFFI.Card.Execution.Assumptions
+open OSWitness.Deploy.Execution.Assumptions
 open IsaWitness.Release.Export.CodeFetchView (codeWord)
 open IsaWitness.ModelIface.Arch.Export.QuietPoll (QuietPend)
 open S3RebuildMem

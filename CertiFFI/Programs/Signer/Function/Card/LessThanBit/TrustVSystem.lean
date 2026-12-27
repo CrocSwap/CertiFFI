@@ -1,7 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.Defs
-public import CertiFFI.Card.Execution.Assumptions.Premises
+public import CertiFFI.Card.Execution.Assumptions.Routes
 public import CertiFFI.Card.Rules.Release.Export.S3RebuildStart
 public import CertiFFI.Card.Rules.Release.Export.CycleKeepsUserOk
 

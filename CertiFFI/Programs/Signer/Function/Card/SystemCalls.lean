@@ -96,7 +96,7 @@ theorem allowed_covered : ∀ c ∈ uncoveredCalls, c.nr < 2 ^ 32 ∧ c.nr ∉ (
 
 /-- While the program is sealed, no event ends as "not covered". -/
 theorem sealed_event {vvar vdso : VA} {tid : Nat} {k : LinuxK} (sealed : SealedK T3.sealLauncher tid k) {s t : State}
-    {thread : Nat} : ¬ (linuxOS vvar vdso CertiFFI.Deploy.Seccomp.seccompFa).Event s t k thread
+    {thread : Nat} : ¬ (linuxOS vvar vdso OSWitness.Linux.Seccomp.seccompFa).Event s t k thread
       (.terminal .notCovered) := by
   intro event
   obtain ⟨-, -, ⟨c, mem, number⟩, passes⟩ := Covered.event_notCovered event
@@ -105,7 +105,7 @@ theorem sealed_event {vvar vdso : VA} {tid : Nat} {k : LinuxK} (sealed : SealedK
   rw [← number] at passes
   unfold linuxSeccomp at passes
   rw [ite_eq_right strict, filters] at passes
-  have killed : CertiFFI.Deploy.Seccomp.seccompFa [SignerV1Filter.v2Prog] c.nr (callArgs (userSide t)) = .killProcess :=
+  have killed : OSWitness.Linux.Seccomp.seccompFa [SignerV1Filter.v2Prog] c.nr (callArgs (userSide t)) = .killProcess :=
     Classical.byContradiction fun live => other (SignerProcessFrame.policy c.nr bound _ live)
   rw [killed] at passes
   split at passes

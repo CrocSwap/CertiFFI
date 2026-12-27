@@ -3,6 +3,7 @@ module
 public import IsaWitness.ModelIface.Arch.Export.InstructionFacts.Fetch.Internal.L3A.ChainWalk
 public import IsaWitness.ModelIface.Arch.Export.InstructionFacts.Fetch.L3A.ChainReadOnly
 public import CertiFFI.Card.OS.Standard.V1W11M.LayoutDefs
+open OSWitness.Standard.V1W11M (byte mem stM)
 @[expose] public noncomputable section
 open Sail ArmFull ArmFull.Functions
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Translate

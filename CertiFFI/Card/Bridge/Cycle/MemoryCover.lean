@@ -555,11 +555,11 @@ theorem upper_alts_fault (c : Cfg) (m : PhysMem) (a : Access) (va : BitVec 64)
 `runVal (BigEndian .AccessType_GPR) bad = some false`, showing the 1-bit `E0E = 0` premise cannot
 be dropped. -/
 theorem neg_e0e_bigEndian :
-    let bad : State := { CertiFFI.Card.OS.Standard.V1W11M.stM with regs :=
-      { CertiFFI.Card.OS.Standard.V1W11M.stM.regs with bank_BitVec_64 := fun r =>
+    let bad : State := { OSWitness.Standard.V1W11M.stM with regs :=
+      { OSWitness.Standard.V1W11M.stM.regs with bank_BitVec_64 := fun r =>
           if r = .SCTLR_EL2 then
-            CertiFFI.Card.OS.Standard.V1W11M.stM.regs.bank_BitVec_64 .SCTLR_EL2 ||| (1#64 <<< 24)
-          else CertiFFI.Card.OS.Standard.V1W11M.stM.regs.bank_BitVec_64 r } }
+            OSWitness.Standard.V1W11M.stM.regs.bank_BitVec_64 .SCTLR_EL2 ||| (1#64 <<< 24)
+          else OSWitness.Standard.V1W11M.stM.regs.bank_BitVec_64 r } }
     Translate.runVal (BigEndian .AccessType_GPR) bad ≠ some false := by
   intro bad
   have hp : bigEndPre bad.regs := by

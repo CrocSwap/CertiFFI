@@ -1,6 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Card.Execution.Assumptions.Premises
+public import OSWitness.Deploy.Execution.Premises
 public import CertiFFI.Card.Rules.Release.Interface.CT.V1
 public import IsaWitness.Release.Export.SveReadOnly
 public import IsaWitness.Release.Export.UserSveReached
@@ -8,8 +8,9 @@ import CertiFFI.Card.Execution.Cycle.Export.Core
 import IsaWitness.Release.Export.SveObserver
 
 public noncomputable section
+open OSWitness.Deploy.Execution.Assumptions (L1CycleStartPremises357S)
 open IsaWitness.Std.SveV1 (observedReach stageEntry)
-open CertiFFI.Card.Execution.Assumptions
+open OSWitness.Deploy.Execution.Assumptions
 open IsaWitness.Std.SveV1
 open IsaWitness.ModelIface.Model IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.UserView
 open IsaWitness.Std.Translate IsaWitness.Std.Release IsaWitness.Std.SveV1
@@ -19,7 +20,7 @@ set_option autoImplicit false
 variable {canon inv : InventoryWitnesses} {s t : State} {c : Cfg} {acc : AccessDescriptor}
 
 theorem fetchHyp (h : L1CycleStartPremises357S canon inv s c acc) : FetchHyp s c acc := by
-  have u := CertiFFI.Card.Execution.Proof.l1CycleStart357S_toS3HypFullG h
+  have u := OSWitness.Deploy.Execution.Proof.l1CycleStart357S_toS3HypFullG h
   exact ⟨u.ready, u.hacc, u.tr, u.noResidual, u.noStep, u.hnoReset, u.hnoIllegal, u.syncCfg,
     u.nonSecure, u.hdataBacked⟩
 

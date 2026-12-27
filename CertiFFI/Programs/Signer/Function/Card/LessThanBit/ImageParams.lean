@@ -3,7 +3,7 @@ module
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.ImageParamsConf
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.ImageParamsRest
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.ImageParamsImage
-public import CertiFFI.Card.Execution.Assumptions.Premises
+public import CertiFFI.Card.Execution.Assumptions.Routes
 
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.TrustV
 

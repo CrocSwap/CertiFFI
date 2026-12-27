@@ -14,7 +14,7 @@ open IsaWitness.Release.Export.S3RebuildStart (EntryRun)
 open IsaWitness.Release.Export.SveV1Closed (I0 arch_ArchFacts_Translate missingSysValid step_S3MemHelpers step_StepFacts)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.EntryW11
-open CertiFFI.Card.Execution.Assumptions
+open OSWitness.Deploy.Execution.Assumptions
 open IsaWitness.Release.Export.FormInventory (fullInventory)
 open CertiFFI.Card.Rules.Std.Cycle
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.UserView

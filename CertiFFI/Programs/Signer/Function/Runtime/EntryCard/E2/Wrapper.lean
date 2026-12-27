@@ -67,7 +67,7 @@ structure Entry (a : Site) (depth : Nat) (r : LaunchRecord) (k : LinuxK) (s : St
     s.regs.SP_EL0.toNat ≤ r.stackHi.toNat ∧ r.stackHi.toNat ≤ 2^55
   reserve : ∀ v, CertiFFI.Card.StackScratch s.regs.SP_EL0 depth v → k.stackReserve v
   thread : k.threads = [r.tidOf r.main]
-  filter : r.fa = CertiFFI.Deploy.Seccomp.seccompFa
+  filter : r.fa = OSWitness.Linux.Seccomp.seccompFa
   normal : k.seccompStrict = false
   privateProcess : k.dumpable = false
 

@@ -2,7 +2,7 @@
 module
 public import IsaWitness.Release.Export.S3RebuildStartDefs
 public import IsaWitness.Release.Interface.InstructionBytes
-public import CertiFFI.Card.Execution.Assumptions.Premises
+public import OSWitness.Deploy.Execution.Premises
 public import CertiFFI.Card.Rules.Release.Export.S3RebuildMem
 /-!
 # S3Rebuild: the first cycle's `Start` (M1a OPEN (e), Doug D1746)
@@ -12,12 +12,13 @@ public import CertiFFI.Card.Rules.Release.Export.S3RebuildMem
 `ModelEmulatorOff`, `userP` and the first word's `NextWordFacts`. It is the assembly half of
 `s3Rebuild`. With it the card's chain is `start_of_entry`, then `s3RebuildFull` per cycle.
 -/
+open OSWitness.Deploy.Execution.Assumptions (L1CycleStartPremises357S)
 open IsaWitness.Release.Export.Assumptions (ChipPremises RunPremises)
 open IsaWitness.Release.Export.CycleKeepsUserOk (userP)
 open IsaWitness.Release.Export.S3Rebuild (Start)
 open IsaWitness.Release.Export.S3RebuildStart (EntryRun)
 @[expose] public noncomputable section
-open CertiFFI.Card.Execution.Assumptions
+open OSWitness.Deploy.Execution.Assumptions
 open IsaWitness.Release.Export.Assumptions.RunPremises
 open CertiFFI.Card.Execution.Memory.Translation.Scope357
 open CertiFFI.Card.Rules.Release.Export.CodeFetchView
@@ -72,7 +73,7 @@ theorem start_of_entry {real : Type} [SailReal real] [SailReal.Laws real]
       (seeReset s) c acc :=
     ⟨chip, os, hW, ⟨run.el0, run.aarch64, run.seeClean, run.noTx, hacc, tr, res, run.hnoReset,
       run.hnoIllegal⟩⟩
-  have H := CertiFFI.Card.Execution.Proof.l1CycleStart357S_toS3HypFullG start
+  have H := OSWitness.Deploy.Execution.Proof.l1CycleStart357S_toS3HypFullG start
   have hword := word_of_startG start
   have hWR : WitnessedRetry inv (seeReset s) c acc := by
     intro alt halt pa a g p hok f0 f h0 hab

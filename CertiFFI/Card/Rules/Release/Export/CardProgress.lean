@@ -3,7 +3,7 @@ module
 public import CertiFFI.Card.Rules.Release.Export.CardProgressDefs
 public import IsaWitness.ModelIface.Core.Export.ModelFactsAdd
 public import IsaWitness.ModelIface.Core.Export.ModelFacts
-public import CertiFFI.Card.Execution.Assumptions.Premises
+public import OSWitness.Deploy.Execution.Premises
 public import CertiFFI.Card.Rules.Cycle.Export.ProgramRunUser
 public import IsaWitness.ModelIface.Arch.Export.QuietPoll
 public import IsaWitness.ModelIface.Step.Export.InstructionFacts.TwoRun.CycleDecode
@@ -44,7 +44,7 @@ the real cycle request).
 -/
 
 @[expose] public section
-open CertiFFI.Card.Execution.Assumptions
+open OSWitness.Deploy.Execution.Assumptions
 open IsaWitness.Release.Export.Assumptions.ChipPremises
 open CertiFFI.Card.Rules.Std.Cycle
 set_option autoImplicit false

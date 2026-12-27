@@ -3,7 +3,7 @@ module
 public import CertiFFI.Card.Tests.State.CycleKeepsUserSplitPLWitnessDefs
 public import CertiFFI.Card.Rules.Release.Export.CensusSteps
 public import IsaWitness.Release.Export.FormInventory
-public import CertiFFI.Card.Execution.Assumptions.Premises
+public import OSWitness.Deploy.Execution.Premises
 public import CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPL
 public import CertiFFI.Card.Rules.Release.Export.ExcCallOk
 public import CertiFFI.Card.Rules.Release.Export.RetryScope357
@@ -28,14 +28,14 @@ kind's frame is sve-c's `excCallOk_bti`, since `userPcall` gives its `ExcCtx` (`
 - Scopes: `runScope_of_word357S`, and `retryScope_of_word357S` for the SEE-retry arm.
 - Fetch: S4's mapped fetch (`s4_fetchInstr_mapped`), as in `UserActualFetch`.
 -/
+open OSWitness.Deploy.Execution.Assumptions (L1CycleStartPremises357S)
 open IsaWitness.Release.Export.CycleKeepsUserOk (userP)
 open IsaWitness.Release.Export.CycleKeepsUserSplitPL (avoidLocs userPcall)
 open IsaWitness.Release.Export.CycleKeepsUserSplitPLWitness (census_EL census_steps)
 @[expose] public noncomputable section
 open IsaWitness.Release
 open IsaWitness.Release.Export.FormInventory
-open CertiFFI.Card.Execution.Assumptions
-open CertiFFI.Card.Execution.Assumptions.L1CycleStartPremises357S
+open OSWitness.Deploy.Execution.Assumptions
 open IsaWitness.Release.Export.Assumptions.WordPremises357S
 open CertiFFI.Card.Execution.Memory.Translation.Scope357
 open CertiFFI.Card.Rules.Release.Export.CycleKeepsUserOk
@@ -115,7 +115,7 @@ theorem word_of_start {s : State} {c : Translate.Cfg} {acc : AccessDescriptor}
     (start : L1CycleStartPremises357S IsaWitness.Release.Export.FormInventory.fullInventory
       IsaWitness.Release.Export.FormInventory.fullInventory s c acc) :
     ∀ sF sX drawn w, ReachExec s sF sX drawn w → WordOK357S w := by
-  have H := CertiFFI.Card.Execution.Proof.l1CycleStart357S_toS3HypFullG start
+  have H := OSWitness.Deploy.Execution.Proof.l1CycleStart357S_toS3HypFullG start
   rintro f x dr w ⟨b, reach, fetch, -⟩
   have facts : IsaWitness.Cycle.Proof.S3V2Top.Facts
       IsaWitness.Release.Export.FormInventory.fullInventory := inferInstance
@@ -135,7 +135,7 @@ theorem witness (real : Type) [SailReal real] :
   have start : L1CycleStartPremises357S IsaWitness.Release.Export.FormInventory.fullInventory
       IsaWitness.Release.Export.FormInventory.fullInventory st c acc :=
     ⟨chip, maintained, code good ls, run⟩
-  have H := CertiFFI.Card.Execution.Proof.l1CycleStart357S_toS3HypFullG start
+  have H := OSWitness.Deploy.Execution.Proof.l1CycleStart357S_toS3HypFullG start
   have word (alt : Alt)
       (halt : alt ∈ (translate c (memOf st) (accessOf acc true) st.regs._PC).alts)
       (pa a g p) (hok : alt.outcome = .ok pa a g p) :

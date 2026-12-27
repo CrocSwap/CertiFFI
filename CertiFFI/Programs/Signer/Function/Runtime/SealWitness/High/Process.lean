@@ -51,7 +51,7 @@ def record : LaunchRecord where
   rseqArea := up 0x50000840
   vvar := up 0x60000000
   vdso := up 0x60010000
-  fa := CertiFFI.Deploy.Seccomp.seccompFa
+  fa := OSWitness.Linux.Seccomp.seccompFa
   main := 0
   tidOf := id
 

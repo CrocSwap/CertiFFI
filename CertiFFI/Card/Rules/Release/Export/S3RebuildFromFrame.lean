@@ -1,16 +1,17 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import IsaWitness.Release.Interface.InstructionBytes
-public import CertiFFI.Card.Execution.Assumptions.Premises
+public import OSWitness.Deploy.Execution.Premises
 public import CertiFFI.Card.Rules.Release.Export.S3Rebuild
 /-! Rebuild using a frame proved for the executed instruction. Useful when a whole
 call kind admits effects that the particular encoding excludes. -/
+open OSWitness.Deploy.Execution.Assumptions (L1CycleStartPremises357S)
+open OSWitness.Deploy.Execution.Assumptions.L1CycleStartPremises357S (chip osMaintained runState word)
 open IsaWitness.Release.Export.CycleKeepsUser (agree_comp agree_seeReset keepLocs)
 open IsaWitness.Release.Export.CycleKeepsUserOk (userP userP_det)
 open IsaWitness.Release.Export.S3Rebuild (Start)
 @[expose] public noncomputable section
-open CertiFFI.Card.Execution.Assumptions
-open CertiFFI.Card.Execution.Assumptions.L1CycleStartPremises357S
+open OSWitness.Deploy.Execution.Assumptions
 open CertiFFI.Card.Execution.Memory.Translation.Scope357
 open CertiFFI.Card.Rules.Release.Export.CodeFetchView
 open CertiFFI.Card.Rules.Release.Export.CycleKeepsUser
@@ -85,7 +86,7 @@ theorem rebuild {real : Type} [SailReal real] [SailReal.Laws real] {inv : Invent
       word := hW
       runState := ⟨hK.ready.el0, hK.ready.aarch64, hK.ready.seeClean, hK.ready.noTx, hacc, tr,
         res, next_noReset B hcyc, il⟩ }
-  have H' := CertiFFI.Card.Execution.Proof.l1CycleStart357S_toS3HypFullG start
+  have H' := OSWitness.Deploy.Execution.Proof.l1CycleStart357S_toS3HypFullG start
   have hword := word_of_startG start
   have hWR : WitnessedRetry inv (seeReset t) c' acc' := by
     intro alt halt pa a g p hok f0 f h0 hab

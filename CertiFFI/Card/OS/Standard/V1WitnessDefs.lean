@@ -21,6 +21,7 @@ kernel record is a Linux launch record whose regions cover every address with fu
 whose thread keys are the state's. So these premises are not jointly contradictory, and `Trust` is
 not vacuously true for runs that resume.
 -/
+open OSWitness.Standard.V1W11M (stM)
 @[expose] public section
 namespace CertiFFI.Card.OS.Standard.V1Witness
 open OSWitness.Deploy OSWitness.Deploy.V1 OSWitness.Linux OSWitness.Standard.V1Cfg

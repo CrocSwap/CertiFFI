@@ -1,14 +1,14 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import IsaWitness.Release.Export.TripleTop
-public import CertiFFI.Card.Execution.Assumptions.Premises
+public import OSWitness.Deploy.Execution.Premises
 public import CertiFFI.Card.Execution.Release.Export.TripleDecode
 public import IsaWitness.Cycle.Export.InstructionFacts.Proof.User.Lanes.LaneSplitReach
 public import IsaWitness.Cycle.Export.UserReadMap
 public import IsaWitness.Cycle.Export.InstructionFacts.Proof.User.FetchProjection
 public import IsaWitness.Cycle.Export.InstructionFacts.Proof.User.SvcDecoded
 public import IsaWitness.Cycle.Export.InstructionFacts.Proof.User.SeeProjection
-public import CertiFFI.Card.Execution.Proof.ProjOfExec
+public import OSWitness.Deploy.Execution.ProjOfExec
 public import IsaWitness.Cycle.Export.InstructionFacts.Proof.User.EntryProjection
 import IsaWitness.ModelIface.Step.Export.UserSvcObserver
 import IsaWitness.ModelIface.Arch.Export.S4
@@ -26,9 +26,11 @@ import IsaWitness.ModelIface.Step.Export.S3Undef
 import IsaWitness.ModelIface.Core.Export.ModelFacts
 import IsaWitness.ModelIface.Core.Export.ModelFactsAdd
 
+open OSWitness.Deploy.Execution.Assumptions (L1CycleStartPremises357S)
+open OSWitness.Deploy.Execution.Proof (l1CycleStart357S_toS3HypFullG)
 @[expose] public noncomputable section
 open IsaWitness.Release
-open CertiFFI.Card.Execution.Assumptions
+open OSWitness.Deploy.Execution.Assumptions
 open IsaWitness.Release.Export.FormInventory
 open Sail Sail.ConcurrencyInterfaceV1 ArmFull ArmFull.Functions
 open IsaWitness.Release.Export.FormInventory IsaWitness.Release.Export.Retry
@@ -48,7 +50,7 @@ local instance : IsaWitness.Cycle.Proof.S3V2Top.Leaves := s3V2Leaves_of_remainin
 local instance : IsaWitness.Cycle.Proof.S3V2Top.Facts fullInventory :=
   s3V2Facts_of_remaining fullInstance rfl
 
-open IsaWitness.Cycle.Proof.User.Lanes CertiFFI.Card.Execution.Proof.Lanes IsaWitness.Std.Cycle.Proof.S3V2
+open IsaWitness.Cycle.Proof.User.Lanes OSWitness.Deploy.Execution.Proof.Lanes IsaWitness.Std.Cycle.Proof.S3V2
 open IsaWitness.Forms.Impl.Forms.SimdStructure
 open IsaWitness.Std.Exception.SvcDecode
 variable {s f x t : State} {c : Cfg} {acc : AccessDescriptor}

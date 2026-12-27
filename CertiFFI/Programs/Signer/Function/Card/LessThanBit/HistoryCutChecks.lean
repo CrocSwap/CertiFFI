@@ -10,6 +10,7 @@ import CertiFFI.Programs.Signer.Function.Card.T3N.Kernel
 Cut between the first two modeled launch cycles. The second PC is a
 test marker only. This is neither a seal nor an assertion of Executes.
 -/
+open OSWitness.Deploy.MemLink (sealPos)
 namespace CertiFFI.Programs.Signer.Function.Card.LessThanBit.History.CutChecks
 open CertiFFI.Programs.Signer.Function.Evidence.Release.Export.T3NLaunch
 open CertiFFI.Programs.Signer.Function.Card.T3N

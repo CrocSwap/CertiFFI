@@ -2,7 +2,7 @@
 module
 public import IsaWitness.Release.Export.CensusSteps
 public import IsaWitness.Release.Export.FormInventory
-public import CertiFFI.Card.Execution.Assumptions.Premises
+public import OSWitness.Deploy.Execution.Premises
 public import CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPL
 public import CertiFFI.Card.Rules.Release.Export.ExcCallOk
 public import CertiFFI.Card.Rules.Release.Export.RetryScope357
@@ -12,8 +12,7 @@ public import IsaWitness.ModelIface.Arch.Export.S3Fetch
 @[expose] public noncomputable section
 open IsaWitness.Release
 open IsaWitness.Release.Export.FormInventory
-open CertiFFI.Card.Execution.Assumptions
-open CertiFFI.Card.Execution.Assumptions.L1CycleStartPremises357S
+open OSWitness.Deploy.Execution.Assumptions
 open IsaWitness.Release.Export.Assumptions.WordPremises357S
 open CertiFFI.Card.Execution.Memory.Translation.Scope357
 open CertiFFI.Card.Rules.Release.Export.CycleKeepsUserOk

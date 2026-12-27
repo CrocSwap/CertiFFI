@@ -5,7 +5,7 @@ public import CertiFFI.Card.Rules.Cycle.Interface.ProgramRun
 public import IsaWitness.Cycle.Export.InstructionFacts.Proof.User.FetchProjection
 public import IsaWitness.Cycle.Export.InstructionFacts.Proof.User.SvcDecoded
 public import IsaWitness.Cycle.Export.InstructionFacts.Proof.User.SeeProjection
-public import CertiFFI.Card.Execution.Proof.ProjOfExec
+public import OSWitness.Deploy.Execution.ProjOfExec
 public import IsaWitness.Cycle.Export.InstructionFacts.Proof.User.EntryProjection
 import IsaWitness.Release.Export.UserSveReached
 

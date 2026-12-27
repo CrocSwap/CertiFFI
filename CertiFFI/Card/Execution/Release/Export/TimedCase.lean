@@ -3,7 +3,7 @@ module
 public import CertiFFI.Card.Execution.Release.Export.ClassCycle
 public import IsaWitness.Release.Export.TimedCase
 public import IsaWitness.Cycle.Export.InstructionFacts.Proof.User.RegisterProjection
-public import CertiFFI.Card.Execution.Assumptions.Premises
+public import OSWitness.Deploy.Execution.Premises
 public import IsaWitness.Release.Export.Memory.Lanes.WaitProjection
 public import IsaWitness.Release.Export.FaultVectorKit
 public import IsaWitness.Release.Export.CheckedFpImm
@@ -17,6 +17,8 @@ import IsaWitness.ModelIface.Step.Export.UserBti
 import IsaWitness.ModelIface.Step.Export.UserSyncEnd
 import IsaWitness.ModelIface.Step.Export.S3Undef
 
+open OSWitness.Deploy.Execution.Assumptions (L1CycleStartPremises357S)
+open OSWitness.Deploy.Execution.Proof (l1CycleStart357S_toS3HypFullG)
 open IsaWitness.Release.Export.Faults (CaseExit directEntry exit_of_faultCase)
 open IsaWitness.Release.Export.SystemCases (systemTimedWait)
 open IsaWitness.Release.Export.Faults (ErrorCallQ FaultOrder nonDirect)
@@ -24,7 +26,7 @@ open IsaWitness.Release.Export.Proof.Effects (ErrorCalls)
 @[expose] public noncomputable section
 open IsaWitness.Cycle.Proof.User.Faults
 open IsaWitness.Release
-open CertiFFI.Card.Execution.Assumptions
+open OSWitness.Deploy.Execution.Assumptions
 open IsaWitness.Release.Export.FormInventory
 open IsaWitness.Release.Instruction.Lanes
 open Sail ArmFull ArmFull.Functions

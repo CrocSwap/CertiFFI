@@ -19,7 +19,7 @@ open IsaWitness.Release.Export.SvebM1b (PlannedReadPost)
 namespace CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.KitLoadReg
 open CertiFFI.Card.Rules.Std.Cycle
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof
-open IsaWitness.Std.UserView CertiFFI.Card.Execution.Proof IsaWitness.Cycle.Proof.S3V2.SeeRetryInv
+open IsaWitness.Std.UserView OSWitness.Deploy.Execution.Proof IsaWitness.Cycle.Proof.S3V2.SeeRetryInv
 open IsaWitness.Std.Mem.Store IsaWitness.Std.Translate
 open IsaWitness.Forms.Impl IsaWitness.Forms.Impl.LdstKit
 open CertiFFI.Card.Rules.Release.Export.KitLoad CertiFFI.Card.Rules.Release.Export.SvebM1b

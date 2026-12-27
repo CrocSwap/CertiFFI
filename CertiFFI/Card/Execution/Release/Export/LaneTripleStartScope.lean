@@ -1,7 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import IsaWitness.Release.Export.LaneTripleStartScope
-public import CertiFFI.Card.Execution.Assumptions.Premises
+public import OSWitness.Deploy.Execution.Premises
 public import CertiFFI.Card.Execution.Cycle.Export.SimdStructL5DStart
 public import CertiFFI.Card.Execution.Cycle.Export.SimdStructL5DCycle
 import IsaWitness.ModelIface.Step.Export.UserZScope
@@ -10,17 +10,19 @@ import IsaWitness.Release.Export.InstructionFacts.S3V2Wiring
 
 /-! # User Lane L5D (`#373` `LaneTripleStart`): `tripleStart` preserves 357S premises & `CfgScope` -/
 
+open OSWitness.Deploy.Execution.Assumptions (L1CycleStartPremises357S)
+open OSWitness.Deploy.Execution.Assumptions.L1CycleStartPremises357S (chip osMaintained runState word)
 open IsaWitness.Release.Export.Assumptions.WordPremises (classified esbCfg invCanon ls64Out noImpDefSys noLdxpDefect witnessed)
 open IsaWitness.Release.Export.Assumptions.WordPremises357S (word357)
 open IsaWitness.Release.Export.LaneTripleStartScope (tripleStart_cfgScope)
 open IsaWitness.Release.Export.Assumptions.ChipPremises (aa64el0 census el3SysTrapRes0 gcsEnRes0 implementationParameters intCfg ls64Dep mte4PAuth2 noAArch32Above noMteStoreOnly nonSecure securityEncoding)
 open IsaWitness.Release.Export.Assumptions.RunPremises (aarch64 el0 hacc hnoIllegal hnoReset noResidual noTx seeClean tr)
 @[expose] public noncomputable section
-open CertiFFI.Card.Execution.Assumptions
+open OSWitness.Deploy.Execution.Assumptions
 open Sail ArmFull ArmFull.Functions
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof IsaWitness.Std.UserView
 open IsaWitness.Std.Release IsaWitness.Std.Translate
-open IsaWitness.Cycle.Proof.User.Lanes CertiFFI.Card.Execution.Proof.Lanes IsaWitness.Cycle.Proof.User.Structure CertiFFI.Card.Execution.Proof.Structure
+open IsaWitness.Cycle.Proof.User.Lanes OSWitness.Deploy.Execution.Proof.Lanes IsaWitness.Cycle.Proof.User.Structure CertiFFI.Card.Execution.Proof.Structure
 open IsaWitness.ModelIface.Step.Export.UserZScope
 open IsaWitness.Std.Kit.Closure.WKeep (W)
 

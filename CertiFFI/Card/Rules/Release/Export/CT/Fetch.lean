@@ -1,7 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import IsaWitness.ModelIface.Arch.Export.InstructionFacts.Fetch.L3A.FetchAccMemory
-public import CertiFFI.Card.Execution.Assumptions.Premises
+public import OSWitness.Deploy.Execution.Premises
 public import CertiFFI.Card.Rules.Release.Export.CT.Backing
 public import IsaWitness.Cycle.Interface.StateFacts
 import IsaWitness.ModelIface.Arch.Export.UserFetchDraw
@@ -11,8 +11,7 @@ import IsaWitness.ModelIface.Core.Export.ModelFacts
 import IsaWitness.ModelIface.Core.Export.ModelFactsAdd
 
 public noncomputable section
-open CertiFFI.Card.Execution.Assumptions
-open CertiFFI.Card.Execution.Assumptions.L1CycleStartPremises357S
+open OSWitness.Deploy.Execution.Assumptions
 open IsaWitness.Release.Export.Assumptions.RunPremises
 open CertiFFI.Card.Rules.Release.CT.Related
 open CertiFFI.Card.Rules.Release.CT.Translation
@@ -48,7 +47,7 @@ theorem Translation.linked (h : Translation l s t va acc true 4 c ad es)
     h0 h1 h2 h3
 
 theorem fetchScope {inv : Cycle.InventoryWitnesses}
-    (h : CertiFFI.Card.Execution.Assumptions.L1CycleStartPremises357S inv inv s c acc) :
+    (h : OSWitness.Deploy.Execution.Assumptions.L1CycleStartPremises357S inv inv s c acc) :
     InScope s s.regs._PC acc c ∧ accessOf acc true = fetchAccess ∧
       acc.acctype = .AccessType_IFETCH := by
   let fc : IsaWitness.ModelIface.Arch.ArchFacts.Fetch.FetchControl.Facts := inferInstance
@@ -65,8 +64,8 @@ theorem fetchScope {inv : Cycle.InventoryWitnesses}
 
 theorem Related.fetchAgreement {inv : Cycle.InventoryWitnesses} {d : Cfg}
     {other : AccessDescriptor} (pair : Related l s t)
-    (left : CertiFFI.Card.Execution.Assumptions.L1CycleStartPremises357S inv inv s c acc)
-    (right : CertiFFI.Card.Execution.Assumptions.L1CycleStartPremises357S inv inv t d other) :
+    (left : OSWitness.Deploy.Execution.Assumptions.L1CycleStartPremises357S inv inv s c acc)
+    (right : OSWitness.Deploy.Execution.Assumptions.L1CycleStartPremises357S inv inv t d other) :
     acc = other := by
   have same : ifetchAcc t = ifetchAcc s := by
     apply IsaWitness.ModelIface.Arch.Export.InstructionFacts.Fetch.L3A.FetchAccMemory.ifetchAcc_of_same_draw (fetchScope left).1

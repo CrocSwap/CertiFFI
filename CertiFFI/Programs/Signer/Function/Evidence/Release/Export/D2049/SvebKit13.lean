@@ -192,7 +192,7 @@ theorem w_word_of_startG :
     Exists fun {inv : IsaWitness.Std.Cycle.InventoryWitnesses} => Exists fun {u :
     IsaWitness.Std.State} => Exists fun {c : IsaWitness.Std.Translate.Cfg} => Exists fun
     {acc : ArmFull.AccessDescriptor} => And
-    (CertiFFI.Card.Execution.Assumptions.L1CycleStartPremises357S
+    (OSWitness.Deploy.Execution.Assumptions.L1CycleStartPremises357S
     IsaWitness.Release.Export.FormInventory.fullInventory inv u c acc) (Exists fun (sF :
     IsaWitness.Std.State) => Exists fun (sX : IsaWitness.Std.State) => Exists fun (drawn :
     Prod ArmFull.__InstrEnc (BitVec 32)) => Exists fun (w : BitVec 32) =>

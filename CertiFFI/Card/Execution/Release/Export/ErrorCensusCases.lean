@@ -1,17 +1,19 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import IsaWitness.Release.Export.ErrorCensusCases
-public import CertiFFI.Card.Execution.Assumptions.Premises
+public import OSWitness.Deploy.Execution.Premises
 public import CertiFFI.Card.Execution.Release.Export.EntryFlagsCycle
 public import CertiFFI.Card.Execution.Release.Export.HintCase
 public import IsaWitness.Release.Export.IntegerCasesClosed
 
+open OSWitness.Deploy.Execution.Assumptions (L1CycleStartPremises357S)
+open OSWitness.Deploy.Execution.Proof (l1CycleStart357S_toS3HypFullG)
 open IsaWitness.Release.Export.Faults (CaseExit exactToCase integerForms)
 open IsaWitness.Release.Export.IntegerCasesClosed (integerForms_exit_closed)
 open IsaWitness.Release.Export.SysCensusRest (systemSys)
 open IsaWitness.Release.Export.SystemCases (systemUserSys)
 public section
-open CertiFFI.Card.Execution.Assumptions
+open OSWitness.Deploy.Execution.Assumptions
 open IsaWitness.Release.Export.FormInventory
 open Sail ArmFull ArmFull.Functions
 open IsaWitness.Release.Export.FormInventory IsaWitness.Release.Export.Retry IsaWitness.Release.Export.SysCensusRest

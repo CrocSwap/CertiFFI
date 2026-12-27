@@ -1,6 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Card.OS.MemLink.Interface
+public import CertiFFI.Card.OS.MemLink.RunTrust
 public import CertiFFI.Programs.Signer.Function.Runtime.Proofs.T3N
 public import CertiFFI.Programs.Signer.Function.Runtime.Proofs.CardClosedWitness
 
@@ -17,6 +17,7 @@ The original `launched_exercises` retains the zero-step type for comparison.
 The third item is external. C-fidelity checks the launched claim's T0
 stamp and audit in tools/ladder.tsv. This theorem covers the Lean items.
 -/
+open OSWitness.Deploy.MemLink (sealPos)
 public section
 set_option autoImplicit false
 namespace CertiFFI.Programs.Signer.Runtime.T3

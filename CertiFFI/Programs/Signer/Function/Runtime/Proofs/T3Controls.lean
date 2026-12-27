@@ -1,10 +1,11 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Card.OS.MemLink.Interface
+public import CertiFFI.Card.OS.MemLink.RunTrust
 public import CertiFFI.Programs.Signer.Function.Runtime.Proofs.T3Join
 public import CertiFFI.Programs.Signer.Function.Runtime.Defs.T3Seal
 public import CertiFFI.Programs.Signer.Function.Runtime.Defs.SignerV2Filter
 
+open OSWitness.Deploy.MemLink (FirstAt)
 public section
 set_option autoImplicit false
 namespace CertiFFI.Programs.Signer.Runtime.T3

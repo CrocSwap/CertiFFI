@@ -1,18 +1,20 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Card.Execution.Assumptions.Premises
+public import OSWitness.Deploy.Execution.Premises
 public import IsaWitness.Release.Export.UserSysProjection
 public import CertiFFI.Card.Execution.Release.Export.ClassCycle
 import IsaWitness.Release.Export.SysEsbActual
 import IsaWitness.Release.Export.InstructionFacts.S3V2Wiring
 import IsaWitness.Release.Export.SveV1.Step
 
+open OSWitness.Deploy.Execution.Assumptions (L1CycleStartPremises357S)
+open OSWitness.Deploy.Execution.Proof (l1CycleStart357S_toS3HypFullG)
 open IsaWitness.Release.Export.SysErrorCalls (userSysScoped)
 open IsaWitness.Release.Export.Faults (ErrorCallQ)
 open IsaWitness.Release.Export.Proof.Effects (ErrorCalls)
 public section
 open IsaWitness.Release
-open CertiFFI.Card.Execution.Assumptions
+open OSWitness.Deploy.Execution.Assumptions
 open IsaWitness.Release.Export.FormInventory
 open Sail ArmFull ArmFull.Functions
 open IsaWitness.ModelIface.Model

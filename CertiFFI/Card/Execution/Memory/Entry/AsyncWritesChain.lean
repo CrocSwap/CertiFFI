@@ -1,12 +1,13 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Card.Execution.Assumptions.Premises
+public import OSWitness.Deploy.Execution.Premises
 public import CertiFFI.Card.Execution.Memory.Translation.AsyncMaintained
 
+open OSWitness.Deploy.Execution.Assumptions (L1CycleStartPremises357S)
 open IsaWitness.Release.Export.Proof.Translation (CodeBytesKept WalkBytesKept)
 @[expose] public noncomputable section
 open IsaWitness
-open CertiFFI.Card.Execution.Assumptions
+open OSWitness.Deploy.Execution.Assumptions
 open Sail ArmFull IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Translate
 open IsaWitness.Std.Release CertiFFI.Card.Execution.Std.Release IsaWitness.Cycle.Proof.User.Translation CertiFFI.Card.Execution.Proof.Translation
 namespace CertiFFI.Card.Execution.Memory.Entry

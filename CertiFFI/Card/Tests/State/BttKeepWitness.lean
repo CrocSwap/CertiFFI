@@ -1,7 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import IsaWitness.Release.Export.FormInventory
-public import CertiFFI.Card.Execution.Assumptions.Premises
+public import OSWitness.Deploy.Execution.Premises
 public import CertiFFI.Card.Rules.Release.Export.BttKeep
 public import CertiFFI.Card.Tests.State.CycleKeepsUserSplitPLWitness
 
@@ -15,9 +15,10 @@ start `W11.st` (`seeReset st = st`), at the card's `fullInventory`. Built as
 `L1CycleStartPremises357S`, `CfgScope`, the W11 word's `WitnessedRetry`, `runScope_of_word357S`.
 -/
 
+open OSWitness.Deploy.Execution.Assumptions (L1CycleStartPremises357S)
 @[expose] public noncomputable section
 open IsaWitness.Release.Export.FormInventory
-open CertiFFI.Card.Execution.Assumptions
+open OSWitness.Deploy.Execution.Assumptions
 open CertiFFI.Card.Execution.Memory.Translation.Scope357
 open CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPLWitness
 namespace CertiFFI.Card.Rules.Release.Export.BttKeep
@@ -42,7 +43,7 @@ theorem bttBundle_witness (real : Type) [SailReal real] :
   have start : L1CycleStartPremises357S IsaWitness.Release.Export.FormInventory.fullInventory
       IsaWitness.Release.Export.FormInventory.fullInventory st c acc :=
     ⟨chip, maintained, code good ls, run⟩
-  have H := CertiFFI.Card.Execution.Proof.l1CycleStart357S_toS3HypFullG start
+  have H := OSWitness.Deploy.Execution.Proof.l1CycleStart357S_toS3HypFullG start
   have word (alt : Alt)
       (halt : alt ∈ (translate c (memOf st) (accessOf acc true) st.regs._PC).alts)
       (pa a g p) (hok : alt.outcome = .ok pa a g p) :

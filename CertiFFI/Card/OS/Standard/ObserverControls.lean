@@ -182,18 +182,18 @@ theorem Controls.template (h : Controls F₀ entry) (t : Template entry s) :
 
 /-- Joint non-vacuity on the concrete GB10 witness state `V1Witness.st`. -/
 theorem controls_nonvacuous :
-    Controls (featureAt V1W11M.stM.regs) V1W11M.stM ∧ EL0.EL0 V1W11M.stM := by
-  have ctrl : Controls (featureAt V1W11M.stM.regs) V1W11M.stM :=
+    Controls (featureAt OSWitness.Standard.V1W11M.stM.regs) OSWitness.Standard.V1W11M.stM ∧ EL0.EL0 OSWitness.Standard.V1W11M.stM := by
+  have ctrl : Controls (featureAt OSWitness.Standard.V1W11M.stM.regs) OSWitness.Standard.V1W11M.stM :=
     Controls.ofQuiet V1Witness.st_quiet
       ⟨0, by decide, V1Witness.st_matched, V1Witness.st_idView⟩
   exact ⟨ctrl, ctrl.el0 (by decide +kernel) (by decide +kernel)⟩
 
 /-- Negative control (D-EXTDEBUG): enabling `EDSCR.HDE` (bit 14) breaks `ExtDebugQuiet` and `Soft`. -/
 theorem neg_extDebug :
-    let bad : State := { V1W11M.stM with regs :=
-      { V1W11M.stM.regs with bank_BitVec_32 := fun r =>
-          if r = ._EDSCR then V1W11M.stM.regs.bank_BitVec_32 ._EDSCR ||| (1#32 <<< 14)
-          else V1W11M.stM.regs.bank_BitVec_32 r } }
+    let bad : State := { OSWitness.Standard.V1W11M.stM with regs :=
+      { OSWitness.Standard.V1W11M.stM.regs with bank_BitVec_32 := fun r =>
+          if r = ._EDSCR then OSWitness.Standard.V1W11M.stM.regs.bank_BitVec_32 ._EDSCR ||| (1#32 <<< 14)
+          else OSWitness.Standard.V1W11M.stM.regs.bank_BitVec_32 r } }
     ¬ ExtDebugQuiet bad ∧ ¬ Soft bad := by
   intro bad
   have hne : ¬ ExtDebugQuiet bad := by
@@ -204,9 +204,9 @@ theorem neg_extDebug :
 
 /-- Negative control (D-NOPERF): an in-flight SPE sample breaks `Soft` and `EL0.EL0`. -/
 theorem neg_speInFlight :
-    let bad : State := { V1W11M.stM with regs :=
-      { V1W11M.stM.regs with bank_Bool := fun r =>
-          if r = .SPESampleInFlight then true else V1W11M.stM.regs.bank_Bool r } }
+    let bad : State := { OSWitness.Standard.V1W11M.stM with regs :=
+      { OSWitness.Standard.V1W11M.stM.regs with bank_Bool := fun r =>
+          if r = .SPESampleInFlight then true else OSWitness.Standard.V1W11M.stM.regs.bank_Bool r } }
     ¬ Soft bad ∧ ¬ EL0.EL0 bad := by
   intro bad
   have hi : ¬ EL0.Idle bad := by
@@ -216,10 +216,10 @@ theorem neg_speInFlight :
 
 /-- Negative control (D-NOPERF): enabling `PMBLIMITR_EL1.E` (bit 0) breaks `Soft` and `EL0.EL0`. -/
 theorem neg_speBufEnabled :
-    let bad : State := { V1W11M.stM with regs :=
-      { V1W11M.stM.regs with bank_BitVec_64 := fun r =>
-          if r = .PMBLIMITR_EL1 then V1W11M.stM.regs.bank_BitVec_64 .PMBLIMITR_EL1 ||| 1#64
-          else V1W11M.stM.regs.bank_BitVec_64 r } }
+    let bad : State := { OSWitness.Standard.V1W11M.stM with regs :=
+      { OSWitness.Standard.V1W11M.stM.regs with bank_BitVec_64 := fun r =>
+          if r = .PMBLIMITR_EL1 then OSWitness.Standard.V1W11M.stM.regs.bank_BitVec_64 .PMBLIMITR_EL1 ||| 1#64
+          else OSWitness.Standard.V1W11M.stM.regs.bank_BitVec_64 r } }
     ¬ Soft bad ∧ ¬ EL0.EL0 bad := by
   intro bad
   have hs : ¬ EL0.SpeOff bad := by
@@ -231,8 +231,8 @@ theorem neg_speBufEnabled :
 /-- Negative control (D-NOPERF independence of `nRW`): `Soft` holds even when `PSTATE.nRW = 1`,
 which breaks `EL0.EL0`; `v1Observers.Quiet` alone cannot supply `EntryRun.aarch64`. -/
 theorem neg_nrw_independent :
-    let bad : State := { V1W11M.stM with regs :=
-      { V1W11M.stM.regs with PSTATE := { V1W11M.stM.regs.PSTATE with nRW := 1#1 } } }
+    let bad : State := { OSWitness.Standard.V1W11M.stM with regs :=
+      { OSWitness.Standard.V1W11M.stM.regs with PSTATE := { OSWitness.Standard.V1W11M.stM.regs.PSTATE with nRW := 1#1 } } }
     Soft bad ∧ ¬ EL0.EL0 bad := by
   intro bad
   refine ⟨?_, ?_⟩
@@ -247,11 +247,11 @@ theorem neg_nrw_independent :
 
 /-- Negative control (D-IDVIEW): a mismatched `CTR_EL0` breaks `Controls F₀`. -/
 theorem neg_idView_ctr :
-    let bad : State := { V1W11M.stM with regs :=
-      { V1W11M.stM.regs with bank_BitVec_64 := fun r =>
-          if r = .CTR_EL0 then V1W11M.stM.regs.bank_BitVec_64 .CTR_EL0 ^^^ 1#64
-          else V1W11M.stM.regs.bank_BitVec_64 r } }
-    ¬ Controls (featureAt V1W11M.stM.regs) bad := by
+    let bad : State := { OSWitness.Standard.V1W11M.stM with regs :=
+      { OSWitness.Standard.V1W11M.stM.regs with bank_BitVec_64 := fun r =>
+          if r = .CTR_EL0 then OSWitness.Standard.V1W11M.stM.regs.bank_BitVec_64 .CTR_EL0 ^^^ 1#64
+          else OSWitness.Standard.V1W11M.stM.regs.bank_BitVec_64 r } }
+    ¬ Controls (featureAt OSWitness.Standard.V1W11M.stM.regs) bad := by
   intro bad h
   have eq := congrArg OSWitness.Chip.IdView.ctr h.id
   exact absurd eq (by decide +kernel)
@@ -265,7 +265,7 @@ theorem neg_idView_sample_not_features :
       (idViewOf s₁).dczid = (idViewOf s₂).dczid ∧
       (idViewOf s₁).cntfrq = (idViewOf s₂).cntfrq ∧
       featureAt s₁.regs ≠ featureAt s₂.regs := by
-  let s₁ := V1W11M.stM
+  let s₁ := OSWitness.Standard.V1W11M.stM
   let s₂ : State := { s₁ with regs :=
     { s₁.regs with FeatureImpl := s₁.regs.FeatureImpl.map (! ·) } }
   refine ⟨s₁, s₂, rfl, rfl, rfl, ?_⟩

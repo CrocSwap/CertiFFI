@@ -1,14 +1,15 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import IsaWitness.Release.Export.FormInventory
-public import CertiFFI.Card.Execution.Assumptions.Premises
+public import OSWitness.Deploy.Execution.Premises
 public import IsaWitness.Release.Export.Observed.Exit
 public import CertiFFI.Card.Execution.Release.Export.EntryCycleFull
 public import CertiFFI.Card.Execution.Release.Export.AllStructureExit
 public import CertiFFI.Card.Execution.Release.Export.ErrorCensusFull
+open OSWitness.Deploy.Execution.Assumptions (L1CycleStartPremises357S)
 open IsaWitness.Release.Export.Faults (CaseCensus CaseExit)
 open IsaWitness.Release.Export.FormInventory
-open CertiFFI.Card.Execution.Assumptions
+open OSWitness.Deploy.Execution.Assumptions
 open CertiFFI.Card.Execution.Release.Export.Faults
 open Sail ArmFull ArmFull.Functions
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof IsaWitness.Std.UserView

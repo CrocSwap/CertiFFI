@@ -1,7 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Card.Tests.State.SynCoreSysDefs
-public import CertiFFI.Card.Execution.Assumptions.Premises
+public import OSWitness.Deploy.Execution.Premises
 import IsaWitness.Base.Tools.InputDecide
 import IsaWitness.Release.Export.WalkCongr
 import CertiFFI.Card.Bridge.ModelIface.Step.Export.C2
@@ -19,7 +19,7 @@ Only the descriptor checks distinguish the two page permissions.
 
 open IsaWitness.Release.Export.Assumptions (ChipPremises)
 @[expose] public noncomputable section
-open CertiFFI.Card.Execution.Assumptions
+open OSWitness.Deploy.Execution.Assumptions
 open IsaWitness.Release.Export.Assumptions.ChipPremises
 open CertiFFI.Card.Rules.Release.Export.SynCore.Input
 open CertiFFI.Card.Tests.State.W11

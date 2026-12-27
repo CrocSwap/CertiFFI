@@ -21,6 +21,7 @@ states (`stK true` and `W11.st`):
   with a distinct `s₂` (`s₂.regs ≠ s₁.regs`, writing secret GPR `x8`).
 -/
 
+open OSWitness.Deploy.Execution.Assumptions (L1CycleStartPremises357S)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun
 open IsaWitness.Release.TwoRun
@@ -121,7 +122,7 @@ theorem fetchReady_of_s3Hyp_taken2_nonvacuous :
      CertiFFI.Card.Tests.State.W11.code good ls, run⟩
   have H : S3HypFullG IsaWitness.Release.Export.FormInventory.fullInventory
       IsaWitness.Release.Export.FormInventory.fullInventory (seeReset s) c acc := by
-    rw [hsr]; exact CertiFFI.Card.Execution.Proof.l1CycleStart357S_toS3HypFullG start
+    rw [hsr]; exact OSWitness.Deploy.Execution.Proof.l1CycleStart357S_toS3HypFullG start
   have hfp : (Translate.el0FetchPA? (seeReset s) (seeReset s).regs._PC).isSome := by
     obtain ⟨_, c0, pa0, upd0, _, _, _, hI0, hok0, _⟩ := hFR.inScope
     have hcfg0 : Translate.cfgAt s s.regs._PC = some c0 := by

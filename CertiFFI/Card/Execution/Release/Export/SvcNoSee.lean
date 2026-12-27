@@ -1,18 +1,19 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import IsaWitness.Release.Export.SvcNoSee
-public import CertiFFI.Card.Execution.Assumptions.Premises
+public import OSWitness.Deploy.Execution.Premises
 public import IsaWitness.Release.Export.Retry
-public import CertiFFI.Card.Execution.Proof.Entry.SvcHost
+public import OSWitness.Deploy.Execution.SvcHost
 public import CertiFFI.Card.Execution.Proof.Entry.SvcNoRetry
 public import CertiFFI.Card.Execution.Proof.Entry.EntryHostCycle
 public import IsaWitness.Release.Export.Proof.Entry.ResetRunFacts
 public import IsaWitness.Forms.Export.SeeClean
 import IsaWitness.Release.Export.InstructionFacts.S3V2Wiring
 
+open OSWitness.Deploy.Execution.Assumptions (L1CycleStartPremises357S)
 open IsaWitness.Release.Export.Host (svcNoSee)
 public section
-open CertiFFI.Card.Execution.Assumptions
+open OSWitness.Deploy.Execution.Assumptions
 open IsaWitness.Release.Export.FormInventory
 open IsaWitness.ModelIface.Model
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof IsaWitness.Std.Release

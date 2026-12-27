@@ -1,7 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Programs.Signer.Function.Runtime.SealWitness.High.Bytes
-public import CertiFFI.Card.OS.Standard.V1W11M.RamDefs
+public import CertiFFI.Card.OS.Standard.V1W11M.LayoutDefs
 
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Runtime.Seal.HighWitness

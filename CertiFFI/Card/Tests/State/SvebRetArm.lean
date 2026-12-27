@@ -32,11 +32,11 @@ theorem ret_bti_witness [IsaWitness.ModelIface.ModelFacts.ForArch]
       ∀ (w : BitVec 32) (see : Int) (s0 : State), (∃ sF drawn, ReachExec st sF s0 drawn w) →
         ∀ s' : State, s'.regs = Register.SEE.set see s0.regs → btiFault s' = false := by
   obtain ⟨c, acc, run, good, ls⟩ := fetch
-  have start : CertiFFI.Card.Execution.Assumptions.L1CycleStartPremises357S
+  have start : OSWitness.Deploy.Execution.Assumptions.L1CycleStartPremises357S
       IsaWitness.Release.Export.FormInventory.fullInventory
       IsaWitness.Release.Export.FormInventory.fullInventory st c acc :=
     ⟨chip, maintained, code good ls, run⟩
-  have H := CertiFFI.Card.Execution.Proof.l1CycleStart357S_toS3HypFullG start
+  have H := OSWitness.Deploy.Execution.Proof.l1CycleStart357S_toS3HypFullG start
   refine ⟨c, acc, H, fun w see s0 ⟨sF, drawn, reach⟩ s' hs' => ?_⟩
   have hb := site_bti hS4 see H reach (.inl rfl)
   have : btiFault s' = btiFault { s0 with regs := Register.SEE.set see s0.regs } := by

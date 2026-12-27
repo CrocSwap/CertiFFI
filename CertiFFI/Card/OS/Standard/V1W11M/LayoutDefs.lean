@@ -1,7 +1,8 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Card.OS.Standard.V1W11M.Ram
+public import OSWitness.Standard.MappedRam
 
+open OSWitness.Standard.V1W11M (byte)
 @[expose] public noncomputable section
 open Sail ArmFull ArmFull.Functions
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Translate

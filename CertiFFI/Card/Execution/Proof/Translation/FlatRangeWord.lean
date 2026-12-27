@@ -1,6 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Card.Execution.Assumptions.Premises
+public import OSWitness.Deploy.Execution.Premises
 public import IsaWitness.Release.Export.Proof.WordFromFlat
 public import CertiFFI.Card.Execution.Proof.Translation.FlatOutsideRange
 public import CertiFFI.Card.Execution.Proof.Translation.AsyncFlatCode
@@ -13,7 +13,7 @@ open IsaWitness.ModelIface.Model
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof
 open IsaWitness.Std.UserView IsaWitness.Std.Translate IsaWitness.Std.Release
 
-open CertiFFI.Card.Execution.Assumptions
+open OSWitness.Deploy.Execution.Assumptions
 open IsaWitness.Cycle.Proof.User
 open IsaWitness.Cycle.Proof.User.Translation
 namespace CertiFFI.Card.Execution.Proof.Translation

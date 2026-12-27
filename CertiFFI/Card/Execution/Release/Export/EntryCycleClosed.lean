@@ -1,7 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import IsaWitness.Release.Export.EntryCycleClosed
-public import CertiFFI.Card.Execution.Assumptions.Premises
+public import OSWitness.Deploy.Execution.Premises
 public import CertiFFI.Card.Execution.Release.Export.OtherActual
 public import CertiFFI.Card.Execution.Release.Export.ActualHostPC
 import IsaWitness.Release.Export.SveV1.Step
@@ -14,11 +14,12 @@ import IsaWitness.ModelIface.Step.Export.S3Undef
 
 /-! # User Lane L5C (`#190` `EntryCycle357S`): join actual entry regs to exact receipt guard -/
 
+open OSWitness.Deploy.Execution.Assumptions (L1CycleStartPremises357S)
 open IsaWitness.Release.Export.EntryCycleClosed (entryOffset_host_exact)
 open IsaWitness.Release.Export.Faults (OtherFormRegs)
 @[expose] public noncomputable section
 open IsaWitness.Release
-open CertiFFI.Card.Execution.Assumptions
+open OSWitness.Deploy.Execution.Assumptions
 open IsaWitness.Release.Export.FormInventory
 open Sail ArmFull ArmFull.Functions
 open IsaWitness.ModelIface.Model

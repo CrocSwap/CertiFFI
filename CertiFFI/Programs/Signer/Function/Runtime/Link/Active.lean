@@ -14,7 +14,7 @@ open CertiFFI.Programs.Signer.Function.Card.LessThanBit
 open OSWitness.Standard.V1ProcessFrame
 open OSWitness.Standard.SealLink OSWitness.Standard.SealHardware
 open IsaWitness.Std.UserView IsaWitness.Std.UserView.Abi
-open CertiFFI.Card.OS.Standard.V1Join
+open OSWitness.Standard.V1Join
 theorem segmentAt (n : Nat) (k : LinuxK) {s xs u i a} (p : Steps s xs u)
     (h : i < xs.length) (pre : sufPrev n s (edges n u xs) i = some a) :
     SegEnds n s (edges n u xs) (List.replicate (xs.length+1) k) i k a k a := by

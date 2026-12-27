@@ -1,8 +1,9 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Card.Execution.Assumptions.Premises
+public import OSWitness.Deploy.Execution.Premises
 public import CertiFFI.Card.OS.Standard.V1W11M.Backed
 
+open OSWitness.Standard.V1W11M (stM)
 open IsaWitness.Release.Export.Assumptions (ChipPremises)
 @[expose] public noncomputable section
 open Sail ArmFull ArmFull.Functions
@@ -15,7 +16,7 @@ set_option autoImplicit false
 set_option maxRecDepth 20000
 set_option maxHeartbeats 1600000
 
-open CertiFFI.Card.Execution.Assumptions
+open OSWitness.Deploy.Execution.Assumptions
 open IsaWitness.Std.Regime
 
 theorem mair : MairEncodingsWellFormed stM.regs := by

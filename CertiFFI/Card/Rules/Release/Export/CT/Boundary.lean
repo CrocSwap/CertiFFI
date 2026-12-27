@@ -1,7 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Card.Rules.Release.Interface.CT.Boundary
-public import CertiFFI.Card.Execution.Proof.Entry.SvcHost
+public import OSWitness.Deploy.Execution.SvcHost
 public import CertiFFI.Card.Execution.Proof.Entry.SvcNoRetry
 public import CertiFFI.Card.Execution.Proof.Entry.EntryHostCycle
 public import IsaWitness.Release.Export.Proof.Entry.ResetRunFacts

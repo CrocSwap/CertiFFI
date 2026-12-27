@@ -90,7 +90,7 @@ structure Arch (a : Input) (r : LaunchRecord) (s : State) : Prop where
   replay : T3.Replay s
 
 structure Process (r : LaunchRecord) (k : LinuxK) (s : State) : Prop where
-  filter : r.fa = CertiFFI.Deploy.Seccomp.seccompFa
+  filter : r.fa = OSWitness.Linux.Seccomp.seccompFa
   policy : T3.sealedK r k
   mode : k.seccompStrict = false ∧ k.noNewPrivs = true
   resume : linuxResumeInv s k (r.tidOf r.main)

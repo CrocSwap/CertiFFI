@@ -31,7 +31,7 @@ open IsaWitness.Release.Export.S3Rebuild (Start)
 @[expose] public noncomputable section
 set_option autoImplicit false
 namespace CertiFFI.Programs.SealTest.Function.W1Seal
-open CertiFFI.Card.Execution.Assumptions
+open OSWitness.Deploy.Execution.Assumptions
 open CertiFFI.Card.Tests.State
 open CertiFFI.Card.Rules.Release.Export
 open IsaWitness.Release IsaWitness.Release.Export
@@ -276,7 +276,7 @@ of the seal prefix decided per byte (as `S3RebuildStartW11`), and `start_of_entr
 -/
 
 namespace CertiFFI.Programs.SealTest.Function.W1Seal
-open CertiFFI.Card.Execution.Assumptions
+open OSWitness.Deploy.Execution.Assumptions
 open CertiFFI.Card.Tests.State
 open CertiFFI.Card.Rules.Release.Export
 open IsaWitness.Release IsaWitness.Release.Export
@@ -541,7 +541,7 @@ satisfiability of `svcCycle`'s hypotheses (D2049), not a trace of the deployed b
 fetch walk without an access-flag update is exercised (`noUpd` holds at `stP`).
 -/
 namespace CertiFFI.Programs.SealTest.Function.W1Seal
-open CertiFFI.Card.Execution.Assumptions
+open OSWitness.Deploy.Execution.Assumptions
 open CertiFFI.Card.Tests.State
 open CertiFFI.Card.Rules.Release.Export
 open IsaWitness.Release IsaWitness.Release.Export

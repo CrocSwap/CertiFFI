@@ -1,7 +1,7 @@
 module
 public import CertiFFI.Card.Rules.Release.Export.SvebRetArmDefs
 public import CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPL
-public import CertiFFI.Card.Execution.Assumptions.Premises
+public import OSWitness.Deploy.Execution.Premises
 public import CertiFFI.Card.Rules.Release.Export.SvebRet
 public import CertiFFI.Card.Rules.Release.Export.SvebRetStep
 public import CertiFFI.Card.Rules.Release.Export.SvebCardKit
@@ -14,7 +14,7 @@ public import IsaWitness.ModelIface.Step.Export.RetWriteKeep
 open IsaWitness.Release.Export.SvebM1b (BtiShape)
 open IsaWitness.Release.Export.SvebM1b (reachFetchHyp run_bump run_peek run_setRegs run_skip run_test site_mem)
 @[expose] public noncomputable section
-open CertiFFI.Card.Execution.Assumptions
+open OSWitness.Deploy.Execution.Assumptions
 open CertiFFI.Card.Rules.Release.Export.CardCycle
 open CertiFFI.Card.Rules.Release.Export.ExcCallOk
 namespace CertiFFI.Card.Rules.Release.Export.SvebM1b

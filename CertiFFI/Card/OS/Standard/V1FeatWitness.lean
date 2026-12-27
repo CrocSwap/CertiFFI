@@ -10,6 +10,7 @@ It holds at `V1Witness`'s concrete state `V1W11M.stM` (W11's state), which satis
 (`st_matched`): both features are implemented on every GB10 core (`GB10Data`), so `gb10Feat`
 gives them at any matching state. This is a non-vacuity witness, not a new premise.
 -/
+open OSWitness.Standard.V1W11M (stM)
 @[expose] public section
 namespace CertiFFI.Card.OS.Standard.V1FeatWitness
 open OSWitness.Standard.V1Cfg CertiFFI.Card.OS.Standard.V1Witness

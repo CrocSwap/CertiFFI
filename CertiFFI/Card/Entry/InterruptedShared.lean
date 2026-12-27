@@ -181,7 +181,7 @@ open OSWitness.Standard.SealStep OSWitness.Standard.SealHardware OSWitness.Deplo
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Translate IsaWitness.Std.UserView
 open IsaWitness.Std.MemModel IsaWitness.Std.MemModel.Bridge IsaWitness.ModelIface.Model
 open CertiFFI.Card.Walk CertiFFI.Card.Walk.Region CertiFFI.Card.Interrupt
-open CertiFFI.Card.Execution.Assumptions CertiFFI.Card.Rules.Release.Export
+open OSWitness.Deploy.Execution.Assumptions CertiFFI.Card.Rules.Release.Export
 open CertiFFI.Card.Interrupt.Replay KitMem
 open CertiFFI.Card.Interrupt.Entry
 attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts

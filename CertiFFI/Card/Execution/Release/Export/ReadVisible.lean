@@ -2,7 +2,7 @@
 module
 public import IsaWitness.Release.Export.ReadVisibleFacts
 public import IsaWitness.Release.Export.ReadVisible
-public import CertiFFI.Card.Execution.Assumptions.Premises
+public import OSWitness.Deploy.Execution.Premises
 public import IsaWitness.Cycle.Export.UserReadMap
 public import CertiFFI.Card.Execution.Memory.Translation.AsyncSameDrawWrites
 public import CertiFFI.Card.Execution.Memory.Translation.AsyncDomain
@@ -10,11 +10,12 @@ public import CertiFFI.Card.Execution.Memory.Translation.AsyncRange
 public import CertiFFI.Card.Execution.Cycle.Export.AsyncProjection
 public import IsaWitness.ModelIface.Step.Interface.S3Undef
 
+open OSWitness.Deploy.Execution.Assumptions (L1CycleStartPremises357S)
 open IsaWitness.Release.Export.Memory.Translation (visible_read_walk)
 open IsaWitness.Memory.Translation (read_frame)
 open IsaWitness.Release.Export.Proof.Translation (CodeBytesKept)
 @[expose] public noncomputable section
-open CertiFFI.Card.Execution.Assumptions
+open OSWitness.Deploy.Execution.Assumptions
 open Sail ArmFull IsaWitness.Std IsaWitness.Std.UserView IsaWitness.Std.Cycle
 open IsaWitness.Std.Translate IsaWitness.Std.Mem IsaWitness.Std.Cycle.Proof
 open IsaWitness.Cycle.Proof.User.Translation CertiFFI.Card.Execution.Proof.Translation IsaWitness.Std.Release CertiFFI.Card.Execution.Std.Release IsaWitness.Std.Leak

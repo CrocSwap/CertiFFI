@@ -11,6 +11,7 @@ Contract phase C3: `card_v1TNC`, the lessThanBit card from the NON-CALL `TrustV`
 inside its own window. The five small `private` helpers of `LessThanBitJoin` it uses are copied
 here (private, same statements and proofs) so the cited module is unchanged.
 -/
+open OSWitness.Standard.V1Join (NoBlockAt NoStopAt)
 open IsaWitness.Release.Export.CycleKeepsUserSplitPL (userPcall)
 open IsaWitness.Release.Export.CycleKeepsUserSplitPT (scallPT)
 public section
@@ -20,7 +21,7 @@ open IsaWitness.Cycle.Proof.S3V2.SeeRetryInv
 open CertiFFI.Card.Rules.Release.Export.CardCycle CertiFFI.Card.Rules.Release.Export.CardNoRetry
 open CertiFFI.Card.Rules.Release.Export.CardNoRetryG
 open OSWitness.Machine OSWitness.Contract OSWitness.Deploy OSWitness.Standard
-open CertiFFI.Card.OS.Standard.V1Join
+open OSWitness.Standard.V1Join
 
 namespace CertiFFI.Programs.Signer.Function.Card.LessThanBit
 open CertiFFI.Card.Interrupt.Entry (HostCfg)

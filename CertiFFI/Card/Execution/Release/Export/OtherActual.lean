@@ -1,8 +1,8 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Card.Execution.Proof.PremisesApi
+public import OSWitness.Deploy.Execution.PremisesApi
 public import IsaWitness.Release.Export.OtherActualDefs
-public import CertiFFI.Card.Execution.Assumptions.Premises
+public import OSWitness.Deploy.Execution.Premises
 public import IsaWitness.Release.Export.ActualRetry
 public import IsaWitness.Release.Export.ActualFetch
 public import IsaWitness.Release.Export.Retry
@@ -10,18 +10,20 @@ public import IsaWitness.Cycle.Export.UserCycleParts
 import IsaWitness.Release.Export.InstructionFacts.S3V2Wiring
 
 public noncomputable section
+open OSWitness.Deploy.Execution.Assumptions (L1CycleStartPremises357S)
+open OSWitness.Deploy.Execution.Proof (l1CycleStart357S_toS3HypFullG)
 open IsaWitness.Release.Export.ActualEntry (fetch_regs interrupt_regs)
 open IsaWitness.Release.Export.ActualRetry (noTargetRetry_projection)
 open IsaWitness.Release.Export.Faults (OtherFormRegs ReachedError)
 open IsaWitness.Release.Export.Proof (projRegs_of_execForm)
 open IsaWitness.Release
-open CertiFFI.Card.Execution.Assumptions
+open OSWitness.Deploy.Execution.Assumptions
 open IsaWitness.Release.Export.FormInventory
 open Sail ArmFull ArmFull.Functions
 open IsaWitness.Release.Export.FormInventory IsaWitness.Release.Export.Retry IsaWitness.Release.Export.ActualEntry
 open IsaWitness.Release.Export.ActualRetry
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof IsaWitness.Std.UserView
-open IsaWitness.Std.Release IsaWitness.Std.Exception IsaWitness.Cycle.Proof.User CertiFFI.Card.Execution.Proof
+open IsaWitness.Std.Release IsaWitness.Std.Exception IsaWitness.Cycle.Proof.User OSWitness.Deploy.Execution.Proof
 open IsaWitness.Cycle.Proof.S3V2.SeeRetryInv
 namespace CertiFFI.Card.Execution.Release.Export.Faults
 set_option autoImplicit false

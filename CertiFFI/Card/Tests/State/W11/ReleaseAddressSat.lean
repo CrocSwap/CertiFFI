@@ -1,11 +1,12 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Card.Execution.Assumptions.Premises
+public import OSWitness.Deploy.Execution.Premises
 public import CertiFFI.Card.Tests.State.W11.ReadableStart
 public import CertiFFI.Card.Tests.State.W11.W11ReadMap
 
+open OSWitness.Deploy.Execution.Assumptions (L1CycleStartPremises357S)
 public section
-open CertiFFI.Card.Execution.Assumptions
+open OSWitness.Deploy.Execution.Assumptions
 open IsaWitness.Release.Export.FormInventory
 open Sail ArmFull
 open IsaWitness.Std IsaWitness.Std.Release IsaWitness.Std.Cycle.Proof

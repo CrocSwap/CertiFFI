@@ -7,6 +7,7 @@ import CertiFFI.Programs.Signer.Function.Card.LessThanBit.WitnessR
 import CertiFFI.Programs.Signer.Function.Runtime.Proofs.T3Three
 import CertiFFI.Programs.Signer.Interface.Facts
 
+open OSWitness.Deploy.MemLink (sealPos)
 namespace CertiFFI.Programs.Signer.Function.Card.LessThanBit.SealCycle.GuardSample
 open CertiFFI.Card.OS.MemLink
 open CertiFFI.Programs.Signer.Function.Card.LessThanBit

@@ -1,7 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Card.Tests.State.SynLdpXStartDefs
-public import CertiFFI.Card.Execution.Assumptions.Premises
+public import OSWitness.Deploy.Execution.Premises
 public import CertiFFI.Card.Tests.State.SynLdpXSys
 public import CertiFFI.Card.Rules.Release.Export.S3RebuildStart
 /-!
@@ -14,7 +14,7 @@ the host regime/TGE/IRQ, the fetch configuration at the PC (`cfg0`), backed walk
 -/
 
 @[expose] public noncomputable section
-open CertiFFI.Card.Execution.Assumptions
+open OSWitness.Deploy.Execution.Assumptions
 open IsaWitness.Release.Export.Assumptions.ChipPremises
 open CertiFFI.Card.Rules.Release.Export.CycleKeepsUserOk
 open CertiFFI.Card.Rules.Release.Export.S3RebuildStart

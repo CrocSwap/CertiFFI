@@ -18,7 +18,7 @@ public import CertiFFI.Card.Bridge.Release.Export.SveV1.Step
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.SealTest.Function.W1Seal
 set_option autoImplicit false
-open CertiFFI.Card.Execution.Assumptions
+open OSWitness.Deploy.Execution.Assumptions
 open CertiFFI.Card.Tests.State
 open CertiFFI.Card.Rules.Release.Export
 open IsaWitness.Release IsaWitness.Release.Export

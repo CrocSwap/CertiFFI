@@ -15,7 +15,7 @@ open CertiFFI.Programs.Signer.Function.Card.LessThanBit
 open OSWitness.Standard.V1ProcessFrame
 open OSWitness.Standard.SealLink OSWitness.Standard.SealHardware
 open IsaWitness.Std.UserView IsaWitness.Std.UserView.Abi
-open CertiFFI.Card.OS.Standard.V1Join
+open OSWitness.Standard.V1Join
 open LinkConsumers
 
 theorem splitView (n : Nat) {s xs e t ys z}

@@ -2,9 +2,10 @@
 module
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.SealCycleFirst
 
+open OSWitness.Deploy.MemLink (sealPos)
 public section
 namespace CertiFFI.Programs.Signer.Function.Card.LessThanBit.SealCycle
-open CertiFFI.Card.OS.MemLink
+open OSWitness.Deploy.MemLink
 open OSWitness.Deploy.MemLink OSWitness.Machine
 set_option autoImplicit false
 

@@ -1,6 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Card.Execution.Assumptions.Premises
+public import OSWitness.Deploy.Execution.Premises
 public import CertiFFI.Card.Rules.Release.Export.CT.Fetch
 public import IsaWitness.ModelIface.Core.Interface.ModelDefs.Kit.Memory.Defs.AccDescEL0
 import IsaWitness.ModelIface.Arch.Export.ArchFacts
@@ -9,9 +9,8 @@ import IsaWitness.ModelIface.Core.Export.ModelFacts
 import IsaWitness.ModelIface.Core.Export.ModelFactsAdd
 
 public noncomputable section
-open CertiFFI.Card.Execution.Assumptions
+open OSWitness.Deploy.Execution.Assumptions
 open IsaWitness.Release.Export.Assumptions.ChipPremises
-open CertiFFI.Card.Execution.Assumptions.L1CycleStartPremises357S
 open IsaWitness.Release.Export.Assumptions.RunPremises
 open CertiFFI.Card.Rules.Release.CT.Related
 open IsaWitness.ModelIface.Model IsaWitness.Std IsaWitness.Std.Translate IsaWitness.Std.UserView
@@ -25,7 +24,7 @@ set_option maxHeartbeats 1000000
 unconstrained fields of the initial descriptor draw do not restrict this result. -/
 theorem inputScope (l : Layout) {inv : Cycle.InventoryWitnesses} {s : State} {f : Cfg}
     {fetch : AccessDescriptor}
-    (h : CertiFFI.Card.Execution.Assumptions.L1CycleStartPremises357S inv inv s f fetch)
+    (h : OSWitness.Deploy.Execution.Assumptions.L1CycleStartPremises357S inv inv s f fetch)
     (draw : AccessDescriptor) :
     ∃ c, InScope s (input l) (accGPR0 .MemOp_LOAD false false true draw s.regs) c := by
   have base := (fetchScope h).1

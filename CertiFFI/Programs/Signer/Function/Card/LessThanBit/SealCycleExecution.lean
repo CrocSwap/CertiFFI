@@ -4,6 +4,7 @@ public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.HistoryRun
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.SealCycleExtent
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.RunTrust
 
+open OSWitness.Deploy.MemLink (sealPos)
 public section
 namespace CertiFFI.Programs.Signer.Function.Card.LessThanBit.SealCycle
 open CertiFFI.Card.OS.MemLink

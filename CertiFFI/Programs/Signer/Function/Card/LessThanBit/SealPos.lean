@@ -1,12 +1,12 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.SealPosTrace
-public import CertiFFI.Card.OS.MemLink.Proof
+public import OSWitness.Deploy.MemLink.SealPosFacts
 public import OSWitness.Deploy.MemLink.Proof
 /-!
 # The seal position: what the spine lacks (D2311 phase 1, B4)
 
-The seal position is the SPINE's `CertiFFI.Card.OS.MemLink.sealPos` (Interface.lean, Doug D2334
+The seal position is the SPINE's `OSWitness.Deploy.MemLink.sealPos` (Interface.lean, Doug D2334
 edit 1), with `FirstAt` over `CycleObs.pc` (the cycle's START PC); its exit statements are the
 spine's `sealPos_spec : SealPosSpec` and `sealPos_unique : SealPosUnique` (MemLink/Proof.lean).
 This file adds only what the spine does not state, all over the spine constant (burn-3 MED-1):
@@ -14,9 +14,10 @@ This file adds only what the spine does not state, all over the spine constant (
 witness `SealPosWitness.sealPos_witness`, which also witnesses the spine's `SealPosSpec`/
 `SealPosUnique` (OSW has none).
 -/
+open OSWitness.Deploy.MemLink (FirstAt sealPos sealPos_spec)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.Card.LessThanBit
-open CertiFFI.Card.OS.MemLink
+open OSWitness.Deploy.MemLink
 open OSWitness.Deploy.MemLink OSWitness.Machine
 open IsaWitness.Std (State)
 set_option autoImplicit false

@@ -29,7 +29,7 @@ structure Environment (r : LaunchRecord) (P : VA → Prop) (k : LinuxK) (s : Sta
   pending : IsaWitness.ModelIface.Arch.Export.QuietPoll.QuietPend s.regs
   threads : k.threads = [r.tidOf r.main]
   signals : AllBlockableBlocked k (r.tidOf r.main)
-  filter : r.fa = CertiFFI.Deploy.Seccomp.seccompFa
+  filter : r.fa = OSWitness.Linux.Seccomp.seccompFa
   mode : k.seccompStrict = false
   quiet : LinuxQuiet (r.tidOf r.main) P k (userSide s)
   isolated : RseqCsIsolated (r.tidOf r.main) k

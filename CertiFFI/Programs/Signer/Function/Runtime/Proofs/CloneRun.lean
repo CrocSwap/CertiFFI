@@ -11,6 +11,7 @@ public import CertiFFI.Card.Bridge.ModelIface.Step.Export.UserSyncEnd
 public import CertiFFI.Card.Bridge.ModelIface.Arch.Export.ReceiptTransport
 
 public noncomputable section
+open OSWitness.Linux.Seccomp (seccompFa)
 namespace CertiFFI.Programs.Signer.Runtime.Clone
 open CertiFFI.Card.Rules.Release.Export
 open IsaWitness.Release IsaWitness.Release.Export
@@ -19,7 +20,7 @@ open IsaWitness.Std.Cycle IsaWitness.Std.UserView
 open Sail ArmFull ArmFull.Functions
 open OSWitness.Machine OSWitness.Contract OSWitness.Deploy OSWitness.Linux
 open OSWitness.Standard.V1ProcessFrame
-open CertiFFI.Deploy.Seccomp
+open OSWitness.Linux.Seccomp
 open IsaWitness.Release.Export.CodeFetchView
 set_option autoImplicit false
 set_option maxRecDepth 20000

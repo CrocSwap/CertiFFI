@@ -146,7 +146,7 @@ theorem hypK : ∃ (c : Translate.Cfg) (acc : AccessDescriptor),
     N.hcode N.hcls N.hldxp N.himp N.hesb N.h357
     (fun h => absurd h (by rw [ls64K]; decide)) (fun _ _ h => h)
   have run := runK k
-  exact ⟨c, acc, CertiFFI.Card.Execution.Proof.l1CycleStart357S_toS3HypFullG
+  exact ⟨c, acc, OSWitness.Deploy.Execution.Proof.l1CycleStart357S_toS3HypFullG
     ⟨chipK k, osK k, hW, ⟨run.el0, run.aarch64, run.seeClean, run.noTx, hacc, tr, res,
       run.hnoReset, run.hnoIllegal⟩⟩⟩
 
