@@ -96,22 +96,25 @@ and in test runs.
 
 **For the result of the comparison function and for signing, we also claim runs that Linux interrupts. This does not
 include the constant-time result. For the comparison function only, we also claim runs that Linux pauses for page
-faults. For all these runs we assume that Linux gives everything back each time. We have not proved or measured that.**
-We don't claim runs with a page fault for signing, although its formal statement includes them, because no worked
-example for signing has one. The third result is the constant-time result for the comparison. For it we claim only runs
-without interruption during which nobody else changes memory that the comparison itself uses: its code, the two numbers
-and the page table entries for the code and the numbers. It also counts as a change if Linux on another core only sets a
-flag in one of these entries. Others may write to all other memory of the computer, in each run something else. In our
-model such a write falls between two instructions, never inside one. This result compares two runs of the function with
-different numbers. At the start, both must have the same general registers, except X8 to X14, the same stack pointer,
-and the same system registers and settings of the processor. The vector registers and the flags N, Z, C and V may
-differ. The memory that the comparison uses must be the same, too, except for the two numbers. All other memory may
-differ. And where Arm leaves open what the processor does, the result assumes the same choice in both runs. For two real
-calls at different times we don't know whether all of this is so. So we claim the result only for pairs that meet all
-these conditions, not for any two calls. For runs that Linux pauses for page faults or interrupts, the formal statement
-of the constant-time result says less: only that, if both runs return, they execute the same instructions in the same
-order. It does not say that they touch the same data addresses. We don't count that as a result yet, also because no
-worked example shows that all the conditions for such runs can hold together.
+faults. For all these runs we assume that Linux gives everything back each time. We have not proved or measured
+that.** We know one case on the GB10 where it does not: if a program has set the fields LEN or STRIDE of the register
+FPCR, they are lost when it moves from a Cortex-A725 to a Cortex-X925 core. The claims don't cover such a run. In
+64-bit programs these fields have no effect on calculations. We don't claim runs with a page fault for signing,
+although its formal statement includes them, because no worked example for signing has one. The third result is the
+constant-time result for the comparison. For it we claim only runs without interruption during which nobody else
+changes memory that the comparison itself uses: its code, the two numbers and the page table entries for the code and
+the numbers. It also counts as a change if Linux on another core only sets a flag in one of these entries. Others may
+write to all other memory of the computer, in each run something else. In our model such a write falls between two
+instructions, never inside one. This result compares two runs of the function with different numbers. At the start,
+both must have the same general registers, except X8 to X14, the same stack pointer, and the same system registers and
+settings of the processor. The vector registers and the flags N, Z, C and V may differ. The memory that the comparison
+uses must be the same, too, except for the two numbers. All other memory may differ. And where Arm leaves open what
+the processor does, the result assumes the same choice in both runs. For two real calls at different times we don't
+know whether all of this is so. So we claim the result only for pairs that meet all these conditions, not for any two
+calls. For runs that Linux pauses for page faults or interrupts, the formal statement of the constant-time result says
+less: only that, if both runs return, they execute the same instructions in the same order. It does not say that they
+touch the same data addresses. We don't count that as a result yet, also because no worked example shows that all the
+conditions for such runs can hold together.
 
 This is about interrupts from a device or from the timer that Linux uses to switch between programs and, for the
 comparison, about page faults. The page faults meant here happen when the function needs a page of memory that Linux
