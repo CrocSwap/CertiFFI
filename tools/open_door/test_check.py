@@ -364,7 +364,7 @@ class CheckTests(unittest.TestCase):
 
     def test_every_example_shows_that_its_conditions_can_hold(self):
         found = [p.parent.name for p in (check.ROOT / "docs/by-hand/examples").glob("*/Example.lean") if "can_hold : ¬" in p.read_text(encoding="utf-8")]
-        self.assertEqual(len(found), 18)
+        self.assertEqual(len(found), 19)
         self.assertEqual(sorted(found), sorted(p.parent.name for p in (check.ROOT / "docs/by-hand/examples").glob("*/Proof.lean")))
 
     def test_the_names_of_the_claims_exist(self):
@@ -922,10 +922,10 @@ memory (l : rwStruct Log @ x0) (d : rwArray U64 @ l.buf length l.cap) returns vo
         said, _ = self.judged(functions, "f", ["--callee", "p", "--callee", "k", "--assumed", "g", "--assumed", "h"], answer)
         self.assertIn("\nCHECKED, CONDITIONAL on g and h, NOT A PASS. Nobody has proved the assumptions about g and h. If one of them is false, this", said)
 
-    # fmov d0, x0; str d8, [sp, #-16]!; movi v5.2d, #0; svc #0
-    UNKNOWN = (0x9E670000, 0xFC1F0FE8, 0x6F00E405, 0xD4000001)
-    # ldr q3, [sp]; str q3, [sp]; ldp q0, q1, [x1]; stp q0, q1, [x0]; ldur q0, [x1, #-16]; stur s0, [x0, #1]
-    VECTOR = (0x3DC003E3, 0x3D8003E3, 0xAD400420, 0xAD000400, 0x3CDF0020, 0xBC001000)
+    # fmov d0, x0; str d8, [sp, #-16]!; eor v0.16b, v1.16b, v2.16b; svc #0
+    UNKNOWN = (0x9E670000, 0xFC1F0FE8, 0x6E221C20, 0xD4000001)
+    # ldr q3, [sp]; str q3, [sp]; ldp q0, q1, [x1]; stp q0, q1, [x0]; ldur q0, [x1, #-16]; stur s0, [x0, #1]; movi v5.2d, #0
+    VECTOR = (0x3DC003E3, 0x3D8003E3, 0xAD400420, 0xAD000400, 0x3CDF0020, 0xBC001000, 0x6F00E405)
     # msr fpcr, x0; msr fpsr, x0; mrs x0, tpidr_el0; msr dit, #1; sb
     SYSTEM = {0xD51B4400: "msr", 0xD51B4420: "msr", 0xD53BD040: "mrs", 0xD503415F: "msrImm", 0xD50330FF: "sb"}
     FALSE = " If an assumption is false, the statement says nothing."
@@ -943,7 +943,7 @@ memory (l : rwStruct Log @ x0) (d : rwArray U64 @ l.buf length l.cap) returns vo
         for word in self.UNKNOWN:
             self.assertRegex(said(word), r"^ERROR: --assumed g: instruction 1 of g: the library has no name .* for example V0 to V31\." + self.FALSE + "$")
         for word in self.VECTOR:           # They have names in the listing. An assumption about V0 to V31 would still be false.
-            self.assertRegex(said(word), r"^ERROR: --assumed g: instruction 1 of g: it loads or stores a vector register\. .*--callee\." + self.FALSE + "$")
+            self.assertRegex(said(word), r"^ERROR: --assumed g: instruction 1 of g: it uses a vector register\. .*--callee\." + self.FALSE + "$")
         for word, op in self.SYSTEM.items():
             self.assertEqual(said(word), f"ERROR: --assumed g: instruction 1 of g: this is a system instruction ({op}). The assumption "
                                          "promises a run without such an instruction, so it would be false." + self.FALSE)

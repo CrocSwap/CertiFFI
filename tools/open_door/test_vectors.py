@@ -26,9 +26,19 @@ KNOWN = {
     0x3CDF0020: ("ldur", ["q0"], 1, -16, 16),                # ldur q0, [x1, #-16]
     0xBC001000: ("stur", ["s0"], 0, 1, 4),                   # stur s0, [x0, #1]
 }
-# Near neighbours that must stay without a name: reserved sizes, LDP into one register twice, write-back, register offset, arithmetic.
+# MOVI: register, the lower 128 bits afterwards; compared with GNU objdump
+CONSTANTS = {
+    0x4F000400: (0, 0),                                                     # movi v0.4s, #0x0
+    0x4F00643F: (31, 0x01000000010000000100000001000000),                   # movi v31.4s, #0x1, lsl #24
+    0x0F00A421: (1, 0x0100010001000100),                                    # movi v1.4h, #0x1, lsl #8
+    0x4F00D422: (2, 0x0001FFFF0001FFFF0001FFFF0001FFFF),                    # movi v2.4s, #0x1, msl #16
+    0x4F07E7E3: (3, 0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF),                    # movi v3.16b, #0xff
+    0x2F00E424: (4, 0xFF),                                                  # movi d4, #0xff
+}
+# Near neighbours that must stay without a name: the other instructions with the fixed bits of MOVI, reserved sizes, LDP into one register twice, write-back, register offset, arithmetic.
 OTHERS = {0x7DC00020: "size 1 with the high bit", 0xED400420: "opc 3", 0xAD400020: "ldp q0, q0", 0x3CC10420: "ldr q0, [x1], #16", 0xACC10420: "ldp q0, q1, [x1], #32",
-          0x6DBF27E8: "stp d8, d9, [sp, #-16]!", 0x3CE26820: "ldr q0, [x1, x2]", 0x6E221C20: "eor v0.16b, v1.16b, v2.16b"}
+          0x6DBF27E8: "stp d8, d9, [sp, #-16]!", 0x3CE26820: "ldr q0, [x1, x2]", 0x6E221C20: "eor v0.16b, v1.16b, v2.16b",
+          0x4F001400: "orr v0.4s, #0x0", 0x6F001400: "bic v0.4s, #0x0", 0x6F000400: "mvni v0.4s, #0x0", 0x4F00F400: "fmov v0.4s, #2.0", 0x6F00F400: "fmov v0.2d, #2.0"}
 
 
 def described(*words):
@@ -45,6 +55,25 @@ class VectorTests(unittest.TestCase):
             self.assertEqual((form, names, (base, size, (31,), offset, None), (4,)),
                              (row.form, vectors.registers(row), vectors.memory(row), row.targets), hex(word))
         self.assertEqual({k[0] for k in KNOWN.values()}, set(vectors.FORMS))
+
+    def test_a_constant(self):
+        for word, (register, value) in CONSTANTS.items():
+            row = vectors.decode(3, word)
+            self.assertEqual(("movi", [f"v{register}"], None, False, (4,), value),
+                             (row.form, vectors.registers(row), vectors.memory(row), vectors.is_store(row), row.targets, vectors.constant(row.fields)), hex(word))
+            with self.assertRaises(ValueError):          # The tool for certificates still refuses it.
+                decode("f", 0, word)
+        self.assertRegex((ROOT / "CertiFFI/Card/Entry/CallSafety/SimdMoves.lean").read_text(), r"(?m)^theorem movi ")
+        report, text = described(0x4F000400, 0x3D800000, RET)
+        self.assertIn("| 0 => .plain 0x4f000400#32\n", text)
+        self.assertEqual([([], [], None), ("q0", 16)], [tuple(report["instructions"][0][k] for k in ("reads", "writes", "data")),
+                         (report["instructions"][1]["data"]["registers"][0], report["instructions"][1]["data"]["bytes"])])
+        self.assertEqual(["Memory.WorksVector"], [f["form"].split("Claim.")[1] for f in report["forms"] if f["fits"] != "no"])
+        lines, text = self.written(ADD, 0x4F000400, 0x3D800000, RET)
+        self.assertEqual("vector1: from 1 to 2, instruction 1 (movi v0)", lines[1])
+        self.assertIn("(Simd.withLoad x 0 (0x0#128))) :=\n  SimdRecord.movi ⟨1, 0, ", text)
+        self.assertEqual(1, text.count("import CertiFFI.Card.Entry.CallSafety.SimdMoves\n"))
+        self.assertNotIn("SimdMoves", self.written(0x3DC00020, 0x3D800000, RET)[1])
 
     def test_everything_else_has_no_name(self):
         for word, what in OTHERS.items():
@@ -136,7 +165,9 @@ class VectorTests(unittest.TestCase):
             self.assertEqual((1, 1, 0), (text.count("theorem keeps :"), text.count("import CertiFFI.Card.Entry.CallSafety.SimdSteps\n"), text.count("namespace vector")))
 
     def test_an_example_for_them(self):
-        self.assertEqual("copy4", paths.closest(listing.rows_of("f", (0xAD400420, 0xAD000400, RET))[0]))
+        for words, name in (((0xAD400420, 0xAD000400, RET), "copy4"), ((0x4F000400, 0xAD000000, RET), "clear8")):
+            self.assertEqual(name, paths.closest(listing.rows_of("f", words)[0]))
+            self.assertTrue((check.ROOT / "docs/by-hand/examples" / name / "Proof.lean").is_file())
 
     def test_check_asks_what_the_function_returns(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -166,7 +197,7 @@ class VectorTests(unittest.TestCase):
             elf = Path(folder) / "p.elf"
             for word in KNOWN:
                 elf.write_bytes(program({"g": (word, RET), "f": (0x97FFFFFE, RET)}))
-                with self.assertRaisesRegex(SystemExit, "--assumed g: instruction 0 of g: it loads or stores a vector register"):
+                with self.assertRaisesRegex(SystemExit, "--assumed g: instruction 0 of g: it uses a vector register"):
                     check.follow(elf, ["g"], ["g"])
             elf.write_bytes(program({"g": (0xF9400020, RET), "f": (0x97FFFFFE, RET)}))      # ldr x0, [x1]: no vector register.
             self.assertEqual({"g": ([], [0], True)}, check.follow(elf, ["g"], ["g"]))

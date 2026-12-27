@@ -28,6 +28,10 @@
   answer for these types. It can't compare your answer with the C declaration. Interrupted calls are not covered yet. A
   new page of the handbook shows the way, with the example `copy4`. Such a proof is not a pass, and the tool itself
   still gives no pass for these functions.
+- **Proofs by hand: clearing a struct through a vector register.** `check` now also accepts proofs with `WorksVector` about
+  functions that use the instruction MOVI, which fills a vector register with a constant. Compilers use it to clear a
+  struct. Before, `listing` had no name for this instruction, and the check stopped. The handbook has a finished example,
+  `clear8`. Such a proof is not a pass.
 - **Proofs by hand: every run, also with vector registers.** From a finished proof of `WorksVector` it now follows in one
   line that every run without interruption ends with this result, as it already did for `Works`. Before, the theorem
   said only that there is such a run. `check` does not show this second theorem. Interrupted calls are still not

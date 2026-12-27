@@ -482,8 +482,8 @@ def follow(elf, assumed, given, never=()):
                     why, = [gap["why"] for gap in report["gaps"] if gap["index"] == i and gap["blocks"] == "listing"]
                     stop(c, g, i, f"{why}. Nobody can see here whether it changes something that the assumption promises to keep, for example V0 to V31.")
                 if op.startswith(vectors.PREFIX):
-                    stop(c, g, i, "it loads or stores a vector register. The assumption can promise that V0 to V31 are as before, and that is false if they are "
-                                  "loaded. Without the right to run vector instructions the call does not even return. Assumed functions with vector "
+                    stop(c, g, i, "it uses a vector register. The assumption can promise that V0 to V31 are as before, and that is false if they are "
+                                  "changed. Without the right to run vector instructions the call does not even return. Assumed functions with vector "
                                   "registers are not supported yet: prove this one, and give it with --callee.")
                 if op in SYSTEM:
                     stop(c, g, i, f"this is a system instruction ({op}). The assumption promises a run without such an instruction, so it would be false.")

@@ -22,7 +22,7 @@ This handbook is for an AI agent, or a person, who has a compiled function that 
 | Check and report | 11 | a line `CHECKED, NOT A PASS` and a letter |
 | Lean is stuck | 12 | |
 
-Eighteen complete examples of the long way are in [examples](examples). Each has a proof and an example state, and all but `fill` have a letter. Lean has checked all of them. The results of `put` and `fill` are CONDITIONAL, see chapter 13.
+Nineteen complete examples of the long way are in [examples](examples). Each has a proof and an example state, and all but `fill` have a letter. Lean has checked all of them. The results of `put` and `fill` are CONDITIONAL, see chapter 13.
 
 | Example | Code | Shows |
 |---|---|---|
@@ -41,11 +41,12 @@ Eighteen complete examples of the long way are in [examples](examples). Each has
 | [bytesum](examples/bytesum) | one loop writes 8 bytes into an array on the stack, a second one adds them | a function that checks the stack guard of the compiler |
 | [room](examples/room) | `return n + (n >> 3) + 13;`, compiled with branch protection ([signed.c](examples/signed.c)) | `paciasp` and `autiasp`, a stack frame, and a statement with two more conditions. Read [Branch protection](../MATRIX.md#branch-protection) first |
 | [copy4](examples/copy4) | `*to = *from;` for a struct of 32 bytes | a copy through vector registers, see [vector-registers.md](vector-registers.md) |
+| [clear8](examples/clear8) | `*p = (struct eight){0};` for a struct of 64 bytes ([clear.c](examples/clear.c)) | a struct that is cleared through a vector register, see [vector-registers.md](vector-registers.md) |
 | [copy4_ok](examples/copy4_ok) | `copy4(to, from); return 0;` | a function that calls another one, here one with vector registers, see [vector-registers.md](vector-registers.md) |
 | [put](examples/put) | `memcpy(to, from, n); return n;` | a call of memcpy. The result is CONDITIONAL, see [chapter 13](#13-a-call-of-memcpy-memset-or-memcmp-a-conditional-result) |
 | [fill](examples/fill) | `memset(p, c, n); return n;` | the same for memset, without a letter of its own |
 
-[bytefar](examples/bytefar/False.lean) is not one of the eighteen. It is a wrong program, and the proof that the claim is false for it, see [stack-guard.md](stack-guard.md#a-wrong-program-that-the-guard-misses).
+[bytefar](examples/bytefar/False.lean) is not one of the nineteen. It is a wrong program, and the proof that the claim is false for it, see [stack-guard.md](stack-guard.md#a-wrong-program-that-the-guard-misses).
 
 Pages for one subject each:
 
@@ -55,7 +56,7 @@ Pages for one subject each:
 | [memory.md](memory.md) | Structs, arrays and pointers with the command `memory`: it writes the statement and proves the loads and stores. The way without it: [followed-pointer.md](followed-pointer.md) |
 | [followed-pointer.md](followed-pointer.md) | pointers and arrays whose address stands in a struct |
 | [program-data.md](program-data.md) | tables and addresses in the program file |
-| [vector-registers.md](vector-registers.md) | functions that load or store vector registers |
+| [vector-registers.md](vector-registers.md) | functions that load or store vector registers, or clear memory through them |
 | [every-run.md](every-run.md) | from "there is a run" to every run, and to calls that Linux interrupts |
 | [single-steps.md](single-steps.md) | one proved step for each instruction |
 | [slow-proofs.md](slow-proofs.md) | Lean needs minutes, or does not come to an end |
@@ -89,7 +90,7 @@ Don't change a check in the tool or in the library. If a command below refuses y
   - Tell the person in the first line: the result is CONDITIONAL, on which function, and that nobody has proved the assumption.
 - **You need only the part before or behind the call:** `--cut N`, where the call is instruction N. One way ends there and the next starts behind it. The step over the call is yours to prove.
 
-For memcpy, memset and memcmp of the C library see chapter 13. (The tool itself also accepts some calls, see [Several functions](../MATRIX.md#several-functions-and-calls-between-them).) Not supported here: with `--callee`, recursion, a call by a plain branch at the end, and a call to an address that has no name in the ELF file; and in every case calls and jumps through a register, vector instructions other than [loads and stores](vector-registers.md), and an instruction that the library has no rule for. `listing` or `paths` refuses these and says so.
+For memcpy, memset and memcmp of the C library see chapter 13. (The tool itself also accepts some calls, see [Several functions](../MATRIX.md#several-functions-and-calls-between-them).) Not supported here: with `--callee`, recursion, a call by a plain branch at the end, and a call to an address that has no name in the ELF file; and in every case calls and jumps through a register, vector instructions other than [loads, stores and MOVI](vector-registers.md), and an instruction that the library has no rule for. `listing` or `paths` refuses these and says so.
 
 ### Before you stop
 

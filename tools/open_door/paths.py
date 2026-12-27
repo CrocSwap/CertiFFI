@@ -18,7 +18,7 @@ are not in the file: that step is yours, from the claim of the called function (
 --callee every call must be named: give --never NAME for one whose ways are to be left out (__stack_chk_fail, abort).
 Without a proof of the callee, --cut N at the call ends the way there and starts the next behind it.
 
-A load or store of a vector register is no part of a way: the way ends before it, and the next one starts behind it. Instruction N has the
+An instruction that uses a vector register is no part of a way: the way ends before it, and the next one starts behind it. Instruction N has the
 theorem `vectorN.step`. `SimdRecord.Contract.lift l keeps (fun _ l => pathK.body l ...) v` brings a way into the same form, and
 `Contract.seq` joins the two.
 
@@ -271,7 +271,8 @@ to states with vector registers. -/
 theorem keeps : ((List.range listing.count).all fun i => SimdRecord.keepsVectors (listing.op i)) = true := by
   decide +kernel
 """
-    return "public import CertiFFI.Card.Entry.CallSafety.SimdSteps\npublic import ".join(text.split("public import ", 1)).removesuffix(end) + "\n" + "\n".join([keeps, *steps]) + end
+    moves = "public import CertiFFI.Card.Entry.CallSafety.SimdMoves\n" if any(vectors.is_vector(row) and row.form == "movi" for row in rows) else ""
+    return f"public import CertiFFI.Card.Entry.CallSafety.SimdSteps\n{moves}public import ".join(text.split("public import ", 1)).removesuffix(end) + "\n" + "\n".join([keeps, *steps]) + end
 
 
 def vector_calls(name, sites, below):
@@ -323,7 +324,7 @@ def closest(rows, loose=(), never=(), library=()):
     other = [a for a in f.accesses if "sp" not in a["source"]]      # Not the function's own stack.
     stores = [a for a in other if a["store"]]
     if any(vectors.is_vector(row) for row in rows):
-        return "copy4"
+        return "clear8" if any(vectors.is_constant(row) for row in rows) else "copy4"
     if any(row.tag in SIGNING for row in rows):                     # Its claim needs two more conditions, whatever else it does.
         return "room"
     if "__stack_chk_fail" in never:

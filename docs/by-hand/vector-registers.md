@@ -2,9 +2,9 @@
 
 Compilers often copy a struct through vector registers. gcc 13.3 with -O2 turns `*to = *from` for a struct of 32 bytes into `ldp q0, q1, [x1]`, `stp q0, q1, [x0]`, `ret`. The claim text `Works` can't be proved for such a function: it promises that all vector registers stay as they were. For these functions there is `WorksVector`. `listing` tells you when you need it.
 
-**Which instructions.** LDR and STR at a fixed offset, LDUR and STUR, LDP and STP at a fixed offset, for the registers b, h, s, d and q (pairs: s, d and q). No arithmetic, no other vector instruction, and no form that changes the pointer.
+**Which instructions.** LDR and STR at a fixed offset, LDUR and STUR, LDP and STP at a fixed offset, for the registers b, h, s, d and q (pairs: s, d and q). Also MOVI in all its forms, which fills a register with a constant. Compilers use it to clear a struct, for example `movi v0.4s, #0` and then `stp q0, q0, [x0]`. No arithmetic, no other vector instruction (also not MVNI, or FMOV with a constant), and no form that changes the pointer.
 
-**How the proof goes.** `paths` writes one theorem for each load or store of a vector register: `vector0.step` for instruction 0. The ways between them are `pathK.body`, as in every other function. A way ends before such an instruction, and the next one starts behind it. The state in `vector0.step` has two parts: `x.core` is the state that you know from `pathK.body`, and `x.v` holds the vector registers.
+**How the proof goes.** `paths` writes one theorem for each load or store of a vector register and for each MOVI: `vector0.step` for instruction 0. The ways between them are `pathK.body`, as in every other function. A way ends before such an instruction, and the next one starts behind it. The state in `vector0.step` has two parts: `x.core` is the state that you know from `pathK.body`, and `x.v` holds the vector registers. The step of a MOVI has no condition on memory. After it, the register holds the constant, which stands in the theorem as a number of 128 bits.
 
 You join the steps in the order of the code. Two vector steps: `step0.seq step1`. A way of ordinary instructions must first be brought into the same form. This line does it, and `v` are the vector registers before the way (it doesn't change them):
 
@@ -12,7 +12,7 @@ You join the steps in the order of the code. Two vector steps: `step0.seq step1`
 SimdRecord.Contract.lift l keeps (fun _ l => path0.body l good det s P t) v
 ```
 
-[copy4](examples/copy4) shows the rest: it has one load, one store and the return.
+[copy4](examples/copy4) shows the rest: it has one load, one store and the return. [clear8](examples/clear8) clears a struct of 64 bytes: one MOVI, two stores of 32 bytes and the return. Its proof keeps one list of facts from store to store, among them how many pieces of 16 bytes are already 0. So a larger struct needs only more lines of the same kind.
 
 **What is different from `Works`.** Three things. Everything else is the same.
 
@@ -24,7 +24,7 @@ SimdRecord.Contract.lift l keeps (fun _ l => path0.body l good det s P t) v
 
 **Take `kept` at most 18**, as in chapter 4. With a larger number the claim allows a function that destroys x19, although C forbids that. `CertifiedVector` refuses a larger number, `WorksVector` does not, and `Works` doesn't either.
 
-**Calls.** As a rule, `Works` can't be proved for a function that calls one with only `WorksVector`. It needs `WorksVector`, too, and so does every caller above it. A function that itself loads or stores a vector register can't be given with `--assumed` yet: prove it, and give it with `--callee`.
+**Calls.** As a rule, `Works` can't be proved for a function that calls one with only `WorksVector`. It needs `WorksVector`, too, and so does every caller above it. A function that itself uses a vector register can't be given with `--assumed` yet: prove it, and give it with `--callee`.
 
 **A caller, step by step.** [copy4_ok](examples/copy4_ok) is a finished example: a function that saves x29 and x30, calls `copy4` and returns 0. Its proof has the same parts as this list.
 
