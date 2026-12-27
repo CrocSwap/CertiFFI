@@ -41,4 +41,12 @@ In the example state both functions must be in memory. `Layout.plan` finds the a
 
 > `copy4` uses vector registers. The theorem holds only if the program may run vector instructions. Ordinary Linux programs may, most kernel code may not. After the call, d8 to d15 (the lower halves of v8 to v15) are as before. All the rest of the vector registers may hold anything, also copies of your data. If the data is secret, somebody has to clear them; the theorem does not say that this happens. A function that calls `copy4` and keeps something in another vector register over the call is not covered.
 
-**Not covered.** Every run, and interrupted calls: the two ways in [every-run.md](every-run.md) don't work for this claim yet. Loops with vector registers, floating-point arithmetic, and functions that call memcpy, memset or memcmp with `--library`. As with `Works`, the claim doesn't show that the function lowers SP before it writes below it.
+**Every run.** Your theorem says that there is a run with this result. That every run without interruption ends with it follows from your theorem, and you prove nothing again. Add the import `CertiFFI.Card.Entry.CallSafety.WorksVectorEnd` and this line to `Proof.lean`:
+
+```lean
+theorem every_run : type_of% (Claim.Memory.WorksVector.always result) := Claim.Memory.WorksVector.always result
+```
+
+If `result` is a `CertifiedVector`, write `Claim.Memory.CertifiedVector.everyRun` in both places. [every-run.md](every-run.md) says what you may tell the person, and that `check` does not show this second theorem.
+
+**Not covered.** Interrupted calls: the second way in [every-run.md](every-run.md) doesn't work for this claim yet. Loops with vector registers, floating-point arithmetic, and functions that call memcpy, memset or memcmp with `--library`. As with `Works`, the claim doesn't show that the function lowers SP before it writes below it.

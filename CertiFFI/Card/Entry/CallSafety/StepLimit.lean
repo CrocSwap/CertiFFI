@@ -290,9 +290,12 @@ private theorem Agrees.reset (h : Agrees used s t) : Agrees used (seeReset s) (s
   obtain ⟨m, rfl, same⟩ := h
   exact ⟨m, rfl, same⟩
 
-theorem Run.every {E : Env} {steps : Nat} (run : Run E steps s t) (ret : t.regs._PC = E.ret) : Every E steps s t := by
+/-- `Run.every` from the path alone. A run that changes vector registers has such a path, too. -/
+theorem every_of_path {E : Env} {steps : Nat} (path : ∀ (main : Nat) (k : LinuxK), ∃ xs ks os,
+    PathOf (cycleEdge main) k s xs ks os k t ∧ xs.length = steps ∧ ∀ st ∈ xs, Region.Within E st)
+    (ret : t.regs._PC = E.ret) : Every E steps s t := by
   intro view main k l ys ls ps v other first
-  obtain ⟨xs, ks, os, path, len, each⟩ := run.path main k
+  obtain ⟨xs, ks, os, path, len, each⟩ := path main k
   have sub : ∀ x ∈ xs, ∀ e ∈ logged x, ∀ a, Touches e a → UsedFor view steps s t a :=
     fun x hx e he a ha => .inl ⟨main, k, k, xs, ks, os, t, path, by omega, x, hx, e, he, ha⟩
   have shows {w : State} (h : Agrees (UsedFor view steps s t) t w) (q : BitVec 64) (hq : view q) :
@@ -306,6 +309,9 @@ theorem Run.every {E : Env} {steps : Nat} (run : Run E steps s t) (ret : t.regs.
     | cons pre _ _ => exact absurd (by rw [pre]; exact here) (away _ List.mem_cons_self)
   · obtain ⟨ys, ls, ps, w, path, same, free, fin⟩ := follow tail (fun z hz => sub z (mem z hz)) away now
     exact ⟨ys, ls, ps, w, path, by omega, free, fin, shows fin⟩
+
+theorem Run.every {E : Env} {steps : Nat} (run : Run E steps s t) (ret : t.regs._PC = E.ret) : Every E steps s t :=
+  every_of_path run.path ret
 end Others
 
 section Paths
@@ -348,10 +354,12 @@ private theorem ended {r : BitVec 64} (x : PathOf (cycleEdge main) a s xs ks os 
   | nil => exact ⟨rfl, rfl⟩
   | cons pre _ _ => exact absurd (by rw [pre]; exact ret) (first _ List.mem_cons_self)
 
-theorem Run.only {E : Env} {steps : Nat} {s t : State} (run : Run E steps s t) (ret : t.regs._PC = E.ret) :
-    Only E steps s t := by
+/-- `Run.only` from the path alone. -/
+theorem only_of_path {E : Env} {steps : Nat} {s t : State} (path : ∀ (main : Nat) (k : LinuxK), ∃ xs ks os,
+    PathOf (cycleEdge main) k s xs ks os k t ∧ xs.length = steps ∧ ∀ st ∈ xs, Region.Within E st)
+    (ret : t.regs._PC = E.ret) : Only E steps s t := by
   intro main k l ys ls ps v other first
-  obtain ⟨xs, ks, os, path, len, each⟩ := run.path main k
+  obtain ⟨xs, ks, os, path, len, each⟩ := path main k
   have le : ys.length ≤ steps := by
     apply Nat.le_of_not_lt
     intro more
@@ -364,6 +372,10 @@ theorem Run.only {E : Env} {steps : Nat} {s t : State} (run : Run E steps s t) (
   have away : ∀ z ∈ zs, z.pre.regs._PC ≠ E.ret := fun z h => (each z (mem z h)).1
   cases still other
   exact ⟨le, fun back => (ended tail away back).2, zs, ms, qs, tail, by omega, away⟩
+
+theorem Run.only {E : Env} {steps : Nat} {s t : State} (run : Run E steps s t) (ret : t.regs._PC = E.ret) :
+    Only E steps s t :=
+  only_of_path run.path ret
 
 theorem Returns.always {plan : AccessPlan} {E : Env} {s : State} {scope : BitVec 64 → Prop} {steps : Nat}
     {fits : Nat → Prop} {Done : State → Prop} (h : Returns plan E s scope steps Done) (le : fits steps) :

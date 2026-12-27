@@ -261,12 +261,12 @@ def withCallees : List Name :=
     `Memory.WorksVector, `Memory.CertifiedVector].map (claimNs ++ ·)
 
 /-- Every other constant of the library's namespace Claim that takes a code `f` and is a proposition: claim texts
-without a list of called codes, statements that follow from `Memory.Works` and are proved beside it (EveryRun,
-WhenInterrupted), and helpers that say nothing about what a function does. Not with callees. -/
+without a list of called codes, statements that follow from `Memory.Works` or `Memory.WorksVector` and are proved beside it
+(EveryRun, EveryRunVector, WhenInterrupted), and helpers that say nothing about what a function does. Not with callees. -/
 def notWithCallees : List Name :=
   [`Array, `ArrayLoop, `Exact, `Frame, `Guarded, `InPlace, `NumberLoop, `Overlap, `ReadsBlocks, `Records, `Search, `SearchTwo,
     `Tables, `TwoArrays, `Updates, `Writes,
-    `Called, `ArrayCalls.Satisfiable, `Calls.Satisfiable, `Memory.EveryRun, `Memory.Satisfiable, `Memory.SatisfiableVector, `Memory.WhenInterrupted,
+    `Called, `ArrayCalls.Satisfiable, `Calls.Satisfiable, `Memory.EveryRun, `Memory.EveryRunVector, `Memory.Satisfiable, `Memory.SatisfiableVector, `Memory.WhenInterrupted,
     `ReadsBlocks.Satisfiable, `Scalar.Satisfiable].map (claimNs ++ ·)
 
 /-- The constants of the namespace Claim in `env` that take a code `f` and are propositions, and are in neither list.
@@ -731,7 +731,9 @@ unsafe def judge (name : String) (dir : System.FilePath) (address : Nat) (words 
       fail s!"with --assumed, the statement of {what} must be one of Scalar, Calls and ArrayCalls, after its premises. Here it is {head}. This is a limit of the check and says nothing about your proof. If you can prove the called function, use --callee: there eight claims are possible, see chapter 11 of the handbook."
     unless withCallees.contains head && !new.contains head && (env.find? head).isSome do
       let beside := if head == claimNs ++ `Memory.EveryRun || head == claimNs ++ `Memory.WhenInterrupted then
-        " Make Memory.Works the statement of `result`, and prove this one from it as a second theorem." else ""
+        " Make Memory.Works the statement of `result`, and prove this one from it as a second theorem."
+        else if head == claimNs ++ `Memory.EveryRunVector then
+          " Make Memory.WorksVector the statement of `result`, and prove this one from it as a second theorem." else ""
       fail s!"with --callee, the statement of {what} must be one of Scalar, Calls, ArrayCalls, Memory.Works, Memory.Chained, Memory.Certified, Memory.WorksVector and Memory.CertifiedVector. It is {head}.{beside}"
     let names := params env head
     let args := body.getAppArgs

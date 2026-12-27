@@ -337,7 +337,7 @@ class CheckTests(unittest.TestCase):
         for claim in ("Scalar", "Memory.Works"):
             self.assertIn(one, said(claim))
             self.assertNotIn("If your statement does not speak of them itself", said(claim))
-        for claim in ("", "Memory.EveryRun", "Memory.WhenInterrupted", "Calls.Satisfiable", "Memory.Satisfiable", "New"):
+        for claim in ("", "Memory.EveryRun", "Memory.EveryRunVector", "Memory.WhenInterrupted", "Calls.Satisfiable", "Memory.Satisfiable", "New"):
             text = said(claim)
             self.assertNotIn(one, text)
             self.assertIn("If your statement does not speak of them itself", text)
@@ -381,7 +381,7 @@ class CheckTests(unittest.TestCase):
         judge = (check.ROOT / "tools/open_door/judge.lean").read_text(encoding="utf-8")
         lists = [re.findall(r"`([A-Za-z.]+)", re.search(rf"def {name} : List Name :=\n(.*?)\.map", judge, re.S)[1]) for name in ("withCallees", "notWithCallees")]
         self.assertEqual(len(set(sum(lists, []))), len(sum(lists, [])))
-        self.assertLessEqual({"Memory.EveryRun", "Memory.WhenInterrupted", "Memory.Satisfiable", "Guarded"}, set(lists[1]))
+        self.assertLessEqual({"Memory.EveryRun", "Memory.EveryRunVector", "Memory.WhenInterrupted", "Memory.Satisfiable", "Guarded"}, set(lists[1]))
         texts = "".join(p.read_text(encoding="utf-8") for p in (check.ROOT / "CertiFFI/Card/Entry/CallSafety").glob("*.lean"))
         for name in sum(lists, []):
             self.assertRegex(texts, rf"(?m)^(?:noncomputable )?(?:def|structure) (?:[A-Za-z]+\.)?{name.rsplit('.', 1)[-1]}\b", name)

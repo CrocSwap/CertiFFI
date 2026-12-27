@@ -28,6 +28,10 @@
   answer for these types. It can't compare your answer with the C declaration. Interrupted calls are not covered yet. A
   new page of the handbook shows the way, with the example `copy4`. Such a proof is not a pass, and the tool itself
   still gives no pass for these functions.
+- **Proofs by hand: every run, also with vector registers.** From a finished proof of `WorksVector` it now follows in one
+  line that every run without interruption ends with this result, as it already did for `Works`. Before, the theorem
+  said only that there is such a run. `check` does not show this second theorem. Interrupted calls are still not
+  covered for these functions.
 - **Proofs by hand: an example of a function that calls one with vector registers.** The handbook goes through it step
   by step, with the finished example `copy4_ok`: it calls `copy4` and returns 0. It is also the first example with
   `--callee`. A new lemma, `passFill`, hands on a struct that the called function only fills. If a statement uses a name
