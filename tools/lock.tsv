@@ -94,6 +94,7 @@ file	CertiFFI/Programs/Signer/Checks/card-gen/check_image_repr.py	ca3c1d8cd24aea
 file	CertiFFI/Programs/Signer/Checks/card-gen/factsderive.py	212c6dea21de0a5bb3d8600476d4c9fcfc0f0f6dc4b48a95c08dd64293748e16
 file	CertiFFI/Programs/Signer/Checks/card-gen/factsloc.py	70e14a07bca1fece61a1954474c926f3a2182e26da2dc937e814bab1229b1215
 file	CertiFFI/Programs/Signer/Checks/card-gen/launchimage.py	a71e8bcab38f7265c72d48d89f8a8441a192abfe2ff8ffc6247a504d3436448b
+file	CertiFFI/Programs/Signer/Checks/card-gen/p2facts.py	adfc0adfdb0ea5685aaf2d86c01a99aa50a479e9d5854a8a3b8cbe39a6a709be
 file	CertiFFI/Programs/Signer/Checks/card-gen/pinmap.py	d0a6e4fec0f2f60cb2b28bcd114ac7b20a2c3f4c881266a72e1e5e737bee60f0
 file	CertiFFI/Programs/Signer/Checks/card-gen/precheck.py	3ac7c7a8be4a92a95a767ebcf4f87f7939814b0e369fd35ded2c9a7524af6c92
 file	CertiFFI/Programs/Signer/Checks/card-gen/programfacts.py	310b1697e31ee3197f33412db499c60988422afcf7e0da89391e520a7295bbda
