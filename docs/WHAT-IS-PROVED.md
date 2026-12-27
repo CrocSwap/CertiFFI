@@ -82,9 +82,8 @@ conditions for such runs can hold together.
 This is about interrupts from a device or from the timer that Linux uses to switch between programs and, for the
 comparison, about page faults. The page faults meant here happen when the function needs a page of memory that Linux
 has taken away since the function started. For runs that Linux interrupts or pauses, the claims say what is true if the
-function returns. We don't prove that it does. They say nothing about such a run if another process, a timer or Linux
-itself sends the program a signal during the call. This is so even if the program blocks the signal, so that it only
-waits. Without interruptions, we prove for all three results that there is a run that returns, if the conditions hold.
+function returns. We don't prove that it does. Without interruptions, we prove for all three results that there is a
+run that returns, if the conditions hold.
 What Linux must give back is the registers, the memory and the hidden processor settings (see the kind of machine
 below). The claims about runs that Linux interrupts or pauses also assume something that Arm does not promise about
 loads and stores that are stopped halfway (see [What you still have to trust](TRUST.md)). They
@@ -159,9 +158,8 @@ the comparison.
 - **The signing function only.** It doesn't cover how the program starts or gets there. It does not hash the message.
 - **It covers interrupted runs only if they return.** If Linux pauses the function only for interrupts from the timer
   or a device, and it returns after that, the result above holds, if Linux gives everything back each time. We don't
-  claim anything yet for a run with a page fault. We don't prove that an interrupted run always returns. An
-  interrupted run in which the program is sent a signal during the call is not covered, even if the program blocks
-  this signal. We have no worked example with an interrupt during the computation. Without interruptions, we prove
+  claim anything yet for a run with a page fault. We don't prove that an interrupted run always returns. We
+  have no worked example with an interrupt during the computation. Without interruptions, we prove
   that there is a run that returns, if the conditions hold. We don't prove that every run returns. The proof also
   gives a limit for its number of steps, but that limit is so large that it says nothing about time.
 - **When it succeeds, and when not.** The claim looks at the first 256 one-time numbers (nonces) of our Lean model of
@@ -209,6 +207,8 @@ the comparison.
   may have a system-call filter or none, but it must not be in seccomp's strict mode. For a process without one we have
   worked examples for all three results, but only without interruptions. They are built by hand and are not runs of the
   real signing program.
+- **No system calls.** The code of both functions has no instruction that makes a system call. We prove this in
+  [SystemCalls.lean](../CertiFFI/Programs/Signer/Function/Card/SystemCalls.lean).
 - **It does not cover several threads.** The conditions ask for a single one. The library also contains theorems about
   several threads, but no claim on this page uses them, and we don't offer them as results here. For programs with
   certain instructions, among them some atomic ones such as `SWPA`, `SWPL` or `CASA` and vector loads of the SVE kind,

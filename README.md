@@ -75,7 +75,7 @@ proved](docs/WHAT-IS-PROVED.md) has the exact claims and what is still open.
 - **It doesn't cover every computer.** For example, programs in a virtual machine are not covered, and most rented
   servers are virtual machines.
 - **It doesn't cover everything that can happen during a call.** Not covered is, for example, a run in which another
-  program changes the function's memory, or an interrupted run in which the program is sent a signal.
+  program changes the function's memory.
 - **It says nothing about speed.** Nor does a pass tell you whether the running time gives away secrets.
 
 [What you still have to trust](docs/TRUST.md) says what all this rests on, with the faults and gaps that we know.
