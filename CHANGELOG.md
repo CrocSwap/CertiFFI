@@ -24,11 +24,13 @@
   shown. So run the check again on every proof by hand that you rely on. If the theorem is missing, the command prints
   what to add. If you can't prove it, look for conditions that exclude each other. A PASS of the tool works differently:
   there the tool, not the author, writes the claim and the examples.
-- **Some names moved.** About 500 names of facts and definitions that speak only about the Arm processor now
+- **Some names moved.** About 2,000 names of facts and definitions that speak only about the Arm processor now
   come from IsaWitness; [docs/moved-names.tsv](docs/moved-names.tsv) lists them.
   If a proof by hand of yours names one of them, write the new name:
   `CertiFFI.Card.Rules.Release.Export.KitMem.Untagged`, for example, is now
-  `IsaWitness.Release.Export.KitMem.Untagged`. What a pass means does not change.
+  `IsaWitness.Release.Export.KitMem.Untagged`. More than 300 files moved, too. If your proof imports one that is
+  gone, import the file from IsaWitness; most are in `IsaWitness/Release/Export`, some with `Facts` at the end of the
+  name. What a pass means does not change.
 - **More functions now pass within the same limits.** In our measurements we allowed 15 minutes for each run of Lean,
   of which a function needs several, and 15 GB of memory. Nine functions now pass that did not before, with the same
   models. Four are from OpenSSL and libsecp256k1; three of these had run out of time, for example
