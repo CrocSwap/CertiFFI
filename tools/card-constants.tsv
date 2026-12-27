@@ -710,7 +710,6 @@ IsaWitness.Release.Export.Profile.checkedAtomic	IsaWitness.Release.Export.Profil
 IsaWitness.Release.Export.Profile.checkedExclusive	IsaWitness.Release.Export.ProfileExclusive	IsaWitness.Release.Export.ProfileExclusive
 IsaWitness.Release.Export.Proof.Effects.faultRun	IsaWitness.Release.Export.Proof.Effects.FaultRunFacts	IsaWitness.Release.Export.Proof.Effects.FaultRunFacts
 IsaWitness.Release.Export.Proof.Entry.runPremises_of_state_reset	IsaWitness.Release.Export.Proof.Entry.ResetRunFacts	IsaWitness.Release.Export.Proof.Entry.ResetRunFacts
-IsaWitness.Release.Export.Proof.Entry.svcHost_call	IsaWitness.Release.Export.Proof.Entry.SvcHostCall	IsaWitness.Release.Export.Proof.Entry.SvcHostCall
 IsaWitness.Release.Export.Proof.Faults.prog_errorQuiet_sets	IsaWitness.Release.Export.Proof.Faults.ErrorQuietSets	IsaWitness.Release.Export.Proof.Faults.ErrorQuietSets
 IsaWitness.Release.Export.Proof.Faults.wideErrorCalls	IsaWitness.Release.Export.Proof.Faults.WideErrorCalls	IsaWitness.Release.Export.Proof.Faults.WideErrorCalls
 IsaWitness.Release.Export.Proof.Structure.laneTriple_ld3Count_fiber	IsaWitness.Release.Export.Proof.Structure.LaneTripleCycle	IsaWitness.Release.Export.Proof.Structure.LaneTripleCycle
@@ -1475,7 +1474,6 @@ IsaWitness.Std.SveV1.entryFlags	IsaWitness.Chip.Export.SveV1.V.Entry	IsaWitness.
 IsaWitness.Std.SveV1.entryIff	IsaWitness.Cycle.Export.SveV1.R	IsaWitness.Cycle.Export.SveV1.R
 IsaWitness.Std.SveV1.executionFrame	IsaWitness.Release.Export.SveV1.P.Outcome	IsaWitness.Release.Export.SveV1.P.Outcome
 IsaWitness.Std.SveV1.fetchInstrOk	IsaWitness.Cycle.Proof.SveV1.C.Mid	IsaWitness.Cycle.Export.InstructionFacts.Proof.SveV1.C.Mid
-IsaWitness.Std.SveV1.fetchMapped	IsaWitness.ModelIface.Step.Proof.SveV1.C.Fetch	IsaWitness.ModelIface.Step.Export.InstructionFacts.Proof.SveV1.C.Fetch
 IsaWitness.Std.SveV1.fetchQuery	IsaWitness.Release.Export.SveTop	IsaWitness.Release.Export.SveTop
 IsaWitness.Std.SveV1.fetchTaken	IsaWitness.Cycle.Export.SveV1.V	IsaWitness.Cycle.Export.SveV1.V
 IsaWitness.Std.SveV1.fetchView	IsaWitness.Release.Export.SveV1.V.Controls	IsaWitness.Release.Export.SveV1.V.Controls
@@ -1545,7 +1543,6 @@ IsaWitness.Std.SveV1.ptrueSelectedRelease	IsaWitness.Release.Export.SveV1.P.Sele
 IsaWitness.Std.SveV1.ptrueStep	IsaWitness.Release.Export.SveV1.P.Ptrue	IsaWitness.Release.Export.SveV1.P.Ptrue
 IsaWitness.Std.SveV1.reachBody	IsaWitness.Cycle.Proof.SveV1.C.Body	IsaWitness.Cycle.Export.InstructionFacts.Proof.SveV1.C.Body
 IsaWitness.Std.SveV1.reachEvents	IsaWitness.Release.Export.UserSveFetch	IsaWitness.Release.Export.UserSveFetch
-IsaWitness.Std.SveV1.reachFetch	IsaWitness.Cycle.Proof.SveV1.C.Poll	IsaWitness.Cycle.Export.InstructionFacts.Proof.SveV1.C.Poll
 IsaWitness.Std.SveV1.reachObserved	IsaWitness.ModelIface.Step.Proof.SveV1.C.Fetch	IsaWitness.ModelIface.Step.Export.InstructionFacts.Proof.SveV1.C.Fetch
 IsaWitness.Std.SveV1.reachUpdate	IsaWitness.Release.Export.SveV1.V.Cycle	IsaWitness.Release.Export.SveV1.V.Cycle
 IsaWitness.Std.SveV1.reachedMatch	IsaWitness.Release.Export.UserSveMatched	IsaWitness.Release.Export.UserSveMatched

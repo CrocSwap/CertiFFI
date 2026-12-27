@@ -212,3 +212,6 @@ OSWitness.Standard.SealStep.machineClassification	OSWitness.Standard.V1TraceShap
 OSWitness.Standard.SealStep.readsLatest_of_cycle	OSWitness.Standard.V1TraceShape	D2799 exact dependency of the interrupt and entry cards
 OSWitness.Standard.SealStep.sailCycle_of_label_isa_readsLatest	OSWitness.Standard.V1DeriveSail	D2799 exact dependency of the interrupt and entry cards
 OSWitness.Standard.V1ProcessFrame.Label.match_1	OSWitness.Standard.V1CutCycles	D2799 exact dependency of the interrupt and entry cards
+OSWitness.Linux.sigClears	OSWitness.Linux.SigFrame	What a signal takes out of the pending sets when it is sent; used by the facts on runs with signals
+OSWitness.Contract.emulatedRegs	OSWitness.Contract.Event	Registers after an emulated register read; used by the card for an interrupted page fault
+OSWitness.Standard.V1W11M.word	OSWitness.Standard.MappedRamDefs	Words of the example's mapped pages; used by the fact on its layout

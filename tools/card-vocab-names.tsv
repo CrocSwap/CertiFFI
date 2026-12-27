@@ -26407,7 +26407,6 @@ V	IsaWitness.Release.Export.Proof.Entry.RunStatePremises.rec
 V	IsaWitness.Release.Export.Proof.Entry.RunStatePremises.recOn
 V	IsaWitness.Release.Export.Proof.Entry.runPremises_of_state_reset
 V	IsaWitness.Release.Export.Proof.Entry.svcForm
-V	IsaWitness.Release.Export.Proof.Entry.svcHost_call
 V	IsaWitness.Release.Export.Proof.Faults.prog_errorQuiet_sets
 V	IsaWitness.Release.Export.Proof.Faults.wideCallKinds
 V	IsaWitness.Release.Export.Proof.Faults.wideErrorCalls
@@ -32830,7 +32829,6 @@ V	IsaWitness.Std.SveV1.entryFlags
 V	IsaWitness.Std.SveV1.entryIff
 V	IsaWitness.Std.SveV1.executionFrame
 V	IsaWitness.Std.SveV1.fetchInstrOk
-V	IsaWitness.Std.SveV1.fetchMapped
 V	IsaWitness.Std.SveV1.fetchQuery
 V	IsaWitness.Std.SveV1.fetchTaken
 V	IsaWitness.Std.SveV1.fetchView
@@ -32906,7 +32904,6 @@ V	IsaWitness.Std.SveV1.ptrueSelectedRelease
 V	IsaWitness.Std.SveV1.ptrueStep
 V	IsaWitness.Std.SveV1.reachBody
 V	IsaWitness.Std.SveV1.reachEvents
-V	IsaWitness.Std.SveV1.reachFetch
 V	IsaWitness.Std.SveV1.reachObserved
 V	IsaWitness.Std.SveV1.reachUpdate
 V	IsaWitness.Std.SveV1.reachedMatch
@@ -44380,6 +44377,7 @@ O	OSWitness.Contract.callNr
 O	OSWitness.Contract.callOutcome_resume
 O	OSWitness.Contract.deliverCore_resume
 O	OSWitness.Contract.deliver_resume
+O	OSWitness.Contract.emulatedRegs
 O	OSWitness.Contract.event_resume
 O	OSWitness.Contract.faultEvent_resume
 O	OSWitness.Contract.fdCreate
@@ -45277,6 +45275,7 @@ O	OSWitness.Linux.setTidAddressRow.eq_1
 O	OSWitness.Linux.shutdownRow
 O	OSWitness.Linux.shutdownRow.eq_1
 O	OSWitness.Linux.sigBit
+O	OSWitness.Linux.sigClears
 O	OSWitness.Linux.sigDfl
 O	OSWitness.Linux.sigIgn
 O	OSWitness.Linux.siginfoSize
@@ -45992,6 +45991,7 @@ O	OSWitness.Standard.V1W11M.mem
 O	OSWitness.Standard.V1W11M.ram
 O	OSWitness.Standard.V1W11M.ram.eq_1
 O	OSWitness.Standard.V1W11M.stM
+O	OSWitness.Standard.V1W11M.word
 O	OSWitness.Standard.ViewAt
 O	OSWitness.Standard.ViewKept
 O	OSWitness.Standard.asyncEvent_quiet
