@@ -1783,9 +1783,10 @@ partial def phasecProvesExactly (P : Name) (t : Expr) (n : Nat := 0) : Bool :=
   logInfo m!"SEM PROVED DONE {n}"
 
 
-/-! ## C-below (Doug D4610): a new statement about Arm alone or Linux alone does not enter CertiFFI
+/-! ## C-below (D4610): a new statement about Arm alone or Linux alone does not enter CertiFFI
 
-`#phasec_below [M, ...] [c, ...] [d, ...]`: every named declaration of CertiFFI (without Programs and Card.Tests) is read down through
+`#phasec_below [M, ...] [c, ...] [d, ...]`: every named declaration of CertiFFI that is not private (without Programs and
+Card.Tests) is read down through
 the definitions its STATEMENT names; the proof of a theorem is not read. Definitions of CertiFFI are read down, and so are
 those of the two places in IsaWitness that take facts from here (Release.Export, ModelIface.Step), so a move changes nothing. It belongs below when it names
 the Arm model and neither OSWitness nor anything that stays, or OSWitness and nothing that stays. What stays

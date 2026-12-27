@@ -518,7 +518,7 @@ if scenario("carddefs"):
         write(d, "tools/card-interface.tsv", "module\tkind\tnote\nIsaWitness.Cycle.Interface.Vocab\tcards\tbad kind\n")
         expect_fail("carddefs", d, "C-card", ["kind 'cards' of IsaWitness.Cycle.Interface.Vocab is not one of"])
 
-# 2e. C-below (Doug D4610): new statements that belong to IsaWitness or OSWitness, and their neighbours that do not
+# 2e. C-below (D4610): new statements that belong to IsaWitness or OSWitness, and their neighbours that do not
 if scenario("below"):
     d = copy("below")
     write(d, "CertiFFI/Card/PlantedBelow.lean", "module\npublic import CertiFFI.Card.Walk.Memory\n"

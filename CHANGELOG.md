@@ -24,8 +24,9 @@
   shown. So run the check again on every proof by hand that you rely on. If the theorem is missing, the command prints
   what to add. If you can't prove it, look for conditions that exclude each other. A PASS of the tool works differently:
   there the tool, not the author, writes the claim and the examples.
-- **Some names moved.** About 490 facts and definitions that speak only about the Arm processor now come from
-  IsaWitness. If a proof by hand of yours names one of them, write the new name:
+- **Some names moved.** About 500 names of facts and definitions that speak only about the Arm processor now
+  come from IsaWitness; [docs/moved-names.tsv](docs/moved-names.tsv) lists them.
+  If a proof by hand of yours names one of them, write the new name:
   `CertiFFI.Card.Rules.Release.Export.KitMem.Untagged`, for example, is now
   `IsaWitness.Release.Export.KitMem.Untagged`. What a pass means does not change.
 - **More functions now pass within the same limits.** In our measurements we allowed 15 minutes for each run of Lean,

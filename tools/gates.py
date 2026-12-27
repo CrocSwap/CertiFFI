@@ -1484,7 +1484,7 @@ def write_vocab(root, mods):
     shutil.copyfile(os.path.join(root, VOCAB_RUN), os.path.join(root, VOCAB_NAMES))
     print(f"wrote tools/card-vocab.tsv (V {got['V'][0]}, O {got['O'][0]}) and {VOCAB_NAMES}; relock tools/lock.tsv")
 
-# ---------------------------------------------------------------- C-below (Doug D4610, rule 11)
+# ---------------------------------------------------------------- C-below (D4610, rule 11)
 
 BELOW = os.path.join("tools", "layer-leaks.tsv")
 BELOW_STAY = os.path.join("tools", "layer-stay.tsv")
@@ -1604,8 +1604,8 @@ def c_below(root, mods):
     """C-below: a new or changed statement of CertiFFI (without Programs and Card.Tests) about Arm alone or Linux alone is red
     (rule 11). The cases of the day the check came are in tools/layer-leaks.tsv, which may only get shorter. Without a git
     tree of its own the comparison with the land base is an INFO line. Rows can come into the list in two ways only (below_allowed), and each needs
-    a reader's signature. RULES that no program checks: tools/layer-stay.tsv changes only with Doug's yes, each time; a case
-    that a move creates is named to boss, one by one. IT DOES NOT SEE:
+    a reader's signature. RULES that no program checks: tools/layer-stay.tsv changes only with the owner's yes, each time; a case
+    that a move creates is named to the owner, one by one. IT DOES NOT SEE:
       - a statement that names something that stays without need, as a premise or as a second half with "and"
       - a new definition about one layer alone in a folder that stays, and every fact about it; such definitions are in
         tools/layer-stay-defs.tsv, and new ones are printed for the reader

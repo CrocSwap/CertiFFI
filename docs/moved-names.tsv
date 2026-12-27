@@ -1,7 +1,9 @@
 # Names that moved to IsaWitness: the old name and the new one. Private names and names that Lean makes are left out.
 # Only the names changed, with one exception: seven facts in CertiFFI/Card/Rules/Release/Export/SveV1Closed.lean
-# (arch_ArchFacts_* and arch_Fetch_Receipt_Lo32_Open) kept their name and text, but Lean now fills a hidden argument of
-# the statement with another proof of the same thing. Lean accepts the old and the new statement as equal by rfl.
+# (the six facts arch_ArchFacts_* that are still in this file, and arch_Fetch_Receipt_Lo32_Open) kept their name and text,
+# but Lean now fills a hidden argument of the statement with another proof of the same thing. Lean accepts the old and the new statement as equal by rfl.
+# Replace whole names only: a longer name that begins with an old one can still be in CertiFFI, for example
+# `CertiFFI.Card.Rules.Release.Export.KitMem.Untagged.of_lt`.
 old name	new name
 CertiFFI.Card.Execution.Assumptions.ChipPremises	IsaWitness.Release.Export.Assumptions.ChipPremises
 CertiFFI.Card.Execution.Assumptions.ChipPremises.aa64el0	IsaWitness.Release.Export.Assumptions.ChipPremises.aa64el0

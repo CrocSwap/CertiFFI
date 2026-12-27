@@ -195,7 +195,7 @@ CertiFFI.Card.Walk.Frame	arm
 CertiFFI.Card.Walk.IndexedRead	arm
 CertiFFI.Card.Walk.LdpPostGuard	arm
 CertiFFI.Card.Walk.LdpPreGuard	arm
-CertiFFI.Card.Walk.Listing.Op	arm
+CertiFFI.Card.Walk.Listing.VecOp	arm
 CertiFFI.Card.Walk.LoadNormalView	arm
 CertiFFI.Card.Walk.LoadView	arm
 CertiFFI.Card.Walk.LoadWbNormal	arm
@@ -228,6 +228,7 @@ CertiFFI.Card.Walk.RegionRelLoop.LockstepCert	arm
 CertiFFI.Card.Walk.RegionRelLoop.PairTrace	arm
 CertiFFI.Card.Walk.RetGuard	arm
 CertiFFI.Card.Walk.ScopedBuffer	os
+CertiFFI.Card.Walk.Simd.Frame	arm
 CertiFFI.Card.Walk.Site.siteStpOffHalf	arm
 CertiFFI.Card.Walk.Small	arm
 CertiFFI.Card.Walk.StoreAccess	arm
