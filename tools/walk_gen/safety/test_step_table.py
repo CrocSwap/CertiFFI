@@ -17,6 +17,8 @@ from .transfer import memory, writes, writes_flags
 
 WALK = Path(__file__).resolve().parents[3] / "CertiFFI/Card/Walk"
 NO_STEP = {"br", "blr", "clz"}
+# Names in the library for instructions with vector registers. The certificate tool refuses them all; see tools/open_door/vectors.py.
+VECTORS = {"ldpV", "ldpVPost", "stpV", "ldrVPost", "strVPost", "strVReg", "vec", "plain"}
 
 
 def example(tag):
@@ -37,10 +39,10 @@ class Coverage(unittest.TestCase):
     def test_lean_inventory(self):
         decl = (WALK / "Listing.lean").read_text().split("inductive Op where")[1]
         tags = set(re.findall(r"^\s*\|\s+(\w+)", decl.split("def Op.form")[0], re.M))
-        self.assertFalse(NO_STEP & TABLE.keys())
-        self.assertEqual(tags, TABLE.keys() | NO_STEP)
+        self.assertFalse((NO_STEP | VECTORS) & TABLE.keys())
+        self.assertEqual(tags, TABLE.keys() | NO_STEP | VECTORS)
         rules = set()
-        for path in (*WALK.glob("OpStep*.lean"), WALK / "Divide.lean", WALK / "Pac/Empty.lean", WALK / "Pac/Function.lean"):
+        for path in (*(p for p in WALK.glob("OpStep*.lean") if not p.name.startswith("OpStepVector")), WALK / "Divide.lean", WALK / "Pac/Empty.lean", WALK / "Pac/Function.lean"):
             names = re.findall(r"\btheorem\s+(step\w+)", path.read_text())
             rules.update(name.removesuffix("Timed") for name in names)
         self.assertEqual(rules, {name for entry in TABLE.values() for name in entry.rules})
@@ -90,9 +92,9 @@ class Coverage(unittest.TestCase):
                 self.assertEqual((ctx.exception.word, ctx.exception.tag), (2, tag))
                 self.assertEqual(_page_row("test", 2, word, by_hand=True).tag, tag)
         tools = Path(__file__).resolve().parents[2]
-        def asks(node):     # load_image(..., by_hand=...) under any name of the module, or with ** where nobody sees what is passed
+        def asks(node):     # load_image(..., by_hand=...) or other=... under any name of the module, or with ** where nobody sees what is passed
             return (isinstance(node, ast.Call) and getattr(node.func, "attr", getattr(node.func, "id", "")) == "load_image"
-                    and any(k.arg in (None, "by_hand") for k in node.keywords))
+                    and any(k.arg in (None, "by_hand", "other") for k in node.keywords))
         texts = {str(p.relative_to(tools)): p.read_text() for p in tools.rglob("*.py")}
         asking = {name for name, text in texts.items() if "load_image" in text and any(map(asks, ast.walk(ast.parse(text))))}
         self.assertEqual(asking, {"open_door/paths.py"})

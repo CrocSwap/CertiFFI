@@ -21,6 +21,7 @@ NAME = "sum_ab"
 HEAD = """import OpenDoor.sum_ab
 import OpenDoor.sum_ab.Paths
 import CertiFFI.Card.Entry.CallSafety.Works
+import CertiFFI.Card.Entry.CallSafety.WorksVector
 import CertiFFI.Card.Entry.RecordedContract
 noncomputable section
 namespace OpenDoor.sum_ab
@@ -56,6 +57,7 @@ TRICKS = {
     "a call of other code": ("def other : Claim.Code := code\n", f"code = code → ({EMPTY.replace('Called code', 'Called other')})", f"fun _ => {VOID}", "", FORM),
     "two calls": ("", f"{CALL}∀ v : State, Claim.Called code [] plan E v <| {NEVER} → {END}", "fun _ _ _ _ _ _ _ _ _ _ _ _ no => absurd no (Nat.not_lt_zero _)", "", FORM),
     "Certified behind a condition": ("", f"False → {CERTIFIED}", "False.elim", "", FORM),
+    "CertifiedVector behind a condition": ("", f"False → {CERTIFIED.replace('Certified', 'CertifiedVector')}", "False.elim", "", FORM),
     "a harmless assumption in front": (CALLEE, f"{ALL}Callee plan E s → ({EMPTY})", f"fun _ _ _ _ => {VOID}", "", "leaves out what the statement assumes about called functions"),
 }
 HONEST = {"honest": "can_hold", "honest with an assumption": "without"}

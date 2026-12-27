@@ -760,8 +760,10 @@ memory (l : rwStruct Log @ x0) (d : rwArray U64 @ l.buf length l.cap) returns vo
         said, _ = self.judged(functions, "f", ["--callee", "p", "--callee", "k", "--assumed", "g", "--assumed", "h"], answer)
         self.assertIn("\nCHECKED, CONDITIONAL on g and h, NOT A PASS. Nobody has proved the assumptions about g and h. If one of them is false, this", said)
 
-    # fmov d0, x0; str d8, [sp, #-16]!; movi v5.2d, #0; ldr q3, [sp]; svc #0
-    UNKNOWN = (0x9E670000, 0xFC1F0FE8, 0x6F00E405, 0x3DC003E3, 0xD4000001)
+    # fmov d0, x0; str d8, [sp, #-16]!; movi v5.2d, #0; svc #0
+    UNKNOWN = (0x9E670000, 0xFC1F0FE8, 0x6F00E405, 0xD4000001)
+    # ldr q3, [sp]; str q3, [sp]; ldp q0, q1, [x1]; stp q0, q1, [x0]; ldur q0, [x1, #-16]; stur s0, [x0, #1]
+    VECTOR = (0x3DC003E3, 0x3D8003E3, 0xAD400420, 0xAD000400, 0x3CDF0020, 0xBC001000)
     # msr fpcr, x0; msr fpsr, x0; mrs x0, tpidr_el0; msr dit, #1; sb
     SYSTEM = {0xD51B4400: "msr", 0xD51B4420: "msr", 0xD53BD040: "mrs", 0xD503415F: "msrImm", 0xD50330FF: "sb"}
     FALSE = " If an assumption is false, the statement says nothing."
@@ -778,6 +780,8 @@ memory (l : rwStruct Log @ x0) (d : rwArray U64 @ l.buf length l.cap) returns vo
             return self.followed({"g": (ADD, *words, RET), "f": (ADD, ("bl", "g"), RET)}, ["g"])
         for word in self.UNKNOWN:
             self.assertRegex(said(word), r"^ERROR: --assumed g: instruction 1 of g: the library has no name .* for example V0 to V31\." + self.FALSE + "$")
+        for word in self.VECTOR:           # They have names in the listing. An assumption about V0 to V31 would still be false.
+            self.assertRegex(said(word), r"^ERROR: --assumed g: instruction 1 of g: it loads or stores a vector register\. .*--callee\." + self.FALSE + "$")
         for word, op in self.SYSTEM.items():
             self.assertEqual(said(word), f"ERROR: --assumed g: instruction 1 of g: this is a system instruction ({op}). The assumption "
                                          "promises a run without such an instruction, so it would be false." + self.FALSE)
@@ -803,7 +807,7 @@ memory (l : rwStruct Log @ x0) (d : rwArray U64 @ l.buf length l.cap) returns vo
                 self.assertIn(f"instruction 0 of h: this is {name}, so h signs or checks its return address. The assumption promises that g ", deeper)
 
     def test_the_same_in_a_function_that_an_assumed_one_reaches(self):
-        for word in (self.UNKNOWN[0], 0xD51B4400, 0xD63F0020, 0x90000001):
+        for word in (self.UNKNOWN[0], self.VECTOR[0], 0xD51B4400, 0xD63F0020, 0x90000001):
             functions = {"k": (word, RET), "h": (("bl", "k"), RET), "g": (ADD, ("bl", "h"), RET), "f": (("bl", "g"), RET)}
             for given in (["g"], ["g", "h"], ["g", "h", "k"]):          # Also if nobody named it. The deeper reason comes first.
                 self.assertIn("ERROR: --assumed g: instruction 0 of k: ", self.followed(functions, ["g"], given))
@@ -878,12 +882,21 @@ memory (l : rwStruct Log @ x0) (d : rwArray U64 @ l.buf length l.cap) returns vo
     def test_the_judge_reads_what_check_gives(self):
         judge = (check.ROOT / "tools/open_door/judge.lean").read_text(encoding="utf-8")
         self.assertIn('| [n, _, _, _, "assumed", r, w, d] =>', judge)
-        # Each of the six claims has the parameters by which the judge finds the list of called codes and the registers kept.
+        # Each of the eight claims has the parameters by which the judge finds the list of called codes and the registers kept.
         texts = "".join(f.read_text(encoding="utf-8") for f in (check.ROOT / "CertiFFI/Card/Entry/CallSafety").glob("*.lean"))
-        for claim in ("Scalar", "Calls", "ArrayCalls", "Works", "Chained", "Certified"):
+        for claim in ("Scalar", "Calls", "ArrayCalls", "Works", "Chained", "Certified", "WorksVector", "CertifiedVector"):
             head, = [h for h in re.findall(rf"^(?:def|structure) {claim} (\([^=]*?) : Prop (?::=|where)$", texts, re.M) if "(f : Code)" in h]
             self.assertRegex(head, r"\(reaches : List Code\)", claim)
             self.assertRegex(head, r"\((?:\w+ )*kept(?: \w+)* : Nat\)", claim)
+
+    def test_the_claim_for_vector_registers_needs_result_without_such_an_instruction_too(self):
+        answer = {"claim": check.CLAIMS + "Memory.WorksVector", "statement": "S", "example": "E", "definitions": [], "axioms": [], "replayed": 1}
+        said, _ = self.judged({"f": (ADD, RET)}, "f", [], answer)
+        self.assertIn("NOT CHECKED: the statement about f is the library's claim for functions with vector registers", said)
+        self.assertIn("add --result none, --result integer or --result pointer", said)
+        said, _ = self.judged({"f": (ADD, RET)}, "f", ["--result", "integer"], answer)
+        self.assertIn("CHECKED, NOT A PASS", said)
+        self.assertIn("You said with --result: integer.", said)
 
     def test_a_call_without_callee_is_named_as_not_compared(self):
         functions = {"g": (ADD, RET), "f": (ADD, ("bl", "g"), RET)}
