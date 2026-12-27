@@ -853,6 +853,8 @@ IsaWitness.Release.Export.OriginsTop	route	Import only, no vocabulary or citatio
 IsaWitness.Release.Export.TwoRunFaultProjection	route	Import only, no vocabulary or citation grant
 IsaWitness.Release.Export.TwoRunCallProfile	route	Import only, no vocabulary or citation grant
 IsaWitness.Chip.Interface.DeploymentProfile	defs	D2921: IsaWitness.Chip.GB10.cpuIds for gb10IdView_sample
+IsaWitness.ModelIface.Step.Export.InstructionFacts.TwoRun.Internal.Trace.DataTrace.AtomicSuccessDoneCut	route	Import only, no vocabulary or citation grant (needed by the proof: simp uses lemmas that Lean makes there)
+IsaWitness.ModelIface.Step.Export.InstructionFacts.TwoRun.Internal.Trace.DataTrace.AtomicTraceAtCallV3	route	Import only, no vocabulary or citation grant (needed by the proof: simp uses lemmas that Lean makes there)
 IsaWitness.ModelIface.Step.Export.InstructionFacts.TwoRun.Internal.Trace.DataTrace.AtomicWriteLog	route	Import only, no vocabulary or citation grant
 IsaWitness.Release.Export.Gb10Ram	route	Import only, no vocabulary or citation grant (D2921: Gb10Memory consumer)
 IsaWitness.Release.Export.InterruptTaken	route	Import only, no vocabulary or citation grant
