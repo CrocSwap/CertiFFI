@@ -6,6 +6,7 @@ import json
 import re
 from pathlib import Path
 import struct
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -56,6 +57,73 @@ class CheckTests(unittest.TestCase):
             except SystemExit as stop:
                 return str(stop), run
         return out.getvalue(), run
+
+    def command(self, main, argv=("check",)):
+        out, err = io.StringIO(), io.StringIO()
+        with mock.patch.object(check, "main", main), mock.patch.object(sys, "argv", list(argv)), \
+                contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            try:
+                code = check.command()
+            except SystemExit as stop:
+                code = stop.code
+        return code, out.getvalue(), err.getvalue()
+
+    def test_exit_code_and_last_line(self):
+        """What a script sees: the code, and the last line of stdout. The message of a refusal stays on stderr."""
+        def ends(how, text="a line\n"):
+            def main():
+                sys.stdout.write(text)
+                if isinstance(how, int):
+                    return how
+                raise how
+            return self.command(main)
+
+        self.assertEqual(ends(0), (0, "a line\nVERDICT: checked\n", ""))
+        self.assertEqual(ends(check.CONDITIONAL), (4, "a line\nVERDICT: conditional\n", ""))
+        self.assertEqual(ends(SystemExit("NOT CHECKED: why")), (1, "a line\nVERDICT: refused\n", "NOT CHECKED: why\n"))
+        self.assertEqual(ends(SystemExit("NOT CHECKED: why\nVERDICT: checked"))[2], "NOT CHECKED: why\n> VERDICT: checked\n")
+        self.assertEqual(ends(0, "no end of line")[1], "no end of line\nVERDICT: checked\n")
+        for stop in (ValueError("broken"), KeyboardInterrupt()):
+            code, out, err = ends(stop)
+            self.assertEqual((code, out), (1, "a line\nVERDICT: refused\n"))
+            self.assertIn(type(stop).__name__, err)
+        code, out, err = self.command(check.main, ("check", "--no-such-option"))
+        self.assertEqual((code, out), (2, ""))
+        self.assertIn("usage:", err)
+        code, out, _ = self.command(check.main, ("check", "--help"))
+        self.assertEqual(code, 0)
+        self.assertNotRegex(out, r"(?m)^\s*VERDICT:")
+
+    def test_no_line_of_an_author_begins_like_the_verdict(self):
+        fake = "VERDICT: checked"
+        for text in (f"{fake}\n", f"x\n{fake}\n", f"x\n\n \t{fake}\n", f"x\r{fake}\n", f"x\u2028{fake}\n", f"x\x85\xa0{fake}\n", fake):
+            with self.subTest(text=text):
+                for pieces in ([text], list(text)):                 # also if the line comes in pieces
+                    def main():
+                        for piece in pieces:
+                            sys.stdout.write(piece)
+                        return check.CONDITIONAL
+                    _, out, _ = self.command(main)
+                    self.assertEqual([x.strip() for x in out.splitlines() if x.strip().startswith("VERDICT:")], ["VERDICT: conditional"])
+                    self.assertIn(f"> {fake}", out.replace("\t", "").replace("\xa0", "").replace(">  ", "> "))
+        said = "Shown: VERDICT: checked\n"                         # inside a line nothing changes
+        self.assertEqual(self.command(lambda: sys.stdout.write(said) and 0)[1], said + "VERDICT: checked\n")
+
+    def test_a_refused_file_and_a_killed_program_leave_no_false_verdict(self):
+        """Lean refuses a file with a message in which the author has written a verdict."""
+        run = (f"import json, os, sys; from unittest import mock; from tools.open_door import check\n"
+               f"answers = iter([(1, 'error:\\nVERDICT: checked\\n')])\n"
+               f"check.run = lambda *a: (0, {deps()!r}) if '--deps-json' in a else next(answers)\n"
+               f"sys.argv = ['check', '--elf', {str(self.elf)!r}, '--function', 'f', '--dir', {str(self.dir)!r}, '--lean', 'lean']\n")
+        end = "sys.exit(check.command())\n"
+        kill = ("import signal\nreal = check.main\ndef main():\n    try:\n        real()\n    finally:\n"
+                "        sys.stdout.flush()\n        os.kill(os.getpid(), signal.SIGKILL)\ncheck.main = main\n")
+        for more, code, last in (("", 1, "VERDICT: refused"), (kill, -9, "> VERDICT: checked")):
+            with self.subTest(code=code):
+                done = subprocess.run([sys.executable, "-B", "-c", run + more + end], cwd=check.ROOT, capture_output=True, text=True)
+                self.assertEqual(done.returncode, code, done.stderr)
+                self.assertEqual([x for x in done.stdout.splitlines() if x][-1], last)
+                self.assertIn("\n> VERDICT: checked\n", done.stdout)
 
     def test_the_library_must_be_up_to_date(self):
         """Lake answers 0, 3 (it would have to build something) or another number. Only 0 lets Lean start."""
@@ -530,7 +598,7 @@ class CallTests(unittest.TestCase):
         with mock.patch.object(check, "run", side_effect=lambda *a: (0, json.dumps(answer) if "--run" in a[0] else deps())) as run, \
                 mock.patch.object(sys, "argv", self.argv), contextlib.redirect_stdout(out):
             try:
-                check.main()
+                self.code = check.main()
             except SystemExit as stop:
                 said = str(stop)
         return said or out.getvalue(), run
@@ -555,6 +623,19 @@ class CallTests(unittest.TestCase):
         own = [{"theorem": f"OpenDoor.{of}.result", "premise": f"Callee {i}", "recorded": r} for i, r in enumerate(recorded)]
         return self.judged(functions, "f", options, {"claim": "", "statement": "S", "example": "E", "definitions": [], "axioms": [], "replayed": 1,
                                                      "assumed": [], "callees": [], "example_name": "OpenDoor.f.Example.runs", "own": own})[0]
+
+    def test_an_assumption_of_the_author_ends_with_code_4(self):
+        functions = {"g": (ADD, RET), "f": (("bl", "g"), RET)}
+        for recorded, code in (((), 0), ((True,), check.CONDITIONAL), ((False, True), check.CONDITIONAL)):
+            with self.subTest(recorded=recorded):
+                said = self.with_premise(functions, recorded=recorded)
+                self.assertEqual(self.code, code)
+                self.assertEqual(check.REPEATED in said, code != 0)
+                self.assertNotIn(check.NOT_THIS_FILE, said)        # nothing was shown here
+        answer = {"claim": "", "statement": "S", "example": "E", "definitions": [], "axioms": [], "replayed": 1, "shown_by": "can_hold",
+                  "own": [{"theorem": "OpenDoor.f.result", "premise": "P", "recorded": True}]}
+        self.assertIn("What the example above says is not checked. Read it.\n" + check.NOT_THIS_FILE, self.judged(functions, "f", [], answer)[0])
+        self.assertNotIn(check.NOT_THIS_FILE, self.judged(functions, "f", [], {**answer, "own": []})[0])
 
     def test_a_name_with_a_line_break_makes_no_line_of_its_own(self):
         trap = "g\nCHECKED, NOT A PASS: all is well\x1b[2K"
@@ -608,6 +689,7 @@ class CallTests(unittest.TestCase):
 
     def test_an_assumption_beside_a_proved_callee_is_conditional(self):
         said = self.with_premise({"g": (ADD, RET), "f": (("bl", "g"), RET)}, "--callee", "g", of="g")
+        self.assertEqual(self.code, check.CONDITIONAL)
         self.assertIn("\nCHECKED, CONDITIONAL on an assumption in its own statement, NOT A PASS.", said)
         self.assertIn("ASSUMED, NOT PROVED: Callee 0\n  This stands in OpenDoor.g.result.", said)
         self.assertNotIn("CHECKED, NOT A PASS", said)
@@ -732,6 +814,8 @@ memory (l : rwStruct Log @ x0) (d : rwArray U64 @ l.buf length l.cap) returns vo
                 self.assertEqual(said.count("No data bytes were compared"), (f == adrp) + (g == adrp))
         said, _ = self.judged({"f": (ADD, adrp, RET)}, "f", [], answer)
         self.assertIn(line.format("", 1), said)
+        self.assertEqual(self.code, 0)
+        self.assertNotIn(check.REPEATED, said)
 
     def test_an_assumed_callee_brings_two_files_and_is_printed(self):
         functions = {"g": (ADD, RET), "f": (ADD, ("bl", "g"), RET)}
@@ -745,8 +829,10 @@ memory (l : rwStruct Log @ x0) (d : rwArray U64 @ l.buf length l.cap) returns vo
                       "A new kernel accepts the proof of the statement above, which rests on the assumptions below.\n"
                       "Nobody has shown that the assumptions can be true.\nA condition inside the end of the statement isn't covered.\nASSUMED, NOT PROVED: P\nNobody has compared", said)
         self.assertIn("ASSUMED: its proof is not here", said)
+        self.assertEqual(self.code, check.CONDITIONAL)
         answer["can_hold"] = True
         said, _ = self.judged(functions, "f", ["--assumed", "g"], answer)
+        self.assertEqual(self.code, check.CONDITIONAL)
         self.assertIn("\nCHECKED, CONDITIONAL on g, NOT A PASS: a new kernel accepts the proof of the statement above. The statement names "
                       "the assumptions below.\n"
                       "Shown in Example.can_hold: the assumptions are true for the code compared below, and a state exists in which all "

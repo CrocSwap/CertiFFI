@@ -51,7 +51,7 @@ class LibraryTests(unittest.TestCase):
         with mock.patch.object(check, "run", side_effect=lambda *a: (0, json.dumps(answer) if "--run" in a[0] else '{"imports": [{"errors": [], "result": {"imports": []}}]}')) as run, \
                 mock.patch.object(sys, "argv", argv), contextlib.redirect_stdout(out):
             try:
-                check.main()
+                self.code = check.main()
             except SystemExit as stop:
                 return out.getvalue() + str(stop), run
         return out.getvalue(), run
@@ -84,6 +84,8 @@ class LibraryTests(unittest.TestCase):
         self.assertTrue(said.startswith(f"ASSUMED, NOT PROVED: what memcpy at {PC:#x} does. f calls it at instruction 1, 3.\n"), said)
         self.assertIn(f"\nCHECKED, CONDITIONAL on memcpy at {PC:#x}, NOT A PASS. Nobody has proved the assumption about memcpy. If it is false, "
                       "this result says NOTHING.\n", said)
+        self.assertEqual(self.code, check.CONDITIONAL)
+        self.assertIn(check.REPEATED, said)
         self.assertIn("\nASSUMED, NOT PROVED: AssumedAt memcpy E room s ...\n", said)
         self.assertIn("Bytes below the stack pointer that may be different when it returns: room.", said)
         self.assertIn("Condition on it: room % 16 = 0", said)

@@ -6,7 +6,12 @@
 DIR/OpenDoor/NAME.lean and DIR/OpenDoor/NAME/{Paths,Proof,Example}.lean must exist. DIR/OpenDoor/NAME/Memory.lean, which
 the command `memory` writes, is compiled and judged with them if it is there: it must be what `memory` writes for the
 description in its head, and if it states `Within`, OpenDoor.NAME.position must prove that for the same model. The main theorem is
-OpenDoor.NAME.result, the example is OpenDoor.NAME.Example.runs. Exit status 0 means that judge.lean has found:
+OpenDoor.NAME.result, the example is OpenDoor.NAME.Example.runs.
+
+The exit code is 0 if the proof is accepted, 4 if it is accepted, but its statement rests on an assumption (CONDITIONAL),
+1 if it is refused or something went wrong, and 2 for wrong options. The last line says the same for scripts:
+VERDICT: checked, VERDICT: conditional or VERDICT: refused. If the two don't agree, or the line is missing, nothing was
+checked. None of these codes means a pass of the tool. Codes 0 and 4 mean that judge.lean has found:
 
 * a new kernel accepts every declaration of these files, and of Memory.lean if there is one, on top of the library;
 * OpenDoor.NAME.code holds the address and the instructions of the function in the program file, decoded as the library
@@ -54,13 +59,16 @@ Lean runs commands in a file while it compiles it. So this script runs the code 
 refuses the usual words for that, but don't use it on files from somebody whom you don't trust.
 """
 import argparse
+import contextlib
 import hashlib
+import io
 import json
 import pathlib
 import re
 import struct
 import subprocess
 import sys
+import traceback
 
 PARTS = ("Paths", "Proof", "Example")
 # A list of attributes in which nothing but these stands, also no comment and no text in quotes.
@@ -356,6 +364,11 @@ def shown_lines(result):
             *(["NOT SHOWN: that these conditions can hold, alone or together with the others: " + "; ".join(result["left_out"])
                + ". If they can't, the theorem says nothing about any call."] if by == "without" else []),
             "What the example above says is not checked. Read it."]
+
+
+CONDITIONAL = 4        # The exit code. 3 means PROVISIONAL in the tool for passes.
+REPEATED = "If the example above rests on the same assumption, it doesn't show that such a run exists."
+NOT_THIS_FILE = "This doesn't show that what is assumed is true for your program file."
 
 
 def call_lines(name, gone):
@@ -724,6 +737,11 @@ def main():
     if not library and not result.get("assumed"):
         for line in shown_lines(result):
             print(line)
+        if own and result.get("shown_by"):
+            print(NOT_THIS_FILE)
+    conditional = bool(library or result.get("assumed") or own)
+    if library or own:             # With --assumed the example is the library's own form, and the judge reads it.
+        print(REPEATED)
     print(f"\nAXIOMS: {', '.join(result['axioms']) or 'none'}")
     claim = (f"The statement applies {result['claim']} of the library. It holds only under the conditions of that claim. "
              "Read \"What a pass means and assumes\" in docs/MATRIX.md." if result["claim"] else
@@ -799,6 +817,54 @@ def main():
     print("\n".join(vector_lines(result["claim"], used, opts.result) + limits(
         result["claim"], result.get("assumed") or library or own, result.get("shown_by") in ("can_hold", "certified"))))
 
+    return CONDITIONAL if conditional else 0
+
+
+ENDS = "\n\r\v\f\x1c-\x1e\x85\u2028\u2029"        # what some program may take for the end of a line
+FOREIGN = re.compile(rf"(?:^|(?<=[{ENDS}]))(?=[^\S{ENDS}]*VERDICT:)")
+
+
+class Marked(io.TextIOBase):
+    """stdout for `main`. Messages of Lean and statements hold text of the author. If a line of it begins with `VERDICT:`, it gets a
+    mark in front. So only the line of `command` begins that way, also if this program is killed before it can write that line."""
+    def __init__(self, out):
+        self.out, self.rest = out, ""
+
+    def write(self, text):
+        lines, end, self.rest = (self.rest + text).rpartition("\n")
+        self.out.write(FOREIGN.sub("> ", lines + end))
+        return len(text)
+
+    def flush(self):
+        self.out.flush()
+
+    def finish(self):
+        if self.rest:
+            self.write("\n")
+        self.flush()
+
+
+def command():
+    """`main`, and behind everything else one line for scripts, however `main` ends. Wrong options and --help end without it."""
+    out = Marked(sys.stdout)
+    why = None
+    try:
+        with contextlib.redirect_stdout(out):
+            code = main()
+    except SystemExit as stop:
+        if not isinstance(stop.code, str):
+            out.finish()
+            raise
+        why = stop.code
+    except BaseException:
+        why = traceback.format_exc()
+    out.finish()
+    if why is not None:
+        print(FOREIGN.sub("> ", why), file=sys.stderr, flush=True)
+        code = 1
+    print("VERDICT: " + {0: "checked", CONDITIONAL: "conditional", 1: "refused"}[code], flush=True)
+    return code
+
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(command())

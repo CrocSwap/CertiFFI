@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Proofs by hand: `check` ends with code 4 if a result is CONDITIONAL.** Until now it ended with 0, as for a result
+  without an assumption, so a script saw no difference. The last line of the output is new, too: `VERDICT: checked`,
+  `VERDICT: conditional` or `VERDICT: refused`. If you have a script that goes on only after code 0, it now stops at a
+  conditional result.
 - **Proofs by hand: functions that use vector registers.** Compilers often copy a struct through vector registers.
   Before, the commands for proofs by hand could not handle such a function. The new claim `WorksVector` allows it, for
   functions that use these registers only to load and store data. It demands more of the caller and promises less: the
