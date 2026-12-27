@@ -65,12 +65,29 @@ ATTRIBUTE = (r"\s*(?:(?:local|scoped)\s+)?-?(?:simp|instance|default_instance|re
              r"(?:\s*(?:=>|_=_|=_|[←→↑↓=])|\s+(?:low|mid|high|[0-9]+))*\s*")
 ATTRIBUTES = rf"\[{ATTRIBUTE}(?:,{ATTRIBUTE})*\]"
 # Words that run code while Lean reads the file, change what Lean reads, or go around the kernel. No proof needs them.
-REFUSED = re.compile(r"#eval|(?<![\w.])(?:run_cmd|run_elab|run_meta|run_tac|by_elab|elab|elab_rules|macro|macro_rules|syntax|"
+REFUSED = re.compile(r"(?P<word>(?:run_cmd|run_elab|run_meta|run_tac|by_elab|elab|elab_rules|macro|macro_rules|syntax|binder_predicate|"
                      r"declare_syntax_cat|initialize|builtin_initialize|unsafe|implemented_by|extern|csimp|native_decide|"
                      r"bv_decide|axiom|sorry|admit|\w*simproc(?:_decl)?|\w*grind_propagator|show_panel_widgets|"
-                     r"\w+_elab|\w*parser|\w*delab|\w*unexpander|\w*formatter|\w*parenthesizer|\w*linter)(?![\w.])|#widget|skipKernelTC|ofReduceBool|"
+                     r"declare_simp_like_tactic|def_eval_config_item|test_extern|register_(?:builtin_option|option|parser_alias|sym_d?simp|"
+                     r"(?:sym_simp|simp|grind|label)_attr|linter_set|tactic_tag|error_explanation)|\w+_elab(?:_legacy)?|\w*parser|\w*delab|\w*unexpander|\w*formatter|\w*parenthesizer|"
                      # Many attributes register a function of the author as a part of Lean. Only those that can't are let through.
-                     rf"(?:@(?=\[)(?!{ATTRIBUTES})|(?<![\w.])attribute(?![\w.])(?!\s*{ATTRIBUTES}))[^\x00-\x1f]{{0,60}}")
+                     rf"attribute(?!\s*{ATTRIBUTES}))(?![A-Za-z0-9_'!?]))|#eval|#widget|skipKernelTC|ofReduceBool|@(?=\[)(?!{ATTRIBUTES})[^\x00-\x1f]{{0,60}}")
+# One plain name from a space on, up to such a word: Lean reads both as one name, for example `OpenDoor.module_initialize`. Behind any
+# other sign Lean can start afresh: it reads `..run_cmd` and `1run_cmd` as two words.
+IN_A_NAME = re.compile(r"(?:[A-Za-z_][A-Za-z0-9_'!?]*\.)*(?:[A-Za-z_][A-Za-z0-9_'!?]*)?")
+
+
+def refused(text):
+    """The first word in `text` that REFUSED finds and that is no part of a name, or None."""
+    for found in REFUSED.finditer(text):
+        at = start = found.start()
+        while at and text[at - 1] not in " \t\r\n":
+            at -= 1
+        if not found["word"] or at == start or not IN_A_NAME.fullmatch(text, at, start):
+            return found[0]
+    return None
+
+
 HEAD = re.compile(r"\s*(?:(?:module|prelude)\b|(?:public\s+)?(?:meta\s+)?import\s+(?:all\s+)?((?:«[^»]*»|[\w.'!?])+))")
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
@@ -170,8 +187,8 @@ def sources(folder, name, parts=PARTS):
             raise SystemExit(f"ERROR: missing: {file}")
         # NAME.lean is compared with what `listing` writes. `paths` writes this one macro line, and only the whole line is passed over.
         text = "\n".join(line for line in file.read_text(encoding="utf-8").split("\n") if file.stem != "Paths" or line != BOUNDS)
-        if file != files[0] and (word := REFUSED.search(text)):
-            raise SystemExit(f"NOT CHECKED: {file.relative_to(folder)} contains `{word[0]}`. This check refuses the word, also in a comment")
+        if file != files[0] and (word := refused(text)):
+            raise SystemExit(f"NOT CHECKED: {file.relative_to(folder)} contains `{word}`. This check refuses the word, also in a comment")
     return files
 
 

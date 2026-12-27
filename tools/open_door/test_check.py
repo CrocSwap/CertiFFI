@@ -140,11 +140,21 @@ class CheckTests(unittest.TestCase):
                      # A bracket in a text or a comment, a comment before the bracket, quotes, an attribute that nobody thought of.
                      '@[deprecated "]" (since := "2026-01-01"), command_elab K] def x', "@[/- ] -/ command_elab K] def x", "attribute /- x -/ [command_elab K] x",
                      "@[«command_elab» K] def x", "@[missing_docs_handler K] def x", "@[/- ] -/ missing_docs_handler K] def x", "attribute /- x -/ [quot_precheck K] x",
-                     '@[deprecated "]", tactic K] def x', "@[simp /- -/, init] def x", "attribute -- x\n [simp, init f] x", "grind_propagator ↑x (And) := y", "#widget x"):
+                     '@[deprecated "]", tactic K] def x', "@[simp /- -/, init] def x", "attribute -- x\n [simp, init f] x", "grind_propagator ↑x (And) := y", "#widget x",
+                     # Lean needs no space in front of a word: behind each of these signs it starts afresh.
+                     "def x := id trivial ..run_cmd y", "def x := id trivial ..macro_rules | y", "def x : Nat := 1run_cmd y", "def x : Nat := 0xArun_cmd y",
+                     "def x := 中run_cmd y", "def x := Σrun_cmd y", "def x := a..run_cmd y", "def x := a.1run_cmd y", "def x := (arun_cmd y", "def x := %arun_cmd y",
+                     "def x := «a»run_cmd y", "def x := 1..attribute [init] y", "def x := y@[init] def z", "def x := é.run_cmd y",
+                     # Nor behind it.
+                     "run_cmd.. y", "run_cmdΣ y", "run_cmd«y»", "def x := by exact Lean.ofReduceBool y", "theorem x : True := trivial .run_cmd y", "def x := y ?run_cmd z", "/- x -/run_cmd y",
+                     "def y : Nat := p.1run_cmd z", "def y : Nat := p.2.1run_cmd z", "def y := (3, 4).1run_cmd z", "def y := 'a'run_cmd z", "def y := Type 1run_cmd z",
+                     "def y := !run_cmd z", "def y := #run_cmd z", "@[env_linter] def x",
+                     "test_extern x", "register_sym_simp x where", "register_option x : Nat := y", "declare_config_elab_legacy x y", 'binder_predicate x " ≻ " y => z'):
             proof.write_text(f"theorem x : True := trivial\n{word}\n")
             self.assertIn("contains `", self.ends(check.sources, self.dir, "f"), word)
         proof.write_text("@[simp] theorem elaborate : macros.syntax = x.axiom := by decide +kernel -- my_macro, tactic init\nattribute [local irreducible] x[tactic]\n"
-                         "attribute [local instance] A.b\n@[expose, local simp ← high, grind =] def attributes := x\n@[ext\n] theorem my.attribute : @x [1] = y := z\nattribute [-simp] x\n")
+                         "attribute [local instance] A.b\n@[expose, local simp ← high, grind =] def attributes := x\n@[ext\n] theorem my.attribute : @x [1] = y := z\nattribute [-simp] x\n"
+                         "namespace OpenDoor.module_initialize\nopen Steps.copy_unsafe OpenDoor.xml_parser\ntheorem register_x0 : a := b\nset_option linter.unusedVariables false\ntheorem is_extern : OpenDoor.unsafe.code = a'.b!.macro := y\n")
         self.assertEqual(len(check.sources(self.dir, "f")), 4)
 
     def test_refused_words_in_the_file_of_the_steps(self):
