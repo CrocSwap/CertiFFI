@@ -486,7 +486,7 @@ A register has no sign. If the caller reads x0 as signed, compare the model with
 
 **Memory.** The call itself leaves every byte that the program can read as it was before. Only others can change memory that the call does not use.
 
-**Interrupted runs have more conditions.** The certificate covers only calls without an interrupt, a page fault or a signal, and on Linux an interrupt can come at any time. If the pass has a second theorem, it covers interrupts and page faults, but not signals, and only under [its own conditions](#interrupted-runs).
+**Interrupted runs have more conditions.** The certificate covers only calls without an interrupt, a page fault or a signal, and on Linux an interrupt can come at any time. If the pass has a second theorem, it covers interrupts and page faults, and also a blocked signal that arrives during the call and only waits. It doesn't cover a signal handler that runs on the thread that makes the call. It holds only under [its own conditions](#interrupted-runs).
 
 **Not for inlined copies.** Compilers often inline a small function like this one. A copy of the function elsewhere is not covered, for example where the compiler has inlined it into a caller or made a variant of its own.
 
@@ -669,7 +669,7 @@ The limits of [the read-only form](#what-a-pass-does-not-say) and of [every pass
 - **Other threads.** The result assumes that nobody else changes the struct, or an array of the certify line, during the call. It also does not say what another thread sees while the function runs. In `stats_add`, such a thread may find `count` new and `largest` old. Use a lock that the other thread takes too.
 - **Calls that you left out.** Nothing is said for calls that `requires` excludes, for NULL without `or null`, or for an address that is not a multiple of the alignment.
 - **Freed memory.** If the struct was freed, but its bytes can still be read and written, the tool treats it as valid.
-- **Interrupted calls.** The theorem covers only calls without an interrupt, a page fault or a signal. If the tool can prove it, the result has a second theorem for interrupts and page faults, but not for signals. It has [its own conditions](#interrupted-runs). If there is none, the message says so.
+- **Interrupted calls.** The theorem covers only calls without an interrupt, a page fault or a signal. If the tool can prove it, the result has a second theorem for interrupts, page faults and blocked signals that only wait, but not for signal handlers. It has [its own conditions](#interrupted-runs). If there is none, the message says so.
 
 ## Value-dependent loops
 
