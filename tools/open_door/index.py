@@ -25,6 +25,7 @@ from .check import current_library
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
 CARD = "CertiFFI.Card."
+BELOW = "IsaWitness.Release.Export."
 SOURCES = ("CertiFFI/Card/Entry", "CertiFFI/Card/Walk", "CertiFFI/Card/Interrupt",
            "CertiFFI/Card/Rules/Release/Export/KitLoadVal.lean", "CertiFFI/Card/Rules/Release/Export/KitMemDefs.lean")
 PURPOSES = {
@@ -60,7 +61,7 @@ NAMED = {"ReadOK": "read", "ReadGrant": "read", "WriteNormalOK": "write", "Write
 
 def purpose(entry):
     """The first rule that fits. The conclusion of a theorem counts more than the module."""
-    name, module = entry["name"].removeprefix(CARD), entry["module"].removeprefix(CARD)
+    name, module = entry["name"].removeprefix(CARD).removeprefix(BELOW), entry["module"].removeprefix(CARD).removeprefix(BELOW)
     end = module.rsplit(".", 1)[-1]
     head = [x.rsplit(".", 1)[-1] for x in entry["conclusion"]]
     first = head[0] if head and entry["kind"] == "theorem" else ""
@@ -115,7 +116,8 @@ def source(entry, root):
     """The text of a definition. Its name and type alone do not say what it means."""
     if entry["kind"] not in ("def", "abbrev", "structure", "inductive") or not entry["line"]:
         return None
-    path = root / (entry["module"].replace(".", "/") + ".lean")
+    package = root / ".lake/packages/IsaWitness" if entry["module"].startswith("IsaWitness.") else root
+    path = package / (entry["module"].replace(".", "/") + ".lean")
     text = "\n".join(path.read_text().splitlines()[entry["line"] - 1:entry["last"]])
     return re.sub(r"\A\s*/--.*?-/\s*", "", text, flags=re.S)
 
@@ -139,10 +141,11 @@ def sort(raw, root=ROOT):
         entries.append(entry)
     known = {entry["name"]: entry for entry in entries}
     names = core_names()
-    gone = [name for name in names if CARD + name not in known]
+    full = {name: name if name.startswith("IsaWitness.") else CARD + name for name in names}
+    gone = [name for name in names if full[name] not in known]
     if gone or len(set(names)) != len(names):
         raise ValueError(f"core.txt names what the library does not have, or a name twice: {gone}")
-    core = [known[CARD + name] for name in names]
+    core = [known[full[name]] for name in names]
     for entry in core:
         entry["core"] = True
     return entries, core
@@ -160,7 +163,7 @@ def page(core):
            "`tools/open_door/core.txt`: what the proofs of 18 accepted example programs use, the claim texts, "
            "and what proofs by hand needed. "
            "All other names: `python3 -B -m tools.open_door.index find`.", "",
-           "Every name begins with `CertiFFI.Card.`, left out in the headings. The statements suppose:", "", "```lean", opened(), "```", ""]
+           "Every name begins with `CertiFFI.Card.`, left out in the headings, or with `IsaWitness.`. The statements suppose:", "", "```lean", opened(), "```", ""]
     groups = {key: [e for e in core if e["purpose"] == key] for key in PURPOSES}
     out += ["| What for | Names |", "| --- | --- |"]
     out += [f"| {PURPOSES[key]} | {', '.join('`' + '.'.join(e['name'].split('.')[-2:]) + '`' for e in some)} |"

@@ -28,7 +28,7 @@ open OSWitness.Machine OSWitness.Linux
 open IsaWitness.Std (State)
 open CertiFFI.Programs.CallerDemo.Function (image pickM)
 open CertiFFI.Programs.CallerDemo.Function.Demo
-attribute [local instance] SveV1Closed.step_StepFacts
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts
 set_option autoImplicit false
 set_option maxRecDepth 40000
 set_option maxHeartbeats 2000000

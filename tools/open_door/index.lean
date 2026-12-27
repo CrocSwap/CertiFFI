@@ -12,7 +12,10 @@ namespace OpenDoor.Index
 /-- The parts of the library that the index covers. -/
 def covered (m : Name) : Bool :=
   [`CertiFFI.Card.Entry, `CertiFFI.Card.Walk, `CertiFFI.Card.Interrupt, `CertiFFI.Card.Rules.Release.Export.KitLoadVal,
-    `CertiFFI.Card.Rules.Release.Export.KitMemDefs].any (·.isPrefixOf m)
+    `CertiFFI.Card.Rules.Release.Export.KitMemDefs,
+    -- Facts about Arm alone stand in IsaWitness.
+    `IsaWitness.Release.Export.KitMemDefs, `IsaWitness.Release.Export.Walk,
+    `IsaWitness.ModelIface.Step.Export.Pac, `IsaWitness.ModelIface.Step.Pac].any (·.isPrefixOf m)
 
 /-- Names that Lean makes by itself. -/
 def generated (env : Environment) (n : Name) : Bool :=
@@ -47,7 +50,7 @@ def entry (n : Name) (m : Name) (ci : ConstantInfo) : CommandElabM Json := do
     withOptions (fun o => (o.set `format.width (110 : Nat)).set `pp.proofs false) do
       return (← PrettyPrinter.ppSignature n).fmt.pretty (width := 110)
   let head ← liftTermElabM <| conclusion ci.type
-  let uses := ci.type.getUsedConstants.filter fun c => (`CertiFFI).isPrefixOf c && !c.isInternal
+  let uses := ci.type.getUsedConstants.filter fun c => ((`CertiFFI).isPrefixOf c || (`IsaWitness.Release.Export).isPrefixOf c) && !c.isInternal
   let range := (← findDeclarationRanges? n).map (·.range)
   return Json.mkObj [("name", toJson n.toString), ("module", toJson m.toString), ("line", toJson (range.map (·.pos.line))), ("last", toJson (range.map (·.endPos.line))),
     ("kind", toJson (kind env n ci)), ("statement", toJson statement), ("doc", toJson (← findDocString? env n)),
@@ -74,6 +77,7 @@ end OpenDoor.Index
 open CertiFFI.Card.Walk CertiFFI.Card.Walk.Region CertiFFI.Card.Walk.OpStep CertiFFI.Card.Walk.CalleeFrame
 open CertiFFI.Card.Entry CertiFFI.Card.Entry.CallSafety CertiFFI.Card.Interrupt
 open CertiFFI.Card.Rules.Release.Export CertiFFI.Card.Rules.Release.Export.KitMem
+open IsaWitness.Release.Export.KitMem IsaWitness.ModelIface.Step.Pac
 open IsaWitness.Std IsaWitness.Std.Cycle
 set_option maxHeartbeats 0 in
 run_cmd OpenDoor.Index.write ((← IO.getEnv "OPEN_DOOR_INDEX").getD "index.raw.jsonl")

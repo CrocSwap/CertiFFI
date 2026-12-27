@@ -2,13 +2,14 @@
 """Every premise of a generated statement must be named in the pass message.
 
 The premises come from the `Spec` and `Input` text of the generator and from the
-CertiFFI structures they mention, read from their Lean source. Each is compared
+CertiFFI structures they mention, read from their Lean source, and from two
+definitions of IsaWitness, read from a copy beside this file. Each is compared
 in full, with its ranges, the conditions before an arrow, its sizes and its
 registers. A premise that is new or changed has no entry below, so it fails
 until someone reads it and names it in the message.
 
 NOT CHECKED:
-- Definitions in IsaWitness, such as S3HypFullG, CfgScope, CycleReadyKept,
+- Other definitions in IsaWitness, such as S3HypFullG, CfgScope, CycleReadyKept,
   ReadDescDisjoint and NormalLeaf. They hold the processor and system setup. The
   message sends the reader to the guide for it, and the guide's list has to be
   compared with those definitions by hand.
@@ -41,9 +42,13 @@ LIBRARY = {
     "Input": "Entry/CallSafety/Table.lean", "Env.Safe": "Walk/Region.lean", "At": "Walk/Region.lean",
     "Cursor": "Walk/Cursor.lean", "Ready": "Walk/Ready.lean", "FetchAt": "Walk/Advance.lean",
     "ReadOK": "Walk/OpStep.lean", "WriteOK": "Walk/OpStep.lean", "WriteNormalOK": "Walk/OpStep.lean",
-    "StoreAccess": "Walk/Memory.lean", "WriteNoAlias": "Rules/Release/Export/KitMemDefs.lean",
-    "Start": "Rules/Release/Export/S3RebuildDefs.lean",
+    "StoreAccess": "Walk/Memory.lean",
     "ByteBudget": "Walk/ByteBudget.lean", "StackBudget": "Walk/CalleeFrame.lean"}
+
+# Two opened names are declared in IsaWitness. The gate runs this test without the packages, so their text stands here
+# as a copy, and test_copy_is_the_package compares it wherever the package is.
+BELOW = Path(__file__).with_name("premises_below.lean.txt")
+PACKAGE = ROOT / ".lake/packages/IsaWitness"
 
 HEAD = "layout Demo from image using AAPCS64\n"
 WRITTEN = ("map", "overlap", "fixed")
@@ -332,7 +337,7 @@ def declaration(name, generated, head=""):
     pattern = rf"(?m)^(?:structure|def|abbrev) {re.escape(name)}\b"
     own, whole = generated
     generated = within(whole, head[7:].rsplit(".", 1)[0]) if head.startswith("_root_.") else own
-    for text in (generated, (CARD / LIBRARY[name]).read_text() if name in LIBRARY else ""):
+    for text in (generated, (CARD / LIBRARY[name]).read_text() if name in LIBRARY else "", BELOW.read_text()):
         if found := re.search(pattern, text):
             return re.split(r"\n\s*\n", text[found.start():])[0]
     return None
@@ -694,6 +699,18 @@ def Spec (img : Image) (shape : Certify.MultiShape) (f : BitVec 64 → BitVec 64
                 texts += [spec[:spec.index("\n\n", spec.index("def Spec "))], proved[:proved.index(":= by")]]
         self.assertEqual(sha256("\n".join(texts).encode()).hexdigest(),
                          "cfcc9236da81dcb771856dc6ea847c1b1b75d4ee4cd56c9effc40928137a3665")
+
+    def test_copy_is_the_package(self):
+        """The copied definitions are the text of the package. The gate has no package, so there this test skips itself."""
+        parts = re.split(r"(?m)^-- (\S+)\n", BELOW.read_text())[1:]
+        for file, text in zip(parts[::2], parts[1::2]):
+            name = re.match(r"(?:structure|def|abbrev) (\w+)", text)[1]
+            self.assertNotIn(name, LIBRARY)
+            if not (PACKAGE / file).exists():
+                self.skipTest("build CertiFFI.Card.Rules.Release.Export.KitMemDefs first")   # that fetches the package
+            source = (PACKAGE / file).read_text()
+            found = re.search(rf"(?m)^(?:structure|def|abbrev) {name}\b", source)
+            self.assertEqual(re.split(r"\n\s*\n", source[found.start():])[0], text.strip("\n"), name)
 
     def test_every_listed_premise_exists(self):
         for name, (kind, header, _) in SHAPES.items():

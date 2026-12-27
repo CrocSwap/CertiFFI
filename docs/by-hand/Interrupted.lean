@@ -22,7 +22,7 @@ open OSWitness.Machine OSWitness.Contract OSWitness.Linux OSWitness.Standard
 set_option autoImplicit false
 set_option maxRecDepth 20000
 set_option maxHeartbeats 2000000
-attribute [local instance] SveV1Closed.modelFacts_ForArch
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch
 
 abbrev rd : Translate.Access := ⟨false, true, false, true⟩
 
@@ -234,7 +234,7 @@ theorem seen (hm : m.checked = true) (ho : openOK m = true) {v : BitVec 64} {p :
   · simp [okAttrs, IsaWitness.Std.UserTranslation.okAttrs, alts]
 
 /-- `Mapping.noAlias` for any address of the lower half, also with a tag in its top byte. -/
-theorem noAliasAt (h : m.inverseOK = true) (v : BitVec 64) (half : v.getLsbD 55 = false) : KitMem.WriteNoAlias (state m entry) v 1 := by
+theorem noAliasAt (h : m.inverseOK = true) (v : BitVec 64) (half : v.getLsbD 55 = false) : IsaWitness.Release.Export.KitMem.WriteNoAlias (state m entry) v 1 := by
   unfold Mapping.inverseOK at h
   rw [Bool.and_eq_true] at h
   obtain ⟨hm, inv⟩ := h
@@ -302,7 +302,7 @@ theorem access (hm : m.checked = true) (hi : m.inverseOK = true) (ho : openOK m 
       · cases h2
   have byte {v : VA} {p : Nat} (tr : EntryY.translated (state m entry) v p) : userMem (state m entry) v = (state m entry).mem.get? p :=
     IsaWitness.Release.Instruction.Atomic.el0ReadByte_of_pa (Mapping.disjoint hm entry) (seen hm ho tr).2.2.1 (ram tr).2
-  have apartFrom {v : VA} (half : v.getLsbD 55 = false) : KitMem.WriteNoAlias (state m entry) v 1 := noAliasAt hi v half
+  have apartFrom {v : VA} (half : v.getLsbD 55 = false) : IsaWitness.Release.Export.KitMem.WriteNoAlias (state m entry) v 1 := noAliasAt hi v half
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro v p _ h
     obtain ⟨e, he, _, _, perms⟩ := region (.inl h)
@@ -331,7 +331,7 @@ theorem access (hm : m.checked = true) (hi : m.inverseOK = true) (ho : openOK m 
     have z : j = 0 := by omega
     subst z
     have nat := congrArg BitVec.toNat eq
-    simp only [KitMem.untag, BitVec.toNat_and, BitVec.toNat_add, BitVec.toNat_ofNat] at nat
+    simp only [IsaWitness.Release.Export.KitMem.untag, BitVec.toNat_and, BitVec.toNat_add, BitVec.toNat_ofNat] at nat
     show v.toNat % 2 ^ 56 = w.toNat % 2 ^ 56
     have cut (x : Nat) : x &&& (0x00ffffffffffffff % 2 ^ 64) = x % 2 ^ 56 := by
       rw [show 0x00ffffffffffffff % 2 ^ 64 = 2 ^ 56 - 1 by decide, Nat.and_two_pow_sub_one_eq_mod]
@@ -360,7 +360,7 @@ theorem access (hm : m.checked = true) (hi : m.inverseOK = true) (ho : openOK m 
     exact (apartFrom half).2.1 0 (by decide) p (by simpa using (seen hm ho tr).2.2.1) y c' acc hc a' ha ⟨by omega, by omega⟩
 
 section Rest
-open CertiFFI.Card.Tests.State CertiFFI.Card.Execution.Assumptions IsaWitness.Chip IsaWitness.Chip.GB10
+open CertiFFI.Card.Tests.State CertiFFI.Card.Execution.Assumptions IsaWitness.Release.Export.Assumptions IsaWitness.Chip IsaWitness.Chip.GB10
 open Sail ArmFull ArmFull.Functions
 variable (m : Mapping) (entry : BitVec 64)
 /-- The state is a core of the GB10: only CTR_EL0, CNTFRQ_EL0 and user registers differ from `W11.st`, where the library proves it. -/
@@ -377,7 +377,7 @@ theorem chip : ChipPremises (seeReset (state m entry)) := by
 theorem os (hm : m.checked = true) : OsMaintainedPremises (seeReset (state m entry)) := by
   rw [Mapping.reset]; exact m.maintained entry hm
 
-theorem entryRun : S3RebuildStart.EntryRun (seeReset (state m entry)) := by
+theorem entryRun : IsaWitness.Release.Export.S3RebuildStart.EntryRun (seeReset (state m entry)) := by
   rw [Mapping.reset]; exact m.entryRun entry
 
 private theorem regimeB : (match Translate.runVal (TranslationRegime EL0) (state m entry) with

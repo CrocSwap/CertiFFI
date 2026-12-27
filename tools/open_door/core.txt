@@ -1,4 +1,4 @@
-# Names of the core list, without the leading CertiFFI.Card. One name per line. Chosen once by a program: names that occur
+# Names of the core list, without the leading CertiFFI.Card; a name in IsaWitness is written in full. One name per line. Chosen once by a program: names that occur
 # in the generated proofs of 18 accepted example programs, the claim texts, and what two agents looked for in their first
 # proofs by hand. Add a name when a proof by hand needed it. index.py refuses a name that the library does not have.
 Entry.AccessPlan
@@ -290,8 +290,8 @@ Interrupt.Origin.listed
 Interrupt.Replay.chosen
 Interrupt.SpanAt
 Interrupt.SpanAt.narrow
+IsaWitness.Release.Export.KitMem.WriteNoAlias
 Rules.Release.Export.KitLoad.castWidth_same
-Rules.Release.Export.KitMem.WriteNoAlias
 Walk.CalleeFrame.ByteBudget
 Walk.CalleeFrame.StackBudget.callee
 Walk.Continues

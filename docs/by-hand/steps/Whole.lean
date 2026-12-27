@@ -14,7 +14,7 @@ namespace Whole
 /-- What the call leaves behind: x0 = x1 + d; x1 to x30, the stack pointer and every byte at an address without a tag in its top byte as before. -/
 def Done (s : State) (d : BitVec 64) (t : State) : Prop :=
   t.regs.gpr = s.regs.gpr.setIfInBounds 0 (s.regs.gpr[1] + d) ∧ t.regs.SP_EL0 = s.regs.SP_EL0 ∧
-  ∀ p, KitMem.Untagged p → (initial s).V p = Translate.el0ReadByte? (seeReset t) p
+  ∀ p, IsaWitness.Release.Export.KitMem.Untagged p → (initial s).V p = Translate.el0ReadByte? (seeReset t) p
 
 /-- The function returns after 3 instructions, touches only `P`, and `Done` holds. -/
 theorem returns {img : Image} {plan : AccessPlan} {E : Env} (l : Loaded img plan E) (good : E.Safe) (det : CodeDet E.code)

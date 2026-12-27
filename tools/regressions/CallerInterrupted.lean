@@ -42,7 +42,7 @@ open CertiFFI.Programs.Signer.Runtime.Seal.Evidence.Join (kernel record)
 open CtSign (Open)
 open CtSign.Inside (Return)
 open HandlerRun (placePC)
-attribute [local instance] SveV1Closed.step_StepFacts
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts
 set_option autoImplicit false
 set_option maxRecDepth 40000
 set_option maxHeartbeats 2000000
@@ -380,9 +380,9 @@ def below : VA := 0x7000efdf#64
 theorem belowLow : below.getLsbD 55 = false := by decide +kernel
 theorem belowOut : ¬ TagClosed Declared below := by
   rintro ⟨_, ⟨i, hi, rfl⟩ | ⟨i, hi, rfl⟩, eq⟩
-  · have none : ∀ i : Fin 60, KitMem.untag below ≠ KitMem.untag (pcC + BitVec.ofNat 64 i.val) := by decide +kernel
+  · have none : ∀ i : Fin 60, IsaWitness.Release.Export.KitMem.untag below ≠ IsaWitness.Release.Export.KitMem.untag (pcC + BitVec.ofNat 64 i.val) := by decide +kernel
     exact none ⟨i, hi⟩ eq
-  · have none : ∀ i : Fin 32, KitMem.untag below ≠ KitMem.untag (low + BitVec.ofNat 64 i.val) := by decide +kernel
+  · have none : ∀ i : Fin 32, IsaWitness.Release.Export.KitMem.untag below ≠ IsaWitness.Release.Export.KitMem.untag (low + BitVec.ofNat 64 i.val) := by decide +kernel
     exact none ⟨i, hi⟩ eq
 
 /-- The declared memory and that byte. Only used to follow the permissions of the byte along the run. -/
@@ -466,10 +466,10 @@ theorem writeHop {u : State} {p : Nat} {b : BitVec 8} {v : VA} (free : NoTable u
       simp only [r, List.foldl, g 0 (by decide), g 1 (by decide), g 2 (by decide), g 3 (by decide),
         g 4 (by decide), g 5 (by decide), g 6 (by decide), g 7 (by decide)]
     rw [e]
-    exact (S3RebuildMem.takenInv_refl (seeReset u)).2.2.1 y c a hc d hd
+    exact (IsaWitness.Release.Export.S3RebuildMem.takenInv_refl (seeReset u)).2.2.1 y c a hc d hd
 
-theorem frameUntagged : ∀ i : Fin 32, KitMem.Untagged (low + BitVec.ofNat 64 i.val) := by
-  unfold KitMem.Untagged; decide +kernel
+theorem frameUntagged : ∀ i : Fin 32, IsaWitness.Release.Export.KitMem.Untagged (low + BitVec.ofNat 64 i.val) := by
+  unfold IsaWitness.Release.Export.KitMem.Untagged; decide +kernel
 
 /-- What the rest of the call needs, after the write by others. -/
 structure Still (x u : State) : Prop where
