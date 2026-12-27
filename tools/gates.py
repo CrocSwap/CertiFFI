@@ -3480,8 +3480,7 @@ def c_release(root, mods):
             v.append(f"{pkg}: {e}")
             continue
         if not has_tag:
-            info.append(f"INFO {pkg} pinned to commit {rev[:11]}; this copy of the package has no tag {tag}: "
-                        "no qualification shown")
+            info.append(f"INFO {pkg} is pinned to commit {rev[:11]}. This copy of the package has no tag {tag}. That is no error, but without the tag this check can't show that the release passed its tests")
             continue
         t = subprocess.run(["git", "-C", tag_repo, "rev-parse", "--verify", "-q", f"refs/tags/{tag}^{{commit}}"],
                            capture_output=True, text=True)

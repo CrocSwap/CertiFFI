@@ -37,7 +37,7 @@ def tagged(repo, tag):
     env = {**os.environ, "GIT_CEILING_DIRECTORIES": str(Path(repo).resolve().parent)}
     r = subprocess.run(["git", "-C", str(repo), "for-each-ref", "--format=%(refname)", ref],
                        capture_output=True, text=True, timeout=10, env=env)
-    require(r.returncode == 0 and not r.stderr.strip() and r.stdout.strip() in ("", ref), f"{repo}: tag {tag} cannot be read")
+    require(r.returncode == 0 and not r.stderr.strip() and r.stdout.strip() in ("", ref), f"{repo}: tag {tag} cannot be read. The tag may be damaged, or the folder has no git repository of its own")
     return bool(r.stdout.strip())
 
 

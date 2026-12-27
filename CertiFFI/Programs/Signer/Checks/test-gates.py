@@ -3014,7 +3014,7 @@ if scenario("crelease"):
     # (2) Doug D4616: a commit whose tag does not exist yet passes, and the line says that no qualification is shown
     pin(r3); rel(("IsaWitness", "v0.3", r3))
     rc, out = gates(d, "C-release")
-    good = rc == 0 and f"INFO IsaWitness pinned to commit {r3[:11]}; this copy of the package has no tag v0.3: no qualification shown" in out
+    good = rc == 0 and f"INFO IsaWitness is pinned to commit {r3[:11]}. This copy of the package has no tag v0.3. That is no error, but without the tag this check can't show that the release passed its tests" in out
     print(f"{'PASS' if good else 'MISS'} crelease: a pin to an exact commit without a tag passes and says so")
     if not good: FAILS.append(f"crelease: expected OK without a tag; got:\n{out}")
     # (2b) without a tag the commit still has to be the same everywhere
