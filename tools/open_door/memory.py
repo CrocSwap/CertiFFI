@@ -1009,8 +1009,8 @@ class Writer:
             path = "w'" if len(wl) == 1 else "w'" + ".2" * i + (".1" if i < len(wl) - 1 else "")
             z = self.thing(a).size
             alen = f"r.{a}.length" if self.thing(a).writes else f"(view s x ys).{a}.length"
-            pr.append(f"  have p_{s}_{name(f)} : r.{s}.{name(f)} \u2264 {alen} := {path}")
-            pr.append(f"  have e_{s}_{name(f)} := position_back{z} ({a}Start s x) (n := r.{s}.{name(f)}) (by omega)")
+            pr.append(f"  have p_{s}_{f} : r.{s}.{name(f)} \u2264 {alen} := {path}")
+            pr.append(f"  have e_{s}_{f} := position_back{z} ({a}Start s x) (n := r.{s}.{name(f)}) (by omega)")
         bul = len(parts) > 1
         if bul:
             pr.append("  refine \u27e8" + ", ".join("?_" for _ in parts) + "\u27e9")
@@ -1022,7 +1022,7 @@ class Writer:
             elif t.null:
                 pr.append(f"{lead}cases r.{t.name} <;> rfl")
             else:
-                es = [f"e_{t.name}_{name(f)}" for (s, f), a in positions if s == t.name]
+                es = [f"e_{t.name}_{f}" for (s, f), a in positions if s == t.name]
                 pr.append(f"{lead}simp only [{t.name}Of, {t.name}Cells]")
                 if es:
                     pr.append(f"{cont}cases h : r.{t.name}")

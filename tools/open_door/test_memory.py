@@ -182,6 +182,7 @@ class MemoryTests(unittest.TestCase):
         out = text(LOG.replace("next", "end") + COUNT.replace("last", "at") + PUT.replace("l.next", "l.end"))
         for piece in ("  «end» : Nat", "  «at» : BitVec 32", "{ m.l with «end» := k }", "r.l.«end» ≤ r.d.length", "theorem load_l_end "):
             self.assertIn(piece, out)
+        self.assertIsNone(re.search(r"\w«", out))                                  # not p_l_«end»: Lean reads that as two names
         self.assertIsNone(re.search(r"\.(end|at)\b", out[out.index("-/"):]))      # behind the head, which repeats the description
         self.refused(LOG.replace("struct Log", "struct State") + COUNT + PUT.replace("rwStruct Log", "rwStruct State"), "struct State", "another name")
 

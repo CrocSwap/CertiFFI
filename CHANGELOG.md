@@ -20,6 +20,8 @@
   helper theorem into both files. The library now holds these theorems itself. No rule of the check has changed. If
   another helper theorem ever stands in two files, `check` still refuses them, and the message now says that this is a
   limit and what to do.
+- **Proofs by hand: a field with a name like `end`.** If a field that stores a position had a name that is a word of
+  Lean, such as `end`, `memory` wrote a file that Lean refused. Now Lean accepts it.
 - **Proofs by hand: Lean could give up on a file that `paths` writes.** This could happen if the function loads
   or stores two registers with one instruction (`ldp`, `stp`) outside the stack. The file now has a shorter proof
   at this place. For one function, Lean gave up after 206 seconds; now it accepts the file in 49. What is proved
