@@ -6,10 +6,11 @@
   theorem that says nothing. If the conditions of a theorem contradict each other, no call meets them. Lean still
   accepts the theorem, even with a wrong result. The check asked for an example, but did not notice if this example
   showed nothing. Now it asks for one more theorem, `Example.can_hold`: at least one start state meets all conditions.
-  If your statement assumes something about called functions, the result is CONDITIONAL, and the command says for
-  which conditions this is not shown. So run the check again on every proof by hand that you rely on. If the theorem
-  is missing, the command prints what to add. If you can't prove it, look for conditions that exclude each other. A
-  PASS of the tool works differently: there the tool, not the author, writes the claim and the examples.
+  The check also used to say nothing if your own statement assumed something about a called function. Now it looks for
+  such assumptions. If it finds one, the result is CONDITIONAL, and the command says for which conditions this is not
+  shown. So run the check again on every proof by hand that you rely on. If the theorem is missing, the command prints
+  what to add. If you can't prove it, look for conditions that exclude each other. A PASS of the tool works differently:
+  there the tool, not the author, writes the claim and the examples.
 - **Some names moved.** About 490 facts and definitions that speak only about the Arm processor now come from
   IsaWitness. If a proof by hand of yours names one of them, write the new name:
   `CertiFFI.Card.Rules.Release.Export.KitMem.Untagged`, for example, is now

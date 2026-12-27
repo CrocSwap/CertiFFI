@@ -33,7 +33,7 @@ structure Owes (room : Nat) (E : Env) (s : State) (xs : List (BitVec 8)) : Prop 
   apart : ∀ i < xs.length, ∀ j < xs.length, s.regs.gpr[0] + BitVec.ofNat 64 i ≠ s.regs.gpr[1] + BitVec.ofNat 64 j
 
 /-- `put` returns `result n`, and the bytes at `to` are then `copied xs`. x19 to x30, the stack pointer and every byte outside the target and the 32 + room bytes below the stack pointer (its own frame and the stack of memcpy) are
-as before. `room`: the stack that memcpy may use. -/
+as before. `room`: how many bytes below the stack pointer may be different when memcpy returns. How much stack it uses on the way is not said. -/
 def Puts (result : BitVec 64 → BitVec 64) (copied : List (BitVec 8) → List (BitVec 8)) : Prop :=
   ∀ (plan : AccessPlan) (E : Env) (s : State) (room : Nat), Called code [] plan E s <|
     room % 16 = 0 → AssumedAt Library.memcpy E room s memcpyPC [callPC] → StackGiven (32 + room) E s → ∀ xs, Owes room E s xs →
