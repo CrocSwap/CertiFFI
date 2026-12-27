@@ -48,7 +48,7 @@ class LibraryTests(unittest.TestCase):
             (self.dir / "OpenDoor" / name / f"{part}.lean").write_text("-- nothing\n")
         (self.dir / "OpenDoor" / f"{name}.lean").write_text(check.written(elf, name)[0])
         out, argv = io.StringIO(), ["check", "--elf", str(elf), "--function", name, "--dir", str(self.dir), *lean, *options]
-        with mock.patch.object(check, "run", side_effect=lambda *a: (0, json.dumps(answer)) if "--run" in a[0] else (0, "")) as run, \
+        with mock.patch.object(check, "run", side_effect=lambda *a: (0, json.dumps(answer) if "--run" in a[0] else '{"imports": [{"errors": [], "result": {"imports": []}}]}')) as run, \
                 mock.patch.object(sys, "argv", argv), contextlib.redirect_stdout(out):
             try:
                 check.main()

@@ -197,6 +197,28 @@ def strangers(folder):
     return [p for p in folder.rglob("*.olean*") if p.relative_to(folder).parts[0] != "OpenDoor"]
 
 
+def only_own(command, folder, files):
+    """Stop before Lean compiles anything, unless `files` import only each other and modules that don't stand in DIR. Loading a compiled
+    module can run code of its author. Lean itself says what a file imports: --deps-json reads the head and loads nothing."""
+    if found := strangers(folder):
+        raise SystemExit(f"NOT CHECKED: {found[0]} is a compiled file outside OpenDoor/. Remove it")
+    own = {file.relative_to(folder).with_suffix("").parts for file in files}
+    for file in files:
+        status, text = run(command, folder, file, "--deps-json")
+        try:
+            answer, = json.loads(text.strip().splitlines()[-1])["imports"]
+            names = [row["module"] for row in answer["result"]["imports"]]
+            if status or answer["errors"]:
+                raise ValueError
+        except (IndexError, KeyError, TypeError, ValueError):
+            raise SystemExit(f"NOT CHECKED: Lean can't say what {file.relative_to(folder)} imports:\n{text[-3000:]}")
+        for name in names:
+            # A part in «» can hold a dot or a slash: `OpenDoor.«f.0»` and `OpenDoor.f.«0»` are two files.
+            parts = tuple(a or b for a, b in re.findall(r"«([^»]*)»|([^.«»]+)", name))
+            if parts not in own and (parts[:1] in ((), ("OpenDoor",)) or "«" in name or folder.joinpath(*parts[:-1], parts[-1] + ".olean").exists()):
+                raise SystemExit(f"NOT CHECKED: {file.relative_to(folder)} imports {name}, which is not one of the files of this check. Nothing was compiled")
+
+
 def through_registers(data, name):
     """The instructions of a function that call or jump to an address in a register (BLR, BR), by number."""
     _, words = function(data, name)
@@ -577,9 +599,10 @@ def main():
     if mine[0].read_text(encoding="utf-8") != text:
         raise SystemExit(f"NOT CHECKED: {mine[0].relative_to(folder)} is not what `listing` writes for this program file. Run `listing` again, and give both the same --any-address")
     command = opts.lean.split() if opts.lean else lean_command(folder, files)
+    only_own(command, folder, files)
     for file in files:
         # Nothing that an earlier run left behind may count.
-        for old in file.parent.glob(file.stem + ".olean*"):
+        for old in [*file.parent.glob(file.stem + ".olean*"), *file.parent.glob(file.stem + ".ir*")]:
             old.unlink()
     for file in files:
         status, text = run(command, folder, file, "-o", str(file.with_suffix(".olean")))

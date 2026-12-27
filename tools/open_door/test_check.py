@@ -21,6 +21,11 @@ LDRW, LDP, LDRPOST, LDUR = 0xB9400000, 0xA9400001, 0xF8408401, 0xB8401000  # ldr
 SUBS, BNE = 0xF1000400, 0x54FFFFE1                       # subs x0, x0, #1; b.ne to the instruction before
 
 
+def deps(*names, errors=()):
+    """What `lean --deps-json` says about a file that imports these modules."""
+    return json.dumps({"imports": [{"errors": list(errors), "result": {"imports": [{"module": name} for name in names]}}]})
+
+
 class CheckTests(unittest.TestCase):
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
@@ -43,7 +48,8 @@ class CheckTests(unittest.TestCase):
         """`check` with these answers of Lean in place of Lean."""
         out = io.StringIO()
         argv = ["check", "--elf", str(self.elf), "--function", name, "--dir", str(self.dir), "--lean", "lean"]
-        with mock.patch.object(check, "run", side_effect=list(answers)) as run, mock.patch.object(sys, "argv", argv), \
+        answers = iter(answers)
+        with mock.patch.object(check, "run", side_effect=lambda *a: (0, deps()) if "--deps-json" in a else next(answers)) as run, mock.patch.object(sys, "argv", argv), \
                 contextlib.redirect_stdout(out):
             try:
                 check.main()
@@ -193,11 +199,38 @@ class CheckTests(unittest.TestCase):
         (self.dir / "Lean.olean").write_bytes(b"")
         self.assertIn("outside OpenDoor/", self.main(*[(0, "")] * 4)[0])
 
+    def test_imports_are_read_before_lean_compiles(self):
+        """Loading a compiled module can run its author's code. So a module that is no file of the check stops it before that."""
+        files = [self.dir / "OpenDoor/f.lean", self.parts / "Proof.lean", self.dir / "OpenDoor/g.isra.0.lean"]
+        (self.dir / "elsewhere").mkdir()
+        (self.dir / "elsewhere/X.olean").write_bytes(b"")
+        (self.dir / "Linked").symlink_to(self.dir / "elsewhere")
+        good = ["Init", "OpenDoor.f", "OpenDoor.f.Proof", "OpenDoor.«g.isra.0»", "CertiFFI.Card.Entry"]
+        def stops(text, status=0):
+            with mock.patch.object(check, "run", return_value=(status, text)) as run, mock.patch.object(check, "strangers", return_value=[]):
+                try:
+                    check.only_own(["lean"], self.dir, files)
+                except SystemExit as stop:
+                    return str(stop)
+                self.assertEqual([c.args[2:] for c in run.call_args_list], [(file, "--deps-json") for file in files])
+        self.assertIsNone(stops(deps(*good)))
+        self.assertIsNone(stops("a notice\n" + deps(*good)))
+        for name in ("OpenDoor.f.Extra", "OpenDoor", "OpenDoor.f.Paths℘", "OpenDoor.g.isra.«0»", "OpenDoor.g.isra.0", "«OpenDoor.f.Proof»", "«../evil»", "Linked.X", ""):
+            with self.subTest(name=name):
+                self.assertIn(f"f.lean imports {name}, which is not one of the files", stops(deps(*good, name)))
+        for text, status in (("", 0), ("no text for a machine", 0), ("[]", 0), ("null", 0), ('{"imports": []}', 0), ('{"imports": [{"errors": ["no such file"]}]}', 0),
+                             (deps(*good, errors=["unterminated comment"]), 0), (deps(*good), 1), ('{"imports": [{"errors": [], "result": {"imports": [{}]}}]}', 0)):
+            with self.subTest(text=text, status=status):
+                self.assertIn("Lean can't say what OpenDoor/f.lean imports", stops(text, status))
+        with mock.patch.object(check, "only_own", side_effect=SystemExit("stop")):
+            said, run = self.main()
+        self.assertEqual((said, run.call_count), ("stop", 0))
+
     def test_old_compiled_files_do_not_count(self):
-        for name in ("Proof.olean", "Proof.olean.private"):
+        for name in ("Proof.olean", "Proof.olean.private", "Proof.ir", "Proof.ir.sig"):
             (self.parts / name).write_bytes(b"old")
         self.main((1, "error"))
-        self.assertEqual([p.name for p in self.parts.glob("*.olean*")], [])
+        self.assertEqual([p.name for p in self.parts.iterdir() if p.suffix != ".lean"], [])
 
     def test_says_what_is_not_covered(self):
         good = {"claim": "", "statement": "S", "example": "E", "definitions": [], "axioms": ["propext"], "replayed": 1}
@@ -486,7 +519,7 @@ class CallTests(unittest.TestCase):
                 (self.dir / "OpenDoor" / f"{fn}.lean").write_text(check.written(elf, fn)[0])
         self.argv = ["check", "--elf", str(elf), "--function", name, "--dir", str(self.dir), "--lean", "lean", *options]
         out, said = io.StringIO(), None
-        with mock.patch.object(check, "run", side_effect=lambda *a: (0, json.dumps(answer)) if "--run" in a[0] else (0, "")) as run, \
+        with mock.patch.object(check, "run", side_effect=lambda *a: (0, json.dumps(answer) if "--run" in a[0] else deps())) as run, \
                 mock.patch.object(sys, "argv", self.argv), contextlib.redirect_stdout(out):
             try:
                 check.main()
@@ -498,7 +531,7 @@ class CallTests(unittest.TestCase):
         """check again on the files as they are now."""
         argv = ["check", "--elf", str(elf), "--function", name, "--dir", str(self.dir), "--lean", "lean", *options]
         out, said = io.StringIO(), None
-        with mock.patch.object(check, "run", side_effect=lambda *a: (0, json.dumps(answer)) if "--run" in a[0] else (0, "")) as run, \
+        with mock.patch.object(check, "run", side_effect=lambda *a: (0, json.dumps(answer) if "--run" in a[0] else deps())) as run, \
                 mock.patch.object(sys, "argv", argv), contextlib.redirect_stdout(out):
             try:
                 check.main()
@@ -576,7 +609,7 @@ class CallTests(unittest.TestCase):
         answer = {"claim": "", "statement": "S", "example": "E", "definitions": [], "axioms": [], "replayed": 1,
                   "assumed": [], "example_name": "OpenDoor.f.Example.runs"}
         said, run = self.judged(functions, "f", ["--callee", "g"], answer)
-        compiled = [str(c.args[2]) for c in run.call_args_list if "--run" not in c.args[0]]
+        compiled = [str(c.args[2]) for c in run.call_args_list if "--deps-json" not in c.args and "--run" not in c.args[0]]
         self.assertEqual([Path(c).name for c in compiled], ["g.lean", "Paths.lean", "Proof.lean", "Example.lean", "f.lean", "Paths.lean", "Proof.lean", "Example.lean"])
         self.assertTrue(compiled[0].endswith("OpenDoor/g.lean") and compiled[4].endswith("OpenDoor/f.lean"))
         self.assertEqual(run.call_args.args[-1], f"g:{PC}:{ADD},{RET}:1,1:proved")
@@ -631,7 +664,7 @@ class CallTests(unittest.TestCase):
         answer = {"claim": "", "statement": "P → S", "example": "E", "definitions": [], "axioms": [], "replayed": 1,
                   "assumed": ["P"], "example_name": "OpenDoor.f.Example.satisfiable"}
         said, run = self.judged(functions, "f", ["--assumed", "g"], answer)
-        compiled = [Path(str(c.args[2])).name for c in run.call_args_list if "--run" not in c.args[0]]
+        compiled = [Path(str(c.args[2])).name for c in run.call_args_list if "--deps-json" not in c.args and "--run" not in c.args[0]]
         self.assertEqual(compiled, ["g.lean", "Paths.lean", "f.lean", "Paths.lean", "Proof.lean", "Example.lean"])
         self.assertEqual(run.call_args.args[-1], f"g:{PC}:{ADD},{RET}:1,1:assumed::0:no-data")
         self.assertIn("\nCHECKED, CONDITIONAL on g, NOT A PASS. Nobody has proved the assumption about g. If it is false, this result says NOTHING.\n"
