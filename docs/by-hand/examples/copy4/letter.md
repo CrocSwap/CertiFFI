@@ -1,5 +1,3 @@
-**DRAFT. `check` accepted the proof on 27 December 2026, but with a library that is not the final one. Delete this line only after `check` has accepted it with the final library.**
-
 You asked: "Prove that copy4 copies the struct and changes nothing else."
 
 **I wrote the model.** Nobody else has compared it with what you want. Please do. The claim text is `WorksVector` of the library.
