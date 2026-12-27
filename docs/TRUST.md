@@ -78,9 +78,10 @@ check your own if you use another one. The list may not be complete. If you miss
   theorem of a pass. We take it from reading Linux's source. Nobody has measured it. These
   theorems also need the processor and Linux to behave between two instructions as our models describe.
 - **Loads and stores that are stopped halfway.** We assume that an interrupt never stops a load or store halfway. If a
-  page fault does, we assume that its target registers still hold their old values, and that each byte it writes holds
-  its old or its new value. Arm does not promise this. The instruction runs again afterwards. This concerns the same
-  functions and theorems as the item before.
+  page fault does, we assume three things. The registers that it loads still hold their old values. The address register
+  does too, if the instruction changes it (`ldr x1, [x0], #8`). Each byte that it writes holds its old or its new value.
+  Arm does not promise all of this. The instruction runs again afterwards. This concerns the same functions and theorems
+  as the item before.
 - **For signing: we don't show that ECDSA itself is secure, and the claim doesn't assume it.** We prove that in the
   runs that the claim covers, a reported success comes with a valid signature. Whether somebody can forge one without
   the key is another question, and nothing here answers it. You also have to read our model of the one-time numbers of

@@ -45,9 +45,11 @@ certify Demo.token_len (t : roStruct Token @ x0 or null) returns U32 @ x0 frame 
 
 The tool answers `PASS  Demo.token_len.certified`. The pass is about this one compiled file. It says that the function
 returns what `tokenLen` says, for NULL and for every pointer to a token, if the call meets [the
-conditions](docs/MATRIX.md#what-a-pass-means-and-assumes). It covers runs that Linux doesn't interrupt. For interrupted
-runs the tool tries to prove a second theorem, with more conditions. The
-[guide](docs/MATRIX.md#structs-behind-pointers-read-only) goes through this example step by step.
+conditions](docs/MATRIX.md#what-a-pass-means-and-assumes). It uses the struct as you described it: the tool doesn't
+compare your description with the C type. It covers runs that Linux doesn't interrupt. For interrupted runs the tool
+tries to prove a second theorem, with more conditions and only for an NVIDIA GB10. The
+[guide](docs/MATRIX.md#structs-behind-pointers-read-only) goes through this example step by step, also through the
+comparison with the C type.
 
 ## What is proved today
 
@@ -73,18 +75,20 @@ proved](docs/WHAT-IS-PROVED.md) has the exact claims and what is still open.
 - **It doesn't prove whole programs.** It checks single functions and small groups that call each other, only in static
   Arm programs (AArch64) with fixed addresses. For functions that write a struct, the result is so far only provisional.
 - **It doesn't cover every computer.** For example, programs in a virtual machine are not covered, and most rented
-  servers are virtual machines.
-- **It doesn't cover everything that can happen during a call.** Not covered is, for example, a run in which another
-  program changes the function's memory.
+  servers are virtual machines. Nor are processors with the feature FEAT_MTE2, or programs that have device memory
+  mapped, such as that of a graphics card. The guide has [the full list](docs/MATRIX.md#what-a-pass-means-and-assumes).
+- **It doesn't cover everything that can happen during a call.** A pass doesn't cover, for example, a call that is the
+  first to use a page of memory, such as a struct fresh from `malloc`, or a run in which another program changes the
+  function's memory.
 - **It says nothing about speed.** Nor does a pass tell you whether the running time gives away secrets.
 
 [What you still have to trust](docs/TRUST.md) says what all this rests on, with the faults and gaps that we know.
 
 ## Try it
 
-You need Python 3.11 or later, 16 GB of memory, about 40 GB of disk and [a few
+You need Python 3.11 or later, 16 GB of memory (more with many cores), about 40 GB of disk and [a few
 packages](docs/BUILDING.md#what-you-need). We have built it only on Linux, on a GB10 and on rented Arm and Intel
-servers.
+servers. On a GB10 with another kernel than ours, read [this](docs/BUILDING.md#read-this-first) first.
 
 ```sh
 git clone https://github.com/CrocSwap/CertiFFI.git
