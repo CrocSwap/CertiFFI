@@ -73,6 +73,9 @@ class MemoryTests(unittest.TestCase):
             self.assertEqual(proof.count("  have mem0 := store0 _ rfl span0 perm0"), expected)
             self.assertNotIn("patch t.V B", result)
             self.assertTrue(all("BitVec.ofInt 64" in n for n in needs))
+            blob = proof + result + "".join(str(n) for n in needs)
+            self.assertIn("absurd h (by decide)", blob)       # fast stack discharge; Lean gives up on the slow form for ldp/stp
+            self.assertNotIn("intro h; contradiction", blob)
 
     def test_sp_slot_needs_a_frame(self):
         for tag in ("ldrU", "strU", "ldur", "stur"):

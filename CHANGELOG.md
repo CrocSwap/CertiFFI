@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Proofs by hand: Lean could give up on a file that `paths` writes.** This could happen if the function loads
+  or stores two registers with one instruction (`ldp`, `stp`) outside the stack. The file now has a shorter proof
+  at this place. For one function, Lean gave up after 206 seconds; now it accepts the file in 49. What is proved
+  has not changed.
 - **Proofs by hand: check your old results again.** Until now the check command could say `CHECKED, NOT A PASS` for a
   theorem that says nothing. If the conditions of a theorem contradict each other, no call meets them. Lean still
   accepts the theorem, even with a wrong result. The check asked for an example, but did not notice if this example

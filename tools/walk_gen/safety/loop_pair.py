@@ -47,7 +47,7 @@ def render(i, row, pre, post, scope, byte_aligned=False, far=False):
     method = {"ldp": f"Ldp{word}", "stp": f"Stp{word}Half", "stpPre": "StpPre",
               "stpPost": "StpPost", "ldpPost": "LdpPostFlags", "ldpPre": "LdpPre"}[tag]
     needs = [f"(span{i} : SpanAt {scope} {address} {size} {1 if byte_aligned else alignment(row)})"]
-    stack = "(by intro h; contradiction)"
+    stack = "(fun h => absurd h (by decide))"
     if rn == 31:
         stack = f"stack{i}"
         needs.append(f"({stack} : stackOK {sp} 31)")
