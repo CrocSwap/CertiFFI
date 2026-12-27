@@ -12,7 +12,7 @@ import tempfile
 import unittest
 from unittest import mock
 
-from . import check, index, paths
+from . import check, index, listing, paths
 from .test_open_door import ADD, PC, RET, program
 from walk_gen.encodings import PROTECTION, decode
 from walk_gen.kernel_encodings import ALL_ENCODINGS as ENCODINGS
@@ -537,6 +537,11 @@ def laid(functions, aliases=None):
     return bytes(data)
 
 
+def listing_line(elf):
+    """The lines of check on the end of `f`."""
+    return "\n".join(check.end_lines(check.reports(elf), "f", []))
+
+
 class CallTests(unittest.TestCase):
     """Calls between functions: which ones paths asks for, and what check gives to judge.lean."""
     def setUp(self):
@@ -567,6 +572,56 @@ class CallTests(unittest.TestCase):
         self.assertIn("Recursion", self.refused(elf, "f", ["g"]))
         tail = self.elf({"g": (ADD, RET), "f": (ADD, 0x14000000 | (-2 & 0x3FFFFFF))})       # b g
         self.assertIn("tail call", self.refused(tail, "f", ["g"]))
+
+    CBZ1, NOP = 0xB4000020, 0xD503201F                                      # cbz x0, the next instruction; nop
+
+    def ends(self, *words, options=(), behind=("other", (ADD, RET)), aliases=None):
+        """What check says of `f`, which returns if x0 is not 0 and otherwise runs into `words`. `g` stands in front of it, `behind` follows."""
+        functions = {"g": (ADD, RET), "f": (self.CBZ2, RET, *words), **dict([behind])}
+        with mock.patch.object(self, "elf", lambda f: type(self).elf(self, f, aliases)):
+            return self.with_premise(functions, *options, recorded=())
+
+    UNCOMPARED = " That code was not compared."
+    NOTHING = " The statement says nothing about a run of f that goes on there, unless it speaks of that code itself."
+
+    def test_a_branch_to_the_address_right_behind_the_function(self):
+        said = self.ends(self.CBZ1)
+        self.assertIn("The function calls other at instruction 2. Its code was not compared.", said)
+        self.assertEqual(self.code, 0)
+        for options in (("--callee", "g"), ("--callee", "other"), ("--never", "other"), ("--callee", "g", "--never", "other")):
+            with self.subTest(options=options):
+                self.assertIn("a branch with a condition leads out of the function, to other.", self.ends(("bl", "g"), self.CBZ1, options=options))
+        # Not only right behind it, and `paths` says the same.
+        far = self.elf({"g": (ADD, RET), "f": (0xB4000000 | (-2 & ((1 << 19) - 1)) << 5, RET)})
+        self.assertIn("instruction 0: a branch with a condition leads out of the function, to g.", self.refused(far, "f", [], ["g"]))
+        with self.assertRaisesRegex(SystemExit, "a branch with a condition|outside the function"):
+            paths.write(far, "f", [], self.dir / "out", never=["g"])
+
+    def test_a_function_that_can_run_on_behind_its_last_instruction(self):
+        line = "Instruction 2 is the last one of f and can run on into other." + self.UNCOMPARED + self.NOTHING
+        said = self.ends(self.NOP)
+        self.assertEqual((self.code, said.count(line)), (0, 2))             # in the first lines and in the last ones
+        self.assertEqual(self.ends(self.CBZ1).count(line), 2)               # The branch goes there, and not to branch goes there, too.
+        call = "Instruction 2 is the last one of f, a call. If the called function returns, f runs on into other." + self.UNCOMPARED + self.NOTHING
+        for options in ((), ("--callee", "g"), ("--never", "g")):
+            with self.subTest(options=options):
+                said = self.ends(("bl", "g"), options=options)
+                self.assertEqual((self.code, said.count(call)), (0, 2))
+
+    def test_the_name_of_what_stands_behind_the_function(self):
+        self.assertIn("run on into other or second.", self.ends(self.NOP, aliases={"second": "other"}))
+        self.assertIn(f"run on into {PC + 4 * 5:#x}.", listing_line(self.elf({"g": (ADD, RET), "f": (self.CBZ2, RET, self.NOP)})))
+        both = self.with_premise({"f": (self.CBZ2, RET, ("bl", "g")), "g": (ADD, RET)}, "--callee", "g", recorded=())
+        self.assertIn("f runs on into g." + self.NOTHING, both)              # Its code was compared.
+        inner = self.with_premise({"f": (("bl", "g"), RET), "g": (self.CBZ2, RET, self.NOP), "h": (ADD, RET)}, "--callee", "g", recorded=())
+        self.assertIn("Instruction 2 is the last one of g and can run on into h." + self.UNCOMPARED, inner)
+
+    def test_a_function_that_cannot_leave_by_its_end_is_reported_as_before(self):
+        for words in ((ADD, RET), (self.CBZ2, RET, ADD, RET), (ADD, self.B), (ADD, RET, self.NOP), (ADD, 0xD61F0020)):      # the last: br x1
+            with self.subTest(words=words):
+                report = listing.describe(self.elf({"f": words, "other": (ADD, RET)}), "f")[0]
+                self.assertNotIn("runs_on", report)
+        self.assertNotIn("the last one of", self.with_premise({"f": (ADD, RET, self.NOP), "other": (ADD, RET)}, recorded=()))
 
     def test_an_address_with_two_names_takes_the_one_given(self):
         elf = self.elf({"g": (ADD, RET), "f": (ADD, ("bl", "g"), RET)}, {"alias": "g"})
@@ -1153,9 +1208,9 @@ memory (l : rwStruct Log @ x0) (d : rwArray U64 @ l.buf length l.cap) returns vo
             self.assertIn(first, said.split("CHECKED, NOT A PASS")[1])
             self.assertNotIn("stop", " ".join(map(str, run.call_args.args)))
 
-    def test_a_function_that_calls_itself_is_named_as_such(self):    # cbz x0, 3; add; ret; bl f
+    def test_a_function_that_calls_itself_is_named_as_such(self):    # cbz x0, 3; add; ret; bl f; ret
         answer = {"claim": "", "statement": "S", "example": "E", "definitions": [], "axioms": [], "replayed": 1}
-        said, _ = self.judged({"f": (0xB4000060, ADD, RET, ("bl", "f"))}, "f", [], answer)
+        said, _ = self.judged({"f": (0xB4000060, ADD, RET, ("bl", "f"), RET)}, "f", [], answer)
         self.assertTrue(said.startswith("The function calls itself at instruction 3.\nThe statement says something"), said)
         self.assertNotIn("not compared", said)
 

@@ -177,6 +177,9 @@ def reached(elf, name, callees, never=()):
                              "and its calls can't be read")
         for call in report["calls"]:
             names = call["names"]
+            if (callees or never) and call["tail"] and report["instructions"][call["index"]]["op"] != "jump":
+                raise SystemExit(f"ERROR: {fn}, instruction {call['index']}: a branch with a condition leads out of the function, to "
+                                 f"{' or '.join(names) or hex(call['address'])}. Neither --callee nor --never supports that")
             if gone := [n for n in never if n in names or n == f"{call['address']:#x}"]:
                 if any(n in callees for n in names):
                     raise SystemExit(f"ERROR: {fn}, instruction {call['index']}: {' and '.join(names)} are names of one address, given with --callee and with --never")

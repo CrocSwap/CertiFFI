@@ -130,7 +130,8 @@ class Facts:
                 # The last instruction goes on to the next address, unless it is a plain jump or a return.
                 past = i + 1 == n and row.tag not in ("jump", "br", "ret")
                 targets = tuple(j for j in dict.fromkeys(row.targets) if 0 <= j < n) + (n,) * past
-                self.tails += [(i, j) for j in row.targets if not 0 <= j < n and not (past and j == n)]
+                # The next address is the last target. A branch that is taken can go to the same address: that is a way out like any other.
+                self.tails += [(i, j) for j in (row.targets[:-1] if past else row.targets) if not 0 <= j < n]
             self.next[i] = targets
             todo += targets
         self.reached = sorted(reached)
@@ -537,6 +538,9 @@ def describe(path, name, loose=()):
         calls=called([(False, f.calls), (True, f.tails)]),
         accesses=[dict(index=a["index"], store=a["store"], address_from=sorted(a["source"])) for a in f.accesses],
         forms=forms(f), lean=f"{name}.lean")
+    if len(rows) in f.next.get(len(rows) - 1, ()):          # Only then: every other report has no such key.
+        report["runs_on"] = dict(index=len(rows) - 1, address=pc + 4*len(rows), names=sorted(map(printed, names.get(pc + 4*len(rows), ()))),
+                                 call=rows[-1].tag in ("bl", "blr"))
     return report, lean(name, pc, words, rows, digest, loose, shifted.movable(Path(path).read_bytes()))
 
 

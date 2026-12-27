@@ -585,6 +585,19 @@ def no_way_back(report, fn, path=()):
 DEEP, SHOWN = 200, 5           # So many functions below the called ones are read at most, and so many get a line of their own.
 
 
+def end_lines(report, name, order):
+    """What a reader must know if the last instruction of a function can go on to the address behind it. `order`: its callees. `report`: see `reports`."""
+    out = []
+    for fn in (name, *order):
+        if end := (report(fn) or {}).get("runs_on"):
+            there = " or ".join(end["names"]) or f"{end['address']:#x}"
+            out.append(f"Instruction {end['index']} is the last one of {fn}"
+                       + (f", a call. If the called function returns, {fn} runs on into {there}." if end["call"] else f" and can run on into {there}.")
+                       + ("" if {name, *order} & set(end["names"]) else " That code was not compared.")
+                       + f" The statement says nothing about a run of {fn} that goes on there, unless it speaks of that code itself.")
+    return out
+
+
 def deeper(report, name, gone, never):
     """Functions that `name` reaches only through a called one, and that can't come back in a recorded run: [(names, function
     that calls it, the way, why)], the nearest first, and whether all were read. It doesn't look behind such a function. The calls of a
@@ -758,7 +771,7 @@ def main():
     gone = {at: other for at, other in gone.items() if at[1] not in {i for *_, sites in library.values() for i in sites}}
     for func, (_, at, _, sites) in library.items():
         print(f"ASSUMED, NOT PROVED: what {func} at {at:#x} does. {name} calls it at instruction {', '.join(map(str, sites))}.", flush=True)
-    unknown = call_lines(name, gone)
+    unknown = call_lines(name, gone) + end_lines(reports(opts.elf), name, order)
     if unknown:
         print("\n".join(unknown) + "\n", flush=True)
     callees, files = [], []
