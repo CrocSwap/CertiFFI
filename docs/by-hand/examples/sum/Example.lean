@@ -162,6 +162,15 @@ theorem satisfiable_of {plan : AccessPlan} {E : Env} {s : State} {q : Header} {x
     omega
 
 /-- The whole record of the library: the claim, the check of the header, and one ordinary call. By hand: this is no pass. -/
+/-- ALL CONDITIONS CAN HOLD TOGETHER: the state of `satisfiable` meets them. The type is that of `result` with `False` in the place of what it says about the end, and then `¬`. -/
+theorem Example.can_hold : ¬ ∀ (plan : AccessPlan) (E : Env) (s : State), Claim.Called code [] plan E s <|
+    (∀ w ∈ ([] : List RegBits), w.ok s.regs.gpr) → ∀ xs, All E s [outer] xs → ∀ ys, Supply E s [items] ys → True →
+    ((0 : Nat) ≠ 0 → StackGiven 0 E s) → ApartAll [] (⟨true, below s 0, 0⟩ :: (areas s [outer] xs ++ arrayAreas s [items] ys)) →
+    E.ret.toNat < 2^55 → s.regs.gpr[30] = E.ret → False := by
+  intro bad
+  obtain ⟨plan, E, s, xs, ys, loaded, safe, det, start, low, link, inputs, given, supply, _, _, stack, _, _, apart, _⟩ := satisfiable
+  exact bad plan E s loaded safe det start inputs xs given ys supply trivial stack apart low link
+
 theorem Example.runs : Certified code [] [outer] [items] [] [] false 4 (.bits 0 0 64) [] [] [] (fun _ _ _ => True) (fun _ _ _ => 0) 0 (some steps) value where
   sound := by decide +kernel
   aligned := by decide +kernel
@@ -395,5 +404,6 @@ end Self
 end OpenDoor.sum
 end
 #print axioms OpenDoor.sum.Example.runs
+#print axioms OpenDoor.sum.Example.can_hold
 #print axioms OpenDoor.sum.Empty.runs
 #print axioms OpenDoor.sum.Self.runs

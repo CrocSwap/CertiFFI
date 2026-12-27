@@ -187,7 +187,7 @@ class CheckTests(unittest.TestCase):
         good = {"claim": "", "statement": "S", "example": "E", "definitions": [], "axioms": ["propext"], "replayed": 1}
         def said(claim, **more):
             return self.main(*[(0, "")] * 4, (0, json.dumps(good | {"claim": claim and check.CLAIMS + claim} | more)))[0]
-        one, exists = "The theorem says that there is a run", "says only that a start state exists"
+        one, exists = "The theorem says: for every call that meets its conditions there is a run", "says only that a start state exists"
         for claim in ("Scalar", "Memory.Works"):
             self.assertIn(one, said(claim))
             self.assertNotIn("If your statement does not speak of them itself", said(claim))
@@ -202,6 +202,24 @@ class CheckTests(unittest.TestCase):
         self.assertIn("If the assumptions above hold, the theorem says", said("Scalar", assumed=["A"]))
         self.assertIn("only if the assumptions above hold", said("", assumed=["A"]))
         self.assertNotIn("WHAT THIS DOES NOT COVER", self.main((0, ""), (1, "error"))[0])
+        # What shows that the conditions can hold together. Nothing is said of it if the judge says nothing.
+        shown, special = "at least one start state of the library's model meets all conditions", "It can be a special one, such as an empty array."
+        for by, words in (("can_hold", "Shown by Example.can_hold: " + shown), ("certified", "Shown by the theorem itself: " + shown)):
+            text = said("Memory.Works", shown_by=by, left_out=[])
+            self.assertIn(words + " of the statement together. A condition inside its end isn't covered.\nWhat the example above says is not checked. Read it.\n", text)
+            self.assertIn(special, text)
+            self.assertNotIn("NOT SHOWN", text)
+        text = said("Memory.Works", shown_by="without", left_out=["P s", "Q s"])
+        self.assertIn(shown + " of the statement together, except those named here. A condition inside its end isn't covered.\nNOT SHOWN: that these conditions "
+                      "can hold, alone or together with the others: P s; Q s. If they can't, the theorem says nothing about any call.\nWhat the example", text)
+        self.assertNotIn(special, text)
+        self.assertNotIn(shown, said("Memory.Works"))
+        self.assertNotIn(special, said("Memory.Works"))
+
+    def test_every_example_shows_that_its_conditions_can_hold(self):
+        found = [p.parent.name for p in (check.ROOT / "docs/by-hand/examples").glob("*/Example.lean") if "can_hold : ¬" in p.read_text(encoding="utf-8")]
+        self.assertEqual(len(found), 15)
+        self.assertEqual(sorted(found), sorted(p.parent.name for p in (check.ROOT / "docs/by-hand/examples").glob("*/Proof.lean")))
 
     def test_the_names_of_the_claims_exist(self):
         texts = "".join(p.read_text(encoding="utf-8") for p in (check.ROOT / "CertiFFI/Card/Entry/CallSafety").glob("*.lean"))
@@ -602,7 +620,7 @@ class CallTests(unittest.TestCase):
         self.assertEqual(run.call_args.args[-1], f"g:{PC}:{ADD},{RET}:1,1:assumed::0:no-data")
         self.assertIn("\nCHECKED, CONDITIONAL on g, NOT A PASS. Nobody has proved the assumption about g. If it is false, this result says NOTHING.\n"
                       "A new kernel accepts the proof of the statement above, which rests on the assumptions below.\n"
-                      "Nobody has shown that the assumptions can be true.\nASSUMED, NOT PROVED: P\nNobody has compared", said)
+                      "Nobody has shown that the assumptions can be true.\nA condition inside the end of the statement isn't covered.\nASSUMED, NOT PROVED: P\nNobody has compared", said)
         self.assertIn("ASSUMED: its proof is not here", said)
         answer["can_hold"] = True
         said, _ = self.judged(functions, "f", ["--assumed", "g"], answer)
@@ -610,7 +628,7 @@ class CallTests(unittest.TestCase):
                       "the assumptions below.\n"
                       "Shown in Example.can_hold: the assumptions are true for the code compared below, and a state exists in which all "
                       "conditions hold. So the statement holds without these assumptions. Give the callee with --callee to get it checked "
-                      "that way.\nASSUMED, shown in Example.can_hold: P\n", said)
+                      "that way.\nA condition inside the end of the statement isn't covered.\nASSUMED, shown in Example.can_hold: P\n", said)
         self.assertNotIn("NOT PROVED", said)
         self.assertNotIn("Nobody has proved the assumption", said)
         self.assertNotIn("says NOTHING", said)

@@ -362,13 +362,6 @@ tools. Until then a result can rest on old parts of the library. [More](docs/BUI
 
 [Building and checking](docs/BUILDING.md) covers requirements, the Docker image, build times and the test suite.
 
-**Known gap in the check command for [proofs by hand](docs/by-hand/README.md).** It can print `CHECKED, NOT A PASS`
-for a theorem that says nothing. This happens if the conditions of the theorem contradict each other, so that no
-call meets them. The command does not notice this yet. We are working on it. Until then, look into `Example.lean`
-yourself: `result` must be applied there to a start state with numbers, with a proof for every condition. If the
-example shows less, for example only `True`, nothing shows that your theorem speaks about any call. In a PASS the
-tool, not the author, writes the claim and the examples.
-
 ## What you still have to trust
 
 This list brings together what our three results and every pass of the tool rest on and what we can't check or have not

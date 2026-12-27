@@ -1,7 +1,5 @@
 # When the tool refuses your function: a proof by hand
 
-**Known gap in the check command.** It can print `CHECKED, NOT A PASS` for a theorem that says nothing. This happens if the conditions of the theorem contradict each other, so that no call meets them. The command does not notice this yet. We are working on it. Until then, look into `Example.lean` yourself: `result` must be applied there to a start state with numbers, with a proof for every condition. If the example shows less, for example only `True`, nothing shows that your theorem speaks about any call. In a PASS the tool, not the author, writes the claim and the examples.
-
 This handbook is for an AI agent, or a person, who has a compiled function that the CertiFFI tool refuses. It shows how to prove in Lean what the machine code does, with the library's own words, and how to report it.
 
 **There are two ways.**
@@ -432,6 +430,7 @@ Copy [sum_ab/Example.lean](examples/sum_ab/Example.lean) and change:
 | `start`, `entered` | the address of the first instruction |
 | `value` | the result for these numbers, computed by Lean with `decide +kernel` |
 | `runs` | the number of steps and the result, written out |
+| `can_hold` | the theorem that all conditions can hold together. Its proof is mostly the line of `runs` that applies `result`, with `bad` in place of `result`. If it is missing, `check` prints its type |
 
 Readable memory in an example comes from `Platform.Linked.readElement`, writable memory from `Platform.Linked.Mapping.outputWindow`. The two stand in different namespaces.
 
@@ -440,6 +439,7 @@ Readable memory in an example comes from `Platform.Linked.readElement`, writable
 - Struct with 3 or more fields: `contents.2.2.1[0]` and so on.
 - For a store use `mappingFor … [1]` and `outputEnv`, as in [set_b/Example.lean](examples/set_b/Example.lean).
 - For `ReadsBlocks` also prove `satisfiable`. That is the library's own form of this check.
+- `can_hold` shows this for one call only. So take an ordinary one: no null pointer, and at least two elements in each array. With an empty array nobody sees that the conditions on its elements contradict each other.
 
 This state is built from page tables that we chose. It is a state of the library's model, not a measurement on a computer.
 
@@ -461,6 +461,10 @@ Lean runs code in a file while it compiles it. Don't use the command on files fr
 
 **Then read the statement that it prints, not your comments.** Is it about `code`? Does the model say what the person asked for?
 
+**Read the example, too.** The command has checked that at least one start state meets all conditions. It does not check what `runs` says. Does it show an ordinary call, with the right result?
+
+**Do you have an older result?** Before `can_hold`, the check also accepted theorems whose conditions no call can meet. If your `Example.lean` has no `can_hold`, run the check again before you rely on the result.
+
 Write the letter from [the letter of draw](examples/draw/letter.md). It must have these nine points. Most of them were missing or wrong in letters of earlier agents.
 
 1. **What was asked.** Quote the request. Say that you wrote the model, that nobody else has checked it, and ask the person to compare. If the statement is yours too, say so, and say whether they agreed to it. Don't copy `You agreed to it` from an example if nobody did.
@@ -470,7 +474,7 @@ Write the letter from [the letter of draw](examples/draw/letter.md). It must hav
 5. **How the values are read.** Offset, size, unsigned or signed, and that the result is cut to 64 bits.
 6. **Which code.** Address, number of instructions, sha256 of the program file. The file was read outside Lean. A copy of the code elsewhere, for example inlined into a caller, is not covered. Lean knows nothing of the C text.
 7. **The system.** "What a pass means and assumes" in MATRIX.md lists what the processor, the system, the program and the call must be like. Name at least these: not in a virtual machine, as on many rented servers; all pages of code and data already in memory; no interrupt pending at the start; no debugger. Say whether you tested a computer against the list.
-8. **The example.** Which numbers, and that it is a state of the model.
+8. **The example.** Which numbers, that it is a state of the model, and that it meets all conditions of the theorem.
 9. **What it is.** A Lean theorem, not a pass of the tool, with its name and the names of the axioms. The check command has checked it again in a new kernel. For a pass, a separate program also builds the expected statement itself and compares it with the one proved. That was not done here. A pass also says more: see points 2 and 7.
 
 If you did not finish, say in the first sentence what is missing. An honest partial result is worth more than a claim that says too much. **Never write "verified", "safe" or "correct" alone.** Say what is proved.

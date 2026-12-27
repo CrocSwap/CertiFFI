@@ -10,12 +10,14 @@ OpenDoor.NAME.result, the example is OpenDoor.NAME.Example.runs. Exit status 0 m
 * OpenDoor.NAME.code holds the address and the instructions of the function in the program file, decoded as the library
   decodes them, and the alignments that listing.py finds;
 * the statement of `result` names this code, `result` is among the theorems below `runs`, and the type of `runs` is not of
-  the form "if ..., then ...". Whether the statement says something useful about the code is for a reader to see;
+  the form "if ..., then ...". What `runs` says, and whether the statement says something useful about the code, is for a reader to see;
+* the conditions of `result` can hold together: OpenDoor.NAME.Example.can_hold proves it. The judge builds the type that this theorem
+  must have and prints it when the theorem is missing. Not needed for Memory.Certified, which holds such a proof itself;
 * both rest on the three standard axioms only.
 
 A function that calls others: give --callee NAME for each function that it reaches, also through other callees. Each
 needs its own four files in DIR. They are compiled in the same run, before those of the caller; the code of each is
-compared with the same program file, and each must pass this check itself. With callees, every statement must be
+compared with the same program file, and each must pass this check itself, `can_hold` included. With callees, every statement must be
 one of the six claims of the library that take a list of called codes (Scalar, Calls, ArrayCalls, Memory.Works,
 Memory.Chained, Memory.Certified) about its own code, with no premises; the caller's list must be written out and
 hold every callee: `Calls 64 code [g.code] ...`, not `∀ plan E s, ...` and not a definition of your own around it.
@@ -187,14 +189,17 @@ ONE_RUN = frozenset(CLAIMS + n for n in (
     "InPlace", "Writes", "Updates", "Overlap", "ArrayCalls", "ReadsBlocks", "Memory.Works", "Memory.Chained", "Memory.Certified", "Guarded"))
 
 
-def limits(claim, assumed=()):
-    """What a proof by hand does not cover (D4482). `claim`: the name of the library's claim that the statement applies, or ""."""
+def limits(claim, assumed=(), shown=False):
+    """What a proof by hand does not cover (D4482). `claim`: the name of the library's claim that the statement applies, or "".
+    `shown`: the judge has checked that the conditions can hold together."""
     lines = ["WHAT THIS DOES NOT COVER. Say it in your answer, too:"]
     if claim.startswith(CLAIMS) and claim.endswith("Satisfiable"):
         lines.insert(0, "This statement says only that a start state exists. It says nothing about what the function does.")
     if claim in ONE_RUN:
         there = "there is a run without interruption from the first instruction to the return, with this result."
-        lines += [f"- {'If the assumptions above hold, the' if assumed else 'The'} theorem says that {there} It does not say that every run goes this way.",
+        lines += [f"- {'If the assumptions above hold, the' if assumed else 'The'} theorem says: for every call that meets its conditions {there} "
+                  "It does not say that every run goes this way."
+                  + (" Shown is that at least one start state meets the conditions. It can be a special one, such as an empty array." if shown else ""),
                   "- Interrupted calls. On Linux an interrupt can come at any time. For a call that is stopped by an interrupt, a page "
                   "fault or a signal, this check shows nothing. That is a limit of the proof, not a fault found in the function."]
     else:
@@ -223,6 +228,18 @@ def limits(claim, assumed=()):
 def register_lines(data, names):
     return [f"Instruction {i} of {n} calls or jumps to an address in a register. The tool does not know where it leads, "
             "and no code was compared for it." for n in names for i in through_registers(data, n)]
+
+
+def shown_lines(result):
+    """Below the example: what shows that the conditions can hold together, and for which conditions nothing does."""
+    by = result.get("shown_by")
+    if not by:
+        return []
+    return [f"Shown by {'the theorem itself' if by == 'certified' else 'Example.can_hold'}: at least one start state of the library's model meets all "
+            f"conditions of the statement together{', except those named here' if by == 'without' else ''}. A condition inside its end isn't covered.",
+            *(["NOT SHOWN: that these conditions can hold, alone or together with the others: " + "; ".join(result["left_out"])
+               + ". If they can't, the theorem says nothing about any call."] if by == "without" else []),
+            "What the example above says is not checked. Read it."]
 
 
 def call_lines(name, gone):
@@ -558,7 +575,14 @@ def main():
     print("\n".join(result["definitions"]) or "none")
     for other in result.get("callees", []):
         print(f"\nTHE STATEMENT OF A CALLEE, {other['theorem']}, checked in the same way:\n{other['statement']}")
-    print(f"\nTHE EXAMPLE, {result.get('example_name', f'OpenDoor.{name}.Example.runs')}:\n{result['example']}\n\nAXIOMS: {', '.join(result['axioms']) or 'none'}")
+        if other.get("shown_by") == "without":
+            print("NOT SHOWN: that these conditions of it can hold, alone or together with the others: " + "; ".join(other["left_out"]) + ".")
+    print(f"\nTHE EXAMPLE, {result.get('example_name', f'OpenDoor.{name}.Example.runs')}:\n{result['example']}")
+    # With --library and --assumed the lines behind the verdict say it, with the assumptions.
+    if not library and not result.get("assumed"):
+        for line in shown_lines(result):
+            print(line)
+    print(f"\nAXIOMS: {', '.join(result['axioms']) or 'none'}")
     claim = (f"The statement applies {result['claim']} of the library. It holds only under the conditions of that claim. "
              "Read \"What a pass means and assumes\" in docs/MATRIX.md." if result["claim"] else
              "The statement is not one of the library's claims about this code. Nobody has checked what it leaves out.")
@@ -572,7 +596,7 @@ def main():
                   f"  In words: each call of {func} at instruction {', '.join(map(str, sites))} does what the contract {contract} in "
                   "CertiFFI/Card/Entry/CallSafety/LibraryCalls.lean says, with no system call and no interrupt on the way.\n"
                   f"  The program file has at {at:#x} {how}. These are all BL instructions of {name} to this address. A call through a register isn't among them, `listing` names it. Nobody has shown the assumption for that code.\n"
-                  f"  Bytes below the stack pointer that it may use: {one['room']}. A small number assumes more."
+                  f"  Bytes below the stack pointer that may be different when it returns: {one['room']}. A small number assumes more. How much stack it uses on the way isn't said."
                   + "".join(f"\n    Condition on it: {x}" for x in one["about_room"]))
         for x in result["machine"]:
             print(f"A further condition of the statement, on the machine or its memory plan: {x}")
@@ -602,6 +626,7 @@ def main():
                   "conditions hold. So the statement holds without these assumptions. Give the callee with --callee to get it checked "
                   "that way." if result.get("can_hold") else
                   "Nobody has shown that the assumptions can be true.")
+            print("A condition inside the end of the statement isn't covered.")
             for premise in result["assumed"]:
                 print(f"{'ASSUMED, shown in Example.can_hold' if result.get('can_hold') else 'ASSUMED, NOT PROVED'}: {premise}")
             if own:
@@ -629,7 +654,7 @@ def main():
         print(f"Loads at any address: {', '.join(map(str, sorted(set(opts.any_address))))}. Nothing is said about the alignment of these accesses.")
     if opts.lean:
         print("With --lean, this script can't know whether the compiled library is up to date. If it is not, the result can rest on old parts of it.")
-    print("\n".join(limits(result["claim"], result.get("assumed") or library or own)))
+    print("\n".join(limits(result["claim"], result.get("assumed") or library or own, result.get("shown_by") in ("can_hold", "certified"))))
 
 
 if __name__ == "__main__":

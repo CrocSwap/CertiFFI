@@ -65,8 +65,14 @@ theorem satisfiable : Claim.ReadsBlocks.Satisfiable code [block] :=
       subst h
       decide⟩
 
+/-- ALL CONDITIONS CAN HOLD TOGETHER: this start state meets them. The type is that of `result` with `False` in the place of what it says about the end, and then `¬`. -/
+theorem can_hold : ¬ ∀ (plan : AccessPlan) (E : Env) (s : State), Claim.Called code [] plan E s <|
+    ∀ xs, Claim.All s [block] xs → E.ret.toNat < 2^55 → s.regs.gpr[30] = E.ret → False :=
+  fun bad => bad accessPlan machine start placed (Platform.Linked.safe checked) (Platform.Linked.det checked) entered (contents, ()) ⟨given, trivial⟩ (by decide +kernel) rfl
+
 end OpenDoor.total.Example
 end
 
 #print axioms OpenDoor.total.Example.runs
 #print axioms OpenDoor.total.Example.satisfiable
+#print axioms OpenDoor.total.Example.can_hold

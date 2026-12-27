@@ -34,9 +34,20 @@ reads this from the program file and gives it here (`Followed`). `Example.runs` 
 `X.Satisfiable` of the library for the claim X of `result`, each argument the claim's argument of the same name.
 `Example.can_hold`, if there, must have the type built here from `result`: all premises are true, and all conditions can hold at once.
 
+Without an assumed callee `Example.can_hold` must be there, for NAME and for each proved callee: `runs` says what its author likes,
+also `True`, and conditions that contradict each other would go unnoticed. So that no condition is hidden from it, a statement must
+come to `Claim.Called` about its own code exactly once when its `∀`, premises and definitions are opened, and not inside an `∧` or an
+`∨`. One exception: `Memory.Certified` holds such a proof itself (`satisfiable`). If the statement assumes what some code does
+(`ownAssumptions`), a `can_hold` without these premises is enough, and the answer says so: with them nobody may be able to prove it,
+and without this rule a harmless assumption in front would hide conditions that contradict each other.
+A condition inside what the statement promises at the end is not seen here.
+
 A statement that reaches a name of the library's namespace Claim.Library, or `EndedLibrary`, also behind a definition, is
 refused without `library:`. With it the statement must have the form that `libraryShape` reads, each assumption must
 agree with the program file (address and BLs), and `Example.can_hold` must be there.
+
+`lean --run judge.lean --can-hold DIR MODULE,... CODE STATEMENT CAN_HOLD` asks only whether the conditions of the theorem STATEMENT about
+CODE can hold together (`question`), and `--assumptions DIR MODULE,... STATEMENT` only what the statement assumes about code. Both for tests.
 
 It doesn't judge what the statement says. The library itself is taken as built, it is not checked again. -/
 open Lean
@@ -61,9 +72,9 @@ unsafe def constantsIn (file : System.FilePath) : IO (Array Import × Array (Nam
   return (first.imports, last.constants.map fun ci => (ci.name, ci))
 
 /-- Everything below some constants, and the axioms among it. -/
-def below (env : Kernel.Environment) (start : List Name) : IO (NameSet × Array Name) := do
+def below (env : Kernel.Environment) (start : List Name) (known : NameSet := {}) : IO (NameSet × Array Name) := do
   let mut todo := start
-  let mut seen : NameSet := {}
+  let mut seen := known
   let mut axioms := #[]
   while !todo.isEmpty do
     let n := todo.head!
@@ -185,20 +196,59 @@ def isCode (env : Kernel.Environment) (type : Expr) : IO Bool := do
   let (head, _) ← ((Meta.whnf type).run' {}).toIO ctx { env := .ofKernelEnv env }
   return head.consumeMData == mkConst (claimNs ++ `Code)
 
+def calledName : Name := claimNs ++ `Called
+def certifiedName : Name := claimNs ++ `Memory.Certified
+
+/-- The definition at the head of an expression, unfolded once. -/
+def unfoldOnce (env : Kernel.Environment) (e : Expr) : Option Expr := do
+  let .const n us := e.getAppFn | none
+  let some (.defnInfo d) := env.find? n | none
+  return (d.value.instantiateLevelParams d.levelParams us).beta e.getAppArgs
+
 /-- The statement opened down to its last condition: every binder, also those inside the library's claim after its
-definitions are unfolded, with `False` in the place of what the claim promises at the end. By the kernel alone. -/
-partial def opened (env : Kernel.Environment) (lctx : LocalContext) (depth : Nat) (e : Expr) : IO Expr := do
-  let some e := (Kernel.whnf (.ofKernelEnv env) lctx e).toOption | fail "the kernel can't open the statement of result"
+definitions are unfolded, with `False` in the place of what the claim promises at the end. `Called` is kept as a word, and
+the code of each one met on the way is given back. A premise for which `leave` holds is left out and given back, too. The kernel alone decides what is behind any other form, such as a `match`. -/
+partial def opened (env : Kernel.Environment) (leave : Expr → Bool) (lctx : LocalContext) (depth : Nat) (e : Expr) :
+    IO (Expr × Array Expr × Array (LocalContext × Expr)) := do
+  let e := e.consumeMData.headBeta
   match e with
   | .forallE n d b bi =>
     let x : FVarId := ⟨.num `canHold depth⟩
-    let body ← opened env (lctx.mkLocalDecl x n d bi) (depth + 1) (b.instantiate1 (.fvar x))
-    return .forallE n d (body.abstract #[.fvar x]) bi
-  | _ => return mkConst ``False
+    let (body, codes, left) ← opened env leave (lctx.mkLocalDecl x n d bi) (depth + 1) (b.instantiate1 (.fvar x))
+    if !body.containsFVar x && leave d then return (body, codes, #[(lctx, d)] ++ left)
+    return (.forallE n d (body.abstract #[.fvar x]) bi, codes, left)
+  | .letE _ _ v b _ => opened env leave lctx depth (b.instantiate1 v)
+  | _ =>
+    if e.getAppFn.constName? == some calledName then
+      if let #[f, reaches, plan, E, s, P] := e.getAppArgs then
+        let (P, codes, left) ← opened env leave lctx depth P
+        return (mkAppN e.getAppFn #[f, reaches, plan, E, s, P], #[f] ++ codes, left)
+    if let some more := unfoldOnce env e then return ← opened env leave lctx depth more
+    let some e := (Kernel.whnf (.ofKernelEnv env) lctx e).toOption | fail "the kernel can't open the statement of result"
+    if e.isForall then opened env leave lctx depth e else return (mkConst ``False, #[], #[])
 
 /-- The type that `Example.can_hold` must have: not every state that meets all premises and conditions fails, so
-there is one that meets them all. The proof file can't choose it: it is built here from `result`. -/
-def canHoldType (env : Kernel.Environment) (stmt : Expr) : IO Expr := return mkNot (← opened env {} 0 stmt)
+there is one that meets them all. The proof file can't choose it: it is built here from `result`. With it the codes of all `Called`. -/
+def canHoldType (env : Kernel.Environment) (stmt : Expr) (leave : Expr → Bool := fun _ => false) :
+    IO (Expr × Array Expr × Array (LocalContext × Expr)) := do
+  let (type, codes, left) ← opened env leave {} 0 stmt
+  return (mkNot type, codes, left)
+
+/-- The statement behind definitions of the user alone, not behind a `∀` or a premise. -/
+def behindUser (env : Kernel.Environment) (new : Std.HashMap Name ConstantInfo) (stmt : Expr) : Expr := Id.run do
+  let mut e := stmt.consumeMData.headBeta
+  for _ in [0:1000] do
+    unless e.getAppFn.constName?.any new.contains do break
+    let some more := unfoldOnce env e | break
+    e := more.consumeMData.headBeta
+  return e
+
+/-- Whether the statement is the library's `Memory.Certified` about this code. It is a structure with the field `satisfiable`: one
+state that meets all conditions. Behind a `∀` or a premise it would not be enough. -/
+def isCertified (env : Kernel.Environment) (new : Std.HashMap Name ConstantInfo) (stmt : Expr) (own : Name) : Bool :=
+  let e := behindUser env new stmt
+  e.getAppFn.constName? == some certifiedName && !new.contains certifiedName && (env.find? certifiedName).isSome &&
+    (e.getAppArgs[0]?.map (·.consumeMData)) == some (mkConst own)
 
 /-- Whether two closed types are the same for the kernel. -/
 def sameType (env : Kernel.Environment) (a b : Expr) : Bool := (Kernel.isDefEq (.ofKernelEnv env) {} a b).toOption == some true
@@ -496,13 +546,10 @@ def ownAssumptions (env : Kernel.Environment) (new : Std.HashMap Name ConstantIn
     d.getAppNumArgs < d'.getAppNumArgs && numbered (mkAppN d'.getAppFn (d'.getAppArgs.extract 0 d.getAppNumArgs)) == numbered d
   return (lctx, more)
 
-unsafe def judge (name : String) (dir : System.FilePath) (address : Nat) (words widths : List Nat)
-    (callees : List Callee) (library' : List Assumption := []) (followed : List Followed := []) : IO Json := do
-  let ns := `OpenDoor ++ Name.mkSimple name
-  let four (n : Name) := [n, n ++ `Paths, n ++ `Proof, n ++ `Example]
-  let others := callees.map fun c => `OpenDoor ++ Name.mkSimple c.1
-  let two (n : Name) := [n, n ++ `Paths]
-  let mods := ((callees.zip others).flatMap fun (c, o) => if c.2.2.2.2 then four o else two o) ++ four ns
+/-- The library, the library with every constant of the modules `mods` in `dir` sent through a new kernel, and these constants.
+`refusal`: the words for a module that imports another one than those and the library. -/
+unsafe def load (dir : System.FilePath) (mods : List Name) (refusal : Name → Name → String) :
+    IO (Environment × Kernel.Environment × Std.HashMap Name ConstantInfo) := do
   let dir ← IO.FS.realPath dir
   let mut imports : Array Import := #[{ module := `CertiFFI.Card.Entry.CallSafety.Claim }, { module := `CertiFFI.Card.Entry.CallSafety.LayoutPlan }]
   let mut new : Std.HashMap Name ConstantInfo := {}
@@ -511,8 +558,7 @@ unsafe def judge (name : String) (dir : System.FilePath) (address : Nat) (words 
     for i in imps do
       if mods.contains i.module then continue
       unless roots.contains i.module.getRoot do
-        fail (if callees.isEmpty then s!"{m} imports {i.module}. Allowed are the library, {ns}, and its Paths and Proof" else
-          s!"{m} imports {i.module}. Allowed are the library, {ns}, its Paths, Proof and Example, and the same of each callee given")
+        fail (refusal m i.module)
       if ((← IO.FS.realPath (← findOLean i.module)).toString.startsWith (dir.toString ++ "/")) then
         fail s!"{i.module} is not the one of the library"
       unless imports.any (·.module == i.module) do imports := imports.push { module := i.module }
@@ -522,7 +568,85 @@ unsafe def judge (name : String) (dir : System.FilePath) (address : Nat) (words 
   -- The notations of the library, for printing. The user's modules are not among the imports.
   enableInitializersExecution
   let library ← importModules imports {} (loadExts := true)
-  let env ← library.toKernelEnv.replay new
+  return (library, ← library.toKernelEnv.replay new, new)
+
+/-- For printing only: the library with its notations, and the user's names with their types. -/
+def withNames (library : Environment) (new : Std.HashMap Name ConstantInfo) : Environment := Id.run do
+  let mut full := library
+  for (n, ci) in new do
+    let decl := Declaration.axiomDecl { name := n, levelParams := ci.levelParams, type := ci.type, isUnsafe := false }
+    if let .ok more := full.addDeclCore 0 0 decl none (doCheck := false) then full := more
+  return full
+
+def standard : List Name := [``propext, ``Classical.choice, ``Quot.sound]
+
+/-- The type for `Example.can_hold` as an author can paste it: `(fun x => a) b` reduced, and `++` in the place of the model's own `+++`,
+which stands for the same operation and is known only after an `open`. -/
+def pasted (env : Environment) (e : Expr) : IO String := do
+  let (e, _) ← (Core.betaReduce e).toIO { fileName := "", fileMap := default } { env }
+  return (← shown env e).replace " +++" " ++"
+
+/-- Whether all conditions of the statement `stmt` of `result` can hold together: `canHold` is a theorem of the type built here, or
+the statement is `Memory.Certified`. `own`: the statement assumes what some code does; then a proof without these premises is enough, and
+"without" is given back. `known`: constants whose axioms were checked before.
+Otherwise what shows it, "" if nothing does and that is allowed (`free`). Beside it the wanted type. -/
+def conditionsHold (env : Kernel.Environment) (new : Std.HashMap Name ConstantInfo) (full : Environment) (code result canHold : Name)
+    (stmt : Expr) (own free : Bool) (known : NameSet) :
+    IO (String × String × Array String) := do
+  if isCertified env new stmt code then return ("certified", "", #[])
+  unless (env.find? calledName).isSome && !new.contains calledName do fail s!"the library has no {calledName}"
+  let (want, codes, _) ← canHoldType env stmt
+  unless codes.map (·.consumeMData) == #[mkConst code] do
+    fail s!"this command can't find all conditions of {result}. The statement must begin with them, and must speak once of a call of {code}, with `Called` or with a claim of the library. An `and` or an `or` around it is refused, because a condition could be hidden there. If you want to show two things, put both into the end of the statement."
+  let (less, _, left) ← if own then canHoldType env stmt (fun d => (reaches env machineStep.contains d).1.isSome) else pure (want, #[], #[])
+  let text ← pasted full less
+  let left ← left.mapM fun (lctx, d) => shown full d lctx
+  match (if new.contains canHold then env.find? canHold else none) with
+  | none =>
+    unless free do
+      fail s!"{canHold} is missing. It must show that the conditions of {result} can hold together. If they contradict each other, the theorem says nothing about any call. Add this to Example.lean:\n  theorem can_hold : {text} := fun bad => ...\nIf `runs` applies `result` to your start state, give `bad` the same arguments. If you can't prove it, look for conditions that exclude each other.{if left.isEmpty then "" else s!"\n{text} leaves out what the statement assumes about called functions. If you can prove it with these assumptions, prove that, and `can_hold` follows from it."}{if (behindUser env new stmt).getAppFn.constName? == some (claimNs ++ `Memory.WhenInterrupted) then "\nFor interrupted calls you can hardly prove this. Let `result` be the claim about the run without interruption, for example `Memory.Works`. How to get from there to interrupted calls: docs/by-hand/every-run.md." else ""}"
+    return ("", text, #[])
+  | some (.thmInfo v) =>
+    let whole := sameType env v.type want
+    unless whole || own && sameType env v.type less do
+      fail s!"{canHold} does not say that the conditions of {result} can hold together. It must have this type: {text}"
+    let (_, more) ← below env [canHold] known
+    let extra := more.filter fun a => !standard.contains a
+    unless extra.isEmpty do fail s!"axioms beyond the standard ones in {canHold}: {extra.toList}"
+    return if whole then ("can_hold", text, #[]) else ("without", text, left)
+  | some _ => fail s!"{canHold} is not a theorem"
+
+/-- The question of `conditionsHold` alone, for tests: the theorem `result` about `code` and the theorem `canHold` stand in the
+modules `mods` of `dir` under any names. Nothing is compared with a program file. `check` never calls this. -/
+unsafe def question (dir : System.FilePath) (mods : List Name) (code result canHold : Name) : IO Json := do
+  let (library, env, new) ← load dir mods fun m i => s!"{m} imports {i}, which is not of the library and not in the list"
+  let some (.thmInfo v) := (if new.contains result then env.find? result else none) | fail s!"{result} is missing, or it is not a theorem"
+  let (known, axioms) ← below env [result]
+  let extra := axioms.filter fun a => !standard.contains a
+  unless extra.isEmpty do fail s!"axioms beyond the standard ones in {result}: {extra.toList}"
+  let (_, own) ← ownAssumptions env new v.type result
+  let (by', want, left) ← conditionsHold env new (withNames library new) code result canHold v.type (!own.isEmpty) false known
+  return .mkObj [("shown_by", toJson by'), ("wanted", toJson want), ("left_out", toJson left), ("own", toJson own.size)]
+
+/-- What `ownAssumptions` finds in the theorem `result` alone, for tests. `check` never calls this. -/
+unsafe def assumptionsOf (dir : System.FilePath) (mods : List Name) (result : Name) : IO Json := do
+  let (library, env, new) ← load dir mods fun m i => s!"{m} imports {i}, which is not of the library and not in the list"
+  let some (.thmInfo v) := (if new.contains result then env.find? result else none) | fail s!"{result} is missing, or it is not a theorem"
+  let (lctx, own) ← ownAssumptions env new v.type result
+  let full := withNames library new
+  return .mkObj [("own", toJson (← own.mapM fun (d, recorded) => do
+    return Json.mkObj [("premise", toJson (← shown full d lctx)), ("recorded", toJson recorded)]))]
+
+unsafe def judge (name : String) (dir : System.FilePath) (address : Nat) (words widths : List Nat)
+    (callees : List Callee) (library' : List Assumption := []) (followed : List Followed := []) : IO Json := do
+  let ns := `OpenDoor ++ Name.mkSimple name
+  let four (n : Name) := [n, n ++ `Paths, n ++ `Proof, n ++ `Example]
+  let others := callees.map fun c => `OpenDoor ++ Name.mkSimple c.1
+  let two (n : Name) := [n, n ++ `Paths]
+  let mods := ((callees.zip others).flatMap fun (c, o) => if c.2.2.2.2 then four o else two o) ++ four ns
+  let (library, env, new) ← load dir mods fun m i =>
+    if callees.isEmpty then s!"{m} imports {i}. Allowed are the library, {ns}, and its Paths and Proof" else
+      s!"{m} imports {i}. Allowed are the library, {ns}, its Paths, Proof and Example, and the same of each callee given"
   let code := ns ++ `code
   unless callees.isEmpty do
     if let some n := (unsorted env)[0]? then
@@ -534,9 +658,9 @@ unsafe def judge (name : String) (dir : System.FilePath) (address : Nat) (words 
   let theoremAt (n : Name) : IO TheoremVal := do
     let some (.thmInfo v) := (if new.contains n then env.find? n else none) | fail s!"{n} is missing, or it is not a theorem"
     return v
-  let standard := [``propext, ``Classical.choice, ``Quot.sound]
+  let mut full := withNames library new
   -- `runs` must have no condition (also behind a definition of the user, and also `¬ P`), and must use `result`.
-  let checkOne (n : Name) : IO (TheoremVal × TheoremVal × Array Name) := do
+  let checkOne (n : Name) : IO (TheoremVal × TheoremVal × Array Name × NameSet) := do
     let result ← theoremAt (n ++ `result)
     let runs ← theoremAt (n ++ `Example.runs)
     let some plain := (Kernel.whnf (.ofKernelEnv env) {} runs.type).toOption | fail s!"the kernel can't read the type of {runs.name}"
@@ -546,7 +670,9 @@ unsafe def judge (name : String) (dir : System.FilePath) (address : Nat) (words 
     let extra := axioms.filter fun a => !standard.contains a
     unless extra.isEmpty do
       fail (if n == ns then s!"axioms beyond the standard ones: {extra.toList}" else s!"axioms beyond the standard ones in {runs.name}: {extra.toList}")
-    return (result, runs, axioms)
+    return (result, runs, axioms, seen)
+  let printing := full
+  let holds (n : Name) (stmt : Expr) (own free : Bool) (known : NameSet) := conditionsHold env new printing (n ++ `code) (n ++ `result) (n ++ `Example.can_hold) stmt own free known
   -- With callees a statement must have one form: premises that are propositions, then a claim of the library whose
   -- code `f` is the function's own and whose `reaches` is a list, written out, of compared codes. Anything else
   -- (a wrapper of Init such as Implies, a let, a code of other origin) is refused, not guessed at.
@@ -602,12 +728,17 @@ unsafe def judge (name : String) (dir : System.FilePath) (address : Nat) (words 
           fail s!"the statement of {what} uses the code {m} of the library, which was not compared with the program file"
   -- Each callee is checked as a function of its own first.
   let mut calleeStatements := #[]
+  let mut calleeHolds : Array (String × String × Array String) := #[]
+  let mut owns : Array (Name × LocalContext × Array (Expr × Bool)) := #[]
   for (c, other) in callees.zip others do
     unless c.2.2.2.2 do continue
-    let (r, _, _) ← checkOne other
+    let (r, _, _, known) ← checkOne other
     let (assumed, _, _) ← shape r.type (other ++ `code) r.name
     unless assumed.isEmpty do fail s!"the statement of {r.name} has premises. A callee given with --callee must be proved without them; give it with --assumed"
     codesOK r.type r.name
+    let (lctx, own) ← ownAssumptions env new r.type r.name
+    owns := owns.push (r.name, lctx, own)
+    calleeHolds := calleeHolds.push (← holds other r.type (!own.isEmpty) false known)
     calleeStatements := calleeStatements.push (r.name, r.type)
   let result ← theoremAt (ns ++ `result)
   if callees.all (·.2.2.2.2) then
@@ -662,9 +793,9 @@ unsafe def judge (name : String) (dir : System.FilePath) (address : Nat) (words 
   -- `runs` is the example unless a callee is assumed: it shows that all conditions can hold together. With an assumed
   -- callee it could not be proved, so the library's own form of "the claim is not empty" stands in: its arguments
   -- must all be arguments of the claim in `result`.
-  let (shownEx, axioms) ← if assumed.isEmpty || callees.all (·.2.2.2.2) then do
-      let (_, runs, axioms) ← checkOne ns
-      pure (runs, axioms)
+  let (shownEx, axioms, known) ← if assumed.isEmpty || callees.all (·.2.2.2.2) then do
+      let (_, runs, axioms, known) ← checkOne ns
+      pure (runs, axioms, known)
     else do
       let sat ← theoremAt (ns ++ `Example.satisfiable)
       let some head := (match body.getAppFn with | .const n _ => some n | _ => none) | fail s!"{result.name} is not a claim of the library"
@@ -681,31 +812,17 @@ unsafe def judge (name : String) (dir : System.FilePath) (address : Nat) (words 
         unless body.getAppArgs[j]? == some x do
           fail s!"{sat.name} is not about the same {n} as {result.name}"
       unless satArgs.size == (params env form).size do fail s!"{sat.name} must give {form} all its arguments"
-      let (_, axioms) ← below env [sat.name, result.name]
+      let (known, axioms) ← below env [sat.name, result.name]
       let extra := axioms.filter fun a => !standard.contains a
       unless extra.isEmpty do fail s!"axioms beyond the standard ones: {extra.toList}"
-      pure (sat, axioms)
-  -- `Example.can_hold`, if there: a state in which all premises and all conditions hold at once. A premise is a closed
-  -- claim about a compared code, so this proves that it is true.
-  let canHold ← if assumed.isEmpty && library'.isEmpty then pure false else
-    match (if new.contains (ns ++ `Example.can_hold) then env.find? (ns ++ `Example.can_hold) else none) with
-    | none => pure false
-    | some (.thmInfo v) => do
-      let want ← canHoldType env result.type
-      unless sameType env v.type want do
-        fail s!"{v.name} does not have the type that this check builds from {result.name}: ¬ (all premises and conditions → False)"
-      let (_, more) ← below env [v.name]
-      let extra := more.filter fun a => !standard.contains a
-      unless extra.isEmpty do fail s!"axioms beyond the standard ones in {v.name}: {extra.toList}"
-      pure true
-    | some _ => fail s!"{ns ++ `Example.can_hold} is not a theorem"
-  unless canHold || library'.isEmpty do
-    fail s!"{ns ++ `Example.can_hold} is missing. With --library it must show that all premises and conditions can hold together"
-  -- For printing only: the library with its notations, and the user's names with their types.
-  let mut full := library
-  for (n, ci) in new do
-    let decl := Declaration.axiomDecl { name := n, levelParams := ci.levelParams, type := ci.type, isUnsafe := false }
-    if let .ok more := full.addDeclCore 0 0 decl none (doCheck := false) then full := more
+      pure (sat, axioms, known)
+  -- With --library `libraryShape` has refused every other premise about a run. The premises in `assumed` are printed already.
+  if library'.isEmpty then
+    let (lctx, own) ← ownAssumptions env new (if callees.isEmpty then result.type else body) result.name
+    owns := #[(result.name, lctx, own)] ++ owns
+  -- A premise is a closed claim about a compared code, so `can_hold` proves that it is true. With an assumed callee nobody has to:
+  -- there `Example.satisfiable` above shows it for the claim, which has no other conditions.
+  let (shownBy, wanted, left) ← holds ns result.type (owns.any fun (n, _, own) => n == result.name && !own.isEmpty) (!assumed.isEmpty) known
   -- Everything of the user that the statement uses. All that `code` consists of was compared above.
   let ofCode := reached new (mkConst code)
   let ofCode := others.foldl (fun acc o => acc ++ reached new (mkConst (o ++ `code))) ofCode
@@ -723,22 +840,19 @@ unsafe def judge (name : String) (dir : System.FilePath) (address : Nat) (words 
   let claim := match target.getAppFn with
     | .const n _ => if claimNs.isPrefixOf n && !new.contains n && target.getAppArgs.contains (mkConst code) then n.toString else ""
     | _ => ""
-  let shownCallees ← calleeStatements.mapM fun (n, ty) => do
-    return Json.mkObj [("theorem", toJson n.toString), ("statement", toJson (← shown full ty))]
+  let shownCallees ← (calleeStatements.zip calleeHolds).mapM fun ((n, ty), by', _, left) => do
+    return Json.mkObj [("theorem", toJson n.toString), ("statement", toJson (← shown full ty)), ("shown_by", toJson by'), ("left_out", toJson left)]
   let shownAssumed ← assumed.mapM (shown full)
-  -- With --library `libraryShape` has refused every other premise about a run. The premises in `assumed` are printed already.
   let mut shownOwn := #[]
-  if library'.isEmpty then
-    for (n, stmt) in #[(result.name, if callees.isEmpty then result.type else body)] ++ calleeStatements do
-      let (lctx, own) ← ownAssumptions env new stmt n
-      for (d, recorded) in own do
-        shownOwn := shownOwn.push (Json.mkObj [("theorem", toJson n.toString), ("premise", toJson (← shown full d lctx)), ("recorded", toJson recorded)])
+  for (n, lctx, own) in owns do
+    for (d, recorded) in own do
+      shownOwn := shownOwn.push (Json.mkObj [("theorem", toJson n.toString), ("premise", toJson (← shown full d lctx)), ("recorded", toJson recorded)])
   let shownLibrary ← part.found.mapM fun ((c, a, sites), d, room, about) => do
     return Json.mkObj [("contract", toJson c), ("address", toJson a), ("sites", toJson sites), ("premise", toJson (← shown full d part.lctx)),
       ("room", toJson (← shown full room part.lctx)), ("about_room", toJson (← about.mapM (shown full · part.lctx)))]
   let functions := (name, address, true) :: callees.map fun c => (c.1, c.2.1, c.2.2.2.2)
   return .mkObj [("claim", toJson claim), ("statement", toJson (← shown full result.type)), ("example", toJson (← shown full shownEx.type)),
-    ("example_name", toJson shownEx.name.toString), ("assumed", toJson shownAssumed), ("own", toJson shownOwn), ("can_hold", toJson canHold), ("library", toJson shownLibrary),
+    ("example_name", toJson shownEx.name.toString), ("assumed", toJson shownAssumed), ("own", toJson shownOwn), ("can_hold", toJson (shownBy == "can_hold")), ("shown_by", toJson shownBy), ("wanted", toJson wanted), ("left_out", toJson left), ("library", toJson shownLibrary),
     ("machine", toJson (← part.machine.mapM (shown full · part.lctx))),
     ("callees", toJson shownCallees),
     ("compared", toJson (functions.map fun (n, a, p) => Json.mkObj [("function", toJson n), ("address", toJson a),
@@ -749,6 +863,12 @@ unsafe def main (args : List String) : IO UInt32 := do
   initSearchPath (← findSysroot)
   try
     match args with
+    | ["--can-hold", dir, mods, code, result, canHold] =>
+      IO.println (← question dir ((mods.splitOn ",").map (·.toName)) code.toName result.toName canHold.toName).compress
+      return 0
+    | ["--assumptions", dir, mods, result] =>
+      IO.println (← assumptionsOf dir ((mods.splitOn ",").map (·.toName)) result.toName).compress
+      return 0
     | name :: dir :: address :: words :: widths :: more =>
       let list (s : String) := (s.splitOn ",").map (·.toNat!)
       let (assumptions, more) := more.partition (·.startsWith "library:")

@@ -82,8 +82,18 @@ theorem runs : ∃ t, Run machine 8 start t ∧
   have number : model (Claim.arg 64 start 0) = 1138#64 := by decide +kernel
   exact ⟨t, path, log, stop, g, V, there, kept, value.trans number⟩
 
+/-- ALL CONDITIONS CAN HOLD TOGETHER: this start state meets them. The type is that of `result` with `False` in the place of what it says about the end, and then `¬`. -/
+theorem can_hold : ¬ ∀ (plan : AccessPlan) (E : Env) (s : State), Claim.Called code [] plan E s <|
+    Pac.Signing (seeReset s).regs → (∀ i, Pac.topBit s ≤ i → (s.regs.gpr[30]).getLsbD i = false) →
+    let bottom := s.regs.SP_EL0 - BitVec.ofNat 64 16
+    ByteBudget E s bottom 16 → (16 ≤ s.regs.SP_EL0.toNat ∧ s.regs.SP_EL0.toNat ≤ 2^55 ∧ s.regs.SP_EL0.toNat % 16 = 0) →
+    E.ret.toNat < 2^55 → s.regs.gpr[30] = E.ret → False :=
+  fun bad => bad accessPlan machine start placed (Pac.On.outputSafe checked (by decide +kernel) (by decide +kernel)) (Pac.On.det checked) entered
+    signing ordinary grant (by change 16 ≤ 0x5010 ∧ 0x5010 ≤ 2^55 ∧ 0x5010 % 16 = 0; decide) (by decide +kernel) rfl
+
 end OpenDoor.room.Example
 end
 
 #print axioms OpenDoor.room.Example.runs
 #print axioms OpenDoor.room.Example.on
+#print axioms OpenDoor.room.Example.can_hold

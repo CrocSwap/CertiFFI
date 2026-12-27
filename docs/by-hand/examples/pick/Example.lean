@@ -56,7 +56,13 @@ theorem runs : ∃ t, Run machine 5 start t ∧ Recorded accessPlan machine (Cla
   have value : model start.regs.gpr[0] = 4#32 := by decide +kernel
   exact ⟨t, path, log, stop, g, there, kept, result.trans value⟩
 
+/-- ALL CONDITIONS CAN HOLD TOGETHER: this start state meets them. The type is that of `result` with `False` in the place of what it says about the end, and then `¬`. -/
+theorem can_hold : ¬ ∀ (plan : AccessPlan) (E : Env) (s : State), Claim.Called code [] plan E s <|
+    Table.InputAt s place 4 16 4 tab → E.ret.toNat < 2^55 → s.regs.gpr[30] = E.ret → False :=
+  fun bad => bad accessPlan machine start placed (Platform.Linked.safe checked) (Platform.Linked.det checked) entered given (by decide +kernel) rfl
+
 end OpenDoor.pick.Example
 end
 
 #print axioms OpenDoor.pick.Example.runs
+#print axioms OpenDoor.pick.Example.can_hold

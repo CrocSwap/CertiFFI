@@ -76,5 +76,13 @@ theorem runs : ∃ t, Run machine 118 start t ∧ Recorded accessPlan machine (s
     (Platform.Linked.det checked) entered grant (by decide +kernel) (by decide) slotCell guardCell (by decide +kernel) rfl
   exact ⟨t, path, log, stop, g, V, there, kept, effect, value.trans (by decide +kernel)⟩
 
+/-- ALL CONDITIONS CAN HOLD TOGETHER: this start state meets them. The type is that of `result` with `False` in the place of what it says about the end, and then `¬`. -/
+theorem can_hold : ¬ ∀ (guard v : BitVec 64) (plan : AccessPlan) (E : Env) (s : State), Claim.Called code [] plan E s <|
+    let bottom := s.regs.SP_EL0 - BitVec.ofNat 64 32
+    ByteBudget E s bottom 32 → (32 ≤ s.regs.SP_EL0.toNat ∧ s.regs.SP_EL0.toNat ≤ 2^55 ∧ s.regs.SP_EL0.toNat % 16 = 0) →
+    guard.toNat % 8 = 0 → Claim.GuardCell s bottom 32 slot guard → Claim.GuardCell s bottom 32 guard v → E.ret.toNat < 2^55 → s.regs.gpr[30] = E.ret → False :=
+  fun bad => bad guard 0x1122334455667788 accessPlan machine start placed safe (Platform.Linked.det checked) entered grant (by decide +kernel) (by decide) slotCell guardCell (by decide +kernel) rfl
+
 end OpenDoor.bytesum.Example
 end
+#print axioms OpenDoor.bytesum.Example.can_hold

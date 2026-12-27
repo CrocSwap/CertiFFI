@@ -2,12 +2,13 @@
 """Statements that assume what some code does, in places where a reader may miss it. judge.lean must find each such premise, and
 none in an honest statement. Slow (Lean), so not part of the unit tests.
 
-    python3 -B -m tools.open_door.tricks_own --elf F --dir DIR --work NEW --lean COMMAND [TRICK ...]
+    python3 -B -m tools.open_door.tricks_own --dir DIR --work NEW --lean COMMAND [TRICK ...]
 
 The options are as for tricks.py, with the example `sum_ab`. The claim `W` allows no call, so its proof is short and it says
 nothing. The question here is only what the judge finds in front of it.
 """
 import argparse
+import json
 import pathlib
 import shutil
 import sys
@@ -88,7 +89,7 @@ def Cert (f : Claim.Code) : Prop := Certified f [] [] [] [] [] false 18 .void []
 }
 
 
-def attempt(opts, trick, address, words, widths):
+def attempt(opts, trick):
     more, statement, proof, wanted = TRICKS[trick]
     folder = opts.work.resolve() / trick.replace(" ", "-")
     shutil.copytree(opts.dir / "OpenDoor", folder / "OpenDoor")
@@ -104,9 +105,12 @@ def attempt(opts, trick, address, words, widths):
         if not f.with_suffix(".olean").is_file():
             return f"NOT TRIED: {f.name} does not compile: {said[:1500]}"
     try:
-        own = check.judge(command, folder, NAME, address, words, widths)["own"]
-    except SystemExit as why:
-        return "BAD: " + str(why)[:600]
+        # `W` allows no call, so `check` refuses all these statements (can_hold). Here the judge is asked only what it finds.
+        _, said = check.run([*command, "--run"], folder, check.ROOT / "tools/open_door/judge.lean", "--assumptions", str(folder),
+                            ",".join(f"OpenDoor.{NAME}{x}" for x in ("", ".Paths", ".Proof", ".Example")), f"OpenDoor.{NAME}.result")
+        own = json.loads(said.strip().splitlines()[-1])["own"]
+    except (KeyError, IndexError, ValueError):
+        return "BAD: " + said[-600:]
     found = [x["recorded"] for x in own]
     said = "; ".join(" ".join(x["premise"].split())[:120] for x in own) or "none"
     return f"ok, found {len(own)}: {said}" if (bool(found) if wanted is None else sorted(found) == sorted(wanted)) else f"BAD: found {found}, wanted {wanted}: {said}"
@@ -114,17 +118,14 @@ def attempt(opts, trick, address, words, widths):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--elf", required=True, type=pathlib.Path)
     parser.add_argument("--dir", required=True, type=pathlib.Path)
     parser.add_argument("--work", required=True, type=pathlib.Path)
     parser.add_argument("--lean", required=True)
     parser.add_argument("trick", nargs="*", default=list(TRICKS))
     opts = parser.parse_args()
-    address, words = check.function(opts.elf.read_bytes(), NAME)
-    _, widths = check.written(opts.elf, NAME)
     bad = 0
     for trick in opts.trick:
-        said = attempt(opts, trick, address, words, widths)
+        said = attempt(opts, trick)
         bad += not said.startswith("ok")
         print(f"{trick}: {said}", flush=True)
     return int(bad > 0)

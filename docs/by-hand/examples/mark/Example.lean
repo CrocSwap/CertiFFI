@@ -65,7 +65,15 @@ theorem runs : ∃ t, Run machine 3 start t ∧
   result accessPlan machine start placed safe (Platform.Linked.det checked) entered 4096 0x11 0x22
     (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide) (by decide) first second (by decide +kernel) rfl
 
+/-- ALL CONDITIONS CAN HOLD TOGETHER: this start state meets them. The type is that of `result` with `False` in the place of what it says about the end, and then `¬`. -/
+theorem can_hold : ¬ ∀ (plan : AccessPlan) (E : Env) (s : State), Claim.Called code [] plan E s <|
+    ∀ p v w : BitVec 64, s.regs.gpr[0] = p → s.regs.gpr[1] = v → s.regs.gpr[2] = w → p.toNat % 8 = 0 → p.toNat + 24 ≤ 2^55 →
+    WriteNormalOK E s p 8 → WriteNormalOK E s (p + 16) 8 → E.ret.toNat < 2^55 → s.regs.gpr[30] = E.ret → False :=
+  fun bad => bad accessPlan machine start placed safe (Platform.Linked.det checked) entered 4096 0x11 0x22
+    (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide) (by decide) first second (by decide +kernel) rfl
+
 end OpenDoor.mark.Example
 end
 
 #print axioms OpenDoor.mark.Example.runs
+#print axioms OpenDoor.mark.Example.can_hold

@@ -190,6 +190,15 @@ theorem satisfiable : Satisfiable code [] [outer, inner] [] [] [] (fun _ _ _ => 
   satisfiable_of Example.loaded Example.safe (Platform.Linked.det Example.checked) Example.entered Example.stopLow Example.link
     Example.given_0 Example.given_1 Example.stack Example.stackPointer Example.pointer0 Example.pointer1
 
+/-- ALL CONDITIONS CAN HOLD TOGETHER: the state of `satisfiable` meets them. The type is that of `result` with `False` in the place of what it says about the end, and then `¬`. -/
+theorem Example.can_hold : ¬ ∀ (plan : AccessPlan) (E : Env) (s : State), Claim.Called code [] plan E s <|
+    (∀ w ∈ ([] : List RegBits), w.ok s.regs.gpr) → ∀ xs, All E s [outer, inner] xs → ∀ ys, Supply E s [] ys → True →
+    ((0 : Nat) ≠ 0 → StackGiven 0 E s) → ApartAll [] (⟨true, below s 0, 0⟩ :: (areas s [outer, inner] xs ++ arrayAreas s [] ys)) →
+    E.ret.toNat < 2^55 → s.regs.gpr[30] = E.ret → False := by
+  intro bad
+  obtain ⟨plan, E, s, xs, ys, loaded, safe, det, start, low, link, inputs, given, supply, _, _, stack, _, _, apart, _⟩ := satisfiable
+  exact bad plan E s loaded safe det start inputs xs given ys supply trivial stack apart low link
+
 /-- All that the common form of a certificate asks. Written by hand, not by the tool: this is no pass. -/
 theorem Example.runs : Certified code [] [outer, inner] [] [] [] false 3 (.bits 0 0 64 : Answer) [] [] [] (fun _ _ _ => True) (fun _ _ _ => 0) 0 (some steps) value where
   sound := by decide +kernel
@@ -303,4 +312,5 @@ end NullCall
 end OpenDoor.touch
 end
 #print axioms OpenDoor.touch.Example.runs
+#print axioms OpenDoor.touch.Example.can_hold
 #print axioms OpenDoor.touch.NullCall.runs

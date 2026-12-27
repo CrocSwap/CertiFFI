@@ -85,7 +85,7 @@ class LibraryTests(unittest.TestCase):
         self.assertIn(f"\nCHECKED, CONDITIONAL on memcpy at {PC:#x}, NOT A PASS. Nobody has proved the assumption about memcpy. If it is false, "
                       "this result says NOTHING.\n", said)
         self.assertIn("\nASSUMED, NOT PROVED: AssumedAt memcpy E room s ...\n", said)
-        self.assertIn("Bytes below the stack pointer that it may use: room.", said)
+        self.assertIn("Bytes below the stack pointer that may be different when it returns: room.", said)
         self.assertIn("Condition on it: room % 16 = 0", said)
         self.assertIn("A further condition of the statement, on the machine or its memory plan: E = mine\n", said)
         self.assertIn("These are all BL instructions of f to this address. A call through a register isn't among them", said)

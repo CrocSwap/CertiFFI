@@ -65,7 +65,14 @@ theorem runs : ∃ t, Run machine 2 start t ∧ Recorded accessPlan machine (Cla
     (Platform.Linked.safe checked) (Platform.Linked.det checked) entered 4097#64 b rfl (by decide) bytes (by decide +kernel) rfl
   exact ⟨t, path, log, stop, g, there, kept, value.trans (by decide +kernel)⟩
 
+/-- ALL CONDITIONS CAN HOLD TOGETHER: this start state meets them. The type is that of `result` with `False` in the place of what it says about the end, and then `¬`. -/
+theorem can_hold : ¬ ∀ (plan : AccessPlan) (E : Env) (s : State), Claim.Called code [] plan E s <|
+    ∀ (p : BitVec 64) (b : Nat → BitVec 8), s.regs.gpr[0] = p → p.toNat + 4 ≤ 2^55 →
+    (∀ j < 4, ReadOK s (Claim.memory s) (p + BitVec.ofNat 64 j) 1 (b j)) → E.ret.toNat < 2^55 → s.regs.gpr[30] = E.ret → False :=
+  fun bad => bad accessPlan machine start placed (Platform.Linked.safe checked) (Platform.Linked.det checked) entered 4097#64 b rfl (by decide) bytes (by decide +kernel) rfl
+
 end OpenDoor.read32.Example
 end
 
 #print axioms OpenDoor.read32.Example.runs
+#print axioms OpenDoor.read32.Example.can_hold
