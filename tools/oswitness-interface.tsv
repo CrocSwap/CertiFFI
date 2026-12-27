@@ -29,3 +29,17 @@ OSWitness.Standard.V1IdViewFacts	D2921: V1 ID-view facts
 OSWitness.Standard.V1ResumeMaintains	D2921: V1 resume maintenance
 OSWitness.Deploy.LinuxMapAll	D2930: WalkAllRamOn / PagesAllRamOn for Gb10Memory
 OSWitness.Deploy.ArrivalView	D3661: an arriving interrupt changes nothing the program sees
+OSWitness.Deploy.Execution.Premises	Land B: L1CycleStartPremises, L1CycleStartPremises357S, UserPremisesFacts, moved from CertiFFI
+OSWitness.Deploy.Execution.PremisesApi	Land B: facts on these premises, moved from CertiFFI
+OSWitness.Deploy.Execution.ProjOfExec	Land B: facts on the start state, moved from CertiFFI
+OSWitness.Deploy.Execution.SimdStruct	Land B: UserSimdStructFacts, moved from CertiFFI
+OSWitness.Deploy.Execution.StructureEntrySimdStruct	Land B: facts on UserSimdStructFacts, moved from CertiFFI
+OSWitness.Deploy.Execution.SvcFetch64	Land B: facts on the fetch of a system call, moved from CertiFFI
+OSWitness.Deploy.Execution.SvcHost	Land B: facts on the host of a system call, moved from CertiFFI
+OSWitness.Deploy.MemLink.SealPos	Land B: FirstAt, sealPos, SealPosUnique, SealPosSpec, moved from CertiFFI
+OSWitness.Deploy.MemLink.SealPosFacts	Land B: facts on sealPos, moved from CertiFFI
+OSWitness.Linux.Seccomp	Land B: the seccomp filter and its evaluation, moved from CertiFFI
+OSWitness.Standard.Covered	Land B: no run ends as not covered (D4769); new in OSWitness, used by the four proofs
+OSWitness.Standard.MappedRam	Land B: facts on mapped memory, moved from CertiFFI
+OSWitness.Standard.V1Join	Land B: facts on joining two runs, moved from CertiFFI
+OSWitness.Standard.V1JoinDefs	Land B: BlockStep, NoBlockAt, NoStopAt, moved from CertiFFI

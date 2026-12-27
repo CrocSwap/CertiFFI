@@ -19,10 +19,10 @@
    "type": "git",
    "subDir": null,
    "scope": "",
-   "rev": "d5cef7ee1aa8e4fa3c745368873bd77540f5aa63",
+   "rev": "7e27b6c4d206481656611f15569dc3324bc1ee2d",
    "name": "OSWitness",
    "manifestFile": "lake-manifest.json",
-   "inputRev": "d5cef7ee1aa8e4fa3c745368873bd77540f5aa63",
+   "inputRev": "7e27b6c4d206481656611f15569dc3324bc1ee2d",
    "inherited": false,
    "configFile": "lakefile.toml"
   },
