@@ -154,8 +154,10 @@ write (bit 6 of `esr`); on an access the regions allow it is resolved or, rarely
 def Ruled (esr : BitVec 64) (v : VA) (c : FaultClass) : Prop :=
   (space.Allows kernelE v (if esr.getLsbD 6 then .write else .read) ∧
     (c = .resolved ∨ c = .unresolved ⟨7⟩ ∨
-      ((0x24#6 == 0x24#6 && esr.extractLsb' 0 6 == 0x11#6) = true ∧ c = .unresolved ⟨11⟩))) ∨
-  (¬ space.Allows kernelE v (if esr.getLsbD 6 then .write else .read) ∧ c = .unresolved ⟨11⟩)
+      ((0x24#6 == 0x24#6 && esr.extractLsb' 0 6 == 0x11#6) = true ∧ c = .unresolved ⟨11⟩) ∨
+      (kernelE.stackReserve v ∧ c = .unresolved ⟨11⟩))) ∨
+  (¬ space.Allows kernelE v (if esr.getLsbD 6 then .write else .read) ∧ (c = .unresolved ⟨11⟩ ∨
+    (0x24#6 = 0x24#6 ∧ esr.extractLsb' 0 6 = 0x21#6 ∧ c = .unresolved ⟨7⟩)))
 
 theorem ruled (f : Faulted sE e hole) (c : FaultClass) :
     (linuxOS record.vvar record.vdso record.fa).faults.classify (entryOf sE e) kernelE (0 : Nat) c ↔
@@ -176,7 +178,7 @@ theorem notEmulated (f : Faulted sE e hole) :
     ¬ (linuxOS record.vvar record.vdso record.fa).faults.classify (entryOf sE e) kernelE (0 : Nat)
       .emulated := by
   intro h
-  rcases (ruled f _).1 h with ⟨_, h | h | ⟨_, h⟩⟩ | ⟨_, h⟩ <;> cases h
+  rcases (ruled f _).1 h with ⟨_, h | h | ⟨_, h⟩ | ⟨_, h⟩⟩ | ⟨_, h | ⟨_, _, h⟩⟩ <;> cases h
 
 /-- A resolved fault as an event of the contract: only what is resident changes. -/
 theorem resolvedEvent {O : OSContract} {ent : Entry} {u u' : UserSide} {k k' : O.K} {tid : O.Tid}
