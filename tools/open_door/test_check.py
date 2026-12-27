@@ -266,6 +266,52 @@ class CheckTests(unittest.TestCase):
         self.assertIn("Proof.lean contains `macro_rules`", self.ends(check.sources, self.dir, "f"))
         self.assertIn("If it is a name of your own, rename it.", self.ends(check.sources, self.dir, "f"))
 
+    def test_words_that_only_the_helper_files_must_not_hold(self):
+        file = self.parts / "Paths.lean"
+        good = "\n".join(["module", *check.WRITTEN, check.BOUNDS, "namespace OpenDoor.class.instance", "open Steps.prefix", "theorem instances : my_class = subclass := x.notation",
+                          "set_option linter.unusedVariables false", "end", ""])
+        file.write_text(good)
+        self.assertEqual(len(check.sources(self.dir, "f")), 4)
+        def said(line):
+            file.write_bytes(f"{good}{line}\n{good}".encode())
+            return self.ends(check.sources, self.dir, "f")
+        for line, word in (("notation \"a\" => b", "notation"), ("local notation:max \"a\" => b", "notation"), ("infix:65 \"a\" => b", "infix"), ("infixl:65 \"a\" => b", "infixl"),
+                           ("infixr:65 \"a\" => b", "infixr"), ("prefix:65 \"a\" => b", "prefix"), ("postfix:65 \"a\" => b", "postfix"), ("instance x : A := b", "instance"),
+                           ("instance (priority := 9) x : A := b", "instance"), ("theorem a : b := c instance : A := b", "instance"), ("default_instance x", "default_instance"),
+                           ("unif_hint x where", "unif_hint"), ("export A (b)", "export"), ("  deriving BEq", "deriving"), ("open scoped A", "scoped"), ("class A where", "class"),
+                           ("-- instance", "instance"), ("x\rinstance : A := b", "instance"), ("(coe x)", "coe")):
+            with self.subTest(line=line):
+                self.assertEqual(said(line), f"NOT CHECKED: OpenDoor/f/Paths.lean contains the word `{word}`. {check.ONLY}")
+        for line in ("attribute [instance] x", "attribute [local instance] x", "attribute [simp] x", "@[instance] def x : A := b", "@[simp] theorem x : A := b", "@[default_instance] def x : A := b",
+                     *(" " + x for x in check.WRITTEN), *(x + " x" for x in check.WRITTEN), *(x.replace("local ", "") for x in check.WRITTEN[1:])):
+            with self.subTest(line=line):
+                self.assertEqual(said(line), f"NOT CHECKED: OpenDoor/f/Paths.lean contains an attribute that `paths` does not write. {check.ONLY}")
+        file.write_text(good)
+        (self.parts / "Proof.lean").write_text("@[simp] theorem a : b := c\ninstance x : A := b\n")      # The proof is read behind the description.
+        self.assertEqual(len(check.sources(self.dir, "f")), 4)
+
+    def test_what_the_steps_may_import(self):
+        steps, files = self.parts / "Paths.lean", check.sources(self.dir, "f")
+        (self.dir / "OpenDoor/g").mkdir()
+        files += [self.dir / "OpenDoor" / x for x in ("g.lean", "g/Paths.lean", "g/Memory.lean", "g/Proof.lean", "g/Example.lean")]
+        def answers(name, by):
+            def run(command, folder, file, *more):
+                names = [name] if file == by else []
+                return 0, json.dumps({"imports": [{"result": {"imports": [{"module": n} for n in names]}, "errors": []}]})
+            return mock.patch.object(check, "run", run)
+        for name in ("OpenDoor.f", "OpenDoor.g", "OpenDoor.g.Paths"):
+            steps.write_text(f"import {name}\n")
+            with self.subTest(name=name), answers(name, steps):
+                check.only_own(["lean"], self.dir, files)
+        for name in ("OpenDoor.g.Proof", "OpenDoor.g.Example", "OpenDoor.g.Memory", "OpenDoor.f.Proof"):
+            steps.write_text(f"import {name}\n")
+            with self.subTest(name=name), answers(name, steps):
+                self.assertEqual(self.ends(check.only_own, ["lean"], self.dir, files), f"NOT CHECKED: OpenDoor/f/Paths.lean imports {name}. {check.ONLY}")
+        proof = self.parts / "Proof.lean"
+        proof.write_text("import OpenDoor.g.Proof\n")
+        with answers("OpenDoor.g.Proof", proof):
+            check.only_own(["lean"], self.dir, files)
+
     def test_refused_words_if_the_function_has_the_name_of_a_file(self):
         for name in check.PARTS:
             folder = self.dir / "OpenDoor" / name

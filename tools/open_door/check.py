@@ -90,9 +90,20 @@ REFUSED = re.compile(r"(?P<word>(?:run_cmd|run_elab|run_meta|run_tac|by_elab|ela
 IN_A_NAME = re.compile(r"(?:[A-Za-z_][A-Za-z0-9_'!?]*\.)*(?:[A-Za-z_][A-Za-z0-9_'!?]*)?")
 
 
-def refused(text):
-    """The first word in `text` that REFUSED finds and that is no part of a name, or None."""
-    for found in REFUSED.finditer(text):
+# The files in front of Memory.lean. What stands in them must not change how Lean reads it, so these words are refused there, too.
+HELPERS = ("Paths", "Model")
+IN_HELPERS = re.compile(r"(?P<word>(?:notation[0-9]*|infix[lr]?|prefix|postfix|instance|default_instance|unif_hint|export|deriving|scoped|class|coe|attribute)"
+                        r"(?![A-Za-z0-9_'!?]))|@\[")
+# Whole lines that `paths` writes. The attribute is local: it ends with the file. An older `paths` wrote the last line. Lean refuses it now, and then
+# this command says to run `paths` again.
+WRITTEN = ("@[expose] public noncomputable section", "attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts",
+           "attribute [local instance] SveV1Closed.step_StepFacts")
+ONLY = "This file may hold only what `paths` and `states` write, and theorems: it must not change how Lean reads a text or a number. Take the line out."
+
+
+def refused(text, words=REFUSED):
+    """The first word in `text` that `words` finds and that is no part of a name, or None."""
+    for found in words.finditer(text):
         at = start = found.start()
         while at and text[at - 1] not in " \t\r\n":
             at -= 1
@@ -218,6 +229,9 @@ def sources(folder, name, parts=PARTS):
         if file != files[0] and (word := refused(text)):
             raise SystemExit(f"NOT CHECKED: {file.relative_to(folder)} contains `{word}`. This check refuses the word, also in a comment."
                              " If it is a name of your own, rename it. That changes nothing in what you prove.")
+        if file != files[0] and file.stem in HELPERS and (word := refused("\n".join(x for x in text.split("\n") if x not in WRITTEN), IN_HELPERS)):
+            what = "an attribute that `paths` does not write" if word in ("attribute", "@[") else f"the word `{word}`"
+            raise SystemExit(f"NOT CHECKED: {file.relative_to(folder)} contains {what}. {ONLY}")
     return files
 
 
@@ -258,6 +272,8 @@ def only_own(command, folder, files):
             parts = tuple(a or b for a, b in re.findall(r"«([^»]*)»|([^.«»]+)", name))
             if parts not in own and (parts[:1] in ((), ("OpenDoor",)) or "«" in name or folder.joinpath(*parts[:-1], parts[-1] + ".olean").exists()):
                 raise SystemExit(f"NOT CHECKED: {file.relative_to(folder)} imports {name}, which is not one of the files of this check. Nothing was compiled")
+            if file.stem in HELPERS and file.parent != folder / "OpenDoor" and len(parts) > 2 and parts in own and parts[-1] not in HELPERS:
+                raise SystemExit(f"NOT CHECKED: {file.relative_to(folder)} imports {name}. {ONLY}")
             # `current_library` asks lake only for what `imports` finds. A module that it misses could be an old one.
             if parts[0] not in KNOWN and name not in imports(file.read_text(encoding="utf-8")):
                 raise SystemExit(f"NOT CHECKED: {file.relative_to(folder)} imports {name} in a form that this check can't read. Write it as `import {name}`, on a line of its own")
