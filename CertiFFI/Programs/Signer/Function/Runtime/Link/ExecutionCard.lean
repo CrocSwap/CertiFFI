@@ -13,7 +13,7 @@ open CertiFFI.Programs.Signer.Function.Card.LessThanBit
 open IsaWitness.Std (State)
 open OSWitness.Standard.SealStep LinkConsumers
 set_option autoImplicit false
-open CertiFFI.Card.Rules.Std.UserView.Abi CertiFFI.Card.OS.Standard.V1Join
+open IsaWitness.Std.UserView.Abi CertiFFI.Card.OS.Standard.V1Join
 open CertiFFI.Card.Rules.Release.Export.SveV1Closed
 open IsaWitness.Std.UserView IsaWitness.Std.Cycle
 

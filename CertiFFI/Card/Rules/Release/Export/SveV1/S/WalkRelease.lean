@@ -3,8 +3,8 @@ module
 public import CertiFFI.Card.Rules.Release.Export.SveV1.P.StorePath
 import IsaWitness.ModelIface.Step.Export.S3DataAbort
 public import CertiFFI.Card.Rules.Release.Export.SveV1.S.Raw
-public import CertiFFI.Card.Execution.Release.Export.SveAbortExit
-public import CertiFFI.Card.Rules.Release.Export.SveV1.P.Selected
+public import IsaWitness.Release.Export.SveAbortExit
+public import IsaWitness.Release.Export.SveV1.P.Selected
 import IsaWitness.Release.Export.SveV1.Step
 import IsaWitness.ModelIface.Step.Export.S3DcKit
 import IsaWitness.ModelIface.Step.Export.S3Straddle
@@ -15,11 +15,12 @@ import IsaWitness.ModelIface.Arch.Export.ArchFacts
 import IsaWitness.ModelIface.Core.Export.ModelFacts
 import IsaWitness.ModelIface.Core.Export.ModelFactsAdd
 
+open IsaWitness.Std.SveV1 (RegisterExit TerminalExit abortExit)
 @[expose] public noncomputable section
-open CertiFFI.Card.Execution.Std.SveV1
-open CertiFFI.Card.Rules.Std.SveV1.RegisterExit
-open CertiFFI.Card.Rules.Std.SveV1.RegisterRelease
-open CertiFFI.Card.Rules.Std.SveV1.TerminalExit
+open IsaWitness.Std.SveV1
+open IsaWitness.Std.SveV1.RegisterExit
+open IsaWitness.Std.SveV1.RegisterRelease
+open IsaWitness.Std.SveV1.TerminalExit
 open IsaWitness.Std
 open IsaWitness.Std.SveV1
 open Sail Sail.ConcurrencyInterfaceV1 ArmFull ArmFull.Functions
@@ -74,14 +75,14 @@ theorem storeTransferRelease {p vl : Nat} (mask : BitVec p) (src : BitVec vl)
   exact ⟨h.1, h.2.1⟩
 
 open IsaWitness.Chip IsaWitness.Chip.GB10
-open IsaWitness.Std.SimdLength St1bBi
+open IsaWitness.Std.SimdLength St1bBi IsaWitness.Std.SveV1.St1bBi
 
 theorem walkPost {s : State} {m : SailM Unit}
     (result : RegisterExit (m s) ∧ ∀ idx, TerminalExit s idx (m s)) :
     StoreOutcome m s ∧ StoreTerminal m s := by
   have terminal := result.2 0
-  obtain ⟨⟨safe, see⟩, btt⟩ := TerminalExit.release (m := m) terminal
-  exact RegisterRelease.storeOutcome ⟨result.1, terminal, safe, see, btt⟩
+  obtain ⟨⟨safe, see⟩, btt⟩ := IsaWitness.Std.SveV1.TerminalExit.release (m := m) terminal
+  exact _root_.CertiFFI.Card.Rules.Std.SveV1.RegisterRelease.storeOutcome ⟨result.1, terminal, safe, see, btt⟩
 
 theorem storeBiFromVisits {real : Type} [SailReal real] {w : BitVec 32} {floor : Option Int}
     (a : Fields) (eq : encode a = w) (sel : select w floor = some (.extra .st1bBi))

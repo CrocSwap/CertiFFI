@@ -3,10 +3,12 @@ module
 public import CertiFFI.Card.Rules.Release.Export.MemModelRunB
 public import CertiFFI.Card.Rules.Std.MemModel.Bridge.RunBars
 public import CertiFFI.Card.Rules.Std.MemModel.Interface.Run
-public import CertiFFI.Card.Rules.Std.MemModel.Interface.RunMTBar
+public import IsaWitness.Std.MemModel.Interface.RunMTBar
 public import IsaWitness.ModelIface.Core.Interface.Vocab
 public import IsaWitness.Std.MemModel.Export.InstructionData.Cat.AArch64
 
+open IsaWitness.Std.MemModel.Bridge (runBars)
+open IsaWitness.Std.MemModel.Conformance (RunEvB atomicStepOrderB)
 open IsaWitness.Release.Export.MemModelRunB (SailRunB)
 open IsaWitness.Std.MemModel.Conformance (HwRunTrace)
 public section
@@ -18,7 +20,7 @@ open CertiFFI.Card.Rules.Std.MemModel.Bridge
 
 open CertiFFI.Card.Rules.Std.MemModel.Conformance
 
-open CertiFFI.Card.Rules.Std.MemModel.Conformance.RunEvB
+open IsaWitness.Std.MemModel.Conformance.RunEvB
 
 namespace CertiFFI.Card.Rules.Release.Export.MemModelSeqlockRun
 set_option autoImplicit false
@@ -29,10 +31,10 @@ open CertiFFI.Card.Rules.Release.Export.MemModelRunB
 @[expose] def ConformsRunMTBarSail (C : ChipMemConfig)
     (ExecutesRun : SailRunB → (Nat → Nat) → Prop) : Prop :=
   ∀ R thr, ExecutesRun R thr →
-    ∃ ex : CandidateExec (Conformance.RunEvB R.toIface (runBars R.toBridge)),
-      Conformance.RealizesRunMTBar C.variant R.toIface thr (runBars R.toBridge) ex ∧
+    ∃ ex : CandidateExec (IsaWitness.Std.MemModel.Conformance.RunEvB R.toIface (runBars R.toBridge)),
+      IsaWitness.Std.MemModel.Conformance.RealizesRunMTBar C.variant R.toIface thr (runBars R.toBridge) ex ∧
         Cat.Consistent C.variant ex ∧
-        Conformance.BlocksAtAtomicMTB C.variant R.toIface (runBars R.toBridge) ex
+        IsaWitness.Std.MemModel.Conformance.BlocksAtAtomicMTB C.variant R.toIface (runBars R.toBridge) ex
 
 /-- The kernel writer protocol for a data read `rd` and an accepted counter write `ws` (named
 kernel-side obligation). (1) Every write to `rd`'s location is an initial write or a kernel

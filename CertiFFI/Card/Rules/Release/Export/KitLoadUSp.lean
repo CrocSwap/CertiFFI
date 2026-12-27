@@ -95,7 +95,7 @@ theorem loadU_case_runB (E : IsaWitness.Forms.Impl.BtiStep.ExecSpec F) (see : In
       t.regs = loadRegs Rt (IsaWitness.Forms.Impl.LdstKit.loadVal dsz regsz sg
         (Sail.BitVec.castWidth v)) t1.regs := by
   let s' : State := { s with regs := Register.SEE.set see s.regs }
-  obtain ⟨sb, hb, rb, mb⟩ := bumps_run ks s'
+  obtain ⟨sb, hb, rb, mb⟩ := _root_.IsaWitness.Release.Export.KitLoad.bumps_run ks s'
   have rb' : sb.regs = Register.SEE.set see s.regs := rb
   have hrun : p.run s = (E.prog x).run sb := by
     rcases hp with rfl | rfl
@@ -188,7 +188,7 @@ theorem loadU_instrB
     have hreach0 := hexec
     obtain ⟨sF, drawn, hre⟩ := hexec
     have hproj : projRegs sExec = projRegs s :=
-      CertiFFI.Card.Execution.Proof.projRegs_of_execForm hCL hS4 hP hClean hDraws H hre hform
+      IsaWitness.Release.Export.Proof.projRegs_of_execForm hCL hS4 hP hClean hDraws H hre hform
     have hend' := hend sX sExec sMid d cs hform hreach0
     obtain ⟨hcs, _, harm⟩ := hform
     have hshape := fun (d' : DecodedForm inv) (hd' : classify inv w' = some d')

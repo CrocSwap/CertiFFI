@@ -16,6 +16,7 @@ Composes `Interface/RunB7` + `Bridge/ObsChainOutside` into the Release-level con
   preservation lemma (`MemFlagsOnlyAt` preserved across `.env` descriptor steps inside `inWindow`).
 -/
 
+open IsaWitness.Std.MemModel.Bridge (MemFlagsOnlyAt memFlagsOnlyAt_envStep_of_envDescFlagsOnly memFn_replayWrites_atomicLog)
 open IsaWitness.Release.Export.MemModelRunB (SailRunB SailStepB atomicAgentToBridge)
 open IsaWitness.Release.Export.MemModelRunB.SailStepB (atomic cycle)
 namespace CertiFFI.Card.Rules.Release.Export.MemModelRunB7
@@ -47,15 +48,15 @@ def SeqRunMemBOutside {real : Type} [Sail.SailReal real]
     | .cycle x s0 m' =>
         ¬ inSec R.toIface i →
         ArmFull.Functions.__TopLevel (real := real) ()
-            {s0 with mem := Bridge.memAt R.toBridge i} =
-          withMem (Bridge.memAt R.toBridge (i + 1))
+            {s0 with mem := IsaWitness.Std.MemModel.Bridge.memAt R.toBridge i} =
+          withMem (IsaWitness.Std.MemModel.Bridge.memAt R.toBridge (i + 1))
             (ArmFull.Functions.__TopLevel (real := real) () {s0 with mem := m'}) ∧
-        newEvents {s0 with mem := Bridge.memAt R.toBridge i}
+        newEvents {s0 with mem := IsaWitness.Std.MemModel.Bridge.memAt R.toBridge i}
             (ArmFull.Functions.__TopLevel (real := real) ()
-              {s0 with mem := Bridge.memAt R.toBridge i}) = x.log
+              {s0 with mem := IsaWitness.Std.MemModel.Bridge.memAt R.toBridge i}) = x.log
     | .atomic _ ws =>
-        Thread.memFn (Bridge.memAt R.toBridge (i + 1)) =
-          Conformance.applyWrites (Thread.memFn (Bridge.memAt R.toBridge i)) ws ∧
+        Thread.memFn (IsaWitness.Std.MemModel.Bridge.memAt R.toBridge (i + 1)) =
+          IsaWitness.Std.MemModel.Conformance.applyWrites (Thread.memFn (IsaWitness.Std.MemModel.Bridge.memAt R.toBridge i)) ws ∧
         StepOK R.toIface i
 
 /-- **Option B Stage 2 (B7b) Release consumer theorem**: discharges `O-RunChain` for every cycle
@@ -86,7 +87,7 @@ theorem seqAArch64_memory_of_run_B_outside {real : Type} [Sail.SailReal real]
     (hrange : ∀ R, ExecutesRun R → ∀ (i : Nat) x s0 m',
       R.steps[i]? = some (IsaWitness.Release.Export.MemModelRunB.SailStepB.cycle x s0 m') →
       ∀ e ∈ x.log, Thread.InRange e)
-    (hos : Conformance.OSAtomicObligation (RunOfB ExecutesRun) StepOK) :
+    (hos : IsaWitness.Std.MemModel.Conformance.OSAtomicObligation (RunOfB ExecutesRun) StepOK) :
     ∀ R, ExecutesRun R → SeqRunMemBOutside (real := real) inSec StepOK R := by
   intro R hR i st hst
   have hRb : RunOfB ExecutesRun R.toBridge.toIface := ⟨R, hR, rfl⟩
@@ -133,8 +134,8 @@ theorem seqAArch64_memory_of_run_B_outside {real : Type} [Sail.SailReal real]
       simp [IsaWitness.Release.Export.MemModelRunB.SailRunB.toIface, IsaWitness.Std.MemModel.Bridge.RunTrace.toIface, IsaWitness.Release.Export.MemModelRunB.SailRunB.toBridge, hst, IsaWitness.Release.Export.MemModelRunB.SailStepB.toBridge,
         IsaWitness.Std.MemModel.Bridge.RunStep.toIface, hwho]
     refine ⟨?_, hos _ ⟨R, hR, rfl⟩ i who ws hstepI⟩
-    rw [Bridge.memAt_succ R.toBridge i _ hstB]
-    exact memFn_replayWrites_atomicLog ws (Bridge.memAt R.toBridge i)
+    rw [IsaWitness.Std.MemModel.Bridge.memAt_succ R.toBridge i _ hstB]
+    exact memFn_replayWrites_atomicLog ws (IsaWitness.Std.MemModel.Bridge.memAt R.toBridge i)
 
 /-- Release re-export of the window-scoped `EnvDescFlagsOnly` preservation lemma: inside
 `inWindow i`, an atomic `.env` step targeting `descAddrs` preserves `MemFlagsOnlyAt descAddrs`. -/
@@ -144,11 +145,11 @@ theorem envDescFlagsOnly_step_memFlagsOnlyAt {R : SailRunB}
     {i : Nat} {ws : List (Addr × BitVec 8)}
     (hwin : inWindow i)
     (hst : R.steps[i]? = some (.atomic .env ws))
-    (henv : Conformance.EnvDescFlagsOnly endMem inWindow (fun a => descAddrs a.toNat) R.toIface)
-    (hmemEq : Conformance.memAt endMem R.toIface i = Thread.memFn (Bridge.memAt R.toBridge i))
+    (henv : IsaWitness.Std.MemModel.Conformance.EnvDescFlagsOnly endMem inWindow (fun a => descAddrs a.toNat) R.toIface)
+    (hmemEq : IsaWitness.Std.MemModel.Conformance.memAt endMem R.toIface i = Thread.memFn (IsaWitness.Std.MemModel.Bridge.memAt R.toBridge i))
     (honly : ∀ p ∈ ws, descAddrs p.1.toNat)
-    {m1 : Mem} (hm : MemFlagsOnlyAt descAddrs m1 (Bridge.memAt R.toBridge i)) :
-    MemFlagsOnlyAt descAddrs m1 (Bridge.memAt R.toBridge (i + 1)) := by
+    {m1 : Mem} (hm : MemFlagsOnlyAt descAddrs m1 (IsaWitness.Std.MemModel.Bridge.memAt R.toBridge i)) :
+    MemFlagsOnlyAt descAddrs m1 (IsaWitness.Std.MemModel.Bridge.memAt R.toBridge (i + 1)) := by
   have hstB : R.toBridge.steps[i]? = some (.atomic .env ws) := by
     simp [IsaWitness.Release.Export.MemModelRunB.SailRunB.toBridge, hst, IsaWitness.Release.Export.MemModelRunB.SailStepB.toBridge, atomicAgentToBridge]
   exact memFlagsOnlyAt_envStep_of_envDescFlagsOnly hwin hstB henv hmemEq honly hm

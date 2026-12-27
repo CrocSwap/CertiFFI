@@ -24,6 +24,7 @@ the word premises hold because no alternative is ok). `WitnessedRetry` holds for
 `fetchFault_at`). The cycle and its level above EL0 are S3's own classification
 (`Export.S3.s3Classified`): every alternative faults, so the cycle ends in an exception entry.
 -/
+open IsaWitness.Release.Export.Assumptions (WordPremises357S)
 open IsaWitness.Release.Export.Assumptions (RunPremises)
 open IsaWitness.Release.Export.SveV1Closed (I0 arch_ArchFacts_Debug_Off_Pmu arch_ArchFacts_Exception_RestoreAlg arch_ArchFacts_Exception_RestoreCompose arch_ArchFacts_Exception_RestoreComposeMono arch_ArchFacts_Fetch_FetchControl arch_ArchFacts_Fetch_FetchTransport arch_ArchFacts_Fetch_FetchWord arch_ArchFacts_Translate arch_ArchFacts_Translate_L2_AFDB arch_ArchFacts_Translate_L2_Igp arch_ArchFacts_Translate_L2_Loop arch_ArchFacts_Translate_L2_Pre arch_ArchFacts_Translate_L2_S1Top arch_ArchFacts_Translate_L2_Tail arch_ArchFacts_Translate_L2_TopAddr arch_ArchFacts_Translate_L2_TopFrame arch_ArchFacts_Translate_L2_TopFull arch_ArchFacts_Translate_PropsWalk arch_ArchFacts_Translate_WpDet arch_S3Fetch arch_S3Interrupt arch_S3ProfileOff missingSysValid modelFacts_Add_PairReads modelFacts_ForArch modelFacts_Kit_Memory_Security modelFacts_Model_EndOfDecode modelFacts_Model_LocFrame_Restore s3V2Top_Facts s3V2Top_Leaves step_S3ExecChain step_S3ExecSet step_S3MemHelpers step_S3SyncEnd step_S3Undef step_StepFacts step_UserEndFrame)
 @[expose] public noncomputable section
@@ -131,7 +132,7 @@ theorem faultBundle (real : Type) [SailReal real] [SailReal.Laws real] :
   have noExec : ∀ sF sX drawn w, ¬ ReachExec stF sF sX drawn w := by
     rintro sF sX drawn w ⟨s4, hRF, hF, -⟩
     obtain ⟨_, hbad, -⟩ :=
-      CertiFFI.Card.Execution.Release.Export.FetchFaultAt.fetchFault_at H hRF aligned hall'
+      IsaWitness.Release.Export.FetchFaultAt.fetchFault_at H hRF aligned hall'
     rw [hbad] at hF; cases hF
   have wr : WitnessedRetry IsaWitness.Release.Export.FormInventory.fullInventory stF c acc :=
     fun alt h pa a g p e => absurd e (noOk alt h pa a g p)
@@ -304,7 +305,7 @@ theorem w_fetchAbort_ec :
   obtain ⟨c, acc, H, -, -, -, hal, hall, ⟨s4, drawn, hreach⟩, -⟩ := @faultBundle Rat _
     CertiFFI.Card.Rules.Release.Export.D2049.RatCarrier.ratLaws
   obtain ⟨tE, -, hout, -⟩ :=
-    CertiFFI.Card.Execution.Release.Export.FetchFaultAt.fetchFault_at H hreach hal hall
+    IsaWitness.Release.Export.FetchFaultAt.fetchFault_at H hreach hal hall
   exact ⟨inferInstance, inferInstance, inferInstance, inferInstance, _, _, _, s4, tE, c, acc,
     drawn, H.toS3HypG, hreach, encF, hout⟩
 
@@ -452,7 +453,7 @@ theorem retryScope (real : Type) [SailReal real] [SailReal.Laws real]
   obtain ⟨c, acc, H, _, _, _, hal, hall, _⟩ := faultBundle real
   rintro sF sX drawn w _ _ ⟨s4, hr, hf, -⟩
   obtain ⟨_, hbad, -⟩ :=
-    CertiFFI.Card.Execution.Release.Export.FetchFaultAt.fetchFault_at H hr hal hall
+    IsaWitness.Release.Export.FetchFaultAt.fetchFault_at H hr hal hall
   rw [hbad] at hf
   cases hf
 

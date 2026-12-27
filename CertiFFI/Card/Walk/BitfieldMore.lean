@@ -5,6 +5,7 @@ public import CertiFFI.Card.Rules.Release.Export.KitL1Frame
 public import CertiFFI.Card.Rules.Release.Export.KitL1Bitfield
 
 /-! `BFM` and `SBFM` as walker steps (the twins of `Ubfm.ubfm`). -/
+open IsaWitness.Release.Export.Walk (Ready)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Walk
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.UserView IsaWitness.ModelIface.Model

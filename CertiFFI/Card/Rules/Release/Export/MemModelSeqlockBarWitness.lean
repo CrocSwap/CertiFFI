@@ -38,7 +38,7 @@ theorem conformsBar (C : ChipMemConfig) : ConformsRunMTBarSail C Exec := by
   exact ⟨ex, realizes C.variant, consistent C.variant, blocks C.variant⟩
 
 /-- `conformsRunMTA_of_bar` instantiated: its conclusion holds for the witness run family. -/
-theorem conformsRunMTA (C : ChipMemConfig) : Conformance.ConformsRunMTA C (RunOfMT Exec) :=
+theorem conformsRunMTA (C : ChipMemConfig) : IsaWitness.Std.MemModel.Conformance.ConformsRunMTA C (RunOfMT Exec) :=
   conformsRunMTA_of_bar C Exec (conformsBar C)
 
 /-- `Exec` is inhabited: the premise is not vacuous. -/

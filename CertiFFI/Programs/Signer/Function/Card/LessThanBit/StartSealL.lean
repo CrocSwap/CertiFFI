@@ -19,7 +19,7 @@ set_option autoImplicit false
 
 namespace CertiFFI.Programs.Signer.Function.Card.LessThanBit
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.UserView
-open CertiFFI.Card.Rules.Std.UserView.Abi
+open IsaWitness.Std.UserView.Abi
 open IsaWitness.Std.UserView.Abi OSWitness.Machine OSWitness.Contract OSWitness.Standard
 open OSWitness.Deploy
 

@@ -197,7 +197,7 @@ theorem sep (d : ReadDescDisjoint s) : ReadDescDisjoint t := by
   rw [h.readPA] at hx
   rw [h.tr y c _ hc]
   exact d x y c pa hc hx
-theorem fetchBacked {v : BitVec 64} (d : Step.FetchBacked s v) : Step.FetchBacked t v := by
+theorem fetchBacked {v : BitVec 64} (d : IsaWitness.Release.Export.CodeFetchView.FetchBacked s v) : IsaWitness.Release.Export.CodeFetchView.FetchBacked t v := by
   intro c hc
   rw [h.cfg] at hc
   rw [h.tr v c _ hc]

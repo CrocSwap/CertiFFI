@@ -242,7 +242,7 @@ theorem ldpPost_instr
     have hreach0 := hexec
     obtain ⟨sF, drawn, hre⟩ := hexec
     have hproj : projRegs sExec = projRegs s :=
-      CertiFFI.Card.Execution.Proof.projRegs_of_execForm hCL hS4 hP hClean hDraws H hre hform
+      IsaWitness.Release.Export.Proof.projRegs_of_execForm hCL hS4 hP hClean hDraws H hre hform
     have hend' := hend sX sExec sMid d cs hform hreach0
     obtain ⟨hcs, _, harm⟩ := hform
     have hshape := fun (d' : DecodedForm inv) (hd' : classify inv w' = some d')

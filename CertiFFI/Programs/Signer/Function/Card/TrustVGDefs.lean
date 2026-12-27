@@ -9,7 +9,7 @@ set_option autoImplicit false
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.UserView
 open IsaWitness.Std.UserView.Abi OSWitness.Machine OSWitness.Contract OSWitness.Standard
 open CertiFFI.Programs.Signer.Function.Card.LessThanBit
-open OSWitness.Deploy CertiFFI.Card.Rules.Std.UserView.Abi
+open OSWitness.Deploy IsaWitness.Std.UserView.Abi
 
 /-- **The TrustV family's per-view body**: `TrustVBody`'s three conjuncts (LinuxQuiet and rseq
 isolation at entry; `Sys` at every EL0 state of the window; every own step's env chains keep `Sys`

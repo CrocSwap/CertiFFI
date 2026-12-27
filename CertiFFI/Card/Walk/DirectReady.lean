@@ -12,6 +12,7 @@ public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.CycleHop
 public import CertiFFI.Card.Rules.Release.Export.LineCert.LdpStp
 public import CertiFFI.Card.Rules.Release.Export.LineCert.Rebuild
 
+open IsaWitness.Release.Export.Walk (Ready)
 open IsaWitness.Release.Export.CycleKeepsUser (agree_comp agree_seeReset)
 open IsaWitness.Release.Export.CycleKeepsUserOk (userP userP_det)
 open IsaWitness.Release.Export.S3Rebuild (Start)

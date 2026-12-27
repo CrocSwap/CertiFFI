@@ -107,7 +107,7 @@ theorem ByteOK.unguarded (hi : ByteOK m i) (entry : BitVec 64) :
   exact chk.2
 
 theorem fetchBacked (h : m.checked = true) (entry v : BitVec 64) :
-    Step.FetchBacked (state m entry) v := by
+    IsaWitness.Release.Export.CodeFetchView.FetchBacked (state m entry) v := by
   intro c hc a ha j hj
   obtain ⟨present, mmio⟩ := walkBacked h hc ha j hj
   simpa only [isMMIO, Bool.or_eq_false_iff, beq_eq_false_iff_ne] using And.intro present mmio

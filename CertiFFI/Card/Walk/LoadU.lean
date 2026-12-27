@@ -128,7 +128,7 @@ structure LoadPost (s t : State) (Rt : BitVec 5) (v : BitVec 64) : Prop where
     el0ReadByte? t q = el0ReadByte? (seeReset s) q
 
 theorem loadUNormal {s : State} {pc : BitVec 64} {w : BitVec 32}
-    (r : CertiFFI.Card.Walk.Ready s pc w) {f : Form} (D : FormData f)
+    (r : IsaWitness.Release.Export.Walk.Ready s pc w) {f : Form} (D : FormData f)
     (hdata : IsaWitness.Forms.Export.Inventory.fullData f = some D)
     (hcf : classifyForm w = some f)
     (E : IsaWitness.Forms.Impl.BtiStep.ExecSpec D.Fields) (see : Int) (ks : List Nat)
@@ -190,7 +190,7 @@ theorem loadUNormal {s : State} {pc : BitVec 64} {w : BitVec 32}
     rw [hv]
   have arm := armLoadUB (real := Rat) I₀ rfl fullInventory hS4 (fun _ _ h => h)
     H w D hdata hcf E see ks hc x hx dsz regsz sg Rn Rt off hE site
-  obtain ⟨t, cyc⟩ := r.progress g.nr arm
+  obtain ⟨t, cyc⟩ := CertiFFI.Card.Walk.Ready.progress r g.nr arm
   obtain ⟨_, h1, h2⟩ := Step.cycle_hops B g.av cyc
   have hcfg : ∀ q, cfgAt t q = cfgAt (seeReset s) q := by
     intro q
@@ -254,7 +254,7 @@ theorem loadUNormal {s : State} {pc : BitVec 64} {w : BitVec 32}
     exact hfr q hq⟩
 
 theorem loadU {s : State} {pc : BitVec 64} {w : BitVec 32}
-    (r : CertiFFI.Card.Walk.Ready s pc w) {f : Form} (D : FormData f)
+    (r : IsaWitness.Release.Export.Walk.Ready s pc w) {f : Form} (D : FormData f)
     (hdata : IsaWitness.Forms.Export.Inventory.fullData f = some D)
     (hcf : classifyForm w = some f)
     (E : IsaWitness.Forms.Impl.BtiStep.ExecSpec D.Fields) (see : Int) (ks : List Nat)

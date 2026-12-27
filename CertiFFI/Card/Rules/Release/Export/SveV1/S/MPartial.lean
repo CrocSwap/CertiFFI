@@ -11,8 +11,8 @@ public import IsaWitness.ModelIface.Step.Export.InstructionFacts.Proof.SveV1.C.E
 public import IsaWitness.ModelIface.Step.Export.InstructionFacts.Proof.SveV1.C.Fetch
 public import IsaWitness.ModelIface.Step.Export.InstructionFacts.Proof.SveV1.C.Retire
 public import IsaWitness.Release.Export.UserSveMatched
-public import CertiFFI.Card.Execution.Release.Export.SveActualEvents
-public import CertiFFI.Card.Execution.Release.Export.SveGateClass
+public import IsaWitness.Release.Export.SveActualEvents
+public import IsaWitness.Release.Export.SveGateClass
 public import CertiFFI.Card.Rules.Release.Export.SveV1.V.Exception
 public import CertiFFI.Card.Rules.Release.Export.SveV1.V.Cycle
 import IsaWitness.ModelIface.Step.Export.S3Undef
@@ -35,6 +35,7 @@ import IsaWitness.ModelIface.Arch.Export.S6
 import IsaWitness.ModelIface.Arch.Export.EntryIesbObserved
 import IsaWitness.ModelIface.Arch.Export.NoUserFrames
 
+open IsaWitness.Std.SveV1 (St1bFaultMemory storeByteMemory takenIdle)
 public section
 open IsaWitness.Std
 open IsaWitness.Std.SveV1

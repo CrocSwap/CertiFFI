@@ -1,11 +1,12 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Card.Execution.Memory.Translation.Scope357.BitsDefs
+public import IsaWitness.Release.Export.Memory.Translation.Scope357.BitsDefs
 public import IsaWitness.Cycle.Interface.StateFacts
 public import IsaWitness.Cycle.Interface.S3.Scope
 public import IsaWitness.Forms.Export.Inventory
 public import IsaWitness.Forms.Export.EsbFormOk
 
+open IsaWitness.Release.Export.Memory.Translation.Scope357 (SysPrefix)
 @[expose] public noncomputable section
 open IsaWitness.ModelIface.Model
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof IsaWitness.Std.Release

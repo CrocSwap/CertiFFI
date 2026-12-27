@@ -2,7 +2,7 @@
 module
 public import CertiFFI.Card.Execution.Assumptions.Premises
 public import IsaWitness.Cycle.Export.InstructionFacts.Proof.User.ReadableLeaf
-public import CertiFFI.Card.Execution.Proof.WordFromFlat
+public import IsaWitness.Release.Export.Proof.WordFromFlat
 public import IsaWitness.Cycle.Export.InstructionFacts.Proof.User.TakenRegsFP
 public import CertiFFI.Card.Execution.Proof.PremisesApi
 public import IsaWitness.Cycle.Export.InstructionFacts.Proof.User.SvcClassify
@@ -14,6 +14,7 @@ Exports `ReadableLeaf.fetch_read`, `WordPremises.of_flat`, `TakenRegsFP` algebra
 `L1CycleStartPremises` ↔ `S3HypFullG`, and `SvcClassify` (`classifyForm_svc`, `classify_form`).
 -/
 
+open IsaWitness.Release.Export.Proof (altWord_of_fetch flatWordAt_eq_fetch svcHost_of_hcr wordPremises_of_flat)
 open CertiFFI.Card.Execution.Assumptions
 namespace CertiFFI.Card.Execution.Cycle.Export.Core
 open IsaWitness.Cycle.Proof.User
@@ -34,15 +35,8 @@ export IsaWitness.Cycle.Proof.User (
   classifyAbove_form
   classifyFormAbove_svc
 )
-export CertiFFI.Card.Execution.Proof (
-  altWord_of_fetch
-  flatWordAt_eq_fetch
-  wordPremises_of_flat
-  svcHost_of_hcr
-  l1CycleStart_toS3HypFullG
-  l1CycleStart357S_toL1
-  l1CycleStart357S_toS3HypFullG
-)
+export CertiFFI.Card.Execution.Proof (l1CycleStart_toS3HypFullG l1CycleStart357S_toL1 l1CycleStart357S_toS3HypFullG)
+export IsaWitness.Release.Export.Proof (altWord_of_fetch flatWordAt_eq_fetch wordPremises_of_flat svcHost_of_hcr)
 end
 
 end CertiFFI.Card.Execution.Cycle.Export.Core

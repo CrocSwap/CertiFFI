@@ -109,7 +109,7 @@ def Resumes (s t : State) : Prop :=
   Register.BTypeNext.get (seeReset t).regs = 0#2 ∧
   ∀ e0 e1 e2 e3 : BitVec 8, LineCert.WordStatic (codeWord e0 e1 e2 e3) →
     CodeAtPC (seeReset s) s.regs.gpr[30] e0 e1 e2 e3 →
-    (∀ j < 4, Step.FetchBacked (seeReset s) (s.regs.gpr[30] + BitVec.ofNat 64 j)) →
+    (∀ j < 4, IsaWitness.Release.Export.CodeFetchView.FetchBacked (seeReset s) (s.regs.gpr[30] + BitVec.ofNat 64 j)) →
     (∃ (c : Translate.Cfg) (acc : AccessDescriptor) (sF : State),
       Start real inv t c acc (codeWord e0 e1 e2 e3) sF) ∧
     NextWordFacts inv (seeReset t) e0 e1 e2 e3

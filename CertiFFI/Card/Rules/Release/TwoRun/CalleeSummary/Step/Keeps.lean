@@ -12,6 +12,7 @@ trace carries them from its entry to its return. With the bytes kept, a code ima
 (`CodeImg.keepK`): the caller's return word, `CodeImg` of four bytes from `CodeAtPC`
 (`codeImg4`).
 -/
+open IsaWitness.Release.Export.CodeFetchView (FetchBacked)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step
 open CertiFFI.Card.Rules.Release.Export

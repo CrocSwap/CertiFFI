@@ -1,16 +1,18 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Card.Execution.Release.Export.SveTop
+public import IsaWitness.Release.Export.SveTop
 public import IsaWitness.Chip.Interface.SveV1.C.Pattern.Normal
-public import CertiFFI.Card.Rules.Release.Export.SveV1.C.Pattern.Byte
+public import IsaWitness.Release.Export.SveV1.C.Pattern.Byte
 public import CertiFFI.Card.Rules.Release.Export.SveV1.P.Frame
 public import CertiFFI.Card.Rules.Release.Export.SveV1.P.Value
 import IsaWitness.ModelIface.Core.Export.ModelFacts
 import IsaWitness.ModelIface.Arch.Export.ArchFacts
 
+open IsaWitness.Std.SveV1 (fetchQuery)
+open IsaWitness.Std.SveV1.Pattern (byteAt)
 public section
-open CertiFFI.Card.Execution.Assumptions
-open CertiFFI.Card.Execution.Std.SveV1
+open IsaWitness.Release.Export.Assumptions
+open IsaWitness.Std.SveV1
 open CertiFFI.Card.Rules.Std.SveV1
 open IsaWitness.Std
 open IsaWitness.Std.SveV1 IsaWitness.Std.SveV1.Pattern

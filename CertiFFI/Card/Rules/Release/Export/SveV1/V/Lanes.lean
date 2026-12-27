@@ -8,8 +8,9 @@ import IsaWitness.ModelIface.Step.Export.S3DataAbort
 import IsaWitness.ModelIface.Step.Export.S3Undef
 import IsaWitness.Release.Export.SveV1.Step
 
+open IsaWitness.Std.SveV1 (loadLane)
 public section
-open CertiFFI.Card.Execution.Std.SveV1
+open IsaWitness.Std.SveV1
 open CertiFFI.Card.Rules.Std.SveV1
 open IsaWitness.Std
 open IsaWitness.Std.SveV1

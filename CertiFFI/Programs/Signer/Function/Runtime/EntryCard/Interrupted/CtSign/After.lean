@@ -102,7 +102,7 @@ theorem system (h : Returned s t) (w : Rest s t) (see : Sees s.regs t.regs)
     ⟨⟨rdy.cfg.debugOff,
       ⟨rdy.el0, rdy.aarch64, rdy.noAArch32Above, rdy.securityEncoding, rdy.aa64el0,
        rdy.census.pmuCounters⟩, rdy.cfg.cycleReady, p.early.noReset⟩, hc.nonSecure⟩
-  have first : Step.FetchBacked (seeReset t) (seeReset t).regs._PC := by
+  have first : IsaWitness.Release.Export.CodeFetchView.FetchBacked (seeReset t) (seeReset t).regs._PC := by
     have e : (seeReset t).regs._PC = L.textBase + BitVec.ofNat 64 L.envOff := w.pc.trans pc
     rw [e]
     exact walks _ ⟨L.envOff, by have := L.env_in; omega, rfl⟩

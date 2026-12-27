@@ -14,6 +14,7 @@ in-scope user cycle, `cycle_hops`) with the code bytes kept (`Bytes.bytes_of_rea
 `bytes_of_store`) keep the image. `CodeImg.codeAt` / `CodeImg.backed` project the `CodeAtPC` and
 `hdesc` premises at a code address.
 -/
+open IsaWitness.Release.Export.CodeFetchView (FetchBacked)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step
 open CertiFFI.Card.Rules.Release.Export

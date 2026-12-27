@@ -7,8 +7,9 @@ public import CertiFFI.Card.Rules.Release.Export.SveV1.V.Changed
 public import CertiFFI.Card.Rules.Release.Export.SveV1.V.Writes
 public import CertiFFI.Card.Rules.Release.Export.SveV1.V.Exception
 
+open IsaWitness.Std.SveV1 (preempted selectedFrame sveCycleFacts)
 public section
-open CertiFFI.Card.Execution.Std.SveV1
+open IsaWitness.Std.SveV1
 open IsaWitness.Std
 open IsaWitness.Std.SveV1
 namespace CertiFFI.Card.Rules.Std.SveV1

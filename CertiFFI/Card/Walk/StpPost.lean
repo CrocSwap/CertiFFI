@@ -15,6 +15,7 @@ Generic post-index 64-bit pair store step with 8-byte alignment, supporting both
 and stack (`Rn = 31`) base writeback, preserving NZCV flags and `ExtraKept`.
 -/
 
+open IsaWitness.Release.Export.Walk (Ready)
 open IsaWitness.Release.Export.CycleKeepsUserSplitPL (userPcall)
 open IsaWitness.Release.Export.CycleKeepsUserSplitPT (scallPT)
 open IsaWitness.Release.Export.SvebM1b (canon_eq_full reachFetchHyp reach_regs site_mem site_view)
@@ -190,7 +191,7 @@ theorem stpPost {s : State} {pc : BitVec 64} {w : BitVec 32} {x : StpPost.Fields
     IsaWitness.Export.S4.s4_fetchInstr H w g.cf x g.enc g.sf g.ov
     IsaWitness.Release.Export.DrawsPure.pure_AccessDescriptor
     (fun s0 h => ⟨(site s0 h).1, (site s0 h).2.1, (site s0 h).2.2.1, (site s0 h).2.2.2.2⟩)
-  obtain ⟨t, cyc⟩ := r.progress g.nr arm
+  obtain ⟨t, cyc⟩ := CertiFFI.Card.Walk.Ready.progress r g.nr arm
   obtain ⟨_, h1, h2⟩ := Step.cycle_hops B g.av cyc
   have cfg : ∀ q, cfgAt t q = cfgAt (seeReset s) q := by
     intro q

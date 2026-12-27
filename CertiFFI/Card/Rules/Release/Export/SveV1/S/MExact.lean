@@ -3,6 +3,7 @@ module
 public import CertiFFI.Card.Rules.Release.Export.SveV1.S.MResult
 public import CertiFFI.Card.Rules.Release.Export.SveV1.V.StoreLane
 
+open IsaWitness.Std.SveV1 (St1bFaultMemory)
 public section
 open IsaWitness.Std
 open IsaWitness.Std.SveV1

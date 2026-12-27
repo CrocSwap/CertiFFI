@@ -7,6 +7,7 @@ public import CertiFFI.Card.Rules.Release.Export.S3Rebuild
 
 /-! Read a given EL0 to EL0 cycle of a ready state backwards: it fetched
 its code word, selected a form and case, and the case program completed. -/
+open IsaWitness.Release.Export.Walk (Ready)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Walk
 open IsaWitness.Release.Export.CodeFetchView (codeWord)
@@ -15,7 +16,7 @@ open IsaWitness.ModelIface.Model IsaWitness.Std.Release IsaWitness.Std.Translate
 open CertiFFI.Card.Rules.Release.Export
 open CertiFFI.Card.Rules.Release.Export.CardCycle CertiFFI.Card.Rules.Release.Export.CardCore
 open CertiFFI.Card.Rules.Release.Export.CardProgress
-open CertiFFI.Card.Rules.Release.Export.CardNoRetry CertiFFI.Card.Execution.Release.Export.Retry
+open CertiFFI.Card.Rules.Release.Export.CardNoRetry IsaWitness.Release.Export.Retry
 open CertiFFI.Card.Rules.Release.Export.S3Rebuild
 open Sail ArmFull ArmFull.Functions
 open IsaWitness.Forms.Impl
@@ -118,7 +119,7 @@ theorem Ready.inverted {s t : State} {pc : BitVec 64} {w : BitVec 32}
     (cycle : SailCycleV42 Rat s t) (el : t.regs.PSTATE.EL = 0#2) :
     ∃ a e b, ∃ (d : DecodedForm fullInventory) (cs : Case d.witness.spec.Fields),
       Ran s t w a e b d cs := by
-  apply r.invertedWith _ cycle el
+  apply CertiFFI.Card.Walk.Ready.invertedWith r _ cycle el
   intro hw0
   exact not_noTargetRetry (fun _ _ h => h) (fun sF sX drawn v f reach hf =>
     nonRaiser_of_word nr f (hw0 sF sX drawn v reach ▸ hf))
@@ -166,7 +167,7 @@ theorem Ready.decoded {s t : State} {pc : BitVec 64} {w : BitVec 32}
     (r : Ready s pc w) (nr : CardNoRetry.NonRaiserWord w = true)
     (cycle : SailCycleV42 Rat s t) (el : t.regs.PSTATE.EL = 0#2) :
     ∃ a b, ∃ d : DecodedForm fullInventory, Decoded s t w a b d := by
-  obtain ⟨a, e, b, d, cs, h⟩ := r.inverted nr cycle el
+  obtain ⟨a, e, b, d, cs, h⟩ := CertiFFI.Card.Walk.Ready.inverted r nr cycle el
   obtain ⟨c, acc, f, B⟩ := r.start
   exact ⟨a, b, d, h.decoded nr B.H fun _ _ h => h⟩
 
@@ -228,7 +229,7 @@ theorem Ready.ended {s t : State} {pc : BitVec 64} {w : BitVec 32}
       ((__DecodeA64 (real := Rat) a.regs._PC.toNat w : SailM Unit) a = .ok () b →
         (∀ l : Loc, (∀ y ∈ IsaWitness.Std.Cycle.InstrFrame.endFp, y.overlaps l = false) →
           Agree [l] b.regs t.regs) ∧ BttNotReset b.regs) := by
-  obtain ⟨a, e, b, d, cs, h⟩ := r.inverted nr cycle el
+  obtain ⟨a, e, b, d, cs, h⟩ := CertiFFI.Card.Walk.Ready.inverted r nr cycle el
   obtain ⟨c, acc, f, B⟩ := r.start
   refine ⟨a, b, d, h.decoded nr B.H fun _ _ h => h, fun ok => ?_⟩
   rw [h.same nr B.H fun _ _ h => h] at ok
@@ -255,7 +256,7 @@ theorem Ready.endedOfSuccess {s t : State} {pc : BitVec 64} {w : BitVec 32}
     rw [IsaWitness.Std.Cycle.Proof.s7_classify_decode_agrees fullInventory w d cl cs mem
       Rat a.regs._PC.toNat a ur ctx] at done
     exact ⟨b,done⟩
-  obtain ⟨a,e,b,d,cs,h⟩ := r.invertedWith (t := t) (by
+  obtain ⟨a,e,b,d,cs,h⟩ := CertiFFI.Card.Walk.Ready.invertedWith r (t := t) (by
     rintro hw ⟨g,a,drawn,v,d,cs,_,_,_,_,reach,cl,mem,ctx,err,_⟩
     have eq := hw g a drawn v reach
     subst v

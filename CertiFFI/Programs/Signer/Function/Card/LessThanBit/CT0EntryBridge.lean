@@ -10,6 +10,7 @@ public import CertiFFI.Card.Bridge.ModelIface.Step.Export.UserDebugRegisters
 
 `card_mid_step` / `card_mid_start` with `SecKept` discharged by `CT0SecKept.secKept` (launch-1). -/
 
+open IsaWitness.Std.UserView.Abi (CodeAt)
 open IsaWitness.Std.UserView.Abi (Image)
 @[expose] public section
 set_option autoImplicit false
@@ -75,7 +76,7 @@ variable (hCL : IsaWitness.Std.ArchFacts.CfgAtControlLocal)
       some W → ∀ (cs : Case W.spec.Fields), cs ∈ W.spec.cases → ∀ x, (cs.prog real x).DrawsSafe)
 include hCL hS4 hP hClean hDraws
 set_option linter.unusedSectionVars false
-open CertiFFI.Card.Rules.Std.UserView.Abi
+open IsaWitness.Std.UserView.Abi
 open IsaWitness.Std.UserView.Abi OSWitness.Machine OSWitness.Contract OSWitness.Standard
 
 /-! ## Condition (A), piece 1: the card invariant and the register facts at a card entry -/

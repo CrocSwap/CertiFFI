@@ -5,7 +5,6 @@ public import IsaWitness.ModelIface.Step.Export.CT.Walk
 public import IsaWitness.ModelIface.Arch.Interface.S3Straddle
 
 public noncomputable section
-open CertiFFI.Card.Rules.Release.CT.Related
 open IsaWitness.ModelIface.Model IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Translate
 open IsaWitness.Std.Leak
 namespace CertiFFI.Card.Rules.Release.CT

@@ -1,6 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Card.Rules.Release.Export.SveV1.P.Selected
+public import IsaWitness.Release.Export.SveV1.P.Selected
 public import IsaWitness.ModelIface.Decode.Export.SveV1.P.Success
 import IsaWitness.ModelIface.Core.Export.ModelFacts
 public import IsaWitness.Release.Export.SveV1.P
@@ -8,15 +8,16 @@ public import IsaWitness.ModelIface.Step.Export.SveV1.P.Decode
 import IsaWitness.ModelIface.Step.Export.S3Undef
 
 public import CertiFFI.Card.Rules.Release.Export.SveV1.P.Success
-public import CertiFFI.Card.Execution.Release.Export.SveAccess
+public import IsaWitness.Release.Export.SveAccess
 public import IsaWitness.ModelIface.Decode.Export.SveV1.P.GateError
 import IsaWitness.ModelIface.Step.Export.S3DataAbort
 import IsaWitness.ModelIface.Arch.Export.S4
 import IsaWitness.ModelIface.Arch.Export.S3TakeExcSveSme
 import IsaWitness.ModelIface.Core.Export.ModelFactsAdd
 
+open IsaWitness.Std.SveV1 (cntbExit dupExit gateErrorFrame lengthGateErrorFrame ptrueExit whileloExit)
 public section
-open CertiFFI.Card.Execution.Std.SveV1
+open IsaWitness.Std.SveV1
 open IsaWitness.Std
 open IsaWitness.Std.SveV1
 namespace CertiFFI.Card.Rules.Std.SveV1

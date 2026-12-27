@@ -38,7 +38,7 @@ theorem small : Small (stateOf bt) := by
 theorem separate : IsaWitness.Cycle.Proof.User.Translation.ReadDescDisjoint (seeReset (stateOf bt)) := by
   rw [resetState]; exact readDescDisjoint
 
-theorem fetchBacked (v : VA) : Step.FetchBacked (seeReset (stateOf bt)) v := by
+theorem fetchBacked (v : VA) : IsaWitness.Release.Export.CodeFetchView.FetchBacked (seeReset (stateOf bt)) v := by
   rw [resetState]
   intro c hc a ha i hi
   have h := reads hc _ a ha

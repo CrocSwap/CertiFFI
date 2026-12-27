@@ -1,22 +1,24 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Card.Execution.Release.Export.SveByteNormal
-public import CertiFFI.Card.Execution.Release.Export.SveAccess
+public import IsaWitness.Release.Export.SveByteNormal
+public import IsaWitness.Release.Export.SveAccess
 import IsaWitness.ModelIface.Arch.Export.ArchFacts
 import IsaWitness.ModelIface.Arch.Export.S3TakeExcSveSme
 import IsaWitness.ModelIface.Arch.Export.S4
 import IsaWitness.ModelIface.Core.Export.ModelFacts
 import IsaWitness.ModelIface.Core.Export.ModelFactsAdd
-public import CertiFFI.Card.Execution.Release.Export.SveGateFrame
-public import CertiFFI.Card.Execution.Release.Export.SveBaseLog
+public import IsaWitness.Release.Export.SveGateFrame
+public import IsaWitness.Release.Export.SveBaseLog
 public import IsaWitness.Release.Export.SveV1.V.Fetch
-public import CertiFFI.Card.Rules.Release.Export.SveV1.P.Decode
+public import IsaWitness.Release.Export.SveV1.P.Decode
 import IsaWitness.ModelIface.Step.Export.S3DataAbort
 import IsaWitness.ModelIface.Step.Export.S3Undef
 
+open IsaWitness.Std.SveV1 (beforeTerminal byteNormal bytePath gateBodyBranch gateBodyReceipt)
+open IsaWitness.Std.SveV1.TerminalExit (normal taken undef)
 public section
-open CertiFFI.Card.Execution.Std.SveV1
-open CertiFFI.Card.Rules.Std.SveV1
+open IsaWitness.Std.SveV1
+open IsaWitness.Std.SveV1
 open IsaWitness.Std
 open IsaWitness.Std.SveV1
 open Sail ArmFull ArmFull.Functions

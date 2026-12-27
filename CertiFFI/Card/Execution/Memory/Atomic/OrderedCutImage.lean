@@ -1,8 +1,10 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import CertiFFI.Card.Execution.Memory.Atomic.OrderedCutOrder
 public import CertiFFI.Card.Execution.Memory.Atomic.OrderedCutRun
 public import CertiFFI.Card.Execution.Memory.Atomic.OrderedCutSeparated
 
+open IsaWitness.Std.Leak (CallReplays imageByte replayWrites)
 @[expose] public noncomputable section
 open IsaWitness.Std
 open IsaWitness.Std.Leak
@@ -38,7 +40,7 @@ theorem CutCoupled.abort_image {H : Handler} {cs : List CallKind} {p : Prog} {s 
   intro q hq ha sep b hb
   refine MemFaultCut.prefix_of_separated cut hp (writeLogR_order hc na H f) old (imageByte g) q hq sep ha ?_ hb
   intro v hv
-  rw [calls.run hc hd flat, replayWrites, hv]
+  rw [CertiFFI.Card.Execution.Std.Leak.CallReplays.run calls hc hd flat, replayWrites, hv]
   rfl
 
 end CertiFFI.Card.Execution.Std.Leak

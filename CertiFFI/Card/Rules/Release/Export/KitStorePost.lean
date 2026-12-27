@@ -135,7 +135,7 @@ theorem storeWb_case_run (see : Int) (ks : List Nat) (l1 l2 dsz : Nat)
       t.regs = baseRegs Rn (baseVal Rn (Register.SEE.set see s.regs) + off) t1.regs := by
   obtain ⟨b, rfl⟩ := hp
   let s' : State := { s with regs := Register.SEE.set see s.regs }
-  obtain ⟨sb, hb, rb, mb⟩ := bumps_run ks s'
+  obtain ⟨sb, hb, rb, mb⟩ := _root_.IsaWitness.Release.Export.KitLoad.bumps_run ks s'
   have rb' : sb.regs = Register.SEE.set see s.regs := rb
   have hrun : (IsaWitness.Forms.Impl.BtiStep.decodePrefix see ks
       (IsaWitness.Forms.Impl.EodCases.eodW b
@@ -230,7 +230,7 @@ theorem storeWb_instr
     have hreach0 := hexec
     obtain ⟨sF, drawn, hre⟩ := hexec
     have hproj : projRegs sExec = projRegs s :=
-      CertiFFI.Card.Execution.Proof.projRegs_of_execForm hCL hS4 hP hClean hDraws H hre hform
+      IsaWitness.Release.Export.Proof.projRegs_of_execForm hCL hS4 hP hClean hDraws H hre hform
     have hend' := hend sX sExec sMid d cs hform hreach0
     obtain ⟨hcs, _, harm⟩ := hform
     have hsh := fun (d' : DecodedForm inv) (hd' : classify inv w' = some d')

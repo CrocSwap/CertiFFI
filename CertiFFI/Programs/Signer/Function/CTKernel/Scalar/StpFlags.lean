@@ -18,6 +18,7 @@ public import CertiFFI.Card.Rules.Release.Export.LineCert.Rebuild
 public import CertiFFI.Card.Walk.WritePair
 public import CertiFFI.Card.Rules.Release.Export.KitStoreFrame
 
+open IsaWitness.Release.Export.Walk (Ready)
 open IsaWitness.Release.Export.SvebM1b (reach_regs)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.CTKernel.Scalar.StpFlags
@@ -106,7 +107,7 @@ theorem stpOff_flags {s t : State} {pc : BitVec 64} {w : BitVec 32}
   have hCL := IsaWitness.Export.C2.cfgAtControlLocal
   have hS4 := IsaWitness.Export.S4.s4_fetchInstr
   have site := siteStpOff_of_view fullInventory hCL hS4 w x B.H g.bt g.sep g.sp g.wr g.al g.low
-  have rd := r.line (site := LineCert.siteStpOff w x) site
+  have rd := CertiFFI.Card.Walk.Ready.line r (site := LineCert.siteStpOff w x) site
   obtain ⟨c0, acc, H, hcs, hWR, hRS, hf, _, hsite, -⟩ := rd
   have hend := kit_hend_of (w := w) H hcs hWR hRS post.cycle.1
   obtain ⟨sExec, st, t1, sMid, ⟨sF, drawn, reach⟩, hp, est, -, ⟨hPW, -⟩, -, hsm, -, ha⟩ :=

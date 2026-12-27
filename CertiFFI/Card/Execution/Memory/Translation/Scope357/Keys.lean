@@ -1,7 +1,8 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Card.Execution.Memory.Translation.Scope357.Cases
+public import IsaWitness.Release.Export.Memory.Translation.Scope357.Cases
 
+open IsaWitness.Release.Export.Memory.Translation.Scope357 (Scoped safe_call safe_cases safe_eod)
 @[expose] public noncomputable section
 open IsaWitness.ModelIface.Model
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof IsaWitness.Std.Release

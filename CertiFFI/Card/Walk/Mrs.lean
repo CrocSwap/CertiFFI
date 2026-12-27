@@ -13,6 +13,7 @@ public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.CycleHop
 public import CertiFFI.Card.Rules.Release.Export.LineCert.LdpStp
 public import CertiFFI.Card.Rules.Release.Export.LineCert.Rebuild
 
+open IsaWitness.Release.Export.Walk (Ready)
 open IsaWitness.Release.Export.SvebM1b (canon_eq_full reachFetchHyp reach_regs)
 open IsaWitness.Release.Export.Walk (AtExec)
 @[expose] public noncomputable section
@@ -98,7 +99,7 @@ theorem mrs {s : State} {pc : BitVec 64} {w : BitVec 32}
     have h := site_bti hS4 Mrs.form.seeIndex B.H reach bt
     unfold btiFault at h ⊢
     rw [ez]; exact h
-  obtain ⟨t, cyc⟩ := r.progress nr
+  obtain ⟨t, cyc⟩ := CertiFFI.Card.Walk.Ready.progress r nr
     (Step.mrsTpidr_arm I₀ rfl hS4 H w cf rt enc hb fg)
   have hend := kit_hend_of (w := w) H B.hcs B.hWR B.hRS cyc.1
   have fw := hfw_of_fetch B.hfetch

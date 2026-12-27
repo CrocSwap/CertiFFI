@@ -51,7 +51,7 @@ structure WordThere (F : VA → Prop) (k : LinuxK) (s : State) (x : VA → Bool)
 variable {F P Page : VA → Prop} {k : LinuxK} {s t : State} {place : VA → Nat}
   {w x : VA → Bool} {Table : Nat → Prop} {v p : VA} {E : Env} {pc : VA} {wd : BitVec 32}
 
-theorem Built.backed (h : Built F k s t Page place w x Table) (v : VA) : Step.FetchBacked t v :=
+theorem Built.backed (h : Built F k s t Page place w x Table) (v : VA) : IsaWitness.Release.Export.CodeFetchView.FetchBacked t v :=
   fun c cfg a ha i hi => h.tableRam _ (h.reads v c _ cfg a ha i hi)
 
 /-- The code word can be fetched in the twin. -/
@@ -97,7 +97,7 @@ theorem Built.at (h : Built (TagClosed P) k s t Page place w x Table) (e : Entry
   have cw : CodeAtPC (seeReset t) pc (img 0) (img 1) (img 2) (img 3) := by
     have := im.codeAt (k := 0) (by decide)
     simpa using this
-  have back : ∀ i < 4, Step.FetchBacked (seeReset t) (pc + BitVec.ofNat 64 i) := fun i hi => (im i hi).2.2
+  have back : ∀ i < 4, IsaWitness.Release.Export.CodeFetchView.FetchBacked (seeReset t) (pc + BitVec.ofNat 64 i) := fun i hi => (im i hi).2.2
   have rdy := prof.early.ready
   obtain ⟨c, cfg⟩ := Option.isSome_iff_exists.mp (prof.backing.cfg (seeReset t).regs._PC)
   have cs : cfgAt s s.regs._PC = some c := by
@@ -115,7 +115,7 @@ theorem Built.at (h : Built (TagClosed P) k s t Page place w x Table) (e : Entry
   obtain ⟨cls, l, i, e', k', retry, _, _⟩ := st
   have N : NextWordFacts fullInventory (seeReset t) (img 0) (img 1) (img 2) (img 3) :=
     ⟨⟨c, acc, ha, scope, oa⟩, by rw [pcT]; exact al, by rw [pcT]; exact cw, cls, l, i, e', k', retry⟩
-  have start := S3RebuildStart.start_of_entry (real := Rat) (s := t) (CertiFFI.Card.Execution.Std.Release.ChipPremises.of_regs_eq e.chip rr)
+  have start := S3RebuildStart.start_of_entry (real := Rat) (s := t) (IsaWitness.Std.Release.ChipPremises.of_regs_eq e.chip rr)
     (CertiFFI.Card.Execution.Std.Release.OsMaintainedPremises.of_regs_eq e.os rr e.run.el0 rdy.cfg.debugOff prof.backing)
     ⟨rdy.el0, rdy.aarch64, rdy.seeClean, rdy.noTx, prof.early.noReset, prof.early.legal⟩
     (by unfold CfgScope; rw [rr]; exact q.scope) (by unfold ModelEmulatorOff; rw [rr]; exact q.emulator)

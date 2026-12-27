@@ -4,6 +4,7 @@ public import CertiFFI.Card.Walk.Reg
 public import CertiFFI.Card.Rules.Release.Export.KitL1Frame
 
 /-! `ORR` and `EOR` immediate as walker steps (the twins of `LogicalImm.andImm`). -/
+open IsaWitness.Release.Export.Walk (Ready)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Walk
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.UserView IsaWitness.ModelIface.Model

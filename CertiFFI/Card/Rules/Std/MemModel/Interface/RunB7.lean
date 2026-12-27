@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import IsaWitness.Std.MemModel.Interface.RunB7
 public import CertiFFI.Card.Rules.Std.MemModel.Interface.Run
 
 /-!
@@ -45,6 +46,7 @@ at the interface level and MUST be pinned by the deployment/ledger (leaving `Scr
   applying ONLY the env writes inside `[lo, hi)`.
 -/
 
+open IsaWitness.Std.MemModel.Conformance (RealizesRunV2 RunEv)
 open IsaWitness.Std.MemModel.Conformance (HwRunTrace)
 namespace CertiFFI.Card.Rules.Std.MemModel.Conformance
 open IsaWitness.Std.MemModel IsaWitness.Std.MemModel.Conformance
@@ -73,9 +75,9 @@ between atomic steps. -/
 def boundaryOrderOutside (inSec : Nat → Prop) (R : HwRunTrace) : Rel (RunEv R)
   | .step i1 e1, .step i2 e2 =>
       i1.val < i2.val ∧
-        (RunEv.isAtomic (.step i1 e1) = true ∨ RunEv.isAtomic (.step i2 e2) = true) ∧
-        ¬ RunEv.inSeqlockCycle inSec (.step i1 e1) ∧
-        ¬ RunEv.inSeqlockCycle inSec (.step i2 e2)
+        (IsaWitness.Std.MemModel.Conformance.RunEv.isAtomic (.step i1 e1) = true ∨ IsaWitness.Std.MemModel.Conformance.RunEv.isAtomic (.step i2 e2) = true) ∧
+        ¬ _root_.CertiFFI.Card.Rules.Std.MemModel.Conformance.RunEv.inSeqlockCycle inSec (.step i1 e1) ∧
+        ¬ _root_.CertiFFI.Card.Rules.Std.MemModel.Conformance.RunEv.inSeqlockCycle inSec (.step i2 e2)
   | _, _ => False
 
 /-- Ordering-only boundary premise outside carved-out seqlock read sections (B7):
@@ -132,30 +134,6 @@ def SeqlockPassEquiv {σ : Type} (ScratchMod : σ → σ → Prop)
       ScratchMod (actualAfter R lo hi) (seqAfter R lo hi)
 
 /-! ## 2. Hardware AF (`TCR_EL1.HA`) flag-only env descriptor writes -/
-
-/-- Two bytes at byte-offset `off` within an 8-byte little-endian AArch64 translation-table
-descriptor (`SCTLR_EL1.EE = 0`, maintained by `SysOK`/`KernelMaintained`) agree on every bit
-except AP[2]/DBM (bit 7 = byte 0 bit 7) and AF (bit 10 = byte 1 bit 2). Byte-level counterpart of
-`IsaWitness.Std.Translate.FlagsOnly`. -/
-def FlagsOnlyByte (off : Nat) (b1 b2 : BitVec 8) : Prop :=
-  match off % 8 with
-  | 0 => ∀ k : Nat, k ≠ 7 → b2.toNat.testBit k = b1.toNat.testBit k
-  | 1 => ∀ k : Nat, k ≠ 2 → b2.toNat.testBit k = b1.toNat.testBit k
-  | _ => b2 = b1
-
-/-- Window-scoped flag-only env descriptor write premise: for every step `i` in `inWindow`
-(pinned by the ledger to the post-seal / card window, after `mlockall` and R1 knobs exclude
-`kcompactd`/`khugepaged`/swap-out/NUMA-hinting `PROT_NONE`), every atomic `.env` write in `R` to
-a walked descriptor address (`descAddrs p.1`, pinned to all descriptors read by the thread's
-walks) changes at most the AF (bit 10) / AP[2]-DBM (bit 7) bits relative to the pre-step memory
-`memAt endMem R i`. Pre-seal or kernel-initiated page-table mutations are outside `inWindow` or
-classified `.os`. -/
-def EnvDescFlagsOnly (endMem : HwTrace → Addr → BitVec 8) (inWindow : Nat → Prop)
-    (descAddrs : Addr → Prop) (R : HwRunTrace) : Prop :=
-  ∀ (i : Nat) (ws : List (Addr × BitVec 8)),
-    inWindow i → R.steps[i]? = some (.atomic .env ws) →
-      ∀ p ∈ ws, descAddrs p.1 →
-        FlagsOnlyByte (p.1.toNat % 8) (memAt endMem R i p.1) p.2
 
 end
 end CertiFFI.Card.Rules.Std.MemModel.Conformance

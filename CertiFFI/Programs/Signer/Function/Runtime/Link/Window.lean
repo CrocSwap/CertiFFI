@@ -13,7 +13,7 @@ set_option autoImplicit false
 open CertiFFI.Programs.Signer.Function.Card.LessThanBit
 open OSWitness.Standard.V1ProcessFrame
 open OSWitness.Standard.SealLink OSWitness.Standard.SealHardware
-open IsaWitness.Std.UserView CertiFFI.Card.Rules.Std.UserView.Abi
+open IsaWitness.Std.UserView IsaWitness.Std.UserView.Abi
 open CertiFFI.Card.OS.Standard.V1Join
 
 theorem userAll {s xs u} (el : s.regs.PSTATE.EL = 0#2) (p : Steps s xs u) :

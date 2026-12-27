@@ -6,6 +6,7 @@ public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.Callees.BumpAl
 for `lean_alloc_small_object_core(unsigned sz)` in `signer_alloc.c`, plus bridge to
 `BumpArena.allocStep` and `BumpArena.ArenaInv` (Piece 1). -/
 
+open IsaWitness.Release.Export.Walk (Ready)
 open IsaWitness.Release.Export.KitMem (Untagged)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Runtime.EntryCard.Callees

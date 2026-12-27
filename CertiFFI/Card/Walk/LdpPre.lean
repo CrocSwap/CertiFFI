@@ -5,6 +5,7 @@ import IsaWitness.Release.Export.UserSveReached
 
 /-! The cycle of a 64-bit `LDP Xt, Xt2, [Xn|SP, #imm]!`. These are the proofs of the post-index form in `KitLdpPost`,
 `CardMemArm`, `LineCert`, `Site` and `LdpPost`, with the read at the base plus the offset. -/
+open IsaWitness.Release.Export.Walk (Ready)
 open IsaWitness.Release.Export.CycleKeepsUserSplitPL (userPcall)
 open IsaWitness.Release.Export.CycleKeepsUserSplitPT (scallPT)
 open IsaWitness.Release.Export.KitLdpPost (baseVal run_baseProg)
@@ -243,7 +244,7 @@ theorem ldpPre_instr
     have hreach0 := hexec
     obtain ⟨sF, drawn, hre⟩ := hexec
     have hproj : projRegs sExec = projRegs s :=
-      CertiFFI.Card.Execution.Proof.projRegs_of_execForm hCL hS4 hP hClean hDraws H hre hform
+      IsaWitness.Release.Export.Proof.projRegs_of_execForm hCL hS4 hP hClean hDraws H hre hform
     have hend' := hend sX sExec sMid d cs hform hreach0
     obtain ⟨hcs, _, harm⟩ := hform
     have hshape := fun (d' : DecodedForm inv) (hd' : classify inv w' = some d')
@@ -1080,13 +1081,13 @@ theorem ldpPre {s : State} {pc : BitVec 64} {w : BitVec 32} {x : LdpPre.Fields}
     IsaWitness.Export.S4.s4_fetchInstr x lo hi w B.H g.bt g.sp view
   have arm := LineCert.armLdpPre (real := Rat) I₀ rfl fullInventory
     IsaWitness.Export.S4.s4_fetchInstr (fun _ _ h => h) H w g.cf x g.enc g.sf g.wb g.ov lo hi site
-  obtain ⟨t, cyc⟩ := r.progress g.nr arm
+  obtain ⟨t, cyc⟩ := CertiFFI.Card.Walk.Ready.progress r g.nr arm
   obtain ⟨_, h1, h2⟩ := Step.cycle_hops B g.av cyc
   have cfg : ∀ q, cfgAt t q = cfgAt (seeReset s) q := by
     intro q
     rw [← IsaWitness.Std.Leak.AtEL.Irq.cfgAt_seeReset t q]
     exact (h2.2 q).trans (h1.2 q)
-  have rd := r.line (site := LineCert.siteLdpPre w x lo hi) site
+  have rd := CertiFFI.Card.Walk.Ready.line r (site := LineCert.siteLdpPre w x lo hi) site
   obtain ⟨hp, hg, hsp, hf⟩ := ldpPreStepR I₀ rfl fullInventory
     (fun _ => w) (fun _ => LineCert.siteLdpPre w x lo hi)
     IsaWitness.Export.C2.cfgAtControlLocal IsaWitness.Export.S4.s4_fetchInstr

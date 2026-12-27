@@ -6,6 +6,7 @@ public import CertiFFI.Card.Interrupt.Entry.ChipReady
 
 /-! The start state with the added bytes meets every entry condition. -/
 
+open IsaWitness.Release.Export.Walk (Ready)
 @[expose] public noncomputable section
 open CertiFFI.Card.Interrupt.Entry
 

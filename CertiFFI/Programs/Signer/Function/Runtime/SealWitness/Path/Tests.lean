@@ -8,6 +8,7 @@ public import CertiFFI.Card.Rules.Release.Export.CardBranchArm
 public import CertiFFI.Card.Rules.Release.Export.KitBranchFrame
 public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.Branch
 
+open IsaWitness.Release.Export.Walk (Ready)
 open IsaWitness.Release.Export.CycleKeepsUserSplitPL (userPcall)
 open IsaWitness.Release.Export.CycleKeepsUserSplitPT (scallPT)
 open IsaWitness.Release.Export.SvebM1b (canon_eq_full)
@@ -109,7 +110,7 @@ theorem cbnz {s : State} {pc : BitVec 64} {w : BitVec 32} {x : CBNZ.Fields}
     IsaWitness.Export.S4.s4_fetchInstr H w _ CBNZ.data rfl g.cf x g.enc (cbnzSpec x)
       (btiCases_shapeG CBNZ.exec _ [] x _ rfl Rat)
     (fun f m d hr => site _ m ⟨f, d, hr⟩)
-  obtain ⟨t, cyc⟩ := r.progress g.nr arm
+  obtain ⟨t, cyc⟩ := CertiFFI.Card.Walk.Ready.progress r g.nr arm
   obtain ⟨_, h1, h2⟩ := Step.cycle_hops B g.av cyc
   have cfg : ∀ q, cfgAt t q = cfgAt (seeReset s) q := by
     intro q
@@ -174,7 +175,7 @@ theorem tbz {s : State} {pc : BitVec 64} {w : BitVec 32} {x : TBZ.Fields}
     IsaWitness.Export.S4.s4_fetchInstr H w _ TBZ.data rfl g.cf x g.enc (tbzSpec x)
       (btiCases_shapeG TBZ.exec _ [] x _ rfl Rat)
     (fun f m d hr => site _ m ⟨f, d, hr⟩)
-  obtain ⟨t, cyc⟩ := r.progress g.nr arm
+  obtain ⟨t, cyc⟩ := CertiFFI.Card.Walk.Ready.progress r g.nr arm
   obtain ⟨_, h1, h2⟩ := Step.cycle_hops B g.av cyc
   have cfg : ∀ q, cfgAt t q = cfgAt (seeReset s) q := by
     intro q

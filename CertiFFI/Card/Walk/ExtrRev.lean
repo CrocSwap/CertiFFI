@@ -4,6 +4,7 @@ public import CertiFFI.Card.Walk.Reg
 public import CertiFFI.Card.Rules.Release.Export.KitL1Frame
 
 /-! `EXTR`, `RBIT`, and `REV` (byte reversal) as walker steps. -/
+open IsaWitness.Release.Export.Walk (Ready)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Walk
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.UserView IsaWitness.ModelIface.Model

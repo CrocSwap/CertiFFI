@@ -8,7 +8,7 @@ public import CertiFFI.Card.Rules.Release.Export.S3RebuildStart
 public import CertiFFI.Card.Tests.State.CycleKeepsUserSplitPLWitness
 public import CertiFFI.Card.Rules.Release.Export.FetchUpdateView
 public import CertiFFI.Card.Rules.Release.Export.CardProgress
-public import CertiFFI.Card.Execution.Release.Export.SveObserver
+public import CertiFFI.Card.Rules.Release.Export.SveV1.V.Cycle
 public import CertiFFI.Card.Bridge.ModelIface.Step.Export.UserSvc
 public import CertiFFI.Card.Bridge.ModelIface.Step.Export.UserSyncEnd
 public import CertiFFI.Card.Bridge.ModelIface.Arch.Export.ReceiptTransport
@@ -591,7 +591,7 @@ private theorem svcWord {c : Translate.Cfg} {acc : AccessDescriptor}
   have installed := CertiFFI.Card.Rules.Release.Export.CodeFetchView.fetchWord_of_code code_stP
   rw [svc_word] at installed
   have aligned : stP.regs._PC.toNat % 4 = 0 := by rw [pc]; rfl
-  have obs := (CertiFFI.Card.Execution.Std.SveV1.observedView FH draw poll aligned).mpr installed
+  have obs := (IsaWitness.Std.SveV1.observedView FH draw poll aligned).mpr installed
   unfold IsaWitness.Std.Release.Boundary.cycleSvcWord
   rw [obs]
   rfl

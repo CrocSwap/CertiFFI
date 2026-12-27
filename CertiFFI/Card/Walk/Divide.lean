@@ -7,6 +7,7 @@ import Init.Data.Rat.Lemmas
 /-! `UDIV` and `SDIV`. The Arm model divides rational numbers and rounds towards zero. The value here is
 the division of `BitVec`, and `result_eq` proves that the two agree on every input. A division by 0 gives 0,
 and the smallest number divided by -1 gives itself: neither is an exception on Arm. -/
+open IsaWitness.Release.Export.Walk (Ready)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Walk.Divide
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.UserView IsaWitness.ModelIface.Model

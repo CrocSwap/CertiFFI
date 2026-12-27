@@ -1,10 +1,11 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Card.Execution.Defs.SvcForm
+public import IsaWitness.Release.Export.Defs.SvcForm
 public import CertiFFI.Card.Execution.Assumptions.Premises
 public import IsaWitness.Cycle.Export.InstructionFacts.Proof.User.SvcDecoded
 public import CertiFFI.Card.Execution.Proof.PremisesApi
 
+open IsaWitness.Release.Export.Proof.Entry (svcForm)
 @[expose] public noncomputable section
 open Sail Sail.ConcurrencyInterfaceV1 ArmFull ArmFull.Functions
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof

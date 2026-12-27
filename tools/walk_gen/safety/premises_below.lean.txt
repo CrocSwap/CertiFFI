@@ -20,3 +20,14 @@ structure Start (real : Type) [SailReal real] (inv : InventoryWitnesses) (s : St
   hfetch : __FetchInstr (seeReset s).regs._PC (seeReset s) = .ok (.__A64, w) sF
   hK : CycleReadyKept (seeReset s)
   hP : userP (seeReset s)
+
+-- IsaWitness/Release/Export/Walk/Ready.lean
+structure Ready (s : State) (pc : BitVec 64) (w : BitVec 32) : Prop where
+  atPC : s.regs._PC = pc
+  el : s.regs.PSTATE.EL = 0#2
+  quiet : QuietPend s.regs
+  next : Register.BTypeNext.get (seeReset s).regs = 0#2
+  aligned : pc.toNat % 4 = 0
+  code : ∃ b0 b1 b2 b3, codeWord b0 b1 b2 b3 = w ∧ CodeAtPC (seeReset s) pc b0 b1 b2 b3
+  backed : ∀ i < 4, FetchBacked (seeReset s) (pc + BitVec.ofNat 64 i)
+  start : ∃ c acc f, IsaWitness.Release.Export.S3Rebuild.Start Rat fullInventory s c acc w f

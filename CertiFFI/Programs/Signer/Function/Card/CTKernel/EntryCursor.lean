@@ -5,6 +5,7 @@ public import CertiFFI.Card.Walk.ByteBudget
 public import CertiFFI.Card.Walk.DirectReady
 import CertiFFI.Card.Bridge.Release.Export.UserSveReached
 
+open IsaWitness.Release.Export.Walk (Ready)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.Card.CTKernel
 open CertiFFI.Card.Interrupt.Entry

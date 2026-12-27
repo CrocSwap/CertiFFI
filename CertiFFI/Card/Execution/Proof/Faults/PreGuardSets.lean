@@ -3,6 +3,7 @@ module
 public import CertiFFI.Card.Execution.Proof.Faults.ErrorOrderAuto
 public import IsaWitness.Cycle.Export.InstructionFacts.Proof.User.Faults.ErrorCallsDefs
 
+open IsaWitness.Release.Export.Proof.Faults (prog_errorQuiet_sets)
 @[expose] public noncomputable section
 
 /-! # User Lane L5B (`M3`): `PreGuardSets` — `ExecInvP` + `ErrorCalls` + `ErrorOrder` bridge -/

@@ -1,9 +1,10 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import IsaWitness.Release.Export.Observed.Address
-public import CertiFFI.Card.Execution.Release.Export.SveChangedFar
+public import IsaWitness.Release.Export.SveChangedFar
 public import IsaWitness.Release.Export.UserSveFar
-open CertiFFI.Card.Execution.Std.SveV1
+open IsaWitness.Std.SveV1 (changedFar)
+open IsaWitness.Std.SveV1
 open Sail Sail.ConcurrencyInterfaceV1 ArmFull ArmFull.Functions
 open IsaWitness.Std IsaWitness.Std.UserView IsaWitness.Std.SveV1
 open IsaWitness.Std.Exception IsaWitness.Std.Regime IsaWitness.Chip IsaWitness.Chip.GB10

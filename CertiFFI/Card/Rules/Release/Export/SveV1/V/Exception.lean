@@ -1,15 +1,16 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import IsaWitness.Release.Export.SveV1.V.Exception
 public import CertiFFI.Card.Rules.Release.Export.SveV1.V.ByteSites
 public import IsaWitness.Release.Export.SveV1.Libc
 public import CertiFFI.Card.Rules.Release.Export.SveV1.V.Sites
 public import CertiFFI.Card.Rules.Release.Export.SveV1.V.Fault
 public import CertiFFI.Card.Rules.Release.Export.SveV1.V.EndFlags
-public import CertiFFI.Card.Execution.Release.Export.SveCycleFacts
+public import IsaWitness.Release.Export.SveCycleFacts
 public import IsaWitness.Release.Export.UserSveInterrupt
-public import CertiFFI.Card.Execution.Release.Export.SvePreempt
+public import IsaWitness.Release.Export.SvePreempt
 public import IsaWitness.Release.Export.UserSveReached
-public import CertiFFI.Card.Execution.Release.Export.SveRegisterCycleLog
+public import IsaWitness.Release.Export.SveRegisterCycleLog
 import IsaWitness.Release.Export.SveV1.Step
 import IsaWitness.ModelIface.Step.Export.S3MemHelpers
 import IsaWitness.ModelIface.Arch.Export.S3Straddle
@@ -35,8 +36,9 @@ import IsaWitness.ModelIface.Step.Export.InstructionFacts.Proof.SveV1.C.Fetch
 import IsaWitness.ModelIface.Step.Export.InstructionFacts.Proof.SveV1.C.Retire
 import IsaWitness.Release.Export.UserSveMatched
 
+open IsaWitness.Std.SveV1 (selectedException takenIdle undefinedSaved)
 public section
-open CertiFFI.Card.Execution.Std.SveV1
+open IsaWitness.Std.SveV1
 open CertiFFI.Card.Rules.Std.SveV1
 open IsaWitness.Std
 open IsaWitness.Std.SveV1
@@ -50,32 +52,6 @@ attribute [local instance] stepSupplier
 
 variable {real : Type} [SailReal real] {s t : State}
   {c : Translate.Cfg} {acc : AccessDescriptor} {w : BitVec 32} {k : DeltaKey}
-
-theorem selectedException (H : FetchHyp s c acc) (matched : MatchesChipFull gb10 s.regs)
-    (hit : w &&& k.desc.mask = k.desc.value)
-    (ok : (__TopLevel (real := real) () : SailM Unit) s = .ok () t)
-    (obs : cycleA64Word s = some w) (above : t.regs.PSTATE.EL ≠ EL0) :
-    ∃ drawn f x z, ReachExec s f x drawn w ∧
-      (((__DecodeExecute (real := real) .__A64 w : SailM Unit) x =
-        .error (.User (.Error_Undefined ())) z ∧ execHandler drawn.1 drawn.2
-          (.Error_Undefined ()) z = .error (.User (.Error_ExceptionTaken ())) t) ∨
-       ((__DecodeExecute (real := real) .__A64 w : SailM Unit) x =
-        .error (.User (.Error_ExceptionTaken ())) z ∧ userEnd z = .ok () t)) := by
-  obtain ⟨drawn, f, x, reach⟩ := observedReach H obs
-  obtain ⟨post, _⟩ := selectedAtReach (real := real) H matched reach hit
-  obtain ⟨phase, cfg⟩ := reachedPhase H reach
-  obtain ⟨y, _, result, iff⟩ := releaseSuffix drawn phase cfg post
-  have top := topOfOutcome reach H.ready.cfg.debugOff result
-  rw [ok] at top
-  cases top
-  rcases result with ⟨a, _, run, _⟩ | ⟨ex, z, err, rest⟩
-  · exact (above (iff.mpr ⟨a, run⟩)).elim
-  refine ⟨drawn, f, x, z, reach, ?_⟩
-  rcases rest with ⟨taken, done⟩ | ⟨rfl, handler⟩
-  · have eq : ex = .Error_ExceptionTaken () := by cases ex <;> first | rfl | cases taken
-    subst ex
-    exact .inr ⟨err, done⟩
-  · exact .inl ⟨err, handler⟩
 
 theorem siteException (H : FetchHyp s c acc) (matched : MatchesChipFull gb10 s.regs)
     (site : CertiFFI.Card.Rules.Std.SveV1.Libc.OperandSite w k)

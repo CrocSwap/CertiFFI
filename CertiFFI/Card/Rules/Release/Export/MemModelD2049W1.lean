@@ -23,7 +23,7 @@ rows not yet done (`sameLoc_loc`, `ConcurrencyWitness.rmw_src`, the seqlock `ran
 -/
 open CertiFFI.Card.Rules.Std.MemModel
 open CertiFFI.Card.Rules.Std.MemModel.Conformance
-open CertiFFI.Card.Rules.Std.MemModel.Conformance.RunEv
+open IsaWitness.Std.MemModel.Conformance.RunEv
 namespace CertiFFI.Card.Rules.Release.Export.MemModelD2049W1
 set_option autoImplicit false
 open IsaWitness.Std.MemModel
@@ -61,7 +61,7 @@ theorem conc_trans_ord : ∃ r, Included r ord :=
   ⟨rUnion ex.po ex.rf, fun a b h => h.elim (po_ord a b) (rf_ord a b)⟩
 /-- Two distinct events of the `SWPA` cycle (step 0). -/
 theorem conc_lift_step : ∃ (rel : ∀ tr : Conformance.HwTrace, Rel tr.carrier)
-    (a b : Conformance.RunEv T), Conformance.liftCycleRel T rel a b :=
+    (a b : IsaWitness.Std.MemModel.Conformance.RunEv T), IsaWitness.Std.MemModel.Conformance.liftCycleRel T rel a b :=
   ⟨fun _ _ _ => True, ev0r, ev0w, by
     first | trivial | decide | simp [Conformance.liftCycleRel, Conformance.stepCycleRel]⟩
 /-- `transGen_head` at the execution's `po`, as `no_hb_from_ev2` uses it on `hb`. -/
@@ -100,7 +100,7 @@ theorem seq_trans_ord : ∃ r, Included r ord :=
 /-- Every cycle of the seqlock run has one memory event, so `liftCycleRelB` relates an event only
 to itself there; the witness is that pair (burn-5 C2: no `a ≠ b` exists in this run). -/
 theorem seq_lift_rank : ∃ (rel : ∀ tr : Conformance.HwTrace, Rel tr.carrier) (a b : E),
-    Conformance.liftCycleRelB T B rel a b :=
+    IsaWitness.Std.MemModel.Conformance.liftCycleRelB T B rel a b :=
   ⟨fun _ _ _ => True, m3, m3, by
     first
     | trivial

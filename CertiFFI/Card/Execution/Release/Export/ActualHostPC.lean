@@ -2,12 +2,14 @@
 module
 public import CertiFFI.Card.Execution.Assumptions.Premises
 public import CertiFFI.Card.Execution.Release.Export.EntryHostCycle
-public import CertiFFI.Card.Execution.Release.Export.HostReceipt
+public import IsaWitness.Release.Export.HostReceipt
 public import IsaWitness.Cycle.Export.UserCycleParts
+open IsaWitness.Release.Export.Host (HostExit hostProgram)
+open IsaWitness.Release.Export.Proof.Entry (svcForm)
 open IsaWitness
 open CertiFFI.Card.Execution.Assumptions
 open IsaWitness.Release.Export.FormInventory
-open IsaWitness.Forms.Impl IsaWitness.Release.Export.FormInventory CertiFFI.Card.Execution.Release.Export.Retry
+open IsaWitness.Forms.Impl IsaWitness.Release.Export.FormInventory IsaWitness.Release.Export.Retry
 open IsaWitness.ModelIface.Step.Export.UserSvcObserver
 public noncomputable section
 open IsaWitness.ModelIface.Model

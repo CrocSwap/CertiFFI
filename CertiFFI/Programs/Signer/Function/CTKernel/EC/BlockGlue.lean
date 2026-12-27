@@ -21,6 +21,7 @@ callee contracts (`FeCallees`, `GejCmovCalleeContract`, etc.):
    `gejMemAt_of_atState`, and `patch` readback helpers.
 -/
 
+open IsaWitness.Release.Export.Walk (Ready)
 open IsaWitness.Release.Export.CycleKeepsUserSplitPL (userPcall)
 open IsaWitness.Release.Export.CycleKeepsUserSplitPT (scallPT)
 open IsaWitness.Release.Export.KitMem (Untagged)

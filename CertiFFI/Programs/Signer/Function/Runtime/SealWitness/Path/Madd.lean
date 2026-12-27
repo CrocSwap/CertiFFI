@@ -3,6 +3,7 @@ module
 public import CertiFFI.Programs.Signer.Function.Runtime.SealWitness.Path.Reg
 public import CertiFFI.Card.Rules.Release.Export.KitL1Frame
 public import CertiFFI.Card.Rules.Release.Export.SvebCardKit
+open IsaWitness.Release.Export.Walk (Ready)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Runtime.SealWitness.Path
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.UserView IsaWitness.ModelIface.Model

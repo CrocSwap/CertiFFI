@@ -13,9 +13,10 @@ holds, every A64 fetch at the PC `start + 4k` returns `words k` (`fetch_of_view`
 conjunct of `Ready k u`). The fetch scope `FetchScopeF u` (EL0, AArch64, PC aligned, no single
 step, the fetch descriptor in scope) is a hypothesis: it belongs to the S3 bundle.
 -/
+open IsaWitness.Std.UserView.Abi (CodeAt)
 open IsaWitness.Std.UserView.Abi (Image)
 @[expose] public section
-open CertiFFI.Card.Rules.Std.UserView.Abi
+open IsaWitness.Std.UserView.Abi
 open IsaWitness.Std IsaWitness.Std.UserView IsaWitness.Std.UserView.Abi
 open IsaWitness.Release.Export.CodeFetchView CertiFFI.Card.Rules.Release.Export.CodeFetchView CertiFFI.Card.Rules.Release.Export.SvebAbiView
 

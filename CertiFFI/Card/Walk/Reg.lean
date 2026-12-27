@@ -5,6 +5,7 @@ public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.Reg
 public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.Bytes
 public import CertiFFI.Card.Rules.Release.Export.KitL1Frame
 
+open IsaWitness.Release.Export.Walk (Ready)
 open IsaWitness.Release.Export.CycleKeepsUserSplitPL (userPcall)
 open IsaWitness.Release.Export.CycleKeepsUserSplitPT (scallPT)
 open IsaWitness.Release.Export.SvebM1b (canon_eq_full)
@@ -121,13 +122,13 @@ theorem regForm {s : State} {pc : BitVec 64} {w : BitVec 32} (r : Ready s pc w)
   have arm := CardRegArm.regArm (real := Rat) I₀ rfl (fun _ _ h => h)
     f D hdata (seeReset s) w hcf see ks sites Wr fp x hx hprog (fun r => (hW r).2.2)
     (fun f m d hr => site see m ⟨f, d, hr⟩) IsaWitness.Export.S4.s4_fetchInstr H
-  obtain ⟨t, cyc⟩ := r.progress g.nr arm
+  obtain ⟨t, cyc⟩ := CertiFFI.Card.Walk.Ready.progress r g.nr arm
   obtain ⟨_, h1, h2⟩ := Step.cycle_hops B g.av cyc
   have cfg : ∀ q, cfgAt t q = cfgAt (seeReset s) q := by
     intro q
     rw [← IsaWitness.Std.Leak.AtEL.Irq.cfgAt_seeReset t q]
     exact (h2.2 q).trans (h1.2 q)
-  have rd := r.line (site := LineCert.siteReg w) site
+  have rd := CertiFFI.Card.Walk.Ready.line r (site := LineCert.siteReg w) site
   have out := Step.nzcvStep I₀ rfl fullInventory (fun _ => w) (fun _ => LineCert.siteReg w)
     IsaWitness.Export.C2.cfgAtControlLocal IsaWitness.Export.S4.s4_fetchInstr
     ⟨IsaWitness.Export.CallNoSee.primNoSee_call

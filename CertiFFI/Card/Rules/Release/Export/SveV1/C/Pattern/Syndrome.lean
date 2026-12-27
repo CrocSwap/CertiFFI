@@ -4,9 +4,11 @@ public import CertiFFI.Card.Rules.Release.Export.SveV1.C.Pattern.Memory
 public import IsaWitness.ModelIface.Step.Export.SveV1.M
 import IsaWitness.Release.Export.SveV1.Step
 
+open IsaWitness.Std.SveV1 (reachUpdate selectedException takenIdle)
+open IsaWitness.Std.SveV1.Pattern (takenAt undefinedMemory)
 public section
-open CertiFFI.Card.Execution.Assumptions
-open CertiFFI.Card.Execution.Std.SveV1
+open IsaWitness.Release.Export.Assumptions
+open IsaWitness.Std.SveV1
 open CertiFFI.Card.Rules.Std.SveV1
 open IsaWitness.Std
 open IsaWitness.Std.SveV1 IsaWitness.Std.SveV1.Pattern

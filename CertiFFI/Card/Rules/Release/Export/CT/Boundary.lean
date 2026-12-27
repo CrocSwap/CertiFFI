@@ -4,7 +4,7 @@ public import CertiFFI.Card.Rules.Release.Interface.CT.Boundary
 public import CertiFFI.Card.Execution.Proof.Entry.SvcHost
 public import CertiFFI.Card.Execution.Proof.Entry.SvcNoRetry
 public import CertiFFI.Card.Execution.Proof.Entry.EntryHostCycle
-public import CertiFFI.Card.Execution.Proof.Entry.ResetRun
+public import IsaWitness.Release.Export.Proof.Entry.ResetRunFacts
 
 public noncomputable section
 open CertiFFI.Card.Rules.Release.CT.Layout

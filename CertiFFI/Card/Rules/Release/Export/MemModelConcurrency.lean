@@ -5,6 +5,8 @@ public import IsaWitness.Release.Export.MemModelC2
 public import IsaWitness.Std.MemModel.Export.InstructionData.DRFSC
 public import IsaWitness.Std.MemModel.Export.InstructionData.SinglePE
 public import CertiFFI.Card.Rules.Std.MemModel.Export.Concurrency
+open IsaWitness.Std.MemModel.Bridge (agentTid_step_isSome fromRunEv fromRunEv_injective mt_Exp mt_extRel_of_agent mt_notTag mt_ob_of_ca mt_ob_of_rf mtxLift mtxLift_realizes poMT_imp poMT_of runEv_R_iff runEv_locRel_iff shadow_R_iff shadow_locRel_iff stShadow_realizes)
+open IsaWitness.Std.MemModel.Conformance.RunEv (init step)
 open IsaWitness.Release.Export.MemModelRunB (SailRunB)
 open IsaWitness.Std.MemModel.Bridge (RunTrace)
 public section
@@ -34,11 +36,11 @@ open CertiFFI.Card.Rules.Release.Export.MemModelRunB
 open IsaWitness.Release.Export.MemModelRunB.SailRunB
 open IsaWitness.Release.Export.MemModelRunB.SailStepB
 open CertiFFI.Card.Rules.Release.Export.MemModelRunMT
-open CertiFFI.Card.Rules.Std.MemModel.Atomic
+open IsaWitness.Std.MemModel.Atomic
 open CertiFFI.Card.Rules.Std.MemModel.Bridge
 open IsaWitness.Std.MemModel.Bridge.RunTrace
 open CertiFFI.Card.Rules.Std.MemModel.Conformance
-open CertiFFI.Card.Rules.Std.MemModel.Conformance.RunEv
+open IsaWitness.Std.MemModel.Conformance.RunEv
 namespace CertiFFI.Card.Rules.Release.Export.MemModelConcurrency
 set_option autoImplicit false
 open IsaWitness.Std.MemModel IsaWitness.Std.MemModel.Bridge IsaWitness.Std.MemModel.Bridge.Thread
@@ -48,17 +50,17 @@ section
 variable {R : RunTrace} {thr : Nat → Nat}
 
 /-- **C3.1**: every N-thread realisation of a bridge run is a multi-PE EL0 execution. -/
-theorem runMT_multiPE {v : Variant} (ex : CandidateExec (Conformance.RunEv R.toIface))
-    (hr : Conformance.RealizesRunMT v R.toIface thr ex) : DRFSC.MultiPEExec v ex := by
+theorem runMT_multiPE {v : Variant} (ex : CandidateExec (IsaWitness.Std.MemModel.Conformance.RunEv R.toIface))
+    (hr : IsaWitness.Std.MemModel.Conformance.RealizesRunMT v R.toIface thr ex) : DRFSC.MultiPEExec v ex := by
   have hrS := stShadow_realizes hr
   have hev := hr.1
   have hpo := hr.2.1
-  have htid : ∀ e, (ex.ev e).tid = Conformance.RunEv.agentTid thr e := fun e => by rw [hev]; rfl
+  have htid : ∀ e, (ex.ev e).tid = IsaWitness.Std.MemModel.Conformance.RunEv.agentTid thr e := fun e => by rw [hev]; rfl
   have hstep_of_some : ∀ e, (ex.ev e).tid.isSome = true →
       ∃ j, fromRunEv R e = .inl j := by
     intro e h
     cases e with
-    | init _ => rw [htid] at h; simp [Conformance.RunEv.agentTid] at h
+    | init _ => rw [htid] at h; simp [IsaWitness.Std.MemModel.Conformance.RunEv.agentTid] at h
     | step i x => exact ⟨_, rfl⟩
   refine
     { po_int := ?_, po_irrefl := ?_, po_trans := ?_, po_total_int := ?_, init_co_min := ?_,
@@ -84,7 +86,7 @@ theorem runMT_multiPE {v : Variant} (ex : CandidateExec (Conformance.RunEv R.toI
     exact poMT_of (hag1.trans hag2) ha hc (Nat.lt_trans hlt1 hlt2)
   · intro a b hint _ _ _ _ hne
     rw [hpo]
-    have hag : Conformance.RunEv.agentTid thr a = Conformance.RunEv.agentTid thr b := by
+    have hag : IsaWitness.Std.MemModel.Conformance.RunEv.agentTid thr a = IsaWitness.Std.MemModel.Conformance.RunEv.agentTid thr b := by
       rw [← htid, ← htid]; exact hint.2
     obtain ⟨j1, ha⟩ := hstep_of_some a hint.1
     obtain ⟨j2, hb⟩ := hstep_of_some b (hint.2 ▸ hint.1)
@@ -109,8 +111,8 @@ theorem runMT_multiPE {v : Variant} (ex : CandidateExec (Conformance.RunEv R.toI
     exact h1.trans h2
 
 /-- `MultiPEExec` for run executions with run-level exclusive pairs. -/
-theorem runMTX_multiPE {v : Variant} (ex : CandidateExec (Conformance.RunEv R.toIface))
-    (hX : Conformance.RealizesRunMTX v R.toIface thr ex) : DRFSC.MultiPEExec v ex :=
+theorem runMTX_multiPE {v : Variant} (ex : CandidateExec (IsaWitness.Std.MemModel.Conformance.RunEv R.toIface))
+    (hX : IsaWitness.Std.MemModel.Conformance.RealizesRunMTX v R.toIface thr ex) : DRFSC.MultiPEExec v ex :=
   have h := runMT_multiPE (mtxLift R ex) (mtxLift_realizes hX)
   { po_int := h.po_int, po_irrefl := h.po_irrefl, po_trans := h.po_trans,
     po_total_int := h.po_total_int, init_co_min := h.init_co_min, read_pe := h.read_pe,
@@ -127,29 +129,29 @@ effect of such a store on the local monitor is IMPLEMENTATION DEFINED.
 CONDITIONAL (burn-5 r1 H4): `RealizesRunMTX` puts run-level LDXR/STXR pairs into `rmw`, so a
 hardware execution satisfies `Cat.Consistent` with those edges only if a failed store-exclusive
 logs no write: the named OPEN obligation `Bridge.StxrFailPathNoExplicitWrite`. -/
-theorem lxsx_run_atomic {v : Variant} (ex : CandidateExec (Conformance.RunEv R.toIface))
-    (hX : Conformance.RealizesRunMTX v R.toIface thr ex) (hc : Cat.Consistent v ex)
-    {r w : Conformance.RunEv R.toIface} (hp : Conformance.runLxsxMT R.toIface thr r w)
-    (hnone : Conformance.NoPoInterveningWrite v ex r w)
-    {w0 : Conformance.RunEv R.toIface} (hrf : ex.rf w0 r) :
+theorem lxsx_run_atomic {v : Variant} (ex : CandidateExec (IsaWitness.Std.MemModel.Conformance.RunEv R.toIface))
+    (hX : IsaWitness.Std.MemModel.Conformance.RealizesRunMTX v R.toIface thr ex) (hc : Cat.Consistent v ex)
+    {r w : IsaWitness.Std.MemModel.Conformance.RunEv R.toIface} (hp : IsaWitness.Std.MemModel.Conformance.runLxsxMT R.toIface thr r w)
+    (hnone : IsaWitness.Std.MemModel.Conformance.NoPoInterveningWrite v ex r w)
+    {w0 : IsaWitness.Std.MemModel.Conformance.RunEv R.toIface} (hrf : ex.rf w0 r) :
     ex.co w0 w ∧ ∀ w', ex.co w0 w' → ¬ ex.co w' w := by
   have hrmw : ex.rmw r w := by rw [hX.2.2.1]; exact .inr hp
-  exact Atomic.rmw_reads_co_pred (runMTX_multiPE ex hX) hX.2.2.2.2.2.2.2.2.2.2.2.2 hc hrmw
+  exact IsaWitness.Std.MemModel.Atomic.rmw_reads_co_pred (runMTX_multiPE ex hX) hX.2.2.2.2.2.2.2.2.2.2.2.2 hc hrmw
     hnone hrf
 
 /-- **C3.2**: DRF-SC for N-thread run executions. -/
-theorem drf_sc_run {v : Variant} (ex : CandidateExec (Conformance.RunEv R.toIface))
-    (hr : Conformance.RealizesRunMT v R.toIface thr ex) (hc : Cat.Consistent v ex)
+theorem drf_sc_run {v : Variant} (ex : CandidateExec (IsaWitness.Std.MemModel.Conformance.RunEv R.toIface))
+    (hr : IsaWitness.Std.MemModel.Conformance.RealizesRunMT v R.toIface thr ex) (hc : Cat.Consistent v ex)
     (hdrf : DRFSC.DataRaceFree v ex) : DRFSC.SequentiallyConsistent ex :=
   DRFSC.drf_sc v ex (runMT_multiPE ex hr) hr.2.2.2.2.2.2.2.2.2.2.2.2 hc hdrf
 
 /-- **C3.3**: data-race freedom plus a step order compatible with happens-before gives the C1
 bridge's ordering fact, so `obs_chain_cycle_MT` applies under the weak premise alone. -/
-theorem crossAgentForward_of_drf {v : Variant} (ex : CandidateExec (Conformance.RunEv R.toIface))
-    (hr : Conformance.RealizesRunMT v R.toIface thr ex) (hc : Cat.Consistent v ex)
+theorem crossAgentForward_of_drf {v : Variant} (ex : CandidateExec (IsaWitness.Std.MemModel.Conformance.RunEv R.toIface))
+    (hr : IsaWitness.Std.MemModel.Conformance.RealizesRunMT v R.toIface thr ex) (hc : Cat.Consistent v ex)
     (hdrf : DRFSC.DataRaceFree v ex)
-    (hcompat : Conformance.StepForward R.toIface (DRFSC.hb ex)) :
-    Conformance.CrossAgentForward R.toIface thr ex := by
+    (hcompat : IsaWitness.Std.MemModel.Conformance.StepForward R.toIface (DRFSC.hb ex)) :
+    IsaWitness.Std.MemModel.Conformance.CrossAgentForward R.toIface thr ex := by
   intro i j a b hrel hne
   obtain ⟨_, hrel⟩ := hrel
   have hsc : DRFSC.scStep ex (.step i a) (.step j b) := by
@@ -164,15 +166,15 @@ theorem crossAgentForward_of_drf {v : Variant} (ex : CandidateExec (Conformance.
     have h : (ex.ev (.step i a)).tid = none := hinit
     rw [hr.1] at h
     have := agentTid_step_isSome (thr := thr) i a
-    simp_all [Conformance.runBaseEvMT]
+    simp_all [IsaWitness.Std.MemModel.Conformance.runBaseEvMT]
   · exact hcompat i j a b hhb hne
 
 /-- **C3 local DRF on runs**: on any event set `P` free of data races, every `rf`, `co` and `fr`
 edge between `P`-events of an N-thread run execution is in happens-before (with initial writes
 first). Races outside `P` (e.g. a seqlock's data region) do not affect `P`. -/
-theorem local_drf_run {v : Variant} (ex : CandidateExec (Conformance.RunEv R.toIface))
-    (hr : Conformance.RealizesRunMT v R.toIface thr ex) (hc : Cat.Consistent v ex)
-    {P : Conformance.RunEv R.toIface → Prop} (hdrf : DRFSC.DataRaceFreeAt v ex P) :
+theorem local_drf_run {v : Variant} (ex : CandidateExec (IsaWitness.Std.MemModel.Conformance.RunEv R.toIface))
+    (hr : IsaWitness.Std.MemModel.Conformance.RealizesRunMT v R.toIface thr ex) (hc : Cat.Consistent v ex)
+    {P : IsaWitness.Std.MemModel.Conformance.RunEv R.toIface → Prop} (hdrf : DRFSC.DataRaceFreeAt v ex P) :
     (∀ w r, P w → P r → ex.rf w r → DRFSC.hbInit ex w r) ∧
     (∀ w₁ w₂, P w₁ → P w₂ → ex.co w₁ w₂ → DRFSC.hbInit ex w₁ w₂) ∧
     (∀ r w, P r → P w → ex.fr r w → DRFSC.hbInit ex r w) :=
@@ -185,15 +187,15 @@ when (i) the atomic OS/environment steps are boundary-ordered with every other s
 step order is compatible with happens-before. User threads are not boundary-ordered with each
 other, so weak user-thread outcomes are not excluded by a premise. -/
 theorem crossAgentForward_of_atomic_drf {v : Variant}
-    (ex : CandidateExec (Conformance.RunEv R.toIface))
-    (hr : Conformance.RealizesRunMT v R.toIface thr ex) (hc : Cat.Consistent v ex)
-    (hba : Conformance.BlocksAtAtomicMT v R.toIface ex)
-    (hdrf : DRFSC.DataRaceFreeAt v ex Conformance.RunEv.IsUser)
-    (hcompat : Conformance.StepForward R.toIface (DRFSC.hb ex)) :
-    Conformance.CrossAgentForward R.toIface thr ex := by
+    (ex : CandidateExec (IsaWitness.Std.MemModel.Conformance.RunEv R.toIface))
+    (hr : IsaWitness.Std.MemModel.Conformance.RealizesRunMT v R.toIface thr ex) (hc : Cat.Consistent v ex)
+    (hba : IsaWitness.Std.MemModel.Conformance.BlocksAtAtomicMT v R.toIface ex)
+    (hdrf : DRFSC.DataRaceFreeAt v ex IsaWitness.Std.MemModel.Conformance.RunEv.IsUser)
+    (hcompat : IsaWitness.Std.MemModel.Conformance.StepForward R.toIface (DRFSC.hb ex)) :
+    IsaWitness.Std.MemModel.Conformance.CrossAgentForward R.toIface thr ex := by
   intro i j a b hrel hne
   obtain ⟨hag, hrel⟩ := hrel
-  by_cases hu : Conformance.RunEv.IsUser (.step i a) ∧ Conformance.RunEv.IsUser (.step j b)
+  by_cases hu : IsaWitness.Std.MemModel.Conformance.RunEv.IsUser (.step i a) ∧ IsaWitness.Std.MemModel.Conformance.RunEv.IsUser (.step j b)
   · obtain ⟨hrfh, hcoh, hfrh⟩ := local_drf_run ex hr hc hdrf
     have hhb : DRFSC.hbInit ex (.step i a) (.step j b) := by
       rcases hrel with h | h | h
@@ -205,7 +207,7 @@ theorem crossAgentForward_of_atomic_drf {v : Variant}
       have h : (ex.ev (.step i a)).tid = none := hinit
       rw [hr.1] at h
       have := agentTid_step_isSome (thr := thr) i a
-      simp_all [Conformance.runBaseEvMT]
+      simp_all [IsaWitness.Std.MemModel.Conformance.runBaseEvMT]
     · exact hcompat i j a b hhb hne
   · rcases Nat.lt_or_ge i.val j.val with h | h
     · exact h
@@ -213,9 +215,9 @@ theorem crossAgentForward_of_atomic_drf {v : Variant}
       have hji : j.val < i.val := by
         have : i.val ≠ j.val := fun e => hne (Fin.ext e)
         omega
-      have hbd : Conformance.atomicBoundaryOrderMT R.toIface (.step j b) (.step i a) := by
+      have hbd : IsaWitness.Std.MemModel.Conformance.atomicBoundaryOrderMT R.toIface (.step j b) (.step i a) := by
         refine ⟨hji, ?_⟩
-        by_cases h1 : Conformance.RunEv.IsUser (.step i a)
+        by_cases h1 : IsaWitness.Std.MemModel.Conformance.RunEv.IsUser (.step i a)
         · exact .inl (fun h2 => hu ⟨h1, h2⟩)
         · exact .inr h1
       have hext := mt_extRel_of_agent hr hag
@@ -239,13 +241,13 @@ location a thread later accesses. Use `seqAArch64_memory_of_run_weak` for such r
 theorem seqAArch64_memory_of_run_DRF {real : Type} [Sail.SailReal real] (C : ChipMemConfig)
     (ExecutesRun : SailRunB → (Nat → Nat) → Prop)
     (StepOK : IsaWitness.Std.MemModel.Conformance.HwRunTrace → Nat → Prop)
-    (hC2 : Conformance.ConformsRunMT C (RunOfMT ExecutesRun))
+    (hC2 : IsaWitness.Std.MemModel.Conformance.ConformsRunMT C (RunOfMT ExecutesRun))
     (hdrf : ∀ R thr, ExecutesRun R thr →
-      ∀ ex : CandidateExec (Conformance.RunEv R.toBridge.toIface),
-        Conformance.RealizesRunMT C.variant R.toBridge.toIface thr ex →
+      ∀ ex : CandidateExec (IsaWitness.Std.MemModel.Conformance.RunEv R.toBridge.toIface),
+        IsaWitness.Std.MemModel.Conformance.RealizesRunMT C.variant R.toBridge.toIface thr ex →
         Cat.Consistent C.variant ex →
           DRFSC.DataRaceFree C.variant ex ∧
-            Conformance.StepForward R.toBridge.toIface (DRFSC.hb ex))
+            IsaWitness.Std.MemModel.Conformance.StepForward R.toBridge.toIface (DRFSC.hb ex))
     (hlog : ∀ R thr, ExecutesRun R thr → ∀ (i : Nat) x s0 m',
       R.steps[i]? = some (IsaWitness.Release.Export.MemModelRunB.SailStepB.cycle x s0 m') →
       newEvents {s0 with mem := m'}
@@ -260,7 +262,7 @@ theorem seqAArch64_memory_of_run_DRF {real : Type} [Sail.SailReal real] (C : Chi
       ∀ e ∈ x.log, Thread.Covered Thread.armCls e)
     (hrange : ∀ R thr, ExecutesRun R thr → ∀ (i : Nat) x s0 m',
       R.steps[i]? = some (IsaWitness.Release.Export.MemModelRunB.SailStepB.cycle x s0 m') → ∀ e ∈ x.log, Thread.InRange e)
-    (hos : Conformance.OSAtomicObligation (RunOfMTRun ExecutesRun) StepOK) :
+    (hos : IsaWitness.Std.MemModel.Conformance.OSAtomicObligation (RunOfMTRun ExecutesRun) StepOK) :
     ∀ R thr, ExecutesRun R thr → SeqRunMemB (real := real) StepOK R := by
   refine seqRunMemB_of_crossAgentForward C.variant ExecutesRun StepOK ?_ hlog hobs hside hcov
     hrange hos
@@ -283,13 +285,13 @@ carry for a per-thread reading (burn-5 r1 H5). -/
 theorem seqAArch64_memory_of_run_weak {real : Type} [Sail.SailReal real] (C : ChipMemConfig)
     (ExecutesRun : SailRunB → (Nat → Nat) → Prop)
     (StepOK : IsaWitness.Std.MemModel.Conformance.HwRunTrace → Nat → Prop)
-    (hC2 : Conformance.ConformsRunMTA C (RunOfMT ExecutesRun))
+    (hC2 : IsaWitness.Std.MemModel.Conformance.ConformsRunMTA C (RunOfMT ExecutesRun))
     (hdrf : ∀ R thr, ExecutesRun R thr →
-      ∀ ex : CandidateExec (Conformance.RunEv R.toBridge.toIface),
-        Conformance.RealizesRunMT C.variant R.toBridge.toIface thr ex →
-        Cat.Consistent C.variant ex → Conformance.BlocksAtAtomicMT C.variant R.toBridge.toIface ex →
-          DRFSC.DataRaceFreeAt C.variant ex Conformance.RunEv.IsUser ∧
-            Conformance.StepForward R.toBridge.toIface (DRFSC.hb ex))
+      ∀ ex : CandidateExec (IsaWitness.Std.MemModel.Conformance.RunEv R.toBridge.toIface),
+        IsaWitness.Std.MemModel.Conformance.RealizesRunMT C.variant R.toBridge.toIface thr ex →
+        Cat.Consistent C.variant ex → IsaWitness.Std.MemModel.Conformance.BlocksAtAtomicMT C.variant R.toBridge.toIface ex →
+          DRFSC.DataRaceFreeAt C.variant ex IsaWitness.Std.MemModel.Conformance.RunEv.IsUser ∧
+            IsaWitness.Std.MemModel.Conformance.StepForward R.toBridge.toIface (DRFSC.hb ex))
     (hlog : ∀ R thr, ExecutesRun R thr → ∀ (i : Nat) x s0 m',
       R.steps[i]? = some (IsaWitness.Release.Export.MemModelRunB.SailStepB.cycle x s0 m') →
       newEvents {s0 with mem := m'}
@@ -304,7 +306,7 @@ theorem seqAArch64_memory_of_run_weak {real : Type} [Sail.SailReal real] (C : Ch
       ∀ e ∈ x.log, Thread.Covered Thread.armCls e)
     (hrange : ∀ R thr, ExecutesRun R thr → ∀ (i : Nat) x s0 m',
       R.steps[i]? = some (IsaWitness.Release.Export.MemModelRunB.SailStepB.cycle x s0 m') → ∀ e ∈ x.log, Thread.InRange e)
-    (hos : Conformance.OSAtomicObligation (RunOfMTRun ExecutesRun) StepOK) :
+    (hos : IsaWitness.Std.MemModel.Conformance.OSAtomicObligation (RunOfMTRun ExecutesRun) StepOK) :
     ∀ R thr, ExecutesRun R thr → SeqRunMemB (real := real) StepOK R := by
   refine seqRunMemB_of_crossAgentForward C.variant ExecutesRun StepOK ?_ hlog hobs hside hcov
     hrange hos

@@ -5,7 +5,7 @@ public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.ContentView
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.CT0EntryBridge
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.CT0WF
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.EntryTransferSail
-public import CertiFFI.Card.Rules.UserView.Export.Abi
+public import CertiFFI.Card.Rules.Release.Export.UserCallView
 open IsaWitness.Release.Export.SveV1Closed (I0 arch_ArchFacts_Debug_Off_Pmu arch_ArchFacts_Exception_RestoreAlg arch_ArchFacts_Exception_RestoreCompose arch_ArchFacts_Exception_RestoreComposeMono arch_ArchFacts_Fetch_FetchControl arch_ArchFacts_Fetch_FetchTransport arch_ArchFacts_Fetch_FetchWord arch_ArchFacts_Open_Translate_IgpCongr arch_ArchFacts_Translate arch_ArchFacts_Translate_L2_AFDB arch_ArchFacts_Translate_L2_Igp arch_ArchFacts_Translate_L2_Loop arch_ArchFacts_Translate_L2_Pre arch_ArchFacts_Translate_L2_S1Top arch_ArchFacts_Translate_L2_Tail arch_ArchFacts_Translate_L2_TopAddr arch_ArchFacts_Translate_L2_TopFrame arch_ArchFacts_Translate_L2_TopFull arch_ArchFacts_Translate_PropsWalk arch_ArchFacts_Translate_WpDet arch_S3Fetch arch_S3Interrupt arch_S3ProfileOff missingSysValid modelFacts_Add_PairReads modelFacts_ForArch modelFacts_Kit_Memory_Security modelFacts_Model_EndOfDecode modelFacts_Model_LocFrame_Restore s3V2Top_Facts s3V2Top_Leaves step_S3ExecChain step_S3ExecSet step_S3MemHelpers step_S3SyncEnd step_S3Undef step_StepFacts step_UserEndFrame)
 open IsaWitness.Std.UserView.Abi (Image)
 public section
@@ -43,7 +43,7 @@ attribute [local instance] arch_ArchFacts_Open_Translate_IgpCongr
 
 open CardNoRetry CertiFFI.Card.Rules.Std.Cycle
 open OSWitness.Machine OSWitness.Contract OSWitness.Standard
-open IsaWitness.Std.UserView.Abi CertiFFI.Card.Rules.Std.UserView.Abi CertiFFI.Card.OS.Standard
+open IsaWitness.Std.UserView.Abi CertiFFI.Card.OS.Standard
 
 variable {O : OSContract} {k k' : O.K} {F : BitVec 64 → Prop}
   {a0 a1 a2 a3 b0 b1 b2 b3 base pa pb ret lb : BitVec 64} {img : Image} {s t : State}
@@ -77,12 +77,12 @@ theorem entry_of_kept (el : t.regs.PSTATE.EL = 0#2) :
     rw [abiView_userSide t el, SvebAbiView.abiView_exec]
     exact resident.2 j bound
   · intro i hi
-    refine (Laws.read64_congr (v := abiView (userSide s)) ?_).trans (entry.objA i hi)
+    refine (IsaWitness.Std.UserView.Abi.Laws.read64_congr (v := abiView (userSide s)) ?_).trans (entry.objA i hi)
     intro j hj
     rw [addr_addr, Nat.add_assoc, addr_eq]
     exact mem _ (.inr ⟨8 * i + j, by omega, .inl rfl⟩)
   · intro i hi
-    refine (Laws.read64_congr (v := abiView (userSide s)) ?_).trans (entry.objB i hi)
+    refine (IsaWitness.Std.UserView.Abi.Laws.read64_congr (v := abiView (userSide s)) ?_).trans (entry.objB i hi)
     intro j hj
     rw [addr_addr, Nat.add_assoc, addr_eq]
     exact mem _ (.inr ⟨8 * i + j, by omega, .inr rfl⟩)

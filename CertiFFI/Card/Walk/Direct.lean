@@ -8,6 +8,7 @@ public import CertiFFI.Card.Rules.Release.Export.CardBranchArm
 public import CertiFFI.Card.Rules.Release.Export.KitBranchFrame
 public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.Branch
 
+open IsaWitness.Release.Export.Walk (Ready)
 open IsaWitness.Release.Export.CycleKeepsUserSplitPL (userPcall)
 open IsaWitness.Release.Export.CycleKeepsUserSplitPT (scallPT)
 open IsaWitness.Release.Export.SvebM1b (canon_eq_full)
@@ -104,7 +105,7 @@ theorem jump {s : State} {pc : BitVec 64} {w : BitVec 32} {x : BitVec 26}
   have arm := KitBranch.bArm (real := Rat) I₀ rfl (fun _ _ h => h)
     IsaWitness.Export.S4.s4_fetchInstr H w g.cf x g.enc
     (fun f m d hr => site m ⟨f, d, hr⟩)
-  obtain ⟨t, cyc⟩ := r.progress g.nr arm
+  obtain ⟨t, cyc⟩ := CertiFFI.Card.Walk.Ready.progress r g.nr arm
   obtain ⟨_, h1, h2⟩ := Step.cycle_hops B g.av cyc
   have cfg : ∀ q, cfgAt t q = cfgAt (seeReset s) q := by
     intro q
@@ -162,7 +163,7 @@ theorem bcond {s : State} {pc : BitVec 64} {w : BitVec 32} {x : BCond.Fields}
   have arm := KitBranch.bcondArm (real := Rat) I₀ rfl (fun _ _ h => h)
     IsaWitness.Export.S4.s4_fetchInstr H w g.cf x g.enc
     (fun f m d hr => site m ⟨f, d, hr⟩)
-  obtain ⟨t, cyc⟩ := r.progress g.nr arm
+  obtain ⟨t, cyc⟩ := CertiFFI.Card.Walk.Ready.progress r g.nr arm
   obtain ⟨_, h1, h2⟩ := Step.cycle_hops B g.av cyc
   have cfg : ∀ q, cfgAt t q = cfgAt (seeReset s) q := by
     intro q

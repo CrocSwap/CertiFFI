@@ -183,7 +183,7 @@ theorem firstLoad (line : Running base a0 a1 a2 a3 b0 b1 b2 b3 g 0 s)
         obtain ⟨sF, drawn, reach⟩ := hr
         obtain ⟨-, cfg, -⟩ := IsaWitness.Std.SveV1.fetchTaken CT0WF.cfgAtControlLocal
           CT0WF.s4_fetchInstr (reachFetchHyp H) reach
-        obtain ⟨pa, u, tr, up⟩ := CertiFFI.Card.Rules.Std.SveV1.reachUpdate (reachFetchHyp H) reach
+        obtain ⟨pa, u, tr, up⟩ := IsaWitness.Std.SveV1.reachUpdate (reachFetchHyp H) reach
         have here : cfgAt (seeReset s) (seeReset s).regs._PC = some c0 := by
           rcases H.tr with ⟨hs⟩ | ⟨_, _, hs⟩ <;> exact hs.cfg
         have none := still _ _ _ _ _ here tr

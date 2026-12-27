@@ -1,17 +1,17 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Card.Rules.Release.Export.SveV1.L.Frame
+public import IsaWitness.Release.Export.SveV1.L.Frame
 public import CertiFFI.Card.Rules.Release.Export.SveV1.L.Pattern
 public import IsaWitness.ModelIface.Step.Export.SveV1.P.StoreIdle
 public import CertiFFI.Card.Rules.Release.Export.SveV1.V.Cycle
-public import CertiFFI.Card.Execution.Release.Export.SveCycleTrace
+public import IsaWitness.Release.Export.SveCycleTrace
 public import IsaWitness.Release.Export.SveV1.V.Retire
 public import IsaWitness.Release.Export.SveV1.V.Fetch
 import IsaWitness.ModelIface.Step.Export.S3DcKit
-public import CertiFFI.Card.Rules.Release.Export.SveV1.L.Exit
+public import IsaWitness.Release.Export.SveV1.L.Exit
 import IsaWitness.ModelIface.Arch.Export.UserIrqEvents
 public import IsaWitness.Release.Export.SveV1.L.Entry
-public import CertiFFI.Card.Execution.Release.Export.SveRegisterCuts
+public import IsaWitness.Release.Export.SveRegisterCuts
 public import IsaWitness.Release.Export.UserSveFetch
 public import IsaWitness.ModelIface.Step.Export.SveV1.L
 import IsaWitness.Release.Export.SveV1.Step
@@ -35,6 +35,7 @@ import IsaWitness.ModelIface.Arch.Export.EntryIesbObserved
 import IsaWitness.ModelIface.Core.Export.ModelFacts
 import IsaWitness.ModelIface.Core.Export.ModelFactsAdd
 
+open IsaWitness.Std.SveV1 (LoadPatternBI ReadTraceBI loadPatternCycleBI)
 @[expose] public noncomputable section
 open IsaWitness.Std
 open IsaWitness.Std.SveV1

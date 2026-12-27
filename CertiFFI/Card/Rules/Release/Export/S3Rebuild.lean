@@ -96,7 +96,7 @@ end CertiFFI.Card.Rules.Release.Export.BttKeep
 
 open CertiFFI.Card.Execution.Assumptions
 open CertiFFI.Card.Execution.Assumptions.L1CycleStartPremises357S
-open CertiFFI.Card.Execution.Assumptions.WordPremises357S
+open IsaWitness.Release.Export.Assumptions.WordPremises357S
 open CertiFFI.Card.Execution.Memory.Translation.Scope357
 open CertiFFI.Card.Rules.Release.Export.CodeFetchView
 open CertiFFI.Card.Rules.Release.Export.CycleKeepsUser

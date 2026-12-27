@@ -8,12 +8,12 @@ public import IsaWitness.ModelIface.Step.Export.SveV1.P.StoreIdle
 public import CertiFFI.Card.Rules.Release.Export.SveV1.S.Error
 import IsaWitness.ModelIface.Step.Export.S3DcKit
 public import CertiFFI.Card.Rules.Release.Export.SveV1.S.Gate
-public import CertiFFI.Card.Rules.Release.Export.SveV1.S.Reached
+public import IsaWitness.Release.Export.SveV1.S.Reached
 public import CertiFFI.Card.Rules.Release.Export.SveV1.S.Frames
 public import IsaWitness.ModelIface.Arch.Export.SveV1.EntryBranch
-public import CertiFFI.Card.Rules.Release.Export.SveV1.L.Gate
+public import IsaWitness.Release.Export.SveV1.L.Gate
 public import IsaWitness.Release.Export.SveV1.L.Entry
-public import CertiFFI.Card.Execution.Release.Export.SveRegisterCuts
+public import IsaWitness.Release.Export.SveRegisterCuts
 public import IsaWitness.Release.Export.UserSveFetch
 public import IsaWitness.ModelIface.Step.Export.SveV1.L
 import IsaWitness.Release.Export.SveV1.Step
@@ -37,6 +37,8 @@ import IsaWitness.ModelIface.Arch.Export.EntryIesbObserved
 import IsaWitness.ModelIface.Core.Export.ModelFacts
 import IsaWitness.ModelIface.Core.Export.ModelFactsAdd
 
+open IsaWitness.Std.SveV1 (storeByteOutcome storePass)
+open IsaWitness.Std.SveV1.St1bBi (fieldsAt)
 public section
 open CertiFFI.Card.Rules.Std.SveV1.St1bBi
 open IsaWitness.Std
@@ -155,7 +157,7 @@ theorem storeBiErrorEvents {real : Type} [SailReal real] {s t : State} {w : BitV
   let p := planOf s (St1bBi.encode x) true true
   have vl : p.vlBits = 128 := congrArg Int.toNat (matchedLength chip)
   have bound := (p.laneBound vl).1
-  rw [show p.lanes = done ++ i :: rest from (St1bBi.fieldsAt s x).1.trans cut,
+  rw [show p.lanes = done ++ i :: rest from (IsaWitness.Std.SveV1.St1bBi.fieldsAt s x).1.trans cut,
     List.length_append, List.length_cons] at bound
   dsimp only
   rw [log]

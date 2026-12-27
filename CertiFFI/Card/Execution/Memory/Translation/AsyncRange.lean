@@ -32,7 +32,7 @@ theorem L1CycleStartPremises357S.of_visible_writes
     (code : CodeBytesKept s t c acc) :
     ∃ a, accessOf a true = accessOf acc true ∧ L1CycleStartPremises357S canon inv t c a := by
   have sc : InScope s s.regs._PC acc c := by cases h.runState.tr <;> assumption
-  have kept := WalksKept.of_visible dis visible mem
+  have kept := IsaWitness.Release.Export.Proof.Translation.WalksKept.of_visible dis visible mem
   exact L1CycleStartPremises357S.of_local_memory h regs (kept.reads _ _ sc.cfg (accessOf acc true)) code dbg ram
 
 theorem L1CycleStartPremises357S.of_range

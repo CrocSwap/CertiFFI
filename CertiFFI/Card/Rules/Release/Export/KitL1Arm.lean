@@ -18,6 +18,7 @@ Cards 2 (Doug D2034), card kit lane L1: the D2 progress arms (`FormRunOkAt`) for
 * `condSelArm`: conditional select (`CSEL`/`CSINC`/`CSINV`/`CSNEG`), `btiArm` at `condSel_run`.
 -/
 
+open IsaWitness.Release.Export.SvebM1b (BtiShape)
 @[expose] public section
 open CertiFFI.Card.Rules.Release.Export.CardCycle
 open CertiFFI.Card.Rules.Release.Export.SvebM1b

@@ -1,10 +1,13 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Card.Execution.Assumptions.Premises
-public import CertiFFI.Card.Execution.Proof.WordFromFlat
-public import CertiFFI.Card.Execution.Proof.Entry.ResetRun
+public import IsaWitness.Release.Export.Proof.WordFromFlat
+public import IsaWitness.Release.Export.Proof.Entry.ResetRunFacts
 public import IsaWitness.ModelIface.Step.Interface.S3Undef
 
+open IsaWitness.Release.Export.Assumptions (WordPremises)
+open IsaWitness.Release.Export.Proof (wordPremises_of_flat)
+open IsaWitness.Release.Export.Proof.Entry (runPremises_of_state_reset)
 open IsaWitness.Release.Export.Proof.Entry (RunStatePremises)
 @[expose] public noncomputable section
 
@@ -13,7 +16,7 @@ open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof
 open IsaWitness.Std.UserView IsaWitness.Std.Translate IsaWitness.Std.Release
 
 open CertiFFI.Card.Execution.Assumptions
-open CertiFFI.Card.Execution.Proof.Entry
+open IsaWitness.Release.Export.Proof.Entry
 open IsaWitness.Cycle.Proof.User
 namespace CertiFFI.Card.Execution.Proof.Translation
 set_option autoImplicit false

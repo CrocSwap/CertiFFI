@@ -6,6 +6,7 @@ public import CertiFFI.Card.Rules.Release.Export.TwoRunCycleKeep
 
 /-! The memory facts of the state after `mov x0, x1`. -/
 
+open IsaWitness.Release.Export.Walk (Ready)
 @[expose] public noncomputable section
 open CertiFFI.Card.Interrupt.Entry CertiFFI.Card.Interrupt.Entry.Interrupted
 
@@ -107,7 +108,7 @@ theorem movStatus {s t : State} {pc : BitVec 64} (r : Ready s pc movWord) (g : R
     have h := site_bti IsaWitness.Export.S4.s4_fetchInstr idx B.H hr g.bt
     unfold btiFault at h ⊢
     rw [hy]; exact h
-  have rd := r.line (site := LineCert.siteReg movWord) site
+  have rd := CertiFFI.Card.Walk.Ready.line r (site := LineCert.siteReg movWord) site
   obtain ⟨c0, acc, H, hcs, hWR, hRS, hf, hel, hsite, -⟩ := rd
   have hend := kit_hend_of (w := movWord) H hcs hWR hRS cyc.1
   obtain ⟨-, -, -, -, -, -, -, -, -, -, h, -⟩ :=

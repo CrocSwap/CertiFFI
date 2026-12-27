@@ -2,6 +2,7 @@
 module
 public import CertiFFI.Card.Execution.Memory.Atomic.OrderedCutImage
 
+open IsaWitness.Std.Leak (CallReplays imageByte)
 @[expose] public noncomputable section
 open IsaWitness.Std
 open IsaWitness.Std.Leak

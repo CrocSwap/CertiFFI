@@ -4,7 +4,7 @@ public import CertiFFI.Card.Rules.Release.Export.SveV1.S.FinishControl
 public import IsaWitness.Release.Export.SveV1.V.Fetch
 public import IsaWitness.Release.Export.SveV1.V.Trap
 public import CertiFFI.Card.Rules.Release.Export.SveV1.V.Base
-public import CertiFFI.Card.Execution.Release.Export.SveSp
+public import IsaWitness.Release.Export.SveSp
 import IsaWitness.Release.Export.SveV1.Step
 import IsaWitness.ModelIface.Step.Export.S3DcKit
 import IsaWitness.ModelIface.Step.Export.S3Straddle
@@ -15,8 +15,9 @@ import IsaWitness.ModelIface.Arch.Export.ArchFacts
 import IsaWitness.ModelIface.Core.Export.ModelFacts
 import IsaWitness.ModelIface.Core.Export.ModelFactsAdd
 
+open IsaWitness.Std.SveV1 (storeBytePrefix storePassPrefix)
 @[expose] public noncomputable section
-open CertiFFI.Card.Execution.Std.SveV1
+open IsaWitness.Std.SveV1
 open CertiFFI.Card.Rules.Std.SveV1
 open IsaWitness.Std
 open IsaWitness.Std.SveV1

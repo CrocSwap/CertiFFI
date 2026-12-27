@@ -31,6 +31,6 @@ theorem RunPremises.of_zero_image {base : BitVec 56} {n : Nat}
       ∀ pa a g p, alt.outcome = .ok pa a g p →
         ∀ i < 4, ∀ j < n, pa + i ≠ (base + BitVec.ofNat 56 j).toNat) :
     ∃ a, accessOf a true = accessOf acc true ∧ RunPremises t c a :=
-  RunPremises.of_local_change h z.2.2.1 (Effects.WalkBytesKept.of_zero z desc) (Effects.CodeBytesKept.of_zero z code)
+  IsaWitness.Std.Release.RunPremises.of_local_change h z.2.2.1 (Effects.WalkBytesKept.of_zero z desc) (Effects.CodeBytesKept.of_zero z code)
 
 end CertiFFI.Card.Execution.Std.Release

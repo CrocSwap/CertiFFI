@@ -19,14 +19,14 @@ open IsaWitness.Std.MemModel IsaWitness.Std.MemModel.Bridge
 
 section MP
 open CertiFFI.Card.Rules.Release.Export.MemModelMPWitness
-theorem mp_sameLoc : ∃ (v : Variant) (a b : Conformance.RunEv T), Cat.sameLoc v ex a b :=
+theorem mp_sameLoc : ∃ (v : Variant) (a b : IsaWitness.Std.MemModel.Conformance.RunEv T), Cat.sameLoc v ex a b :=
   ⟨{}, ev0, ev3, .inl ⟨ev3, ⟨ev0, ⟨rfl, .inl (.inl rfl), fun h => Bool.false_ne_true h.1⟩,
     (locRel_iff {} _ _).2 rfl⟩, ⟨rfl, .inl (.inl rfl), fun h => Bool.false_ne_true h.1⟩⟩⟩
 end MP
 
 section Conc
 open CertiFFI.Card.Rules.Release.Export.MemModelConcurrencyWitness
-theorem conc_sameLoc : ∃ (v : Variant) (a b : Conformance.RunEv T), Cat.sameLoc v ex a b :=
+theorem conc_sameLoc : ∃ (v : Variant) (a b : IsaWitness.Std.MemModel.Conformance.RunEv T), Cat.sameLoc v ex a b :=
   ⟨{}, ev1, ev7, .inl ⟨ev7, ⟨ev1, ⟨rfl, .inl (.inl rfl), fun h => Bool.false_ne_true h.1⟩,
     (locRel_iff {} _ _).2 rfl⟩, ⟨rfl, .inl (.inl rfl), fun h => Bool.false_ne_true h.1⟩⟩⟩
 end Conc

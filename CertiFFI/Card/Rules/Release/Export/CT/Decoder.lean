@@ -2,15 +2,15 @@
 module
 public import CertiFFI.Card.Execution.Assumptions.Premises
 public import CertiFFI.Card.Rules.Release.Interface.CT.V1
-public import CertiFFI.Card.Execution.Release.Export.SveReadOnly
+public import IsaWitness.Release.Export.SveReadOnly
 public import IsaWitness.Release.Export.UserSveReached
 import CertiFFI.Card.Execution.Cycle.Export.Core
-import CertiFFI.Card.Execution.Release.Export.SveObserver
+import IsaWitness.Release.Export.SveObserver
 
 public noncomputable section
+open IsaWitness.Std.SveV1 (observedReach stageEntry)
 open CertiFFI.Card.Execution.Assumptions
-open CertiFFI.Card.Execution.Std.SveV1
-open CertiFFI.Card.Rules.Release.CT.Normal
+open IsaWitness.Std.SveV1
 open IsaWitness.ModelIface.Model IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.UserView
 open IsaWitness.Std.Translate IsaWitness.Std.Release IsaWitness.Std.SveV1
 namespace CertiFFI.Card.Rules.Release.CT

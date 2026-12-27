@@ -21,7 +21,7 @@ open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.
 open IsaWitness.Std.Cycle.Proof IsaWitness.Std.Release IsaWitness.Release
 open CertiFFI.Card.Rules.Release.Export.S3Rebuild CertiFFI.Card.Rules.Release.Export.S3RebuildStart
 open CertiFFI.Card.Rules.Release.Export.CalleeSummary CertiFFI.Card.Rules.Release.Export.CycleKeepsUserOk
-open CertiFFI.Card.Rules.Release.Export.LineCert CertiFFI.Card.Execution.Release.Export.Retry
+open CertiFFI.Card.Rules.Release.Export.LineCert IsaWitness.Release.Export.Retry
 open CertiFFI.Card.Rules.Release.Export.SveV1Closed CertiFFI.Card.Tests.State
 open IsaWitness.ModelIface.Arch.Export.QuietPoll
 open Sail ArmFull ArmFull.Functions

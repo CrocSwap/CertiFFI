@@ -7,7 +7,7 @@ public import IsaWitness.Std.MemModel.Bridge.Export.InstructionFacts.ExecEnd
 public import CertiFFI.Card.Rules.Std.MemModel.Bridge.RunTrace
 public import CertiFFI.Card.Rules.Std.MemModel.Bridge.LinearizeCarrier
 public import CertiFFI.Card.Rules.Std.MemModel.Bridge.LinearizeOb
-public import CertiFFI.Card.Rules.Std.MemModel.Bridge.ObsChain
+public import IsaWitness.Release.Export.MemModelObsChain
 public import CertiFFI.Card.Rules.Std.MemModel.Bridge.SideFlagsOnly
 public import CertiFFI.Card.Rules.Std.MemModel.Bridge.ObsChainOutside
 public import IsaWitness.Std.MemModel.Interface.Thread

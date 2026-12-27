@@ -12,6 +12,7 @@ in `signer_alloc.c`), each compiled to a single `ret` (`0xd65f03c0`).
 Parameterized by any low, 4-byte-aligned entry address `entry : VA`, so no image
 addresses are pinned here; after the batched signer repin, each symbol instantiates
 `bumpFreeProgress` with its concrete VA. -/
+open IsaWitness.Release.Export.Walk (Ready)
 open IsaWitness.Release.Export.KitMem (Untagged)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Runtime.EntryCard.Callees

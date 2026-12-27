@@ -12,6 +12,7 @@ import IsaWitness.ModelIface.Step.Export.UserBti
 import IsaWitness.ModelIface.Step.Export.UserSyncEnd
 import IsaWitness.ModelIface.Step.Export.S3Undef
 
+open IsaWitness.Release.Export.Faults (directEntry exit_of_faultCase)
 open IsaWitness.Release.Export.Faults (ErrorCallQ FaultCase FaultOrder)
 open IsaWitness.Release.Export.Proof.Effects (ErrorCalls)
 @[expose] public noncomputable section
@@ -19,7 +20,7 @@ open IsaWitness.Release
 open CertiFFI.Card.Execution.Assumptions
 open IsaWitness.Release.Export.FormInventory
 open Sail ArmFull ArmFull.Functions
-open IsaWitness.Release.Export.FormInventory CertiFFI.Card.Execution.Release.Export.Retry
+open IsaWitness.Release.Export.FormInventory IsaWitness.Release.Export.Retry
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof IsaWitness.Std.UserView
 open IsaWitness.Std.Release IsaWitness.Std.Exception IsaWitness.Cycle.Proof.User CertiFFI.Card.Execution.Proof
 open IsaWitness.Forms.Impl.Forms
@@ -33,13 +34,13 @@ local instance : IsaWitness.Cycle.Proof.S3V2Top.Leaves := s3V2Leaves_of_remainin
 local instance : IsaWitness.Cycle.Proof.S3V2Top.Facts fullInventory :=
   s3V2Facts_of_remaining fullInstance rfl
 
-open IsaWitness.Cycle.Proof.User.Lanes CertiFFI.Card.Execution.Proof.Lanes
+open IsaWitness.Cycle.Proof.User.Lanes
 variable {real : Type} [SailReal real] [SailReal.Laws real] {inv : InventoryWitnesses}
     {s t : State} {c : Translate.Cfg} {acc : AccessDescriptor}
-open CertiFFI.Card.Execution.Release.Export.SystemCases IsaWitness.Release.Instruction.Lanes CertiFFI.Card.Execution.Memory.Lanes
-open CertiFFI.Card.Execution.Release.Export.Profile
-open IsaWitness.Cycle.Proof.User.Effects CertiFFI.Card.Execution.Proof.Effects IsaWitness.Cycle.Proof.User.Faults CertiFFI.Card.Execution.Proof.Faults
-open CertiFFI.Card.Execution.Release.Export.FaultOrderProfile
+open IsaWitness.Release.Export.SystemCases IsaWitness.Release.Instruction.Lanes CertiFFI.Card.Execution.Memory.Lanes
+open IsaWitness.Release.Export.Profile
+open IsaWitness.Cycle.Proof.User.Effects IsaWitness.Release.Export.Proof.Effects IsaWitness.Cycle.Proof.User.Faults CertiFFI.Card.Execution.Proof.Faults
+open IsaWitness.Release.Export.FaultOrderProfile
 
 theorem loadErrorCalls_of_gapCtx {W : Footprint} {r : State} (ctx : GapCtx fullInventory W r)
     (term : ∀ {α : Type}, Call α → Prop) : ErrorCalls @ErrorCallQ W [.read, .readP] r @term := by
@@ -49,8 +50,8 @@ theorem loadErrorCalls_of_gapCtx {W : Footprint} {r : State} (ctx : GapCtx fullI
   have mem := facts.memPremises_reachExec H reach H.memCfg
   intro α a u hk
   rcases List.mem_cons.mp hk with one | pair
-  · exact CertiFFI.Card.Execution.Release.Export.ReadCalls.readErrorCalls back mem _ a u (List.mem_singleton.mpr one)
-  exact CertiFFI.Card.Execution.Release.Export.ReadCalls.readPairErrorCalls back mem _ a u pair
+  · exact IsaWitness.Release.Export.ReadCalls.readErrorCalls back mem _ a u (List.mem_singleton.mpr one)
+  exact IsaWitness.Release.Export.ReadCalls.readPairErrorCalls back mem _ a u pair
 
 def CensusFaultForm {g : Form} (wit : FormWitness g) : Prop :=
   (∀ k ∈ wit.effects.calls, k ∉ [CallKind.sys, .userSys, .sysInstr128,

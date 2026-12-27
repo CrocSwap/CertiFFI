@@ -181,7 +181,7 @@ structure LoadWbPost (s t : State) (Rt Rn : BitVec 5) (v a : BitVec 64) : Prop w
 /-- **A single load with base writeback, one line.** Every form whose cases
 are `loadWbProg` (post-index or pre-index, no writeback overlap). -/
 theorem loadWbNormal {s : State} {pc : BitVec 64} {w : BitVec 32}
-    (r : CertiFFI.Card.Walk.Ready s pc w) {f : Form} (D : FormData f)
+    (r : IsaWitness.Release.Export.Walk.Ready s pc w) {f : Form} (D : FormData f)
     (hdata : IsaWitness.Forms.Export.Inventory.fullData f = some D)
     (hcf : classifyForm w = some f) (x : D.Fields) (hx : D.encode x = w)
     (see : Int) (ks : List Nat) (l1 l2 dsz regsz : Nat) (sg : Bool) (Rn Rt : BitVec 5)
@@ -257,7 +257,7 @@ theorem loadWbNormal {s : State} {pc : BitVec 64} {w : BitVec 32}
   have arm := CardMemArm.loadWbArm (real := Rat) I₀ rfl (fun _ _ h => h) hS4 H w D hdata hcf x hx
     see ks l1 l2 dsz regsz sg Rn Rt off post tc hshape
     IsaWitness.Release.Export.DrawsPure.pure_AccessDescriptor site
-  obtain ⟨t, cyc⟩ := r.progress g.nr arm
+  obtain ⟨t, cyc⟩ := CertiFFI.Card.Walk.Ready.progress r g.nr arm
   obtain ⟨_, h1, h2⟩ := Step.cycle_hops B g.av cyc
   have hcfg : ∀ q, cfgAt t q = cfgAt (seeReset s) q := by
     intro q
@@ -328,7 +328,7 @@ theorem loadWbNormal {s : State} {pc : BitVec 64} {w : BitVec 32}
 
 /-- Naturally aligned specialization for existing table consumers. -/
 theorem loadWb {s : State} {pc : BitVec 64} {w : BitVec 32}
-    (r : CertiFFI.Card.Walk.Ready s pc w) {f : Form} (D : FormData f)
+    (r : IsaWitness.Release.Export.Walk.Ready s pc w) {f : Form} (D : FormData f)
     (hdata : IsaWitness.Forms.Export.Inventory.fullData f = some D)
     (hcf : classifyForm w = some f) (x : D.Fields) (hx : D.encode x = w)
     (see : Int) (ks : List Nat) (l1 l2 dsz regsz : Nat) (sg : Bool) (Rn Rt : BitVec 5)
@@ -348,7 +348,7 @@ theorem loadWb {s : State} {pc : BitVec 64} {w : BitVec 32}
 the byte at the base is zero-extended into `X[Rt]`, then the base advances by
 the offset. -/
 theorem ldrbPost {s : State} {pc : BitVec 64} {w : BitVec 32}
-    (r : CertiFFI.Card.Walk.Ready s pc w) (x : LdrbImmPost.Fields)
+    (r : IsaWitness.Release.Export.Walk.Ready s pc w) (x : LdrbImmPost.Fields)
     (cf : classifyForm w = some LdrbImmPost.form) (enc : LdrbImmPost.encode x = w)
     (hov : LdrbImmPost.overlap x = false) (d : BitVec (dbytes 8 * 8))
     (g : LoadWbView s w LdrbImmPost.form.seeIndex 8 x.Rn (baseVal x.Rn s.regs) d) :
@@ -363,7 +363,7 @@ theorem ldrbPost {s : State} {pc : BitVec 64} {w : BitVec 32}
 the halfword at the base is zero-extended into `X[Rt]`, then the base advances by
 the offset. -/
 theorem ldrhPost {s : State} {pc : BitVec 64} {w : BitVec 32}
-    (r : CertiFFI.Card.Walk.Ready s pc w) (x : LdrhImmPost.Fields)
+    (r : IsaWitness.Release.Export.Walk.Ready s pc w) (x : LdrhImmPost.Fields)
     (cf : classifyForm w = some LdrhImmPost.form) (enc : LdrhImmPost.encode x = w)
     (hov : LdrhImmPost.overlap x = false) (d : BitVec (dbytes 16 * 8))
     (g : LoadWbView s w LdrhImmPost.form.seeIndex 16 x.Rn (baseVal x.Rn s.regs) d) :
@@ -378,7 +378,7 @@ theorem ldrhPost {s : State} {pc : BitVec 64} {w : BitVec 32}
 the byte at the base is sign-extended into `regsz` bits of `X[Rt]`, then the base
 advances by the offset. -/
 theorem ldrsbPost {s : State} {pc : BitVec 64} {w : BitVec 32}
-    (r : CertiFFI.Card.Walk.Ready s pc w) (x : LdrsbImmPost.Fields)
+    (r : IsaWitness.Release.Export.Walk.Ready s pc w) (x : LdrsbImmPost.Fields)
     (cf : classifyForm w = some LdrsbImmPost.form) (enc : LdrsbImmPost.encode x = w)
     (hov : LdrsbImmPost.overlap x = false) (d : BitVec (dbytes 8 * 8))
     (g : LoadWbView s w LdrsbImmPost.form.seeIndex 8 x.Rn (baseVal x.Rn s.regs) d) :
@@ -393,7 +393,7 @@ theorem ldrsbPost {s : State} {pc : BitVec 64} {w : BitVec 32}
 the halfword at the base is sign-extended into `regsz` bits of `X[Rt]`, then the base
 advances by the offset. -/
 theorem ldrshPost {s : State} {pc : BitVec 64} {w : BitVec 32}
-    (r : CertiFFI.Card.Walk.Ready s pc w) (x : LdrshImmPost.Fields)
+    (r : IsaWitness.Release.Export.Walk.Ready s pc w) (x : LdrshImmPost.Fields)
     (cf : classifyForm w = some LdrshImmPost.form) (enc : LdrshImmPost.encode x = w)
     (hov : LdrshImmPost.overlap x = false) (d : BitVec (dbytes 16 * 8))
     (g : LoadWbView s w LdrshImmPost.form.seeIndex 16 x.Rn (baseVal x.Rn s.regs) d) :
@@ -408,7 +408,7 @@ theorem ldrshPost {s : State} {pc : BitVec 64} {w : BitVec 32}
 the word at the base is sign-extended into `regsz` bits of `X[Rt]`, then the base
 advances by the offset. -/
 theorem ldrswPost {s : State} {pc : BitVec 64} {w : BitVec 32}
-    (r : CertiFFI.Card.Walk.Ready s pc w) (x : LdrswImmPost.Fields)
+    (r : IsaWitness.Release.Export.Walk.Ready s pc w) (x : LdrswImmPost.Fields)
     (cf : classifyForm w = some LdrswImmPost.form) (enc : LdrswImmPost.encode x = w)
     (hov : LdrswImmPost.overlap x = false) (d : BitVec (dbytes 32 * 8))
     (g : LoadWbView s w LdrswImmPost.form.seeIndex 32 x.Rn (baseVal x.Rn s.regs) d) :

@@ -12,7 +12,7 @@ namespace CertiFFI.Programs.Signer.Function.Card.LessThanBit
 open CertiFFI.Card.OS.MemLink
 open Sail IsaWitness.Std OSWitness.Machine OSWitness.Contract OSWitness.Standard OSWitness.Deploy
 
-open CertiFFI.Card.Rules.Std.UserView.Abi
+open IsaWitness.Std.UserView.Abi
 open IsaWitness.Std.UserView IsaWitness.Std.UserView.Abi
 variable {vvar vdso : OSWitness.Machine.VA}
   {fa : List (List Nat) → Nat → (Fin 6 → BitVec 64) → SeccompAction}

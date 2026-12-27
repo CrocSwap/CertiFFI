@@ -1,9 +1,11 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import IsaWitness.Release.Export.Walk.VectorStoreSite
 public import CertiFFI.Card.Walk.VectorLoad
 
 /-! Store grants for an individual SIMD element. Distinct addresses in
 a short interval have distinct page offsets, even across page boundaries. -/
+open IsaWitness.Release.Export.Walk.Simd (paOffset)
 open IsaWitness.Release.Export.CycleKeepsUserSplitPL (userPcall_at_exec)
 open IsaWitness.Release.Export.KitMem (WriteNoAlias)
 open IsaWitness.Release.Export.SvebM1b (canon_eq_full)
@@ -70,50 +72,6 @@ local notation "I₀" => (IsaWitness.Forms.Export.instance (Q := @CensusEncQV2)
 /-- KitStoreVec handles unaligned Normal stores, including across page boundaries. -/
 abbrev WriteGrant (E : Env) (s₀ : State) (va : BitVec 64) (n : Nat) :=
   OpStep.WriteNormalOK E s₀ va n
-
-private theorem pageOffset (c : Translate.Cfg) (l b d : Nat) (x : BitVec 64) :
-    c.outputAddr l b d x % 2^12 = x.toNat % 2^12 := by
-  let k := granuleBits c.tgx + stride c.tgx * (3 - l) +
-    (if c.contiguous l d then contiguousLog c.tgx l else 0)
-  have min : 12 ≤ granuleBits c.tgx := by cases c.tgx <;> decide
-  have bound : 12 ≤ k := by unfold k; omega
-  change (((b >>> k) <<< k) ||| (x.toNat % 2^k)) % 2^12 = _
-  apply Nat.eq_of_testBit_eq
-  intro i
-  rw [Nat.testBit_mod_two_pow, Nat.testBit_mod_two_pow]
-  by_cases h : i < 12
-  · have hi : i < k := by omega
-    have hn : ¬ k ≤ i := by omega
-    simp [Nat.testBit_or, Nat.testBit_shiftLeft, Nat.testBit_mod_two_pow, hi, hn]
-  · simp [h]
-
-private theorem paOffset {st : State} {x : BitVec 64} {pa : Nat}
-    (h : el0ReadPA? st x = some pa) : pa % 2^12 = x.toNat % 2^12 := by
-  let p := (inferInstance : IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.PropsWalk.Facts)
-  unfold el0ReadPA? at h
-  cases hc : cfgAt st x with
-  | none => rw [hc] at h; cases h
-  | some c =>
-    rw [hc] at h
-    let ac : Access := ⟨false, true, false, true⟩
-    change (okResult (translate c (memOf st) ac x)).bind (fun v => some v.1) = some pa at h
-    rcases p.translate_cases c (memOf st) ac x with bad | ⟨good, r, k, l, hw⟩ |
-        ⟨good, r, l, a, d, t, hw⟩
-    · rw [p.translate_noleaf c _ _ _ bad] at h
-      cases h
-    · rw [p.translate_walkErr c _ _ _ good hw] at h
-      cases h
-    · obtain ⟨al, pf, idv, afw, dbw, hal, -, hidv, -, hdb, eq⟩ :=
-        p.translate_ok_shape c (memOf st) ac x good hw
-      have a0 : al = false := by simp [hal, ac]
-      have d0 : idv = false := by simp [hidv, ac]
-      have b0 : dbw = false := by simp [hdb, ac]
-      rw [eq, a0, d0, b0] at h
-      cases pf with
-      | false =>
-        cases h
-        exact pageOffset _ _ _ _ _
-      | true => cases afw <;> cases h
 
 theorem distinctBytes (st : State) (va : BitVec 64) (n : Nat) (size : Table.Width n) :
     ∀ i < n, ∀ k < n, ∀ pa,

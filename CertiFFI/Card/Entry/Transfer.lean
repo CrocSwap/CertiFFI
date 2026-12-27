@@ -144,7 +144,7 @@ theorem transferInitSp {sp : BitVec 64} {dit : BitVec 1} {pc : BitVec 64} {g : V
     (h : Facts s) (regs : t.regs = { s.regs with _PC := pc, gpr := g, SP_EL0 := sp, PSTATE := {s.regs.PSTATE with DIT := dit} })
     (ag : Agree rebuildLocs s.regs t.regs) (mem : TakenInv s t)
     (half : pc.getLsbD 55 = s.regs._PC.getLsbD 55)
-    (back : Step.FetchBacked t pc) : Facts t := by
+    (back : IsaWitness.Release.Export.CodeFetchView.FetchBacked t pc) : Facts t := by
   have ht : t.regs._PC = pc := by rw [regs]
   have hk := ready h ag (by rw [regs]) (by rw [regs]; exact h.run.el0)
     (by rw [regs]; exact h.run.seeClean)
@@ -185,7 +185,7 @@ theorem transferInit {dit : BitVec 1} {pc : BitVec 64} {g : Vector (BitVec 64) 3
     (h : Facts s) (regs : t.regs = { s.regs with _PC := pc, gpr := g, PSTATE := {s.regs.PSTATE with DIT := dit} })
     (ag : Agree rebuildLocs s.regs t.regs) (mem : TakenInv s t)
     (half : pc.getLsbD 55 = s.regs._PC.getLsbD 55)
-    (back : Step.FetchBacked t pc) : Facts t :=
+    (back : IsaWitness.Release.Export.CodeFetchView.FetchBacked t pc) : Facts t :=
   h.transferInitSp (sp := s.regs.SP_EL0) (pc := pc) (g := g) (dit := dit) regs ag mem half back
 
 /-- PC and GPRs can change freely. Memory edits must preserve the
@@ -195,7 +195,7 @@ theorem transfer {pc : BitVec 64} {g : Vector (BitVec 64) 31}
     (h : Facts s) (regs : t.regs = { s.regs with _PC := pc, gpr := g })
     (ag : Agree rebuildLocs s.regs t.regs) (mem : TakenInv s t)
     (half : pc.getLsbD 55 = s.regs._PC.getLsbD 55)
-    (back : Step.FetchBacked t pc) : Facts t :=
+    (back : IsaWitness.Release.Export.CodeFetchView.FetchBacked t pc) : Facts t :=
   h.transferInit (pc := pc) (g := g) (dit := s.regs.PSTATE.DIT) regs ag mem half back
 
 end Facts

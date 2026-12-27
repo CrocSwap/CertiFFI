@@ -5,7 +5,7 @@ public import IsaWitness.Cycle.Export.UserSysCacheM11
 public import IsaWitness.Cycle.Export.InstructionFacts.Proof.User.Effects.ErrorQuiet
 public import IsaWitness.Cycle.Export.InstructionFacts.Proof.User.Effects.ReturnsOfNil
 public import IsaWitness.Cycle.Export.InstructionFacts.Proof.User.Effects.ErrorOrder
-public import CertiFFI.Card.Execution.Proof.Effects.RetryNoDataV3
+public import IsaWitness.Release.Export.Proof.Effects.RetryNoDataV3
 public import IsaWitness.Cycle.Export.S3SeeRetryInv
 
 /-!
@@ -18,6 +18,7 @@ Exports:
 - M11 `SysCache` (`Tlb`, `TlbiDecode`, `TlbErrata`)
 -/
 
+open IsaWitness.Release.Export.Proof.Effects (seeRaised_events)
 namespace CertiFFI.Card.Execution.Cycle.Export.Routes
 set_option autoImplicit false
 
@@ -34,9 +35,7 @@ export IsaWitness.Cycle.Proof.User.Effects (
 export IsaWitness.Cycle.Proof.User.Effects.ErrorOrder (
   quiet
 )
-export CertiFFI.Card.Execution.Proof.Effects (
-  seeRaised_events
-)
+export IsaWitness.Release.Export.Proof.Effects (seeRaised_events)
 export IsaWitness.Cycle.Proof.S3V2.SeeRetry (
   s3_partSeeRetryV2_proved
 )

@@ -11,6 +11,7 @@ import OSWitness.Standard.V1CallLinuxDefs   -- `v1QuietK`: `visits` says `∀ ma
 the program (`E.ret`). `comesBack` uses it for a call inside a program: `only` hides all code but that of the callee, so pc + 4
 is outside. The theorem then says that the caller's next instruction is ready to run. It works for every
 certificate that says `Returns`, `comesBackSome` for one that says `Stops`. The function may loop. Not for recursion: there pc + 4 lies inside the function, and `Code.returnsTo` is false. -/
+open IsaWitness.Release.Export.Walk (Ready)
 @[expose] public noncomputable section
 /-! ## 0. A bare step is a user step
 Copied from Walk/Inverted.lean: its `open` lines, its limits and instances, and the proof of `Ready.invertedWith`.
@@ -23,7 +24,7 @@ open IsaWitness.ModelIface.Model IsaWitness.Std.Release IsaWitness.Std.Translate
 open CertiFFI.Card.Rules.Release.Export
 open CertiFFI.Card.Rules.Release.Export.CardCycle CertiFFI.Card.Rules.Release.Export.CardCore
 open CertiFFI.Card.Rules.Release.Export.CardProgress
-open CertiFFI.Card.Rules.Release.Export.CardNoRetry CertiFFI.Card.Execution.Release.Export.Retry
+open CertiFFI.Card.Rules.Release.Export.CardNoRetry IsaWitness.Release.Export.Retry
 open CertiFFI.Card.Rules.Release.Export.S3Rebuild
 open Sail ArmFull ArmFull.Functions
 open IsaWitness.Forms.Impl

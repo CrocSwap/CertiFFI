@@ -14,7 +14,7 @@ non-ordered). No writeback overlap (`ovST = false`, reviewer-3 S5).
 
 open IsaWitness.Release.Export.KitLdpPost (baseVal)
 @[expose] public noncomputable section
-open CertiFFI.Card.Execution.Std.Leak.TypedMem.Recovered
+open IsaWitness.Std.Leak.TypedMem.Recovered
 open CertiFFI.Card.Rules.Release.Export.KitLdpPost
 namespace CertiFFI.Card.Rules.Release.Export.KitStore
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof
@@ -51,7 +51,7 @@ theorem writePCall_post {s : State} {va : BitVec 64} {acc : AccessDescriptor} {n
     exact ⟨j, by omega, by
       rw [List.getElem!_eq_getElem?_getD, List.getElem?_eq_getElem hj]; rfl⟩
   have view (j : Nat) (hj : j < n) :=
-    CertiFFI.Card.Execution.Std.Leak.TypedMem.Recovered.entryView planEq hcfg hj
+    IsaWitness.Std.Leak.TypedMem.Recovered.entryView planEq hcfg hj
   have away : ∀ p ∈ plan, ∀ (y : BitVec 64) (c' : Cfg) (ac : Access), cfgAt s y = some c' →
       ∀ d ∈ (translate c' (memOf s) ac y).reads, ∀ i < 8, p.1 ≠ d + i := by
     intro p hp y c' ac hc d hd i hi he

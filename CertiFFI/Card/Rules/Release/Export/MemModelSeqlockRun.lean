@@ -5,6 +5,8 @@ public import CertiFFI.Card.Rules.Release.Export.MemModelRunMT
 public import CertiFFI.Card.Rules.Std.MemModel.Export.Concurrency
 public import CertiFFI.Card.Rules.Std.MemModel.Export.ConcurrencyRuns
 public import CertiFFI.Card.Rules.Std.MemModel.Bridge.Export.ConcurrencyRuns
+open IsaWitness.Std.MemModel.Bridge (runBars)
+open IsaWitness.Std.MemModel.Conformance (BlocksAtAtomicMTB RealizesRunMTBar RunEvB atomicStepOrderB sameThreadCycles)
 open IsaWitness.Release.Export.MemModelRunB (SailRunB)
 open IsaWitness.Std.MemModel.Bridge (RunTrace)
 public section
@@ -38,7 +40,7 @@ open CertiFFI.Card.Rules.Std.MemModel.Bridge
 open IsaWitness.Std.MemModel.Bridge.RunTrace
 open CertiFFI.Card.Rules.Std.MemModel.Conformance
 open IsaWitness.Std.MemModel.Conformance.HwRunTrace
-open CertiFFI.Card.Rules.Std.MemModel.Conformance.RunEvB
+open IsaWitness.Std.MemModel.Conformance.RunEvB
 open CertiFFI.Card.Rules.Std.MemModel.Seqlock
 namespace CertiFFI.Card.Rules.Release.Export.MemModelSeqlockRun
 set_option autoImplicit false
@@ -48,10 +50,10 @@ open CertiFFI.Card.Rules.Release.Export.MemModelRunB CertiFFI.Card.Rules.Release
 /-- **One C2 premise**: the barrier form implies the memory-only form. -/
 theorem conformsRunMTA_of_bar (C : ChipMemConfig) (ExecutesRun : SailRunB → (Nat → Nat) → Prop)
     (h : ConformsRunMTBarSail C ExecutesRun) :
-    Conformance.ConformsRunMTA C (RunOfMT ExecutesRun) := by
+    IsaWitness.Std.MemModel.Conformance.ConformsRunMTA C (RunOfMT ExecutesRun) := by
   rintro R' ⟨R, thr, hE, rfl⟩
   obtain ⟨ex, hr, hc, hb⟩ := h R thr hE
-  exact ⟨CatEmbed.pull ex Conformance.RunEvB.mem, Conformance.restrict hr hc hb⟩
+  exact ⟨CatEmbed.pull ex IsaWitness.Std.MemModel.Conformance.RunEvB.mem, IsaWitness.Std.MemModel.Conformance.restrict hr hc hb⟩
 
 open Conformance in
 /-- **Seqlock reader pass on a Sail run**: the barrier cycles' `DMB LD` come from their logs. -/

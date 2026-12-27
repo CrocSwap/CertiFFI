@@ -20,6 +20,7 @@ and `ExtraKept`).
 * Conditional select: `selPost_extra`, `selPost_userV1`; `btiForm_userV1` (a BTI-split form's
   cycle keeps `UserKeptV1` when `btiForm_core`'s relation does); `condSel_userV1`.
 -/
+open IsaWitness.Release.Export.SvebM1b (BtiShape)
 open IsaWitness.Release.Export.SvebM1b (reach_regs)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Rules.Release.Export.KitL1

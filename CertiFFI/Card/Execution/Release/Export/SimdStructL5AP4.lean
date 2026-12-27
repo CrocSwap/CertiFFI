@@ -14,6 +14,7 @@ Exports all 24 real `Forms.SimdStructure` load form ports (`Ld1..Ld4` ×
 `clearTop`, `schedule`, `structureEntry_*`, and `cycle_*_ec24_form`.
 -/
 
+open IsaWitness.Release.Export.Memory.Lanes (structureEntry_ld1Mult_form structureEntry_ld2Mult_form structureEntry_ld3Mult_form structureEntry_ld4Mult_form)
 open IsaWitness
 namespace CertiFFI.Card.Execution.Release.Export.SimdStructL5AP4
 open IsaWitness.Release.Instruction.Lanes CertiFFI.Card.Execution.Memory.Lanes
@@ -61,20 +62,8 @@ export IsaWitness.Release.Instruction.Lanes (
   ld4Replicate_encode_inj
   ld4ReplicatePost_encode_inj
 )
-export CertiFFI.Card.Execution.Memory.Lanes (
-  ld1Mult_encode_inj
-  ld1MultPost_encode_inj
-  structureEntry_ld1Mult_form
-  ld2Mult_encode_inj
-  ld2MultPost_encode_inj
-  structureEntry_ld2Mult_form
-  ld3Mult_encode_inj
-  ld3MultPost_encode_inj
-  structureEntry_ld3Mult_form
-  ld4Mult_encode_inj
-  ld4MultPost_encode_inj
-  structureEntry_ld4Mult_form
-)
+export CertiFFI.Card.Execution.Memory.Lanes (ld1Mult_encode_inj ld1MultPost_encode_inj ld2Mult_encode_inj ld2MultPost_encode_inj ld3Mult_encode_inj ld3MultPost_encode_inj ld4Mult_encode_inj ld4MultPost_encode_inj)
+export IsaWitness.Release.Export.Memory.Lanes (structureEntry_ld1Mult_form structureEntry_ld2Mult_form structureEntry_ld3Mult_form structureEntry_ld4Mult_form)
 end
 
 end CertiFFI.Card.Execution.Release.Export.SimdStructL5AP4

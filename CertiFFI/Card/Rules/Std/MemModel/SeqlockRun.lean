@@ -1,7 +1,10 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Card.Rules.Std.MemModel.SeqlockReader
-public import CertiFFI.Card.Rules.Std.MemModel.Interface.RunMTBar
+public import IsaWitness.Std.MemModel.Interface.RunMTBar
+open IsaWitness.Std.MemModel.Conformance (BlocksAtAtomicMTB RealizesRunMTBar RunEvB atomicBoundaryOrderMTB atomicStepOrderB runBaseEv runBaseEvB runBaseEvMT runPoMTB sameThreadCycles)
+open IsaWitness.Std.MemModel.Conformance.RunEv (init step)
+open IsaWitness.Std.MemModel.Conformance.RunEvB (bar mem)
 open IsaWitness.Std.MemModel.Conformance (HwRunTrace)
 open IsaWitness.Std.MemModel.Conformance.HwRunStep (atomic cycle)
 public section
@@ -31,7 +34,7 @@ premise implies the memory-only one (`Conformance.restrict`,
 namespace CertiFFI.Card.Rules.Std.MemModel.Seqlock
 open IsaWitness.Std.MemModel
 set_option autoImplicit false
-open Conformance
+open Conformance IsaWitness.Std.MemModel.Conformance
 
 variable {v : Variant} {R : HwRunTrace} {thr : Nat → Nat} {bars : Nat → List BarrierKind}
   {ex : CandidateExec (RunEvB R bars)}
@@ -52,7 +55,7 @@ theorem exp_of_atomic (hr : RealizesRunMTBar v R thr bars ex) {e : RunEvB R bars
   · exact absurd rfl hs
   · show (ex.ev _).isExplicit = true
     rw [realizesB_ev hr]
-    simp only [RunEvB.IsUser, RunEv.IsUser] at hu
+    simp only [IsaWitness.Std.MemModel.Conformance.RunEvB.IsUser, IsaWitness.Std.MemModel.Conformance.RunEv.IsUser] at hu
     simp only [runBaseEvB, runBaseEvMT, runBaseEv]
     clear hs
     revert x hu
@@ -70,13 +73,13 @@ private theorem po_to_bar (hr : RealizesRunMTBar v R thr bars ex) {a : RunEvB R 
   cases a with
   | mem e =>
     cases e with
-    | init _ => simp [RunEvB.stepIdx, RunEv.stepIdx] at ha
+    | init _ => simp [IsaWitness.Std.MemModel.Conformance.RunEvB.stepIdx, IsaWitness.Std.MemModel.Conformance.RunEv.stepIdx] at ha
     | step i' e' =>
-      have : i' = i := Fin.ext (by simpa [RunEvB.stepIdx, RunEv.stepIdx] using ha)
+      have : i' = i := Fin.ext (by simpa [IsaWitness.Std.MemModel.Conformance.RunEvB.stepIdx, IsaWitness.Std.MemModel.Conformance.RunEv.stepIdx] using ha)
       subst this
       exact ⟨i', rfl, h1, hs⟩
   | bar i' k' =>
-    have : i' = i := Fin.ext (by simpa [RunEvB.stepIdx] using ha)
+    have : i' = i := Fin.ext (by simpa [IsaWitness.Std.MemModel.Conformance.RunEvB.stepIdx] using ha)
     subst this
     exact .inr ⟨h1, hs⟩
 
@@ -87,13 +90,13 @@ private theorem po_from_bar (hr : RealizesRunMTBar v R thr bars ex) {b : RunEvB 
   cases b with
   | mem e =>
     cases e with
-    | init _ => simp [RunEvB.stepIdx, RunEv.stepIdx] at hb
+    | init _ => simp [IsaWitness.Std.MemModel.Conformance.RunEvB.stepIdx, IsaWitness.Std.MemModel.Conformance.RunEv.stepIdx] at hb
     | step j' e' =>
-      have : j' = j := Fin.ext (by simpa [RunEvB.stepIdx, RunEv.stepIdx] using hb)
+      have : j' = j := Fin.ext (by simpa [IsaWitness.Std.MemModel.Conformance.RunEvB.stepIdx, IsaWitness.Std.MemModel.Conformance.RunEv.stepIdx] using hb)
       subst this
       exact ⟨j', rfl, h2, hs⟩
   | bar j' k' =>
-    have : j' = j := Fin.ext (by simpa [RunEvB.stepIdx] using hb)
+    have : j' = j := Fin.ext (by simpa [IsaWitness.Std.MemModel.Conformance.RunEvB.stepIdx] using hb)
     subst this
     exact .inr ⟨h2, hs⟩
 

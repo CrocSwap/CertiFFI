@@ -94,7 +94,7 @@ theorem finish {s sF sX st tE t : State} {c d : Cfg} {acc : AccessDescriptor}
     | mapped h _ _ => exact h.cfg
     | fault _ _ h _ _ => exact h.cfg
   have memX : sX.mem = s.mem := by
-    obtain ⟨pa, u, tr, up⟩ := CertiFFI.Card.Rules.Std.SveV1.reachUpdate F reach
+    obtain ⟨pa, u, tr, up⟩ := IsaWitness.Std.SveV1.reachUpdate F reach
     obtain ⟨a, g, p, alts⟩ := _root_.IsaWitness.Std.UserView.okResult_singleton _ _ _ tr
     have zero : u = none := calm.fetch _ here _ (by rw [alts]; exact List.mem_singleton_self _)
     subst zero
@@ -212,7 +212,7 @@ theorem load_faults {real : Type} [SailReal real] [SailReal.Laws real] {s sF : S
       (__FetchInstr s.regs._PC : SailM (__InstrEnc × BitVec 32)) s4 = .ok (.__A64, w) sF := by
     intro s4 drawn hRF
     obtain ⟨sc4, pc4, fw4⟩ :=
-      CertiFFI.Card.Execution.Release.Export.FetchFaultAt.reach_fetch_scope H' hRF hal
+      IsaWitness.Release.Export.FetchFaultAt.reach_fetch_scope H' hRF hal
     obtain ⟨sF, hF⟩ := IsaWitness.ModelIface.Arch.S3Fetch.Facts.s4_fetchInstr_mapped s4 sc4 w
       (by rw [pc4, fw4]; exact fetch)
     rw [pc4] at hF

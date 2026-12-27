@@ -1,13 +1,14 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Card.Execution.Release.Export.SveLoadDecode
-public import CertiFFI.Card.Execution.Release.Export.SveAbortExit
+public import IsaWitness.Release.Export.SveLoadDecode
+public import IsaWitness.Release.Export.SveAbortExit
 public import CertiFFI.Card.Rules.Release.Export.SveV1.L.FoldControl
 
+open IsaWitness.Std.SveV1 (RegisterExit RegisterRelease TerminalExit abortExit loadRawFold loadedPhase)
 public section
-open CertiFFI.Card.Execution.Std.SveV1
-open CertiFFI.Card.Rules.Std.SveV1.RegisterExit
-open CertiFFI.Card.Rules.Std.SveV1.TerminalExit
+open IsaWitness.Std.SveV1
+open IsaWitness.Std.SveV1.RegisterExit
+open IsaWitness.Std.SveV1.TerminalExit
 open IsaWitness.Std
 open IsaWitness.Std.SveV1
 open Sail ArmFull ArmFull.Functions
@@ -38,7 +39,7 @@ theorem loadRawWalk {W : Footprint} {sX s : State} {p vl : Nat}
   have close (out : RegisterExit (action s))
       (term : TerminalExit s DeltaKey.ld1bBi.desc.see (action s)) :
       RegisterRelease s DeltaKey.ld1bBi.desc.see action := by
-    obtain ⟨⟨safe, retry⟩, kept⟩ := TerminalExit.release term
+    obtain ⟨⟨safe, retry⟩, kept⟩ := IsaWitness.Std.SveV1.TerminalExit.release term
     exact ⟨out, term, safe, retry, kept⟩
   rcases loadRawFold mask zt lanes addr data init acc kind el ss tx plain ram inv memory with
     ⟨t, v, ok, regs⟩ | ⟨t, va, bad, trace⟩

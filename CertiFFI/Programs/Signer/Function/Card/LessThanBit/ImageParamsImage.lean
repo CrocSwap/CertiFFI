@@ -1,12 +1,12 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Card.Rules.UserView.Interface.Abi
+public import CertiFFI.Card.Rules.Cycle.Interface.CallContract
 public import OSWitness.Contract.Spec
 
 open IsaWitness.Std.UserView.Abi (Image)
 @[expose] public section
 namespace CertiFFI.Programs.Signer.Function.Card.LessThanBit
-open CertiFFI.Card.Rules.Std.UserView.Abi
+open IsaWitness.Std.UserView.Abi
 set_option autoImplicit false
 
 /-- The program interface (c) of the generic card (note §3): the image and the card's offsets,

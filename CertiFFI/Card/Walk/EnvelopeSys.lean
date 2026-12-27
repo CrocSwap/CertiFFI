@@ -17,6 +17,7 @@ instruction's concrete execution (without requiring `FormAvoidsOkPL` / `Continue
 Also defines `Region.SysRun` (`ExtraKeptNoDitSsbs`) with lossless `Run.toSysRun` and `SysRun.toRun`.
 -/
 
+open IsaWitness.Release.Export.Walk (Ready)
 open IsaWitness.Release.Export.CycleKeepsUser (agree_comp agree_nRW agree_seeReset agree_tstate answers_unique census_of_agree kmc_of_agree midLocs nonSecure_of_agree secEnc_of_agree seeSet_restore)
 open IsaWitness.Release.Export.CycleKeepsUserOk (userP userP_det)
 open IsaWitness.Release.Export.S3Rebuild (Start)

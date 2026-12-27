@@ -1,8 +1,9 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Card.Execution.Memory.Atomic.OrderedCutReplayDefs
+public import IsaWitness.Release.Export.Memory.Atomic.OrderedCutReplayDefs
 public import CertiFFI.Card.Execution.Memory.Atomic.OrderedCutWrites
 
+open IsaWitness.Std.Leak (replayWrites)
 @[expose] public noncomputable section
 open IsaWitness.Std
 open IsaWitness.Std.Leak

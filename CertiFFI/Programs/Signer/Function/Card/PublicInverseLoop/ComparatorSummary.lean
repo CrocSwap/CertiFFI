@@ -11,7 +11,7 @@ public section
 namespace CertiFFI.Programs.Signer.Function.Card.PublicInverseLoop.Comparator
 open CertiFFI.Card.Rules.Release.Export.CalleeSummary
 open CertiFFI.Card.Rules.Release.Export.SvebM1b
-open CertiFFI.Card.Rules.Std.UserView.Abi
+open IsaWitness.Std.UserView.Abi
 open CertiFFI.Programs.Signer.Function.Card.LessThanBit
 open OSWitness.Machine OSWitness.Contract
 open IsaWitness.Std (State)

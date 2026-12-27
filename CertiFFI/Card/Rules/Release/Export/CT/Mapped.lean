@@ -8,7 +8,6 @@ public noncomputable section
 open CertiFFI.Card.Rules.Release.CT.Installed
 open CertiFFI.Card.Rules.Release.CT.Layout
 open CertiFFI.Card.Rules.Release.CT.Related
-open CertiFFI.Card.Rules.Release.CT.Translation
 open IsaWitness.ModelIface.Model IsaWitness.Std IsaWitness.Std.Translate
 open IsaWitness.Std.CT IsaWitness.Std.Leak
 namespace CertiFFI.Card.Rules.Release.CT

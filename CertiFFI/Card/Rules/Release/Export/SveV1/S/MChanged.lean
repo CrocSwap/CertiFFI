@@ -2,17 +2,17 @@
 module
 public import CertiFFI.Card.Rules.Release.Export.SveV1.S.MCycle
 public import CertiFFI.Card.Rules.Release.Export.SveV1.S.Error
-public import CertiFFI.Card.Rules.Release.Export.SveV1.L.Dispatch
+public import IsaWitness.Release.Export.SveV1.L.Dispatch
 public import CertiFFI.Card.Rules.Release.Export.SveV1.S.FinishControl
-public import CertiFFI.Card.Rules.Release.Export.SveV1.L.FinishControl
+public import IsaWitness.Release.Export.SveV1.L.FinishControl
 import IsaWitness.ModelIface.Step.Export.S3DcKit
 public import CertiFFI.Card.Rules.Release.Export.SveV1.S.Gate
-public import CertiFFI.Card.Rules.Release.Export.SveV1.S.Reached
+public import IsaWitness.Release.Export.SveV1.S.Reached
 public import CertiFFI.Card.Rules.Release.Export.SveV1.S.Frames
 public import IsaWitness.ModelIface.Arch.Export.SveV1.EntryBranch
-public import CertiFFI.Card.Rules.Release.Export.SveV1.L.Gate
+public import IsaWitness.Release.Export.SveV1.L.Gate
 public import IsaWitness.Release.Export.SveV1.L.Entry
-public import CertiFFI.Card.Execution.Release.Export.SveRegisterCuts
+public import IsaWitness.Release.Export.SveRegisterCuts
 public import IsaWitness.Release.Export.UserSveFetch
 public import IsaWitness.ModelIface.Step.Export.SveV1.L
 import IsaWitness.Release.Export.SveV1.Step
@@ -36,9 +36,10 @@ import IsaWitness.ModelIface.Arch.Export.EntryIesbObserved
 import IsaWitness.ModelIface.Core.Export.ModelFacts
 import IsaWitness.ModelIface.Core.Export.ModelFactsAdd
 
+open IsaWitness.Std.SveV1 (loadDispatchBI loadFinishControl registerFrameLog selectedStoreBi spFaultRun storeFinishControlKind takenIdle)
 public section
-open CertiFFI.Card.Execution.Std.SveV1
-open CertiFFI.Card.Rules.Std.SveV1.ByteStopL
+open IsaWitness.Std.SveV1
+open IsaWitness.Std.SveV1.ByteStopL
 open IsaWitness.Std
 open IsaWitness.Std.SveV1
 open Sail ArmFull ArmFull.Functions
@@ -100,7 +101,7 @@ theorem changedTraceBI {real : Type} [SailReal real] {x z : State} {k : DeltaKey
     dsimp only at dispatch
     rw [bad] at dispatch
     rcases dispatch with stop | ⟨_, u, frame, run⟩
-    · exact (diff stop.errorFrame.1).elim
+    · exact (diff (CertiFFI.Card.Rules.Std.SveV1.ByteStopL.errorFrame stop).1).elim
     refine changedBody ram mem inv diff frame ?_
     intro ru mu iu
     rcases loadFinishControl w true ru iu mu with
@@ -112,7 +113,7 @@ theorem changedTraceBI {real : Type} [SailReal real] {x z : State} {k : DeltaKey
     dsimp only at dispatch
     rw [bad] at dispatch
     rcases dispatch with stop | ⟨u, frame, run⟩
-    · exact (diff stop.errorFrame.1).elim
+    · exact (diff (CertiFFI.Card.Rules.Std.SveV1.ByteStopL.errorFrame stop).1).elim
     refine changedBody ram mem inv diff frame ?_
     intro ru mu iu
     rcases storeFinishControlKind w true (by intro h; cases h) ru iu mu with

@@ -80,7 +80,7 @@ theorem At.direct (cur : a.At s₀ i s) (good : a.Valid) (hi : i+1 < a.len)
     obtain ⟨lo,out⟩ := good.safe p w hc j hj
     rw [el0ReadByte_seeReset]
     exact e.frame _ lo out
-  obtain ⟨r,sm,sep,image,walk,agree⟩ := cur.cur.ready.direct (code := a.code)
+  obtain ⟨r,sm,sep,image,walk,agree⟩ := CertiFFI.Card.Walk.Ready.direct cur.cur.ready (code := a.code)
     cur.cur.small cur.cur.sep cur.cur.image e.cycle ag row.pc
     ((good.half hi).trans (good.half h).symm) (site hi) fr
   exact ⟨cur.ofFrame good h e walk agree,row,⟨r,sm,bt,sep,image⟩,cur.walk.trans walk,

@@ -80,7 +80,7 @@ theorem cyclesAtFork (real : Type) [SailReal real] [SailReal.Laws real] :
   obtain ⟨req, p, draw, poll, _⟩ :=
     CardProgress.quiet_cycleTakePending user (CardProgress.noNmi_of_intCfg H.intCfg) q
   have installed := CertiFFI.Card.Rules.Release.Export.CodeFetchView.fetchWord_of_code N.hcode
-  have obs := (CertiFFI.Card.Execution.Std.SveV1.observedView FH draw poll N.hal).mpr installed
+  have obs := (IsaWitness.Std.SveV1.observedView FH draw poll N.hal).mpr installed
   have svc : Boundary.cycleSvcWord (seeReset s1) ≠ none := by
     unfold Boundary.cycleSvcWord
     rw [obs]

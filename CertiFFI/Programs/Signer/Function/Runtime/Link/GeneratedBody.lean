@@ -15,7 +15,7 @@ set_option autoImplicit false
 open CertiFFI.Programs.Signer.Function.Card.LessThanBit
 open OSWitness.Standard.V1ProcessFrame
 open OSWitness.Standard.SealLink OSWitness.Standard.SealHardware
-open IsaWitness.Std.UserView CertiFFI.Card.Rules.Std.UserView.Abi
+open IsaWitness.Std.UserView IsaWitness.Std.UserView.Abi
 open LinkConsumers
 
 theorem atSegment (n : Nat) {s xs u} (p : Steps s xs u)

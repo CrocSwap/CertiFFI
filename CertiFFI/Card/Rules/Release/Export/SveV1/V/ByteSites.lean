@@ -6,7 +6,7 @@ public import IsaWitness.Release.Export.SveV1.B
 public import CertiFFI.Card.Rules.Release.Export.SveV1.V.Trace
 
 public section
-open CertiFFI.Card.Execution.Std.SveV1
+open IsaWitness.Std.SveV1
 open CertiFFI.Card.Rules.Std.SveV1
 open IsaWitness.Std
 open IsaWitness.Std.SveV1

@@ -1,10 +1,11 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Card.Execution.Release.Export.SveCycleFacts
+public import IsaWitness.Release.Export.SveCycleFacts
 public import CertiFFI.Card.Rules.Release.Export.SveV1.P.Handler
 
+open IsaWitness.Std.SveV1 (SelectedRelease byteAtStart selectedAtReach)
 public section
-open CertiFFI.Card.Execution.Std.SveV1
+open IsaWitness.Std.SveV1
 open IsaWitness.Std
 open IsaWitness.Std.SveV1
 namespace CertiFFI.Card.Rules.Std.SveV1

@@ -1,10 +1,10 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Card.Rules.Release.Export.SveV1.L.Exit
-public import CertiFFI.Card.Rules.Release.Export.SveV1.S.Fetch
+public import IsaWitness.Release.Export.SveV1.L.Exit
+public import IsaWitness.Release.Export.SveV1.S.Fetch
 public import CertiFFI.Card.Rules.Release.Export.SveV1.S.Gate
-public import CertiFFI.Card.Rules.Release.Export.SveV1.L.Dispatch
-public import CertiFFI.Card.Execution.Release.Export.SveBaseLog
+public import IsaWitness.Release.Export.SveV1.L.Dispatch
+public import IsaWitness.Release.Export.SveBaseLog
 import IsaWitness.ModelIface.Step.Export.S3DataAbort
 import IsaWitness.ModelIface.Step.Export.S3Undef
 import IsaWitness.ModelIface.Arch.Export.S3Fetch
@@ -19,6 +19,7 @@ import IsaWitness.ModelIface.Arch.Export.ArchFacts
 import IsaWitness.ModelIface.Core.Export.ModelFacts
 import IsaWitness.ModelIface.Core.Export.ModelFactsAdd
 
+open IsaWitness.Std.SveV1 (loadByteError loadPass)
 @[expose] public noncomputable section
 open IsaWitness.Std
 open IsaWitness.Std.SveV1

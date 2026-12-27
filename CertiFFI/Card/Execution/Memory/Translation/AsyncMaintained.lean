@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import IsaWitness.Release.Export.Memory.Translation.AsyncMaintained
 public import CertiFFI.Card.Execution.Assumptions.Premises
 public import CertiFFI.Card.Execution.Memory.Translation.AsyncWord
 
@@ -23,19 +24,6 @@ variable [IsaWitness.ModelIface.ModelFacts.ForArch]
 variable {s t : State} {acc : AccessDescriptor} {c : Cfg}
 variable {canon inv : InventoryWitnesses}
 
-omit [IsaWitness.ModelIface.ModelFacts.ForArch]
-    [IsaWitness.ModelIface.ModelFacts.Add.PairReads.Facts]
-    [IsaWitness.ModelIface.Arch.ArchFacts.Memory.Internal.MpamIFetch.Facts]
-    [IsaWitness.ModelIface.Arch.ArchFacts.Memory.Internal.StoreUnaligned.Facts]
-    [IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.PropsWalk.Facts] in
-theorem ChipPremises.of_regs_eq (chip : ChipPremises s) (regs : t.regs = s.regs) :
-    ChipPremises t := by
-  cases s
-  cases t
-  cases regs
-  cases chip
-  constructor <;> assumption
-
 omit [IsaWitness.ModelIface.Arch.ArchFacts.Memory.Internal.MpamIFetch.Facts]
     [IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.PropsWalk.Facts] in
 theorem OsMaintainedPremises.of_regs_eq (os : OsMaintainedPremises s)
@@ -53,7 +41,7 @@ theorem L1CycleStartPremises357S.of_local_memory (h : L1CycleStartPremises357S c
     (regs : t.regs = s.regs) (kept : WalkBytesKept s t s.regs._PC acc c)
     (code : CodeBytesKept s t c acc) (dbg : Debug.Off t) (ram : DataMemoryBacked t) :
     ∃ a, accessOf a true = accessOf acc true ∧ L1CycleStartPremises357S canon inv t c a :=
-  L1CycleStartPremises357S.of_local_change h regs kept code (ChipPremises.of_regs_eq h.chip regs)
+  L1CycleStartPremises357S.of_local_change h regs kept code (IsaWitness.Std.Release.ChipPremises.of_regs_eq h.chip regs)
     (OsMaintainedPremises.of_regs_eq h.osMaintained regs h.runState.el0 dbg ram)
 
 theorem L1CycleStartPremises357S.of_disjoint_writes {inv : InventoryWitnesses}

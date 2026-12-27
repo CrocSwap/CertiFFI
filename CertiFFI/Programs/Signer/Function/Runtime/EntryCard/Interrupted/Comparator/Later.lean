@@ -134,18 +134,18 @@ theorem sys {base pa pb : BitVec 64} (h : Returned s t) (w : Rest s t) (old : Ca
     w.wide .HCR_EL2 (by decide) (by decide)
   have scr : Register.SCR_EL3.get (seeReset t).regs = Register.SCR_EL3.get (seeReset s).regs :=
     w.wide .SCR_EL3 (by decide) (by decide)
-  have backs : ∀ v, Step.FetchBacked (seeReset s) v → Step.FetchBacked (seeReset t) v := by
+  have backs : ∀ v, IsaWitness.Release.Export.CodeFetchView.FetchBacked (seeReset s) v → IsaWitness.Release.Export.CodeFetchView.FetchBacked (seeReset t) v := by
     intro v b d hd
     rw [cf] at hd
     rw [mo, mm]
     exact b d hd
-  have walks : ∀ j < 35, Step.FetchBacked (seeReset t) (base + BitVec.ofNat 64 (4 * j)) :=
+  have walks : ∀ j < 35, IsaWitness.Release.Export.CodeFetchView.FetchBacked (seeReset t) (base + BitVec.ofNat 64 (4 * j)) :=
     fun j hj => backs _ (old.walks j hj)
   have ce : CycleExecReady (seeReset t) :=
     ⟨⟨rdy.cfg.debugOff,
       ⟨rdy.el0, rdy.aarch64, rdy.noAArch32Above, rdy.securityEncoding, rdy.aa64el0,
        rdy.census.pmuCounters⟩, rdy.cfg.cycleReady, p.early.noReset⟩, hc.nonSecure⟩
-  have first : Step.FetchBacked (seeReset t) (seeReset t).regs._PC := by
+  have first : IsaWitness.Release.Export.CodeFetchView.FetchBacked (seeReset t) (seeReset t).regs._PC := by
     have b := walks 0 (by decide)
     have z : base + BitVec.ofNat 64 (4 * 0) = (seeReset t).regs._PC := by
       rw [pcs]; exact (by simp : base + BitVec.ofNat 64 (4 * 0) = base).trans at_.symm

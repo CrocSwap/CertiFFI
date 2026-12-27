@@ -8,6 +8,7 @@ public import CertiFFI.Card.Rules.Release.Export.KitMem
 /-! A symbolic instruction schedule. Every field may depend on the input.
 The table describes expected values only. A step must still produce a
 machine successor and prove that it realizes the next row. -/
+open IsaWitness.Release.Export.Walk (Ready)
 open IsaWitness.Release.Export.KitMem (Untagged)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Walk

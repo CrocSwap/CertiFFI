@@ -1,6 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Card.Execution.Release.Export.ProfileExclusive
+public import IsaWitness.Release.Export.ProfileExclusive
 
 /-! # D1180 counterexample: `ErrorOrder` is false on exclusive loads (`speExtendedTail`) -/
 
@@ -8,7 +8,7 @@ public import CertiFFI.Card.Execution.Release.Export.ProfileExclusive
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Forms
 open IsaWitness.Forms.Impl IsaWitness.Forms.Impl.LdstKit
 open IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof
-open IsaWitness.Cycle.Proof.User.Effects CertiFFI.Card.Execution.Proof.Effects
+open IsaWitness.Cycle.Proof.User.Effects IsaWitness.Release.Export.Proof.Effects
 
 namespace CertiFFI.Card.Execution.Release.Export.ExclCounterexample
 set_option autoImplicit false

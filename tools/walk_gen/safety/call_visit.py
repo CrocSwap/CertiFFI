@@ -174,7 +174,7 @@ public import {program.card}.Standalone.{child}{component}
 @[expose] public noncomputable section
 namespace {ns}.Visit{key}
 open CertiFFI.Card.Entry CertiFFI.Card.Entry.CallSafety
-open CertiFFI.Card.Walk CertiFFI.Card.Walk.Region CertiFFI.Card.Walk.OpStep
+open CertiFFI.Card.Walk IsaWitness.Release.Export.Walk CertiFFI.Card.Walk.Region CertiFFI.Card.Walk.OpStep
 open {program.card} {program.kernel}
 open Shared.FunctionEntry
 open Standalone

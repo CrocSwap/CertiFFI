@@ -24,6 +24,7 @@ descriptor flags). `BL`'s GCS push is off from the readiness at the SEE-set exec
 * `bl_gpr_K`: `BL imm26`, next PC the target and `X30 := PC + 4`.
 -/
 
+open IsaWitness.Release.Export.SvebM1b (BtiShape)
 open IsaWitness.Release.Export.SvebM1b (reachFetchHyp site_mem)
 @[expose] public noncomputable section
 open CertiFFI.Card.Rules.Release.Export.ExcCallOk
@@ -142,7 +143,7 @@ theorem b_gpr_K {Q : ∀ {α : Type}, State → Call α → Prop} {V : Prog → 
     have hreach0 := hexec
     obtain ⟨sF, drawn, hre⟩ := hexec
     have hproj : projRegs sExec = projRegs s :=
-      CertiFFI.Card.Execution.Proof.projRegs_of_execForm hCL hS4 hP hClean hDraws H hre hform
+      IsaWitness.Release.Export.Proof.projRegs_of_execForm hCL hS4 hP hClean hDraws H hre hform
     have hend' := hend sX sExec sMid d cs hform hreach0
     have hshape := fun (d' : DecodedForm inv) (hd' : classify inv w' = some d')
         (c' : Case d'.witness.spec.Fields) (hc' : c' ∈ d'.witness.spec.cases) =>
@@ -267,7 +268,7 @@ theorem bcond_gpr_K {Q : ∀ {α : Type}, State → Call α → Prop} {V : Prog 
     have hreach0 := hexec
     obtain ⟨sF, drawn, hre⟩ := hexec
     have hproj : projRegs sExec = projRegs s :=
-      CertiFFI.Card.Execution.Proof.projRegs_of_execForm hCL hS4 hP hClean hDraws H hre hform
+      IsaWitness.Release.Export.Proof.projRegs_of_execForm hCL hS4 hP hClean hDraws H hre hform
     have hend' := hend sX sExec sMid d cs hform hreach0
     have hshape := fun (d' : DecodedForm inv) (hd' : classify inv w' = some d')
         (c' : Case d'.witness.spec.Fields) (hc' : c' ∈ d'.witness.spec.cases) =>
@@ -425,7 +426,7 @@ theorem cbz_gpr_K {Q : ∀ {α : Type}, State → Call α → Prop} {V : Prog �
     have hreach0 := hexec
     obtain ⟨sF, drawn, hre⟩ := hexec
     have hproj : projRegs sExec = projRegs s :=
-      CertiFFI.Card.Execution.Proof.projRegs_of_execForm hCL hS4 hP hClean hDraws H hre hform
+      IsaWitness.Release.Export.Proof.projRegs_of_execForm hCL hS4 hP hClean hDraws H hre hform
     have hend' := hend sX sExec sMid d cs hform hreach0
     have hshape := fun (d' : DecodedForm inv) (hd' : classify inv w' = some d')
         (c' : Case d'.witness.spec.Fields) (hc' : c' ∈ d'.witness.spec.cases) =>
@@ -584,7 +585,7 @@ theorem bl_gpr_K {Q : ∀ {α : Type}, State → Call α → Prop} {V : Prog →
     have hreach0 := hexec
     obtain ⟨sF, drawn, hre⟩ := hexec
     have hproj : projRegs sExec = projRegs s :=
-      CertiFFI.Card.Execution.Proof.projRegs_of_execForm hCL hS4 hP hClean hDraws H hre hform
+      IsaWitness.Release.Export.Proof.projRegs_of_execForm hCL hS4 hP hClean hDraws H hre hform
     have hend' := hend sX sExec sMid d cs hform hreach0
     have hshape := fun (d' : DecodedForm inv) (hd' : classify inv w' = some d')
         (c' : Case d'.witness.spec.Fields) (hc' : c' ∈ d'.witness.spec.cases) =>
@@ -728,7 +729,7 @@ theorem cbnz_gpr_K {Q : ∀ {α : Type}, State → Call α → Prop} {V : Prog �
     have hreach0 := hexec
     obtain ⟨sF, drawn, hre⟩ := hexec
     have hproj : projRegs sExec = projRegs s :=
-      CertiFFI.Card.Execution.Proof.projRegs_of_execForm hCL hS4 hP hClean hDraws H hre hform
+      IsaWitness.Release.Export.Proof.projRegs_of_execForm hCL hS4 hP hClean hDraws H hre hform
     have hend' := hend sX sExec sMid d cs hform hreach0
     have hshape := fun (d' : DecodedForm inv) (hd' : classify inv w' = some d')
         (c' : Case d'.witness.spec.Fields) (hc' : c' ∈ d'.witness.spec.cases) =>

@@ -33,7 +33,7 @@ theorem viewKept_same (h : SameRM s p) :
   intro va _
   change (userMem p va <|> k.stored va) = (userMem s va <|> k.stored va)
   unfold userMem
-  rw [CertiFFI.Card.Execution.Release.Export.SvcFlatReadClosed.el0ReadByte_of_regs_mem
+  rw [IsaWitness.Release.Export.SvcFlatReadClosed.el0ReadByte_of_regs_mem
     h.1.symm h.2.symm]
 
 private theorem envSC_kernel {u u' : UserSide}

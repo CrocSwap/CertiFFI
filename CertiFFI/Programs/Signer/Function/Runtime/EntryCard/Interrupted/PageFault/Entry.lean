@@ -150,7 +150,7 @@ theorem accessC : InitialAccess record kernel sC := by
 
 theorem tablesE : CertiFFI.Card.Interrupt.Tables sE := (cut.access rfl accessC).tables
 
-theorem codeC (v : VA) : Step.FetchBacked sC v := by
+theorem codeC (v : VA) : IsaWitness.Release.Export.CodeFetchView.FetchBacked sC v := by
   have old := fetchBacked (bt := .comparator) v
   rw [resetState] at old
   exact Comparator.Start.same.fetchBacked old

@@ -1,8 +1,8 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-import CertiFFI.Card.Execution.Release.Export.SplitReadFacts
+import CertiFFI.Card.Bridge.Release.Export.SplitReadFacts
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LdpResDefs
-public import CertiFFI.Card.Execution.Release.Export.FaultQuantity
+public import CertiFFI.Card.Rules.Release.Export.SveV1.S.Exit
 public import CertiFFI.Card.Bridge.Release.TwoRun.PairReadScopeAF
 public import CertiFFI.Card.Bridge.ModelIface.Step.Export.UserPairFault
 public import CertiFFI.Card.Bridge.ModelIface.Arch.Export.UserReadRegs
@@ -19,11 +19,11 @@ public import CertiFFI.Card.Rules.Release.Export.SvebLdpStep
 public import CertiFFI.Card.Rules.Cycle.Interface.ProgramRunUser
 public import CertiFFI.Card.Bridge.Cycle.Export.S3CallSub
 public import CertiFFI.Card.Bridge.Cycle.Export.UserL5DReadPairErrorCalls
-public import CertiFFI.Card.Execution.Release.Export.SveStoreTaken
+public import CertiFFI.Card.Bridge.Release.Export.SveStoreTaken
 public import CertiFFI.Card.Bridge.ModelIface.Step.Export.CallNoSee
 public import CertiFFI.Card.Rules.Release.Export.CardFetchAbortExit
-public import CertiFFI.Card.Execution.Release.Export.L5CProjections
-public import CertiFFI.Card.Execution.Release.Export.FetchFaultAt
+public import CertiFFI.Card.Bridge.Release.Export.L5CProjections
+public import CertiFFI.Card.Rules.Release.Export.CardFetchAbort
 public import CertiFFI.Card.Bridge.ModelIface.Arch.Export.SveV1.EntryBranch
 import CertiFFI.Card.Bridge.ModelIface.Arch.Export.ArchFacts
 import CertiFFI.Card.Bridge.ModelIface.Arch.Export.C3
@@ -39,12 +39,13 @@ read byte by byte (`ReadResidentCross.byte_resident`). `ldp_res_of_cycle` states
 hypotheses (a user cycle ending at EL0). EL2&0 (VHE host) regime only.
 -/
 
+open IsaWitness.Release.Export.SplitReadFacts (half_eq no_unaligned_fault premises_of_regs read_alignment)
 open IsaWitness.Release.Export.SvebM1b (reachFetchHyp reach_regs run_bump run_choose run_peek run_setRegs run_skip run_test site_mem site_view)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LdpRes
 open CertiFFI.Card.Rules.Release.Export
 open IsaWitness.Release IsaWitness.Release.Export
-open CertiFFI.Card.Execution.Release.Export.SplitReadFacts
+open IsaWitness.Release.Export.SplitReadFacts
   (half_eq premises_of_regs read_alignment no_unaligned_fault)
 set_option autoImplicit false
 
@@ -81,7 +82,7 @@ private theorem read_okResult {s t : State} {va : BitVec 64} {n : Nat} {acc : Ac
     | mk outcome update => simp only at ok; subst ok; rfl
   · exfalso
     rw [← aligned] at faults
-    have ht := CertiFFI.Card.Execution.Std.Leak.abort_terminal_readyV3 (n := n) ready scope host load.data _ faults
+    have ht := IsaWitness.Std.Leak.abort_terminal_readyV3 (n := n) ready scope host load.data _ faults
     obtain ⟨t', ab, -⟩ :=
       memRead2_data_quantity_fault_taken_with_terminal (terminal := fun _ => True)
         memory width whole pair
@@ -1197,7 +1198,7 @@ private theorem ldp_prog_error
     rw [hc] at R
     obtain ⟨-, h3⟩ := R
     simp only [htk, ite_true] at h3
-    exact CertiFFI.Card.Execution.Std.SveV1.receiptHigher h3
+    exact IsaWitness.Std.SveV1.receiptHigher h3
 
 variable {Q : ∀ {α : Type}, State → Call α → Prop} {V : Prog → Prop}
   (I : IsaWitness.Forms.Api.Instance Q V) (hI : I.data = IsaWitness.Forms.Export.data)
@@ -1363,7 +1364,7 @@ private theorem ldp_exit_term [IsaWitness.ModelIface.ModelFacts.ForArch]
   obtain ⟨el, rec, entry, v, lvl, kind, same, _, _, ctx, quiet, take, run, ht, hr, _⟩ :=
     IsaWitness.ModelIface.Step.S3DataAbort.Facts.dataAbort_take u before va fault h.1 frame.1.1
       frame.1.2.1 frame.1.2.2 not16 bregs shape (by rw [access]; exact data)
-  have hlev := CertiFFI.Card.Execution.Release.Export.L5CProjections.dataAbort_level h va acc data fault
+  have hlev := IsaWitness.Release.Export.L5CProjections.dataAbort_level h va acc data fault
     before t shape access bregs err
   cases err.symm.trans run
   have branch := IsaWitness.ModelIface.Arch.SveV1.entryBranch ctx quiet take
@@ -1486,7 +1487,7 @@ theorem ldp_ne0_exit_poll
       (__FetchInstr u.regs._PC : SailM (__InstrEnc × BitVec 32)) s4 = .ok (.__A64, w) sF := by
     intro s4 drawn hRF
     obtain ⟨sc4, pc4, fw4⟩ :=
-      CertiFFI.Card.Execution.Release.Export.FetchFaultAt.reach_fetch_scope H hRF hal
+      IsaWitness.Release.Export.FetchFaultAt.reach_fetch_scope H hRF hal
     obtain ⟨sF, hF⟩ := IsaWitness.ModelIface.Arch.S3Fetch.Facts.s4_fetchInstr_mapped s4 sc4 w
       (by rw [pc4, fw4]; exact hword)
     rw [pc4] at hF

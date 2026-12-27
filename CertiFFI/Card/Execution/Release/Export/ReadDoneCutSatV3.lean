@@ -6,9 +6,10 @@ import IsaWitness.Release.Export.SveV1.Step
 import IsaWitness.Release.Export.InstructionFacts.S3V2Wiring
 
 public noncomputable section
+open IsaWitness.Release.Export.MappedLoad (load_byte)
 open Sail Sail.ConcurrencyInterfaceV1 ArmFull ArmFull.Functions IsaWitness.Std
 open IsaWitness.Std.Translate IsaWitness.Std.Translate.Proof IsaWitness.Std.Mem.Store
-open IsaWitness.Std.Leak CertiFFI.Card.Execution.Std.Leak IsaWitness.Std.Leak.TypedMem CertiFFI.Card.Execution.Std.Leak.TypedMem IsaWitness.Std.Leak.V3Scope
+open IsaWitness.Std.Leak IsaWitness.Std.Leak.TypedMem IsaWitness.Std.Leak.V3Scope
 open IsaWitness.ModelIface.Step.Leak.L3A.Mapped
 namespace CertiFFI.Card.Execution.Release.Export.MappedLoad
 set_option autoImplicit false

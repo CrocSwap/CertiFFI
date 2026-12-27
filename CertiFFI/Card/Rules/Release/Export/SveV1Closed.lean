@@ -5,7 +5,7 @@ public import IsaWitness.Release.Export.SveV1ClosedDefs
 public import IsaWitness.Release.Export.FormInventory
 public import CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPL
 public import IsaWitness.Release.Export.SvebCanon
-public import CertiFFI.Card.Execution.Release.Export.Retry
+public import IsaWitness.Release.Export.Retry
 public import IsaWitness.Release.Export.InstructionFacts.MissingSysStep
 public import IsaWitness.Release.Export.InstructionFacts.S3V2Wiring
 public import IsaWitness.Release.Export.SveV1.Step

@@ -2,7 +2,7 @@
 """Every premise of a generated statement must be named in the pass message.
 
 The premises come from the `Spec` and `Input` text of the generator and from the
-CertiFFI structures they mention, read from their Lean source, and from two
+CertiFFI structures they mention, read from their Lean source, and from three
 definitions of IsaWitness, read from a copy beside this file. Each is compared
 in full, with its ranges, the conditions before an arrow, its sizes and its
 registers. A premise that is new or changed has no entry below, so it fails
@@ -40,12 +40,12 @@ CARD = ROOT / "CertiFFI/Card"
 LIBRARY = {
     "Placed": "Entry/CallSafety/Layout.lean", "InputAt": "Entry/CallSafety/Table.lean",
     "Input": "Entry/CallSafety/Table.lean", "Env.Safe": "Walk/Region.lean", "At": "Walk/Region.lean",
-    "Cursor": "Walk/Cursor.lean", "Ready": "Walk/Ready.lean", "FetchAt": "Walk/Advance.lean",
+    "Cursor": "Walk/Cursor.lean", "FetchAt": "Walk/Advance.lean",
     "ReadOK": "Walk/OpStep.lean", "WriteOK": "Walk/OpStep.lean", "WriteNormalOK": "Walk/OpStep.lean",
     "StoreAccess": "Walk/Memory.lean",
     "ByteBudget": "Walk/ByteBudget.lean", "StackBudget": "Walk/CalleeFrame.lean"}
 
-# Two opened names are declared in IsaWitness. The gate runs this test without the packages, so their text stands here
+# Three opened names are declared in IsaWitness. The gate runs this test without the packages, so their text stands here
 # as a copy, and test_copy_is_the_package compares it wherever the package is.
 BELOW = Path(__file__).with_name("premises_below.lean.txt")
 PACKAGE = ROOT / ".lake/packages/IsaWitness"
@@ -111,7 +111,7 @@ COMMON = {text: phrase for phrase, texts in {
     # A direct call gives BTYPE = 0 (R3 4d53): the bullet in the message is stronger than the premise.
     "The function is called directly": ["Register.BTypeNext.get (seeReset s).regs = 0#2"],
     "covered only if the first page of the function is not BTI-guarded": ["BranchOk s"],
-    "well-formed address translation": ["i < 4 ⊢ Step.FetchBacked (seeReset s) (pc + BitVec.ofNat 64 i)"],
+    "well-formed address translation": ["i < 4 ⊢ FetchBacked (seeReset s) (pc + BitVec.ofNat 64 i)"],
     POINTER: ["IsaWitness.Release.Export.S3Rebuild.Start Rat fullInventory s c acc w f", "CfgScope (seeReset s)", "userP (seeReset s)",
               "S3HypFullG IsaWitness.Release.Export.FormInventory.fullInventory inv (seeReset s) c acc",
               "WitnessedRetry inv (seeReset s) c acc", "S3RunScope real @LandScopeQ357S inv (seeReset s)",

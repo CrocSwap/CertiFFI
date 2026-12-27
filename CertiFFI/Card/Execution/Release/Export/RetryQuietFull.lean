@@ -1,9 +1,9 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import IsaWitness.ModelIface.Step.Export.InstructionFacts.Cycle.Internal.S3Pac.Strip
-public import CertiFFI.Card.Execution.Release.Export.RetryJoin
-public import CertiFFI.Card.Execution.Release.Export.EntryQuietJoin
-public import CertiFFI.Card.Execution.Release.Export.DirectExit
+public import IsaWitness.Release.Export.RetryJoin
+public import IsaWitness.Release.Export.EntryQuietJoin
+public import IsaWitness.Release.Export.DirectExitFacts
 import CertiFFI.Card.Execution.Release.Export.RetryTargets5
 import IsaWitness.ModelIface.Step.Export.UserPacEvents
 import IsaWitness.ModelIface.Step.Export.UserPacCheck
@@ -24,6 +24,8 @@ import IsaWitness.Release.Export.InstructionFacts.S3V2Wiring
 
 /-! # User Lane L2 (`#131` `RetryQuietJoin`): full-inventory retry path with empty V3 data trace -/
 
+open IsaWitness.Release.Export.Retry (retryPath_noDataV3)
+open IsaWitness.Release.Export.RetryCerts5 (retryTargets5)
 open IsaWitness.Release.Export.Faults (availableEL2)
 @[expose] public noncomputable section
 open IsaWitness
@@ -39,9 +41,9 @@ open IsaWitness.ModelIface.Step.S3DcVa (sI_same)
 open IsaWitness.ModelIface.Step.Export.UserPacEvents
 open IsaWitness.ModelIface.Step.Export.UserFp
 open IsaWitness.Std.Leak (dataVATraceV3 eventDelta)
-open IsaWitness.Cycle.Proof.User CertiFFI.Card.Execution.Proof
-open IsaWitness.Release.Export.FormInventory CertiFFI.Card.Execution.Release.Export.Retry IsaWitness.Release.Export.UserEntry CertiFFI.Card.Execution.Release.Export.Entry
-open CertiFFI.Card.Execution.Release.Export.Faults
+open IsaWitness.Cycle.Proof.User IsaWitness.Release.Export.Proof
+open IsaWitness.Release.Export.FormInventory IsaWitness.Release.Export.Retry IsaWitness.Release.Export.UserEntry IsaWitness.Release.Export.Entry
+open IsaWitness.Release.Export.Faults
 open CertiFFI.Card.Execution.Release.Export.RetryTargets5 CertiFFI.Card.Execution.Release.Export.RetryCerts5
 open IsaWitness.Forms.Impl
 

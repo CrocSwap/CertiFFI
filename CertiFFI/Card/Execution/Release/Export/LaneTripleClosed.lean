@@ -7,6 +7,7 @@ public import CertiFFI.Card.Execution.Cycle.Export.SimdStructL5DCycle
 
 /-! # User Lane L5D (`#373` `LaneTripleStart`, `#374` `LaneTripleCycle`): LD3 TopLevel & `ld3Count` -/
 
+open IsaWitness.Release.Export.Proof.Structure (laneTriple_ld3Count_fiber laneTriple_refutes_entryOffsetFP laneTriple_refutes_laneAgree0)
 @[expose] public noncomputable section
 open CertiFFI.Card.Execution.Assumptions
 open IsaWitness.Release.Export.FormInventory
@@ -14,7 +15,7 @@ open Sail ArmFull ArmFull.Functions
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof IsaWitness.Std.UserView
 open IsaWitness.Std.Release IsaWitness.Std.Exception.SvcDecode
 open IsaWitness.Cycle.Proof.User.Lanes CertiFFI.Card.Execution.Proof.Lanes IsaWitness.Cycle.Proof.User.Structure CertiFFI.Card.Execution.Proof.Structure
-open IsaWitness.Release.Export.FormInventory CertiFFI.Card.Execution.Release.Export.Retry IsaWitness.Release.Instruction.Lanes CertiFFI.Card.Execution.Memory.Lanes
+open IsaWitness.Release.Export.FormInventory IsaWitness.Release.Export.Retry IsaWitness.Release.Instruction.Lanes CertiFFI.Card.Execution.Memory.Lanes
 open IsaWitness.Forms.Impl.Forms
 
 namespace CertiFFI.Card.Execution.Release.Export.LaneTripleClosed

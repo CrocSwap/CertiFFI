@@ -60,7 +60,7 @@ attribute [local instance] CertiFFI.Card.Rules.Release.Export.SveV1Closed.arch_F
 attribute [local instance high] CertiFFI.Card.Rules.Release.Export.SveV1Closed.modelFacts_Model_Regime
 attribute [local instance high] CertiFFI.Card.Rules.Release.Export.SveV1Closed.modelFacts_Model_SimdAccess
 attribute [local instance high] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Open_Translate_IgpCongr
-open CertiFFI.Card.Rules.Std.UserView.Abi CertiFFI.Card.OS.Standard.V1Join
+open IsaWitness.Std.UserView.Abi CertiFFI.Card.OS.Standard.V1Join
 open CertiFFI.Card.Rules.Release.Export.SveV1Closed
 open IsaWitness.Std.UserView IsaWitness.Std.Cycle
 
@@ -74,7 +74,7 @@ open IsaWitness.Std.UserView IsaWitness.Std.Cycle
   let F := SignerFootprint r
   let frame := CertiFFI.Card.CardFrame r.os.space F (fun _ => False) 0
   ∃ (i j t : Nat) (e s p u z : State) (ke k kp l kz : LinuxK)
-    (a0 a1 a2 a3 b0 b1 b2 b3 pa pb ret : VA),
+    (a0 a1 a2 a3 b0 b1 b2 b3 pa pb ret : _root_.OSWitness.Machine.VA),
     i ≤ j ∧ j < t ∧ t = ys.length ∧ z = sf ∧ kz = kf ∧
     (∃ n, n < seq.length ∧ ownIdx r.main seq n = i ∧
       Path r.vvar r.vdso r.fa Rat D r.tidOf r.main k₀ s₀ (seq.take n) (ks.take (n+1))

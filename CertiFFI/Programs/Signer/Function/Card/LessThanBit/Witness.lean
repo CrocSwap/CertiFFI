@@ -61,7 +61,7 @@ set_option autoImplicit false
 
 namespace CertiFFI.Programs.Signer.Function.Card.LessThanBit
 open CertiFFI.Card.Interrupt.Entry (HostCfg)
-open CertiFFI.Card.Rules.Std.UserView.Abi
+open IsaWitness.Std.UserView.Abi
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.UserView IsaWitness.Std.UserView.Abi
 open OSWitness.Machine OSWitness.Contract OSWitness.Standard OSWitness.Deploy
 open CertiFFI.Card.Rules.Release.Export

@@ -10,14 +10,16 @@ import IsaWitness.ModelIface.Step.Export.S3DataAbort
 import IsaWitness.ModelIface.Core.Export.ModelFacts
 import IsaWitness.ModelIface.Core.Export.ModelFactsAdd
 
+open IsaWitness.Std.SveV1 (RegisterExit RegisterRelease TerminalExit beforeTerminal bodyExit bytePath executionFrame)
+open IsaWitness.Std.SveV1.RegisterExit (normal taken undef)
 public section
-open CertiFFI.Card.Execution.Std.SveV1
-open CertiFFI.Card.Rules.Std.SveV1.RegisterExit
-open CertiFFI.Card.Rules.Std.SveV1.RegisterRelease
-open CertiFFI.Card.Rules.Std.SveV1.SelectedRelease
+open IsaWitness.Std.SveV1
+open IsaWitness.Std.SveV1.RegisterExit
+open IsaWitness.Std.SveV1.RegisterRelease
+open IsaWitness.Std.SveV1.SelectedRelease
 open CertiFFI.Card.Rules.Std.SveV1.StoreOutcome
 open CertiFFI.Card.Rules.Std.SveV1.StoreTerminal
-open CertiFFI.Card.Rules.Std.SveV1.TerminalExit
+open IsaWitness.Std.SveV1.TerminalExit
 open IsaWitness.Std
 open IsaWitness.Std.SveV1
 namespace CertiFFI.Card.Rules.Std.SveV1
@@ -82,7 +84,7 @@ theorem loadBiPath {real : Type} [SailReal real] (a : Fields) (x : State)
       | undef _ eq _ => rw [eq] at err; cases err; exact .inl rfl
       | taken _ eq _ => rw [eq] at err; cases err; exact .inr rfl
     have result := actual.symm ▸ term
-    obtain ⟨⟨clean, retry⟩, kept⟩ := TerminalExit.release
+    obtain ⟨⟨clean, retry⟩, kept⟩ := IsaWitness.Std.SveV1.TerminalExit.release
       (m := __DecodeExecute (real := real) .__A64 (encode a)) result
     exact ⟨actual.symm ▸ out, result, clean, retry, kept⟩
   · have live := IsaWitness.ModelIface.Step.S3DataAbort.Facts.cycleExecReady_sameRegs
@@ -96,7 +98,7 @@ theorem loadBiOutcome {real : Type} [SailReal real] (a : Fields) (x : State)
       CycleExecReady u → StoreOutcome (finish a (lengthAt x.regs).toNat).run u) :
     StoreOutcome (__DecodeExecute (real := real) .__A64 (encode a)) x := by
   rcases loadBiPath (real := real) a x ready phase enc matched with post | ⟨u, same, live, raw⟩
-  · exact post.storeOutcome.1
+  · exact (CertiFFI.Card.Rules.Std.SveV1.RegisterRelease.storeOutcome post).1
   have done := normal u same.1 live
   apply done.move
   exact (Decode.decodeExecute_eq_of_noSee _ x phase.1.off
@@ -125,7 +127,7 @@ theorem loadBiQuery {real : Type} [SailReal real] {w : BitVec 32} {floor : Optio
   refine ⟨Bool.and_eq_true_iff.mpr ⟨beq_iff_eq.mpr mask, decide_eq_true rank⟩,
     selectedWord sel ready, ?_⟩
   by_cases guard : guarded a (lengthAt x.regs).toNat x.regs
-  · exact (loadBiGuard (real := real) a x ready phase enc matched guard).storeOutcome
+  · exact CertiFFI.Card.Rules.Std.SveV1.RegisterRelease.storeOutcome (loadBiGuard (real := real) a x ready phase enc matched guard)
   have safe : a.rn.toNat ≠ 31 ∨ LdstKit.spBad x.regs = false := by
     by_cases sp : a.rn.toNat = 31
     · right
@@ -134,7 +136,7 @@ theorem loadBiQuery {real : Type} [SailReal real] {w : BitVec 32} {floor : Optio
       · exact (guard (.inr ⟨sp, bad⟩)).elim
     · exact .inl sp
   rcases loadBiPath (real := real) a x ready phase enc matched with post | ⟨u, same, live, raw⟩
-  · exact post.storeOutcome
+  · exact CertiFFI.Card.Rules.Std.SveV1.RegisterRelease.storeOutcome post
   let vl := (lengthAt x.regs).toNat
   obtain ⟨v, seed, init, data, fr, split⟩ := finishCut a vl u
   rcases split with cut | ⟨sp, bad, _⟩
@@ -191,6 +193,6 @@ theorem loadBiReach {real : Type} [SailReal real] {w : BitVec 32} {floor : Optio
     StoreOutcome m x ∧ StoreTerminal m x := by
   have h := loadBiFetch (real := real) H reach sel matched
   exact ⟨Bool.and_eq_true_iff.mpr ⟨beq_iff_eq.mpr h.mask, decide_eq_true h.rank⟩,
-    h.word, h.toRegisterRelease.storeOutcome⟩
+    h.word, CertiFFI.Card.Rules.Std.SveV1.RegisterRelease.storeOutcome h.toRegisterRelease⟩
 
 end CertiFFI.Card.Rules.Std.SveV1

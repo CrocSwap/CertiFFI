@@ -1,7 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Card.Interrupt.Paired
-public import CertiFFI.Card.Execution.Release.Export.SveEsr
+public import IsaWitness.Release.Export.SveEsr
 public import IsaWitness.Release.Export.UserSveFar
 public import IsaWitness.Release.Export.UserSveMatched
 import IsaWitness.ModelIface.Step.Export.UserSyncEnd

@@ -36,7 +36,7 @@ namespace CertiFFI.Card.Rules.Release.Export.CardCore
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof IsaWitness.Std.UserView
 open IsaWitness.ModelIface.Model IsaWitness.Std.Release
 open CertiFFI.Card.Rules.Release.Export.CardCycle CertiFFI.Card.Rules.Release.Export.CardProgress
-open CertiFFI.Card.Rules.Release.Export.CardNoRetry CertiFFI.Card.Execution.Release.Export.Retry
+open CertiFFI.Card.Rules.Release.Export.CardNoRetry IsaWitness.Release.Export.Retry
 open IsaWitness.ModelIface.Arch.Export.QuietPoll (QuietPend)
 
 /-- **D2 core.** -/

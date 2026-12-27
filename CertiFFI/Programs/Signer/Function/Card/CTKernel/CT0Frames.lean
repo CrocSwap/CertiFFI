@@ -13,6 +13,7 @@ public import CertiFFI.Card.Rules.Release.Export.LineCert.Rebuild
 public import CertiFFI.Card.Walk.PairOff
 public import CertiFFI.Card.Rules.Release.Export.SvebLdpAgree
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.CT0Step
+open IsaWitness.Release.Export.Walk (Ready)
 open IsaWitness.Release.Export.CycleKeepsUserSplitPL (userPcall)
 open IsaWitness.Release.Export.CycleKeepsUserSplitPT (scallPT)
 open IsaWitness.Release.Export.SvebM1b (canon_eq_full reachFetchHyp)

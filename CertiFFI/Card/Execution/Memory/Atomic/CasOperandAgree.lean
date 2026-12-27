@@ -5,6 +5,7 @@ public import IsaWitness.ModelIface.Step.Export.InstructionFacts.TwoRun.Trace.Le
 public import CertiFFI.Card.Execution.Memory.Atomic.OrderedCutRun
 public import IsaWitness.ModelIface.Step.Export.UserMemFetch
 
+open IsaWitness.Std.Leak (imageByte)
 @[expose] public noncomputable section
 open Sail ArmFull IsaWitness.Std IsaWitness.Std.Leak CertiFFI.Card.Execution.Std.Leak IsaWitness.Std.Translate
 open IsaWitness.Std.Mem.Store

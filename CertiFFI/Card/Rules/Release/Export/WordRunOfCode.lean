@@ -3,7 +3,7 @@ module
 public import IsaWitness.Release.Export.FormInventory
 public import CertiFFI.Card.Execution.Assumptions.Premises
 public import CertiFFI.Card.Rules.Release.Export.CodeFetchView
-public import CertiFFI.Card.Execution.Release.Export.Retry
+public import IsaWitness.Release.Export.Retry
 public import IsaWitness.Cycle.Interface.StateFacts
 public import IsaWitness.ModelIface.Arch.Interface.ArchFacts.Fetch.FetchWord
 
@@ -27,6 +27,7 @@ to be EL0-readable as well as executable: execute-only code pages are out of sco
 `FEAT_LS64 = false`, a chip feature for the card's ledger (with `FEAT_LSE2`, `FEAT_MTE2`).
 -/
 
+open IsaWitness.Release.Export.Assumptions (WordPremises357S)
 @[expose] public noncomputable section
 open IsaWitness.Release.Export.CodeFetchView
 open IsaWitness.Release.Export.FormInventory

@@ -1,6 +1,8 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Card.Rules.Release.Export.MemModelSeqlockSection
+open IsaWitness.Std.MemModel.Bridge (runBars)
+open IsaWitness.Std.MemModel.Conformance (BlocksAtAtomicMTB RealizesRunMTBar RunEvB sameThreadCycles)
 open IsaWitness.Std.MemModel.Bridge (RunTrace)
 @[expose] public section
 /-!
@@ -24,7 +26,7 @@ open CertiFFI.Card.Rules.Std.MemModel.Bridge
 open IsaWitness.Std.MemModel.Bridge.RunTrace
 open CertiFFI.Card.Rules.Std.MemModel.Conformance
 open IsaWitness.Std.MemModel.Conformance.HwRunTrace
-open CertiFFI.Card.Rules.Std.MemModel.Conformance.RunEvB
+open IsaWitness.Std.MemModel.Conformance.RunEvB
 open CertiFFI.Card.Rules.Std.MemModel.Seqlock
 namespace CertiFFI.Card.Rules.Release.Export.MemModelD2049W3
 set_option autoImplicit false

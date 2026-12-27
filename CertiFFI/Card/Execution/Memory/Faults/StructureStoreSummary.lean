@@ -6,6 +6,7 @@ public import IsaWitness.Release.Export.InstructionFacts.Instruction.Faults.St3L
 public import IsaWitness.Release.Export.InstructionFacts.Instruction.Faults.St4LanePort
 public import CertiFFI.Card.Execution.Memory.Faults.StMultPort
 
+open IsaWitness.Release.Export.Memory.Faults (st1Mult_bit24_false st2Mult_bit24_false st3Mult_bit24_false st4Mult_bit24_false)
 @[expose] public noncomputable section
 
 /-! # User Lane L5B (`M3`): `StructureStoreSummary` — unified Release bundles for `St1..St4` -/

@@ -10,7 +10,7 @@ open OSWitness.Deploy.MemLink IsaWitness.Std.MemModel IsaWitness.Std.MemModel.Br
 open CertiFFI.Programs.Signer.Function.Card.LessThanBit
 open IsaWitness.Std (State)
 open OSWitness.Standard.SealStep LinkConsumers
-open CertiFFI.Card.Rules.Std.UserView.Abi IsaWitness.Std.UserView
+open IsaWitness.Std.UserView.Abi IsaWitness.Std.UserView
 set_option autoImplicit false
 variable {g : Setup} {a : Input} {r : LaunchRecord} {real : Type} [SailReal real]
   {D : DeploymentConstraints r.os} {M : RealSys} {term : LinuxK → Nat → Nat → Prop}
@@ -48,7 +48,7 @@ theorem ownPath :
 theorem atEntryPath (img : Image)
     (body : TrustBodyRun r.vvar r.vdso r.fa r.tidOf r.main (SignerFootprint r)
       (addr r Facts.lessThanBitOff) r.base img Facts.sealOff s₀ seq ks)
-    (i : Nat) (e : State) (a0 a1 a2 a3 b0 b1 b2 b3 pa pb ret : VA)
+    (i : Nat) (e : State) (a0 a1 a2 a3 b0 b1 b2 b3 pa pb ret : _root_.OSWitness.Machine.VA)
     (atE : sufPrev r.main s₀ seq i = some e) (level : e.regs.PSTATE.EL = 0#2)
     (entry : CardEntryU a0 a1 a2 a3 b0 b1 b2 b3 (addr r Facts.lessThanBitOff)
       pa pb ret r.base img (userSide e))

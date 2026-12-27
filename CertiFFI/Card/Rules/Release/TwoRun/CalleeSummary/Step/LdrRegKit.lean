@@ -2,7 +2,7 @@
 module
 public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.LdrRegKitDefs
 public import CertiFFI.Card.Rules.Release.Export.KitLoadU
-public import CertiFFI.Card.Execution.Release.Export.SingleFaultOrder
+public import IsaWitness.Release.Export.SingleFaultOrder
 /-!
 # `Step.LdrRegKit`: register-offset single loads, one instruction (D2436; kit L3.1R)
 
@@ -15,6 +15,7 @@ extended and shifted (`regValue ext sh`, after the `extendSites` bumps), then ON
 binding `P` are hypotheses.
 -/
 
+open IsaWitness.Release.Export.Proof (projRegs_of_execForm)
 open IsaWitness.Release.Export.KitLoad (bumps_run)
 open IsaWitness.Release.Export.SvebM1b (run_bump run_choose run_peek run_setRegs run_skip run_test)
 @[expose] public noncomputable section
@@ -42,7 +43,7 @@ theorem regLoad_run (dsz regsz : Nat) (sg : Bool) (Rn Rt Rm : BitVec 5) (ext : E
       t.mem = t1.mem ∧
       t.regs = loadRegs Rt (IsaWitness.Forms.Impl.LdstKit.loadVal dsz regsz sg
         (Sail.BitVec.castWidth v)) t1.regs := by
-  obtain ⟨s0, h0, r0, m0⟩ := bumps_run IsaWitness.Forms.Impl.Forms.AddSubExtend.extendSites s
+  obtain ⟨s0, h0, r0, m0⟩ := _root_.IsaWitness.Release.Export.KitLoad.bumps_run IsaWitness.Forms.Impl.Forms.AddSubExtend.extendSites s
   obtain ⟨s1, h1, r1, m1⟩ := run_bump 4546 s0
   obtain ⟨s2, h2, r2, m2⟩ := run_bump 4547 s1
   obtain ⟨D, s3, h3, r3, m3⟩ := run_choose 769 _ hpure s2
@@ -110,8 +111,8 @@ theorem regLoad_case_run (Dp : Bool → F → Prog) (see : Int) (ks ks' : List N
       t.regs = loadRegs Rt (IsaWitness.Forms.Impl.LdstKit.loadVal dsz regsz sg
         (Sail.BitVec.castWidth v)) t1.regs := by
   let s' : State := { s with regs := Register.SEE.set see s.regs }
-  obtain ⟨sb, hb, rb, mb⟩ := bumps_run ks s'
-  obtain ⟨sc, hc', rc, mc⟩ := bumps_run ks' sb
+  obtain ⟨sb, hb, rb, mb⟩ := _root_.IsaWitness.Release.Export.KitLoad.bumps_run ks s'
+  obtain ⟨sc, hc', rc, mc⟩ := _root_.IsaWitness.Release.Export.KitLoad.bumps_run ks' sb
   have rc' : sc.regs = Register.SEE.set see s.regs := rc.trans rb
   have hf : btiFault sc = false := by
     unfold btiFault at hbti ⊢

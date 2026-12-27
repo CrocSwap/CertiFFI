@@ -1,6 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Card.Execution.Release.Export.ClassCycleDefs
+public import IsaWitness.Release.Export.ClassCycleDefs
 public import CertiFFI.Card.Execution.Assumptions.Premises
 public import CertiFFI.Card.Execution.Release.Export.OtherActual
 public import CertiFFI.Card.Execution.Release.Export.StaticCycle
@@ -16,12 +16,13 @@ import IsaWitness.ModelIface.Step.Export.UserBti
 import IsaWitness.ModelIface.Step.Export.UserSyncEnd
 import IsaWitness.ModelIface.Step.Export.S3Undef
 
+open IsaWitness.Release.Export.Faults (CaseCensus CaseExit directEntry exit_of_faultCase staticChecked staticForms)
 @[expose] public noncomputable section
 open IsaWitness.Release
 open CertiFFI.Card.Execution.Assumptions
 open IsaWitness.Release.Export.FormInventory
 open Sail ArmFull ArmFull.Functions
-open IsaWitness.Release.Export.FormInventory CertiFFI.Card.Execution.Release.Export.Retry
+open IsaWitness.Release.Export.FormInventory IsaWitness.Release.Export.Retry
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof IsaWitness.Std.UserView
 open IsaWitness.Std.Release IsaWitness.Std.Exception IsaWitness.Cycle.Proof.User CertiFFI.Card.Execution.Proof
 open IsaWitness.Forms.Impl.Forms
@@ -90,7 +91,7 @@ theorem checkedPrewrite (start : L1CycleStartPremises357S fullInventory inv s c 
   have H := l1CycleStart357S_toS3HypFullG start
   have args := scope357 (real := real) start f x r dr w d cs reach form
   exact exit_of_faultCase H directEntry reach form args (.inr
-    (staticChecked.faultCase H reach form mem (CertiFFI.Card.Execution.Release.Export.Primitive.simpleCalls _ _)))
+    (staticChecked.faultCase H reach form mem (IsaWitness.Release.Export.Primitive.simpleCalls _ _)))
 
 theorem classCycle_remaining (start : L1CycleStartPremises357S fullInventory inv s c acc)
     (cfg : CfgScope s) (wr : WitnessedRetry inv s c acc)

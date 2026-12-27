@@ -6,6 +6,8 @@ public import CertiFFI.Card.Rules.Std.MemModel.Interface.Run
 public import CertiFFI.Card.Rules.Std.MemModel.Interface.RunB7
 
 /-! A nonempty execution witness for the boundary-order obligation. -/
+open IsaWitness.Std.MemModel.Conformance (BlocksAtBoundaries RealizesRunV2 RunEv boundaryOrder liftCycleRel runBaseEv runPo stepPo)
+open IsaWitness.Std.MemModel.Conformance.RunEv (init step)
 open IsaWitness.Std.MemModel.Conformance (HwRunTrace)
 open IsaWitness.Std.MemModel.Conformance.HwRunTrace (init steps)
 namespace CertiFFI.Card.Rules.Std.MemModel.Conformance
@@ -41,15 +43,15 @@ private noncomputable def wRun : HwRunTrace where
   init := fun _ => 0#8
   steps := [.atomic .env [(0#64, 0x42#8)], .cycle wTr]
 
-private noncomputable def wW0 : RunEv wRun := RunEv.step ⟨0, by decide⟩ ⟨0, by decide⟩
-private noncomputable def wR0 : RunEv wRun := RunEv.step ⟨1, by decide⟩ ⟨false, rfl⟩
-private noncomputable def wR1 : RunEv wRun := RunEv.step ⟨1, by decide⟩ ⟨true, rfl⟩
+private noncomputable def wW0 : RunEv wRun := IsaWitness.Std.MemModel.Conformance.RunEv.step ⟨0, by decide⟩ ⟨0, by decide⟩
+private noncomputable def wR0 : RunEv wRun := IsaWitness.Std.MemModel.Conformance.RunEv.step ⟨1, by decide⟩ ⟨false, rfl⟩
+private noncomputable def wR1 : RunEv wRun := IsaWitness.Std.MemModel.Conformance.RunEv.step ⟨1, by decide⟩ ⟨true, rfl⟩
 
 private noncomputable def wEx : CandidateExec (RunEv wRun) where
   ev := runBaseEv wRun
   po := runPo wRun
-  rf := fun w r => (w = wW0 ∧ r = wR0) ∨ (w = RunEv.init 1#64 ∧ r = wR1)
-  co := fun a b => a = RunEv.init 0#64 ∧ b = wW0
+  rf := fun w r => (w = wW0 ∧ r = wR0) ∨ (w = IsaWitness.Std.MemModel.Conformance.RunEv.init 1#64 ∧ r = wR1)
+  co := fun a b => a = IsaWitness.Std.MemModel.Conformance.RunEv.init 0#64 ∧ b = wW0
   rmw := liftCycleRel wRun (fun t => t.base.rmw)
   amo := liftCycleRel wRun (fun t => t.base.amo)
   lxsx := liftCycleRel wRun (fun t => t.base.lxsx)
@@ -65,7 +67,7 @@ private noncomputable def wRank : RunEv wRun → Nat
   | .step ⟨1, _⟩ ⟨true, _⟩ => 3
 
 private theorem wEv_cases (e : RunEv wRun) :
-    (∃ a, e = RunEv.init a) ∨ e = wW0 ∨ e = wR0 ∨ e = wR1 := by
+    (∃ a, e = IsaWitness.Std.MemModel.Conformance.RunEv.init a) ∨ e = wW0 ∨ e = wR0 ∨ e = wR1 := by
   cases e with
   | init a => exact .inl ⟨a, rfl⟩
   | step i x =>
@@ -132,15 +134,15 @@ theorem realizesRunV2_nonempty_witness (v : Variant) :
         val := (0x42#8).zeroExtend 64 } := rfl
   have hev_r0 : wEx.ev wR0 = wEvR0 := rfl
   have hev_r1 : wEx.ev wR1 = wEvR1 := rfl
-  have hloc_iw : wEx.locRel v (RunEv.init 0#64) wW0 := by
+  have hloc_iw : wEx.locRel v (IsaWitness.Std.MemModel.Conformance.RunEv.init 0#64) wW0 := by
     unfold CandidateExec.locRel; rw [hev_w0]; split <;> decide
   have hloc_wr0 : wEx.locRel v wW0 wR0 := by
     unfold CandidateExec.locRel; rw [hev_w0, hev_r0]; split <;> decide
-  have hloc_ir1 : wEx.locRel v (RunEv.init 1#64) wR1 := by
+  have hloc_ir1 : wEx.locRel v (IsaWitness.Std.MemModel.Conformance.RunEv.init 1#64) wR1 := by
     unfold CandidateExec.locRel; rw [hev_r1]; split <;> decide
   have hno_loc_r0r1 : ¬ wEx.locRel v wR0 wR1 := by
     unfold CandidateExec.locRel; rw [hev_r0, hev_r1]; split <;> decide
-  have hloc_ii : ∀ a1 a2 : Addr, wEx.locRel v (RunEv.init a1) (RunEv.init a2) → a1 = a2 := by
+  have hloc_ii : ∀ a1 a2 : Addr, wEx.locRel v (IsaWitness.Std.MemModel.Conformance.RunEv.init a1) (IsaWitness.Std.MemModel.Conformance.RunEv.init a2) → a1 = a2 := by
     intro a1 a2 hl
     unfold CandidateExec.locRel at hl
     simp only [wEx, runBaseEv] at hl
@@ -148,7 +150,7 @@ theorem realizesRunV2_nonempty_witness (v : Variant) :
     · simp only [Event.overlapsLoc, Bool.and_eq_true, decide_eq_true_eq] at hl
       exact BitVec.eq_of_toNat_eq (by omega)
     · simp only [Event.sameExactLoc, beq_iff_eq] at hl; exact hl
-  have hloc_iw_a : ∀ a : Addr, wEx.locRel v (RunEv.init a) wW0 → a = 0#64 := by
+  have hloc_iw_a : ∀ a : Addr, wEx.locRel v (IsaWitness.Std.MemModel.Conformance.RunEv.init a) wW0 → a = 0#64 := by
     intro a hl
     unfold CandidateExec.locRel at hl
     rw [hev_w0] at hl
@@ -157,7 +159,7 @@ theorem realizesRunV2_nonempty_witness (v : Variant) :
     · simp only [Event.overlapsLoc, Bool.and_eq_true, decide_eq_true_eq] at hl
       exact BitVec.eq_of_toNat_eq (by omega)
     · simp only [Event.sameExactLoc, beq_iff_eq] at hl; exact hl
-  have hloc_wi_a : ∀ a : Addr, wEx.locRel v wW0 (RunEv.init a) → a = 0#64 := by
+  have hloc_wi_a : ∀ a : Addr, wEx.locRel v wW0 (IsaWitness.Std.MemModel.Conformance.RunEv.init a) → a = 0#64 := by
     intro a hl
     unfold CandidateExec.locRel at hl
     rw [hev_w0] at hl
@@ -186,12 +188,12 @@ theorem realizesRunV2_nonempty_witness (v : Variant) :
         intro w1 w2 hw1 hw2 hl hne
         rcases wEv_cases w1 with ⟨a1, rfl⟩ | rfl | rfl | rfl
         · rcases wEv_cases w2 with ⟨a2, rfl⟩ | rfl | rfl | rfl
-          · exact (hne (congrArg RunEv.init (hloc_ii a1 a2 hl))).elim
-          · exact .inl ⟨congrArg RunEv.init (hloc_iw_a a1 hl), rfl⟩
+          · exact (hne (congrArg IsaWitness.Std.MemModel.Conformance.RunEv.init (hloc_ii a1 a2 hl))).elim
+          · exact .inl ⟨congrArg IsaWitness.Std.MemModel.Conformance.RunEv.init (hloc_iw_a a1 hl), rfl⟩
           · simp [CandidateExec.W, CandidateExec.setOf, hev_r0, wEvR0, Event.isW] at hw2
           · simp [CandidateExec.W, CandidateExec.setOf, hev_r1, wEvR1, Event.isW] at hw2
         · rcases wEv_cases w2 with ⟨a2, rfl⟩ | rfl | rfl | rfl
-          · exact .inr ⟨congrArg RunEv.init (hloc_wi_a a2 hl), rfl⟩
+          · exact .inr ⟨congrArg IsaWitness.Std.MemModel.Conformance.RunEv.init (hloc_wi_a a2 hl), rfl⟩
           · exact (hne rfl).elim
           · simp [CandidateExec.W, CandidateExec.setOf, hev_r0, wEvR0, Event.isW] at hw2
           · simp [CandidateExec.W, CandidateExec.setOf, hev_r1, wEvR1, Event.isW] at hw2
@@ -206,7 +208,7 @@ theorem realizesRunV2_nonempty_witness (v : Variant) :
       · simp [CandidateExec.R, CandidateExec.setOf, wEx, runBaseEv, Event.isR] at hr
       · simp [CandidateExec.R, CandidateExec.setOf, hev_w0, Event.isR] at hr
       · exact ⟨wW0, .inl ⟨rfl, rfl⟩⟩
-      · exact ⟨RunEv.init 1#64, .inr ⟨rfl, rfl⟩⟩
+      · exact ⟨IsaWitness.Std.MemModel.Conformance.RunEv.init 1#64, .inr ⟨rfl, rfl⟩⟩
     · rintro a b ⟨_, rfl⟩; rfl
   have hrf_rank : ∀ a b, wEx.rf a b → wRank a < wRank b := by
     rintro a b (⟨rfl, rfl⟩ | ⟨rfl, rfl⟩) <;> decide

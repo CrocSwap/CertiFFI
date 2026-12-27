@@ -1,11 +1,12 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import IsaWitness.Cycle.Export.InstructionFacts.Proof.User.Effects.ErrorOrder
-public import CertiFFI.Card.Execution.Proof.Faults.ErrorQuietSets
+public import IsaWitness.Release.Export.Proof.Faults.ErrorQuietSets
 public import IsaWitness.Cycle.Export.InstructionFacts.Proof.User.Faults.ErrorQuietWrites
 
 /-! # User Lane L5B (`M3`): `ErrorOrderAuto` — `ErrorOrder` → `RunOK2` combinators (D1124) -/
 
+open IsaWitness.Release.Export.Proof.Faults (prog_errorQuiet_sets)
 @[expose] public noncomputable section
 
 open Sail Sail.ConcurrencyInterfaceV1 ArmFull ArmFull.Functions

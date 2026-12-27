@@ -1,14 +1,15 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Card.Rules.Release.Export.InstructionFetchView
-public import CertiFFI.Card.Rules.UserView.Interface.Abi
+public import IsaWitness.UserView.Interface.AbiImageFacts
 
+open IsaWitness.Std.UserView.Abi (CodeAt)
 open IsaWitness.Std.UserView.Abi (Image)
 @[expose] public noncomputable section
 
 namespace CertiFFI.Card.Rules.Release.Export.CodeFetchView
 open IsaWitness.Release.Export.CodeFetchView
-open CertiFFI.Card.Rules.Std.UserView.Abi
+open IsaWitness.Std.UserView.Abi
 open IsaWitness.Std IsaWitness.Std.Translate IsaWitness.Std.UserView
 set_option autoImplicit false
 

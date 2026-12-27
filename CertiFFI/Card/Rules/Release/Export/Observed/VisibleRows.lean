@@ -11,7 +11,7 @@ open CertiFFI.Card.Execution.Memory.Lanes
 open Sail ArmFull ArmFull.Functions
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof IsaWitness.Std.UserView
 open IsaWitness.Std.Release IsaWitness.Std.Exception IsaWitness.Cycle.Proof.User
-open IsaWitness.Cycle.Proof.User.Lanes CertiFFI.Card.Execution.Release.Export.Retry
+open IsaWitness.Cycle.Proof.User.Lanes IsaWitness.Release.Export.Retry
 open IsaWitness.Release.Instruction.Lanes IsaWitness.Std.Exception.SvcDecode
 open IsaWitness.Forms.Impl.Forms
 namespace CertiFFI.Card.Rules.Release.Observed

@@ -9,6 +9,8 @@ public import CertiFFI.Card.Rules.Release.Export.KitLoadFrame
 /-! 32-bit signed-offset load pair (`LDP Wt, Wt2, [Xn|SP, #imm]`, `sf = 0#1`), zero-extending
 each 32-bit word into `X[Rt]` and `X[Rt2]` (D2936 Step 1). -/
 
+open IsaWitness.Release.Export.SvebM1b (BtiShape)
+open IsaWitness.Release.Export.Walk (Ready)
 open IsaWitness.Release.Export.CycleKeepsUserSplitPL (userPcall)
 open IsaWitness.Release.Export.CycleKeepsUserSplitPT (scallPT)
 open IsaWitness.Release.Export.ReadReadyView (MachineScope readReady_congr readReady_of_view unalignedReadOk_of_normal)

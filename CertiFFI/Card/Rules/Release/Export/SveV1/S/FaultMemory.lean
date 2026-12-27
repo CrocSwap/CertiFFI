@@ -5,12 +5,12 @@ public import IsaWitness.ModelIface.Step.Export.SveV1.P.StoreIdle
 public import CertiFFI.Card.Rules.Release.Export.SveV1.S.Error
 import IsaWitness.ModelIface.Step.Export.S3DcKit
 public import CertiFFI.Card.Rules.Release.Export.SveV1.S.Gate
-public import CertiFFI.Card.Rules.Release.Export.SveV1.S.Reached
+public import IsaWitness.Release.Export.SveV1.S.Reached
 public import CertiFFI.Card.Rules.Release.Export.SveV1.S.Frames
 public import IsaWitness.ModelIface.Arch.Export.SveV1.EntryBranch
-public import CertiFFI.Card.Rules.Release.Export.SveV1.L.Gate
+public import IsaWitness.Release.Export.SveV1.L.Gate
 public import IsaWitness.Release.Export.SveV1.L.Entry
-public import CertiFFI.Card.Execution.Release.Export.SveRegisterCuts
+public import IsaWitness.Release.Export.SveRegisterCuts
 public import IsaWitness.Release.Export.UserSveFetch
 public import IsaWitness.ModelIface.Step.Export.SveV1.L
 import IsaWitness.Release.Export.SveV1.Step
@@ -34,9 +34,10 @@ import IsaWitness.ModelIface.Arch.Export.EntryIesbObserved
 import IsaWitness.ModelIface.Core.Export.ModelFacts
 import IsaWitness.ModelIface.Core.Export.ModelFactsAdd
 
+open IsaWitness.Std.SveV1 (selectedStoreBi spFaultExit spFaultRun storeByteMemory)
 public section
-open CertiFFI.Card.Execution.Std.SveV1
-open CertiFFI.Card.Rules.Std.SveV1.ByteStopL
+open IsaWitness.Std.SveV1
+open IsaWitness.Std.SveV1.ByteStopL
 open IsaWitness.Std
 open IsaWitness.Std.SveV1
 open Sail ArmFull ArmFull.Functions
@@ -117,7 +118,7 @@ theorem storeBiAbortSplit {real : Type} [SailReal real] {s t : State} {w : BitVe
   dsimp only at path
   rw [err] at path
   rcases path with stop | ⟨u, same, run⟩
-  · exact .inl ⟨stop.errorFrame.1, stop.errorFrame.2.1⟩
+  · exact .inl ⟨(CertiFFI.Card.Rules.Std.SveV1.ByteStopL.errorFrame stop).1, (CertiFFI.Card.Rules.Std.SveV1.ByteStopL.errorFrame stop).2.1⟩
   have live := IsaWitness.ModelIface.Step.S3DataAbort.Facts.cycleExecReady_sameRegs same.1
     (IsaWitness.ModelIface.Step.S3Undef.Facts.see_ready _ inv.1.1.1)
   obtain ⟨x, eq⟩ := St1bBi.encode_onto w hit

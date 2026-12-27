@@ -278,7 +278,7 @@ theorem codePA : ∀ i < 60,
   · have e : el0FetchPA? s0 (pcC + BitVec.ofNat 64 i) = el0FetchPA? state (pcC + BitVec.ofNat 64 i) := by
       simp only [el0FetchPA?, cfgEq, memEq]
     rw [e, f]; rfl
-theorem back0 (v : VA) : Step.FetchBacked s0 v := by
+theorem back0 (v : VA) : IsaWitness.Release.Export.CodeFetchView.FetchBacked s0 v := by
   have b := fetchBacked (bt := .seal) v
   rw [resetState] at b
   intro c hc a ha i hi
@@ -326,7 +326,7 @@ theorem sC_scope : ∃ (c : Translate.Cfg) (acc : AccessDescriptor), ifetchAcc s
   obtain ⟨acc, ha, sc⟩ := fetchScopeAt ce hc (back c hc)
   exact ⟨c, acc, ha, sc, sC_small c (by rw [sC_reset]; exact hc)⟩
 
-theorem sC_ready : CertiFFI.Card.Walk.Ready sC pcC (wordsC.getD 0 0) := by
+theorem sC_ready : IsaWitness.Release.Export.Walk.Ready sC pcC (wordsC.getD 0 0) := by
   have st := word_static 0 (by decide) (by decide)
   have wb := word_bytes ⟨0, by decide⟩
   change codeWord (codeB 0) (codeB 1) (codeB 2) (codeB 3) = wordsC.getD 0 0 at wb

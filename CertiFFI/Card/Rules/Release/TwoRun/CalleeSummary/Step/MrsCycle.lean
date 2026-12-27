@@ -16,6 +16,7 @@ is `s`'s with `X[rt] := TPIDR_EL0` of `s`, and memory is the executing state's. 
 (`KeyedSys.mrsBody_run`), whose result is `Step.tpidrRead_run`. The decode equation of MRS is the
 `MissingSysValid` instance argument (an existing OPEN class of the inventory), not a new premise.
 -/
+open IsaWitness.Release.Export.SvebM1b (BtiShape)
 open IsaWitness.Release.Export.SvebM1b (reachFetchHyp reach_regs)
 @[expose] public noncomputable section
 open Sail ArmFull IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof

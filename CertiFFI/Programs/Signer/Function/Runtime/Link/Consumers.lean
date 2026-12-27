@@ -19,7 +19,7 @@ open OSWitness.Deploy.MemLink IsaWitness.Std.MemModel IsaWitness.Std.MemModel.Br
 open CertiFFI.Programs.Signer.Function.Card.LessThanBit
 open IsaWitness.Std (State)
 set_option autoImplicit false
-open CertiFFI.Card.Rules.Std.UserView.Abi
+open IsaWitness.Std.UserView.Abi
 open IsaWitness.Std.UserView
 open IsaWitness.Std.Cycle
 
@@ -94,7 +94,7 @@ This consumes the independent CF invariant obligation; it does not establish it.
 theorem atEntry {b : Receipt} (hb : S.actual b) (img : Image)
     (body : TrustBodyRun r.vvar r.vdso r.fa r.tidOf r.main (SignerFootprint r)
       (addr r Facts.lessThanBitOff) r.base img Facts.sealOff b.start b.history.seq b.history.ks)
-    (i : Nat) (e : State) (a0 a1 a2 a3 b0 b1 b2 b3 pa pb ret : VA)
+    (i : Nat) (e : State) (a0 a1 a2 a3 b0 b1 b2 b3 pa pb ret : _root_.OSWitness.Machine.VA)
     (atE : sufPrev r.main b.start b.history.seq i = some e) (level : e.regs.PSTATE.EL = 0#2)
     (entry : CardEntryU a0 a1 a2 a3 b0 b1 b2 b3 (addr r Facts.lessThanBitOff)
       pa pb ret r.base img (userSide e))

@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import IsaWitness.Release.Export.EntryCycleClosed
 public import CertiFFI.Card.Execution.Assumptions.Premises
 public import CertiFFI.Card.Execution.Release.Export.OtherActual
 public import CertiFFI.Card.Execution.Release.Export.ActualHostPC
@@ -13,6 +14,8 @@ import IsaWitness.ModelIface.Step.Export.S3Undef
 
 /-! # User Lane L5C (`#190` `EntryCycle357S`): join actual entry regs to exact receipt guard -/
 
+open IsaWitness.Release.Export.EntryCycleClosed (entryOffset_host_exact)
+open IsaWitness.Release.Export.Faults (OtherFormRegs)
 @[expose] public noncomputable section
 open IsaWitness.Release
 open CertiFFI.Card.Execution.Assumptions
@@ -22,7 +25,7 @@ open IsaWitness.ModelIface.Model
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof IsaWitness.Std.UserView
 open IsaWitness.Std.Release IsaWitness.Std.Exception IsaWitness.Cycle.Proof.User CertiFFI.Card.Execution.Proof
 open CertiFFI.Card.Execution.Release.Export.Faults CertiFFI.Card.Execution.Release.Export.Host
-open IsaWitness.Release.Export.FormInventory CertiFFI.Card.Execution.Release.Export.Retry
+open IsaWitness.Release.Export.FormInventory IsaWitness.Release.Export.Retry
 
 namespace CertiFFI.Card.Execution.Release.Export.EntryCycleClosed
 set_option autoImplicit false
@@ -54,21 +57,6 @@ theorem entryCycle357S_closed {real : Type} [SailReal real] [SailReal.Laws real]
     simp [eq]
   · obtain ⟨k, hk, eq, syn⟩ := svc h
     exact ⟨k, hk, eq, fun he => ⟨syn he, h⟩⟩
-
-/-- Converse with host configuration: `k = 4#64 ↔ ESR.EC = 21 ∧ cycleSvcWord s ≠ none`. -/
-theorem entryOffset_host_exact {s t : State}
-    (off : EntryOffset s t) (pc : EntryHostPC s t) (host : SvcHost s) :
-    ∃ k : BitVec 64, (k = 0#64 ∨ k = 4#64) ∧
-      { projRegs t with pc := (projRegs t).pc - k } = projRegs s ∧
-      (k = 4#64 ↔ ((Boundary.entryEsr t).toNat >>> 26) % 64 = 21 ∧
-        Boundary.cycleSvcWord s ≠ none) := by
-  obtain ⟨k, hk, eq, syn⟩ := off
-  refine ⟨k, hk, eq, syn, ?_⟩
-  rintro ⟨ec, word⟩
-  have h : (projRegs t).pc - k = (projRegs s).pc := congrArg (fun r => r.pc) eq
-  have he := h.trans (pc host ec word).symm
-  have ha := congrArg (fun b => (projRegs t).pc - b) he
-  simpa [BitVec.sub_eq_add_neg, BitVec.neg_add, BitVec.add_assoc, BitVec.add_comm] using ha
 
 /-- Full 357S + `CfgScope` + `SvcHost` exact receipt guard join, completely closed down to Sail. -/
 theorem entryCycle357S_host_exact {real : Type} [SailReal real] [SailReal.Laws real]

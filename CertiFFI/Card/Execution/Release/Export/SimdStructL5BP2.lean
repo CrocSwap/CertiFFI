@@ -14,6 +14,7 @@ Exports all 16 real `Forms.SimdStructure` store form ports (`St1..St4` ×
 `loadBit`, `schedule`, `structureEntry_*`, and `cycle_*_ec24_form`.
 -/
 
+open IsaWitness.Release.Export.Memory.Faults (structureEntry_st1Mult_form structureEntry_st2Mult_form structureEntry_st3Mult_form structureEntry_st4Mult_form)
 open IsaWitness
 namespace CertiFFI.Card.Execution.Release.Export.SimdStructL5BP2
 open IsaWitness.Release.Instruction.Faults CertiFFI.Card.Execution.Memory.Faults
@@ -69,24 +70,8 @@ export IsaWitness.Release.Instruction.Faults (
   st4LanePost_loadBit
   structureEntry_st4LanePost
 )
-export CertiFFI.Card.Execution.Memory.Faults (
-  st1Mult_encode_inj
-  st1Mult_loadBit
-  st1MultPost_encode_inj
-  structureEntry_st1Mult_form
-  st2Mult_encode_inj
-  st2Mult_loadBit
-  st2MultPost_encode_inj
-  structureEntry_st2Mult_form
-  st3Mult_encode_inj
-  st3Mult_loadBit
-  st3MultPost_encode_inj
-  structureEntry_st3Mult_form
-  st4Mult_encode_inj
-  st4Mult_loadBit
-  st4MultPost_encode_inj
-  structureEntry_st4Mult_form
-)
+export CertiFFI.Card.Execution.Memory.Faults (st1Mult_encode_inj st1Mult_loadBit st1MultPost_encode_inj st2Mult_encode_inj st2Mult_loadBit st2MultPost_encode_inj st3Mult_encode_inj st3Mult_loadBit st3MultPost_encode_inj st4Mult_encode_inj st4Mult_loadBit st4MultPost_encode_inj)
+export IsaWitness.Release.Export.Memory.Faults (structureEntry_st1Mult_form structureEntry_st2Mult_form structureEntry_st3Mult_form structureEntry_st4Mult_form)
 end
 
 end CertiFFI.Card.Execution.Release.Export.SimdStructL5BP2

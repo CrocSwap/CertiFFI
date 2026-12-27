@@ -3,7 +3,7 @@ module
 public import IsaWitness.Cycle.Export.InstructionFacts.Proof.User.RegisterProjection
 public import CertiFFI.Card.Execution.Proof.Faults.S3ProjQuietRun
 public import IsaWitness.Cycle.Export.InstructionFacts.Proof.User.Faults.ErrorQuietWrites
-public import CertiFFI.Card.Execution.Proof.Faults.ErrorQuietSets
+public import IsaWitness.Release.Export.Proof.Faults.ErrorQuietSets
 public import CertiFFI.Card.Execution.Proof.Faults.ErrorOrderAuto
 public import IsaWitness.Cycle.Export.InstructionFacts.Proof.User.Faults.StructureStoreOrder
 public import IsaWitness.Cycle.Export.InstructionFacts.Proof.User.Faults.StructureStoreProps
@@ -15,6 +15,7 @@ Exports `S3ProjAgree`, `S3ProjQuietRun` (PreGuard), `ErrorQuietWrites`, `ErrorQu
 `ErrorOrderAuto`, `StructureStoreOrder`, `StructureStoreEncodings`, and `StructureStoreProps`.
 -/
 
+open IsaWitness.Release.Export.Proof.Faults (prog_errorQuiet_sets prog_runOK_projQuiet)
 namespace CertiFFI.Card.Execution.Cycle.Export.SimdStructL5BP1
 open IsaWitness.Cycle.Proof.User.Faults
 set_option autoImplicit false
@@ -74,13 +75,8 @@ export IsaWitness.Cycle.Proof.User.Faults (
   loadBit_st3LanePost
   loadBit_st4LanePost
 )
-export CertiFFI.Card.Execution.Proof.Faults (
-  prog_runOK_projQuiet
-  viewQuietTS_mono
-  prog_errorQuiet_sets
-  prog_errorOrder_sets
-  prog_disjoint_writes_sets
-)
+export CertiFFI.Card.Execution.Proof.Faults (viewQuietTS_mono prog_errorOrder_sets prog_disjoint_writes_sets)
+export IsaWitness.Release.Export.Proof.Faults (prog_runOK_projQuiet prog_errorQuiet_sets)
 end
 
 end CertiFFI.Card.Execution.Cycle.Export.SimdStructL5BP1

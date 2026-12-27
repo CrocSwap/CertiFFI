@@ -1,11 +1,12 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Card.Rules.UserView.Interface.Abi
+public import IsaWitness.UserView.Interface.AbiImageFacts
 public import CertiFFI.Card.OS.Standard.V1AbiDefs
+open IsaWitness.Std.UserView.Abi (CodeAt Laws Preserved)
 open IsaWitness.Std.UserView.Abi (Image)
 @[expose] public section
 namespace CertiFFI.Card.OS.Standard
-open CertiFFI.Card.Rules.Std.UserView.Abi
+open IsaWitness.Std.UserView.Abi
 open OSWitness.Contract IsaWitness.Std.UserView.Abi
 set_option autoImplicit false
 
@@ -95,7 +96,7 @@ theorem abiView_exec_eq {u u' : UserSide} (h : u'.map = u.map) (va : VA) :
 /-- With memory and mappings unchanged, the code stays in place and executable. -/
 theorem abiView_codeAt [Laws] {u u' : UserSide} (hm : u'.mem = u.mem) (hp : u'.map = u.map)
     {base : VA} {img : Image} (h : CodeAt (abiView u) base img) : CodeAt (abiView u') base img :=
-  Laws.codeAt_congr (abiView_memAgree hm _ _) (fun _ _ => abiView_exec_eq hp _) h
+  IsaWitness.Std.UserView.Abi.Laws.codeAt_congr (abiView_memAgree hm _ _) (fun _ _ => abiView_exec_eq hp _) h
 
 /-- `Preserved` reads only the registers. -/
 theorem abiView_preserved {u u' : UserSide} (h : u'.regs = u.regs) :

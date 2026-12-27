@@ -4,15 +4,17 @@ public import CertiFFI.Card.Execution.Assumptions.Premises
 public import CertiFFI.Card.Execution.Release.Export.ErrorCensusCases
 public import CertiFFI.Card.Execution.Release.Export.SysAll
 
+open IsaWitness.Release.Export.Faults (CaseCensus exactToCase)
+open IsaWitness.Release.Export.SysCensusRest (systemSys)
 public section
 open CertiFFI.Card.Execution.Assumptions
 open IsaWitness.Release.Export.FormInventory
 open Sail ArmFull ArmFull.Functions
 open CertiFFI.Card.Execution.Release.Export.SysErrorCalls
-open IsaWitness.Release.Export.FormInventory CertiFFI.Card.Execution.Release.Export.Retry CertiFFI.Card.Execution.Release.Export.SysCensusRest
+open IsaWitness.Release.Export.FormInventory IsaWitness.Release.Export.Retry IsaWitness.Release.Export.SysCensusRest
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof IsaWitness.Std.UserView
 open IsaWitness.Std.Release IsaWitness.Std.Exception IsaWitness.Cycle.Proof.User CertiFFI.Card.Execution.Proof
-open IsaWitness.Release.Instruction.Lanes CertiFFI.Card.Execution.Memory.Lanes IsaWitness.Cycle.Proof.User.Lanes CertiFFI.Card.Execution.Proof.Lanes
+open IsaWitness.Release.Instruction.Lanes CertiFFI.Card.Execution.Memory.Lanes IsaWitness.Cycle.Proof.User.Lanes
 
 namespace CertiFFI.Card.Execution.Release.Export.Faults
 set_option autoImplicit false

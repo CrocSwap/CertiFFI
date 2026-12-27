@@ -1,8 +1,9 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Card.Rules.UserView.Interface.Abi
+public import IsaWitness.UserView.Interface.AbiImageFacts
 public import IsaWitness.UserView.Interface.Abi
 
+open IsaWitness.Std.UserView.Abi (Preserved SpAligned)
 @[expose] public section
 /-!
 # IsaWitness.Cycle.Interface.CallContract
@@ -21,8 +22,7 @@ S1.1:
 * `Returned`: the return test (reviewer-3 N1): `pc = ret` with SP back at its entry value.
 -/
 
-open CertiFFI.Card.Rules.Std.UserView
-open CertiFFI.Card.Rules.Std.UserView.Abi
+open IsaWitness.Std.UserView.Abi
 open IsaWitness.Std
 namespace CertiFFI.Card.Rules.Std.Cycle.Call
 open IsaWitness.Std.UserView.Abi

@@ -13,10 +13,11 @@ public import IsaWitness.Cycle.Export.UserStepConditions
 public import CertiFFI.Card.Execution.Proof.Entry.SvcHost
 public import CertiFFI.Card.Execution.Proof.Entry.SvcNoRetry
 public import CertiFFI.Card.Execution.Proof.Entry.EntryHostCycle
-public import CertiFFI.Card.Execution.Proof.Entry.ResetRun
+public import IsaWitness.Release.Export.Proof.Entry.ResetRunFacts
 public import IsaWitness.Cycle.Export.S3V2
 
 public noncomputable section
+open IsaWitness.Release.Export.Proof.Entry (svcForm)
 open CertiFFI.Card.Execution.Assumptions
 open IsaWitness.ModelIface.Model
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof IsaWitness.Std.UserView

@@ -1,7 +1,9 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import IsaWitness.Release.Export.Proof.Syndrome.SvcFlatRead
 public import IsaWitness.Cycle.Interface.StateFacts
 
+open IsaWitness.Release.Export.Proof.Syndrome (memOf_eq_of_mem)
 @[expose] public noncomputable section
 
 /-! # User Lane L5C (`M3` A40): `SvcFlatRead` — memory/flat-word preservation across SVC -/
@@ -12,10 +14,6 @@ open IsaWitness.Std IsaWitness.Std.UserView IsaWitness.Std.Translate IsaWitness.
 
 namespace CertiFFI.Card.Execution.Proof.Syndrome
 set_option autoImplicit false
-
-/-- If two states have identical `mem`, their `memOf` functions agree everywhere. -/
-theorem memOf_eq_of_mem {s t : State} (hm : t.mem = s.mem) : memOf t = memOf s := by
-  unfold memOf; rw [hm]
 
 /-- If two states agree on `mem` and `cfgAt`, then `ReadableLeaf` is preserved (`SvcFlatRead`). -/
 theorem readableLeaf_of_mem_cfg {s t : State} {va : BitVec 64}

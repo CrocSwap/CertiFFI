@@ -3,20 +3,20 @@ module
 public import CertiFFI.Card.Rules.Release.Export.SveV1.L.AbortMemoryDefs
 public import CertiFFI.Card.Rules.Release.Export.SveV1.L.Prefix
 public import CertiFFI.Card.Rules.Release.Export.SveV1.S.Gate
-public import CertiFFI.Card.Rules.Release.Export.SveV1.L.Frame
+public import IsaWitness.Release.Export.SveV1.L.Frame
 public import CertiFFI.Card.Rules.Release.Export.SveV1.V.Cycle
 import IsaWitness.ModelIface.Step.Export.S3WriteP
 public import CertiFFI.Card.Rules.Release.Export.SveV1.V.Lanes
 public import CertiFFI.Card.Rules.Release.Export.SveV1.L.FinishBanks
 import IsaWitness.ModelIface.Arch.Export.S3TakeExcSveSme
-public import CertiFFI.Card.Execution.Release.Export.SveCycleTrace
+public import IsaWitness.Release.Export.SveCycleTrace
 public import IsaWitness.Release.Export.SveV1.V.Retire
 public import IsaWitness.Release.Export.SveV1.V.Fetch
 import IsaWitness.ModelIface.Step.Export.S3DcKit
-public import CertiFFI.Card.Rules.Release.Export.SveV1.L.Exit
+public import IsaWitness.Release.Export.SveV1.L.Exit
 import IsaWitness.ModelIface.Arch.Export.UserIrqEvents
 public import IsaWitness.Release.Export.SveV1.L.Entry
-public import CertiFFI.Card.Execution.Release.Export.SveRegisterCuts
+public import IsaWitness.Release.Export.SveRegisterCuts
 public import IsaWitness.Release.Export.UserSveFetch
 public import IsaWitness.ModelIface.Step.Export.SveV1.L
 import IsaWitness.Release.Export.SveV1.Step
@@ -40,9 +40,10 @@ import IsaWitness.ModelIface.Arch.Export.EntryIesbObserved
 import IsaWitness.ModelIface.Core.Export.ModelFacts
 import IsaWitness.ModelIface.Core.Export.ModelFactsAdd
 
+open IsaWitness.Std.SveV1 (loadDispatchBI spFaultExit spFaultRun)
 @[expose] public noncomputable section
-open CertiFFI.Card.Execution.Std.SveV1
-open CertiFFI.Card.Rules.Std.SveV1.ByteStopL
+open IsaWitness.Std.SveV1
+open IsaWitness.Std.SveV1.ByteStopL
 open IsaWitness.Std
 open IsaWitness.Std.SveV1
 open Sail ArmFull ArmFull.Functions
@@ -129,7 +130,7 @@ theorem loadErrorMemoryBI {ex : exception}
   dsimp only at path
   rw [err] at path
   rcases path with stop | ⟨_, u, fr, run⟩
-  · obtain ⟨memory, log, _⟩ := stop.errorFrame
+  · obtain ⟨memory, log, _⟩ := CertiFFI.Card.Rules.Std.SveV1.ByteStopL.errorFrame stop
     exact ⟨.of_eq log, .inl ⟨memory, log⟩⟩
   have len : lengthAt u.regs = lengthAt x.regs := by rw [fr.1]; rfl
   simp only [loadFinish, ite_true, Ld1bBi.field_imm4, Ld1bBi.field_pg, Ld1bBi.field_rn,

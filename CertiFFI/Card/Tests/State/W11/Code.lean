@@ -2,8 +2,9 @@
 module
 public import CertiFFI.Card.Execution.Assumptions.Premises
 public import CertiFFI.Card.Tests.State.W11.Fetch
-public import CertiFFI.Card.Execution.Release.Export.Retry
+public import IsaWitness.Release.Export.Retry
 
+open IsaWitness.Release.Export.Assumptions (WordPremises357S)
 @[expose] public noncomputable section
 open IsaWitness
 open CertiFFI.Card.Execution.Assumptions
@@ -18,7 +19,7 @@ set_option autoImplicit false
 set_option maxRecDepth 20000
 set_option maxHeartbeats 1800000
 
-open IsaWitness.Release.Export.FormInventory CertiFFI.Card.Execution.Release.Export.Retry IsaWitness.Std.Cycle.Proof
+open IsaWitness.Release.Export.FormInventory IsaWitness.Release.Export.Retry IsaWitness.Std.Cycle.Proof
 
 theorem readCode : readWordLE st.mem 0x20000 = 0x91000000#32 := by
   simp only [readWordLE, Std.ExtHashMap.getD_eq_getD_getElem?,

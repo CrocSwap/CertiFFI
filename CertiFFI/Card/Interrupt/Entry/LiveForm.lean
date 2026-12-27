@@ -101,7 +101,7 @@ theorem liveOpenSystemForm {code : CertiFFI.Card.Walk.Text}
   rw [ite_eq_left ref.el] at pre
   refine ⟨ref,clean,cur.bt,cur.ready.next,plain,
     IsaWitness.Release.Export.FormInventory.fullInventory,fun _ _ h => h,cur.ready.start,
-    cur.ready.endedOfSuccess ?_ ref.cycle ref.elPost⟩
+    CertiFFI.Card.Walk.Ready.endedOfSuccess cur.ready ?_ ref.cycle ref.elPost⟩
   obtain ⟨op,rfl⟩ := word
   obtain ⟨_,_,_,start⟩ := cur.ready.start
   have fetch := IsaWitness.Release.Export.SvebM1b.reachFetchHyp start.H

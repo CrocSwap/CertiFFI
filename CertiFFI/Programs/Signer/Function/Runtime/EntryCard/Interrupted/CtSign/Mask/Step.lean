@@ -6,6 +6,7 @@ public import CertiFFI.Card.Walk.SystemCount
 /-! One user cycle keeps `PSTATE.I` and the feature table: for every word whose forms do not write them,
 and for the five system words of the signing envelope. -/
 
+open IsaWitness.Release.Export.Walk (Ready)
 open IsaWitness.Release.Export.CycleKeepsUserSplitPL (userPcall)
 open IsaWitness.Release.Export.CycleKeepsUserSplitPT (callOkUnder_scallPT hk_exc scallPT)
 open IsaWitness.Release.Export.ExcCallOk (ExcCtx excCallOk_bti excCallOk_fp excCallOk_spAlign excCallOk_takeException excCtx_of)

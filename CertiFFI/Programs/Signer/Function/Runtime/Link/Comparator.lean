@@ -23,7 +23,7 @@ set_option maxHeartbeats 500000
 open CertiFFI.Programs.Signer.Function.Card.LessThanBit
 open OSWitness.Standard.V1ProcessFrame
 open OSWitness.Standard.SealLink OSWitness.Standard.SealHardware
-open IsaWitness.Std.UserView CertiFFI.Card.Rules.Std.UserView.Abi
+open IsaWitness.Std.UserView IsaWitness.Std.UserView.Abi
 open CertiFFI.Card.OS.Standard.V1Join
 open LinkConsumers
 attribute [local instance] IsaWitness.Release.Export.SveV1Closed.missingSysValid
@@ -73,7 +73,7 @@ attribute [local instance] CertiFFI.Card.Rules.Release.Export.SveV1Closed.arch_F
 attribute [local instance high] CertiFFI.Card.Rules.Release.Export.SveV1Closed.modelFacts_Model_Regime
 attribute [local instance high] CertiFFI.Card.Rules.Release.Export.SveV1Closed.modelFacts_Model_SimdAccess
 attribute [local instance high] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Open_Translate_IgpCongr
-open CertiFFI.Card.Rules.Std.UserView.Abi CertiFFI.Card.OS.Standard.V1Join
+open IsaWitness.Std.UserView.Abi CertiFFI.Card.OS.Standard.V1Join
 open CertiFFI.Card.Rules.Release.Export.SveV1Closed
 open IsaWitness.Std.UserView IsaWitness.Std.Cycle
 
@@ -88,7 +88,7 @@ open IsaWitness.Std.Release IsaWitness.Std.TwoRun IsaWitness.Release.TwoRun
 open IsaWitness.ModelIface.Arch.Export.QuietPoll (QuietPend)
 open CertiFFI.Programs.Signer.Function.Card.LessThanBit.CT0Run
 
-theorem nextQuiet {a0 a1 a2 a3 b0 b1 b2 b3 : VA} {g : Rs} {j : Nat} {s t : State}
+theorem nextQuiet {a0 a1 a2 a3 b0 b1 b2 b3 : _root_.OSWitness.Machine.VA} {g : Rs} {j : Nat} {s t : State}
     (hj : j < 35)
     (inv : Inv I0 hI0 (real := Rat) Words.invNoLs64 a0 a1 a2 a3 b0 b1 b2 b3 g j s)
     (hq : QuietPend s.regs) (hc : UserCycle Rat Words.invNoLs64 s t) :
@@ -108,7 +108,7 @@ theorem nextQuiet {a0 a1 a2 a3 b0 b1 b2 b3 : VA} {g : Rs} {j : Nat} {s t : State
 
 private theorem noEret : ∀ k : Nat, k < 34 → (words k).extractLsb' 12 20 ≠ eretTop := by decide
 
-theorem comparator (a0 a1 a2 a3 b0 b1 b2 b3 base : VA) (g : Rs)
+theorem comparator (a0 a1 a2 a3 b0 b1 b2 b3 base : _root_.OSWitness.Machine.VA) (g : Rs)
     (out : ¬ InLine base 35 g.x30) (low : g.x30.toNat < 2 ^ 55) :
     ∀ left j : Nat, j + left = 34 → ∀ s : State,
     s.regs._PC = base + BitVec.ofNat 64 (4*j) →

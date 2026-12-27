@@ -11,6 +11,7 @@ writes `BTypeNext := 0` (`SvebRet.retRegs`); the quiet profiling calls keep `BTy
 `SvebM1b.ret_gpr_KR`'s, with `__ThisInstr` at the executing state (`SvebM1b.hti_of_s3`) in place of
 the target bound. `SvebM1b.next_btype` does not apply: `RET` writes `BTypeNext`.
 -/
+open IsaWitness.Release.Export.SvebM1b (BtiShape)
 open IsaWitness.Release.Export.SvebM1b (reachFetchHyp site_mem)
 @[expose] public section
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.UserView

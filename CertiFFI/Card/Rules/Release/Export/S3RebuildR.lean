@@ -24,6 +24,7 @@ migration cannot supply that. This file rebuilds S3 at `t` without it:
   faulting start `FaultStart` at `t` (every fetch alternative faults; S3's `.fault` arm).
 -/
 
+open IsaWitness.Release.Export.Assumptions (WordPremises357S)
 open IsaWitness.Release.Export.CycleKeepsUserSplitPL (userPcall)
 open IsaWitness.Release.Export.CycleKeepsUserSplitPT (scallPT)
 open IsaWitness.Release.Export.S3Rebuild (Start)

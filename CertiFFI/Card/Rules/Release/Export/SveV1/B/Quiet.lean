@@ -6,8 +6,8 @@ import IsaWitness.ModelIface.Core.Export.ModelFacts
 import IsaWitness.ModelIface.Core.Export.ModelFactsAdd
 
 public section
-open CertiFFI.Card.Execution.Assumptions
-open CertiFFI.Card.Execution.Std.SveV1
+open IsaWitness.Release.Export.Assumptions
+open IsaWitness.Std.SveV1
 open CertiFFI.Card.Rules.Std.SveV1
 open IsaWitness.Std
 open IsaWitness.Std.SveV1

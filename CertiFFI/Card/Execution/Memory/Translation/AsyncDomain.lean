@@ -27,7 +27,7 @@ theorem RunPremises.of_domain (h : RunPremises s c acc) (regs : t.regs = s.regs)
     (kept : WalkBytesKept s t s.regs._PC acc c)
     (dom : ∀ p, (s.mem.get? p).isSome → (t.mem.get? p).isSome) :
     ∃ a, accessOf a true = accessOf acc true ∧ RunPremises t c a := by
-  apply RunPremises.exists_of_walk_kept h regs kept
+  apply IsaWitness.Std.Release.RunPremises.exists_of_walk_kept h regs kept
   intro alt ha pa a g p ok i hi
   apply update_dom_mono _ _ _ _ _ (dom _)
   cases h.tr with
@@ -43,7 +43,7 @@ theorem RunPremises.of_code_replacement (h : RunPremises s c acc) (regs : t.regs
     (desc : ∀ w ∈ ws, ∀ a ∈ (translate c (memOf s) (accessOf acc true) s.regs._PC).reads,
       ∀ i < 8, w.1 ≠ a + i) :
     ∃ a, accessOf a true = accessOf acc true ∧ RunPremises t c a := by
-  apply RunPremises.of_domain h regs (.of_fold mem desc)
+  apply _root_.CertiFFI.Card.Execution.Std.Release.RunPremises.of_domain h regs (.of_fold mem desc)
   rw [mem]
   exact fun _ => fold_bytes_dom_mono ws s.mem
 

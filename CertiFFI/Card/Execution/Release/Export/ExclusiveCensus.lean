@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import IsaWitness.Release.Export.ExclusiveCensus
 public import CertiFFI.Card.Execution.Assumptions.Premises
 public import CertiFFI.Card.Execution.Release.Export.AtomicCensus
 import IsaWitness.ModelIface.Step.Export.UserPacEntry
@@ -12,12 +13,15 @@ import IsaWitness.ModelIface.Step.Export.UserBti
 import IsaWitness.ModelIface.Step.Export.UserSyncEnd
 import IsaWitness.ModelIface.Step.Export.S3Undef
 
+open IsaWitness.Release.Export.FaultOrderProfile (faultOrder_of_checkedProfile)
+open IsaWitness.Release.Export.Faults (directEntry exclusiveKinds exit_of_faultCase memorySubsetCalls orderedExit)
+open IsaWitness.Release.Export.Profile (checkedExclusive formsExclusive formsProfileFamilies)
 @[expose] public noncomputable section
 open IsaWitness.Release
 open CertiFFI.Card.Execution.Assumptions
 open IsaWitness.Release.Export.FormInventory
 open Sail ArmFull ArmFull.Functions
-open IsaWitness.Release.Export.FormInventory CertiFFI.Card.Execution.Release.Export.Retry
+open IsaWitness.Release.Export.FormInventory IsaWitness.Release.Export.Retry
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof IsaWitness.Std.UserView
 open IsaWitness.Std.Release IsaWitness.Std.Exception IsaWitness.Cycle.Proof.User CertiFFI.Card.Execution.Proof
 open IsaWitness.Forms.Impl.Forms
@@ -34,18 +38,13 @@ local instance : IsaWitness.Cycle.Proof.S3V2Top.Facts fullInventory :=
 open IsaWitness.Cycle.Proof.User.Lanes
 variable {real : Type} [SailReal real] [SailReal.Laws real] {inv : InventoryWitnesses}
     {s t : State} {c : Translate.Cfg} {acc : AccessDescriptor}
-open CertiFFI.Card.Execution.Release.Export.SystemCases IsaWitness.Release.Instruction.Lanes CertiFFI.Card.Execution.Memory.Lanes
-open CertiFFI.Card.Execution.Release.Export.Profile
+open IsaWitness.Release.Export.SystemCases IsaWitness.Release.Instruction.Lanes IsaWitness.Release.Export.Memory.Lanes
+open IsaWitness.Release.Export.Profile
 
 variable {f x r : State} {dr : __InstrEnc × BitVec 32} {w : BitVec 32}
     {d : DecodedForm inv} {cs : Case d.witness.spec.Fields}
-open IsaWitness.Cycle.Proof.User.Effects CertiFFI.Card.Execution.Proof.Effects IsaWitness.Cycle.Proof.User.Faults CertiFFI.Card.Execution.Proof.Faults
-open CertiFFI.Card.Execution.Release.Export.FaultOrderProfile
-
-theorem exclusiveKinds : ∀ g ∈ formsExclusive,
-    ((fullInventory g).map fun w =>
-      w.effects.calls.all ((.exclusivePass :: memoryKinds).contains ·))
-      = some true := by decide +kernel
+open IsaWitness.Cycle.Proof.User.Effects IsaWitness.Release.Export.Proof.Effects IsaWitness.Cycle.Proof.User.Faults IsaWitness.Release.Export.Proof.Faults
+open IsaWitness.Release.Export.FaultOrderProfile
 
 theorem exclusiveExit (start : L1CycleStartPremises357S fullInventory inv s c acc)
     (reach : ReachExec s f x dr w) (form : ExecForm real inv w x r d cs)
@@ -65,7 +64,7 @@ theorem exclusiveExit (start : L1CycleStartPremises357S fullInventory inv s c ac
   rcases List.mem_cons.mp (ks _ member) with pass | mem
   · have facts : IsaWitness.Cycle.Proof.S3V2Top.Facts fullInventory := inferInstance
     have fp := (facts.census_enc_v2 inv s c acc H _ _ d.inInv).1
-    exact CertiFFI.Card.Execution.Release.Export.Monitor.passErrorCalls _ fp.2.2.2.1 (facts.reachExec_execInv H reach).2.1
+    exact IsaWitness.Release.Export.Monitor.passErrorCalls _ fp.2.2.2.1 (facts.reachExec_execInv H reach).2.1
       (facts.memPremises_reachExec H reach H.memCfg) a u (List.mem_singleton.mpr pass)
   exact memorySubsetCalls (ks := [a.kind]) H reach form (by simpa using member)
     (by simpa using mem) a u (by simp)

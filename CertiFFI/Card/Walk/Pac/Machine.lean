@@ -22,6 +22,7 @@ public import CertiFFI.Card.Walk.ByteBudget
 
 /-! An example machine with signing switched on, for examples of proofs by hand. It is the library's example machine (PlatformMap to
 PlatformStack) with one change, `turn`: key A in its registers and the kernel's switch for it on. -/
+open IsaWitness.Release.Export.Walk (Ready)
 open IsaWitness.Release.Export.Assumptions (ChipPremises)
 open Sail Sail.ConcurrencyInterfaceV1 ArmFull ArmFull.Functions IsaWitness.Std
 
@@ -433,7 +434,7 @@ theorem ByteOK.unguarded (hi : ByteOK m i) (entry : BitVec 64) :
   exact chk.2
 
 theorem fetchBacked (h : m.checked = true) (entry v : BitVec 64) :
-    Step.FetchBacked (state m entry) v := by
+    IsaWitness.Release.Export.CodeFetchView.FetchBacked (state m entry) v := by
   intro c hc a ha j hj
   obtain ⟨present, mmio⟩ := walkBacked h hc ha j hj
   simpa only [isMMIO, Bool.or_eq_false_iff, beq_eq_false_iff_ne] using And.intro present mmio

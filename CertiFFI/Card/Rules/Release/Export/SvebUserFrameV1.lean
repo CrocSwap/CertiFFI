@@ -6,6 +6,7 @@ public import CertiFFI.Card.Rules.Release.Export.SvebUserFrameV1Defs
 public import CertiFFI.Card.Rules.Release.Export.SvebUserFrame
 public import IsaWitness.Release.Export.SvebReachFrame
 
+open IsaWitness.Release.Export.SvebM1b (BtiShape)
 open IsaWitness.Release.Export.SvebM1b (PlannedReadPost reachFetchHyp reach_regs site_mem)
 @[expose] public section
 /-! [X] The extended user-register frame of a card's cycle (CardFrame `PreservedV1`, Doug yes).
@@ -423,7 +424,7 @@ theorem ret_extra_K {Q : ∀ {α : Type}, State → Call α → Prop} {V : Prog 
     have hreach0 := hexec
     obtain ⟨sF, drawn, hre⟩ := hexec
     have hproj : projRegs sExec = projRegs s :=
-      CertiFFI.Card.Execution.Proof.projRegs_of_execForm hCL hS4 hP hClean hDraws H hre hform
+      IsaWitness.Release.Export.Proof.projRegs_of_execForm hCL hS4 hP hClean hDraws H hre hform
     have hend' := hend sX sExec sMid d cs hform hreach0
     have hshape := fun (d' : DecodedForm inv) (hd' : classify inv w' = some d')
         (c' : Case d'.witness.spec.Fields) (hc' : c' ∈ d'.witness.spec.cases) =>

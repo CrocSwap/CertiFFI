@@ -3,7 +3,7 @@ module
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.SvcVarAFDefs
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.IscVarWAF
 public import CertiFFI.Card.Rules.Release.Export.ReadReadyView
-public import CertiFFI.Card.Execution.Release.Export.Retry
+public import CertiFFI.Card.Rules.Release.Export.CycleKeepsUser
 
 /-!
 # [X] `Release.Export.SvcCycleAFWitness`: AF=0 code-leaf witness for `SvcCycleAF` (Doug D2169)

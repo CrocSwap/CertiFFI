@@ -1,9 +1,9 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Card.Rules.Std.MemModel.Interface.RunMT
-public import CertiFFI.Card.Rules.Std.MemModel.Bridge.LinearizeMT
-public import CertiFFI.Card.Rules.Std.MemModel.Bridge.ObsChainMT
-public import CertiFFI.Card.Rules.Std.MemModel.Bridge.RunMTStruct
+public import IsaWitness.Std.MemModel.Interface.RunMT
+public import IsaWitness.Release.Export.MemModelLinearizeMT
+public import IsaWitness.Release.Export.MemModelObsChainMT
+public import IsaWitness.Release.Export.MemModelRunMTStruct
 public import IsaWitness.Std.MemModel.Bridge.Export.InstructionData.StxrFail
 public section
 /-!

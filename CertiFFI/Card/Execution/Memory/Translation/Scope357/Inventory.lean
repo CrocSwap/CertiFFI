@@ -2,10 +2,11 @@
 module
 public import CertiFFI.Card.Execution.Memory.Translation.Scope357.Keys
 public import CertiFFI.Card.Execution.Memory.Translation.Scope357.SysOps
-public import CertiFFI.Card.Execution.Memory.Translation.Scope357.Immediate
+public import IsaWitness.Release.Export.Memory.Translation.Scope357.Immediate
 public import CertiFFI.Card.Execution.Memory.Translation.Scope357.Exclusive
 public import IsaWitness.Release.Export.InstructionFacts.Instruction.Translation.Scope357.Kinds
 
+open IsaWitness.Release.Export.Memory.Translation.Scope357 (Scoped msri_scoped)
 @[expose] public noncomputable section
 open IsaWitness.Release.Instruction.Translation.Scope357
 open IsaWitness.ModelIface.Model

@@ -2,12 +2,12 @@
 module
 public import IsaWitness.Release.Export.ExcCallOk
 public import IsaWitness.Release.Export.ExcCallOkDefs
-public import CertiFFI.Card.Rules.Release.Export.SveV1.P.Outcome
+public import IsaWitness.Release.Export.SveV1.P.Outcome
 public import IsaWitness.ModelIface.Step.Export.SveV1.P.Handoff
 public import IsaWitness.ModelIface.Decode.Export.SveV1.P.BeforeEntry
 import IsaWitness.ModelIface.Arch.Export.S4
 import IsaWitness.ModelIface.Core.Export.ModelFacts
-public import CertiFFI.Card.Rules.Release.Export.SveV1.P.Terminal
+public import IsaWitness.Release.Export.SveV1.P.Terminal
 public import CertiFFI.Card.Rules.Cycle.Interface.ProgramRunUserOk
 public import IsaWitness.ModelIface.Arch.Export.S3TakeExcSveSme
 public import IsaWitness.ModelIface.Step.Export.InstructionFacts.Cycle.Internal.S3CallSub.Exc
@@ -46,11 +46,11 @@ synchronous entry configuration has FEAT_GCS not implemented (`gcsPushAtOff`). S
 open IsaWitness.Release.Export.ExcCallOk (ExcCtx el3Avail entryTakenAt seeSetGet)
 open IsaWitness.Release.Export.Faults (availableEL2)
 public section
-open CertiFFI.Card.Execution.Release.Export.Faults
+open IsaWitness.Release.Export.Faults
 namespace CertiFFI.Card.Rules.Release.Export.ExcCallOk
 open IsaWitness.Std IsaWitness.Std.SveV1 IsaWitness.Chip IsaWitness.Chip.GB10
 open IsaWitness.ModelIface.Model
-open IsaWitness.ModelIface.Step.SveV1 CertiFFI.Card.Execution.Release.Export.Faults
+open IsaWitness.ModelIface.Step.SveV1 IsaWitness.Release.Export.Faults
 open IsaWitness.Std.UserView IsaWitness.Std.Cycle.Proof IsaWitness.Std.Regime
 open IsaWitness.Std.Exception IsaWitness.Std.Exception.Iesb
 open Sail ArmFull ArmFull.Functions

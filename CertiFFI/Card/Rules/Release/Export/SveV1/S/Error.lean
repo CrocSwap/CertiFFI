@@ -2,12 +2,12 @@
 module
 import IsaWitness.ModelIface.Step.Export.S3DcKit
 public import CertiFFI.Card.Rules.Release.Export.SveV1.S.Gate
-public import CertiFFI.Card.Rules.Release.Export.SveV1.S.Reached
+public import IsaWitness.Release.Export.SveV1.S.Reached
 public import CertiFFI.Card.Rules.Release.Export.SveV1.S.Frames
 public import IsaWitness.ModelIface.Arch.Export.SveV1.EntryBranch
-public import CertiFFI.Card.Rules.Release.Export.SveV1.L.Gate
+public import IsaWitness.Release.Export.SveV1.L.Gate
 public import IsaWitness.Release.Export.SveV1.L.Entry
-public import CertiFFI.Card.Execution.Release.Export.SveRegisterCuts
+public import IsaWitness.Release.Export.SveRegisterCuts
 public import IsaWitness.Release.Export.UserSveFetch
 public import IsaWitness.ModelIface.Step.Export.SveV1.L
 import IsaWitness.Release.Export.SveV1.Step
@@ -31,9 +31,10 @@ import IsaWitness.ModelIface.Arch.Export.EntryIesbObserved
 import IsaWitness.ModelIface.Core.Export.ModelFacts
 import IsaWitness.ModelIface.Core.Export.ModelFactsAdd
 
+open IsaWitness.Std.SveV1 (selectedStoreBi spFaultExit spFaultRun)
 public section
-open CertiFFI.Card.Execution.Std.SveV1
-open CertiFFI.Card.Rules.Std.SveV1.ByteStopL
+open IsaWitness.Std.SveV1
+open IsaWitness.Std.SveV1.ByteStopL
 open CertiFFI.Card.Rules.Std.SveV1.St1bBi
 open IsaWitness.Std
 open IsaWitness.Std.SveV1
@@ -121,7 +122,7 @@ theorem storeBiErrorBranch {real : Type} [SailReal real] {s t : State} {w : BitV
   dsimp only at path
   rw [err] at path
   rcases path with stop | ⟨u, same, run⟩
-  · obtain ⟨mem, log, bad | taken⟩ := stop.errorFrame
+  · obtain ⟨mem, log, bad | taken⟩ := CertiFFI.Card.Rules.Std.SveV1.ByteStopL.errorFrame stop
     · exact ⟨.of_eq log, .inl ⟨bad.1, bad.2, mem, log⟩⟩
     · exact ⟨.of_eq log, .inr ⟨taken.1, taken.2.1, taken.2.2, .inl ⟨mem, log, taken.2.2⟩⟩⟩
   have live := IsaWitness.ModelIface.Step.S3DataAbort.Facts.cycleExecReady_sameRegs same.1

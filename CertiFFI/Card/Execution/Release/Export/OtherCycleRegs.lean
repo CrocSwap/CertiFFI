@@ -1,8 +1,8 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Card.Execution.Assumptions.Premises
-public import CertiFFI.Card.Execution.Release.Export.FaultCases
-public import CertiFFI.Card.Execution.Cycle.Export.RunScoped
+public import IsaWitness.Release.Export.FaultCasesFacts
+public import IsaWitness.Release.Export.RunScoped
 public import IsaWitness.Cycle.Export.InstructionFacts.Proof.User.FetchProjection
 public import IsaWitness.Cycle.Export.InstructionFacts.Proof.User.SvcDecoded
 public import IsaWitness.Cycle.Export.InstructionFacts.Proof.User.SeeProjection
@@ -16,6 +16,8 @@ public import CertiFFI.Card.Execution.Cycle.Export.MemFetchProj
 public import IsaWitness.Cycle.Export.S3V2
 
 public noncomputable section
+open IsaWitness.Release.Export.Faults (OtherFormRegs)
+open IsaWitness.Release.Export.Proof (projRegs_of_execForm)
 open CertiFFI.Card.Execution.Assumptions
 open IsaWitness.ModelIface.Model
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof IsaWitness.Std.UserView
@@ -91,7 +93,7 @@ theorem otherCycle_regs
           (projRegs_of_execForm hCL hS4 hP hClean hDraws H reach form))
       | undefined f x r u drawn w d cs e reach form run kind _ entry =>
         have args := scope f x r drawn w d cs reach form
-        have ok := CertiFFI.Card.Execution.Cycle.Export.RunScoped.runScoped real inv s c acc H cfg
+        have ok := IsaWitness.Cycle.Export.RunScoped.runScoped real inv s c acc H cfg
           f x r drawn w d cs reach form args
         rw [run] at ok
         have nt : IsExceptionTaken e = false := by cases e <;> first | rfl | contradiction

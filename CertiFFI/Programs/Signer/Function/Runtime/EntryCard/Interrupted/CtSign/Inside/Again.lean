@@ -138,7 +138,7 @@ theorem Returned.cursor {code : Text} {e s t : State} {pc : BitVec 64} {w : BitV
   obtain ⟨b0, b1, b2, b3, word, code0⟩ := cur.ready.code
   have code' : CodeAtPC (seeReset t) pc b0 b1 b2 b3 := by
     simpa only [CodeAtPC, bytes, fetches] using code0
-  have back : ∀ i < 4, Step.FetchBacked (seeReset t) (pc + BitVec.ofNat 64 i) :=
+  have back : ∀ i < 4, IsaWitness.Release.Export.CodeFetchView.FetchBacked (seeReset t) (pc + BitVec.ofNat 64 i) :=
     fun i hi => Step.FetchBacked.hop hop (cur.ready.backed i hi)
   obtain ⟨sc, emu⟩ := scope_agree ag B.hK
   have ce : CycleExecReady (seeReset t) :=

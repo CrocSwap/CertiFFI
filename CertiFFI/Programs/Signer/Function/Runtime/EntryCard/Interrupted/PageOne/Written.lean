@@ -186,7 +186,7 @@ theorem atWritten {F : VA → Prop} {e s : State} {k : LinuxK} {pc : BitVec 64} 
     have e3 := bytes 3 (by decide)
     simp only [BitVec.add_zero] at e0 e1 e2 e3
     simpa only [CodeAtPC, BitVec.ofNat_eq_ofNat, e0, e1, e2, e3, wf.fetch] using coded
-  have back : ∀ i < 4, Step.FetchBacked (seeReset (written s q b)) (pc + BitVec.ofNat 64 i) := by
+  have back : ∀ i < 4, IsaWitness.Release.Export.CodeFetchView.FetchBacked (seeReset (written s q b)) (pc + BitVec.ofNat 64 i) := by
     intro i hi c hc
     have hc := (wf.cfg _).symm.trans hc
     rw [reset, written_walk free' hc]

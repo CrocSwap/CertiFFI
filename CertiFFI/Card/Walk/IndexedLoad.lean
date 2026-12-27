@@ -6,6 +6,8 @@ import CertiFFI.Card.Bridge.Release.Export.UserSveReached
 
 /-! A register-offset read always uses a tag-checked descriptor, including
 when the base is SP. A read to WZR or XZR still reads memory. -/
+open IsaWitness.Release.Export.SvebM1b (BtiShape)
+open IsaWitness.Release.Export.Walk (Ready)
 open IsaWitness.Release.Export.KitLdpPost (baseVal)
 open IsaWitness.Release.Export.KitLoad (plannedReadU_run)
 open IsaWitness.Release.Export.SvebM1b (PlannedReadPost reachFetchHyp run_peek site_view)

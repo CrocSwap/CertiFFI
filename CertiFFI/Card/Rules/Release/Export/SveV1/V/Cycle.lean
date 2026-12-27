@@ -1,11 +1,12 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import IsaWitness.Release.Export.SveV1.V.Cycle
 public import IsaWitness.ModelIface.Step.Export.InstructionFacts.TwoRun.Internal.Trace.DataTrace.CycleExplicitV3Compat
 public import IsaWitness.ModelIface.Step.Export.InstructionFacts.TwoRun.Internal.Trace.DataTrace.EventsPrefix
 public import CertiFFI.Card.Rules.Release.Export.SveV1.V.Trace
 public import CertiFFI.Card.Rules.Release.Export.SveV1.V.Handler
-public import CertiFFI.Card.Execution.Release.Export.SveExit
-public import CertiFFI.Card.Execution.Release.Export.SveSelected
+public import IsaWitness.Release.Export.SveExit
+public import IsaWitness.Release.Export.SveSelected
 public import IsaWitness.Release.Export.UserSveInterrupt
 import IsaWitness.ModelIface.Step.Export.S3Undef
 import IsaWitness.ModelIface.Step.Export.S3Prefix
@@ -27,8 +28,10 @@ import IsaWitness.ModelIface.Arch.Export.S6
 import IsaWitness.ModelIface.Arch.Export.EntryIesbObserved
 import IsaWitness.ModelIface.Arch.Export.NoUserFrames
 
+open IsaWitness.Std.SveV1 (preempted reachUpdate registerFrameLog selectedCycle)
+open IsaWitness.Std.SveV1.RegisterExit (normal taken undef)
 public section
-open CertiFFI.Card.Execution.Std.SveV1
+open IsaWitness.Std.SveV1
 open CertiFFI.Card.Rules.Std.SveV1
 open IsaWitness.Std
 open IsaWitness.Std.SveV1
@@ -43,31 +46,6 @@ set_option maxRecDepth 20000
 set_option maxHeartbeats 2200000
 variable {real : Type} [SailReal real] {w : BitVec 32} {k : DeltaKey} {s f x : State}
   {c : Translate.Cfg} {acc : AccessDescriptor} {drawn : __InstrEnc × BitVec 32}
-
-theorem reachUpdate (H : FetchHyp s c acc) (reach : ReachExec s f x drawn w) :
-    ∃ pa u, okResult (translate c (memOf s) fetchAccess s.regs._PC) = some (pa, u) ∧
-      x.mem = applyUpdate c.ee s.mem u := by
-  obtain ⟨m, rf, fetch, mid⟩ := reach
-  obtain ⟨_, phase, _, _, _, _, _, alt, mem, pa, a, g, p, ok, updated, _⟩ :=
-    fetchInstrOk IsaWitness.ModelIface.Arch.S3Fetch.Facts.singleAlt
-      IsaWitness.Export.S4.s4_fetchInstr H rf fetch
-  obtain ⟨_, step, _, hm, _⟩ :=
-    IsaWitness.ModelIface.Step.S3ExecChain.Facts.userMid_step f .__A64 w phase
-  rw [mid] at step
-  cases step
-  refine ⟨pa, alt.update, ?_, hm.trans updated⟩
-  have len := IsaWitness.ModelIface.Arch.S3Fetch.Facts.singleAlt _ _ _ _ H.noResidual
-  have one : (translate c (memOf s) (accessOf acc true) s.regs._PC).alts = [alt] := by
-    obtain ⟨y, hy⟩ := List.length_eq_one_iff.mp len
-    rw [hy] at mem ⊢
-    rw [List.mem_singleton.mp mem]
-  rw [← IsaWitness.ModelIface.Arch.S3Fetch.Facts.ifetchAcc_access H.hacc]
-  unfold okResult
-  rw [one]
-  rcases alt with ⟨o, u⟩
-  simp only at ok
-  subst ok
-  rfl
 
 theorem registerSuffix (H : FetchHyp s c acc) (matched : MatchesChipFull gb10 s.regs)
     (key : RegisterKey k) (hit : w &&& k.desc.mask = k.desc.value)

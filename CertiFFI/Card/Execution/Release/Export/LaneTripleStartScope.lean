@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import IsaWitness.Release.Export.LaneTripleStartScope
 public import CertiFFI.Card.Execution.Assumptions.Premises
 public import CertiFFI.Card.Execution.Cycle.Export.SimdStructL5DStart
 public import CertiFFI.Card.Execution.Cycle.Export.SimdStructL5DCycle
@@ -9,6 +10,9 @@ import IsaWitness.Release.Export.InstructionFacts.S3V2Wiring
 
 /-! # User Lane L5D (`#373` `LaneTripleStart`): `tripleStart` preserves 357S premises & `CfgScope` -/
 
+open IsaWitness.Release.Export.Assumptions.WordPremises (classified esbCfg invCanon ls64Out noImpDefSys noLdxpDefect witnessed)
+open IsaWitness.Release.Export.Assumptions.WordPremises357S (word357)
+open IsaWitness.Release.Export.LaneTripleStartScope (tripleStart_cfgScope)
 open IsaWitness.Release.Export.Assumptions.ChipPremises (aa64el0 census el3SysTrapRes0 gcsEnRes0 implementationParameters intCfg ls64Dep mte4PAuth2 noAArch32Above noMteStoreOnly nonSecure securityEncoding)
 open IsaWitness.Release.Export.Assumptions.RunPremises (aarch64 el0 hacc hnoIllegal hnoReset noResidual noTx seeClean tr)
 @[expose] public noncomputable section
@@ -82,10 +86,6 @@ private theorem fetchOutcome_Z {s : State} {pc : BitVec 64} {c : Cfg} {acc : Acc
 private theorem atom_holds_Z (a : Atom) (s : State) (z : Vector (BitVec 2048) 32) :
     a.holds (W Register._Z z s).regs = a.holds s.regs := by
   cases a <;> rfl
-
-/-- `tripleStart base v0 v1` preserves `CfgScope` for all `(v0, v1) : BitVec 128 × BitVec 128`. -/
-theorem tripleStart_cfgScope {base : State} (h : CfgScope base) (v0 v1 : BitVec 128) :
-    CfgScope (tripleStart base v0 v1) := h
 
 /-- `tripleStart base v0 v1` preserves `L1CycleStartPremises357S` for all `(v0, v1)`. -/
 theorem tripleStart_premises357S {canon inv : InventoryWitnesses} {base : State}

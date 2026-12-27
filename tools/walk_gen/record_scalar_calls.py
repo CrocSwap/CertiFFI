@@ -412,7 +412,7 @@ def emit_scalar_calls(plan, plans, sources):
 @[expose] public noncomputable section
 namespace {namespace}
 """ + "\n".join(opens) + f"""
-open CertiFFI.Card.Entry CertiFFI.Card.Interrupt CertiFFI.Card.Walk
+open CertiFFI.Card.Entry CertiFFI.Card.Interrupt CertiFFI.Card.Walk IsaWitness.Release.Export.Walk
 open {program().card} {program().card}.Standalone
 open Gen.{name}RecordedBlocks (Scope)
 open KitMem IsaWitness.Std.UserView

@@ -17,7 +17,7 @@ set_option maxHeartbeats 500000
 open CertiFFI.Programs.Signer.Function.Card.LessThanBit
 open OSWitness.Standard.V1ProcessFrame
 open OSWitness.Standard.SealLink OSWitness.Standard.SealHardware
-open IsaWitness.Std.UserView CertiFFI.Card.Rules.Std.UserView.Abi
+open IsaWitness.Std.UserView IsaWitness.Std.UserView.Abi
 open CertiFFI.Card.OS.Standard.V1Join
 open LinkConsumers
 attribute [local instance] IsaWitness.Release.Export.SveV1Closed.missingSysValid
@@ -67,7 +67,7 @@ attribute [local instance] CertiFFI.Card.Rules.Release.Export.SveV1Closed.arch_F
 attribute [local instance high] CertiFFI.Card.Rules.Release.Export.SveV1Closed.modelFacts_Model_Regime
 attribute [local instance high] CertiFFI.Card.Rules.Release.Export.SveV1Closed.modelFacts_Model_SimdAccess
 attribute [local instance high] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Open_Translate_IgpCongr
-open CertiFFI.Card.Rules.Std.UserView.Abi CertiFFI.Card.OS.Standard.V1Join
+open IsaWitness.Std.UserView.Abi CertiFFI.Card.OS.Standard.V1Join
 open CertiFFI.Card.Rules.Release.Export.SveV1Closed
 open IsaWitness.Std.UserView IsaWitness.Std.Cycle
 
@@ -76,7 +76,7 @@ theorem jointAtReturn {g : Setup} {a : Input} (r : LaunchRecord) (D : Deployment
     (preSteps : Steps s xs e) (cyc : SailCycleV42 Rat e t)
     (el : e.regs.PSTATE.EL = 0#2) (post : t.regs.PSTATE.EL = 0#2)
     (log : Logged e t) (tail : Steps t ys z)
-    (a0 a1 a2 a3 b0 b1 b2 b3 pa pb ret : VA)
+    (a0 a1 a2 a3 b0 b1 b2 b3 pa pb ret : _root_.OSWitness.Machine.VA)
     (distinct : pa ≠ pb) (al : pa.toNat % 8 = 0) (bl : pb.toNat % 8 = 0)
     (ent : CardEntryU a0 a1 a2 a3 b0 b1 b2 b3 (addr r Facts.lessThanBitOff) pa pb ret r.base img (userSide e))
     (sealedAt : Sealed r.base Facts.sealOff (userSide e))

@@ -6,6 +6,7 @@ public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.Reg
 public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.Bytes
 public import CertiFFI.Card.Rules.Release.Export.KitL1Frame
 
+open IsaWitness.Release.Export.Walk (Ready)
 open IsaWitness.Release.Export.SvebM1b (canon_eq_full)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Walk
@@ -90,7 +91,7 @@ theorem selectForm {s : State} {pc : BitVec 64} {w : BitVec 32}
   have arm := condSelArm (real := Rat) I₀ rfl (fun _ _ h => h)
     f₀ D hd (seeReset s) w cf _ _ _ _ _ x enc sh
     (fun f m d hr => site _ m ⟨f, d, hr⟩) IsaWitness.Export.S4.s4_fetchInstr H
-  obtain ⟨t, cyc⟩ := r.progress g.nr arm
+  obtain ⟨t, cyc⟩ := CertiFFI.Card.Walk.Ready.progress r g.nr arm
   obtain ⟨_, h1, h2⟩ := Step.cycle_hops B g.av cyc
   have cfg : ∀ q, cfgAt t q = cfgAt (seeReset s) q := by
     intro q

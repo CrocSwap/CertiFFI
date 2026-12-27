@@ -1,8 +1,10 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import CertiFFI.Card.Execution.Release.Export.VectorCycle
+public import IsaWitness.Release.Export.CensusCycle
 public import CertiFFI.Card.Execution.Assumptions.Premises
-public import CertiFFI.Card.Execution.Release.Export.SystemStatic
-public import CertiFFI.Card.Execution.Release.Export.MemoryCensus
+public import IsaWitness.Release.Export.SystemStatic
+public import IsaWitness.Release.Export.MemoryCensus
 import IsaWitness.ModelIface.Step.Export.UserSvc
 import IsaWitness.Release.Export.SveV1.Step
 import IsaWitness.Release.Export.InstructionFacts.S3V2Wiring
@@ -11,12 +13,14 @@ import IsaWitness.ModelIface.Step.Export.UserBti
 import IsaWitness.ModelIface.Step.Export.UserSyncEnd
 import IsaWitness.ModelIface.Step.Export.S3Undef
 
+open IsaWitness.Release.Export.Faults (CaseExit Remaining directEntry exactToCase exit_of_faultCase knownForms orderedExit remaining_cases)
+open IsaWitness.Release.Export.SystemCases (checkedSystemStatic systemStatic)
 @[expose] public noncomputable section
 open IsaWitness.Release
 open CertiFFI.Card.Execution.Assumptions
 open IsaWitness.Release.Export.FormInventory
 open Sail ArmFull ArmFull.Functions
-open IsaWitness.Release.Export.FormInventory CertiFFI.Card.Execution.Release.Export.Retry
+open IsaWitness.Release.Export.FormInventory IsaWitness.Release.Export.Retry
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof IsaWitness.Std.UserView
 open IsaWitness.Std.Release IsaWitness.Std.Exception IsaWitness.Cycle.Proof.User CertiFFI.Card.Execution.Proof
 open IsaWitness.Forms.Impl.Forms
@@ -33,20 +37,11 @@ local instance : IsaWitness.Cycle.Proof.S3V2Top.Facts fullInventory :=
 open IsaWitness.Cycle.Proof.User.Lanes
 variable {real : Type} [SailReal real] [SailReal.Laws real] {inv : InventoryWitnesses}
     {s t : State} {c : Translate.Cfg} {acc : AccessDescriptor}
-open CertiFFI.Card.Execution.Release.Export.SystemCases IsaWitness.Release.Instruction.Lanes CertiFFI.Card.Execution.Memory.Lanes
-open CertiFFI.Card.Execution.Release.Export.Profile
-
-def knownForms : List Form := staticForms ++ vectorForms ++ orderedExclusive ++ systemStatic
+open IsaWitness.Release.Export.SystemCases IsaWitness.Release.Instruction.Lanes IsaWitness.Release.Export.Memory.Lanes
+open IsaWitness.Release.Export.Profile
 
 variable {f x r : State} {dr : __InstrEnc × BitVec 32} {w : BitVec 32}
     {d : DecodedForm inv} {cs : Case d.witness.spec.Fields}
-
-theorem exactToCase {p : Prog} {op : Form} (h : Syndrome.ExactFormExit p x r) :
-    CaseExit s w op p x r := by
-  intro u
-  refine ⟨(h u).1, fun run hel => ?_⟩
-  obtain ⟨ready, eq⟩ := (h u).2 run hel
-  exact ⟨ready, .inl eq⟩
 
 theorem systemStaticExit (start : L1CycleStartPremises357S fullInventory inv s c acc)
     (reach : ReachExec s f x dr w) (form : ExecForm real inv w x r d cs)
@@ -54,7 +49,7 @@ theorem systemStaticExit (start : L1CycleStartPremises357S fullInventory inv s c
   have H := l1CycleStart357S_toS3HypFullG start
   have args := scope357 (real := real) start f x r dr w d cs reach form
   exact exit_of_faultCase H directEntry reach form args (.inr
-    (checkedSystemStatic.faultCase H reach form h (CertiFFI.Card.Execution.Release.Export.Primitive.simpleCalls _ _)))
+    (checkedSystemStatic.faultCase H reach form h (IsaWitness.Release.Export.Primitive.simpleCalls _ _)))
 
 theorem knownExit (start : L1CycleStartPremises357S fullInventory inv s c acc)
     (reach : ReachExec s f x dr w) (form : ExecForm real inv w x r d cs)
@@ -66,28 +61,6 @@ theorem knownExit (start : L1CycleStartPremises357S fullInventory inv s c acc)
   · exact exactToCase (orderedExit (l1CycleStart357S_toS3HypFullG start) reach form
       (scope357 (real := real) start f x r dr w d cs reach form) ord)
   · exact exactToCase (systemStaticExit start reach form sys)
-
-def Remaining (op : Form) : Prop :=
-  op ∈ residualOther ∨ op ∈ formsStructureLoads ∨ op ∈ formsCensusFamilies ∨
-  op ∈ formsAtomic ∨ op ∈ formsExclusive.drop 6 ∨ op ∈ formsExclPair ∨ op ∈ formsBranch
-
-theorem remaining_cases {op : Form} {wit : FormWitness op}
-    (canon : fullInventory op = some wit) (outside : op ∉ knownForms) : Remaining op := by
-  by_cases sys : op ∈ residualOther
-  · exact .inl sys
-  by_cases st : op ∈ formsStructureLoads
-  · exact .inr (.inl st)
-  have h := other_forms canon sys st
-  simp only [knownForms, staticForms, vectorForms, orderedExclusive,
-    List.mem_append, not_or] at outside
-  simp only [formsProfileFamilies, List.mem_append] at h
-  have part : op ∈ formsExclusive → op ∈ formsExclusive.drop 6 := by
-    intro mem
-    have m := List.mem_append.mp (show op ∈ formsExclusive.take 6 ++ formsExclusive.drop 6 by
-      rw [List.take_append_drop]; exact mem)
-    exact m.resolve_left outside.1.2.2
-  unfold Remaining
-  grind only
 
 theorem cycleCensus (start : L1CycleStartPremises357S fullInventory inv s c acc)
     (cfg : CfgScope s) (wr : WitnessedRetry inv s c acc)

@@ -1,8 +1,9 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Card.Execution.Proof.WordFromFlat
+public import IsaWitness.Release.Export.Proof.WordFromFlat
 public import IsaWitness.Cycle.Export.UserReadMap
 
+open IsaWitness.Release.Export.Proof (flatWordAt_eq_fetch)
 @[expose] public noncomputable section
 
 open IsaWitness.ModelIface.Model

@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import IsaWitness.Release.Export.MemModelSideFlagsOnly
 public import CertiFFI.Card.Rules.Std.MemModel.Interface.RunB7
 public import IsaWitness.Std.MemModel.Bridge.Export.InstructionFacts.ExecRun
 
@@ -25,6 +26,7 @@ the kernel ages AF on resident pages mid-run (`docs/memmodel/O-LINUX-B-PATH.md` 
   `FlagsOnlyByte` collapses to exact byte equality.
 -/
 
+open IsaWitness.Std.MemModel.Bridge (MemFlagsOnlyAt SideFlagsOnly flagsOnlyByte_refl)
 namespace CertiFFI.Card.Rules.Std.MemModel.Bridge
 open IsaWitness.Std.MemModel IsaWitness.Std.MemModel.Bridge
 open Sail Sail.ConcurrencyInterfaceV1
@@ -32,43 +34,21 @@ open IsaWitness.Std.MemModel.Bridge.Thread
 set_option autoImplicit false
 @[expose] public section
 
-theorem flagsOnlyByte_refl (off : Nat) (b : BitVec 8) :
-    Conformance.FlagsOnlyByte off b b := by
-  unfold Conformance.FlagsOnlyByte
-  split <;> first | (intro _ _; rfl) | rfl
-
 theorem flagsOnlyByte_symm {off : Nat} {b1 b2 : BitVec 8}
-    (h : Conformance.FlagsOnlyByte off b1 b2) :
-    Conformance.FlagsOnlyByte off b2 b1 := by
-  unfold Conformance.FlagsOnlyByte at h ⊢
+    (h : IsaWitness.Std.MemModel.Conformance.FlagsOnlyByte off b1 b2) :
+    IsaWitness.Std.MemModel.Conformance.FlagsOnlyByte off b2 b1 := by
+  unfold IsaWitness.Std.MemModel.Conformance.FlagsOnlyByte at h ⊢
   split at h <;> first | (intro k hk; exact (h k hk).symm) | exact h.symm
-
-theorem flagsOnlyByte_trans {off : Nat} {b1 b2 b3 : BitVec 8}
-    (h12 : Conformance.FlagsOnlyByte off b1 b2) (h23 : Conformance.FlagsOnlyByte off b2 b3) :
-    Conformance.FlagsOnlyByte off b1 b3 := by
-  unfold Conformance.FlagsOnlyByte at h12 h23 ⊢
-  cases hmod : off % 8 with
-  | zero =>
-    rw [hmod] at h12 h23
-    intro k hk; exact (h23 k hk).trans (h12 k hk)
-  | succ m =>
-    cases m with
-    | zero =>
-      rw [hmod] at h12 h23
-      intro k hk; exact (h23 k hk).trans (h12 k hk)
-    | succ _ =>
-      rw [hmod] at h12 h23
-      exact h23.trans h12
 
 /-- Byte-level `FlagsOnlyByte` collapses to exact equality once the AF/DBM flag bit agrees. -/
 theorem eq_of_flagsOnlyByte_flagEq {off : Nat} {b1 b2 : BitVec 8}
-    (h : Conformance.FlagsOnlyByte off b1 b2)
+    (h : IsaWitness.Std.MemModel.Conformance.FlagsOnlyByte off b1 b2)
     (hflag : match off % 8 with
       | 0 => b2.toNat.testBit 7 = b1.toNat.testBit 7
       | 1 => b2.toNat.testBit 2 = b1.toNat.testBit 2
       | _ => True) :
     b1 = b2 := by
-  unfold Conformance.FlagsOnlyByte at h
+  unfold IsaWitness.Std.MemModel.Conformance.FlagsOnlyByte at h
   cases hmod : off % 8 with
   | zero =>
     rw [hmod] at h hflag
@@ -91,41 +71,6 @@ theorem eq_of_flagsOnlyByte_flagEq {off : Nat} {b1 b2 : BitVec 8}
     | succ _ =>
       rw [hmod] at h
       exact h.symm
-
-/-- Side condition refined for GB10 `TCR_EL1.HA` flag-only env descriptor writes:
-* instruction fetches (`AK_ifetch`) agree byte-for-byte;
-* translation-table walk reads (`AK_ttw`) at `descAddrs` are backed in both memories and agree
-  modulo AF (bit 10) / AP[2]-DBM (bit 7) (`FlagsOnlyByte`), and agree byte-for-byte outside
-  `descAddrs`;
-* classified explicit reads are backed in both memories;
-* other unclassified reads agree byte-for-byte. -/
-def SideFlagsOnly (cls : AccCls) (descAddrs : Nat → Prop) :
-    Mem → Mem → List Sail.ConcurrencyInterfaceV1.Event → Prop
-  | _, _, [] => True
-  | m1, m2, e :: es =>
-    (match e with
-      | .memRead pa n _ (.AK_ifetch _) _ =>
-          ∀ i, i < n → m1.get? (pa + i) = m2.get? (pa + i)
-      | .memRead pa n _ (.AK_ttw _) _ =>
-          ∀ i, i < n →
-            (descAddrs (pa + i) →
-              ∃ b1 b2, m1.get? (pa + i) = some b1 ∧ m2.get? (pa + i) = some b2 ∧
-                Conformance.FlagsOnlyByte ((pa + i) % 8) b1 b2) ∧
-            (¬ descAddrs (pa + i) → m1.get? (pa + i) = m2.get? (pa + i))
-      | .memRead pa n _ kd _ =>
-          if (cls kd).isSome then
-            ∀ i, i < n → (m1.get? (pa + i)).isSome ∧ (m2.get? (pa + i)).isSome
-          else
-            ∀ i, i < n → m1.get? (pa + i) = m2.get? (pa + i)
-      | _ => True) ∧ SideFlagsOnly cls descAddrs (applyEvent m1 e) (applyEvent m2 e) es
-
-/-- Two memories agree byte-for-byte outside `descAddrs` and differ at
-most in AF/DBM flag bits on `descAddrs` (`FlagsOnlyByte` style). -/
-def MemFlagsOnlyAt (descAddrs : Nat → Prop) (m1 m2 : Mem) : Prop :=
-  (∀ pa, ¬ descAddrs pa → m1.get? pa = m2.get? pa) ∧
-  (∀ pa, descAddrs pa →
-    ∃ b1 b2, m1.get? pa = some b1 ∧ m2.get? pa = some b2 ∧
-      Conformance.FlagsOnlyByte (pa % 8) b1 b2)
 
 private theorem memFlagsOnlyAt_foldl_insert {descAddrs : Nat → Prop} {m1 m2 : Mem}
     (h : MemFlagsOnlyAt descAddrs m1 m2) (ps : List (Nat × BitVec 8)) :

@@ -7,7 +7,7 @@ open IsaWitness.Release.Export.SveV1Closed (missingSysValid s3V2Top_Facts)
 open IsaWitness.Std.UserView.Abi (Image)
 public section
 namespace CertiFFI.Programs.Signer.Function.Card.LessThanBit.History
-open CertiFFI.Card.Rules.Std.UserView.Abi IsaWitness.Std.UserView IsaWitness.Std.UserView.Abi CertiFFI.Card.OS.Standard
+open IsaWitness.Std.UserView.Abi IsaWitness.Std.UserView CertiFFI.Card.OS.Standard
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof IsaWitness.Std.Release
 open CertiFFI.Card.Rules.Release.Export CardNoRetry CertiFFI.Card.Rules.Std.Cycle
 open SveV1Closed S3Rebuild S3RebuildCfg CycleKeepsUserSplitPL CycleKeepsUserSplitPT

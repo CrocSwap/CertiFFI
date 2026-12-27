@@ -3,20 +3,20 @@ module
 public import CertiFFI.Card.Rules.Release.Export.SveV1.L.AbortMemory
 public import CertiFFI.Card.Rules.Release.Export.SveV1.C.Pattern.Memory
 public import CertiFFI.Card.Rules.Release.Export.SveV1.S.Gate
-public import CertiFFI.Card.Rules.Release.Export.SveV1.L.Frame
+public import IsaWitness.Release.Export.SveV1.L.Frame
 public import CertiFFI.Card.Rules.Release.Export.SveV1.V.Cycle
 import IsaWitness.ModelIface.Step.Export.S3WriteP
 public import CertiFFI.Card.Rules.Release.Export.SveV1.V.Lanes
 public import CertiFFI.Card.Rules.Release.Export.SveV1.L.FinishBanks
 import IsaWitness.ModelIface.Arch.Export.S3TakeExcSveSme
-public import CertiFFI.Card.Execution.Release.Export.SveCycleTrace
+public import IsaWitness.Release.Export.SveCycleTrace
 public import IsaWitness.Release.Export.SveV1.V.Retire
 public import IsaWitness.Release.Export.SveV1.V.Fetch
 import IsaWitness.ModelIface.Step.Export.S3DcKit
-public import CertiFFI.Card.Rules.Release.Export.SveV1.L.Exit
+public import IsaWitness.Release.Export.SveV1.L.Exit
 import IsaWitness.ModelIface.Arch.Export.UserIrqEvents
 public import IsaWitness.Release.Export.SveV1.L.Entry
-public import CertiFFI.Card.Execution.Release.Export.SveRegisterCuts
+public import IsaWitness.Release.Export.SveRegisterCuts
 public import IsaWitness.Release.Export.UserSveFetch
 public import IsaWitness.ModelIface.Step.Export.SveV1.L
 import IsaWitness.Release.Export.SveV1.Step
@@ -40,6 +40,7 @@ import IsaWitness.ModelIface.Arch.Export.EntryIesbObserved
 import IsaWitness.ModelIface.Core.Export.ModelFacts
 import IsaWitness.ModelIface.Core.Export.ModelFactsAdd
 
+open IsaWitness.Std.SveV1 (reachUpdate)
 @[expose] public noncomputable section
 open CertiFFI.Card.Rules.Std.SveV1.Pattern
 open IsaWitness.Std
@@ -83,7 +84,7 @@ theorem loadFaultMemoryBI {c : Translate.Cfg} {acc : AccessDescriptor}
       (t.mem = applyUpdate c.ee s.mem update ∨ ex = .Error_ExceptionTaken () ∧
         ∃ a, Ld1bBi.encode a = w ∧ AbortMemoryBI a x z) := by
   obtain ⟨_, _, _, drawn, f, x, z, ex, reach, err, memory⟩ :=
-    Pattern.exceptionFrame (k := .ld1bBi) H matched hit ok obs above
+    IsaWitness.Std.SveV1.Pattern.exceptionFrame (k := .ld1bBi) H matched hit ok obs above
   obtain ⟨pa, update, tr, fetch⟩ := reachUpdate H reach
   obtain ⟨_, ram, mem, inv⟩ := sveFetchFrame H reach (by cases H.tr <;> assumption)
   refine ⟨drawn, f, x, z, ex, reach, err, memory, pa, update, tr, fetch, ?_⟩

@@ -1,20 +1,24 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import CertiFFI.Card.Execution.Release.Export.TimedCase
 public import CertiFFI.Card.Execution.Assumptions.Premises
 public import CertiFFI.Card.Execution.Release.Export.SysAll
 public import CertiFFI.Card.Execution.Release.Export.Breakpoint
 public import CertiFFI.Card.Execution.Release.Export.HintCase
 public import CertiFFI.Card.Execution.Release.Export.SupervisorCase
 
+open IsaWitness.Release.Export.Faults (CaseExit exactToCase)
+open IsaWitness.Release.Export.Memory.Lanes (residualOther)
+open IsaWitness.Release.Export.SystemCases (residualOther_split)
 public section
 open CertiFFI.Card.Execution.Assumptions
 open IsaWitness.Release.Export.FormInventory
 open Sail ArmFull ArmFull.Functions
 open IsaWitness.ModelIface.Model
-open IsaWitness.Release.Export.FormInventory CertiFFI.Card.Execution.Release.Export.Retry
+open IsaWitness.Release.Export.FormInventory IsaWitness.Release.Export.Retry
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof IsaWitness.Std.UserView
 open IsaWitness.Std.Release IsaWitness.Std.Exception IsaWitness.Cycle.Proof.User CertiFFI.Card.Execution.Proof
-open CertiFFI.Card.Execution.Release.Export.SysErrorCalls CertiFFI.Card.Execution.Release.Export.SystemCases
+open CertiFFI.Card.Execution.Release.Export.SysErrorCalls IsaWitness.Release.Export.SystemCases
 open IsaWitness.Release.Instruction.Lanes CertiFFI.Card.Execution.Memory.Lanes
 
 namespace CertiFFI.Card.Execution.Release.Export.Faults

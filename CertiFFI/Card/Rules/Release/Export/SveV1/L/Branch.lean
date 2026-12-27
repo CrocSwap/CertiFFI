@@ -3,7 +3,7 @@ module
 public import IsaWitness.ModelIface.Step.Export.InstructionFacts.Cycle.Internal.S3CallSub.Exc
 public import IsaWitness.ModelIface.Arch.Export.SveV1.EntryBranch
 public import IsaWitness.Release.Export.UserSpAlignProjection
-public import CertiFFI.Card.Rules.Release.Export.SveV1.P.Outcome
+public import IsaWitness.Release.Export.SveV1.P.Outcome
 public import IsaWitness.ModelIface.Step.Export.InstructionFacts.Proof.SveV1.C.End
 public import IsaWitness.ModelIface.Step.Export.InstructionFacts.Proof.SveV1.C.Fetch
 public import IsaWitness.ModelIface.Step.Export.InstructionFacts.Proof.SveV1.C.Retire

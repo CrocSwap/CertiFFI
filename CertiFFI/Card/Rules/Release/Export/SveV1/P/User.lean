@@ -28,6 +28,7 @@ import IsaWitness.ModelIface.Step.Export.InstructionFacts.Proof.SveV1.C.End
 import IsaWitness.ModelIface.Step.Export.InstructionFacts.Proof.SveV1.C.Fetch
 import IsaWitness.ModelIface.Step.Export.InstructionFacts.Proof.SveV1.C.Retire
 import IsaWitness.Release.Export.UserSveMatched
+open IsaWitness.Std.SveV1 (reachUpdate reachedRegister)
 public section
 open IsaWitness.Std
 open IsaWitness.Std.SveV1

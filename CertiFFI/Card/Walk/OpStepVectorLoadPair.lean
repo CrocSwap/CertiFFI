@@ -1,10 +1,12 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import IsaWitness.Release.Export.Walk.OpStepVectorLoadPair
 public import CertiFFI.Card.Walk.VectorLoad
 public import IsaWitness.Release.Export.TwoRunReadPair
 
 /-! LDP of two vector registers (S, D or Q) at a fixed offset. The model reads twice. The first read may set the access
 flag of its page; the second read is ready all the same (`ReadPair.readReady_after_read` of the Arm library). -/
+open IsaWitness.Release.Export.Walk.Simd (ldpProgram)
 open IsaWitness.Release.Export.ReadReadyView (UnalignedReadOk unalignedReadOk_of_normal)
 open IsaWitness.Release.Export.SvebM1b (eq_of_bytes plannedRead_view site_view)
 open IsaWitness.Std.Simd (KeepsControls pairPrefixRun readElement readyElement writeMem writeThen)
@@ -64,8 +66,6 @@ attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_S3SyncEnd
 attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Open_Translate_IgpCongr
 attribute [local instance] IsaWitness.ModelIface.Step.StepFacts.Arch_ArchFacts_Memory_Internal_StorePair_Facts
 
-
-
 variable {s₀ s a u st : State} {x : Snap} {pc nextPC va vb : BitVec 64} {w nextW : BitVec 32} {see : Int} {E : Env} {n : Nat}
 
 /-- Two reads, one after the other, both from the memory before the instruction. -/
@@ -103,12 +103,6 @@ theorem TransferSite.twoReads (site : TransferSite s₀ x s a u pc w see) (size 
     exact (frame dis₁ q low).trans (rd₁ q low)
 
 def ldpVResult (x : Snap) (rt rt2 : BitVec 5) {bits : Nat} (d e : BitVec bits) : Snap := withLoad (withLoad x rt d) rt2 e
-
-theorem ldpProgram (f : LdpOffset.Fields) (sz : VectorPairSize) (size : pairSize f.opc = some sz) (ne : duplicates f.rt f.rt2 = false) (bti : Bool) :
-    LdpOffset.program bti f = IsaWitness.Forms.Impl.EodCases.eodW bti (ldrVectorPairProg .offset sz f.rn f.rt.toFin f.rt2.toFin (pairOffset sz f.imm) false) := by
-  unfold LdpOffset.program pairDecodeProg LdstKit.pairOverlap
-  rw [size, ne]
-  rfl
 
 theorem stepLdpV (good : E.Safe) (det : OpStep.CodeDet E.code) (mem : E.code pc w) (nextMem : E.code nextPC nextW) (hw : Continues w)
     (nr : CardNoRetry.NonRaiserWord w = true) (hnext : pc + 4#64 = nextPC) (hc : KeepsControls w)

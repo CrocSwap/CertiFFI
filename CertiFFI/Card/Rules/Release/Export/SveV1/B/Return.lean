@@ -3,6 +3,7 @@ module
 public import IsaWitness.Release.Export.SveV1.V.Trap
 public import CertiFFI.Card.Rules.Release.Export.SveV1.S.FinishControl
 
+open IsaWitness.Std.SveV1 (storeFinishControlFull)
 public section
 open IsaWitness.Std
 open IsaWitness.Std.SveV1

@@ -2,7 +2,7 @@
 module
 
 public import CertiFFI.Card.Rules.Release.Export.CardFetchAbort
-public import CertiFFI.Card.Execution.Release.Export.SveEsr
+public import IsaWitness.Release.Export.SveEsr
 import IsaWitness.ModelIface.Arch.Export.ArchFacts
 import CertiFFI.Card.Execution.Cycle.Export.MemFetchProj
 
@@ -18,7 +18,7 @@ instruction abort from a lower exception level. The EC comes from the model's ow
 
 @[expose] public noncomputable section
 
-open CertiFFI.Card.Execution.Release.Export.FetchFaultAt
+open IsaWitness.Release.Export.FetchFaultAt
 open CertiFFI.Card.Rules.Release.Export.CardFetchAbort
 set_option autoImplicit false
 
@@ -149,7 +149,7 @@ theorem el_ne0_fetchAbort_ec [IsaWitness.ModelIface.Step.StepFacts]
     with hirq | ⟨s4, tE, drawn, hRF, hF, hout, hend, hproj, -⟩
   · exact .inl hirq
   obtain ⟨tE', hF', -, hpost, -⟩ :=
-    CertiFFI.Card.Execution.Release.Export.FetchFaultAt.fetchFault_at H hRF hal hall
+    IsaWitness.Release.Export.FetchFaultAt.fetchFault_at H hRF hal hall
   rw [hF] at hF'
   have htE : tE' = tE := by injection hF' with _ h; exact h.symm
   subst htE

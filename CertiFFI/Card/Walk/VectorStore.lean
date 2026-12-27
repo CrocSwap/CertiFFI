@@ -1,9 +1,11 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import IsaWitness.Release.Export.Walk.VectorStore
 public import CertiFFI.Card.Walk.VectorStoreSite
 
 /-! Single vector stores share a tagged memory access and project the low
 bytes of the source before any base update. -/
+open IsaWitness.Release.Export.Walk.Simd (storeBody strPostShape strRegShape)
 open IsaWitness.Release.Export.SvebM1b (run_peek)
 open IsaWitness.Std.Simd (KeepsControls bank singlePrefixRun)
 @[expose] public noncomputable section
@@ -42,12 +44,6 @@ theorem TransferRegs.source (h : TransferRegs a st x) (sz : VectorTransferSize) 
   simp only [BitVec.getLsbD_extractLsb', Nat.zero_add, hi, decide_true, Bool.true_and,
     show i < 128 by omega]
 
-private def storeBody (sz : VectorTransferSize) (rn rt : BitVec 5)
-    (addr : BitVec 64 → BitVec 64) (mode : VectorPairAddressing) (off : BitVec 64)
-    (i j : Nat) : Prog :=
-  vectorImmediatePrefix i j .MemOp_STORE rn true fun acc base =>
-    storeVectorThen sz rt.toFin (addr base) acc (vectorPairExit mode rn (base + off))
-
 private theorem runStore (site : TransferSite s₀ x s a u pc w see)
     (sz : VectorTransferSize) (rn rt : BitVec 5)
     (addr : BitVec 64 → BitVec 64) (mode : VectorPairAddressing) (off : BitVec 64)
@@ -80,26 +76,6 @@ def strVPostResult (x : Snap) (f : SimdFpImmediate.StrPost.Fields) (sz : VectorT
     Snap :=
   withBase (withStore x sz f.rt (address x f.rn)) true f.rn (address x f.rn + sign_extend f.imm 64)
 
-open SimdFpImmediate in
-private theorem strPostShape (f : StrPost.Fields) (sz : VectorTransferSize)
-    (size : SimdFpUnsigned.transferSize f.high f.size = some sz) :
-    ∀ c ∈ StrPost.data.cases, BtiShape StrPost.form.seeIndex []
-      (signedVectorProg .postIndexed sz false f.rn f.rt.toFin (sign_extend f.imm 64))
-      (c.prog Rat f) := by
-  have hp : immediateProg .postIndexed false f.rt f.rn f.imm
-      (SimdFpUnsigned.transferSize f.high f.size) =
-      signedVectorProg .postIndexed sz false f.rn f.rt.toFin (sign_extend f.imm 64) := by
-    unfold immediateProg
-    rw [size]
-    rfl
-  rw [← hp]
-  intro c hc
-  rcases List.mem_cons.mp hc with rfl | h
-  · exact ⟨false, rfl⟩
-  rcases List.mem_cons.mp h with rfl | h
-  · exact ⟨true, rfl⟩
-  · cases h
-
 theorem stepStrVPost (good : E.Safe) (det : OpStep.CodeDet E.code)
     (mem : E.code pc w) (nextMem : E.code nextPC nextW) (hw : Continues w)
     (nr : CardNoRetry.NonRaiserWord w = true) (hnext : pc + 4#64 = nextPC) (hc : KeepsControls w)
@@ -123,29 +99,6 @@ def strIndex (x : Snap) (f : SimdFpRegister.Str.Fields) (sz : VectorTransferSize
 
 def strVRegResult (x : Snap) (f : SimdFpRegister.Str.Fields) (sz : VectorTransferSize) : Snap :=
   withStore x sz f.rt (address x f.rn + strIndex x f sz)
-
-open SimdFpRegister in
-private theorem strRegShape (f : Str.Fields) (sz : VectorTransferSize)
-    (size : SimdFpUnsigned.transferSize f.high f.size = some sz)
-    (valid : optionInvalid f.optionBits = false) :
-    ∀ c ∈ Str.data.cases, BtiShape Str.form.seeIndex []
-      (registerVectorProg sz false f.rn f.rm f.rt.toFin
-        (IsaWitness.Forms.Impl.Forms.AddSubExtend.kind f.optionBits) (f.scaleBit == 1#1))
-      (c.prog Rat f) := by
-  have hp : registerProg false f.rn f.rm f.rt f.optionBits f.scaleBit
-      (SimdFpUnsigned.transferSize f.high f.size) =
-      registerVectorProg sz false f.rn f.rm f.rt.toFin
-        (IsaWitness.Forms.Impl.Forms.AddSubExtend.kind f.optionBits) (f.scaleBit == 1#1) := by
-    unfold registerProg
-    rw [size, valid]
-    rfl
-  rw [← hp]
-  intro c hc
-  rcases List.mem_cons.mp hc with rfl | h
-  · exact ⟨false, rfl⟩
-  rcases List.mem_cons.mp h with rfl | h
-  · exact ⟨true, rfl⟩
-  · cases h
 
 theorem stepStrVReg (good : E.Safe) (det : OpStep.CodeDet E.code)
     (mem : E.code pc w) (nextMem : E.code nextPC nextW) (hw : Continues w)

@@ -1,15 +1,16 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Card.Execution.Memory.Atomic.OrderedCutRunDefs
+public import IsaWitness.Release.Export.Memory.Atomic.OrderedCutRunDefs
 public import CertiFFI.Card.Execution.Cycle.Export.Routes
-public import CertiFFI.Card.Execution.Memory.Atomic.OrderedCutFold
+public import IsaWitness.Release.Export.Memory.Atomic.OrderedCutFold
 
+open IsaWitness.Std.Leak (CallReplays imageByte replayWrites replayWrites_append)
 @[expose] public noncomputable section
 open IsaWitness.Std
 open IsaWitness.Std.Leak
 open Sail Sail.ConcurrencyInterfaceV1 ArmFull ArmFull.Functions
 open IsaWitness.Std IsaWitness.Std.UserView
-open IsaWitness.Cycle.Proof.User.Translation CertiFFI.Card.Execution.Memory.Translation
+open IsaWitness.Cycle.Proof.User.Translation
 namespace CertiFFI.Card.Execution.Std.Leak
 set_option autoImplicit false
 

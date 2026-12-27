@@ -5,8 +5,9 @@ public import CertiFFI.Card.Rules.Release.Export.SveV1.S.Raw
 import IsaWitness.ModelIface.Step.Export.S3DcKit
 import IsaWitness.ModelIface.Core.Export.ModelFacts
 
+open IsaWitness.Std.SveV1 (spFaultExit)
 @[expose] public noncomputable section
-open CertiFFI.Card.Execution.Std.SveV1
+open IsaWitness.Std.SveV1
 open CertiFFI.Card.Rules.Std.SveV1
 open IsaWitness.Std
 open IsaWitness.Std.SveV1

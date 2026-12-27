@@ -1,7 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Card.Execution.Release.Export.SveSelectedOutcome
-public import CertiFFI.Card.Execution.Release.Export.SveTop
+public import IsaWitness.Release.Export.SveSelectedOutcome
+public import IsaWitness.Release.Export.SveTop
 public import IsaWitness.Release.Export.UserSveReady
 public import IsaWitness.Release.Export.SveV1.B
 import IsaWitness.ModelIface.Step.Export.S3SyncEnd
@@ -18,9 +18,10 @@ import IsaWitness.ModelIface.Arch.Export.NoUserFrames
 import IsaWitness.ModelIface.Arch.Export.EntryIesbObserved
 
 import IsaWitness.ModelIface.Step.Export.HalfA4
+open IsaWitness.Std.SveV1 (fetchQuery reachedOutcome)
 public section
-open CertiFFI.Card.Execution.Std.SveV1
-open CertiFFI.Card.Rules.Std.SveV1
+open IsaWitness.Std.SveV1
+open IsaWitness.Std.SveV1
 open IsaWitness.Std
 open IsaWitness.Std.SveV1
 namespace CertiFFI.Card.Rules.Std.SveV1

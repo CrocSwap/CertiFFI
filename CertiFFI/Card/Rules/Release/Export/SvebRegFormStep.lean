@@ -13,7 +13,7 @@ import IsaWitness.Release.Export.UserSveReached
 # `Release.Export.SvebRegFormStep`: an `.instr` cycle of a register form (Doug D1746; M1b B1a)
 
 For a cycle `InstrCycle s t` whose fetched word `w` decodes to a register form (`regForm_case_run`):
-the executing state `sExec` has the cycle start's user registers (User `CertiFFI.Card.Execution.Proof.projRegs_of_execForm`), the
+the executing state `sExec` has the cycle start's user registers (User `IsaWitness.Release.Export.Proof.projRegs_of_execForm`), the
 form's program ends at `Wr (SEE.set see sExec.regs)`, and the end of the instruction keeps every
 location outside `endFp` (hypothesis `hend`, M1a P5-1 `endAgree`) and advances the PC by 4.
 
@@ -79,7 +79,7 @@ theorem regForm_instr
     have hreach0 := hexec
     obtain ⟨sF, drawn, hreach⟩ := hexec
     have hproj : projRegs sExec = projRegs s :=
-      CertiFFI.Card.Execution.Proof.projRegs_of_execForm hCL hS4 hP hClean hDraws H hreach hform
+      IsaWitness.Release.Export.Proof.projRegs_of_execForm hCL hS4 hP hClean hDraws H hreach hform
     have hend' := hend sX sExec sMid d cs hform hreach0
     obtain ⟨hcs, _, harm⟩ := hform
     have hrun := fun (d' : DecodedForm inv) (hd' : classify inv w' = some d')

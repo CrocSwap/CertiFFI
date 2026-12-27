@@ -17,12 +17,14 @@ import IsaWitness.ModelIface.Step.Export.UserBti
 import IsaWitness.ModelIface.Step.Export.UserSyncEnd
 import IsaWitness.ModelIface.Step.Export.S3Undef
 
+open IsaWitness.Release.Export.Faults (CaseExit exactToCase knownForms memorySplit reducedMemory reducedSplit remaining_cases)
+open IsaWitness.Release.Export.Memory.Lanes (residualOther)
 @[expose] public noncomputable section
 open IsaWitness.Release
 open CertiFFI.Card.Execution.Assumptions
 open IsaWitness.Release.Export.FormInventory
 open Sail ArmFull ArmFull.Functions
-open IsaWitness.Release.Export.FormInventory CertiFFI.Card.Execution.Release.Export.Retry
+open IsaWitness.Release.Export.FormInventory IsaWitness.Release.Export.Retry
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof IsaWitness.Std.UserView
 open IsaWitness.Std.Release IsaWitness.Std.Exception IsaWitness.Cycle.Proof.User CertiFFI.Card.Execution.Proof
 open IsaWitness.Forms.Impl.Forms
@@ -36,16 +38,16 @@ local instance : IsaWitness.Cycle.Proof.S3V2Top.Leaves := s3V2Leaves_of_remainin
 local instance : IsaWitness.Cycle.Proof.S3V2Top.Facts fullInventory :=
   s3V2Facts_of_remaining fullInstance rfl
 
-open IsaWitness.Cycle.Proof.User.Lanes CertiFFI.Card.Execution.Proof.Lanes
+open IsaWitness.Cycle.Proof.User.Lanes
 variable {real : Type} [SailReal real] [SailReal.Laws real] {inv : InventoryWitnesses}
     {s t : State} {c : Translate.Cfg} {acc : AccessDescriptor}
-open CertiFFI.Card.Execution.Release.Export.SystemCases IsaWitness.Release.Instruction.Lanes CertiFFI.Card.Execution.Memory.Lanes
-open CertiFFI.Card.Execution.Release.Export.Profile
+open IsaWitness.Release.Export.SystemCases IsaWitness.Release.Instruction.Lanes CertiFFI.Card.Execution.Memory.Lanes
+open IsaWitness.Release.Export.Profile
 
 variable {f x r : State} {dr : __InstrEnc × BitVec 32} {w : BitVec 32}
     {d : DecodedForm inv} {cs : Case d.witness.spec.Fields}
-open IsaWitness.Cycle.Proof.User.Effects CertiFFI.Card.Execution.Proof.Effects IsaWitness.Cycle.Proof.User.Faults CertiFFI.Card.Execution.Proof.Faults
-open CertiFFI.Card.Execution.Release.Export.FaultOrderProfile
+open IsaWitness.Cycle.Proof.User.Effects IsaWitness.Release.Export.Proof.Effects IsaWitness.Cycle.Proof.User.Faults CertiFFI.Card.Execution.Proof.Faults
+open IsaWitness.Release.Export.FaultOrderProfile
 
 theorem otherCheckedExit (start : L1CycleStartPremises357S fullInventory inv s c acc)
     (reach : ReachExec s f x dr w) (form : ExecForm real inv w x r d cs)

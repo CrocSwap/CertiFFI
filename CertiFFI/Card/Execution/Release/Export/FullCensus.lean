@@ -1,16 +1,20 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import IsaWitness.Release.Export.FullCensus
 public import CertiFFI.Card.Execution.Assumptions.Premises
 public import CertiFFI.Card.Execution.Release.Export.SingleCensus
 public import CertiFFI.Card.Execution.Release.Export.PairCensus
 public import CertiFFI.Card.Execution.Release.Export.SimdPairCensus
 import IsaWitness.Cycle.Export.S3
+open IsaWitness.Release.Export.Faults (CaseExit exactToCase fullRetry knownForms memorySplit memoryTable remainingMemory)
+open IsaWitness.Release.Export.Memory.Lanes (formsBranch formsExclPair residualOther)
+open IsaWitness.Release.Export.Profile (formsAtomic formsExclusive)
 @[expose] public noncomputable section
 open IsaWitness.Release
 open CertiFFI.Card.Execution.Assumptions
 open IsaWitness.Release.Export.FormInventory
 open Sail ArmFull ArmFull.Functions
-open IsaWitness.Release.Export.FormInventory CertiFFI.Card.Execution.Release.Export.Retry
+open IsaWitness.Release.Export.FormInventory IsaWitness.Release.Export.Retry
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof IsaWitness.Std.UserView
 open IsaWitness.Std.Release IsaWitness.Std.Exception IsaWitness.Cycle.Proof.User CertiFFI.Card.Execution.Proof
 open IsaWitness.Forms.Impl.Forms
@@ -18,24 +22,8 @@ namespace CertiFFI.Card.Execution.Release.Export.Faults
 set_option autoImplicit false
 set_option maxRecDepth 8192
 set_option maxHeartbeats 1000000
-open IsaWitness.Release.Instruction.Lanes CertiFFI.Card.Execution.Memory.Lanes IsaWitness.Cycle.Proof.User.Lanes
-open CertiFFI.Card.Execution.Release.Export.Profile
-
-theorem fullRetry (s : State) (c : Translate.Cfg) (acc : AccessDescriptor) :
-    WitnessedRetry fullInventory s c acc := by
-  haveI := missingSysStep_inst
-  haveI := formsOpen
-  exact IsaWitness.Export.S3.witnessedRetry fullInventory
-    (IsaWitness.Forms.Export.Inventory.canon_total
-      (IsaWitness.Forms.Export.instance (Q := @CensusEncQV2) (V := quiet)) rfl) s c acc
-
-def memoryTable := singleTable ++ pairTable ++ simdPairs ++ CertiFFI.Card.Execution.Release.Export.SimdSingleFault.extraForms
-
-theorem memoryTable_eq :
-    (∀ f ∈ formsGprSingles, f ∈ memoryTable) ∧
-    (∀ f ∈ formsSimdSingles, f ∈ memoryTable) ∧
-    (∀ f ∈ formsGprPairs, f ∈ memoryTable) ∧
-    (∀ f ∈ formsSimdPairs, f ∈ memoryTable) := by decide +kernel
+open IsaWitness.Release.Instruction.Lanes IsaWitness.Release.Export.Memory.Lanes IsaWitness.Cycle.Proof.User.Lanes
+open IsaWitness.Release.Export.Profile
 
 variable {real : Type} [SailReal real] [SailReal.Laws real] {inv : InventoryWitnesses}
     {s t f x r : State} {c : Translate.Cfg} {acc : AccessDescriptor}
@@ -51,16 +39,6 @@ theorem memoryExit (start : L1CycleStartPremises357S fullInventory inv s c acc)
   · exact pairExit start reach form pair
   · exact simdPairExit start reach form simd
   · exact extraExit start reach form extra
-
-def remainingMemory : List Form :=
-  formsLiteral ++ formsPacOrder ++ formsStructureLane ++ formsStructureStores ++ formsWide
-
-theorem memorySplit {op : Form} (h : op ∈ formsCensusFamilies) :
-    op ∈ memoryTable ∨ op ∈ remainingMemory := by
-  simp only [formsCensusFamilies, List.mem_append] at h
-  obtain ⟨g, s, gp, sp⟩ := memoryTable_eq
-  simp only [remainingMemory, List.mem_append]
-  grind only
 
 theorem fullCycle (start : L1CycleStartPremises357S fullInventory fullInventory s c acc)
     (cfg : CfgScope s) (hc : (__TopLevel (real := real) () : SailM Unit) s = .ok () t)

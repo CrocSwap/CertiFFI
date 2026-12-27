@@ -10,6 +10,7 @@ public import CertiFFI.Card.Rules.Release.Export.KitL1Sp
 public import CertiFFI.Card.Rules.Release.Export.KitBranchFrame
 public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.Branch
 
+open IsaWitness.Release.Export.Walk (Ready)
 open IsaWitness.Release.Export.CycleKeepsUserSplitPL (userPcall)
 open IsaWitness.Release.Export.CycleKeepsUserSplitPT (scallPT)
 @[expose] public noncomputable section
@@ -104,7 +105,7 @@ theorem Cursor.advance {code : Text} {s t : State} {pc p : BitVec 64} {w v : Bit
     apply (cur.image q b hb).keep cur.ready cyc av
     intro i hi
     rw [el0ReadByte_seeReset]; exact frame q b hb i hi
-  obtain ⟨r, sm, bt⟩ := cur.ready.advance cur.small hw cyc hp half (img _ _ next)
+  obtain ⟨r, sm, bt⟩ := CertiFFI.Card.Walk.Ready.advance cur.ready cur.small hw cyc hp half (img _ _ next)
   obtain ⟨_, _, _, B⟩ := cur.ready.start
   obtain ⟨_, h1, h2⟩ := Step.cycle_hops B av cyc
   exact ⟨⟨r, sm, bt, h2.rdd (h1.rdd cur.sep), img⟩, .snoc (.snoc (.refl _) h1) h2⟩
@@ -123,7 +124,7 @@ theorem Cursor.advanceWithBti {code : Text} {s t : State} {pc p : BitVec 64} {w 
     apply (cur.image q b hb).keep cur.ready cyc av
     intro i hi
     rw [el0ReadByte_seeReset]; exact frame q b hb i hi
-  obtain ⟨r, sm, bt'⟩ := cur.ready.advanceWithBti cur.small av bt cyc hp half (img _ _ next)
+  obtain ⟨r, sm, bt'⟩ := CertiFFI.Card.Walk.Ready.advanceWithBti cur.ready cur.small av bt cyc hp half (img _ _ next)
   obtain ⟨_, _, _, B⟩ := cur.ready.start
   obtain ⟨_, h1, h2⟩ := Step.cycle_hops B av cyc
   exact ⟨⟨r, sm, bt', h2.rdd (h1.rdd cur.sep), img⟩, .snoc (.snoc (.refl _) h1) h2⟩

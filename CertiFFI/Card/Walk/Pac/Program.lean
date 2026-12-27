@@ -19,6 +19,7 @@ public import IsaWitness.ModelIface.Arch.Export.S3PacWpDet
 public import CertiFFI.Card.Walk.Pac.Cycle
 
 /-! The decoder programs of PACIASP and AUTIASP. -/
+open IsaWitness.Release.Export.Walk (Ready)
 open IsaWitness.Release.Export.CycleKeepsUser (agree_comp)
 open IsaWitness.Release.Export.SvebM1b (reachFetchHyp reach_regs)
 open Sail Sail.ConcurrencyInterfaceV1 ArmFull ArmFull.Functions IsaWitness.Std

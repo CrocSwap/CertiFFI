@@ -14,6 +14,8 @@ public import CertiFFI.Card.Walk.OpStepMem
 /-! The execution site for a vector transfer and its continuation at PC + 4.
 The body proves the actual memory action and its architectural register effects.
 The common straight-line rule handles fetch, decode, BTI and instruction end. -/
+open IsaWitness.Release.Export.SvebM1b (BtiShape)
+open IsaWitness.Release.Export.Walk (Ready)
 open IsaWitness.Release.Export.SvebM1b (reachFetchHyp)
 open IsaWitness.Release.Export.Walk (AtExec)
 open IsaWitness.Std.Simd (Enabled KeepsControls ReadElement bank)

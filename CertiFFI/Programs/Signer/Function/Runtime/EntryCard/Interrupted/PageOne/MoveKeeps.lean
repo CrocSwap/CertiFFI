@@ -5,6 +5,7 @@ public import CertiFFI.Card.Rules.Release.Export.TwoRunCycleKeep
 
 /-! What the `mov` cycle leaves unchanged. -/
 
+open IsaWitness.Release.Export.Walk (Ready)
 open IsaWitness.Release.Export.CycleKeepsUserSplitPL (userPcall)
 open IsaWitness.Release.Export.CycleKeepsUserSplitPT (scallPT)
 open IsaWitness.Release.Export.SvebM1b (formAvoidsOkPL_of_checkL reachFetchHyp)
@@ -137,7 +138,7 @@ theorem reachMem {s f x : State} {pc : BitVec 64} {w : BitVec 32} {drawn} (r : R
     (quiet : NoUpdate s pc) (reach : ReachExec (seeReset s) f x drawn w) : x.mem = s.mem := by
   obtain ⟨c, a, g, B⟩ := r.start
   have H := reachFetchHyp B.H
-  obtain ⟨pa, u, tr, up⟩ := CertiFFI.Card.Rules.Std.SveV1.reachUpdate H reach
+  obtain ⟨pa, u, tr, up⟩ := IsaWitness.Std.SveV1.reachUpdate H reach
   have cfg : cfgAt (seeReset s) (seeReset s).regs._PC = some c := by
     cases H.tr with
     | mapped h _ _ => exact h.cfg

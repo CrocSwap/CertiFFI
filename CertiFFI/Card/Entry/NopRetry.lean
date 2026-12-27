@@ -8,6 +8,8 @@ import CertiFFI.Card.Rules.Release.Export.SvebRegForm
 import CertiFFI.Card.Rules.Release.Export.Nop
 
 /-! HINT #0 cannot finish a visit through a targetless SEE retry. -/
+open IsaWitness.Release.Export.SvebM1b (BtiShape)
+open IsaWitness.Release.Export.Walk (Ready)
 open IsaWitness.Release.Export.SvebM1b (reachFetchHyp)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Entry
@@ -106,8 +108,8 @@ theorem NoRetryWord.ended {s t : State} {pc : BitVec 64} {w : BitVec 32} (nr : N
         (∀ l : Loc, (∀ y ∈ IsaWitness.Std.Cycle.InstrFrame.endFp, y.overlaps l = false) →
           Agree [l] b.regs t.regs) ∧ BttNotReset b.regs) := by
   rcases nr with nr | rfl
-  · exact r.ended nr cycle el
-  · exact r.endedOfSuccess (nopDecodes r bt) cycle el
+  · exact CertiFFI.Card.Walk.Ready.ended r nr cycle el
+  · exact CertiFFI.Card.Walk.Ready.endedOfSuccess r (nopDecodes r bt) cycle el
 
 end CertiFFI.Card.Entry
 end

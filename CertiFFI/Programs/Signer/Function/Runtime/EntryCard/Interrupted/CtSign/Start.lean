@@ -43,7 +43,7 @@ open CertiFFI.Programs.Signer.Runtime.Seal.Evidence
 
 /-- Platform facts over another memory with the same registers. -/
 theorem facts {s t : State} (h : CertiFFI.Card.Entry.Facts s) (m : Interrupted.Same s t)
-    (back : Step.FetchBacked s s.regs._PC) : CertiFFI.Card.Entry.Facts t := by
+    (back : IsaWitness.Release.Export.CodeFetchView.FetchBacked s s.regs._PC) : CertiFFI.Card.Entry.Facts t := by
   have ag : Agree rebuildLocs s.regs t.regs := by
     rw [m.regs]; exact fun l _ => LocAlg.copy_self l _
   have be : IsaWitness.Std.LdstKit.BigEnd.bigEndPre s.regs :=
@@ -100,7 +100,7 @@ theorem facts {s t : State} (h : CertiFFI.Card.Entry.Facts s) (m : Interrupted.S
   obtain ⟨regime,_,_⟩ := CardJoinKit.host_of_rebuildAgree sc0.cfg ag
   have ce : CycleExecReady t :=
     ⟨⟨off, user, os.cycleReady, run.hnoReset⟩, chip.nonSecure⟩
-  have first : Step.FetchBacked t t.regs._PC := by rw [m.regs]; exact m.fetchBacked back
+  have first : IsaWitness.Release.Export.CodeFetchView.FetchBacked t t.regs._PC := by rw [m.regs]; exact m.fetchBacked back
   obtain ⟨acc',fetch,scope⟩ := fetchScopeAt ce cfgT (first c cfgT)
   exact ⟨⟨regime.trans h.host.1, by rw [m.regs]; exact h.host.2.1, by rw [m.regs]; exact h.host.2.2⟩,
     chip, os, run, by unfold IsaWitness.Std.Cycle.Proof.CfgScope; rw [m.regs]; exact h.cfgScope,

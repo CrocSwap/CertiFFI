@@ -1,9 +1,10 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import IsaWitness.ModelIface.Core.Interface.Model
-public import CertiFFI.Card.Rules.Release.Export.SveV1.S.ControlDefs
+public import IsaWitness.Release.Export.SveV1.S.ControlDefs
 public import IsaWitness.ModelIface.Step.Interface.SveV1.V.Byte
 
+open IsaWitness.Std.SveV1 (St1bFaultMemory)
 public section
 open IsaWitness.ModelIface.Model
 open IsaWitness.Std

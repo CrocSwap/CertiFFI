@@ -13,6 +13,7 @@ Exports `EntryCycle387` (`ExactFormExit`, `FormExitFP`, `ExactFormExit.fp`,
 `SvcFlatRead`, `EntryLivenessKinds`, and `UndefinedProjectionCore`.
 -/
 
+open IsaWitness.Release.Export.Proof.Syndrome (memOf_eq_of_mem)
 namespace CertiFFI.Card.Execution.Cycle.Export.SimdStructL5CP4
 open IsaWitness.Cycle.Proof.User.Syndrome
 set_option autoImplicit false
@@ -35,11 +36,8 @@ export IsaWitness.Cycle.Proof.User.Syndrome (
 export IsaWitness.Cycle.Proof.User.Syndrome.ExactFormExit (
   fp
 )
-export CertiFFI.Card.Execution.Proof.Syndrome (
-  memOf_eq_of_mem
-  readableLeaf_of_mem_cfg
-  flatWordAt_congr
-)
+export CertiFFI.Card.Execution.Proof.Syndrome (readableLeaf_of_mem_cfg flatWordAt_congr)
+export IsaWitness.Release.Export.Proof.Syndrome (memOf_eq_of_mem)
 end
 
 end CertiFFI.Card.Execution.Cycle.Export.SimdStructL5CP4

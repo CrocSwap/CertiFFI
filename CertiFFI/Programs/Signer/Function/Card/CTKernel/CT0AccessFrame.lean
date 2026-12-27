@@ -1,6 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Programs.Signer.Function.Card.CTKernel.CT0RecordedMemory
+open IsaWitness.Release.Export.Walk (Ready)
 open IsaWitness.Release.Export.KitLdpPost (baseVal)
 open IsaWitness.Release.Export.SvebM1b (canon_eq_full reachFetchHyp run_setRegs run_test site_mem site_view)
 @[expose] public noncomputable section

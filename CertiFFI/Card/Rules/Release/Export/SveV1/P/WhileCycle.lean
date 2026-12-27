@@ -5,8 +5,9 @@ public import CertiFFI.Card.Rules.Release.Export.SveV1.P.User
 public import CertiFFI.Card.Rules.Release.Export.SveV1.P.LibcEffect
 public import CertiFFI.Card.Rules.Release.Export.SveV1.P.Value
 
+open IsaWitness.Std.SveV1 (fetchQuery)
 public section
-open CertiFFI.Card.Execution.Std.SveV1
+open IsaWitness.Std.SveV1
 open IsaWitness.Std
 open IsaWitness.Std.SveV1
 namespace CertiFFI.Card.Rules.Std.SveV1

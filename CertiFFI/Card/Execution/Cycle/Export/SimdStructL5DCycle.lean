@@ -12,19 +12,14 @@ Exports the D393 LD3 cycle theorem (`laneTriple_cycle_universal`), tightness/ref
 (`laneTriple_readOrder_0xff0`).
 -/
 
+open IsaWitness.Release.Export.Proof.Structure (laneTriple_ld3Count_fiber laneTriple_refutes_entryOffsetFP laneTriple_refutes_laneAgree0)
 namespace CertiFFI.Card.Execution.Cycle.Export.SimdStructL5DCycle
 open IsaWitness.Cycle.Proof.User.Structure
 set_option autoImplicit false
 
 public section
-export CertiFFI.Card.Execution.Proof.Structure (
-  laneTriple_cycle_universal
-  laneTriple_refutes_entryOffsetFP
-  laneTriple_refutes_laneAgree0
-  laneTriple_forces_structureEntry
-  laneTriple_ld3Count_fiber
-  laneTriple_readOrder_0xff0
-)
+export CertiFFI.Card.Execution.Proof.Structure (laneTriple_cycle_universal laneTriple_forces_structureEntry laneTriple_readOrder_0xff0)
+export IsaWitness.Release.Export.Proof.Structure (laneTriple_refutes_entryOffsetFP laneTriple_refutes_laneAgree0 laneTriple_ld3Count_fiber)
 end
 
 end CertiFFI.Card.Execution.Cycle.Export.SimdStructL5DCycle

@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import IsaWitness.Release.Export.Proof.PremisesApi
 public import CertiFFI.Card.Execution.Assumptions.Premises
 public import IsaWitness.Cycle.Interface.StateFacts
 
@@ -14,10 +15,6 @@ open IsaWitness.Std.UserView IsaWitness.Std.Release
 open CertiFFI.Card.Execution.Assumptions
 namespace CertiFFI.Card.Execution.Proof
 set_option autoImplicit false
-
-theorem svcHost_of_hcr {s t : State} (host : SvcHost s)
-    (eq : Register.HCR_EL2.get t.regs = Register.HCR_EL2.get s.regs) : SvcHost t := by
-  unfold SvcHost; rw [eq]; exact host
 
 theorem l1CycleStart_toS3HypFullG {canon inv : InventoryWitnesses} {s : State}
     {c : Translate.Cfg} {acc : AccessDescriptor}

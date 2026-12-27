@@ -2,10 +2,10 @@
 module
 public import CertiFFI.Card.Rules.Release.Export.SveV1.L.PrefixDefs
 public import CertiFFI.Card.Rules.Release.Export.SveV1.L.FaultPost
-public import CertiFFI.Card.Rules.Release.Export.SveV1.L.Exit
+public import IsaWitness.Release.Export.SveV1.L.Exit
 import IsaWitness.ModelIface.Step.Export.S3WriteP
 public import CertiFFI.Card.Rules.Release.Export.SveV1.L.Control
-public import CertiFFI.Card.Rules.Release.Export.SveV1.L.Fault
+public import IsaWitness.Release.Export.SveV1.L.Fault
 public import IsaWitness.Cycle.Interface.SveV1.MExit
 public import IsaWitness.UserView.Export.SveV1.V
 import IsaWitness.Release.Export.SveV1.Step

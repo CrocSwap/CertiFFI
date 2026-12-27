@@ -18,7 +18,7 @@ open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.
 open IsaWitness.Std.Cycle.Proof IsaWitness.Std.Release IsaWitness.Release
 open CertiFFI.Card.Rules.Release.Export.S3Rebuild CertiFFI.Card.Rules.Release.Export.S3RebuildStart
 open CertiFFI.Card.Rules.Release.Export.CalleeSummary CertiFFI.Card.Rules.Release.Export.CycleKeepsUserOk
-open CertiFFI.Card.Rules.Release.Export.LineCert CertiFFI.Card.Execution.Release.Export.Retry
+open CertiFFI.Card.Rules.Release.Export.LineCert IsaWitness.Release.Export.Retry
 set_option autoImplicit false
 open CertiFFI.Card.Rules.Release.Export.SveV1Closed
 attribute [local instance] missingSysValid s3V2Top_Facts s3V2Top_Leaves step_StepFacts arch_S3Fetch

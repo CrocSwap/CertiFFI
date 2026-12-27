@@ -8,6 +8,7 @@ public import CertiFFI.Card.Rules.Release.Export.KitL1Sp
 public import CertiFFI.Card.Rules.Release.Export.KitBranchFrame
 public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.Branch
 
+open IsaWitness.Release.Export.Walk (Ready)
 open IsaWitness.Release.Export.SvebM1b (canon_eq_full)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Walk
@@ -262,7 +263,7 @@ theorem addExtendSp {s : State} {pc : BitVec 64} {w : BitVec 32}
   have arm := CardRegArm.regArm (real := Rat) I₀ rfl (fun _ _ h => h)
     Add.form Add.data rfl (seeReset s) w cf Add.form.seeIndex [] sites wr (footprint false o) x enc prog (fun m => (hw m).2.2)
     (fun f m d hr => site Add.form.seeIndex m ⟨f, d, hr⟩) IsaWitness.Export.S4.s4_fetchInstr H
-  obtain ⟨t, cyc⟩ := r.progress g.nr arm
+  obtain ⟨t, cyc⟩ := CertiFFI.Card.Walk.Ready.progress r g.nr arm
   obtain ⟨_, h1, h2⟩ := Step.cycle_hops B g.av cyc
   have cfg : ∀ q, cfgAt t q = cfgAt (seeReset s) q := by
     intro q
@@ -322,7 +323,7 @@ theorem subExtendSp {s : State} {pc : BitVec 64} {w : BitVec 32}
   have arm := CardRegArm.regArm (real := Rat) I₀ rfl (fun _ _ h => h)
     Sub.form Sub.data rfl (seeReset s) w cf Sub.form.seeIndex [] sites wr (footprint false o) x enc prog (fun m => (hw m).2.2)
     (fun f m d hr => site Sub.form.seeIndex m ⟨f, d, hr⟩) IsaWitness.Export.S4.s4_fetchInstr H
-  obtain ⟨t, cyc⟩ := r.progress g.nr arm
+  obtain ⟨t, cyc⟩ := CertiFFI.Card.Walk.Ready.progress r g.nr arm
   obtain ⟨_, h1, h2⟩ := Step.cycle_hops B g.av cyc
   have cfg : ∀ q, cfgAt t q = cfgAt (seeReset s) q := by
     intro q

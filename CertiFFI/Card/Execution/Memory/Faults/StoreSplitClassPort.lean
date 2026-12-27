@@ -6,6 +6,7 @@ public import IsaWitness.Release.Export.InstructionFacts.Instruction.Lanes.Ld2La
 public import IsaWitness.Release.Export.InstructionFacts.Instruction.Lanes.Ld3LanePort
 public import IsaWitness.Release.Export.InstructionFacts.Instruction.Lanes.Ld4LanePort
 
+open IsaWitness.Release.Export.Memory.Faults (st1Mult_bit24_false st2Mult_bit24_false st3Mult_bit24_false st4Mult_bit24_false)
 @[expose] public noncomputable section
 
 /-! # User Lane L5B (`M3`): `StoreSplitClassPort` — real `St1..St4` vs `Ld1..Ld4` word separation -/

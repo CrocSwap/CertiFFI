@@ -5,7 +5,7 @@ public import OSWitness.Linux.VdsoFacts
 public import OSWitness.Standard.V1CallLinuxA
 public import OSWitness.Standard.Statements
 public import OSWitness.Deploy.Env
-public import CertiFFI.Card.Execution.Release.Export.SvcFlatReadClosed
+public import CertiFFI.Card.Bridge.Release.Export.SvcFlatReadClosed
 /-! # CertiFFI.Programs.Signer.Function.Card.LessThanBit.EnvQuiet
 
 `LinuxQuiet` across environment steps (for dropping `LinuxQuiet` from `TrustV`'s `OwnStepW`).
@@ -141,7 +141,7 @@ theorem linuxQuiet_of_sameRM {tid : Nat} {F : VA → Prop} {k : LinuxK} {s q : S
   linuxQuiet_of_bytes hq Iff.rfl rfl rfl (fun _ _ h => h) fun a _ i _ => .inl (by
     show (OSWitness.Machine.userMem q _ <|> _) = (OSWitness.Machine.userMem s _ <|> _)
     unfold OSWitness.Machine.userMem
-    rw [CertiFFI.Card.Execution.Release.Export.SvcFlatReadClosed.el0ReadByte_of_regs_mem h.1.symm h.2.symm])
+    rw [IsaWitness.Release.Export.SvcFlatReadClosed.el0ReadByte_of_regs_mem h.1.symm h.2.symm])
 
 /-- **An environment chain keeps `LinuxQuiet` and `RseqCsIsolated`** (GB10 Linux contract, any
 deployment whose effects are named `EnvStep`s). -/

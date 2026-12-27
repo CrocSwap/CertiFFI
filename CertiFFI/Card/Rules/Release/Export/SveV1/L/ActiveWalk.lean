@@ -6,7 +6,7 @@ import IsaWitness.Release.Export.SveV1.Step
 import IsaWitness.ModelIface.Step.Export.S3DataAbort
 
 public section
-open CertiFFI.Card.Rules.Std.SveV1.RegisterRelease
+open IsaWitness.Std.SveV1.RegisterRelease
 open CertiFFI.Card.Rules.Std.SveV1.StoreOutcome
 open CertiFFI.Card.Rules.Std.SveV1.StoreTerminal
 open IsaWitness.Std
@@ -75,8 +75,8 @@ theorem loadWalkRelease {real : Type} [SailReal real] {w : BitVec 32} {floor : O
   intro vl u init data seed regs mem events live acc m
   obtain ⟨ram, memory, inv⟩ := walk active safe u init data seed regs mem events live
   let n := Sail.Int.toNatChecked (Int.ediv vl 8)
-  exact (loadRawWalk (pValue (pg a) n x.regs) (zt a) n
+  exact CertiFFI.Card.Rules.Std.SveV1.RegisterRelease.storeOutcome (loadRawWalk (pValue (pg a) n x.regs) (zt a) n
     (address a.imm4.toInt n (base a.rn x.regs)) data init acc rfl (.inl rfl)
-    (.inl rfl) (.inl rfl) ⟨rfl, rfl, rfl, rfl, rfl⟩ ram inv memory).1.storeOutcome
+    (.inl rfl) (.inl rfl) ⟨rfl, rfl, rfl, rfl, rfl⟩ ram inv memory).1
 
 end CertiFFI.Card.Rules.Std.SveV1

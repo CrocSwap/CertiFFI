@@ -1,9 +1,10 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Card.Execution.Proof.Translation.AsyncVisible
-public import CertiFFI.Card.Execution.Proof.Entry.ResetRun
+public import IsaWitness.Release.Export.Proof.Translation.AsyncVisible
+public import IsaWitness.Release.Export.Proof.Entry.ResetRunFacts
 public import IsaWitness.ModelIface.Step.Interface.S3Undef
 
+open IsaWitness.Release.Export.Proof.Translation (walkFrom_congr)
 @[expose] public noncomputable section
 open IsaWitness.Std IsaWitness.Std.Translate IsaWitness.Std.UserView
 open IsaWitness.Std.Release IsaWitness.Std.Leak

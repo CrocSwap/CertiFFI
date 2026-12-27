@@ -30,6 +30,7 @@ the user view's at `s`.
   `selectU .. (projRegs s)`, flags, SP, vlow, FPCR, FPSR and TLS kept.
 -/
 
+open IsaWitness.Release.Export.SvebM1b (BtiShape)
 @[expose] public noncomputable section
 open CertiFFI.Card.Rules.Release.Export.SvebM1b
 namespace CertiFFI.Card.Rules.Release.Export.KitL1
@@ -190,7 +191,7 @@ theorem btiForm_core
     have hreach0 := hexec
     obtain ⟨sF, drawn, hreach⟩ := hexec
     have hproj : projRegs sExec = projRegs s :=
-      CertiFFI.Card.Execution.Proof.projRegs_of_execForm hCL hS4 hP hClean hDraws H hreach hform
+      IsaWitness.Release.Export.Proof.projRegs_of_execForm hCL hS4 hP hClean hDraws H hreach hform
     have hend' := hend sX sExec sMid d cs hform hreach0
     obtain ⟨hcs, _, harm⟩ := hform
     have hrun : ∀ (d' : DecodedForm inv) (hd' : classify inv w' = some d')

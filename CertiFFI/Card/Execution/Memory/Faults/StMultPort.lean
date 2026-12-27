@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import IsaWitness.Release.Export.Memory.Faults.StMultPort
 public import CertiFFI.Card.Execution.Cycle.Export.SimdStructL5AP2
 public import IsaWitness.Forms.Export
 
@@ -30,11 +31,6 @@ theorem st1Mult_encode_inj :
     Function.Injective Forms.SimdStructure.St1.encode :=
   IsaWitness.Forms.Export.encode_inj _ Forms.SimdStructure.St1.data rfl
 
-theorem st1Mult_bit24_false (x : Forms.SimdStructure.St1.Fields) :
-    (Forms.SimdStructure.St1.encode x).getLsbD 24 = false := by
-  simp only [Forms.SimdStructure.St1.encode, BitVec.getLsbD_append]
-  simp (config := {decide := true})
-
 theorem st1Mult_clearTop (x : Forms.SimdStructure.St1.Fields) :
     (Forms.SimdStructure.St1.encode x).getLsbD 31 = false := by
   simp only [Forms.SimdStructure.St1.encode, BitVec.getLsbD_append]
@@ -44,15 +40,6 @@ theorem st1Mult_loadBit (x : Forms.SimdStructure.St1.Fields) :
     (Forms.SimdStructure.St1.encode x).getLsbD 22 = false := by
   simp only [Forms.SimdStructure.St1.encode, BitVec.getLsbD_append]
   simp (config := {decide := true})
-
-theorem structureEntry_st1Mult_form (h : StructureEntry real inv s t)
-    (hword : ∀ f x dr w, ReachExec s f x dr w → cycleA64Word s = some w)
-    (x : Forms.SimdStructure.St1.Fields)
-    (obs : cycleA64Word s = some (Forms.SimdStructure.St1.encode x)) :
-    let rt := targetReg ((Forms.SimdStructure.St1.encode x).extractLsb' 0 5)
-    LaneAgree [rt, rotateRegister rt 1, rotateRegister rt 2, rotateRegister rt 3]
-      (projRegs s) (projRegs t) :=
-  h.multBound hword obs (st1Mult_bit24_false x)
 
 theorem st1MultPost_encode_mask (x : Forms.SimdStructure.St1MultiplePost.Fields) :
     Forms.SimdStructure.St1MultiplePost.encode x &&& Forms.SimdStructure.St1MultiplePost.form.mask =
@@ -96,11 +83,6 @@ theorem st2Mult_encode_inj :
     Function.Injective Forms.SimdStructure.St2.encode :=
   IsaWitness.Forms.Export.encode_inj _ Forms.SimdStructure.St2.data rfl
 
-theorem st2Mult_bit24_false (x : Forms.SimdStructure.St2.Fields) :
-    (Forms.SimdStructure.St2.encode x).getLsbD 24 = false := by
-  simp only [Forms.SimdStructure.St2.encode, BitVec.getLsbD_append]
-  simp (config := {decide := true})
-
 theorem st2Mult_clearTop (x : Forms.SimdStructure.St2.Fields) :
     (Forms.SimdStructure.St2.encode x).getLsbD 31 = false := by
   simp only [Forms.SimdStructure.St2.encode, BitVec.getLsbD_append]
@@ -110,15 +92,6 @@ theorem st2Mult_loadBit (x : Forms.SimdStructure.St2.Fields) :
     (Forms.SimdStructure.St2.encode x).getLsbD 22 = false := by
   simp only [Forms.SimdStructure.St2.encode, BitVec.getLsbD_append]
   simp (config := {decide := true})
-
-theorem structureEntry_st2Mult_form (h : StructureEntry real inv s t)
-    (hword : ∀ f x dr w, ReachExec s f x dr w → cycleA64Word s = some w)
-    (x : Forms.SimdStructure.St2.Fields)
-    (obs : cycleA64Word s = some (Forms.SimdStructure.St2.encode x)) :
-    let rt := targetReg ((Forms.SimdStructure.St2.encode x).extractLsb' 0 5)
-    LaneAgree [rt, rotateRegister rt 1, rotateRegister rt 2, rotateRegister rt 3]
-      (projRegs s) (projRegs t) :=
-  h.multBound hword obs (st2Mult_bit24_false x)
 
 theorem st2MultPost_encode_mask (x : Forms.SimdStructure.St2MultiplePost.Fields) :
     Forms.SimdStructure.St2MultiplePost.encode x &&& Forms.SimdStructure.St2MultiplePost.form.mask =
@@ -162,11 +135,6 @@ theorem st3Mult_encode_inj :
     Function.Injective Forms.SimdStructure.St3.encode :=
   IsaWitness.Forms.Export.encode_inj _ Forms.SimdStructure.St3.data rfl
 
-theorem st3Mult_bit24_false (x : Forms.SimdStructure.St3.Fields) :
-    (Forms.SimdStructure.St3.encode x).getLsbD 24 = false := by
-  simp only [Forms.SimdStructure.St3.encode, BitVec.getLsbD_append]
-  simp (config := {decide := true})
-
 theorem st3Mult_clearTop (x : Forms.SimdStructure.St3.Fields) :
     (Forms.SimdStructure.St3.encode x).getLsbD 31 = false := by
   simp only [Forms.SimdStructure.St3.encode, BitVec.getLsbD_append]
@@ -176,15 +144,6 @@ theorem st3Mult_loadBit (x : Forms.SimdStructure.St3.Fields) :
     (Forms.SimdStructure.St3.encode x).getLsbD 22 = false := by
   simp only [Forms.SimdStructure.St3.encode, BitVec.getLsbD_append]
   simp (config := {decide := true})
-
-theorem structureEntry_st3Mult_form (h : StructureEntry real inv s t)
-    (hword : ∀ f x dr w, ReachExec s f x dr w → cycleA64Word s = some w)
-    (x : Forms.SimdStructure.St3.Fields)
-    (obs : cycleA64Word s = some (Forms.SimdStructure.St3.encode x)) :
-    let rt := targetReg ((Forms.SimdStructure.St3.encode x).extractLsb' 0 5)
-    LaneAgree [rt, rotateRegister rt 1, rotateRegister rt 2, rotateRegister rt 3]
-      (projRegs s) (projRegs t) :=
-  h.multBound hword obs (st3Mult_bit24_false x)
 
 theorem st3MultPost_encode_mask (x : Forms.SimdStructure.St3MultiplePost.Fields) :
     Forms.SimdStructure.St3MultiplePost.encode x &&& Forms.SimdStructure.St3MultiplePost.form.mask =
@@ -228,11 +187,6 @@ theorem st4Mult_encode_inj :
     Function.Injective Forms.SimdStructure.St4.encode :=
   IsaWitness.Forms.Export.encode_inj _ Forms.SimdStructure.St4.data rfl
 
-theorem st4Mult_bit24_false (x : Forms.SimdStructure.St4.Fields) :
-    (Forms.SimdStructure.St4.encode x).getLsbD 24 = false := by
-  simp only [Forms.SimdStructure.St4.encode, BitVec.getLsbD_append]
-  simp (config := {decide := true})
-
 theorem st4Mult_clearTop (x : Forms.SimdStructure.St4.Fields) :
     (Forms.SimdStructure.St4.encode x).getLsbD 31 = false := by
   simp only [Forms.SimdStructure.St4.encode, BitVec.getLsbD_append]
@@ -242,15 +196,6 @@ theorem st4Mult_loadBit (x : Forms.SimdStructure.St4.Fields) :
     (Forms.SimdStructure.St4.encode x).getLsbD 22 = false := by
   simp only [Forms.SimdStructure.St4.encode, BitVec.getLsbD_append]
   simp (config := {decide := true})
-
-theorem structureEntry_st4Mult_form (h : StructureEntry real inv s t)
-    (hword : ∀ f x dr w, ReachExec s f x dr w → cycleA64Word s = some w)
-    (x : Forms.SimdStructure.St4.Fields)
-    (obs : cycleA64Word s = some (Forms.SimdStructure.St4.encode x)) :
-    let rt := targetReg ((Forms.SimdStructure.St4.encode x).extractLsb' 0 5)
-    LaneAgree [rt, rotateRegister rt 1, rotateRegister rt 2, rotateRegister rt 3]
-      (projRegs s) (projRegs t) :=
-  h.multBound hword obs (st4Mult_bit24_false x)
 
 theorem st4MultPost_encode_mask (x : Forms.SimdStructure.St4MultiplePost.Fields) :
     Forms.SimdStructure.St4MultiplePost.encode x &&& Forms.SimdStructure.St4MultiplePost.form.mask =

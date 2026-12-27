@@ -1,14 +1,15 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Card.Rules.Release.Export.SveV1.P.Selected
+public import IsaWitness.Release.Export.SveV1.P.Selected
 public import IsaWitness.ModelIface.Decode.Export.SveV1.P.Success
 import IsaWitness.ModelIface.Core.Export.ModelFacts
 public import IsaWitness.Release.Export.SveV1.P
 public import IsaWitness.ModelIface.Step.Export.SveV1.P.Decode
 import IsaWitness.ModelIface.Step.Export.S3Undef
 
+open IsaWitness.Std.SveV1 (RegisterExit cntbExit dupExit ptrueExit registerDispatch whileloExit)
 public section
-open CertiFFI.Card.Rules.Std.SveV1
+open IsaWitness.Std.SveV1
 open IsaWitness.Std
 open IsaWitness.Std.SveV1
 namespace CertiFFI.Card.Rules.Std.SveV1

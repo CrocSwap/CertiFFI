@@ -15,6 +15,7 @@ public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.CycleHop
 public import CertiFFI.Card.Rules.Release.Export.LineCert.LdpStp
 public import CertiFFI.Card.Rules.Release.Export.LineCert.Rebuild
 
+open IsaWitness.Release.Export.Walk (Ready)
 open IsaWitness.Release.Export.CycleKeepsUserSplitPL (userPcall)
 open IsaWitness.Release.Export.CycleKeepsUserSplitPT (scallPT)
 open IsaWitness.Release.Export.KitMem (InFoot WriteNoAlias)
@@ -116,13 +117,13 @@ theorem stpOff {s : State} {pc : BitVec 64} {w : BitVec 32}
   have site := siteStpOff_of_view fullInventory hCL hS4 w x B.H g.bt g.sep g.sp g.wr g.al g.low
   have arm := LineCert.armStpOff (real := Rat) I₀ rfl fullInventory hS4
     (fun _ _ h => h) H w cf x enc sf ov site
-  obtain ⟨t, cyc⟩ := r.progress g.nr arm
+  obtain ⟨t, cyc⟩ := CertiFFI.Card.Walk.Ready.progress r g.nr arm
   obtain ⟨_, h1, h2⟩ := Step.cycle_hops B g.av cyc
   have cfg : ∀ q, cfgAt t q = cfgAt (seeReset s) q := by
     intro q
     rw [← IsaWitness.Std.Leak.AtEL.Irq.cfgAt_seeReset t q]
     exact (h2.2 q).trans (h1.2 q)
-  have rd := r.line (site := LineCert.siteStpOff w x) site
+  have rd := CertiFFI.Card.Walk.Ready.line r (site := LineCert.siteStpOff w x) site
   obtain ⟨hp, hg, hs, hf, hb⟩ := stpOffStepF I₀ rfl fullInventory
     (fun _ => w) (fun _ => LineCert.siteStpOff w x)
     IsaWitness.Export.C2.cfgAtControlLocal IsaWitness.Export.S4.s4_fetchInstr
@@ -174,13 +175,13 @@ theorem stpOffW {s : State} {pc : BitVec 64} {w : BitVec 32}
     IsaWitness.Release.Export.DrawsPure.pure_AccessDescriptor (fun t h => by
       obtain ⟨hb, hs, hl, _, hw⟩ := site t h
       exact ⟨hb, hs, hl, hw⟩)
-  obtain ⟨t, cyc⟩ := r.progress g.nr arm
+  obtain ⟨t, cyc⟩ := CertiFFI.Card.Walk.Ready.progress r g.nr arm
   obtain ⟨_, h1, h2⟩ := Step.cycle_hops B g.av cyc
   have cfg : ∀ q, cfgAt t q = cfgAt (seeReset s) q := by
     intro q
     rw [← IsaWitness.Std.Leak.AtEL.Irq.cfgAt_seeReset t q]
     exact (h2.2 q).trans (h1.2 q)
-  have rd := r.line (site := siteStpOffW w x) site
+  have rd := CertiFFI.Card.Walk.Ready.line r (site := siteStpOffW w x) site
   obtain ⟨hp, hg, hs, hf, hb⟩ := stpOffWStepF I₀ rfl fullInventory
     (fun _ => w) (fun _ => siteStpOffW w x)
     IsaWitness.Export.C2.cfgAtControlLocal IsaWitness.Export.S4.s4_fetchInstr
@@ -272,13 +273,13 @@ theorem stpOffHalf {s : State} {pc : BitVec 64} {w : BitVec 32}
     · obtain ⟨_, hok, _⟩ := runK d0 hd0 c0' hc0'
       rw [hok] at herr
       cases herr
-  obtain ⟨t, cyc⟩ := r.progress g.nr arm
+  obtain ⟨t, cyc⟩ := CertiFFI.Card.Walk.Ready.progress r g.nr arm
   obtain ⟨_, h1, h2⟩ := Step.cycle_hops B g.av cyc
   have cfg : ∀ q, cfgAt t q = cfgAt (seeReset s) q := by
     intro q
     rw [← IsaWitness.Std.Leak.AtEL.Irq.cfgAt_seeReset t q]
     exact (h2.2 q).trans (h1.2 q)
-  have rd := r.line (site := siteStpOffHalf w x) site
+  have rd := CertiFFI.Card.Walk.Ready.line r (site := siteStpOffHalf w x) site
   obtain ⟨hp, hg, hs, hf, hb⟩ := stpOffHalfStepF I₀ rfl fullInventory
     (fun _ => w) (fun _ => siteStpOffHalf w x)
     IsaWitness.Export.C2.cfgAtControlLocal IsaWitness.Export.S4.s4_fetchInstr
@@ -314,13 +315,13 @@ theorem stpOffF {s : State} {pc : BitVec 64} {w : BitVec 32}
   have site := siteStpOff_of_view fullInventory hCL hS4 w x B.H g.bt g.sep g.sp g.wr g.al g.low
   have arm := LineCert.armStpOff (real := Rat) I₀ rfl fullInventory hS4
     (fun _ _ h => h) H w cf x enc sf ov site
-  obtain ⟨t, cyc⟩ := r.progress g.nr arm
+  obtain ⟨t, cyc⟩ := CertiFFI.Card.Walk.Ready.progress r g.nr arm
   obtain ⟨_, h1, h2⟩ := Step.cycle_hops B g.av cyc
   have cfg : ∀ q, cfgAt t q = cfgAt (seeReset s) q := by
     intro q
     rw [← IsaWitness.Std.Leak.AtEL.Irq.cfgAt_seeReset t q]
     exact (h2.2 q).trans (h1.2 q)
-  have rd := r.line (site := LineCert.siteStpOff w x) site
+  have rd := CertiFFI.Card.Walk.Ready.line r (site := LineCert.siteStpOff w x) site
   obtain ⟨hp, hg, hs, hf, hb⟩ := stpOffStepF I₀ rfl fullInventory
     (fun _ => w) (fun _ => LineCert.siteStpOff w x)
     IsaWitness.Export.C2.cfgAtControlLocal IsaWitness.Export.S4.s4_fetchInstr
@@ -381,13 +382,13 @@ theorem stpOffWF {s : State} {pc : BitVec 64} {w : BitVec 32}
     IsaWitness.Release.Export.DrawsPure.pure_AccessDescriptor (fun t h => by
       obtain ⟨hb, hs, hl, _, hw⟩ := site t h
       exact ⟨hb, hs, hl, hw⟩)
-  obtain ⟨t, cyc⟩ := r.progress g.nr arm
+  obtain ⟨t, cyc⟩ := CertiFFI.Card.Walk.Ready.progress r g.nr arm
   obtain ⟨_, h1, h2⟩ := Step.cycle_hops B g.av cyc
   have cfg : ∀ q, cfgAt t q = cfgAt (seeReset s) q := by
     intro q
     rw [← IsaWitness.Std.Leak.AtEL.Irq.cfgAt_seeReset t q]
     exact (h2.2 q).trans (h1.2 q)
-  have rd := r.line (site := siteStpOffW w x) site
+  have rd := CertiFFI.Card.Walk.Ready.line r (site := siteStpOffW w x) site
   obtain ⟨hp, hg, hs, hf, hb⟩ := stpOffWStepF I₀ rfl fullInventory
     (fun _ => w) (fun _ => siteStpOffW w x)
     IsaWitness.Export.C2.cfgAtControlLocal IsaWitness.Export.S4.s4_fetchInstr
@@ -471,13 +472,13 @@ theorem stpOffHalfF {s : State} {pc : BitVec 64} {w : BitVec 32}
     · obtain ⟨_, hok, _⟩ := runK d0 hd0 c0' hc0'
       rw [hok] at herr
       cases herr
-  obtain ⟨t, cyc⟩ := r.progress g.nr arm
+  obtain ⟨t, cyc⟩ := CertiFFI.Card.Walk.Ready.progress r g.nr arm
   obtain ⟨_, h1, h2⟩ := Step.cycle_hops B g.av cyc
   have cfg : ∀ q, cfgAt t q = cfgAt (seeReset s) q := by
     intro q
     rw [← IsaWitness.Std.Leak.AtEL.Irq.cfgAt_seeReset t q]
     exact (h2.2 q).trans (h1.2 q)
-  have rd := r.line (site := siteStpOffHalf w x) site
+  have rd := CertiFFI.Card.Walk.Ready.line r (site := siteStpOffHalf w x) site
   obtain ⟨hp, hg, hs, hf, hb⟩ := stpOffHalfStepF I₀ rfl fullInventory
     (fun _ => w) (fun _ => siteStpOffHalf w x)
     IsaWitness.Export.C2.cfgAtControlLocal IsaWitness.Export.S4.s4_fetchInstr
@@ -573,13 +574,13 @@ theorem stpOffWHalfF {s : State} {pc : BitVec 64} {w : BitVec 32}
     · obtain ⟨_, hok, _⟩ := runK d0 hd0 c0' hc0'
       rw [hok] at herr
       cases herr
-  obtain ⟨t, cyc⟩ := r.progress g.nr arm
+  obtain ⟨t, cyc⟩ := CertiFFI.Card.Walk.Ready.progress r g.nr arm
   obtain ⟨_, h1, h2⟩ := Step.cycle_hops B g.av cyc
   have cfg : ∀ q, cfgAt t q = cfgAt (seeReset s) q := by
     intro q
     rw [← IsaWitness.Std.Leak.AtEL.Irq.cfgAt_seeReset t q]
     exact (h2.2 q).trans (h1.2 q)
-  have rd := r.line (site := Pair32.siteStpOffWHalf w x) site
+  have rd := CertiFFI.Card.Walk.Ready.line r (site := Pair32.siteStpOffWHalf w x) site
   obtain ⟨hp, hg, hs, hf, hb⟩ := Pair32.stpOffWHalfStepF I₀ rfl fullInventory
     (fun _ => w) (fun _ => Pair32.siteStpOffWHalf w x)
     IsaWitness.Export.C2.cfgAtControlLocal IsaWitness.Export.S4.s4_fetchInstr

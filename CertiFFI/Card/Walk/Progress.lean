@@ -2,6 +2,7 @@
 module
 public import CertiFFI.Card.Rules.Release.Export.CardCore
 public import CertiFFI.Card.Walk.Ready
+open IsaWitness.Release.Export.Walk (Ready)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Walk
 open IsaWitness.Release.Export.CodeFetchView (codeWord)

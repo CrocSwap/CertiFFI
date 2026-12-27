@@ -57,7 +57,7 @@ structure RowEvidence (P : VA → Prop) (p : RunStep) (w : BitVec 32) : Prop
   bt : p.pre.regs.PSTATE.BTYPE = 0#2
 
 theorem OpenEvidence.ofReady {P : VA → Prop} {p : RunStep} {pc : VA} {w : BitVec 32}
-    (ref : Reference P p w) (ready : CertiFFI.Card.Walk.Ready p.pre pc w)
+    (ref : Reference P p w) (ready : IsaWitness.Release.Export.Walk.Ready p.pre pc w)
     (clean : CleanSpan p p.pre.regs._PC 4) (branch : CertiFFI.Card.Walk.BranchOk p.pre)
     (nr : CertiFFI.Card.Entry.NoRetryWord w)
     (plain : w.extractLsb' 12 20 ≠ 0xD69F0#20) : OpenEvidence P p w :=
@@ -65,7 +65,7 @@ theorem OpenEvidence.ofReady {P : VA → Prop} {p : RunStep} {pc : VA} {w : BitV
     nr.ended ready branch ref.cycle ref.elPost⟩
 
 theorem RowEvidence.ofReady {P : VA → Prop} {p : RunStep} {pc : VA} {w : BitVec 32}
-    (ref : Reference P p w) (ready : CertiFFI.Card.Walk.Ready p.pre pc w)
+    (ref : Reference P p w) (ready : IsaWitness.Release.Export.Walk.Ready p.pre pc w)
     (clean : CleanSpan p p.pre.regs._PC 4) (bt : p.pre.regs.PSTATE.BTYPE = 0#2)
     (nr : CertiFFI.Card.Entry.NoRetryWord w)
     (plain : w.extractLsb' 12 20 ≠ 0xD69F0#20) : RowEvidence P p w :=

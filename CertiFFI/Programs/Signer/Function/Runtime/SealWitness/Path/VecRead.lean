@@ -11,6 +11,7 @@ public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.CycleHop
 public import CertiFFI.Card.Rules.Release.Export.LineCert.LdpStp
 public import CertiFFI.Card.Rules.Release.Export.LineCert.Rebuild
 
+open IsaWitness.Release.Export.Walk (Ready)
 open IsaWitness.Release.Export.ReadReadyView (readPlan_of_view)
 open IsaWitness.Release.Export.SvebM1b (PlannedReadPost eq_of_bytes plannedRead_view site_view)
 open IsaWitness.Release.Export.Walk (AtExec)

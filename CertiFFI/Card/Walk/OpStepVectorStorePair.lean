@@ -1,11 +1,13 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import IsaWitness.Release.Export.Walk.OpStepVectorStorePair
 public import CertiFFI.Card.Walk.VectorStore
 public import CertiFFI.Card.Walk.VectorLoad
 public import IsaWitness.Cycle.Export.InstructionFacts.Proof.S3V2.StraddleWriteP
 
 /-! STP of two vector registers with no premise about the flags of the page. The first store may set the access flag or
 make a writable page dirty. Its whole effect is one more `TakenInv` step, and a write grant is kept by such a step. -/
+open IsaWitness.Release.Export.Walk.Simd (shapeOffset shapePost shapePre)
 open IsaWitness.Release.Export.CycleKeepsUser (census_of_agree keepLocs seeSet_restore)
 open IsaWitness.Release.Export.CycleKeepsUserSplitPL (userPcall_at_exec)
 open IsaWitness.Release.Export.KitMem (WriteNoAlias)
@@ -221,51 +223,6 @@ private theorem runPair (site : TransferSite s₀ x s a u pc w see) (mode : Vect
   rw [run_peek, run_peek, start.source sz.transfer rt, start.source sz.transfer rt2,
     zero, run_call _ _ _ () mid h₁, IsaWitness.Std.Mem.Store.addInt_natCast, run_call _ _ _ () t h₂]
   exact he
-
-private theorem shapeOffset (f : StpOffset.Fields) (sz : VectorPairSize) (size : pairSize f.opc = some sz) :
-    ∀ c ∈ StpOffset.data.cases, BtiShape StpOffset.form.seeIndex []
-      (strVectorPairProg .offset sz f.rn f.rt.toFin f.rt2.toFin (pairOffset sz f.imm)) (c.prog Rat f) := by
-  have hp : StpOffset.program f = strVectorPairProg .offset sz f.rn f.rt.toFin f.rt2.toFin (pairOffset sz f.imm) := by
-    unfold StpOffset.program
-    rw [size]
-    rfl
-  rw [← hp]
-  intro c hc
-  rcases List.mem_cons.mp hc with rfl | h
-  · exact ⟨false, rfl⟩
-  rcases List.mem_cons.mp h with rfl | h
-  · exact ⟨true, rfl⟩
-  · cases h
-
-private theorem shapePost (f : StpPost.Fields) (sz : VectorPairSize) (size : pairSize f.opc = some sz) :
-    ∀ c ∈ StpPost.data.cases, BtiShape StpPost.form.seeIndex []
-      (strVectorPairProg .postIndexed sz f.rn f.rt.toFin f.rt2.toFin (pairOffset sz f.imm)) (c.prog Rat f) := by
-  have hp : StpPost.program f = strVectorPairProg .postIndexed sz f.rn f.rt.toFin f.rt2.toFin (pairOffset sz f.imm) := by
-    unfold StpPost.program
-    rw [size]
-    rfl
-  rw [← hp]
-  intro c hc
-  rcases List.mem_cons.mp hc with rfl | h
-  · exact ⟨false, rfl⟩
-  rcases List.mem_cons.mp h with rfl | h
-  · exact ⟨true, rfl⟩
-  · cases h
-
-private theorem shapePre (f : StpPre.Fields) (sz : VectorPairSize) (size : pairSize f.opc = some sz) :
-    ∀ c ∈ StpPre.data.cases, BtiShape StpPre.form.seeIndex []
-      (strVectorPairProg .preIndexed sz f.rn f.rt.toFin f.rt2.toFin (pairOffset sz f.imm)) (c.prog Rat f) := by
-  have hp : StpPre.program f = strVectorPairProg .preIndexed sz f.rn f.rt.toFin f.rt2.toFin (pairOffset sz f.imm) := by
-    unfold StpPre.program
-    rw [size]
-    rfl
-  rw [← hp]
-  intro c hc
-  rcases List.mem_cons.mp hc with rfl | h
-  · exact ⟨false, rfl⟩
-  rcases List.mem_cons.mp h with rfl | h
-  · exact ⟨true, rfl⟩
-  · cases h
 
 def stpVResult (x : Snap) (f : StpOffset.Fields) (sz : VectorPairSize) : Snap :=
   let va := address x f.rn + pairOffset sz f.imm

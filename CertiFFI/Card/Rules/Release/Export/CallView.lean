@@ -1,7 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Card.Rules.Release.Export.CallViewDefs
-public import CertiFFI.Card.Rules.UserView.Interface.Abi
+public import IsaWitness.UserView.Interface.AbiImageFacts
 public import CertiFFI.Card.Rules.Cycle.Interface.CallContract
 public import CertiFFI.Card.Rules.Cycle.Interface.ProgramRunUser
 public import CertiFFI.Card.Rules.Release.Export.SvebAbiView
@@ -26,6 +26,7 @@ Wires `Cycle.Interface.CallContract` into the shipped cone, with its basic facts
   `satisfies_of_stepTerminal` (a callee every step of which ends terminal meets every contract).
 -/
 
+open IsaWitness.Std.UserView.Abi (Preserved)
 open CertiFFI.Card.Rules.Release.Export.SvebAbiView
 open CertiFFI.Card.Rules.Std.Cycle
 open CertiFFI.Card.Rules.Std.Cycle.Call
@@ -34,8 +35,7 @@ open CertiFFI.Card.Rules.Std.Cycle.Call.CallView
 open CertiFFI.Card.Rules.Std.Cycle.Call.RunS
 open CertiFFI.Card.Rules.Std.Cycle.Call.RunUntil
 open CertiFFI.Card.Rules.Std.Cycle.RunG
-open CertiFFI.Card.Rules.Std.UserView
-open CertiFFI.Card.Rules.Std.UserView.Abi
+open IsaWitness.Std.UserView.Abi
 set_option autoImplicit false
 namespace CertiFFI.Card.Rules.Release.Export.CallView
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle CertiFFI.Card.Rules.Std.Cycle.Call

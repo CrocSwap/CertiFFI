@@ -11,7 +11,7 @@ This exercises the generic contract, without asserting a specific deployment.
 -/
 @[expose] public section
 namespace CertiFFI.Card.Runtime.CalledWitness
-open CertiFFI.Card.Rules.Std.UserView.Abi
+open IsaWitness.Std.UserView.Abi
 open IsaWitness.Std.UserView.Abi CertiFFI.Card.Rules.Std.Cycle.Call
 open CertiFFI.Card.Rules.Release.Export.CallRule
 set_option autoImplicit false

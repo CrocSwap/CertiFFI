@@ -5,6 +5,7 @@ public import CertiFFI.Card.Rules.Release.Export.SveV1.V.Cycle
 
 /-! The cycle `mov x0, x1` from any state that is ready for it. The start memory does not matter. -/
 
+open IsaWitness.Release.Export.Walk (Ready)
 @[expose] public noncomputable section
 open CertiFFI.Card.Interrupt.Entry
 
@@ -138,7 +139,7 @@ theorem movCycle {P : VA → Prop} {e s : State} {k : LinuxK} {tid : Nat}
   have half : (pcA + 4#64).getLsbD 55 = pcA.getLsbD 55 := by decide +kernel
   have ft : FetchAt t (pcA + 4#64) retWord := FetchAt.keep next h.ready post.cycle
     (formAvoidsOkPL_append_left movContinues.av) (fun j _ => (byteReset t _).trans (post.frame _))
-  obtain ⟨ready, small, bt⟩ := h.ready.advance h.small movContinues post.cycle pc half ft
+  obtain ⟨ready, small, bt⟩ := CertiFFI.Card.Walk.Ready.advance h.ready h.small movContinues post.cycle pc half ft
   obtain ⟨c, a, f, B⟩ := h.ready.start
   obtain ⟨_, h1, h2⟩ := Step.cycle_hops B guard.av post.cycle
   let p : RunStep := ⟨0, false, .cycle, s, t⟩

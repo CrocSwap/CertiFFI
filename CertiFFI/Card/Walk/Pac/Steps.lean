@@ -19,6 +19,7 @@ public import IsaWitness.ModelIface.Arch.Export.S3PacWpDet
 public import CertiFFI.Card.Walk.Pac.Program
 
 /-! PACIASP and AUTIASP as whole machine steps. -/
+open IsaWitness.Release.Export.Walk (Ready)
 open Sail Sail.ConcurrencyInterfaceV1 ArmFull ArmFull.Functions IsaWitness.Std
 set_option maxRecDepth 20000
 set_option maxHeartbeats 2000000

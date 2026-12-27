@@ -3,6 +3,7 @@ module
 public import IsaWitness.Release.Export.MemModelRunB
 public import IsaWitness.Std.MemModel.Bridge.Export.Core
 public import CertiFFI.Card.Rules.Std.MemModel.Bridge.Export.Exec
+open IsaWitness.Std.MemModel.Bridge (memFn_replayWrites_atomicLog run_userCycleSCRun_at_memAt)
 open IsaWitness.Release.Export.MemModelRunB (SailRunB SailStepB atomicAgentToBridge)
 open IsaWitness.Release.Export.MemModelRunB.SailStepB (atomic cycle)
 public section
@@ -38,7 +39,7 @@ open IsaWitness.Std.MemModel.Bridge CertiFFI.Card.Rules.Std.MemModel.Bridge
 step `i` (explicitly named remaining input for B7; not covered by `ConformsRunV2B`, which is
 `Exp`/`Tag` only). -/
 @[expose] def SideAt (R : SailRunB) (i : Nat) (x : HwTrace) (m' : Mem) : Prop :=
-  Side Thread.armCls m' (Bridge.memAt R.toBridge i) x.log
+  Side Thread.armCls m' (IsaWitness.Std.MemModel.Bridge.memAt R.toBridge i) x.log
 
 /-- Concrete Option B run-level conclusion:
 * each cycle `i` runs Sail's `__TopLevel` directly from the chained sequential memory
@@ -52,15 +53,15 @@ step `i` (explicitly named remaining input for B7; not covered by `ConformsRunV2
     match st with
     | .cycle x s0 m' =>
         ArmFull.Functions.__TopLevel (real := real) ()
-            {s0 with mem := Bridge.memAt R.toBridge i} =
-          withMem (Bridge.memAt R.toBridge (i + 1))
+            {s0 with mem := IsaWitness.Std.MemModel.Bridge.memAt R.toBridge i} =
+          withMem (IsaWitness.Std.MemModel.Bridge.memAt R.toBridge (i + 1))
             (ArmFull.Functions.__TopLevel (real := real) () {s0 with mem := m'}) ∧
-        newEvents {s0 with mem := Bridge.memAt R.toBridge i}
+        newEvents {s0 with mem := IsaWitness.Std.MemModel.Bridge.memAt R.toBridge i}
             (ArmFull.Functions.__TopLevel (real := real) ()
-              {s0 with mem := Bridge.memAt R.toBridge i}) = x.log
+              {s0 with mem := IsaWitness.Std.MemModel.Bridge.memAt R.toBridge i}) = x.log
     | .atomic _ ws =>
-        Thread.memFn (Bridge.memAt R.toBridge (i + 1)) =
-          Conformance.applyWrites (Thread.memFn (Bridge.memAt R.toBridge i)) ws ∧
+        Thread.memFn (IsaWitness.Std.MemModel.Bridge.memAt R.toBridge (i + 1)) =
+          IsaWitness.Std.MemModel.Conformance.applyWrites (Thread.memFn (IsaWitness.Std.MemModel.Bridge.memAt R.toBridge i)) ws ∧
         StepOK R.toIface i
 
 /-- **Option B run-level memory-model consumer theorem** (Stage 1 B6):
@@ -69,7 +70,7 @@ discharges `O-RunChain` for explicit accesses FROM `ConformsRunV2B` (named premi
 No `RunChainObligation` hypothesis is taken. -/
 theorem seqAArch64_memory_of_run_B {real : Type} [Sail.SailReal real] (C : ChipMemConfig)
     (ExecutesRun : SailRunB → Prop) (StepOK : IsaWitness.Std.MemModel.Conformance.HwRunTrace → Nat → Prop)
-    (hC2B : Conformance.ConformsRunV2B C (RunOfB ExecutesRun))
+    (hC2B : IsaWitness.Std.MemModel.Conformance.ConformsRunV2B C (RunOfB ExecutesRun))
     (hlog : ∀ R, ExecutesRun R → ∀ (i : Nat) x s0 m',
       R.steps[i]? = some (IsaWitness.Release.Export.MemModelRunB.SailStepB.cycle x s0 m') →
       newEvents {s0 with mem := m'}
@@ -86,7 +87,7 @@ theorem seqAArch64_memory_of_run_B {real : Type} [Sail.SailReal real] (C : ChipM
     (hrange : ∀ R, ExecutesRun R → ∀ (i : Nat) x s0 m',
       R.steps[i]? = some (IsaWitness.Release.Export.MemModelRunB.SailStepB.cycle x s0 m') →
       ∀ e ∈ x.log, Thread.InRange e)
-    (hos : Conformance.OSAtomicObligation (RunOfB ExecutesRun) StepOK) :
+    (hos : IsaWitness.Std.MemModel.Conformance.OSAtomicObligation (RunOfB ExecutesRun) StepOK) :
     ∀ R, ExecutesRun R → SeqRunMemB (real := real) StepOK R := by
   intro R hR i st hst
   have hRb : RunOfB ExecutesRun R.toBridge.toIface := ⟨R, hR, rfl⟩
@@ -132,7 +133,7 @@ theorem seqAArch64_memory_of_run_B {real : Type} [Sail.SailReal real] (C : ChipM
       simp [IsaWitness.Release.Export.MemModelRunB.SailRunB.toIface, IsaWitness.Std.MemModel.Bridge.RunTrace.toIface, IsaWitness.Release.Export.MemModelRunB.SailRunB.toBridge, hst, IsaWitness.Release.Export.MemModelRunB.SailStepB.toBridge,
         IsaWitness.Std.MemModel.Bridge.RunStep.toIface, hwho]
     refine ⟨?_, hos _ ⟨R, hR, rfl⟩ i who ws hstepI⟩
-    rw [Bridge.memAt_succ R.toBridge i _ hstB]
-    exact memFn_replayWrites_atomicLog ws (Bridge.memAt R.toBridge i)
+    rw [IsaWitness.Std.MemModel.Bridge.memAt_succ R.toBridge i _ hstB]
+    exact memFn_replayWrites_atomicLog ws (IsaWitness.Std.MemModel.Bridge.memAt R.toBridge i)
 
 end CertiFFI.Card.Rules.Release.Export.MemModelRunB

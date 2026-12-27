@@ -297,6 +297,7 @@ IsaWitness.ModelIface.Arch.Interface.S3Interrupt	route	Import only, no vocabular
 IsaWitness.ModelIface.Arch.Interface.S3ProfileOff	route	Import only, no vocabulary or citation grant
 IsaWitness.ModelIface.Arch.Interface.S3Straddle	route	Import only, no vocabulary or citation grant
 IsaWitness.ModelIface.Core.Export.InstrFrameFacts	route	Import only, no vocabulary or citation grant
+IsaWitness.ModelIface.Core.Export.InstructionFacts.P.Kit.Memory.Internal.AccDescEL0	route	Import only, no vocabulary or citation grant
 IsaWitness.ModelIface.Core.Export.MemCallAcc	route	Import only, no vocabulary or citation grant
 IsaWitness.ModelIface.Core.Export.ModelFacts	route	Import only, no vocabulary or citation grant
 IsaWitness.ModelIface.Core.Export.ModelFactsAdd	route	Import only, no vocabulary or citation grant
@@ -493,11 +494,31 @@ IsaWitness.ModelIface.Step.Interface.SveV1.V.Byte	route	Import only, no vocabula
 IsaWitness.ModelIface.Step.Interface.SveV1.V.Trap	route	Import only, no vocabulary or citation grant
 IsaWitness.ModelIface.Step.Interface.UserEndFrame	route	Import only, no vocabulary or citation grant
 IsaWitness.ModelIface.Summary.Export.GicPendingMono	route	Import only, no vocabulary or citation grant
+IsaWitness.Release.Export.AccessActual	route	Import only, no vocabulary or citation grant
 IsaWitness.Release.Export.AccessDecode	route	Import only, no vocabulary or citation grant
 IsaWitness.Release.Export.AccessOrdering	route	Import only, no vocabulary or citation grant
 IsaWitness.Release.Export.Assumptions.Premises	route	Import only, no vocabulary or citation grant
+IsaWitness.Release.Export.Assumptions.PremisesFacts	route	Import only, no vocabulary or citation grant
+IsaWitness.Release.Export.BranchProof	route	Import only, no vocabulary or citation grant
+IsaWitness.Release.Export.BranchTail	route	Import only, no vocabulary or citation grant
+IsaWitness.Release.Export.BranchTailDefs	route	Import only, no vocabulary or citation grant
 IsaWitness.Release.Export.ByteProgress	route	Import only, no vocabulary or citation grant
 IsaWitness.Release.Export.CensusSteps	route	Import only, no vocabulary or citation grant
+IsaWitness.Release.Export.CheckedFaultFamilies	route	Import only, no vocabulary or citation grant
+IsaWitness.Release.Export.CheckedFpFamilies	route	Import only, no vocabulary or citation grant
+IsaWitness.Release.Export.CheckedProfileFamilies	route	Import only, no vocabulary or citation grant
+IsaWitness.Release.Export.CheckedSaturating0	route	Import only, no vocabulary or citation grant
+IsaWitness.Release.Export.CheckedSaturating1	route	Import only, no vocabulary or citation grant
+IsaWitness.Release.Export.CheckedSaturating2	route	Import only, no vocabulary or citation grant
+IsaWitness.Release.Export.CheckedSaturating3	route	Import only, no vocabulary or citation grant
+IsaWitness.Release.Export.CheckedTable	route	Import only, no vocabulary or citation grant
+IsaWitness.Release.Export.CheckedVectorArith	route	Import only, no vocabulary or citation grant
+IsaWitness.Release.Export.CheckedVectorEod	route	Import only, no vocabulary or citation grant
+IsaWitness.Release.Export.CheckedVectorIndexed	route	Import only, no vocabulary or citation grant
+IsaWitness.Release.Export.CheckedVectorLogic	route	Import only, no vocabulary or citation grant
+IsaWitness.Release.Export.CheckedVectorPairs	route	Import only, no vocabulary or citation grant
+IsaWitness.Release.Export.ClassCycleDefs	route	Import only, no vocabulary or citation grant
+IsaWitness.Release.Export.CryptoFaultOrder	route	Import only, no vocabulary or citation grant
 IsaWitness.Release.Export.CycleKeepsUser	route	Import only, no vocabulary or citation grant
 IsaWitness.Release.Export.CycleKeepsUserDefs	route	Import only, no vocabulary or citation grant
 IsaWitness.Release.Export.CycleKeepsUserOk	route	Import only, no vocabulary or citation grant
@@ -508,17 +529,25 @@ IsaWitness.Release.Export.CycleKeepsUserSplitPT	route	Import only, no vocabulary
 IsaWitness.Release.Export.CycleKeepsUserSplitPTDefs	route	Import only, no vocabulary or citation grant
 IsaWitness.Release.Export.Defs.CodeBytesKept	route	Import only, no vocabulary or citation grant
 IsaWitness.Release.Export.Defs.ErrorCalls	route	Import only, no vocabulary or citation grant
+IsaWitness.Release.Export.Defs.SvcForm	route	Import only, no vocabulary or citation grant
 IsaWitness.Release.Export.Defs.TakenRegs	route	Import only, no vocabulary or citation grant
 IsaWitness.Release.Export.Defs.WalkBytesKept	route	Import only, no vocabulary or citation grant
+IsaWitness.Release.Export.Defs.WideCallKinds	route	Import only, no vocabulary or citation grant
 IsaWitness.Release.Export.DirectExit	route	Import only, no vocabulary or citation grant
 IsaWitness.Release.Export.DrawsPure	route	Import only, no vocabulary or citation grant
+IsaWitness.Release.Export.EntryQuietJoin	route	Import only, no vocabulary or citation grant
 IsaWitness.Release.Export.ErrorCallScope	route	Import only, no vocabulary or citation grant
 IsaWitness.Release.Export.ExcCallOk	route	Import only, no vocabulary or citation grant
 IsaWitness.Release.Export.ExcCallOkDefs	route	Import only, no vocabulary or citation grant
+IsaWitness.Release.Export.ExclPairOrder	route	Import only, no vocabulary or citation grant
+IsaWitness.Release.Export.ExclPairSuccess	route	Import only, no vocabulary or citation grant
+IsaWitness.Release.Export.ExclReads	route	Import only, no vocabulary or citation grant
 IsaWitness.Release.Export.FaultCase	route	Import only, no vocabulary or citation grant
 IsaWitness.Release.Export.FaultCases	route	Import only, no vocabulary or citation grant
 IsaWitness.Release.Export.FaultQuantity	route	Import only, no vocabulary or citation grant
+IsaWitness.Release.Export.FaultVectorKit	route	Import only, no vocabulary or citation grant
 IsaWitness.Release.Export.Faults	route	Import only, no vocabulary or citation grant
+IsaWitness.Release.Export.FetchOracle	route	Import only, no vocabulary or citation grant
 IsaWitness.Release.Export.FormInventory	route	Import only, no vocabulary or citation grant
 IsaWitness.Release.Export.FormOpen	route	Import only, no vocabulary or citation grant
 IsaWitness.Release.Export.FormsStepBranchDirect	route	Import only, no vocabulary or citation grant
@@ -528,6 +557,7 @@ IsaWitness.Release.Export.FormsStepDataProcRegA	route	Import only, no vocabulary
 IsaWitness.Release.Export.FormsStepLoadStorePair	route	Import only, no vocabulary or citation grant
 IsaWitness.Release.Export.FormsStepLoadStoreSingle	route	Import only, no vocabulary or citation grant
 IsaWitness.Release.Export.FpLower	route	Import only, no vocabulary or citation grant
+IsaWitness.Release.Export.FpLowerFacts	route	Import only, no vocabulary or citation grant
 IsaWitness.Release.Export.FpSticky	route	Import only, no vocabulary or citation grant
 IsaWitness.Release.Export.FpStickyDefs	route	Import only, no vocabulary or citation grant
 IsaWitness.Release.Export.FpStop	route	Import only, no vocabulary or citation grant
@@ -582,6 +612,7 @@ IsaWitness.Release.Export.InstructionFacts.TwoRun.RetOff	route	Import only, no v
 IsaWitness.Release.Export.InstructionFacts.TwoRun.RetPrecise	route	Import only, no vocabulary or citation grant
 IsaWitness.Release.Export.InstructionFacts.TwoRun.SeeResetPair	route	Import only, no vocabulary or citation grant
 IsaWitness.Release.Export.InstructionFacts.TwoRun.TablesPres	route	Import only, no vocabulary or citation grant
+IsaWitness.Release.Export.IntegerCases	route	Import only, no vocabulary or citation grant
 IsaWitness.Release.Export.KeyedSys	route	Import only, no vocabulary or citation grant
 IsaWitness.Release.Export.KitLdpPost	route	Import only, no vocabulary or citation grant
 IsaWitness.Release.Export.KitLdpPostDefs	route	Import only, no vocabulary or citation grant
@@ -591,41 +622,99 @@ IsaWitness.Release.Export.KitMem	route	Import only, no vocabulary or citation gr
 IsaWitness.Release.Export.KitMemDefs	route	Import only, no vocabulary or citation grant
 IsaWitness.Release.Export.KitStoreVec	route	Import only, no vocabulary or citation grant
 IsaWitness.Release.Export.LaneFault	route	Import only, no vocabulary or citation grant
+IsaWitness.Release.Export.Ld2Order	route	Import only, no vocabulary or citation grant
 IsaWitness.Release.Export.MemModelC2	route	Import only, no vocabulary or citation grant
 IsaWitness.Release.Export.MemModelLinearizeCarrier	route	Import only, no vocabulary or citation grant
 IsaWitness.Release.Export.MemModelRunB	route	Import only, no vocabulary or citation grant
+IsaWitness.Release.Export.MemModelRunBarData	route	Import only, no vocabulary or citation grant
 IsaWitness.Release.Export.MemModelRunData	route	Import only, no vocabulary or citation grant
+IsaWitness.Release.Export.MemModelRunObservation	route	Import only, no vocabulary or citation grant
 IsaWitness.Release.Export.MemReadCallOk	route	Import only, no vocabulary or citation grant
 IsaWitness.Release.Export.MemWriteCallOk	route	Import only, no vocabulary or citation grant
+IsaWitness.Release.Export.Memory.Atomic.AtomicReplay	route	Import only, no vocabulary or citation grant
+IsaWitness.Release.Export.Memory.Atomic.OrderedCutReplayDefs	route	Import only, no vocabulary or citation grant
+IsaWitness.Release.Export.Memory.Lanes.Prefix	route	Import only, no vocabulary or citation grant
+IsaWitness.Release.Export.Memory.Lanes.PrefixControl	route	Import only, no vocabulary or citation grant
+IsaWitness.Release.Export.Memory.Lanes.PrefixDecode	route	Import only, no vocabulary or citation grant
+IsaWitness.Release.Export.Memory.Lanes.ReadPath	route	Import only, no vocabulary or citation grant
+IsaWitness.Release.Export.Memory.Lanes.SingleWordDefs	route	Import only, no vocabulary or citation grant
+IsaWitness.Release.Export.Memory.Lanes.Supervisor	route	Import only, no vocabulary or citation grant
+IsaWitness.Release.Export.Memory.Lanes.Transfer	route	Import only, no vocabulary or citation grant
+IsaWitness.Release.Export.Memory.Lanes.TransferWrite	route	Import only, no vocabulary or citation grant
+IsaWitness.Release.Export.Memory.Lanes.WaitProjection	route	Import only, no vocabulary or citation grant
+IsaWitness.Release.Export.Memory.Translation.Scope357.BitsDefs	route	Import only, no vocabulary or citation grant
 IsaWitness.Release.Export.Observed.Address	route	Import only, no vocabulary or citation grant
 IsaWitness.Release.Export.Observed.BankChecks	route	Import only, no vocabulary or citation grant
 IsaWitness.Release.Export.Observed.Exit	route	Import only, no vocabulary or citation grant
 IsaWitness.Release.Export.Observed.Sve	route	Import only, no vocabulary or citation grant
 IsaWitness.Release.Export.Observed.SveRun	route	Import only, no vocabulary or citation grant
 IsaWitness.Release.Export.Observed.Visible	route	Import only, no vocabulary or citation grant
+IsaWitness.Release.Export.OtherActualDefs	route	Import only, no vocabulary or citation grant
+IsaWitness.Release.Export.PacCalls	route	Import only, no vocabulary or citation grant
+IsaWitness.Release.Export.PairFaultOrder	route	Import only, no vocabulary or citation grant
+IsaWitness.Release.Export.PrewriteActual	route	Import only, no vocabulary or citation grant
 IsaWitness.Release.Export.ProfileCallOk	route	Import only, no vocabulary or citation grant
+IsaWitness.Release.Export.ProfileOrdered	route	Import only, no vocabulary or citation grant
 IsaWitness.Release.Export.Proof.Effects.FaultRun	route	Import only, no vocabulary or citation grant
+IsaWitness.Release.Export.Proof.Effects.RetryNoDataV3	route	Import only, no vocabulary or citation grant
 IsaWitness.Release.Export.Proof.Entry.ResetRun	route	Import only, no vocabulary or citation grant
+IsaWitness.Release.Export.Proof.Entry.SvcHost	route	Import only, no vocabulary or citation grant
+IsaWitness.Release.Export.Proof.Faults.S3ProjQuietRun	route	Import only, no vocabulary or citation grant
+IsaWitness.Release.Export.Proof.PremisesApi	route	Import only, no vocabulary or citation grant
 IsaWitness.Release.Export.Proof.Translation.AsyncCode	route	Import only, no vocabulary or citation grant
+IsaWitness.Release.Export.Proof.Translation.WordDescFrame	route	Import only, no vocabulary or citation grant
 IsaWitness.Release.Export.ReadCondition	route	Import only, no vocabulary or citation grant
 IsaWitness.Release.Export.ReadPlan	route	Import only, no vocabulary or citation grant
 IsaWitness.Release.Export.ReadReadyView	route	Import only, no vocabulary or citation grant
 IsaWitness.Release.Export.ReadVisible	route	Import only, no vocabulary or citation grant
+IsaWitness.Release.Export.Reset	route	Import only, no vocabulary or citation grant
+IsaWitness.Release.Export.Retry	route	Import only, no vocabulary or citation grant
+IsaWitness.Release.Export.RetryCerts5Defs	route	Import only, no vocabulary or citation grant
+IsaWitness.Release.Export.RetryQuietClosed	route	Import only, no vocabulary or citation grant
 IsaWitness.Release.Export.S3RebuildCfgDefs	route	Import only, no vocabulary or citation grant
 IsaWitness.Release.Export.S3RebuildDefs	route	Import only, no vocabulary or citation grant
 IsaWitness.Release.Export.S3RebuildMem	route	Import only, no vocabulary or citation grant
 IsaWitness.Release.Export.S3RebuildStartDefs	route	Import only, no vocabulary or citation grant
+IsaWitness.Release.Export.SaturatingActual	route	Import only, no vocabulary or citation grant
 IsaWitness.Release.Export.SeeResetView	route	Import only, no vocabulary or citation grant
+IsaWitness.Release.Export.SimdSingleFault	route	Import only, no vocabulary or citation grant
+IsaWitness.Release.Export.SimdToFixed0	route	Import only, no vocabulary or citation grant
+IsaWitness.Release.Export.SimdToFixed1	route	Import only, no vocabulary or citation grant
+IsaWitness.Release.Export.SimdToFixed2	route	Import only, no vocabulary or citation grant
+IsaWitness.Release.Export.SimdToFixed3	route	Import only, no vocabulary or citation grant
+IsaWitness.Release.Export.SimdToFixed4	route	Import only, no vocabulary or citation grant
+IsaWitness.Release.Export.SimdUnscaledExit	route	Import only, no vocabulary or citation grant
+IsaWitness.Release.Export.SingleFaultOrder	route	Import only, no vocabulary or citation grant
+IsaWitness.Release.Export.StructureRead	route	Import only, no vocabulary or citation grant
+IsaWitness.Release.Export.SveByteFrame	route	Import only, no vocabulary or citation grant
+IsaWitness.Release.Export.SveEsr	route	Import only, no vocabulary or citation grant
+IsaWitness.Release.Export.SveExit	route	Import only, no vocabulary or citation grant
+IsaWitness.Release.Export.SveGateClass	route	Import only, no vocabulary or citation grant
+IsaWitness.Release.Export.SveGateFrame	route	Import only, no vocabulary or citation grant
+IsaWitness.Release.Export.SveOrder	route	Import only, no vocabulary or citation grant
+IsaWitness.Release.Export.SveRegisterCuts	route	Import only, no vocabulary or citation grant
+IsaWitness.Release.Export.SveRegisterCycleLog	route	Import only, no vocabulary or citation grant
+IsaWitness.Release.Export.SveSuffixLog	route	Import only, no vocabulary or citation grant
 IsaWitness.Release.Export.SveV1.B	route	Import only, no vocabulary or citation grant
 IsaWitness.Release.Export.SveV1.JoinBI	route	Import only, no vocabulary or citation grant
+IsaWitness.Release.Export.SveV1.L.Call	route	Import only, no vocabulary or citation grant
 IsaWitness.Release.Export.SveV1.L.Distinct	route	Import only, no vocabulary or citation grant
 IsaWitness.Release.Export.SveV1.L.Entry	route	Import only, no vocabulary or citation grant
 IsaWitness.Release.Export.SveV1.L.Finish	route	Import only, no vocabulary or citation grant
+IsaWitness.Release.Export.SveV1.L.Gate	route	Import only, no vocabulary or citation grant
+IsaWitness.Release.Export.SveV1.L.PatternDefs	route	Import only, no vocabulary or citation grant
+IsaWitness.Release.Export.SveV1.L.Stop	route	Import only, no vocabulary or citation grant
 IsaWitness.Release.Export.SveV1.Libc	route	Import only, no vocabulary or citation grant
 IsaWitness.Release.Export.SveV1.P	route	Import only, no vocabulary or citation grant
 IsaWitness.Release.Export.SveV1.P.AccessPath	route	Import only, no vocabulary or citation grant
 IsaWitness.Release.Export.SveV1.P.Draws	route	Import only, no vocabulary or citation grant
+IsaWitness.Release.Export.SveV1.S.ControlDefs	route	Import only, no vocabulary or citation grant
+IsaWitness.Release.Export.SveV1.S.ExitDefs	route	Import only, no vocabulary or citation grant
+IsaWitness.Release.Export.SveV1.S.Fetch	route	Import only, no vocabulary or citation grant
 IsaWitness.Release.Export.SveV1.S.Finish	route	Import only, no vocabulary or citation grant
+IsaWitness.Release.Export.SveV1.S.Gate	route	Import only, no vocabulary or citation grant
+IsaWitness.Release.Export.SveV1.S.Mapped	route	Import only, no vocabulary or citation grant
+IsaWitness.Release.Export.SveV1.S.Writes	route	Import only, no vocabulary or citation grant
 IsaWitness.Release.Export.SveV1.Site	route	Import only, no vocabulary or citation grant
 IsaWitness.Release.Export.SveV1.Step	route	Import only, no vocabulary or citation grant
 IsaWitness.Release.Export.SveV1.V.Byte	route	Import only, no vocabulary or citation grant
@@ -644,9 +733,28 @@ IsaWitness.Release.Export.SvebLdpReadDefs	route	Import only, no vocabulary or ci
 IsaWitness.Release.Export.SvebLeafFlags	route	Import only, no vocabulary or citation grant
 IsaWitness.Release.Export.SvebReachFrame	route	Import only, no vocabulary or citation grant
 IsaWitness.Release.Export.SvebRegForm	route	Import only, no vocabulary or citation grant
+IsaWitness.Release.Export.SvebRegFormDefs	route	Import only, no vocabulary or citation grant
 IsaWitness.Release.Export.SvebSiteFrame	route	Import only, no vocabulary or citation grant
 IsaWitness.Release.Export.SvebSiteMem	route	Import only, no vocabulary or citation grant
+IsaWitness.Release.Export.SysInstrProjection	route	Import only, no vocabulary or citation grant
+IsaWitness.Release.Export.SysProjected	route	Import only, no vocabulary or citation grant
+IsaWitness.Release.Export.SystemTableDefs	route	Import only, no vocabulary or citation grant
+IsaWitness.Release.Export.TransferFaultOrder	route	Import only, no vocabulary or citation grant
+IsaWitness.Release.Export.TransferLoops	route	Import only, no vocabulary or citation grant
 IsaWitness.Release.Export.TranslatePresDefs	route	Import only, no vocabulary or citation grant
+IsaWitness.Release.Export.TripleBody	route	Import only, no vocabulary or citation grant
+IsaWitness.Release.Export.TripleBodyDefs	route	Import only, no vocabulary or citation grant
+IsaWitness.Release.Export.TripleContext	route	Import only, no vocabulary or citation grant
+IsaWitness.Release.Export.TripleContextDefs	route	Import only, no vocabulary or citation grant
+IsaWitness.Release.Export.TripleFamilyDefs	route	Import only, no vocabulary or citation grant
+IsaWitness.Release.Export.TripleLanes	route	Import only, no vocabulary or citation grant
+IsaWitness.Release.Export.TripleLanesDefs	route	Import only, no vocabulary or citation grant
+IsaWitness.Release.Export.TripleLoop	route	Import only, no vocabulary or citation grant
+IsaWitness.Release.Export.TripleLoopDefs	route	Import only, no vocabulary or citation grant
+IsaWitness.Release.Export.TripleMemory	route	Import only, no vocabulary or citation grant
+IsaWitness.Release.Export.TripleMemoryDefs	route	Import only, no vocabulary or citation grant
+IsaWitness.Release.Export.TripleRunDefs	route	Import only, no vocabulary or citation grant
+IsaWitness.Release.Export.TripleVector	route	Import only, no vocabulary or citation grant
 IsaWitness.Release.Export.TwoRunActionFrame	route	Import only, no vocabulary or citation grant (D2799 interrupt cards)
 IsaWitness.Release.Export.TwoRunCallNodes	route	Import only, no vocabulary or citation grant (D2799 interrupt cards)
 IsaWitness.Release.Export.TwoRunCallStart	route	Import only, no vocabulary or citation grant (D2799 interrupt cards)
@@ -696,8 +804,10 @@ IsaWitness.Release.Export.UserWalkContract	route	Import only, no vocabulary or c
 IsaWitness.Release.Export.UserWalkReadLog	route	Import only, no vocabulary or citation grant
 IsaWitness.Release.Export.Walk.CallFrames	route	Import only, no vocabulary or citation grant
 IsaWitness.Release.Export.Walk.Checks	route	Import only, no vocabulary or citation grant
+IsaWitness.Release.Export.Walk.Ready	route	Import only, no vocabulary or citation grant
 IsaWitness.Release.Export.Walk.Straight	route	Import only, no vocabulary or citation grant
 IsaWitness.Release.Export.WalkCongr	route	Import only, no vocabulary or citation grant
+IsaWitness.Release.Export.WordDescFrame	route	Import only, no vocabulary or citation grant
 IsaWitness.Release.Export.WordScope357	route	Import only, no vocabulary or citation grant
 IsaWitness.Release.Interface.InstructionBytes	route	Import only, no vocabulary or citation grant
 IsaWitness.Release.Interface.NormalLeaf	route	Import only, no vocabulary or citation grant
@@ -725,10 +835,13 @@ IsaWitness.Std.MemModel.Export.InstructionFacts.OrderConsistent	route	Import onl
 IsaWitness.Std.MemModel.Export.InstructionFacts.SinglePE	route	Import only, no vocabulary or citation grant
 IsaWitness.Std.MemModel.Export.InstructionFacts.Theorems	route	Import only, no vocabulary or citation grant
 IsaWitness.Std.MemModel.Interface.Run	route	Import only, no vocabulary or citation grant
+IsaWitness.Std.MemModel.Interface.RunB7	route	Import only, no vocabulary or citation grant
+IsaWitness.Std.MemModel.Interface.RunMTX	route	Import only, no vocabulary or citation grant
 IsaWitness.Std.MemModel.Interface.Thread	route	Import only, no vocabulary or citation grant
 IsaWitness.UserView.Export.SveV1.V	route	Import only, no vocabulary or citation grant
 IsaWitness.UserView.Interface.Abi	route	Import only, no vocabulary or citation grant
 IsaWitness.UserView.Interface.AbiImage	route	Import only, no vocabulary or citation grant
+IsaWitness.UserView.Interface.AbiImageFacts	route	Import only, no vocabulary or citation grant
 Sail.AbstractRealRat	route	Import only, no vocabulary or citation grant
 IsaWitness.Forms.Export.CardEncode	route	Import only, no vocabulary or citation grant
 IsaWitness.ModelIface.Core.Export.CardProg	route	Import only, no vocabulary or citation grant
@@ -740,6 +853,16 @@ IsaWitness.Release.Export.OriginsTop	route	Import only, no vocabulary or citatio
 IsaWitness.Release.Export.TwoRunFaultProjection	route	Import only, no vocabulary or citation grant
 IsaWitness.Release.Export.TwoRunCallProfile	route	Import only, no vocabulary or citation grant
 IsaWitness.Chip.Interface.DeploymentProfile	defs	D2921: IsaWitness.Chip.GB10.cpuIds for gb10IdView_sample
+IsaWitness.ModelIface.Arch.Export.InstructionFacts.Memory.Internal.MemReadPair	route	Import only, no vocabulary or citation grant (unused today; the import and this row go together later)
+IsaWitness.ModelIface.Arch.Export.InstructionFacts.Proof.SveV1.L.Access	route	Import only, no vocabulary or citation grant (unused today; the import and this row go together later)
+IsaWitness.ModelIface.Step.Export.InstructionFacts.Proof.SveV1.P.Entry	route	Import only, no vocabulary or citation grant (unused today; the import and this row go together later)
+IsaWitness.ModelIface.Step.Export.InstructionFacts.Proof.SveV1.S.Outcome	route	Import only, no vocabulary or citation grant (unused today; the import and this row go together later)
+IsaWitness.ModelIface.Step.Export.InstructionFacts.TwoRun.Internal.Trace.DataTrace.AtomicSuccessDoneCut	route	Import only, no vocabulary or citation grant (unused today; the import and this row go together later)
+IsaWitness.ModelIface.Step.Export.InstructionFacts.TwoRun.Internal.Trace.DataTrace.AtomicTraceAtCallV3	route	Import only, no vocabulary or citation grant (unused today; the import and this row go together later)
+IsaWitness.ModelIface.Step.Export.InstructionFacts.TwoRun.Internal.Trace.DataTrace.AtomicWriteLog	route	Import only, no vocabulary or citation grant (unused today; the import and this row go together later)
+IsaWitness.ModelIface.Step.Export.InstructionFacts.TwoRun.Internal.Trace.DataTrace.NoSveTraceEq	route	Import only, no vocabulary or citation grant (unused today; the import and this row go together later)
+IsaWitness.ModelIface.Step.Export.InstructionFacts.TwoRun.Internal.Trace.DataTrace.S3TypedWalkTraceV3	route	Import only, no vocabulary or citation grant (unused today; the import and this row go together later)
+IsaWitness.ModelIface.Step.Export.InstructionFacts.TwoRun.Internal.Trace.DataTrace.TypedReadDoneV3	route	Import only, no vocabulary or citation grant (unused today; the import and this row go together later)
 IsaWitness.Release.Export.Gb10Ram	route	Import only, no vocabulary or citation grant (D2921: Gb10Memory consumer)
 IsaWitness.Release.Export.InterruptTaken	route	Import only, no vocabulary or citation grant
 IsaWitness.Release.Export.KernelReturn	route	Import only, no vocabulary or citation grant

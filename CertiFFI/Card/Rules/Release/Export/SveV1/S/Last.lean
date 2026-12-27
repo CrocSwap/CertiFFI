@@ -2,11 +2,12 @@
 module
 public import CertiFFI.Card.Rules.Release.Export.SveV1.V.ByteSites
 public import IsaWitness.Release.Export.SveV1.Libc
-public import CertiFFI.Card.Rules.Release.Export.SveV1.S.Retired
+public import IsaWitness.Release.Export.SveV1.S.Retired
 public import CertiFFI.Card.Rules.Release.Export.SveV1.V.Sites
 
+open IsaWitness.Std.SveV1.St1bBi (Writes)
 public section
-open CertiFFI.Card.Rules.Std.SveV1.St1bBi
+open IsaWitness.Std.SveV1.St1bBi
 open IsaWitness.Std
 open IsaWitness.Std.SveV1
 open Sail ArmFull ArmFull.Functions

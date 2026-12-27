@@ -1,10 +1,11 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Card.Execution.Release.Export.RetryCerts5Defs
+public import IsaWitness.Release.Export.RetryCerts5Defs
 public import IsaWitness.Cycle.Export.S3SeeRetry
 
 /-! # User Lane L2 (`#131`): decidable `classifyFormAbove` certificates for the 5 retry targets -/
 
+open IsaWitness.Release.Export.RetryCerts5 (retryTargets5)
 @[expose] public noncomputable section
 open IsaWitness.Std IsaWitness.Std.Cycle
 open IsaWitness.Cycle.Proof.S3V2.SeeRetry

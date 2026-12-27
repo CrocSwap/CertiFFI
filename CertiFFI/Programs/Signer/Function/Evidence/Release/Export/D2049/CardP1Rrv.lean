@@ -34,6 +34,7 @@ write (`sB`, `CycleRegFrame.bookKeep_fetchAddr`; `sB_moves`: `ShouldAdvanceSS` f
 every list disjoint from the bookkeeping footprint (decided).
 -/
 
+open IsaWitness.Std.UserView.Abi (CodeAt)
 open IsaWitness.Release.Export.ReadReadyView (AccScope MachineScope UnalignedReadOk readReady_of_view unalignedReadOk_of_normal viewPlan)
 open IsaWitness.Std.UserView.Abi (Image)
 @[expose] public noncomputable section
@@ -480,7 +481,7 @@ section Code
 open CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbCt0Witness
 set_option maxRecDepth 20000
 open IsaWitness.Std.UserView.Abi (View addr)
-open CertiFFI.Card.Rules.Std.UserView.Abi (CodeAt)
+open IsaWitness.Std.UserView.Abi (CodeAt)
 open IsaWitness.Std.UserView.Abi (Image)
 
 private theorem codeK : CodeAtPC (stK true) (stK true).regs._PC (LtbWitness.pageByte 0x80)

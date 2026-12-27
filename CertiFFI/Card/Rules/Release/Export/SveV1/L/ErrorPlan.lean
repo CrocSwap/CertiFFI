@@ -14,9 +14,10 @@ import IsaWitness.ModelIface.Arch.Export.ArchFacts
 import IsaWitness.ModelIface.Core.Export.ModelFacts
 import IsaWitness.ModelIface.Core.Export.ModelFactsAdd
 
+open IsaWitness.Std.SveV1 (loadDispatchBI spFaultEvents)
 @[expose] public noncomputable section
-open CertiFFI.Card.Execution.Std.SveV1
-open CertiFFI.Card.Rules.Std.SveV1.ByteStopL
+open IsaWitness.Std.SveV1
+open IsaWitness.Std.SveV1.ByteStopL
 open IsaWitness.Std
 open IsaWitness.Std.SveV1
 open Sail Sail.ConcurrencyInterfaceV1 ArmFull ArmFull.Functions
@@ -50,7 +51,7 @@ theorem loadErrorPlan {real : Type} [SailReal real]
   dsimp only at path
   rw [err] at path
   rcases path with stop | ⟨_, u, gate, run⟩
-  · have log : z.events = x.events := stop.errorFrame.2.1
+  · have log : z.events = x.events := (CertiFFI.Card.Rules.Std.SveV1.ByteStopL.errorFrame stop).2.1
     exact ⟨.of_eq log, .inl (by simp [eventDelta, log, dataVATraceV3])⟩
   obtain ⟨v, seed, same, paths⟩ := loadFinishRun u w true (by simp)
   have fr : GateFrame u v := by rw [same]; exact ⟨rfl, rfl, rfl, rfl⟩

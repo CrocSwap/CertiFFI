@@ -1,10 +1,12 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import IsaWitness.Release.Export.Walk.OpStepVectorPlain
 public import CertiFFI.Card.Walk.VectorStore
 public import CertiFFI.Card.Walk.VectorLoad
 
 /-! The plain loads and stores of one vector register (B, H, S, D, Q): at a fixed offset (LDR, STR), unscaled
 (LDUR, STUR), and with the base register changed before the access (LDR, STR with `!`). One theorem for the load body and one for the store body. -/
+open IsaWitness.Release.Export.Walk.Simd (twoCases)
 open IsaWitness.Release.Export.SvebM1b (run_peek)
 open IsaWitness.Std.Simd (KeepsControls readElement singlePrefixRun writeMem writeThen)
 @[expose] public noncomputable section
@@ -68,17 +70,6 @@ theorem TransferSite.save (site : TransferSite s₀ x s a u pc w see) (sz : Vect
   unfold k storeVectorThen
   rw [run_peek, (site.start.same er).source sz rt, run_call _ _ _ () t ht]
   exact he
-
-/-- Both cases of a form (with and without the branch target check) have the body `p`. -/
-theorem twoCases {F : Type} (e : IsaWitness.Forms.Impl.BtiStep.ExecSpec F) (see : Int) (x : F) {p : Prog} (hp : e.prog x = p) :
-    ∀ c ∈ IsaWitness.Forms.Impl.BtiStep.cases e see [], BtiShape see [] p (c.prog Rat x) := by
-  subst hp
-  intro c hc
-  rcases List.mem_cons.mp hc with rfl | h
-  · exact ⟨false, rfl⟩
-  rcases List.mem_cons.mp h with rfl | h
-  · exact ⟨true, rfl⟩
-  · cases h
 
 /-! ## LDR and STR at a fixed offset -/
 /-- `d` is loaded from the address in x`rn` (or SP) plus the offset. Upper bits of the register become 0. -/

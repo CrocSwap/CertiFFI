@@ -2,14 +2,14 @@
 module
 public import IsaWitness.Release.Export.FormInventory
 public import CertiFFI.Card.Rules.Release.Interface.CT.V1
-public import CertiFFI.Card.Execution.Release.Export.Retry
+public import IsaWitness.Release.Export.Retry
 import CertiFFI.Card.Execution.Cycle.Export.Core
 
 public noncomputable section
 open IsaWitness.Release
 open IsaWitness.Release.Export.FormInventory
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof
-open CertiFFI.Card.Execution.Release.Export.Retry
+open IsaWitness.Release.Export.Retry
 namespace CertiFFI.Card.Rules.Release.CT
 set_option autoImplicit false
 set_option maxRecDepth 16384

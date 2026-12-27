@@ -229,7 +229,7 @@ private theorem beginRun (m : SingleMode) (see : Int) (ks : List Nat) (off : Bit
   rw [← hu, hr]
   cases m with
   | reg rm ext sh =>
-    obtain ⟨t, ht, et, mt⟩ := bumps_run extendSites u
+    obtain ⟨t, ht, et, mt⟩ := _root_.IsaWitness.Release.Export.KitLoad.bumps_run extendSites u
     refine ⟨t, et, mt.trans hmu, ?_⟩
     simp only [SingleMode.start, run_peek]
     exact ht _
@@ -369,7 +369,7 @@ private theorem finish (k : Nat) {f : Form} (D : FormData f)
     rw [hok] at hm
     cases hm
     obtain ⟨sF, drawn, hre⟩ := hexec
-    have hp := CertiFFI.Card.Execution.Proof.projRegs_of_execForm hCL hS4 hP hClean hDraws H hre hform
+    have hp := IsaWitness.Release.Export.Proof.projRegs_of_execForm hCL hS4 hP hClean hDraws H hre hform
     have hspE : sExec.regs.SP_EL0 = (seeReset s).regs.SP_EL0 := by
       simpa [projRegs] using congrArg UserRegs.sp hp
     obtain ⟨eg, es⟩ := congr sExec.regs s.regs (gpr_of_projRegs hp) hspE

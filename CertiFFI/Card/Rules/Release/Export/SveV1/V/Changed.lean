@@ -2,10 +2,11 @@
 module
 public import CertiFFI.Card.Rules.Release.Export.SveV1.V.ByteSites
 public import IsaWitness.Release.Export.SveV1.Libc
-public import CertiFFI.Card.Rules.Release.Export.SveV1.V.Frame
+public import IsaWitness.Release.Export.SveV1.V.Frame
 public import CertiFFI.Card.Rules.Release.Export.SveV1.V.Sites
 public import CertiFFI.Card.Rules.Release.Export.SveV1.V.Compare
 
+open IsaWitness.Std.SveV1 (selectedFrame)
 public section
 open CertiFFI.Card.Rules.Std.SveV1.Libc
 open IsaWitness.Std

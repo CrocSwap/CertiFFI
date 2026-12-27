@@ -2,7 +2,7 @@
 module
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbSealIrqCycleProjection
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbSealIrqBase
-public import CertiFFI.Card.Execution.Release.Export.SveObserver
+public import CertiFFI.Card.Rules.Release.Export.SveV1.V.Cycle
 public import CertiFFI.Card.Bridge.ModelIface.Step.Export.InterruptCfg
 import CertiFFI.Card.Bridge.Release.Export.SveV1.Step
 /-!

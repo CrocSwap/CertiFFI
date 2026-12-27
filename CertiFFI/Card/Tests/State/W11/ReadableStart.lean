@@ -17,7 +17,7 @@ set_option autoImplicit false
 set_option maxRecDepth 20000
 set_option maxHeartbeats 1800000
 
-open IsaWitness.Release.Export.FormInventory CertiFFI.Card.Execution.Release.Export.Retry IsaWitness.Std.Cycle.Proof
+open IsaWitness.Release.Export.FormInventory IsaWitness.Release.Export.Retry IsaWitness.Std.Cycle.Proof
 open IsaWitness.Chip IsaWitness.Chip.GB10
 
 private def readable (x : BitVec 64) : Bool :=

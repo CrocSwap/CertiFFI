@@ -10,6 +10,7 @@ public import CertiFFI.Card.Rules.Release.Export.CardBranchArm
 public import CertiFFI.Card.Rules.Release.Export.KitBranchFrame
 public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.Branch
 
+open IsaWitness.Release.Export.Walk (Ready)
 open IsaWitness.Release.Export.CycleKeepsUserSplitPL (userPcall)
 open IsaWitness.Release.Export.CycleKeepsUserSplitPT (scallPT)
 open IsaWitness.Release.Export.SvebM1b (canon_eq_full)
@@ -108,7 +109,7 @@ theorem ret {s : State} {pc : BitVec 64} {w : BitVec 32} {x : RET.Fields}
     unfold btiFault at h ⊢
     rw [hy]; exact h
   have arm := ret_arm (real := Rat) I₀ rfl H w g.cf x g.enc site.1
-  obtain ⟨t, cyc⟩ := r.progress g.nr arm
+  obtain ⟨t, cyc⟩ := CertiFFI.Card.Walk.Ready.progress r g.nr arm
   obtain ⟨_, h1, h2⟩ := Step.cycle_hops B g.av cyc
   have cfg : ∀ q, cfgAt t q = cfgAt (seeReset s) q := by
     intro q

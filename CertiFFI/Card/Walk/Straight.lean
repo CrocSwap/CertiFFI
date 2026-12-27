@@ -12,6 +12,8 @@ public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.CycleHop
 public import CertiFFI.Card.Rules.Release.Export.LineCert.LdpStp
 public import CertiFFI.Card.Rules.Release.Export.LineCert.Rebuild
 
+open IsaWitness.Release.Export.Proof (projRegs_of_execForm)
+open IsaWitness.Release.Export.Walk (Ready)
 open IsaWitness.Release.Export.CycleKeepsUserSplitPL (userPcall)
 open IsaWitness.Release.Export.CycleKeepsUserSplitPT (scallPT)
 open IsaWitness.Release.Export.SvebM1b (canon_eq_full reach_regs)
@@ -129,7 +131,7 @@ theorem straight {s : State} {pc : BitVec 64} {w : BitVec 32}
     refine ⟨b, hb, ?_⟩
     rw [post.ps, he, (reach_regs hS4 H hr).2.2]
     exact r.el
-  obtain ⟨t, cyc⟩ := r.progress nr arm
+  obtain ⟨t, cyc⟩ := CertiFFI.Card.Walk.Ready.progress r nr arm
   obtain ⟨_, h1, h2⟩ := Step.cycle_hops B av cyc
   have cfg : ∀ q, cfgAt t q = cfgAt (seeReset s) q := by
     intro q

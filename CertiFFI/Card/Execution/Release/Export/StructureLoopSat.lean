@@ -16,9 +16,9 @@ open IsaWitness.Release
 open IsaWitness.Release.Export.FormInventory
 open IsaWitness.Release.Instruction.Lanes.Split
 open Sail Sail.ConcurrencyInterfaceV1 ArmFull ArmFull.Functions
-open IsaWitness.Release.Export.FormInventory CertiFFI.Card.Execution.Release.Export.Retry
+open IsaWitness.Release.Export.FormInventory IsaWitness.Release.Export.Retry
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof IsaWitness.Std.UserView
-open IsaWitness.Std.Release IsaWitness.Std.Exception IsaWitness.Cycle.Proof.User CertiFFI.Card.Execution.Proof
+open IsaWitness.Std.Release IsaWitness.Std.Exception IsaWitness.Cycle.Proof.User IsaWitness.Release.Export.Proof
 open IsaWitness.Release.Export.Faults
 namespace CertiFFI.Card.Execution.Memory.Lanes.Split
 set_option autoImplicit false

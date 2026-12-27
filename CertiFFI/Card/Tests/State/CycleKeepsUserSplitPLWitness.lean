@@ -36,7 +36,7 @@ open IsaWitness.Release
 open IsaWitness.Release.Export.FormInventory
 open CertiFFI.Card.Execution.Assumptions
 open CertiFFI.Card.Execution.Assumptions.L1CycleStartPremises357S
-open CertiFFI.Card.Execution.Assumptions.WordPremises357S
+open IsaWitness.Release.Export.Assumptions.WordPremises357S
 open CertiFFI.Card.Execution.Memory.Translation.Scope357
 open CertiFFI.Card.Rules.Release.Export.CycleKeepsUserOk
 open CertiFFI.Card.Rules.Release.Export.ExcCallOk

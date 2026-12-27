@@ -11,6 +11,7 @@ public import CertiFFI.Card.Rules.Release.Export.ExcCallOk
 public import IsaWitness.ModelIface.Arch.Export.S3ProfileOff
 public import IsaWitness.ModelIface.Step.Export.HalfA4
 public import IsaWitness.ModelIface.Step.Export.RetWriteKeep
+open IsaWitness.Release.Export.SvebM1b (BtiShape)
 open IsaWitness.Release.Export.SvebM1b (reachFetchHyp run_bump run_peek run_setRegs run_skip run_test site_mem)
 @[expose] public noncomputable section
 open CertiFFI.Card.Execution.Assumptions
@@ -253,7 +254,7 @@ theorem ret_gpr_K {Q : ∀ {α : Type}, State → Call α → Prop} {V : Prog �
     have hreach0 := hexec
     obtain ⟨sF, drawn, hre⟩ := hexec
     have hproj : projRegs sExec = projRegs s :=
-      CertiFFI.Card.Execution.Proof.projRegs_of_execForm hCL hS4 hP hClean hDraws H hre hform
+      IsaWitness.Release.Export.Proof.projRegs_of_execForm hCL hS4 hP hClean hDraws H hre hform
     have hend' := hend sX sExec sMid d cs hform hreach0
     have hshape := fun (d' : DecodedForm inv) (hd' : classify inv w' = some d')
         (c' : Case d'.witness.spec.Fields) (hc' : c' ∈ d'.witness.spec.cases) =>

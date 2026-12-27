@@ -41,7 +41,7 @@ attribute [local instance] arch_ArchFacts_Open_Translate_IgpCongr
 
 open CardNoRetry CertiFFI.Card.Rules.Std.Cycle
 open OSWitness.Contract OSWitness.Deploy OSWitness.Standard OSWitness.Machine
-open IsaWitness.Std.UserView.Abi SvebM1b CertiFFI.Card.Rules.Std.UserView.Abi
+open IsaWitness.Std.UserView.Abi SvebM1b
 
 /-- Carry the original register track and operands until the actual RET. -/
 @[expose] def BodyAt (base pa pb ret : BitVec 64) (s : State) : Prop :=

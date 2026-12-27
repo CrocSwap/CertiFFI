@@ -1,7 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Card.Rules.Release.Export.SveV1.L.ErrorPlan
-public import CertiFFI.Card.Execution.Release.Export.SveCycleFacts
+public import IsaWitness.Release.Export.SveCycleFacts
 public import IsaWitness.Cycle.Export.SveV1.V
 import IsaWitness.ModelIface.Arch.Export.S6
 import IsaWitness.ModelIface.Arch.Export.EntryIesbObserved

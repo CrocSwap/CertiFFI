@@ -2,7 +2,7 @@
 module
 public import IsaWitness.Cycle.Export.InstructionFacts.Proof.User.RegisterProjection
 public import CertiFFI.Card.Execution.Assumptions.Premises
-public import CertiFFI.Card.Execution.Release.Export.StructurePrefix
+public import IsaWitness.Release.Export.StructurePrefix
 public import CertiFFI.Card.Execution.Release.Export.VectorCycle
 import CertiFFI.Card.Execution.Release.Export.WordScope357
 import IsaWitness.ModelIface.Arch.Export.UserEntryVlow
@@ -14,6 +14,8 @@ import IsaWitness.ModelIface.Step.Export.UserBti
 import IsaWitness.ModelIface.Step.Export.UserSyncEnd
 import IsaWitness.ModelIface.Step.Export.S3Undef
 
+open IsaWitness.Release.Export.Faults (CaseExit DirectQ directEntry directErrorCall errorCalls_direct)
+open IsaWitness.Release.Export.Memory.Lanes (Stopped Traced)
 open IsaWitness.Release.Export.Faults (ErrorCallQ simpleKinds)
 open IsaWitness.Release.Export.Proof.Effects (ErrorCalls TakenRegs)
 @[expose] public noncomputable section
@@ -23,7 +25,7 @@ open CertiFFI.Card.Execution.Assumptions
 open IsaWitness.Release.Export.FormInventory
 open IsaWitness.Release.Instruction.Lanes
 open Sail ArmFull ArmFull.Functions
-open IsaWitness.Release.Export.FormInventory CertiFFI.Card.Execution.Release.Export.Retry
+open IsaWitness.Release.Export.FormInventory IsaWitness.Release.Export.Retry
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof IsaWitness.Std.UserView
 open IsaWitness.Std.Release IsaWitness.Std.Exception IsaWitness.Cycle.Proof.User CertiFFI.Card.Execution.Proof
 open CertiFFI.Card.Execution.Release.Export.Faults
@@ -37,7 +39,7 @@ local instance : IsaWitness.Cycle.Proof.S3V2Top.Leaves := s3V2Leaves_of_remainin
 local instance : IsaWitness.Cycle.Proof.S3V2Top.Facts fullInventory :=
   s3V2Facts_of_remaining fullInstance rfl
 
-open IsaWitness.Cycle.Proof.User.Lanes CertiFFI.Card.Execution.Proof.Lanes IsaWitness.Cycle.Proof.User.Effects CertiFFI.Card.Execution.Proof.Effects
+open IsaWitness.Cycle.Proof.User.Lanes IsaWitness.Cycle.Proof.User.Effects IsaWitness.Release.Export.Proof.Effects
 open IsaWitness.Cycle.Proof.User.Faults (BranchTail projRegs_of_execInvP)
 open IsaWitness.Std.Cycle.Proof.S3V2Surge
 open IsaWitness.Forms.Impl.SimdControlFacts
@@ -70,12 +72,12 @@ theorem structureTrace (start : L1CycleStartPremises357S fullInventory inv s c a
   let W := censusWritesFp d.witness
   have ok : ErrorCalls @DirectQ W (.takeException :: simpleKinds) x @PartTakenTerm :=
     errorCalls_direct (directErrorCall directEntry W x)
-      (CertiFFI.Card.Execution.Release.Export.Primitive.simpleCalls W x)
+      (IsaWitness.Release.Export.Primitive.simpleCalls W x)
   have enc : d.witness.spec.encode d.fields = w := by
     rcases form.2.2 with ⟨hd, _⟩ | ⟨_, _, _, _, _, _, _, _, hd, _⟩
     · exact IsaWitness.Export.S7.classifySound inv w d hd
     · exact classifyAbove_sound inv _ w d hd
-  have res := Prefix.allChecked h _ (H.invCanon _ _ d.inInv) cs form.1 real d.fields
+  have res := IsaWitness.Release.Export.Memory.Lanes.Prefix.allChecked h _ (H.invCanon _ _ d.inInv) cs form.1 real d.fields
     back mem cen.1.2.2.2.1 ok sets frames safe _ scope r trivial init e u run
   rw [enc] at res
   simpa only [TakenRegs, projRegs_of_execInvP init] using res

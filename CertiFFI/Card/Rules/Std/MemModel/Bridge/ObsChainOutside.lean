@@ -1,7 +1,8 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import IsaWitness.Release.Export.MemModelObsChainOutside
 public import CertiFFI.Card.Rules.Std.MemModel.Interface.RunB7
-public import CertiFFI.Card.Rules.Std.MemModel.Bridge.ObsChain
+public import IsaWitness.Release.Export.MemModelObsChain
 public import CertiFFI.Card.Rules.Std.MemModel.Bridge.SideFlagsOnly
 
 /-!
@@ -24,6 +25,8 @@ Composes `Interface/RunB7.lean` (`BlocksAtBoundariesOutside`, `SeqlockReadOnly`,
   preserves `MemFlagsOnlyAt descAddrs`.
 -/
 
+open IsaWitness.Std.MemModel.Bridge (bytesOfLog_length_indep bytesOfLog_meta_indep bytesOfLog_rv_indep_acc_inst fromRunEv fromRunEv_toRunEv linLt_cases linSrc linSrc_rf linSrc_validSrc locateStep locateStep_of_offset memAt memAt_succ runBaseEv_agree runBs runBs_at_step runEv_W_iff runEv_locRel_iff runLog runLog_covered runLog_inRange runObs runObsList runObsList_length runObs_cycle_eq stepFinTo stepLog stepObsList stepOffset stepOffset_eq_obsLen toRunEv toRunEv_injective)
+open IsaWitness.Std.MemModel.Conformance.RunEv (init step)
 open IsaWitness.Std.MemModel.Bridge (RunTrace)
 open IsaWitness.Std.MemModel.Conformance.HwRunStep (atomic cycle)
 namespace CertiFFI.Card.Rules.Std.MemModel.Bridge
@@ -39,9 +42,9 @@ set_option autoImplicit false
 private theorem not_inSeqlockCycle_of_isWrite {R : RunTrace} {inSec : Nat → Prop}
     (hro : Conformance.SeqlockReadOnly inSec R.toIface)
     {j : Fin (runBs R).length} (hw : (runBs R)[j].isWrite = true) :
-    ¬ (toRunEv R (.inl j)).inSeqlockCycle inSec := by
+    ¬ CertiFFI.Card.Rules.Std.MemModel.Conformance.RunEv.inSeqlockCycle inSec (toRunEv R (.inl j)) := by
   intro hin
-  have hW : (Conformance.runBaseEv R.toIface (toRunEv R (.inl j))).isW = true := by
+  have hW : (IsaWitness.Std.MemModel.Conformance.runBaseEv R.toIface (toRunEv R (.inl j))).isW = true := by
     have h1 := (runBaseEv_agree R (toRunEv R (.inl j))).1
     rw [fromRunEv_toRunEv] at h1
     have hw' : (runBs R)[j.val].isWrite = true := hw
@@ -51,7 +54,7 @@ private theorem not_inSeqlockCycle_of_isWrite {R : RunTrace} {inSec : Nat → Pr
   | step i e =>
     rw [hto] at hin hW
     rcases hin with ⟨hinSec, hcyc⟩
-    change (Conformance.stepBaseEv i.val (R.toIface.steps[i]) e).isW = true at hW
+    change (IsaWitness.Std.MemModel.Conformance.stepBaseEv i.val (R.toIface.steps[i]) e).isW = true at hW
     have hro_i := hro i
     clear hto
     generalize hst : R.toIface.steps[i] = st at e hcyc hW
@@ -59,14 +62,14 @@ private theorem not_inSeqlockCycle_of_isWrite {R : RunTrace} {inSec : Nat → Pr
     | atomic _ _ => exact hcyc
     | cycle tr =>
       have hro' := hro_i tr hinSec hst e.1 e.2
-      simp only [Conformance.stepBaseEv] at hW
+      simp only [IsaWitness.Std.MemModel.Conformance.stepBaseEv] at hW
       split at hW <;> simp only [Event.isW] at hW hro' <;> rw [hro'] at hW <;>
         exact Bool.false_ne_true hW
 
 private theorem boundaryOrderOutside_of_not_inSec {R : RunTrace} {inSec : Nat → Prop}
-    {a b : Conformance.RunEv R.toIface}
-    (hbd : Conformance.boundaryOrder R.toIface a b)
-    (ha : ¬ a.inSeqlockCycle inSec) (hb : ¬ b.inSeqlockCycle inSec) :
+    {a b : IsaWitness.Std.MemModel.Conformance.RunEv R.toIface}
+    (hbd : IsaWitness.Std.MemModel.Conformance.boundaryOrder R.toIface a b)
+    (ha : ¬ CertiFFI.Card.Rules.Std.MemModel.Conformance.RunEv.inSeqlockCycle inSec a) (hb : ¬ CertiFFI.Card.Rules.Std.MemModel.Conformance.RunEv.inSeqlockCycle inSec b) :
     Conformance.boundaryOrderOutside inSec R.toIface a b := by
   cases a with
   | init _ => exact False.elim hbd
@@ -77,24 +80,24 @@ private theorem boundaryOrderOutside_of_not_inSec {R : RunTrace} {inSec : Nat �
       exact ⟨hbd.1, hbd.2, ha, hb⟩
 
 private theorem bb_outside_contra {v : Variant} {R : RunTrace} {inSec : Nat → Prop}
-    {ex : CandidateExec (Conformance.RunEv R.toIface)}
+    {ex : CandidateExec (IsaWitness.Std.MemModel.Conformance.RunEv R.toIface)}
     (hbb : Conformance.BlocksAtBoundariesOutside inSec v R.toIface ex)
-    {a b : Conformance.RunEv R.toIface}
+    {a b : IsaWitness.Std.MemModel.Conformance.RunEv R.toIface}
     (hbd : Conformance.boundaryOrderOutside inSec R.toIface a b)
     (hob : Cat.ob v ex b a) : False :=
   hbb a (.tail (.single (.inr hbd)) (.inl hob))
 
 private theorem runEv_Exp_o {v : Variant} {R : RunTrace}
-    {ex : CandidateExec (Conformance.RunEv R.toIface)}
-    (hr : Conformance.RealizesRunV2 v R.toIface ex) (e : Conformance.RunEv R.toIface) :
+    {ex : CandidateExec (IsaWitness.Std.MemModel.Conformance.RunEv R.toIface)}
+    (hr : IsaWitness.Std.MemModel.Conformance.RealizesRunV2 v R.toIface ex) (e : IsaWitness.Std.MemModel.Conformance.RunEv R.toIface) :
     ex.Exp e := by
   change (ex.ev e).isExplicit = true
   rw [hr.1]
   exact (runBaseEv_agree R e).2.2.1
 
 private theorem runEv_M_o {v : Variant} {R : RunTrace}
-    {ex : CandidateExec (Conformance.RunEv R.toIface)}
-    (hr : Conformance.RealizesRunV2 v R.toIface ex) (e : Conformance.RunEv R.toIface) :
+    {ex : CandidateExec (IsaWitness.Std.MemModel.Conformance.RunEv R.toIface)}
+    (hr : IsaWitness.Std.MemModel.Conformance.RealizesRunV2 v R.toIface ex) (e : IsaWitness.Std.MemModel.Conformance.RunEv R.toIface) :
     ex.M e := by
   have h1 := runBaseEv_agree R e
   change (ex.ev e).isM = true
@@ -102,25 +105,25 @@ private theorem runEv_M_o {v : Variant} {R : RunTrace}
   cases fromRunEv R e <;> simp [evOfT, Event.isW, Event.isR] <;> split <;> simp
 
 private theorem runEv_notTag_o {v : Variant} {R : RunTrace}
-    {ex : CandidateExec (Conformance.RunEv R.toIface)}
-    (hr : Conformance.RealizesRunV2 v R.toIface ex) (e : Conformance.RunEv R.toIface) :
+    {ex : CandidateExec (IsaWitness.Std.MemModel.Conformance.RunEv R.toIface)}
+    (hr : IsaWitness.Std.MemModel.Conformance.RealizesRunV2 v R.toIface ex) (e : IsaWitness.Std.MemModel.Conformance.RunEv R.toIface) :
     ¬ ex.Tag e := by
   change ¬ ((ex.ev e).isTag = true)
   rw [hr.1, (runBaseEv_agree R e).2.2.2.1]
   decide
 
 private theorem runEv_sameLoc_o {v : Variant} {R : RunTrace}
-    {ex : CandidateExec (Conformance.RunEv R.toIface)}
-    (hr : Conformance.RealizesRunV2 v R.toIface ex)
-    {a b : Conformance.RunEv R.toIface} (hloc : ex.locRel v a b) :
+    {ex : CandidateExec (IsaWitness.Std.MemModel.Conformance.RunEv R.toIface)}
+    (hr : IsaWitness.Std.MemModel.Conformance.RealizesRunV2 v R.toIface ex)
+    {a b : IsaWitness.Std.MemModel.Conformance.RunEv R.toIface} (hloc : ex.locRel v a b) :
     Cat.sameLoc v ex a b :=
   .inl ⟨b, ⟨a, ⟨rfl, ⟨.inl (.inl (runEv_M_o hr a)), fun h => runEv_notTag_o hr a h.1⟩⟩,
     hloc⟩, ⟨rfl, ⟨.inl (.inl (runEv_M_o hr b)), fun h => runEv_notTag_o hr b h.1⟩⟩⟩
 
 private theorem ob_of_obs_rf_o {v : Variant} {R : RunTrace}
-    {ex : CandidateExec (Conformance.RunEv R.toIface)}
-    (hr : Conformance.RealizesRunV2 v R.toIface ex)
-    {a b : Conformance.RunEv R.toIface} (hrf : ex.rf a b) (hext : ex.extRel a b) :
+    {ex : CandidateExec (IsaWitness.Std.MemModel.Conformance.RunEv R.toIface)}
+    (hr : IsaWitness.Std.MemModel.Conformance.RealizesRunV2 v R.toIface ex)
+    {a b : IsaWitness.Std.MemModel.Conformance.RunEv R.toIface} (hrf : ex.rf a b) (hext : ex.extRel a b) :
     Cat.ob v ex a b := by
   have hobs : Cat.obs ex a b :=
     .inl ⟨b, .inl ⟨b, ⟨a, ⟨rfl, runEv_Exp_o hr a, runEv_M_o hr a⟩, hrf, hext⟩,
@@ -128,9 +131,9 @@ private theorem ob_of_obs_rf_o {v : Variant} {R : RunTrace}
   exact .single (.inr hobs)
 
 private theorem ob_of_obs_ca_o {v : Variant} {R : RunTrace}
-    {ex : CandidateExec (Conformance.RunEv R.toIface)}
-    (hr : Conformance.RealizesRunV2 v R.toIface ex)
-    {a b : Conformance.RunEv R.toIface} (hca : ex.ca a b) (hext : ex.extRel a b) :
+    {ex : CandidateExec (IsaWitness.Std.MemModel.Conformance.RunEv R.toIface)}
+    (hr : IsaWitness.Std.MemModel.Conformance.RealizesRunV2 v R.toIface ex)
+    {a b : IsaWitness.Std.MemModel.Conformance.RunEv R.toIface} (hca : ex.ca a b) (hext : ex.extRel a b) :
     Cat.ob v ex a b := by
   have hobs : Cat.obs ex a b :=
     .inl ⟨b, .inr ⟨b, ⟨a, ⟨rfl, runEv_Exp_o hr a, runEv_M_o hr a⟩, hca, hext⟩,
@@ -142,8 +145,8 @@ private theorem ob_of_obs_ca_o {v : Variant} {R : RunTrace}
 /-- Under `BlocksAtBoundariesOutside inSec` + `SeqlockReadOnly inSec`, linearized `coB a b`
 implies `ex.co (toRunEv R a) (toRunEv R b)`. -/
 theorem ex_co_of_coB_outside {v : Variant} {R : RunTrace} {inSec : Nat → Prop}
-    {ex : CandidateExec (Conformance.RunEv R.toIface)}
-    (hr : Conformance.RealizesRunV2 v R.toIface ex)
+    {ex : CandidateExec (IsaWitness.Std.MemModel.Conformance.RunEv R.toIface)}
+    (hr : IsaWitness.Std.MemModel.Conformance.RealizesRunV2 v R.toIface ex)
     (hc : Cat.Consistent v ex)
     (hbb : Conformance.BlocksAtBoundariesOutside inSec v R.toIface ex)
     (hro : Conformance.SeqlockReadOnly inSec R.toIface)
@@ -173,7 +176,7 @@ theorem ex_co_of_coB_outside {v : Variant} {R : RunTrace} {inSec : Nat → Prop}
     cases a with
     | inr _ =>
       have ht := hmin _ _ hba
-      simp [hr.1, toRunEv, Conformance.runBaseEv] at ht
+      simp [hr.1, toRunEv, IsaWitness.Std.MemModel.Conformance.runBaseEv] at ht
     | inl j1 =>
       cases b with
       | inr _ => simp [coB] at hco
@@ -192,13 +195,13 @@ theorem ex_co_of_coB_outside {v : Variant} {R : RunTrace} {inSec : Nat → Prop}
 
 /-- For any read `k` outside `inSec`, `linSrc R ex hr k` is never a later write `j > k`. -/
 theorem linSrc_no_future_rf_outside {v : Variant} {R : RunTrace} {inSec : Nat → Prop}
-    {ex : CandidateExec (Conformance.RunEv R.toIface)}
-    (hr : Conformance.RealizesRunV2 v R.toIface ex)
+    {ex : CandidateExec (IsaWitness.Std.MemModel.Conformance.RunEv R.toIface)}
+    (hr : IsaWitness.Std.MemModel.Conformance.RealizesRunV2 v R.toIface ex)
     (hc : Cat.Consistent v ex)
     (hbb : Conformance.BlocksAtBoundariesOutside inSec v R.toIface ex)
     (hro : Conformance.SeqlockReadOnly inSec R.toIface)
     (k j : Fin (runBs R).length) (hk : (runBs R)[k].isWrite = false)
-    (hnotk : ¬ (toRunEv R (.inl k)).inSeqlockCycle inSec) (hlt : k.val < j.val) :
+    (hnotk : ¬ CertiFFI.Card.Rules.Std.MemModel.Conformance.RunEv.inSeqlockCycle inSec (toRunEv R (.inl k))) (hlt : k.val < j.val) :
     linSrc R ex hr k ≠ .inl j := by
   intro heq
   have hrf := linSrc_rf R ex hr k hk
@@ -224,13 +227,13 @@ theorem linSrc_no_future_rf_outside {v : Variant} {R : RunTrace} {inSec : Nat �
 /-- For any read `k` outside `inSec`, `linSrc R ex hr k` is never `coB`-before an earlier
 same-location write `j < k`. -/
 theorem linSrc_no_stale_rf_outside {v : Variant} {R : RunTrace} {inSec : Nat → Prop}
-    {ex : CandidateExec (Conformance.RunEv R.toIface)}
-    (hr : Conformance.RealizesRunV2 v R.toIface ex)
+    {ex : CandidateExec (IsaWitness.Std.MemModel.Conformance.RunEv R.toIface)}
+    (hr : IsaWitness.Std.MemModel.Conformance.RealizesRunV2 v R.toIface ex)
     (hc : Cat.Consistent v ex)
     (hbb : Conformance.BlocksAtBoundariesOutside inSec v R.toIface ex)
     (hro : Conformance.SeqlockReadOnly inSec R.toIface)
     (k j : Fin (runBs R).length) (hk : (runBs R)[k].isWrite = false)
-    (hnotk : ¬ (toRunEv R (.inl k)).inSeqlockCycle inSec) (hlt : j.val < k.val) :
+    (hnotk : ¬ CertiFFI.Card.Rules.Std.MemModel.Conformance.RunEv.inSeqlockCycle inSec (toRunEv R (.inl k))) (hlt : j.val < k.val) :
     ¬ coB (linSrc R ex hr k) (.inl j) := by
   intro hcoB
   have hrf := linSrc_rf R ex hr k hk
@@ -261,13 +264,13 @@ theorem linSrc_no_stale_rf_outside {v : Variant} {R : RunTrace} {inSec : Nat →
 /-- For any read byte `k` outside `inSec`, `linSrc R ex hr k` equals the sequential replay
 source `Thread.src (runBs R) k`. -/
 theorem linSrc_eq_src_outside {v : Variant} {R : RunTrace} {inSec : Nat → Prop}
-    {ex : CandidateExec (Conformance.RunEv R.toIface)}
-    (hr : Conformance.RealizesRunV2 v R.toIface ex)
+    {ex : CandidateExec (IsaWitness.Std.MemModel.Conformance.RunEv R.toIface)}
+    (hr : IsaWitness.Std.MemModel.Conformance.RealizesRunV2 v R.toIface ex)
     (hc : Cat.Consistent v ex)
     (hbb : Conformance.BlocksAtBoundariesOutside inSec v R.toIface ex)
     (hro : Conformance.SeqlockReadOnly inSec R.toIface)
     (k : Fin (runBs R).length) (hk : (runBs R)[k].isWrite = false)
-    (hnotk : ¬ (toRunEv R (.inl k)).inSeqlockCycle inSec) :
+    (hnotk : ¬ CertiFFI.Card.Rules.Std.MemModel.Conformance.RunEv.inSeqlockCycle inSec (toRunEv R (.inl k))) :
     linSrc R ex hr k = src (runBs R) k := by
   have hv := linSrc_validSrc R ex hr
   have hwr := hv.wr k hk
@@ -301,15 +304,15 @@ theorem linSrc_eq_src_outside {v : Variant} {R : RunTrace} {inSec : Nat → Prop
 
 /-- For any read byte `k` outside `inSec`, its observed value equals its sequential replay value. -/
 theorem obs_eq_replay_at_outside {v : Variant} {R : RunTrace} {inSec : Nat → Prop}
-    {ex : CandidateExec (Conformance.RunEv R.toIface)}
-    (hr : Conformance.RealizesRunV2 v R.toIface ex)
+    {ex : CandidateExec (IsaWitness.Std.MemModel.Conformance.RunEv R.toIface)}
+    (hr : IsaWitness.Std.MemModel.Conformance.RealizesRunV2 v R.toIface ex)
     (hc : Cat.Consistent v ex)
     (hbb : Conformance.BlocksAtBoundariesOutside inSec v R.toIface ex)
     (hro : Conformance.SeqlockReadOnly inSec R.toIface)
     (hcov : ∀ x, IsaWitness.Std.MemModel.Bridge.RunStep.cycle x ∈ R.steps → ∀ e ∈ x.log, Covered armCls e)
     (hrange : ∀ x, IsaWitness.Std.MemModel.Bridge.RunStep.cycle x ∈ R.steps → ∀ e ∈ x.log, InRange e)
     (k : Fin (runBs R).length) (hk : (runBs R)[k].isWrite = false)
-    (hnotk : ¬ (toRunEv R (.inl k)).inSeqlockCycle inSec) :
+    (hnotk : ¬ CertiFFI.Card.Rules.Std.MemModel.Conformance.RunEv.inSeqlockCycle inSec (toRunEv R (.inl k))) :
     runObs R k = (runBs R)[k].val := by
   have hv := linSrc_validSrc R ex hr
   have hval := hv.val k hk
@@ -324,7 +327,7 @@ private theorem toRunEv_not_inSec_of_cycle_offset (R : RunTrace) (inSec : Nat �
     (i : Nat) (x : HwTrace) (hst : R.steps[i]? = some (.cycle x))
     (hnoti : ¬ inSec i) (k : Nat) (hk : k < x.bs.length)
     (hlt : stepOffset R i + k < (runBs R).length) :
-    ¬ (toRunEv R (.inl ⟨stepOffset R i + k, hlt⟩)).inSeqlockCycle inSec := by
+    ¬ CertiFFI.Card.Rules.Std.MemModel.Conformance.RunEv.inSeqlockCycle inSec (toRunEv R (.inl ⟨stepOffset R i + k, hlt⟩)) := by
   have hi : i < R.steps.length := Nat.lt_of_not_ge fun hge => by
     simp [List.getElem?_eq_none hge] at hst
   have hget_st : R.steps[i]'hi = .cycle x := by
@@ -333,7 +336,7 @@ private theorem toRunEv_not_inSec_of_cycle_offset (R : RunTrace) (inSec : Nat �
     rw [hget_st]; simp [stepObsList, hk]
   have hloc := locateStep_of_offset R.steps ⟨i, hi⟩ ⟨k, hk_obs⟩
   intro hin
-  unfold toRunEv Conformance.RunEv.inSeqlockCycle at hin
+  unfold toRunEv CertiFFI.Card.Rules.Std.MemModel.Conformance.RunEv.inSeqlockCycle at hin
   dsimp only [stepFinTo] at hin
   have h1 : (locateStep R.steps
       ((List.flatMap stepObsList (List.take i R.steps)).length + k)
@@ -355,8 +358,8 @@ private theorem toRunEv_not_inSec_of_cycle_offset (R : RunTrace) (inSec : Nat �
 `Cat.Consistent` + `BlocksAtBoundariesOutside inSec` + `SeqlockReadOnly inSec`, the cycle's
 replay from `memAt R i` matches its hardware observations `obsList x`. -/
 theorem obs_chain_cycle_outside {v : Variant} (R : RunTrace) (inSec : Nat → Prop)
-    (ex : CandidateExec (Conformance.RunEv R.toIface))
-    (hr : Conformance.RealizesRunV2 v R.toIface ex)
+    (ex : CandidateExec (IsaWitness.Std.MemModel.Conformance.RunEv R.toIface))
+    (hr : IsaWitness.Std.MemModel.Conformance.RealizesRunV2 v R.toIface ex)
     (hc : Cat.Consistent v ex)
     (hbb : Conformance.BlocksAtBoundariesOutside inSec v R.toIface ex)
     (hro : Conformance.SeqlockReadOnly inSec R.toIface)
@@ -448,76 +451,6 @@ theorem run_userCycleSCRun_at_memAt_outside {α : Type} (p : M α) (hp : ReadLog
   exact hlog
 
 /-! ## Window-scoped `EnvDescFlagsOnly` preservation lemma -/
-
-private theorem replayWrites_atomicLog_eq :
-    ∀ (ws : List (Addr × BitVec 8)) (m : Mem),
-      replayWrites (atomicLog ws) m = ws.foldl (fun m p => m.insert p.1.toNat p.2) m
-  | [], _ => rfl
-  | w :: ws, m => by
-    have hcons : atomicLog (w :: ws) = atomicEvent w :: atomicLog ws := rfl
-    rw [hcons]
-    simp only [replayWrites, List.foldl_cons]
-    rw [applyEvent_atomicEvent]
-    exact replayWrites_atomicLog_eq ws (m.insert w.1.toNat w.2)
-
-private theorem memFlagsOnlyAt_foldl_desc {descAddrs : Nat → Prop}
-    {m0 m1 m2 : Mem} (hm : MemFlagsOnlyAt descAddrs m1 m2)
-    (hm0 : MemFlagsOnlyAt descAddrs m1 m0)
-    (ws : List (Addr × BitVec 8))
-    (honly : ∀ p ∈ ws, descAddrs p.1.toNat)
-    (hflag : ∀ p ∈ ws, Conformance.FlagsOnlyByte (p.1.toNat % 8) (memFn m0 p.1) p.2) :
-    MemFlagsOnlyAt descAddrs m1
-      (ws.foldl (fun m p => m.insert p.1.toNat p.2) m2) := by
-  induction ws generalizing m2 with
-  | nil => exact hm
-  | cons p ws ih =>
-    have hp_desc := honly p (List.mem_cons_self ..)
-    have hp_flag := hflag p (List.mem_cons_self ..)
-    have hm' : MemFlagsOnlyAt descAddrs m1 (m2.insert p.1.toNat p.2) := by
-      constructor
-      · intro a ha
-        have hne : a ≠ p.1.toNat := fun heq => ha (heq ▸ hp_desc)
-        simp [Std.ExtHashMap.getElem?_insert, beq_iff_eq, Ne.symm hne]
-        exact hm.1 a ha
-      · intro a ha
-        by_cases heq : a = p.1.toNat
-        · subst heq
-          rcases hm0.2 p.1.toNat hp_desc with ⟨b1, b0, hb1, hb0, h10⟩
-          have hmf : memFn m0 p.1 = b0 := by
-            unfold memFn
-            rw [Std.ExtHashMap.getD_eq_getD_getElem?, Std.ExtHashMap.get?_eq_getElem?] at *
-            simp [hb0]
-          rw [hmf] at hp_flag
-          exact ⟨b1, p.2, hb1, by simp, flagsOnlyByte_trans h10 hp_flag⟩
-        · simpa [Std.ExtHashMap.getElem?_insert, beq_iff_eq, Ne.symm heq] using hm.2 a ha
-    exact ih hm' (fun q hq => honly q (List.mem_cons_of_mem p hq))
-      (fun q hq => hflag q (List.mem_cons_of_mem p hq))
-
-/-- Inside `inWindow i`, an atomic `.env` step satisfying `EnvDescFlagsOnly` whose writes target
-`descAddrs` preserves `MemFlagsOnlyAt descAddrs` from `memAt R i` to `memAt R (i + 1)`.
-Uses `EnvDescFlagsOnly` strictly inside `inWindow` (reviewer-2 MED-1). -/
-theorem memFlagsOnlyAt_envStep_of_envDescFlagsOnly {R : RunTrace}
-    {endMem : Conformance.HwTrace → Addr → BitVec 8}
-    {inWindow : Nat → Prop} {descAddrs : Nat → Prop}
-    {i : Nat} {ws : List (Addr × BitVec 8)}
-    (hwin : inWindow i)
-    (hst : R.steps[i]? = some (.atomic .env ws))
-    (henv : Conformance.EnvDescFlagsOnly endMem inWindow (fun a => descAddrs a.toNat) R.toIface)
-    (hmemEq : Conformance.memAt endMem R.toIface i = memFn (memAt R i))
-    (honly : ∀ p ∈ ws, descAddrs p.1.toNat)
-    {m1 : Mem} (hm : MemFlagsOnlyAt descAddrs m1 (memAt R i)) :
-    MemFlagsOnlyAt descAddrs m1 (memAt R (i + 1)) := by
-  have hstI : R.toIface.steps[i]? = some (.atomic .env ws) := by
-    simp [IsaWitness.Std.MemModel.Bridge.RunTrace.toIface, hst, IsaWitness.Std.MemModel.Bridge.RunStep.toIface, IsaWitness.Std.MemModel.Bridge.RunAgent.toIface]
-  have hflag : ∀ p ∈ ws, Conformance.FlagsOnlyByte (p.1.toNat % 8) (memFn (memAt R i) p.1) p.2 := by
-    intro p hp
-    have h1 := henv i ws hwin hstI p hp (honly p hp)
-    rw [hmemEq] at h1
-    exact h1
-  rw [memAt_succ R i (.atomic .env ws) hst]
-  change MemFlagsOnlyAt descAddrs m1 (replayWrites (atomicLog ws) (memAt R i))
-  rw [replayWrites_atomicLog_eq]
-  exact memFlagsOnlyAt_foldl_desc hm hm ws honly hflag
 
 end
 end CertiFFI.Card.Rules.Std.MemModel.Bridge

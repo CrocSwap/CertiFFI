@@ -2,8 +2,8 @@
 module
 public import CertiFFI.Card.Rules.Release.Export.CardFetchOkDefs
 public import CertiFFI.Card.Rules.Release.Export.CardExit
-public import CertiFFI.Card.Execution.Release.Export.ActualFetch
-public import CertiFFI.Card.Execution.Release.Export.FetchFaultAt
+public import IsaWitness.Release.Export.ActualFetch
+public import IsaWitness.Release.Export.FetchFaultAt
 public import IsaWitness.Cycle.Export.S3
 /-!
 # IsaWitness.Release.Export.CardFetchOk
@@ -16,7 +16,7 @@ its four bytes), and the actual `__FetchInstr` at the cycle start returns it.
 -/
 
 @[expose] public section
-open CertiFFI.Card.Execution.Release.Export.FetchFaultAt
+open IsaWitness.Release.Export.FetchFaultAt
 set_option autoImplicit false
 
 namespace CertiFFI.Card.Rules.Release.Export.CardFetchOk
@@ -24,7 +24,7 @@ open IsaWitness.ModelIface.Model
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof IsaWitness.Std.Release
 open IsaWitness.Std.UserView IsaWitness.Std.Exception IsaWitness.ModelIface.Arch.S3Fetch
 open IsaWitness.Cycle.Proof.S3V2 IsaWitness.Cycle.Proof.User.Entry
-open CertiFFI.Card.Execution.Release.Export.ActualEntry CertiFFI.Card.Execution.Release.Export.FetchFaultAt
+open IsaWitness.Release.Export.ActualEntry IsaWitness.Release.Export.FetchFaultAt
 
 private theorem ne0 {t : State} {el : BitVec 2} (h : el = 1#2 ∨ el = 2#2 ∨ el = 3#2)
     (ht : t.regs.PSTATE.EL = el) : t.regs.PSTATE.EL ≠ 0#2 := by
@@ -140,7 +140,7 @@ theorem allOk_of_el0
     have noExec : ∀ sF sX drawn w, ¬ ReachExec u sF sX drawn w := by
       rintro sF sX drawn w ⟨s4, hRF, hF, -⟩
       obtain ⟨_, hbad, -⟩ :=
-        CertiFFI.Card.Execution.Release.Export.FetchFaultAt.fetchFault_at H hRF hal hall
+        IsaWitness.Release.Export.FetchFaultAt.fetchFault_at H hRF hal hall
       rw [hbad] at hF; cases hF
     obtain ⟨-, t, hrun', -, hexc, -⟩ :=
       IsaWitness.Export.S3.s3Classified (IsaWitness.Forms.Export.Inventory.canon I hI) real inv u c

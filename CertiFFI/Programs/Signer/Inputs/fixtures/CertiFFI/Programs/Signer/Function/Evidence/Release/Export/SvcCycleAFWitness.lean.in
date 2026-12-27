@@ -4,7 +4,7 @@ public import CertiFFI.Card.Rules.Release.Export.FetchUpdateView
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.SvcVarAF
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.IscStoreArmAF
 public import CertiFFI.Card.Rules.Release.Export.CardProgress
-public import CertiFFI.Card.Execution.Release.Export.SveObserver
+public import CertiFFI.Card.Rules.Release.Export.SveV1.V.Cycle
 public import CertiFFI.Card.Bridge.ModelIface.Step.Export.UserSvc
 public import CertiFFI.Card.Bridge.ModelIface.Step.Export.UserSyncEnd
 public import CertiFFI.Card.Bridge.ModelIface.Arch.Export.ReceiptTransport
@@ -251,7 +251,7 @@ theorem svcCycle_af_witness (real : Type) [SailReal real] [SailReal.Laws real] :
     have installed := CertiFFI.Card.Rules.Release.Export.CodeFetchView.fetchWord_of_code codeSvcAF
     rw [hwSvc] at installed
     have aligned : stSvcAF.regs._PC.toNat % 4 = 0 := by rw [hpc]; rfl
-    have obs := (CertiFFI.Card.Execution.Std.SveV1.observedView FH draw poll aligned).mpr installed
+    have obs := (IsaWitness.Std.SveV1.observedView FH draw poll aligned).mpr installed
     unfold Boundary.cycleSvcWord
     rw [obs]; intro h; cases h
   have hcs : CfgScope stSvcAF := by

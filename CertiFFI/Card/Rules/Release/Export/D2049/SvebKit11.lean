@@ -19,7 +19,7 @@ PC `0x20004` keeps bit 55, and its fetch walk reads backed, non-MMIO descriptors
 `W11.st`); the configuration's output size is below 56 bits (decided).
 -/
 @[expose] public noncomputable section
-open CertiFFI.Card.Execution.Proof.Syndrome
+open IsaWitness.Release.Export.Proof.Syndrome
 open CertiFFI.Card.Rules.Release.Export.CanonDraws
 open CertiFFI.Card.Rules.Release.Export.CardW11
 open CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPL
@@ -154,7 +154,7 @@ theorem w_hcfg_next :
   · rw [htpc, hst]; decide +kernel
   · intro a h i hi
     have hc4 : cfgAt st (st.regs._PC + 4#64) = some c := hpc4.trans hc
-    rw [htpc, CertiFFI.Card.Execution.Proof.Syndrome.memOf_eq_of_mem htm,
+    rw [htpc, IsaWitness.Release.Export.Proof.Syndrome.memOf_eq_of_mem htm,
       (IsaWitness.Std.Cycle.Proof.S3V2Surge.takenInv_translate' hTI hc4 _).1] at h
     obtain ⟨l, hl, h1, h2, h3⟩ := IsaWitness.ModelIface.Arch.L3A.Chain.chain_reads
       (layout _ c hc4) _ _ a h

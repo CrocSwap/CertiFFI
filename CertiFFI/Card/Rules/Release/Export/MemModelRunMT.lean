@@ -2,6 +2,7 @@
 module
 public import CertiFFI.Card.Rules.Release.Export.MemModelRunB
 public import CertiFFI.Card.Rules.Std.MemModel.Bridge.Export.Concurrency
+open IsaWitness.Std.MemModel.Bridge (crossAgentForward_of_blocks memFn_replayWrites_atomicLog run_userCycleSCRun_at_memAt_MT)
 open IsaWitness.Release.Export.MemModelRunB (SailRunB atomicAgentToBridge)
 open IsaWitness.Release.Export.MemModelRunB.SailStepB (atomic cycle)
 public section
@@ -33,7 +34,7 @@ open CertiFFI.Card.Rules.Release.Export.MemModelRunB
 
 /-- Executed N-thread generic runs of an executed-run predicate over (`SailRunB`, thread map). -/
 @[expose] def RunOfMT (ExecutesRun : SailRunB → (Nat → Nat) → Prop)
-    (R' : Conformance.HwRunTraceMT) : Prop :=
+    (R' : IsaWitness.Std.MemModel.Conformance.HwRunTraceMT) : Prop :=
   ∃ R thr, ExecutesRun R thr ∧ R' = ⟨R.toIface, thr⟩
 
 /-- Executed generic runs (threads forgotten), for the OS/environment atomicity obligation. -/
@@ -47,9 +48,9 @@ theorem seqRunMemB_of_crossAgentForward {real : Type} [Sail.SailReal real] (v : 
     (ExecutesRun : SailRunB → (Nat → Nat) → Prop)
     (StepOK : IsaWitness.Std.MemModel.Conformance.HwRunTrace → Nat → Prop)
     (hex : ∀ R thr, ExecutesRun R thr →
-      ∃ ex : CandidateExec (Conformance.RunEv R.toBridge.toIface),
-        Conformance.RealizesRunMT v R.toBridge.toIface thr ex ∧ Cat.Consistent v ex ∧
-          Conformance.CrossAgentForward R.toBridge.toIface thr ex)
+      ∃ ex : CandidateExec (IsaWitness.Std.MemModel.Conformance.RunEv R.toBridge.toIface),
+        IsaWitness.Std.MemModel.Conformance.RealizesRunMT v R.toBridge.toIface thr ex ∧ Cat.Consistent v ex ∧
+          IsaWitness.Std.MemModel.Conformance.CrossAgentForward R.toBridge.toIface thr ex)
     (hlog : ∀ R thr, ExecutesRun R thr → ∀ (i : Nat) x s0 m',
       R.steps[i]? = some (IsaWitness.Release.Export.MemModelRunB.SailStepB.cycle x s0 m') →
       newEvents {s0 with mem := m'}
@@ -64,7 +65,7 @@ theorem seqRunMemB_of_crossAgentForward {real : Type} [Sail.SailReal real] (v : 
       ∀ e ∈ x.log, Thread.Covered Thread.armCls e)
     (hrange : ∀ R thr, ExecutesRun R thr → ∀ (i : Nat) x s0 m',
       R.steps[i]? = some (IsaWitness.Release.Export.MemModelRunB.SailStepB.cycle x s0 m') → ∀ e ∈ x.log, Thread.InRange e)
-    (hos : Conformance.OSAtomicObligation (RunOfMTRun ExecutesRun) StepOK) :
+    (hos : IsaWitness.Std.MemModel.Conformance.OSAtomicObligation (RunOfMTRun ExecutesRun) StepOK) :
     ∀ R thr, ExecutesRun R thr → SeqRunMemB (real := real) StepOK R := by
   intro R thr hR i st hst
   obtain ⟨ex, hr, hc, hfwd⟩ := hex R thr hR
@@ -109,8 +110,8 @@ theorem seqRunMemB_of_crossAgentForward {real : Type} [Sail.SailReal real] (v : 
       simp [IsaWitness.Release.Export.MemModelRunB.SailRunB.toIface, IsaWitness.Std.MemModel.Bridge.RunTrace.toIface, IsaWitness.Release.Export.MemModelRunB.SailRunB.toBridge, hst, IsaWitness.Release.Export.MemModelRunB.SailStepB.toBridge,
         IsaWitness.Std.MemModel.Bridge.RunStep.toIface, hwho]
     refine ⟨?_, hos _ ⟨R, thr, hR, rfl⟩ i who ws hstepI⟩
-    rw [Bridge.memAt_succ R.toBridge i _ hstB]
-    exact memFn_replayWrites_atomicLog ws (Bridge.memAt R.toBridge i)
+    rw [IsaWitness.Std.MemModel.Bridge.memAt_succ R.toBridge i _ hstB]
+    exact memFn_replayWrites_atomicLog ws (IsaWitness.Std.MemModel.Bridge.memAt R.toBridge i)
 
 /-- `j` is the next cycle step of user thread `thr i` after cycle step `i`. -/
 @[expose] def NextThreadCycle (R : SailRunB) (thr : Nat → Nat) (i j : Nat) : Prop :=
@@ -146,7 +147,7 @@ claim is `MemModelConcurrency.seqAArch64_memory_of_run_weak`. -/
 theorem seqAArch64_memory_of_run_MT {real : Type} [Sail.SailReal real] (C : ChipMemConfig)
     (ExecutesRun : SailRunB → (Nat → Nat) → Prop)
     (StepOK : IsaWitness.Std.MemModel.Conformance.HwRunTrace → Nat → Prop)
-    (hC2 : Conformance.ConformsRunMTB C (RunOfMT ExecutesRun))
+    (hC2 : IsaWitness.Std.MemModel.Conformance.ConformsRunMTB C (RunOfMT ExecutesRun))
     (hlog : ∀ R thr, ExecutesRun R thr → ∀ (i : Nat) x s0 m',
       R.steps[i]? = some (IsaWitness.Release.Export.MemModelRunB.SailStepB.cycle x s0 m') →
       newEvents {s0 with mem := m'}
@@ -161,7 +162,7 @@ theorem seqAArch64_memory_of_run_MT {real : Type} [Sail.SailReal real] (C : Chip
       ∀ e ∈ x.log, Thread.Covered Thread.armCls e)
     (hrange : ∀ R thr, ExecutesRun R thr → ∀ (i : Nat) x s0 m',
       R.steps[i]? = some (IsaWitness.Release.Export.MemModelRunB.SailStepB.cycle x s0 m') → ∀ e ∈ x.log, Thread.InRange e)
-    (hos : Conformance.OSAtomicObligation (RunOfMTRun ExecutesRun) StepOK) :
+    (hos : IsaWitness.Std.MemModel.Conformance.OSAtomicObligation (RunOfMTRun ExecutesRun) StepOK) :
     ∀ R thr, ExecutesRun R thr → SeqRunMemB (real := real) StepOK R := by
   refine seqRunMemB_of_crossAgentForward C.variant ExecutesRun StepOK ?_ hlog hobs hside hcov
     hrange hos

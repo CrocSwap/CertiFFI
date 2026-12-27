@@ -5,6 +5,9 @@ public import IsaWitness.Std.MemModel.Export.InstructionData.Cat.AArch64
 /-!
 # Thin Foundational Interface for the Seqlock Reader (Lane CO, stage C3 consumer)
 
+This file stays in CertiFFI although it names only the Arm model: it describes how a program reads
+data over a whole run, not a fact about one step of the processor.
+
 Definitions ONLY (zero proofs, zero tactics, chip-agnostic per D1629; Rule 7).
 
 Cat-level vocabulary for reader-side seqlock consistency (vDSO `clock_gettime` snapshot of the

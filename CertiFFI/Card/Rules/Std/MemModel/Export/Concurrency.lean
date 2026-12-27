@@ -2,7 +2,7 @@
 module
 public import CertiFFI.Card.Rules.Std.MemModel.Interface.RunMTX
 public import CertiFFI.Card.Rules.Std.MemModel.Interface.Seqlock
-public import CertiFFI.Card.Rules.Std.MemModel.Atomic
+public import IsaWitness.Release.Export.MemModelAtomic
 public import CertiFFI.Card.Rules.Std.MemModel.SeqlockReader
 public import IsaWitness.Std.MemModel.Export.InstructionFacts.OrderConsistent
 public section

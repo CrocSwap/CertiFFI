@@ -6,9 +6,7 @@ public import IsaWitness.ModelIface.Step.Export.CT.Event
 public noncomputable section
 open CertiFFI.Card.Rules.Release.CT.Entry
 open CertiFFI.Card.Rules.Release.CT.Layout
-open CertiFFI.Card.Rules.Release.CT.Normal
 open CertiFFI.Card.Rules.Release.CT.Tick
-open CertiFFI.Card.Rules.Release.CT.V1
 open IsaWitness.ModelIface.Model IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.CT
 namespace CertiFFI.Card.Rules.Release.CT
 set_option autoImplicit false

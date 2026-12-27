@@ -158,7 +158,7 @@ theorem At.again {P : VA → Prop} {e s t : State} {k : LinuxK} {pc : BitVec 64}
   obtain ⟨b0, b1, b2, b3, word, code⟩ := h.ready.code
   have code' : CodeAtPC (seeReset t) pc b0 b1 b2 b3 := by
     simpa only [CodeAtPC, bytes, fetches] using code
-  have back : ∀ i < 4, Step.FetchBacked (seeReset t) (pc + BitVec.ofNat 64 i) :=
+  have back : ∀ i < 4, IsaWitness.Release.Export.CodeFetchView.FetchBacked (seeReset t) (pc + BitVec.ofNat 64 i) :=
     fun i hi => Step.FetchBacked.hop hop (h.ready.backed i hi)
   obtain ⟨sc, emu⟩ := scope_agree ag B.hK
   have ce : CycleExecReady (seeReset t) :=

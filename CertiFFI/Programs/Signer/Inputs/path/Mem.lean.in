@@ -15,7 +15,7 @@ open Sail ArmFull ArmFull.Functions
 open IsaWitness.Std.Cycle.Proof
 open IsaWitness.Forms.Impl
 open IsaWitness.Release.Export.CodeFetchView
-open CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step
+open CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step IsaWitness.Release.Export.CodeFetchView
 set_option maxRecDepth 20000
 set_option maxHeartbeats 4000000
 set_option autoImplicit false

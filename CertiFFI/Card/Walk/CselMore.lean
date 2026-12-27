@@ -3,6 +3,7 @@ module
 public import CertiFFI.Card.Walk.Csel
 
 /-! `CSINV` and `CSNEG` as walker steps (the twins of `Csel.csel` and `Csel.csinc`). -/
+open IsaWitness.Release.Export.Walk (Ready)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Walk
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.UserView IsaWitness.ModelIface.Model

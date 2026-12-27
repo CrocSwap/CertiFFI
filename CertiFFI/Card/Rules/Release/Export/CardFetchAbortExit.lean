@@ -6,7 +6,7 @@ public import CertiFFI.Card.Rules.Release.Export.CardFetchAbort
 public import IsaWitness.ModelIface.Arch.Export.EntryIesbObserved
 public import IsaWitness.ModelIface.Arch.Export.InstructionFacts.Exception.Internal.S3InterruptMain
 public import IsaWitness.ModelIface.Arch.Export.InstructionFacts.Exception.Internal.VectorBits81
-public import CertiFFI.Card.Execution.Release.Export.SveEsr
+public import IsaWitness.Release.Export.SveEsr
 public import IsaWitness.ModelIface.Step.Export.UserFaultConfig
 public import IsaWitness.ModelIface.Step.Export.C2
 public import IsaWitness.ModelIface.Step.Interface.UserEndFrame
@@ -28,7 +28,7 @@ vector slot, offset `0`), and `HCR_EL2` is the cycle start's. From the observed 
 
 @[expose] public noncomputable section
 
-open CertiFFI.Card.Execution.Release.Export.FetchFaultAt
+open IsaWitness.Release.Export.FetchFaultAt
 open CertiFFI.Card.Rules.Release.Export.CardFetchAbort
 open IsaWitness.Release.Export.SvcCycle
 set_option autoImplicit false
@@ -194,7 +194,7 @@ theorem el_ne0_fetchAbort_exit_poll [IsaWitness.ModelIface.Step.StepFacts]
     with hirq | ⟨s4, tE, drawn, hRF, hF, hout, hend, hproj, -⟩
   · exact .inl hirq
   obtain ⟨tE', hF', -, hpost, entry, el, rec, hrest, ctx, quiet, htake, hlv, htgt⟩ :=
-    CertiFFI.Card.Execution.Release.Export.FetchFaultAt.fetchFault_at H hRF hal hall
+    IsaWitness.Release.Export.FetchFaultAt.fetchFault_at H hRF hal hall
   rw [hF] at hF'
   have htE : tE' = tE := by injection hF' with _ h; exact h.symm
   subst htE

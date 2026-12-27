@@ -10,6 +10,7 @@ public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.CycleHop
 public import CertiFFI.Card.Rules.Release.Export.LineCert.LdpStp
 public import CertiFFI.Card.Rules.Release.Export.LineCert.Rebuild
 
+open IsaWitness.Release.Export.Walk (Ready)
 open IsaWitness.Release.Export.SvebM1b (canon_eq_full site_view)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Walk
@@ -131,7 +132,7 @@ theorem loadReg {s : State} {pc : BitVec 64} {w : BitVec 32}
     exact hv
   have arm := armLoadR (real := Rat) I₀ rfl fullInventory hS4 (fun _ _ h => h)
     H w D hdata hcf Dp see ks ks' hc x hx dsz regsz sg Rn Rt Rm ext sh hD hRn site
-  obtain ⟨t, cyc⟩ := r.progress g.nr arm
+  obtain ⟨t, cyc⟩ := CertiFFI.Card.Walk.Ready.progress r g.nr arm
   obtain ⟨_, h1, h2⟩ := Step.cycle_hops B g.av cyc
   have hcfg : ∀ q, cfgAt t q = cfgAt (seeReset s) q := by
     intro q

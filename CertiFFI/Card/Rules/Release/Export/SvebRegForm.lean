@@ -16,6 +16,7 @@ register function `W`. When the form does not raise for the given fields and the
 check does not fire, the run ends normally with registers `W (SEE.set see r)`.
 -/
 
+open IsaWitness.Release.Export.SvebM1b (BtiShape)
 open IsaWitness.Release.Export.SvebM1b (bumps_run)
 @[expose] public section
 namespace CertiFFI.Card.Rules.Release.Export.SvebM1b

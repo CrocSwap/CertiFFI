@@ -10,7 +10,7 @@ public section
 namespace CertiFFI.Programs.Signer.Function.Card.LessThanBit.EntryTransfer
 open IsaWitness.Std IsaWitness.Std.Translate IsaWitness.Std.UserView.Abi
 open OSWitness.Machine OSWitness.Contract
-open CertiFFI.Card.Rules.Std.UserView.Abi CertiFFI.Card.OS.Standard
+open IsaWitness.Std.UserView.Abi CertiFFI.Card.OS.Standard
 set_option autoImplicit false
 
 /-- B2 at the actual entry index. The ABI entry already checks execution

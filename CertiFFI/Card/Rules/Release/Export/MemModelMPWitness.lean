@@ -2,6 +2,7 @@
 module
 public import CertiFFI.Card.Rules.Release.Export.MemModelMPWitnessDefs
 public import CertiFFI.Card.Rules.Release.Export.MemModelConcurrency
+open IsaWitness.Std.MemModel.Conformance.RunEv (init step)
 @[expose] public section
 /-!
 # Witness for global DRF-SC and the boundary consumer (Lane CO, D2049 W2/W3)
@@ -36,13 +37,13 @@ open CertiFFI.Card.Rules.Std.MemModel.Bridge
 open IsaWitness.Std.MemModel.Bridge.RunStep
 open IsaWitness.Std.MemModel.Bridge.RunTrace
 open CertiFFI.Card.Rules.Std.MemModel.Conformance
-open CertiFFI.Card.Rules.Std.MemModel.Conformance.RunEv
+open IsaWitness.Std.MemModel.Conformance.RunEv
 namespace CertiFFI.Card.Rules.Release.Export.MemModelMPWitness
 set_option autoImplicit false
 open IsaWitness.Std.MemModel IsaWitness.Std.MemModel.Bridge IsaWitness.Std.MemModel.Bridge.Thread
 open Sail Sail.ConcurrencyInterfaceV1
 
-theorem ev_cases (e : Conformance.RunEv T) :
+theorem ev_cases (e : IsaWitness.Std.MemModel.Conformance.RunEv T) :
     (∃ a, e = .init a) ∨ e = ev0 ∨ e = ev1 ∨ e = ev2 ∨ e = ev3 := by
   rcases e with a | ⟨⟨k, hk⟩, e⟩
   · exact .inl ⟨a, rfl⟩
@@ -56,11 +57,11 @@ theorem ev_cases (e : Conformance.RunEv T) :
     | 3, _, ⟨.inl ⟨0, _⟩, _⟩ => exact .inr (.inr (.inr (.inr rfl)))
     | 3, _, ⟨.inr a, h⟩ => simp [Bridge.toIface, toExec, evOf] at h
 
-theorem loc_ev (e : Conformance.RunEv T) :
+theorem loc_ev (e : IsaWitness.Std.MemModel.Conformance.RunEv T) :
     (ex.ev e).loc = some (locOf' e) ∧ (ex.ev e).size = 1 := by
   rcases ev_cases e with ⟨_, rfl⟩ | rfl | rfl | rfl | rfl <;> exact ⟨rfl, rfl⟩
 
-theorem locRel_iff (v : Variant) (a b : Conformance.RunEv T) :
+theorem locRel_iff (v : Variant) (a b : IsaWitness.Std.MemModel.Conformance.RunEv T) :
     ex.locRel v a b ↔ locOf' a = locOf' b := by
   have ha := loc_ev a; have hb := loc_ev b
   unfold CandidateExec.locRel
@@ -71,13 +72,13 @@ theorem locRel_iff (v : Variant) (a b : Conformance.RunEv T) :
     · intro h; rw [h]; omega
   · simp only [Event.sameExactLoc, ha.1, hb.1, beq_iff_eq]
 
-theorem key_rank (a b : Conformance.RunEv T) (p q : Nat × Nat) (hp : key a = some p)
+theorem key_rank (a b : IsaWitness.Std.MemModel.Conformance.RunEv T) (p q : Nat × Nat) (hp : key a = some p)
     (hq : key b = some q) (h : p.1 < q.1) : rank a < rank b := by
   rcases ev_cases a with ⟨_, rfl⟩ | rfl | rfl | rfl | rfl <;>
     rcases ev_cases b with ⟨_, rfl⟩ | rfl | rfl | rfl | rfl <;> cases hp <;> cases hq <;>
     first | decide | exact absurd h (by decide)
 
-theorem rank_eq_loc (a b : Conformance.RunEv T) (h : rank a = rank b)
+theorem rank_eq_loc (a b : IsaWitness.Std.MemModel.Conformance.RunEv T) (h : rank a = rank b)
     (hl : locOf' a = locOf' b) : a = b := by
   rcases ev_cases a with ⟨_, rfl⟩ | rfl | rfl | rfl | rfl <;>
     rcases ev_cases b with ⟨_, rfl⟩ | rfl | rfl | rfl | rfl <;>
@@ -88,7 +89,7 @@ theorem rank_eq_loc (a b : Conformance.RunEv T) (h : rank a = rank b)
     | exact absurd h (Nat.ne_of_lt (Nat.succ_pos _)).symm
     | exact absurd h (by decide)
 
-theorem po_ord (a b : Conformance.RunEv T) (h : ex.po a b) : ord a b := by
+theorem po_ord (a b : IsaWitness.Std.MemModel.Conformance.RunEv T) (h : ex.po a b) : ord a b := by
   rcases ev_cases a with ⟨_, rfl⟩ | rfl | rfl | rfl | rfl <;>
     rcases ev_cases b with ⟨_, rfl⟩ | rfl | rfl | rfl | rfl <;>
     first
@@ -114,7 +115,7 @@ theorem iico_empty : EmptyRel ex.iicoData ∧ EmptyRel ex.iicoCtrl ∧ EmptyRel 
   · rcases ev_cases a with ⟨_, rfl⟩ | rfl | rfl | rfl | rfl <;>
       rcases ev_cases b with ⟨_, rfl⟩ | rfl | rfl | rfl | rfl <;> exact False.elim h
 
-theorem lift_same (a b : Conformance.RunEv T) (h : ex.sm a b) : rank a = rank b := by
+theorem lift_same (a b : IsaWitness.Std.MemModel.Conformance.RunEv T) (h : ex.sm a b) : rank a = rank b := by
   rcases ev_cases a with ⟨_, rfl⟩ | rfl | rfl | rfl | rfl <;>
     rcases ev_cases b with ⟨_, rfl⟩ | rfl | rfl | rfl | rfl <;>
     first
@@ -123,7 +124,7 @@ theorem lift_same (a b : Conformance.RunEv T) (h : ex.sm a b) : rank a = rank b 
     | (obtain ⟨i', h1, h2⟩ := h; cases h1; cases h2)
     | (obtain ⟨i', h1, h2⟩ := h; simp_all)
 
-theorem rf_src {w r : Conformance.RunEv T} (h : ex.rf w r) :
+theorem rf_src {w r : IsaWitness.Std.MemModel.Conformance.RunEv T} (h : ex.rf w r) :
     (w = ev1 ∧ r = ev2) ∨ (w = ev0 ∧ r = ev3) := by
   obtain ⟨p, q, hp, hq, hm⟩ := h
   rcases ev_cases w with ⟨_, rfl⟩ | rfl | rfl | rfl | rfl <;>
@@ -133,25 +134,25 @@ theorem rf_src {w r : Conformance.RunEv T} (h : ex.rf w r) :
     | exact .inl ⟨rfl, rfl⟩
     | exact .inr ⟨rfl, rfl⟩
 
-theorem rf_ord (w r : Conformance.RunEv T) (h : ex.rf w r) : ord w r := by
+theorem rf_ord (w r : IsaWitness.Std.MemModel.Conformance.RunEv T) (h : ex.rf w r) : ord w r := by
   rcases rf_src h with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;> decide
 
-theorem rf_val (w r : Conformance.RunEv T) (h : ex.rf w r) : (ex.ev w).val = (ex.ev r).val := by
+theorem rf_val (w r : IsaWitness.Std.MemModel.Conformance.RunEv T) (h : ex.rf w r) : (ex.ev w).val = (ex.ev r).val := by
   rcases rf_src h with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;> rfl
 
-theorem rf_total (r : Conformance.RunEv T) (h : ex.R r) : ∃ w, ex.rf w r := by
+theorem rf_total (r : IsaWitness.Std.MemModel.Conformance.RunEv T) (h : ex.R r) : ∃ w, ex.rf w r := by
   rcases ev_cases r with ⟨_, rfl⟩ | rfl | rfl | rfl | rfl
   all_goals first
     | exact (Bool.false_ne_true h).elim
     | exact ⟨ev1, ⟨_, _, rfl, rfl, by decide⟩⟩
     | exact ⟨ev0, ⟨_, _, rfl, rfl, by decide⟩⟩
 
-theorem co_tid (a b : Conformance.RunEv T) (h : ex.co a b) : (ex.ev b).tid.isSome = true := by
+theorem co_tid (a b : IsaWitness.Std.MemModel.Conformance.RunEv T) (h : ex.co a b) : (ex.ev b).tid.isSome = true := by
   rcases ev_cases b with ⟨_, rfl⟩ | rfl | rfl | rfl | rfl
   · exact absurd h.2.2.2 (Nat.not_lt_zero _)
   all_goals rfl
 
-theorem fr_ord (r w : Conformance.RunEv T) (h : ex.fr r w) : ord r w := by
+theorem fr_ord (r w : IsaWitness.Std.MemModel.Conformance.RunEv T) (h : ex.fr r w) : ord r w := by
   obtain ⟨w0, hrf, hco⟩ := h
   rcases rf_src hrf with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;>
     rcases ev_cases w with ⟨_, rfl⟩ | rfl | rfl | rfl | rfl <;>
@@ -184,7 +185,7 @@ theorem wellFormed (v : Variant) : ex.WellFormed v where
     · exact .inr ⟨hw2, hw1, hl.symm, h⟩
   rmw_type := fun r w h => (rmw_empty r w h).elim
 
-theorem realizes (v : Variant) : Conformance.RealizesRunMT v T thr ex :=
+theorem realizes (v : Variant) : IsaWitness.Std.MemModel.Conformance.RealizesRunMT v T thr ex :=
   ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rf_val, rf_total, co_tid, wellFormed v⟩
 
 private def gord (v : Variant) : OrderConsistent.GlobalOrd v ex where
@@ -208,7 +209,7 @@ private def gord (v : Variant) : OrderConsistent.GlobalOrd v ex where
 theorem consistent (v : Variant) : Cat.Consistent v ex :=
   OrderConsistent.consistent_of_order (gord v) (OrderConsistent.atomicAxiom_of_rmw_empty rmw_empty)
 
-theorem trans_ord {r : Rel (Conformance.RunEv T)} (h : Included r ord) :
+theorem trans_ord {r : Rel (IsaWitness.Std.MemModel.Conformance.RunEv T)} (h : Included r ord) :
     Included (rPlus r) ord := by
   intro a b hab
   induction hab with
@@ -216,9 +217,9 @@ theorem trans_ord {r : Rel (Conformance.RunEv T)} (h : Included r ord) :
   | tail _ hs ih => exact Nat.lt_trans ih (h _ _ hs)
 
 /-- W3: the run's step order is a sequential interleaving (`BlocksAtBoundariesMT`). -/
-theorem blocks (v : Variant) : Conformance.BlocksAtBoundariesMT v T thr ex := by
+theorem blocks (v : Variant) : IsaWitness.Std.MemModel.Conformance.BlocksAtBoundariesMT v T thr ex := by
   intro a h
-  have hsub : Included (rUnion (Cat.ob v ex) (Conformance.boundaryOrderMT T thr)) ord := by
+  have hsub : Included (rUnion (Cat.ob v ex) (IsaWitness.Std.MemModel.Conformance.boundaryOrderMT T thr)) ord := by
     intro x y hxy
     rcases hxy with hob | hab
     · exact OrderConsistent.ob_sub (gord v) x y hob
@@ -230,7 +231,7 @@ theorem blocks (v : Variant) : Conformance.BlocksAtBoundariesMT v T thr ex := by
         | step i2 e2 => exact key_rank _ _ _ _ rfl rfl hab.1
   exact Nat.lt_irrefl _ (trans_ord hsub a a h)
 
-theorem sameLoc_loc (v : Variant) {a b : Conformance.RunEv T} (h : Cat.sameLoc v ex a b) :
+theorem sameLoc_loc (v : Variant) {a b : IsaWitness.Std.MemModel.Conformance.RunEv T} (h : Cat.sameLoc v ex a b) :
     locOf' a = locOf' b := by
   rcases h with ⟨y, ⟨x, ⟨rfl, -⟩, hl⟩, ⟨rfl, -⟩⟩ | ⟨y, ⟨x, ⟨rfl, ⟨ht, -⟩⟩, -⟩, -⟩
   · exact (locRel_iff v _ _).1 hl
@@ -266,7 +267,7 @@ theorem drf (v : Variant) : DRFSC.DataRaceFree v ex := by
 
 /-- **W2**: every hypothesis of `drf_sc_run` holds for the witness run, for every variant. -/
 theorem witness_drf (v : Variant) :
-    Conformance.RealizesRunMT v T thr ex ∧ Cat.Consistent v ex ∧ DRFSC.DataRaceFree v ex :=
+    IsaWitness.Std.MemModel.Conformance.RealizesRunMT v T thr ex ∧ Cat.Consistent v ex ∧ DRFSC.DataRaceFree v ex :=
   ⟨realizes v, consistent v, drf v⟩
 
 /-- `drf_sc_run` applied. -/
@@ -275,12 +276,12 @@ theorem witness_sc (v : Variant) : DRFSC.SequentiallyConsistent ex :=
 
 /-- **W3**: every hypothesis of `crossAgentForward_of_blocks` holds, for every variant. -/
 theorem witness_blocks (v : Variant) :
-    Conformance.RealizesRunMT v T thr ex ∧ Conformance.BlocksAtBoundariesMT v T thr ex :=
+    IsaWitness.Std.MemModel.Conformance.RealizesRunMT v T thr ex ∧ IsaWitness.Std.MemModel.Conformance.BlocksAtBoundariesMT v T thr ex :=
   ⟨realizes v, blocks v⟩
 
 /-- `crossAgentForward_of_blocks` applied. -/
-theorem witness_crossAgentForward (v : Variant) : Conformance.CrossAgentForward T thr ex :=
-  Bridge.crossAgentForward_of_blocks (v := v) (realizes v) (blocks v)
+theorem witness_crossAgentForward (v : Variant) : IsaWitness.Std.MemModel.Conformance.CrossAgentForward T thr ex :=
+  IsaWitness.Std.MemModel.Bridge.crossAgentForward_of_blocks (v := v) (realizes v) (blocks v)
 
 /-- The instance's content: the data read reads the data write. -/
 theorem mp_sees_data : ex.rf ev0 ev3 := ⟨_, _, rfl, rfl, by decide⟩

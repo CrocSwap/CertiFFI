@@ -324,7 +324,7 @@ theorem sysPoke {s t : State} {base pa pb : BitVec 64} (sys : CardEntryS base pa
     rw [regs]
   have F : CertiFFI.Card.Entry.Facts (seeReset s) :=
     ⟨sys.host, sys.chip, sys.os, sys.run, sys.cfgScope, sys.emu, sys.user, sys.cfg0⟩
-  have back : Step.FetchBacked (seeReset t) (seeReset s).regs._PC := by
+  have back : IsaWitness.Release.Export.CodeFetchView.FetchBacked (seeReset t) (seeReset s).regs._PC := by
     intro c hc
     have hc' : cfgAt (seeReset s) (seeReset s).regs._PC = some c := (hop.2 _).symm.trans hc
     apply hop.fetchReads hc'

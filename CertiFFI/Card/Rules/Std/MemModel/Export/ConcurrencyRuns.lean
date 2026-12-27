@@ -2,7 +2,7 @@
 module
 public import CertiFFI.Card.Rules.Std.MemModel.SeqlockRun
 public import IsaWitness.Std.MemModel.Export.InstructionData.CatEmbed
-public import CertiFFI.Card.Rules.Std.MemModel.RunMTBarRestrict
+public import IsaWitness.Release.Export.MemModelRunMTBarRestrict
 public section
 /-!
 # Memory-model export: concurrency on runs with barrier events (Lane CO)

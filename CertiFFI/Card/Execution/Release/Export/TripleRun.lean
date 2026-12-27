@@ -1,6 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Card.Execution.Release.Export.TripleRunDefs
+public import IsaWitness.Release.Export.TripleRun
+public import IsaWitness.Release.Export.TripleRunDefs
 public import CertiFFI.Card.Execution.Assumptions.Premises
 public import CertiFFI.Card.Execution.Release.Export.TripleTop
 public import IsaWitness.Cycle.Export.InstructionFacts.Proof.User.Lanes.LaneSplitReach
@@ -26,12 +27,13 @@ import IsaWitness.ModelIface.Step.Export.S3Undef
 import IsaWitness.ModelIface.Core.Export.ModelFacts
 import IsaWitness.ModelIface.Core.Export.ModelFactsAdd
 
+open IsaWitness.Release.Export.Memory.Triple (Enabled Image body btype complete decoded ready)
 @[expose] public noncomputable section
 open IsaWitness.Release
 open CertiFFI.Card.Execution.Assumptions
 open IsaWitness.Release.Export.FormInventory
 open Sail Sail.ConcurrencyInterfaceV1 ArmFull ArmFull.Functions
-open IsaWitness.Release.Export.FormInventory CertiFFI.Card.Execution.Release.Export.Retry
+open IsaWitness.Release.Export.FormInventory IsaWitness.Release.Export.Retry
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof IsaWitness.Std.UserView
 open IsaWitness.Std.Release IsaWitness.Std.Exception IsaWitness.Cycle.Proof.User CertiFFI.Card.Execution.Proof
 open IsaWitness.Release.Instruction.Lanes CertiFFI.Card.Execution.Memory.Lanes IsaWitness.Cycle.Proof.User.Structure CertiFFI.Card.Execution.Proof.Structure
@@ -53,12 +55,6 @@ open IsaWitness.Forms.Impl.Forms.SimdStructure
 open IsaWitness.Std.Exception.SvcDecode
 variable {s f x t : State} {c : Cfg} {acc : AccessDescriptor}
     {dr : __InstrEnc × BitVec 32} {w : BitVec 32}
-
-theorem Layout.same (h : Layout s) (regs : ∀ v, cfgAt x v = cfgAt s v) (mem : x.mem = s.mem) :
-    Layout x := by
-  unfold Layout LowPage memOf at *
-  simp only [regs,mem]
-  exact h
 
 theorem run (real : Type) [SailReal real]
     (start : L1CycleStartPremises357S fullInventory fullInventory s c acc)

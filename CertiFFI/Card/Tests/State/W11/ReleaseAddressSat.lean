@@ -9,7 +9,7 @@ open CertiFFI.Card.Execution.Assumptions
 open IsaWitness.Release.Export.FormInventory
 open Sail ArmFull
 open IsaWitness.Std IsaWitness.Std.Release IsaWitness.Std.Cycle.Proof
-open IsaWitness.Release.Export.FormInventory CertiFFI.Card.Execution.Release.Export.Retry
+open IsaWitness.Release.Export.FormInventory IsaWitness.Release.Export.Retry
 open IsaWitness.Cycle.Proof.User.Translation (ReadDescDisjoint ReadPAInjOn)
 
 namespace CertiFFI.Card.Tests.State.W11

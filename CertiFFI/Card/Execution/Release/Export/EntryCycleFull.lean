@@ -6,14 +6,15 @@ public import CertiFFI.Card.Execution.Release.Export.EntryCycleClosed
 
 /-! # User Lane L1 (`#190` `EntryCycle357S`): full-inventory exact receipt guard join -/
 
+open IsaWitness.Release.Export.EntryCycleClosed (entryOffset_host_exact)
 @[expose] public noncomputable section
 open CertiFFI.Card.Execution.Assumptions
 open IsaWitness.Release.Export.FormInventory
 open Sail ArmFull ArmFull.Functions
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof IsaWitness.Std.UserView
 open IsaWitness.Std.Release IsaWitness.Std.Exception IsaWitness.Cycle.Proof.User CertiFFI.Card.Execution.Proof
-open CertiFFI.Card.Execution.Release.Export.Faults IsaWitness.Release.Export.FormInventory CertiFFI.Card.Execution.Release.Export.Retry
-open CertiFFI.Card.Execution.Release.Export.EntryCycleClosed IsaWitness.Cycle.Proof.User.Lanes CertiFFI.Card.Execution.Proof.Lanes
+open CertiFFI.Card.Execution.Release.Export.Faults IsaWitness.Release.Export.FormInventory IsaWitness.Release.Export.Retry
+open CertiFFI.Card.Execution.Release.Export.EntryCycleClosed IsaWitness.Cycle.Proof.User.Lanes
 
 namespace CertiFFI.Card.Execution.Release.Export.EntryCycleFull
 set_option autoImplicit false

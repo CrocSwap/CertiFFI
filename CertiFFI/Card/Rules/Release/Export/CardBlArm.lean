@@ -13,6 +13,7 @@ so the push branch is not taken. The run is `KitBranchRun.bl_prog_run_K`, as in
 `KitBranchFrame.bl_userV1_K`. The call itself (what the callee does) is `CallRule.callRule`'s.
 -/
 
+open IsaWitness.Release.Export.SvebM1b (BtiShape)
 open IsaWitness.Release.Export.SvebM1b (reachFetchHyp reach_regs site_mem)
 @[expose] public noncomputable section
 open CertiFFI.Card.Rules.Release.Export.CardCycle

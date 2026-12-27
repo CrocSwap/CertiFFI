@@ -1,10 +1,10 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Card.Rules.Release.Export.SveV1.P.Outcome
+public import IsaWitness.Release.Export.SveV1.P.Outcome
 public import IsaWitness.ModelIface.Step.Export.SveV1.V.Access
 public import IsaWitness.Chip.Export.SveV1.V.Entry
 public import IsaWitness.ModelIface.Decode.Export.SveV1.V.Invalid
-public import CertiFFI.Card.Execution.Release.Export.DirectExit
+public import IsaWitness.Release.Export.DirectExitFacts
 public import IsaWitness.ModelIface.Decode.Export.SveV1.P.Trap
 public import IsaWitness.ModelIface.Step.Export.InstructionFacts.Proof.SveV1.P.Entry
 import IsaWitness.ModelIface.Arch.Export.S4
@@ -13,22 +13,23 @@ import IsaWitness.ModelIface.Arch.Export.S3TakeExcSveSme
 import IsaWitness.ModelIface.Step.Export.S3DataAbort
 import IsaWitness.ModelIface.Core.Export.ModelFacts
 
+open IsaWitness.Std.SveV1 (executionFrame)
 open IsaWitness.Release.Export.Faults (availableEL2)
-open CertiFFI.Card.Rules.Std.SveV1
+open IsaWitness.Std.SveV1
 open IsaWitness.Std
 open IsaWitness.Std.SveV1
 open Sail ArmFull ArmFull.Functions
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof IsaWitness.Std.UserView
-open IsaWitness.Std.Exception IsaWitness.Std.Regime IsaWitness.Cycle.Proof.User CertiFFI.Card.Execution.Proof
+open IsaWitness.Std.Exception IsaWitness.Std.Regime IsaWitness.Cycle.Proof.User IsaWitness.Release.Export.Proof
 open IsaWitness.ModelIface.Step.Export.UserFp
 open IsaWitness.ModelIface.Arch.ArchFacts.Exception.Internal
-open IsaWitness.Cycle.Proof.User.Effects CertiFFI.Card.Execution.Proof.Effects CertiFFI.Card.Execution.Proof.Faults
-open IsaWitness.Release.Export.FormInventory CertiFFI.Card.Execution.Release.Export.Retry
+open IsaWitness.Cycle.Proof.User.Effects IsaWitness.Release.Export.Proof.Effects IsaWitness.Release.Export.Proof.Faults
+open IsaWitness.Release.Export.FormInventory IsaWitness.Release.Export.Retry
 public section
 namespace CertiFFI.Card.Rules.Std.SveV1
 open IsaWitness.Chip IsaWitness.Chip.GB10 IsaWitness.ModelIface.Model
 open IsaWitness.ModelIface.Step.SveV1
-open CertiFFI.Card.Execution.Release.Export.Faults
+open IsaWitness.Release.Export.Faults
 open IsaWitness.Std.UserView IsaWitness.Std.Cycle.Proof IsaWitness.Std.Regime
 set_option autoImplicit false
 set_option maxRecDepth 18000

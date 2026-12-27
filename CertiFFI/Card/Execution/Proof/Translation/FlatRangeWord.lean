@@ -1,10 +1,11 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Card.Execution.Assumptions.Premises
-public import CertiFFI.Card.Execution.Proof.WordFromFlat
+public import IsaWitness.Release.Export.Proof.WordFromFlat
 public import CertiFFI.Card.Execution.Proof.Translation.FlatOutsideRange
 public import CertiFFI.Card.Execution.Proof.Translation.AsyncFlatCode
 
+open IsaWitness.Release.Export.Assumptions (WordPremises357S)
 open IsaWitness.Release.Export.Assumptions (RunPremises)
 @[expose] public noncomputable section
 

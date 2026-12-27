@@ -4,11 +4,13 @@ public import CertiFFI.Card.Execution.Assumptions.Premises
 public import CertiFFI.Card.Execution.Release.Export.EntryFlagsCycle
 public import CertiFFI.Card.Execution.Release.Export.SystemOtherExit
 
+open IsaWitness.Release.Export.Faults (entryStatusChanged fullRetry)
+open IsaWitness.Release.Export.Memory.Lanes (residualOther)
 @[expose] public noncomputable section
 open CertiFFI.Card.Execution.Assumptions
 open IsaWitness.Release.Export.FormInventory
 open Sail ArmFull ArmFull.Functions
-open IsaWitness.Release.Export.FormInventory CertiFFI.Card.Execution.Release.Export.Retry
+open IsaWitness.Release.Export.FormInventory IsaWitness.Release.Export.Retry
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof IsaWitness.Std.UserView
 open IsaWitness.Std.Release IsaWitness.Std.Exception IsaWitness.Cycle.Proof.User CertiFFI.Card.Execution.Proof
 open IsaWitness.Forms.Impl.Forms
@@ -18,11 +20,11 @@ set_option maxRecDepth 8192
 set_option maxHeartbeats 1000000
 
 
-open IsaWitness.Cycle.Proof.User.Lanes CertiFFI.Card.Execution.Proof.Lanes
+open IsaWitness.Cycle.Proof.User.Lanes
 variable {real : Type} [SailReal real] [SailReal.Laws real] {inv : InventoryWitnesses}
     {s t : State} {c : Translate.Cfg} {acc : AccessDescriptor}
-open CertiFFI.Card.Execution.Release.Export.SysCensusRest
-open CertiFFI.Card.Execution.Release.Export.SystemCases IsaWitness.Release.Instruction.Lanes CertiFFI.Card.Execution.Memory.Lanes
+open IsaWitness.Release.Export.SysCensusRest
+open IsaWitness.Release.Export.SystemCases IsaWitness.Release.Instruction.Lanes CertiFFI.Card.Execution.Memory.Lanes
 theorem entryAssembly (start : L1CycleStartPremises357S fullInventory fullInventory s c acc)
     (cfg : CfgScope s) (hc : (__TopLevel (real := real) () : SailM Unit) s = .ok () t)
     (nz : t.regs.PSTATE.EL ≠ 0#2) :

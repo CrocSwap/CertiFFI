@@ -7,6 +7,8 @@ import IsaWitness.Release.Export.UserSveReached
 /-! CBZ, CBNZ, TBZ and TBNZ that keep the flags. The steps in OpStepBranch.lean forget them, although none of these instructions
 changes N, Z, C or V. gcc writes `cmp; cbnz; csel`, and there the flags are read behind the branch.
 The proof is the one of OpStepBranch.lean with one line changed: `flagsMatch_of_eq` in place of `trivial`. -/
+open IsaWitness.Release.Export.Proof (projRegs_of_execForm)
+open IsaWitness.Release.Export.SvebM1b (BtiShape)
 open IsaWitness.Release.Export.SvebM1b (canon_eq_full reachFetchHyp reach_regs run_peek run_test site_mem)
 open IsaWitness.Release.Export.Walk (AtExec)
 @[expose] public noncomputable section
@@ -229,7 +231,7 @@ private theorem testStepTimed {E : Env} (good : E.Safe) (det : CodeDet E.code)
     refine ⟨b, hb, ?_⟩
     rw [post.kept.1.2.1, he, (reach_regs hS4 H hr).2.2]
     exact r.el
-  obtain ⟨t, cyc⟩ := r.progress nr arm
+  obtain ⟨t, cyc⟩ := CertiFFI.Card.Walk.Ready.progress r nr arm
   obtain ⟨_, h1, h2⟩ := Step.cycle_hops B rg.av cyc
   have cfg : ∀ q, cfgAt t q = cfgAt (seeReset s) q := by
     intro q

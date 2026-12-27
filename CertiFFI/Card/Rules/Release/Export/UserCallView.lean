@@ -1,9 +1,9 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Card.Rules.Release.Export.UserCallViewDefs
-public import CertiFFI.Card.Rules.UserView.Interface.Abi
+public import IsaWitness.UserView.Interface.AbiImageFacts
 public import CertiFFI.Card.Rules.Release.Export.CallBlEntry
-public import CertiFFI.Card.Rules.UserView.Export.Abi
+public import IsaWitness.UserView.Export.Abi
 
 /-!
 # `Release.Export.UserCallView`: the EL0 call view of a machine state (Cards 2 Plan 2)
@@ -28,6 +28,7 @@ Laws: `pc_eq`, `lr_eq`, `sp_eq` (by definition), so `CallBlEntry.blEntryW_cycle`
 the AAPCS64 `Preserved` of the two views.
 -/
 
+open IsaWitness.Std.UserView.Abi (Preserved)
 @[expose] public noncomputable section
 open CertiFFI.Card.Rules.Release.Export.CallBlEntry
 open CertiFFI.Card.Rules.Release.Export.CallRule
@@ -37,8 +38,7 @@ open CertiFFI.Card.Rules.Std.Cycle.Call
 open CertiFFI.Card.Rules.Std.Cycle.Call.CallContractW
 open CertiFFI.Card.Rules.Std.Cycle.Call.CallView
 open CertiFFI.Card.Rules.Std.Cycle.Call.CallViewW
-open CertiFFI.Card.Rules.Std.UserView
-open CertiFFI.Card.Rules.Std.UserView.Abi
+open IsaWitness.Std.UserView.Abi
 namespace CertiFFI.Card.Rules.Release.Export.UserCallView
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Forms IsaWitness.Forms.Impl
 open IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof IsaWitness.Std.UserView

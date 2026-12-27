@@ -8,16 +8,18 @@ import IsaWitness.ModelIface.Step.Export.S3DataAbort
 import IsaWitness.ModelIface.Core.Export.ModelFacts
 import IsaWitness.ModelIface.Core.Export.ModelFactsAdd
 
+open IsaWitness.Std.SveV1 (RegisterExit RegisterRelease SelectedRelease TerminalExit byteExit executionFrame spFaultExit)
+open IsaWitness.Std.SveV1.RegisterExit (normal taken undef)
 public section
-open CertiFFI.Card.Execution.Std.SveV1
-open CertiFFI.Card.Rules.Std.SveV1.RegisterExit
-open CertiFFI.Card.Rules.Std.SveV1.TerminalExit
+open IsaWitness.Std.SveV1
+open IsaWitness.Std.SveV1.RegisterExit
+open IsaWitness.Std.SveV1.TerminalExit
 open IsaWitness.Std
 open IsaWitness.Std.SveV1
 namespace CertiFFI.Card.Rules.Std.SveV1
 open IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.UserView
 open IsaWitness.Std.Cycle.Proof IsaWitness.Chip IsaWitness.Chip.GB10
-open IsaWitness.Std.SimdLength St1bBi
+open IsaWitness.Std.SimdLength St1bBi IsaWitness.Std.SveV1.St1bBi
 open IsaWitness.ModelIface.Step.SveV1
 set_option autoImplicit false
 set_option maxRecDepth 20000
@@ -87,7 +89,7 @@ theorem storeBiGuard {real : Type} [SailReal real] (a : Fields) (x : State)
     | undef _ eq _ => rw [eq] at err; cases err; exact .inl rfl
     | taken _ eq _ => rw [eq] at err; cases err; exact .inr rfl
   have term := actual.symm ▸ post.2
-  obtain ⟨⟨safe, retry⟩, kept⟩ := TerminalExit.release
+  obtain ⟨⟨safe, retry⟩, kept⟩ := IsaWitness.Std.SveV1.TerminalExit.release
     (m := __DecodeExecute (real := real) .__A64 (encode a)) term
   exact ⟨actual.symm ▸ post.1, term, safe, retry, kept⟩
 

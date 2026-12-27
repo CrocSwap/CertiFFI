@@ -6,13 +6,14 @@ public import IsaWitness.Release.Export.Observed.Exit
 public import CertiFFI.Card.Execution.Release.Export.EntryCycleFull
 public import CertiFFI.Card.Execution.Release.Export.AllStructureExit
 public import CertiFFI.Card.Execution.Release.Export.ErrorCensusFull
+open IsaWitness.Release.Export.Faults (CaseCensus CaseExit)
 open IsaWitness.Release.Export.FormInventory
 open CertiFFI.Card.Execution.Assumptions
 open CertiFFI.Card.Execution.Release.Export.Faults
 open Sail ArmFull ArmFull.Functions
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof IsaWitness.Std.UserView
 open IsaWitness.Std.Release IsaWitness.Std.Exception IsaWitness.Cycle.Proof.User
-open IsaWitness.Cycle.Proof.User.Lanes CertiFFI.Card.Execution.Release.Export.Retry
+open IsaWitness.Cycle.Proof.User.Lanes IsaWitness.Release.Export.Retry
 open CertiFFI.Card.Execution.Release.Export.Faults CertiFFI.Card.Execution.Release.Export.EntryCycleFull
 namespace CertiFFI.Card.Rules.Release.Observed
 open IsaWitness.Release.Observed

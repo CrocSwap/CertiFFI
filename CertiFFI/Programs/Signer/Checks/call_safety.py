@@ -143,7 +143,7 @@ public import {PROGRAM.card}.SharedPlacement
 {imports}
 @[expose] public noncomputable section
 namespace {namespace}
-open CertiFFI.Card.Entry.CallSafety CertiFFI.Card.Walk
+open CertiFFI.Card.Entry.CallSafety CertiFFI.Card.Walk IsaWitness.Release.Export.Walk
 open {PROGRAM.card}
 set_option autoImplicit false
 

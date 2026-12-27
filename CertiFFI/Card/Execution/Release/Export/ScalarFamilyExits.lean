@@ -1,20 +1,21 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Card.Execution.Release.Export.GuardActual
-public import CertiFFI.Card.Execution.Release.Export.CheckedFpScalar
+public import IsaWitness.Release.Export.CheckedFpScalar
 import IsaWitness.Release.Export.SveV1.Step
 import IsaWitness.Release.Export.InstructionFacts.S3V2Wiring
 import IsaWitness.ModelIface.Arch.Export.UserEntryFlags
 import IsaWitness.ModelIface.Step.Export.S3Undef
 
 public noncomputable section
+open IsaWitness.Release.Export.Access (checkedFpNegPrecision fpEntry trapProjection)
 open IsaWitness.Release.Export.Access (CheckedAccess FpEntry)
 open IsaWitness.Release
 open IsaWitness.Release.Export.UserAccess
 open IsaWitness.Std IsaWitness.ModelIface.Model
 open IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof IsaWitness.Std.UserView
 open IsaWitness.Forms.Impl IsaWitness.Forms.Impl.Forms.ScalarFP
-open IsaWitness.Cycle.Proof.User CertiFFI.Card.Execution.Proof IsaWitness.Cycle.Proof.User.Effects CertiFFI.Card.Execution.Proof.Effects
+open IsaWitness.Cycle.Proof.User IsaWitness.Release.Export.Proof IsaWitness.Cycle.Proof.User.Effects IsaWitness.Release.Export.Proof.Effects
 open IsaWitness.Forms IsaWitness.Forms.Impl.SimdControlFacts
 
 namespace CertiFFI.Card.Execution.Release.Export.Access

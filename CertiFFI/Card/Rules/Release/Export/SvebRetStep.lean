@@ -23,6 +23,7 @@ chain at `s3Canon`); `hend` and `hfw` are discharged by `SvebStepHyps.hend_of` /
 `hpure` is `pure_AccessDescriptor`; the rest are card facts.
 -/
 
+open IsaWitness.Release.Export.SvebM1b (BtiShape)
 @[expose] public section
 namespace CertiFFI.Card.Rules.Release.Export.SvebM1b
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof
@@ -97,7 +98,7 @@ theorem ret_instr
     have hreach0 := hexec
     obtain ⟨sF, drawn, hre⟩ := hexec
     have hproj : projRegs sExec = projRegs s :=
-      CertiFFI.Card.Execution.Proof.projRegs_of_execForm hCL hS4 hP hClean hDraws H hre hform
+      IsaWitness.Release.Export.Proof.projRegs_of_execForm hCL hS4 hP hClean hDraws H hre hform
     have hend' := hend sX sExec sMid d cs hform hreach0
     obtain ⟨hcs, _, harm⟩ := hform
     have hshape := fun (d' : DecodedForm inv) (hd' : classify inv w' = some d')

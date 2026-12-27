@@ -18,10 +18,11 @@ and transfers from the run by `hys`. `CardEntryS` holds the system side, from `T
 * `EL = 0` is a hypothesis: neither half carries it, and `userSide`'s `pc`/`btype` are the live
   `_PC`/`PSTATE.BTYPE` only at EL0 (they are `ELR`/`SPSR` bits otherwise).
 -/
+open IsaWitness.Std.UserView.Abi (CodeAt)
 open IsaWitness.Std.UserView.Abi (Image)
 @[expose] public section
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.UserView
-open CertiFFI.Card.Rules.Std.UserView.Abi
+open IsaWitness.Std.UserView.Abi
 open IsaWitness.Std.UserView.Abi IsaWitness.Std.Translate IsaWitness.Std.Cycle.Proof
 open IsaWitness.Release.Export.CodeFetchView
 open CertiFFI.Card.Rules.Release.Export.SvebM1b IsaWitness.Cycle.Proof.User

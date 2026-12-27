@@ -3,7 +3,7 @@ module
 public import IsaWitness.Cycle.Export.InstructionFacts.Proof.User.Translation.AsyncReadOutside
 public import CertiFFI.Card.Execution.Proof.Translation.AsyncCode
 public import IsaWitness.Cycle.Export.InstructionFacts.Proof.User.Translation.AsyncDescWrites
-public import CertiFFI.Card.Execution.Proof.Translation.FlatCodeFrame
+public import IsaWitness.Release.Export.Proof.Translation.FlatCodeFrame
 public import IsaWitness.Cycle.Export.InstructionFacts.Proof.User.Translation.FlatStoreRanges
 public import IsaWitness.Cycle.Export.UserTranslationFacts
 
@@ -15,6 +15,7 @@ Exports M8 AsyncFetch locality (`AsyncReadOutside`, `AsyncCode`, `AsyncDescWrite
 `FlatStoreRanges`, `FlatMixedCut`).
 -/
 
+open IsaWitness.Release.Export.Proof.Translation (chipPremises_of_regs_eq flatWordAt_congr)
 open IsaWitness.Release.Export.Proof.Translation (CodeBytesKept WalkBytesKept)
 open IsaWitness.Release.Export.Proof.Translation.CodeBytesKept (of_fold updated word)
 open IsaWitness.Release.Export.Proof.Translation.WalkBytesKept (of_fold walk)
@@ -50,7 +51,8 @@ export IsaWitness.Cycle.Proof.User.Translation (
   flatMixed_store_load
   flatMixed_load_store
 )
-export CertiFFI.Card.Execution.Proof.Translation (wordFetch357S_of_local flatWordAt_congr chipPremises_of_regs_eq)
+export CertiFFI.Card.Execution.Proof.Translation (wordFetch357S_of_local)
+export IsaWitness.Release.Export.Proof.Translation (flatWordAt_congr chipPremises_of_regs_eq)
 export IsaWitness.Release.Export.Proof.Translation (WalkBytesKept CodeBytesKept)
 export IsaWitness.Release.Export.Proof.Translation.WalkBytesKept (walk of_fold)
 export IsaWitness.Release.Export.Proof.Translation.CodeBytesKept (of_fold updated word)

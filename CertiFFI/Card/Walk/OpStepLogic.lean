@@ -2,6 +2,7 @@
 module
 public import CertiFFI.Card.Walk.OpStep
 
+open IsaWitness.Release.Export.Walk (Ready)
 @[expose] public noncomputable section
 /-! `REV16` (the bytes of each 16-bit part in the opposite order) and `EON` (exclusive or with the inverted operand),
 and steps for them, `RBIT`, `ANDS` and `SMULH`. `ExtrRev` and `LogicalShift` have the other forms. -/

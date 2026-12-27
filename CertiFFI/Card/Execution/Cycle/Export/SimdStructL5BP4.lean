@@ -10,16 +10,14 @@ Exports `WideErrorCalls` (248), `PairFaultOrder` (291), `SingleFaultOrder` (302)
 `ExclusiveFaultOrder` (303), `SimdSingleFault` (314), and `OrderedFamilies` (315).
 -/
 
+open IsaWitness.Release.Export.Proof.Faults (wideCallKinds wideErrorCalls)
 namespace CertiFFI.Card.Execution.Cycle.Export.SimdStructL5BP4
 open IsaWitness.Cycle.Proof.User.Faults
 set_option autoImplicit false
 
 public section
-export CertiFFI.Card.Execution.Proof.Faults (
-  wideCallKinds
-  wide_not_partTakenTerm
-  wideErrorCalls
-)
+export CertiFFI.Card.Execution.Proof.Faults (wide_not_partTakenTerm)
+export IsaWitness.Release.Export.Proof.Faults (wideCallKinds wideErrorCalls)
 export IsaWitness.Cycle.Proof.User.Faults (
   pairLoad_errorOrder
   pairStore_errorOrder

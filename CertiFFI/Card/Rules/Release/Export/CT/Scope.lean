@@ -8,7 +8,6 @@ import IsaWitness.Release.Export.SveV1.Step
 
 public noncomputable section
 open CertiFFI.Card.Rules.Release.CT.Layout
-open CertiFFI.Card.Rules.Release.CT.Related
 open CertiFFI.Card.Rules.Release.CT.Run
 open IsaWitness.ModelIface.Model IsaWitness.Std IsaWitness.Std.Cycle.Proof IsaWitness.Std.CT
 namespace CertiFFI.Card.Rules.Release.CT

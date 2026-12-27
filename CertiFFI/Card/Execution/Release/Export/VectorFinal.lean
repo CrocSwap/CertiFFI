@@ -1,8 +1,9 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Card.Execution.Release.Export.CheckedVectorShiftCompare
-public import CertiFFI.Card.Execution.Release.Export.CheckedVectorLoops
+public import IsaWitness.Release.Export.CheckedVectorShiftCompare
+public import IsaWitness.Release.Export.CheckedVectorLoops
 
+open IsaWitness.Release.Export.Faults (checkedVectorLoops checkedVectorShiftCompare formsVectorLoops formsVectorShiftCompare)
 open IsaWitness.Release.Export.Faults (CheckedFaults)
 public section
 namespace CertiFFI.Card.Execution.Release.Export.Faults

@@ -4,7 +4,7 @@ public import IsaWitness.Release.Export.CycleKeepsUser
 public import IsaWitness.Release.Export.CycleKeepsUserDefs
 import IsaWitness.Release.Export.HostRegime
 public import IsaWitness.Release.Export.FormInventory
-public import CertiFFI.Card.Execution.Release.Export.Retry
+public import IsaWitness.Release.Export.Retry
 public import IsaWitness.Release.Export.SveV1.Step
 public import IsaWitness.Release.Export.InstructionFacts.S3V2Wiring
 public import IsaWitness.Cycle.Export.InstructionFacts.Proof.InstrFrame.CycleFrame

@@ -3,6 +3,7 @@ module
 public import CertiFFI.Card.Walk.Shift
 
 /-! `SUB` with a shifted register operand, as a walker step (the twin of `addShift`). -/
+open IsaWitness.Release.Export.Walk (Ready)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Walk
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.UserView IsaWitness.ModelIface.Model

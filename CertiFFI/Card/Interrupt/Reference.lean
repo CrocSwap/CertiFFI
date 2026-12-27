@@ -3,6 +3,7 @@ module
 public import CertiFFI.Card.Walk.Run
 
 /-! Reference-side facts shared by interrupted instruction proofs. -/
+open IsaWitness.Release.Export.Walk (Ready)
 open IsaWitness.Release.Export.KitMem (Untagged)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Interrupt
@@ -23,7 +24,7 @@ structure Reference (P : VA → Prop) (p : RunStep) (w : BitVec 32) : Prop where
   aligned : p.pre.regs._PC.toNat % 4 = 0
   code : ∃ b0 b1 b2 b3, codeWord b0 b1 b2 b3 = w ∧
     CodeAtPC (seeReset p.pre) p.pre.regs._PC b0 b1 b2 b3
-  backed : Step.FetchBacked (seeReset p.pre) p.pre.regs._PC
+  backed : IsaWitness.Release.Export.CodeFetchView.FetchBacked (seeReset p.pre) p.pre.regs._PC
   low : p.pre.regs._PC.toNat + 4 ≤ 2 ^ 55
   covers : ∀ i < 4, P (p.pre.regs._PC + BitVec.ofNat 64 i)
 

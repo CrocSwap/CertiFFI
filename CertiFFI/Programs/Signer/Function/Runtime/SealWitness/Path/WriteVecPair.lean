@@ -5,6 +5,8 @@ public import CertiFFI.Card.Rules.Release.Export.S3RebuildMem
 public import CertiFFI.Card.Rules.Release.Export.S3RebuildFetchFrame
 public import CertiFFI.Card.Rules.Release.Export.MemReadCallOk
 
+open IsaWitness.Release.Export.SvebM1b (BtiShape)
+open IsaWitness.Release.Export.Walk (Ready)
 open IsaWitness.Release.Export.CycleKeepsUser (census_of_agree seeSet_restore)
 open IsaWitness.Release.Export.CycleKeepsUserSplitPL (userPcall userPcall_at_exec)
 open IsaWitness.Release.Export.CycleKeepsUserSplitPT (scallPT)

@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import IsaWitness.Release.Export.PrewriteActual
 public import CertiFFI.Card.Execution.Assumptions.Premises
 public import CertiFFI.Card.Execution.Release.Export.FullCensus
 import IsaWitness.ModelIface.Step.Export.UserSvc
@@ -10,13 +11,14 @@ import IsaWitness.ModelIface.Step.Export.UserBti
 import IsaWitness.ModelIface.Step.Export.UserSyncEnd
 import IsaWitness.ModelIface.Step.Export.S3Undef
 
+open IsaWitness.Release.Export.Faults (directEntry exit_of_faultCase memoryKinds nonDirectMemoryCalls orderedExit prewriteForms)
 open IsaWitness.Release.Export.Faults (FaultOrder nonDirect)
 @[expose] public noncomputable section
 open IsaWitness.Release
 open CertiFFI.Card.Execution.Assumptions
 open IsaWitness.Release.Export.FormInventory
 open Sail ArmFull ArmFull.Functions
-open IsaWitness.Release.Export.FormInventory CertiFFI.Card.Execution.Release.Export.Retry
+open IsaWitness.Release.Export.FormInventory IsaWitness.Release.Export.Retry
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof IsaWitness.Std.UserView
 open IsaWitness.Std.Release IsaWitness.Std.Exception IsaWitness.Cycle.Proof.User CertiFFI.Card.Execution.Proof
 open IsaWitness.Forms.Impl.Forms
@@ -33,12 +35,12 @@ local instance : IsaWitness.Cycle.Proof.S3V2Top.Facts fullInventory :=
 open IsaWitness.Cycle.Proof.User.Lanes
 variable {real : Type} [SailReal real] [SailReal.Laws real] {inv : InventoryWitnesses}
     {s t : State} {c : Translate.Cfg} {acc : AccessDescriptor}
-open CertiFFI.Card.Execution.Release.Export.SystemCases IsaWitness.Release.Instruction.Lanes CertiFFI.Card.Execution.Memory.Lanes
-open CertiFFI.Card.Execution.Release.Export.Profile
+open IsaWitness.Release.Export.SystemCases IsaWitness.Release.Instruction.Lanes IsaWitness.Release.Export.Memory.Lanes
+open IsaWitness.Release.Export.Profile
 
 variable {f x r : State} {dr : __InstrEnc × BitVec 32} {w : BitVec 32}
     {d : DecodedForm inv} {cs : Case d.witness.spec.Fields}
-open IsaWitness.Cycle.Proof.User.Effects CertiFFI.Card.Execution.Proof.Effects IsaWitness.Cycle.Proof.User.Faults CertiFFI.Card.Execution.Proof.Faults
+open IsaWitness.Cycle.Proof.User.Effects IsaWitness.Release.Export.Proof.Effects IsaWitness.Cycle.Proof.User.Faults IsaWitness.Release.Export.Proof.Faults
 
 /-- The structural prewrite test only checks the program and its declared call kinds.
 Both terminal and returning calls are handled by the concrete Sail suppliers. -/
@@ -54,8 +56,6 @@ theorem prewriteExit (start : L1CycleStartPremises357S fullInventory inv s c acc
   exact exit_of_faultCase H directEntry reach form args (.inr
     ⟨(formGapCtx H reach form).2, order.2 _, ErrorOrder.quiet order.1 safe,
       nonDirectMemoryCalls H reach form kinds⟩)
-
-def prewriteForms := staticForms ++ orderedExclusive ++ systemStatic ++ memoryTable
 
 theorem prewrite_trap_actual (start : L1CycleStartPremises357S fullInventory inv s c acc)
     (reach : ReachExec s f x dr w) (form : ExecForm real inv w x r d cs)

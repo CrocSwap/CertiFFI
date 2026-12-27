@@ -22,6 +22,7 @@ public import IsaWitness.Release.Export.HostRegime
 public import CertiFFI.Card.Rules.Release.Export.Nop
 
 /-! Every step keeps the signing key and the settings. NOP and BTI as steps that say so. -/
+open IsaWitness.Release.Export.Walk (Ready)
 open IsaWitness.ModelIface.Step.Pac (Ends NotTrapped ends_bind same_rc tail_off)
 open IsaWitness.Release.Export.CycleKeepsUser (agree_comp agree_seeReset)
 open IsaWitness.Release.Export.CycleKeepsUserSplitPL (userPcall userPcall_at_exec userPcall_det)

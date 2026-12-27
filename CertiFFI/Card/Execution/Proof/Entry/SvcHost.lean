@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import IsaWitness.Release.Export.Proof.Entry.SvcHost
 public import CertiFFI.Card.Execution.Assumptions.Premises
 public import IsaWitness.Cycle.Export.InstructionFacts.Proof.User.FetchProjection
 public import CertiFFI.Card.Execution.Proof.PremisesApi
@@ -13,17 +14,6 @@ open CertiFFI.Card.Execution.Assumptions
 open CertiFFI.Card.Execution.Proof
 namespace CertiFFI.Card.Execution.Proof.Entry
 set_option autoImplicit false
-
-/-- `SvcHost` is preserved across any `ExecInvW W sX u` whose footprint excludes `HCR_EL2`. -/
-theorem svcHost_of_execInvW {W : Footprint} {sX u : State}
-    (host : SvcHost sX)
-    (hdisj : ∀ l ∈ W, LocAlg.overlap (.bBitVec_64 .HCR_EL2) l = false)
-    (inv : ExecInvW W sX u) : SvcHost u := by
-  have hcomm := LocAlg.copy_restore_comm hdisj u.regs sX.regs u.regs
-  rw [inv.2, LocAlg.copy_self] at hcomm
-  have heq := congrArg (fun r : Regs => r.bank_BitVec_64 .HCR_EL2) (hcomm.trans inv.2)
-  simp only [Loc.copy] at heq
-  exact svcHost_of_hcr host heq
 
 /-- `SvcHost` at cycle start reaches the decode state `sX`. -/
 theorem svcHost_reachExec_of_cycle [IsaWitness.ModelIface.ModelFacts.ForArch]

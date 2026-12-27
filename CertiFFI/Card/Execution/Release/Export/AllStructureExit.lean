@@ -4,19 +4,21 @@ public import CertiFFI.Card.Execution.Assumptions.Premises
 public import CertiFFI.Card.Execution.Release.Export.OtherChecked
 public import CertiFFI.Card.Execution.Release.Export.SystemOtherExit
 
+open IsaWitness.Release.Export.Faults (CaseExit)
+open IsaWitness.Release.Export.Memory.Lanes (residualOther)
 @[expose] public noncomputable section
 open CertiFFI.Card.Execution.Assumptions
 open IsaWitness.Release.Export.FormInventory
 open IsaWitness.Release.Instruction.Lanes
 open Sail ArmFull ArmFull.Functions
-open IsaWitness.Release.Export.FormInventory CertiFFI.Card.Execution.Release.Export.Retry
+open IsaWitness.Release.Export.FormInventory IsaWitness.Release.Export.Retry
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof IsaWitness.Std.UserView
 open IsaWitness.Std.Release IsaWitness.Std.Exception IsaWitness.Cycle.Proof.User CertiFFI.Card.Execution.Proof
 open CertiFFI.Card.Execution.Release.Export.Faults
 namespace CertiFFI.Card.Execution.Memory.Lanes
 set_option autoImplicit false
 
-open IsaWitness.Cycle.Proof.User.Lanes CertiFFI.Card.Execution.Proof.Lanes
+open IsaWitness.Cycle.Proof.User.Lanes
 open IsaWitness.Std.SummaryPhase0
 variable {real : Type} [SailReal real] [SailReal.Laws real] {inv : InventoryWitnesses}
     {s : State} {c : Translate.Cfg} {acc : AccessDescriptor}

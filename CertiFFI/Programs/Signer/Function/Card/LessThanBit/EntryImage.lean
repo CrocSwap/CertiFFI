@@ -12,9 +12,10 @@ join's `DataImage`, and `XView`'s data clauses) from the ABI entry facts:
 - the code from `CodeAt (abiView s0) base img` with `img.code = codeBytes`;
 - the data from the objects' field reads (`ObjAt`'s `read64` clause, via `AbiBytes.read64_bytes`).
 -/
+open IsaWitness.Std.UserView.Abi (CodeAt)
 open IsaWitness.Std.UserView.Abi (Image)
 @[expose] public section
-open CertiFFI.Card.Rules.Std.UserView.Abi
+open IsaWitness.Std.UserView.Abi
 open IsaWitness.Std IsaWitness.Std.UserView IsaWitness.Std.UserView.Abi IsaWitness.Std.Translate
 open IsaWitness.Release.Export.CodeFetchView CertiFFI.Card.Rules.Release.Export.CodeFetchView CertiFFI.Card.Rules.Release.Export.SvebAbiView
 set_option autoImplicit false

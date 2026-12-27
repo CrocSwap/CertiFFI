@@ -2,6 +2,7 @@
 module
 public import CertiFFI.Card.Rules.Release.Export.MemModelSeqlockRunWitnessDefs
 public import CertiFFI.Card.Rules.Release.Export.MemModelSeqlockRun
+open IsaWitness.Std.MemModel.Bridge (barsOnCycles_runBars)
 @[expose] public section
 /-!
 # Non-vacuity witness for the run-level seqlock reader (Lane CO, O-RunBarriers)
@@ -41,8 +42,8 @@ open IsaWitness.Std.MemModel.Bridge.RunAgent
 open IsaWitness.Std.MemModel.Bridge.RunStep
 open IsaWitness.Std.MemModel.Bridge.RunTrace
 open CertiFFI.Card.Rules.Std.MemModel.Conformance
-open CertiFFI.Card.Rules.Std.MemModel.Conformance.RunEv
-open CertiFFI.Card.Rules.Std.MemModel.Conformance.RunEvB
+open IsaWitness.Std.MemModel.Conformance.RunEv
+open IsaWitness.Std.MemModel.Conformance.RunEvB
 open CertiFFI.Card.Rules.Std.MemModel.Seqlock
 namespace CertiFFI.Card.Rules.Release.Export.MemModelSeqlockRunWitness
 set_option autoImplicit false
@@ -82,7 +83,7 @@ theorem ev_cases (e : E) :
     | 7, _, n, hn => exact absurd hn (Nat.not_lt_zero n)
 
 theorem init_val (a : Addr) : (ex.ev (.mem (.init a))).val = 0 := by
-  simp [ex, Conformance.runBaseEvB, Conformance.runBaseEvMT, Conformance.runBaseEv,
+  simp [ex, IsaWitness.Std.MemModel.Conformance.runBaseEvB, IsaWitness.Std.MemModel.Conformance.runBaseEvMT, IsaWitness.Std.MemModel.Conformance.runBaseEv,
     IsaWitness.Std.MemModel.Bridge.RunTrace.toIface, memFn, run]
 
 /-- Memory events (not barriers) have location `locOf` and size 1. -/
@@ -131,8 +132,8 @@ theorem po_ord (a b : E) (h : ex.po a b) : ord a b := by
     | exact False.elim h
     | exact absurd h.1 (by decide)
     | (obtain ⟨i, hi, hlt, -⟩ := h
-       simp only [m0, m1, m2, m3, m5, m7, b4, b6, Conformance.RunEvB.stepIdx,
-         Conformance.RunEv.stepIdx, Option.map_some, Option.map_none, Option.some.injEq,
+       simp only [m0, m1, m2, m3, m5, m7, b4, b6, IsaWitness.Std.MemModel.Conformance.RunEvB.stepIdx,
+         IsaWitness.Std.MemModel.Conformance.RunEv.stepIdx, Option.map_some, Option.map_none, Option.some.injEq,
          reduceCtorEq] at hi hlt <;> subst hi <;> simp at hlt)
     | (rcases h with ⟨-, h⟩ | ⟨h, -⟩ <;> simp [b4, b6] at h)
     | (obtain ⟨i', j', h1, h2, hlt⟩ := h <;> cases h1 <;> cases h2 <;> simp at hlt)
@@ -140,7 +141,7 @@ theorem po_ord (a b : E) (h : ex.po a b) : ord a b := by
         toExec, m0, m1, m2, m3, m5, m7] at h
 
 theorem lift_rank {rel : ∀ tr : Conformance.HwTrace, Rel tr.carrier} (a b : E)
-    (h : Conformance.liftCycleRelB T B rel a b) : rank a = rank b := by
+    (h : IsaWitness.Std.MemModel.Conformance.liftCycleRelB T B rel a b) : rank a = rank b := by
   rcases ev_cases a with
       ⟨_, rfl⟩ | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
     rcases ev_cases b with
@@ -232,7 +233,7 @@ theorem wellFormed (v : Variant) : ex.WellFormed v where
     · exact .inr ⟨hw2, hw1, hl.symm, h⟩
   rmw_type := fun r w h => (rmw_empty r w h).elim
 
-theorem realizes (v : Variant) : Conformance.RealizesRunMTBar v T thr B ex :=
+theorem realizes (v : Variant) : IsaWitness.Std.MemModel.Conformance.RealizesRunMTBar v T thr B ex :=
   ⟨barsOnCycles_runBars run, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rf_val, rf_total, co_tid,
     wellFormed v⟩
 
@@ -264,9 +265,9 @@ theorem trans_ord {r : Rel E} (h : Included r ord) : Included (rPlus r) ord := b
   | single hs => exact h _ _ hs
   | tail _ hs ih => exact Nat.lt_trans ih (h _ _ hs)
 
-theorem blocks (v : Variant) : Conformance.BlocksAtAtomicMTB v T B ex := by
+theorem blocks (v : Variant) : IsaWitness.Std.MemModel.Conformance.BlocksAtAtomicMTB v T B ex := by
   intro a h
-  have hsub : Included (rUnion (Cat.ob v ex) (Conformance.atomicBoundaryOrderMTB T B)) ord := by
+  have hsub : Included (rUnion (Cat.ob v ex) (IsaWitness.Std.MemModel.Conformance.atomicBoundaryOrderMTB T B)) ord := by
     intro x y hxy
     rcases hxy with hob | ⟨i, j, hi, hj, hlt, -⟩
     · exact OrderConsistent.ob_sub (gord v) x y hob
@@ -291,9 +292,9 @@ theorem ext_read {x : E} (hx : x = m3 ∨ x = m5 ∨ x = m7) : Seqlock.ExtToWrit
 /-- **The run-level seqlock reader theorem applies**: every hypothesis discharged; the reader's
 ordering comes from the two `DMB ISHLD` cycles. -/
 theorem pass (v : Variant) :
-    (∀ wd0 w', ex.Exp wd0 → Conformance.atomicStepOrderB T B wd0 m2 → ex.rf w' m5 →
+    (∀ wd0 w', ex.Exp wd0 → IsaWitness.Std.MemModel.Conformance.atomicStepOrderB T B wd0 m2 → ex.rf w' m5 →
       ¬ ex.co w' wd0) ∧
-    (∀ ws' wd', ex.Exp ws' → ex.Exp wd' → ex.co m2 ws' → Conformance.atomicStepOrderB T B ws' wd' →
+    (∀ ws' wd', ex.Exp ws' → ex.Exp wd' → ex.co m2 ws' → IsaWitness.Std.MemModel.Conformance.atomicStepOrderB T B ws' wd' →
       ¬ ex.rf wd' m5) :=
   MemModelSeqlockRun.seqlock_run_pass_sail run (realizes v) (blocks v)
     (i1 := ⟨3, by decide⟩) (ib1 := ⟨4, by decide⟩) (id := ⟨5, by decide⟩) (ib2 := ⟨6, by decide⟩)
@@ -322,12 +323,12 @@ theorem proto (v : Variant) : MemModelSeqlockRun.WriterProtocol v ex m2 m5 := by
       | exact (Bool.false_ne_true hw).elim
       | exact absurd ((locRel_iff v _ _ (.inl hw) (.inr rfl)).1 hl) (by decide)
       | (cases hi; cases hj; exact absurd hle (by decide))
-      | exact absurd hj (by simp [Conformance.RunEvB.stepIdx, Conformance.RunEv.stepIdx])
+      | exact absurd hj (by simp [IsaWitness.Std.MemModel.Conformance.RunEvB.stepIdx, IsaWitness.Std.MemModel.Conformance.RunEv.stepIdx])
 
 /-- **The vDSO snapshot theorem applies** (writer protocol discharged): the data read's source
 `m1` is `co`-after every kernel data store before the counter write, and is before it. -/
 theorem snapshot (v : Variant) :
-    (∀ d, ex.Exp d → ex.W d → Conformance.atomicStepOrderB T B d m2 → ex.locRel v d m1 →
+    (∀ d, ex.Exp d → ex.W d → IsaWitness.Std.MemModel.Conformance.atomicStepOrderB T B d m2 → ex.locRel v d m1 →
       d = m1 ∨ ex.co d m1) ∧
     (∀ i j, m2.stepIdx = some i → m1.stepIdx = some j → j < i) :=
   MemModelSeqlockRun.vdso_seqlock_snapshot run (realizes v) (blocks v)

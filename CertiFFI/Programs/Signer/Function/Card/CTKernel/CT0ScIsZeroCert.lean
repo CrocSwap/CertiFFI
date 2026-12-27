@@ -49,13 +49,13 @@ structure Setup (r0 : Regs) (u : State) : Prop where
 
 /-- An instruction that does not touch the branch type leaves it at zero. -/
 theorem zeroStep {s t : State} {w : BitVec 32} {pc : BitVec 64}
-    (r : CertiFFI.Card.Walk.Ready s pc w) (hw : CertiFFI.Card.Walk.Continues w)
+    (r : IsaWitness.Release.Export.Walk.Ready s pc w) (hw : CertiFFI.Card.Walk.Continues w)
     (cyc : UserCycle Rat fullInventory s t) : t.regs.PSTATE.BTYPE = 0#2 := by
   obtain ⟨_, _, _, B⟩ := r.start
   exact (SvebM1b.next_btype_s3 B hw.av hw.ne cyc).trans r.next
 
 theorem Setup.step {s t : State} {r0 : Regs} {w : BitVec 32} {pc : BitVec 64}
-    (h : Setup r0 (seeReset s)) (r : CertiFFI.Card.Walk.Ready s pc w)
+    (h : Setup r0 (seeReset s)) (r : IsaWitness.Release.Export.Walk.Ready s pc w)
     (av : FormAvoidsOkPL @scallPT userPcall fullInventory rebuildAvoid w)
     (cyc : UserCycle Rat fullInventory s t) (wb : WalkBaseM r0 (seeReset t))
     (zero : t.regs.PSTATE.BTYPE = 0#2) :

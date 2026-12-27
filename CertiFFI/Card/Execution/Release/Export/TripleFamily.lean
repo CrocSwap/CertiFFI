@@ -1,6 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Card.Execution.Release.Export.TripleFamilyDefs
+public import IsaWitness.Release.Export.TripleFamily
+public import IsaWitness.Release.Export.TripleFamilyDefs
 public import CertiFFI.Card.Execution.Assumptions.Premises
 public import CertiFFI.Card.Execution.Release.Export.LaneTripleClosed
 public import CertiFFI.Card.Execution.Release.Export.TripleRun
@@ -29,12 +30,15 @@ import IsaWitness.ModelIface.Step.Export.S3Undef
 import IsaWitness.ModelIface.Core.Export.ModelFacts
 import IsaWitness.ModelIface.Core.Export.ModelFactsAdd
 
+open IsaWitness.Release.Export.LaneTripleStartScope (tripleStart_cfgScope)
+open IsaWitness.Release.Export.Memory.Triple (Image family)
+open IsaWitness.Release.Export.Proof.Structure (laneTriple_refutes_entryOffsetFP laneTriple_refutes_laneAgree0)
 @[expose] public noncomputable section
 open IsaWitness.Release
 open CertiFFI.Card.Execution.Assumptions
 open IsaWitness.Release.Export.FormInventory
 open Sail Sail.ConcurrencyInterfaceV1 ArmFull ArmFull.Functions
-open IsaWitness.Release.Export.FormInventory CertiFFI.Card.Execution.Release.Export.Retry
+open IsaWitness.Release.Export.FormInventory IsaWitness.Release.Export.Retry
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof IsaWitness.Std.UserView
 open IsaWitness.Std.Release IsaWitness.Std.Exception IsaWitness.Cycle.Proof.User CertiFFI.Card.Execution.Proof
 open IsaWitness.Release.Instruction.Lanes CertiFFI.Card.Execution.Memory.Lanes IsaWitness.Cycle.Proof.User.Structure CertiFFI.Card.Execution.Proof.Structure
@@ -59,34 +63,6 @@ variable {s f x t : State} {c : Cfg} {acc : AccessDescriptor}
 
 open CertiFFI.Card.Execution.Release.Export.LaneTripleStartScope
 open IsaWitness.Std.Kit.Closure.WKeep (W)
-
-private theorem agree_control_Z (s : State) (z : Vector (BitVec 2048) 32) :
-    Agree ArchFacts.translationControlLocs s.regs (W Register._Z z s).regs := by
-  intro l hl
-  have hz : ∀ i : Fin 32, Loc.z i ∉ ArchFacts.translationControlLocs := by decide
-  have hv : ∀ i : Fin 32, Loc.vlow i ∉ ArchFacts.translationControlLocs := by decide
-  have hne : ∀ i, l ≠ .z i ∧ l ≠ .vlow i := fun i =>
-    ⟨fun eq => hz i (eq ▸ hl), fun eq => hv i (eq ▸ hl)⟩
-  have hcopy : ∀ (l : Loc), (∀ i, l ≠ .z i ∧ l ≠ .vlow i) →
-      l.copy s.regs (W Register._Z z s).regs = (W Register._Z z s).regs := by
-    intro l' h'
-    have eq := LocAlg.copy_self l' (W Register._Z z s).regs
-    cases l' with
-    | z i => exact ((h' i).1 rfl).elim
-    | vlow i => exact ((h' i).2 rfl).elim
-    | field f => cases f <;> exact eq
-    | _ => exact eq
-  exact hcopy l hne
-
-private theorem cfgAt_Z (s : State) (z : Vector (BitVec 2048) 32) (va : BitVec 64) :
-    cfgAt (W Register._Z z s) va = cfgAt s va :=
-  IsaWitness.Export.C2.cfgAtControlLocal s (W Register._Z z s) va (agree_control_Z s z)
-
-theorem Image.start (h : Image s c) (a b : BitVec 128) : Image (tripleStart s a b) c := by
-  let z := (s.regs._Z.set 0 (BitVec.zeroExtend 2048 a)).set 1 (BitVec.zeroExtend 2048 b)
-  have cfg : ∀ v, cfgAt (tripleStart s a b) v = cfgAt s v := cfgAt_Z s z
-  exact ⟨h.base,h.data.same cfg rfl,h.fetch,h.bt,h.clear,
-    h.simd.host,h.simd.el,h.simd.uses,h.simd.disabled,h.simd.trap,h.simd.stream⟩
 
 theorem indexed (real : Type) [SailReal real] [SailReal.Laws real]
     (start : L1CycleStartPremises357S fullInventory fullInventory s c acc)

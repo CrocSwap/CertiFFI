@@ -1,10 +1,11 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Card.Rules.Release.Export.SveV1.B.Dispatch
-public import CertiFFI.Card.Execution.Release.Export.SveStoreFrame
+public import IsaWitness.Release.Export.SveStoreFrame
 
+open IsaWitness.Std.SveV1 (storeFinishError)
 public section
-open CertiFFI.Card.Execution.Std.SveV1
+open IsaWitness.Std.SveV1
 open CertiFFI.Card.Rules.Std.SveV1
 open IsaWitness.Std
 open IsaWitness.Std.SveV1

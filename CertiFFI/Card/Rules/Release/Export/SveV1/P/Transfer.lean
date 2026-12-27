@@ -57,7 +57,7 @@ theorem loadBiTransfer {real : Type} [SailReal real] (a : Fields)
 end
 
 section
-open St1bBi
+open St1bBi IsaWitness.Std.SveV1.St1bBi
 
 theorem storeBiExactTransfer {real : Type} [SailReal real] (a : Fields)
     (x : State) (ready : Ready .st1bBi x) (phase : CycleExecReady x) (enc : ThisInstrA64 x.regs)

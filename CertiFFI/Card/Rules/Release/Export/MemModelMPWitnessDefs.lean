@@ -3,11 +3,12 @@ module
 public import CertiFFI.Card.Rules.Std.MemModel.Bridge.LinearizeCarrier
 public import CertiFFI.Card.Rules.Std.MemModel.Bridge.RunTrace
 public import CertiFFI.Card.Rules.Std.MemModel.Interface.Run
-public import CertiFFI.Card.Rules.Std.MemModel.Interface.RunMT
+public import IsaWitness.Std.MemModel.Interface.RunMT
 public import IsaWitness.ModelIface.Core.Interface.Vocab
 public import IsaWitness.Std.MemModel.Bridge.Export.InstructionData.HardwareTrace
 public import IsaWitness.Std.MemModel.Export.InstructionFacts.OrderConsistent
 
+open IsaWitness.Std.MemModel.Bridge (runEvLocalIdx toLinIdx)
 open IsaWitness.Std.MemModel.Bridge (RunTrace)
 @[expose] public section
 open CertiFFI.Card.Rules.Std.MemModel
@@ -16,7 +17,7 @@ open CertiFFI.Card.Rules.Std.MemModel.Bridge
 open IsaWitness.Std.MemModel.Bridge.RunStep
 open IsaWitness.Std.MemModel.Bridge.RunTrace
 open CertiFFI.Card.Rules.Std.MemModel.Conformance
-open CertiFFI.Card.Rules.Std.MemModel.Conformance.RunEv
+open IsaWitness.Std.MemModel.Conformance.RunEv
 namespace CertiFFI.Card.Rules.Release.Export.MemModelMPWitness
 set_option autoImplicit false
 open IsaWitness.Std.MemModel IsaWitness.Std.MemModel.Bridge
@@ -28,7 +29,7 @@ def wrE (pa : Nat) (b : BitVec 8) (s : Access_strength) : Sail.ConcurrencyInterf
 def rdE (pa : Nat) (s : Access_strength) : Sail.ConcurrencyInterfaceV1.Event :=
   .memRead pa 1 none (.AK_explicit ⟨.AV_plain, s⟩) false
 
-def cyc (log : List Sail.ConcurrencyInterfaceV1.Event) (o : BitVec 8) : HwTrace :=
+def cyc (log : List Sail.ConcurrencyInterfaceV1.Event) (o : BitVec 8) : _root_.IsaWitness.Std.MemModel.Bridge.HwTrace :=
   { log, mem := ∅, obs := fun _ => o, singleThreaded := False }
 
 def run : RunTrace :=
@@ -40,42 +41,42 @@ def run : RunTrace :=
 abbrev T := run.toIface
 def thr : Nat → Nat := fun i => if i < 2 then 0 else 1
 
-def ev0 : Conformance.RunEv T := .step ⟨0, by decide⟩ ⟨.inl ⟨0, by decide⟩, rfl⟩
-def ev1 : Conformance.RunEv T := .step ⟨1, by decide⟩ ⟨.inl ⟨0, by decide⟩, rfl⟩
-def ev2 : Conformance.RunEv T := .step ⟨2, by decide⟩ ⟨.inl ⟨0, by decide⟩, rfl⟩
-def ev3 : Conformance.RunEv T := .step ⟨3, by decide⟩ ⟨.inl ⟨0, by decide⟩, rfl⟩
+def ev0 : IsaWitness.Std.MemModel.Conformance.RunEv T := .step ⟨0, by decide⟩ ⟨.inl ⟨0, by decide⟩, rfl⟩
+def ev1 : IsaWitness.Std.MemModel.Conformance.RunEv T := .step ⟨1, by decide⟩ ⟨.inl ⟨0, by decide⟩, rfl⟩
+def ev2 : IsaWitness.Std.MemModel.Conformance.RunEv T := .step ⟨2, by decide⟩ ⟨.inl ⟨0, by decide⟩, rfl⟩
+def ev3 : IsaWitness.Std.MemModel.Conformance.RunEv T := .step ⟨3, by decide⟩ ⟨.inl ⟨0, by decide⟩, rfl⟩
 
-def key : Conformance.RunEv T → Option (Nat × Nat)
+def key : IsaWitness.Std.MemModel.Conformance.RunEv T → Option (Nat × Nat)
   | .init _ => none
   | .step i e => some (i.val, (runEvLocalIdx run i e).val)
-def rank : Conformance.RunEv T → Nat
+def rank : IsaWitness.Std.MemModel.Conformance.RunEv T → Nat
   | .init _ => 0
   | .step i e => (toLinIdx run i e).val + 1
 
 def locTab : Nat → Addr
   | 0 => 0x100#64 | 1 => 0x300#64 | 2 => 0x300#64 | _ => 0x100#64
 
-def locOf' : Conformance.RunEv T → Addr
+def locOf' : IsaWitness.Std.MemModel.Conformance.RunEv T → Addr
   | .init a => a
   | .step i _ => locTab i.val
 
-def evW (e : Conformance.RunEv T) : Bool := (Conformance.runBaseEvMT T thr e).isW
+def evW (e : IsaWitness.Std.MemModel.Conformance.RunEv T) : Bool := (IsaWitness.Std.MemModel.Conformance.runBaseEvMT T thr e).isW
 
 def rfP : List ((Nat × Nat) × (Nat × Nat)) := [((1, 0), (2, 0)), ((0, 0), (3, 0))]
 
-def ex : CandidateExec (Conformance.RunEv T) where
-  ev := Conformance.runBaseEvMT T thr
-  po := Conformance.runPoMT T thr
+def ex : CandidateExec (IsaWitness.Std.MemModel.Conformance.RunEv T) where
+  ev := IsaWitness.Std.MemModel.Conformance.runBaseEvMT T thr
+  po := IsaWitness.Std.MemModel.Conformance.runPoMT T thr
   rf := fun w r => ∃ p q, key w = some p ∧ key r = some q ∧ (p, q) ∈ rfP
   co := fun a b => evW a = true ∧ evW b = true ∧ locOf' a = locOf' b ∧ rank a < rank b
-  rmw := Conformance.liftCycleRel T (fun tr => tr.base.rmw)
-  amo := Conformance.liftCycleRel T (fun tr => tr.base.amo)
-  lxsx := Conformance.liftCycleRel T (fun tr => tr.base.lxsx)
-  sm := Conformance.liftCycleRel T (fun tr => tr.base.sm)
-  iicoData := Conformance.liftCycleRel T (fun tr => tr.base.iicoData)
-  iicoCtrl := Conformance.liftCycleRel T (fun tr => tr.base.iicoCtrl)
-  iicoOrder := Conformance.liftCycleRel T (fun tr => tr.base.iicoOrder)
+  rmw := IsaWitness.Std.MemModel.Conformance.liftCycleRel T (fun tr => tr.base.rmw)
+  amo := IsaWitness.Std.MemModel.Conformance.liftCycleRel T (fun tr => tr.base.amo)
+  lxsx := IsaWitness.Std.MemModel.Conformance.liftCycleRel T (fun tr => tr.base.lxsx)
+  sm := IsaWitness.Std.MemModel.Conformance.liftCycleRel T (fun tr => tr.base.sm)
+  iicoData := IsaWitness.Std.MemModel.Conformance.liftCycleRel T (fun tr => tr.base.iicoData)
+  iicoCtrl := IsaWitness.Std.MemModel.Conformance.liftCycleRel T (fun tr => tr.base.iicoCtrl)
+  iicoOrder := IsaWitness.Std.MemModel.Conformance.liftCycleRel T (fun tr => tr.base.iicoOrder)
 
-abbrev ord : Rel (Conformance.RunEv T) := fun a b => rank a < rank b
+abbrev ord : Rel (IsaWitness.Std.MemModel.Conformance.RunEv T) := fun a b => rank a < rank b
 
 end CertiFFI.Card.Rules.Release.Export.MemModelMPWitness

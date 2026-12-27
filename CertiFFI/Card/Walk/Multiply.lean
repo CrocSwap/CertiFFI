@@ -5,6 +5,7 @@ public import CertiFFI.Card.Rules.Release.Export.KitL1Frame
 
 /-! `MADD`, `MSUB`, `UMULH`, `SMULH`, `UMADDL`, `SMADDL` as walker steps.
 Note: `MUL` is the `Ra = 31` alias of `MADD`. -/
+open IsaWitness.Release.Export.Walk (Ready)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Walk
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.UserView IsaWitness.ModelIface.Model

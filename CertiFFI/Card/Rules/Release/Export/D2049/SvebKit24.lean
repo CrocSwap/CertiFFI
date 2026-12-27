@@ -24,7 +24,7 @@ set_option autoImplicit false
 
 namespace CertiFFI.Card.Rules.Release.Export.D2049.SvebKit24
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Forms.Impl
-open CertiFFI.Card.Execution.Release.Export.Retry
+open IsaWitness.Release.Export.Retry
 
 /-- `BC.cond`'s inventory entry is its form data's witness. -/
 theorem fullInventory_bcCond : fullInventory Forms.Branch.BCCond.form =

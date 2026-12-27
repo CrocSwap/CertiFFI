@@ -1,7 +1,8 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Card.Rules.Release.Export.SveV1.S.Retired
+public import IsaWitness.Release.Export.SveV1.S.Retired
 
+open IsaWitness.Std.SveV1.St1bBi (Writes)
 public section
 open IsaWitness.Std
 open IsaWitness.Std.SveV1

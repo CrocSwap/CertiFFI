@@ -1,6 +1,6 @@
-CertiFFI.Card.Execution.Release.Export.FetchFaultAt.fetchFault_at	CertiFFI.Card.Execution.Release.Export.FetchFaultAt
-CertiFFI.Card.Execution.Release.Export.FetchFaultAt.reach_fetch_scope	CertiFFI.Card.Execution.Release.Export.FetchFaultAt
-CertiFFI.Card.Execution.Release.Export.L5CProjections.dataAbort_level	CertiFFI.Card.Execution.Release.Export.L5CProjections
+IsaWitness.Release.Export.FetchFaultAt.fetchFault_at	IsaWitness.Release.Export.FetchFaultAt
+IsaWitness.Release.Export.FetchFaultAt.reach_fetch_scope	IsaWitness.Release.Export.FetchFaultAt
+IsaWitness.Release.Export.L5CProjections.dataAbort_level	IsaWitness.Release.Export.L5CProjections
 CertiFFI.Card.FetchWord.fetch_eq_of_fetchReady	CertiFFI.Programs.Signer.Function.Evidence.Release.Export.CT0FetchWord
 CertiFFI.Card.Rules.Release.Export.AbiBytes.read64_bytes	CertiFFI.Card.Rules.Release.Export.AbiBytes
 CertiFFI.Card.Rules.Release.Export.AbiBytes.readLE_spec	CertiFFI.Card.Rules.Release.Export.AbiBytes

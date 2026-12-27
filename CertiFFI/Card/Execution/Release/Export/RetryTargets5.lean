@@ -1,6 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Card.Execution.Release.Export.Retry
+public import IsaWitness.Release.Export.Retry
 public import CertiFFI.Card.Execution.Release.Export.RetryCerts5
 import IsaWitness.Cycle.Export.S3SeeRetryInv
 import CertiFFI.Card.Execution.Cycle.Export.Core
@@ -11,6 +11,7 @@ import IsaWitness.Forms.Export.SeeRetryShapes
 
 /-! # User Lane L2 (`#131`): the 5 possible SEE-retry target forms over `fullInventory` -/
 
+open IsaWitness.Release.Export.RetryCerts5 (retryTargets5)
 @[expose] public noncomputable section
 open IsaWitness
 open IsaWitness.Release.Export.FormInventory
@@ -18,7 +19,7 @@ open Sail ArmFull
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.UserView IsaWitness.Std.Cycle.Proof
 open IsaWitness.Std.Cycle.Proof.S3V2 IsaWitness.Std.Exception
 open CertiFFI.Card.Execution.Cycle.Export.Core IsaWitness.ModelIface.Model
-open IsaWitness.Release.Export.FormInventory CertiFFI.Card.Execution.Release.Export.Retry CertiFFI.Card.Execution.Release.Export.RetryCerts5
+open IsaWitness.Release.Export.FormInventory IsaWitness.Release.Export.Retry CertiFFI.Card.Execution.Release.Export.RetryCerts5
 open IsaWitness.Cycle.Proof.S3V2.SeeRetry
 open IsaWitness.Cycle.Proof.S3V2.SeeRetryRaisers
 open IsaWitness.Cycle.Proof.S3V2.SeeRetryInv

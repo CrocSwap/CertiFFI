@@ -1,7 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Card.Rules.Release.Export.CallLiftDefs
-public import CertiFFI.Card.Rules.UserView.Interface.Abi
+public import IsaWitness.UserView.Interface.AbiImageFacts
 public import CertiFFI.Card.Rules.Release.Export.CallRule
 
 /-!
@@ -34,14 +34,14 @@ stop: rseq_cs = 0 (only the kernel writes it, and only 0: `RseqCsOnlyZero`) and 
 (delivery is terminal).
 -/
 
+open IsaWitness.Std.UserView.Abi (Preserved)
 open CertiFFI.Card.Rules.Std.Cycle
 open CertiFFI.Card.Rules.Std.Cycle.Call
 open CertiFFI.Card.Rules.Std.Cycle.Call.CallContractW
 open CertiFFI.Card.Rules.Std.Cycle.Call.CallView
 open CertiFFI.Card.Rules.Std.Cycle.Call.CallViewW
 open CertiFFI.Card.Rules.Std.Cycle.Call.RunUntil
-open CertiFFI.Card.Rules.Std.UserView
-open CertiFFI.Card.Rules.Std.UserView.Abi
+open IsaWitness.Std.UserView.Abi
 set_option autoImplicit false
 namespace CertiFFI.Card.Rules.Release.Export.CallLift
 open CertiFFI.Card.Rules.Std.Cycle.Call IsaWitness.Std.UserView.Abi

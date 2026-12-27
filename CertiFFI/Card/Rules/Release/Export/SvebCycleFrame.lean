@@ -10,6 +10,7 @@ public import CertiFFI.Card.Rules.Release.Export.S3RebuildCfg
 public import IsaWitness.ModelIface.Step.Export.InterruptView
 import IsaWitness.Release.Export.UserSveReached
 
+open IsaWitness.Release.Export.SvebM1b (BtiShape)
 open IsaWitness.Release.Export.SvebM1b (PlannedReadPost reachFetchHyp reach_el0ReadByte site_mem site_view)
 public section
 /-! [X] The EL0 read frame of a card's body cycle (example V3, P1a).
@@ -346,7 +347,7 @@ theorem ret_gpr_KR {Q : ∀ {α : Type}, State → Call α → Prop} {V : Prog �
     have hreach0 := hexec
     obtain ⟨sF, drawn, hre⟩ := hexec
     have hproj : projRegs sExec = projRegs s :=
-      CertiFFI.Card.Execution.Proof.projRegs_of_execForm hCL hS4 hP hClean hDraws H hre hform
+      IsaWitness.Release.Export.Proof.projRegs_of_execForm hCL hS4 hP hClean hDraws H hre hform
     have hend' := hend sX sExec sMid d cs hform hreach0
     have hshape := fun (d' : DecodedForm inv) (hd' : classify inv w' = some d')
         (c' : Case d'.witness.spec.Fields) (hc' : c' ∈ d'.witness.spec.cases) =>

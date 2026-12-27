@@ -13,6 +13,7 @@ public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.CycleHop
 public import CertiFFI.Card.Rules.Release.Export.LineCert.LdpStp
 public import CertiFFI.Card.Rules.Release.Export.LineCert.Rebuild
 
+open IsaWitness.Release.Export.Walk (Ready)
 open IsaWitness.Release.Export.KitLdpPost (baseVal)
 open IsaWitness.Release.Export.KitMem (InFoot)
 open IsaWitness.Release.Export.SvebM1b (canon_eq_full reachFetchHyp reach_regs site_view)
@@ -197,7 +198,7 @@ theorem storeWb {s : State} {pc : BitVec 64} {w : BitVec 32} (r : Ready s pc w)
   have arm := CardMemArm.storeWbArm (real := Rat) I₀ rfl (fun _ _ h => h) hS4 H w D hdata hcf x hx
     see ks l1 l2 dsz Rn Rt off post tc hshape
     IsaWitness.Release.Export.DrawsPure.pure_AccessDescriptor site
-  obtain ⟨t, cyc⟩ := r.progress g.nr arm
+  obtain ⟨t, cyc⟩ := CertiFFI.Card.Walk.Ready.progress r g.nr arm
   obtain ⟨_, h1, h2⟩ := Step.cycle_hops B g.av cyc
   have hcfg : ∀ q, cfgAt t q = cfgAt (seeReset s) q := by
     intro q

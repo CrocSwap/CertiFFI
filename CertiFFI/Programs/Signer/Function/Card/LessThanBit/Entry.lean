@@ -26,7 +26,7 @@ x0/x1 and the card is not the ELF entry).
 open IsaWitness.Std.UserView.Abi (Image)
 @[expose] public section
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.UserView
-open CertiFFI.Card.Rules.Std.UserView.Abi
+open IsaWitness.Std.UserView.Abi
 open IsaWitness.Std.UserView.Abi IsaWitness.Std.Translate IsaWitness.Std.Cycle.Proof
 open IsaWitness.Release.Export.CodeFetchView CertiFFI.Card.Rules.Release.Export.SvebAbiView
 open CertiFFI.Card.Rules.Release.Export.SvebM1b IsaWitness.Cycle.Proof.User

@@ -1,14 +1,15 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import IsaWitness.Release.Export.SveV1.JoinBI
-public import CertiFFI.Card.Rules.Release.Export.SveV1.L.Cycle
-public import CertiFFI.Card.Rules.Release.Export.SveV1.S.Cycle
-public import CertiFFI.Card.Execution.Release.Export.SveCycleTrace
+public import IsaWitness.Release.Export.SveV1.L.Cycle
+public import IsaWitness.Release.Export.SveV1.S.Cycle
+public import IsaWitness.Release.Export.SveCycleTrace
 public import IsaWitness.Cycle.Export.SveV1.MBI
 
+open IsaWitness.Std.SveV1 (loadFactsBI loadTraceFactsBI selectedRetire storeFactsBI storeTraceFactsBI sveCycleTraceFacts)
 public section
-open CertiFFI.Card.Execution.Std.SveV1
-open CertiFFI.Card.Rules.Std.SveV1
+open IsaWitness.Std.SveV1
+open IsaWitness.Std.SveV1
 open IsaWitness.Std
 open IsaWitness.Std.SveV1
 namespace CertiFFI.Card.Rules.Std.SveV1.Libc

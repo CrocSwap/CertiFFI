@@ -1,8 +1,10 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import IsaWitness.Release.Export.Proof.Entry.SvcHostCall
 public import CertiFFI.Card.Execution.Assumptions.Premises
 public import CertiFFI.Card.Execution.Proof.Entry.SvcHost
 
+open IsaWitness.Release.Export.Proof.Entry (svcHost_call)
 @[expose] public noncomputable section
 open Sail Sail.ConcurrencyInterfaceV1 ArmFull ArmFull.Functions
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof
@@ -11,12 +13,6 @@ open CertiFFI.Card.Execution.Assumptions
 open CertiFFI.Card.Execution.Proof
 namespace CertiFFI.Card.Execution.Proof.Entry
 set_option autoImplicit false
-
-/-- SVC setup writes SEE and uses the three SVC call footprints. None changes HCR_EL2. -/
-theorem svcHost_call {sX u : State} (host : SvcHost sX)
-    (inv : ExecInvW (execWritesFp ([Loc.bInt .SEE] ++ callWrites
-      [.checkSupervisorTrap, .callSupervisor, .branchTargetException])) sX u) : SvcHost u :=
-  svcHost_of_execInvW host (by decide +kernel) inv
 
 /-- Transport the host configuration from cycle start through fetch and SVC setup. -/
 theorem svcHost_call_start [IsaWitness.ModelIface.ModelFacts.ForArch]

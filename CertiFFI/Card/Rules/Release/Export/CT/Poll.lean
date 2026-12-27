@@ -3,12 +3,13 @@ module
 public import CertiFFI.Card.Execution.Assumptions.Premises
 public import CertiFFI.Card.Rules.Release.Export.CT.DecoderFrame
 public import CertiFFI.Card.Rules.Release.Export.CT.Fetch
-import CertiFFI.Card.Execution.Release.Export.SveObserver
+import IsaWitness.Release.Export.SveObserver
 import IsaWitness.ModelIface.Step.Export.UserSvcObserver
 
 public noncomputable section
+open IsaWitness.Std.SveV1 (observedReach observedView stageEntry)
 open CertiFFI.Card.Execution.Assumptions
-open CertiFFI.Card.Execution.Std.SveV1
+open IsaWitness.Std.SveV1
 open CertiFFI.Card.Rules.Release.CT.Layout
 open CertiFFI.Card.Rules.Release.CT.Placed
 open IsaWitness.ModelIface.Model IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.UserView

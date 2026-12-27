@@ -2,6 +2,7 @@
 module
 public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.CodeImageDefs
 
+open IsaWitness.Release.Export.CodeFetchView (FetchBacked)
 @[expose] public section
 namespace CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step
 open IsaWitness.ModelIface.Model IsaWitness.Std IsaWitness.Std.Translate

@@ -101,7 +101,7 @@ theorem splice_at_seal {O : OSContract} {real : Type} [SailReal real]
         hat i _ (List.getElem?_eq_getElem (Nat.lt_of_succ_lt_succ lt))
       exact .inr ⟨j, st, hj', hn, he, congrArg Nat.succ hi', hk'.symm.trans hi⟩
 
-open CertiFFI.Card.Rules.Std.UserView.Abi
+open IsaWitness.Std.UserView.Abi
 open IsaWitness.Std.UserView IsaWitness.Std.UserView.Abi
 variable {vvar vdso : OSWitness.Machine.VA}
   {fa : List (List Nat) → Nat → (Fin 6 → BitVec 64) → SeccompAction}

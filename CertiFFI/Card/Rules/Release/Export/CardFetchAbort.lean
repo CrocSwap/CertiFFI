@@ -1,8 +1,8 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Card.Rules.Release.Export.CardExit
-public import CertiFFI.Card.Execution.Release.Export.ActualFetch
-public import CertiFFI.Card.Execution.Release.Export.FetchFaultAt
+public import IsaWitness.Release.Export.ActualFetch
+public import IsaWitness.Release.Export.FetchFaultAt
 /-!
 # IsaWitness.Release.Export.CardFetchAbort
 
@@ -20,9 +20,11 @@ The split is S3's (`s3_partInterrupt`, `s3_body_of_notTaken_proved`); the abort 
 `__DecodeExecute`, which needs a successful fetch: excluded.
 -/
 
+open IsaWitness.Release.Export.ActualEntry (fetch_regs)
+open IsaWitness.Release.Export.FetchFaultAt (fetchFault_at)
 @[expose] public section
-open CertiFFI.Card.Execution.Release.Export.ActualEntry
-open CertiFFI.Card.Execution.Release.Export.FetchFaultAt
+open IsaWitness.Release.Export.ActualEntry
+open IsaWitness.Release.Export.FetchFaultAt
 set_option autoImplicit false
 
 namespace CertiFFI.Card.Rules.Release.Export.CardFetchAbort
@@ -30,7 +32,7 @@ open IsaWitness.ModelIface.Model
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof IsaWitness.Std.Release
 open IsaWitness.Std.UserView IsaWitness.Std.Exception IsaWitness.ModelIface.Arch.S3Fetch
 open IsaWitness.Cycle.Proof.S3V2 IsaWitness.Cycle.Proof.User.Entry
-open CertiFFI.Card.Execution.Release.Export.ActualEntry CertiFFI.Card.Execution.Release.Export.FetchFaultAt
+open IsaWitness.Release.Export.ActualEntry IsaWitness.Release.Export.FetchFaultAt
 
 variable {Q : ∀ {α : Type}, State → Call α → Prop} {V : Prog → Prop}
   (I : IsaWitness.Forms.Api.Instance Q V) (hI : I.data = IsaWitness.Forms.Export.data)

@@ -8,6 +8,8 @@ import IsaWitness.ModelIface.Step.Export.S3Undef
 import IsaWitness.ModelIface.Core.Export.ModelFacts
 import IsaWitness.ModelIface.Arch.Export.S3TakeExcSveSme
 
+open IsaWitness.Std.SveV1 (RegisterExit registerPath)
+open IsaWitness.Std.SveV1.RegisterExit (normal taken undef)
 public section
 open CertiFFI.Card.Rules.Std.SveV1
 open IsaWitness.Std

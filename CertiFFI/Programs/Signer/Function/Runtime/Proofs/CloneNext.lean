@@ -113,7 +113,7 @@ theorem svcCode {s : State} (hm : s.mem = stP.mem)
       (el0FetchPA? s (BitVec.ofNat 64 (pc0 + i))).isSome := by
     have h := readByte i hi
     unfold el0ReadByte? el0FetchPA? at h ⊢
-    rw [cfg, CertiFFI.Card.Execution.Proof.Syndrome.memOf_eq_of_mem hm, hm]
+    rw [cfg, IsaWitness.Release.Export.Proof.Syndrome.memOf_eq_of_mem hm, hm]
     exact h
   have a := read 4 (by decide)
   have b := read 5 (by decide)
@@ -159,7 +159,7 @@ theorem second {real : Type} [SailReal real] [SailReal.Laws real]
     intro a h i hi
     have cfg4 : cfgAt stP (stP.regs._PC + 4#64) = some c :=
       (SvebViewKeep.cfgAt_sameHalf stP _ _ (by decide +kernel)).trans hcfg
-    rw [hp, CertiFFI.Card.Execution.Proof.Syndrome.memOf_eq_of_mem hm] at h
+    rw [hp, IsaWitness.Release.Export.Proof.Syndrome.memOf_eq_of_mem hm] at h
     obtain ⟨l, hl, h1, h2, _⟩ := chain_reads (layout _ c cfg4) _ _ a h
     rw [hm]
     exact backed (a + i) (Or.inl (by unfold W11.tbM at h1 h2; omega)))

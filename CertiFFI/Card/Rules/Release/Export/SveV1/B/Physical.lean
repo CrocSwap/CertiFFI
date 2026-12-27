@@ -1,12 +1,13 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Card.Execution.Release.Export.SveSelected
-public import CertiFFI.Card.Execution.Release.Export.SvePhysical
+public import IsaWitness.Release.Export.SveSelected
+public import IsaWitness.Release.Export.SvePhysical
 public import CertiFFI.Card.Rules.Release.Export.SveV1.B.Quiet
 public import CertiFFI.Card.Rules.Release.Export.SveV1.B.ReachedSafe
 
+open IsaWitness.Std.SveV1 (fetchQuery observedIff observedPhysical observedReach observedView)
 public section
-open CertiFFI.Card.Execution.Std.SveV1
+open IsaWitness.Std.SveV1
 open IsaWitness.Std
 open IsaWitness.Std.SveV1
 namespace CertiFFI.Card.Rules.Std.SveV1

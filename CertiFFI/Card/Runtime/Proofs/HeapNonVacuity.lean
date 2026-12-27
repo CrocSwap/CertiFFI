@@ -32,7 +32,7 @@ restatement by unfolding and proof irrelevance. -/
 theorem callEntryW_unfold {St σ : Type} {proj : St → CallViewW} {Resv : CallViewW → Nat → Prop}
     {entry : VA} {C : CallContractW σ} {s : St} {ret : VA} {g : σ}
     (h : CallEntryW proj Resv entry C s ret g) :
-    (proj s).pc = entry ∧ (proj s).gpr 30 = ret ∧ CertiFFI.Card.Rules.Std.UserView.Abi.SpAligned (proj s).toView ∧
+    (proj s).pc = entry ∧ (proj s).gpr 30 = ret ∧ IsaWitness.Std.UserView.Abi.SpAligned (proj s).toView ∧
       Resv (proj s) C.stack ∧ C.pre (proj s) g := h
 
 /-- The reservation conjunct of a `CallEntryW`. -/

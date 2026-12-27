@@ -41,7 +41,7 @@ private theorem pathLog (p : PathOf (cycleEdge main) k s xs ks os l t) :
   | nil => simp
   | cons pre edge _ ih =>
     subst pre
-    rw [ih, stepLog edge]
+    rw [ih, _root_.CertiFFI.Programs.Signer.Runtime.EntryCard.CT0.stepLog edge]
     simp
 
 /-- Two runs from one state make the same instructions, as far as the shorter one goes. -/

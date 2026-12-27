@@ -45,7 +45,7 @@ theorem run_memAt_succ : ∃ (_endMem : Conformance.HwTrace → Addr → BitVec 
     (R : IsaWitness.Std.MemModel.Conformance.HwRunTrace) (i : Nat) (st : IsaWitness.Std.MemModel.Conformance.HwRunStep), R.steps[i]? = some st :=
   ⟨MemModelRun.endMemG, MemModelMPWitness.T, 0, _, rfl⟩
 
-theorem run_endMemG_toIface : ∃ x : HwTrace, (∀ e ∈ x.log, Thread.Covered Thread.armCls e) ∧
+theorem run_endMemG_toIface : ∃ x : _root_.IsaWitness.Std.MemModel.Bridge.HwTrace, (∀ e ∈ x.log, Thread.Covered Thread.armCls e) ∧
     (∀ e ∈ x.log, Thread.InRange e) :=
   ⟨MemModelMPWitness.cyc [MemModelMPWitness.wrE 0x100 1 .AS_normal] 0,
     by

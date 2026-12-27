@@ -11,6 +11,7 @@ import IsaWitness.ModelIface.Arch.Export.ArchFacts
 import IsaWitness.ModelIface.Core.Export.ModelFacts
 import IsaWitness.ModelIface.Core.Export.ModelFactsAdd
 
+open IsaWitness.Std.SveV1 (StoreExit)
 @[expose] public noncomputable section
 open CertiFFI.Card.Rules.Std.SveV1
 open IsaWitness.Std

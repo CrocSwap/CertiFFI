@@ -201,7 +201,7 @@ theorem platform : Facts (seeReset (state i)) := by
     (S3RebuildCfg.cfgAt_of_agree ag v).symm.trans (cfg i v)
   have ed : HeapEdit witnessState (state i) :=
     patched cs witnessArgs.sp0 (Vector.ofFn witnessX) (edit i) same
-  have back : Step.FetchBacked (seeReset (state i)) descriptor.pc :=
+  have back : IsaWitness.Release.Export.CodeFetchView.FetchBacked (seeReset (state i)) descriptor.pc :=
     walks i _ ⟨layout.envOff,by have := layout.env_in; omega,rfl⟩
   rw [reset] at back ⊢
   exact baseFacts.transferInit (pc := descriptor.pc) (g := witnessState.regs.gpr)

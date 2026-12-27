@@ -4,13 +4,13 @@ public import CertiFFI.Card.Rules.Release.Export.SveV1.P.Gate
 import IsaWitness.ModelIface.Step.Export.S3Undef
 import IsaWitness.ModelIface.Step.Export.S3DataAbort
 import IsaWitness.ModelIface.Arch.Export.S3TakeExcSveSme
-public import CertiFFI.Card.Execution.Release.Export.SveControls
+public import IsaWitness.Release.Export.SveControls
 public import CertiFFI.Card.Rules.Release.Export.SveV1.V.Cycle
 public import IsaWitness.Cycle.Export.SveV1.V.Prefix
 public import IsaWitness.Release.Export.UserSveInterrupt
-public import CertiFFI.Card.Execution.Release.Export.SvePreempt
+public import IsaWitness.Release.Export.SvePreempt
 public import IsaWitness.Release.Export.UserSveReached
-public import CertiFFI.Card.Execution.Release.Export.SveRegisterCycleLog
+public import IsaWitness.Release.Export.SveRegisterCycleLog
 import IsaWitness.Release.Export.SveV1.Step
 import IsaWitness.ModelIface.Step.Export.S3MemHelpers
 import IsaWitness.ModelIface.Arch.Export.S3Straddle
@@ -36,10 +36,12 @@ import IsaWitness.ModelIface.Step.Export.InstructionFacts.Proof.SveV1.C.Fetch
 import IsaWitness.ModelIface.Step.Export.InstructionFacts.Proof.SveV1.C.Retire
 import IsaWitness.Release.Export.UserSveMatched
 
+open IsaWitness.Std.SveV1 (gateTrace lengthGateTrace reachedRegister registerAtReach registerCycle releaseSuffix)
+open IsaWitness.Std.SveV1.TerminalExit (normal taken undef)
 public section
-open CertiFFI.Card.Execution.Std.SveV1
-open CertiFFI.Card.Rules.Std.SveV1.SelectedRelease
-open CertiFFI.Card.Rules.Std.SveV1.TerminalExit
+open IsaWitness.Std.SveV1
+open IsaWitness.Std.SveV1.SelectedRelease
+open IsaWitness.Std.SveV1.TerminalExit
 open IsaWitness.Std
 open IsaWitness.Std.SveV1
 namespace CertiFFI.Card.Rules.Std.SveV1

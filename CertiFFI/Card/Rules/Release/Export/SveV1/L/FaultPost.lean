@@ -2,11 +2,12 @@
 module
 public import IsaWitness.ModelIface.Step.Export.InstructionFacts.TwoRun.Internal.Trace.DataTrace.TypedQuantities
 public import CertiFFI.Card.Rules.Release.Export.SveV1.L.FaultPostDefs
-public import CertiFFI.Card.Rules.Release.Export.SveV1.L.Call
+public import IsaWitness.Release.Export.SveV1.L.Call
 public import CertiFFI.Card.Rules.Release.Export.SveV1.L.Walk
 public import IsaWitness.ModelIface.Arch.Export.SveV1.L.Fault
 public import IsaWitness.ModelIface.Step.Export.SveV1.M
 
+open IsaWitness.Std.SveV1 (byteAccessScope)
 @[expose] public noncomputable section
 open IsaWitness.Std
 open IsaWitness.Std.SveV1

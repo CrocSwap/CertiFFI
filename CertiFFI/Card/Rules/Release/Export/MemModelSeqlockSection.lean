@@ -1,6 +1,8 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Card.Rules.Release.Export.MemModelSeqlockRunWitness
+open IsaWitness.Std.MemModel.Bridge (runBars)
+open IsaWitness.Std.MemModel.Conformance (BlocksAtAtomicMTB RealizesRunMTBar RunEvB atomicStepOrderB sameThreadCycles)
 open IsaWitness.Std.MemModel.Bridge (RunTrace)
 @[expose] public section
 /-!
@@ -30,7 +32,7 @@ open CertiFFI.Card.Rules.Std.MemModel.Bridge
 open IsaWitness.Std.MemModel.Bridge.RunTrace
 open CertiFFI.Card.Rules.Std.MemModel.Conformance
 open IsaWitness.Std.MemModel.Conformance.HwRunTrace
-open CertiFFI.Card.Rules.Std.MemModel.Conformance.RunEvB
+open IsaWitness.Std.MemModel.Conformance.RunEvB
 open CertiFFI.Card.Rules.Std.MemModel.Seqlock
 namespace CertiFFI.Card.Rules.Release.Export.MemModelSeqlockRun
 set_option autoImplicit false
@@ -77,7 +79,7 @@ open IsaWitness.Std.MemModel
 
 /-- `vdso_seqlock_snapshot_section` applied to the witness run: every hypothesis discharged. -/
 theorem section_snapshot (v : Variant) :
-    (∀ d, ex.Exp d → ex.W d → Conformance.atomicStepOrderB T B d m2 → ex.locRel v d m1 →
+    (∀ d, ex.Exp d → ex.W d → IsaWitness.Std.MemModel.Conformance.atomicStepOrderB T B d m2 → ex.locRel v d m1 →
       d = m1 ∨ ex.co d m1) ∧
     (∀ i j, m2.stepIdx = some i → m1.stepIdx = some j → j < i) :=
   MemModelSeqlockRun.vdso_seqlock_snapshot_section run (realizes v) (blocks v)

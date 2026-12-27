@@ -1,9 +1,11 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import IsaWitness.Release.Export.Walk.VectorLoad
 public import CertiFFI.Card.Walk.VectorMemoryRegs
 
 /-! Vector loads read the current byte view. A post-index address uses
 the old base, then writes the signed displacement back to Xn or SP. -/
+open IsaWitness.Release.Export.Walk.Simd (ldrPostShape)
 open IsaWitness.Std.Simd (KeepsControls readElement singlePrefixRun writeMem writeThen)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Walk.Simd
@@ -65,26 +67,6 @@ theorem withBase_flags (x : Snap) (wb : Bool) (rn : BitVec 5) (addr : BitVec 64)
 def ldrVPostResult (x : Snap) (f : SimdFpImmediate.LdrPost.Fields) {bits : Nat} (d : BitVec bits) :
     Snap :=
   withBase (withLoad x f.rt d) true f.rn (address x f.rn + sign_extend f.imm 64)
-
-open SimdFpImmediate in
-private theorem ldrPostShape (f : LdrPost.Fields) (sz : VectorTransferSize)
-    (size : SimdFpUnsigned.transferSize f.high f.size = some sz) :
-    ∀ c ∈ LdrPost.data.cases, BtiShape LdrPost.form.seeIndex []
-      (signedVectorProg .postIndexed sz true f.rn f.rt.toFin (sign_extend f.imm 64))
-      (c.prog Rat f) := by
-  have hp : immediateProg .postIndexed true f.rt f.rn f.imm
-      (SimdFpUnsigned.transferSize f.high f.size) =
-      signedVectorProg .postIndexed sz true f.rn f.rt.toFin (sign_extend f.imm 64) := by
-    unfold immediateProg
-    rw [size]
-    rfl
-  rw [← hp]
-  intro c hc
-  rcases List.mem_cons.mp hc with rfl | h
-  · exact ⟨false, rfl⟩
-  rcases List.mem_cons.mp h with rfl | h
-  · exact ⟨true, rfl⟩
-  · cases h
 
 theorem stepLdrVPost (good : E.Safe) (det : OpStep.CodeDet E.code)
     (mem : E.code pc w) (nextMem : E.code nextPC nextW) (hw : Continues w)

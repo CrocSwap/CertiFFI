@@ -37,7 +37,7 @@ theorem ct_system (k : Bool) : CardEntryS 0x80#64 0#64 0x40#64 (stK k) := by
   · cases k <;> decide +kernel
   · exact (CT0Run.ldpEnv_stK k).2.2
 
-open CertiFFI.Card.Rules.Std.UserView.Abi IsaWitness.Std.UserView.Abi
+open IsaWitness.Std.UserView.Abi
 open CertiFFI.Card.Rules.Release.Export.SvebAbiView
 open CertiFFI.Programs.Signer.Function.Evidence.Release.Export
 open LtbCt0Witness (secByte)

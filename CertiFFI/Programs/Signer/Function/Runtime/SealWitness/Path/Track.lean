@@ -11,6 +11,7 @@ public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.CycleHop
 public import CertiFFI.Card.Rules.Release.Export.LineCert.LdpStp
 public import CertiFFI.Card.Rules.Release.Export.LineCert.Rebuild
 
+open IsaWitness.Release.Export.Walk (Ready)
 open IsaWitness.Release.Export.CycleKeepsUser (agree_comp)
 open IsaWitness.Release.Export.CycleKeepsUserSplitPL (userPcall)
 open IsaWitness.Release.Export.CycleKeepsUserSplitPT (retryScopePT runScopePT scallPT)
@@ -103,7 +104,7 @@ theorem Track.advance {L : Layout} {o s t : State} {pc p : BitVec 64} {w v : Bit
     (direct : Agree rebuildLocs (seeReset s).regs t.regs)
     (hp : t.regs._PC = p) (half : p.getLsbD 55 = pc.getLsbD 55)
     (site : L.code p v) (fr : TextFrame L s t) : Track L o t p v := by
-  obtain ⟨ready, sm, sep, image, walks, ag⟩ := tr.ready.direct (code := L.code)
+  obtain ⟨ready, sm, sep, image, walks, ag⟩ := CertiFFI.Card.Walk.Ready.direct tr.ready (code := L.code)
     tr.small tr.sep tr.image cyc direct hp half site fr
   exact ⟨ready, sm, sep, image, tr.pages.carry walks, tr.walks.trans walks,
     agree_comp tr.controls ag⟩

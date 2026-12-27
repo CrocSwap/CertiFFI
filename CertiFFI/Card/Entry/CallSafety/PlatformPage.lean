@@ -87,7 +87,7 @@ theorem ByteOK.normal {i : Nat} (hi : ByteOK i) (ro : d.writable = false) :
   simp only [okByte, Bool.and_eq_true] at h
   simpa only [hl, Bool.not_eq_true'] using h.2
 
-theorem backed (v : BitVec 64) : Step.FetchBacked stS v := by
+theorem backed (v : BitVec 64) : IsaWitness.Release.Export.CodeFetchView.FetchBacked stS v := by
   intro c hc a ha j hj
   have hl := layout_F ⟨(v,c),hc⟩
   change ChainLayout c (memOf stS) W11.tbM W11.tbM 0x20000 at hl
@@ -154,8 +154,8 @@ theorem ByteOK.readAt {i : Nat} (hi : ByteOK i) (entry : BitVec 64)
   simp only [SynCore.Placed.cfgAt_state, SynCore.Placed.memOf_state]
   exact h
 
-theorem backedAt (entry v : BitVec 64) : Step.FetchBacked (SynCore.Placed.state entry) v := by
-  unfold Step.FetchBacked
+theorem backedAt (entry v : BitVec 64) : IsaWitness.Release.Export.CodeFetchView.FetchBacked (SynCore.Placed.state entry) v := by
+  unfold IsaWitness.Release.Export.CodeFetchView.FetchBacked
   simp only [SynCore.Placed.cfgAt_state, SynCore.Placed.memOf_state]
   exact backed v
 

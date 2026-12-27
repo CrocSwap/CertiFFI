@@ -1,7 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Card.Rules.Cycle.Interface.ProgramRunUser
-public import CertiFFI.Card.Execution.Proof.Entry.ResetRun
+public import IsaWitness.Release.Export.Proof.Entry.ResetRunFacts
 /-!
 # User-step program-run statements and the generic run theorems (D1746)
 

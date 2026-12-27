@@ -6,6 +6,8 @@ import IsaWitness.Release.Export.UserSveReached
 
 /-! Register branches share a two-successor step. The test depends only on
 the GPR snapshot, and both arms preserve the snapshot and readable bytes. -/
+open IsaWitness.Release.Export.Proof (projRegs_of_execForm)
+open IsaWitness.Release.Export.SvebM1b (BtiShape)
 open IsaWitness.Release.Export.SvebM1b (canon_eq_full reachFetchHyp reach_regs run_peek run_test site_mem)
 open IsaWitness.Release.Export.Walk (AtExec)
 @[expose] public noncomputable section
@@ -231,7 +233,7 @@ private theorem testStepTimed {E : Env} (good : E.Safe) (det : CodeDet E.code)
     refine ⟨b, hb, ?_⟩
     rw [post.kept.1.2.1, he, (reach_regs hS4 H hr).2.2]
     exact r.el
-  obtain ⟨t, cyc⟩ := r.progress nr arm
+  obtain ⟨t, cyc⟩ := CertiFFI.Card.Walk.Ready.progress r nr arm
   obtain ⟨_, h1, h2⟩ := Step.cycle_hops B rg.av cyc
   have cfg : ∀ q, cfgAt t q = cfgAt (seeReset s) q := by
     intro q

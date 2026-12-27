@@ -4,6 +4,7 @@ public import CertiFFI.Programs.Signer.Function.Runtime.SealWitness.Evidence.Joi
 public import CertiFFI.Programs.Signer.Function.Runtime.SealWitness.Arch.Start
 public import CertiFFI.Programs.Signer.Function.Runtime.Link.ExercisePath
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.EntryTransferFramed
+open IsaWitness.Release.Export.Walk (Ready)
 open IsaWitness.Release.Export.SveV1Closed (arch_ArchFacts_Translate_PropsWalk modelFacts_ForArch step_StepFacts)
 public section
 namespace CertiFFI.Programs.Signer.Runtime.Seal.Evidence.Join

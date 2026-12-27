@@ -98,9 +98,9 @@ theorem endMemG_toIface (x : HwTrace) (hcov : ∀ e ∈ x.log, Thread.Covered Th
 theorem memAt_succ (endMem : Conformance.HwTrace → Addr → BitVec 8)
     (R : IsaWitness.Std.MemModel.Conformance.HwRunTrace) (i : Nat) (st : IsaWitness.Std.MemModel.Conformance.HwRunStep)
     (h : R.steps[i]? = some st) :
-    Conformance.memAt endMem R (i + 1) =
-      Conformance.stepMem endMem (Conformance.memAt endMem R i) st := by
-  simp [Conformance.memAt, List.take_add_one, h, List.foldl_append]
+    IsaWitness.Std.MemModel.Conformance.memAt endMem R (i + 1) =
+      IsaWitness.Std.MemModel.Conformance.stepMem endMem (IsaWitness.Std.MemModel.Conformance.memAt endMem R i) st := by
+  simp [IsaWitness.Std.MemModel.Conformance.memAt, List.take_add_one, h, List.foldl_append]
 
 /-- One step of a Sail-format run: a hardware cycle (its bridge trace, and the hardware's initial
 state and memory for `HwISA`), or an atomic OS/environment step with its byte writes. -/
@@ -138,11 +138,11 @@ def SeqRunMem {real : Type} [Sail.SailReal real] (StepOK : IsaWitness.Std.MemMod
     (R : SailRun) : Prop :=
   ∀ (i : Nat) (st : SailStep), R.steps[i]? = some st →
     match st with
-    | .cycle x s0 m' => Thread.memFn x.mem = Conformance.memAt endMemG R.toIface i ∧
-        Conformance.memAt endMemG R.toIface (i + 1) = Thread.memFn (replayWrites x.log x.mem) ∧
+    | .cycle x s0 m' => Thread.memFn x.mem = IsaWitness.Std.MemModel.Conformance.memAt endMemG R.toIface i ∧
+        IsaWitness.Std.MemModel.Conformance.memAt endMemG R.toIface (i + 1) = Thread.memFn (replayWrites x.log x.mem) ∧
         UserCycleSCRun (ArmFull.Functions.__TopLevel (real := real) ()) x s0 m'
-    | .atomic _ ws => Conformance.memAt endMemG R.toIface (i + 1) =
-        Conformance.applyWrites (Conformance.memAt endMemG R.toIface i) ws ∧
+    | .atomic _ ws => IsaWitness.Std.MemModel.Conformance.memAt endMemG R.toIface (i + 1) =
+        IsaWitness.Std.MemModel.Conformance.applyWrites (IsaWitness.Std.MemModel.Conformance.memAt endMemG R.toIface i) ws ∧
         StepOK R.toIface i
 
 /-- **The memory-model consumer theorem at run level** (D1724, option A).
@@ -165,8 +165,8 @@ theorem seqAArch64_memory_of_run {real : Type} [Sail.SailReal real] (C : ChipMem
     (hrange : ∀ R, ExecutesRun R → ∀ (i : Nat) x s0 m',
       R.steps[i]? = some (SailStep.cycle x s0 m') →
       ∀ e ∈ x.log, Thread.InRange e)
-    (hchain : Conformance.RunChainObligation (RunOf ExecutesRun) initMem endMemG)
-    (hos : Conformance.OSAtomicObligation (RunOf ExecutesRun) StepOK) :
+    (hchain : IsaWitness.Std.MemModel.Conformance.RunChainObligation (RunOf ExecutesRun) initMem endMemG)
+    (hos : IsaWitness.Std.MemModel.Conformance.OSAtomicObligation (RunOf ExecutesRun) StepOK) :
     ∀ R, ExecutesRun R → SeqRunMem (real := real) StepOK R := by
   intro R hR i st hst
   cases st with

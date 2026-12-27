@@ -1,8 +1,10 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Card.Rules.Std.MemModel.Bridge.RunBarData
+public import IsaWitness.Release.Export.MemModelRunBars
+public import IsaWitness.Release.Export.MemModelRunBarData
 public import CertiFFI.Card.Rules.Std.MemModel.Bridge.LinearizeCarrier
-public import CertiFFI.Card.Rules.Std.MemModel.Interface.RunMTBar
+public import IsaWitness.Std.MemModel.Interface.RunMTBar
+open IsaWitness.Std.MemModel.Bridge (barKindOf)
 open IsaWitness.Std.MemModel.Bridge (RunTrace)
 public section
 /-!
@@ -24,17 +26,6 @@ namespace CertiFFI.Card.Rules.Std.MemModel.Bridge
 open IsaWitness.Std.MemModel IsaWitness.Std.MemModel.Bridge
 set_option autoImplicit false
 open Sail Sail.ConcurrencyInterfaceV1
-
-theorem barsOnCycles_runBars (R : RunTrace) : Conformance.BarsOnCycles R.toIface (runBars R) := by
-  intro i who ws h
-  have hi : i.val < R.steps.length := by simpa [IsaWitness.Std.MemModel.Bridge.RunTrace.toIface] using i.isLt
-  have h' : IsaWitness.Std.MemModel.Bridge.RunStep.toIface R.steps[i.val] = .atomic who ws := by
-    have : R.toIface.steps[i.val] = IsaWitness.Std.MemModel.Bridge.RunStep.toIface R.steps[i.val] := by
-      simp [IsaWitness.Std.MemModel.Bridge.RunTrace.toIface]
-    rw [← this]; exact h
-  simp only [runBars, List.getElem?_eq_getElem hi]
-  revert h'
-  cases R.steps[i.val] <;> simp [IsaWitness.Std.MemModel.Bridge.RunStep.toIface]
 
 /-- The pinned vDSO seqlock reader barrier: `DMB ISHLD` is `dmbLd`. -/
 theorem barKindOf_dmb_ishld :

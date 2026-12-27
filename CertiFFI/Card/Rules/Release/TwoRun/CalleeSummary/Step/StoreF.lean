@@ -63,7 +63,7 @@ theorem writeCall_postF {s : State} {va : BitVec 64} {acc : AccessDescriptor} {n
     exact ⟨j, by omega, by
       rw [List.getElem!_eq_getElem?_getD, List.getElem?_eq_getElem hj]; rfl⟩
   have view (j : Nat) (hj : j < n) :=
-    CertiFFI.Card.Execution.Std.Leak.TypedMem.Recovered.entryView planEq hcfg hj
+    IsaWitness.Std.Leak.TypedMem.Recovered.entryView planEq hcfg hj
   have hxC : cfgAt s x = some C := by
     rw [UserView.cfgAt_sameVARange s x va (by rw [hx, hlow])]
     exact I.cfg
@@ -182,7 +182,7 @@ theorem writePCall_postF {s : State} {va : BitVec 64} {acc : AccessDescriptor} {
     exact ⟨j, by omega, by
       rw [List.getElem!_eq_getElem?_getD, List.getElem?_eq_getElem hj]; rfl⟩
   have view (j : Nat) (hj : j < n) :=
-    CertiFFI.Card.Execution.Std.Leak.TypedMem.Recovered.entryView planEq hcfg hj
+    IsaWitness.Std.Leak.TypedMem.Recovered.entryView planEq hcfg hj
   have hxC : cfgAt s x = some C := by
     rw [UserView.cfgAt_sameVARange s x va (by rw [hx, hlow])]
     exact I.cfg

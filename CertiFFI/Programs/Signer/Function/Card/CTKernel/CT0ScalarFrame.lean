@@ -15,6 +15,7 @@ public import CertiFFI.Card.Rules.Release.Export.LineCert.Rebuild
 public import CertiFFI.Card.Walk.PairOff
 public import CertiFFI.Card.Rules.Release.Export.SvebLdpAgree
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.CT0Step
+open IsaWitness.Release.Export.Walk (Ready)
 open IsaWitness.Release.Export.SvebM1b (canon_eq_full reachFetchHyp)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.Card.CTKernel.CT0ScalarFrame

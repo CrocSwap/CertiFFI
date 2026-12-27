@@ -33,7 +33,7 @@ private theorem walked {s t : State} (path : Walks s t) (v : VA)
 theorem textAt {s : State} (path : Walks (seeReset state) (seeReset s))
     (mem : ∀ i (hi : i < codeBytes.length),
       userMem s (addr record Facts.lessThanBitOff + BitVec.ofNat 64 i) = some codeBytes[i]) :
-    CertiFFI.Card.Rules.Std.UserView.Abi.CodeAt (abiView (userSide s)) record.base comparatorImage := by
+    IsaWitness.Std.UserView.Abi.CodeAt (abiView (userSide s)) record.base comparatorImage := by
   refine ⟨codeBytes_length,?_⟩
   have pages : ∀ i : Fin 140, pageClass (page (addr record Facts.lessThanBitOff +
       BitVec.ofNat 64 i.val)) = some (false,true) := by decide +kernel

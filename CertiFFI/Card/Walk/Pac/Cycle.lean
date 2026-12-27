@@ -19,6 +19,7 @@ public import IsaWitness.ModelIface.Arch.Export.S3PacWpDet
 public import IsaWitness.ModelIface.Step.Export.Pac.Call
 
 /-! One cycle of an instruction that writes only X30 and scratch registers. -/
+open IsaWitness.Release.Export.Walk (Ready)
 open IsaWitness.Release.Export.CycleKeepsUser (agree_comp agree_nRW agree_seeReset seeSet_restore)
 open IsaWitness.Release.Export.S3Rebuild (Start)
 open IsaWitness.Release.Export.SvebM1b (canon_eq_full reachFetchHyp reach_regs)

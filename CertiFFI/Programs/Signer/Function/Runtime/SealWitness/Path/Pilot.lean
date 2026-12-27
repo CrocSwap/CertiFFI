@@ -18,6 +18,7 @@ public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.CodeImage
 public import CertiFFI.Card.Rules.Release.Export.SvebCycleTaken
 public import CertiFFI.Programs.Signer.Function.Runtime.Proofs.CloneNext
 
+open IsaWitness.Release.Export.Walk (Ready)
 open IsaWitness.Release.Export.CycleKeepsUserSplitPL (userPcall)
 open IsaWitness.Release.Export.CycleKeepsUserSplitPT (scallPT)
 @[expose] public noncomputable section
@@ -143,7 +144,7 @@ theorem Pilot.run {s : State} {p : BitVec 64} {a b c : BitVec 32} {x : StpPre.Fi
   have lt8 := lowBit h.low 8 (by decide)
   have lt0 : p.getLsbD 55 = false := by simpa using lowBit h.low 0 (by decide)
   have tp : t.regs._PC = p + 4#64 := by rw [st.pc, h.first.atPC]
-  obtain ⟨r, sm, bt⟩ := h.first.advance h.store.oa h.more st.cycle tp
+  obtain ⟨r, sm, bt⟩ := CertiFFI.Card.Walk.Ready.advance h.first h.store.oa h.more st.cycle tp
     (lt4.trans lt0.symm) (preserve 4 (by decide) (by decide) b h.next)
   have g : LdpPostGuard t b y (source s x.Rt) (source s x.Rt2) :=
     ⟨h.cf, h.enc, h.sf, h.wb, h.ov, h.stack, h.rt, h.rt2, h.nr,
@@ -157,9 +158,9 @@ theorem Pilot.run {s : State} {p : BitVec 64} {a b c : BitVec 32} {x : StpPre.Fi
     exact ld.frame _ (by rw [show p + 8#64 + BitVec.ofNat 64 i =
       p + BitVec.ofNat 64 (8 + i) from assocPC p 8 i]; exact lowBit h.low _ (by omega))
   have up : u.regs._PC = p + 8#64 := by rw [ld.pc, tp, BitVec.add_assoc]; rfl
-  obtain ⟨r', _, bt'⟩ := r.advance sm h.cont ld.cycle up (lt8.trans lt4.symm) last
+  obtain ⟨r', _, bt'⟩ := CertiFFI.Card.Walk.Ready.advance r sm h.cont ld.cycle up (lt8.trans lt4.symm) last
   have gb : BlGuard u c z := ⟨h.blcf, h.blenc, h.blnr, h.blav, bt',
-    r.keepSep g.av ld.cycle g.view.1, h.target _ up⟩
+    CertiFFI.Card.Walk.Ready.keepSep r g.av ld.cycle g.view.1, h.target _ up⟩
   obtain ⟨v, _, _, branch⟩ := bl r' gb
   exact ⟨t, u, v, Steps.prepend st.cycle (.prepend ld.cycle (.prepend branch.cycle (.nil v))),
     st, r, ld, r', branch⟩

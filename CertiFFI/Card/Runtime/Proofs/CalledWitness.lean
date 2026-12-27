@@ -9,9 +9,10 @@ A finite execution with two decoded BLs, one allocation and one free. A private
 byte records ownership of the fresh block. An independent argument stays live.
 This exercises the generic contract, without asserting a specific deployment.
 -/
+open IsaWitness.Std.UserView.Abi (Preserved SpAligned)
 @[expose] public section
 namespace CertiFFI.Card.Runtime.CalledWitness
-open CertiFFI.Card.Rules.Std.UserView.Abi
+open IsaWitness.Std.UserView.Abi
 open IsaWitness.Std.UserView.Abi CertiFFI.Card.Rules.Std.Cycle.Call
 open CertiFFI.Card.Rules.Release.Export.CallRule
 set_option autoImplicit false

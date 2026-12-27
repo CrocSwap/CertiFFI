@@ -17,7 +17,7 @@ module
 public import {program().card}.WindowFacts
 
 @[expose] public noncomputable section
-open CertiFFI.Card.Walk CertiFFI.Card.Walk.CalleeFrame CertiFFI.Card.Walk.Region
+open CertiFFI.Card.Walk IsaWitness.Release.Export.Walk CertiFFI.Card.Walk.CalleeFrame CertiFFI.Card.Walk.Region
 open CertiFFI.Card.Interrupt CertiFFI.Card.Walk.OpStep
 open {program().kernel} {program().gen}
 open {program().card} {program().card}.Shared {program().card}.Standalone

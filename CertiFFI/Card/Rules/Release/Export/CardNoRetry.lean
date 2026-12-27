@@ -2,11 +2,11 @@
 module
 public import CertiFFI.Card.Rules.Release.Export.CardNoRetryDefs
 public import IsaWitness.Release.Export.FormInventory
-public import CertiFFI.Card.Execution.Release.Export.Retry
+public import IsaWitness.Release.Export.Retry
 public import CertiFFI.Card.Execution.Proof.Entry.SvcHost
 public import CertiFFI.Card.Execution.Proof.Entry.SvcNoRetry
 public import CertiFFI.Card.Execution.Proof.Entry.EntryHostCycle
-public import CertiFFI.Card.Execution.Proof.Entry.ResetRun
+public import IsaWitness.Release.Export.Proof.Entry.ResetRunFacts
 public import CertiFFI.Card.Execution.Cycle.Export.Core
 public import IsaWitness.Forms.Export.SeeClean
 import IsaWitness.Release.Export.InstructionFacts.S3V2Wiring
@@ -28,7 +28,7 @@ open IsaWitness.Release.Export.FormInventory
 open IsaWitness.ModelIface.Model
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof IsaWitness.Std.Release
 open IsaWitness.Cycle.Proof.S3V2 IsaWitness.Cycle.Proof.User.Entry
-open CertiFFI.Card.Execution.Release.Export.Retry
+open IsaWitness.Release.Export.Retry
 namespace CertiFFI.Card.Rules.Release.Export.CardNoRetry
 set_option autoImplicit false
 

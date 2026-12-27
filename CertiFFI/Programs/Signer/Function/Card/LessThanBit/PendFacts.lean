@@ -78,7 +78,7 @@ theorem chip_of_pend (h : SamePend s.regs t.regs) (chip : ChipPremises s) : Chip
   obtain ⟨x, regs⟩ := h
   let m : State := { t with regs := s.regs }
   have cm : ChipPremises m :=
-    CertiFFI.Card.Execution.Proof.Translation.chipPremises_of_regs_eq chip rfl
+    IsaWitness.Release.Export.Proof.Translation.chipPremises_of_regs_eq chip rfl
   have ht : t = { m with regs := Register.__GIC_Pending.set x s.regs } := by
     cases t; cases regs; rfl
   rw [ht] at census ⊢

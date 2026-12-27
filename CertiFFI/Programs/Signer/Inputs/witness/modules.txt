@@ -1,5 +1,5 @@
-CertiFFI.Card.Execution.Release.Export.FetchFaultAt
-CertiFFI.Card.Execution.Release.Export.L5CProjections
+IsaWitness.Release.Export.FetchFaultAt
+IsaWitness.Release.Export.L5CProjections
 CertiFFI.Card.Rules.Release.Export.AbiBytes
 CertiFFI.Card.Rules.Release.Export.Advance
 CertiFFI.Card.Rules.Release.Export.CT0AluCard

@@ -24,7 +24,7 @@ open IsaWitness.Std.UserView.Abi (Image)
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.UserView
 open IsaWitness.Std.UserView.Abi OSWitness.Machine OSWitness.Contract OSWitness.Standard
 open CertiFFI.Programs.Signer.Function.Card.LessThanBit
-open OSWitness.Deploy CertiFFI.Card.Rules.Std.UserView.Abi
+open OSWitness.Deploy IsaWitness.Std.UserView.Abi
 
 namespace CertiFFI.Programs.Signer.Function.Card.TrustVG
 set_option autoImplicit false

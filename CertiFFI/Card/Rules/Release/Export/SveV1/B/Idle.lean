@@ -2,19 +2,19 @@
 module
 public import CertiFFI.Card.Rules.Release.Export.SveV1.V.ByteSites
 public import IsaWitness.Release.Export.SveV1.Libc
-public import CertiFFI.Card.Rules.Release.Export.SveV1.S.Retired
-public import CertiFFI.Card.Rules.Release.Export.SveV1.L.Frame
+public import IsaWitness.Release.Export.SveV1.S.Retired
+public import IsaWitness.Release.Export.SveV1.L.Frame
 public import CertiFFI.Card.Rules.Release.Export.SveV1.L.Empty
 public import CertiFFI.Card.Rules.Release.Export.SveV1.V.Sites
 import IsaWitness.ModelIface.Step.Export.S3Undef
 import IsaWitness.ModelIface.Step.Export.S3DataAbort
-public import CertiFFI.Card.Rules.Release.Export.SveV1.S.Writes
-public import CertiFFI.Card.Rules.Release.Export.SveV1.V.Frame
-public import CertiFFI.Card.Rules.Release.Export.SveV1.S.Reached
-public import CertiFFI.Card.Rules.Release.Export.SveV1.L.Stop
+public import IsaWitness.Release.Export.SveV1.S.Writes
+public import IsaWitness.Release.Export.SveV1.V.Frame
+public import IsaWitness.Release.Export.SveV1.S.Reached
+public import IsaWitness.Release.Export.SveV1.L.Stop
 public import CertiFFI.Card.Rules.Release.Export.SveV1.V.Cycle
-public import CertiFFI.Card.Execution.Release.Export.SveSelectedOutcome
-public import CertiFFI.Card.Execution.Release.Export.SveSuffixLog
+public import IsaWitness.Release.Export.SveSelectedOutcome
+public import IsaWitness.Release.Export.SveSuffixLog
 public import IsaWitness.Chip.Interface.SveV1.BI
 import IsaWitness.ModelIface.Step.Export.S3Prefix
 import IsaWitness.ModelIface.Step.Export.S3SyncEnd
@@ -35,6 +35,7 @@ import IsaWitness.ModelIface.Arch.Export.S6
 import IsaWitness.ModelIface.Arch.Export.EntryIesbObserved
 import IsaWitness.ModelIface.Arch.Export.NoUserFrames
 
+open IsaWitness.Std.SveV1 (reachUpdate reachedRegisterEvents selectedFrame storeBiRetired)
 public section
 open CertiFFI.Card.Rules.Std.SveV1.Libc
 open IsaWitness.Std
