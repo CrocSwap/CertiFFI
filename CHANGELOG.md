@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Some names moved.** About 490 facts and definitions that speak only about the Arm processor now come from
+  IsaWitness. If a proof by hand of yours names one of them, write the new name:
+  `CertiFFI.Card.Rules.Release.Export.KitMem.Untagged`, for example, is now
+  `IsaWitness.Release.Export.KitMem.Untagged`. What a pass means does not change.
 - **More functions now pass within the same limits.** In our measurements we allowed 15 minutes for each run of Lean,
   of which a function needs several, and 15 GB of memory. Nine functions now pass that did not before, with the same
   models. Four are from OpenSSL and libsecp256k1; three of these had run out of time, for example
