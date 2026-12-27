@@ -241,7 +241,7 @@ def build(d):
 _RUNS = {}
 # the gates that read the semantic run (gates.py sem_bad/semantic); they share one gates.py process per tree state
 RELEASE = {"C-imgbind", "C-wkind", "C-fidelity", "C-cover", "C-bridge"}   # Doug D2589: gates.py --release
-SEMANTIC = {"C-card", "C-generic", "C-thin", "C-split", "C-claim", "C-fixture", "G-exec", "G-ledger"}
+SEMANTIC = {"C-card", "C-below", "C-generic", "C-thin", "C-split", "C-claim", "C-fixture", "G-exec", "G-ledger"}
 HDR = re.compile(r"^([A-Za-z][\w-]*): (OK|FAIL \d+) [\d.]+ s$")
 
 
@@ -517,6 +517,50 @@ if scenario("carddefs"):
             FAILS.append(f"carddefs/C-card: the clean definition-only module or its vocabulary was refused:\n{out}")
         write(d, "tools/card-interface.tsv", "module\tkind\tnote\nIsaWitness.Cycle.Interface.Vocab\tcards\tbad kind\n")
         expect_fail("carddefs", d, "C-card", ["kind 'cards' of IsaWitness.Cycle.Interface.Vocab is not one of"])
+
+# 2e. C-below (Doug D4610): new statements that belong to IsaWitness or OSWitness, and their neighbours that do not
+if scenario("below"):
+    d = copy("below")
+    write(d, "CertiFFI/Card/PlantedBelow.lean", "module\npublic import CertiFFI.Card.Walk.Memory\n"
+          "public import OSWitness.Deploy.V1\n@[expose] public section\nnamespace CertiFFI.Card.PlantedBelow\n"
+          "def armOnly (s : IsaWitness.Std.State) : Prop := s = s\n"
+          "theorem armFact (s : IsaWitness.Std.State) : armOnly s := rfl\n"
+          "theorem linuxFact (c : OSWitness.Contract.OSContract) : c = c := rfl\n"
+          "theorem neither (n : Nat) : n = n := rfl\n"
+          "def Stays (s : IsaWitness.Std.State) : Prop := armOnly s\n"
+          "theorem aboutWhatStays (s : IsaWitness.Std.State) : Stays s := rfl\n"
+          "theorem proofOnly : True := by have := armFact; trivial\n"
+          "def five (n : Nat) (s : IsaWitness.Std.State) : Prop := match n with | 5 => s = s | _ => True\n"
+          "def six (n : Nat) (s : IsaWitness.Std.State) : Prop := match n with | 6 => s = s | _ => True\n"
+          "theorem _x (s : IsaWitness.Std.State) : s = s := rfl\nend CertiFFI.Card.PlantedBelow\nend\n")
+    # ct2's plants (27 December 2026): a short name in a folder that stays, and a fact written as a definition
+    write(d, "CertiFFI/Card/Walk/PlantedBelow.lean", "module\npublic import CertiFFI.Card.Walk.Memory\n"
+          "@[expose] public section\nnamespace CertiFFI.Card.Walk.PlantedBelow\nabbrev S := IsaWitness.Std.State\n"
+          "theorem shortName (s : S) : s = s := rfl\ndef Kept (s : IsaWitness.Std.State) : Prop := s = s\n"
+          "theorem aboutKept (s : IsaWitness.Std.State) : Kept s := rfl\n"
+          "set_option warningAsError false in\ndef asDef (s : IsaWitness.Std.State) : s = s := aboutKept s\n"
+          "end CertiFFI.Card.Walk.PlantedBelow\nend\n")
+    write(d, "CertiFFI/Math/PlantedBelow.lean", "module\npublic import OSWitness.Deploy.V1\n@[expose] public section\n"
+          "theorem CertiFFI.Math.PlantedBelow.linux (c : OSWitness.Contract.OSContract) : c = c := rfl\nend\n")
+    # ct2's fifth: a private structure and its constructor name each other
+    write(d, "CertiFFI/Card/PlantedHidden.lean", "import CertiFFI.Card.Walk.Memory\nnamespace CertiFFI.Card.PlantedBelow\n"
+          "private structure Hidden where\n  s : IsaWitness.Std.State\n"
+          "def namesHidden (s : IsaWitness.Std.State) : Prop := (Hidden.mk s).s = s\nend CertiFFI.Card.PlantedBelow\n")
+    append(d, "tools/layer-stay.tsv", "constant\tCertiFFI.Card.PlantedBelow.Stays\tplant\n")
+    relock_test(d)
+    if build(d):
+        N, W = "CertiFFI.Card.PlantedBelow.", "CertiFFI.Card.Walk.PlantedBelow."
+        expect_fail("below", d, "C-below", [f"{n}: a new statement about Arm alone" for n in (N + "armOnly", N + "armFact", N + "five",
+                    N + "_x", N + "namesHidden", W + "S", W + "shortName", W + "asDef")] + [f"{n}: a new statement about Linux alone" for n in
+                    (N + "linuxFact", "CertiFFI.Math.PlantedBelow.linux")] + [f"layer-stay-defs.tsv: {W}Kept is missing"])
+        rc, out = gates(d, "C-below")
+        for n in (N + "neither", N + "aboutWhatStays", N + "proofOnly", N + "Stays", W + "Kept", W + "aboutKept"):
+            if n + ": a new" in out:
+                FAILS.append(f"below/C-below: {n} was refused:\n{out}")
+        with open(os.path.join(d, ".lake", "probe", "layer-leaks.tsv"), encoding="utf-8") as f:
+            digest = {r[0]: r[2] for r in (l.rstrip("\n").split("\t") for l in f)}
+        if digest[N + "five"] == digest[N + "six"]:
+            FAILS.append("below/C-below: two statements with another pattern in a match have the same digest")
 
 # 2b'. no-cite CertiFFI module (boss 11:2xZ, card_v1 held): a CertiFFI module listed as `defs` in
 # card-interface.tsv contributes its defs, never a citable theorem; a registered claim may not live in it.
@@ -2973,7 +3017,7 @@ if scenario("crelease"):
     own_rmtree(d)
     os.makedirs(d)
     # C-release reads no Lean source; one folder of them stays, because gates.py refuses a tree without any
-    nolean = lambda dp, fs: [f for f in fs if f.endswith(".lean") and not dp.endswith("Programs/Signer/Interface")]
+    nolean = lambda dp, fs: [f for f in fs if f.endswith(".lean") and not dp.endswith("Signer/Function/Evidence/Release/Export/Waypoint")]
     for x in ("CertiFFI", "tools"):
         shutil.copytree(os.path.join(ROOT, x), os.path.join(d, x), ignore=nolean)
     for x in ("lakefile.toml", "lake-manifest.json", "lean-toolchain"):

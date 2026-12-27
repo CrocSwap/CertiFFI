@@ -602,6 +602,15 @@ def semantic(root, mods):
             f" [{q([c for c, _ in data])}] [{q([m for _, m in data])}] [{q([s for _, _, s in selections])}]\n"
     body += f"\n#phasec_nocite [{', '.join(nocite)}] [{', '.join(c for c, _, _ in claims)}]\n"
     body += f"\n#phasec_premise_proved [{q(heads)}]\n"
+    try:
+        stays = below_stay(root)
+        for table in (BELOW_RUN, BELOW_DEFS_RUN):     # C-below reads this run's tables, never older ones
+            if os.path.exists(os.path.join(root, table)):
+                os.remove(os.path.join(root, table))
+    except (OSError, ValueError) as e:
+        _SEM[key] = ([], f"cannot prepare C-below: {e}")
+        return _SEM[key]
+    body += "\n#phasec_below " + " ".join("[" + ", ".join(names) + "]" for names in stays) + "\n"
     opened = [c for c, _, _ in claims if status[c] == "OPEN"]
     if opened:   # Doug D2052 (reviewer-3): an OPEN stub is not proved yet and is not citable
         body += f"\n#phasec_open [{', '.join(opened)}]\n"
@@ -640,6 +649,8 @@ def semantic(root, mods):
         err = "C-claim SUSPENDED no-cite check did not complete"
     if err is None and not any("SEM PROVED DONE" in l for l in out):
         err = "C-claim proved-premise check did not complete"
+    if err is None and not any("SEM BELOW DONE" in l for l in out):
+        err = "C-below check did not complete"
     if err is None:
         for thm, _, _ in claims:
             if not any(f"SEM CLAIM DONE {thm} " in l for l in out):
@@ -1473,6 +1484,189 @@ def write_vocab(root, mods):
     shutil.copyfile(os.path.join(root, VOCAB_RUN), os.path.join(root, VOCAB_NAMES))
     print(f"wrote tools/card-vocab.tsv (V {got['V'][0]}, O {got['O'][0]}) and {VOCAB_NAMES}; relock tools/lock.tsv")
 
+# ---------------------------------------------------------------- C-below (Doug D4610, rule 11)
+
+BELOW = os.path.join("tools", "layer-leaks.tsv")
+BELOW_STAY = os.path.join("tools", "layer-stay.tsv")
+BELOW_READ = os.path.join("tools", "layer-read.tsv")
+BELOW_DEFS = os.path.join("tools", "layer-stay-defs.tsv")
+BELOW_DEFS_RUN = os.path.join(".lake", "probe", "layer-stay-defs.tsv")
+BELOW_RUN = os.path.join(".lake", "probe", "layer-leaks.tsv")   # written by the semantic run
+BELOW_SHOW = 40
+BELOW_HOME = {"arm": "Arm alone: prove it in IsaWitness", "os": "Linux alone: prove it in OSWitness"}
+
+
+def below_stay(root):
+    """What stays in CertiFFI, from tools/layer-stay.tsv (kind, name, reason): modules, whose definitions stay; single
+    constants that stay; constants of these modules that will move after all."""
+    rows = read_tsv(os.path.join(root, BELOW_STAY), 3)
+    for kind, name, why in rows:
+        if kind not in ("module", "constant", "moves") or not re.fullmatch(r"CertiFFI(\.[A-Za-z_][\w']*){2,}", name) or not why.strip():
+            raise ValueError(f"{BELOW_STAY}: bad row {name}")
+    if len({r[1] for r in rows}) != len(rows):
+        raise ValueError(f"{BELOW_STAY}: a name stands twice")
+    return [[n for k, n, _ in rows if k == kind] for kind in ("module", "constant", "moves")]
+
+
+def below_rows(text, where):
+    rows = [tuple(l.split("\t")) for l in text.splitlines() if l]
+    if not rows or rows[0] != ("constant", "layer", "digest") or any(len(r) != 3 or r[1] not in BELOW_HOME for r in rows[1:]):
+        raise ValueError(f"{where}: bad table")
+    out = rows[1:]
+    if len(set(out)) != len(out) or out != sorted(out):
+        raise ValueError(f"{where}: not sorted, or a row stands twice")
+    return set(out)
+
+
+def below_allowed(run, base, stays_changed, pin_moved):
+    """The rows of `run` that the list may hold: those of the land base; with a new IsaWitness pin also a new digest for a
+    name that is listed there (a definition that moves can change the text of a statement which names it); with a change of
+    tools/layer-stay.tsv every row, because old statements can become cases."""
+    names = {n for n, _, _ in base}
+    return {r for r in run if r in base or stays_changed or pin_moved and r[0] in names}
+
+
+def below_read(root):
+    """tools/layer-read.tsv: who read rows that came into the list: digest of the rows, their number, reader."""
+    rows = read_tsv(os.path.join(root, BELOW_READ), 3)
+    for digest, number, reader in rows:
+        if not re.fullmatch(r"[0-9a-f]{64}", digest) or not re.fullmatch(r"[1-9]\d*", number) or not re.search(r"\w", reader):
+            raise ValueError(f"{BELOW_READ}: bad row {digest[:16]}")
+    return {(d, int(n)) for d, n, _ in rows}
+
+
+def below_verdict(run, listed, base, stays_changed=False, pin_moved=False, read=frozenset()):
+    """`run`: what belongs below now. `listed`: the old cases that are allowed. `base`: the list at the land base (None: there
+    was none). A new or changed statement is red; so is a row that is no longer true, and a list that grew, but for what
+    below_allowed takes. A really new or changed statement cannot be told from such rows here, so they are red, too, until a
+    reader has signed exactly these rows (`read`, from tools/layer-read.tsv). A row is a name, a layer and a digest of the statement; two instances that Lean
+    named alike may share a name."""
+    old = {n for n, _, _ in listed}
+    v = [(f"{n}: listed as an old case, but its statement changed; it is about " if n in old else f"{n}: a new statement about ")
+         + BELOW_HOME[layer] for n, layer, _ in sorted(run - listed)]
+    v += [f"{BELOW}: {n} is no such case any more; drop its row (gates.py --write-below)"
+          for n in sorted({n for n, _, _ in listed - run} - {n for n, _, _ in run - listed})]
+    if base is not None:
+        allowed = below_allowed(listed, base, stays_changed, pin_moved)
+        v += [f"{BELOW}: the row of {n} is not at the land base; the list may only get shorter" for n, _, _ in sorted(listed - allowed)]
+        if allowed - base:
+            why = BELOW_STAY if stays_changed else "the IsaWitness pin"
+            came = "".join("\t".join(r) + "\n" for r in sorted(allowed - base))
+            sign = hashlib.sha256(came.encode()).hexdigest(), len(allowed - base)
+            told = f"{sign[1]} rows are new or have a new digest; possible, because this land changes {why}"
+            v.insert(0, f"INFO read and signed: {told}" if sign in read else
+                     f"TO REVIEW: {told}. Somebody who did not write them reads them (git diff {BELOW}) and signs in {BELOW_READ}: "
+                     f"{sign[0]}, {sign[1]}, name")
+    return v[:BELOW_SHOW] + ([f"... {len(v) - BELOW_SHOW} more"] if len(v) > BELOW_SHOW else [])
+
+
+def below_defs(text, where):
+    rows = [tuple(l.split("\t")) for l in text.splitlines() if l]
+    if not rows or rows[0] != ("constant", "layer") or any(len(r) != 2 or r[1] not in BELOW_HOME for r in rows[1:]):
+        raise ValueError(f"{where}: bad table")
+    return set(rows[1:])
+
+
+def below_defs_verdict(run, listed, base):
+    """Definitions in the folders that stay which speak about one layer alone. The gate cannot say whether such a definition
+    is a part of loops, calls or whole runs, and every fact about it passes. So the table names them all, and a land that
+    brings new ones prints them for the reader (`base` None: there was no table)."""
+    v = [f"{BELOW_DEFS}: {n} is missing or wrong (gates.py --write-below)" for n, _ in sorted(run ^ listed)][:BELOW_SHOW]
+    new = sorted(listed - base) if base is not None else []
+    if new:
+        v.append(f"INFO TO READ: {len(new)} new definitions in folders that stay, about one layer alone. Does each belong to loops, "
+                 "calls or whole runs? If not, it belongs below, with the facts about it")
+        v += [f"INFO   {n} ({'Arm' if layer == 'arm' else 'Linux'} alone)" for n, layer in new]
+    return v
+
+
+def below_at_base(root):
+    """The list at the land base, whether this land changes what stays, whether it moves the IsaWitness pin, and the definitions of
+    BELOW_DEFS there; None when the base has no such file (the land that brings the check)."""
+    base = default_base(root)
+    has = subprocess.run(["git", "-C", root, "ls-tree", "--name-only", base, "--", BELOW], capture_output=True, text=True)
+    if has.returncode != 0:
+        raise ValueError(f"cannot read the land base {base}: {has.stderr.strip()[:160]}")
+    if not has.stdout.strip():
+        return None, False, False, None
+    show = lambda rel: subprocess.check_output(["git", "-C", root, "show", f"{base}:{rel}"], text=True)
+
+    def here(rel):
+        with open(os.path.join(root, rel), encoding="utf-8") as f:
+            return f.read()
+    pin = lambda text: [p["rev"] for p in json.loads(text)["packages"] if p["name"] == "IsaWitness"]
+    return (below_rows(show(BELOW), f"{base}:{BELOW}"), show(BELOW_STAY) != here(BELOW_STAY),
+            pin(show("lake-manifest.json")) != pin(here("lake-manifest.json")),
+            below_defs(show(BELOW_DEFS), f"{base}:{BELOW_DEFS}"))
+
+
+def c_below(root, mods):
+    """C-below: a new or changed statement of CertiFFI (without Programs and Card.Tests) about Arm alone or Linux alone is red
+    (rule 11). The cases of the day the check came are in tools/layer-leaks.tsv, which may only get shorter. Without a git
+    tree of its own the comparison with the land base is an INFO line. Rows can come into the list in two ways only (below_allowed), and each needs
+    a reader's signature. RULES that no program checks: tools/layer-stay.tsv changes only with Doug's yes, each time; a case
+    that a move creates is named to boss, one by one. IT DOES NOT SEE:
+      - a statement that names something that stays without need, as a premise or as a second half with "and"
+      - a new definition about one layer alone in a folder that stays, and every fact about it; such definitions are in
+        tools/layer-stay-defs.tsv, and new ones are printed for the reader
+      - a statement about Arm alone but for a bundle of premises that has a Linux part, such as L1CycleStartPremises357S
+      - facts under CertiFFI.Programs and CertiFFI.Card.Tests, private ones, and ones without a place in the source
+      - a fact that IsaWitness or OSWitness has already under another name, if it falls under one of the other points; a plain
+        copy counts as a new fact
+      - a fact about neither, such as one on bit vectors alone
+      - a change inside a CertiFFI definition that a listed statement names; the definition's own row shows it
+      - in a listed statement, a constant replaced by one of the same name in another folder: the digest leaves the
+        folders out, so that it stays the same when a named fact moves.
+        On 27 December 2026 one pair was so alike that they could be mistaken: ModelCallsNoSee in two folders
+    So green does not mean that nothing is in the wrong library."""
+    v = sem_bad(root, mods, "C-below")
+    lines, err = semantic(root, mods)
+    try:
+        with open(os.path.join(root, BELOW), encoding="utf-8") as f:
+            listed = below_rows(f.read(), BELOW)
+        below_stay(root)
+        read = below_read(root)
+        top = subprocess.run(["git", "-C", root, "rev-parse", "--show-toplevel"], capture_output=True, text=True)
+        own = top.returncode == 0 and os.path.realpath(top.stdout.strip()) == os.path.realpath(root)
+        if not own and ARGS.base:
+            return v + [f"--base {ARGS.base} given but {root} is not a git top level"]
+        base, *changes, base_defs = below_at_base(root) if own else (None, False, False, None)
+        with open(os.path.join(root, BELOW_DEFS), encoding="utf-8") as f:
+            defs = below_defs(f.read(), BELOW_DEFS)
+        if base is None:
+            v.append("INFO not compared with a list at the land base: " + ("the base has none" if own else "no git tree of its own"))
+        if err is not None:         # sem_bad said why; the list itself is still compared with the base
+            return v + below_verdict(listed, listed, base, *changes, read) + below_defs_verdict(defs, defs, base_defs)
+        with open(os.path.join(root, BELOW_RUN), encoding="utf-8") as f:
+            run = below_rows(f.read(), BELOW_RUN)
+        with open(os.path.join(root, BELOW_DEFS_RUN), encoding="utf-8") as f:
+            run_defs = below_defs(f.read(), BELOW_DEFS_RUN)
+    except (OSError, ValueError, KeyError, subprocess.SubprocessError) as e:
+        return v + [f"cannot compare: {e}"]
+    count = collections.Counter(layer for _, layer, _ in listed)
+    v.append(f"INFO old cases still to move: {count['arm']} about Arm alone, {count['os']} about Linux alone")
+    return v + below_verdict(run, listed, base, *changes, read) + below_defs_verdict(run_defs, defs, base_defs)
+
+
+def write_below(root, mods):
+    """--write-below: drop the rows of tools/layer-leaks.tsv that are no longer true. It adds only what below_allowed takes,
+    and says how many."""
+    _, err = semantic(root, mods)
+    if err is not None:
+        sys.exit(f"--write-below: semantic run failed: {err}")
+    with open(os.path.join(root, BELOW_RUN), encoding="utf-8") as f:
+        run = below_rows(f.read(), BELOW_RUN)
+    path = os.path.join(root, BELOW)
+    with open(path, encoding="utf-8") as f:
+        listed = below_rows(f.read(), BELOW)
+    shutil.copyfile(os.path.join(root, BELOW_DEFS_RUN), os.path.join(root, BELOW_DEFS))
+    base, *changes, _ = below_at_base(root)
+    keep = listed & run if base is None else below_allowed(run, base, *changes)
+    with open(path, "w", encoding="utf-8") as f:
+        f.write("constant\tlayer\tdigest\n" + "".join("\t".join(r) + "\n" for r in sorted(keep)))
+    print(f"{BELOW}: {len(listed - keep)} rows dropped, {len(keep - listed)} came in, {len(keep)} left; relock tools/lock.tsv")
+
+
 # ---------------------------------------------------------------- C-time (H7)
 
 BUILT_RE = re.compile(r"^[^\[]*\[\d+/\d+\]\s+Built\s+(\S+)\s+\(([^)]*)\)\s*$")
@@ -1783,7 +1977,7 @@ def lock_closure(root):
     return {n: "tool or owner inventory" for n in required}, problems
 
 
-LOCKED_TOOLS = ("tools/regen.tsv", "tools/regen.py", "tools/lockmerge.py", "tools/gates.py", "tools/semantic.lean.in", "tools/owner-index.tsv",
+LOCKED_TOOLS = ("tools/layer-leaks.tsv", "tools/layer-stay.tsv", "tools/layer-read.tsv", "tools/layer-stay-defs.tsv", "tools/regen.tsv", "tools/regen.py", "tools/lockmerge.py", "tools/gates.py", "tools/semantic.lean.in", "tools/owner-index.tsv",
                 "tools/owner_records.py", "tools/card-interface.tsv", "tools/card-vocab.tsv", "tools/card-vocab-names.tsv", "tools/oswitness-interface.tsv", "tools/oswitness-constants.tsv", "tools/card-constants.tsv", "tools/card-data.tsv", "tools/reference-transaction.sh",
                 "tools/relock.py",
                 # D4416: the files that state what a certificate of the certify tool claims. A change needs a new lock row,
@@ -4039,7 +4233,7 @@ def c_tests(root, mods):
     return v
 
 
-GATES = [("G-dep", g_dep), ("C-layer", c_layer), ("C-importall", c_importall), ("C-card", c_card),
+GATES = [("G-dep", g_dep), ("C-layer", c_layer), ("C-importall", c_importall), ("C-card", c_card), ("C-below", c_below),
          ("C-generic", c_generic), ("C-thin", c_thin), ("C-split", c_split), ("C-claim", c_claim), ("C-fixture", c_fixture), ("G-exec", g_exec),
          ("C-time", c_time), ("G-ledger", g_ledger), ("G-lock", g_lock),
          ("C-srcpin", c_srcpin), ("C-flow", c_flow), ("C-gen", c_gen), ("C-const", c_const),
@@ -4064,6 +4258,7 @@ def main():
     ap.add_argument("--build-wall", type=float, help="the hook's build wall time in seconds (C-time)")
     ap.add_argument("--base", help="the land base commit (the hook's old master tip; default refs/heads/master): "
                     "C-claim's ruling guard compares WITNESS_EXEMPT_IDS and claim statuses against it")
+    ap.add_argument("--write-below", action="store_true", help="drop the rows of tools/layer-leaks.tsv that no longer hold")
     ap.add_argument("--write-vocab", action="store_true", help="relock: write tools/card-vocab.tsv and "
                     "tools/card-vocab-names.tsv from the semantic run, then exit")
     ap.add_argument("--today", help="test only: run as of this later date YYYY-MM-DD (Doug D2301 expiry; "
@@ -4082,6 +4277,9 @@ def main():
     t0 = time.perf_counter()
     mods = parse(root)
     print(f"parse: {len(mods)} files {time.perf_counter() - t0:.4f} s")
+    if a.write_below:
+        write_below(root, mods)
+        return
     if a.write_vocab:
         write_vocab(root, mods)
         return

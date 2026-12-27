@@ -1783,6 +1783,148 @@ partial def phasecProvesExactly (P : Name) (t : Expr) (n : Nat := 0) : Bool :=
   logInfo m!"SEM PROVED DONE {n}"
 
 
+/-! ## C-below (Doug D4610): a new statement about Arm alone or Linux alone does not enter CertiFFI
+
+`#phasec_below [M, ...] [c, ...] [d, ...]`: every named declaration of CertiFFI (without Programs and Card.Tests) is read down through
+the definitions its STATEMENT names; the proof of a theorem is not read. Definitions of CertiFFI are read down, and so are
+those of the two places in IsaWitness that take facts from here (Release.Export, ModelIface.Step), so a move changes nothing. It belongs below when it names
+the Arm model and neither OSWitness nor anything that stays, or OSWitness and nothing that stays. What stays
+(loops, calls, whole runs, summaries, line certificates) are the definitions of the modules `M` without `d`, and the constants `c`
+(tools/layer-stay.tsv). The rows go to .lake/probe/layer-leaks.tsv; gates.py compares them with tools/layer-leaks.tsv.
+The digest reads each constant without the folders in front of its name, so it does not change when a named fact moves. -/
+syntax (name := phasecBelow) "#phasec_below " "[" ident,* "]" "[" ident,* "]" "[" ident,* "]" : command
+
+structure PhasecBelowCtx where
+  env : Environment
+  mods : Array Name
+  stayMods : Array Name
+  stay : NameSet
+  moves : NameSet
+
+/-- What a declaration states: the type of a theorem, and of a definition that proves something; type and body of any other
+definition; an inductive with its constructors. -/
+def phasecBelowSays (env : Environment) (n : Name) : MetaM (Array Expr) := do
+  match env.find? n with
+  | some (.inductInfo i) => return i.all.toArray.flatMap fun t => match env.find? t with
+    | some (.inductInfo j) => #[j.type] ++ (j.ctors.toArray.filterMap fun c => (env.find? c).map (·.type))
+    | _ => #[]
+  | some (.ctorInfo c) => return ((env.find? c.induct).map (·.type)).toArray.push c.type
+  | some (.thmInfo t) => return #[t.type]
+  | some ci =>
+    if ← Meta.isProp ci.type then return #[ci.type]
+    return #[ci.type] ++ (ci.value? (allowOpaque := true)).toArray
+  | none => return #[]
+
+/-- the places whose definitions are read down: CertiFFI, and where facts from CertiFFI go in IsaWitness -/
+def phasecBelowOpen (m : Name) : Bool :=
+  m.getRoot == `CertiFFI || (`IsaWitness.Release.Export).isPrefixOf m || (`IsaWitness.ModelIface.Step).isPrefixOf m
+
+/-- `c.mods` and not `env.header.moduleNames`, which is made anew at every call -/
+def phasecBelowModule (c : PhasecBelowCtx) (n : Name) : Name :=
+  match c.env.getModuleIdxFor? n with | some i => c.mods[i.toNat]! | none => .anonymous
+
+/-- bit 1: names the Arm model; bit 2: names OSWitness; bit 4: names something that stays in CertiFFI. A theorem and an
+abbreviation do not count as something that stays: a reader sees through them, and so does this. -/
+partial def phasecBelowBits (c : PhasecBelowCtx) (n : Name) (asIfItMoved := false) : StateRefT (Std.HashMap Name UInt8) MetaM UInt8 := do
+  if !asIfItMoved then if let some b := (← get).get? n then return b
+  let m := phasecBelowModule c n
+  match m.getRoot with
+  | `CertiFFI | `IsaWitness =>
+    unless phasecBelowOpen m do return 1
+    unless asIfItMoved do modify (·.insert n 0)      -- an inductive names itself
+    let mut b : UInt8 := 0
+    if !asIfItMoved && m.getRoot == `CertiFFI && (c.stay.contains n || c.stayMods.any (·.isPrefixOf m)) && !c.moves.contains n &&
+        getReducibilityStatusCore c.env n != .reducible then
+      if let some ci := c.env.find? n then unless ← Meta.isProp ci.type do b := 4      -- not a fact, however it is written
+    for e in ← phasecBelowSays c.env n do
+      for d in e.getUsedConstants do if d != n then b := b ||| (← phasecBelowBits c d)
+    unless asIfItMoved do modify (·.insert n b)
+    return b
+  | `OSWitness => return 2
+  | `ArmFull | `ArmCert | `Sail => return 1
+  | _ => return 0
+
+/-- a name without the folders in front that a move changes; of an instance name made by Lean, also without the package and
+the number at its end -/
+def phasecBelowShort (n : Name) : Name :=
+  let folders := [`CertiFFI, `Card, `Rules, `Execution, `Walk, `IsaWitness, `Release, `Export, `ModelIface, `Step]
+  let ps := n.components
+  let own := ps.dropWhile (folders.contains ·)
+  (if own.isEmpty then ps else own).foldl (init := .anonymous) fun acc p => match p with
+    | .str _ s => .str acc <| if !s.startsWith "inst" then s else
+      let s := ((s.splitOn "_certiFFI").head!.splitOn "_isaWitness").head!
+      match s.splitOn "_" with
+      | [a, b] => if b.isNat then a else s
+      | _ => s
+    | p => acc ++ p
+
+/-- A digest of an expression that depends neither on names of bound variables nor on the folder of a constant. A definition that
+Lean made (the patterns of a `match` stand in one) or that is private is read by its content, where definitions are read
+down: its name says nothing. An inductive type and its constructors name each other, so they count by name, also private ones. -/
+partial def phasecBelowHash (c : PhasecBelowCtx) (e : Expr) : StateRefT (Std.HashMap Expr UInt64) MetaM UInt64 := do
+  match e with
+  | .bvar i => return mixHash 11 (hash i)
+  | .sort u => return mixHash 12 (hash u)
+  | .lit l => return mixHash 14 (hash l)
+  | .mdata _ b => phasecBelowHash c b
+  | .fvar _ | .mvar _ => return 15
+  | _ =>
+    if let some h := (← get).get? e then return h
+    let h ← match e with
+      | .const n us =>
+        let byName := match c.env.find? n with | some (.inductInfo _) | some (.ctorInfo _) => true | _ => false
+        if !byName && phasecBelowOpen (phasecBelowModule c n) && (n.isInternalDetail || isPrivateName n || Meta.isMatcherCore c.env n) then
+          (← phasecBelowSays c.env n).foldlM (init := mixHash 21 (hash us)) fun h x => return mixHash h (← phasecBelowHash c x)
+        else pure <| mixHash 13 (mixHash (hash (phasecBelowShort (privateToUserName n))) (hash us))
+      | .app f a => pure <| mixHash 16 (mixHash (← phasecBelowHash c f) (← phasecBelowHash c a))
+      | .lam _ t b _ => pure <| mixHash 17 (mixHash (← phasecBelowHash c t) (← phasecBelowHash c b))
+      | .forallE _ t b _ => pure <| mixHash 18 (mixHash (← phasecBelowHash c t) (← phasecBelowHash c b))
+      | .letE _ t v b _ => pure <| mixHash 19 (mixHash (← phasecBelowHash c t) (mixHash (← phasecBelowHash c v) (← phasecBelowHash c b)))
+      | .proj s i b => pure <| mixHash 20 (mixHash (hash (phasecBelowShort s)) (mixHash (hash i) (← phasecBelowHash c b)))
+      | _ => pure 0
+    modify (·.insert e h); return h
+
+@[command_elab phasecBelow] def phasecBelowElab : CommandElab := fun stx => liftTermElabM do
+  let env ← getEnv
+  let ids := fun (s : Syntax) => s.getSepArgs.map (·.getId)
+  let stay : NameSet := (ids stx[5]).foldl (·.insert ·) {}
+  for n in ids stx[5] ++ ids stx[8] do
+    unless env.contains n do logInfo m!"SEM C-below BAD tools/layer-stay.tsv: there is no constant {n}"
+  for p in ids stx[2] do
+    unless env.header.moduleNames.any (p.isPrefixOf ·) do logInfo m!"SEM C-below BAD tools/layer-stay.tsv: there is no module {p}"
+  let c : PhasecBelowCtx := { env, mods := env.header.moduleNames, stayMods := ids stx[2], stay,
+                              moves := (ids stx[8]).foldl (·.insert ·) {} }
+  let mut memo : Std.HashMap Name UInt8 := {}; let mut digests : Std.HashMap Expr UInt64 := {}
+  let mut rows : Std.HashSet String := {}; let mut stays : Std.HashSet String := {}; let mut seen := 0
+  let layer := fun (b : UInt8) => if b == 1 then "arm" else if b &&& 6 == 2 then "os" else ""
+  for i in [0:c.mods.size] do
+    let m := c.mods[i]!
+    unless (`CertiFFI).isPrefixOf m && !(`CertiFFI.Programs).isPrefixOf m && !(`CertiFFI.Card.Tests).isPrefixOf m do continue
+    for n in env.header.moduleData[i]!.constNames do
+      if isPrivateName n || env.isProjectionFn n then continue
+      unless (declRangeExt.find? (level := .server) env n).isSome do continue
+      match env.find? n with | some (.ctorInfo _) | some (.recInfo _) | none => continue | _ => pure ()
+      seen := seen + 1
+      let name := if (n.getString!).startsWith "inst" then Name.str n.getPrefix (phasecBelowShort n).getString! else n
+      let (b, known) ← (phasecBelowBits c n).run memo
+      memo := known
+      if layer b != "" then
+        let mut h : UInt64 := 7
+        for e in ← phasecBelowSays env n do
+          let (x, known) ← (phasecBelowHash c e).run digests
+          digests := known; h := mixHash h x
+        rows := rows.insert s!"{name}\t{layer b}\t{h}\n"
+      else if b &&& 4 == 4 then     -- does it stay only because of its own place?
+        let (own, known) ← (phasecBelowBits c n (asIfItMoved := true)).run memo
+        memo := known
+        if layer own != "" then stays := stays.insert s!"{name}\t{layer own}\n"
+  let table := fun (rows : Std.HashSet String) => String.join (rows.toArray.qsort (· < ·)).toList
+  IO.FS.createDirAll ".lake/probe"
+  IO.FS.writeFile ".lake/probe/layer-leaks.tsv" ("constant\tlayer\tdigest\n" ++ table rows)
+  IO.FS.writeFile ".lake/probe/layer-stay-defs.tsv" ("constant\tlayer\n" ++ table stays)
+  logInfo m!"SEM BELOW DONE {seen} {rows.size} {stays.size}"
+
+
 /-! ## Doug D2143: one dependency map per run
 
 Each command alone builds what it needs itself (unchanged verdicts). gates.py runs every check of a
@@ -1806,4 +1948,5 @@ syntax (name := phasecAll) "#phasec_all" (ppLine command)* ppLine "#phasec_all_e
       else if c.getKind == ``phasecWitness then phasecWitnessRun deps c
       else if c.getKind == ``phasecClaimCover then phasecClaimCoverElab c
       else if c.getKind == ``phasecPremProved then phasecPremProvedElab c
+      else if c.getKind == ``phasecBelow then phasecBelowElab c
       else throwErrorAt c "#phasec_all: not a phasec check"
