@@ -37,7 +37,7 @@ open CertiFFI.Card.Rules.Release.Export.S3RebuildCfg CertiFFI.Card.Rules.Release
 open IsaWitness.Std.Release
 
 namespace CertiFFI.Programs.Signer.Function.Card.LessThanBit
-open CertiFFI.Card.Execution.Assumptions IsaWitness.Release.Export.Assumptions
+open IsaWitness.Release.Export.Assumptions
 set_option linter.unusedSectionVars false
 set_option autoImplicit false
 

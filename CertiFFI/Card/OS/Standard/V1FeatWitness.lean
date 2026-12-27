@@ -15,7 +15,7 @@ open OSWitness.Standard.V1W11M (stM)
 namespace CertiFFI.Card.OS.Standard.V1FeatWitness
 open OSWitness.Standard.V1Cfg CertiFFI.Card.OS.Standard.V1Witness
 open IsaWitness.Chip.GB10 (core gb10Feat)
-open CertiFFI.Card.OS.Standard.V1W11M renaming stM → st
+open OSWitness.Standard.V1W11M renaming stM → st
 set_option autoImplicit false
 
 /-- FEAT_DIT and FEAT_SSBS are implemented on every GB10 core. -/

@@ -9,7 +9,6 @@ public import CertiFFI.Card.Bridge.Release.Export.SveV1.Step
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.Evidence.Release.Export.T3NLaunch
 set_option autoImplicit false
-open CertiFFI.Card.Execution.Assumptions
 open CertiFFI.Card.Rules.Release.Export
 open IsaWitness.Std IsaWitness.Std.Translate IsaWitness.Std.Release IsaWitness.ModelIface.Model
 open IsaWitness.Release.Instruction.Translation IsaWitness.Std.Leak IsaWitness.ModelIface.Step.Leak.L3A.Mapped

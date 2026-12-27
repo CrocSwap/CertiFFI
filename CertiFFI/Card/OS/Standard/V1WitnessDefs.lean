@@ -30,7 +30,7 @@ open IsaWitness.Std (State)
 open IsaWitness.Chip (MatchesChipFull)
 open IsaWitness.Chip.GB10 (gb10)
 open IsaWitness.ModelIface.Step.Leak.L3A.Mapped (witnessPe witnessCore witnessFeatures)
-open CertiFFI.Card.OS.Standard.V1W11M renaming stM → st
+open OSWitness.Standard.V1W11M renaming stM → st
 open Sail ArmFull ArmFull.Functions
 set_option autoImplicit false
 set_option maxRecDepth 30000
