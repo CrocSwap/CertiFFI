@@ -19,6 +19,8 @@ open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.UserView
 open IsaWitness.Forms.Impl IsaWitness.Forms.Impl.Forms
 set_option autoImplicit false
 namespace CertiFFI.Card.Entry.CallSafety.Claim.Memory.WriteGen
+-- These three facts moved to IsaWitness. Their names here still stand for them.
+export IsaWitness.Release.Export.Entry.CallSafety.Claim.Memory.WriteGen (data_b half_x two_x)
 
 /-! ## Checks that are made once
 The kernel needs about 12 s for the first word, or the first byte, of such a check and very little for each further one. So one check for all. -/
