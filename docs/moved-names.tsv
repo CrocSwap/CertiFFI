@@ -4052,7 +4052,6 @@ CertiFFI.Card.Rules.Std.SveV1.whileloSiteCycle	IsaWitness.Std.SveV1.whileloSiteC
 CertiFFI.Card.Rules.Std.SveV1.whileloSiteFlags	IsaWitness.Std.SveV1.whileloSiteFlags
 CertiFFI.Card.Rules.Std.SveV1.whileloSuccess	IsaWitness.Std.SveV1.whileloSuccess
 CertiFFI.Card.Rules.Std.SveV1.whileloValue	IsaWitness.Std.SveV1.whileloValue
-CertiFFI.Card.Walk.Bare.bareFacts	IsaWitness.Release.Export.Walk.Bare.bareFacts
 CertiFFI.Card.Walk.BranchOk	IsaWitness.Release.Export.Walk.BranchOk
 CertiFFI.Card.Walk.BranchOk.reset	IsaWitness.Release.Export.Walk.BranchOk.reset
 CertiFFI.Card.Walk.CT2Envelope.agree_append	IsaWitness.Release.Export.Walk.CT2Envelope.agree_append

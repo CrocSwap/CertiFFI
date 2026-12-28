@@ -22,6 +22,9 @@ from walk_gen.safety.scalar_flow import _bit  # noqa: E402
 RAW = ("raw",)
 
 
+MOVED = "IsaWitness.Release.Export.Entry.CallSafety.Claim.Memory.WriteGen."   # `data_b` and `two_x` stand in IsaWitness, the others of WriteGen in CertiFFI
+
+
 def atom(text):
     return text if re.fullmatch(r"[\w.«»]+", text) or bracketed(text) else f"({text})"
 
@@ -403,7 +406,7 @@ class Way:
             given.append(f"({name} := {value})")
             if len(lanes) == 1:
                 if src:
-                    ready = f"data_{letter} _ {rt} (by decide) {src}"
+                    ready = f"{MOVED if letter == 'b' else ''}data_{letter} _ {rt} (by decide) {src}"
                 else:
                     ready = "(Sail.BitVec.castWidth_eq _).trans rfl"
                 data.append(f"({ready}).trans ({why})" if why and src else ready)
@@ -416,8 +419,8 @@ class Way:
             proof = data[0]
         else:
             kit, rd = ("stpLE", "rd64G") if size == 8 else ("stpLEW", "rd32G")
-            whole = f"(d := KitStp.{kit} (IsaWitness.Release.Export.KitL1.{rd} {lanes[0]} {pre}.g) (IsaWitness.Release.Export.KitL1.{rd} {lanes[1]} {pre}.g))"
-            proof = f"WriteGen.two_{letter} ({data[0]}) ({data[1]})"
+            whole = f"(d := IsaWitness.Release.Export.KitStp.{kit} (IsaWitness.Release.Export.KitL1.{rd} {lanes[0]} {pre}.g) (IsaWitness.Release.Export.KitL1.{rd} {lanes[1]} {pre}.g))"
+            proof = f"{MOVED if letter == 'x' else 'WriteGen.'}two_{letter} ({data[0]}) ({data[1]})"
         lines.append(f"have acc{word} := store_{rule} {call} {' '.join(given)} {whole} ({proof})")
         lines += [f"have span{word} := acc{word}.1", f"have perm{word} := acc{word}.2.1"]
         for j, value in enumerate(new):

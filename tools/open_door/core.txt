@@ -41,7 +41,6 @@ Entry.CallSafety.Claim.Library.Area
 Entry.CallSafety.Claim.Library.AssumedAt
 Entry.CallSafety.Claim.Library.Behind
 Entry.CallSafety.Claim.Library.Behind.slot
-Entry.CallSafety.Claim.Library.Frame
 Entry.CallSafety.Claim.Library.MemcpyOwes
 Entry.CallSafety.Claim.Library.Mixed
 Entry.CallSafety.Claim.Library.Mixed.one_return
@@ -258,7 +257,6 @@ Entry.CallSafety.Table.InputAt.byteSpan
 Entry.CallSafety.Table.InputAt.read
 Entry.CallSafety.Transfer.addImm
 Entry.CallSafety.Transfer.copyX
-Entry.CallSafety.Transfer.loadW
 Entry.CallSafety.Transfer.loadX
 Entry.CallSafety.Transfer.zeroX
 Entry.CallSafety.ValueLoop.Laws
@@ -268,7 +266,6 @@ Entry.CallSafety.Versions.Apart.offset
 Entry.CallSafety.Versions.Effect.ofWord
 Entry.CallSafety.Versions.Present
 Entry.CallSafety.Versions.View.carry
-Entry.CallSafety.Versions.storeReg
 Entry.CallSafety.Versions.wordView
 Entry.CallSafety.Versions.wordView.ofPatch
 Entry.Interrupted.Entry
@@ -290,12 +287,15 @@ Interrupt.Origin.listed
 Interrupt.Replay.chosen
 Interrupt.SpanAt
 Interrupt.SpanAt.narrow
+IsaWitness.Release.Export.Entry.CallSafety.Claim.Library.Frame
+IsaWitness.Release.Export.Entry.CallSafety.Transfer.loadW
+IsaWitness.Release.Export.Entry.CallSafety.Versions.storeReg
+IsaWitness.Release.Export.KitLoad.castWidth_same
 IsaWitness.Release.Export.KitMem.WriteNoAlias
-Rules.Release.Export.KitLoad.castWidth_same
+IsaWitness.Release.Export.Walk.Counter.subsImm64
 Walk.CalleeFrame.ByteBudget
 Walk.CalleeFrame.StackBudget.callee
 Walk.Continues
-Walk.Counter.subsImm64
 Walk.Listing.Op
 Walk.Listing.Op.encode
 Walk.Listing.Text

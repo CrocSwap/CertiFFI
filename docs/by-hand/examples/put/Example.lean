@@ -12,7 +12,7 @@ open CertiFFI.Card.Walk.CalleeFrame CertiFFI.Card.Rules.Release.Export
 open CertiFFI.Card.Entry.CallSafety.Claim CertiFFI.Card.Entry.CallSafety.Claim.Memory CertiFFI.Card.Entry.CallSafety.Claim.Library
 open IsaWitness.Release.Export.Entry.CallSafety.Claim.Library (Frame)
 open IsaWitness.Std IsaWitness.Std.Cycle OSWitness.Machine
-open KitMem (InFootX)
+open IsaWitness.Release.Export.KitMem (InFootX)
 open IsaWitness.Release.Export.KitMem (Untagged)
 open OpenDoor.put OpenDoor.put.Steps.put
 set_option autoImplicit false

@@ -208,7 +208,8 @@ def extension_rule(sf, option):
     if keep < (64 if sf else 32):
         name = ("sxt" if signed else "uxt") + {8: "b", 16: "h", 32: "w"}[keep]
         width = "" if keep == 32 else "(.inr rfl) " if sf else "(.inl rfl) "
-        return f"CompareValue.{name} {width}(by decide)"
+        home = "IsaWitness.Release.Export.Entry.CallSafety." if name == "uxtw" else ""
+        return f"{home}CompareValue.{name} {width}(by decide)"
     return f"CompareValue.lsl{'X' if sf else 'W'} (by decide) _ {option} (by decide)"
 
 

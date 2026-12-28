@@ -48,7 +48,7 @@ theorem ahead_effect (s : State) : Versions.Effect (Claim.memory s) (ahead s).V 
   exact FrameSlots.effect (j := 0) (fun _ _ => rfl) (by decide) (by decide) (sp0 s) f
 theorem saved (s : State) : Saved.Spill (ahead s).V (below s 16 + BitVec.ofNat 64 0) 8 s.regs.gpr[29] ∧
     Saved.Spill (ahead s).V (below s 16 + BitVec.ofNat 64 8) 8 s.regs.gpr[30] :=
-  FrameSlots.storePair (V := (initial s).V) (Versions.storeReg _ 29 (by decide)) (Versions.storeReg _ 30 (by decide)) (sp0 s)
+  FrameSlots.storePair (V := (initial s).V) (IsaWitness.Release.Export.Entry.CallSafety.Versions.storeReg _ 29 (by decide)) (IsaWitness.Release.Export.Entry.CallSafety.Versions.storeReg _ 30 (by decide)) (sp0 s)
 
 abbrev Entered (E : Env) (s v : State) : Prop :=
   PathCall.Entry E (Layout.pc OpenDoor.zero_count.code.pc OpenDoor.zero_count.code.text 0) (Layout.pc code.pc listing 2) s (ahead s) v
@@ -118,7 +118,7 @@ theorem zeroed {xs : Ins blocks} (enter : Entered E s v) (left : After s v w xs)
   exact ⟨fields, fun tight j hj pad => (padding j hj pad).trans
     (((PaddingKept.start s cBlock).away (ahead_effect s) (stack_c apart)) tight j hj pad)⟩
 theorem load {xs : Ins blocks} (room : StackGiven 16 E s) (enter : Entered E s v) (left : After s v w xs) (apart : ApartAll [] (mine s)) :
-    ReadOK s w.V w.sp 16 (SvebM1b.pair16 s.regs.gpr[29] s.regs.gpr[30]) := by
+    ReadOK s w.V w.sp 16 (IsaWitness.Release.Export.SvebM1b.pair16 s.regs.gpr[29] s.regs.gpr[30]) := by
   have same := stack_kept enter left apart
   have carry {k : Nat} {d : BitVec 64} (fit : k + 8 ≤ 16) (h : Saved.Spill (ahead s).V (below s 16 + BitVec.ofNat 64 k) 8 d) :
       Saved.Spill w.V (below s 16 + BitVec.ofNat 64 k) 8 d := h.carry fun i hi => by
@@ -132,7 +132,7 @@ theorem result : Works code [OpenDoor.zero_count.code] blocks arrays [] [] false
   have l : Loaded image plan E := loaded.1
   have room : StackGiven 16 E s := lent (show 16 ≠ 0 by decide)
   have apart : ApartAll [] (mine s) := apart
-  have wide {p : BitVec 64} {n al : Nat} (h : SpanAt (KitMem.InFootX (below s 16) 16) p n al) : SpanAt (InAreas (mine s)) p n al :=
+  have wide {p : BitVec 64} {n al : Nat} (h : SpanAt (IsaWitness.Release.Export.KitMem.InFootX (below s 16) 16) p n al) : SpanAt (InAreas (mine s)) p n al :=
     ⟨h.low, h.aligned, fun i hi => ⟨_, List.Mem.head _, h.covers i hi⟩⟩
   have slot := FrameSlots.grantAt room.bytes 0 16 16 (by decide) (by decide) (by decide) (sp0 s)
   obtain ⟨u, first, atCall, here, log1⟩ := path0.body l good det s _ (initial s) (wide slot.1) (FrameSlots.aligned room.bytes 1 (by decide) (top s)) slot.2 s start (startSnap s)

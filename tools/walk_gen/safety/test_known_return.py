@@ -234,7 +234,7 @@ class KnownReturnTests(unittest.TestCase):
                                  ("exit at the end", 2, (late, SAVE, FP, b(3, 0x1040, 0x1000, link=True), LOAD, RET, RET))):
             with self.subTest(why=why):
                 image = self.image({**BUMP, "top": (0x1040, words)}, cert("bump") + framed("top", 16))
-                facts = re.findall(r"have write\d+ : .*setIfInBounds 29 \(KitL1\.addSubImmU .*", self.section(image, "top"))
+                facts = re.findall(r"have write\d+ : .*setIfInBounds 29 \(IsaWitness\.Release\.Export\.KitL1\.addSubImmU .*", self.section(image, "top"))
                 self.assertTrue(facts)
                 for fact in facts:
                     self.assertEqual(re.findall(r"site img (\d+)", fact), [str(word)])

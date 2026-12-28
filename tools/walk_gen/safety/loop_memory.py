@@ -181,7 +181,7 @@ def step(row, word, *, pre, post, address, addr_eq, span, perm, data=None,
     (off := BitVec.ofInt 64 ({off})) (by decide +kernel) ({addr_eq}) {hsp}
     (by decide) ({span}) ({perm})"""
     width = "(by unfold Table.Width; decide)"
-    al = "(Table.alignedByte _)" if size == 1 else f"(beq_iff_eq.mpr ({span}).aligned)"
+    al = "(IsaWitness.Release.Export.Walk.Table.alignedByte _)" if size == 1 else f"(beq_iff_eq.mpr ({span}).aligned)"
     permission = f"({perm}).toWriteOK" if write else f"({perm})"
     record = "recordAt"
     if row.tag == "ldrReg" or _extended(row):

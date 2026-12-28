@@ -59,7 +59,7 @@ class WalkGenEncodingTests(unittest.TestCase):
                         if tag == "ldrbReg":
                             self.assertIn("stepIndexedLoadTimed good det (IndexedRead.ldrbReg ", lean)
                             self.assertIn("hRead_0", lean)
-                            self.assertIn("(Table.alignedByte _)", lean)
+                            self.assertIn("(IsaWitness.Release.Export.Walk.Table.alignedByte _)", lean)
                         else:
                             self.assertIn("stepStrbRegExtTimed ", lean)
                         self.assertEqual("hSp_0" in lean, rn == 31)
@@ -210,7 +210,7 @@ class WalkGenEncodingTests(unittest.TestCase):
         span = Span("Offsets", "offset", len(rows), len(rows), "T", "t", "")
         lean = render_blocks(cfg, span, 0, rows)
         self.assertIn("Timed 10 E", lean)
-        self.assertIn("(Table.alignedByte _)", lean)
+        self.assertIn("(IsaWitness.Release.Export.Walk.Table.alignedByte _)", lean)
         self.assertNotIn("simp [Mem.Store.isAligned", lean)
         for i, tag in enumerate(tags):
             self.assertIn(f"stepOffsetLoadTimed good det (OffsetRead.{tag} ", lean)

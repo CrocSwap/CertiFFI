@@ -69,15 +69,27 @@ theorem not_quietPBS_profileTarget {I : Regs → Prop} (s : State) (hs : I s.reg
     (hb : featureAt s.regs .FEAT_BRBE = true) (target address : BitVec 64) (conditional : Bool) :
     ¬ QuietPBS I (Impl.Forms.Branch.profileTarget target address .BranchType_RET conditional) := by
   intro h
+  -- the two inversions go through the recursor: the card's vocabulary has no `casesOn` of a proposition
+  let callM : Prog → Prop := fun
+    | .call c _ => ∀ s, IsaWitness.Release.TwoRun.RetBrbeF.SpeProf (c s)
+    | _ => True
+  let testM : Prog → Prop := fun
+    | .test c t _ => (∀ s : State, I s.regs → c s = false) ∨ QuietPBS I t
+    | _ => True
+  have call : ∀ {p}, QuietPBS I p → callM p := fun q => by
+    refine QuietPBS.rec (motive := fun p _ => callM p) ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ q <;> intros <;>
+      first | exact True.intro | assumption
+  have branch : ∀ {p}, QuietPBS I p → testM p := fun q => by
+    refine QuietPBS.rec (motive := fun p _ => testM p) ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ q <;> intros <;>
+      first | exact True.intro | exact Or.inl (by assumption) | exact Or.inr (by assumption)
   dsimp only [Impl.Forms.Branch.profileTarget, IsaWitness.Std.SimdAccess.testRegs,
     Impl.SimdAccess.testRegs] at h
-  cases h with
-  | test ht _ => cases ht with | profile hc _ => exact absurd (hc s) Bool.false_ne_true
-  | testF hc _ =>
-    have := hc s hs
+  have no : ∀ {α} {c : State → Call α} {k}, QuietPBS I (.call c k) → IsaWitness.Release.TwoRun.RetBrbeF.SpeProf (c s) := fun q => call q s
+  rcases branch h with hc | ht
+  · have := hc s hs
     simp only [hb, Bool.true_and] at this
     exact absurd this (by decide)
-  | testT _ ht => cases ht with | profile hc _ => exact absurd (hc s) Bool.false_ne_true
+  · exact absurd (no ht) Bool.false_ne_true
 
 section frames
 variable [A : Facts] [IsaWitness.ModelIface.Step.StepFacts]

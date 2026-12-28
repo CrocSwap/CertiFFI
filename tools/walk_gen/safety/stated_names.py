@@ -3,7 +3,8 @@
 
 A name counts as known if the text states it before that line, if the same theorem or
 definition binds it, if a module that the text imports declares it (read from the
-sources), or if it stands in OUTSIDE, the list of names from Lean and from the packages.
+sources), or if it stands in OUTSIDE, the list of names from Lean and from the packages,
+or if it is the full new name of a fact that moved out of CertiFFI (docs/moved-names.tsv).
 This reads text only. It does not see a wrong type, a wrong field after most local
 names, or a name that is bound in another part of the same theorem.
 """
@@ -37,6 +38,14 @@ MaskImmediate.Fields MoveWide.Fields Nat Nat.le_refl Nat.min_self Option Option.
 Sail.BitVec.castWidth Sail.BitVec.updateSubrange Sail.BitVec.zeroExtend State Translate.el0ReadByte? Vector
 Vector.replicate Vector.setIfInBounds_eq_of_size_le absurd beq_iff_eq.mpr congrArg decide_eq_false decide_eq_true none seeReset some
 """.split())
+
+
+@lru_cache(None)
+def moved():
+    """The new names in docs/moved-names.tsv: they stand in IsaWitness or OSWitness, whose sources are not read here."""
+    rows = (ROOT / "docs/moved-names.tsv").read_text(encoding="utf-8").splitlines()
+    return frozenset(row.split("\t")[1] for row in rows if "\t" in row and not row.startswith("#"))
+
 
 # The one local rule that certification.module writes. Its words are syntax, not names. Any other text is read as usual.
 BOUNDS_RULE = "local macro_rules | `(tactic| get_elem_tactic_extensible) => `(tactic| decide)"
@@ -177,7 +186,7 @@ def unstated(*texts, given=()):
                     continue
                 if re.match(r"\s*:=", part[m.end():]) and part[:m.start()].rstrip()[-1:] == "(":
                     continue  # a named argument
-                if name in OUTSIDE or name == "_":
+                if name in OUTSIDE or name in moved() or name == "_":
                     continue
                 steps = name.split(".")
 

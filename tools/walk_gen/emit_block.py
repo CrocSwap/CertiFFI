@@ -700,7 +700,7 @@ def _emit_step_info(
                 sp_arg = f"(fun h => by change {_rn} = 31 at h; contradiction)"
             else:
                 sp_arg = "(fun h => by simp at h)"
-            align = ("(Table.alignedByte _)"
+            align = ("(IsaWitness.Release.Export.Walk.Table.alignedByte _)"
                      if byte else f"{ok_acc}.hAl_{i}")
             operand = f"({_ctor})"
             if offset_read:
@@ -883,7 +883,7 @@ def _emit_step_info(
                 fn = "stepIndexedLoad"
                 operands = f"(IndexedRead.{tag} ({ctor})) d_{i}"
                 if byte:
-                    args += " (by unfold Table.Width; decide) (Table.alignedByte _)"
+                    args += " (by unfold Table.Width; decide) (IsaWitness.Release.Export.Walk.Table.alignedByte _)"
                 args += f" {ok_acc}.hRead_{i}"
             else:
                 fn = "stepStrbRegExt" if byte else f"step{form}"

@@ -38,7 +38,7 @@ def example(tag):
 class Coverage(unittest.TestCase):
     def test_lean_inventory(self):
         decl = (WALK / "Listing.lean").read_text().split("inductive Op where")[1]
-        tags = set(re.findall(r"^\s*\|\s+(\w+)", decl.split("def IsaWitness.Release.TwoRun.Dit.Op.form")[0], re.M))
+        tags = set(re.findall(r"^\s*\|\s+(\w+)", decl.split("def Op.form")[0], re.M))
         self.assertFalse((NO_STEP | VECTORS) & TABLE.keys())
         self.assertEqual(tags, TABLE.keys() | NO_STEP | VECTORS)
         rules = set()

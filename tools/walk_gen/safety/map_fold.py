@@ -375,7 +375,7 @@ class _Walk:
             self.read(rn, f"left{j}", src, names, state)
             self.add(f"have right{j} : {right} = {right} := rfl")
             terms = state[rn].raw, right
-            rule = f"Counter.subsImm64 {fields} {regs} rfl"
+            rule = f"IsaWitness.Release.Export.Walk.Counter.subsImm64 {fields} {regs} rfl"
         else:
             rm, rn = f[2], f[4]
             right = f"{g}[{rm}]"
