@@ -297,7 +297,7 @@ class Loads:
         whole = size * len(lanes)
         data, view = names[0], views[0]
         if len(lanes) == 2:
-            data = f"({'SvebM1b.pair16' if size == 8 else 'Pair32.pair8'} {names[0]} {names[1]})"
+            data = f"({'IsaWitness.Release.Export.SvebM1b.pair16' if size == 8 else 'Pair32.pair8'} {names[0]} {names[1]})"
             view = f"(Claim.pair{'X' if size == 8 else 'W'} {views[0]} {views[1]})"
         address = f"(baseOf {pre}.g {pre}.sp {step.access[0]} + BitVec.ofInt 64 ({off}))"
         self.data += names

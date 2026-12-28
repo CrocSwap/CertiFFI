@@ -273,7 +273,7 @@ class Way:
                 raws.append(raw)
                 nice.append(text)
                 proofs.append(proof)
-            data = raws[0] if len(lanes) == 1 else f"({'SvebM1b.pair16' if size == 8 else 'Pair32.pair8'} {raws[0]} {raws[1]})"
+            data = raws[0] if len(lanes) == 1 else f"({'IsaWitness.Release.Export.SvebM1b.pair16' if size == 8 else 'Pair32.pair8'} {raws[0]} {raws[1]})"
             self.texts[i] = "".join(" " + r for r in raws)
             for name, raw in zip([f"d{word}"] if len(lanes) == 1 else [f"lo{word}", f"hi{word}"], raws):
                 self.data[name] = raw
