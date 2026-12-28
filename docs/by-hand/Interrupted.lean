@@ -360,7 +360,7 @@ theorem access (hm : m.checked = true) (hi : m.inverseOK = true) (ho : openOK m 
     exact (apartFrom half).2.1 0 (by decide) p (by simpa using (seen hm ho tr).2.2.1) y c' acc hc a' ha ⟨by omega, by omega⟩
 
 section Rest
-open CertiFFI.Card.Tests.State CertiFFI.Card.Execution.Assumptions IsaWitness.Release.Export.Assumptions IsaWitness.Chip IsaWitness.Chip.GB10
+open CertiFFI.Card.Tests.State IsaWitness.Release.Export.Assumptions IsaWitness.Chip IsaWitness.Chip.GB10
 open Sail ArmFull ArmFull.Functions
 variable (m : Mapping) (entry : BitVec 64)
 /-- The state is a core of the GB10: only CTR_EL0, CNTFRQ_EL0 and user registers differ from `W11.st`, where the library proves it. -/
