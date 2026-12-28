@@ -20,6 +20,21 @@
   The recorded run of the signing program was replayed with model v11, with the same result as before, and the
   evidence of all four claims about this program now names the new replay. The replay doesn't test the changes. If you
   have a proof of your own by hand, run `check` again with this version.
+- **The Linux rules are closer to Linux** (OSWitness). This matters only if you have a proof of your own about a
+  program that makes these calls:
+  - Rules for the 16 calls that read or set user and group ids. Ten of them had a loose rule before.
+  - `read`, `write`, `writev`, `fstat`, `getdents64`, `close` and `madvise` may fail with every error number from 1 to
+    4095. A proof that goes through the numbers one by one has to change.
+  - After an error from `write` or `writev`, a first part of the bytes can be in the output (for `writev` the rule
+    doesn't say which). Before, the rule said that there are none, and on Linux that is not always so. After `EINTR`
+    and `EAGAIN` the output is as before. A proof about a program that writes again after another error may have to
+    change.
+  - A run can now end with "replaced": the program has started another one in its place with `execve`. Nothing is said
+    about the new program.
+  - `mremap` can succeed although there are gaps in the old memory, and with `MREMAP_DONTUNMAP` the old pages of a
+    file no longer count as zero.
+
+  What the rules still don't cover stands in KNOWN-GAPS.md of OSWitness.
 - **Repaired: `check` could show a wrong description of the memory.** This concerns proofs by hand made with the
   command `memory`, since that command came on 27 December. With certain lines in the author's files, the description
   that `check` printed was not the one that Lean had checked. No theorem was false: Lean had proved the right
