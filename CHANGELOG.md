@@ -9,6 +9,17 @@
   `check` refuses a statement that names such code: give the function with `--callee`. If you have a proof by hand
   about a function with a call, run `check` again. `--callee` takes only the eight claims of the library, so a
   statement in a form of your own that names the code of a called function can't be checked any more.
+- **The processor model is now v11.** It changes ten answers to choices that Arm leaves to the maker of a core. They
+  now agree with what we measured on a GB10. They are about `IC IVAU` on memory that a program may execute but not
+  read, traps for floating-point errors, and `DC CVAU` on an address without memory. In addition, each read of the
+  register FPCR gives two of its fields either as written or as 0, because the two core types of the GB10 differ
+  there. IsaWitness lists the changes under
+  [Model v11](https://github.com/CrocSwap/IsaWitness/blob/main/docs/TRUST-BASE.md#model-v11). These were the four places
+  where [TRUST.md](docs/TRUST.md) said that model and GB10 differ. One smaller difference is left, and it stands there
+  now. The model under all our claims changes with this. The code of our three results has none of these instructions.
+  The recorded run of the signing program was replayed with model v11, with the same result as before, and the
+  evidence of all four claims about this program now names the new replay. The replay doesn't test the changes. If you
+  have a proof of your own by hand, run `check` again with this version.
 - **Repaired: `check` could show a wrong description of the memory.** This concerns proofs by hand made with the
   command `memory`, since that command came on 27 December. With certain lines in the author's files, the description
   that `check` printed was not the one that Lean had checked. No theorem was false: Lean had proved the right
@@ -96,13 +107,14 @@
   shown. So run the check again on every proof by hand that you rely on. If the theorem is missing, the command prints
   what to add. If you can't prove it, look for conditions that exclude each other. A PASS of the tool works differently:
   there the tool, not the author, writes the claim and the examples.
-- **Some names moved.** About 2,000 names of facts and definitions that speak only about the Arm processor now
-  come from IsaWitness; [docs/moved-names.tsv](docs/moved-names.tsv) lists them.
-  If a proof by hand of yours names one of them, write the new name:
+- **Some names moved.** About 4,000 names of facts and definitions that speak only about the Arm processor now come
+  from IsaWitness; [docs/moved-names.tsv](docs/moved-names.tsv) lists them. If you have used this list before, look
+  again: about half of its names are new. Nineteen of the definitions stand under our signed statements; only their
+  names change, not their content. If a proof by hand of yours names one of them, write the new name:
   `CertiFFI.Card.Rules.Release.Export.KitMem.Untagged`, for example, is now
-  `IsaWitness.Release.Export.KitMem.Untagged`. More than 300 files moved, too. If your proof imports one that is
-  gone, import the file from IsaWitness; most are in `IsaWitness/Release/Export`, some with `Facts` at the end of the
-  name. What a pass means does not change.
+  `IsaWitness.Release.Export.KitMem.Untagged`. More than 600 files moved, too. If your proof imports one that is gone,
+  import the file from IsaWitness; most are in `IsaWitness/Release/Export`, some with `Facts` at the end of the name.
+  What a pass means does not change.
 - **Some more names moved, to OSWitness.** 95 names of facts and definitions about Linux and about the start of a
   program now come from OSWitness. They stand in the same list, [docs/moved-names.tsv](docs/moved-names.tsv). If a proof
   by hand of yours names one of them, write the new name, and import the file from OSWitness: `CertiFFI.Deploy.Seccomp`,
