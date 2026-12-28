@@ -1,7 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Card.Walk.Table
-public import OSWitness.Standard.V1SealStep
+public import OSWitness.Standard.V1SealPath
 
 /-! A sequence of actual uninterrupted instructions, including the
 last instruction at a call or return boundary. No fetch past that cut

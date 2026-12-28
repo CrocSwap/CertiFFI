@@ -3,7 +3,8 @@ module
 public import OSWitness.Deploy.NoResidual
 public import CertiFFI.Card.Rules.Release.Export.KitMemDefs
 public import CertiFFI.Card.Bridge.Sail.AbstractRealRat
-public import OSWitness.Standard.V1SealStep
+public import OSWitness.Standard.V1SealPath
+public import OSWitness.Contract.Resume
 public import IsaWitness.Cycle.Interface.UserMemFetch
 public import CertiFFI.Card.Interrupt.FetchOffGICDefs
 
