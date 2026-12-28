@@ -471,11 +471,11 @@ class Memory(Loads):
             target = f"({target}.setIfInBounds {rt} {wide})"
         data, view = names[0], f"field{word}_0"
         if len(lanes) == 2:
-            data = f"({'SvebM1b.pair16' if size == 8 else 'Pair32.pair8'} {names[0]} {names[1]})"
+            data = f"({'IsaWitness.Release.Export.SvebM1b.pair16' if size == 8 else 'Pair32.pair8'} {names[0]} {names[1]})"
             view = f"({'two_longs' if size == 8 else 'two_words'} field{word}_0 (by rw [BitVec.add_assoc, ← BitVec.ofNat_add]; exact field{word}_1))"
         self.data += names
         self.texts[i] = "".join(" " + x for x in names)
-        rule = "Transfer.loadX _" if size == 8 else "Transfer.loadW _ (by decide)"
+        rule = "Transfer.loadX _" if size == 8 else "IsaWitness.Release.Export.Entry.CallSafety.Transfer.loadW _ (by decide)"
         lines += [f"have perm{word} : ReadOK s {pre}.V {address} {whole} {data} := by",
                   f"  rw [addr{word}]",
                   f"  exact given0.loadNow (Or.inr rfl) (by decide) {view}",
@@ -527,8 +527,8 @@ class Memory(Loads):
             same = "by simp (disch := decide) only [back, between]" if whole else "rfl"
             rule, index = "array_address_narrow", f"(show {g(i)}[{rm}] = {raw} from at{word}) ({same})"
         else:
-            address = f"({base_} + KitL1.rd64G {rm} ({pre}).g)"
-            rule, index = "array_address", f"(show KitL1.rd64G {rm} ({pre}).g = {place} from at{word})"
+            address = f"({base_} + IsaWitness.Release.Export.KitL1.rd64G {rm} ({pre}).g)"
+            rule, index = "array_address", f"(show IsaWitness.Release.Export.KitL1.rd64G {rm} ({pre}).g = {place} from at{word})"
         byte = "0#8" if rt == 31 else f"(({new}).extractLsb' 0 8)"
         why = "rfl" if rt == 31 else f"data_b {g(i)} {rt} (by decide) (show {g(i)}[{rt}] = {new} from {self._read(i, rt)})"
         ways = "".join(f" way{k}" for k in range(len(self.ways)))
@@ -563,7 +563,7 @@ theorem index{word} {binders(h)}
                 f"  rw [addr{word}]",
                 "  exact given1.store (by decide) index",
                 f"have write{i} : {post}.g = {g(i)} := rfl",
-                f"have data{word} : Sail.BitVec.castWidth (m := 1 * 8) (IsaWitness.Forms.Impl.LdstKit.storeData 8 {rt} (KitL1.onGpr {g(i)})) = {byte} := {why}",
+                f"have data{word} : Sail.BitVec.castWidth (m := 1 * 8) (IsaWitness.Forms.Impl.LdstKit.storeData 8 {rt} (IsaWitness.Release.Export.KitL1.onGpr {g(i)})) = {byte} := {why}",
                 f"have hold{word} : BlockHolds s struct0 {post}.V {self.contents(values)} ∧ OthersUnchanged s {h.scope} {post}.V ∧",
                 f"    ArrayHolds s array0 {post}.V {ys}.length {values[cell]} :=",
                 f"  array_store (b := struct0) (a := array0) (i := ({place}).toNat) addr{word} data{word} mem rest arr sep given0.low given1.low index",
@@ -573,7 +573,7 @@ theorem index{word} {binders(h)}
         """stp: two registers into two fields that lie side by side. For the proof it is ONE store of both, and each field takes its half."""
         def gap(reason):
             return Gap(word, row.tag, "struct", reason)
-        kind, join, lib = {4: ("w", "Pair32.pair8", "KitStp.stpLEW"), 8: ("x", "SvebM1b.pair16", "KitStp.stpLE")}[size]
+        kind, join, lib = {4: ("w", "Pair32.pair8", "IsaWitness.Release.Export.KitStp.stpLEW"), 8: ("x", "IsaWitness.Release.Export.SvebM1b.pair16", "IsaWitness.Release.Export.KitStp.stpLE")}[size]
         store = "IsaWitness.Forms.Impl.LdstKit.storeData"
         halves, why, hit = [], [], {}
         for j, rt in enumerate(lanes):
@@ -612,7 +612,7 @@ theorem index{word} {binders(h)}
         lemma = (f"struct_store_beside (b := struct0) (a := array0) (x := {before}) (off := {off}) (v := {new}) addr{word} data{word} mem rest arr sep "
                  "given0.low given1.low (by decide) (by decide)" if several else
                  f"struct_store (b := struct0) (x := {before}) (off := {off}) (v := {new}) addr{word} data{word} mem rest (inside0 s) (by decide) (by decide)")
-        data = f"{lib} ({store} {8 * size} {lanes[0]} (KitL1.onGpr {g(i)})) ({store} {8 * size} {lanes[1]} (KitL1.onGpr {g(i)}))"
+        data = f"{lib} ({store} {8 * size} {lanes[0]} (IsaWitness.Release.Export.KitL1.onGpr {g(i)})) ({store} {8 * size} {lanes[1]} (IsaWitness.Release.Export.KitL1.onGpr {g(i)}))"
         return [f"have perm{word} : WriteNormalOK E s {address} {whole} := by",
                 f"  rw [addr{word}]",
                 "  exact given0.store (by decide) (by decide)",
@@ -673,7 +673,7 @@ theorem index{word} {binders(h)}
                 f"  rw [addr{word}]",
                 "  exact given0.store (by decide) (by decide)",
                 f"have write{i} : {post}.g = {g(i)} := rfl",
-                f"have data{word} : Sail.BitVec.castWidth (m := {size} * 8) ({store} {8 * size} {rt} (KitL1.onGpr {g(i)})) = {new} := {why}",
+                f"have data{word} : Sail.BitVec.castWidth (m := {size} * 8) ({store} {8 * size} {rt} (IsaWitness.Release.Export.KitL1.onGpr {g(i)})) = {new} := {why}",
                 f"have hold{word} : BlockHolds s struct0 {post}.V {self.contents(values)} ∧ OthersUnchanged s {self.header.scope} {post}.V{more} :=",
                 f"  {lemma}",
                 f"    (by decide) (by decide) (fun _ => by decide) {up}"]
