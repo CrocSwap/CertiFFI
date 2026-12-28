@@ -6,7 +6,7 @@ public import CertiFFI.Card.Interrupt.Entry.MakeInput
 public import CertiFFI.Card.Interrupt.Abort
 public import CertiFFI.Card.Interrupt.AbortClass
 public import CertiFFI.Card.Interrupt.SameView
-public import IsaWitness.Release.Export.SveV1.V.CycleFacts
+public import CertiFFI.Card.Rules.Release.Export.SveV1.V.Cycle
 public import CertiFFI.Card.Bridge.ModelIface.Arch.Export.QuietPoll
 public import OSWitness.Contract.SpaceDefs
 public import CertiFFI.Programs.Signer.Function.Card.PublicInverseLoop.ComparatorStep

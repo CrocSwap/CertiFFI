@@ -3,7 +3,7 @@ module
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.Exit
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.ResidencyR
 public import CertiFFI.Card.Rules.Release.Export.D2049.IrqwV2f4Kit
-public import IsaWitness.Release.Export.TwoRunCardFetchAbortExit
+public import CertiFFI.Card.Rules.Release.Export.CardFetchAbortExit
 /-!
 # CertiFFI.Programs.Signer.Function.Card.LessThanBit.ExitR
 

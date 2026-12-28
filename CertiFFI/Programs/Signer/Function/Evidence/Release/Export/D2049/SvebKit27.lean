@@ -1,6 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import IsaWitness.Release.Export.TwoRunCardExitHcr
+public import CertiFFI.Card.Rules.Release.Export.CardExitHcr
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbIrqCycle
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbIrqWitness
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.D2049.LineCertS3

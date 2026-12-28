@@ -4,7 +4,7 @@ public import CertiFFI.Card.Rules.Release.TwoRun.StoreFrame
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.SvcVarAF
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.IscStoreArmAF
 public import CertiFFI.Card.Rules.Release.Export.CardProgress
-public import IsaWitness.Release.Export.SveV1.V.CycleFacts
+public import CertiFFI.Card.Rules.Release.Export.SveV1.V.Cycle
 public import CertiFFI.Card.Bridge.ModelIface.Step.Export.UserSvc
 public import CertiFFI.Card.Bridge.ModelIface.Step.Export.UserSyncEnd
 public import CertiFFI.Card.Bridge.ModelIface.Arch.Export.ReceiptTransport

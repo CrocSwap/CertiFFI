@@ -2,7 +2,7 @@
 module
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.EntryBL.BlWord
 public import CertiFFI.Card.Bridge.Release.EntryPhases
-public import IsaWitness.Release.Export.SvebInvSub
+public import CertiFFI.Card.Rules.Release.Export.SvebInvSub
 
 /-! The direct predecessor case only. The static scan identifies the actual
 instruction once the source fetch and direct displacement have been justified.

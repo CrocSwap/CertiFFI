@@ -1,7 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Card.Bridge.Release.TwoRun.AluWord
-public import IsaWitness.Release.Export.TwoRunPubFilter
+public import CertiFFI.Card.Rules.Release.TwoRun.PubFilter
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun.DecodeNoErrWitness
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun.DecodeNoErrRetWitness
 

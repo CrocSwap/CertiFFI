@@ -6,7 +6,7 @@ public import CertiFFI.Card.Rules.Release.Export.SveV1.B.Return
 public import CertiFFI.Card.Bridge.Release.TwoRun.PairReadScopeAF
 public import CertiFFI.Card.Bridge.ModelIface.Step.Export.UserPairFault
 public import CertiFFI.Card.Bridge.ModelIface.Arch.Export.UserReadRegs
-public import IsaWitness.Release.Export.GprLoadAccess
+public import CertiFFI.Card.Rules.Release.Export.GprLoadAccess
 public import CertiFFI.Card.Bridge.Release.Export.UserReadAlignProjection
 public import CertiFFI.Card.Bridge.Release.Instruction.Lanes.ReadTerminal
 public import CertiFFI.Card.Rules.Release.Export.KitLoadVal
@@ -21,9 +21,9 @@ public import CertiFFI.Card.Bridge.Cycle.Export.S3CallSub
 public import CertiFFI.Card.Bridge.Cycle.Export.UserL5DReadPairErrorCalls
 public import CertiFFI.Card.Bridge.Release.Export.SveStoreTaken
 public import CertiFFI.Card.Bridge.ModelIface.Step.Export.CallNoSee
-public import IsaWitness.Release.Export.TwoRunCardFetchAbortExit
+public import CertiFFI.Card.Rules.Release.Export.CardFetchAbortExit
 public import CertiFFI.Card.Bridge.Release.Export.L5CProjections
-public import IsaWitness.Release.Export.TwoRunCardFetchAbort
+public import CertiFFI.Card.Rules.Release.Export.CardFetchAbort
 public import CertiFFI.Card.Bridge.ModelIface.Arch.Export.SveV1.EntryBranch
 import CertiFFI.Card.Bridge.ModelIface.Arch.Export.ArchFacts
 import CertiFFI.Card.Bridge.ModelIface.Arch.Export.C3

@@ -4,7 +4,7 @@ public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.Interrupted.Co
 public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.Initial
 public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.Physical
 public import CertiFFI.Programs.Signer.Function.Runtime.SealWitness.Evidence.Process
-public import IsaWitness.Release.Export.AbiBytes
+public import CertiFFI.Card.Rules.Release.Export.AbiBytes
 public import CertiFFI.Card.Rules.Release.Export.SvebAbiView
 
 /-! The start state of the comparator with the return page in memory. -/

@@ -1,7 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 import CertiFFI.Programs.Signer.Function.Card.LessThanBit.EntryPlatformAlignment
-public import IsaWitness.Release.Export.Assumptions.Routes
+public import CertiFFI.Card.Execution.Assumptions.Routes
 public import CertiFFI.Programs.Signer.Function.Runtime.SealWitness.Arch.Controls
 public import CertiFFI.Card.OS.Standard.V1W11M.Debug
 import CertiFFI.Card.Bridge.Release.Export.SveV1.Step

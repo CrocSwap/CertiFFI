@@ -4,7 +4,7 @@ public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbCt0Re
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbCt0Secret
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbCt0Memory
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbCt0State
-public import IsaWitness.Release.Export.Assumptions.Routes
+public import CertiFFI.Card.Execution.Assumptions.Routes
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbWitness
 public import CertiFFI.Card.Tests.State.W11.Debug
 public import CertiFFI.Card.Bridge.ModelIface.Arch.Export.QuietPoll

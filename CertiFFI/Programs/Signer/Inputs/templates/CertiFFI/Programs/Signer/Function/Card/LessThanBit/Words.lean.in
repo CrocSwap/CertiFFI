@@ -2,7 +2,7 @@ module
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.WordsInventory
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.Defs
 public import CertiFFI.Card.Rules.Release.Export.S3Rebuild
-public import IsaWitness.Release.Export.SvebInvSub
+public import CertiFFI.Card.Rules.Release.Export.SvebInvSub
 
 /-! **Static next-word facts of every body word after the first** (indices 1..34), at
 `fullInventory`: the classified form, the word exclusions, `WordOK357S`, and the retry forms. -/

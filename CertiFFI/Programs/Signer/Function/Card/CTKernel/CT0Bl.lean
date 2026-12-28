@@ -1,6 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import IsaWitness.Release.Export.TwoRunBlWord
+public import CertiFFI.Card.Rules.Release.TwoRun.BlWord
 public import CertiFFI.Programs.Signer.Function.Card.CTKernel.CT0ScIsZeroDecode
 
 /-! Paired direct calls from the kernel decode label. -/

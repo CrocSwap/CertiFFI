@@ -3,7 +3,7 @@ module
 public import CertiFFI.Card.Rules.Release.TwoRun.WalkCensusDefs
 public import CertiFFI.Card.Rules.Release.TwoRun.RetFrameKeep
 public import CertiFFI.Card.Rules.Release.TwoRun.RetFrameKeep
-public import IsaWitness.Release.Export.TwoRunFetchReadyPre
+public import CertiFFI.Card.Rules.Release.TwoRun.FetchReadyPre
 public import CertiFFI.Card.Bridge.Release.TwoRun.RetOff
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun.RetOffLtb
 public import CertiFFI.Card.Rules.Release.TwoRun.CT0VNS
@@ -11,10 +11,10 @@ public import CertiFFI.Card.Rules.Release.TwoRun.CT0VNS
 public import CertiFFI.Card.Rules.Release.TwoRun.CycleFetchP
 public import CertiFFI.Card.Rules.Release.TwoRun.CT0VL
 public import CertiFFI.Card.Bridge.Release.TwoRun.RetWord
-public import IsaWitness.Release.Export.TwoRunWalkCensus
+public import CertiFFI.Card.Rules.Release.TwoRun.WalkCensus
 public import CertiFFI.Card.Bridge.Release.TwoRun.DecodeNoErrAlu
 public import CertiFFI.Card.Rules.Release.TwoRun.RetFrameKeep
-public import IsaWitness.Release.Export.TwoRunCoreFrameOff
+public import CertiFFI.Card.Rules.Release.TwoRun.CoreFrameOff
 public import CertiFFI.Card.Bridge.Release.TwoRun.FetchReadyFrame
 public import CertiFFI.Card.Rules.Release.TwoRun.CycleFetchP
 public import CertiFFI.Card.Bridge.Release.TwoRun.ReadyCfgFrame

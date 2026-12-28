@@ -3,7 +3,7 @@ module
 public import CertiFFI.Card.Execution.Release.Export.ActualHostPC
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbCt0Scope
 public import CertiFFI.Card.Interrupt.FetchAt
-public import IsaWitness.Release.Export.EntryReadsView
+public import CertiFFI.Card.Rules.Release.Export.EntryReadsView
 /-!
 # `Release.Export.D2049.SvebKit19`: D2049 witness for `EntryReadsView.psr_*_of_reads`
 

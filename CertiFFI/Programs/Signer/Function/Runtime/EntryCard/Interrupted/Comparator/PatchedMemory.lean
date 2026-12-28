@@ -8,7 +8,7 @@ public import CertiFFI.Card.Rules.Release.Export.CT0Frame
 public import CertiFFI.Card.Interrupt.FetchAt
 public import CertiFFI.Card.Bridge.Release.Export.SveV1.Step
 public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.Witness
-public import IsaWitness.Release.Export.SveV1.V.CycleFacts
+public import CertiFFI.Card.Rules.Release.Export.SveV1.V.Cycle
 public import CertiFFI.Card.Walk.Table
 
 /-! The start state over a memory with four more bytes maps and reads as before. -/

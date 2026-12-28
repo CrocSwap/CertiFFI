@@ -1,6 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import IsaWitness.Release.Export.QuietOff
+public import CertiFFI.Card.Rules.Release.Export.QuietOff
 public import CertiFFI.Card.Bridge.ModelIface.Arch.Export.Pmu
 public import CertiFFI.Card.Bridge.ModelIface.Arch.Export.SpePre
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbCt0Witness

@@ -1,6 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import IsaWitness.Release.Export.GprLoadAccess
+public import CertiFFI.Card.Rules.Release.Export.GprLoadAccess
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbCt0Ready
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbCt0View
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbCt0Scope

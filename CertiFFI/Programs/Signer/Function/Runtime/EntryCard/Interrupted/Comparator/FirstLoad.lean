@@ -3,7 +3,7 @@ module
 public import CertiFFI.Programs.Signer.Function.Card.PublicInverseLoop.ComparatorStep
 public import CertiFFI.Card.Rules.Release.Export.KitLoadVal
 public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.RetBT
-public import IsaWitness.Release.Export.SveV1.V.CycleFacts
+public import CertiFFI.Card.Rules.Release.Export.SveV1.V.Cycle
 public import CertiFFI.Card.Interrupt.InputFrame
 public import CertiFFI.Card.Walk.Table
 

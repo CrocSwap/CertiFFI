@@ -4,7 +4,7 @@ public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.D2049.Ha
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.D2049.SynStpOffW
 public import CertiFFI.Card.Rules.Release.Export.KitStpW
 public import CertiFFI.Card.Rules.Release.Export.WriteReadyNormalAF
-public import IsaWitness.Release.Export.SveV1.V.CycleFacts
+public import CertiFFI.Card.Rules.Release.Export.SveV1.V.Cycle
 public import CertiFFI.Card.Rules.Release.Export.SvebCodeLeaf
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.Evidence.Release.Export.D2049.Half

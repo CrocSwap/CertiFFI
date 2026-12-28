@@ -1,6 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import IsaWitness.Release.Export.Assumptions.Routes
+public import CertiFFI.Card.Execution.Assumptions.Routes
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbWitness
 public import CertiFFI.Card.Tests.State.W11.Debug
 import CertiFFI.Card.Bridge.Release.Export.SveV1.Step

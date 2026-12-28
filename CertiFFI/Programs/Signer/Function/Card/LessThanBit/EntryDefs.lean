@@ -1,7 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Card.Rules.Cycle.Interface.CallContract
-public import IsaWitness.Release.Export.Assumptions.Routes
+public import CertiFFI.Card.Execution.Assumptions.Routes
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.ViewBytes
 public import CertiFFI.Card.Bridge.Release.Export.FormInventory
 public import CertiFFI.Card.Rules.Release.Export.SvebAbiView

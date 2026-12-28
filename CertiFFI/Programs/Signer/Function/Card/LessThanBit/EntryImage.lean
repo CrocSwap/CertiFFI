@@ -1,7 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.View
-public import IsaWitness.Release.Export.AbiBytes
+public import CertiFFI.Card.Rules.Release.Export.AbiBytes
 /-!
 # CertiFFI.Programs.Signer.Function.Card.LessThanBit.EntryImage
 

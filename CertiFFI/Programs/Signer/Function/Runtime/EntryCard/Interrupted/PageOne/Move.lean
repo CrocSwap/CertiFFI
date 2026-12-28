@@ -1,7 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.Interrupted.PageOne.FirstMove
-public import IsaWitness.Release.Export.SveV1.V.CycleFacts
+public import CertiFFI.Card.Rules.Release.Export.SveV1.V.Cycle
 
 /-! The cycle `mov x0, x1` from any state that is ready for it. The start memory does not matter. -/
 

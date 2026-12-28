@@ -7,7 +7,7 @@ public import CertiFFI.Card.Rules.Release.Export.SvebViewKeep
 public import CertiFFI.Card.Rules.Release.Export.S3RebuildStart
 public import CertiFFI.Card.Tests.State.CycleKeepsUserSplitPLWitness
 public import CertiFFI.Card.Rules.Release.Export.CardProgress
-public import IsaWitness.Release.Export.SveV1.V.CycleFacts
+public import CertiFFI.Card.Rules.Release.Export.SveV1.V.Cycle
 public import CertiFFI.Card.Bridge.ModelIface.Step.Export.UserSvc
 public import CertiFFI.Card.Bridge.ModelIface.Step.Export.UserSyncEnd
 public import CertiFFI.Card.Bridge.ModelIface.Arch.Export.ReceiptTransport

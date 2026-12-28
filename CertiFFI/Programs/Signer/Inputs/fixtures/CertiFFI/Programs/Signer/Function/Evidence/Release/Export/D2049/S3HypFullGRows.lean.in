@@ -3,9 +3,9 @@ module
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.S3HypFullGBundles
 public import CertiFFI.Card.Rules.Release.Export.D2049.SvebKit24
 -- The witness modules of the other rows of the claim modules this land pulls into C17.
-public import IsaWitness.Release.Export.TwoRunD2049SvebKit3
-public import IsaWitness.Release.Export.TwoRunD2049SvebKit4
-public import IsaWitness.Release.Export.D2049.SvebKit5
+public import CertiFFI.Card.Rules.Release.Export.D2049.SvebKit3
+public import CertiFFI.Card.Rules.Release.Export.D2049.SvebKit4
+public import CertiFFI.Card.Rules.Release.Export.D2049.SvebKit5
 public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.MrsCycle
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.IscSealWitnessStart
 public import CertiFFI.Card.Interrupt.FetchAt

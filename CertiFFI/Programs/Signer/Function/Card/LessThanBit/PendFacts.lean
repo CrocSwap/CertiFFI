@@ -3,7 +3,7 @@ module
 public import CertiFFI.Card.Rules.Release.Export.SvebEnvRebuild
 public import CertiFFI.Card.Rules.Release.Export.CT0AluCard
 public import CertiFFI.Card.Rules.Release.Export.CT0LdpHcall
-public import IsaWitness.Release.Export.Assumptions.Routes
+public import CertiFFI.Card.Execution.Assumptions.Routes
 public import OSWitness.Deploy.ArrivalView
 import CertiFFI.Card.Execution.Cycle.Export.MemFetchAsync
 import CertiFFI.Programs.Signer.Function.Card.LessThanBit.CT0WF

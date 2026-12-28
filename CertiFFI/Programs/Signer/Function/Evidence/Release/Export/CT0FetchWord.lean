@@ -1,6 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import IsaWitness.Release.Export.TwoRunFetchWord
+public import CertiFFI.Card.FetchWord
 public import CertiFFI.Card.Rules.Release.TwoRun.SecKeep
 public import CertiFFI.Card.Rules.Release.Export.S3Rebuild
 public import CertiFFI.Card.Interrupt.FetchAt

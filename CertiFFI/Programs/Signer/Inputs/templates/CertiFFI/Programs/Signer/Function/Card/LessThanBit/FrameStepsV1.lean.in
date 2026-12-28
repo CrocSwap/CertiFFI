@@ -1,5 +1,5 @@
 module
-public import IsaWitness.Release.Export.RegisterFrame
+public import CertiFFI.Card.RegisterFrame
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.FrameSteps
 public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.RetF
 /-! # CertiFFI.Programs.Signer.Function.Card.LessThanBit.FrameStepsV1

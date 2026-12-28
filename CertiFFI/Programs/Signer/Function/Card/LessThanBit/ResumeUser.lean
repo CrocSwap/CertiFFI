@@ -4,7 +4,7 @@ public import CertiFFI.Programs.Signer.Function.Card.LessThanBitJoin
 public import OSWitness.Standard.V1ResumeEl0
 public import CertiFFI.Card.Bridge.ModelIface.Arch.Export.EntrySpsrBtype
 public import CertiFFI.Card.Bridge.ModelIface.Arch.Export.EntrySpsrBits
-public import IsaWitness.Release.Export.EntryReadsView
+public import CertiFFI.Card.Rules.Release.Export.EntryReadsView
 
 /-!
 # `Card.LessThanBit.ResumeUser`: the user half of `hRes` (P1, tworun)

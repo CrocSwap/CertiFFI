@@ -3,7 +3,7 @@ module
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.T3NFrameDefs
 public import CertiFFI.Card.Bridge.Release.Export.UserSveReached
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.T3NWords
-public import IsaWitness.Release.Export.TwoRunAdvance
+public import CertiFFI.Card.Rules.Release.Export.Advance
 public import CertiFFI.Card.Rules.Release.Export.GicPendingMono
 public import CertiFFI.Card.Rules.Release.Export.S3RebuildFromFrame
 public import CertiFFI.Card.Rules.Release.Export.S3RebuildMem

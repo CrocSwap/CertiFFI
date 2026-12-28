@@ -1,7 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.EntryTransferMaintainedWitness
-public import IsaWitness.Release.Export.QuietOff
+public import CertiFFI.Card.Rules.Release.Export.QuietOff
 
 open IsaWitness.Release.Export.SveV1Closed (arch_ArchFacts_Debug_Config)
 open IsaWitness.Release.TwoRun.DataBackedFrame (dataMemoryBacked_of_cfg_mem)

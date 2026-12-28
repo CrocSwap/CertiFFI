@@ -4,10 +4,10 @@ public import CertiFFI.Card.Rules.Release.Export.D2049.SvebKit24
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.D2049.LineCertS3
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.S3HypFullGBundles
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbCt0Scope
-public import IsaWitness.Release.Export.EntryReadsView
+public import CertiFFI.Card.Rules.Release.Export.EntryReadsView
 public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.CodeImage
 public import CertiFFI.Card.Rules.Release.Export.D2049.SvebKit11
-public import IsaWitness.Release.Export.AbiBytes
+public import CertiFFI.Card.Rules.Release.Export.AbiBytes
 public import CertiFFI.Card.Rules.Release.Export.SvebAbiView
 public import CertiFFI.Card.Rules.Release.Export.SvebBtypeEnd
 /-!

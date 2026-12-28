@@ -5,7 +5,7 @@ import CertiFFI.Card.Bridge.ModelIface.Arch.Export.DcTranslate
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.T3NPage
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.T3NBegin
 public import CertiFFI.Card.FetchOnly.Recorded
-public import IsaWitness.Release.Export.FetchFrame68
+public import CertiFFI.Card.Rules.Release.Export.FetchFrame68
 public import CertiFFI.Card.Bridge.ModelIface.Step.Export.UserFetchBound
 public import CertiFFI.Card.Bridge.ModelIface.Step.Export.UserCycleEvents
 open IsaWitness.Release.Export.Nop (nop_case)

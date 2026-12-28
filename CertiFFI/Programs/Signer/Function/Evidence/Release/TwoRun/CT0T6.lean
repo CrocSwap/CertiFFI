@@ -12,7 +12,7 @@ public import CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun.CycleReg
 public import CertiFFI.Card.Bridge.Release.TwoRun.FetchReadySame
 public import CertiFFI.Card.Rules.Release.TwoRun.ViewKeep
 public import CertiFFI.Card.Bridge.ModelIface.Step.Export.DebugOffRegs
-public import IsaWitness.Release.Export.QuietOff
+public import CertiFFI.Card.Rules.Release.Export.QuietOff
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun.FetchViewKeep
 public import CertiFFI.Card.Bridge.ModelIface.Step.Export.ChoiceAgreeOff
 public import CertiFFI.Card.Bridge.ModelIface.Arch.Export.PmuOcc

@@ -1,6 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import IsaWitness.Release.Export.TwoRunStpSeparated
+public import CertiFFI.Card.Rules.Release.TwoRun.StpSeparated
 public import CertiFFI.Programs.Signer.Function.Card.CTKernel.CT0DecodeScalar
 
 /-! Two-run rules for saving common values into public stack slots. Both runs

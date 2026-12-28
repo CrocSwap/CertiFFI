@@ -13,7 +13,7 @@ public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.EntryTrust
 public import OSWitness.Standard.V1CallLinuxA
 public import OSWitness.Standard.V1SeqViewProof
 public import CertiFFI.Card.Bridge.ModelIface.Step.Export.InterruptView
-public import IsaWitness.Release.Export.TwoRunCardExitHcr
+public import CertiFFI.Card.Rules.Release.Export.CardExitHcr
 public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.FrameQuiet
 /-!
 # CertiFFI.Programs.Signer.Function.Card.LessThanBitJoin (Phase C M1b' J5'/J6; D1746). A `defs` row: NOT citable.

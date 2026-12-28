@@ -1,10 +1,10 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import IsaWitness.Release.Export.Assumptions.Routes
+public import CertiFFI.Card.Execution.Assumptions.Routes
 public import CertiFFI.Card.Bridge.ModelIface.Arch.Export.S4
-public import IsaWitness.Release.Export.TwoRunCardFetchAbort
-public import IsaWitness.Release.Export.TwoRunCardFetchAbortEsr
-public import IsaWitness.Release.Export.TwoRunCardFetchAbortExit
+public import CertiFFI.Card.Rules.Release.Export.CardFetchAbort
+public import CertiFFI.Card.Rules.Release.Export.CardFetchAbortEsr
+public import CertiFFI.Card.Rules.Release.Export.CardFetchAbortExit
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbFaultWitness
 public import CertiFFI.Card.Interrupt.FetchAt
 public import CertiFFI.Card.Bridge.Cycle.Export.S3

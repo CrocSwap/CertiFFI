@@ -1,7 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.Progress
-public import IsaWitness.Release.Export.TwoRunCardExitHcr
+public import CertiFFI.Card.Rules.Release.Export.CardExitHcr
 /-!
 # CertiFFI.Programs.Signer.Function.Card.LessThanBit.Exit
 

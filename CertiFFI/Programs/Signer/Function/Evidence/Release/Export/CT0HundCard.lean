@@ -1,8 +1,8 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import IsaWitness.Release.Export.TwoRunFetchWord
+public import CertiFFI.Card.FetchWord
 public import CertiFFI.Card.Rules.Release.TwoRun.CycleFetchPFok
-public import IsaWitness.Release.Export.TwoRunFetchReadyPre
+public import CertiFFI.Card.Rules.Release.TwoRun.FetchReadyPre
 public import CertiFFI.Card.Bridge.ModelIface.Step.Export.SveV1.P.Decode
 public import CertiFFI.Card.Rules.Release.Export.CT0AluCard
 public import CertiFFI.Card.Bridge.Release.TwoRun.DecodeNoErrAlu
