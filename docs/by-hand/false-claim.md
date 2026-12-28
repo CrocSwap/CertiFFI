@@ -2,7 +2,7 @@
 
 When a proof doesn't go through, there are two possible reasons: the proof is not finished, or the claim is wrong. An open goal does not tell you which. You can find out for certain: prove that the claim is false. You then have a theorem `¬ Claim`.
 
-**When it is worth it.** Work out by hand what the function does with one input. If that differs from the claim, change the claim. A proof that it is false is for the case that somebody else has to believe it, or that you do not trust your own reading.
+**When it is worth it.** Work out by hand what the function does with one input. If that differs from the claim, one of the two is wrong. If the claim doesn't say what the person asked for, change the claim. If it does, the function has a fault: tell the person. A proof that it is false is for the case that somebody else has to believe it, or that you do not trust your own reading.
 
 **What you need**
 

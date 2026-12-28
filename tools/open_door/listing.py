@@ -561,8 +561,8 @@ def library(elf, name):
 
 
 def tail_call(index, names, address):
-    return (f" At instruction {index} it calls {' or '.join(names) or f'{address:#x}'} by a plain branch at its end (a tail call). Neither "
-            "--callee, --assumed nor --library supports that. The compiler option -fno-optimize-sibling-calls can avoid it; that is "
+    return (f" At instruction {index} it calls {' or '.join(names) or f'{address:#x}'} by a plain branch at its end (a tail call). Give it with "
+            "--callee and a proof of its own; --assumed and --library don't support that. The compiler option -fno-optimize-sibling-calls can avoid it; that is "
             "another program, so ask first.")
 
 

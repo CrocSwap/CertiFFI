@@ -14,7 +14,9 @@ must exclude them by a condition, or your proof must show that the branch to it 
 
 If you need the call, give --callee NAME for each function that it reaches, also through other callees. Each
 way then also ends just before a BL, and the next way starts just after it. The BL, the called function and its RET
-are not in the file: that step is yours, from the claim of the called function (PathCall.call in PathCalls.lean). With
+are not in the file: that step is yours, from the claim of the called function (PathCall.call in PathCalls.lean).
+A function may also end with a jump (B) into another function, a tail call. The way ends just before the jump, and no way
+starts behind it: the called function returns to the caller of this one (PathCall.jumpWorksAll in JointJumpArrays.lean). With
 --callee every call must be named: give --never NAME for one whose ways are to be left out (__stack_chk_fail, abort).
 Without a proof of the callee, --cut N at the call ends the way there and starts the next behind it.
 
@@ -137,10 +139,10 @@ def program(rows, cuts, calls=frozenset(), never=frozenset(), left=None):
 
 def table(rows, ways, calls={}):
     """One line for each theorem: where it starts and ends, its instructions and the branches it takes. `calls` maps
-    the number of each BL to the name of the called function."""
+    the number of each call to the name of the called function."""
     out = []
     for k, way in enumerate(ways):
-        end = (f"the call of {calls[way.stop]} at {way.stop}" if isinstance(way, Segment) and way.stop in calls else
+        end = (f"the {'jump into' if rows[way.stop].tag == 'jump' else 'call of'} {calls[way.stop]} at {way.stop}" if isinstance(way, Segment) and way.stop in calls else
                f"the vector instruction {way.stop}" if isinstance(way, Segment) and vectors.is_vector(rows[way.stop]) else
                f"cut {way.stop}" if isinstance(way, Segment) else f"return at {way.words[-1]}")
         taken = ", ".join(f"{i} -> {j}" for i, j in way.edges) or "no branch"
@@ -151,15 +153,18 @@ def table(rows, ways, calls={}):
     for i, callee in sorted(calls.items()):
         out.append(f"call at {i}: {rows[i].tag} {callee}. Not in the file: prove this step from the claim of {callee}. "
                    f"The next way starts at {i + 1}" if rows[i].tag == "bl" and i + 1 < len(rows) else
+                   f"jump at {i} into {callee}, which returns to the caller of this function. Not in the file: prove this step from the claim of "
+                   f"{callee}. Before it x30 must hold the return address again, and the stack of this function must be given back" if rows[i].tag == "jump" else
                    f"call at {i}: {rows[i].tag} {callee}. Not in the file, and no way starts behind it")
     return out
 
 
-def reached(elf, name, callees, never=()):
-    """The functions that `name` reaches, the deepest first, and its BLs {number: name}. With callees every one of them
+def reached(elf, name, callees, never=(), assumed=()):
+    """The functions that `name` reaches, the deepest first, and its calls {number: name}, by BL or by a jump at the end. With callees every one of them
     must be named, and nothing else. Without callees every call of `name` is left out. A call of a function in `never` is left out, too. Third result: the calls left out,
-    {(function, number): (name, address)}. An address without a name is given as the number that the messages print."""
-    order, sites, left = [], {}, {}
+    {(function, number): (name, address)}. An address without a name is given as the number that the messages print.
+    `assumed`: those of `callees` without a proof. If there is one, no jump at the end may be reached at all, except into one of `never`."""
+    order, sites, left, jumps = [], {}, {}, []
     if both := set(callees) & set(never):
         raise SystemExit(f"ERROR: {min(both)} is given with --callee and with --never")
 
@@ -190,12 +195,13 @@ def reached(elf, name, callees, never=()):
                 continue
             # One address may have several names (memcpy and an alias): the one given with --callee counts.
             given = [n for n in names if n in callees] if len(names) > 1 else names
-            if call["tail"] or len(given) != 1:
+            if len(given) != 1:
                 raise SystemExit(f"ERROR: {fn}, instruction {call['index']}: " + (
-                    "a call by a plain branch at the end (a tail call) isn't supported here" if call["tail"] else
                     f"the call goes to {call['address']:#x}, which has no name" if not names else
                     f"the call goes to {call['address']:#x}, which has the names {', '.join(names)}: give exactly one of them with --callee"))
             callee = given[0]
+            if call["tail"]:
+                jumps.append((fn, call["index"], callee))
             if fn == name:
                 sites[call["index"]] = callee
             if callee in path:
@@ -214,6 +220,10 @@ def reached(elf, name, callees, never=()):
         raise SystemExit(f"ERROR: --callee {extra[0]}: {name} does not reach it")
     if unused:
         raise SystemExit(f"ERROR: --never {unused[0]}: no call of it in {', '.join([name, *order])}")
+    if jumps and assumed:
+        fn, i, callee = jumps[0]
+        raise SystemExit(f"ERROR: {fn}, instruction {i}: a jump into {callee} at the end (a tail call). Together with --assumed that isn't "
+                         "supported: every function that is reached needs a proof, given with --callee")
     return order, sites, left
 
 
@@ -229,7 +239,7 @@ def write(elf, name, cuts, out, loose=(), callees=(), never=()):
     wrong = [c for c in cuts if not 0 < c < len(fn.rows)]
     if wrong:
         raise SystemExit(f"ERROR: --cut {wrong[0]}: the function has instructions 0 to {len(fn.rows) - 1}, and 0 is always a cut")
-    if len(fn.rows) - 1 in sites:
+    if len(fn.rows) - 1 in sites and fn.rows[-1].tag == "bl":
         raise SystemExit(f"ERROR: the call at {len(fn.rows) - 1} is the last instruction: nothing comes back to it")
     gone = {i: other for (caller, i), (other, _) in gone.items() if caller == name}
     sites |= {i: gone.pop(i) for i in cuts if i in gone}    # A cut at a call: the way ends there, the step is the user's.
@@ -237,11 +247,13 @@ def write(elf, name, cuts, out, loose=(), callees=(), never=()):
     cuts = sorted({0, *cuts} | calls | {i + 1 for i in calls if (i in apart or fn.rows[i].tag == "bl") and i + 1 < len(fn.rows)})
     if gone and not segments(fn.rows, cuts, calls, frozenset(gone)):
         bl = [i for i in gone if fn.rows[i].tag == "bl"]
+        first = min(bl or gone)
+        # A cut cannot stand at 0. Behind a BL one at 1 does the same, but nothing starts behind a jump at the end.
+        ways = ([] if gone[first].startswith("0x") else [f"--callee {gone[first].split(' or ')[0]}"]) + ([f"--cut {first or 1}"] if first or bl else [])
         raise SystemExit(f"ERROR: every way through {name} comes to a call that is left out, so no way is left for a proof: "
-                         + ", ".join(f"{other} at instruction {i}" + ("" if i in bl else " (by a plain branch, a tail call: not supported here)")
+                         + ", ".join(f"{other} at instruction {i}" + ("" if i in bl else " (by a jump at the end, a tail call)")
                                      for i, other in sorted(gone.items()))
-                         + (". If you need the call, add " + ("" if gone[min(bl)].startswith("0x") else f"--callee {gone[min(bl)].split(' or ')[0]}, or ")
-                            + f"--cut {min(bl) or 1}" if bl else ""))
+                         + (". If you need the call, add " + ", or ".join(ways) if ways else ""))
     loose = listing.any_address(fn.rows, loose)
     # With a new SP in the state, Lean can't compare two states: "maximum recursion depth". So state each step for any earlier state.
     # A store with a negative offset: Lean's kernel compares the addresses of two memories by counting up to 2^64 minus the offset.

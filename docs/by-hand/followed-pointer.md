@@ -62,7 +62,7 @@ have there : inner.base s = q.2.1[0] := g0.pointer slot      -- the number in th
 ## What to tell the person, besides chapter 11
 
 1. **Which struct.** The one at the address that the field held **when the function was called**. If the function itself stores to that field, also through another pointer, the model still speaks of the old one. Say so.
-2. **What the caller must supply, at every call:** both structs, complete, at multiples of their alignment, below 2^55, mapped and readable, and writable if written. The second one also where the code doesn't look at it.
+2. **What the caller must supply, at every call:** both structs, complete, at multiples of their alignment, below 2^55, mapped and readable, and writable if written. The second one also where the code doesn't look at it, but not if the pointer to it is NULL and your statement allows that.
 3. **NULL.** Either "the pointer must not be NULL", or what happens then. In these examples the first pointer, in x0, must not be NULL. The library can allow that, too; then the second struct must be "may be NULL" as well.
 4. **Two pointers to the same memory.** If both structs are only read, they may overlap. If one is written, the theorem holds **only if they don't overlap**. So a pointer from the struct back into itself is not covered. (The library can also say "these two are one and the same", with a second theorem. Not shown here.) Ask the person whether such calls occur, for example an empty ring.
 5. **Freed memory.** Lean does not know whether the second struct was freed. The theorem needs only that its bytes can be read, and written if the function writes them.
@@ -80,5 +80,20 @@ An array is ⟨bytes in an element, place, length, use⟩. Here it starts where 
 - `ArrayGiven.loadNow` and `.span` are the permissions for element `i`. They ask for `i < xs.length`, so the invariant of the loop must say how many elements are left.
 - **The size of the length field counts.** With 8 bytes in place of 4 the number would contain the field behind it. The library's check of the statement refuses that here, but **not** a wrong field of the right size: `room` in place of `count` passes the check. That claim is false, and a theorem shows it, but the check does not see it. You must read the struct.
 - **Tell the person:** start and length are those at the call. Every element must be readable, also if the function stops early. **The start must be a multiple of the element size and at most 2^55, also with length 0.** With length 0, NULL is fine. An empty list whose pointer was never set is not covered: the theorem asks this although the function does not look at the pointer then. If nothing is written, the array may lie over the struct itself. `sum/Example.lean` proves a call of each of these two kinds.
+
+## Other lengths
+
+The third part of an array says how many elements it has. Examples for a statement by hand:
+
+| The array | You write |
+|---|---|
+| 16 bytes from x0 | `⟨1, .reg 0, .fixed 16, .read⟩` |
+| as many bytes as x1 says, all 64 bits of it | `⟨1, .reg 0, .reg 1, .read⟩` |
+| as many bytes as an `int` in x1 says: only the lower half counts, and a negative number means none | `⟨1, .reg 0, .computed (.reg 1 32 true) 0 1 1, .read⟩` |
+| from x0 up to the address in x1, which is behind the last element | `⟨1, .reg 0, .endAt 1, .read⟩` |
+| a text from x0 that ends with a byte 0 | `⟨1, .reg 0, .upTo [(0, 0)] none, .read⟩` |
+| the same, but at most as many bytes as x1 says | `⟨1, .reg 0, .upTo [(0, 0)] (some (.reg 1)), .read⟩` |
+
+`[(0, 0)]` are the values that end the text, from 0 to 0. **The element that ends it belongs to the list,** so a text of 3 letters gives a list of 4. With a limit the list may also end without it. In a proof write `Ranges.has [(0, 0)] n`, not `[(0, 0)].has n`, and open it with `simp [Ranges.has]`; `decide` alone can't do it. The comment at `Length` in `CertiFFI/Card/Entry/CallSafety/Works.lean` says exactly what each form means.
 
 Not shown here, and not tried by hand by us: two steps one after the other, a pointer that the function changes and then follows, an array that is written, lists.

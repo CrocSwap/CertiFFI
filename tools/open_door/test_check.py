@@ -18,6 +18,7 @@ from walk_gen.encodings import PROTECTION, decode
 from walk_gen.kernel_encodings import ALL_ENCODINGS as ENCODINGS
 from walk_gen.safety import loop_memory
 
+B = 0x14000000   # b: a jump, with the distance in instructions in its low 26 bits
 LDRW, LDP, LDRPOST, LDUR = 0xB9400000, 0xA9400001, 0xF8408401, 0xB8401000  # ldr w0, [x0]; ldp x1, x0, [x0]; ldr x1, [x0], #8; ldur w0, [x0, #1]
 SUBS, BNE = 0xF1000400, 0x54FFFFE1                       # subs x0, x0, #1; b.ne to the instruction before
 
@@ -28,6 +29,15 @@ def deps(*names, errors=()):
 
 
 WARNING = "Nobody has compared the statement with the request. Do that before you rely on this result.\n"
+
+
+def compiler(answer):
+    """In the place of Lean: every file compiles, and judge.lean answers `answer`."""
+    def run(command, folder, file, *more):
+        if "-o" in more:
+            Path(more[more.index("-o") + 1]).write_text("compiled")
+        return 0, json.dumps(answer) if "--run" in command else deps()
+    return run
 
 
 class CheckTests(unittest.TestCase):
@@ -409,8 +419,10 @@ class CheckTests(unittest.TestCase):
         self.assertNotIn(special, said("Memory.Works"))
 
     def test_every_example_shows_that_its_conditions_can_hold(self):
-        found = [p.parent.name for p in (check.ROOT / "docs/by-hand/examples").glob("*/Example.lean") if "can_hold : ¬" in p.read_text(encoding="utf-8")]
-        self.assertEqual(len(found), 20)
+        # `CertifiedWith` holds such a call itself.
+        found = [p.parent.name for p in (check.ROOT / "docs/by-hand/examples").glob("*/Example.lean") if "can_hold : ¬" in p.read_text(encoding="utf-8")
+                 or "theorem result : CertifiedWith " in p.with_name("Proof.lean").read_text(encoding="utf-8")]
+        self.assertEqual(len(found), 22)
         self.assertEqual(sorted(found), sorted(p.parent.name for p in (check.ROOT / "docs/by-hand/examples").glob("*/Proof.lean")))
 
     def test_the_names_of_the_claims_exist(self):
@@ -613,11 +625,67 @@ class CallTests(unittest.TestCase):
         self.assertIn("add --callee g", self.refused(elf, "f", ["h"]))
         self.assertIn("--callee x: f does not reach it", self.refused(elf, "f", ["g", "h", "x"]))
 
-    def test_recursion_and_tail_calls_are_refused(self):
+    def test_recursion_is_refused(self):
         elf = self.elf({"g": (("bl", "f"), RET), "f": (("bl", "g"), RET)})
         self.assertIn("Recursion", self.refused(elf, "f", ["g"]))
-        tail = self.elf({"g": (ADD, RET), "f": (ADD, 0x14000000 | (-2 & 0x3FFFFFF))})       # b g
-        self.assertIn("tail call", self.refused(tail, "f", ["g"]))
+        jump = self.elf({"g": (ADD, B | 1), "f": (ADD, B | (-3 & 0x3FFFFFF))})              # g: b f; f: b g
+        self.assertIn("Recursion", self.refused(jump, "f", ["g"]))
+
+    def test_a_jump_into_another_function_at_the_end(self):
+        elf = self.elf({"g": (ADD, RET), "f": (ADD, B | (-3 & 0x3FFFFFF))})                 # b g
+        self.assertEqual(paths.reached(elf, "f", ["g"]), (["g"], {1: "g"}, {}))
+        lines, target = paths.write(elf, "f", [], self.dir / "out", callees=["g"])
+        self.assertEqual([line.split(":")[0] for line in lines], ["path0", "jump at 1 into g, which returns to the caller of this function. Not in the file"])
+        self.assertIn("from 0 to the jump into g at 1, instructions 0;", lines[0])
+        self.assertNotIn("path1.body", target.read_text(encoding="utf-8"))
+        self.assertIn("add --callee g", self.refused(elf, "f", ["h"]))
+
+    def test_a_jump_at_the_end_in_the_middle_of_the_code(self):             # cbz x0, 2; b g; add; ret
+        elf = self.elf({"g": (ADD, RET), "f": (0xB4000040, B | (-3 & 0x3FFFFFF), ADD, RET)})
+        lines, _ = paths.write(elf, "f", [], self.dir / "out", callees=["g"])
+        text = "\n".join(lines)
+        self.assertIn("to the jump into g at 1, instructions 0;", text)
+        self.assertIn("from 0 to return at 3, instructions 0 2 3;", text)
+        self.assertNotIn("path2", text)                                     # nothing starts behind the jump
+
+    def test_a_function_that_is_only_a_jump(self):
+        elf = self.elf({"g": (ADD, RET), "f": (B | (-2 & 0x3FFFFFF),)})
+        lines, target = paths.write(elf, "f", [], self.dir / "out", callees=["g"])
+        self.assertEqual(len(lines), 1)
+        self.assertIn("jump at 0 into g", lines[0])
+        self.assertNotIn("theorem body", target.read_text(encoding="utf-8"))
+        with self.assertRaises(SystemExit) as stop:                         # A cut at 0 or behind the jump is no help.
+            paths.write(elf, "f", [], self.dir / "out2")
+        self.assertIn("If you need the call, add --callee g", str(stop.exception))
+        self.assertNotIn("--cut", str(stop.exception))
+
+    def test_other_ways_out_of_a_function_are_refused(self):
+        inside = self.elf({"g": (ADD, RET), "f": (ADD, B | (-2 & 0x3FFFFFF))})              # into the middle of g
+        self.assertIn("which has no name", self.refused(inside, "f", ["g"]))
+        branch = self.elf({"g": (ADD, RET), "f": (0xB4000000 | (-2 & ((1 << 19) - 1)) << 5, RET)})  # cbz x0, g
+        self.assertIn("a branch with a condition leads out of the function", self.refused(branch, "f", ["g"]))
+
+    def test_a_jump_at_the_end_does_not_go_together_with_an_assumed_function(self):
+        elf = self.elf({"h": (ADD, RET), "g": (ADD, B | (-3 & 0x3FFFFFF)), "f": (("bl", "g"), RET)})     # f calls g, g jumps to h
+        self.assertEqual(paths.reached(elf, "f", ["g", "h"])[0], ["h", "g"])
+        for assumed in (["g"], ["h"], ["g", "h"]):
+            with self.subTest(assumed=assumed):
+                self.assertIn("Together with --assumed", self.refused(elf, "f", ["g", "h"], (), assumed))
+        deep = self.elf({"h": (ADD, RET), "g": (ADD, B | (-3 & 0x3FFFFFF)), "a": (("bl", "g"), RET), "f": (("bl", "g"), ("bl", "a"), RET)})
+        self.assertIn("Together with --assumed", self.refused(deep, "f", ["g", "h", "a"], (), ["a"]))    # g is seen before a
+        self.assertEqual(paths.reached(deep, "f", ["g", "h", "a"])[0], ["h", "g", "a"])
+        # The jump stands above the assumed function (found by an attack), or beside it.
+        above = self.elf({"c": (ADD, RET), "b": (("bl", "c"), RET), "a": (ADD, B | (-3 & 0x3FFFFFF))})
+        beside = self.elf({"c": (ADD, RET), "b": (ADD, RET), "a": (("bl", "c"), B | (-3 & 0x3FFFFFF))})
+        for elf in (above, beside):
+            self.assertEqual(sorted(paths.reached(elf, "a", ["b", "c"])[0]), ["b", "c"])
+            self.assertIn("Together with --assumed", self.refused(elf, "a", ["b", "c"], (), ["c"]))
+        # A jump into a function given with --never is left out: the proof must show that no run comes there.
+        self.assertEqual(paths.reached(beside, "a", ["c"], ["b"], ["c"])[2], {("a", 1): ("b", PC + 8)})
+
+    def test_a_jump_at_the_end_can_be_left_out(self):                       # cbz x0, 2; ret; b stop
+        elf = self.elf({"stop": (ADD, RET), "f": (0xB4000040, RET, B | (-4 & 0x3FFFFFF))})
+        self.assertEqual(paths.reached(elf, "f", [], ["stop"]), ([], {}, {("f", 2): ("stop", PC)}))
 
     CBZ1, NOP = 0xB4000020, 0xD503201F                                      # cbz x0, the next instruction; nop
 
@@ -722,7 +790,7 @@ class CallTests(unittest.TestCase):
                 (self.dir / "OpenDoor" / f"{fn}.lean").write_text(check.written(elf, fn)[0])
         self.argv = ["check", "--elf", str(elf), "--function", name, "--dir", str(self.dir), "--lean", "lean", *options]
         out, said = io.StringIO(), None
-        with mock.patch.object(check, "run", side_effect=lambda *a: (0, json.dumps(answer) if "--run" in a[0] else deps())) as run, \
+        with mock.patch.object(check, "run", side_effect=compiler(answer)) as run, \
                 mock.patch.object(sys, "argv", self.argv), contextlib.redirect_stdout(out):
             try:
                 self.code = check.main()
@@ -734,7 +802,7 @@ class CallTests(unittest.TestCase):
         """check again on the files as they are now."""
         argv = ["check", "--elf", str(elf), "--function", name, "--dir", str(self.dir), "--lean", "lean", *options]
         out, said = io.StringIO(), None
-        with mock.patch.object(check, "run", side_effect=lambda *a: (0, json.dumps(answer) if "--run" in a[0] else deps())) as run, \
+        with mock.patch.object(check, "run", side_effect=compiler(answer)) as run, \
                 mock.patch.object(sys, "argv", argv), contextlib.redirect_stdout(out):
             try:
                 check.main()
@@ -890,7 +958,7 @@ memory (l : rwStruct Log @ x0) (d : rwArray U64 @ l.buf length l.cap) returns vo
         old.write_text("old")
         said, run = self.with_memory()
         self.assertEqual([Path(c.args[2]).name for c in run.call_args_list if "--deps-json" not in c.args and "--run" not in c.args[0]],
-                         ["f.lean", "Paths.lean", "Memory.lean", "Proof.lean", "Example.lean"])
+                         ["f.lean", "Memory.lean", "Paths.lean", "Memory.lean", "Proof.lean", "Example.lean"])       # First the description alone.
         self.assertIn("CHECKED, NOT A PASS", said)
         old.write_text("old")
         (old.parent / "Memory.lean").unlink()
@@ -908,6 +976,28 @@ memory (l : rwStruct Log @ x0) (d : rwArray U64 @ l.buf length l.cap) returns vo
         self.assertIn("THE SECOND STATEMENT, OpenDoor.f.position, checked in the same way. It says that each position that the model gives is one in its "
                       "array, or right behind its end:", said)
         self.assertIn("OpenDoor.f.Within OpenDoor.f.model", said)
+
+    def test_the_description_is_compiled_alone(self):
+        from tools.open_door import memory
+        text = memory.alone("f", memory.Writer("f", memory.read(self.MEMORY), self.MEMORY, memory.RULES))
+        whole = memory.Writer("f", memory.read(self.MEMORY), self.MEMORY, memory.RULES).text()
+        self.assertEqual(text, whole[:whole.index(memory.THEN)] + "end OpenDoor.f\nend\n")
+        self.assertEqual(re.findall(r"^(?:public )?import (OpenDoor\S*)$", text, re.M), ["OpenDoor.f"])       # The listing is compared with the program file.
+        _, run = self.with_memory()
+        alone, = [c.args for c in run.call_args_list if any(str(x).startswith("--root=") for x in c.args)]
+        own = Path(next(x for x in alone if str(x).startswith("--root="))[len("--root="):])
+        self.assertFalse(own.is_relative_to(self.dir))
+        judged, = [c.args for c in run.call_args_list if "--run" in c.args[0]]
+        self.assertIn(f"--alone:f:Memory:{own}/OpenDoor/f/Memory.olean", judged)
+
+    def test_the_answer_points_at_meanings_of_the_author(self):
+        line = "ATTENTION: The author has given signs or numbers a meaning of their own: OpenDoor.f.a, OpenDoor.f.b. The text above does not show where. " \
+               "Read these definitions before you trust the statement."
+        said, _ = self.judged({"f": (ADD, RET)}, "f", [], {**self.ANSWER, "meanings": ["OpenDoor.f.a", "OpenDoor.f.b"]})
+        self.assertIn(line, said)
+        self.assertLess(said.index("THE EXAMPLE"), said.index(line))
+        said, _ = self.judged({"f": (ADD, RET)}, "f", [], {**self.ANSWER, "meanings": []})
+        self.assertNotIn("meaning of their own", said)
 
     def test_an_edited_memory_file_is_refused(self):
         for change in (lambda x: x.replace("⟨0, 8, 1, []⟩, ⟨8, 8, 1, []⟩", "⟨8, 8, 1, []⟩, ⟨0, 8, 1, []⟩"),        # two offsets exchanged
@@ -938,8 +1028,8 @@ memory (l : rwStruct Log @ x0) (d : rwArray U64 @ l.buf length l.cap) returns vo
                   "assumed": [], "example_name": "OpenDoor.f.Example.runs"}
         said, run = self.judged(functions, "f", ["--callee", "g"], answer)
         compiled = [str(c.args[2]) for c in run.call_args_list if "--deps-json" not in c.args and "--run" not in c.args[0]]
-        self.assertEqual([Path(c).name for c in compiled], ["g.lean", "Paths.lean", "Proof.lean", "Example.lean", "f.lean", "Paths.lean", "Proof.lean", "Example.lean"])
-        self.assertTrue(compiled[0].endswith("OpenDoor/g.lean") and compiled[4].endswith("OpenDoor/f.lean"))
+        self.assertEqual([Path(c).name for c in compiled], ["g.lean", "f.lean", "Paths.lean", "Proof.lean", "Example.lean", "Paths.lean", "Proof.lean", "Example.lean"])
+        self.assertTrue(compiled[2].endswith("OpenDoor/g/Paths.lean") and compiled[5].endswith("OpenDoor/f/Paths.lean"))
         self.assertEqual(run.call_args.args[-1], f"g:{PC}:{ADD},{RET}:1,1:proved")
         self.assertIn("CHECKED, NOT A PASS", said)
         self.assertIn(f"  g at {PC:#x}, 2 instructions\n", said)
@@ -948,7 +1038,7 @@ memory (l : rwStruct Log @ x0) (d : rwArray U64 @ l.buf length l.cap) returns vo
         with mock.patch.object(check, "lean_command", side_effect=SystemExit("asked")) as asked, mock.patch.object(
                 sys, "argv", [x for x in self.argv if x not in ("--lean", "lean")]), contextlib.redirect_stdout(io.StringIO()):
             self.assertRaisesRegex(SystemExit, "asked", check.main)
-        self.assertEqual([str(f) for f in asked.call_args.args[1]], compiled)
+        self.assertEqual(sorted(str(f) for f in asked.call_args.args[1]), sorted(compiled))
 
     def test_the_name_of_a_callee_puts_no_words_into_a_message(self):
         answer = {"claim": "", "statement": "S", "example": "E", "definitions": [], "axioms": [], "replayed": 1}
@@ -989,13 +1079,101 @@ memory (l : rwStruct Log @ x0) (d : rwArray U64 @ l.buf length l.cap) returns vo
         self.assertEqual(self.code, 0)
         self.assertNotIn(check.REPEATED, said)
 
+    CONSTANT = {"claim": check.CLAIMS + "Memory.CertifiedWith", "statement": "S", "example": "E", "definitions": [], "axioms": [], "replayed": 1}
+
+    def test_a_constant_is_read_from_the_file_and_given_to_the_judge(self):
+        adrp = 0xB0000001
+        functions = {"f": (ADD, adrp, RET), "table": (3 | 10 << 16, 25 | 70 << 16)}
+        said, run = self.judged(functions, "f", ["--constant", f"price={PC + 12:#x}:8", "--constant", f"last={PC + 18}:1"], self.CONSTANT)
+        self.assertEqual(self.code, 0)
+        self.assertEqual(run.call_args.args[-2:], (f"constant:{PC + 12}:3,0,10,0,25,0,70,0", f"constant:{PC + 18}:70"))
+        self.assertIn(f"  price at {PC + 12:#x}, 8 bytes (you gave the name, the address and the length)\n  last at {PC + 18:#x}, 1 byte (you", said)
+        self.assertIn("only if these bytes still stand there when the function is called", said)
+        self.assertIn("(instruction 1). Of the data there, only the constants named above were compared.", said)
+        self.assertNotIn("No data bytes were compared", said)
+        self.assertIn("there is a run without interruption", said)          # The library's claim, with the words for it
+        said, run = self.judged(functions, "f", [], self.CONSTANT)
+        self.assertFalse([x for x in run.call_args.args if str(x).startswith("constant:")])
+        self.assertNotIn("CONSTANTS OF THE PROGRAM FILE", said)
+
+    def test_a_wrong_constant_is_refused_before_lean_runs(self):
+        functions = {"f": (ADD, RET), "table": (1, 2)}
+        for asked, why in (("price", "no table or variable named price"), (f"price={PC + 4:#x}:8", "price shares bytes with the code of f"),
+                           ("price=0x10:8", "price does not lie in one load segment"), ("price=8", "write NAME, or NAME=ADDRESS:BYTES"),
+                           ("a b=0x10:8", "write NAME, or NAME=ADDRESS:BYTES"), (f"price={PC + 8:#x}:0", "price has no bytes"),
+                           (f"price={PC + 8:#x}:16385", "This check compares at most 16384"), (f"price={PC + 8:#x}:8\n", "write NAME, or NAME=ADDRESS:BYTES")):
+            with self.subTest(asked=asked):
+                said, run = self.judged(functions, "f", ["--constant", asked], self.CONSTANT)
+                self.assertTrue(said.startswith("ERROR: --constant"), said)
+                self.assertIn(why, said)
+                run.assert_not_called()
+
+    def with_tables(self, line, options, symbols=("price", "other"), change=lambda text: text):
+        """The whole of check, Lean played, for a function with a table, whose description has `line` behind `constants`. Memory.lean was written for the
+        table `price`, 8 bytes at PC + 8; `other` has the same size and stands behind it."""
+        from . import memory
+        words = {"price": (3 | 10 << 16, 25 | 70 << 16), "other": (1 | 2 << 16, 3 | 4 << 16)}
+        source = "memory (x : U32 @ x0) returns U32 @ x0 constants " + line
+        writer = memory.Writer("f", memory.read(source), source, memory.RULES)
+        places = {"price": (PC + 8, tuple(struct.pack("<2I", *words["price"]))), "other": (PC + 16, tuple(struct.pack("<2I", *words["other"])))}
+        writer.bytes = {t.name: places[t.name] for t in writer.m.constants}
+        (self.dir / "OpenDoor" / "f").mkdir(parents=True, exist_ok=True)
+        (self.dir / "OpenDoor" / "f" / "Memory.lean").write_text(change(writer.text()), encoding="utf-8")
+        plain = self.elf
+
+        def elf(functions, aliases=None):
+            path = plain(functions, aliases)
+            data = bytearray(path.read_bytes())
+            shoff, = struct.unpack_from("<Q", data, 0x28)
+            symoff, = struct.unpack_from("<Q", data, shoff + 2 * 64 + 24)
+            for k, name in enumerate(functions, start=1):
+                if name in symbols:
+                    data[symoff + 24 * k + 4] = 0x11        # a table, not a function
+            path.write_bytes(data)
+            return path
+        with mock.patch.object(self, "elf", side_effect=elf):
+            return self.judged({"f": (ADD, RET), **words}, "f", [x for o in options for x in ("--constant", o)], self.CONSTANT)
+
+    def test_the_description_names_the_tables_that_are_compared(self):
+        P, O, at = "price : U16 length 4", "other : U16 length 4", f"{PC + 8:#x}"
+        here = f"price={at}:8"
+        swapped = lambda text: text.replace("price : U16 length 4, other", "price = other : U16 length 4, other = price", 1)
+        head = lambda new: lambda text: text.replace("constants price :", f"constants price = {new} :", 1)
+        for line, options, more in ((P, ["price"], {}), (P, [here], {}), (f"{P}, {O}", ["price", "other"], {}),
+                                    (f"price = {at} : U16 length 4", [here], {"symbols": ()})):
+            said, run = self.with_tables(line, options, **more)
+            self.assertEqual(self.code, 0, (line, options))
+            self.assertIn("  memory (x : U32 @ x0) returns U32 @ x0 constants " + line, said)
+        for line, options, more, why in (
+                (P, ["price"], {"change": head("other")}, "in the program file other stands at"),
+                (P, ["price"], {"change": head("another_table")}, "no table or variable named another_table"),
+                (P, ["price"], {"change": head("0x10000780")}, "says that price stands at 0x10000780"),
+                (f"{P}, {O}", ["price", "other"], {"change": swapped}, "in the program file other stands at"),
+                (f"{P}, {O}", ["other", "price"], {}, "in the same order"),
+                (f"{P}, {O}", ["price"], {}, "names 2 constants behind `constants`, and --constant gives 1"),
+                (P, ["other"], {}, "in the same order"),
+                (P, [], {}, "names 1 constant behind `constants`, and --constant gives 0"),
+                (P, [here], {"symbols": ()}, f"Write its address in the description: `constants price = {at} : ...`")):
+            with self.subTest(line=line, options=options, why=why):
+                said, run = self.with_tables(line, options, **more)
+                self.assertIn("NOT CHECKED: OpenDoor/f/Memory.lean", said)
+                self.assertIn(why, said)
+                self.assertFalse([c for c in run.call_args_list if "--run" in c.args[0]])      # The judge was not asked.
+
+    def test_a_constant_not_yet_with_called_functions(self):
+        functions = {"g": (ADD, RET), "f": (ADD, ("bl", "g"), RET), "table": (1, 2)}
+        for more in (["--callee", "g"], ["--assumed", "g"], ["--library", "memcpy"]):
+            said, run = self.judged(functions, "f", ["--constant", f"price={PC + 20:#x}:8", *more], self.CONSTANT)
+            self.assertIn("--constant doesn't go together with", said)
+            run.assert_not_called()
+
     def test_an_assumed_callee_brings_two_files_and_is_printed(self):
         functions = {"g": (ADD, RET), "f": (ADD, ("bl", "g"), RET)}
         answer = {"claim": "", "statement": "P → S", "example": "E", "definitions": [], "axioms": [], "replayed": 1,
                   "assumed": ["P"], "example_name": "OpenDoor.f.Example.satisfiable"}
         said, run = self.judged(functions, "f", ["--assumed", "g"], answer)
         compiled = [Path(str(c.args[2])).name for c in run.call_args_list if "--deps-json" not in c.args and "--run" not in c.args[0]]
-        self.assertEqual(compiled, ["g.lean", "Paths.lean", "f.lean", "Paths.lean", "Proof.lean", "Example.lean"])
+        self.assertEqual(compiled, ["g.lean", "f.lean", "Paths.lean", "Paths.lean", "Proof.lean", "Example.lean"])
         self.assertEqual(run.call_args.args[-1], f"g:{PC}:{ADD},{RET}:1,1:assumed::0:no-data")
         self.assertIn("\nCHECKED, CONDITIONAL on g, NOT A PASS. Nobody has proved the assumption about g. If it is false, this result says NOTHING.\n"
                       "A new kernel accepts the proof of the statement above, which rests on the assumptions below.\n"
@@ -1286,11 +1464,11 @@ memory (l : rwStruct Log @ x0) (d : rwArray U64 @ l.buf length l.cap) returns vo
 
 
     def test_without_callees_a_tail_call_is_named_as_such(self):         # b g at the end
-        elf = self.elf({"g": (ADD, RET), "f": (ADD, 0x14000000 | (-2 & 0x3FFFFFF))})
+        elf = self.elf({"g": (ADD, RET), "f": (ADD, 0x14000000 | (-3 & 0x3FFFFFF))})
         with self.assertRaises(SystemExit) as stop:
             paths.write(elf, "f", [], self.dir / "out")
         self.assertIn("tail call", str(stop.exception))
-        self.assertNotIn("add --callee", str(stop.exception))
+        self.assertIn("add --callee g, or --cut 1", str(stop.exception))
 
 
 if __name__ == "__main__":

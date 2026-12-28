@@ -1,0 +1,2 @@
+struct Count size 4 align 4 [n : U32 @ 0]
+memory (c : rwStruct Count @ x0) returns void

@@ -48,12 +48,157 @@ def numbers(w, given):
     return at, values, {n: [(7 * i + 9) % 256 for i in range(c)] for n, c in count.items()}, regs, here - START
 
 
-def write(w, fn, asked, model="model"):
+def fair(w, c):
+    """What the author of an assumption owes beside the model. For the descriptions that `assumable` lets through it follows from their form."""
+    other = w.assumes[c][2].m
+    O = f"OpenDoor.{c}"
+    nulls = "⟨" + ", ".join(["(by intro h; first | rfl | exact nomatch h)"] * len(other.structs) + ["trivial"]) + "⟩" if other.structs else "trivial"
+    valid = "⟨" + ", ".join(["(by first | exact valid_free _ (by decide) _ | trivial)"] * len(other.structs) + ["trivial"]) + "⟩" if other.structs else "trivial"
+    used = sorted({(r, b) for _, b, r in other.numbers})
+    same = "".join(f"\n    have a{r}_{b} : arg {b} s {r} = arg {b} t {r} := h.arg {r} {b} (by decide) (by decide) (by show _ ∈ {O}.inputs; simp [{O}.inputs])" for r, b in used)
+    return f"""/-- The model of `{c}` keeps NULL and the permitted values, and looks only at the arguments that its description names. -/
+theorem Example.{c}_fair : {c}_.Fair where
+  nulls _ _ _ := {nulls}
+  valid _ _ _ := {valid}
+  lengths _ _ _ := trivial
+  named s t h := by{same}
+    constructor <;> funext x y
+    · show {O}.value {O}.model s x y = {O}.value {O}.model t x y
+      simp only [{O}.value, {O}.view, {O}.back{''.join(f', a{r}_{b}' for r, b in used)}]
+    · rfl"""
+
+
+def assumed_end(w):
+    """`result` for a function that calls assumed ones: the certificate, with what the author has proved, `works`."""
+    m, N, names = w.m, w.m.stack, list(w.m.assumes)
+    ret = f".bits {m.returns[1]} 0 {m.returns[0]}" if m.returns else ".void"
+    claim = f"CertifiedWith {w.list} 0 [] code [] blocks arrays [] [] true 18 ({ret}) [] [] [] allowed (fun _ _ _ => {N}) {N} none (value model)"
+    lines = [fair(w, c) for c in names]
+    lines.append(f"""/-- **The certificate.** It holds what `works` says, the check of the header and of each assumption, and one ordinary call.
+CONDITIONAL on what is assumed of {', '.join(f'`{c}`' for c in names)}: nobody has proved that. -/
+theorem result : {claim} where
+  sound := by decide +kernel
+  placed := by unfold Placed; decide
+  constantsSound := rfl
+  assumedSound := by decide +kernel
+  assumedFair := by
+    simp only [List.mem_cons, List.not_mem_nil, or_false]
+    rintro a {'(' + ' | '.join(['rfl'] * len(names)) + ')'}
+{chr(10).join(f'    · exact Example.{c}_fair' for c in names)}
+  assumedOnce := by decide +kernel
+  assumedUnknown := by unfold UnknownCode; decide +kernel
+  assumedOutside := by decide +kernel
+  assumedReturns := by decide +kernel
+  assumedSites := .of (by decide +kernel)
+  outsideCode := nofun
+  dataAligned := rfl
+  aligned := by decide +kernel
+  bounded := fun _ _ _ _ _ _ _ _ => ⟨Nat.le_refl {N}, rfl⟩
+  named := fun _ _ h => ⟨(named model h).1, (named model h).2, rfl, rfl⟩
+  told := rfl
+  shiftsTold := by decide +kernel
+  satisfiable := Example.satisfiable
+  works := works
+/-- The certificate holds the ordinary call itself (`satisfiable`), so the example is the certificate. -/
+theorem Example.runs : {claim} := result""")
+    return "\n".join(lines)
+
+
+def constants_end(w, model="model"):
+    """`result` for a function that reads constants of the program file: the certificate, with what the author has proved, `works`."""
+    m, N = w.m, w.m.stack
+    ret = f".bits {m.returns[1]} 0 {m.returns[0]}" if m.returns else ".void"
+    named = "[" + ", ".join(f"{t.name}_" for t in m.constants) + "]"
+    claim = f"CertifiedWith [] 0#64 {named} code [] blocks arrays [] [] false 18 ({ret}) [] [] [] allowed (fun _ _ _ => {N}) {N} none (value {model})"
+    return f"""/-- **The certificate.** It holds what `works` says, the check of the header and of the constants, and one ordinary call.
+`check --constant` compares the bytes of the constants with the program file. -/
+theorem result : {claim} where
+  sound := by decide +kernel
+  placed := ⟨rfl, by decide⟩
+  constantsSound := by
+    simp only [constantsSound, List.all_cons, List.all_nil, Platform.Linked.agreeSelf, Bool.true_and, Bool.and_true]
+    decide +kernel
+  assumedSound := rfl
+  assumedFair := nofun
+  assumedOnce := List.nodup_nil
+  assumedUnknown := nofun
+  assumedOutside := rfl
+  assumedReturns := rfl
+  assumedSites := nofun
+  outsideCode := by unfold OutsideCode; decide +kernel
+  aligned := by decide +kernel
+  dataAligned := by decide +kernel
+  bounded := fun _ _ _ _ _ _ _ _ => ⟨Nat.le_refl {N}, rfl⟩
+  named := fun _ _ h => ⟨(named {model} h).1, (named {model} h).2, rfl, rfl⟩
+  told := rfl
+  shiftsTold := by decide +kernel
+  satisfiable := Example.satisfiable
+  works := works
+/-- The certificate holds the ordinary call itself (`satisfiable`), so the example is the certificate. -/
+theorem Example.runs : {claim} := result"""
+
+
+
+def file_proof(w, fn, code, named):
+    """Prove `FileData` with one page-table walk per page and a symbolic byte proof when constants do not overlap."""
+    consts = w.m.constants
+    if not consts:
+        return ""
+    code_spans = [(pc, pc + 4 * len(ws)) for pc, ws in code]
+    byte_order = list(w.bytes.items())
+    spans = code_spans + [(at_, at_ + len(raw)) for _, (at_, raw) in byte_order]
+    ordered = sorted(spans)
+    disjoint = all(s1 <= s2 for (_, s1), (s2, _) in zip(ordered, ordered[1:])) and all(t.name in w.bytes for t in consts)
+    if not disjoint:
+        return f"""
+/-- The bytes of the program file stand in this state. -/
+theorem file_ : FileData start 0#64 {named} := Platform.Linked.fileData (d := args) mapping {fn.pc}#64 {named} rfl (by decide +kernel)"""
+    pos = {n: len(code) + k for k, (n, _) in enumerate(byte_order)}
+    branches = []
+    for t in consts:
+        at_, raw = w.bytes[t.name]
+        negs = ", ".join(["ite_eq_right (by omega)"] * pos[t.name])
+        step = f"{negs}, ite_eq_left (by omega)" if negs else "ite_eq_left (by omega)"
+        branches.append(f"""  · have hlen : {t.name}_.bytes.length = {len(raw)} := by decide +kernel
+    have hj' : j < {len(raw)} := hlen ▸ hj
+    have hat : {t.name}_.at_ = {at_} := rfl
+    rw [hat]
+    change page ({at_} + j) = _
+    unfold page
+    rw [{step}, Nat.add_sub_cancel_left, List.getElem?_eq_getElem hj, Option.getD_some]""")
+    split = " | ".join(["rfl"] * len(consts))
+    return f"""
+/-- The bytes of the program file stand in this state. -/
+theorem file_ : FileData start 0#64 {named} := by
+  refine Platform.Linked.fileDataPages (d := args) mapping {fn.pc}#64 {named} rfl (by decide +kernel) ?_
+  intro c hc j hj
+  simp only [List.mem_cons, List.not_mem_nil, or_false] at hc
+  rcases hc with {split}
+""" + "\n".join(branches)
+
+
+def write(w, fn, asked, model="model", others=()):
+    """`others`: (name, image) of each function that this one calls."""
     from tools.open_door.memory import stop
     w.asked = dict(asked)
     at, values, items, regs, total = numbers(w, dict(asked))
-    if total > 4096:
-        stop(f"the example call would have {total} bytes of data. 4096 are supported: give a smaller length with --value")
+    N, call = w.m.stack, bool(w.m.stack)
+    assumes, kind = list(w.m.assumes), "Satisfiable code"
+    if assumes:
+        kind = f"SatisfiableWith {w.list} 0 [] code"
+    consts, extra = w.m.constants, []
+    if consts:
+        named = "[" + ", ".join(f"{t.name}_" for t in consts) + "]"
+        kind = f"SatisfiableWith [] 0#64 {named} code"
+        extra = sorted({4096 * p for at_, raw in w.bytes.values() for p in range(at_ // 4096, (at_ + len(raw) - 1) // 4096 + 1)})
+        for n, (at_, raw) in w.bytes.items():
+            if at_ < STOP + 4 or at_ + len(raw) > START:
+                stop(f"--example: {n} stands at {at_:#x}. The example call is supported for constants from {STOP + 4:#x} to {START:#x}: write Example.lean by hand")
+    large = call or total > 4096
+    if total > 1 << 17:
+        stop(f"the example call would have {total} bytes of data. {1 << 17} are supported: give a smaller length with --value")
+    sp = START + -(-total // 16) * 16 + N if call else SP            # The lent stack bytes lie behind the data.
+    room = sp - START if call else total
     m, out = w.m, []
     data = bytearray(b"\xEE" * total)
     for t in w.all:
@@ -69,14 +214,85 @@ def write(w, fn, asked, model="model"):
     for r, x in sorted(regs.items()):
         registers = f"({registers}.setIfInBounds {r} {x:#x})"
     registers += ".setIfInBounds 30 stopPC"
-    pages = list(range(START // 4096, (START + max(total, 1) - 1) // 4096 + 1))
+    pages = list(range(START // 4096, (START + max(room, 1) - 1) // 4096 + 1))
     word = lambda o, b: f"{int.from_bytes(data[o:o + b], 'little'):#x}#({b} * 8)"
+    code = [(fn.pc, fn.words), *((g.pc, g.words) for _, g in others)]
+    names = ["code", *(f"OpenDoor.{c}.code" for c, _ in others)]
+    reach = ", ".join(names[1:])
+    programs = " else\n  ".join(f"if {pc} ≤ i ∧ i < {pc + 4 * len(ws)} then wordByte [{', '.join(f'{x:#010x}' for x in ws)}] (i - {pc})" for pc, ws in code)
+    programs += "".join(f" else\n  if {at_} ≤ i ∧ i < {at_ + len(raw)} then {n}_.bytes[i - {at_}]?.getD 0" for n, (at_, raw) in w.bytes.items())
+    if large:       # Field by field.
+        spots = [(at[t.name] + o, b, values[t.name, f] % (1 << 8 * b)) for t in w.all if t.struct for f, b, o in t.struct.fields]
+        spots += [(at[t.name] + t.size * i, t.size, x) for t in w.all if not t.struct for i, x in enumerate(items[t.name])]
+        stored = "/-- What the structs and arrays of this call hold. All other bytes are 0. -/\ndef spots : List (Nat × Nat × Nat) := [" + ", ".join(f"({a}, {b}, {x:#x})" for a, b, x in spots) + "]"
+        shows = "((spots.find? fun p => decide (p.1 ≤ i ∧ i < p.1 + p.2.1)).elim 0 fun p => BitVec.ofNat 8 (p.2.2 >>> (8 * (i - p.1))))"
+    else:
+        stored = f"/-- All data as one number: the kernel finds a byte with one shift. -/\ndef stored : BitVec ({total} * 8) := {word(0, total)}"
+        shows = f"if {START} ≤ i ∧ i < {START + total} then stored.extractLsb' (8 * (i - {START})) 8 else 0"
+    if others:
+        counts = [len(ws) for _, ws in code]
+        if len(set(counts)) == len(counts):
+            conds = [f"t.count = {k}" for k in counts[:-1]]
+        else:
+            conds = []
+            for j, (_, ws) in enumerate(code[:-1]):
+                same = [w for _, w in code[j + 1:] if len(w) == len(ws)]
+                if not same:
+                    conds.append(f"t.count = {len(ws)}")
+                else:
+                    diff = []
+                    for other in same:
+                        idx = next((i for i, (a, b) in enumerate(zip(ws, other)) if a != b), None)
+                        if idx is None:
+                            stop("--example: two of these functions have identical instructions. That is not supported yet: write Example.lean by hand")
+                        if idx not in diff:
+                            diff.append(idx)
+                    conds.append(" ∧ ".join([f"t.count = {len(ws)}", *(f"t.words {i} = {ws[i]:#010x}" for i in diff)]))
+
+        def pick(what):
+            return " else ".join(f"if {c} then {n}.{what}" for c, n in zip(conds, names)) + f" else {names[-1]}.{what}"
+        texts = ", ".join(f"{n}.text" for n in names)
+        placed = [f"""abbrev place (t : Listing.Text) : BitVec 64 := {pick("pc")}
+abbrev widths (t : Listing.Text) : Nat → Nat := {pick("width")}
+def allPlan : AccessPlan := Layout.plan place widths [{texts}]
+theorem fits : Layout.fits place [{texts}] = true := by decide +kernel"""]
+        for k, n in enumerate(names):
+            mem = "(List.Mem.tail _ " * k + "(List.Mem.head _)" + ")" * k
+            placed.append(f"""theorem there{k} : Layout.Placed allPlan machine {n}.pc {n}.text {n}.width :=
+  Layout.placed (base := place) (width := widths) (ts := [{texts}]) (t := {n}.text) fits {mem}
+    (Platform.Linked.links (bytes := page) (sites := sites) (pc := Layout.pc {n}.pc {n}.text) (words := {n}.text.words) (count := {n}.text.count)
+      (ret := stopPC) (by decide +kernel)) (by decide +kernel)""")
+        placed.append(f"theorem placed : Claim.Loaded allPlan machine [{', '.join(names)}] := ⟨{', '.join(f'there{k}' for k in range(len(names)))}⟩")
+        placed = "\n".join(placed)
+    else:
+        placed = f"""theorem placed : Claim.Loaded accessPlan machine [code] :=
+  OpenDoor.{w.name}.loaded (Platform.Linked.links (bytes := page) (sites := sites) (pc := Layout.pc code.pc code.text) (words := listing.words)
+    (count := listing.count) (ret := stopPC) (by decide +kernel))"""
+    lent = f"""
+/-- The lent stack bytes: the last {N} of the {room} that may be written. -/
+theorem room_ : StackGiven {N} machine start := by
+  have all : ByteBudget machine start (start.regs.SP_EL0 - BitVec.ofNat 64 {room}) {room} :=
+    Platform.Linked.byteBudget (d := args) {fn.pc}#64 window {START} {room} (by decide) (by decide) (by decide +kernel) rfl
+  have last := all.slice {(room - N) // 16} {N} (by decide)
+  rw [stackPointer] at last
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · rw [below, stackPointer]
+    exact last
+  · rw [stackPointer]; decide
+  · rw [stackPointer]; decide
+  · rw [stackPointer]; decide""" if call else ""
+
+    def whole_word(a, size):
+        return f"(Versions.pack (fun j => page ({a} + j)) {size})" if large else f"({word(a - START, size)})"
+
+    def whole_eq(a):
+        return f"(fun j => (Versions.pack_byte (fun j => page ({a} + j)) j.isLt).symm)" if large else "(by decide +kernel)"
     out.append(f"""import OpenDoor.{w.name}.Proof
 import CertiFFI.Card.Entry.CallSafety.WorksWrite
 import CertiFFI.Card.Entry.CallSafety.KnownCall
 import CertiFFI.Card.Entry.CallSafety.PlatformStack
 import CertiFFI.Card.Entry.CallSafety.PlatformOutput
-
+{'import CertiFFI.Card.Entry.CallSafety.AssumedExample' + chr(10) if assumes else ''}{'import CertiFFI.Card.Entry.CallSafety.PlatformConstants' + chr(10) if consts else ''}{'import CertiFFI.Card.Entry.CallSafety.PlatformPages' + chr(10) if large else ''}
 /-! Written by tools/open_door/memory.py --example: one call that meets every condition of the claim, and the whole record of the library.
 Without such a call a claim can be true and empty. -/
 noncomputable section
@@ -97,29 +313,26 @@ set_option maxHeartbeats 2000000
 
 namespace Example
 def wordByte (ws : List (BitVec 32)) (j : Nat) : BitVec 8 := (ws[j / 4]?.getD 0).extractLsb' (8 * (j % 4)) 8
-/-- All data as one number: the kernel finds a byte with one shift. -/
-def stored : BitVec ({total} * 8) := {word(0, total)}
+{stored}
 def page (i : Nat) : BitVec 8 :=
-  if {fn.pc} ≤ i ∧ i < {fn.pc + 4 * n} then wordByte [{words}] (i - {fn.pc}) else
-  if {START} ≤ i ∧ i < {START + total} then stored.extractLsb' (8 * (i - {START})) 8 else 0
-def sites : List Nat := {[fn.pc + 4 * i for i in range(n)]}
-def mapping : Platform.Linked.Mapping := Platform.Linked.mappingFor sites {START} {pages}
+  {programs} else
+  {shows}
+def sites : List Nat := {[pc + 4 * i for pc, ws in code for i in range(len(ws))]}
+def mapping : Platform.Linked.Mapping := Platform.Linked.mappingFor {f'(sites ++ {extra})' if extra else 'sites'} {START} {pages}
 abbrev stopPC : BitVec 64 := {STOP:#x}#64
-abbrev args : SynCore.Input := ⟨page, {registers}, {SP:#x}, false, 2#2⟩
+abbrev args : SynCore.Input := ⟨page, {registers}, {sp:#x}, false, 2#2⟩
 abbrev start : State := @Platform.Linked.state args mapping {fn.pc}#64
-abbrev machine : Env := Platform.Linked.outputEnv page sites stopPC {START} {total}
-theorem mapped : (Platform.Linked.valid mapping page sites stopPC && mapping.outputOK {START} {total}) = true := by decide +kernel
+abbrev machine : Env := Platform.Linked.outputEnv page sites stopPC {START} {room}
+theorem mapped : (Platform.Linked.valid mapping page sites stopPC && mapping.{'outputPagesOK' if large else 'outputOK'} {START} {room}) = true := by decide +kernel
 theorem checked : Platform.Linked.valid mapping page sites stopPC = true := (Bool.and_eq_true_iff.mp mapped).1
-theorem window : mapping.outputOK {START} {total} = true := (Bool.and_eq_true_iff.mp mapped).2
-theorem inside {{a n : Nat}} (low : {START} ≤ a) (high : a + n ≤ {START} + {total}) : mapping.rangeOK a n = true :=
+theorem window : mapping.outputOK {START} {room} = true := {'Platform.Linked.Mapping.output_of_pages ' if large else ''}(Bool.and_eq_true_iff.mp mapped).2
+theorem inside {{a n : Nat}} (low : {START} ≤ a) (high : a + n ≤ {START} + {room}) : mapping.rangeOK a n = true :=
   range_part (range_of_output window) low high
 theorem safe : machine.Safe := by
   apply Platform.Linked.outputSafe checked (by decide)
-  have ok : (sites.all fun i => decide (i + 4 ≤ {START} ∨ {START} + {total} ≤ i)) = true := by decide +kernel
+  have ok : (sites.all fun i => decide (i + 4 ≤ {START} ∨ {START} + {room} ≤ i)) = true := by decide +kernel
   simpa only [List.all_eq_true, decide_eq_true_eq] using ok
-theorem placed : Claim.Loaded accessPlan machine [code] :=
-  OpenDoor.{w.name}.loaded (Platform.Linked.links (bytes := page) (sites := sites) (pc := Layout.pc code.pc code.text) (words := listing.words)
-    (count := listing.count) (ret := stopPC) (by decide +kernel))
+{placed}
 theorem entered : At machine (Layout.pc code.pc code.text 0) start := by
   have entry : Layout.pc code.pc code.text 0 = BitVec.ofNat 64 {fn.pc} := by decide +kernel
   rw [entry]
@@ -132,13 +345,13 @@ theorem link : start.regs.gpr[30] = machine.ret := by
   rw [show machine.ret = stopPC from rfl]
   simp only [registers]
   exact Vector.getElem_setIfInBounds_self (by decide)
-theorem stackPointer : start.regs.SP_EL0 = {SP}#64 := rfl
+theorem stackPointer : start.regs.SP_EL0 = {sp}#64 := rfl{lent}{file_proof(w, fn, code, named) if consts else ''}
 theorem bytes_ {{a n : Nat}} {{x : BitVec (n * 8)}} (ok : mapping.rangeOK a n = true) (eq : ∀ j : Fin n, page (a + j.val) = x.extractLsb' (8 * j.val) 8) :
     ReadOK start (memory start) (BitVec.ofNat 64 a) n x := Platform.Linked.readElement (d := args) mapping {fn.pc}#64 a n x rfl ok eq
 theorem readable {{a n : Nat}} {{x : BitVec (n * 8)}} (h : ReadOK start (memory start) (BitVec.ofNat 64 a) n x) : Access.ReadGrant start (BitVec.ofNat 64 a) n :=
   ⟨⟨h.low, h.normal⟩, fun j hj => Option.isSome_iff_exists.mpr ⟨_, h.bytes j hj⟩⟩
 theorem writable {{a n : Nat}} {{x : BitVec (n * 8)}} (h : ReadOK start (memory start) (BitVec.ofNat 64 a) n x) (low : {START} ≤ a) (some_ : 0 < n)
-    (high : a + n ≤ {START} + {total}) : Access.WriteGrant machine start (BitVec.ofNat 64 a) n := by
+    (high : a + n ≤ {START} + {room}) : Access.WriteGrant machine start (BitVec.ofNat 64 a) n := by
   refine ⟨⟨h.low, h.normal⟩, fun j hj => ?_, ?_⟩
   · rw [← BitVec.ofNat_add]
     exact (Platform.Linked.Mapping.outputWindow (d := args) (bytes := page) (sites := sites) (ret := stopPC) {fn.pc}#64 window
@@ -168,7 +381,7 @@ theorem writable {{a n : Nat}} {{x : BitVec (n * 8)}} (h : ReadOK start (memory 
             for f, *_ in reversed(t.struct.fields):
                 held = f"(Holds.field {x}_{f} {held})"
             shown[x] = f"(some {x}_is)" if t.null else f"{x}_is"
-            whole = f"theorem {x}_whole : ReadOK start (memory start) (BitVec.ofNat 64 {a}) {size} ({word(a - START, size)}) := bytes_ (inside (by decide) (by decide)) (by decide +kernel)"
+            whole = f"theorem {x}_whole : ReadOK start (memory start) (BitVec.ofNat 64 {a}) {size} {whole_word(a, size)} := bytes_ (inside (by decide) (by decide)) {whole_eq(a)}"
             write_ = f"fun _ => by rw [{x}_there]; exact writable {x}_whole (by decide) (by decide) (by decide)" if t.writes else "fun h => absurd rfl h"
             out += [whole, f"def {x}_is : Contents {x}Block.parts := ({', '.join(cells)}, ())", f"""theorem {x}_given : BlockGiven {x}Block machine start {x}_is := by
   refine ⟨?_, ?_, ?_, fun _ => ⟨?_, {held}, valid_free _ (by decide) _⟩, {write_}⟩
@@ -185,7 +398,7 @@ theorem writable {{a n : Nat}} {{x : BitVec (n * 8)}} (h : ReadOK start (memory 
             out.append(f"""theorem {x}_{i} : Versions.wordView (memory start) ({x}Array.place.address start + BitVec.ofNat 64 ({t.size} * {i})) {t.size} {v:#x}#{8 * t.size} := by
   rw [{x}_there, ← BitVec.ofNat_add]
   exact (bytes_ (a := {a + t.size * i}) (n := {t.size}) (x := {v:#x}#{8 * t.size}) (inside (by decide) (by decide)) (by decide +kernel)).bytes""")
-        out.append(f"theorem {x}_whole : ReadOK start (memory start) (BitVec.ofNat 64 {a}) {size} ({word(a - START, size)}) := bytes_ (inside (by decide) (by decide)) (by decide +kernel)")
+        out.append(f"theorem {x}_whole : ReadOK start (memory start) (BitVec.ofNat 64 {a}) {size} {whole_word(a, size)} := bytes_ (inside (by decide) (by decide)) {whole_eq(a)}")
         if len(t.length) == 1:
             count = "rfl"
         elif t.length[0] == "x":
@@ -211,6 +424,9 @@ f"(amount_length {s}_given {s}_{g}).trans (by decide)")
     xs = "(" + ", ".join([shown[t.name] for t in m.structs] + ["()"]) + ")"
     ys = "(" + ", ".join([shown[t.name] for t in m.arrays] + ["()"]) + ")"
     area = [(t.writes, w.lean(t) + (".base s" if t.struct else ".place.address s"), at[t.name], t.struct.size if t.struct else t.size * len(items[t.name]), t.name) for t in w.all]
+    apart = f"rw [there]; show ApartAll _ (⟨true, below s {N}, {N}⟩ :: _); rw [below, sp]; exact apart_below (by decide +kernel)" if call else "rw [there]; exact apart_sorted (by decide +kernel)"
+    if consts:
+        apart = f"rw [there]; show ApartAll _ (⟨true, below s {N}, {N}⟩ :: _); rw [below, sp]; exact Platform.Linked.apart_known (by decide +kernel)"
     known = sorted({r for _, _, r in m.numbers} | {w.thing(a).reg for a in w.starts if not w.thing(a).of})
     all_ = "⟨" + ", ".join([f"{t.name}_given" for t in m.structs] + ["trivial"]) + "⟩" if m.structs else "trivial"
     supply = "⟨" + ", ".join([f"{t.name}_given" for t in m.arrays] + ["trivial"]) + "⟩" if m.arrays else "trivial"
@@ -228,46 +444,46 @@ theorem allowed_ {{s : State}} {' '.join(f'(n{r} : arg 64 s {r} = {regs[r]:#x}#6
 end Example
 open Example
 
-theorem satisfiable_of {{plan : AccessPlan}} {{E : Env}} {{s : State}} (loaded : Claim.Loaded plan E [code]) (safe : E.Safe) (det : CodeDet E.code)
+theorem satisfiable_of {{plan : AccessPlan}} {{E : Env}} {{s : State}} (loaded : Claim.Loaded plan E [{', '.join(names)}]) (safe : E.Safe) (det : CodeDet E.code)
     (at0 : At E (Layout.pc code.pc code.text 0) s) (low : E.ret.toNat < 2^55) (link : s.regs.gpr[30] = E.ret) (given : All E s blocks structs_)
-    (supply : Supply E s arrays arrays_) (ok : allowed s structs_ arrays_) (sp : s.regs.SP_EL0 = {SP}#64)
+    (supply : Supply E s arrays arrays_) (ok : allowed s structs_ arrays_) (sp : s.regs.SP_EL0 = {sp}#64){f' (room : StackGiven {N} E s)' if call else ''}{f' (far : E.ret = {STOP:#x}#64)' if assumes else ''}{f' (file : FileData s 0#64 {named})' if consts else ''}
     (there : areas s blocks structs_ ++ arrayAreas s arrays arrays_ =
       [{', '.join(f'⟨{str(wr).lower()}, BitVec.ofNat 64 {a}, {z}⟩' for wr, _, a, z, _ in area)}]) :
-    Satisfiable code [] blocks arrays [] [] allowed (fun _ _ _ => 0) 0 := by
-  refine ⟨plan, E, s, structs_, arrays_, loaded, safe, det, at0, low, link, (fun _ h => nomatch h), given, supply, ok, by rw [sp]; decide,
-    fun h => absurd rfl h, rfl, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    {kind} [{reach}] blocks arrays [] [] allowed (fun _ _ _ => {N}) {N} := by
+  refine ⟨plan, E, s, structs_, arrays_, loaded, safe, det, at0, low, link, {'(fun _ h => nomatch h), ' if assumes else 'file, ' if consts else ''}(fun _ h => nomatch h), given, supply, ok, by rw [sp]; decide,
+    {'fun _ => room' if call else 'fun h => absurd rfl h'}, rfl, ?_, ?_, ?_, {'⟨?_, ?_, ?_⟩, ?_' if assumes else '⟨?_, ?_, ?_⟩, nofun' if consts else '?_, ?_, ?_'}⟩{chr(10) + '  all_goals try simp only [show constantAreas 0 [] = [] from rfl, List.append_nil]' if assumes else ''}
   · rw [there]; decide
-  · rw [there]; exact apart_sorted (by decide +kernel)
-  · rw [there]; exact apart_sorted (by decide +kernel)
+  · {apart}
+  · {apart}
   · rw [there]; decide
   · rw [there]; decide
-  · exact {'⟨' + ', '.join(['fun h => by first | decide | (revert h; decide)'] * len(m.arrays) + ['trivial']) + '⟩' if m.arrays else 'trivial'}
-theorem Example.satisfiable : Satisfiable code [] blocks arrays [] [] allowed (fun _ _ _ => 0) 0 :=
+  · exact {'⟨' + ', '.join(['fun h => by first | decide | (revert h; decide)'] * len(m.arrays) + ['trivial']) + '⟩' if m.arrays else 'trivial'}{f"""
+  · rw [there]; show LeavesRoom _ _ _ (⟨true, below s {N}, {N}⟩ :: _); rw [below, sp]; exact .of far (by decide +kernel)""" if assumes else ''}
+theorem Example.satisfiable : {kind} [{reach}] blocks arrays [] [] allowed (fun _ _ _ => {N}) {N} :=
   satisfiable_of placed safe (Platform.Linked.det checked) entered stopLow link {all_} {supply}
-    (allowed_ {' '.join(f'number{r}' for r in known)}) stackPointer (areas_ {' '.join(f'{n}_there' for *_, n in area)})
-/-- ALL CONDITIONS CAN HOLD TOGETHER: the call of this example meets them. The type is that of `result` with `False` in the place of what
+    (allowed_ {' '.join(f'number{r}' for r in known)}) stackPointer {'room_ ' if call else ''}{'rfl ' if assumes else 'file_ ' if consts else ''}(areas_ {' '.join(f'{n}_there' for *_, n in area)})
+{assumed_end(w) if assumes else constants_end(w, model) if consts else f"""/-- ALL CONDITIONS CAN HOLD TOGETHER: the call of this example meets them. The type is that of `result` with `False` in the place of what
 it says about the end, and then `¬`. -/
-theorem Example.can_hold : ¬ ∀ (plan : AccessPlan) (E : Env) (s : State), Claim.Called code [] plan E s <|
+theorem Example.can_hold : ¬ ∀ (plan : AccessPlan) (E : Env) (s : State), Claim.Called code [{reach}] plan E s <|
     (∀ w ∈ ([] : List RegBits), w.ok s.regs.gpr) → ∀ xs, All E s blocks xs → ∀ ys, Supply E s arrays ys → allowed s xs ys →
-    ((0 : Nat) ≠ 0 → StackGiven 0 E s) → ApartAll [] (⟨true, below s 0, 0⟩ :: (areas s blocks xs ++ arrayAreas s arrays ys)) →
+    (({N} : Nat) ≠ 0 → StackGiven {N} E s) → ApartAll [] (⟨true, below s {N}, {N}⟩ :: (areas s blocks xs ++ arrayAreas s arrays ys)) →
     E.ret.toNat < 2^55 → s.regs.gpr[30] = E.ret → False := by
   intro bad
   obtain ⟨plan, E, s, xs, ys, loaded, safe, det, start, low, link, inputs, given, supply, ok, _, stack, _, _, apart, _⟩ := Example.satisfiable
   exact bad plan E s loaded safe det start inputs xs given ys supply ok stack apart low link
 /-- The whole record of the library: the claim, the check of its header, and one ordinary call. -/
-theorem Example.runs : Certified code [] blocks arrays [] [] false 18 ({f'.bits {m.returns[1]} 0 {m.returns[0]}' if m.returns else '.void'}) [] [] [] allowed (fun _ _ _ => 0) 0 none (value {model}) where
+theorem Example.runs : Certified code [{reach}] blocks arrays [] [] false 18 ({f'.bits {m.returns[1]} 0 {m.returns[0]}' if m.returns else '.void'}) [] [] [] allowed (fun _ _ _ => {N}) {N} none (value {model}) where
   sound := by decide +kernel
   aligned := by decide +kernel
-  bounded := fun _ _ _ _ _ _ _ _ => ⟨Nat.le_refl 0, rfl⟩
+  bounded := fun _ _ _ _ _ _ _ _ => ⟨Nat.le_refl {N}, rfl⟩
   named := fun _ _ h => ⟨(named {model} h).1, (named {model} h).2, rfl, rfl⟩
   told := rfl
   shiftsTold := by decide +kernel
   satisfiable := Example.satisfiable
-  works := result
+  works := result"""}
 end OpenDoor.{w.name}
 end
 #print axioms OpenDoor.{w.name}.result
 #print axioms OpenDoor.{w.name}.Example.runs
-#print axioms OpenDoor.{w.name}.Example.can_hold
-""")
+{'' if assumes or consts else f'#print axioms OpenDoor.{w.name}.Example.can_hold' + chr(10)}""")
     return "\n".join(out)

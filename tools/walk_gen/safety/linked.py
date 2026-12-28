@@ -58,7 +58,7 @@ def _tables(data):
 
 def _symbols(data, sections, wanted, entries=None, chosen=None):
     """Extents of the wanted functions. `entries` collects every function name by address."""
-    found = {}
+    found, other = {}, set()
     for _, kind, _, _, off, size, link, _, _, stride in sections:
         if kind != 2:  # SHT_SYMTAB. Dynamic symbols may mirror the same definitions.
             continue
@@ -76,10 +76,15 @@ def _symbols(data, sections, wanted, entries=None, chosen=None):
                 chosen.setdefault(pc, set()).add(name)
             if name not in wanted or not idx:
                 continue
+            if info & 15 in (1, 3, 4, 5, 6):  # Data, a section, a file, common or thread-local data. A function can have the same name.
+                other.add(name)
+                continue
             require(name not in found, f"ambiguous symbol {name}")
             require(info & 15 != 10, flags.ifunc(name))
             require(info & 15 == 2 and idx < len(sections), f"not a function: {name}")
             found[name] = pc, length, sections[idx]
+    for name in sorted(other - found.keys()):
+        require(False, f"not a function: {name}")
     return found
 
 

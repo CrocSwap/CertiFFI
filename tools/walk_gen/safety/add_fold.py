@@ -72,7 +72,7 @@ def analyze(p, a):
                 if f[0:2] != (0, 0) or f[3] or {live.get(f[2]), live.get(f[4])} != {dst, src}:
                     raise Unsupported(f"expected sum of both current words at {j}")
                 value = "sum"
-            elif tag not in ("cbz", "ret", "movz", "subsImm", "addImm", "subsShift", "condBranch"):
+            elif tag not in ("cbz", "ret", "movz", "subsImm", "addImm", "subsShift", "condBranch", "nop"):
                 raise Unsupported(f"unhandled word loop instruction at {j}")
             for r in step.writes:
                 live.pop(r, None)

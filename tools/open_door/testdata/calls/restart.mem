@@ -1,0 +1,2 @@
+struct Meter size 12 align 4 [used : U32 @ 0, limit : U32 @ 4, rounds : U32 @ 8]
+memory (c : rwStruct Meter @ x0) returns void

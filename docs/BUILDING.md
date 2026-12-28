@@ -45,7 +45,7 @@ We have not tried AMD, macOS or Windows.
   curl -sSf https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
   export PATH="$HOME/.elan/bin:$PATH"
   ```
-- **Git** and **Python 3.11 or later**.
+- **Git**, **`curl`** and **Python 3.11 or later**.
 - **Compilers and binary tools:** `build-essential`, `clang`, GNU binutils and `dpkg-dev` on Ubuntu.
   On an x86-64 computer also `binutils-aarch64-linux-gnu`.
 - **16 GB of memory** and **about 40 GB of disk**, including Lean, the other two projects and downloaded inputs. Many
@@ -53,7 +53,9 @@ We have not tried AMD, macOS or Windows.
 
 The [`Dockerfile`](../Dockerfile) sets this up on Ubuntu 24.04. A container shares its host's kernel and processor, so
 [the first section](#read-this-first) applies to it, too. On an x86-64 computer the image lacks
-`binutils-aarch64-linux-gnu`. We have not tried the image on a computer other than a GB10:
+`binutils-aarch64-linux-gnu`. We have not tried the image on a computer other than a GB10.
+
+Clone the repository first, see [Building](#building), and run these in its folder:
 
 ```sh
 docker build -t certiffi-env .

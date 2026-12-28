@@ -1,0 +1,4 @@
+struct Count size 4 align 4 [n : U32 @ 0]
+struct Longs size 16 align 8 [data : U64 @ 0, len : U64 @ 8]
+memory (c : rwStruct Count @ x0) (v : roStruct Longs @ x1) (d : roArray U64 @ v.data length v.len) returns U64 @ x0
+  stack 32 calls bump, first

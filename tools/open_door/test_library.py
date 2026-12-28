@@ -142,8 +142,8 @@ class LibraryTests(unittest.TestCase):
 
     def test_the_hint_on_the_c_library_agrees_with_the_check(self):
         at_13 = "there is --library, see chapter 13."
-        tail = (" At instruction 1 it calls memcpy by a plain branch at its end (a tail call). Neither --callee, --assumed nor --library "
-                "supports that. The compiler option -fno-optimize-sibling-calls can avoid it; that is another program, so ask first.")
+        tail = (" At instruction 1 it calls memcpy by a plain branch at its end (a tail call). Give it with --callee and a proof of its own; --assumed "
+                "and --library don't support that. The compiler option -fno-optimize-sibling-calls can avoid it; that is another program, so ask first.")
         code = {"memcpy": (ADD, RET), "f": (ADD, 0x94000000 | (-3 & 0x3FFFFFF), RET)}
         listed, last, taken = self.last_lines(laid(code), "f", [1])
         self.assertEqual(taken, ["memcpy"])
@@ -153,7 +153,7 @@ class LibraryTests(unittest.TestCase):
         self.assertTrue(last.endswith(" --library memcpy"), last)
         for options in (["--callee", "memcpy"], ["--never", "memcpy"]):
             self.assertNotIn("--library", self.last_lines(laid(code), "f", [1], *options)[1])
-        # A tail call: check refuses it, so no hint may lead there.
+        # A tail call: check --library refuses it, so no hint may lead there.
         listed, last, taken = self.last_lines(laid(code | {"f": (ADD, 0x14000000 | (-3 & 0x3FFFFFF))}), "f", [1])
         self.assertEqual(taken, [])
         self.assertTrue(listed.endswith(tail), listed)

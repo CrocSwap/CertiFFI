@@ -22,7 +22,7 @@ SimdRecord.Contract.lift l keeps (fun _ l => path0.body l good det s P t) v
 
 **Don't use it for a function that returns `double`, `float`, a vector, or a struct made of these.** C returns them in v0 and the registers after it, and the claim says nothing about these registers. `check` could accept a function with a wrong result. So `check` asks you what the function returns: look at its declaration and add `--result none`, `--result integer` or `--result pointer`. For a struct of integers or pointers: up to 16 bytes it comes back in x0 and x1, so `integer`; a larger one is written to memory, so `none`. `check` can't compare your answer with the declaration, and it doesn't compare it with your statement: with the answer `.void` in the claim, your theorem doesn't say what the function returns. Parameters of these types arrive in v0 to v7. `CertifiedVector` can't name them. We have not tried it with `WorksVector`.
 
-**Take `kept` at most 18**, as in chapter 4. With a larger number the claim allows a function that destroys x19, although C forbids that. `CertifiedVector` refuses a larger number, `WorksVector` does not, and `Works` doesn't either.
+**Take `kept` at most 18**, as in chapter 4. With 20 or more the claim allows a function that destroys x19, although C forbids that. `CertifiedVector` refuses a larger number, `WorksVector` does not, and `Works` doesn't either.
 
 **Calls.** As a rule, `Works` can't be proved for a function that calls one with only `WorksVector`. It needs `WorksVector`, too, and so does every caller above it. A function that itself uses a vector register can't be given with `--assumed` yet: prove it, and give it with `--callee`.
 

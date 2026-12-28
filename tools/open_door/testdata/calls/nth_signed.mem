@@ -1,0 +1,2 @@
+struct Items size 16 align 8 [count : U32 @ 0, item : U64 @ 8]
+memory (l : roStruct Items @ x0) (d : roArray U64 @ l.item length l.count) (n : U32 @ x1) returns U64 @ x0

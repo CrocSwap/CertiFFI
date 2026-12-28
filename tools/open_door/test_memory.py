@@ -204,13 +204,62 @@ class MemoryTests(unittest.TestCase):
             files = [p.relative_to(folder / "out").as_posix() for p in (folder / "out").rglob("*") if p.is_file()]
             self.assertEqual(files, ["OpenDoor/f/Memory.lean"])
 
+    PRICE = COUNT + "memory (c : rwStruct Count @ x0) (kind : U32 @ x1) returns U32 @ x0 constants price : U16 length 4"
+
+    def with_bytes(self, source, **found):
+        w = memory.Writer("f", memory.read(source), source, memory.RULES)
+        w.bytes = found
+        return w.text()
+
+    def test_constants_of_the_program_file(self):
+        out = self.with_bytes(self.PRICE, price=(0x10000200, (3, 0, 10, 0, 25, 0, 70, 0)))
+        self.assertIn("def price_ : Constant := ⟨0x10000200, [3, 0, 10, 0, 25, 0, 70, 0]⟩", out)
+        self.assertIn("def price (i : Nat) : BitVec 16 := price_.word (2 * i) 2", out)
+        self.assertIn("  WorksWith [] 0#64 [price_] code [] blocks arrays [] [] false 18 (.bits 0 0 32) [] allowed (fun _ _ _ => 0) none (value model)", out)
+        self.assertIn("(hi : i < 4)", out)
+        self.assertNotIn("sorry", out)
+        # `check` writes the file again from its head. The bytes come from the file; the judge compares them with the program.
+        self.assertEqual(memory.compared("f", out)[0], self.PRICE.splitlines())
+        for old, new in (("price_.word (2 * i) 2", "price_.word (2 * i + 2) 2"), ("(hi : i < 4)", "(hi : i < 5)"), ("0#64 [price_] code", "0#64 [] code")):
+            self.assertIn(old, out.split(memory.THEN)[0] if "hi" not in old else out)
+            if "hi" not in old:
+                with self.assertRaises(SystemExit):
+                    memory.compared("f", out.replace(old, new))
+
+    def test_constants_that_are_refused(self):
+        for new, *words in (("price : U16 length 0", "no entry"), ("price : U16 length 4, price : U8 length 1", "stands there twice"),
+                            ("c : U16 length 4", "the name c is taken"), ("kind : U16 length 4", "the name kind is taken"), ("model : U16 length 4", "the name model is taken"),
+                            ("price : U12 length 4", "for a table of the program file"), ("price : U16", "for a table of the program file"), ("arg : U16 length 4", "the name arg is taken")):
+            source = self.PRICE.replace("price : U16 length 4", new)
+            with self.assertRaises(SystemExit, msg=new) as stop:
+                memory.read(source)
+            for w in words:
+                self.assertIn(w, str(stop.exception))
+        for more in ("stack 16 calls g", "stack 16 assumes g"):
+            self.refused(self.PRICE.replace("@ x0 constants", f"@ x0 {more} constants"), "is not supported yet")
+        self.refused(self.PRICE, "needs the program file")
+
+    def test_bytes_of_constants_that_do_not_fit(self):
+        for found, *words in (((0x10000200, (1, 2)), "has 2 bytes in the program file"), ((0x10000201, (0,) * 8), "no multiple of 2")):
+            with self.assertRaises(SystemExit) as stop:
+                self.with_bytes(self.PRICE, price=found)
+            self.assertIn(words[0], str(stop.exception))
+        with self.assertRaises(SystemExit) as stop:
+            self.with_bytes(self.PRICE + ", part : U8 length 2", price=(0x10000200, (0,) * 8), part=(0x10000206, (0, 0)))
+        self.assertIn("price and part share bytes", str(stop.exception))
+
+    def test_a_name_in_the_program_file(self):
+        m = memory.read(self.PRICE.replace("price :", "sizes = CSWTCH.5 :"))
+        self.assertEqual([(c.name, c.source, c.size, c.count) for c in m.constants], [("sizes", "CSWTCH.5", 2, 4)])
+        self.assertEqual(memory.read(self.PRICE.replace("price :", "sizes = 0x10000200 :")).constants[0].source, 0x10000200)
+
     def test_vector_registers_are_refused_with_the_program(self):
         """ldp q0, q1, [x1]; stp q0, q1, [x0]; ret. Before, this ended in a traceback."""
         with tempfile.TemporaryDirectory() as folder:
             folder = pathlib.Path(folder)
             (folder / "m").write_text(LOG + "memory (l : rwStruct Log @ x0) returns void")
             (folder / "elf").write_bytes(laid({"f": (0xAD400420, 0xAD000400, RET), "g": (RET,)}))
-            for function, more, status in (("f", (), 1), ("f", ("--example",), 1), ("g", (), 0)):
+            for function, more, status in (("f", (), 1), ("f", ("--example",), 1), ("g", (), 0), ("g", ("--example",), 0)):
                 (folder / "out/OpenDoor").mkdir(parents=True, exist_ok=True)
                 done = subprocess.run([sys.executable, "-B", "-m", "tools.open_door.memory", "--elf", str(folder / "elf"), "--function", function,
                                        "--memory", str(folder / "m"), "--out", str(folder / "out"), *more],
@@ -219,6 +268,8 @@ class MemoryTests(unittest.TestCase):
                 self.assertNotIn("Traceback", done.stderr)
                 self.assertEqual(done.returncode, status, done.stderr)
                 self.assertEqual((folder / "out/OpenDoor" / function / "Memory.lean").exists(), not status)
+                if not status:                                       # `check` refuses `theorem result : Claim model`
+                    self.assertIn("theorem result : Works code [] blocks", done.stdout)
 
 
 if __name__ == "__main__":

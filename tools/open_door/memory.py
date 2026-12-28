@@ -13,6 +13,12 @@ FILE holds the layout of the structs and one `memory` line, in the words of a ce
 `position l.next in d`: the field holds the address of an element of d, or the address right behind the last one. In the model it is
 the number of that element. It writes DIR/OpenDoor/NAME/Memory.lean: the structures, the claim for a model, and one theorem for every load and
 store. It proves nothing about the program: what the function does stays to be proved with them.
+
+A function that uses its own stack or calls others says so behind the result: `returns U64 @ x0 stack 32 calls other`. `stack 32` are the bytes
+that its caller lends it, for its own frame and for the functions that it calls. Each called function needs its own Memory.lean first.
+
+`returns U64 @ x0 stack 32 calls other assumes third`: `third` has no proof. The theorem then says something only if `third` does what its
+description and its model say. Its file is written with --assumed and holds no code, for nobody has looked at its instructions.
 """
 import argparse
 import pathlib
@@ -21,7 +27,15 @@ from dataclasses import dataclass, field
 
 BITS = {"U8": 8, "I8": 8, "U16": 16, "I16": 16, "U32": 32, "I32": 32, "U64": 64, "I64": 64}
 NAME = r"[A-Za-z][A-Za-z0-9_]*"
+TABLE = rf"{NAME}(?: = [\w.$]+)? : [UI](?:8|16|32|64) length \d+"
+OWN = {"blocks", "arrays", "inputs", "view", "back", "value", "allowed", "objects", "touched", "model", "result", "works", "claim", "named", "listing", "code", "image",
+       "img", "tables", "way", "prove", "arg", "reg", "memory", "number", "below", "areas", "bytes"}      # what Memory.lean and its proof call things themselves
 RULES = "CertiFFI.Card.Entry.CallSafety.MemoryValues"
+CALLS = "CertiFFI.Card.Entry.CallSafety.MemoryCall"
+WITH = "CertiFFI.Card.Entry.CallSafety.NowAssumed"           # a called function is only assumed
+TABLES = "CertiFFI.Card.Entry.CallSafety.MemoryConstants"      # the function reads constants of the program file
+JUMP = "CertiFFI.Card.Entry.CallSafety.MemoryJump"
+ROWS = "CertiFFI.Card.Entry.CallSafety.MemoryCallRows"       # a called function gets arrays
 KEYWORDS = {"def", "end", "from", "in", "then", "else", "if", "match", "with", "fun", "let", "do", "at", "by", "have", "show", "open", "where",
             "theorem", "structure", "class", "instance", "variable", "section", "namespace", "import", "Type", "Prop", "Sort", "example", "deriving",
             "s", "m", "m0", "E", "V", "p", "i", "k", "data", "now", "call", "given", "out"}
@@ -247,6 +261,22 @@ class Memory:
     returns: tuple        # (bits, register) or None
     position: dict        # (thing, field) -> array
     requires: str = None
+    stack: int = 0        # the bytes below the stack pointer that the caller lends
+    calls: list = field(default_factory=list)       # the functions of the program that it calls
+    assumes: list = field(default_factory=list)     # and those of which only something is assumed
+    constants: list = field(default_factory=list)   # the tables and texts of the program file that it reads
+
+
+@dataclass
+class Table:
+    """A constant of the program file: `count` entries of `size` bytes. `source`: its name in the file, or its address there."""
+    name: str
+    size: int
+    count: int
+    source: object
+    signed: bool = False
+    writes = null = False
+    struct = reg = of = None
 
 
 def read_struct(line):
@@ -362,11 +392,14 @@ def read(text):
         if len(t.length) == 3 and t.length[0] != "x" and things[t.length[1]].null:
             stop(f"{t.name}: a length in {t.length[1]}, which may be NULL, is not supported yet")
     for t in structs:
-        if t.of and things[t.of[0]].null:
-            stop(f"{t.name}: a struct behind {t.of[0]}, which may be NULL, is not supported yet")
-    m = re.fullmatch(rf"returns (?:void|([UI]\d+) @ x([0-7]))((?: position {NAME}\.{NAME} in {NAME})*)(?: requires (.+))?", rest)
+        if t.of and things[t.of[0]].null and not t.null:
+            stop(f"{t.name}: a struct behind {t.of[0]}, which may be NULL. Then there may be no {t.name} either: write `or null` for it, too")
+    m = re.fullmatch(rf"returns (?:void|([UI]\d+) @ x([0-7]))((?: position {NAME}\.{NAME} in {NAME})*)(?: stack (\d+)(?: calls ({NAME}(?:, {NAME})*))?(?: assumes ({NAME}(?:, {NAME})*))?)?(?: constants ({TABLE}(?:, {TABLE})*))?(?: requires (.+))?", rest)
     if not m:
-        stop(f"after the arguments: {rest}\n  It looks like: returns U32 @ x0 position l.next in d")
+        stop(f"after the arguments: {rest}\n  It looks like: returns U32 @ x0 position l.next in d\n"
+             "  or, for a function with calls: returns U32 @ x0 stack 32 calls other\n"
+             "  or, if one of them has no proof: returns U32 @ x0 stack 32 calls other assumes third\n"
+             "  or, for a table of the program file: returns U32 @ x0 constants price : U16 length 4")
     position = {}
     for f, a in re.findall(rf"position ({NAME}\.{NAME}) in ({NAME})", m[3]):
         f = tuple(f.split("."))
@@ -391,10 +424,40 @@ def read(text):
             stop(f"{t.name}: a length of 0 elements. The array would have no element")
         if len(t.length) == 3 and t.length[0] != "x" and (t.length[1:] in places or t.length[1:] in position):
             stop(f"{t.name}: its length {'.'.join(t.length[1:])} is an address")
-    requires = clean_requires(m[4], things) if m[4] else None
-    if not things:
+    stack, calls, assumes = int(m[4] or 0), m[5].split(", ") if m[5] else [], m[6].split(", ") if m[6] else []
+    if m[4] and ((not stack and not calls) or stack % 16 or stack > 1 << 20):
+        stop(f"stack {stack}: the number must be a multiple of 16, from 16 to {1 << 20}")
+    if len(set(calls)) != len(calls):
+        stop("calls: one name twice")
+    if len(set(assumes)) != len(assumes):
+        stop("assumes: one name twice")
+    if both := [c for c in assumes if c in calls]:
+        stop(f"{both[0]} stands behind `calls` and behind `assumes`. With a proof of its own it is `calls`, without one `assumes`")
+    if (stack or calls) and position:
+        stop("a field with `position` in a function with `stack` is not supported yet")
+    requires = clean_requires(m[8], things) if m[8] else None
+    constants = tables(m[7], {*things, *(n for n, *_ in numbers), *layouts, *calls, *assumes}) if m[7] else []
+    if constants and (calls or assumes or position):
+        stop("`constants` together with `calls`, `assumes` or `position` is not supported yet")
+    if not things and not constants:
         stop("no struct and no array")
-    return Memory(structs, arrays, numbers, (BITS[m[1]], int(m[2])) if m[1] else None, position, requires)
+    return Memory(structs, arrays, numbers, (BITS[m[1]], int(m[2])) if m[1] else None, position, requires, stack, calls, assumes, constants)
+
+
+def tables(text, taken):
+    """The constants of the program file that the description names."""
+    out = []
+    for one in re.findall(TABLE, text):
+        n, source, sign, size, count = re.fullmatch(rf"({NAME})(?: = ([\w.$]+))? : ([UI])(8|16|32|64) length (\d+)", one).groups()
+        if n in taken or n in KEYWORDS or n in OWN:
+            stop(f"constants: the name {n} is taken. Choose another one, and say behind = what the program file calls it: constants other = {n} : ...")
+        if n in [t.name for t in out]:
+            stop(f"constants: {n} stands there twice")
+        if not int(count):
+            stop(f"constants: {n} has no entry")
+        source = source or n
+        out.append(Table(n, int(size) // 8, int(count), int(source, 0) if re.fullmatch(r"0x[0-9a-fA-F]+", source) else source, sign == "I"))
+    return out
 
 
 def find(things, place, size, what):
@@ -429,42 +492,102 @@ set_option linter.unusedVariables false
 """
 
 
+# For a function without a proof. No code and no claim: only the words in which something is assumed.
+ASSUMED = """/- Written by tools/open_door/memory.py --assumed from this description. Do not edit.
+{source}
+`Mem` is this memory in values. NOTHING IS PROVED about this function, and nobody has looked at its instructions: another theorem assumes what
+its description and a model say. -/
+import {rules}
+
+""" + HEAD.split("\n\n", 1)[1]
+
+
 BEGIN, END, THEN = HEAD.split("{source}")[0], "\n`Mem` is this memory in values.", "/-! ## 3."
 
 
-def declared(text):
-    """The names that this text of `memory` declares, for a structure also `mk` and its fields."""
-    names, struct = [], None
-    for line in text.splitlines():
-        if m := re.match(r"(abbrev|def|structure|theorem) ([\w.«»]+)", line):
-            struct = m[2] if m[1] == "structure" else None
-            names += [m[2]] + ([f"{struct}.mk"] if struct else [])
-        elif struct and (m := re.match(r"  ([\w«»]+) : ", line)):
-            names.append(f"{struct}.{m[1]}")
-    return names
+def written_bytes(text):
+    """{name: (address, bytes)}: the constants as Memory.lean holds them."""
+    return {n: (int(at, 16), tuple(int(x) for x in raw.split(", ") if x))
+            for n, at, raw in re.findall(r"^def (\w+)_ : Constant := ⟨(0x[0-9a-f]+), \[([\d, ]*)\]⟩$", text, re.M)}
 
 
-def compared(name, text):
+def named_constants(text):
+    """For `check`, of a file that `compared` has accepted: (name, source, address, bytes) of each constant, in the order of the description.
+    `source` is what the description says about the place: the name in the program file, or the address. `compared` does not look at it."""
+    found = written_bytes(text.split(THEN)[0])
+    return [(t.name, t.source, *found[t.name]) for t in read(text[len(BEGIN):text.index(END)]).constants]
+
+
+def assumes_of(text):
+    """The names behind `assumes` in the description at the head of a Memory.lean, in their order. [] if there are none, or if this is no such file."""
+    return list(read(text[len(BEGIN):text.index(END)]).assumes) if text.startswith(BEGIN) and END in text else []
+
+
+def alone(name, writer):
+    """What stands in front of section 3, as a file of its own. Of the files of this check it imports only the listing and, for functions that this one calls,
+    their own files of this kind. No file that an author can write is among them."""
+    return writer.text().split(THEN)[0] + f"end OpenDoor.{name}\nend\n"
+
+
+def stand_in(name, writer):
+    """In the place of Model.lean of an assumed function: only the type of its model. No file of the author, and no proof of `check` ever uses it."""
+    return f"import OpenDoor.{name}.Memory\nnamespace OpenDoor.{name}\naxiom model : {writer.model}\nend OpenDoor.{name}\n"
+
+
+def compared(name, text, assumes=None):
     """For `check`. Is this Memory.lean what `memory` writes for the description in its head? What the claim says stands in front of section 3;
-    behind it are theorems, which the kernel checks. Returns the lines of the description without comments, and the names declared up to there."""
+    behind it are theorems, which the kernel checks. Returns the lines of the description without comments, and the file that `check` compiles alone for it.
+    `assumes`: what `memory_ways.assumed_calls` found of the functions behind `assumes`; or "assumed" for the file of such a function, which has no more than the claim's words."""
+    if assumes == "assumed":
+        begin, _, rest = ASSUMED.partition("{source}")
+        if not text.startswith(begin) or END not in text:
+            stop("Memory.lean does not begin with the description of an assumed function. The command `memory --assumed` writes this file")
+        source = text[len(begin):text.index(END)]
+        m = read(source)
+        assumable(name, m)
+        if text != (fresh := Writer(name, m, source, RULES, assumed=True).text()):
+            stop("Memory.lean is not what `memory --assumed` writes for the description in its head. Do not edit it: change the description and run `memory --assumed` again")
+        lines = [re.sub(r"\s+", " ", x.split("--")[0]).strip() for x in source.splitlines()]
+        return [x for x in lines if x], fresh
     if not text.startswith(BEGIN) or END not in text:
         stop("Memory.lean does not begin with a description. The command `memory` writes this file")
     source = text[len(BEGIN):text.index(END)]
     rules = re.search(r"^import (CertiFFI\.\S+)$", text, re.M)
-    for ways in (None, lambda writer: ""):
+    def rows(writer):
+        return ""
+    rows.rows = True                    # a called function gets arrays: this file imports one module of the library more, nothing else changes
+
+    def writer():
+        new = Writer(name, read(source), source, RULES)
+        new.assumes = assumes or {}
+        # The bytes of a constant are taken as the file says them. `check` compares them with the program file in the statement,
+        # and what the description says about their place in `same_constants`.
+        new.bytes = written_bytes(text)
+        return new
+
+    def jump(writer):
+        return ""
+    jump.jumps = True
+    choices = (None, lambda writer: "", rows)
+    if read(source).calls:
+        choices += (jump,)
+    for ways in choices:
         if rules is None or rules[1] != RULES:
             break
-        fresh = Writer(name, read(source), source, RULES).text(ways)
+        fresh = writer().text(ways)
         if text.split(THEN)[0] == fresh.split(THEN)[0] and THEN in text:
             lines = [re.sub(r"\s+", " ", x.split("--")[0]).strip() for x in source.splitlines()]
-            return [x for x in lines if x], declared(fresh.split(THEN)[0].split(END)[1])
+            return [x for x in lines if x], alone(name, writer())
     stop("Memory.lean is not what `memory` writes for the description in its head. Do not edit it: change the description and run `memory` again")
 
 
 class Writer:
-    def __init__(self, name, m, source, rules):
-        self.name, self.m, self.source, self.rules = name, m, source, rules
+    def __init__(self, name, m, source, rules, assumed=False):
+        self.name, self.m, self.source, self.rules, self.assumed = name, m, source, rules, assumed
+        self.assumes = {}       # {name: (address, addresses of the calls, its Writer)}, from the program file
+        self.bytes = {}         # {name: (address, bytes)} of the constants, from the program file
         self.all = m.structs + m.arrays
+        self.lent = f"⟨true, below s {m.stack}, {m.stack}⟩"
         self.out = []
 
     def put(self, *lines):
@@ -482,7 +605,10 @@ class Writer:
             f".stored ({self.place(self.thing(t.of[0]))}) {self.offset(t)}"
 
     def thing(self, n):
-        return next(t for t in self.all if t.name == n)
+        return next(t for t in (self.all if n[-1] != "'" else self.m.constants) if t.name == n.rstrip("'"))
+
+    def areas_of(self, x="x", ys="ys"):
+        return f"areas s blocks {x} ++ arrayAreas s arrays {ys}" + (" ++ constantAreas 0 tables" if self.m.constants else "")
 
     def flat(self, t):
         return t.of and self.thing(t.of[0]).reg is not None
@@ -527,14 +653,28 @@ class Writer:
     def text(self, ways=None):
         """`ways`: makes section 6 from this writer (memory_ways.py)."""
         m = self.m
-        self.put(HEAD.format(source=self.source.strip().replace("-/", "- /"), name=self.name, rules=self.rules,
-                             more="".join(f"\nimport {x}" for x in (f"OpenDoor.{self.name}.Paths", "CertiFFI.Card.Entry.CallSafety.TransferOps")) if ways else ""))
+        if self.assumed:
+            self.put(ASSUMED.format(source=self.source.strip().replace("-/", "- /"), name=self.name, rules=self.rules))
+            self.values()
+            self.claim()
+            self.put(f"end OpenDoor.{self.name}", "end", "")
+            return "\n".join(self.out)
+        more = [f"OpenDoor.{self.name}.Paths", "CertiFFI.Card.Entry.CallSafety.TransferOps"] if ways else []
+        self.jumps = bool(getattr(ways, "jumps", False))
+        more += ([WITH] if m.assumes else [JUMP if self.jumps else ROWS if getattr(ways, 'rows', False) else CALLS] if m.stack or self.jumps else [])
+        more += [TABLES] if m.constants else []
+        more += [f"OpenDoor.{c}.Memory" for c in m.calls] + [f"OpenDoor.{c}.Model" for c in m.assumes]
+        self.put(HEAD.format(source=self.source.strip().replace("-/", "- /"), name=self.name, rules=self.rules, more="".join(f"\nimport {x}" for x in more)))
+        if m.assumes:
+            self.put("open CertiFFI.Card.Entry.CallSafety.Claim", "")
         self.values()
         self.claim()
         self.objects()
         self.call()
         for t in self.all:
             self.struct_steps(t) if t.struct else self.array_steps(t)
+        for i, t in enumerate(m.constants):
+            self.table_steps(i, t)
         self.finish()
         self.guarantee()
         if ways:
@@ -563,7 +703,7 @@ class Writer:
         for t in self.all:
             self.put(f"  {t.name} : {self.valtype(t)}")
         writes = [t for t in self.all if t.writes]
-        self.kind = "all" if len(writes) == len(self.all) else "some" if writes else "none"
+        self.kind = "none" if not writes else "all" if len(writes) == len(self.all) else "some"
         if self.kind == "some":
             self.put("/-- What the function writes: the model gives these. All others stay as they are. -/", "structure After where")
             for t in writes:
@@ -649,7 +789,27 @@ class Writer:
         self.put(f"/-- Result and memory afterwards, in the words of `Works`. -/",
                  f"def value (model : {self.model}) (s : State) (x : Ins blocks) (ys : Rows arrays) : {ret or 'Unit'} × Outs blocks × Results arrays :=",
                  f"  ({val}, back s x {aft if gives else '()'})")
-        self.statement = f"Works code [] blocks arrays [] [] false 18 ({answer}) [] allowed (fun _ _ _ => 0) none (value model)"
+        self.answer = answer
+        if self.assumed:
+            self.put("/-- The numbers, by register. -/", f"abbrev inputs : List RegBits := [{', '.join(f'⟨{r}, 0, {b}, []⟩' for _, b, r in m.numbers)}]")
+            return
+        if set(m.assumes) != set(self.assumes):
+            stop(f"{self.name}: `assumes` needs the program file: the claim names the address of each function that is only assumed, and of each call of it")
+        for c in m.assumes:
+            address, sites, other = self.assumes[c]
+            O = f"OpenDoor.{c}"
+            self.put(f"/-- WHAT IS ASSUMED of `{c}`: it does what `{O}.model` says. Nobody has proved it. Its address, and the addresses of all calls of it. -/",
+                     f"def {c}_ : Assumed := ⟨{address:#x}, {other.m.stack}, [{', '.join(f'{x:#x}' for x in sites)}], {O}.blocks, {O}.arrays, {O}.inputs, {other.answer},",
+                     f"  {O}.allowed, {O}.value {O}.model⟩")
+        self.tables()
+        reaches = ", ".join(f"OpenDoor.{c}.code" for c in m.calls)
+        self.statement = f"Works code [{reaches}] blocks arrays [] [] false 18 ({answer}) [] allowed (fun _ _ _ => {m.stack}) none (value model)"
+        if m.assumes:
+            self.list = "[" + ", ".join(f"{c}_" for c in m.assumes) + "]"
+            self.statement = f"WorksWith {self.list} 0 [] code [{reaches}] blocks arrays [] [] true 18 ({answer}) [] allowed (fun _ _ _ => {m.stack}) none (value model)"
+        if m.constants:
+            self.statement = (f"WorksWith [] 0#64 [{', '.join(t.name + '_' for t in m.constants)}] code [] blocks arrays [] [] false 18 ({answer}) [] allowed "
+                              f"(fun _ _ _ => {m.stack}) none (value model)")
         self.put("/-- **The statement.** `model` gets the memory and the numbers" + (f" {', '.join(n for n, *_ in m.numbers)}" if m.numbers else "") + " and gives " +
                  " and ".join(x for x in ("the result" if ret else "", "the memory afterwards" if gives else "") if x) + ". -/",
                  f"def Claim (model : {self.model}) : Prop :=",
@@ -662,8 +822,30 @@ class Writer:
                      "that each position that the model gives is one in its array, or right behind its end. The conditions are those of `Works`. -/",
                      f"def Within (model : {self.model}) : Prop :=",
                      "  ∀ {E : Env} {s : State} {x : Ins blocks} {ys : Rows arrays}, All E s blocks x → Supply E s arrays ys → allowed s x ys →",
-                     f"    ApartAll [] (⟨true, below s 0, 0⟩ :: (areas s blocks x ++ arrayAreas s arrays ys)) →",
+                     f"    ApartAll [] ({self.lent} :: (areas s blocks x ++ arrayAreas s arrays ys)) →",
                      "    " + now + " ∧ ".join(f"r.{s}.{name(f)} ≤ r.{a}.length" for s, f, a in self.within) + ")")
+
+    def tables(self):
+        """The constants with their bytes. `check --constant` compares these bytes with the program file."""
+        if not self.m.constants:
+            return
+        for t in self.m.constants:
+            if t.name not in self.bytes:
+                stop(f"{self.name}: `constants` needs the program file (--elf): the claim holds the bytes of {t.name}")
+            at, raw = self.bytes[t.name]
+            if len(raw) != t.size * t.count:
+                stop(f"{t.name} has {len(raw)} bytes in the program file, and {t.count} entries of {t.size} bytes are {t.size * t.count}")
+            if at % t.size:
+                stop(f"{t.name} begins at {at:#x}. That is no multiple of {t.size}, the size of an entry. Such a table is not supported yet")
+            self.put(f"/-- `{t.name}` in the program file: {t.count} entries of {t.size} bytes at {at:#x}, the lowest byte first. -/",
+                     f"def {t.name}_ : Constant := ⟨{at:#x}, [{', '.join(map(str, raw))}]⟩",
+                     f"/-- Entry `i` of `{t.name}`{', a number with a sign' if t.signed else ''}. Behind the last one, {t.count - 1}, Lean gives 0. The claim lets the program read only the bytes of the tables and areas that it names. -/",
+                     f"def {t.name} (i : Nat) : BitVec {8 * t.size} := {t.name}_.word ({t.size} * i) {t.size}")
+        spans = sorted((at, at + len(raw), n) for n, (at, raw) in self.bytes.items())
+        for (_, stop_, a), (start, _, b) in zip(spans, spans[1:]):
+            if start < stop_:
+                stop(f"{a} and {b} share bytes in the program file. Two constants that overlap are not supported yet")
+        self.put(f"abbrev tables : List Constant := [{', '.join(t.name + '_' for t in self.m.constants)}]")
 
     def index(self, s, f):
         return [n for n, *_ in self.thing(s).struct.fields].index(f)
@@ -675,15 +857,16 @@ class Writer:
     def objects(self):
         m = self.m
         self.put("", "/-! ## 3. The memory at one moment of the run -/")
-        objs = ["stackObj s 0"]
+        objs = [f"stackObj s {m.stack}"]
         for t in m.structs:
             cells = f"m.{t.name}.map {t.name}Cells" if t.null else f"{self.cells(t)} m.{t.name}"
             objs.append(f"{'maybeObj' if t.null else 'blockObj'} s {t.name}Block (by decide) ({cells})")
         for t in m.arrays:
             objs.append(f"arrayObj s {t.name}Array m0.{t.name}.length m.{t.name}")
+        objs += [f"constantObj 0 {t.name}_" for t in m.constants]
         self.at = {t.name: i + 1 for i, t in enumerate(self.all)}
         used = "m0" if m.arrays else "_m0"
-        self.put(f"def objects (s : State) ({used} m : Mem) : List Obj :=", "  [" + ",\n    ".join(objs) + "]",
+        self.put(f"def objects (s : State) ({used} {'m' if self.all else '_m'} : Mem) : List Obj :=", "  [" + ",\n    ".join(objs) + "]",
                  "/-- The areas that the function may touch, for a call with the memory `m0`. -/",
                  "def touched (s : State) (m0 : Mem) : List Area := (objects s m0 m0).map Obj.area",
                  "/-- `Here s m0 m V`: the call began with the values `m0`, the memory `V` of this moment holds the values `m`, and nothing else has changed. -/",
@@ -707,6 +890,10 @@ class Writer:
             self.put(f"  /-- The position is one in the array, or right behind its end. -/", f"  {s}_{f}_in : m0.{s}.{name(f)} ≤ m0.{a}.length")
         if m.requires:
             self.put(f"  required : (let m := m0; {m.requires})")
+        if m.stack:
+            self.put(f"  room : StackGiven {m.stack} E s")
+        if m.constants:
+            self.put("  /-- The bytes of the program file stand in memory. -/", "  file : FileData s 0 tables")
         self.put("variable {E : Env} {s : State} {m0 m : Mem} {V : Bytes}")
         for t in self.all:
             n = t.name
@@ -714,7 +901,13 @@ class Writer:
                 own = self.thing(t.of[0])
                 off, i = self.offset(t), self.index(*t.of)
                 proof = f"call.{own.name}_given.pointer ((call.{own.name}_given.holds (.in{'r' if own.writes else 'l'} rfl)){'.2' * i}.1 0 (by decide))"
-                self.put(f"/-- The field `{own.name}.{t.of[1]}` is the address of `{n}`. -/",
+                if own.null:
+                    given = f"call.{own.name}_given y there"
+                    self.put(f"/-- The field `{own.name}.{t.of[1]}` is the address of `{n}`. -/",
+                             f"theorem Call.{n}_at (call : Call E s m0) {{y : {own.struct.name}}} (there : m0.{own.name} = some y) : y.{name(t.of[1])} = {n}Block.base s :=",
+                             f"  (({given}).pointer ((({given}).holds (.in{'r' if own.writes else 'l'} rfl)){'.2' * i}.1 0 (by decide))).symm")
+                else:
+                  self.put(f"/-- The field `{own.name}.{t.of[1]}` is the address of `{n}`. -/",
                          f"theorem Call.{n}_at (call : Call E s m0) : m0.{own.name}.{name(t.of[1])} = " +
                          (f"{n}Block.base s := ({proof}).symm" if t.struct else f"itemAt s {n}Array 0 :=\n  Eq.trans (Eq.symm ({proof})) (itemAt_zero s {n}Array)"))
             elif t.struct:
@@ -769,9 +962,10 @@ class Writer:
                 self.put(f"  obtain {pat_x} := x", f"  have g : BlockGiven {own.name}Block E s x{m.structs.index(own)} := {g}",
                          f"  exact (g.pointer ((g.holds (.in{'r' if own.writes else 'l'} rfl)){'.2' * self.index(*t.of)}.1 0 (by decide))).symm")
         self.put("/-- `Works` speaks of blocks and rows; this is the same in values. -/",
-                 "theorem begin_ {x : Ins blocks} {ys : Rows arrays} (given : All E s blocks x) (supply : Supply E s arrays ys) (ok : allowed s x ys)",
-                 "    (apart : ApartAll [] (⟨true, below s 0, 0⟩ :: (areas s blocks x ++ arrayAreas s arrays ys))) :",
-                 "    touched s (view s x ys) = ⟨true, below s 0, 0⟩ :: (areas s blocks x ++ arrayAreas s arrays ys) ∧ Call E s (view s x ys) := by",
+                 "theorem begin_ {x : Ins blocks} {ys : Rows arrays} (given : All E s blocks x) (supply : Supply E s arrays ys) (ok : allowed s x ys)" +
+                 (" (file : FileData s 0 tables)" if m.constants else "") + (f" (lent : {m.stack} ≠ 0 → StackGiven {m.stack} E s)" if m.stack else ""),
+                 f"    (apart : ApartAll [] ({self.lent} :: ({self.areas_of()}))) :",
+                 f"    touched s (view s x ys) = {self.lent} :: ({self.areas_of()}) ∧ Call E s (view s x ys) := by",
                  f"  obtain {pat_x} := x", f"  obtain {pat_y} := ys")
         nulls = [i for i, t in enumerate(m.structs) if t.null]
         for i in nulls:
@@ -796,7 +990,7 @@ class Writer:
                     self.put(f"    simp only [{t.name}Of] at {' '.join(names)}")
                 self.put(f"    simp only [{t.name}Cells, {t.name}Of, {''.join(n + ', ' for n in names)}WriteGen.one_eta]", "    rfl")
         cases = " <;> ".join(f"cases x{i}" for i in nulls)
-        self.put(f"  have same : touched s (view s {px} {py}) = ⟨true, below s 0, 0⟩ :: (areas s blocks {px} ++ arrayAreas s arrays {py}) := by",
+        self.put(f"  have same : touched s (view s {px} {py}) = {self.lent} :: ({self.areas_of(px, py)}) := by",
                  f"    {cases + ' <;> ' if cases else ''}rfl",
                  "  refine ⟨same, ?_⟩",
                  "  constructor")
@@ -816,9 +1010,13 @@ class Writer:
             self.put(f"  · exact (ok{'.2.2' * j}).2" + ("" if j == n - 1 and not m.requires else ".1"))
         if m.requires:
             self.put("  · exact ok" + ".2.2" * n)
+        if m.stack:
+            self.put("  · exact lent (by decide)")
+        if m.constants:
+            self.put("  · exact file")
         self.put("/-- At the first instruction. -/", "theorem Call.start (call : Call E s m0) : Here s m0 m0 (memory s) := by",
                  "  refine ⟨rfl, call.apart, ?_, ?_, OthersUnchanged.start s _⟩")
-        lows, holds = ["  · exact .inl rfl"], ["  · trivial"]
+        lows, holds = ["  · exact .inr (stack_low call.room)" if m.stack else "  · exact .inl rfl"], ["  · trivial"]
         for t in self.all:
             use = ".inr rfl" if t.writes else ".inl rfl"
             n = t.name
@@ -833,7 +1031,10 @@ class Writer:
             else:
                 lows.append(f"  · exact .inr call.{n}_given.low")
                 holds.append(f"  · exact ArrayHolds.start call.{n}_given ({use})")
-        k = len(self.all) + 1
+        for i, t in enumerate(m.constants):
+            lows.append(f"  · exact call.file.low (List.mem_of_getElem? (i := {i}) rfl)")
+            holds.append(f"  · exact call.file.holds (List.mem_of_getElem? (i := {i}) rfl)")
+        k = len(self.all) + len(m.constants) + 1
         pat = "rfl | " * k + "h"
         for part in (lows, holds):
             var = "a" if part is lows else "o"
@@ -920,6 +1121,16 @@ class Writer:
                      f"  have g := {given}", "  subst at_",
                      f"  exact ⟨g.span (now.mem {there}) (by decide) (by decide) (by decide), g.store (by decide) (by decide), two.2.2⟩")
 
+    def table_steps(self, i, t):
+        k = len(self.all) + 1 + i
+        self.put("", f"/-! ### `{t.name}`, in the program file: loads. The question about the program is `i < {t.count}`. -/",
+                 f"/-- The address of entry `i`. -/",
+                 f"abbrev {t.name}At (i : Nat) : BitVec 64 := entryAt 0 {t.name}_ {t.size} i",
+                 f"theorem load_{t.name} (call : Call E s m0) (now : Here s m0 m V) {{p : BitVec 64}} {{i : Nat}} (at_ : p = {t.name}At i) (hi : i < {t.count}) :",
+                 f"    SpanAt (InAreas (touched s m0)) p {t.size} {t.size} ∧ ReadOK s V p {t.size} ({t.name} i) :=",
+                 f"  now.loadConstant (c := {t.name}_) call.file (List.mem_of_getElem? (i := {i}) rfl) (List.mem_of_getElem? (i := {k}) rfl) (n := {t.count})",
+                 "    (by decide +kernel) (by decide +kernel) at_ hi")
+
     def array_steps(self, t):
         n, k, z = t.name, self.at[t.name], t.size
         use = ".inr rfl" if t.writes else ".inl rfl"
@@ -994,7 +1205,7 @@ class Writer:
         vprem = "{V : CertiFFI.Card.Walk.Bytes} " if has_written_arr else ""
         aftprem = "(after : ArraysAfter s V arrays ys (value model s x ys).2.2) " if has_written_arr else ""
         targets = list(dict.fromkeys(a for (s, f), a in positions))
-        pr = ["  intro r", "  have call := (begin_ given supply ok apart).2"]
+        pr = ["  intro r", f"  have call := (begin_ given supply ok {'file ' if self.m.constants else ''}{'lent ' if self.m.stack else ''}apart).2"]
         if self.within:
             pr.append("  have w' := w given supply ok apart")
         for a in [t.name for t in m.arrays if t.writes]:
@@ -1037,30 +1248,79 @@ class Writer:
                  "read back (`Of` of `Cells`), is the same value again, so no field is lost. " + within_doc + array_doc + "It",
                  "says nothing about what the program does. It is there to find a mistake in the command that wrote this file. -/",
                  f"theorem read_back {{model : {self.model}}} {wprem}{{E : Env}} {{s : State}} {{x : Ins blocks}} {{ys : Rows arrays}} {vprem}",
-                 "    (given : All E s blocks x) (supply : Supply E s arrays ys) (ok : allowed s x ys)",
-                 "    (apart : ApartAll [] (\u27e8true, below s 0, 0\u27e9 :: (areas s blocks x ++ arrayAreas s arrays ys))) " + aftprem + ":",
+                 "    (given : All E s blocks x) (supply : Supply E s arrays ys) (ok : allowed s x ys)" +
+                 (" (file : FileData s 0 tables)" if m.constants else "") + (f" (lent : {m.stack} ≠ 0 → StackGiven {m.stack} E s)" if m.stack else ""),
+                 f"    (apart : ApartAll [] ({self.lent} :: ({self.areas_of()}))) " + aftprem + ":",
                  f"    let r := {rmem}",
                  "    " + " \u2227 ".join(parts) + " := by",
                  *pr)
 
+    def end_assumed(self):
+        """The end for a function that calls an assumed one. Of the steps in such a function nothing is known, so the run is `Library.Reached`."""
+        m = self.m
+        gives = "r.2" if m.returns else "r"
+        on = {"all": gives, "some": f"({gives}.on m0)", "none": "m0"}[self.kind]
+        value = f"reg {m.returns[0]} out.g {m.returns[1]} = {'r.1' if self.kind != 'none' else 'r'} ∧ " if m.returns else ""
+        lent = f"⟨true, below s {m.stack}, {m.stack}⟩"
+        self.put("", "/-! ## 5. The end -/",
+                 f"abbrev library : List (BitVec 64) := {self.list}.map (·.start 0)",
+                 "/-- What a proof has to show for each call: the run comes to a return, with the result and the memory that the model gives. -/",
+                 f"def Ended (plan : AccessPlan) (E : Env) (s : State) (m0 : Mem) (r : {self.answer_type}) : Prop :=",
+                 "  ∃ (i : Nat) (out : StateSnap), Library.Reached plan E (InAreas (touched s m0)) library s (Layout.pc code.pc listing i) out ∧ Layout.retOK listing i = true ∧",
+                 f"    out.sp = s.regs.SP_EL0 ∧ KeptAbi true 18 s out.g ∧ {value}Here s m0 {on} out.V",
+                 f"theorem claim {{model : {self.model}}} (h : ∀ {{plan : AccessPlan}} {{E : Env}} {{s : State}} {{m0 : Mem}}, Layout.Placed plan E code.pc listing code.width → E.Safe →",
+                 f"    CodeDet E.code → At E (Layout.pc code.pc listing 0) s → (∀ a ∈ ({self.list} : List Assumed), a.Holds 0 E s) → Call E s m0 → Ended plan E s m0 ({self.callm})) : Claim model := by",
+                 "  intro plan E s loaded good det start assume _ _ x given ys supply ok n all lent apart",
+                 "  have l : Layout.Placed plan E code.pc listing code.width := by first | exact loaded.1 | exact loaded",
+                 f"  have plain : all = {lent} :: (areas s blocks x ++ arrayAreas s arrays ys) := by",
+                 f"    show ({lent} : Area) :: (areas s blocks x ++ arrayAreas s arrays ys ++ constantAreas 0 []) = _",
+                 "    rw [show constantAreas 0 [] = [] from rfl, List.append_nil]",
+                 "  clear_value all", "  subst plain",
+                 "  obtain ⟨same, call⟩ := begin_ given supply ok lent apart",
+                 f"  obtain ⟨i, out, here, ret, sp, kept, {'value, ' if m.returns else ''}now⟩ := h l good det start assume call",
+                 "  rw [same] at here",
+                 "  refine here.finish good det (Layout.checkedRet l ret) (kept 30 (by decide) (by decide) (by decide)) fun t end_ =>",
+                 "    ⟨out.g, out.V, ⟨end_.1, end_.2.1, end_.2.2.1.trans sp, trivial, end_.2.2.2.2⟩, kept, " + ("?_, " if m.returns else "trivial, ") +
+                 "(fun _ no => nomatch no), by have r := now.rest; rw [same] at r; exact r, ?_, ?_⟩")
+
+    def endpoint(self, state):
+        local = f"At E (Layout.pc code.pc listing i) {state} ∧ Layout.retOK listing i = true"
+        return f"((∃ i, {local}) ∨ {state}.regs._PC = E.ret)" if self.jumps else local
+
     def finish(self):
         m = self.m
+        if m.assumes:
+            self.end_assumed()
+            self.rest_of_end({"all": self.aft, "some": f"({self.aft}.on m0)", "none": "m0"}[self.kind])
+            return
         on = {"all": self.aft, "some": f"({self.aft}.on m0)", "none": "m0"}[self.kind]
         val = f"reg {m.returns[0]} out.g {m.returns[1]} = {self.val} ∧ " if m.returns else ""
+        indices = "k" if self.jumps else "i k"
+        witnesses = "k, u, out, run1, stop" if self.jumps else "i, k, u, out, run1, here, ret"
+        link = " low lr" if self.jumps else ""
+        needs = "E.ret.toNat < 2^55 → s.regs.gpr[30] = E.ret → " if self.jumps else ""
+        finish = ("  refine ofExit l good det run1 stop snap log kept ?_ low lr\n  refine" if self.jumps else
+                  "  refine ofRun l good det run1 here ret snap log kept")
         self.put("", "/-! ## 5. The end -/",
                  "/-- What a proof has to show for each call: a run to a return, with the result and the memory that the model gives. -/",
                  f"def Ends (model : {self.model}) (plan : AccessPlan) (E : Env) (s : State) (m0 : Mem) : Prop :=",
-                 "  ∃ (i k : Nat) (u : State) (out : StateSnap), Run E k s u ∧ At E (Layout.pc code.pc listing i) u ∧ Layout.retOK listing i = true ∧ atSnap s out u ∧",
+                 f"  ∃ ({indices} : Nat) (u : State) (out : StateSnap), Run E k s u ∧ {self.endpoint('u')} ∧ atSnap s out u ∧",
                  f"    Recorded plan E (InAreas (touched s m0)) k s u ∧ out.sp = s.regs.SP_EL0 ∧ Kept 18 s out.g ∧ {val}Here s m0 {on} out.V")
+        reaches = ", ".join(f"OpenDoor.{c}.code" for c in m.calls)
         self.put(f"theorem claim {{model : {self.model}}} (h : ∀ {{plan : AccessPlan}} {{E : Env}} {{s : State}} {{m0 : Mem}}, Layout.Placed plan E code.pc listing code.width → E.Safe →",
-                 "    CodeDet E.code → At E (Layout.pc code.pc listing 0) s → Call E s m0 → Ends model plan E s m0) : Claim model := by",
-                 "  intro plan E s l good det start _ x given ys supply ok _ _ _ apart",
-                 "  obtain ⟨same, call⟩ := begin_ given supply ok apart",
-                 "  obtain ⟨i, k, u, out, run1, here, ret, snap, log, sp, kept, " + ("value, " if m.returns else "") + "now⟩ := h l good det start call",
+                 "    CodeDet E.code → At E (Layout.pc code.pc listing 0) s → " + (f"CertiFFI.Card.Entry.CallSafety.Claim.Loaded plan E [{reaches}] → " if m.calls else "") + needs + "Call E s m0 → Ends model plan E s m0) : Claim model := by",
+                 f"  intro plan E s l{'oaded' if m.calls else ''} good det start {'_ file ' if m.constants else ''}_ x given ys supply ok _ _ {'lent' if m.stack else '_'} apart{link}",
+                 *(["  have l := loaded.1"] if m.calls else []),
+                 f"  obtain ⟨same, call⟩ := begin_ given supply ok {'file ' if m.constants else ''}{'lent ' if m.stack else ''}apart",
+                 f"  obtain ⟨{witnesses}, snap, log, sp, kept, " + ("value, " if m.returns else "") + f"now⟩ := h l good det start {'loaded.2' if m.calls else ''}{link}{' ' if m.calls else ''}call",
                  *(f"  have p_{a} := {a}_start given" for a in self.starts),
                  "  rw [same] at log",
-                 "  refine ofRun l good det run1 here ret snap log kept fun t end_ => ⟨out.g, out.V, ⟨end_.1, end_.2.1, end_.2.2.1.trans sp, trivial, end_.2.2.2.2⟩, kept, " +
+                 finish + " fun t end_ => ⟨out.g, out.V, ⟨end_.1, end_.2.1, end_.2.2.1.trans sp, trivial, end_.2.2.2.2⟩, kept, " +
                  ("?_, " if m.returns else "trivial, ") + "(fun _ no => nomatch no), by have r := now.rest; rw [same] at r; exact r, ?_, ?_⟩")
+        self.rest_of_end(on)
+
+    def rest_of_end(self, on):
+        m = self.m
         if m.returns:
             self.put(f"  · exact (slice_reg _ {m.returns[1]} _ (by decide)).trans value")
         pat_x, pat_y = tuple_("x", m.structs), tuple_("y", m.arrays)
@@ -1105,6 +1365,27 @@ class Writer:
                  f"  constructor <;> funext x ys <;> simp only [{', '.join(['value', 'allowed', 'view', 'back', *(a + 'Start' for a in self.starts), *(f'a{r}_{b}' for r, b in used)])}]")
 
 
+def from_file(elf, function, constants_):
+    """{name: (address, bytes)}: the constants of the description, read from the program file with the reader of `check`."""
+    if not constants_:
+        return {}
+    from tools.open_door import check, constants, shifted
+    data = elf.read_bytes()
+    if shifted.movable(data):
+        stop("`constants` is not supported yet for a file that Linux loads at any address")
+    try:
+        file, wanted = constants.opened(data), []
+        for t in constants_:
+            at, size = (t.source, t.size * t.count) if isinstance(t.source, int) else constants.symbol(file, t.source)
+            if size != t.size * t.count:
+                stop(f"{t.name} has {size} bytes in the program file, and {t.count} entries of {t.size} bytes are {t.size * t.count}")
+            wanted.append((t.name, at, size))
+        address, words = check.function(data, function)
+        return {c.name: (c.at, tuple(c.raw)) for c in constants.read(data, wanted, [(function, address, len(words))])}
+    except ValueError as why:
+        stop(f"constants: {why}")
+
+
 def example(opts, source):
     from tools.open_door import memory_example, paths  # noqa: F401  (paths sets the search path)
     from walk_gen.safety import linked
@@ -1114,11 +1395,48 @@ def example(opts, source):
             stop(f"--value {v}: write it like l.cap=5")
         asked[x[1]] = int(x[2], 0)
     writer = Writer(opts.function, read(source), source, opts.rules)
+    if writer.m.assumes:
+        from tools.open_door import memory_ways
+        fn, _, writer.assumes = memory_ways.assumed_calls(opts.elf, opts.function, opts.out, writer.m.assumes)
+        image = {}
+    writer.bytes = from_file(opts.elf, opts.function, writer.m.constants)
     writer.text()
-    fn = linked.load_image(opts.elf, [opts.function], frozenset())[opts.function]
+    if not writer.m.assumes:
+        order = paths.reached(opts.elf, opts.function, writer.m.calls)[0] if writer.m.calls else []
+        image = linked.load_image(opts.elf, [*order, opts.function], frozenset())
+        fn = image[opts.function]
     target = opts.out / "OpenDoor" / opts.function / "Example.lean"
-    target.write_text(memory_example.write(writer, fn, asked), encoding="utf-8")
-    print(f"wrote {target}\nIt expects your `model` and `theorem result : Claim model` in Proof.lean, in the namespace OpenDoor.{opts.function}.")
+    target.write_text(memory_example.write(writer, fn, asked, others=[(c, image[c]) for c in writer.m.calls]), encoding="utf-8")
+    if writer.m.assumes or writer.m.constants:
+        print(f"wrote {target}\nIt holds `result`, the certificate, and expects your `model` and `theorem works : {writer.statement}` in Proof.lean, in the namespace OpenDoor.{opts.function}.")
+        return
+    print(f"wrote {target}\nIt expects your `model` and `theorem result : {writer.statement}` in Proof.lean, in the namespace OpenDoor.{opts.function}.")
+
+
+def assumable(name, m):
+    """Refuse a description that can't be assumed. `Assumed.sound` in the library asks for the same; here the message says it in time."""
+    if m.calls or m.assumes:
+        stop(f"{name}: what is assumed of a function covers all that it calls. Leave out `calls` and `assumes`")
+    if m.position or m.requires:
+        stop(f"{name}: `position` and `requires` are not supported for a function that is only assumed")
+    if m.arrays:
+        stop(f"{name}: an assumed function that gets an array is not supported yet")
+    if m.constants:
+        stop(f"{name}: `constants` are not supported for a function that is only assumed")
+
+
+def assumed(opts, description, source):
+    if opts.elf or opts.example or opts.cut:
+        stop("--assumed goes without --elf, --example and --cut: nothing is read from the program")
+    assumable(opts.function, description)
+    writer = Writer(opts.function, description, source, opts.rules, assumed=True)
+    target = opts.out / "OpenDoor" / opts.function / "Memory.lean"
+    text = writer.text()
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(text, encoding="utf-8")
+    print(f"wrote {target}\nWrite down what {opts.function} is assumed to do, as a model in OpenDoor/{opts.function}/Model.lean:\n"
+          f"  import OpenDoor.{opts.function}.Memory\n  namespace OpenDoor.{opts.function}\n  def model : {writer.model} := fun m ... => ...\n  end OpenDoor.{opts.function}\n"
+          "Nobody checks it against the program. If it is wrong, the theorem of the caller says nothing.")
 
 
 def no_vectors(elf, function):
@@ -1139,6 +1457,7 @@ def main():
     parser.add_argument("--elf", type=pathlib.Path, help="the program: write its ways as theorems about values, too. The file then needs Paths.lean")
     parser.add_argument("--cut", type=int, action="append", default=[], help="the same cuts as for paths")
     parser.add_argument("--example", action="store_true", help="with --elf: write Example.lean, one call that meets every condition, instead")
+    parser.add_argument("--assumed", action="store_true", help="for a function without a proof: write only the words in which another theorem assumes something about it")
     parser.add_argument("--value", action="append", default=[], metavar="l.cap=5", help="with --example: a number in this call")
     parser.add_argument("--rules", default=RULES, help=argparse.SUPPRESS)
     opts = parser.parse_args()
@@ -1152,12 +1471,21 @@ def main():
             parser.error("--example needs --elf")
         example(opts, source)
         return
-    ways = None
+    ways, description = None, read(source)
+    if opts.assumed:
+        assumed(opts, description, source)
+        return
+    if description.constants and not opts.elf:
+        stop("a function with `constants` needs --elf: the claim holds the bytes from the program file")
+    if description.assumes and not opts.elf:
+        stop("a function that `assumes` another one needs --elf: the claim names the addresses of its calls")
     if opts.elf:
         from tools.open_door import memory_ways
-        ways = memory_ways.maker(opts.elf, opts.function, opts.cut)
+        ways = memory_ways.maker(opts.elf, opts.function, opts.cut, opts.out, description.calls, description.assumes)
     try:
-        writer = Writer(opts.function, read(source), source, opts.rules)
+        writer = Writer(opts.function, description, source, opts.rules)
+        writer.assumes = getattr(ways, "assumes", {})
+        writer.bytes = from_file(opts.elf, opts.function, description.constants)
         text = writer.text(ways)
     except Exception as e:
         if type(e).__name__ != "Gap":
@@ -1166,6 +1494,17 @@ def main():
     target = opts.out / "OpenDoor" / opts.function / "Memory.lean"
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(text, encoding="utf-8")
+    if description.assumes:
+        print(f"wrote {target}\nIt holds the statement `Claim` and rules for its proof. The statement itself is not proved yet, and it ASSUMES something about "
+              f"{', '.join(description.assumes)}: the models in " + ", ".join(f"OpenDoor/{c}/Model.lean" for c in description.assumes) + ".\n"
+              f"In Proof.lean write the statement in full (it is `Claim model`):\n  theorem works : {writer.statement} := ...")
+        return
+    if description.constants:
+        asked = " ".join(f"--constant {t.name if t.source == t.name else f'{t.name}={writer.bytes[t.name][0]:#x}:{t.size * t.count}'}" for t in description.constants)
+        print(f"wrote {target}\nIt holds the statement `Claim` and rules for its proof. The statement itself is not proved yet.\n"
+              f"In Proof.lean write the statement in full (it is `Claim model`):\n  theorem works : {writer.statement} := ...\n"
+              f"`check` takes the certificate `CertifiedWith` about it, with {asked}")
+        return
     print(f"wrote {target}\nIt holds the statement `Claim` and rules for its proof. The statement itself is not proved yet.\n"
           f"In Proof.lean write the statement in full, because `check` wants to see the code in it (it is `Claim model`):\n"
           f"  theorem result : {writer.statement} := ..." +

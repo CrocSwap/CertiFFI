@@ -17,27 +17,38 @@ def Claim.Anywhere (P : BitVec 64 → Prop) : Prop :=
 
 namespace Claim.Memory
 
-/-! Every register that a condition of the caller names is x0 to x7. So no condition is about the link register. -/
-def Place.byArguments : Place → Bool
+/-! Every register that a condition of the caller names is x0 to x7. So no condition is about the link register.
+And every pointer and every number that a condition reads from memory lies in a declared block that is read, or in the array itself. -/
+def Place.byArguments (blocks : List Block) : Place → Bool
   | .reg r => r ≤ 7
   | .belowSP _ => true
-  | .stored p _ | .before p _ | .after p _ => p.byArguments
-def Amount.byArguments : Amount → Bool
+  | .before p _ | .after p _ => p.byArguments blocks
+  | .stored p o => p.byArguments blocks && pointerIn blocks true p o
+def Amount.byArguments (blocks : List Block) : Amount → Bool
   | .reg r _ _ => r ≤ 7
-  | .stored p _ _ _ => p.byArguments
-def Length.byArguments : Length → Bool
+  | .stored p o z _ => p.byArguments blocks && numberIn blocks p o z
+/-- An array whose first element says how long it is, as `lengthSound` allows it: with `over ≤ plus` it has at least one element, whatever the number is.
+So the number lies in the array. -/
+def ArrayArg.ownLength (a : ArrayArg) : Bool :=
+  match a.length with
+  | .computed (.stored p o z signed) plus over times =>
+    p == a.place && o == 0 && z == a.size && a.use.reads && !signed && decide (0 < over) && decide (over ≤ plus) && decide (0 < times)
+  | _ => false
+def Length.byArguments (blocks : List Block) : Length → Bool
   | .fixed _ | .anywhere _ | .upTo _ none | .given => true
   | .reg r | .endAt r | .upTo _ (some (.reg r)) => r ≤ 7
   | .sum _ terms => terms.all fun t => t.2 ≤ 7
-  | .stored p _ _ => p.byArguments
-  | .computed a _ _ _ => a.byArguments
+  | .stored p o z => p.byArguments blocks && numberIn blocks p o z
+  | .computed a _ _ _ => a.byArguments blocks
   | .upTo _ (some (.minus a b)) | .asMany a b _ => a ≤ 7 && b ≤ 7
 
 /-- What the conditions of `Works` may name behind `Anywhere`: the registers x0 to x7, in at most 64 blocks and arrays. The number
-matters because each area, however small, rules out at least the load addresses at which the code meets it. `check` lets the kernel compute it. -/
+matters because each area, however small, rules out at least the load addresses at which the code meets it. Every part lies inside its block, and what
+the conditions read from memory lies in the areas. So nothing outside them counts. `check` lets the kernel compute it. -/
 def byArguments (blocks : List Block) (arrays : List ArrayArg) (inputs : List RegBits) : Bool :=
-  decide (blocks.length + arrays.length ≤ 64) && inputs.all (fun w => w.reg ≤ 7) && blocks.all (fun b => b.place.byArguments) &&
-  arrays.all (fun a => a.place.byArguments && a.length.byArguments)
+  decide (blocks.length + arrays.length ≤ 64) && inputs.all (fun w => w.reg ≤ 7) &&
+  blocks.all (fun b => b.place.byArguments blocks && partsSound b.size 0 b.parts) &&
+  arrays.all (fun a => a.place.byArguments blocks && (a.length.byArguments blocks || a.ownLength))
 
 /-- The most bytes in the example that `check` asks for: 8 MiB, the usual limit of Linux for the stack.
 
@@ -45,10 +56,9 @@ Why the example must be small: a claim may demand, through a length in a registe
 Its conditions then contradict each other for all these load addresses, and an example for one other address would not show it.
 Why a small one is enough: in the forms that `check` accepts, only the place of the code depends on the load address. So the same call, with the code
 moved and with the right to write cut to its own areas, meets the conditions for every other load address at which Linux puts programs and the code meets
-none of its areas, none of the pointers in memory that lead to them, and not its return address. At most 64 blocks and arrays with 8 MiB together
-rule out only a few thousand places. `Anywhere` speaks of 2^42 places, and Linux chooses from 2^18 to 2^33 of them, depending on its setting. It
-assumes that each pointer, length and amount that is read from memory lies in a declared block, and each part inside its block; `check` does not test
-this yet. This argument is not proved in Lean. -/
+none of its areas and not its return address. `byArguments` sees to it that each pointer, length and amount that the conditions read from memory
+lies in one of these areas, and each part inside its block. At most 64 blocks and arrays with 8 MiB together rule out only a few thousand places.
+`Anywhere` speaks of 2^42 places, and Linux chooses from 2^18 to 2^33 of them, depending on its setting. This argument is not proved in Lean. -/
 def most : Nat := 2^23
 
 open IsaWitness.Std in

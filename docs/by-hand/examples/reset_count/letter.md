@@ -1,0 +1,21 @@
+You asked: "Prove that reset_count returns the old number, sets it to 0 and keeps the old one in `last`."
+
+**I wrote the model and the description of the memory.** Nobody else has compared them with what you want. Please do. The claim text is `Works` of the library. The command `memory` wrote it from the description, and `check` has compared the two. `Certified` contains it, together with the library's check of the statement and one call that meets every condition.
+
+**Proved in Lean.** Let n be the 32-bit number that stood at offset 0 of the struct when the function was called. From the first instruction there is a run to the return address. At its end w0 is n, the number at offset 0 is 0, and `last` is n. `id` is as before. The theorem names no number of instructions. It says that there is such a run without interruption. It does not say that every run goes this way. A call that an interrupt, a page fault or a signal stops is not covered.
+
+**The called function.** `reset_count` calls `zero_count`. Nothing about `zero_count` is assumed: it has a proof of its own, which was checked in the same way. The proof of `reset_count` uses that theorem and does not look at the instructions of `zero_count` again.
+
+**What the caller must supply.** x0 is not 0 and a multiple of 4, and the 12 bytes of the struct end at or below 2^55. They are present, ordinary memory, readable and writable. The stack pointer is a multiple of 16 and at most 2^55, and the 32 bytes below it are present, ordinary memory, readable and writable. **These 32 bytes must not overlap the struct.** The program can read all these bytes at one address only, apart from tagged forms of that address. They are not part of the code and hold no page-table entries. Lean does not know whether the struct was freed. The code of both functions is in memory at its addresses with exactly the bytes named below. During the call no other thread, process, signal handler or device changes this memory. If another thread or process writes it before the call, it must be handed over properly, for example with a lock. The return address is in x30, is below 2^55 and lies outside the code.
+
+**Afterwards.** In that run x18 to x30 and the stack pointer are as before, and so is every byte outside the struct and the 32 bytes of stack that the program can read. The function touches no other data. What the 32 bytes hold afterwards is not stated: copies of x19, x29 and x30 remain there. The theorem says nothing about x1 to x17, the upper half of x0, the condition flags and the upper bits of the SVE registers.
+
+**How the values are read.** Three numbers of 32 bits at 0 (`n`), 4 (`last`) and 8 (`id`), lowest byte first.
+
+**Which code.** The 9 instructions of `reset_count` and the 3 instructions of `zero_count` in count.elf, at the addresses that this file gives for them, sha256 96f8039f885afc32d9fa237718ff3956d10f03cd34d672f66fbb426a5aeb60e1. I read the file outside Lean. A copy of the code elsewhere, for example inlined into a caller, is not covered. Lean knows nothing of the C text.
+
+**The system.** The theorem does not cover a program in a virtual machine, as on many rented servers. The processor, the system, the program and the call must be as listed in docs/MATRIX.md, "What a pass means and assumes". For example: all pages of the code and the data are already in memory, no interrupt is pending when the function is entered, and no debugger is active. I tested no computer against that list. Nothing is shown about time.
+
+**Example.** x0 = 0x100000000 with the numbers 1, 2 and 3 there, the stack pointer is 0x100000030. For this call the theorem gives w0 = 1 and the numbers 0, 1 and 3. This is a state of the library's model, not a measurement on a computer. It shows that the conditions can hold together.
+
+This is a Lean theorem, not a pass of the CertiFFI tool: `OpenDoor.reset_count.result` (`Works`) and `OpenDoor.reset_count.Example.runs` (`Certified`), each with the axioms propext, Classical.choice and Quot.sound. The handbook's check command (`tools.open_door.check`) ended with `CHECKED, NOT A PASS`. For a pass, a separate program also builds the expected statement itself and compares it with the one proved. That was not done here.

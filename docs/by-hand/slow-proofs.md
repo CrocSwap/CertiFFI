@@ -42,4 +42,6 @@ rw [← view] at mem rest h104
 - One function with loads, stores and a call: 190 s, now 23 s. Most of it was ONE fact that was missing in the list behind `at`. So put every fact about memory that you need later into the list.
 - After `sub sp` this can still fail: Lean accepts the step, and then the kernel runs out of memory. Then state the lemma for variables instead of real states (`snap_regs` and `snap_memory` in [one](examples/one/Proof.lean)). In one example 131 s and 7 GB became 14 s and 0.3 GB.
 
+**`(deterministic) timeout at whnf` at the word `theorem`, also in a loop that only reads:** run `python3 -B -m tools.open_door.states --function NAME --out work` after `paths`. What it adds and how you use it stands in the table of chapter 12 in [README.md](README.md).
+
 **How to find the line:** put `sorry` after the first half of the proof and measure, then halve again. If you have several cores, try several cuts at the same time.

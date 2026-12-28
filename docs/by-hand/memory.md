@@ -2,7 +2,7 @@
 
 For structs, arrays, pointers that stand in a struct, and pointers into an array. You describe the memory in a few lines. The command `memory` writes the statement for your model and proves every load and store for it. **In your proof you see values and questions such as `i < length`, no addresses.**
 
-It does not fit yet: the function's own stack, a load that keeps the sign, an index register with other instructions than `ldr`, an array whose length is only the distance of two pointers, a list of structs, calls. The command refuses these and names the instruction. Then use [followed-pointer.md](followed-pointer.md).
+It does not fit yet: values on the function's own stack that are not whole 64-bit registers, a local variable whose address goes to another function, values on its own stack together with an assumed function, a load that keeps the sign, a store with an index register, a load with an index register other than `ldr`, `ldrh` and `ldrb`, an array whose length is only the distance of two pointers, a load at a computed place inside a struct, a load of 2, 4 or 8 bytes at once from an array of smaller elements (compilers join comparisons of neighbouring bytes this way), an array whose length stands in memory with the high byte first (big-endian; `Works` has no form for that either), a list of structs, calls of functions outside your program. The command refuses these and names the instruction. Then use [followed-pointer.md](followed-pointer.md).
 
 **Vector registers.** With `--elf` the command refuses a function that uses them, and names the instruction. Without `--elf` it still writes the statement and the rules for the memory. Write `WorksVector` in place of `Works` in `Proof.lean` and leave the rest of the printed statement as it is. Then prove the ways and the example by hand, see [vector-registers.md](vector-registers.md). If a field has `position`, `check` refuses this for now.
 
@@ -29,6 +29,7 @@ memory (l : roStruct Log @ x0) (d : rwArray U64 @ l.buf length l.cap) (v : U64 @
 | `or null` behind the place of a struct | the pointer may be NULL. The model gets `none` or `some …` |
 | `length l.cap`, `length 2 * l.cap`, `length n`, `length 16` | a field, a multiple of it, a U64 argument, a fixed number |
 | `position l.next in d` at the end | this field points to an element of `d`, or right behind the last one. In the model it is the number of the element |
+| `returns void`, `returns U32 @ x0` | the function gives nothing back, or a number of this type in x0. The register belongs to it |
 | `requires m.l.cap ≠ 0#32` at the very end | one more condition on the call, in the words of the model |
 | `(self : U64 @ x0)` beside `(l : … @ x0)` | the address itself as a number, if the function stores it or gives it back |
 
@@ -42,6 +43,8 @@ refused, and the message says why.
 `m.l.cap < 4294967296` is never true, and Lean does not warn you. For such numbers, and to compare a field with a
 length, write `.toNat`.
 
+**`<`, `≤`, `>` and `≥` compare without a sign, for an I32 field, too.** `m.l.level < 10` leaves out all negative numbers, and `m.l.level > 0` lets them in. For a number with a sign write `m.l.level.toInt < 10`.
+
 | You want to say | Write |
 |---|---|
 | the field is an even number | `requires m.l.cap % 2 = 0` |
@@ -50,6 +53,10 @@ length, write `.toNat`.
 | `c`, declared as `(c : rwStruct Count @ l.full or null)`, is not NULL | `requires m.c.isSome`. You can't name its fields here |
 
 List every field of a struct, with its offset. Bytes that no field names stay as they are, and the theorem says so.
+
+**Types:** `U8`, `U16`, `U32`, `U64`, and with a sign `I8`, `I16`, `I32`, `I64`. In Lean both kinds are `BitVec` of that width. The size of a struct is a multiple of its `align`, and the offset of a field a multiple of the field's size.
+
+**Some names are taken,** because `Memory.lean` uses them itself. For arguments these are above all `s`, `p`, `i`, `k`, `m`, `E`, `V`, `now`, `call`, `data`, `given` and `out`; for structs `Ctx`, `Block`, `Part`, `State`, `Call`, `List` and `String`. The command says so. Choose another name: it does not matter for the claim.
 
 **2. Run the commands**, after `listing`. The loop of this function begins at instruction 4:
 
@@ -121,9 +128,26 @@ If these numbers do not meet your `requires`, Lean refuses `Example.lean`. Then 
 
 **5.** `check` as in [chapter 11](README.md#11-the-last-step-and-what-to-tell-the-person). It writes `Memory.lean` again from your description and compares. So don't edit that file: change the description and run `memory` again.
 
-**With `--callee`** the caller and the called functions can each have a `Memory.lean`. For the caller write it without `--elf`, because the command refuses a function with a call. Then prove its ways by hand, as in [examples/copy4_ok](examples/copy4_ok). A caller that uses its own stack can't have a field with `position`: `check` wants the printed statement there, and that has no stack.
+**With `--callee`** the caller and the called functions can each have a `Memory.lean`. In the description of the caller write `stack 32 calls zero_count` behind the result: in the same line, or in the next one with spaces in front. The number is all bytes below the stack pointer that the function and everything it calls use, a multiple of 16. The function may also keep whole 64-bit values on its stack beside the call: numbers, addresses, places in an array. `Memory.lean` calls them `own1`, `own2` and so on, and you write nothing for them in the description. This also fits in a function without a call: then write `stack 16` alone, with your number. Several functions: `calls clear, first`. Run `paths` and `memory` for the called functions first, then for the caller; give `paths` and `check` one `--callee NAME` for each called function. For each call `memory` writes a theorem, for example `call4` for the `BL` at instruction 4. In your proof you give it the `result` of the called function, `call4 c OpenDoor.zero_count.result (...)`, and what follows the call stands in the brackets. If the called function gets an array whose length stands in a register, the proof of its length comes first: `call6 c OpenDoor.clear.result c.a_count.symm (...)`. If the array stands behind a field of a struct, write what follows as `(next := ...)`. The theorem in `Memory.lean` shows what it wants. The called function may also be the last step, as in `return first(x);`, where the compiler writes a plain jump. For the jump at instruction 5 `memory` writes `jump5`, and nothing follows it: `jump5 c OpenDoor.first.result rfl`. The `rfl` proves that your model gives what the called function gives; if Lean refuses it, prove this step, for example with `(by simp [model, h])`. If your function makes no other call and neither of the two uses the stack, write `stack 0 calls first`. If the result of the called function is wider than yours, it is cut; a narrower one is refused. Such a jump into an assumed function is refused, too.
+
+`memory` refuses a called function that gets a part of an array, the same struct or array twice, an array with another element size than in the caller, or a struct with a field that holds a position. It refuses a called function whose own description has a struct behind another struct (`@ l.full`); the caller may have one and hand it over. It also refuses an array behind a struct that may be NULL, an array whose length is a multiple of a field or a register of 32 bits, a called function that itself calls another one, a called function whose description has `requires`, a caller that needs a value which it kept in x0 to x17 over the call, and one that reads through a returned pointer. If the caller describes a struct with `or null` and hands it to a function that writes it, Lean can refuse the `Memory.lean` that `memory` writes, with `Tactic rfl failed`. That is a fault of the command, not of your description. In all these cases write the proof by hand, as in [examples/copy4_ok](examples/copy4_ok). **A struct that the caller hands over needs the same `struct` line, with the same fields, in both descriptions.** A function whose description has `stack` can't have a field with `position` yet: `memory` refuses it.
 
 If `check` says `is declared twice` and names two `Memory.lean` files, Lean has written the same helper theorem of the library into two of these files. That is a limit of the check, also if all proofs are right. The library holds the helper theorems of all descriptions that we have tried, so you should not meet it. If you do, only one function can keep its description. If one of them stores a position, take that one: a statement by hand counts positions modulo 2^64 only, and `check` doesn't ask for more there. If more than one of them stores a position, say in your answer that for the others the position is only known modulo 2^64. For each other function write the statement and the proof by hand, without `Memory.lean`.
+
+## A table of the program file
+
+If the function reads a constant table, name it at the end of the description, behind `returns` and `stack`:
+
+```
+struct Meter size 8 align 4 [kind : U32 @ 0, total : U32 @ 4]
+memory (box : rwStruct Meter @ x0) (n : U32 @ x1) returns U32 @ x0 constants price : U16 length 4
+```
+
+`price` is the name of the table in the program file, and in your model `price i` is entry i. Put commas between several tables. If you want another name, write `sizes = CSWTCH.5 : U32 length 10`; if the table has none, its address: `sizes = 0x10000200 : U32 length 10`. `memory` needs `--elf` here. Your theorem in `Proof.lean` is called `works`; `Example.lean` then holds `result`. Give `check` the table, too, with its name in the program file: `--constant price`, `--constant CSWTCH.5`. If it has none, give address and number of bytes: `--constant sizes=0x10000200:40`. For several tables repeat the option, in the order of the description.
+
+`check` compares the bytes with the program file. That they still stand there when the function is called is an assumption, see [program-data.md](program-data.md).
+
+`memory` refuses `constants` together with `calls`, `assumes` or `position`, and in a file that Linux loads at any address. It also refuses two tables that share bytes, a table whose address is no multiple of the entry size, entries that the code reads with another size, two at once (`ldp`) or with a sign (`ldrsw`, `ldrsh`, `ldrsb`), and a table whose address is a value or stands in a comparison. All tables together may have at most 16,384 bytes.
 
 ## What helps in the proof
 
@@ -150,5 +174,5 @@ If `check` says `is declared twice` and names two `Memory.lean` files, Lean has 
 2. **NULL:** without `or null` the pointer must not be NULL, also where the function does not look at it.
 3. **Which area.** The one that the field pointed to **when the function was called**. Positions count from the start of the array at the call, also those afterwards.
 4. **What stays:** everything that is only read, the bytes between the fields, and all other memory that the program can read.
-5. **A length with a sign** (`int n`) is refused. If it is never negative, write `U32` and say that calls with a negative number are left out.
+5. **A length with a sign** (`int n`) is refused. If it is a field and never negative, write `U32` and say that calls with a negative number are left out. **In a register** the length must be a `U64`: all 64 bits count. For an `int` or `uint32_t` the caller may leave anything in the upper half of the register. So with `(n : U64 @ x1)` for an `int n` the array `d` also needs `requires m.d.length < 2147483648`, and you must say that calls with a negative number, or with other bits in the upper half, are left out. If the person needs these calls, write the statement by hand, with the length `.computed (.reg 1 32 true) 0 1 1`: the lower half of x1, with a sign, and no elements if it is negative.
 6. Each `requires`, in plain words. It is a condition on the caller, not something that you have shown.

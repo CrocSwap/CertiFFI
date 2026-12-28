@@ -17,6 +17,7 @@ kernel `value model` is then the same as `value good`: it computes both addresse
 
 `reset_count` calls `zero_count`, and both have a Memory.lean. Their proofs stand in testdata/two_descriptions: the one of `reset_count` uses the
 theorem of `zero_count`. --prepare runs `check` on them together, and it must accept them.
+`clear_count` and `jump_first` end with a jump into another function, the second one with an array (testdata/jump_at_end). The same holds for them.
 """
 import argparse
 import pathlib
@@ -172,6 +173,11 @@ def ring_vector(name, head, model):
 # str wzr, [x0]; str wzr, [x0, #4]; ret. stp x29, x30, [sp, #-16]!; mov x29, sp; bl zero_count; ldp x29, x30, [sp], #16; ret.
 PAIR = {"zero_count": (0xB900001F, 0xB900041F, RET), "reset_count": (0xA9BF7BFD, 0x910003FD, ("bl", "zero_count"), 0xA8C17BFD, RET)}
 PAIR_DATA = check.ROOT / "tools/open_door/testdata/two_descriptions"
+# The same without a call: stp x29, x30, [sp, #-16]!; mov x29, sp; ldp x29, x30, [sp], #16; b zero_count. The end of `zero_count` is its end.
+JUMP = {"zero_count": PAIR["zero_count"], "clear_count": (0xA9BF7BFD, 0x910003FD, 0xA8C17BFD, 0x14000000 | (-6 & 0x3FFFFFF))}
+JUMP_DATA = check.ROOT / "tools/open_door/testdata/jump_at_end"
+# With an array: cbz x1, 2; str xzr, [x0]; ret. And a function that is only the jump to it.
+JUMP_ROW = {"clear_first": (0xB4000041, 0xF900001F, 0xD65F03C0), "jump_first": (0x14000000 | (-3 & 0x3FFFFFF),)}
 RING_FORM = "result must be the statement that `memory` printed, for the model of "
 RING_VECTOR = "Memory.WorksVector, a claim for functions with vector registers, and the description of this function has a field with `position`"
 FAR61, FAR64 = 2 ** 61, 2 ** 64
@@ -270,21 +276,30 @@ def prepare(opts):
         tool("memory", rings, name, *out, "--memory", str(opts.dir / "ring.mem"), "--example")
         (opts.dir / "OpenDoor" / name / "Proof.lean").write_text(TRICKS[f"{name}: honest"][0], encoding="utf-8")
         status |= whole(opts, rings.elf, name)
-    pair = argparse.Namespace(elf=opts.dir / "pair.elf")
-    pair.elf.write_bytes(laid(PAIR))
-    memory = ("--out", str(opts.dir), "--memory", str(PAIR_DATA / "count.mem"))
-    for name in PAIR:
-        call = name == "reset_count"
+    for file, code, first, second in (("pair.elf", PAIR, PAIR_DATA, PAIR_DATA), ("jump.elf", JUMP, PAIR_DATA, JUMP_DATA),
+                                      ("jump_row.elf", JUMP_ROW, JUMP_DATA, JUMP_DATA)):
+        status |= described_pair(opts, file, code, first, second)
+    return status
+
+
+def described_pair(opts, file, code, first, second):
+    """A function, with its description and proof in `first`, and one that calls it or jumps into it at its end, with its files in `second`."""
+    pair = argparse.Namespace(elf=opts.dir / file)
+    pair.elf.write_bytes(laid(code))
+    callee, caller = code
+    memory = ("--out", str(opts.dir), "--memory", str(next(first.glob("*.mem"))))
+    for name in code:
+        call = name == caller
         tool("listing", pair, name, "--out", str(opts.dir))
-        tool("paths", pair, name, "--out", str(opts.dir), *(("--callee", "zero_count") if call else ()))
+        tool("paths", pair, name, "--out", str(opts.dir), *(("--callee", callee) if call else ()))
         if call:        # With --elf the command refuses a function that calls another one.
             subprocess.run([sys.executable, "-B", "-m", "tools.open_door.memory", "--function", name, *memory], cwd=check.ROOT, check=True)
         else:
             tool("memory", pair, name, *memory)
             tool("memory", pair, name, *memory, "--example")
         for part in ("Proof", "Example") if call else ("Proof",):
-            shutil.copy(PAIR_DATA / f"{name}.{part}.lean", opts.dir / "OpenDoor" / name / f"{part}.lean")
-    return status | whole(opts, pair.elf, "reset_count", "--callee", "zero_count")
+            shutil.copy((second if call else first) / f"{name}.{part}.lean", opts.dir / "OpenDoor" / name / f"{part}.lean")
+    return whole(opts, pair.elf, caller, "--callee", callee)
 
 
 def whole(opts, elf, name, *more):

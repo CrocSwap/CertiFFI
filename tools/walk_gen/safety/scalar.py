@@ -226,6 +226,13 @@ def reduce(program, index, words, entry, structs=None, decisions=None, plain=Non
             for reg, value in loaded:
                 values[reg], last[reg] = value, i
             continue
+        copy = getattr(structs, "copies_sp", None)
+        if copy and (copied := copy(i, word, row, values, snap, _g)):
+            lines, reg, value = copied
+            proof += lines
+            if reg is not None:
+                values[reg], last[reg] = value, i
+            continue
         if step.access or not (len(step.writes) == 1 or (not step.writes and step.flags_out)):
             raise Gap(word, step.tag, "model", "expected a register or NZCV result")
         if row.tag in ("adr", "adrp") or (

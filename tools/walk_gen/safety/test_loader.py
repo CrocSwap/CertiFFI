@@ -10,8 +10,9 @@ from .linked import load_image
 ADD1, ADD2, RET = 0x91000400, 0x91000800, 0xD65F03C0
 
 
-def image(base=0x80000000, second=None, *, align=0x1000, other=ADD2, perms=5, section=6):
-    """`bump` lies at base+0x200. The file's second page holds `other` at that offset."""
+def image(base=0x80000000, second=None, *, align=0x1000, other=ADD2, perms=5, section=6, before=(), after=()):
+    """`bump` lies at base+0x200. The file's second page holds `other` at that offset.
+    `before` and `after`: the types of more symbols with the name `bump`, before and after the function's. A type None drops the function."""
     page = bytearray(0x1000)
     struct.pack_into("<2I", page, 0x200, ADD1, RET)
     twin = bytearray(0x1000)
@@ -23,7 +24,10 @@ def image(base=0x80000000, second=None, *, align=0x1000, other=ADD2, perms=5, se
                        for flags, off, va, filesz, memsz, al in loads)
     page[:len(header+program)] = header + program
     names = b"\0bump\0"
-    symbols = bytes(24) + struct.pack("<IBBHQQ", 1, 0x12, 0, 1, base+0x200, 8)
+    def more(types):
+        return b"".join(struct.pack("<IBBHQQ", 1, t, 0, 1, base+0x240, 4) for t in types if t is not None)
+    function = b"" if None in before else struct.pack("<IBBHQQ", 1, 0x12, 0, 1, base+0x200, 8)
+    symbols = bytes(24) + more(before) + function + more(after)
     tail = 0x2000 + 4*64
     sections = bytes(64) + b"".join(struct.pack("<IIQQQQIIQQ", *s) for s in (
         (0, 1, section, base+0x200, 0x200, 8, 0, 0, 4, 0),
@@ -44,6 +48,27 @@ class LoaderTests(unittest.TestCase):
         for second in (None, (6, 0x1400, base + 16 * 4096 + 0x1400, 16, 16, 0x1000),
                        (6, 0x1400, base + 16 * 4096 + 0x1400, 16, 0x8000, 0x1000)):
             self.assertEqual(self.load(image(second=second)), (ADD1, RET))
+
+    def test_a_variable_with_the_name_of_the_function(self):
+        """A static program can have a private variable of the C library with the same name, for example `once`."""
+        for kind in (1, 3, 4, 5, 6):  # data, section, file, common, thread-local
+            with self.subTest(kind=kind):
+                self.assertEqual(self.load(image(before=(kind,))), (ADD1, RET))
+                self.assertEqual(self.load(image(after=(kind,))), (ADD1, RET))
+                self.assertEqual(self.load(image(before=(kind, 1), after=(kind,))), (ADD1, RET))
+                with self.assertRaisesRegex(ValueError, "^not a function: bump$"):
+                    self.load(image(before=(None, kind)))
+        # Two functions stay ambiguous, with and without a variable. An assembler symbol without a type may be the function.
+        for more in (dict(before=(2,)), dict(after=(2,)), dict(before=(1, 2)), dict(before=(2,), after=(1,)), dict(after=(0,)), dict(before=(1,), after=(0,))):
+            with self.subTest(more), self.assertRaisesRegex(ValueError, "^ambiguous symbol bump$"):
+                self.load(image(**more))
+        for more in (dict(before=(0,)), dict(before=(1, 0)), dict(before=(None, 0)), dict(before=(None, 1, 0))):
+            with self.subTest(more), self.assertRaisesRegex(ValueError, "^not a function: bump$"):
+                self.load(image(**more))
+        # A function that the loader picks (IFUNC) keeps its own message.
+        for more in (dict(before=(None, 10)), dict(before=(None, 1, 10)), dict(before=(None, 10, 1))):
+            with self.subTest(more), self.assertRaisesRegex(ValueError, "IFUNC"):
+                self.load(image(**more))
 
     def test_writable_code(self):
         for change in (dict(perms=7), dict(section=7)):

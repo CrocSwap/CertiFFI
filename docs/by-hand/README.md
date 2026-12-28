@@ -8,7 +8,7 @@ This handbook is for an AI agent, or a person, who has a compiled function that 
 
 **The parts of the long way**
 - **You write:** the model (what should come out), the proof, and one example state.
-- **A command writes for you:** the instructions as Lean text, and a proof of what each instruction does.
+- **A command writes for you:** the instructions as Lean text, and a proof of what each instruction does, except calls and jumps into another function.
 - **The library supplies:** the claim text, that is the sentence you prove.
 
 | Step | Chapter | What you have afterwards |
@@ -37,25 +37,28 @@ Twenty complete examples of the long way are in [examples](examples). Each has a
 | [sum](examples/sum) | `for (i = 0; i < l->count; i++) r += l->item[i];` | an array behind a pointer, with a loop |
 | [log_add](examples/log_add) | `for (i = 0; i < l->cap; i++) l->buf[i] += v;` | an array behind a pointer that is written, with the command `memory` |
 | [one](examples/one) | saves `x19`, keeps a local number, restores both | the function's own stack |
-| [pick](examples/pick) | `return tab[x & 15];` | a constant table in the program file |
+| [pick](examples/pick) | `return tab[x & 15];` | a constant table in the program file, checked with `--constant tab` |
 | [bytesum](examples/bytesum) | one loop writes 8 bytes into an array on the stack, a second one adds them | a function that checks the stack guard of the compiler |
 | [room](examples/room) | `return n + (n >> 3) + 13;`, compiled with branch protection ([signed.c](examples/signed.c)) | `paciasp` and `autiasp`, a stack frame, and a statement with two more conditions. Read [Branch protection](../MATRIX.md#branch-protection) first |
 | [unset](examples/unset) | `return t->id == -1;` ([unset.c](examples/unset.c)) | a program that Linux loads at any address, see [any-address.md](any-address.md), and a pointer in a function that signs its return address |
 | [copy4](examples/copy4) | `*to = *from;` for a struct of 32 bytes | a copy through vector registers, see [vector-registers.md](vector-registers.md) |
 | [clear8](examples/clear8) | `*p = (struct eight){0};` for a struct of 64 bytes ([clear.c](examples/clear.c)) | a struct that is cleared through a vector register, see [vector-registers.md](vector-registers.md) |
 | [copy4_ok](examples/copy4_ok) | `copy4(to, from); return 0;` | a function that calls another one, here one with vector registers, see [vector-registers.md](vector-registers.md) |
+| [reset_count](examples/reset_count) | `zero_count(c); return c->last;` | a function that saves `x19`, `x29` and `x30` and calls another function of the same program, with the command `memory`, see [memory.md](memory.md) |
+| [zero_count](examples/zero_count) | `c->last = c->n; c->n = 0;` | the called function of `reset_count`, without a letter of its own ([count.c](examples/count.c)) |
 | [put](examples/put) | `memcpy(to, from, n); return n;` | a call of memcpy. The result is CONDITIONAL, see [chapter 13](#13-a-call-of-memcpy-memset-or-memcmp-a-conditional-result) |
 | [fill](examples/fill) | `memset(p, c, n); return n;` | the same for memset, without a letter of its own |
 
-[bytefar](examples/bytefar/False.lean) is not one of the twenty. It is a wrong program, and the proof that the claim is false for it, see [stack-guard.md](stack-guard.md#a-wrong-program-that-the-guard-misses).
+[bytefar](examples/bytefar/False.lean) is not one of the twenty-two. It is a wrong program, and the proof that the claim is false for it, see [stack-guard.md](stack-guard.md#a-wrong-program-that-the-guard-misses).
 
 Pages for one subject each:
 
 | Page | For |
 |---|---|
 | [stack-guard.md](stack-guard.md) | functions that check the stack guard of the compiler, and a wrong program that the guard misses |
-| [memory.md](memory.md) | Structs, arrays and pointers with the command `memory`: it writes the statement and proves the loads and stores. The way without it: [followed-pointer.md](followed-pointer.md) |
+| [memory.md](memory.md) | Structs, arrays, pointers and constant tables with the command `memory`: it writes the statement and proves the loads and stores. The way without it: [followed-pointer.md](followed-pointer.md) |
 | [followed-pointer.md](followed-pointer.md) | pointers and arrays whose address stands in a struct |
+| [assumed-functions.md](assumed-functions.md) | a called function that nobody has proved: write down what it does, and prove yours under this condition |
 | [program-data.md](program-data.md) | tables and addresses in the program file |
 | [vector-registers.md](vector-registers.md) | functions that load or store vector registers, or clear memory through them |
 | [any-address.md](any-address.md) | programs and shared libraries that Linux loads at any address |
@@ -82,8 +85,8 @@ Don't change a check in the tool or in the library. If a command below refuses y
 **If the function calls others.** Without further options `paths` leaves out every way that comes to a call. Its first lines name each such way, the branches on it and the called function. There is no theorem for a way that is left out. So your statement needs a condition that excludes the inputs that go there, or your proof must show that no input does. Say in your letter which calls are left out, and for which inputs your theorem therefore says nothing.
 
 - **You need the call, and the function has a name:** give `--callee NAME` to `paths` and `check` for each function that is reached, also through others. Each of them needs its own proof by hand, or `--assumed`, see the next point. Then a call that you do not name is refused. For one that never comes back, for example `__stack_chk_fail`, give `--never NAME` too, to both commands: the ways to it are left out.
-- **You need the call, but can't prove the called function:** give it to `paths` with `--callee NAME` as before, and to `check` with `--assumed NAME`. Write what you assume about it as a premise of `result`: one of the eight claims of [chapter 11](#11-the-last-step-and-what-to-tell-the-person) about its code. The result is then CONDITIONAL. Say so in the first line to the person, with the name of the function: if the assumption is false, your theorem says nothing. For now `result` must be `Scalar`, `Calls` or `ArrayCalls`. For memcpy, memset and memcmp see chapter 13. An assumption promises more than the returned value, for example that V0 to V31 (with the two vector claims only the lower halves of V8 to V15) and the registers from x`kept` on are as before. `check` reads the code of the assumed function and of all functions that it reaches. It refuses the assumption if it finds an instruction that can break such a promise, or if it can't follow the code; the message names the instruction. It can't see everything. A wrong value, a register from x19 to x30 that is restored from the wrong place or only on some ways, a `frame` that is too small, or a pointer to data that the claim leaves out also makes the assumption false, and then no message comes. You must judge that yourself.
-- **You want to write an assumption about a called function yourself,** in a definition of your own: use `--assumed` instead, if one of its eight claims fits. **An assumption that can't be true makes every theorem true.** Lean accepts the proof, and it says nothing. This has happened to agents, and none of them noticed. If you must write one:
+- **You need the call, but can't prove the called function:** If `memory` writes the files of your function, describe the called function, too, and write `assumes NAME`, see [assumed-functions.md](assumed-functions.md). `check` still refuses some code of the called function, see there; for the rest it only prints what a look at it shows. The rest of this point is for a statement that you write yourself. Give it to `paths` with `--callee NAME` as before, and to `check` with `--assumed NAME`. Write what you assume about it as a premise of `result`: one of the eight claims of [chapter 11](#11-the-last-step-and-what-to-tell-the-person) about its code. The result is then CONDITIONAL. Say so in the first line to the person, with the name of the function: if the assumption is false, your theorem says nothing. For now `result` must be `Scalar`, `Calls` or `ArrayCalls`. For memcpy, memset and memcmp see chapter 13. An assumption promises more than the returned value, for example that V0 to V31 (with the two vector claims only the lower halves of V8 to V15) and the registers from x`kept` on are as before. `check` reads the code of the assumed function and of all functions that it reaches. It refuses the assumption if it finds an instruction that can break such a promise, or if it can't follow the code; the message names the instruction. It can't see everything. A wrong value, a register from x19 to x30 that is restored from the wrong place or only on some ways, a `frame` that is too small, or a pointer to data that the claim leaves out also makes the assumption false, and then no message comes. You must judge that yourself.
+- **You want to write an assumption about a called function yourself,** in a definition of your own: use `--assumed` instead, if one of its eight claims fits, or `assumes` in a description for `memory`. **An assumption that can't be true makes every theorem true.** Lean accepts the proof, and it says nothing. This has happened to agents, and none of them noticed. If you must write one:
   - **Read the code of the called function,** and of all that it reaches. `Recorded` and `RecordedContract` say that the library knows every instruction that runs. If every way through one of these functions meets an instruction that the library has no name for (`Listing.Op`), or a system instruction such as `mrs`, such an assumption is false. `listing` names the candidates. It also names some that are allowed here, for example `clz`.
   - **Look for the worst state that your assumption allows.** Examples: the vector registers hold other values, vector instructions are switched off, a pointer leads into the stack that the called function uses. If the function goes wrong there, exclude the state in the assumption, and prove that your call isn't in it.
   - **Try to refute it.** Run the real function from states that meet the assumption, unusual ones too. One wrong result refutes it. Many right ones don't prove it.
@@ -92,7 +95,7 @@ Don't change a check in the tool or in the library. If a command below refuses y
   - Tell the person in the first line: the result is CONDITIONAL, on which function, and that nobody has proved the assumption.
 - **You need only the part before or behind the call:** `--cut N`, where the call is instruction N. One way ends there and the next starts behind it. The step over the call is yours to prove.
 
-For memcpy, memset and memcmp of the C library see chapter 13. (The tool itself also accepts some calls, see [Several functions](../MATRIX.md#several-functions-and-calls-between-them).) Not supported here: with `--callee`, recursion, a call by a plain branch at the end, and a call to an address that has no name in the ELF file; and in every case calls and jumps through a register, vector instructions other than [loads, stores and MOVI](vector-registers.md), and an instruction that the library has no rule for. `listing` or `paths` refuses these and says so.
+For memcpy, memset and memcmp of the C library see chapter 13. (The tool itself also accepts some calls, see [Several functions](../MATRIX.md#several-functions-and-calls-between-them).) A function may also end with a plain jump (`b`) into another function. Give that function with `--callee` and prove it first. It returns to the caller of your function, so its end is your end: the step is `PathCall.jumpWorksAll` in `JointJumpArrays.lean`. Before the jump, x30 must hold the return address again, and the stack must be given back. Neither of the two functions may use vector registers. Not supported here: with `--callee`, recursion, a branch with a condition into another function, and a call to an address that has no name in the ELF file; such a jump together with `--assumed` or `--library`, except into a function given with `--never`; and in every case calls and jumps through a register, vector instructions other than [loads, stores and MOVI](vector-registers.md), and an instruction that the library has no rule for. `listing` or `paths` refuses these and says so.
 
 ### Before you stop
 
@@ -261,7 +264,7 @@ You don't need to write a step for each instruction yourself. The library has ab
 python3 -B -m tools.open_door.listing --elf F --function NAME --any-address 0 --out work
 ```
 
-It works for `ldr` of 32 or 64 bits with a constant offset or with post-increment, and for `ldp` with a constant offset. The offset must be a multiple of the size. A load at an odd distance, for example `memcpy(&v, p + 1, 4)`, becomes `ldur`, and that is refused, like every other kind of load with this option. The listing's theorem about alignment is then called `aligned_except` and names the exceptions.
+It works for `ldr` of 32 or 64 bits with a constant offset or with post-increment, and for `ldp` with a constant offset. The offset must be a multiple of the size. A load at an odd distance, for example `memcpy(&v, p + 1, 4)`, becomes `ldur`, and that is refused, like every other kind of load with this option. Compilers also join two byte reads into one `ldrh` or `ldurh`, sometimes at an odd distance. Then `listing` asks for an alignment that C doesn't promise, and it gives no warning. If two such loads start from one pointer, at an even and at an odd distance, both conditions can't hold together, and the proof can't be finished this way. The listing's theorem about alignment is then called `aligned_except` and names the exceptions.
 
 Don't leave the alignment condition in when a caller can pass any address: the proof is then right, but it says nothing about those calls.
 
@@ -389,7 +392,9 @@ Example: [draw/Proof.lean](examples/draw/Proof.lean).
 - the counter holds `k + 1`,
 - the result register holds the model after the rounds done so far,
 - every register that a round reads but doesn't write still holds its value,
-- the stack pointer, the memory and the registers from `kept` on are as at the start.
+- the stack pointer and the registers that the loop doesn't write are as they were when the loop began, and so is the
+  memory, if the loop writes nothing. If it writes: say what the rounds done so far have written, and that the rest is
+  as it was.
 
 Then prove three things: the way into the loop gives `Inv` for the first round, a round leads from `Inv (k+1)` to `Inv k` (`back`), and the last round leads from `Inv 0` to the result (`last`). `RecordedContractN.dowhile` puts the rounds together and `.seq` puts the entry in front.
 
@@ -439,9 +444,9 @@ Copy [sum_ab/Example.lean](examples/sum_ab/Example.lean) and change:
 
 | Part | What to write |
 |---|---|
-| `page` | the memory: your code words at their address, your struct at 4096 as a list of 32-bit words, lower half first |
+| `page` | the memory: your code words at their address, your struct at 4096 as a list of 32-bit words, lower half first. For `Certified` all data must lie at 4294967296 (2^32) or above |
 | `sites` | the address of every instruction, as a decimal number |
-| `args` | the start registers: x0 = 4096, x30 = `back` |
+| `args` | the start registers: x0 = the address of your struct, x30 = `back` |
 | `start`, `entered` | the address of the first instruction |
 | `value` | the result for these numbers, computed by Lean with `decide +kernel` |
 | `runs` | the number of steps and the result, written out |
@@ -453,7 +458,7 @@ Readable memory in an example comes from `Platform.Linked.readElement`, writable
 - With a loop take at least 2 rounds. Compute the number of steps yourself: `draw` with 3 rounds takes 15.
 - Struct with 3 or more fields: `contents.2.2.1[0]` and so on.
 - For a store use `mappingFor … [1]` and `outputEnv`, as in [set_b/Example.lean](examples/set_b/Example.lean).
-- For `ReadsBlocks`, and always with `--assumed`, also prove `satisfiable`. That is the library's own form of this check.
+- For `ReadsBlocks`, and with `--assumed` for a statement that you wrote yourself, also prove `satisfiable`. That is the library's own form of this check.
 - `can_hold` shows this for one call only. So take an ordinary one: no null pointer, and at least two elements in each array. With an empty array nobody sees that the conditions on its elements contradict each other.
 
 This state is built from page tables that we chose. It is a state of the library's model, not a measurement on a computer.
@@ -470,13 +475,30 @@ The command first asks `lake` whether the whole library is built and up to date,
 
 With `--callee` every function, also a leaf, needs one of the eight claims `Scalar`, `Calls`, `ArrayCalls`, `Memory.Works`, `Memory.Chained`, `Memory.Certified`, `Memory.WorksVector` and `Memory.CertifiedVector`, for example `Calls ... f [] ...`, without premises. The caller's list must be written out and name every function that it reaches, except those that you give with `--never`. `Frame`, `Guarded` or a statement that begins with `∀` is refused.
 
-It compiles your files. Then a program of its own reads only the compiled result, without your macros and notations: a new Lean kernel checks every declaration of your four files again, on top of the library, and the program compares the instructions with those in the program file. It compares the instructions of your function and, with `--callee`, those of the functions that you name. It compares neither data that they read from the file nor the code of any other function that they call. If your statement names such code, it is refused. The command prints your statement, the definitions that it uses, the example and the axioms, then a line `CHECKED, NOT A PASS: …`, and at the end what the proof does not cover. That part belongs in your letter. Without a line that begins with `CHECKED, ` nothing is checked, and the message says why. If it goes on with `CONDITIONAL`, the statement rests on an assumption. The lines behind it say whether somebody has proved it. For scripts: look at the exit code and at the last line. They must agree: 0 and `VERDICT: checked`, 4 and `VERDICT: conditional`, 1 and `VERDICT: refused`. With anything else, nothing was checked. Code 2 means wrong options. None of these codes means a pass. If your code has `adr` or `adrp`, one more line comes before that part: `The code takes addresses in the program file (…). No data bytes were compared.` This line can be missing although the code reads such data, for example when the address comes in a register or is built from numbers. Allowed are only the axioms `propext`, `Classical.choice` and `Quot.sound`. `sorryAx` means that something is not proved. `Proof.lean` and `Example.lean` may import only the library, `OpenDoor.NAME`, its `Paths` and its `Proof`. Words such as `macro`, `#eval` or `axiom` are refused, also in a comment.
+It compiles your files. Then a program of its own reads only the compiled result, without your macros and notations: a new Lean kernel checks every declaration of your four files again, on top of the library, and the program compares the instructions with those in the program file. It compares the instructions of your function and, with `--callee`, those of the functions that you name. It compares data that the function reads from the file only if you name it with `--constant`, see [program-data.md](program-data.md). It does not compare the code of any other function that they call. If your statement names such code, it is refused. The command prints your statement, the definitions that it uses, the example and the axioms, then a line `CHECKED, NOT A PASS: …`, and at the end what the proof does not cover. That part belongs in your letter. Without a line that begins with `CHECKED, ` nothing is checked, and the message says why. If it goes on with `CONDITIONAL`, the statement rests on an assumption. The lines behind it say whether somebody has proved it. For scripts: look at the exit code and at the last line. They must agree: 0 and `VERDICT: checked`, 4 and `VERDICT: conditional`, 1 and `VERDICT: refused`. With anything else, nothing was checked. Code 2 means wrong options. None of these codes means a pass. If your code has `adr` or `adrp`, one more line comes before that part: `The code takes addresses in the program file (…). No data bytes were compared.` With `--constant` it ends with `Of the data there, only the constants named above were compared.` This line can be missing although the code reads such data, for example when the address comes in a register or is built from numbers. Allowed are only the axioms `propext`, `Classical.choice` and `Quot.sound`. `sorryAx` means that something is not proved. `Proof.lean` and `Example.lean` may import only the library, `OpenDoor.NAME`, its `Paths` and its `Proof`. Words such as `macro`, `#eval` or `axiom` are refused, also in a comment.
 
 **Lean runs code in a file while it compiles it. So use the command only on files that you trust, or on a machine that you can throw away.** The command refuses words that make Lean run an author's code, for example `macro`, `elab` or `#eval`, and every attribute except ordinary ones such as `simp`, `instance` and `ext`. This helps against mistakes and simple tricks. It is no protection against somebody who looks for a way around it. The message names the word that it found. Take it out of your file, also from comments. A name of your own can be refused, too, for example `my_parser`: rename it.
 
-**Then read the statement that it prints, not your comments.** Is it about `code`? Does the model say what the person asked for?
+**The check protects against mistakes, not against an author who wants to deceive you.** It is made for honest authors, also careless ones. If you don't trust the author, the last line is not enough: read the printed statement and all definitions below it yourself, and compare them with what you asked for.
 
-**Read the example, too.** The command has checked that at least one start state meets all conditions. If the result is CONDITIONAL, read there what is not shown. Then `can_hold` doesn't show that what is assumed is true for your program file: the example can have other code in place of the called function. Only with `--assumed` has that code been compared. It does not check what `runs` says. If `runs` rests on the same assumption, it doesn't show that such a run exists. Does it show an ordinary call, with the right result?
+**Then read the statement that it prints, not your comments.** Is it about `code`? Does the model say what the person asked for? The parts of `Works` have no names there. In this order they are:
+
+| Part | For example | It says |
+|---|---|---|
+| 1, 2 | `code []` | the function, and the functions that it reaches by a call |
+| 3, 4 | `blocks arrays` | the structs and the arrays |
+| 5 | `[]` | limits for bits of the argument registers |
+| 6 | `[]` | which of these pieces of memory may share bytes, beyond pieces that are only read |
+| 7, 8 | `false 18` | may x18 change? The first register that keeps its value |
+| 9, 10 | `(.bits 0 0 32) []` | where the result stands (here the lower 32 bits of x0), and limits for bits of registers at the end |
+| 11 | `allowed` | one more condition on the call. Read it: it can leave out calls |
+| 12 | `fun _ _ _ => 0` | the bytes of stack |
+| 13 | `none`, `some …` | the number of instructions, if it is named |
+| 14 | `value` | your model |
+
+`Certified` has three parts more. Two stand behind part 10: results of which only the range is checked, not the value, and pointers that never have the usual alignment; mostly both are `[]`. The third stands behind `stack`: the largest number of stack bytes.
+
+**Read the example, too.** The command has checked that at least one start state meets all conditions. If the result is CONDITIONAL, read there what is not shown. Then `can_hold` doesn't show that what is assumed is true for your program file: the example can have other code in place of the called function. Only with `--assumed` for a statement that you wrote yourself has that code been compared; with `assumes` it was only looked at. It does not check what `runs` says. If `runs` rests on the same assumption, it doesn't show that such a run exists. Does it show an ordinary call, with the right result?
 
 **Look for conditions at the end of the statement, too:** a `→`, an `if`, a `match`, or an "or". `can_hold` doesn't cover them. If no call meets such a condition, the theorem says nothing behind it, and the command accepts it all the same.
 
@@ -486,9 +508,9 @@ Write the letter from [the letter of draw](examples/draw/letter.md). It must hav
 
 1. **What was asked.** Quote the request. Say that you wrote the model, that nobody else has checked it, and ask the person to compare. If the statement is yours too, say so, and say whether they agreed to it. Don't copy `You agreed to it` from an example if nobody did.
 2. **"There is a run", not "it always returns".** A call that an interrupt, a page fault or a signal stops is not covered. Say also that nothing is shown about time, so not that the function is constant-time.
-3. **What the caller must supply,** in numbers: the alignment, how many bytes must be readable, that the memory is present, that nobody else changes it during the call. And that the code is in memory at its address with exactly these bytes. If the function reads data from the program file, for example a table: that these bytes stand at that address, too. The check command compares only the instructions, not such data. Compare the numbers in the printed statement with the bytes in the file yourself, and say in the letter that you did, or that nobody did. For a store also: the bytes are readable at one address only, and hold no page-table entries. For an array: the alignment and the limit 2^55 of its start hold also when it has no elements. (For a source of `Writes` and `Updates` only the alignment does.) So an empty list whose pointer was never set is not covered.
-4. **What is unchanged, and what is not stated.** Name the registers that the code overwrites. The theorem says nothing about them, except for the result. Not stated: the flags and the upper bits of SVE registers.
-5. **How the values are read.** Offset, size, unsigned or signed, and that the result is cut to 64 bits.
+3. **What the caller must supply,** in numbers: the alignment, how many bytes must be readable, how many writable, that the memory is present, that nobody else changes it during the call. And that the code is in memory at its address with exactly these bytes. If the function reads data from the program file, for example a table: that these bytes stand at that address, too. The check command compares such data only if you name it with `--constant`, see [program-data.md](program-data.md). Otherwise compare the numbers in the printed statement with the bytes in the file yourself, and say in the letter that you did, or that nobody did. If the statement gives instructions of another function in any other way, for example as numbers, the check command does not compare them. Say so in the letter. For a store also: the bytes are readable at one address only, and hold no page-table entries. For an array: the alignment and the limit 2^55 of its start hold also when it has no elements. (For a source of `Writes` and `Updates` only the alignment does.) So an empty list whose pointer was never set is not covered.
+4. **What is unchanged, and what is not stated.** Name the registers that the code overwrites and does not restore. The theorem says nothing about them, except for the result. Not stated: the flags and the upper bits of SVE registers.
+5. **How the values are read.** Offset, size, unsigned or signed, and to how many bits the result is cut: 64, or fewer if the statement says so.
 6. **Which code.** Address, number of instructions, sha256 of the program file. The file was read outside Lean. A copy of the code elsewhere, for example inlined into a caller, is not covered. Lean knows nothing of the C text.
 7. **The system.** "What a pass means and assumes" in MATRIX.md lists what the processor, the system, the program and the call must be like. Name at least these: not in a virtual machine, as on many rented servers; all pages of code and data already in memory; no interrupt pending at the start; no debugger. Say whether you tested a computer against the list.
 8. **The example.** Which numbers, that it is a state of the model, and that it meets all conditions of the theorem.
@@ -505,7 +527,7 @@ If you did not finish, say in the first sentence what is missing. An honest part
 | `condHolds 1` is not found | `change condHolds 1#4 _ = _` |
 | `omega could not prove`, and `(fun …) s x` is in the message | the goal has functions that are not applied yet: `dsimp only` |
 | `bv_omega` fails with a product of two variables | it can't do that. Use `rw` with `BitVec.mul_comm`, `BitVec.add_comm` … |
-| `unknown tactic` | Mathlib isn't here. No `ring`, `linarith`, `norm_num`, `beta_reduce`, `nlinarith` |
+| `unknown tactic` | Mathlib isn't here. No `ring`, `linarith`, `norm_num`, `beta_reduce`, `nlinarith`, `set`. For `set x := e with h` write `generalize h : e = x` |
 | `Ambiguous term` | write the full name, for example `IsaWitness.Forms.Impl.LdstKit.storeData` |
 | `unexpected token`, or a strange error, at a name of yours or of a C function | the name is a reserved word. With the imports of our examples these are reserved in addition to the words of Lean: `allowing`, `as`, `inlining`, `keep`, `reusing`, `run`, `take`. Of Lean's own words these surprise most: `at`, `by`, `end`, `from`, `have`, `in`, `include`, `infix`, `initialize`, `local`, `match`, `meta`, `notation`, `open`, `prefix`, `postfix`, `private`, `public`, `recall`, `repeat`, `scoped`, `seal`, `section`, `show`, `then`, `until`, `using`, `where`, `with`. Take another name |
 | `maximum recursion depth has been reached`, `deep recursion`, `excessive memory consumption` | Lean compares two whole states, or two different SPs. State one register, SP or the memory at a time, each as a theorem of its own, for a variable state (chapter 6). For `adrp`: the page address as a theorem for every start value |
@@ -542,8 +564,8 @@ What is assumed stands in `CertiFFI/Card/Entry/CallSafety/LibraryCalls.lean`: re
 ```
 
    `memcpyPC` is the address in the BL, `[callPC]` the addresses of **all** BLs to it that the code can reach, in the order in which `listing` names them. 32 is the stack frame of `put`. `Frame 32 s` is `Library.Frame`: the 32 bytes below the stack pointer at the entry. It is not the claim `Claim.Frame` of [chapter 9](#9-branches-stores-loops-the-stack). `EndedLibrary` says nothing about memory by itself: write in the last part which bytes are as before.
-3. Proof: `Reached.start`, `.own (path0.body …)` up to the BL, `Reached.memcpy` for the call, `.own (path1.body …)` behind it, `.finish` for the return. At the BL you need x0 to x2 and the stack pointer; `Site.of`, `Source.ofEntry` and `Target.ofEntry` make the premises of the call from them. Behind it `Behind.saved` gives x19 to x29, `Behind.slot` a register that you saved in your frame, `Behind.same` all other memory. x1 to x18 and the flags are unknown there.
-4. Example: copy [put/Example.lean](examples/put/Example.lean). At the address of the call it puts a small memcpy of the library, `Own.memcpyCode`, for which the assumption is proved (`Own.memcpyAssumed`; `Own.memsetAssumed` for memset). Besides `runs` the check asks for `can_hold`: all premises and conditions can hold together. Its type is that of `result` with `False` for what is promised at the end, and `¬` in front.
+3. Proof: `Reached.start`, `.own (path0.body …)` up to the BL, `Reached.memcpy` for the call, `.own (path1.body …)` behind it, `.finish` for the return. At the BL you need x0 to x2 and the stack pointer; `Site.of`, `Source.ofEntry` and `Target.ofEntry` make the premises of the call from them. Behind it `Behind.saved` gives x19 to x29, `Behind.slot` a register that you saved in your frame, `Behind.same` all other memory, except the `room` bytes below the stack pointer. x1 to x18 and the flags are unknown there.
+4. Example: copy [put/Example.lean](examples/put/Example.lean). At the address that is called it puts a small memcpy of the library, `Own.memcpyCode`, for which the assumption is proved (`Own.memcpyAssumed`; `Own.memsetAssumed` for memset). Besides `runs` the check asks for `can_hold`: all premises and conditions can hold together. Its type is that of `result` with `False` for what is promised at the end, and `¬` in front.
 5. Check: `python3 -B -m tools.open_door.check --elf F --function NAME --dir work --library memcpy`. It compares the address and all BLs with the program file. Without `--library` it refuses the statement. The last lines begin with `CHECKED, CONDITIONAL on memcpy at 0x…, NOT A PASS`, and each assumption is printed as `ASSUMED, NOT PROVED`. The exit code is 4, not 0.
 
 If the program file has the code under another name, write `--library NAME=memcpy`. `--library` and `--callee` don't work together yet.

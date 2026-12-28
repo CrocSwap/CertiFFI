@@ -43,16 +43,52 @@
   also shows the definitions that Lean has checked. If you got such a proof from somebody else, run `check` again.
 
   Still true for every proof by hand: the author can give names, signs and numbers a meaning of their own. `check`
-  prints these definitions under WHAT IT USES FROM THE FILES, but it does not point at them yet. Read all of them.
+  prints these definitions under WHAT IT USES FROM THE FILES. It now looks for signs and numbers of this kind, and a line
+  that begins with ATTENTION names what it finds. It may miss some, and there is no such line for names. So still read
+  all of the definitions.
 - **Repaired: `check` did not name every way out of a function (proofs by hand).** If the last instruction of a
   function can run on into the code behind it, `check` said nothing about that. Now it names this code. That also
   happens after a call that never comes back, such as `abort`, because `check` can't know that. With `--callee` or
   `--never`, it now always refuses a branch with a condition that leaves the function. No theorem was false: the
   statement leaves such runs out or says nothing about them. But the answer did not tell you so. If your function
   doesn't end with a return or a plain jump, run `check` again.
+- **Proofs by hand: `check` is stricter about files made with `memory`.** It now compiles the description of the memory
+  a second time, by itself, and refuses the proof if yours says something else. Put nothing else into the files that
+  `paths`, `states` and `memory` write, except theorems. All examples of the handbook pass as before. If `check` refuses
+  such a file, write it again with its command, and put your own definitions into `Proof.lean`, or for an assumed
+  function into its `Model.lean`.
+- **Proofs by hand: a function that calls one that nobody has proved.** Until now `check` read the code of such a
+  function and refused most of them. Now you can describe such a function with `memory` and name it in the description
+  of the caller: `assumes parse`. `check` takes `--assumed parse`, and the result is CONDITIONAL. Nobody has shown
+  that `parse` does what you wrote. If it does something else, the result says nothing about your program. This is
+  never a pass.
+- **Proofs by hand: `memory` now also writes proofs for functions that save registers on their own stack and call
+  other functions of your program.** Name the stack bytes and the called functions in one line: `stack 32 calls
+  zero_count`. A called function may get structs and whole arrays. Each called function needs a description and a
+  proof of its own.
+  A function may also keep whole 64-bit values on its own stack, for example over a call. Smaller values, vector
+  registers and local variables whose address goes to another function are still refused.
+- **Proofs by hand: a function may end with a jump into another one.** Compilers often turn `return f(x);` into a plain
+  jump. Until now the commands refused that. `paths` and `check` now accept it with `--callee f`, if `f` has a proof,
+  too, and `memory` writes the step for it. Neither of the two functions may use vector registers. A jump with a
+  condition into another function is still refused, and so is such a jump together with `--assumed` or `--library`,
+  except into a function given with `--never`.
+- **Proofs by hand: tables and texts of the program file.** `check` now compares such data with the program file, if
+  you name it: `--constant NAME`. The bytes then stand in the statement, in the new claim `CertifiedWith`. `check`
+  refuses a wrong byte, and memory that the program can write. The theorem holds only if these bytes still stand there
+  when the function is called; nobody checks that. Only for program files with fixed addresses, only for functions
+  that call nothing, and not for functions that sign their return address. See
+  [program-data.md](docs/by-hand/program-data.md). For a function that `memory` can describe, one word in the
+  description is enough, for example `constants price : U16 length 4`: `memory` then writes the statement, the rules
+  for the loads and the example.
 - If a function only reads a struct and the pointer to it may be NULL, the tool runs one example with the struct and
   one with NULL (with several such pointers, one for each combination). It now checks more strictly that each
   example is of the kind that it stands for. The tool writes these examples itself.
+- **Proofs by hand, programs that Linux loads at any address: `check` refuses three odd kinds of statements.** A field that
+  reaches beyond its block, a length in memory of an odd size, and a pointer or a length read from memory that you have
+  not declared. With them the example for one load address says little about the others. If `check` refuses a statement
+  that it took before, declare a block for the memory that holds the pointer or the length. We have met no real function
+  that needs one of the three. See [any-address.md](docs/by-hand/any-address.md).
 - **Proofs by hand: clearer messages of `check`.** The warning that nobody has compared the statement with the request
   now also stands directly above the last line. Two messages now say what you can do: if the step file comes from an
   older version, and if the check refuses a name in your proof. What it accepts has not changed.
@@ -131,6 +167,9 @@
   `IsaWitness.Release.Export.KitMem.Untagged`. More than 600 files moved, too. If your proof imports one that is gone,
   import the file from IsaWitness; most are in `IsaWitness/Release/Export`, some with `Facts` at the end of the name.
   What a pass means does not change.
+  If you have a proof by hand from an older version, the files that `paths`, `states` and `memory` wrote for it may not
+  fit any more: `check` then says `NOT CHECKED`. Run these commands again with the same options. Your own `Proof.lean`
+  may need the new `open` lines at its top; the examples in docs/by-hand/examples have them.
 - **Some more names moved, to OSWitness.** 95 names of facts and definitions about Linux and about the start of a
   program now come from OSWitness. They stand in the same list, [docs/moved-names.tsv](docs/moved-names.tsv). If a proof
   by hand of yours names one of them, write the new name, and import the file from OSWitness: `CertiFFI.Deploy.Seccomp`,

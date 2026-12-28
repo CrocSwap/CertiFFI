@@ -416,6 +416,21 @@ theorem index_offset {k rm : Nat} {opt : BitVec 3} {g : Vector (BitVec 64) 31} {
   change IsaWitness.Release.Export.KitL1.rd64G (BitVec.ofNat 5 rm) g <<< k = _
   rw [WordResult.read64 g _ (by omega)]
   simp only [same, eq]
+private theorem index_half {k rm : Nat} {opt : BitVec 3} {g : Vector (BitVec 64) 31} {v : BitVec 64} (hr : rm < 31) (eq : g[rm] = v) :
+    CertiFFI.Card.Walk.OpStep.regOffsetG (BitVec.ofNat 5 rm) opt k g =
+      IsaWitness.Forms.Impl.Forms.AddSubExtend.regValue (IsaWitness.Forms.Impl.Forms.AddSubExtend.kind opt) k v := by
+  have same : (BitVec.ofNat 5 rm).toNat = rm := by rw [BitVec.toNat_ofNat]; omega
+  rw [CertiFFI.Card.Walk.OpStep.regOffsetG, WordResult.read64 g _ (by omega)]
+  simp only [same, eq]
+/-- The same for `uxtw`: the low 32 bits of the register, made longer with zeros. -/
+theorem index_low {k rm : Nat} {opt : BitVec 3} {g : Vector (BitVec 64) 31} {v : BitVec 64} (hr : rm < 31) (hk : k ≤ 4) (ho : opt = 2#3)
+    (eq : g[rm] = v) : CertiFFI.Card.Walk.OpStep.regOffsetG (BitVec.ofNat 5 rm) opt k g = ((v.setWidth 32).setWidth 64) <<< k := by
+  subst ho; exact (index_half hr eq).trans (IsaWitness.Release.Export.Entry.CallSafety.CompareValue.uxtw hk v)
+/-- The same for `sxtw`: the low 32 bits of the register, made longer with their sign. A negative index is a very large number here, so
+the premise that it lies inside the array rules it out. -/
+theorem index_signed {k rm : Nat} {opt : BitVec 3} {g : Vector (BitVec 64) 31} {v : BitVec 64} (hr : rm < 31) (hk : k ≤ 4) (ho : opt = 6#3)
+    (eq : g[rm] = v) : CertiFFI.Card.Walk.OpStep.regOffsetG (BitVec.ofNat 5 rm) opt k g = ((v.setWidth 32).signExtend 64) <<< k := by
+  subst ho; exact (index_half hr eq).trans (CompareValue.sxtw hk v)
 theorem congr_two {α β γ : Type} (f : α → β → γ) {a a' : α} {b b' : β} (h : a = a') (k : b = b') : f a b = f a' b' := by rw [h, k]
 theorem le_length {i n m : Nat} (h : i ≤ n) (e : n = m) : i ≤ m := e ▸ h
 

@@ -13,6 +13,7 @@ CertiFFI.Card.Entry.CallSafety.Claim.Library.LowFloats	arm
 CertiFFI.Card.Entry.CallSafety.Claim.Library.Order	arm
 CertiFFI.Card.Entry.CallSafety.Claim.Library.Returned	arm
 CertiFFI.Card.Entry.CallSafety.Claim.Library.Stack	arm
+CertiFFI.Card.Entry.CallSafety.Claim.Memory.KeptBut	arm
 CertiFFI.Card.Entry.CallSafety.Claim.Memory.below	arm
 CertiFFI.Card.Entry.CallSafety.Claim.Outside	os
 CertiFFI.Card.Entry.CallSafety.Claim.PagePermissions	os
