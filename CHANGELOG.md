@@ -22,7 +22,8 @@
   have a proof of your own by hand, run `check` again with this version.
 - **The Linux rules are closer to Linux** (OSWitness). This matters only if you have a proof of your own about a
   program that makes these calls:
-  - Rules for the 16 calls that read or set user and group ids. Ten of them had a loose rule before.
+  - The 16 calls that read or set user and group ids have rules of their own now. Before, they all had the same loose
+    rule.
   - `read`, `write`, `writev`, `fstat`, `getdents64`, `close` and `madvise` may fail with every error number from 1 to
     4095. A proof that goes through the numbers one by one has to change.
   - After an error from `write` or `writev`, a first part of the bytes can be in the output (for `writev` the rule
