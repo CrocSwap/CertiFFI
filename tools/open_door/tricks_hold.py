@@ -54,7 +54,7 @@ TRICKS = {
                                "axioms beyond the standard ones in OpenDoor.sum_ab.Example.can_hold"),
     "inside an and": ("", f"({EMPTY}) ∧ True", f"⟨{VOID}, trivial⟩", NOTHING, FORM),
     "inside an or": ("", f"({EMPTY}) ∨ False", f"Or.inl ({VOID})", NOTHING, FORM),
-    "a call of other code": ("def other : Claim.Code := code\n", f"code = code → ({EMPTY.replace('Called code', 'Called other')})", f"fun _ => {VOID}", "", FORM),
+    "a call of other code": ("def other : Claim.Code := code\n", f"code = code → ({EMPTY.replace('Called code', 'Called other')})", f"fun _ => {VOID}", "", "uses the code OpenDoor.sum_ab.other, which was not compared with the program file"),
     "two calls": ("", f"{CALL}∀ v : State, Claim.Called code [] plan E v <| {NEVER} → {END}", "fun _ _ _ _ _ _ _ _ _ _ _ _ no => absurd no (Nat.not_lt_zero _)", "", FORM),
     "Certified behind a condition": ("", f"False → {CERTIFIED}", "False.elim", "", FORM),
     "CertifiedVector behind a condition": ("", f"False → {CERTIFIED.replace('Certified', 'CertifiedVector')}", "False.elim", "", FORM),

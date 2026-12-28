@@ -2165,7 +2165,7 @@ class Ways:
         said = [x.replace("'`", "`") for x in said]
         return f"""/-- A call that stands at instruction {cut} with the memory `m` and these registers ends as `r` says.{' Register ' + '; '.join(said) + '.' if said else ''}{self.kept_values(cut)} -/
 def From{cut} {bp}(plan : AccessPlan) (E : Env) (s : State) (m0 : Mem) (r : {self.writer.answer_type}) (m : Mem){names} : Prop :=
-  ∀ {'(t : StateSnap), Library.Reached plan E (InAreas (touched s m0)) library s (site ' + site_img + ' ' + str(cut) + ') t' if self.reached else
+  ∀ {'(t : StateSnap), Library.Reached plan E (InAreas (touched s m0)) library s (site ' + site_img + ' ' + str(cut) + ') t → ' if self.reached else
      '(u : State) (t : StateSnap), ' + frame + 'At E (site ' + site_img + ' ' + str(cut) + ') u → atSnap s t u → ' + key_h}{place} → {state_pred}{hlr_h}{known} →
     Ended {ba}plan E s m0 r{'' if self.reached else ' u'}
 """

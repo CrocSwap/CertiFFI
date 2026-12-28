@@ -1,11 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Functions that are assumed by a description and a model: what `memory` writes, what `check` asks for and says. Without Lean: whether Lean
-accepts the text, and what judge.lean refuses, is not shown here."""
+"""Functions that are assumed by a description and a model: what `memory` writes, what `check` asks for and says. Only the last
+test runs Lean, if RB_LEAN and RB_LEAN_PATH are set as for test_read_back. What judge.lean refuses is not shown here."""
 import contextlib
 import io
 import json
+import os
 import pathlib
 import re
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -71,6 +73,13 @@ class Assumes(unittest.TestCase):
         self.assertNotIn("callee", call)
         for word in ("t.g", "below", "Block.base"):
             self.assertNotIn(word, call + heads(text)["way0"] + heads(text)["way1"])
+
+    def test_the_points_of_a_caller_are_well_formed(self):
+        """`Library.Reached … t` is a premise. Once its arrow was missing: `… t` and `t.sp = …` stood together as `tt.sp = …`, and Lean refused the file."""
+        points = re.findall(r"^def From\d+ .*\n  (∀ .*)$", self.caller(), re.M)
+        self.assertGreater(len(points), 1)
+        for point in points:
+            self.assertRegex(point, r"^∀ \(t : StateSnap\), Library\.Reached plan E \(InAreas \(touched s m0\)\) library s \(site image \d+\) t → t\.sp = ")
 
     def test_nothing_is_said_about_x18_and_x30_behind_the_call(self):
         self.assertRegex(self.caller(), r"def From3 [^\n]*\n[^\n]*KeptBut \[18, 29, 30\]")
@@ -266,6 +275,22 @@ class Assumes(unittest.TestCase):
         with self.assertRaises(SystemExit) as stop:
             self.caller(caller_src, {"zero_count": CALL["zero_count"], "reset_count": (RET,)}, (("zero_count", null_src),))
         self.assertNotIn("--never", str(stop.exception))
+
+
+@unittest.skipUnless(os.environ.get("RB_LEAN") and os.environ.get("RB_LEAN_PATH"), "needs Lean")
+class LeanAccepts(unittest.TestCase):
+    def test_lean_compiles_a_caller_of_an_assumed_function(self):
+        """The files as the commands write them: caller, assumed function, a proof by hand and the example."""
+        from tools.open_door import tricks_assumed
+        with tempfile.TemporaryDirectory() as name:
+            folder = pathlib.Path(name).resolve()
+            _, files = tricks_assumed.write(None, folder, False)
+            self.assertIn(folder / "OpenDoor/reset_count/Memory.lean", files)
+            env = dict(os.environ, LEAN_PATH=f"{folder}:{os.environ['RB_LEAN_PATH']}")
+            for file in files:
+                done = subprocess.run([os.environ["RB_LEAN"], "-R", str(folder), "-o", str(file.with_suffix(".olean")), str(file)],
+                                      env=env, cwd=folder, capture_output=True, text=True)
+                self.assertEqual(0, done.returncode, f"{file.relative_to(folder)}: {(done.stdout + done.stderr)[:600]}")
 
 
 if __name__ == "__main__":
